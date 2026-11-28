@@ -16,7 +16,8 @@ function alive(uuid, type) {
   if (!uuid) return null;
   let doc = null;
   try { doc = fromUuidSync(uuid); } catch { return null; }
-  return doc && (!type || doc.type === type) ? doc : null;
+  const types = [type].flat().filter(Boolean);
+  return doc && (!types.length || types.includes(doc.type)) ? doc : null;
 }
 
 /**
@@ -35,7 +36,7 @@ export function scanWorld() {
     }
     if (a.type === "building") {
       if (s.settlement && !alive(s.settlement, "settlement")) add(a, "постройка удалённого поселения — уйдёт образцом в «Каталог построек»", { "system.settlement": "" }, { catalog: true });
-      if (s.manager && !alive(s.manager, "character")) add(a, "управляющий удалён — постройка без управляющего", { "system.manager": "" });
+      if (s.manager && !alive(s.manager, ["character", "monster"])) add(a, "управляющий удалён — постройка без управляющего", { "system.manager": "" });
       // Пустые строки ступеней (PLAN 4.256): плюсики чертежа добавляли строку, а редактор её не показывал — накликанные
       // строки без ресурса правилами не считаются, только мешают в чертеже
       const levels = foundry.utils.deepClone(a._source.system.levels ?? []);

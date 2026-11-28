@@ -17,7 +17,9 @@ export function registerWeatherEffects() {
   if (W.rain && !W.vedmakDrizzle) {
     const d = foundry.utils.deepClone(W.rain);
     d.id = "vedmakDrizzle"; d.label = "Морось";
-    for (const e of d.effects ?? []) Object.assign(e.config ?? {}, { opacity: 0.14, intensity: 0.45, speed: 0.15 });
+    // Легче ливня: бледнее, струи короче и медленнее. Плотность (intensity) — полная: ниже ~0.9 шейдер дождя не рисует
+    // капель вовсе (так было при intensity 0.45 — «морось без анимации»)
+    for (const e of d.effects ?? []) Object.assign(e.config ?? {}, { opacity: 0.24, intensity: 1, strength: 0.8, speed: 0.13 });
     W.vedmakDrizzle = d;
   }
   if (W.leaves && !W.vedmakWind) {

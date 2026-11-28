@@ -263,10 +263,10 @@ export class BuildingSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     return game.vedmak.settlement.placeOrder(town, this.actor.id, item, fromUuidSync(data.for), data.qty);
   }
 
-  /** Перетащенный персонаж — управляющий постройки. */
+  /** Перетащенный персонаж или чудовище — управляющий постройки: кубики идут от его навыка. */
   async _onDropActor(event, actor) {
     if (!this.isEditable) return null;
-    if (actor.type !== "character") { ui.notifications.warn("Управляющим может быть только персонаж."); return null; }
+    if (!["character", "monster"].includes(actor.type)) { ui.notifications.warn("Управляющим может быть персонаж или чудовище."); return null; }
     await this.actor.update({ "system.manager": actor.uuid });
     return actor;
   }

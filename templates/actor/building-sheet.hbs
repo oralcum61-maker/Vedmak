@@ -51,7 +51,7 @@
         {{#if editable}}<div class="rs-acts"><button type="button" class="rs-btn" data-action="clearManager">Снять</button></div>{{/if}}
       {{else}}
       <span class="rs-medal empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg></span>
-      <div class="rs-stat-t"><b>Управляющего нет</b><span>перетащите персонажа</span><span class="warn">выработка без прибавки</span>
+      <div class="rs-stat-t"><b>Управляющего нет</b><span>перетащите персонажа или чудовище</span><span class="warn">выработка без прибавки</span>
       {{/if}}
         {{#if gm}}<select name="system.managerSkill" aria-label="Навык управляющего"><option value="" {{#unless manager.override}}selected{{/unless}}>по постройке: {{manager.skillLabel}}</option>{{selectOptions manager.skills selected=manager.override}}</select>{{/if}}</div>
     </div>
