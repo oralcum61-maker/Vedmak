@@ -1,0 +1,71 @@
+{{!-- Календарь (apps/calendar-app.mjs, PLAN 4.266): погода медальоном и выбором, праздники года строками --}}
+<section class="rs cal-side">
+  <div class="cal-scroll">
+    <div class="cal-wnow">
+      <span class="rs-sock cal-wsock"><i class="{{weather.glyph}}" aria-hidden="true"></i></span>
+      <div class="cal-wnow-t">
+        <span class="cal-kicker">Погода</span>
+        <b>{{weather.label}}</b>
+        <span class="cal-hint">{{#if weather.hint}}{{weather.hint}}{{else}}{{#if weather.auto}}Меняется сама каждый день — по времени года{{else}}Держится, пока её не сменят{{/if}}{{/if}}</span>
+      </div>
+    </div>
+
+    {{#if gm}}
+    <div class="cal-weathers" role="group" aria-label="Выбрать погоду">
+      {{#each weathers}}<button type="button" class="cal-wx{{#if active}} on{{/if}}" data-action="weather" data-key="{{key}}" aria-pressed="{{active}}"
+        data-tooltip="{{label}}{{#if hint}} — {{hint}}{{/if}}" aria-label="{{label}}"><i class="{{glyph}}" aria-hidden="true"></i><span>{{#if short}}{{short}}{{else}}{{label}}{{/if}}</span></button>{{/each}}
+    </div>
+    <div class="cal-rail cal-wacts">
+      <button type="button" data-action="rollWeather" data-tooltip="Погода наугад — по времени года"><i class="fa-solid fa-dice-d10" aria-hidden="true"></i> Наугад</button>
+      <button type="button" class="{{#if weather.auto}}on{{/if}}" data-action="autoWeather" aria-pressed="{{weather.auto}}"
+        data-tooltip="{{#if weather.auto}}Погода меняется сама с каждым новым днём{{else}}Погода держится, пока её не сменят{{/if}}"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Сама</button>
+      <button type="button" data-action="announce" data-tooltip="Карточка дня в чат: погода, праздник, луна"><i class="fa-solid fa-comment" aria-hidden="true"></i> В чат</button>
+    </div>
+    {{#if scene}}
+    <label class="cal-scene"><input type="checkbox" data-action="sceneToggle" {{#if scene.follows}}checked{{/if}}>
+      <span>Сцена «{{scene.name}}» живёт по календарю — свет и погода</span></label>
+    {{/if}}
+    {{/if}}
+
+    <div class="cal-ctl-h cal-hols-h"><h3>Праздники {{page.year}}</h3>
+      {{#if gm}}<button type="button" class="rs-btn cal-add" data-action="addHoliday"><i class="fa-solid fa-plus" aria-hidden="true"></i> Свой</button>{{/if}}</div>
+    {{#if editing}}
+    <div class="cal-hol-form">
+      <input type="text" name="hol-name" value="{{editing.name}}" placeholder="Название" aria-label="Название">
+      <div class="cal-hol-when">
+        <input type="number" name="hol-day" value="{{editing.day}}" min="1" max="31" aria-label="Число">
+        <select name="hol-month" aria-label="Месяц">{{#each editing.months}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+        <label class="cal-once"><input type="checkbox" name="hol-once" {{#if editing.year}}checked{{/if}}> только в {{page.year}}</label>
+      </div>
+      <textarea name="hol-text" rows="2" placeholder="Что в этот день: обычаи, ярмарка, дурные приметы…" aria-label="Описание">{{editing.text}}</textarea>
+      <div class="cal-rail cal-hol-acts">
+        <button type="button" data-action="saveHoliday">Сохранить</button>
+        <button type="button" data-action="cancelHoliday">Отмена</button>
+      </div>
+    </div>
+    {{/if}}
+    <ol class="cal-hols">
+      {{#each holidays}}
+      <li class="cal-hol{{#if today}} today{{/if}}{{#if past}} past{{/if}}{{#if soon}} soon{{/if}}{{#if hidden}} hidden{{/if}}">
+        <i class="{{glyph}} cal-hol-g" aria-hidden="true"></i>
+        <div class="cal-hol-t">
+          <div class="cal-hol-top"><span class="cal-hol-n">{{name}}</span><span class="cal-hol-d">{{when}}</span></div>
+          {{#if today}}<span class="cal-hol-tag">сегодня</span>{{/if}}{{#if soon}}<span class="cal-hol-tag">{{soon}}</span>{{/if}}{{#if year}}<span class="cal-hol-tag dim">только в этом году</span>{{/if}}
+          {{#if text}}<p>{{text}}</p>{{/if}}
+        </div>
+        {{#if ../gm}}
+        <span class="cal-hol-x">
+          {{#if custom}}
+          <button type="button" class="rs-x" data-action="editHoliday" data-id="{{id}}" aria-label="Изменить" data-tooltip="Изменить"><i class="fa-solid fa-pen"></i></button>
+          <button type="button" class="rs-x" data-action="deleteHoliday" data-id="{{id}}" aria-label="Удалить" data-tooltip="Удалить"><i class="fa-solid fa-trash"></i></button>
+          {{else}}
+          <button type="button" class="rs-x" data-action="toggleFestival" data-id="{{id}}" aria-label="{{#if hidden}}Вернуть{{else}}Скрыть{{/if}}"
+            data-tooltip="{{#if hidden}}Вернуть в календарь{{else}}Скрыть из календаря{{/if}}"><i class="fa-solid {{#if hidden}}fa-eye{{else}}fa-eye-slash{{/if}}"></i></button>
+          {{/if}}
+        </span>
+        {{/if}}
+      </li>
+      {{/each}}
+    </ol>
+  </div>
+</section>

@@ -1,0 +1,68 @@
+{{!-- Календарь (apps/calendar-app.mjs, PLAN 4.266): «сейчас» — колесо суток с небом, час, дата, солнце и луна;
+  ведущему — шаги времени, переходы и ход часов на рейках одного вида --}}
+<section class="rs cal-today">
+  <div class="cal-astro" data-tooltip="Восход {{sunrise}} · закат {{sunset}} · день {{dayLength}}">
+    {{{dial}}}
+    <span class="cal-astro-sky">{{{sky}}}</span>
+  </div>
+
+  <div class="cal-now">
+    <span class="cal-time rs-metal"{{#if gm}} data-time-wheel data-tooltip="Колесо мыши: над часами — ±1 ч (Shift — ±6 ч), над минутами — ±1 мин (Shift — ±10 мин)"{{/if}}><span data-unit="3600">{{hh}}</span>:<span data-unit="60">{{mm}}</span></span>
+    <span class="cal-part">{{part.label}}</span>
+  </div>
+  <h2 class="cal-date">{{d.day}} {{d.monthOf}} {{d.year}}</h2>
+  <div class="rs-sub cal-sub"><span>{{d.weekdayLabel}}</span><i></i><span>{{d.seasonLabel}}</span></div>
+
+  <dl class="cal-facts">
+    <div><dt>Восход</dt><dd>{{sunrise}}</dd></div>
+    <div><dt>Закат</dt><dd>{{sunset}}</dd></div>
+    <div class="cal-fact-moon"><dt>Луна</dt><dd>{{{moonSvg}}}<span>{{moon.label}}</span></dd></div>
+  </dl>
+
+  {{#if gm}}
+  <div class="cal-ctl">
+    <div class="cal-ctl-h"><h3>Время</h3><span>колесом над часами — тоже</span></div>
+    {{#each steps}}
+    <div class="cal-row3">
+      <span class="cal-lbl">{{label}}</span>
+      <div class="cal-rail" role="group" aria-label="{{label}} назад">
+        {{#each back}}<button type="button" data-action="step" data-sec="{{sec}}"{{#if tip}} data-tooltip="{{tip}}"{{/if}} aria-label="{{aria}}">{{text}}</button>{{/each}}
+      </div>
+      <div class="cal-rail fwd" role="group" aria-label="{{label}} вперёд">
+        {{#each fwd}}<button type="button" data-action="step" data-sec="{{sec}}"{{#if tip}} data-tooltip="{{tip}}"{{/if}} aria-label="{{aria}}">{{text}}</button>{{/each}}
+      </div>
+    </div>
+    {{/each}}
+    <div class="cal-row2">
+      <span class="cal-lbl">До</span>
+      <div class="cal-rail" role="group" aria-label="Перевести время до">
+        <button type="button" data-action="to" data-to="dawn">рассвета</button>
+        <button type="button" data-action="to" data-to="noon">полудня</button>
+        <button type="button" data-action="to" data-to="dusk">заката</button>
+        <button type="button" data-action="to" data-to="midnight">полуночи</button>
+      </div>
+    </div>
+    <div class="cal-row2 cal-shift">
+      <span class="cal-lbl">Сдвиг</span>
+      <div class="cal-rail">
+        <input type="number" name="cal-shift-n" value="{{shift.n}}" min="1" max="999" aria-label="Сколько">
+        <select name="cal-shift-u" aria-label="Чего">{{#each shift.units}}<option value="{{sec}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}</select>
+        <button type="button" data-action="shift" data-dir="-1" data-tooltip="Назад" aria-label="Сдвинуть назад"><i class="fa-solid fa-backward" aria-hidden="true"></i></button>
+        <button type="button" data-action="shift" data-dir="1" data-tooltip="Вперёд" aria-label="Сдвинуть вперёд"><i class="fa-solid fa-forward" aria-hidden="true"></i></button>
+      </div>
+    </div>
+
+    <div class="cal-ctl-h"><h3>Ход часов</h3><span>{{#if flow.on}}идут · {{flowLabel}}{{else}}стоят{{/if}}</span></div>
+    <div class="cal-flow">
+      <button type="button" class="cal-play{{#if flow.on}} on{{/if}}" data-action="flow" aria-pressed="{{flow.on}}"
+        data-tooltip="{{#if flow.on}}Остановить часы{{else}}Пустить время. На паузе и в бою часы стоят сами{{/if}}" aria-label="{{#if flow.on}}Остановить часы{{else}}Пустить время{{/if}}">
+        <i class="fa-solid {{#if flow.on}}fa-pause{{else}}fa-play{{/if}}" aria-hidden="true"></i></button>
+      <div class="cal-rail cal-speeds" role="group" aria-label="Скорость">
+        {{#each speeds}}<button type="button" class="{{#if selected}}on{{/if}}" data-action="speed" data-speed="{{speed}}" data-tooltip="{{label}}" aria-pressed="{{selected}}">{{short}}</button>{{/each}}
+      </div>
+    </div>
+  </div>
+  {{else}}
+  <p class="cal-hint">Временем, погодой и праздниками распоряжается ведущий.</p>
+  {{/if}}
+</section>

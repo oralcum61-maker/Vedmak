@@ -11,6 +11,7 @@ import { performCheck } from "../dice/check.mjs";
 import { bindDialog, commonFields, foldState, readCommon } from "../dice/dialog-ui.mjs";
 import { renderTemplate } from "../util.mjs";
 import { statusRollMods } from "./statuses.mjs";
+import { weatherAttackParts } from "../calendar/calendar.mjs";
 import { inTrueForm } from "../character/true-form.mjs";
 import { prostheticStrike, equippedProstheses, weaponMount } from "./prosthetics.mjs";
 import { ammoProps } from "../config/items.mjs";
@@ -258,6 +259,7 @@ function attackBase(actor, src, typeKey) {
   if (src.accuracy && !typeCfg.skill) base += src.accuracy;
   if (src.kind === "weapon") base += weaponMount(actor, src.item)?.mod ?? 0;
   for (const m of statusRollMods(actor, "attack")) base += Number(m.value) || 0;
+  for (const m of weatherAttackParts(actor, src)) base += m.value;
   if (usesArm(src, typeKey)) for (const m of armWoundParts(actor)) base += m.value;
   return base;
 }
@@ -336,7 +338,7 @@ async function attackDialog(actor, src, targets, cfg, suggested) {
     situations: Object.entries(ATTACK_SITUATIONS).map(([key, s]) => ({ key, ...s, checked: autoSituations.has(key) })),
     foldSituations: foldState("attackSituations", false),
     // Штраф ран руки — в строке «уже в основе»; основа каждого вида атаки считает его сама (пинку — нет)
-    statusMods: [...statusRollMods(actor, "attack"),
+    statusMods: [...statusRollMods(actor, "attack"), ...weatherAttackParts(actor, src),
       ...armWoundParts(actor).map(p => ({ ...p, label: `${p.label}: атаки рукой` }))],
     weights: Object.entries(WEIGHT_MODS).map(([key, w]) => ({ key, label: w.label, selected: key === cfg.weight })),
     // Доп. действие атаки: у персонажа всегда, у НИП — если ведущий включил настройку (PLAN 4.264)
@@ -467,6 +469,8 @@ export async function rollAttack(actor, src, targets, cfg) {
     if (s) parts.push({ label: s.label, value: s.mod });
   }
   parts.push(...statusRollMods(actor, "attack"));
+  // Погода календаря на сцене: штормовой ветер — стрельба −2 (корник, «Песнь небес»; PLAN 4.266)
+  parts.push(...weatherAttackParts(actor, src));
   // Цель — невидимое чудовище (обычная невидимость): −3 даже заметившему
   const target0 = resolveActor(targets[0]?.tokenUuid ?? targets[0]?.actorUuid);
   if (target0) parts.push(...invisibleOpponentPart(target0));

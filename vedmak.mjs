@@ -66,6 +66,10 @@ import { CharacterWizard } from "./module/character/wizard.mjs";
 import * as advancement from "./module/character/advancement.mjs";
 import { CombatHud } from "./module/apps/combat-hud.mjs";
 import { SceneNexus } from "./module/apps/scene-nexus.mjs";
+import * as calendar from "./module/calendar/calendar.mjs";
+import { registerWeatherEffects, registerSceneSync, syncAll as syncCalendarScenes } from "./module/calendar/scene-sync.mjs";
+import { CalendarApp } from "./module/apps/calendar-app.mjs";
+import { CalendarClock } from "./module/apps/calendar-clock.mjs";
 import { VedmakPause } from "./module/apps/pause.mjs";
 import { registerTokenFlip, flipToken } from "./module/apps/token-flip.mjs";
 import { registerFxSettings, registerFx } from "./module/fx/fx.mjs";
@@ -118,6 +122,14 @@ Hooks.once("init", () => {
   CONFIG.Combat.documentClass = VedmakCombat;
   // Корник: «раунд длится 3 секунды». По этому числу Foundry двигает время мира в бою и переводит раунды во время
   CONFIG.time.roundTime = 3;
+  // Календарь Континента (PLAN 4.266): время мира, погода, праздники, тьма на сценах
+  calendar.configureCalendar();
+  calendar.registerCalendarSettings();
+  calendar.registerCalendarHooks();
+  registerWeatherEffects();
+  registerSceneSync();
+  CalendarClock.registerHooks();
+  CalendarApp.registerHooks();
   registerStatusEffects();
   registerMonsterTraitHooks();
   registerImmortality();
@@ -399,6 +411,7 @@ Hooks.once("init", () => {
     army: { ...ARMY, battle: units => BattleApp.open(units), battleAt: (scene, point, opts) => BattleApp.fromScene(scene, point, opts) },
     investigation: { ...investigation, open: () => InvestigationApp.open() },
     tavern: { open: () => TavernApp.open() },
+    calendar: { ...calendar, open: () => CalendarApp.open(), syncScenes: syncCalendarScenes },
     config: CONFIG.VEDMAK
   };
 });

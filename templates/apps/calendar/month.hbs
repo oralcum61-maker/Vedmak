@@ -1,0 +1,42 @@
+{{!-- Календарь (apps/calendar-app.mjs, PLAN 4.266): месяц страницей альманаха — числа антиквой, недели разделены гравировкой,
+  сегодня — в медальоне с кровавым ободком, праздник — латунным клеймом с подписью, полнолуние и новолуние — лунами. Внизу — поставить дату точно --}}
+<section class="rs cal-month">
+  <header class="cal-month-h">
+    <button type="button" class="rs-x" data-action="page" data-dir="-1" aria-label="Прошлый месяц" data-tooltip="Прошлый месяц"><i class="fa-solid fa-chevron-left"></i></button>
+    <h2><span class="rs-metal">{{pageMonth}}</span> <small>{{page.year}}</small></h2>
+    <button type="button" class="rs-x" data-action="page" data-dir="1" aria-label="Следующий месяц" data-tooltip="Следующий месяц"><i class="fa-solid fa-chevron-right"></i></button>
+    {{#unless isCurrentPage}}<button type="button" class="rs-btn cal-back" data-action="today"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> К сегодня</button>{{/unless}}
+  </header>
+
+  <div class="cal-wd" aria-hidden="true">{{#each weekdays}}<span>{{this}}</span>{{/each}}</div>
+  <div class="cal-grid" role="grid" aria-label="{{pageLabel}}" style="--weeks: {{weeks.length}}">
+    {{#each weeks}}
+    {{#each this}}
+    {{#if empty}}<span class="cal-cell empty" role="gridcell"></span>
+    {{else}}
+    <button type="button" role="gridcell" class="cal-cell{{#if today}} today{{/if}}{{#if past}} past{{/if}}{{#if fest.length}} fest{{/if}}"
+      {{#if ../../gm}}data-action="goDay"{{/if}} data-day="{{day}}" aria-label="{{day}}{{#if festTip}}, {{festTip}}{{/if}}{{#if moon}}, {{moon.label}}{{/if}}"
+      {{#if festTip}}data-tooltip="{{festTip}}{{#if moon}} · {{moon.label}}{{/if}}"{{else}}{{#if moon}}data-tooltip="{{moon.label}}"{{/if}}{{/if}}>
+      <span class="cal-n">{{day}}</span>
+      {{#if festName}}<span class="cal-cell-fest"><i class="{{fest.[0].glyph}}" aria-hidden="true"></i><span>{{festName}}{{#if festMore}} +{{festMore}}{{/if}}</span></span>{{/if}}
+      {{#if moon}}<span class="cal-cell-moon">{{{moon.svg}}}</span>{{/if}}
+    </button>
+    {{/if}}
+    {{/each}}
+    {{/each}}
+  </div>
+
+  {{#if gm}}
+  <div class="cal-set">
+    <span class="cal-lbl">Дата</span>
+    <div class="cal-rail">
+      <input type="number" name="cal-day" value="{{d.day}}" min="1" max="31" aria-label="Число">
+      <select name="cal-month" aria-label="Месяц">{{#each months}}<option value="{{value}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}</select>
+      <input type="number" name="cal-year" value="{{d.year}}" aria-label="Год">
+      <input type="time" name="cal-time" value="{{d.timeLabel}}" aria-label="Время">
+      <button type="button" data-action="setTime" class="cal-set-go">Поставить</button>
+    </div>
+    <span class="cal-hint">или щёлкните день в сетке</span>
+  </div>
+  {{/if}}
+</section>

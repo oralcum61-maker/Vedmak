@@ -1,0 +1,24 @@
+{{!-- Часы календаря (apps/calendar-clock.mjs, PLAN 4.266): небесный диск, время, дата, погода; ведущему — кнопки времени.
+  Часть окна — ровно один корневой элемент (v14), поэтому табличка и кнопки — в общей обёртке --}}
+<div class="cal-clock-in">
+  <div class="cal-clock-plate{{#if flow.on}} flowing{{/if}}" data-action="open" role="button" tabindex="0"
+    data-tooltip="Календарь: {{d.weekdayLabel}}, {{d.dateLabel}} · {{part.label}} · {{moon.label}}" aria-label="Открыть календарь">
+    <span class="cal-clock-sky">{{{sky}}}</span>
+    <span class="cal-clock-t">
+      <span class="cal-clock-time"><span class="cal-clock-hm"{{#if gm}} data-time-wheel data-tooltip="Колесо мыши: над часами — ±1 ч, над минутами — ±1 мин; с Shift — ±6 ч и ±10 мин"{{/if}}><span data-unit="3600">{{hh}}</span>:<span data-unit="60">{{mm}}</span></span>{{#if flow.on}}<i class="fa-solid fa-hourglass-half cal-clock-run" aria-label="Время идёт"></i>{{/if}}</span>
+      <span class="cal-clock-date">{{d.day}} {{d.monthOf}} · {{d.weekdayShort}}</span>
+    </span>
+    <span class="cal-clock-w" data-tooltip="{{weather.label}}{{#if weather.hint}} — {{weather.hint}}{{/if}}"><i class="{{weather.glyph}}" aria-hidden="true"></i></span>
+    {{#if fest.length}}<span class="cal-clock-fest" data-tooltip="{{#each fest}}{{name}}{{#unless @last}}, {{/unless}}{{/each}}"><i class="{{fest.[0].glyph}}" aria-hidden="true"></i></span>{{/if}}
+  </div>
+  {{#if gm}}
+  <div class="cal-clock-ctl" role="group" aria-label="Время">
+    <button type="button" data-action="step" data-sec="-3600" data-tooltip="Час назад" aria-label="Час назад">−1ч</button>
+    <button type="button" data-action="step" data-sec="-600" data-tooltip="Десять минут назад" aria-label="Минус десять минут">−10м</button>
+    <button type="button" data-action="step" data-sec="600" data-tooltip="Десять минут" aria-label="Плюс десять минут">+10м</button>
+    <button type="button" data-action="step" data-sec="3600" data-tooltip="Час" aria-label="Плюс час">+1ч</button>
+    <button type="button" data-action="step" data-sec="28800" data-tooltip="Ночлег: восемь часов" aria-label="Плюс восемь часов"><i class="fa-solid fa-campground"></i></button>
+    <button type="button" data-action="flow" class="{{#if flow.on}}on{{/if}}" data-tooltip="{{#if flow.on}}Остановить часы{{else}}Пустить время ({{flowLabel}}){{/if}}" aria-label="Ход времени"><i class="fa-solid {{#if flow.on}}fa-pause{{else}}fa-play{{/if}}"></i></button>
+  </div>
+  {{/if}}
+</div>
