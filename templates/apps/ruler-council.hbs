@@ -4,20 +4,22 @@
 <div class="rs rc">
   <header class="rc-head">
     <span class="rs-sock sm rc-sock"><i class="fa-solid fa-crown" aria-hidden="true"></i></span>
-    <div class="rc-head-t"><h2>Совет правителя</h2><div class="rc-sub"><span>поселений {{towns.length}}</span></div></div>
+    <div class="rc-head-t"><h2>Совет правителя</h2><div class="rc-sub"><span>в совете {{towns.length}}</span>{{#if gm}}{{#if outside}}<span>вне совета {{outside}}</span>{{/if}}{{/if}}</div></div>
     {{#if gm}}<button type="button" class="rs-x rc-check" data-action="worldCheck" aria-label="Проверить мир" data-tooltip="Проверить мир: отряды, постройки, караваны и осада без удалённых актёров"><i class="fa-solid fa-stethoscope" aria-hidden="true"></i></button>{{/if}}
+    {{#if gm}}<button type="button" class="rs-btn rc-add" data-action="addTown" data-tooltip="Добавить в совет поселения мира — или перетащите актёра «Поселение» в окно"><i class="fa-solid fa-plus" aria-hidden="true"></i> Добавить</button>{{/if}}
     {{#if gm}}<button type="button" class="rs-btn rc-new" data-action="newTown" data-tooltip="Основать поселение — из шаблона или с нуля">Новое поселение…</button>{{/if}}
-    {{#if gm}}{{#unless empty}}<button type="button" class="rs-go rc-go" data-action="weekAll" data-tooltip="Прошла неделя во всех поселениях по очереди">Неделя для всех</button>{{/unless}}{{/if}}
+    {{#if gm}}{{#unless empty}}<button type="button" class="rs-go rc-go" data-action="weekAll" data-tooltip="Прошла неделя во всех поселениях совета по очереди">Неделя для всех</button>{{/unless}}{{/if}}
   </header>
   <div class="rc-list">
-    <p class="rc-hint">Поселения, которые вы видите: хозяйство, стройки, войско и что случится в конце месяца.</p>
+    {{#unless empty}}<p class="rc-hint">Поселения королевства: хозяйство, стройки, войско и что случится в конце месяца.</p>{{/unless}}
     {{#each towns}}
     <section class="rc-town{{#if siege}} siege{{/if}}" data-uuid="{{uuid}}">
       <header class="rc-town-h">
         <span class="rs-sock sm rc-tsock"><img src="{{img}}" alt=""></span>
         <div class="rc-title"><a data-action="openActor"><b>{{name}}</b></a><small>{{when}}</small>
           {{#if (or warn.length siege)}}<span class="rc-warn">{{#if siege}}<i>в осаде {{siege}}</i>{{/if}}{{#each warn}}<i>{{this}}</i>{{/each}}</span>{{/if}}</div>
-        {{#if @root.gm}}<button type="button" class="rs-btn" data-action="week">Прошла неделя</button>{{/if}}
+        {{#if @root.gm}}<button type="button" class="rs-btn" data-action="week">Прошла неделя</button>
+        <button type="button" class="rs-x rc-remove" data-action="removeTown" aria-label="Убрать {{name}} из совета" data-tooltip="Убрать из совета (поселение останется в мире)"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>{{/if}}
       </header>
       <div class="rc-stats">
         <div><small>Семьи</small><b>{{families}}</b><em>домов {{houses}}{{#if homeless}} · <span class="warn">бездомных {{homeless}}</span>{{/if}} · без дела {{idle}}</em></div>
@@ -36,7 +38,7 @@
       </div>
     </section>
     {{else}}
-    <div class="rs-empty"><span class="rs-sock"><i class="fa-solid fa-chess-rook" aria-hidden="true"></i></span><div class="rs-empty-t"><b>Поселений нет</b><p>{{#if gm}}Нажмите «Новое поселение…» или создайте{{else}}Создайте{{/if}} актёра «Поселение» — он появится здесь.</p></div></div>
+    <div class="rs-empty"><span class="rs-sock"><i class="fa-solid fa-chess-rook" aria-hidden="true"></i></span><div class="rs-empty-t"><b>В совете пока нет поселений</b><p>{{#if gm}}{{#if outside}}«Добавить» — выбрать из поселений мира ({{outside}}), или перетащите актёра «Поселение» сюда. {{/if}}«Новое поселение…» — основать и сразу добавить.{{else}}Ведущий ещё не добавил поселения в совет.{{/if}}</p></div></div>
     {{/each}}
   </div>
 </div>

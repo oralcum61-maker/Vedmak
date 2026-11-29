@@ -1,4 +1,5 @@
-// Совет правителя (PLAN 4.203): все поселения, что видит пользователь, — одно окно: семьи, одобрение, казна, укрепления,
+// Совет правителя (PLAN 4.203): поселения королевства — одно окно. В совет поселения добавляет ведущий (PLAN 4.272):
+// кнопкой «Добавить поселение» или перетаскиванием актёра; список — настройка мира councilTowns. Окно: семьи, одобрение, казна, укрепления,
 // осада; нужды и главные запасы с прогнозом; стройки, обустройство и заказы; войско и караваны; шансы конца месяца.
 // Ведущий двигает неделю каждого или всех сразу.
 
@@ -9,10 +10,33 @@ import { settlementUnits } from "../army/army.mjs";
 import { SETTLEMENT_EVENTS } from "../config/settlement-events.mjs";
 import { once } from "../util.mjs";
 import { animateRealm } from "../fx/realm-fx.mjs";
+import { realmPrompt } from "./realm-dialog.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const fmt = n => (Math.round(n * 10) / 10).toLocaleString("ru-RU");
 const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + fmt(Math.abs(n));
+const SYS = "vedmak";
+
+/** UUID поселений совета (настройка мира). */
+function councilIds() {
+  try { return game.settings.get(SYS, "councilTowns") ?? []; } catch { return []; }
+}
+
+/** Поселения совета, которые видит пользователь, — в порядке добавления. */
+export function councilTowns() {
+  return councilIds().map(id => fromUuidSync(id)).filter(a => a?.type === "settlement" && a.visible);
+}
+
+async function setCouncil(ids) {
+  await game.settings.set(SYS, "councilTowns", [...new Set(ids)]);
+}
+
+/** Добавить поселения в совет (только ведущий). */
+export async function addToCouncil(...actors) {
+  if (!game.user.isGM) return;
+  const add = actors.filter(a => a?.type === "settlement").map(a => a.uuid);
+  if (add.length) await setCouncil([...councilIds(), ...add]);
+}
 
 export class RulerCouncil extends HandlebarsApplicationMixin(ApplicationV2) {
 
@@ -26,6 +50,8 @@ export class RulerCouncil extends HandlebarsApplicationMixin(ApplicationV2) {
       week: RulerCouncil.#onWeek,
       weekAll: RulerCouncil.#onWeekAll,
       newTown: RulerCouncil.#onNewTown,
+      addTown: RulerCouncil.#onAddTown,
+      removeTown: RulerCouncil.#onRemoveTown,
       worldCheck: RulerCouncil.#onWorldCheck
     }
   };
@@ -36,6 +62,18 @@ export class RulerCouncil extends HandlebarsApplicationMixin(ApplicationV2) {
     super._onRender?.(context, options);
     // Числа поселений после «Прошла неделя» — вспыхивают, полосы перетекают (PLAN 4.240)
     animateRealm(this, this.element, "council");
+    // Перетащить актёра «Поселение» из боковой панели — добавить в совет
+    if (game.user.isGM && !this.element.dataset.dropBound) {
+      this.element.dataset.dropBound = "1";
+      this.element.addEventListener("dragover", e => e.preventDefault());
+      this.element.addEventListener("drop", async e => {
+        const data = foundry.applications.ux.TextEditor.implementation.getDragEventData(e);
+        if (data?.type !== "Actor") return;
+        const actor = await fromUuid(data.uuid);
+        if (actor?.type !== "settlement") return ui.notifications.warn("В совет добавляются только поселения.");
+        await addToCouncil(actor);
+      });
+    }
   }
 
   static open() {
@@ -46,8 +84,10 @@ export class RulerCouncil extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async _prepareContext() {
     const cur = worldCurrency();
-    const towns = game.actors.filter(a => a.type === "settlement" && a.visible).map(a => this.#town(a, cur));
-    return { towns, gm: game.user.isGM, empty: !towns.length };
+    const towns = councilTowns().map(a => this.#town(a, cur));
+    const ids = new Set(councilIds());
+    const outside = game.actors.filter(a => a.type === "settlement" && !ids.has(a.uuid)).length;
+    return { towns, gm: game.user.isGM, empty: !towns.length, outside };
   }
 
   #town(a, cur) {
@@ -96,10 +136,34 @@ export class RulerCouncil extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
   }
 
-  /** Новое поселение из шаблона или с нуля (PLAN 4.246). */
+  /** Новое поселение из шаблона или с нуля (PLAN 4.246) — основанное из совета сразу в нём. */
   static async #onNewTown() {
     if (!game.user.isGM) return;
-    if (await once(this, "newTown", () => game.vedmak.settlement.templates.askNewSettlement())) this.render();
+    const town = await once(this, "newTown", () => game.vedmak.settlement.templates.askNewSettlement());
+    if (town) await addToCouncil(town);
+    this.render();
+  }
+
+  /** Добавить в совет поселения, которых в нём ещё нет: список с отметками. */
+  static async #onAddTown() {
+    if (!game.user.isGM) return;
+    const ids = new Set(councilIds());
+    const free = game.actors.filter(a => a.type === "settlement" && !ids.has(a.uuid)).sort((x, y) => x.name.localeCompare(y.name, "ru"));
+    if (!free.length) return ui.notifications.info("Все поселения мира уже в совете. Новое — кнопкой «Новое поселение…».");
+    const picked = await realmPrompt("council-add", {
+      title: "Добавить поселения в совет", okLabel: "Добавить",
+      head: { icon: "fa-solid fa-crown", name: "Добавить в совет", sub: [`вне совета: ${free.length}`] },
+      data: { towns: free.map(a => ({ uuid: a.uuid, name: a.name, img: a.img, sub: `семей ${a.system.families ?? 0} · одобрение ${a.system.approval ?? 0}` })) },
+      read: form => [...form.querySelectorAll("input[name=town]:checked")].map(i => i.value)
+    });
+    if (picked?.length) await setCouncil([...councilIds(), ...picked]);
+  }
+
+  /** Убрать поселение из совета (сам актёр остаётся в мире). */
+  static async #onRemoveTown(event, target) {
+    if (!game.user.isGM) return;
+    const uuid = target.closest("[data-uuid]").dataset.uuid;
+    await setCouncil(councilIds().filter(x => x !== uuid));
   }
 
   /** Проверка мира (PLAN 4.248): порванные связи королевства — список и «Починить». */
@@ -112,7 +176,7 @@ export class RulerCouncil extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onWeekAll() {
     if (!game.user.isGM) return;
     await once(this, "weekAll", async () => {
-      await game.vedmak.settlement.advanceAll(game.actors.filter(a => a.type === "settlement"));
+      await game.vedmak.settlement.advanceAll(councilTowns());
     });
     this.render();
   }
@@ -120,11 +184,18 @@ export class RulerCouncil extends HandlebarsApplicationMixin(ApplicationV2) {
 
 /** Кнопка «Совет правителя» в боковой панели актёров. */
 export function registerCouncilUi() {
+  game.settings.register(SYS, "councilTowns", {
+    name: "Поселения совета правителя", scope: "world", config: false, type: Array, default: [],
+    onChange: () => {
+      const app = foundry.applications.instances.get("vedmak-council"); if (app?.rendered) app.render();
+      for (const btn of document.querySelectorAll(".vd-council")) paintAlerts(btn);
+    }
+  });
   Hooks.on("renderActorDirectory", (app, html) => {
     const root = html instanceof HTMLElement ? html : html?.[0];
     const header = root?.querySelector(".directory-header .header-actions") ?? root?.querySelector(".directory-header");
     if (!header || header.querySelector(".vd-council")) return;
-    if (!game.actors.some(a => a.type === "settlement" && a.visible) && !game.user.isGM) return;
+    if (!councilTowns().length && !game.user.isGM) return;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "vd-council";
@@ -138,6 +209,9 @@ export function registerCouncilUi() {
     const app = foundry.applications.instances.get("vedmak-council"); if (app?.rendered) app.render();
     for (const btn of document.querySelectorAll(".vd-council")) paintAlerts(btn);
   }, 200);
+  Hooks.on("deleteActor", doc => {
+    if (doc.type === "settlement" && game.user.isGM && game.users.activeGM?.isSelf && councilIds().includes(doc.uuid)) setCouncil(councilIds().filter(x => x !== doc.uuid));
+  });
   for (const hook of ["updateActor", "createActor", "deleteActor"]) Hooks.on(hook, doc => { if (["settlement", "building", "unit"].includes(doc.type)) again(); });
 }
 
@@ -146,7 +220,7 @@ export function registerCouncilUi() {
  * бездомные. Строки «Поселение: что».
  */
 export function realmAlerts() {
-  return game.actors.filter(x => x.type === "settlement" && x.visible).flatMap(a => townAlerts(a).map(t => `${a.name}: ${t}`));
+  return councilTowns().flatMap(a => townAlerts(a).map(t => `${a.name}: ${t}`));
 }
 
 /** Тревоги одного поселения (Совет и карта, PLAN 4.249): решение, осада, нехватка, бунт, бездомные. */

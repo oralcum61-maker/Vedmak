@@ -1,0 +1,8 @@
+{{!-- Совет правителя → «Добавить поселение» (PLAN 4.272): поселения мира, которых нет в совете, карточками с отметкой --}}
+<div class="vedmak-roll-dialog realm-dlg" data-dlg="{{dlg}}">
+  <div class="realm-tpls">
+    {{#each towns}}<label class="realm-tpl"><input type="checkbox" name="town" value="{{uuid}}"><span class="realm-tpl-img"><img src="{{img}}" alt=""></span>
+      <span class="realm-tpl-t"><b>{{name}}</b><small>{{sub}}</small></span></label>{{/each}}
+  </div>
+  <p class="hint">Отметьте поселения, которыми правит совет. Актёра «Поселение» можно и просто перетащить в окно совета.</p>
+</div>
