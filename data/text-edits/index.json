@@ -1,5 +1,6 @@
 {
  "files": [
-  "professions-core.json"
+  "professions-core.json",
+  "professions-dlc.json"
  ]
 }
