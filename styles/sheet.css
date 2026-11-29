@@ -511,6 +511,7 @@
 .application.vedmak .skills-tab .vp-effect {
   margin: 0; padding: .6rem .75rem; font-size: .76rem; line-height: 1.5; color: #d6d0c2;
   background: var(--vd-well-bg); border: 1px solid #040405; border-radius: 3px; box-shadow: var(--vd-well-shadow);
+  white-space: pre-line;
 }
 .application.vedmak .skills-tab input.vp-lvl {
   flex: none; width: 32px; height: 24px; padding: 0; text-align: center; font-family: var(--vd-font-head); font-size: .95rem; color: #e2ddd0;
@@ -554,6 +555,8 @@
 .application.vedmak .skills-tab .vp-desc {
   margin: 0; font-size: .69rem; line-height: 1.45; color: #d6d0c2; cursor: var(--cursor-pointer, pointer);
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  /* Абзацы текста способности (переносы строк, PLAN 4.270) */
+  white-space: pre-line;
 }
 .application.vedmak .skills-tab .vp-desc:focus { -webkit-line-clamp: unset; outline: none; }
 .application.vedmak .skills-tab .vp-gate {

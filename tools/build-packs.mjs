@@ -10,7 +10,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { applyOverrides } from "./pack-overrides.mjs";
+import { applyOverrides, applyTextEdits } from "./pack-overrides.mjs";
 
 const FOUNDRY_APP = process.env.FOUNDRY_APP ?? "D:/FoundryVTT-WindowsPortable-14.365/App/resources/app";
 const require = createRequire(path.join(FOUNDRY_APP, "package.json"));
@@ -176,6 +176,9 @@ for (const cfg of PACKS) {
 }
 const overrides = applyOverrides(SOURCES);
 console.log(`Правки поверх генераторов: ${overrides.applied}${overrides.skipped.length ? `; пропущено: ${overrides.skipped.join("; ")}` : ""}`);
+// Правки текстов (data/text-edits) — после правок данных: те могли переименовать предметы
+const texts = applyTextEdits(SOURCES);
+console.log(`Правки текстов: ${texts.applied} (полей ${texts.fields})${texts.unused.length ? `; устарели ${texts.unused.length}: ${texts.unused.slice(0, 10).join("; ")}` : ""}`);
 
 async function buildPack(cfg) {
   const docs = SOURCES[cfg.name];

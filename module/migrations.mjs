@@ -173,6 +173,8 @@ const MIGRATIONS = [{ key: "bestiaryVigor", run: bestiaryVigor }, { key: "bestia
 
 export function registerMigrationSettings() {
   game.settings.register(SYSTEM_ID, "migrationsDone", { scope: "world", config: false, type: Array, default: [] });
+  // Отпечаток применённых правок текстов (data/text-edits): поменялся набор — правки проходят по миру ещё раз
+  game.settings.register(SYSTEM_ID, "textEditsSignature", { scope: "world", config: false, type: String, default: "" });
 }
 
 export async function runMigrations() {
@@ -188,4 +190,61 @@ export async function runMigrations() {
       console.error(`vedmak | правка данных «${m.key}»`, err);
     }
   }
+  await applyTextEditsToWorld().catch(err => console.error("vedmak | правки текстов", err));
+}
+
+/**
+ * Правки текстов (PLAN 4.270) в мире: у предметов персонажей, существ и мира поле, равное старому тексту целиком,
+ * получает новый. Совпадение — по полю целиком, поэтому собственные правки игроков не задеваются. Идёт, когда
+ * меняется набор правок (отпечаток — число и длина правок).
+ */
+async function applyTextEditsToWorld() {
+  const base = `systems/${SYSTEM_ID}/data/text-edits/`;
+  const index = await fetch(`${base}index.json`).then(r => (r.ok ? r.json() : null)).catch(() => null);
+  if (!index?.files?.length) return;
+  const map = new Map();
+  for (const f of index.files) {
+    const data = await fetch(base + f).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    for (const e of data?.edits ?? []) if (e.from && e.to) map.set(e.from.trim(), e.to);
+  }
+  const signature = `${map.size}:${[...map.values()].reduce((n, t) => n + t.length, 0)}`;
+  if (game.settings.get(SYSTEM_ID, "textEditsSignature") === signature) return;
+  // Пройти данные предмета: вернуть {путь: новый текст} для совпавших полей
+  const diff = (obj, prefix, out) => {
+    for (const [k, v] of Object.entries(obj ?? {})) {
+      const key = prefix ? `${prefix}.${k}` : k;
+      if (typeof v === "string") { const to = map.get(v.trim()); if (to !== undefined && to !== v) out[key] = to; }
+      else if (Array.isArray(v)) { if (v.some(x => x && typeof x === "object") || v.some(x => typeof x === "string" && map.has(x.trim()))) out.__arrays.push(key); }
+      else if (v && typeof v === "object") diff(v, key, out);
+    }
+    return out;
+  };
+  // Массивы (ветви способностей, черты) — целиком: в Foundry по индексу в массив не пишут
+  const replaceDeep = v => {
+    if (typeof v === "string") { const to = map.get(v.trim()); return to ?? v; }
+    if (Array.isArray(v)) return v.map(replaceDeep);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, replaceDeep(x)]));
+    return v;
+  };
+  const updatesFor = item => {
+    const src = item.toObject();
+    const out = diff({ system: src.system }, "", { __arrays: [] });
+    const update = {};
+    for (const [k, v] of Object.entries(out)) if (k !== "__arrays") update[k] = v;
+    for (const k of out.__arrays) {
+      const before = foundry.utils.getProperty(src, k);
+      const after = replaceDeep(before);
+      if (JSON.stringify(after) !== JSON.stringify(before)) update[k] = after;
+    }
+    return Object.keys(update).length ? { _id: item.id, ...update } : null;
+  };
+  let n = 0;
+  for (const actor of game.actors) {
+    const updates = actor.items.map(updatesFor).filter(Boolean);
+    if (updates.length) { await actor.updateEmbeddedDocuments("Item", updates); n += updates.length; }
+  }
+  const world = game.items.map(updatesFor).filter(Boolean);
+  if (world.length) { await Item.updateDocuments(world); n += world.length; }
+  await game.settings.set(SYSTEM_ID, "textEditsSignature", signature);
+  if (n) ui.notifications.info(`Ведьмак: обновлены тексты у ${n} предметов мира (профессии, расы, магия).`);
 }

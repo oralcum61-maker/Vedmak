@@ -18,6 +18,9 @@
 //            (например, расовый навык по ключу — и в расе, и в её копиях в заготовках персонажей)
 
 import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const W = "systems/vedmak/assets/fan/weapons/";
 const A = "systems/vedmak/assets/fan/armor/";
@@ -362,4 +365,43 @@ export function applyOverrides(packs) {
     }
   }
   return { applied, skipped };
+}
+
+/* ------------------------------ Правки текстов (PLAN 4.270) ------------------------------ */
+
+const EDITS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data", "text-edits");
+
+/**
+ * Правки текстов поверх генераторов: data/text-edits/*.json — {"edits": [{"from": "…", "to": "…"}]}. Поле, равное
+ * «from» целиком (после обрезки пробелов), заменяется на «to» во всех пакетах сразу — так правка доходит и до копий
+ * (готовые персонажи, инвентарь существ). Правка, которой нечего менять, попадает в отчёт «устарела»: текст
+ * генератора изменился, её надо пересмотреть.
+ * @param {Record<string, object[]>} packs
+ * @returns {{applied: number, fields: number, unused: string[]}}
+ */
+export function applyTextEdits(packs) {
+  const map = new Map();
+  if (fs.existsSync(EDITS_DIR)) {
+    for (const f of fs.readdirSync(EDITS_DIR).filter(f => f.endsWith(".json") && f !== "index.json").sort()) {
+      const data = JSON.parse(fs.readFileSync(path.join(EDITS_DIR, f), "utf8"));
+      for (const e of data.edits ?? []) if (e.from && e.to && e.from !== e.to) map.set(e.from.trim(), { to: e.to, file: f, used: 0 });
+    }
+  }
+  if (!map.size) return { applied: 0, fields: 0, unused: [] };
+  let fields = 0;
+  const walk = value => {
+    if (typeof value === "string") {
+      const hit = map.get(value.trim());
+      if (!hit) return value;
+      hit.used++; fields++;
+      return hit.to;
+    }
+    if (Array.isArray(value)) { for (let i = 0; i < value.length; i++) value[i] = walk(value[i]); return value; }
+    if (value && typeof value === "object") for (const k of Object.keys(value)) value[k] = walk(value[k]);
+    return value;
+  };
+  for (const list of Object.values(packs)) for (const doc of list) walk(doc);
+  const all = [...map.values()];
+  return { applied: all.filter(e => e.used).length, fields,
+    unused: [...map.entries()].filter(([, e]) => !e.used).map(([from, e]) => `${e.file}: «${from.slice(0, 50)}…»`) };
 }
