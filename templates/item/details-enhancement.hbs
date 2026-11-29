@@ -12,14 +12,14 @@
       <span class="field-label">Сопротивления</span>
       <multi-checkbox name="system.resistances">{{selectOptions resistOptions selected=system.resistances}}</multi-checkbox>
     </div>
-    <p class="hint">Набор ставится на все надетые части брони: полный ход, инструменты ремесленника, Изготовление СЛ 14; снять — СЛ 15 (стр. 90).</p>
+    <p class="hint">Набор ставится на все надетые части брони: полный ход, инструменты ремесленника, Изготовление СЛ 14; снять — СЛ 15.</p>
     {{/if}}
     {{#if (eq system.kind "rune")}}
     <div class="vd-grid g2">
       <label>Эффект оружия <select name="system.weaponEffect.key">{{selectOptions weaponEffectOptions selected=system.weaponEffect.key}}</select></label>
       <label>Значение <input type="text" name="system.weaponEffect.value" value="{{system.weaponEffect.value}}"></label>
     </div>
-    <p class="hint">Руна наносится в свободную ячейку усиления оружия и не снимается (стр. 256).</p>
+    <p class="hint">Руна наносится в свободную ячейку усиления оружия и не снимается.</p>
     {{/if}}
   </fieldset>
   {{> "systems/vedmak/templates/item/physical.hbs"}}

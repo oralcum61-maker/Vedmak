@@ -4963,8 +4963,8 @@ body.system-vedmak #tooltip, body.system-vedmak .locked-tooltip {
 .chat-message.vedmak-message .vedmak-card .lp-chat-row .die.dn b { font-family: var(--vd-font-head); font-weight: 400; font-size: .85rem; line-height: 1; color: #f1ece0; }
 .chat-message.vedmak-message .vedmak-card .lp-chat-text { display: flex; flex-direction: column; gap: .12rem; min-width: 0; }
 .chat-message.vedmak-message .vedmak-card .lp-chat-label { font-size: .54rem; letter-spacing: .16em; text-transform: uppercase; color: #a8a296; }
-.chat-message.vedmak-message .vedmak-card .lp-chat-result { font-family: var(--vd-font-head); font-size: .96rem; line-height: 1.22; color: #f1ece0; text-shadow: 0 1px 0 rgba(0,0,0,.85); }
-.chat-message.vedmak-message .vedmak-card .lp-chat-result b { font-weight: 400; color: #f1ece0; }
+.chat-message.vedmak-message .vedmak-card .lp-chat-result { font-family: var(--vd-font-body); font-size: .8rem; line-height: 1.4; color: #e2ddd0; text-shadow: 0 1px 0 rgba(0,0,0,.85); }
+.chat-message.vedmak-message .vedmak-card .lp-chat-result b { font-family: var(--vd-font-head); font-weight: 400; font-size: .96rem; color: #f1ece0; }
 .chat-message.vedmak-message .vedmak-card .lp-chat-result i { font-family: var(--vd-font-body); font-style: normal; font-size: .7rem; color: #e0c98f; }
 
 /* ------------------------- Ползунок прокрутки — ремень (03.10, PLAN 4.52) ------------------------- */
@@ -6292,3 +6292,5 @@ body.system-vedmak .locked-tooltip hr { height: 2px; border: 0; margin: .4rem 0;
 .pack-edits .pe-check.other { color: #9d968a; }
 .pack-edits .pe-foot { display: flex; justify-content: flex-end; padding: 10px 16px; box-shadow: inset 0 1px 0 #060607, inset 0 2px 0 rgba(255, 240, 215, .05); }
 .chat-message .vedmak-card .pe-done { margin: 0; padding-left: 16px; font-size: 12px; }
+/* Поля текста — шрифтом системы, а не моноширинным по умолчанию браузера (PLAN 4.273) */
+.vedmak textarea { font-family: var(--vd-font-body); font-size: .86rem; line-height: 1.45; }

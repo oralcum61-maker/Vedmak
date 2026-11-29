@@ -29,7 +29,7 @@
       {{#if c.icon}}<i class="fa-solid {{c.icon}}"></i>{{/if}}
       <h4>{{c.title}}</h4>
       {{#if c.riskOptions}}
-      <select class="lp-risk" data-lp-risk="{{c.decade}}" data-tooltip="Поведение в это десятилетие: от него шанс опасности (стр. 241)">
+      <select class="lp-risk" data-lp-risk="{{c.decade}}" data-tooltip="Поведение в это десятилетие: от него шанс опасности">
         {{#each c.riskOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
       </select>
       {{else}}{{#if c.subtitle}}<span class="lp-sub">{{c.subtitle}}</span>{{/if}}{{/if}}

@@ -56,7 +56,7 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
 
   static DEFAULT_OPTIONS = {
     classes: ["vedmak", "sheet", "item"],
-    position: { width: 560, height: 620 },
+    position: { width: 640, height: 660 },
     window: { resizable: true },
     form: { submitOnChange: true, closeOnSubmit: false },
     actions: {

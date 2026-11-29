@@ -7,8 +7,9 @@
   <div class="vp-who">
     <a class="vp-name" data-action="itemEdit" data-tooltip="Открыть профессию">{{prof.name}}</a>
     <span class="vp-about">
-      <span data-tooltip="Энергия профессии (с древом, школой и бонусами — {{system.derived.vigor}})">Энергия {{prof.vigor}}</span>
-      {{#if prof.magicAbilities}} · магия: {{prof.magicAbilities}}{{/if}}
+      {{#if prof.vigor}}<span data-tooltip="Энергия профессии (с древом, школой и бонусами — {{system.derived.vigor}})">Энергия {{prof.vigor}}</span>{{/if}}
+      {{#if prof.magicAbilities}}<span>магия: {{prof.magicAbilities}}</span>{{/if}}
+      {{#unless (or prof.vigor prof.magicAbilities)}}<span>без магии</span>{{/unless}}
     </span>
   </div>
   <div class="vp-progress" data-tooltip="Изучено способностей древа">
@@ -16,6 +17,12 @@
     <span class="vd-cap">из {{prof.total}} способностей</span>
   </div>
 </header>
+{{#if prof.description}}
+<details class="vp-about-prof">
+  <summary><i class="fa-solid fa-book-open" aria-hidden="true"></i> Описание профессии и таблицы</summary>
+  <div class="vp-about-body">{{{prof.description}}}</div>
+</details>
+{{/if}}
 
 <section class="vp-defining">
   <h3 class="vp-ghead">Определяющий навык<span class="rule"></span></h3>
@@ -70,12 +77,11 @@
             {{/if}}
           </span>
           {{#if ab.stat}}
-          <a class="vp-base" data-action="rollAbility" data-branch="{{branch.index}}" data-index="{{ab.index}}" data-tooltip="Основа: параметр + уровень. Бросок">{{ab.base}}</a>
-          {{else}}
-          <span class="vp-base quiet" data-tooltip="Пассивная способность">—</span>
+          <a class="vp-base" data-action="rollAbility" data-branch="{{branch.index}}" data-index="{{ab.index}}" data-tooltip="Основа: параметр + уровень. Бросок">{{ab.base}}<small>основа</small></a>
           {{/if}}
         </div>
         <div class="vp-ab-lvl">
+          <span class="vp-lvl-cap">уровень</span>
           {{vedmakNotches ab.value 10}}
           <span class="vp-fill"></span>
           {{#if ../../advanceMode}}{{#with ab.offer}}
@@ -84,8 +90,8 @@
           <input class="ability-value vp-lvl" type="number" value="{{ab.value}}" min="0" data-branch="{{branch.index}}" data-index="{{ab.index}}"
                  {{#unless ../../editable}}disabled{{/unless}} data-tooltip="Вложено" aria-label="Вложено: {{ab.name}}">
         </div>
-        {{#unless ab.unlocked}}<span class="vp-lock"><i class="fa-solid fa-lock"></i> {{ab.lockNote}}</span>{{/unless}}
-        <p class="vp-desc" tabindex="0" data-tooltip="Щёлкните, чтобы раскрыть">{{ab.description}}</p>
+        {{#unless ab.unlocked}}<span class="vp-lock"><i class="fa-solid fa-lock" aria-hidden="true"></i> {{ab.lockNote}}</span>{{/unless}}
+        <p class="vp-desc"{{#unless ab.unlocked}} tabindex="0" data-tooltip="Щёлкните, чтобы раскрыть"{{/unless}}>{{ab.description}}</p>
         {{#if ab.gate}}<span class="vp-gate{{#if ab.gateOpen}} open{{/if}}">5 очков</span>{{/if}}
       </div>
       {{/each}}
@@ -114,7 +120,7 @@
   {{/each}}
 </section>
 {{/if}}
-<p class="vp-hint">Способность открывается, когда в предыдущую (для первой в ветви — в определяющий навык) вложено 5 очков. Стоимость повышения — как у навыка: новый уровень 1 О.У, дальше — текущий уровень (стр. 59–61).</p>
+<p class="vp-hint">Способность открывается, когда в предыдущую (для первой в ветви — в определяющий навык) вложено 5 очков. Повышение стоит как у навыка: первый уровень — 1 О.У, дальше — текущий уровень.</p>
 {{else}}
 <div class="empty-prof">
   <i class="fa-solid fa-sitemap"></i>

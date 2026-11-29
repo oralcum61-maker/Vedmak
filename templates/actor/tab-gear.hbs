@@ -37,7 +37,7 @@
         <span class="fill{{#if load.over}} over{{/if}}" style="width: {{load.pct}}%"></span>
       </div>
       {{#if system.derived.overload}}
-      <div class="overload" data-tooltip="По −1 за каждые 5 кг сверх предела (стр. 48)">Перегруз −{{system.derived.overload}} к Реа, Лвк и Скор</div>
+      <div class="overload" data-tooltip="По −1 за каждые 5 кг сверх предела">Перегруз −{{system.derived.overload}} к Реа, Лвк и Скор</div>
       {{else}}<span class="dim">Поднять с места — до {{load.liftMax}} кг</span>{{/if}}
     </div>
   </div>

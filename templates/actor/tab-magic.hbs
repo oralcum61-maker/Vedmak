@@ -45,7 +45,7 @@
       {{#if editable}}
       <span class="dim-btns">
         <button type="button" class="go-btn steel" data-action="dimeritiumTouch"
-          data-tooltip="{{#if magic.dimeritium}}Новая проверка Стойкости: каждые полчаса контакта{{else}}Энергия 0 и Стойкость СЛ 16 по таблице эффектов (стр. 167){{/if}}">{{#if magic.dimeritium}}Полчаса{{else}}Касание{{/if}}</button>
+          data-tooltip="{{#if magic.dimeritium}}Новая проверка Стойкости: каждые полчаса контакта{{else}}Энергия 0 и Стойкость СЛ 16 по таблице эффектов{{/if}}">{{#if magic.dimeritium}}Полчаса{{else}}Касание{{/if}}</button>
         {{#if magic.dimeritium}}<button type="button" class="go-btn steel" data-action="dimeritiumEnd" data-tooltip="Контакт прерван: Энергия возвращается">Убрать</button>{{/if}}
       </span>
       {{/if}}
@@ -177,7 +177,7 @@
   </div>
 
   <details class="learn" data-sync="learn">
-    <summary>Как выучить новое <span class="dim">— стр. 123</span></summary>
+    <summary>Как выучить новое</summary>
     <div class="learn-grid">
       {{#each magic.learning}}
       <div class="learn-col">

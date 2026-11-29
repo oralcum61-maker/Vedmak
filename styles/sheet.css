@@ -253,6 +253,10 @@
   text-shadow: 0 -1px 0 rgba(60, 10, 0, .7);
 }
 .application.vedmak .atk-go:not(.quiet):hover { filter: brightness(1.1); }
+/* Столбцы карточек оружия ровные (PLAN 4.273): «Атака», «Выстрел» и «В руки» одной ширины, основа и урон — тоже */
+.application.vedmak .atk-row .atk-go { flex: none; width: 8.4rem; padding-left: 0; padding-right: 0; display: inline-flex; align-items: center; justify-content: center; }
+.application.vedmak .atk-row .atk-base { width: 4.4rem; }
+.application.vedmak .atk-row .atk-dmg { width: 7.6rem; min-width: 0; }
 
 /* ------------------------------------------------ «Бой» ------------------------------------------------ */
 .application.vedmak .combat-block.weapons { padding: 0; background: none; border: 0; box-shadow: none; display: flex; flex-direction: column; gap: .6rem; }
@@ -534,7 +538,6 @@
 }
 .application.vedmak .skills-tab .vp-ab { display: flex; flex-direction: column; gap: .4rem; padding: .6rem .7rem .7rem; }
 .application.vedmak .skills-tab .vp-ab.learned { box-shadow: var(--vd-lift), inset 2px 0 0 #b4c79c; }
-.application.vedmak .skills-tab .vp-ab.locked > :not(.vp-gate) { opacity: .55; }
 .application.vedmak .skills-tab .vp-ab-top, .application.vedmak .skills-tab .vp-ab-lvl { display: flex; align-items: center; gap: .5rem; }
 .application.vedmak .skills-tab .vp-ab-who { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: .12rem; }
 .application.vedmak .skills-tab .vp-ab-name { font-family: var(--vd-font-head); font-size: 1rem; line-height: 1.1; color: #f1ece0; overflow-wrap: anywhere; }
@@ -551,14 +554,45 @@
 .application.vedmak .skills-tab .vp-ab-lvl .vd-notches i { width: 4px; height: 11px; }
 .application.vedmak .skills-tab .vp-fill { flex: 1 1 0; }
 .application.vedmak .skills-tab .vp-ab-lvl a.improve { min-width: 2.2rem; height: 24px; font-size: .7rem; }
-.application.vedmak .skills-tab .vp-lock { display: flex; align-items: center; gap: 5px; font-size: .66rem; color: #e0937f; }
+/* Закрытая ступень — спокойной пометкой, не красной: это не ошибка, а следующая цель (PLAN 4.273) */
+.application.vedmak .skills-tab .vp-lock { display: flex; align-items: baseline; gap: 5px; font-size: .68rem; line-height: 1.3; color: #a8a296; }
+.application.vedmak .skills-tab .vp-lock i { font-size: .6rem; color: #8c867b; }
+/* Текст способности — целиком: по нему играют за столом. Свёрнут только у закрытых ступеней (щелчок раскрывает) */
 .application.vedmak .skills-tab .vp-desc {
-  margin: 0; font-size: .69rem; line-height: 1.45; color: #d6d0c2; cursor: var(--cursor-pointer, pointer);
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  margin: 0; font-size: .76rem; line-height: 1.5; color: #d6d0c2;
   /* Абзацы текста способности (переносы строк, PLAN 4.270) */
   white-space: pre-line;
 }
-.application.vedmak .skills-tab .vp-desc:focus { -webkit-line-clamp: unset; outline: none; }
+.application.vedmak .skills-tab .vp-ab.locked .vp-desc {
+  cursor: var(--cursor-pointer, pointer); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.application.vedmak .skills-tab .vp-ab.locked .vp-desc:focus { -webkit-line-clamp: unset; outline: none; }
+/* Закрытая ступень приглушена, но читается (было .55 — серое по серому) */
+.application.vedmak .skills-tab .vp-ab.locked > :not(.vp-gate) { opacity: .78; }
+/* Подписи чисел: основа — что бросаем, уровень — что вложено */
+.application.vedmak .skills-tab .vp-base { flex-direction: column; gap: 0; height: auto; min-height: 30px; width: 44px; padding: 3px 0; line-height: 1; }
+.application.vedmak .skills-tab .vp-base small { margin-top: 1px; font-family: var(--vd-font-body); font-size: .5rem; letter-spacing: .1em; text-transform: uppercase; color: #bab4a8; }
+.application.vedmak .skills-tab .vp-lvl-cap { flex: none; font-size: .56rem; letter-spacing: .1em; text-transform: uppercase; color: #a8a296; }
+/* Описание профессии с таблицами — свёрнуто под шапкой */
+.application.vedmak .skills-tab .vp-about-prof {
+  border: 1px solid #060708; border-radius: 3px; background: rgba(0, 0, 0, .28); box-shadow: inset 0 1px 0 rgba(255, 240, 215, .04);
+}
+.application.vedmak .skills-tab .vp-about-prof summary {
+  display: flex; align-items: center; gap: .45rem; padding: .5rem .9rem; cursor: var(--cursor-pointer, pointer);
+  font-size: .78rem; color: #e2ddd0; list-style: none;
+}
+.application.vedmak .skills-tab .vp-about-prof summary::-webkit-details-marker { display: none; }
+.application.vedmak .skills-tab .vp-about-prof summary::after {
+  content: "\f078"; margin-left: auto; font-family: var(--font-awesome, "Font Awesome 6 Pro"); font-weight: 900; font-size: .6rem; color: #8c867b; transition: transform .15s;
+}
+.application.vedmak .skills-tab .vp-about-prof[open] summary::after { transform: rotate(180deg); }
+.application.vedmak .skills-tab .vp-about-prof summary i { color: #c9b98f; font-size: .72rem; }
+.application.vedmak .skills-tab .vp-about-body { padding: 0 1rem .8rem; font-size: .78rem; line-height: 1.5; color: #d6d0c2; max-height: 32rem; overflow-y: auto; }
+.application.vedmak .skills-tab .vp-about-body :is(h1, h2, h3, h4) { margin: .8rem 0 .3rem; border: 0; font-family: var(--vd-font-head); font-weight: 400; font-size: 1rem; color: #f1ece0; }
+.application.vedmak .skills-tab .vp-about-body p { margin: .35rem 0; }
+.application.vedmak .skills-tab .vp-about-body table { width: 100%; margin: .45rem 0; border-collapse: collapse; font-size: .74rem; }
+.application.vedmak .skills-tab .vp-about-body :is(td, th) { padding: 3px 7px; border: 1px solid #2a2b2f; vertical-align: top; text-align: left; }
+.application.vedmak .skills-tab .vp-about-body th { color: #e2ddd0; background: rgba(255, 240, 215, .04); font-weight: 600; }
 .application.vedmak .skills-tab .vp-gate {
   position: absolute; left: 50%; bottom: -17px; transform: translateX(-50%); z-index: 2; display: grid; place-items: center;
   min-width: 44px; height: 14px; padding: 0 6px; font-size: .53rem; font-weight: 600; letter-spacing: .12em; color: #d6d0c2;
@@ -960,8 +994,8 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
    вкладки (flex: 1, space-evenly), и сверху и снизу оставались пустые полосы (PLAN 4.214) */
 .application.vedmak.character .stats-tab .derived-lists { flex: none; align-content: start; }
 
-/* Подвкладка «Профессия» (PLAN 4.214): на 5 % мельче, промежутки между блоками — вдвое уже */
-.application.vedmak.character:not(.limited) .skills-tab .tab.pane[data-tab="profession"] { zoom: .95; }
+/* Подвкладка «Профессия» (PLAN 4.214): промежутки между блоками — вдвое уже. Уменьшение до 95 % снято (PLAN 4.273):
+   мелкий текст способностей становился нечитаемым */
 .application.vedmak .skills-tab .vp-head { margin-bottom: .5rem; padding: .65rem 1rem; }
 .application.vedmak .skills-tab .vp-defining { margin-bottom: .55rem; padding: .7rem .9rem; gap: .5rem; }
 .application.vedmak .skills-tab .vp-branch { gap: .45rem; }
@@ -990,3 +1024,9 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .application.vedmak .cell.shield .num input.shield-value { width: 3.4em; height: 1.7em; padding: 0 .3em; text-align: center; font-size: 1.15em; }
 .application.vedmak .shield-line input.shield-rel { width: 3em; height: 1.6em; padding: 0 .25em; text-align: center; }
 .application.vedmak .shield-line .of { color: #9d968a; font-size: .85em; }
+/* Свойства оружия — в две строки, а не обрезком «Кровопуск…» (PLAN 4.273) */
+.application.vedmak .atk-row .atk-about {
+  white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+/* Урон «рука / нога» длиннее — мельче, чтобы ячейка не раздувала столбец */
+.application.vedmak .atk-row .atk-dmg b.long { font-size: .98rem; }

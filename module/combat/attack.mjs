@@ -9,7 +9,7 @@ import {
 } from "../config/combat.mjs";
 import { performCheck } from "../dice/check.mjs";
 import { bindDialog, commonFields, foldState, readCommon } from "../dice/dialog-ui.mjs";
-import { renderTemplate } from "../util.mjs";
+import { renderTemplate, tidyDamage } from "../util.mjs";
 import { statusRollMods } from "./statuses.mjs";
 import { weatherAttackParts } from "../calendar/calendar.mjs";
 import { inTrueForm } from "../character/true-form.mjs";
@@ -329,7 +329,7 @@ async function attackDialog(actor, src, targets, cfg, suggested) {
     head: {
       title: targetNames || src.label, img: src.img, base: current.base,
       subtitle: [targetNames ? src.label : "", `${skillLabel} ${current.base}`,
-        current.damage ? `урон ${current.damage}` : "без урона"].filter(Boolean).join(" · "),
+        current.damage ? `урон ${tidyDamage(current.damage)}` : "без урона"].filter(Boolean).join(" · "),
       note: targets.length ? "" : "Цель не выбрана — защиту бросят из карточки выделенным токеном.",
       noteWarn: !targets.length
     },
@@ -345,7 +345,7 @@ async function attackDialog(actor, src, targets, cfg, suggested) {
     staCost: actor.type === "character" || (actor.type === "monster" && monsterExtraAction()),
     isMonster: actor.type === "monster",
     drain: drainOption(actor, src),
-    total: { base: current.base, damage: current.damage },
+    total: { base: current.base, damage: tidyDamage(current.damage) },
     ...commonFields({ luckMax: actor.system.luck?.value ?? 0, mod: cfg.mod, damage: current.damage, damageMod: cfg.damageMod })
   });
 

@@ -32,7 +32,7 @@
       </span>
       <span class="atk-base">{{> "systems/vedmak/templates/actor/parts/medal.hbs" value=a.base cls="md"}}<em>основа</em></span>
       <span class="atk-dmg">
-        <b>{{a.damage}}</b>
+        <b{{#if a.damageLong}} class="long"{{/if}}>{{a.damage}}</b>
         <em>{{a.damageLabel}}</em>
       </span>
       {{#if a.equipped}}

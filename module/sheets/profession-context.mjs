@@ -15,7 +15,11 @@ export function professionContext(actor, offers = {}) {
   const ps = prof.system;
   const ds = ps.definingSkill;
   const out = {
-    id: prof.id, name: prof.name, img: prof.img, vigor: ps.vigor, magicAbilities: ps.magicAbilities,
+    id: prof.id, name: prof.name, img: prof.img, vigor: ps.vigor,
+    // «Нет» в данных профессии — то же, что пусто: в шапке не писать «магия: Нет»
+    magicAbilities: /^\s*(нет|—|-)?\s*$/i.test(ps.magicAbilities ?? "") ? "" : ps.magicAbilities,
+    // Описание с таблицами — способности ссылаются на него («таблица … в описании профессии», PLAN 4.270)
+    description: ps.description ?? "",
     defining: {
       name: ds.name, value: ds.value, effect: ds.effect, statLabel: STATS[ds.stat]?.label ?? "",
       statAbbr: STATS[ds.stat]?.abbr ?? "", base: (system.stats[ds.stat]?.effective ?? 0) + ds.value,
@@ -29,7 +33,7 @@ export function professionContext(actor, offers = {}) {
         const prev = ai === 0 ? ds.name : b.abilities[ai - 1].name;
         return {
           ...ab, index: ai, unlocked,
-          lockNote: `Нужно 5 очков в «${prev}».`,
+          lockNote: `Откроется после 5 очков в «${prev}»`,
           // Застёжка к следующей ступени: открыта, когда вложено 5
           gate: ai < b.abilities.length - 1, gateOpen: ab.value >= 5,
           statAbbr: STATS[ab.stat]?.abbr ?? "",

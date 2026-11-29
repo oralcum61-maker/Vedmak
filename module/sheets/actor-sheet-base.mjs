@@ -15,7 +15,7 @@ import { endMaintained } from "../magic/effects.mjs";
 import { dimeritiumRow, touchDimeritium, endDimeritium } from "../magic/dimeritium.mjs";
 import { describeChanges } from "../config/effects.mjs";
 import { currencies, toCrowns, coinWeightKg, coinWeightEnabled, formatRate } from "../config/money.mjs";
-import { compareRu, balanceColumns, worldSetting, plainText } from "../util.mjs";
+import { compareRu, balanceColumns, worldSetting, plainText, tidyDamage } from "../util.mjs";
 import { profileSheet } from "../apps/perf.mjs";
 import { verbalAction, verbalContext, resetDuel, setDuelResolve } from "../combat/verbal.mjs";
 import { detachEnhancement, detachCrossbowMod } from "../crafting/enhancements.mjs";
@@ -708,8 +708,9 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       return {
         kind: src.kind, itemId: src.item?.id ?? "", label: src.label, img: src.img,
         skillLabel: SKILLS[src.skill]?.label ?? "", base: skill.base + (src.accuracy || 0),
-        damage: w.punch !== undefined ? `${w.punch} / ${w.kick}` : w.damage,
+        damage: w.punch !== undefined ? `${w.punch} / ${w.kick}` : tidyDamage(w.damage),
         damageLabel: w.punch !== undefined ? "рука / нога" : "урон",
+        damageLong: w.punch !== undefined || String(w.damage ?? "").length > 9,
         // Естественное оружие (когти, клыки) не надевают — оно готово всегда
         equipped: src.item ? !!src.item.system.equipped || src.item.system.category === "natural" : true,
         reliability: rel, relPct: rel?.max ? Math.round((rel.value / rel.max) * 100) : 0,
@@ -1150,3 +1151,4 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     this.render();
   }
 }
+

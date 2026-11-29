@@ -184,3 +184,18 @@ export function ringHtml(dice, { plain = false } = {}) {
   const notches = Array.from({ length: 10 }, (_, k) => `<i class="n${k}${lit[k || 10] ?? ""}"></i>`).join("");
   return `<span class="vd-ring" aria-hidden="true">${notches}</span>`;
 }
+/**
+ * Урон для показа (PLAN 4.273): числа формулы складываются — «2d6+2 + 2» → «2d6+4». Бросается прежняя формула;
+ * что-то кроме костей и чисел (floor, @…) — показывается как есть.
+ */
+export function tidyDamage(formula) {
+  const f = String(formula ?? "").replace(/\s+/g, "");
+  if (!/^[+-]?(\d*d\d+|\d+)([+-](\d*d\d+|\d+))*$/i.test(f)) return formula;
+  const terms = f.match(/[+-]?(\d*d\d+|\d+)/gi) ?? [];
+  let flat = 0; const dice = [];
+  for (const t of terms) /d/i.test(t) ? dice.push(t) : (flat += Number(t));
+  if (!dice.length) return String(flat);
+  let out = dice.map((t, i) => (i === 0 ? t.replace(/^\+/, "") : t)).join("");
+  if (flat) out += (flat > 0 ? "+" : "−") + Math.abs(flat);
+  return out;
+}
