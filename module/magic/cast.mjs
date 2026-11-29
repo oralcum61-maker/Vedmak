@@ -96,6 +96,8 @@ export async function castSpell(actor, item, opts = {}) {
         + roles.map(r => `«${CONFIG.VEDMAK.MAGIC_BRANCHES[r]}»`).join(" и ") + ".");
       return null;
     }
+    const why = vampireLevelLock(actor, s);
+    if (why) { ui.notifications.warn(`«${item.name}»: ${why}`); return null; }
   }
   if (!s.isVampire && !d.vigor && actor.type === "character") {
     ui.notifications.warn(`${actor.name}: Энергия 0 — магия недоступна (стр. 123).`);
@@ -176,14 +178,55 @@ function maintainedZonesOf(actor, item) {
  */
 export function vampireBase(actor, s) {
   const power = actor.system.race?.system.roleBase?.(s.branch);
-  return { name: power?.name ?? (CONFIG.VEDMAK.MAGIC_BRANCHES[s.branch] ?? "Навык роли"), value: power?.value ?? 0 };
+  const name = power?.name ?? (CONFIG.VEDMAK.MAGIC_BRANCHES[s.branch] ?? "Навык роли");
+  // Персонаж (homebrew v3): Воля + навык роли + d10; чудовище бестиария — как записано у него
+  const will = actor.type === "character" ? (actor.system.stats.will?.effective ?? 0) : 0;
+  return { name, skill: power?.value ?? 0, will, value: will + (power?.value ?? 0) };
+}
+
+/**
+ * Допуск к уровням вампирских инвокаций (homebrew v3): Подмастерье — навык роли 4 и пробуждённый навык древа I,
+ * Мастер — навык роли 8 и навык древа II. Новичок — без условий. Возвращает причину отказа или "".
+ */
+export function vampireLevelLock(actor, s) {
+  if (actor.type !== "character" || !s.isVampire) return "";
+  const need = { journeyman: [4, 1], master: [8, 2] }[s.level];
+  if (!need) return "";
+  const rs = actor.system.race?.system;
+  const skill = rs?.roleBase?.(s.branch);
+  const tree = (rs?.powers ?? []).filter(p => p.group === s.branch && p.kind === "tree");
+  const lacks = [];
+  if ((skill?.value ?? 0) < need[0]) lacks.push(`${skill?.name ?? "навык роли"} ${need[0]}`);
+  const t = tree[need[1] - 1];
+  if (t && !(t.value > 0)) lacks.push(`пробуждённый навык древа «${t.name}»`);
+  return lacks.length ? `для уровня «${s.level === "master" ? "Мастер" : "Подмастерье"}» нужно: ${lacks.join(" и ")}.` : "";
+}
+
+/** Сколько ОК вампир уже пропустил через себя в этом раунде (для Порога крови): в бою — по раунду, вне боя — 0. */
+function bloodSpentThisRound(actor) {
+  const r = actor.getFlag("vedmak", "bloodRound");
+  const key = game.combat?.started ? `${game.combat.id}:${game.combat.round}` : null;
+  return key && r?.key === key ? (r.spent ?? 0) : 0;
+}
+async function addBloodSpent(actor, n) {
+  if (!n || !game.combat?.started) return;
+  const key = `${game.combat.id}:${game.combat.round}`;
+  await actor.setFlag("vedmak", "bloodRound", { key, spent: bloodSpentThisRound(actor) + n });
+}
+
+/** «Кровавый провал» (homebrew v3) по величине 1d10. */
+function bloodFumble(value) {
+  if (value <= 6) return { works: true, hp: value, beast: 0, text: `Кровавый провал ${value}: кровь вскипает — −${value} ПЗ сквозь броню, инвокация срабатывает.` };
+  if (value <= 9) return { works: false, hp: 0, beast: 1, text: `Кровавый провал ${value}: сила уходит в пустоту — инвокация не срабатывает, ОК потрачены, +1 пункт Шкалы Зверя.` };
+  return { works: false, hp: 0, beast: 1, bleed: true, text: `Кровавый провал ${value}: кровь рвётся наружу — инвокация не срабатывает, +1 пункт Шкалы Зверя, Кровотечение; все в 2 м видят истинную природу вампира.` };
 }
 
 /** Чем платить вампирское заклинание по умолчанию: ОК, если хватает, иначе Выносливостью. */
 function vampirePay(actor, s) {
   if (!s.isVampire) return "";
   if (s.resource === "sta") return "sta";
-  return (actor.system.blood?.value ?? 0) >= s.staCost ? "blood" : "sta";
+  // Есть хоть немного ОК — платим ими, остаток доберётся Выносливостью
+  return (actor.system.blood?.value ?? 0) > 0 ? "blood" : "sta";
 }
 
 /** Основа проверки сотворения: Воля + навык магии со всеми постоянными правками. */
@@ -257,7 +300,7 @@ async function castDialog(actor, item, cfg, targets) {
   const content = await renderTemplate("systems/vedmak/templates/dialog/cast.hbs", {
     item, s, cfg, targets, allies, glyph,
     head: {
-      title: item.name, img: item.img, base, baseHint: vb ? `${vb.name} (уровень навыка роли)` : `Воля + ${SKILLS[skillKey].label}`,
+      title: item.name, img: item.img, base, baseHint: vb ? (vb.will ? `Воля + ${vb.name}` : `${vb.name} (уровень навыка роли)`) : `Воля + ${SKILLS[skillKey].label}`,
       subtitle: [CONFIG.VEDMAK.MAGIC_KINDS[s.kind], vb ? CONFIG.VEDMAK.MAGIC_BRANCHES[s.branch] : "", levelLabel(s.kind, s.level),
         s.kind === "spell" || s.kind === "sign" ? CONFIG.VEDMAK.MAGIC_ELEMENTS[s.element] : "",
         s.god, s.range, s.duration].filter(Boolean).join(" · ")
@@ -266,7 +309,8 @@ async function castDialog(actor, item, cfg, targets) {
     isRitual: s.kind === "ritual", isHex: s.kind === "hex", noPlaces: s.kind === "hex" || !!vb,
     vampire: vb ? {
       cost: s.staCost, staCost: s.staCost * 2, staOnly: s.resource === "sta", payBlood: cfg.payWith === "blood", paySta: cfg.payWith === "sta",
-      blood: actor.system.blood?.value ?? 0, bloodMax: actor.system.blood?.max ?? 0
+      blood: actor.system.blood?.value ?? 0, bloodMax: actor.system.blood?.max ?? 0,
+      threshold: actor.system.blood?.threshold ?? 0, spent: bloodSpentThisRound(actor)
     } : null,
     maxCost, costDots, costNote: costNote(auto, cfg.cost),
     vigor: d.vigor, used, focus: d.focus, focusItem: d.focusItem,
@@ -353,32 +397,47 @@ export async function performCast(actor, item, cfg, targets) {
   const vigor = Math.max(0, d.vigor + (cfg.placeOfPower ? 5 : 0) - (cfg.dimeritium || 0));
   const { used } = vigorUsed(actor);
   const overload = vamp ? 0 : Math.max(0, used + paid - vigor);
-  const payBlood = vamp && cfg.payWith === "blood" && s.resource !== "sta";
-  if (payBlood && (actor.system.blood?.value ?? 0) < paid) {
-    ui.notifications.warn(`${actor.name}: не хватает Очков Крови (${actor.system.blood?.value ?? 0} из ${paid}).`);
-    return null;
-  }
-  // Вампирская магия за ОК, оплаченная Выносливостью, — 2 Вын за 1 ОК (третья редакция); «Теневой рывок» и другие
-  // заклинания с ценой в Вын — как написано
-  const staPaid = vamp && !payBlood && s.resource !== "sta" ? paid * 2 : paid;
-  if (!payBlood && actor.system.sta.value < staPaid) {
+  // Вампирская магия (homebrew v3): ОК, а если их не хватает — остаток Выносливостью, 2 Вын за 1 ОК; «за Вын» —
+  // только Выносливостью. Цена «Теневого рывка» и других заклинаний с ценой в Вын — как написано.
+  const wantBlood = vamp && cfg.payWith === "blood" && s.resource !== "sta";
+  const bloodPaid = wantBlood ? Math.min(actor.system.blood?.value ?? 0, paid) : 0;
+  const payBlood = bloodPaid > 0;
+  const staPaid = !vamp ? paid : s.resource === "sta" ? paid : (paid - bloodPaid) * 2;
+  if (staPaid > 0 && actor.system.sta.value < staPaid) {
     ui.notifications.warn(`${actor.name}: не хватает Вын (${actor.system.sta.value} из ${staPaid}).`);
     return null;
   }
-  const staAfter = payBlood ? actor.system.sta.value : actor.system.sta.value - staPaid;
-  const update = payBlood ? { "system.blood.value": actor.system.blood.value - paid } : { "system.sta.value": staAfter };
-  if (overload) update["system.hp.value"] = actor.system.hp.value - overload * 5;
+  // Порог крови: сколько ОК за раунд вампир пропускает без вреда; сверх — 5 ПЗ сквозь броню за каждое и «Кровавый провал»
+  const threshold = vamp && actor.type === "character" ? (actor.system.blood?.threshold ?? 0) : 0;
+  const bloodOver = threshold ? Math.max(0, bloodSpentThisRound(actor) + bloodPaid - threshold) : 0;
+  const staAfter = actor.system.sta.value - staPaid;
+  const update = { "system.sta.value": staAfter };
+  if (payBlood) update["system.blood.value"] = actor.system.blood.value - bloodPaid;
+  const hpCost = overload * 5 + bloodOver * 5;
+  if (hpCost) update["system.hp.value"] = actor.system.hp.value - hpCost;
   await actor.update(update);
   if (!vamp) await addVigorUsed(actor, paid);
-  if (vamp) notes.push(payBlood ? `Оплачено: ${paid} ОК.` : `Оплачено: ${staPaid} Вын${staPaid !== paid ? ` (2 Вын за 1 ОК)` : ""}.`);
+  if (vamp) {
+    await addBloodSpent(actor, bloodPaid);
+    const bits = [bloodPaid ? `${bloodPaid} ОК` : "", staPaid ? `${staPaid} Вын${s.resource !== "sta" ? " (2 Вын за 1 ОК)" : ""}` : ""].filter(Boolean);
+    notes.push(`Оплачено: ${bits.join(" + ") || "0"}.`);
+    if (staPaid && s.resource !== "sta") notes.push("Оплачено и Выносливостью — эта инвокация ОК не возвращает.");
+  }
   if (focus) notes.push(`Фокус «${d.focusItem}»: −${focus} к затратам.`);
   if (overload) selfLines.push(`Перегрузка на ${overload}: −${overload * 5} ПЗ.`);
+  let overFumble = null;
+  if (bloodOver) {
+    const r = await new Roll("1d10").evaluate();
+    overFumble = bloodFumble(r.total);
+    selfLines.push(`Перегрузка Порога крови (${threshold}) на ${bloodOver} ОК: −${bloodOver * 5} ПЗ сквозь броню.`);
+  }
 
   // Проверка: Воля + навык магии; вампирская — уровень базового навыка роли
   const parts = [];
   if (vamp) {
     const vb = vampireBase(actor, s);
-    parts.push({ label: vb.name, value: vb.value, always: true });
+    if (vb.will) parts.push({ label: will.label, value: vb.will, always: true });
+    parts.push({ label: vb.name, value: vb.skill, always: true });
     if (d?.actionMod) parts.push({ label: "Ранения: ко всем действиям", value: d.actionMod });
   } else {
     parts.push(
@@ -404,10 +463,14 @@ export async function performCast(actor, item, cfg, targets) {
   let works = dc === null ? true : roll.success;
   let fumble = null;
   const element = s.kind === "invocation" ? "mixed" : (s.element || "mixed");
-  if (roll.fumble) {
+  if (roll.fumble || overFumble) {
     if (vamp) {
-      works = false;
-      fumble = { text: "Критический провал: заклинание не срабатывает.", damage: 0 };
+      // «Кровавый провал»: 1 на кубе проверки или перегрузка Порога крови
+      const bf = roll.fumble ? bloodFumble(Math.max(1, roll.fumbleValue || 1)) : overFumble;
+      works = works && bf.works;
+      fumble = { text: bf.text, damage: bf.hp, beast: bf.beast, bleed: bf.bleed };
+    } else if (!roll.fumble) {
+      fumble = null;
     } else if (s.kind === "ritual") {
       works = false;
       fumble = { text: `Критический провал ритуала: ${paid} урона (1 за каждое очко Вын).`, damage: paid };
@@ -427,6 +490,10 @@ export async function performCast(actor, item, cfg, targets) {
   if (hpLoss) {
     await actor.update({ "system.hp.value": actor.system.hp.value - hpLoss });
     selfLines.push(`Провал: −${hpLoss} ПЗ.`);
+  }
+  if (vamp && fumble) {
+    if (fumble.beast && actor.system.beast) await actor.update({ "system.beast.value": Math.min(10, (actor.system.beast.value ?? 0) + fumble.beast) });
+    if (fumble.bleed) await actor.toggleStatusEffect("bleeding", { active: true });
   }
   if ((fumble?.elemental || overload) && s.kind !== "ritual" && s.kind !== "hex" && !vamp) {
     const eff = ELEMENTAL_FUMBLE[element] ?? ELEMENTAL_FUMBLE.mixed;

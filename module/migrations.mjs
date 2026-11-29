@@ -118,10 +118,58 @@ async function vampireCritHealingText() {
   if (world.length) await Item.updateDocuments(world);
 }
 
+/**
+ * Высший вампир, homebrew v3 (PLAN 4.269): навыки, черты, описание и роли расы — из компендиума, свои уровни навыков
+ * сохраняются; открытая «Вампирская регенерация» (одна покупка) — ступенями, сколько позволяет Превращение;
+ * вампирские инвокации на персонажах — новые цены и тексты по названию; естественное оружие — по Превращению.
+ */
+async function vampireHomebrewV3() {
+  const races = game.packs.get("vedmak.races");
+  const entry = (await races?.getIndex({ fields: ["system.key"] }))?.find(e => e.system?.key === "highVampire");
+  const source = entry ? (await races.getDocument(entry._id)).toObject() : null;
+  if (!source) return;
+  const byKey = new Map(source.system.powers.map(p => [p.key, p]));
+  const magic = game.packs.get("vedmak.magic");
+  const spells = new Map();
+  for (const doc of (await magic?.getDocuments()) ?? []) if (doc.system.kind === "vampire") spells.set(doc.name, doc.toObject());
+  const RENAMED = { "Довление": "Давление" };
+  const { syncNaturalWeapons } = await import("./character/true-form.mjs");
+  let n = 0;
+  for (const actor of game.actors) {
+    const race = actor.items.find(i => i.type === "race" && i.system.key === "highVampire");
+    if (!race) continue;
+    const old = race.system.toObject().powers;
+    const oldVal = new Map(old.map(p => [p.key, p.value]));
+    const form = oldVal.get("trueForm") ?? 0;
+    const powers = source.system.powers.map(p => {
+      const v = oldVal.get(p.key);
+      if (p.key !== "critHealing") return { ...p, value: v ?? p.value };
+      // Была одна покупка на все ранения — ступени, доступные по Превращению (0, 3, 5, 7)
+      const open = (v ?? 0) > 0 ? p.stageNeeds.filter(need => form >= need).length : 0;
+      return { ...p, value: open };
+    });
+    // Свои навыки, которых нет в новой редакции, не теряем
+    for (const p of old) if (!byKey.has(p.key)) powers.push(p);
+    await race.update({ "system.powers": powers, "system.traits": source.system.traits, "system.description": source.system.description,
+      "system.roles": source.system.roles, "system.mods": source.system.mods, "system.source": source.system.source });
+    const updates = [];
+    for (const item of actor.items) {
+      if (item.type !== "spell" || item.system.kind !== "vampire") continue;
+      const fresh = spells.get(RENAMED[item.name] ?? item.name);
+      if (fresh) updates.push({ _id: item.id, name: fresh.name, img: fresh.img, system: fresh.system });
+    }
+    if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
+    await syncNaturalWeapons(actor);
+    n++;
+  }
+  if (n) ui.notifications.info(`Ведьмак: высшие вампиры мира переведены на новую редакцию (${n}) — свои уровни навыков сохранены.`);
+}
+
 const MIGRATIONS = [{ key: "bestiaryVigor", run: bestiaryVigor }, { key: "bestiaryRotation", run: bestiaryRotation },
   { key: "storagesFromMigratedLoot", run: storagesFromMigratedLoot }, { key: "vampireThirdEdition", run: vampireThirdEdition },
   { key: "vampireCritHealingOnce", run: vampireCritHealingOnce },
-  { key: "vampireCritHealingText", run: vampireCritHealingText }];
+  { key: "vampireCritHealingText", run: vampireCritHealingText },
+  { key: "vampireHomebrewV3", run: vampireHomebrewV3 }];
 
 export function registerMigrationSettings() {
   game.settings.register(SYSTEM_ID, "migrationsDone", { scope: "world", config: false, type: Array, default: [] });

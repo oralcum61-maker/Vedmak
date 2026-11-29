@@ -1,4 +1,4 @@
-{{!-- Расовые навыки высшего вампира («Высший вампир. Вторая редакция»): Очки Крови, Шкала Зверя, роль и
+{{!-- Расовые навыки высшего вампира («Высший вампир», homebrew v3): Очки Крови и Порог крови, Шкала Зверя, роль и
       ветки навыков. Значения живут в предмете расы — поля .power-value и select[data-race-role] слушает лист
       (character-sheet.mjs). Карточки навыков повторяют ступени древа профессии (классы vp-*). --}}
 {{#with vamp}}
@@ -6,15 +6,16 @@
   <span class="vp-frame"><img src="{{img}}" alt=""></span>
   <div class="vp-who">
     <a class="vp-name" data-action="itemEdit" data-tooltip="Открыть расу">{{name}}</a>
-    <span class="vp-about">Расовые навыки открываются и растут за Очки Крови; заклинания — ОК, при нехватке — Выносливостью.</span>
+    <span class="vp-about">Вампирские навыки растут за опыт — уровень ставится вручную. Навыки древа и регенерация пробуждаются за ОК. Инвокации — за ОК, при нехватке — Выносливостью (2 Вын за 1 ОК).</span>
   </div>
-  <div class="vv-blood" data-tooltip="Очки Крови: максимум равен максимуму ПЗ">
+  <div class="vv-blood" data-tooltip="Максимум ОК — максимум ПЗ обычной формы (у Заклинателя крови вдвое). Порог крови — сколько ОК можно потратить на инвокации и навыки древа за раунд без перегрузки">
     <span class="vd-cap">Очки Крови</span>
     <span class="vv-blood-row">
       <input type="number" name="system.blood.value" value="{{blood.value}}" min="0" {{#unless @root.editable}}disabled{{/unless}}
              aria-label="Очки Крови">
       <span class="vv-max">/ {{blood.max}}</span>
     </span>
+    {{#if blood.threshold}}<span class="vd-cap">Порог крови {{blood.threshold}}</span>{{/if}}
     <span class="vv-bar"><span style="width: {{blood.pct}}%"></span></span>
   </div>
 </header>
@@ -25,7 +26,7 @@
     <span class="vv-pips">
       {{#each beast}}<a class="vv-pip{{#if on}} on{{/if}}" data-action="setBeast" data-value="{{n}}" data-tooltip="{{n}} из 10" aria-label="Шкала Зверя: {{n}}"></a>{{/each}}
     </span>
-    <span class="vd-cap">{{beastValue}} из 10 · пункт — за опьянение кровью и проваленное Сопротивление Жажде; откат — Сопротивление Зверю СЛ 35; полная шкала — срыв в Истинную форму</span>
+    <span class="vd-cap">{{beastValue}} из 10 · 0–4 спокоен · 5–7 голод · 8–9 на грани · 10 — Срыв. Пункт — за проваленную проверку Жажды и опьянение кровью; снять — раз за отдых СЛ 14. Подробно — черты «Шкала Зверя» и «Срыв» в описании расы.</span>
   </div>
 </section>
 
@@ -41,7 +42,7 @@
     </label>
     {{#if role}}
     <label class="vv-role">
-      <span class="vd-cap">{{#if secondOpen}}вторая (основная прокачана){{else}}вторая — после полной прокачки основной{{/if}}</span>
+      <span class="vd-cap">{{#if secondOpen}}вторая — открыта{{else}}вторая — когда навык роли 8 и пробуждены все навыки древа{{/if}}</span>
       <select data-race-role="role2" {{#unless role2Editable}}disabled{{/unless}} aria-label="Вторая роль">
         <option value="">—</option>
         {{#each roles2}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
@@ -90,7 +91,7 @@
           <span class="vv-form-state">{{#if f.frenzy}}Звериный срыв{{else}}В Истинной форме{{/if}}{{#if f.rounds}} · {{f.rounds}} р.{{/if}}</span>
           <span class="vv-form-btns">
             {{#if f.frenzy}}
-            <a class="vv-btn blood" data-action="tfRegain" data-tooltip="Сопротивление Зверю СЛ 20, нужно 3 успеха подряд">Вернуть разум {{f.streak}}/3</a>
+            <a class="vv-btn blood" data-action="tfRegain" data-tooltip="Сопротивление Жажде крови СЛ 14: нужно 3 успеха, не обязательно подряд">Вернуть разум {{f.streak}}/3</a>
             {{/if}}
             <a class="vv-btn{{#unless f.canExtend}} disabled{{/unless}}" data-action="tfExtend" data-tooltip="+1d6 раундов за 10 ОК">Продлить</a>
             {{#unless f.frenzy}}<a class="vv-btn" data-action="tfEnd" data-tooltip="Вернуть обычный облик">Выйти</a>{{else}}{{#if f.isGM}}<a class="vv-btn" data-action="tfEnd" data-tooltip="Ведущий: снять форму">Снять</a>{{/if}}{{/unless}}
@@ -99,7 +100,7 @@
           <span class="vv-form-state">{{#if f.cooldown}}Откат: ещё {{f.cooldown}}{{else if f.blocked}}Провал — до следующей сцены{{else if f.learned}}Готово · откат {{f.tier.cooldownText}}{{else}}Не изучено{{/if}}</span>
           <span class="vv-form-btns">
             <a class="vv-btn blood{{#if f.cooldown}} disabled{{/if}}{{#if f.blocked}} disabled{{/if}}{{#unless f.learned}} disabled{{/unless}}{{#unless f.enough}} disabled{{/unless}}"
-               data-action="tfTransform" data-tooltip="Уровень + d10 против СЛ 16, 30 ОК (Shift — без окна)">Превратиться</a>
+               data-action="tfTransform" data-tooltip="Воля + Превращение + 1d10 против СЛ 14, 20 ОК (Shift — без окна)">Превратиться</a>
             {{#if f.cooldown}}{{#if f.isGM}}<a class="vv-btn" data-action="tfReset" data-tooltip="Ведущий: снять откат">Сбросить откат</a>{{/if}}{{/if}}
           </span>
           {{/if}}
@@ -109,7 +110,7 @@
         <span class="vv-stages">{{#each p.stages}}<span class="vv-stage{{#if open}} open{{/if}}">{{label}} <small>{{cost}} ОК</small></span>{{/each}}</span>
         {{/if}}
         {{#if p.meta}}<span class="vd-cap vv-meta">{{p.meta}}</span>{{/if}}
-        {{#if p.locked}}<span class="vp-lock"><i class="fa-solid fa-lock"></i> {{p.lockNote}}</span>{{/if}}
+        {{#if p.lockNote}}<span class="vp-lock"><i class="fa-solid fa-lock"></i> {{p.lockNote}}</span>{{/if}}
         <p class="vp-desc" tabindex="0" data-tooltip="Щёлкните, чтобы раскрыть">{{p.description}}</p>
       </div>
       {{/each}}
@@ -117,5 +118,5 @@
   </section>
   {{/each}}
 </div>
-<p class="vp-hint">Ступень древа роли открывается за 10, 20 и 30 ОК после предыдущей; Превращение растёт на уровень за 10 ОК, стадии Лечения критических ранений — за 10/20/30/40 ОК. Прочие уровни книга не оценивает — ставьте их вручную. Сопротивление Жажде крови растёт за опыт, как обычный навык.</p>
+<p class="vp-hint">Навыки древа пробуждаются разовым ритуалом за 10, 20 и 30 ОК, когда навык роли достиг 3, 5 и 7. Ступени регенерации критических ранений — за 10, 20, 30 и 40 ОК при Превращении 0, 3, 5 и 7. Вампирские навыки растут за опыт, как обычные (навык роли и Превращение — сложные, вдвое дороже), не больше чем на 1 уровень за партию.</p>
 {{/with}}

@@ -523,7 +523,10 @@ export class RaceData extends foundry.abstract.TypeDataModel {
         unlockCost: int(0, { min: 0 }), levelCost: int(0, { min: 0 }),
         stageCosts: new ArrayField(int(0)),
         requires: str(""), cost: str(""), range: str(""), duration: str(""), defense: str(""), page: str(""),
-        description: str(""), value: int(0, { min: 0 })
+        description: str(""), value: int(0, { min: 0 }),
+        // Порог открытия (homebrew v3): ступень древа — навык роли не ниже needs; стадии — навык needsKey
+        // не ниже stageNeeds[i] (Регенерация критических ранений — Превращение 3/5/7)
+        needs: int(0, { min: 0 }), needsKey: str(""), stageNeeds: new ArrayField(int(0))
       })),
       source: source()
     };
@@ -537,9 +540,27 @@ export class RaceData extends foundry.abstract.TypeDataModel {
   /** Базовый навык роли — проверка её заклинаний. */
   roleBase(role) { return this.power(this.roles.find(r => r.key === role)?.base ?? ""); }
 
-  /** Открыта ли ступень: предыдущая (`requires`) изучена. */
+  /** Уровень навыка, от которого зависит порог ступени: needsKey или базовый навык роли ступени. */
+  needsValue(power) {
+    const key = power.needsKey || this.roles.find(r => r.key === power.group)?.base || "";
+    return this.power(key)?.value ?? 0;
+  }
+
+  /** Открыта ли ступень: предыдущая (`requires`) изучена и навык роли дорос до порога (`needs`). */
   isUnlockable(power) {
-    if (!power.requires) return true;
-    return (this.power(power.requires)?.value ?? 0) > 0;
+    if (power.requires && (this.power(power.requires)?.value ?? 0) <= 0) return false;
+    return !power.needs || this.needsValue(power) >= power.needs;
+  }
+
+  /** Можно ли открыть стадию i: её порог `stageNeeds[i]` по навыку needsKey. */
+  stageUnlockable(power, i) {
+    const need = power.stageNeeds?.[i] ?? 0;
+    return !need || this.needsValue(power) >= need;
+  }
+
+  /** Порог крови (homebrew v3): 5 + 2 × наибольший навык активных ролей. */
+  get bloodThreshold() {
+    const best = Math.max(0, ...this.activeRoles.map(r => this.roleBase(r)?.value ?? 0));
+    return 5 + 2 * best;
   }
 }

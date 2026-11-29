@@ -381,14 +381,15 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
     };
   }
 
-  // Высасывание крови: при уроне укусом цель теряет ещё 2d6 (броня не снижает), вампир получает столько же
+  // Высасывание крови (homebrew v3): Укус ранил цель хотя бы на 1 ПЗ после брони — ещё 1d6 сквозь броню, вампиру
+  // столько же ОК или ПЗ, но не больше, чем цель реально потеряла (предел за сцену — при начислении, true-form.mjs)
   let drain = 0;
   if (attack.drain?.ok && final > 0 && !attack.nonLethal) {
-    const r = await new Roll("2d6").evaluate();
+    const r = await new Roll("1d6").evaluate();
     rolls.push(r);
     drain = r.total;
     final += drain;
-    notes.push(`Высасывание крови: +${drain} урона; вампиру +${drain} ${attack.drain.mode === "hp" ? "ПЗ" : "ОК"}.`);
+    notes.push(`Высасывание крови: +${drain} урона сквозь броню; вампиру — до ${drain} ${attack.drain.mode === "hp" ? "ПЗ" : "ОК"}.`);
   }
 
   // Эффекты оружия: шанс в % (стр. 72, 161)
@@ -714,23 +715,14 @@ registerGMHandler("applyDamage", async ({ messageId }, userId) => {
       report.dimeritium = true;
       report.lines.push("Удар двимеритом: касание двимерита (кнопка ниже).");
     }
-    // Высасывание крови: вампир восполняет ОК (до максимума ПЗ) или ПЗ
-    if (dmg.drain > 0 && attacker?.system.blood?.enabled) {
-      if (dmg.drainMode === "hp") {
-        const hp = Math.min(attacker.system.hp.max, attacker.system.hp.value + dmg.drain);
-        await attacker.update({ "system.hp.value": hp });
-        report.lines.push(`${attacker.name}: высасывание крови +${dmg.drain} ПЗ (${hp}/${attacker.system.hp.max}).`);
-      } else {
-        const blood = Math.min(attacker.system.blood.max, attacker.system.blood.value + dmg.drain);
-        await attacker.update({ "system.blood.value": blood });
-        report.lines.push(`${attacker.name}: высасывание крови +${dmg.drain} ОК (${blood}/${attacker.system.blood.max}).`);
-      }
-      // После каждого Высасывания — Сопротивление Жажде крови (и в Истинной форме): провал — +1 пункт Шкалы Зверя
+    // Высасывание крови: вампир восполняет ОК или ПЗ — не больше, чем цель потеряла; предел 10 ОК за сцену,
+    // первое Высасывание в сцене — проверка Жажды. Ранил существо с кровью в Истинной форме — усиленная регенерация.
+    if (attacker?.system.blood?.enabled && dealt > 0) {
       try {
-        const { drainBeastCheck } = await import("../character/true-form.mjs");
-        const line = await drainBeastCheck(attacker);
-        if (line) report.lines.push(line);
-      } catch (err) { console.error("vedmak | Шкала Зверя после Высасывания", err); }
+        const TF = await import("../character/true-form.mjs");
+        await TF.markFed(attacker);
+        if (dmg.drain > 0) report.lines.push(...await TF.drainAfterHit(attacker, Math.min(dmg.drain, dealt), dmg.drainMode));
+      } catch (err) { console.error("vedmak | Высасывание крови", err); }
     }
     // Адреналин: каждый нанесённый крит — кость d6 («Лес Марибора» — две), не больше Тел атакующего
     if (dmg.crit && game.settings.get("vedmak", "adrenaline")) {

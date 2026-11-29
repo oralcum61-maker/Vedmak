@@ -704,6 +704,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const [k, v] of Object.entries(fx.skills)) lines.push(`+${v} к навыку «${SKILLS[k].label}»`);
     for (const [k, v] of Object.entries(fx.skillMods)) lines.push(`${v} к навыку «${SKILLS[k].label}»`);
     if (fx.school) lines.push(witcherSchools()[fx.school]?.label ?? fx.school);
+    if (fx.beast) lines.push(`Шкала Зверя на старте: ${fx.beast}`);
     if (fx.vampireRole) lines.push(`роль: ${this.race?.system.roles?.find(r => r.key === fx.vampireRole)?.name ?? fx.vampireRole}`);
     if (fx.addictions.length) lines.push(`зависимость (${fx.addictions.length})`);
     for (const i of fx.items) lines.push(`предмет: ${i}`);
@@ -1561,8 +1562,8 @@ async function applyCharacter(wizard, lp, { clearBio = false } = {}) {
     "system.hp.value": actor.system.hp.max,
     "system.sta.value": actor.system.sta.max,
     "system.luck.value": actor.system.luck.max,
-    // Высший вампир начинает с половиной максимума Очков Крови (третья редакция)
-    ...(actor.system.blood?.enabled ? { "system.blood.value": Math.floor(actor.system.blood.max / 2) } : {})
+    // Высший вампир (homebrew v3): на старте 10 ОК (не больше максимума) и стартовая Шкала Зверя жизненного пути
+    ...(actor.system.blood?.enabled ? { "system.blood.value": Math.min(10, actor.system.blood.max), "system.beast.value": Math.min(10, fx.beast ?? 0) } : {})
   });
 
   // «Внимание к деталям» гнома: три навыка Ремесла на выбор

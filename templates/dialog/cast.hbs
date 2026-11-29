@@ -36,7 +36,7 @@
         <label class="chip"><input type="radio" name="payWith" value="sta" {{checked vampire.paySta}}>
           Выносливость <span class="dim">({{vampire.staCost}} Вын, есть {{sta}})</span></label>
       </div>
-      <p class="hint">Выносливостью платят, когда запас ОК истощён (если заклинание это не запрещает): 2 Вын за 1 ОК.</p>
+      <p class="hint">Не хватает ОК — остаток добирается Выносливостью, 2 Вын за 1 ОК; такая инвокация ОК не возвращает.{{#if vampire.threshold}} Порог крови {{vampire.threshold}}{{#if vampire.spent}}, в этом раунде уже {{vampire.spent}}{{/if}}: каждое ОК сверх — 5 ПЗ сквозь броню и «Кровавый провал».{{/if}}</p>
       {{/if}}
     </div>
     {{else}}

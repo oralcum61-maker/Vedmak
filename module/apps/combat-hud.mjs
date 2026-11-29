@@ -458,9 +458,9 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       trueForm: actor.system.race?.system.power?.("trueForm") ? (() => {
         const st = trueFormState(actor);
         if (!st.active) return { action: "go", label: "Истинная форма", hint: st.cooldown ? `Откат: ещё ${st.cooldown}` : st.blocked
-          ? "Провал — до следующей сцены" : "Превращение: уровень + d10 против СЛ 16, 30 ОК", off: !!st.cooldown || st.blocked };
-        if (st.frenzy) return { action: "regain", label: `Вернуть разум ${st.streak}/3`, hint: "Сопротивление Зверю СЛ 20, 3 успеха подряд", bad: true };
-        return { action: "end", label: `Выйти из формы${st.rounds ? ` · ${st.rounds} р.` : ""}`, hint: "Shift — продлить на 1d6 раундов за 10 ОК" };
+          ? "Провал — до следующей сцены" : "Превращение: Воля + Превращение + d10 против СЛ 14, 20 ОК", off: !!st.cooldown || st.blocked };
+        if (st.frenzy) return { action: "regain", label: `Вернуть разум ${st.streak}/3`, hint: "Сопротивление Жажде крови СЛ 14: 3 успеха, не обязательно подряд", bad: true };
+        return { action: "end", label: `Выйти из формы${st.rounds ? ` · ${st.rounds} р.` : ""}`, hint: st.extended ? "Форму уже продлевали" : "Shift — продлить на 1d6 раундов за 10 ОК (один раз)" };
       })() : null,
       // Берсерк: медвежья форма одной кнопкой
       bearForm: isCharacter ? (() => {

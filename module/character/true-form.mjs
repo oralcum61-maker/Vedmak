@@ -1,7 +1,7 @@
-// Истинная форма высшего вампира («Высший вампир», третья редакция с правками автора 09.10): превращение за Очки
-// Крови с откатом, бонусы по уровню Превращения, органическая броня — временные ПЗ (+30/50/60, надетая не действует),
-// регенерация в начале хода, укус и когти формы, страх, проверки контроля и звериный срыв при полной Шкале Зверя:
-// вернуть разум — 3 успеха против СЛ 18, не обязательно подряд, каждый провал снижает СЛ на 2 (не ниже 10).
+// Истинная форма высшего вампира («Высший вампир», homebrew v3): превращение за 20 ОК с откатом по уровню
+// Превращения, бонусы и шкура по таблице уровней, временные ПЗ, регенерация в начале хода, Укус и Когти формы,
+// страх Истинной формы, проверки контроля и Срыв при полной Шкале Зверя: вернуть разум — 3 успеха Сопротивления
+// Жажде крови против СЛ 14, не обязательно подряд; после Срыва вампир выходит из формы, Шкала — 5, ОК — вдвое.
 // Форма — эффект актора с флагом `trueForm` и сроком `timed` (раунды в бою отсчитывает magicStartOfTurn,
 // вне боя срок — время мира, timed.mjs); снятие эффекта убирает оружие формы и даёт усталость выхода.
 
@@ -16,9 +16,14 @@ const SYS = "vedmak";
 export const TRUE_FORM_KEY = "trueForm";
 /** Оружие Истинной формы (компендиум оружия, «Естественное»): выдаётся на время формы. */
 export const TRUE_FORM_WEAPONS = ["Укус (Истинная форма)", "Когти (Истинная форма)"];
-const COST = 30, FAIL_COST = 15, EXTEND_COST = 10;
+/** Естественное оружие обычного облика — урон растёт с Превращением. */
+export const NATURAL_WEAPONS = { bite: "Укус высшего вампира", claws: "Когти высшего вампира" };
+const COST = 20, FAIL_COST = 5, EXTEND_COST = 10;
 const DAY = 86400;
 const IMG = "icons/creatures/abilities/wing-batlike-red-pink.webp";
+/** Срок насильственной формы при Срыве: до третьего успеха, раунды не кончаются сами. */
+const FRENZY_ROUNDS = 999;
+export const REGAIN_DC = 14;
 
 /** Эффект Истинной формы на акторе. */
 export function trueFormEffect(actor) {
@@ -26,25 +31,53 @@ export function trueFormEffect(actor) {
 }
 export const inTrueForm = actor => !!trueFormEffect(actor)?.active;
 
-/** Что даёт уровень Превращения (стр. 31–33). */
+/** Ступень таблицы уровней Превращения: 1–2 → 0, 3–4 → 1, 5–6 → 2, 7–8 → 3, 9–10 → 4. */
+const step = level => (level >= 9 ? 4 : level >= 7 ? 3 : level >= 5 ? 2 : level >= 3 ? 1 : 0);
+
+/** Естественное оружие по уровню Превращения: обычный облик и Истинная форма. */
+export function naturalWeaponsFor(level) {
+  const t = step(level);
+  const bleed = v => ({ key: "bleeding", value: `${v}%` });
+  const ap = { key: "armorPiercing", value: "" };
+  const normal = {
+    bite: [["3d6", [bleed(50)]], ["3d6+2", [bleed(50)]], ["4d6", [bleed(75), ap]], ["5d6", [bleed(100), ap]], ["6d6", [bleed(100), ap]]][t],
+    claws: [["2d6+2", [bleed(25)]], ["3d6", [bleed(25)]], ["3d6+2", [bleed(50)]], ["4d6+2", [bleed(50)]], ["5d6+3", [bleed(75)]]][t]
+  };
+  const form = {
+    bite: [["4d6", [bleed(75)]], ["5d6", [bleed(75), ap]], ["6d6", [bleed(100), ap]], ["7d6", [bleed(100), ap]],
+      ["8d6", [bleed(100), { key: "improvedAP", value: "" }]]][t],
+    claws: [["3d6", [bleed(25)]], ["3d6+2", [bleed(25)]], ["4d6+2", [bleed(50)]], ["5d6+2", [bleed(50)]], ["6d6+3", [bleed(75)]]][t]
+  };
+  const pack = ([damage, effects]) => ({ damage, effects });
+  return { normal: { bite: pack(normal.bite), claws: pack(normal.claws) }, form: { bite: pack(form.bite), claws: pack(form.claws) } };
+}
+
+/** Что даёт уровень Превращения (таблица «Уровни Истинной формы»). */
 export function formTier(level) {
-  const perks = [];
-  if (level >= 3) perks.push("+2 к Атлетике и Уклонению (учтено), +2 к физической защите; вертикальный рывок до 6 м без проверки; Укус по кровоточащей цели — +1d6 ОК");
-  if (level >= 5) perks.push("+2 м к Бегу (учтено); первая атака после вертикального перемещения +2 к попаданию; регенерация 2d6, если в этом раунде ранено существо с кровью");
-  if (level >= 7) perks.push("Укус +2 по напуганной, раненой или кровоточащей цели; когти бьют двух целей одним действием; раз в сцену — не учитывать критическое ранение (не магический огонь, не сильная магия) и само стабилизировать лёгкое; после убийства существа с кровью — +2d6 ОК");
-  if (level >= 9) perks.push("раз за превращение — ужасающий рывок до 10 м и сразу атака когтями или Укусом; раз за превращение — переброс проваленного Сопротивления Зверю");
+  const t = step(level);
+  const perks = ["полёт по горизонтали и вертикали (сбить — критическим ранением или Дезориентацией)"];
+  if (t >= 1) perks.push("вертикальный рывок до 6 м без проверки, раз в раунд; Укус по кровоточащей цели — ещё +1d6 ОК (в пределах 10 ОК за сцену)");
+  if (t >= 2) perks.push("+2 м к движению (учтено); первая атака после вертикального рывка +2; страх формы +2");
+  if (t >= 3) perks.push("Укус +2 по напуганной, раненой или кровоточащей цели; Когти одним действием по двум целям рядом; раз в сцену — не учитывать критический эффект (кроме магического огня, сильной магии и полного разрушения тела) и стабилизировать лёгкое критическое ранение; после убийства Укусом — проверка Жажды, чтобы не получить пункт Шкалы");
+  if (t >= 4) perks.push("страх формы — на всех врагов в 6 м; раз за превращение — ужасающий рывок на 10 м и сразу атака; раз за превращение — переброс одной проваленной проверки Жажды");
   return {
-    // Органическая броня третьей редакции — временные ПЗ, как у «Полнолуния»
-    tempHp: level >= 9 ? 60 : level >= 7 ? 50 : 30,
-    regen: level >= 9 ? "2d6" : level >= 3 ? "1d6+2" : "1d6",
-    beastBonus: level >= 9 ? 3 : level >= 7 ? 2 : level >= 5 ? 1 : 0,
-    controlDc: level >= 5 ? 12 : 14,
-    fearBonus: level >= 5 ? 2 : 0,
-    fearArea: level >= 9,
+    step: t,
+    stat: [2, 3, 3, 4, 5][t],
+    tempHp: [10, 15, 20, 30, 40][t],
+    armor: [4, 5, 6, 8, 10][t],
+    // Регенерация в начале хода: обычная и усиленная (если в прошлом раунде вампир ранил существо с кровью)
+    regen: ["2", "3", "1d6", "1d6+2", "2d6"][t],
+    regenFed: [null, null, "2d6", "2d6", "3d6"][t],
+    regenText: ["2 ПЗ", "3 ПЗ", "1d6 ПЗ, 2d6 — если в этом раунде ранили существо с кровью", "1d6+2 ПЗ, 2d6 — если ранили существо с кровью",
+      "2d6 ПЗ, 3d6 — в раунде после урона Укусом"][t],
+    move: t >= 2 ? 2 : 0,
+    beastBonus: [0, 0, 1, 2, 3][t],
+    controlDc: t >= 2 ? 12 : 14,
+    fearBonus: t >= 2 ? 2 : 0,
+    fearArea: t >= 4,
     exitTired: level <= 4,
-    cooldownDays: level >= 9 ? 0.5 : level >= 7 ? 1 : level >= 5 ? 3 : level >= 3 ? 5 : 7,
-    cooldownText: level >= 9 ? "до следующего рассвета или конца большой сцены" : level >= 7 ? "1 день" : level >= 5 ? "3 дня"
-      : level >= 3 ? "5 дней" : "7 дней",
+    cooldownDays: [7, 5, 3, 1, 0.5][t],
+    cooldownText: ["7 дней", "5 дней", "3 дня", "1 день", "до следующего рассвета"][t],
     perks
   };
 }
@@ -65,7 +98,7 @@ export function trueFormState(actor) {
   const ready = actor.getFlag(SYS, "trueFormReady") ?? 0;
   const f = eff?.flags[SYS][FLAG];
   let rounds = null;
-  if (eff) {
+  if (eff && !f?.frenzy) {
     const t = eff.flags[SYS].timed?.rounds;
     if (t > 0) rounds = t;
     else if (eff.duration?.seconds || eff.duration?.value) {
@@ -74,7 +107,7 @@ export function trueFormState(actor) {
     }
   }
   return {
-    active: !!eff, rounds, forced: !!f?.forced, frenzy: !!f?.frenzy, streak: f?.streak ?? 0,
+    active: !!eff, rounds, forced: !!f?.forced, frenzy: !!f?.frenzy, streak: f?.streak ?? 0, extended: !!f?.extended,
     cooldown: now < ready ? timeLeft(ready - now) : "",
     blocked: isBlocked(actor)
   };
@@ -88,8 +121,8 @@ function isBlocked(actor) {
   return game.time.worldTime < (b.until ?? 0);
 }
 
-/** Проверка Сопротивления Зверю: Воля + Сопротивление Жажде крови + d10 (+ бонус формы). */
-export async function beastCheck(actor, { dc, bonus = 0, title = "Сопротивление Зверю", subtitle = "" } = {}) {
+/** Проверка Сопротивления Жажде крови: Воля + навык + d10 (+ бонус формы). */
+export async function beastCheck(actor, { dc, bonus = 0, title = "Сопротивление Жажде крови", subtitle = "" } = {}) {
   const race = actor.system.race;
   const p = race?.system.power("thirstResist");
   const will = actor.system.stats.will;
@@ -103,9 +136,31 @@ export async function beastCheck(actor, { dc, bonus = 0, title = "Сопроти
 }
 
 /**
+ * Пересчитать естественное оружие вампира по уровню Превращения: обычные Укус и Когти — всегда, оружие формы — пока
+ * она действует. Меняет только то, что разошлось с таблицей.
+ */
+export async function syncNaturalWeapons(actor) {
+  const level = actor?.system.race?.system.power?.("trueForm")?.value;
+  if (level === undefined || !actor.isOwner) return;
+  const w = naturalWeaponsFor(level);
+  const want = new Map([
+    [NATURAL_WEAPONS.bite, w.normal.bite], [NATURAL_WEAPONS.claws, w.normal.claws],
+    [TRUE_FORM_WEAPONS[0], w.form.bite], [TRUE_FORM_WEAPONS[1], w.form.claws]
+  ]);
+  const updates = [];
+  for (const item of actor.items) {
+    const t = item.type === "weapon" && want.get(item.name);
+    if (!t) continue;
+    const same = item.system.damage === t.damage && JSON.stringify(item.system.effects.map(e => [e.key, e.value])) === JSON.stringify(t.effects.map(e => [e.key, e.value]));
+    if (!same) updates.push({ _id: item.id, "system.damage": t.damage, "system.effects": t.effects.map(e => ({ ...e, source: "" })), "system.skill": "brawling" });
+  }
+  if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
+}
+
+/**
  * Принять Истинную форму.
  * @param {Actor} actor
- * @param {object} [opts] — forced: звериный срыв (без ОК, отката и проверки); skipDialog: бросок без окна
+ * @param {object} [opts] — forced: Срыв (без ОК, отката и проверки); skipDialog: бросок без окна
  */
 export async function transform(actor, { forced = false, skipDialog = false } = {}) {
   const race = actor.system.race;
@@ -129,7 +184,7 @@ export async function transform(actor, { forced = false, skipDialog = false } = 
       const dmg = await new Roll("1d6").evaluate();
       await actor.update({ "system.blood.value": Math.max(0, blood - FAIL_COST), "system.hp.value": actor.system.hp.value - dmg.total });
       await actor.setFlag(SYS, "trueFormBlocked", game.combat?.started ? { combat: game.combat.id } : { until: now + 600 });
-      await postCard(actor, "Истинная форма: не удалось", `<p>Превращение сорвалось: −${FAIL_COST} ОК, −${dmg.total} ПЗ (1d6, броня не снижает).</p>
+      await postCard(actor, "Истинная форма: не удалось", `<p>Превращение сорвалось: −${FAIL_COST} ОК и −${dmg.total} ПЗ (1d6 сквозь броню).</p>
         <p class="hint">Повторить попытку можно только в следующей сцене.</p>`, { icon: "fa-solid fa-droplet", rolls: [dmg] });
       return null;
     }
@@ -140,41 +195,44 @@ export async function transform(actor, { forced = false, skipDialog = false } = 
   const lines = [];
   if (!forced) update["system.blood.value"] = blood - COST;
 
-  // Вход в форму с непустой Шкалой Зверя — проверка контроля (на 5+ уровне СЛ 13)
+  // Вход в форму с непустой Шкалой Зверя — проверка контроля (с уровня 5–6 СЛ 12); провал — форма всё равно, Шкала +1
   let beast = actor.system.beast?.value ?? 0;
   if (!forced && beast >= 1) {
     const res = await beastCheck(actor, { dc: tier.controlDc, bonus: tier.beastBonus, subtitle: "Вход в Истинную форму" });
-    if (!res.success) { beast = Math.min(10, beast + 1); update["system.beast.value"] = beast; lines.push(`Сопротивление Зверю провалено: Шкала Зверя ${beast}/10.`); }
-    else lines.push("Сопротивление Зверю: контроль сохранён.");
+    if (!res.success) { beast = Math.min(10, beast + 1); update["system.beast.value"] = beast; lines.push(`Сопротивление Жажде крови провалено: Шкала Зверя ${beast}/10.`); }
+    else lines.push("Сопротивление Жажде крови: контроль сохранён.");
   }
-  // Шкала заполнилась на входе — срыв ставится ниже на саму форму, хук полной шкалы не нужен
+  // Шкала заполнилась на входе — Срыв ставится ниже на саму форму, хук полной шкалы не нужен
   if (Object.keys(update).length) await actor.update(update, { vedmakBeastHandled: true });
 
-  // Срок: 1d6 + уровень раундов
+  const frenzy = forced || beast >= 10;
+  // Срок: 1d6 + уровень раундов; насильственная форма — до третьего успеха
   const dur = await new Roll(`1d6 + ${level}`).evaluate();
-  const rounds = dur.total;
+  const rounds = frenzy ? FRENZY_ROUNDS : dur.total;
   const combat = inCombat(actor);
-  const changes = ["ref", "dex", "spd", "body"].map(k => ({ key: `system.stats.${k}.mod`, type: "add", value: 5, phase: "initial" }));
-  if (level >= 3) changes.push(...["athletics", "dodge"].map(k => ({ key: `system.skills.${k}.mod`, type: "add", value: 2, phase: "initial" })));
-  if (level >= 5) changes.push({ key: "system.fx.run", type: "add", value: 2, phase: "initial" });
-  // Временные ПЗ: бонус к максимуму и к текущим; при выходе сначала снимается непотраченный бонус (magic/buffs.mjs)
+  // Реа, Лвк и Скор — параметрами; Тел — только к урону в ближнем бою (флаг body), максимум ПЗ и Вын не меняется
+  const changes = ["ref", "dex", "spd"].map(k => ({ key: `system.stats.${k}.mod`, type: "add", value: tier.stat, phase: "initial" }));
+  if (tier.move) changes.push({ key: "system.fx.run", type: "add", value: tier.move, phase: "initial" });
+  // Временные ПЗ: бонус к максимуму и к текущим; при выходе снимается только непотраченный остаток (magic/buffs.mjs)
   changes.push({ key: "system.bonus.hp", type: "add", value: tier.tempHp, phase: "initial" });
+  const hpBefore = actor.system.hp.value;
   const data = {
     name: "Истинная форма", img: IMG, transfer: false,
-    description: `<p>Уровень Превращения ${level}. Все ПЗ восстановлены, органическая броня — ${tier.tempHp} временных ПЗ (надетая броня не действует), регенерация ${tier.regen} ПЗ в начале хода, Укус и Когти формы.</p>`,
+    description: `<p>Уровень Превращения ${level}. +${tier.stat} к Реакции, Ловкости, Скорости и Телосложению; ${tier.tempHp} временных ПЗ; шкура — ${tier.armor} ПБ на все части тела (надетая броня не действует); регенерация ${tier.regenText} в начале хода; Укус и Когти формы.</p>`,
     system: { changes },
     flags: { [SYS]: {
-      [FLAG]: { level, armor: 0, regen: tier.regen, forced, frenzy: forced || beast >= 10, streak: 0, fails: 0 },
-      hpBonus: tier.tempHp, hpBase: actor.system.hp.max,
+      [FLAG]: { level, armor: tier.armor, body: tier.stat, regen: tier.regen, regenFed: tier.regenFed, forced, frenzy, streak: 0, extended: false },
+      // hpBase — ПЗ при превращении: при выходе снимается только непотраченный остаток временных ПЗ (buffs.mjs)
+      hpBonus: tier.tempHp, hpBase: hpBefore,
       timed: { key: TRUE_FORM_KEY, rounds: combat ? rounds : 0 }
     } }
   };
   if (!combat) data.duration = roundsAsTime(rounds);
   await actor.createEmbeddedDocuments("ActiveEffect", [data]);
-  // Превращение восстанавливает все ПЗ (решение автора 09.10), временные ПЗ брони — сверху, в новом максимуме
-  await actor.update({ "system.hp.value": actor.system.hp.max });
+  // Временные ПЗ сверху текущих: максимум ПЗ и Порог ранения не пересчитываются
+  await actor.update({ "system.hp.value": hpBefore + tier.tempHp });
 
-  // Оружие формы
+  // Оружие формы — по уровню Превращения
   const weapons = [];
   for (const name of TRUE_FORM_WEAPONS) {
     if (actor.items.some(i => i.name === name)) continue;
@@ -186,63 +244,60 @@ export async function transform(actor, { forced = false, skipDialog = false } = 
     }
   }
   if (weapons.length) await actor.createEmbeddedDocuments("Item", weapons);
+  await syncNaturalWeapons(actor);
 
   if (!forced) await actor.setFlag(SYS, "trueFormReady", now + Math.round(tier.cooldownDays * DAY));
 
-  const fearSkill = actor.system.skills.intimidation;
-  const fearDc = (fearSkill?.base ?? 0) + 3 + tier.fearBonus;
+  const nw = naturalWeaponsFor(level).form;
   const body = [
-    forced ? "<p><b>Звериный срыв:</b> форма принята насильно — без ОК и отката. Зверь нападает на ближайшее существо с кровью, союзников тоже; остальное поведение определяет ведущий. Вернуть разум — 3 успеха Сопротивления Жажде крови против СЛ 18, не обязательно подряд; каждый провал снижает СЛ на 2.</p>"
+    frenzy ? `<p><b>Срыв:</b> Зверь берёт верх — без ОК и проверки. Он кидается на ближайшую раненую цель с кровью, затем на любую ближайшую — союзников тоже. В конце каждого раунда — Сопротивление Жажде крови СЛ ${REGAIN_DC}; нужно 3 успеха, не обязательно подряд.</p>`
       : `<p>Потрачено ${COST} ОК. Следующее превращение — через ${tier.cooldownText}.</p>`,
-    `<p>Длительность: <b>${rounds}</b> раундов (1d6 + ${level}). Продлить на 1d6 раундов — ${EXTEND_COST} ОК.</p>`,
-    `<ul><li>+5 к Реа, Лвк, Скор и Тел</li><li>все ПЗ восстановлены</li><li>органическая броня: +${tier.tempHp} временных ПЗ — надетая броня не действует</li>`
-      + `<li>регенерация ${tier.regen} ПЗ в начале каждого хода</li><li>перемещение по горизонтали и вертикали</li>`
-      + `<li>Укус 8d6 (кровопускание 100%, улучшенное пробитие, высасывание крови без проверки) и Когти 6d6+3</li>`
+    frenzy ? "" : `<p>Длительность: <b>${rounds}</b> раундов (1d6 + ${level}). Продлить один раз — ${EXTEND_COST} ОК, +1d6 раундов.</p>`,
+    `<ul><li>+${tier.stat} к Реакции, Ловкости, Скорости и Телосложению</li><li>+${tier.tempHp} временных ПЗ — теряются первыми</li>`
+      + `<li>шкура: ${tier.armor} ПБ на все части тела; надетая броня не действует</li>`
+      + `<li>регенерация в начале хода: ${tier.regenText}</li>`
+      + `<li>Укус ${nw.bite.damage}, Когти ${nw.claws.damage}; Укус без штрафа −3 по свободной цели</li>`
       + tier.perks.map(x => `<li>${x}</li>`).join("") + "</ul>",
-    `<p><b>Ужас:</b> враги, ${tier.fearArea ? "в радиусе 6 м" : "видящие превращение"}, — проверка Воли со СЛ <b>${fearDc}</b>`
-      + ` (Запугивание ${fearSkill?.base ?? 0} + 3${tier.fearBonus ? " + 2" : ""}), 1d6 раундов. Провал: −3 к первой атаке по вампиру,`
-      + " нельзя добровольно приблизиться в следующий ход, атаковать в ближнем бою — только после проверки Воли;"
-      + ` низшие вампиры и животные отступают или замирают${tier.fearArea ? "; провалившие −3 к атаке и не приближаются до конца следующего раунда" : ""}.</p>`,
-    ...lines.map(l => `<p>${l}</p>`),
-    !forced && beast >= 10 ? "<p><b>Шкала Зверя заполнена — звериный срыв:</b> вернуть разум — 3 успеха против СЛ 18, не обязательно подряд; каждый провал снижает СЛ на 2.</p>" : ""
+    ...lines.map(l => `<p>${l}</p>`)
   ].join("");
-  // Ужас: выбранные цели (враги, видящие превращение) проверяют Храбрость
-  const fear = await fearChecks(actor, fearDc);
-  await postCard(actor, forced ? "Звериный срыв: Истинная форма" : "Истинная форма", body + fear.html,
-    { icon: "fa-solid fa-skull", rolls: [dur, ...fear.rolls] });
+  // Страх формы — при первом превращении в сцене, проверка против каждой выбранной цели
+  const fear = frenzy ? { html: "", rolls: [] } : await fearChecks(actor, tier);
+  await postCard(actor, frenzy ? "Срыв: Истинная форма" : "Истинная форма", body + fear.html,
+    { icon: "fa-solid fa-skull", rolls: frenzy ? fear.rolls : [dur, ...fear.rolls] });
   return true;
 }
 
 /**
- * Ужас Истинной формы: каждая выбранная цель — Воля + Храбрость + d10 против СЛ ужаса; провал — «Страх» на 1d6 раундов.
- * Состояние ставит ведущий (цели обычно чужие).
+ * Страх Истинной формы: Воля + Запугивание + 1d10 + 3 (+2 с уровня 5–6) против Воли + Храбрости + 1d10 каждой цели.
+ * Провал — до конца следующего раунда −3 к атакам против вампира и нельзя добровольно приблизиться («Страх» на 2 раунда).
  */
-async function fearChecks(actor, dc) {
+async function fearChecks(actor, tier) {
   const targets = [...(game.user.targets ?? [])].map(t => t.actor).filter(a => a && a !== actor);
-  if (!targets.length) return { html: '<p class="hint">Выберите цели перед превращением — их проверка ужаса бросится сама.</p>', rolls: [] };
-  const rows = [], rolls = [], scared = [];
+  const who = tier.fearArea ? "все враги в 6 м, которые его воспринимают" : "враги, которые видят превращение";
+  if (!targets.length) return { html: `<p class="hint">Страх формы: ${who}. Выберите цели перед превращением — проверка бросится сама.</p>`, rolls: [] };
+  const will = actor.system.stats.will.effective, intim = actor.system.skills.intimidation?.total ?? 0;
+  const own = await new Roll("1d10").evaluate();
+  const power = will + intim + own.total + 3 + tier.fearBonus;
+  const rows = [], rolls = [own], scared = [];
   for (const t of targets) {
     const base = (t.system.stats?.will?.effective ?? 0) + (t.system.skills?.courage?.total ?? 0);
     const r = await new Roll("1d10").evaluate();
     rolls.push(r);
     const total = base + r.total;
-    const ok = total > dc;
-    if (!ok) {
-      const rounds = (await new Roll("1d6").evaluate()).total;
-      scared.push({ uuid: t.uuid, rounds });
-      rows.push(`<li>${foundry.utils.escapeHTML(t.name)}: ${total} — <b>страх</b> на ${rounds} р.</li>`);
-    } else rows.push(`<li>${foundry.utils.escapeHTML(t.name)}: ${total} — устоял</li>`);
+    if (power > total) { scared.push({ uuid: t.uuid, rounds: 2 }); rows.push(`<li>${foundry.utils.escapeHTML(t.name)}: ${total} — <b>страх</b></li>`); }
+    else rows.push(`<li>${foundry.utils.escapeHTML(t.name)}: ${total} — устоял</li>`);
   }
   if (scared.length) await asGM("trueFormFear", { vampireUuid: actor.uuid, targets: scared });
-  return { html: `<p><b>Проверка ужаса</b> (Воля + Храбрость + d10 против ${dc}):</p><ul>${rows.join("")}</ul>`, rolls };
+  return { html: `<p><b>Страх формы:</b> ${power} (Воля ${will} + Запугивание ${intim} + d10 ${own.total} + 3${tier.fearBonus ? " + 2" : ""}) против Воли + Храбрости + d10.</p><ul>${rows.join("")}</ul>`
+    + "<p class=\"hint\">Провал: до конца следующего раунда −3 к атакам против вампира и нельзя добровольно к нему приблизиться. Низшие вампиры и животные отступают или замирают.</p>", rolls };
 }
 
 registerGMHandler("trueFormFear", async ({ vampireUuid, targets }, userId) => {
   const vampire = resolveActor(vampireUuid);
   const form = vampire && trueFormEffect(vampire);
   if (!form || !userOwnsAny(userId, vampire)) return;
-  // Ужас — один раз на превращение: повторный запрос (из консоли) больше никого не пугает
-  if (form.getFlag(SYS, "fearApplied")) return console.warn(`vedmak | повторный ужас Истинной формы от ${game.users.get(userId)?.name ?? userId}`);
+  // Страх — один раз на превращение: повторный запрос (из консоли) больше никого не пугает
+  if (form.getFlag(SYS, "fearApplied")) return console.warn(`vedmak | повторный страх Истинной формы от ${game.users.get(userId)?.name ?? userId}`);
   await form.setFlag(SYS, "fearApplied", true);
   for (const { uuid, rounds } of (targets ?? []).slice(0, 30)) {
     const t = resolveActor(uuid);
@@ -254,97 +309,154 @@ registerGMHandler("trueFormFear", async ({ vampireUuid, targets }, userId) => {
   }
 });
 
-/** Продлить форму на 1d6 раундов за 10 ОК. */
+/** Продлить форму на 1d6 раундов за 10 ОК — один раз за превращение, без действия. */
 export async function extendForm(actor) {
   const eff = trueFormEffect(actor);
   if (!eff) return null;
+  const f = eff.flags[SYS][FLAG];
+  if (f.frenzy) return ui.notifications.warn("Во время Срыва форму не продлевают: она длится до третьего успеха.");
+  if (f.extended) return ui.notifications.warn("Форму уже продлевали — продлить можно один раз за превращение.");
   const blood = actor.system.blood?.value ?? 0;
   if (blood < EXTEND_COST) return ui.notifications.warn(`Нужно ${EXTEND_COST} ОК, есть ${blood}.`);
   const roll = await new Roll("1d6").evaluate();
   await actor.update({ "system.blood.value": blood - EXTEND_COST });
   const timed = eff.flags[SYS].timed;
-  if (timed?.rounds > 0) await eff.update({ [`flags.${SYS}.timed.rounds`]: timed.rounds + roll.total });
+  const upd = { [`flags.${SYS}.${FLAG}.extended`]: true };
+  if (timed?.rounds > 0) upd[`flags.${SYS}.timed.rounds`] = timed.rounds + roll.total;
   else {
     const left = Math.max(0, Math.ceil((eff.updateDuration().remaining ?? 0) / (CONFIG.time.roundTime || 3)));
-    await eff.update({ start: { time: game.time.worldTime }, duration: { ...roundsAsTime(left + roll.total), expired: false } });
+    Object.assign(upd, { start: { time: game.time.worldTime }, duration: { ...roundsAsTime(left + roll.total), expired: false } });
   }
+  await eff.update(upd);
   await postCard(actor, "Истинная форма продлена", `<p>−${EXTEND_COST} ОК, ещё ${roll.total} раундов (1d6).</p>`, { icon: "fa-solid fa-hourglass-half", rolls: [roll] });
   return true;
 }
 
-/** Выйти из формы досрочно (во время срыва — только ведущий). */
+/** Выйти из формы досрочно (во время Срыва — только ведущий). */
 export async function endForm(actor) {
   const eff = trueFormEffect(actor);
   if (!eff) return null;
-  if (eff.flags[SYS][FLAG].frenzy && !game.user.isGM) return ui.notifications.warn("Во время срыва из формы не выйти: сначала верните разум.");
+  if (eff.flags[SYS][FLAG].frenzy && !game.user.isGM) return ui.notifications.warn("Во время Срыва из формы не выйти: сначала верните разум.");
   await eff.delete();
   return true;
 }
 
-/** СЛ возврата разума: 18, каждый провал в этом срыве — −2, не ниже 10 (правка автора 09.10). */
-export const regainDc = f => Math.max(10, 18 - 2 * (f?.fails ?? 0));
+/** СЛ возврата разума при Срыве — постоянная. */
+export const regainDc = () => REGAIN_DC;
 
-/** Срыв: попытка вернуть разум — 3 успеха Сопротивления Жажде крови, не обязательно подряд. */
-export async function regainControl(actor) {
+/** Срыв: попытка вернуть разум — 3 успеха Сопротивления Жажде крови СЛ 14, не обязательно подряд. */
+export async function regainControl(actor, { bonus = 0 } = {}) {
   const eff = trueFormEffect(actor);
   const f = eff?.flags[SYS][FLAG];
   if (!f?.frenzy) return null;
   const tier = formTier(f.level ?? 0);
-  const dc = regainDc(f);
-  const res = await beastCheck(actor, { dc, bonus: tier.beastBonus, subtitle: `Звериный срыв: ${f.streak ?? 0} из 3 успехов, СЛ ${dc}` });
+  const res = await beastCheck(actor, { dc: REGAIN_DC, bonus: tier.beastBonus + bonus,
+    subtitle: `Срыв: ${f.streak ?? 0} из 3 успехов, СЛ ${REGAIN_DC}` });
   if (!res) return null;
   const streak = (f.streak ?? 0) + (res.success ? 1 : 0);
-  const fails = (f.fails ?? 0) + (res.success ? 0 : 1);
-  if (streak >= 3) {
-    await eff.update({ [`flags.${SYS}.${FLAG}.frenzy`]: false, [`flags.${SYS}.${FLAG}.streak`]: 0, [`flags.${SYS}.${FLAG}.fails`]: 0 });
-    // После срыва Шкала Зверя опускается до 5
-    if ((actor.system.beast?.value ?? 0) > 5) await actor.update({ "system.beast.value": 5 }, { vedmakBeastHandled: true });
-    await postCard(actor, "Разум вернулся", `<p>Три успеха: вампир снова владеет собой. Шкала Зверя — 5.</p>
-      <p class="hint">На выбор ведущего: остаться в Истинной форме до конца срока или сразу выйти — тогда −1d6 Вын и −3 ко всем действиям до конца сцены.</p>`,
-      { icon: "fa-solid fa-brain" });
-  } else {
-    await eff.update({ [`flags.${SYS}.${FLAG}.streak`]: streak, [`flags.${SYS}.${FLAG}.fails`]: fails });
-  }
+  if (streak < 3) { await eff.update({ [`flags.${SYS}.${FLAG}.streak`]: streak }); return res; }
+  // Разум вернулся: сразу выход из формы, Шкала — 5, ОК — вдвое (вниз), откат Превращения заново, −3 до конца сцены
+  const blood = actor.system.blood?.value ?? 0;
+  const level = actor.system.race?.system.power?.("trueForm")?.value ?? 0;
+  await actor.update({ "system.beast.value": Math.min(actor.system.beast?.value ?? 0, 5), "system.blood.value": Math.floor(blood / 2) },
+    { vedmakBeastHandled: true });
+  await actor.setFlag(SYS, "trueFormReady", game.time.worldTime + Math.round(formTier(level).cooldownDays * DAY));
+  await eff.delete();
+  await sceneDebuff(actor, "После Срыва");
+  await postCard(actor, "Разум вернулся", `<p>Три успеха: вампир снова владеет собой и возвращается к обычному облику.</p>
+    <ul><li>Шкала Зверя — 5</li><li>ОК вдвое меньше: ${Math.floor(blood / 2)}</li><li>до конца сцены −3 ко всем действиям</li><li>откат Превращения начинается заново</li></ul>`,
+    { icon: "fa-solid fa-brain" });
   return res;
 }
 
-/**
- * После Высасывания крови — проверка Сопротивления Жажде крови против СЛ 14 (третья редакция); в Истинной форме это
- * проверка контроля с бонусом уровня, Шкала Зверя растёт и в форме (правка автора 09.10). Провал — +1 пункт.
- * @returns {Promise<string>} строка для карточки урона
- */
-export async function drainBeastCheck(actor) {
-  const eff = trueFormEffect(actor);
-  if (eff?.flags[SYS][FLAG]?.frenzy) return "";
-  const bonus = eff ? formTier(eff.flags[SYS][FLAG].level ?? 0).beastBonus : 0;
-  const res = await beastCheck(actor, { dc: 14, bonus, subtitle: "После Высасывания крови" });
-  if (!res || res.success) return `${actor.name}: Сопротивление Жажде крови — Зверь сдержан.`;
-  const beast = Math.min(10, (actor.system.beast?.value ?? 0) + 1);
-  await actor.update({ "system.beast.value": beast });
-  return `${actor.name}: Сопротивление Жажде крови провалено — Шкала Зверя ${beast}/10.`;
+/** «−3 ко всем действиям до конца сцены» (после Срыва, после возвращения из небытия в бою): эффект с правкой бросков. */
+export async function sceneDebuff(actor, name) {
+  await actor.createEmbeddedDocuments("ActiveEffect", [{
+    name, img: IMG, transfer: false,
+    description: "<p>−3 ко всем действиям до конца сцены.</p>",
+    duration: roundsAsTime(game.combat?.started ? 20 : 200),
+    flags: { [SYS]: { rollMods: { all: -3 } } }
+  }]);
 }
 
-/** Начало хода: регенерация формы. */
+/** Ключ сцены для пределов «раз за сцену»: бой или отрезок вне боя (10 минут мира). */
+export function sceneKey() {
+  return game.combat?.started ? `c:${game.combat.id}` : `t:${Math.floor(game.time.worldTime / 600)}`;
+}
+
+/**
+ * Высасывание крови (homebrew v3): за сцену не больше 10 ОК (у Заклинателя крови — 20, выпитое вдвое); ПЗ этот
+ * предел не тратят. Первое Высасывание в сцене — проверка Жажды СЛ 12. Возвращает {gain, lines}.
+ */
+export async function drainAfterHit(actor, amount, mode) {
+  const lines = [];
+  const key = sceneKey();
+  const st = actor.getFlag(SYS, "drainScene");
+  const used = st?.key === key ? st.used ?? 0 : 0;
+  const first = st?.key !== key;
+  const mage = actor.system.race?.system.activeRoles?.includes("bloodMage");
+  let gain = 0;
+  if (mode === "hp") {
+    const hp = Math.min(actor.system.hp.max, actor.system.hp.value + amount);
+    gain = hp - actor.system.hp.value;
+    await actor.update({ "system.hp.value": hp });
+    lines.push(`${actor.name}: высасывание крови +${gain} ПЗ (${hp}/${actor.system.hp.max}).`);
+  } else {
+    const cap = mage ? 20 : 10;
+    const want = amount * (mage ? 2 : 1);
+    gain = Math.max(0, Math.min(want, cap - used, actor.system.blood.max - actor.system.blood.value));
+    const blood = actor.system.blood.value + gain;
+    await actor.update({ "system.blood.value": blood });
+    lines.push(`${actor.name}: высасывание крови +${gain} ОК (${blood}/${actor.system.blood.max})${mage ? ", Кровавый сосуд — вдвое" : ""}`
+      + `${gain < want ? ` — предел ${cap} ОК за сцену` : ""}.`);
+  }
+  await actor.setFlag(SYS, "drainScene", { key, used: used + (mode === "hp" ? 0 : gain) });
+  if (first) {
+    const eff = trueFormEffect(actor);
+    if (!eff?.flags[SYS][FLAG]?.frenzy) {
+      const bonus = eff ? formTier(eff.flags[SYS][FLAG].level ?? 0).beastBonus : 0;
+      const res = await beastCheck(actor, { dc: 12, bonus, subtitle: "Первое Высасывание в сцене" });
+      if (res && !res.success) {
+        const beast = Math.min(10, (actor.system.beast?.value ?? 0) + 1);
+        await actor.update({ "system.beast.value": beast });
+        lines.push(`${actor.name}: проверка Жажды провалена — Шкала Зверя ${beast}/10.`);
+      } else if (res) lines.push(`${actor.name}: проверка Жажды — Зверь сдержан.`);
+    }
+  }
+  return lines;
+}
+
+/** Вампир в форме ранил существо с кровью — для усиленной регенерации в начале следующего хода. */
+export async function markFed(actor) {
+  const eff = trueFormEffect(actor);
+  if (!eff?.active || !game.combat?.started) return;
+  await eff.setFlag(SYS, "fedRound", game.combat.round);
+}
+
+/** Начало хода: регенерация формы (усиленная — если в этом или прошлом раунде вампир ранил существо с кровью). */
 export async function trueFormStartOfTurn(actor) {
   const eff = trueFormEffect(actor);
   if (!eff?.active) return [];
   const f = eff.flags[SYS][FLAG];
-  const roll = await new Roll(f.regen || "1d6").evaluate();
+  const fedRound = eff.flags[SYS].fedRound;
+  const fed = f.regenFed && fedRound !== undefined && game.combat && game.combat.round - fedRound <= 1;
+  const formula = fed ? f.regenFed : (f.regen || "2");
+  const roll = await new Roll(formula).evaluate();
   const hp = actor.system.hp;
   const heal = Math.min(roll.total, Math.max(0, hp.max - hp.value));
   if (heal) await actor.update({ "system.hp.value": hp.value + heal });
-  const lines = [`Истинная форма: регенерация ${f.regen} = ${roll.total}${heal < roll.total ? `, восстановлено ${heal}` : ""} ПЗ.`];
-  if (f.frenzy) lines.push(`Звериный срыв: Зверь нападает на ближайшее существо с кровью; в конце раунда — попытка вернуть разум (СЛ ${regainDc(f)}, успехов ${f.streak ?? 0} из 3).`);
+  const lines = [`Истинная форма: регенерация ${formula}${fed ? " (ранил существо с кровью)" : ""} = ${roll.total}${heal < roll.total ? `, восстановлено ${heal}` : ""} ПЗ.`];
+  if (f.frenzy) lines.push(`Срыв: Зверь кидается на ближайшую цель с кровью; в конце раунда — попытка вернуть разум (СЛ ${REGAIN_DC}, успехов ${f.streak ?? 0} из 3).`);
   return lines;
 }
 
-/** Форма закончилась: оружие формы уходит, на 1–4 уровне — −1d6 Вын. */
+/** Форма закончилась: оружие формы уходит, на уровнях 1–4 — −1d6 Вын. */
 async function formEnded(effect) {
   const actor = effect.parent;
   const f = effect.flags[SYS][FLAG];
   const ids = actor.items.filter(i => i.getFlag(SYS, "trueFormWeapon")).map(i => i.id);
   if (ids.length) await actor.deleteEmbeddedDocuments("Item", ids);
-  let text = "<p>Вампир возвращается к обычному облику: оружие формы убрано, надетая броня снова учитывается.</p>";
+  let text = "<p>Вампир возвращается к обычному облику: оружие формы убрано, временные ПЗ ушли, надетая броня снова учитывается.</p>";
   let rolls = [];
   if (formTier(f.level ?? 0).exitTired) {
     const r = await new Roll("1d6").evaluate();
@@ -355,21 +467,14 @@ async function formEnded(effect) {
   await postCard(actor, "Истинная форма спадает", text, { icon: "fa-solid fa-person", rolls });
 }
 
-/** Шкала Зверя заполнилась: на 9–10 уровне — внеочередная проверка, иначе срыв в Истинную форму. */
+/** Шкала Зверя заполнилась: Срыв — насильственная Истинная форма (уже в форме — потеря контроля). */
 async function beastFull(actor) {
-  const level = actor.system.race?.system.power?.("trueForm")?.value ?? 0;
-  if (level >= 9) {
-    const res = await beastCheck(actor, { dc: 14, bonus: formTier(level).beastBonus, subtitle: "Полная Шкала Зверя: внеочередная проверка" });
-    if (res?.success) {
-      await actor.update({ "system.beast.value": 9 });
-      return postCard(actor, "Зверь сдержан", "<p>Срыва нет, Шкала Зверя −1.</p>", { icon: "fa-solid fa-shield-heart" });
-    }
-  }
   const eff = trueFormEffect(actor);
   if (eff) {
     if (eff.flags[SYS][FLAG].frenzy) return;
-    await eff.update({ [`flags.${SYS}.${FLAG}.frenzy`]: true, [`flags.${SYS}.${FLAG}.streak`]: 0, [`flags.${SYS}.${FLAG}.fails`]: 0 });
-    return postCard(actor, "Звериный срыв", "<p>Шкала Зверя заполнена: вампир теряет контроль в Истинной форме. Вернуть разум — 3 успеха против СЛ 18, не обязательно подряд; каждый провал снижает СЛ на 2.</p>",
+    await eff.update({ [`flags.${SYS}.${FLAG}.frenzy`]: true, [`flags.${SYS}.${FLAG}.streak`]: 0,
+      [`flags.${SYS}.timed.rounds`]: eff.flags[SYS].timed?.rounds > 0 ? FRENZY_ROUNDS : 0 });
+    return postCard(actor, "Срыв", `<p>Шкала Зверя заполнена: вампир теряет контроль в Истинной форме. Форма длится до возврата разума: в конце каждого раунда — Сопротивление Жажде крови СЛ ${REGAIN_DC}, нужно 3 успеха, не обязательно подряд.</p>`,
       { icon: "fa-solid fa-skull" });
   }
   return transform(actor, { forced: true });
@@ -385,5 +490,14 @@ export function registerTrueFormHooks() {
     const v = foundry.utils.getProperty(changes, "system.beast.value");
     if (v === undefined || v < 10 || !actor.system.race?.system.power?.("trueForm")) return;
     beastFull(actor).catch(err => console.error("vedmak | Шкала Зверя", err));
+  });
+  // Превращение выросло — естественное оружие пересчитывается
+  Hooks.on("updateItem", (item, changes, options, userId) => {
+    if (userId !== game.user.id || item.type !== "race" || !item.parent || !foundry.utils.hasProperty(changes, "system.powers")) return;
+    syncNaturalWeapons(item.parent).catch(err => console.error("vedmak | естественное оружие", err));
+  });
+  Hooks.on("createItem", (item, options, userId) => {
+    if (userId !== game.user.id || !item.parent || !(item.type === "race" || Object.values(NATURAL_WEAPONS).includes(item.name))) return;
+    syncNaturalWeapons(item.parent).catch(err => console.error("vedmak | естественное оружие", err));
   });
 }

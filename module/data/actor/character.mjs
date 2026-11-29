@@ -130,7 +130,8 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     const bearForm = this.parent.effects.find(e => e.active && e.flags?.vedmak?.bearForm)?.flags.vedmak.bearForm;
     prepareCommonDerived(this, {
       baseVigor: prof?.vigor ?? 0, bodyType: "humanoid", innateArmor, extra, caps, floors, evMod: school.ev ?? 0,
-      meleeBodyMod, naturalArmor: trueForm?.armor ?? bearForm?.armor ?? 0, wornOff: !!(trueForm || bearForm),
+      // Тел в Истинной форме — только урон в ближнем бою (homebrew v3): максимум ПЗ и Вын не пересчитываются
+      meleeBodyMod: meleeBodyMod + (trueForm?.body ?? 0), naturalArmor: trueForm?.armor ?? bearForm?.armor ?? 0, wornOff: !!(trueForm || bearForm),
       hpMult: bearForm ? 2 : 1
     });
     this.derived.trueForm = !!trueForm;
@@ -138,8 +139,14 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     // «Медвежья шкура» берсерка в облике человека: сопротивления без восприимчивости медведя к серебру
     this.derived.hideResist = this.parent.effects.filter(e => e.active && e.flags?.vedmak?.bearHide).flatMap(e => e.flags.vedmak.bearHide.resist ?? []);
     this.luck.max = this.stats.luck.total;
-    this.blood.max = race?.resource === "blood" ? this.hp.max : 0;
-    this.blood.enabled = race?.resource === "blood";
+    // Максимум ОК — максимум ПЗ обычной формы (временные ПЗ Истинной формы не считаются); у Заклинателя крови вдвое
+    // («Кровавый сосуд», homebrew v3). Порог крови — сколько ОК можно пропустить за раунд без перегрузки.
+    const formHp = this.parent.effects.find(e => e.active && e.flags?.vedmak?.trueForm)?.flags.vedmak.hpBonus ?? 0;
+    const isBlood = race?.resource === "blood";
+    const vessel = isBlood && race.activeRoles?.includes("bloodMage") ? 2 : 1;
+    this.blood.max = isBlood ? Math.max(0, this.hp.max - formHp) * vessel : 0;
+    this.blood.enabled = isBlood;
+    this.blood.threshold = isBlood ? (race.bloodThreshold ?? 0) : 0;
     this.toxicity.max = 100 + toxicity;
     // Токсичность: ручное значение + действующие эликсиры и отвары (стр. 247)
     let active = 0;

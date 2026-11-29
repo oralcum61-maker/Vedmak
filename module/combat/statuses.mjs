@@ -80,8 +80,16 @@ const PARTIAL_REVEAL = { "Покров": { attack: 3, defense: 3, stealth: -5 } 
  * @param {string} [opts.skill] — ключ навыка (для Внимания при слепоте)
  * @returns {{label: string, value: number}[]}
  */
+// Социальные навыки (Эмпатия) — для штрафа Шкалы Зверя «на грани»
+const SOCIAL_SKILLS = ["charisma", "deceit", "perception", "persuasion", "seduction", "leadership", "performance", "grooming", "gambling", "fineArts"];
+
 export function statusRollMods(actor, kind, { skill } = {}) {
   const has = id => actor?.statuses?.has(id);
+  // Шкала Зверя высшего вампира: голод (5–7) — −1 к Харизме, Убеждению и Соблазнению; на грани (8–9) — −2 к социальным
+  const beastParts = [];
+  const beast = actor?.system?.blood?.enabled ? (actor.system.beast?.value ?? 0) : 0;
+  if (beast >= 5 && beast <= 7 && ["charisma", "persuasion", "seduction"].includes(skill)) beastParts.push({ label: "Шкала Зверя: голод", value: -1 });
+  if (beast >= 8 && beast <= 9 && SOCIAL_SKILLS.includes(skill)) beastParts.push({ label: "Шкала Зверя: на грани", value: -2 });
   const parts = [];
   const physical = kind === "attack" || kind === "defense" ||
     ["athletics", "physique", "dodge", "brawling", "melee", "swordsmanship", "smallBlades", "staffSpear",
@@ -119,5 +127,6 @@ export function statusRollMods(actor, kind, { skill } = {}) {
   }
   // Невидимость чудовищ («Превосходная невидимость», «Невидимость») — по статусу и способности
   parts.push(...invisibilityParts(actor, kind, skill));
+  parts.push(...beastParts);
   return parts;
 }

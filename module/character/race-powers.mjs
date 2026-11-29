@@ -20,14 +20,29 @@ export function powerStep(rs, p) {
   if (p.kind === "once") return p.value > 0 ? null : { cost: p.unlockCost, label: "Открыть" };
   if (p.kind === "stages") {
     if (p.value >= p.stageCosts.length) return null;
-    return { cost: p.stageCosts[p.value], label: `Открыть стадию «${STAGE_LABELS[p.value] ?? p.value + 1}»` };
+    if (!rs.stageUnlockable(p, p.value)) return null;
+    return { cost: p.stageCosts[p.value], label: `Пробудить: ${STAGE_LABELS[p.value] ?? p.value + 1}` };
   }
   if (p.kind === "tree" && p.value === 0 && p.unlockCost) {
     if (!rs.isUnlockable(p)) return null;
-    return { cost: p.unlockCost, label: "Открыть ступень" };
+    return { cost: p.unlockCost, label: "Пробудить" };
   }
   if (p.levelCost && p.value < p.max) return { cost: p.levelCost, label: `Повысить до ${p.value + 1}` };
   return null;
+}
+
+/** Чего не хватает, чтобы пробудить ступень: предыдущей ступени и (или) уровня навыка. */
+function lockNote(rs, p) {
+  const need = [];
+  if (p.requires && !(rs.power(p.requires)?.value > 0)) need.push(`«${rs.power(p.requires)?.name ?? p.requires}»`);
+  if (p.kind === "stages") {
+    const n = p.stageNeeds?.[p.value] ?? 0;
+    if (n && rs.needsValue(p) < n) need.push(`${rs.power(p.needsKey)?.name ?? "навык"} ${n}`);
+  } else if (p.needs && rs.needsValue(p) < p.needs) {
+    const base = rs.power(p.needsKey || rs.roles.find(r => r.key === p.group)?.base);
+    need.push(`${base?.name ?? "навык роли"} ${p.needs}`);
+  }
+  return need.length ? `Нужно: ${need.join(" и ")}.` : "";
 }
 
 /** Записать уровень навыка в предмет расы (массив целиком: у навыков нет своих id). */
@@ -55,7 +70,7 @@ export function racePowersContext(actor) {
       ...p,
       learned: p.value > 0,
       locked: p.kind === "tree" && p.value === 0 && !unlockable,
-      lockNote: p.requires ? `Сначала — «${rs.power(p.requires)?.name ?? p.requires}».` : "",
+      lockNote: lockNote(rs, p),
       kindLabel: p.stat ? `${STATS[p.stat]?.label ?? p.stat} · за опыт` : KIND_LABELS[p.kind] ?? "",
       base: p.roll ? (stat?.effective ?? 0) + p.value : null,
       baseHint: p.stat ? `Основа: ${STATS[p.stat]?.label} + уровень` : "Основа: уровень",
@@ -63,13 +78,14 @@ export function racePowersContext(actor) {
       stages: p.kind === "stages" ? p.stageCosts.map((cost, i) => ({ label: STAGE_LABELS[i] ?? i + 1, cost, open: i < p.value })) : null,
       // Превращение: управление Истинной формой
       form: p.key === "trueForm" ? { ...trueFormState(actor), learned: p.value > 0, isGM: game.user.isGM,
-        tier: formTier(p.value), enough: blood >= 30, canExtend: blood >= 10 } : null,
+        tier: formTier(p.value), enough: blood >= 20, canExtend: blood >= 10 } : null,
       meta: [p.dc ? `СЛ ${p.dc}` : "", p.cost ? `трата: ${p.cost}` : "", p.range, p.duration,
         p.defense ? `защита: ${p.defense}` : "", p.page ? `стр. ${p.page}` : ""].filter(Boolean).join(" · ")
     };
   };
   const powersOf = group => rs.powers.filter(p => p.group === group);
-  const roleFull = key => !!key && powersOf(key).length > 0 && powersOf(key).every(p => p.value > 0);
+  // Вторая роль — когда навык первой достиг 8 и пробуждены все три навыка её древа
+  const roleFull = key => !!key && powersOf(key).length > 0 && powersOf(key).every(p => p.value > 0) && (rs.roleBase(key)?.value ?? 0) >= 8;
   const roleInfo = key => rs.roles.find(r => r.key === key);
   const groups = [{ key: "core", name: "Общие расовые навыки", description: "", powers: powersOf("core").map(view) }];
   for (const key of rs.activeRoles) {
@@ -79,7 +95,8 @@ export function racePowersContext(actor) {
   const isGM = game.user.isGM;
   return {
     id: race.id, name: race.name, img: race.img,
-    blood: { value: blood, max: system.blood?.max ?? 0, pct: system.blood?.max ? Math.min(100, Math.round(blood / system.blood.max * 100)) : 0 },
+    blood: { value: blood, max: system.blood?.max ?? 0, threshold: system.blood?.threshold ?? 0,
+      pct: system.blood?.max ? Math.min(100, Math.round(blood / system.blood.max * 100)) : 0 },
     beast: Array.from({ length: 10 }, (_, i) => ({ n: i + 1, on: i < (system.beast?.value ?? 0) })),
     beastValue: system.beast?.value ?? 0,
     beastFull: (system.beast?.value ?? 0) >= 10,

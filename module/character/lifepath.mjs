@@ -129,6 +129,7 @@ class Builder {
       notes: [],
       school: "",
       vampireRole: "",     // роль высшего вампира, выпавшая в жизненном пути
+      beast: 0,            // стартовая Шкала Зверя высшего вампира (взрослый, «Кровавая ночь»)
       // Магия из пути мага «Тома Хаоса»: сверх квоты профессии — в шаг «Магия» мастера создания
       spells: { novice: 0, journeyman: 0, named: [], choice: [] }
     };
@@ -508,68 +509,86 @@ function witcherWound(v, fx) {
 
 /* --------------------------- Путь высшего вампира --------------------------- */
 
-/** Механика строк таблиц вампира: навыки, параметры, репутация, предметы, заметки. */
+/** Механика строк таблиц вампира (homebrew v3): навыки, ПЗ и Вын, репутация, стартовая Шкала Зверя, предметы, заметки. */
 function vampireEffects(table, v, fx, entry) {
   const skill = (k, n) => (fx.skills[k] = (fx.skills[k] ?? 0) + n);
   if (table === "vClan") {
-    if (v <= 2) for (const k of ["perception", "charisma", "deceit", "persuasion", "seduction"]) skill(k, 1);
-    else if (v <= 4) { skill("sailing", 3); fx.notes.push("Клан Аммурун: нет штрафов при сражении под водой"); }
-    else fx.notes.push("Клан Тдет: шанс отравления вдвое меньше");
+    if (v <= 2) return;   // Гхарасхам: три навыка на выбор — отдельным шагом (vClanSkills)
+    if (v <= 4) { skill("sailing", 2); fx.notes.push("Клан Аммурун: под водой нет штрафа −2 к атаке, блокированию и парированию"); }
+    else fx.notes.push("Клан Тдет: +3 к Стойкости против Отравления; сильная жара не снижает Выносливость");
+    return;
+  }
+  if (table === "vAge") {
+    if (v <= 2) fx.notes.push("Юный: +1 к Обману, когда выдаёт себя за человека или эльфа");
+    else if (v >= 6) { fx.beast += 1; fx.notes.push("Взрослый: −1 к Этикету до конца первого месяца игры в новом городе"); }
     return;
   }
   if (table === "vEvent") {
     switch (v) {
-      case 1: skill("perception", 2); break;
-      case 2: skill("seduction", 2); break;
-      case 3: skill("courage", 2); fx.notes.push("Заклятый враг — другой высший вампир"); break;
-      case 4: skill("endurance", 2); break;
-      case 5: skill("monsterLore", 2); fx.notes.push("В логове — дикое простое чудовище-питомец"); break;
-      case 6: skill("dodge", 2); fx.notes.push("Был «убит»: воскрешение временем вдвое быстрее"); break;
-      case 7: skill("intimidation", 2); fx.notes.push("Ушёл в запой: сородичи относятся с подозрением"); break;
-      case 9: skill("persuasion", 1); skill("charisma", 1); fx.notes.push("Основал секту"); break;
-      case 10: fx.reputation += 2; fx.notes.push("Рыцарь в окрестностях своего логова"); break;
+      case 1: skill("perception", 1); fx.notes.push("Усыновил ребёнка — враги знают, на что давить"); break;
+      case 2: skill("seduction", 1); fx.notes.push("Любимый человек другой расы"); break;
+      case 3: fx.notes.push("Заклятый враг-вампир: +2 к Сопротивлению магии и Сопротивлению убеждению против него"); break;
+      case 4: fx.notes.push("Сразился с ведьмаком: +3 к Стойкости против «Чёрной крови»"); break;
+      case 5: skill("monsterLore", 1); fx.notes.push("В логове одно среднее или три простых чудовища"); break;
+      case 6: fx.notes.push("Был «убит»: восстановление временем — 1 день за каждое ПЗ"); break;
+      case 7: fx.beast += 1; fx.notes.push("Кровавая ночь: дурная репутация 3 среди вампиров"); break;
+      case 9: skill("persuasion", 1); fx.notes.push("Основал секту: 2d6 последователей"); break;
+      case 10: fx.reputation += 2; fx.notes.push("Рыцарь в окрестностях логова, служит сюзерену"); break;
     }
     return;
   }
   if (table === "vHobby") {
     switch (v) {
-      case 1: skill("business", 2); fx.notes.push("Торговля: 50 крон в неделю"); break;
-      case 2: skill("alchemy", 2); fx.notes.push("Лаборатория в логове и 2 формулы новичка"); break;
+      case 1: fx.notes.push("Торговля: 100 крон в неделю"); break;
+      case 2: skill("alchemy", 2); fx.notes.push("Лаборатория в логове и 3 формулы Новичка"); break;
       case 3: skill("fineArts", 2); fx.notes.push("Своя мастерская"); break;
-      case 4: skill("deduction", 2); fx.notes.push("Друг в местной страже"); break;
-      case 5: fx.notes.push("«Ферма»: двое домашних людей — раз в неделю 1d10 ОК без проверки Сопротивления Жажде"); break;
+      case 4: skill("deduction", 2); fx.notes.push("Двое близких друзей в местной страже"); break;
+      case 5: fx.notes.push("«Ферма»: 3 донора — вместе до 1d10 ОК в сутки"); break;
       case 6: skill("gambling", 2); fx.notes.push("Много должников в округе"); break;
-      case 7: skill("sailing", 2); fx.notes.push("Парусная лодка"); break;
+      case 7: skill("sailing", 2); fx.notes.push("Корабль с командой"); break;
       case 8: skill("riding", 2); fx.items.push("Лошадь", "Скаковое седло"); break;
-      case 9: skill("etiquette", 2); fx.notes.push("Виноградник: 50 крон в неделю"); break;
-      case 10: skill("athletics", 2); break;
+      case 9: fx.notes.push("Виноградник: 400 крон в месяц"); break;
+      case 10: fx.hpBonus += 5; fx.staBonus += 5; break;
     }
     return;
   }
   if (table === "vBlood") fx.notes.push(`Особенность питья крови: ${entry.title}`);
 }
 
+/** Гхарасхам: три навыка из пяти — все сочетания. */
+const GHARASHAM = ["perception", "charisma", "deceit", "persuasion", "seduction"];
+const GHARASHAM_LABELS = { perception: "Понимание людей", charisma: "Харизма", deceit: "Обман", persuasion: "Убеждение", seduction: "Соблазнение" };
+const GHARASHAM_SETS = (() => {
+  const out = [];
+  for (let a = 0; a < 5; a++) for (let b = a + 1; b < 5; b++) for (let c = b + 1; c < 5; c++) out.push([GHARASHAM[a], GHARASHAM[b], GHARASHAM[c]]);
+  return out;
+})();
+
 function buildVampire(b) {
   const fx = b.effects;
   const origin = b.section("Клан и юность");
   const clan = b.table(origin, "vClan", "vClan", { sides: 6 });
   vampireEffects("vClan", clan.value, fx, clan);
+  if (clan.value <= 2) {
+    const set = b.plain(origin, "vClanSkills", "Гхарасхам: три навыка по +1",
+      v => `+1: ${GHARASHAM_SETS[v - 1].map(k => GHARASHAM_LABELS[k]).join(", ")}`,
+      { sides: GHARASHAM_SETS.length, options: GHARASHAM_SETS.map((x, i) => ({ value: i + 1, label: x.map(k => GHARASHAM_LABELS[k]).join(", ") })) });
+    for (const k of GHARASHAM_SETS[set.value - 1] ?? []) fx.skills[k] = (fx.skills[k] ?? 0) + 1;
+  }
   const age = b.table(origin, "vAge", "vAge");
-  // Возраст не даёт навыков — только сколько событий жизни: 1d3 сверху нижней границы (Юный 1–3, Молодой 3–5, Взрослый 5–7)
-  const [lo, hi] = VAMPIRE_EVENTS_BY_AGE[age.row?.min] ?? [1, 3];
-  const many = b.plain(origin, "vEventsCount", `Сколько событий жизни (${lo}–${hi})`, v => `Событий жизни: ${lo + v - 1}`,
-    { sides: hi - lo + 1, options: Array.from({ length: hi - lo + 1 }, (_, i) => ({ value: i + 1, label: `${lo + i} событий` })) });
+  vampireEffects("vAge", age.value, fx, age);
   b.table(origin, "vYouth", "vYouth");
 
+  // Событий жизни: юный 2, молодой 4, взрослый 6 (правка автора системы)
   const ev = b.section("События жизни");
-  const count = lo + many.value - 1;
+  const count = VAMPIRE_EVENTS_BY_AGE[age.row?.min] ?? 2;
   for (let i = 0; i < count; i++) {
     const e = b.table(ev, `vEvent.${i}`, "vEvent", { label: `${i + 1}-е событие` });
     if (e.value === 8) {
-      const fame = b.plain(ev, `vEvent.${i}.fame`, "Добрая или дурная слава", v => (v % 2 === 0 ? "Добрая слава: +2 к репутации" : "Дурная слава: +2 к Запугиванию"),
-        { options: EVEN_OPTIONS("добрая слава, +2 к репутации", "дурная слава, +2 к Запугиванию") });
+      const fame = b.plain(ev, `vEvent.${i}.fame`, "Добрая или дурная слава", v => (v % 2 === 0 ? "Добрая слава: +2 к репутации" : "Дурная слава: дурная репутация 2"),
+        { options: EVEN_OPTIONS("добрая слава, +2 к репутации", "дурная слава, дурная репутация 2") });
       if (fame.value % 2 === 0) fx.reputation += 2;
-      else fx.skills.intimidation = (fx.skills.intimidation ?? 0) + 2;
+      else fx.notes.push("Дурная слава в окрестностях логова: дурная репутация 2");
     } else vampireEffects("vEvent", e.value, fx, e);
   }
 
@@ -728,8 +747,8 @@ export function dependents(path) {
   if (/^mage\.acad\.\d+$/.test(path)) return [`${path}.ally`, `${path}.grudge`, `${path}.knowledge`, `${path}.d6`, `${path}.ev`,
     `${path}.skill`, "mage.appr", "mage.mentor", "mage.teach", "mage.moment", "mage.mentorEnd"];
   // Возраст вампира решает, сколько событий; восьмое событие — ещё бросок славы
-  if (path === "vAge") return ["vEventsCount", "vEvent"];
-  if (path === "vEventsCount") return ["vEvent"];
+  if (path === "vAge") return ["vEvent"];
+  if (path === "vClan") return ["vClanSkills"];
   if (/^vEvent\.\d+$/.test(path)) return [`${path}.fame`];
   // Броски-соседи, а не вложенные пути: «жив ли» решает, бросать ли «когда умер» и «как», поворот охоты —
   // бросать ли, какой он, подробности неудачи — бросать ли месяцы (у «Изуродован» их нет)
