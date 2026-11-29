@@ -3355,7 +3355,8 @@ body.system-vedmak #tooltip, body.system-vedmak .locked-tooltip {
 .vedmak .craft-tab .work-tool > span { font-size: .6rem; letter-spacing: .06em; color: #bab4a8; }
 .vedmak .craft-tab .work-tool.missing .shell { fill: #17181b; stroke: #3a3c42; }
 .vedmak .craft-tab .work-tool.missing .ink { stroke: #2a2c31; }
-.vedmak .craft-tab .work-tool.missing > span { color: #55575d; text-decoration: line-through; }
+.vedmak .craft-tab .work-tool.missing > span { color: #7a766e; }
+.vedmak .craft-tab .work-tool.missing { border-style: dashed; border-color: #2a2c31; }
 .vedmak .craft-tab .work-tool.tiny { min-width: 0; padding: 0; background: none; border: 0; box-shadow: none; }
 .vedmak .craft-tab .work-tool.tiny svg { width: 20px; height: 20px; }
 .vedmak .craft-tab .work-tool.tiny.missing .shell { fill: #2a0f0a; stroke: #b8432c; }
@@ -3613,12 +3614,12 @@ body.system-vedmak #tooltip, body.system-vedmak .locked-tooltip {
 .vedmak .magic-tab .sign-meta .el svg { width: .7rem; height: .7rem; }
 .vedmak .magic-tab .alt-form {
   max-width: 100%; height: auto; margin: 0; display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .5rem .2rem .2rem;
-  font: inherit; font-size: .68rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: .8rem; box-shadow: none;
+  font: inherit; font-size: .68rem; line-height: 1.2; text-align: left; white-space: normal; overflow-wrap: anywhere; border-radius: .8rem; box-shadow: none;
 }
 .vedmak .magic-tab .alt-form img { width: 1.35rem; height: 1.35rem; flex: none; border: 0; border-radius: 50%; background: #0b0c0e; }
 .vedmak .magic-tab .alt-form.known { color: #d6ccf3; background: #2b2438; border: 1px solid #17102a; }
 .vedmak .magic-tab button.alt-form.known:hover { color: #f2edff; background: #352c46; }
-.vedmak .magic-tab .alt-form.locked { color: #55585f; background: #141518; border: 1px solid #060708; }
+.vedmak .magic-tab .alt-form.locked { color: #8c867b; background: #141518; border: 1px dashed #2a2c31; }
 .vedmak .magic-tab .alt-form.locked img { filter: grayscale(1) brightness(.5); }
 
 /* Подробность выбранного знака */
@@ -3818,7 +3819,7 @@ body.system-vedmak #tooltip, body.system-vedmak .locked-tooltip {
   padding: .55rem .75rem .6rem; background: var(--vd-well); border: 1px solid #040405; border-radius: 2px; box-shadow: var(--vd-sink-sm);
 }
 .vedmak .bio-tab .trait h4 { margin: 0 0 .2rem; padding: 0; border: 0; font-family: var(--vd-font-head); font-weight: 400; font-size: 1.02rem; color: #f1ece0; text-shadow: 0 1px 0 rgba(0,0,0,.9); }
-.vedmak .bio-tab .trait p { margin: 0; font-size: .78rem; line-height: 1.45; color: #bab4a8; }
+.vedmak .bio-tab .trait p { margin: 0; font-size: .78rem; line-height: 1.45; color: #bab4a8; white-space: pre-line; }
 
 /* Зависимости: засечки по пять */
 .vedmak .bio-tab .addiction-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .5rem; margin-top: .45rem; }
