@@ -106,9 +106,9 @@
       <label class="check"><input type="checkbox" data-field="lifepath" {{checked state.lifepath}}> Использовать жизненный путь</label>
       {{#if state.lifepath}}
         {{#unless (or isWitcher isVampire)}}
-        <label class="kind-field">Путь
-          <select data-field="lifepathKind">
-            {{#each lifepathKinds}}<option value="{{key}}" {{#if (eq ../state.lifepathKind key)}}selected{{/if}}>{{label}}</option>{{/each}}
+        <label class="kind-field" data-tooltip="По каким таблицам бросать путь. Смена таблиц начинает путь заново">Таблицы
+          <select data-field="lifepathTable">
+            {{#each lifepathTables}}<optgroup label="{{group}}">{{#each options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</optgroup>{{/each}}
           </select>
         </label>
         {{/unless}}
@@ -122,9 +122,8 @@
         <button type="button" class="go-btn steel" data-action="rerollAll">Перебросить всё</button>
         {{/if}}
       {{/if}}
-      <span class="hint">{{#if isWitcher}}Ведьмак живёт от 50 до 260 лет; события — за каждое десятилетие странствий (стр. 241).{{else if isVampire}}Высший вампир бросает свой путь: клан, возраст (от него — 1, 3 или 5 Событий), взросление, события, увлечение, особенность питья крови, роль и характер; роль сразу ляжет на расу. Возраст в годах — на ваш выбор.{{else if (eq state.lifepathKind "tomeMage")}}Путь мага («Том Хаоса», стр. 18–32): детство, школа магии, две декады в академии и ученичество, потом — десятилетие за десятилетием после 20 лет: выберите поведение, от него шанс опасности и что пошло правильно.{{else if (eq state.lifepathKind "ofir")}}Путь на чужой земле («Офир и Зеррикания», стр. 38–46); событие — за каждые полные 10 лет жизни (стр. 31).{{else}}Событие — за каждые полные 10 лет жизни (стр. 31).{{/if}}
-        Путь бросается по одному броску, каждый уходит в чат. Результат можно перебросить или выбрать из списка — и
-        следующий, не бросая, — а перо <i class="fa-solid fa-feather"></i> позволяет описать событие своими словами.</span>
+      <p class="hint lp-howto">{{#if isWitcher}}Ведьмак живёт от 50 до 260 лет: событие — за каждое десятилетие странствий, а поведение в десятилетии задаёт шанс опасности.{{else if isVampire}}Свой путь высшего вампира: клан, возраст (от него 2, 4 или 6 событий), взросление, события, увлечение, особенность питья крови, роль и характер. Роль сразу ложится на расу, возраст в годах — на ваш выбор.{{else if (eq state.lifepathKind "tomeMage")}}Путь мага: детство, школа магии, годы в академии и ученичество, потом десятилетие за десятилетием — поведение в каждом задаёт шанс опасности.{{else if (eq state.lifepathKind "ofir")}}Путь на чужой земле — Офир и Зеррикания. Событие — за каждые полные 10 лет жизни.{{else}}Семья, братья и сёстры, событие за каждые полные 10 лет жизни, потом характер и ценности.{{/if}}
+        Каждый бросок уходит в чат. <i class="fa-solid fa-rotate-right"></i> с числом — перебросить этот пункт, <i class="fa-solid fa-list-ul"></i> — выбрать результат самому, <i class="fa-solid fa-feather"></i> — описать своими словами.</p>
     </div>
     {{#if state.lifepath}}
       {{> "systems/vedmak/templates/parts/lifepath-cards.hbs" cards=lifepathCards}}

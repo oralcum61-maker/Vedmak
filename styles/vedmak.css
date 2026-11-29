@@ -2076,7 +2076,8 @@ body.vd-hud-open #ui-bottom > #hotbar { display: none; }
 
 /* Жизненный путь карточками — мастер создания и «Дневник» (templates/parts/lifepath-cards.hbs).
    Результат — главное; кость и список появляются только в режиме правки, под текстом. */
-.vedmak .lp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: .6rem; align-items: start; }
+/* Путь читается сверху вниз, как в книге: одна колонка карточек, в строке — что бросали, результат и управление справа */
+.vedmak .lp-cards { display: flex; flex-direction: column; gap: .6rem; }
 .vedmak .lp-card {
   min-width: 0; background: rgba(0, 0, 0, .22); border: 1px solid var(--vd-line); border-radius: 3px;
   padding: .45rem .65rem .5rem;
@@ -2093,15 +2094,22 @@ body.vd-hud-open #ui-bottom > #hotbar { display: none; }
 }
 .vedmak .lp-card-head .lp-sub { font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: var(--vd-text-dim); }
 .vedmak .lp-card-head .lp-risk { width: auto; max-width: 11.5rem; height: 1.5rem; font-size: .76rem; }
-.vedmak .lp-row { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .1rem .6rem; align-items: baseline; padding: .2rem 0; font-size: .86rem; }
+.vedmak .lp-row { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) auto; gap: .1rem .7rem; align-items: start; padding: .3rem 0; font-size: .86rem; }
 .vedmak .lp-row + .lp-row { border-top: 1px dotted var(--vd-line-soft); }
-.vedmak .lp-row .lp-ctl { grid-column: 2; }
+.vedmak .lp-row .lp-ctl { grid-column: 3; grid-row: 1; margin: 0; }
+.vedmak .lp-row .lp-k { padding-top: .12rem; }
 .vedmak .lp-k { font-size: .72rem; text-transform: uppercase; letter-spacing: .03em; color: var(--vd-text-dim); }
 .vedmak .lp-v { color: var(--vd-text); line-height: 1.35; }
 .vedmak .lp-v b { color: var(--vd-silver); }
 .vedmak .lp-detail { color: var(--vd-gold); }
 .vedmak .lp-ctl { display: flex; gap: .3rem; align-items: center; min-width: 0; margin-top: .15rem; }
-.vedmak .lp-ctl select { flex: 1; width: 0; min-width: 0; max-width: 16rem; height: 1.45rem; font-size: .74rem; }
+/* Выбор результата — значок списка; сам список прозрачен поверх значка и раскрывается по щелчку */
+.vedmak .lp-pick {
+  position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 1.45rem; height: 1.45rem; border: 1px solid var(--vd-line); border-radius: 2px; color: var(--vd-text-dim); font-size: .7rem; cursor: pointer;
+}
+.vedmak .lp-pick:hover, .vedmak .lp-pick:focus-within { border-color: var(--vd-gold); color: var(--vd-gold); }
+.vedmak .lp-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .vedmak .lp-die {
   display: inline-flex; align-items: center; justify-content: center; gap: .2rem; flex: none;
   min-width: 2.5rem; height: 1.45rem; padding: 0 .35rem;
@@ -2117,9 +2125,9 @@ body.vd-hud-open #ui-bottom > #hotbar { display: none; }
 .vedmak .lp-table td { padding: .22rem .3rem; border-top: 1px dotted var(--vd-line-soft); vertical-align: top; }
 .vedmak .lp-table th:first-child, .vedmak .lp-table td.n { width: 1.2rem; }
 .vedmak .lp-table td.n { font-family: var(--vd-font-body); color: var(--vd-gold); }
-/* В таблице узко: вместо кости и списка — только список во всю ширину ячейки */
-.vedmak .lp-table .lp-ctl select { max-width: none; }
-.vedmak .lp-table .lp-ctl select + .lp-die { display: none; }
+/* В таблице и сетке управление — под значением */
+.vedmak .lp-table .lp-ctl, .vedmak .lp-cell .lp-ctl { margin-top: .2rem; }
+.vedmak .lp-table .lp-die, .vedmak .lp-cell .lp-die { min-width: 2rem; }
 /* Итоги пути — бирками под летописью */
 .vedmak .lp-summary { margin-top: .8rem; }
 .vedmak .lp-summary ul { list-style: none; margin: .3rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem; }
@@ -2210,7 +2218,7 @@ body.vd-hud-open #ui-bottom > #hotbar { display: none; }
 /* Следующий бросок пути — строка с кнопкой в конце карточки */
 .vedmak .lp-row.lp-pending { align-items: center; }
 .vedmak .lp-row.lp-pending .lp-k { color: var(--vd-gold); }
-.vedmak .lp-row.lp-pending .lp-ctl { grid-column: 2; flex-wrap: wrap; margin: 0; }
+.vedmak .lp-row.lp-pending .lp-ctl { grid-column: 2 / 4; flex-wrap: wrap; margin: 0; }
 .vedmak .lp-next { padding: .1rem .55rem; font-size: .78rem; }
 /* Выбрать следующий результат самому, не бросая */
 .vedmak .lp-choose { flex: 1 1 9rem; width: auto; min-width: 7rem; max-width: 16rem; height: 1.45rem; font-size: .74rem; }

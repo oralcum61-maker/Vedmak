@@ -110,7 +110,8 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       name: actor.name, gender: d.gender ?? "", age: Number.parseInt(d.age) || 25,
       raceUuid: "", origin: "", homeland: "", homelandRoll: null, vassalRoll: null, language: "",
       // notes — свои описания событий жизненного пути (путь броска → {was, text})
-      lifepath: true, rolls: {}, notes: {}, lifepathKind: "",
+      // lifepathRegion — по каким таблицам корника бросать (северянин, нильфгаардец, нелюдь); "" — по региону происхождения
+      lifepath: true, rolls: {}, notes: {}, lifepathKind: "", lifepathRegion: "",
       // Возраст 80 выставила раса «ведьмак», а не игрок: при смене расы вернём прежний (ageAuto — признак, ageBefore — прежний)
       ageAuto: false, ageBefore: null,
       professionUuid: "", coverUuid: "", variant: "", skillChoices: {},
@@ -241,8 +242,26 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
   /** От чего зависит жизненный путь: ведьмак ли, возраст, регион, раса и выбранный путь из книг. */
   get #lifepathOpts() {
     const s = this.wiz;
-    return { witcher: this.isWitcher, age: s.age, region: s.origin || "north", race: this.raceKey, kind: s.lifepathKind || "", gender: s.gender,
+    return { witcher: this.isWitcher, age: s.age, region: this.#lifepathRegion, race: this.raceKey, kind: s.lifepathKind || "", gender: s.gender,
       notes: s.notes };
+  }
+
+  /** Столбец таблиц обычного пути: выбранный на шаге жизненного пути или по региону происхождения. */
+  get #lifepathRegion() {
+    return this.wiz.lifepathRegion || this.wiz.origin || "north";
+  }
+
+  /** Варианты выбора «Таблицы» на шаге жизненного пути. */
+  #lifepathTables() {
+    const s = this.wiz, origin = s.origin || "north";
+    const regular = [
+      { key: "north", label: "Северянин", hint: "Королевства Севера" },
+      { key: "nilfgaard", label: "Нильфгаардец", hint: "Империя" },
+      { key: "elder", label: "Нелюдь", hint: "Земли Старших Народов" }
+    ].map(r => ({ value: `regular:${r.key}`, label: `${r.label} — ${r.hint}${r.key === origin ? " · по происхождению" : ""}`,
+      selected: !s.lifepathKind && r.key === this.#lifepathRegion }));
+    const books = Object.entries(LIFEPATH_KINDS).map(([key, k]) => ({ value: key, label: k.label, selected: s.lifepathKind === key }));
+    return [{ group: "Основная книга", options: regular }, { group: "Другие книги", options: books }];
   }
 
   /**
@@ -379,7 +398,8 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       stepId: s.step, problem: validation[s.step], [`is_${s.step}`]: true,
       race, profession: prof, isWitcher: this.isWitcher, isVampire: this.isVampire,
       // Дополнительные пути из книг — выбором на шаге жизненного пути (ведьмак и вампир пути не выбирают)
-      lifepathKinds: [{ key: "", label: "Обычный путь (корник)" }, ...Object.entries(LIFEPATH_KINDS).map(([key, k]) => ({ key, label: k.label }))],
+      // Таблицы жизненного пути — одним выбором: обычный путь корника по столбцу региона или путь из другой книги
+      lifepathTables: this.#lifepathTables(),
       hero: this.#hero(lp, stepIndex)
     });
 
@@ -897,9 +917,13 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     } else if (field === "lifepath" || field === "statMode" || field === "level" || field === "name" || field === "gender" || field === "language") {
       s[field] = value;
       if (field === "language") this.#pruneChoices();
-    } else if (field === "lifepathKind") {
-      // Путь из книги: броски прежнего пути не подходят — начинаем заново
-      if (s.lifepathKind !== value) { s.lifepathKind = value; s.rolls = {}; s.notes = {}; }
+    } else if (field === "lifepathTable") {
+      // «regular:north» — обычный путь по столбцу региона, иначе — путь из книги. Броски прежних таблиц не подходят — начинаем заново
+      const [kind, region = ""] = String(value).startsWith("regular:") ? ["", value.slice(8)] : [value, ""];
+      const before = `${s.lifepathKind}|${s.lifepathKind ? "" : this.#lifepathRegion}`;
+      s.lifepathKind = kind;
+      if (!kind) s.lifepathRegion = region === (s.origin || "north") ? "" : region;
+      if (before !== `${s.lifepathKind}|${s.lifepathKind ? "" : this.#lifepathRegion}`) { s.rolls = {}; s.notes = {}; }
     }
   }
 
@@ -1435,7 +1459,7 @@ async function applyCharacter(wizard, lp, { clearBio = false } = {}) {
   const styleText = i => style[i]?.text ?? "";
   // Жизненный путь хранится бросками и показывается карточками в «Дневнике»; биография остаётся свободным текстом.
   const lifepath = s.lifepath && lp.sections.length
-    ? writeLifepath({ rolls: s.rolls, witcher: race?.system.key === "witcher", age: s.age, region: s.origin || "north", race: race?.system.key ?? "",
+    ? writeLifepath({ rolls: s.rolls, witcher: race?.system.key === "witcher", age: s.age, region: s.lifepathRegion || s.origin || "north", race: race?.system.key ?? "",
       kind: s.lifepathKind || "", gender: s.gender, notes: s.notes })
     : "";
 

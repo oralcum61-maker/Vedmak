@@ -10,10 +10,12 @@
   {{/if}}
   {{#if editable}}
   <span class="lp-ctl">
+    <a class="lp-die" data-action="{{action}}" data-path="{{path}}" data-tooltip="Перебросить этот пункт (d{{sides}}); выпало {{value}}"><i class="fa-solid fa-rotate-right"></i>{{value}}</a>
     {{#if options}}
-    <select data-roll-path="{{path}}" data-mod="{{mod}}" data-tooltip="Выбрать результат">{{#each options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+    {{!-- Свой результат: список прячется под значком, чтобы не сжиматься в обрубок рядом с текстом --}}
+    <label class="lp-pick" data-tooltip="Выбрать результат из таблицы"><i class="fa-solid fa-list-ul"></i>
+      <select data-roll-path="{{path}}" data-mod="{{mod}}">{{#each options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
     {{/if}}
-    <a class="lp-die" data-action="{{action}}" data-path="{{path}}" data-tooltip="Перебросить (d{{sides}})">{{value}}</a>
     {{#if noteAction}}<a class="lp-pen{{#if note}} active{{/if}}" data-action="{{noteAction}}" data-path="{{path}}"
       data-tooltip="{{#if note}}Поправить своё описание или вернуть текст книги{{else}}Описать своими словами{{/if}}"><i class="fa-solid fa-feather"></i></a>{{/if}}
   </span>
@@ -24,7 +26,7 @@
   {{#each cards as |c|}}
   <article class="lp-card {{c.cls}}">
     <header class="lp-card-head">
-      <i class="fa-solid {{c.icon}}"></i>
+      {{#if c.icon}}<i class="fa-solid {{c.icon}}"></i>{{/if}}
       <h4>{{c.title}}</h4>
       {{#if c.riskOptions}}
       <select class="lp-risk" data-lp-risk="{{c.decade}}" data-tooltip="Поведение в это десятилетие: от него шанс опасности (стр. 241)">
@@ -60,8 +62,6 @@
       <span class="lp-k">{{c.pending.label}}</span>
       <span class="lp-ctl">{{#if c.pending.action}}<a class="roll-btn lp-next" data-action="{{c.pending.action}}" data-tooltip="Бросок уйдёт в чат">
         Бросить d{{c.pending.sides}}</a>
-        <a class="roll-btn lp-next" data-action="{{c.pending.sectionAction}}" data-tooltip="Бросить раздел «{{c.pending.cardTitle}}» по очереди — каждый бросок в чат">
-        Раздел</a>
         {{#if c.pending.options}}<select class="lp-choose" data-roll-path="{{c.pending.path}}" data-mod="{{c.pending.mod}}" data-tooltip="Не бросать — выбрать результат самому">
           <option value="">или выбрать…</option>{{#each c.pending.options}}<option value="{{value}}">{{label}}</option>{{/each}}</select>{{/if}}{{else}}<span class="lp-v">ещё не брошено</span>{{/if}}</span>
     </div>
