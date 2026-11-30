@@ -1,122 +1,130 @@
-{{!-- Расовые навыки высшего вампира («Высший вампир», homebrew v3): Очки Крови и Порог крови, Шкала Зверя, роль и
-      ветки навыков. Значения живут в предмете расы — поля .power-value и select[data-race-role] слушает лист
-      (character-sheet.mjs). Карточки навыков повторяют ступени древа профессии (классы vp-*). --}}
+{{!-- Расовые навыки высшего вампира («Высший вампир», homebrew v3) в облике вкладки профессии (PLAN 4.278, классы pf-*
+      из styles/profession.css): шапка с Очками Крови, пластина «Шкала Зверя и роль», навыки сеткой «группа × строка».
+      Значения живут в предмете расы — поля .power-value и select[data-race-role] слушает лист (character-sheet.mjs).
+      Превращение, стадии регенерации и кнопки — прежние vv-* (sheet.css). --}}
 {{#with vamp}}
-<header class="vp-head vv-head" data-item-id="{{id}}">
-  <span class="vp-frame"><img src="{{img}}" alt=""></span>
-  <div class="vp-who">
-    <a class="vp-name" data-action="itemEdit" data-tooltip="Открыть расу">{{name}}</a>
-    <span class="vp-about">Вампирские навыки растут за опыт — уровень ставится вручную. Навыки древа и регенерация пробуждаются за ОК. Инвокации — за ОК, при нехватке — Выносливостью (2 Вын за 1 ОК).</span>
-  </div>
-  <div class="vv-blood" data-tooltip="Максимум ОК — максимум ПЗ обычной формы (у Заклинателя крови вдвое). Порог крови — сколько ОК можно потратить на инвокации и навыки древа за раунд без перегрузки">
-    <span class="vd-cap">Очки Крови</span>
-    <span class="vv-blood-row">
-      <input type="number" name="system.blood.value" value="{{blood.value}}" min="0" {{#unless @root.editable}}disabled{{/unless}}
-             aria-label="Очки Крови">
-      <span class="vv-max">/ {{blood.max}}</span>
-    </span>
-    {{#if blood.threshold}}<span class="vd-cap">Порог крови {{blood.threshold}}</span>{{/if}}
-    <span class="vv-bar"><span style="width: {{blood.pct}}%"></span></span>
-  </div>
-</header>
-
-<section class="vv-beast{{#if beastFull}} full{{/if}}">
-  <h3 class="vp-ghead">Шкала Зверя<span class="rule"></span></h3>
-  <div class="vv-beast-row">
-    <span class="vv-pips">
-      {{#each beast}}<a class="vv-pip{{#if on}} on{{/if}}" data-action="setBeast" data-value="{{n}}" data-tooltip="{{n}} из 10" aria-label="Шкала Зверя: {{n}}"></a>{{/each}}
-    </span>
-    <span class="vd-cap">{{beastValue}} из 10 · 0–4 спокоен · 5–7 голод · 8–9 на грани · 10 — Срыв. Пункт — за проваленную проверку Жажды и опьянение кровью; снять — раз за отдых СЛ 14. Подробно — черты «Шкала Зверя» и «Срыв» в описании расы.</span>
-  </div>
-</section>
-
-<section class="vv-roles">
-  <h3 class="vp-ghead">Роль<span class="rule"></span></h3>
-  <div class="vv-role-row">
-    <label class="vv-role">
-      <span class="vd-cap">основная (сменить нельзя)</span>
-      <select data-race-role="role" {{#unless roleEditable}}disabled{{/unless}} aria-label="Роль высшего вампира">
-        <option value="">— выбрать —</option>
-        {{#each roles}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
-      </select>
-    </label>
-    {{#if role}}
-    <label class="vv-role">
-      <span class="vd-cap">{{#if secondOpen}}вторая — открыта{{else}}вторая — когда навык роли 8 и пробуждены все навыки древа{{/if}}</span>
-      <select data-race-role="role2" {{#unless role2Editable}}disabled{{/unless}} aria-label="Вторая роль">
-        <option value="">—</option>
-        {{#each roles2}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
-      </select>
-    </label>
-    {{/if}}
-    {{#unless role}}<p class="vp-hint">Роль определяет ветку расовых навыков и вампирскую магию (бросок d10: Монарх 1–3, Заклинатель крови 4–7, Повелитель Теней 8–10).</p>{{/unless}}
-  </div>
-</section>
-
-<div class="vp-branches vv-branches">
-  {{#each groups as |group|}}
-  <section class="vp-branch">
-    <div class="vp-bar"><b>{{group.name}}</b></div>
-    <div class="vp-chain">
-      {{#each group.powers as |p|}}
-      <div class="vp-ab{{#if p.learned}} learned{{/if}}{{#if p.locked}} locked{{/if}}">
-        <div class="vp-ab-top">
-          <span class="vp-ab-who">
-            {{#if p.roll}}
-            <a class="vp-ab-name" data-action="rollPower" data-key="{{p.key}}" data-tooltip="Проверка (Shift — без окна)">{{p.name}}</a>
-            {{else}}
-            <span class="vp-ab-name">{{p.name}}</span>
-            {{/if}}
-            <span class="vd-cap">{{p.kindLabel}}</span>
-          </span>
-          {{#if p.roll}}
-          <a class="vp-base" data-action="rollPower" data-key="{{p.key}}" data-tooltip="{{p.baseHint}}. Бросок">{{p.base}}</a>
-          {{else}}
-          <span class="vp-base quiet" data-tooltip="Без проверки">—</span>
-          {{/if}}
-        </div>
-        <div class="vp-ab-lvl">
-          {{vedmakNotches p.value p.max}}
-          <span class="vp-fill"></span>
-          {{#if p.unlock}}
-          <a class="improve{{#if p.unlock.short}} disabled{{/if}}" data-action="unlockPower" data-key="{{p.key}}"
-             data-tooltip="{{p.unlock.label}} за {{p.unlock.cost}} ОК{{#if p.unlock.short}} — не хватает ОК{{/if}}"><i class="fa-solid fa-droplet"></i> <small>{{p.unlock.cost}}</small></a>
-          {{/if}}
-          <input class="power-value vp-lvl" type="number" value="{{p.value}}" min="0" max="{{p.max}}" data-key="{{p.key}}"
-                 {{#unless @root.editable}}disabled{{/unless}} data-tooltip="Уровень" aria-label="Уровень: {{p.name}}">
-        </div>
-        {{#if p.form}}{{#with p.form as |f|}}
-        <div class="vv-form{{#if f.active}} active{{/if}}{{#if f.frenzy}} frenzy{{/if}}">
-          {{#if f.active}}
-          <span class="vv-form-state">{{#if f.frenzy}}Звериный срыв{{else}}В Истинной форме{{/if}}{{#if f.rounds}} · {{f.rounds}} р.{{/if}}</span>
-          <span class="vv-form-btns">
-            {{#if f.frenzy}}
-            <a class="vv-btn blood" data-action="tfRegain" data-tooltip="Сопротивление Жажде крови СЛ 14: нужно 3 успеха, не обязательно подряд">Вернуть разум {{f.streak}}/3</a>
-            {{/if}}
-            <a class="vv-btn{{#unless f.canExtend}} disabled{{/unless}}" data-action="tfExtend" data-tooltip="+1d6 раундов за 10 ОК">Продлить</a>
-            {{#unless f.frenzy}}<a class="vv-btn" data-action="tfEnd" data-tooltip="Вернуть обычный облик">Выйти</a>{{else}}{{#if f.isGM}}<a class="vv-btn" data-action="tfEnd" data-tooltip="Ведущий: снять форму">Снять</a>{{/if}}{{/unless}}
-          </span>
-          {{else}}
-          <span class="vv-form-state">{{#if f.cooldown}}Откат: ещё {{f.cooldown}}{{else if f.blocked}}Провал — до следующей сцены{{else if f.learned}}Готово · откат {{f.tier.cooldownText}}{{else}}Не изучено{{/if}}</span>
-          <span class="vv-form-btns">
-            <a class="vv-btn blood{{#if f.cooldown}} disabled{{/if}}{{#if f.blocked}} disabled{{/if}}{{#unless f.learned}} disabled{{/unless}}{{#unless f.enough}} disabled{{/unless}}"
-               data-action="tfTransform" data-tooltip="Воля + Превращение + 1d10 против СЛ 14, 20 ОК (Shift — без окна)">Превратиться</a>
-            {{#if f.cooldown}}{{#if f.isGM}}<a class="vv-btn" data-action="tfReset" data-tooltip="Ведущий: снять откат">Сбросить откат</a>{{/if}}{{/if}}
-          </span>
-          {{/if}}
-        </div>
-        {{/with}}{{/if}}
-        {{#if p.stages}}
-        <span class="vv-stages">{{#each p.stages}}<span class="vv-stage{{#if open}} open{{/if}}">{{label}} <small>{{cost}} ОК</small></span>{{/each}}</span>
-        {{/if}}
-        {{#if p.meta}}<span class="vd-cap vv-meta">{{p.meta}}</span>{{/if}}
-        {{#if p.lockNote}}<span class="vp-lock"><i class="fa-solid fa-lock"></i> {{p.lockNote}}</span>{{/if}}
-        <p class="vp-desc" tabindex="0" data-tooltip="Щёлкните, чтобы раскрыть">{{p.description}}</p>
+<div class="pf pf-vamp">
+  <header class="pf-head" data-item-id="{{id}}">
+    <span class="pf-frame"><img src="{{img}}" alt=""></span>
+    <div class="pf-title">
+      <a class="pf-name" data-action="itemEdit" data-tooltip="Открыть расу">{{name}}</a>
+      <span class="pf-sub"><span>навыки растут за опыт</span><span>древо и регенерация — за ОК</span><span>инвокации — за ОК или 2 Вын за 1 ОК</span></span>
+    </div>
+    <div class="pf-blood" data-tooltip="Максимум ОК — максимум ПЗ обычной формы (у Заклинателя крови вдвое). Порог крови — сколько ОК можно потратить на инвокации и навыки древа за раунд без перегрузки">
+      <div class="pf-blood-top">
+        <span class="pf-kicker">Очки Крови</span>
+        {{#if blood.threshold}}<span class="pf-stat">порог {{blood.threshold}}</span>{{/if}}
       </div>
-      {{/each}}
+      <span class="pf-blood-row">
+        <input type="number" name="system.blood.value" value="{{blood.value}}" min="0" {{#unless @root.editable}}disabled{{/unless}} aria-label="Очки Крови">
+        <span>/ {{blood.max}}</span>
+      </span>
+      <span class="vv-bar"><span style="width: {{blood.pct}}%"></span></span>
+    </div>
+  </header>
+
+  <section class="pf-def pf-vamp-state">
+    <div class="pf-vamp-cell vv-beast{{#if beastFull}} full{{/if}}">
+      <div class="pf-vamp-cap"><span class="pf-kicker">Шкала Зверя</span><b>{{beastValue}} <span>из 10</span></b></div>
+      <span class="vv-pips">
+        {{#each beast}}<a class="vv-pip{{#if on}} on{{/if}}" data-action="setBeast" data-value="{{n}}" data-tooltip="{{n}} из 10" aria-label="Шкала Зверя: {{n}}"></a>{{/each}}
+      </span>
+      <span class="pf-hint">0–4 спокоен · 5–7 голод · 8–9 на грани · 10 — Срыв. Пункт — за проваленную проверку Жажды и опьянение кровью; снять — раз за отдых СЛ 14.</span>
+    </div>
+    <div class="pf-vamp-cell">
+      <div class="pf-vamp-cap"><span class="pf-kicker">Роль</span></div>
+      <div class="pf-roles">
+        <label class="pf-role">
+          <span class="pf-stat">основная — сменить нельзя</span>
+          <select data-race-role="role" {{#unless roleEditable}}disabled{{/unless}} aria-label="Роль высшего вампира">
+            <option value="">— выбрать —</option>
+            {{#each roles}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+          </select>
+        </label>
+        {{#if role}}
+        <label class="pf-role">
+          <span class="pf-stat">{{#if secondOpen}}вторая — открыта{{else}}вторая — навык роли 8 и всё древо{{/if}}</span>
+          <select data-race-role="role2" {{#unless role2Editable}}disabled{{/unless}} aria-label="Вторая роль">
+            <option value="">—</option>
+            {{#each roles2}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+          </select>
+        </label>
+        {{/if}}
+      </div>
+      {{#unless role}}<span class="pf-hint">Роль определяет ветку расовых навыков и вампирскую магию (d10: Монарх 1–3, Заклинатель крови 4–7, Повелитель Теней 8–10).</span>{{/unless}}
     </div>
   </section>
-  {{/each}}
+
+  <div class="pf-tree" style="--cols: {{groups.length}}">
+    {{#each groups as |group|}}
+    <section class="pf-branch">
+      <header class="pf-bhead" style="grid-column: {{group.col}}; grid-row: 1">
+        <b>{{group.name}}</b>
+        <span data-tooltip="Изучено навыков группы">{{group.learned}} / {{group.powers.length}}</span>
+      </header>
+      <ol class="pf-steps">
+        {{#each group.powers as |p|}}
+        <li class="pf-step{{#if p.learned}} learned{{/if}}{{#if p.locked}} locked{{/if}}" style="grid-column: {{group.col}}; grid-row: {{p.row}}">
+          <div class="pf-step-head">
+            <div class="pf-step-who">
+              {{#if p.roll}}
+              <a class="pf-step-name" data-action="rollPower" data-key="{{p.key}}" data-tooltip="Проверка (Shift — без окна)">{{p.name}}</a>
+              {{else}}
+              <span class="pf-step-name">{{p.name}}</span>
+              {{/if}}
+              <span class="pf-stat">{{p.kindLabel}}</span>
+            </div>
+          </div>
+          <div class="pf-nums">
+            <label class="pf-num" data-tooltip="Уровень{{#if p.max}} (до {{p.max}}){{/if}}">
+              <span>уровень</span>
+              <input class="power-value" type="number" value="{{p.value}}" min="0" max="{{p.max}}" data-key="{{p.key}}"
+                     {{#unless @root.editable}}disabled{{/unless}} aria-label="Уровень: {{p.name}}">
+            </label>
+            {{#if p.unlock}}
+            <a class="improve{{#if p.unlock.short}} disabled{{/if}}" data-action="unlockPower" data-key="{{p.key}}"
+               data-tooltip="{{p.unlock.label}} за {{p.unlock.cost}} ОК{{#if p.unlock.short}} — не хватает ОК{{/if}}"><i class="fa-solid fa-droplet"></i> <small>{{p.unlock.cost}}</small></a>
+            {{/if}}
+            {{#if p.roll}}
+            <a class="pf-num pf-roll" data-action="rollPower" data-key="{{p.key}}" data-tooltip="{{p.baseHint}}. Бросок (Shift — без окна)">
+              <span>основа</span><b>{{p.base}}</b>
+            </a>
+            {{/if}}
+          </div>
+          <span class="pf-level" aria-hidden="true"><i style="width: {{p.pct}}%"></i></span>
+          {{#if p.form}}{{#with p.form as |f|}}
+          <div class="vv-form{{#if f.active}} active{{/if}}{{#if f.frenzy}} frenzy{{/if}}">
+            {{#if f.active}}
+            <span class="vv-form-state">{{#if f.frenzy}}Звериный срыв{{else}}В Истинной форме{{/if}}{{#if f.rounds}} · {{f.rounds}} р.{{/if}}</span>
+            <span class="vv-form-btns">
+              {{#if f.frenzy}}
+              <a class="vv-btn blood" data-action="tfRegain" data-tooltip="Сопротивление Жажде крови СЛ 14: нужно 3 успеха, не обязательно подряд">Вернуть разум {{f.streak}}/3</a>
+              {{/if}}
+              <a class="vv-btn{{#unless f.canExtend}} disabled{{/unless}}" data-action="tfExtend" data-tooltip="+1d6 раундов за 10 ОК">Продлить</a>
+              {{#unless f.frenzy}}<a class="vv-btn" data-action="tfEnd" data-tooltip="Вернуть обычный облик">Выйти</a>{{else}}{{#if f.isGM}}<a class="vv-btn" data-action="tfEnd" data-tooltip="Ведущий: снять форму">Снять</a>{{/if}}{{/unless}}
+            </span>
+            {{else}}
+            <span class="vv-form-state">{{#if f.cooldown}}Откат: ещё {{f.cooldown}}{{else if f.blocked}}Провал — до следующей сцены{{else if f.learned}}Готово · откат {{f.tier.cooldownText}}{{else}}Не изучено{{/if}}</span>
+            <span class="vv-form-btns">
+              <a class="vv-btn blood{{#if f.cooldown}} disabled{{/if}}{{#if f.blocked}} disabled{{/if}}{{#unless f.learned}} disabled{{/unless}}{{#unless f.enough}} disabled{{/unless}}"
+                 data-action="tfTransform" data-tooltip="Воля + Превращение + 1d10 против СЛ 14, 20 ОК (Shift — без окна)">Превратиться</a>
+              {{#if f.cooldown}}{{#if f.isGM}}<a class="vv-btn" data-action="tfReset" data-tooltip="Ведущий: снять откат">Сбросить откат</a>{{/if}}{{/if}}
+            </span>
+            {{/if}}
+          </div>
+          {{/with}}{{/if}}
+          {{#if p.stages}}
+          <span class="vv-stages">{{#each p.stages}}<span class="vv-stage{{#if open}} open{{/if}}">{{label}} <small>{{cost}} ОК</small></span>{{/each}}</span>
+          {{/if}}
+          {{#if p.meta}}<span class="pf-meta">{{p.meta}}</span>{{/if}}
+          {{#if p.lockNote}}<span class="pf-note"><i class="fa-solid fa-lock" aria-hidden="true"></i> {{p.lockNote}}</span>{{/if}}
+          <p class="pf-desc"{{#if p.locked}} tabindex="0" data-tooltip="Щёлкните, чтобы раскрыть"{{/if}}>{{p.description}}</p>
+        </li>
+        {{/each}}
+      </ol>
+    </section>
+    {{/each}}
+  </div>
+  <p class="pf-hint">Навыки древа пробуждаются разовым ритуалом за 10, 20 и 30 ОК, когда навык роли достиг 3, 5 и 7. Ступени регенерации критических ранений — за 10, 20, 30 и 40 ОК при Превращении 0, 3, 5 и 7. Вампирские навыки растут за опыт, как обычные (навык роли и Превращение — сложные, вдвое дороже), не больше чем на 1 уровень за партию.</p>
 </div>
-<p class="vp-hint">Навыки древа пробуждаются разовым ритуалом за 10, 20 и 30 ОК, когда навык роли достиг 3, 5 и 7. Ступени регенерации критических ранений — за 10, 20, 30 и 40 ОК при Превращении 0, 3, 5 и 7. Вампирские навыки растут за опыт, как обычные (навык роли и Превращение — сложные, вдвое дороже), не больше чем на 1 уровень за партию.</p>
 {{/with}}

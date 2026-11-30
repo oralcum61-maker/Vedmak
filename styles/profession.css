@@ -171,3 +171,31 @@
 .application.vedmak .pf-step.locked .pf-desc { flex: none; }
 /* Номер ступени ровно по центру кружка: у шрифта заголовков большой отступ под строкой — основным шрифтом и строкой в 1 */
 .application.vedmak .pf-tier { font-family: var(--vd-font-body); font-weight: 600; font-size: .68rem; line-height: 1; letter-spacing: 0; padding: 0; }
+
+/* ============ Вкладка высшего вампира в облике профессии (PLAN 4.278), разметка — race-powers.hbs ============ */
+/* Очки Крови в шапке: ячейка с числом, порогом и полосой */
+.application.vedmak .pf-blood {
+  flex: none; display: flex; flex-direction: column; gap: .2rem; min-width: 9.5rem; padding: .4rem .65rem .5rem;
+  background: var(--vd-well-bg); border: 1px solid #040405; border-radius: 3px; box-shadow: var(--vd-well-shadow);
+}
+.application.vedmak .pf-blood-top { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.application.vedmak .pf-blood-row { display: flex; align-items: baseline; gap: .3rem; }
+.application.vedmak .pf-blood-row input {
+  width: 3.2rem; height: 1.6rem; padding: 0; text-align: center; font-family: var(--vd-font-head); font-size: 1.35rem; color: #ffd9d2;
+  background: #1d0f10; border: 1px solid #3a1214; border-radius: 2px;
+}
+.application.vedmak .pf-blood-row > span { font-family: var(--vd-font-head); font-size: 1rem; color: #bab4a8; }
+/* Шкала Зверя и роль — одной пластиной в две ячейки */
+.application.vedmak .pf-vamp-state { flex-direction: row; flex-wrap: wrap; gap: .9rem 1.4rem; }
+.application.vedmak .pf-vamp-cell { flex: 1 1 16rem; min-width: 0; display: flex; flex-direction: column; gap: .45rem; }
+.application.vedmak .pf-vamp-cap { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.application.vedmak .pf-vamp-cap b { font-family: var(--vd-font-head); font-weight: 400; font-size: 1.1rem; color: #f1ece0; }
+.application.vedmak .pf-vamp-cap b span { font-family: var(--vd-font-body); font-size: .72rem; color: #a8a296; }
+.application.vedmak .pf-vamp .vv-pips { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+.application.vedmak .pf-vamp .vv-pip { width: auto; }
+.application.vedmak .pf-roles { display: flex; flex-wrap: wrap; gap: .5rem .8rem; }
+.application.vedmak .pf-role { flex: 1 1 11rem; min-width: 0; display: flex; flex-direction: column; gap: .2rem; margin: 0; }
+.application.vedmak .pf-role select { width: 100%; }
+/* Свойства навыка (СЛ, трата, дистанция) — строкой под уровнем */
+.application.vedmak .pf-meta { font-size: .68rem; line-height: 1.45; letter-spacing: .02em; color: #bab4a8; }
+.application.vedmak .pf-vamp .pf-step .vv-form { margin: 0; }

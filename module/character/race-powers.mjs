@@ -80,7 +80,9 @@ export function racePowersContext(actor) {
       form: p.key === "trueForm" ? { ...trueFormState(actor), learned: p.value > 0, isGM: game.user.isGM,
         tier: formTier(p.value), enough: blood >= 20, canExtend: blood >= 10 } : null,
       meta: [p.dc ? `СЛ ${p.dc}` : "", p.cost ? `трата: ${p.cost}` : "", p.range, p.duration,
-        p.defense ? `защита: ${p.defense}` : "", p.page ? `стр. ${p.page}` : ""].filter(Boolean).join(" · ")
+        p.defense ? `защита: ${p.defense}` : ""].filter(Boolean).join(" · "),
+      // Полоса уровня (вкладка вампира в облике профессии, PLAN 4.278)
+      pct: p.max ? Math.min(100, Math.round((Number(p.value) || 0) / p.max * 100)) : 0
     };
   };
   const powersOf = group => rs.powers.filter(p => p.group === group);
@@ -92,6 +94,8 @@ export function racePowersContext(actor) {
     const r = roleInfo(key);
     if (r) groups.push({ key, name: r.name, description: r.description, powers: powersOf(key).map(view) });
   }
+  // Сетка «группа × строка» (PLAN 4.278): навыки одной строки во всех группах — на одной линии
+  groups.forEach((g, gi) => { g.col = gi + 1; g.learned = g.powers.filter(p => p.learned).length; g.powers.forEach((p, pi) => { p.row = pi + 2; }); });
   const isGM = game.user.isGM;
   return {
     id: race.id, name: race.name, img: race.img,
