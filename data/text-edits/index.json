@@ -1,8 +1,15 @@
 {
  "files": [
+  "alchemy.json",
+  "armor.json",
+  "components.json",
+  "enhancements.json",
+  "magic.json",
   "professions-core.json",
   "professions-desc.json",
   "professions-dlc.json",
-  "races.json"
+  "races.json",
+  "recipes.json",
+  "weapons.json"
  ]
 }
