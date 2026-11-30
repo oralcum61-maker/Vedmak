@@ -169,3 +169,5 @@
 .application.vedmak .pf-step .pf-desc { flex: 1 1 auto; }
 /* Закрытая ступень: свёрнутый текст не растягивается на высоту строки сетки — иначе после многоточия видны лишние строки */
 .application.vedmak .pf-step.locked .pf-desc { flex: none; }
+/* Номер ступени ровно по центру кружка: у шрифта заголовков большой отступ под строкой — основным шрифтом и строкой в 1 */
+.application.vedmak .pf-tier { font-family: var(--vd-font-body); font-weight: 600; font-size: .68rem; line-height: 1; letter-spacing: 0; padding: 0; }
