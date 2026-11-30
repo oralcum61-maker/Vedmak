@@ -7,6 +7,7 @@ import { LOCATIONS_HUMANOID, LOCATIONS_MONSTER, MAGIC_SKILLS, layerBonus } from 
 import { int, track } from "../fields.mjs";
 import { coinWeightKg, coinWeightEnabled } from "../../config/money.mjs";
 import { prostheticPart } from "../../config/items.mjs";
+import { fireProstheses } from "../../combat/prosthetics.mjs";
 
 const { SchemaField, BooleanField } = foundry.data.fields;
 
@@ -252,14 +253,21 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
   d.dimeritium = !!dimeritium || !!dimLimb;
   d.dimeritiumLimb = dimLimb?.name ?? "";
 
-  // Фокусирующий предмет в руках: работает только один — берём лучший (стр. 167)
+  // «Масштабируемый протез» («Лавка Клауса и Нострадамуса»): защита и блокирование огненных атак и заклинаний
+  const fireLimb = fireProstheses(actor)[0] ?? null;
+  d.fireProsthesis = fireLimb?.name ?? "";
+  d.prostheticResist = fireLimb ? ["fire", "elemental"] : [];
+
+  // Фокусирующий предмет в руках (включая «Протез из дерева Древнего Лешего»): работает только один — берём лучший (стр. 167)
   let focus = 0, focusItem = "";
   for (const w of actor?.itemTypes?.weapon ?? []) {
     const n = w.system.equipped && w.system.effect("focus") ? Math.max(1, w.system.effectNumber("focus")) : 0;
     if (n > focus) { focus = n; focusItem = w.name; }
   }
   for (const g of actor?.itemTypes?.gear ?? []) {
-    if (g.system.equipped && g.system.focus > focus) { focus = g.system.focus; focusItem = g.name; }
+    if (!g.system.equipped) continue;
+    const n = Math.max(Number(g.system.focus) || 0, g.system.category === "prosthetic" ? (prostheticPart(g.name)?.focus ?? 0) : 0);
+    if (n > focus) { focus = n; focusItem = g.name; }
   }
   d.focus = focus;
   d.focusItem = focusItem;

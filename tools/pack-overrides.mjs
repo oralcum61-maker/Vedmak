@@ -281,7 +281,28 @@ export const OVERRIDES = [
 
   /* ------------------------------ Расы и профессии: арт Гвинта ------------------------------ */
   { op: "set", pack: "races", name: "Высший вампир", set: { img: "systems/vedmak/assets/fan/people/art-race-high-vampire.webp" } },
-  { op: "set", pack: "professions", name: "Странствующий рыцарь", set: { img: "systems/vedmak/assets/fan/people/art-prof-knight-errant.webp" } }
+  { op: "set", pack: "professions", name: "Странствующий рыцарь", set: { img: "systems/vedmak/assets/fan/people/art-prof-knight-errant.webp" } },
+
+  /* ------ Бестиарий: арт Гвинта ------ */
+  { op: "set", pack: "bestiary", name: "Касглидд", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/kasglidd.webp" } },
+  { op: "set", pack: "bestiary", name: "Касглидд (великий)", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/kasglidd-velikii.webp" } },
+  { op: "set", pack: "bestiary", name: "Краб", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/krab.webp" } },
+  { op: "set", pack: "bestiary", name: "Черепаха", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/cherepakha.webp" } },
+  { op: "set", pack: "bestiary", name: "Слон", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/slon.webp" } },
+  { op: "set", pack: "bestiary", name: "Хирикка", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/khirikka.webp" } },
+  { op: "set", pack: "bestiary", name: "Рабочий", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/rabochii.webp" } },
+  { op: "set", pack: "bestiary", name: "Рыба", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/ryba.webp" } },
+  { op: "set", pack: "bestiary", name: "Страус", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/straus.webp" } },
+  { op: "set", pack: "bestiary", name: "Верблюд", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/verbliud.webp" } },
+  { op: "set", pack: "bestiary", name: "Зебра", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/zebra.webp" } },
+  { op: "set", pack: "bestiary", name: "Лев", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/lev.webp" } },
+  { op: "set", pack: "bestiary", name: "Носорог", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/nosorog.webp" } },
+  { op: "set", pack: "bestiary", name: "Мари Львид", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/mari-lvid.webp" } },
+  { op: "set", pack: "bestiary", name: "Мари Львид (великий)", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/mari-lvid-velikii.webp" } },
+  { op: "set", pack: "bestiary", name: "Мари Львид (тело)", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/mari-lvid-telo.webp" } },
+  { op: "set", pack: "bestiary", name: "Мари Львид (голова)", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/mari-lvid-golova.webp" } },
+  { op: "set", pack: "bestiary", name: "Ведьмак школы Медведя", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/vedmak-shkoly-medvedia.webp" } },
+  { op: "set", pack: "bestiary", name: "Наемник - Ведьмак школы Медведя", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/naemnik-vedmak-medvedia.webp" } }
 ];
 
 /* -------------------------------------------------------------------------- */

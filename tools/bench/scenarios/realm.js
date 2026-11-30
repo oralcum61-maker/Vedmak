@@ -76,6 +76,9 @@ await ARMY.returnHome(unit); await wait(300);
 ok(!unit.system.campaign && !town2.system.siege.units.length, "домой: осада снята");
 
 stepName("Совет правителя");
+const RC = await import("/systems/vedmak/module/apps/ruler-council.mjs");
+const prevCouncil = [...(game.settings.get("vedmak", "councilTowns") ?? [])];
+await RC.addToCouncil(town, town2); await wait(300);
 const council = game.vedmak.council.open(); await wait(600);
 ok(council.element.querySelectorAll(".rc-town").length >= 2 && council.element.textContent.includes("Вышгород"), "в Совете — оба поселения");
 ok(!!council.element.querySelector("[data-action=weekAll]"), "у ведущего — «Неделя для всех»");
@@ -201,6 +204,7 @@ stepName("шаблоны поселений");
   }
 }
 
+await game.settings.set("vedmak", "councilTowns", prevCouncil);
 for (const b of [...town.system.buildingActors, ...town2.system.buildingActors]) await b.delete();
 for (const t of [town, town2]) await game.folders.find(x => x.getFlag("vedmak", "settlement") === t.uuid)?.delete();
 for (const d of [unit, sword, shield, hero, town2, town]) if (d && (game.actors.get(d.id) || game.items.get(d.id))) await d.delete();

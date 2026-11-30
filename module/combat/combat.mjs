@@ -1,9 +1,11 @@
 // Бой: начало хода участника — эффекты урона за ход, конец ошеломления, испытания (стр. 161–162).
 
 import { LOCATIONS_HUMANOID, LOCATIONS_MONSTER } from "../config/combat.mjs";
-import { postCard, defaultMessageMode, proxyMessageMode } from "./common.mjs";
+import { postCard, defaultMessageMode, proxyMessageMode, resolveActor } from "./common.mjs";
 import { renderTemplate } from "../util.mjs";
 import { wearArmor } from "./damage.mjs";
+import { fearEffect } from "./statuses.mjs";
+import { FEAR_DEFAULT_DC } from "./saves.mjs";
 import { magicStartOfTurn } from "../magic/effects.mjs";
 import { trueFormStartOfTurn } from "../character/true-form.mjs";
 import { bearFormStartOfTurn } from "../character/bear-form.mjs";
@@ -245,6 +247,16 @@ export async function startOfTurn(actor, combat, context) {
   if (asleep) {
     lines.push(`${asleep.name}: без сознания — испытание Уст, чтобы очнуться.`);
     buttons.push({ action: "wakeSave", label: "Испытание Уст: очнуться", reason: asleep.name });
+  }
+
+  // Страх (ужас): штраф −3 против источника, нельзя добровольно приближаться; в начале хода — проверка Храбрости
+  const fear = fearEffect(actor);
+  if (fear) {
+    const dc = Number(fear.getFlag("vedmak", "fearDc")) || FEAR_DEFAULT_DC;
+    const src = resolveActor(fear.getFlag("vedmak", "fearSource"));
+    const who = src ? ` перед ${src.name}` : "";
+    lines.push(`Страх${who}: −3 к атакам против источника, нельзя добровольно приближаться. Проверка Храбрости СЛ ${dc}, чтобы преодолеть страх.`);
+    buttons.push({ action: "fearSave", label: `Храбрость СЛ ${dc}`, reason: src ? `Страх: ${src.name}` : "Страх" });
   }
 
   // Напоминания о тяжёлых состояниях

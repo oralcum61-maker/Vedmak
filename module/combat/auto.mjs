@@ -3,7 +3,7 @@
 // за актора, — поэтому карточки не дублируются, даже если у всех открыт чат.
 
 import { defend, bestDefense, knowsDispel } from "./defense.mjs";
-import { damageFromDefense } from "./damage.mjs";
+import { damageFromDefense, damageQuotaUsed, hitStatusDone } from "./damage.mjs";
 import { resolveActor, asGM, proxyMessageMode, defaultMessageMode } from "./common.mjs";
 import { requestSpellEffects } from "../magic/effects.mjs";
 import { verbalDefend, bestVerbalDefense } from "./verbal.mjs";
@@ -33,11 +33,11 @@ async function onAttack(message, attack) {
     if (onlyAuto) {
       // Цель игрока, знающая «Рассеивание», может рассеять и магию без защиты — решает сама кнопкой
       const canDispel = actor.hasPlayerOwner && knowsDispel(actor);
-      if (setting("autoApply") && !canDispel) await defend(message, target, "auto", { skipDialog: true, messageMode });
+      if (setting("autoApply") && !canDispel) await defend(message, target, "auto", { skipDialog: true, messageMode, auto: true });
       continue;
     }
     if (!setting("autoDefense") || actor.hasPlayerOwner) continue;
-    await defend(message, target, bestDefense(actor, attack), { skipDialog: true, messageMode });
+    await defend(message, target, bestDefense(actor, attack), { skipDialog: true, messageMode, auto: true });
   }
 }
 
@@ -46,11 +46,11 @@ async function onDefense(message, def) {
   const attacker = actorOf(def.attack.attacker);
   if (def.canDamage && setting("autoDamage") && isMine(attacker)) {
     // Если за атакующего-игрока бросает ведущий (игрока нет в сети), карточка урона не должна стать «Ведущему»
-    await damageFromDefense(message, { skipDialog: true, messageMode: game.user.isGM ? proxyMessageMode(attacker, defaultMessageMode()) : undefined });
+    await damageFromDefense(message, { skipDialog: true, auto: true, messageMode: game.user.isGM ? proxyMessageMode(attacker, defaultMessageMode()) : undefined });
   }
   if (!setting("autoApply")) return;
-  if (def.canApplyEffects && isMine(attacker)) await requestSpellEffects(message);
-  if (def.hit && def.attack.hitStatus && game.users.activeGM?.isSelf) {
+  if (def.canApplyEffects && !def.effectsApplied && isMine(attacker)) await requestSpellEffects(message);
+  if (def.hit && def.attack.hitStatus && !hitStatusDone(message) && game.users.activeGM?.isSelf) {
     for (const status of [def.attack.hitStatus, def.attack.hitStatus2].filter(Boolean)) {
       await asGM("setStatus", { uuid: def.defender.tokenUuid ?? def.defender.actorUuid, status, active: true, messageId: message.id });
     }
@@ -74,9 +74,14 @@ async function onVerbalOutcome(message, v) {
   await asGM("verbalApply", { messageId: message.id });
 }
 
-/** Карточка урона: ведущий применяет сразу. */
+/** Карточка урона: ведущий применяет сразу — если по этой защите урон ещё не применён другой карточкой. */
 async function onDamage(message, dmg) {
   if (dmg.applied || !setting("autoApply") || !game.users.activeGM?.isSelf) return;
+  // Вторая карточка по той же защите (урон бросили вручную, пока автоматика бросала свой, или переброс ведущего)
+  // сама не применяется: второй урон — только кнопкой и с подтверждением
+  if (damageQuotaUsed(message)) {
+    return ui.notifications.info(`Урон по «${dmg.target?.name ?? "цели"}» от этой атаки уже применён — новая карточка ждёт решения ведущего.`);
+  }
   await asGM("applyDamage", { messageId: message.id });
 }
 

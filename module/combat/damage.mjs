@@ -16,6 +16,7 @@ import { isImmortalPC, immortalDamageNote } from "./immortality.mjs";
 import { implantStatusBonus, implantBurnVulnerability } from "../config/crafting.mjs";
 import { wallCover } from "./cover.mjs";
 import { isIncorporeal, flightAfterDamage, withDeferredFlight, dropInvisibility } from "./monster-traits.mjs";
+import { prostheticFireResistReason } from "./prosthetics.mjs";
 import { glyphSum } from "../crafting/glyphs.mjs";
 
 const LEGS = ["rightLeg", "leftLeg"];
@@ -23,8 +24,22 @@ const LEGS = ["rightLeg", "leftLeg"];
 /** Какой ключ невосприимчивости/сопротивления отвечает эффекту оружия. */
 const EFFECT_RESIST_KEY = { bleeding: "bleeding", poison: "poison", burning: "fire", freeze: "frost", staggering: null };
 
+/** Защиты, по которым этот клиент прямо сейчас бросает урон: не даём автоматике и Shift-клику создать две карточки разом. */
+const rollingDamage = new Set();
+
+/** Есть ли уже карточка урона по этой карточке защиты (поиск по чату от конца до самой защиты). */
+function priorDamage(message) {
+  const msgs = game.messages.contents;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    if (m.id === message.id) break;
+    if (m.flags.vedmak?.damage?.defenseMessageId === message.id) return true;
+  }
+  return false;
+}
+
 /** Урон из карточки защиты. */
-export async function damageFromDefense(message, { skipDialog = false, messageMode } = {}) {
+export async function damageFromDefense(message, { skipDialog = false, messageMode, auto = false } = {}) {
   const def = message.flags.vedmak?.defense;
   if (!def?.canDamage) return null;
   const attacker = resolveActor(def.attack.attacker.tokenUuid) ?? resolveActor(def.attack.attacker.actorUuid);
@@ -32,14 +47,11 @@ export async function damageFromDefense(message, { skipDialog = false, messageMo
   const target = resolveActor(def.defender.tokenUuid) ?? resolveActor(def.defender.actorUuid);
   if (!target) return ui.notifications.warn("Цель атаки не найдена.");
   // Один бросок урона на карточку защиты: повторный — только ведущим и с подтверждением
-  let prior = false;
-  const msgs = game.messages.contents;
-  for (let i = msgs.length - 1; i >= 0; i--) {
-    const m = msgs[i];
-    if (m.id === message.id) break;
-    if (m.flags.vedmak?.damage?.defenseMessageId === message.id) { prior = true; break; }
-  }
-  if (prior && !(await allowRepeat(`Урон по «${def.defender.name}» от этой атаки уже брошен.`))) return null;
+  const repeatText = `Урон по «${def.defender.name}» от этой атаки уже брошен.`;
+  const prior = priorDamage(message);
+  if (auto && (prior || rollingDamage.has(message.id))) return null;
+  if (skipDialog && rollingDamage.has(message.id)) return null;
+  if (prior && !(await allowRepeat(repeatText))) return null;
 
   const attack = def.attack;
   let cfg = {
@@ -56,52 +68,60 @@ export async function damageFromDefense(message, { skipDialog = false, messageMo
   if (!skipDialog) {
     cfg = await damageDialog(attack, target, cfg, attacker);
     if (!cfg) return null;
+    // Пока окно было открыто, урон могла бросить автоматика боя (или другой клиент) — спросить снова
+    if (!prior && (priorDamage(message) || rollingDamage.has(message.id)) && !(await allowRepeat(repeatText))) return null;
   }
-  // Адреналин (опционально, стр. 175): +1d6 урона за кость, −10 Вын за кость
-  const adrenaline = Math.max(0, Math.min(cfg.adrenaline ?? 0, attacker.system.adrenaline?.value ?? 0));
-  if (adrenaline) {
-    await attacker.update({
-      "system.adrenaline.value": attacker.system.adrenaline.value - adrenaline,
-      "system.sta.value": Math.max(0, attacker.system.sta.value - 10 * adrenaline)
+  if (rollingDamage.has(message.id)) return null;
+  rollingDamage.add(message.id);
+  try {
+    // Адреналин (опционально, стр. 175): +1d6 урона за кость, −10 Вын за кость
+    const adrenaline = Math.max(0, Math.min(cfg.adrenaline ?? 0, attacker.system.adrenaline?.value ?? 0));
+    if (adrenaline) {
+      await attacker.update({
+        "system.adrenaline.value": attacker.system.adrenaline.value - adrenaline,
+        "system.sta.value": Math.max(0, attacker.system.sta.value - 10 * adrenaline)
+      });
+    }
+    const result = await computeDamage({ attack, target, critLevel: def.critLevel, aimed: !!attack.aim && !def.fixedLocation, ...cfg, adrenaline, margin: Math.max(0, def.margin ?? 0) });
+    if (result.coatSpent) {
+      const weapon = attacker.items.get(attack.weapon?.id);
+      if (weapon?.flags?.vedmak?.coat) await weapon.unsetFlag("vedmak", "coat");
+      result.notes.push("Яд с клинка израсходован.");
+    }
+    // Удар двимеритовым протезом: цели — касание двимерита (кнопка в карточке после применения)
+    if (attack.weapon?.dimeritium) result.dimeritium = true;
+    // Взрывной боеприпас: кнопка взрыва по всем в радиусе от цели (ammoExplode)
+    const ammo = attack.weapon?.ammo ?? null;
+    if (ammo?.explode) result.explode = { ...ammo.explode, name: ammo.name };
+    const data = {
+      kind: "damage",
+      defenseMessageId: message.id,
+      attacker: attack.attacker,
+      target: def.defender,
+      attackLabel: attack.label, img: attack.img,
+      ...result,
+      applied: false
+    };
+    const card = await postCard({
+      template: "systems/vedmak/templates/chat/damage.hbs", data, actor: attacker,
+      flags: { damage: data }, rolls: result.rolls, messageMode: cfg.messageMode
     });
+    await markDone(message, card);
+    // Разделяющийся боеприпас: за каждый пункт свыше защиты (не больше split) — ещё попадание полным уроном
+    // оружия в случайную часть тела; каждое — своей карточкой со своей кнопкой «Применить»
+    const extra = ammo?.split && !def.fixedLocation ? Math.min(ammo.split, Math.max(0, def.margin ?? 0)) : 0;
+    for (let i = 1; i <= extra; i++) {
+      const more = await computeDamage({ attack, target, critLevel: null, aimed: false, ...cfg, location: "", adrenaline: 0, margin: 0 });
+      more.notes.unshift(`${ammo.name}: добавочное попадание ${i} из ${extra}.`);
+      const moreData = { kind: "damage", defenseMessageId: message.id, attacker: attack.attacker, target: def.defender,
+        attackLabel: attack.label, img: attack.img, ...more, applied: false };
+      await postCard({ template: "systems/vedmak/templates/chat/damage.hbs", data: moreData, actor: attacker,
+        flags: { damage: moreData }, rolls: more.rolls, messageMode: cfg.messageMode });
+    }
+    return card;
+  } finally {
+    rollingDamage.delete(message.id);
   }
-  const result = await computeDamage({ attack, target, critLevel: def.critLevel, aimed: !!attack.aim && !def.fixedLocation, ...cfg, adrenaline, margin: Math.max(0, def.margin ?? 0) });
-  if (result.coatSpent) {
-    const weapon = attacker.items.get(attack.weapon?.id);
-    if (weapon?.flags?.vedmak?.coat) await weapon.unsetFlag("vedmak", "coat");
-    result.notes.push("Яд с клинка израсходован.");
-  }
-  // Удар двимеритовым протезом: цели — касание двимерита (кнопка в карточке после применения)
-  if (attack.weapon?.dimeritium) result.dimeritium = true;
-  // Взрывной боеприпас: кнопка взрыва по всем в радиусе от цели (ammoExplode)
-  const ammo = attack.weapon?.ammo ?? null;
-  if (ammo?.explode) result.explode = { ...ammo.explode, name: ammo.name };
-  const data = {
-    kind: "damage",
-    defenseMessageId: message.id,
-    attacker: attack.attacker,
-    target: def.defender,
-    attackLabel: attack.label, img: attack.img,
-    ...result,
-    applied: false
-  };
-  const card = await postCard({
-    template: "systems/vedmak/templates/chat/damage.hbs", data, actor: attacker,
-    flags: { damage: data }, rolls: result.rolls, messageMode: cfg.messageMode
-  });
-  await markDone(message, card);
-  // Разделяющийся боеприпас: за каждый пункт свыше защиты (не больше split) — ещё попадание полным уроном
-  // оружия в случайную часть тела; каждое — своей карточкой со своей кнопкой «Применить»
-  const extra = ammo?.split && !def.fixedLocation ? Math.min(ammo.split, Math.max(0, def.margin ?? 0)) : 0;
-  for (let i = 1; i <= extra; i++) {
-    const more = await computeDamage({ attack, target, critLevel: null, aimed: false, ...cfg, location: "", adrenaline: 0, margin: 0 });
-    more.notes.unshift(`${ammo.name}: добавочное попадание ${i} из ${extra}.`);
-    const moreData = { kind: "damage", defenseMessageId: message.id, attacker: attack.attacker, target: def.defender,
-      attackLabel: attack.label, img: attack.img, ...more, applied: false };
-    await postCard({ template: "systems/vedmak/templates/chat/damage.hbs", data: moreData, actor: attacker,
-      flags: { damage: moreData }, rolls: more.rolls, messageMode: cfg.messageMode });
-  }
-  return card;
 }
 
 /** Взрыв боеприпаса: урон без атаки по всем частям тела всем в радиусе от цели (и самой цели). */
@@ -318,6 +338,8 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
   if (!ap && armor.resist?.includes(damageType)) reasons.push("броня");
   if (tsys.resistances?.includes?.(damageType)) reasons.push("сопротивление");
   if (bear?.resist?.includes(damageType) || (!bear && tsys.derived?.hideResist?.includes(damageType))) reasons.push("медвежья шкура");
+  const firePros = prostheticFireResistReason(target, { attack, damageType });
+  if (firePros) reasons.push(firePros);
   if (weakness && damageType !== "elemental") {
     if (weakness === "silver" && !silver) reasons.push("не серебро");
     if (weakness === "meteorite" && !meteorite) reasons.push("не метеоритная сталь");
@@ -702,7 +724,7 @@ export async function removeShieldEffects(actor) {
  */
 export const applyingMessages = new Set();
 
-registerGMHandler("applyDamage", async ({ messageId }, userId) => {
+registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
   if (applyingMessages.has(messageId)) return;
   const message = game.messages.get(messageId);
   const dmg = message?.flags.vedmak?.damage;
@@ -712,9 +734,15 @@ registerGMHandler("applyDamage", async ({ messageId }, userId) => {
   const attacker = resolveActor(dmg.attacker.tokenUuid) ?? resolveActor(dmg.attacker.actorUuid);
   // Запрос игрока: он атакующий или владелец цели (как у кнопки), а карточку урона создал владелец
   // атакующего — иначе карточку с любым уроном по любой цели можно подделать из консоли
-  if (!game.users.get(userId)?.isGM
+  const byGM = !!game.users.get(userId)?.isGM;
+  if (!byGM
     && (!userOwnsAny(userId, attacker, actor) || !userOwnsAny(message.author?.id, attacker) || !damageChainValid(message, dmg, attacker, actor))) {
     return console.warn(`vedmak | отклонён запрос урона от ${game.users.get(userId)?.name ?? userId}`);
+  }
+  // Ведущий тоже не применяет вторую карточку урона по той же защите без явного подтверждения (force): иначе
+  // автоприменение второй карточки (урон, брошенный вручную, пока автоматика бросала свой) ударило бы дважды
+  if (byGM && !force && damageQuotaUsed(message)) {
+    return ui.notifications.warn(`Урон по «${dmg.target.name}» от этой атаки уже применён другой карточкой.`);
   }
   applyingMessages.add(messageId);
   try {
@@ -772,17 +800,48 @@ function damageChainValid(message, dmg, attacker, target) {
   if (!def?.canDamage) return false;
   if (actorOfRef(def.defender) !== target || actorOfRef(def.attack?.attacker) !== attacker) return false;
   if (!(defMsg.author?.isGM || userOwnsAny(defMsg.author?.id, target))) return false;
-  // Разделяющийся боеприпас даёт по одной защите до 1 + min(split, превышение) попаданий — считаем по карточке защиты
+  return appliedDamageCount(defMsg, message.id) < allowedHits(def);
+}
+
+/** Сколько попаданий даёт одна защита: разделяющийся боеприпас — до 1 + min(split, превышение). */
+function allowedHits(def) {
   const split = def.attack?.weapon?.ammo?.split ?? 0;
-  const allowed = 1 + (split ? Math.min(split, Math.max(0, def.margin ?? 0)) : 0);
+  return 1 + (split && !def.fixedLocation ? Math.min(split, Math.max(0, def.margin ?? 0)) : 0);
+}
+
+/** Сколько карточек урона по этой защите уже применено или применяется сейчас (кроме exceptId). */
+function appliedDamageCount(defMsg, exceptId) {
   let applied = 0;
   const msgs = game.messages.contents;
   for (let i = msgs.length - 1; i >= 0; i--) {
     const m = msgs[i];
     if (m.id === defMsg.id) break;
-    if (m.id !== message.id && m.flags.vedmak?.damage?.defenseMessageId === defMsg.id && m.flags.vedmak.damage.applied) applied++;
+    if (m.id !== exceptId && m.flags.vedmak?.damage?.defenseMessageId === defMsg.id && m.flags.vedmak.damage.applied) applied++;
   }
-  return applied < allowed;
+  // Карточки в работе у ведущего: флаг applied у них ставится только в конце
+  for (const id of applyingMessages) {
+    if (id === exceptId) continue;
+    const dmg = game.messages.get(id)?.flags.vedmak?.damage;
+    if (dmg?.defenseMessageId === defMsg.id && !dmg.applied) applied++;
+  }
+  return applied;
+}
+
+/** Применён ли уже хоть один урон по этой карточке защиты. */
+export function defenseDamageApplied(defMsg) {
+  return !!defMsg && appliedDamageCount(defMsg, null) > 0;
+}
+
+/**
+ * Урон по защите этой карточки уже применён полностью (с учётом добавочных попаданий) — ещё одна карточка дала бы
+ * второй урон. Карточка без защиты (или защита удалена) — не считается.
+ */
+export function damageQuotaUsed(message) {
+  const dmg = message?.flags?.vedmak?.damage;
+  const defMsg = dmg?.defenseMessageId ? game.messages.get(dmg.defenseMessageId) : null;
+  const def = defMsg?.flags.vedmak?.defense;
+  if (!def) return false;
+  return appliedDamageCount(defMsg, message.id) >= allowedHits(def);
 }
 
 /**
@@ -822,14 +881,46 @@ function canSetStatus(userId, actor, status, active, messageId) {
   return attack?.kind === "attack" && actorOfRef(attack.attacker) === actor;
 }
 
+/** Статусы от приёма, которые ведущий накладывает прямо сейчас: «карточка.статус». */
+const applyingHitStatus = new Set();
+
+/** Статус от приёма атаки по карточке защиты: тот же защитник, попадание, статус из атаки. */
+function hitStatusOfCard(card, actor, status) {
+  const def = card?.flags.vedmak?.defense;
+  return !!(def?.kind === "defense" && def.hit && status
+    && (status === def.attack?.hitStatus || status === def.attack?.hitStatus2) && actorOfRef(def.defender) === actor);
+}
+
 registerGMHandler("setStatus", async ({ uuid, status, active, messageId }, userId) => {
   const actor = resolveActor(uuid);
   if (!actor || !CONFIG.statusEffects.some(s => s.id === status)) return;
   if (!canSetStatus(userId, actor, status, !!active, messageId)) {
     return console.warn(`vedmak | отклонена смена статуса от ${game.users.get(userId)?.name ?? userId}`);
   }
+  // Статус от приёма — один раз на карточку защиты: автоматика и ручная кнопка не накладывают его дважды
+  // (отметка в самой карточке, её видят все клиенты; снять и наложить снова Мастер может с токена)
+  const card = active && messageId ? game.messages.get(messageId) : null;
+  if (hitStatusOfCard(card, actor, status)) {
+    const key = `${messageId}.${status}`;
+    if (card.flags.vedmak.defense.hitStatusApplied?.[status] || applyingHitStatus.has(key)) return;
+    applyingHitStatus.add(key);
+    try {
+      await actor.toggleStatusEffect(status, { active: true });
+      await card.update({ [`flags.vedmak.defense.hitStatusApplied.${status}`]: true });
+    } finally {
+      applyingHitStatus.delete(key);
+    }
+    return;
+  }
   await actor.toggleStatusEffect(status, { active: !!active });
 });
+
+/** Статусы от приёма по этой карточке защиты уже наложены (все). */
+export function hitStatusDone(message) {
+  const def = message?.flags?.vedmak?.defense;
+  const list = [def?.attack?.hitStatus, def?.attack?.hitStatus2].filter(Boolean);
+  return !!list.length && list.every(s => def.hitStatusApplied?.[s]);
+}
 
 /** Кнопка «Применить». */
 export async function requestApplyDamage(message) {
@@ -841,5 +932,12 @@ export async function requestApplyDamage(message) {
   if (!game.user.isGM && !target?.isOwner && !attacker?.isOwner) {
     return ui.notifications.warn("Применить урон может ведущий, атакующий или владелец цели.");
   }
-  return asGM("applyDamage", { messageId: message.id });
+  // По этой защите урон уже применён другой карточкой (автоматика успела раньше): игроку — отказ, ведущему — вопрос
+  let force = false;
+  if (damageQuotaUsed(message)) {
+    const what = `Урон по «${dmg.target.name}» от этой атаки уже применён другой карточкой.`;
+    if (!(await allowRepeat(what, "Применить и эту карточку — второй урон?"))) return;
+    force = true;
+  }
+  return asGM("applyDamage", { messageId: message.id, force });
 }

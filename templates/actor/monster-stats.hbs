@@ -46,27 +46,36 @@
 
   <div class="vd-panel defenses-panel">
     <h3>Защиты чудовища</h3>
-    <div class="vd-grid g4">
+    <div class="vm-def-grid">
       <label>Таблица частей тела <select name="system.bodyType">{{selectOptions bodyTypes selected=system.bodyType}}</select></label>
       <label>Размер <select name="system.size">{{selectOptions sizes selected=system.size}}</select></label>
       <label>Уязвим к металлу <select name="system.materialWeakness">{{selectOptions weaknesses selected=system.materialWeakness}}</select></label>
-      <label>Сейчас <span class="value-box">{{weaknessNow}}</span></label>
+    </div>
+    <div class="vm-def-flags">
+      <span class="vm-weak-now">Металл: <b class="value-box">{{weaknessNow}}</b></span>
       <label class="check"><input type="checkbox" name="system.noAnatomy" {{checked system.noAnatomy}}> Нет органов (дух)</label>
       <label class="check"><input type="checkbox" name="system.noLegs" {{checked system.noLegs}}> Нет ног</label>
     </div>
-    <div class="resist-block">
-      <span class="field-label">Сопротивление (урон ×½, +2 к проверкам против эффекта)</span>
-      <multi-checkbox name="system.resistances">{{selectOptions resistKeys selected=system.resistances}}</multi-checkbox>
-    </div>
-    <div class="resist-block">
-      <span class="field-label">Восприимчивость (урон ×2)</span>
-      <multi-checkbox name="system.susceptibilities">{{selectOptions resistKeys selected=system.susceptibilities}}</multi-checkbox>
-    </div>
-    <div class="resist-block">
-      <span class="field-label">Невосприимчивость</span>
-      <multi-checkbox name="system.immunities">{{selectOptions resistKeys selected=system.immunities}}</multi-checkbox>
-    </div>
-    <p class="hint">Все чудовища, кроме зверей и гуманоидов, получают ½ урона от несеребряного оружия (кроме стихийного) и дополнительный урон серебром.</p>
+    <details class="vm-resist-fold" data-fold-key="monster-resists">
+      <summary>
+        <span class="vm-resist-title">Сопротивления, восприимчивость и иммунитет</span>
+        <span class="vm-resist-sum{{#if hasResists}} active{{/if}}">{{resistSummary}}</span>
+        <span class="fold-chev" aria-hidden="true">▸</span>
+      </summary>
+      <div class="resist-block">
+        <span class="field-label">Сопротивление (урон ×½, +2 к проверкам против эффекта)</span>
+        <multi-checkbox name="system.resistances">{{selectOptions resistKeys selected=system.resistances}}</multi-checkbox>
+      </div>
+      <div class="resist-block">
+        <span class="field-label">Восприимчивость (урон ×2)</span>
+        <multi-checkbox name="system.susceptibilities">{{selectOptions resistKeys selected=system.susceptibilities}}</multi-checkbox>
+      </div>
+      <div class="resist-block">
+        <span class="field-label">Невосприимчивость</span>
+        <multi-checkbox name="system.immunities">{{selectOptions resistKeys selected=system.immunities}}</multi-checkbox>
+      </div>
+      <p class="hint">Все чудовища, кроме зверей и гуманоидов, получают ½ урона от несеребряного оружия (кроме стихийного) и дополнительный урон серебром.</p>
+    </details>
   </div>
 
   {{> "systems/vedmak/templates/actor/parts/monster-abilities.hbs"}}

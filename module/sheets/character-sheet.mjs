@@ -214,12 +214,6 @@ export class CharacterSheet extends VedmakActorSheet {
       return context;
     }
     context.tabs = this._prepareTabs("primary");
-    // Подвкладка «Раса» есть только у рас с навыками: считаем контекст один раз за отрисовку
-    const vamp = racePowersContext(this.actor);
-    if (this.tabGroups.skills === "race" && !vamp) this.tabGroups.skills = "list";
-    context.vamp = vamp;
-    context.skillTabs = this._prepareTabs("skills");
-    context.craftTabs = this._prepareTabs("craft");
     const actor = this.actor;
     const system = actor.system;
 
@@ -248,65 +242,15 @@ export class CharacterSheet extends VedmakActorSheet {
       { label: "Бег", value: d.run, unit: "м", hint: "Скорость × 3 за ход" }
     ];
 
-    // Производные — не безымянной сеткой плиток, а смысловыми группами
-    context.derivedGroups = [
-      { label: "Движение", items: [
-        { label: "Бег", value: d.run, unit: "м", hint: "Скорость × 3 за ход" },
-        { label: "Прыжок", value: d.leap, unit: "м", hint: "Бег ÷ 5" },
-        { label: "Подъём", value: d.liftMax, unit: "кг", hint: "Телосложение × 50 — сколько можно поднять с места" }
-      ] },
-      { label: "Стойкость", items: [
-        { label: "Устойчивость", value: d.stun, hint: "Испытание: d10 меньше значения, иначе дезориентация" },
-        { label: "Отдых", value: d.rec, hint: "Сколько ПЗ возвращает день покоя и сколько Вын — действие отдыха" },
-        { label: "Порог ранения", value: d.woundThreshold,
-          hint: "Ниже порога Реа, Лвк, Инт и Воля вдвое" }
-      ] },
-      { label: "Дух", items: [
-        { label: "Энергия", value: d.vigor, hint: "Сколько Вын можно без вреда потратить на магию за раунд" },
-        { label: "Решительность", value: d.resolve, hint: "(Воля + Интеллект) ÷ 2 × 5" },
-        { label: "Фокус", value: d.focus || "—",
-          hint: d.focus ? `«${d.focusItem}» — на столько дешевле сотворение` : "Фокусирующий предмет не надет" }
-      ] },
-      { label: "Рукопашная", items: [
-        { label: "Удар рукой", value: d.punch, hint: "Несмертельный урон" },
-        { label: "Удар ногой", value: d.kick, hint: "Несмертельный урон" },
-        { label: "Бонус урона", value: signed(d.meleeBonus),
-          hint: "Прибавляется к урону в ближнем бою" }
-      ] }
-    ];
-
-    // Параметры двумя столбцами по смыслу; под названием — за что параметр отвечает
-    // или откуда взялась разница с вложенным значением
-    const statNote = (key, stat) => {
-      const bits = [];
-      if (stat.mod) bits.push(`${stat.base} вложено, ${signed(stat.mod)} от расы и эффектов`);
-      if (stat.penalty) bits.push(`ранения и скованность ${signed(stat.penalty)}`);
-      if (stat.effective !== stat.total) bits.push(d.dying ? "при смерти: треть" : "ниже порога ранения: вдвое");
-      if (bits.length) return bits.join(" · ");
-      if (key === "body") return `удар рукой ${d.punch} · вес ${d.enc} кг`;
-      if (key === "spd") return `бег ${d.run} м · прыжок ${d.leap} м`;
-      return STATS[key].about ?? "";
-    };
-    const statCard = key => {
-      const stat = system.stats[key];
-      return {
-        key, ...stat, about: statNote(key, stat), rollable: key !== "luck",
-        tone: stat.effective < stat.raw ? "down" : stat.mod > 0 ? "up" : ""
-      };
-    };
-    context.statGroups = STAT_GROUPS.map(g => ({ ...g, stats: g.stats.map(statCard) }));
-    context.luckStat = statCard("luck");
     // Удача в колонке — жетонами, теми же, что в окнах бросков
     context.luckDots = Array.from({ length: Math.max(0, system.luck?.max ?? 0) },
       (_, i) => ({ value: i + 1, on: i < (system.luck?.value ?? 0) }));
-
-    context.trainedCount = Object.values(system.skills).filter(sk => sk.value > 0).length;
 
     context.race = system.race;
     context.profession = system.profession;
     context.advanceMode = this.advanceMode;
 
-    // Социальный статус
+    // Социальный статус (виден в левой колонке и на вкладке «Бой»)
     const social = system.derived.social;
     const mods = [...SOCIAL_SKILLS, "intimidation"]
       .map(k => ({ k, v: socialModifier(social, k) })).filter(x => x.v)
@@ -316,58 +260,109 @@ export class CharacterSheet extends VedmakActorSheet {
     worldRegion = worldSetting("region", worldRegion);
     context.regionOptions = { "": `Из настроек мира (${REGIONS[worldRegion]?.label ?? worldRegion})`,
       ...Object.fromEntries(Object.entries(REGIONS).map(([k, v]) => [k, v.label])) };
-    context.isWitcher = system.raceKey === "witcher" || system.professionKey === "witcher" || !!system.details.school;
-    // Расследование — необязательное правило «Журнала ведьмака»: Фокус и окно тайн
-    context.investigation = worldSetting("investigation", true);
-    // Школы корника и свои (настройка «Ведьмачьи школы»); под выбором — описание и механика словами
-    const schools = witcherSchools();
-    context.schoolOptions = Object.fromEntries(Object.entries(schools).map(([k, v]) => [k, v.label]));
-    const school = schools[system.details.school];
-    const mechanics = school?.custom ? schoolMechanics(school, modTargets(STATS, SKILLS)) : "";
-    context.schoolHint = [school?.hint, mechanics].filter(Boolean).join(" ");
-    // Медальон школы в досье: свой у пяти школ корника и Мантикоры, у прочих — общий ведьмачий
-    const MEDALLIONS = ["wolf", "griffin", "cat", "viper", "bear", "manticore"];
-    context.schoolCard = { img: `systems/vedmak/assets/fan/gear/${MEDALLIONS.includes(system.details.school)
-      ? `med-school-${system.details.school}` : "g-medallion"}.webp` };
-    // Зависимости: дни без дозы засечками, порог проверки словами (actor.rollAddiction)
-    const will = system.stats.will.effective;
-    context.addictionRows = (system.addictions ?? []).map((a, index) => ({
-      ...a, index, tally: Array.from({ length: Math.min(a.days, 30) }, () => ({})),
-      checkText: will - a.days > 1
-        ? `Проверка: d10 меньше Воли ${will} − ${a.days} дн., то есть меньше ${will - a.days}`
-        : `Воля ${will} − ${a.days} дн.: проверку без дозы не пройти — ломка`
-    }));
-
-    // Развитие: стоимость на вкладках параметров и навыков
-    if (this.advanceMode) {
-      for (const s of context.stats) if (s.key !== "luck") s.offer = statOffer(actor, s.key);
-      for (const g of context.statGroups) for (const s of g.stats) s.offer = statOffer(actor, s.key);
-      for (const g of context.skillGroups) for (const s of g.skills) s.offer = skillOffer(actor, s.key);
-    }
-
-    // Профессия и древо — общий блок с листом НИП (sheets/profession-context.mjs)
-    context.prof = professionContext(actor, this.advanceMode ? { definingOffer, abilityOffer } : {});
-    // Золотой дракон («Офир и Зеррикания»): Драконья форма над древом профессии
-    context.dragon = dragonFormContext(actor);
-    // Берсерк: медвежья форма у определяющего навыка
-    const bear = bearFormState(actor);
-    context.bear = bear.available ? { ...bear, mushroom: MARDREM } : null;
     return context;
   }
 
   /**
-   * То, что нужно одной вкладке, считается только при её отрисовке: «Дневник» обогащает HTML и собирает
-   * жизненный путь, «Ремесло» проверяет готовность каждого рецепта.
+   * То, что нужно одной вкладке, считается только при её отрисовке: «Параметры», «Навыки»,
+   * «Дневник» (HTML и жизненный путь), «Ремесло» (проверка рецептов).
    */
   async _preparePartContext(partId, context, options) {
     context = await super._preparePartContext(partId, context, options);
-    const system = this.actor.system;
+    if (context.limited) return context;
+    const actor = this.actor;
+    const system = actor.system;
+    const d = system.derived;
+    if (partId === "stats") {
+      context.derivedGroups = [
+        { label: "Движение", items: [
+          { label: "Бег", value: d.run, unit: "м", hint: "Скорость × 3 за ход" },
+          { label: "Прыжок", value: d.leap, unit: "м", hint: "Бег ÷ 5" },
+          { label: "Подъём", value: d.liftMax, unit: "кг", hint: "Телосложение × 50 — сколько можно поднять с места" }
+        ] },
+        { label: "Стойкость", items: [
+          { label: "Устойчивость", value: d.stun, hint: "Испытание: d10 меньше значения, иначе дезориентация" },
+          { label: "Отдых", value: d.rec, hint: "Сколько ПЗ возвращает день покоя и сколько Вын — действие отдыха" },
+          { label: "Порог ранения", value: d.woundThreshold,
+            hint: "Ниже порога Реа, Лвк, Инт и Воля вдвое" }
+        ] },
+        { label: "Дух", items: [
+          { label: "Энергия", value: d.vigor, hint: "Сколько Вын можно без вреда потратить на магию за раунд" },
+          { label: "Решительность", value: d.resolve, hint: "(Воля + Интеллект) ÷ 2 × 5" },
+          { label: "Фокус", value: d.focus || "—",
+            hint: d.focus ? `«${d.focusItem}» — на столько дешевле сотворение` : "Фокусирующий предмет не надет" }
+        ] },
+        { label: "Рукопашная", items: [
+          { label: "Удар рукой", value: d.punch, hint: "Несмертельный урон" },
+          { label: "Удар ногой", value: d.kick, hint: "Несмертельный урон" },
+          { label: "Бонус урона", value: signed(d.meleeBonus),
+            hint: "Прибавляется к урону в ближнем бою" }
+        ] }
+      ];
+      const statNote = (key, stat) => {
+        const bits = [];
+        if (stat.mod) bits.push(`${stat.base} вложено, ${signed(stat.mod)} от расы и эффектов`);
+        if (stat.penalty) bits.push(`ранения и скованность ${signed(stat.penalty)}`);
+        if (stat.effective !== stat.total) bits.push(d.dying ? "при смерти: треть" : "ниже порога ранения: вдвое");
+        if (bits.length) return bits.join(" · ");
+        if (key === "body") return `удар рукой ${d.punch} · вес ${d.enc} кг`;
+        if (key === "spd") return `бег ${d.run} м · прыжок ${d.leap} м`;
+        return STATS[key].about ?? "";
+      };
+      const statCard = key => {
+        const stat = system.stats[key];
+        return {
+          key, ...stat, about: statNote(key, stat), rollable: key !== "luck",
+          tone: stat.effective < stat.raw ? "down" : stat.mod > 0 ? "up" : ""
+        };
+      };
+      context.statGroups = STAT_GROUPS.map(g => ({ ...g, stats: g.stats.map(statCard) }));
+      context.luckStat = statCard("luck");
+      if (this.advanceMode) {
+        for (const s of context.stats) if (s.key !== "luck") s.offer = statOffer(actor, s.key);
+        for (const g of context.statGroups) for (const s of g.stats) s.offer = statOffer(actor, s.key);
+      }
+    }
+    if (partId === "skills") {
+      const vamp = racePowersContext(actor);
+      if (this.tabGroups.skills === "race" && !vamp) this.tabGroups.skills = "list";
+      context.vamp = vamp;
+      context.skillTabs = this._prepareTabs("skills");
+      context.trainedCount = Object.values(system.skills).filter(sk => sk.value > 0).length;
+      if (this.advanceMode) {
+        for (const g of context.skillGroups) for (const s of g.skills) s.offer = skillOffer(actor, s.key);
+      }
+      context.prof = professionContext(actor, this.advanceMode ? { definingOffer, abilityOffer } : {});
+      context.dragon = dragonFormContext(actor);
+      const bear = bearFormState(actor);
+      context.bear = bear.available ? { ...bear, mushroom: MARDREM } : null;
+    }
     if (partId === "bio") {
+      context.isWitcher = system.raceKey === "witcher" || system.professionKey === "witcher" || !!system.details.school;
+      context.investigation = worldSetting("investigation", true);
+      const schools = witcherSchools();
+      context.schoolOptions = Object.fromEntries(Object.entries(schools).map(([k, v]) => [k, v.label]));
+      const school = schools[system.details.school];
+      const mechanics = school?.custom ? schoolMechanics(school, modTargets(STATS, SKILLS)) : "";
+      context.schoolHint = [school?.hint, mechanics].filter(Boolean).join(" ");
+      const MEDALLIONS = ["wolf", "griffin", "cat", "viper", "bear", "manticore"];
+      context.schoolCard = { img: `systems/vedmak/assets/fan/gear/${MEDALLIONS.includes(system.details.school)
+        ? `med-school-${system.details.school}` : "g-medallion"}.webp` };
+      const will = system.stats.will.effective;
+      context.addictionRows = (system.addictions ?? []).map((a, index) => ({
+        ...a, index, tally: Array.from({ length: Math.min(a.days, 30) }, () => ({})),
+        checkText: will - a.days > 1
+          ? `Проверка: d10 меньше Воли ${will} − ${a.days} дн., то есть меньше ${will - a.days}`
+          : `Воля ${will} − ${a.days} дн.: проверку без дозы не пройти — ломка`
+      }));
       context.enrichedBiography = await this.enrich(system.biography);
       context.enrichedNotes = await this.enrich(system.notes);
       context.lifepath = this.#lifepathContext();
     }
-    if (partId === "craft") context.craft = this.#craftContext();
+    if (partId === "craft") {
+      context.craftTabs = this._prepareTabs("craft");
+      context.craft = this.#craftContext();
+    }
     return context;
   }
 

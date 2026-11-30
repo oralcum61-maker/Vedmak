@@ -23,8 +23,8 @@ import { alchemyAuto, anyoneCanDrink, rollCount } from "../config/alchemy-auto.m
 import { rollStunSave } from "../combat/saves.mjs";
 import { applyVision, healCritDialog } from "./alchemy-triggers.mjs";
 import { inCombat, roundsAsTime, spendOne } from "../util.mjs";
-import { timeIsUp } from "../magic/timed.mjs";
-import { deleteEffectsClamped, hpBonusOf, staBonusOf } from "../magic/buffs.mjs";
+import { timeIsUp, deleteEffectsSafe } from "../magic/timed.mjs";
+import { hpBonusOf, staBonusOf } from "../magic/buffs.mjs";
 import { equippedProstheses, prostheticStats, wearProsthesis, wearLine } from "../combat/prosthetics.mjs";
 
 const { DialogV2 } = foundry.applications.api;
@@ -66,17 +66,30 @@ async function enduranceCheck(actor, dc, title) {
   return performCheck({ actor, title, subtitle: `Стойкость, СЛ ${dc}`, parts, dc });
 }
 
+/** Сила со СЛ (Тел + Сила). */
+async function physiqueCheck(actor, dc, title) {
+  const skill = actor.system.skills.physique;
+  const parts = [
+    { label: STATS.body.label, value: actor.system.stats.body.effective, always: true },
+    { label: SKILLS.physique.label, value: skill.total, always: true }
+  ];
+  if (skill.penalty) parts.push({ label: "Ранения", value: skill.penalty });
+  return performCheck({ actor, title, subtitle: `Сила, СЛ ${dc}`, parts, dc });
+}
+
 const isMutant = actor => actor.type === "character" && actor.system.raceKey === "witcher";
 const statusLabel = id => CONFIG.statusEffects[id]?.name ?? id;
 /** «3 раунда», «5 раундов». */
 const roundsText = n => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "раунд" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "раунда" : "раундов"}`;
-/** Срок словами: раунды, часы или минуты. */
+/** Срок словами: раунды, дни, часы или минуты. */
 const spanText = (rounds, minutes) => rounds ? roundsText(rounds)
+  : minutes >= 1440 && minutes % 1440 === 0 ? `${minutes / 1440} дн.`
   : minutes >= 60 && minutes % 60 === 0 ? `${minutes / 60} ч` : `${minutes} мин`;
 
 /** Флаги-срабатывания эффекта алхимии, которые читают бой и испытания (alchemy-triggers.mjs, saves.mjs, damage.mjs). */
 const TRIGGER_KEYS = ["immune", "onKill", "onHit", "onDamaged", "untilHit", "doubleAdrenaline", "berserk", "noStunSave",
-  "autoDeathSave", "burnVuln", "blackBlood", "wakeSave"];
+  "autoDeathSave", "burnVuln", "blackBlood", "wakeSave", "underwater", "freeRun", "sleepless",
+  "ailmentDcMod", "ailmentRelief", "weatherProtect", "leeches", "glue"];
 
 /**
  * Эффект состава на актора: одинаковые не суммируются (старый заменяется). Раунды — отсчётом в бою, вне боя —
@@ -87,7 +100,7 @@ async function alchemyEffect(actor, item, { changes = [], rounds = 0, minutes = 
   triggers = {}, statuses = [], toxicity = 0 } = {}) {
   const same = alchemyEffects(actor).filter(e => e.flags.vedmak.alchemy.itemName === item.name).map(e => e.id);
   // Порог токсичности проверяет вызывающий, когда новый эффект уже на месте; ПЗ/Вын старого эффекта сначала урезаем
-  if (same.length) await deleteEffectsClamped(actor, same, { vedmakToxicityChecked: true });
+  if (same.length) await deleteEffectsSafe(actor, same, { vedmakToxicityChecked: true });
   const hpBonus = hpBonusOf(changes);
   const staBonus = staBonusOf(changes);
   const effect = {
@@ -143,7 +156,7 @@ export async function drink(actor, item) {
   // «Белый мёд»: токсичность в ноль, все эликсиры отменены
   if (u.clearToxicity) {
     const ids = alchemyEffects(actor).map(e => e.id);
-    if (ids.length) await actor.deleteEmbeddedDocuments("ActiveEffect", ids, { vedmakToxicityChecked: true });
+    if (ids.length) await deleteEffectsSafe(actor, ids, { vedmakToxicityChecked: true });
     await actor.update({ "system.toxicity.value": 0 }, { vedmakToxicityChecked: true });
     if (actor.statuses.has("poisoned")) await actor.toggleStatusEffect("poisoned", { active: false });
     lines.push(`Отменено эликсиров и отваров: ${ids.length}.`);
@@ -152,7 +165,7 @@ export async function drink(actor, item) {
   // Справочник автоматики по названию (config/alchemy-auto.mjs)
   const auto = alchemyAuto(item.name) ?? {};
 
-  for (const st of new Set([...(u.removeStatuses ?? []), ...(auto.immune ?? [])])) {
+  for (const st of new Set([...(u.removeStatuses ?? []), ...(auto.removeStatuses ?? []), ...(auto.immune ?? [])])) {
     if (actor.statuses.has(st)) {
       await actor.toggleStatusEffect(st, { active: false });
       lines.push(`Снято: ${statusLabel(st)}.`);
@@ -200,13 +213,14 @@ export async function drink(actor, item) {
     rounds = await rollCount(auto.rounds);
     if (!Number.isFinite(Number(auto.rounds))) lines.push(`Действует ${roundsText(rounds)}.`);
   }
-  // Минуты и часы справочника — числом или формулой («1d6*30», «1d10» часов)
+  // Минуты, часы и дни справочника — числом или формулой («1d6*30», «1d10» часов, «1d2» дней)
   let autoMinutes = 0;
-  if (!rounds && !s.durationMinutes && (auto.minutes || auto.hours)) {
-    autoMinutes = await rollCount(auto.minutes) + 60 * await rollCount(auto.hours);
-    if (!Number.isFinite(Number(auto.minutes ?? 0)) || (auto.hours && !Number.isFinite(Number(auto.hours)))) {
-      lines.push(`Действует ${spanText(0, autoMinutes)}.`);
-    }
+  if (!rounds && !s.durationMinutes && (auto.minutes || auto.hours || auto.days)) {
+    autoMinutes = await rollCount(auto.minutes) + 60 * await rollCount(auto.hours) + 1440 * await rollCount(auto.days);
+    const rolled = (auto.minutes && !Number.isFinite(Number(auto.minutes)))
+      || (auto.hours && !Number.isFinite(Number(auto.hours)))
+      || (auto.days && !Number.isFinite(Number(auto.days)));
+    if (rolled) lines.push(`Действует ${spanText(0, autoMinutes)}.`);
   }
   // Срок только текстом («2d6 раундов», «30 минут», «24 часа», «мгновенно»): без него эффект и токсичность
   // висели бы вечно. Мгновенный состав держит токсичность один раунд — ради проверки порога (стр. 247)
@@ -234,20 +248,28 @@ export async function drink(actor, item) {
   const statuses = [...new Set([...(auto.statuses ?? []), ...failStatuses])];
   // Проверка пройдена и больше ничего нет — эффекта нет (фисштех без последствий)
   const onlySave = auto.save && !failStatuses.length && !changes.length && !s.toxicity;
-  // Зелье берсерка: Стойкость сразу после приёма; дальше — в начале каждого хода (combat.mjs)
+  const buttons = [];
+  // Зелье берсерка: Стойкость сразу после приёма; дальше — в начале каждого хода (combat.mjs и кнопка карточки)
   if (auto.berserk) {
     const check = await enduranceCheck(actor, auto.berserk.dc, `${item.name}: исступление`);
-    lines.push(check?.success ? "Стойкость пройдена: исступление пока сдержано."
-      : `Исступление: в свой ход атакует ближайшего. В начале каждого хода — Стойкость СЛ ${auto.berserk.dc}.`);
+    const frenzied = check ? !check.success : true;
+    triggers.berserk = { ...triggers.berserk, frenzied };
+    lines.push(check?.success
+      ? `Стойкость ${check.total} против СЛ ${auto.berserk.dc} пройдена: исступление пока сдержано. В начале каждого хода — новая проверка.`
+      : `Стойкость ${check?.total ?? "—"} против СЛ ${auto.berserk.dc} не пройдена — исступление: в свой ход атакует ближайшего. В начале каждого хода — Стойкость СЛ ${auto.berserk.dc}.`);
+    buttons.push({ action: "berserkSave", label: `Стойкость СЛ ${auto.berserk.dc}` });
+  }
+  if (auto.succubusTears) {
+    buttons.push({ action: "succubusMadness", label: `Если здоров: помутнение (${auto.succubusTears.hours} ч)` });
   }
 
   // Эффект с длительностью
-  const hasEffect = !onlySave && (rounds || minutes || s.toxicity || changes.length || regen || u.heal
+  const hasEffect = !onlySave && !auto.noEffect && (rounds || minutes || s.toxicity || changes.length || regen || u.heal
     || auto.regen !== undefined || auto.vision || Object.keys(triggers).length || statuses.length);
   if (hasEffect) {
     const created = await alchemyEffect(actor, item, { changes, rounds, minutes, regen, keepRegen: auto.regen !== undefined,
       triggers, statuses, toxicity: s.toxicity });
-    const overridden = auto.rounds || auto.minutes || auto.hours || failMinutes;
+    const overridden = auto.rounds || auto.minutes || auto.hours || auto.days || failMinutes;
     if (s.duration && !overridden) lines.push(`Длительность: ${s.duration}.`);
     if (statuses.length && created) lines.push(`Состояние: ${statuses.map(statusLabel).join(", ")}.`);
     if (auto.vision && created) {
@@ -255,10 +277,11 @@ export async function drink(actor, item) {
       if (n) lines.push(`Зрение токена: ${auto.vision.visionMode === "darkvision" ? "в темноте" : auto.vision.visionMode}, ${auto.vision.range} м.`);
     }
   }
-  // Сверх максимума ПЗ эликсир даёт и сами ПЗ («Анаболические стероиды»): максимум уже поднят эффектом
-  if (auto.hpNow) {
+  // Сверх максимума ПЗ эликсир даёт и сами ПЗ («Анаболические стероиды», «Укрепитель» и любой бафф system.fx.hp): максимум уже поднят эффектом
+  const hpGain = auto.hpNow || (!u.heal ? hpBonusOf(changes) : 0);
+  if (hpGain > 0) {
     const hp = actor.system.hp;
-    const value = Math.min(hp.max, hp.value + auto.hpNow);
+    const value = Math.min(hp.max, hp.value + hpGain);
     if (value > hp.value) {
       await actor.update({ "system.hp.value": value });
       lines.push(`+${value - hp.value} ПЗ (${value} из ${hp.max}).`);
@@ -286,7 +309,6 @@ export async function drink(actor, item) {
   await spendOne(item);
 
   // Токсичность (стр. 247)
-  const buttons = [];
   if (s.toxicity && actor.type === "character") {
     const t = actor.system.toxicity;
     lines.push(`Токсичность: ${t.total}% из ${t.max}%.`);
@@ -299,7 +321,10 @@ export async function drink(actor, item) {
     }
   }
   return card(actor, item.name, lines, { subtitle: ALCHEMY_KINDS[s.kind], buttons, rolls,
-    flags: { fx: { kind: "drink", color: s.kind === "elixir" ? "violet" : s.kind === "decoction" ? "red" : "green" } } });
+    flags: {
+      ...(auto.succubusTears ? { succubusHours: auto.succubusTears.hours } : {}),
+      fx: { kind: "drink", color: s.kind === "elixir" ? "violet" : s.kind === "decoction" ? "red" : "green" }
+    } });
 }
 
 registerChatAction("toxicitySave", async message => {
@@ -407,13 +432,14 @@ export async function applyPreparation(actor, item) {
     const chosen = await coatWeapon(actor, item, auto.coat);
     if (chosen !== "target") return chosen;
   }
-  const chosenTarget = [...game.user.targets][0]?.actor ?? null;
+  const chosenTarget = auto.selfOnly ? null : ([...game.user.targets][0]?.actor ?? null);
   if (auto.needTarget && (!chosenTarget || chosenTarget === actor)) {
     return ui.notifications.warn(`«${item.name}»: выберите цель — на себя не применяется.`);
   }
   const target = chosenTarget ?? actor;
   const lines = [`${target === actor ? actor.name : `${actor.name} → ${target.name}`}: ${s.effect}`];
-  if (target.isOwner) lines.push(...await preparationOnTarget(target, s.use, item));
+  const rolls = [];
+  if (target.isOwner) lines.push(...await preparationOnTarget(target, s.use, item, { self: target === actor, rolls }));
   else {
     // Чужая цель (порошок на раненого товарища): состояние меняет ведущий — по предмету отправителя, а не по запросу
     if (!game.users.activeGM) return ui.notifications.warn("Нужен ведущий в игре: состав на чужую цель накладывает он.");
@@ -422,14 +448,14 @@ export async function applyPreparation(actor, item) {
     lines.push("Действие на цель применяет ведущий.");
   }
   if (target.isOwner) await spendOne(item);
-  return card(actor, item.name, lines, { subtitle: ALCHEMY_KINDS[s.kind], flags: { fx: { kind: "apply" } } });
+  return card(actor, item.name, lines, { subtitle: ALCHEMY_KINDS[s.kind], rolls, flags: { fx: { kind: "apply" } } });
 }
 
 /** Снять и наложить состояния состава на цель, эффекты справочника. @returns {string[]} строки карточки */
-async function preparationOnTarget(target, use, item) {
+async function preparationOnTarget(target, use, item, { self = true, rolls = [] } = {}) {
   const lines = [];
   const auto = alchemyAuto(item?.name) ?? {};
-  for (const st of use.removeStatuses ?? []) {
+  for (const st of new Set([...(use.removeStatuses ?? []), ...(auto.removeStatuses ?? [])])) {
     if (target.statuses.has(st)) {
       await target.toggleStatusEffect(st, { active: false });
       lines.push(`Снято: ${CONFIG.statusEffects[st]?.name ?? st}.`);
@@ -442,6 +468,12 @@ async function preparationOnTarget(target, use, item) {
   for (const st of [auto.targetStatus ?? []].flat()) {
     await applyStatus(target, st);
     lines.push(`Эффект: ${statusLabel(st)}.`);
+  }
+  // Бросок срока без эффекта на персонаже («Могила Адды» — 1d10 дней для продуктов или трупа)
+  if (auto.rollDays) {
+    const r = await new Roll(String(auto.rollDays)).evaluate();
+    rolls.push(r);
+    lines.push(`Срок сохранности: ${r.total} дн.`);
   }
   // Щелочной порошок: кислота «Раны в живот» больше не жжёт
   if (auto.neutralizeAcid) {
@@ -460,6 +492,29 @@ async function preparationOnTarget(target, use, item) {
     lines.push(had ? "Раны уже обработаны — повторное применение не суммируется."
       : "Раны обработаны: +2 ПЗ в день отдыха с уходом, заживление критических ранений на 2 дня короче.");
   }
+  // Пиявки (недуги BS): час лечения открывает сепсис для Первой помощи / Лечащего прикосновения; не чаще раза в 2 дня
+  if (auto.leeches && item) {
+    const cooldownDays = auto.leeches.cooldownDays ?? 2;
+    const prev = target.effects.find(e => e.active && e.flags?.vedmak?.leeches);
+    await alchemyEffect(target, item, {
+      minutes: cooldownDays * 1440,
+      triggers: { leeches: { sepsisTreated: true, overuse: !!prev } }
+    });
+    if (prev) lines.push(`Повторное применение раньше чем через ${cooldownDays} дн. — больной истощён из-за потери крови!`);
+    else lines.push(`Рана с сепсисом обработана пиявками (1 ч): снова доступна Первая помощь и Лечащее прикосновение. Следующее применение — не раньше чем через ${cooldownDays} дн.`);
+  }
+  // Дыхание суккуба: на себя — +2 Соблазнение; в питьё другой цели — −5 к Сопротивлению убеждению против Соблазнения
+  if (auto.succubusBreath && item) {
+    const cfg = auto.succubusBreath;
+    const changes = self
+      ? [{ key: "system.skills.seduction.mod", type: "add", value: cfg.selfMod ?? 2, phase: "initial" }]
+      : [{ key: "system.skills.resistCoercion.mod", type: "add", value: cfg.targetMod ?? -5, phase: "initial" }];
+    const minutes = cfg.minutes ?? 60;
+    await alchemyEffect(target, item, { changes, minutes });
+    lines.push(self
+      ? `Втерто в кожу: +${cfg.selfMod ?? 2} к Соблазнению (${spanText(0, minutes)}).`
+      : `Подлито в питьё: ${cfg.targetMod ?? -5} против Соблазнения (${spanText(0, minutes)}); заметить в питье — Внимание СЛ 16.`);
+  }
   // Хлороформ: испытание Уст с поправкой; провал — без сознания, пока не пройдёт испытание (кнопка в начале хода)
   if (auto.stunSave) {
     const msg = await rollStunSave(target, { mod: auto.stunSave.mod ?? 0, reason: item.name, applyStatus: false,
@@ -470,12 +525,14 @@ async function preparationOnTarget(target, use, item) {
       lines.push(`Испытание Уст провалено: ${statusLabel(auto.stunSave.status)}, пока не пройдёт испытание.`);
     } else if (ok) lines.push("Испытание Уст пройдено — не подействовало.");
   }
-  // Эффект на время (пепельная мазь, быстрый огонь, обезболивающие травы)
+  // Эффект на время (пепельная мазь, быстрый огонь, обезболивающие травы, цитрусовая и летняя мази)
   const triggers = Object.fromEntries(TRIGGER_KEYS.filter(k => auto[k]).map(k => [k, foundry.utils.deepClone(auto[k])]));
   delete triggers.wakeSave;
-  if (item && (auto.changes?.length || Object.keys(triggers).length) && !auto.stunSave) {
+  delete triggers.leeches;
+  if (item && !auto.noEffect && !auto.leeches && !auto.succubusBreath
+    && (auto.changes?.length || Object.keys(triggers).length) && !auto.stunSave) {
     const rounds = await rollCount(auto.rounds);
-    const minutes = rounds ? 0 : await rollCount(auto.minutes) + 60 * await rollCount(auto.hours);
+    const minutes = rounds ? 0 : await rollCount(auto.minutes) + 60 * await rollCount(auto.hours) + 1440 * await rollCount(auto.days);
     for (const st of auto.immune ?? []) {
       if (target.statuses.has(st)) { await target.toggleStatusEffect(st, { active: false }); lines.push(`Снято: ${statusLabel(st)}.`); }
     }
@@ -545,7 +602,7 @@ registerGMHandler("alchemyPreparation", async ({ actorUuid, itemId, targetUuid }
   };
   applyingPreparations.add(key);
   try {
-    await preparationOnTarget(target, use, item);
+    await preparationOnTarget(target, use, item, { self: target === actor });
     await spendOne(item);
   } finally {
     applyingPreparations.delete(key);
@@ -664,17 +721,65 @@ export async function throwItem(actor, item) {
     buttons.push({ action: "trapTrigger", label: "Урон по выбранным целям" });
   }
   const auto = alchemyAuto(item.name) ?? {};
+  // Алхимический клей: обездвиживает склеенные цели; вырваться — Сила СЛ 16 (через 2 раунда затвердевает навсегда)
+  const glueForeign = [];
+  if (auto.glue) {
+    const dc = auto.glue.breakDc ?? 16;
+    const harden = auto.glue.hardenRounds ?? 2;
+    if (victims.length) {
+      for (const v of victims) {
+        if (v.isOwner) {
+          await applyGlueEffect(v, auto.glue, item.name, item.img);
+          lines.push(`${v.name}: в алхимическом клее (обездвижен).`);
+        } else {
+          glueForeign.push(v);
+        }
+      }
+      if (glueForeign.length) lines.push(`Остальных (${glueForeign.map(v => v.name).join(", ")}) склеивает ведущий.`);
+    } else {
+      lines.push("Цели не выбраны: выберите пострадавших и нажмите кнопку ниже.");
+      buttons.push({ action: "glueApply", label: "Склеить выбранных" });
+    }
+    lines.push(`Через ${roundsText(harden)} клей затвердевает навсегда. Разъединить склеенное — проверка Силы СЛ ${dc}.`);
+    buttons.push({ action: "glueBreak", label: `Вырваться (Сила СЛ ${dc})` });
+  }
   if (auto.ignite) {
     lines.push(`Огонь в облаке — взрыв: ${auto.ignite.formula} по всем в нём, горение ${auto.ignite.chance}%.`);
     buttons.push({ action: "gasIgnite", label: "Газ вспыхнул" });
   }
   if (auto.zone?.noMagic && zone?.region) lines.push("В облаке нельзя творить магию.");
-  return card(actor, item.name, lines, { subtitle: ALCHEMY_KINDS[s.kind], buttons,
+  const msg = await card(actor, item.name, lines, { subtitle: ALCHEMY_KINDS[s.kind], buttons,
     flags: { zoneId: zone?.region?.id ?? null, sceneId: zone?.region?.parent?.id ?? null, ignite: auto.ignite ?? null,
+      ...(auto.glue ? { glue: { ...auto.glue, name: item.name, img: item.img }, glueVictims: victims.map(v => v.token?.uuid ?? v.uuid) } : {}),
       trap: { name: item.name, use: foundry.utils.deepClone(u), effect: s.effect },
       fx: { kind: "bomb", zone: zone?.shape ? { x: zone.shape.x, y: zone.shape.y, radius: zone.shape.radius } : null,
         element: u.damageType === "elemental" ? "fire" : "" } } });
+  if (glueForeign.length && msg) {
+    await asGM("glueVictims", { messageId: msg.id, uuids: glueForeign.map(v => v.token?.uuid ?? v.uuid) });
+  }
+  return msg;
 }
+
+/** Наложить эффект «Алхимический клей» (обездвиживание до успешной проверки Силы СЛ 16). */
+async function applyGlueEffect(target, glue, name = "Алхимический клей", img = "icons/consumables/potions/bottle-bulb-corked-glowing-white.webp") {
+  const pseudo = { name, img, system: { kind: "preparation" } };
+  return alchemyEffect(target, pseudo, {
+    statuses: ["immobilized"],
+    triggers: { glue: { dc: glue?.breakDc ?? 16, hardenRounds: glue?.hardenRounds ?? 2 } }
+  });
+}
+
+// Ведущий: клей игрока на чужих целях — только по карточке этого игрока и один раз
+registerGMHandler("glueVictims", async ({ messageId, uuids }, userId) => {
+  const message = game.messages.get(messageId);
+  const f = message?.flags?.vedmak?.alchemy;
+  if (!f?.glue || message.author?.id !== userId || f.glueDone || !Array.isArray(uuids)) {
+    return console.warn(`vedmak | отклонён клей от ${game.users.get(userId)?.name ?? userId}`);
+  }
+  await message.update({ "flags.vedmak.alchemy.glueDone": true });
+  const victims = uuids.slice(0, 50).map(u => resolveActor(u)).filter(a => a && ["character", "monster"].includes(a.type));
+  for (const v of victims) await applyGlueEffect(v, f.glue, f.glue.name, f.glue.img);
+});
 
 /* -------------------------------- Ловушка -------------------------------- */
 
@@ -843,19 +948,83 @@ export async function applyMutagen(actor, item) {
     { subtitle: "Мутаген принят", flags: { fx: { kind: "drink", color: s.mutagen.color || "red" } } });
 }
 
-/** Кнопка «Стойкость» в карточке хода под зельем берсерка. */
+/** Кнопка «Стойкость» в карточке хода и алхимии под зельем берсерка / ловушкой «Бешенство». */
 registerChatAction("berserkSave", async (message, button) => {
-  const actor = resolveActor(button?.dataset.actor) ?? resolveActor(button?.dataset.fallback);
+  const actor = resolveActor(button?.dataset.actor) ?? resolveActor(button?.dataset.fallback)
+    ?? resolveActor(message.flags.vedmak?.alchemy?.actorUuid);
   if (!actor?.isOwner) return ui.notifications.warn("Бросок делает владелец персонажа или ведущий.");
   const effect = actor.effects.find(e => e.active && e.flags?.vedmak?.berserk);
-  const dc = effect?.flags.vedmak.berserk.dc ?? 16;
-  const check = await enduranceCheck(actor, dc, `${effect?.name ?? "Зелье берсерка"}: исступление`);
-  if (check && !check.success) ui.notifications.info(`${actor.name} в исступлении: в этот ход атакует ближайшего.`);
-  // «Бешенство» ловушки длится, пока не пройдена проверка
-  else if (check?.success && effect?.flags.vedmak.berserk.endOnSave) {
+  if (!effect) return ui.notifications.info(`${actor.name}: действие исступления уже закончилось.`);
+  const dc = effect.flags.vedmak.berserk.dc ?? 16;
+  const check = await enduranceCheck(actor, dc, `${effect.name}: исступление`);
+  if (!check) return;
+  if (!check.success) {
+    await effect.setFlag("vedmak", "berserk.frenzied", true);
+    ui.notifications.info(`${actor.name} в исступлении: в этот ход атакует ближайшего.`);
+  } else if (effect.flags.vedmak.berserk.endOnSave) {
+    // «Бешенство» ловушки длится, пока не пройдена проверка
     await effect.delete();
     ui.notifications.info(`${actor.name} приходит в себя.`);
+  } else {
+    // «Зелье берсерка»: исступление утихает до следующего хода, затем снова Стойкость СЛ 16
+    await effect.setFlag("vedmak", "berserk.frenzied", false);
+    ui.notifications.info(`${actor.name}: Стойкость пройдена — исступление утихло до следующего хода (в следующий ход снова Стойкость СЛ ${dc}).`);
   }
+});
+
+/** «Алхимический клей»: склеить выбранные цели из карточки броска. */
+registerChatAction("glueApply", async message => {
+  const f = message.flags.vedmak?.alchemy;
+  if (!f?.glue) return;
+  const targets = [...game.user.targets].map(t => t.actor).filter(Boolean);
+  if (!targets.length) return ui.notifications.warn("Выберите цели для алхимического клея.");
+  const foreign = [];
+  for (const v of targets) {
+    if (v.isOwner) await applyGlueEffect(v, f.glue, f.glue.name, f.glue.img);
+    else foreign.push(v);
+  }
+  if (foreign.length) await asGM("glueVictims", { messageId: message.id, uuids: foreign.map(v => v.token?.uuid ?? v.uuid) });
+  ui.notifications.info(`Алхимический клей: ${targets.map(v => v.name).join(", ")}.`);
+});
+
+/** «Алхимический клей»: вырваться / разъединить склеенное проверкой Силы СЛ 16. */
+registerChatAction("glueBreak", async message => {
+  const f = message.flags.vedmak?.alchemy ?? {};
+  const glued = a => a?.effects?.some(e => e.active && e.flags?.vedmak?.glue);
+  const candidates = [
+    ...(canvas?.tokens?.controlled ?? []).map(t => t.actor),
+    ...[...game.user.targets].map(t => t.actor),
+    ...(f.glueVictims ?? []).map(u => resolveActor(u)),
+    resolveActor(f.actorUuid)
+  ].filter(Boolean);
+  const actor = candidates.find(glued) ?? candidates[0];
+  if (!actor) return ui.notifications.warn("Выберите склеенного персонажа.");
+  if (!actor.isOwner) return ui.notifications.warn("Проверку Силы делает владелец персонажа или ведущий.");
+  const effect = actor.effects.find(e => e.active && e.flags?.vedmak?.glue);
+  if (!effect) return ui.notifications.info(`${actor.name}: клея уже нет.`);
+  const dc = effect.flags.vedmak.glue.dc ?? f.glue?.breakDc ?? 16;
+  const check = await physiqueCheck(actor, dc, `${effect.name}: вырваться`);
+  if (!check) return;
+  if (check.success) {
+    await effect.delete();
+    ui.notifications.info(`${actor.name}: клей сорван — освободился!`);
+  } else {
+    ui.notifications.info(`${actor.name}: Сила не пройдена — клей держит крепко.`);
+  }
+});
+
+/** «Слёзы суккуба» на здоровом: помутнение похотью и ревностью на 1d10 часов. */
+registerChatAction("succubusMadness", async message => {
+  const f = message.flags.vedmak?.alchemy ?? {};
+  const actor = resolveActor(f.actorUuid);
+  if (!actor?.isOwner) return ui.notifications.warn("Эффект накладывает владелец персонажа или ведущий.");
+  const hoursFormula = f.succubusHours || "1d10";
+  const hours = await rollCount(hoursFormula);
+  const pseudo = { name: "Слёзы суккуба: помутнение", img: "icons/consumables/potions/potion-tube-corked-glowing-pink.webp", system: { kind: "preparation" } };
+  await alchemyEffect(actor, pseudo, { minutes: hours * 60 });
+  return card(actor, "Слёзы суккуба: помутнение", [
+    `Персонаж здоров — сходит с ума от похоти и необузданной ревности на ${hours} ч: влюбляется в первого встречного, остальных пытается убить.`
+  ], { subtitle: "Побочный эффект" });
 });
 
 registerChatAction("mutagenSave", async message => {
@@ -889,7 +1058,7 @@ export function expireAlchemy(actor) {
     if (expired.length) {
       lines.push(...expired.map(e => `${e.name}: действие закончилось.`));
       // ПЗ после баффа с бонусом урезаются здесь же и с ожиданием (иначе гонка с уроном за ход)
-      await deleteEffectsClamped(actor, expired.map(e => e.id), { vedmakToxicityChecked: true });
+      await deleteEffectsSafe(actor, expired.map(e => e.id), { vedmakToxicityChecked: true });
     }
     // Токсичность спала до порога — отравление от неё проходит само (стр. 247). Ещё раз — в конце
     // magicStartOfTurn, после снятия зелий на раунды

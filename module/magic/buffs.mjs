@@ -6,8 +6,48 @@
 
 import { applyVision } from "../crafting/alchemy-triggers.mjs";
 import { describeChanges } from "../config/effects.mjs";
+import { actorToken, targetInfo } from "../combat/common.mjs";
 import { inCombat, roundsAsTime } from "../util.mjs";
 import { registerTimedHooks } from "./timed.mjs";
+
+/**
+ * Союзники для баффа и лечения (PLAN 4.100): видимые непавшие токены сцены — дружественные или
+ * принадлежащие игрокам (без заклинателя); если на сцене таких нет — живые персонажи игроков.
+ * Уже выделенные цели (`targets`) возвращаются с `checked: true`. Скрытые (`hidden`) по умолчанию не показываются.
+ * @param {Actor} actor — заклинатель
+ * @param {Array<{tokenUuid?: string|null, actorUuid?: string|null}>} [targets]
+ * @param {object} [opts] — {showHidden}
+ * @returns {Array<{uuid: string, actorUuid: string, name: string, img: string, checked: boolean}>}
+ */
+export function allyChoices(actor, targets = [], { showHidden = false } = {}) {
+  const own = actorToken(actor);
+  const picked = new Set();
+  for (const t of targets ?? []) {
+    if (t?.tokenUuid) picked.add(t.tokenUuid);
+    if (t?.actorUuid) picked.add(t.actorUuid);
+  }
+  const defeatedId = CONFIG.specialStatusEffects?.DEFEATED ?? "dead";
+  const alive = a => a && !a.statuses?.has(defeatedId) && !a.statuses?.has("dead");
+  const isAlly = t => t.disposition === CONST.TOKEN_DISPOSITIONS.FRIENDLY || !!t.actor?.hasPlayerOwner;
+  const tokens = (canvas?.scene?.tokens ?? []).filter(t => t.actor && t.object !== own && t.actor !== actor
+    && alive(t.actor) && !t.combatant?.defeated && (showHidden || !t.hidden) && isAlly(t));
+  if (tokens.length) {
+    return tokens.map(t => ({
+      uuid: t.uuid, actorUuid: t.actor.uuid, name: t.name, img: t.texture?.src ?? t.actor.img,
+      checked: picked.has(t.uuid) || picked.has(t.actor.uuid)
+    }));
+  }
+  return game.actors.filter(a => a.type === "character" && a.hasPlayerOwner && a !== actor && alive(a))
+    .map(a => ({ uuid: a.uuid, actorUuid: a.uuid, name: a.name, img: a.img, checked: picked.has(a.uuid) }));
+}
+
+/** Цель из выбора союзника в окне сотворения: токен или актор без токена. */
+export function allyTarget(uuid) {
+  const doc = fromUuidSync(uuid);
+  if (!doc) return null;
+  if (doc.documentName === "Token") return targetInfo(doc);
+  return { tokenUuid: null, actorUuid: doc.uuid, name: doc.name, img: doc.img };
+}
 
 /**
  * Срок баффа по тексту длительности.

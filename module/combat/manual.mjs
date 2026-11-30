@@ -7,7 +7,7 @@ import { postCard, rollFormula, asGM, registerGMHandler, resolveActor, userOwnsA
 import { applyDamageToActor, serialByActor } from "./damage.mjs";
 import { STATUS_EFFECTS } from "./statuses.mjs";
 
-const DAMAGE_STATUSES = ["burning", "poisoned", "bleeding", "frozen", "disoriented", "blind", "prone", "suffocating", "nauseated", "intoxicated", "hallucinating"];
+const DAMAGE_STATUSES = ["burning", "poisoned", "bleeding", "frozen", "disoriented", "blind", "prone", "suffocating", "nauseated", "intoxicated", "hallucinating", "frightened"];
 
 /**
  * Нанести урон актёрам без броска атаки.

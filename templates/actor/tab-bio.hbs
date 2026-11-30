@@ -83,14 +83,19 @@
   </div>
 
   {{#if race.system.traits.length}}
-  <div class="vd-panel traits-panel">
-    <div class="group-head"><span class="bronze-tag">{{race.name}} · особенности</span><span class="rule"></span></div>
+  <details class="vd-panel traits-panel bio-traits-fold" data-fold-key="bio-traits" open>
+    <summary class="group-head" data-tooltip="Свернуть или раскрыть особенности расы">
+      <span class="bronze-tag">{{race.name}} · особенности</span>
+      <span class="rule"></span>
+      <span class="fold-count">{{race.system.traits.length}}</span>
+      <span class="fold-chev" aria-hidden="true">▸</span>
+    </summary>
     <div class="trait-grid">
       {{#each race.system.traits}}
       <div class="trait"><h4>{{name}}</h4><p>{{effect}}</p></div>
       {{/each}}
     </div>
-  </div>
+  </details>
   {{/if}}
 
   {{!-- Зависимости: дни без дозы засечками, проверка словами (Воля − дни) --}}

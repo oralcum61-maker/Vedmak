@@ -380,10 +380,16 @@ export function zoneTokens(shape, { region = null, exclude = null, showHidden = 
   return byRegion.length || !own.length ? byRegion : own;
 }
 
-/** Точка в зоне: по области Foundry, если она умеет, иначе своя геометрия. */
+/** Точка в зоне: по области Foundry, если она умеет, иначе своя геометрия (на одноуровневой сцене — запас к тесту v14). */
 export function pointInZone(region, p) {
   const shape = region?.shapes?.[0];
-  return !!shape && tester(shape, region)(p);
+  if (!shape) return false;
+  if (tester(shape, region)(p)) return true;
+  if (!(region.parent?.levels?.size > 1) && region.shapes.length === 1 && !shape.hole
+    && (shape.type === "circle" || shape.type === "cone")) {
+    return inShape(shape, p);
+  }
+  return false;
 }
 
 /* ------------------------------ Срок действия ------------------------------ */

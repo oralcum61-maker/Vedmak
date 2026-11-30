@@ -60,11 +60,15 @@ export function prostheticStrike(actor, itemId = null) {
 
 /** Свойства протеза с его модификациями — и у снятого (лист предмета, починка). */
 export function prostheticStats(actor, item) {
+  const baseCfg = prostheticPart(item?.name);
+  const noMods = !!baseCfg?.noMods;
   const out = { item, accuracy: 0, effects: [], silver: "", lethal: false, damage: "", dimeritium: false, coating: false,
-    relMod: 0, mods: [] };
-  for (const part of [item, ...actor.itemTypes.gear.filter(i => isMod(i) && modOnProsthesis(i, item))]) {
+    focus: 0, fireBlock: false, fireResist: false, noMods, relMod: 0, mods: [] };
+  const attached = noMods ? [] : (actor?.itemTypes?.gear ?? []).filter(i => isMod(i) && modOnProsthesis(i, item));
+  for (const part of [item, ...attached]) {
     const cfg = prostheticPart(part.name);
     if (part !== item) out.mods.push(part.name);
+    out.focus = Math.max(out.focus, Number(part.system?.focus) || 0, cfg?.focus ?? 0);
     if (!cfg) continue;
     out.accuracy += cfg.accuracy ?? 0;
     for (const e of cfg.effects ?? []) if (!out.effects.some(x => x.key === e.key)) out.effects.push({ ...e });
@@ -73,6 +77,8 @@ export function prostheticStats(actor, item) {
     if (cfg.damage) out.damage = cfg.damage;
     if (cfg.dimeritium) out.dimeritium = true;
     if (cfg.coating) out.coating = true;
+    if (cfg.fireBlock) out.fireBlock = true;
+    if (cfg.fireResist) out.fireResist = true;
     out.relMod += cfg.reliability ?? 0;
   }
   const max = (out.coating ? PROSTHETIC_RELIABILITY : 0) + out.relMod;
@@ -80,6 +86,63 @@ export function prostheticStats(actor, item) {
   // «Лёгкое покрытие»: без Надёжности протез отпадает после удара
   out.fallsOff = out.relMod < 0 && max <= 0;
   return out;
+}
+
+/** Лучший надетый протез-фокус («Протез из дерева Древнего Лешего»). */
+export function prostheticFocus(actor) {
+  let best = { focus: 0, item: null };
+  for (const p of equippedProstheses(actor)) {
+    const focus = Math.max(Number(p.system?.focus) || 0, prostheticPart(p.name)?.focus ?? 0);
+    if (focus > best.focus) best = { focus, item: p };
+  }
+  return best;
+}
+
+/** Целые надетые протезы с защитой от огня («Масштабируемый протез», Надёжность > 0). */
+export function fireProstheses(actor) {
+  return equippedProstheses(actor).filter(p => {
+    const st = prostheticStats(actor, p);
+    return (st.fireBlock || st.fireResist) && (!st.reliability || st.reliability.value > 0);
+  });
+}
+
+/** Надет ли целый протез с защитой от огня. */
+export const hasFireProsthesis = actor => fireProstheses(actor).length > 0;
+
+/** Сводка защиты от огня от надетых протезов. */
+export function prostheticFireDefense(actor) {
+  const items = fireProstheses(actor);
+  return {
+    resist: items.length > 0,
+    canBlockFire: items.length > 0,
+    items,
+    names: items.map(i => i.name)
+  };
+}
+
+const NON_FIRE_ELEMENTS = new Set(["water", "air", "earth"]);
+
+/** Является ли атака или заклинание огненными (для блока и сопротивления «Масштабируемого протеза»). */
+export function isFireAttack(attack = null, damageType = "") {
+  const spell = attack?.spell ?? null;
+  if (spell?.element === "fire") return true;
+  if ((spell?.statuses ?? []).some(s => s.status === "burning")) return true;
+  if ((attack?.weapon?.effects ?? []).some(e => e.key === "burning")) return true;
+  if (/огн|плам|игни|дракон|пожар|пепел|горен/i.test(attack?.label ?? "")) return true;
+  if (damageType === "elemental" && (!spell?.element || !NON_FIRE_ELEMENTS.has(spell.element))) return true;
+  return false;
+}
+
+/**
+ * Причина сопротивления урону от огненного протеза (для подключения в combat/damage.mjs):
+ * возвращает название протеза (сопротивление ×½), если на цели надет целый «Масштабируемый протез»
+ * и урон относится к огню; иначе пустую строку.
+ */
+export function prostheticFireResistReason(actor, { attack = null, damageType = "" } = {}) {
+  if (!actor) return "";
+  const fire = fireProstheses(actor)[0];
+  if (!fire) return "";
+  return isFireAttack(attack, damageType) ? fire.name : "";
 }
 
 /**

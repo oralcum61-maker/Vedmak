@@ -35,7 +35,7 @@ export class MonsterSheet extends VedmakActorSheet {
 
   static DEFAULT_OPTIONS = {
     classes: ["monster"],
-    position: { width: 820, height: 780 },
+    position: { width: 900, height: 800 },
     actions: {
       rowAdd: MonsterSheet.#onRowAdd,
       rowDelete: MonsterSheet.#onRowDelete,
@@ -125,22 +125,31 @@ export class MonsterSheet extends VedmakActorSheet {
     });
     context.stats = context.stats.filter(s => s.key !== "luck");
     context.editAbilities = this.editAbilities;
-    // Профессия НИП (PLAN 4.259): тот же блок, что у персонажа, без развития за О.У
-    context.prof = professionContext(this.actor);
-    context.skillTabs = this._prepareTabs("skills");
-    context.abilityKinds = ABILITY_KINDS;
-    context.hasResistText = !!(system.info.resistText || system.info.immunityText || system.info.susceptText);
     return context;
   }
 
   /**
-   * Обогащённый HTML — только вкладке, которая его показывает: «Параметры» — способности,
-   * «Знания» — описания и добыча. Раньше всё это обогащалось на каждое изменение любого поля.
+   * Обогащённый HTML и тяжёлый контекст — только вкладке, которая их показывает.
    */
   async _preparePartContext(partId, context, options) {
     context = await super._preparePartContext(partId, context, options);
+    if (context.limited) return context;
     const system = this.actor.system;
+    if (partId === "skills") {
+      context.prof = professionContext(this.actor);
+      context.skillTabs = this._prepareTabs("skills");
+    }
     if (partId === "stats") {
+      context.abilityKinds = ABILITY_KINDS;
+      context.hasResistText = !!(system.info.resistText || system.info.immunityText || system.info.susceptText);
+      const listNames = arr => (arr ?? []).map(k => RESIST_KEYS[k] ?? k).filter(Boolean);
+      const rParts = [
+        listNames(system.resistances).length ? `сопр.: ${listNames(system.resistances).join(", ")}` : "",
+        listNames(system.susceptibilities).length ? `воспр.: ${listNames(system.susceptibilities).join(", ")}` : "",
+        listNames(system.immunities).length ? `иммун.: ${listNames(system.immunities).join(", ")}` : ""
+      ].filter(Boolean);
+      context.resistSummary = rParts.join(" · ") || "не заданы";
+      context.hasResists = rParts.length > 0;
       // Способности по разделам книги; номер строки — для правки и удаления
       const rows = await Promise.all(system.abilities.map(async (a, index) => ({
         ...a, index, enriched: await this.enrich(a.description)

@@ -24,9 +24,9 @@ try {
   sheet.changeTab("skills", "primary"); await wait(400);
   sheet.element.querySelector('[data-group="skills"][data-tab="profession"]')?.click(); await wait(600);
   const pane = sheet.element.querySelector('.pane[data-tab="profession"]');
-  ok(pane?.classList.contains("active") && pane.querySelector(".vp-def-name")?.textContent.trim() === bard.system.definingSkill.name
-    && pane.querySelectorAll(".vp-branch").length === bard.system.branches.length,
-    `подвкладка «Профессия»: определяющий «${pane?.querySelector(".vp-def-name")?.textContent.trim()}», ветвей ${pane?.querySelectorAll(".vp-branch").length}`);
+  ok(pane?.classList.contains("active") && pane.querySelector(".pf-def-name")?.textContent.trim() === bard.system.definingSkill.name
+    && pane.querySelectorAll(".pf-branch").length === bard.system.branches.length,
+    `подвкладка «Профессия»: определяющий «${pane?.querySelector(".pf-def-name")?.textContent.trim()}», ветвей ${pane?.querySelectorAll(".pf-branch").length}`);
 
   stepName("бросок и правка");
   const n0 = game.messages.size;
@@ -63,7 +63,7 @@ try {
   const hs = hero.sheet; await hs.render({ force: true }); await wait(800);
   hs.changeTab("skills", "primary"); await wait(400);
   hs.element.querySelector('[data-group="skills"][data-tab="profession"]')?.click(); await wait(600);
-  ok(hs.element.querySelector('.pane[data-tab="profession"] .vp-def-name')?.textContent.trim() === bard.system.definingSkill.name,
+  ok(hs.element.querySelector('.pane[data-tab="profession"] .pf-def-name')?.textContent.trim() === bard.system.definingSkill.name,
     "у персонажа блок профессии — тот же, что был");
   await hs.close();
 } finally {

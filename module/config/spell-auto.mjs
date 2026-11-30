@@ -41,7 +41,7 @@ export const SPELL_AUTO = {
   "двойственная тьма": { target: { changes: [S("deceit", 2)] } },
   "кровь горы": { target: { immune: ["prone"] },
     note: "Атаки цели нельзя парировать, разрушающий урон ×2 — учитывайте сами." },
-  "храбрость фрейи": { self: { changes: [M("system.fx.hp", 25)] }, target: { changes: [M("system.fx.hp", 25)] },
+  "храбрость фрейи": { self: { changes: [M("system.fx.hp", 25)], immune: ["frightened"] }, target: { changes: [M("system.fx.hp", 25)], immune: ["frightened"] },
     note: "Невосприимчивость к ужасу; вышедший из зоны сохраняет эффект ещё 1d6 раундов." },
   "чемпион реки": { target: { rollMods: { all: 5 } }, note: "Сопротивление всем источникам урона — учитывайте сами." },
   // Регенерация формулой: бросок каждый ход (magic/effects.mjs)

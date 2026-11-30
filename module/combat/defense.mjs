@@ -12,9 +12,9 @@ import { witcherSchools } from "../config/character.mjs";
 import { magicFumble } from "../config/magic.mjs";
 import {
   resolveActor, fallbackDefender, combatantFor, asGM, postCard, defaultMessageMode, armWoundParts, markDone, allowRepeat,
-  isReadyWeapon
+  isReadyWeapon, doneKey
 } from "./common.mjs";
-import { prostheticStrike, equippedProstheses, wearProsthesis, wearLine } from "./prosthetics.mjs";
+import { prostheticStrike, equippedProstheses, wearProsthesis, wearLine, fireProstheses, isFireAttack } from "./prosthetics.mjs";
 import { glyphFlag } from "../crafting/glyphs.mjs";
 
 /** Обстоятельство защиты с учётом глифов защищающегося: «Вращение» снимает штраф «вне конуса зрения» (PLAN 4.179). */
@@ -48,6 +48,11 @@ function defenseItems(actor, attack, defense) {
       for (const p of equippedProstheses(actor)) {
         const rel = prostheticStrike(actor, p.id)?.reliability;
         if (rel?.value > 0) out.push({ id: p.id, label: `${p.name} (протез, Борьба)`, skill: "brawling", item: p, prosthetic: true });
+      }
+    }
+    if (defense === "block" && attack.isRanged && isFireAttack(attack)) {
+      for (const p of fireProstheses(actor)) {
+        out.push({ id: p.id, label: `${p.name} (протез против огня, Борьба)`, skill: "brawling", item: p, prosthetic: true });
       }
     }
   }
@@ -109,6 +114,9 @@ const shownTotal = attack => (attack.hidden ? "?" : attack.roll.total);
 /** Цена Рассеивания: половина Вын, потраченной на рассеиваемое заклинание (не меньше 1). */
 const dispelCost = attack => Math.max(1, Math.floor((attack.spell?.cost ?? 0) / 2));
 
+/** Защиты, которые этот клиент прямо сейчас бросает («атака:цель»): автоматика и Shift-клик не создадут две карточки разом. */
+const rollingDefense = new Set();
+
 /** Есть ли уже карточка защиты этой цели от этой атаки. Поиск по чату, а не отметка: её может не быть без ведущего. */
 function priorDefense(message, defender) {
   const attackId = realAttackId(message);
@@ -128,10 +136,10 @@ function priorDefense(message, defender) {
  * @param {ChatMessage} message — карточка атаки
  * @param {object} target — {tokenUuid, actorUuid, name} или пусто (выделенный токен)
  * @param {string} defense — ключ DEFENSE_TYPES или "none"
- * @param {object} [opts] — {skipDialog, messageMode}; messageMode — когда карточку создаёт клиент ведущего за НИП:
+ * @param {object} [opts] — {skipDialog, messageMode, auto}; messageMode — когда карточку создаёт клиент ведущего за НИП:
  *   режим чата ведущего для неё не годится
  */
-export async function defend(message, target, defense, { skipDialog = false, messageMode } = {}) {
+export async function defend(message, target, defense, { skipDialog = false, messageMode, auto = false } = {}) {
   const attack = message.flags.vedmak?.attack;
   if (!attack) return null;
   const info = target?.tokenUuid || target?.actorUuid ? target : fallbackDefender();
@@ -142,13 +150,22 @@ export async function defend(message, target, defense, { skipDialog = false, mes
   const defender = { actorUuid: actor.uuid, tokenUuid: info.tokenUuid ?? actor.token?.uuid ?? null, name: actor.name, img: info.img ?? actor.img };
   if (attack.spell && !attack.spell.works) return ui.notifications.warn("Магия не сработала — защищаться не от чего.");
   // Одна защита цели от одной атаки: повторная — только ведущим и с подтверждением
-  if (priorDefense(message, defender) && !(await allowRepeat(`${actor.name} уже защищался от этой атаки.`))) return null;
+  const rollKey = `${realAttackId(message)}:${doneKey(defender.tokenUuid ?? defender.actorUuid)}`;
+  const repeated = priorDefense(message, defender);
+  if (auto && (repeated || rollingDefense.has(rollKey))) return null;
+  if (skipDialog && rollingDefense.has(rollKey)) return null;
+  if (repeated && !(await allowRepeat(`${actor.name} уже защищался от этой атаки.`))) return null;
   const mode = messageMode ?? defaultMessageMode();
-  if (defense === "none") return defendAgainstDC(message, attack, actor, defender, { skipDialog, messageMode: mode });
-  if (defense === "auto") return defendAuto(message, attack, actor, defender, { messageMode: mode });
+  if (defense === "none") return defendAgainstDC(message, attack, actor, defender, { skipDialog, messageMode: mode, repeated, rollKey });
+  if (defense === "auto") {
+    if (rollingDefense.has(rollKey)) return null;
+    rollingDefense.add(rollKey);
+    try { return await defendAuto(message, attack, actor, defender, { messageMode: mode }); }
+    finally { rollingDefense.delete(rollKey); }
+  }
   if (defense === "willx3") {
     const dc = actor.system.stats.will.effective * 3;
-    return defendAgainstDC(message, attack, actor, defender, { skipDialog: true, dc, label: `Воля ×3 (${dc})`, messageMode: mode });
+    return defendAgainstDC(message, attack, actor, defender, { skipDialog: true, dc, label: `Воля ×3 (${dc})`, messageMode: mode, repeated, rollKey });
   }
 
   // Ограничения защиты (стр. 164)
@@ -161,6 +178,9 @@ export async function defend(message, target, defense, { skipDialog = false, mes
   if (!skipDialog) {
     cfg = await defenseDialog(actor, attack, cfg, items);
     if (!cfg) return null;
+    // Пока окно было открыто, защиту могла бросить автоматика боя (защита НИП сама) — спросить снова
+    if (!repeated && (priorDefense(message, defender) || rollingDefense.has(rollKey))
+      && !(await allowRepeat(`${actor.name} уже защищался от этой атаки.`))) return null;
     // Итог окна — через те же ограничения: предмет в окне общий для блока и парирования
     check = resolveDefense(actor, attack, cfg.defense);
     if (check.error) return ui.notifications.warn(check.error);
@@ -171,7 +191,13 @@ export async function defend(message, target, defense, { skipDialog = false, mes
       cfg.itemId = items[0]?.id ?? "";
     }
   }
-  return rollDefense(message, attack, actor, defender, cfg, items);
+  if (rollingDefense.has(rollKey)) return null;
+  rollingDefense.add(rollKey);
+  try {
+    return await rollDefense(message, attack, actor, defender, cfg, items);
+  } finally {
+    rollingDefense.delete(rollKey);
+  }
 }
 
 /** Какой навык уходит в защиту выбранного вида (с учётом предмета для блока и парирования). */
@@ -454,7 +480,7 @@ async function postDefense(message, data, actor, { rolls = [], messageMode }) {
 }
 
 /** Беззащитная, дезориентированная или ничего не подозревающая цель: атака против СЛ. */
-async function defendAgainstDC(message, attack, actor, defender, { skipDialog, dc: fixedDc = null, label = "Без защиты", messageMode }) {
+async function defendAgainstDC(message, attack, actor, defender, { skipDialog, dc: fixedDc = null, label = "Без защиты", messageMode, repeated = false, rollKey = null }) {
   let dc = fixedDc ?? (actor.statuses.has("disoriented") || actor.statuses.has("unconscious") ? 10
     : attack.isRanged && !attack.spell ? (RANGE_BANDS[attack.band]?.dc ?? 15) : 10);
   let size = "medium";
@@ -500,14 +526,23 @@ async function defendAgainstDC(message, attack, actor, defender, { skipDialog, d
       rejectClose: false
     });
     if (!res || res === "cancel") return null;
+    // Пока окно было открыто, защиту могла бросить автоматика боя — спросить снова
+    if (!repeated && (priorDefense(message, defender) || (rollKey && rollingDefense.has(rollKey)))
+      && !(await allowRepeat(`${actor.name} уже защищался от этой атаки.`))) return null;
     ({ dc, size } = res);
   }
-  const total = dc + (SIZE_MODS[size]?.mod ?? 0);
-  const margin = attack.roll.total - total;
-  const data = buildOutcome(message, attack, defender, {
-    defense: "none", label, roll: null, total, dc: total, hit: margin > 0, margin, notes: []
-  });
-  return postDefense(message, data, actor, { messageMode });
+  if (rollKey && rollingDefense.has(rollKey)) return null;
+  if (rollKey) rollingDefense.add(rollKey);
+  try {
+    const total = dc + (SIZE_MODS[size]?.mod ?? 0);
+    const margin = attack.roll.total - total;
+    const data = buildOutcome(message, attack, defender, {
+      defense: "none", label, roll: null, total, dc: total, hit: margin > 0, margin, notes: []
+    });
+    return await postDefense(message, data, actor, { messageMode });
+  } finally {
+    if (rollKey) rollingDefense.delete(rollKey);
+  }
 }
 
 /** Магия без защиты: срабатывает, если сотворение не провалено (стр. 168). */

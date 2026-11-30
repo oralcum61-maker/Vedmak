@@ -590,62 +590,6 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     }
 
     context.stats = Object.entries(system.stats).map(([key, s]) => ({ key, ...s, rollable: key !== "luck" }));
-    // Набранное прицеливание — числом на кнопке «Прицелиться»
-    context.aimRounds = aimBonus(actor, null);
-
-    // Навыки по параметрам
-    const groups = skillsByStat();
-    context.skillGroups = SKILL_STATS.map(stat => ({
-      stat,
-      label: STATS[stat].label,
-      abbr: STATS[stat].abbr,
-      value: system.stats[stat].effective,
-      skills: groups[stat]
-        .map(def => ({ ...def, ...system.skills[def.key], key: def.key }))
-        .filter(s => !this.trainedOnly || s.trained || s.profession)
-    }));
-    context.hasSkills = context.skillGroups.some(g => g.skills.length);
-    // Две колонки групп навыков примерно равной высоты: заголовок группы — как две строки
-    context.skillCols = balanceColumns(context.skillGroups.filter(g => g.skills.length), g => g.skills.length + 2)
-      .filter(col => col.length);
-
-    // Предметы по типам
-    const byType = type => actor.itemTypes[type]?.slice().sort((a, b) => a.sort - b.sort) ?? [];
-    context.items = {
-      weapons: byType("weapon"),
-      armor: byType("armor"),
-      gear: byType("gear"),
-      spells: byType("spell")
-    };
-
-    // Вкладка «Снаряжение»: строки оружия и брони символами вместо букв (тип урона, хват, насечки надёжности,
-    // части тела с прочностью) — шаблону остаётся только выводить
-    context.weaponRows = context.items.weapons.map(weaponRow);
-    context.armorRows = context.items.armor.map(armorRow);
-
-    // Снаряжение по категориям книги; пустые категории не показываем
-    const CATS = CONFIG.VEDMAK.GEAR_CATEGORIES ?? {};
-    const line = item => {
-      const out = { id: item.id, name: item.name, img: item.img, system: item.system,
-        total: Math.round((item.system.weight ?? 0) * (item.system.quantity ?? 1) * 10) / 10 };
-      // Протез: Надёжность покрытия (с модификациями на нём); модификация: на каком протезе стоит
-      if (item.system.category === "prosthetic") out.prosRel = prostheticStats(actor, item).reliability;
-      if (item.system.category === "prostheticMod") out.mountedOn = actor.items.get(item.flags?.vedmak?.prosthesis)?.name ?? "";
-      // Ручная пушка: кнопка подрыва, пока модификация надета; оружие в протезе — подписью
-      if (item.system.category === "prostheticMod") {
-        out.handCannon = item.system.equipped && /^ручная пушка$/i.test(item.name.trim());
-        out.mountedWeapon = actor.items.get(item.flags?.vedmak?.weapon)?.name ?? "";
-      }
-      return out;
-    };
-    const known = new Set(Object.keys(CATS));
-    // Места татуировок — подписью ленты на нанесённой («Офир и Зеррикания»)
-    context.tattooPlaces = Object.fromEntries(Object.entries(CONFIG.VEDMAK.TATTOO_LOCATIONS ?? {}).map(([k, l]) => [k, l.label]));
-    context.gearGroups = Object.entries(CATS).map(([key, label]) => ({
-      key, label, items: context.items.gear.filter(i => (i.system.category || "general") === key).map(line)
-    })).concat([{ key: "unknown", label: "Прочее",
-      items: context.items.gear.filter(i => !known.has(i.system.category || "general")).map(line) }])
-      .filter(g => g.items.length);
 
     // Полосы ПЗ, Вын и Токсичности в шапке
     const d = system.derived;
@@ -674,19 +618,6 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           : `Сверх ${tox.max}% — отравление и испытание Стойкости`
       });
     }
-    context.load = {
-      carried: d.carried, enc: d.enc, liftMax: d.liftMax, overload: d.overload,
-      pct: pct(d.carried, d.enc), over: d.carried > d.enc
-    };
-    // Кошелёк по валютам: итог в кронах и вес монет
-    if (system.money) {
-      context.purse = {
-        rows: currencies().map(c => ({ ...c, main: c.key === "crowns", value: system.money[c.key] ?? 0, rateText: formatRate(c.rate) })),
-        crowns: formatRate(toCrowns(system.money)),
-        kg: formatRate(coinWeightKg(system.money)),
-        weightOn: coinWeightEnabled()
-      };
-    }
 
     // Производные — порядок как на листе книги
     context.derived = [
@@ -700,9 +631,127 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       { key: "resolve", value: d.resolve }
     ].map(x => ({ ...DERIVED[x.key], ...x }));
 
-    Object.assign(context, magicContext(actor, context.items.spells));
+    return context;
+  }
 
-    // Бой
+  /** Контекст вкладок собирается лениво — только для реально перерисовываемой части (ускорение открытия листа). */
+  async _preparePartContext(partId, context, options) {
+    context = await super._preparePartContext(partId, context, options);
+    if (context.tabs?.[partId]) context.tab = context.tabs[partId];
+    if (this.#limited) return context;
+    if (partId === "skills") this.#prepareSkillsContext(context);
+    else if (partId === "gear") this.#prepareGearContext(context);
+    else if (partId === "magic") this.#prepareMagicContext(context);
+    else if (partId === "combat") this.#prepareCombatContext(context);
+    else if (partId === "effects") this.#prepareEffectsContext(context);
+    return context;
+  }
+
+  #prepareSkillsContext(context) {
+    const system = this.actor.system;
+    const groups = skillsByStat();
+    context.skillGroups = SKILL_STATS.map(stat => ({
+      stat,
+      label: STATS[stat].label,
+      abbr: STATS[stat].abbr,
+      value: system.stats[stat].effective,
+      skills: groups[stat]
+        .map(def => ({ ...def, ...system.skills[def.key], key: def.key }))
+        .filter(s => !this.trainedOnly || s.trained || s.profession)
+    }));
+    context.hasSkills = context.skillGroups.some(g => g.skills.length);
+    context.skillCols = balanceColumns(context.skillGroups.filter(g => g.skills.length), g => g.skills.length + 2)
+      .filter(col => col.length);
+  }
+
+  #prepareGearContext(context) {
+    const actor = this.actor;
+    const system = actor.system;
+    const d = system.derived;
+    const pct = (v, m) => (m > 0 ? Math.max(0, Math.min(100, Math.round((v / m) * 100))) : 0);
+    const byType = type => actor.itemTypes[type]?.slice().sort((a, b) => a.sort - b.sort) ?? [];
+    context.items = { weapons: byType("weapon"), armor: byType("armor"), gear: byType("gear"), spells: byType("spell") };
+    context.weaponRows = context.items.weapons.map(weaponRow);
+    context.armorRows = context.items.armor.map(armorRow);
+
+    const CATS = CONFIG.VEDMAK.GEAR_CATEGORIES ?? {};
+    const line = item => {
+      const out = { id: item.id, name: item.name, img: item.img, system: item.system,
+        total: Math.round((item.system.weight ?? 0) * (item.system.quantity ?? 1) * 10) / 10 };
+      if (item.system.category === "prosthetic") out.prosRel = prostheticStats(actor, item).reliability;
+      if (item.system.category === "prostheticMod") out.mountedOn = actor.items.get(item.flags?.vedmak?.prosthesis)?.name ?? "";
+      if (item.system.category === "prostheticMod") {
+        out.handCannon = item.system.equipped && /^ручная пушка$/i.test(item.name.trim());
+        out.mountedWeapon = actor.items.get(item.flags?.vedmak?.weapon)?.name ?? "";
+      }
+      return out;
+    };
+    const known = new Set(Object.keys(CATS));
+    context.tattooPlaces = Object.fromEntries(Object.entries(CONFIG.VEDMAK.TATTOO_LOCATIONS ?? {}).map(([k, l]) => [k, l.label]));
+    context.gearGroups = Object.entries(CATS).map(([key, label]) => ({
+      key, label, items: context.items.gear.filter(i => (i.system.category || "general") === key).map(line)
+    })).concat([{ key: "unknown", label: "Прочее",
+      items: context.items.gear.filter(i => !known.has(i.system.category || "general")).map(line) }])
+      .filter(g => g.items.length);
+
+    context.load = {
+      carried: d.carried, enc: d.enc, liftMax: d.liftMax, overload: d.overload,
+      pct: pct(d.carried, d.enc), over: d.carried > d.enc
+    };
+    if (system.money) {
+      context.purse = {
+        rows: currencies().map(c => ({ ...c, main: c.key === "crowns", value: system.money[c.key] ?? 0, rateText: formatRate(c.rate) })),
+        crowns: formatRate(toCrowns(system.money)),
+        kg: formatRate(coinWeightKg(system.money)),
+        weightOn: coinWeightEnabled()
+      };
+    }
+  }
+
+  #prepareMagicContext(context) {
+    const spells = this.actor.itemTypes.spell?.slice().sort((a, b) => a.sort - b.sort) ?? [];
+    Object.assign(context, magicContext(this.actor, spells));
+  }
+
+  #prepareEffectsContext(context) {
+    const actor = this.actor;
+    const system = actor.system;
+    const locTable = system.derived.bodyType === "monster" ? LOCATIONS_MONSTER : LOCATIONS_HUMANOID;
+    context.critWounds = (actor.itemTypes.critWound ?? []).map(item => {
+      const cfg = item.system.config;
+      const level = CRIT_LEVELS[item.system.level];
+      return {
+        id: item.id, name: item.name, img: item.img, state: item.system.state,
+        levelKey: item.system.level, levelLabel: level?.label ?? "",
+        locationLabel: (LOCATIONS_HUMANOID[item.system.location] ?? LOCATIONS_MONSTER[item.system.location])?.label ?? "",
+        text: item.system.current.text, teeth: item.system.teeth, healingDays: item.system.healingDays,
+        states: Object.entries(CRIT_STATES).map(([key, label]) => ({ key, label, selected: key === item.system.state })),
+        hint: level ? `Стабилизация: Первая помощь СЛ ${level.stabilizeDC}. Лечение: Лечащее прикосновение СЛ ${level.treatDC} (${level.treatRounds} раунда) или ${level.magicCount} заклинаний СЛ ${level.magicDC}.` : "",
+        unknown: !cfg
+      };
+    });
+    context.statusList = STATUS_EFFECTS.map(s => {
+      const hint = STATUS_HINTS[s.id] ?? s.name;
+      return {
+        id: s.id, name: s.name, img: s.img, active: actor.statuses.has(s.id), hint,
+        cost: hint.split(". ")[0].replace(/\.$/, "")
+      };
+    });
+    context.activeStatuses = context.statusList.filter(s => s.active);
+    context.locTable = locTable;
+    context.effects = [...actor.allApplicableEffects()].map(e => ({
+      id: e.id, uuid: e.uuid, name: e.name, img: e.img, disabled: e.disabled,
+      source: e.parent === actor ? "" : e.parent?.name, parentId: e.parent === actor ? "" : e.parent?.id,
+      changes: describeChanges(e.system?.changes),
+      duration: e.flags?.vedmak?.timed?.rounds ? `${e.flags.vedmak.timed.rounds} р.` : (e.isTemporary ? e.duration.label : ""),
+      expired: e.isTemporary && !e.active && !e.disabled
+    }));
+  }
+
+  #prepareCombatContext(context) {
+    const actor = this.actor;
+    const system = actor.system;
+    context.aimRounds = aimBonus(actor, null);
     context.attacks = attackSources(actor).map(src => {
       const skill = system.skills[src.skill];
       const rel = src.item?.system.reliability ?? src.reliability;
@@ -713,12 +762,10 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         damage: w.punch !== undefined ? `${w.punch} / ${w.kick}` : tidyDamage(w.damage),
         damageLabel: w.punch !== undefined ? "рука / нога" : "урон",
         damageLong: w.punch !== undefined || String(w.damage ?? "").length > 9,
-        // Естественное оружие (когти, клыки) не надевают — оно готово всегда
         equipped: src.item ? !!src.item.system.equipped || src.item.system.category === "natural" : true,
         reliability: rel, relPct: rel?.max ? Math.round((rel.value / rel.max) * 100) : 0,
         isRanged: src.isRanged,
         range: src.isRanged ? w.range : null,
-        // Чем примечательно оружие: масло, серебро, свойства — одной строкой под названием
         oil: w.oil ? `масло: ${w.oil.target || w.oil.name}` : "",
         silver: w.silverDamage ? `серебро ${w.silverDamage}` : "",
         traits: (w.effects ?? []).map(e => {
@@ -739,7 +786,6 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       key, label: SKILLS[key].label, base: system.skills[key].base, about: DEFENSE_ABOUT[key] ?? ""
     }));
     const armorLocs = Object.entries(system.derived.armor ?? {}).map(([key, loc]) => ({ key, ...loc }));
-    // Шкала общая для всех частей: сразу видно, где в защите дыра
     const spScale = Math.max(10, ...armorLocs.map(l => l.sp || 0));
     context.armorLocations = armorLocs.map(loc => ({
       ...loc,
@@ -748,7 +794,6 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       layerNames: loc.layers.map(l => `${l.name} ${l.value}/${l.max}`).join(", "),
       resistLabels: loc.resist.map(k => CONFIG.VEDMAK.DAMAGE_TYPES[k]?.label ?? k).join(", ")
     }));
-    // Доспешный манекен (гуманоид): части тела значками, слева — правая сторона тела, справа — левая и туловище
     const byKey = Object.fromEntries(context.armorLocations.map(l => [l.key, l]));
     if (["head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"].every(k => byKey[k])) {
       const state = k => (byKey[k].sp > 0 ? "ok" : "dim");
@@ -766,54 +811,11 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       reliability: `${i.system.reliability.value}/${i.system.reliability.max}`,
       relValue: i.system.reliability.value, relMax: i.system.reliability.max
     }));
-    const locTable = system.derived.bodyType === "monster" ? LOCATIONS_MONSTER : LOCATIONS_HUMANOID;
-    context.critWounds = (actor.itemTypes.critWound ?? []).map(item => {
-      const cfg = item.system.config;
-      const level = CRIT_LEVELS[item.system.level];
-      return {
-        id: item.id, name: item.name, img: item.img, state: item.system.state,
-        levelKey: item.system.level, levelLabel: level?.label ?? "",
-        locationLabel: (LOCATIONS_HUMANOID[item.system.location] ?? LOCATIONS_MONSTER[item.system.location])?.label ?? "",
-        text: item.system.current.text, teeth: item.system.teeth, healingDays: item.system.healingDays,
-        states: Object.entries(CRIT_STATES).map(([key, label]) => ({ key, label, selected: key === item.system.state })),
-        hint: level ? `Стабилизация: Первая помощь СЛ ${level.stabilizeDC}. Лечение: Лечащее прикосновение СЛ ${level.treatDC} (${level.treatRounds} раунда) или ${level.magicCount} заклинаний СЛ ${level.magicDC}.` : "",
-        unknown: !cfg
-      };
-    });
-    context.statusList = STATUS_EFFECTS.map(s => {
-      const hint = STATUS_HINTS[s.id] ?? s.name;
-      return {
-        id: s.id, name: s.name, img: s.img, active: actor.statuses.has(s.id), hint,
-        // Чем состояние обходится — первая фраза подсказки, чтобы цена была видна без наведения
-        cost: hint.split(". ")[0].replace(/\.$/, "")
-      };
-    });
-    context.activeStatuses = context.statusList.filter(s => s.active);
-    context.locTable = locTable;
     context.adrenalineRule = worldSetting("adrenaline", false) && actor.type === "character";
-
-    // Эффекты
-    context.effects = [...actor.allApplicableEffects()].map(e => ({
-      id: e.id, uuid: e.uuid, name: e.name, img: e.img, disabled: e.disabled,
-      source: e.parent === actor ? "" : e.parent?.name, parentId: e.parent === actor ? "" : e.parent?.id,
-      changes: describeChanges(e.system?.changes),
-      duration: e.flags?.vedmak?.timed?.rounds ? `${e.flags.vedmak.timed.rounds} р.` : (e.isTemporary ? e.duration.label : ""),
-      expired: e.isTemporary && !e.active && !e.disabled
-    }));
-
-    // Словесная дуэль (стр. 176–177) — у персонажа и чудовища. Необязательное правило: без неё «Бой» —
-    // только обычный бой. Решительность — (Воля + Инт) / 2 × 5 у любого актора
+    this.#prepareEffectsContext(context);
     context.showSocialCombat = worldSetting("verbalDuel", true);
     if (context.showSocialCombat) context.verbal = verbalContext(actor);
     if (this.constructor.TABS?.combat) context.combatTabs = this._prepareTabs("combat");
-
-    return context;
-  }
-
-  async _preparePartContext(partId, context, options) {
-    context = await super._preparePartContext(partId, context, options);
-    if (context.tabs?.[partId]) context.tab = context.tabs[partId];
-    return context;
   }
 
   /** Обогатить HTML-поле для просмотра в редакторе. */
@@ -858,6 +860,20 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       input.addEventListener("change", event => event.stopPropagation());
     }
     this.#applySkillFind();
+    // Сворачиваемые блоки (особенности расы в «Дневнике», сопротивления чудовища): запоминаем выбор в браузере
+    for (const det of this.element.querySelectorAll("details[data-fold-key]")) {
+      const key = `vedmak.fold.${det.dataset.foldKey}`;
+      try {
+        const saved = localStorage.getItem(key);
+        if (saved === "0") det.open = false;
+        else if (saved === "1") det.open = true;
+      } catch { /* хранилище недоступно */ }
+      if (det.dataset.foldBound) continue;
+      det.dataset.foldBound = "1";
+      det.addEventListener("toggle", () => {
+        try { localStorage.setItem(key, det.open ? "1" : "0"); } catch {}
+      });
+    }
     // Устаревшие скрытые вкладки держат прежние значения, а форма листа отправляется целиком: их поля ушли бы
     // вместе с правкой на открытой вкладке и откатили бы чужие изменения (кроны от ведущего, навыки из мастера).
     // Отключённые поля в форму не попадают; вкладку перерисует changeTab, когда её откроют.

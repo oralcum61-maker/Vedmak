@@ -413,8 +413,8 @@
       {{/if}}
       <div class="magic-grid">
         {{#each g.items}}
-        <div class="magic-pick{{#if checked}} on{{/if}}" data-name="{{search}}" data-book="{{book}}" data-branch="{{branch}}" data-element="{{element}}">
-          <label class="mp-main"{{#if about}} data-tooltip="{{about}}"{{/if}}>
+        <div class="magic-pick{{#if checked}} on{{/if}}" data-name="{{search}}" data-book="{{book}}" data-branch="{{branch}}" data-element="{{element}}"{{#if about}} data-tooltip="{{about}}"{{/if}}>
+          <label class="mp-main">
             <input type="checkbox" data-field="magic" data-uuid="{{uuid}}" {{checked checked}} {{#if g.auto}}disabled{{/if}}>
             <img src="{{img}}" alt="" loading="lazy">
             <span class="mp-name">{{name}}</span>

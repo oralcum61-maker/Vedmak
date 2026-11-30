@@ -31,12 +31,17 @@ ok(!v.statuses.has("dead") && r.lines.some(l => /не убивает/.test(l)), 
 
 stepName("регенерация ранений вне боя");
 ok(!IM.critRegenKind(v), "регенерация не открыта — ранения не лечатся");
+await v.update({ "system.blood.value": 100 });
 await v.system.race.update({ "system.powers": v.system.race.system.toObject().powers.map(p => p.key === "critHealing" ? { ...p, value: 1 } : p) });
-ok(IM.critRegenKind(v) === "pc", "«Вампирская регенерация» открыта");
-await addWound(v, "brokenRibs"); await wait(1200);
-ok(!wounds(v).length, `вне боя ранения исцеляются сразу (осталось ${wounds(v).length})`);
+ok(IM.critRegenKind(v) === "pc", "«Регенерация критических ранений» открыта (ступень 1)");
+await addWound(v, "brokenRibs"); await wait(800);
+ok(wounds(v).length >= 2, `ступень 1 не лечит среднее и смертельное ранения (осталось ${wounds(v).length})`);
+await v.system.race.update({ "system.powers": v.system.race.system.toObject().powers.map(p => p.key === "critHealing" ? { ...p, value: 4 } : p) });
+await addWound(v, "sprainedArm"); await wait(1200);
+ok(!wounds(v).length, `вне боя со ступенью 4 и запасом ОК ранения исцеляются сразу (осталось ${wounds(v).length})`);
 
 stepName("регенерация ранений в бою");
+await v.update({ "system.blood.value": 100 });
 const combat = await Combat.create({ scene: canvas.scene.id, active: true });
 await combat.createEmbeddedDocuments("Combatant", [{ tokenId: tok.id, sceneId: canvas.scene.id, actorId: v.id }]);
 await combat.startCombat(); await wait(1500);

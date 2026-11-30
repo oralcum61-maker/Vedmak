@@ -58,8 +58,23 @@ export const STATUS_HINTS = {
   withdrawal: "Зависимость без дозы: −5 ко всем действиям, не связанным с получением объекта зависимости.",
   flying: "В воздухе: сбивает урон одной атакой больше порога из «Полёта» (у птиц — любой) или дезориентация — падает и сбит с ног.",
   incorporeal: "Бесплотен: оружие и физические эффекты не действуют, магия — как обычно. Круг Ирдена и облако лунной пыли делают материальным.",
-  frightened: "Напуган: не может добровольно приблизиться к источнику страха, −3 к атакам против него; атаковать его в ближнем бою — только после проверки Храбрости."
+  frightened: "Напуган (ужас): не может добровольно приблизиться к источнику страха, −3 к атакам против него; в начале хода — проверка Храбрости для снятия (или окончание длительности)."
 };
+
+/** Активный эффект страха на акторе. */
+export function fearEffect(actor) {
+  return actor?.effects?.find(e => e.active && e.statuses?.has("frightened")) ?? null;
+}
+
+/** Напуган ли актор этой целью (или вообще, если источник страха не записан). */
+export function isFrightenedOf(actor, target = null) {
+  const fear = fearEffect(actor);
+  if (!fear) return false;
+  const source = fear.getFlag("vedmak", "fearSource");
+  if (!source) return true;
+  if (!target) return false;
+  return source === target.uuid || source === target.token?.uuid || source === target.baseActor?.uuid;
+}
 
 export function registerStatusEffects() {
   CONFIG.statusEffects.length = 0;

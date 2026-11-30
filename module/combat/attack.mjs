@@ -10,7 +10,7 @@ import {
 import { performCheck } from "../dice/check.mjs";
 import { bindDialog, commonFields, foldState, readCommon } from "../dice/dialog-ui.mjs";
 import { renderTemplate, tidyDamage } from "../util.mjs";
-import { statusRollMods } from "./statuses.mjs";
+import { statusRollMods, isFrightenedOf } from "./statuses.mjs";
 import { weatherAttackParts } from "../calendar/calendar.mjs";
 import { inTrueForm } from "../character/true-form.mjs";
 import { prostheticStrike, equippedProstheses, weaponMount } from "./prosthetics.mjs";
@@ -218,6 +218,9 @@ export async function attack(actor, source, opts = {}) {
   const aimed = aimBonus(actor, targets[0]?.tokenUuid ?? null);
   const situations = [...(opts.situations ?? [])];
   if (aimed && !situations.some(k => /^aim\d$/.test(k))) situations.push(`aim${aimed}`);
+  // «Страх»: −3 к атакам против источника страха (или всех целей, если источник не указан) — работает и при skipDialog
+  const firstTarget = resolveActor(targets[0]?.tokenUuid ?? targets[0]?.actorUuid);
+  if (isFrightenedOf(actor, firstTarget) && !situations.includes("frightened")) situations.push("frightened");
   let cfg = {
     attackType: opts.attackType ?? src.defaultType, aim: opts.aim ?? "", band: opts.band,
     chargeMeters: opts.chargeMeters ?? 0, gallop: !!opts.gallop, weight: opts.weight ?? "light",
@@ -302,12 +305,8 @@ async function attackDialog(actor, src, targets, cfg, suggested) {
   const autoSituations = new Set(cfg.situations);
   if (target?.statuses.has("immobilized")) autoSituations.add("immobilized");
   if (!src.isRanged && target?.statuses.has("activeDodge")) autoSituations.add("activeDodge");
-  // Напуганный атакует источник страха с −3; источник неизвестен (наложен вручную) — тоже отмечаем, снять можно
-  const fear = actor.effects.find(e => e.active && e.statuses?.has("frightened"));
-  if (fear && target) {
-    const source = fear.getFlag("vedmak", "fearSource");
-    if (!source || source === target.uuid) autoSituations.add("frightened");
-  }
+  // «Страх» уже добавлен в cfg.situations в attack() — здесь страхуемся на случай прямого вызова
+  if (isFrightenedOf(actor, target)) autoSituations.add("frightened");
 
   const school = schoolOf(actor);
   const types = Object.entries(src.types).map(([key, t]) => {

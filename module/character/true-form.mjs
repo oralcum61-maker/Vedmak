@@ -10,6 +10,7 @@ import { postCard, inCombat, roundsAsTime } from "../util.mjs";
 import { itemsForLabel } from "./wizard.mjs";
 import { asGM, registerGMHandler, userOwnsAny, resolveActor } from "../combat/common.mjs";
 import { applyStatus } from "../combat/damage.mjs";
+import { immuneStatuses } from "../crafting/alchemy-triggers.mjs";
 
 const FLAG = "trueForm";
 const SYS = "vedmak";
@@ -287,25 +288,27 @@ async function fearChecks(actor, tier) {
     if (power > total) { scared.push({ uuid: t.uuid, rounds: 2 }); rows.push(`<li>${foundry.utils.escapeHTML(t.name)}: ${total} — <b>страх</b></li>`); }
     else rows.push(`<li>${foundry.utils.escapeHTML(t.name)}: ${total} — устоял</li>`);
   }
-  if (scared.length) await asGM("trueFormFear", { vampireUuid: actor.uuid, targets: scared });
+  if (scared.length) await asGM("trueFormFear", { vampireUuid: actor.uuid, targets: scared, dc: power });
   return { html: `<p><b>Страх формы:</b> ${power} (Воля ${will} + Запугивание ${intim} + d10 ${own.total} + 3${tier.fearBonus ? " + 2" : ""}) против Воли + Храбрости + d10.</p><ul>${rows.join("")}</ul>`
     + "<p class=\"hint\">Провал: до конца следующего раунда −3 к атакам против вампира и нельзя добровольно к нему приблизиться. Низшие вампиры и животные отступают или замирают.</p>", rolls };
 }
 
-registerGMHandler("trueFormFear", async ({ vampireUuid, targets }, userId) => {
+registerGMHandler("trueFormFear", async ({ vampireUuid, targets, dc }, userId) => {
   const vampire = resolveActor(vampireUuid);
   const form = vampire && trueFormEffect(vampire);
   if (!form || !userOwnsAny(userId, vampire)) return;
   // Страх — один раз на превращение: повторный запрос (из консоли) больше никого не пугает
   if (form.getFlag(SYS, "fearApplied")) return console.warn(`vedmak | повторный страх Истинной формы от ${game.users.get(userId)?.name ?? userId}`);
   await form.setFlag(SYS, "fearApplied", true);
+  const safeDc = Number.isFinite(Number(dc)) ? Math.max(10, Math.min(40, Math.round(Number(dc)))) : 15;
   for (const { uuid } of (Array.isArray(targets) ? targets : []).slice(0, 30)) {
     const t = resolveActor(uuid);
     if (!t || t === vampire || !["character", "monster"].includes(t.type)) continue;
+    if (immuneStatuses(t).has("frightened")) continue;
     await applyStatus(t, "frightened", 2);
-    // Источник страха — для −3 к атакам против него (attack.mjs)
+    // Источник страха и СЛ Храбрости — для −3 к атакам против него (attack.mjs) и проверки в начале хода (combat.mjs)
     const fear = t.effects.find(e => e.statuses?.has("frightened"));
-    if (fear) await fear.setFlag(SYS, "fearSource", vampire.uuid);
+    if (fear) await fear.update({ [`flags.${SYS}.fearSource`]: vampire.uuid, [`flags.${SYS}.fearDc`]: safeDc });
   }
 });
 

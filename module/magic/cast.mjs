@@ -12,7 +12,7 @@ import { statusRollMods } from "../combat/statuses.mjs";
 import { currentTargets, actorToken, combatantFor, postCard, targetInfo, resolveActor, asGM, registerGMHandler, userOwnsAny } from "../combat/common.mjs";
 import { parseArea, parseZoneDuration, zonesAvailable, placeZone, createZone, zoneTokens, removeZones, zonesOf, pointInZone, ZONE_COLORS } from "../combat/zones.mjs";
 import { spellAuto, spellAutomation } from "../config/spell-auto.mjs";
-import { buffDuration, buffData, applyBuff, buffLine } from "./buffs.mjs";
+import { buffDuration, buffData, applyBuff, buffLine, allyChoices, allyTarget } from "./buffs.mjs";
 import { spellGlyph } from "../crafting/glyphs.mjs";
 
 /** Сколько Энергии уже израсходовано в текущем раунде боя. */
@@ -122,8 +122,12 @@ export async function castSpell(actor, item, opts = {}) {
   if (!opts.skipDialog) {
     cfg = await castDialog(actor, item, cfg, targets);
     if (!cfg) return null;
-    // Союзники, выбранные в окне, — цели вместо выделенных токенов
-    if (cfg.allies?.length) targets = cfg.allies.map(allyTarget).filter(Boolean);
+    // Союзники, выбранные в окне, заменяют свою часть списка целей (чужие/вражеские цели сохраняются)
+    if (cfg.hasAllyPicker) {
+      const pool = new Set([...(cfg.allyPool ?? []), ...(cfg.allyActorPool ?? [])]);
+      const nonAllies = targets.filter(t => !pool.has(t.tokenUuid) && !pool.has(t.actorUuid));
+      targets = [...nonAllies, ...(cfg.allies ?? []).map(allyTarget).filter(Boolean)];
+    }
   }
 
   // Зоны этого же поддерживаемого заклинания от прошлого сотворения: запоминаем до постановки новой
@@ -254,26 +258,6 @@ export function costNote(a, cost) {
   return bits.join(" · ");
 }
 
-/**
- * Союзники для баффа без выделенных целей (PLAN 4.100): дружественные токены сцены без заклинателя;
- * сцены нет — персонажи игроков. {uuid, name, img}; токен — по токену, иначе по актору.
- */
-function allyChoices(actor) {
-  const own = actorToken(actor);
-  const tokens = (canvas?.scene?.tokens ?? []).filter(t => t.actor && t.object !== own && t.actor !== actor
-    && t.disposition === CONST.TOKEN_DISPOSITIONS.FRIENDLY && !t.hidden);
-  if (tokens.length) return tokens.map(t => ({ uuid: t.uuid, name: t.name, img: t.texture?.src ?? t.actor.img }));
-  return game.actors.filter(a => a.type === "character" && a.hasPlayerOwner && a !== actor).map(a => ({ uuid: a.uuid, name: a.name, img: a.img }));
-}
-
-/** Цель из выбора союзника: токен или актор без токена. */
-function allyTarget(uuid) {
-  const doc = fromUuidSync(uuid);
-  if (!doc) return null;
-  if (doc.documentName === "Token") return targetInfo(doc);
-  return { tokenUuid: null, actorUuid: doc.uuid, name: doc.name, img: doc.img };
-}
-
 async function castDialog(actor, item, cfg, targets) {
   const s = item.system;
   const d = actor.system.derived;
@@ -294,11 +278,14 @@ async function castDialog(actor, item, cfg, targets) {
   const glyphName = spellGlyph(actor, s);
   const glyph = glyphName ? { name: glyphName, damage: !!auto.damage, pick: auto.damage ? cfg.glyph : "dc" } : null;
 
-  // Бафф или лечение на другого, а цели не выделены — союзники жетонами прямо в окне
+  // Бафф или лечение на союзника: компактный список видимых непавших союзников прямо в окне,
+  // уже выделенные/targeted предвыбраны. Скрытые ведущим токены игрокам не показываются.
   const helpful = !!(spellAuto(item.name)?.target || auto.regen?.hp);
-  const allies = !targets.length && helpful && targetingFor(s.range) === "direct" ? allyChoices(actor) : [];
+  const allies = helpful && targetingFor(s.range) === "direct" ? allyChoices(actor, targets) : [];
+  const allyIds = new Set(allies.flatMap(x => [x.uuid, x.actorUuid].filter(Boolean)));
+  const shownTargets = allies.length ? targets.filter(t => !allyIds.has(t.tokenUuid) && !allyIds.has(t.actorUuid)) : targets;
   const content = await renderTemplate("systems/vedmak/templates/dialog/cast.hbs", {
-    item, s, cfg, targets, allies, glyph,
+    item, s, cfg, targets: shownTargets, allies, glyph,
     head: {
       title: item.name, img: item.img, base, baseHint: vb ? (vb.will ? `Воля + ${vb.name}` : `${vb.name} (уровень навыка роли)`) : `Воля + ${SKILLS[skillKey].label}`,
       subtitle: [CONFIG.VEDMAK.MAGIC_KINDS[s.kind], vb ? CONFIG.VEDMAK.MAGIC_BRANCHES[s.branch] : "", levelLabel(s.kind, s.level),
@@ -320,38 +307,64 @@ async function castDialog(actor, item, cfg, targets) {
     ...commonFields({ luckMax: actor.system.luck?.value ?? 0, mod: cfg.mod, damage, damageMod: cfg.damageMod })
   });
 
+  const allyByUuid = new Map(allies.map(x => [x.uuid, x]));
   const result = await foundry.applications.api.DialogV2.wait({
     window: { title: `${CONFIG.VEDMAK.MAGIC_KINDS[s.kind]}: ${item.name}` },
     classes: ["vedmak", "vedmak-dialog", "check-dialog", "cast-dialog"],
     position: { width: 520 },
     content,
-    render: (event, dialog) => bindDialog(dialog, { extra: form => {
-      const f = form.elements;
-      const cost = s.variableCost ? Math.max(1, Number(f.cost?.value) || 1) : s.staCost;
-      const focus = f.useFocus?.checked ? d.focus : 0;
-      const paid = focus && cost ? Math.max(1, cost - focus) : cost;
-      const vigor = Math.max(0, d.vigor + (f.placeOfPower?.checked ? 5 : 0) - (Number(f.dimeritium?.value) || 0));
-      const spent = used + paid;
-      const over = Math.max(0, spent - vigor);
-      const scale = Math.max(vigor, spent) || 1;
-
-      const box = dialog.element.querySelector("[data-energy]");
-      if (box) {
-        box.querySelector("[data-energy-text]").textContent =
-          `${spent} из ${vigor}${over ? ` — перегрузка на ${over}` : ""} · Вын: ${paid} (есть ${actor.system.sta.value})`;
-        box.querySelector("[data-energy-fill]").style.width = `${Math.min(spent, vigor) / scale * 100}%`;
-        box.querySelector("[data-energy-over]").style.width = `${over / scale * 100}%`;
-        const warn = box.querySelector("[data-energy-warn]");
-        warn.textContent = over ? `−${over * 5} ПЗ и стихийный откат за перебор`
-          : actor.system.sta.value < paid ? `Не хватает Вын: нужно ${paid}` : "";
-        box.classList.toggle("is-over", !!over || actor.system.sta.value < paid);
+    render: (event, dialog) => {
+      // Портреты и предвыбор уже выделенных союзников (без правки общего шаблона cast.hbs)
+      if (allies.length) {
+        const inputs = [...dialog.element.querySelectorAll('input[name="ally"]')];
+        const row = inputs[0]?.closest(".opt-row");
+        row?.classList.add("vd-ally-list");
+        const dim = row?.closest(".dlg-group")?.querySelector(".dlg-label .dim");
+        if (dim && allies.some(x => x.checked)) dim.textContent = "· союзники на сцене (выделенные отмечены)";
+        for (const input of inputs) {
+          const info = allyByUuid.get(input.value);
+          if (!info) continue;
+          input.checked = !!info.checked;
+          const label = input.closest("label.chip");
+          label?.classList.add("vd-ally-chip");
+          const span = label?.querySelector("span");
+          if (span && info.img && !span.querySelector("img.vd-ally-img")) {
+            const img = document.createElement("img");
+            img.className = "vd-ally-img";
+            img.src = info.img;
+            img.alt = "";
+            span.prepend(img);
+          }
+        }
       }
-      const value = dialog.element.querySelector("[data-cost-value]");
-      if (value) value.textContent = String(cost);
-      const note = dialog.element.querySelector("[data-cost-note]");
-      const picked = form.querySelector(`[name="cost"]:checked`);
-      if (note && picked) note.textContent = picked.dataset.note ?? "";
-    } }),
+      bindDialog(dialog, { extra: form => {
+        const f = form.elements;
+        const cost = s.variableCost ? Math.max(1, Number(f.cost?.value) || 1) : s.staCost;
+        const focus = f.useFocus?.checked ? d.focus : 0;
+        const paid = focus && cost ? Math.max(1, cost - focus) : cost;
+        const vigor = Math.max(0, d.vigor + (f.placeOfPower?.checked ? 5 : 0) - (Number(f.dimeritium?.value) || 0));
+        const spent = used + paid;
+        const over = Math.max(0, spent - vigor);
+        const scale = Math.max(vigor, spent) || 1;
+
+        const box = dialog.element.querySelector("[data-energy]");
+        if (box) {
+          box.querySelector("[data-energy-text]").textContent =
+            `${spent} из ${vigor}${over ? ` — перегрузка на ${over}` : ""} · Вын: ${paid} (есть ${actor.system.sta.value})`;
+          box.querySelector("[data-energy-fill]").style.width = `${Math.min(spent, vigor) / scale * 100}%`;
+          box.querySelector("[data-energy-over]").style.width = `${over / scale * 100}%`;
+          const warn = box.querySelector("[data-energy-warn]");
+          warn.textContent = over ? `−${over * 5} ПЗ и стихийный откат за перебор`
+            : actor.system.sta.value < paid ? `Не хватает Вын: нужно ${paid}` : "";
+          box.classList.toggle("is-over", !!over || actor.system.sta.value < paid);
+        }
+        const value = dialog.element.querySelector("[data-cost-value]");
+        if (value) value.textContent = String(cost);
+        const note = dialog.element.querySelector("[data-cost-note]");
+        const picked = form.querySelector(`[name="cost"]:checked`);
+        if (note && picked) note.textContent = picked.dataset.note ?? "";
+      } });
+    },
     buttons: [{
       action: "cast", label: s.kind === "ritual" ? "Провести" : s.kind === "hex" ? "Навести" : "Сотворить",
       default: true,
@@ -367,7 +380,10 @@ async function castDialog(actor, item, cfg, targets) {
           dc: f.dc?.value ?? cfg.dc,
           helpers: Math.max(0, Math.min(4, Number(f.helpers?.value) || 0)),
           glyph: button.form.querySelector('[name="glyph"]:checked')?.value ?? cfg.glyph,
-          allies: [...button.form.querySelectorAll('[name="ally"]:checked')].map(i => i.value)
+          allies: [...button.form.querySelectorAll('[name="ally"]:checked')].map(i => i.value),
+          allyPool: allies.map(x => x.uuid),
+          allyActorPool: allies.map(x => x.actorUuid),
+          hasAllyPicker: allies.length > 0
         };
       }
     }, { action: "cancel", label: "Отмена" }],

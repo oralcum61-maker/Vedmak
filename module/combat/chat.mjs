@@ -2,8 +2,8 @@
 
 import { defend } from "./defense.mjs";
 import { repeatAttack } from "./attack.mjs";
-import { damageFromDefense, requestApplyDamage, explodeAmmo } from "./damage.mjs";
-import { rollStunSave, deathSaveDialog } from "./saves.mjs";
+import { damageFromDefense, requestApplyDamage, explodeAmmo, hitStatusDone, damageQuotaUsed, defenseDamageApplied } from "./damage.mjs";
+import { rollStunSave, deathSaveDialog, rollFearSave } from "./saves.mjs";
 import { resolveActor, asGM, doneKey, sourceOfResult } from "./common.mjs";
 import { requestSpellEffects, ritualFocus } from "../magic/effects.mjs";
 import { stubbornReroll } from "../character/stubborn.mjs";
@@ -36,6 +36,7 @@ const ACTIONS = {
   async applyHitStatus(message) {
     const def = message.flags.vedmak?.defense;
     if (!def?.hit || !def.attack.hitStatus) return;
+    if (hitStatusDone(message)) return ui.notifications.info("Состояние от приёма уже наложено.");
     const attacker = resolveActor(def.attack.attacker.tokenUuid) ?? resolveActor(def.attack.attacker.actorUuid);
     if (!game.user.isGM && !attacker?.isOwner) return ui.notifications.warn("Применить эффект может атакующий или ведущий.");
     // messageId — карточка защиты: по ней ведущий проверяет, что просит атакующий, а цель — из этой карточки
@@ -54,6 +55,12 @@ const ACTIONS = {
     const actor = actorFrom(button);
     if (!actor) return;
     return deathSaveDialog(actor);
+  },
+
+  async fearSave(message, button, event) {
+    const actor = actorFrom(button);
+    if (!actor) return;
+    return rollFearSave(actor, { reason: button.dataset.reason ?? "", skipDialog: event.shiftKey });
   },
 
   // Удар двимеритовым протезом (prosthetics.mjs): касание двимерита у цели, бросает её владелец
@@ -87,7 +94,8 @@ function actorFrom(button) {
 
 /**
  * Погасить кнопки уже сделанного броска: защиты цели, по которой защита брошена, и урона после броска урона.
- * Ведущему кнопка остаётся (повтор с подтверждением), но приглушена.
+ * Ведущему кнопка броска остаётся (повтор с подтверждением), но приглушена. Кнопки применения (эффекты, статус от
+ * приёма, урон, исход дуэли) после применения гаснут у всех и подписываются: второй щелчок ударил бы ещё раз.
  */
 function markDoneButtons(message, html) {
   const flags = message.flags.vedmak;
@@ -95,6 +103,13 @@ function markDoneButtons(message, html) {
     button.dataset.tooltip = tooltip;
     if (game.user.isGM) button.style.opacity = "0.5";
     else button.disabled = true;
+  };
+  const applied = (button, caption) => {
+    button.dataset.tooltip = caption;
+    button.dataset.done = "1";
+    button.disabled = true;
+    button.classList.add("vd-applied");
+    button.textContent = `✓ ${caption}`;
   };
   if (flags?.fumbleApplied) {
     for (const button of html.querySelectorAll("[data-vedmak='applyFumble']")) done(button, "Последствия уже применены");
@@ -107,7 +122,30 @@ function markDoneButtons(message, html) {
     }
   }
   if (flags?.damaged && game.messages.has(flags.damaged)) {
-    for (const b of html.querySelectorAll('[data-vedmak="damage"]')) done(b, "Урон уже брошен");
+    const dmgApplied = !!game.messages.get(flags.damaged)?.flags.vedmak?.damage?.applied || defenseDamageApplied(message);
+    for (const b of html.querySelectorAll('[data-vedmak="damage"]')) {
+      done(b, dmgApplied ? "Урон уже применён" : "Урон уже брошен");
+      b.textContent = dmgApplied ? "✓ Урон применён" : "✓ Урон брошен";
+    }
+  }
+  if (flags?.defense?.effectsApplied) {
+    for (const b of html.querySelectorAll('[data-vedmak="applySpellEffects"]')) applied(b, "Эффекты применены");
+  }
+  if (hitStatusDone(message)) {
+    for (const b of html.querySelectorAll('[data-vedmak="applyHitStatus"]')) applied(b, `${b.textContent.trim()}: применено`);
+  }
+  // Подстраховка к шаблону: применённая карточка урона кнопку «Применить» уже не рисует; дубль по той же защите
+  // приглушаем (ведущему — с подтверждением, игроку — закрыта)
+  if (flags?.damage?.applied) {
+    for (const b of html.querySelectorAll('[data-vedmak="applyDamage"]')) applied(b, "Урон применён");
+  } else if (flags?.damage && damageQuotaUsed(message)) {
+    for (const b of html.querySelectorAll('[data-vedmak="applyDamage"]')) {
+      done(b, "Урон по этой атаке уже применён другой карточкой");
+      b.textContent = "✓ Урон уже применён";
+    }
+  }
+  if (flags?.verbal?.kind === "outcome" && flags.verbal.applied) {
+    for (const b of html.querySelectorAll('[data-vedmak="verbalApply"]')) applied(b, "Решительность снята");
   }
 }
 
@@ -134,6 +172,7 @@ export function registerChatListeners() {
     for (const button of html.querySelectorAll("[data-vedmak]")) {
       button.addEventListener("click", async event => {
         event.preventDefault();
+        if (button.dataset.done || button.disabled) return;
         const action = ACTIONS[button.dataset.vedmak];
         if (!action) return;
         button.disabled = true;
@@ -145,9 +184,23 @@ export function registerChatListeners() {
           ui.notifications.error(err.message);
         } finally {
           running--;
-          button.disabled = false;
+          // Применённое (отметка в карточке) не оживает: кнопка гаснет до перерисовки карточки
+          if (!button.dataset.done) button.disabled = false;
         }
       });
+    }
+  });
+  // Урон по карточке применён — перерисовать её защиту и соседние карточки урона по той же защите
+  Hooks.on("updateChatMessage", (message, changes) => {
+    if (!foundry.utils.getProperty(changes, "flags.vedmak.damage.applied")) return;
+    const source = sourceOfResult(message);
+    if (source) ui.chat?.updateMessage(source)?.catch?.(err => console.error("vedmak | перерисовка карточки", err));
+    const defId = message.flags.vedmak?.damage?.defenseMessageId;
+    if (!defId) return;
+    for (const m of game.messages.contents) {
+      if (m.id !== message.id && m.flags.vedmak?.damage?.defenseMessageId === defId && !m.flags.vedmak.damage.applied) {
+        ui.chat?.updateMessage(m)?.catch?.(err => console.error("vedmak | перерисовка карточки", err));
+      }
     }
   });
 }

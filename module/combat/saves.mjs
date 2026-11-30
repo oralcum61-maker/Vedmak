@@ -1,9 +1,17 @@
-// Испытания: Устойчивости (стр. 47) и против смерти (стр. 162). Успех — если d10 МЕНЬШЕ порога.
+// Испытания: Устойчивости (стр. 47), против смерти (стр. 162) и Храбрость против страха.
+// Уст/смерть: успех — если d10 МЕНЬШЕ порога.
 
+import { SKILLS } from "../config/skills.mjs";
+import { dialogCheck } from "../dice/check.mjs";
 import { bindDialog, luckDots, luckNote } from "../dice/dialog-ui.mjs";
 import { renderTemplate } from "../util.mjs";
-import { defaultMessageMode } from "./common.mjs";
+import { defaultMessageMode, resolveActor } from "./common.mjs";
 import { isImmortalPC, immortalFloor } from "./immortality.mjs";
+import { statusRollMods, fearEffect } from "./statuses.mjs";
+import { stubbornOffer } from "../character/stubborn.mjs";
+
+/** СЛ проверки Храбрости для снятия страха по умолчанию (если источник не задал свою). */
+export const FEAR_DEFAULT_DC = 15;
 
 /** Сообщение-карточка испытания. Видимость — режим чата пользователя: без него v14 отдаёт карточку всем. */
 async function saveCard(actor, data) {
@@ -138,4 +146,35 @@ export async function deathSaveDialog(actor) {
   });
   if (luck === "cancel" || luck === null) return null;
   return rollDeathSave(actor, { luck });
+}
+
+/**
+ * Проверка Храбрости для снятия страха (ужаса): Воля + Храбрость + 1d10 против СЛ страха (по умолчанию 15).
+ * При успехе статус «Страх» снимается. Поддерживает «Упрямство» людей.
+ */
+export async function rollFearSave(actor, { dc = null, reason = "", skipDialog = false } = {}) {
+  if (!actor) return null;
+  const fear = fearEffect(actor);
+  const targetDc = Number(dc) || Number(fear?.getFlag("vedmak", "fearDc")) || FEAR_DEFAULT_DC;
+  const src = resolveActor(fear?.getFlag("vedmak", "fearSource"));
+  const will = actor.system.stats.will;
+  const skill = actor.system.skills.courage;
+  const parts = [
+    { label: will.label, value: will.effective, always: true },
+    { label: SKILLS.courage.label, value: skill.total, always: true }
+  ];
+  const sum = will.effective + skill.total + skill.penalty;
+  if (skill.penalty) parts.push({ label: "Ранения и СД", value: skill.penalty });
+  if (skill.base !== Math.max(0, sum)) parts.push({ label: "Ранения (множитель)", value: skill.base - sum });
+  parts.push(...statusRollMods(actor, "skill", { skill: "courage" }));
+  const res = await dialogCheck({
+    actor, title: "Храбрость: преодолеть страх",
+    subtitle: reason || (src ? `Страх перед ${src.name}` : "Страх"),
+    parts, dc: targetDc, skipDialog, stubborn: stubbornOffer(actor, "courage")
+  });
+  if (res?.success && actor.statuses?.has("frightened")) {
+    await actor.toggleStatusEffect("frightened", { active: false });
+    ui.notifications.info(`${actor.name} преодолевает страх.`);
+  }
+  return res;
 }

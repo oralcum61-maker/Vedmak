@@ -7,11 +7,11 @@
       <label>Среда обитания <input type="text" name="system.info.habitat" value="{{system.info.habitat}}"></label>
       <label>Интеллект <input type="text" name="system.info.intelligence" value="{{system.info.intelligence}}"></label>
       <label>Организация <input type="text" name="system.info.organization" value="{{system.info.organization}}"></label>
-      <label>Чувства <input type="text" name="system.info.senses" value="{{system.info.senses}}" placeholder="Ночное зрение, чутьё…"></label>
+      <label class="full-row">Чувства <input type="text" name="system.info.senses" value="{{system.info.senses}}" placeholder="Ночное зрение, чутьё…"></label>
     </div>
     <p class="source-line dim">
       Источник: <input type="text" name="system.source.book" value="{{system.source.book}}" aria-label="Книга">
-      {{#if system.source.page}}стр.{{/if}} <input type="text" class="page" name="system.source.page" value="{{system.source.page}}" aria-label="Страница">
+      <span>стр.</span> <input type="text" class="page" name="system.source.page" value="{{system.source.page}}" placeholder="—" aria-label="Страница">
     </p>
   </div>
 

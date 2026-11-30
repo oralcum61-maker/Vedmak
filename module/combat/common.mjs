@@ -226,15 +226,18 @@ registerGMHandler("markDone", async ({ messageId, resultId }, userId) => {
  * Повтор броска, который уже сделан: игроку — отказ, ведущему — подтверждение
  * (у Мастера всегда есть ручная правка: перебросить после ошибки или спорного случая).
  * @param {string} what — «Защита Геральта уже брошена.»
+ * @param {string} [question] — вопрос ведущему; по умолчанию — о повторном броске
  */
-export async function allowRepeat(what) {
+export async function allowRepeat(what, question) {
   if (!game.user.isGM) {
-    ui.notifications.warn(`${what} Перебросить может ведущий.`);
+    ui.notifications.warn(`${what} ${question ? "Повторить может ведущий." : "Перебросить может ведущий."}`);
     return false;
   }
+  const ask = question ? foundry.utils.escapeHTML(question)
+    : "Бросить ещё раз? Прежняя карточка останется в чате — лишнюю удалите сами.";
   return !!(await foundry.applications.api.DialogV2.confirm({
-    window: { title: "Повторный бросок" },
-    content: `<p>${foundry.utils.escapeHTML(what)}</p><p>Бросить ещё раз? Прежняя карточка останется в чате — лишнюю удалите сами.</p>`,
+    window: { title: question ? "Повторное применение" : "Повторный бросок" },
+    content: `<p>${foundry.utils.escapeHTML(what)}</p><p>${ask}</p>`,
     rejectClose: false
   }));
 }
