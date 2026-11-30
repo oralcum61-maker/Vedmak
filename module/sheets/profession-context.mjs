@@ -38,6 +38,8 @@ export function professionContext(actor, offers = {}) {
           ...ab, index: ai, unlocked,
           // Открыта, но ещё пуста — сюда можно вкладывать дальше
           next: unlocked && !ab.value,
+          // Номер ступени и полоса уровня (вкладка профессии, PLAN 4.276)
+          tier: ["I", "II", "III", "IV", "V"][ai] ?? String(ai + 1), pct: Math.min(100, (Number(ab.value) || 0) * 10),
           lockNote: `Откроется после 5 очков в «${prev}»`,
           // Застёжка к следующей ступени: открыта, когда вложено 5
           gate: ai < b.abilities.length - 1, gateOpen: ab.value >= 5,

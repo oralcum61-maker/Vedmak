@@ -1,127 +1,141 @@
-{{!-- Профессия (холст design/11, PLAN 4.59): шапка на пластине, определяющий навык с насечками и медальоном,
-      три ветви — цепь ступеней на стальном стержне, между ступенями застёжка «5 очков». Поля .defining-value
-      и .ability-value слушает лист (character-sheet.mjs) — классы и data-атрибуты менять вместе с ним. --}}
+{{!-- Профессия (переработка PLAN 4.276; прежний облик — холст design/11, PLAN 4.59). Персонаж и НИП — один блок.
+      Шапка: портрет, название, счёт способностей. Определяющий навык — одной пластиной с ячейками «уровень» и «основа».
+      Ветви — три колонки ступеней I–III; между ступенями связка, зеленеет, когда вложено 5 очков.
+      Поля .defining-value и .ability-value слушает лист (character-sheet.mjs, monster-sheet.mjs) — классы и
+      data-атрибуты менять вместе с ним. Классы pf-* — только здесь; vp-* остались у вампирской вкладки (race-powers.hbs). --}}
 {{#if prof}}
-<header class="vp-head" data-item-id="{{prof.id}}">
-  <span class="vp-frame"><img src="{{prof.img}}" alt=""></span>
-  <div class="vp-who">
-    <a class="vp-name" data-action="itemEdit" data-tooltip="Открыть профессию">{{prof.name}}</a>
-    <span class="vp-about">
-      {{#if prof.vigor}}<span data-tooltip="Энергия профессии (с древом, школой и бонусами — {{system.derived.vigor}})">Энергия {{prof.vigor}}</span>{{/if}}
-      {{#if prof.magicAbilities}}<span>магия: {{prof.magicAbilities}}</span>{{/if}}
-      {{#unless (or prof.vigor prof.magicAbilities)}}<span>без магии</span>{{/unless}}
-    </span>
-  </div>
-  <div class="vp-progress" data-tooltip="Изучено способностей древа">
-    {{> "systems/vedmak/templates/actor/parts/medal.hbs" value=prof.learned cls="md"}}
-    <span class="vd-cap">из {{prof.total}} способностей</span>
-  </div>
-</header>
-{{#if prof.description}}
-<details class="vp-about-prof">
-  <summary><i class="fa-solid fa-book-open" aria-hidden="true"></i> Описание профессии и таблицы</summary>
-  <div class="vp-about-body">{{{prof.description}}}</div>
-</details>
-{{/if}}
-
-<section class="vp-defining">
-  <h3 class="vp-ghead">Определяющий навык<span class="rule"></span></h3>
-  <div class="vp-def-row">
-    <div class="vp-def-who">
-      <a class="vp-def-name" data-action="rollDefining" data-tooltip="Проверка (Shift — без окна)">{{prof.defining.name}}</a>
-      <span class="vd-cap">{{prof.defining.statLabel}} · проверка (Shift — без окна)</span>
+<div class="pf">
+  <header class="pf-head" data-item-id="{{prof.id}}">
+    <span class="pf-frame"><img src="{{prof.img}}" alt=""></span>
+    <div class="pf-title">
+      <a class="pf-name" data-action="itemEdit" data-tooltip="Открыть профессию">{{prof.name}}</a>
+      <span class="pf-sub">
+        {{#if prof.vigor}}<span data-tooltip="Энергия профессии (с древом, школой и бонусами — {{system.derived.vigor}})">Энергия {{prof.vigor}}</span>{{/if}}
+        {{#if prof.magicAbilities}}<span>магия: {{prof.magicAbilities}}</span>{{/if}}
+        {{#unless (or prof.vigor prof.magicAbilities)}}<span>без магии</span>{{/unless}}
+      </span>
     </div>
-    {{vedmakNotches prof.defining.value 10}}
-    <input class="defining-value vp-lvl lg" type="number" value="{{prof.defining.value}}" min="0" {{#unless editable}}disabled{{/unless}}
-           data-tooltip="Вложено" aria-label="Вложено в определяющий навык">
-    {{#if advanceMode}}{{#with prof.defining.offer}}
-    <a class="improve{{#if error}} disabled{{/if}}" data-action="improveDefining" data-tooltip="{{#if error}}{{error}}{{else}}Повысить до {{to}}{{/if}}"><i class="fa-solid fa-plus"></i>{{#unless error}} <small>{{cost}}</small>{{/unless}}</a>
-    {{/with}}{{/if}}
-    <a class="vp-def-base" data-action="rollDefining" data-tooltip="Основа: параметр + навык. Бросок">
-      {{> "systems/vedmak/templates/actor/parts/medal.hbs" value=prof.defining.base cls="md"}}
-      <span class="vd-cap">основа</span>
-    </a>
-  </div>
-  {{#if prof.defining.effect}}<p class="vp-effect">{{prof.defining.effect}}</p>{{/if}}
-  {{#if bear}}
-  <div class="vp-bear">
-    {{#if bear.active}}
-    <button type="button" class="vv-btn" data-action="bearRevert" data-tooltip="Вернуться в человеческий облик: ПЗ снова вдвое меньше">
-      <i class="fa-solid fa-person"></i> Снова человек{{#if bear.hours}} · ещё {{bear.hours}} ч{{/if}}</button>
-    <span class="vd-cap">самоконтроль в бою — СЛ {{bear.dc}}</span>
-    {{else}}
-    <button type="button" class="vv-btn blood" data-action="bearTransform" {{#unless bear.mardrem}}disabled{{/unless}}
-      data-tooltip="{{#if bear.mardrem}}Съесть {{bear.mushroom}} и обратиться медведем{{else}}Нет грибов «{{bear.mushroom}}»{{/if}}">
-      <i class="fa-solid fa-paw"></i> Медвежья форма</button>
-    <span class="vd-cap">{{bear.mushroom}}: {{bear.mardrem}} · самоконтроль в бою — СЛ {{bear.dc}}</span>
-    {{/if}}
-  </div>
-  {{/if}}
-</section>
+    <div class="pf-count" data-tooltip="Изучено способностей древа">
+      <b>{{prof.learned}}</b><span>из {{prof.total}}</span>
+    </div>
+  </header>
 
-<div class="vp-branches">
-  {{#each prof.branches as |branch|}}
-  <section class="vp-branch">
-    <div class="vp-bar" style="--p: {{branch.pct}}%"><b>{{branch.name}}</b><span class="vp-bar-count" data-tooltip="Изучено ступеней ветви">{{branch.learned}} / {{branch.total}}</span></div>
-    <div class="vp-chain">
-      {{#each branch.abilities as |ab|}}
-      <div class="vp-ab{{#if ab.value}} learned{{/if}}{{#unless ab.unlocked}} locked{{/unless}}{{#if ab.next}} next{{/if}}">
-        <div class="vp-ab-top">
-          <span class="vp-ab-who">
-            {{#if ab.stat}}
-            <a class="vp-ab-name" data-action="rollAbility" data-branch="{{branch.index}}" data-index="{{ab.index}}" data-tooltip="Проверка (Shift — без окна)">{{ab.name}}</a>
-            <span class="vd-cap">{{ab.statAbbr}}</span>
-            {{else}}
-            <span class="vp-ab-name">{{ab.name}}</span>
-            <span class="vd-cap">пассив{{#if ab.mechanicNote}} · {{ab.mechanicNote}}{{/if}}</span>
-            {{/if}}
-          </span>
-          {{#if ab.stat}}
-          <a class="vp-base" data-action="rollAbility" data-branch="{{branch.index}}" data-index="{{ab.index}}" data-tooltip="Основа: параметр + уровень. Бросок">{{ab.base}}<small>основа</small></a>
-          {{/if}}
-        </div>
-        <div class="vp-ab-lvl">
-          <span class="vp-lvl-cap">уровень</span>
-          {{vedmakNotches ab.value 10}}
-          <span class="vp-fill"></span>
-          {{#if ../../advanceMode}}{{#with ab.offer}}
-          <a class="improve{{#if error}} disabled{{/if}}" data-action="improveAbility" data-branch="{{branch.index}}" data-index="{{ab.index}}" data-tooltip="{{#if error}}{{error}}{{else}}Повысить до {{to}}{{/if}}"><i class="fa-solid fa-plus"></i>{{#unless error}} <small>{{cost}}</small>{{/unless}}</a>
-          {{/with}}{{/if}}
-          <input class="ability-value vp-lvl" type="number" value="{{ab.value}}" min="0" data-branch="{{branch.index}}" data-index="{{ab.index}}"
-                 {{#unless ../../editable}}disabled{{/unless}} data-tooltip="Вложено" aria-label="Вложено: {{ab.name}}">
-        </div>
-        {{#if ab.next}}<span class="vp-open"><i class="fa-solid fa-lock-open" aria-hidden="true"></i> Открыта — можно вкладывать</span>{{/if}}
-        {{#unless ab.unlocked}}<span class="vp-lock"><i class="fa-solid fa-lock" aria-hidden="true"></i> {{ab.lockNote}}</span>{{/unless}}
-        <p class="vp-desc"{{#unless ab.unlocked}} tabindex="0" data-tooltip="Щёлкните, чтобы раскрыть"{{/unless}}>{{ab.description}}</p>
-        {{#if ab.gate}}<span class="vp-gate{{#if ab.gateOpen}} open{{/if}}">5 очков</span>{{/if}}
+  <section class="pf-def">
+    <div class="pf-def-row">
+      <div class="pf-def-who">
+        <span class="pf-kicker">Определяющий навык</span>
+        <a class="pf-def-name" data-action="rollDefining" data-tooltip="Проверка (Shift — без окна)">{{prof.defining.name}}</a>
+        <span class="pf-stat">{{prof.defining.statLabel}}</span>
       </div>
-      {{/each}}
+      <div class="pf-nums">
+        {{vedmakNotches prof.defining.value 10}}
+        <label class="pf-num" data-tooltip="Вложено в определяющий навык">
+          <span>уровень</span>
+          <input class="defining-value" type="number" value="{{prof.defining.value}}" min="0" {{#unless editable}}disabled{{/unless}} aria-label="Вложено в определяющий навык">
+        </label>
+        {{#if advanceMode}}{{#with prof.defining.offer}}
+        <a class="improve{{#if error}} disabled{{/if}}" data-action="improveDefining" data-tooltip="{{#if error}}{{error}}{{else}}Повысить до {{to}}{{/if}}"><i class="fa-solid fa-plus"></i>{{#unless error}} <small>{{cost}}</small>{{/unless}}</a>
+        {{/with}}{{/if}}
+        <a class="pf-num pf-roll" data-action="rollDefining" data-tooltip="Основа: параметр + навык. Бросок (Shift — без окна)">
+          <span>основа</span><b>{{prof.defining.base}}</b>
+        </a>
+      </div>
     </div>
+    {{#if prof.defining.effect}}<p class="pf-effect">{{prof.defining.effect}}</p>{{/if}}
+    {{#if bear}}
+    <div class="pf-bear">
+      {{#if bear.active}}
+      <button type="button" class="vv-btn" data-action="bearRevert" data-tooltip="Вернуться в человеческий облик: ПЗ снова вдвое меньше">
+        <i class="fa-solid fa-person"></i> Снова человек{{#if bear.hours}} · ещё {{bear.hours}} ч{{/if}}</button>
+      <span class="pf-stat">самоконтроль в бою — СЛ {{bear.dc}}</span>
+      {{else}}
+      <button type="button" class="vv-btn blood" data-action="bearTransform" {{#unless bear.mardrem}}disabled{{/unless}}
+        data-tooltip="{{#if bear.mardrem}}Съесть {{bear.mushroom}} и обратиться медведем{{else}}Нет грибов «{{bear.mushroom}}»{{/if}}">
+        <i class="fa-solid fa-paw"></i> Медвежья форма</button>
+      <span class="pf-stat">{{bear.mushroom}}: {{bear.mardrem}} · самоконтроль в бою — СЛ {{bear.dc}}</span>
+      {{/if}}
+    </div>
+    {{/if}}
   </section>
-  {{/each}}
-</div>
-{{#if prof.altBranches.length}}
-<section class="vp-alt">
-  <h3 class="vp-ghead">Другие ветви<span class="rule"></span></h3>
-  <p class="vp-hint">Любую из этих ветвей можно взять вместо одной из трёх: прежняя ветвь вместе с вложенными очками уйдёт сюда же, её можно вернуть.</p>
-  {{#each prof.altBranches as |alt|}}
-  <div class="vp-alt-card">
-    <div class="vp-alt-head">
-      <b>{{alt.name}}</b>{{#if alt.source}}<span class="vd-cap">{{alt.source}}</span>{{/if}}
-      <span class="grow"></span>
-      {{#if @root.editable}}{{#each alt.targets as |t|}}
-      <a class="vv-btn" data-action="swapBranch" data-alt="{{alt.index}}" data-branch="{{t.index}}" data-tooltip="Взять «{{alt.name}}» вместо «{{t.name}}»">вместо «{{t.name}}»</a>
-      {{/each}}{{/if}}
-    </div>
-    <ul class="vp-alt-abs">
-      {{#each alt.abilities}}<li><b>{{name}}</b>{{#if statAbbr}} <span class="vd-cap">{{statAbbr}}</span>{{/if}} — <span class="vp-alt-desc">{{description}}</span></li>{{/each}}
-    </ul>
-    {{#if alt.extra}}<details class="vp-alt-extra"><summary>Таблицы и пояснения</summary>{{{alt.extra}}}</details>{{/if}}
+
+  {{#if prof.description}}
+  <details class="pf-about">
+    <summary><i class="fa-solid fa-book-open" aria-hidden="true"></i> Описание профессии и таблицы</summary>
+    <div class="pf-about-body">{{{prof.description}}}</div>
+  </details>
+  {{/if}}
+
+  <div class="pf-tree">
+    {{#each prof.branches as |branch|}}
+    <section class="pf-branch">
+      <header class="pf-bhead" style="--p: {{branch.pct}}%">
+        <b>{{branch.name}}</b>
+        <span data-tooltip="Изучено ступеней ветви">{{branch.learned}} / {{branch.total}}</span>
+      </header>
+      <ol class="pf-steps">
+        {{#each branch.abilities as |ab|}}
+        <li class="pf-step{{#if ab.value}} learned{{/if}}{{#unless ab.unlocked}} locked{{/unless}}{{#if ab.next}} next{{/if}}{{#if ab.gateOpen}} open{{/if}}">
+          <div class="pf-step-head">
+            <span class="pf-tier">{{ab.tier}}</span>
+            <div class="pf-step-who">
+              {{#if ab.stat}}
+              <a class="pf-step-name" data-action="rollAbility" data-branch="{{branch.index}}" data-index="{{ab.index}}" data-tooltip="Проверка (Shift — без окна)">{{ab.name}}</a>
+              <span class="pf-stat">{{ab.statAbbr}}</span>
+              {{else}}
+              <span class="pf-step-name">{{ab.name}}</span>
+              <span class="pf-stat">пассив{{#if ab.mechanicNote}} · {{ab.mechanicNote}}{{/if}}</span>
+              {{/if}}
+            </div>
+          </div>
+          <div class="pf-nums">
+            <label class="pf-num" data-tooltip="Вложено в способность">
+              <span>уровень</span>
+              <input class="ability-value" type="number" value="{{ab.value}}" min="0" data-branch="{{branch.index}}" data-index="{{ab.index}}"
+                     {{#unless ../../editable}}disabled{{/unless}} aria-label="Вложено: {{ab.name}}">
+            </label>
+            {{#if ../../advanceMode}}{{#with ab.offer}}
+            <a class="improve{{#if error}} disabled{{/if}}" data-action="improveAbility" data-branch="{{branch.index}}" data-index="{{ab.index}}" data-tooltip="{{#if error}}{{error}}{{else}}Повысить до {{to}}{{/if}}"><i class="fa-solid fa-plus"></i>{{#unless error}} <small>{{cost}}</small>{{/unless}}</a>
+            {{/with}}{{/if}}
+            {{#if ab.stat}}
+            <a class="pf-num pf-roll" data-action="rollAbility" data-branch="{{branch.index}}" data-index="{{ab.index}}" data-tooltip="Основа: параметр + уровень. Бросок (Shift — без окна)">
+              <span>основа</span><b>{{ab.base}}</b>
+            </a>
+            {{/if}}
+          </div>
+          <span class="pf-level" aria-hidden="true"><i style="width: {{ab.pct}}%"></i></span>
+          {{#if ab.next}}<span class="pf-note open"><i class="fa-solid fa-lock-open" aria-hidden="true"></i> Открыта — можно вкладывать</span>{{/if}}
+          {{#unless ab.unlocked}}<span class="pf-note"><i class="fa-solid fa-lock" aria-hidden="true"></i> {{ab.lockNote}}</span>{{/unless}}
+          <p class="pf-desc"{{#unless ab.unlocked}} tabindex="0" data-tooltip="Щёлкните, чтобы раскрыть"{{/unless}}>{{ab.description}}</p>
+        </li>
+        {{/each}}
+      </ol>
+    </section>
+    {{/each}}
   </div>
-  {{/each}}
-</section>
-{{/if}}
-<p class="vp-hint">Способность открывается, когда в предыдущую (для первой в ветви — в определяющий навык) вложено 5 очков. Повышение стоит как у навыка: первый уровень — 1 О.У, дальше — текущий уровень.</p>
+
+  {{#if prof.altBranches.length}}
+  <section class="pf-alt">
+    <div class="pf-kicker">Другие ветви</div>
+    <p class="pf-hint">Любую из этих ветвей можно взять вместо одной из трёх: прежняя ветвь вместе с вложенными очками уйдёт сюда же, её можно вернуть.</p>
+    {{#each prof.altBranches as |alt|}}
+    <div class="pf-alt-card">
+      <div class="pf-alt-head">
+        <b>{{alt.name}}</b>{{#if alt.source}}<span class="pf-stat">{{alt.source}}</span>{{/if}}
+        <span class="grow"></span>
+        {{#if @root.editable}}{{#each alt.targets as |t|}}
+        <a class="vv-btn" data-action="swapBranch" data-alt="{{alt.index}}" data-branch="{{t.index}}" data-tooltip="Взять «{{alt.name}}» вместо «{{t.name}}»">вместо «{{t.name}}»</a>
+        {{/each}}{{/if}}
+      </div>
+      <ul class="pf-alt-abs">
+        {{#each alt.abilities}}<li><b>{{name}}</b>{{#if statAbbr}} <span class="pf-stat">{{statAbbr}}</span>{{/if}} — {{description}}</li>{{/each}}
+      </ul>
+      {{#if alt.extra}}<details class="pf-alt-extra"><summary>Таблицы и пояснения</summary>{{{alt.extra}}}</details>{{/if}}
+    </div>
+    {{/each}}
+  </section>
+  {{/if}}
+  <p class="pf-hint">Ступень открывается, когда в предыдущую (для первой — в определяющий навык) вложено 5 очков. Повышение стоит как у навыка: первый уровень — 1 О.У, дальше — текущий уровень.</p>
+</div>
 {{else}}
 <div class="empty-prof">
   <i class="fa-solid fa-sitemap"></i>
