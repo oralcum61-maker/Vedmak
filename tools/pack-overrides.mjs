@@ -263,7 +263,21 @@ export const OVERRIDES = [
     "system.startingMoney": 200
   } },
   { op: "deep", set: {}, where: o => o?.key === "aristocrat" && typeof o.description === "string" && o.description.includes(ARISTOCRAT_STUB),
-    fix: o => { o.description = o.description.replace(ARISTOCRAT_STUB, ARISTOCRAT_KIT); } }
+    fix: o => { o.description = o.description.replace(ARISTOCRAT_STUB, ARISTOCRAT_KIT); } },
+
+  /* ------------------------ Проход по текстам: данные (PLAN 4.270, 30.11) ------------------------ */
+  // «Эльфский зефар» — лук с четырьмя плечами, а в данных был посохом (категория, навык Древковое оружие, папка)
+  { op: "set", pack: "weapons", name: "Эльфский зефар", set: { "system.category": "bow", "system.skill": "archery", folder: ["Луки", "Людей"] } },
+  // Опечатки в названиях компонентов (добыча Василиска и Песчаного червя ссылается на них по имени)
+  { op: "rename", pack: "components", from: "Хвостовые перья васислиска", to: "Хвостовые перья василиска" },
+  { op: "rename", pack: "components", from: "Крылья песчанного червя", to: "Крылья песчаного червя" },
+  // «Блод берберки» (слой BS & Tobi) — дубль «Плода берберки» из корника: ссылки ведём на корник, дубль убираем
+  { op: "deep", set: { documentUuid: "Compendium.vedmak.components.Item.Pgfb8g4ZsXQZGV5G", name: "Плод берберки",
+    img: "systems/vedmak/assets/fan/components/c-berbercane.webp" },
+    where: o => o?.documentUuid === "Compendium.vedmak.components.Item.NpQeUby2kOslKHNm" },
+  { op: "deep", set: {}, where: o => typeof o?.content === "string" && o.content.includes("{Блод берберки}"),
+    fix: o => { o.content = o.content.split("{Блод берберки}").join("{Плод берберки}"); } },
+  { op: "remove", pack: "components", name: "Блод берберки" }
 ];
 
 /* -------------------------------------------------------------------------- */

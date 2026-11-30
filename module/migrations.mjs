@@ -165,11 +165,38 @@ async function vampireHomebrewV3() {
   if (n) ui.notifications.info(`Ведьмак: высшие вампиры мира переведены на новую редакцию (${n}) — свои уровни навыков сохранены.`);
 }
 
+/**
+ * Ошибки данных, найденные при проходе по текстам (PLAN 4.270): «Эльфский зефар» был посохом, а не луком; опечатки в
+ * названиях компонентов; «Блод берберки» — дубль «Плода берберки». Чинит предметы мира и персонажей/существ.
+ */
+async function itemDataFixes() {
+  const RENAME = { "Хвостовые перья васислиска": "Хвостовые перья василиска", "Крылья песчанного червя": "Крылья песчаного червя",
+    "Блод берберки": "Плод берберки" };
+  const fix = item => {
+    const upd = {};
+    if (item.type === "weapon" && item.name === "Эльфский зефар" && item.system.category === "staff") {
+      upd["system.category"] = "bow";
+      upd["system.skill"] = "archery";
+    }
+    if (RENAME[item.name]) upd.name = RENAME[item.name];
+    if (item.name === "Блод берберки") upd.img = "systems/vedmak/assets/fan/components/c-berbercane.webp";
+    return Object.keys(upd).length ? { _id: item.id, ...upd } : null;
+  };
+  let n = 0;
+  const world = game.items.map(fix).filter(Boolean);
+  if (world.length) { await Item.updateDocuments(world); n += world.length; }
+  for (const actor of game.actors) {
+    const upd = actor.items.map(fix).filter(Boolean);
+    if (upd.length) { await actor.updateEmbeddedDocuments("Item", upd); n += upd.length; }
+  }
+  if (n) console.log(`vedmak | исправлены данные предметов: ${n}`);
+}
+
 const MIGRATIONS = [{ key: "bestiaryVigor", run: bestiaryVigor }, { key: "bestiaryRotation", run: bestiaryRotation },
   { key: "storagesFromMigratedLoot", run: storagesFromMigratedLoot }, { key: "vampireThirdEdition", run: vampireThirdEdition },
   { key: "vampireCritHealingOnce", run: vampireCritHealingOnce },
   { key: "vampireCritHealingText", run: vampireCritHealingText },
-  { key: "vampireHomebrewV3", run: vampireHomebrewV3 }];
+  { key: "vampireHomebrewV3", run: vampireHomebrewV3 }, { key: "itemDataFixes", run: itemDataFixes }];
 
 export function registerMigrationSettings() {
   game.settings.register(SYSTEM_ID, "migrationsDone", { scope: "world", config: false, type: Array, default: [] });
