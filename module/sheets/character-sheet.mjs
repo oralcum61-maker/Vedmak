@@ -383,9 +383,28 @@ export class CharacterSheet extends VedmakActorSheet {
     };
   }
 
+  /** «Ремесло»: подвкладки, уже отрисованные в DOM (остальные подгружаются при первом переключении). */
+  #loadedCraftPanes = new Set(["alchemy"]);
+
+  changeTab(tab, group, options = {}) {
+    super.changeTab(tab, group, options);
+    if (group === "craft" && !this.#loadedCraftPanes.has(tab)) {
+      this.#loadedCraftPanes.add(tab);
+      this.render({ parts: ["craft"] });
+    }
+  }
+
   /** Вкладка «Ремесло»: алхимия, рецепты, компоненты, усиления. */
   #craftContext() {
     const actor = this.actor;
+    const activeCraft = this.tabGroups.craft ?? "alchemy";
+    this.#loadedCraftPanes.add(activeCraft);
+    const loaded = {
+      alchemy: this.#loadedCraftPanes.has("alchemy"),
+      recipes: this.#loadedCraftPanes.has("recipes"),
+      components: this.#loadedCraftPanes.has("components"),
+      enhancements: this.#loadedCraftPanes.has("enhancements")
+    };
     const items = type => actor.itemTypes[type]?.slice().sort((a, b) => compareRu(a.name, b.name)) ?? [];
     const subImg = key => `systems/vedmak/assets/substances/${key}.svg`;
     const LEVEL_ORDER = Object.keys(RECIPE_LEVELS);
@@ -393,20 +412,21 @@ export class CharacterSheet extends VedmakActorSheet {
     const GO = { drink: "arcane", apply: "arcane", oil: "oil", throw: "blood", trap: "blood", mutagen: "arcane" };
 
     const alchemicals = items("alchemical");
-    const alchemy = Object.entries(ALCHEMY_KINDS).map(([kind, label]) => ({
+    const visibleAlch = alchemicals.filter(i => !(i.system.isMutagen && i.system.applied));
+    const alchemy = loaded.alchemy ? Object.entries(ALCHEMY_KINDS).map(([kind, label]) => ({
       kind, label,
-      items: alchemicals.filter(i => i.system.kind === kind && !(i.system.isMutagen && i.system.applied)).map(i => ({
+      items: visibleAlch.filter(i => i.system.kind === kind).map(i => ({
         id: i.id, name: i.name, img: i.img, quantity: i.system.quantity, toxicity: i.system.toxicity, duration: i.system.duration,
         effect: i.system.effect, applied: i.system.applied,
         action: i.system.use.action, actionLabel: ALCHEMY_ACTIONS[i.system.use.action] && i.system.use.action ? ALCHEMY_ACTIONS[i.system.use.action] : "",
         goCls: GO[i.system.use.action] ?? "arcane"
       }))
-    })).filter(g => g.items.length);
+    })).filter(g => g.items.length) : [];
 
     // Рецепт целиком: компоненты и субстанции «есть / нужно», инструменты символами, уровень ромбами
     const recipesAll = items("recipe");
     const toolKind = t => t.forge ? "forge" : /алхимик/i.test(t.label) ? "alch" : "craft";
-    const recipes = [["formula", "Формулы", "нужны инструменты алхимика"], ["blueprint", "Чертежи", "нужны инструменты ремесленника"]]
+    const recipes = loaded.recipes ? [["formula", "Формулы", "нужны инструменты алхимика"], ["blueprint", "Чертежи", "нужны инструменты ремесленника"]]
       .map(([kind, label, note]) => ({
         label, note,
         items: recipesAll.filter(r => r.system.kind === kind).map(r => {
@@ -427,10 +447,10 @@ export class CharacterSheet extends VedmakActorSheet {
               : [missing ? `не хватает: ${missing}` : "", req.toolsOk ? "" : "нет нужного инструмента"].filter(Boolean).join(" · ")
           };
         })
-      })).filter(g => g.items.length);
+      })).filter(g => g.items.length) : [];
 
     const comps = items("component");
-    const components = Object.entries(COMPONENT_GROUPS).map(([group, label]) => ({
+    const components = loaded.components ? Object.entries(COMPONENT_GROUPS).map(([group, label]) => ({
       label, alchemy: group === "alchemy",
       items: comps.filter(c => (c.system.group || "other") === group).map(c => {
         const sub = SUBSTANCES[c.system.substance];
@@ -441,7 +461,7 @@ export class CharacterSheet extends VedmakActorSheet {
           forageQty: c.system.forage.quantity
         };
       })
-    })).filter(g => g.items.length);
+    })).filter(g => g.items.length) : [];
     // Все девять субстанций — и те, которых нет: пустая гаснет
     const substances = Object.entries(SUBSTANCES).map(([key, s]) => {
       const count = comps.filter(c => c.system.substance === key).reduce((n, c) => n + c.system.quantity, 0);
@@ -501,22 +521,24 @@ export class CharacterSheet extends VedmakActorSheet {
         .map(a => slotTarget(a, a.system.usedSlots, a.system.enhancementSlots));
       return weapons.filter(w => w.system.enhancementSlots > 0).map(w => slotTarget(w, w.system.usedSlots, w.system.enhancementSlots));
     };
-    const enhancements = items("enhancement").map(e => ({
+    const enhRaw = items("enhancement");
+    const enhancements = loaded.enhancements ? enhRaw.map(e => ({
       id: e.id, name: e.name, img: e.img, quantity: e.system.quantity, effect: e.system.effect,
       kind: e.system.kind, kindLabel: ENHANCEMENT_KINDS[e.system.kind] ?? "",
       goLabel: e.system.kind === "armor" ? "Прикрепить" : e.system.kind === "crossbow" ? "Поставить" : "Нанести",
       magic: !["armor", "crossbow"].includes(e.system.kind), targets: targetsFor(e.system.kind)
-    }));
+    })) : [];
 
     const toxicity = actor.system.toxicity;
     return {
+      loaded,
       alchemy, recipes, components, substances, activeEffects, memorized, memoLimit, memoOver: memorized > memoLimit,
       mutagenCount: taken.length, mutagenLimit: CRAFTING.mutagenLimit, sockets, seals, workTools, otherTools, enhancements,
       implants, implantCount: implanted.length, implantLimit: IMPLANT_LIMIT,
       readyCount: recipes.reduce((n, g) => n + g.items.filter(r => r.ready).length, 0),
       counts: {
-        alchemy: alchemy.reduce((n, g) => n + g.items.length, 0), recipes: recipesAll.length,
-        components: comps.length, enhancements: enhancements.length
+        alchemy: visibleAlch.length, recipes: recipesAll.length,
+        components: comps.length, enhancements: enhRaw.length
       },
       toxicity: toxicity ? `${toxicity.total ?? toxicity.value} из ${toxicity.max}` : "",
       filter: this.craftFilter ?? ""

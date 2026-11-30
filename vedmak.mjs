@@ -27,6 +27,8 @@ import { RulerCouncil, registerCouncilUi } from "./module/apps/ruler-council.mjs
 import * as worldCheck from "./module/apps/world-check.mjs";
 import { registerRealmMap, drawRealmMap } from "./module/fx/realm-map.mjs";
 import * as gmScreen from "./module/apps/gm-screen.mjs";
+import { CompendiumBrowser, openCompendiumBrowser } from "./module/apps/compendium-browser.mjs";
+import { EncounterBuilder, openEncounterBuilder, evaluateEncounter, spawnEncounter } from "./module/apps/encounter-builder.mjs";
 import * as packEdits from "./module/apps/pack-edits.mjs";
 import { registerSettlementGMHandlers } from "./module/settlement/settlement.mjs";
 import { BattleApp, registerMapBattle } from "./module/apps/battle-app.mjs";
@@ -364,6 +366,16 @@ Hooks.once("init", () => {
   worldCheck.registerWorldCheck();
   registerRealmMap();
   gmScreen.registerGmScreen();
+  Hooks.on("renderCompendiumDirectory", (app, html) => {
+    const header = (html instanceof HTMLElement ? html : html?.[0])?.querySelector(".directory-header .header-actions");
+    if (!header || header.querySelector(".vd-open-browser")) return;
+    const btn = Object.assign(document.createElement("button"), {
+      type: "button", className: "vd-open-browser",
+      innerHTML: '<i class="fa-solid fa-book-open"></i> Каталог'
+    });
+    btn.addEventListener("click", () => openCompendiumBrowser());
+    header.append(btn);
+  });
   packEdits.registerPackEdits();
   registerSettlementGMHandlers();
   registerRealmFx();
@@ -409,6 +421,8 @@ Hooks.once("init", () => {
     worldCheck,
     realmMap: drawRealmMap,
     gmScreen: { ...gmScreen, open: () => gmScreen.GmScreen.open() },
+    browser: { CompendiumBrowser, open: openCompendiumBrowser },
+    encounter: { EncounterBuilder, open: openEncounterBuilder, evaluate: evaluateEncounter, spawn: spawnEncounter },
     packEdits: { ...packEdits, open: () => new packEdits.PackEditsApp().render({ force: true }) },
     army: { ...ARMY, battle: units => BattleApp.open(units), battleAt: (scene, point, opts) => BattleApp.fromScene(scene, point, opts) },
     investigation: { ...investigation, open: () => InvestigationApp.open() },

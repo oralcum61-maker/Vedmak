@@ -1,0 +1,608 @@
+// Конструктор столкновений (ведущий): подбор существ из бестиария, оценка угрозы против партии,
+// выставление жетонов сеткой на сцену, запуск боя с броском инициативы и шёпот-сводка с уязвимостями.
+
+import { MONSTER_CLASSES, THREAT_COMPLEXITY, THREAT_DIFFICULTY, MATERIAL_WEAKNESS } from "../data/actor/monster.mjs";
+import { BOOK_METEORITE_CLASSES, BOOK_SILVER_CLASSES } from "../config/combat.mjs";
+import { compareRu, esc, normName, once, plural, refuse, worldSetting } from "../util.mjs";
+
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+const COMPLEXITY_WEIGHT = { simple: 1.0, medium: 2.2, complex: 4.0 };
+const DIFFICULTY_MULT = { easy: 0.85, uncommon: 1.0, hard: 1.4 };
+
+const SUSCEPT_LABELS = {
+  fire: "Огонь", silver: "Серебро", meteorite: "Метеоритная сталь", dimeritium: "Двимерит",
+  poison: "Яды", bleeding: "Кровотечение", cold: "Холод", frost: "Мороз",
+  slashing: "Режущий", piercing: "Колющий", bludgeoning: "Дробящий", elemental: "Стихийный",
+  specterOil: "Масло против призраков", necrophageOil: "Масло против трупоедов",
+  vampireOil: "Масло против вампиров", cursedOil: "Масло против проклятых",
+  beastOil: "Масло против зверей", hybridOil: "Масло против гибридов",
+  insectoidOil: "Масло против инсектоидов", ogroidOil: "Масло против огров",
+  relictOil: "Масло против реликтов", draconidOil: "Масло против драконидов",
+  elementaOil: "Масло против духов стихий", hangedMansVenom: "Яд повешенного",
+  moondust: "Лунная пыль", yrden: "Ирден", igni: "Игни", aard: "Аард", axii: "Аксий",
+  grapeshot: "Картечь", samum: "Самум", northernWind: "Северный ветер",
+  dancingStar: "Танцующая звезда", devilsPuffball: "Чёртов гриб", dragonsDream: "Сон дракона"
+};
+
+/** Живые персонажи партии (управляемые игроками). */
+export function livePartyActors() {
+  const chars = game?.actors?.filter(a => a.type === "character" && a.hasPlayerOwner) ?? [];
+  const alive = chars.filter(a => (a.system?.hp?.value ?? 1) > 0 && !a.statuses?.has("dead"));
+  return alive.length ? alive : chars;
+}
+
+/**
+ * Чистая оценка угрозы столкновения для ведущего.
+ * @param {Array<object>} entries — записи состава ({ count, complexity, difficulty, bounty, hp } или с вложенным threat/system)
+ * @param {number} [partyCount] — число живых персонажей партии
+ */
+export function evaluateEncounter(entries = [], partyCount = null) {
+  const list = Array.isArray(entries) ? entries : [];
+  const resolvedParty = Number.isFinite(Number(partyCount)) && Number(partyCount) > 0
+    ? Math.floor(Number(partyCount))
+    : Math.max(1, livePartyActors().length || 4);
+
+  const counts = { simple: 0, medium: 0, complex: 0 };
+  let totalEnemies = 0;
+  let totalBounty = 0;
+  let totalHp = 0;
+  let score = 0;
+
+  for (const raw of list) {
+    if (!raw) continue;
+    const count = Math.max(0, Math.floor(Number(raw.count ?? 1) || 0));
+    if (!count) continue;
+    const threat = raw.threat ?? raw.system?.threat ?? {};
+    const complexity = raw.complexity ?? threat.complexity ?? "simple";
+    const difficulty = raw.difficulty ?? threat.difficulty ?? "easy";
+    const bounty = Math.max(0, Number(raw.bounty ?? raw.system?.bounty ?? 0) || 0);
+    const hp = Math.max(0, Number(raw.hp ?? raw.system?.hp?.max ?? raw.system?.hp?.value ?? 0) || 0);
+
+    totalEnemies += count;
+    totalBounty += bounty * count;
+    totalHp += hp * count;
+    if (complexity in counts) counts[complexity] += count;
+    else counts.simple += count;
+
+    const baseW = COMPLEXITY_WEIGHT[complexity] ?? 1.0;
+    const diffM = DIFFICULTY_MULT[difficulty] ?? 1.0;
+    score += count * baseW * diffM;
+  }
+
+  // Перевес в действиях (когда врагов заметно больше героев) повышает опасность
+  if (totalEnemies > resolvedParty * 1.5) score *= 1.15;
+  score = Math.round(score * 100) / 100;
+  const ratio = Math.round((score / resolvedParty) * 100) / 100;
+
+  let verdict = "Нет противников";
+  let level = "empty";
+  if (totalEnemies > 0) {
+    if (ratio < 1.0) { verdict = "Лёгкая стычка"; level = "easy"; }
+    else if (ratio < 2.0) { verdict = "Равный бой"; level = "fair"; }
+    else if (ratio < 3.5) { verdict = "Опасная схватка"; level = "hard"; }
+    else { verdict = "Смертельная угроза"; level = "deadly"; }
+  }
+
+  return {
+    totalEnemies,
+    totalBounty: Math.round(totalBounty),
+    totalHp: Math.round(totalHp),
+    partyCount: resolvedParty,
+    counts,
+    score,
+    ratio,
+    verdict,
+    level
+  };
+}
+
+/** Найти или создать папку актёров «Столкновения». */
+async function ensureEncounterFolder(folderName = "Столкновения") {
+  const existing = game.folders.find(f => f.type === "Actor" && f.name === folderName);
+  if (existing) return existing;
+  return Folder.create({ name: folderName, type: "Actor", color: "#5a2f2b" });
+}
+
+/**
+ * Импортировать актёра бестиария в папку «Столкновения» или переиспользовать уже существующего
+ * актёра мира (по compendiumSource или имени в папке/мире), чтобы не плодить дубли.
+ */
+async function resolveOrImportActor(uuid, folder) {
+  const bySource = game.actors.find(a => a._stats?.compendiumSource === uuid);
+  if (bySource) return bySource;
+
+  const src = await fromUuid(uuid);
+  if (!src) return null;
+
+  // Уже в мире (не в компендиуме)
+  if (!src.pack && game.actors.has(src.id)) return src;
+
+  const targetName = normName(src.name);
+  const inFolder = game.actors.find(a => a.folder?.id === folder.id && normName(a.name) === targetName);
+  if (inFolder) return inFolder;
+
+  const sameWorld = game.actors.find(a => a.type === src.type && normName(a.name) === targetName);
+  if (sameWorld) return sameWorld;
+
+  if (src.pack) {
+    const pack = game.packs.get(src.pack);
+    if (pack) {
+      return game.actors.importFromCompendium(pack, src.id, { folder: folder.id });
+    }
+  }
+  const data = src.toObject();
+  delete data._id;
+  data.folder = folder.id;
+  return Actor.create(data);
+}
+
+/** Привязать координату к сетке сцены. */
+function snapCoord(value, grid) {
+  return Math.round(value / grid) * grid;
+}
+
+/**
+ * Выставить существ столкновения на активную сцену аккуратной сеткой рядом с центром обзора.
+ * При `opts.startCombat = true` добавляет созданные жетоны (и видимых персонажей сцены) в бой и бросает инициативу.
+ * @param {Array<{uuid: string, count?: number}>} entries
+ * @param {object} [opts] — { scene, center, folderName, startCombat, hidden }
+ * @returns {Promise<TokenDocument[]>} созданные жетоны
+ */
+export async function spawnEncounter(entries, opts = {}) {
+  if (!game.user?.isGM) {
+    refuse("Выставлять противников на сцену может только ведущий.");
+    return [];
+  }
+  const list = (Array.isArray(entries) ? entries : [])
+    .map(e => ({ uuid: e?.uuid, count: Math.max(0, Math.floor(Number(e?.count ?? 1) || 0)) }))
+    .filter(e => e.uuid && e.count > 0);
+  if (!list.length) {
+    refuse("Добавьте хотя бы одно существо в состав столкновения.");
+    return [];
+  }
+
+  const scene = opts.scene ?? canvas?.scene ?? game.scenes.active;
+  if (!scene) {
+    refuse("Нет активной сцены для размещения жетонов.");
+    return [];
+  }
+
+  const folder = await ensureEncounterFolder(opts.folderName ?? "Столкновения");
+  const actorsPlan = [];
+  for (const entry of list) {
+    const actor = await resolveOrImportActor(entry.uuid, folder);
+    if (!actor) continue;
+    for (let i = 0; i < entry.count; i++) actorsPlan.push(actor);
+  }
+  if (!actorsPlan.length) {
+    refuse("Не удалось загрузить выбранных существ.");
+    return [];
+  }
+
+  const grid = Number(scene.grid?.size || canvas?.grid?.size) || 100;
+  const pivot = opts.center ?? (
+    canvas?.ready && canvas.scene?.id === scene.id && Number.isFinite(canvas.stage?.pivot?.x)
+      ? { x: canvas.stage.pivot.x, y: canvas.stage.pivot.y }
+      : {
+          x: (scene.dimensions?.sceneX ?? 0) + (scene.dimensions?.sceneWidth ?? scene.width ?? 1000) / 2,
+          y: (scene.dimensions?.sceneY ?? 0) + (scene.dimensions?.sceneHeight ?? scene.height ?? 1000) / 2
+        }
+  );
+
+  const total = actorsPlan.length;
+  const cols = Math.max(1, Math.ceil(Math.sqrt(total)));
+  const rows = Math.ceil(total / cols);
+
+  // Шаг ячейки — с учётом самого крупного жетона в наборе
+  const maxSpan = Math.max(1, ...actorsPlan.map(a => Math.max(Number(a.prototypeToken?.width) || 1, Number(a.prototypeToken?.height) || 1)));
+  const step = Math.ceil(maxSpan) * grid;
+  const originX = snapCoord(pivot.x - ((cols - 1) * step) / 2, grid);
+  const originY = snapCoord(pivot.y - ((rows - 1) * step) / 2, grid);
+
+  const tokenDataList = [];
+  for (let i = 0; i < actorsPlan.length; i++) {
+    const actor = actorsPlan[i];
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const x = Math.max(0, snapCoord(originX + col * step, grid));
+    const y = Math.max(0, snapCoord(originY + row * step, grid));
+    const td = await actor.getTokenDocument({ x, y, hidden: !!opts.hidden });
+    tokenDataList.push(td.toObject());
+  }
+
+  const created = await scene.createEmbeddedDocuments("Token", tokenDataList);
+
+  if (opts.startCombat && created.length) {
+    let combat = game.combats.find(c => c.scene?.id === scene.id) ?? game.combat;
+    if (!combat) combat = await Combat.create({ scene: scene.id, active: true });
+    if (combat && !combat.active) await combat.activate();
+
+    const existingTokenIds = new Set(combat.combatants.map(c => c.tokenId));
+    const visibleHeroes = scene.tokens.filter(t => !t.hidden && t.actor?.type === "character" && t.actor.hasPlayerOwner);
+    const toAdd = [...created, ...visibleHeroes]
+      .filter(t => t && !existingTokenIds.has(t.id))
+      .map(t => ({ tokenId: t.id, sceneId: scene.id, actorId: t.actorId, hidden: !!t.hidden }));
+
+    if (toAdd.length) await combat.createEmbeddedDocuments("Combatant", toAdd);
+
+    const missing = combat.combatants.filter(c => c.initiative === null && !c.isDefeated).map(c => c.id);
+    if (missing.length) await combat.rollInitiative(missing);
+  }
+
+  return created;
+}
+
+/** Текстовая подсказка по уязвимостям чудовища для сводки ведущему. */
+function weaknessHints(actor) {
+  const sys = actor?.system;
+  if (!sys) return [];
+  const out = [];
+
+  // Уязвимость к металлу
+  let metal = sys.weakness;
+  if (metal === undefined) {
+    const mw = sys.materialWeakness;
+    if (mw === "silver" || mw === "meteorite") metal = mw;
+    else if (mw !== "none" && sys.monsterClass !== "humanoid") {
+      if (worldSetting("booksMonsters", false)) {
+        if (BOOK_SILVER_CLASSES.includes(sys.monsterClass)) metal = "silver";
+        else if (BOOK_METEORITE_CLASSES.includes(sys.monsterClass)) metal = "meteorite";
+      } else if (sys.monsterClass !== "beast") {
+        metal = "silver";
+      }
+    }
+  }
+  if (metal && MATERIAL_WEAKNESS[metal]) out.push(`металл: ${MATERIAL_WEAKNESS[metal].toLowerCase()}`);
+
+  const suscepts = (sys.susceptibilities ?? []).map(k => SUSCEPT_LABELS[k] ?? k);
+  if (suscepts.length) out.push(`восприимчивость: ${suscepts.join(", ")}`);
+  if (sys.info?.susceptText) out.push(sys.info.susceptText);
+
+  const weakAb = (sys.abilities ?? []).filter(a => a.kind === "weakness" && a.name).map(a => a.name);
+  if (weakAb.length) out.push(`слабости: ${weakAb.join(", ")}`);
+  return out;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Приложение конструктора столкновений                                      */
+/* -------------------------------------------------------------------------- */
+
+export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
+
+  static DEFAULT_OPTIONS = {
+    id: "vedmak-encounter-builder",
+    classes: ["vedmak", "vedmak-encounter"],
+    window: { title: "Конструктор столкновений", icon: "fa-solid fa-skull-crossbones", resizable: true },
+    position: { width: 1060, height: 700 },
+    actions: {
+      openDoc: EncounterBuilder.#onOpenDoc,
+      addCreature: EncounterBuilder.#onAddCreature,
+      incCreature: EncounterBuilder.#onIncCreature,
+      decCreature: EncounterBuilder.#onDecCreature,
+      removeCreature: EncounterBuilder.#onRemoveCreature,
+      spawnOnly: EncounterBuilder.#onSpawnOnly,
+      spawnCombat: EncounterBuilder.#onSpawnCombat,
+      postSummary: EncounterBuilder.#onPostSummary,
+      clearEncounter: EncounterBuilder.#onClear
+    }
+  };
+
+  static PARTS = {
+    body: {
+      template: "systems/vedmak/templates/apps/encounter-builder.hbs",
+      scrollable: [".eb-catalog-list", ".eb-roster-list"]
+    }
+  };
+
+  static #indexCache = null;
+
+  /** Загрузка и кэширование индекса бестиария. */
+  static async loadBestiary() {
+    if (!EncounterBuilder.#indexCache) {
+      EncounterBuilder.#indexCache = (async () => {
+        const pack = game.packs.get("vedmak.bestiary");
+        if (!pack) return [];
+        const index = await pack.getIndex({
+          fields: ["img", "type", "system.monsterClass", "system.threat", "system.hp", "system.bounty", "system.armor"]
+        });
+        return [...index].map(e => {
+          const sys = e.system ?? {};
+          const cls = sys.monsterClass ?? "humanoid";
+          const complexity = sys.threat?.complexity ?? "simple";
+          const difficulty = sys.threat?.difficulty ?? "easy";
+          const hp = Number(sys.hp?.max ?? sys.hp?.value ?? 0) || 0;
+          const bounty = Number(sys.bounty ?? 0) || 0;
+          const armor = Number(sys.armor ?? 0) || 0;
+          return {
+            uuid: e.uuid,
+            name: e.name,
+            img: e.img || "systems/vedmak/assets/fan/monsters/mons-wraith.webp",
+            monsterClass: cls,
+            classLabel: MONSTER_CLASSES[cls] ?? cls,
+            complexity,
+            complexityLabel: THREAT_COMPLEXITY[complexity] ?? complexity,
+            difficulty,
+            difficultyLabel: THREAT_DIFFICULTY[difficulty] ?? difficulty,
+            hp,
+            bounty,
+            armor,
+            search: normName(`${e.name} ${MONSTER_CLASSES[cls] ?? ""}`)
+          };
+        }).sort((a, b) => compareRu(a.name, b.name));
+      })().catch(err => {
+        EncounterBuilder.#indexCache = null;
+        throw err;
+      });
+    }
+    return EncounterBuilder.#indexCache;
+  }
+
+  /** Сбросить кэш индекса бестиария. */
+  static clearCache() { EncounterBuilder.#indexCache = null; }
+
+  /** Текущий состав: Map<uuid, entry & { count }> */
+  roster = new Map();
+  /** Фильтры левой колонки (переживают перерисовку). */
+  filters = { query: "", monsterClass: "", complexity: "", difficulty: "" };
+  /** Ручной размер партии (null — считать по живым героям мира). */
+  partyOverride = null;
+
+  /** Список записей состава для evaluateEncounter и spawnEncounter. */
+  get entries() { return [...this.roster.values()]; }
+
+  /** Добавить существо по uuid (удобно и для UI, и для API/тестов). */
+  async addByUuid(uuid, delta = 1) {
+    const list = await EncounterBuilder.loadBestiary();
+    const item = list.find(x => x.uuid === uuid);
+    if (!item) return null;
+    const prev = this.roster.get(uuid);
+    const nextCount = (prev?.count ?? 0) + delta;
+    if (nextCount <= 0) this.roster.delete(uuid);
+    else this.roster.set(uuid, { ...item, count: nextCount });
+    this.#syncRosterDom();
+    return this.roster.get(uuid) ?? null;
+  }
+
+  async _prepareContext() {
+    const bestiary = await EncounterBuilder.loadBestiary();
+    const partyAuto = livePartyActors().length;
+    const partyCount = this.partyOverride ?? Math.max(1, partyAuto || 4);
+    const evalRes = evaluateEncounter(this.entries, partyCount);
+
+    return {
+      bestiary,
+      totalCatalog: bestiary.length,
+      filters: this.filters,
+      classes: Object.entries(MONSTER_CLASSES).map(([key, label]) => ({ key, label, selected: key === this.filters.monsterClass })),
+      complexities: Object.entries(THREAT_COMPLEXITY).map(([key, label]) => ({ key, label, selected: key === this.filters.complexity })),
+      difficulties: Object.entries(THREAT_DIFFICULTY).map(([key, label]) => ({ key, label, selected: key === this.filters.difficulty })),
+      roster: this.entries.map(r => ({ ...r, subtotalBounty: r.bounty * r.count })),
+      summary: evalRes,
+      partyAuto,
+      partyCount,
+      hasRoster: this.roster.size > 0
+    };
+  }
+
+  _onRender(context, options) {
+    super._onRender?.(context, options);
+    const root = this.element;
+    if (!root) return;
+
+    const searchInput = root.querySelector('input[name="ebSearch"]');
+    const classSel = root.querySelector('select[name="ebClass"]');
+    const compSel = root.querySelector('select[name="ebComplexity"]');
+    const diffSel = root.querySelector('select[name="ebDifficulty"]');
+    const partyInput = root.querySelector('input[name="ebPartyCount"]');
+
+    const applyFilter = () => {
+      this.filters.query = searchInput?.value ?? "";
+      this.filters.monsterClass = classSel?.value ?? "";
+      this.filters.complexity = compSel?.value ?? "";
+      this.filters.difficulty = diffSel?.value ?? "";
+      this.#filterCatalogDom();
+    };
+
+    searchInput?.addEventListener("input", applyFilter);
+    classSel?.addEventListener("change", applyFilter);
+    compSel?.addEventListener("change", applyFilter);
+    diffSel?.addEventListener("change", applyFilter);
+
+    partyInput?.addEventListener("input", () => {
+      const n = Math.floor(Number(partyInput.value));
+      this.partyOverride = Number.isFinite(n) && n > 0 ? Math.min(20, n) : null;
+      this.#syncSummaryDom();
+    });
+
+    this.#filterCatalogDom();
+    this.#syncSummaryDom();
+  }
+
+  /** Мгновенная клиентская фильтрация левой колонки без перерисовки окна. */
+  #filterCatalogDom() {
+    const root = this.element;
+    if (!root) return;
+    const q = normName(this.filters.query);
+    const cls = this.filters.monsterClass;
+    const comp = this.filters.complexity;
+    const diff = this.filters.difficulty;
+    let shown = 0;
+    const rows = root.querySelectorAll(".eb-cat-row");
+    for (const row of rows) {
+      const ok = (!q || (row.dataset.search ?? "").includes(q))
+        && (!cls || row.dataset.class === cls)
+        && (!comp || row.dataset.complexity === comp)
+        && (!diff || row.dataset.difficulty === diff);
+      row.hidden = !ok;
+      if (ok) shown++;
+    }
+    const cnt = root.querySelector(".eb-cat-count");
+    if (cnt) cnt.textContent = `Показано ${shown} из ${rows.length}`;
+    const empty = root.querySelector(".eb-cat-empty");
+    if (empty) empty.hidden = shown > 0;
+  }
+
+  /** Обновить правую колонку состава в DOM без сброса левой колонки. */
+  #syncRosterDom() {
+    const root = this.element;
+    if (!root) return;
+    const listEl = root.querySelector(".eb-roster-list");
+    if (!listEl) return;
+
+    if (!this.roster.size) {
+      listEl.innerHTML = `<div class="eb-empty">Выберите существ слева кнопкой <b>+</b>, чтобы собрать столкновение.</div>`;
+    } else {
+      listEl.innerHTML = this.entries.map(r => `
+        <div class="eb-roster-row" data-uuid="${esc(r.uuid)}">
+          <img class="eb-icon" src="${esc(r.img)}" alt="" loading="lazy">
+          <div class="eb-row-main">
+            <a class="eb-name" data-action="openDoc" data-uuid="${esc(r.uuid)}">${esc(r.name)}</a>
+            <div class="eb-meta">
+              <span class="eb-pill">${esc(r.classLabel)}</span>
+              <span class="eb-pill eb-t-${esc(r.complexity)}">${esc(r.complexityLabel)} · ${esc(r.difficultyLabel)}</span>
+              <span class="eb-pill">ПЗ ${r.hp}</span>
+              ${r.bounty ? `<span class="eb-pill eb-gold">${r.bounty * r.count} кр.</span>` : ""}
+            </div>
+          </div>
+          <div class="eb-stepper">
+            <button type="button" class="eb-step-btn" data-action="decCreature" data-uuid="${esc(r.uuid)}" aria-label="Уменьшить"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+            <span class="eb-qty">${r.count}</span>
+            <button type="button" class="eb-step-btn" data-action="incCreature" data-uuid="${esc(r.uuid)}" aria-label="Увеличить"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+            <button type="button" class="eb-step-btn eb-del" data-action="removeCreature" data-uuid="${esc(r.uuid)}" aria-label="Удалить"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          </div>
+        </div>
+      `).join("");
+    }
+    this.#syncSummaryDom();
+  }
+
+  /** Обновить блок оценки угрозы и состояние кнопок действий. */
+  #syncSummaryDom() {
+    const root = this.element;
+    if (!root) return;
+    const partyCount = this.partyOverride ?? Math.max(1, livePartyActors().length || 4);
+    const ev = evaluateEncounter(this.entries, partyCount);
+
+    const setText = (sel, txt) => { const el = root.querySelector(sel); if (el) el.textContent = txt; };
+    setText(".eb-stat-enemies", String(ev.totalEnemies));
+    setText(".eb-stat-bounty", `${ev.totalBounty.toLocaleString("ru-RU")} кр.`);
+    setText(".eb-stat-hp", String(ev.totalHp));
+    setText(".eb-bd-simple", String(ev.counts.simple));
+    setText(".eb-bd-medium", String(ev.counts.medium));
+    setText(".eb-bd-complex", String(ev.counts.complex));
+
+    const badge = root.querySelector(".eb-verdict");
+    if (badge) {
+      badge.textContent = ev.verdict;
+      badge.dataset.level = ev.level;
+    }
+
+    const disabled = ev.totalEnemies === 0;
+    for (const btn of root.querySelectorAll(".eb-actions button")) btn.disabled = disabled;
+  }
+
+  static async #onOpenDoc(event, target) {
+    const uuid = target.dataset.uuid ?? target.closest("[data-uuid]")?.dataset.uuid;
+    if (!uuid) return;
+    (await fromUuid(uuid))?.sheet.render(true);
+  }
+
+  static async #onAddCreature(event, target) {
+    const uuid = target.dataset.uuid ?? target.closest("[data-uuid]")?.dataset.uuid;
+    if (!uuid) return;
+    await this.addByUuid(uuid, 1);
+  }
+
+  static async #onIncCreature(event, target) {
+    const uuid = target.dataset.uuid ?? target.closest("[data-uuid]")?.dataset.uuid;
+    if (!uuid) return;
+    await this.addByUuid(uuid, 1);
+  }
+
+  static async #onDecCreature(event, target) {
+    const uuid = target.dataset.uuid ?? target.closest("[data-uuid]")?.dataset.uuid;
+    if (!uuid) return;
+    await this.addByUuid(uuid, -1);
+  }
+
+  static #onRemoveCreature(event, target) {
+    const uuid = target.dataset.uuid ?? target.closest("[data-uuid]")?.dataset.uuid;
+    if (!uuid) return;
+    this.roster.delete(uuid);
+    this.#syncRosterDom();
+  }
+
+  static #onClear() {
+    this.roster.clear();
+    this.#syncRosterDom();
+  }
+
+  static async #onSpawnOnly() {
+    await once(this, "spawn", async () => {
+      const created = await spawnEncounter(this.entries, { startCombat: false });
+      if (created.length) {
+        ui.notifications.info(`На сцену выставлено ${created.length} ${plural(created.length, "жетон", "жетона", "жетонов")}.`);
+      }
+    });
+  }
+
+  static async #onSpawnCombat() {
+    await once(this, "spawn", async () => {
+      const created = await spawnEncounter(this.entries, { startCombat: true });
+      if (created.length) {
+        ui.notifications.info(`В бой добавлено ${created.length} ${plural(created.length, "противник", "противника", "противников")}, инициатива брошена.`);
+      }
+    });
+  }
+
+  /** Шёпот ведущему в чат: состав, вердикт, награда и подсказки по уязвимостям. */
+  static async #onPostSummary() {
+    if (!game.user.isGM) return refuse("Сводка столкновения — только для ведущего.");
+    if (!this.roster.size) return refuse("Состав столкновения пуст.");
+
+    await once(this, "summary", async () => {
+      const partyCount = this.partyOverride ?? Math.max(1, livePartyActors().length || 4);
+      const ev = evaluateEncounter(this.entries, partyCount);
+      const rowsHtml = [];
+      for (const entry of this.entries) {
+        const doc = await fromUuid(entry.uuid);
+        const hints = weaknessHints(doc);
+        rowsHtml.push(`<li>
+          <b>${esc(entry.name)}</b> ×${entry.count}
+          <small>(${esc(entry.classLabel)} · ${esc(entry.complexityLabel)}/${esc(entry.difficultyLabel)} · ПЗ ${entry.hp}${entry.bounty ? ` · ${entry.bounty * entry.count} кр.` : ""})</small>
+          ${hints.length ? `<div class="eb-chat-weak">Уязвимости: ${esc(hints.join("; "))}</div>` : ""}
+        </li>`);
+      }
+
+      const content = `<div class="vedmak-card eb-chat-card">
+        <header class="card-head">
+          <span class="card-glyph"><i class="fa-solid fa-skull-crossbones"></i></span>
+          <div class="card-ident">
+            <span class="card-name">Сводка столкновения</span>
+            <span class="card-sub">${esc(ev.verdict)} · врагов ${ev.totalEnemies} против ${ev.partyCount}</span>
+          </div>
+        </header>
+        <div class="card-body">
+          <ul class="eb-chat-list">${rowsHtml.join("")}</ul>
+          <p class="eb-chat-foot">Сложности: Простые ${ev.counts.simple} · Средние ${ev.counts.medium} · Сложные ${ev.counts.complex}${ev.totalBounty ? ` · Награда: <b>${ev.totalBounty.toLocaleString("ru-RU")} кр.</b>` : ""}</p>
+        </div>
+      </div>`;
+
+      await ChatMessage.create({
+        content,
+        whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
+        speaker: { alias: "Конструктор столкновений" }
+      });
+      ui.notifications.info("Сводка столкновения отправлена в чат ведущему.");
+    });
+  }
+}
+
+/** Открыть (или поднять) окно конструктора столкновений. Только для ведущего. */
+export function openEncounterBuilder() {
+  if (!game.user?.isGM) return refuse("Конструктор столкновений — только для ведущего.");
+  const app = foundry.applications.instances.get("vedmak-encounter-builder") ?? new EncounterBuilder();
+  app.render({ force: true });
+  return app;
+}

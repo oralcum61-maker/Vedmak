@@ -1,0 +1,129 @@
+<div class="eb-shell">
+  <header class="eb-head">
+    <span class="eb-emblem"><i class="fa-solid fa-skull-crossbones" aria-hidden="true"></i></span>
+    <div class="eb-head-title">
+      <h2>Конструктор столкновений</h2>
+      <div class="eb-sub"><span>Бестиарий: {{totalCatalog}}</span><i></i><span>Только ведущему</span></div>
+    </div>
+    <label class="eb-party-box" data-tooltip="Число живых персонажей партии (в мире найдено: {{partyAuto}})">
+      <span>Партия</span>
+      <input type="number" name="ebPartyCount" value="{{partyCount}}" min="1" max="20" step="1">
+    </label>
+  </header>
+
+  <div class="eb-grid">
+    {{!-- Левая колонка: подбор существ из бестиария --}}
+    <section class="eb-col eb-catalog">
+      <div class="eb-toolbar">
+        <div class="eb-search-wrap">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <input type="search" name="ebSearch" value="{{filters.query}}" placeholder="Поиск по бестиарию…" autocomplete="off">
+        </div>
+        <div class="eb-filters">
+          <select name="ebClass" aria-label="Класс чудовища">
+            <option value="">Все классы</option>
+            {{#each classes}}
+              <option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+            {{/each}}
+          </select>
+          <select name="ebComplexity" aria-label="Сложность">
+            <option value="">Любая сложность</option>
+            {{#each complexities}}
+              <option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+            {{/each}}
+          </select>
+          <select name="ebDifficulty" aria-label="Опасность">
+            <option value="">Любая опасность</option>
+            {{#each difficulties}}
+              <option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+            {{/each}}
+          </select>
+        </div>
+        <div class="eb-cat-count">Показано {{totalCatalog}} из {{totalCatalog}}</div>
+      </div>
+
+      <div class="eb-catalog-list">
+        {{#each bestiary}}
+          <div class="eb-cat-row" data-uuid="{{uuid}}" data-search="{{search}}" data-class="{{monsterClass}}" data-complexity="{{complexity}}" data-difficulty="{{difficulty}}">
+            <img class="eb-icon" src="{{img}}" alt="" loading="lazy">
+            <div class="eb-row-main">
+              <a class="eb-name" data-action="openDoc" data-uuid="{{uuid}}">{{name}}</a>
+              <div class="eb-meta">
+                <span class="eb-pill">{{classLabel}}</span>
+                <span class="eb-pill eb-t-{{complexity}}">{{complexityLabel}} · {{difficultyLabel}}</span>
+                <span class="eb-pill">ПЗ {{hp}}</span>
+                {{#if bounty}}<span class="eb-pill eb-gold">{{bounty}} кр.</span>{{/if}}
+              </div>
+            </div>
+            <button type="button" class="eb-add-btn" data-action="addCreature" data-uuid="{{uuid}}" data-tooltip="Добавить в столкновение" aria-label="Добавить {{name}}">
+              <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            </button>
+          </div>
+        {{/each}}
+        <div class="eb-cat-empty eb-empty" hidden>По фильтрам существ не найдено.</div>
+      </div>
+    </section>
+
+    {{!-- Правая колонка: состав столкновения, оценка угрозы и действия --}}
+    <section class="eb-col eb-roster">
+      <div class="eb-summary">
+        <div class="eb-verdict-row">
+          <span class="eb-cap">Оценка угрозы</span>
+          <strong class="eb-verdict" data-level="{{summary.level}}">{{summary.verdict}}</strong>
+        </div>
+        <div class="eb-stats">
+          <div class="eb-stat"><span>Врагов</span><b class="eb-stat-enemies">{{summary.totalEnemies}}</b></div>
+          <div class="eb-stat"><span>Сумм. ПЗ</span><b class="eb-stat-hp">{{summary.totalHp}}</b></div>
+          <div class="eb-stat"><span>Награда</span><b class="eb-stat-bounty">{{summary.totalBounty}} кр.</b></div>
+        </div>
+        <div class="eb-breakdown">
+          <span>Простые: <b class="eb-bd-simple">{{summary.counts.simple}}</b></span>
+          <span>Средние: <b class="eb-bd-medium">{{summary.counts.medium}}</b></span>
+          <span>Сложные: <b class="eb-bd-complex">{{summary.counts.complex}}</b></span>
+        </div>
+      </div>
+
+      <div class="eb-roster-list">
+        {{#if hasRoster}}
+          {{#each roster}}
+            <div class="eb-roster-row" data-uuid="{{uuid}}">
+              <img class="eb-icon" src="{{img}}" alt="" loading="lazy">
+              <div class="eb-row-main">
+                <a class="eb-name" data-action="openDoc" data-uuid="{{uuid}}">{{name}}</a>
+                <div class="eb-meta">
+                  <span class="eb-pill">{{classLabel}}</span>
+                  <span class="eb-pill eb-t-{{complexity}}">{{complexityLabel}} · {{difficultyLabel}}</span>
+                  <span class="eb-pill">ПЗ {{hp}}</span>
+                  {{#if subtotalBounty}}<span class="eb-pill eb-gold">{{subtotalBounty}} кр.</span>{{/if}}
+                </div>
+              </div>
+              <div class="eb-stepper">
+                <button type="button" class="eb-step-btn" data-action="decCreature" data-uuid="{{uuid}}" aria-label="Уменьшить"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+                <span class="eb-qty">{{count}}</span>
+                <button type="button" class="eb-step-btn" data-action="incCreature" data-uuid="{{uuid}}" aria-label="Увеличить"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+                <button type="button" class="eb-step-btn eb-del" data-action="removeCreature" data-uuid="{{uuid}}" aria-label="Удалить"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+              </div>
+            </div>
+          {{/each}}
+        {{else}}
+          <div class="eb-empty">Выберите существ слева кнопкой <b>+</b>, чтобы собрать столкновение.</div>
+        {{/if}}
+      </div>
+
+      <footer class="eb-actions">
+        <button type="button" class="eb-btn eb-btn-primary" data-action="spawnCombat" {{#unless hasRoster}}disabled{{/unless}}>
+          <i class="fa-solid fa-khanda" aria-hidden="true"></i> На сцену и в бой
+        </button>
+        <button type="button" class="eb-btn eb-btn-steel" data-action="spawnOnly" {{#unless hasRoster}}disabled{{/unless}}>
+          <i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> Выставить на сцену
+        </button>
+        <button type="button" class="eb-btn" data-action="postSummary" {{#unless hasRoster}}disabled{{/unless}}>
+          <i class="fa-solid fa-comment" aria-hidden="true"></i> В чат ведущему
+        </button>
+        <button type="button" class="eb-btn eb-btn-ghost" data-action="clearEncounter" {{#unless hasRoster}}disabled{{/unless}}>
+          <i class="fa-solid fa-trash" aria-hidden="true"></i> Очистить
+        </button>
+      </footer>
+    </section>
+  </div>
+</div>

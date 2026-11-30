@@ -1223,3 +1223,56 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 
 /* Погашенная кнопка уже применённого эффекта/урона в карточке чата (module/combat/chat.mjs) */
 .chat-message.vedmak-message .vedmak-card .card-buttons button.vd-applied { opacity: .55; cursor: default; filter: saturate(.45); }
+
+/* Оптимизация «Навыков» и «Ремесла»: лёгкий 1-элементный индикатор насечек и ромб без 500+ DOM-узлов и FA-иконок */
+.application.vedmak .skill-line .prof-gem {
+  display: inline-block; width: 7px; height: 7px; transform: rotate(45deg); border-radius: 1px;
+  background: #3a3d44; border: 1px solid #090a0c; box-shadow: inset 0 1px 0 rgba(255, 250, 240, .15);
+  transition: background-color .12s ease, box-shadow .12s ease;
+}
+.application.vedmak .skill-line .prof-mark input:checked + .prof-gem,
+.application.vedmak .skill-line.prof .prof-gem {
+  background: linear-gradient(135deg, #f0d68f, #b08941); border-color: #241908;
+  box-shadow: 0 0 5px rgba(232, 201, 122, .4);
+}
+.application.vedmak .skill-line .difficult {
+  margin-left: .25rem; font-size: .62rem; color: #c79a4c; vertical-align: super; line-height: 0;
+}
+.application.vedmak .skill-line .vd-notches-bar {
+  position: relative; flex: none; display: inline-block; width: 48px; height: 12px;
+  background: repeating-linear-gradient(90deg, #26282d 0 3px, transparent 3px 5px);
+}
+.application.vedmak .skill-line .vd-notches-bar::before {
+  content: ""; position: absolute; inset: 0 auto 0 0;
+  width: clamp(0px, calc(var(--v, 0) * 5px - 2px), 48px);
+  background: repeating-linear-gradient(90deg, #e5dfd2 0 3px, transparent 3px 5px);
+}
+.application.vedmak .skill-line .vd-notches-bar.empty { visibility: hidden; background: none; }
+.application.vedmak .skill-line .vd-notches-bar.empty::before { content: none; }
+.application.vedmak .skill-group { contain: layout style; }
+.application.vedmak .craft-tab :is(.recipe-card, .alch-card, .enh-card) { content-visibility: auto; contain-intrinsic-size: auto 84px; }
+
+/* Полировка листов предметов и эффектов (п. 8) */
+.application.vedmak.item .vd-fieldset label.wide {
+  display: flex; flex-direction: column; gap: .3rem; margin-top: .55rem;
+  font-size: .62rem; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; color: #a8a296;
+}
+.application.vedmak.item .vd-fieldset label.wide :is(input, textarea, select) {
+  font-size: .85rem; letter-spacing: normal; text-transform: none; color: #e2ddd0;
+}
+.application.vedmak.item .row-edit.trait {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem .5rem; align-items: center;
+  padding: .45rem .55rem; background: rgba(0, 0, 0, .2); border: 1px solid rgba(255, 240, 215, .05); border-radius: 3px;
+}
+.application.vedmak.item .row-edit.trait input[type="text"] { font-family: var(--vd-font-head); font-size: .95rem; color: #f1ece0; }
+.application.vedmak.item .row-edit.trait textarea { grid-column: 1 / -1; min-height: 4.5rem; resize: vertical; line-height: 1.4; }
+.application.vedmak.item .spell-cost-grid label.check { align-self: end; height: 34px; display: inline-flex; align-items: center; gap: .4rem; margin: 0; }
+.application.vedmak.item .spell-meta-grid { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1.45fr); }
+.application.vedmak.effect footer button[type="submit"] {
+  height: 36px; font-size: .72rem; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: #f6f1e6;
+  background-color: #3b3d43; background-image: var(--vd-rivet), var(--vd-rivet), var(--vd-gloss), var(--vd-s-btn);
+  background-position: left 7px center, right 7px center, 0 0, 0 0; background-size: 7px 7px, 7px 7px, 100% 100%, 512px 512px;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat; border: 1px solid #060708; border-radius: 3px;
+  box-shadow: inset 0 1px 0 rgba(255, 250, 240, .28), inset 0 -1px 0 rgba(0, 0, 0, .4), 0 4px 10px -4px rgba(0, 0, 0, .9);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .95);
+}

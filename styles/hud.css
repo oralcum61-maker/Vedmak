@@ -12,7 +12,7 @@
 #vedmak-combat-hud a { color: inherit; text-decoration: none; cursor: var(--cursor-pointer, pointer); }
 #vedmak-combat-hud a:focus-visible, #vedmak-combat-hud input:focus-visible { outline: 1px solid var(--hm-silver); outline-offset: 2px; }
 .hm { position: relative; pointer-events: none; }
-.hm-row, .hm-pop { pointer-events: auto; }
+.hm-row, .hm-pop, .hm-tray { pointer-events: auto; }
 
 /* ─── Раскладка: крыло · медальон · крыло. Колонки крыльев равны (1fr при ширине по содержимому — обе по
    большему крылу), поэтому медальон всегда в центре худа, а худ — в центре экрана (vedmak.css) ─── */
@@ -28,19 +28,26 @@
 .hm.collapsed .hm-wing::before { display: none; }
 
 /* ─── Ярлыки: кожаные бирки со строчкой, пришпилены к цепи заклёпкой; качаются при наведении ─── */
-.hm-chip { position: relative; flex: none; font: 600 10px/1 var(--vd-font-body); letter-spacing: .2em; text-transform: uppercase; color: #cfc6b4; white-space: nowrap;
-  padding: 9px 12px 9px 22px; border-radius: 4px 9px 9px 4px; transform-origin: 9px 50%;
+.hm-chip { position: relative; flex: none; display: inline-flex; align-items: center; gap: 4px;
+  font: 600 10px/1 var(--vd-font-body); letter-spacing: .16em; text-transform: uppercase; color: #cfc6b4; white-space: nowrap;
+  padding: 8px 10px 8px 20px; border-radius: 4px 9px 9px 4px; transform-origin: 9px 50%;
   text-shadow: 0 -1px 0 rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 230, 200, .06);
   background: radial-gradient(120% 90% at 40% 0%, rgba(255, 225, 190, .10), transparent 60%), url("../assets/textures/leather.webp") center / 140px, #2b2420;
   background-blend-mode: normal, overlay, normal;
   box-shadow: inset 0 1px 0 rgba(255, 230, 200, .12), inset 0 -2px 3px rgba(0, 0, 0, .55), 0 0 0 1px #070605, 0 4px 9px rgba(0, 0, 0, .6); }
-.hm-chip::before { content: ""; position: absolute; inset: 3px 3px 3px 15px; border: 1px dashed rgba(214, 190, 150, .32); border-radius: 2px 7px 7px 2px; pointer-events: none; }
+.hm-chip::before { content: ""; position: absolute; inset: 3px 3px 3px 14px; border: 1px dashed rgba(214, 190, 150, .32); border-radius: 2px 7px 7px 2px; pointer-events: none; }
 .hm-chip::after { content: ""; position: absolute; left: 6px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #f6f1e4, #a29b8d 45%, #3b3832 80%); box-shadow: 0 1px 1px rgba(0, 0, 0, .9), 0 0 0 1px #0b0a09; }
-.hm-chip sup { font-size: 8.5px; letter-spacing: 0; color: #9c927f; margin-left: 2px; }
+.hm-chip sup { position: static; top: auto; vertical-align: baseline; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 16px; height: 15px; padding: 0 4px; border-radius: 8px;
+  font: 600 9px/1 var(--vd-font-body); font-variant-numeric: tabular-nums; letter-spacing: 0; color: #cfc6b4;
+  background: rgba(6, 7, 8, .55); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .85), 0 0 0 1px rgba(214, 190, 150, .2); }
+.hm-chip.mag sup { color: #d4cbf2; }
+.hm-chip.alc sup { color: #b9e6c9; }
 .hm-chip:hover, .hm-chip.on { color: var(--hm-silver); }
 .hm-chip.on::before { border: 1px solid rgba(224, 147, 127, .7); }
 .hm-chip.mag.on::before { border-color: rgba(181, 166, 230, .7); }
+.hm-chip.alc.on::before { border-color: rgba(82, 184, 124, .75); }
 .hm-chip:not(.on):hover { animation: hm-swing .75s ease-out; }
 @keyframes hm-swing { 20% { transform: rotate(-3.5deg); } 45% { transform: rotate(2deg); } 70% { transform: rotate(-.8deg); } 100% { transform: none; } }
 
@@ -64,21 +71,23 @@
 .hm-sock:active img { transform: rotate(-30deg) scale(1.12); transition-duration: .08s; }
 .hm-sock.spell::before { background: url("../assets/textures/scratches.webp") center / 90px, radial-gradient(circle at 50% 30%, #2d2747, #0e0c18 72%); background-blend-mode: overlay, normal; }
 .hm-sock.spell img { inset: 14px; width: 36px; height: 36px; border-radius: 4px; box-shadow: 0 0 0 1px #060708, 0 0 8px rgba(139, 120, 201, .6); }
-.hm-sock b { position: absolute; left: 50%; bottom: -10px; z-index: 2; transform: translateX(-50%); padding: 3px 8px 2px; border-radius: 2px;
-  font: 400 16px/1 var(--vd-font-head); background: url("../assets/textures/baked/btn-steel.webp") center / 128px, #26272b;
+.hm-sock b { position: absolute; left: 50%; bottom: -10px; z-index: 2; transform: translateX(-50%);
+  display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 20px; padding: 0 7px; border-radius: 2px;
+  font: 400 15px/1 var(--vd-font-head); font-variant-numeric: tabular-nums; background: url("../assets/textures/baked/btn-steel.webp") center / 128px, #26272b;
   box-shadow: 0 0 0 1px #060708, inset 0 1px 0 rgba(255, 240, 215, .16), inset 0 -1px 0 rgba(0, 0, 0, .6), 0 3px 5px rgba(0, 0, 0, .6); }
-.hm-sock b span { color: #f6f1e5; text-shadow: 0 1px 0 #000; }
+.hm-sock b span { color: #f6f1e5; text-shadow: 0 1px 0 #000; line-height: 1; }
 .hm-sock.spell b span { color: #ddd4fb; }
 .hm-sock:hover::before { box-shadow: inset 0 3px 7px rgba(0, 0, 0, .95), inset 0 0 0 1px var(--hm-blood), inset 0 0 12px rgba(184, 67, 44, .45); }
 .hm-sock.spell:hover::before { box-shadow: inset 0 3px 7px rgba(0, 0, 0, .95), inset 0 0 0 1px var(--hm-violet), inset 0 0 12px rgba(139, 120, 201, .5); }
 .hm-sock.empty::before { background: radial-gradient(circle at 50% 30%, #1a1b1e, #0b0c0e 72%); }
 .hm-sock .hm-sflash { position: absolute; inset: 0; z-index: 3; border-radius: 50%; pointer-events: none; opacity: 0; }
 .hm-dragging .hm-sock::before, .hm-sock.drop::before { box-shadow: inset 0 3px 7px rgba(0, 0, 0, .95), inset 0 0 0 2px var(--hm-brass), 0 0 12px rgba(201, 163, 82, .5); }
-.hm-more { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; font: 400 12px/1 var(--vd-font-head); color: var(--hm-silver);
+.hm-more { flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;
+  font: 400 12px/1 var(--vd-font-head); font-variant-numeric: tabular-nums; color: var(--hm-silver);
   text-shadow: 0 1px 0 #000; background: radial-gradient(circle at 50% 35%, #2a2b30, #0e0f11 75%);
   box-shadow: 0 0 0 2px #8e887c, 0 0 0 3px #060708, inset 0 2px 4px rgba(0, 0, 0, .9), 0 4px 8px rgba(0, 0, 0, .6); }
 .hm-more.on, .hm-more:hover { box-shadow: 0 0 0 2px #e2dbcc, 0 0 0 3px #060708, inset 0 2px 4px rgba(0, 0, 0, .9), 0 4px 8px rgba(0, 0, 0, .6); }
-.hm-unfold { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; margin-left: -30px; font: 400 18px/1 var(--vd-font-head); color: var(--hm-silver);
+.hm-unfold { width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; margin-left: -30px; font: 400 18px/1 var(--vd-font-head); color: var(--hm-silver);
   background: #1a1b1e; box-shadow: 0 0 0 1px #8e887c, 0 0 0 2px #060708; }
 
 /* ─── Медальон: неподвижный рисунок, слой дуг и HTML-слои сверху ─── */
@@ -118,11 +127,11 @@
   background: linear-gradient(135deg, #f5f0e4, #8e887c 28%, #e2dbcc 48%, #4a463f 70%, #c7c0b0); box-shadow: 0 0 0 1px #060708, 0 2px 4px rgba(0, 0, 0, .6); }
 .hm-stone::before { content: ""; position: absolute; inset: 2.6px; border-radius: 50%; box-shadow: 0 0 0 .8px #060708; background: radial-gradient(circle at 42% 36%, var(--e1), var(--e2) 70%); }
 .hm-stone img { position: absolute; inset: 5px; width: 13px; height: 13px; border: 0; border-radius: 50%; object-fit: cover; }
-.hm-stone em { position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); font: 400 11px/1 var(--vd-font-head); font-style: normal; color: var(--hm-silver); text-shadow: 0 1px 0 #000; }
+.hm-stone em { position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); font: 400 11px/1 var(--vd-font-head); font-variant-numeric: tabular-nums; font-style: normal; color: var(--hm-silver); text-shadow: 0 1px 0 #000; }
 .hm-stone.k-bad { --e1: #c2442c; --e2: #3d0e07; } .hm-stone.k-good { --e1: #7fa25c; --e2: #1d2a12; }
 .hm-stone.k-arcane { --e1: #6a5bb0; --e2: #1a1536; } .hm-stone.k-steel { --e1: #8d9aa8; --e2: #1d2329; }
 .hm-stone.k-arcane img { mix-blend-mode: screen; border-radius: 2px; }
-.hm-stone.k-more { --e1: #3b3e45; --e2: #121315; display: grid; place-items: center; font: 400 11px/1 var(--vd-font-head); color: var(--hm-silver); }
+.hm-stone.k-more { --e1: #3b3e45; --e2: #121315; display: inline-flex; align-items: center; justify-content: center; font: 400 11px/1 var(--vd-font-head); font-variant-numeric: tabular-nums; color: var(--hm-silver); }
 .hm-stone.k-more::before { z-index: -1; }
 /* Опасное мерцает ореолом (opacity псевдоэлемента) */
 .hm-stone.k-bad::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(224, 115, 90, .9), 0 0 8px rgba(224, 90, 60, .6);
@@ -151,6 +160,52 @@
 .hm-float.sta { color: #c3dca4; font-size: 20px; } .hm-float.luck { color: var(--hm-brass-lite); font-size: 18px; }
 .hm-float.l { left: 22%; } .hm-float.r { left: 78%; }
 
+/* ─── Полоса активных баффов, эффектов, таймеров и компактных индикаторов (Щит, ОК/Зверь) ─── */
+.hm-tray { position: absolute; bottom: calc(100% + 2px); left: 50%; transform: translateX(-50%); z-index: 6;
+  display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
+  max-width: min(640px, 92vw); padding: 4px 8px; border-radius: 3px;
+  background: linear-gradient(180deg, rgba(36, 37, 42, .94), rgba(15, 16, 19, .96));
+  box-shadow: 0 0 0 1px #060708, inset 0 1px 0 rgba(255, 240, 215, .1), 0 6px 16px rgba(0, 0, 0, .65); }
+.hm-meters { display: inline-flex; align-items: center; gap: 5px; }
+.hm-meters + .hm-buffs { padding-left: 7px; border-left: 1px solid rgba(255, 240, 215, .1); }
+.hm-meter { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 24px; padding: 0 7px; border-radius: 3px;
+  font: 600 10px/1 var(--vd-font-body); font-variant-numeric: tabular-nums; white-space: nowrap;
+  background: #0d0e11; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .9), 0 0 0 1px #3b3e45; }
+.hm-meter i { font-style: normal; font-size: 8.5px; line-height: 1; letter-spacing: .12em; text-transform: uppercase; color: var(--hm-ash); }
+.hm-meter b { font: 400 14px/1 var(--vd-font-head); font-variant-numeric: tabular-nums; color: var(--hm-silver); }
+.hm-meter s { text-decoration: none; font: 400 11px/1 var(--vd-font-head); font-variant-numeric: tabular-nums; color: var(--hm-dim); }
+.hm-meter.m-shield { box-shadow: inset 0 1px 3px rgba(0, 0, 0, .9), 0 0 0 1px rgba(201, 163, 82, .78), 0 0 6px rgba(201, 163, 82, .28); }
+.hm-meter.m-shield b { color: var(--hm-brass-lite); }
+.hm-meter.m-blood { box-shadow: inset 0 1px 3px rgba(0, 0, 0, .9), 0 0 0 1px rgba(184, 67, 44, .78); }
+.hm-meter.m-blood b { color: #f09a86; }
+.hm-meter.m-beast { box-shadow: inset 0 1px 3px rgba(0, 0, 0, .9), 0 0 0 1px rgba(201, 163, 82, .65); }
+.hm-meter.m-beast.form { background: linear-gradient(180deg, #321810, #190c08); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .9), 0 0 0 1px var(--hm-brass), 0 0 8px rgba(201, 163, 82, .42); }
+.hm-meter.m-beast.form b { color: var(--hm-brass-lite); }
+.hm-meter.m-beast.warn { box-shadow: inset 0 1px 3px rgba(0, 0, 0, .9), 0 0 0 1px #d4583f, 0 0 8px rgba(184, 67, 44, .5); }
+.hm-meter.m-beast.warn b { color: #ff9c86; }
+.hm-buffs { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.hm-buff { position: relative; flex: none; width: 24px; height: 24px; padding: 1px; border-radius: 3px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid #6e6a62; background: #141519; box-shadow: 0 0 0 1px #060708, 0 2px 5px rgba(0, 0, 0, .65);
+  transition: transform .12s ease-out, filter .12s ease-out; }
+.hm-buff img { width: 100%; height: 100%; border: 0; border-radius: 2px; object-fit: cover; display: block; }
+.hm-buff:hover { filter: brightness(1.16); transform: translateY(-1px); }
+.hm-buff.t-bad { border-color: #d4583f; background: #2d100a; box-shadow: 0 0 0 1px #060708, 0 0 7px rgba(184, 67, 44, .48); }
+.hm-buff.t-arcane { border-color: #9e8be0; background: #1c1633; box-shadow: 0 0 0 1px #060708, 0 0 7px rgba(139, 120, 201, .48); }
+.hm-buff.t-alch { border-color: #52b87c; background: #0f261a; box-shadow: 0 0 0 1px #060708, 0 0 7px rgba(68, 175, 112, .45); }
+.hm-buff.t-gold { border-color: #d9b560; background: #29200e; box-shadow: 0 0 0 1px #060708, 0 0 7px rgba(201, 163, 82, .48); }
+.hm-buff.t-good { border-color: #8eb56c; background: #182311; box-shadow: 0 0 0 1px #060708, 0 0 6px rgba(127, 162, 92, .38); }
+.hm-btimer { position: absolute; right: -4px; bottom: -4px; z-index: 2;
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 15px; height: 13px; padding: 0 3px; border-radius: 3px;
+  font: 600 8.5px/1 var(--vd-font-body); font-variant-numeric: tabular-nums; white-space: nowrap;
+  color: #f6f1e5; background: #0b0c0f;
+  box-shadow: 0 0 0 1px #6a655c, 0 1px 3px rgba(0, 0, 0, .95); }
+.hm-buff.t-bad .hm-btimer { color: #ffd4c9; box-shadow: 0 0 0 1px #b8432c, 0 1px 3px rgba(0, 0, 0, .95); }
+.hm-buff.t-arcane .hm-btimer { color: #e2dafc; box-shadow: 0 0 0 1px #8b78c9, 0 1px 3px rgba(0, 0, 0, .95); }
+.hm-buff.t-alch .hm-btimer { color: #c7f3d8; box-shadow: 0 0 0 1px #44a86e, 0 1px 3px rgba(0, 0, 0, .95); }
+.hm-buff.t-gold .hm-btimer { color: #f8e5ae; box-shadow: 0 0 0 1px #c9a352, 0 1px 3px rgba(0, 0, 0, .95); }
+
 /* ─── Списки над медальоном: стальная пластина на заклёпках ─── */
 .hm-pop { position: absolute; bottom: calc(100% + 8px); z-index: 10; max-height: calc(100vh - 290px); overflow-y: auto; scrollbar-width: thin;
   padding: 12px 12px 9px; border-radius: 3px; text-align: left; text-transform: none; letter-spacing: normal;
@@ -159,6 +214,7 @@
     linear-gradient(180deg, rgba(255, 240, 215, .05), transparent 30%, rgba(0, 0, 0, .3)),
     url("../assets/textures/baked/plate.webp") center / 384px, #1f2024;
   box-shadow: 0 0 0 1px #060708, inset 0 1px 0 rgba(255, 240, 215, .11), inset 0 -1px 0 rgba(0, 0, 0, .6), 0 18px 34px rgba(0, 0, 0, .7); }
+.hm.hm-has-tray .hm-pop { bottom: calc(100% + 44px); max-height: calc(100vh - 330px); }
 .hm-pop.side-l { left: 0; } .hm-pop.side-r { right: 0; }
 .hm-pop h4 { position: relative; display: flex; margin: 0 4px 8px; padding: 0 0 7px; border: 0; font: 600 9.5px/1 var(--vd-font-body); letter-spacing: .24em; text-transform: uppercase;
   color: var(--hm-blood-lite); text-shadow: 0 1px 0 rgba(0, 0, 0, .95); }
@@ -166,6 +222,7 @@
 .hm-pop h4::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: linear-gradient(90deg, rgba(0, 0, 0, .85), rgba(0, 0, 0, .1)); box-shadow: 0 1px 0 rgba(255, 240, 215, .06); }
 .hm-pop h4 i { margin-left: auto; font-style: normal; color: var(--hm-dim); letter-spacing: .1em; }
 .hm-pop.magic h4 { color: var(--hm-violet-lite); } .hm-pop.magic h4::before { color: var(--hm-violet); }
+.hm-pop.alc h4 { color: #9ed9b0; } .hm-pop.alc h4::before { color: #4fa870; }
 .hm-cap { display: flex; align-items: center; gap: 7px; margin: 8px 2px 6px; font: 600 9px/1 var(--vd-font-body); letter-spacing: .22em; text-transform: uppercase; color: var(--hm-ash); text-shadow: 0 1px 0 #000; }
 .hm-cap:first-child { margin-top: 0; }
 .hm-cap::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(0, 0, 0, .8), transparent); box-shadow: 0 1px 0 rgba(255, 240, 215, .04); }
@@ -175,7 +232,8 @@
 .hm-foot kbd { font: 400 11px/1 var(--vd-font-head); color: var(--hm-ash); letter-spacing: 0; text-transform: none; background: none; border: 0; box-shadow: none; padding: 0; }
 .hm-empty { margin: 6px 2px; color: var(--hm-ash); font-size: 12.5px; }
 /* Клеймо: утопленный колодец с литым числом */
-.hm-stamp { min-width: 38px; height: 32px; padding: 0 6px; display: grid; place-items: center; border-radius: 2px; background: #0b0c0e;
+.hm-stamp { min-width: 38px; height: 32px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: 2px; background: #0b0c0e;
+  line-height: 1; font-variant-numeric: tabular-nums;
   box-shadow: inset 0 2px 5px rgba(0, 0, 0, .95), inset 0 0 0 1px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 240, 215, .07); }
 /* Мелкие числа — сплошным светлым серебром в тёмном колодце: литой градиент на стали не читается */
 .hm-stamp b { font: 400 22px/1 var(--vd-font-head); color: #f6f1e5; text-shadow: 0 0 6px rgba(255, 245, 225, .18), 0 1px 0 #000; }
@@ -188,8 +246,8 @@
 .hm-btn.off, .hm-btn.static { opacity: .55; cursor: default; }
 .hm-btn.bad { box-shadow: 0 0 0 1px #060708, inset 0 0 0 1px rgba(224, 115, 90, .6); }
 .hm-btn small { display: block; font: 600 8px/1.3 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--hm-dim); }
-.hm-btn .k { flex: none; margin-left: auto; min-width: 30px; height: 24px; padding: 0 5px; display: grid; place-items: center; border-radius: 2px;
-  font: 400 18px/1 var(--vd-font-head); color: #f6f1e5; text-shadow: 0 1px 0 #000; background: #0b0c0e;
+.hm-btn .k { flex: none; margin-left: auto; min-width: 30px; height: 24px; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; border-radius: 2px;
+  font: 400 18px/1 var(--vd-font-head); font-variant-numeric: tabular-nums; color: #f6f1e5; text-shadow: 0 1px 0 #000; background: #0b0c0e;
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, .95), inset 0 0 0 1px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 240, 215, .08); }
 .hm-btn .k.go { color: #cfe6b0; }
 .hm-pips { margin-left: auto; display: flex; gap: 3px; }
@@ -206,11 +264,11 @@
 .hm-dt .t small { margin-top: 2px; }
 .hm-saves { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .hm-save { display: flex; align-items: center; gap: 9px; padding: 4px 2px; }
-.hm-seal { position: relative; flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%;
+.hm-seal { position: relative; flex: none; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;
   background: conic-gradient(from 210deg, #f3eee2, #6f6a60 14%, #d8d1c2 28%, #47443d 42%, #e9e3d5 56%, #6a655c 70%, #cdc6b6 84%, #f3eee2);
   box-shadow: 0 0 0 1px #060708, 0 3px 6px rgba(0, 0, 0, .6); }
 .hm-seal::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #2a2b30, #0d0e10 72%); box-shadow: inset 0 2px 5px #000; }
-.hm-seal b { position: relative; font: 400 21px/1 var(--vd-font-head); color: #f6f1e5; text-shadow: 0 1px 0 #000; }
+.hm-seal b { position: relative; font: 400 21px/1 var(--vd-font-head); font-variant-numeric: tabular-nums; color: #f6f1e5; text-shadow: 0 1px 0 #000; }
 .hm-save .t b { display: block; font-size: 13px; color: var(--hm-ink); text-shadow: 0 1px 0 #000; font-weight: 400; }
 .hm-save .t small { display: block; font: 600 8px/1.35 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--hm-dim); }
 .hm-save:hover .hm-seal { box-shadow: 0 0 0 1px #060708, 0 3px 6px rgba(0, 0, 0, .6), 0 0 0 2px rgba(224, 147, 127, .5); }
@@ -259,18 +317,24 @@
 .hm-tube i { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(0, 0, 0, .7); }
 .hm-toxnote { grid-column: 1 / -1; font: 600 8.5px/1.2 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--hm-dim); }
 .hm-toxnote.warn { color: #e8a08a; }
-.hm-flasks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.hm-flask { position: relative; display: grid; justify-items: center; gap: 4px; padding: 8px 4px 6px; border-radius: 2px; text-align: center;
+.hm-alclist { max-height: 280px; overflow-y: auto; padding-right: 4px; margin-right: -4px; scrollbar-width: thin; scrollbar-color: #4a463f #0b0c0e; }
+.hm-flasks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.hm-flask { position: relative; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 8px 4px 6px; border-radius: 2px; text-align: center;
   background: linear-gradient(180deg, rgba(255, 240, 215, .05), rgba(0, 0, 0, .3)), url("../assets/textures/baked/btn-steel.webp") center / 128px, #222327;
   box-shadow: 0 0 0 1px #060708, inset 0 1px 0 rgba(255, 240, 215, .12), 0 2px 4px rgba(0, 0, 0, .5); }
 .hm-flask:hover { box-shadow: 0 0 0 1px #060708, inset 0 1px 0 rgba(255, 240, 215, .12), 0 0 0 2px rgba(232, 197, 111, .55); }
 .hm-flask .fr { position: relative; width: 44px; height: 44px; border-radius: 3px; background: radial-gradient(circle at 50% 35%, #2a2b30, #0d0e10 75%); box-shadow: inset 0 2px 5px #000, 0 1px 0 rgba(255, 240, 215, .08); }
 .hm-flask .fr img { width: 40px; height: 40px; margin: 2px; border: 0; filter: drop-shadow(0 2px 2px #000); }
-.hm-flask .q { position: absolute; right: -5px; bottom: -5px; min-width: 18px; height: 18px; padding: 0 4px; display: grid; place-items: center; border-radius: 9px;
-  font: 400 11px/1 var(--vd-font-head); color: var(--hm-silver); background: #1a1b1e; box-shadow: 0 0 0 1px #8e887c, 0 0 0 2px #060708; }
-.hm-flask .nm { font-size: 11.5px; line-height: 1.15; color: var(--hm-ink); text-shadow: 0 1px 0 #000; }
-.hm-flask .vb { font: 600 8px/1 var(--vd-font-body); letter-spacing: .14em; text-transform: uppercase; color: var(--hm-dim); }
-.hm-flask .vb em { font-style: normal; color: #a9d36a; margin-left: 4px; }
+.hm-flask .q { position: absolute; right: -5px; bottom: -5px; min-width: 20px; height: 18px; padding: 0 5px;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 9px;
+  font: 400 11px/1 var(--vd-font-head); font-variant-numeric: tabular-nums; color: var(--hm-silver); background: #1a1b1e; box-shadow: 0 0 0 1px #8e887c, 0 0 0 2px #060708; }
+.hm-flask .nm { font-size: 11.5px; line-height: 1.15; color: var(--hm-ink); text-shadow: 0 1px 0 #000;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hm-flask .vb { display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  font: 600 8px/1 var(--vd-font-body); font-variant-numeric: tabular-nums; letter-spacing: .12em; text-transform: uppercase; color: var(--hm-dim); }
+.hm-flask .vb em { font-style: normal; color: #a9d36a; }
+.hm-flask.v-drink .vb { color: #9ed9b0; }
+.hm-flask.v-oil .vb { color: var(--hm-brass-lite); }
 .hm-flask.v-throw .vb, .hm-flask.v-trap .vb { color: var(--hm-blood-lite); }
 .hm-onw { position: absolute; z-index: 2; top: -7px; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 2px 4px; border-radius: 2px;
   font: 600 7.5px/1 var(--vd-font-body); letter-spacing: .1em; text-transform: uppercase; color: #2b1d07; background: linear-gradient(#f0d68f, #c9a352); box-shadow: 0 0 0 1px #3a2a0c; }
@@ -287,8 +351,8 @@
 .hm-pop.magic { width: 500px; overflow: visible; }
 .hm-kinds { position: relative; display: flex; align-items: center; gap: 1px; margin: 0 2px 8px; padding-bottom: 6px; }
 .hm-kinds::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: rgba(0, 0, 0, .8); box-shadow: 0 1px 0 rgba(255, 240, 215, .05); }
-.hm-kind { padding: 5px 7px; border-radius: 2px; white-space: nowrap; font: 600 9px/1 var(--vd-font-body); letter-spacing: .16em; text-transform: uppercase; color: var(--hm-dim) !important; }
-.hm-kind b { margin-left: 3px; font: 400 11px/1 var(--vd-font-head); letter-spacing: 0; color: var(--hm-ash); }
+.hm-kind { display: inline-flex; align-items: center; gap: 3px; padding: 5px 7px; border-radius: 2px; white-space: nowrap; font: 600 9px/1 var(--vd-font-body); letter-spacing: .16em; text-transform: uppercase; color: var(--hm-dim) !important; }
+.hm-kind b { display: inline-flex; align-items: center; justify-content: center; font: 400 11px/1 var(--vd-font-head); font-variant-numeric: tabular-nums; letter-spacing: 0; color: var(--hm-ash); }
 .hm-kind:hover { color: var(--hm-ink) !important; }
 .hm-kind.on { color: var(--hm-silver) !important; background: rgba(139, 120, 201, .14); box-shadow: inset 0 -2px 0 var(--hm-violet); }
 .hm-els { margin-left: auto; display: flex; gap: 3px; }

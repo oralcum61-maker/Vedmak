@@ -37,7 +37,7 @@ const ARISTOCRAT_KIT = "<h2>Навыки, снаряжение, деньги</h2
 /** Сохранённые части «Тома Хаоса»: [имя, значок (icons/commodities/…), что это]. */
 const PRESERVED = [
   ["Сохранённая голова", "bones/skull-canine-beige.webp", "Голова чудовища, сохранённая алхимически: мозг и железы годны для пересадки."],
-  ["Сохранённые крылья", "biological/wing-lizard-brown.webp", "Пара крыльев чудовища с костями и мышцами, сохранённая алхимически."],
+  ["Сохранённые крылья", "biological/wing-lizard-green.webp", "Пара крыльев чудовища с костями и мышцами, сохранённая алхимически."],
   ["Сохранённая конечность", "biological/hand-clawed-brown.webp", "Лапа, щупальце или хвост чудовища с костью и мышцами, сохранённые алхимически."]
 ];
 /** Классы чудовищ с телом, с которого можно что-то срезать (люди, призраки и элементали — нет). */
@@ -60,7 +60,7 @@ export const OVERRIDES = [
      прямо в источник (_tools/data/extra/vysshie-vampiry.json) */
 
   /* ---------------------------- Оружие (30.09) ---------------------------- */
-  { op: "set", pack: "weapons", name: "Красная алебарда", set: { img: `${W}t2-halberd.webp` } },
+  { op: "set", pack: "weapons", name: "Красная алебарда", set: { img: "icons/weapons/polearms/halberd-crescent-engraved-steel.webp" } },
   { op: "remove", pack: "weapons", name: "Партизан" },
   // Картинка кистеня — боевой молот: её получает молот горца, а он становится «Боевым молотом»
   { op: "rename", pack: "weapons", from: "Молот горца", to: "Боевой молот" },
@@ -68,7 +68,7 @@ export const OVERRIDES = [
     img: `${W}t3-mace-knight2.webp`,
     "system.description": p("Одноручный молот с тяжёлым бойком и клювом на обухе. Бойком ломают кости сквозь доспех, клювом его пробивают.")
   } },
-  { op: "set", pack: "weapons", name: "Кистень из метеоритной стали", set: { img: "icons/weapons/maces/flail-studded-grey.webp" } },
+  { op: "set", pack: "weapons", name: "Кистень из метеоритной стали", set: { img: "icons/weapons/maces/flail-spiked-grey.webp" } },
   // Кавалерийский молот и клевец — одно и то же оружие
   { op: "remove", pack: "weapons", name: "Кавалерийский молот" },
   // Кинжал и стилет меняются картинками
@@ -212,9 +212,9 @@ export const OVERRIDES = [
       "system.mutagen.color": color, "system.mutagen.minor": "",
       "system.effect": "Мутаген этого цвета, вид не назван: какой именно и что он даёт, решает ведущий (корник, стр. 251).",
       "system.description": p("Мутаген из добычи чудовища. Какой именно мутаген этого цвета и что он даёт, решает ведущий.") } })),
-  // Знаки ведьмака — значками автора (07.10): заклинания вживлённых глифов показывают те же знаки
-  ...[["Аард", "aard"], ["Квен", "quen"], ["Игни", "igni"], ["Ирден", "yrden"], ["Аксий", "axii"]].map(([sign, file]) => ({
-    op: "set", pack: "magic", name: `Вживлённый глиф: ${sign}`, set: { img: `systems/vedmak/assets/fan/magic/sg-${file}.webp` } })),
+  // Вживлённые глифы знаков: отдельные светящиеся медальоны в цветах 5 знаков (без дубля с базовыми знаками)
+  ...[["Аард", "blue"], ["Квен", "yellow"], ["Игни", "red"], ["Ирден", "purple"], ["Аксий", "green"]].map(([sign, color]) => ({
+    op: "set", pack: "magic", name: `Вживлённый глиф: ${sign}`, set: { img: `icons/commodities/treasure/token-engraved-${color}-glowing.webp` } })),
 
   /* ---------------- «Том Хаоса»: сохранённые части и слот зачарования (09.10) ---------------- */
   // Чертежи мутаций требуют сохранённых голову, крылья и конечность — это части чудовищ, их срезают с туши
@@ -236,14 +236,14 @@ export const OVERRIDES = [
     "system.description": p("Берсерк в медвежьей форме: 4d6+5, Сокрушающая сила, 2 атаки за действие. «Острые когти» прибавляют половину уровня к урону и кровопускание.")
   } },
   { op: "copy", pack: "weapons", from: "Укус (Истинная форма)", name: "Укус (Медвежья форма)", set: {
-    img: "icons/creatures/abilities/bear-roar-bite-brown-green.webp", "system.damage": "8d6", "system.damageTypes": ["piercing"],
+    img: "icons/creatures/abilities/fangs-teeth-bite.webp", "system.damage": "8d6", "system.damageTypes": ["piercing"],
     "system.effects": [{ key: "bleeding", value: "75%", source: "" }], "system.attackSpeed": 1,
     "system.source": { book: "Новые профессии", page: "" },
     "system.description": p("Берсерк в медвежьей форме: 8d6, Сокрушающая сила, кровопускание 75%.")
   } },
   // Чертёж «Слот зачарования» (стр. 115): изделие — пустая ячейка усиления для предмета (crafting/enhancements.mjs, вид «slot»)
   { op: "copy", pack: "enhancements", from: "Руна «Чернобог»", name: "Слот зачарования", set: {
-    img: "icons/magic/symbols/rune-sigil-green-purple.webp", "system.kind": "slot", "system.cost": 1368, "system.weight": 0,
+    img: "icons/commodities/gems/gem-faceted-diamond-blue.webp", "system.kind": "slot", "system.cost": 1368, "system.weight": 0,
     "system.availability": "rare", "system.source": { book: "Том Хаоса", page: "115" }, "system.weaponEffect": { key: "", value: "" },
     "system.effect": "Добавляет оружию или броне пустую ячейку усиления — для рун и глифов. Нужны полная надёжность (у брони — полная ПБ); больше трёх ячеек у предмета не бывает.",
     "system.description": p("Метеоритная сталь и дымная пыль, вплавленные в предмет: четыре часа работы и проверка Ремесла (СЛ 25) дают ему пустую ячейку усиления. В неё войдут только руны и глифы. У предмета должны быть полная надёжность или ПБ; больше трёх ячеек не бывает.")
@@ -302,7 +302,79 @@ export const OVERRIDES = [
   { op: "set", pack: "bestiary", name: "Мари Львид (тело)", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/mari-lvid-telo.webp" } },
   { op: "set", pack: "bestiary", name: "Мари Львид (голова)", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/mari-lvid-golova.webp" } },
   { op: "set", pack: "bestiary", name: "Ведьмак школы Медведя", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/vedmak-shkoly-medvedia.webp" } },
-  { op: "set", pack: "bestiary", name: "Наемник - Ведьмак школы Медведя", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/naemnik-vedmak-medvedia.webp" } }
+  { op: "set", pack: "bestiary", name: "Наемник - Ведьмак школы Медведя", set: { img: "systems/vedmak/assets/fan/bestiary/gwent/naemnik-vedmak-medvedia.webp" } },
+
+  /* ------ Уникальные значки: татуировки и дубли ------ */
+  { op: "set", pack: "magic", name: "Порча обжорства", set: { img: "icons/consumables/food/bowl-ribs-meat-rice-mash-brown-white.webp" } },
+  { op: "set", pack: "armor", name: "Латы школы Улитки", set: { img: "icons/equipment/chest/breastplate-layered-grey.webp" } },
+  ...[
+    // Очень простые
+    ["Татуировка «Пустая темница»", "icons/commodities/currency/coin-embossed-crown-gold.webp"],
+    ["Татуировка «Лекарь»", "icons/skills/wounds/anatomy-organ-heart-red.webp"],
+    ["Татуировка «Полная корзина»", "icons/containers/bags/coinpouch-gold-red.webp"],
+    ["Татуировка «Случайный предатель»", "icons/skills/melee/blade-tip-chipped-blood-red.webp"],
+    ["Татуировка «Всадник»", "icons/environment/creatures/horse-brown.webp"],
+    ["Татуировка «Ремесленник»", "icons/skills/trades/smithing-tongs-metal-red.webp"],
+    ["Татуировка «Сапер»", "icons/environment/traps/saw-steel.webp"],
+    ["Татуировка «Завсегдатай»", "icons/consumables/drinks/alcohol-beer-stein-wooden-brown.webp"],
+    ["Татуировка «Авантюрист»", "icons/environment/settlement/building-rubble.webp"],
+    ["Татуировка «Нищета»", "icons/containers/bags/coinpouch-leather-grey.webp"],
+    // Простые
+    ["Татуировка «Самаритянин»", "icons/skills/social/diplomacy-offering-ritual.webp"],
+    ["Татуировка «Преступник»", "icons/sundries/misc/key-ornate-iron-black.webp"],
+    ["Татуировка «Расизм»", "icons/skills/melee/weapons-crossed-swords-black.webp"],
+    ["Татуировка «Барбак»", "icons/creatures/abilities/mouth-teeth-rows-white.webp"],
+    ["Татуировка «Солдат»", "icons/equipment/shield/heater-steel-sword-yellow-black.webp"],
+    ["Татуировка «Путешественник»", "icons/environment/settlement/city-entrance.webp"],
+    ["Татуировка «Герой»", "icons/environment/settlement/castle-gatehouse.webp"],
+    ["Татуировка «Оглушитель»", "icons/skills/melee/strike-hammer-destructive-blue.webp"],
+    ["Татуировка «Скиммер»", "icons/sundries/misc/key-ring-gold.webp"],
+    ["Татуировка «Детектив»", "icons/magic/perception/orb-crystal-ball-scrying.webp"],
+    // Средние
+    ["Татуировка «Подонок»", "icons/commodities/currency/coin-engraved-jolly-roger-gold.webp"],
+    ["Татуировка «Рикошет»", "icons/skills/ranged/arrow-barbed-flying-gray.webp"],
+    ["Татуировка «Наемный меч»", "icons/commodities/currency/coin-embossed-sword-copper.webp"],
+    ["Татуировка «Полиглот»", "icons/sundries/books/book-open-brown-black.webp"],
+    ["Татуировка «Мутант»", "icons/consumables/potions/bottle-conical-corked-labeled-skull-poison-green.webp"],
+    ["Татуировка «Националист»", "icons/equipment/head/crown-gold-red.webp"],
+    ["Татуировка «Тень»", "icons/equipment/head/mask-plague-leather-brown.webp"],
+    ["Татуировка «Наркотик»", "icons/tools/laboratory/bowl-powder-purple.webp"],
+    ["Татуировка «Удачливый..?»", "icons/sundries/gaming/card-game-pink.webp"],
+    ["Татуировка «Инвестор»", "icons/environment/settlement/city-hall.webp"],
+    // Сложные
+    ["Татуировка «Исполнитель»", "icons/tools/instruments/bell-gold.webp"],
+    ["Татуировка «Командир»", "icons/sundries/gaming/chess-king-gray.webp"],
+    ["Татуировка «Нейтрал»", "icons/sundries/misc/hourglass-wood.webp"],
+    ["Татуировка «Экзорцист»", "icons/creatures/magical/spirit-undead-ghost-blue.webp"],
+    ["Татуировка «Железный желудок»", "icons/consumables/food/cooked-grilled-ham-hock-glazed-brown.webp"],
+    ["Татуировка «В яблочко»", "icons/skills/ranged/target-bullseye-archer-orange.webp"],
+    ["Татуировка «Друг зверей»", "icons/environment/creatures/horse-white.webp"],
+    ["Татуировка «Огнестойкий»", "icons/magic/fire/barrier-wall-flame-ring-blue.webp"],
+    ["Татуировка «Милосердный»", "icons/skills/social/diplomacy-peace-alliance.webp"],
+    ["Татуировка «Выживший»", "icons/magic/perception/eye-ringed-glow-angry-large-red.webp"],
+    // Очень сложные
+    ["Татуировка «Мститель»", "icons/creatures/reptiles/dragon-winged-blue.webp"],
+    ["Татуировка «Зазывала»", "icons/commodities/currency/coin-embossed-ruby-gold.webp"],
+    ["Татуировка «Живой щит»", "icons/equipment/shield/heater-embossed-gold.webp"],
+    ["Татуировка «Стратег»", "icons/sundries/gaming/chess-knight-white.webp"],
+    ["Татуировка «Тренер»", "icons/skills/melee/weapons-crossed-poleaxes-white.webp"],
+    ["Татуировка «Честный»", "icons/skills/social/diplomacy-unity-alliance.webp"],
+    ["Татуировка «Арсен Люпен»", "icons/commodities/gems/gem-cut-faceted-princess-purple.webp"],
+    ["Татуировка «Перо»", "icons/commodities/materials/feather-curled-white.webp"],
+    ["Татуировка «Сильнее, чем хаос»", "icons/consumables/potions/bottle-round-corked-orante-red.webp"],
+    ["Татуировка «Устойчивость»", "icons/creatures/unholy/demon-female-succubus-orange.webp"],
+    // Легендарные
+    ["Татуировка «Одиночка»", "icons/environment/wilderness/altar-hidden.webp"],
+    ["Татуировка «Посланник»", "icons/sundries/documents/document-sealed-beige-red.webp"],
+    ["Татуировка «Справедливый»", "icons/creatures/reptiles/dragon-horned-blue.webp"],
+    ["Татуировка «Смерть... Жизнь?»", "icons/magic/death/grave-tombstone-glow-teal.webp"],
+    ["Татуировка «Дипломат»", "icons/skills/social/diplomacy-handshake-yellow.webp"],
+    ["Татуировка «Пацифист»", "icons/skills/social/peace-luck-insult.webp"],
+    ["Татуировка «Благословенный Герой»", "icons/equipment/head/crown-gold-blue.webp"],
+    ["Татуировка «Кающийся»", "icons/magic/control/debuff-chains-blue.webp"],
+    ["Татуировка «Ловец»", "icons/equipment/hand/gauntlet-armored-black.webp"],
+    ["Татуировка «Умный как Дьявол»", "icons/creatures/unholy/demon-horned-winged-laughing.webp"]
+  ].map(([name, img]) => ({ op: "set", pack: "gear", name, set: { img } }))
 ];
 
 /* -------------------------------------------------------------------------- */

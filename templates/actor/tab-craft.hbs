@@ -100,7 +100,7 @@
         <div class="alch-card" data-item-id="{{it.id}}">
           <div class="item-frame{{#if it.applied}} on{{/if}}">
             {{#if it.applied}}<span class="ribbon">действует</span>{{/if}}
-            <img src="{{it.img}}" alt="">
+            <img src="{{it.img}}" alt="" loading="lazy">
             <span class="qty-badge">×{{it.quantity}}</span>
           </div>
           <div class="alch-body">
@@ -128,6 +128,7 @@
 
   {{!-- ========================= Чертежи и формулы ========================= --}}
   <div class="tab pane recipes-pane {{craftTabs.recipes.cssClass}}" data-group="craft" data-tab="recipes">
+    {{#if craft.loaded.recipes}}
     {{#each craft.recipes as |group|}}
     <div class="vd-panel">
       <div class="group-head"><span class="bronze-tag">{{group.label}}</span><span class="rule"></span><span class="dim">{{group.note}}</span>
@@ -135,7 +136,7 @@
       {{#each group.items as |r|}}
       <div class="recipe-card{{#if r.ready}} ready{{/if}}" data-item-id="{{r.id}}">
         <div class="recipe-side">
-          <div class="item-frame"><img src="{{r.img}}" alt=""></div>
+          <div class="item-frame"><img src="{{r.img}}" alt="" loading="lazy"></div>
           <span class="lvl" data-tooltip="Уровень: {{r.levelLabel}}">{{#each r.pips}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span>
         </div>
         <div class="recipe-body">
@@ -174,10 +175,12 @@
     <div class="vd-panel"><div class="group-head"><span class="bronze-tag">Чертежи и формулы</span><span class="rule"></span><a class="add" data-action="itemCreate" data-type="recipe">+ Добавить</a></div>
       <p class="hint">Нет чертежей и формул. Компендиум «Чертежи и формулы» — перетащите нужный рецепт на лист.</p></div>
     {{/each}}
+    {{/if}}
   </div>
 
   {{!-- ============================== Компоненты ============================== --}}
   <div class="tab pane components-pane {{craftTabs.components.cssClass}}" data-group="craft" data-tab="components" data-filter="">
+    {{#if craft.loaded.components}}
     <div class="sub-filters">
       <span class="cap">Отбор по субстанции</span>
       <div class="subs">
@@ -197,7 +200,7 @@
         <div class="gear-tile" data-item-id="{{it.id}}"{{#if it.substance}} data-substance="{{it.substance.key}}"{{/if}}>
           <div class="item-frame">
             {{#if it.substance}}<span class="sub-badge subwell" style="--sub: {{it.substance.color}}" data-tooltip="{{it.substance.label}}"><img src="{{it.substance.img}}" alt="{{it.substance.label}}"></span>{{/if}}
-            <img src="{{it.img}}" alt="">
+            <img src="{{it.img}}" alt="" loading="lazy">
             <input type="number" class="qty item-field" data-field="system.quantity" value="{{it.quantity}}" min="0" data-tooltip="Количество" aria-label="Количество">
           </div>
           <a class="tile-name" data-action="itemEdit">{{it.name}}</a>
@@ -215,16 +218,18 @@
       <p class="hint">Компонентов нет.</p></div>
     {{/each}}
     <p class="hint filter-empty" hidden>Ингредиентов с этой субстанцией нет — их можно собрать или купить у травника.</p>
+    {{/if}}
   </div>
 
   {{!-- =============================== Усиления =============================== --}}
   <div class="tab pane enh-pane {{craftTabs.enhancements.cssClass}}" data-group="craft" data-tab="enhancements">
+    {{#if craft.loaded.enhancements}}
     <div class="vd-panel">
       <div class="group-head"><span class="bronze-tag">Усиления, руны и глифы</span><span class="rule"></span>
         <a class="add" data-action="itemCreate" data-type="enhancement" data-tooltip="Добавить усиление">+ Добавить</a></div>
       {{#each craft.enhancements as |e|}}
       <div class="enh-card" data-item-id="{{e.id}}">
-        <div class="item-frame"><img src="{{e.img}}" alt=""><span class="qty-badge">×{{e.quantity}}</span></div>
+        <div class="item-frame"><img src="{{e.img}}" alt="" loading="lazy"><span class="qty-badge">×{{e.quantity}}</span></div>
         <div class="enh-body">
           <div class="recipe-head">
             <a class="item-name" data-action="itemEdit">{{e.name}}</a>
@@ -246,5 +251,6 @@
       {{else}}<p class="hint">Пусто.</p>
       {{/each}}
     </div>
+    {{/if}}
   </div>
 </section>

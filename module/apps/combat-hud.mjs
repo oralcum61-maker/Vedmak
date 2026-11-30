@@ -22,6 +22,7 @@ import { isSnail, igniSlime, applyIgniSlime } from "../character/snail-school.mj
 import { hudMotion } from "../fx/hud-motion.mjs";
 import { bindVolumeSlider } from "../fx/volume.mjs";
 import { levelLabel } from "../config/magic.mjs";
+import { describeChanges } from "../config/effects.mjs";
 import { removeZones } from "../combat/zones.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -38,10 +39,99 @@ const HUD_DEFENSES = [
 /** Глагол флакона: что сделает щелчок. Группы списка «Алхимия». */
 const ALCH_VERB = { drink: "выпить", apply: "применить", mutagen: "принять", oil: "нанести", throw: "бросить", trap: "поставить" };
 const ALCH_GROUPS = [
-  { id: "drink", label: "Эликсиры и отвары", actions: ["drink", "apply", "mutagen"] },
-  { id: "throw", label: "Бомбы и ловушки", actions: ["throw", "trap"] },
-  { id: "oil", label: "Масла", actions: ["oil"] }
+  { id: "drink", label: "Эликсиры и отвары", match: f => ["elixir", "decoction", "mutagen"].includes(f.kind) || ["drink", "mutagen"].includes(f.action) },
+  { id: "oil", label: "Масла", match: f => f.kind === "oil" || f.action === "oil" },
+  { id: "throw", label: "Бомбы, яды и прочее", match: f => !(["elixir", "decoction", "mutagen", "oil"].includes(f.kind) || ["drink", "mutagen", "oil"].includes(f.action)) }
 ];
+/** Порядок тонов в полосе активных эффектов: формы/щиты → магия → алхимия → позитив → негатив. */
+const TONE_ORDER = { gold: 0, arcane: 1, alch: 2, good: 3, bad: 4 };
+
+/** Срок действия эффекта: короткий бейдж (3 р. / 15 м / ∞) и полная подпись для тултипа. */
+function effectTimer(effect, combat = null) {
+  const f = effect.flags?.vedmak ?? {};
+  if (f.maintain || f.spellBuff?.maintain || f.spellLink?.maintain || f.trueForm?.frenzy) {
+    return { badge: "∞", long: f.trueForm?.frenzy ? "до возврата разума" : "поддерживается" };
+  }
+  const rounds = f.timed?.rounds > 0 ? f.timed.rounds : (f.statusRounds > 0 ? f.statusRounds : 0);
+  if (rounds > 0) return { badge: `${rounds} р.`, long: `${rounds} р.` };
+  // Аура зоны на цели (Ирден): срок берём у самой области сцены, если она активна
+  if (f.zoneAura) {
+    const z = canvas?.scene?.regions?.get(f.zoneAura)?.flags?.vedmak?.zone;
+    if (z?.maintain) return { badge: "∞", long: "пока поддерживается" };
+    if (z?.until && combat) {
+      const left = Math.max(0, z.until - combat.round);
+      if (left > 0) return { badge: `${left} р.`, long: `${left} р.` };
+    }
+    if (z?.expiresAt > (game.time.worldTime ?? 0)) {
+      const sec = z.expiresAt - game.time.worldTime;
+      if (sec < 60) {
+        const r = Math.max(1, Math.ceil(sec / (CONFIG.time.roundTime || 3)));
+        return { badge: `${r} р.`, long: `${r} р.` };
+      }
+      const mins = Math.ceil(sec / 60);
+      return { badge: `${mins} м`, long: `${mins} мин.` };
+    }
+  }
+  const raw = Number.isFinite(effect.duration?.secondsRemaining)
+    ? effect.duration.secondsRemaining
+    : (effect.isTemporary ? effect.updateDuration?.().remaining : null);
+  if (Number.isFinite(raw) && raw > 0) {
+    if (raw < 60) {
+      const r = Math.max(1, Math.ceil(raw / (CONFIG.time.roundTime || 3)));
+      return { badge: `${r} р.`, long: `${r} р.` };
+    }
+    const mins = Math.ceil(raw / 60);
+    if (mins < 60) return { badge: `${mins} м`, long: `${mins} мин.` };
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return { badge: `${hrs} ч`, long: mins % 60 ? `${hrs} ч ${mins % 60} мин.` : `${hrs} ч` };
+    const days = Math.ceil(hrs / 24);
+    return { badge: `${days} д`, long: `${days} дн.` };
+  }
+  return { badge: "", long: "" };
+}
+
+/** Убрать HTML-теги из короткого описания эффекта для тултипа. */
+const plainText = html => String(html ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
+/** Тон подсветки значка в полосе активных эффектов: gold | arcane | alch | good | bad. */
+function effectTone(effect, statusId) {
+  const f = effect.flags?.vedmak ?? {};
+  if (f.trueForm || f.bearForm || f.timed?.key === "shield" || f.maintain?.shield || /^Щит:/i.test(effect.name)) return "gold";
+  if (f.alchemy || f.disinfected) return "alch";
+  if (f.maintain || f.zoneAura || f.spellBuff || f.spellLink || f.snailSlime || String(f.timed?.key ?? "").startsWith("regen:")) return "arcane";
+  if (statusId) return GOOD_STATUSES.includes(statusId) ? "good" : "bad";
+  if (f.toxicPoison || f.berserk || f.glue || (f.rollMods?.all ?? 0) < 0) return "bad";
+  const changes = effect.system?.changes ?? effect.changes ?? [];
+  if (changes.length && changes.every(c => Number(c.value) < 0)) return "bad";
+  return "arcane";
+}
+
+/** Описание модификаторов бросков (rollMods) одной строкой. */
+function rollModsText(mods) {
+  if (!mods) return "";
+  if (mods.all) return `${mods.all > 0 ? `+${mods.all}` : `−${Math.abs(mods.all)}`} ко всем броскам`;
+  return [["attack", "атаке"], ["defense", "защите"], ["skill", "проверкам"]]
+    .filter(([k]) => mods[k])
+    .map(([k, l]) => `${mods[k] > 0 ? `+${mods[k]}` : `−${Math.abs(mods[k])}`} к ${l}`)
+    .join(" · ");
+}
+
+/** Иконка по умолчанию, если у эффекта пустой img. */
+function fallbackIcon(tone, statusId) {
+  if (statusId) return STATUS_EFFECTS.find(s => s.id === statusId)?.img || "icons/svg/hazard.svg";
+  if (tone === "gold") return "icons/svg/shield.svg";
+  if (tone === "alch") return "icons/svg/regen.svg";
+  if (tone === "bad") return "icons/svg/hazard.svg";
+  return "icons/svg/aura.svg";
+}
+
+/** Собрать тултип для значка полосы активных эффектов. */
+function buildBuffTip(name, { timer = "", lines = [], hint = "" } = {}) {
+  const out = [`<b>${esc(name)}</b>${timer ? ` — ${esc(timer)}` : ""}`];
+  for (const l of lines) if (l) out.push(esc(l));
+  if (hint) out.push(`<i>${esc(hint)}</i>`);
+  return out.join("<br>");
+}
 /** Полезные состояния — зелёная эмаль, остальные — киноварь. */
 const GOOD_STATUSES = ["activeDodge", "invisible"];
 /** Виды магии в гримуаре — порядок и подписи; уровни — порядок внутри вида. */
@@ -102,7 +192,8 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       nextTurn: CombatHud.#onNextTurn,
       toggleCollapse: CombatHud.#onToggleCollapse,
       magicKind: CombatHud.#onMagicKind,
-      endZone: CombatHud.#onEndZone
+      endZone: CombatHud.#onEndZone,
+      buffClick: CombatHud.#onBuffClick
     }
   };
 
@@ -360,8 +451,9 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const e of actor.appliedEffects) {
       if (maintainedIds.has(e.id) || !(e.isTemporary || e.statuses.size)) continue;
       const status = [...e.statuses][0];
-      const left = e.flags?.vedmak?.timed?.rounds ? `${e.flags.vedmak.timed.rounds} р.` : (e.isTemporary ? e.duration.label : "");
-      stoneList.push({ kind: GOOD_STATUSES.includes(status) ? "good" : "bad", img: e.img, key: `e:${e.id}`, left,
+      const rounds = e.flags?.vedmak?.timed?.rounds || e.flags?.vedmak?.statusRounds || 0;
+      const left = rounds ? `${rounds} р.` : (e.isTemporary ? e.duration.label : "");
+      stoneList.push({ kind: GOOD_STATUSES.includes(status) ? "good" : "bad", img: e.img || fallbackIcon(GOOD_STATUSES.includes(status) ? "good" : "bad", status), key: `e:${e.id}`, left,
         tip: `${esc(e.name)}${left ? ` — ${esc(left)}` : ""}${status && STATUS_HINTS[status] ? `<br>${esc(STATUS_HINTS[status])}` : ""}`,
         close: status ? { action: "toggleStatus", attr: "data-status", id: status, tip: "Снять состояние" } : null });
     }
@@ -373,9 +465,104 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const extraStones = stoneList.length - shown;
     const extraAt = extraStones > 0 ? (([x, y]) => ({ x: x.toFixed(1), y: y.toFixed(1) }))(P(72, STONE_ANGLES[shown])) : null;
 
+    // Полоса активных баффов, эффектов, состояний и таймеров над HUD
+    const buffs = [];
+    const seenBuffIds = new Set();
+    const seenStatuses = new Set();
+    const pushEffectBuff = e => {
+      if (!e || seenBuffIds.has(e.id) || !e.active || e.disabled) return;
+      seenBuffIds.add(e.id);
+      const f = e.flags?.vedmak ?? {};
+      const statusId = [...(e.statuses ?? [])][0] ?? "";
+      for (const st of e.statuses ?? []) seenStatuses.add(st);
+      const isMaintain = !!f.maintain;
+      const tone = effectTone(e, statusId);
+      const timer = effectTimer(e, combat);
+      const label = isMaintain ? e.name.replace(/^Поддержание:\s*/, "") : e.name;
+      const lines = [];
+      if (isMaintain) lines.push(`Поддержание: ${f.maintain.cost ?? 0} Вын за раунд`);
+      if (statusId && STATUS_HINTS[statusId]) lines.push(STATUS_HINTS[statusId]);
+      const chText = describeChanges(e.system?.changes ?? e.changes);
+      if (chText) lines.push(chText);
+      const rmText = rollModsText(f.rollMods);
+      if (rmText) lines.push(rmText);
+      if (f.regen) lines.push(`Регенерация: +${f.regen} ПЗ/ход`);
+      if (f.alchemy?.toxicity) lines.push(`Токсичность: +${f.alchemy.toxicity}%`);
+      if (f.immune?.length) {
+        const names = f.immune.map(id => STATUS_EFFECTS.find(s => s.id === id)?.name ?? id).join(", ");
+        lines.push(`Невосприимчивость: ${names}`);
+      }
+      if (!lines.length && e.description) {
+        const desc = plainText(e.description);
+        if (desc) lines.push(desc.length > 160 ? `${desc.slice(0, 157)}…` : desc);
+      }
+      const kind = isMaintain ? "maintain" : statusId ? "status" : "effect";
+      const hint = isMaintain ? "Щелчок — прекратить · ПКМ — открыть"
+        : statusId ? "Щелчок — «Состояния» · ПКМ — снять"
+        : "Щелчок — открыть эффект";
+      buffs.push({
+        key: `${kind}:${e.id}`, kind, tone, effectId: e.id, status: statusId, regionId: "",
+        name: label, img: e.img || fallbackIcon(tone, statusId), badge: timer.badge,
+        tip: buildBuffTip(label, { timer: timer.long, lines, hint })
+      });
+    };
+    for (const e of maintained) pushEffectBuff(e);
+    for (const e of actor.effects) pushEffectBuff(e);
+    for (const e of actor.appliedEffects) {
+      if (seenBuffIds.has(e.id) || !e.active || e.disabled) continue;
+      const f = e.flags?.vedmak ?? {};
+      if (e.isTemporary || e.statuses?.size || f.zoneAura || f.spellBuff || f.alchemy || f.timed?.rounds > 0 || f.statusRounds > 0) {
+        pushEffectBuff(e);
+      }
+    }
+    for (const statusId of actor.statuses ?? []) {
+      if (seenStatuses.has(statusId)) continue;
+      const st = STATUS_EFFECTS.find(s => s.id === statusId);
+      const tone = GOOD_STATUSES.includes(statusId) ? "good" : "bad";
+      const name = st?.name ?? statusId;
+      buffs.push({
+        key: `status:${statusId}`, kind: "status", tone, effectId: "", status: statusId, regionId: "",
+        name, img: st?.img || fallbackIcon(tone, statusId), badge: "",
+        tip: buildBuffTip(name, { lines: [STATUS_HINTS[statusId] ?? ""], hint: "Щелчок — «Состояния» · ПКМ — снять" })
+      });
+    }
+    for (const r of canvas?.scene?.regions ?? []) {
+      const z = r.flags?.vedmak?.zone;
+      if (z?.actorUuid !== actor.uuid) continue;
+      const left = z.until && combat ? Math.max(0, z.until - combat.round) : null;
+      const badge = left !== null && left > 0 ? `${left} р.` : (z.maintain ? "∞" : "");
+      const long = left !== null ? `${left} р.` : (z.maintain ? "поддерживается" : "");
+      buffs.push({
+        key: `zone:${r.id}`, kind: "zone", tone: "arcane", effectId: "", status: "", regionId: r.id,
+        name: r.name, img: z.aura?.img || "icons/svg/target.svg", badge,
+        tip: buildBuffTip(`Зона: ${r.name}`, { timer: long, lines: [z.aura?.text ?? ""], hint: "Щелчок — убрать зону со сцены" })
+      });
+    }
+    buffs.sort((a, b) => (TONE_ORDER[a.tone] ?? 9) - (TONE_ORDER[b.tone] ?? 9));
+
+    // Компактные индикаторы: Щит (Квен) и ОК / Шкала Зверя (Высший вампир)
+    const shieldVal = system.shield?.value ?? 0;
+    const shieldMax = system.shield?.max ?? 0;
+    const shieldMeter = shieldVal > 0 ? {
+      value: shieldVal, max: shieldMax,
+      tip: `Магический щит (Квен): ${shieldVal}${shieldMax ? ` из ${shieldMax}` : ""} ПЗ`
+    } : null;
+    const vampireMeter = isCharacter && system.blood?.enabled ? (() => {
+      const bv = system.blood?.value ?? 0, bm = system.blood?.max ?? 0;
+      const beast = system.beast?.value ?? 0;
+      const tf = !!system.derived?.trueForm;
+      return {
+        blood: bv, bloodMax: bm, beast, trueForm: tf, warn: beast >= 8, hungry: beast >= 5 && beast < 8,
+        bloodTip: `Очки Крови: ${bv} из ${bm}${system.blood?.threshold ? ` (порог ${system.blood.threshold})` : ""}`,
+        beastTip: `Шкала Зверя: ${beast} из 10${tf ? " · Истинная форма активна" : beast >= 8 ? " · на грани Срыва (−2 соц.)" : beast >= 5 ? " · голод (−1 Харизма/Убеждение/Соблазнение)" : ""}`
+      };
+    })() : null;
+    const hasMeters = !!(shieldMeter || vampireMeter);
+    const hasTray = buffs.length > 0 || hasMeters;
+
     // Алхимия: лёгкий подсчёт всегда; подробные карточки — только когда открыт попап алхимии
     const usableAlch = (actor.itemTypes.alchemical ?? [])
-      .filter(i => i.system.quantity > 0 && i.system.use?.action && !(i.system.isMutagen && i.system.applied) && !i.system.applied);
+      .filter(i => i.system.quantity > 0 && i.system.use?.action && !i.system.applied && !i.flags?.vedmak?.implant);
     const flaskCount = usableAlch.reduce((n, i) => n + i.system.quantity, 0);
     const pops = { act: true, def: true, magic: spells.length > 0, alc: isCharacter || usableAlch.length > 0, more: more.length > 0 };
     if (this.pop && !pops[this.pop]) this.pop = null;
@@ -441,11 +628,13 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     let alchemy = [];
     if (this.pop === "alc" && usableAlch.length) {
       const oiled = new Set(actor.itemTypes.weapon.map(w => w.system.activeOil?.name).filter(Boolean));
-      const flasks = usableAlch.map(i => ({ id: i.id, name: i.name, img: i.img, quantity: i.system.quantity, action: i.system.use.action,
+      const flasks = usableAlch.slice().sort((a, b) => compareRu(a.name, b.name)).map(i => ({
+        id: i.id, name: i.name, img: i.img, kind: i.system.kind, quantity: i.system.quantity, action: i.system.use.action,
         verb: ALCH_VERB[i.system.use.action] ?? "применить", tox: i.system.toxicity || 0,
         onBlade: i.system.use.action === "oil" && oiled.has(i.name),
-        tip: [i.name, i.system.toxicity ? `токсичность ${i.system.toxicity}%` : "", i.system.duration, i.system.effect].filter(Boolean).map(esc).join(" · ") }));
-      alchemy = ALCH_GROUPS.map(g => ({ ...g, flasks: flasks.filter(f => g.actions.includes(f.action)) })).filter(g => g.flasks.length);
+        tip: [i.name, i.system.toxicity ? `токсичность ${i.system.toxicity}%` : "", i.system.duration, i.system.effect].filter(Boolean).map(esc).join(" · ")
+      }));
+      alchemy = ALCH_GROUPS.map(g => ({ id: g.id, label: g.label, flasks: flasks.filter(g.match) })).filter(g => g.flasks.length);
     }
 
     // Действия — только при открытых «Действиях»
@@ -459,8 +648,9 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       canFlipNow = !!token && token.isOwner && canFlip(token);
       aim = aimBonus(actor, null);
       const leftOf = id => {
-        const e = actor.appliedEffects.find(x => x.statuses.has(id) && (x.flags?.vedmak?.timed?.rounds || x.isTemporary));
-        return e?.flags?.vedmak?.timed?.rounds ? `${e.flags.vedmak.timed.rounds}` : "";
+        const e = actor.appliedEffects.find(x => x.statuses.has(id) && (x.flags?.vedmak?.timed?.rounds || x.flags?.vedmak?.statusRounds || x.isTemporary));
+        const r = e?.flags?.vedmak?.timed?.rounds || e?.flags?.vedmak?.statusRounds;
+        return r ? `${r}` : "";
       };
       statusList = STATUS_EFFECTS.map(s => {
         const on = actor.statuses.has(s.id);
@@ -472,7 +662,8 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
     return Object.assign(context, {
       actor, actorTip: esc(actor.name), hp, sta, energy, luck, tox, wound, arcs: ARCS, ticks: TICKS,
-      sockets, more, stones, extraStones, extraAt, defenses, stun: d.stun, deathThreshold, dying: d.dying,
+      sockets, more, stones, extraStones, extraAt, buffs, shieldMeter, vampireMeter, hasMeters, hasTray,
+      defenses, stun: d.stun, deathThreshold, dying: d.dying,
       allSpells, spellCount: spells.length, levelGroups, favorites, magicKinds, elements, magicQuery: this.magicQuery, alchemy, flaskCount,
       verbal, quickSkills, statusList, rec: d.rec, aim, aimPips: [1, 2, 3].map(n => n <= aim),
       canFlip: canFlipNow,
@@ -526,6 +717,7 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#bindSkill();
     this.#bindAlchemy();
     this.#bindSockets();
+    this.#bindTray();
   }
 
   /** Щелчок мимо худа закрывает список (но не по окнам, которые список открыл, — они поверх). */
@@ -681,6 +873,31 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       note.textContent = `«${f.dataset.name}» добавит ${add}%: ${after > max ? "больше предела — отравление" : after === max ? "ровно предел" : `будет ${after}%`}`;
       note.classList.toggle("warn", after >= max);
     });
+    pop.addEventListener("pointerleave", () => {
+      ghost.hidden = true;
+      note.textContent = base;
+      note.classList.remove("warn");
+    });
+  }
+
+  /** Полоса активных эффектов: ПКМ по статусу снимает его, ПКМ по поддерживаемому открывает лист эффекта. */
+  #bindTray() {
+    const tray = this.element?.querySelector(".hm-tray");
+    if (!tray) return;
+    tray.addEventListener("contextmenu", async event => {
+      const btn = event.target.closest(".hm-buff");
+      if (!btn || !this.actor) return;
+      event.preventDefault();
+      const kind = btn.dataset.buffKind;
+      if (kind === "status" && btn.dataset.status && this.actor.isOwner) {
+        await this.actor.toggleStatusEffect(btn.dataset.status, { active: false });
+      } else if (btn.dataset.effectId) {
+        this.actor.effects.get(btn.dataset.effectId)?.sheet?.render(true);
+      } else if (kind === "zone" && btn.dataset.regionId) {
+        const region = canvas.scene?.regions.get(btn.dataset.regionId);
+        if (region) await removeZones([region]);
+      }
+    });
   }
 
   /** Перетаскивание в гнездо: удар из «+N» или заклинание из гримуара. */
@@ -719,7 +936,8 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
   /* ------------------------------ Действия ------------------------------ */
 
   static #onTogglePop(event, target) {
-    const id = target.dataset.pop;
+    const raw = target.dataset.pop;
+    const id = raw === "alchemy" ? "alc" : raw;
     if (this.collapsed && id) game.settings.set(SYSTEM_ID, "combatHudCollapsed", false);
     this.#setPop(this.pop === id ? null : id);
   }
@@ -754,7 +972,45 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async #onUseAlchemical(event, target) {
     const item = this.actor?.items.get(target.dataset.itemId);
-    if (item) await useAlchemical(this.actor, item);
+    if (!item) return;
+    this.#setPop(null);
+    await useAlchemical(this.actor, item);
+  }
+
+  /** Щелчок по значку в полосе активных эффектов: статус → «Состояния», поддержание/зона → снять, эффект → открыть. */
+  static async #onBuffClick(event, target) {
+    const actor = this.actor;
+    if (!actor) return;
+    const kind = target.dataset.buffKind;
+    if (kind === "status") {
+      if (this.pop !== "act") this.#setPop("act");
+      requestAnimationFrame(() => this.element?.querySelector(".hm-states")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+      return;
+    }
+    if (kind === "maintain") {
+      const effect = actor.effects.get(target.dataset.effectId);
+      if (!effect) return;
+      if (event.shiftKey) return endMaintained(actor, effect.id);
+      const ok = await foundry.applications.api.DialogV2.confirm({
+        window: { title: effect.name },
+        content: `<p>Прекратить поддержание «${esc(effect.name.replace(/^Поддержание:\s*/, ""))}»?</p>`
+      });
+      if (ok) await endMaintained(actor, effect.id);
+      return;
+    }
+    if (kind === "zone") {
+      const region = canvas.scene?.regions.get(target.dataset.regionId);
+      if (!region) return;
+      if (event.shiftKey) return removeZones([region]);
+      const ok = await foundry.applications.api.DialogV2.confirm({
+        window: { title: region.name },
+        content: `<p>Убрать зону «${esc(region.name)}» со сцены?</p>`
+      });
+      if (ok) await removeZones([region]);
+      return;
+    }
+    const effect = actor.effects.get(target.dataset.effectId);
+    effect?.sheet?.render(true);
   }
 
   static async #onIgniSlime() {

@@ -10,7 +10,33 @@
 </a>
 {{/inline}}
 {{#if actor}}
-<div class="hm{{#if collapsed}} collapsed{{/if}}{{#if isCurrent}}{{#if inCombat}} turn{{/if}}{{/if}}">
+<div class="hm{{#if collapsed}} collapsed{{/if}}{{#if isCurrent}}{{#if inCombat}} turn{{/if}}{{/if}}{{#unless collapsed}}{{#if hasTray}} hm-has-tray{{/if}}{{/unless}}">
+  {{#unless collapsed}}
+  {{#if hasTray}}
+  <div class="hm-tray" aria-label="Активные эффекты и показатели">
+    {{#if hasMeters}}
+    <div class="hm-meters">
+      {{#if shieldMeter}}
+      <span class="hm-meter m-shield" data-tooltip="{{shieldMeter.tip}}"><i>Щит</i><b>{{shieldMeter.value}}</b>{{#if shieldMeter.max}}<s>/{{shieldMeter.max}}</s>{{/if}}</span>
+      {{/if}}
+      {{#if vampireMeter}}
+      <span class="hm-meter m-blood" data-tooltip="{{vampireMeter.bloodTip}}"><i>ОК</i><b>{{vampireMeter.blood}}</b><s>/{{vampireMeter.bloodMax}}</s></span>
+      <span class="hm-meter m-beast{{#if vampireMeter.trueForm}} form{{/if}}{{#if vampireMeter.warn}} warn{{/if}}" data-tooltip="{{vampireMeter.beastTip}}"><i>Зверь</i><b>{{vampireMeter.beast}}</b><s>/10</s></span>
+      {{/if}}
+    </div>
+    {{/if}}
+    {{#if buffs.length}}
+    <div class="hm-buffs">
+      {{#each buffs}}
+      <a class="hm-buff t-{{tone}}" data-action="buffClick" data-buff-kind="{{kind}}" data-key="{{key}}"{{#if effectId}} data-effect-id="{{effectId}}"{{/if}}{{#if status}} data-status="{{status}}"{{/if}}{{#if regionId}} data-region-id="{{regionId}}"{{/if}} data-name="{{name}}" data-tooltip="{{tip}}">
+        <img src="{{img}}" alt="{{name}}">{{#if badge}}<span class="hm-btimer">{{badge}}</span>{{/if}}
+      </a>
+      {{/each}}
+    </div>
+    {{/if}}
+  </div>
+  {{/if}}
+  {{/unless}}
   {{!-- Три колонки: крыло, медальон, крыло; крылья — равной ширины, поэтому медальон всегда по центру --}}
   <div class="hm-row">
     <div class="hm-wing l">
@@ -95,7 +121,7 @@
     {{> hmSock s=sockets.[1] index=1}}
     {{#if pops.more}}<a class="hm-more{{#if (eq pop "more")}} on{{/if}}" data-action="togglePop" data-pop="more" data-tooltip="Ещё в руках: {{more.length}}">+{{more.length}}</a>{{/if}}
     {{#if pops.magic}}<a class="hm-chip mag{{#if (eq pop "magic")}} on{{/if}}" data-action="togglePop" data-pop="magic">Магия<sup>{{spellCount}}</sup></a>{{/if}}
-    {{#if pops.alc}}<a class="hm-chip{{#if (eq pop "alc")}} on{{/if}}" data-action="togglePop" data-pop="alc">Алхимия{{#if flaskCount}}<sup>{{flaskCount}}</sup>{{/if}}</a>{{/if}}
+    {{#if pops.alc}}<a class="hm-chip alc{{#if (eq pop "alc")}} on{{/if}}" data-action="togglePop" data-pop="alc">Алхимия{{#if flaskCount}}<sup>{{flaskCount}}</sup>{{/if}}</a>{{/if}}
     {{else}}
     <a class="hm-unfold" data-action="toggleCollapse" data-tooltip="Развернуть худ">›</a>
     {{/unless}}
@@ -169,19 +195,21 @@
       <span class="hm-toxnote">Наведите на флакон — покажу, сколько добавит</span>
     </div>
     {{/if}}
+    <div class="hm-alclist">
     {{#each alchemy}}
     <div class="hm-cap">{{label}}</div>
     <div class="hm-flasks">
       {{#each flasks}}
       <a class="hm-flask v-{{action}}" data-action="useAlchemical" data-item-id="{{id}}" data-tox="{{tox}}" data-name="{{name}}" data-tooltip="{{tip}}">
         {{#if onBlade}}<span class="hm-onw">на клинке</span>{{/if}}
-        <span class="fr"><img src="{{img}}" alt=""><span class="q">{{quantity}}</span></span><span class="nm">{{name}}</span><span class="vb">{{verb}}{{#if tox}}<em>+{{tox}}</em>{{/if}}</span>
+        <span class="fr"><img src="{{img}}" alt=""><span class="q">×{{quantity}}</span></span><span class="nm">{{name}}</span><span class="vb">{{verb}}{{#if tox}}<em>+{{tox}}%</em>{{/if}}</span>
       </a>
       {{/each}}
     </div>
     {{else}}
     <p class="hm-empty">Зелий, масел и бомб в сумке нет — их делают на вкладке «Ремесло».</p>
     {{/each}}
+    </div>
     <div class="hm-foot"><span>щелчок — {{#if alchemy.length}}выпить, бросить, нанести{{else}}—{{/if}}</span></div>
   </div>
   {{/if}}

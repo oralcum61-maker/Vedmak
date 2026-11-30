@@ -1,0 +1,92 @@
+<div class="cb-shell">
+  <header class="cb-head">
+    <span class="cb-emblem"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span>
+    <div class="cb-head-title">
+      <h2>Каталог компендиумов</h2>
+      <div class="cb-sub">
+        <span>{{activeTab.label}}</span><i></i>
+        <span class="cb-count">Показано {{total}} из {{total}}</span>
+      </div>
+    </div>
+    <div class="cb-search-box">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <input type="search" name="cbSearch" value="{{query}}" placeholder="Поиск по названию…" autocomplete="off">
+    </div>
+  </header>
+
+  <nav class="cb-tabs" aria-label="Категории компендиумов">
+    {{#each tabs}}
+      <button type="button" class="cb-tab {{#if active}}is-active{{/if}}" data-action="selectTab" data-tab="{{id}}">
+        <i class="{{icon}}" aria-hidden="true"></i>
+        <span>{{label}}</span>
+      </button>
+    {{/each}}
+  </nav>
+
+  <section class="cb-toolbar">
+    <div class="cb-filters">
+      {{#each selects}}
+        <select data-filter="{{name}}" name="cbFilter_{{name}}" aria-label="{{placeholder}}">
+          <option value="">{{placeholder}}</option>
+          {{#each options}}
+            <option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+          {{/each}}
+        </select>
+      {{/each}}
+      {{#each toggles}}
+        <label class="cb-toggle">
+          <input type="checkbox" data-filter="{{name}}" name="cbFilter_{{name}}" {{#if checked}}checked{{/if}}>
+          <span>{{label}}</span>
+        </label>
+      {{/each}}
+    </div>
+
+    <div class="cb-sort-box">
+      <select name="cbSort" aria-label="Сортировка">
+        {{#each sorts}}
+          <option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+        {{/each}}
+      </select>
+      <button type="button" class="cb-reset" data-action="resetFilters" data-tooltip="Сбросить фильтры" aria-label="Сбросить фильтры">
+        <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+      </button>
+    </div>
+  </section>
+
+  <section class="cb-list">
+    {{#each entries}}
+      <div class="cb-row" draggable="true" data-uuid="{{uuid}}" data-doc-type="{{docType}}">
+        <img class="cb-icon" src="{{img}}" alt="" loading="lazy">
+        <div class="cb-row-main">
+          <a class="cb-name" data-action="openDoc" data-uuid="{{uuid}}">{{name}}</a>
+          <div class="cb-chips">
+            {{#each chips}}
+              <span class="cb-chip {{cls}}">{{text}}</span>
+            {{/each}}
+          </div>
+        </div>
+        <div class="cb-row-actions">
+          <button type="button" class="cb-act cb-act-icon" data-action="openDoc" data-uuid="{{uuid}}" data-tooltip="Открыть лист" aria-label="Открыть {{name}}">
+            <i class="fa-solid fa-eye" aria-hidden="true"></i>
+          </button>
+          {{#if canGive}}
+            <button type="button" class="cb-act" data-action="giveItem" data-uuid="{{uuid}}" data-tooltip="Выдать выбранному персонажу">
+              <i class="fa-solid fa-gift" aria-hidden="true"></i> Выдать
+            </button>
+          {{/if}}
+          {{#if canBuy}}
+            <button type="button" class="cb-act cb-act-buy" data-action="buyItem" data-uuid="{{uuid}}" data-tooltip="Купить за кроны">
+              <i class="fa-solid fa-coins" aria-hidden="true"></i> Купить
+            </button>
+          {{/if}}
+          {{#if canSpawn}}
+            <button type="button" class="cb-act cb-act-spawn" data-action="spawnActor" data-uuid="{{uuid}}" data-tooltip="Выставить жетон на активную сцену">
+              <i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> На сцену
+            </button>
+          {{/if}}
+        </div>
+      </div>
+    {{/each}}
+    <div class="cb-empty" hidden>Ничего не найдено. Попробуйте изменить фильтры или запрос.</div>
+  </section>
+</div>

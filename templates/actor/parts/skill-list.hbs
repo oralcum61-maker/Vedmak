@@ -16,20 +16,20 @@
     <div class="skill-line{{#if skill.trained}} trained{{/if}}{{#if skill.profession}} prof{{/if}}">
       <label class="prof-mark" data-tooltip="Навык профессии">
         <input type="checkbox" name="system.skills.{{skill.key}}.profession" {{checked skill.profession}} aria-label="Навык профессии: {{skill.label}}">
-        <i class="fa-solid fa-diamond"></i>
+        <span class="prof-gem" aria-hidden="true"></span>
       </label>
       <a class="hit rollable" data-action="rollSkill" data-skill="{{skill.key}}" data-tooltip="Проверка навыка (Shift — без окна)">
-        <span class="name">{{skill.label}}{{#if skill.difficult}}<i class="fa-solid fa-asterisk difficult" data-tooltip="Сложный навык"></i>{{/if}}</span>
+        <span class="name">{{skill.label}}{{#if skill.difficult}}<span class="difficult" data-tooltip="Сложный навык">★</span>{{/if}}</span>
         <span class="dots-fill"></span>
       </a>
-      {{vedmakNotches skill.value 10}}
+      {{#if skill.trained}}<span class="vd-notches-bar" style="--v: {{skill.value}}" aria-hidden="true"></span>{{else}}<span class="vd-notches-bar empty" aria-hidden="true"></span>{{/if}}
       <input class="lvl" type="number" name="system.skills.{{skill.key}}.value" value="{{skill.value}}" min="0"
              data-tooltip="Вложено в навык" aria-label="Вложено в навык: {{skill.label}}">
       <a class="base rollable" data-action="rollSkill" data-skill="{{skill.key}}"
          data-tooltip="Основа: параметр + навык{{#if skill.mod}} (мод. {{skill.mod}}){{/if}}">{{skill.base}}</a>
       {{#if @root.advanceMode}}{{#with skill.offer}}
       <a class="improve{{#if error}} disabled{{/if}}" data-action="improveSkill" data-skill="{{../key}}"
-         data-tooltip="{{#if error}}{{error}}{{else}}Повысить до {{to}} за {{cost}} О.У{{/if}}"><i class="fa-solid fa-plus"></i>{{#unless error}} <small>{{cost}}</small>{{/unless}}</a>
+         data-tooltip="{{#if error}}{{error}}{{else}}Повысить до {{to}} за {{cost}} О.У{{/if}}">+{{#unless error}} <small>{{cost}}</small>{{/unless}}</a>
       {{/with}}{{/if}}
     </div>
     {{/each}}

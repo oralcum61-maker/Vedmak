@@ -8,6 +8,8 @@ import { SKILLS, DIFFICULTIES, SITUATIONAL_MODS } from "../config/skills.mjs";
 import { STATS } from "../config/stats.mjs";
 import { toCrowns, worldCurrency } from "../config/money.mjs";
 import { renderTemplate, once, refuse, compareRu } from "../util.mjs";
+import { openCompendiumBrowser } from "./compendium-browser.mjs";
+import { openEncounterBuilder } from "./encounter-builder.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const SYS = "vedmak";
@@ -31,6 +33,8 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       rollTable: GmScreen.#onRollTable,
       openRule: GmScreen.#onOpenRule,
       launch: GmScreen.#onLaunch,
+      openBrowser: GmScreen.#onOpenBrowser,
+      openEncounter: GmScreen.#onOpenEncounter,
       pickAll: GmScreen.#onPickAll
     }
   };
@@ -75,7 +79,8 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       difficulties: DIFFICULTIES.map(d => ({ ...d, short: d.label.replace(/\s*\(\d+\)$/, "").replace("Практически невозможно", "Почти невозм.") })),
       mods: SITUATIONAL_MODS,
       notes: game.settings.get(SYS, "gmNotes") ?? "",
-      towns: game.actors.some(a => a.type === "settlement")
+      towns: game.actors.some(a => a.type === "settlement"),
+      isGM: game.user.isGM
     };
   }
 
@@ -214,6 +219,13 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
     const v = game.vedmak;
     ({ council: () => v.council.open(), check: () => v.worldCheck.askWorldCheck(), tavern: () => v.tavern.open(),
       investigation: () => v.investigation.open(), nexus: () => v.nexus?.open?.(), calendar: () => v.calendar.open() })[target.dataset.app]?.();
+  }
+
+  static #onOpenBrowser() { openCompendiumBrowser(); }
+
+  static #onOpenEncounter() {
+    if (!game.user.isGM) return refuse("Конструктор столкновений — только для ведущего.");
+    return openEncounterBuilder();
   }
 }
 

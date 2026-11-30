@@ -629,7 +629,7 @@
 .rs-res input[type="number"] { width: 60px; height: 24px; font: 400 19px/1 var(--rs-head); }
 /* Календарь в шапке — одной строкой */
 .rs-sub > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.rs-sub select { width: auto; max-width: 120px; }
+.rs-sub select { width: auto; max-width: 220px; }
 .rs-sub input[type="number"] { width: 32px; }
 /* Налог — сегменты как в холсте: радиокнопки спрятаны, подписи — кнопки в один ряд */
 .rs-seg { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
@@ -691,7 +691,8 @@
 .rs-gm-row label { display: inline-flex; align-items: center; gap: 5px; }
 .rs-gm-row input[type="text"] { width: 120px; height: 22px; }
 .rs-stat-t select { max-width: 100%; height: 22px; margin-top: 3px; font-size: 10.5px; }
-.rs-stat-t label { display: inline-flex; align-items: center; gap: 3px; }
+.rs-stat-t label { display: inline-flex; align-items: center; gap: 4px; }
+.rs-stat-t > span:has(input.rs-inline) { display: inline-flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
 .rs-stat-t a { color: inherit; }
 .rs-sock.rs-mgr { --s: 46px; }
 .rs-sock.xs { --s: 28px; flex: none; }
