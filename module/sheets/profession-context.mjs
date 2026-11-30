@@ -27,6 +27,8 @@ export function professionContext(actor, offers = {}) {
     },
     branches: ps.branches.map((b, bi) => ({
       name: b.name, index: bi,
+      // Колонка ветви в сетке «ветвь × уровень» (PLAN 4.277): ступени одного уровня — в одной строке
+      col: bi + 1,
       // Прогресс ветви (PLAN 4.275): изучено ступеней и полоса под названием
       learned: b.abilities.filter(a => a.value > 0).length, total: b.abilities.length,
       pct: b.abilities.length ? Math.round(b.abilities.filter(a => a.value > 0).length / b.abilities.length * 100) : 0,
@@ -39,7 +41,7 @@ export function professionContext(actor, offers = {}) {
           // Открыта, но ещё пуста — сюда можно вкладывать дальше
           next: unlocked && !ab.value,
           // Номер ступени и полоса уровня (вкладка профессии, PLAN 4.276)
-          tier: ["I", "II", "III", "IV", "V"][ai] ?? String(ai + 1), pct: Math.min(100, (Number(ab.value) || 0) * 10),
+          tier: ["I", "II", "III", "IV", "V"][ai] ?? String(ai + 1), row: ai + 2, pct: Math.min(100, (Number(ab.value) || 0) * 10),
           lockNote: `Откроется после 5 очков в «${prev}»`,
           // Застёжка к следующей ступени: открыта, когда вложено 5
           gate: ai < b.abilities.length - 1, gateOpen: ab.value >= 5,

@@ -158,3 +158,14 @@
 .application.vedmak .pf-alt-extra { margin-top: .4rem; font-size: .74rem; color: #d6d0c2; }
 .application.vedmak .pf-alt-extra summary { cursor: var(--cursor-pointer, pointer); color: #e2ddd0; }
 .application.vedmak .pf-hint { margin: 0; font-size: .74rem; line-height: 1.45; color: #a8a296; }
+
+/* Сетка «ветвь × уровень» (PLAN 4.277): ступени I во всех ветвях — одной строкой, II — следующей и т. д.;
+   карточки строки одной высоты, связки между ступенями ложатся в межстрочный промежуток */
+.application.vedmak .pf-tree {
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); column-gap: .8rem; row-gap: 14px; align-items: stretch;
+}
+.application.vedmak .pf-branch, .application.vedmak .pf-steps { display: contents; }
+.application.vedmak .pf-bhead { margin-bottom: -4px; }
+.application.vedmak .pf-step .pf-desc { flex: 1 1 auto; }
+/* Закрытая ступень: свёрнутый текст не растягивается на высоту строки сетки — иначе после многоточия видны лишние строки */
+.application.vedmak .pf-step.locked .pf-desc { flex: none; }

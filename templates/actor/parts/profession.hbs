@@ -65,16 +65,16 @@
   </details>
   {{/if}}
 
-  <div class="pf-tree">
+  <div class="pf-tree" style="--cols: {{prof.branches.length}}">
     {{#each prof.branches as |branch|}}
     <section class="pf-branch">
-      <header class="pf-bhead" style="--p: {{branch.pct}}%">
+      <header class="pf-bhead" style="--p: {{branch.pct}}%; grid-column: {{branch.col}}; grid-row: 1">
         <b>{{branch.name}}</b>
         <span data-tooltip="Изучено ступеней ветви">{{branch.learned}} / {{branch.total}}</span>
       </header>
       <ol class="pf-steps">
         {{#each branch.abilities as |ab|}}
-        <li class="pf-step{{#if ab.value}} learned{{/if}}{{#unless ab.unlocked}} locked{{/unless}}{{#if ab.next}} next{{/if}}{{#if ab.gateOpen}} open{{/if}}">
+        <li class="pf-step{{#if ab.value}} learned{{/if}}{{#unless ab.unlocked}} locked{{/unless}}{{#if ab.next}} next{{/if}}{{#if ab.gateOpen}} open{{/if}}" style="grid-column: {{branch.col}}; grid-row: {{ab.row}}">
           <div class="pf-step-head">
             <span class="pf-tier">{{ab.tier}}</span>
             <div class="pf-step-who">
