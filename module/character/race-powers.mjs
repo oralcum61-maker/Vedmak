@@ -98,7 +98,12 @@ export function racePowersContext(actor) {
     if (r) groups.push({ key, name: r.name, description: r.description, powers: powersOf(key).map(view) });
   }
   // Сетка «группа × строка» (PLAN 4.278): навыки одной строки во всех группах — на одной линии
-  groups.forEach((g, gi) => { g.col = gi + 1; g.learned = g.powers.filter(p => p.learned).length; g.powers.forEach((p, pi) => { p.row = pi + 2; }); });
+  // Номер ступени древа — по порядку навыков древа в группе (I, II, III), текст «Навык древа N.» для этого не нужен
+  groups.forEach((g, gi) => {
+    g.col = gi + 1; g.learned = g.powers.filter(p => p.learned).length;
+    let t = 0;
+    g.powers.forEach((p, pi) => { p.row = pi + 2; if (p.kind === "tree") p.tier = ["I", "II", "III", "IV", "V"][t++] ?? String(t); });
+  });
   const isGM = game.user.isGM;
   return {
     id: race.id, name: race.name, img: race.img,
