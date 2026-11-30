@@ -455,6 +455,8 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   /** Показывать только изученные навыки (состояние окна, не документа). */
   trainedOnly = false;
+  /** Строка поиска навыка (PLAN 4.275): переживает перерисовку листа */
+  skillFind = "";
 
   /* ------------------------- Перерисовка видимого ------------------------- */
 
@@ -819,6 +821,21 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     return TextEditor.enrichHTML(html ?? "", { secrets: this.document.isOwner, relativeTo: this.document });
   }
 
+  /** Применить строку поиска навыка к уже отрисованному списку. */
+  #applySkillFind() {
+    const q = (this.skillFind ?? "").trim().toLowerCase();
+    for (const group of this.element.querySelectorAll(".skill-group")) {
+      const whole = !q || group.querySelector(".group-head .bronze-tag")?.textContent.toLowerCase().includes(q);
+      let any = false;
+      for (const line of group.querySelectorAll(".skill-line")) {
+        const hit = whole || line.querySelector(".hit .name")?.textContent.toLowerCase().includes(q);
+        line.style.display = hit ? "" : "none";
+        any ||= hit;
+      }
+      group.style.display = any ? "" : "none";
+    }
+  }
+
   _onRender(context, options) {
     super._onRender(context, options);
     if (options.vedmakResetParts) {
@@ -829,6 +846,16 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     markLockedActions(this, { view: VIEW_ACTIONS, inert: INERT_ACTIONS });
     // Редкие кнопки предметов — в меню по правой кнопке (PLAN 4.258)
     bindItemMenu(this);
+    // Поиск навыка (PLAN 4.275): прячет строки не по запросу и пустые группы; запрос по названию параметра оставляет группу целиком
+    for (const input of this.element.querySelectorAll("input.skill-find")) {
+      input.value = this.skillFind;
+      if (input.dataset.bound) continue;
+      input.dataset.bound = "1";
+      input.addEventListener("input", () => { this.skillFind = input.value; this.#applySkillFind(); });
+      // Строка поиска — не поле актёра: форму листа не отправляет
+      input.addEventListener("change", event => event.stopPropagation());
+    }
+    this.#applySkillFind();
     // Устаревшие скрытые вкладки держат прежние значения, а форма листа отправляется целиком: их поля ушли бы
     // вместе с правкой на открытой вкладке и откатили бы чужие изменения (кроны от ведущего, навыки из мастера).
     // Отключённые поля в форму не попадают; вкладку перерисует changeTab, когда её откроют.

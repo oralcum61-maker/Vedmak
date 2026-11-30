@@ -62,10 +62,10 @@
 <div class="vp-branches">
   {{#each prof.branches as |branch|}}
   <section class="vp-branch">
-    <div class="vp-bar"><b>{{branch.name}}</b></div>
+    <div class="vp-bar" style="--p: {{branch.pct}}%"><b>{{branch.name}}</b><span class="vp-bar-count" data-tooltip="Изучено ступеней ветви">{{branch.learned}} / {{branch.total}}</span></div>
     <div class="vp-chain">
       {{#each branch.abilities as |ab|}}
-      <div class="vp-ab{{#if ab.value}} learned{{/if}}{{#unless ab.unlocked}} locked{{/unless}}">
+      <div class="vp-ab{{#if ab.value}} learned{{/if}}{{#unless ab.unlocked}} locked{{/unless}}{{#if ab.next}} next{{/if}}">
         <div class="vp-ab-top">
           <span class="vp-ab-who">
             {{#if ab.stat}}
@@ -90,6 +90,7 @@
           <input class="ability-value vp-lvl" type="number" value="{{ab.value}}" min="0" data-branch="{{branch.index}}" data-index="{{ab.index}}"
                  {{#unless ../../editable}}disabled{{/unless}} data-tooltip="Вложено" aria-label="Вложено: {{ab.name}}">
         </div>
+        {{#if ab.next}}<span class="vp-open"><i class="fa-solid fa-lock-open" aria-hidden="true"></i> Открыта — можно вкладывать</span>{{/if}}
         {{#unless ab.unlocked}}<span class="vp-lock"><i class="fa-solid fa-lock" aria-hidden="true"></i> {{ab.lockNote}}</span>{{/unless}}
         <p class="vp-desc"{{#unless ab.unlocked}} tabindex="0" data-tooltip="Щёлкните, чтобы раскрыть"{{/unless}}>{{ab.description}}</p>
         {{#if ab.gate}}<span class="vp-gate{{#if ab.gateOpen}} open{{/if}}">5 очков</span>{{/if}}

@@ -69,11 +69,7 @@
             </span>
           </div>
           <span class="grow"></span>
-          {{#if w.equipped}}
-          <button type="button" class="atk-go" data-action="attack" data-kind="weapon" data-tooltip="{{w.goLabel}} (Shift — без окна)"{{#if w.broken}} disabled{{/if}}>{{w.goLabel}}</button>
-          {{else}}
-          <a class="atk-go quiet" data-action="itemToggleEquip" data-tooltip="Взять в руки">В руки</a>
-          {{/if}}
+          {{#unless w.equipped}}<a class="atk-go quiet" data-action="itemToggleEquip" data-tooltip="Взять в руки">В руки</a>{{/unless}}
           <div class="item-tools">
             {{#if w.equipped}}<a data-action="itemToggleEquip" data-tooltip="Убрать"><i class="fa-solid fa-hand-fist"></i></a>{{/if}}
             <a data-action="itemToggleStored" class="{{#if w.stored}}active{{/if}}" data-tooltip="{{#if w.stored}}Не при себе (вес не считается) — взять с собой{{else}}Оставить не при себе: в повозке, на лошади, дома{{/if}}"><i class="fa-solid fa-box-archive"></i></a>

@@ -27,12 +27,17 @@ export function professionContext(actor, offers = {}) {
     },
     branches: ps.branches.map((b, bi) => ({
       name: b.name, index: bi,
+      // Прогресс ветви (PLAN 4.275): изучено ступеней и полоса под названием
+      learned: b.abilities.filter(a => a.value > 0).length, total: b.abilities.length,
+      pct: b.abilities.length ? Math.round(b.abilities.filter(a => a.value > 0).length / b.abilities.length * 100) : 0,
       abilities: b.abilities.map((ab, ai) => {
         const bonus = abilityBonus(ab.mechanic, ab.value);
         const unlocked = ps.isUnlocked(bi, ai);
         const prev = ai === 0 ? ds.name : b.abilities[ai - 1].name;
         return {
           ...ab, index: ai, unlocked,
+          // Открыта, но ещё пуста — сюда можно вкладывать дальше
+          next: unlocked && !ab.value,
           lockNote: `Откроется после 5 очков в «${prev}»`,
           // Застёжка к следующей ступени: открыта, когда вложено 5
           gate: ai < b.abilities.length - 1, gateOpen: ab.value >= 5,

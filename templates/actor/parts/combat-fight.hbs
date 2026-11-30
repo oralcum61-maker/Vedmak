@@ -30,7 +30,7 @@
         </span>
         {{/if}}
       </span>
-      <span class="atk-base">{{> "systems/vedmak/templates/actor/parts/medal.hbs" value=a.base cls="md"}}<em>основа</em></span>
+      <span class="atk-base" data-tooltip="Основа: параметр + навык + точность">{{> "systems/vedmak/templates/actor/parts/medal.hbs" value=a.base cls="sm"}}<em>основа</em></span>
       <span class="atk-dmg">
         <b{{#if a.damageLong}} class="long"{{/if}}>{{a.damage}}</b>
         <em>{{a.damageLabel}}</em>
