@@ -1030,3 +1030,15 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 }
 /* Урон «рука / нога» длиннее — мельче, чтобы ячейка не раздувала столбец */
 .application.vedmak .atk-row .atk-dmg b.long { font-size: .98rem; }
+
+/* ============ Второй круг дизайна (PLAN 4.274) ============ */
+/* Имя в левой колонке: длинное ужимается под ширину колонки (--len — длина имени из шаблона), а не обрезается */
+.application.vedmak .vd-rail input.name { font-size: clamp(1rem, calc(232px / (var(--len, 14) * .55)), 1.7rem); }
+/* Сложный навык: звёздочка держится за последнее слово и не уезжает на отдельную строку */
+.application.vedmak .skill-line .hit .name .difficult { --fa-display: inline; margin-left: .15em; }
+/* Снаряжение: категории группами в ряд — «Лошадь» и «Медальон» не занимают каждая целую полосу */
+.vedmak .gear-rack .gear-groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 1.1rem; }
+.vedmak .gear-rack .gear-group { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.vedmak .gear-rack .gear-group .gear-grid { display: flex; flex-wrap: wrap; }
+.vedmak .gear-rack .gear-group .gear-tile { width: 112px; }
+.vedmak .gear-rack .gear-groups > .hint { flex-basis: 100%; }

@@ -180,7 +180,9 @@
       <span class="bronze-tag">Снаряжение</span><span class="rule"></span>
       <a class="add" data-action="itemCreate" data-type="gear" data-tooltip="Добавить снаряжение">+ Добавить</a>
     </div>
+    <div class="gear-groups">
     {{#each gearGroups as |group|}}
+    <div class="gear-group">
     <span class="cap gear-cat">{{group.label}}</span>
     <div class="gear-grid">
       {{#each group.items as |item|}}
@@ -210,7 +212,9 @@
       </div>
       {{/each}}
     </div>
+    </div>
     {{else}}<p class="hint">Пусто.</p>
     {{/each}}
+    </div>
   </div>
 </section>

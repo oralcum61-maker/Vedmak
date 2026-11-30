@@ -7,7 +7,7 @@
   <div class="portrait-frame">
     <img class="portrait" src="{{actor.img}}" alt="{{actor.name}}" data-action="editImage" data-edit="img" data-tooltip="Сменить портрет">
   </div>
-  <input class="name" type="text" name="name" value="{{actor.name}}" placeholder="Имя" aria-label="Имя персонажа">
+  <input class="name" type="text" name="name" value="{{actor.name}}" style="--len: {{actor.name.length}}" placeholder="Имя" aria-label="Имя персонажа">
 
   <div class="tags">
     {{#if race}}<a class="tag race" data-action="itemEdit" data-item-id="{{race.id}}" data-tooltip="Раса">{{race.name}}</a>
