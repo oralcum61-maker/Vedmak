@@ -45,23 +45,23 @@ function label(text, color) {
 }
 
 function drawCircle(look, shape, color, units) {
-  const { x, y, radius: r } = shape;
+  const r = shape.radius;
   const ui = canvas.dimensions.uiScale ?? 1;
   const g = look.addChild(new PIXI.Graphics());
-  // Мягкая заливка — к краю гуще, как свечение изнутри
+  // Мягкая заливка — к краю гуще, как свечение изнутри (рисуем в (0, 0), позицию задаёт контейнер look)
   for (const [k, a] of [[1, 0.07], [0.82, 0.05], [0.6, 0.04]]) {
     g.beginFill(color, a);
-    g.drawCircle(x, y, r * k);
+    g.drawCircle(0, 0, r * k);
     g.endFill();
   }
   g.lineStyle(3 * ui, color, 0.95);
-  g.drawCircle(x, y, r);
+  g.drawCircle(0, 0, r);
   g.lineStyle(1.5 * ui, color, 0.55);
-  g.drawCircle(x, y, r * 0.9);
+  g.drawCircle(0, 0, r * 0.9);
   // Руны: восемь ромбов между кольцами
   for (let i = 0; i < 8; i++) {
     const a = i * TAU / 8;
-    const cx = x + Math.cos(a) * r * 0.95, cy = y + Math.sin(a) * r * 0.95, s = 5 * ui;
+    const cx = Math.cos(a) * r * 0.95, cy = Math.sin(a) * r * 0.95, s = 5 * ui;
     g.lineStyle(0);
     g.beginFill(color, 0.9);
     g.drawPolygon([cx, cy - s, cx + s * 0.6, cy, cx, cy + s, cx - s * 0.6, cy]);
@@ -70,11 +70,10 @@ function drawCircle(look, shape, color, units) {
   // Метка центра — четырёхлучевая звезда
   const s = 9 * ui;
   g.beginFill(color, 0.85);
-  g.drawPolygon([x, y - s, x + s * 0.25, y - s * 0.25, x + s, y, x + s * 0.25, y + s * 0.25, x, y + s, x - s * 0.25, y + s * 0.25, x - s, y, x - s * 0.25, y - s * 0.25]);
+  g.drawPolygon([0, -s, s * 0.25, -s * 0.25, s, 0, s * 0.25, s * 0.25, 0, s, -s * 0.25, s * 0.25, -s, 0, -s * 0.25, -s * 0.25]);
   g.endFill();
   // Кольцо рисок медленно вращается
   const ring = look.addChild(new PIXI.Graphics());
-  ring.position.set(x, y);
   for (let i = 0; i < 48; i++) {
     const a = i * TAU / 48, long = i % 4 === 0;
     ring.lineStyle((long ? 2 : 1.2) * ui, color, long ? 0.8 : 0.45);
@@ -83,22 +82,22 @@ function drawCircle(look, shape, color, units) {
   }
   look._spin = ring;
   const t = look.addChild(label(`⌀ ${formatUnits(shape.radius * 2, units)}`, color));
-  t.position.set(x, y + r + 16 * ui);
+  t.position.set(0, r + 16 * ui);
 }
 
 function drawCone(look, shape, color, units) {
-  const { x, y, radius: r } = shape;
+  const r = shape.radius;
   const ui = canvas.dimensions.uiScale ?? 1;
-  const rot = (shape.rotation ?? 0) * Math.PI / 180;
   const half = ((shape.angle ?? 53.13) * Math.PI / 180) / 2;
-  const a0 = rot - half, a1 = rot + half;
-  const g = look.addChild(new PIXI.Graphics());
+  const a0 = -half, a1 = half;
+  const body = look.addChild(new PIXI.Container());
+  const g = body.addChild(new PIXI.Graphics());
   const wedge = (k, alpha) => {
     g.lineStyle(0);
     g.beginFill(color, alpha);
-    g.moveTo(x, y);
-    g.arc(x, y, r * k, a0, a1);
-    g.lineTo(x, y);
+    g.moveTo(0, 0);
+    g.arc(0, 0, r * k, a0, a1);
+    g.lineTo(0, 0);
     g.endFill();
   };
   wedge(1, 0.06);
@@ -106,34 +105,45 @@ function drawCone(look, shape, color, units) {
   wedge(0.33, 0.05);
   // Рёбра и дуга
   g.lineStyle(3 * ui, color, 0.95);
-  g.moveTo(x, y);
-  g.lineTo(x + Math.cos(a0) * r, y + Math.sin(a0) * r);
-  g.arc(x, y, r, a0, a1);
-  g.lineTo(x, y);
+  g.moveTo(0, 0);
+  g.lineTo(Math.cos(a0) * r, Math.sin(a0) * r);
+  g.arc(0, 0, r, a0, a1);
+  g.lineTo(0, 0);
   // Промежуточные дуги — прерывистые, риски по краю
   for (const k of [0.33, 0.66]) {
     g.lineStyle(1.2 * ui, color, 0.45);
     const steps = 10;
     for (let i = 0; i < steps; i += 2) {
       const s0 = a0 + (a1 - a0) * (i / steps), s1 = a0 + (a1 - a0) * ((i + 1) / steps);
-      g.moveTo(x + Math.cos(s0) * r * k, y + Math.sin(s0) * r * k);
-      g.arc(x, y, r * k, s0, s1);
+      g.moveTo(Math.cos(s0) * r * k, Math.sin(s0) * r * k);
+      g.arc(0, 0, r * k, s0, s1);
     }
   }
   for (let i = 0; i <= 12; i++) {
     const a = a0 + (a1 - a0) * (i / 12), long = i % 3 === 0;
     g.lineStyle((long ? 2 : 1.2) * ui, color, long ? 0.8 : 0.5);
-    g.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-    g.lineTo(x + Math.cos(a) * r * (long ? 0.92 : 0.95), y + Math.sin(a) * r * (long ? 0.92 : 0.95));
+    g.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    g.lineTo(Math.cos(a) * r * (long ? 0.92 : 0.95), Math.sin(a) * r * (long ? 0.92 : 0.95));
   }
   // Вершина — ромб
   const s = 7 * ui;
   g.lineStyle(0);
   g.beginFill(color, 0.9);
-  g.drawPolygon([x, y - s, x + s * 0.6, y, x, y + s, x - s * 0.6, y]);
+  g.drawPolygon([0, -s, s * 0.6, 0, 0, s, -s * 0.6, 0]);
   g.endFill();
   const t = look.addChild(label(formatUnits(r, units), color));
-  t.position.set(x + Math.cos(rot) * (r + 22 * ui), y + Math.sin(rot) * (r + 22 * ui));
+  look._coneBody = body;
+  look._coneLabel = t;
+  look._coneLabelR = r + 22 * ui;
+}
+
+function positionLook(look, region, shape) {
+  look.position.set(shape.x - region.position.x, shape.y - region.position.y);
+  if (look._coneBody) {
+    const rot = (shape.rotation ?? 0) * Math.PI / 180;
+    look._coneBody.rotation = rot;
+    look._coneLabel?.position.set(Math.cos(rot) * look._coneLabelR, Math.sin(rot) * look._coneLabelR);
+  }
 }
 
 /** Пиксели → метры сцены, без лишних нулей. */
@@ -223,12 +233,11 @@ function decorate(region) {
     region._vdLook = null;
     return;
   }
-  // refreshRegion приходит часто (наведение, выбор, каждый сдвиг мыши при постановке); рисунок и подпись
-  // (новая текстура на каждый PIXI.Text) пересоздаются только при смене формы или цвета, иначе — лишь сдвиг
-  const sig = `${shape.type}|${shape.x}|${shape.y}|${shape.radius}|${shape.rotation ?? 0}|${shape.angle ?? 0}|${region.document.color}`;
+  // refreshRegion приходит на каждый сдвиг/поворот мыши: пересоздаём графику только при смене вида, радиуса, угла раствора или цвета
+  const sig = `${shape.type}|${shape.radius}|${shape.angle ?? 0}|${region.document.color}`;
   const old = region._vdLook;
   if (old && !old.destroyed && old._sig === sig && old.parent === region) {
-    old.position.set(-region.position.x, -region.position.y);
+    positionLook(old, region, shape);
     placeBadge(region, shape, colorOf(region));
     return;
   }
@@ -241,8 +250,7 @@ function decorate(region) {
   if (shape.type === "circle") drawCircle(look, shape, color, units);
   else drawCone(look, shape, color, units);
   placeBadge(region, shape, color);
-  // Фигуры области — в координатах сцены; сама область может быть сдвинута (перетаскивание предпросмотра)
-  look.position.set(-region.position.x, -region.position.y);
+  positionLook(look, region, shape);
   region.addChild(look);
   if (look._spin) SPINNING.add(look);
 }

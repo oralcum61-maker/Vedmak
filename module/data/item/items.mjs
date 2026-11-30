@@ -82,7 +82,7 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
   }
 
   /** Занятые ячейки усиления: руна — одна, малое зачарование — две, большое — три. */
-  get usedSlots() { return this.runes.reduce((n, e) => n + (e.slots || 1), 0); }
+  get usedSlots() { return this.runes.reduce((n, e) => n + (e.slots ?? 1), 0); }
   get freeSlots() { return Math.max(0, this.enhancementSlots - this.usedSlots); }
 
   /** Действующее масло или null. */
@@ -102,12 +102,16 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
   /** Есть ли у оружия эффект; возвращает запись {key, value} или undefined. */
   effect(key) { return this.effects.find(e => e.key === key); }
 
-  /** Процент срабатывания эффекта («Кровопускающее (25%)» → 25). */
+  /** Процент срабатывания эффекта («Кровопускающее (25%)» → 25; несколько рун одного типа складываются до 100%). */
   effectChance(key) {
-    const e = this.effect(key);
-    if (!e) return 0;
-    const n = parseInt(String(e.value).replace(/[^\d-]/g, ""), 10);
-    return Number.isFinite(n) ? n : 100;
+    const matches = this.effects.filter(e => e.key === key);
+    if (!matches.length) return 0;
+    let total = 0;
+    for (const e of matches) {
+      const n = parseInt(String(e.value ?? "").replace(/[^\d-]/g, ""), 10);
+      total += Number.isFinite(n) ? n : 100;
+    }
+    return Math.min(100, Math.max(0, total));
   }
 
   /** Числовой параметр эффекта («Дезориентирующее (−2)» → −2, «Фокусирующее (3)» → 3). */
@@ -176,16 +180,16 @@ export class ArmorData extends foundry.abstract.TypeDataModel {
       effectsText: str(""),
       relic: new BooleanField({ initial: false }),
       mods: modsField(),
-      // Усиления брони и глифы: {name, kind, sp, resist[], effect, element}
+      // Усиления брони и глифы: {name, kind, sp, resist[], effect, element, slots, kitId}
       enhancements: new ArrayField(new SchemaField({
         name: str(""), kind: str("armor"), sp: int(0), resist: new ArrayField(new StringField()),
-        effect: str(""), element: str(""), slots: int(1, { min: 0 })
+        effect: str(""), element: str(""), slots: int(1, { min: 0 }), kitId: str("")
       }))
     };
   }
 
   /** Занятые ячейки усиления: глиф или набор — одна, малое зачарование — две, большое — три. */
-  get usedSlots() { return this.enhancements.reduce((n, e) => n + (e.slots || 1), 0); }
+  get usedSlots() { return this.enhancements.reduce((n, e) => n + (e.slots ?? 1), 0); }
   get freeSlots() { return Math.max(0, this.enhancementSlots - this.usedSlots); }
 
   /** Сопротивления с учётом усилений и глифов (глиф сопротивления — из справочника, работает и у старых глифов). */

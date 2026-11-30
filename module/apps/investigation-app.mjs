@@ -242,6 +242,13 @@ export function registerInvestigationUi() {
     btn.addEventListener("click", () => InvestigationApp.open());
     header.append(btn);
   });
-  // Фокус участников меняется — окно перерисовывается
-  Hooks.on("updateActor", actor => { if (actor.type === "character" && actor.system.focus) InvestigationApp.refresh(); });
+  // Фокус участников меняется — окно перерисовывается (не мешая вводу текста и не реагируя на чужие правки)
+  Hooks.on("updateActor", (actor, changes) => {
+    if (actor.type !== "character" || !foundry.utils.hasProperty(changes, "system.focus")) return;
+    const app = foundry.applications.instances.get("vedmak-investigation");
+    if (!app?.rendered) return;
+    const active = document.activeElement;
+    if (active && app.element?.contains(active) && active.matches?.("input, textarea, select")) return;
+    InvestigationApp.refresh();
+  });
 }

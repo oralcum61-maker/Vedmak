@@ -11,7 +11,7 @@ import { postCard, asGM, registerGMHandler, userOwnsAny } from "../combat/common
 import { unitsWeek, clearBesieging, settlementUnits } from "../army/army.mjs";
 import { autoResolve, rollMonthEvent, postPending, SETTLEMENT_EVENTS } from "./events.mjs";
 import { playSound } from "../fx/sounds.mjs";
-import { refuse, once } from "../util.mjs";
+import { refuse, once, serialByKey } from "../util.mjs";
 import { realmConfirm } from "../apps/realm-dialog.mjs";
 
 const LOG_LIMIT = 40;
@@ -21,7 +21,7 @@ const rand = () => (CONFIG.Dice.randomUniform ?? Math.random)();
 export const priceLabel = cost => costLabel(cost);
 
 /** Состояние в поселении — не часть образца: копия закладывается заново. */
-const STATE_KEYS = ["level", "constructing", "progress", "workers", "settlement", "upgrades", "research"];
+const STATE_KEYS = ["level", "constructing", "progress", "workers", "settlement", "upgrades", "research", "orders"];
 
 /**
  * Данные постройки для стройки: ключ встроенной, uuid образца (актёр-постройка или старый предмет «Постройка») или
@@ -85,11 +85,29 @@ export async function createBuildings(settlement, list) {
   return Actor.implementation.createDocuments(data);
 }
 
-/** Ведущий по просьбе игрока: заложить постройку его поселения (цену игрок уже заплатил). */
-async function buildForUser({ settlementUuid, data }, userId) {
-  const settlement = await fromUuid(settlementUuid);
-  if (settlement?.type !== "settlement" || !userOwnsAny(userId, settlement)) return;
-  await createBuildings(settlement, [data]);
+const buildQueues = new Map();
+
+/** Ведущий по просьбе игрока: атомарно проверить цену, списать со склада/казны и заложить постройку. */
+async function buildForUser({ settlementUuid, src }, userId) {
+  return serialByKey(buildQueues, settlementUuid, async () => {
+    const user = game.users.get(userId);
+    const settlement = await fromUuid(settlementUuid);
+    if (!user || settlement?.type !== "settlement" || !userOwnsAny(userId, settlement)) return null;
+    // Принимаем только ключ встроенной постройки или UUID существующего образца, видимого игроку (без произвольных объектов)
+    if (typeof src !== "string" || !src) return null;
+    if (!BUILDINGS[src]) {
+      const doc = await fromUuid(src);
+      if (doc?.type !== "building" || doc.system?.settlement) return null;
+      if (!user.isGM && !doc.testUserPermission(user, "LIMITED")) return null;
+    }
+    const data = await buildingSource(src);
+    const check = canBuild(settlement, data);
+    if (!check.ok) return null;
+    Object.assign(data.system, { level: check.weeks ? 0 : 1, constructing: !!check.weeks, progress: 0, workers: 0 });
+    await pay(settlement, check.cost);
+    const [made] = await createBuildings(settlement, [data]);
+    return made ?? null;
+  });
 }
 
 /** Ведущий по просьбе игрока: снести постройку его поселения. */
@@ -117,29 +135,40 @@ export function canBuild(actor, data) {
   return affordable(actor, first.cost) ?? { ok: true, cost: first.cost, weeks: first.weeks };
 }
 
-/** Списать цену со склада и казны. */
+/** Списать цену со склада и казны (повторяющиеся ресурсы складываются; отрицательные значения игнорируются). */
 async function pay(actor, cost) {
   const stock = actor.system.stockMap;
   const update = {};
   for (const c of cost) {
-    if (c.resource === WEALTH) update["system.wealth"] = Math.round((actor.system.wealth - c.qty) * 1000) / 1000;
-    else update["system.stock." + c.resource] = Math.round((stock[c.resource] - c.qty) * 10) / 10;
+    if (!Number.isFinite(c.qty) || c.qty < 0) continue;
+    if (c.resource === WEALTH) {
+      const cur = update["system.wealth"] ?? actor.system.wealth ?? 0;
+      update["system.wealth"] = Math.max(0, Math.round((cur - c.qty) * 1000) / 1000);
+    } else {
+      const path = "system.stock." + c.resource;
+      const cur = update[path] ?? stock[c.resource] ?? 0;
+      update[path] = Math.max(0, Math.round((cur - c.qty) * 10) / 10);
+    }
   }
   if (Object.keys(update).length) await actor.update(update);
 }
 
 /**
  * Заложить постройку: цена списывается сразу; строят свободные семьи (0 недель — готова сразу). Ведущему возвращает
- * актёра; игроку — true (актёра создаст клиент ведущего).
+ * актёра; игроку — true (списание и создание делает клиент ведущего атомарно).
  */
 export async function build(actor, src) {
   const data = await buildingSource(src);
   const check = canBuild(actor, data);
   if (!check.ok) return refuse(check.why);
   Object.assign(data.system, { level: check.weeks ? 0 : 1, constructing: !!check.weeks, progress: 0, workers: 0 });
-  if (!game.user.isGM && !game.users.activeGM) return refuse("Заложить постройку можно, когда ведущий в игре.");
+  if (!game.user.isGM) {
+    if (!game.users.activeGM) return refuse("Заложить постройку можно, когда ведущий в игре.");
+    await asGM("settlementBuild", { settlementUuid: actor.uuid, src });
+    playSound("ui-coin");
+    return true;
+  }
   await pay(actor, check.cost);
-  if (!game.user.isGM) { await asGM("settlementBuild", { settlementUuid: actor.uuid, data }); return true; }
   const [made] = await createBuildings(actor, [data]);
   playSound("ui-coin");
   return made;
@@ -236,6 +265,7 @@ export async function cancelOrder(settlement, buildingId, orderId) {
 async function ordersWeek(settlement, given = []) {
   const lines = [];
   const workers = settlement.system.summary.workers;
+  const updates = [];
   for (const b of settlement.system.buildingActors) {
     const orders = b.system.toObject().orders;
     if (!orders.length || !b.system.level) continue;
@@ -256,8 +286,9 @@ async function ordersWeek(settlement, given = []) {
         lines.push(`${b.name}: готово «${o.name}»${o.qty > 1 ? ` ×${o.qty}` : ""} — у ${who.name}`);
       } else lines.push(`${b.name}: готово «${o.name}», но ${src ? "заказчика нет" : "образца больше нет"} — выдайте вручную`);
     } else lines.push(`${b.name}: «${o.name}» — ${o.progress} из ${o.weeks} нед.`);
-    await b.update({ "system.orders": orders });
+    updates.push({ _id: b.id, "system.orders": orders });
   }
+  if (updates.length) await Actor.implementation.updateDocuments(updates);
   return lines;
 }
 
@@ -278,12 +309,13 @@ export async function removeRoute(settlement, id) {
  * Караваны недели (ведущий): со своего склада (после недели) — в другие поселения, не больше, чем там поместится.
  * Без торговли (торговый пост, рынок) и в осаде караваны не ходят. Возвращает склад после отправки и строки отчёта.
  */
-async function caravansWeek(settlement, stock) {
+async function caravansWeek(settlement, stock, { siege = settlement.system.siege.units.length > 0 } = {}) {
   const lines = [];
+  const sentLog = [];
   const routes = settlement.system.routes;
-  if (!routes.length) return { stock, lines };
-  if (!settlement.system.summary.trade) return { stock, lines: ["Караваны стоят: нет торгового поста или рынка."] };
-  if (settlement.system.siege.units.length) return { stock, lines: ["Караваны стоят: поселение в осаде."] };
+  if (!routes.length) return { stock, lines, sentLog };
+  if (siege) return { stock, lines: ["Караваны стоят: поселение в осаде."], sentLog };
+  if (!settlement.system.summary.trade) return { stock, lines: ["Караваны стоят: нет торгового поста или рынка."], sentLog };
   stock = { ...stock };
   for (const r of routes) {
     const to = fromUuidSync(r.to);
@@ -295,9 +327,10 @@ async function caravansWeek(settlement, stock) {
     if (sent <= 0) { lines.push(`В ${to.name}: ${r.resource.toLowerCase()} — ${have <= 0 ? "нечего везти" : "там некуда сложить"}`); continue; }
     stock[r.resource] = Math.round((have - sent) * 10) / 10;
     await to.update({ [`system.stock.${r.resource}`]: Math.round(((to.system.stockMap[r.resource] ?? 0) + sent) * 10) / 10 });
+    sentLog.push({ uuid: to.uuid, resource: r.resource, qty: sent });
     lines.push(`В ${to.name}: ${r.resource.toLowerCase()} ${sent}`);
   }
-  return { stock, lines };
+  return { stock, lines, sentLog };
 }
 
 /**
@@ -329,11 +362,13 @@ export async function trade(actor, resource, qty, mode) {
 export async function demolish(actor, id) {
   const item = buildingOf(actor, id);
   if (!item) return;
+  const direct = game.user.isGM || (game.user.can("ACTOR_CREATE") && item.canUserModify(game.user, "delete"));
+  if (!direct && !game.users.activeGM) return refuse("Снести постройку можно, когда ведущий в игре.");
   const ok = await realmConfirm("demolish", { title: `Снести: ${item.name}`,
     head: { img: item.img, name: item.name, sub: [item.system.level ? `уровень ${item.system.level}` : "стройка", actor.name], danger: true },
     text: `${item.system.level ? "Постройка будет снесена" : "Стройка будет брошена"}; потраченное не вернётся.` });
   if (!ok) return;
-  if (game.user.isGM || item.canUserModify(game.user, "delete")) await item.delete();
+  if (direct) await item.delete();
   else await asGM("settlementDemolish", { uuid: item.uuid });
 }
 
@@ -359,27 +394,30 @@ export async function setStock(actor, name, qty) {
  * Казна и кошелёк персонажа пользователя: внести (deposit) или взять Богатство. Единица Богатства — WEALTH_RATE
  * монет валюты мира (журнал: 500 оренов).
  */
-export async function moveWealth(actor, units, mode) {
-  const hero = game.user.character;
-  if (!hero) return refuse("Назначьте себе персонажа (настройки пользователя), чтобы вносить и брать Богатство.");
-  if (!hero.isOwner) return refuse(`${hero.name} — не ваш персонаж.`);
-  const cur = worldCurrency();
-  // Десятыми долями: казна копит дробное Богатство (торговля, налог), и остаток раньше было не взять
-  const n = Math.floor((Number(units) || 0) * 10) / 10;
-  if (n <= 0) return;
-  const purse = hero.system.money?.[cur.key] ?? 0;
-  const coins = Math.round(n * WEALTH_RATE);
-  if (mode === "deposit") {
-    if (purse < coins) return refuse(`Нужно ${coins} ${cur.abbr}, у ${hero.name} — ${purse}.`);
-    await hero.update({ [`system.money.${cur.key}`]: purse - coins });
-    await actor.update({ "system.wealth": Math.round((actor.system.wealth + n) * 1000) / 1000 });
-    playSound("ui-coin");
-  } else {
-    if (actor.system.wealth < n) return refuse(`В казне только ${actor.system.wealth} Богатства.`);
-    await actor.update({ "system.wealth": Math.round((actor.system.wealth - n) * 1000) / 1000 });
-    await hero.update({ [`system.money.${cur.key}`]: purse + coins });
-    playSound("ui-coin");
-  }
+export function moveWealth(actor, units, mode) {
+  return once(actor, "wealth", async () => {
+    if (!actor.isOwner) return refuse("Управлять казной может владелец поселения.");
+    const hero = game.user.character;
+    if (!hero) return refuse("Назначьте себе персонажа (настройки пользователя), чтобы вносить и брать Богатство.");
+    if (!hero.isOwner) return refuse(`${hero.name} — не ваш персонаж.`);
+    const cur = worldCurrency();
+    // Десятыми долями: казна копит дробное Богатство (торговля, налог), и остаток раньше было не взять
+    const n = Math.floor((Number(units) || 0) * 10) / 10;
+    if (n <= 0) return;
+    const purse = hero.system.money?.[cur.key] ?? 0;
+    const coins = Math.round(n * WEALTH_RATE);
+    if (mode === "deposit") {
+      if (purse < coins) return refuse(`Нужно ${coins} ${cur.abbr}, у ${hero.name} — ${purse}.`);
+      await hero.update({ [`system.money.${cur.key}`]: purse - coins });
+      await actor.update({ "system.wealth": Math.round((actor.system.wealth + n) * 1000) / 1000 });
+      playSound("ui-coin");
+    } else {
+      if (actor.system.wealth < n) return refuse(`В казне только ${actor.system.wealth} Богатства.`);
+      await actor.update({ "system.wealth": Math.round((actor.system.wealth - n) * 1000) / 1000 });
+      await hero.update({ [`system.money.${cur.key}`]: purse + coins });
+      playSound("ui-coin");
+    }
+  });
 }
 
 /**
@@ -424,9 +462,10 @@ export async function askWeek(actor) {
   let ask = true;
   try { ask = game.settings.get("vedmak", "settlementWeekPreview"); } catch { /* настройки нет — спрашивать */ }
   if (!ask) return advanceWeek(actor);
+  const preview = weekPreview(actor);
   const ok = await realmConfirm("week", {
-    title: `Неделя прошла: ${actor.name}`, template: "week", data: weekPreview(actor), yesLabel: "Неделя прошла", noLabel: "Отмена",
-    head: { img: actor.img, name: actor.name, sub: ["неделя прошла", weekPreview(actor).when] },
+    title: `Неделя прошла: ${actor.name}`, template: "week", data: preview, yesLabel: "Неделя прошла", noLabel: "Отмена",
+    head: { img: actor.img, name: actor.name, sub: ["неделя прошла", preview.when] },
     onYes: form => { if (form?.elements?.skip?.checked) game.settings.set("vedmak", "settlementWeekPreview", false); }
   });
   if (ok) return advanceWeek(actor);
@@ -439,22 +478,26 @@ export function weekPreview(actor) {
   const sum = sys.summary;
   const stock = sys.stockMap;
   const n = v => (Math.round((Number(v) || 0) * 10) / 10).toLocaleString("ru-RU");
-  // Еда войска (отряды дома) — тоже со склада: в строку «Еда»
+  // Еда войска (отряды дома) и жалованье наёмникам
   const units = settlementUnits(actor);
   const armyFood = units.reduce((s, u) => s + (u.system.campaign ? 0 : u.system.food), 0);
+  const armyPay = Math.round(units.reduce((s, u) => s + (u.system.pay ?? 0), 0) * 1000) / 1000;
   const net = { ...(fc.net ?? {}) };
   if (armyFood) net[FOOD] = (net[FOOD] ?? 0) - armyFood;
   const rows = Object.entries(net).filter(([k, v]) => v && k !== WEALTH).map(([k, v]) => {
     const before = stock[k] ?? 0;
     return { label: k, before: n(before), after: n(Math.max(0, before + v)), dir: v > 0 ? "up" : "down", bad: before + v < 0 };
   });
-  if (fc.wealthGain) rows.push({ label: "Казна, Богатство", before: n(sys.wealth), after: n(sys.wealth + fc.wealthGain), dir: fc.wealthGain > 0 ? "up" : "down" });
+  const wealthNet = Math.round(((fc.wealthGain ?? 0) - armyPay) * 1000) / 1000;
+  if (wealthNet) rows.push({ label: "Казна, Богатство", before: n(sys.wealth), after: n(Math.max(0, sys.wealth + wealthNet)), dir: wealthNet > 0 ? "up" : "down", bad: sys.wealth + wealthNet < 0 });
   const warn = (fc.shortages ?? []).map(s => `Не хватит: ${s.building ? `${s.building} — ` : ""}${String(s.resource).toLowerCase()} ${n(s.got)} из ${n(s.need)}.`);
   if (armyFood && (stock[FOOD] ?? 0) + (net[FOOD] ?? 0) < 0) warn.push(`Войску нужно еды ${n(armyFood)} — на складе не хватит, боевой дух упадёт.`);
+  if (armyPay && sys.wealth + (fc.wealthGain ?? 0) < armyPay) warn.push(`Наёмникам нужно ${n(armyPay)} Богатства — в казне не хватит, часть уйдёт.`);
   if (sys.decisions.length) warn.push(`Ждёт решения: ${sys.decisions.length} — не решат до хода, будет решение по умолчанию.`);
   const good = (fc.built ?? []).length ? [`Достроится: ${fc.built.map(b => b.name ?? b).join(", ")}.`] : [];
   const notes = [];
   if (armyFood) notes.push(`Из них войско съест ${n(armyFood)} еды.`);
+  if (armyPay) notes.push(`Жалованье наёмникам: ${n(armyPay)} Богатства.`);
   if (fc.monthEnd) {
     notes.push("Конец месяца: налоги, приход семей и шанс бунта.");
     if (sum.arrival?.chance) notes.push(`Приход семей — шанс ${sum.arrival.chance}%.`);
@@ -471,8 +514,16 @@ async function runWeek(actor, { quiet = false } = {}) {
   const msgsBefore = new Set(game.messages.map(m => m.id));
   // События месяца (PLAN 4.206): правитель не решил до хода — решение по умолчанию
   const resolved = await autoResolve(actor);
+  // Осада (PLAN 4.203): проверяем ДО расчёта недели, чтобы снятая осада не блокировала поля, караваны и одобрение
+  const besiegers = actor.system.siege.units.map(u => fromUuidSync(u)).filter(u => u?.system.campaign && !u.system.routed && u.system.soldiers > 0
+    && u.system.besieging === actor.uuid);
+  const underSiege = besiegers.length > 0;
+  const siegeUpdate = underSiege
+    ? { "system.siege.units": besiegers.map(u => u.uuid), "system.siege.weeks": actor.system.siege.weeks + 1 }
+    : (actor.system.siege.units.length ? { "system.siege.units": [], "system.siege.weeks": 0 } : {});
+  await clearBesieging(actor.system.siege.units.filter(u => !besiegers.some(b => b.uuid === u)), actor.uuid);
   const needsApproval = (() => { try { return game.settings.get("vedmak", "settlementNeedsApproval"); } catch { return false; } })();
-  const { next, report } = simulateWeek(actor.system.state, { rand, needsApproval });
+  const { next, report } = simulateWeek({ ...actor.system.state, siege: underSiege }, { rand, needsApproval });
   report.events.unshift(...resolved);
   let decision = null;
   if (report.monthEnd) {
@@ -485,18 +536,11 @@ async function runWeek(actor, { quiet = false } = {}) {
   next.stock = army.stock; next.wealth = army.wealth;
   report.army = army.lines; report.armyFood = army.food ?? 0; report.armyFed = army.fed ?? 1;
   report.orders = await ordersWeek(actor, snap.given);
-  // Осада (PLAN 4.203): под стенами остаются отряды в походе, не бежавшие; нет никого — осада снята
-  const besiegers = actor.system.siege.units.map(u => fromUuidSync(u)).filter(u => u?.system.campaign && !u.system.routed && u.system.soldiers > 0
-    && u.system.besieging === actor.uuid);
-  const siegeUpdate = besiegers.length
-    ? { "system.siege.units": besiegers.map(u => u.uuid), "system.siege.weeks": actor.system.siege.weeks + 1 }
-    : (actor.system.siege.units.length ? { "system.siege.units": [], "system.siege.weeks": 0 } : {});
-  // Отпавшим (бежали, вернулись, перебиты) — отметку осады снять
-  await clearBesieging(actor.system.siege.units.filter(u => !besiegers.some(b => b.uuid === u)), actor.uuid);
-  if (besiegers.length) report.events.push({ kind: "siege", text: `Под стенами ${besiegers.map(u => u.name).join(", ")} — ${actor.system.siege.weeks + 1}-я неделя осады.`, danger: true });
+  if (underSiege) report.events.push({ kind: "siege", text: `Под стенами ${besiegers.map(u => u.name).join(", ")} — ${actor.system.siege.weeks + 1}-я неделя осады.`, danger: true });
   else if (actor.system.siege.units.length) report.events.push({ kind: "siege", text: "Осада снята: под стенами никого." });
-  const caravans = await caravansWeek(actor, next.stock);
+  const caravans = await caravansWeek(actor, next.stock, { siege: underSiege });
   next.stock = caravans.stock; report.caravans = caravans.lines;
+  snap.caravansSent = caravans.sentLog;
   // Летопись (PLAN 4.210): недели, что не помещаются на лист, — в журнал «Летопись: <поселение>»
   const fullLog = [...actor.system.log, report];
   if (fullLog.length > LOG_LIMIT) await archiveChronicle(actor, fullLog.slice(0, fullLog.length - LOG_LIMIT));
@@ -527,7 +571,7 @@ async function runWeek(actor, { quiet = false } = {}) {
 
 /* ------------------------------ Отмена недели (PLAN 4.240) ------------------------------ */
 
-const WEEK_FIELDS = ["year", "month", "week", "families", "approval", "monthShort", "wealth", "stock", "log", "modifiers", "siege", "decisions"];
+const WEEK_FIELDS = ["year", "month", "week", "families", "approval", "control", "militia", "monthShort", "wealth", "stock", "log", "modifiers", "siege", "decisions"];
 const BUILDING_FIELDS = ["level", "constructing", "progress", "research", "upgrades", "orders"];
 const UNIT_FIELDS = ["training", "progress", "morale", "soldiers", "routed", "xp", "research", "upgrades", "supplies", "besieging"];
 const pick = (sys, keys) => Object.fromEntries(keys.map(k => [k, foundry.utils.deepClone(sys[k])]));
@@ -572,7 +616,26 @@ export async function undoWeek(actor) {
     return doc ? { _id: doc.id, ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== "uuid").map(([k, v]) => [`system.${k}`, v])) } : null;
   }).filter(Boolean);
   if (docs.length) await Actor.implementation.updateDocuments(docs, { diff: false });
-  for (const r of snap.routes) await fromUuidSync(r.uuid)?.update({ "system.==stock": r.stock }, { diff: false });
+  if (Array.isArray(snap.caravansSent)) {
+    // Вычитаем ровно отправленные караванами дельты, не затирая чужую неделю на складе получателя
+    const byTown = new Map();
+    for (const c of snap.caravansSent) {
+      let map = byTown.get(c.uuid);
+      if (!map) { map = new Map(); byTown.set(c.uuid, map); }
+      map.set(c.resource, (map.get(c.resource) ?? 0) + c.qty);
+    }
+    for (const [uuid, resMap] of byTown) {
+      const to = fromUuidSync(uuid);
+      if (to?.type !== "settlement") continue;
+      const patch = {};
+      for (const [res, qty] of resMap) {
+        patch[`system.stock.${res}`] = Math.max(0, Math.round(((to.system.stockMap[res] ?? 0) - qty) * 10) / 10);
+      }
+      await to.update(patch);
+    }
+  } else {
+    for (const r of snap.routes ?? []) await fromUuidSync(r.uuid)?.update({ "system.==stock": r.stock }, { diff: false });
+  }
   for (const uuid of snap.given) await (await fromUuid(uuid))?.delete();
   const msgs = snap.messages.filter(id => game.messages.has(id));
   if (msgs.length) await ChatMessage.implementation.deleteDocuments(msgs);

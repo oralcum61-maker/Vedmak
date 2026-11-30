@@ -108,6 +108,7 @@ export function registerBuildingHooks() {
   const was = new Map();
   let pending = null;
   const queue = uuid => {
+    if (!uuid) return;
     if (!pending) {
       pending = new Set();
       queueMicrotask(() => { const uuids = pending; pending = null; refreshSettlements(uuids); });
@@ -116,13 +117,13 @@ export function registerBuildingHooks() {
   };
   const touched = doc => {
     if (doc.type !== "building") return;
-    queue(doc.system.settlement);
+    if (doc.system.settlement) queue(doc.system.settlement);
     if (was.has(doc.id)) { queue(was.get(doc.id)); was.delete(doc.id); }
   };
   // Управляющий (персонаж) поднял навык, сменил имя или удалён — поселения его построек пересчитать (PLAN 4.203)
   const managerTouched = (doc, changes) => {
     if (doc.type !== "character" || (changes && !["system.skills", "system.stats", "name"].some(k => foundry.utils.hasProperty(changes, k)))) return;
-    for (const b of game.actors) if (b.type === "building" && b.system.manager === doc.uuid) queue(b.system.settlement);
+    for (const b of game.actors) if (b.type === "building" && b.system.settlement && b.system.manager === doc.uuid) queue(b.system.settlement);
   };
   Hooks.on("preUpdateActor", (doc, changes) => {
     if (doc.type === "building" && foundry.utils.hasProperty(changes, "system.settlement")) was.set(doc.id, doc.system.settlement);

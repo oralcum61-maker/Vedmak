@@ -100,7 +100,7 @@ export async function castSpell(actor, item, opts = {}) {
     if (why) { ui.notifications.warn(`«${item.name}»: ${why}`); return null; }
   }
   if (!s.isVampire && !d.vigor && actor.type === "character") {
-    ui.notifications.warn(`${actor.name}: Энергия 0 — магия недоступна (стр. 123).`);
+    ui.notifications.warn(`${actor.name}: Энергия 0 — магия недоступна.`);
     return null;
   }
 
@@ -505,8 +505,8 @@ export async function performCast(actor, item, cfg, targets) {
     await applyHex(actor, item);
     selfLines.push(`На заклинателя наложена порча «${item.name}».`);
   }
-  // Дезориентация — только если Вын потрачена сейчас (оплата Очками Крови её не трогает)
-  if (!payBlood && paid > 0 && staAfter <= 0) {
+  // Дезориентация — если в этот ход тратилась Вын и она упала до 0 (в т. ч. при смешанной оплате ОК + Вын)
+  if (staPaid > 0 && staAfter <= 0) {
     await actor.toggleStatusEffect("disoriented", { active: true });
     selfLines.push("Вын исчерпана: дезориентация, испытание Уст и отдых до 20 Вын.");
   }
@@ -516,6 +516,7 @@ export async function performCast(actor, item, cfg, targets) {
   const regen = a.regen.hp ? await regenData(actor, item, a.regen, cost) : null;
 
   // Эффекты на себя при успехе
+  const dispelJobs = [];
   if (works) {
     if (a.shieldPerSta) {
       const value = a.shieldPerSta * cost;
@@ -548,10 +549,14 @@ export async function performCast(actor, item, cfg, targets) {
       selfLines.push(buffLine(buff));
     }
     if (reg?.note) notes.push(reg.note);
-    // Рассеивание: снять действующую магию с целей, если бросок выше броска её заклинателя
+    // Рассеивание: собрать цели и строки сейчас, а само снятие отправить сразу после создания карточки (с её messageId)
     if (reg?.dispel) {
       if (!targets.length) notes.push("Рассеивание: выделите цель — с неё снимается магия слабее этого броска.");
-      for (const t of targets) notes.push(...await dispelOn(actor, t, roll.total, paid));
+      for (const t of targets) {
+        const res = dispelPlan(t, roll.total, paid);
+        notes.push(...res.lines);
+        if (res.ids.length) dispelJobs.push({ uuid: t.tokenUuid ?? t.actorUuid, ids: res.ids });
+      }
     }
     if (s.kind === "ritual" && regen && !targets.length) {
       const { term } = await applyRegen(actor, { ...regen, name: item.name, img: item.img, cast: { total: roll.total, cost } });
@@ -647,11 +652,15 @@ export async function performCast(actor, item, cfg, targets) {
     isRitual: s.kind === "ritual", description: s.description,
     ingredients: s.kind === "ritual" ? s.ingredients : ""
   };
-  return postCard({
+  const msg = await postCard({
     template: "systems/vedmak/templates/chat/cast.hbs", data: card, actor,
     flags: { attack: data, cast: { itemId: item.id, works } },
     rolls: roll.rolls ?? [], messageMode: cfg.messageMode
   });
+  for (const job of dispelJobs) {
+    await asGM("dispelEffects", { ...job, casterUuid: actor.uuid, messageId: msg.id });
+  }
+  return msg;
 }
 
 /** Кнопки защиты в карточке магии; `short` — подпись под иконкой, `label` — подсказка. */
@@ -746,15 +755,15 @@ const magicEffectsOf = actor => (actor?.effects ?? []).filter(e => {
 });
 
 /**
- * Рассеивание на цель: снимается эффект, чей бросок заклинателя меньше броска Рассеивания (ничья — в пользу
+ * План Рассеивания по цели: снимается эффект, чей бросок заклинателя меньше броска Рассеивания (ничья — в пользу
  * магии); цена — половина Вын снятого. Эффект без записанного броска (поставлен до 4.100) сравнивает ведущий.
- * @returns {Promise<string[]>} строки карточки
+ * @returns {{lines: string[], ids: string[]}}
  */
-async function dispelOn(caster, t, total, paid) {
+function dispelPlan(t, total, paid) {
   const target = resolveActor(t.tokenUuid) ?? resolveActor(t.actorUuid);
-  if (!target) return [];
+  if (!target) return { lines: [], ids: [] };
   const magic = magicEffectsOf(target);
-  if (!magic.length) return [`${target.name}: действующей магии нет.`];
+  if (!magic.length) return { lines: [`${target.name}: действующей магии нет.`], ids: [] };
   const beaten = [], held = [], unknown = [];
   for (const e of magic) {
     const c = e.flags.vedmak.cast;
@@ -764,27 +773,43 @@ async function dispelOn(caster, t, total, paid) {
   }
   const lines = [];
   if (beaten.length) {
-    await asGM("dispelEffects", { uuid: t.tokenUuid ?? t.actorUuid, ids: beaten.map(e => e.id), casterUuid: caster.uuid });
     const need = beaten.reduce((sum, e) => sum + Math.floor((e.flags.vedmak.cast.cost ?? 0) / 2), 0);
     lines.push(`${target.name}: рассеяно — ${beaten.map(e => `«${e.name}» (${e.flags.vedmak.cast.total})`).join(", ")}.`
       + ` Цена — половина Вын: ${need}${paid < need ? ` (потрачено ${paid} — доплатите вручную)` : ""}.`);
   }
   if (held.length) lines.push(`${target.name}: устояло — ${held.map(e => `«${e.name}» (${e.flags.vedmak.cast.total})`).join(", ")}.`);
   if (unknown.length) lines.push(`${target.name}: бросок не записан, сравнивает ведущий — ${unknown.map(e => `«${e.name}»`).join(", ")}.`);
-  return lines;
+  return { lines, ids: beaten.map(e => e.id) };
 }
 
-registerGMHandler("dispelEffects", async ({ uuid, ids, casterUuid }, userId) => {
+registerGMHandler("dispelEffects", async ({ uuid, ids, casterUuid, messageId }, userId) => {
+  const isGM = !!game.users.get(userId)?.isGM;
   const caster = resolveActor(casterUuid);
-  const knows = caster?.items?.some(i => i.type === "spell" && spellAuto(i.name)?.dispel);
-  if (!game.users.get(userId)?.isGM && (!userOwnsAny(userId, caster) || !knows)) {
-    return console.warn(`vedmak | отклонено Рассеивание от ${game.users.get(userId)?.name ?? userId}`);
-  }
   const target = resolveActor(uuid);
-  if (!target) return;
-  const allowed = new Set(magicEffectsOf(target).map(e => e.id));
-  const del = (ids ?? []).filter(id => allowed.has(id));
-  if (del.length) await target.deleteEmbeddedDocuments("ActiveEffect", del);
+  if (!target || !Array.isArray(ids) || !ids.length) return;
+  let castTotal = Infinity;
+  let msg = null;
+  if (!isGM) {
+    msg = game.messages.get(messageId);
+    const att = msg?.flags?.vedmak?.attack;
+    const cast = msg?.flags?.vedmak?.cast;
+    const spell = caster?.items?.get(cast?.itemId);
+    const casterOk = userOwnsAny(userId, caster) && msg?.author?.id === userId && cast?.works
+      && !cast?.dispelDone
+      && spell?.type === "spell" && spellAuto(spell.name)?.dispel
+      && (att?.attacker?.actorUuid === caster.uuid || resolveActor(att?.attacker?.tokenUuid) === caster);
+    if (!casterOk) return console.warn(`vedmak | отклонено Рассеивание от ${game.users.get(userId)?.name ?? userId}`);
+    castTotal = Number(msg.rolls?.[0]?.total ?? att?.roll?.total);
+    if (!Number.isFinite(castTotal)) return;
+  }
+  const allowed = new Set(magicEffectsOf(target)
+    .filter(e => isGM || (e.flags.vedmak?.cast && castTotal > e.flags.vedmak.cast.total))
+    .map(e => e.id));
+  const del = ids.filter(id => allowed.has(id));
+  if (del.length) {
+    if (msg && !isGM) await msg.update({ "flags.vedmak.cast.dispelDone": true });
+    await target.deleteEmbeddedDocuments("ActiveEffect", del);
+  }
 });
 
 /* -------------------------------------------------------------------------- */

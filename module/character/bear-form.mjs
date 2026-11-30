@@ -82,11 +82,11 @@ export async function bearTransform(actor) {
   await actor.createEmbeddedDocuments("ActiveEffect", [{
     name: "Медвежья форма", img: IMG, transfer: false,
     description: `<p>Медведь: ПЗ вдвое, природная броня ${f.armor}, сопротивление ${f.resist.length > 1 ? "дробящему, колющему" + (f.resist.length > 2 ? " и режущему" : "") : "дробящему"} урону; уязвим к серебру и маслу против проклятых.</p>`,
-    duration: { seconds: hours * 3600 }, start: { time: game.time.worldTime },
+    duration: { value: hours, units: "hours", expiry: null },
     flags: { [SYS]: { [FLAG]: { armor: f.armor, resist: f.resist, hpBefore: hp } } }
   }]);
-  // ПЗ вдвое — и текущие, и максимум (максимум удваивает подготовка данных)
-  await actor.update({ "system.hp.value": Math.min(actor.system.hp.max, hp * 2) });
+  // ПЗ вдвое — и текущие, и максимум (максимум удваивает подготовка данных); отрицательные ПЗ не удваиваем
+  await actor.update({ "system.hp.value": hp > 0 ? Math.min(actor.system.hp.max, hp * 2) : hp });
 
   const weapons = [];
   for (const name of BEAR_FORM_WEAPONS) {
@@ -127,14 +127,14 @@ export async function bearTransform(actor) {
  */
 export const BEAR_HUMAN_ABILITIES = ["Медвежьи чувства", "Спячка", "Медвежья шкура"];
 
-/** Пытаться ли получить сопротивления медведя (СЛ +5): только с «Большим медведем». */
+/** Пытаться ли получить сопротивления медведя (СЛ +5): только с «Большим медведем». Закрытие окна — null. */
 export async function askBigBear(actor) {
   if (!(abilityLevel(actor, "Большой медведь") > 0)) return false;
   return foundry.applications.api.DialogV2.confirm({
     window: { title: "Медвежья шкура" },
     content: "<p>С «Большим медведем» можно бросить против СЛ самоконтроля +5, чтобы получить и сопротивления медвежьей формы. Пытаться?</p>",
-    yes: { label: "Да, СЛ +5" }, no: { label: "Нет, только ПБ" }
-  }).catch(() => false);
+    yes: { label: "Да, СЛ +5" }, no: { label: "Нет, только ПБ" }, rejectClose: false
+  }).catch(() => null);
 }
 
 /** Успех проверки способности облика человека: эффект и карточка. */
@@ -230,7 +230,9 @@ export function registerBearFormHooks() {
     if (!game.users.activeGM?.isSelf) return;
     for (const actor of game.actors) {
       const eff = bearFormEffect(actor);
-      if (eff && eff.updateDuration?.().remaining <= 0) bearRevert(actor, { reason: "Срок вышел." }).catch(() => {});
+      if (!eff) continue;
+      const rem = eff.updateDuration?.().remaining;
+      if (eff.duration?.expired || (Number.isFinite(rem) && rem <= 0)) bearRevert(actor, { reason: "Срок вышел." }).catch(() => {});
     }
   });
 }

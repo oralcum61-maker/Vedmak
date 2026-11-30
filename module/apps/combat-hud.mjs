@@ -4,7 +4,7 @@
 // щелчок открывает список над медальоном. В бою: игроку — его персонаж, мастеру — выделенный токен или тот, чей ход.
 // Вне боя — актор выделенного своего токена (настройка клиента «Худ вне боя»).
 
-import { SYSTEM_ID, compareRu, setting } from "../util.mjs";
+import { SYSTEM_ID, compareRu, setting, esc } from "../util.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { STATUS_EFFECTS, STATUS_HINTS } from "../combat/statuses.mjs";
 import { attackSources } from "../combat/attack.mjs";
@@ -116,11 +116,10 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     return CombatHud.#instance ??= new CombatHud();
   }
 
-  /** Актор, чьи кнопки показывать. */
+  /** Актор, чьи кнопки показывать (только боевые типы: персонажи и чудовища). */
   static actorFor() {
-    // Хранилище (сундук, повозка) — не боец: худа у него нет
     const first = canvas?.tokens?.controlled?.[0]?.actor ?? null;
-    const controlled = first?.type === "loot" ? null : first;
+    const controlled = (first?.type === "character" || first?.type === "monster") ? first : null;
     if (!game.combat?.started) {
       return setting("hudOutOfCombat", true) && controlled?.isOwner ? controlled : null;
     }
@@ -158,7 +157,7 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     while (actor && actor.documentName !== "Actor") actor = actor.parent;
     if (!CombatHud.#instance?.rendered) return;
     if (!actor) return;
-    if (CombatHud.#instance.actor && actor.id !== CombatHud.#instance.actor.id) return;
+    if (CombatHud.#instance.actor && actor.uuid !== CombatHud.#instance.actor.uuid) return;
     // Удар, лечение, Выносливость, Удача — правка чисел и дуг на месте, без перерисовки всего худа
     if (doc === actor && changes && !CombatHud.#timer && CombatHud.#instance.#patchVitals(changes)) return;
     CombatHud.schedule();
@@ -321,7 +320,7 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
         damage: src.weapon.punch !== undefined ? `${src.weapon.punch} / ${src.weapon.kick}` : src.weapon.damage,
         verb: src.isRanged ? "выстрел" : "атака",
         tip: [src.label, SKILLS[src.skill]?.label, `урон ${src.weapon.punch !== undefined ? `${src.weapon.punch} / ${src.weapon.kick}` : src.weapon.damage}`,
-          oil ? `масло: ${oil}` : "", src.isRanged ? `дистанция ${src.weapon.range}` : ""].filter(Boolean).join(" · ")
+          oil ? `масло: ${oil}` : "", src.isRanged ? `дистанция ${src.weapon.range}` : ""].filter(Boolean).map(esc).join(" · ")
       };
     };
     const attacks = sources.map(attack);
@@ -331,7 +330,7 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       if (key.startsWith("spell:")) {
         const item = spells.find(i => i.id === key.slice(6));
         return item ? { key, type: "spell", itemId: item.id, label: item.name, img: item.img,
-          base: item.system.variableCost ? "1+" : item.system.staCost ?? 0, tip: `${item.name} · ${item.system.staCost ?? 0} Вын`, spell: true } : null;
+          base: item.system.variableCost ? "1+" : item.system.staCost ?? 0, tip: `${esc(item.name)} · ${item.system.staCost ?? 0} Вын`, spell: true } : null;
       }
       return attacks.find(a => a.key === key) ?? null;
     };
@@ -350,12 +349,12 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const stoneList = [];
     if (system.shield?.value) stoneList.push({ kind: "steel", img: "icons/svg/shield.svg", num: system.shield.value, tip: `Щит — ${system.shield.value} ПЗ` });
     for (const e of maintained) stoneList.push({ kind: "arcane", img: e.img, key: `m:${e.id}`,
-      tip: `${e.name.replace(/^Поддержание:\s*/, "")} · ${e.flags.vedmak.maintain.cost} Вын за раунд`, close: { action: "endMaintained", attr: "data-effect-id", id: e.id, tip: "Снять поддержание" } });
+      tip: `${esc(e.name.replace(/^Поддержание:\s*/, ""))} · ${e.flags.vedmak.maintain.cost} Вын за раунд`, close: { action: "endMaintained", attr: "data-effect-id", id: e.id, tip: "Снять поддержание" } });
     for (const r of canvas?.scene?.regions ?? []) {
       const z = r.flags?.vedmak?.zone;
       if (z?.actorUuid !== actor.uuid) continue;
       const left = z.until && combat ? Math.max(0, z.until - combat.round) : null;
-      stoneList.push({ kind: "arcane", img: "icons/svg/target.svg", key: `z:${r.id}`, tip: `Зона «${r.name}»${left !== null ? ` · ${left} р.` : z.maintain ? " · поддерживается" : ""}`,
+      stoneList.push({ kind: "arcane", img: "icons/svg/target.svg", key: `z:${r.id}`, tip: `Зона «${esc(r.name)}»${left !== null ? ` · ${left} р.` : z.maintain ? " · поддерживается" : ""}`,
         close: { action: "endZone", attr: "data-region-id", id: r.id, tip: "Убрать зону со сцены" } });
     }
     for (const e of actor.appliedEffects) {
@@ -363,7 +362,7 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       const status = [...e.statuses][0];
       const left = e.flags?.vedmak?.timed?.rounds ? `${e.flags.vedmak.timed.rounds} р.` : (e.isTemporary ? e.duration.label : "");
       stoneList.push({ kind: GOOD_STATUSES.includes(status) ? "good" : "bad", img: e.img, key: `e:${e.id}`, left,
-        tip: `${e.name}${left ? ` — ${left}` : ""}${status && STATUS_HINTS[status] ? `<br>${STATUS_HINTS[status]}` : ""}`,
+        tip: `${esc(e.name)}${left ? ` — ${esc(left)}` : ""}${status && STATUS_HINTS[status] ? `<br>${esc(STATUS_HINTS[status])}` : ""}`,
         close: status ? { action: "toggleStatus", attr: "data-status", id: status, tip: "Снять состояние" } : null });
     }
     const shown = stoneList.length > STONE_ANGLES.length ? STONE_ANGLES.length - 1 : stoneList.length;
@@ -374,86 +373,109 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const extraStones = stoneList.length - shown;
     const extraAt = extraStones > 0 ? (([x, y]) => ({ x: x.toFixed(1), y: y.toFixed(1) }))(P(72, STONE_ANGLES[shown])) : null;
 
-    // Защита и испытания
-    const defenses = HUD_DEFENSES.map(def => ({ ...def, base: system.skills[def.key]?.base ?? 0 }));
+    // Алхимия: лёгкий подсчёт всегда; подробные карточки — только когда открыт попап алхимии
+    const usableAlch = (actor.itemTypes.alchemical ?? [])
+      .filter(i => i.system.quantity > 0 && i.system.use?.action && !(i.system.isMutagen && i.system.applied) && !i.system.applied);
+    const flaskCount = usableAlch.reduce((n, i) => n + i.system.quantity, 0);
+    const pops = { act: true, def: true, magic: spells.length > 0, alc: isCharacter || usableAlch.length > 0, more: more.length > 0 };
+    if (this.pop && !pops[this.pop]) this.pop = null;
+
+    // Защита и испытания — только при открытой «Защите»
+    const defenses = this.pop === "def" ? HUD_DEFENSES.map(def => ({ ...def, base: system.skills[def.key]?.base ?? 0 })) : [];
     const deathThreshold = (d.stun ?? 0) - (system.deathSaves?.penalty ?? 0);
 
-    // Магия: виды, уровни, избранное (флаг актора), поиск и стихии — без перерисовки, в _onRender
-    const favIds = actor.getFlag(SYSTEM_ID, "hudFavorites") ?? [];
-    const staNow = system.sta?.value ?? 0, blood = system.blood?.value ?? 0;
-    const spellRow = i => {
-      const sy = i.system;
-      const need = sy.variableCost ? 1 : sy.staCost ?? 0;
-      // Вампирская магия платится ОК, при нехватке — Выносливостью
-      const short = sy.kind === "vampire" ? (sy.resource === "sta" ? staNow < need : blood < need && staNow < need) : staNow < need;
-      const element = sy.element || "mixed";
-      const elementLabel = (sy.kind === "spell" || sy.kind === "sign") ? (CONFIG.VEDMAK.MAGIC_ELEMENTS?.[element] ?? "") : "";
-      return {
-        id: i.id, name: i.name, img: i.img, kind: sy.kind, element, need, short, fav: favIds.includes(i.id),
-        cost: sy.variableCost ? "1+" : String(sy.staCost ?? 0), search: i.name.toLowerCase(),
-        sub: [levelLabel(sy.kind, sy.level), elementLabel].filter(Boolean).join(" · "),
-        range: sy.range ?? "", duration: sy.duration ?? "",
-        resource: sy.kind === "vampire" ? (sy.resource === "sta" ? "Вын" : "ОК") : "Вын"
-      };
-    };
-    const allSpells = spells.slice().sort((a, b) => compareRu(a.name, b.name)).map(spellRow);
-    // Уровни: заголовок — вид и уровень; у заклинаний — ромбы по уровню
-    const levelGroups = [];
-    for (const kind of MAGIC_ORDER) for (const level of [...LEVEL_ORDER, ""]) {
-      const rows = allSpells.filter(sp => sp.kind === kind && (spells.find(i => i.id === sp.id).system.level ?? "") === level);
-      if (!rows.length) continue;
-      const li = LEVEL_ORDER.indexOf(level);
-      levelGroups.push({ kind, rows, label: `${MAGIC_GROUP_LABELS[kind] ?? kind}${level ? ` · ${levelLabel(kind, level)}` : ""}`,
-        diamonds: kind === "spell" && li >= 0 ? "◆".repeat(li + 1) + "◇".repeat(Math.max(0, 2 - li)) : "" });
+    // Магия: строим только при открытом гримуаре (и один проход O(N) вместо O(35*N²))
+    let allSpells = [], levelGroups = [], favorites = [], magicKinds = [], elements = [];
+    if (this.pop === "magic" && spells.length) {
+      const favIds = actor.getFlag(SYSTEM_ID, "hudFavorites") ?? [];
+      const favSet = new Set(favIds);
+      const staNow = system.sta?.value ?? 0, blood = system.blood?.value ?? 0;
+      const byId = new Map();
+      const byKindCount = new Map();
+      const buckets = new Map();
+      const elemSet = new Set();
+      allSpells = spells.slice().sort((a, b) => compareRu(a.name, b.name)).map(i => {
+        const sy = i.system;
+        const need = sy.variableCost ? 1 : sy.staCost ?? 0;
+        const short = sy.kind === "vampire" ? (sy.resource === "sta" ? staNow < need : blood < need && staNow < need) : staNow < need;
+        const element = sy.element || "mixed";
+        const elementLabel = (sy.kind === "spell" || sy.kind === "sign") ? (CONFIG.VEDMAK.MAGIC_ELEMENTS?.[element] ?? "") : "";
+        const level = sy.level ?? "";
+        const row = {
+          id: i.id, name: i.name, img: i.img, kind: sy.kind, level, element, need, short, fav: favSet.has(i.id),
+          cost: sy.variableCost ? "1+" : String(sy.staCost ?? 0), search: i.name.toLowerCase(),
+          sub: [levelLabel(sy.kind, sy.level), elementLabel].filter(Boolean).join(" · "),
+          range: sy.range ?? "", duration: sy.duration ?? "",
+          resource: sy.kind === "vampire" ? (sy.resource === "sta" ? "Вын" : "ОК") : "Вын"
+        };
+        byId.set(i.id, row);
+        byKindCount.set(sy.kind, (byKindCount.get(sy.kind) ?? 0) + 1);
+        const bk = `${sy.kind}|${level}`;
+        let list = buckets.get(bk);
+        if (!list) { list = []; buckets.set(bk, list); }
+        list.push(row);
+        if (sy.kind === "spell" || sy.kind === "sign") elemSet.add(element);
+        return row;
+      });
+      for (const kind of MAGIC_ORDER) for (const level of [...LEVEL_ORDER, ""]) {
+        const rows = buckets.get(`${kind}|${level}`);
+        if (!rows?.length) continue;
+        const li = LEVEL_ORDER.indexOf(level);
+        levelGroups.push({ kind, rows, label: `${MAGIC_GROUP_LABELS[kind] ?? kind}${level ? ` · ${levelLabel(kind, level)}` : ""}`,
+          diamonds: kind === "spell" && li >= 0 ? "◆".repeat(li + 1) + "◇".repeat(Math.max(0, 2 - li)) : "" });
+      }
+      const favRows = favIds.map(id => byId.get(id)).filter(Boolean);
+      favorites = favRows.slice(0, 5).map((sp, n) => ({ ...sp, hotkey: n + 1 }));
+      magicKinds = [
+        { id: "all", label: "Все", count: allSpells.length },
+        ...(favorites.length ? [{ id: "fav", label: "★", count: favRows.length }] : []),
+        ...MAGIC_ORDER.filter(k => byKindCount.has(k)).map(k => ({ id: k, label: MAGIC_GROUP_LABELS[k], count: byKindCount.get(k) }))
+      ];
+      if (!magicKinds.some(k => k.id === this.magicKind)) this.magicKind = "all";
+      for (const k of magicKinds) k.active = k.id === this.magicKind;
+      elements = ELEMENT_ORDER.filter(e => elemSet.has(e))
+        .map(e => ({ id: e, label: CONFIG.VEDMAK.MAGIC_ELEMENTS?.[e] ?? e }));
     }
-    const favorites = favIds.map(id => allSpells.find(sp => sp.id === id)).filter(Boolean).slice(0, 5)
-      .map((sp, n) => ({ ...sp, hotkey: n + 1 }));
-    const magicKinds = [
-      { id: "all", label: "Все", count: allSpells.length },
-      ...(favorites.length ? [{ id: "fav", label: "★", count: favIds.filter(id => allSpells.some(sp => sp.id === id)).length }] : []),
-      ...MAGIC_ORDER.filter(k => allSpells.some(sp => sp.kind === k)).map(k => ({ id: k, label: MAGIC_GROUP_LABELS[k], count: allSpells.filter(sp => sp.kind === k).length }))
-    ];
-    if (!magicKinds.some(k => k.id === this.magicKind)) this.magicKind = "all";
-    for (const k of magicKinds) k.active = k.id === this.magicKind;
-    const elements = ELEMENT_ORDER.filter(e => allSpells.some(sp => sp.element === e && (sp.kind === "spell" || sp.kind === "sign")))
-      .map(e => ({ id: e, label: CONFIG.VEDMAK.MAGIC_ELEMENTS?.[e] ?? e }));
 
-    // Алхимия: всё, чем можно воспользоваться сейчас, группами
-    const flasks = (actor.itemTypes.alchemical ?? [])
-      .filter(i => i.system.quantity > 0 && i.system.use?.action && !(i.system.isMutagen && i.system.applied) && !i.system.applied)
-      .map(i => ({ id: i.id, name: i.name, img: i.img, quantity: i.system.quantity, action: i.system.use.action,
+    // Алхимия: группы строим только при открытой «Алхимии»
+    let alchemy = [];
+    if (this.pop === "alc" && usableAlch.length) {
+      const oiled = new Set(actor.itemTypes.weapon.map(w => w.system.activeOil?.name).filter(Boolean));
+      const flasks = usableAlch.map(i => ({ id: i.id, name: i.name, img: i.img, quantity: i.system.quantity, action: i.system.use.action,
         verb: ALCH_VERB[i.system.use.action] ?? "применить", tox: i.system.toxicity || 0,
-        tip: [i.name, i.system.toxicity ? `токсичность ${i.system.toxicity}%` : "", i.system.duration, i.system.effect].filter(Boolean).join(" · ") }));
-    const alchemy = ALCH_GROUPS.map(g => ({ ...g, flasks: flasks.filter(f => g.actions.includes(f.action)) })).filter(g => g.flasks.length);
-    // Масло на клинке — пометка на флаконе
-    const oiled = new Set(actor.itemTypes.weapon.map(w => w.system.activeOil?.name).filter(Boolean));
-    for (const g of alchemy) for (const f of g.flasks) f.onBlade = f.action === "oil" && oiled.has(f.name);
+        onBlade: i.system.use.action === "oil" && oiled.has(i.name),
+        tip: [i.name, i.system.toxicity ? `токсичность ${i.system.toxicity}%` : "", i.system.duration, i.system.effect].filter(Boolean).map(esc).join(" · ") }));
+      alchemy = ALCH_GROUPS.map(g => ({ ...g, flasks: flasks.filter(f => g.actions.includes(f.action)) })).filter(g => g.flasks.length);
+    }
 
-    // Действия
-    const verbal = VERBAL_GROUPS.flatMap(g => g.actions).filter(a => VERBAL_QUICK.includes(a.key))
-      .map(a => ({ key: a.key, label: a.label, base: system.skills?.[a.skill]?.base ?? 0 }));
-    const quickSkills = ["awareness", "stealth"].map(key => ({ key, label: SKILLS[key].label.split("/")[0], base: system.skills?.[key]?.base ?? 0 }));
-    const token = actor.token ?? canvas?.tokens?.controlled?.find(t => t.actor?.id === actor.id)?.document ?? null;
-    const aim = aimBonus(actor, null);
-    const leftOf = id => {
-      const e = actor.appliedEffects.find(x => x.statuses.has(id) && (x.flags?.vedmak?.timed?.rounds || x.isTemporary));
-      return e?.flags?.vedmak?.timed?.rounds ? `${e.flags.vedmak.timed.rounds}` : "";
-    };
-    const statusList = STATUS_EFFECTS.map(s => {
-      const on = actor.statuses.has(s.id);
-      return { id: s.id, name: s.name, img: s.img, on, good: on && GOOD_STATUSES.includes(s.id), left: on ? leftOf(s.id) : "", hint: STATUS_HINTS[s.id] ?? s.name };
-    });
-
-    const pops = { act: true, def: true, magic: allSpells.length > 0, alc: isCharacter || alchemy.length > 0, more: more.length > 0 };
-    if (this.pop && !pops[this.pop]) this.pop = null;
+    // Действия — только при открытых «Действиях»
+    let verbal = [], quickSkills = [], statusList = [], skillOptions = [];
+    let aim = 0, canFlipNow = false;
+    if (this.pop === "act") {
+      verbal = VERBAL_GROUPS.flatMap(g => g.actions).filter(a => VERBAL_QUICK.includes(a.key))
+        .map(a => ({ key: a.key, label: a.label, base: system.skills?.[a.skill]?.base ?? 0 }));
+      quickSkills = ["awareness", "stealth"].map(key => ({ key, label: SKILLS[key].label.split("/")[0], base: system.skills?.[key]?.base ?? 0 }));
+      const token = actor.token ?? canvas?.tokens?.controlled?.find(t => t.actor === actor)?.document ?? null;
+      canFlipNow = !!token && token.isOwner && canFlip(token);
+      aim = aimBonus(actor, null);
+      const leftOf = id => {
+        const e = actor.appliedEffects.find(x => x.statuses.has(id) && (x.flags?.vedmak?.timed?.rounds || x.isTemporary));
+        return e?.flags?.vedmak?.timed?.rounds ? `${e.flags.vedmak.timed.rounds}` : "";
+      };
+      statusList = STATUS_EFFECTS.map(s => {
+        const on = actor.statuses.has(s.id);
+        return { id: s.id, name: s.name, img: s.img, on, good: on && GOOD_STATUSES.includes(s.id), left: on ? leftOf(s.id) : "", hint: STATUS_HINTS[s.id] ?? s.name };
+      });
+      skillOptions = Object.entries(SKILLS).filter(([k]) => system.skills?.[k]).map(([, s]) => s.label);
+    }
     const volume = Number(setting("fxVolume", 0.7));
 
     return Object.assign(context, {
-      actor, hp, sta, energy, luck, tox, wound, arcs: ARCS, ticks: TICKS,
+      actor, actorTip: esc(actor.name), hp, sta, energy, luck, tox, wound, arcs: ARCS, ticks: TICKS,
       sockets, more, stones, extraStones, extraAt, defenses, stun: d.stun, deathThreshold, dying: d.dying,
-      allSpells, levelGroups, favorites, magicKinds, elements, magicQuery: this.magicQuery, alchemy, flaskCount: flasks.reduce((n, f) => n + f.quantity, 0),
+      allSpells, spellCount: spells.length, levelGroups, favorites, magicKinds, elements, magicQuery: this.magicQuery, alchemy, flaskCount,
       verbal, quickSkills, statusList, rec: d.rec, aim, aimPips: [1, 2, 3].map(n => n <= aim),
-      canFlip: !!token && token.isOwner && canFlip(token),
+      canFlip: canFlipNow,
       // Высший вампир: Истинная форма одной кнопкой (превратиться / вернуть разум / выйти)
       trueForm: actor.system.race?.system.power?.("trueForm") ? (() => {
         const st = trueFormState(actor);
@@ -473,7 +495,7 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       snailSlime: isSnail(actor) ? { on: !!igniSlime(actor) } : null,
       adrenalineRule: !!setting("adrenaline", false) && isCharacter,
       adrenaline: system.adrenaline?.value ?? 0,
-      skillOptions: Object.entries(SKILLS).filter(([k]) => system.skills?.[k]).map(([, s]) => s.label),
+      skillOptions,
       pops, pop: this.pop, popIn: this.popIn, collapsed: this.collapsed, isCurrent, isCharacter, inCombat: !!combat,
       canAdvance: !!combat && (isCurrent || game.user.isGM),
       volume, volPct: Math.round(volume * 100)
@@ -492,7 +514,7 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const justOpened = this.popIn ? this.pop : null;
     this.popIn = false;
     if (this.actor) hudMotion(this, root, {
-      id: this.actor.id, hp: context.hp?.value, hpPct: context.hp?.pct, sta: context.sta?.value, staPct: context.sta?.pct,
+      id: this.actor.uuid, hp: context.hp?.value, hpPct: context.hp?.pct, sta: context.sta?.value, staPct: context.sta?.pct,
       en: context.energy?.left ?? null, enPct: context.energy?.pct ?? null,
       luck: context.luck?.value ?? null, turn: !!(context.isCurrent && context.inCombat),
       stones: (context.stones ?? []).map(s => s.key).filter(Boolean), popIn: justOpened

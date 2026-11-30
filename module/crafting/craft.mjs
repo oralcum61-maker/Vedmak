@@ -12,7 +12,7 @@ import { SUBSTANCES, CRAFTING, RECIPE_CATEGORIES } from "../config/crafting.mjs"
 import { performCheck, dialogCheck, askCheck, checkWithChoice } from "../dice/check.mjs";
 import { bindDialog, commonFields, readCommon } from "../dice/dialog-ui.mjs";
 import { renderTemplate, compareRu } from "../util.mjs";
-import { resolveActor, postCard } from "../combat/common.mjs";
+import { resolveActor, postCard, asGM, registerGMHandler, userOwnsAny } from "../combat/common.mjs";
 import { registerChatAction } from "../combat/chat.mjs";
 import { isProstheticItem, prostheticStats } from "../combat/prosthetics.mjs";
 
@@ -63,31 +63,69 @@ export function hasTool(actor, kind) {
   return actor.items.some(i => i.type === "gear" && i.system.tool === kind && (i.system.quantity ?? 1) > 0);
 }
 
-/** Уменьшить количество предмета (удалить на нуле). Возвращает снимок израсходованного. */
-async function spendItem(item, n) {
-  const have = item.system.quantity ?? 1;
-  const take = Math.min(have, n);
-  const data = item.toObject();
-  delete data._id;
-  if (take >= have) await item.delete();
-  else await item.update({ "system.quantity": have - take });
-  return { data, quantity: take };
+/** Списать несколько предметов одним пакетом (updates + deletes). Возвращает снимки израсходованного. */
+async function spendBatch(actor, plan) {
+  const remaining = new Map();
+  const consumed = [];
+  for (const { item, take, extra } of plan) {
+    const have = remaining.has(item.id) ? remaining.get(item.id) : (item.system.quantity ?? 1);
+    const n = Math.min(have, take);
+    if (n <= 0) continue;
+    remaining.set(item.id, have - n);
+    const data = item.toObject();
+    delete data._id;
+    consumed.push({ data, quantity: n, ...(extra ?? {}) });
+  }
+  const updates = [], deletes = [];
+  for (const [id, left] of remaining) {
+    if (left <= 0) deletes.push(id);
+    else updates.push({ _id: id, "system.quantity": left });
+  }
+  if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
+  if (deletes.length) await actor.deleteEmbeddedDocuments("Item", deletes);
+  return consumed;
+}
+
+/** Добавить несколько предметов одним пакетом (объединяя складываемые в инвентаре и между собой). */
+async function giveItems(actor, entries) {
+  const updateQty = new Map();
+  const createMap = new Map();
+  const creates = [];
+  for (const { data: raw, quantity = 1 } of entries) {
+    if (!(quantity > 0)) continue;
+    const data = foundry.utils.deepClone(raw);
+    delete data._id;
+    if (STACKABLE.includes(data.type)) {
+      const key = `${data.type}|${norm(data.name)}`;
+      const same = actor.items.find(i => i.type === data.type && norm(i.name) === norm(data.name) && !i.system.applied);
+      if (same) {
+        updateQty.set(same.id, (updateQty.get(same.id) ?? (same.system.quantity ?? 1)) + quantity);
+        continue;
+      }
+      const pending = createMap.get(key);
+      if (pending) {
+        pending.system.quantity = (pending.system.quantity ?? 1) + quantity;
+        continue;
+      }
+      data.system ??= {};
+      data.system.quantity = quantity;
+      createMap.set(key, data);
+      creates.push(data);
+      continue;
+    }
+    if (data.system) data.system.quantity = data.type === "weapon" ? quantity : 1;
+    const copies = data.type === "weapon" ? 1 : quantity;
+    for (let i = 0; i < copies; i++) creates.push(foundry.utils.deepClone(data));
+  }
+  if (updateQty.size) {
+    await actor.updateEmbeddedDocuments("Item", [...updateQty].map(([_id, q]) => ({ _id, "system.quantity": q })));
+  }
+  if (creates.length) await actor.createEmbeddedDocuments("Item", creates);
 }
 
 /** Добавить предмет: складываемое — к одноимённому в инвентаре. */
 export async function giveItem(actor, data, quantity = 1) {
-  data = foundry.utils.deepClone(data);
-  delete data._id;
-  if (STACKABLE.includes(data.type)) {
-    // К принятому мутагену не прибавлять: он уже не в сумке
-    const same = actor.items.find(i => i.type === data.type && norm(i.name) === norm(data.name) && !i.system.applied);
-    if (same) return same.update({ "system.quantity": (same.system.quantity ?? 1) + quantity });
-  }
-  if (data.system) data.system.quantity = STACKABLE.includes(data.type) || data.type === "weapon" ? quantity : 1;
-  const docs = [];
-  const copies = STACKABLE.includes(data.type) || data.type === "weapon" ? 1 : quantity;
-  for (let i = 0; i < copies; i++) docs.push(foundry.utils.deepClone(data));
-  return actor.createEmbeddedDocuments("Item", docs);
+  return giveItems(actor, [{ data, quantity }]);
 }
 
 /** Данные предмета по названию: компендиумы, затем мир, иначе простой предмет. */
@@ -138,17 +176,26 @@ async function resultData(result, { skipDialog = false } = {}) {
   return (await pick.pack.getDocument(pick.e._id)).toObject();
 }
 
-/** Чертёж для предмета: сначала у персонажа, потом в компендиумах. */
+/** Чертёж для предмета: сначала у персонажа, потом в компендиумах (с откатом на имя без суффикса ремесла в скобках). */
 export async function findRecipeFor(actor, itemName) {
   const n = norm(itemName);
-  const own = actor.items.find(i => i.type === "recipe" && norm(i.system.result.name) === n);
-  if (own) return own;
-  for (const pack of game.packs.filter(p => p.documentName === "Item")) {
-    const index = await pack.getIndex({ fields: ["type", "system.result.name"] });
-    const entry = index.find(e => e.type === "recipe" && norm(e.system?.result?.name) === n);
-    if (entry) return pack.getDocument(entry._id);
+  const bare = n.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  const names = bare && bare !== n ? [n, bare] : [n];
+  for (const target of names) {
+    const own = actor.items.find(i => i.type === "recipe" && norm(i.system.result.name) === target);
+    if (own) return own;
   }
-  return game.items.find(i => i.type === "recipe" && norm(i.system.result.name) === n) ?? null;
+  const packs = game.packs.filter(p => p.documentName === "Item");
+  const indices = await Promise.all(packs.map(p => p.getIndex({ fields: ["type", "system.result.name"] })));
+  for (const target of names) {
+    for (let i = 0; i < packs.length; i++) {
+      const entry = indices[i].find(e => e.type === "recipe" && norm(e.system?.result?.name) === target);
+      if (entry) return packs[i].getDocument(entry._id);
+    }
+    const world = game.items.find(i => i.type === "recipe" && norm(i.system.result.name) === target);
+    if (world) return world;
+  }
+  return null;
 }
 
 /* ------------------------------ Требования ------------------------------ */
@@ -350,15 +397,17 @@ export async function craft(actor, recipe, { skipDialog = false } = {}) {
     if (!cfg || cfg === "cancel") return null;
   }
 
-  if (!req.toolsOk && !cfg.toolsOverride) {
-    return ui.notifications.warn(`Нет инструментов: ${req.tools.filter(t => !t.ok).map(t => t.label).join(", ")}.`);
+  // Пересчитываем требования после закрытия окна: материалы или инструменты могли потратить в другом окне
+  const reqNow = requirements(actor, recipe);
+  if (!reqNow.toolsOk && !cfg.toolsOverride) {
+    return ui.notifications.warn(`Нет инструментов: ${reqNow.tools.filter(t => !t.ok).map(t => t.label).join(", ")}.`);
   }
-  if (!req.materialsOk && !cfg.surcharge) {
+  if (!reqNow.materialsOk && !cfg.surcharge) {
     return ui.notifications.warn("Не хватает материалов. Можно доплатить в поселении, если есть кроны.");
   }
 
-  // Материалы: доплата или расход из инвентаря (расходуются и при провале)
-  const consumed = [];
+  // Материалы: доплата или расход из инвентаря одним пакетом (расходуются и при провале)
+  let consumed = [];
   if (cfg.surcharge) {
     // Кошелёк перечитывается сейчас: пока окно было открыто, кроны могли потратить или получить,
     // и запись прежнего числа затёрла бы эти изменения
@@ -366,24 +415,31 @@ export async function craft(actor, recipe, { skipDialog = false } = {}) {
     if (now < r.surcharge) return ui.notifications.warn(`Не хватает крон на доплату: нужно ${r.surcharge}, есть ${now}.`);
     await actor.update({ "system.money.crowns": now - r.surcharge });
   } else {
+    const plan = [];
+    const avail = new Map();
+    const takeFrom = (item, want, extra = null) => {
+      const left = avail.has(item.id) ? avail.get(item.id) : (item.system.quantity ?? 1);
+      const n = Math.min(left, want);
+      if (n <= 0) return 0;
+      avail.set(item.id, left - n);
+      plan.push({ item, take: n, extra });
+      return n;
+    };
     for (const c of r.components) {
       let left = c.quantity;
       for (const item of itemsNamed(actor, c.name)) {
         if (left <= 0) break;
-        const spent = await spendItem(item, left);
-        consumed.push(spent);
-        left -= spent.quantity;
+        left -= takeFrom(item, left);
       }
     }
     for (const [key, need] of r.substanceList) {
       let left = need;
       for (const item of substanceItems(actor, key)) {
         if (left <= 0) break;
-        const spent = await spendItem(item, left);
-        consumed.push({ ...spent, substance: key });
-        left -= spent.quantity;
+        left -= takeFrom(item, left, { substance: key });
       }
     }
+    consumed = await spendBatch(actor, plan);
   }
 
   const stat = actor.system.stats.cra;
@@ -433,18 +489,33 @@ export async function craft(actor, recipe, { skipDialog = false } = {}) {
 /** Карточки, которые перерабатываются прямо сейчас: двойной щелчок не должен вернуть материалы дважды. */
 const recycling = new Set();
 
+registerGMHandler("craftRecycled", async ({ messageId, recycled }, userId) => {
+  const message = game.messages.get(messageId);
+  const c = message?.flags?.vedmak?.craft;
+  if (!c) return;
+  const actor = resolveActor(c.actorUuid);
+  if (!userOwnsAny(userId, actor)) return;
+  await message.setFlag("vedmak", "craft.recycled", !!recycled);
+});
+
+async function markRecycled(message, recycled) {
+  if (message.isOwner) await message.setFlag("vedmak", "craft.recycled", !!recycled);
+  else await asGM("craftRecycled", { messageId: message.id, recycled: !!recycled });
+}
+
 registerChatAction("recycle", async message => {
   const c = message.flags.vedmak?.craft;
   if (!c || c.recycled || recycling.has(message.id)) return ui.notifications.info("Переработка уже была.");
   const actor = resolveActor(c.actorUuid);
   if (!actor?.isOwner) return ui.notifications.warn("Переработать может владелец персонажа или ведущий.");
+  if (!message.isOwner && !game.users.activeGM) return ui.notifications.warn("Чтобы отметить чужую карточку переработанной, нужен ведущий в игре.");
   recycling.add(message.id);
   try {
     // Метка ставится до броска: пока бросок и выдача идут, второй щелчок уже видит «переработано»
-    await message.setFlag("vedmak", "craft.recycled", true);
+    await markRecycled(message, true);
     const done = await recycle(c, actor);
     // Окно броска закрыли — переработка не состоялась, кнопка снова доступна
-    if (done === null) await message.setFlag("vedmak", "craft.recycled", false);
+    if (done === null) await markRecycled(message, false);
     return done;
   } finally {
     recycling.delete(message.id);
@@ -467,11 +538,12 @@ async function recycle(c, actor) {
       const sub = c.consumed.find(x => x.substance) ?? c.consumed[0];
       if (sub) { await giveItem(actor, sub.data, 1); returned.push(`${sub.data.name} ×1`); }
     } else {
-      for (const x of c.consumed) {
+      const batch = c.consumed.map(x => {
         const n = Math.ceil(x.quantity / 2);
-        await giveItem(actor, x.data, n);
         returned.push(`${x.data.name} ×${n}`);
-      }
+        return { data: x.data, quantity: n };
+      });
+      await giveItems(actor, batch);
     }
   }
   return postCard({
@@ -540,11 +612,12 @@ export async function repair(actor, item) {
   // Окно правок — до расхода компонентов: отмена ничего не тратит
   const choice = await askCheck({ actor, title: `Починка: ${item.name}`, parts, dc, intro });
   if (!choice) return null;
-  const consumed = [];
+  const plan = [];
   for (const c of recipe.system.components) {
     const it = itemsNamed(actor, c.name)[0];
-    if (it) consumed.push(await spendItem(it, 1));
+    if (it) plan.push({ item: it, take: 1 });
   }
+  const consumed = await spendBatch(actor, plan);
   const roll = await checkWithChoice({ actor, title: `Починка: ${item.name}`, parts, dc, toChat: false }, choice);
   if (roll.success) {
     if (item.type === "weapon" || item.system.isShield) {
@@ -604,10 +677,11 @@ export async function disassemble(actor, item) {
   const parts = recipe.system.components.map(c => ({ name: c.name, n: Math.max(1, Math.floor(c.quantity / 2)) }));
   const ok = await DialogV2.confirm({
     window: { title: `Разборка: ${item.name}` },
-    content: `<p>Разобрать «${item.name}»? Получите: ${parts.map(p => `${p.name} ×${p.n}`).join(", ")}.</p>`
+    content: `<p>Разобрать «${foundry.utils.escapeHTML(item.name)}»? Получите: ${parts.map(p => `${foundry.utils.escapeHTML(p.name)} ×${p.n}`).join(", ")}.</p>`
   });
   if (!ok) return null;
-  for (const p of parts) await giveItem(actor, await findItemData(p.name, "component"), p.n);
+  const datas = await Promise.all(parts.map(p => findItemData(p.name, "component")));
+  await giveItems(actor, parts.map((p, i) => ({ data: datas[i], quantity: p.n })));
   if ((item.system.quantity ?? 1) > 1) await item.update({ "system.quantity": item.system.quantity - 1 });
   else await item.delete();
   return postCard({

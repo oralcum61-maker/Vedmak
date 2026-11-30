@@ -99,10 +99,11 @@ async function critRegenStep(actor) {
     await wound.delete();
     return [`Регенерация: ${label} исцелено.`];
   }
+  const wasFresh = wound.system.state === "fresh";
   const update = { [`flags.${SYS}.regen`]: { done } };
-  if (wound.system.state === "fresh") update["system.state"] = "stabilized";
+  if (wasFresh) update["system.state"] = "stabilized";
   await wound.update(update);
-  return [`Регенерация: ${label} — ${done} из ${need} раундов${wound.system.state === "fresh" ? ", стабилизировано" : ""}.`];
+  return [`Регенерация: ${label} — ${done} из ${need} раундов${wasFresh ? ", стабилизировано" : ""}.`];
 }
 
 /** Вне боя время не важно: ранения исцеляются сразу (персонаж — своей ступени и пока хватает ОК). Строки — в карточку. */
@@ -133,7 +134,7 @@ async function regenAllWounds(actor, why) {
 }
 
 /** Актёр сейчас в начатом бою. */
-const inStartedCombat = actor => game.combats.some(c => c.started && c.combatants.some(cb => cb.actor?.id === actor.id));
+const inStartedCombat = actor => game.combats.some(c => c.started && c.combatants.some(cb => cb.actor === actor));
 
 /* ---------------------------------------------------------------- Бессмертие персонажа */
 
@@ -173,9 +174,19 @@ export async function revive(actor) {
   await note(actor, "Бессмертие", [`${actor.name} возвращается к жизни.`]);
 }
 
-/** Время мира дошло до срока — ведущему карточка с кнопкой. */
+/** Время мира дошло до срока — ведущему карточка с кнопкой (учитываются и несвязанные жетоны сцен). */
 async function checkRevivals() {
-  for (const actor of game.actors) {
+  const seen = new Set();
+  const actors = [];
+  for (const a of game.actors) { seen.add(a.uuid); actors.push(a); }
+  for (const scene of game.scenes) {
+    for (const t of scene.tokens) {
+      if (t.actorLink || !t.actor || seen.has(t.actor.uuid)) continue;
+      seen.add(t.actor.uuid);
+      actors.push(t.actor);
+    }
+  }
+  for (const actor of actors) {
     const r = actor.getFlag(SYS, "revival");
     if (!r || r.notified || game.time.worldTime < r.at) continue;
     await actor.setFlag(SYS, "revival", { ...r, notified: true });

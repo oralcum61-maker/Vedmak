@@ -15,7 +15,7 @@ import { markDead } from "./saves.mjs";
 import { isImmortalPC, immortalDamageNote } from "./immortality.mjs";
 import { implantStatusBonus, implantBurnVulnerability } from "../config/crafting.mjs";
 import { wallCover } from "./cover.mjs";
-import { isIncorporeal, flightAfterDamage, dropInvisibility } from "./monster-traits.mjs";
+import { isIncorporeal, flightAfterDamage, withDeferredFlight, dropInvisibility } from "./monster-traits.mjs";
 import { glyphSum } from "../crafting/glyphs.mjs";
 
 const LEGS = ["rightLeg", "leftLeg"];
@@ -32,7 +32,13 @@ export async function damageFromDefense(message, { skipDialog = false, messageMo
   const target = resolveActor(def.defender.tokenUuid) ?? resolveActor(def.defender.actorUuid);
   if (!target) return ui.notifications.warn("Цель атаки не найдена.");
   // Один бросок урона на карточку защиты: повторный — только ведущим и с подтверждением
-  const prior = game.messages.some(m => m.flags.vedmak?.damage?.defenseMessageId === message.id);
+  let prior = false;
+  const msgs = game.messages.contents;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    if (m.id === message.id) break;
+    if (m.flags.vedmak?.damage?.defenseMessageId === message.id) { prior = true; break; }
+  }
   if (prior && !(await allowRepeat(`Урон по «${def.defender.name}» от этой атаки уже брошен.`))) return null;
 
   const attack = def.attack;
@@ -107,7 +113,8 @@ export async function explodeAmmo(message) {
   if (!game.user.isGM && !attacker?.isOwner) return ui.notifications.warn("Взрыв применяет стрелок или ведущий.");
   const center = (() => { try { return fromUuidSync(dmg.target?.tokenUuid)?.object ?? null; } catch { return null; } })();
   const victims = center && canvas?.ready
-    ? canvas.tokens.placeables.filter(t => t.actor && Math.hypot(t.center.x - center.center.x, t.center.y - center.center.y)
+    ? canvas.tokens.placeables.filter(t => t.actor && (game.user.isGM || !t.document.hidden)
+      && Math.hypot(t.center.x - center.center.x, t.center.y - center.center.y)
       <= ex.radius * canvas.scene.grid.size / canvas.scene.grid.distance + Math.max(t.w, t.h) / 2).map(t => t.actor)
     : [resolveActor(dmg.target?.actorUuid)].filter(Boolean);
   // manual.mjs сам импортирует этот модуль — берём его при нажатии
@@ -207,10 +214,14 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
   const w = attack.weapon ?? { effects: [] };
   const has = key => (w.effects ?? []).some(e => e.key === key);
   const effChance = key => {
-    const e = (w.effects ?? []).find(x => x.key === key);
-    if (!e) return 0;
-    const n = parseInt(String(e.value).replace(/[^\d]/g, ""), 10);
-    return Number.isFinite(n) ? n : 100;
+    const matches = (w.effects ?? []).filter(x => x.key === key);
+    if (!matches.length) return 0;
+    let total = 0;
+    for (const e of matches) {
+      const n = parseInt(String(e.value ?? "").replace(/[^\d]/g, ""), 10);
+      total += Number.isFinite(n) ? n : 100;
+    }
+    return Math.min(100, total);
   };
   const rolls = [];
   const parts = [];
@@ -525,7 +536,11 @@ export async function applyDamageToActor(actor, dmg) {
   let deathSave = false;
 
   // Магический щит (Квен) поглощает урон, прошедший через броню, — только от блокируемых атак (стр. 114)
-  let final = dmg.final;
+  const rawFinal = Number(dmg.final);
+  let final = Number.isFinite(rawFinal) && rawFinal > 0 ? rawFinal : 0;
+  const rawStaLoss = Number(dmg.staLoss);
+  const staLoss = Number.isFinite(rawStaLoss) && rawStaLoss > 0 ? rawStaLoss : 0;
+  if (final !== dmg.final || staLoss !== (dmg.staLoss ?? 0)) dmg = { ...dmg, final, staLoss };
   if (dmg.blockable !== false && sys.shield?.value > 0 && final > 0) {
     const absorbed = Math.min(final, sys.shield.value);
     final -= absorbed;
@@ -549,16 +564,18 @@ export async function applyDamageToActor(actor, dmg) {
     const hp = sys.hp.value - dmg.final;
     updates["system.hp.value"] = hp;
     lines.push(`Урон ${dmg.final}: ПЗ ${sys.hp.value} → ${hp}.`);
-    if (hp < 0 && isImmortalPC(actor)) {
-      // Бессмертие высшего вампира: до −максимума ПЗ испытаний нет, за ним — окончательная смерть (PLAN 4.219)
-      lines.push(...immortalDamageNote(actor, hp).lines);
-    } else if (hp < 0) {
-      deathSave = true;
-      // Новое ранение при смерти: порог испытания падает ещё на 1 (стр. 162 — «за раунд и за каждое новое ранение»)
-      if (wasDying) updates["system.deathSaves.penalty"] = (sys.deathSaves?.penalty ?? 0) + 1;
-      lines.push(wasDying ? "Ранен при смерти: порог испытания −1, новое испытание против смерти." : "При смерти! Испытание против смерти.");
-    } else if (hp < sys.derived.woundThreshold && sys.hp.value >= sys.derived.woundThreshold) {
-      lines.push("Ниже порога ранения: Реа, Лвк, Инт и Воля ×½.");
+    if (dmg.final > 0) {
+      if (hp < 0 && isImmortalPC(actor)) {
+        // Бессмертие высшего вампира: до −максимума ПЗ испытаний нет, за ним — окончательная смерть (PLAN 4.219)
+        lines.push(...immortalDamageNote(actor, hp).lines);
+      } else if (hp < 0) {
+        deathSave = true;
+        // Новое ранение при смерти: порог испытания падает ещё на 1 (стр. 162 — «за раунд и за каждое новое ранение»)
+        if (wasDying) updates["system.deathSaves.penalty"] = (sys.deathSaves?.penalty ?? 0) + 1;
+        lines.push(wasDying ? "Ранен при смерти: порог испытания −1, новое испытание против смерти." : "При смерти! Испытание против смерти.");
+      } else if (hp < sys.derived.woundThreshold && sys.hp.value >= sys.derived.woundThreshold) {
+        lines.push("Ниже порога ранения: Реа, Лвк, Инт и Воля ×½.");
+      }
     }
   }
 
@@ -702,7 +719,7 @@ registerGMHandler("applyDamage", async ({ messageId }, userId) => {
   applyingMessages.add(messageId);
   try {
     const hpBefore = actor.system.hp.value;
-    const report = await serialByActor(actor, () => applyDamageToActor(actor, dmg));
+    const report = await serialByActor(actor, () => withDeferredFlight(actor, () => applyDamageToActor(actor, dmg)));
     // Алхимия: отвары грифона и виверны, «Молния», убийства
     const dealt = dmg.nonLethal ? 0 : Math.max(0, hpBefore - actor.system.hp.value);
     // Укус или высасывание крови — для «Чёрной крови» ведьмака
@@ -758,8 +775,13 @@ function damageChainValid(message, dmg, attacker, target) {
   // Разделяющийся боеприпас даёт по одной защите до 1 + min(split, превышение) попаданий — считаем по карточке защиты
   const split = def.attack?.weapon?.ammo?.split ?? 0;
   const allowed = 1 + (split ? Math.min(split, Math.max(0, def.margin ?? 0)) : 0);
-  const applied = game.messages.filter(m => m.id !== message.id && m.flags.vedmak?.damage?.defenseMessageId === defMsg.id
-    && m.flags.vedmak.damage.applied).length;
+  let applied = 0;
+  const msgs = game.messages.contents;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    if (m.id === defMsg.id) break;
+    if (m.id !== message.id && m.flags.vedmak?.damage?.defenseMessageId === defMsg.id && m.flags.vedmak.damage.applied) applied++;
+  }
   return applied < allowed;
 }
 

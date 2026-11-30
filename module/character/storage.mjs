@@ -112,11 +112,12 @@ async function performTake({ storageUuid, itemId, qty, heroUuid }, userId) {
   const user = game.users.get(userId);
   const storage = await fromUuid(storageUuid);
   const hero = await fromUuid(heroUuid);
-  if (!user || storage?.documentName !== "Actor" || storage.type !== "loot" || hero?.documentName !== "Actor") return null;
+  if (!user || storage?.documentName !== "Actor" || storage.type !== "loot" || hero?.documentName !== "Actor" || hero === storage) return null;
   if (!storage.testUserPermission(user, "OBSERVER") || !hero.testUserPermission(user, "OWNER")) return null;
   const item = storage.items.get(itemId);
   if (!item) return null;
   const have = qtyOf(item);
+  if (have <= 0) return null;
   const n = hasQty(item) ? Math.max(1, Math.min(have, Math.floor(Number(qty) || 1))) : 1;
   const shop = storage.system.kind === "shop";
   // Цена — заново здесь: присланной от игрока не верим
@@ -166,7 +167,7 @@ async function performTakeMoney({ storageUuid, heroUuid }, userId) {
   const user = game.users.get(userId);
   const storage = await fromUuid(storageUuid);
   const hero = await fromUuid(heroUuid);
-  if (!user || storage?.type !== "loot" || hero?.documentName !== "Actor") return null;
+  if (!user || storage?.type !== "loot" || hero?.documentName !== "Actor" || !hero.system?.money) return null;
   if (!storage.testUserPermission(user, "OBSERVER") || !hero.testUserPermission(user, "OWNER")) return null;
   if (storage.system.kind === "shop" && !user.isGM) return null;
   const { list } = moneySetting();
@@ -195,6 +196,7 @@ export async function putIntoStorage(storage, item) {
   if (!source.isOwner) return ui.notifications.warn(`Брать вещи у «${source.name}» может его владелец или ведущий.`);
   if (storage.system.kind === "shop" && !game.user.isGM) return ui.notifications.warn("Класть вещи в лавку может ведущий.");
   if (item.system?.equipped) return ui.notifications.warn(`«${item.name}» в руках или надето — сначала снимите.`);
+  if (item.system?.applied || item.system?.tattoo?.applied) return ui.notifications.warn(`«${item.name}» уже применено к персонажу — убрать в хранилище нельзя.`);
   const request = { storageUuid: storage.uuid, itemUuid: item.uuid };
   if (storage.isOwner) return putQueued(request, game.user.id);
   return asGM("storagePut", request);
@@ -205,9 +207,10 @@ async function performPut({ storageUuid, itemUuid }, userId) {
   const storage = await fromUuid(storageUuid);
   const item = await fromUuid(itemUuid);
   const source = item?.parent;
-  if (!user || storage?.type !== "loot" || source?.documentName !== "Actor" || source === storage) return null;
+  if (!user || storage?.type !== "loot" || item?.documentName !== "Item" || source?.documentName !== "Actor" || source === storage) return null;
   if (!storage.testUserPermission(user, "OBSERVER") || !source.testUserPermission(user, "OWNER")) return null;
   if (storage.system.kind === "shop" && !user.isGM) return null;
+  if (item.system?.equipped || item.system?.applied || item.system?.tattoo?.applied) return null;
   const n = qtyOf(item);
   const same = STACKABLE.includes(item.type) && storage.items.find(i => i.type === item.type && i.name === item.name);
   if (same) await same.update({ "system.quantity": qtyOf(same) + n });

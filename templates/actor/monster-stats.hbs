@@ -27,18 +27,20 @@
           {{/each}}
         </div>
       </section>
-      <section class="vm-plate vm-bonus">
-        <h3 class="vm-ghead">Поправки<span class="rule"></span></h3>
-        <div class="vm-fields">
-          <label><span class="vd-cap">Энергия (база)</span><input type="number" name="system.vigor" value="{{system.vigor}}" min="0"></label>
-          <label><span class="vd-cap">ПЗ</span><input type="number" name="system.bonus.hp" value="{{source.system.bonus.hp}}"></label>
-          <label><span class="vd-cap">Вын</span><input type="number" name="system.bonus.sta" value="{{source.system.bonus.sta}}"></label>
-          <label><span class="vd-cap">Уст</span><input type="number" name="system.bonus.stun" value="{{source.system.bonus.stun}}"></label>
-          <label><span class="vd-cap">Бег</span><input type="number" name="system.bonus.run" value="{{source.system.bonus.run}}"></label>
-          <label><span class="vd-cap">Отдых</span><input type="number" name="system.bonus.rec" value="{{source.system.bonus.rec}}"></label>
+      <details class="vm-plate vm-bonus-fold" data-sync="monster-bonus-fold">
+        <summary class="vm-ghead">Поправки к формуле<span class="rule"></span></summary>
+        <div class="vm-bonus">
+          <div class="vm-fields">
+            <label><span class="vd-cap">Энергия (база)</span><input type="number" name="system.vigor" value="{{system.vigor}}" min="0"></label>
+            <label><span class="vd-cap">ПЗ</span><input type="number" name="system.bonus.hp" value="{{source.system.bonus.hp}}"></label>
+            <label><span class="vd-cap">Вын</span><input type="number" name="system.bonus.sta" value="{{source.system.bonus.sta}}"></label>
+            <label><span class="vd-cap">Уст</span><input type="number" name="system.bonus.stun" value="{{source.system.bonus.stun}}"></label>
+            <label><span class="vd-cap">Бег</span><input type="number" name="system.bonus.run" value="{{source.system.bonus.run}}"></label>
+            <label><span class="vd-cap">Отдых</span><input type="number" name="system.bonus.rec" value="{{source.system.bonus.rec}}"></label>
+          </div>
+          <p class="vm-hint">В бестиарии ПЗ и Вын даны готовыми числами — подгоните бонусом разницу с формулой.</p>
         </div>
-        <p class="vm-hint">В бестиарии ПЗ и Вын даны готовыми числами — подгоните бонусом разницу с формулой.</p>
-      </section>
+      </details>
     </div>
   </div>
 

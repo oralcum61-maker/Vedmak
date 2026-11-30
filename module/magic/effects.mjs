@@ -37,15 +37,14 @@ registerGMHandler("applySpellEffects", async ({ messageId }, userId) => {
 async function applySpellEffectsNow(messageId, userId) {
   const message = game.messages.get(messageId);
   const def = message?.flags.vedmak?.defense;
-  if (!def || def.effectsApplied) return;
+  if (!def?.hit || !def.canApplyEffects || def.effectsApplied) return;
   const spell = def.attack.spell;
   const actor = resolveActor(def.defender.tokenUuid) ?? resolveActor(def.defender.actorUuid);
   if (!actor || !spell) return;
-  // Запрос игрока: он заклинатель (как у кнопки), а карточку защиты создал кто-то из участников —
-  // иначе эффекты можно наложить на любую цель подделанной карточкой
+  // Запрос игрока: он заклинатель (как у кнопки), а карточку защиты создал владелец защитника или ведущий
   const caster = resolveActor(def.attack.attacker.tokenUuid) ?? resolveActor(def.attack.attacker.actorUuid);
   if (!game.users.get(userId)?.isGM
-    && (!userOwnsAny(userId, caster) || !userOwnsAny(message.author?.id, caster, actor))) {
+    && (!userOwnsAny(userId, caster) || !(message.author?.isGM || userOwnsAny(message.author?.id, actor)))) {
     return console.warn(`vedmak | отклонён запрос эффектов заклинания от ${game.users.get(userId)?.name ?? userId}`);
   }
   const lines = [];
@@ -55,7 +54,7 @@ async function applySpellEffectsNow(messageId, userId) {
 
   for (const st of spell.statuses ?? []) {
     const resistKey = STATUS_RESIST_KEY[st.status];
-    const label = CONFIG.statusEffects[st.status]?.name ?? st.status;
+    const label = CONFIG.statusEffects.find(e => e.id === st.status)?.name ?? st.status;
     if ((resistKey && actor.system.immunities?.includes?.(resistKey)) || buffImmune.has(st.status)) { lines.push(`${label}: невосприимчив.`); continue; }
     let ok = true, rollText = "";
     // «Буря» у заклинателя: +10% поджечь, заморозить, сбить с ног

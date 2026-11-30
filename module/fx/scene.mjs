@@ -17,7 +17,11 @@ function fxLayer() {
   canvas.interface.sortableChildren = true;
   return layer;
 }
-Hooks.on("canvasTearDown", () => { layer = null; });
+const activeAnims = new Set();
+Hooks.on("canvasTearDown", () => {
+  layer = null;
+  for (const finish of [...activeAnims]) finish();
+});
 
 const gs = () => canvas?.grid?.size ?? 100;
 const lerp = (a, b, p) => a + (b - a) * p;
@@ -38,16 +42,19 @@ function animate(display, duration, step) {
     const finish = () => {
       if (done) return;
       done = true;
+      activeAnims.delete(finish);
       canvas.app?.ticker?.remove(tick);
       clearTimeout(guard);
       if (!display.destroyed) display.destroy({ children: true });
       resolve();
     };
     const tick = () => {
+      if (display.destroyed) return finish();
       const p = Math.min(1, (performance.now() - start) / duration);
       try { step(p); } catch (err) { console.warn("vedmak | эффект", err); return finish(); }
       if (p >= 1) finish();
     };
+    activeAnims.add(finish);
     const guard = setTimeout(finish, duration + 1500);
     canvas.app.ticker.add(tick);
   });

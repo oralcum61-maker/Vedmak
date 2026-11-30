@@ -89,7 +89,7 @@ export function registerMapBattle() {
     const scene = tokenDoc.parent;
     // В хуке документ ещё на старом месте — считается по концу пути
     const here = tokenCenter(tokenDoc, movement?.destination ?? tokenDoc);
-    const enemies = scene.tokens.filter(t => t.id !== tokenDoc.id && t.actor?.type === "unit" && t.actor.system.soldiers > 0
+    const enemies = scene.tokens.filter(t => t.id !== tokenDoc.id && (gm || !t.hidden) && t.actor?.type === "unit" && t.actor.system.soldiers > 0
       && foes(tokenDoc, t) && inContact(tokenDoc, t, here));
     for (const key of [...declined]) if (key.includes(tokenDoc.id) && !enemies.some(e => key.includes(e.id))) declined.delete(key);
     if (!enemies.length) return;
@@ -99,7 +99,7 @@ export function registerMapBattle() {
       return ui.notifications.info(`«${tokenDoc.name}» сошёлся с «${enemies.map(e => e.name).join("», «")}» — ведущему предложено начать битву.`);
     }
     const app = foundry.applications.instances.get("vedmak-battle");
-    if (app?.field?.scene === scene.id && app.rendered) { setTimeout(() => { app.syncField(); app.render(); }, 600); return; }
+    if (app?.field?.scene === scene.id && app.rendered) { setTimeout(() => { if (app.rendered) { app.syncField(); app.render(); } }, 600); return; }
     const key = [tokenDoc.id, ...enemies.map(e => e.id)].sort().join("|");
     // Пока вопрос открыт, новые шаги тех же отрядов не открывают второе окно поверх первого
     if (declined.has(key) || asking.has(key)) return;

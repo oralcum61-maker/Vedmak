@@ -86,7 +86,7 @@ export function registerTokenFlip() {
     btn.addEventListener("click", async event => {
       event.preventDefault();
       await flipToken(doc);
-      hud.render();
+      if (hud.rendered && hud.object?.document === doc) hud.render();
     });
     col.append(btn);
   });

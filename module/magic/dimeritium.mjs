@@ -71,7 +71,7 @@ export async function endDimeritium(actor) {
   const status = eff.flags[SYS].dimeritium.resisted ? null : DIMERITIUM_TOUCH[eff.flags[SYS].dimeritium.row]?.status;
   await eff.delete();
   if (status && actor.statuses.has(status)) await actor.toggleStatusEffect(status, { active: false });
-  return postCard(actor, "Двимерит убран", `<p>${actor.name} больше не касается двимерита: Энергия возвращается.</p>`,
+  return postCard(actor, "Двимерит убран", `<p>${foundry.utils.escapeHTML(actor.name)} больше не касается двимерита: Энергия возвращается.</p>`,
     { icon: "fa-solid fa-link" });
 }
 

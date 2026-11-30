@@ -21,8 +21,8 @@
   <p class="hint">Состояний нет.</p>
   {{/if}}
 
-  <details class="state-fold" data-sync="state-fold">
-    <summary>Отметить состояние</summary>
+  <details class="state-fold" open data-sync="state-fold">
+    <summary><i class="fa-solid fa-sliders" aria-hidden="true"></i> Отметить состояние</summary>
     <div class="status-grid">
       {{#each statusList}}
       <a class="status{{#if active}} active{{/if}}" data-action="toggleStatus" data-status="{{id}}" data-tooltip="{{hint}}">
@@ -35,9 +35,9 @@
 
 <section class="combat-block">
   <div class="group-head">
-    <span class="glabel">АКТИВНЫЕ ЭФФЕКТЫ</span>
+    <span class="bronze-tag">АКТИВНЫЕ ЭФФЕКТЫ</span>
     <span class="rule"></span>
-    <a class="add" data-action="effectCreate" data-tooltip="Создать эффект">создать</a>
+    <a class="add" data-action="effectCreate" data-tooltip="Создать эффект">+ Добавить</a>
   </div>
 
   {{#each effects as |e|}}
@@ -54,6 +54,6 @@
     </span>
   </div>
   {{else}}
-  <p class="hint">Эффектов нет.</p>
+  <div class="fx-empty"><i class="fa-solid fa-wand-sparkles" aria-hidden="true"></i><span>Активных эффектов нет — добавьте вручную или перетащите предмет с эффектом.</span></div>
   {{/each}}
 </section>

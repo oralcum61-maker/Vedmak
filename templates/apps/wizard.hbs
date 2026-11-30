@@ -1,5 +1,5 @@
-{{!-- Мастер создания: слева — тракт из девяти шагов, в середине — шаг, справа — герой, каким он выходит.
-      Ступеньки «− / +» — действие fieldStep, переключатели кнопками — setField (module/character/wizard.mjs). --}}
+{{!-- Мастер создания: слева — тракт из девяти шагов (и автосохранение черновика), в середине — шаг,
+      справа — герой (скрыт на «Снаряжении» и «Итоге», чтобы отдать всё пространство лавке и сводке). --}}
 {{#*inline "stepper"}}
 <span class="stepper">
   <button type="button" class="step-btn" data-action="fieldStep" data-field="{{field}}" data-step="-1" aria-label="Меньше"{{#if minOff}} disabled{{/if}}>−</button>
@@ -7,7 +7,7 @@
   <button type="button" class="step-btn" data-action="fieldStep" data-field="{{field}}" data-step="1" aria-label="Больше"{{#if maxOff}} disabled{{/if}}>+</button>
 </span>
 {{/inline}}
-<div class="wizard trail">
+<div class="wizard trail{{#if hideHero}} wide-step{{/if}}">
 
   <nav class="wiz-rail" aria-label="Шаги мастера">
     <span class="cap">Тракт · {{doneCount}} из {{steps.length}}</span>
@@ -19,6 +19,12 @@
         <span class="wp-text"><span class="wp-label">{{label}}</span><span class="wp-note">{{note}}</span></span>
       </a>
       {{/each}}
+    </div>
+    <div class="wiz-draft">
+      <span class="draft-state" data-tooltip="Прогресс автоматически сохраняется: можно закрыть окно и вернуться позже"><i class="fa-solid fa-floppy-disk"></i>{{#if hasDraft}}Черновик сохранён{{else}}Автосохранение{{/if}}</span>
+      {{#if hasDraft}}
+      <button type="button" class="draft-reset" data-action="resetDraft" data-tooltip="Очистить черновик и начать с чистого листа">Начать заново</button>
+      {{/if}}
     </div>
   </nav>
 
@@ -32,14 +38,25 @@
   {{!-- ============================== РАСА ============================== --}}
   {{#if is_race}}
     <div class="vd-panel basics">
-      <label class="line grow2"><span class="cap">Имя</span><input type="text" data-field="name" value="{{state.name}}"></label>
-      <label class="line"><span class="cap">Пол</span><input type="text" data-field="gender" value="{{state.gender}}"></label>
+      <label class="line grow2"><span class="cap">Имя</span><input type="text" data-field="name" value="{{state.name}}" placeholder="Имя персонажа"></label>
+      <label class="line"><span class="cap">Пол</span><input type="text" data-field="gender" value="{{state.gender}}" placeholder="мужской / женский"></label>
       <label class="line narrow"><span class="cap">Возраст</span><input type="number" data-field="age" value="{{state.age}}" min="0"></label>
+    </div>
+    {{#if race}}
+    <div class="vd-panel selected-banner">
+      <div class="group-head"><span class="bronze-tag">{{race.name}} · особенности</span><span class="rule"></span></div>
+      <div class="trait-cols">
+        {{#each race.system.traits}}<p><b>{{name}}.</b> {{effect}}</p>{{/each}}
+      </div>
+    </div>
+    {{/if}}
+    <div class="wiz-filter-bar">
+      <input type="search" data-race-find value="{{raceQuery}}" placeholder="Найти расу по названию или черте…" aria-label="Найти расу">
     </div>
     <div class="card-grid races">
       {{#each races}}
-      <div class="pick-card{{#if selected}} selected{{/if}}" data-action="pickRace" data-uuid="{{uuid}}" role="button" tabindex="0" aria-pressed="{{#if selected}}true{{else}}false{{/if}}">
-        <div class="art"><img src="{{img}}" alt=""></div>
+      <div class="pick-card{{#if selected}} selected{{/if}}" data-action="pickRace" data-uuid="{{uuid}}" data-search="{{search}}" role="button" tabindex="0" aria-pressed="{{#if selected}}true{{else}}false{{/if}}">
+        <div class="art"><img src="{{img}}" alt="" loading="lazy"></div>
         {{#if selected}}<span class="seal">выбрано</span>{{/if}}
         <div class="card-body">
           <span class="card-name">{{name}}</span>
@@ -51,15 +68,8 @@
       {{else}}
       <p class="warning">Не найдено ни одной расы. Проверьте, что компендиум «Расы» системы доступен.</p>
       {{/each}}
+      <p class="hint" data-race-none hidden>Ни одна раса не подходит под запрос.</p>
     </div>
-    {{#if race}}
-    <div class="vd-panel">
-      <div class="group-head"><span class="bronze-tag">{{race.name}} · особенности</span><span class="rule"></span></div>
-      <div class="trait-cols">
-        {{#each race.system.traits}}<p><b>{{name}}.</b> {{effect}}</p>{{/each}}
-      </div>
-    </div>
-    {{/if}}
     <p class="hint">Социальный статус расы зависит от территории. Ведьмак может быть только ведьмаком, маг и жрец — только человек или эльф.</p>
   {{/if}}
 
@@ -69,32 +79,45 @@
       <div class="vd-panel">
         <div class="group-head"><span class="bronze-tag">Происхождение ведьмака</span><span class="rule"></span></div>
         <p class="lead">Ведьмаков забирают в школу детьми — вместо родины и семьи у них школа, тренировки и Испытание травами (следующий шаг).</p>
-        <label class="line"><span class="cap">Родной язык · 8</span>
-          <select data-field="language">{{#each languages}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
-        </label>
+        <div class="origin-lang-row">
+          <span class="cap">Родной язык · 8</span>
+          <span class="switch">
+            {{#each languages}}<button type="button" class="sw{{#if selected}} on{{/if}}" data-action="setField" data-field="language" data-value="{{key}}">{{short}}</button>{{/each}}
+          </span>
+        </div>
       </div>
     {{else}}
-      <div class="vd-panel">
+      <div class="vd-panel origin-panel">
         <div class="group-head"><span class="bronze-tag">Откуда вы родом</span><span class="rule"></span>
-          <button type="button" class="go-btn blood" data-action="rollOrigin" data-tooltip="Бросить регион и родину">Бросить</button></div>
-        <div class="origin-lines">
-          <label class="line"><span class="cap">Регион</span>
-            <select data-field="origin">
-              <option value="" {{#unless state.origin}}selected{{/unless}}>—</option>
-              {{#each origins}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-            </select>
-          </label>
-          <label class="line"><span class="cap">Родина</span>
-            <select data-field="homeland">
-              <option value="" {{#unless state.homeland}}selected{{/unless}}>—</option>
-              {{#each homelands}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-            </select>
-          </label>
-          <label class="line"><span class="cap">Родной язык · 8</span>
-            <select data-field="language">{{#each languages}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
-          </label>
+          <button type="button" class="go-btn blood" data-action="rollOrigin" data-tooltip="Бросить регион и родину по таблице">Бросить d10</button></div>
+        <div class="origin-block">
+          <span class="cap">Регион</span>
+          <div class="origin-regions">
+            {{#each origins}}
+            <button type="button" class="origin-reg{{#if selected}} on{{/if}}" data-action="setField" data-field="origin" data-value="{{key}}">{{label}}</button>
+            {{/each}}
+          </div>
         </div>
-        {{#if homelandInfo}}<p class="boon">Бонус родины: <b>+1 к навыку «{{homelandSkill}}»</b></p>{{/if}}
+        <div class="origin-block">
+          <span class="cap">Родина {{#if homelandInfo}}· выбрано: {{homelandInfo.label}}{{/if}}</span>
+          <div class="homeland-grid">
+            {{#each homelands}}
+            <button type="button" class="home-card{{#if selected}} on{{/if}}" data-action="setField" data-field="homeland" data-value="{{key}}">
+              <span class="hc-name">{{name}}</span>
+              <span class="hc-skill">+1 {{skill}}</span>
+            </button>
+            {{/each}}
+          </div>
+        </div>
+        <div class="origin-foot">
+          <div class="origin-lang-row">
+            <span class="cap">Родной язык · 8</span>
+            <span class="switch">
+              {{#each languages}}<button type="button" class="sw{{#if selected}} on{{/if}}" data-action="setField" data-field="language" data-value="{{key}}">{{short}}</button>{{/each}}
+            </span>
+          </div>
+          {{#if homelandInfo}}<span class="boon-pill"><i class="fa-solid fa-star"></i>Бонус родины: <b>+1 «{{homelandSkill}}»</b></span>{{/if}}
+        </div>
         <p class="hint">{{originHint}} Нильфгаардцы: 1–3 — сердце Империи, 4–10 — вассальное государство (ещё d10). Родной язык: Север — всеобщий, Нильфгаард, Скеллиге и Доль Блатанна — Старшая Речь, Махакам — краснолюдский.</p>
       </div>
     {{/if}}
@@ -103,34 +126,44 @@
   {{!-- =========================== ЖИЗНЕННЫЙ ПУТЬ ======================= --}}
   {{#if is_lifepath}}
     <div class="vd-panel lifepath-toolbar">
-      <label class="check"><input type="checkbox" data-field="lifepath" {{checked state.lifepath}}> Использовать жизненный путь</label>
+      <div class="lp-bar-top">
+        <label class="check"><input type="checkbox" data-field="lifepath" {{checked state.lifepath}}> Использовать жизненный путь</label>
+        <span class="grow"></span>
+        {{#if state.lifepath}}
+          {{#if lifepathNext}}
+          <button type="button" class="go-btn blood" data-action="lpStep" data-tooltip="Бросок уйдёт в чат">Бросить: {{lifepathNext.label}}</button>
+          <button type="button" class="go-btn steel" data-action="lpSection" data-tooltip="Все броски раздела по очереди — каждый в чат">Раздел</button>
+          <button type="button" class="go-btn steel" data-action="lpRest" data-tooltip="Все оставшиеся броски — одной карточкой в чат">До конца</button>
+          {{else}}
+          <button type="button" class="go-btn steel" data-action="rerollAll">Перебросить всё</button>
+          {{/if}}
+        {{/if}}
+      </div>
       {{#if state.lifepath}}
+      <div class="lp-bar-sub">
         {{#unless (or isWitcher isVampire)}}
-        <label class="kind-field" data-tooltip="По каким таблицам бросать путь. Смена таблиц начинает путь заново">Таблицы
+        <label class="kind-field" data-tooltip="По каким таблицам бросать путь. Смена таблиц начинает путь заново"><span>Таблицы</span>
           <select data-field="lifepathTable">
             {{#each lifepathTables}}<optgroup label="{{group}}">{{#each options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</optgroup>{{/each}}
           </select>
         </label>
         {{/unless}}
-        <label class="age-field">Возраст <input type="number" data-field="age" value="{{state.age}}" min="0"></label>
-        <span class="grow"></span>
-        {{#if lifepathNext}}
-        <button type="button" class="go-btn blood" data-action="lpStep" data-tooltip="Бросок уйдёт в чат">Бросить: {{lifepathNext.label}}</button>
-        <button type="button" class="go-btn steel" data-action="lpSection" data-tooltip="Все броски раздела по очереди — каждый в чат">Раздел</button>
-        <button type="button" class="go-btn steel" data-action="lpRest" data-tooltip="Все оставшиеся броски — одной карточкой в чат">До конца</button>
-        {{else}}
-        <button type="button" class="go-btn steel" data-action="rerollAll">Перебросить всё</button>
-        {{/if}}
+        <label class="age-field"><span>Возраст</span> <input type="number" data-field="age" value="{{state.age}}" min="0"></label>
+        <span class="lp-legend"><i class="fa-solid fa-rotate-right"></i> переброс · <i class="fa-solid fa-list-ul"></i> выбрать · <i class="fa-solid fa-feather"></i> своё</span>
+      </div>
       {{/if}}
-      <p class="hint lp-howto">{{#if isWitcher}}Ведьмак живёт от 50 до 260 лет: событие — за каждое десятилетие странствий, а поведение в десятилетии задаёт шанс опасности.{{else if isVampire}}Свой путь высшего вампира: клан, возраст (от него 2, 4 или 6 событий), взросление, события, увлечение, особенность питья крови, роль и характер. Роль сразу ложится на расу, возраст в годах — на ваш выбор.{{else if (eq state.lifepathKind "tomeMage")}}Путь мага: детство, школа магии, годы в академии и ученичество, потом десятилетие за десятилетием — поведение в каждом задаёт шанс опасности.{{else if (eq state.lifepathKind "ofir")}}Путь на чужой земле — Офир и Зеррикания. Событие — за каждые полные 10 лет жизни.{{else}}Семья, братья и сёстры, событие за каждые полные 10 лет жизни, потом характер и ценности.{{/if}}
-        Каждый бросок уходит в чат. <i class="fa-solid fa-rotate-right"></i> с числом — перебросить этот пункт, <i class="fa-solid fa-list-ul"></i> — выбрать результат самому, <i class="fa-solid fa-feather"></i> — описать своими словами.</p>
     </div>
     {{#if state.lifepath}}
-      {{> "systems/vedmak/templates/parts/lifepath-cards.hbs" cards=lifepathCards}}
+      {{#if effectsSummary.length}}
+      <div class="vd-panel lp-fx-bar">
+        <div class="group-head"><span class="bronze-tag">Итоги пути</span><span class="rule"></span></div>
+        <span class="chips">{{#each effectsSummary}}<span class="chip gold">{{this}}</span>{{/each}}</span>
+      </div>
+      {{/if}}
 
       {{#if lifeChoices.length}}
       <div class="vd-panel">
-        <div class="group-head"><span class="bronze-tag">Выбор навыков</span><span class="rule"></span></div>
+        <div class="group-head"><span class="bronze-tag">Выбор навыков по пути</span><span class="rule"></span></div>
         {{#each lifeChoices}}
         <label class="line"><span class="cap wide">{{label}}</span>
           <select data-field="choice.{{@index}}" data-path="{{path}}">
@@ -143,37 +176,16 @@
       </div>
       {{/if}}
 
-      <div class="vd-panel">
-        <div class="group-head"><span class="bronze-tag">Что это даёт</span><span class="rule"></span></div>
-        {{#if effectsSummary.length}}<span class="chips">{{#each effectsSummary}}<span class="chip gold">{{this}}</span>{{/each}}</span>
-        {{else}}<p class="hint">Механических последствий нет — только история.</p>{{/if}}
-      </div>
+      {{> "systems/vedmak/templates/parts/lifepath-cards.hbs" cards=lifepathCards}}
     {{/if}}
   {{/if}}
 
   {{!-- ============================== ПРОФЕССИЯ ========================= --}}
   {{#if is_profession}}
-    <div class="card-grid profs">
-      {{#each professions}}
-      <div class="pick-card{{#if selected}} selected{{/if}}{{#unless allowed}} disabled{{/unless}}" data-action="pickProfession" data-uuid="{{uuid}}"
-        role="button" tabindex="0" aria-pressed="{{#if selected}}true{{else}}false{{/if}}" {{#unless allowed}}data-tooltip="Недоступно для выбранной расы"{{/unless}}>
-        <div class="art"><img src="{{img}}" alt=""></div>
-        {{#if selected}}<span class="seal">выбрано</span>{{/if}}
-        {{#if lock}}<span class="lock">{{lock}}</span>{{/if}}
-        <div class="card-body">
-          <span class="card-name">{{name}}</span>
-          <span class="card-text">{{defining}}</span>
-          <span class="card-meta">
-            <span class="vig" data-tooltip="Энергия {{vigor}}">{{#each vigorSegs}}<i></i>{{else}}<em>без магии</em>{{/each}}</span>
-            <span class="grow"></span><span class="money">{{money}} кр.</span>
-          </span>
-        </div>
-      </div>
-      {{/each}}
-    </div>
     {{#if profInfo}}
-    <div class="vd-panel prof-info">
-      <div class="group-head"><span class="bronze-tag">{{profession.name}}</span><span class="rule"></span></div>
+    <div class="vd-panel prof-info selected-banner">
+      <div class="group-head"><span class="bronze-tag">Выбрано: {{profession.name}}</span><span class="rule"></span>
+        <span class="prof-money-tag">{{profInfo.money}} × 2d6 крон</span></div>
       <div class="prof-cols">
         <div class="prof-main">
           {{#if profInfo.covers}}
@@ -223,12 +235,49 @@
           <div class="branches">
             {{#each profInfo.branches}}<div class="branch"><b>{{name}}</b>{{#each list}}<span>{{this}}</span>{{/each}}</div>{{/each}}
           </div>
-          <span class="cap">Начальный капитал · {{profInfo.money}} × 2d6 крон</span>
         </div>
       </div>
       {{#if profInfo.description}}<details class="prof-desc"><summary>Описание профессии</summary><div class="desc">{{{profInfo.description}}}</div></details>{{/if}}
     </div>
     {{/if}}
+    <div class="wiz-filter-bar">
+      <input type="search" data-prof-find value="{{profQuery}}" placeholder="Найти профессию или определяющий навык…" aria-label="Найти профессию">
+      <div class="shop-cats">
+        <button type="button" class="shop-cat{{#unless profFilter}} on{{/unless}}" data-pf="">Все</button>
+        <button type="button" class="shop-cat{{#if (eq profFilter "allowed")}} on{{/if}}" data-pf="allowed">Доступные</button>
+        <button type="button" class="shop-cat{{#if (eq profFilter "magic")}} on{{/if}}" data-pf="magic">С магией</button>
+        <button type="button" class="shop-cat{{#if (eq profFilter "nomagic")}} on{{/if}}" data-pf="nomagic">Без магии</button>
+      </div>
+    </div>
+    <div class="card-grid profs">
+      {{#each professions}}
+      <div class="pick-card prof-card{{#if selected}} selected{{/if}}{{#unless allowed}} disabled{{/unless}}" data-action="pickProfession" data-uuid="{{uuid}}"
+        data-search="{{search}}" data-allowed="{{#if allowed}}1{{else}}0{{/if}}" data-magic="{{#if hasMagic}}1{{else}}0{{/if}}"
+        role="button" tabindex="0" aria-pressed="{{#if selected}}true{{else}}false{{/if}}" {{#unless allowed}}data-tooltip="Недоступно для выбранной расы"{{/unless}}>
+        <div class="art">
+          <img src="{{img}}" alt="" loading="lazy">
+          {{#if selected}}<span class="seal">выбрано</span>{{/if}}
+          {{#if lock}}<span class="lock">{{lock}}</span>{{/if}}
+          {{#if hasMagic}}<span class="pc-vigor" data-tooltip="Начальная Энергия: {{vigor}}"><i class="fa-solid fa-wand-sparkles"></i>{{vigor}}</span>{{/if}}
+        </div>
+        <div class="pc-body">
+          <span class="pc-name">{{name}}</span>
+          <div class="pc-def">
+            {{#if definingStat}}<span class="pc-stat">{{definingStat}}</span>{{/if}}
+            <span class="pc-def-name">{{defining}}</span>
+          </div>
+          {{#if branches.length}}
+          <div class="pc-branches">{{#each branches}}<span>{{this}}</span>{{/each}}</div>
+          {{/if}}
+          <div class="pc-foot">
+            <span class="pc-book">{{#if book}}{{book}}{{else}}Профессия{{/if}}</span>
+            <span class="pc-money"><i class="fa-solid fa-coins"></i>{{money}}</span>
+          </div>
+        </div>
+      </div>
+      {{/each}}
+      <p class="hint" data-prof-none hidden>Нет профессий по выбранному фильтру.</p>
+    </div>
   {{/if}}
 
   {{!-- ============================== ПАРАМЕТРЫ ========================= --}}
@@ -237,8 +286,8 @@
       <div class="method">
         <span class="cap">Способ</span>
         <span class="switch">
-          <button type="button" class="sw{{#if isPoints}} on{{/if}}" data-action="setField" data-field="statMode" data-value="points">Распределить очки</button>
-          <button type="button" class="sw{{#unless isPoints}} on{{/unless}}" data-action="setField" data-field="statMode" data-value="random">Бросить 9 × d10</button>
+          <button type="button" class="sw{{#if isPoints}} on{{/if}}" data-action="setField" data-field="statMode" data-value="points">По очкам</button>
+          <button type="button" class="sw{{#unless isPoints}} on{{/unless}}" data-action="setField" data-field="statMode" data-value="random">9 × d10</button>
         </span>
       </div>
       {{#if isPoints}}
@@ -247,7 +296,8 @@
         <span class="switch">{{#each levels}}<button type="button" class="sw{{#if selected}} on{{/if}}" data-action="setField" data-field="level" data-value="{{key}}" data-tooltip="{{points}} очков">{{short}}</button>{{/each}}</span>
       </div>
       <span class="grow"></span>
-      <div class="left{{#if remaining}} off{{/if}}"><span class="cap">Осталось очков</span><span><b>{{remaining}}</b><span class="of">из {{budget}}</span></span></div>
+      <button type="button" class="stat-reset" data-action="resetStats" data-tooltip="Сбросить все параметры к 5">По 5</button>
+      <div class="left{{#if remaining}} off{{/if}}"><span class="cap">Осталось</span><span><b>{{remaining}}</b><span class="of">из {{budget}}</span></span></div>
       {{else}}
       <span class="grow"></span>
       <button type="button" class="go-btn blood" data-action="rollStats">{{#if state.pool.length}}Перебросить{{else}}Бросить{{/if}} 9 × d10</button>
@@ -259,7 +309,7 @@
         <span class="stamp"><b>{{final}}</b></span>
         <div class="stat-body">
           <span class="stat-name">{{label}}</span>
-          <span class="dim">{{about}}</span>
+          <span class="dim" data-tooltip="{{about}}">{{about}}</span>
           <span class="stat-ctl">
             {{#if ../isPoints}}
               {{> stepper field=(concat "stats." key) value=base min=1 max=10 minOff=minOff maxOff=maxOff label=label}}
@@ -285,37 +335,46 @@
   {{!-- ================================ НАВЫКИ ========================== --}}
   {{#if is_skills}}
     <div class="skill-cols">
-      <div class="vd-panel">
+      <div class="vd-panel skill-panel">
         <div class="group-head"><span class="bronze-tag">Навыки профессии</span><span class="rule"></span>
           <span class="budget{{#if profRemaining}} off{{/if}}"><b>{{profRemaining}}</b> из {{profBudget}}</span></div>
         {{#if definingSkill}}
         <div class="wskill defining">
-          <span class="name">{{definingSkill.name}} <span class="dim">{{definingSkill.stat}}</span></span>
+          <span class="name">{{definingSkill.name}} <span class="sk-stat">{{definingSkill.stat}}</span></span>
           {{> stepper field="defining" value=definingSkill.value min=1 max=cap label=definingSkill.name minOff=definingSkill.minOff maxOff=definingSkill.maxOff}}
           <span class="bonus"></span><span class="final">{{definingSkill.value}}</span>
         </div>
         {{/if}}
         {{#each profSkillRows}}
-        <div class="wskill">
-          <span class="name">{{label}} <span class="dim">{{stat}}</span>{{#if difficult}} <i class="difficult" data-tooltip="Сложный навык: 2 очка за уровень">◆</i>{{/if}}</span>
+        <div class="wskill used">
+          <span class="name">{{label}} <span class="sk-stat">{{stat}}</span>{{#if difficult}} <i class="difficult" data-tooltip="Сложный навык: 2 очка за уровень">◆2×</i>{{/if}}</span>
           {{> stepper field=(concat "profSkills." key) value=value min=1 max=../cap label=label minOff=minOff maxOff=maxOff}}
           <span class="bonus">{{#if bonus}}+{{bonus}}{{/if}}{{#if native}}родной{{/if}}</span>
           <span class="final">{{final}}</span>
         </div>
         {{/each}}
-        <p class="hint">44 очка на навыки профессии, в каждый хотя бы 1, не больше 6. Сложные навыки (◆) стоят 2 очка за уровень.</p>
+        <p class="hint">44 очка на навыки профессии, в каждый хотя бы 1, не больше 6. Сложные навыки (◆2×) стоят 2 очка за уровень.</p>
       </div>
-      <div class="vd-panel">
+      <div class="vd-panel skill-panel">
         <div class="group-head"><span class="bronze-tag">Освоенные навыки</span><span class="rule"></span>
           <span class="budget{{#if (lt pickupRemaining 0)}} off{{/if}}" data-tooltip="Инт + Реа"><b>{{pickupRemaining}}</b> из {{pickupBudget}}</span></div>
+        <div class="skill-filter">
+          <input type="search" data-skill-find value="{{skillQuery}}" placeholder="Найти навык…" aria-label="Найти освоенный навык">
+          <div class="shop-cats">
+            {{#each skillStatFilters}}<button type="button" class="shop-cat{{#if on}} on{{/if}}" data-sf="{{key}}">{{label}}</button>{{/each}}
+          </div>
+        </div>
+        <div class="skill-scroll">
         {{#each pickupRows}}
-        <div class="wskill{{#if value}} used{{/if}}">
-          <span class="name">{{label}} <span class="dim">{{stat}}</span>{{#if difficult}} <i class="difficult" data-tooltip="Сложный навык: 2 очка за уровень">◆</i>{{/if}}</span>
+        <div class="wskill{{#if (or value bonus native)}} used{{else}} zero{{/if}}" data-pickup-row data-stat="{{statKey}}" data-used="{{#if value}}1{{else}}0{{/if}}" data-search="{{search}}">
+          <span class="name">{{label}} <span class="sk-stat">{{stat}}</span>{{#if difficult}} <i class="difficult" data-tooltip="Сложный навык: 2 очка за уровень">◆2×</i>{{/if}}</span>
           {{> stepper field=(concat "pickup." key) value=value min=0 max=../cap label=label minOff=minOff maxOff=maxOff}}
           <span class="bonus">{{#if bonus}}+{{bonus}}{{/if}}{{#if native}}родной{{/if}}</span>
           <span class="final">{{final}}</span>
         </div>
         {{/each}}
+        <p class="hint" data-skill-none hidden>Навыков по этому фильтру нет.</p>
+        </div>
         <p class="hint">Родной язык ({{nativeLabel}}) — 8 бесплатно. Бонусы родины и жизненного пути не поднимают навык выше 6.</p>
         {{#if easySkills}}<p class="hint">{{easySkills}}</p>{{/if}}
       </div>
@@ -325,12 +384,28 @@
   {{!-- ================================ МАГИЯ =========================== --}}
   {{#if is_magic}}
     {{#each magicGroups as |g|}}
-    <div class="vd-panel" data-magic-group="{{g.gi}}">
+    <div class="vd-panel{{#if g.full}} magic-full{{/if}}" data-magic-group="{{g.gi}}">
       <div class="group-head"><span class="bronze-tag">{{g.label}}</span><span class="rule"></span>
         {{#unless g.auto}}<span class="budget{{#if (ne g.chosen g.count)}} off{{/if}}">выбрано <b>{{g.chosen}}</b> из {{g.count}}</span>{{/unless}}</div>
+      {{#if g.chosenItems.length}}
+      <div class="magic-picked-bar">
+        <span class="cap">Выбрано</span>
+        <span class="chips">
+          {{#each g.chosenItems}}
+          <span class="chip sp">
+            <img src="{{img}}" alt="">{{name}}
+            {{#unless g.auto}}<a class="unpick" data-action="unpickMagic" data-uuid="{{uuid}}" data-tooltip="Убрать">×</a>{{/unless}}
+          </span>
+          {{/each}}
+        </span>
+      </div>
+      {{/if}}
       {{#if g.filter}}
       <div class="magic-filter">
-        <input type="search" data-magic-find value="{{g.filter.q}}" placeholder="Найти по названию…" aria-label="Найти: {{g.label}}">
+        <div class="magic-find-row">
+          <input type="search" data-magic-find value="{{g.filter.q}}" placeholder="Найти по названию…" aria-label="Найти: {{g.label}}">
+          <button type="button" class="shop-cat{{#if g.onlyPicked}} on{{/if}}" data-mf-picked>Только выбранные</button>
+        </div>
         {{#if g.filter.branches}}<div class="shop-cats"><span class="cap">путь</span>{{#each g.filter.branches}}<button type="button" class="shop-cat{{#if on}} on{{/if}}" data-mf="branch" data-value="{{key}}">{{label}}</button>{{/each}}</div>{{/if}}
         {{#if g.filter.elements}}<div class="shop-cats"><span class="cap">стихия</span>{{#each g.filter.elements}}<button type="button" class="shop-cat{{#if on}} on{{/if}}" data-mf="element" data-value="{{key}}">{{label}}</button>{{/each}}</div>{{/if}}
         {{#if g.filter.books}}<div class="shop-cats"><span class="cap">книга</span>{{#each g.filter.books}}<button type="button" class="shop-cat{{#if on}} on{{/if}}" data-mf="book" data-value="{{key}}">{{label}}</button>{{/each}}</div>{{/if}}
@@ -338,8 +413,15 @@
       {{/if}}
       <div class="magic-grid">
         {{#each g.items}}
-        <label class="magic-pick{{#if checked}} on{{/if}}" data-name="{{search}}" data-book="{{book}}" data-branch="{{branch}}" data-element="{{element}}"{{#if about}} data-tooltip="{{about}}"{{/if}}><input type="checkbox" data-field="magic" data-uuid="{{uuid}}" {{checked checked}} {{#if g.auto}}disabled{{/if}}>
-          <img src="{{img}}" alt=""><span class="mp-name">{{name}}</span>{{#if cost}}<span class="mp-cost">{{cost}} Вын</span>{{/if}}</label>
+        <div class="magic-pick{{#if checked}} on{{/if}}" data-name="{{search}}" data-book="{{book}}" data-branch="{{branch}}" data-element="{{element}}">
+          <label class="mp-main"{{#if about}} data-tooltip="{{about}}"{{/if}}>
+            <input type="checkbox" data-field="magic" data-uuid="{{uuid}}" {{checked checked}} {{#if g.auto}}disabled{{/if}}>
+            <img src="{{img}}" alt="" loading="lazy">
+            <span class="mp-name">{{name}}</span>
+            {{#if cost}}<span class="mp-cost">{{cost}} Вын</span>{{/if}}
+          </label>
+          <button type="button" class="mp-eye" data-action="inspectItem" data-uuid="{{uuid}}" data-tooltip="Открыть описание"><i class="fa-solid fa-eye"></i></button>
+        </div>
         {{else}}<p class="warning">В компендиумах нет подходящей магии.</p>
         {{/each}}
         {{#if g.filter}}<p class="hint" data-magic-none hidden>Ничего не подходит — смените фильтр.</p>{{/if}}
@@ -353,21 +435,36 @@
   {{!-- ============================== СНАРЯЖЕНИЕ ======================== --}}
   {{#if is_gear}}
     {{#if profession}}
-    <div class="vd-panel money">
-      <div class="group-head"><span class="bronze-tag">Начальный капитал</span><span class="rule"></span></div>
-      <div class="money-row">
-        <span class="formula">{{moneyBase}} × 2d6</span>
-        {{#if state.money}}
-        <span class="dice">{{#each state.money.dice}}<span class="die">{{this}}</span>{{/each}}</span>
-        <span class="eq">= {{state.money.sum}} →</span>
-        <span class="crowns"><b>{{state.money.total}}</b> крон</span>
-        {{/if}}
-        <span class="grow"></span>
-        <button type="button" class="go-btn {{#if state.money}}steel{{else}}blood{{/if}}" data-action="rollMoney">{{#if state.money}}Перебросить{{else}}Бросить 2d6{{/if}}</button>
+    <div class="gear-top-grid">
+      <div class="vd-panel money">
+        <div class="group-head"><span class="bronze-tag">Начальный капитал</span><span class="rule"></span>
+          <button type="button" class="go-btn {{#if state.money}}steel{{else}}blood{{/if}}" data-action="rollMoney">{{#if state.money}}Перебросить{{else}}Бросить 2d6{{/if}}</button></div>
+        <div class="money-row">
+          <span class="formula">{{moneyBase}} × 2d6</span>
+          {{#if state.money}}
+          <span class="dice">{{#each state.money.dice}}<span class="die">{{this}}</span>{{/each}}</span>
+          <span class="eq">= {{state.money.sum}} →</span>
+          <span class="crowns"><b>{{state.money.total}}</b> крон</span>
+          {{#if lifeCrowns}}<span class="chip gold">+{{lifeCrowns}} путь</span>{{/if}}
+          {{else}}
+          <span class="dim">Бросьте кости, чтобы узнать бюджет для лавки</span>
+          {{/if}}
+        </div>
       </div>
+
+      {{#if (or gearFixed.length lifeItems.length)}}
+      <div class="vd-panel gear-bonuses">
+        <div class="group-head"><span class="bronze-tag">Уже с собой</span><span class="rule"></span></div>
+        <span class="chips">
+          {{#each gearFixed}}<span class="chip">{{this}}</span>{{/each}}
+          {{#each lifeItems}}<span class="chip gold">{{this}}</span>{{/each}}
+        </span>
+      </div>
+      {{/if}}
     </div>
+
     {{#if gearOptions.length}}
-    <div class="vd-panel">
+    <div class="vd-panel gear-free-panel">
       <div class="group-head"><span class="bronze-tag">Снаряжение {{#if gearCover}}Легенды «{{gearCover}}»{{else}}профессии{{/if}}</span><span class="rule"></span>
         <span class="budget{{#if (ne state.gear.length gearCount)}} off{{/if}}">выбрано <b>{{state.gear.length}}</b> из {{gearCount}}</span></div>
       <div class="gear-picks">
@@ -375,45 +472,91 @@
       </div>
     </div>
     {{/if}}
-    {{#if gearFixed.length}}
-    <div class="vd-panel"><div class="group-head"><span class="bronze-tag">Особое снаряжение</span><span class="rule"></span></div>
-      <span class="chips">{{#each gearFixed}}<span class="chip">{{this}}</span>{{/each}}</span></div>
-    {{/if}}
-    {{#if lifeItems.length}}
-    <div class="vd-panel"><div class="group-head"><span class="bronze-tag">Из жизненного пути</span><span class="rule"></span></div>
-      <span class="chips">{{#each lifeItems}}<span class="chip gold">{{this}}</span>{{/each}}</span></div>
-    {{/if}}
+
     {{#if shop}}
-    <div class="vd-panel shop">
-      <div class="group-head"><span class="bronze-tag">Лавка</span><span class="rule"></span>
-        <span class="budget{{#if shop.over}} off{{/if}}">осталось <b>{{shop.left}}</b> из {{shop.budget}} крон</span></div>
+    <div class="vd-panel shop shop-v2">
+      <div class="group-head">
+        <span class="bronze-tag">Лавка снаряжения</span>
+        <span class="rule"></span>
+        <span class="shop-weight{{#if (lt shop.maxWeight shop.weight)}} off{{/if}}" data-shop-weight>Вес покупок: <b>{{shop.weight}}</b> / {{shop.maxWeight}} кг</span>
+        <span class="budget{{#if shop.over}} off{{/if}}" data-shop-budget>осталось <b>{{shop.left}}</b> из {{shop.budget}} крон</span>
+      </div>
+      <div class="shop-budget-track"><span class="shop-budget-fill{{#if shop.over}} over{{/if}}" data-shop-bar style="width: {{shop.pct}}%"></span></div>
+
       <div class="shop-cols">
         <div class="shop-find">
-          <input type="search" data-shop-search value="{{shop.query}}" placeholder="Найти: меч, ласточка, факел…" aria-label="Поиск товара">
-          <div class="shop-cats">{{#each shop.cats}}<button type="button" class="shop-cat{{#if (eq key ../shop.cat)}} on{{/if}}" data-shop-cat="{{key}}">{{label}}</button>{{/each}}</div>
+          <div class="shop-toolbar">
+            <div class="shop-search-wrap">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input type="search" data-shop-search value="{{shop.query}}" placeholder="Поиск: название, тип или свойство…" aria-label="Поиск товара">
+              <button type="button" class="shop-q-clear" data-shop-clear-q aria-label="Очистить поиск"{{#unless shop.query}} hidden{{/unless}}>×</button>
+            </div>
+            <button type="button" class="shop-toggle{{#if shop.afford}} on{{/if}}" data-shop-afford data-tooltip="Показывать только то, на что хватает оставшихся крон">По карману</button>
+            <select class="shop-sort" data-shop-sort aria-label="Сортировка">
+              <option value="name" {{#if (eq shop.sort "name")}}selected{{/if}}>А–Я</option>
+              <option value="cheap" {{#if (eq shop.sort "cheap")}}selected{{/if}}>Цена ↑</option>
+              <option value="dear" {{#if (eq shop.sort "dear")}}selected{{/if}}>Цена ↓</option>
+            </select>
+          </div>
+          <div class="shop-cats">
+            {{#each shop.cats}}
+            <button type="button" class="shop-cat{{#if (eq key ../shop.cat)}} on{{/if}}" data-shop-cat="{{key}}">{{label}} <em>{{count}}</em></button>
+            {{/each}}
+            <span class="grow"></span>
+            <span class="shop-found" data-shop-found></span>
+          </div>
+          <div class="shop-subcats" data-shop-subcats hidden></div>
           <div class="shop-results" data-shop-results></div>
         </div>
+
         <div class="shop-basket">
-          <span class="cap">Корзина{{#if shop.spent}} · {{shop.spent}} крон{{/if}}</span>
-          {{#each shop.basket}}
-          <div class="shop-line">
-            <img src="{{img}}" alt=""><span class="nm">{{name}}</span>
-            <span class="qty"><a class="mini" data-action="shopQty" data-uuid="{{uuid}}" data-step="-1" aria-label="Меньше"><i class="fa-solid fa-minus"></i></a><b>{{qty}}</b><a class="mini" data-action="shopQty" data-uuid="{{uuid}}" data-step="1" aria-label="Больше"><i class="fa-solid fa-plus"></i></a></span>
-            <span class="sum">{{sum}}</span>
+          <div class="shop-basket-head" data-shop-basket-head>
+            <span class="cap">Корзина{{#if shop.count}} · {{shop.count}} шт. · {{shop.spent}} кр.{{/if}}</span>
+            {{#if shop.basket.length}}
+            <button type="button" class="shop-clear" data-action="shopClear" data-tooltip="Убрать всё из корзины">Очистить</button>
+            {{/if}}
           </div>
-          {{else}}
-          <p class="hint">Пусто. Щелчок по товару слева — в корзину.</p>
-          {{/each}}
+          <div class="shop-basket-list" data-shop-basket>
+            {{#each shop.basket}}
+            <div class="shop-line">
+              <img src="{{img}}" alt="">
+              <a class="nm" data-action="inspectItem" data-uuid="{{uuid}}" data-tooltip="Открыть карточку">{{name}}</a>
+              <span class="qty">
+                <a class="mini" data-action="shopQty" data-uuid="{{uuid}}" data-step="-1" aria-label="Меньше"><i class="fa-solid fa-minus"></i></a>
+                <b>{{qty}}</b>
+                <a class="mini" data-action="shopQty" data-uuid="{{uuid}}" data-step="1" aria-label="Больше"><i class="fa-solid fa-plus"></i></a>
+              </span>
+              <span class="sum">{{sum}}</span>
+              <a class="mini del" data-action="shopRemove" data-uuid="{{uuid}}" data-tooltip="Убрать из корзины"><i class="fa-solid fa-trash"></i></a>
+            </div>
+            {{else}}
+            <div class="shop-basket-empty">
+              <i class="fa-solid fa-bag-shopping"></i>
+              <p>Корзина пуста.<br>Нажмите на товар слева, чтобы добавить его, или на <i class="fa-solid fa-eye"></i> для просмотра карточки.</p>
+            </div>
+            {{/each}}
+          </div>
         </div>
       </div>
     </div>
     {{/if}}
-    <p class="hint">Предметы ищутся по названию в компендиумах; если их там нет, создаётся простое снаряжение с этим названием. Купленное в лавке ложится в сумку, его цена вычитается из крон.</p>
     {{/if}}
   {{/if}}
 
   {{!-- ================================ ИТОГ ============================ --}}
   {{#if is_summary}}
+    {{#if summary.pendingSteps.length}}
+    <div class="vd-panel summary-pending">
+      <div class="group-head"><span class="bronze-tag">Осталось завершить</span><span class="rule"></span></div>
+      <div class="pending-list">
+        {{#each summary.pendingSteps}}
+        <button type="button" class="pending-btn" data-action="step" data-step="{{id}}" data-tooltip="{{problem}}">
+          <i class="fa-solid fa-triangle-exclamation"></i><b>{{label}}</b><span>{{problem}}</span>
+        </button>
+        {{/each}}
+      </div>
+    </div>
+    {{/if}}
     <div class="vd-panel summary-hero">
       <div class="portrait">{{#if summary.art}}<img src="{{summary.art}}" alt="">{{/if}}</div>
       <div class="summary-body">
@@ -422,7 +565,7 @@
         <div class="derived-row inset">{{#each summary.derived}}<span class="drv"><b>{{value}}</b><span class="cap">{{label}}</span></span>{{/each}}</div>
         <div class="summary-chips">
           {{#if summary.definingName}}<span class="cap">Определяющий</span><span class="chip">{{summary.definingName}} <b>{{summary.definingValue}}</b></span>{{/if}}
-          <span class="cap">Кроны</span><span class="chip">{{#if summary.moneyRoll}}{{summary.moneyRoll}} = {{/if}}<b>{{summary.money}}</b></span>
+          <span class="cap">Кроны</span><span class="chip gold"><b>{{summary.money}}</b> кр.{{#if summary.moneyDetail}} <em class="dim">({{summary.moneyDetail}})</em>{{/if}}</span>
         </div>
       </div>
     </div>
@@ -439,9 +582,18 @@
         </div>
         {{/if}}
         <div class="vd-panel">
-          <div class="group-head"><span class="bronze-tag">С собой</span><span class="rule"></span></div>
-          <span class="chips">{{#each summary.gearList}}<span class="chip">{{this}}</span>{{/each}}{{#each summary.effects}}<span class="chip gold">{{this}}</span>{{/each}}</span>
+          <div class="group-head"><span class="bronze-tag">Снаряжение</span><span class="rule"></span></div>
+          <span class="chips">
+            {{#each summary.gearList}}<span class="chip">{{this}}</span>{{/each}}
+            {{#each summary.shopList}}<span class="chip sp gold"><img src="{{img}}" alt="">{{label}}</span>{{/each}}
+          </span>
         </div>
+        {{#if summary.effects.length}}
+        <div class="vd-panel">
+          <div class="group-head"><span class="bronze-tag">Эффекты жизненного пути</span><span class="rule"></span></div>
+          <span class="chips">{{#each summary.effects}}<span class="chip gold">{{this}}</span>{{/each}}</span>
+        </div>
+        {{/if}}
       </div>
     </div>
   {{/if}}
@@ -460,6 +612,7 @@
   </footer>
   </main>
 
+  {{#unless hideHero}}
   <aside class="wiz-hero" aria-label="Герой">
     <span class="cap">Герой</span>
     <div class="hero-art">{{#if hero.art}}<img src="{{hero.art}}" alt="">{{/if}}</div>
@@ -474,4 +627,5 @@
     {{#if hero.note}}<span class="hero-note">{{hero.note}}</span>{{/if}}
     {{#if hero.mods.length}}<span class="chips">{{#each hero.mods}}<span class="chip gold">{{this}}</span>{{/each}}</span>{{/if}}
   </aside>
+  {{/unless}}
 </div>

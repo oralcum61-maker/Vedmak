@@ -6,6 +6,7 @@
 
 import { zonesOf, pointInZone } from "../combat/zones.mjs";
 import { resolveActor } from "../combat/common.mjs";
+import { serialByKey } from "../util.mjs";
 import { postZoneRepeat } from "./cast.mjs";
 
 const SYS = "vedmak";
@@ -24,26 +25,41 @@ async function dropAura(actor, regionId) {
   }
 }
 
-/** Поставить или снять эффект ауры зоны на акторе токена. Заклинателя аура не трогает. */
-async function setAura(tokenDoc, region, inside) {
+const auraQueues = new Map();
+const auraQueued = (key, fn) => serialByKey(auraQueues, key, fn);
+
+/** Точка центра токена с учётом его высоты (overridePoint — из moveToken). */
+function tokenCenter(tokenDoc, overrideAt = null) {
+  const p = tokenDoc.getCenterPoint(overrideAt ?? {});
+  const elevation = Number(overrideAt?.elevation ?? tokenDoc._source?.elevation ?? tokenDoc.elevation) || 0;
+  return { ...p, elevation };
+}
+
+/** Поставить или снять эффект ауры зоны на акторе токена. Учитывает все токены актора на сцене и очередь на пару (актор, зона). */
+function setAura(tokenDoc, region, movedPoint = null) {
   const actor = tokenDoc.actor;
-  const z = region.flags[SYS].zone;
-  if (!actor || !z.aura) return;
-  const existing = auraEffects(actor, region.id);
-  // Штраф ауры (Ирден) заклинателя не трогает; облако лунной пыли проявляет и бросившего
-  if (!inside || (actor.uuid === z.actorUuid && z.aura.stats?.length)) {
-    if (existing.length) await dropAura(actor, region.id);
-    return;
-  }
-  if (existing.length) return;
-  const value = Math.max(0, Number(z.aura.value) || 0);
-  const changes = value ? (z.aura.stats ?? []).map(k => ({ key: `system.stats.${k}.mod`, type: "add", value: String(-value), phase: "initial" })) : [];
-  await actor.createEmbeddedDocuments("ActiveEffect", [{
-    name: z.aura.label, img: z.aura.img || "icons/magic/symbols/runes-triangle-magenta.webp",
-    system: { changes }, description: value ? `${z.aura.text} Штраф −${value}.` : z.aura.text,
-    // reveals — проявлен: «Покров» слабее (statusRollMods)
-    flags: { [SYS]: { zoneAura: region.id, reveals: !!z.aura.reveals } }
-  }]);
+  const z = region.flags?.[SYS]?.zone;
+  if (!actor || !z?.aura) return Promise.resolve();
+  return auraQueued(`${actor.uuid}|${region.id}`, async () => {
+    const scene = region.parent;
+    const inside = (scene?.tokens ?? []).some(t => t.actor === actor
+      && pointInZone(region, tokenCenter(t, t === tokenDoc ? movedPoint : null)));
+    const existing = auraEffects(actor, region.id);
+    // Штраф ауры (Ирден) заклинателя не трогает; облако лунной пыли проявляет и бросившего
+    if (!inside || (actor.uuid === z.actorUuid && z.aura.stats?.length)) {
+      if (existing.length) await dropAura(actor, region.id);
+      return;
+    }
+    if (existing.length) return;
+    const value = Math.max(0, Number(z.aura.value) || 0);
+    const changes = value ? (z.aura.stats ?? []).map(k => ({ key: `system.stats.${k}.mod`, type: "add", value: String(-value), phase: "initial" })) : [];
+    await actor.createEmbeddedDocuments("ActiveEffect", [{
+      name: z.aura.label, img: z.aura.img || "icons/magic/symbols/runes-triangle-magenta.webp",
+      system: { changes }, description: value ? `${z.aura.text} Штраф −${value}.` : z.aura.text,
+      // reveals — проявлен: «Покров» слабее (statusRollMods)
+      flags: { [SYS]: { zoneAura: region.id, reveals: !!z.aura.reveals } }
+    }]);
+  });
 }
 
 /** Вошёл в долгую зону посреди раунда: удар зоны по нему одному, не чаще раза за раунд. */
@@ -65,13 +81,13 @@ async function onMove(tokenDoc, movement) {
   if (!zones.length) return;
   // В момент хука документ ещё в прежней точке: где токен теперь — последняя пройденная точка движения
   const at = movement?.passed?.waypoints?.at(-1) ?? movement?.destination;
-  const now = tokenDoc.getCenterPoint(at ?? {});
-  const before = movement?.origin ? tokenDoc.getCenterPoint(movement.origin) : null;
+  const now = tokenCenter(tokenDoc, at ?? {});
+  const before = movement?.origin ? tokenCenter(tokenDoc, movement.origin) : null;
   for (const region of zones) {
     const z = region.flags[SYS].zone;
     const inside = pointInZone(region, now);
     const wasInside = before ? pointInZone(region, before) : false;
-    if (z.aura) await setAura(tokenDoc, region, inside);
+    if (z.aura) await setAura(tokenDoc, region, at ?? {});
     if (z.repeat && inside && !wasInside) await enterRepeatZone(region, tokenDoc);
   }
 }
@@ -85,7 +101,12 @@ export function registerZoneEffectHooks() {
   Hooks.on("createRegion", region => {
     if (!isActiveGM() || !region.flags?.[SYS]?.zone?.aura) return;
     const run = async () => {
-      for (const t of region.parent?.tokens ?? []) await setAura(t, region, pointInZone(region, t.getCenterPoint()));
+      const seen = new Set();
+      for (const t of region.parent?.tokens ?? []) {
+        if (!t.actor || seen.has(t.actor.uuid)) continue;
+        seen.add(t.actor.uuid);
+        await setAura(t, region);
+      }
     };
     run().catch(err => console.error("vedmak | аура зоны", err));
   });

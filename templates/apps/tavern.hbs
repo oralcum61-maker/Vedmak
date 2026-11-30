@@ -73,7 +73,19 @@
 
     <div class="tv2-rim"><div class="tv2-felt tv2-{{game.key}}">
       {{#if empty}}
-      <p class="tv2-empty">Посадите игроков за стол: выделите токены и нажмите «Выделенные» или добавьте «Игроки». {{#unless brawl}}Нужно участников: {{need}}.{{/unless}}</p>
+      <div class="tv2-empty">
+        <div class="tv2-empty-seats" aria-hidden="true">
+          <span class="tv2-seat-ph"><i class="fa-solid fa-user"></i></span>
+          <span class="tv2-empty-emblem"><i class="{{game.icon}}"></i></span>
+          <span class="tv2-seat-ph"><i class="fa-solid fa-user"></i></span>
+        </div>
+        <p class="tv2-empty-lead">Стол пуст{{#unless brawl}} — нужно участников: <b>{{need}}</b>{{/unless}}</p>
+        <p class="tv2-empty-sub">Выделите токены на сцене или посадите всех персонажей игроков:</p>
+        <div class="tv2-empty-actions">
+          <button type="button" class="tv2-addbtn" data-action="addSelected"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Выделенные</button>
+          <button type="button" class="tv2-addbtn" data-action="addPlayers"><i class="fa-solid fa-users" aria-hidden="true"></i> Игроки</button>
+        </div>
+      </div>
 
       {{else if poker}}
       {{#with top}}<div class="tv2-seat top{{#if out}} gone{{/if}}">{{> tvWho}}{{> tvChips}}</div>{{> tvDice}}{{/with}}
@@ -181,7 +193,7 @@
     </div></div>
 
     <footer class="tv2-foot">
-      <span class="note">{{footNote}}</span>
+      <span class="note">{{#unless empty}}{{footNote}}{{/unless}}</span>
       {{#if brawl}}
       <button type="button" class="tv2-btn" data-action="brawlNotes">Памятка</button>
       <button type="button" class="tv2-go" data-action="brawlStart" data-tooltip="Участники со стола — в трекер боя, инициатива сама">Начать бой</button>

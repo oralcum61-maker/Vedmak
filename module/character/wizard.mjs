@@ -8,6 +8,8 @@ import {
   HOMELANDS, ORIGIN_REGIONS, NATIVE_LANGUAGE_LEVEL, witcherSchools, CREATION, nativeLanguage,
   creationSkillCost, HEX_DANGER_LEVEL
 } from "../config/character.mjs";
+import { WEAPON_CATEGORIES, ARMOR_LOCATIONS, ARMOR_WEIGHT_CLASS, GEAR_CATEGORIES, AVAILABILITY } from "../config/items.mjs";
+import { ALCHEMY_KINDS, COMPONENT_GROUPS, ENHANCEMENT_KINDS } from "../config/crafting.mjs";
 import { levelLabel } from "../config/magic.mjs";
 import {
   buildLifepath, clearRoll, dependents, choiceSkillOptions, rollDie, lifepathCards, setDecadeRisk, writeLifepath,
@@ -104,10 +106,16 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
   constructor({ actor, ...options } = {}) {
     super(options);
     this.actor = actor;
-    const d = actor.system.details;
-    this.wiz = {
+    this.wiz = this.#defaultWiz();
+    this.#hasDraft = this.#restoreDraft();
+    this.data = null;
+  }
+
+  #defaultWiz() {
+    const d = this.actor.system.details;
+    return {
       step: "race",
-      name: actor.name, gender: d.gender ?? "", age: Number.parseInt(d.age) || 25,
+      name: this.actor.name, gender: d.gender ?? "", age: Number.parseInt(d.age) || 25,
       raceUuid: "", origin: "", homeland: "", homelandRoll: null, vassalRoll: null, language: "",
       // notes — свои описания событий жизненного пути (путь броска → {was, text})
       // lifepathRegion — по каким таблицам корника бросать (северянин, нильфгаардец, нелюдь); "" — по региону происхождения
@@ -121,10 +129,103 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       profSkills: {}, defining: 1, pickup: {},
       magic: [],
       money: null, gear: [],
-      // Покупки в лавке шага «Снаряжение» (PLAN 4.100): [{uuid, name, img, type, cost, qty}]
+      // Покупки в лавке шага «Снаряжение» (PLAN 4.100): [{uuid, name, img, type, cost, weight, qty}]
       shop: []
     };
-    this.data = null;
+  }
+
+  /* ------------------------------ Автосохранение черновика ------------------------------ */
+
+  #hasDraft = false;
+  #draftTimer = null;
+  #draftApplied = false;
+  #beforeUnload = null;
+
+  get #draftKey() {
+    return `vedmak.wizardDraft.${game.world?.id ?? "world"}.${this.actor?.id ?? "none"}`;
+  }
+
+  #draftPayload() {
+    return { v: 1, savedAt: Date.now(), wiz: foundry.utils.deepClone(this.wiz) };
+  }
+
+  #restoreDraft() {
+    if (!this.actor) return false;
+    const fromFlag = this.actor.getFlag("vedmak", "wizardDraft");
+    let fromLocal = null;
+    try {
+      const raw = globalThis.localStorage?.getItem(this.#draftKey);
+      if (raw) fromLocal = JSON.parse(raw);
+    } catch { /* хранилище недоступно */ }
+    const pick = [fromFlag, fromLocal]
+      .filter(d => d && typeof d === "object" && d.wiz && typeof d.wiz === "object")
+      .sort((a, b) => (Number(b.savedAt) || 0) - (Number(a.savedAt) || 0))[0];
+    if (!pick) return false;
+    const base = this.#defaultWiz();
+    const src = pick.wiz;
+    const merged = { ...base };
+    for (const k of Object.keys(base)) {
+      if (src[k] === undefined) continue;
+      if (k === "stats" && src.stats && typeof src.stats === "object") {
+        merged.stats = Object.fromEntries(STAT_KEYS.map(sk => [sk, Number(src.stats[sk]) || 5]));
+      } else if (Array.isArray(base[k])) {
+        merged[k] = Array.isArray(src[k]) ? foundry.utils.deepClone(src[k]) : base[k];
+      } else if (base[k] && typeof base[k] === "object") {
+        merged[k] = src[k] && typeof src[k] === "object" ? foundry.utils.deepClone(src[k]) : base[k];
+      } else {
+        merged[k] = src[k];
+      }
+    }
+    if (!STEPS.some(x => x.id === merged.step)) merged.step = "race";
+    this.wiz = merged;
+    return true;
+  }
+
+  #saveDraftLocal() {
+    if (this.#draftApplied || !this.actor) return;
+    try {
+      globalThis.localStorage?.setItem(this.#draftKey, JSON.stringify(this.#draftPayload()));
+    } catch { /* квота или приватный режим */ }
+  }
+
+  #saveDraftFlag() {
+    if (this.#draftApplied || !this.actor?.isOwner || !game.actors?.get(this.actor.id)) return;
+    this.actor.setFlag("vedmak", "wizardDraft", this.#draftPayload()).catch(() => {});
+  }
+
+  #scheduleDraftSave() {
+    if (this.#draftApplied) return;
+    this.#hasDraft = true;
+    this.#saveDraftLocal();
+    clearTimeout(this.#draftTimer);
+    this.#draftTimer = setTimeout(() => {
+      this.#draftTimer = null;
+      this.#saveDraftFlag();
+    }, 450);
+  }
+
+  async #clearDraft() {
+    clearTimeout(this.#draftTimer);
+    this.#draftTimer = null;
+    this.#hasDraft = false;
+    try { globalThis.localStorage?.removeItem(this.#draftKey); } catch { /* ignore */ }
+    if (this.actor?.isOwner && game.actors?.get(this.actor.id) && this.actor.getFlag("vedmak", "wizardDraft")) {
+      await this.actor.unsetFlag("vedmak", "wizardDraft").catch(() => {});
+    }
+  }
+
+  async close(options = {}) {
+    if (this.#beforeUnload) {
+      globalThis.removeEventListener?.("beforeunload", this.#beforeUnload);
+      this.#beforeUnload = null;
+    }
+    clearTimeout(this.#draftTimer);
+    this.#draftTimer = null;
+    if (!this.#draftApplied && this.#hasDraft) {
+      this.#saveDraftLocal();
+      this.#saveDraftFlag();
+    }
+    return super.close(options);
   }
 
   static DEFAULT_OPTIONS = {
@@ -132,7 +233,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     classes: ["vedmak", "sheet", "vedmak-wizard"],
     tag: "div",
     window: { title: "Мастер создания персонажа", resizable: true },
-    position: { width: 1180, height: 820 },
+    position: { width: 1220, height: 840 },
     actions: {
       step: CharacterWizard.#onStep,
       next: CharacterWizard.#onNext,
@@ -147,10 +248,17 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       lpRest: CharacterWizard.#onLifepathRest,
       lpNote: CharacterWizard.#onLifepathNote,
       rollStats: CharacterWizard.#onRollStats,
+      resetStats: CharacterWizard.#onResetStats,
       rollMoney: CharacterWizard.#onRollMoney,
       setField: CharacterWizard.#onSetField,
       shopAdd: CharacterWizard.#onShopAdd,
       shopQty: CharacterWizard.#onShopQty,
+      shopRemove: CharacterWizard.#onShopRemove,
+      shopClear: CharacterWizard.#onShopClear,
+      shopMore: CharacterWizard.#onShopMore,
+      inspectItem: CharacterWizard.#onInspectItem,
+      unpickMagic: CharacterWizard.#onUnpickMagic,
+      resetDraft: CharacterWizard.#onResetDraft,
       fieldStep: CharacterWizard.#onFieldStep,
       apply: CharacterWizard.#onApply
     }
@@ -194,18 +302,34 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     return this.data;
   }
 
-  /** Товары лавки: всё с ценой из компендиумов снаряжения, кроме уникального; один раз на окно. */
+  /** Товары лавки: всё с ценой из компендиумов снаряжения (кроме уникального и мутагенов), с характеристиками и подкатегориями. */
   #shopCache = null;
   async #shopIndex() {
     if (this.#shopCache) return this.#shopCache;
+    const fields = [
+      "type", "system.cost", "system.weight", "system.availability", "system.category", "system.kind",
+      "system.group", "system.damage", "system.silverDamage", "system.accuracy", "system.hands",
+      "system.range", "system.reliability.max", "system.isShield", "system.weightClass", "system.sp",
+      "system.encumbrance", "system.toxicity", "system.effect", "system.focus", "system.description"
+    ];
     const out = [];
     for (const pack of game.packs.filter(p => p.documentName === "Item")) {
-      const index = await pack.getIndex({ fields: ["type", "system.cost", "system.availability", "system.kind"] });
+      const index = await pack.getIndex({ fields });
       for (const e of index) {
         if (!SHOP_TYPES[e.type] || !(Number(e.system?.cost) > 0) || e.system?.availability === "unique") continue;
         if (e.type === "alchemical" && e.system?.kind === "mutagen") continue;
-        out.push({ uuid: e.uuid ?? `Compendium.${pack.collection}.Item.${e._id}`, name: e.name, img: e.img, type: e.type,
-          cost: Number(e.system.cost), cat: SHOP_TYPES[e.type] });
+        const sys = e.system ?? {};
+        const weight = Math.round((Number(sys.weight) || 0) * 100) / 100;
+        const { sub, subLabel, meta } = describeShopItem(e.type, sys, weight);
+        const avail = AVAILABILITY[sys.availability]?.label ?? "";
+        const desc = plainText(sys.effect || sys.description || "").slice(0, 260);
+        const search = `${e.name} ${subLabel} ${meta} ${desc}`.toLowerCase().replace(/ё/g, "е");
+        out.push({
+          uuid: e.uuid ?? `Compendium.${pack.collection}.Item.${e._id}`,
+          name: e.name, img: e.img, type: e.type, cost: Number(sys.cost), weight,
+          cat: SHOP_TYPES[e.type], sub, subLabel, meta, avail, desc, search,
+          stackable: STACKABLE_TYPES.includes(e.type)
+        });
       }
     }
     out.sort((a, b) => compareRu(a.name, b.name));
@@ -213,12 +337,15 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     return out;
   }
 
-  /** Капитал и покупки: бросок профессии + кроны жизненного пути, потрачено в лавке, осталось. */
+  /** Капитал, покупки и вес: бросок профессии + кроны жизненного пути, потрачено в лавке, осталось, вес покупок. */
   #shopTotals(lp) {
     const s = this.wiz;
     const budget = (s.money?.total ?? 0) + (lp.effects?.crowns ?? 0);
     const spent = s.shop.reduce((sum, x) => sum + x.cost * x.qty, 0);
-    return { budget, spent, left: budget - spent };
+    const weight = Math.round(s.shop.reduce((sum, x) => sum + (Number(x.weight) || 0) * x.qty, 0) * 100) / 100;
+    const maxWeight = (this.#finalStats(lp).body || 0) * 10;
+    const count = s.shop.reduce((sum, x) => sum + x.qty, 0);
+    return { budget, spent, left: budget - spent, weight, maxWeight, count };
   }
 
   get race() { return this.data?.races.find(r => r.uuid === this.wiz.raceUuid) ?? null; }
@@ -396,6 +523,8 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       state: s, stepIndex, isFirst: stepIndex === 0, isLast: stepIndex === STEPS.length - 1,
       steps, doneCount: steps.filter(x => x.done).length, step: { ...STEPS[stepIndex], n: stepIndex + 1 }, nextLabel: nextStep?.label ?? "",
       stepId: s.step, problem: validation[s.step], [`is_${s.step}`]: true,
+      hideHero: s.step === "gear" || s.step === "summary",
+      hasDraft: this.#hasDraft,
       race, profession: prof, isWitcher: this.isWitcher, isVampire: this.isVampire,
       // Дополнительные пути из книг — выбором на шаге жизненного пути (ведьмак и вампир пути не выбирают)
       // Таблицы жизненного пути — одним выбором: обычный путь корника по столбцу региона или путь из другой книги
@@ -406,13 +535,16 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     if (s.step === "race") {
       // Чем раса ограничивает выбор профессии — строкой под карточкой
       const others = this.data.professions.filter(p => p.system.key !== "witcher");
+      context.raceQuery = this.#raceQuery;
       context.races = this.data.races.map(r => {
         const key = r.system.key;
         const barred = others.filter(p => p.system.allowedRaces.length && !p.system.allowedRaces.includes(key)).map(p => p.name.toLowerCase());
         const limits = key === "witcher" ? "только профессия «Ведьмак»" : barred.length ? `не может быть: ${barred.join(", ")}` : "любая профессия";
+        const blurb = plainText(r.system.description);
         return {
           uuid: r.uuid, name: r.name, img: r.img, selected: r.uuid === s.raceUuid,
-          blurb: plainText(r.system.description), traits: r.system.traits, limits, limitBad: key === "witcher" || !!barred.length
+          blurb, traits: r.system.traits, limits, limitBad: key === "witcher" || !!barred.length,
+          search: `${r.name} ${blurb} ${r.system.traits.map(t => t.name).join(" ")}`.toLowerCase().replace(/ё/g, "е")
         };
       });
     }
@@ -421,8 +553,11 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       context.origins = Object.entries(ORIGIN_REGIONS).map(([k, v]) => ({ key: k, label: v.label, selected: k === s.origin }));
       context.homelands = Object.entries(HOMELANDS)
         .filter(([, h]) => !s.origin || h.region === s.origin)
-        .map(([k, h]) => ({ key: k, label: `${h.label} (+1 ${SKILLS[h.skill].label})`, selected: k === s.homeland }));
-      context.languages = ["langCommon", "langElder", "langDwarven"].map(k => ({ key: k, label: SKILLS[k].label, selected: k === this.nativeLanguageKey }));
+        .map(([k, h]) => ({ key: k, name: h.label, skill: SKILLS[h.skill].label, region: ORIGIN_REGIONS[h.region]?.label ?? "",
+          label: `${h.label} (+1 ${SKILLS[h.skill].label})`, selected: k === s.homeland }));
+      context.languages = ["langCommon", "langElder", "langDwarven"].map(k => ({
+        key: k, label: SKILLS[k].label, short: SKILLS[k].label.replace(/^Язык:\s*/i, ""), selected: k === this.nativeLanguageKey
+      }));
       context.homelandInfo = HOMELANDS[s.homeland];
       context.homelandSkill = context.homelandInfo ? SKILLS[context.homelandInfo.skill].label : "";
       context.originHint = this.raceKey === "elf" ? "Эльфы родом из земель Старших Народов (Доль Блатанна)."
@@ -442,15 +577,23 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     if (s.step === "profession") {
+      context.profQuery = this.#profQuery;
+      context.profFilter = this.#profFilter;
       context.professions = this.data.professions.map(p => {
         // Ведьмаку — только профессия «Ведьмак» (PLAN 4.79): запрет в обе стороны, как при переносе на лист
         const allowed = (!p.system.allowedRaces.length || !this.raceKey || p.system.allowedRaces.includes(this.raceKey))
           && (this.raceKey !== "witcher" || p.system.key === "witcher");
-        return { uuid: p.uuid, name: p.name, img: p.img, selected: p.uuid === s.professionUuid, allowed,
-          vigor: p.system.vigor, vigorSegs: Array.from({ length: Math.min(p.system.vigor, 8) }, () => ({})),
-          defining: p.system.definingSkill.name, money: `${p.system.startingMoney} × 2d6`,
+        const branches = (p.system.branches ?? []).map(b => b.name).filter(Boolean).slice(0, 3);
+        const book = p.system.source?.book ?? "";
+        return {
+          uuid: p.uuid, name: p.name, img: p.img, selected: p.uuid === s.professionUuid, allowed,
+          vigor: p.system.vigor, hasMagic: p.system.vigor > 0,
+          defining: p.system.definingSkill.name, definingStat: STATS[p.system.definingSkill.stat]?.abbr ?? "",
+          branches, book, money: `${p.system.startingMoney} × 2d6`,
+          search: `${p.name} ${p.system.definingSkill.name} ${branches.join(" ")} ${book}`.toLowerCase().replace(/ё/g, "е"),
           lock: allowed ? "" : this.raceKey === "witcher" && p.system.key !== "witcher" ? "ведьмаку — только «Ведьмак»"
-            : p.system.allowedRaces.length === 1 ? "только ведьмаку" : "недоступно расе" };
+            : p.system.allowedRaces.length === 1 ? "только ведьмаку" : "недоступно расе"
+        };
       });
       if (prof) {
         const q = prof.system.magicQuota ?? {};
@@ -521,18 +664,36 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       const pickupBudget = final.int + final.ref;
       const pickupSpent = Object.entries(s.pickup).reduce((sum, [k, v]) => sum + creationSkillCost(v || 0, this.hardAtCreation(k)), 0);
       const finalSkills = this.#finalSkills(lp);
+      const cap = CREATION.skillCapCreation;
+      const stepCost = (k, v) => creationSkillCost(v + 1, this.hardAtCreation(k)) - creationSkillCost(v, this.hardAtCreation(k));
+      const profLeft = CREATION.professionSkillPoints - profSpent;
+      const pickupLeft = pickupBudget - pickupSpent;
       context.definingSkill = prof ? { name: this.kit.definingSkill.name, stat: STATS[this.kit.definingSkill.stat]?.abbr, value: s.defining,
-        minOff: s.defining <= 1, maxOff: !this.#canRaise("defining") } : null;
-      context.profSkillRows = profKeys.map(k => ({
-        key: k, label: SKILLS[k].label, stat: STATS[SKILLS[k].stat].abbr, difficult: this.hardAtCreation(k),
-        value: s.profSkills[k] ?? 0, bonus: bonuses[k] ?? 0, final: finalSkills[k], native: k === native,
-        minOff: (s.profSkills[k] ?? 0) <= 1, maxOff: !this.#canRaise(`profSkills.${k}`)
-      }));
-      context.pickupRows = Object.entries(SKILLS).filter(([k]) => !profKeys.includes(k)).map(([k, def]) => ({
-        key: k, label: def.label, stat: STATS[def.stat].abbr, difficult: this.hardAtCreation(k),
-        value: s.pickup[k] ?? 0, bonus: bonuses[k] ?? 0, final: finalSkills[k], native: k === native,
-        minOff: !(s.pickup[k] > 0), maxOff: !this.#canRaise(`pickup.${k}`)
-      }));
+        minOff: s.defining <= 1, maxOff: s.defining >= cap || profLeft < 1 } : null;
+      context.profSkillRows = profKeys.map(k => {
+        const v = s.profSkills[k] ?? 0;
+        return {
+          key: k, label: SKILLS[k].label, stat: STATS[SKILLS[k].stat].abbr, difficult: this.hardAtCreation(k),
+          value: v, bonus: bonuses[k] ?? 0, final: finalSkills[k], native: k === native,
+          minOff: v <= 1, maxOff: v >= cap || stepCost(k, v) > profLeft
+        };
+      });
+      context.pickupRows = Object.entries(SKILLS).filter(([k]) => !profKeys.includes(k)).map(([k, def]) => {
+        const v = s.pickup[k] ?? 0;
+        return {
+          key: k, label: def.label, statKey: def.stat, stat: STATS[def.stat].abbr, difficult: this.hardAtCreation(k),
+          value: v, bonus: bonuses[k] ?? 0, final: finalSkills[k], native: k === native,
+          search: `${def.label} ${STATS[def.stat].abbr} ${STATS[def.stat].label}`.toLowerCase().replace(/ё/g, "е"),
+          minOff: !(v > 0), maxOff: v >= cap || stepCost(k, v) > pickupLeft
+        };
+      });
+      const statSet = new Set(context.pickupRows.map(r => r.statKey));
+      context.skillStatFilters = [
+        { key: "", label: "Все", on: !this.#skillStat },
+        ...STAT_KEYS.filter(k => statSet.has(k)).map(k => ({ key: k, label: STATS[k].abbr, on: this.#skillStat === k })),
+        { key: "__used", label: "Вложенные", on: this.#skillStat === "__used" }
+      ];
+      context.skillQuery = this.#skillQuery;
       Object.assign(context, {
         profSpent, profBudget: CREATION.professionSkillPoints, profRemaining: CREATION.professionSkillPoints - profSpent,
         pickupBudget, pickupSpent, pickupRemaining: pickupBudget - pickupSpent, cap: CREATION.skillCapCreation,
@@ -548,8 +709,10 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
           const keys = [...new Set(g.items.map(i => i[key]).filter(Boolean))];
           return keys.length > 1 ? [{ key: "", label: "все", on: !f[key] }, ...keys.sort(compareRu).map(k => ({ key: k, label: labels?.[k] ?? k, on: f[key] === k }))] : null;
         };
+        const chosenItems = g.items.filter(i => s.magic.includes(i.uuid));
         return {
-          ...g, gi, chosen: g.items.filter(i => s.magic.includes(i.uuid)).length,
+          ...g, gi, chosen: chosenItems.length, chosenItems, full: !g.auto && chosenItems.length >= g.count,
+          onlyPicked: !!f.onlyPicked,
           items: g.items.map(i => ({ ...i, checked: g.auto || s.magic.includes(i.uuid) })),
           // Фильтр — когда выбирать есть из чего
           filter: !g.auto && g.items.length > 8 ? { q: f.q ?? "", books: facet("book"), branches: g.kind === "invocation" ? facet("branch", BRANCH_LABELS) : null,
@@ -562,19 +725,36 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       const kit = this.kit;
       context.gearOptions = kit.gearChoice.options.map(name => ({ name, checked: s.gear.includes(name) }));
       context.gearCount = kit.gearChoice.count;
+      context.gearDone = s.gear.length === kit.gearChoice.count;
       context.gearFixed = kit.gearFixed;
       context.gearCover = kit.cover?.name ?? "";
       context.lifeItems = lp.effects?.items ?? [];
       context.moneyBase = kit.startingMoney;
-      // Лавка: корзина — шаблоном, поиск товаров — без перерисовки (_onRender)
+      context.lifeCrowns = lp.effects?.crowns ?? 0;
+      // Лавка: индекс кэшируется, каталог и корзина обновляются на месте без перерисовки окна
       this.#shopItems = await this.#shopIndex();
+      // Дозаполним вес в старых черновиках корзины
+      for (const b of s.shop) {
+        if (b.weight === undefined) b.weight = this.#shopItems.find(x => x.uuid === b.uuid)?.weight ?? 0;
+      }
       const t = this.#shopTotals(lp);
-      context.shop = { ...t, over: t.left < 0, cats: Object.entries(SHOP_CATS).map(([key, label]) => ({ key, label })),
-        basket: s.shop.map(x => ({ ...x, sum: x.cost * x.qty })), query: this.#shopQuery, cat: this.#shopCat };
+      const counts = { "": this.#shopItems.length };
+      for (const x of this.#shopItems) counts[x.cat] = (counts[x.cat] ?? 0) + 1;
+      const pct = t.budget > 0 ? Math.min(100, Math.round((t.spent / t.budget) * 100)) : 0;
+      context.shop = {
+        ...t, over: t.left < 0, pct,
+        cats: [
+          { key: "", label: "Все", count: counts[""] ?? 0 },
+          ...Object.entries(SHOP_CATS).map(([key, label]) => ({ key, label, count: counts[key] ?? 0 }))
+        ],
+        basket: s.shop.map(x => ({ ...x, sum: x.cost * x.qty })),
+        query: this.#shopQuery, cat: this.#shopCat, sub: this.#shopSub,
+        afford: this.#shopAfford, sort: this.#shopSort
+      };
     }
 
     if (s.step === "summary") {
-      context.summary = this.#summary(lp);
+      context.summary = this.#summary(lp, validation);
     }
     return context;
   }
@@ -751,7 +931,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     const unset = k => s.statMode === "random" && s.assign[k] === undefined;
     const statsStep = STEPS.findIndex(x => x.id === "stats");
     return {
-      art: prof?.img || race?.img || "",
+      art: prof?.img || race?.img || (this.actor?.img && !this.actor.img.includes("mystery-man") ? this.actor.img : ""),
       name: s.name || "Без имени",
       line: race ? `${race.name} · ${prof?.name ?? "профессия не выбрана"}` : "раса не выбрана",
       sub: [s.gender, s.age ? `${s.age} ${plural(s.age, "год", "года", "лет")}` : ""].filter(Boolean).join(" · "),
@@ -761,24 +941,36 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     };
   }
 
-  #summary(lp) {
+  #summary(lp, validation = {}) {
     const s = this.wiz;
     const prof = this.profession;
     const final = this.#finalStats(lp);
     const skills = this.#finalSkills(lp);
-    const money = this.#shopTotals(lp).left;
+    const totals = this.#shopTotals(lp);
+    const money = totals.left;
     const magicChosen = this.#chosenMagic();
+    const moneyDetail = [
+      s.money ? `старт ${s.money.total}` : "",
+      lp.effects?.crowns ? `+ путь ${lp.effects.crowns}` : "",
+      totals.spent ? `− лавка ${totals.spent}` : ""
+    ].filter(Boolean).join(" ");
+    const pendingSteps = STEPS.filter(x => x.id !== "summary" && validation[x.id])
+      .map(x => ({ id: x.id, label: x.label, problem: validation[x.id] }));
+    const shopList = s.shop.map(x => ({ label: x.qty > 1 ? `${x.name} ×${x.qty}` : x.name, img: x.img, cost: x.cost * x.qty }));
+    const startGear = [...(this.kit?.gearFixed ?? []), ...s.gear, ...(lp.effects?.items ?? [])];
     return {
-      art: prof?.img || this.race?.img || "",
+      art: prof?.img || this.race?.img || (this.actor?.img && !this.actor.img.includes("mystery-man") ? this.actor.img : ""),
       line: [this.race?.name, prof?.name, s.gender, s.age ? `${s.age} ${plural(s.age, "год", "года", "лет")}` : "",
         HOMELANDS[s.homeland]?.label].filter(Boolean).join(" · "),
       derived: this.#derivedPreview(final, lp),
       skillList: Object.entries(skills).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || compareRu(SKILLS[a[0]].label, SKILLS[b[0]].label))
         .map(([k, v]) => ({ n: SKILLS[k].label, v })),
       magicList: magicChosen.map(i => ({ n: i.name, img: i.img })),
-      gearList: [...(this.kit?.gearFixed ?? []), ...s.gear, ...(lp.effects?.items ?? []), ...s.shop.map(x => x.qty > 1 ? `${x.name} ×${x.qty}` : x.name)],
+      gearList: startGear,
+      shopList,
       definingName: this.kit?.definingSkill.name ?? "", definingValue: prof ? s.defining + (lp.effects?.definingBonus ?? 0) : 0,
-      moneyRoll: s.money ? `${this.kit?.startingMoney ?? 0} × ${s.money.sum}` : "",
+      moneyDetail,
+      pendingSteps,
       name: s.name, race: this.race?.name, profession: this.cover ? `${prof.name} (Легенда: ${this.cover.name})`
         : this.kit?.variant ? `${prof.name} (${this.variants?.options.find(o => o.key === s.variant)?.label})` : prof?.name, age: s.age, gender: s.gender,
       homeland: HOMELANDS[s.homeland]?.label ?? "—",
@@ -786,18 +978,70 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       skills: Object.entries(skills).filter(([, v]) => v > 0).map(([k, v]) => `${SKILLS[k].label} ${v}`).join(", "),
       defining: prof ? `${this.kit.definingSkill.name} ${s.defining + (lp.effects?.definingBonus ?? 0)}` : "",
       money,
-      gear: [...(this.kit?.gearFixed ?? []), ...s.gear, ...(lp.effects?.items ?? [])].join(", "),
+      gear: startGear.join(", "),
       magic: this.#chosenMagic().map(i => i.name).join(", "),
-      effects: this.#effectsSummary(lp.effects)
+      // Предметы жизненного пути уже показаны в startGear — не дублируем их здесь
+      effects: this.#effectsSummary(lp.effects).filter(line => !line.startsWith("предмет: "))
     };
   }
 
-  /* ------------------------------ Ввод ------------------------------ */
+  /* ------------------------------ Ввод и клиентские фильтры ------------------------------ */
 
-  /** Фильтр шага «Магия» по группам: { q, book, branch, element } — переживает перерисовку. */
+  #raceQuery = "";
+  #profQuery = "";
+  #profFilter = "";
+  #skillQuery = "";
+  #skillStat = "";
+
+  /** Фильтр шага «Магия» по группам: { q, book, branch, element, onlyPicked } — переживает перерисовку. */
   #magicFilter = {};
 
-  /** Показать в группе только подходящее под фильтр; отмеченное видно всегда. */
+  #applyRaceFilter() {
+    const q = this.#raceQuery.trim().toLowerCase().replace(/ё/g, "е");
+    let shown = 0;
+    for (const el of this.element.querySelectorAll(".card-grid.races .pick-card")) {
+      const on = !q || (el.dataset.search ?? "").includes(q);
+      el.hidden = !on;
+      if (on) shown++;
+    }
+    const none = this.element.querySelector("[data-race-none]");
+    if (none) none.hidden = shown > 0;
+  }
+
+  #applyProfFilter() {
+    const q = this.#profQuery.trim().toLowerCase().replace(/ё/g, "е");
+    const mode = this.#profFilter;
+    let shown = 0;
+    for (const el of this.element.querySelectorAll(".card-grid.profs .pick-card")) {
+      const okQ = !q || (el.dataset.search ?? "").includes(q);
+      const okM = !mode
+        || (mode === "allowed" && el.dataset.allowed === "1")
+        || (mode === "magic" && el.dataset.magic === "1")
+        || (mode === "nomagic" && el.dataset.magic !== "1");
+      const on = okQ && okM;
+      el.hidden = !on;
+      if (on) shown++;
+    }
+    const none = this.element.querySelector("[data-prof-none]");
+    if (none) none.hidden = shown > 0;
+  }
+
+  #applySkillFilter() {
+    const q = this.#skillQuery.trim().toLowerCase().replace(/ё/g, "е");
+    const st = this.#skillStat;
+    let shown = 0;
+    for (const el of this.element.querySelectorAll("[data-pickup-row]")) {
+      const okQ = !q || (el.dataset.search ?? "").includes(q);
+      const okS = !st || (st === "__used" ? el.dataset.used === "1" : el.dataset.stat === st);
+      const on = okQ && okS;
+      el.hidden = !on;
+      if (on) shown++;
+    }
+    const none = this.element.querySelector("[data-skill-none]");
+    if (none) none.hidden = shown > 0;
+  }
+
+  /** Показать в группе только подходящее под фильтр; отмеченное видно всегда (или только отмеченное). */
   #applyMagicFilter(panel) {
     const gi = panel.dataset.magicGroup;
     const f = this.#magicFilter[gi] ?? {};
@@ -805,8 +1049,9 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     let shown = 0;
     for (const el of panel.querySelectorAll(".magic-pick")) {
       const d = el.dataset;
+      const checked = !!el.querySelector("input")?.checked;
       const fit = (!q || d.name.includes(q)) && (!f.book || d.book === f.book) && (!f.branch || d.branch === f.branch) && (!f.element || d.element === f.element);
-      const on = fit || el.querySelector("input")?.checked;
+      const on = f.onlyPicked ? (checked && fit) : (fit || checked);
       el.hidden = !on;
       if (on) shown++;
     }
@@ -817,6 +1062,42 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
   _onRender(context, options) {
     super._onRender(context, options);
     const s = this.wiz;
+    if (!this.#beforeUnload) {
+      this.#beforeUnload = () => { if (!this.#draftApplied && this.#hasDraft) this.#saveDraftLocal(); };
+      globalThis.addEventListener?.("beforeunload", this.#beforeUnload);
+    }
+
+    // Шаг «Раса»: живой поиск
+    const raceFind = this.element.querySelector("[data-race-find]");
+    if (raceFind) {
+      raceFind.addEventListener("input", () => { this.#raceQuery = raceFind.value; this.#applyRaceFilter(); });
+      this.#applyRaceFilter();
+    }
+
+    // Шаг «Профессия»: живой поиск и фильтры
+    const profFind = this.element.querySelector("[data-prof-find]");
+    if (profFind) {
+      profFind.addEventListener("input", () => { this.#profQuery = profFind.value; this.#applyProfFilter(); });
+      for (const chip of this.element.querySelectorAll("[data-pf]")) chip.addEventListener("click", () => {
+        this.#profFilter = chip.dataset.pf;
+        for (const c of this.element.querySelectorAll("[data-pf]")) c.classList.toggle("on", c === chip);
+        this.#applyProfFilter();
+      });
+      this.#applyProfFilter();
+    }
+
+    // Шаг «Навыки»: поиск и фильтр по параметрам для освоенных навыков
+    const skillFind = this.element.querySelector("[data-skill-find]");
+    if (skillFind) {
+      skillFind.addEventListener("input", () => { this.#skillQuery = skillFind.value; this.#applySkillFilter(); });
+      for (const chip of this.element.querySelectorAll("[data-sf]")) chip.addEventListener("click", () => {
+        this.#skillStat = chip.dataset.sf;
+        for (const c of this.element.querySelectorAll("[data-sf]")) c.classList.toggle("on", c === chip);
+        this.#applySkillFilter();
+      });
+      this.#applySkillFilter();
+    }
+
     // Шаг «Магия»: поиск и плашки фильтра — без перерисовки окна (фокус остаётся в поле)
     for (const panel of this.element.querySelectorAll("[data-magic-group]")) {
       const gi = panel.dataset.magicGroup;
@@ -828,34 +1109,72 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
         for (const c of panel.querySelectorAll(`[data-mf="${chip.dataset.mf}"]`)) c.classList.toggle("on", c === chip);
         this.#applyMagicFilter(panel);
       });
+      const onlyBtn = panel.querySelector("[data-mf-picked]");
+      onlyBtn?.addEventListener("click", () => {
+        const f = (this.#magicFilter[gi] ??= {});
+        f.onlyPicked = !f.onlyPicked;
+        onlyBtn.classList.toggle("on", f.onlyPicked);
+        this.#applyMagicFilter(panel);
+      });
       this.#applyMagicFilter(panel);
     }
-    // Лавка: поиск и разделы фильтруют товары без перерисовки окна (фокус остаётся в поле)
+
+    // Лавка: поиск, категории, подкатегории, «По карману», сортировка — всё на месте без перерисовки окна
     const shopSearch = this.element.querySelector("[data-shop-search]");
     if (shopSearch) {
-      shopSearch.addEventListener("input", () => { this.#shopQuery = shopSearch.value; this.#renderShopResults(); });
+      shopSearch.addEventListener("input", () => {
+        this.#shopQuery = shopSearch.value;
+        this.#shopLimit = SHOP_PAGE;
+        this.#renderShopResults();
+      });
+      const clearBtn = this.element.querySelector("[data-shop-clear-q]");
+      clearBtn?.addEventListener("click", () => {
+        this.#shopQuery = "";
+        shopSearch.value = "";
+        this.#shopLimit = SHOP_PAGE;
+        this.#renderShopResults();
+        shopSearch.focus();
+      });
       for (const el of this.element.querySelectorAll("[data-shop-cat]")) {
         el.addEventListener("click", () => {
-          this.#shopCat = this.#shopCat === el.dataset.shopCat ? "" : el.dataset.shopCat;
+          const next = el.dataset.shopCat ?? "";
+          this.#shopCat = this.#shopCat === next && next !== "" ? "" : next;
+          this.#shopSub = "";
+          this.#shopLimit = SHOP_PAGE;
           for (const c of this.element.querySelectorAll("[data-shop-cat]")) c.classList.toggle("on", c.dataset.shopCat === this.#shopCat);
+          this.#renderShopSubcats();
           this.#renderShopResults();
         });
       }
+      const affordBtn = this.element.querySelector("[data-shop-afford]");
+      affordBtn?.addEventListener("click", () => {
+        this.#shopAfford = !this.#shopAfford;
+        affordBtn.classList.toggle("on", this.#shopAfford);
+        this.#shopLimit = SHOP_PAGE;
+        this.#renderShopResults();
+      });
+      const sortSel = this.element.querySelector("[data-shop-sort]");
+      sortSel?.addEventListener("change", () => {
+        this.#shopSort = sortSel.value;
+        this.#renderShopResults();
+      });
+      this.#renderShopSubcats();
       this.#renderShopResults();
     }
+
     for (const el of this.element.querySelectorAll("[data-field]")) {
       el.addEventListener("change", event => {
         const field = el.dataset.field;
         const value = el.type === "checkbox" ? el.checked : el.type === "number" ? Number(el.value) : el.value;
         this.#setField(field, value, el);
-        this.render();
+        this.#saveAndRender();
       });
     }
     // Поведение ведьмака в десятилетии
     for (const el of this.element.querySelectorAll("select[data-lp-risk]")) {
       el.addEventListener("change", () => {
         setDecadeRisk(s.rolls, el.dataset.lpRisk, el.value);
-        this.render();
+        this.#saveAndRender();
       });
     }
     // Своё значение броска из списка — и следующего, не бросая
@@ -866,9 +1185,14 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
         const mod = Number(el.dataset.mod) || 0;
         this.#clearDependents(path);
         s.rolls[path] = Number(el.value) - mod;
-        this.render();
+        this.#saveAndRender();
       });
     }
+  }
+
+  #saveAndRender() {
+    this.#scheduleDraftSave();
+    this.render();
   }
 
   #setField(field, value, el) {
@@ -992,7 +1316,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static #onStep(event, target) {
     this.wiz.step = target.dataset.step;
-    this.render();
+    this.#saveAndRender();
   }
 
   static #onNext() {
@@ -1000,7 +1324,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     let next = STEPS[Math.min(STEPS.length - 1, i + 1)].id;
     if (next === "magic" && !this.#magicGroups().length) next = "gear";
     this.wiz.step = next;
-    this.render();
+    this.#saveAndRender();
   }
 
   static #onPrev() {
@@ -1008,7 +1332,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     let prev = STEPS[Math.max(0, i - 1)].id;
     if (prev === "magic" && !this.#magicGroups().length) prev = "skills";
     this.wiz.step = prev;
-    this.render();
+    this.#saveAndRender();
   }
 
   static #onPickRace(event, target) {
@@ -1036,13 +1360,13 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     // Родной язык и родина сменились: выбор навыка, которого теперь нет в списке, не должен остаться и считаться
     this.#pruneChoices();
-    this.render();
+    this.#saveAndRender();
   }
 
   static #onPickProfession(event, target) {
     if (target.classList.contains("disabled")) return;
     this.#setProfession(target.dataset.uuid);
-    this.render();
+    this.#saveAndRender();
   }
 
   /** Бросок родины (стр. 25): регион людей — чёт/нечет, затем d10 по королевствам. */
@@ -1065,14 +1389,15 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     s.language = "";
     this.#pruneChoices();
-    this.render();
+    this.#saveAndRender();
   }
 
   /** Переброс строки: она бросается заново (в чат), зависящие от неё — следующими шагами. */
   static async #onReroll(event, target) {
+    if (this.#lifepathBusy) return;
     this.#clearDependents(target.dataset.path);
     await this.#lifepathStep();
-    this.render();
+    this.#saveAndRender();
   }
 
   /** Весь путь заново: первый бросок сразу, остальные — по шагу. Поведение ведьмака сохраняется. */
@@ -1082,12 +1407,12 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     const risks = Object.fromEntries(Object.entries(this.wiz.rolls).filter(([k]) => k.endsWith(".risk")));
     this.wiz.rolls = risks;
     await this.#lifepathStep();
-    this.render();
+    this.#saveAndRender();
   }
 
   static async #onLifepathStep() {
     await this.#lifepathStep();
-    this.render();
+    this.#saveAndRender();
   }
 
   /** Бросить раздел: броски карточки по одному — каждый в чат и сразу на экран. */
@@ -1097,25 +1422,31 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     try {
       await rollLifepathSection(this.wiz.rolls, this.#lifepathOpts, async res => {
         await postLifepathRolls(this.actor, res.rows, { roll: res.roll, name: this.wiz.name });
-        this.render();
+        this.#saveAndRender();
       });
     } finally {
       this.#lifepathBusy = false;
     }
-    this.render();
+    this.#saveAndRender();
   }
 
   /** Своё описание события: окно с текстом книги и полем для своего. */
   static async #onLifepathNote(event, target) {
     const entry = findEntry(this.#lifepath(), target.dataset.path);
-    if (entry && await editLifepathNote(entry, this.wiz.notes)) this.render();
+    if (entry && await editLifepathNote(entry, this.wiz.notes)) this.#saveAndRender();
   }
 
   /** Добросить остаток пути разом — все броски одной карточкой в чат. */
   static async #onLifepathRest() {
-    const res = rollLifepathRest(this.wiz.rolls, this.#lifepathOpts);
-    await postLifepathRolls(this.actor, res.rows, { name: this.wiz.name });
-    this.render();
+    if (this.#lifepathBusy) return;
+    this.#lifepathBusy = true;
+    try {
+      const res = rollLifepathRest(this.wiz.rolls, this.#lifepathOpts);
+      await postLifepathRolls(this.actor, res.rows, { name: this.wiz.name });
+    } finally {
+      this.#lifepathBusy = false;
+    }
+    this.#saveAndRender();
   }
 
   /** Девять бросков d10, 1 и 2 перебрасываются (стр. 47). */
@@ -1129,13 +1460,18 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     pool.sort((a, b) => b - a);
     this.wiz.pool = pool;
     this.wiz.assign = {};
-    this.render();
+    this.#saveAndRender();
   }
 
-  /** Переключатель кнопками (способ параметров, уровень игры): поле и значение — в data-field / data-value. */
+  static #onResetStats() {
+    for (const k of STAT_KEYS) this.wiz.stats[k] = 5;
+    this.#saveAndRender();
+  }
+
+  /** Переключатель кнопками (способ параметров, уровень игры, регион, родина, язык): поле и значение — в data-field / data-value. */
   static #onSetField(event, target) {
     this.#setField(target.dataset.field, target.dataset.value, target);
-    this.render();
+    this.#saveAndRender();
   }
 
   /** Ступенька «− / +» у числа: параметр, навык профессии, освоенный или определяющий навык. */
@@ -1180,36 +1516,189 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     const current = field === "defining" ? s.defining
       : group === "stats" ? s.stats[key] : group === "profSkills" ? s.profSkills[key] ?? 0 : group === "pickup" ? s.pickup[key] ?? 0 : 0;
     this.#setField(field, current + Number(target.dataset.step), target);
-    this.render();
+    this.#saveAndRender();
   }
 
-  /** Лавка: поиск и раздел помнятся окном, товары — списком без перерисовки. */
+  /** Лавка: поиск, раздел, подраздел, «По карману», сортировка — всё на месте без перерисовки окна. */
   #shopItems = [];
   #shopQuery = "";
   #shopCat = "";
+  #shopSub = "";
+  #shopAfford = false;
+  #shopSort = "name";
+  #shopLimit = SHOP_PAGE;
 
-  #renderShopResults() {
-    const box = this.element.querySelector("[data-shop-results]");
+  #renderShopSubcats() {
+    const box = this.element?.querySelector("[data-shop-subcats]");
     if (!box) return;
-    const q = this.#shopQuery.trim().toLowerCase().replace(/ё/g, "е");
-    const left = this.#shopTotals(this.#lifepath()).left;
-    const hits = this.#shopItems.filter(x => (!this.#shopCat || x.cat === this.#shopCat)
-      && (!q || x.name.toLowerCase().replace(/ё/g, "е").includes(q))).slice(0, 60);
+    if (!this.#shopCat) { box.innerHTML = ""; box.hidden = true; return; }
+    const map = new Map();
+    for (const x of this.#shopItems) {
+      if (x.cat !== this.#shopCat || !x.sub) continue;
+      const rec = map.get(x.sub) ?? { sub: x.sub, label: x.subLabel, count: 0 };
+      rec.count += 1;
+      map.set(x.sub, rec);
+    }
+    const list = [...map.values()].sort((a, b) => compareRu(a.label, b.label));
+    if (list.length <= 1) { box.innerHTML = ""; box.hidden = true; return; }
     const esc = v => foundry.utils.escapeHTML(String(v ?? ""));
-    box.innerHTML = hits.length ? hits.map(x => `<button type="button" class="shop-item${x.cost > left ? " dear" : ""}" data-action="shopAdd" data-uuid="${esc(x.uuid)}"
-        data-tooltip="${esc(x.name)} — ${x.cost} крон${x.cost > left ? " (не хватает крон)" : ""}">
-        <img src="${esc(x.img)}" alt=""><span class="nm">${esc(x.name)}</span><b>${x.cost}</b></button>`).join("")
-      : `<p class="hint">${q ? "Ничего не нашлось." : "Начните вводить название."}</p>`;
+    box.hidden = false;
+    box.innerHTML = `<button type="button" class="shop-sub${!this.#shopSub ? " on" : ""}" data-shop-sub="">Все</button>`
+      + list.map(s => `<button type="button" class="shop-sub${this.#shopSub === s.sub ? " on" : ""}" data-shop-sub="${esc(s.sub)}">${esc(s.label)} <em>${s.count}</em></button>`).join("");
+    for (const btn of box.querySelectorAll("[data-shop-sub]")) {
+      btn.addEventListener("click", () => {
+        this.#shopSub = btn.dataset.shopSub ?? "";
+        this.#shopLimit = SHOP_PAGE;
+        for (const b of box.querySelectorAll("[data-shop-sub]")) b.classList.toggle("on", b === btn);
+        this.#renderShopResults();
+      });
+    }
+  }
+
+  #filteredShopItems(left) {
+    const q = this.#shopQuery.trim().toLowerCase().replace(/ё/g, "е");
+    const terms = q ? q.split(/\s+/).filter(Boolean) : [];
+    const list = this.#shopItems.filter(x => {
+      if (this.#shopCat && x.cat !== this.#shopCat) return false;
+      if (this.#shopSub && x.sub !== this.#shopSub) return false;
+      if (this.#shopAfford && x.cost > left) return false;
+      if (terms.length && !terms.every(t => x.search.includes(t))) return false;
+      return true;
+    });
+    if (this.#shopSort === "cheap") list.sort((a, b) => a.cost - b.cost || compareRu(a.name, b.name));
+    else if (this.#shopSort === "dear") list.sort((a, b) => b.cost - a.cost || compareRu(a.name, b.name));
+    else list.sort((a, b) => compareRu(a.name, b.name));
+    return list;
+  }
+
+  #renderShopResults({ keepScroll = false } = {}) {
+    const box = this.element?.querySelector("[data-shop-results]");
+    if (!box) return;
+    const prevScroll = keepScroll ? box.scrollTop : 0;
+    const left = this.#shopTotals(this.#lifepath()).left;
+    const all = this.#filteredShopItems(left);
+    const hits = all.slice(0, this.#shopLimit);
+    const more = all.length - hits.length;
+    const inCart = new Map(this.wiz.shop.map(x => [x.uuid, x.qty]));
+    const esc = v => foundry.utils.escapeHTML(String(v ?? ""));
+
+    const countEl = this.element?.querySelector("[data-shop-found]");
+    if (countEl) countEl.textContent = `Найдено: ${all.length}`;
+    const clearQ = this.element?.querySelector("[data-shop-clear-q]");
+    if (clearQ) clearQ.hidden = !this.#shopQuery;
+
+    if (!hits.length) {
+      box.innerHTML = `<p class="hint shop-empty">${this.#shopAfford && left <= 0
+        ? "Кроны закончились — снимите фильтр «По карману» или уберите лишнее из корзины."
+        : "Ничего не нашлось — измените запрос или фильтр."}</p>`;
+      return;
+    }
+
+    box.innerHTML = hits.map(x => {
+      const qty = inCart.get(x.uuid) ?? 0;
+      const dear = x.cost > left;
+      const tip = [
+        `${x.name} — ${x.cost} крон${dear ? " (не хватает крон)" : ""}`,
+        x.meta,
+        x.avail ? `Доступность: ${x.avail}` : "",
+        x.desc
+      ].filter(Boolean).join("\n");
+      return `<div class="shop-row${dear ? " dear" : ""}${qty ? " in-cart" : ""}">
+        <button type="button" class="shop-item" data-action="shopAdd" data-uuid="${esc(x.uuid)}" data-tooltip="${esc(tip)}">
+          <img src="${esc(x.img)}" alt="" loading="lazy">
+          <span class="shop-info">
+            <span class="nm">${esc(x.name)}</span>
+            ${x.meta ? `<span class="shop-meta">${esc(x.meta)}</span>` : ""}
+          </span>
+          ${qty ? `<span class="shop-badge" title="Уже в корзине">×${qty}</span>` : ""}
+          <b class="shop-price">${x.cost}</b>
+        </button>
+        ${x.stackable ? `<button type="button" class="shop-act x5" data-action="shopAdd" data-uuid="${esc(x.uuid)}" data-step="5" data-tooltip="Добавить сразу 5 шт. (${x.cost * 5} кр.)">+5</button>` : ""}
+        <button type="button" class="shop-act eye" data-action="inspectItem" data-uuid="${esc(x.uuid)}" data-tooltip="Открыть карточку предмета"><i class="fa-solid fa-eye"></i></button>
+      </div>`;
+    }).join("") + (more > 0 ? `<button type="button" class="shop-more" data-action="shopMore">Показать ещё (осталось ${more})</button>` : "");
+
+    if (keepScroll) box.scrollTop = prevScroll;
+  }
+
+  /** Обновить корзину, бюджет, вес, подвал и каталог на месте — без полной перерисовки и без сброса прокрутки. */
+  #updateShopUi() {
+    this.#scheduleDraftSave();
+    const lp = this.#lifepath();
+    const t = this.#shopTotals(lp);
+    const over = t.left < 0;
+    const pct = t.budget > 0 ? Math.min(100, Math.round((t.spent / t.budget) * 100)) : 0;
+    const esc = v => foundry.utils.escapeHTML(String(v ?? ""));
+
+    const bud = this.element?.querySelector("[data-shop-budget]");
+    if (bud) {
+      bud.classList.toggle("off", over);
+      bud.innerHTML = `осталось <b>${t.left}</b> из ${t.budget} крон`;
+    }
+    const bar = this.element?.querySelector("[data-shop-bar]");
+    if (bar) {
+      bar.style.width = `${pct}%`;
+      bar.classList.toggle("over", over);
+    }
+    const wt = this.element?.querySelector("[data-shop-weight]");
+    if (wt) {
+      wt.classList.toggle("off", t.maxWeight > 0 && t.weight > t.maxWeight);
+      wt.innerHTML = `Вес покупок: <b>${t.weight}</b> / ${t.maxWeight} кг`;
+    }
+    const bHead = this.element?.querySelector("[data-shop-basket-head]");
+    if (bHead) {
+      bHead.innerHTML = `<span class="cap">Корзина${t.count ? ` · ${t.count} шт. · ${t.spent} кр.` : ""}</span>`
+        + (this.wiz.shop.length ? `<button type="button" class="shop-clear" data-action="shopClear" data-tooltip="Убрать всё из корзины">Очистить</button>` : "");
+    }
+    const bList = this.element?.querySelector("[data-shop-basket]");
+    if (bList) {
+      bList.innerHTML = this.wiz.shop.length ? this.wiz.shop.map(x => `<div class="shop-line">
+        <img src="${esc(x.img)}" alt="">
+        <a class="nm" data-action="inspectItem" data-uuid="${esc(x.uuid)}" data-tooltip="Открыть карточку">${esc(x.name)}</a>
+        <span class="qty">
+          <a class="mini" data-action="shopQty" data-uuid="${esc(x.uuid)}" data-step="-1" aria-label="Меньше"><i class="fa-solid fa-minus"></i></a>
+          <b>${x.qty}</b>
+          <a class="mini" data-action="shopQty" data-uuid="${esc(x.uuid)}" data-step="1" aria-label="Больше"><i class="fa-solid fa-plus"></i></a>
+        </span>
+        <span class="sum">${x.cost * x.qty}</span>
+        <a class="mini del" data-action="shopRemove" data-uuid="${esc(x.uuid)}" data-tooltip="Убрать из корзины"><i class="fa-solid fa-trash"></i></a>
+      </div>`).join("") : `<div class="shop-basket-empty"><i class="fa-solid fa-bag-shopping"></i><p>Корзина пуста.<br>Нажмите на товар слева, чтобы добавить его, или на <i class="fa-solid fa-eye"></i> для просмотра карточки.</p></div>`;
+    }
+
+    // Обновить подвал и вешку шага «Снаряжение» без полной перерисовки
+    const validation = this.#validate(lp);
+    const problem = validation.gear;
+    const footer = this.element?.querySelector(".wizard-footer");
+    const statusEl = footer?.firstElementChild;
+    if (statusEl) {
+      if (problem) {
+        statusEl.className = "problem";
+        statusEl.textContent = problem;
+      } else {
+        statusEl.className = "ok";
+        statusEl.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9"/></svg>Шаг заполнен`;
+      }
+    }
+    const wp = this.element?.querySelector('.wp[data-step="gear"]');
+    if (wp) {
+      wp.classList.toggle("problem", !!problem);
+      wp.classList.toggle("done", !problem);
+      const note = wp.querySelector(".wp-note");
+      if (note) note.textContent = problem ?? "готово";
+    }
+
+    this.#renderShopResults({ keepScroll: true });
   }
 
   static #onShopAdd(event, target) {
     const item = this.#shopItems.find(x => x.uuid === target.dataset.uuid);
     if (!item) return;
+    const add = Math.max(1, Number(target.dataset.step) || 1);
     const s = this.wiz;
     const have = s.shop.find(x => x.uuid === item.uuid);
-    if (have) have.qty += 1;
-    else s.shop.push({ uuid: item.uuid, name: item.name, img: item.img, type: item.type, cost: item.cost, qty: 1 });
-    this.render();
+    if (have) have.qty += add;
+    else s.shop.push({ uuid: item.uuid, name: item.name, img: item.img, type: item.type, cost: item.cost, weight: item.weight, qty: add });
+    this.#updateShopUi();
   }
 
   static #onShopQty(event, target) {
@@ -1218,6 +1707,49 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!have) return;
     have.qty += Number(target.dataset.step) || 0;
     if (have.qty <= 0) s.shop = s.shop.filter(x => x !== have);
+    this.#updateShopUi();
+  }
+
+  static #onShopRemove(event, target) {
+    const uuid = target.dataset.uuid;
+    this.wiz.shop = this.wiz.shop.filter(x => x.uuid !== uuid);
+    this.#updateShopUi();
+  }
+
+  static #onShopClear() {
+    if (!this.wiz.shop.length) return;
+    this.wiz.shop = [];
+    this.#updateShopUi();
+  }
+
+  static #onShopMore() {
+    this.#shopLimit += SHOP_PAGE;
+    this.#renderShopResults({ keepScroll: true });
+  }
+
+  static async #onInspectItem(event, target) {
+    event?.stopPropagation?.();
+    const doc = await fromUuid(target.dataset.uuid);
+    doc?.sheet?.render(true);
+  }
+
+  static #onUnpickMagic(event, target) {
+    const uuid = target.dataset.uuid;
+    this.wiz.magic = this.wiz.magic.filter(u => u !== uuid);
+    this.#saveAndRender();
+  }
+
+  static async #onResetDraft() {
+    const ok = await DialogV2.confirm({
+      window: { title: "Сбросить черновик" },
+      content: "<p>Очистить сохранённый прогресс мастера и начать создание персонажа заново?</p>"
+    });
+    if (!ok) return;
+    await this.#clearDraft();
+    this.wiz = this.#defaultWiz();
+    this.#raceQuery = ""; this.#profQuery = ""; this.#profFilter = "";
+    this.#skillQuery = ""; this.#skillStat = ""; this.#magicFilter = {};
+    this.#shopQuery = ""; this.#shopCat = ""; this.#shopSub = ""; this.#shopAfford = false;
     this.render();
   }
 
@@ -1226,7 +1758,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!prof) return;
     const roll = await new Roll("2d6").evaluate();
     this.wiz.money = { dice: roll.dice[0].results.map(r => r.result), sum: roll.total, total: roll.total * this.kit.startingMoney };
-    this.render();
+    this.#saveAndRender();
   }
 
   /** Персонаж создаётся: второй щелчок по «Создать» не создаёт его дважды (две расы, двойное снаряжение). */
@@ -1270,6 +1802,8 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       });
     }
     await applyCharacter(this, lp, { clearBio });
+    this.#draftApplied = true;
+    await this.#clearDraft();
     ui.notifications.info(`Персонаж «${this.wiz.name}» создан.`);
     this.close();
     actor.sheet.render(true);
@@ -1367,22 +1901,40 @@ export async function itemsForLabel(label) {
   return out;
 }
 
+const PHYSICAL_TYPES = new Set(["weapon", "armor", "gear", "alchemical", "component", "enhancement"]);
+let physicalPackCache = null;
+
+/** Карта физических предметов компендиумов по нормированному имени (строится один раз за сессию). */
+async function physicalPackIndex() {
+  if (physicalPackCache) return physicalPackCache;
+  const map = new Map();
+  for (const pack of game.packs.filter(p => p.documentName === "Item")) {
+    const index = await pack.getIndex({ fields: ["type"] });
+    for (const e of index) {
+      if (!PHYSICAL_TYPES.has(e.type)) continue;
+      const key = normName(e.name);
+      if (!map.has(key)) map.set(key, { pack, id: e._id });
+    }
+  }
+  physicalPackCache = map;
+  return map;
+}
+
 /** Предмет по имени из компендиумов или мира; strict — null вместо простого предмета-заглушки. */
 async function itemByName(name, qty = 1, { strict = false } = {}) {
   const lower = normName(name);
-  const physical = ["weapon", "armor", "gear", "alchemical", "component", "enhancement"];
-  for (const pack of game.packs.filter(p => p.documentName === "Item")) {
-    const index = await pack.getIndex({ fields: ["type"] });
-    const e = index.find(i => normName(i.name) === lower && physical.includes(i.type));
-    if (e) {
-      const data = (await pack.getDocument(e._id)).toObject();
+  const hit = (await physicalPackIndex()).get(lower);
+  if (hit) {
+    const doc = await hit.pack.getDocument(hit.id);
+    if (doc) {
+      const data = doc.toObject();
       delete data._id;
       // У боеприпасов в компендиуме пачка по 10 — берём ровно нужное число штук
       if (qty > 1 || data.system.category === "ammo") data.system.quantity = qty;
       return data;
     }
   }
-  const world = game.items.find(i => normName(i.name) === lower && physical.includes(i.type));
+  const world = game.items.find(i => normName(i.name) === lower && PHYSICAL_TYPES.has(i.type));
   if (world) {
     const data = world.toObject();
     delete data._id;
@@ -1427,8 +1979,71 @@ function replaceWarning(actor) {
 const GENERATED_BIO = /^<h3>(Семья|Школа и испытания)(<\/h3>| — )/;
 
 /** Лавка мастера: какие типы предметов продаются и под каким разделом. */
+const SHOP_PAGE = 120;
 const SHOP_CATS = { weapon: "Оружие", armor: "Броня", gear: "Снаряжение", alchemical: "Алхимия", component: "Компоненты", enhancement: "Усиления" };
 const SHOP_TYPES = { weapon: "weapon", armor: "armor", gear: "gear", alchemical: "alchemical", component: "component", enhancement: "enhancement" };
+
+const ARMOR_SUBS = { head: "Голова", torso: "Туловище", legs: "Ноги", shield: "Щиты", other: "Прочее" };
+
+/** Подкатегория и краткая строка характеристик товара для лавки мастера. */
+function describeShopItem(type, sys, weight) {
+  const parts = [];
+  let sub = "";
+  let subLabel = "";
+  if (type === "weapon") {
+    sub = sys.category || "other";
+    subLabel = WEAPON_CATEGORIES[sub] ?? "Оружие";
+    parts.push(subLabel);
+    if (sys.damage) parts.push(`Урон ${sys.damage}${sys.silverDamage ? ` / сер. ${sys.silverDamage}` : ""}`);
+    if (sys.accuracy) parts.push(`Точн ${sys.accuracy > 0 ? "+" : ""}${sys.accuracy}`);
+    if (sys.hands) parts.push(`${sys.hands}р`);
+    if (sys.range) parts.push(sys.range);
+  } else if (type === "armor") {
+    const sp = sys.sp ?? {};
+    const vals = Object.entries(sp).filter(([, v]) => Number(v?.max) > 0);
+    if (sys.isShield) {
+      sub = "shield";
+      subLabel = ARMOR_SUBS.shield;
+      parts.push(subLabel);
+      const rel = Number(sys.reliability?.max) || 0;
+      if (rel) parts.push(`Над ${rel}`);
+    } else {
+      const locs = vals.map(([k]) => k);
+      sub = locs.includes("torso") ? "torso" : locs.includes("head") ? "head" : (locs.includes("rightLeg") || locs.includes("leftLeg")) ? "legs" : "other";
+      subLabel = ARMOR_SUBS[sub];
+      const maxSp = vals.length ? Math.max(...vals.map(([, v]) => Number(v.max) || 0)) : 0;
+      const wc = ARMOR_WEIGHT_CLASS[sys.weightClass] ?? "";
+      if (wc) parts.push(`${wc} · ${subLabel.toLowerCase()}`);
+      else parts.push(subLabel);
+      if (maxSp) parts.push(`ПБ ${maxSp}`);
+    }
+    if (Number(sys.encumbrance) > 0) parts.push(`Сков ${sys.encumbrance}`);
+  } else if (type === "alchemical") {
+    sub = sys.kind || "preparation";
+    subLabel = ALCHEMY_KINDS[sub] ?? "Алхимия";
+    parts.push(subLabel);
+    if (Number(sys.toxicity) > 0) parts.push(`Токс ${sys.toxicity}%`);
+    if (sys.effect) parts.push(plainText(sys.effect).slice(0, 56));
+  } else if (type === "gear") {
+    sub = sys.category || "general";
+    subLabel = GEAR_CATEGORIES[sub] ?? "Снаряжение";
+    parts.push(subLabel);
+    if (Number(sys.focus) > 0) parts.push(`Фокус ${sys.focus}`);
+    else if (sys.effect) parts.push(plainText(sys.effect).slice(0, 56));
+  } else if (type === "component") {
+    sub = sys.group || "materials";
+    subLabel = COMPONENT_GROUPS[sub] ?? "Компоненты";
+    parts.push(subLabel);
+  } else if (type === "enhancement") {
+    sub = sys.kind || "armor";
+    subLabel = ENHANCEMENT_KINDS[sub] ?? "Усиление";
+    parts.push(subLabel);
+    if (Number(sys.sp) > 0) parts.push(`+${sys.sp} ПБ`);
+    else if (sys.effect) parts.push(plainText(sys.effect).slice(0, 56));
+  }
+  if (weight > 0) parts.push(`${weight} кг`);
+  return { sub, subLabel, meta: parts.join(" · ") };
+}
 
 /** Предметы, у которых есть число штук: докладываются до нужного (остальные при повторе пропускаются). */
 const STACKABLE_TYPES = ["gear", "component", "alchemical"];

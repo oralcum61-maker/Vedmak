@@ -1,7 +1,7 @@
 // Кошелёк: обмен у менялы и монеты из добычи чудовищ.
 
 import { CURRENCY_KEYS, moneySetting, exchangeQuote, formatRate } from "../config/money.mjs";
-import { postCard } from "../util.mjs";
+import { postCard, esc, serialByKey } from "../util.mjs";
 import { asGM, registerGMHandler } from "../combat/common.mjs";
 
 const { DialogV2 } = foundry.applications.api;
@@ -114,36 +114,48 @@ export async function lootCoins(monster, row) {
   const hero = token?.actor ?? game.user.character;
   if (!hero) return ui.notifications.warn("Выделите токен персонажа или назначьте себе персонажа — ему достанутся монеты.");
   if (!hero.isOwner) return ui.notifications.warn(`Класть монеты в кошелёк «${hero.name}» может его владелец или ведущий.`);
+  // Бросок, отметка и зачисление — атомарно и по очереди на клиенте ведущего, чтобы двойной клик или два игрока не выдали монеты дважды
+  return asGM("lootTaken", { uuid: monster.uuid, index, name: row.name, taken: true, heroUuid: hero.uuid, key });
+}
+
+const lootQueues = new Map();
+
+/**
+ * Ведущий отмечает строку добычи взятой (и сразу зачисляет монеты в кошелёк героя) или возвращает строку обратно.
+ * Отметку «взято» может запросить любой, кому видно чудовище (Наблюдатель и выше). Вернуть строку — только ведущий.
+ */
+registerGMHandler("lootTaken", async ({ uuid, index, name, taken, heroUuid }, userId) => serialByKey(lootQueues, uuid, async () => {
+  const user = game.users.get(userId);
+  const monster = await fromUuid(uuid);
+  if (!user || monster?.documentName !== "Actor" || monster.type !== "monster") return null;
+  if (!monster.testUserPermission(user, "OBSERVER")) return null;
+  if (!taken && !user.isGM) return null;
+  const rows = foundry.utils.deepClone(monster.system.toObject().loot ?? []);
+  // Строки могли сместиться (удалили соседнюю): сверяем название
+  if (rows[index]?.name !== name) return null;
+  if (!!rows[index].taken === !!taken) return null;
+  if (!taken) {
+    rows[index].taken = false;
+    await monster.update({ "system.loot": rows });
+    return true;
+  }
+  if (rows[index].uuid) return null;
+  const currency = currencyForName(rows[index].name);
+  const hero = heroUuid ? await fromUuid(heroUuid) : null;
+  if (!currency || hero?.documentName !== "Actor" || !hero.system?.money || !hero.testUserPermission(user, "OWNER")) return null;
   let roll;
   try {
-    roll = await new Roll(String(row.quantity || "1")).evaluate();
+    roll = await new Roll(String(rows[index].quantity || "1")).evaluate();
   } catch (err) {
-    return ui.notifications.warn(`Не удалось бросить «${row.quantity}»: ${err.message}`);
+    console.warn(`vedmak | lootTaken roll «${rows[index].quantity}»:`, err);
+    return null;
   }
   const n = Math.max(0, roll.total);
   const { list } = moneySetting();
-  // Отметка — до выдачи монет: если сокет не дошёл, монеты не выдаются, а не выдаются дважды
-  await asGM("lootTaken", { uuid: monster.uuid, index, name: row.name, taken: true });
-  await hero.update({ [`system.money.${key}`]: (hero.system.money?.[key] ?? 0) + n });
-  return postCard(hero, "Добыча",
-    `<p>${monster.name}: <b>${n} ${list[key].label.toLowerCase()}</b> (${row.quantity}) → ${hero.name}.</p>`,
-    { icon: "fa-solid fa-coins", rolls: [roll] });
-}
-
-/**
- * Ведущий отмечает строку добычи взятой (или возвращает). Отметку «взято» может запросить любой, кому видно
- * чудовище (Наблюдатель и выше): игрок обновить чужого актора сам не может. Вернуть строку — только ведущий.
- */
-registerGMHandler("lootTaken", async ({ uuid, index, name, taken }, userId) => {
-  const user = game.users.get(userId);
-  const monster = await fromUuid(uuid);
-  if (!user || monster?.documentName !== "Actor" || monster.type !== "monster") return;
-  if (!monster.testUserPermission(user, "OBSERVER")) return;
-  if (!taken && !user.isGM) return;
-  const rows = foundry.utils.deepClone(monster.system.toObject().loot ?? []);
-  // Строки могли сместиться (удалили соседнюю): сверяем название
-  if (rows[index]?.name !== name) return;
-  if (!!rows[index].taken === !!taken) return;
-  rows[index].taken = !!taken;
+  rows[index].taken = true;
   await monster.update({ "system.loot": rows });
-});
+  await hero.update({ [`system.money.${currency}`]: (hero.system.money?.[currency] ?? 0) + n });
+  return postCard(hero, "Добыча",
+    `<p>${esc(monster.name)}: <b>${n} ${list[currency].label.toLowerCase()}</b> (${esc(rows[index].quantity)}) → ${esc(hero.name)}.</p>`,
+    { icon: "fa-solid fa-coins", rolls: [roll] });
+}));

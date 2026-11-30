@@ -44,7 +44,7 @@ export const CLUE_TYPES = {
     example: "Обыскать место убийства", fumble: "Место затоптано: проверки по найденному там (следы, улики) −3." },
   mystical:      { label: "Мистический осмотр",   skills: ["defining"],                        damage: "1d10", stat: "int", focus: "1d10", time: false,
     example: "Следы ауры, отголоски заклинаний (Магические познания)",
-    fumble: "Бросок по таблице магического провала (стр. 166)." },
+    fumble: "Бросок по таблице магического провала." },
   research:      { label: "Изыскания",            skills: ["education", "monsterLore"],        damage: "1d10", stat: "int", focus: "1d10", time: true,
     example: "Старые трактаты о чудовищах" },
   shadowing:     { label: "Слежка",               skills: ["stealth"],                         damage: "1d6", stat: "int", focus: "1d6",  time: false,

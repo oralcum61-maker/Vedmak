@@ -84,6 +84,7 @@
   text-shadow: 0 1px 0 rgba(0, 0, 0, .9);
 }
 .application.vedmak .vd-rail .tags { justify-content: center; gap: .3rem; }
+.application.vedmak .vd-rail .tags .tag.profession { border-color: rgba(214, 190, 140, .28); color: #e8dbb8; }
 .application.vedmak .vd-rail .tag {
   display: inline-flex; align-items: center; height: 22px; padding: 0 .6rem; font-size: .71rem; font-weight: 600; color: #f1ece0;
   background-color: #2a2c31; background-image: linear-gradient(180deg, rgba(255, 250, 240, .16), rgba(0, 0, 0, .3)), var(--vd-s-btn);
@@ -263,17 +264,17 @@
 /* ------------------------------------------------ «Бой» ------------------------------------------------ */
 .application.vedmak .combat-block.weapons { padding: 0; background: none; border: 0; box-shadow: none; display: flex; flex-direction: column; gap: .6rem; }
 .application.vedmak .atk-row {
-  display: flex; align-items: center; gap: .85rem; padding: .75rem .9rem .75rem .75rem; margin: 0; border: 1px solid #060708; border-radius: 3px;
+  display: flex; align-items: center; gap: .75rem; padding: .55rem .85rem .55rem .65rem; margin: 0; border: 1px solid #060708; border-radius: 3px;
   background-color: var(--vd-plate); background-image: linear-gradient(180deg, rgba(255, 245, 225, .06), rgba(255, 245, 225, 0) 35%, rgba(0, 0, 0, .24)), var(--vd-s-plate);
   background-size: 100% 100%, 512px 512px; box-shadow: var(--vd-lift);
 }
 .application.vedmak .atk-row.off { opacity: .7; }
 .application.vedmak .atk-frame {
-  position: relative; flex: none; display: grid; place-items: center; width: 56px; height: 56px; background: #0b0c0e; border: 1px solid #040405; border-radius: 2px;
+  position: relative; flex: none; display: grid; place-items: center; width: 48px; height: 48px; background: #0b0c0e; border: 1px solid #040405; border-radius: 2px;
   box-shadow: inset 0 2px 8px rgba(0, 0, 0, .85), 0 1px 0 rgba(255, 240, 215, .08);
 }
 .application.vedmak .atk-frame::after { content: ""; position: absolute; inset: 3px; border: 1px solid rgba(226, 221, 208, .13); pointer-events: none; }
-.application.vedmak .atk-frame .atk-icon { width: 46px; height: 46px; object-fit: contain; border: 0; background: none; box-shadow: none; }
+.application.vedmak .atk-frame .atk-icon { width: 40px; height: 40px; object-fit: contain; border: 0; background: none; box-shadow: none; }
 .application.vedmak .atk-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .25rem; }
 .application.vedmak .atk-name, .application.vedmak .atk-name a { font-family: var(--vd-font-head); font-size: 1.18rem; line-height: 1.05; color: #f1ece0; text-shadow: 0 1px 0 rgba(0, 0, 0, .9); }
 .application.vedmak .atk-about { font-size: .71rem; line-height: 1.35; color: #bab4a8; }
@@ -327,10 +328,9 @@
 .application.vedmak .armor-loc {
   display: flex; flex-direction: column; gap: .2rem; padding: .45rem .6rem .5rem; background: var(--vd-well-bg); border: 1px solid #040405; border-radius: 3px; box-shadow: var(--vd-well-shadow);
 }
-.application.vedmak .armor-loc .ln { display: flex; align-items: baseline; justify-content: space-between; gap: .4rem; }
-.application.vedmak .armor-loc .nm { min-width: 0; font-size: .62rem; letter-spacing: .06em; text-transform: uppercase; color: #d6d0c2; overflow-wrap: normal; }
-.application.vedmak .armor-loc .ln { flex-wrap: wrap; column-gap: .3rem; row-gap: 0; }
-.application.vedmak .armor-loc .mult { font-family: var(--vd-font-head); font-size: .82rem; color: #a8a296; }
+.application.vedmak .armor-loc .ln { display: flex; flex-wrap: nowrap; align-items: baseline; justify-content: space-between; gap: .3rem; }
+.application.vedmak .armor-loc .nm { min-width: 0; font-size: .6rem; letter-spacing: .04em; text-transform: uppercase; color: #d6d0c2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.application.vedmak .armor-loc .mult { flex: none; white-space: nowrap; font-family: var(--vd-font-head); font-size: .8rem; color: #a8a296; }
 .application.vedmak .armor-loc .mult.hot { color: #e0937f; }
 .application.vedmak .armor-loc .sp { display: flex; align-items: center; gap: .5rem; }
 .application.vedmak .armor-loc .sp b {
@@ -743,7 +743,7 @@
   width: 100%; height: 100%; padding: 0; text-align: center; font-family: var(--vd-font-head); font-size: 1.45rem; line-height: 1; color: #f1ece0;
   background: none; border: 0; border-radius: 50%; box-shadow: none; text-shadow: 0 1px 0 rgba(0, 0, 0, .95);
 }
-.application.vedmak.monster .vm-res .vd-medal.brassy .vd-medal-face input { color: #e8c97a; font-size: 1.25rem; }
+.application.vedmak.monster .vm-res .vd-medal.brassy .vd-medal-face input { color: #e8c97a; font-size: 1.02rem; font-variant-numeric: tabular-nums; }
 .application.vedmak.monster .vm-res .vd-medal-face input:focus { outline: none; box-shadow: inset 0 0 0 1px rgba(226, 221, 208, .25); }
 
 /* Вкладка параметров */
@@ -758,7 +758,14 @@
   display: flex; align-items: center; gap: 10px; padding: .6rem .9rem; border-bottom: 1px solid #060708;
   background-color: #131417; background-image: linear-gradient(180deg, rgba(255, 245, 225, .07), rgba(0, 0, 0, .25)), var(--vd-s-header); background-size: 100% 100%, 512px 512px;
 }
-.application.vedmak.monster .vm-bar b { font-family: var(--vd-font-head); font-weight: 400; font-size: 1rem; color: #f1ece0; }
+.application.vedmak.monster .vm-bar b {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-family: var(--vd-font-body); font-weight: 500; font-size: .66rem; letter-spacing: .24em; text-transform: uppercase; color: #d6d0c2;
+}
+.application.vedmak.monster .vm-bar b::before {
+  content: ""; flex: none; width: 6px; height: 6px; transform: rotate(45deg);
+  background: linear-gradient(135deg, #f2ece0, #77726a); box-shadow: 0 0 0 1px #050607;
+}
 .application.vedmak.monster .vm-fill { flex: 1 1 0; }
 .application.vedmak.monster .vm-stat-list { display: flex; flex-direction: column; padding: .35rem .9rem .6rem; }
 .application.vedmak.monster .vm-stat { display: flex; align-items: center; gap: .6rem; height: 42px; border-bottom: 1px solid rgba(0, 0, 0, .6); box-shadow: 0 1px 0 rgba(255, 240, 215, .04); }
@@ -777,7 +784,11 @@
 .application.vedmak.monster .vd-medal.vm-m50 { --size: 50px; --rim: 7px; }
 .application.vedmak.monster .vm-derived { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; padding: .9rem; }
 .application.vedmak.monster .vm-der { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }
-.application.vedmak.monster .vm-bonus { display: flex; flex-direction: column; gap: .6rem; padding: .9rem; }
+.application.vedmak.monster .vm-bonus-fold > summary { padding: .7rem .9rem; cursor: var(--cursor-pointer, pointer); list-style: none; }
+.application.vedmak.monster .vm-bonus-fold > summary::-webkit-details-marker { display: none; }
+.application.vedmak.monster .vm-bonus-fold > summary::after { content: "▸"; font-size: .78rem; color: #a8a296; transition: transform .15s; }
+.application.vedmak.monster .vm-bonus-fold[open] > summary::after { transform: rotate(90deg); }
+.application.vedmak.monster .vm-bonus { display: flex; flex-direction: column; gap: .6rem; padding: 0 .9rem .9rem; }
 .application.vedmak.monster .vm-ghead {
   display: flex; align-items: center; gap: 9px; margin: 0; padding: 0; border: 0; font-family: var(--vd-font-body); font-weight: 500; font-size: .66rem;
   letter-spacing: .24em; text-transform: uppercase; color: #d6d0c2; text-shadow: 0 1px 0 rgba(0, 0, 0, .9);
@@ -1023,7 +1034,9 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .vd-item-menu > a.on i { color: #e6c48a; }
 .vd-item-menu > a:has(.fa-trash):hover { background: rgba(184, 67, 44, .25); color: #f0b3a2; }
 /* Щиты правятся на листе (PLAN 4.261): магический щит на «Магии», прочность физического щита на «Бою» */
-.application.vedmak .cell.shield .num input.shield-value { width: 3.4em; height: 1.7em; padding: 0 .3em; text-align: center; font-size: 1.15em; }
+.application.vedmak .cell.shield { padding-right: .85rem; }
+.application.vedmak .cell.shield .num { gap: .35rem; }
+.application.vedmak .cell.shield .num input.shield-value { width: 2.9em; height: 1.7em; padding: 0 .25em; text-align: center; font-size: 1.15em; font-variant-numeric: tabular-nums; }
 .application.vedmak .shield-line input.shield-rel { width: 3em; height: 1.6em; padding: 0 .25em; text-align: center; }
 .application.vedmak .shield-line .of { color: #9d968a; font-size: .85em; }
 /* Свойства оружия — в две строки, а не обрезком «Кровопуск…» (PLAN 4.273) */
@@ -1077,7 +1090,27 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 }
 .application.vedmak.character .stats-tab .stat-row .improve { margin: 0; flex: none; }
 .application.vedmak.character .stats-tab .derived-lists { margin-top: .8rem; }
-.application.vedmak.character .stats-tab .fate-bar { margin-top: .8rem; padding: .55rem 1rem; }
+.application.vedmak.character .stats-tab .fate-bar { margin-top: .55rem; padding: .42rem .9rem; }
+.application.vedmak.character .stats-tab .fate-bar .vd-medal.md { --size: 40px; --rim: 6px; }
+.application.vedmak .skills-tab .skill-line:not(.trained) { opacity: .68; transition: opacity .12s; }
+.application.vedmak .skills-tab .skill-line:not(.trained):hover { opacity: 1; }
+.application.vedmak.item .spell-cost-grid { grid-template-columns: auto minmax(5.2rem, .8fr) minmax(5.2rem, .8fr) minmax(10rem, 1.45fr); }
+.application.vedmak.item .weapon-types-bar { display: flex; flex-direction: row; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .6rem 1rem; margin-top: .45rem; }
+.application.vedmak.item .weapon-types-main { flex: 1 1 16rem; min-width: 0; display: flex; flex-direction: column; gap: .2rem; }
+.application.vedmak.item .relic-flag { display: inline-flex; flex-direction: row; align-items: center; gap: .35rem; flex: none; margin-top: 0; padding: .28rem .6rem; background: rgba(214, 190, 140, .07); border: 1px solid rgba(214, 190, 140, .22); border-radius: 3px; color: #e8dbb8; }
+.application.vedmak.item .vd-fold {
+  margin-bottom: .75rem; border: 1px solid #060708; border-radius: 3px; background: var(--vd-plate); box-shadow: var(--vd-lift);
+}
+.application.vedmak.item .vd-fold > summary {
+  display: flex; align-items: center; gap: .5rem; padding: .6rem .85rem; cursor: var(--cursor-pointer, pointer);
+  font-size: .7rem; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #d6d0c2; list-style: none;
+}
+.application.vedmak.item .vd-fold > summary::-webkit-details-marker { display: none; }
+.application.vedmak.item .vd-fold > summary::before { content: "▸"; color: #a8a296; transition: transform .15s; }
+.application.vedmak.item .vd-fold[open] > summary::before { transform: rotate(90deg); }
+.application.vedmak.item .vd-fold > summary .dim { font-weight: 400; letter-spacing: 0; text-transform: none; color: #8c867b; }
+.application.vedmak.item .vd-fold[open] { padding-bottom: .75rem; }
+.application.vedmak.item .vd-fold > :not(summary) { margin-left: .85rem; margin-right: .85rem; }
 
 /* Г. Снаряжение — опись: строки оружия и брони плотнее, атака живёт в «Бою» */
 .vedmak .gear-rack .gear-item { gap: .75rem; padding: .5rem 0; }

@@ -161,9 +161,17 @@ export function levelDef(b, level) {
   return b.levels[Math.min(level, b.levels.length) - 1] ?? null;
 }
 
-/** Хватает ли склада и казны на цену. */
+/** Хватает ли склада и казны на цену (повторяющиеся ресурсы складываются, отрицательные — отказ). */
 export function canAfford(state, cost = []) {
-  return cost.every(c => (c.resource === WEALTH ? state.wealth ?? 0 : state.stock?.[c.resource] ?? 0) >= c.qty);
+  const need = new Map();
+  for (const c of cost) {
+    if (!Number.isFinite(c.qty) || c.qty < 0) return false;
+    need.set(c.resource, (need.get(c.resource) ?? 0) + c.qty);
+  }
+  for (const [res, qty] of need) {
+    if ((res === WEALTH ? state.wealth ?? 0 : state.stock?.[res] ?? 0) < qty) return false;
+  }
+  return true;
 }
 
 /* ------------------------------ Сводка ------------------------------ */
@@ -198,11 +206,12 @@ export function summarize(state) {
   const modArrival = mods.reduce((n, m) => n + (Number(m.arrival) || 0), 0);
   const families = Math.max(0, state.families ?? 0);
   let left = families;
-  for (const j of jobs) { j.workers = Math.min(j.workers, left); left -= j.workers; assigned += j.workers; }
+  const jobsById = new Map();
+  for (const j of jobs) { j.workers = Math.min(j.workers, left); left -= j.workers; assigned += j.workers; jobsById.set(j.id, j); }
   // Контроль за семью на работе (стража в казарме)
   for (const b of state.buildings ?? []) {
     const lv = activeLevel(b);
-    const j = jobs.find(x => x.id === b.id);
+    const j = jobsById.get(b.id);
     if (lv?.controlPerFamily && j) control += lv.controlPerFamily * j.workers;
     // Управляющий постройки без выработки — порядок: Контроль, 1 за каждые 4 очка навыка
     if (lv && b.manager?.value && !lv.produce.length) control += Math.floor(b.manager.value / 4);
@@ -238,8 +247,8 @@ export function summarize(state) {
  * @param {boolean} [opts.forecast] — прогноз: средние вместо бросков, без случайных событий месяца
  * @param {Function} [opts.rand] — равномерное [0, 1) для бросков
  */
-export function simulateWeek(state, { forecast = false, rand = Math.random, needsApproval = false } = {}) {
-  const sum = summarize(state);
+export function simulateWeek(state, { forecast = false, rand = Math.random, needsApproval = false, summary = null } = {}) {
+  const sum = summary ?? summarize(state);
   const cal = calendar(state);
   const monthEnd = cal.monthEnd;
   const bimonth = monthEnd && cal.month % 2 === 0;
@@ -269,22 +278,28 @@ export function simulateWeek(state, { forecast = false, rand = Math.random, need
   for (const { b, lv } of [...order.filter(x => !takes(x)), ...order.filter(takes)]) {
     const workers = sum.workers[b.id] ?? 0;
     let ratio = 1;
-    const inputs = [];
+    const needByRes = new Map();
     for (const r of lv.consume) {
       if (!active(r, workers)) continue;
-      const base = Math.max(0, averageOf(r.formula)) * (r.per === "family" ? workers : 1);
+      const times = r.per === "family" ? workers : 1;
+      let base = 0;
+      for (let i = 0; i < times; i++) base += Math.max(0, roll(r.formula).total);
       const need = round1(Math.max(0, base - bonusRoll(lv.bonus?.consume, r.resource, lv.bonus?.times ?? 0, roll).total));
       if (need <= 0) continue;
-      const have = r.resource === WEALTH ? wealth : stock[r.resource] ?? 0;
-      ratio = Math.min(ratio, have / need);
-      inputs.push({ resource: r.resource, need });
+      needByRes.set(r.resource, round1((needByRes.get(r.resource) ?? 0) + need));
+    }
+    const inputs = [...needByRes].map(([resource, need]) => ({ resource, need }));
+    for (const x of inputs) {
+      const have = x.resource === WEALTH ? wealth : stock[x.resource] ?? 0;
+      ratio = Math.min(ratio, have / x.need);
     }
     ratio = Math.max(0, Math.min(1, ratio));
     if (inputs.length) {
       for (const x of inputs) {
-        const used = round1(x.need * ratio);
+        const have = x.resource === WEALTH ? wealth : stock[x.resource] ?? 0;
+        const used = Math.min(have, round1(x.need * ratio));
         if (!used) continue;
-        if (x.resource === WEALTH) wealth = round3(wealth - used);
+        if (x.resource === WEALTH) wealth = round3(Math.max(0, wealth - used));
         else { add(x.resource, -used); consumed[x.resource] = round1((consumed[x.resource] ?? 0) + used); }
       }
       if (ratio < 1) shortages.push({ building: b.name, resource: inputs.map(x => x.resource).join(", "), need: 100, got: Math.round(ratio * 100), input: true });
@@ -401,7 +416,7 @@ export function simulateWeek(state, { forecast = false, rand = Math.random, need
       if (sum.homeless > 0) events.push({ kind: "arrival", text: "Новые семьи не придут, пока есть бездомные." });
       else {
         const plus = rollAll(sum.arrivalDice);
-        const chance = Math.min(100, sum.arrival.base + plus);
+        const chance = Math.max(0, Math.min(100, sum.arrival.base + plus));
         const d = rollFormula("1d100", rand).total;
         if (d <= chance) {
           const cap = sum.freeHouses > 0 ? sum.freeHouses : HOMELESS_CAP;
@@ -433,7 +448,7 @@ export function simulateWeek(state, { forecast = false, rand = Math.random, need
       approval = Math.max(0, Math.min(APPROVAL_MAX, approval + sum.approvalBonus));
       if (approval !== was) events.push({ kind: "approval", text: `Постройки радуют народ: одобрение ${approval > was ? "растёт" : "падает"} до ${approval}.` });
     }
-    if (sum.content) events.push({ kind: "content", text: "Народ доволен правителем: в конце месяца возможны дополнительные ресурсы — решает ведущий." });
+    if (approval >= CONTENT_LEVEL) events.push({ kind: "content", text: "Народ доволен правителем: в конце месяца возможны дополнительные ресурсы — решает ведущий." });
   }
 
   // Стройка: каждой строящейся постройке — одна свободная семья

@@ -106,12 +106,12 @@ export async function applyTattoo(actor, item) {
   const place = TATTOO_LOCATIONS[choice.location]?.label ?? choice.location;
   if (!result.success) {
     await item.update({ "system.tattoo.tries": (t.tries || 0) + 1 });
-    return postCard(actor, `Татуировка не удалась: ${esc(item.name)}`,
+    return postCard(actor, `Татуировка не удалась: ${item.name}`,
       `<p>Чернила потрачены, рисунок не закончен. Следующая попытка — СЛ ${dc + 1}.</p>`, { icon: "fa-solid fa-pen-nib" });
   }
   await item.update({ "system.tattoo.applied": true, "system.tattoo.location": choice.location });
   await actor.update({ "system.reputation.value": (actor.system.reputation?.value ?? 0) + 1 });
-  return postCard(actor, `Татуировка: ${esc(item.name)}`,
+  return postCard(actor, `Татуировка: ${item.name}`,
     `<p>Нанесена: <b>${esc(place)}</b>${artist !== actor ? ` (мастер — ${esc(artist.name)})` : ""}.</p>`
     + `<p>${esc(item.system.effect)}</p><p>Репутация +1: ${actor.system.reputation.value}.</p>`,
     { icon: "fa-solid fa-pen-nib" });

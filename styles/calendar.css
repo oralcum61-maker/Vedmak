@@ -103,7 +103,7 @@
 .cal-part { font: 600 10px/1 var(--vd-font-body); letter-spacing: .16em; text-transform: uppercase; color: #c9a352; }
 .cal-date { margin-top: 8px !important; text-align: center; font: 400 21px/1.1 var(--vd-font-head) !important; color: #e9e4d6; }
 .cal-sub { justify-content: center; margin-top: 7px !important; }
-.cal-facts { display: grid; grid-template-columns: 1fr 1fr 1.7fr; gap: 6px; margin: 16px 0 0; }
+.cal-facts { display: grid; grid-template-columns: .9fr .9fr 1.85fr; gap: 6px; margin: 16px 0 0; }
 /* Плитки — пластины системы (как .rs-tile): металл со светом сверху */
 .cal-facts > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 9px 10px 10px; border-radius: 4px;
   background-color: #24262b; background-image: var(--vd-s-plate, none);
@@ -118,6 +118,9 @@
 .cal-ctl .cal-ctl-h:not(:first-child) { margin-top: 10px; }
 .cal-row3 { display: grid; grid-template-columns: 50px minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 5px; }
 .cal-row2 { display: grid; grid-template-columns: 50px minmax(0, 1fr); align-items: center; gap: 5px; }
+.cal-row2:not(.cal-shift) .cal-rail { gap: 3px; }
+.cal-app .cal-row2:not(.cal-shift) .cal-rail > button { background: rgba(255, 245, 225, .04); border: 1px solid rgba(255, 245, 225, .07); font-size: 11px; }
+.cal-app .cal-row2:not(.cal-shift) .cal-rail > button:hover { background: #26282e; border-color: rgba(214, 190, 140, .28); }
 .cal-shift .cal-rail > input { flex: 0 0 44px; }
 .cal-shift .cal-rail > select { flex: 1 1 0; }
 .cal-app .cal-shift .cal-rail > button { flex: 0 0 34px; }

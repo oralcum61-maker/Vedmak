@@ -5,7 +5,7 @@
 
 import { createBuildings, buildingSource } from "./settlement.mjs";
 import { realmPrompt, realmConfirm } from "../apps/realm-dialog.mjs";
-import { refuse } from "../util.mjs";
+import { refuse, compareRu } from "../util.mjs";
 
 const SYS = "vedmak";
 const KEY = "settlementTemplates";
@@ -19,7 +19,7 @@ export function registerTemplateSetting() {
 export function templates() {
   let all = {};
   try { all = game.settings.get(SYS, KEY) ?? {}; } catch { /* настройки ещё нет */ }
-  return Object.values(all).filter(t => t?.id).sort((a, b) => a.name.localeCompare(b.name, "ru"));
+  return Object.values(all).filter(t => t?.id).sort((a, b) => compareRu(a.name, b.name));
 }
 
 const store = all => game.settings.set(SYS, KEY, Object.fromEntries(all.map(t => [t.id, t])));

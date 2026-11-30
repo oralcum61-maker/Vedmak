@@ -13,7 +13,7 @@
       {{#if showGod}}<label>Божество <input type="text" name="system.god" value="{{system.god}}"></label>{{/if}}
       {{#if showCastDc}}<label>СЛ сотворения <input type="number" name="system.dc" value="{{system.dc}}" min="0"></label>{{/if}}
     </div>
-    <div class="vd-grid g4">
+    <div class="vd-grid g4 spell-cost-grid">
       <label class="check"><input type="checkbox" name="system.variableCost" {{checked system.variableCost}}> Переменные затраты</label>
       {{#if system.variableCost}}
       <label>Максимум Вын <input type="number" name="system.maxCost" value="{{system.maxCost}}" min="0"></label>
@@ -24,7 +24,7 @@
       <label>Оплата <select name="system.resource">{{selectOptions resourceOptions selected=system.resource}}</select></label>
       {{/if}}
       <label>Поддержание <input type="number" name="system.maintainCost" value="{{system.maintainCost}}" min="0"></label>
-      <label>Поддержание от вложенной <select name="system.maintainMode">{{selectOptions maintainModes selected=system.maintainMode}}</select></label>
+      <label>Режим поддержания <select name="system.maintainMode">{{selectOptions maintainModes selected=system.maintainMode}}</select></label>
     </div>
     <div class="vd-grid g3">
       <label>Дистанция <input type="text" name="system.range" value="{{system.range}}"></label>
@@ -54,8 +54,8 @@
   </fieldset>
   {{/if}}
 
-  <fieldset class="vd-fieldset">
-    <legend>Автоматизация в бою</legend>
+  <details class="vd-fold">
+    <summary>Автоматизация в бою <span class="dim">— формулы урона, статусы, щит и регенерация</span></summary>
     <p class="hint">В формулах: <code>@sta</code> — вложенная Вын, <code>@margin</code> — на сколько проверка превысила защиту. Пример: <code>(@sta)d6</code>, <code>(min(@margin, 10))d6</code>.</p>
     <div class="vd-grid g3">
       <label>Урон <input type="text" name="system.automation.damage" value="{{system.automation.damage}}" placeholder="4d6"></label>
@@ -84,7 +84,7 @@
       <label>Щит, раундов <input type="number" name="system.automation.shieldRounds" value="{{system.automation.shieldRounds}}" min="0"></label>
     </div>
     {{#if byCost}}<p class="hint">Эффект по вложенной Вын: {{byCost}}.</p>{{/if}}
-  </fieldset>
+  </details>
 
   <fieldset class="vd-fieldset">
     <legend>Источник</legend>

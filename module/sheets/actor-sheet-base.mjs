@@ -15,12 +15,12 @@ import { endMaintained } from "../magic/effects.mjs";
 import { dimeritiumRow, touchDimeritium, endDimeritium } from "../magic/dimeritium.mjs";
 import { describeChanges } from "../config/effects.mjs";
 import { currencies, toCrowns, coinWeightKg, coinWeightEnabled, formatRate } from "../config/money.mjs";
-import { compareRu, balanceColumns, worldSetting, plainText, tidyDamage } from "../util.mjs";
+import { compareRu, balanceColumns, worldSetting, plainText, tidyDamage, esc } from "../util.mjs";
 import { profileSheet } from "../apps/perf.mjs";
 import { verbalAction, verbalContext, resetDuel, setDuelResolve } from "../combat/verbal.mjs";
 import { detachEnhancement, detachCrossbowMod } from "../crafting/enhancements.mjs";
 import { markLockedActions, guardLockedActions } from "./view-only.mjs";
-import { bindItemMenu } from "./item-menu.mjs";
+import { bindItemMenu, closeItemMenu } from "./item-menu.mjs";
 import { animateTab, animateVitals } from "../fx/sheet-motion.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
@@ -731,9 +731,9 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     });
     const DEFENSE_ABOUT = {
       dodge: "уйти с линии удара",
-      athletics: "изменение позиции: шаг на ½ Скор",
+      athletics: "шаг на ½ Скор",
       brawling: "блок рукой и приёмы",
-      melee: "блок и парирование оружием"
+      melee: "блок и парирование"
     };
     context.defenses = ["dodge", "athletics", "brawling", "melee"].map(key => ({
       key, label: SKILLS[key].label, base: system.skills[key].base, about: DEFENSE_ABOUT[key] ?? ""
@@ -838,6 +838,8 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   _onRender(context, options) {
     super._onRender(context, options);
+    this.#typingHold = false;
+    closeItemMenu();
     if (options.vedmakResetParts) {
       this.element.classList.toggle("limited", this.#limited);
       this.setPosition(this.#viewPosition(this.#limited));
@@ -1008,6 +1010,12 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     item?.sheet.render(true);
   }
 
+  _onClose(options) {
+    this.#typingHold = false;
+    closeItemMenu();
+    return super._onClose?.(options);
+  }
+
   static #onItemEdit(event, target) {
     VedmakActorSheet.#itemFrom.call(this, target)?.sheet.render(true);
   }
@@ -1017,7 +1025,7 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     if (!item) return;
     const ok = await foundry.applications.api.DialogV2.confirm({
       window: { title: "Удалить предмет" },
-      content: `<p>Удалить «${item.name}»?</p>`
+      content: `<p>Удалить «${esc(item.name)}»?</p>`
     });
     if (ok) await item.delete();
   }
@@ -1065,7 +1073,7 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     if (effect.parent?.documentName === "Item") {
       const ok = await foundry.applications.api.DialogV2.confirm({
         window: { title: "Удалить эффект предмета" },
-        content: `<p>Эффект «${effect.name}» принадлежит предмету «${effect.parent.name}» и будет удалён из предмета.
+        content: `<p>Эффект «${esc(effect.name)}» принадлежит предмету «${esc(effect.parent.name)}» и будет удалён из предмета.
           Чтобы только отключить его, нажмите переключатель.</p>`,
         rejectClose: false
       });

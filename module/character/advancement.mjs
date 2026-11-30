@@ -8,7 +8,7 @@ import { SKILLS } from "../config/skills.mjs";
 import { STATS } from "../config/stats.mjs";
 import { CREATION, MAGIC_ACCESS, MAGIC_LEARNING, HEX_DANGER_LEVEL, skillStepCost, statStepCost, witcherSchools } from "../config/character.mjs";
 import { levelLabel } from "../config/magic.mjs";
-import { postCard } from "../util.mjs";
+import { postCard, refuse, esc } from "../util.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 
@@ -102,47 +102,62 @@ export function abilityOffer(actor, branch, index) {
 }
 
 /** Подтвердить трату, списать О.У, применить изменение и написать в чат. */
-async function spend(actor, offer, apply, { skipConfirm = false, kind = "" } = {}) {
-  if (offer.error) return ui.notifications.warn(offer.error);
-  const ip = actor.system.improvementPoints.value;
+async function spend(actor, offerFn, apply, { skipConfirm = false, kind = "", actorPatch = null } = {}) {
+  const offer = typeof offerFn === "function" ? offerFn() : offerFn;
+  if (offer.error) return refuse(offer.error);
+  let ip = actor.system.improvementPoints.value;
   if (ip < offer.cost) {
-    return ui.notifications.warn(`Не хватает О.У: нужно ${offer.cost}, есть ${ip}.`);
+    return refuse(`Не хватает О.У: нужно ${offer.cost}, есть ${ip}.`);
   }
   if (!skipConfirm) {
     const ok = await DialogV2.confirm({
       window: { title: "Развитие" },
-      content: `<p><b>${offer.label}</b>: ${offer.from} → ${offer.to}</p><p>Стоимость: <b>${offer.cost} О.У</b> (осталось ${ip - offer.cost}).</p>`
+      content: `<p><b>${esc(offer.label)}</b>: ${offer.from} → ${offer.to}</p><p>Стоимость: <b>${offer.cost} О.У</b> (осталось ${ip - offer.cost}).</p>`
     });
     if (!ok) return null;
   }
-  await apply();
-  await actor.update({ "system.improvementPoints.value": ip - offer.cost });
-  await postCard(actor, "Развитие", `<p>${kind ? `${kind}: ` : ""}<b>${offer.label}</b> ${offer.from} → ${offer.to}</p>
-    <p class="hint">Потрачено ${offer.cost} О.У, осталось ${ip - offer.cost}.</p>`, { icon: "fa-solid fa-arrow-up-right-dots", cls: "advancement" });
+  // Повторно проверяем предложение и О.У после окна, чтобы параллельные окна не списали дважды или сверх предела
+  const fresh = typeof offerFn === "function" ? offerFn() : offer;
+  if (fresh.error) return refuse(fresh.error);
+  if (fresh.from !== offer.from || fresh.cost !== offer.cost) {
+    return refuse("Параметр или навык успел измениться — откройте повышение заново.");
+  }
+  ip = actor.system.improvementPoints.value;
+  if (ip < fresh.cost) return refuse(`Не хватает О.У: нужно ${fresh.cost}, есть ${ip}.`);
+  const left = ip - fresh.cost;
+  if (actorPatch) {
+    await actor.update({ ...actorPatch(fresh), "system.improvementPoints.value": left });
+  } else {
+    await apply(fresh);
+    await actor.update({ "system.improvementPoints.value": left });
+  }
+  await postCard(actor, "Развитие", `<p>${kind ? `${kind}: ` : ""}<b>${esc(fresh.label)}</b> ${fresh.from} → ${fresh.to}</p>
+    <p class="hint">Потрачено ${fresh.cost} О.У, осталось ${left}.</p>`, { icon: "fa-solid fa-arrow-up-right-dots", cls: "advancement" });
   return true;
 }
 
 export function improveSkill(actor, key, opts) {
-  return spend(actor, skillOffer(actor, key),
-    () => actor.update({ [`system.skills.${key}.value`]: actor.system.skills[key].value + 1 }), { ...opts, kind: "Навык" });
+  return spend(actor, () => skillOffer(actor, key), null, {
+    ...opts, kind: "Навык",
+    actorPatch: fresh => ({ [`system.skills.${key}.value`]: fresh.to })
+  });
 }
 
 export function improveStat(actor, key, opts) {
-  const offer = statOffer(actor, key);
-  return spend(actor, offer,
-    () => actor.update({ [`system.stats.${key}.base`]: offer.base }), { ...opts, kind: "Параметр" });
+  return spend(actor, () => statOffer(actor, key), null, {
+    ...opts, kind: "Параметр",
+    actorPatch: fresh => ({ [`system.stats.${key}.base`]: fresh.base })
+  });
 }
 
 export function improveDefining(actor, opts) {
-  const prof = actor.system.profession;
-  return spend(actor, definingOffer(actor),
-    () => prof.update({ "system.definingSkill.value": prof.system.definingSkill.value + 1 }), { ...opts, kind: "Определяющий навык" });
+  return spend(actor, () => definingOffer(actor),
+    fresh => actor.system.profession.update({ "system.definingSkill.value": fresh.to }), { ...opts, kind: "Определяющий навык" });
 }
 
 export function improveAbility(actor, branch, index, opts) {
-  const prof = actor.system.profession;
-  return spend(actor, abilityOffer(actor, branch, index), () => setAbilityValue(prof, branch, index, prof.system.ability(branch, index).value + 1),
-    { ...opts, kind: "Способность древа" });
+  return spend(actor, () => abilityOffer(actor, branch, index),
+    fresh => setAbilityValue(actor.system.profession, branch, index, fresh.to), { ...opts, kind: "Способность древа" });
 }
 
 /** Записать значение способности (массивы в данных обновляются целиком). */
@@ -161,7 +176,7 @@ export async function grantImprovementPoints(actor) {
     content: `<div class="vedmak-roll-dialog">
       <div class="form-group"><label>Сколько О.У</label><input type="number" name="amount" value="1" autofocus></div>
       <div class="form-group"><label>За что</label><input type="text" name="reason" value=""></div>
-      <p class="hint">Книга не советует давать одному игроку больше 6 О.У за партию (стр. 59).</p></div>`,
+      <p class="hint">Не рекомендуется давать одному игроку больше 6 О.У за партию.</p></div>`,
     buttons: [{ action: "ok", label: "Начислить", default: true,
       callback: (e, b) => ({ amount: Number(b.form.elements.amount.value) || 0, reason: b.form.elements.reason.value.trim() }) },
       { action: "cancel", label: "Отмена" }],
@@ -171,7 +186,7 @@ export async function grantImprovementPoints(actor) {
   const ip = actor.system.improvementPoints;
   await actor.update({ "system.improvementPoints.value": ip.value + amount.amount, "system.improvementPoints.total": ip.total + Math.max(0, amount.amount) });
   await postCard(actor, "Очки Улучшения",
-    `<p><b>${actor.name}</b> получает ${amount.amount} О.У${amount.reason ? ` — ${foundry.utils.escapeHTML(amount.reason)}` : ""}.</p>`,
+    `<p><b>${esc(actor.name)}</b> получает ${amount.amount} О.У${amount.reason ? ` — ${esc(amount.reason)}` : ""}.</p>`,
     { icon: "fa-solid fa-star", cls: "advancement" });
 }
 
@@ -225,15 +240,15 @@ export async function learnSpellDialog(actor, spell) {
   const kindLabel = CONFIG.VEDMAK.MAGIC_KINDS[spell.system.kind];
   const skill = SKILLS[CONFIG.VEDMAK.MAGIC_SKILL[spell.system.kind] ?? "spellCasting"].label;
   const content = `<div class="vedmak-roll-dialog learn-spell">
-    <p><b>${spell.name}</b> — ${kindLabel}, ${levelLabel(spell.system.kind, spell.system.level)}${spell.system.kind === "hex" ? ` (опасность: ${spell.system.danger || "—"})` : ""}</p>
+    <p><b>${esc(spell.name)}</b> — ${kindLabel}, ${levelLabel(spell.system.kind, spell.system.level)}${spell.system.kind === "hex" ? ` (опасность: ${esc(spell.system.danger || "—")})` : ""}</p>
     <ul class="parts">
       <li><span>Стоимость</span><b>${cfg.ip} О.У</b></li>
       <li><span>Время изучения</span><b>${cfg.time}</b></li>
       <li><span>Проверки: ${skill}</span><b>${cfg.checks} × СЛ ${cfg.dc}</b></li>
       <li><span>Есть О.У</span><b>${ip}</b></li>
     </ul>
-    <p class="hint">Нужен наставник или книга. За каждый провал проверки обучение затягивается на день (стр. 124).</p>
-    ${problem ? `<p class="warning">${problem}</p>` : ""}</div>`;
+    <p class="hint">Нужен наставник или книга. За каждый провал проверки обучение затягивается на день.</p>
+    ${problem ? `<p class="warning">${esc(problem)}</p>` : ""}</div>`;
   const buttons = [];
   if (!problem && ip >= cfg.ip) buttons.push({ action: "learn", label: `Изучить (−${cfg.ip} О.У)`, default: true });
   buttons.push({ action: "add", label: "Просто добавить", default: !!problem || ip < cfg.ip });
@@ -243,8 +258,10 @@ export async function learnSpellDialog(actor, spell) {
     classes: ["vedmak", "vedmak-dialog"], position: { width: 420 }, content, buttons, rejectClose: false
   });
   if (choice !== "learn") return choice === "add" ? "add" : null;
-  await actor.update({ "system.improvementPoints.value": ip - cfg.ip });
-  await postCard(actor, "Изучение магии", `<p><b>${spell.name}</b> (${kindLabel})</p>
+  const ipNow = actor.system.improvementPoints.value;
+  if (ipNow < cfg.ip) return refuse(`Не хватает О.У: нужно ${cfg.ip}, есть ${ipNow}.`);
+  await actor.update({ "system.improvementPoints.value": ipNow - cfg.ip });
+  await postCard(actor, "Изучение магии", `<p><b>${esc(spell.name)}</b> (${kindLabel})</p>
     <p>Потрачено ${cfg.ip} О.У. Время: ${cfg.time}; нужно ${cfg.checks} успешных проверок навыка «${skill}» со СЛ ${cfg.dc}.</p>`,
     { icon: "fa-solid fa-book-open", cls: "advancement" });
   return "learn";

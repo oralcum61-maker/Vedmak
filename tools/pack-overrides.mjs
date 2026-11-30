@@ -277,7 +277,11 @@ export const OVERRIDES = [
     where: o => o?.documentUuid === "Compendium.vedmak.components.Item.NpQeUby2kOslKHNm" },
   { op: "deep", set: {}, where: o => typeof o?.content === "string" && o.content.includes("{Блод берберки}"),
     fix: o => { o.content = o.content.split("{Блод берберки}").join("{Плод берберки}"); } },
-  { op: "remove", pack: "components", name: "Блод берберки" }
+  { op: "remove", pack: "components", name: "Блод берберки" },
+
+  /* ------------------------------ Расы и профессии: арт Гвинта ------------------------------ */
+  { op: "set", pack: "races", name: "Высший вампир", set: { img: "systems/vedmak/assets/fan/people/art-race-high-vampire.webp" } },
+  { op: "set", pack: "professions", name: "Странствующий рыцарь", set: { img: "systems/vedmak/assets/fan/people/art-prof-knight-errant.webp" } }
 ];
 
 /* -------------------------------------------------------------------------- */

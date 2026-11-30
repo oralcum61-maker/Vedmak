@@ -52,6 +52,7 @@ import { registerBuffHooks } from "./module/magic/buffs.mjs";
 import { registerRaceHooks } from "./module/character/race.mjs";
 import { registerTrueFormHooks } from "./module/character/true-form.mjs";
 import { registerBearFormHooks } from "./module/character/bear-form.mjs";
+import { registerDragonFormHooks } from "./module/character/dragon-form.mjs";
 import { initSocket } from "./module/combat/common.mjs";
 import { attack } from "./module/combat/attack.mjs";
 import { computeDamage, applyDamageToActor } from "./module/combat/damage.mjs";
@@ -136,13 +137,13 @@ Hooks.once("init", () => {
 
   game.settings.register(SYSTEM_ID, "booksMonsters", {
     name: "Чудовища из книг",
-    hint: "Серебро действует только на проклятых, духов стихий, трупоедов, реликтов, духов и вампиров; метеоритная сталь — на зверей, гибридов, драконидов, инсектоидов и огров (стр. 175).",
+    hint: "Серебро действует только на проклятых, духов стихий, трупоедов, реликтов, духов и вампиров; метеоритная сталь — на зверей, гибридов, драконидов, инсектоидов и огров.",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: () => game.actors.forEach(a => a.prepareData())
   });
   game.settings.register(SYSTEM_ID, "region", {
     name: "Текущая территория",
-    hint: "Где сейчас находятся персонажи — от этого зависит социальный статус рас, ведьмаков и магов (стр. 21). У персонажа можно указать свою территорию.",
+    hint: "Где сейчас находятся персонажи — от этого зависит социальный статус рас, ведьмаков и магов. У персонажа можно указать свою территорию.",
     scope: "world", config: true, type: String, default: "north",
     choices: Object.fromEntries(Object.entries(CHARACTER_CFG.REGIONS).map(([k, v]) => [k, v.label])),
     onChange: () => game.actors.forEach(a => { a.prepareData(); if (a.sheet?.rendered) a.sheet.render(); })
@@ -210,7 +211,7 @@ Hooks.once("init", () => {
   });
   game.settings.register(SYSTEM_ID, "adrenaline", {
     name: "Адреналин",
-    hint: "Каждый нанесённый крит даёт кость d6 (не больше Тел). Кость: +1d6 урона, −10 Вын. Сгорает в конце боя (стр. 175).",
+    hint: "Каждый нанесённый крит даёт кость d6 (не больше Тел). Кость: +1d6 урона, −10 Вын. Сгорает в конце боя.",
     scope: "world", config: true, type: Boolean, default: false
   });
   game.settings.register(SYSTEM_ID, "groupInitiative", {
@@ -311,7 +312,7 @@ Hooks.once("init", () => {
   });
   game.settings.register(SYSTEM_ID, "verbalDuel", {
     name: "Словесная дуэль",
-    hint: "Подвкладка «Социальный бой» у персонажей и чудовищ: Решительность и действия словесной дуэли (стр. 176–177). Выключено — во вкладке «Бой» только обычный бой.",
+    hint: "Подвкладка «Социальный бой» у персонажей и чудовищ: Решительность и действия словесной дуэли. Выключено — во вкладке «Бой» только обычный бой.",
     scope: "world", config: true, type: Boolean, default: true,
     onChange: () => game.actors.forEach(a => a.sheet?.rendered && a.sheet.render())
   });
@@ -375,6 +376,7 @@ Hooks.once("init", () => {
   registerRaceHooks();
   registerTrueFormHooks();
   registerBearFormHooks();
+  registerDragonFormHooks();
   CombatHud.registerHooks();
   SceneNexus.registerHooks();
   registerTokenFlip();
@@ -491,10 +493,22 @@ Hooks.on("canvasReady", () => applyCursor(!!game.settings.get(SYSTEM_ID, "themed
  */
 function watchBusyCursor() {
   const body = document.body;
+  let waitStyle = null;
   const sync = () => {
     const cursor = body.style.cursor;
-    body.classList.toggle("vd-wait", cursor === "wait");
+    const waiting = cursor === "wait";
+    body.classList.toggle("vd-wait", waiting);
     body.classList.toggle("vd-progress", cursor === "progress");
+    // Правило со звёздочкой (`vd-wait *`) вешается в DOM только на короткие моменты ожидания, иначе браузер проверяет его на каждом узле
+    if (waiting && !waitStyle) {
+      waitStyle = document.createElement("style");
+      waitStyle.id = "vd-wait-cursor";
+      waitStyle.textContent = "body.vedmak-cursor.vd-wait * { cursor: var(--cursor-wait) !important; }";
+      document.head.append(waitStyle);
+    } else if (!waiting && waitStyle) {
+      waitStyle.remove();
+      waitStyle = null;
+    }
   };
   new MutationObserver(sync).observe(body, { attributes: true, attributeFilter: ["style"] });
   sync();

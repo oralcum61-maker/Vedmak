@@ -153,7 +153,10 @@ export function anyoneCanDrink(item) {
 /** Название без кавычек и регистра. */
 export const alchemyKey = name => String(name ?? "").toLowerCase().replace(/[«»"„“”]/g, "").replace(/\s+/g, " ").trim();
 
-/** Запись справочника для предмета или null. */
+/** Запись справочника для предмета или null (игнорирует суффиксы ремесла вроде «(дистиллят)» / «(адаптирован…)»). */
 export function alchemyAuto(name) {
-  return ALCHEMY_AUTO[alchemyKey(name)] ?? null;
+  const key = alchemyKey(name);
+  if (ALCHEMY_AUTO[key]) return ALCHEMY_AUTO[key];
+  const bare = key.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  return bare && bare !== key ? (ALCHEMY_AUTO[bare] ?? null) : null;
 }

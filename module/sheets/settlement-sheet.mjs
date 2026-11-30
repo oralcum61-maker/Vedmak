@@ -454,7 +454,7 @@ export class SettlementSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     }
     if (actor.type !== "building") { ui.notifications.warn("На лист поселения можно перетащить постройку, персонажа или чудовище (на карточку постройки — управляющим)."); return null; }
     if (actor.system.settlement === this.actor.uuid) return null;
-    return S.build(this.actor, actor.toObject());
+    return S.build(this.actor, actor.uuid);
   }
 
   async _onDropItem(event, item) {
@@ -462,6 +462,6 @@ export class SettlementSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     // Свой ресурс ведущего — склад начинает его учитывать
     if (item.type === "resource") return addResource(this.actor, item.name);
     if (item.type !== "building") { ui.notifications.warn("Поселению из предметов нужны постройки и ресурсы."); return null; }
-    return S.build(this.actor, item.toObject());
+    return S.build(this.actor, item.uuid);
   }
 }

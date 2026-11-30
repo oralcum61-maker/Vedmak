@@ -133,7 +133,10 @@ export class VedmakEffectConfig extends ActiveEffectConfig {
 
   _onRender(context, options) {
     super._onRender(context, options);
+    if (options.parts && !options.parts.includes("changes")) return;
     for (const row of this.element.querySelectorAll("li[data-index]")) {
+      if (row.dataset.vdBound) continue;
+      row.dataset.vdBound = "1";
       const select = row.querySelector("select.key-field");
       const custom = row.querySelector("input.key-custom");
       const value = row.querySelector("input.key-value");

@@ -57,3 +57,4 @@
 .gp-cap small { font: 600 10px/1 "Vedmak Sans", "IBM Plex Sans", sans-serif; letter-spacing: .22em; text-transform: uppercase; color: #8f897d; text-shadow: 0 1px 2px #000; }
 
 @media (prefers-reduced-motion: reduce) { .gp-swing, .gp-dial, .gp-sign, #pause.vedmak-pause.paused { animation: none; } }
+body.vd-no-anim .gp-swing, body.vd-no-anim .gp-dial, body.vd-no-anim .gp-sign, body.vd-no-anim #pause.vedmak-pause.paused { animation: none; }

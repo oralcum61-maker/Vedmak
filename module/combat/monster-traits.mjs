@@ -165,8 +165,18 @@ const elevationOf = t => Number(t._source?.elevation ?? t.elevation) || 0;
  * @param {Actor} target
  * @param {number} dealt — урон, снятый этой атакой
  */
+const fallingActors = new Set();
+const deferringFlight = new Set();
+
+/** Подавить хук падения на время применения урона (урон сам вызовет flightAfterDamage и впишет отчёт в карточку). */
+export async function withDeferredFlight(actor, fn) {
+  if (!actor) return fn();
+  deferringFlight.add(actor.uuid);
+  try { return await fn(); } finally { deferringFlight.delete(actor.uuid); }
+}
+
 export async function flightAfterDamage(target, dealt) {
-  if (!target?.statuses?.has(FLYING)) return [];
+  if (!target?.statuses?.has(FLYING) || fallingActors.has(target.uuid)) return [];
   const flight = monsterTraits(target).flight;
   // Статус поставлен руками существу без «Полёта» — порог как у большинства крылатых
   const threshold = flight ? flight.threshold : 10;
@@ -174,14 +184,19 @@ export async function flightAfterDamage(target, dealt) {
   const status = FALL_STATUSES.find(s => target.statuses.has(s));
   const byDamage = threshold !== null && dealt > threshold;
   if (!byDamage && !status) return [];
-  await target.toggleStatusEffect(FLYING, { active: false });
-  if (!target.statuses.has("prone")) await target.toggleStatusEffect("prone", { active: true });
-  const tokens = target.getActiveTokens(false, true);
-  const height = Math.max(0, ...tokens.map(elevationOf));
-  if (height > 0) await Promise.all(tokens.filter(t => elevationOf(t) > 0).map(t => t.update({ elevation: 0 })));
-  const why = byDamage ? `урон ${dealt} > ${threshold}` : CONFIG.statusEffects.find(s => s.id === status)?.name?.toLowerCase();
-  const from = height > 0 ? ` с высоты ${height} м` : "";
-  return [`${target.name} сбит в полёте (${why}): падает${from} и сбит с ног.`, ...await fallDamage(target, height, dc)];
+  fallingActors.add(target.uuid);
+  try {
+    await target.toggleStatusEffect(FLYING, { active: false });
+    if (!target.statuses.has("prone")) await target.toggleStatusEffect("prone", { active: true });
+    const tokens = target.getActiveTokens(false, true);
+    const height = Math.max(0, ...tokens.map(elevationOf));
+    if (height > 0) await Promise.all(tokens.filter(t => elevationOf(t) > 0).map(t => t.update({ elevation: 0 })));
+    const why = byDamage ? `урон ${dealt} > ${threshold}` : CONFIG.statusEffects.find(s => s.id === status)?.name?.toLowerCase();
+    const from = height > 0 ? ` с высоты ${height} м` : "";
+    return [`${target.name} сбит в полёте (${why}): падает${from} и сбит с ног.`, ...await fallDamage(target, height, dc)];
+  } finally {
+    fallingActors.delete(target.uuid);
+  }
 }
 
 /**
@@ -215,7 +230,7 @@ export async function fallDamage(actor, height, dc) {
 
 /** Сообщение в чат от имени актора (для сбивания не уроном). */
 function post(actor, lines) {
-  if (lines.length) return ChatMessage.create({ content: `<p>${lines.join("</p><p>")}</p>`, speaker: ChatMessage.getSpeaker({ actor }) });
+  if (lines.length) return ChatMessage.create({ content: `<p>${lines.map(l => foundry.utils.escapeHTML(l)).join("</p><p>")}</p>`, speaker: ChatMessage.getSpeaker({ actor }) });
 }
 
 /**
@@ -227,6 +242,7 @@ export function registerMonsterTraitHooks() {
   Hooks.on("createActiveEffect", effect => {
     const actor = effect.parent;
     if (!game.users.activeGM?.isSelf || actor?.documentName !== "Actor" || !actor.statuses.has(FLYING)) return;
+    if (deferringFlight.has(actor.uuid)) return;
     if (!FALL_STATUSES.some(s => effect.statuses?.has(s))) return;
     flightAfterDamage(actor, 0).then(lines => post(actor, lines)).catch(err => console.error("vedmak | полёт", err));
   });

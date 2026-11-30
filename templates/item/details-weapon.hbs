@@ -23,11 +23,13 @@
       <label>Дистанция <input type="text" name="system.range" value="{{system.range}}" placeholder="Тел×4 м"></label>
       <label>Слоты улучшений <input type="number" name="system.enhancementSlots" value="{{system.enhancementSlots}}" min="0"></label>
     </div>
-    <div class="wide">
-      <span class="field-label">Тип урона</span>
-      <multi-checkbox name="system.damageTypes">{{selectOptions damageTypeOptions selected=system.damageTypes}}</multi-checkbox>
+    <div class="wide weapon-types-bar">
+      <div class="weapon-types-main">
+        <span class="field-label">Тип урона</span>
+        <multi-checkbox name="system.damageTypes">{{selectOptions damageTypeOptions selected=system.damageTypes}}</multi-checkbox>
+      </div>
+      <label class="check relic-flag"><input type="checkbox" name="system.relic" {{checked system.relic}}> Реликвия</label>
     </div>
-    <label class="check"><input type="checkbox" name="system.relic" {{checked system.relic}}> Реликвия</label>
   </fieldset>
 
   <fieldset class="vd-fieldset">

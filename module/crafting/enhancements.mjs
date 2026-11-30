@@ -123,6 +123,7 @@ export async function attachEnhancement(actor, item) {
   // Один набор — одно наложение (стр. 90): все выбранные части помнят общий номер набора
   // во флаге `armorKits`, чтобы снять набор целиком и вернуть ровно один. Вес набора — на первой части.
   const kit = foundry.utils.randomID();
+  const updates = [];
   for (const [i, c] of chosen.entries()) {
     const armor = c.item;
     const sp = foundry.utils.deepClone(armor.system.toObject().sp);
@@ -130,15 +131,17 @@ export async function attachEnhancement(actor, item) {
       if (sp[loc].max > 0) { sp[loc].max += s.sp; sp[loc].value += s.sp; }
     }
     const enhancements = [...armor.system.toObject().enhancements,
-      { name: item.name, kind: "armor", sp: s.sp, resist: [...s.resistances], effect: s.effect, element: "" }];
+      { name: item.name, kind: "armor", sp: s.sp, resist: [...s.resistances], effect: s.effect, element: "", kitId: kit }];
     const weight = i === 0 ? s.weight : 0;
     const update = {
+      _id: armor.id,
       "system.sp": sp, "system.enhancements": enhancements,
       "flags.vedmak.armorKits": [...armorKits(armor), { id: kit, name: item.name, weight }]
     };
     if (weight) update["system.weight"] = Math.round((armor.system.weight + weight) * 10) / 10;
-    await armor.update(update);
+    updates.push(update);
   }
+  if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
   await spendOne(item);
   return postCard(actor, "Усиление брони", `<p><b>${item.name}</b> → ${chosen.map(c => c.item.name).join(", ")}: +${s.sp} ПБ${s.resistances.length ? `, сопротивления: ${s.resistances.map(r => resistLabel(r)).join(", ")}` : ""}.</p>`,
     { icon: "fa-solid fa-shield-halved" });
@@ -161,32 +164,36 @@ function armorKits(armor) {
 export async function detachEnhancement(actor, armor, index) {
   const e = armor.system.enhancements[index];
   if (!e) return null;
-  if (e.kind !== "armor") return ui.notifications.warn("Руны и глифы снять нельзя (стр. 256).");
-  const kitId = armorKits(armor).find(k => k.name === e.name)?.id;
+  if (e.kind !== "armor") return ui.notifications.warn("Руны и глифы снять нельзя.");
+  const kitId = e.kitId || armorKits(armor).find(k => k.name === e.name)?.id;
   // Части с тем же набором; у наложенных до этой правки номера нет — снимается только эта часть
   const pieces = kitId
     ? actor.itemTypes.armor.filter(a => armorKits(a).some(k => k.id === kitId))
     : [armor];
   const check = await craftingCheck(actor, CRAFTING.detachDc, `Снять усиление: ${e.name}`);
   if (!check?.success) return null;
+  const updates = [];
   for (const piece of pieces) {
     const enhancements = piece.system.toObject().enhancements;
-    const at = piece === armor ? index : enhancements.findIndex(x => x.kind === "armor" && x.name === e.name);
-    if (at < 0) continue;
-    const [removed] = enhancements.splice(at, 1);
+    const at = piece === armor ? index
+      : (kitId ? enhancements.findIndex(x => x.kind === "armor" && x.kitId === kitId) : -1);
+    const resolvedAt = at >= 0 ? at : enhancements.findIndex(x => x.kind === "armor" && x.name === e.name);
+    if (resolvedAt < 0) continue;
+    const [removed] = enhancements.splice(resolvedAt, 1);
     const sp = foundry.utils.deepClone(piece.system.toObject().sp);
     for (const loc of Object.keys(ARMOR_LOCATIONS)) {
       if (sp[loc].max > 0) { sp[loc].max = Math.max(0, sp[loc].max - removed.sp); sp[loc].value = Math.min(sp[loc].value, sp[loc].max); }
     }
-    const update = { "system.sp": sp, "system.enhancements": enhancements };
+    const update = { _id: piece.id, "system.sp": sp, "system.enhancements": enhancements };
     if (kitId) {
       const kits = armorKits(piece);
       const own = kits.find(k => k.id === kitId);
       if (own?.weight) update["system.weight"] = Math.max(0, Math.round((piece.system.weight - own.weight) * 10) / 10);
       update["flags.vedmak.armorKits"] = kits.filter(k => k.id !== kitId);
     }
-    await piece.update(update);
+    updates.push(update);
   }
+  if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
   await giveItem(actor, await findItemData(e.name, "enhancement"), 1);
   const from = pieces.map(p => `«${p.name}»`).join(", ");
   return postCard(actor, "Усиление снято", `<p><b>${e.name}</b> снято с ${from} и возвращено в снаряжение.</p>`, { icon: "fa-solid fa-shield-halved" });

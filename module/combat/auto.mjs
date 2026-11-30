@@ -85,7 +85,7 @@ export function registerCombatAutomation() {
     const flags = message.flags?.vedmak;
     if (!flags) return;
     try {
-      if (flags.attack?.kind === "attack") await onAttack(message, flags.attack);
+      if (flags.attack?.kind === "attack" && !flags.defensePrompt) await onAttack(message, flags.attack);
       else if (flags.defense?.kind === "defense") await onDefense(message, flags.defense);
       else if (flags.damage?.kind === "damage") await onDamage(message, flags.damage);
       else if (flags.verbal?.kind === "attack") await onVerbalAttack(message, flags.verbal);

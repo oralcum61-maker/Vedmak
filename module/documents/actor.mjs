@@ -71,7 +71,7 @@ export class VedmakActor extends Actor {
       { label: ds.name, value: ds.value, always: true }
     ];
     if (this.system.derived?.actionMod) parts.push({ label: "Ранения: ко всем действиям", value: this.system.derived.actionMod });
-    parts.push(...statusRollMods(this, "skill"));
+    parts.push(...statusRollMods(this, "skill"), ...(opts.extraParts ?? []));
     return this.#check({ title: ds.name, subtitle: `Определяющий навык · ${prof.name}`, parts, optional: await this.#huntParts(ds.name), ...opts });
   }
 
@@ -94,10 +94,10 @@ export class VedmakActor extends Actor {
     const prof = this.system.profession;
     const ab = prof?.system.ability(branch, index);
     if (!ab) return null;
-    if (!ab.stat) return ui.notifications.info(`«${ab.name}» — пассивная способность, проверка не нужна.`);
+    if (!ab.stat) { ui.notifications.info(`«${ab.name}» — пассивная способность, проверка не нужна.`); return null; }
     const stat = this.system.stats[ab.stat];
     const parts = [
-      { label: STATS[ab.stat].label, value: stat.effective, always: true },
+      { label: STATS[ab.stat]?.label ?? ab.stat, value: stat?.effective ?? 0, always: true },
       { label: ab.name, value: ab.value, always: true }
     ];
     if (this.system.derived?.actionMod) parts.push({ label: "Ранения: ко всем действиям", value: this.system.derived.actionMod });
@@ -106,8 +106,12 @@ export class VedmakActor extends Actor {
     // Берсерк в облике человека: «Медвежьи чувства», «Спячка», «Медвежья шкура» — против СЛ самоконтроля, успех — эффект
     const BF = await import("../character/bear-form.mjs");
     if (BF.BEAR_HUMAN_ABILITIES.includes(ab.name) && BF.isBerserk(this)) {
-      if (BF.inBearForm(this)) return ui.notifications.warn(`«${ab.name}» — только в облике человека.`);
-      const bigBear = ab.name === "Медвежья шкура" && await BF.askBigBear(this);
+      if (BF.inBearForm(this)) { ui.notifications.warn(`«${ab.name}» — только в облике человека.`); return null; }
+      let bigBear = false;
+      if (ab.name === "Медвежья шкура") {
+        bigBear = await BF.askBigBear(this);
+        if (bigBear === null) return null;
+      }
       const res = await this.#check({ title: ab.name, subtitle, parts, ...opts, dc: BF.controlDc(this) + (bigBear ? 5 : 0) });
       if (res?.success) await BF.bearAbilitySuccess(this, ab.name, ab.value, { bigBear });
       return res;
@@ -157,7 +161,7 @@ export class VedmakActor extends Actor {
     const target = will - addiction.days;
     const roll = await new Roll("1d10").evaluate();
     const ok = roll.total < target;
-    await postCard(this, `Зависимость: ${foundry.utils.escapeHTML(addiction.name || "без названия")}`,
+    await postCard(this, `Зависимость: ${addiction.name || "без названия"}`,
       `<p>Бросок d10: <b>${roll.total}</b>, нужно меньше ${target} (Воля ${will} − ${addiction.days} дн. без дозы).</p>
        <div class="outcome ${ok ? "success" : "failure"}">${ok ? "Держится" : "Ломка: −5 ко всему, не связанному с получением дозы"}</div>`,
       { icon: "fa-solid fa-wine-bottle", rolls: [roll] });

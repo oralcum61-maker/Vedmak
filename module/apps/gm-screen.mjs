@@ -7,12 +7,11 @@
 import { SKILLS, DIFFICULTIES, SITUATIONAL_MODS } from "../config/skills.mjs";
 import { STATS } from "../config/stats.mjs";
 import { toCrowns, worldCurrency } from "../config/money.mjs";
-import { renderTemplate, once, refuse } from "../util.mjs";
+import { renderTemplate, once, refuse, compareRu } from "../util.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const SYS = "vedmak";
 const SUB = "Подтаблицы";
-const compareRu = (a, b) => a.localeCompare(b, "ru");
 const pct = (v, m) => (m > 0 ? Math.round(100 * Math.max(0, Math.min(1, v / m))) : 0);
 
 /** Герои игроков: персонажи, которыми владеет хоть один игрок. */
@@ -62,6 +61,8 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
     return GmScreen.open();
   }
 
+  static #packCache = {};
+
   async _prepareContext() {
     const cur = worldCurrency();
     const party = partyActors();
@@ -71,12 +72,29 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       .sort((x, y) => compareRu(x.label, y.label));
     return {
       heroes, empty: !heroes.length, skills, dc: this.check.dc,
-      difficulties: DIFFICULTIES, mods: SITUATIONAL_MODS,
-      crit: await this.#tables("vedmak.tables"), generators: await this.#generators(),
-      rules: await this.#rules(),
+      difficulties: DIFFICULTIES.map(d => ({ ...d, short: d.label.replace(/\s*\(\d+\)$/, "").replace("Практически невозможно", "Почти невозм.") })),
+      mods: SITUATIONAL_MODS,
       notes: game.settings.get(SYS, "gmNotes") ?? "",
       towns: game.actors.some(a => a.type === "settlement")
     };
+  }
+
+  static #cached(key, loader) {
+    return (GmScreen.#packCache[key] ??= Promise.resolve().then(loader).catch(err => {
+      delete GmScreen.#packCache[key];
+      throw err;
+    }));
+  }
+
+  async _preparePartContext(partId, context) {
+    context = await super._preparePartContext(partId, context);
+    if (partId === "ref") {
+      context.crit = await GmScreen.#cached("crit", () => this.#tables("vedmak.tables"));
+      context.rules = await GmScreen.#cached("rules", () => this.#rules());
+    } else if (partId === "gen") {
+      context.generators = await GmScreen.#cached("gen", () => this.#generators());
+    }
+    return context;
   }
 
   #hero(a, cur) {
@@ -161,6 +179,7 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
         let any = false;
         for (const b of g.querySelectorAll("[data-action=rollTable]")) { const on = !q || b.textContent.toLowerCase().includes(q); b.hidden = !on; any ||= on; }
         g.hidden = !any;
+        if (q && any && g.tagName === "DETAILS") g.open = true;
       }
     });
   }

@@ -127,6 +127,7 @@
 .application.vedmak .pf-step-name { font-family: var(--vd-font-head); font-size: 1rem; line-height: 1.15; color: #f1ece0; overflow-wrap: anywhere; }
 .application.vedmak a.pf-step-name:hover { color: #fff; text-shadow: none; }
 .application.vedmak .pf-step .pf-nums .pf-num { flex: 1 1 0; }
+.application.vedmak .pf-step .pf-nums .pf-num:only-child { flex: 0 1 52%; }
 
 /* Уровень тонкой полосой из десяти делений вместо насечек */
 .application.vedmak .pf-level {
@@ -142,12 +143,13 @@
 .application.vedmak .pf-note.open { color: #d9c690; }
 .application.vedmak .pf-note.open i { color: #d9c690; }
 
-/* Текст способности целиком; у закрытых — три строки, щелчок раскрывает */
-.application.vedmak .pf-desc { margin: 0; font-size: .76rem; line-height: 1.5; color: #d6d0c2; white-space: pre-line; }
-.application.vedmak .pf-step.locked .pf-desc {
-  cursor: var(--cursor-pointer, pointer); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+/* Текст способности: 4 строки по умолчанию (чтобы видеть ступени I–III сразу), щелчок/фокус раскрывает целиком */
+.application.vedmak .pf-desc {
+  margin: 0; font-size: .76rem; line-height: 1.48; color: #d6d0c2; white-space: pre-line;
+  cursor: var(--cursor-pointer, pointer); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
 }
-.application.vedmak .pf-step.locked .pf-desc:focus { -webkit-line-clamp: unset; outline: none; }
+.application.vedmak .pf-desc:focus { -webkit-line-clamp: unset; outline: none; }
+.application.vedmak .pf-step.locked .pf-desc { -webkit-line-clamp: 3; }
 
 /* ---------- Другие ветви и подсказка ---------- */
 .application.vedmak .pf-alt { display: flex; flex-direction: column; gap: .45rem; margin-top: .2rem; }
@@ -166,9 +168,7 @@
 }
 .application.vedmak .pf-branch, .application.vedmak .pf-steps { display: contents; }
 .application.vedmak .pf-bhead { margin-bottom: -4px; }
-.application.vedmak .pf-step .pf-desc { flex: 1 1 auto; }
-/* Закрытая ступень: свёрнутый текст не растягивается на высоту строки сетки — иначе после многоточия видны лишние строки */
-.application.vedmak .pf-step.locked .pf-desc { flex: none; }
+.application.vedmak .pf-step .pf-desc { flex: none; }
 /* Номер ступени ровно по центру кружка: у шрифта заголовков большой отступ под строкой — основным шрифтом и строкой в 1 */
 .application.vedmak .pf-tier { font-family: var(--vd-font-body); font-weight: 600; font-size: .68rem; line-height: 1; letter-spacing: 0; padding: 0; }
 

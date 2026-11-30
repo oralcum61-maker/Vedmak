@@ -250,12 +250,18 @@ function usesArm(src, typeKey) {
 /** Основа броска для вида атаки — та же арифметика, что в rollAttack. */
 function attackBase(actor, src, typeKey) {
   const typeCfg = src.types[typeKey] ?? Object.values(src.types)[0];
-  const skillKey = typeCfg.skill ?? src.skill;
-  const skill = actor.system.skills[skillKey];
-  const stat = actor.system.stats[SKILLS[skillKey].stat];
-  const sum = stat.effective + skill.total + skill.penalty;
-  let base = sum;
-  if (skill.base !== Math.max(0, sum)) base += skill.base - sum;
+  let base;
+  if (src.ability && !typeCfg.skill) {
+    const stat = actor.system.stats[src.ability.stat];
+    base = (stat?.effective ?? 0) + (src.ability.value ?? 0) + (actor.system.derived?.actionMod ?? 0);
+  } else {
+    const skillKey = typeCfg.skill ?? src.skill;
+    const skill = actor.system.skills[skillKey];
+    const stat = actor.system.stats[SKILLS[skillKey].stat];
+    const sum = stat.effective + skill.total + skill.penalty;
+    base = sum;
+    if (skill.base !== Math.max(0, sum)) base += skill.base - sum;
+  }
   if (src.accuracy && !typeCfg.skill) base += src.accuracy;
   if (src.kind === "weapon") base += weaponMount(actor, src.item)?.mod ?? 0;
   for (const m of statusRollMods(actor, "attack")) base += Number(m.value) || 0;
@@ -322,7 +328,9 @@ async function attackDialog(actor, src, targets, cfg, suggested) {
       glyph: locationGlyph(key, l) }))
   );
 
-  const skillLabel = SKILLS[src.types[current.key]?.skill ?? src.skill].label;
+  const skillLabel = (src.ability && !src.types[current.key]?.skill)
+    ? src.ability.label
+    : SKILLS[src.types[current.key]?.skill ?? src.skill].label;
   const targetNames = targets.map(t => t.name).join(", ");
   const content = await renderTemplate("systems/vedmak/templates/dialog/attack.hbs", {
     src, targets, cfg, types, locations,

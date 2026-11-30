@@ -58,15 +58,15 @@ try {
   const town = JSON.stringify(await gm.ev("window.__town"));
   const T = `fromUuidSync(${town})`;
 
-  // Набор нового отряда: людей списывает игрок, отряд создаёт ведущий, лист открывается у игрока
-  const r1 = await pl.ev(`(async () => { const r = await game.vedmak.army.recruit(${T}, { origin: "militia", count: 10, kind: "infantry", name: "Правитель: Ополчение" });
-    return { r: r === null ? "null" : typeof r, militia: ${T}.system.militia }; })()`);
+  // Набор нового отряда: списание и создание идут атомарно на клиенте ведущего, лист открывается у игрока
+  await pl.ev(`(async () => { await game.vedmak.army.recruit(${T}, { origin: "militia", count: 10, kind: "infantry", name: "Правитель: Ополчение" }); return 1; })()`);
   await sleep(2500);
+  const militiaAfter = await pl.ev(`${T}.system.militia`);
   const made = await gm.ev(`(() => { const u = ${unitByName("Правитель: Ополчение")}; return u ? { soldiers: u.system.soldiers, home: u.system.settlement === ${town},
     owner: u.testUserPermission(game.users.get(${P}), "OWNER"), folder: u.folder?.name } : null; })()`);
   ok(made?.soldiers === 10 && made.home, `игрок набрал новый отряд — его создал ведущий (${JSON.stringify(made)})`);
   ok(made?.owner, "отряд — во владении игрока");
-  ok(r1.militia === 20, `Ополчение списано один раз: ${r1.militia}`);
+  ok(militiaAfter === 20, `Ополчение списано один раз: ${militiaAfter}`);
   ok(await pl.ev(`!!${unitByName("Правитель: Ополчение")}?.sheet.rendered`), "у игрока открылся лист нового отряда");
 
   // Наёмники и пополнение своего отряда

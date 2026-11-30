@@ -68,13 +68,15 @@ export class BuildingActorData extends foundry.abstract.TypeDataModel {
     };
   }
 
-  /** Управляющий-персонаж. */
+  /** Управляющий-персонаж (только живой актёр мира, не индекс компендиума). */
   get managerActor() {
-    return this.manager ? fromUuidSync(this.manager) : null;
+    const doc = this.manager ? fromUuidSync(this.manager) : null;
+    return doc?.documentName === "Actor" ? doc : null;
   }
 
   /** Поселение постройки (null — образец каталога или поселение удалено). */
   get settlementActor() {
-    return this.settlement ? fromUuidSync(this.settlement) : null;
+    const doc = this.settlement ? fromUuidSync(this.settlement) : null;
+    return doc?.documentName === "Actor" ? doc : null;
   }
 }

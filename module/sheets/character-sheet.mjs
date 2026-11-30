@@ -214,8 +214,10 @@ export class CharacterSheet extends VedmakActorSheet {
       return context;
     }
     context.tabs = this._prepareTabs("primary");
-    // Подвкладка «Раса» есть только у рас с навыками: раса сменилась — вкладка навыков не должна остаться пустой
-    if (this.tabGroups.skills === "race" && !racePowersContext(this.actor)) this.tabGroups.skills = "list";
+    // Подвкладка «Раса» есть только у рас с навыками: считаем контекст один раз за отрисовку
+    const vamp = racePowersContext(this.actor);
+    if (this.tabGroups.skills === "race" && !vamp) this.tabGroups.skills = "list";
+    context.vamp = vamp;
     context.skillTabs = this._prepareTabs("skills");
     context.craftTabs = this._prepareTabs("craft");
     const actor = this.actor;
@@ -345,9 +347,6 @@ export class CharacterSheet extends VedmakActorSheet {
 
     // Профессия и древо — общий блок с листом НИП (sheets/profession-context.mjs)
     context.prof = professionContext(actor, this.advanceMode ? { definingOffer, abilityOffer } : {});
-
-    // Расовые навыки (высший вампир)
-    context.vamp = racePowersContext(actor);
     // Золотой дракон («Офир и Зеррикания»): Драконья форма над древом профессии
     context.dragon = dragonFormContext(actor);
     // Берсерк: медвежья форма у определяющего навыка
@@ -398,9 +397,10 @@ export class CharacterSheet extends VedmakActorSheet {
     // Цвет главной кнопки по действию: выпить — фиолет (как полоса токсичности), масло — зелень, бросок — киноварь
     const GO = { drink: "arcane", apply: "arcane", oil: "oil", throw: "blood", trap: "blood", mutagen: "arcane" };
 
+    const alchemicals = items("alchemical");
     const alchemy = Object.entries(ALCHEMY_KINDS).map(([kind, label]) => ({
       kind, label,
-      items: items("alchemical").filter(i => i.system.kind === kind && !(i.system.isMutagen && i.system.applied)).map(i => ({
+      items: alchemicals.filter(i => i.system.kind === kind && !(i.system.isMutagen && i.system.applied)).map(i => ({
         id: i.id, name: i.name, img: i.img, quantity: i.system.quantity, toxicity: i.system.toxicity, duration: i.system.duration,
         effect: i.system.effect, applied: i.system.applied,
         action: i.system.use.action, actionLabel: ALCHEMY_ACTIONS[i.system.use.action] && i.system.use.action ? ALCHEMY_ACTIONS[i.system.use.action] : "",
@@ -466,14 +466,14 @@ export class CharacterSheet extends VedmakActorSheet {
     });
 
     // Верстак: гнёзда мутагенов, печати памяти, три инструмента
-    const taken = items("alchemical").filter(i => i.system.isMutagen && i.system.applied && !i.flags?.vedmak?.implant);
+    const taken = alchemicals.filter(i => i.system.isMutagen && i.system.applied && !i.flags?.vedmak?.implant);
     const sockets = Array.from({ length: CRAFTING.mutagenLimit }, (_, n) => {
       const m = taken[n];
       return m ? { id: m.id, img: m.img, name: m.name, effect: m.system.effect, color: m.system.mutagen?.color || "" } : { empty: true };
     });
     // Вживлённые руны и глифы — свои места, не гнёзда мутагенов; осложнение провала — подсказкой у своего места
-    const implanted = items("alchemical").filter(i => i.flags?.vedmak?.implant && !i.flags.vedmak.implant.extra);
-    const extras = items("alchemical").filter(i => i.flags?.vedmak?.implant?.extra);
+    const implanted = alchemicals.filter(i => i.flags?.vedmak?.implant && !i.flags.vedmak.implant.extra);
+    const extras = alchemicals.filter(i => i.flags?.vedmak?.implant?.extra);
     const implants = Array.from({ length: IMPLANT_LIMIT }, (_, n) => {
       const m = implanted[n];
       if (!m) return { empty: true };
@@ -635,7 +635,7 @@ export class CharacterSheet extends VedmakActorSheet {
       if (old.length) {
         const ok = await foundry.applications.api.DialogV2.confirm({
           window: { title: item.type === "race" ? "Сменить расу" : "Сменить профессию" },
-          content: `<p>Заменить «${old[0].name}» на «${item.name}»?${item.type === "profession" ? " Очки, вложенные в древо прежней профессии, пропадут." : ""}</p>`
+          content: `<p>Заменить «${foundry.utils.escapeHTML(old[0].name)}» на «${foundry.utils.escapeHTML(item.name)}»?${item.type === "profession" ? " Очки, вложенные в древо прежней профессии, пропадут." : ""}</p>`
         });
         if (!ok) return null;
         // Клыки и эффекты черт прежней расы уходят вместе с ней
@@ -658,7 +658,7 @@ export class CharacterSheet extends VedmakActorSheet {
     const race = item.type === "race" ? item.system.key : actor.system.raceKey;
     const profKey = item.type === "profession" ? item.system.key : actor.system.professionKey;
     if (race && profKey && (race === "witcher") !== (profKey === "witcher")) {
-      ui.notifications.warn("Раса и профессия ведьмака неразделимы: ведьмак может быть только ведьмаком (стр. 37).");
+      ui.notifications.warn("Раса и профессия ведьмака неразделимы: ведьмак может быть только ведьмаком.");
     }
     return result;
   }

@@ -77,9 +77,16 @@ function flash() {
 }
 
 function scheduleLightning() {
-  clearTimeout(flashTimer); flashTimer = null;
-  if (!lightningOn()) return;
-  flashTimer = setTimeout(() => { if (lightningOn()) flash(); scheduleLightning(); }, 7000 + Math.random() * 16000);
+  if (!lightningOn()) {
+    clearTimeout(flashTimer); flashTimer = null;
+    return;
+  }
+  // Таймер уже запущен — не сбрасываем его каждые 5 с при идущем времени календаря
+  if (flashTimer) return;
+  flashTimer = setTimeout(() => {
+    flashTimer = null;
+    if (lightningOn()) { flash(); scheduleLightning(); }
+  }, 7000 + Math.random() * 16000);
 }
 
 /* ------------------------------ Настройки сцены ------------------------------ */
@@ -103,6 +110,7 @@ function addSceneConfigField(app, element) {
 export function registerSceneSync() {
   Hooks.on("vedmakCalendarChanged", () => { if (isLeadGM()) syncAll(); scheduleLightning(); });
   Hooks.on("canvasReady", () => { if (isLeadGM()) syncScene(canvas.scene, { animate: 0 }); scheduleLightning(); });
+  Hooks.on("canvasTearDown", () => { clearTimeout(flashTimer); flashTimer = null; });
   Hooks.on("updateScene", (scene, changed) => {
     if (isLeadGM() && (changed.active || foundry.utils.hasProperty(changed, `flags.${SYSTEM_ID}.calendar`))) syncScene(scene, { animate: 0 });
     if (scene === canvas?.scene && ("weather" in changed || changed.flags)) scheduleLightning();

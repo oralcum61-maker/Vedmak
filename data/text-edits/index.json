@@ -2,6 +2,7 @@
  "files": [
   "alchemy.json",
   "armor.json",
+  "bestiary.json",
   "components.json",
   "enhancements.json",
   "gear.json",

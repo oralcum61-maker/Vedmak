@@ -15,7 +15,7 @@ import { VAMPIRE_TABLES, VAMPIRE_ROLE_BY_ROW, VAMPIRE_EVENTS_BY_AGE } from "../c
 import { OFIR_TABLES } from "../config/lifepath-ofir.mjs";
 import { TOME_TABLES } from "../config/lifepath-tome.mjs";
 import { SKILLS } from "../config/skills.mjs";
-import { renderTemplate, plural } from "../util.mjs";
+import { renderTemplate, plural, defaultMessageMode } from "../util.mjs";
 
 const T = { ...LIFEPATH_TABLES, ...VAMPIRE_TABLES, ...OFIR_TABLES, ...TOME_TABLES };
 
@@ -59,7 +59,7 @@ function tableOptions(tableKey, col = 0) {
 
 /** Небольшие подтаблицы, описанные прямо в тексте строк («Сделайте бросок 1d10: от 1 до 5 — …»). */
 const SUB = {
-  "fortune.7": [[1, 7, "Дикая собака (параметры на стр. 310)"], [8, 10, "Волк (стр. 286)"]],
+  "fortune.7": [[1, 7, "Дикая собака (параметры — в бестиарии)"], [8, 10, "Волк (параметры — в бестиарии)"]],
   "misfortune.4": [[1, 5, "Несчастный случай"], [6, 8, "Убит чудовищами"], [9, 10, "Убит разбойниками"]],
   "misfortune.5": [[1, 3, "Воровство"], [4, 5, "Трусость или предательство"], [6, 8, "Убийство"], [9, 9, "Изнасилование"], [10, 10, "Нелегальное колдовство"]],
   "misfortune.6": [[1, 3, "Разыскивают несколько стражников"], [4, 6, "Разыскивают в посёлке"], [7, 8, "Разыскивают в городе"], [9, 10, "Разыскивают во всём королевстве"]],
@@ -357,7 +357,7 @@ function misfortune(b, section, base, fx) {
       sub.detail = `${b.roll(`${base}.misfortune.months`, 10, { label: "Сколько месяцев", section, owner: sub })} мес.`;
     }
   } else if (v === 10) {
-    fx.notes.push("Проклятие (стр. 230)");
+    fx.notes.push("Проклятие (выбирается с ведущим)");
   }
 }
 
@@ -415,7 +415,8 @@ function buildWitcher(b, { age = 80 }) {
     sec.decade = i;
     const riskKey = b.rolls[`${base}.risk`] ?? "normal";
     const risk = WITCHER_RISK[riskKey] ?? WITCHER_RISK.normal;
-    sec.risk = riskKey;
+    sec.risk = WITCHER_RISK[riskKey] ? riskKey : "normal";
+    sec.riskKind = "witcher";
     const danger = b.plain(sec, `${base}.danger`, "Опасность (d100)",
       v => (v <= risk.danger ? `Что-то стряслось (${v} ≤ ${risk.danger}%)` : `Обошлось (${v} > ${risk.danger}%)`),
       { sides: 100, options: THRESHOLD_OPTIONS(risk.danger, "что-то стряслось", "обошлось") });
@@ -755,7 +756,7 @@ export function dependents(path) {
   const near = path.match(/^(decade\.\d+\.(?:enemy|ally))\.alive$/);
   if (near) return [`${near[1]}.when`, `${near[1]}.death`];
   if (/^decade\.\d+\.hunt\.twist$/.test(path)) return [`${path}What`];
-  const sub = path.match(/^(event\.\d+\.misfortune)\.sub$/);
+  const sub = path.match(/^((?:event\.\d+|mage\.acad\.\d+\.ev)\.misfortune)\.sub$/);
   if (sub) return [`${sub[1]}.months`];
   const m = path.match(/^(event\.\d+|decade\.\d+|mage\.acad\.\d+\.ev)\.(kind|luck|side|love|danger|dangerKind|outcome|event|benefit|fortune|misfortune|trouble|knowledge)$/);
   if (m) {
@@ -893,8 +894,10 @@ export const MAGE_BEHAVIOR = {
 };
 const MAGE_OUTCOMES = { benefit: "Выгода", ally: "Союзник", knowledge: "Знание", nothing: "Ничего особенного" };
 
-/** Поведение десятилетия: справочник ведьмака или мага — по ключу. */
-function riskOf(key) {
+/** Поведение десятилетия: справочник ведьмака или мага — по виду (у обоих есть ключ «careful»). */
+function riskOf(key, kind = null) {
+  if (kind === "witcher") return WITCHER_RISK[key] ?? null;
+  if (kind === "mage") return MAGE_BEHAVIOR[key] ?? null;
   return MAGE_BEHAVIOR[key] ?? WITCHER_RISK[key] ?? null;
 }
 
@@ -932,9 +935,9 @@ function mageKnowledge(b, sec, path, seen) {
   switch (v) {
     case 1: fx.definingBonus += 1; skill("hexWeaving", 1); fx.notes.push("Сведущий в порче: +1 к Магическому познанию (вписано в определяющий навык)"); break;
     case 2: fx.notes.push("Заученные формулы: 1 заклинание новичка и 1 подмастерья сверх обычного"); fx.spells.novice += 1; fx.spells.journeyman += 1; break;
-    case 3: fx.notes.push("Магический биолог: ритуал «Наполнение трофея» («Том Хаоса», стр. 102)"); fx.spells.named.push("Наполнение трофея"); break;
+    case 3: fx.notes.push("Магический биолог: ритуал «Наполнение трофея»"); fx.spells.named.push("Наполнение трофея"); break;
     case 4: fx.notes.push("Зерриканская алхимия: формула зерриканского огня"); break;
-    case 5: fx.notes.push("Знаки и предзнаменования: видение будущего события — решает Мастер"); break;
+    case 5: fx.notes.push("Знаки и предзнаменования: видение будущего события — решает ведущий"); break;
     case 6: fx.definingBonus += 2; fx.notes.push("Энциклопедия Арканы: +2 к Магическому познанию (вписано в определяющий навык)"); break;
     case 7: fx.notes.push("Исследования лей-линий: +2 к попыткам черпать силу лей-линии, заклинание «Обнаружение лей-линий»"); fx.spells.named.push("Обнаружение лей-линий"); break;
     case 8: fx.notes.push("Помощник учителя: обучая магов заклинаниям, вдвое меньше проверок обучения"); break;
@@ -962,8 +965,8 @@ function mageAcademy(b, sec, base, col, n, seen) {
     case "2.1": case "2.2": e.detail = "Вас сделали учеником."; return true;
     case "2.3": note("Тёмная магия: вы носите Люцифуг демона — он всегда знает, где вы"); break;
     case "3.0": case "6.1": case "6.2": mageGrudge(b, sec, `${base}.grudge`, "Враг"); break;
-    case "3.1": case "5.2": note("Свиток заклинания подмастерья — какого, решает Мастер"); break;
-    case "3.2": note("Формула бомбы — какой, решает Мастер"); break;
+    case "3.1": case "5.2": note("Свиток заклинания подмастерья — какого, решает ведущий"); break;
+    case "3.2": note("Формула бомбы — какой, решает ведущий"); break;
     case "3.3": note("Цель ведьмака: вас ищет ведьмак школы Кота"); break;
     case "4.0": case "9.3": note("Заклинание новичка сверх обычного"); fx.spells.novice += 1; break;
     case "4.1": mageKnowledge(b, sec, `${base}.knowledge`, seen); break;
@@ -974,7 +977,7 @@ function mageAcademy(b, sec, base, col, n, seen) {
     case "5.3": skill("wilderness", 2); break;
     case "6.0": note("Ритуальные компоненты на 100 крон"); break;
     case "6.3": note("Помогали местным: в своей области — социальное положение «Равенство»"); break;
-    case "7.0": note("Материал для шантажа учителя: одна услуга на усмотрение Мастера"); break;
+    case "7.0": note("Материал для шантажа учителя: одна услуга на усмотрение ведущего"); break;
     case "7.1": {
       const n6 = b.roll(`${base}.d6`, 6, { label: "Сколько крон (1d6 × 100)", section: sec, owner: e });
       e.detail = `Получено ${n6 * 100} крон (1d6 = ${n6}).`;
@@ -982,8 +985,8 @@ function mageAcademy(b, sec, base, col, n, seen) {
       break;
     }
     case "7.2": fx.skillChoices.push({ path: `${base}.skill`, label: "Охота на мага-отступника: +1 к боевому навыку или новый боевой навык +2", combat: true }); break;
-    case "7.3": case "8.1": case "10.0": note("Проклятие (корник, стр. 230) — выбирается с Мастером"); break;
-    case "8.0": note("Подсказки о реликвии — какой, решает Мастер"); break;
+    case "7.3": case "8.1": case "10.0": note("Проклятие — выбирается с ведущим"); break;
+    case "8.0": note("Подсказки о реликвии — какой, решает ведущий"); break;
     case "9.0":
       lifeEvent(b, sec, `${base}.ev`, "Событие в открытом мире");
       e.detail = "Вас сделали учеником.";
@@ -1053,10 +1056,10 @@ function mageDanger(b, sec, base, col, seen) {
     case "9.0": note("Артрит: −1 к Сотворению заклинаний с движением рук"); break;
     case "9.2": note("Потеряли вкус, обоняние или осязание: −2 к проверкам по этому чувству"); break;
     case "9.3": note("Вас разыскивают охотники на колдуний (или на магов)"); break;
-    case "10.0": note("Порча (корник, стр. 105 и 120) — ещё не снята, выбирается с Мастером"); break;
+    case "10.0": note("Порча — ещё не снята, выбирается с ведущим"); break;
     case "10.1": note("На службе у дворянина: 100 крон в месяц, по зову — немедленно"); break;
     case "10.2": note("Малая мутация мутагена на выбор: облик и социальное положение"); break;
-    case "10.3": note("Проклятие (корник, стр. 230) — выбирается с Мастером"); break;
+    case "10.3": note("Проклятие — выбирается с ведущим"); break;
   }
   return e;
 }
@@ -1133,7 +1136,7 @@ function buildMage(b, { age = 25, gender = "" }) {
     b.table(ap, "mage.teach", "mgTeach", { sides: 6, label: "Стиль преподавания" });
     b.table(ap, "mage.moment", "mgMoment", { label: "Самый запоминающийся момент" });
     b.table(ap, "mage.mentorEnd", "mgMentorEnd", { label: "Как вы расстались" });
-    fx.notes.push("Привязь к наставнику: в 10 м друг от друга оба мага творят известное обоим («Том Хаоса», стр. 23)");
+    fx.notes.push("Привязь к наставнику: в 10 м друг от друга оба мага творят известное обоим");
   }
 
   // Жизнь мага: за каждое десятилетие после 20 лет — поведение, опасность (d100) и событие
@@ -1145,6 +1148,7 @@ function buildMage(b, { age = 25, gender = "" }) {
     const key = MAGE_BEHAVIOR[b.rolls[`${base}.risk`]] ? b.rolls[`${base}.risk`] : "careful";
     const beh = MAGE_BEHAVIOR[key];
     sec.risk = key;
+    sec.riskKind = "mage";
     const danger = b.plain(sec, `${base}.danger`, "Опасность (d100)",
       v => (v <= beh.danger ? `Что-то пошло не так (${v} ≤ ${beh.danger}%)` : `Обошлось (${v} > ${beh.danger}%)`),
       { sides: 100, options: THRESHOLD_OPTIONS(beh.danger, "что-то пошло не так", "обошлось") });
@@ -1323,11 +1327,11 @@ export function lifepathCards(sections, {
       "Ученичество": "fa-user-graduate", "Жизнь мага": "fa-hourglass-half" }[sec.title] ?? (sec.risk ? "fa-hourglass-half" : "fa-scroll");
     cards.push({
       title: sec.title, icon, grid, cls: sec.risk ? "event" : grid ? "grid" : "",
-      subtitle: sec.risk ? riskOf(sec.risk)?.label ?? "" : "",
+      subtitle: sec.risk ? riskOf(sec.risk, sec.riskKind)?.label ?? "" : "",
       decade: sec.decade ?? null,
-      // Поведение ведьмака выбирают в правке и пока десятилетие бросается: от него шанс опасности
+      // Поведение ведьмака или мага выбирают в правке и пока десятилетие бросается: от него шанс опасности
       riskOptions: sec.risk && (editable || (nextAction && sec.entries.some(e => e.pending)))
-        ? Object.entries(MAGE_BEHAVIOR[sec.risk] ? MAGE_BEHAVIOR : WITCHER_RISK).map(([k, v]) => ({ key: k, label: v.label, selected: k === sec.risk })) : null,
+        ? Object.entries(sec.riskKind === "mage" ? MAGE_BEHAVIOR : WITCHER_RISK).map(([k, v]) => ({ key: k, label: v.label, selected: k === sec.risk })) : null,
       rows: done.map(e => entryView(e, ctx)),
       pending: pendingOf(sec.entries)
     });
@@ -1516,7 +1520,7 @@ export function lifepathStory(sections, { nextAction = null, sectionAction = nul
       const rolledOutcome = done.some(e => /\.outcome$/.test(e.path));
       if (!facets.length && rolledOutcome) facets = [{ title: "", head: "Спокойное десятилетие", meta: [], notes: [], quiet: true }];
       if (!facets.length) continue;
-      const risk = riskOf(sec.risk)?.label ?? "";
+      const risk = riskOf(sec.risk, sec.riskKind)?.label ?? "";
       const era = { from: years?.[1], to: years?.[2], unit: "лет", hint: `Поведение: ${risk}`,
         sub: sec.risk === "normal" ? "" : risk, quiet: facets.length === 1 && facets[0].quiet, risk: sec.risk, facets };
       // Спокойные десятилетия подряд с тем же поведением — одной записью: «23–53»
@@ -1639,5 +1643,5 @@ export async function postLifepathRolls(actor, rows, { roll = null, name = "" } 
   });
   // Режим чата (скрытый бросок, только ведущему) v14 применяет лишь по явной опции
   return ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), content, rolls: roll ? [roll] : [] },
-    { messageMode: game.settings.get("core", "messageMode") });
+    { messageMode: defaultMessageMode() });
 }

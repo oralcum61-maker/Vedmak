@@ -61,8 +61,9 @@ async function travelForUser({ sceneId, tokenUuids }, userId) {
   if (!user.isGM && scene.getUserLevel(user) < LIMITED) {
     return console.warn(`vedmak | нексус: у ${user.name} нет доступа к сцене ${scene.name}`);
   }
-  const tokens = (tokenUuids ?? []).map(u => fromUuidSync(u))
-    .filter(t => t?.documentName === "Token" && t.testUserPermission(user, "OWNER"));
+  const tokens = (Array.isArray(tokenUuids) ? tokenUuids : []).map(u => fromUuidSync(u))
+    .filter(t => t?.documentName === "Token" && t.testUserPermission(user, "OWNER")
+      && (user.isGM || (!t.hidden && (t.parent?.getUserLevel(user) ?? 0) >= LIMITED)));
   await carryTokens(scene, tokens);
   if (!user.isSelf) scene.pullUsers([user]);
 }
@@ -119,13 +120,19 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static registerHooks() {
     const again = () => SceneNexus.schedule();
-    for (const hook of ["createScene", "updateScene", "deleteScene", "canvasReady", "renderSceneNavigation",
-      "createToken", "deleteToken", "userConnected"]) Hooks.on(hook, again);
-    for (const hook of ["createFolder", "updateFolder", "deleteFolder"]) Hooks.on(hook, f => { if (f.type === "Scene") again(); });
+    const againIfOpen = () => { if (SceneNexus.#instance?.open) SceneNexus.schedule(); };
+    for (const hook of ["createScene", "deleteScene", "canvasReady", "renderSceneNavigation", "userConnected"]) Hooks.on(hook, again);
+    // updateScene приходит и при смене темноты/погоды календаря: перерисовываем только при смене значимых полей
+    const SCENE_KEYS = ["name", "navName", "thumb", "active", "folder", "sort", "ownership", "navigation"];
+    Hooks.on("updateScene", (scene, changes) => {
+      if (SCENE_KEYS.some(k => k in changes)) again();
+    });
+    for (const hook of ["createToken", "deleteToken"]) Hooks.on(hook, againIfOpen);
+    for (const hook of ["createFolder", "updateFolder", "deleteFolder"]) Hooks.on(hook, f => { if (f.type === "Scene") againIfOpen(); });
     // Этажи сцены (Scene Levels ядра v14; модуль Levels переносит в них старые этажи): список под биркой
     for (const hook of ["createLevel", "updateLevel", "deleteLevel"]) Hooks.on(hook, again);
-    // Видимость жетона меняет, кого можно перевести
-    Hooks.on("updateToken", (doc, changes) => { if ("hidden" in changes) again(); });
+    // Видимость жетона меняет, кого можно перевести и число жетонов на открытой доске
+    Hooks.on("updateToken", (doc, changes) => { if ("hidden" in changes) againIfOpen(); });
     // Выделение жетонов — кого переносить; перерисовка только при открытом окне места
     Hooks.on("controlToken", () => { if (SceneNexus.#instance?.pop) again(); });
     Hooks.on("updateUser", (user, changes) => { if ("viewedScene" in changes || "viewedLevel" in changes || "role" in changes) again(); });
@@ -219,38 +226,42 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async _prepareContext() {
     const gm = game.user.isGM;
+    const open = this.open;
     const pips = this.#pips();
-    const folded = this.folded;
     // Закрытая сцена игроку не видна вовсе — даже активная, на которой стоит отряд
     const shown = game.scenes.filter(s => gm || s.visible);
-    const bySort = (a, b) => (a.sort - b.sort) || compareRu(a.name, b.name);
-    const scenesIn = (id, prefixes = []) => shown.filter(s => (s.folder?.id ?? null) === id).sort(bySort)
-      .map(s => this.#item(s, pips, gm, prefixes));
-    const folders = game.folders.filter(f => f.type === "Scene");
-    const childrenOf = id => folders.filter(f => (f.folder?.id ?? null) === id).sort(bySort);
-    // Вложенные папки любого уровня — бусинами внутри своей верхней папки
-    const subsOf = (folder, prefixes) => childrenOf(folder.id).flatMap(f => {
-      const inner = [f.name, ...prefixes];
-      const scenes = scenesIn(f.id, inner);
-      return [...(scenes.length ? [{ id: f.id, name: f.name, scenes }] : []), ...subsOf(f, inner)];
-    });
     const groups = [];
-    for (const f of childrenOf(null)) {
-      const scenes = scenesIn(f.id, [f.name]);
-      const subs = subsOf(f, [f.name]);
-      const count = scenes.length + subs.reduce((n, s) => n + s.scenes.length, 0);
-      if (!count) continue;
-      groups.push({ id: f.id, name: f.name, color: f.color?.css ?? "", scenes, subs, count, folded: folded.has(f.id) });
+    // Доска с папками и жетонами отряда рисуется только когда Нексус раскрыт
+    if (open) {
+      const folded = this.folded;
+      const bySort = (a, b) => (a.sort - b.sort) || compareRu(a.name, b.name);
+      const scenesIn = (id, prefixes = []) => shown.filter(s => (s.folder?.id ?? null) === id).sort(bySort)
+        .map(s => this.#item(s, pips, gm, prefixes));
+      const folders = game.folders.filter(f => f.type === "Scene");
+      const childrenOf = id => folders.filter(f => (f.folder?.id ?? null) === id).sort(bySort);
+      // Вложенные папки любого уровня — бусинами внутри своей верхней папки
+      const subsOf = (folder, prefixes) => childrenOf(folder.id).flatMap(f => {
+        const inner = [f.name, ...prefixes];
+        const scenes = scenesIn(f.id, inner);
+        return [...(scenes.length ? [{ id: f.id, name: f.name, scenes }] : []), ...subsOf(f, inner)];
+      });
+      for (const f of childrenOf(null)) {
+        const scenes = scenesIn(f.id, [f.name]);
+        const subs = subsOf(f, [f.name]);
+        const count = scenes.length + subs.reduce((n, s) => n + s.scenes.length, 0);
+        if (!count) continue;
+        groups.push({ id: f.id, name: f.name, color: f.color?.css ?? "", scenes, subs, count, folded: folded.has(f.id) });
+      }
+      const loose = scenesIn(null);
+      if (loose.length) groups.push({ id: "", name: "Без папки", scenes: loose, subs: [], count: loose.length, folded: folded.has("") });
     }
-    const loose = scenesIn(null);
-    if (loose.length) groups.push({ id: "", name: "Без папки", scenes: loose, subs: [], count: loose.length, folded: folded.has("") });
 
     const here = canvas.scene;
     const live = game.scenes.active;
     const label = s => gm ? s.name : (s.navName || s.name);
     const known = s => gm || s.visible;
     return {
-      gm, open: this.open, query: this.query,
+      gm, open, query: this.query,
       here: here ? (known(here) ? { id: here.id, name: label(here), thumb: here.thumb, initial: label(here)[0] }
         : { id: here.id, name: "Неизвестное место", thumb: "", initial: "?" }) : null,
       live: live && live !== here && known(live) ? { id: live.id, name: label(live) } : null,

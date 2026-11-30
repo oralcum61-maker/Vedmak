@@ -121,6 +121,19 @@ export async function once(owner, key, fn) {
   try { return await fn(); } finally { keys.delete(key); }
 }
 
+/**
+ * Последовательная очередь задач по ключу (например, по UUID актёра): параллельные вызовы по одному ключу
+ * выполняются строго друг за другом, не создавая необработанных reject при ошибках внутри fn.
+ */
+export function serialByKey(map, key, fn) {
+  const prev = map.get(key) ?? Promise.resolve();
+  const run = prev.then(fn, fn);
+  const tail = run.catch(() => {});
+  map.set(key, tail);
+  tail.then(() => { if (map.get(key) === tail) map.delete(key); });
+  return run;
+}
+
 /** HTML → строка без тегов; описаний немного, а читаются они на каждую перерисовку — с запоминанием. */
 const PLAIN_CACHE = new Map();
 export function plainText(html) {
@@ -158,15 +171,19 @@ export function spendOne(item) {
  *   messageMode — режим чата; по умолчанию — режим того, кто бросает («в роли» и пустой — «всем»): без явного
  *   режима v14 отдаёт карточку всем, и тайный бросок (репутация, зависимость, отдых) уходил в общий чат
  */
+/** Режим отправки карточки в чат: «в роли» (ic) и пустой приводятся к «всем» (public). */
+export function defaultMessageMode(mode = null) {
+  const chosen = mode ?? game.settings.get("core", "messageMode");
+  return !chosen || chosen === "ic" ? "public" : chosen;
+}
+
 export function postCard(actor, title, body, { subtitle = "", icon = "", cls = "", rolls, flags, messageMode } = {}) {
   const content = `<div class="vedmak-card ${cls}"><header class="card-head">`
     + `${icon ? `<span class="card-glyph"><i class="${icon}"></i></span>` : ""}`
-    + `<div class="card-ident"><span class="card-name">${title}</span>`
-    + `${subtitle ? `<span class="card-sub">${subtitle}</span>` : ""}</div></header>`
+    + `<div class="card-ident"><span class="card-name">${esc(title)}</span>`
+    + `${subtitle ? `<span class="card-sub">${esc(subtitle)}</span>` : ""}</div></header>`
     + `<div class="card-body">${body}</div></div>`;
-  const own = game.settings.get("core", "messageMode");
-  messageMode ??= !own || own === "ic" ? "public" : own;
-  return ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), content, rolls, flags }, { messageMode });
+  return ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), content, rolls, flags }, { messageMode: defaultMessageMode(messageMode) });
 }
 
 /**

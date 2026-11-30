@@ -43,20 +43,25 @@ export async function zeroShieldIfFree(actor, removing = []) {
   await zeroShield(actor);
 }
 
-/** Бой кончился: остаток раундов щитов, регенерации и статусов становится временем, иначе они вечны. */
+/** Бой кончился: остаток раундов щитов, регенерации и статусов становится временем, а уже истёкшие снимаются. */
 async function roundsToTime(combat) {
   for (const actor of new Set(combat.combatants.map(c => c.actor).filter(Boolean))) {
     const updates = [];
+    const expired = [];
     for (const e of actor.effects) {
       if (!isMagicTimed(e)) continue;
       const f = e.flags.vedmak;
       const rounds = f.statusRounds > 0 ? f.statusRounds : f.timed?.rounds > 0 ? f.timed.rounds : 0;
-      if (!rounds) continue;
-      const update = { _id: e.id, start: startNow(), duration: { ...roundsAsTime(rounds), expired: false } };
-      update[f.statusRounds > 0 ? "flags.vedmak.statusRounds" : "flags.vedmak.timed.rounds"] = 0;
-      updates.push(update);
+      if (rounds > 0) {
+        const update = { _id: e.id, start: startNow(), duration: { ...roundsAsTime(rounds), expired: false } };
+        update[f.statusRounds > 0 ? "flags.vedmak.statusRounds" : "flags.vedmak.timed.rounds"] = 0;
+        updates.push(update);
+      } else if (e.duration?.expired) {
+        expired.push(e.id);
+      }
     }
     if (updates.length) await actor.updateEmbeddedDocuments("ActiveEffect", updates);
+    if (expired.length) await actor.deleteEmbeddedDocuments("ActiveEffect", expired).catch(() => {});
   }
 }
 

@@ -8,7 +8,7 @@ import { worldCurrency } from "../config/money.mjs";
 import { upgradeNodes } from "../settlement/rules.mjs";
 import { settlementUnits } from "../army/army.mjs";
 import { SETTLEMENT_EVENTS } from "../config/settlement-events.mjs";
-import { once } from "../util.mjs";
+import { once, compareRu, esc } from "../util.mjs";
 import { animateRealm } from "../fx/realm-fx.mjs";
 import { realmPrompt } from "./realm-dialog.mjs";
 
@@ -148,7 +148,7 @@ export class RulerCouncil extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onAddTown() {
     if (!game.user.isGM) return;
     const ids = new Set(councilIds());
-    const free = game.actors.filter(a => a.type === "settlement" && !ids.has(a.uuid)).sort((x, y) => x.name.localeCompare(y.name, "ru"));
+    const free = game.actors.filter(a => a.type === "settlement" && !ids.has(a.uuid)).sort((x, y) => compareRu(x.name, y.name));
     if (!free.length) return ui.notifications.info("Все поселения мира уже в совете. Новое — кнопкой «Новое поселение…».");
     const picked = await realmPrompt("council-add", {
       title: "Добавить поселения в совет", okLabel: "Добавить",
@@ -243,5 +243,5 @@ function paintAlerts(btn) {
   if (!list.length) { badge?.remove(); btn.removeAttribute("data-tooltip"); return; }
   if (!badge) { badge = document.createElement("b"); badge.className = "vd-council-badge"; btn.append(badge); }
   badge.textContent = String(list.length);
-  btn.dataset.tooltip = list.join("<br>");
+  btn.dataset.tooltip = list.map(esc).join("<br>");
 }

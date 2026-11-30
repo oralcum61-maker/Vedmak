@@ -141,16 +141,19 @@ registerGMHandler("applyManualDamage", async ({ uuid, data, messageId }, userId)
       || flag.applied?.[doneKey(uuid)] || applyingManual.has(key)) {
       return console.warn(`vedmak | отклонён урон без атаки от ${game.users.get(userId)?.name ?? userId}`);
     }
-    // Итог броска не больше максимума формулы из карточки — иначе «бросок» вписан руками
-    const p = flag.params ?? {};
-    const max = p.formula && Roll.validate(p.formula) ? (await new Roll(p.formula).evaluate({ maximize: true })).total : 0;
-    if (!(Number(flag.total) >= 0) || Number(flag.total) > max) {
-      return console.warn(`vedmak | отклонён урон без атаки от ${game.users.get(userId)?.name ?? userId}: итог вне формулы`);
-    }
-    const per = flag.per?.[doneKey(uuid)] ?? {};
-    data = await computeManual(actor, { ...p, total: Number(flag.total), where: per.where ?? "torso", presetEffects: per.effects ?? [] });
     applyingManual.add(key);
     try {
+      // Итог броска не больше максимума формулы из карточки — иначе «бросок» вписан руками
+      const p = flag.params ?? {};
+      const max = p.formula && Roll.validate(p.formula) ? (await new Roll(p.formula).evaluate({ maximize: true })).total : 0;
+      const total = Number(flag.total);
+      if (!Number.isFinite(total) || total < 0 || total > max) {
+        applyingManual.delete(key);
+        return console.warn(`vedmak | отклонён урон без атаки от ${game.users.get(userId)?.name ?? userId}: итог вне формулы`);
+      }
+      const per = flag.per?.[doneKey(uuid)] ?? {};
+      const safeEffects = (Array.isArray(per.effects) ? per.effects : []).filter(e => DAMAGE_STATUSES.includes(e?.status));
+      data = await computeManual(actor, { ...p, total, where: per.where ?? "torso", presetEffects: safeEffects });
       await card.update({ [`flags.vedmak.manualDamage.applied.${doneKey(uuid)}`]: true });
     } catch (err) {
       applyingManual.delete(key);

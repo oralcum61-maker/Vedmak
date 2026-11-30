@@ -403,10 +403,14 @@ export async function verbalDefend(message, target, defense, { skipDialog = fals
 /** Есть ли уже исход ответа этой цели на эту атаку. Поиск по чату, а не отметка: её может не быть без ведущего. */
 function priorVerbalDefense(message, who) {
   const same = d => (who.tokenUuid && d?.tokenUuid ? d.tokenUuid === who.tokenUuid : d?.actorUuid === who.actorUuid);
-  return game.messages.some(m => {
+  const msgs = game.messages.contents;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    if (m.id === message.id) break;
     const v = m.flags.vedmak?.verbal;
-    return v?.kind === "outcome" && v.attackMessageId === message.id && same(v.defender);
-  });
+    if (v?.kind === "outcome" && v.attackMessageId === message.id && same(v.defender)) return true;
+  }
+  return false;
 }
 
 /** Снять Решительность у актора. */
@@ -423,7 +427,7 @@ async function applyResolve({ uuid, amount }) {
 registerGMHandler("applyResolve", async ({ uuid, amount, messageId }, userId) => {
   const actor = resolveActor(uuid);
   const n = Number(amount);
-  if (!actor || !Number.isFinite(n)) return null;
+  if (!actor || !Number.isFinite(n) || n <= 0) return null;
   if (!userOwnsAny(userId, actor)) {
     const card = game.messages.get(messageId);
     const v = card?.flags.vedmak?.verbal;
@@ -438,6 +442,7 @@ registerGMHandler("applyResolve", async ({ uuid, amount, messageId }, userId) =>
 });
 
 const applyingOutcomes = new Set();
+const SAFE_FLAG_PART = /^[a-zA-Z0-9_-]+$/;
 
 /** Применить исход обмена: Решительность проигравшего и накопление бонусов (у ведущего). */
 registerGMHandler("verbalApply", async ({ messageId }, userId) => {
@@ -445,25 +450,44 @@ registerGMHandler("verbalApply", async ({ messageId }, userId) => {
   const message = game.messages.get(messageId);
   const v = message?.flags.vedmak?.verbal;
   if (v?.kind !== "outcome" || v.applied || !v.loss) return;
+  const lossAmount = Number(v.loss.amount);
+  if (!Number.isFinite(lossAmount) || lossAmount <= 0) return;
   const attacker = resolveActor(v.attacker.tokenUuid) ?? resolveActor(v.attacker.actorUuid);
   const defender = resolveActor(v.defender.tokenUuid) ?? resolveActor(v.defender.actorUuid);
-  // Запрос игрока: он участник обмена, и карточку исхода создал участник — иначе её можно подделать
-  if (!game.users.get(userId)?.isGM
-    && (!userOwnsAny(userId, attacker, defender) || !userOwnsAny(message.author?.id, attacker, defender))) {
-    return console.warn(`vedmak | отклонён исход дуэли от ${game.users.get(userId)?.name ?? userId}`);
+  const loser = resolveActor(v.loss.tokenUuid) ?? resolveActor(v.loss.actorUuid);
+  if (!loser || (loser !== attacker && loser !== defender)) return;
+  const isGM = !!game.users.get(userId)?.isGM;
+  // Запрос игрока: он участник обмена, карточку исхода создал владелец защитника или ведущий,
+  // а если Решительность теряет атакующий — проверяем исходную карточку атаки
+  if (!isGM) {
+    const okOutcome = userOwnsAny(userId, attacker, defender)
+      && (message.author?.isGM || userOwnsAny(message.author?.id, defender));
+    let okChain = true;
+    if (loser === attacker && !userOwnsAny(userId, attacker)) {
+      const atkMsg = v.attackMessageId ? game.messages.get(v.attackMessageId) : null;
+      const av = atkMsg?.flags?.vedmak?.verbal;
+      const atkActor = av ? (resolveActor(av.tokenUuid) ?? resolveActor(av.actorUuid)) : null;
+      okChain = !!(atkMsg && av?.kind === "attack" && atkActor === attacker
+        && (atkMsg.author?.isGM || userOwnsAny(atkMsg.author?.id, attacker)));
+    }
+    if (!okOutcome || !okChain) {
+      return console.warn(`vedmak | отклонён исход дуэли от ${game.users.get(userId)?.name ?? userId}`);
+    }
   }
   applyingOutcomes.add(messageId);
   try {
     const report = [];
-    const r = await applyResolve({ uuid: v.loss.tokenUuid ?? v.loss.actorUuid, amount: v.loss.amount });
+    const r = await applyResolve({ uuid: v.loss.tokenUuid ?? v.loss.actorUuid, amount: lossAmount });
     if (r) {
       report.push(`${r.name}: Решительность ${r.from} → ${r.to} из ${r.max}.`);
       if (r.to <= 0) report.push(`${r.name} проигрывает дуэль и делает то, чего хотел противник.`);
     }
-    if (v.stack) {
+    if (v.stack && SAFE_FLAG_PART.test(String(v.stack.pair ?? "")) && SAFE_FLAG_PART.test(String(v.stack.key ?? ""))) {
       const holder = resolveActor(v.stack.holder);
-      const path = `duelStacks.${v.stack.pair}.${v.stack.key}`;
-      if (holder) await holder.setFlag("vedmak", path, (holder.getFlag("vedmak", path) ?? 0) + 1);
+      if (holder && (holder === attacker || holder === defender)) {
+        const path = `duelStacks.${v.stack.pair}.${v.stack.key}`;
+        await holder.setFlag("vedmak", path, (holder.getFlag("vedmak", path) ?? 0) + 1);
+      }
     }
     const data = { ...v, applied: true, report };
     const content = await renderTemplate("systems/vedmak/templates/chat/verbal-outcome.hbs", data);

@@ -1,6 +1,6 @@
 // Документ предмета: карточка в чат и краткая сводка свойств.
 
-import { renderTemplate, signed } from "../util.mjs";
+import { renderTemplate, signed, defaultMessageMode } from "../util.mjs";
 
 const TextEditor = foundry.applications.ux.TextEditor.implementation;
 
@@ -120,6 +120,6 @@ export class VedmakItem extends Item {
       speaker: ChatMessage.getSpeaker({ actor: this.actor }),
       content,
       flags: { vedmak: { itemUuid: this.uuid } }
-    });
+    }, { messageMode: defaultMessageMode() });
   }
 }

@@ -44,6 +44,12 @@ export function hpBonusOf(changes) {
     .reduce((sum, c) => sum + (Number(c.value) || 0), 0);
 }
 
+/** Сколько Вын изменения прибавляют к максимуму (`system.fx.sta`, «прибавить»). */
+export function staBonusOf(changes) {
+  return (changes ?? []).filter(c => c.key === "system.fx.sta" && (c.type ?? "add") === "add")
+    .reduce((sum, c) => sum + (Number(c.value) || 0), 0);
+}
+
 /**
  * Текущие ПЗ после конца бонуса к максимуму. base — ПЗ при наложении (флаг `hpBase`): урон сначала съедает бонус,
  * и снимается только его непотраченный остаток — раненый, вошедший в форму и не битый, выходит таким же раненым,
@@ -56,40 +62,52 @@ export function hpAfterBonus(hp, max, bonus, base = null) {
   return Math.min(hp, Math.max(max, hp - bonus));
 }
 
-/** ПЗ при наложении для нескольких снимаемых эффектов: самое раннее; null, если хоть у одного не записано. */
-function hpBaseOf(effects) {
-  const bases = effects.filter(e => e.flags?.vedmak?.hpBonus > 0).map(e => e.flags.vedmak.hpBase);
+/** Значение при наложении для нескольких снимаемых эффектов: самое раннее; null, если хоть у одного не записано. */
+function resourceBaseOf(effects, bonusKey, baseKey) {
+  const bases = effects.filter(e => e.flags?.vedmak?.[bonusKey] > 0).map(e => e.flags.vedmak[baseKey]);
   return bases.length && bases.every(Number.isFinite) ? Math.min(...bases) : null;
 }
+const hpBaseOf = effects => resourceBaseOf(effects, "hpBonus", "hpBase");
+const staBaseOf = effects => resourceBaseOf(effects, "staBonus", "staBase");
 
 /**
- * Урезать текущие ПЗ после конца бонуса к максимуму — сразу и с ожиданием записи. Нужна там, где за снятием
- * баффа идёт чтение ПЗ (начало хода: кровотечение пишет «ПЗ минус урон» от прочитанного значения), — отложенная
- * правка `clampHpLater` успевала бы после него и перезаписывала бы результат.
+ * Урезать текущие ПЗ (и Вын) после конца бонуса к максимуму — сразу и с ожиданием записи.
  */
-export async function clampHpNow(actor, bonus, base = null) {
-  const { value, max } = actor.system.hp;
-  const hp = hpAfterBonus(value, max, bonus, base);
-  if (hp !== value) await actor.update({ "system.hp.value": hp });
+export async function clampHpNow(actor, bonus, base = null, { staBonus = 0, staBase = null } = {}) {
+  const update = {};
+  if (bonus > 0) {
+    const { value, max } = actor.system.hp;
+    const hp = hpAfterBonus(value, max, bonus, base);
+    if (hp !== value) update["system.hp.value"] = hp;
+  }
+  if (staBonus > 0 && actor.system.sta) {
+    const { value, max } = actor.system.sta;
+    const sta = hpAfterBonus(value, max, staBonus, staBase);
+    if (sta !== value) update["system.sta.value"] = sta;
+  }
+  if (Object.keys(update).length) await actor.update(update);
 }
 
 /**
- * Снять эффекты и, если среди них были баффы с бонусом к ПЗ, урезать ПЗ до возврата. Хук удаления такое снятие
- * пропускает (`vedmakHpHandled`), поэтому ПЗ правятся ровно один раз.
+ * Снять эффекты и, если среди них были баффы с бонусом к ПЗ/Вын, урезать их до возврата. Хук удаления такое снятие
+ * пропускает (`vedmakHpHandled`), поэтому правка идёт ровно один раз.
  */
 export async function deleteEffectsClamped(actor, ids, options = {}) {
   const list = ids.filter(id => actor.effects.has(id));
   if (!list.length) return;
-  const bonus = list.reduce((sum, id) => sum + (actor.effects.get(id).flags?.vedmak?.hpBonus ?? 0), 0);
-  const base = hpBaseOf(list.map(id => actor.effects.get(id)));
+  const effs = list.map(id => actor.effects.get(id));
+  const bonus = effs.reduce((sum, e) => sum + (e.flags?.vedmak?.hpBonus ?? 0), 0);
+  const base = hpBaseOf(effs);
+  const staBonus = effs.reduce((sum, e) => sum + (e.flags?.vedmak?.staBonus ?? 0), 0);
+  const staBase = staBaseOf(effs);
   await actor.deleteEmbeddedDocuments("ActiveEffect", list, { ...options, vedmakHpHandled: true });
-  if (bonus > 0) await clampHpNow(actor, bonus, base);
+  if (bonus > 0 || staBonus > 0) await clampHpNow(actor, bonus, base, { staBonus, staBase });
 }
 
-/** Снятые эффекты с бонусом к ПЗ, по акторам: несколько в одном удалении — одна правка. */
+/** Снятые эффекты с бонусом к ПЗ/Вын, по акторам: несколько в одном удалении — одна правка. */
 const endedHpBonus = new Map();
 
-/** Урезание ПЗ для ручного удаления (хук): после всех хуков этого удаления, без ожидания. */
+/** Урезание ПЗ/Вын для ручного удаления (хук): после всех хуков этого удаления, без ожидания. */
 function clampHpLater(actor, effect) {
   const queued = endedHpBonus.has(actor);
   if (!queued) endedHpBonus.set(actor, []);
@@ -99,10 +117,10 @@ function clampHpLater(actor, effect) {
   queueMicrotask(() => {
     const ended = endedHpBonus.get(actor);
     endedHpBonus.delete(actor);
-    const total = ended.reduce((sum, e) => sum + e.flags.vedmak.hpBonus, 0);
-    const { value, max } = actor.system.hp;
-    const hp = hpAfterBonus(value, max, total, hpBaseOf(ended));
-    if (hp !== value) actor.update({ "system.hp.value": hp }).catch(err => console.error("vedmak | ПЗ после баффа", err));
+    const total = ended.reduce((sum, e) => sum + (e.flags.vedmak?.hpBonus ?? 0), 0);
+    const staTotal = ended.reduce((sum, e) => sum + (e.flags.vedmak?.staBonus ?? 0), 0);
+    clampHpNow(actor, total, hpBaseOf(ended), { staBonus: staTotal, staBase: staBaseOf(ended) })
+      .catch(err => console.error("vedmak | ПЗ/Вын после баффа", err));
   });
 }
 
@@ -173,8 +191,8 @@ export function registerBuffHooks() {
   registerTimedHooks();
   // Правит тот, кто снял эффект: у него есть права на актора. К хуку данные актора уже без эффекта
   Hooks.on("deleteActiveEffect", (effect, options, userId) => {
-    const bonus = effect.flags?.vedmak?.hpBonus;
-    if (!(bonus > 0) || userId !== game.user.id || options?.vedmakHpHandled) return;
+    const hasBonus = (effect.flags?.vedmak?.hpBonus ?? 0) > 0 || (effect.flags?.vedmak?.staBonus ?? 0) > 0;
+    if (!hasBonus || userId !== game.user.id || options?.vedmakHpHandled) return;
     if (effect.parent?.documentName === "Actor") clampHpLater(effect.parent, effect);
   });
   Hooks.on("deleteActiveEffect", (effect, options) => {

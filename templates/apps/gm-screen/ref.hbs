@@ -2,7 +2,7 @@
 <section class="rs gs-col gs-ref">
   <div class="gs-scroll">
     <div class="gs-block"><span class="rs-cap">Сложность проверки</span>
-      <ul class="gs-dc">{{#each difficulties}}<li><b>{{value}}</b><span>{{label}}</span></li>{{/each}}</ul></div>
+      <ul class="gs-dc-strip">{{#each difficulties}}<li data-tooltip="{{label}}"><b>{{value}}</b><span>{{short}}</span></li>{{/each}}</ul></div>
     <div class="gs-block"><span class="rs-cap">Поправки к Сложности</span>
       <ul class="gs-dc mods">{{#each mods}}<li><b>+{{value}}</b><span>{{label}}</span></li>{{/each}}</ul></div>
     {{#if crit.length}}<div class="gs-block"><span class="rs-cap">Критические таблицы — бросок ведущему</span>

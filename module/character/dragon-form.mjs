@@ -85,6 +85,8 @@ export async function transformDragon(actor) {
     description: "Поправки формы, невосприимчивость к горению, пассивная телепатия. Драконья магия — только в этой форме.",
     flags: { [SYS]: { dragonForm: { level }, immune: ["burning"] } }
   }]);
+  const stale = actor.items.filter(i => i.flags?.[SYS]?.dragonForm).map(i => i.id);
+  if (stale.length) await actor.deleteEmbeddedDocuments("Item", stale);
   const weapons = formWeapons(level).map(w => ({
     name: w.name, type: "weapon", img: w.img,
     system: {
@@ -95,7 +97,7 @@ export async function transformDragon(actor) {
     flags: { [SYS]: { dragonForm: true } }
   }));
   await actor.createEmbeddedDocuments("Item", weapons);
-  return postCard(actor, "Драконья форма", `<p>${actor.name} принимает облик золотого дракона.</p>`
+  return postCard(actor, "Драконья форма", `<p>${foundry.utils.escapeHTML(actor.name)} принимает облик золотого дракона.</p>`
     + `<p>${modsText(level)}.</p><p>${weaponsText(level)}. Невосприимчивость к горению; пассивная телепатия.</p>`,
   { icon: "fa-solid fa-dragon" });
 }
@@ -104,8 +106,15 @@ export async function transformDragon(actor) {
 export async function revertDragon(actor) {
   const eff = dragonFormEffect(actor);
   if (!eff) return null;
-  const items = actor.items.filter(i => i.flags?.[SYS]?.dragonForm).map(i => i.id);
-  if (items.length) await actor.deleteEmbeddedDocuments("Item", items);
   await eff.delete();
-  return postCard(actor, "Прежний облик", `<p>${actor.name} возвращает человеческий облик.</p>`, { icon: "fa-solid fa-user" });
+  return postCard(actor, "Прежний облик", `<p>${foundry.utils.escapeHTML(actor.name)} возвращает человеческий облик.</p>`, { icon: "fa-solid fa-user" });
+}
+
+export function registerDragonFormHooks() {
+  Hooks.on("deleteActiveEffect", (effect, options, userId) => {
+    if (userId !== game.user.id || !effect.flags?.[SYS]?.dragonForm || effect.parent?.documentName !== "Actor") return;
+    const actor = effect.parent;
+    const items = actor.items.filter(i => i.flags?.[SYS]?.dragonForm).map(i => i.id);
+    if (items.length) actor.deleteEmbeddedDocuments("Item", items).catch(err => console.error("vedmak | конец драконьей формы", err));
+  });
 }

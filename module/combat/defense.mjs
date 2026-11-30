@@ -113,10 +113,14 @@ const dispelCost = attack => Math.max(1, Math.floor((attack.spell?.cost ?? 0) / 
 function priorDefense(message, defender) {
   const attackId = realAttackId(message);
   const same = d => (defender.tokenUuid && d?.tokenUuid ? d.tokenUuid === defender.tokenUuid : d?.actorUuid === defender.actorUuid);
-  return game.messages.some(m => {
+  const msgs = game.messages.contents;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    if (m.id === attackId) break;
     const def = m.flags.vedmak?.defense;
-    return def?.attackMessageId === attackId && same(def.defender);
-  });
+    if (def?.attackMessageId === attackId && same(def.defender)) return true;
+  }
+  return false;
 }
 
 /**
@@ -362,7 +366,7 @@ async function rollDefense(message, attack, actor, defender, cfg, items) {
     const cost = dispelCost(attack);
     await actor.update({ "system.sta.value": Math.max(0, actor.system.sta.value - cost) });
     notes.push(`Рассеивание: −${cost} Вын (половина от ${attack.spell.cost ?? 0}).`);
-    if (cost > (actor.system.derived?.vigor ?? 0)) notes.push("Цена выше Энергии — перегрузка по правилам сотворения (стр. 167).");
+    if (cost > (actor.system.derived?.vigor ?? 0)) notes.push("Цена выше Энергии — перегрузка по правилам сотворения.");
   }
 
   // Вын за дополнительную защиту
@@ -394,7 +398,7 @@ async function rollDefense(message, attack, actor, defender, cfg, items) {
       notes.push("Удар принят на руку: урон по подставленной конечности, броня работает.");
     }
     if (cfg.defense === "parry") notes.push("Парирование: атака отменена, атакующий ошеломлён.");
-    if (cfg.defense === "deflect") notes.push(`Снаряд отбит. Его можно направить в цель в пределах 10 м: она защищается против броска ${roll.total} или ошеломлена. Бомба взрывается там, куда отбита; если цель уклонилась — разброс (стр. 152).`);
+    if (cfg.defense === "deflect") notes.push(`Снаряд отбит. Его можно направить в цель в пределах 10 м: она защищается против броска ${roll.total} или ошеломлена. Бомба взрывается там, куда отбита; если цель уклонилась — разброс.`);
     if (cfg.defense === "dispel") notes.push("Магия рассеяна: заклинание не действует на цель.");
     if (cfg.defense === "reposition") notes.push(`Можно сместиться на ${Math.floor(actor.system.stats.spd.effective / 2)} м.`);
     if (attack.attackType === "charge" && cfg.defense === "block") notes.push("Атака с разбега заблокирована: встречная Сила против Силы, чтобы сбить с ног.");
@@ -461,8 +465,8 @@ async function defendAgainstDC(message, attack, actor, defender, { skipDialog, d
     const content = `<div class="vedmak-roll-dialog against-dc">
       <header class="dlg-head">
         <div class="dlg-ident">
-          <span class="dlg-title">${actor.name}: без защиты</span>
-          <span class="dlg-sub">${attack.attacker.name}: ${attack.label} · результат атаки ${shownTotal(attack)}</span>
+          <span class="dlg-title">${foundry.utils.escapeHTML(actor.name)}: без защиты</span>
+          <span class="dlg-sub">${foundry.utils.escapeHTML(attack.attacker.name)}: ${foundry.utils.escapeHTML(attack.label)} · результат атаки ${shownTotal(attack)}</span>
         </div>
         <div class="dlg-base"><span class="cap">ПОПАДАЕТ ОТ</span><b data-against-dc>${dc}</b></div>
       </header>

@@ -4,9 +4,10 @@
   <input type="search" name="genFind" class="gs-find" placeholder="Найти таблицу…" aria-label="Найти таблицу">
   <div class="gs-scroll">
     {{#each generators}}
-    <div class="gs-gen"><b>{{name}}</b>
+    <details class="gs-gen" open>
+      <summary><b>{{name}}</b><span class="gs-cnt">{{list.length}}</span></summary>
       <div class="gs-chips">{{#each list}}<button type="button" class="gs-chip" data-action="rollTable" data-uuid="{{uuid}}"><i class="fa-solid fa-dice-d20" aria-hidden="true"></i>{{name}}</button>{{/each}}</div>
-    </div>
+    </details>
     {{else}}<p class="gs-hint">Пакет «Генераторы» не найден.</p>{{/each}}
   </div>
 </section>

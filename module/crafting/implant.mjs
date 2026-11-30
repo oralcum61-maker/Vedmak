@@ -65,7 +65,7 @@ function tierValue(key, tier) {
 export async function implantDialog(actor) {
   if (actor?.type !== "character") return null;
   const count = implantsOf(actor).length;
-  if (count >= IMPLANT_LIMIT) return refuse(`${actor.name}: уже вживлено ${count} — больше нельзя (стр. 84).`);
+  if (count >= IMPLANT_LIMIT) return refuse(`${actor.name}: уже вживлено ${count} — больше нельзя.`);
   // Маг — свой персонаж с Энергией (сам подопытный тоже), сильнейшие в Сотворении — первыми; магов нет — сам персонаж
   const castBase = a => a.system.skills?.spellCasting?.base ?? 0;
   const owned = [actor, ...game.actors.filter(a => a.type === "character" && a.isOwner && a !== actor)];
@@ -193,6 +193,7 @@ export async function implant(actor, { kind, key, tier = "small", mage = actor, 
   const eff = implantEffect(kind, key, tier);
   const witcher = actor.system.raceKey === "witcher";
   const minor = witcher ? "" : def.minor;
+  const group = foundry.utils.randomID();
   const items = [{
     name, type: "alchemical", img: def.img,
     system: {
@@ -202,7 +203,7 @@ export async function implant(actor, { kind, key, tier = "small", mage = actor, 
       mutagen: { color: kind === "glyph" ? "green" : "blue", dc, minor },
       source: { book: BOOK, page: kind === "glyph" ? "84" : "86" }
     },
-    flags: { [SYS]: { implant: { kind, key, tier } } }
+    flags: { [SYS]: { implant: { kind, key, tier, group } } }
   }];
   if (!result.success) items.push({
     name: `Вторая мутация: ${def.label}`, type: "alchemical", img: "icons/magic/unholy/strike-body-life-soul-purple.webp",
@@ -211,7 +212,7 @@ export async function implant(actor, { kind, key, tier = "small", mage = actor, 
       description: "<p>Провал вживления: вторая малая мутация (какая — решает ведущий).</p>",
       mutagen: { color: "red", dc, minor: "вторая малая мутация (по решению ведущего)" }, source: { book: BOOK, page: "84" }
     },
-    flags: { [SYS]: { implant: { kind, key, tier, extra: true } } }
+    flags: { [SYS]: { implant: { kind, key, tier, group, extra: true } } }
   });
   const [created, extra] = await actor.createEmbeddedDocuments("Item", items);
 
@@ -243,9 +244,14 @@ export function registerImplantHooks() {
     const actor = item.parent;
     if (!imp || imp.extra || userId !== game.user.id || !actor) return;
     const linked = i => i.flags?.[SYS]?.implantOf === item.id;
-    const items = actor.items.filter(i => linked(i) || (i.flags?.[SYS]?.implant?.extra && i.flags[SYS].implant.key === imp.key)).map(i => i.id);
+    const isOwnExtra = i => {
+      const f = i.flags?.[SYS]?.implant;
+      if (!f?.extra) return false;
+      return imp.group ? f.group === imp.group : (!f.group && f.key === imp.key);
+    };
+    const items = actor.items.filter(i => linked(i) || isOwnExtra(i)).map(i => i.id);
     const effects = actor.effects.filter(linked).map(e => e.id);
-    if (items.length) actor.deleteEmbeddedDocuments("Item", items);
-    if (effects.length) actor.deleteEmbeddedDocuments("ActiveEffect", effects);
+    if (items.length) actor.deleteEmbeddedDocuments("Item", items).catch(err => console.warn("vedmak | удаление вживлённого", err));
+    if (effects.length) actor.deleteEmbeddedDocuments("ActiveEffect", effects).catch(err => console.warn("vedmak | удаление эффекта вживлённого", err));
   });
 }

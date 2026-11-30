@@ -5,7 +5,7 @@
 // возвращается. Правки, сделанные до этой версии, можно забрать из копии компендиума («Дублировать компендиум» в мир
 // до обновления) — окно «Правки компендиумов» в настройках системы.
 
-import { refuse, renderTemplate } from "../util.mjs";
+import { refuse, renderTemplate, compareRu } from "../util.mjs";
 
 const SYS = "vedmak";
 /** Компендиум мира для копий — по виду записей. */
@@ -24,13 +24,20 @@ const isSystemPack = pack => pack?.metadata.packageType === "system" && pack.met
 const topOf = doc => { let d = doc; while (d?.parent) d = d.parent; return d; };
 const flagOf = doc => doc.getFlag?.(SYS, "packEdit") ?? doc.flags?.[SYS]?.packEdit ?? null;
 
-/** Компендиум мира для копий вида type; нет — создать (только ведущий). */
+const storePending = new Map();
+
+/** Компендиум мира для копий вида type; нет — создать (только ведущий, с защитой от параллельного создания). */
 async function storeFor(type, create = true) {
   const s = STORES[type];
   if (!s) return null;
   const found = game.packs.find(p => p.metadata.packageType === "world" && p.metadata.name === s.name);
   if (found || !create || !game.user.isGM) return found ?? null;
-  return Compendiums().createCompendium({ type, label: s.label, name: s.name, packageType: "world" });
+  if (!storePending.has(type)) {
+    const p = Compendiums().createCompendium({ type, label: s.label, name: s.name, packageType: "world" })
+      .finally(() => storePending.delete(type));
+    storePending.set(type, p);
+  }
+  return storePending.get(type);
 }
 
 /** Данные записи для копии: как есть, с отметкой — из какого компендиума и с каким временем правки там. */
@@ -230,7 +237,7 @@ export class PackEditsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const edits = list.map(({ copy, flag }) => ({ uuid: copy.uuid, name: copy.name, img: copy.img,
       pack: game.packs.get(flag.pack)?.title ?? flag.pack, deleted: !!flag.deleted, from: flag.from ?? "",
       when: flag.at ? new Date(flag.at).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" }) : "", by: flag.by ?? "" }))
-      .sort((a, b) => a.pack.localeCompare(b.pack, "ru") || a.name.localeCompare(b.name, "ru"));
+      .sort((a, b) => compareRu(a.pack, b.pack) || compareRu(a.name, b.name));
     const worldPacks = game.packs.filter(p => p.metadata.packageType === "world" && STORES[p.documentName]
       && !Object.values(STORES).some(s => s.name === p.metadata.name)).map(p => ({ id: p.collection, label: `${p.title} (${p.documentName})`,
       selected: p.collection === this.compared?.pack }));

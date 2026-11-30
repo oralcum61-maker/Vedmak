@@ -51,9 +51,9 @@ export const ALCHEMY_ACTIONS = {
   drink:   "Выпить",
   apply:   "Применить",
   throw:   "Бросить",
-  oil:     "Нанести на оружие",
-  mutagen: "Принять мутаген",
-  trap:    "Установить ловушку"
+  oil:     "Нанести",
+  mutagen: "Принять",
+  trap:    "Установить"
 };
 
 export const MUTAGEN_COLORS = { "": "—", red: "Красный", green: "Зелёный", blue: "Синий" };

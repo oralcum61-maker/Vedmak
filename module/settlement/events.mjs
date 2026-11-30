@@ -7,7 +7,7 @@ import { APPROVAL_MAX } from "../config/settlement.mjs";
 import { rollFormula, costLabel, WEALTH } from "./rules.mjs";
 import { postCard } from "../combat/common.mjs";
 import { playSound } from "../fx/sounds.mjs";
-import { refuse } from "../util.mjs";
+import { refuse, once } from "../util.mjs";
 
 const rand = () => (CONFIG.Dice.randomUniform ?? Math.random)();
 const r1 = n => Math.round(n * 10) / 10;
@@ -121,50 +121,52 @@ function applyEffects(actor, effects, update, lines, modifiers) {
  * Решить событие: index — выбор (auto — решение по умолчанию при ходе недели). Цена списывается, проверка бросается,
  * последствия ложатся в поселение; карточка в чат.
  */
-export async function decide(actor, decisionId, index, { auto = false } = {}) {
-  const d = actor.system.decisions.find(x => x.id === decisionId);
-  const ev = d ? SETTLEMENT_EVENTS[d.key] : null;
-  if (!ev) return null;
-  if (!actor.isOwner) return refuse("Решает правитель — владелец поселения.");
-  if (auto) index = defaultChoice(actor, d);
-  const choice = ev.choices[index];
-  const update = {};
-  const lines = [];
-  const modifiers = [...(actor.system.modifiers ?? [])];
-  let check = null;
-  if (choice) {
-    const can = canChoose(actor, choice);
-    if (!can.ok) return refuse(can.why);
-    for (const c of choice.cost ?? []) {
-      if (c.resource === WEALTH) update["system.wealth"] = r3((update["system.wealth"] ?? actor.system.wealth) - c.qty);
-      else update[`system.stock.${c.resource}`] = r1((update[`system.stock.${c.resource}`] ?? actor.system.stockMap[c.resource] ?? 0) - c.qty);
+export function decide(actor, decisionId, index, { auto = false } = {}) {
+  return once(actor, `decide:${decisionId}`, async () => {
+    const d = actor.system.decisions.find(x => x.id === decisionId);
+    const ev = d ? SETTLEMENT_EVENTS[d.key] : null;
+    if (!ev) return null;
+    if (!actor.isOwner) return refuse("Решает правитель — владелец поселения.");
+    if (auto) index = defaultChoice(actor, d);
+    const choice = ev.choices[index];
+    const update = {};
+    const lines = [];
+    const modifiers = [...(actor.system.modifiers ?? [])];
+    let check = null;
+    if (choice) {
+      const can = canChoose(actor, choice);
+      if (!can.ok) return refuse(can.why);
+      for (const c of choice.cost ?? []) {
+        if (c.resource === WEALTH) update["system.wealth"] = r3((update["system.wealth"] ?? actor.system.wealth) - c.qty);
+        else update[`system.stock.${c.resource}`] = r1((update[`system.stock.${c.resource}`] ?? actor.system.stockMap[c.resource] ?? 0) - c.qty);
+      }
+      if (choice.cost?.length) lines.push(`Потрачено: ${costLabel(choice.cost)}`);
+      applyEffects(actor, choice.effects, update, lines, modifiers);
+      if (choice.check) {
+        const s = eventState(actor);
+        const b = checkBase(s, choice.check);
+        const d10 = rollFormula("1d10", rand).total;
+        check = { d10, base: b.total, total: d10 + b.total, dc: choice.check.dc, ok: d10 + b.total >= choice.check.dc,
+          label: CHECK_BASES[choice.check.base]?.label ?? "" };
+        applyEffects(actor, check.ok ? choice.success : choice.fail, update, lines, modifiers);
+      }
     }
-    if (choice.cost?.length) lines.push(`Потрачено: ${costLabel(choice.cost)}`);
-    applyEffects(actor, choice.effects, update, lines, modifiers);
-    if (choice.check) {
-      const s = eventState(actor);
-      const b = checkBase(s, choice.check);
-      const d10 = rollFormula("1d10", rand).total;
-      check = { d10, base: b.total, total: d10 + b.total, dc: choice.check.dc, ok: d10 + b.total >= choice.check.dc,
-        label: CHECK_BASES[choice.check.base]?.label ?? "" };
-      applyEffects(actor, check.ok ? choice.success : choice.fail, update, lines, modifiers);
+    update["system.decisions"] = actor.system.toObject().decisions.filter(x => x.id !== decisionId);
+    if (modifiers.length !== (actor.system.modifiers ?? []).length) update["system.modifiers"] = modifiers;
+    await actor.update(update);
+    // Звук, как у проверок: успех или провал; без проверки, но с ценой — монеты
+    if (!auto) {
+      if (check) playSound(check.ok ? "ui-success" : "ui-fail", { delay: 300 });
+      else if (choice?.cost?.length) playSound("ui-coin");
     }
-  }
-  update["system.decisions"] = actor.system.toObject().decisions.filter(x => x.id !== decisionId);
-  if (modifiers.length !== (actor.system.modifiers ?? []).length) update["system.modifiers"] = modifiers;
-  await actor.update(update);
-  // Звук, как у проверок: успех или провал; без проверки, но с ценой — монеты
-  if (!auto) {
-    if (check) playSound(check.ok ? "ui-success" : "ui-fail", { delay: 300 });
-    else if (choice?.cost?.length) playSound("ui-coin");
-  }
-  await postCard({
-    template: "systems/vedmak/templates/chat/settlement-event.hbs",
-    data: { name: actor.name, label: ev.label, img: ev.img, text: ev.text, choice: choice?.label ?? "ничего не сделали", auto, check,
-      lines },
-    actor, speaker: ChatMessage.getSpeaker({ alias: actor.name })
+    await postCard({
+      template: "systems/vedmak/templates/chat/settlement-event.hbs",
+      data: { name: actor.name, label: ev.label, img: ev.img, text: ev.text, choice: choice?.label ?? "ничего не сделали", auto, check,
+        lines },
+      actor, speaker: ChatMessage.getSpeaker({ alias: actor.name })
+    });
+    return { choice: index, check, lines };
   });
-  return { choice: index, check, lines };
 }
 
 /** Ход недели: нерешённые события прошлых недель — решение по умолчанию. Возвращает строки для отчёта. */
@@ -240,8 +242,13 @@ export function registerEventHooks() {
       if (!actor.isOwner) { b.disabled = true; b.dataset.tooltip = "Решает правитель — владелец поселения"; continue; }
       b.addEventListener("click", async ev => {
         ev.preventDefault();
-        box.querySelectorAll("button").forEach(x => { x.disabled = true; });
-        await decide(actor, f.decision, Number(b.dataset.seChoice));
+        const btns = [...box.querySelectorAll("button")];
+        btns.forEach(x => { x.disabled = true; });
+        const res = await decide(actor, f.decision, Number(b.dataset.seChoice));
+        // Отказ (не хватило ресурсов и т.п.): вернуть кнопки в строй
+        if (!res && actor.system.decisions.some(x => x.id === f.decision)) {
+          btns.forEach(x => { x.disabled = false; });
+        }
       });
     }
   });

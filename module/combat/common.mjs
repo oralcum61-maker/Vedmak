@@ -4,9 +4,9 @@ import { weaponMount } from "./prosthetics.mjs";
 import { renderTemplate } from "../util.mjs";
 
 const SOCKET = "system.vedmak";
-const HANDLERS = {};
+const HANDLERS = Object.create(null);
 /** Рассылки всем клиентам (PLAN 4.199: общий просмотр битвы и игр в таверне). */
-const BROADCASTS = {};
+const BROADCASTS = Object.create(null);
 
 /** Актор по UUID токена или актора. */
 export function resolveActor(uuid) {
@@ -234,7 +234,7 @@ export async function allowRepeat(what) {
   }
   return !!(await foundry.applications.api.DialogV2.confirm({
     window: { title: "Повторный бросок" },
-    content: `<p>${what}</p><p>Бросить ещё раз? Прежняя карточка останется в чате — лишнюю удалите сами.</p>`,
+    content: `<p>${foundry.utils.escapeHTML(what)}</p><p>Бросить ещё раз? Прежняя карточка останется в чате — лишнюю удалите сами.</p>`,
     rejectClose: false
   }));
 }

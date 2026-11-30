@@ -234,7 +234,15 @@ async function applyTextEditsToWorld() {
     const data = await fetch(base + f).then(r => (r.ok ? r.json() : null)).catch(() => null);
     for (const e of data?.edits ?? []) if (e.from && e.to) map.set(e.from.trim(), e.to);
   }
-  const signature = `${map.size}:${[...map.values()].reduce((n, t) => n + t.length, 0)}`;
+  let hash = 2166136261;
+  for (const [from, to] of map) {
+    const s = `${from}\0${to}\n`;
+    for (let i = 0; i < s.length; i++) {
+      hash ^= s.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+  }
+  const signature = `${map.size}:${(hash >>> 0).toString(36)}`;
   if (game.settings.get(SYSTEM_ID, "textEditsSignature") === signature) return;
   // Пройти данные предмета: вернуть {путь: новый текст} для совпавших полей
   const diff = (obj, prefix, out) => {

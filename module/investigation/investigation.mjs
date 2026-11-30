@@ -128,32 +128,47 @@ async function rollEvidence(actor, clue, type, skill, time) {
   if (clue.damaged) extraParts.push({ label: "Улика повреждена", value: -5 });
   const subtitle = `Улика: ${clue.name} · ${type.label}`;
   const result = skill === "defining"
-    ? await actor.rollDefining({ subtitle, skipDialog: true })
+    ? await actor.rollDefining({ subtitle, extraParts, skipDialog: true })
     : await actor.rollSkill(skill, { subtitle, extraParts, skipDialog: true });
   if (!result) return null;
-  // Определяющий навык бросается без лишних слагаемых — поправки прибавляем к итогу здесь
-  const total = result.total + (skill === "defining" ? extraParts.reduce((s, p) => s + p.value, 0) : 0);
-  return { total, fumble: !!result.fumble };
+  return { total: result.total, fumble: !!result.fumble };
 }
 
-registerGMHandler("invEvidence", async ({ mysteryId, clueId, actorUuid, skill, time, duel }, userId) => {
+let invQueue = Promise.resolve();
+function invQueued(fn) {
+  const next = invQueue.then(fn, fn);
+  invQueue = next.catch(() => {});
+  return next;
+}
+
+registerGMHandler("invEvidence", async ({ mysteryId, clueId, actorUuid, skill, time, duel }, userId) => invQueued(async () => {
   const actor = resolveActor(actorUuid);
+  const isGM = !!game.users.get(userId)?.isGM;
   if (!actor || !userOwnsAny(userId, actor)) return console.warn(`vedmak | отклонена проверка улики от ${game.users.get(userId)?.name ?? userId}`);
   // Победу в словесной дуэли засчитывает только ведущий
-  if (duel && !game.users.get(userId)?.isGM) return;
+  if (duel && !isGM) return;
+  const f = focusOf(actor);
+  if (!duel && (!f || f.value <= 0)) return;
+  const preList = mysteries();
+  const preM = preList.find(x => x.id === mysteryId);
+  const preClue = preM?.clues.find(c => c.id === clueId);
+  if (!preM || !preClue || preClue.found || preM.solved) return;
+  if (!isGM && (!preM.visible || !preClue.revealed)) return;
+  if (!duel && checkedToday(preClue, actor.uuid)) return;
+  const type = CLUE_TYPES[preClue.type] ?? CLUE_TYPES.scene;
+  const t = type.time ? Math.max(0, Math.min(3, Math.floor(Number(time) || 0))) : 0;
+  let total = 0, fumble = false;
+  if (!duel) {
+    const r = await rollEvidence(actor, preClue, type, skill, t);
+    if (!r) return console.warn(`vedmak | проверка улики: навык «${skill}» не подходит улике «${preClue.name}»`);
+    ({ total, fumble } = r);
+  }
+  // Перечитываем тайны после асинхронных бросков, чтобы не затереть чужие правки
   const list = mysteries();
   const m = list.find(x => x.id === mysteryId);
   const clue = m?.clues.find(c => c.id === clueId);
   if (!m || !clue || clue.found || m.solved) return;
   if (!duel && checkedToday(clue, actor.uuid)) return;
-  const type = CLUE_TYPES[clue.type] ?? CLUE_TYPES.scene;
-  const t = type.time ? Math.max(0, Math.min(3, Number(time) || 0)) : 0;
-  let total = 0, fumble = false;
-  if (!duel) {
-    const r = await rollEvidence(actor, clue, type, skill, t);
-    if (!r) return console.warn(`vedmak | проверка улики: навык «${skill}» не подходит улике «${clue.name}»`);
-    ({ total, fumble } = r);
-  }
   const lines = [];
   const rolls = [];
   if (!duel) clue.tries = { ...(clue.tries ?? {}), [doneKey(actor.uuid)]: gameDay() };
@@ -174,16 +189,17 @@ registerGMHandler("invEvidence", async ({ mysteryId, clueId, actorUuid, skill, t
     const roll = await new Roll(type.focus).evaluate();
     rolls.push(roll);
     const left = await changeFocus(actor, -roll.total);
-    lines.push(`<p><b>Улика не далась.</b> Фокус −${roll.total}: ${left} / ${focusOf(actor).max}.${left === 0 ? " Мысли путаются — до сна улики не проверить." : ""}</p>`);
+    const fMax = focusOf(actor)?.max ?? 0;
+    lines.push(`<p><b>Улика не далась.</b> Фокус −${roll.total}: ${left} / ${fMax}.${left === 0 ? " Мысли путаются — до сна улики не проверить." : ""}</p>`);
     if (fumble && type.fumble) {
       lines.push(`<p class="bad-inline">Критический провал: ${esc(type.fumble)}</p>`);
       if (clue.type === "analysis" || clue.type === "body") clue.damaged = true;
     }
   }
   await saveMysteries(list);
-  await postCard(actor, `${esc(m.goal)}: ${esc(clue.name)}`, lines.join(""),
+  await postCard(actor, `${m.goal}: ${clue.name}`, lines.join(""),
     { subtitle: `${actor.name} · ${type.label}`, icon: "fa-solid fa-magnifying-glass", rolls, messageMode: "public" });
-});
+}));
 
 /** Ведущий засчитывает допрос, выигранный словесной дуэлью: улика разгадана, Сложность — как при успехе. */
 export async function interrogationDuel(mysteryId, clueId) {
@@ -213,24 +229,28 @@ export async function interrogationDuel(mysteryId, clueId) {
 /** Застряли — Дедукция СЛ 15: при успехе ведущий даёт подсказку; Фокус −1d6 в любом случае (стр. 148). */
 export async function deductionHint(actor, mysteryId) {
   const m = mysteries().find(x => x.id === mysteryId);
-  if (!m || !actor) return null;
+  const f = focusOf(actor);
+  if (!m || !actor || !f) return null;
+  if (f.value <= 0) return ui.notifications.warn(`${actor.name}: Фокус на нуле — до сна подсказку Дедукцией не получить.`);
   return asGM("invHint", { mysteryId, actorUuid: actor.uuid });
 }
 
 // Бросок Дедукции — у ведущего: успех, присланный игроком, можно было подделать
 registerGMHandler("invHint", async ({ mysteryId, actorUuid }, userId) => {
   const actor = resolveActor(actorUuid);
-  if (!actor || !userOwnsAny(userId, actor)) return;
+  const f = focusOf(actor);
+  if (!actor || !f || f.value <= 0 || !userOwnsAny(userId, actor)) return;
   const m = mysteries().find(x => x.id === mysteryId);
-  if (!m) return;
+  const isGM = !!game.users.get(userId)?.isGM;
+  if (!m || (!isGM && !m.visible) || m.solved) return;
   const result = await actor.rollSkill("deduction", { subtitle: `Подсказка: ${m.goal}`, dc: DEDUCTION_HINT.dc, skipDialog: true });
   if (!result) return;
   const success = !!result.success;
   const roll = await new Roll(DEDUCTION_HINT.focus).evaluate();
   const left = await changeFocus(actor, -roll.total);
-  await postCard(actor, `${esc(m.goal)}: подсказка`,
+  await postCard(actor, `${m.goal}: подсказка`,
     `<p>${success ? "<b>Ведущий даёт подсказку</b>, куда двигаться дальше." : "Подсказки нет — мысль ускользнула."} `
-    + `Фокус −${roll.total}: ${left} / ${focusOf(actor).max}.</p>`,
+    + `Фокус −${roll.total}: ${left} / ${f.max}.</p>`,
     { subtitle: `${actor.name} · Дедукция`, icon: "fa-solid fa-lightbulb", rolls: [roll], messageMode: "public" });
 });
 
@@ -261,7 +281,7 @@ export async function obstacle(mysteryId, { actor, skill, dc, kind }) {
     const left = await changeFocus(p, -(loss + extra));
     rows.push(`<li>${esc(p.name)}: −${loss + extra} → ${left} / ${focusOf(p).max}</li>`);
   }
-  return postCard(null, `${esc(m.goal)}: помеха`,
+  return postCard(null, `${m.goal}: помеха`,
     `<p><b>${esc(kind)}</b> — ${result.success ? "справились, но время ушло" : "помеха выбила из колеи"}.</p><ul>${rows.join("")}</ul>`,
     { icon: "fa-solid fa-road-barrier", rolls, messageMode: "public" });
 }

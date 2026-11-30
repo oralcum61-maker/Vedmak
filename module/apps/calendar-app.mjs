@@ -15,7 +15,10 @@ import { skySvg, moonSvg, dialSvg } from "../calendar/glyphs.mjs";
 import { bindTimeWheel } from "../calendar/time-wheel.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
-const fmtHour = h => `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.round((h % 1) * 60) % 60).padStart(2, "0")}`;
+const fmtHour = h => {
+  const total = Math.round(h * 60);
+  return `${String(Math.floor(total / 60) % 24).padStart(2, "0")}:${String(((total % 60) + 60) % 60).padStart(2, "0")}`;
+};
 const pad2 = n => String(n).padStart(2, "0");
 
 // Шаги времени по строкам: минуты, часы, дни — назад и вперёд
@@ -230,7 +233,8 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static #onEditHoliday(event, target) {
-    const h = holidaysOfYear(dateOf().year).find(x => x.id === target.dataset.id && x.custom);
+    const year = (this.page ?? dateOf()).year;
+    const h = holidaysOfYear(year).find(x => x.id === target.dataset.id && x.custom);
     if (h) { this.editing = { ...h }; this.render({ parts: ["side"] }); }
   }
 
@@ -248,7 +252,8 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static #onCancelHoliday() { this.editing = null; this.render({ parts: ["side"] }); }
 
   static async #onDeleteHoliday(event, target) {
-    const h = holidaysOfYear(dateOf().year).find(x => x.id === target.dataset.id);
+    const year = (this.page ?? dateOf()).year;
+    const h = holidaysOfYear(year).find(x => x.id === target.dataset.id);
     const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "Удалить праздник" },
       content: `<p>Удалить праздник «${esc(h?.name ?? "")}»?</p>` });
     if (ok) await deleteHoliday(target.dataset.id);

@@ -239,7 +239,7 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
         ? `уровень базового навыка роли «${CONFIG.VEDMAK.MAGIC_BRANCHES[system.branch] ?? "—"}» + d10`
         : `Воля + ${context.skillLabel}`;
       context.byCost = Object.entries(system.automation.statusesByCost ?? {})
-        .map(([cost, status]) => `${cost} Вын — ${CONFIG.statusEffects[status]?.name ?? status}`).join(", ");
+        .map(([cost, status]) => `${cost} Вын — ${CONFIG.statusEffects.find(e => e.id === status)?.name ?? status}`).join(", ");
     }
     context.effects = item.effects.map(e => ({
       id: e.id, name: e.name, img: e.img, disabled: e.disabled, transfer: e.transfer,

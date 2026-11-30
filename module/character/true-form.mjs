@@ -101,7 +101,7 @@ export function trueFormState(actor) {
   if (eff && !f?.frenzy) {
     const t = eff.flags[SYS].timed?.rounds;
     if (t > 0) rounds = t;
-    else if (eff.duration?.seconds || eff.duration?.value) {
+    else if (eff.duration?.value) {
       const rem = eff.updateDuration?.().remaining;
       if (Number.isFinite(rem)) rounds = Math.max(0, Math.ceil(rem / (CONFIG.time.roundTime || 3)));
     }
@@ -227,7 +227,7 @@ export async function transform(actor, { forced = false, skipDialog = false } = 
       timed: { key: TRUE_FORM_KEY, rounds: combat ? rounds : 0 }
     } }
   };
-  if (!combat) data.duration = roundsAsTime(rounds);
+  if (!combat && !frenzy) data.duration = roundsAsTime(rounds);
   await actor.createEmbeddedDocuments("ActiveEffect", [data]);
   // Временные ПЗ сверху текущих: максимум ПЗ и Порог ранения не пересчитываются
   await actor.update({ "system.hp.value": hpBefore + tier.tempHp });
@@ -299,10 +299,10 @@ registerGMHandler("trueFormFear", async ({ vampireUuid, targets }, userId) => {
   // Страх — один раз на превращение: повторный запрос (из консоли) больше никого не пугает
   if (form.getFlag(SYS, "fearApplied")) return console.warn(`vedmak | повторный страх Истинной формы от ${game.users.get(userId)?.name ?? userId}`);
   await form.setFlag(SYS, "fearApplied", true);
-  for (const { uuid, rounds } of (targets ?? []).slice(0, 30)) {
+  for (const { uuid } of (Array.isArray(targets) ? targets : []).slice(0, 30)) {
     const t = resolveActor(uuid);
-    if (!t) continue;
-    await applyStatus(t, "frightened", Math.max(1, Math.min(6, Number(rounds) || 1)));
+    if (!t || t === vampire || !["character", "monster"].includes(t.type)) continue;
+    await applyStatus(t, "frightened", 2);
     // Источник страха — для −3 к атакам против него (attack.mjs)
     const fear = t.effects.find(e => e.statuses?.has("frightened"));
     if (fear) await fear.setFlag(SYS, "fearSource", vampire.uuid);
@@ -473,7 +473,8 @@ async function beastFull(actor) {
   if (eff) {
     if (eff.flags[SYS][FLAG].frenzy) return;
     await eff.update({ [`flags.${SYS}.${FLAG}.frenzy`]: true, [`flags.${SYS}.${FLAG}.streak`]: 0,
-      [`flags.${SYS}.timed.rounds`]: eff.flags[SYS].timed?.rounds > 0 ? FRENZY_ROUNDS : 0 });
+      [`flags.${SYS}.timed.rounds`]: eff.flags[SYS].timed?.rounds > 0 ? FRENZY_ROUNDS : 0,
+      duration: { value: null, expiry: null, expired: false } });
     return postCard(actor, "Срыв", `<p>Шкала Зверя заполнена: вампир теряет контроль в Истинной форме. Форма длится до возврата разума: в конце каждого раунда — Сопротивление Жажде крови СЛ ${REGAIN_DC}, нужно 3 успеха, не обязательно подряд.</p>`,
       { icon: "fa-solid fa-skull" });
   }

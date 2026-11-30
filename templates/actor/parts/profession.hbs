@@ -105,7 +105,7 @@
           <span class="pf-level" aria-hidden="true"><i style="width: {{ab.pct}}%"></i></span>
           {{#if ab.next}}<span class="pf-note open"><i class="fa-solid fa-lock-open" aria-hidden="true"></i> Открыта — можно вкладывать</span>{{/if}}
           {{#unless ab.unlocked}}<span class="pf-note"><i class="fa-solid fa-lock" aria-hidden="true"></i> {{ab.lockNote}}</span>{{/unless}}
-          <p class="pf-desc"{{#unless ab.unlocked}} tabindex="0" data-tooltip="Щёлкните, чтобы раскрыть"{{/unless}}>{{ab.description}}</p>
+          <p class="pf-desc" tabindex="0" data-tooltip="Щёлкните, чтобы раскрыть целиком">{{ab.description}}</p>
         </li>
         {{/each}}
       </ol>

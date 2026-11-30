@@ -4,7 +4,8 @@
 // (PLAN 4.179). Кнопка — на карточке проверки: у проверки без Сложности провал видит сам игрок (против чужого броска).
 
 import { rollD10 } from "../dice/check.mjs";
-import { renderTemplate } from "../util.mjs";
+import { renderTemplate, once } from "../util.mjs";
+import { asGM, registerGMHandler, userOwnsAny } from "../combat/common.mjs";
 
 export const STUBBORN_SKILLS = ["resistCoercion", "courage"];
 
@@ -34,15 +35,11 @@ export function stubbornOffer(actor, skill) {
   return left ? { left, limit: stubbornLimit(actor) } : null;
 }
 
-/** Кнопка «Упрямство» на карточке: второй бросок той же основы, берётся больший. */
-export async function stubbornReroll(message) {
+/** Выполнить переброс «Упрямством» и обновить карточку (выполняется владельцем карточки или ведущим). */
+async function performStubborn(message, actor) {
   const check = message.flags.vedmak?.check;
-  if (!check?.stubborn || check.stubbornUsed) return;
-  const actor = ChatMessage.getSpeakerActor(message.speaker);
-  if (!actor?.isOwner) return ui.notifications.warn("Перебросить может только тот, кто играет этим персонажем.");
-  if (check.success === true) return ui.notifications.info("Проверка удалась — «Упрямство» не нужно.");
-  if (!stubbornLeft(actor)) return ui.notifications.warn(`${actor.name}: «Упрямство» в эту партию исчерпано.`);
-
+  if (!check?.stubborn || check.stubbornUsed || check.success === true) return;
+  if (!stubbornLeft(actor)) return;
   const d10 = await rollD10();
   const second = d10.fumble ? Math.max(Math.min(check.base, 0), check.base - d10.fumbleValue) : check.base + d10.rollValue;
   const next = { ...check, stubborn: null, stubbornUsed: { first: check.total, second, kept: Math.max(check.total, second) } };
@@ -60,5 +57,29 @@ export async function stubbornReroll(message) {
   const used = (flag?.day === today() ? flag.used ?? 0 : 0) + 1;
   await actor.setFlag("vedmak", "stubborn", { day: today(), used });
   const content = await renderTemplate("systems/vedmak/templates/chat/check.hbs", next);
-  await message.update({ content, "flags.vedmak.check": next });
+  await message.update({ content, "flags.vedmak.check": next, ...(second > check.total ? { rolls: d10.rolls } : {}) });
 }
+
+/** Кнопка «Упрямство» на карточке: второй бросок той же основы, берётся больший. */
+export function stubbornReroll(message) {
+  return once(message, "stubborn", async () => {
+    const check = message.flags.vedmak?.check;
+    if (!check?.stubborn || check.stubbornUsed) return;
+    const actor = ChatMessage.getSpeakerActor(message.speaker);
+    if (!actor?.isOwner) return ui.notifications.warn("Перебросить может только тот, кто играет этим персонажем.");
+    if (check.success === true) return ui.notifications.info("Проверка удалась — «Упрямство» не нужно.");
+    if (!stubbornLeft(actor)) return ui.notifications.warn(`${actor.name}: «Упрямство» в эту партию исчерпано.`);
+    if (!message.isOwner && !game.users.activeGM) return ui.notifications.warn("Чтобы обновить чужую карточку проверки, нужен ведущий в игре.");
+    if (message.isOwner) return performStubborn(message, actor);
+    return asGM("stubbornCard", { messageId: message.id });
+  });
+}
+
+registerGMHandler("stubbornCard", async ({ messageId }, userId) => {
+  const message = game.messages.get(messageId);
+  const check = message?.flags.vedmak?.check;
+  if (!check?.stubborn || check.stubbornUsed) return;
+  const actor = ChatMessage.getSpeakerActor(message.speaker);
+  if (!actor || !userOwnsAny(userId, actor)) return;
+  return once(message, "stubborn", () => performStubborn(message, actor));
+});

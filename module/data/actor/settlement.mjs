@@ -52,14 +52,15 @@ export class SettlementData extends foundry.abstract.TypeDataModel {
       .sort((a, b) => (a.sort - b.sort) || (born(a) - born(b)) || (a.id < b.id ? -1 : 1));
   }
 
-  /** Постройки поселения для правил: с управляющим — его имя, навык и кубики (PLAN 4.203). */
+  /** Постройки поселения для правил: с управляющим — его имя, навык и кубики (PLAN 4.203). Кэшируется на цикл prepareDerivedData. */
   get buildings() {
+    if (this._buildingsCache) return this._buildingsCache;
     return this.buildingActors.map(a => {
       const b = buildingState(a);
       const who = a.system.managerActor;
-      if (who) {
+      if (who?.documentName === "Actor" && who.system?.skills) {
         const skill = managerSkillOf(b.key, b.group, a.system.managerSkill);
-        const value = who.system.skills?.[skill]?.total ?? 0;
+        const value = who.system.skills[skill]?.total ?? 0;
         b.manager = { name: who.name, skill, label: SKILLS[skill]?.label ?? skill, value, dice: managerDice(value) };
       }
       return b;
@@ -79,10 +80,12 @@ export class SettlementData extends foundry.abstract.TypeDataModel {
   }
 
   prepareDerivedData() {
+    this._buildingsCache = null;
+    this._buildingsCache = this.buildings;
     const state = this.state;
     this.calendar = calendar(state);
     this.summary = summarize(state);
-    // Прогноз: что принесёт неделя в среднем
-    this.forecast = simulateWeek(state, { forecast: true }).report;
+    // Прогноз: что принесёт неделя в среднем (передаём готовый summary без повторного расчёта)
+    this.forecast = simulateWeek(state, { forecast: true, summary: this.summary }).report;
   }
 }

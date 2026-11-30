@@ -296,11 +296,13 @@ function cleanRegionData(raw, scene, userId) {
 }
 
 registerGMHandler("createZone", async ({ sceneId, data }, userId) => {
+  const user = game.users.get(userId);
   const scene = game.scenes.get(sceneId);
   const actor = resolveActor(data?.flags?.vedmak?.zone?.actorUuid);
-  if (!scene || !userOwnsAny(userId, actor)) return;
+  if (!user || !scene || !userOwnsAny(userId, actor)) return;
+  if (!user.isGM && scene.getUserLevel(user) < CONST.DOCUMENT_OWNERSHIP_LEVELS.LIMITED) return;
   const clean = cleanRegionData(data, scene, userId);
-  if (!clean) return console.warn(`vedmak | отклонена область от ${game.users.get(userId)?.name ?? userId}`);
+  if (!clean) return console.warn(`vedmak | отклонена область от ${user.name ?? userId}`);
   const [region] = await scene.createEmbeddedDocuments("Region", [clean]);
   const zone = clean.flags.vedmak.zone;
   if (region && zone.instant && !zone.combatId) scheduleRemoval(region);
@@ -308,7 +310,7 @@ registerGMHandler("createZone", async ({ sceneId, data }, userId) => {
 
 registerGMHandler("deleteZones", async ({ sceneId, ids }, userId) => {
   const scene = game.scenes.get(sceneId);
-  if (!scene) return;
+  if (!scene || !Array.isArray(ids)) return;
   // Игрок снимает только свои зоны
   const own = ids.map(id => scene.regions.get(id)).filter(r => r?.flags?.vedmak?.zone
     && userOwnsAny(userId, resolveActor(r.flags.vedmak.zone.actorUuid)));
@@ -320,10 +322,11 @@ registerGMHandler("deleteZones", async ({ sceneId, ids }, userId) => {
 /** Точки токена: центр и восемь точек по краю — «хотя бы краем в зоне». */
 function tokenPoints(token) {
   const b = token.bounds ?? { x: token.x, y: token.y, width: token.w, height: token.h };
+  const elevation = Number(token.document?._source?.elevation ?? token.document?.elevation) || 0;
   const pad = 0.1;
   const xs = [b.x + b.width * pad, b.x + b.width / 2, b.x + b.width * (1 - pad)];
   const ys = [b.y + b.height * pad, b.y + b.height / 2, b.y + b.height * (1 - pad)];
-  return xs.flatMap(x => ys.map(y => ({ x, y })));
+  return xs.flatMap(x => ys.map(y => ({ x, y, elevation })));
 }
 
 /** Попадает ли точка в фигуру (своя геометрия: круг и конус; угол 0 — вправо, по часовой). */
@@ -343,7 +346,7 @@ function tester(shape, region) {
   if (typeof region?.testPoint === "function") {
     return p => {
       try {
-        const elevation = 0;
+        const elevation = p.elevation ?? region.elevation?.bottom ?? 0;
         const r = region.testPoint({ ...p, elevation }, elevation);
         return typeof r === "boolean" ? r : inShape(shape, p);
       } catch {
@@ -431,11 +434,17 @@ export function registerZoneHooks() {
     if (!game.users.activeGM?.isSelf) return;
     expireCombatZones(combat).catch(err => console.error("vedmak | зоны", err));
   });
-  // Зоны со сроком во времени мира (поставлены вне боя): время мира идёт и раундами боя
+  // Зоны со сроком во времени мира (поставлены вне боя): без лишних аллокаций на каждом тике
   Hooks.on("updateWorldTime", worldTime => {
     if (!game.users.activeGM?.isSelf) return;
-    const expired = game.scenes.contents.flatMap(s => zonesOf(s))
-      .filter(r => { const at = r.flags.vedmak.zone.expiresAt; return at !== null && at !== undefined && worldTime >= at; });
-    if (expired.length) removeZones(expired).catch(err => console.error("vedmak | зоны", err));
+    let expired = null;
+    for (const s of game.scenes) {
+      if (!s.regions?.size) continue;
+      for (const r of s.regions) {
+        const at = r.flags?.vedmak?.zone?.expiresAt;
+        if (at !== null && at !== undefined && worldTime >= at) (expired ??= []).push(r);
+      }
+    }
+    if (expired) removeZones(expired).catch(err => console.error("vedmak | зоны", err));
   });
 }

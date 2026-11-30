@@ -24,7 +24,7 @@ import { rollStunSave } from "../combat/saves.mjs";
 import { applyVision, healCritDialog } from "./alchemy-triggers.mjs";
 import { inCombat, roundsAsTime, spendOne } from "../util.mjs";
 import { timeIsUp } from "../magic/timed.mjs";
-import { deleteEffectsClamped } from "../magic/buffs.mjs";
+import { deleteEffectsClamped, hpBonusOf, staBonusOf } from "../magic/buffs.mjs";
 import { equippedProstheses, prostheticStats, wearProsthesis, wearLine } from "../combat/prosthetics.mjs";
 
 const { DialogV2 } = foundry.applications.api;
@@ -86,12 +86,19 @@ const TRIGGER_KEYS = ["immune", "onKill", "onHit", "onDamaged", "untilHit", "dou
 async function alchemyEffect(actor, item, { changes = [], rounds = 0, minutes = 0, regen = 0, keepRegen = false,
   triggers = {}, statuses = [], toxicity = 0 } = {}) {
   const same = alchemyEffects(actor).filter(e => e.flags.vedmak.alchemy.itemName === item.name).map(e => e.id);
-  // Порог токсичности проверяет вызывающий, когда новый эффект уже на месте
-  if (same.length) await actor.deleteEmbeddedDocuments("ActiveEffect", same, { vedmakToxicityChecked: true });
+  // Порог токсичности проверяет вызывающий, когда новый эффект уже на месте; ПЗ/Вын старого эффекта сначала урезаем
+  if (same.length) await deleteEffectsClamped(actor, same, { vedmakToxicityChecked: true });
+  const hpBonus = hpBonusOf(changes);
+  const staBonus = staBonusOf(changes);
   const effect = {
     name: item.name, img: item.img,
     system: { changes },
-    flags: { vedmak: { alchemy: { toxicity, kind: item.system.kind, itemName: item.name, at: Date.now() }, ...triggers } }
+    flags: { vedmak: {
+      alchemy: { toxicity, kind: item.system.kind, itemName: item.name, at: Date.now() },
+      ...(hpBonus > 0 ? { hpBonus, hpBase: actor.system.hp.value } : {}),
+      ...(staBonus > 0 && actor.system.sta ? { staBonus, staBase: actor.system.sta.value } : {}),
+      ...triggers
+    } }
   };
   if (statuses.length) effect.statuses = statuses;
   // `expiry: null`: схема v14 для числового срока ставит «turnStart», и эффект участника боя по времени не снимается
@@ -269,7 +276,7 @@ export async function drink(actor, item) {
   if (auto.addiction) {
     const check = await enduranceCheck(actor, auto.addiction, `${item.name}: зависимость`);
     if (check) lines.push(check.success ? `Стойкость СЛ ${auto.addiction} против зависимости пройдена.`
-      : `Стойкость СЛ ${auto.addiction} не пройдена — зависимость (стр. 32).`);
+      : `Стойкость СЛ ${auto.addiction} не пройдена — зависимость.`);
   }
   if (auto.note) lines.push(auto.note);
   if (u.heal) {
@@ -517,15 +524,32 @@ async function coatWeapon(actor, item, coat) {
 
 // Ведущий: состав игрока на чужую цель. Отправитель должен владеть персонажем с этим составом; что снять и что
 // наложить — из самого предмета
+const applyingPreparations = new Set();
+
 registerGMHandler("alchemyPreparation", async ({ actorUuid, itemId, targetUuid }, userId) => {
+  const key = `${actorUuid}|${itemId}`;
+  if (applyingPreparations.has(key)) return;
   const actor = resolveActor(actorUuid);
   const item = actor?.items.get(itemId);
   const target = resolveActor(targetUuid);
-  if (!item || !target || item.system.use?.action !== "apply" || !userOwnsAny(userId, actor)) {
+  if (!item || item.type !== "alchemical" || (item.system.quantity ?? 0) <= 0
+    || !target || !["character", "monster"].includes(target.type)
+    || item.system.use?.action !== "apply" || !userOwnsAny(userId, actor)) {
     return console.warn(`vedmak | отклонён состав на цель от ${game.users.get(userId)?.name ?? userId}`);
   }
-  await preparationOnTarget(target, item.system.use, item);
-  await spendOne(item);
+  const validStatus = id => CONFIG.statusEffects.some(s => s.id === id);
+  const use = {
+    ...item.system.use,
+    status: validStatus(item.system.use.status) ? item.system.use.status : "",
+    removeStatuses: (item.system.use.removeStatuses ?? []).filter(validStatus)
+  };
+  applyingPreparations.add(key);
+  try {
+    await preparationOnTarget(target, use, item);
+    await spendOne(item);
+  } finally {
+    applyingPreparations.delete(key);
+  }
 });
 
 /* ------------------------------ Бросок склянки ------------------------------ */
@@ -535,7 +559,8 @@ function areaTargets(radius) {
   const targets = [...game.user.targets];
   if (targets.length !== 1 || !radius || !canvas?.ready) return targets.map(t => t.actor).filter(Boolean);
   const center = targets[0];
-  return canvas.tokens.placeables.filter(t => t.actor && tokenDistance(center, t) <= radius).map(t => t.actor);
+  return canvas.tokens.placeables.filter(t => t.actor && (game.user.isGM || !t.document.hidden)
+    && tokenDistance(center, t) <= radius).map(t => t.actor);
 }
 
 /**
@@ -627,7 +652,7 @@ export async function throwItem(actor, item) {
   await spendOne(item);
   const radius = Number(String(u.area).match(/\d+/)?.[0] ?? 0);
   const victims = zone?.victims ?? areaTargets(radius);
-  const lines = [s.effect, `Зона: ${u.area || "—"}. Промах — склянка падает в случайном направлении (таблица разброса, стр. 152).`];
+  const lines = [s.effect, `Зона: ${u.area || "—"}. Промах — склянка падает в случайном направлении (таблица разброса).`];
   const buttons = [];
   if ((u.damage || u.status) && victims.length) {
     await manualDamage(victims, {
@@ -716,7 +741,7 @@ registerGMHandler("trapVictims", async ({ messageId, uuids }, userId) => {
     return console.warn(`vedmak | отклонена ловушка от ${game.users.get(userId)?.name ?? userId}`);
   }
   await message.update({ "flags.vedmak.alchemy.trapDone": true });
-  const victims = uuids.slice(0, 50).map(u => resolveActor(u)).filter(Boolean);
+  const victims = uuids.slice(0, 50).map(u => resolveActor(u)).filter(a => a && ["character", "monster"].includes(a.type));
   if (victims.length) await trapOnVictims(null, f.trap, victims, auto);
 });
 
@@ -726,7 +751,8 @@ registerChatAction("gasIgnite", async message => {
   const scene = game.scenes.get(f.sceneId) ?? canvas.scene;
   const region = scene?.regions?.get(f.zoneId);
   const victims = region && scene === canvas.scene
-    ? canvas.tokens.placeables.filter(t => t.actor && pointInZone(region, t.center)).map(t => t.actor)
+    ? canvas.tokens.placeables.filter(t => t.actor && (game.user.isGM || !t.document.hidden)
+      && pointInZone(region, { ...t.center, elevation: Number(t.document._source?.elevation ?? t.document.elevation) || 0 })).map(t => t.actor)
     : [...game.user.targets].map(t => t.actor).filter(Boolean);
   if (!victims.length) return ui.notifications.warn("В облаке никого нет: выберите пострадавших целями.");
   const ignite = f.ignite ?? { formula: "5d6", status: "burning", chance: 75 };
@@ -779,7 +805,7 @@ export async function applyMutagen(actor, item) {
   if (s.applied) return ui.notifications.info(`«${item.name}» уже принят.`);
   // Вживлённые руны и глифы гнёзд мутагенов не занимают
   const applied = actor.items.filter(i => i.type === "alchemical" && i.system.isMutagen && i.system.applied && !i.flags?.vedmak?.implant).length;
-  if (applied >= CRAFTING.mutagenLimit) return ui.notifications.warn(`Уже принято ${applied} мутагена — больше нельзя (стр. 251).`);
+  if (applied >= CRAFTING.mutagenLimit) return ui.notifications.warn(`Уже принято ${applied} мутагена — больше нельзя.`);
   const ok = await DialogV2.confirm({
     window: { title: item.name },
     content: `<p>${s.effect}</p><p>Час подготовки и проверка Алхимии со СЛ <b>${s.mutagen.dc}</b>. Эффект постоянный, удалить мутаген нельзя.</p>

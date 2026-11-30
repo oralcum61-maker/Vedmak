@@ -73,13 +73,31 @@ function locate(el, root) {
   return { self: { ...attrs(el), tag: el.tagName.toLowerCase(), name: el.getAttribute("name") ?? "" }, chain };
 }
 
-/** Найти у хозяина элемент по описанию locate. */
+/** Разрешённые теги и запрещённые действия для удалённого клика/ввода участника у хозяина окна. */
+const ALLOWED_TAGS = new Set(["button", "a", "input", "select", "textarea", "span", "div", "li"]);
+const HOST_ONLY_ACTIONS = new Set(["showAll", "close"]);
+const KEY_SET = new Set(KEYS);
+
+/** Найти у хозяина элемент по описанию locate (строго внутри .window-content и по белому списку). */
 function find(root, { self, chain }) {
-  const sel = a => Object.entries(a).filter(([k]) => k !== "tag" && k !== "name")
-    .map(([k, v]) => `[data-${k.replace(/[A-Z]/g, c => "-" + c.toLowerCase())}="${CSS.escape(String(v))}"]`).join("");
-  let own = (self.tag ?? "") + sel(self) + (self.name ? `[name="${CSS.escape(self.name)}"]` : "");
-  const path = [...chain.map(sel).filter(Boolean), own].join(" ");
-  return root.querySelector(path);
+  if (!root || !self || typeof self !== "object") return null;
+  const tag = String(self.tag ?? "").toLowerCase();
+  if (!ALLOWED_TAGS.has(tag)) return null;
+  if (self.action && HOST_ONLY_ACTIONS.has(String(self.action))) return null;
+  const sel = a => {
+    if (!a || typeof a !== "object") return "";
+    return Object.entries(a)
+      .filter(([k]) => KEY_SET.has(k))
+      .map(([k, v]) => `[data-${k.replace(/[A-Z]/g, c => "-" + c.toLowerCase())}="${CSS.escape(String(v))}"]`)
+      .join("");
+  };
+  const own = tag + sel(self) + (self.name ? `[name="${CSS.escape(String(self.name))}"]` : "");
+  const steps = Array.isArray(chain) ? chain.slice(0, 12).map(sel).filter(Boolean) : [];
+  const path = [...steps, own].join(" ");
+  const el = path ? root.querySelector(path) : null;
+  if (!el || el.disabled || el.closest(".window-header")) return null;
+  if (el.dataset?.action && HOST_ONLY_ACTIONS.has(el.dataset.action)) return null;
+  return el;
 }
 
 /**
@@ -89,34 +107,40 @@ function find(root, { self, chain }) {
 export function wireViewer(app) {
   const el = app.element;
   if (!el) return;
+  const body = el.querySelector(".window-content") ?? el;
   el.classList.add("vd-viewer");
   // Зритель мог стать участником (его актёр вошёл в битву) — пометку «только смотрит» снять: корень окна тот же
   el.classList.toggle("vd-viewer-only", !app.canAct);
+  // Только внутри .window-content: кнопку закрытия в .window-header никогда не трогаем
   if (!app.canAct) {
-    for (const x of el.querySelectorAll("input, select, textarea, button")) x.disabled = true;
-    return;
+    for (const x of body.querySelectorAll("input, select, textarea, button")) x.disabled = true;
   }
-  if (el._vdWired) return;
-  el._vdWired = true;
-  el.addEventListener("click", ev => {
+  if (body._vdWired) return;
+  body._vdWired = true;
+  body.addEventListener("click", ev => {
     const t = ev.target.closest("[data-action]");
-    if (!t || !el.contains(t) || ["open", "openActor", "openUnit"].includes(t.dataset.action)) return;
+    if (!t || !body.contains(t) || ["open", "openActor", "openUnit"].includes(t.dataset.action)) return;
     ev.preventDefault();
     ev.stopImmediatePropagation();
+    if (!app.canAct) return;
     broadcast("sharedViewAction", { kind: app.viewKind, session: app.session, click: locate(t, el) });
   }, true);
-  el.addEventListener("change", ev => {
+  body.addEventListener("change", ev => {
     const t = ev.target;
     if (!t.matches?.("input, select, textarea")) return;
     ev.stopImmediatePropagation();
+    if (!app.canAct) return;
     broadcast("sharedViewAction", { kind: app.viewKind, session: app.session, change: { ...locate(t, el),
       value: t.type === "checkbox" ? t.checked : t.value } });
   }, true);
 }
 
 export function registerSharedViews() {
-  registerBroadcast("sharedView", async ({ kind, session, title, host, audience, participants, context }) => {
-    if (!audience?.includes(game.user.id) || dismissed.has(session)) return;
+  const sanitize = s => (foundry.utils.cleanHTML ?? foundry.utils.escapeHTML)(String(s ?? ""));
+  registerBroadcast("sharedView", async ({ kind, session, title, audience, participants, context }, userId) => {
+    const sender = game.users.get(userId);
+    if (!sender || !Array.isArray(audience) || !audience.includes(game.user.id) || dismissed.has(session)) return;
+    if (kind === "battle" && !sender.isGM) return;
     const AppClass = KINDS[kind];
     if (!AppClass) return;
     let app = viewers.get(kind);
@@ -124,23 +148,27 @@ export function registerSharedViews() {
       app = new AppClass({ viewer: true, id: `vedmak-${kind}-view` });
       viewers.set(kind, app);
     }
-    Object.assign(app, { viewKind: kind, session, snapshot: context, viewHost: host, viewTitle: title,
-      canAct: participants?.includes(game.user.id) });
+    const safeCtx = context && typeof context === "object" ? { ...context } : {};
+    if (Array.isArray(safeCtx.log)) safeCtx.log = safeCtx.log.map(sanitize);
+    Object.assign(app, { viewKind: kind, session, snapshot: safeCtx, hostId: userId, viewHost: sender.name,
+      viewTitle: String(title ?? ""), canAct: Array.isArray(participants) && participants.includes(game.user.id) });
     await app.render({ force: true });
   });
-  registerBroadcast("sharedViewClose", ({ kind, session }) => {
+  registerBroadcast("sharedViewClose", ({ kind, session }, userId) => {
     const app = viewers.get(kind);
-    if (app?.session === session) app.close({ fromHost: true });
+    const sender = game.users.get(userId);
+    if (app?.session === session && (app.hostId === userId || sender?.isGM)) app.close({ fromHost: true });
   });
-  // У хозяина: щелчок или правка участника — как свои
+  // У хозяина: щелчок или правка участника — как свои (строго внутри .window-content)
   registerBroadcast("sharedViewAction", async ({ kind, session, click, change }, userId) => {
     const app = hosts.get(kind);
     if (!app?.rendered || app.session !== session || !app.participants?.includes(userId)) return;
-    const root = app.element;
+    const root = app.element?.querySelector(".window-content");
+    if (!root) return;
     if (click) find(root, click)?.click();
     if (change) {
       const input = find(root, change);
-      if (!input) return;
+      if (!input || !input.matches("input, select, textarea")) return;
       if (input.type === "checkbox") input.checked = !!change.value;
       else input.value = change.value;
       input.dispatchEvent(new Event("input", { bubbles: true }));

@@ -72,7 +72,7 @@
       </svg>
       <span class="hm-ring" aria-hidden="true"></span>
       <span class="hm-flash" aria-hidden="true"></span><span class="hm-heal" aria-hidden="true"></span><span class="hm-burst" aria-hidden="true"></span>
-      <span class="hm-face" data-tooltip="{{actor.name}}{{#if energy}}<br>Энергия {{energy.left}} из {{energy.max}}{{/if}}{{#if wound}}<br>Порог ранения на дуге ПЗ{{/if}}<br><i>Двойной щелчок — лист</i>"></span>
+      <span class="hm-face" data-tooltip="{{actorTip}}{{#if energy}}<br>Энергия {{energy.left}} из {{energy.max}}{{/if}}{{#if wound}}<br>Порог ранения на дуге ПЗ{{/if}}<br><i>Двойной щелчок — лист</i>"></span>
       <span class="hm-num hp{{#if hp.hurt}} hurt{{/if}}{{#if hp.bad}} bad{{/if}}"><i>ПЗ</i><b>{{hp.value}}</b><s>/{{hp.max}}</s></span>
       <span class="hm-num sta"><i>Вын</i><b>{{sta.value}}</b><s>/{{sta.max}}</s></span>
       {{#if luck}}<span class="hm-coins" data-tooltip="Удача {{luck.value}} из {{luck.max}}">
@@ -94,7 +94,7 @@
     {{#unless collapsed}}
     {{> hmSock s=sockets.[1] index=1}}
     {{#if pops.more}}<a class="hm-more{{#if (eq pop "more")}} on{{/if}}" data-action="togglePop" data-pop="more" data-tooltip="Ещё в руках: {{more.length}}">+{{more.length}}</a>{{/if}}
-    {{#if pops.magic}}<a class="hm-chip mag{{#if (eq pop "magic")}} on{{/if}}" data-action="togglePop" data-pop="magic">Магия<sup>{{allSpells.length}}</sup></a>{{/if}}
+    {{#if pops.magic}}<a class="hm-chip mag{{#if (eq pop "magic")}} on{{/if}}" data-action="togglePop" data-pop="magic">Магия<sup>{{spellCount}}</sup></a>{{/if}}
     {{#if pops.alc}}<a class="hm-chip{{#if (eq pop "alc")}} on{{/if}}" data-action="togglePop" data-pop="alc">Алхимия{{#if flaskCount}}<sup>{{flaskCount}}</sup>{{/if}}</a>{{/if}}
     {{else}}
     <a class="hm-unfold" data-action="toggleCollapse" data-tooltip="Развернуть худ">›</a>
@@ -208,7 +208,7 @@
     </div>
     {{#if favorites.length}}
     <div class="hm-favs">
-      {{#each favorites}}<a class="hm-fav{{#if short}} short{{/if}}" data-action="castSpell" data-item-id="{{id}}" data-hotkey="{{hotkey}}" data-socket-key="spell:{{id}}" data-tooltip="{{name}} — клавиша {{hotkey}}"><kbd>{{hotkey}}</kbd><img src="{{img}}" alt=""><b>{{cost}} {{resource}}</b></a>{{/each}}
+      {{#each favorites}}<a class="hm-fav{{#if short}} short{{/if}}" data-action="castSpell" data-item-id="{{id}}" data-hotkey="{{hotkey}}" data-socket-key="spell:{{id}}" data-tooltip-text="{{name}} — клавиша {{hotkey}}"><kbd>{{hotkey}}</kbd><img src="{{img}}" alt=""><b>{{cost}} {{resource}}</b></a>{{/each}}
     </div>
     {{/if}}
     <div class="hm-glist">
