@@ -66,6 +66,7 @@
         {{#each group.powers as |p|}}
         <li class="pf-step{{#if p.learned}} learned{{/if}}{{#if p.locked}} locked{{/if}}" style="grid-column: {{group.col}}; grid-row: {{p.row}}">
           <div class="pf-step-head">
+            {{#if p.tier}}<span class="pf-tier">{{p.tier}}</span>{{/if}}
             <div class="pf-step-who">
               {{#if p.roll}}
               <a class="pf-step-name" data-action="rollPower" data-key="{{p.key}}" data-tooltip="Проверка (Shift — без окна)">{{p.name}}</a>

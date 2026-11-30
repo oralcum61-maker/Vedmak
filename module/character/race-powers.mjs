@@ -66,12 +66,15 @@ export function racePowersContext(actor) {
     const unlockable = rs.isUnlockable(p);
     const step = powerStep(rs, p);
     const stat = p.stat ? system.stats[p.stat] : null;
+    const lead = splitLead(p.description);
     return {
       ...p,
+      // Зачин «Навык роли (Воля, сложный), растёт за опыт.» / «Навык древа II.» — в подпись карточки, текст — сразу с сути
+      description: lead.text, tier: lead.tier,
       learned: p.value > 0,
       locked: p.kind === "tree" && p.value === 0 && !unlockable,
       lockNote: lockNote(rs, p),
-      kindLabel: p.stat ? `${STATS[p.stat]?.label ?? p.stat} · за опыт` : KIND_LABELS[p.kind] ?? "",
+      kindLabel: kindLabel(p, lead),
       base: p.roll ? (stat?.effective ?? 0) + p.value : null,
       baseHint: p.stat ? `Основа: ${STATS[p.stat]?.label} + уровень` : "Основа: уровень",
       unlock: step ? { ...step, short: blood < step.cost } : null,
@@ -113,4 +116,28 @@ export function racePowersContext(actor) {
     role2Editable: actor.isOwner && (roleFull(rs.role) || isGM) && (!rs.role2 || isGM),
     groups
   };
+}
+
+/**
+ * Зачин описания навыка, повторяющий подпись карточки (PLAN 4.279): «Вампирский навык (Воля, сложный: …), растёт за опыт —
+ * не больше чем на 1 за партию.», «Навык роли (Воля, сложный), растёт за опыт.», «Навык древа II.». Возвращает текст без
+ * зачина, сложность и номер ступени древа — для подписи.
+ */
+function splitLead(description) {
+  let text = String(description ?? "");
+  let hard = false, role = false, tier = "";
+  const skill = text.match(/^(Вампирский навык|Навык роли)\s*\(([^)]*)\),?\s*растёт за опыт(?:\s*—\s*не больше чем на 1 за партию)?\.\s*/);
+  if (skill) { hard = /сложный/.test(skill[2]); role = skill[1] === "Навык роли"; text = text.slice(skill[0].length); }
+  const tree = text.match(/^Навык древа\s+(I{1,3}|IV|V)\.\s*/);
+  if (tree) { tier = tree[1]; text = text.slice(tree[0].length); }
+  return { text, hard, role, tier };
+}
+
+/** Подпись под названием навыка: роль, параметр, сложность, ступень древа. */
+function kindLabel(p, lead) {
+  // Номер ступени — кружком на карточке (p.tier), в подписи не повторяется
+  if (p.kind === "tree") return KIND_LABELS.tree;
+  if (p.stat) return [lead.role || p.kind === "base" ? "навык роли" : "", STATS[p.stat]?.label ?? p.stat, lead.hard ? "сложный" : "", "за опыт"]
+    .filter(Boolean).join(" · ");
+  return KIND_LABELS[p.kind] ?? "";
 }
