@@ -126,7 +126,7 @@ export function racePowersContext(actor) {
 function splitLead(description) {
   let text = String(description ?? "");
   let hard = false, role = false, tier = "";
-  const skill = text.match(/^(Вампирский навык|Навык роли)\s*\(([^)]*)\),?\s*растёт за опыт(?:\s*—\s*не больше чем на 1 за партию)?\.\s*/);
+  const skill = text.match(/^(Вампирский навык|Навык роли)\s*\(([^)]*)\),?\s*растёт за опыт(?:\s*—\s*не больше чем на 1 за (?:партию|игровую встречу))?\.\s*/);
   if (skill) { hard = /сложный/.test(skill[2]); role = skill[1] === "Навык роли"; text = text.slice(skill[0].length); }
   const tree = text.match(/^Навык древа\s+(I{1,3}|IV|V)\.\s*/);
   if (tree) { tier = tree[1]; text = text.slice(tree[0].length); }
@@ -137,7 +137,9 @@ function splitLead(description) {
 function kindLabel(p, lead) {
   // Номер ступени — кружком на карточке (p.tier), в подписи не повторяется
   if (p.kind === "tree") return KIND_LABELS.tree;
-  if (p.stat) return [lead.role || p.kind === "base" ? "навык роли" : "", STATS[p.stat]?.label ?? p.stat, lead.hard ? "сложный" : "", "за опыт"]
+  // Сложные — навык роли и Превращение (правило расы, подсказка внизу вкладки); не зависит от зачина в тексте
+  const hard = lead.hard || p.kind === "base" || p.key === "trueForm";
+  if (p.stat) return [lead.role || p.kind === "base" ? "навык роли" : "", STATS[p.stat]?.label ?? p.stat, hard ? "сложный" : "", "за опыт"]
     .filter(Boolean).join(" · ");
   return KIND_LABELS[p.kind] ?? "";
 }
