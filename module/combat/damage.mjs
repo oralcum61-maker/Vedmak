@@ -18,6 +18,7 @@ import { wallCover } from "./cover.mjs";
 import { isIncorporeal, flightAfterDamage, withDeferredFlight, dropInvisibility } from "./monster-traits.mjs";
 import { prostheticFireResistReason } from "./prosthetics.mjs";
 import { glyphSum } from "../crafting/glyphs.mjs";
+import { hasGiftKey } from "../config/tome-of-chaos.mjs";
 
 const LEGS = ["rightLeg", "leftLeg"];
 
@@ -437,6 +438,10 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
       notes.push(`${bleedGlyph.names.join(", ")}: шанс кровотечения ${bleedGlyph.value} %.`);
       if (!chance) continue;
     }
+    // Побочные эффекты Магических даров («Том Хаоса», стр. 75): 100% шанс при любом ненулевом шансе
+    if (status === "burning" && hasGiftKey(target, "pyrokinesis")) { chance = 100; notes.push("Побочный эффект «Пирокинез»: 100% шанс Горения."); }
+    if (status === "frozen" && hasGiftKey(target, "cryokinesis")) { chance = 100; notes.push("Побочный эффект «Криокинез»: 100% шанс Замораживания (−6 Скор, −4 Реа)."); }
+    if (status === "bleeding" && hasGiftKey(target, "sharpenWeapon")) { chance = 100; notes.push("Побочный эффект «Заточка Оружия»: 100% шанс Кровотечения."); }
     const needsWound = key === "bleeding" || key === "poison";
     const resistKey = EFFECT_RESIST_KEY[key];
     const immuneTo = resistKey && tsys.immunities?.includes?.(resistKey);
@@ -475,8 +480,17 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
     const immuneTo = resistKey && tsys.immunities?.includes?.(resistKey);
     const r = await new Roll("1d100").evaluate();
     rolls.push(r);
-    const chance = Math.min(100, (ELEMENTAL.includes(st.status) ? st.chance + elementalBonus : st.chance)
+    let chance = Math.min(100, (ELEMENTAL.includes(st.status) ? st.chance + elementalBonus : st.chance)
       + (st.status === "burning" ? burnVuln : 0));
+    if (chance > 0 && st.status === "burning" && hasGiftKey(target, "pyrokinesis")) {
+      chance = 100; notes.push("Побочный эффект «Пирокинез»: 100% шанс Горения.");
+    }
+    if (chance > 0 && st.status === "frozen" && hasGiftKey(target, "cryokinesis")) {
+      chance = 100; notes.push("Побочный эффект «Криокинез»: 100% шанс Замораживания (−6 Скор, −4 Реа).");
+    }
+    if (chance > 0 && st.status === "bleeding" && hasGiftKey(target, "sharpenWeapon")) {
+      chance = 100; notes.push("Побочный эффект «Заточка Оружия»: 100% шанс Кровотечения.");
+    }
     const success = !immuneTo && r.total <= chance;
     effects.push({ key: st.status, status: st.status, label: CONFIG.statusEffects[st.status]?.name ?? st.status,
       chance, roll: r.total, success, immune: !!immuneTo, rounds: spell.statusRounds });

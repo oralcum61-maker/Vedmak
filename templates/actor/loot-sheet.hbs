@@ -1,4 +1,4 @@
-{{!-- Лист хранилища (сундук, сумка, повозка, склад, лавка) — module/sheets/loot-sheet.mjs. Один корневой элемент. --}}
+{{!-- Лист хранилища (сундук, сумка, повозка, склад, умная лавка) — module/sheets/loot-sheet.mjs. Один корневой элемент. --}}
 <section class="storage-sheet{{#if shop}} is-shop{{/if}}">
   <header class="st-head vd-panel">
     <img class="st-portrait" src="{{actor.img}}" alt="" {{#if editable}}data-action="editImage" data-edit="img"{{/if}}>
@@ -11,17 +11,22 @@
       <div class="st-kind">
         <i class="fa-solid {{kind.icon}}"></i>
         {{#if editable}}
-        <select name="system.kind" data-tooltip="Вид хранилища: лавка продаёт по цене с наценкой, из остальных берут даром">
+        <select name="system.kind" data-tooltip="Вид хранилища: лавка продаёт и скупает с торгом и заказами мастеру">
           {{#each kinds}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
         </select>
         {{#if shop}}
-        <label class="st-field" data-tooltip="Цена в лавке — цена по книге с этой наценкой">наценка
-          <input type="number" name="system.markup" value="{{system.markup}}" min="0" step="5"> %</label>
+        <label class="st-field" data-tooltip="Базовая наценка при продаже игрокам">наценка
+          <input type="number" name="system.markup" value="{{system.markup}}" min="0" step="5">%</label>
+        <label class="st-field" data-tooltip="Базовый % выкупа при продаже игроками в лавку">выкуп
+          <input type="number" name="system.buyback" value="{{system.buyback}}" min="0" max="100" step="5">%</label>
+        <label class="st-field" data-tooltip="Основа навыка «Торговля» лавочника для встречного торга">торг
+          <input type="number" name="system.merchantSkill" value="{{system.merchantSkill}}" min="0" max="30" step="1"></label>
         {{/if}}
         <label class="st-field" data-tooltip="Сколько килограммов вмещает; 0 — без предела">вмещает
           <input type="number" name="system.capacity" value="{{system.capacity}}" min="0" step="any"> кг</label>
         {{else}}
         <span>{{kind.label}}</span>
+        {{#if shop}}<span class="dim">· цены {{effMarkup}}% · выкуп {{effBuyback}}%</span>{{/if}}
         {{/if}}
       </div>
     </div>
@@ -31,6 +36,61 @@
   <p class="hint st-locked"><i class="fa-solid fa-lock"></i> Что внутри, не видно.</p>
   {{else}}
   <div class="st-scroll">
+    {{#if shop}}
+    <div class="st-shopbar vd-panel">
+      {{#if editable}}
+      <div class="st-shop-cfg">
+        <select name="system.shopProfile" data-tooltip="Профиль торговца для автонаполнения">
+          {{#each shopProfiles}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+        </select>
+        <select name="system.settlementSize" data-tooltip="Размер поселения (редкость товаров и касса)">
+          {{#each settlementSizes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+        </select>
+        <select name="system.factionId" data-tooltip="Фракция: её репутация автоматически меняет цены и выкуп">
+          <option value="">— без фракции —</option>
+          {{#each factionOptions}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+        </select>
+        <button type="button" class="go-btn blood" data-action="stockShop" data-tooltip="Автоматически наполнить лавку по профилю и размеру поселения (Shift — досыпать без очистки)">
+          <i class="fa-solid fa-wand-magic-sparkles"></i> Наполнить
+        </button>
+      </div>
+      {{/if}}
+      {{#if factionHint}}<div class="st-fac-hint"><i class="fa-solid fa-shield-halved"></i> {{factionHint}} (итого: продажа {{effMarkup}}%, выкуп {{effBuyback}}%)</div>{{/if}}
+      <div class="st-shop-acts">
+        <button type="button" class="go-btn steel" data-action="sellItem" data-tooltip="Продать вещь или трофей из сумки персонажа в лавку (можно перетащить вещь сюда)">
+          <i class="fa-solid fa-coins"></i> Продать из сумки
+        </button>
+        <button type="button" class="go-btn steel" data-action="orderRepair" data-tooltip="Сдать повреждённое оружие или броню в починку с таймером календаря">
+          <i class="fa-solid fa-wrench"></i> Заказать починку
+        </button>
+        <button type="button" class="go-btn steel" data-action="orderCraft" data-tooltip="Заказать ковку или варку по чертежу/формуле с таймером календаря">
+          <i class="fa-solid fa-hammer"></i> Заказать работу
+        </button>
+      </div>
+    </div>
+    {{/if}}
+
+    {{#if orders.length}}
+    <div class="st-group st-orders">
+      <div class="group-head"><span class="bronze-tag">Заказы мастеру</span><span class="rule"></span><span class="st-count">{{orders.length}}</span></div>
+      <ol class="st-list">
+        {{#each orders}}
+        <li class="st-row{{#if ready}} is-ready{{/if}}" data-order-id="{{id}}">
+          <img src="{{itemImg}}" alt="">
+          <span class="st-order-info">
+            <b><i class="{{kindIcon}}"></i> {{itemName}}</b>
+            <small>{{heroName}} · {{note}} · <span class="{{#if ready}}st-ord-ok{{else}}dim{{/if}}">{{leftLabel}}</span></small>
+          </span>
+          <span class="st-ctl">
+            {{#if canClaim}}<button type="button" class="st-take{{#if ready}} is-ready{{/if}}" data-action="claimOrder" data-tooltip="{{#if ready}}Забрать готовое изделие в сумку героя{{else}}Досрочно выдать (только ведущему){{/if}}">Забрать</button>{{/if}}
+            {{#if ../gm}}<a data-action="cancelOrder" data-tooltip="Отменить заказ и вернуть оплату"><i class="fa-solid fa-rotate-left"></i></a>{{/if}}
+          </span>
+        </li>
+        {{/each}}
+      </ol>
+    </div>
+    {{/if}}
+
     <div class="st-load{{#if load.over}} over{{/if}}">
       <span class="cap">Вес</span>
       <b>{{load.weight}}</b>{{#if load.capacity}}<span class="of">из {{load.capacity}}</span>{{/if}}
@@ -68,7 +128,7 @@
           </span>
           <span class="st-ctl">
             {{#if ../../canTake}}<button type="button" class="st-take" data-action="take"
-              data-tooltip="{{#if ../../shop}}Купить: цена — с кошелька персонажа (Shift — одну без вопроса){{else}}В инвентарь персонажа (Shift — все сразу){{/if}}">{{it.takeLabel}}</button>{{/if}}
+              data-tooltip="{{#if ../../shop}}Купить (с опцией торга; Shift — одну без окна){{else}}В инвентарь персонажа (Shift — все сразу){{/if}}">{{it.takeLabel}}</button>{{/if}}
             <a data-action="itemPost" data-tooltip="Показать в чате"><i class="fa-solid fa-comment"></i></a>
             {{#if ../../editable}}<a data-action="itemDelete" data-tooltip="Удалить"><i class="fa-solid fa-trash"></i></a>{{/if}}
           </span>
@@ -79,8 +139,7 @@
     {{/each}}
 
     {{#if empty}}
-    <p class="hint st-empty">Пусто. Вещи кладут сюда перетаскиванием — со своего листа (вещь переносится), из компендиума
-      или списка предметов.</p>
+    <p class="hint st-empty">Пусто.{{#if shop}} Нажмите «Наполнить» (ведущему) или перетащите вещи из компендиумов; игроки могут перетаскивать свои вещи сюда для продажи.{{else}} Вещи кладут сюда перетаскиванием — со своего листа (вещь переносится), из компендиума или списка предметов.{{/if}}</p>
     {{/if}}
 
     <div class="st-group st-notes">

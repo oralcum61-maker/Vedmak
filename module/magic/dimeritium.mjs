@@ -8,6 +8,7 @@ import { STATS } from "../config/stats.mjs";
 import { postCard } from "../util.mjs";
 import { performCheck } from "../dice/check.mjs";
 import { abilityLevel } from "../crafting/craft.mjs";
+import { hasGiftKey } from "../config/tome-of-chaos.mjs";
 
 /** «Устойчивость к двимериту» (Маг, Маг воды и огня, Некромант): Воля + способность против СЛ 16. */
 const RESIST = { name: "Устойчивость к двимериту", dc: 16,
@@ -47,7 +48,11 @@ export async function touchDimeritium(actor) {
         { icon: "fa-solid fa-link-slash" });
     }
   }
-  const result = await actor.rollSkill("endurance", { subtitle: existing ? "Двимерит: проверка через полчаса" : "Касание двимерита", dc: DIMERITIUM_DC });
+  const fortifyPen = hasGiftKey(actor, "fortify") ? [{ label: "Побочный эффект «Укрепление»", value: -3 }] : [];
+  const result = await actor.rollSkill("endurance", {
+    subtitle: existing ? "Двимерит: проверка через полчаса" : "Касание двимерита",
+    dc: DIMERITIUM_DC, extraParts: fortifyPen
+  });
   if (!result) return null;
   const rowIndex = DIMERITIUM_TOUCH.findIndex(r => result.total >= r.min);
   const row = DIMERITIUM_TOUCH[rowIndex];

@@ -15,6 +15,12 @@
           <span class="cap">Фокус</span>
           <span class="focus-val"><b>{{system.focus.value}}</b> / {{system.focus.max}}</span>
           <a class="mini" data-action="investigation" data-tooltip="Расследования"><i class="fa-solid fa-magnifying-glass"></i></a>
+          <a class="mini" data-action="contractBoard" data-tooltip="Доска заказов и репутация фракций"><i class="fa-solid fa-scroll"></i></a>
+        </div>
+        {{else}}
+        <div class="line focus-line">
+          <span class="cap">Кампания</span>
+          <a class="mini" data-action="contractBoard" data-tooltip="Доска заказов и репутация фракций"><i class="fa-solid fa-scroll"></i> Доска заказов</a>
         </div>
         {{/if}}
         {{#if isWitcher}}

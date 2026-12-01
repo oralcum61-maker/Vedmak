@@ -5,7 +5,8 @@
   <nav class="gs-launch">
     <button type="button" class="rs-btn" data-action="openBrowser" data-tooltip="Единый каталог компендиумов">Каталог</button>
     {{#if isGM}}<button type="button" class="rs-btn" data-action="openEncounter" data-tooltip="Конструктор столкновений">Столкновение</button>{{/if}}
-    {{#if towns}}<button type="button" class="rs-btn" data-action="launch" data-app="council">Совет правителя</button>{{/if}}
+    {{#if towns}}<button type="button" class="rs-btn" data-action="launch" data-app="council" data-tooltip="Совет правителя">Совет</button>{{/if}}
+    <button type="button" class="rs-btn" data-action="launch" data-app="contracts" data-tooltip="Доска заказов и репутация фракций">Заказы</button>
     <button type="button" class="rs-btn" data-action="launch" data-app="investigation">Расследование</button>
     <button type="button" class="rs-btn" data-action="launch" data-app="tavern">Таверна</button>
     <button type="button" class="rs-btn" data-action="launch" data-app="calendar">Календарь</button>

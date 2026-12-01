@@ -8,6 +8,7 @@ import { asGM } from "../combat/common.mjs";
 import { traitSummary } from "../combat/monster-traits.mjs";
 import { professionContext, swapBranch } from "./profession-context.mjs";
 import { setAbilityValue } from "../character/advancement.mjs";
+import { promptMonsterKnowledge, harvestMonsterLoot, resetAllMonsterLoot } from "../combat/tactics.mjs";
 
 /** Списки объектов на форме (name="system.abilities.0.name") — собираются обратно в массивы. */
 const OBJECT_ARRAYS = ["abilities", "loot"];
@@ -43,6 +44,9 @@ export class MonsterSheet extends VedmakActorSheet {
       abilityPost: MonsterSheet.#onAbilityPost,
       lootCoins: MonsterSheet.#onLootCoins,
       lootReset: MonsterSheet.#onLootReset,
+      harvestAllLoot: MonsterSheet.#onHarvestAllLoot,
+      resetAllLoot: MonsterSheet.#onResetAllLoot,
+      askLoreCheck: MonsterSheet.#onAskLoreCheck,
       rollDefining: MonsterSheet.#onRollDefining,
       rollAbility: MonsterSheet.#onRollAbility,
       swapBranch: MonsterSheet.#onSwapBranch
@@ -266,6 +270,18 @@ export class MonsterSheet extends VedmakActorSheet {
     const index = Number(target.closest("[data-index]").dataset.index);
     const row = this.actor.system.loot[index];
     if (row) await asGM("lootTaken", { uuid: this.actor.uuid, index, name: row.name, taken: false });
+  }
+
+  static async #onHarvestAllLoot() {
+    await harvestMonsterLoot(this.actor);
+  }
+
+  static async #onResetAllLoot() {
+    await resetAllMonsterLoot(this.actor);
+  }
+
+  static async #onAskLoreCheck() {
+    await promptMonsterKnowledge(this.actor);
   }
 
   static async #onAbilityPost(event, target) {

@@ -1,0 +1,20 @@
+<div class="vedmak-card ability">
+  <header class="card-head">
+    <span class="card-glyph"><i class="fa-solid fa-paw"></i></span>
+    <div class="card-ident">
+      <span class="card-name">{{title}}</span>
+      {{#if subtitle}}<span class="card-sub">{{subtitle}}</span>{{/if}}
+    </div>
+  </header>
+  <div class="card-body">
+    {{{html}}}
+    {{#if tags.length}}
+    <p class="note"><b>Свойства:</b> {{#each tags}}{{this}}{{#unless @last}} · {{/unless}}{{/each}}</p>
+    {{/if}}
+  </div>
+  {{#if buttons.length}}
+  <div class="card-buttons">
+    {{#each buttons}}<button type="button" data-vedmak="{{action}}">{{label}}</button>{{/each}}
+  </div>
+  {{/if}}
+</div>

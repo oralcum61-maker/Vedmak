@@ -1,0 +1,31 @@
+<div class="vedmak-card vd-cn-card">
+  <div class="vd-cn-paper">
+    <span class="vd-cn-seal" aria-hidden="true"><i class="fa-solid fa-dragon"></i></span>
+    <header class="vd-cn-head">
+      <div class="vd-cn-eyebrow">Ведьмачий заказ{{#if statusLabel}} · {{statusLabel}}{{/if}}</div>
+      <h3 class="vd-cn-title">{{title}}</h3>
+      <div class="vd-cn-meta-row">
+        <span class="vd-cn-skulls" title="Опасность: {{skulls}} из 5">{{skullsText}}</span>
+        {{#if location}}<span class="vd-cn-loc"><i class="fa-solid fa-location-dot"></i> {{location}}</span>{{/if}}
+      </div>
+    </header>
+    {{#if summary}}
+    <p class="vd-cn-body">«{{summary}}»</p>
+    {{/if}}
+    <div class="vd-cn-strip">
+      <div><small>Заказчик</small><b>{{client}}</b></div>
+      <div class="vd-cn-rew"><small>Награда{{#if haggled}} (торг){{/if}}</small><b>{{reward}}</b></div>
+    </div>
+    {{#if factionName}}
+    <div class="vd-cn-fac">
+      {{#if factionCrest}}<img class="vd-cn-crest" src="{{factionCrest}}" alt="">{{else}}<i class="fa-solid fa-shield-halved"></i>{{/if}}
+      <span>{{factionName}}</span>
+    </div>
+    {{/if}}
+    {{#if buttons.length}}
+    <div class="vd-cn-acts">
+      {{#each buttons}}<button type="button" class="vd-cn-btn" data-vedmak="{{action}}"><i class="fa-solid fa-coins"></i> {{label}}</button>{{/each}}
+    </div>
+    {{/if}}
+  </div>
+</div>

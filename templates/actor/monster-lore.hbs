@@ -21,6 +21,8 @@
       <h3>Добыча</h3>
       {{#if editable}}
       <div class="panel-tools">
+        {{#if isGM}}<a data-action="harvestAllLoot" data-tooltip="Разделать тушу: рассчитать все формулы и сложить добычу в мешок"><i class="fa-solid fa-sack-xmark"></i> Разделать</a>
+        <a data-action="resetAllLoot" data-tooltip="Сбросить отметку «взято» у всей добычи"><i class="fa-solid fa-rotate-left"></i></a>{{/if}}
         <a data-action="toggleAbilityEdit" data-tooltip="{{#if editAbilities}}Готово{{else}}Править добычу{{/if}}">
           <i class="fa-solid {{#if editAbilities}}fa-check{{else}}fa-pen{{/if}}"></i></a>
         <a data-action="rowAdd" data-field="loot" data-tooltip="Добавить строку добычи"><i class="fa-solid fa-plus"></i></a>
@@ -64,7 +66,7 @@
   </div>
 
   <div class="vd-panel editor-panel">
-    <h3>Народные поверья{{#if owner}} <label class="inline">СЛ Образования <input type="number" name="system.knowledge.commonDC" value="{{system.knowledge.commonDC}}"></label>{{/if}}</h3>
+    <h3>Народные поверья{{#if owner}} <label class="inline">СЛ Образования <input type="number" name="system.knowledge.commonDC" value="{{system.knowledge.commonDC}}"></label> <a data-action="askLoreCheck" data-tooltip="Отправить в чат кнопки проверки знаний для игроков"><i class="fa-solid fa-comment-dots"></i> В чат</a>{{/if}}</h3>
     {{formInput systemFields.commonKnowledge value=system.commonKnowledge enriched=enrichedCommon toggled=true}}
   </div>
 

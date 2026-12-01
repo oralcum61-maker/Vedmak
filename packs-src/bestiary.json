@@ -265869,5 +265869,3079 @@
     "layer": "books"
    }
   }
+ },
+ {
+  "name": "Обыватель: Разбойник",
+  "type": "monster",
+  "img": "systems/vedmak/assets/fan/bestiary/humanoid_peaceful/human/both/ciaran_aep_easnillen_bryan_sola.webp",
+  "prototypeToken": {
+   "name": "Обыватель: Разбойник",
+   "displayName": 20,
+   "actorLink": false,
+   "disposition": -1,
+   "texture": {
+    "src": "systems/vedmak/assets/fan/bestiary/humanoid_peaceful/human/both/ciaran_aep_easnillen_bryan_sola.webp"
+   },
+   "lockRotation": false
+  },
+  "items": [
+   {
+    "name": "Охотничий фальшион",
+    "type": "weapon",
+    "img": "systems/vedmak/assets/fan/weapons/t3-falchion.webp",
+    "system": {
+     "description": "<p>Таким оружием охотники пользуются для разделки подстреленной животины. Если тебе нужен хороший клинок, чтобы и дрова рубить, и конечности, лучше не найдёшь. Оружие такое встречается часто.</p>",
+     "quantity": 1,
+     "weight": 2,
+     "cost": 325,
+     "availability": "common",
+     "concealment": "large",
+     "equipped": true,
+     "source": {
+      "book": "Корник",
+      "page": "73"
+     },
+     "category": "sword",
+     "skill": "swordsmanship",
+     "accuracy": 0,
+     "damage": "3d6",
+     "damageTypes": [
+      "slashing",
+      "piercing"
+     ],
+     "reliability": {
+      "value": 15,
+      "max": 15
+     },
+     "hands": 1,
+     "range": "",
+     "attackSpeed": 1,
+     "effects": [],
+     "enhancementSlots": 0,
+     "silverDamage": "",
+     "relic": false,
+     "mods": []
+    },
+    "_id": "gIssNHhTrEwdcDXJ"
+   },
+   {
+    "name": "Короткий лук",
+    "type": "weapon",
+    "img": "icons/weapons/bows/bow-simple-small.webp",
+    "system": {
+     "description": "<p>На войне коротких луков раз-два и обчёлся. Они слишком маленькие, чтобы быть полезными на поле боя, да и дальность стрельбы у них не очень. Впрочем, такое оружие идеально подходит для охоты на оленя... или на проезжего купца.</p>",
+     "quantity": 1,
+     "weight": 1,
+     "cost": 290,
+     "availability": "everywhere",
+     "concealment": "large",
+     "equipped": true,
+     "source": {
+      "book": "Корник",
+      "page": "74"
+     },
+     "category": "bow",
+     "skill": "archery",
+     "accuracy": 0,
+     "damage": "3d6+3",
+     "damageTypes": [
+      "piercing"
+     ],
+     "reliability": {
+      "value": 10,
+      "max": 10
+     },
+     "hands": 2,
+     "range": "100 м",
+     "attackSpeed": 1,
+     "effects": [],
+     "enhancementSlots": 0,
+     "silverDamage": "",
+     "relic": false,
+     "mods": []
+    },
+    "_id": "wm4E9WMp69wmTfxO"
+   },
+   {
+    "name": "Кинжал",
+    "type": "weapon",
+    "img": "systems/vedmak/assets/fan/weapons/t3-knife-assassin.webp",
+    "system": {
+     "description": "<p>Кинжалы бывают разной формы и размеров, но обычно они достаточно малы, чтобы влезать в карман. Кинжал при себе носят все, от рыцарей до крестьян.</p>",
+     "quantity": 1,
+     "weight": 0.5,
+     "cost": 50,
+     "availability": "everywhere",
+     "concealment": "small",
+     "equipped": false,
+     "source": {
+      "book": "Корник",
+      "page": "73"
+     },
+     "category": "smallBlade",
+     "skill": "smallBlades",
+     "accuracy": 0,
+     "damage": "1d6+2",
+     "damageTypes": [
+      "slashing",
+      "piercing"
+     ],
+     "reliability": {
+      "value": 10,
+      "max": 10
+     },
+     "hands": 1,
+     "range": "",
+     "attackSpeed": 1,
+     "effects": [],
+     "enhancementSlots": 0,
+     "silverDamage": "",
+     "relic": false,
+     "mods": []
+    },
+    "_id": "CugFy2anVgFtgMp3"
+   }
+  ],
+  "system": {
+   "stats": {
+    "int": {
+     "base": 4,
+     "mod": 0
+    },
+    "ref": {
+     "base": 6,
+     "mod": 0
+    },
+    "dex": {
+     "base": 6,
+     "mod": 0
+    },
+    "body": {
+     "base": 6,
+     "mod": 0
+    },
+    "spd": {
+     "base": 5,
+     "mod": 0
+    },
+    "emp": {
+     "base": 3,
+     "mod": 0
+    },
+    "cra": {
+     "base": 4,
+     "mod": 0
+    },
+    "will": {
+     "base": 5,
+     "mod": 0
+    },
+    "luck": {
+     "base": 0,
+     "mod": 0
+    }
+   },
+   "skills": {
+    "awareness": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "business": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "deduction": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "education": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "langCommon": {
+     "value": 8,
+     "mod": 0,
+     "profession": false
+    },
+    "langElder": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "langDwarven": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "monsterLore": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "etiquette": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "streetwise": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "tactics": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "teaching": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "wilderness": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "brawling": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "dodge": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "melee": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "riding": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "sailing": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "smallBlades": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "staffSpear": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "swordsmanship": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "archery": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "athletics": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "crossbow": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "sleight": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "stealth": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "physique": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "endurance": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "charisma": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "deceit": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "fineArts": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "gambling": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "grooming": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "perception": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "leadership": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "persuasion": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "performance": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "seduction": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "alchemy": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "crafting": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "disguise": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "firstAid": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "forgery": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "picklock": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "trapcraft": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "courage": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "hexWeaving": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "intimidation": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "spellCasting": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "resistMagic": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "resistCoercion": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "ritualCrafting": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    }
+   },
+   "hp": {
+    "value": 25,
+    "max": 25
+   },
+   "sta": {
+    "value": 25,
+    "max": 25
+   },
+   "bonus": {
+    "hp": 0,
+    "sta": 0,
+    "vigor": 0,
+    "stun": 0,
+    "rec": 0,
+    "enc": 0,
+    "run": 0
+   },
+   "deathSaves": {
+    "penalty": 0
+   },
+   "shield": {
+    "value": 0,
+    "max": 0
+   },
+   "fx": {
+    "hp": 0,
+    "sta": 0,
+    "vigor": 0,
+    "stun": 0,
+    "rec": 0,
+    "run": 0,
+    "enc": 0,
+    "damage": 0,
+    "meleeDamage": 0,
+    "sp": 0,
+    "ignoreWound": 0,
+    "statusChance": 0,
+    "critLocation": 0,
+    "pain": 0
+   },
+   "monsterClass": "humanoid",
+   "threat": {
+    "complexity": "simple",
+    "difficulty": "easy"
+   },
+   "bounty": 35,
+   "armor": 4,
+   "vigor": 0,
+   "bodyType": "humanoid",
+   "size": "medium",
+   "materialWeakness": "none",
+   "resistances": [],
+   "susceptibilities": [],
+   "immunities": [],
+   "noAnatomy": false,
+   "noLegs": false,
+   "info": {
+    "height": "Средний",
+    "weight": "Средний",
+    "habitat": "Повсюду на Континенте",
+    "intelligence": "Разумный",
+    "organization": "Шайка из 3–8 человек",
+    "senses": "Обычные",
+    "resistText": "",
+    "immunityText": "",
+    "susceptText": ""
+   },
+   "knowledge": {
+    "commonDC": 10,
+    "witcherDC": 10
+   },
+   "abilities": [
+    {
+     "name": "Дорожная засада",
+     "kind": "ability",
+     "description": "<p>На знакомом участке тракта шайка заранее готовит завал или петлю: +2 к Скрытности до первого выстрела.</p>"
+    }
+   ],
+   "loot": [
+    {
+     "name": "Реданские кроны",
+     "quantity": "2d6",
+     "uuid": "",
+     "taken": false
+    }
+   ],
+   "description": "<p>Типовой дорожный грабитель, дезертир или лесной налётчик из раздела «Люди Континента» книги «Лорды и земли». Подстерегает путников и обозы на лесных переправах и глухих трактах.</p>",
+   "commonKnowledge": "<p>Сбиваются в ватаги вдоль просёлков и разорившихся деревень; нападают при численном перевесе и бегут, когда падает вожак.</p>",
+   "witcherKnowledge": "<p>Лёгкая кожаная броня (4 ПБ), в засаде начинают с обстрела из лука, затем наваливаются скопом.</p>",
+   "notes": "",
+   "playerNotes": "",
+   "source": {
+    "book": "Лорды и земли",
+    "page": "4"
+   }
+  },
+  "folder": [
+   "Официальные дополнения",
+   "Лорды и земли"
+  ],
+  "_id": "l56PAYn5VWgHMXxT",
+  "flags": {
+   "vedmak": {
+    "extraLayer": true
+   }
+  }
+ },
+ {
+  "name": "Обыватель: Ремесленник",
+  "type": "monster",
+  "img": "systems/vedmak/assets/fan/bestiary/humanoid_peaceful/dwarves/miner_christof_grobelski.webp",
+  "prototypeToken": {
+   "name": "Обыватель: Ремесленник",
+   "displayName": 20,
+   "actorLink": false,
+   "disposition": 0,
+   "texture": {
+    "src": "systems/vedmak/assets/fan/bestiary/humanoid_peaceful/dwarves/miner_christof_grobelski.webp"
+   },
+   "lockRotation": false
+  },
+  "items": [
+   {
+    "name": "Молот горца",
+    "type": "weapon",
+    "img": "systems/vedmak/assets/fan/weapons/t3-mace2.webp",
+    "system": {
+     "description": "<p>Каэдвенцы — ребята крупные. Если бы меня попросили назвать самых крепких засранцев в мире, то я точно выбрал бы островитян со Скеллиге, каэдвенцев и геммерцев. Но вот эти вот молоты дают каэдвенцам преимущество. За свою жизнь я продал только два таких, но они действительно огромны. Почти два метра длиной, со здоровенным навершием, выложенным метеоритной сталью.</p>",
+     "quantity": 1,
+     "weight": 3,
+     "cost": 1100,
+     "availability": "unique",
+     "concealment": "none",
+     "equipped": true,
+     "source": {
+      "book": "Корник",
+      "page": "73"
+     },
+     "category": "bludgeon",
+     "skill": "melee",
+     "accuracy": 0,
+     "damage": "6d6+2",
+     "damageTypes": [
+      "bludgeoning"
+     ],
+     "reliability": {
+      "value": 20,
+      "max": 20
+     },
+     "hands": 2,
+     "range": "",
+     "attackSpeed": 1,
+     "effects": [
+      {
+       "key": "stun",
+       "value": "-2",
+       "source": ""
+      },
+      {
+       "key": "meteorite",
+       "value": "",
+       "source": ""
+      }
+     ],
+     "enhancementSlots": 1,
+     "silverDamage": "",
+     "relic": false,
+     "mods": []
+    },
+    "_id": "wHx55UWIGd9ZZjtp"
+   }
+  ],
+  "system": {
+   "stats": {
+    "int": {
+     "base": 6,
+     "mod": 0
+    },
+    "ref": {
+     "base": 5,
+     "mod": 0
+    },
+    "dex": {
+     "base": 5,
+     "mod": 0
+    },
+    "body": {
+     "base": 6,
+     "mod": 0
+    },
+    "spd": {
+     "base": 4,
+     "mod": 0
+    },
+    "emp": {
+     "base": 5,
+     "mod": 0
+    },
+    "cra": {
+     "base": 8,
+     "mod": 0
+    },
+    "will": {
+     "base": 6,
+     "mod": 0
+    },
+    "luck": {
+     "base": 0,
+     "mod": 0
+    }
+   },
+   "skills": {
+    "awareness": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "business": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "deduction": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "education": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "langCommon": {
+     "value": 8,
+     "mod": 0,
+     "profession": false
+    },
+    "langElder": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "langDwarven": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "monsterLore": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "etiquette": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "streetwise": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "tactics": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "teaching": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "wilderness": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "brawling": {
+     "value": 3,
+     "mod": 0,
+     "profession": false
+    },
+    "dodge": {
+     "value": 3,
+     "mod": 0,
+     "profession": false
+    },
+    "melee": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "riding": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "sailing": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "smallBlades": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "staffSpear": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "swordsmanship": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "archery": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "athletics": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "crossbow": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "sleight": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "stealth": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "physique": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "endurance": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "charisma": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "deceit": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "fineArts": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "gambling": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "grooming": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "perception": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "leadership": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "persuasion": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "performance": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "seduction": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "alchemy": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "crafting": {
+     "value": 7,
+     "mod": 0,
+     "profession": false
+    },
+    "disguise": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "firstAid": {
+     "value": 3,
+     "mod": 0,
+     "profession": false
+    },
+    "forgery": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "picklock": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "trapcraft": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "courage": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "hexWeaving": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "intimidation": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "spellCasting": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "resistMagic": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "resistCoercion": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "ritualCrafting": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    }
+   },
+   "hp": {
+    "value": 30,
+    "max": 30
+   },
+   "sta": {
+    "value": 30,
+    "max": 30
+   },
+   "bonus": {
+    "hp": 0,
+    "sta": 0,
+    "vigor": 0,
+    "stun": 0,
+    "rec": 0,
+    "enc": 0,
+    "run": 0
+   },
+   "deathSaves": {
+    "penalty": 0
+   },
+   "shield": {
+    "value": 0,
+    "max": 0
+   },
+   "fx": {
+    "hp": 0,
+    "sta": 0,
+    "vigor": 0,
+    "stun": 0,
+    "rec": 0,
+    "run": 0,
+    "enc": 0,
+    "damage": 0,
+    "meleeDamage": 0,
+    "sp": 0,
+    "ignoreWound": 0,
+    "statusChance": 0,
+    "critLocation": 0,
+    "pain": 0
+   },
+   "monsterClass": "humanoid",
+   "threat": {
+    "complexity": "simple",
+    "difficulty": "easy"
+   },
+   "bounty": 0,
+   "armor": 2,
+   "vigor": 0,
+   "bodyType": "humanoid",
+   "size": "medium",
+   "materialWeakness": "none",
+   "resistances": [],
+   "susceptibilities": [],
+   "immunities": [],
+   "noAnatomy": false,
+   "noLegs": false,
+   "info": {
+    "height": "Средний",
+    "weight": "Средний",
+    "habitat": "Повсюду на Континенте",
+    "intelligence": "Разумный",
+    "organization": "Мастерская, кузница или цех",
+    "senses": "Обычные",
+    "resistText": "",
+    "immunityText": "",
+    "susceptText": ""
+   },
+   "knowledge": {
+    "commonDC": 10,
+    "witcherDC": 10
+   },
+   "abilities": [
+    {
+     "name": "Услуги мастерской",
+     "kind": "service",
+     "description": "<p>Починка оружия и доспехов (основа Изготовления 15), изготовление предметов новичка и подмастерья за цену материалов и работы.</p>"
+    }
+   ],
+   "loot": [
+    {
+     "name": "Реданские кроны",
+     "quantity": "3d6",
+     "uuid": "",
+     "taken": false
+    }
+   ],
+   "description": "<p>Сельский кузнец, городской оружейник, плотник или кожевник («Люди Континента», «Лорды и земли»). Держит мастерскую, чинит снаряжение путников и берёт заказы по чертежам.</p>",
+   "commonKnowledge": "<p>Мастера уважают в округе: ссориться с кузнецом себе дороже — некому будет подковать коня или выправить клинок.</p>",
+   "witcherKnowledge": "<p>Способен выковать и починить снаряжение новичка и подмастерья (основа Изготовления 15).</p>",
+   "notes": "",
+   "playerNotes": "",
+   "source": {
+    "book": "Лорды и земли",
+    "page": "5"
+   }
+  },
+  "folder": [
+   "Официальные дополнения",
+   "Лорды и земли"
+  ],
+  "_id": "UqPWRCP0bbhA04sU",
+  "flags": {
+   "vedmak": {
+    "extraLayer": true
+   }
+  }
+ },
+ {
+  "name": "Обыватель: Преступник",
+  "type": "monster",
+  "img": "systems/vedmak/assets/fan/bestiary/humanoid_peaceful/human/fem/fence_katarzyna_bekus.webp",
+  "prototypeToken": {
+   "name": "Обыватель: Преступник",
+   "displayName": 20,
+   "actorLink": false,
+   "disposition": -1,
+   "texture": {
+    "src": "systems/vedmak/assets/fan/bestiary/humanoid_peaceful/human/fem/fence_katarzyna_bekus.webp"
+   },
+   "lockRotation": false
+  },
+  "items": [
+   {
+    "name": "Стилет",
+    "type": "weapon",
+    "img": "systems/vedmak/assets/fan/weapons/t3-knife-ritual.webp",
+    "system": {
+     "description": "<p>Вот уж кто-кто, а чёрные могут даже из обычного кинжала сделать ещё более подлое оружие. Длинный тонкий клинок этого кинжала убирается в рукоять, так что спрятать эту дрянь можно где угодно.</p>",
+     "quantity": 1,
+     "weight": 0.5,
+     "cost": 275,
+     "availability": "common",
+     "concealment": "tiny",
+     "equipped": true,
+     "source": {
+      "book": "Корник",
+      "page": "73"
+     },
+     "category": "smallBlade",
+     "skill": "smallBlades",
+     "accuracy": 2,
+     "damage": "1d6",
+     "damageTypes": [
+      "slashing",
+      "piercing"
+     ],
+     "reliability": {
+      "value": 5,
+      "max": 5
+     },
+     "hands": 1,
+     "range": "",
+     "attackSpeed": 1,
+     "effects": [
+      {
+       "key": "concealable",
+       "value": "",
+       "source": ""
+      }
+     ],
+     "enhancementSlots": 1,
+     "silverDamage": "",
+     "relic": false,
+     "mods": []
+    },
+    "_id": "kD1qPS0h0Lo7lUUF"
+   },
+   {
+    "name": "Метательный нож",
+    "type": "weapon",
+    "img": "systems/vedmak/assets/fan/weapons/t3-knife-butter.webp",
+    "system": {
+     "description": "<p>Ножички эти — весьма занимательные штучки. Они маленькие (так что их легко спрятать) и сбалансированы для метания. Придётся попрактиковаться, чтобы запомнить скорость вращения и прочее, но оно того стоит. Хорошее оружие для убийцы.</p>",
+     "quantity": 1,
+     "weight": 0.5,
+     "cost": 50,
+     "availability": "everywhere",
+     "concealment": "tiny",
+     "equipped": true,
+     "source": {
+      "book": "Корник",
+      "page": "74"
+     },
+     "category": "thrown",
+     "skill": "athletics",
+     "accuracy": 0,
+     "damage": "1d6",
+     "damageTypes": [
+      "piercing"
+     ],
+     "reliability": {
+      "value": 5,
+      "max": 5
+     },
+     "hands": 1,
+     "range": "Тел×4 м",
+     "attackSpeed": 1,
+     "effects": [],
+     "enhancementSlots": 0,
+     "silverDamage": "",
+     "relic": false,
+     "mods": []
+    },
+    "_id": "I6NswdvvWWbMpf5c"
+   }
+  ],
+  "system": {
+   "stats": {
+    "int": {
+     "base": 6,
+     "mod": 0
+    },
+    "ref": {
+     "base": 7,
+     "mod": 0
+    },
+    "dex": {
+     "base": 7,
+     "mod": 0
+    },
+    "body": {
+     "base": 4,
+     "mod": 0
+    },
+    "spd": {
+     "base": 6,
+     "mod": 0
+    },
+    "emp": {
+     "base": 5,
+     "mod": 0
+    },
+    "cra": {
+     "base": 6,
+     "mod": 0
+    },
+    "will": {
+     "base": 5,
+     "mod": 0
+    },
+    "luck": {
+     "base": 0,
+     "mod": 0
+    }
+   },
+   "skills": {
+    "awareness": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "business": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "deduction": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "education": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "langCommon": {
+     "value": 8,
+     "mod": 0,
+     "profession": false
+    },
+    "langElder": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "langDwarven": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "monsterLore": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "etiquette": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "streetwise": {
+     "value": 7,
+     "mod": 0,
+     "profession": false
+    },
+    "tactics": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "teaching": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "wilderness": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "brawling": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "dodge": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "melee": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "riding": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "sailing": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "smallBlades": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "staffSpear": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "swordsmanship": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "archery": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "athletics": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "crossbow": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "sleight": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "stealth": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "physique": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "endurance": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "charisma": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "deceit": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "fineArts": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "gambling": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "grooming": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "perception": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "leadership": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "persuasion": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "performance": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "seduction": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "alchemy": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "crafting": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "disguise": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "firstAid": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "forgery": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "picklock": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "trapcraft": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "courage": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "hexWeaving": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "intimidation": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "spellCasting": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "resistMagic": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "resistCoercion": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "ritualCrafting": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    }
+   },
+   "hp": {
+    "value": 20,
+    "max": 20
+   },
+   "sta": {
+    "value": 20,
+    "max": 20
+   },
+   "bonus": {
+    "hp": 0,
+    "sta": 0,
+    "vigor": 0,
+    "stun": 0,
+    "rec": 0,
+    "enc": 0,
+    "run": 0
+   },
+   "deathSaves": {
+    "penalty": 0
+   },
+   "shield": {
+    "value": 0,
+    "max": 0
+   },
+   "fx": {
+    "hp": 0,
+    "sta": 0,
+    "vigor": 0,
+    "stun": 0,
+    "rec": 0,
+    "run": 0,
+    "enc": 0,
+    "damage": 0,
+    "meleeDamage": 0,
+    "sp": 0,
+    "ignoreWound": 0,
+    "statusChance": 0,
+    "critLocation": 0,
+    "pain": 0
+   },
+   "monsterClass": "humanoid",
+   "threat": {
+    "complexity": "simple",
+    "difficulty": "easy"
+   },
+   "bounty": 40,
+   "armor": 3,
+   "vigor": 0,
+   "bodyType": "humanoid",
+   "size": "medium",
+   "materialWeakness": "none",
+   "resistances": [],
+   "susceptibilities": [],
+   "immunities": [],
+   "noAnatomy": false,
+   "noLegs": false,
+   "info": {
+    "height": "Средний",
+    "weight": "Средний",
+    "habitat": "Повсюду на Континенте",
+    "intelligence": "Разумный",
+    "organization": "Воровской притон или пара сообщников",
+    "senses": "Обычные",
+    "resistText": "",
+    "immunityText": "",
+    "susceptText": ""
+   },
+   "knowledge": {
+    "commonDC": 10,
+    "witcherDC": 10
+   },
+   "abilities": [
+    {
+     "name": "Связи на дне",
+     "kind": "service",
+     "description": "<p>Скупка краденого за треть цены, подделка проезжих грамот (основа Фальсификации 11) и наводки по трущобам (Знание улиц 13).</p>"
+    }
+   ],
+   "loot": [
+    {
+     "name": "Реданские кроны",
+     "quantity": "3d6",
+     "uuid": "",
+     "taken": false
+    }
+   ],
+   "description": "<p>Городской вор, домушник, скупщик краденого или соглядатай подполья («Люди Континента», «Лорды и земли»). Знает чёрные ходы, пароли и цену чужим секретам.</p>",
+   "commonKnowledge": "<p>В открытый бой не лезет — полагается на ноги, отмычки, подкуп стражи и удар стилетом из темноты.</p>",
+   "witcherKnowledge": "<p>Основа Скрытности и Воровства 13; носит спрятанный стилет и метательные ножи.</p>",
+   "notes": "",
+   "playerNotes": "",
+   "source": {
+    "book": "Лорды и земли",
+    "page": "6"
+   }
+  },
+  "folder": [
+   "Официальные дополнения",
+   "Лорды и земли"
+  ],
+  "_id": "yPuMiER7fH21oNcN",
+  "flags": {
+   "vedmak": {
+    "extraLayer": true
+   }
+  }
+ },
+ {
+  "name": "Обыватель: Работник",
+  "type": "monster",
+  "img": "systems/vedmak/assets/fan/bestiary/humanoid_peaceful/human/fem/boatbuilders_aleksandra_wojtas.webp",
+  "prototypeToken": {
+   "name": "Обыватель: Работник",
+   "displayName": 20,
+   "actorLink": false,
+   "disposition": 0,
+   "texture": {
+    "src": "systems/vedmak/assets/fan/bestiary/humanoid_peaceful/human/fem/boatbuilders_aleksandra_wojtas.webp"
+   },
+   "lockRotation": false
+  },
+  "items": [
+   {
+    "name": "Булава",
+    "type": "weapon",
+    "img": "systems/vedmak/assets/fan/weapons/t3-mace1.webp",
+    "system": {
+     "description": "<p>Серьёзная игрушка. Цельный кусок металла с выступающими лопастями или шипами. Удар булавой способен переломать кости. Знаю многих наёмников, которые с собой это оружие таскают только ради того, чтобы пробивать броню.</p>",
+     "quantity": 1,
+     "weight": 2,
+     "cost": 525,
+     "availability": "common",
+     "concealment": "large",
+     "equipped": true,
+     "source": {
+      "book": "Корник",
+      "page": "73"
+     },
+     "category": "bludgeon",
+     "skill": "melee",
+     "accuracy": 0,
+     "damage": "5d6",
+     "damageTypes": [
+      "bludgeoning"
+     ],
+     "reliability": {
+      "value": 15,
+      "max": 15
+     },
+     "hands": 1,
+     "range": "",
+     "attackSpeed": 1,
+     "effects": [],
+     "enhancementSlots": 0,
+     "silverDamage": "",
+     "relic": false,
+     "mods": []
+    },
+    "_id": "0ER8DCPkHqBunyJQ"
+   }
+  ],
+  "system": {
+   "stats": {
+    "int": {
+     "base": 4,
+     "mod": 0
+    },
+    "ref": {
+     "base": 5,
+     "mod": 0
+    },
+    "dex": {
+     "base": 5,
+     "mod": 0
+    },
+    "body": {
+     "base": 7,
+     "mod": 0
+    },
+    "spd": {
+     "base": 5,
+     "mod": 0
+    },
+    "emp": {
+     "base": 4,
+     "mod": 0
+    },
+    "cra": {
+     "base": 5,
+     "mod": 0
+    },
+    "will": {
+     "base": 5,
+     "mod": 0
+    },
+    "luck": {
+     "base": 0,
+     "mod": 0
+    }
+   },
+   "skills": {
+    "awareness": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "business": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "deduction": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "education": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "langCommon": {
+     "value": 8,
+     "mod": 0,
+     "profession": false
+    },
+    "langElder": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "langDwarven": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "monsterLore": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "etiquette": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "streetwise": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "tactics": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "teaching": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "wilderness": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "brawling": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "dodge": {
+     "value": 3,
+     "mod": 0,
+     "profession": false
+    },
+    "melee": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "riding": {
+     "value": 3,
+     "mod": 0,
+     "profession": false
+    },
+    "sailing": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "smallBlades": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "staffSpear": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "swordsmanship": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "archery": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "athletics": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "crossbow": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "sleight": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "stealth": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "physique": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "endurance": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "charisma": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "deceit": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "fineArts": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "gambling": {
+     "value": 3,
+     "mod": 0,
+     "profession": false
+    },
+    "grooming": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "perception": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "leadership": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "persuasion": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "performance": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "seduction": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "alchemy": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "crafting": {
+     "value": 3,
+     "mod": 0,
+     "profession": false
+    },
+    "disguise": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "firstAid": {
+     "value": 2,
+     "mod": 0,
+     "profession": false
+    },
+    "forgery": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "picklock": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "trapcraft": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "courage": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "hexWeaving": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "intimidation": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "spellCasting": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "resistMagic": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "resistCoercion": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "ritualCrafting": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    }
+   },
+   "hp": {
+    "value": 30,
+    "max": 30
+   },
+   "sta": {
+    "value": 30,
+    "max": 30
+   },
+   "bonus": {
+    "hp": 0,
+    "sta": 0,
+    "vigor": 0,
+    "stun": 0,
+    "rec": 0,
+    "enc": 0,
+    "run": 0
+   },
+   "deathSaves": {
+    "penalty": 0
+   },
+   "shield": {
+    "value": 0,
+    "max": 0
+   },
+   "fx": {
+    "hp": 0,
+    "sta": 0,
+    "vigor": 0,
+    "stun": 0,
+    "rec": 0,
+    "run": 0,
+    "enc": 0,
+    "damage": 0,
+    "meleeDamage": 0,
+    "sp": 0,
+    "ignoreWound": 0,
+    "statusChance": 0,
+    "critLocation": 0,
+    "pain": 0
+   },
+   "monsterClass": "humanoid",
+   "threat": {
+    "complexity": "simple",
+    "difficulty": "easy"
+   },
+   "bounty": 0,
+   "armor": 0,
+   "vigor": 0,
+   "bodyType": "humanoid",
+   "size": "medium",
+   "materialWeakness": "none",
+   "resistances": [],
+   "susceptibilities": [],
+   "immunities": [],
+   "noAnatomy": false,
+   "noLegs": false,
+   "info": {
+    "height": "Средний",
+    "weight": "Средний",
+    "habitat": "Повсюду на Континенте",
+    "intelligence": "Разумный",
+    "organization": "Деревенская община, артель или порт",
+    "senses": "Обычные",
+    "resistText": "",
+    "immunityText": "",
+    "susceptText": ""
+   },
+   "knowledge": {
+    "commonDC": 10,
+    "witcherDC": 10
+   },
+   "abilities": [
+    {
+     "name": "Местная молва",
+     "kind": "note",
+     "description": "<p>Знает недавние происшествия, пропажи скота и старые предания своей округи.</p>"
+    }
+   ],
+   "loot": [
+    {
+     "name": "Реданские кроны",
+     "quantity": "1d6",
+     "uuid": "",
+     "taken": false
+    }
+   ],
+   "description": "<p>Крестьянин, батрак, портовый грузчик, рудокоп или лесоруб («Люди Континента», «Лорды и земли»). Простой житель деревень и предместий, на чьих плечах держится хозяйство.</p>",
+   "commonKnowledge": "<p>Знает местные тропы, урочища и деревенские слухи; за честную монету проводит к болоту или поможет с подводой.</p>",
+   "witcherKnowledge": "<p>Защищается чем придётся — дубиной, копьём или топором (основа Борьбы 10, Силы 13).</p>",
+   "notes": "",
+   "playerNotes": "",
+   "source": {
+    "book": "Лорды и земли",
+    "page": "7"
+   }
+  },
+  "folder": [
+   "Официальные дополнения",
+   "Лорды и земли"
+  ],
+  "_id": "Lu2oeKOnsQyItOE4",
+  "flags": {
+   "vedmak": {
+    "extraLayer": true
+   }
+  }
+ },
+ {
+  "name": "Обыватель: Чародей",
+  "type": "monster",
+  "img": "systems/vedmak/assets/fan/bestiary/humanoid_peaceful/human/fem/ildiko_zuzanna_kapu-ci-ska.webp",
+  "prototypeToken": {
+   "name": "Обыватель: Чародей",
+   "displayName": 20,
+   "actorLink": false,
+   "disposition": 0,
+   "texture": {
+    "src": "systems/vedmak/assets/fan/bestiary/humanoid_peaceful/human/fem/ildiko_zuzanna_kapu-ci-ska.webp"
+   },
+   "lockRotation": false
+  },
+  "items": [
+   {
+    "name": "Посох",
+    "type": "weapon",
+    "img": "systems/vedmak/assets/fan/weapons/t2-staff.webp",
+    "system": {
+     "description": "<p>Никому не говори, что я его тебе -продал, понял? Спокойно расхаживать с магическим посохом можно разве что на Скеллиге, или, может, в Зеррикании или Офире. Для простых смертных это светящаяся палка, а вот маги с помощью посоха способны использовать куда больше магии, чем без него. Учитывая ненависть к магам на Севере и недоверие к ним на Юге, посох делает из владельца ходячую мишень.</p>",
+     "quantity": 1,
+     "weight": 3,
+     "cost": 335,
+     "availability": "common",
+     "concealment": "none",
+     "equipped": true,
+     "source": {
+      "book": "Корник",
+      "page": "74"
+     },
+     "category": "staff",
+     "skill": "staffSpear",
+     "accuracy": 0,
+     "damage": "1d6+2",
+     "damageTypes": [
+      "bludgeoning"
+     ],
+     "reliability": {
+      "value": 10,
+      "max": 10
+     },
+     "hands": 2,
+     "range": "",
+     "attackSpeed": 1,
+     "effects": [
+      {
+       "key": "focus",
+       "value": "1",
+       "source": ""
+      },
+      {
+       "key": "longReach",
+       "value": "",
+       "source": ""
+      }
+     ],
+     "enhancementSlots": 1,
+     "silverDamage": "",
+     "relic": false,
+     "mods": []
+    },
+    "_id": "QA8IlW07DOdBlAJ4"
+   },
+   {
+    "_id": "VVMbXXuARfYC8y7l",
+    "name": "Сенли Грейг",
+    "type": "spell",
+    "img": "icons/magic/earth/projectile-boulder-yellow.webp",
+    "system": {
+     "description": "<p>Позволяет швырять острые камни в противника. За каждый пункт, который вы выбросите свыше защиты противника (максимум 10), вы наносите 1d6 урона. Каждый бросок считается отдельной атакой.</p>",
+     "kind": "spell",
+     "level": "novice",
+     "element": "earth",
+     "branch": "",
+     "god": "",
+     "staCost": 3,
+     "variableCost": false,
+     "maxCost": 0,
+     "maintainCost": 0,
+     "maintainMode": "",
+     "effect": "",
+     "range": "5 м",
+     "duration": "мгновенное",
+     "defense": "dodgeBlock",
+     "defenseText": "уклонение или блокирование",
+     "preparation": "",
+     "dc": 0,
+     "dcText": "",
+     "ingredients": "",
+     "altIngredients": "",
+     "danger": "",
+     "removal": "",
+     "automation": {
+      "damage": "(min(@margin, 10))d6",
+      "damageType": "piercing",
+      "location": "",
+      "ignoreArmor": false,
+      "canCrit": true,
+      "staDamage": "",
+      "statuses": [],
+      "statusRounds": "",
+      "statusesByCost": {},
+      "regen": {
+       "hp": 0,
+       "rounds": ""
+      },
+      "shieldPerSta": 0,
+      "shieldRounds": 0
+     },
+     "source": {
+      "book": "Корник",
+      "page": "102"
+     }
+    }
+   },
+   {
+    "_id": "Jqw9nsQUfhe4FCaX",
+    "name": "Рассеивание",
+    "type": "spell",
+    "img": "icons/magic/light/beam-rays-red-small.webp",
+    "system": {
+     "description": "<p>Рассеивание позволяет прекратить действие заклинания/ритуала/порчи в пределах своей дистанции. Это заклинание можно сотворить как действие защиты, чтобы блокировать магические атаки вне зависимости от наличия или отсутствия физических компонентов либо прекратить им длительное заклинание. Для отмены магического эффекта нужно затратить половину Выносливости, потребовавшейся для создания отменяемого магического эффекта, а также совершить проверку Сотворения заклинаний. Проверка считается успешной, если её результат больше проверки заклинателя, сотворившего отменяемый эффект.</p>",
+     "kind": "spell",
+     "level": "novice",
+     "element": "mixed",
+     "branch": "",
+     "god": "",
+     "staCost": 0,
+     "variableCost": true,
+     "maxCost": 0,
+     "maintainCost": 0,
+     "maintainMode": "",
+     "effect": "",
+     "range": "10 м",
+     "duration": "мгновенное",
+     "defense": "casting",
+     "defenseText": "Сотворение заклинаний",
+     "preparation": "",
+     "dc": 0,
+     "dcText": "",
+     "ingredients": "",
+     "altIngredients": "",
+     "danger": "",
+     "removal": "",
+     "automation": {
+      "damage": "",
+      "damageType": "elemental",
+      "location": "",
+      "ignoreArmor": false,
+      "canCrit": false,
+      "staDamage": "",
+      "statuses": [],
+      "statusRounds": "",
+      "statusesByCost": {},
+      "regen": {
+       "hp": 0,
+       "rounds": ""
+      },
+      "shieldPerSta": 0,
+      "shieldRounds": 0
+     },
+     "source": {
+      "book": "Корник",
+      "page": "102"
+     }
+    }
+   },
+   {
+    "_id": "F8ByD94LCQUF739w",
+    "name": "Очарование",
+    "type": "spell",
+    "img": "icons/magic/control/hypnosis-mesmerism-pendulum.webp",
+    "system": {
+     "description": "<p>Очарование создаёт вокруг вас иллюзию, благодаря которой вы выглядите сногсшибательно. Вы получаете бонус +3 к Соблазнению, Харизме и Лидерству.</p>",
+     "kind": "spell",
+     "level": "novice",
+     "element": "mixed",
+     "branch": "",
+     "god": "",
+     "staCost": 5,
+     "variableCost": false,
+     "maxCost": 0,
+     "maintainCost": 0,
+     "maintainMode": "",
+     "effect": "",
+     "range": "на себя",
+     "duration": "1d6 часов",
+     "defense": "none",
+     "defenseText": "нет",
+     "preparation": "",
+     "dc": 0,
+     "dcText": "",
+     "ingredients": "",
+     "altIngredients": "",
+     "danger": "",
+     "removal": "",
+     "automation": {
+      "damage": "",
+      "damageType": "elemental",
+      "location": "",
+      "ignoreArmor": false,
+      "canCrit": false,
+      "staDamage": "",
+      "statuses": [],
+      "statusRounds": "",
+      "statusesByCost": {},
+      "regen": {
+       "hp": 0,
+       "rounds": ""
+      },
+      "shieldPerSta": 0,
+      "shieldRounds": 0
+     },
+     "source": {
+      "book": "Корник",
+      "page": "102"
+     }
+    }
+   }
+  ],
+  "system": {
+   "stats": {
+    "int": {
+     "base": 8,
+     "mod": 0
+    },
+    "ref": {
+     "base": 5,
+     "mod": 0
+    },
+    "dex": {
+     "base": 5,
+     "mod": 0
+    },
+    "body": {
+     "base": 4,
+     "mod": 0
+    },
+    "spd": {
+     "base": 4,
+     "mod": 0
+    },
+    "emp": {
+     "base": 6,
+     "mod": 0
+    },
+    "cra": {
+     "base": 6,
+     "mod": 0
+    },
+    "will": {
+     "base": 8,
+     "mod": 0
+    },
+    "luck": {
+     "base": 0,
+     "mod": 0
+    }
+   },
+   "skills": {
+    "awareness": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "business": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "deduction": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "education": {
+     "value": 7,
+     "mod": 0,
+     "profession": false
+    },
+    "langCommon": {
+     "value": 8,
+     "mod": 0,
+     "profession": false
+    },
+    "langElder": {
+     "value": 7,
+     "mod": 0,
+     "profession": false
+    },
+    "langDwarven": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "monsterLore": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "etiquette": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "streetwise": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "tactics": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "teaching": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "wilderness": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "brawling": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "dodge": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "melee": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "riding": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "sailing": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "smallBlades": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "staffSpear": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "swordsmanship": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "archery": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "athletics": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "crossbow": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "sleight": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "stealth": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "physique": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "endurance": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "charisma": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "deceit": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "fineArts": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "gambling": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "grooming": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "perception": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "leadership": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "persuasion": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "performance": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "seduction": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "alchemy": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "crafting": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "disguise": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "firstAid": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "forgery": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "picklock": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "trapcraft": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "courage": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "hexWeaving": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "intimidation": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "spellCasting": {
+     "value": 7,
+     "mod": 0,
+     "profession": false
+    },
+    "resistMagic": {
+     "value": 7,
+     "mod": 0,
+     "profession": false
+    },
+    "resistCoercion": {
+     "value": 7,
+     "mod": 0,
+     "profession": false
+    },
+    "ritualCrafting": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    }
+   },
+   "hp": {
+    "value": 30,
+    "max": 30
+   },
+   "sta": {
+    "value": 30,
+    "max": 30
+   },
+   "bonus": {
+    "hp": 0,
+    "sta": 0,
+    "vigor": 0,
+    "stun": 0,
+    "rec": 0,
+    "enc": 0,
+    "run": 0
+   },
+   "deathSaves": {
+    "penalty": 0
+   },
+   "shield": {
+    "value": 0,
+    "max": 0
+   },
+   "fx": {
+    "hp": 0,
+    "sta": 0,
+    "vigor": 0,
+    "stun": 0,
+    "rec": 0,
+    "run": 0,
+    "enc": 0,
+    "damage": 0,
+    "meleeDamage": 0,
+    "sp": 0,
+    "ignoreWound": 0,
+    "statusChance": 0,
+    "critLocation": 0,
+    "pain": 0
+   },
+   "monsterClass": "humanoid",
+   "threat": {
+    "complexity": "medium",
+    "difficulty": "uncommon"
+   },
+   "bounty": 0,
+   "armor": 0,
+   "vigor": 15,
+   "bodyType": "humanoid",
+   "size": "medium",
+   "materialWeakness": "none",
+   "resistances": [],
+   "susceptibilities": [],
+   "immunities": [],
+   "noAnatomy": false,
+   "noLegs": false,
+   "info": {
+    "height": "Средний",
+    "weight": "Средний",
+    "habitat": "Повсюду на Континенте",
+    "intelligence": "Разумный",
+    "organization": "Башня, двор правителя или академия",
+    "senses": "Обычные",
+    "resistText": "",
+    "immunityText": "",
+    "susceptText": ""
+   },
+   "knowledge": {
+    "commonDC": 10,
+    "witcherDC": 10
+   },
+   "abilities": [
+    {
+     "name": "Магические услуги",
+     "kind": "service",
+     "description": "<p>Распознавание чар, рассеивание магии, связь по мегаскопу и снятие слабых проклятий по расценкам корника.</p>"
+    }
+   ],
+   "loot": [
+    {
+     "name": "Реданские кроны",
+     "quantity": "6d6",
+     "uuid": "",
+     "taken": false
+    }
+   ],
+   "description": "<p>Странствующий или городовой чародей на службе у бургомистра, гильдии или дворянина («Люди Континента», «Лорды и земли»). Продаёт чары, зелья, связь по мегаскопу и снятие недугов.</p>",
+   "commonKnowledge": "<p>Берёт дорого, не терпит фамильярности и редко вмешивается в чужие дела без выгоды.</p>",
+   "witcherKnowledge": "<p>Энергия 15, основа Сотворения заклинаний 15, Сопротивления магии 15; держит посох с фокусом.</p>",
+   "notes": "",
+   "playerNotes": "",
+   "source": {
+    "book": "Лорды и земли",
+    "page": "8"
+   }
+  },
+  "folder": [
+   "Официальные дополнения",
+   "Лорды и земли"
+  ],
+  "_id": "aVDoxurBBdhIHD3S",
+  "flags": {
+   "vedmak": {
+    "extraLayer": true
+   }
+  }
+ },
+ {
+  "name": "Обыватель: Купец",
+  "type": "monster",
+  "img": "systems/vedmak/assets/fan/bestiary/humanoid_peaceful/aen_seidhe/male/aen_elle_trader.webp",
+  "prototypeToken": {
+   "name": "Обыватель: Купец",
+   "displayName": 20,
+   "actorLink": false,
+   "disposition": 0,
+   "texture": {
+    "src": "systems/vedmak/assets/fan/bestiary/humanoid_peaceful/aen_seidhe/male/aen_elle_trader.webp"
+   },
+   "lockRotation": false
+  },
+  "items": [
+   {
+    "name": "Кинжал",
+    "type": "weapon",
+    "img": "systems/vedmak/assets/fan/weapons/t3-knife-assassin.webp",
+    "system": {
+     "description": "<p>Кинжалы бывают разной формы и размеров, но обычно они достаточно малы, чтобы влезать в карман. Кинжал при себе носят все, от рыцарей до крестьян.</p>",
+     "quantity": 1,
+     "weight": 0.5,
+     "cost": 50,
+     "availability": "everywhere",
+     "concealment": "small",
+     "equipped": true,
+     "source": {
+      "book": "Корник",
+      "page": "73"
+     },
+     "category": "smallBlade",
+     "skill": "smallBlades",
+     "accuracy": 0,
+     "damage": "1d6+2",
+     "damageTypes": [
+      "slashing",
+      "piercing"
+     ],
+     "reliability": {
+      "value": 10,
+      "max": 10
+     },
+     "hands": 1,
+     "range": "",
+     "attackSpeed": 1,
+     "effects": [],
+     "enhancementSlots": 0,
+     "silverDamage": "",
+     "relic": false,
+     "mods": []
+    },
+    "_id": "CugFy2anVgFtgMp3"
+   }
+  ],
+  "system": {
+   "stats": {
+    "int": {
+     "base": 7,
+     "mod": 0
+    },
+    "ref": {
+     "base": 4,
+     "mod": 0
+    },
+    "dex": {
+     "base": 5,
+     "mod": 0
+    },
+    "body": {
+     "base": 4,
+     "mod": 0
+    },
+    "spd": {
+     "base": 4,
+     "mod": 0
+    },
+    "emp": {
+     "base": 7,
+     "mod": 0
+    },
+    "cra": {
+     "base": 5,
+     "mod": 0
+    },
+    "will": {
+     "base": 6,
+     "mod": 0
+    },
+    "luck": {
+     "base": 0,
+     "mod": 0
+    }
+   },
+   "skills": {
+    "awareness": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "business": {
+     "value": 8,
+     "mod": 0,
+     "profession": false
+    },
+    "deduction": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "education": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "langCommon": {
+     "value": 8,
+     "mod": 0,
+     "profession": false
+    },
+    "langElder": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "langDwarven": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "monsterLore": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "etiquette": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "streetwise": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "tactics": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "teaching": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "wilderness": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "brawling": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "dodge": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "melee": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "riding": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "sailing": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "smallBlades": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "staffSpear": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "swordsmanship": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "archery": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "athletics": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "crossbow": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "sleight": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "stealth": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "physique": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "endurance": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "charisma": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "deceit": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "fineArts": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "gambling": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "grooming": {
+     "value": 5,
+     "mod": 0,
+     "profession": false
+    },
+    "perception": {
+     "value": 7,
+     "mod": 0,
+     "profession": false
+    },
+    "leadership": {
+     "value": 4,
+     "mod": 0,
+     "profession": false
+    },
+    "persuasion": {
+     "value": 7,
+     "mod": 0,
+     "profession": false
+    },
+    "performance": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "seduction": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "alchemy": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "crafting": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "disguise": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "firstAid": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "forgery": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "picklock": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "trapcraft": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "courage": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "hexWeaving": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "intimidation": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "spellCasting": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "resistMagic": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    },
+    "resistCoercion": {
+     "value": 6,
+     "mod": 0,
+     "profession": false
+    },
+    "ritualCrafting": {
+     "value": 0,
+     "mod": 0,
+     "profession": false
+    }
+   },
+   "hp": {
+    "value": 25,
+    "max": 25
+   },
+   "sta": {
+    "value": 25,
+    "max": 25
+   },
+   "bonus": {
+    "hp": 0,
+    "sta": 0,
+    "vigor": 0,
+    "stun": 0,
+    "rec": 0,
+    "enc": 0,
+    "run": 0
+   },
+   "deathSaves": {
+    "penalty": 0
+   },
+   "shield": {
+    "value": 0,
+    "max": 0
+   },
+   "fx": {
+    "hp": 0,
+    "sta": 0,
+    "vigor": 0,
+    "stun": 0,
+    "rec": 0,
+    "run": 0,
+    "enc": 0,
+    "damage": 0,
+    "meleeDamage": 0,
+    "sp": 0,
+    "ignoreWound": 0,
+    "statusChance": 0,
+    "critLocation": 0,
+    "pain": 0
+   },
+   "monsterClass": "humanoid",
+   "threat": {
+    "complexity": "simple",
+    "difficulty": "easy"
+   },
+   "bounty": 0,
+   "armor": 2,
+   "vigor": 0,
+   "bodyType": "humanoid",
+   "size": "medium",
+   "materialWeakness": "none",
+   "resistances": [],
+   "susceptibilities": [],
+   "immunities": [],
+   "noAnatomy": false,
+   "noLegs": false,
+   "info": {
+    "height": "Средний",
+    "weight": "Средний",
+    "habitat": "Повсюду на Континенте",
+    "intelligence": "Разумный",
+    "organization": "Лавка, фактория или караван с охраной",
+    "senses": "Обычные",
+    "resistText": "",
+    "immunityText": "",
+    "susceptText": ""
+   },
+   "knowledge": {
+    "commonDC": 10,
+    "witcherDC": 10
+   },
+   "abilities": [
+    {
+     "name": "Лавка и обмен монет",
+     "kind": "service",
+     "description": "<p>Покупка и продажа снаряжения (Торговля 15), размен крон, флоренов и оренов, наём охраны каравана.</p>"
+    }
+   ],
+   "loot": [
+    {
+     "name": "Реданские кроны",
+     "quantity": "5d6",
+     "uuid": "",
+     "taken": false
+    }
+   ],
+   "description": "<p>Зажиточный лавочник, меняла или хозяин торгового каравана («Люди Континента», «Лорды и земли»). Держит товары первой необходимости, скупает трофеи и нанимает сопровождение.</p>",
+   "commonKnowledge": "<p>Считает каждую крону, знает цены соседних земель и не путешествует по опасным трактам без наёмников.</p>",
+   "witcherKnowledge": "<p>Основа Торговли 15, Убеждения и Понимания людей 14; сбить цену непросто.</p>",
+   "notes": "",
+   "playerNotes": "",
+   "source": {
+    "book": "Лорды и земли",
+    "page": "9"
+   }
+  },
+  "folder": [
+   "Официальные дополнения",
+   "Лорды и земли"
+  ],
+  "_id": "scLA2Ystcjt14k9P",
+  "flags": {
+   "vedmak": {
+    "extraLayer": true
+   }
+  }
  }
 ]

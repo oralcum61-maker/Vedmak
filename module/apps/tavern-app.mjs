@@ -12,6 +12,7 @@ import { performCheck, rollD10 } from "../dice/check.mjs";
 import { resolveActor } from "../combat/common.mjs";
 import { postCard, esc } from "../util.mjs";
 import { shareView, closeView, viewerContext, wireViewer, viewerClosed } from "./shared-view.mjs";
+import { INN_TYPES, INN_SIZES, generateEstablishment, postEstablishmentToChat, saveEstablishmentJournal } from "./inn-generator.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -29,7 +30,9 @@ export const TAVERN_GAMES = {
   gwent: { short: "Гвинт", label: "Гвинт", min: 2, max: 2, icon: "fa-solid fa-layer-group",
     hint: "До трёх раундов, побеждает выигравший два. В начале раунда d10 по таблице, поправка — к Азартным играм или Тактике. Колода даёт ±." },
   brawl: { short: "Драка", label: "Кулачный бой", min: 0, max: 0, icon: "fa-solid fa-hand-back-fist",
-    hint: "Обычный бой системы: по пояс, без доспехов, кастетов и спрятанного оружия. Побеждает оставшийся в сознании или тот, кому сдались." }
+    hint: "Обычный бой системы: по пояс, без доспехов, кастетов и спрятанного оружия. Побеждает оставшийся в сознании или тот, кому сдались." },
+  inn: { short: "Корчма", label: "Заведение («Покидая Дорогу»)", min: 0, max: 0, icon: "fa-solid fa-signs-post",
+    hint: "Конструктор таверны, постоялого двора, клуба, ночлежки или борделя: комнаты, услуги по СЛ, вывеска, причуда и гость." }
 };
 const GWENT_TABLE = [null,
   { label: "Карта героя", mod: 3 }, { label: "Плохая рука", mod: -3 }, { label: "Карта лидера", mod: 2 },
@@ -111,6 +114,9 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       removeSpectator: TavernApp.#onRemoveSpectator,
       brawlStart: TavernApp.#onBrawlStart,
       brawlNotes: TavernApp.#onBrawlNotes,
+      innRoll: TavernApp.#onInnRoll,
+      innPost: TavernApp.#onInnPost,
+      innSave: TavernApp.#onInnSave,
       showAll: TavernApp.#onShowAll
     }
   };
@@ -146,6 +152,8 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
   spectators = [];
   state = {};
   log = [];
+  innOpts = { typeKey: "auto", sizeKey: "medium", bigCity: false };
+  innData = null;
 
   get cfg() { return TAVERN_GAMES[this.game]; }
   get active() { return this.players.filter(p => !p.out); }
@@ -213,15 +221,16 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       };
     };
     const ctx = {
+      isGM: game.user.isGM,
       games: Object.entries(TAVERN_GAMES).map(([k, g]) => ({ key: k, ...g, active: k === key,
-        size: g.max ? (g.min === g.max ? `${g.min}` : `${g.min}–${g.max}`) : "бой" })),
-      game: { key, ...cfg }, brawl: key === "brawl", poker: key === "poker", ready, done: !!st.done, started,
-      empty: !this.players.length, need: cfg.min === cfg.max ? `${cfg.min}` : `${cfg.min}–${cfg.max}`, count: this.players.length,
+        size: k === "inn" ? "место" : g.max ? (g.min === g.max ? `${g.min}` : `${g.min}–${g.max}`) : "бой" })),
+      game: { key, ...cfg }, brawl: key === "brawl", innMode: key === "inn", poker: key === "poker", ready, done: !!st.done, started,
+      empty: key !== "inn" && !this.players.length, need: cfg.min === cfg.max ? `${cfg.min}` : `${cfg.min}–${cfg.max}`, count: this.players.length,
       pot: st.pot ?? (this.bank ? this.players.reduce((n, p) => n + this.#stake(p), 0) : 0), potSettled: !!st.settled,
       turnLabel: this.#turnLabel(), log: this.log.slice(-30).reverse(),
       footNote: { hoard: `Каждый вносит в кучу ${HOARD_STAKE} крон · ход уходит и в чат`, fillet: "Зрители ставят против игрока, предел — их Азартные игры; закончил — забирает ставки, порезался — платит",
-        brawl: "Без банка: ставки — на словах" }[key] ?? "Каждый ход уходит и в чат",
-      showTurn: key !== "brawl" && !(key === "poker" && st.rolled), showReveal: key === "poker" && !!st.rolled
+        brawl: "Без банка: ставки — на словах", inn: "Таблицы дополнения «Покидая Дорогу»: вывеска и заметка правятся прямо на карточке" }[key] ?? "Каждый ход уходит и в чат",
+      showTurn: key !== "brawl" && key !== "inn" && !(key === "poker" && st.rolled), showReveal: key === "poker" && !!st.rolled
     };
     ctx.coins = coinStacks(ctx.pot);
     const players = this.players;
@@ -286,6 +295,11 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
         note: i < round ? (st.rounds?.[i] ?? "") : i === round && !st.done ? "сейчас" : i === 2 ? "если ничья" : "" }));
     } else if (key === "brawl") {
       ctx.fighters = players.map(seat);
+    } else if (key === "inn") {
+      ctx.innTypes = Object.entries(INN_TYPES).map(([k, v]) => ({ key: k, label: v.label, selected: k === this.innOpts.typeKey }));
+      ctx.innSizes = Object.entries(INN_SIZES).map(([k, v]) => ({ key: k, label: v.label, selected: k === this.innOpts.sizeKey }));
+      ctx.innBigCity = !!this.innOpts.bigCity;
+      ctx.inn = this.innData;
     }
     return ctx;
   }
@@ -327,6 +341,17 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       el.addEventListener("change", () => {
         const p = this.players.find(x => x.uuid === el.dataset.gwentSkill);
         if (p) p.skill = el.value;
+      });
+    }
+    for (const el of this.element.querySelectorAll("[data-inn-opt]")) {
+      el.addEventListener("change", () => {
+        const k = el.dataset.innOpt;
+        this.innOpts[k] = el.type === "checkbox" ? el.checked : el.value;
+      });
+    }
+    for (const el of this.element.querySelectorAll("[data-inn-field]")) {
+      el.addEventListener("input", () => {
+        if (this.innData) this.innData[el.dataset.innField] = el.value;
       });
     }
   }
@@ -747,6 +772,24 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const local = game.journal.getName("Игры в таверне");
     if (local) return local.sheet.render(true);
     ui.notifications.info("Памятка «Игры в таверне» не найдена.");
+  }
+
+  static async #onInnRoll() {
+    await this.#once(async () => {
+      this.innData = await generateEstablishment(this.innOpts);
+      this.log.push(`Заведение: <b>${esc(this.innData.name)}</b> (${esc(this.innData.typeLabel)}).`);
+      this.render();
+    });
+  }
+
+  static async #onInnPost() {
+    if (!this.innData) return;
+    await this.#once(() => postEstablishmentToChat(this.innData));
+  }
+
+  static async #onInnSave() {
+    if (!this.innData) return;
+    await this.#once(() => saveEstablishmentJournal(this.innData));
   }
 
   static async #onPokerShow() {

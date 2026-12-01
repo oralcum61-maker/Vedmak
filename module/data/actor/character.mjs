@@ -5,6 +5,7 @@ import { int, str, html, moneySchema } from "../fields.mjs";
 import { statsSchema, skillsSchema, resourcesSchema, prepareCommonDerived } from "./common.mjs";
 import { glyphFx } from "../../config/crafting.mjs";
 import { SOCIAL_TABLE, REGIONS, witcherSchools, abilityBonus, socialLabel } from "../../config/character.mjs";
+import { activeMagicalGift, hasGiftKey, leyLineVigorDelta, boundHornedFloor } from "../../config/tome-of-chaos.mjs";
 
 const { SchemaField, BooleanField, ArrayField } = foundry.data.fields;
 
@@ -124,6 +125,20 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     extra.vigor += Math.min(treeVigor, treeVigorCap);
     extra.vigor += school.vigor ?? 0;
 
+    // «Том Хаоса»: Магический дар (Энергия 2 для не-магов, стр. 74), Лей-линии (+4/−2×N, стр. 9),
+    // Связанный Рогатый (Реа и Лвк ≥ 12/14, стр. 141) и побочный эффект Криокинеза (−6 Скор, −4 Реа при Замораживании)
+    if (activeMagicalGift(this.parent) && (prof?.vigor ?? 0) + extra.vigor === 0) extra.vigor += 2;
+    extra.vigor += leyLineVigorDelta(this.parent);
+    const hornedFloor = boundHornedFloor(this.parent);
+    if (hornedFloor) {
+      floors.ref = Math.max(floors.ref ?? -Infinity, hornedFloor);
+      floors.dex = Math.max(floors.dex ?? -Infinity, hornedFloor);
+    }
+    if (hasGiftKey(this.parent, "cryokinesis") && this.parent.statuses?.has("frozen")) {
+      this.stats.spd.mod -= 3;
+      this.stats.ref.mod -= 3;
+    }
+
     // Истинная форма высшего вампира: органическая броня естественным слоем, надетая не учитывается
     const trueForm = this.parent.effects.find(e => e.active && e.flags?.vedmak?.trueForm)?.flags.vedmak.trueForm;
     // Медвежья форма берсерка: природная броня вместо надетой (снаряжение превращается вместе с ним), ПЗ вдвое
@@ -171,6 +186,8 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     if (race) groups.push(race);
     // Маги дополнений и фанатских книг для окружающих тоже маги
     if (["mage", "waterMage", "fireMage", "necromancer", "demonologistAlz"].includes(this.professionKey)) groups.push("mage");
+    // Побочный эффект Магического дара «Увидеть Ауру» (стр. 75): окружающие считают носителя магом
+    if (hasGiftKey(this.parent, "seeAura") && !groups.includes("mage")) groups.push("mage");
     return groups;
   }
 
@@ -188,6 +205,12 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
       if (!s) continue;
       if (rank[s.level] > rank[status.level]) status.level = s.level;
       if (s.feared) status.feared = true;
+    }
+    // Побочный эффект Магического дара «Аура Страха» (стр. 74): социальное положение на 1 ступень ниже (минимум «Ненависть»)
+    if (hasGiftKey(this.parent, "fearAura")) {
+      const order = ["equal", "tolerated", "hated"];
+      const idx = order.indexOf(status.level);
+      if (idx >= 0 && idx < order.length - 1) status.level = order[idx + 1];
     }
     status.label = socialLabel(status);
     return status;

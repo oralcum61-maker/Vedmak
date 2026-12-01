@@ -153,6 +153,14 @@ export async function drink(actor, item) {
     }
   }
 
+  // «Лорды и земли» (стр. 12), черта низушка «Защита против магии»: ведьмачьи эликсиры и магические зелья
+  // не приносят низушкам пользы (даже если проверка Стойкости пройдена и в том числе «Обычные эликсиры» Родольфа).
+  if (actor.type === "character" && actor.system.raceKey === "halfling" && ["elixir", "decoction"].includes(s.kind) && !u.clearToxicity) {
+    await spendOne(item);
+    return card(actor, item.name, ["Защита против магии (низушек): эликсиры и отвары не приносят низушкам пользы — положительный эффект не действует."],
+      { subtitle: ALCHEMY_KINDS[s.kind], flags: { fx: { kind: "drink", color: "green" } } });
+  }
+
   // «Белый мёд»: токсичность в ноль, все эликсиры отменены
   if (u.clearToxicity) {
     const ids = alchemyEffects(actor).map(e => e.id);

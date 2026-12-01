@@ -194,7 +194,8 @@
     {{#each craft.components as |group|}}
     <div class="vd-panel comp-group{{#if group.alchemy}} alchemy{{/if}}">
       <div class="group-head"><span class="bronze-tag">{{group.label}}</span><span class="rule"></span>
-        {{#if @first}}<a class="add" data-action="itemCreate" data-type="component" data-tooltip="Добавить компонент">+ Добавить</a>{{/if}}</div>
+        {{#if @first}}<a class="add" data-action="mapForage" data-tooltip="Собирательство по биому отряда на карте Континента">Искать травы</a>
+        <a class="add" data-action="itemCreate" data-type="component" data-tooltip="Добавить компонент">+ Добавить</a>{{/if}}</div>
       <div class="gear-grid">
         {{#each group.items as |it|}}
         <div class="gear-tile" data-item-id="{{it.id}}"{{#if it.substance}} data-substance="{{it.substance.key}}"{{/if}}>

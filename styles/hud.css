@@ -44,10 +44,13 @@
   background: rgba(6, 7, 8, .55); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .85), 0 0 0 1px rgba(214, 190, 150, .2); }
 .hm-chip.mag sup { color: #d4cbf2; }
 .hm-chip.alc sup { color: #b9e6c9; }
+.hm-chip.tac sup { color: #f0d68f; }
+.hm-chip.tac.dead { color: var(--hm-brass-lite); }
 .hm-chip:hover, .hm-chip.on { color: var(--hm-silver); }
 .hm-chip.on::before { border: 1px solid rgba(224, 147, 127, .7); }
 .hm-chip.mag.on::before { border-color: rgba(181, 166, 230, .7); }
 .hm-chip.alc.on::before { border-color: rgba(82, 184, 124, .75); }
+.hm-chip.tac.on::before { border-color: rgba(201, 163, 82, .8); }
 .hm-chip:not(.on):hover { animation: hm-swing .75s ease-out; }
 @keyframes hm-swing { 20% { transform: rotate(-3.5deg); } 45% { transform: rotate(2deg); } 70% { transform: rotate(-.8deg); } 100% { transform: none; } }
 
@@ -104,10 +107,10 @@
 .hm.turn .hm-ring { opacity: 1; animation: hm-breathe 2.6s ease-in-out .6s infinite; }
 @keyframes hm-breathe { 50% { opacity: .5; } }
 /* Числа на крыльях подставки */
-.hm-num { position: absolute; top: 151px; width: 64px; height: 38px; margin-left: -32px; display: flex; flex-direction: column; align-items: center; pointer-events: none; line-height: 1;
-  contain: strict; overflow: visible; }
-.hm-num b { position: relative; }
-.hm-num.hp { left: 39px; } .hm-num.sta { left: 201px; }
+.hm-num { position: absolute; top: 151px; width: 78px; height: 38px; margin-left: -39px; display: flex; flex-direction: column; align-items: center; pointer-events: none; line-height: 1;
+  contain: layout style; overflow: visible; }
+.hm-num b { position: relative; white-space: nowrap; }
+.hm-num.hp { left: 37px; } .hm-num.sta { left: 203px; }
 .hm-num i { font: 600 8px/1 var(--vd-font-body); font-style: normal; letter-spacing: .26em; text-transform: uppercase; color: #8a857a; margin-bottom: 3px; }
 .hm-num b { font: 400 25px/1 var(--vd-font-head); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 1.5px 0 rgba(0, 0, 0, .95)); }
 .hm-num s { position: absolute; left: calc(50% + 15px); top: 23px; text-decoration: none; font: 400 12px/1 var(--vd-font-head); color: #8a857a; }
@@ -400,6 +403,33 @@
 .hm-gcard dt { color: var(--hm-dim); } .hm-gcard dd { margin: 0; color: var(--hm-ink); text-align: right; }
 .hm-gcard dd.warn { color: #e8c56f; }
 .hm-gcard p { margin: 0; font: 600 8.5px/1.45 var(--vd-font-body); letter-spacing: .1em; text-transform: uppercase; color: var(--hm-dim); }
+
+/* Боевой помощник чудовищ и НИП («Тактика») */
+.hm-pop.tac { width: 450px; }
+.hm-pop.tac h4 { color: var(--hm-brass-lite); }
+.hm-pop.tac h4::before { color: var(--hm-brass); }
+.hm-tbox { padding: 8px 10px; margin-bottom: 8px; border-radius: 2px; background: #0b0c0e; box-shadow: inset 0 2px 5px rgba(0, 0, 0, .95), 0 1px 0 rgba(255, 240, 215, .06); }
+.hm-tbox.p-warn { box-shadow: inset 0 2px 5px rgba(0, 0, 0, .95), inset 0 0 0 1px rgba(201, 163, 82, .45); }
+.hm-tbox.p-bad { box-shadow: inset 0 2px 5px rgba(0, 0, 0, .95), inset 0 0 0 1px rgba(184, 67, 44, .65); }
+.hm-tbox.p-dead { box-shadow: inset 0 2px 5px rgba(0, 0, 0, .95), inset 0 0 0 1px rgba(201, 163, 82, .75); }
+.hm-thead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.hm-thead b { font: 400 16px/1.1 var(--vd-font-head); color: var(--hm-silver); }
+.hm-thead small { font-size: 11px; color: var(--hm-dim); }
+.hm-tbox p { margin: 0 0 5px; font-size: 12px; line-height: 1.35; color: var(--hm-ink); }
+.hm-thint { font-size: 11.5px; line-height: 1.35; color: #cfc6b4; margin-top: 2px; }
+.hm-tweak { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(255, 240, 215, .06); font-size: 11.5px; color: var(--hm-brass-lite); }
+.hm-tweak span { color: var(--hm-dim); text-transform: uppercase; font-size: 9.5px; letter-spacing: .1em; }
+.hm-ttarg { margin-bottom: 6px; }
+.hm-ttarg img { width: 30px; height: 30px; border: 0; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px #060708, 0 0 0 2px rgba(184, 67, 44, .55); }
+.hm-tlist { max-height: 210px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; padding-right: 4px; margin-right: -4px; scrollbar-width: thin; scrollbar-color: #4a463f #0b0c0e; }
+.hm-tabi { align-items: flex-start; }
+.hm-tabi .t { flex: 1 1 auto; min-width: 0; }
+.hm-tabi .t b { display: block; font-size: 12.5px; font-weight: 500; color: var(--hm-silver); }
+.hm-tabi .t small { margin-top: 2px; font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; line-height: 1.3; color: var(--hm-ash); }
+.hm-ttags { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.hm-ttags i { font-style: normal; padding: 2px 5px; border-radius: 2px; font: 600 8.5px/1 var(--vd-font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--hm-brass-lite); background: #0b0c0e; box-shadow: inset 0 1px 2px #000, 0 0 0 1px rgba(201, 163, 82, .28); }
+.hm-tacts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.hm-tgold { box-shadow: 0 0 0 1px #060708, inset 0 0 0 1px rgba(201, 163, 82, .85), 0 0 10px rgba(201, 163, 82, .3); }
 
 /* Мало места между панелями (fit в combat-hud.mjs): плотнее — меньше разрядка и поля бирок, уже промежутки */
 .hm-squeezed .hm-wing { gap: 7px; }

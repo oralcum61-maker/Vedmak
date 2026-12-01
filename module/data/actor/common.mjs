@@ -182,6 +182,17 @@ export function carriedWeight(actor) {
  * @param {number} [opts.evMod] — поправка к скованности движений (Школа Медведя −2)
  * @param {number} [opts.meleeBodyMod] — поправка Тел для урона в рукопашной и захвата (гномы −3)
  */
+/** Надетая инвалидная коляска («Ведьмачьи протезы и коляски», стр. 3): снимает штрафы крит. ранений к Скор, Уклонению и Атлетике. */
+export function equippedWheelchair(actor) {
+  for (const g of actor?.itemTypes?.gear ?? []) {
+    if (!g.system?.equipped) continue;
+    const nm = String(g.name ?? "").toLowerCase().replace(/ё/g, "е").trim();
+    if (nm === "качественная инвалидная коляска") return { name: g.name, swimClimbMod: -1 };
+    if (nm === "обычная инвалидная коляска" || /инвалидная коляска/.test(nm)) return { name: g.name, swimClimbMod: -3 };
+  }
+  return null;
+}
+
 export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, innateArmor = 0, bodyType = "humanoid",
   extra = {}, caps = {}, floors = {}, evMod = 0, meleeBodyMod = 0, wornOff = false, hpMult = 1 } = {}) {
   const actor = system.parent;
@@ -189,6 +200,16 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
   // Обезболивающее: каждый штраф критических ранений мягче на N (до нуля)
   const pain = Math.max(0, system.fx?.pain ?? 0);
   if (pain) easeCritPenalties(crit, pain);
+  // Инвалидная коляска («Ведьмачьи протезы и коляски», стр. 3): любое снижение Скор, Уклонения и Атлетики от критических ранений сводится на нет
+  const wheelchair = equippedWheelchair(actor);
+  if (wheelchair) {
+    if ((crit.stats.spd ?? 0) < 0) crit.stats.spd = 0;
+    if ((crit.mult["stats.spd"] ?? 1) < 1) delete crit.mult["stats.spd"];
+    if ((crit.skills.dodge ?? 0) < 0) crit.skills.dodge = 0;
+    if ((crit.mult["skills.dodge"] ?? 1) < 1) delete crit.mult["skills.dodge"];
+    if ((crit.skills.athletics ?? 0) < 0) crit.skills.athletics = 0;
+    if ((crit.mult["skills.athletics"] ?? 1) < 1) delete crit.mult["skills.athletics"];
+  }
   const armor = computeArmor(actor, { natural: naturalArmor, innate: innateArmor + (system.fx?.sp ?? 0), bodyType, wornOff });
   const ev = Math.max(0, armor.encumbrance + (armor.encumbrance ? evMod : 0));
   const d = system.derived ??= {};
@@ -257,6 +278,7 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
   const fireLimb = fireProstheses(actor)[0] ?? null;
   d.fireProsthesis = fireLimb?.name ?? "";
   d.prostheticResist = fireLimb ? ["fire", "elemental"] : [];
+  d.wheelchair = wheelchair;
 
   // Фокусирующий предмет в руках (включая «Протез из дерева Древнего Лешего»): работает только один — берём лучший (стр. 167)
   let focus = 0, focusItem = "";

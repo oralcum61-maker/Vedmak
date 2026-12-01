@@ -12735,1494 +12735,6 @@
   "_id": "769ksogYYcVeELyG"
  },
  {
-  "name": "Чертёж: Нильфгаардский прицел",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-magical.webp",
-  "system": {
-   "description": "<p>Компоненты: сталь (×1), точильный порошок (×4).</p>",
-   "kind": "blueprint",
-   "category": "enhancements",
-   "level": "journeyman",
-   "dc": 15,
-   "time": "4 часа",
-   "skill": "crafting",
-   "components": [
-    {
-     "name": "Сталь",
-     "quantity": 1
-    },
-    {
-     "name": "Точильный порошок",
-     "quantity": 4
-    }
-   ],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Нильфгаардский прицел",
-    "type": "enhancement",
-    "quantity": 1
-   },
-   "surcharge": 176,
-   "cost": 550,
-   "needsForge": true,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   }
-  },
-  "folder": [
-   "Чертежи",
-   "Усиления и зачарования",
-   "Подмастерье"
-  ],
-  "_id": "XF2B02DJgfGskkMa"
- },
- {
-  "name": "Чертёж: Улучшенный ворот",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-magical.webp",
-  "system": {
-   "description": "<p>Компоненты: сталь (×4), воск (×3), нитки (×10), эфирная смазка (×7).</p>",
-   "kind": "blueprint",
-   "category": "enhancements",
-   "level": "master",
-   "dc": 20,
-   "time": "10 часов",
-   "skill": "crafting",
-   "components": [
-    {
-     "name": "Сталь",
-     "quantity": 4
-    },
-    {
-     "name": "Воск",
-     "quantity": 3
-    },
-    {
-     "name": "Нитки",
-     "quantity": 10
-    },
-    {
-     "name": "Эфирная смазка",
-     "quantity": 7
-    }
-   ],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Улучшенный ворот",
-    "type": "enhancement",
-    "quantity": 1
-   },
-   "surcharge": 284,
-   "cost": 880,
-   "needsForge": true,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   }
-  },
-  "folder": [
-   "Чертежи",
-   "Усиления и зачарования",
-   "Мастер"
-  ],
-  "_id": "tlB1DrNj2qgSxP5R"
- },
- {
-  "name": "Чертёж: Скеллигское стремя",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-magical.webp",
-  "system": {
-   "description": "<p>Компоненты: тёмная сталь (×2), огров воск (×3), кости животных (×6).</p>",
-   "kind": "blueprint",
-   "category": "enhancements",
-   "level": "novice",
-   "dc": 10,
-   "time": "1 час",
-   "skill": "crafting",
-   "components": [
-    {
-     "name": "Тёмная сталь",
-     "quantity": 2
-    },
-    {
-     "name": "Огров воск",
-     "quantity": 3
-    },
-    {
-     "name": "Кости животных",
-     "quantity": 6
-    }
-   ],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Скеллигское стремя",
-    "type": "enhancement",
-    "quantity": 1
-   },
-   "surcharge": 242,
-   "cost": 750,
-   "needsForge": true,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   }
-  },
-  "folder": [
-   "Чертежи",
-   "Усиления и зачарования",
-   "Новичок"
-  ],
-  "_id": "9VlzPOwmB7nARCyI"
- },
- {
-  "name": "Чертёж: Усиленная тетива",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-magical.webp",
-  "system": {
-   "description": "<p>Компоненты: огров воск (×10), нитки (×10), шёлк (×3).</p>",
-   "kind": "blueprint",
-   "category": "enhancements",
-   "level": "journeyman",
-   "dc": 17,
-   "time": "4 часа",
-   "skill": "crafting",
-   "components": [
-    {
-     "name": "Огров воск",
-     "quantity": 10
-    },
-    {
-     "name": "Нитки",
-     "quantity": 10
-    },
-    {
-     "name": "Шёлк",
-     "quantity": 3
-    }
-   ],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Усиленная тетива",
-    "type": "enhancement",
-    "quantity": 1
-   },
-   "surcharge": 280,
-   "cost": 850,
-   "needsForge": true,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   }
-  },
-  "folder": [
-   "Чертежи",
-   "Усиления и зачарования",
-   "Подмастерье"
-  ],
-  "_id": "zLvxR1t316L0pqR7"
- },
- {
-  "name": "Чертёж: Балансировочное стремя",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-magical.webp",
-  "system": {
-   "description": "<p>Компоненты: сталь (×3), укреплённое дерево (×5), кожа (×1), эфирная смазка (×1).</p>",
-   "kind": "blueprint",
-   "category": "enhancements",
-   "level": "novice",
-   "dc": 12,
-   "time": "2 часа",
-   "skill": "crafting",
-   "components": [
-    {
-     "name": "Сталь",
-     "quantity": 3
-    },
-    {
-     "name": "Укреплённое дерево",
-     "quantity": 5
-    },
-    {
-     "name": "Кожа",
-     "quantity": 1
-    },
-    {
-     "name": "Эфирная смазка",
-     "quantity": 1
-    }
-   ],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Балансировочное стремя",
-    "type": "enhancement",
-    "quantity": 1
-   },
-   "surcharge": 260,
-   "cost": 790,
-   "needsForge": true,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   }
-  },
-  "folder": [
-   "Чертежи",
-   "Усиления и зачарования",
-   "Новичок"
-  ],
-  "_id": "ulKZ7uwwQiZFyGmH"
- },
- {
-  "name": "Формула: Зелье живучести",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-recipe-alchemical.webp",
-  "system": {
-   "description": "<p>Субстанции: Купорос ×1, Фульгор ×2, Гидраген ×1, Ребис ×2</p>",
-   "kind": "formula",
-   "category": "alchemy",
-   "level": "master",
-   "dc": 18,
-   "time": "1/2 часа",
-   "skill": "alchemy",
-   "components": [],
-   "substances": {
-    "vitriol": 1,
-    "rebis": 2,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 1,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 2
-   },
-   "result": {
-    "name": "Зелье живучести",
-    "type": "alchemical",
-    "quantity": 1
-   },
-   "surcharge": 0,
-   "cost": 0,
-   "needsForge": false,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   }
-  },
-  "folder": [
-   "Формулы",
-   "Алхимические составы",
-   "Мастер"
-  ],
-  "_id": "aCWJsm3ynk0F8jaT"
- },
- {
-  "name": "Формула: Зелье выносливости",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-recipe-alchemical.webp",
-  "system": {
-   "description": "<p>Субстанции: Эфир ×2, Аер ×1, Киноварь ×2</p>",
-   "kind": "formula",
-   "category": "alchemy",
-   "level": "master",
-   "dc": 17,
-   "time": "1/2 часа",
-   "skill": "alchemy",
-   "components": [],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 2,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 2,
-    "sol": 0,
-    "caelum": 1,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Зелье выносливости",
-    "type": "alchemical",
-    "quantity": 1
-   },
-   "surcharge": 0,
-   "cost": 0,
-   "needsForge": false,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   }
-  },
-  "folder": [
-   "Формулы",
-   "Алхимические составы",
-   "Мастер"
-  ],
-  "_id": "AoeT6J8rvtF17u8Q"
- },
- {
-  "name": "Формула: Зелье Раффара Белого",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-recipe-alchemical.webp",
-  "system": {
-   "description": "<p>Субстанции: Эфир ×1, Аер ×1, Квебрит ×1, Ребис ×1, Киноварь ×1, Купорос ×1</p>",
-   "kind": "formula",
-   "category": "alchemy",
-   "level": "master",
-   "dc": 19,
-   "time": "1/2 часа",
-   "skill": "alchemy",
-   "components": [],
-   "substances": {
-    "vitriol": 1,
-    "rebis": 1,
-    "aether": 1,
-    "quebrith": 1,
-    "hydragenum": 0,
-    "vermilion": 1,
-    "sol": 0,
-    "caelum": 1,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Зелье Раффара Белого",
-    "type": "alchemical",
-    "quantity": 1
-   },
-   "surcharge": 0,
-   "cost": 0,
-   "needsForge": false,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   }
-  },
-  "folder": [
-   "Формулы",
-   "Алхимические составы",
-   "Мастер"
-  ],
-  "_id": "NA7zqjDkv9Dt1dZb"
- },
- {
-  "name": "Формула: Адреналиновый эликсир",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-recipe-alchemical.webp",
-  "system": {
-   "description": "<p>Субстанции: Аер ×1, Фульгор ×1, Квебрит ×1, Ребис ×2, Солнце ×2, Киноварь ×1</p>",
-   "kind": "formula",
-   "category": "alchemy",
-   "level": "master",
-   "dc": 20,
-   "time": "1/2 часа",
-   "skill": "alchemy",
-   "components": [],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 2,
-    "aether": 0,
-    "quebrith": 1,
-    "hydragenum": 0,
-    "vermilion": 1,
-    "sol": 2,
-    "caelum": 1,
-    "fulgur": 1
-   },
-   "result": {
-    "name": "Адреналиновый эликсир",
-    "type": "alchemical",
-    "quantity": 1
-   },
-   "surcharge": 0,
-   "cost": 150,
-   "needsForge": false,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "9"
-   }
-  },
-  "folder": [
-   "Формулы",
-   "Алхимические составы",
-   "Мастер"
-  ],
-  "_id": "w4fD7lTQZMIcwqzu"
- },
- {
-  "name": "Формула: Пепельная мазь",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-recipe-alchemical.webp",
-  "system": {
-   "description": "<p>Субстанции: Эфир ×2, Фульгор ×3, Гидраген ×1</p>",
-   "kind": "formula",
-   "category": "alchemy",
-   "level": "journeyman",
-   "dc": 16,
-   "time": "15 минут",
-   "skill": "alchemy",
-   "components": [],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 2,
-    "quebrith": 0,
-    "hydragenum": 1,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 3
-   },
-   "result": {
-    "name": "Пепельная мазь",
-    "type": "alchemical",
-    "quantity": 1
-   },
-   "surcharge": 0,
-   "cost": 125,
-   "needsForge": false,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "9"
-   }
-  },
-  "folder": [
-   "Формулы",
-   "Алхимические составы",
-   "Подмастерье"
-  ],
-  "_id": "tk9xndU5Ubqaplys"
- },
- {
-  "name": "Формула: Помощник сыщика",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-recipe-alchemical.webp",
-  "system": {
-   "description": "<p>Субстанции: Киноварь ×1, Купорос ×2</p>",
-   "kind": "formula",
-   "category": "alchemy",
-   "level": "novice",
-   "dc": 14,
-   "time": "10 минут",
-   "skill": "alchemy",
-   "components": [],
-   "substances": {
-    "vitriol": 2,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 1,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Помощник сыщика",
-    "type": "alchemical",
-    "quantity": 1
-   },
-   "surcharge": 0,
-   "cost": 60,
-   "needsForge": false,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "9"
-   }
-  },
-  "folder": [
-   "Формулы",
-   "Алхимические составы",
-   "Новичок"
-  ],
-  "_id": "mYVdG5KrDELtGGO0"
- },
- {
-  "name": "Формула: Яд аконита",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-recipe-alchemical.webp",
-  "system": {
-   "description": "<p>Субстанции: Эфир ×1, Аер ×2, Ребис ×1, Купорос ×3</p>",
-   "kind": "formula",
-   "category": "alchemy",
-   "level": "master",
-   "dc": 18,
-   "time": "1/2 часа",
-   "skill": "alchemy",
-   "components": [],
-   "substances": {
-    "vitriol": 3,
-    "rebis": 1,
-    "aether": 1,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 2,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Яд аконита",
-    "type": "alchemical",
-    "quantity": 1
-   },
-   "surcharge": 0,
-   "cost": 150,
-   "needsForge": false,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "9"
-   }
-  },
-  "folder": [
-   "Формулы",
-   "Алхимические составы",
-   "Мастер"
-  ],
-  "_id": "AeL6xX4fXp6vbnXF"
- },
- {
-  "name": "Формула: Отравленная помада",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-recipe-alchemical.webp",
-  "system": {
-   "description": "<p>Субстанции: Гидраген ×2, Квебрит ×2, Купорос ×2</p>",
-   "kind": "formula",
-   "category": "alchemy",
-   "level": "journeyman",
-   "dc": 16,
-   "time": "15 минут",
-   "skill": "alchemy",
-   "components": [],
-   "substances": {
-    "vitriol": 2,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 2,
-    "hydragenum": 2,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Отравленная помада",
-    "type": "alchemical",
-    "quantity": 1
-   },
-   "surcharge": 0,
-   "cost": 120,
-   "needsForge": false,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "9"
-   }
-  },
-  "folder": [
-   "Формулы",
-   "Алхимические составы",
-   "Подмастерье"
-  ],
-  "_id": "H3lHHnaXCSUz2Y0E"
- },
- {
-  "name": "Чертёж: Солнце Зеррикании",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-recipe-magic.webp",
-  "system": {
-   "description": "<p>Компоненты: эссенция света (×1), речная глина (×2), зерриканская смесь (×1), склеродерм (×1).</p>",
-   "kind": "blueprint",
-   "category": "bombs",
-   "level": "journeyman",
-   "dc": 16,
-   "time": "1/2 часа",
-   "skill": "crafting",
-   "components": [
-    {
-     "name": "Эссенция света",
-     "quantity": 1
-    },
-    {
-     "name": "Речная глина",
-     "quantity": 2
-    },
-    {
-     "name": "Зерриканская смесь",
-     "quantity": 1
-    },
-    {
-     "name": "Склеродерм",
-     "quantity": 1
-    }
-   ],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Солнце Зеррикании",
-    "type": "alchemical",
-    "quantity": 1
-   },
-   "surcharge": 90,
-   "cost": 180,
-   "needsForge": false,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "9"
-   }
-  },
-  "folder": [
-   "Чертежи",
-   "Бомбы",
-   "Подмастерье"
-  ],
-  "_id": "uTw2yTkAmKpNtUdo"
- },
- {
-  "name": "Чертёж: Ловец мечей",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-axe.webp",
-  "system": {
-   "description": "<p>Компоненты: масло из дрейка (×2), речная глина (×6), травильная кислота (×2), кожа (×1), укреплённое дерево (×1), нитки (×1), точильный порошок (×2), третогорская сталь (×2).</p>",
-   "kind": "blueprint",
-   "category": "weapons",
-   "level": "master",
-   "dc": 20,
-   "time": "6 часов",
-   "skill": "crafting",
-   "components": [
-    {
-     "name": "Масло из дрейка",
-     "quantity": 2
-    },
-    {
-     "name": "Речная глина",
-     "quantity": 6
-    },
-    {
-     "name": "Травильная кислота",
-     "quantity": 2
-    },
-    {
-     "name": "Кожа",
-     "quantity": 1
-    },
-    {
-     "name": "Укреплённое дерево",
-     "quantity": 1
-    },
-    {
-     "name": "Нитки",
-     "quantity": 1
-    },
-    {
-     "name": "Точильный порошок",
-     "quantity": 2
-    },
-    {
-     "name": "Третогорская сталь",
-     "quantity": 2
-    }
-   ],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Ловец мечей",
-    "type": "weapon",
-    "quantity": 1
-   },
-   "surcharge": 375,
-   "cost": 750,
-   "needsForge": true,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "9"
-   }
-  },
-  "folder": [
-   "Чертежи",
-   "Оружие",
-   "Мастер"
-  ],
-  "_id": "D8Qs5QV3px0nsRdc"
- },
- {
-  "name": "Чертёж: Отравленный коготь гарпии",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-axe.webp",
-  "system": {
-   "description": "<p>Компоненты: масло из дрейка (×1), экстракт яда (×3), тёмная сталь (×1), чернящее масло (×1), точильный порошок (×2), травильная кислота (×4).</p>",
-   "kind": "blueprint",
-   "category": "weapons",
-   "level": "master",
-   "dc": 22,
-   "time": "5 часов",
-   "skill": "crafting",
-   "components": [
-    {
-     "name": "Масло из дрейка",
-     "quantity": 1
-    },
-    {
-     "name": "Экстракт яда",
-     "quantity": 3
-    },
-    {
-     "name": "Тёмная сталь",
-     "quantity": 1
-    },
-    {
-     "name": "Чернящее масло",
-     "quantity": 1
-    },
-    {
-     "name": "Точильный порошок",
-     "quantity": 2
-    },
-    {
-     "name": "Травильная кислота",
-     "quantity": 4
-    }
-   ],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Отравленный коготь гарпии",
-    "type": "weapon",
-    "quantity": 1
-   },
-   "surcharge": 337,
-   "cost": 675,
-   "needsForge": true,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "9"
-   }
-  },
-  "folder": [
-   "Чертежи",
-   "Оружие",
-   "Мастер"
-  ],
-  "_id": "JZrIreLHnCSmLv5e"
- },
- {
-  "name": "Чертёж: Сеть охотника на монстров",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-axe.webp",
-  "system": {
-   "description": "<p>Компоненты: эфирная смазка (×1), смола (×6), ртутный раствор (×3), сера (×3), нитки (×25), воск (×4).</p>",
-   "kind": "blueprint",
-   "category": "weapons",
-   "level": "master",
-   "dc": 24,
-   "time": "6 часов",
-   "skill": "crafting",
-   "components": [
-    {
-     "name": "Эфирная смазка",
-     "quantity": 1
-    },
-    {
-     "name": "Смола",
-     "quantity": 6
-    },
-    {
-     "name": "Ртутный раствор",
-     "quantity": 3
-    },
-    {
-     "name": "Сера",
-     "quantity": 3
-    },
-    {
-     "name": "Нитки",
-     "quantity": 25
-    },
-    {
-     "name": "Воск",
-     "quantity": 4
-    }
-   ],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Сеть охотника на монстров",
-    "type": "weapon",
-    "quantity": 1
-   },
-   "surcharge": 375,
-   "cost": 750,
-   "needsForge": true,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "9"
-   }
-  },
-  "folder": [
-   "Чертежи",
-   "Оружие",
-   "Мастер"
-  ],
-  "_id": "DPMECq1P6tQXCWDT"
- },
- {
-  "name": "Чертёж: Скорпио",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-axe.webp",
-  "system": {
-   "description": "<p>Компоненты: кости животных (×9), масло (×3), тёмное железо (×5), тёмная сталь (×8), укреплённое дерево (×30), смола (×10), укреплённая кожа (×4), огров воск (×8), травильная кислота (×4), нитки (×18), воск (×10).</p>",
-   "kind": "blueprint",
-   "category": "weapons",
-   "level": "master",
-   "dc": 22,
-   "time": "24 часа",
-   "skill": "crafting",
-   "components": [
-    {
-     "name": "Кости животных",
-     "quantity": 9
-    },
-    {
-     "name": "Масло",
-     "quantity": 3
-    },
-    {
-     "name": "Тёмное железо",
-     "quantity": 5
-    },
-    {
-     "name": "Тёмная сталь",
-     "quantity": 8
-    },
-    {
-     "name": "Укреплённое дерево",
-     "quantity": 30
-    },
-    {
-     "name": "Смола",
-     "quantity": 10
-    },
-    {
-     "name": "Укреплённая кожа",
-     "quantity": 4
-    },
-    {
-     "name": "Огров воск",
-     "quantity": 8
-    },
-    {
-     "name": "Травильная кислота",
-     "quantity": 4
-    },
-    {
-     "name": "Нитки",
-     "quantity": 18
-    },
-    {
-     "name": "Воск",
-     "quantity": 10
-    }
-   ],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Скорпио",
-    "type": "weapon",
-    "quantity": 1
-   },
-   "surcharge": 1875,
-   "cost": 3750,
-   "needsForge": true,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "9"
-   }
-  },
-  "folder": [
-   "Чертежи",
-   "Оружие",
-   "Мастер"
-  ],
-  "_id": "ayaNyLs6Ntr3hSpf"
- },
- {
-  "name": "Чертёж: Стандартный болт скорпио",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprints-teal.webp",
-  "system": {
-   "description": "<p>Компоненты: перья (×6), укреплённое дерево (×6), железо (×2), смола (×2), нитки (×1).</p>",
-   "kind": "blueprint",
-   "category": "ammo",
-   "level": "journeyman",
-   "dc": 16,
-   "time": "3 часа",
-   "skill": "crafting",
-   "components": [
-    {
-     "name": "Перья",
-     "quantity": 6
-    },
-    {
-     "name": "Укреплённое дерево",
-     "quantity": 6
-    },
-    {
-     "name": "Железо",
-     "quantity": 2
-    },
-    {
-     "name": "Смола",
-     "quantity": 2
-    },
-    {
-     "name": "Нитки",
-     "quantity": 1
-    }
-   ],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Стандартный болт скорпио",
-    "type": "gear",
-    "quantity": 5
-   },
-   "surcharge": 187,
-   "cost": 375,
-   "needsForge": true,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "9"
-   }
-  },
-  "folder": [
-   "Чертежи",
-   "Боеприпасы",
-   "Подмастерье"
-  ],
-  "_id": "3DZMRI4P4V8kLMg3"
- },
- {
-  "name": "Чертёж: Разрушающий болт скорпио",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprints-teal.webp",
-  "system": {
-   "description": "<p>Компоненты: тёмное железо (×2), перья (×4), укреплённое дерево (×7), огров воск (×4), нитки (×1).</p>",
-   "kind": "blueprint",
-   "category": "ammo",
-   "level": "journeyman",
-   "dc": 17,
-   "time": "3 часа",
-   "skill": "crafting",
-   "components": [
-    {
-     "name": "Тёмное железо",
-     "quantity": 2
-    },
-    {
-     "name": "Перья",
-     "quantity": 4
-    },
-    {
-     "name": "Укреплённое дерево",
-     "quantity": 7
-    },
-    {
-     "name": "Огров воск",
-     "quantity": 4
-    },
-    {
-     "name": "Нитки",
-     "quantity": 1
-    }
-   ],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Разрушающий болт скорпио",
-    "type": "gear",
-    "quantity": 5
-   },
-   "surcharge": 275,
-   "cost": 550,
-   "needsForge": true,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "9"
-   }
-  },
-  "folder": [
-   "Чертежи",
-   "Боеприпасы",
-   "Подмастерье"
-  ],
-  "_id": "KybjFlkM3rkqOBaL"
- },
- {
-  "name": "Чертёж: Бронебойный болт скорпио",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprints-teal.webp",
-  "system": {
-   "description": "<p>Компоненты: уголь (×1), перья (×6), сталь (×2), речная глина (×4), нитки (×2), укреплённое дерево (×6), точильный порошок (×1).</p>",
-   "kind": "blueprint",
-   "category": "ammo",
-   "level": "journeyman",
-   "dc": 17,
-   "time": "3 часа",
-   "skill": "crafting",
-   "components": [
-    {
-     "name": "Уголь",
-     "quantity": 1
-    },
-    {
-     "name": "Перья",
-     "quantity": 6
-    },
-    {
-     "name": "Сталь",
-     "quantity": 2
-    },
-    {
-     "name": "Речная глина",
-     "quantity": 4
-    },
-    {
-     "name": "Нитки",
-     "quantity": 2
-    },
-    {
-     "name": "Укреплённое дерево",
-     "quantity": 6
-    },
-    {
-     "name": "Точильный порошок",
-     "quantity": 1
-    }
-   ],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Бронебойный болт скорпио",
-    "type": "gear",
-    "quantity": 5
-   },
-   "surcharge": 275,
-   "cost": 550,
-   "needsForge": true,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "9"
-   }
-  },
-  "folder": [
-   "Чертежи",
-   "Боеприпасы",
-   "Подмастерье"
-  ],
-  "_id": "TM5pbkbZkbwTTQ1b"
- },
- {
-  "name": "Чертёж: Утяжелённая сеть",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-axe.webp",
-  "system": {
-   "description": "<p>Компоненты: железо (×1), смола (×1), нитки (×20), воск (×1).</p>",
-   "kind": "blueprint",
-   "category": "weapons",
-   "level": "master",
-   "dc": 13,
-   "time": "3 часа",
-   "skill": "crafting",
-   "components": [
-    {
-     "name": "Железо",
-     "quantity": 1
-    },
-    {
-     "name": "Смола",
-     "quantity": 1
-    },
-    {
-     "name": "Нитки",
-     "quantity": 20
-    },
-    {
-     "name": "Воск",
-     "quantity": 1
-    }
-   ],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Утяжелённая сеть",
-    "type": "weapon",
-    "quantity": 1
-   },
-   "surcharge": 94,
-   "cost": 188,
-   "needsForge": true,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "9"
-   }
-  },
-  "folder": [
-   "Чертежи",
-   "Оружие",
-   "Мастер"
-  ],
-  "_id": "b1NgyWK69mx3GSwS"
- },
- {
-  "name": "Чертёж: Шприц полевого врача",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-axe.webp",
-  "system": {
-   "description": "<p>Компоненты: масло из дрейка (×2), стекло (×1), укреплённое дерево (×1), масло (×1), смола (×2), точильный порошок (×3), сталь (×1).</p>",
-   "kind": "blueprint",
-   "category": "weapons",
-   "level": "journeyman",
-   "dc": 18,
-   "time": "6 часов",
-   "skill": "crafting",
-   "components": [
-    {
-     "name": "Масло из дрейка",
-     "quantity": 2
-    },
-    {
-     "name": "Стекло",
-     "quantity": 1
-    },
-    {
-     "name": "Укреплённое дерево",
-     "quantity": 1
-    },
-    {
-     "name": "Масло",
-     "quantity": 1
-    },
-    {
-     "name": "Смола",
-     "quantity": 2
-    },
-    {
-     "name": "Точильный порошок",
-     "quantity": 3
-    },
-    {
-     "name": "Сталь",
-     "quantity": 1
-    }
-   ],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Шприц полевого врача",
-    "type": "weapon",
-    "quantity": 1
-   },
-   "surcharge": 262,
-   "cost": 525,
-   "needsForge": true,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "9"
-   }
-  },
-  "folder": [
-   "Чертежи",
-   "Оружие",
-   "Подмастерье"
-  ],
-  "_id": "dWom0RauDmgxVK19"
- },
- {
-  "name": "Чертёж: Щит из чешуи виверны",
-  "type": "recipe",
-  "img": "icons/sundries/documents/blueprint-helmet.webp",
-  "system": {
-   "description": "<p>Компоненты: тёмное железо (×1), смола (×3), дубильные травы (×3), нитки (×2), укреплённое дерево (×5), укреплённая кожа (×1), кожа драконида (×3).</p>",
-   "kind": "blueprint",
-   "category": "armor",
-   "level": "master",
-   "dc": 22,
-   "time": "5 часов",
-   "skill": "crafting",
-   "components": [
-    {
-     "name": "Тёмное железо",
-     "quantity": 1
-    },
-    {
-     "name": "Смола",
-     "quantity": 3
-    },
-    {
-     "name": "Дубильные травы",
-     "quantity": 3
-    },
-    {
-     "name": "Нитки",
-     "quantity": 2
-    },
-    {
-     "name": "Укреплённое дерево",
-     "quantity": 5
-    },
-    {
-     "name": "Укреплённая кожа",
-     "quantity": 1
-    },
-    {
-     "name": "Кожа драконида",
-     "quantity": 3
-    }
-   ],
-   "substances": {
-    "vitriol": 0,
-    "rebis": 0,
-    "aether": 0,
-    "quebrith": 0,
-    "hydragenum": 0,
-    "vermilion": 0,
-    "sol": 0,
-    "caelum": 0,
-    "fulgur": 0
-   },
-   "result": {
-    "name": "Щит из чешуи виверны",
-    "type": "armor",
-    "quantity": 1
-   },
-   "surcharge": 375,
-   "cost": 750,
-   "needsForge": true,
-   "memorized": false,
-   "quantity": 1,
-   "weight": 0,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "9"
-   }
-  },
-  "folder": [
-   "Чертежи",
-   "Броня",
-   "Мастер"
-  ],
-  "_id": "87F4oesecOf2ppkZ"
- },
- {
   "name": "Чертёж: Стальной меч школы Медведя",
   "type": "recipe",
   "img": "icons/sundries/scrolls/scroll-bound-sealed-red-gold.webp",
@@ -22663,7 +21175,7 @@
  {
   "name": "Чертёж: Стальной меч школы Улитки",
   "type": "recipe",
-  "img": "icons/weapons/swords/greatsword-crossguard-steel.webp",
+  "img": "icons/sundries/scrolls/scroll-bound-sealed-red-gold.webp",
   "system": {
    "description": "<p>Компоненты: укреплённое дерево (×3), кожа (×2), метеорит (×1), сталь (×7), железо (×1), точильный порошок (×2), травильная кислота (×2), эфирная смазка (×2), нитки (×1), уголь (×1).</p><p>Чертежи снаряжения школы Улитки — уровня Мастер. Ведьмак Улитки начинает игру с ними, даже если у него нет навыков ремесла.</p><p>Неканоничное первоапрельское дополнение R. Talsorian Games (2022): авторы предупреждают, что оно не тестировалось в игре.</p>",
    "kind": "blueprint",
@@ -22751,7 +21263,7 @@
  {
   "name": "Чертёж: Серебряный меч школы Улитки",
   "type": "recipe",
-  "img": "icons/weapons/swords/greatsword-crossguard-silver.webp",
+  "img": "icons/sundries/scrolls/scroll-bound-sealed-red-gold.webp",
   "system": {
    "description": "<p>Компоненты: укреплённое дерево (×3), кожа (×2), серебро (×2), сталь (×2), железо (×4), точильный порошок (×2), травильная кислота (×1), эфирная смазка (×2), речная глина (×10), уголь (×1).</p><p>Чертежи снаряжения школы Улитки — уровня Мастер. Ведьмак Улитки начинает игру с ними, даже если у него нет навыков ремесла.</p><p>Неканоничное первоапрельское дополнение R. Talsorian Games (2022): авторы предупреждают, что оно не тестировалось в игре.</p>",
    "kind": "blueprint",
@@ -22839,7 +21351,7 @@
  {
   "name": "Чертёж: Латы школы Улитки",
   "type": "recipe",
-  "img": "icons/equipment/chest/breastplate-layered-steel.webp",
+  "img": "icons/sundries/scrolls/scroll-bound-sealed-red-gold.webp",
   "system": {
    "description": "<p>Компоненты: двойное полотно (×10), нитки (×10), железо (×10), сталь (×10), метеорит (×2), эфирная смазка (×10), огров воск (×10), речная глина (×30), уголь (×20).</p><p>Чертежи снаряжения школы Улитки — уровня Мастер. Ведьмак Улитки начинает игру с ними, даже если у него нет навыков ремесла.</p><p>Неканоничное первоапрельское дополнение R. Talsorian Games (2022): авторы предупреждают, что оно не тестировалось в игре.</p>",
    "kind": "blueprint",
@@ -22919,5 +21431,1561 @@
    "Школа Улитки"
   ],
   "_id": "uyJNWL4z3otAFL33"
+ },
+ {
+  "name": "Чертёж: Нильфгаардский прицел",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-magical.webp",
+  "system": {
+   "description": "<p>Компоненты: сталь (×1), точильный порошок (×4).</p>",
+   "kind": "blueprint",
+   "category": "enhancements",
+   "level": "journeyman",
+   "dc": 15,
+   "time": "4 часа",
+   "skill": "crafting",
+   "components": [
+    {
+     "name": "Сталь",
+     "quantity": 1
+    },
+    {
+     "name": "Точильный порошок",
+     "quantity": 4
+    }
+   ],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Нильфгаардский прицел",
+    "type": "enhancement",
+    "quantity": 1
+   },
+   "surcharge": 176,
+   "cost": 550,
+   "needsForge": true,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   }
+  },
+  "folder": [
+   "Чертежи",
+   "Усиления и зачарования",
+   "Подмастерье"
+  ],
+  "_id": "XF2B02DJgfGskkMa"
+ },
+ {
+  "name": "Чертёж: Улучшенный ворот",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-magical.webp",
+  "system": {
+   "description": "<p>Компоненты: сталь (×4), воск (×3), нитки (×10), эфирная смазка (×7).</p>",
+   "kind": "blueprint",
+   "category": "enhancements",
+   "level": "master",
+   "dc": 20,
+   "time": "10 часов",
+   "skill": "crafting",
+   "components": [
+    {
+     "name": "Сталь",
+     "quantity": 4
+    },
+    {
+     "name": "Воск",
+     "quantity": 3
+    },
+    {
+     "name": "Нитки",
+     "quantity": 10
+    },
+    {
+     "name": "Эфирная смазка",
+     "quantity": 7
+    }
+   ],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Улучшенный ворот",
+    "type": "enhancement",
+    "quantity": 1
+   },
+   "surcharge": 284,
+   "cost": 880,
+   "needsForge": true,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   }
+  },
+  "folder": [
+   "Чертежи",
+   "Усиления и зачарования",
+   "Мастер"
+  ],
+  "_id": "tlB1DrNj2qgSxP5R"
+ },
+ {
+  "name": "Чертёж: Скеллигское стремя",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-magical.webp",
+  "system": {
+   "description": "<p>Компоненты: тёмная сталь (×2), огров воск (×3), кости животных (×6).</p>",
+   "kind": "blueprint",
+   "category": "enhancements",
+   "level": "novice",
+   "dc": 10,
+   "time": "1 час",
+   "skill": "crafting",
+   "components": [
+    {
+     "name": "Тёмная сталь",
+     "quantity": 2
+    },
+    {
+     "name": "Огров воск",
+     "quantity": 3
+    },
+    {
+     "name": "Кости животных",
+     "quantity": 6
+    }
+   ],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Скеллигское стремя",
+    "type": "enhancement",
+    "quantity": 1
+   },
+   "surcharge": 242,
+   "cost": 750,
+   "needsForge": true,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   }
+  },
+  "folder": [
+   "Чертежи",
+   "Усиления и зачарования",
+   "Новичок"
+  ],
+  "_id": "9VlzPOwmB7nARCyI"
+ },
+ {
+  "name": "Чертёж: Усиленная тетива",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-magical.webp",
+  "system": {
+   "description": "<p>Компоненты: огров воск (×10), нитки (×10), шёлк (×3).</p>",
+   "kind": "blueprint",
+   "category": "enhancements",
+   "level": "journeyman",
+   "dc": 17,
+   "time": "4 часа",
+   "skill": "crafting",
+   "components": [
+    {
+     "name": "Огров воск",
+     "quantity": 10
+    },
+    {
+     "name": "Нитки",
+     "quantity": 10
+    },
+    {
+     "name": "Шёлк",
+     "quantity": 3
+    }
+   ],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Усиленная тетива",
+    "type": "enhancement",
+    "quantity": 1
+   },
+   "surcharge": 280,
+   "cost": 850,
+   "needsForge": true,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   }
+  },
+  "folder": [
+   "Чертежи",
+   "Усиления и зачарования",
+   "Подмастерье"
+  ],
+  "_id": "zLvxR1t316L0pqR7"
+ },
+ {
+  "name": "Чертёж: Балансировочное стремя",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-magical.webp",
+  "system": {
+   "description": "<p>Компоненты: сталь (×3), укреплённое дерево (×5), кожа (×1), эфирная смазка (×1).</p>",
+   "kind": "blueprint",
+   "category": "enhancements",
+   "level": "novice",
+   "dc": 12,
+   "time": "2 часа",
+   "skill": "crafting",
+   "components": [
+    {
+     "name": "Сталь",
+     "quantity": 3
+    },
+    {
+     "name": "Укреплённое дерево",
+     "quantity": 5
+    },
+    {
+     "name": "Кожа",
+     "quantity": 1
+    },
+    {
+     "name": "Эфирная смазка",
+     "quantity": 1
+    }
+   ],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Балансировочное стремя",
+    "type": "enhancement",
+    "quantity": 1
+   },
+   "surcharge": 260,
+   "cost": 790,
+   "needsForge": true,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   }
+  },
+  "folder": [
+   "Чертежи",
+   "Усиления и зачарования",
+   "Новичок"
+  ],
+  "_id": "ulKZ7uwwQiZFyGmH"
+ },
+ {
+  "name": "Чертёж: Клевец",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-axe.webp",
+  "system": {
+   "description": "<p>Компоненты: тёмное железо (×3), тёмная сталь (×4), укреплённая кожа (×2), укреплённое дерево (×3), огров воск (×2).</p>",
+   "kind": "blueprint",
+   "category": "weapons",
+   "level": "journeyman",
+   "dc": 18,
+   "time": "9 часов",
+   "skill": "crafting",
+   "components": [
+    {
+     "name": "Тёмное железо",
+     "quantity": 3
+    },
+    {
+     "name": "Тёмная сталь",
+     "quantity": 4
+    },
+    {
+     "name": "Укреплённая кожа",
+     "quantity": 2
+    },
+    {
+     "name": "Укреплённое дерево",
+     "quantity": 3
+    },
+    {
+     "name": "Огров воск",
+     "quantity": 2
+    }
+   ],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Клевец",
+    "type": "weapon",
+    "quantity": 1
+   },
+   "surcharge": 648,
+   "cost": 1290,
+   "needsForge": true,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "4"
+   }
+  },
+  "folder": [
+   "Чертежи",
+   "Оружие",
+   "Подмастерье"
+  ],
+  "_id": "OwRrFIgi9TV5tLKh"
+ },
+ {
+  "name": "Формула: Зелье живучести",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-recipe-alchemical.webp",
+  "system": {
+   "description": "<p>Субстанции: Купорос ×1, Фульгор ×2, Гидраген ×1, Ребис ×2</p>",
+   "kind": "formula",
+   "category": "alchemy",
+   "level": "master",
+   "dc": 18,
+   "time": "1/2 часа",
+   "skill": "alchemy",
+   "components": [],
+   "substances": {
+    "vitriol": 1,
+    "rebis": 2,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 1,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 2
+   },
+   "result": {
+    "name": "Зелье живучести",
+    "type": "alchemical",
+    "quantity": 1
+   },
+   "surcharge": 0,
+   "cost": 0,
+   "needsForge": false,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   }
+  },
+  "folder": [
+   "Формулы",
+   "Алхимические составы",
+   "Мастер"
+  ],
+  "_id": "aCWJsm3ynk0F8jaT"
+ },
+ {
+  "name": "Формула: Зелье выносливости",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-recipe-alchemical.webp",
+  "system": {
+   "description": "<p>Субстанции: Эфир ×2, Аер ×1, Киноварь ×2</p>",
+   "kind": "formula",
+   "category": "alchemy",
+   "level": "master",
+   "dc": 17,
+   "time": "1/2 часа",
+   "skill": "alchemy",
+   "components": [],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 2,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 2,
+    "sol": 0,
+    "caelum": 1,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Зелье выносливости",
+    "type": "alchemical",
+    "quantity": 1
+   },
+   "surcharge": 0,
+   "cost": 0,
+   "needsForge": false,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   }
+  },
+  "folder": [
+   "Формулы",
+   "Алхимические составы",
+   "Мастер"
+  ],
+  "_id": "AoeT6J8rvtF17u8Q"
+ },
+ {
+  "name": "Формула: Зелье Раффара Белого",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-recipe-alchemical.webp",
+  "system": {
+   "description": "<p>Субстанции: Эфир ×1, Аер ×1, Квебрит ×1, Ребис ×1, Киноварь ×1, Купорос ×1</p>",
+   "kind": "formula",
+   "category": "alchemy",
+   "level": "master",
+   "dc": 19,
+   "time": "1/2 часа",
+   "skill": "alchemy",
+   "components": [],
+   "substances": {
+    "vitriol": 1,
+    "rebis": 1,
+    "aether": 1,
+    "quebrith": 1,
+    "hydragenum": 0,
+    "vermilion": 1,
+    "sol": 0,
+    "caelum": 1,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Зелье Раффара Белого",
+    "type": "alchemical",
+    "quantity": 1
+   },
+   "surcharge": 0,
+   "cost": 0,
+   "needsForge": false,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   }
+  },
+  "folder": [
+   "Формулы",
+   "Алхимические составы",
+   "Мастер"
+  ],
+  "_id": "NA7zqjDkv9Dt1dZb"
+ },
+ {
+  "name": "Формула: Адреналиновый эликсир",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-recipe-alchemical.webp",
+  "system": {
+   "description": "<p>Субстанции: Аер ×1, Фульгор ×1, Квебрит ×1, Ребис ×2, Солнце ×2, Киноварь ×1</p>",
+   "kind": "formula",
+   "category": "alchemy",
+   "level": "master",
+   "dc": 20,
+   "time": "1/2 часа",
+   "skill": "alchemy",
+   "components": [],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 2,
+    "aether": 0,
+    "quebrith": 1,
+    "hydragenum": 0,
+    "vermilion": 1,
+    "sol": 2,
+    "caelum": 1,
+    "fulgur": 1
+   },
+   "result": {
+    "name": "Адреналиновый эликсир",
+    "type": "alchemical",
+    "quantity": 1
+   },
+   "surcharge": 0,
+   "cost": 150,
+   "needsForge": false,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "9"
+   }
+  },
+  "folder": [
+   "Формулы",
+   "Алхимические составы",
+   "Мастер"
+  ],
+  "_id": "w4fD7lTQZMIcwqzu"
+ },
+ {
+  "name": "Формула: Пепельная мазь",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-recipe-alchemical.webp",
+  "system": {
+   "description": "<p>Субстанции: Эфир ×2, Фульгор ×3, Гидраген ×1</p>",
+   "kind": "formula",
+   "category": "alchemy",
+   "level": "journeyman",
+   "dc": 16,
+   "time": "15 минут",
+   "skill": "alchemy",
+   "components": [],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 2,
+    "quebrith": 0,
+    "hydragenum": 1,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 3
+   },
+   "result": {
+    "name": "Пепельная мазь",
+    "type": "alchemical",
+    "quantity": 1
+   },
+   "surcharge": 0,
+   "cost": 125,
+   "needsForge": false,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "9"
+   }
+  },
+  "folder": [
+   "Формулы",
+   "Алхимические составы",
+   "Подмастерье"
+  ],
+  "_id": "tk9xndU5Ubqaplys"
+ },
+ {
+  "name": "Формула: Помощник сыщика",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-recipe-alchemical.webp",
+  "system": {
+   "description": "<p>Субстанции: Киноварь ×1, Купорос ×2</p>",
+   "kind": "formula",
+   "category": "alchemy",
+   "level": "novice",
+   "dc": 14,
+   "time": "10 минут",
+   "skill": "alchemy",
+   "components": [],
+   "substances": {
+    "vitriol": 2,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 1,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Помощник сыщика",
+    "type": "alchemical",
+    "quantity": 1
+   },
+   "surcharge": 0,
+   "cost": 60,
+   "needsForge": false,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "9"
+   }
+  },
+  "folder": [
+   "Формулы",
+   "Алхимические составы",
+   "Новичок"
+  ],
+  "_id": "mYVdG5KrDELtGGO0"
+ },
+ {
+  "name": "Формула: Яд аконита",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-recipe-alchemical.webp",
+  "system": {
+   "description": "<p>Субстанции: Эфир ×1, Аер ×2, Ребис ×1, Купорос ×3</p>",
+   "kind": "formula",
+   "category": "alchemy",
+   "level": "master",
+   "dc": 18,
+   "time": "1/2 часа",
+   "skill": "alchemy",
+   "components": [],
+   "substances": {
+    "vitriol": 3,
+    "rebis": 1,
+    "aether": 1,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 2,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Яд аконита",
+    "type": "alchemical",
+    "quantity": 1
+   },
+   "surcharge": 0,
+   "cost": 150,
+   "needsForge": false,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "9"
+   }
+  },
+  "folder": [
+   "Формулы",
+   "Алхимические составы",
+   "Мастер"
+  ],
+  "_id": "AeL6xX4fXp6vbnXF"
+ },
+ {
+  "name": "Формула: Отравленная помада",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-recipe-alchemical.webp",
+  "system": {
+   "description": "<p>Субстанции: Гидраген ×2, Квебрит ×2, Купорос ×2</p>",
+   "kind": "formula",
+   "category": "alchemy",
+   "level": "journeyman",
+   "dc": 16,
+   "time": "15 минут",
+   "skill": "alchemy",
+   "components": [],
+   "substances": {
+    "vitriol": 2,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 2,
+    "hydragenum": 2,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Отравленная помада",
+    "type": "alchemical",
+    "quantity": 1
+   },
+   "surcharge": 0,
+   "cost": 120,
+   "needsForge": false,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "9"
+   }
+  },
+  "folder": [
+   "Формулы",
+   "Алхимические составы",
+   "Подмастерье"
+  ],
+  "_id": "H3lHHnaXCSUz2Y0E"
+ },
+ {
+  "name": "Чертёж: Солнце Зеррикании",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-recipe-magic.webp",
+  "system": {
+   "description": "<p>Компоненты: эссенция света (×1), речная глина (×2), зерриканская смесь (×1), склеродерм (×1).</p>",
+   "kind": "blueprint",
+   "category": "bombs",
+   "level": "journeyman",
+   "dc": 16,
+   "time": "1/2 часа",
+   "skill": "crafting",
+   "components": [
+    {
+     "name": "Эссенция света",
+     "quantity": 1
+    },
+    {
+     "name": "Речная глина",
+     "quantity": 2
+    },
+    {
+     "name": "Зерриканская смесь",
+     "quantity": 1
+    },
+    {
+     "name": "Склеродерм",
+     "quantity": 1
+    }
+   ],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Солнце Зеррикании",
+    "type": "alchemical",
+    "quantity": 1
+   },
+   "surcharge": 90,
+   "cost": 180,
+   "needsForge": false,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "9"
+   }
+  },
+  "folder": [
+   "Чертежи",
+   "Бомбы",
+   "Подмастерье"
+  ],
+  "_id": "uTw2yTkAmKpNtUdo"
+ },
+ {
+  "name": "Чертёж: Ловец мечей",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-axe.webp",
+  "system": {
+   "description": "<p>Компоненты: масло из дрейка (×2), речная глина (×6), травильная кислота (×2), кожа (×1), укреплённое дерево (×1), нитки (×1), точильный порошок (×2), третогорская сталь (×2).</p>",
+   "kind": "blueprint",
+   "category": "weapons",
+   "level": "master",
+   "dc": 20,
+   "time": "6 часов",
+   "skill": "crafting",
+   "components": [
+    {
+     "name": "Масло из дрейка",
+     "quantity": 2
+    },
+    {
+     "name": "Речная глина",
+     "quantity": 6
+    },
+    {
+     "name": "Травильная кислота",
+     "quantity": 2
+    },
+    {
+     "name": "Кожа",
+     "quantity": 1
+    },
+    {
+     "name": "Укреплённое дерево",
+     "quantity": 1
+    },
+    {
+     "name": "Нитки",
+     "quantity": 1
+    },
+    {
+     "name": "Точильный порошок",
+     "quantity": 2
+    },
+    {
+     "name": "Третогорская сталь",
+     "quantity": 2
+    }
+   ],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Ловец мечей",
+    "type": "weapon",
+    "quantity": 1
+   },
+   "surcharge": 375,
+   "cost": 750,
+   "needsForge": true,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "9"
+   }
+  },
+  "folder": [
+   "Чертежи",
+   "Оружие",
+   "Мастер"
+  ],
+  "_id": "D8Qs5QV3px0nsRdc"
+ },
+ {
+  "name": "Чертёж: Отравленный коготь гарпии",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-axe.webp",
+  "system": {
+   "description": "<p>Компоненты: масло из дрейка (×1), экстракт яда (×3), тёмная сталь (×1), чернящее масло (×1), точильный порошок (×2), травильная кислота (×4).</p>",
+   "kind": "blueprint",
+   "category": "weapons",
+   "level": "master",
+   "dc": 22,
+   "time": "5 часов",
+   "skill": "crafting",
+   "components": [
+    {
+     "name": "Масло из дрейка",
+     "quantity": 1
+    },
+    {
+     "name": "Экстракт яда",
+     "quantity": 3
+    },
+    {
+     "name": "Тёмная сталь",
+     "quantity": 1
+    },
+    {
+     "name": "Чернящее масло",
+     "quantity": 1
+    },
+    {
+     "name": "Точильный порошок",
+     "quantity": 2
+    },
+    {
+     "name": "Травильная кислота",
+     "quantity": 4
+    }
+   ],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Отравленный коготь гарпии",
+    "type": "weapon",
+    "quantity": 1
+   },
+   "surcharge": 337,
+   "cost": 675,
+   "needsForge": true,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "9"
+   }
+  },
+  "folder": [
+   "Чертежи",
+   "Оружие",
+   "Мастер"
+  ],
+  "_id": "JZrIreLHnCSmLv5e"
+ },
+ {
+  "name": "Чертёж: Сеть охотника на монстров",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-axe.webp",
+  "system": {
+   "description": "<p>Компоненты: эфирная смазка (×1), смола (×6), ртутный раствор (×3), сера (×3), нитки (×25), воск (×4).</p>",
+   "kind": "blueprint",
+   "category": "weapons",
+   "level": "master",
+   "dc": 24,
+   "time": "6 часов",
+   "skill": "crafting",
+   "components": [
+    {
+     "name": "Эфирная смазка",
+     "quantity": 1
+    },
+    {
+     "name": "Смола",
+     "quantity": 6
+    },
+    {
+     "name": "Ртутный раствор",
+     "quantity": 3
+    },
+    {
+     "name": "Сера",
+     "quantity": 3
+    },
+    {
+     "name": "Нитки",
+     "quantity": 25
+    },
+    {
+     "name": "Воск",
+     "quantity": 4
+    }
+   ],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Сеть охотника на монстров",
+    "type": "weapon",
+    "quantity": 1
+   },
+   "surcharge": 375,
+   "cost": 750,
+   "needsForge": true,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "9"
+   }
+  },
+  "folder": [
+   "Чертежи",
+   "Оружие",
+   "Мастер"
+  ],
+  "_id": "DPMECq1P6tQXCWDT"
+ },
+ {
+  "name": "Чертёж: Скорпио",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-axe.webp",
+  "system": {
+   "description": "<p>Компоненты: кости животных (×9), масло (×3), тёмное железо (×5), тёмная сталь (×8), укреплённое дерево (×30), смола (×10), укреплённая кожа (×4), огров воск (×8), травильная кислота (×4), нитки (×18), воск (×10).</p>",
+   "kind": "blueprint",
+   "category": "weapons",
+   "level": "master",
+   "dc": 22,
+   "time": "24 часа",
+   "skill": "crafting",
+   "components": [
+    {
+     "name": "Кости животных",
+     "quantity": 9
+    },
+    {
+     "name": "Масло",
+     "quantity": 3
+    },
+    {
+     "name": "Тёмное железо",
+     "quantity": 5
+    },
+    {
+     "name": "Тёмная сталь",
+     "quantity": 8
+    },
+    {
+     "name": "Укреплённое дерево",
+     "quantity": 30
+    },
+    {
+     "name": "Смола",
+     "quantity": 10
+    },
+    {
+     "name": "Укреплённая кожа",
+     "quantity": 4
+    },
+    {
+     "name": "Огров воск",
+     "quantity": 8
+    },
+    {
+     "name": "Травильная кислота",
+     "quantity": 4
+    },
+    {
+     "name": "Нитки",
+     "quantity": 18
+    },
+    {
+     "name": "Воск",
+     "quantity": 10
+    }
+   ],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Скорпио",
+    "type": "weapon",
+    "quantity": 1
+   },
+   "surcharge": 1875,
+   "cost": 3750,
+   "needsForge": true,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "9"
+   }
+  },
+  "folder": [
+   "Чертежи",
+   "Оружие",
+   "Мастер"
+  ],
+  "_id": "ayaNyLs6Ntr3hSpf"
+ },
+ {
+  "name": "Чертёж: Стандартный болт скорпио",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprints-teal.webp",
+  "system": {
+   "description": "<p>Компоненты: перья (×6), укреплённое дерево (×6), железо (×2), смола (×2), нитки (×1).</p>",
+   "kind": "blueprint",
+   "category": "ammo",
+   "level": "journeyman",
+   "dc": 16,
+   "time": "3 часа",
+   "skill": "crafting",
+   "components": [
+    {
+     "name": "Перья",
+     "quantity": 6
+    },
+    {
+     "name": "Укреплённое дерево",
+     "quantity": 6
+    },
+    {
+     "name": "Железо",
+     "quantity": 2
+    },
+    {
+     "name": "Смола",
+     "quantity": 2
+    },
+    {
+     "name": "Нитки",
+     "quantity": 1
+    }
+   ],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Стандартный болт скорпио",
+    "type": "gear",
+    "quantity": 5
+   },
+   "surcharge": 187,
+   "cost": 375,
+   "needsForge": true,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "9"
+   }
+  },
+  "folder": [
+   "Чертежи",
+   "Боеприпасы",
+   "Подмастерье"
+  ],
+  "_id": "3DZMRI4P4V8kLMg3"
+ },
+ {
+  "name": "Чертёж: Разрушающий болт скорпио",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprints-teal.webp",
+  "system": {
+   "description": "<p>Компоненты: тёмное железо (×2), перья (×4), укреплённое дерево (×7), огров воск (×4), нитки (×1).</p>",
+   "kind": "blueprint",
+   "category": "ammo",
+   "level": "journeyman",
+   "dc": 17,
+   "time": "3 часа",
+   "skill": "crafting",
+   "components": [
+    {
+     "name": "Тёмное железо",
+     "quantity": 2
+    },
+    {
+     "name": "Перья",
+     "quantity": 4
+    },
+    {
+     "name": "Укреплённое дерево",
+     "quantity": 7
+    },
+    {
+     "name": "Огров воск",
+     "quantity": 4
+    },
+    {
+     "name": "Нитки",
+     "quantity": 1
+    }
+   ],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Разрушающий болт скорпио",
+    "type": "gear",
+    "quantity": 5
+   },
+   "surcharge": 275,
+   "cost": 550,
+   "needsForge": true,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "9"
+   }
+  },
+  "folder": [
+   "Чертежи",
+   "Боеприпасы",
+   "Подмастерье"
+  ],
+  "_id": "KybjFlkM3rkqOBaL"
+ },
+ {
+  "name": "Чертёж: Бронебойный болт скорпио",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprints-teal.webp",
+  "system": {
+   "description": "<p>Компоненты: уголь (×1), перья (×6), сталь (×2), речная глина (×4), нитки (×2), укреплённое дерево (×6), точильный порошок (×1).</p>",
+   "kind": "blueprint",
+   "category": "ammo",
+   "level": "journeyman",
+   "dc": 17,
+   "time": "3 часа",
+   "skill": "crafting",
+   "components": [
+    {
+     "name": "Уголь",
+     "quantity": 1
+    },
+    {
+     "name": "Перья",
+     "quantity": 6
+    },
+    {
+     "name": "Сталь",
+     "quantity": 2
+    },
+    {
+     "name": "Речная глина",
+     "quantity": 4
+    },
+    {
+     "name": "Нитки",
+     "quantity": 2
+    },
+    {
+     "name": "Укреплённое дерево",
+     "quantity": 6
+    },
+    {
+     "name": "Точильный порошок",
+     "quantity": 1
+    }
+   ],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Бронебойный болт скорпио",
+    "type": "gear",
+    "quantity": 5
+   },
+   "surcharge": 275,
+   "cost": 550,
+   "needsForge": true,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "9"
+   }
+  },
+  "folder": [
+   "Чертежи",
+   "Боеприпасы",
+   "Подмастерье"
+  ],
+  "_id": "TM5pbkbZkbwTTQ1b"
+ },
+ {
+  "name": "Чертёж: Утяжелённая сеть",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-axe.webp",
+  "system": {
+   "description": "<p>Компоненты: железо (×1), смола (×1), нитки (×20), воск (×1).</p>",
+   "kind": "blueprint",
+   "category": "weapons",
+   "level": "master",
+   "dc": 13,
+   "time": "3 часа",
+   "skill": "crafting",
+   "components": [
+    {
+     "name": "Железо",
+     "quantity": 1
+    },
+    {
+     "name": "Смола",
+     "quantity": 1
+    },
+    {
+     "name": "Нитки",
+     "quantity": 20
+    },
+    {
+     "name": "Воск",
+     "quantity": 1
+    }
+   ],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Утяжелённая сеть",
+    "type": "weapon",
+    "quantity": 1
+   },
+   "surcharge": 94,
+   "cost": 188,
+   "needsForge": true,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "9"
+   }
+  },
+  "folder": [
+   "Чертежи",
+   "Оружие",
+   "Мастер"
+  ],
+  "_id": "b1NgyWK69mx3GSwS"
+ },
+ {
+  "name": "Чертёж: Шприц полевого врача",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-axe.webp",
+  "system": {
+   "description": "<p>Компоненты: масло из дрейка (×2), стекло (×1), укреплённое дерево (×1), масло (×1), смола (×2), точильный порошок (×3), сталь (×1).</p>",
+   "kind": "blueprint",
+   "category": "weapons",
+   "level": "journeyman",
+   "dc": 18,
+   "time": "6 часов",
+   "skill": "crafting",
+   "components": [
+    {
+     "name": "Масло из дрейка",
+     "quantity": 2
+    },
+    {
+     "name": "Стекло",
+     "quantity": 1
+    },
+    {
+     "name": "Укреплённое дерево",
+     "quantity": 1
+    },
+    {
+     "name": "Масло",
+     "quantity": 1
+    },
+    {
+     "name": "Смола",
+     "quantity": 2
+    },
+    {
+     "name": "Точильный порошок",
+     "quantity": 3
+    },
+    {
+     "name": "Сталь",
+     "quantity": 1
+    }
+   ],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Шприц полевого врача",
+    "type": "weapon",
+    "quantity": 1
+   },
+   "surcharge": 262,
+   "cost": 525,
+   "needsForge": true,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "9"
+   }
+  },
+  "folder": [
+   "Чертежи",
+   "Оружие",
+   "Подмастерье"
+  ],
+  "_id": "dWom0RauDmgxVK19"
+ },
+ {
+  "name": "Чертёж: Щит из чешуи виверны",
+  "type": "recipe",
+  "img": "icons/sundries/documents/blueprint-helmet.webp",
+  "system": {
+   "description": "<p>Компоненты: тёмное железо (×1), смола (×3), дубильные травы (×3), нитки (×2), укреплённое дерево (×5), укреплённая кожа (×1), кожа драконида (×3).</p>",
+   "kind": "blueprint",
+   "category": "armor",
+   "level": "master",
+   "dc": 22,
+   "time": "5 часов",
+   "skill": "crafting",
+   "components": [
+    {
+     "name": "Тёмное железо",
+     "quantity": 1
+    },
+    {
+     "name": "Смола",
+     "quantity": 3
+    },
+    {
+     "name": "Дубильные травы",
+     "quantity": 3
+    },
+    {
+     "name": "Нитки",
+     "quantity": 2
+    },
+    {
+     "name": "Укреплённое дерево",
+     "quantity": 5
+    },
+    {
+     "name": "Укреплённая кожа",
+     "quantity": 1
+    },
+    {
+     "name": "Кожа драконида",
+     "quantity": 3
+    }
+   ],
+   "substances": {
+    "vitriol": 0,
+    "rebis": 0,
+    "aether": 0,
+    "quebrith": 0,
+    "hydragenum": 0,
+    "vermilion": 0,
+    "sol": 0,
+    "caelum": 0,
+    "fulgur": 0
+   },
+   "result": {
+    "name": "Щит из чешуи виверны",
+    "type": "armor",
+    "quantity": 1
+   },
+   "surcharge": 375,
+   "cost": 750,
+   "needsForge": true,
+   "memorized": false,
+   "quantity": 1,
+   "weight": 0,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "9"
+   }
+  },
+  "folder": [
+   "Чертежи",
+   "Броня",
+   "Мастер"
+  ],
+  "_id": "87F4oesecOf2ppkZ"
  }
 ]

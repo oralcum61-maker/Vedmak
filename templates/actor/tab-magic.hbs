@@ -53,6 +53,51 @@
     {{/if}}
   </div>
 
+  {{!-- «Том Хаоса»: Лей-линии, Магический дар и Тёмные искусства (Гоэтия / Некромантия) --}}
+  {{#if isCharacter}}
+  <div class="vd-panel vd-tc-bar">
+    <div class="vd-tc-slot{{#if magic.chaos.ley}} is-on{{/if}}"{{#if magic.chaos.ley}} style="--tc-accent: {{magic.chaos.ley.color}}"{{/if}}>
+      <span class="cap">Лей-линия</span>
+      {{#if magic.chaos.ley}}
+      <span class="vd-tc-val" data-tooltip="{{magic.chaos.ley.bonus}}"><span class="vd-tc-sigil sm" style="--tc-accent:{{magic.chaos.ley.color}}"><img src="{{magic.chaos.ley.glyph}}" alt=""></span><b>{{magic.chaos.ley.label}}</b></span>
+      {{else}}<span class="dim">нет связи{{#if magic.chaos.drain}} · откат −{{magic.chaos.drain}} Эн.{{/if}}</span>{{/if}}
+      {{#if editable}}
+      <span class="vd-tc-acts">
+        <button type="button" class="go-btn steel" data-action="chaosLeyLine">{{#if magic.chaos.ley}}Сменить{{else}}Подключить{{/if}}</button>
+        {{#if magic.chaos.ley}}<button type="button" class="go-btn steel" data-action="chaosLeyDisconnect">Убрать</button>{{/if}}
+      </span>
+      {{/if}}
+    </div>
+
+    <div class="vd-tc-slot{{#if magic.chaos.gift}} is-on{{/if}}" style="--tc-accent: #8676b0">
+      <span class="cap">Магический дар</span>
+      {{#if magic.chaos.gift}}
+      <span class="vd-tc-val" data-tooltip="{{magic.chaos.gift.effect}} Побочный: {{magic.chaos.gift.sideEffect}}"><b>{{magic.chaos.gift.name}}</b> <span class="dim">· {{magic.chaos.gift.sta}} Вын</span></span>
+      {{else}}<span class="dim">{{#if magic.chaos.giftEligible}}доступен (Энергия 2){{else}}нет дара{{/if}}</span>{{/if}}
+      {{#if editable}}
+      <span class="vd-tc-acts">
+        {{#if magic.chaos.gift}}<button type="button" class="go-btn arcane" data-action="chaosGiftUse">Применить</button>{{/if}}
+        <button type="button" class="go-btn steel" data-action="chaosGift">{{#if magic.chaos.gift}}Дар{{else}}Выбрать{{/if}}</button>
+      </span>
+      {{/if}}
+    </div>
+
+    <div class="vd-tc-slot{{#if magic.chaos.darkCount}} is-on{{/if}}" style="--tc-accent: #b8432c">
+      <span class="cap">Тёмные искусства</span>
+      <span class="vd-tc-val">
+        {{#if magic.chaos.darkCount}}
+        <b>{{#if magic.chaos.pacts.length}}Пакты: {{magic.chaos.pacts.length}}{{/if}}{{#if magic.chaos.necroGateway}} · Врата{{/if}}{{#if magic.chaos.lucifuge}} · Люцифуг{{/if}}</b>
+        {{else}}<span class="dim">Гоэтия и Некромантия</span>{{/if}}
+      </span>
+      {{#if editable}}
+      <span class="vd-tc-acts">
+        <button type="button" class="go-btn steel" data-action="chaosGoetia"><i class="fa-solid fa-skull"></i> Открыть</button>
+      </span>
+      {{/if}}
+    </div>
+  </div>
+  {{/if}}
+
   {{#if magic.maintained.length}}
   <div class="vd-panel maintained">
     <div class="group-head"><span class="bronze-tag">Поддерживается</span><span class="rule"></span></div>

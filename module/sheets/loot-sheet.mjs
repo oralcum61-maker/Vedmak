@@ -1,9 +1,15 @@
-// Лист хранилища — сундук, сумка, повозка, склад, лавка (актёр «loot», PLAN 4.115): вещи одним списком по группам,
-// вес и вместимость, деньги, описание. Наблюдатель берёт вещи и деньги (лавка — продаёт), владелец правит.
+// Лист хранилища — сундук, сумка, повозка, склад, умная лавка (актёр «loot», PLAN 4.115, 4.289):
+// вещи одним списком по группам, вес и вместимость, деньги, автонаполнение лавки, продажа с торгом и заказы мастеру.
 
-import { STORAGE_KINDS } from "../data/actor/loot.mjs";
-import { STORAGE_GROUPS, takeFromStorage, takeStorageMoney, putIntoStorage, priceFor, unitPrice, STACKABLE,
-  crownsLabel } from "../character/storage.mjs";
+import { STORAGE_KINDS, SHOP_PROFILES, SETTLEMENT_SIZES } from "../data/actor/loot.mjs";
+import {
+  STORAGE_GROUPS, takeFromStorage, takeStorageMoney, putIntoStorage, priceFor, unitPrice,
+  effectiveMarkup, effectiveBuyback, STACKABLE, crownsLabel
+} from "../character/storage.mjs";
+import {
+  stockShop, openSellDialog, openRepairOrderDialog, openCraftOrderDialog, claimShopOrder, cancelShopOrder
+} from "../character/shop.mjs";
+import { factions, factionShopModifiers } from "../campaign/contracts.mjs";
 import { currencies, formatRate } from "../config/money.mjs";
 import { compareRu } from "../util.mjs";
 import { markLockedActions, guardLockedActions } from "./view-only.mjs";
@@ -12,8 +18,11 @@ const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
 const TextEditor = foundry.applications.ux.TextEditor.implementation;
 
-/** Действия, доступные тому, кто хранилище только видит (Наблюдатель): взять, купить, посмотреть вещь. */
-const VIEW_ACTIONS = new Set(["take", "takeMoney", "itemEdit", "itemPost"]);
+/** Действия, доступные тому, кто хранилище только видит (Наблюдатель): купить, продать, заказать/забрать, посмотреть. */
+const VIEW_ACTIONS = new Set([
+  "take", "takeMoney", "itemEdit", "itemPost",
+  "sellItem", "orderRepair", "orderCraft", "claimOrder"
+]);
 
 const kg = n => `${formatRate(n)} кг`;
 
@@ -21,7 +30,7 @@ export class LootSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   static DEFAULT_OPTIONS = {
     classes: ["vedmak", "sheet", "actor", "storage"],
-    position: { width: 600, height: 720 },
+    position: { width: 640, height: 740 },
     window: { resizable: true },
     form: { submitOnChange: true, closeOnSubmit: false },
     actions: {
@@ -29,7 +38,13 @@ export class LootSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       takeMoney: LootSheet.#onTakeMoney,
       itemEdit: LootSheet.#onItemEdit,
       itemDelete: LootSheet.#onItemDelete,
-      itemPost: LootSheet.#onItemPost
+      itemPost: LootSheet.#onItemPost,
+      stockShop: LootSheet.#onStockShop,
+      sellItem: LootSheet.#onSellItem,
+      orderRepair: LootSheet.#onOrderRepair,
+      orderCraft: LootSheet.#onOrderCraft,
+      claimOrder: LootSheet.#onClaimOrder,
+      cancelOrder: LootSheet.#onCancelOrder
     }
   };
 
@@ -78,10 +93,37 @@ export class LootSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const load = system.load ?? { weight: 0, value: 0, over: false };
     const money = currencies().map(c => ({ key: c.key, label: c.label, abbr: c.abbr, value: system.money?.[c.key] ?? 0 }));
     const hasMoney = money.some(m => m.value > 0);
+
+    // Данные умной лавки: профиль, поселение, фракция, активные заказы мастеру
+    const facMod = shop ? factionShopModifiers(system.factionId) : null;
+    const now = game.time?.worldTime ?? 0;
+    const orders = shop ? (system.orders ?? []).filter(o => o.status === "pending").map(o => {
+      const leftSec = Math.max(0, (o.readyAt ?? 0) - now);
+      const ready = leftSec <= 0;
+      const leftHours = Math.ceil(leftSec / 3600);
+      const leftLabel = ready
+        ? "Готово к выдаче!"
+        : leftHours >= 24 ? `осталось ~${Math.ceil(leftHours / 24)} дн.` : `осталось ~${leftHours} ч.`;
+      return {
+        ...o,
+        ready,
+        leftLabel,
+        canClaim: ready || game.user.isGM,
+        kindIcon: o.kind === "repair" ? "fa-solid fa-wrench" : "fa-solid fa-hammer"
+      };
+    }) : [];
+
     Object.assign(context, {
-      actor, system, systemFields: system.schema.fields, editable, limited, canTake, shop,
+      actor, system, systemFields: system.schema.fields, editable, limited, canTake, shop, gm: game.user.isGM,
       kind: { ...kind, key: system.kind },
       kinds: Object.entries(STORAGE_KINDS).map(([key, k]) => ({ key, label: k.label, selected: key === system.kind })),
+      shopProfiles: Object.entries(SHOP_PROFILES).map(([key, p]) => ({ key, label: p.label, selected: key === (system.shopProfile ?? "") })),
+      settlementSizes: Object.entries(SETTLEMENT_SIZES).map(([key, p]) => ({ key, label: p.label, selected: key === (system.settlementSize ?? "town") })),
+      factionOptions: factions().map(f => ({ id: f.id, name: f.name, selected: f.id === (system.factionId ?? "") })),
+      effMarkup: shop ? effectiveMarkup(actor) : 100,
+      effBuyback: shop ? effectiveBuyback(actor) : 50,
+      factionHint: facMod?.faction ? `${facMod.faction.name}: ${facMod.info.label} (${facMod.info.socialHint})` : "",
+      orders,
       groups, empty: !groups.length,
       load: {
         weight: kg(load.weight), capacity: system.capacity ? kg(system.capacity) : "", over: load.over,
@@ -106,19 +148,21 @@ export class LootSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     guardLockedActions(this, VIEW_ACTIONS);
   }
 
-  /** Положить свою вещь может и тот, кто хранилище только видит: перенос делает ведущий. */
+  /** Положить / продать свою вещь может и тот, кто хранилище только видит: перенос делает ведущий. */
   _canDragDrop() {
     return !this.limitedView;
   }
 
   /**
-   * Своя вещь с листа персонажа — переносится (character/storage.mjs); из компендиума или списка предметов —
-   * копия, одинаковое складывается; внутри хранилища — сортировка.
+   * Своя вещь с листа персонажа: в обычное хранилище — переносится, в лавку — продаётся (`sellToShop`).
+   * Из компендиума или списка предметов — копия, одинаковое складывается.
    */
   async _onDropItem(event, item) {
     const actor = this.actor;
     if (item.parent === actor) return actor.isOwner ? super._onDropItem(event, item) : null;
-    if (item.parent?.documentName === "Actor") return putIntoStorage(actor, item);
+    if (item.parent?.documentName === "Actor") {
+      return putIntoStorage(actor, item, { asGift: game.user.isGM && event.shiftKey });
+    }
     if (!actor.isOwner) return null;
     if (STACKABLE.includes(item.type)) {
       const same = actor.items.find(i => i.type === item.type && i.name === item.name);
@@ -133,13 +177,39 @@ export class LootSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   static async #onTake(event, target) {
     const item = LootSheet.#itemFrom.call(this, target);
-    // Shift — всё сразу, без вопроса «сколько» (в лавке — одну)
+    // Shift — всё сразу без окна (в лавке — одну без торга)
     const qty = event.shiftKey ? (this.actor.system.kind === "shop" ? 1 : (item?.system.quantity ?? 1)) : null;
-    if (item) await takeFromStorage(this.actor, item, { qty });
+    if (item) await takeFromStorage(this.actor, item, { qty, haggle: false });
   }
 
   static async #onTakeMoney() {
     await takeStorageMoney(this.actor);
+  }
+
+  static async #onStockShop(event) {
+    await stockShop(this.actor, { replace: !event.shiftKey });
+  }
+
+  static async #onSellItem() {
+    await openSellDialog(this.actor);
+  }
+
+  static async #onOrderRepair() {
+    await openRepairOrderDialog(this.actor);
+  }
+
+  static async #onOrderCraft() {
+    await openCraftOrderDialog(this.actor);
+  }
+
+  static async #onClaimOrder(event, target) {
+    const id = target.closest("[data-order-id]")?.dataset.orderId;
+    if (id) await claimShopOrder(this.actor, id);
+  }
+
+  static async #onCancelOrder(event, target) {
+    const id = target.closest("[data-order-id]")?.dataset.orderId;
+    if (id) await cancelShopOrder(this.actor, id);
   }
 
   static #onItemEdit(event, target) {

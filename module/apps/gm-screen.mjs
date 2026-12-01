@@ -218,6 +218,7 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
   static #onLaunch(event, target) {
     const v = game.vedmak;
     ({ council: () => v.council.open(), check: () => v.worldCheck.askWorldCheck(), tavern: () => v.tavern.open(),
+      contracts: () => v.contracts.open(),
       investigation: () => v.investigation.open(), nexus: () => v.nexus?.open?.(), calendar: () => v.calendar.open() })[target.dataset.app]?.();
   }
 

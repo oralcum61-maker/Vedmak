@@ -13,10 +13,11 @@
 .gs-head::before { content: ""; position: absolute; inset: 5px 5px 8px; border: 1px dashed rgba(214, 190, 150, .24); border-radius: 4px; pointer-events: none; }
 .gs-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: linear-gradient(180deg, #070708, rgba(255, 240, 215, .09)); pointer-events: none; }
 .gs-head > * { position: relative; z-index: 1; }
-.gs-head-t { flex: 1; min-width: 0; }
-.gs-head h2 { margin: 0; padding: 0; border: 0; font: 400 24px/1.1 var(--vd-font-head); color: #f1ece0; text-shadow: 0 1px 0 #000, 0 2px 3px rgba(0, 0, 0, .8); }
-.gs-head .gs-sub { margin-top: 4px; }
-.gs-launch { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; flex: none; }
+.gs-head-t { flex: 1; min-width: 155px; }
+.gs-head h2 { margin: 0; padding: 0; border: 0; font: 400 22px/1.1 var(--vd-font-head); color: #f1ece0; text-shadow: 0 1px 0 #000, 0 2px 3px rgba(0, 0, 0, .8); white-space: nowrap; }
+.gs-head .gs-sub { margin-top: 4px; white-space: nowrap; }
+.gs-launch { display: flex; align-items: center; flex-wrap: nowrap; gap: 4px; flex: none; }
+.gs-launch > button:not(.gs-check-btn) { padding: 0 9px; font-size: 10.5px; letter-spacing: .1em; }
 .gs-launch .gs-check-btn { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 3px;
   background: rgba(0, 0, 0, .38); box-shadow: inset 0 1px 0 rgba(255, 245, 225, .1), 0 0 0 1px #060708; color: #cfc8b8; }
 .gs-launch .gs-check-btn:hover { color: #f6e3a6; background: rgba(255, 245, 225, .08); }

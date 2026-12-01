@@ -1,0 +1,237 @@
+// Генератор заведений по официальному дополнению «Покидая Дорогу» (Generator_Tavern-1.pdf):
+// тип заведения (1d6), размер, доступные комнаты и расценки, 6 услуг с проверкой 1d10 против СЛ,
+// особенность Континента (2 × 1d10), вывеска, причуда (2d6) и интересный посетитель (2d6).
+
+import { esc, postCard } from "../util.mjs";
+
+export const INN_TYPES = {
+  auto:    { label: "Случайно (1d6)" },
+  brothel: { label: "Бордель",        single: "2d6", double: "",    dorm: "",    common: false, desc: "Заведение плотских утех под началом хозяйки или хозяина." },
+  club:    { label: "Закрытый клуб",  single: "1d6", double: "1d6", dorm: "",    common: false, desc: "Частное или получастное заведение: вход по паролю, значку или рекомендации." },
+  inn:     { label: "Постоялый двор", single: "2d6", double: "2d6", dorm: "2d6", common: true,  desc: "Придорожная или окраинная гостиница, нередко укреплённая от разбойников и чудовищ." },
+  hostel:  { label: "Ночлежка",       single: "1d6", double: "1d6", dorm: "1d6", common: false, desc: "Скромное городское пристанище: берут недорого и лишних вопросов не задают." },
+  tavern:  { label: "Таверна",        single: "1d6", double: "",    dorm: "",    common: true,  desc: "Шумное питейное заведение с горячей похлёбкой, выпивкой и игрой за столами." }
+};
+
+export const INN_SIZES = {
+  small:  { label: "Малое (−2 комн.)", mod: -2 },
+  medium: { label: "Среднее",          mod: 0 },
+  large:  { label: "Большое (+1d6)",   mod: "1d6" }
+};
+
+// Таблица СЛ услуг (стр. 3): 1d10 должен превзойти СЛ (или сравняться — по правилу проверок системы >= СЛ; в книге «превосходит СЛ», оставляем > dc, 0 = недоступно)
+const SERVICE_DCS = {
+  brothel: { bath: 5, smith: 0, fence: 6, gambling: 4, booths: 4, stable: 6 },
+  club:    { bath: 5, smith: 0, fence: 7, gambling: 3, booths: 3, stable: 5 },
+  inn:     { bath: 7, smith: 6, fence: 9, gambling: 4, booths: 7, stable: 2 },
+  hostel:  { bath: 0, smith: 0, fence: 7, gambling: 6, booths: 6, stable: 8 },
+  tavern:  { bath: 0, smith: 0, fence: 0, gambling: 2, booths: 0, stable: 5 }
+};
+
+export const INN_SERVICES = [
+  { key: "bath",     label: "Ванна / баня",     basePrice: "8–16 кр." },
+  { key: "smith",    label: "Кузнец",           basePrice: "32 кр. + ремонт" },
+  { key: "fence",    label: "Скупщик краденого", basePrice: "⅓ цены добычи" },
+  { key: "gambling", label: "Азартные игры",    basePrice: "ставки за столом" },
+  { key: "booths",   label: "Частные кабинки",  basePrice: "3 кр." },
+  { key: "stable",   label: "Конюшня",          basePrice: "2 кр./ночь" }
+];
+
+const FEATURE_TRAITS = [
+  null,
+  { label: "Дешёвое",        mult: 0.5, note: "вдвое дешевле обычного" },
+  { label: "Дорогое",        mult: 2.0, note: "вдвое дороже обычного" },
+  { label: "Огромное",       mult: 1.0, note: "просторные залы и пристройки" },
+  { label: "Тесное",         mult: 1.0, note: "низкие своды, плечом к плечу" },
+  { label: "Сомнительное",   mult: 0.8, note: "косые взгляды и тёмные углы" },
+  { label: "Роскошное",      mult: 1.5, note: "ковры, серебро и вышколенная прислуга" },
+  { label: "Тёплое и уютное", mult: 1.0, note: "жаркий очаг и сухие лавки" },
+  { label: "Холодное и сырое", mult: 0.9, note: "сквозняки из всех щелей" },
+  { label: "Переоценённое",  mult: 2.0, note: "дерут вдвое, а качество грошовое" },
+  { label: "Старинное",      mult: 1.0, note: "стоит здесь со времён первых королей" }
+];
+
+const FEATURE_SUBJECTS = [
+  null, "местное пиво", "крепкий спирт", "винный погреб", "стряпня и жаркое",
+  "баня и купели", "гостевые покои", "колоритный хозяин", "суровый вышибала",
+  "резная мебель и убранство", "тайное дно (подполье)"
+];
+
+const QUIRKS_2D6 = {
+  2:  "Во дворе или зале стоит малый Камень Силы, рождающий мимолётные иллюзии и сполохи.",
+  3:  "Под столами или на привязи живёт диковинный питомец — приручённый зверь или мелкое чудовище.",
+  4:  "Заведением владеют нелюди из Старших Народов (краснолюды, эльфы, гномы или низушки).",
+  5:  "Над входом скрипит особенно скабрёзная и запоминающаяся расписная вывеска.",
+  6:  "В углу надрывается бездарный штатный трубадур, от которого вянут уши.",
+  7:  "Раз в месяц (в полнолуние) устраивается пьяный праздник — выпивка без счёта за малую плату.",
+  8:  "Здесь ежегодно проводят окружной турнир по гвинту с призовым кошельком.",
+  9:  "Въевшийся странный запах (трав, серы, рыбы или дыма), который ничем не выветрить.",
+  10: "На каждом столе стоит медный колокольчик для вызова прислуги.",
+  11: "Стены увешаны диковинными диковинами, старым оружием и дорожными трофеями.",
+  12: "Под балками или у стойки выставлено странное чучело редкого зверя или чудовища."
+};
+
+const VISITORS_2D6 = {
+  2:  "Странствующий вран или боболак, не говорящий ни на Всеобщем, ни на Старшей Речи.",
+  3:  "Другой ведьмак на Пути — хмуро сушит плащ у очага и присматривается к заказам.",
+  4:  "Заморский купец из Офира, Ковира или Зеррикании с вооружённой охраной.",
+  5:  "Разыскиваемый беглец, жадно допивающий последнюю кружку перед облавой стражи.",
+  6:  "Местный обедневший дворянин со свитой оборванных прихлебателей.",
+  7:  "Шайка уличных сорванцов, высматривающих чей бы кошелёк срезать.",
+  8:  "Встревоженный кмет, разыскивающий сбежавшую призовую свинью.",
+  9:  "Разъярённый кабан, ворвавшийся с улицы и крушащий лавки со столами.",
+  10: "Странствующий бард в поисках громкой истории для новой баллады.",
+  11: "Чародей, только что шагнувший из портала в дорожной пыли дальних земель.",
+  12: "Разумное чудовище под личиной гостя — суккуб, допплер или принаряженный тролль."
+};
+
+const NAME_PATTERNS = [
+  ["Поющий", "Сломанный", "Ржавый", "Золотой", "Серебряный", "Червленый", "Весёлый", "Усталый", "Пьяный", "Хитрый", "Старый", "Северный", "Южный"],
+  ["меч", "кубок", "василиск", "кабан", "селезень", "форель", "единорог", "грифон", "барабан", "фонарь", "перекрёсток", "кошель", "петух"]
+];
+const NAME_PLACES = [
+  "У моста", "На семи ветрах", "Под дубом", "У старой мельницы", "Лисья нора",
+  "Медвежий угол", "Королевский тракт", "Последний грош", "Три ворона", "Семь кошек"
+];
+
+function pick(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+async function rollFormula(formula) {
+  const r = await new Roll(formula).evaluate();
+  return r.total;
+}
+
+/** Сгенерировать заведение по правилам «Покидая Дорогу». */
+export async function generateEstablishment({ typeKey = "auto", sizeKey = "medium", bigCity = false } = {}) {
+  let resolvedType = typeKey;
+  if (!INN_TYPES[resolvedType] || resolvedType === "auto") {
+    const d6 = await rollFormula("1d6");
+    resolvedType = d6 === 1 ? "brothel" : d6 === 2 ? "club" : d6 <= 4 ? "inn" : d6 === 5 ? "hostel" : "tavern";
+  }
+  const tCfg = INN_TYPES[resolvedType];
+  const sCfg = INN_SIZES[sizeKey] ?? INN_SIZES.medium;
+
+  const calcRooms = async formula => {
+    if (!formula) return 0;
+    let n = await rollFormula(formula);
+    if (sCfg.mod === "1d6") n += await rollFormula("1d6");
+    else if (typeof sCfg.mod === "number" && sCfg.mod !== 0) n = Math.max(1, n + sCfg.mod);
+    return n;
+  };
+
+  const single = await calcRooms(tCfg.single);
+  const double = await calcRooms(tCfg.double);
+  const dorm = await calcRooms(tCfg.dorm);
+  const commonBeds = tCfg.common ? await rollFormula("2d6") : 0;
+
+  const fRoll1 = await rollFormula("1d10");
+  const fRoll2 = await rollFormula("1d10");
+  const trait = FEATURE_TRAITS[fRoll1] ?? FEATURE_TRAITS[1];
+  const subject = FEATURE_SUBJECTS[fRoll2] ?? FEATURE_SUBJECTS[1];
+
+  const cityExtra = bigCity ? await rollFormula("2d6") : 0;
+  const price = base => Math.max(1, Math.round((base + cityExtra) * trait.mult));
+
+  const rooms = [];
+  if (single > 0) rooms.push({ label: "Одноместные комнаты", count: single, price: `${price(40)} кр./ночь` });
+  if (double > 0) rooms.push({ label: "Двухместные комнаты", count: double, price: `${price(25)} кр./ночь` });
+  if (dorm > 0) rooms.push({ label: "Общие спальни (по 4 места)", count: dorm, price: `${price(8)} кр./койка` });
+  if (commonBeds > 0) rooms.push({ label: "Общий зал (после закрытия)", count: `${commonBeds} мест`, price: `${price(3)} кр./ночь` });
+
+  const dcs = SERVICE_DCS[resolvedType] ?? SERVICE_DCS.tavern;
+  const services = [];
+  for (const srv of INN_SERVICES) {
+    const dc = dcs[srv.key] ?? 0;
+    if (!dc) {
+      services.push({ ...srv, dc: 0, roll: null, ok: false });
+      continue;
+    }
+    const r = await rollFormula("1d10");
+    services.push({ ...srv, dc, roll: r, ok: r > dc });
+  }
+
+  const qRoll = await rollFormula("2d6");
+  const vRoll = await rollFormula("2d6");
+
+  const name = Math.random() < 0.3
+    ? `«${pick(NAME_PLACES)}»`
+    : `«${pick(NAME_PATTERNS[0])} ${pick(NAME_PATTERNS[1])}»`;
+
+  return {
+    name,
+    typeKey: resolvedType,
+    typeLabel: tCfg.label,
+    typeDesc: tCfg.desc,
+    sizeKey,
+    sizeLabel: sCfg.label,
+    bigCity: !!bigCity,
+    feature: `${trait.label} заведение — славится: ${subject} (${trait.note})`,
+    rooms,
+    services,
+    availableServices: services.filter(s => s.ok),
+    quirkRoll: qRoll,
+    quirk: QUIRKS_2D6[qRoll] ?? "",
+    visitorRoll: vRoll,
+    visitor: VISITORS_2D6[vRoll] ?? "",
+    notes: ""
+  };
+}
+
+/** Опубликовать сгенерированное заведение карточкой в чат. */
+export async function postEstablishmentToChat(inn) {
+  if (!inn) return;
+  const roomsHtml = inn.rooms.length
+    ? inn.rooms.map(r => `${esc(r.label)}: ${esc(String(r.count))} (${esc(r.price)})`).join(" · ")
+    : "Ночлега нет";
+  const srvHtml = inn.availableServices.length
+    ? inn.availableServices.map(s => `${esc(s.label)} (${esc(s.basePrice)})`).join(", ")
+    : "Только выпивка и простой стол";
+  const lines = [
+    `${inn.typeDesc}`,
+    `Особенность: ${inn.feature}.`,
+    `Ночлег: ${roomsHtml}.`,
+    `Услуги: ${srvHtml}.`,
+    inn.quirk ? `Причуда: ${inn.quirk}` : "",
+    inn.visitor ? `За дверью: ${inn.visitor}` : "",
+    inn.notes ? `Заметка: ${inn.notes}` : ""
+  ].filter(Boolean);
+  return postCard({
+    template: "systems/vedmak/templates/chat/alchemy.hbs",
+    data: {
+      title: inn.name,
+      subtitle: `${inn.typeLabel} · ${inn.sizeLabel}${inn.bigCity ? " · крупный город" : ""}`,
+      lines,
+      buttons: []
+    }
+  });
+}
+
+/** Сохранить заведение отдельной записью журнала в папку «Заведения». */
+export async function saveEstablishmentJournal(inn) {
+  if (!inn || !game.user?.isGM) return null;
+  const folder = game.folders.find(f => f.type === "JournalEntry" && f.name === "Заведения")
+    ?? await Folder.create({ name: "Заведения", type: "JournalEntry", color: "#5c4328" });
+  const roomsRows = inn.rooms.map(r => `<li><b>${esc(r.label)}:</b> ${esc(String(r.count))} — ${esc(r.price)}</li>`).join("");
+  const srvRows = inn.availableServices.map(s => `<li><b>${esc(s.label)}</b> — ${esc(s.basePrice)}</li>`).join("");
+  const content = `
+    <p><em>${esc(inn.typeLabel)} (${esc(inn.sizeLabel)}${inn.bigCity ? ", крупный город" : ""})</em> — ${esc(inn.typeDesc)}</p>
+    <h3>Особенность и атмосфера</h3>
+    <p>${esc(inn.feature)}.</p>
+    ${inn.quirk ? `<p><b>Причуда (${inn.quirkRoll}):</b> ${esc(inn.quirk)}</p>` : ""}
+    ${inn.visitor ? `<p><b>Интересный гость (${inn.visitorRoll}):</b> ${esc(inn.visitor)}</p>` : ""}
+    <h3>Комнаты и ночлег</h3>
+    ${roomsRows ? `<ul>${roomsRows}</ul>` : "<p>Ночлег не предусмотрен.</p>"}
+    <h3>Доступные услуги</h3>
+    ${srvRows ? `<ul>${srvRows}</ul>` : "<p>Дополнительных услуг нет.</p>"}
+    ${inn.notes ? `<h3>Заметки ведущего</h3><p>${esc(inn.notes)}</p>` : ""}
+  `;
+  const doc = await JournalEntry.create({
+    name: inn.name.replace(/^[«"]|[»"]$/g, ""),
+    folder: folder.id,
+    pages: [{ name: inn.name, type: "text", text: { format: 1, content } }]
+  });
+  ui.notifications?.info?.(`Заведение «${doc.name}» сохранено в журнал.`);
+  return doc;
+}

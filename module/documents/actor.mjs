@@ -37,7 +37,16 @@ export class VedmakActor extends Actor {
     if (skill.penalty) parts.push({ label: "Ранения и СД", value: skill.penalty });
     if (skill.base !== Math.max(0, sum)) parts.push({ label: "Ранения (множитель)", value: skill.base - sum });
     parts.push(...statusRollMods(this, "skill", { skill: key }), ...(opts.extraParts ?? []));
-    return this.#check({ title: def.label, subtitle: this.#stateNote(), parts, optional: this.socialParts(key),
+    const optional = [...this.socialParts(key)];
+    const wc = this.system.derived?.wheelchair;
+    if (wc && key === "athletics") {
+      optional.push({ label: `${wc.name}: плавание / лазанье`, value: wc.swimClimbMod, checked: false,
+        hint: "По книге «Ведьмачьи протезы и коляски» проверки плавания и лазанья в коляске идут со штрафом." });
+    }
+    if (this.type === "character" && this.system.raceKey === "halfling" && key === "wilderness") {
+      optional.push({ label: "Сельский труженик: успокоить / приручить животное", value: 2, checked: false });
+    }
+    return this.#check({ title: def.label, subtitle: this.#stateNote(), parts, optional,
       stubborn: stubbornOffer(this, key), ...opts });
   }
 

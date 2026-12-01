@@ -1,0 +1,16 @@
+<div class="vedmak-card ability">
+  <header class="card-head">
+    <span class="card-glyph"><i class="fa-solid fa-book-skull"></i></span>
+    <div class="card-ident">
+      <span class="card-name">Что известно: {{actorName}}</span>
+      {{#if facts}}<span class="card-sub">{{facts}}</span>{{/if}}
+    </div>
+  </header>
+  <div class="card-body">
+    <p class="note">Пройдите проверку своим персонажем — при успехе сведения и уязвимости откроются всей группе.</p>
+  </div>
+  <div class="card-buttons">
+    <button type="button" data-vedmak="rollMonsterLoreCommon">Народные поверья (Образование)</button>
+    <button type="button" data-vedmak="rollMonsterLoreWitcher">Ведьмачьи знания (Монстрология)</button>
+  </div>
+</div>

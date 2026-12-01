@@ -69,6 +69,13 @@
     </label>
     {{/unless}}
 
+    {{#if leyLine}}
+    <p class="hint"><b>Лей-линия ({{leyLine.label}}):</b> {{leyLine.bonus}}</p>
+    {{/if}}
+    {{#if necroGate}}
+    <p class="hint warn"><b>Врата духов:</b> +2 к некромантии, но при 1–3 на d10 срабатывает таблица «Неупокоенные духи».</p>
+    {{/if}}
+
     {{#if glyph}}
     {{!-- Глиф стихии на надетой броне (PLAN 4.179): на выбор СЛ +3 или урон +1d6 --}}
     <div class="dlg-group">

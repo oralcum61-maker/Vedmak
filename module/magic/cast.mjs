@@ -14,6 +14,7 @@ import { parseArea, parseZoneDuration, zonesAvailable, placeZone, createZone, zo
 import { spellAuto, spellAutomation } from "../config/spell-auto.mjs";
 import { buffDuration, buffData, applyBuff, buffLine, allyChoices, allyTarget } from "./buffs.mjs";
 import { spellGlyph } from "../crafting/glyphs.mjs";
+import { activeLeyLine, applyLeyLinePenalty, isNecromancySpell, hasNecroGateway, rollUnrestSpirits } from "./tome-of-chaos.mjs";
 
 /** Сколько Энергии уже израсходовано в текущем раунде боя. */
 export function vigorUsed(actor) {
@@ -101,6 +102,13 @@ export async function castSpell(actor, item, opts = {}) {
   }
   if (!s.isVampire && !d.vigor && actor.type === "character") {
     ui.notifications.warn(`${actor.name}: Энергия 0 — магия недоступна.`);
+    return null;
+  }
+
+  // «Том Хаоса» (стр. 8): подключённый к стихийной Лей-линии маг может творить только заклинания её стихии
+  const ley = activeLeyLine(actor);
+  if (ley?.cfg.restrictElement && s.kind === "spell" && s.element && s.element !== ley.cfg.restrictElement && !opts.ignoreLeyRestriction) {
+    ui.notifications.warn(`${actor.name} подключён к Лей-линии «${ley.cfg.label}» — пока связь активна, можно творить только заклинания этой стихии (отключитесь от Лей-линии на вкладке «Магия»).`);
     return null;
   }
 
@@ -265,7 +273,11 @@ async function castDialog(actor, item, cfg, targets) {
   const maintained = maintainedSpells(actor);
   const skillKey = MAGIC_SKILL[s.kind] ?? "spellCasting";
   const vb = s.isVampire ? vampireBase(actor, s) : null;
-  const base = vb ? vb.value : castBase(actor, skillKey);
+  const ley = activeLeyLine(actor);
+  const necro = isNecromancySpell(item);
+  const necroGate = necro && hasNecroGateway(actor);
+  const leyWaterBonus = ley?.element === "water" && s.element === "water" ? 2 : 0;
+  const base = (vb ? vb.value : castBase(actor, skillKey)) + leyWaterBonus + (necroGate ? 2 : 0);
   const maxCost = variableMax(s);
   const auto = spellAutomation(item);
   const costDots = s.variableCost && maxCost <= 12
@@ -286,6 +298,8 @@ async function castDialog(actor, item, cfg, targets) {
   const shownTargets = allies.length ? targets.filter(t => !allyIds.has(t.tokenUuid) && !allyIds.has(t.actorUuid)) : targets;
   const content = await renderTemplate("systems/vedmak/templates/dialog/cast.hbs", {
     item, s, cfg, targets: shownTargets, allies, glyph,
+    leyLine: ley ? { element: ley.element, label: ley.cfg.label, bonus: ley.cfg.bonus } : null,
+    necroGate,
     head: {
       title: item.name, img: item.img, base, baseHint: vb ? (vb.will ? `Воля + ${vb.name}` : `${vb.name} (уровень навыка роли)`) : `Воля + ${SKILLS[skillKey].label}`,
       subtitle: [CONFIG.VEDMAK.MAGIC_KINDS[s.kind], vb ? CONFIG.VEDMAK.MAGIC_BRANCHES[s.branch] : "", levelLabel(s.kind, s.level),
@@ -465,6 +479,12 @@ export async function performCast(actor, item, cfg, targets) {
     if (skill.base !== Math.max(0, sum)) parts.push({ label: "Ранения (множитель)", value: skill.base - sum });
   }
   if (cfg.placeOfPower) parts.push({ label: "Место силы", value: 2 });
+  // «Том Хаоса»: Лей-линия Воды (+2 к Сотворению воды, стр. 9) и Врата духов (+2 к некромантии, стр. 130)
+  const ley = activeLeyLine(actor);
+  const necro = isNecromancySpell(item);
+  const necroGate = necro && hasNecroGateway(actor);
+  if (ley?.element === "water" && s.element === "water") parts.push({ label: "Лей-линия Воды", value: 2 });
+  if (necroGate) parts.push({ label: "Врата духов (некромантия)", value: 2 });
   parts.push(...statusRollMods(actor, "skill", { skill: skillKey }));
   if (cfg.mod) parts.push({ label: "Модификатор", value: cfg.mod });
 
@@ -511,10 +531,20 @@ export async function performCast(actor, item, cfg, targets) {
     if (fumble.beast && actor.system.beast) await actor.update({ "system.beast.value": Math.min(10, (actor.system.beast.value ?? 0) + fumble.beast) });
     if (fumble.bleed) await actor.toggleStatusEffect("bleeding", { active: true });
   }
-  if ((fumble?.elemental || overload) && s.kind !== "ritual" && s.kind !== "hex" && !vamp) {
+  if ((fumble?.elemental || overload) && s.kind !== "ritual" && s.kind !== "hex" && !vamp && !necro) {
     const eff = ELEMENTAL_FUMBLE[element] ?? ELEMENTAL_FUMBLE.mixed;
     selfLines.push(`Стихийный эффект (${eff.label.toLowerCase()}): ${eff.text}`);
     if (eff.status) await actor.toggleStatusEffect(eff.status, { active: true });
+  }
+  // «Том Хаоса» (стр. 130): провал/перегрузка некромантии (или 1–3 на d10 при «Вратах») → таблица «Неупокоенные духи»
+  if (necro && !vamp && (roll.fumble || overload > 0 || (necroGate && roll.natural <= 3))) {
+    const unrest = await rollUnrestSpirits(actor, s.level, { reason: item.name });
+    if (unrest) selfLines.push(`Неупокоенные духи (d10 = ${unrest.roll}): ${unrest.entries.map(e => e.name).join(", ")}.`);
+  }
+  // «Том Хаоса» (стр. 9): дополнительный откат Лей-линии при провале или перегрузке
+  if (ley && !vamp && (roll.fumble || overload > 0)) {
+    const leyPen = await applyLeyLinePenalty(actor, ley.element);
+    selfLines.push(...leyPen);
   }
   if (fumble?.focusExplodes && focus) selfLines.push(`«${d.focusItem}» взрывается: 1d10 урона всем в радиусе 2 м.`);
   if (fumble?.backfire) {
@@ -590,8 +620,13 @@ export async function performCast(actor, item, cfg, targets) {
     notes.push(`${glyphName}: СЛ заклинания +3 — защищаться против ${roll.total}.`);
   }
 
-  // Урон по целям с учётом ручной правки из окна
+  // Урон по целям с учётом ручной правки из окна и Лей-линии Огня (+2d6, стр. 9)
   let damageFormula = resolveSta(a.damage, cost);
+  const fireLeyActive = ley?.element === "fire" && s.element === "fire";
+  if (damageFormula && fireLeyActive) {
+    damageFormula = `${damageFormula} + 2d6`;
+    notes.push("Лей-линия Огня: +2d6 урона и 100% шанс Горения.");
+  }
   if (damageFormula && glyphPick === "damage") {
     damageFormula = `${damageFormula} + 1d6`;
     notes.push(`${glyphName}: урон +1d6.`);
@@ -605,14 +640,24 @@ export async function performCast(actor, item, cfg, targets) {
   const targeting = targetingFor(s.range);
   const statusesByCost = Object.entries(a.statusesByCost ?? {})
     .map(([c, st]) => [Number(c), st]).sort((x, y) => y[0] - x[0]).find(([c]) => cost >= c)?.[1];
+  const spellStatuses = [
+    ...a.statuses.filter(x => x.status).map(x => ({ status: x.status, chance: resolveChance(x.chance, cost) })),
+    ...(statusesByCost ? [{ status: statusesByCost, chance: 100 }] : [])
+  ];
+  if (fireLeyActive) {
+    let hadBurn = false;
+    for (const st of spellStatuses) {
+      if (st.status === "burning") { st.chance = 100; hadBurn = true; }
+    }
+    if (!hadBurn && damageFormula) spellStatuses.push({ status: "burning", chance: 100 });
+  }
+  const earthLeyDefMod = ley?.element === "earth" && s.element === "earth" ? -4 : 0;
+  if (earthLeyDefMod) notes.push("Лей-линия Земли: защита цели −4 (независимо от вида защиты).");
   const spellData = {
     itemId: item.id, kind: s.kind, element, cost, paid, defense: s.defense,
     defenses: SPELL_DEFENSES[s.defense]?.defenses ?? ["auto"],
     canCrit: a.canCrit, ignoreArmor: a.ignoreArmor, staDamage: resolveSta(a.staDamage, cost),
-    statuses: [
-      ...a.statuses.filter(x => x.status).map(x => ({ status: x.status, chance: resolveChance(x.chance, cost) })),
-      ...(statusesByCost ? [{ status: statusesByCost, chance: 100 }] : [])
-    ],
+    statuses: spellStatuses,
     statusRounds: a.statusRounds,
     regen,
     hex: s.kind === "hex",
@@ -649,6 +694,7 @@ export async function performCast(actor, item, cfg, targets) {
     // Своя часть тела у заклинания («в голову», «в туловище»); «all» — по всему телу (computeDamage)
     fixedLocation: a.location && a.location !== "all" ? a.location : "",
     hitText: "", hitStatus: "", stunSaveMod: null,
+    leyDefenseMod: earthLeyDefMod,
     roll, targets: showTargets ? targets : [],
     spell: spellData,
     notes,

@@ -3237,75 +3237,6 @@
   "_id": "ofDxVAx1VHRDG9L1"
  },
  {
-  "name": "Щит из чешуи виверны",
-  "type": "armor",
-  "img": "icons/equipment/shield/heater-crystal-blue.webp",
-  "system": {
-   "description": "<p>Щит, обитый чешуёй виверны или иного драконида: огонь стекает с него, как вода с гуся.</p>",
-   "quantity": 1,
-   "weight": 2.5,
-   "cost": 500,
-   "availability": "unique",
-   "concealment": "none",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "8"
-   },
-   "weightClass": "medium",
-   "isShield": true,
-   "sp": {
-    "head": {
-     "value": 0,
-     "max": 0
-    },
-    "torso": {
-     "value": 0,
-     "max": 0
-    },
-    "rightArm": {
-     "value": 0,
-     "max": 0
-    },
-    "leftArm": {
-     "value": 0,
-     "max": 0
-    },
-    "rightLeg": {
-     "value": 0,
-     "max": 0
-    },
-    "leftLeg": {
-     "value": 0,
-     "max": 0
-    }
-   },
-   "reliability": {
-    "value": 18,
-    "max": 18
-   },
-   "encumbrance": 0,
-   "enhancementSlots": 1,
-   "resistances": {
-    "slashing": false,
-    "piercing": false,
-    "bludgeoning": false,
-    "elemental": true,
-    "bleeding": false,
-    "poison": false
-   },
-   "effectsText": "Огнеупорный: если заблокированная атака была огненной, щит не получает повреждений от блокирования.",
-   "relic": false,
-   "mods": [],
-   "enhancements": []
-  },
-  "folder": [
-   "Щиты",
-   "Фургончик Родольфа"
-  ],
-  "_id": "plCoJhQ3bU3MLNez"
- },
- {
   "name": "Броня школы Медведя",
   "type": "armor",
   "img": "systems/vedmak/assets/fan/armor/sch-bear-armo.webp",
@@ -4226,5 +4157,74 @@
    "Ведьмачьих школ"
   ],
   "_id": "C93RYjDkm90BWmKT"
+ },
+ {
+  "name": "Щит из чешуи виверны",
+  "type": "armor",
+  "img": "icons/equipment/shield/heater-crystal-blue.webp",
+  "system": {
+   "description": "<p>Щит, обитый чешуёй виверны или иного драконида: огонь стекает с него, как вода с гуся.</p>",
+   "quantity": 1,
+   "weight": 2.5,
+   "cost": 500,
+   "availability": "unique",
+   "concealment": "none",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "8"
+   },
+   "weightClass": "medium",
+   "isShield": true,
+   "sp": {
+    "head": {
+     "value": 0,
+     "max": 0
+    },
+    "torso": {
+     "value": 0,
+     "max": 0
+    },
+    "rightArm": {
+     "value": 0,
+     "max": 0
+    },
+    "leftArm": {
+     "value": 0,
+     "max": 0
+    },
+    "rightLeg": {
+     "value": 0,
+     "max": 0
+    },
+    "leftLeg": {
+     "value": 0,
+     "max": 0
+    }
+   },
+   "reliability": {
+    "value": 18,
+    "max": 18
+   },
+   "encumbrance": 0,
+   "enhancementSlots": 1,
+   "resistances": {
+    "slashing": false,
+    "piercing": false,
+    "bludgeoning": false,
+    "elemental": true,
+    "bleeding": false,
+    "poison": false
+   },
+   "effectsText": "Огнеупорный: если заблокированная атака была огненной, щит не получает повреждений от блокирования.",
+   "relic": false,
+   "mods": [],
+   "enhancements": []
+  },
+  "folder": [
+   "Щиты",
+   "Фургончик Родольфа"
+  ],
+  "_id": "plCoJhQ3bU3MLNez"
  }
 ]

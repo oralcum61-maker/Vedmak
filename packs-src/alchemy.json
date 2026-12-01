@@ -4410,477 +4410,6 @@
   "_id": "szuBx0RAYSCCcvw6"
  },
  {
-  "name": "Зелье живучести",
-  "type": "alchemical",
-  "img": "systems/vedmak/assets/fan/alchemy/t3-dec-ekimmara.webp",
-  "system": {
-   "description": "<p>Позволяет выпившему игнорировать все штрафы за нахождение ниже порога ранения, пока эликсир действует.</p><p>Обычный эликсир: его пьют люди, эльфы, краснолюды и прочие расы, кроме низушков, без проверки на отравление. Токсичность считается как у ведьмаков.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 85,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   },
-   "kind": "elixir",
-   "effect": "Позволяет выпившему игнорировать все штрафы за нахождение ниже порога ранения, пока эликсир действует.",
-   "toxicity": 50,
-   "duration": "2d6 раундов",
-   "durationRounds": 0,
-   "durationMinutes": 0,
-   "oilTarget": "",
-   "use": {
-    "action": "drink",
-    "damage": "",
-    "damageType": "elemental",
-    "area": "",
-    "range": "",
-    "status": "",
-    "statusChance": 100,
-    "statusRounds": "",
-    "removeStatuses": [],
-    "regen": 0,
-    "heal": 0,
-    "charges": 1,
-    "clearToxicity": false
-   },
-   "changes": [],
-   "mods": [],
-   "applied": false,
-   "mutagen": {
-    "color": "",
-    "dc": 0,
-    "minor": ""
-   }
-  },
-  "folder": [
-   "Эликсиры",
-   "Обычные (для всех)"
-  ],
-  "_id": "XpdPHKhHPHPAZ1gp"
- },
- {
-  "name": "Зелье выносливости",
-  "type": "alchemical",
-  "img": "systems/vedmak/assets/fan/alchemy/t3-dec-earth-elemental.webp",
-  "system": {
-   "description": "<p>Немедленно восстанавливает 3d6 очков выносливости. Токсичность держится весь срок действия, потрачена выносливость или нет.</p><p>Обычный эликсир: его пьют люди, эльфы, краснолюды и прочие расы, кроме низушков, без проверки на отравление. Токсичность считается как у ведьмаков.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 75,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   },
-   "kind": "elixir",
-   "effect": "Немедленно восстанавливает 3d6 очков выносливости. Токсичность держится весь срок действия, потрачена выносливость или нет.",
-   "toxicity": 50,
-   "duration": "1/2 часа",
-   "durationRounds": 0,
-   "durationMinutes": 30,
-   "oilTarget": "",
-   "use": {
-    "action": "drink",
-    "damage": "",
-    "damageType": "elemental",
-    "area": "",
-    "range": "",
-    "status": "",
-    "statusChance": 100,
-    "statusRounds": "",
-    "removeStatuses": [],
-    "regen": 0,
-    "heal": 0,
-    "charges": 1,
-    "clearToxicity": false
-   },
-   "changes": [],
-   "mods": [],
-   "applied": false,
-   "mutagen": {
-    "color": "",
-    "dc": 0,
-    "minor": ""
-   }
-  },
-  "folder": [
-   "Эликсиры",
-   "Обычные (для всех)"
-  ],
-  "_id": "gi8QqPCooPG9PMcu"
- },
- {
-  "name": "Зелье Раффара Белого",
-  "type": "alchemical",
-  "img": "systems/vedmak/assets/fan/alchemy/al-elix-raffard.webp",
-  "system": {
-   "description": "<p>Позволяет выпившему восстанавливать 1 ПЗ за раунд, пока эликсир действует.</p><p>Обычный эликсир: его пьют люди, эльфы, краснолюды и прочие расы, кроме низушков, без проверки на отравление. Токсичность считается как у ведьмаков.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 95,
-   "availability": "unique",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   },
-   "kind": "elixir",
-   "effect": "Позволяет выпившему восстанавливать 1 ПЗ за раунд, пока эликсир действует.",
-   "toxicity": 50,
-   "duration": "4d6 раундов",
-   "durationRounds": 0,
-   "durationMinutes": 0,
-   "oilTarget": "",
-   "use": {
-    "action": "drink",
-    "damage": "",
-    "damageType": "elemental",
-    "area": "",
-    "range": "",
-    "status": "",
-    "statusChance": 100,
-    "statusRounds": "",
-    "removeStatuses": [],
-    "regen": 0,
-    "heal": 0,
-    "charges": 1,
-    "clearToxicity": false
-   },
-   "changes": [],
-   "mods": [],
-   "applied": false,
-   "mutagen": {
-    "color": "",
-    "dc": 0,
-    "minor": ""
-   }
-  },
-  "folder": [
-   "Эликсиры",
-   "Обычные (для всех)"
-  ],
-  "_id": "68wX4OAQBpKpsdjc"
- },
- {
-  "name": "Адреналиновый эликсир",
-  "type": "alchemical",
-  "img": "systems/vedmak/assets/fan/alchemy/al-adrenaline.webp",
-  "system": {
-   "description": "<p>Выпитый при смерти, снижает СЛ стабилизации на 5, и 3 раунда персонаж автоматически преуспевает в испытаниях против смерти (штраф всё равно растёт). Выпитый не при смерти — 3 раунда снимает штрафы за порог ранения.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 100,
-   "availability": "unique",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "3"
-   },
-   "kind": "preparation",
-   "effect": "Выпитый при смерти, снижает СЛ стабилизации на 5, и 3 раунда персонаж автоматически преуспевает в испытаниях против смерти (штраф всё равно растёт). Выпитый не при смерти — 3 раунда снимает штрафы за порог ранения.",
-   "toxicity": 0,
-   "duration": "",
-   "durationRounds": 0,
-   "durationMinutes": 0,
-   "oilTarget": "",
-   "use": {
-    "action": "",
-    "damage": "",
-    "damageType": "elemental",
-    "area": "",
-    "range": "",
-    "status": "",
-    "statusChance": 100,
-    "statusRounds": "",
-    "removeStatuses": [],
-    "regen": 0,
-    "heal": 0,
-    "charges": 1,
-    "clearToxicity": false
-   },
-   "changes": [],
-   "mods": [],
-   "applied": false,
-   "mutagen": {
-    "color": "",
-    "dc": 0,
-    "minor": ""
-   }
-  },
-  "folder": [
-   "Алхимические составы"
-  ],
-  "_id": "d10cue4j3QRbyAtp"
- },
- {
-  "name": "Пепельная мазь",
-  "type": "alchemical",
-  "img": "systems/vedmak/assets/fan/alchemy/al-ash-salve.webp",
-  "system": {
-   "description": "<p>Нанесённая на всё тело, на 1 час делает невосприимчивым к горению.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 75,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "3"
-   },
-   "kind": "preparation",
-   "effect": "Нанесённая на всё тело, на 1 час делает невосприимчивым к горению.",
-   "toxicity": 0,
-   "duration": "",
-   "durationRounds": 0,
-   "durationMinutes": 0,
-   "oilTarget": "",
-   "use": {
-    "action": "",
-    "damage": "",
-    "damageType": "elemental",
-    "area": "",
-    "range": "",
-    "status": "",
-    "statusChance": 100,
-    "statusRounds": "",
-    "removeStatuses": [],
-    "regen": 0,
-    "heal": 0,
-    "charges": 1,
-    "clearToxicity": false
-   },
-   "changes": [],
-   "mods": [],
-   "applied": false,
-   "mutagen": {
-    "color": "",
-    "dc": 0,
-    "minor": ""
-   }
-  },
-  "folder": [
-   "Алхимические составы"
-  ],
-  "_id": "N1ufplR9m2dEHIHb"
- },
- {
-  "name": "Помощник сыщика",
-  "type": "alchemical",
-  "img": "systems/vedmak/assets/fan/alchemy/al-detective.webp",
-  "system": {
-   "description": "<p>Распылённая жидкость чернеет там, где была кровь. Флакона хватает на 10 применений.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 30,
-   "availability": "common",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "3"
-   },
-   "kind": "preparation",
-   "effect": "Распылённая жидкость чернеет там, где была кровь. Флакона хватает на 10 применений.",
-   "toxicity": 0,
-   "duration": "",
-   "durationRounds": 0,
-   "durationMinutes": 0,
-   "oilTarget": "",
-   "use": {
-    "action": "",
-    "damage": "",
-    "damageType": "elemental",
-    "area": "",
-    "range": "",
-    "status": "",
-    "statusChance": 100,
-    "statusRounds": "",
-    "removeStatuses": [],
-    "regen": 0,
-    "heal": 0,
-    "charges": 1,
-    "clearToxicity": false
-   },
-   "changes": [],
-   "mods": [],
-   "applied": false,
-   "mutagen": {
-    "color": "",
-    "dc": 0,
-    "minor": ""
-   }
-  },
-  "folder": [
-   "Алхимические составы"
-  ],
-  "_id": "ItflrKO3rHjd3X55"
- },
- {
-  "name": "Яд аконита",
-  "type": "alchemical",
-  "img": "systems/vedmak/assets/fan/alchemy/t3-oil-cursed-s.webp",
-  "system": {
-   "description": "<p>Белый порошок в еду или питьё: цель немедленно начинает задыхаться. Избавиться — Стойкость СЛ 20 или чужая Первая помощь СЛ 20.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 100,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "3"
-   },
-   "kind": "preparation",
-   "effect": "Белый порошок в еду или питьё: цель немедленно начинает задыхаться. Избавиться — Стойкость СЛ 20 или чужая Первая помощь СЛ 20.",
-   "toxicity": 0,
-   "duration": "",
-   "durationRounds": 0,
-   "durationMinutes": 0,
-   "oilTarget": "",
-   "use": {
-    "action": "",
-    "damage": "",
-    "damageType": "elemental",
-    "area": "",
-    "range": "",
-    "status": "",
-    "statusChance": 100,
-    "statusRounds": "",
-    "removeStatuses": [],
-    "regen": 0,
-    "heal": 0,
-    "charges": 1,
-    "clearToxicity": false
-   },
-   "changes": [],
-   "mods": [],
-   "applied": false,
-   "mutagen": {
-    "color": "",
-    "dc": 0,
-    "minor": ""
-   }
-  },
-  "folder": [
-   "Алхимические составы"
-  ],
-  "_id": "MBGWKwTAYRHUQYr6"
- },
- {
-  "name": "Отравленная помада",
-  "type": "alchemical",
-  "img": "systems/vedmak/assets/fan/alchemy/t3-oil-vampire-s.webp",
-  "system": {
-   "description": "<p>Одно применение держится 1 час. Первый, кого поцелует носитель, получает отравление и вдобавок опьянение на время действия яда. Баночки хватает на 3 применения.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 80,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "3"
-   },
-   "kind": "preparation",
-   "effect": "Одно применение держится 1 час. Первый, кого поцелует носитель, получает отравление и вдобавок опьянение на время действия яда. Баночки хватает на 3 применения.",
-   "toxicity": 0,
-   "duration": "",
-   "durationRounds": 0,
-   "durationMinutes": 0,
-   "oilTarget": "",
-   "use": {
-    "action": "",
-    "damage": "",
-    "damageType": "elemental",
-    "area": "",
-    "range": "",
-    "status": "",
-    "statusChance": 100,
-    "statusRounds": "",
-    "removeStatuses": [],
-    "regen": 0,
-    "heal": 0,
-    "charges": 1,
-    "clearToxicity": false
-   },
-   "changes": [],
-   "mods": [],
-   "applied": false,
-   "mutagen": {
-    "color": "",
-    "dc": 0,
-    "minor": ""
-   }
-  },
-  "folder": [
-   "Алхимические составы"
-  ],
-  "_id": "a9OT3DYf4rrcmxa5"
- },
- {
-  "name": "Солнце Зеррикании",
-  "type": "alchemical",
-  "img": "systems/vedmak/assets/fan/alchemy/t3-bomb-virus.webp",
-  "system": {
-   "description": "<p>Зерриканская вспышка, которую в поле видно за мили.</p>",
-   "quantity": 1,
-   "weight": 1,
-   "cost": 120,
-   "availability": "rare",
-   "concealment": "small",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "8"
-   },
-   "kind": "bomb",
-   "effect": "Всякое зрячее существо в радиусе слепнет на 5 раундов. Существо с ночным зрением слепнет на 10 раундов и получает ошеломление; с улучшенным ночным зрением — слепнет на 10 раундов и получает дезориентацию.",
-   "toxicity": 0,
-   "duration": "",
-   "durationRounds": 0,
-   "durationMinutes": 0,
-   "oilTarget": "",
-   "use": {
-    "action": "throw",
-    "damage": "",
-    "damageType": "elemental",
-    "area": "4 м",
-    "range": "",
-    "status": "blind",
-    "statusChance": 100,
-    "statusRounds": "5",
-    "removeStatuses": [],
-    "regen": 0,
-    "heal": 0,
-    "charges": 1,
-    "clearToxicity": false
-   },
-   "changes": [],
-   "mods": [],
-   "applied": false,
-   "mutagen": {
-    "color": "",
-    "dc": 0,
-    "minor": ""
-   }
-  },
-  "folder": [
-   "Бомбы"
-  ],
-  "_id": "oP80OMqxLJ6QOzoW"
- },
- {
   "name": "Мутаген игоши",
   "type": "alchemical",
   "img": "systems/vedmak/assets/fan/alchemy/mu-botchling.webp",
@@ -8483,6 +8012,477 @@
     "layer": "bs"
    }
   }
+ },
+ {
+  "name": "Зелье живучести",
+  "type": "alchemical",
+  "img": "systems/vedmak/assets/fan/alchemy/t3-dec-ekimmara.webp",
+  "system": {
+   "description": "<p>Позволяет выпившему игнорировать все штрафы за нахождение ниже порога ранения, пока эликсир действует.</p><p>Обычный эликсир: его пьют люди, эльфы, краснолюды и прочие расы, кроме низушков, без проверки на отравление. Токсичность считается как у ведьмаков.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 85,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   },
+   "kind": "elixir",
+   "effect": "Позволяет выпившему игнорировать все штрафы за нахождение ниже порога ранения, пока эликсир действует.",
+   "toxicity": 50,
+   "duration": "2d6 раундов",
+   "durationRounds": 0,
+   "durationMinutes": 0,
+   "oilTarget": "",
+   "use": {
+    "action": "drink",
+    "damage": "",
+    "damageType": "elemental",
+    "area": "",
+    "range": "",
+    "status": "",
+    "statusChance": 100,
+    "statusRounds": "",
+    "removeStatuses": [],
+    "regen": 0,
+    "heal": 0,
+    "charges": 1,
+    "clearToxicity": false
+   },
+   "changes": [],
+   "mods": [],
+   "applied": false,
+   "mutagen": {
+    "color": "",
+    "dc": 0,
+    "minor": ""
+   }
+  },
+  "folder": [
+   "Эликсиры",
+   "Обычные (для всех)"
+  ],
+  "_id": "XpdPHKhHPHPAZ1gp"
+ },
+ {
+  "name": "Зелье выносливости",
+  "type": "alchemical",
+  "img": "systems/vedmak/assets/fan/alchemy/t3-dec-earth-elemental.webp",
+  "system": {
+   "description": "<p>Немедленно восстанавливает 3d6 очков выносливости. Токсичность держится весь срок действия, потрачена выносливость или нет.</p><p>Обычный эликсир: его пьют люди, эльфы, краснолюды и прочие расы, кроме низушков, без проверки на отравление. Токсичность считается как у ведьмаков.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 75,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   },
+   "kind": "elixir",
+   "effect": "Немедленно восстанавливает 3d6 очков выносливости. Токсичность держится весь срок действия, потрачена выносливость или нет.",
+   "toxicity": 50,
+   "duration": "1/2 часа",
+   "durationRounds": 0,
+   "durationMinutes": 30,
+   "oilTarget": "",
+   "use": {
+    "action": "drink",
+    "damage": "",
+    "damageType": "elemental",
+    "area": "",
+    "range": "",
+    "status": "",
+    "statusChance": 100,
+    "statusRounds": "",
+    "removeStatuses": [],
+    "regen": 0,
+    "heal": 0,
+    "charges": 1,
+    "clearToxicity": false
+   },
+   "changes": [],
+   "mods": [],
+   "applied": false,
+   "mutagen": {
+    "color": "",
+    "dc": 0,
+    "minor": ""
+   }
+  },
+  "folder": [
+   "Эликсиры",
+   "Обычные (для всех)"
+  ],
+  "_id": "gi8QqPCooPG9PMcu"
+ },
+ {
+  "name": "Зелье Раффара Белого",
+  "type": "alchemical",
+  "img": "systems/vedmak/assets/fan/alchemy/al-elix-raffard.webp",
+  "system": {
+   "description": "<p>Позволяет выпившему восстанавливать 1 ПЗ за раунд, пока эликсир действует.</p><p>Обычный эликсир: его пьют люди, эльфы, краснолюды и прочие расы, кроме низушков, без проверки на отравление. Токсичность считается как у ведьмаков.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 95,
+   "availability": "unique",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   },
+   "kind": "elixir",
+   "effect": "Позволяет выпившему восстанавливать 1 ПЗ за раунд, пока эликсир действует.",
+   "toxicity": 50,
+   "duration": "4d6 раундов",
+   "durationRounds": 0,
+   "durationMinutes": 0,
+   "oilTarget": "",
+   "use": {
+    "action": "drink",
+    "damage": "",
+    "damageType": "elemental",
+    "area": "",
+    "range": "",
+    "status": "",
+    "statusChance": 100,
+    "statusRounds": "",
+    "removeStatuses": [],
+    "regen": 0,
+    "heal": 0,
+    "charges": 1,
+    "clearToxicity": false
+   },
+   "changes": [],
+   "mods": [],
+   "applied": false,
+   "mutagen": {
+    "color": "",
+    "dc": 0,
+    "minor": ""
+   }
+  },
+  "folder": [
+   "Эликсиры",
+   "Обычные (для всех)"
+  ],
+  "_id": "68wX4OAQBpKpsdjc"
+ },
+ {
+  "name": "Адреналиновый эликсир",
+  "type": "alchemical",
+  "img": "systems/vedmak/assets/fan/alchemy/al-adrenaline.webp",
+  "system": {
+   "description": "<p>Выпитый при смерти, снижает СЛ стабилизации на 5, и 3 раунда персонаж автоматически преуспевает в испытаниях против смерти (штраф всё равно растёт). Выпитый не при смерти — 3 раунда снимает штрафы за порог ранения.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 100,
+   "availability": "unique",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "3"
+   },
+   "kind": "preparation",
+   "effect": "Выпитый при смерти, снижает СЛ стабилизации на 5, и 3 раунда персонаж автоматически преуспевает в испытаниях против смерти (штраф всё равно растёт). Выпитый не при смерти — 3 раунда снимает штрафы за порог ранения.",
+   "toxicity": 0,
+   "duration": "",
+   "durationRounds": 0,
+   "durationMinutes": 0,
+   "oilTarget": "",
+   "use": {
+    "action": "",
+    "damage": "",
+    "damageType": "elemental",
+    "area": "",
+    "range": "",
+    "status": "",
+    "statusChance": 100,
+    "statusRounds": "",
+    "removeStatuses": [],
+    "regen": 0,
+    "heal": 0,
+    "charges": 1,
+    "clearToxicity": false
+   },
+   "changes": [],
+   "mods": [],
+   "applied": false,
+   "mutagen": {
+    "color": "",
+    "dc": 0,
+    "minor": ""
+   }
+  },
+  "folder": [
+   "Алхимические составы"
+  ],
+  "_id": "d10cue4j3QRbyAtp"
+ },
+ {
+  "name": "Пепельная мазь",
+  "type": "alchemical",
+  "img": "systems/vedmak/assets/fan/alchemy/al-ash-salve.webp",
+  "system": {
+   "description": "<p>Нанесённая на всё тело, на 1 час делает невосприимчивым к горению.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 75,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "3"
+   },
+   "kind": "preparation",
+   "effect": "Нанесённая на всё тело, на 1 час делает невосприимчивым к горению.",
+   "toxicity": 0,
+   "duration": "",
+   "durationRounds": 0,
+   "durationMinutes": 0,
+   "oilTarget": "",
+   "use": {
+    "action": "",
+    "damage": "",
+    "damageType": "elemental",
+    "area": "",
+    "range": "",
+    "status": "",
+    "statusChance": 100,
+    "statusRounds": "",
+    "removeStatuses": [],
+    "regen": 0,
+    "heal": 0,
+    "charges": 1,
+    "clearToxicity": false
+   },
+   "changes": [],
+   "mods": [],
+   "applied": false,
+   "mutagen": {
+    "color": "",
+    "dc": 0,
+    "minor": ""
+   }
+  },
+  "folder": [
+   "Алхимические составы"
+  ],
+  "_id": "N1ufplR9m2dEHIHb"
+ },
+ {
+  "name": "Помощник сыщика",
+  "type": "alchemical",
+  "img": "systems/vedmak/assets/fan/alchemy/al-detective.webp",
+  "system": {
+   "description": "<p>Распылённая жидкость чернеет там, где была кровь. Флакона хватает на 10 применений.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 30,
+   "availability": "common",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "3"
+   },
+   "kind": "preparation",
+   "effect": "Распылённая жидкость чернеет там, где была кровь. Флакона хватает на 10 применений.",
+   "toxicity": 0,
+   "duration": "",
+   "durationRounds": 0,
+   "durationMinutes": 0,
+   "oilTarget": "",
+   "use": {
+    "action": "",
+    "damage": "",
+    "damageType": "elemental",
+    "area": "",
+    "range": "",
+    "status": "",
+    "statusChance": 100,
+    "statusRounds": "",
+    "removeStatuses": [],
+    "regen": 0,
+    "heal": 0,
+    "charges": 1,
+    "clearToxicity": false
+   },
+   "changes": [],
+   "mods": [],
+   "applied": false,
+   "mutagen": {
+    "color": "",
+    "dc": 0,
+    "minor": ""
+   }
+  },
+  "folder": [
+   "Алхимические составы"
+  ],
+  "_id": "ItflrKO3rHjd3X55"
+ },
+ {
+  "name": "Яд аконита",
+  "type": "alchemical",
+  "img": "systems/vedmak/assets/fan/alchemy/t3-oil-cursed-s.webp",
+  "system": {
+   "description": "<p>Белый порошок в еду или питьё: цель немедленно начинает задыхаться. Избавиться — Стойкость СЛ 20 или чужая Первая помощь СЛ 20.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 100,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "3"
+   },
+   "kind": "preparation",
+   "effect": "Белый порошок в еду или питьё: цель немедленно начинает задыхаться. Избавиться — Стойкость СЛ 20 или чужая Первая помощь СЛ 20.",
+   "toxicity": 0,
+   "duration": "",
+   "durationRounds": 0,
+   "durationMinutes": 0,
+   "oilTarget": "",
+   "use": {
+    "action": "",
+    "damage": "",
+    "damageType": "elemental",
+    "area": "",
+    "range": "",
+    "status": "",
+    "statusChance": 100,
+    "statusRounds": "",
+    "removeStatuses": [],
+    "regen": 0,
+    "heal": 0,
+    "charges": 1,
+    "clearToxicity": false
+   },
+   "changes": [],
+   "mods": [],
+   "applied": false,
+   "mutagen": {
+    "color": "",
+    "dc": 0,
+    "minor": ""
+   }
+  },
+  "folder": [
+   "Алхимические составы"
+  ],
+  "_id": "MBGWKwTAYRHUQYr6"
+ },
+ {
+  "name": "Отравленная помада",
+  "type": "alchemical",
+  "img": "systems/vedmak/assets/fan/alchemy/t3-oil-vampire-s.webp",
+  "system": {
+   "description": "<p>Одно применение держится 1 час. Первый, кого поцелует носитель, получает отравление и вдобавок опьянение на время действия яда. Баночки хватает на 3 применения.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 80,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "3"
+   },
+   "kind": "preparation",
+   "effect": "Одно применение держится 1 час. Первый, кого поцелует носитель, получает отравление и вдобавок опьянение на время действия яда. Баночки хватает на 3 применения.",
+   "toxicity": 0,
+   "duration": "",
+   "durationRounds": 0,
+   "durationMinutes": 0,
+   "oilTarget": "",
+   "use": {
+    "action": "",
+    "damage": "",
+    "damageType": "elemental",
+    "area": "",
+    "range": "",
+    "status": "",
+    "statusChance": 100,
+    "statusRounds": "",
+    "removeStatuses": [],
+    "regen": 0,
+    "heal": 0,
+    "charges": 1,
+    "clearToxicity": false
+   },
+   "changes": [],
+   "mods": [],
+   "applied": false,
+   "mutagen": {
+    "color": "",
+    "dc": 0,
+    "minor": ""
+   }
+  },
+  "folder": [
+   "Алхимические составы"
+  ],
+  "_id": "a9OT3DYf4rrcmxa5"
+ },
+ {
+  "name": "Солнце Зеррикании",
+  "type": "alchemical",
+  "img": "systems/vedmak/assets/fan/alchemy/t3-bomb-virus.webp",
+  "system": {
+   "description": "<p>Зерриканская вспышка, которую в поле видно за мили.</p>",
+   "quantity": 1,
+   "weight": 1,
+   "cost": 120,
+   "availability": "rare",
+   "concealment": "small",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "8"
+   },
+   "kind": "bomb",
+   "effect": "Всякое зрячее существо в радиусе слепнет на 5 раундов. Существо с ночным зрением слепнет на 10 раундов и получает ошеломление; с улучшенным ночным зрением — слепнет на 10 раундов и получает дезориентацию.",
+   "toxicity": 0,
+   "duration": "",
+   "durationRounds": 0,
+   "durationMinutes": 0,
+   "oilTarget": "",
+   "use": {
+    "action": "throw",
+    "damage": "",
+    "damageType": "elemental",
+    "area": "4 м",
+    "range": "",
+    "status": "blind",
+    "statusChance": 100,
+    "statusRounds": "5",
+    "removeStatuses": [],
+    "regen": 0,
+    "heal": 0,
+    "charges": 1,
+    "clearToxicity": false
+   },
+   "changes": [],
+   "mods": [],
+   "applied": false,
+   "mutagen": {
+    "color": "",
+    "dc": 0,
+    "minor": ""
+   }
+  },
+  "folder": [
+   "Бомбы"
+  ],
+  "_id": "oP80OMqxLJ6QOzoW"
  },
  {
   "name": "Дьявольский мускус",

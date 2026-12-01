@@ -3420,267 +3420,6 @@
   "_id": "UJZitJ8taZf5P8vs"
  },
  {
-  "name": "Очищенный Аер",
-  "type": "component",
-  "img": "systems/vedmak/assets/fan/components/pure-caelum.webp",
-  "system": {
-   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 50,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "6"
-   },
-   "group": "alchemy",
-   "substance": "caelum",
-   "forage": {
-    "where": "Изготавливается",
-    "quantity": "",
-    "dc": 0
-   }
-  },
-  "folder": [
-   "Очищенные субстанции"
-  ],
-  "_id": "Ah98kTLIAoexcW2t"
- },
- {
-  "name": "Очищенный Гидраген",
-  "type": "component",
-  "img": "systems/vedmak/assets/fan/components/pure-hydragenum.webp",
-  "system": {
-   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 100,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "6"
-   },
-   "group": "alchemy",
-   "substance": "hydragenum",
-   "forage": {
-    "where": "Изготавливается",
-    "quantity": "",
-    "dc": 0
-   }
-  },
-  "folder": [
-   "Очищенные субстанции"
-  ],
-  "_id": "SKxAx88WqD5Yfw30"
- },
- {
-  "name": "Очищенный Квебрит",
-  "type": "component",
-  "img": "systems/vedmak/assets/fan/components/pure-quebrith.webp",
-  "system": {
-   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 50,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "6"
-   },
-   "group": "alchemy",
-   "substance": "quebrith",
-   "forage": {
-    "where": "Изготавливается",
-    "quantity": "",
-    "dc": 0
-   }
-  },
-  "folder": [
-   "Очищенные субстанции"
-  ],
-  "_id": "kAAinpCAt0xz5yNZ"
- },
- {
-  "name": "Очищенный Киноварь",
-  "type": "component",
-  "img": "systems/vedmak/assets/fan/components/pure-vermilion.webp",
-  "system": {
-   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 100,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "6"
-   },
-   "group": "alchemy",
-   "substance": "vermilion",
-   "forage": {
-    "where": "Изготавливается",
-    "quantity": "",
-    "dc": 0
-   }
-  },
-  "folder": [
-   "Очищенные субстанции"
-  ],
-  "_id": "cQAPocunm4yTvggQ"
- },
- {
-  "name": "Очищенный Купорос",
-  "type": "component",
-  "img": "systems/vedmak/assets/fan/components/pure-vitriol.webp",
-  "system": {
-   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 50,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "6"
-   },
-   "group": "alchemy",
-   "substance": "vitriol",
-   "forage": {
-    "where": "Изготавливается",
-    "quantity": "",
-    "dc": 0
-   }
-  },
-  "folder": [
-   "Очищенные субстанции"
-  ],
-  "_id": "dQsY6dbitqeHPLLu"
- },
- {
-  "name": "Очищенный Ребис",
-  "type": "component",
-  "img": "systems/vedmak/assets/fan/components/pure-rebis.webp",
-  "system": {
-   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 100,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "6"
-   },
-   "group": "alchemy",
-   "substance": "rebis",
-   "forage": {
-    "where": "Изготавливается",
-    "quantity": "",
-    "dc": 0
-   }
-  },
-  "folder": [
-   "Очищенные субстанции"
-  ],
-  "_id": "oV3fS8sLbkErYcyV"
- },
- {
-  "name": "Очищенный Солнце",
-  "type": "component",
-  "img": "systems/vedmak/assets/fan/components/pure-sol.webp",
-  "system": {
-   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 100,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "6"
-   },
-   "group": "alchemy",
-   "substance": "sol",
-   "forage": {
-    "where": "Изготавливается",
-    "quantity": "",
-    "dc": 0
-   }
-  },
-  "folder": [
-   "Очищенные субстанции"
-  ],
-  "_id": "0AtHM7hhW36SbJHJ"
- },
- {
-  "name": "Очищенный Фульгор",
-  "type": "component",
-  "img": "systems/vedmak/assets/fan/components/pure-fulgur.webp",
-  "system": {
-   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 100,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "6"
-   },
-   "group": "alchemy",
-   "substance": "fulgur",
-   "forage": {
-    "where": "Изготавливается",
-    "quantity": "",
-    "dc": 0
-   }
-  },
-  "folder": [
-   "Очищенные субстанции"
-  ],
-  "_id": "9ekcdlhW5JaDzZ8r"
- },
- {
-  "name": "Очищенный Эфир",
-  "type": "component",
-  "img": "systems/vedmak/assets/fan/components/pure-aether.webp",
-  "system": {
-   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 50,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "6"
-   },
-   "group": "alchemy",
-   "substance": "aether",
-   "forage": {
-    "where": "Изготавливается",
-    "quantity": "",
-    "dc": 0
-   }
-  },
-  "folder": [
-   "Очищенные субстанции"
-  ],
-  "_id": "dw48MtRI4N9FSXJl"
- },
- {
   "name": "Медвежья шкура",
   "type": "component",
   "img": "systems/vedmak/assets/fan/monster-parts/mp-bear-hide.webp",
@@ -9550,5 +9289,266 @@
     "layer": "bs"
    }
   }
+ },
+ {
+  "name": "Очищенный Аер",
+  "type": "component",
+  "img": "systems/vedmak/assets/fan/components/pure-caelum.webp",
+  "system": {
+   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 50,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "6"
+   },
+   "group": "alchemy",
+   "substance": "caelum",
+   "forage": {
+    "where": "Изготавливается",
+    "quantity": "",
+    "dc": 0
+   }
+  },
+  "folder": [
+   "Очищенные субстанции"
+  ],
+  "_id": "Ah98kTLIAoexcW2t"
+ },
+ {
+  "name": "Очищенный Гидраген",
+  "type": "component",
+  "img": "systems/vedmak/assets/fan/components/pure-hydragenum.webp",
+  "system": {
+   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 100,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "6"
+   },
+   "group": "alchemy",
+   "substance": "hydragenum",
+   "forage": {
+    "where": "Изготавливается",
+    "quantity": "",
+    "dc": 0
+   }
+  },
+  "folder": [
+   "Очищенные субстанции"
+  ],
+  "_id": "SKxAx88WqD5Yfw30"
+ },
+ {
+  "name": "Очищенный Квебрит",
+  "type": "component",
+  "img": "systems/vedmak/assets/fan/components/pure-quebrith.webp",
+  "system": {
+   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 50,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "6"
+   },
+   "group": "alchemy",
+   "substance": "quebrith",
+   "forage": {
+    "where": "Изготавливается",
+    "quantity": "",
+    "dc": 0
+   }
+  },
+  "folder": [
+   "Очищенные субстанции"
+  ],
+  "_id": "kAAinpCAt0xz5yNZ"
+ },
+ {
+  "name": "Очищенный Киноварь",
+  "type": "component",
+  "img": "systems/vedmak/assets/fan/components/pure-vermilion.webp",
+  "system": {
+   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 100,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "6"
+   },
+   "group": "alchemy",
+   "substance": "vermilion",
+   "forage": {
+    "where": "Изготавливается",
+    "quantity": "",
+    "dc": 0
+   }
+  },
+  "folder": [
+   "Очищенные субстанции"
+  ],
+  "_id": "cQAPocunm4yTvggQ"
+ },
+ {
+  "name": "Очищенный Купорос",
+  "type": "component",
+  "img": "systems/vedmak/assets/fan/components/pure-vitriol.webp",
+  "system": {
+   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 50,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "6"
+   },
+   "group": "alchemy",
+   "substance": "vitriol",
+   "forage": {
+    "where": "Изготавливается",
+    "quantity": "",
+    "dc": 0
+   }
+  },
+  "folder": [
+   "Очищенные субстанции"
+  ],
+  "_id": "dQsY6dbitqeHPLLu"
+ },
+ {
+  "name": "Очищенный Ребис",
+  "type": "component",
+  "img": "systems/vedmak/assets/fan/components/pure-rebis.webp",
+  "system": {
+   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 100,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "6"
+   },
+   "group": "alchemy",
+   "substance": "rebis",
+   "forage": {
+    "where": "Изготавливается",
+    "quantity": "",
+    "dc": 0
+   }
+  },
+  "folder": [
+   "Очищенные субстанции"
+  ],
+  "_id": "oV3fS8sLbkErYcyV"
+ },
+ {
+  "name": "Очищенный Солнце",
+  "type": "component",
+  "img": "systems/vedmak/assets/fan/components/pure-sol.webp",
+  "system": {
+   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 100,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "6"
+   },
+   "group": "alchemy",
+   "substance": "sol",
+   "forage": {
+    "where": "Изготавливается",
+    "quantity": "",
+    "dc": 0
+   }
+  },
+  "folder": [
+   "Очищенные субстанции"
+  ],
+  "_id": "0AtHM7hhW36SbJHJ"
+ },
+ {
+  "name": "Очищенный Фульгор",
+  "type": "component",
+  "img": "systems/vedmak/assets/fan/components/pure-fulgur.webp",
+  "system": {
+   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 100,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "6"
+   },
+   "group": "alchemy",
+   "substance": "fulgur",
+   "forage": {
+    "where": "Изготавливается",
+    "quantity": "",
+    "dc": 0
+   }
+  },
+  "folder": [
+   "Очищенные субстанции"
+  ],
+  "_id": "9ekcdlhW5JaDzZ8r"
+ },
+ {
+  "name": "Очищенный Эфир",
+  "type": "component",
+  "img": "systems/vedmak/assets/fan/components/pure-aether.webp",
+  "system": {
+   "description": "<p>Субстанция, перегнанная и высушенная в цветной порошок. Одна единица очищенной субстанции считается за две единицы обычной.</p><p>Получается в дистилляционной камере: час работы и проверка Алхимии СЛ 14.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 50,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "6"
+   },
+   "group": "alchemy",
+   "substance": "aether",
+   "forage": {
+    "where": "Изготавливается",
+    "quantity": "",
+    "dc": 0
+   }
+  },
+  "folder": [
+   "Очищенные субстанции"
+  ],
+  "_id": "dw48MtRI4N9FSXJl"
  }
 ]

@@ -24,6 +24,7 @@ import { bindVolumeSlider } from "../fx/volume.mjs";
 import { levelLabel } from "../config/magic.mjs";
 import { describeChanges } from "../config/effects.mjs";
 import { removeZones } from "../combat/zones.mjs";
+import { analyzeMonsterTactics, triggerMonsterAbility, promptMonsterKnowledge, harvestMonsterLoot } from "../combat/tactics.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -193,7 +194,11 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       toggleCollapse: CombatHud.#onToggleCollapse,
       magicKind: CombatHud.#onMagicKind,
       endZone: CombatHud.#onEndZone,
-      buffClick: CombatHud.#onBuffClick
+      buffClick: CombatHud.#onBuffClick,
+      useMonsterAbility: CombatHud.#onUseMonsterAbility,
+      targetEnemy: CombatHud.#onTargetEnemy,
+      askMonsterLore: CombatHud.#onAskMonsterLore,
+      harvestMonster: CombatHud.#onHarvestMonster
     }
   };
 
@@ -564,8 +569,10 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const usableAlch = (actor.itemTypes.alchemical ?? [])
       .filter(i => i.system.quantity > 0 && i.system.use?.action && !i.system.applied && !i.flags?.vedmak?.implant);
     const flaskCount = usableAlch.reduce((n, i) => n + i.system.quantity, 0);
-    const pops = { act: true, def: true, magic: spells.length > 0, alc: isCharacter || usableAlch.length > 0, more: more.length > 0 };
+    const abilityCount = !isCharacter ? (system.abilities?.length ?? 0) : 0;
+    const pops = { act: true, def: true, magic: spells.length > 0, alc: isCharacter || usableAlch.length > 0, more: more.length > 0, tactics: !isCharacter };
     if (this.pop && !pops[this.pop]) this.pop = null;
+    const tactics = this.pop === "tactics" && !isCharacter ? analyzeMonsterTactics(actor) : null;
 
     // Защита и испытания — только при открытой «Защите»
     const defenses = this.pop === "def" ? HUD_DEFENSES.map(def => ({ ...def, base: system.skills[def.key]?.base ?? 0 })) : [];
@@ -665,6 +672,7 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       sockets, more, stones, extraStones, extraAt, buffs, shieldMeter, vampireMeter, hasMeters, hasTray,
       defenses, stun: d.stun, deathThreshold, dying: d.dying,
       allSpells, spellCount: spells.length, levelGroups, favorites, magicKinds, elements, magicQuery: this.magicQuery, alchemy, flaskCount,
+      tactics, abilityCount, monsterDead: !isCharacter && (system.hp?.value ?? 1) <= 0,
       verbal, quickSkills, statusList, rec: d.rec, aim, aimPips: [1, 2, 3].map(n => n <= aim),
       canFlip: canFlipNow,
       // Высший вампир: Истинная форма одной кнопкой (превратиться / вернуть разум / выйти)
@@ -1101,6 +1109,30 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onToggleCollapse() {
     await game.settings.set(SYSTEM_ID, "combatHudCollapsed", !this.collapsed);
     this.pop = null;
+    this.render();
+  }
+
+  static async #onUseMonsterAbility(event, target) {
+    if (!this.actor) return;
+    await triggerMonsterAbility(this.actor, Number(target.dataset.index), { rollSkillNow: event.shiftKey });
+  }
+
+  static async #onTargetEnemy(event, target) {
+    const tok = canvas?.tokens?.get(target.dataset.tokenId);
+    if (!tok) return;
+    tok.setTarget(true, { releaseOthers: !event.shiftKey });
+    await canvas.animatePan({ x: tok.center.x, y: tok.center.y, duration: 240 });
+    ui.notifications.info(`Цель взята в прицел: ${tok.name}.`);
+  }
+
+  static async #onAskMonsterLore() {
+    if (!this.actor) return;
+    await promptMonsterKnowledge(this.actor);
+  }
+
+  static async #onHarvestMonster() {
+    if (!this.actor) return;
+    await harvestMonsterLoot(this.actor);
     this.render();
   }
 }

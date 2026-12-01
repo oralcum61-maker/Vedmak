@@ -707,161 +707,6 @@
   "_id": "2oPFh2HI7Z1soP1P"
  },
  {
-  "name": "Нильфгаардский прицел",
-  "type": "enhancement",
-  "img": "icons/tools/navigation/spyglass-telescope-brass.webp",
-  "system": {
-   "description": "<p>Повышает точность арбалета на +1.</p><p>Ставится и снимается действием полного хода, без проверки. На ручной арбалет влезает одна модификация, на прочие — две, и не больше одной каждого вида.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 275,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   },
-   "kind": "crossbow",
-   "effect": "Повышает точность арбалета на +1.",
-   "sp": 0,
-   "resistances": [],
-   "weaponEffect": {
-    "key": "",
-    "value": ""
-   },
-   "element": ""
-  },
-  "folder": [
-   "Модификации арбалета"
-  ],
-  "_id": "GSpnZ0H5ZcWsNMEM"
- },
- {
-  "name": "Улучшенный ворот",
-  "type": "enhancement",
-  "img": "icons/commodities/tech/cog-gear-crank-steel.webp",
-  "system": {
-   "description": "<p>Позволяет перезаряжать арбалет за счёт действия либо за счёт действия перемещения в каждом раунде.</p><p>Ставится и снимается действием полного хода, без проверки. На ручной арбалет влезает одна модификация, на прочие — две, и не больше одной каждого вида.</p>",
-   "quantity": 1,
-   "weight": 0.5,
-   "cost": 440,
-   "availability": "unique",
-   "concealment": "small",
-   "equipped": false,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   },
-   "kind": "crossbow",
-   "effect": "Позволяет перезаряжать арбалет за счёт действия либо за счёт действия перемещения в каждом раунде.",
-   "sp": 0,
-   "resistances": [],
-   "weaponEffect": {
-    "key": "",
-    "value": ""
-   },
-   "element": ""
-  },
-  "folder": [
-   "Модификации арбалета"
-  ],
-  "_id": "U2y7ijbs13Bvs67b"
- },
- {
-  "name": "Скеллигское стремя",
-  "type": "enhancement",
-  "img": "icons/tools/smithing/anvil.webp",
-  "system": {
-   "description": "<p>Повышает надёжность арбалета на +5 и позволяет бить им как дробящим оружием ближнего боя: урон равен урону выстрела, точность −1. Другие модификации при таком ударе не работают.</p><p>Ставится и снимается действием полного хода, без проверки. На ручной арбалет влезает одна модификация, на прочие — две, и не больше одной каждого вида.</p>",
-   "quantity": 1,
-   "weight": 0.5,
-   "cost": 375,
-   "availability": "common",
-   "concealment": "small",
-   "equipped": false,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   },
-   "kind": "crossbow",
-   "effect": "Повышает надёжность арбалета на +5 и позволяет бить им как дробящим оружием ближнего боя: урон равен урону выстрела, точность −1. Другие модификации при таком ударе не работают.",
-   "sp": 0,
-   "resistances": [],
-   "weaponEffect": {
-    "key": "",
-    "value": ""
-   },
-   "element": ""
-  },
-  "folder": [
-   "Модификации арбалета"
-  ],
-  "_id": "igj7mdpKZLH78P9T"
- },
- {
-  "name": "Усиленная тетива",
-  "type": "enhancement",
-  "img": "icons/commodities/cloth/thread-spindle-grey.webp",
-  "system": {
-   "description": "<p>Повышает урон выстрела из арбалета на +1d6.</p><p>Ставится и снимается действием полного хода, без проверки. На ручной арбалет влезает одна модификация, на прочие — две, и не больше одной каждого вида.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 425,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   },
-   "kind": "crossbow",
-   "effect": "Повышает урон выстрела из арбалета на +1d6.",
-   "sp": 0,
-   "resistances": [],
-   "weaponEffect": {
-    "key": "",
-    "value": ""
-   },
-   "element": ""
-  },
-  "folder": [
-   "Модификации арбалета"
-  ],
-  "_id": "YME4G53wbQ1Ulkl1"
- },
- {
-  "name": "Балансировочное стремя",
-  "type": "enhancement",
-  "img": "icons/commodities/tech/crank.webp",
-  "system": {
-   "description": "<p>Добавляет арбалету эффект «Сбалансированное».</p><p>Ставится и снимается действием полного хода, без проверки. На ручной арбалет влезает одна модификация, на прочие — две, и не больше одной каждого вида.</p>",
-   "quantity": 1,
-   "weight": 0.5,
-   "cost": 395,
-   "availability": "common",
-   "concealment": "small",
-   "equipped": false,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   },
-   "kind": "crossbow",
-   "effect": "Добавляет арбалету эффект «Сбалансированное».",
-   "sp": 0,
-   "resistances": [],
-   "weaponEffect": {
-    "key": "",
-    "value": ""
-   },
-   "element": ""
-  },
-  "folder": [
-   "Модификации арбалета"
-  ],
-  "_id": "VuOtiIYdWb8daMQi"
- },
- {
   "name": "Глиф связывания",
   "type": "enhancement",
   "img": "icons/magic/symbols/rune-sigil-black-pink.webp",
@@ -1805,5 +1650,160 @@
     "layer": "bs"
    }
   }
+ },
+ {
+  "name": "Нильфгаардский прицел",
+  "type": "enhancement",
+  "img": "icons/tools/navigation/spyglass-telescope-brass.webp",
+  "system": {
+   "description": "<p>Повышает точность арбалета на +1.</p><p>Ставится и снимается действием полного хода, без проверки. На ручной арбалет влезает одна модификация, на прочие — две, и не больше одной каждого вида.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 275,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   },
+   "kind": "crossbow",
+   "effect": "Повышает точность арбалета на +1.",
+   "sp": 0,
+   "resistances": [],
+   "weaponEffect": {
+    "key": "",
+    "value": ""
+   },
+   "element": ""
+  },
+  "folder": [
+   "Модификации арбалета"
+  ],
+  "_id": "GSpnZ0H5ZcWsNMEM"
+ },
+ {
+  "name": "Улучшенный ворот",
+  "type": "enhancement",
+  "img": "icons/commodities/tech/cog-gear-crank-steel.webp",
+  "system": {
+   "description": "<p>Позволяет перезаряжать арбалет за счёт действия либо за счёт действия перемещения в каждом раунде.</p><p>Ставится и снимается действием полного хода, без проверки. На ручной арбалет влезает одна модификация, на прочие — две, и не больше одной каждого вида.</p>",
+   "quantity": 1,
+   "weight": 0.5,
+   "cost": 440,
+   "availability": "unique",
+   "concealment": "small",
+   "equipped": false,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   },
+   "kind": "crossbow",
+   "effect": "Позволяет перезаряжать арбалет за счёт действия либо за счёт действия перемещения в каждом раунде.",
+   "sp": 0,
+   "resistances": [],
+   "weaponEffect": {
+    "key": "",
+    "value": ""
+   },
+   "element": ""
+  },
+  "folder": [
+   "Модификации арбалета"
+  ],
+  "_id": "U2y7ijbs13Bvs67b"
+ },
+ {
+  "name": "Скеллигское стремя",
+  "type": "enhancement",
+  "img": "icons/tools/smithing/anvil.webp",
+  "system": {
+   "description": "<p>Повышает надёжность арбалета на +5 и позволяет бить им как дробящим оружием ближнего боя: урон равен урону выстрела, точность −1. Другие модификации при таком ударе не работают.</p><p>Ставится и снимается действием полного хода, без проверки. На ручной арбалет влезает одна модификация, на прочие — две, и не больше одной каждого вида.</p>",
+   "quantity": 1,
+   "weight": 0.5,
+   "cost": 375,
+   "availability": "common",
+   "concealment": "small",
+   "equipped": false,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   },
+   "kind": "crossbow",
+   "effect": "Повышает надёжность арбалета на +5 и позволяет бить им как дробящим оружием ближнего боя: урон равен урону выстрела, точность −1. Другие модификации при таком ударе не работают.",
+   "sp": 0,
+   "resistances": [],
+   "weaponEffect": {
+    "key": "",
+    "value": ""
+   },
+   "element": ""
+  },
+  "folder": [
+   "Модификации арбалета"
+  ],
+  "_id": "igj7mdpKZLH78P9T"
+ },
+ {
+  "name": "Усиленная тетива",
+  "type": "enhancement",
+  "img": "icons/commodities/cloth/thread-spindle-grey.webp",
+  "system": {
+   "description": "<p>Повышает урон выстрела из арбалета на +1d6.</p><p>Ставится и снимается действием полного хода, без проверки. На ручной арбалет влезает одна модификация, на прочие — две, и не больше одной каждого вида.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 425,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   },
+   "kind": "crossbow",
+   "effect": "Повышает урон выстрела из арбалета на +1d6.",
+   "sp": 0,
+   "resistances": [],
+   "weaponEffect": {
+    "key": "",
+    "value": ""
+   },
+   "element": ""
+  },
+  "folder": [
+   "Модификации арбалета"
+  ],
+  "_id": "YME4G53wbQ1Ulkl1"
+ },
+ {
+  "name": "Балансировочное стремя",
+  "type": "enhancement",
+  "img": "icons/commodities/tech/crank.webp",
+  "system": {
+   "description": "<p>Добавляет арбалету эффект «Сбалансированное».</p><p>Ставится и снимается действием полного хода, без проверки. На ручной арбалет влезает одна модификация, на прочие — две, и не больше одной каждого вида.</p>",
+   "quantity": 1,
+   "weight": 0.5,
+   "cost": 395,
+   "availability": "common",
+   "concealment": "small",
+   "equipped": false,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   },
+   "kind": "crossbow",
+   "effect": "Добавляет арбалету эффект «Сбалансированное».",
+   "sp": 0,
+   "resistances": [],
+   "weaponEffect": {
+    "key": "",
+    "value": ""
+   },
+   "element": ""
+  },
+  "folder": [
+   "Модификации арбалета"
+  ],
+  "_id": "VuOtiIYdWb8daMQi"
  }
 ]

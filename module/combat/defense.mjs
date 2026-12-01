@@ -206,11 +206,12 @@ function defenseSkillKey(type, item) {
 }
 
 /** Основа защиты — та же арифметика, что в rollDefense. */
-function defenseBase(actor, typeKey, item) {
+function defenseBase(actor, typeKey, item, attack = null) {
   const type = DEFENSE_TYPES[typeKey] ?? DEFENSE_TYPES.dodge;
   if (type.skill === "deflect") {
     let base = actor.system.stats.dex.effective + deflectLevel(actor);
     for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
+    if (attack?.leyDefenseMod) base += Number(attack.leyDefenseMod) || 0;
     return base;
   }
   const skill = actor.system.skills[defenseSkillKey(type, item)];
@@ -220,6 +221,7 @@ function defenseBase(actor, typeKey, item) {
   if (skill.base !== Math.max(0, sum)) base += skill.base - sum;
   for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
   if (ARM_DEFENSES.includes(typeKey)) for (const m of armWoundParts(actor)) base += m.value;
+  if (attack?.leyDefenseMod) base += Number(attack.leyDefenseMod) || 0;
   return base;
 }
 
@@ -249,7 +251,7 @@ export function bestDefense(actor, attack) {
       if (!item) continue;
     }
     const mod = key === "parry" && item?.shield && shieldParryWaived(actor) ? 0 : type.mod ?? 0;
-    const value = defenseBase(actor, key, item) + mod;
+    const value = defenseBase(actor, key, item, attack) + mod;
     if (value > best.value) best = { key, value };
   }
   return best.key;
@@ -288,20 +290,21 @@ async function defenseDialog(actor, attack, cfg, items) {
     note: [typeMod(key, t) ? `${typeMod(key, t)}` : "",
       t.skill === "deflect" ? "Лвк + навык" : SKILLS[defenseSkillKey(t, pickedItem())]?.label ?? ""].filter(Boolean).join(" · ")
   }));
-  const base = defenseBase(actor, cfg.defense, pickedItem());
+  const base = defenseBase(actor, cfg.defense, pickedItem(), attack);
 
   const content = await renderTemplate("systems/vedmak/templates/dialog/defense.hbs", {
     attack, cfg, items: gear, types,
     head: {
       title: `${attack.attacker.name}: ${attack.label}`, img: attack.img, base,
       subtitle: `${attack.typeLabel} · результат атаки ${shownTotal(attack)}${attack.aimLabel ? ` · ${attack.aimLabel}` : ""}`,
-      note: attack.isRanged ? "Дистанционная атака" : ""
+      note: [attack.isRanged ? "Дистанционная атака" : "", attack.leyDefenseMod ? `Лей-линия Земли: ${attack.leyDefenseMod} к защите` : ""].filter(Boolean).join(" · ")
     },
     situations: Object.keys(DEFENSE_SITUATIONS).map(key => ({ key, ...situationFor(actor, key) })),
     foldSituations: foldState("defenseSituations", false),
     // Штраф ран руки — в той же строке «уже в основе»: основа окна пересчитывается по выбранной защите
     statusMods: [...statusRollMods(actor, "defense"),
-      ...armWoundParts(actor).map(p => ({ ...p, label: `${p.label}: блок и парирование` }))],
+      ...armWoundParts(actor).map(p => ({ ...p, label: `${p.label}: блок и парирование` })),
+      ...(attack.leyDefenseMod ? [{ label: "Лей-линия Земли", value: attack.leyDefenseMod }] : [])],
     extraCost: defenseCostInfo(actor).cost,
     total: { base, hint: attack.hidden ? "Атака скрыта — ведущий знает, сколько нужно" : `Нужно больше ${attack.roll.total}` },
     ...commonFields({ luckMax: actor.system.luck?.value ?? 0 })
@@ -312,7 +315,7 @@ async function defenseDialog(actor, attack, cfg, items) {
     position: { width: 520 },
     content,
     render: (event, dialog) => bindDialog(dialog, {
-      base: form => defenseBase(actor, form.elements.defense.value, byId.get(form.elements.itemId?.value) ?? null),
+      base: form => defenseBase(actor, form.elements.defense.value, byId.get(form.elements.itemId?.value) ?? null, attack),
       mods: form => -(Math.max(1, Number(form.elements.outnumbered?.value) || 1) - 1)
     }),
     buttons: [{
@@ -377,6 +380,8 @@ async function rollDefense(message, attack, actor, defender, cfg, items) {
     if (attacker) parts.push(...invisibleOpponentPart(attacker));
   }
   if (ARM_DEFENSES.includes(cfg.defense)) parts.push(...armWoundParts(actor));
+  // «Том Хаоса», стр. 9: Лей-линия Земли — любая защита от заклинания земли получает −4
+  if (attack.leyDefenseMod) parts.push({ label: "Лей-линия Земли", value: attack.leyDefenseMod });
   // Школа Улитки: слизь Игни на руках — +3 к защите от разоружения
   if (attack.attackType === "disarm" && igniSlime(actor)) parts.push({ label: "Слизь Игни", value: 3 });
   if (cfg.mod) parts.push({ label: "Модификатор", value: cfg.mod });

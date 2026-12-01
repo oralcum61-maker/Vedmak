@@ -25,13 +25,14 @@ import { implantDialog } from "../crafting/implant.mjs";
 import { dragonFormContext, transformDragon, revertDragon } from "../character/dragon-form.mjs";
 import { bearFormState, bearTransform, bearRevert, MARDREM } from "../character/bear-form.mjs";
 import { takeFromStorage } from "../character/storage.mjs";
+import { openMapForageDialog } from "../map/continent-bridge.mjs";
 import {
   readLifepath, writeLifepath, buildFromSaved, savedOpts, lifepathCards, lifepathStory, lifepathSummary, rerollPath, choosePath, setDecadeRisk,
   rollLifepathStep, rollLifepathSection, rollLifepathRest, postLifepathRolls, editLifepathNote, findEntry
 } from "../character/lifepath.mjs";
 
 /** Нелюди родом из земель Старших Народов (мастер создания ставит им это происхождение сам). */
-const ELDER_RACES = ["elf", "dwarf", "gnome", "vran", "bobolak"];
+const ELDER_RACES = ["elf", "dwarf", "gnome", "vran", "bobolak", "halfling"];
 
 /**
  * Колонка таблиц жизненного пути: происхождение из мастера, а у персонажа без мастера — по расе и родине.
@@ -114,6 +115,7 @@ export class CharacterSheet extends VedmakActorSheet {
       toggleMemorized: CharacterSheet.#onToggleMemorized,
       useAlchemical: CharacterSheet.#onUseAlchemical,
       forage: CharacterSheet.#onForage,
+      mapForage: CharacterSheet.#onMapForage,
       attachEnhancement: CharacterSheet.#onAttachEnhancement,
       repairItem: CharacterSheet.#onRepairItem,
       handCannon: CharacterSheet.#onHandCannon,
@@ -127,6 +129,7 @@ export class CharacterSheet extends VedmakActorSheet {
       lifepathChoose: CharacterSheet.#onLifepathChoose,
       lifepathNote: CharacterSheet.#onLifepathNote,
       investigation: () => InvestigationApp.open(),
+      contractBoard: () => game.vedmak?.contracts?.open?.(),
       applyTattoo: CharacterSheet.#onApplyTattoo,
       implant: function () { return implantDialog(this.actor); },
       dragonTransform: function () { return transformDragon(this.actor); },
@@ -980,6 +983,11 @@ export class CharacterSheet extends VedmakActorSheet {
   static async #onForage(event, target) {
     const item = CharacterSheet.#item.call(this, target);
     if (item) await forage(this.actor, item);
+  }
+
+  static async #onMapForage() {
+    const pt = game.vedmakMap?.getPartyPosition?.() ?? {};
+    await openMapForageDialog({ ...pt, actor: this.actor });
   }
 
   static async #onAttachEnhancement(event, target) {

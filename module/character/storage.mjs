@@ -1,14 +1,14 @@
-// Хранилища — сундук, сумка, повозка, склад, лавка (актёр «loot», PLAN 4.115).
+// Хранилища — сундук, сумка, повозка, склад, умная лавка (актёр «loot», PLAN 4.115, 4.289).
 //
-// Взять вещь — в инвентарь персонажа (одинаковые компоненты, снаряжение, алхимия и усиления складываются, как при
-// перетаскивании на лист), из хранилища — убыль. В лавке вещь покупается: цена по книге × наценка лавки, кроны
-// из кошелька персонажа уходят в кассу лавки. Положить — перетащить свою вещь на лист хранилища.
-// Игрок обычно хранилищем не владеет (сундук на сцене — у ведущего): изменения в нём делает ведущий по сокету,
-// проверив, что игрок видит хранилище (Наблюдатель и выше) и владеет персонажем.
+// Взять / купить вещь — в инвентарь персонажа (с учётом наценки лавки, репутации фракции и встречного торга).
+// Продать вещь в лавку — перетаскиванием или кнопкой «Продать» (с выкупом, оценкой износа и встречным торгом).
+// Все мутации чужого хранилища сериализованы на активном ведущем (asGM + serialByStorage).
 
 import { asGM, registerGMHandler } from "../combat/common.mjs";
 import { CURRENCY_KEYS, moneySetting, formatRate } from "../config/money.mjs";
 import { STORAGE_KINDS } from "../data/actor/loot.mjs";
+import { rollD10 } from "../dice/check.mjs";
+import { factionShopModifiers } from "../campaign/contracts.mjs";
 import { postCard, esc } from "../util.mjs";
 
 const { DialogV2 } = foundry.applications.api;
@@ -23,23 +23,101 @@ export const STORAGE_GROUPS = [
 ];
 
 /** Количество вещи: у предметов без количества (заклинание, раса) — одна. */
-const qtyOf = item => (Number.isFinite(item.system?.quantity) ? item.system.quantity : 1);
-const hasQty = item => Number.isFinite(item.system?.quantity);
+export const qtyOf = item => (Number.isFinite(item.system?.quantity) ? item.system.quantity : 1);
+export const hasQty = item => Number.isFinite(item.system?.quantity);
 
-/** Цена одной вещи в лавке, кроны: цена по книге × наценка. */
-export function unitPrice(storage, item) {
-  const cost = typeof item.system?.cost === "number" ? item.system.cost : 0;
-  return cost * (storage.system.markup ?? 100) / 100;
+/** Эффективная наценка лавки (%) с учётом репутации связанной фракции. */
+export function effectiveMarkup(storage) {
+  const base = Number(storage?.system?.markup ?? 100);
+  const { markupDelta } = factionShopModifiers(storage?.system?.factionId);
+  return Math.max(25, base + markupDelta);
 }
 
-/** Цена покупки нескольких — целыми кронами вверх (монеты в кошельке целые). */
-export const priceFor = (storage, item, qty) => Math.ceil(unitPrice(storage, item) * qty - 1e-9);
+/** Эффективный процент выкупа лавки (%) с учётом репутации связанной фракции. */
+export function effectiveBuyback(storage) {
+  const base = Number(storage?.system?.buyback ?? 50);
+  const { buybackDelta } = factionShopModifiers(storage?.system?.factionId);
+  return Math.max(10, Math.min(90, base + buybackDelta));
+}
+
+/** Коэффициент сохранности оружия или брони (повреждённая вещь выкупается дешевле, минимум 25%). */
+export function conditionFactor(item) {
+  const s = item?.system;
+  if (!s) return 1;
+  if (item.type === "weapon" && s.reliability?.max > 0) {
+    return Math.max(0.25, Math.min(1, (s.reliability.value ?? s.reliability.max) / s.reliability.max));
+  }
+  if (item.type === "armor" && s.sp) {
+    let cur = 0, max = 0;
+    for (const loc of Object.values(s.sp)) {
+      if ((loc?.max ?? 0) > 0) { cur += Math.max(0, loc.value ?? 0); max += loc.max; }
+    }
+    if (max > 0) return Math.max(0.25, Math.min(1, cur / max));
+  }
+  return 1;
+}
+
+/** Цена одной вещи в лавке (покупка), кроны: цена по книге × эффективная наценка. */
+export function unitPrice(storage, item) {
+  const cost = typeof item.system?.cost === "number" ? item.system.cost : 0;
+  return cost * effectiveMarkup(storage) / 100;
+}
+
+/** Цена покупки нескольких с необязательной поправкой торга (% от −20 до +10) — целыми кронами вверх. */
+export function priceFor(storage, item, qty, hagglePct = 0) {
+  const pct = Math.max(-20, Math.min(10, Math.round(Number(hagglePct) || 0)));
+  const raw = unitPrice(storage, item) * qty * (100 + pct) / 100;
+  return raw > 0 ? Math.max(1, Math.ceil(raw - 1e-9)) : 0;
+}
+
+/** Цена выкупа одной вещи лавкой, кроны: цена × % выкупа × сохранность. */
+export function buybackUnitPrice(storage, item) {
+  const cost = typeof item.system?.cost === "number" ? item.system.cost : 0;
+  return cost * (effectiveBuyback(storage) / 100) * conditionFactor(item);
+}
+
+/** Сумма выкупа нескольких штук при продаже в лавку (торг от −10% до +20%) — целыми кронами вниз (минимум 1 если стоит > 0). */
+export function buybackPriceFor(storage, item, qty, hagglePct = 0) {
+  const pct = Math.max(-10, Math.min(20, Math.round(Number(hagglePct) || 0)));
+  const raw = buybackUnitPrice(storage, item) * qty * (100 + pct) / 100;
+  return raw > 0 ? Math.max(1, Math.floor(raw + 1e-9)) : 0;
+}
 
 /** Кроны словами: «12 кр.». */
 export const crownsLabel = n => `${formatRate(n)} ${moneySetting().list.crowns.abbr}`;
 
 /** Точка в конце фразы — если её уже не поставило сокращение («кр.»). */
 const sentence = s => (/[.!?…]$/.test(s) ? s : `${s}.`);
+
+/**
+ * Провести встречный торг героя (`Торговля`) против лавочника (`merchantSkill + 1d10`).
+ * @param {"buy"|"sell"} mode
+ * @returns {Promise<{pct: number, note: string}|null>}
+ */
+export async function runShopHaggle(storage, hero, itemName, mode = "buy") {
+  const merchBase = Number(storage?.system?.merchantSkill ?? 12);
+  const d = await rollD10();
+  const merchTotal = d.fumble ? Math.max(0, merchBase - d.fumbleValue) : merchBase + d.rollValue;
+  const label = mode === "buy" ? `Торг при покупке «${itemName}»` : `Торг при продаже «${itemName}»`;
+  const res = await hero.rollSkill("business", {
+    dc: merchTotal,
+    subtitle: `${label} (лавочник: ${merchTotal})`
+  });
+  if (!res) return null;
+  const margin = res.total - merchTotal;
+  if (mode === "buy") {
+    if (margin >= 6) return { pct: -20, note: `торг удался (+${margin}): скидка 20%` };
+    if (margin >= 3) return { pct: -15, note: `торг удался (+${margin}): скидка 15%` };
+    if (margin >= 1) return { pct: -10, note: `торг удался (+${margin}): скидка 10%` };
+    if (margin <= -5) return { pct: 10, note: `торговец рассердился (${margin}): наценка +10%` };
+    return { pct: 0, note: "лавочник не уступил в цене" };
+  }
+  if (margin >= 6) return { pct: 20, note: `торг удался (+${margin}): выкуп +20%` };
+  if (margin >= 3) return { pct: 15, note: `торг удался (+${margin}): выкуп +15%` };
+  if (margin >= 1) return { pct: 10, note: `торг удался (+${margin}): выкуп +10%` };
+  if (margin <= -5) return { pct: -10, note: `торговец сбил цену (${margin}): выкуп −10%` };
+  return { pct: 0, note: "лавочник не прибавил к цене" };
+}
 
 /**
  * Кому достаётся вещь: выделенный токен своего персонажа, назначенный пользователю персонаж, единственный свой
@@ -66,49 +144,78 @@ export async function chooseHero(storage) {
   return id ? game.actors.get(id) : null;
 }
 
-/** Сколько взять: окно с числом, если вещей больше одной. В лавке по умолчанию одна, из сундука — все. */
-async function askQuantity(storage, item, shop) {
+/** Сколько взять / купить (в лавке также опция «Торговаться»). */
+async function askTakeOptions(storage, item, shop) {
   const have = qtyOf(item);
-  if (!hasQty(item) || have <= 1) return 1;
+  const askQty = hasQty(item) && have > 1;
+  if (!shop && !askQty) return { qty: 1, haggle: false };
   const each = shop ? ` · ${crownsLabel(unitPrice(storage, item))} за штуку` : "";
-  const n = await DialogV2.prompt({
-    window: { title: shop ? "Купить" : "Взять" },
-    content: `<p>${esc(item.name)} — есть ${have}${each}.</p>
-      <div class="form-group"><label>Сколько</label><input type="number" name="qty" value="${shop ? 1 : have}" min="1" max="${have}" autofocus></div>`,
-    ok: { label: shop ? "Купить" : "Взять", callback: (event, button) => Number(button.form.elements.qty.value) },
+  const qtyHtml = askQty
+    ? `<div class="form-group"><label>Сколько</label><input type="number" name="qty" value="${shop ? 1 : have}" min="1" max="${have}" autofocus></div>`
+    : `<input type="hidden" name="qty" value="1">`;
+  const haggleHtml = shop && (item.system?.cost ?? 0) > 0
+    ? `<label class="vd-cb-chk" style="margin-top:6px"><input type="checkbox" name="haggle"> Поторговаться (Торговля против ${storage.system.merchantSkill ?? 12} + d10)</label>`
+    : "";
+  const res = await DialogV2.prompt({
+    window: { title: shop ? "Купить в лавке" : "Взять" },
+    content: `<p>${esc(item.name)}${askQty ? ` — есть ${have}` : ""}${each}.</p>${qtyHtml}${haggleHtml}`,
+    ok: {
+      label: shop ? "Купить" : "Взять",
+      callback: (event, button) => ({
+        qty: Number(button.form.elements.qty?.value) || 1,
+        haggle: !!button.form.elements.haggle?.checked
+      })
+    },
     rejectClose: false
   });
-  return n > 0 ? Math.min(have, Math.floor(n)) : 0;
+  if (!res) return null;
+  return { qty: Math.max(1, Math.min(have, Math.floor(res.qty))), haggle: res.haggle };
 }
 
 /**
  * Взять (или купить в лавке) вещь из хранилища.
  * @param {Actor} storage — хранилище (актёр «loot», может быть токеном)
  * @param {Item} item — вещь хранилища
- * @param {{hero?: Actor, qty?: number}} [opts]
+ * @param {{hero?: Actor, qty?: number, haggle?: boolean}} [opts]
  */
-export async function takeFromStorage(storage, item, { hero = null, qty = null } = {}) {
+export async function takeFromStorage(storage, item, { hero = null, qty = null, haggle = null } = {}) {
   if (storage?.type !== "loot" || item?.parent !== storage) return null;
   hero ??= await chooseHero(storage);
   if (!hero) return null;
   if (!hero.isOwner) return ui.notifications.warn(`Брать вещи в инвентарь «${hero.name}» может его владелец или ведущий.`);
   const shop = storage.system.kind === "shop";
-  qty ??= await askQuantity(storage, item, shop);
+  let wantHaggle = !!haggle;
+  if (qty === null) {
+    const picked = await askTakeOptions(storage, item, shop);
+    if (!picked) return null;
+    qty = picked.qty;
+    wantHaggle = picked.haggle;
+  }
   if (!qty) return null;
-  const price = shop ? priceFor(storage, item, qty) : 0;
+
+  let hagglePct = 0;
+  let haggleNote = "";
+  if (shop && wantHaggle && (item.system?.cost ?? 0) > 0) {
+    const hr = await runShopHaggle(storage, hero, item.name, "buy");
+    if (!hr) return null;
+    hagglePct = hr.pct;
+    haggleNote = hr.note;
+  }
+
+  const price = shop ? priceFor(storage, item, qty, hagglePct) : 0;
   const crowns = hero.system.money?.crowns ?? 0;
   if (price > crowns) {
     return ui.notifications.warn(`«${item.name}»: нужно ${crownsLabel(price)}, а у «${hero.name}» ${crownsLabel(crowns)} `
       + "Другие монеты можно обменять в кошельке на листе.");
   }
-  const request = { storageUuid: storage.uuid, itemId: item.id, qty, heroUuid: hero.uuid };
+  const request = { storageUuid: storage.uuid, itemId: item.id, qty, heroUuid: hero.uuid, hagglePct, haggleNote };
   // Своё хранилище (сумка игрока, ведущий) — сразу; чужое — через ведущего
   if (storage.isOwner) return takeQueued(request, game.user.id);
   return asGM("storageTake", request);
 }
 
-/** Взять: выполняет владелец хранилища или ведущий (по сокету — от имени игрока). */
-async function performTake({ storageUuid, itemId, qty, heroUuid }, userId) {
+/** Взять / купить: выполняет владелец хранилища или ведущий (по сокету — от имени игрока). */
+async function performTake({ storageUuid, itemId, qty, heroUuid, hagglePct = 0, haggleNote = "" }, userId) {
   const user = game.users.get(userId);
   const storage = await fromUuid(storageUuid);
   const hero = await fromUuid(heroUuid);
@@ -120,8 +227,9 @@ async function performTake({ storageUuid, itemId, qty, heroUuid }, userId) {
   if (have <= 0) return null;
   const n = hasQty(item) ? Math.max(1, Math.min(have, Math.floor(Number(qty) || 1))) : 1;
   const shop = storage.system.kind === "shop";
-  // Цена — заново здесь: присланной от игрока не верим
-  const price = shop ? priceFor(storage, item, n) : 0;
+  // Цена — заново здесь; скидка от торга жёстко ограничена диапазоном [−20%, +10%]
+  const safePct = shop ? Math.max(-20, Math.min(10, Math.round(Number(hagglePct) || 0))) : 0;
+  const price = shop ? priceFor(storage, item, n, safePct) : 0;
   const crowns = hero.system.money?.crowns ?? 0;
   if (price > crowns) return null;
 
@@ -145,9 +253,111 @@ async function performTake({ storageUuid, itemId, qty, heroUuid }, userId) {
     await storage.update({ "system.money.crowns": (storage.system.money.crowns ?? 0) + price });
   }
   const what = `<b>${esc(item.name)}</b>${n > 1 ? ` ×${n}` : ""}`;
+  const noteTail = haggleNote ? ` (${esc(String(haggleNote).slice(0, 80))})` : "";
   return postCard(hero, shop ? "Покупка" : "Взято из хранилища",
-    `<p>${sentence(`${esc(hero.name)}: ${what} — ${shop ? "в лавке" : "из"} «${esc(storage.name)}»${price ? ` за ${crownsLabel(price)}` : ""}`)}</p>`,
+    `<p>${sentence(`${esc(hero.name)}: ${what} — ${shop ? "в лавке" : "из"} «${esc(storage.name)}»${price ? ` за ${crownsLabel(price)}` : ""}${noteTail}`)}</p>`,
     { icon: `fa-solid ${STORAGE_KINDS[storage.system.kind]?.icon ?? "fa-box-archive"}` });
+}
+
+/**
+ * Продать предмет героя в лавку (с оценкой сохранности, опцией торга и списанием из кассы лавки).
+ */
+export async function sellToShop(storage, item, { qty = null, haggle = null } = {}) {
+  const hero = item?.parent;
+  if (storage?.type !== "loot" || storage.system.kind !== "shop" || hero?.documentName !== "Actor" || hero === storage) return null;
+  if (!hero.isOwner) return ui.notifications.warn(`Продавать вещи «${hero.name}» может владелец персонажа или ведущий.`);
+  if (item.system?.equipped) return ui.notifications.warn(`«${item.name}» надето или в руках — сначала снимите.`);
+  if (item.system?.applied || item.system?.tattoo?.applied) return ui.notifications.warn(`«${item.name}» уже применено к персонажу — продать нельзя.`);
+
+  const have = qtyOf(item);
+  const unitPay = buybackUnitPrice(storage, item);
+  if (unitPay <= 0) return ui.notifications.warn(`Лавочник не покупает «${item.name}» (нулевая цена).`);
+
+  let n = qty;
+  let wantHaggle = !!haggle;
+  if (n === null) {
+    const askQty = hasQty(item) && have > 1;
+    const cond = Math.round(conditionFactor(item) * 100);
+    const condLine = cond < 100 ? ` · сохранность ${cond}%` : "";
+    const qtyHtml = askQty
+      ? `<div class="form-group"><label>Сколько продать (есть ${have})</label><input type="number" name="qty" value="${have}" min="1" max="${have}" autofocus></div>`
+      : `<input type="hidden" name="qty" value="1">`;
+    const picked = await DialogV2.prompt({
+      window: { title: `Продать в лавку «${storage.name}»` },
+      content: `<p><b>${esc(item.name)}</b> — выкуп ~${crownsLabel(unitPay)} за шт. (${effectiveBuyback(storage)}%${condLine}).</p>
+        ${qtyHtml}
+        <label class="vd-cb-chk" style="margin-top:6px"><input type="checkbox" name="haggle"> Поторговаться за цену (Торговля против ${storage.system.merchantSkill ?? 12} + d10)</label>`,
+      ok: {
+        label: "Продать",
+        callback: (e, btn) => ({
+          qty: Number(btn.form.elements.qty?.value) || 1,
+          haggle: !!btn.form.elements.haggle?.checked
+        })
+      },
+      rejectClose: false
+    });
+    if (!picked) return null;
+    n = Math.max(1, Math.min(have, Math.floor(picked.qty)));
+    wantHaggle = picked.haggle;
+  }
+
+  let hagglePct = 0;
+  let haggleNote = "";
+  if (wantHaggle) {
+    const hr = await runShopHaggle(storage, hero, item.name, "sell");
+    if (!hr) return null;
+    hagglePct = hr.pct;
+    haggleNote = hr.note;
+  }
+
+  const payout = buybackPriceFor(storage, item, n, hagglePct);
+  const shopCrowns = storage.system.money?.crowns ?? 0;
+  if (shopCrowns < payout) {
+    return ui.notifications.warn(`В кассе лавки «${storage.name}» только ${crownsLabel(shopCrowns)}, а за товар нужно ${crownsLabel(payout)}.`);
+  }
+
+  const request = { storageUuid: storage.uuid, itemUuid: item.uuid, qty: n, hagglePct, haggleNote };
+  if (storage.isOwner) return sellQueued(request, game.user.id);
+  return asGM("storageSell", request);
+}
+
+async function performSell({ storageUuid, itemUuid, qty, hagglePct = 0, haggleNote = "" }, userId) {
+  const user = game.users.get(userId);
+  const storage = await fromUuid(storageUuid);
+  const item = await fromUuid(itemUuid);
+  const hero = item?.parent;
+  if (!user || storage?.type !== "loot" || storage.system.kind !== "shop" || item?.documentName !== "Item" || hero?.documentName !== "Actor" || hero === storage) return null;
+  if (!storage.testUserPermission(user, "OBSERVER") || !hero.testUserPermission(user, "OWNER")) return null;
+  if (item.system?.equipped || item.system?.applied || item.system?.tattoo?.applied) return null;
+
+  const have = qtyOf(item);
+  const n = hasQty(item) ? Math.max(1, Math.min(have, Math.floor(Number(qty) || 1))) : 1;
+  const safePct = Math.max(-10, Math.min(20, Math.round(Number(hagglePct) || 0)));
+  const payout = buybackPriceFor(storage, item, n, safePct);
+  const shopCrowns = storage.system.money?.crowns ?? 0;
+  if (payout <= 0 || shopCrowns < payout) return null;
+
+  const same = STACKABLE.includes(item.type) && storage.items.find(i => i.type === item.type && i.name === item.name);
+  if (same) await same.update({ "system.quantity": qtyOf(same) + n });
+  else {
+    const data = item.toObject();
+    delete data._id;
+    if (hasQty(item)) data.system.quantity = n;
+    if ("equipped" in data.system) data.system.equipped = false;
+    if ("stored" in data.system) data.system.stored = false;
+    await storage.createEmbeddedDocuments("Item", [data]);
+  }
+  if (!hasQty(item) || n >= have) await item.delete();
+  else await item.update({ "system.quantity": have - n });
+
+  await storage.update({ "system.money.crowns": shopCrowns - payout });
+  await hero.update({ "system.money.crowns": (hero.system.money?.crowns ?? 0) + payout });
+
+  const what = `<b>${esc(item.name)}</b>${n > 1 ? ` ×${n}` : ""}`;
+  const noteTail = haggleNote ? ` (${esc(String(haggleNote).slice(0, 80))})` : "";
+  return postCard(hero, "Продажа в лавку",
+    `<p>${sentence(`${esc(hero.name)} продал ${what} в лавку «${esc(storage.name)}» за ${crownsLabel(payout)}${noteTail}`)}</p>`,
+    { icon: "fa-solid fa-coins" });
 }
 
 /** Забрать все деньги хранилища (кроме лавки: её касса — у ведущего). */
@@ -187,14 +397,16 @@ async function performTakeMoney({ storageUuid, heroUuid }, userId) {
 }
 
 /**
- * Положить свою вещь в хранилище (перетаскиванием с листа персонажа): переносится целиком, одинаковое складывается.
- * В лавку кладёт только ведущий — продажу система не ведёт.
+ * Положить свою вещь в хранилище (перетаскиванием с листа персонажа): для обычного хранилища — переносится,
+ * для лавки — запускает продажу (`sellToShop`), либо ведущий может положить даром (Shift).
  */
-export async function putIntoStorage(storage, item) {
+export async function putIntoStorage(storage, item, { asGift = false } = {}) {
   const source = item?.parent;
   if (storage?.type !== "loot" || source?.documentName !== "Actor" || source === storage) return null;
   if (!source.isOwner) return ui.notifications.warn(`Брать вещи у «${source.name}» может его владелец или ведущий.`);
-  if (storage.system.kind === "shop" && !game.user.isGM) return ui.notifications.warn("Класть вещи в лавку может ведущий.");
+  if (storage.system.kind === "shop" && !asGift) {
+    return sellToShop(storage, item);
+  }
   if (item.system?.equipped) return ui.notifications.warn(`«${item.name}» в руках или надето — сначала снимите.`);
   if (item.system?.applied || item.system?.tattoo?.applied) return ui.notifications.warn(`«${item.name}» уже применено к персонажу — убрать в хранилище нельзя.`);
   const request = { storageUuid: storage.uuid, itemUuid: item.uuid };
@@ -228,11 +440,10 @@ async function performPut({ storageUuid, itemUuid }, userId) {
 }
 
 /**
- * Изменения одного хранилища — по очереди: каждое читает остаток в начале, а пишет после ответа сервера, и два
- * одновременных «Взять» (два игрока, двойной щелчок) иначе выдавали бы одну вещь дважды.
+ * Изменения одного хранилища — по очереди: каждое читает остаток в начале, а пишет после ответа сервера.
  */
 const storageQueues = new Map();
-function serialByStorage(fn) {
+export function serialByStorage(fn) {
   return (request, userId) => {
     const key = request?.storageUuid ?? "";
     const run = (storageQueues.get(key) ?? Promise.resolve()).then(() => fn(request, userId));
@@ -243,10 +454,12 @@ function serialByStorage(fn) {
   };
 }
 const takeQueued = serialByStorage(performTake);
+const sellQueued = serialByStorage(performSell);
 const moneyQueued = serialByStorage(performTakeMoney);
 const putQueued = serialByStorage(performPut);
 
 registerGMHandler("storageTake", takeQueued);
+registerGMHandler("storageSell", sellQueued);
 registerGMHandler("storageMoney", moneyQueued);
 registerGMHandler("storagePut", putQueued);
 
@@ -282,4 +495,21 @@ export async function convertMigratedLoot() {
     });
   }
   return list.length;
+}
+
+/**
+ * Создать хранилище на сцене или в папке «Хранилища» и открыть его лист (удобно из макроса или консоли).
+ */
+export async function createStorage({ name = "Сундук", kind = "chest", markup = 100 } = {}) {
+  const folder = game.folders.find(f => f.type === "Actor" && f.name === "Хранилища")
+    ?? await Folder.create({ name: "Хранилища", type: "Actor", color: "#5c4a28" });
+  const doc = await Actor.create({
+    name,
+    type: "loot",
+    folder: folder.id,
+    ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER },
+    system: { kind, markup }
+  });
+  doc?.sheet?.render(true);
+  return doc;
 }

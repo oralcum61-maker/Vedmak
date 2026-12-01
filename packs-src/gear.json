@@ -2727,708 +2727,6 @@
   "_id": "kC4W2Rdq2SOlQRYs"
  },
  {
-  "name": "Мешочек с шариками",
-  "type": "gear",
-  "img": "icons/commodities/materials/glass-orb-marble-green.webp",
-  "system": {
-   "description": "<p>Покрывает шариками область 2 м. Пересекающий проходит Атлетику СЛ 14, иначе сбит с ног; четвероногие — СЛ 12, существа без ног не спотыкаются.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 18,
-   "availability": "common",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   },
-   "category": "general",
-   "effect": "Покрывает шариками область 2 м. Пересекающий проходит Атлетику СЛ 14, иначе сбит с ног; четвероногие — СЛ 12, существа без ног не спотыкаются.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Стандартное снаряжение"
-  ],
-  "_id": "45050R4BF9bfJdrA"
- },
- {
-  "name": "Пустая склянка",
-  "type": "gear",
-  "img": "systems/vedmak/assets/fan/gear/t3-empty-glass.webp",
-  "system": {
-   "description": "<p>Пустая бутылка из-под вина или пузырёк из-под эликсира — лишь бы пробка держала.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 3,
-   "availability": "everywhere",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   },
-   "category": "container",
-   "effect": "Пустая бутылка из-под вина или пузырёк из-под эликсира — лишь бы пробка держала.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Ёмкости"
-  ],
-  "_id": "ddFaCuXJBLgH66il"
- },
- {
-  "name": "Компас",
-  "type": "gear",
-  "img": "icons/tools/navigation/compass-plain-blue.webp",
-  "system": {
-   "description": "<p>+3 к Выживанию в дикой природе при навигации и ориентировании.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 32,
-   "availability": "common",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   },
-   "category": "general",
-   "effect": "+3 к Выживанию в дикой природе при навигации и ориентировании.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Стандартное снаряжение"
-  ],
-  "_id": "9qdumQkfr0eAYi52"
- },
- {
-  "name": "Лопата",
-  "type": "gear",
-  "img": "systems/vedmak/assets/fan/gear/t3-shovel.webp",
-  "system": {
-   "description": "<p>Копать схроны и могилы; в драке идёт за дубину (см. оружие).</p>",
-   "quantity": 1,
-   "weight": 1.5,
-   "cost": 15,
-   "availability": "everywhere",
-   "concealment": "large",
-   "equipped": false,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   },
-   "category": "tools",
-   "effect": "Копать схроны и могилы; в драке идёт за дубину (см. оружие).",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Инструменты"
-  ],
-  "_id": "C03iwohTjG1hep0j"
- },
- {
-  "name": "Сигнальный рожок",
-  "type": "gear",
-  "img": "icons/tools/instruments/horn-flared-wood.webp",
-  "system": {
-   "description": "<p>Слышно примерно за милю: простые условленные сигналы своим.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 30,
-   "availability": "common",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   },
-   "category": "general",
-   "effect": "Слышно примерно за милю: простые условленные сигналы своим.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Стандартное снаряжение"
-  ],
-  "_id": "Y3u8Xt5JU2Km4JVI"
- },
- {
-  "name": "Солнечный камень",
-  "type": "gear",
-  "img": "icons/commodities/gems/gem-cluster-teal.webp",
-  "system": {
-   "description": "<p>+2 к Выживанию в дикой природе при навигации и ориентировании: камень ловит положение солнца даже в шторм.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 36,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   },
-   "category": "general",
-   "effect": "+2 к Выживанию в дикой природе при навигации и ориентировании: камень ловит положение солнца даже в шторм.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Стандартное снаряжение"
-  ],
-  "_id": "pfI6Lfp0Nmc76OuO"
- },
- {
-  "name": "Свисток",
-  "type": "gear",
-  "img": "icons/tools/instruments/whistle-copper.webp",
-  "system": {
-   "description": "<p>Как сигнальный рожок, но слышно не далее полумили.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 6,
-   "availability": "everywhere",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Фургончик Родольфа",
-    "page": "1"
-   },
-   "category": "general",
-   "effect": "Как сигнальный рожок, но слышно не далее полумили.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Стандартное снаряжение"
-  ],
-  "_id": "r66KWEtRQBHXv89s"
- },
- {
-  "name": "Книга сказок",
-  "type": "gear",
-  "img": "systems/vedmak/assets/fan/gear/t3-book-green.webp",
-  "system": {
-   "description": "<p>Любая проверка Предрассудков простолюдинов о чудовище удаётся автоматически, а Знания ведьмаков получают +1.</p>",
-   "quantity": 1,
-   "weight": 0.5,
-   "cost": 40,
-   "availability": "common",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "4"
-   },
-   "category": "general",
-   "effect": "Любая проверка Предрассудков простолюдинов о чудовище удаётся автоматически, а Знания ведьмаков получают +1.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Стандартное снаряжение"
-  ],
-  "_id": "1Wu1FZ1M3J1BCA2Y"
- },
- {
-  "name": "Проклятая кукла",
-  "type": "gear",
-  "img": "systems/vedmak/assets/fan/gear/t3-doll.webp",
-  "system": {
-   "description": "<p>Полный ход, порез руки (10 урона) и кровь на куклу: Наведение порчи против Сопротивления магии искренне ненавидимой цели. При успехе на неё ложится порча куклы.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 500,
-   "availability": "unique",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "4"
-   },
-   "category": "other",
-   "effect": "Полный ход, порез руки (10 урона) и кровь на куклу: Наведение порчи против Сопротивления магии искренне ненавидимой цели. При успехе на неё ложится порча куклы.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Прочее"
-  ],
-  "_id": "azNI717j2J5AOtrF"
- },
- {
-  "name": "Маскирующий плащ",
-  "type": "gear",
-  "img": "icons/equipment/back/cloak-brown-fur-brown.webp",
-  "system": {
-   "description": "<p>Минута на сбор листвы — и +1 к Скрытности в этой местности.</p>",
-   "quantity": 1,
-   "weight": 1,
-   "cost": 50,
-   "availability": "common",
-   "concealment": "large",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "4"
-   },
-   "category": "clothing",
-   "effect": "Минута на сбор листвы — и +1 к Скрытности в этой местности.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Одежда"
-  ],
-  "_id": "4hnPHkJDR8oEEInG"
- },
- {
-  "name": "Разделитель монет",
-  "type": "gear",
-  "img": "icons/tools/smithing/tongs-steel-grey.webp",
-  "system": {
-   "description": "<p>За 30 минут делит до 100 крон надвое, удваивая монеты. Подделку выдаёт Внимание СЛ 18 или весы из инструментов торговца.</p>",
-   "quantity": 1,
-   "weight": 1,
-   "cost": 75,
-   "availability": "rare",
-   "concealment": "small",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "4"
-   },
-   "category": "tools",
-   "effect": "За 30 минут делит до 100 крон надвое, удваивая монеты. Подделку выдаёт Внимание СЛ 18 или весы из инструментов торговца.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Инструменты"
-  ],
-  "_id": "Xw7jMek0IcCRkTNW"
- },
- {
-  "name": "Скрытый сундук",
-  "type": "gear",
-  "img": "icons/containers/chest/chest-oak-steel-brown.webp",
-  "system": {
-   "description": "<p>Тайник до 30 кг маленьких и небольших предметов; заметить — Внимание СЛ 18.</p>",
-   "quantity": 1,
-   "weight": 1.5,
-   "cost": 40,
-   "availability": "common",
-   "concealment": "large",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "4"
-   },
-   "category": "container",
-   "effect": "Тайник до 30 кг маленьких и небольших предметов; заметить — Внимание СЛ 18.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Ёмкости"
-  ],
-  "_id": "v1I3KSYZEGjNuJe9"
- },
- {
-  "name": "Дистилляционная камера",
-  "type": "gear",
-  "img": "icons/tools/laboratory/alembic-glass-ball-blue.webp",
-  "system": {
-   "description": "<p>Час работы и Алхимия СЛ 14 превращают до 10 единиц ингредиентов в столько же единиц очищенной субстанции.</p>",
-   "quantity": 1,
-   "weight": 2,
-   "cost": 100,
-   "availability": "common",
-   "concealment": "large",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "4"
-   },
-   "category": "tools",
-   "effect": "Час работы и Алхимия СЛ 14 превращают до 10 единиц ингредиентов в столько же единиц очищенной субстанции.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Инструменты"
-  ],
-  "_id": "YFybvuuxv8iXAWV4"
- },
- {
-  "name": "Краснолюдский точильный камень",
-  "type": "gear",
-  "img": "systems/vedmak/assets/fan/gear/t3-whetstone.webp",
-  "system": {
-   "description": "<p>Полчаса заточки дают одному режущему или колющему оружию (либо 10 стрелам или болтам) эффект «Пробивающее броню» до конца следующего боя. Хватает на 3 раза.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 300,
-   "availability": "unique",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "4"
-   },
-   "category": "tools",
-   "effect": "Полчаса заточки дают одному режущему или колющему оружию (либо 10 стрелам или болтам) эффект «Пробивающее броню» до конца следующего боя. Хватает на 3 раза.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Инструменты"
-  ],
-  "_id": "zMkdXH8Ug4h2xN7D"
- },
- {
-  "name": "Эльфский инструмент",
-  "type": "gear",
-  "img": "icons/tools/instruments/harp-lap-brown.webp",
-  "system": {
-   "description": "<p>Игрой можно заворожить слушателя: Выступление против его Сопротивления магии. Зачарованный видит только музыканта и получает −2 на любое отвлекающее действие; каждый раунд музыкант тратит действие, а цель может потратить своё на новую проверку.</p>",
-   "quantity": 1,
-   "weight": 1,
-   "cost": 250,
-   "availability": "rare",
-   "concealment": "small",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "4"
-   },
-   "category": "general",
-   "effect": "Игрой можно заворожить слушателя: Выступление против его Сопротивления магии. Зачарованный видит только музыканта и получает −2 на любое отвлекающее действие; каждый раунд музыкант тратит действие, а цель может потратить своё на новую проверку.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Стандартное снаряжение"
-  ],
-  "_id": "zlVqKPZrvuyi9Kjz"
- },
- {
-  "name": "Руководство собирателя",
-  "type": "gear",
-  "img": "systems/vedmak/assets/fan/gear/t3-book-brown.webp",
-  "system": {
-   "description": "<p>СЛ поиска ингредиента −2, найденных единиц +2.</p>",
-   "quantity": 1,
-   "weight": 0.5,
-   "cost": 50,
-   "availability": "common",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "4"
-   },
-   "category": "general",
-   "effect": "СЛ поиска ингредиента −2, найденных единиц +2.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Стандартное снаряжение"
-  ],
-  "_id": "Uo4GYe7WA6X2TZtk"
- },
- {
-  "name": "Магический компас",
-  "type": "gear",
-  "img": "icons/tools/navigation/compass-brass-blue-red.webp",
-  "system": {
-   "description": "<p>Действие и Сопротивление убеждению по СЛ ведущего: компас указывает на представленный предмет. При провале — на что-то другое, чего владелец желает.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 500,
-   "availability": "unique",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "4"
-   },
-   "category": "general",
-   "effect": "Действие и Сопротивление убеждению по СЛ ведущего: компас указывает на представленный предмет. При провале — на что-то другое, чего владелец желает.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Стандартное снаряжение"
-  ],
-  "_id": "8zKmR6pE8X1b9J3o"
- },
- {
-  "name": "Медицинское кадило",
-  "type": "gear",
-  "img": "icons/tools/laboratory/burner-steel-grey.webp",
-  "system": {
-   "description": "<p>Курильница разносит алхимический состав дымом на 6 м вокруг, включая держащего. Горит 1 раунд за каждую заложенную единицу.</p>",
-   "quantity": 1,
-   "weight": 1,
-   "cost": 80,
-   "availability": "common",
-   "concealment": "small",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "4"
-   },
-   "category": "tools",
-   "effect": "Курильница разносит алхимический состав дымом на 6 м вокруг, включая держащего. Горит 1 раунд за каждую заложенную единицу.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Инструменты"
-  ],
-  "_id": "LhQJ6MnYVRFxReHj"
- },
- {
-  "name": "Маленький стол войны",
-  "type": "gear",
-  "img": "icons/sundries/documents/blueprint-anchor.webp",
-  "system": {
-   "description": "<p>10 минут на разбор битвы и проверка Тактики по СЛ ведущего: три честных ответа о предстоящем сражении.</p>",
-   "quantity": 1,
-   "weight": 1,
-   "cost": 60,
-   "availability": "rare",
-   "concealment": "small",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "4"
-   },
-   "category": "general",
-   "effect": "10 минут на разбор битвы и проверка Тактики по СЛ ведущего: три честных ответа о предстоящем сражении.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Стандартное снаряжение"
-  ],
-  "_id": "PQDVyBoPMiajxaIJ"
- },
- {
-  "name": "Пара кронштейнов",
-  "type": "gear",
-  "img": "icons/commodities/wood/framing-brace-reinforced.webp",
-  "system": {
-   "description": "<p>Полный ход на установку: укрытие получает +3 ПБ. Снимаются полным ходом, гибнут вместе с укрытием.</p>",
-   "quantity": 1,
-   "weight": 2,
-   "cost": 45,
-   "availability": "everywhere",
-   "concealment": "large",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "4"
-   },
-   "category": "general",
-   "effect": "Полный ход на установку: укрытие получает +3 ПБ. Снимаются полным ходом, гибнут вместе с укрытием.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Стандартное снаряжение"
-  ],
-  "_id": "H23k7aFbB7EuK99i"
- },
- {
-  "name": "Потестиквизитор",
-  "type": "gear",
-  "img": "icons/tools/scribal/lens-blue.webp",
-  "system": {
-   "description": "<p>Гудит и визжит рядом с магическим возмущением в пределах 20 м: тёмная магия, порча, проклятие, проклятый предмет, демон, а также призраки, двимерит, истинные драконы и коты.</p>",
-   "quantity": 1,
-   "weight": 1,
-   "cost": 1000,
-   "availability": "unique",
-   "concealment": "small",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "4"
-   },
-   "category": "tools",
-   "effect": "Гудит и визжит рядом с магическим возмущением в пределах 20 м: тёмная магия, порча, проклятие, проклятый предмет, демон, а также призраки, двимерит, истинные драконы и коты.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Инструменты"
-  ],
-  "_id": "r5HmiOsTdtr1YLpa"
- },
- {
-  "name": "Кольцо благосклонности",
-  "type": "gear",
-  "img": "systems/vedmak/assets/fan/gear/t3-ring-emerald.webp",
-  "system": {
-   "description": "<p>Раз за партию носитель бросает 1d10: на 1, 5 или 10 возвращаются все потраченные очки Удачи.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 500,
-   "availability": "unique",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "4"
-   },
-   "category": "general",
-   "effect": "Раз за партию носитель бросает 1d10: на 1, 5 или 10 возвращаются все потраченные очки Удачи.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Стандартное снаряжение"
-  ],
-  "_id": "IBBFvxc1tW70xWOO"
- },
- {
-  "name": "Усилитель звука",
-  "type": "gear",
-  "img": "icons/tools/instruments/horn-megaphone-loudspeaker.webp",
-  "system": {
-   "description": "<p>Приложенный к стене или двери рог даёт слышать всё за перегородкой средней толщины.</p>",
-   "quantity": 1,
-   "weight": 0.1,
-   "cost": 50,
-   "availability": "common",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "4"
-   },
-   "category": "general",
-   "effect": "Приложенный к стене или двери рог даёт слышать всё за перегородкой средней толщины.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Стандартное снаряжение"
-  ],
-  "_id": "oMIDRAzLziM7Jdvy"
- },
- {
-  "name": "Замок-ловушка",
-  "type": "gear",
-  "img": "icons/commodities/metal/locking-mechanism-copper.webp",
-  "system": {
-   "description": "<p>Взлом замков СЛ 17. При провале игла колет вора и впрыскивает заряженный яд; после срабатывания замок нужно перезарядить.</p>",
-   "quantity": 1,
-   "weight": 0.5,
-   "cost": 85,
-   "availability": "rare",
-   "concealment": "tiny",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "4"
-   },
-   "category": "general",
-   "effect": "Взлом замков СЛ 17. При провале игла колет вора и впрыскивает заряженный яд; после срабатывания замок нужно перезарядить.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Стандартное снаряжение"
-  ],
-  "_id": "3vRlXKqL2qohezVT"
- },
- {
-  "name": "Стандартный болт скорпио",
-  "type": "gear",
-  "img": "systems/vedmak/assets/fan/gear/t3-bolt-bodkin.webp",
-  "system": {
-   "description": "<p>Болт для скорпио.</p>",
-   "quantity": 1,
-   "weight": 2,
-   "cost": 50,
-   "availability": "unique",
-   "concealment": "none",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "8"
-   },
-   "category": "general",
-   "effect": "Болт для скорпио.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Боеприпасы"
-  ],
-  "_id": "mzOPNHco0h7WogML"
- },
- {
-  "name": "Разрушающий болт скорпио",
-  "type": "gear",
-  "img": "systems/vedmak/assets/fan/gear/t3-bolt-blunt.webp",
-  "system": {
-   "description": "<p>Болт для скорпио. Разрушающее</p>",
-   "quantity": 1,
-   "weight": 2,
-   "cost": 75,
-   "availability": "unique",
-   "concealment": "none",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "8"
-   },
-   "category": "general",
-   "effect": "Болт для скорпио. Разрушающее",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Боеприпасы"
-  ],
-  "_id": "B6nMJnWeZO0zF0gt"
- },
- {
-  "name": "Бронебойный болт скорпио",
-  "type": "gear",
-  "img": "systems/vedmak/assets/fan/gear/t3-bolt-precision.webp",
-  "system": {
-   "description": "<p>Болт для скорпио. Пробивающее броню</p>",
-   "quantity": 1,
-   "weight": 2,
-   "cost": 75,
-   "availability": "unique",
-   "concealment": "none",
-   "equipped": false,
-   "source": {
-    "book": "Профессиональные инструменты",
-    "page": "8"
-   },
-   "category": "general",
-   "effect": "Болт для скорпио. Пробивающее броню",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Боеприпасы"
-  ],
-  "_id": "yttQrJQ52kZAKhzR"
- },
- {
   "name": "Медальон школы Волка",
   "type": "gear",
   "img": "systems/vedmak/assets/fan/gear/med-school-wolf.webp",
@@ -3589,58 +2887,6 @@
    "Ведьмачьих школ"
   ],
   "_id": "Pzx3R2r4kq9T9ehz"
- },
- {
-  "name": "Маска чумы",
-  "type": "gear",
-  "img": "icons/equipment/head/mask-carved-bird-grey-pink.webp",
-  "system": {
-   "description": "<p>Клювастая маска лекаря, набитая травами.</p>",
-   "quantity": 1,
-   "weight": 0.5,
-   "cost": 400,
-   "availability": "unique",
-   "concealment": "large",
-   "equipped": false,
-   "source": {
-    "book": "Книга сказаний",
-    "page": "2"
-   },
-   "category": "clothing",
-   "effect": "+3 к Стойкости против воздушно-капельных болезней, ядов и тошноты.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Одежда"
-  ],
-  "_id": "jnIxtgOtqLI2lLhf"
- },
- {
-  "name": "Коньки",
-  "type": "gear",
-  "img": "icons/sundries/sports/rollerskates.webp",
-  "system": {
-   "description": "<p>На коньках снег и лёд не мешают.</p><p>Считайте катание ездой верхом: управление +2, Скор 12, атаковать и таранить нельзя. Проверка управления — Реа + Атлетика + модификатор + 1d10; при провале бросок по таблице потери контроля.</p>",
-   "quantity": 1,
-   "weight": 1,
-   "cost": 100,
-   "availability": "common",
-   "concealment": "large",
-   "equipped": false,
-   "source": {
-    "book": "Книга сказаний",
-    "page": "2"
-   },
-   "category": "clothing",
-   "effect": "Позволяет кататься на коньках: снег и лёд не замедляют.",
-   "focus": 0,
-   "tool": ""
-  },
-  "folder": [
-   "Одежда"
-  ],
-  "_id": "bqTgsGdnDH2iFUwS"
  },
  {
   "_id": "aMCXZXX9ztawArTC",
@@ -11885,6 +11131,760 @@
     "layer": "bs"
    }
   }
+ },
+ {
+  "name": "Маска чумы",
+  "type": "gear",
+  "img": "icons/equipment/head/mask-carved-bird-grey-pink.webp",
+  "system": {
+   "description": "<p>Клювастая маска лекаря, набитая травами.</p>",
+   "quantity": 1,
+   "weight": 0.5,
+   "cost": 400,
+   "availability": "unique",
+   "concealment": "large",
+   "equipped": false,
+   "source": {
+    "book": "Книга сказаний",
+    "page": "2"
+   },
+   "category": "clothing",
+   "effect": "+3 к Стойкости против воздушно-капельных болезней, ядов и тошноты.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Одежда"
+  ],
+  "_id": "jnIxtgOtqLI2lLhf"
+ },
+ {
+  "name": "Коньки",
+  "type": "gear",
+  "img": "icons/sundries/sports/rollerskates.webp",
+  "system": {
+   "description": "<p>На коньках снег и лёд не мешают.</p><p>Считайте катание ездой верхом: управление +2, Скор 12, атаковать и таранить нельзя. Проверка управления — Реа + Атлетика + модификатор + 1d10; при провале бросок по таблице потери контроля.</p>",
+   "quantity": 1,
+   "weight": 1,
+   "cost": 100,
+   "availability": "common",
+   "concealment": "large",
+   "equipped": false,
+   "source": {
+    "book": "Книга сказаний",
+    "page": "2"
+   },
+   "category": "clothing",
+   "effect": "Позволяет кататься на коньках: снег и лёд не замедляют.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Одежда"
+  ],
+  "_id": "bqTgsGdnDH2iFUwS"
+ },
+ {
+  "name": "Мешочек с шариками",
+  "type": "gear",
+  "img": "icons/commodities/materials/glass-orb-marble-green.webp",
+  "system": {
+   "description": "<p>Покрывает шариками область 2 м. Пересекающий проходит Атлетику СЛ 14, иначе сбит с ног; четвероногие — СЛ 12, существа без ног не спотыкаются.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 18,
+   "availability": "common",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   },
+   "category": "general",
+   "effect": "Покрывает шариками область 2 м. Пересекающий проходит Атлетику СЛ 14, иначе сбит с ног; четвероногие — СЛ 12, существа без ног не спотыкаются.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Стандартное снаряжение"
+  ],
+  "_id": "45050R4BF9bfJdrA"
+ },
+ {
+  "name": "Пустая склянка",
+  "type": "gear",
+  "img": "systems/vedmak/assets/fan/gear/t3-empty-glass.webp",
+  "system": {
+   "description": "<p>Пустая бутылка из-под вина или пузырёк из-под эликсира — лишь бы пробка держала.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 3,
+   "availability": "everywhere",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   },
+   "category": "container",
+   "effect": "Пустая бутылка из-под вина или пузырёк из-под эликсира — лишь бы пробка держала.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Ёмкости"
+  ],
+  "_id": "ddFaCuXJBLgH66il"
+ },
+ {
+  "name": "Компас",
+  "type": "gear",
+  "img": "icons/tools/navigation/compass-plain-blue.webp",
+  "system": {
+   "description": "<p>+3 к Выживанию в дикой природе при навигации и ориентировании.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 32,
+   "availability": "common",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   },
+   "category": "general",
+   "effect": "+3 к Выживанию в дикой природе при навигации и ориентировании.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Стандартное снаряжение"
+  ],
+  "_id": "9qdumQkfr0eAYi52"
+ },
+ {
+  "name": "Лопата",
+  "type": "gear",
+  "img": "systems/vedmak/assets/fan/gear/t3-shovel.webp",
+  "system": {
+   "description": "<p>Копать схроны и могилы; в драке идёт за дубину (см. оружие).</p>",
+   "quantity": 1,
+   "weight": 1.5,
+   "cost": 15,
+   "availability": "everywhere",
+   "concealment": "large",
+   "equipped": false,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   },
+   "category": "tools",
+   "effect": "Копать схроны и могилы; в драке идёт за дубину (см. оружие).",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Инструменты"
+  ],
+  "_id": "C03iwohTjG1hep0j"
+ },
+ {
+  "name": "Сигнальный рожок",
+  "type": "gear",
+  "img": "icons/tools/instruments/horn-flared-wood.webp",
+  "system": {
+   "description": "<p>Слышно примерно за милю: простые условленные сигналы своим.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 30,
+   "availability": "common",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   },
+   "category": "general",
+   "effect": "Слышно примерно за милю: простые условленные сигналы своим.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Стандартное снаряжение"
+  ],
+  "_id": "Y3u8Xt5JU2Km4JVI"
+ },
+ {
+  "name": "Солнечный камень",
+  "type": "gear",
+  "img": "icons/commodities/gems/gem-cluster-teal.webp",
+  "system": {
+   "description": "<p>+2 к Выживанию в дикой природе при навигации и ориентировании: камень ловит положение солнца даже в шторм.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 36,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   },
+   "category": "general",
+   "effect": "+2 к Выживанию в дикой природе при навигации и ориентировании: камень ловит положение солнца даже в шторм.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Стандартное снаряжение"
+  ],
+  "_id": "pfI6Lfp0Nmc76OuO"
+ },
+ {
+  "name": "Свисток",
+  "type": "gear",
+  "img": "icons/tools/instruments/whistle-copper.webp",
+  "system": {
+   "description": "<p>Как сигнальный рожок, но слышно не далее полумили.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 6,
+   "availability": "everywhere",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Фургончик Родольфа",
+    "page": "1"
+   },
+   "category": "general",
+   "effect": "Как сигнальный рожок, но слышно не далее полумили.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Стандартное снаряжение"
+  ],
+  "_id": "r66KWEtRQBHXv89s"
+ },
+ {
+  "name": "Книга сказок",
+  "type": "gear",
+  "img": "systems/vedmak/assets/fan/gear/t3-book-green.webp",
+  "system": {
+   "description": "<p>Любая проверка Предрассудков простолюдинов о чудовище удаётся автоматически, а Знания ведьмаков получают +1.</p>",
+   "quantity": 1,
+   "weight": 0.5,
+   "cost": 40,
+   "availability": "common",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "4"
+   },
+   "category": "general",
+   "effect": "Любая проверка Предрассудков простолюдинов о чудовище удаётся автоматически, а Знания ведьмаков получают +1.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Стандартное снаряжение"
+  ],
+  "_id": "1Wu1FZ1M3J1BCA2Y"
+ },
+ {
+  "name": "Проклятая кукла",
+  "type": "gear",
+  "img": "systems/vedmak/assets/fan/gear/t3-doll.webp",
+  "system": {
+   "description": "<p>Полный ход, порез руки (10 урона) и кровь на куклу: Наведение порчи против Сопротивления магии искренне ненавидимой цели. При успехе на неё ложится порча куклы.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 500,
+   "availability": "unique",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "4"
+   },
+   "category": "other",
+   "effect": "Полный ход, порез руки (10 урона) и кровь на куклу: Наведение порчи против Сопротивления магии искренне ненавидимой цели. При успехе на неё ложится порча куклы.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Прочее"
+  ],
+  "_id": "azNI717j2J5AOtrF"
+ },
+ {
+  "name": "Маскирующий плащ",
+  "type": "gear",
+  "img": "icons/equipment/back/cloak-brown-fur-brown.webp",
+  "system": {
+   "description": "<p>Минута на сбор листвы — и +1 к Скрытности в этой местности.</p>",
+   "quantity": 1,
+   "weight": 1,
+   "cost": 50,
+   "availability": "common",
+   "concealment": "large",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "4"
+   },
+   "category": "clothing",
+   "effect": "Минута на сбор листвы — и +1 к Скрытности в этой местности.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Одежда"
+  ],
+  "_id": "4hnPHkJDR8oEEInG"
+ },
+ {
+  "name": "Разделитель монет",
+  "type": "gear",
+  "img": "icons/tools/smithing/tongs-steel-grey.webp",
+  "system": {
+   "description": "<p>За 30 минут делит до 100 крон надвое, удваивая монеты. Подделку выдаёт Внимание СЛ 18 или весы из инструментов торговца.</p>",
+   "quantity": 1,
+   "weight": 1,
+   "cost": 75,
+   "availability": "rare",
+   "concealment": "small",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "4"
+   },
+   "category": "tools",
+   "effect": "За 30 минут делит до 100 крон надвое, удваивая монеты. Подделку выдаёт Внимание СЛ 18 или весы из инструментов торговца.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Инструменты"
+  ],
+  "_id": "Xw7jMek0IcCRkTNW"
+ },
+ {
+  "name": "Скрытый сундук",
+  "type": "gear",
+  "img": "icons/containers/chest/chest-oak-steel-brown.webp",
+  "system": {
+   "description": "<p>Тайник до 30 кг маленьких и небольших предметов; заметить — Внимание СЛ 18.</p>",
+   "quantity": 1,
+   "weight": 1.5,
+   "cost": 40,
+   "availability": "common",
+   "concealment": "large",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "4"
+   },
+   "category": "container",
+   "effect": "Тайник до 30 кг маленьких и небольших предметов; заметить — Внимание СЛ 18.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Ёмкости"
+  ],
+  "_id": "v1I3KSYZEGjNuJe9"
+ },
+ {
+  "name": "Дистилляционная камера",
+  "type": "gear",
+  "img": "icons/tools/laboratory/alembic-glass-ball-blue.webp",
+  "system": {
+   "description": "<p>Час работы и Алхимия СЛ 14 превращают до 10 единиц ингредиентов в столько же единиц очищенной субстанции.</p>",
+   "quantity": 1,
+   "weight": 2,
+   "cost": 100,
+   "availability": "common",
+   "concealment": "large",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "4"
+   },
+   "category": "tools",
+   "effect": "Час работы и Алхимия СЛ 14 превращают до 10 единиц ингредиентов в столько же единиц очищенной субстанции.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Инструменты"
+  ],
+  "_id": "YFybvuuxv8iXAWV4"
+ },
+ {
+  "name": "Краснолюдский точильный камень",
+  "type": "gear",
+  "img": "systems/vedmak/assets/fan/gear/t3-whetstone.webp",
+  "system": {
+   "description": "<p>Полчаса заточки дают одному режущему или колющему оружию (либо 10 стрелам или болтам) эффект «Пробивающее броню» до конца следующего боя. Хватает на 3 раза.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 300,
+   "availability": "unique",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "4"
+   },
+   "category": "tools",
+   "effect": "Полчаса заточки дают одному режущему или колющему оружию (либо 10 стрелам или болтам) эффект «Пробивающее броню» до конца следующего боя. Хватает на 3 раза.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Инструменты"
+  ],
+  "_id": "zMkdXH8Ug4h2xN7D"
+ },
+ {
+  "name": "Эльфский инструмент",
+  "type": "gear",
+  "img": "icons/tools/instruments/harp-lap-brown.webp",
+  "system": {
+   "description": "<p>Игрой можно заворожить слушателя: Выступление против его Сопротивления магии. Зачарованный видит только музыканта и получает −2 на любое отвлекающее действие; каждый раунд музыкант тратит действие, а цель может потратить своё на новую проверку.</p>",
+   "quantity": 1,
+   "weight": 1,
+   "cost": 250,
+   "availability": "rare",
+   "concealment": "small",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "4"
+   },
+   "category": "general",
+   "effect": "Игрой можно заворожить слушателя: Выступление против его Сопротивления магии. Зачарованный видит только музыканта и получает −2 на любое отвлекающее действие; каждый раунд музыкант тратит действие, а цель может потратить своё на новую проверку.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Стандартное снаряжение"
+  ],
+  "_id": "zlVqKPZrvuyi9Kjz"
+ },
+ {
+  "name": "Руководство собирателя",
+  "type": "gear",
+  "img": "systems/vedmak/assets/fan/gear/t3-book-brown.webp",
+  "system": {
+   "description": "<p>СЛ поиска ингредиента −2, найденных единиц +2.</p>",
+   "quantity": 1,
+   "weight": 0.5,
+   "cost": 50,
+   "availability": "common",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "4"
+   },
+   "category": "general",
+   "effect": "СЛ поиска ингредиента −2, найденных единиц +2.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Стандартное снаряжение"
+  ],
+  "_id": "Uo4GYe7WA6X2TZtk"
+ },
+ {
+  "name": "Магический компас",
+  "type": "gear",
+  "img": "icons/tools/navigation/compass-brass-blue-red.webp",
+  "system": {
+   "description": "<p>Действие и Сопротивление убеждению по СЛ ведущего: компас указывает на представленный предмет. При провале — на что-то другое, чего владелец желает.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 500,
+   "availability": "unique",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "4"
+   },
+   "category": "general",
+   "effect": "Действие и Сопротивление убеждению по СЛ ведущего: компас указывает на представленный предмет. При провале — на что-то другое, чего владелец желает.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Стандартное снаряжение"
+  ],
+  "_id": "8zKmR6pE8X1b9J3o"
+ },
+ {
+  "name": "Медицинское кадило",
+  "type": "gear",
+  "img": "icons/tools/laboratory/burner-steel-grey.webp",
+  "system": {
+   "description": "<p>Курильница разносит алхимический состав дымом на 6 м вокруг, включая держащего. Горит 1 раунд за каждую заложенную единицу.</p>",
+   "quantity": 1,
+   "weight": 1,
+   "cost": 80,
+   "availability": "common",
+   "concealment": "small",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "4"
+   },
+   "category": "tools",
+   "effect": "Курильница разносит алхимический состав дымом на 6 м вокруг, включая держащего. Горит 1 раунд за каждую заложенную единицу.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Инструменты"
+  ],
+  "_id": "LhQJ6MnYVRFxReHj"
+ },
+ {
+  "name": "Маленький стол войны",
+  "type": "gear",
+  "img": "icons/sundries/documents/blueprint-anchor.webp",
+  "system": {
+   "description": "<p>10 минут на разбор битвы и проверка Тактики по СЛ ведущего: три честных ответа о предстоящем сражении.</p>",
+   "quantity": 1,
+   "weight": 1,
+   "cost": 60,
+   "availability": "rare",
+   "concealment": "small",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "4"
+   },
+   "category": "general",
+   "effect": "10 минут на разбор битвы и проверка Тактики по СЛ ведущего: три честных ответа о предстоящем сражении.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Стандартное снаряжение"
+  ],
+  "_id": "PQDVyBoPMiajxaIJ"
+ },
+ {
+  "name": "Пара кронштейнов",
+  "type": "gear",
+  "img": "icons/commodities/wood/framing-brace-reinforced.webp",
+  "system": {
+   "description": "<p>Полный ход на установку: укрытие получает +3 ПБ. Снимаются полным ходом, гибнут вместе с укрытием.</p>",
+   "quantity": 1,
+   "weight": 2,
+   "cost": 45,
+   "availability": "everywhere",
+   "concealment": "large",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "4"
+   },
+   "category": "general",
+   "effect": "Полный ход на установку: укрытие получает +3 ПБ. Снимаются полным ходом, гибнут вместе с укрытием.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Стандартное снаряжение"
+  ],
+  "_id": "H23k7aFbB7EuK99i"
+ },
+ {
+  "name": "Потестиквизитор",
+  "type": "gear",
+  "img": "icons/tools/scribal/lens-blue.webp",
+  "system": {
+   "description": "<p>Гудит и визжит рядом с магическим возмущением в пределах 20 м: тёмная магия, порча, проклятие, проклятый предмет, демон, а также призраки, двимерит, истинные драконы и коты.</p>",
+   "quantity": 1,
+   "weight": 1,
+   "cost": 1000,
+   "availability": "unique",
+   "concealment": "small",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "4"
+   },
+   "category": "tools",
+   "effect": "Гудит и визжит рядом с магическим возмущением в пределах 20 м: тёмная магия, порча, проклятие, проклятый предмет, демон, а также призраки, двимерит, истинные драконы и коты.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Инструменты"
+  ],
+  "_id": "r5HmiOsTdtr1YLpa"
+ },
+ {
+  "name": "Кольцо благосклонности",
+  "type": "gear",
+  "img": "systems/vedmak/assets/fan/gear/t3-ring-emerald.webp",
+  "system": {
+   "description": "<p>Раз за партию носитель бросает 1d10: на 1, 5 или 10 возвращаются все потраченные очки Удачи.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 500,
+   "availability": "unique",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "4"
+   },
+   "category": "general",
+   "effect": "Раз за партию носитель бросает 1d10: на 1, 5 или 10 возвращаются все потраченные очки Удачи.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Стандартное снаряжение"
+  ],
+  "_id": "IBBFvxc1tW70xWOO"
+ },
+ {
+  "name": "Усилитель звука",
+  "type": "gear",
+  "img": "icons/tools/instruments/horn-megaphone-loudspeaker.webp",
+  "system": {
+   "description": "<p>Приложенный к стене или двери рог даёт слышать всё за перегородкой средней толщины.</p>",
+   "quantity": 1,
+   "weight": 0.1,
+   "cost": 50,
+   "availability": "common",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "4"
+   },
+   "category": "general",
+   "effect": "Приложенный к стене или двери рог даёт слышать всё за перегородкой средней толщины.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Стандартное снаряжение"
+  ],
+  "_id": "oMIDRAzLziM7Jdvy"
+ },
+ {
+  "name": "Замок-ловушка",
+  "type": "gear",
+  "img": "icons/commodities/metal/locking-mechanism-copper.webp",
+  "system": {
+   "description": "<p>Взлом замков СЛ 17. При провале игла колет вора и впрыскивает заряженный яд; после срабатывания замок нужно перезарядить.</p>",
+   "quantity": 1,
+   "weight": 0.5,
+   "cost": 85,
+   "availability": "rare",
+   "concealment": "tiny",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "4"
+   },
+   "category": "general",
+   "effect": "Взлом замков СЛ 17. При провале игла колет вора и впрыскивает заряженный яд; после срабатывания замок нужно перезарядить.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Стандартное снаряжение"
+  ],
+  "_id": "3vRlXKqL2qohezVT"
+ },
+ {
+  "name": "Стандартный болт скорпио",
+  "type": "gear",
+  "img": "systems/vedmak/assets/fan/gear/t3-bolt-bodkin.webp",
+  "system": {
+   "description": "<p>Болт для скорпио.</p>",
+   "quantity": 1,
+   "weight": 2,
+   "cost": 50,
+   "availability": "unique",
+   "concealment": "none",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "8"
+   },
+   "category": "general",
+   "effect": "Болт для скорпио.",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Боеприпасы"
+  ],
+  "_id": "mzOPNHco0h7WogML"
+ },
+ {
+  "name": "Разрушающий болт скорпио",
+  "type": "gear",
+  "img": "systems/vedmak/assets/fan/gear/t3-bolt-blunt.webp",
+  "system": {
+   "description": "<p>Болт для скорпио. Разрушающее</p>",
+   "quantity": 1,
+   "weight": 2,
+   "cost": 75,
+   "availability": "unique",
+   "concealment": "none",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "8"
+   },
+   "category": "general",
+   "effect": "Болт для скорпио. Разрушающее",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Боеприпасы"
+  ],
+  "_id": "B6nMJnWeZO0zF0gt"
+ },
+ {
+  "name": "Бронебойный болт скорпио",
+  "type": "gear",
+  "img": "systems/vedmak/assets/fan/gear/t3-bolt-precision.webp",
+  "system": {
+   "description": "<p>Болт для скорпио. Пробивающее броню</p>",
+   "quantity": 1,
+   "weight": 2,
+   "cost": 75,
+   "availability": "unique",
+   "concealment": "none",
+   "equipped": false,
+   "source": {
+    "book": "Профессиональные инструменты",
+    "page": "8"
+   },
+   "category": "general",
+   "effect": "Болт для скорпио. Пробивающее броню",
+   "focus": 0,
+   "tool": ""
+  },
+  "folder": [
+   "Боеприпасы"
+  ],
+  "_id": "yttQrJQ52kZAKhzR"
  },
  {
   "name": "Масштабируемый протез",

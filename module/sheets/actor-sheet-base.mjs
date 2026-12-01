@@ -13,6 +13,9 @@ import { spellAutomation } from "../config/spell-auto.mjs";
 import { castSpell, vigorUsed, maintainedSpells, costNote } from "../magic/cast.mjs";
 import { endMaintained } from "../magic/effects.mjs";
 import { dimeritiumRow, touchDimeritium, endDimeritium } from "../magic/dimeritium.mjs";
+import {
+  chaosSummary, openLeyLineDialog, disconnectLeyLine, openMagicalGiftDialog, useMagicalGift, openGoetiaDialog
+} from "../magic/tome-of-chaos.mjs";
 import { describeChanges } from "../config/effects.mjs";
 import { currencies, toCrowns, coinWeightKg, coinWeightEnabled, formatRate } from "../config/money.mjs";
 import { compareRu, balanceColumns, worldSetting, plainText, tidyDamage, esc } from "../util.mjs";
@@ -185,6 +188,7 @@ function magicContext(actor, spells) {
       // Двимерит: касание и его последствия (стр. 167); ячейка — у тех, кто владеет магией
       showDimeritium: !!sorted.length || (d.vigor ?? 0) > 0 || !!d.dimeritium,
       dimeritium: dimeritiumRow(actor)?.text ?? "",
+      chaos: chaosSummary(actor),
       learning: Object.entries(MAGIC_LEARNING).map(([level, l]) => ({
         label: levelLabel("spell", level), pips: [1, 2, 3, 4].map(n => ({ on: n <= LEVEL_ORDER[level] + 1 })), ...l,
         checksLabel: `${l.checks} ${l.checks < 5 ? "проверки" : "проверок"}`
@@ -267,6 +271,11 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       endMaintained: VedmakActorSheet.#onEndMaintained,
       dimeritiumTouch: function () { return touchDimeritium(this.actor); },
       dimeritiumEnd: function () { return endDimeritium(this.actor); },
+      chaosLeyLine: function () { return openLeyLineDialog(this.actor); },
+      chaosLeyDisconnect: function () { return disconnectLeyLine(this.actor); },
+      chaosGift: function () { return openMagicalGiftDialog(this.actor); },
+      chaosGiftUse: function () { return useMagicalGift(this.actor); },
+      chaosGoetia: function () { return openGoetiaDialog(this.actor); },
       profileSheet: VedmakActorSheet.#onProfileSheet,
       verbalAction: VedmakActorSheet.#onVerbalAction,
       duelReset: VedmakActorSheet.#onDuelReset,

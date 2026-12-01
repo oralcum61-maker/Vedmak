@@ -1,0 +1,243 @@
+<section class="vd-cb">
+  <header class="vd-cb-top">
+    <span class="vd-cb-emblem" aria-hidden="true"><i class="fa-solid {{#if isContracts}}fa-scroll{{else}}fa-shield-halved{{/if}}"></i></span>
+    <div class="vd-cb-htitle">
+      <h2>{{#if isContracts}}Доска заказов{{else}}Фракции Континента{{/if}}</h2>
+      <div class="vd-cb-hsub"><span>заказов {{counts.all}}</span><i></i><span>фракций {{factionList.length}}</span></div>
+    </div>
+    <nav class="vd-cb-tabs" role="tablist">
+      <button type="button" class="vd-cb-tab{{#if isContracts}} active{{/if}}" data-action="switchTab" data-tab="contracts">
+        <i class="fa-solid fa-scroll"></i> Заказы <span class="vd-cb-cnt">{{counts.all}}</span>
+      </button>
+      <button type="button" class="vd-cb-tab{{#if isFactions}} active{{/if}}" data-action="switchTab" data-tab="factions">
+        <i class="fa-solid fa-shield-halved"></i> Фракции <span class="vd-cb-cnt">{{factionList.length}}</span>
+      </button>
+    </nav>
+    <div class="vd-cb-top-acts">
+      {{#if isContracts}}
+        {{#if gm}}<button type="button" class="go-btn blood" data-action="addContract"><i class="fa-solid fa-plus"></i> Новый заказ</button>{{/if}}
+      {{else}}
+        {{#if gm}}
+          <button type="button" class="go-btn blood" data-action="addFaction"><i class="fa-solid fa-plus"></i> Новая фракция</button>
+          <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="resetFactions" data-tooltip="Вернуть 10 базовых фракций Континента"><i class="fa-solid fa-rotate-left"></i></button>
+        {{/if}}
+      {{/if}}
+    </div>
+  </header>
+
+  {{#if isContracts}}
+  <div class="vd-cb-filters">
+    <button type="button" class="vd-cb-flt{{#if (eq filter "all")}} on{{/if}}" data-action="setFilter" data-filter="all">Все ({{counts.all}})</button>
+    <button type="button" class="vd-cb-flt{{#if (eq filter "available")}} on{{/if}}" data-action="setFilter" data-filter="available">На доске ({{counts.available}})</button>
+    <button type="button" class="vd-cb-flt{{#if (eq filter "active")}} on{{/if}}" data-action="setFilter" data-filter="active">В работе ({{counts.active}})</button>
+    <button type="button" class="vd-cb-flt{{#if (eq filter "done")}} on{{/if}}" data-action="setFilter" data-filter="done">Выполнены ({{counts.done}})</button>
+  </div>
+
+  <div class="vd-cb-body">
+    <aside class="vd-cb-list">
+      {{#each contractList}}
+      <button type="button" class="vd-cb-row{{#if selected}} selected{{/if}}{{#unless visible}} hidden-gm{{/unless}}" data-action="pickContract" data-id="{{id}}">
+        <span class="vd-cb-st t-{{statusTone}}" data-tooltip="{{statusLabel}}"><i class="{{statusIcon}}"></i></span>
+        <span class="vd-cb-row-main">
+          <b>{{title}}</b>
+          <small>{{#if client}}{{client}} · {{/if}}{{reward}}{{#if stepsBadge}} · {{stepsBadge}}{{/if}}</small>
+        </span>
+        <span class="vd-cb-skulls">{{skullsText}}</span>
+      </button>
+      {{else}}
+      <p class="hint vd-cb-empty">На доске пока нет объявлений.{{#if gm}} Нажмите «Новый заказ» или перенесите очаг угрозы с карты Континента.{{/if}}</p>
+      {{/each}}
+    </aside>
+
+    <div class="vd-cb-detail-wrap">
+    <div class="vd-cb-detail">
+      {{#with curContract}}
+      <div class="vd-cb-dhead">
+        <div>
+          <h3>{{title}}</h3>
+          <div class="vd-cb-badges">
+            <span class="vd-cb-badge t-{{statusTone}}"><i class="{{statusIcon}}"></i> {{statusLabel}}</span>
+            <span class="vd-cb-badge vd-cb-skull-badge">{{skullsText}}</span>
+            {{#if location}}<span class="vd-cb-badge"><i class="fa-solid fa-location-dot"></i> {{location}}</span>{{/if}}
+            {{#if factionName}}<span class="vd-cb-badge">{{#if factionCrest}}<img class="vd-cb-mini-crest" src="{{factionCrest}}" alt="">{{else}}<i class="fa-solid fa-shield-halved"></i>{{/if}} {{factionName}}</span>{{/if}}
+            {{#unless visible}}<span class="vd-cb-badge t-bad"><i class="fa-solid fa-eye-slash"></i> Скрыт от игроков</span>{{/unless}}
+          </div>
+        </div>
+        {{#if ../gm}}
+        <div class="vd-cb-hacts">
+          <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="toggleVisible" data-tooltip="{{#if visible}}Скрыть от игроков{{else}}Показать игрокам{{/if}}"><i class="fa-solid {{#if visible}}fa-eye{{else}}fa-eye-slash{{/if}}"></i></button>
+          <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="editContract" data-tooltip="Править заказ"><i class="fa-solid fa-pen"></i></button>
+          <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="deleteContract" data-tooltip="Удалить заказ"><i class="fa-solid fa-trash"></i></button>
+        </div>
+        {{/if}}
+      </div>
+
+      <div class="vd-cb-meta">
+        <div class="vd-cb-mcell"><small>Заказчик</small><b>{{#if client}}{{client}}{{else}}Неизвестен{{/if}}</b></div>
+        <div class="vd-cb-mcell"><small>Награда{{#if haggled}} (после торга){{/if}}</small><b class="gold">{{reward}}</b></div>
+        {{#if ../gm}}{{#if monsterName}}
+        <div class="vd-cb-mcell"><small>Противник (бестиарий)</small><b>{{monsterName}} ×{{monsterCount}}</b></div>
+        {{/if}}{{/if}}
+      </div>
+
+      {{#if summary}}
+      <div class="vd-cb-parch">
+        <span class="vd-cb-seal" aria-hidden="true"><i class="fa-solid fa-dragon"></i></span>
+        <div class="vd-cb-parch-head">
+          <span class="vd-cb-parch-cap">Объявление и слухи</span>
+          {{#if stampLabel}}<span class="vd-cb-stamp">{{stampLabel}}</span>{{/if}}
+        </div>
+        <p class="vd-cb-parch-text">{{summary}}</p>
+      </div>
+      {{/if}}
+
+      {{#if ../gm}}{{#if gmNotes}}
+      <div class="vd-cb-box secret">
+        <div class="vd-cb-cap">Секреты ведущего</div>
+        <p class="vd-cb-text">{{gmNotes}}</p>
+      </div>
+      {{/if}}{{/if}}
+
+      <div class="vd-cb-box">
+        <div class="vd-cb-cap-row">
+          <span class="vd-cb-cap">Этапы заказа</span>
+          {{#if ../gm}}<button type="button" class="vd-cb-mini" data-action="addStep"><i class="fa-solid fa-plus"></i> Этап</button>{{/if}}
+        </div>
+        <ul class="vd-cb-steps">
+          {{#each steps}}
+          <li class="vd-cb-step{{#if done}} is-done{{/if}}" data-step-id="{{id}}">
+            {{#if ../../gm}}
+            <button type="button" class="vd-cb-step-btn" data-action="toggleStep"><i class="fa-solid {{#if done}}fa-square-check{{else}}fa-square{{/if}}"></i><span>{{text}}</span></button>
+            <button type="button" class="vd-cb-step-del" data-action="deleteStep" data-tooltip="Удалить этап"><i class="fa-solid fa-xmark"></i></button>
+            {{else}}
+            <span class="vd-cb-step-btn"><i class="fa-solid {{#if done}}fa-square-check{{else}}fa-square{{/if}}"></i><span>{{text}}</span></span>
+            {{/if}}
+          </li>
+          {{/each}}
+        </ul>
+      </div>
+
+      {{#if ../gm}}
+      <div class="vd-cb-status-bar">
+        {{#each statuses}}
+        <button type="button" class="vd-cb-flt{{#if active}} on{{/if}}" data-action="setStatus" data-status="{{key}}">{{label}}</button>
+        {{/each}}
+      </div>
+      {{/if}}
+      {{else}}
+      <p class="hint vd-cb-empty">Выберите заказ слева.</p>
+      {{/with}}
+    </div>
+    {{#with curContract}}
+    <footer class="vd-cb-actions">
+      {{#if hasMapPoint}}<button type="button" class="go-btn steel" data-action="flyMap"><i class="fa-solid fa-compass"></i> На карте</button>{{/if}}
+      {{#if ../gm}}
+        <button type="button" class="go-btn steel" data-action="postNotice"><i class="fa-solid fa-comment"></i> В чат</button>
+        <button type="button" class="go-btn steel" data-action="toMystery"><i class="fa-solid fa-magnifying-glass"></i> {{#if mysteryId}}Расследование{{else}}В Расследования{{/if}}</button>
+        {{#if monsterUuid}}<button type="button" class="go-btn steel" data-action="spawnMonsters"><i class="fa-solid fa-dragon"></i> На сцену</button>{{/if}}
+        {{#if canComplete}}<button type="button" class="go-btn blood vd-cb-push" data-action="completeOrder"><i class="fa-solid fa-coins"></i> Сдать и выдать награду</button>{{/if}}
+      {{/if}}
+    </footer>
+    {{/with}}
+    </div>
+  </div>
+  {{/if}}
+
+  {{#if isFactions}}
+  <div class="vd-cb-body">
+    <aside class="vd-cb-list">
+      {{#each factionList}}
+      <button type="button" class="vd-cb-row{{#if selected}} selected{{/if}}{{#unless visible}} hidden-gm{{/unless}}" data-action="pickFaction" data-id="{{id}}">
+        <span class="vd-cb-fac-ico{{#if crest}} has-crest{{/if}}" style="--fac-color: {{color}}">
+          {{#if crest}}<img class="vd-cb-crest" src="{{crest}}" alt="">{{else}}<i class="{{icon}}" style="color: {{color}}"></i>{{/if}}
+        </span>
+        <span class="vd-cb-row-main">
+          <b>{{name}}</b>
+          <small>{{standingLabel}} · {{socialHint}}</small>
+        </span>
+        <span class="vd-cb-rep t-{{standingTone}}">{{standingSigned}}</span>
+      </button>
+      {{/each}}
+    </aside>
+
+    <div class="vd-cb-detail">
+      {{#with curFaction}}
+      <div class="vd-cb-dhead vd-cb-fac-dhead">
+        <div class="vd-cb-fac-head-main">
+          <span class="vd-cb-fac-hero{{#if crest}} has-crest{{/if}}" style="--fac-color: {{color}}">
+            {{#if crest}}<img src="{{crest}}" alt="">{{else}}<i class="{{icon}}" style="color: {{color}}"></i>{{/if}}
+          </span>
+          <div>
+            <h3>{{name}}</h3>
+            <div class="vd-cb-badges">
+              <span class="vd-cb-badge t-{{standingTone}}">{{standingLabel}} ({{standingSigned}})</span>
+              <span class="vd-cb-badge">{{socialHint}}</span>
+              {{#unless visible}}<span class="vd-cb-badge t-bad"><i class="fa-solid fa-eye-slash"></i> Скрыта от игроков</span>{{/unless}}
+            </div>
+          </div>
+        </div>
+        {{#if ../gm}}
+        <div class="vd-cb-hacts">
+          <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="editFaction" data-tooltip="Править фракцию"><i class="fa-solid fa-pen"></i></button>
+          <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="deleteFaction" data-tooltip="Удалить фракцию"><i class="fa-solid fa-trash"></i></button>
+        </div>
+        {{/if}}
+      </div>
+
+      <div class="vd-cb-box">
+        <div class="vd-cb-cap">Шкала отношения (влияет на цены связанных лавок)</div>
+        <div class="vd-cb-scale">
+          {{#each scale}}
+            {{#if ../../gm}}
+            <button type="button" class="vd-cb-pip t-{{tone}}{{#if active}} active{{/if}}" data-action="shiftStanding" data-set="{{value}}" data-tooltip="{{label}} (Shift — без вопроса о причине)">
+              <b>{{signed}}</b><small>{{label}}</small>
+            </button>
+            {{else}}
+            <span class="vd-cb-pip t-{{tone}}{{#if active}} active{{/if}}"><b>{{signed}}</b><small>{{label}}</small></span>
+            {{/if}}
+          {{/each}}
+        </div>
+      </div>
+
+      {{#if notes}}
+      <div class="vd-cb-box">
+        <div class="vd-cb-cap">Сведения о фракции</div>
+        <p class="vd-cb-text">{{notes}}</p>
+      </div>
+      {{/if}}
+
+      {{#if ../gm}}{{#if gmNotes}}
+      <div class="vd-cb-box secret">
+        <div class="vd-cb-cap">Секреты ведущего</div>
+        <p class="vd-cb-text">{{gmNotes}}</p>
+      </div>
+      {{/if}}{{/if}}
+
+      {{#if relatedContracts.length}}
+      <div class="vd-cb-box">
+        <div class="vd-cb-cap">Связанные заказы</div>
+        <div class="vd-cb-rel-list">
+          {{#each relatedContracts}}
+          <button type="button" class="vd-cb-flt" data-action="pickContract" data-id="{{id}}">{{title}} ({{statusLabel}})</button>
+          {{/each}}
+        </div>
+      </div>
+      {{/if}}
+
+      <div class="vd-cb-box">
+        <div class="vd-cb-cap">Летопись отношений</div>
+        <ul class="vd-cb-deeds">
+          {{#each deeds}}
+          <li><span class="vd-cb-rep t-{{tone}}">{{deltaLabel}}</span><span>{{text}}{{#if date}} <small>({{date}})</small>{{/if}}</span></li>
+          {{else}}
+          <li class="hint">Значимых событий с этой фракцией пока не записано.</li>
+          {{/each}}
+        </ul>
+      </div>
+      {{else}}
+      <p class="hint vd-cb-empty">Выберите фракцию слева.</p>
+      {{/with}}
+    </div>
+  </div>
+  {{/if}}
+</section>

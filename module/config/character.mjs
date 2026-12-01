@@ -8,10 +8,11 @@ export const RACES = {
   elf:     { label: "Эльф" },
   dwarf:   { label: "Краснолюд" },
   witcher: { label: "Ведьмак" },
-  // «Книга сказаний» (стр. 3–6)
-  gnome:   { label: "Гном" },
-  vran:    { label: "Вран" },
-  bobolak: { label: "Боболак" }
+  // «Книга сказаний» (стр. 3–6) и «Лорды и земли» (стр. 12)
+  gnome:    { label: "Гном" },
+  vran:     { label: "Вран" },
+  bobolak:  { label: "Боболак" },
+  halfling: { label: "Низушек" }
 };
 
 /* ---------------------------- Социальный статус --------------------------- */
@@ -33,11 +34,11 @@ export const REGIONS = {
 const E = { level: "equal" }, T = { level: "tolerated" }, H = { level: "hated" };
 const HF = { level: "hated", feared: true }, TF = { level: "tolerated", feared: true };
 export const SOCIAL_TABLE = {
-  north:        { human: E, elf: H, dwarf: T, witcher: HF, mage: HF, gnome: T, vran: HF, bobolak: T },
-  nilfgaard:    { human: E, elf: E, dwarf: E, witcher: HF, mage: T,  gnome: E, vran: TF, bobolak: T },
-  skellige:     { human: E, elf: E, dwarf: E, witcher: T,  mage: T,  gnome: E, vran: HF, bobolak: T },
-  dolBlathanna: { human: H, elf: E, dwarf: E, witcher: T,  mage: E,  gnome: E, vran: H,  bobolak: T },
-  mahakam:      { human: T, elf: E, dwarf: E, witcher: T,  mage: T,  gnome: E, vran: T,  bobolak: E }
+  north:        { human: E, elf: H, dwarf: T, witcher: HF, mage: HF, gnome: T, vran: HF, bobolak: T, halfling: T },
+  nilfgaard:    { human: E, elf: E, dwarf: E, witcher: HF, mage: T,  gnome: E, vran: TF, bobolak: T, halfling: E },
+  skellige:     { human: E, elf: E, dwarf: E, witcher: T,  mage: T,  gnome: E, vran: HF, bobolak: T, halfling: E },
+  dolBlathanna: { human: H, elf: E, dwarf: E, witcher: T,  mage: E,  gnome: E, vran: H,  bobolak: T, halfling: E },
+  mahakam:      { human: T, elf: E, dwarf: E, witcher: T,  mage: T,  gnome: E, vran: T,  bobolak: E, halfling: E }
 };
 
 export const SOCIAL_LEVELS = {

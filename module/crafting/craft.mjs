@@ -87,7 +87,7 @@ async function spendBatch(actor, plan) {
 }
 
 /** Добавить несколько предметов одним пакетом (объединяя складываемые в инвентаре и между собой). */
-async function giveItems(actor, entries) {
+export async function giveItems(actor, entries) {
   const updateQty = new Map();
   const createMap = new Map();
   const creates = [];

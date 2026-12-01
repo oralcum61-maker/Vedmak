@@ -11,6 +11,7 @@ import * as crafting from "./module/crafting/craft.mjs";
 import * as alchemy from "./module/crafting/alchemy.mjs";
 import * as enhancements from "./module/crafting/enhancements.mjs";
 import { MONSTER_CLASSES, THREAT_COMPLEXITY, THREAT_DIFFICULTY } from "./module/data/actor/monster.mjs";
+import { defaultLootImg, isDefaultLootImg } from "./module/data/actor/loot.mjs";
 import { ACTOR_MODELS, ITEM_MODELS } from "./module/data/_module.mjs";
 import { VedmakActor } from "./module/documents/actor.mjs";
 import { VedmakItem } from "./module/documents/item.mjs";
@@ -48,6 +49,7 @@ import { registerImmortality } from "./module/combat/immortality.mjs";
 import { VedmakCombat } from "./module/combat/combat.mjs";
 import { registerChatListeners } from "./module/combat/chat.mjs";
 import { registerCombatAutomation } from "./module/combat/auto.mjs";
+import { registerTacticsHandlers } from "./module/combat/tactics.mjs";
 import { registerZoneHooks } from "./module/combat/zones.mjs";
 import { registerAlchemyHooks } from "./module/crafting/alchemy-triggers.mjs";
 import { registerBuffHooks } from "./module/magic/buffs.mjs";
@@ -92,6 +94,12 @@ import { touchDimeritium, endDimeritium } from "./module/magic/dimeritium.mjs";
 import { registerZoneEffectHooks } from "./module/magic/zone-effects.mjs";
 import { registerVisionSpeedups, setVisionSpeedups } from "./module/fx/vision-speed.mjs";
 import * as investigation from "./module/investigation/investigation.mjs";
+import * as continentBridge from "./module/map/continent-bridge.mjs";
+import * as contracts from "./module/campaign/contracts.mjs";
+import { ContractBoardApp } from "./module/apps/contract-board.mjs";
+import * as shop from "./module/character/shop.mjs";
+import * as chaos from "./module/magic/tome-of-chaos.mjs";
+import * as TOME_CFG from "./module/config/tome-of-chaos.mjs";
 
 Hooks.once("init", () => {
   // Пауза — медитация ведьмака (module/apps/pause.mjs)
@@ -106,6 +114,7 @@ Hooks.once("init", () => {
     ...MAGIC_CFG,
     ...CHARACTER_CFG,
     ...CRAFTING_CFG,
+    ...TOME_CFG,
     MONSTER_CLASSES, THREAT_COMPLEXITY, THREAT_DIFFICULTY
   };
 
@@ -136,6 +145,7 @@ Hooks.once("init", () => {
   registerStatusEffects();
   registerMonsterTraitHooks();
   registerImmortality();
+  registerTacticsHandlers();
 
   game.settings.register(SYSTEM_ID, "booksMonsters", {
     name: "Чудовища из книг",
@@ -149,6 +159,11 @@ Hooks.once("init", () => {
     scope: "world", config: true, type: String, default: "north",
     choices: Object.fromEntries(Object.entries(CHARACTER_CFG.REGIONS).map(([k, v]) => [k, v.label])),
     onChange: () => game.actors.forEach(a => { a.prepareData(); if (a.sheet?.rendered) a.sheet.render(); })
+  });
+  game.settings.register(SYSTEM_ID, "mapAutoRegion", {
+    name: "Карта Континента: автосмена территории",
+    hint: "Когда фишка отряда переходит границу государства в модуле vedmak-map, «Текущая территория» социального статуса обновляется автоматически.",
+    scope: "world", config: true, type: Boolean, default: true
   });
   // НИП могут брать дополнительное действие атаки, как персонаж: 3 Вын, −3 (стр. 151; по желанию ведущего, PLAN 4.264)
   game.settings.register(SYSTEM_ID, "monsterExtraAction", {
@@ -318,6 +333,18 @@ Hooks.once("init", () => {
     scope: "world", config: true, type: Boolean, default: true,
     onChange: () => game.actors.forEach(a => a.sheet?.rendered && a.sheet.render())
   });
+  game.settings.register(SYSTEM_ID, "contracts", {
+    scope: "world", config: false, type: Object, default: { list: [] },
+    onChange: () => ContractBoardApp.refresh()
+  });
+  game.settings.register(SYSTEM_ID, "factions", {
+    scope: "world", config: false, type: Object, default: { seeded: false, list: [] },
+    onChange: () => {
+      ContractBoardApp.refresh();
+      // Перерисовать открытые лавки: при изменении репутации фракции меняются цены и выкуп
+      game.actors.forEach(a => a.type === "loot" && a.sheet?.rendered && a.sheet.render());
+    }
+  });
   // Запомненные значения настроек мира (worldSetting) забываются раньше своих onChange: те пересчитывают актёров,
   // а хук updateSetting, который тоже сбрасывает запомненное, приходит уже после них
   for (const [id, cfg] of game.settings.settings) {
@@ -402,6 +429,9 @@ Hooks.once("init", () => {
   registerSharedView("tavern", TavernApp);
   registerWallCover();
   registerImplantHooks();
+  continentBridge.registerContinentBridge();
+  shop.registerShopHooks();
+  chaos.registerChaosHandlers();
 
   // API для макросов
   game.vedmak = {
@@ -428,6 +458,10 @@ Hooks.once("init", () => {
     investigation: { ...investigation, open: () => InvestigationApp.open() },
     tavern: { open: () => TavernApp.open() },
     calendar: { ...calendar, open: () => CalendarApp.open(), syncScenes: syncCalendarScenes },
+    continent: continentBridge,
+    contracts: { ...contracts, open: opts => ContractBoardApp.open(opts) },
+    shop,
+    chaos,
     config: CONFIG.VEDMAK
   };
 });
@@ -529,8 +563,20 @@ function watchBusyCursor() {
 }
 Hooks.once("ready", watchBusyCursor);
 
-// «Глиф восстановления» на надетой броне: каждое восстановление ПЗ — на 1 больше (PLAN 4.179)
-Hooks.on("preUpdateActor", (actor, changes, options) => healGlyphOnUpdate(actor, changes, options));
+// «Глиф восстановления» на надетой броне (PLAN 4.179) и автопортрет хранилища/лавки при смене вида или профиля
+Hooks.on("preUpdateActor", (actor, changes, options) => {
+  healGlyphOnUpdate(actor, changes, options);
+  if (actor.type === "loot" && changes.img === undefined && isDefaultLootImg(actor.img)) {
+    const kindChanged = foundry.utils.hasProperty(changes, "system.kind");
+    const profChanged = foundry.utils.hasProperty(changes, "system.shopProfile");
+    if (kindChanged || profChanged) {
+      const nextKind = kindChanged ? foundry.utils.getProperty(changes, "system.kind") : actor.system.kind;
+      const nextProf = profChanged ? foundry.utils.getProperty(changes, "system.shopProfile") : actor.system.shopProfile;
+      const nextImg = defaultLootImg(nextKind, nextProf);
+      if (nextImg && nextImg !== actor.img) changes.img = nextImg;
+    }
+  }
+});
 
 /**
  * Разложить компендиумы по папкам из манифеста.
@@ -599,6 +645,10 @@ Hooks.on("preCreateActor", (actor, data) => {
   // Новое чудовище получает трофейный значок вместо человечка Foundry
   if (actor.type === "monster" && (!data.img || data.img === Actor.DEFAULT_ICON)) {
     actor.updateSource({ img: "systems/vedmak/assets/fan/monsters/mons-wraith.webp" });
+  }
+  // Хранилище и умная лавка: тематический портрет по виду и профилю торговца вместо человечка Foundry
+  if (actor.type === "loot" && (!data.img || data.img === Actor.DEFAULT_ICON)) {
+    actor.updateSource({ img: defaultLootImg(data.system?.kind ?? actor.system?.kind, data.system?.shopProfile ?? actor.system?.shopProfile) });
   }
   // Отряд (PLAN 4.187): знамя — по роду войск
   if (actor.type === "unit" && (!data.img || data.img === Actor.DEFAULT_ICON)) {

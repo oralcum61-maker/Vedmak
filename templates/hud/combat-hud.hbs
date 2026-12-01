@@ -120,6 +120,7 @@
     {{#unless collapsed}}
     {{> hmSock s=sockets.[1] index=1}}
     {{#if pops.more}}<a class="hm-more{{#if (eq pop "more")}} on{{/if}}" data-action="togglePop" data-pop="more" data-tooltip="Ещё в руках: {{more.length}}">+{{more.length}}</a>{{/if}}
+    {{#if pops.tactics}}<a class="hm-chip tac{{#if monsterDead}} dead{{/if}}{{#if (eq pop "tactics")}} on{{/if}}" data-action="togglePop" data-pop="tactics" data-tooltip="Боевой помощник ведущего: тактика, способности, знания, добыча">Тактика{{#if abilityCount}}<sup>{{abilityCount}}</sup>{{/if}}</a>{{/if}}
     {{#if pops.magic}}<a class="hm-chip mag{{#if (eq pop "magic")}} on{{/if}}" data-action="togglePop" data-pop="magic">Магия<sup>{{spellCount}}</sup></a>{{/if}}
     {{#if pops.alc}}<a class="hm-chip alc{{#if (eq pop "alc")}} on{{/if}}" data-action="togglePop" data-pop="alc">Алхимия{{#if flaskCount}}<sup>{{flaskCount}}</sup>{{/if}}</a>{{/if}}
     {{else}}
@@ -262,6 +263,55 @@
       <p>щелчок — сотворить · перетащите в гнездо</p>
     </div>
   </div>
+  {{/if}}
+
+  {{#if (eq pop "tactics")}}
+  {{#with tactics}}
+  <div class="hm-pop tac side-r">
+    <h4>Помощник боя <i>{{classLabel}}</i></h4>
+    <div class="hm-tbox p-{{phase.tone}}">
+      <div class="hm-thead"><b>{{phase.label}}</b>{{#if senses}}<small>{{senses}}</small>{{/if}}</div>
+      <p>{{phase.note}}</p>
+      {{#each hints}}<div class="hm-thint">• {{this}}</div>{{/each}}
+      <div class="hm-tweak"><span>Уязвимости:</span> {{weaknessLine}}</div>
+    </div>
+
+    {{#if bestTarget}}
+    <div class="hm-cap">Рекомендуемая цель</div>
+    <a class="hm-btn hm-ttarg" data-action="targetEnemy" data-token-id="{{bestTarget.tokenId}}" data-tooltip="Щелчок — взять в прицел и навести камеру">
+      <img src="{{bestTarget.img}}" alt="">
+      <span><b>{{bestTarget.name}}</b><small>{{bestTarget.reason}} · ПЗ {{bestTarget.hp}}/{{bestTarget.hpMax}}</small></span>
+      <span class="k go">цель</span>
+    </a>
+    {{/if}}
+
+    <div class="hm-tlist">
+      {{#each abilityGroups}}
+      <div class="hm-cap">{{label}}</div>
+      {{#each rows}}
+      <a class="hm-btn hm-tabi" data-action="useMonsterAbility" data-index="{{index}}" data-tooltip="Щелчок — карточка в чат{{#if skillLabel}} · Shift — бросить «{{skillLabel}}»{{/if}}">
+        <span class="t"><b>{{name}}</b><small>{{short}}</small></span>
+        {{#if tags.length}}<span class="hm-ttags">{{#each tags}}<i>{{this}}</i>{{/each}}</span>{{/if}}
+      </a>
+      {{/each}}
+      {{else}}
+      <p class="hm-empty">Особых способностей в бестиарии не записано.</p>
+      {{/each}}
+    </div>
+
+    <div class="hm-tacts">
+      <a class="hm-btn" data-action="askMonsterLore" data-tooltip="Отправить игрокам кнопки проверки Поверий (СЛ {{commonDC}}) и Ведьмачьих знаний (СЛ {{witcherDC}})">
+        <span>Знания игроков<small>СЛ {{commonDC}} / {{witcherDC}}</small></span>
+      </a>
+      {{#if lootCount}}
+      <a class="hm-btn{{#if isDead}} hm-tgold{{/if}}{{#unless canHarvest}} off{{/unless}}" {{#if canHarvest}}data-action="harvestMonster"{{/if}} data-tooltip="Автоматически бросить все формулы добычи и создать мешок трофеев">
+        <span>{{#if canHarvest}}Разделать тушу ({{unharvested}}){{else}}Добыча собрана{{/if}}<small>формулы бестиария</small></span>
+      </a>
+      {{/if}}
+    </div>
+    <div class="hm-foot"><span>щелчок — в чат</span><span><kbd>⇧</kbd> + бросок навыка</span></div>
+  </div>
+  {{/with}}
   {{/if}}
 </div>
 {{/if}}

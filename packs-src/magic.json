@@ -14412,6 +14412,67 @@
   ]
  },
  {
+  "_id": "0920e4yKARzq3Ehm",
+  "name": "Живой доспех",
+  "type": "spell",
+  "img": "icons/equipment/head/helm-barbute-horned-glowing.webp",
+  "system": {
+   "description": "<p>Собрав полный комплект доспехов с сердцем голема и наполняя сердце магией, вы можете оживить доспехи как верного слугу. После выполнения этого ритуала доспехи, которые вы использовали, оживляются и использует блок характеристик живой брони, за исключением Прочности брони, которая равна используемой вами броне. Живая броня не является разумным существом и вечно предана своему создателю. Он выполнит любую задачу, написанную его создателем с помощью письма</p>",
+   "kind": "ritual",
+   "level": "journeyman",
+   "element": "mixed",
+   "branch": "",
+   "god": "",
+   "staCost": 14,
+   "variableCost": false,
+   "maxCost": 0,
+   "maintainCost": 0,
+   "maintainMode": "",
+   "effect": "Собрав полный комплект доспехов с сердцем голема и наполняя сердце магией, вы можете оживить доспехи как верного слугу. После выполнения этого ритуала доспехи, которые вы использовали, оживляются и использует блок характеристик живой брони, за исключением Прочности брони, которая равна используемой вами броне. Живая броня не является разумным существом и вечно предана своему создателю. Он выполнит любую задачу, написанную его создателем с помощью письма",
+   "range": "",
+   "duration": "Постоянная",
+   "defense": "none",
+   "defenseText": "",
+   "preparation": "10 раундов",
+   "dc": 18,
+   "dcText": "",
+   "ingredients": "Головная броня (x1), Корпусная броня (x1), Ножная броня( x1), Пятая эссенция (x3), Дымная пыль( x3), Сердце голема(x1)",
+   "altIngredients": "",
+   "danger": "",
+   "removal": "",
+   "automation": {
+    "damage": "",
+    "damageType": "elemental",
+    "location": "",
+    "ignoreArmor": false,
+    "canCrit": false,
+    "staDamage": "",
+    "statuses": [],
+    "statusRounds": "",
+    "statusesByCost": {},
+    "regen": {
+     "hp": 0,
+     "rounds": ""
+    },
+    "shieldPerSta": 0,
+    "shieldRounds": 0
+   },
+   "source": {
+    "book": "Том Хаоса",
+    "page": ""
+   }
+  },
+  "folder": [
+   "Ритуалы",
+   "Подмастерье"
+  ],
+  "flags": {
+   "vedmak": {
+    "layer": "bs"
+   }
+  }
+ },
+ {
   "name": "Акхан Далл",
   "type": "spell",
   "img": "icons/magic/air/wind-swirl-gray-blue.webp",
@@ -14419,7 +14480,7 @@
    "description": "<p>Любимое заклинание Ведьмы с Рысьего утёса. Всякий в области, кто не защитился, получает 4d6 урона по туловищу, падает и отлетает на 4 метра. Если цель во что-то врезается, она получает таранный урон.</p>",
    "kind": "spell",
    "level": "journeyman",
-   "element": "mixed",
+   "element": "air",
    "branch": "",
    "god": "",
    "staCost": 12,
@@ -14469,7 +14530,7 @@
   "folder": [
    "Заклинания мага",
    "Подмастерье",
-   "Смешанные элементы"
+   "Воздух"
   ],
   "_id": "X5cwhVOfffyvj0Cp"
  },
@@ -14595,7 +14656,7 @@
    "description": "<p>Ветер вырывается из выбранной цели и отбрасывает всех в радиусе 2 метров на 6 метров назад. Урон всего 1d6, но налетевший на препятствие получает таранный урон. Тот, кто уже в воздухе, приземляется мягко и не получает урона от падения.</p>",
    "kind": "spell",
    "level": "journeyman",
-   "element": "mixed",
+   "element": "air",
    "branch": "",
    "god": "",
    "staCost": 12,
@@ -14640,70 +14701,9 @@
   "folder": [
    "Заклинания мага",
    "Подмастерье",
-   "Смешанные элементы"
+   "Воздух"
   ],
   "_id": "pgF4fpujLKmsVsMN"
- },
- {
-  "_id": "0920e4yKARzq3Ehm",
-  "name": "Живой доспех",
-  "type": "spell",
-  "img": "icons/equipment/head/helm-barbute-horned-glowing.webp",
-  "system": {
-   "description": "<p>Собрав полный комплект доспехов с сердцем голема и наполняя сердце магией, вы можете оживить доспехи как верного слугу. После выполнения этого ритуала доспехи, которые вы использовали, оживляются и использует блок характеристик живой брони, за исключением Прочности брони, которая равна используемой вами броне. Живая броня не является разумным существом и вечно предана своему создателю. Он выполнит любую задачу, написанную его создателем с помощью письма</p>",
-   "kind": "ritual",
-   "level": "journeyman",
-   "element": "mixed",
-   "branch": "",
-   "god": "",
-   "staCost": 14,
-   "variableCost": false,
-   "maxCost": 0,
-   "maintainCost": 0,
-   "maintainMode": "",
-   "effect": "Собрав полный комплект доспехов с сердцем голема и наполняя сердце магией, вы можете оживить доспехи как верного слугу. После выполнения этого ритуала доспехи, которые вы использовали, оживляются и использует блок характеристик живой брони, за исключением Прочности брони, которая равна используемой вами броне. Живая броня не является разумным существом и вечно предана своему создателю. Он выполнит любую задачу, написанную его создателем с помощью письма",
-   "range": "",
-   "duration": "Постоянная",
-   "defense": "none",
-   "defenseText": "",
-   "preparation": "10 раундов",
-   "dc": 18,
-   "dcText": "",
-   "ingredients": "Головная броня (x1), Корпусная броня (x1), Ножная броня( x1), Пятая эссенция (x3), Дымная пыль( x3), Сердце голема(x1)",
-   "altIngredients": "",
-   "danger": "",
-   "removal": "",
-   "automation": {
-    "damage": "",
-    "damageType": "elemental",
-    "location": "",
-    "ignoreArmor": false,
-    "canCrit": false,
-    "staDamage": "",
-    "statuses": [],
-    "statusRounds": "",
-    "statusesByCost": {},
-    "regen": {
-     "hp": 0,
-     "rounds": ""
-    },
-    "shieldPerSta": 0,
-    "shieldRounds": 0
-   },
-   "source": {
-    "book": "Том Хаоса",
-    "page": ""
-   }
-  },
-  "folder": [
-   "Ритуалы",
-   "Подмастерье"
-  ],
-  "flags": {
-   "vedmak": {
-    "layer": "bs"
-   }
-  }
  },
  {
   "name": "Порча обжорства",
@@ -35467,7 +35467,7 @@
     "page": ""
    }
   },
-  "_id": "IGvpYj5AXOmUUHpU",
+  "_id": "N93Bim6R3mL3ntOp",
   "flags": {
    "vedmak": {
     "extraLayer": true
@@ -35858,132 +35858,6 @@
   }
  },
  {
-  "name": "Кровавый шип",
-  "type": "spell",
-  "img": "icons/magic/unholy/projectile-helix-blood-red.webp",
-  "folder": [
-   "Вампирская магия",
-   "Заклинатель крови",
-   "Новичок"
-  ],
-  "system": {
-   "description": "<p>Заклинатель вытягивает свою кровь в тонкий алый шип и метает его.</p><p>При попадании — 3d6 урона; заплатив ещё 2 ПЗ — +1d6. Если цель уже ниже Порога ранения, а шип оплачен только ОК, Заклинатель возвращает 1 ОК.</p>",
-   "kind": "vampire",
-   "level": "novice",
-   "element": "mixed",
-   "branch": "bloodMage",
-   "god": "",
-   "staCost": 5,
-   "resource": "blood",
-   "variableCost": false,
-   "maxCost": 0,
-   "maintainCost": 0,
-   "maintainMode": "",
-   "effect": "",
-   "range": "12 м",
-   "duration": "мгновенная",
-   "defense": "dodgeBlock",
-   "defenseText": "",
-   "preparation": "",
-   "dc": 0,
-   "dcText": "",
-   "ingredients": "",
-   "altIngredients": "",
-   "danger": "",
-   "removal": "",
-   "automation": {
-    "damage": "3d6",
-    "damageType": "piercing",
-    "location": "",
-    "ignoreArmor": false,
-    "canCrit": false,
-    "staDamage": "",
-    "statuses": [],
-    "statusRounds": "",
-    "statusesByCost": {},
-    "regen": {
-     "hp": 0,
-     "rounds": ""
-    },
-    "shieldPerSta": 0,
-    "shieldRounds": 0
-   },
-   "source": {
-    "book": "Высший вампир. Homebrew v3",
-    "page": ""
-   }
-  },
-  "_id": "d3qgsIf8qbs1IizJ",
-  "flags": {
-   "vedmak": {
-    "extraLayer": true
-   }
-  }
- },
- {
-  "name": "Иссушение",
-  "type": "spell",
-  "img": "icons/magic/unholy/orb-hands-pink.webp",
-  "folder": [
-   "Вампирская магия",
-   "Заклинатель крови",
-   "Новичок"
-  ],
-  "system": {
-   "description": "<p>Каждый раунд Заклинатель тратит действие и вытягивает из тела, умершего не больше часа назад, 5 ПЗ себе (только ПЗ, не ОК).</p><p>Отойти дальше 2 м или пропустить действие — связь рвётся. Один труп даёт не больше своего максимума ПЗ; иссушённый — ничего.</p>",
-   "kind": "vampire",
-   "level": "novice",
-   "element": "mixed",
-   "branch": "bloodMage",
-   "god": "",
-   "staCost": 5,
-   "resource": "blood",
-   "variableCost": false,
-   "maxCost": 0,
-   "maintainCost": 0,
-   "maintainMode": "",
-   "effect": "",
-   "range": "2 м",
-   "duration": "1d10 раундов",
-   "defense": "none",
-   "defenseText": "",
-   "preparation": "",
-   "dc": 0,
-   "dcText": "",
-   "ingredients": "",
-   "altIngredients": "",
-   "danger": "",
-   "removal": "",
-   "automation": {
-    "damage": "",
-    "damageType": "elemental",
-    "location": "",
-    "ignoreArmor": false,
-    "canCrit": false,
-    "staDamage": "",
-    "statuses": [],
-    "statusRounds": "",
-    "statusesByCost": {},
-    "regen": {
-     "hp": 0,
-     "rounds": ""
-    },
-    "shieldPerSta": 0,
-    "shieldRounds": 0
-   },
-   "source": {
-    "book": "Высший вампир. Homebrew v3",
-    "page": ""
-   }
-  },
-  "_id": "aNxwkgiykP8F0Bjh",
-  "flags": {
-   "vedmak": {
-    "extraLayer": true
-   }
-  }
- },
- {
   "name": "Рваная жила",
   "type": "spell",
   "img": "icons/magic/unholy/strike-beam-blood-small-red-gray.webp",
@@ -36052,6 +35926,69 @@
   }
  },
  {
+  "name": "Кровавый шип",
+  "type": "spell",
+  "img": "icons/magic/unholy/projectile-helix-blood-red.webp",
+  "folder": [
+   "Вампирская магия",
+   "Заклинатель крови",
+   "Новичок"
+  ],
+  "system": {
+   "description": "<p>Заклинатель вытягивает свою кровь в тонкий алый шип и метает его.</p><p>При попадании — 3d6 урона; заплатив ещё 2 ПЗ — +1d6. Если цель уже ниже Порога ранения, а шип оплачен только ОК, Заклинатель возвращает 1 ОК.</p>",
+   "kind": "vampire",
+   "level": "novice",
+   "element": "mixed",
+   "branch": "bloodMage",
+   "god": "",
+   "staCost": 5,
+   "resource": "blood",
+   "variableCost": false,
+   "maxCost": 0,
+   "maintainCost": 0,
+   "maintainMode": "",
+   "effect": "",
+   "range": "12 м",
+   "duration": "мгновенная",
+   "defense": "dodgeBlock",
+   "defenseText": "",
+   "preparation": "",
+   "dc": 0,
+   "dcText": "",
+   "ingredients": "",
+   "altIngredients": "",
+   "danger": "",
+   "removal": "",
+   "automation": {
+    "damage": "3d6",
+    "damageType": "piercing",
+    "location": "",
+    "ignoreArmor": false,
+    "canCrit": false,
+    "staDamage": "",
+    "statuses": [],
+    "statusRounds": "",
+    "statusesByCost": {},
+    "regen": {
+     "hp": 0,
+     "rounds": ""
+    },
+    "shieldPerSta": 0,
+    "shieldRounds": 0
+   },
+   "source": {
+    "book": "Высший вампир. Homebrew v3",
+    "page": ""
+   }
+  },
+  "_id": "d3qgsIf8qbs1IizJ",
+  "flags": {
+   "vedmak": {
+    "extraLayer": true
+   }
+  }
+ },
+ {
   "name": "Струп",
   "type": "spell",
   "img": "icons/magic/unholy/orb-contained-pink.webp",
@@ -36108,6 +36045,69 @@
    }
   },
   "_id": "g28qHY8aJorbApJ8",
+  "flags": {
+   "vedmak": {
+    "extraLayer": true
+   }
+  }
+ },
+ {
+  "name": "Иссушение",
+  "type": "spell",
+  "img": "icons/magic/unholy/orb-hands-pink.webp",
+  "folder": [
+   "Вампирская магия",
+   "Заклинатель крови",
+   "Новичок"
+  ],
+  "system": {
+   "description": "<p>Каждый раунд Заклинатель тратит действие и вытягивает из тела, умершего не больше часа назад, 5 ПЗ себе (только ПЗ, не ОК).</p><p>Отойти дальше 2 м или пропустить действие — связь рвётся. Один труп даёт не больше своего максимума ПЗ; иссушённый — ничего.</p>",
+   "kind": "vampire",
+   "level": "novice",
+   "element": "mixed",
+   "branch": "bloodMage",
+   "god": "",
+   "staCost": 5,
+   "resource": "blood",
+   "variableCost": false,
+   "maxCost": 0,
+   "maintainCost": 0,
+   "maintainMode": "",
+   "effect": "",
+   "range": "2 м",
+   "duration": "1d10 раундов",
+   "defense": "none",
+   "defenseText": "",
+   "preparation": "",
+   "dc": 0,
+   "dcText": "",
+   "ingredients": "",
+   "altIngredients": "",
+   "danger": "",
+   "removal": "",
+   "automation": {
+    "damage": "",
+    "damageType": "elemental",
+    "location": "",
+    "ignoreArmor": false,
+    "canCrit": false,
+    "staDamage": "",
+    "statuses": [],
+    "statusRounds": "",
+    "statusesByCost": {},
+    "regen": {
+     "hp": 0,
+     "rounds": ""
+    },
+    "shieldPerSta": 0,
+    "shieldRounds": 0
+   },
+   "source": {
+    "book": "Высший вампир. Homebrew v3",
+    "page": ""
+   }
+  },
+  "_id": "aNxwkgiykP8F0Bjh",
   "flags": {
    "vedmak": {
     "extraLayer": true
