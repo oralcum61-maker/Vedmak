@@ -296,17 +296,56 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
   };
 
   static #indexCache = null;
+  static #idbHooksBound = false;
 
-  /** Загрузка и кэширование индекса бестиария. */
+  static #openIdb() {
+    if (typeof globalThis.indexedDB?.open !== "function") return Promise.resolve(null);
+    const ver = String(game?.system?.version || "4.12.0");
+    return new Promise(resolve => {
+      try {
+        const req = indexedDB.open(`vedmak-eb-cache-${ver}`, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains("tabs")) db.createObjectStore("tabs");
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch { resolve(null); }
+    });
+  }
+
+  /** Загрузка и кэширование индекса бестиария (RAM + IndexedDB для мгновенного открытия по Radmin VPN). */
   static async loadBestiary() {
+    if (!EncounterBuilder.#idbHooksBound && typeof Hooks?.on === "function") {
+      EncounterBuilder.#idbHooksBound = true;
+      const onBestiary = doc => { if (doc?.pack === "vedmak.bestiary") EncounterBuilder.clearCache(); };
+      for (const ev of ["createActor", "updateActor", "deleteActor"]) Hooks.on(ev, onBestiary);
+    }
     if (!EncounterBuilder.#indexCache) {
       EncounterBuilder.#indexCache = (async () => {
         const pack = game.packs.get("vedmak.bestiary");
         if (!pack) return [];
+        const ver = String(game?.system?.version || "4.12.0");
+        const key = `${game?.world?.id || "w"}:bestiary`;
+        const db = await EncounterBuilder.#openIdb();
+        if (db) {
+          const disk = await new Promise(resolve => {
+            try {
+              const r = db.transaction("tabs", "readonly").objectStore("tabs").get(key);
+              r.onsuccess = () => resolve(r.result || null);
+              r.onerror = () => resolve(null);
+            } catch { resolve(null); }
+          });
+          const liveSize = pack.index?.size ?? 0;
+          if (disk && disk.v === ver && Array.isArray(disk.entries) && disk.entries.length > 0
+              && (liveSize === 0 || liveSize === disk.count)) {
+            return disk.entries;
+          }
+        }
         const index = await pack.getIndex({
           fields: ["img", "type", "system.monsterClass", "system.threat", "system.hp", "system.bounty", "system.armor"]
         });
-        return [...index].map(e => {
+        const entries = [...index].map(e => {
           const sys = e.system ?? {};
           const cls = sys.monsterClass ?? "humanoid";
           const complexity = sys.threat?.complexity ?? "simple";
@@ -330,6 +369,10 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
             search: normName(`${e.name} ${MONSTER_CLASSES[cls] ?? ""}`)
           };
         }).sort((a, b) => compareRu(a.name, b.name));
+        if (db) {
+          try { db.transaction("tabs", "readwrite").objectStore("tabs").put({ v: ver, count: entries.length, entries }, key); } catch {}
+        }
+        return entries;
       })().catch(err => {
         EncounterBuilder.#indexCache = null;
         throw err;
@@ -339,7 +382,13 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   /** Сбросить кэш индекса бестиария. */
-  static clearCache() { EncounterBuilder.#indexCache = null; }
+  static clearCache() {
+    EncounterBuilder.#indexCache = null;
+    EncounterBuilder.#openIdb().then(db => {
+      if (!db) return;
+      try { db.transaction("tabs", "readwrite").objectStore("tabs").clear(); } catch {}
+    }).catch(() => {});
+  }
 
   /** Текущий состав: Map<uuid, entry & { count }> */
   roster = new Map();

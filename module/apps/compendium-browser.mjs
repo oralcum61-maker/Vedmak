@@ -192,6 +192,95 @@ export const BROWSER_TABS = [
 ];
 
 const TAB_BY_ID = Object.fromEntries(BROWSER_TABS.map(t => [t.id, t]));
+const TAB_ID_BY_PACK = Object.fromEntries(BROWSER_TABS.map(t => [t.pack, t.id]));
+
+/* -------------------------------------------------------------------------- */
+/*  Постоянный кэш индексов компендиумов в IndexedDB (для Radmin VPN / F5)    */
+/* -------------------------------------------------------------------------- */
+
+const CB_IDB_PREFIX = "vedmak-cb-cache-";
+const CB_IDB_STORE = "tabs";
+let cbIdbPromise = null;
+let cbHooksBound = false;
+
+function openCbIdb() {
+  if (typeof globalThis.indexedDB?.open !== "function") return Promise.resolve(null);
+  if (cbIdbPromise) return cbIdbPromise;
+  const ver = String(game?.system?.version || "4.12.0");
+  const dbName = `${CB_IDB_PREFIX}${ver}`;
+  cbIdbPromise = new Promise(resolve => {
+    try {
+      const req = indexedDB.open(dbName, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(CB_IDB_STORE)) db.createObjectStore(CB_IDB_STORE);
+      };
+      req.onsuccess = () => {
+        if (typeof indexedDB.databases === "function") {
+          indexedDB.databases().then(dbs => {
+            for (const d of dbs) {
+              if (d?.name?.startsWith(CB_IDB_PREFIX) && d.name !== dbName) {
+                try { indexedDB.deleteDatabase(d.name); } catch {}
+              }
+            }
+          }).catch(() => {});
+        }
+        resolve(req.result);
+      };
+      req.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+  return cbIdbPromise;
+}
+
+function cbCacheKey(tabId) {
+  return `${game?.world?.id || "w"}:${tabId}`;
+}
+
+async function cbIdbGet(tabId) {
+  const db = await openCbIdb();
+  if (!db) return null;
+  return new Promise(resolve => {
+    try {
+      const req = db.transaction(CB_IDB_STORE, "readonly").objectStore(CB_IDB_STORE).get(cbCacheKey(tabId));
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+}
+
+function cbIdbPut(tabId, entries) {
+  openCbIdb().then(db => {
+    if (!db) return;
+    try {
+      const rec = { v: String(game?.system?.version || "4.12.0"), count: entries.length, ts: Date.now(), entries };
+      db.transaction(CB_IDB_STORE, "readwrite").objectStore(CB_IDB_STORE).put(rec, cbCacheKey(tabId));
+    } catch { /* ignore quota */ }
+  }).catch(() => {});
+}
+
+function cbIdbDelete(tabId = null) {
+  openCbIdb().then(db => {
+    if (!db) return;
+    try {
+      const st = db.transaction(CB_IDB_STORE, "readwrite").objectStore(CB_IDB_STORE);
+      if (tabId) st.delete(cbCacheKey(tabId));
+      else st.clear();
+    } catch {}
+  }).catch(() => {});
+}
+
+function ensureCbInvalidationHooks() {
+  if (cbHooksBound || typeof Hooks?.on !== "function") return;
+  cbHooksBound = true;
+  const onDocChange = doc => {
+    const tabId = doc?.pack ? TAB_ID_BY_PACK[doc.pack] : null;
+    if (tabId) CompendiumBrowser.clearCache(tabId);
+  };
+  for (const ev of ["createItem", "updateItem", "deleteItem", "createActor", "updateActor", "deleteActor"]) {
+    Hooks.on(ev, onDocChange);
+  }
+}
 
 /** Привести запись индекса к единому формату строки браузера. */
 function normalizeEntry(tabId, raw) {
@@ -569,16 +658,18 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
     }
   };
 
-  /** Кэш нормализованных индексов по id вкладки. */
+  /** Кэш нормализованных индексов по id вкладки (RAM + постоянный IndexedDB). */
   static #cache = new Map();
 
   static clearCache(tabId = null) {
     if (tabId) CompendiumBrowser.#cache.delete(tabId);
     else CompendiumBrowser.#cache.clear();
+    cbIdbDelete(tabId);
   }
 
-  /** Загрузить и закэшировать индекс вкладки. */
+  /** Загрузить и закэшировать индекс вкладки (мгновенно из IndexedDB после 1-го открытия!). */
   static async loadTab(tabId) {
+    ensureCbInvalidationHooks();
     const def = TAB_BY_ID[tabId];
     if (!def) return [];
     if (def.gmOnly && !game.user?.isGM) return [];
@@ -586,8 +677,17 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
       const promise = (async () => {
         const pack = game.packs.get(def.pack);
         if (!pack) return [];
+        const ver = String(game?.system?.version || "4.12.0");
+        const disk = await cbIdbGet(tabId);
+        const liveSize = pack.index?.size ?? 0;
+        if (disk && disk.v === ver && Array.isArray(disk.entries) && disk.entries.length > 0
+            && (liveSize === 0 || liveSize === disk.count)) {
+          return disk.entries;
+        }
         const index = await pack.getIndex({ fields: def.fields });
-        return [...index].map(raw => normalizeEntry(tabId, raw)).sort((a, b) => compareRu(a.name, b.name));
+        const entries = [...index].map(raw => normalizeEntry(tabId, raw)).sort((a, b) => compareRu(a.name, b.name));
+        cbIdbPut(tabId, entries);
+        return entries;
       })().catch(err => {
         CompendiumBrowser.#cache.delete(tabId);
         throw err;

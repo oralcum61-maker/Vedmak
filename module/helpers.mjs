@@ -159,6 +159,105 @@ export const TEMPLATE_PATHS = [
   "systems/vedmak/templates/item/header.hbs"
 ];
 
-export function preloadTemplates() {
+const TPL_IDB_PREFIX = "vedmak-tpl-cache-";
+const TPL_IDB_STORE = "blobs";
+
+function tplIdbOpen(dbName) {
+  if (typeof globalThis.indexedDB?.open !== "function") return Promise.resolve(null);
+  return new Promise(resolve => {
+    try {
+      const req = indexedDB.open(dbName, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(TPL_IDB_STORE)) db.createObjectStore(TPL_IDB_STORE);
+      };
+      req.onsuccess = () => {
+        if (typeof indexedDB.databases === "function") {
+          indexedDB.databases().then(dbs => {
+            for (const d of dbs) {
+              if (d?.name?.startsWith(TPL_IDB_PREFIX) && d.name !== dbName) {
+                try { indexedDB.deleteDatabase(d.name); } catch {}
+              }
+            }
+          }).catch(() => {});
+        }
+        resolve(req.result);
+      };
+      req.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+}
+
+async function loadTemplatesBundleMap() {
+  if (typeof DecompressionStream !== "function") return null;
+  const ver = String(game?.system?.version || "4.12.0");
+  const dbName = `${TPL_IDB_PREFIX}${ver}`;
+  const key = `templates-bundle-${ver}`;
+  const db = await tplIdbOpen(dbName);
+  if (db) {
+    const cached = await new Promise(resolve => {
+      try {
+        const req = db.transaction(TPL_IDB_STORE, "readonly").objectStore(TPL_IDB_STORE).get(key);
+        req.onsuccess = () => resolve(typeof req.result === "string" ? req.result : null);
+        req.onerror = () => resolve(null);
+      } catch { resolve(null); }
+    });
+    if (cached) {
+      try { return JSON.parse(cached); } catch {}
+    }
+  }
+  try {
+    const rel = `systems/vedmak/templates/templates-bundle.json.gz?v=${encodeURIComponent(ver)}`;
+    const url = globalThis.foundry?.utils?.getRoute ? foundry.utils.getRoute(rel) : `/${rel}`;
+    const resp = await fetch(url, { cache: "force-cache", priority: "high" });
+    if (!resp?.ok) return null;
+    const rawBuf = await resp.arrayBuffer();
+    const bytes = new Uint8Array(rawBuf);
+    let text;
+    if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+      const ds = new DecompressionStream("gzip");
+      text = await new Response(new Blob([rawBuf]).stream().pipeThrough(ds)).text();
+    } else {
+      text = new TextDecoder("utf-8").decode(rawBuf);
+    }
+    const parsed = JSON.parse(text);
+    if (db && parsed && typeof parsed === "object") {
+      try { db.transaction(TPL_IDB_STORE, "readwrite").objectStore(TPL_IDB_STORE).put(text, key); } catch {}
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Быстрая предзагрузка ВСЕХ шаблонов системы «Ведьмак» одним сжатым пакетом (~55 КБ) + IndexedDB:
+ * на Radmin VPN убирает ~93..278 сокет-запросов `template` на каждого игрока при входе и после F5!
+ */
+export async function preloadTemplates() {
+  const bundle = await loadTemplatesBundleMap();
+  if (bundle && typeof bundle === "object") {
+    const eager = new Set(TEMPLATE_PATHS);
+    for (const [path, html] of Object.entries(bundle)) {
+      if (typeof html !== "string" || path in Handlebars.partials) continue;
+      if (eager.has(path)) {
+        Handlebars.registerPartial(path, Handlebars.compile(html, { preventIndent: true }));
+      } else {
+        // Ленивая компиляция редких окон при первом обращении (0 мс на старте, 0 сокет-запросов по Radmin!)
+        const lazyFn = function (data, opts) {
+          const compiled = Handlebars.compile(html, { preventIndent: true });
+          Handlebars.registerPartial(path, compiled);
+          return compiled(data, opts);
+        };
+        Handlebars.registerPartial(path, lazyFn);
+      }
+      Handlebars.templateIds ??= {};
+      Handlebars.templateIds[path] ??= new Set();
+      Handlebars.templateIds[path].add(path);
+    }
+    const missing = TEMPLATE_PATHS.filter(p => !(p in Handlebars.partials));
+    if (!missing.length) return [];
+    return foundry.applications.handlebars.loadTemplates(missing);
+  }
   return foundry.applications.handlebars.loadTemplates(TEMPLATE_PATHS);
 }

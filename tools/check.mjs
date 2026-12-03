@@ -420,7 +420,7 @@ function checkStyles() {
   const S = SECTIONS.styles;
   let rules = 0;
   const prefixes = new Map();
-  for (const file of fs.readdirSync(path.join(ROOT, "styles")).filter(f => f.endsWith(".css"))) {
+  for (const file of fs.readdirSync(path.join(ROOT, "styles")).filter(f => f.endsWith(".css") && !f.endsWith(".min.css"))) {
     const css = fs.readFileSync(path.join(ROOT, "styles", file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     for (const m of css.replace(/url\([^)]*\)/g, "").matchAll(/\.([a-z]{2,3})-[a-z0-9-]+/g)) {
       if (m[1] === "vd") continue; // общий префикс системы

@@ -11,14 +11,17 @@ const keep = [];
 const seen = new Set();
 
 /** Стили редких окон, чьи текстуры не стоит раскодировать при входе в мир. */
-const SKIP_STYLES = /(calendar|settlement|army|realm-sheet|nexus|gm-screen)\.css/i;
+const SKIP_STYLES = /(calendar|settlement|army|realm-sheet|nexus|gm-screen|vedmak-rare\.min)\.css/i;
 
 /** Дождаться простоя браузера (или 2 с, если простоя нет). */
 export const idle = () => new Promise(resolve =>
   (window.requestIdleCallback ?? (fn => setTimeout(fn, 50)))(() => resolve(), { timeout: 2000 }));
 
-/** Открыт ли сейчас настоящий лист актора (не прогревочный). */
-const realSheetOpen = () => !!document.querySelector(".application.vedmak.actor:not(.vd-prewarm)");
+/** Открыт ли сейчас настоящий лист актора (не прогревочный) или карта Континента. */
+const realSheetOpen = () => !!(
+  document.querySelector(".application.vedmak.actor:not(.vd-prewarm)")
+  || document.querySelector("#vedmak-map-curtain.open")
+);
 
 /** Картинки из базовых стилей системы (листы, диалоги, худ). Шрифты, data: и редкие окна — мимо. */
 function cssImages() {
@@ -93,8 +96,46 @@ async function prewarmActorType(type) {
   return actor.name;
 }
 
-/** Запустить прогрев после входа в мир: сначала лист, затем картинки в спокойных порциях. */
+const preloadedSceneIds = new Set();
+let scenePreloadActive = false;
+
+/**
+ * Бережный фоновый прелоад сцен из панели навигации (для Radmin VPN):
+ * пока партия играет на текущей сцене, тихо (по 1 сцене за раз, в простое, с паузами)
+ * подгружает текстуры до 3 ближайших навигационных сцен — переключение ведущим становится почти мгновенным!
+ */
+async function preloadNavigationScenes(maxCount = 3) {
+  if (scenePreloadActive || !game?.scenes?.preload) return 0;
+  scenePreloadActive = true;
+  let loaded = 0;
+  try {
+    const candidates = game.scenes.contents
+      .filter(s => s.navigation && !s.active && s.id !== canvas?.scene?.id && !preloadedSceneIds.has(s.id))
+      .sort((a, b) => (a.navOrder ?? 0) - (b.navOrder ?? 0))
+      .slice(0, maxCount);
+    for (const sc of candidates) {
+      await idle();
+      while (document.hidden || realSheetOpen()) {
+        await new Promise(r => setTimeout(r, 1500));
+      }
+      if (sc.active || preloadedSceneIds.has(sc.id)) continue;
+      preloadedSceneIds.add(sc.id);
+      try {
+        await game.scenes.preload(sc.id, false);
+        loaded++;
+      } catch { /* прелоад необязателен */ }
+      // Мягкая пауза между сценами, чтобы не забивать канал Radmin VPN ведущего
+      await new Promise(r => setTimeout(r, 2600));
+    }
+  } finally {
+    scenePreloadActive = false;
+  }
+  return loaded;
+}
+
+/** Запустить прогрев после входа в мир: с рандомным джиттером (для Radmin VPN), сначала лист, затем иконки, затем сцены навигации. */
 export function startWarmup() {
+  const jitterMs = 1800 + Math.round(Math.random() * 4200);
   setTimeout(async () => {
     const t0 = performance.now();
     const warmed = [];
@@ -105,6 +146,13 @@ export function startWarmup() {
       if (mon) warmed.push(`чудовище «${mon}»`);
     }
     const n = await decode([...cssImages(), ...gameImages()]);
-    console.debug(`${SYSTEM_ID} | прогрев: ${n} картинок${warmed.length ? `, листы: ${warmed.join(", ")}` : ""} за ${Math.round(performance.now() - t0)} мс`);
-  }, 1500);
+    const scN = await preloadNavigationScenes(3);
+    console.debug(`${SYSTEM_ID} | прогрев: ${n} картинок, ${scN} сцен${warmed.length ? `, листы: ${warmed.join(", ")}` : ""} за ${Math.round(performance.now() - t0)} мс`);
+  }, jitterMs);
+
+  // После перехода на новую сцену тихо подтягиваем следующую сцену навигации (с джиттером 5–12 с)
+  Hooks.on("canvasReady", () => {
+    const nextDelay = 5000 + Math.round(Math.random() * 7000);
+    setTimeout(() => { preloadNavigationScenes(2).catch(() => {}); }, nextDelay);
+  });
 }
