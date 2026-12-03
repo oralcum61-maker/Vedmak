@@ -11,6 +11,7 @@ import { registerZoneLook } from "./zone-look.mjs";
 import { spellFxFor } from "./spell-fx.mjs";
 import * as S from "./scene.mjs";
 import { registerVolumeControls, syncVolumeControls } from "./volume.mjs";
+import { registerWinFade } from "./win-fade.mjs";
 
 const ELEMENT_COLORS = { fire: 0xff7a2a, air: 0xdcecff, water: 0x6ab0ff, earth: 0xc29a5a, mixed: 0xc9bdf0 };
 /** Цвет пузырьков зелья: мутагены — по своему цвету, эликсиры — фиалка, отвары — киноварь. */
@@ -89,6 +90,17 @@ function naturalSound(name = "") {
 
 /* ---------------------------------------------------------------- Защита: попал или нет */
 
+// Последнее попадание по актёру: чтобы списание ПЗ сразу вслед за ударом не дублировало звук урона
+const lastHitAt = new Map();
+
+function hitSoundOf(d) {
+  if (d.critLevel) return "hit-crit";
+  const w = d.attack?.weapon ?? {};
+  const types = w.damageTypes ?? [];
+  if (w.unarmed || (types.length && types.every(t => t === "bludgeoning"))) return "damage-bashing";
+  return "hit";
+}
+
 function onDefense(d) {
   const at = tokenOf(d.defender);
   const attacker = tokenOf(d.attack?.attacker);
@@ -98,18 +110,20 @@ function onDefense(d) {
   if (d.roll?.fumble && !d.hit) playSound("fumble", { delay: 200 });
   if (d.hit) {
     const crit = !!d.critLevel;
+    const hitSound = hitSoundOf(d);
+    if (d.defender?.actorUuid) lastHitAt.set(d.defender.actorUuid, performance.now());
     if (spell) {
       const color = ELEMENT_COLORS[spell.element] ?? ELEMENT_COLORS.mixed;
-      if (!d.attack.noDamage) playSound(crit ? "hit-crit" : "hit", { volume: 0.8 });
+      if (!d.attack.noDamage) playSound(hitSound, { volume: 0.85 });
       show("arcaneBurst", { at, scaleToObject: 1.4 }, () => S.impact(to, { color, scale: crit ? 1.4 : 1 }));
     } else if (sceneOn() && jb2aReady() && playSteps(hitSteps(d), { from: attacker, to: at })) {
       // JB2A: удар по типу урона (кровь, укол, дробящий), у чудовищ — когти, укус, удар
-      playSound(crit ? "hit-crit" : "hit");
+      playSound(hitSound);
     } else if (d.attack?.isRanged) {
-      playSound(crit ? "hit-crit" : "hit");
+      playSound(hitSound);
       show("impact", { at, scaleToObject: 1.3 }, () => S.impact(to, { scale: crit ? 1.4 : 1 }));
     } else {
-      playSound(crit ? "hit-crit" : "hit");
+      playSound(hitSound);
       const heavy = d.attack?.attackType === "strong" || d.attack?.attackType === "charge";
       // Чем ударили: кулак, когти, укус — свои анимации JB2A; клинок и прочее — след удара
       const w = d.attack?.weapon ?? {};
@@ -263,8 +277,10 @@ function onAlchemy(al) {
 
 /* ---------------------------------------------------------------- Карточки */
 
+let fxReady = false;
+
 function onChatMessage(message) {
-  if (!message.visible) return;
+  if (!fxReady || !message.visible) return;
   const f = message.flags?.vedmak;
   if (!f) return;
   // Старые сообщения при загрузке чата сюда не попадают — только что созданные
@@ -274,21 +290,21 @@ function onChatMessage(message) {
     if (f.attack) return onAttack(f);
     if (f.defense) return onDefense(f.defense);
     if (f.alchemy) return onAlchemy(f.alchemy);
-    if (f.save) return playSound(f.save.success ? "ui-success" : "ui-fail");
-    // Проверки навыков: итог слышит только бросивший
-    if (f.check && message.isAuthor) {
+    if (f.save) return playSound(f.save.success ? "ui-success" : "ui-fail", { delay: 550 });
+    // Итог проверки (как в VtM20e): после стука костей, у всех, кому виден результат
+    if (f.check && message.isContentVisible) {
       const c = f.check;
-      if (c.fumble) playSound("ui-fail", { delay: 500 });
-      else if (c.crit) playSound("ui-crit", { delay: 500 });
-      else if (c.success === true) playSound("ui-success", { delay: 500 });
-      else if (c.success === false) playSound("ui-fail", { delay: 500 });
+      if (c.fumble) playSound("ui-fumble", { delay: 650 });
+      else if (c.crit) playSound("ui-crit", { delay: 650 });
+      else if (c.success === true) playSound("ui-success", { delay: 650 });
+      else if (c.success === false) playSound("ui-fail", { delay: 650 });
     }
   } catch (err) {
     console.warn("vedmak | эффект карточки", err);
   }
 }
 
-/* ---------------------------------------------------------------- ПЗ, Удача, смерть, ход */
+/* ---------------------------------------------------------------- ПЗ, Удача, Кровь, смерть, ход */
 
 // Значение до изменения уходит в опциях запроса — их получают все клиенты; запасной путь — свой кеш
 const lastHp = new Map();
@@ -298,45 +314,81 @@ function onPreUpdateActor(actor, changes, options) {
   if (hp !== undefined) options.vedmakHpBefore = actor.system.hp?.value;
   const luck = foundry.utils.getProperty(changes, "system.luck.value");
   if (luck !== undefined) options.vedmakLuckBefore = actor.system.luck?.value;
+  const blood = foundry.utils.getProperty(changes, "system.blood.value");
+  if (blood !== undefined) options.vedmakBloodBefore = actor.system.blood?.value;
+  const beast = foundry.utils.getProperty(changes, "system.beast.value");
+  if (beast !== undefined) options.vedmakBeastBefore = actor.system.beast?.value;
+  const focusLost = foundry.utils.getProperty(changes, "system.focus.lost");
+  if (focusLost !== undefined) options.vedmakFocusLostBefore = actor.system.focus?.lost;
 }
 
-function onUpdateActor(actor, changes, options) {
+function onUpdateActor(actor, changes, options, userId) {
   const hp = foundry.utils.getProperty(changes, "system.hp.value");
   if (hp !== undefined) {
     const before = options.vedmakHpBefore ?? lastHp.get(actor.uuid);
     lastHp.set(actor.uuid, hp);
     if (typeof before === "number" && hp < before) {
+      const lost = before - hp;
+      const maxHp = Math.max(10, actor.system.hp?.max ?? 30);
       const token = tokenOfActor(actor);
       if (token && sceneOn()) {
-        const lost = before - hp;
-        const scale = Math.min(1.8, 0.7 + lost / Math.max(10, actor.system.hp.max ?? 30));
+        const scale = Math.min(1.8, 0.7 + lost / maxHp);
         show("blood", { at: token, scaleToObject: 1.2 }, () => S.blood(S.pointOf(token), null, { scale }));
       }
+      // Ручной урон / кровотечение / правка ПЗ (если не было звука попадания в бою за последние 800 мс)
+      const recentHit = performance.now() - (lastHitAt.get(actor.uuid) ?? 0) < 800;
+      if (fxReady && !recentHit && (userId === game.user.id || token)) {
+        playSound(hp < 0 || lost >= maxHp * 0.4 ? "damage-aggravated" : "damage-bashing");
+      }
+    } else if (fxReady && typeof before === "number" && hp > before && (userId === game.user.id || actor.isOwner)) {
+      playSound("heal");
     }
   }
+  if (!fxReady) return;
   const luck = foundry.utils.getProperty(changes, "system.luck.value");
   if (luck !== undefined && actor.isOwner && typeof options.vedmakLuckBefore === "number" && luck < options.vedmakLuckBefore) {
-    playSound("ui-coin");
+    playSound("will");
+  }
+  const focusLost = foundry.utils.getProperty(changes, "system.focus.lost");
+  if (focusLost !== undefined && actor.isOwner && typeof options.vedmakFocusLostBefore === "number" && focusLost > options.vedmakFocusLostBefore) {
+    playSound("will");
+  }
+  const blood = foundry.utils.getProperty(changes, "system.blood.value");
+  if (blood !== undefined && actor.isOwner && typeof options.vedmakBloodBefore === "number" && blood < options.vedmakBloodBefore) {
+    playSound("blood");
+  }
+  const beast = foundry.utils.getProperty(changes, "system.beast.value");
+  if (beast !== undefined && actor.isOwner && typeof options.vedmakBeastBefore === "number" && beast > options.vedmakBeastBefore) {
+    playSound("fury");
   }
 }
 
-// «При смерти» приходит пачкой эффектов (состояние и его спутники) — колокол один раз на персонажа за 3 с
+// «При смерти» приходит пачкой эффектов (состояние и его спутники) — один раз на персонажа за 3 с
 const lastDeath = new Map();
 
-function onCreateEffect(effect) {
+function onCreateEffect(effect, _options, userId) {
+  if (!fxReady) return;
   const actor = effect.parent;
   if (actor?.documentName !== "Actor") return;
-  if (!effect.statuses?.has?.("dying") && !effect.statuses?.has?.("dead")) return;
+  // Истинная форма высшего вампира или медвежья форма берсерка — стук сердца
+  if (userId === game.user.id && (effect.flags?.vedmak?.trueForm || effect.flags?.vedmak?.bearForm)) {
+    playSound("fury");
+    return;
+  }
+  const isDead = !!effect.statuses?.has?.("dead");
+  const isDying = !!effect.statuses?.has?.("dying");
+  if (!isDead && !isDying) return;
   const now = Date.now();
   if (now - (lastDeath.get(actor.uuid) ?? 0) < 3000) return;
   lastDeath.set(actor.uuid, now);
   const token = tokenOfActor(actor);
   if (!token && !actor.isOwner) return;
-  playSound("death");
+  playSound(isDead ? "death" : "fury");
   if (token) show("death", { at: token, scaleToObject: 1.6 }, () => S.death(S.pointOf(token)));
 }
 
 function onUpdateCombat(combat, changes) {
+  if (!fxReady) return;
   if (!("turn" in changes) && !("round" in changes)) return;
   const c = combat.combatant;
   // Колокол «твой ход» — игроку, чей персонаж ходит (ведущему он звенел бы на каждом ходу чудовищ)
@@ -345,23 +397,18 @@ function onUpdateCombat(combat, changes) {
 
 /* ---------------------------------------------------------------- Интерфейс */
 
+/** Все кнопки и действия системы (листы, окна, HUD, карточки чата) — как в VtM20e. */
 const CLICKABLE = [
-  ".vedmak-hud button", ".vedmak-hud a[data-action]",
-  ".vedmak-dialog .form-footer button",
-  ".application.vedmak nav.tabs a", ".application.vedmak nav.sheet-tabs a",
-  ".application.vedmak .vh-switch a", ".application.vedmak [data-action='tab']",
-  // Листы поселения, постройки, отряда, окна битвы, Совета и Библиотеки (PLAN 4.212)
-  ".application.vedmak .sv-tabs a", ".application.vedmak .sv-btn", ".application.vedmak .sv-workers a",
-  ".application.vedmak .sv-mini-acts a", ".application.vedmak [data-action='category']",
-  // Листы королевства по холсту (PLAN 4.230–4.231): вкладки, кнопки, сегменты налога, «−/+», плитки решений, крестики;
-  // «Неделя прошла» звонит колоколом сама (fx/realm-fx.mjs)
-  ".application.vedmak .rs-tabs button", ".application.vedmak .rs-btn", ".application.vedmak .rs-go:not([data-action='week'])",
-  ".application.vedmak .rs-seg label", ".application.vedmak .rs-work button", ".application.vedmak .rs-mini-step button",
-  ".application.vedmak .rs-tile", ".application.vedmak .rs-x", ".application.vedmak .rs-step.add", ".application.vedmak select.rs-pick"
+  ".application.vedmak [data-action]:not([data-action='week'])",
+  ".application.vedmak button:not([data-action='week'])",
+  ".vedmak-dialog button", ".vedmak-dialog [data-action]",
+  ".vedmak-hud button", ".vedmak-hud [data-action]",
+  ".vedmak-card button", ".vedmak-card [data-action]",
+  ".application.vedmak .rs-seg label", ".application.vedmak select.rs-pick"
 ].join(", ");
 
 function onClick(event) {
-  if (event.button !== 0 || !setting("fxUi", true)) return;
+  if (!fxReady || event.button !== 0 || !setting("fxUi", true)) return;
   // Щелчок по подписи налога щёлкает и по её радиокнопке — второй щелчок без звука
   if (event.target.matches?.(".rs-seg input")) return;
   if (event.target.closest?.(CLICKABLE)) playSound("ui-click");
@@ -389,14 +436,14 @@ function onRenderMessage(message, html) {
 export function registerFxSettings() {
   game.settings.register(SYSTEM_ID, "fxSound", {
     scope: "client", config: true,
-    name: "Звуки", hint: "Удары, блоки, знаки, зелья и взрывы, звон Удачи, колокол «твой ход». Звуки синтезированы для системы.",
+    name: "Звуки", hint: "Удары, лечение, итоги бросков, щелчки, Удача, знаки, зелья и колокол «твой ход» в эхе каменного свода.",
     type: Boolean, default: true
   });
   game.settings.register(SYSTEM_ID, "fxVolume", {
     scope: "client", config: true,
     name: "Громкость звуков", hint: "Доля громкости звуков системы (умножается на громкость интерфейса Foundry). Тот же ползунок — строкой «Ведьмак» на вкладке «Звуки» боковой панели и за динамиком в худе.",
     type: Number, default: 0.7, range: { min: 0, max: 1, step: 0.05 },
-    onChange: v => syncVolumeControls(Number(v))
+    onChange: v => { syncVolumeControls(Number(v)); if (fxReady) playSound("ui-click"); }
   });
   game.settings.register(SYSTEM_ID, "fxScene", {
     scope: "client", config: true,
@@ -418,6 +465,7 @@ export function registerFxSettings() {
 export function registerFx() {
   registerVolumeControls();
   registerZoneLook();
+  registerWinFade();
   Hooks.on("createChatMessage", onChatMessage);
   Hooks.on("preUpdateActor", onPreUpdateActor);
   Hooks.on("updateActor", onUpdateActor);
@@ -433,9 +481,9 @@ export function registerFx() {
   Hooks.on("combatStart", preloadForCombat);
   Hooks.once("ready", () => {
     applyUiMotion();
-    preloadSounds();
     document.addEventListener("click", onClick, true);
     for (const actor of game.actors) if (actor.system?.hp) lastHp.set(actor.uuid, actor.system.hp.value);
+    setTimeout(() => { fxReady = true; preloadSounds(); }, 2500);
     if (game.user.isGM && setting("fxJB2A", true) && game.modules.get("sequencer")?.active && !jb2aReady()) {
       console.info("vedmak | Sequencer включён, но JB2A нет — анимации системы рисуются своими.");
     }

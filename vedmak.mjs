@@ -78,6 +78,8 @@ import { CalendarClock } from "./module/apps/calendar-clock.mjs";
 import { VedmakPause } from "./module/apps/pause.mjs";
 import { registerTokenFlip, flipToken } from "./module/apps/token-flip.mjs";
 import { registerFxSettings, registerFx } from "./module/fx/fx.mjs";
+import { playSound, SOUNDS } from "./module/fx/sounds.mjs";
+import { smoothSet, smoothToggleClass } from "./module/fx/smooth.mjs";
 import { registerMigrationSettings, runMigrations } from "./module/migrations.mjs";
 import { CurrencyConfig } from "./module/apps/currency-config.mjs";
 import { SchoolConfig } from "./module/apps/school-config.mjs";
@@ -462,6 +464,9 @@ Hooks.once("init", () => {
     contracts: { ...contracts, open: opts => ContractBoardApp.open(opts) },
     shop,
     chaos,
+    playSound,
+    sounds: Object.keys(SOUNDS),
+    smooth: { set: smoothSet, toggle: smoothToggleClass },
     config: CONFIG.VEDMAK
   };
 });

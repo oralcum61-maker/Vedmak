@@ -1,0 +1,52 @@
+// Плавное закрытие окон системы без пролага (перенесено из VtM20e):
+// Стандартное закрытие Foundry сжимает рамку по высоте за 250 мс — каждый кадр перерисовывая фактуру стали.
+// Здесь окно в простое после открытия выносится в свой слой (will-change: opacity, .vd-win-layer), а при закрытии
+// затухает на GPU за 145 мс без перекладки, после чего Foundry убирает окно сразу (animate: false).
+// Только opacity: transform на корне окна сломал бы position: fixed внутри (выпадающие списки и подсказки).
+
+const motionOn = () => !document.body.classList.contains("vd-no-anim")
+  && !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+const idle = f => (window.requestIdleCallback ?? (g => setTimeout(g, 200)))(f, { timeout: 1500 });
+
+const SKIP_CLASSES = ["vedmak-hud", "vedmak-clock", "vedmak-nexus"];
+const isFadeWindow = el => !!el?.classList?.contains("vedmak") && !SKIP_CLASSES.some(c => el.classList.contains(c));
+
+/** Вынести окно в свой слой композитинга в простое (первая растеризация не на щелчке закрытия). */
+export function layerWindow(el) {
+  if (!isFadeWindow(el) || el.classList.contains("vd-win-layer")) return;
+  idle(() => { if (el.isConnected) el.classList.add("vd-win-layer"); });
+}
+
+/** Плавное GPU-затухание окна перед снятием из DOM; возвращает параметры close с animate: false. */
+export async function fadeOut(app, options = {}) {
+  const el = app?.element;
+  if (options.animate === false || !el?.isConnected || app.minimized || !motionOn() || !isFadeWindow(el)) return options;
+  if (app._vdFading) {
+    await app._vdFading;
+    return { ...options, animate: false };
+  }
+  el.classList.add("vd-win-layer");
+  app._vdFading = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 145, easing: "ease-in", fill: "forwards" })
+    .finished.catch(() => {});
+  await app._vdFading;
+  app._vdFading = null;
+  return { ...options, animate: false };
+}
+
+let installed = false;
+
+/** Подключить плавное закрытие для всех ApplicationV2-окон системы «Ведьмак» (листы, диалоги, справочники). */
+export function registerWinFade() {
+  if (installed) return;
+  installed = true;
+  Hooks.on("renderApplicationV2", app => layerWindow(app?.element));
+  const AppV2 = foundry.applications?.api?.ApplicationV2;
+  if (!AppV2?.prototype?.close || AppV2.prototype.close._vdFadeWrapped) return;
+  const origClose = AppV2.prototype.close;
+  async function vedmakFadeClose(options = {}) {
+    if (isFadeWindow(this.element)) options = await fadeOut(this, options);
+    return origClose.call(this, options);
+  }
+  vedmakFadeClose._vdFadeWrapped = true;
+  AppV2.prototype.close = vedmakFadeClose;
+}

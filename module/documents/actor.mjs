@@ -60,7 +60,8 @@ export class VedmakActor extends Actor {
     const status = this.system.derived?.social;
     if (status) {
       const value = socialModifier(status, skill);
-      if (value) out.push({ label: `Статус: ${status.label} (${status.regionLabel})`, value, checked: true,
+      const source = status.overridden ? "задано ведущим" : status.regionLabel;
+      if (value) out.push({ label: `Статус: ${status.label} (${source})`, value, checked: true,
         hint: "Не действует при общении со своими — для них всегда равенство." });
     }
     if (this.system.raceKey === "human" && ["charisma", "seduction", "persuasion"].includes(skill)) {
@@ -250,6 +251,10 @@ export class VedmakActor extends Actor {
   }
 
   async _preUpdate(changed, options, user) {
+    // Ручную правку социального статуса задаёт только ведущий
+    if (this.type === "character" && !user?.isGM && changed.system?.social && "override" in changed.system.social) {
+      delete changed.system.social.override;
+    }
     const hp = foundry.utils.getProperty(changed, "system.hp.value");
     // Вышел из «при смерти» — накопленный штраф испытаний сбрасывается
     if (hp !== undefined && hp >= 0 && this.system.hp.value < 0) {

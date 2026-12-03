@@ -14,7 +14,10 @@
     {{else}}<span class="tag race" data-tooltip="Раса"><i>раса не выбрана</i></span>{{/if}}
     {{#if profession}}<a class="tag profession" data-action="itemEdit" data-item-id="{{profession.id}}" data-tooltip="Профессия">{{profession.name}}</a>
     {{else}}<span class="tag profession" data-tooltip="Профессия"><i>профессия не выбрана</i></span>{{/if}}
-    {{#if social}}<span class="tag social{{#if (ne social.level "equal")}} bad{{/if}}" data-tooltip="Социальный статус: {{social.regionLabel}}{{#if social.mods}} ({{social.mods}}){{/if}}">{{social.label}}</span>{{/if}}
+    {{#if social}}
+      {{#if isGM}}<a class="tag social{{#if social.tone}} {{social.tone}}{{/if}}{{#if social.overridden}} overridden{{/if}} editable" data-action="editSocialStatus" data-tooltip="{{social.railTooltip}}">{{social.label}}</a>
+      {{else}}<span class="tag social{{#if social.tone}} {{social.tone}}{{/if}}{{#if social.overridden}} overridden{{/if}}" data-tooltip="{{social.railTooltip}}">{{social.label}}</span>{{/if}}
+    {{/if}}
   </div>
 
   {{#if states.length}}

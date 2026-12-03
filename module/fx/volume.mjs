@@ -33,7 +33,7 @@ export function bindVolumeSlider(input) {
     clearTimeout(timer);
     timer = setTimeout(() => game.settings.set(SYSTEM_ID, "fxVolume", v), 120);
   });
-  input.addEventListener("change", () => setTimeout(() => playSound("hit", { volume: 0.6 }), 160));
+  input.addEventListener("change", () => setTimeout(() => playSound("ui-success", { volume: 0.75 }), 160));
 }
 
 function onRenderPlaylists(app, html) {

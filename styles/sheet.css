@@ -964,6 +964,21 @@
 @keyframes vd-crit-pop { 0% { opacity: 0; transform: scale(.5); } 55% { opacity: 1; transform: scale(1.3); } 100% { transform: none; } }
 @keyframes vd-shake { 0%, 100% { transform: none; } 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
 @keyframes vd-stamp { 0% { opacity: 0; transform: scale(1.35); } 70% { opacity: 1; transform: scale(.97); } 100% { opacity: 1; transform: none; } }
+@keyframes vd-crit-aura { 0% { box-shadow: 0 0 0 rgba(232, 201, 122, 0); } 35% { box-shadow: 0 0 0 1px rgba(232, 201, 122, .65), 0 0 22px rgba(232, 201, 122, .38); } 100% { box-shadow: 0 0 0 rgba(232, 201, 122, 0); } }
+@keyframes vd-fumble-aura { 0% { box-shadow: 0 0 0 rgba(184, 67, 44, 0); } 30% { box-shadow: 0 0 0 1px rgba(224, 96, 74, .7), 0 0 18px rgba(184, 67, 44, .45); } 100% { box-shadow: 0 0 0 rgba(184, 67, 44, 0); } }
+@keyframes vd-die-crit {
+  0% { transform: scale(.7) rotate(-14deg); filter: brightness(1); }
+  50% { transform: scale(1.24) rotate(5deg); filter: brightness(1.45) drop-shadow(0 0 10px rgba(248, 224, 144, .9)); }
+  100% { transform: none; filter: none; }
+}
+@keyframes vd-die-fumble {
+  0%, 100% { transform: none; filter: none; }
+  20% { transform: translateX(-4px) rotate(-6deg); filter: drop-shadow(0 0 8px rgba(224, 96, 74, .9)); }
+  45% { transform: translateX(4px) rotate(5deg); filter: drop-shadow(0 0 8px rgba(224, 96, 74, .8)); }
+  70% { transform: translateX(-2px) rotate(-3deg); }
+}
+.chat-message.vedmak-message.vd-new .vedmak-card.is-crit { animation: vd-crit-aura 1200ms 450ms ease-out; }
+.chat-message.vedmak-message.vd-new .vedmak-card.is-fumble { animation: vd-fumble-aura 900ms 550ms ease-out; }
 .chat-message.vedmak-message.vd-new .vedmak-card.is-crit .card-head { position: relative; overflow: hidden; }
 .chat-message.vedmak-message.vd-new .vedmak-card.is-crit .card-head::after {
   content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 34%; pointer-events: none;
@@ -971,11 +986,26 @@
   transform: translateX(-120%); animation: vd-sheen 900ms 700ms ease-in-out both;
 }
 .chat-message.vedmak-message.vd-new .vedmak-card.is-crit .card-value > b { animation: vd-crit-pop 560ms 380ms cubic-bezier(.2, .8, .2, 1) both; }
+.chat-message.vedmak-message.vd-new .vedmak-card.is-crit .die.max { animation: vd-die-crit 620ms 480ms cubic-bezier(.2, .8, .2, 1) both; }
 /* Вздрагивание — без заливки до старта: иначе его первый кадр перекрыл бы проявление числа */
 .chat-message.vedmak-message.vd-new .vedmak-card.is-fumble .card-value > b { animation: vd-face-pop 460ms 380ms cubic-bezier(.2, .8, .2, 1) both, vd-shake 380ms 860ms ease-in-out; }
+.chat-message.vedmak-message.vd-new .vedmak-card.is-fumble .die.min,
+.chat-message.vedmak-message.vd-new .vedmak-card.is-fumble .die.fumble-die { animation: vd-die-fumble 480ms 680ms ease-in-out; }
 .chat-message.vedmak-message.vd-new .vedmak-card .outcome { animation: vd-stamp 360ms 820ms cubic-bezier(.2, .8, .2, 1) both; }
 
 body.vd-no-anim .chat-message.vedmak-message.vd-new, body.vd-no-anim .chat-message.vedmak-message.vd-new * { animation: none !important; }
+
+/* Плавное закрытие окон (module/fx/win-fade.mjs) и раскрытие <details> / карточек (module/fx/smooth.mjs) */
+.application.vedmak.vd-win-layer { will-change: opacity; }
+.vd-smooth-measure, .vd-smooth-measure * { transition: none !important; }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.vd-no-anim) :is(.application.vedmak, .vedmak-card, .vedmak-hud) { interpolate-size: allow-keywords; }
+  body:not(.vd-no-anim) :is(.application.vedmak, .vedmak-card, .vedmak-hud) details::details-content {
+    block-size: 0; overflow: clip;
+    transition: block-size .22s cubic-bezier(.4, 0, .2, 1), content-visibility .22s allow-discrete;
+  }
+  body:not(.vd-no-anim) :is(.application.vedmak, .vedmak-card, .vedmak-hud) details[open]::details-content { block-size: auto; }
+}
 
 /* ============================== Движение в листах (PLAN 4.67) ==============================
    Окно проявляется, медальон, на который можно нажать, проворачивается под курсором. Вкладка, шкалы и вспышка
@@ -1276,3 +1306,57 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
   box-shadow: inset 0 1px 0 rgba(255, 250, 240, .28), inset 0 -1px 0 rgba(0, 0, 0, .4), 0 4px 10px -4px rgba(0, 0, 0, .9);
   text-shadow: 0 1px 0 rgba(0, 0, 0, .95);
 }
+
+/* Социальный статус: ручная правка ведущим (колонка, блок статуса и окно правки) */
+.application.vedmak .vd-rail .tag.social.feared {
+  color: #f3d79e; background: #231c12; background-image: none; border-color: #6b5226;
+  box-shadow: inset 0 0 0 1px rgba(214, 174, 96, .24); text-shadow: none;
+}
+.application.vedmak .vd-rail a.tag.social.editable {
+  cursor: var(--cursor-pointer, pointer); transition: border-color .14s, filter .14s;
+}
+.application.vedmak .vd-rail a.tag.social.editable:hover {
+  border-color: #d4b06a; filter: brightness(1.12);
+}
+.application.vedmak .vd-rail .tag.social.overridden::after {
+  content: ""; width: 5px; height: 5px; margin-left: .35rem; border-radius: 50%;
+  background: #d4b06a; box-shadow: 0 0 4px rgba(212, 176, 106, .65);
+}
+.application.vedmak .combat-block.social .status-now.feared {
+  color: #f3d79e; background-color: #5b431c; border-color: #241908;
+  background-image: var(--vd-rivet), var(--vd-rivet), linear-gradient(180deg, rgba(245, 220, 165, .2), rgba(0, 0, 0, .34)), var(--vd-s-btn);
+}
+.application.vedmak .combat-block.social a.status-now.editable {
+  cursor: var(--cursor-pointer, pointer); transition: border-color .14s, filter .14s;
+}
+.application.vedmak .combat-block.social a.status-now.editable:hover {
+  border-color: #d4b06a; filter: brightness(1.12);
+}
+.application.vedmak .combat-block.social .social-grid.has-override {
+  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem .6rem;
+}
+.application.vedmak .combat-block.social .social-grid.has-override label {
+  grid-template-columns: 7.5rem minmax(0, 1fr); gap: .35rem;
+}
+.application.vedmak .combat-block.social .social-grid.has-override label.check {
+  grid-column: 1 / -1; grid-template-columns: none;
+}
+.application.vedmak .combat-block.social .social-grid label.check.is-overridden { opacity: .62; }
+.vedmak-dialog .vd-social-dlg .form-group {
+  display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center; gap: .5rem; margin-bottom: .45rem;
+}
+.vedmak-dialog .vd-social-dlg .form-group label { font-size: .82rem; color: #c5bfb2; }
+.vedmak-dialog .vd-social-dlg label.check {
+  display: flex; align-items: center; gap: .45rem; margin: .35rem 0 .55rem; font-size: .82rem; color: #d6d0c2;
+}
+.vedmak-dialog .vd-social-dlg label.check.is-dim { opacity: .55; }
+.vedmak-dialog .vd-social-dlg .vd-social-preview {
+  display: flex; flex-direction: column; gap: .15rem; padding: .45rem .65rem; margin-bottom: .5rem;
+  border-radius: 3px; border: 1px solid #2b3a22; background: rgba(52, 73, 42, .25); font-size: .82rem;
+}
+.vedmak-dialog .vd-social-dlg .vd-social-preview strong { font-family: var(--vd-font-head); font-size: .98rem; color: #eef6e4; }
+.vedmak-dialog .vd-social-dlg .vd-social-preview span { font-size: .78rem; color: #c5bfb2; }
+.vedmak-dialog .vd-social-dlg .vd-social-preview.bad { border-color: #5a2219; background: rgba(143, 48, 31, .22); }
+.vedmak-dialog .vd-social-dlg .vd-social-preview.bad strong { color: #f6b5a5; }
+.vedmak-dialog .vd-social-dlg .vd-social-preview.feared { border-color: #6b5226; background: rgba(91, 67, 28, .25); }
+.vedmak-dialog .vd-social-dlg .vd-social-preview.feared strong { color: #f3d79e; }

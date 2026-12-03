@@ -115,12 +115,21 @@ export function hudMotion(app, root, now) {
       { transform: "translate(-50%, -50%) scale(1)" }
     ], { duration: 500, easing: BACK });
   }
-  // Потрачена Удача: погасшие монеты переворачиваются
-  if (prev.luck !== null && now.luck !== null && now.luck < prev.luck) {
+  // Потрачена или восстановлена Удача: монеты переворачиваются / вспыхивают золотым бликом
+  if (prev.luck !== null && now.luck !== null && now.luck !== prev.luck) {
     const coins = [...medal.querySelectorAll(".hm-coin")];
-    coins.slice(now.luck, prev.luck).forEach((coin, i) => coin.animate([
-      { transform: "scaleX(1)" }, { transform: "scaleX(0)", offset: .5 }, { transform: "scaleX(1)" }
-    ], { duration: 380, delay: i * 90, easing: "ease-in-out" }));
-    float(medal, `Удача −${prev.luck - now.luck}`, "luck");
+    if (now.luck < prev.luck) {
+      coins.slice(now.luck, prev.luck).forEach((coin, i) => coin.animate([
+        { transform: "scaleX(1)" }, { transform: "scaleX(0)", offset: .5 }, { transform: "scaleX(1)" }
+      ], { duration: 380, delay: i * 90, easing: "ease-in-out" }));
+      float(medal, `Удача −${prev.luck - now.luck}`, "luck");
+    } else {
+      coins.slice(prev.luck, now.luck).forEach((coin, i) => coin.animate([
+        { transform: "scale(.55)", filter: "brightness(1.9)" },
+        { transform: "scale(1.28)", filter: "brightness(1.4)", offset: .5 },
+        { transform: "scale(1)", filter: "none" }
+      ], { duration: 440, delay: i * 55, easing: BACK }));
+      float(medal, `Удача +${now.luck - prev.luck}`, "luck");
+    }
   }
 }

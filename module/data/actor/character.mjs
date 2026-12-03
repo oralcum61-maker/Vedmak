@@ -4,7 +4,7 @@ import { worldSetting } from "../../util.mjs";
 import { int, str, html, moneySchema } from "../fields.mjs";
 import { statsSchema, skillsSchema, resourcesSchema, prepareCommonDerived } from "./common.mjs";
 import { glyphFx } from "../../config/crafting.mjs";
-import { SOCIAL_TABLE, REGIONS, witcherSchools, abilityBonus, socialLabel } from "../../config/character.mjs";
+import { SOCIAL_TABLE, SOCIAL_OVERRIDES, REGIONS, witcherSchools, abilityBonus, socialLabel } from "../../config/character.mjs";
 import { activeMagicalGift, hasGiftKey, leyLineVigorDelta, boundHornedFloor } from "../../config/tome-of-chaos.mjs";
 
 const { SchemaField, BooleanField, ArrayField } = foundry.data.fields;
@@ -42,10 +42,12 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
         values: str(""),
         school: str("")
       }),
-      // Социальный статус: территория (пусто — из настроек мира) и «опасение» (шрам, поступки, стр. 21)
+      // Социальный статус: территория (пусто — из настроек мира), «опасение» (шрам, поступки, стр. 21)
+      // и ручная правка ведущего (пусто — расчёт по таблице расы и территории)
       social: new SchemaField({
         region: str(""),
-        feared: new BooleanField({ initial: false })
+        feared: new BooleanField({ initial: false }),
+        override: str("", { choices: Object.keys(SOCIAL_OVERRIDES) })
       }),
       // Зависимости (стр. 32): дни без дозы увеличивают сложность
       addictions: new ArrayField(new SchemaField({ name: str(""), days: int(0, { min: 0 }) })),
@@ -191,14 +193,15 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     return groups;
   }
 
-  /** Социальный статус на текущей территории (стр. 21): худшее отношение из всех групп персонажа. */
-  socialStatus(regionKey) {
+  /** Социальный статус на текущей территории (стр. 21): худшее отношение из всех групп персонажа либо ручная правка ведущего. */
+  socialStatus(regionKey, opts = {}) {
     let region = regionKey || this.social.region;
     if (!region) {
       region = worldSetting("region", "north");
     }
     const row = SOCIAL_TABLE[region] ?? SOCIAL_TABLE.north;
-    const status = { region, regionLabel: REGIONS[region]?.label ?? region, level: "equal", feared: !!this.social.feared };
+    const baseFeared = opts.feared !== undefined ? !!opts.feared : !!this.social.feared;
+    const status = { region, regionLabel: REGIONS[region]?.label ?? region, level: "equal", feared: baseFeared };
     const rank = { equal: 0, tolerated: 1, hated: 2 };
     for (const g of this.socialGroups) {
       const s = row[g];
@@ -211,6 +214,17 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
       const order = ["equal", "tolerated", "hated"];
       const idx = order.indexOf(status.level);
       if (idx >= 0 && idx < order.length - 1) status.level = order[idx + 1];
+    }
+    status.autoLevel = status.level;
+    status.autoFeared = status.feared;
+    status.autoLabel = socialLabel(status);
+    const ov = !regionKey && this.social.override ? SOCIAL_OVERRIDES[this.social.override] : null;
+    if (ov && !ov.auto) {
+      status.level = ov.level;
+      status.feared = !!ov.feared;
+      status.overridden = true;
+    } else {
+      status.overridden = false;
     }
     status.label = socialLabel(status);
     return status;

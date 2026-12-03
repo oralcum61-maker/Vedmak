@@ -4,13 +4,24 @@
   <div class="group-head">
     <span class="bronze-tag">СОЦИАЛЬНЫЙ СТАТУС</span>
     <span class="rule"></span>
-    <span class="status-now{{#if (ne social.level "equal")}} bad{{/if}}" data-tooltip="Статус учитывается в проверках социальных навыков (галочкой в окне броска). Со своими — всегда равенство.">{{social.label}}</span>
+    {{#if isGM}}
+      <a class="status-now{{#if social.tone}} {{social.tone}}{{/if}}{{#if social.overridden}} overridden{{/if}} editable" data-action="editSocialStatus" data-tooltip="{{social.railTooltip}}">{{social.label}}</a>
+    {{else}}
+      <span class="status-now{{#if social.tone}} {{social.tone}}{{/if}}{{#if social.overridden}} overridden{{/if}}" data-tooltip="Статус учитывается в проверках социальных навыков (галочкой в окне броска). Со своими — всегда равенство.">{{social.label}}</span>
+    {{/if}}
   </div>
-  <div class="social-grid">
+  <div class="social-grid{{#if isGM}} has-override{{/if}}">
+    {{#if isGM}}
+    <label class="social-override">Статус (ведущий)
+      <select name="system.social.override">{{selectOptions socialOverrideOptions selected=system.social.override}}</select>
+    </label>
+    {{/if}}
     <label>Территория
       <select name="system.social.region">{{selectOptions regionOptions selected=system.social.region}}</select>
     </label>
-    <label class="check"><input type="checkbox" name="system.social.feared" {{checked system.social.feared}}> Опасение (уродливый шрам, дурные поступки)</label>
+    <label class="check{{#if social.overridden}} is-overridden{{/if}}"{{#if social.overridden}} data-tooltip="Учитывается при автоматическом расчёте; сейчас перекрыто статусом ведущего"{{/if}}>
+      <input type="checkbox" name="system.social.feared" {{checked system.social.feared}}> Опасение (уродливый шрам, дурные поступки)
+    </label>
   </div>
-  <p class="status-line">{{social.regionLabel}}{{#if social.mods}}: {{social.mods}}{{/if}}</p>
+  <p class="status-line">{{social.sourceNote}}{{#if social.mods}}: {{social.mods}}{{/if}}</p>
 </section>

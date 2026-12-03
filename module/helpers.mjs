@@ -161,6 +161,7 @@ export const TEMPLATE_PATHS = [
 
 const TPL_IDB_PREFIX = "vedmak-tpl-cache-";
 const TPL_IDB_STORE = "blobs";
+const TPL_REV = "r2";
 
 function tplIdbOpen(dbName) {
   if (typeof globalThis.indexedDB?.open !== "function") return Promise.resolve(null);
@@ -190,7 +191,7 @@ function tplIdbOpen(dbName) {
 
 async function loadTemplatesBundleMap() {
   if (typeof DecompressionStream !== "function") return null;
-  const ver = String(game?.system?.version || "4.12.0");
+  const ver = `${String(game?.system?.version || "4.12.0")}-${TPL_REV}`;
   const dbName = `${TPL_IDB_PREFIX}${ver}`;
   const key = `templates-bundle-${ver}`;
   const db = await tplIdbOpen(dbName);

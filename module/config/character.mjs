@@ -47,6 +47,17 @@ export const SOCIAL_LEVELS = {
   hated:     { label: "Ненависть", rank: 2 }
 };
 
+/** Ручной выбор социального статуса ведущим (пусто — автоматический расчёт по расе и территории). */
+export const SOCIAL_OVERRIDES = {
+  "":              { label: "Авто (по расе и территории)", auto: true },
+  equal:           { label: "Равенство",             level: "equal",     feared: false },
+  equalFeared:     { label: "Опасение",              level: "equal",     feared: true },
+  tolerated:       { label: "Терпимость",            level: "tolerated", feared: false },
+  toleratedFeared: { label: "Терпимость и опасение", level: "tolerated", feared: true },
+  hated:           { label: "Ненависть",             level: "hated",     feared: false },
+  hatedFeared:     { label: "Ненависть и опасение",  level: "hated",     feared: true }
+};
+
 /** Навыки, на которые влияет терпимость/ненависть (стр. 21). */
 export const SOCIAL_SKILLS = ["seduction", "charisma", "persuasion", "leadership"];
 
