@@ -12,7 +12,7 @@ $source = Split-Path -Parent $PSScriptRoot
 # (replacing an open LevelDB corrupts it). Code, styles and templates are copied; reload the page (F5).
 $foundryRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $Target))
 $running = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$foundryRoot\*" -or $_.CommandLine -like "*$foundryRoot*main.mjs*" }).Count -gt 0
-$xd = @(".git", "node_modules", "packs-src", "dist", "$source\.claude")
+$xd = @(".git", "node_modules", "packs-src", "dist", "$source\.claude", "$source\graphify-out")
 if ($running) { $xd += "$source\packs" }
 # Packs are replaced wholesale: keep a timestamped copy of the target packs first (GM edits live there; PLAN 4.255).
 # The newest 10 copies are kept in <repo parent>\_backups.

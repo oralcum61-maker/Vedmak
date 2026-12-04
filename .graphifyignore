@@ -1,0 +1,23 @@
+# Generated bundles and minified outputs
+vedmak.bundle.mjs
+styles/*.min.css
+templates/templates-bundle.json.gz
+dist/
+
+# Compendium LevelDB databases and raw JSON packs
+packs/
+packs-src/
+
+# Binary media, fonts, mockups, test scenarios, and historical logs
+assets/
+fonts/
+design/
+.design-sync/
+.claude/
+docs/brand/
+docs/guide/
+docs/PLAN.md
+tools/bench/
+
+# Graphify output itself
+graphify-out/

@@ -35,7 +35,7 @@ const rel = f => path.relative(ROOT, f).split(path.sep).join("/");
 
 /** Файлы с расширением, без служебных папок, макетов и собранных пакетов. */
 function listFiles(dir, ext) {
-  const skip = new Set([".git", "node_modules", "dist", "design", "packs", "packs-src", "assets", "fonts",
+  const skip = new Set([".git", "node_modules", "dist", "design", "packs", "packs-src", "assets", "fonts", "graphify-out",
     // перенос облика в Claude Design (.design-sync/NOTES.md): чужие скрипты и сборка
     ".ds-sync", ".ds-src", "ds-bundle", ".design-sync"]);
   const out = [];

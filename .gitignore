@@ -20,3 +20,6 @@ design/12-hud-medallion/img/st/
 
 # гайд: HTML собирается docs/guide/build.mjs
 docs/guide/guide.html
+
+# Graphify — локальный граф знаний и кэш
+graphify-out/
