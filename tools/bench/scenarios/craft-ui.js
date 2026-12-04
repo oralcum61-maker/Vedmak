@@ -90,6 +90,11 @@ if (sideritId) {
   await pros.update({ "system.equipped": true });
   await pros.setFlag("vedmak", "reliability", 5);
   const { repair } = await import("/systems/vedmak/module/crafting/craft.mjs");
+  // Прежнее окно проверки («Правка СЛ») закрывается с затуханием (fx/win-fade.mjs) — дождаться, иначе оно попадёт в счёт
+  // окон починки (PLAN 4.291: импорт craft.mjs стал быстрым и больше не давал паузы на затухание)
+  const openDialogs = () => [...foundry.applications.instances.values()].filter(x => x.rendered && x.options?.classes?.includes("vedmak-dialog"));
+  for (let t = 0; t < 3000 && openDialogs().length; t += 50) await wait(50);
+  ok(!openDialogs().length, "прежнее окно проверки закрылось до починки");
   const before = foundry.applications.instances.size;
   // До окна repair ищет чертёж по компендиуму рецептов — в свежем браузере это несколько секунд
   let p = repair(a, pros);
