@@ -15,6 +15,7 @@ import {
   rollLifepathStep, rollLifepathSection, rollLifepathRest, postLifepathRolls, editLifepathNote, findEntry, VAMPIRE_RACE, LIFEPATH_KINDS
 } from "./lifepath.mjs";
 import { compareRu, plainText, plural } from "../util.mjs";
+import { SCHOOL_KITS, schoolKitFor, kitAllowsSchoolGear } from "../config/school-gear.mjs";
 import { SHOP_PAGE, SHOP_CATS, SHOP_TYPES, STACKABLE_TYPES, describeShopItem } from "./wizard-shop.mjs";
 import { replaceWarning, GENERATED_BIO, applyCharacter } from "./wizard-apply.mjs";
 
@@ -129,6 +130,9 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       profSkills: {}, defining: 1, pickup: {},
       magic: [],
       money: null, gear: [],
+      // Снаряжение школы вместо стандартного («Снаряжение ведьмака», стр. 2; PLAN 4.292); kitSchool — школа, если её не
+      // дал жизненный путь
+      schoolKit: false, kitSchool: "",
       // Покупки в лавке шага «Снаряжение» (PLAN 4.100): [{uuid, name, img, type, cost, weight, qty}]
       shop: []
     };
@@ -354,7 +358,19 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Легенда тайного агента — профессия прикрытия. */
   get cover() { return this.isSecretAgent ? this.data?.professions.find(p => p.uuid === this.wiz.coverUuid) ?? null : null; }
   /** Выбор навыков, снаряжение, капитал и определяющий навык — с Легендой у тайного агента. */
-  get kit() { return professionKit(this.profession, this.cover, this.wiz.variant); }
+  get kit() {
+    const kit = professionKit(this.profession, this.cover, this.wiz.variant);
+    // Ведьмак со снаряжением школы: её мечи, броня, оружие и медальон, капитал 1d6 × 10
+    return this.wiz.schoolKit ? schoolKitFor(kit, this.kitSchool) ?? kit : kit;
+  }
+  /** Школа ведьмака из жизненного пути ("" — путь её не дал). */
+  get #pathSchool() { return this.#lifepath().effects?.school ?? ""; }
+  /** Школа для комплекта: из жизненного пути, иначе выбранная на шаге снаряжения; "" — комплекта у школы нет. */
+  get kitSchool() {
+    const fromPath = this.#pathSchool;
+    if (fromPath) return SCHOOL_KITS[fromPath] ? fromPath : "";
+    return SCHOOL_KITS[this.wiz.kitSchool] ? this.wiz.kitSchool : "";
+  }
   /** Выбор профессии по книге (у агента — выбор его Легенды). */
   get variants() { return variantsOf(this.cover ?? this.profession); }
   /** «Простые навыки» (марид, золотой дракон): при создании сложный навык стоит как простой. */
@@ -731,7 +747,23 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       context.gearCover = kit.cover?.name ?? "";
       context.lifeItems = lp.effects?.items ?? [];
       context.moneyBase = kit.startingMoney;
+      context.moneyDice = kit.moneyDice ?? "2d6";
       context.lifeCrowns = lp.effects?.crowns ?? 0;
+      // Снаряжение школы вместо стандартного — только ведьмаку с ведьмачьими мечами в снаряжении профессии
+      const baseKit = professionKit(prof, this.cover, s.variant);
+      if (kitAllowsSchoolGear(baseKit)) {
+        const pathSchool = this.#pathSchool;
+        const pathLabel = pathSchool ? witcherSchools()[pathSchool]?.label ?? pathSchool : "";
+        context.schoolGear = {
+          on: !!s.schoolKit, baseMoney: baseKit.startingMoney,
+          pickSchool: !pathSchool,
+          pathLabel: pathSchool && SCHOOL_KITS[pathSchool] ? pathLabel : "",
+          unavailable: pathSchool && !SCHOOL_KITS[pathSchool]
+            ? `У «${pathLabel}» из жизненного пути нет комплекта в «Снаряжении ведьмака» — снаряжение по обычным правилам.` : "",
+          schools: [{ key: "", label: "— школа —", selected: !SCHOOL_KITS[s.kitSchool] },
+            ...Object.entries(SCHOOL_KITS).map(([key, k]) => ({ key, label: k.label, selected: key === s.kitSchool }))]
+        };
+      }
       // Лавка: индекс кэшируется, каталог и корзина обновляются на месте без перерисовки окна
       this.#shopItems = await this.#shopIndex();
       // Дозаполним вес в старых черновиках корзины
@@ -875,7 +907,12 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
         const n = g.items.filter(i => s.magic.includes(i.uuid)).length;
         if (n !== g.count) { out.magic = `${g.label}: выбрано ${n} из ${g.count}.`; break; }
       }
-      if (s.money === null) out.gear = "Бросьте начальный капитал.";
+      const schoolKitPending = s.schoolKit && !this.kitSchool
+        && kitAllowsSchoolGear(professionKit(prof, this.cover, s.variant));
+      if (schoolKitPending) {
+        out.gear = this.#pathSchool ? "У школы из жизненного пути нет комплекта снаряжения — снимите «Снаряжение школы»."
+          : "Снаряжение школы: выберите школу.";
+      } else if (s.money === null) out.gear = "Бросьте начальный капитал.";
       else if (this.#shopTotals(lp).left < 0) out.gear = `Покупки дороже капитала на ${-this.#shopTotals(lp).left} крон.`;
       else if (s.gear.length !== this.kit.gearChoice.count && this.kit.gearChoice.options.length) {
         out.gear = `Снаряжение: выбрано ${s.gear.length} из ${this.kit.gearChoice.count}.`;
@@ -1208,6 +1245,12 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     else if (field === "defining") s.defining = clamp(value, 0, CREATION.skillCapCreation);
     else if (field === "cover") this.#setCover(value);
     else if (field === "variant") s.variant = this.variants?.options.some(o => o.key === value) ? value : "";
+    else if (field === "schoolKit") {
+      // Другой капитал (1d6 × 10) и нет выбора из таблицы снаряжения: прежний бросок и выбор не годятся
+      s.schoolKit = !!value;
+      s.money = null;
+      s.gear = [];
+    } else if (field === "kitSchool") s.kitSchool = SCHOOL_KITS[value] ? value : "";
     else if (field.startsWith("skillChoice.")) {
       const [, idx, key] = field.split(".");
       const list = new Set(s.skillChoices[idx] ?? []);
@@ -1757,7 +1800,8 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onRollMoney() {
     const prof = this.profession;
     if (!prof) return;
-    const roll = await new Roll("2d6").evaluate();
+    // Обычно капитал × 2d6; со снаряжением школы — 1d6 × 10 (kit.moneyDice)
+    const roll = await new Roll(this.kit.moneyDice ?? "2d6").evaluate();
     this.wiz.money = { dice: roll.dice[0].results.map(r => r.result), sum: roll.total, total: roll.total * this.kit.startingMoney };
     this.#saveAndRender();
   }

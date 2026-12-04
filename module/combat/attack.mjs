@@ -18,6 +18,7 @@ import { ammoProps } from "../config/items.mjs";
 import { aimBonus, clearAim } from "./manual.mjs";
 import { invisibleOpponentPart, monsterInvisibility, dropInvisibility } from "./monster-traits.mjs";
 import { isSnail, GRAB_ATTACKS } from "../character/snail-school.mjs";
+import { SCHOOL_PERKS } from "../config/school-gear.mjs";
 
 /** Уровень «Удара сверху» берсерка; 0 — не в медвежьей форме или способности нет. */
 function bearSlamLevel(actor) {
@@ -204,7 +205,8 @@ function suggestBand(actor, src, targets) {
  * Атаковать. Без `skipDialog` откроет окно выбора.
  * @param {Actor} actor
  * @param {object} source — см. describeSource
- * @param {object} [opts] — {attackType, aim, band, situations[], extraAction, mod, luck, messageMode, skipDialog, targets}
+ * @param {object} [opts] — {attackType, aim, band, situations[], extraAction, mod, luck, messageMode, skipDialog, targets,
+ *   perk — ключ SCHOOL_PERKS: бесплатный приём свойства брони школы (не доп. действие)}
  */
 export async function attack(actor, source, opts = {}) {
   const src = describeSource(actor, source);
@@ -236,6 +238,8 @@ export async function attack(actor, source, opts = {}) {
     cfg = await attackDialog(actor, src, targets, cfg, suggested);
     if (!cfg) return null;
   }
+  // Бесплатный приём свойства брони школы (school-perk-actions.mjs): окно возвращает свои настройки — признак сверху
+  if (opts.perk) cfg.perk = opts.perk;
   return rollAttack(actor, src, targets, cfg);
 }
 
@@ -488,7 +492,10 @@ export async function rollAttack(actor, src, targets, cfg) {
   // Дополнительное действие атаки: 3 Вын, −3 (стр. 151)
   const notes = ammoNote ? [ammoNote] : [];
   if (weapon.ammo?.note) notes.push(weapon.ammo.note);
-  if (cfg.extraAction) {
+  // Приём свойства брони школы — «без дополнительных штрафов и траты Вын»: доп. действием не считается
+  const perk = cfg.perk ? SCHOOL_PERKS[cfg.perk] ?? null : null;
+  if (perk) notes.push(`${perk.label} (${perk.armor.toLowerCase()}): без дополнительных штрафов и траты Вын.`);
+  if (cfg.extraAction && !perk) {
     parts.push({ label: "Доп. действие", value: -3 });
     const sta = actor.system.sta.value;
     if (sta < 3) notes.push("Не хватает Вын на дополнительное действие.");
@@ -566,7 +573,10 @@ export async function rollAttack(actor, src, targets, cfg) {
     damageFormula, damageMult, damageMod, chargeFormula, nonLethal, noDamage, drain,
     fixedLocation: typeCfg.location ?? "",
     chargeDice, weightMult, mounted: !!src.mounted || chargeDice > 0,
-    hitText: typeCfg.hit ?? "", hitStatus: typeCfg.status ?? "", hitStatus2: typeCfg.status2 ?? "", stunSaveMod: typeCfg.stunSave ?? null,
+    // «Критическое блокирование» Мантикоры: Атака щитом отбрасывает атаковавшего на 4 м и сбивает с ног
+    hitText: cfg.perk === "manticore" ? [typeCfg.hit, "Отброшен на 4 м и сбит с ног."].filter(Boolean).join(" ") : typeCfg.hit ?? "",
+    hitStatus: cfg.perk === "manticore" ? "prone" : typeCfg.status ?? "",
+    hitStatus2: typeCfg.status2 ?? "", stunSaveMod: typeCfg.stunSave ?? null,
     // СА — сколько обычных атак за действие; у быстрой и сильной её нет
     attackSpeed: actor.type === "monster" && cfg.attackType === "single" ? src.weapon.attackSpeed : null,
     roll,

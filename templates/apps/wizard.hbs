@@ -438,9 +438,9 @@
     <div class="gear-top-grid">
       <div class="vd-panel money">
         <div class="group-head"><span class="bronze-tag">Начальный капитал</span><span class="rule"></span>
-          <button type="button" class="go-btn {{#if state.money}}steel{{else}}blood{{/if}}" data-action="rollMoney">{{#if state.money}}Перебросить{{else}}Бросить 2d6{{/if}}</button></div>
+          <button type="button" class="go-btn {{#if state.money}}steel{{else}}blood{{/if}}" data-action="rollMoney">{{#if state.money}}Перебросить{{else}}Бросить {{moneyDice}}{{/if}}</button></div>
         <div class="money-row">
-          <span class="formula">{{moneyBase}} × 2d6</span>
+          <span class="formula">{{moneyBase}} × {{moneyDice}}</span>
           {{#if state.money}}
           <span class="dice">{{#each state.money.dice}}<span class="die">{{this}}</span>{{/each}}</span>
           <span class="eq">= {{state.money.sum}} →</span>
@@ -462,6 +462,21 @@
       </div>
       {{/if}}
     </div>
+
+    {{#if schoolGear}}
+    <div class="vd-panel gear-free-panel school-gear">
+      <div class="group-head"><span class="bronze-tag">Снаряжение школы</span><span class="rule"></span>
+        {{#if schoolGear.pathLabel}}<span class="budget">{{schoolGear.pathLabel}} — из жизненного пути</span>{{/if}}</div>
+      <div class="gear-picks">
+        <label class="gear-pick{{#if schoolGear.on}} on{{/if}}"><input type="checkbox" data-field="schoolKit" {{checked schoolGear.on}}> Взять снаряжение своей школы вместо стандартного</label>
+        {{#if schoolGear.pickSchool}}
+        <label class="gear-pick"><select data-field="kitSchool">{{#each schoolGear.schools}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+        {{/if}}
+      </div>
+      <p class="hint">«Снаряжение ведьмака», стр. 2: мечи, броня, оружие и медальон своей школы вместо ведьмачьих мечей, медальона и выбора из таблицы снаряжения (у Змеи — два змеиных клыка); формулы остаются. Капитал — 1d6 × 10 крон вместо {{schoolGear.baseMoney}} × 2d6: деньги уходят на содержание снаряжения.</p>
+      {{#if schoolGear.unavailable}}<p class="hint">{{schoolGear.unavailable}}</p>{{/if}}
+    </div>
+    {{/if}}
 
     {{#if gearOptions.length}}
     <div class="vd-panel gear-free-panel">

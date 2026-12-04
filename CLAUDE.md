@@ -43,9 +43,11 @@
 1. **Перед задачей** прочитай нужный раздел `docs/PLAN.md` и очередь в 4.24 — там записано, что уже решено
    и почему.
 2. **После правок** — `node tools/check.mjs` (навык `/check`). С ошибками не коммитить. Foundry грузит не исходники, а
-   собранный `vedmak.bundle.mjs` (system.json → esmodules): после правки кода — `node tools/build-bundle.mjs`
-   (нужен esbuild: `.ds-sync/node_modules` или переменная `ESBUILD`), `--check` — только сверить бандл с исходниками.
-   Бандл коммитится вместе с правкой. Если правка влияет на игру,
+   собранный `vedmak.bundle.mjs` (system.json → esmodules), а шаблоны — из `templates/templates-bundle.json.gz`:
+   после правки кода или шаблона — `node tools/build-bundle.mjs` (собирает оба; нужен esbuild: `.ds-sync/node_modules`
+   или переменная `ESBUILD`), `--check` — только сверить. Бандлы коммитятся вместе с правкой. Шаблоны браузер держит
+   ещё и в IndexedDB по ключу «версия системы + `TPL_REV`» (`module/helpers.mjs`): правка шаблона без нового
+   выпуска — поднять `TPL_REV`, иначе у игроков останется старый шаблон. Если правка влияет на игру,
    скажи пользователю, что открыть в Foundry для проверки: проверка не видит поведения в игре.
    На компьютере автора поведение проверяют автотесты в настоящем Foundry: `node tools/bench/run.mjs --start`
    (быстрый набор `tools/bench/scenarios`, ~3 мин; `полный` — обходы `tools/bench/sweeps`, долго). Новая возможность —
@@ -104,6 +106,9 @@
 - `module/combat/chat-actions.mjs` — реестр кнопок карточек чата (`registerChatAction`): модуль без импортов, чтобы
   регистрирующие модули не тянули боевой чат и не замыкали циклы. Общие помощники (`esc`, `signed`, `fmtNum`,
   `diceRandom`, `motionOn`, `partyActors`) — в `util.mjs`, своих копий в модулях не заводить.
+- Снаряжение ведьмачьих школ («Снаряжение ведьмака»): справочник — `config/school-gear.mjs` (свойства брони, комплекты
+  школ, `isWitcherWeapon`); что срабатывает на карточке защиты — `combat/school-perks.mjs`, кнопки приёмов —
+  `combat/school-perk-actions.mjs`; бесплатный приём — `attack(…, { perk })`, не доп. действие.
 - Мастер создания: окно — `character/wizard.mjs`, перенос итога на персонажа — `wizard-apply.mjs`, лавка —
   `wizard-shop.mjs`, стартовое снаряжение по строкам таблиц — `item-lookup.mjs`.
 - `tools/build-bundle.mjs` — сборка `vedmak.bundle.mjs`; `tools/build-packs.mjs` — сборка компендиумов; `tools/check.mjs` — статические проверки;

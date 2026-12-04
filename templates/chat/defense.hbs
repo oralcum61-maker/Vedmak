@@ -32,12 +32,14 @@
 
     {{#each notes}}<p class="note">{{this}}</p>{{/each}}
     {{#if showHitText}}<p class="note">{{attack.hitText}}</p>{{/if}}
+    {{#if schoolPerk}}<p class="note school-perk"><b>{{schoolPerk.label}}</b> · {{schoolPerk.actor.name}}: {{schoolPerk.text}}</p>{{/if}}
   </div>
 
   <div class="card-buttons">
     {{#if canDamage}}<button type="button" class="primary" data-vedmak="damage">Урон</button>{{/if}}
     {{#if canApplyEffects}}<button type="button" class="primary" data-vedmak="applySpellEffects">Применить эффекты</button>{{/if}}
     {{#if hitStatusLabel}}<button type="button" data-vedmak="applyHitStatus">{{hitStatusLabel}}</button>{{/if}}
+    {{#each schoolPerk.buttons}}<button type="button" data-vedmak="schoolPerk" data-mode="{{mode}}" data-tooltip="{{../schoolPerk.label}}: бесплатно, один раз по этой карточке">{{label}}</button>{{/each}}
     {{#if stunSave}}<button type="button" data-vedmak="stunSave" data-actor="{{defender.tokenUuid}}" data-fallback="{{defender.actorUuid}}" data-mod="{{attack.stunSaveMod}}">Испытание Уст</button>{{/if}}
   </div>
 </div>

@@ -45,6 +45,7 @@ import { performCheck, rollD10 } from "./module/dice/check.mjs";
 import { SYSTEM_ID, forgetSetting } from "./module/util.mjs";
 import { registerStatusEffects } from "./module/combat/statuses.mjs";
 import { registerMonsterTraitHooks } from "./module/combat/monster-traits.mjs";
+import { registerSchoolPerkHooks } from "./module/combat/school-perk-actions.mjs";
 import { registerImmortality } from "./module/combat/immortality.mjs";
 import { VedmakCombat } from "./module/combat/combat.mjs";
 import { registerChatListeners } from "./module/combat/chat.mjs";
@@ -146,6 +147,7 @@ Hooks.once("init", () => {
   CalendarApp.registerHooks();
   registerStatusEffects();
   registerMonsterTraitHooks();
+  registerSchoolPerkHooks();
   registerImmortality();
   registerTacticsHandlers();
 

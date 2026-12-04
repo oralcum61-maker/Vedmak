@@ -16,6 +16,7 @@ import {
 } from "./common.mjs";
 import { prostheticStrike, equippedProstheses, wearProsthesis, wearLine, fireProstheses, isFireAttack } from "./prosthetics.mjs";
 import { glyphFlag } from "../crafting/glyphs.mjs";
+import { schoolPerkOutcome } from "./school-perks.mjs";
 
 /** Обстоятельство защиты с учётом глифов защищающегося: «Вращение» снимает штраф «вне конуса зрения» (PLAN 4.179). */
 function situationFor(actor, key) {
@@ -441,7 +442,7 @@ async function rollDefense(message, attack, actor, defender, cfg, items) {
   const dispelFumble = cfg.defense === "dispel" && roll.fumble;
   const data = buildOutcome(message, attack, defender, {
     defense: cfg.defense, label, roll, total: roll.total, dc: null, hit, margin, notes,
-    damageOnBlock, fixedLocation,
+    damageOnBlock, fixedLocation, defenseItemId: item?.item?.id ?? null,
     fumbleText: dispelFumble ? magicFumble(roll.fumbleValue).text : roll.fumble ? fumbleText(fumbleKind, roll.fumbleValue) : "",
     fumbleLabel: dispelFumble ? "Магический провал" : roll.fumble ? CONFIG.VEDMAK.FUMBLES[fumbleKind].label : "",
     fumble: roll.fumble && !dispelFumble ? { kind: fumbleKind, value: roll.fumbleValue, itemId: item?.item?.id ?? null } : null,
@@ -563,7 +564,12 @@ function buildOutcome(message, attack, defender, r) {
   // Гавенкарский разбрызгивающий: после попадания +N к результату атаки — для крита (AMMO_PROPS.afterHit)
   const afterHit = r.hit ? attack.weapon?.ammo?.afterHit ?? 0 : 0;
   if (afterHit) r.notes = [...(r.notes ?? []), `${attack.weapon.ammo.name}: наконечник раскрылся — +${afterHit} к результату атаки для крита.`];
-  const critLevel = r.hit && critAllowed && !r.auto && !attack.noDamage ? critLevelFor(r.margin + afterHit) : null;
+  let critLevel = r.hit && critAllowed && !r.auto && !attack.noDamage ? critLevelFor(r.margin + afterHit) : null;
+  // Критические свойства брони школ (PLAN 4.292): «Критическая казнь» — крит на уровень выше; прочие — кнопка приёма
+  const perk = schoolPerkOutcome({ attack, defender, hit: r.hit, critLevel, margin: r.margin, defense: r.defense,
+    defenseItemId: r.defenseItemId ?? null, damageOnBlock: !!r.damageOnBlock });
+  critLevel = perk.critLevel;
+  if (perk.notes.length) r.notes = [...(r.notes ?? []), ...perk.notes];
   const canDamage = (r.hit || r.damageOnBlock) && !attack.noDamage;
   const spell = attack.spell ?? null;
   const canApplyEffects = r.hit && !!spell && attack.noDamage && !!(spell.statuses?.length || spell.regen || spell.hex || spell.buff);
@@ -586,6 +592,7 @@ function buildOutcome(message, attack, defender, r) {
     critLevel: r.damageOnBlock ? null : critLevel,
     critLabel: critLevel && !r.damageOnBlock ? CRIT_LEVELS[critLevel].label : "",
     canDamage, canApplyEffects,
+    schoolPerk: perk.offer,
     hitStatusLabel: r.hit && attack.hitStatus ? [attack.hitStatus, attack.hitStatus2].filter(Boolean)
       .map(id => CONFIG.statusEffects.find(s => s.id === id)?.name ?? id).join(" и ") : "",
     showHitText: r.hit && attack.hitText,

@@ -161,7 +161,9 @@ export const TEMPLATE_PATHS = [
 
 const TPL_IDB_PREFIX = "vedmak-tpl-cache-";
 const TPL_IDB_STORE = "blobs";
-const TPL_REV = "r2";
+// Ключ кэша шаблонов в IndexedDB вместе с версией системы: правка шаблона без нового выпуска — поднять
+// (tools/build-bundle.mjs напоминает). r3 — 4.292: свойства брони школ на карточке защиты, снаряжение школы в мастере
+const TPL_REV = "r3";
 
 function tplIdbOpen(dbName) {
   if (typeof globalThis.indexedDB?.open !== "function") return Promise.resolve(null);
