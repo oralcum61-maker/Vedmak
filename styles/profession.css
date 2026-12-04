@@ -127,7 +127,7 @@
 .application.vedmak .pf-step-name { font-family: var(--vd-font-head); font-size: 1rem; line-height: 1.15; color: #f1ece0; overflow-wrap: anywhere; }
 .application.vedmak a.pf-step-name:hover { color: #fff; text-shadow: none; }
 .application.vedmak .pf-step .pf-nums .pf-num { flex: 1 1 0; }
-.application.vedmak .pf-step .pf-nums .pf-num:only-child { flex: 0 1 52%; }
+.application.vedmak .pf-step .pf-nums .pf-num:only-child { flex: 1 1 0; }
 
 /* Уровень тонкой полосой из десяти делений вместо насечек */
 .application.vedmak .pf-level {
@@ -199,3 +199,6 @@
 /* Свойства навыка (СЛ, трата, дистанция) — строкой под уровнем */
 .application.vedmak .pf-meta { font-size: .68rem; line-height: 1.45; letter-spacing: .02em; color: #bab4a8; }
 .application.vedmak .pf-vamp .pf-step .vv-form { margin: 0; }
+.application.vedmak .pf-vamp .pf-step.pf-core::after { display: none; }
+.application.vedmak .pf-vamp .pf-step:not(.locked) .pf-desc { display: block; -webkit-line-clamp: unset; overflow: visible; cursor: default; }
+.application.vedmak .pf-vamp .pf-nums a.improve { align-self: stretch; height: auto; min-width: 3.4rem; padding: 0 .65rem; display: inline-flex; align-items: center; justify-content: center; gap: .3rem; }

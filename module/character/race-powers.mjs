@@ -100,7 +100,7 @@ export function racePowersContext(actor) {
   // Сетка «группа × строка» (PLAN 4.278): навыки одной строки во всех группах — на одной линии
   // Номер ступени древа — по порядку навыков древа в группе (I, II, III), текст «Навык древа N.» для этого не нужен
   groups.forEach((g, gi) => {
-    g.col = gi + 1; g.learned = g.powers.filter(p => p.learned).length;
+    g.col = gi + 1; g.isCore = g.key === "core"; g.learned = g.powers.filter(p => p.learned).length;
     let t = 0;
     g.powers.forEach((p, pi) => { p.row = pi + 2; if (p.kind === "tree") p.tier = ["I", "II", "III", "IV", "V"][t++] ?? String(t); });
   });

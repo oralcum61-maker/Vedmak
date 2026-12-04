@@ -64,7 +64,7 @@
       </header>
       <ol class="pf-steps">
         {{#each group.powers as |p|}}
-        <li class="pf-step{{#if p.learned}} learned{{/if}}{{#if p.locked}} locked{{/if}}" style="grid-column: {{group.col}}; grid-row: {{p.row}}">
+        <li class="pf-step{{#if group.isCore}} pf-core{{/if}}{{#if p.learned}} learned{{/if}}{{#if p.locked}} locked{{/if}}" style="grid-column: {{group.col}}; grid-row: {{p.row}}">
           <div class="pf-step-head">
             {{#if p.tier}}<span class="pf-tier">{{p.tier}}</span>{{/if}}
             <div class="pf-step-who">
@@ -119,7 +119,7 @@
           {{/if}}
           {{#if p.meta}}<span class="pf-meta">{{p.meta}}</span>{{/if}}
           {{#if p.lockNote}}<span class="pf-note"><i class="fa-solid fa-lock" aria-hidden="true"></i> {{p.lockNote}}</span>{{/if}}
-          <p class="pf-desc"{{#if p.locked}} tabindex="0" data-tooltip="Щёлкните, чтобы раскрыть"{{/if}}>{{p.description}}</p>
+          <p class="pf-desc" tabindex="0"{{#if p.locked}} data-tooltip="Щёлкните, чтобы раскрыть"{{/if}}>{{p.description}}</p>
         </li>
         {{/each}}
       </ol>
