@@ -7,7 +7,12 @@ import { rollStunSave, deathSaveDialog, rollFearSave } from "./saves.mjs";
 import { resolveActor, asGM, doneKey, sourceOfResult } from "./common.mjs";
 import { requestSpellEffects, ritualFocus } from "../magic/effects.mjs";
 import { stubbornReroll } from "../character/stubborn.mjs";
+import { registeredChatAction } from "./chat-actions.mjs";
 
+// Реестр зарегистрированных действий живёт в chat-actions.mjs; отсюда он переэкспортирован для старых вызовов.
+export { registerChatAction } from "./chat-actions.mjs";
+
+/** Встроенные действия кнопок боевых карточек; зарегистрированные в chat-actions.mjs проверяются первыми. */
 const ACTIONS = {
   // «Упрямство» людей: переброс проваленной проверки (character/stubborn.mjs)
   async stubborn(message) {
@@ -71,11 +76,6 @@ const ACTIONS = {
     return touchDimeritium(actor);
   }
 };
-
-/** Зарегистрировать действие кнопки в карточке чата (ремесло, алхимия…). */
-export function registerChatAction(name, fn) {
-  ACTIONS[name] = fn;
-}
 
 /**
  * Сколько действий кнопок карточек ещё идёт. Действие часто правит флаги своей карточки до конца работы
@@ -173,7 +173,7 @@ export function registerChatListeners() {
       button.addEventListener("click", async event => {
         event.preventDefault();
         if (button.dataset.done || button.disabled) return;
-        const action = ACTIONS[button.dataset.vedmak];
+        const action = registeredChatAction(button.dataset.vedmak) ?? ACTIONS[button.dataset.vedmak];
         if (!action) return;
         button.disabled = true;
         running++;

@@ -8,10 +8,10 @@ import {
 import { bindDialog, commonFields } from "../dice/dialog-ui.mjs";
 import { renderTemplate } from "../util.mjs";
 import {
-  resolveActor, asGM, registerGMHandler, userOwnsAny, rollFormula, postCard, defaultMessageMode, markDone, allowRepeat
+  resolveActor, asGM, registerGMHandler, userOwnsAny, rollFormula, postCard, defaultMessageMode, markDone, allowRepeat,
+  markDead
 } from "./common.mjs";
 import { alchemyAfterDamage, adrenalinePerCrit, immuneStatuses } from "../crafting/alchemy-triggers.mjs";
-import { markDead } from "./saves.mjs";
 import { isImmortalPC, immortalDamageNote } from "./immortality.mjs";
 import { implantStatusBonus, implantBurnVulnerability } from "../config/crafting.mjs";
 import { wallCover } from "./cover.mjs";

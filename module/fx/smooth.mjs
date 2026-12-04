@@ -3,9 +3,11 @@
 // сама карточка открывается шторкой (clip-path), а видимые строки ниже едут на GPU (transform: translateY).
 // Блоки <details> раскрываются плавно чистым CSS (styles/sheet.css, ::details-content).
 
+import { motionOn as uiMotionOn } from "../util.mjs";
+
 const EASE = "cubic-bezier(.4, 0, .2, 1)";
-const motionOn = () => !document.body.classList.contains("vd-no-anim")
-  && !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+// Здесь строже, чем в остальном интерфейсе: и системная настройка «уменьшить движение» отключает анимацию
+const motionOn = () => uiMotionOn() && !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 
 function scrollRoot(el) {
   for (let n = el.parentElement; n; n = n.parentElement) {

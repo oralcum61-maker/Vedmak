@@ -13,6 +13,13 @@ const RU_COLLATOR = new Intl.Collator("ru");
 export const compareRu = (a, b) => RU_COLLATOR.compare(a ?? "", b ?? "");
 
 /**
+ * Герои игроков: персонажи, которыми владеет хоть один игрок, по имени. Нужна экрану ведущего, доске заказов,
+ * фракциям и мосту к карте — поэтому здесь, а не в gm-screen.mjs (оттуда замыкался цикл импорта через лавку).
+ */
+export const partyActors = () => game.actors.filter(a => a.type === "character" && a.hasPlayerOwner)
+  .sort((a, b) => compareRu(a.name, b.name));
+
+/**
  * Настройка мира системы с запоминанием до её изменения (PLAN 4.54). `game.settings.get` разбирает и глубоко копирует
  * значение на каждый вызов, а настройки валют, школ, веса монет и региона читаются на каждого актёра при пересчёте
  * и на каждую перерисовку листа. Возвращённое значение общее — не менять его. Только для настроек scope: "world":
@@ -68,11 +75,26 @@ export function balanceColumns(blocks, weight) {
   return [blocks.slice(0, best), blocks.slice(best)];
 }
 
-/** Число со знаком: +3 / −2 / 0. */
-export function signed(n) {
+/** Число со знаком: +3 / −2 / 0. format — запись модуля числа, например fmtNum с округлением: +1,5 / −0,25. */
+export function signed(n, format = String) {
   n = Number(n) || 0;
-  return n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : "0";
+  return n > 0 ? `+${format(n)}` : n < 0 ? `−${format(Math.abs(n))}` : "0";
 }
+
+/** Число по-русски, округлённое до digits знаков после запятой: 1234.56 → «1 234,6». Не число — «0». */
+export function fmtNum(n, digits = 1) {
+  const k = 10 ** digits;
+  return (Math.round((Number(n) || 0) * k) / k).toLocaleString("ru-RU");
+}
+
+/**
+ * Равномерное [0, 1) для бросков, которые система делает сама, без Roll (поселения, события, войско).
+ * Берёт CONFIG.Dice.randomUniform — его подменяют автотесты, чтобы задать грани.
+ */
+export const diceRandom = () => (CONFIG.Dice.randomUniform ?? Math.random)();
+
+/** Анимации интерфейса включены (класс vd-no-anim на body их выключает). */
+export const motionOn = () => !document.body.classList.contains("vd-no-anim");
 
 /** Идёт ли бой, в котором участвует актор. */
 export function inCombat(actor) {

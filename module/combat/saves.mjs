@@ -5,10 +5,13 @@ import { SKILLS } from "../config/skills.mjs";
 import { dialogCheck } from "../dice/check.mjs";
 import { bindDialog, luckDots, luckNote } from "../dice/dialog-ui.mjs";
 import { renderTemplate } from "../util.mjs";
-import { defaultMessageMode, resolveActor } from "./common.mjs";
+import { defaultMessageMode, resolveActor, markDead } from "./common.mjs";
 import { isImmortalPC, immortalFloor } from "./immortality.mjs";
 import { statusRollMods, fearEffect } from "./statuses.mjs";
 import { stubbornOffer } from "../character/stubborn.mjs";
+
+// markDead переехала в common.mjs (разрыв цикла с immortality.mjs); прежний адрес сохранён для сценариев и макросов
+export { markDead };
 
 /** СЛ проверки Храбрости для снятия страха по умолчанию (если источник не задал свою). */
 export const FEAR_DEFAULT_DC = 15;
@@ -96,16 +99,6 @@ export async function rollDeathSave(actor, { luck = 0, reason = "" } = {}) {
     kind: "death", title: "Испытание против смерти", reason, parts, threshold, die: roll.total, success,
     rolls: [roll], outcome: success ? "Жив — пока" : "Смерть"
   });
-}
-
-/** Отметить смерть: статус и поверженный участник боя. */
-export async function markDead(actor) {
-  await actor.toggleStatusEffect("dead", { active: true, overlay: true });
-  if (actor.statuses.has("dying")) await actor.toggleStatusEffect("dying", { active: false });
-  await Promise.all(game.combats.map(combat => {
-    const ids = combat.combatants.filter(c => c.actor === actor && !c.defeated).map(c => ({ _id: c.id, defeated: true }));
-    return ids.length ? combat.updateEmbeddedDocuments("Combatant", ids) : null;
-  }));
 }
 
 /** Окно выбора Удачи перед испытанием против смерти. */

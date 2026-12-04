@@ -9,9 +9,9 @@ import { shareView, closeView, viewerContext, wireViewer, viewerClosed } from ".
 import { animateRealm, animateNew, playSound } from "../fx/realm-fx.mjs";
 import { bindUnitMenu } from "../army/unit-menu.mjs";
 import { realmConfirm } from "./realm-dialog.mjs";
+import { diceRandom as rand } from "../util.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
-const rand = () => (CONFIG.Dice.randomUniform ?? Math.random)();
 
 /* ------------------------------ Битва на карте (PLAN 4.207) ------------------------------ */
 

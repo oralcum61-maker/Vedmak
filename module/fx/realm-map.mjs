@@ -4,10 +4,10 @@
 // Жетон может быть не связан с актёром — поселение берётся из актёра мира (караваны ссылаются на него).
 
 import { townAlerts } from "../apps/ruler-council.mjs";
+import { fmtNum as fmt } from "../util.mjs";
 
 const SYS = "vedmak";
 const SILVER = 0xd8d1c2, INK = 0x0d0e10, RED = 0xf0a08c, ROUTE = 0xe6c48a;
-const fmt = n => (Math.round((Number(n) || 0) * 10) / 10).toLocaleString("ru-RU");
 
 let layer = null;
 let pending = false;

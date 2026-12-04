@@ -10,7 +10,7 @@ import { buildingState, levelDef, activeLevel, upgradeNodes, WEALTH } from "../s
 import * as S from "../settlement/settlement.mjs";
 import { saveTemplate } from "../settlement/templates.mjs";
 import { worldCurrency } from "../config/money.mjs";
-import { compareRu, once, refuse } from "../util.mjs";
+import { compareRu, once, refuse, signed, fmtNum } from "../util.mjs";
 import { UNIT_KINDS, TRAINING, WEAPONS, ARMOR, ORIGINS, FAMILY_SOLDIERS, MERCENARY } from "../config/army.mjs";
 import { RANKS } from "../config/unit-upgrades.mjs";
 import * as ARMY from "../army/army.mjs";
@@ -28,8 +28,7 @@ const { ActorSheetV2 } = foundry.applications.sheets;
 const TextEditor = foundry.applications.ux.TextEditor.implementation;
 
 const TABS = { economy: "Хозяйство", buildings: "Постройки", army: "Войско", chronicle: "Летопись", notes: "Описание" };
-const fmt = n => (Math.round(n * 100) / 100).toLocaleString("ru-RU");
-const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + fmt(Math.abs(n));
+const fmt = n => fmtNum(n, 2);
 const plain = html => String(html ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
 /** Строка выработки подписью: «Древесина 1d6+3», «Древесина 1d6 за семью», «раз в два месяца», «кроме зимы». */
@@ -125,7 +124,7 @@ export class SettlementSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         : weeks === 1 ? "хватит на неделю" : `хватит на ${weeks} нед.`;
       return { name, img: resourceIcon(name), value: fmt(value), raw: value, cap: sum.storage, left, spark: spark(name),
         pct: Math.min(100, Math.round((value / sum.storage) * 100)), full: value >= sum.storage,
-        net: net ? `≈ ${signed(net)}` : "", up: net > 0, down: net < 0, need: RESOURCE_ORDER.includes(name),
+        net: net ? `≈ ${signed(net, fmt)}` : "", up: net > 0, down: net < 0, need: RESOURCE_ORDER.includes(name),
         sell: `${priceOf(name)} ${cur.abbr}`, buy: `${Math.ceil(priceOf(name) * BUY_MARKUP)} ${cur.abbr}`,
         // Цены числом для плитки торговли (лист по холсту): валюта — подписью рядом
         sellN: priceOf(name), buyN: Math.ceil(priceOf(name) * BUY_MARKUP) };
@@ -178,8 +177,8 @@ export class SettlementSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
     const chronicle = [...sys.log].reverse().map(r => ({
       when: `${r.monthLabel ?? ""}, ${r.week}-я неделя`, year: r.year, season: r.season,
-      lines: Object.entries(r.net ?? {}).filter(([, v]) => v).map(([k, v]) => `${k} ${signed(v)}`).join(" · "),
-      wealth: r.wealthGain ? `${signed(r.wealthGain)} Богатства` : "",
+      lines: Object.entries(r.net ?? {}).filter(([, v]) => v).map(([k, v]) => `${k} ${signed(v, fmt)}`).join(" · "),
+      wealth: r.wealthGain ? `${signed(r.wealthGain, fmt)} Богатства` : "",
       events: (r.events ?? []).map(e => e.text), built: (r.built ?? []).map(b => b.name ?? b).join(", "),
       shortages: (r.shortages ?? []).map(s => `${s.resource.toLowerCase()} ${s.got} из ${s.need}`).join(", ")
     }));
@@ -197,7 +196,7 @@ export class SettlementSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         canUp: editable && gm && approval < APPROVAL_MAX, canDown: editable && gm && approval > 0
       },
       wealth: { value: fmt(sys.wealth), raw: sys.wealth, coins: `≈ ${coins(sys.wealth)}`, rate: `1 Богатство = ${WEALTH_RATE} ${cur.abbr}`,
-        gain: fc.wealthGain ? `${signed(fc.wealthGain)} в неделю` : "", hero: game.user.character?.name ?? "" },
+        gain: fc.wealthGain ? `${signed(fc.wealthGain, fmt)} в неделю` : "", hero: game.user.character?.name ?? "" },
       taxRate: (TAXES[sys.taxes] ?? TAXES.low).perFamily,
       taxes: Object.entries(TAXES).map(([k, t]) => ({ key: k, label: t.label, selected: k === sys.taxes })),
       taxNote: sum.taxMult ? (sum.taxCoins ? `${sum.taxCoins} ${cur.abbr} в неделю` : "налог не берётся") : "без усадьбы налог не собрать",

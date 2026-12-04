@@ -7,7 +7,7 @@
 // масло и сопротивления; combat/common.mjs: в бой — только оружие формы).
 
 import { postCard, inCombat } from "../util.mjs";
-import { itemsForLabel } from "./wizard.mjs";
+import { itemsForLabel } from "./item-lookup.mjs";
 import { abilityLevel, countNamed, itemsNamed } from "../crafting/craft.mjs";
 
 const SYS = "vedmak";

@@ -44,8 +44,8 @@ export function averageOf(formula) {
   return parseFormula(formula).reduce((s, t) => s + t.sign * (t.d ? t.n * (t.d + 1) / 2 : t.n), 0);
 }
 
-/** Бросок формулы: {total, dice}; rand — равномерное [0, 1). */
-export function rollFormula(formula, rand = Math.random) {
+/** Бросок формулы без Roll, сразу: {total, dice}; rand — равномерное [0, 1). Асинхронный бросок Foundry — rollFormula в combat/common.mjs. */
+export function rollFormulaSync(formula, rand = Math.random) {
   let total = 0;
   const dice = [];
   for (const t of parseFormula(formula)) {
@@ -255,7 +255,7 @@ export function simulateWeek(state, { forecast = false, rand = Math.random, need
   const stock = { ...(state.stock ?? {}) };
   const before = { ...stock };
   const add = (k, v) => { stock[k] = round1((stock[k] ?? 0) + v); };
-  const roll = f => forecast ? { total: averageOf(f), dice: [] } : rollFormula(f, rand);
+  const roll = f => forecast ? { total: averageOf(f), dice: [] } : rollFormulaSync(f, rand);
   const lines = [], shortages = [], events = [];
   const produced = {}, consumed = {};
   let wealth = state.wealth ?? 0;
@@ -411,16 +411,16 @@ export function simulateWeek(state, { forecast = false, rand = Math.random, need
       if (approval !== was) events.push({ kind: "taxes", text: `${tax.label} налог: одобрение ${tax.approval > 0 ? "растёт" : "падает"} до ${approval}.` });
     }
     // Броски ступеней к шансам (уровень постройки раз)
-    const rollAll = list => list.reduce((n, x) => { for (let i = 0; i < x.times; i++) n += rollFormula(x.f, rand).total; return n; }, 0);
+    const rollAll = list => list.reduce((n, x) => { for (let i = 0; i < x.times; i++) n += rollFormulaSync(x.f, rand).total; return n; }, 0);
     if (sum.arrival) {
       if (sum.homeless > 0) events.push({ kind: "arrival", text: "Новые семьи не придут, пока есть бездомные." });
       else {
         const plus = rollAll(sum.arrivalDice);
         const chance = Math.max(0, Math.min(100, sum.arrival.base + plus));
-        const d = rollFormula("1d100", rand).total;
+        const d = rollFormulaSync("1d100", rand).total;
         if (d <= chance) {
           const cap = sum.freeHouses > 0 ? sum.freeHouses : HOMELESS_CAP;
-          arrived = Math.min(cap, Math.max(1, rollFormula(sum.arrival.formula, rand).total));
+          arrived = Math.min(cap, Math.max(1, rollFormulaSync(sum.arrival.formula, rand).total));
           events.push({ kind: "arrival", text: `Пришли семьи: ${arrived}${sum.freeHouses ? "" : " (домов нет — бездомными)"}. Бросок ${d} из ${chance}${plus ? ` (обустройство +${plus})` : ""}.` });
         } else events.push({ kind: "arrival", text: `Новые семьи не пришли (бросок ${d}, нужно ${chance} и меньше${plus ? `, обустройство +${plus}` : ""}).` });
       }
@@ -428,7 +428,7 @@ export function simulateWeek(state, { forecast = false, rand = Math.random, need
     if (sum.revoltBase > 0) {
       const minus = rollAll(sum.revoltDice);
       const chance = Math.max(0, sum.revoltBase - minus);
-      const d = rollFormula("1d100", rand).total;
+      const d = rollFormulaSync("1d100", rand).total;
       const note = minus ? `, обустройство −${minus}` : "";
       if (chance > 0 || minus) events.push(d <= chance
         ? { kind: "revolt", text: `Бунт! Народ поднялся против правителя (бросок ${d}, шанс ${chance}%${note}).`, danger: true }

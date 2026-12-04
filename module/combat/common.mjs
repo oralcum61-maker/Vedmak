@@ -80,6 +80,19 @@ export function combatantFor(actor) {
   return combat.combatants.find(c => c.actorId === actor.id) ?? null;
 }
 
+/**
+ * Отметить смерть: статус и поверженный участник боя. Живёт здесь, а не в saves.mjs: её зовут урон (damage.mjs) и
+ * бессмертие (immortality.mjs), а saves.mjs сам зависит от immortality.mjs — отсюда был цикл импорта.
+ */
+export async function markDead(actor) {
+  await actor.toggleStatusEffect("dead", { active: true, overlay: true });
+  if (actor.statuses.has("dying")) await actor.toggleStatusEffect("dying", { active: false });
+  await Promise.all(game.combats.map(combat => {
+    const ids = combat.combatants.filter(c => c.actor === actor && !c.defeated).map(c => ({ _id: c.id, defeated: true }));
+    return ids.length ? combat.updateEmbeddedDocuments("Combatant", ids) : null;
+  }));
+}
+
 /** Выполнить действие от имени ведущего (сразу, если пользователь — ГМ). */
 export async function asGM(action, data) {
   const handler = HANDLERS[action];

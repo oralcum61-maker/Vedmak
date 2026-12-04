@@ -16,8 +16,9 @@
 
 import { VAMPIRE_RACE } from "../character/lifepath.mjs";
 import { monsterTraits } from "./monster-traits.mjs";
-import { registerChatAction } from "./chat.mjs";
-import { markDead } from "./saves.mjs";
+import { registerChatAction } from "./chat-actions.mjs";
+import { markDead } from "./common.mjs";
+import { esc } from "../util.mjs";
 
 const SYS = "vedmak";
 const WEEK = 7 * 86400;
@@ -267,8 +268,6 @@ async function waitRevival(actor) {
 }
 
 /* ---------------------------------------------------------------- Карточка */
-
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 /** Короткая карточка ведущему (и владельцам — owners): заголовок, строки, кнопки (data-vedmak). */
 async function note(actor, title, lines, buttons = [], { owners = false } = {}) {

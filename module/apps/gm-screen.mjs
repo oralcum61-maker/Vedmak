@@ -7,7 +7,7 @@
 import { SKILLS, DIFFICULTIES, SITUATIONAL_MODS } from "../config/skills.mjs";
 import { STATS } from "../config/stats.mjs";
 import { toCrowns, worldCurrency } from "../config/money.mjs";
-import { renderTemplate, once, refuse, compareRu } from "../util.mjs";
+import { renderTemplate, once, refuse, compareRu, partyActors } from "../util.mjs";
 import { openCompendiumBrowser } from "./compendium-browser.mjs";
 import { openEncounterBuilder } from "./encounter-builder.mjs";
 
@@ -16,9 +16,8 @@ const SYS = "vedmak";
 const SUB = "Подтаблицы";
 const pct = (v, m) => (m > 0 ? Math.round(100 * Math.max(0, Math.min(1, v / m))) : 0);
 
-/** Герои игроков: персонажи, которыми владеет хоть один игрок. */
-export const partyActors = () => game.actors.filter(a => a.type === "character" && a.hasPlayerOwner)
-  .sort((a, b) => compareRu(a.name, b.name));
+// partyActors переехала в util.mjs; прежний адрес сохранён (game.vedmak.gmScreen.partyActors, макросы)
+export { partyActors };
 
 export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
 

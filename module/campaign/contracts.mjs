@@ -4,9 +4,8 @@
 //  - Трекер репутации у королевств и фракций (настройка мира `factions`) со шкалой −3…+3,
 //    автоматическим влиянием на цены лавок и летописью деяний партии.
 
-import { SYSTEM_ID, esc, refuse } from "../util.mjs";
+import { SYSTEM_ID, esc, refuse, partyActors } from "../util.mjs";
 import { postCard } from "../combat/common.mjs";
-import { partyActors } from "../apps/gm-screen.mjs";
 import { createMysteryFromContract, spawnContractEncounter } from "../map/continent-bridge.mjs";
 
 export const CONTRACT_STATUSES = {

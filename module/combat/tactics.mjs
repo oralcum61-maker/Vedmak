@@ -8,7 +8,7 @@ import { STATUS_EFFECTS } from "./statuses.mjs";
 import { applyStatus } from "./damage.mjs";
 import { traitSummary } from "./monster-traits.mjs";
 import { actorToken, tokenDistance, resolveActor, postCard, asGM, registerGMHandler } from "./common.mjs";
-import { registerChatAction } from "./chat.mjs";
+import { registerChatAction } from "./chat-actions.mjs";
 import { currencyForName, lootCoins } from "../character/money.mjs";
 import { giveItems } from "../crafting/craft.mjs";
 import { esc, normName, refuse } from "../util.mjs";

@@ -11,11 +11,10 @@ import { postCard, asGM, registerGMHandler, userOwnsAny } from "../combat/common
 import { unitsWeek, clearBesieging, settlementUnits } from "../army/army.mjs";
 import { autoResolve, rollMonthEvent, postPending, SETTLEMENT_EVENTS } from "./events.mjs";
 import { playSound } from "../fx/sounds.mjs";
-import { refuse, once, serialByKey } from "../util.mjs";
+import { refuse, once, serialByKey, esc, signed, fmtNum, diceRandom as rand } from "../util.mjs";
 import { realmConfirm } from "../apps/realm-dialog.mjs";
 
 const LOG_LIMIT = 40;
-const rand = () => (CONFIG.Dice.randomUniform ?? Math.random)();
 
 /** Цена подписью. */
 export const priceLabel = cost => costLabel(cost);
@@ -646,8 +645,7 @@ export async function undoWeek(actor) {
 /* ------------------------------ Летопись в журнале (PLAN 4.210) ------------------------------ */
 
 const CHRONICLE_FOLDER = "Летописи поселений";
-const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const sgn = n => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(Math.round(n * 100) / 100).toLocaleString("ru-RU");
+const sgn = n => signed(n, v => fmtNum(v, 2));
 
 /** Неделя летописи — строками HTML для журнала. */
 export function reportHtml(r) {

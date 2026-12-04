@@ -14,8 +14,8 @@ import { SKILLS } from "../config/skills.mjs";
 import { performCheck } from "../dice/check.mjs";
 import { statusRollMods } from "../combat/statuses.mjs";
 import { combatantFor, resolveActor, actorToken } from "../combat/common.mjs";
-import { registerChatAction } from "../combat/chat.mjs";
-import { postCard, normName } from "../util.mjs";
+import { registerChatAction } from "../combat/chat-actions.mjs";
+import { postCard, normName, esc } from "../util.mjs";
 
 export {
   activeLeyLine, leyDrainPenalty, leyLineVigorDelta, earthLeyDcBump,
@@ -24,7 +24,6 @@ export {
 };
 
 const SYS = "vedmak";
-const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const LEY_IMG = "icons/magic/symbols/runes-star-pentagon-blue.webp";
 const GATE_IMG = "icons/magic/death/skull-energy-light-purple.webp";
 const GOETIA_IMG = "icons/magic/symbols/pentagram-red-black.webp";

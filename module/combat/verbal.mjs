@@ -13,7 +13,7 @@ import {
   asGM, registerGMHandler, resolveActor, postCard, rollFormula, fallbackDefender, currentTargets, actorToken, userOwnsAny,
   defaultMessageMode, markDone, allowRepeat, doneKey
 } from "./common.mjs";
-import { registerChatAction } from "./chat.mjs";
+import { registerChatAction } from "./chat-actions.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 

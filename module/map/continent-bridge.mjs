@@ -4,13 +4,12 @@
 //  3. Автоподбор темпа похода по скакунам и повозкам партии;
 //  4. Связка ведьмачьих заказов карты с окном «Расследования», конструктором столкновений и встречным торгом за награду.
 
-import { SYSTEM_ID, compareRu, esc, normName, refuse, worldSetting } from "../util.mjs";
+import { SYSTEM_ID, compareRu, esc, normName, refuse, worldSetting, partyActors } from "../util.mjs";
 import { REGIONS } from "../config/character.mjs";
 import { SUBSTANCES } from "../config/crafting.mjs";
 import { giveItems } from "../crafting/craft.mjs";
 import { postCard, resolveActor, asGM, registerGMHandler } from "../combat/common.mjs";
-import { registerChatAction } from "../combat/chat.mjs";
-import { partyActors } from "../apps/gm-screen.mjs";
+import { registerChatAction } from "../combat/chat-actions.mjs";
 import { spawnEncounter } from "../apps/encounter-builder.mjs";
 import { InvestigationApp } from "../apps/investigation-app.mjs";
 import { mysteries, saveMysteries, newMystery, newClue } from "../investigation/investigation.mjs";

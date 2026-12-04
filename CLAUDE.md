@@ -42,7 +42,10 @@
 ## Порядок работы
 1. **Перед задачей** прочитай нужный раздел `docs/PLAN.md` и очередь в 4.24 — там записано, что уже решено
    и почему.
-2. **После правок** — `node tools/check.mjs` (навык `/check`). С ошибками не коммитить. Если правка влияет на игру,
+2. **После правок** — `node tools/check.mjs` (навык `/check`). С ошибками не коммитить. Foundry грузит не исходники, а
+   собранный `vedmak.bundle.mjs` (system.json → esmodules): после правки кода — `node tools/build-bundle.mjs`
+   (нужен esbuild: `.ds-sync/node_modules` или переменная `ESBUILD`), `--check` — только сверить бандл с исходниками.
+   Бандл коммитится вместе с правкой. Если правка влияет на игру,
    скажи пользователю, что открыть в Foundry для проверки: проверка не видит поведения в игре.
    На компьютере автора поведение проверяют автотесты в настоящем Foundry: `node tools/bench/run.mjs --start`
    (быстрый набор `tools/bench/scenarios`, ~3 мин; `полный` — обходы `tools/bench/sweeps`, долго). Новая возможность —
@@ -98,7 +101,12 @@
 - `templates/` — Handlebars; `styles/vedmak.css` — все стили; `lang/ru.json`. Подшаблон (`{{> …}}`)
   работает, только если его путь есть в `TEMPLATE_PATHS` в `module/helpers.mjs`.
 - `module/character/race.mjs` — черты расы при появлении на листе: естественное оружие, выбор навыков гнома.
-- `tools/build-packs.mjs` — сборка компендиумов; `tools/check.mjs` — статические проверки;
+- `module/combat/chat-actions.mjs` — реестр кнопок карточек чата (`registerChatAction`): модуль без импортов, чтобы
+  регистрирующие модули не тянули боевой чат и не замыкали циклы. Общие помощники (`esc`, `signed`, `fmtNum`,
+  `diceRandom`, `motionOn`, `partyActors`) — в `util.mjs`, своих копий в модулях не заводить.
+- Мастер создания: окно — `character/wizard.mjs`, перенос итога на персонажа — `wizard-apply.mjs`, лавка —
+  `wizard-shop.mjs`, стартовое снаряжение по строкам таблиц — `item-lookup.mjs`.
+- `tools/build-bundle.mjs` — сборка `vedmak.bundle.mjs`; `tools/build-packs.mjs` — сборка компендиумов; `tools/check.mjs` — статические проверки;
   `tools/sync-to-foundry.ps1` — выгрузка в Foundry; `tools/release.mjs` — сборка выпуска в `dist/`;
   `tools/pack-overrides.mjs` — правки компендиумов поверх генераторов; `tools/square-icons.py` — значки из игры в квадрат.
 - `module/fx/` — анимации и звуки (`fx.mjs` — хуки, `scene.mjs` — свои эффекты на PIXI, `jb2a.mjs` — Sequencer и JB2A,

@@ -4,7 +4,8 @@
 // HTML-слоёв поверх медальона; дуги — длиной штриха в своём слое SVG (hm-arcs), неподвижный рисунок не перерисовывается.
 // Выключено, если на body стоит vd-no-anim («Оживший интерфейс» выключен или системное «меньше движения»).
 
-const motionOn = () => !document.body.classList.contains("vd-no-anim");
+import { motionOn } from "../util.mjs";
+
 const EASE = "cubic-bezier(.2, .8, .2, 1)";
 const BACK = "cubic-bezier(.2, .8, .2, 1.35)";
 

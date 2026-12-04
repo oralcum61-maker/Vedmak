@@ -13,7 +13,7 @@ import { performCheck, dialogCheck, askCheck, checkWithChoice } from "../dice/ch
 import { bindDialog, commonFields, readCommon } from "../dice/dialog-ui.mjs";
 import { renderTemplate, compareRu } from "../util.mjs";
 import { resolveActor, postCard, asGM, registerGMHandler, userOwnsAny } from "../combat/common.mjs";
-import { registerChatAction } from "../combat/chat.mjs";
+import { registerChatAction } from "../combat/chat-actions.mjs";
 import { isProstheticItem, prostheticStats } from "../combat/prosthetics.mjs";
 
 const { DialogV2 } = foundry.applications.api;

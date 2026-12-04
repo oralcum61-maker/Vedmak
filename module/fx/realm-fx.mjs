@@ -4,8 +4,8 @@
 // решение с проверкой; в битве — взмах и удар. Выключено вместе с «Ожившим интерфейсом» (vd-no-anim, fxUi).
 
 import { playSound } from "./sounds.mjs";
+import { motionOn } from "../util.mjs";
 
-const motionOn = () => !document.body.classList.contains("vd-no-anim");
 const EASE = "cubic-bezier(.2, .8, .2, 1)";
 // Лист поселения по холсту (PLAN 4.230) — классы rs-*: медальоны показателей, плитки склада, шкалы нужд и стройки
 const NUMS = ".sv-plaque input[type='number'].big, .sv-plaque b.big, .sv-ring b, .sv-res-main input[type='number'], .sv-res-main > b, .sv-workers b, .bt-num, "

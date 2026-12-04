@@ -16,7 +16,7 @@ import { performCheck, dialogCheck } from "../dice/check.mjs";
 import { postCard, resolveActor, tokenDistance, asGM, registerGMHandler, userOwnsAny, actorToken } from "../combat/common.mjs";
 import { parseArea, parseZoneDuration, zonesAvailable, placeZone, createZone, zoneTokens, ZONE_COLORS, pointInZone, removeZones } from "../combat/zones.mjs";
 import { zoneAuraFor } from "../config/magic.mjs";
-import { registerChatAction } from "../combat/chat.mjs";
+import { registerChatAction } from "../combat/chat-actions.mjs";
 import { manualDamage } from "../combat/manual.mjs";
 import { applyStatus } from "../combat/damage.mjs";
 import { alchemyAuto, anyoneCanDrink, rollCount } from "../config/alchemy-auto.mjs";

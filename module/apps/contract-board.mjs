@@ -1,8 +1,7 @@
 // Окно «Доска заказов и фракции» (PLAN 4.289): журнал ведьмачьих контрактов и квестов кампании + трекер
 // репутации королевств и фракций. Доступно и ведущему, и игрокам (скрытые записи и заметки ведущего изолированы).
 
-import { compareRu, esc, refuse } from "../util.mjs";
-import { partyActors } from "./gm-screen.mjs";
+import { compareRu, esc, refuse, partyActors } from "../util.mjs";
 import {
   CONTRACT_STATUSES, STANDING_LEVELS, DEFAULT_FACTIONS,
   contracts, saveContracts, newContract, postContractNotice, completeContract,

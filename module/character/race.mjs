@@ -3,7 +3,7 @@
 // Работает одинаково для мастера создания и для расы, перетащенной на готовый лист.
 
 import { SKILLS } from "../config/skills.mjs";
-import { itemsForLabel } from "./wizard.mjs";
+import { itemsForLabel } from "./item-lookup.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 

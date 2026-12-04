@@ -7,7 +7,7 @@
 
 import { performCheck } from "../dice/check.mjs";
 import { postCard, inCombat, roundsAsTime } from "../util.mjs";
-import { itemsForLabel } from "./wizard.mjs";
+import { itemsForLabel } from "./item-lookup.mjs";
 import { asGM, registerGMHandler, userOwnsAny, resolveActor } from "../combat/common.mjs";
 import { applyStatus } from "../combat/damage.mjs";
 import { immuneStatuses } from "../crafting/alchemy-triggers.mjs";

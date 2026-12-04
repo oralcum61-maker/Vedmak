@@ -5,7 +5,8 @@
 //
 // Всё — через Web Animations (element.animate): старт без принудительного пересчёта раскладки.
 
-const motionOn = () => !document.body.classList.contains("vd-no-anim");
+import { motionOn } from "../util.mjs";
+
 const EASE = "cubic-bezier(.2, .8, .2, 1)";
 const BACK = "cubic-bezier(.2, .8, .2, 1.35)";
 

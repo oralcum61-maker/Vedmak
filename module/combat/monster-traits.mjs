@@ -5,8 +5,8 @@
 import { plainText } from "../util.mjs";
 import { performCheck } from "../dice/check.mjs";
 import { rollFormula } from "./common.mjs";
-import { computeManual } from "./manual.mjs";
-import { applyDamageToActor, serialByActor } from "./damage.mjs";
+// manual.mjs и damage.mjs подключаются в fallDamage при вызове: урон сам зовёт flightAfterDamage → fallDamage → урон,
+// и статический импорт замыкал цикл damage ↔ monster-traits (а через manual — ещё два)
 
 const SYS = "vedmak";
 
@@ -220,6 +220,7 @@ export async function fallDamage(actor, height, dc) {
     saved = !!check.success;
   }
   if (saved) return [`Атлетика СЛ ${dc} — удержался, урона от падения нет.`];
+  const [{ computeManual }, { applyDamageToActor, serialByActor }] = await Promise.all([import("./manual.mjs"), import("./damage.mjs")]);
   const { total } = await rollFormula(`${dice}d6`);
   const data = await computeManual(actor, { total, damageType: "bludgeoning", where: "torso" });
   // Через очередь урона актора: удар, пришедший одновременно с падением, не перезапишет ПЗ

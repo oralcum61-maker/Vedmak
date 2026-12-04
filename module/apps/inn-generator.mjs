@@ -98,7 +98,8 @@ function pick(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-async function rollFormula(formula) {
+/** Итог броска формулы (число). */
+async function rollTotal(formula) {
   const r = await new Roll(formula).evaluate();
   return r.total;
 }
@@ -107,7 +108,7 @@ async function rollFormula(formula) {
 export async function generateEstablishment({ typeKey = "auto", sizeKey = "medium", bigCity = false } = {}) {
   let resolvedType = typeKey;
   if (!INN_TYPES[resolvedType] || resolvedType === "auto") {
-    const d6 = await rollFormula("1d6");
+    const d6 = await rollTotal("1d6");
     resolvedType = d6 === 1 ? "brothel" : d6 === 2 ? "club" : d6 <= 4 ? "inn" : d6 === 5 ? "hostel" : "tavern";
   }
   const tCfg = INN_TYPES[resolvedType];
@@ -115,8 +116,8 @@ export async function generateEstablishment({ typeKey = "auto", sizeKey = "mediu
 
   const calcRooms = async formula => {
     if (!formula) return 0;
-    let n = await rollFormula(formula);
-    if (sCfg.mod === "1d6") n += await rollFormula("1d6");
+    let n = await rollTotal(formula);
+    if (sCfg.mod === "1d6") n += await rollTotal("1d6");
     else if (typeof sCfg.mod === "number" && sCfg.mod !== 0) n = Math.max(1, n + sCfg.mod);
     return n;
   };
@@ -124,14 +125,14 @@ export async function generateEstablishment({ typeKey = "auto", sizeKey = "mediu
   const single = await calcRooms(tCfg.single);
   const double = await calcRooms(tCfg.double);
   const dorm = await calcRooms(tCfg.dorm);
-  const commonBeds = tCfg.common ? await rollFormula("2d6") : 0;
+  const commonBeds = tCfg.common ? await rollTotal("2d6") : 0;
 
-  const fRoll1 = await rollFormula("1d10");
-  const fRoll2 = await rollFormula("1d10");
+  const fRoll1 = await rollTotal("1d10");
+  const fRoll2 = await rollTotal("1d10");
   const trait = FEATURE_TRAITS[fRoll1] ?? FEATURE_TRAITS[1];
   const subject = FEATURE_SUBJECTS[fRoll2] ?? FEATURE_SUBJECTS[1];
 
-  const cityExtra = bigCity ? await rollFormula("2d6") : 0;
+  const cityExtra = bigCity ? await rollTotal("2d6") : 0;
   const price = base => Math.max(1, Math.round((base + cityExtra) * trait.mult));
 
   const rooms = [];
@@ -148,12 +149,12 @@ export async function generateEstablishment({ typeKey = "auto", sizeKey = "mediu
       services.push({ ...srv, dc: 0, roll: null, ok: false });
       continue;
     }
-    const r = await rollFormula("1d10");
+    const r = await rollTotal("1d10");
     services.push({ ...srv, dc, roll: r, ok: r > dc });
   }
 
-  const qRoll = await rollFormula("2d6");
-  const vRoll = await rollFormula("2d6");
+  const qRoll = await rollTotal("2d6");
+  const vRoll = await rollTotal("2d6");
 
   const name = Math.random() < 0.3
     ? `«${pick(NAME_PLACES)}»`

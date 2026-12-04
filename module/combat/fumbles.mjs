@@ -5,7 +5,7 @@
 
 import { FUMBLES, fumbleEffect } from "../config/combat.mjs";
 import { resolveActor } from "./common.mjs";
-import { registerChatAction } from "./chat.mjs";
+import { registerChatAction } from "./chat-actions.mjs";
 import { rollStunSave } from "./saves.mjs";
 import { manualDamage } from "./manual.mjs";
 import { postCard, esc } from "../util.mjs";

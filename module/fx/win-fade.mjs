@@ -4,8 +4,10 @@
 // затухает на GPU за 145 мс без перекладки, после чего Foundry убирает окно сразу (animate: false).
 // Только opacity: transform на корне окна сломал бы position: fixed внутри (выпадающие списки и подсказки).
 
-const motionOn = () => !document.body.classList.contains("vd-no-anim")
-  && !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+import { motionOn as uiMotionOn } from "../util.mjs";
+
+// Здесь строже, чем в остальном интерфейсе: и системная настройка «уменьшить движение» отключает анимацию
+const motionOn = () => uiMotionOn() && !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 const idle = f => (window.requestIdleCallback ?? (g => setTimeout(g, 200)))(f, { timeout: 1500 });
 
 const SKIP_CLASSES = ["vedmak-hud", "vedmak-clock", "vedmak-nexus"];

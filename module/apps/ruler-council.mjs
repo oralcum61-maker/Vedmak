@@ -8,13 +8,11 @@ import { worldCurrency } from "../config/money.mjs";
 import { upgradeNodes } from "../settlement/rules.mjs";
 import { settlementUnits } from "../army/army.mjs";
 import { SETTLEMENT_EVENTS } from "../config/settlement-events.mjs";
-import { once, compareRu, esc } from "../util.mjs";
+import { once, compareRu, esc, signed, fmtNum as fmt } from "../util.mjs";
 import { animateRealm } from "../fx/realm-fx.mjs";
 import { realmPrompt } from "./realm-dialog.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
-const fmt = n => (Math.round(n * 10) / 10).toLocaleString("ru-RU");
-const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + fmt(Math.abs(n));
 const SYS = "vedmak";
 
 /** UUID поселений совета (настройка мира). */
@@ -96,9 +94,9 @@ export class RulerCouncil extends HandlebarsApplicationMixin(ApplicationV2) {
     const fc = sys.forecast;
     const stock = sys.stockMap;
     const needs = RESOURCE_ORDER.map(k => ({ name: k, img: resourceIcon(k), value: fmt(stock[k] ?? 0), net: fc.net[k] ?? 0 }))
-      .map(x => ({ ...x, netLabel: x.net ? signed(x.net) : "", down: x.net < 0, low: (stock[x.name] ?? 0) + x.net < 0 }));
+      .map(x => ({ ...x, netLabel: x.net ? signed(x.net, fmt) : "", down: x.net < 0, low: (stock[x.name] ?? 0) + x.net < 0 }));
     const top = Object.entries(stock).filter(([k, v]) => !RESOURCE_ORDER.includes(k) && v > 0).sort((x, y) => y[1] - x[1]).slice(0, 6)
-      .map(([k, v]) => ({ name: k, img: resourceIcon(k), value: fmt(v), net: fc.net[k] ? signed(fc.net[k]) : "" }));
+      .map(([k, v]) => ({ name: k, img: resourceIcon(k), value: fmt(v), net: fc.net[k] ? signed(fc.net[k], fmt) : "" }));
     const works = [];
     for (const b of sys.buildingActors) {
       const s = b.system;
@@ -115,7 +113,7 @@ export class RulerCouncil extends HandlebarsApplicationMixin(ApplicationV2) {
       when: `${sys.calendar.monthLabel}, ${sys.calendar.week}-я неделя, год ${sys.calendar.year}`,
       families: sys.families, houses: sum.houses, homeless: sum.homeless, idle: sum.idle, approval: sys.approval,
       wealth: fmt(sys.wealth), coins: `${Math.round(sys.wealth * WEALTH_RATE).toLocaleString("ru-RU")} ${cur.abbr}`,
-      wealthNet: fc.wealthGain ? signed(fc.wealthGain) : "", defense: sum.defense, control: sum.control,
+      wealthNet: fc.wealthGain ? signed(fc.wealthGain, fmt) : "", defense: sum.defense, control: sum.control,
       siege: sys.siege.units.length ? `${sys.siege.weeks} нед.` : "",
       needs, top, works,
       army: units.length ? { units: units.length, soldiers: units.reduce((n, u) => n + u.system.soldiers, 0),

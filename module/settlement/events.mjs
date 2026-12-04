@@ -4,12 +4,11 @@
 
 import { SETTLEMENT_EVENTS, CHECK_BASES, EVENT_CHANCE, rollEvent, effectLabel } from "../config/settlement-events.mjs";
 import { APPROVAL_MAX } from "../config/settlement.mjs";
-import { rollFormula, costLabel, WEALTH } from "./rules.mjs";
+import { rollFormulaSync, costLabel, WEALTH } from "./rules.mjs";
 import { postCard } from "../combat/common.mjs";
 import { playSound } from "../fx/sounds.mjs";
-import { refuse, once } from "../util.mjs";
+import { refuse, once, diceRandom as rand } from "../util.mjs";
 
-const rand = () => (CONFIG.Dice.randomUniform ?? Math.random)();
 const r1 = n => Math.round(n * 10) / 10;
 const r3 = n => Math.round(n * 1000) / 1000;
 
@@ -90,7 +89,7 @@ function applyEffects(actor, effects, update, lines, modifiers) {
       lines.push(effectLabel(e));
       continue;
     }
-    const roll = v => rollFormula(String(v), rand).total;
+    const roll = v => rollFormulaSync(String(v), rand).total;
     if (e.stock) {
       const path = `system.stock.${e.stock}`;
       const was = get(path, sys.stockMap[e.stock] ?? 0);
@@ -145,7 +144,7 @@ export function decide(actor, decisionId, index, { auto = false } = {}) {
       if (choice.check) {
         const s = eventState(actor);
         const b = checkBase(s, choice.check);
-        const d10 = rollFormula("1d10", rand).total;
+        const d10 = rollFormulaSync("1d10", rand).total;
         check = { d10, base: b.total, total: d10 + b.total, dc: choice.check.dc, ok: d10 + b.total >= choice.check.dc,
           label: CHECK_BASES[choice.check.base]?.label ?? "" };
         applyEffects(actor, check.ok ? choice.success : choice.fail, update, lines, modifiers);

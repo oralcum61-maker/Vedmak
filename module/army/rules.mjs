@@ -5,7 +5,7 @@
 import { UNIT_KINDS, TRAINING, WEAPONS, ARMOR, armorDice, MAX_TRAINING, MAX_GEAR, MORALE_MAX, ROUT_AT, TERRAIN, SOLDIERS_PER_POWER,
   FOOD_PER_SOLDIER, MERCENARY } from "../config/army.mjs";
 import { RANKS, XP, rankOf, diceTimes, unitEffectDice } from "../config/unit-upgrades.mjs";
-import { rollFormula, averageOf } from "../settlement/rules.mjs";
+import { rollFormulaSync, averageOf } from "../settlement/rules.mjs";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -97,7 +97,7 @@ export function equipCost(kind, track, from, to, count) {
 export function unitDice(u, type, rand = null) {
   const times = diceTimes(u.rank);
   return (u.mods?.[type] ?? []).reduce((n, f) => {
-    for (let i = 0; i < times; i++) n += rand ? rollFormula(f, rand).total : averageOf(f);
+    for (let i = 0; i < times; i++) n += rand ? rollFormulaSync(f, rand).total : averageOf(f);
     return n;
   }, 0);
 }
