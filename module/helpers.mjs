@@ -163,7 +163,7 @@ const TPL_IDB_PREFIX = "vedmak-tpl-cache-";
 const TPL_IDB_STORE = "blobs";
 // Ключ кэша шаблонов в IndexedDB вместе с версией системы: правка шаблона без нового выпуска — поднять
 // (tools/build-bundle.mjs напоминает). r3 — 4.292: свойства брони школ на карточке защиты, снаряжение школы в мастере
-const TPL_REV = "r4";
+const TPL_REV = "r5";
 
 function tplIdbOpen(dbName) {
   if (typeof globalThis.indexedDB?.open !== "function") return Promise.resolve(null);

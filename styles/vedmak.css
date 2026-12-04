@@ -5772,7 +5772,9 @@ body.vd-lite :is(.vedmak, .chat-message.vedmak-message) :is(b, span, strong, .me
    кожаным сукном — у каждой игры своя раскладка (места игроков, кости, кружки, куча со змеёй, рука с ножом, карты
    гвинта, записка с правилами драки), справа ход игры. Деньги — золотом, кости — костью с точками. */
 .vedmak.tavern-app .window-content { padding: 0; }
-.vedmak .tv2 { display: grid; grid-template-columns: 76px minmax(0, 1fr) 214px; height: 100%; min-height: 0; color: #e2ddd0; font-size: 12px; }
+.vedmak .tv2 { display: grid; grid-template-columns: 76px minmax(0, 1fr) 214px; grid-template-rows: minmax(0, 1fr); height: 100%; min-height: 0; color: #e2ddd0; font-size: 12px; }
+.vedmak .tv2.has-banner { grid-template-rows: auto minmax(0, 1fr); }
+.vedmak .tv2 > .vd-view-banner { grid-column: 1 / -1; }
 .vedmak .tv2 .cap { font-size: 10px; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; color: #a8a296; text-shadow: 0 1px 0 rgba(0, 0, 0, .9); white-space: nowrap; }
 .vedmak .tv2 .stat { font-size: 11px; color: #cfc6b6; text-shadow: 0 1px 2px #000; }
 .vedmak .tv2 .metal { font-family: var(--vd-font-head); font-weight: 400; background-image: var(--vd-metal); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -5804,12 +5806,36 @@ body.vd-lite :is(.vedmak, .chat-message.vedmak-message) :is(b, span, strong, .me
 .vedmak .tv2-title { flex: 1 1 0; min-width: 0; }
 .vedmak .tv2-title h2 { margin: 0; padding: 0; border: 0; font-family: var(--vd-font-head); font-weight: 400; font-size: 25px; line-height: 1; color: #f1ece0; }
 .vedmak .tv2-title p { margin: 6px 0 0; font-size: 12px; line-height: 1.42; color: #a8a296; }
-.vedmak .tv2-add { flex: none; display: flex; gap: 5px; }
+.vedmak .tv2-add { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px; max-width: 310px; }
 .vedmak .tv2-addbtn {
-  display: inline-flex; align-items: center; gap: 6px; width: auto; height: 26px; margin: 0; padding: 0 9px; font-size: 11.5px; font-weight: 500;
-  color: #d4cfc2; background: #1d1e22; border: 1px solid #060708; border-radius: 3px; box-shadow: inset 0 1px 0 rgba(255, 250, 240, .08); line-height: 1;
+  display: inline-flex; align-items: center; gap: 5px; width: auto; height: 26px; margin: 0; padding: 0 9px; font-size: 11.5px; font-weight: 500;
+  color: #d4cfc2; background: #1d1e22; border: 1px solid #060708; border-radius: 3px; box-shadow: inset 0 1px 0 rgba(255, 250, 240, .08); line-height: 1; cursor: var(--cursor-pointer, pointer);
 }
-.vedmak .tv2-addbtn:hover { color: #fff; background: #2c2e33; }
+.vedmak .tv2-addbtn.icon { padding: 0 8px; }
+.vedmak .tv2-addbtn.on { color: #f6efe2; background: #3b3d43; border-color: #b8432c; box-shadow: inset 0 1px 0 rgba(255, 215, 195, .22); }
+.vedmak .tv2-addbtn:hover:not(:disabled) { color: #fff; background: #2c2e33; }
+.vedmak .tv2-addbtn:disabled { opacity: .45; cursor: default; }
+.vedmak .tv2-pick {
+  height: 26px; max-width: 132px; padding: 0 7px; font-size: 11.5px; color: #e2ddd0;
+  background: #1d1e22; border: 1px solid #060708; border-radius: 3px; box-shadow: inset 0 1px 0 rgba(255, 250, 240, .08);
+}
+.vedmak .tv2-pick.sm { max-width: 120px; }
+.vedmak .tv2-pick:disabled { opacity: .45; }
+.vedmak .tv2-phase {
+  flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 11px; border-radius: 4px; font-size: 11.5px; line-height: 1.35;
+  color: #e2ddd0; background: rgba(20, 18, 16, .72); border: 1px solid rgba(255, 230, 200, .1);
+}
+.vedmak .tv2-phase i { flex: none; font-size: 12px; color: #cfc6b6; }
+.vedmak .tv2-phase.wait { border-color: rgba(214, 190, 140, .25); color: #d6cec0; }
+.vedmak .tv2-phase.wait i { color: #d6b67c; }
+.vedmak .tv2-phase.ready { background: rgba(184, 67, 44, .14); border-color: rgba(184, 67, 44, .45); color: #f6efe2; }
+.vedmak .tv2-phase.ready i { color: #e8846e; }
+.vedmak .tv2-phase.play { background: rgba(45, 52, 62, .45); border-color: rgba(170, 185, 205, .25); color: #e6e3db; }
+.vedmak .tv2-phase.play i { color: #d8c69e; }
+.vedmak .tv2-phase.win { background: rgba(120, 96, 40, .22); border-color: rgba(224, 191, 125, .45); color: #f7e9c6; }
+.vedmak .tv2-phase.win i { color: #f0d68f; }
+.vedmak .tv2-phase.draw { background: rgba(120, 48, 36, .22); border-color: rgba(210, 110, 90, .4); color: #f3d7cf; }
+.vedmak .tv2-phase.draw i { color: #e0937f; }
 .vedmak .tv2-rim {
   position: relative; flex: 1 1 0; min-height: 0; padding: 10px; border-radius: 18px;
   background: linear-gradient(180deg, #3d2e22 0%, #2a1f17 45%, #1a130e 100%);
@@ -5875,6 +5901,12 @@ body.vd-lite :is(.vedmak, .chat-message.vedmak-message) :is(b, span, strong, .me
 /* Место за столом */
 .vedmak .tv2-seat { flex: none; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 10px; }
 .vedmak .tv2-seatline { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vedmak .tv2-seatline.wrap { flex-wrap: wrap; gap: 5px 8px; }
+.vedmak .tv2-seat-empty {
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 6px;
+  font-size: 11.5px; color: #b5aa98; background: rgba(0, 0, 0, .28); border: 1px dashed rgba(214, 190, 140, .3);
+}
+.vedmak .tv2-whotext .stat.skill { color: #d8c092; font-size: 10.5px; }
 .vedmak .tv2 .gone { opacity: .5; }
 .vedmak .tv2-ring {
   position: relative; flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%;
@@ -5905,6 +5937,14 @@ body.vd-lite :is(.vedmak, .chat-message.vedmak-message) :is(b, span, strong, .me
 .vedmak .tv2-pill.drunk { color: #e6defa; background: rgba(106, 90, 152, .55); box-shadow: 0 0 0 1px rgba(23, 18, 31, .8); }
 .vedmak .tv2-pill.out { color: #ffe1d8; background: rgba(143, 48, 31, .75); box-shadow: 0 0 0 1px rgba(42, 12, 6, .8); }
 .vedmak .tv2-pill.poison { color: #e2f0d2; background: rgba(79, 107, 53, .7); box-shadow: 0 0 0 1px rgba(11, 20, 7, .8); }
+.vedmak .tv2-pill.ok { color: #e2f0d2; background: rgba(65, 92, 48, .55); box-shadow: 0 0 0 1px rgba(14, 24, 10, .75); }
+.vedmak .tv2-pill.cheat { color: #f6e3a6; background: rgba(122, 82, 24, .65); box-shadow: 0 0 0 1px rgba(42, 26, 6, .8); }
+.vedmak .tv2-rolltag {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 3px; font-size: 10.5px; font-weight: 500;
+  color: #e2ddd0; background: rgba(12, 9, 7, .55); box-shadow: inset 0 0 0 1px rgba(240, 225, 200, .14); white-space: nowrap;
+}
+.vedmak .tv2-rolltag.ok { color: #d8ecc2; box-shadow: inset 0 0 0 1px rgba(120, 165, 85, .38); }
+.vedmak .tv2-rolltag.bad { color: #f3b9aa; box-shadow: inset 0 0 0 1px rgba(190, 82, 62, .45); }
 
 /* Банк: стопки монет */
 .vedmak .tv2-pot { flex: none; display: flex; align-items: center; gap: 10px; }
@@ -5930,12 +5970,28 @@ body.vd-lite :is(.vedmak, .chat-message.vedmak-message) :is(b, span, strong, .me
 .vedmak .tv2-die.sel { transform: translateY(-7px) rotate(var(--rot, 0deg)); box-shadow: inset 0 -3px 0 rgba(60, 40, 20, .25), inset 0 1px 0 #fffaf0, 0 0 0 2px #b8432c, 0 0 14px rgba(184, 67, 44, .65), 0 12px 14px rgba(0, 0, 0, .6); }
 .vedmak .tv2-die.new { box-shadow: inset 0 -3px 0 rgba(60, 40, 20, .25), inset 0 1px 0 #fffaf0, 0 0 0 2px #c9bdf0, 0 6px 9px rgba(0, 0, 0, .7); }
 .vedmak .tv2-die.idle { cursor: default; }
-.vedmak .tv2-rankline { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 26px; }
+.vedmak .tv2-rankline { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 7px 8px; min-height: 26px; }
 .vedmak .tv2-rank { font-family: var(--vd-font-head); font-size: 19px; color: #f3ece0; text-shadow: 0 1px 3px #000; }
+.vedmak .tv2 .tv2-btn.sm.ghost { background-color: #25272b; }
+.vedmak .tv2 .tv2-btn.sm.cheat { padding: 0 8px; color: #e9cf95; background-color: #2c241b; }
+.vedmak .tv2 .tv2-btn.sm.cheat.on { border-color: #e0bf7d; background-color: #463522; }
+.vedmak .tv2-cheatbar {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 4px;
+  background: rgba(12, 9, 7, .75); box-shadow: inset 0 0 0 1px rgba(224, 191, 125, .32);
+}
+.vedmak .tv2-facebtn {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; margin: 0; padding: 0; font-family: var(--vd-font-head); font-size: 15px;
+  color: #f6efe2; background: #2e2a25; border: 1px solid #060708; border-radius: 3px; cursor: var(--cursor-pointer, pointer);
+}
+.vedmak .tv2-facebtn:hover { background: #b8432c; color: #fff; }
+.vedmak .tv2-dice-wait { display: flex; align-items: center; justify-content: center; min-height: 44px; opacity: .7; }
 
 /* Борьба на руках */
 .vedmak .tv2-arm { flex: 1 1 auto; width: 100%; display: grid; grid-template-columns: 150px minmax(0, 1fr) 150px; align-items: center; gap: 10px; }
-.vedmak .tv2-side { display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center; }
+.vedmak .tv2-side { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.vedmak .tv2-side.empty { opacity: .8; }
+.vedmak .tv2-sta.low .tube { box-shadow: inset 0 1px 3px rgba(0, 0, 0, .95), 0 0 0 1px #c4513a; }
+.vedmak .tv2-sta.low .row span:first-child { color: #f0a08c; font-weight: 600; }
 .vedmak .tv2-sta { width: 112px; display: flex; flex-direction: column; gap: 4px; }
 .vedmak .tv2-sta .tube { position: relative; height: 8px; border-radius: 4px; background: #0a0b0c; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .95), 0 0 0 1px #050607; overflow: hidden; }
 .vedmak .tv2-sta .f { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(180deg, #d4e4c0, #6f8a52 55%, #34492a); }
@@ -5954,7 +6010,8 @@ body.vd-lite :is(.vedmak, .chat-message.vedmak-message) :is(b, span, strong, .me
   position: absolute; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; transition: left .3s ease;
   background: radial-gradient(circle at 40% 30%, #f3eee2 0%, #9b958a 45%, #3b3d43 100%); box-shadow: 0 0 0 1px #060708, 0 0 12px rgba(184, 67, 44, .75), 0 0 0 3px rgba(184, 67, 44, .55);
 }
-.vedmak .tv2-ends { display: flex; justify-content: space-between; width: 186px; }
+.vedmak .tv2-ends { display: flex; justify-content: space-between; width: 186px; gap: 8px; }
+.vedmak .tv2-ends .cap { max-width: 88px; overflow: hidden; text-overflow: ellipsis; }
 
 /* Выпивка и клад: ряды мест */
 .vedmak .tv2-row { flex: none; width: 100%; display: flex; justify-content: space-between; gap: 10px; }
@@ -6004,16 +6061,17 @@ body.vd-lite :is(.vedmak, .chat-message.vedmak-message) :is(b, span, strong, .me
 .vedmak .tv2-tempo .step.now small { color: #ffd9cc; }
 .vedmak .tv2-tempo .step.next { background: none; box-shadow: inset 0 0 0 1px rgba(240, 225, 200, .22); }
 .vedmak .tv2-tempo .sep { flex: none; width: 6px; height: 6px; background: rgba(240, 225, 200, .3); transform: rotate(45deg); }
-.vedmak .tv2-hand { flex: 1 1 auto; min-height: 150px; width: 100%; display: flex; justify-content: center; }
-.vedmak .tv2-hand svg { height: 100%; max-height: 250px; width: auto; }
+.vedmak .tv2-hand { flex: 1 1 auto; min-height: 110px; width: 100%; display: flex; justify-content: center; }
+.vedmak .tv2-hand svg { height: 100%; max-height: 195px; width: auto; }
 .vedmak .tv2-last { display: inline-flex; align-items: baseline; gap: 6px; padding-left: 10px; border-left: 1px solid rgba(240, 225, 200, .15); }
 .vedmak .tv2-last b { font-size: 32px; line-height: 1; }
 .vedmak .tv2-last.bad b { background-image: linear-gradient(180deg, #ffe1d8 0%, #e79a86 44%, #9a4a38 56%, #f3b9aa 100%); }
 /* «Филе»: зрители со ставками против игрока — строкой под игроком */
-.vedmak .tv2-spectators { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(240, 225, 200, .12); }
+.vedmak .tv2-spectators { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; padding-top: 7px; border-top: 1px solid rgba(240, 225, 200, .12); }
 .vedmak .tv2-spectators > .cap { flex-basis: 100%; }
 .vedmak .tv2-spectator { display: inline-flex; align-items: center; gap: 6px; }
 .vedmak .tv2-spectator .tv2-chip input { width: 3.2em; }
+.vedmak .tv2-spec-add { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; }
 
 /* Гвинт: карта, сведения, счёт; раунды камнями */
 .vedmak .tv2-gseat { flex: none; width: 100%; display: flex; align-items: center; gap: 14px; }
@@ -6031,6 +6089,7 @@ body.vd-lite :is(.vedmak, .chat-message.vedmak-message) :is(b, span, strong, .me
 .vedmak .tv2-gcard .mod.minus { color: #f0a08c; }
 .vedmak .tv2-gcard .d { font-size: 9.5px; color: #8c867b; letter-spacing: .06em; }
 .vedmak .tv2-gcard .t { width: 100%; font-size: 10px; line-height: 1.2; text-align: center; color: #e8dcc0; overflow-wrap: break-word; }
+.vedmak .tv2-gcard .carry { font-size: 9px; line-height: 1; padding: 2px 4px; border-radius: 2px; color: #f6e3a6; background: rgba(122, 82, 24, .55); }
 .vedmak .tv2-ginfo { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .vedmak .tv2-ginfo select {
   width: auto; height: 24px; padding: 0 6px; font-size: 11px; color: #e2ddd0; background: rgba(12, 9, 7, .7); border: 0; border-radius: 3px;
@@ -6511,7 +6570,7 @@ body.system-vedmak .combat-tracker {
 /* ─── Общий стол (PLAN 4.199): плашка у участников и зрителей; зрителю кнопки только видны ─── */
 .vd-view-banner { display: flex; align-items: center; gap: 8px; padding: 6px 14px; font-size: 12px; color: #e0c48f;
   background: linear-gradient(90deg, rgba(224, 196, 143, .14), transparent); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .5); }
-.vd-viewer-only [data-action]:not([data-action="open"]):not([data-action="openActor"]) { pointer-events: none; opacity: .55; }
+.vd-viewer-only [data-action]:not([data-action="open"]):not([data-action="openActor"]):not([data-action="openUnit"]):not([data-action="openRules"]):not([data-action="brawlNotes"]) { pointer-events: none; opacity: .55; }
 
 /* Масштаб листа персонажа (PLAN 4.214): лист свёрстан в пикселях — уменьшается содержимое окна целиком (CSS zoom),
    а окно по умолчанию — в том же масштабе (sheetScale). Короткий лист и прочие окна не трогаются. */

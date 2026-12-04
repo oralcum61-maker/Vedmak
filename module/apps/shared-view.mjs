@@ -10,11 +10,12 @@ const KINDS = {};
 const viewers = new Map();
 const hosts = new Map();
 const dismissed = new Set();
-/** Последний разосланный снимок окна каждого вида. */
+/** Последний разосланный снимок окна каждого вида и прошлый состав зрителей. */
 const sent = new Map();
+const lastAudience = new Map();
 /** Атрибуты, по которым ищется элемент у хозяина окна. */
 const KEYS = ["action", "id", "uuid", "side", "i", "node", "track", "game", "seat", "index", "level", "list", "kind", "path", "mode",
-  "delta", "die", "bet", "mod", "spectatorBet", "gwentSkill", "player", "spectator", "tab"];
+  "delta", "die", "face", "bet", "mod", "spectatorBet", "gwentSkill", "player", "spectator", "tab"];
 
 /**
  * Зарегистрировать окно для общего стола.
@@ -41,7 +42,15 @@ export function shareView(kind, app, { context, actors, showAll = false, title =
     && (u.isGM || actors.some(a => a?.testUserPermission?.(u, "OWNER")))).map(u => u.id);
   app.participants = participants;
   const audience = showAll ? game.users.filter(u => u.active && !u.isSelf).map(u => u.id) : participants;
-  if (!audience.length) return;
+  const audienceSet = new Set(audience);
+  const prev = lastAudience.get(kind) ?? new Set();
+  const dropped = [...prev].filter(id => !audienceSet.has(id));
+  lastAudience.set(kind, audienceSet);
+  if (dropped.length) broadcast("sharedViewClose", { kind, session: app.session, targets: dropped });
+  if (!audience.length) {
+    sent.delete(kind);
+    return;
+  }
   const payload = { kind, session: app.session, title, host: game.user.name, audience, participants, context: plain(context) };
   // Перерисовка без перемен (наведение, тот же ход) — снимок не рассылается повторно
   const key = JSON.stringify(payload);
@@ -54,6 +63,7 @@ export function shareView(kind, app, { context, actors, showAll = false, title =
 export function closeView(kind, app) {
   if (hosts.get(kind) === app) hosts.delete(kind);
   sent.delete(kind);
+  lastAudience.delete(kind);
   if (game.ready) broadcast("sharedViewClose", { kind, session: app.session });
 }
 
@@ -73,9 +83,10 @@ function locate(el, root) {
   return { self: { ...attrs(el), tag: el.tagName.toLowerCase(), name: el.getAttribute("name") ?? "" }, chain };
 }
 
-/** Разрешённые теги и запрещённые действия для удалённого клика/ввода участника у хозяина окна. */
+/** Разрешённые теги, локальные действия зрителя и запрещённые для удалённого клика у хозяина. */
 const ALLOWED_TAGS = new Set(["button", "a", "input", "select", "textarea", "span", "div", "li"]);
-const HOST_ONLY_ACTIONS = new Set(["showAll", "close"]);
+const LOCAL_VIEWER_ACTIONS = new Set(["open", "openActor", "openUnit", "openRules", "brawlNotes"]);
+const HOST_ONLY_ACTIONS = new Set(["showAll", "close", "addSelected", "addPlayers", "addSpectators"]);
 const KEY_SET = new Set(KEYS);
 
 /** Найти у хозяина элемент по описанию locate (строго внутри .window-content и по белому списку). */
@@ -111,15 +122,18 @@ export function wireViewer(app) {
   el.classList.add("vd-viewer");
   // Зритель мог стать участником (его актёр вошёл в битву) — пометку «только смотрит» снять: корень окна тот же
   el.classList.toggle("vd-viewer-only", !app.canAct);
-  // Только внутри .window-content: кнопку закрытия в .window-header никогда не трогаем
+  // Только внутри .window-content: кнопку закрытия в .window-header и локальную справку не трогаем
   if (!app.canAct) {
-    for (const x of body.querySelectorAll("input, select, textarea, button")) x.disabled = true;
+    for (const x of body.querySelectorAll("input, select, textarea, button")) {
+      if (LOCAL_VIEWER_ACTIONS.has(x.dataset?.action)) continue;
+      x.disabled = true;
+    }
   }
   if (body._vdWired) return;
   body._vdWired = true;
   body.addEventListener("click", ev => {
     const t = ev.target.closest("[data-action]");
-    if (!t || !body.contains(t) || ["open", "openActor", "openUnit"].includes(t.dataset.action)) return;
+    if (!t || !body.contains(t) || LOCAL_VIEWER_ACTIONS.has(t.dataset.action)) return;
     ev.preventDefault();
     ev.stopImmediatePropagation();
     if (!app.canAct) return;
@@ -154,7 +168,8 @@ export function registerSharedViews() {
       viewTitle: String(title ?? ""), canAct: Array.isArray(participants) && participants.includes(game.user.id) });
     await app.render({ force: true });
   });
-  registerBroadcast("sharedViewClose", ({ kind, session }, userId) => {
+  registerBroadcast("sharedViewClose", ({ kind, session, targets }, userId) => {
+    if (Array.isArray(targets) && !targets.includes(game.user.id)) return;
     const app = viewers.get(kind);
     const sender = game.users.get(userId);
     if (app?.session === session && (app.hostId === userId || sender?.isGM)) app.close({ fromHost: true });
