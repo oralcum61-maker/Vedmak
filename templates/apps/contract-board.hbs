@@ -230,7 +230,7 @@
           <div class="vd-dip-tier t-{{tone}}{{#if active}} active{{/if}}"><b>{{label}}</b><small>{{range}}</small></div>
           {{/each}}
         </div>
-        {{#if perksSummary}}<p class="vd-cb-text dim" style="margin-top:6px">{{perksSummary}}</p>{{/if}}
+        {{#if perksSummary}}<p class="vd-cb-text dim vd-dip-summary">{{perksSummary}}</p>{{/if}}
       </div>
 
       {{#if (or allyPerk championPerk)}}
@@ -259,7 +259,7 @@
       {{/if}}
       {{else}}
       <div class="vd-cb-box">
-        <div class="vd-cb-cap">Шкала отношения (влияет на цены связанных лавок)</div>
+        <div class="vd-cb-cap">Шкала отношения</div>
         <div class="vd-cb-scale">
           {{#each scale}}
             {{#if ../../gm}}
@@ -333,8 +333,8 @@
             <div>
               <div class="vd-cb-cap">Регион: {{regionLabel}}</div>
               <h3>Уровень {{level}} ({{heat}} / 5) — {{info.label}}</h3>
-              <p class="vd-cb-text"><b>Силы преследования:</b> {{info.forces}} · {{info.effect}}</p>
-              <p class="vd-cb-text dim">{{info.bribeHint}}</p>
+              <p class="vd-cb-text"><b>Силы:</b> {{info.forces}} · {{info.effect}}</p>
+              {{#if (eq level 2)}}<p class="vd-cb-text dim vd-heat-note">{{info.bribeHint}}</p>{{/if}}
             </div>
             {{#if ../gm}}
             <div class="vd-heat-btns">
@@ -358,21 +358,21 @@
           <div class="vd-heat-actions">
             {{#if ../gm}}
             <button type="button" class="vd-heat-act" data-action="wantedGhost">
-              <i class="fa-solid fa-ghost"></i>
-              <span><b>«Призрак» (исчезновение)</b><small>1d6 дней изоляции → −1 Дурной славы</small></span>
+              <span class="vd-heat-ico" aria-hidden="true"><i class="fa-solid fa-ghost"></i></span>
+              <span><b>«Призрак»</b><small>1d6 дней изоляции → −1 славы</small></span>
             </button>
             {{/if}}
             <button type="button" class="vd-heat-act" data-action="wantedBribe">
-              <i class="fa-solid fa-coins"></i>
+              <span class="vd-heat-ico" aria-hidden="true"><i class="fa-solid fa-coins"></i></span>
               <span><b>Подкупить свидетелей</b><small>50–100 кр. · Знание улиц СЛ 16 → снять свидетеля</small></span>
             </button>
             <button type="button" class="vd-heat-act" data-action="wantedFixer">
-              <i class="fa-solid fa-user-secret"></i>
-              <span><b>Связной (подчистить дела)</b><small>500+ кр. · Знание улиц СЛ 18 → −1 славы</small></span>
+              <span class="vd-heat-ico" aria-hidden="true"><i class="fa-solid fa-user-secret"></i></span>
+              <span><b>Связной</b><small>500+ кр. · Знание улиц СЛ 18 → −1 славы</small></span>
             </button>
             <button type="button" class="vd-heat-act is-risk" data-action="wantedScapegoat">
-              <i class="fa-solid fa-masks-theater"></i>
-              <span><b>Жертвенный агнец</b><small>Обман / Выступление СЛ 20 → −1 (провал: +1!)</small></span>
+              <span class="vd-heat-ico" aria-hidden="true"><i class="fa-solid fa-masks-theater"></i></span>
+              <span><b>Жертвенный агнец</b><small>Обман / Выступление СЛ 20 → −1 (провал: +1)</small></span>
             </button>
           </div>
         </div>

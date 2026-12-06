@@ -32,7 +32,7 @@
 .vd-cb-top-acts { display: flex; gap: 6px; align-items: center; flex: none; }
 .vd-cb-ico-btn { width: 28px !important; padding: 0 !important; }
 .vd-cb-tab {
-  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 3px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 3px; cursor: var(--cursor-pointer, pointer);
   font: 400 15px/1 var(--vd-font-head); letter-spacing: .04em; color: #a8a296; background: none;
 }
 .vd-cb-tab:hover { color: #f1ece0; }
@@ -46,7 +46,7 @@
   background: rgba(0, 0, 0, .28); box-shadow: inset 0 -1px 0 #060607, 0 1px 0 rgba(255, 240, 215, .04);
 }
 .vd-cb-flt {
-  height: 25px; padding: 0 10px; font: 600 11px/1 var(--vd-font-body); letter-spacing: .04em; color: #a8a296; cursor: pointer;
+  height: 25px; padding: 0 10px; font: 600 11px/1 var(--vd-font-body); letter-spacing: .04em; color: #a8a296; cursor: var(--cursor-pointer, pointer);
   background: rgba(0, 0, 0, .3); border: 1px solid #2a2b30; border-radius: 2px;
   box-shadow: inset 0 1px 0 rgba(255, 245, 225, .05);
 }
@@ -61,7 +61,7 @@
   background: rgba(0, 0, 0, .2); box-shadow: inset -2px 0 0 #060607, inset -1px 0 0 rgba(255, 240, 215, .04);
 }
 .vd-cb-row {
-  flex: none; width: 100%; height: auto; min-height: 52px; line-height: 1.25; display: flex; align-items: center; gap: 9px; padding: 8px 10px; text-align: left; cursor: pointer; border: 0; border-radius: 4px; color: var(--vd-text);
+  flex: none; width: 100%; height: auto; min-height: 52px; line-height: 1.25; display: flex; align-items: center; gap: 9px; padding: 8px 10px; text-align: left; cursor: var(--cursor-pointer, pointer); border: 0; border-radius: 4px; color: var(--vd-text);
   background-color: #1a1b1f; background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), transparent 45%, rgba(0, 0, 0, .25)), var(--vd-t-plate, none);
   background-size: auto, 220px; background-blend-mode: normal, overlay;
   box-shadow: inset 0 1px 0 rgba(255, 245, 225, .08), 0 0 0 1px #2a2b30, 0 0 0 2px #060708;
@@ -146,13 +146,13 @@
 }
 .vd-cb-step-btn {
   flex: 1; display: flex; align-items: center; justify-content: flex-start; gap: 8px; text-align: left;
-  background: none; border: 0; padding: 2px 0; min-height: 0; height: auto; color: #e2ddd0; font-size: 13px; cursor: pointer;
+  background: none; border: 0; padding: 2px 0; min-height: 0; height: auto; color: #e2ddd0; font-size: 13px; cursor: var(--cursor-pointer, pointer);
 }
 .vd-cb-step-btn:hover { color: #fff; }
 .vd-cb-step-btn i { font-size: 14px; color: #6f6b62; flex: none; }
 .vd-cb-step.is-done .vd-cb-step-btn span { text-decoration: line-through; color: #8d887e; }
 .vd-cb-step.is-done .vd-cb-step-btn i { color: #7f9a6c; }
-.vd-cb-step-del { flex: none; width: 22px; height: 22px; display: grid; place-items: center; background: none; border: 0; color: #8d887e; cursor: pointer; padding: 0; }
+.vd-cb-step-del { flex: none; width: 22px; height: 22px; display: grid; place-items: center; background: none; border: 0; color: #8d887e; cursor: var(--cursor-pointer, pointer); padding: 0; }
 .vd-cb-step-del:hover { color: #f0b3a2; }
 .vd-cb-status-bar { display: flex; flex-wrap: wrap; gap: 5px; }
 .vd-cb-actions {
@@ -164,7 +164,7 @@
 .vd-cb-mini {
   height: 22px; padding: 0 8px; font: 600 10px/1 var(--vd-font-body); letter-spacing: .1em; text-transform: uppercase;
   color: #d6d0c2; background: #25262b linear-gradient(180deg, rgba(255, 245, 225, .09), rgba(0, 0, 0, .28));
-  border: 1px solid #060708; border-radius: 2px; box-shadow: var(--vd-lift-sm); cursor: pointer;
+  border: 1px solid #060708; border-radius: 2px; box-shadow: var(--vd-lift-sm); cursor: var(--cursor-pointer, pointer);
 }
 .vd-cb-mini:hover { color: #fff; filter: brightness(1.12); }
 .vd-cb-fac-ico {
@@ -226,7 +226,7 @@
 .vd-cn-acts { display: flex; justify-content: flex-end; padding-top: 2px; }
 .chat-message .vedmak-card.vd-cn-card button.vd-cn-btn,
 .vedmak-card.vd-cn-card button.vd-cn-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 28px; padding: 0 12px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 28px; padding: 0 12px; cursor: var(--cursor-pointer, pointer);
   font: 600 10.5px/1 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase;
   color: #fff3ea; background: #9c3320 var(--vd-gloss); border: 1px solid #2b0c06; border-radius: 2px;
   box-shadow: inset 0 1px 0 rgba(255, 235, 220, .35), inset 0 -2px 0 rgba(0, 0, 0, .35), 0 3px 8px -2px rgba(28, 12, 5, .75);
@@ -241,7 +241,7 @@
 }
 .vd-cb-pip {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; padding: 7px 1px;
-  background: #121316; border: 0; border-radius: 0; color: #8d887e; cursor: pointer; text-align: center; height: auto;
+  background: #121316; border: 0; border-radius: 0; color: #8d887e; cursor: var(--cursor-pointer, pointer); text-align: center; height: auto;
 }
 .vd-cb-pip:hover { background: #1d1f24; color: #e2ddd0; }
 .vd-cb-pip b { font: 400 16px/1 var(--vd-font-head); }
@@ -338,7 +338,7 @@
 .vd-tc-sec-title { font: 600 10px/1.2 var(--vd-font-body); letter-spacing: .18em; text-transform: uppercase; color: #c7b99f; }
 .vd-tc-list { display: flex; flex-direction: column; gap: 6px; }
 .vd-tc-choice {
-  position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 9px 11px; cursor: pointer; border-radius: 4px;
+  position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 9px 11px; cursor: var(--cursor-pointer, pointer); border-radius: 4px;
   background-color: #191a1e; background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), transparent 45%, rgba(0, 0, 0, .24)), var(--vd-t-plate, none);
   background-size: auto, 220px; background-blend-mode: normal, overlay;
   box-shadow: inset 0 1px 0 rgba(255, 245, 225, .07), 0 0 0 1px #2a2b30, 0 0 0 2px #060708;
@@ -364,7 +364,7 @@
 .vd-tc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .vd-tc-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .vd-tc-grow { flex: 1; }
-.vd-tc-chk { display: inline-flex; flex-direction: row !important; align-items: center; gap: 6px; font-size: 12px; color: #e2ddd0; cursor: pointer; }
+.vd-tc-chk { display: inline-flex; flex-direction: row !important; align-items: center; gap: 6px; font-size: 12px; color: #e2ddd0; cursor: var(--cursor-pointer, pointer); }
 .vd-tc-num { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #bab4a8; }
 .vd-tc-num input[type="number"] { width: 52px; height: 28px; text-align: center; }
 .vd-tc-num select { height: 28px; padding: 0 8px; }
@@ -378,7 +378,7 @@
 }
 .vd-tc-syl { width: 76px; height: 28px; }
 .vd-tc-btn {
-  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px; cursor: var(--cursor-pointer, pointer);
   font: 600 10.5px/1 var(--vd-font-body); letter-spacing: .14em; text-transform: uppercase;
   color: #fff3ea; background: #b8432c var(--vd-gloss); border: 1px solid #2a0c06; border-radius: 2px;
   box-shadow: inset 0 1px 0 rgba(255, 235, 220, .4), inset 0 -2px 0 rgba(0, 0, 0, .3), 0 4px 10px -4px rgba(0, 0, 0, .9);
@@ -392,7 +392,7 @@
 .vd-tc-mini {
   height: 28px; padding: 0 10px; font: 600 10.5px/1 var(--vd-font-body); letter-spacing: .08em; text-transform: uppercase;
   color: #e2ddd0; background: #2a2c31 linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28));
-  border: 1px solid #060708; border-radius: 2px; box-shadow: var(--vd-lift-sm); cursor: pointer;
+  border: 1px solid #060708; border-radius: 2px; box-shadow: var(--vd-lift-sm); cursor: var(--cursor-pointer, pointer);
 }
 .vd-tc-mini:hover { color: #fff; filter: brightness(1.12); }
 .vd-tc-pact {
@@ -403,7 +403,7 @@
 .vd-tc-ul { margin: .35rem 0; padding-left: 1.15rem; font-size: .82rem; display: flex; flex-direction: column; gap: .25rem; }
 .vd-tc-chat-acts { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .45rem; }
 .vd-tc-chat-btn {
-  display: inline-flex; align-items: center; gap: .35rem; padding: .28rem .65rem; font: 600 10.5px/1 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase; cursor: pointer;
+  display: inline-flex; align-items: center; gap: .35rem; padding: .28rem .65rem; font: 600 10.5px/1 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase; cursor: var(--cursor-pointer, pointer);
   color: #f3dfb0; background: #2a2c31 linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28)); border: 1px solid #060708; border-radius: 2px; box-shadow: var(--vd-lift-sm);
 }
 .vedmak-dialog.vd-tc-dlg .form-footer { padding: 8px 14px 12px; gap: 8px; }

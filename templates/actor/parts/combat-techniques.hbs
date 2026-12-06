@@ -3,26 +3,26 @@
 <div class="ct-pane">
   <div class="ct-top-strip">
     {{#if reaction.enabled}}
-    <div class="ct-react-card{{#if reaction.freeAvailable}} is-ready{{else}} is-spent{{/if}}">
-      <div class="ct-react-crest"><i class="fa-solid fa-bolt" aria-hidden="true"></i></div>
-      <div class="ct-react-info">
-        <div class="ct-react-head">
-          <span class="bronze-tag">РЕАКЦИЯ В РАУНДЕ</span>
-          <span class="ct-react-status">{{#if reaction.freeAvailable}}Доступна (1/1){{else}}Потрачена ({{reaction.used}}){{/if}}</span>
-          {{#if reaction.refSpent}}<span class="tag bad" data-tooltip="Потраченные на доп. реакции пункты Реа восстановятся после боя">Реа −{{reaction.refSpent}}</span>{{/if}}
-        </div>
-        <p class="hint">
-          {{#if reaction.inCombat}}Раунд {{reaction.round}} · сбрасывается в начале хода.{{else}}Вне боя · в бою 1 бесплатная реакция за раунд.{{/if}}
-          {{#if reaction.canPayRef}} Доп.: Реа ({{reaction.refNow}}){{/if}}{{#if reaction.canPayAdrenaline}} · Адреналин (0 Вын){{/if}}{{#if reaction.canPayLuck}} · Удача{{/if}}.
-        </p>
+    <div class="ct-react-bar{{#if reaction.freeAvailable}} is-ready{{else}} is-spent{{/if}}">
+      <div class="ct-react-main">
+        <span class="bronze-tag">РЕАКЦИЯ</span>
+        <span class="ct-react-status">
+          <i class="ct-react-dot" aria-hidden="true"></i>
+          {{#if reaction.freeAvailable}}Доступна 1/1{{else}}Использована 0/1{{/if}}
+        </span>
+        {{#if reaction.inCombat}}<span class="ct-react-meta">Раунд {{reaction.round}}</span>{{/if}}
+        {{#if reaction.refSpent}}<span class="ct-react-meta is-bad" data-tooltip="Потраченные на доп. реакции пункты Реа восстановятся после боя">Реа −{{reaction.refSpent}}</span>{{/if}}
+        {{#if reaction.canPayRef}}<span class="ct-react-meta" data-tooltip="Доп. реакция за −1 Реа (восстановится после боя)">Реа {{reaction.refNow}}</span>{{/if}}
+        {{#if reaction.canPayAdrenaline}}<span class="ct-react-meta" data-tooltip="Доп. реакция за 1 кость адреналина (0 Вын)">Адреналин</span>{{/if}}
+        {{#unless reaction.freeAvailable}}{{#if reaction.canPayLuck}}<span class="ct-react-meta" data-tooltip="Доп. реакция за 1 пункт Удачи">Удача</span>{{/if}}{{/unless}}
       </div>
       <div class="ct-react-acts">
         <button type="button" class="turn-btn" data-action="ctSpendReaction" data-tooltip="Потратить реакцию (бесплатную или за Реа / Адреналин / Удачу)">
-          <i class="fa-solid fa-bolt" aria-hidden="true"></i> Реакция
+          Реакция
         </button>
         {{#if mishapEnabled}}
         <button type="button" class="turn-btn quiet" data-action="ctRollMishap" data-tooltip="Бросок несчастного случая (3d10 без взрыва против навыка)">
-          <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Несч. случай
+          Несч. случай
         </button>
         {{/if}}
       </div>
@@ -31,10 +31,17 @@
 
     {{#if witcherSets.length}}
     <div class="ct-sets-bar">
-      <span class="bronze-tag">АКТИВНЫЕ КОМПЛЕКТЫ БРОНИ</span>
+      <div class="group-head ct-sets-head">
+        <span class="bronze-tag">КОМПЛЕКТЫ БРОНИ</span>
+        <span class="rule"></span>
+      </div>
       <div class="ct-set-list">
         {{#each witcherSets}}
-        <span class="ct-set-pill" data-tooltip="{{bonusText}}"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> <b>{{label}}</b> <small>{{bonusText}}</small></span>
+        <div class="ct-set-pill" data-tooltip="{{bonusText}}">
+          <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+          <b>{{label}}</b>
+          <small>{{bonusText}}</small>
+        </div>
         {{/each}}
       </div>
     </div>
@@ -44,7 +51,7 @@
   <div class="group-head ct-list-head">
     <span class="bronze-tag">БОЕВЫЕ ПРИЁМЫ</span>
     <span class="rule"></span>
-    <span class="hint-inline">Освоено: {{learnedCount}} из {{totalCount}}</span>
+    <span class="hint-inline">Освоено {{learnedCount}} из {{totalCount}}</span>
     <a class="add" data-action="ctOpenCatalog" data-tooltip="Открыть каталог боевых приёмов и добавить персонажу"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Из каталога</a>
     <a class="add" data-action="itemCreate" data-type="technique" data-tooltip="Создать свой боевой приём">+ Добавить</a>
   </div>
@@ -65,7 +72,7 @@
           <div class="ct-ident">
             <a class="ct-name" data-action="itemEdit">{{t.name}}</a>
             <div class="ct-badges">
-              {{#if t.isReaction}}<span class="ct-badge react"><i class="fa-solid fa-bolt" aria-hidden="true"></i> Реакция</span>{{/if}}
+              {{#if t.isReaction}}<span class="ct-badge react">Реакция</span>{{/if}}
               {{#if t.isMovement}}<span class="ct-badge move">Перемещение</span>{{/if}}
               {{#if t.isSchool}}<span class="ct-badge school">Школа</span>{{/if}}
               {{#if t.staCost}}<span class="ct-badge sta">{{t.staCost}} Вын</span>{{/if}}
@@ -79,7 +86,7 @@
             </button>
             {{else if t.isReaction}}
             <button type="button" class="ct-act react" data-action="ctUseReaction" data-tooltip="Применить реакцию (Shift — без окна)">
-              <i class="fa-solid fa-bolt" aria-hidden="true"></i> Применить
+              Применить
             </button>
             {{/unless}}
             <a data-action="itemPost" data-tooltip="В чат"><i class="fa-solid fa-comment"></i></a>
@@ -100,7 +107,7 @@
   </div>
   {{else}}
   <div class="ct-empty">
-    <p class="hint">У персонажа пока нет боевых приёмов. Нажмите <b>«Из каталога»</b>, чтобы выбрать приёмы новичка, адепта, эксперта или своей ведьмачьей школы.</p>
+    <p class="hint">Приёмов пока нет — добавьте их через <b>«Из каталога»</b>.</p>
   </div>
   {{/each}}
 </div>

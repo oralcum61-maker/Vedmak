@@ -327,28 +327,26 @@ function enhanceSystemTab(root, sysSection) {
       spotlight.className = "vd-set-spotlight";
       const totalMods = Object.values(COMBAT_TECH_DEFAULTS).filter(v => typeof v === "boolean").length;
 
-      const statusBar = document.createElement("div");
-      statusBar.className = "vd-spot-bar";
       const pill = document.createElement("span");
       pill.className = "vd-spot-state";
       const input = ctToggle.fg.querySelector("input[type='checkbox']");
+      const mainLabel = ctToggle.fg.querySelector(":scope > label");
       const syncState = () => {
         const opts = ctOptions();
         const activeMods = Object.entries(COMBAT_TECH_DEFAULTS).filter(([k, v]) => typeof v === "boolean" && opts[k]).length;
         const on = input ? input.checked : ctEnabled();
         spotlight.classList.toggle("is-active", on);
-        pill.textContent = on
-          ? `Включён · активных модулей: ${activeMods} из ${totalMods}`
-          : "Выключен · чистый корник (RAW)";
+        pill.hidden = !on;
+        pill.textContent = on ? `${activeMods}/${totalMods} модулей` : "";
       };
       spotlight._syncPe = syncState;
       syncState();
       input?.addEventListener("change", syncState);
-      statusBar.append(pill);
+      mainLabel?.append(pill);
 
       ctToggle.fg.classList.add("is-spot-main");
       ctMenu.fg.classList.add("is-spot-sub");
-      spotlight.append(statusBar, ctToggle.fg, ctMenu.fg);
+      spotlight.append(ctToggle.fg, ctMenu.fg);
       list.append(spotlight);
     }
 
@@ -363,11 +361,10 @@ function enhanceSystemTab(root, sysSection) {
       const spot = document.createElement("div");
       spot.className = "vd-set-spotlight vd-spot-pe";
       spot.dataset.spot = cfg.master;
-      const statusBar = document.createElement("div");
-      statusBar.className = "vd-spot-bar";
       const pill = document.createElement("span");
       pill.className = "vd-spot-state";
       const mainInput = mItem.fg.querySelector("input[type='checkbox']");
+      const mainLabel = mItem.fg.querySelector(":scope > label");
       const reqInput = cfg.requires ? byKey.get(cfg.requires)?.fg?.querySelector("input[type='checkbox']") : null;
       const subControls = sItems.map(e => e.fg.querySelector("input[type='checkbox'], select")).filter(Boolean);
       const toggleBtn = document.createElement("button");
@@ -389,14 +386,19 @@ function enhanceSystemTab(root, sysSection) {
         toggleBtn.hidden = on || searching;
         toggleBtn.classList.toggle("is-open", manualExpand);
         toggleBtn.setAttribute("aria-expanded", String(!collapsed));
+        pill.classList.toggle("is-warn", !reqOn && selfOn);
         if (!reqOn && selfOn) {
-          pill.textContent = "Отключён · требуется «Словесная дуэль»";
+          pill.hidden = false;
+          pill.textContent = "нужна «Словесная дуэль»";
         } else if (!on) {
-          pill.textContent = "Выключен · чистый корник (RAW)";
+          pill.hidden = true;
+          pill.textContent = "";
         } else if (boolSubs.length === subControls.length) {
-          pill.textContent = `Включён · доп. опций: ${activeBool} из ${boolSubs.length}`;
+          pill.hidden = false;
+          pill.textContent = `${activeBool}/${boolSubs.length} опций`;
         } else {
-          pill.textContent = `Включён · под-настроек: ${subControls.length}`;
+          pill.hidden = false;
+          pill.textContent = `${subControls.length} опц.`;
         }
       };
       spot._syncPe = syncSpot;
@@ -408,11 +410,11 @@ function enhanceSystemTab(root, sysSection) {
         manualExpand = !manualExpand;
         syncSpot();
       });
-      statusBar.append(pill);
+      mainLabel?.append(pill);
 
       mItem.fg.classList.add("is-spot-main");
       for (const sub of sItems) sub.fg.classList.add("is-spot-sub");
-      spot.append(statusBar, mItem.fg, toggleBtn, ...sItems.map(s => s.fg));
+      spot.append(mItem.fg, toggleBtn, ...sItems.map(s => s.fg));
       spotMap.set(mItem, spot);
       spotPlaced.add(mItem);
       for (const s of sItems) spotPlaced.add(s);

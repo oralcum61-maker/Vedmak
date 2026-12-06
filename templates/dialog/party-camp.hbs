@@ -20,12 +20,12 @@
 
     <div class="dlg-row camp-days-row" data-camp-days-row hidden>
       <label class="num"><span class="cap">дней</span><input type="number" name="days" value="2" min="1" max="30"></label>
-      <span class="hint grow">Каждый день восстанавливает Отдых ПЗ при уходе и продвигает заживление вылеченных критов.</span>
+      <span class="hint grow">Каждый день: +Отд ПЗ при уходе и −1 дн. заживления вылеченных критов.</span>
     </div>
 
     {{#if estates.length}}
     <section class="camp-sec">
-      <div class="camp-sec-h"><span class="cap">Отдых во владении</span><small>бонусы дома и мебели</small></div>
+      <div class="camp-sec-h"><span class="cap">Отдых во владении</span></div>
       <label class="camp-field">
         <select name="estateUuid">
           <option value="">— в походе / вне владения —</option>
@@ -36,7 +36,7 @@
     {{/if}}
 
     <section class="camp-sec">
-      <div class="camp-sec-h"><span class="cap">Отряд на привале</span><small>отметьте отдыхающих</small></div>
+      <div class="camp-sec-h"><span class="cap">Отряд на привале</span></div>
       <div class="camp-heroes">
         {{#each heroes}}
         <label class="camp-hero{{#if hurt}} hurt{{/if}}">
@@ -53,13 +53,13 @@
 
     <section class="camp-sec" data-camp-care-box>
       <div class="camp-sec-h"><span class="cap">Уход и лечение</span><small data-camp-care-dc>СЛ 14</small></div>
-      <div class="camp-grid2">
+      <div class="camp-grid2 camp-care-grid">
         <label class="camp-field">
           <span class="cap">Уход за ранеными</span>
           <select name="careMode">
-            <option value="roll" selected>Бросить Первую помощь</option>
-            <option value="auto">Уход обеспечен (без броска)</option>
-            <option value="none">Без ухода (ПЗ не восст.)</option>
+            <option value="roll" selected>Бросок Первой помощи</option>
+            <option value="auto">Уход обеспечен</option>
+            <option value="none">Без ухода (без ПЗ)</option>
           </select>
         </label>
         <label class="camp-field" data-camp-healer-row>
@@ -79,7 +79,7 @@
       </div>
     </section>
 
-    <div class="camp-grid2">
+    <div class="camp-grid2 camp-watch-grid">
       <label class="camp-field" data-camp-watch-box>
         <span class="cap">Ночной дозор (Внимание)</span>
         <select name="watchUuid">

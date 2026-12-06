@@ -1,11 +1,17 @@
 <section class="vd-bank">
   <header class="vd-bank-head">
-    <div>
-      <h2><i class="fa-solid fa-landmark"></i> Континентальный банк{{#if filterActorName}} · {{filterActorName}}{{/if}}</h2>
-      <small class="dim">Режим процентов: {{modeLabel}}{{#if mahakamAlly}} · Союзник Махакама (льготные займы){{/if}}</small>
+    <span class="vd-bank-emblem" aria-hidden="true"><i class="fa-solid fa-landmark"></i></span>
+    <div class="vd-bank-htitle">
+      <h2>Континентальный банк{{#if filterActorName}} · {{filterActorName}}{{/if}}</h2>
+      <div class="vd-bank-hsub">
+        <span data-tooltip="{{modeLabel}}">Режим: {{#if (eq modeLabel "Умеренный (0,5%–2,0%/мес., рекомендуется)")}}Умеренный{{else if (eq modeLabel "Книжные как годовые (÷12 · ~0,38%–1,04%/мес.)")}}Годовые (÷12){{else if (eq modeLabel "Оригинал книги (4,5%–12,5%/мес.)")}}Оригинал книги{{else}}{{modeLabel}}{{/if}}</span>
+        <i></i>
+        <span>счетов {{accounts.length}}</span>
+        {{#if mahakamAlly}}<i></i><span class="vd-bank-ally" data-tooltip="Союзник Махакама (+11): льготные займы в банках Вивальди и Чианфанелли">Союзник Махакама</span>{{/if}}
+      </div>
     </div>
-    <div style="display:flex;gap:6px">
-      <button type="button" class="go-btn blood" data-action="openAccount"><i class="fa-solid fa-plus"></i> Открыть счёт</button>
+    <div class="vd-bank-hacts">
+      <button type="button" class="go-btn steel" data-action="openAccount"><i class="fa-solid fa-plus"></i> Открыть счёт</button>
       {{#if gm}}
       <button type="button" class="go-btn steel" data-action="accrueMonth" data-tooltip="Начислить месячные проценты по всем счетам (кроме заёмных средств)"><i class="fa-solid fa-percent"></i> Начислить месяц</button>
       <button type="button" class="go-btn steel" data-action="heistGuide" data-tooltip="Справка для ведущего: Мирный узел, антимагия, Демиплан-хранилище"><i class="fa-solid fa-vault"></i> Демиплан</button>
@@ -15,27 +21,47 @@
 
   <div class="vd-bank-body">
     <aside class="vd-bank-list">
+      <div class="vd-bank-rail-head">
+        <span class="vd-cb-cap">Реестр счетов</span>
+        <span class="vd-cb-cnt">{{accounts.length}}</span>
+      </div>
       {{#each accounts}}
       <button type="button" class="vd-bank-acc{{#if selected}} selected{{/if}}" data-action="pickAccount" data-account-id="{{id}}">
-        <b><i class="{{houseIcon}}" style="color:{{houseColor}}"></i> {{houseLabel}}</b>
-        <small>{{number}} · {{branch}}</small>
-        <small>{{tierLabel}} ({{ratePct}}%/мес.) · <b>{{totalLabel}}</b></small>
+        <span class="vd-bank-acc-top">
+          <span class="vd-bank-crest" style="--bank-color: {{houseColor}}"><i class="{{houseIcon}}"></i></span>
+          <span class="vd-bank-acc-id">
+            <b>{{houseLabel}}</b>
+            <small>{{number}} · {{branch}}</small>
+          </span>
+        </span>
+        <span class="vd-bank-acc-foot">
+          <small>{{tierLabel}} · {{ratePct}}%/мес.</small>
+          <b class="vd-bank-sum">{{totalLabel}}</b>
+        </span>
       </button>
       {{else}}
-      <p class="hint">Счетов пока нет. Нажмите «Открыть счёт» (50 кр., мин. остаток 10 кр.).</p>
+      <div class="vd-bank-rail-zero" aria-hidden="true">
+        <i class="fa-solid fa-vault"></i>
+      </div>
       {{/each}}
     </aside>
 
     <div class="vd-bank-detail">
       {{#with current}}
-      <div class="vd-cb-box">
-        <div class="vd-cb-cap-row">
-          <span class="vd-cb-cap"><i class="{{houseIcon}}" style="color:{{houseColor}}"></i> {{houseLabel}} · {{branch}}</span>
+      <div class="vd-cb-box vd-bank-hero">
+        <div class="vd-bank-hero-top">
+          <span class="vd-bank-crest lg" style="--bank-color: {{houseColor}}"><i class="{{houseIcon}}"></i></span>
+          <div class="vd-bank-hero-id">
+            <span class="vd-cb-cap">{{houseLabel}} · {{branch}}</span>
+            <h3 class="vd-bank-title">Счёт {{number}} <span class="vd-bank-total">≈ {{totalCrowns}} кр.</span></h3>
+          </div>
           <span class="vd-med-cat">{{tierLabel}} · {{ratePct}}%/мес.</span>
         </div>
-        <h3 style="margin:4px 0">Счёт {{number}} · ≈ {{totalCrowns}} кр.</h3>
-        <p class="vd-cb-text"><b>Владельцы (Кровавая печать):</b> {{ownersText}}</p>
-        <div class="vd-bank-acts" style="margin-top:8px">
+        <div class="vd-bank-seal">
+          <i class="fa-solid fa-droplet" aria-hidden="true"></i>
+          <span><b>Кровавая печать:</b> {{ownersText}}</span>
+        </div>
+        <div class="vd-bank-acts">
           <button type="button" class="go-btn blood" data-action="deposit"><i class="fa-solid fa-arrow-down"></i> Внести</button>
           <button type="button" class="go-btn steel" data-action="withdraw"><i class="fa-solid fa-arrow-up"></i> Снять</button>
           <button type="button" class="go-btn steel" data-action="writeCheck"><i class="fa-solid fa-money-check-dollar"></i> Выписать чек</button>
@@ -46,13 +72,16 @@
       </div>
 
       <div class="vd-cb-box">
-        <div class="vd-cb-cap">Балансы по валютам (уровень и месячный доход)</div>
-        <div class="vd-bank-bals" style="margin-top:6px">
+        <div class="vd-cb-cap-row">
+          <span class="vd-cb-cap">Балансы по валютам</span>
+          <small class="vd-bank-note">Уровень и месячный доход</small>
+        </div>
+        <div class="vd-bank-bals">
           {{#each balances}}
-          <div class="vd-bank-bal">
+          <div class="vd-bank-bal{{#if (gt value 0)}} has-val{{/if}}">
             <small>{{label}}</small>
-            <b>{{value}} {{abbr}}</b>
-            <em>{{tierLabel}} ({{ratePct}}%){{#if (gt nextInterest 0)}} · +{{nextInterest}}{{else if pendingMonth}} · со след. мес.{{/if}}</em>
+            <b>{{value}} <span>{{abbr}}</span></b>
+            <em>{{tierLabel}} · {{ratePct}}%{{#if (gt nextInterest 0)}} · +{{nextInterest}}{{else if pendingMonth}} · со след. мес.{{/if}}</em>
           </div>
           {{/each}}
         </div>
@@ -60,11 +89,14 @@
 
       {{#if loans.length}}
       <div class="vd-cb-box">
-        <div class="vd-cb-cap">Займы (не приносят проценты по вкладу)</div>
+        <div class="vd-cb-cap-row">
+          <span class="vd-cb-cap">Займы</span>
+          <small class="vd-bank-note">Не приносят % по вкладу</small>
+        </div>
         <div class="vd-bank-sublist">
           {{#each loans}}
           <div class="vd-bank-subrow" data-loan-id="{{id}}">
-            <span><b>{{principal}} {{abbr}}</b> (+{{feePct}}% → всего {{totalDue}} {{abbr}}) · остаток: <b>{{remaining}} {{abbr}}</b>{{#if note}} · <small>{{note}}</small>{{/if}}</span>
+            <span><b>{{principal}} {{abbr}}</b> (+{{feePct}}% → {{totalDue}} {{abbr}}) · остаток: <b>{{remaining}} {{abbr}}</b>{{#if note}} · <small>{{note}}</small>{{/if}}</span>
             {{#unless paidOff}}<button type="button" class="go-btn steel" data-action="repayLoan">Погасить</button>{{else}}<span class="vd-ok-pill">Погашен</span>{{/unless}}
           </div>
           {{/each}}
@@ -97,7 +129,12 @@
         </ul>
       </div>
       {{else}}
-      <p class="hint">Выберите счёт слева или откройте новый.</p>
+      <div class="vd-bank-empty">
+        <span class="vd-bank-empty-crest" aria-hidden="true"><i class="fa-solid fa-landmark"></i></span>
+        <h3>{{#if filterActorName}}У «{{filterActorName}}» нет счетов{{else}}Открытых счетов пока нет{{/if}}</h3>
+        <p class="vd-bank-empty-terms">Открытие 50 кр. · мин. остаток 10 кр. · Кровавая печать</p>
+        <button type="button" class="go-btn blood" data-action="openAccount"><i class="fa-solid fa-plus"></i> Открыть счёт</button>
+      </div>
       {{/with}}
     </div>
   </div>

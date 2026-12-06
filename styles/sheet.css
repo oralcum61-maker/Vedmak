@@ -1732,98 +1732,155 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 /* ===================== Хоумрул «Боевые приёмы» (4.17.0) ===================== */
 .vedmak.sheet .ct-pane { display: flex; flex-direction: column; gap: 12px; }
 .vedmak.sheet .ct-top-strip { display: flex; flex-direction: column; gap: 8px; }
-.vedmak.sheet .ct-react-card { display: flex; align-items: center; gap: 12px; padding: 10px 13px; border-radius: 3px;
-  background: linear-gradient(180deg, rgba(255, 240, 215, .04), rgba(0, 0, 0, .26)), #181a1e;
-  border: 1px solid rgba(255, 240, 215, .1); box-shadow: inset 0 1px 0 rgba(255, 240, 215, .07); }
-.vedmak.sheet .ct-react-card.is-ready { border-color: rgba(201, 163, 82, .42); }
-.vedmak.sheet .ct-react-card.is-spent { border-color: rgba(184, 67, 44, .36); }
-.vedmak.sheet .ct-react-crest { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #2b261d, #111216); border: 1px solid rgba(201, 163, 82, .5); color: #e8c56f; font-size: 15px; }
-.vedmak.sheet .ct-react-card.is-spent .ct-react-crest { border-color: rgba(184, 67, 44, .45); color: #d87a66; }
-.vedmak.sheet .ct-react-info { flex: 1 1 auto; min-width: 0; }
-.vedmak.sheet .ct-react-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.vedmak.sheet .ct-react-status { font-weight: 600; font-size: 12px; color: #e8c56f; }
-.vedmak.sheet .ct-react-card.is-spent .ct-react-status { color: #d87a66; }
-.vedmak.sheet .ct-react-info .hint { margin: 3px 0 0; }
+.vedmak.sheet .ct-react-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 9px 12px; border-radius: 2px;
+  background-color: var(--vd-plate);
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), rgba(255, 245, 225, 0) 40%, rgba(0, 0, 0, .24)), var(--vd-s-plate);
+  background-size: 100% 100%, 512px 512px;
+  border: 1px solid var(--vd-edge);
+  box-shadow: var(--vd-lift), inset 2px 0 0 rgba(201, 163, 82, .58);
+}
+.vedmak.sheet .ct-react-bar.is-spent {
+  box-shadow: var(--vd-lift), inset 2px 0 0 rgba(184, 67, 44, .75);
+}
+.vedmak.sheet .ct-react-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; flex: 1 1 auto; }
+.vedmak.sheet .ct-react-main > .bronze-tag { display: inline-flex; align-items: center; gap: 8px; }
+.vedmak.sheet .ct-react-main > .bronze-tag::before {
+  content: ""; flex: none; width: 6px; height: 6px; transform: rotate(45deg);
+  background: linear-gradient(135deg, #f2ece0, #77726a); box-shadow: 0 0 0 1px #050607, 0 1px 2px rgba(0, 0, 0, .8);
+}
+.vedmak.sheet .ct-react-status {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 600; color: var(--vd-silver, #f1ece0);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .85);
+}
+.vedmak.sheet .ct-react-bar.is-spent .ct-react-status { color: #df9a88; }
+.vedmak.sheet .ct-react-dot {
+  width: 6px; height: 6px; border-radius: 50%; flex: none;
+  background: var(--vd-brass, #c9a352); box-shadow: 0 0 0 1px #050607;
+}
+.vedmak.sheet .ct-react-bar.is-spent .ct-react-dot { background: var(--vd-blood, #b8432c); }
+.vedmak.sheet .ct-react-meta {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 2px;
+  font-size: 11px; color: var(--vd-ash, #a8a296);
+  background: var(--vd-well, #0c0d0f); border: 1px solid #040405;
+  box-shadow: var(--vd-sink-sm);
+}
+.vedmak.sheet .ct-react-meta.is-bad { color: #e8a797; border-color: #3d1812; background: #1a0f0d; }
 .vedmak.sheet .ct-react-acts { display: flex; gap: 6px; flex: none; flex-wrap: wrap; }
+.vedmak.sheet .ct-react-acts .turn-btn { cursor: var(--cursor-pointer, pointer); }
 
-.vedmak.sheet .ct-sets-bar { padding: 8px 12px; border-radius: 3px; background: rgba(18, 22, 18, .72); border: 1px solid rgba(128, 166, 98, .35); }
-.vedmak.sheet .ct-set-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
-.vedmak.sheet .ct-set-pill { display: flex; align-items: baseline; gap: 6px; font-size: 12px; color: #dce3d1; }
-.vedmak.sheet .ct-set-pill i { color: #9ec07b; font-size: 11px; }
-.vedmak.sheet .ct-set-pill small { color: #a9b49c; font-size: 11.5px; }
+.vedmak.sheet .ct-sets-bar {
+  padding: 8px 12px 9px; border-radius: 2px;
+  background-color: var(--vd-well, #0c0d0f);
+  background-image: var(--vd-grain); background-size: 160px 160px; background-blend-mode: overlay;
+  border: 1px solid #040405;
+  box-shadow: var(--vd-sink), inset 2px 0 0 rgba(201, 163, 82, .45);
+}
+.vedmak.sheet .ct-sets-head { margin-bottom: 5px; }
+.vedmak.sheet .ct-sets-head .bronze-tag { font-size: .76rem; letter-spacing: .22em; color: #cfc6b2; }
+.vedmak.sheet .ct-set-list { display: flex; flex-direction: column; gap: 4px; }
+.vedmak.sheet .ct-set-pill { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; font-size: 12px; color: var(--vd-text, #e2ddd0); }
+.vedmak.sheet .ct-set-pill i { color: var(--vd-brass, #c9a352); font-size: 11px; flex: none; }
+.vedmak.sheet .ct-set-pill b { font-weight: 600; color: var(--vd-silver, #f1ece0); }
+.vedmak.sheet .ct-set-pill small { color: var(--vd-ash, #a8a296); font-size: 11.5px; line-height: 1.35; }
 
+.vedmak.sheet .ct-list-head a.add { cursor: var(--cursor-pointer, pointer); }
 .vedmak.sheet .ct-tier-group { display: flex; flex-direction: column; gap: 8px; }
-.vedmak.sheet .ct-tier-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-.vedmak.sheet .ct-tier-name { font: 600 12.5px/1 var(--vd-font-head); letter-spacing: .12em; text-transform: uppercase; color: #d6c39b; }
-.vedmak.sheet .ct-tier-head .rule { flex: 1 1 auto; height: 1px; background: linear-gradient(90deg, rgba(201, 163, 82, .32), transparent); }
-.vedmak.sheet .ct-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 8px; }
-.vedmak.sheet .ct-card { display: flex; flex-direction: column; gap: 6px; padding: 9px 11px; border-radius: 3px;
-  background: linear-gradient(180deg, rgba(255, 240, 215, .035), rgba(0, 0, 0, .26)), #16181c;
-  border: 1px solid rgba(255, 240, 215, .09); }
-.vedmak.sheet .ct-card.is-reaction { border-left: 2px solid #c9a352; }
-.vedmak.sheet .ct-card.is-training { border-left: 2px solid #7f9bc9; opacity: .92; }
+.vedmak.sheet .ct-tier-head { display: flex; align-items: center; gap: 8px; font-size: 11.5px; }
+.vedmak.sheet .ct-tier-name {
+  font: 400 14px/1 var(--vd-font-head); letter-spacing: .12em; text-transform: uppercase;
+  color: #dfd7c6; text-shadow: var(--vd-engrave);
+}
+.vedmak.sheet .ct-tier-head .rule {
+  flex: 1 1 auto; height: 0; border-top: 1px solid #050607; border-bottom: 1px solid rgba(255, 240, 215, .07);
+}
+.vedmak.sheet .ct-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 8px; }
+.vedmak.sheet .ct-card {
+  display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; border-radius: 2px;
+  background-color: var(--vd-plate);
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), rgba(255, 245, 225, 0) 35%, rgba(0, 0, 0, .24)), var(--vd-s-plate);
+  background-size: 100% 100%, 512px 512px;
+  border: 1px solid var(--vd-edge);
+  box-shadow: var(--vd-lift);
+}
+.vedmak.sheet .ct-card.is-reaction { box-shadow: var(--vd-lift), inset 2px 0 0 rgba(201, 163, 82, .56); }
+.vedmak.sheet .ct-card.is-training { box-shadow: var(--vd-lift), inset 2px 0 0 rgba(127, 155, 201, .55); opacity: .94; }
 .vedmak.sheet .ct-card-head { display: flex; align-items: flex-start; gap: 9px; }
-.vedmak.sheet .ct-ico { width: 32px; height: 32px; flex: none; border-radius: 2px; border: 1px solid #090a0c; object-fit: cover; }
+.vedmak.sheet .ct-ico {
+  width: 34px; height: 34px; flex: none; padding: 2px; border-radius: 2px;
+  background: #0b0c0e; border: 1px solid #040405; box-shadow: var(--vd-sink-sm); object-fit: contain;
+}
 .vedmak.sheet .ct-ident { flex: 1 1 auto; min-width: 0; }
-.vedmak.sheet .ct-name { display: block; font: 600 13px/1.2 var(--vd-font-body); color: #efe7d8; }
-.vedmak.sheet .ct-name:hover { color: #f4d68c; }
-.vedmak.sheet .ct-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
-.vedmak.sheet .ct-badge { padding: 1px 6px; border-radius: 2px; font-size: 10px; font-weight: 600; letter-spacing: .04em; background: #0e1013; border: 1px solid rgba(255, 240, 215, .12); color: #cfc7b8; }
-.vedmak.sheet .ct-badge.react { color: #e8c56f; border-color: rgba(201, 163, 82, .45); }
-.vedmak.sheet .ct-badge.school { color: #9ec07b; border-color: rgba(128, 166, 98, .4); }
-.vedmak.sheet .ct-badge.sta { color: #b8cf9b; }
-.vedmak.sheet .ct-badge.train { color: #8fb4e8; border-color: rgba(127, 155, 201, .45); }
+.vedmak.sheet .ct-name {
+  display: block; font: 400 1.06rem/1.15 var(--vd-font-head); color: var(--vd-silver, #f1ece0);
+  text-shadow: var(--vd-engrave); cursor: var(--cursor-pointer, pointer);
+}
+.vedmak.sheet .ct-name:hover { color: #fff; }
+.vedmak.sheet .ct-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.vedmak.sheet .ct-badge {
+  display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 2px;
+  font-size: 10px; font-weight: 500; letter-spacing: .04em;
+  background: var(--vd-well, #0c0d0f); border: 1px solid #26282e; color: var(--vd-ash, #a8a296);
+}
+.vedmak.sheet .ct-badge.react { color: #dcc288; border-color: rgba(201, 163, 82, .32); background: rgba(201, 163, 82, .06); }
+.vedmak.sheet .ct-badge.school { color: #cfc6b0; border-color: rgba(201, 163, 82, .24); background: rgba(255, 240, 215, .03); }
+.vedmak.sheet .ct-badge.sta { color: #bab4a8; border-color: #2b2d34; }
+.vedmak.sheet .ct-badge.train { color: #a5bbd8; border-color: rgba(127, 155, 201, .34); background: rgba(127, 155, 201, .06); }
 .vedmak.sheet .ct-tools { display: flex; align-items: center; gap: 6px; flex: none; }
-.vedmak.sheet .ct-tools a { color: #8e877c; font-size: 11.5px; }
-.vedmak.sheet .ct-tools a:hover { color: #efe7d8; }
-.vedmak.sheet .ct-act { padding: 3px 8px; border-radius: 2px; font-size: 11px; font-weight: 600; cursor: pointer;
-  border: 1px solid rgba(201, 163, 82, .5); background: linear-gradient(180deg, #32291c, #1d1812); color: #f3dba0; }
-.vedmak.sheet .ct-act:hover { filter: brightness(1.12); }
-.vedmak.sheet .ct-act.train { border-color: rgba(127, 155, 201, .55); background: linear-gradient(180deg, #1f2b3d, #141b27); color: #c7ddfa; }
-.vedmak.sheet .ct-progress { height: 4px; border-radius: 2px; background: #0a0b0d; overflow: hidden; }
-.vedmak.sheet .ct-progress .fill { display: block; height: 100%; background: linear-gradient(90deg, #5d82b8, #9ec0f2); }
-.vedmak.sheet .ct-trigger { margin: 0; font-size: 11.5px; color: #d8c8a2; line-height: 1.35; }
-.vedmak.sheet .ct-desc { margin: 0; font-size: 11.5px; color: #b7afa2; line-height: 1.38; }
-.vedmak.sheet .ct-empty { padding: 18px 14px; text-align: center; border: 1px dashed rgba(255, 240, 215, .14); border-radius: 3px; }
+.vedmak.sheet .ct-tools a { color: #8c867b; font-size: 11.5px; cursor: var(--cursor-pointer, pointer); }
+.vedmak.sheet .ct-tools a:hover { color: var(--vd-silver, #f1ece0); }
+.vedmak.sheet .ct-act {
+  height: 24px; padding: 0 9px; border-radius: 2px; font-size: 11px; font-weight: 600;
+  cursor: var(--cursor-pointer, pointer);
+  color: var(--vd-silver, #f1ece0); text-shadow: 0 1px 0 rgba(0, 0, 0, .85);
+  background-color: #25262b;
+  background-image: var(--vd-grain), linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28));
+  background-size: 160px 160px, 100% 100%; background-blend-mode: overlay, normal;
+  border: 1px solid var(--vd-edge); box-shadow: var(--vd-lift-sm);
+}
+.vedmak.sheet .ct-act.react { color: #ead29b; }
+.vedmak.sheet .ct-act.train { color: #c7d7ec; }
+.vedmak.sheet .ct-act:hover { background-color: #2f3137; color: #fff; }
+.vedmak.sheet .ct-act:active { box-shadow: var(--vd-sink-sm); background-image: var(--vd-grain); }
+.vedmak.sheet .ct-progress {
+  height: 4px; border-radius: 1px; background: #08090a; border: 1px solid #040405;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .9); overflow: hidden;
+}
+.vedmak.sheet .ct-progress .fill { display: block; height: 100%; background: linear-gradient(90deg, #627896, #9ab0cc); }
+.vedmak.sheet .ct-trigger {
+  margin: 0; padding: 4px 8px; border-radius: 2px;
+  background: rgba(8, 9, 11, .55); border-left: 2px solid rgba(201, 163, 82, .35);
+  font-size: 11.5px; color: #c4bdb0; line-height: 1.38;
+}
+.vedmak.sheet .ct-trigger b { font-weight: 600; color: #e2dbd0; }
+.vedmak.sheet .ct-desc { margin: 0; font-size: 11.8px; color: #b5afa2; line-height: 1.42; }
+.vedmak.sheet .ct-empty {
+  padding: 18px 14px; text-align: center; border-radius: 2px;
+  background: var(--vd-well, #0c0d0f); border: 1px solid #040405; box-shadow: var(--vd-sink);
+}
 
 /* Метки ношения и кнопки снятия наручей/поножей/забрала на вкладке «Снаряжение» */
 .vedmak.sheet .chip.ct-carry { color: #c5bdb0; border-color: rgba(255, 240, 215, .14); }
-.vedmak.sheet .chip.ct-handful { color: #e2c583; border-color: rgba(201, 163, 82, .35); }
-.vedmak.sheet .chip.ct-set-chip { color: #a7ca82; border-color: rgba(128, 166, 98, .42); }
-.vedmak.sheet a.chip.ct-toggle-chip { cursor: pointer; color: #cfc7b8; border-color: rgba(255, 240, 215, .2); transition: border-color .15s, background .15s; }
-.vedmak.sheet a.chip.ct-toggle-chip:hover { border-color: rgba(201, 163, 82, .55); color: #f2e8d6; }
-.vedmak.sheet a.chip.ct-toggle-chip.on { background: rgba(184, 67, 44, .22); border-color: rgba(214, 96, 68, .65); color: #f5c3b6; }
+.vedmak.sheet .chip.ct-handful { color: #d8c290; border-color: rgba(201, 163, 82, .3); }
+.vedmak.sheet .chip.ct-set-chip { color: #d4c6a5; border-color: rgba(201, 163, 82, .3); }
+.vedmak.sheet a.chip.ct-toggle-chip { cursor: var(--cursor-pointer, pointer); color: #cfc7b8; border-color: rgba(255, 240, 215, .2); transition: border-color .15s, background .15s; }
+.vedmak.sheet a.chip.ct-toggle-chip:hover { border-color: rgba(201, 163, 82, .5); color: #f2e8d6; }
+.vedmak.sheet a.chip.ct-toggle-chip.on { background: rgba(184, 67, 44, .22); border-color: rgba(214, 96, 68, .55); color: #f5c3b6; }
 
-/* Диалоги реакций, несчастного случая и окно настройки модулей */
+/* Диалоги реакций и несчастного случая (стили окна настройки модулей — в settings.css) */
 .vedmak-dialog .ct-react-grid { display: flex; flex-direction: column; gap: 6px; }
-.vedmak-dialog .ct-react-opt { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 3px; cursor: pointer;
+.vedmak-dialog .ct-react-opt { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 2px; cursor: var(--cursor-pointer, pointer);
   background: #14161a; border: 1px solid rgba(255, 240, 215, .12); }
-.vedmak-dialog .ct-react-opt:has(input:checked) { border-color: rgba(201, 163, 82, .7); background: linear-gradient(90deg, rgba(201, 163, 82, .14), rgba(20, 22, 26, .9)); }
+.vedmak-dialog .ct-react-opt:has(input:checked) { border-color: rgba(201, 163, 82, .65); background: linear-gradient(90deg, rgba(201, 163, 82, .12), rgba(20, 22, 26, .9)); }
 .vedmak-dialog .ct-react-opt input { flex: none; margin: 0; accent-color: #c9a352; }
 .vedmak-dialog .ct-react-opt span { display: flex; flex-direction: column; gap: 1px; }
 .vedmak-dialog .ct-react-opt b { font-size: 12.5px; color: #efe7d8; }
 .vedmak-dialog .ct-react-opt small { font-size: 11px; color: #aaa193; }
-.vedmak-dialog .ct-check-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; padding: 7px 9px; border-radius: 3px;
-  background: rgba(0, 0, 0, .25); border: 1px solid rgba(255, 240, 215, .08); font-size: 12px; color: #d5cdc0; cursor: pointer; }
+.vedmak-dialog .ct-check-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; padding: 7px 9px; border-radius: 2px;
+  background: rgba(0, 0, 0, .25); border: 1px solid rgba(255, 240, 215, .08); font-size: 12px; color: #d5cdc0; cursor: var(--cursor-pointer, pointer); }
 .vedmak-dialog .ct-check-row input { flex: none; margin-top: 2px; accent-color: #c9a352; }
-
-.vedmak-dialog.ct-config .ct-cfg-body { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; }
-.vedmak-dialog.ct-config .ct-cfg-master { padding: 10px 12px; border-radius: 3px; background: linear-gradient(180deg, rgba(201, 163, 82, .14), rgba(0, 0, 0, .3)), #181a1e;
-  border: 1px solid rgba(201, 163, 82, .45); }
-.vedmak-dialog.ct-config .ct-master-toggle { display: flex; align-items: center; justify-content: space-between; flex-direction: row-reverse; gap: 14px; cursor: pointer; }
-.vedmak-dialog.ct-config .ct-master-toggle b { display: block; font-size: 13.5px; color: #f5e6c4; }
-.vedmak-dialog.ct-config .ct-master-toggle small { display: block; margin-top: 3px; font-size: 11.5px; line-height: 1.38; color: #bdb5a7; }
-.vedmak-dialog.ct-config .ct-cfg-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
-.vedmak-dialog.ct-config .ct-select-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.vedmak-dialog.ct-config .ct-select-row label { display: flex; flex-direction: column; gap: 4px; }
-.vedmak-dialog.ct-config .ct-toggle-list { display: flex; flex-direction: column; gap: 6px; }
-.vedmak-dialog.ct-config .ct-toggle-row { display: flex; align-items: center; justify-content: space-between; flex-direction: row-reverse; gap: 12px; padding: 7px 10px; border-radius: 3px; cursor: pointer; background: rgba(0, 0, 0, .2); border: 1px solid rgba(255, 240, 215, .06); }
-.vedmak-dialog.ct-config .ct-toggle-row:hover { background: rgba(255, 240, 215, .05); border-color: rgba(255, 240, 215, .14); }
-.vedmak-dialog.ct-config .ct-toggle-row b { display: block; font-size: 12.5px; color: #eae2d2; }
-.vedmak-dialog.ct-config .ct-toggle-row small { display: block; font-size: 11px; color: #9c9487; line-height: 1.34; margin-top: 2px; }
-.vedmak-dialog.ct-config .ct-cfg-footer { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.vedmak-dialog.ct-config .ct-cfg-footer .grow { flex: 1 1 auto; }
 
 /* Метка «Трансмутация СЛ 18» на карточке отвара (Расширенная алхимия) */
 .vedmak.sheet .craft-tab .alch-transm {

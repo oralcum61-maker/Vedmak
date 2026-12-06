@@ -6,7 +6,7 @@
 /* ─── Часы ─── */
 #vedmak-calendar-clock { position: relative; flex: none; width: 200px; margin-top: 6px; pointer-events: auto; color: #e2ddd0;
   font: 400 13px/1.3 var(--vd-font-body); font-variant-numeric: tabular-nums; }
-.cal-clock-plate { position: relative; display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border-radius: 6px 12px 12px 6px; cursor: pointer;
+.cal-clock-plate { position: relative; display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border-radius: 6px 12px 12px 6px; cursor: var(--cursor-pointer, pointer);
   background: radial-gradient(120% 90% at 40% 0%, rgba(255, 225, 190, .10), transparent 60%), url("../assets/textures/leather.webp") center / 160px, #2b2420;
   background-blend-mode: normal, overlay, normal;
   box-shadow: inset 0 1px 0 rgba(255, 230, 200, .12), inset 0 -2px 3px rgba(0, 0, 0, .55), 0 0 0 1px #070605, 0 6px 14px rgba(0, 0, 0, .6); }
@@ -27,7 +27,7 @@
   background: linear-gradient(90deg, rgba(20, 20, 23, .95), rgba(20, 20, 23, .7)); box-shadow: 0 3px 8px rgba(0, 0, 0, .5); transition: opacity .15s, transform .15s; }
 #vedmak-calendar-clock:hover .cal-clock-ctl, #vedmak-calendar-clock:focus-within .cal-clock-ctl { opacity: 1; transform: none; }
 .cal-clock-ctl button { height: 22px; min-width: 32px; padding: 0 6px; border: 0; border-radius: 3px; background: transparent; color: #bab4a8;
-  font: 500 11px/1 var(--vd-font-body); cursor: pointer; }
+  font: 500 11px/1 var(--vd-font-body); cursor: var(--cursor-pointer, pointer); }
 .cal-clock-ctl button:hover { background: rgba(255, 240, 215, .08); color: #f1ece0; }
 .cal-clock-ctl button.on { color: #f0d68f; }
 @keyframes cal-turn { to { transform: rotate(360deg); } }
@@ -37,7 +37,7 @@
 .cal-sky-sun { fill: #fff1c2; stroke: #f0d68f; stroke-width: .6; }
 .cal-sky-moon .cal-moon-dark { fill: #1b1d24; stroke: #4c4a46; stroke-width: .5; }
 /* Время, которое крутят колесом */
-[data-time-wheel] { cursor: ns-resize; border-radius: 3px; }
+[data-time-wheel] { cursor: var(--cursor-ns-resize, ns-resize); border-radius: 3px; }
 [data-time-wheel] [data-unit] { border-radius: 3px; transition: background-color .12s; }
 .cal-clock-hm[data-time-wheel] [data-unit]:hover { background: rgba(240, 214, 143, .12); }
 .cal-clock-hm.turning { color: #f0d68f; }
@@ -64,7 +64,7 @@
 /* Рейка: утопленная полоса, кнопки поднимаются при наведении и выборе — один вид для всех шагов */
 .cal-rail { display: flex; gap: 2px; height: 30px; padding: 2px; border-radius: 4px; background: rgba(0, 0, 0, .45); box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9)); }
 .cal-app .cal-rail > button { flex: 1 1 0; min-width: 0; height: 100%; margin: 0; padding: 0 4px; border: 0; border-radius: 3px; background: none; box-shadow: none;
-  color: #a8a296; font: 500 12px/1 var(--vd-font-body); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+  color: #a8a296; font: 500 12px/1 var(--vd-font-body); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: var(--cursor-pointer, pointer); }
 .cal-app .cal-rail > button:hover { color: #f1ece0; background: #222429; }
 .cal-app .cal-rail > button.on { color: #f0d68f; background: #2a2c31; box-shadow: var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .13)); }
 .cal-app .cal-rail > button:focus-visible { outline: 2px solid #c9a352; outline-offset: -2px; }
@@ -125,7 +125,7 @@
 .cal-shift .cal-rail > select { flex: 1 1 0; }
 .cal-app .cal-shift .cal-rail > button { flex: 0 0 34px; }
 .cal-flow { display: flex; gap: 6px; }
-.cal-app button.cal-play { flex: none; width: 42px; height: 30px; margin: 0; padding: 0; border: 1px solid #060708; border-radius: 3px; cursor: pointer;
+.cal-app button.cal-play { flex: none; width: 42px; height: 30px; margin: 0; padding: 0; border: 1px solid #060708; border-radius: 3px; cursor: var(--cursor-pointer, pointer);
   color: #fff3ea; font-size: 12px; background-color: #4a4d55; background-image: var(--vd-gloss, linear-gradient(rgba(255, 255, 255, .12), transparent 55%));
   box-shadow: inset 0 1px 0 rgba(255, 235, 220, .3), inset 0 -2px 0 rgba(0, 0, 0, .3), 0 4px 10px -4px rgba(0, 0, 0, .9); }
 .cal-app button.cal-play:hover { filter: brightness(1.15); }
@@ -159,7 +159,7 @@
 .cal-app .cal-cell:nth-child(7n + 6), .cal-app .cal-cell:nth-child(7n) { background: rgba(184, 67, 44, .025); }
 .cal-app .cal-cell.empty { pointer-events: none; background: rgba(0, 0, 0, .28); }
 .cal-app .cal-cell[data-action]:hover { background: rgba(255, 245, 225, .025); }
-.cal-app .cal-cell[data-action] { cursor: pointer; }
+.cal-app .cal-cell[data-action] { cursor: var(--cursor-pointer, pointer); }
 .cal-app .cal-cell:focus-visible { outline: none; }
 .cal-n { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; font: 400 21px/1 var(--vd-font-head); color: #f1ece0;
   text-shadow: 0 1px 0 #000; transition: background-color .12s, color .12s; }
@@ -196,7 +196,7 @@
 .cal-weathers { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; margin-top: 4px; border-radius: 5px; overflow: hidden; background: #08090a;
   box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9)); }
 .cal-app button.cal-wx { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; height: 54px; min-width: 0; margin: 0; padding: 4px 2px;
-  border: 0; border-radius: 0; box-shadow: none; background: #141518; color: #a8a296; font: 500 9.5px/1.1 var(--vd-font-body); cursor: pointer; }
+  border: 0; border-radius: 0; box-shadow: none; background: #141518; color: #a8a296; font: 500 9.5px/1.1 var(--vd-font-body); cursor: var(--cursor-pointer, pointer); }
 .cal-app button.cal-wx i { font-size: 16px; }
 .cal-app button.cal-wx span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-app button.cal-wx:hover { color: #f1ece0; background: #1c1d21; }
@@ -204,7 +204,7 @@
 .cal-app button.cal-wx:focus-visible { outline: 2px solid #c9a352; outline-offset: -2px; }
 .cal-app .cal-wacts > button { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 11.5px; }
 .cal-app .cal-wacts > button i { font-size: 11px; }
-.cal-scene { display: flex; align-items: flex-start; gap: 8px; font-size: 11.5px; line-height: 1.35; color: #bab4a8; cursor: pointer; }
+.cal-scene { display: flex; align-items: flex-start; gap: 8px; font-size: 11.5px; line-height: 1.35; color: #bab4a8; cursor: var(--cursor-pointer, pointer); }
 .cal-scene input { flex: none; margin: 1px 0 0; }
 
 /* Праздники */

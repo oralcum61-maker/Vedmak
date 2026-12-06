@@ -103,6 +103,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
   static open(opts = {}) {
     const app = foundry.applications.instances.get("vedmak-contracts") ?? new ContractBoardApp();
+    const normTab = t => (t === "factions" || t === "wanted" ? t : "contracts");
     const hasOpts = opts && typeof opts === "object" && Object.keys(opts).length > 0;
     if (!hasOpts) {
       app.realmFilter = "";
@@ -112,12 +113,12 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
       if (opts.realmId !== undefined || opts.placeName !== undefined) {
         app.realmFilter = String(opts.realmId ?? "").trim().toLowerCase();
         app.placeFilter = String(opts.placeName ?? "").trim();
-        app.tab = opts.tab || "contracts";
+        app.tab = normTab(opts.tab);
         if (app.realmFilter && factions().some(f => f.id === app.realmFilter)) {
           app.selectedFaction = app.realmFilter;
         }
       }
-      if (opts.tab) app.tab = opts.tab;
+      if (opts.tab) app.tab = normTab(opts.tab);
       if (opts.region) app.wantedRegion = String(opts.region);
       if (opts.contractId) { app.tab = "contracts"; app.selectedContract = opts.contractId; }
       if (opts.factionId) { app.tab = "factions"; app.selectedFaction = opts.factionId; }

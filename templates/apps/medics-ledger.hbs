@@ -1,83 +1,106 @@
 <section class="vd-med">
   <header class="vd-med-head">
-    <div>
-      <h2><i class="fa-solid fa-virus"></i> Журнал медика{{#if actor}}: {{actor.name}}{{/if}}</h2>
-      {{#if hasInfirmary}}<small class="vd-ok-pill">Хирургическая медика активна: +2 к Целительным рукам</small>{{/if}}
+    <span class="vd-med-emblem" aria-hidden="true"><i class="fa-solid fa-kit-medical"></i></span>
+    <div class="vd-med-htitle">
+      <h2>Журнал медика</h2>
+      <div class="vd-med-hsub">
+        {{#if actor}}<span>{{actor.name}}</span><i></i>{{/if}}
+        <span>недугов {{active.length}}</span>
+        {{#if hasInfirmary}}<i></i><span class="vd-med-infirmary" data-tooltip="Хирургическая медика активна: +2 к Целительным рукам">Хирургическая +2</span>{{/if}}
+      </div>
     </div>
+    <nav class="vd-med-tabs" role="tablist">
+      <button type="button" class="vd-cb-tab{{#if isActiveTab}} active{{/if}}" data-action="switchTab" data-tab="active">
+        Активные недуги <span class="vd-cb-cnt">{{active.length}}</span>
+      </button>
+      <button type="button" class="vd-cb-tab{{#if isCatalogTab}} active{{/if}}" data-action="switchTab" data-tab="catalog">
+        Справочник <span class="vd-cb-cnt">21</span>
+      </button>
+    </nav>
   </header>
 
-  <nav class="vd-med-tabs">
-    <button type="button" class="vd-cb-tab{{#if isActiveTab}} active{{/if}}" data-action="switchTab" data-tab="active">
-      Активные недуги <span class="vd-cb-cnt">{{active.length}}</span>
-    </button>
-    <button type="button" class="vd-cb-tab{{#if isCatalogTab}} active{{/if}}" data-action="switchTab" data-tab="catalog">
-      Справочник / Заразить <span class="vd-cb-cnt">21</span>
-    </button>
-  </nav>
+  {{#if isCatalogTab}}
+  <div class="vd-med-filter">
+    <input type="text" name="medSearch" value="{{search}}" placeholder="Поиск по названию, симптомам или лечению…">
+    <select name="medCategory">
+      <option value="">Все категории (21)</option>
+      {{#each categories}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+    </select>
+  </div>
+  {{/if}}
 
   <div class="vd-med-body">
     {{#if isActiveTab}}
       {{#each active}}
-      <article class="vd-med-card" data-effect-id="{{effectId}}">
+      <article class="vd-med-card{{#unless diagnosed}} is-unknown{{/unless}}" data-effect-id="{{effectId}}">
         <div class="vd-med-card-top">
-          <b>{{displayName}}{{#unless diagnosed}} <em>(не диагностировано)</em>{{/unless}}</b>
-          <span class="vd-med-cat">{{categoryLabel}} · лечение {{progress}}</span>
+          <div class="vd-med-card-name">
+            <h3>{{displayName}}</h3>
+            {{#unless diagnosed}}<span class="vd-med-flag">не диагностировано</span>{{/unless}}
+          </div>
+          <span class="vd-med-cat">{{categoryLabel}} · {{progress}}</span>
         </div>
-        <div class="vd-med-meta">
-          <div><b>Симптомы:</b> {{def.symptoms}}</div>
+        <dl class="vd-med-meta">
+          <div class="vd-med-kv"><dt>Симптомы</dt><dd>{{def.symptoms}}</dd></div>
           {{#unless hiddenFromPlayer}}
-          <div><b>Течение:</b> {{def.tickText}}</div>
-          <div><b>Лечение:</b> {{def.cureText}}</div>
+          <div class="vd-med-kv"><dt>Течение</dt><dd>{{def.tickText}}</dd></div>
+          <div class="vd-med-kv"><dt>Лечение</dt><dd>{{def.cureText}}</dd></div>
           {{/unless}}
-        </div>
+        </dl>
         <div class="vd-med-acts">
           {{#unless diagnosed}}
-          <button type="button" class="go-btn blood" data-action="diagnose"><i class="fa-solid fa-stethoscope"></i> Поставить диагноз (СЛ 14)</button>
+          <button type="button" class="go-btn blood" data-action="diagnose"><i class="fa-solid fa-stethoscope"></i> Диагноз СЛ 14</button>
           {{/unless}}
-          {{#if ../gm}}
-            {{#unless diagnosed}}<button type="button" class="go-btn steel" data-action="reveal"><i class="fa-solid fa-eye"></i> Раскрыть диагноз</button>{{/unless}}
-            <button type="button" class="go-btn steel" data-action="tick"><i class="fa-solid fa-clock"></i> Применить тик</button>
-          {{/if}}
           {{#unless hiddenFromPlayer}}
-          <button type="button" class="go-btn blood" data-action="treat"><i class="fa-solid fa-kit-medical"></i> Лечить (СЛ {{def.cureDc}})</button>
+          <button type="button" class="go-btn {{#if diagnosed}}blood{{else}}steel{{/if}}" data-action="treat"><i class="fa-solid fa-kit-medical"></i> Лечить СЛ {{def.cureDc}}</button>
           {{/unless}}
           {{#if ../gm}}
-          <button type="button" class="go-btn steel" data-action="remove"><i class="fa-solid fa-trash"></i> Снять</button>
+            {{#unless diagnosed}}<button type="button" class="go-btn steel" data-action="reveal" data-tooltip="Раскрыть диагноз без броска"><i class="fa-solid fa-eye"></i> Раскрыть</button>{{/unless}}
+            <button type="button" class="go-btn steel" data-action="tick" data-tooltip="Применить периодический эффект болезни"><i class="fa-solid fa-clock"></i> Тик</button>
+            <button type="button" class="go-btn steel vd-med-act-del" data-action="remove" data-tooltip="Снять недуг с персонажа"><i class="fa-solid fa-trash"></i> Снять</button>
           {{/if}}
         </div>
       </article>
       {{else}}
-      <p class="hint">{{#if actor}}У «{{actor.name}}» нет активных болезней и проклятий.{{else}}Выберите персонажа для просмотра недугов.{{/if}}</p>
+      <div class="vd-med-empty">
+        <span class="vd-med-empty-crest" aria-hidden="true"><i class="fa-solid fa-kit-medical"></i></span>
+        <h3>{{#if actor}}Активных недугов нет{{else}}Персонаж не выбран{{/if}}</h3>
+        <p>{{#if actor}}У «{{actor.name}}» нет активных болезней и проклятий.{{else}}Выберите персонажа для просмотра недугов.{{/if}}</p>
+        {{#if gm}}{{#if actor}}
+        <button type="button" class="go-btn steel" data-action="switchTab" data-tab="catalog"><i class="fa-solid fa-book-medical"></i> Открыть справочник</button>
+        {{/if}}{{/if}}
+      </div>
       {{/each}}
     {{/if}}
 
     {{#if isCatalogTab}}
-      <div class="vd-med-filter">
-        <input type="text" name="medSearch" value="{{search}}" placeholder="Поиск по названию, симптомам или лечению…" style="flex:1">
-        <select name="medCategory">
-          <option value="">Все категории (21)</option>
-          {{#each categories}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-        </select>
-      </div>
       {{#each catalog}}
       <article class="vd-med-card" data-disease-key="{{key}}">
         <div class="vd-med-card-top">
-          <b>{{name}}</b>
+          <div class="vd-med-card-name">
+            <h3>{{name}}</h3>
+          </div>
           <span class="vd-med-cat">{{categoryLabel}} · {{vectorLabel}}</span>
         </div>
-        <div class="vd-med-meta">
-          <div><b>Сопротивление:</b> {{resistLabel}} · <b>Лечение:</b> {{cureLabel}}{{#if (gt cureTarget 1)}} ({{cureTarget}} усп.{{#if cureConsecutive}} подряд{{/if}}){{/if}}</div>
-          <div><b>Симптомы:</b> {{symptoms}}</div>
-          <div><b>Механика:</b> {{tickText}}</div>
-          <div><b>Схема лечения:</b> {{cureText}}</div>
-        </div>
+        <dl class="vd-med-meta">
+          <div class="vd-med-kv"><dt>Сопротивление</dt><dd>{{resistLabel}}{{#if (gt cureTarget 1)}} · {{cureTarget}} усп.{{#if cureConsecutive}} подряд{{/if}}{{/if}}</dd></div>
+          <div class="vd-med-kv"><dt>Симптомы</dt><dd>{{symptoms}}</dd></div>
+          <div class="vd-med-kv"><dt>Течение</dt><dd>{{tickText}}</dd></div>
+          <div class="vd-med-kv"><dt>Лечение</dt><dd>{{cureText}}</dd></div>
+        </dl>
         {{#if ../gm}}{{#if ../actor}}
         <div class="vd-med-acts">
-          <button type="button" class="go-btn blood" data-action="infectSave"><i class="fa-solid fa-dice-d20"></i> Проверка заражения ({{resistLabel}})</button>
-          <button type="button" class="go-btn steel" data-action="infectDirect"><i class="fa-solid fa-syringe"></i> Наложить без броска</button>
+          <button type="button" class="go-btn blood" data-action="infectSave"><i class="fa-solid fa-dice-d20"></i> Заразить ({{resistLabel}})</button>
+          <button type="button" class="go-btn steel" data-action="infectDirect"><i class="fa-solid fa-syringe"></i> Без броска</button>
         </div>
         {{/if}}{{/if}}
       </article>
+      {{else}}
+      <div class="vd-med-empty">
+        <span class="vd-med-empty-crest" aria-hidden="true"><i class="fa-solid fa-magnifying-glass"></i></span>
+        <h3>Ничего не найдено</h3>
+        <p>Измените поисковый запрос или выберите другую категорию.</p>
+      </div>
       {{/each}}
     {{/if}}
   </div>

@@ -11,7 +11,6 @@
     {{#if gm}}{{#unless empty}}<button type="button" class="rs-go rc-go" data-action="weekAll" data-tooltip="Прошла неделя во всех поселениях совета по очереди">Неделя для всех</button>{{/unless}}{{/if}}
   </header>
   <div class="rc-list">
-    {{#unless empty}}<p class="rc-hint">Поселения королевства: хозяйство, стройки, войско и что случится в конце месяца.</p>{{/unless}}
     {{#each towns}}
     <section class="rc-town{{#if siege}} siege{{/if}}" data-uuid="{{uuid}}">
       <header class="rc-town-h">

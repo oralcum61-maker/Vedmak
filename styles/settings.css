@@ -1,57 +1,68 @@
-/* ============================== Окно настроек Foundry (#settings-config) — «Гравюра» ==============================
-   Воронёная сталь, тёплое серебро и сдержанная киноварь/латунь для активных состояний.
+/* ============================== Окно настроек Foundry (#settings-config) и настройка «Боевых приёмов» — «Гравюра» ==============================
+   Воронёная сталь, выделанная кожа, утопленные колодцы, сдержанная латунь и киноварь для главных действий.
    Сохраняет полную совместимость со встроенным поиском, модулями и кнопками Foundry v14. */
 
 /* Кнопка быстрого входа в боковой панели «Настройки» */
 #settings section.settings button.vd-open-sys-settings {
   display: flex; align-items: center; justify-content: center; gap: 7px;
+  cursor: var(--cursor-pointer, pointer);
   font-family: var(--vd-font-body, sans-serif); font-weight: 600; letter-spacing: .02em;
-  color: #f4efe4; text-shadow: 0 1px 0 #000;
-  border: 1px solid #6b5226; border-radius: 3px;
-  background: linear-gradient(180deg, rgba(201, 163, 82, .22), rgba(184, 67, 44, .18) 55%, rgba(0, 0, 0, .35)), #1e1d1c;
-  box-shadow: inset 0 1px 0 rgba(255, 236, 196, .24), 0 2px 6px rgba(0, 0, 0, .45);
-  transition: border-color .15s ease, filter .15s ease;
+  color: var(--vd-silver, #f1ece0); text-shadow: 0 1px 0 #000;
+  border: 1px solid var(--vd-edge, #060708); border-radius: 2px;
+  background-color: #25262b;
+  background-image: var(--vd-grain), linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28));
+  background-size: 160px 160px, 100% 100%; background-blend-mode: overlay, normal;
+  box-shadow: var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .13), 0 3px 8px -3px rgba(0, 0, 0, .85)), inset 2px 0 0 rgba(201, 163, 82, .62);
+  transition: background-color .14s ease, color .14s ease;
 }
 #settings section.settings button.vd-open-sys-settings:hover {
-  border-color: #c9a352; filter: brightness(1.12);
+  background-color: #2e3036; color: #fff;
 }
-#settings section.settings button.vd-open-sys-settings i { color: #e2be73; }
+#settings section.settings button.vd-open-sys-settings i { color: var(--vd-brass, #c9a352); }
 
 /* Каркас окна настроек */
 #settings-config.vd-settings {
-  --vd-set-bg: #131418;
-  --vd-set-side: #0e0f12;
-  --vd-set-card: #1a1c21;
-  --vd-set-card-hi: #212329;
-  --vd-set-border: #2b2d34;
-  --vd-set-border-hi: #444752;
-  --vd-set-ink: #ebe5d8;
-  --vd-set-muted: #9f998c;
-  --vd-set-brass: #d4b068;
-  --vd-set-blood: #b8432c;
+  --vd-set-bg: var(--vd-bg, #17181b);
+  --vd-set-side: #101114;
+  --vd-set-card: var(--vd-plate, #1f2024);
+  --vd-set-card-hi: #25272d;
+  --vd-set-border: var(--vd-edge, #060708);
+  --vd-set-border-hi: #3c3f49;
+  --vd-set-ink: var(--vd-text, #e2ddd0);
+  --vd-set-muted: var(--vd-ash, #a8a296);
+  --vd-set-brass: var(--vd-brass, #c9a352);
+  --vd-set-blood: var(--vd-blood, #b8432c);
   font-family: var(--vd-font-body);
   font-variant-numeric: tabular-nums;
   border: 1px solid #050607;
   box-shadow: 0 0 0 1px rgba(255, 240, 215, .07), 0 20px 56px rgba(0, 0, 0, .82);
 }
 #settings-config.vd-settings .window-header {
-  background: linear-gradient(180deg, #1b1d22, #101114);
-  border-bottom: 1px solid #060708;
+  background-color: #131417;
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .06), rgba(0, 0, 0, .25)), var(--vd-s-header);
+  background-size: 100% 100%, 512px 512px;
+  border-bottom: 1px solid var(--vd-edge, #060708);
   box-shadow: inset 0 1px 0 rgba(255, 242, 218, .08);
   padding-inline: 14px;
 }
 #settings-config.vd-settings .window-title {
-  font-family: var(--vd-font-head); font-size: 17px; letter-spacing: .05em; color: #f3eee2; text-shadow: 0 1px 0 #000;
+  font-family: var(--vd-font-head); font-weight: 400; font-size: 17px; letter-spacing: .05em;
+  color: var(--vd-silver, #f1ece0); text-shadow: var(--vd-engrave, 0 1px 0 #000);
 }
 #settings-config.vd-settings .window-content {
-  padding: 0; gap: 0; background: var(--vd-set-bg); color: var(--vd-set-ink); overflow: hidden;
+  padding: 0; gap: 0; overflow: hidden; color: var(--vd-set-ink);
+  background-color: var(--vd-set-bg);
+  background-image: radial-gradient(130% 100% at 50% 0%, rgba(255, 240, 215, .035), transparent 50%, rgba(0, 0, 0, .34)), var(--vd-s-window);
+  background-size: 100% 100%, 512px 512px;
 }
 
 /* ---------------- Левая боковая панель ---------------- */
 #settings-config.vd-settings aside {
   flex: 0 0 264px; display: flex; flex-direction: column; margin: 0; padding: 12px 10px 10px;
-  background: var(--vd-set-side);
-  border-right: 1px solid #060708;
+  background-color: var(--vd-set-side);
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .03), rgba(0, 0, 0, .24)), var(--vd-s-header);
+  background-size: 100% 100%, 512px 512px;
+  border-right: 1px solid var(--vd-edge, #060708);
   box-shadow: inset -1px 0 0 rgba(255, 240, 215, .04);
 }
 #settings-config.vd-settings aside search {
@@ -64,19 +75,20 @@
 #settings-config.vd-settings aside search input[type="search"] {
   width: 100%; height: 32px; padding: 0 28px 0 30px; box-sizing: border-box;
   font-family: var(--vd-font-body); font-size: 12.5px; color: var(--vd-set-ink);
-  background: #08090b; border: 1px solid #2b2d34; border-radius: 3px;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .85);
+  background: var(--vd-well, #0c0d0f); border: 1px solid #040405; border-radius: 2px;
+  box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9));
 }
 #settings-config.vd-settings aside search input[type="search"]::placeholder {
   font-family: var(--vd-font-body); font-weight: 400; color: #757067; top: 0;
 }
 #settings-config.vd-settings aside search input[type="search"]:focus {
-  outline: none; border-color: rgba(212, 176, 104, .58); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .85), 0 0 0 1px rgba(212, 176, 104, .18);
+  outline: none; border-color: #6f6b62;
+  box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9)), 0 0 0 1px rgba(241, 236, 224, .14);
 }
 #settings-config.vd-settings aside search .vd-search-clear {
   position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
   width: 22px; height: 22px; padding: 0; display: grid; place-items: center;
-  border-radius: 2px; color: #9c9589; font-size: 11px;
+  border-radius: 2px; color: #9c9589; font-size: 11px; cursor: var(--cursor-pointer, pointer);
 }
 #settings-config.vd-settings aside search .vd-search-clear:hover { color: #f3eee2; background: rgba(255, 255, 255, .08); }
 
@@ -85,9 +97,9 @@
   scrollbar-width: thin; scrollbar-color: #3f424a transparent;
 }
 #settings-config.vd-settings aside nav.tabs > button {
-  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 3px;
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 2px;
   border: 1px solid transparent; color: #c7c1b4; font-size: 12.5px; font-weight: 500;
-  text-align: left; justify-content: flex-start;
+  text-align: left; justify-content: flex-start; cursor: var(--cursor-pointer, pointer);
   transition: background-color .12s ease, border-color .12s ease, color .12s ease;
 }
 #settings-config.vd-settings aside nav.tabs > button > span:first-of-type {
@@ -98,14 +110,16 @@
 }
 #settings-config.vd-settings aside nav.tabs > button.vd-cat-system .vd-tab-ico { color: var(--vd-set-brass); }
 #settings-config.vd-settings aside nav.tabs > button .count {
-  flex: none; font-size: 10.5px; color: #827c71; letter-spacing: .02em;
+  flex: none; font-size: 10.5px; color: #7e786d; letter-spacing: .02em;
 }
 #settings-config.vd-settings aside nav.tabs > button:hover {
-  background: rgba(255, 245, 225, .05); color: #f3eee2;
+  background: rgba(255, 245, 225, .045); color: #f3eee2;
 }
 #settings-config.vd-settings aside nav.tabs > button.active {
-  background: linear-gradient(90deg, rgba(212, 176, 104, .14), rgba(32, 34, 40, .88) 42%, #1a1c21);
-  border-color: #3a3d46; color: #f6f1e6;
+  background-color: var(--vd-plate, #1f2024);
+  background-image: linear-gradient(90deg, rgba(201, 163, 82, .1), transparent 40%), var(--vd-s-plate);
+  background-size: 100% 100%, 512px 512px;
+  border-color: var(--vd-edge, #060708); color: var(--vd-silver, #f1ece0);
   box-shadow: inset 2px 0 0 var(--vd-set-brass), inset 0 1px 0 rgba(255, 245, 225, .07);
 }
 #settings-config.vd-settings aside nav.tabs > button.active .vd-tab-ico { color: var(--vd-set-brass); }
@@ -117,24 +131,30 @@
   font-size: 10px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #7b756a;
 }
 #settings-config.vd-settings aside .vd-nav-sep::after {
-  content: ""; flex: 1 1 0; height: 1px; background: linear-gradient(90deg, #2b2d34, transparent);
+  content: ""; flex: 1 1 0; height: 0; border-top: 1px solid #050607; border-bottom: 1px solid rgba(255, 240, 215, .05);
 }
 
 #settings-config.vd-settings aside > footer.form-footer {
-  margin-top: auto; padding: 10px 2px 2px; border-top: 1px solid #22242a;
+  margin-top: auto; padding: 10px 2px 2px; border-top: 1px solid #060708;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 215, .05);
 }
 #settings-config.vd-settings aside button.reset-defaults {
-  width: 100%; height: 32px; font-size: 12px; font-weight: 500; color: #c7c1b4;
-  background: #17191d; border: 1px solid #2e3038; border-radius: 3px;
-  transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+  width: 100%; height: 32px; font-size: 12px; font-weight: 500; color: #cfc9bc;
+  cursor: var(--cursor-pointer, pointer);
+  background-color: #222429;
+  background-image: var(--vd-grain), linear-gradient(180deg, rgba(255, 245, 225, .08), rgba(0, 0, 0, .28));
+  background-size: 160px 160px, 100% 100%; background-blend-mode: overlay, normal;
+  border: 1px solid var(--vd-edge, #060708); border-radius: 2px;
+  box-shadow: var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .1));
+  transition: background-color .12s ease, color .12s ease;
 }
 #settings-config.vd-settings aside button.reset-defaults:hover {
-  background: #23252c; border-color: #5a473a; color: #f3eee2;
+  background-color: #2b2d33; color: var(--vd-silver, #f1ece0);
 }
 
 /* ---------------- Правая основная область ---------------- */
 #settings-config.vd-settings .main {
-  flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; background: var(--vd-set-bg);
+  flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; background: transparent;
 }
 #settings-config.vd-settings .main .categories {
   flex: 1 1 0; min-height: 0; overflow: hidden;
@@ -147,66 +167,76 @@
   padding-top: 0;
 }
 
-/* Шапка вкладки системы */
+/* Шапка вкладки системы — шлифованная сталь и тонкая латунная нить */
 #settings-config.vd-settings .vd-set-hero {
   display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
   margin: 0 -20px; padding: 14px 20px 12px;
-  background: linear-gradient(180deg, #1b1d23, #15161b);
-  border-bottom: 1px solid #060708;
-  box-shadow: inset 0 1px 0 rgba(255, 242, 218, .05);
+  background-color: #131417;
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .06), rgba(0, 0, 0, .26)), var(--vd-s-header);
+  background-size: 100% 100%, 512px 512px;
+  border-bottom: 1px solid var(--vd-edge, #060708);
+  box-shadow: inset 0 1px 0 rgba(255, 242, 218, .06), inset 0 -1px 0 rgba(201, 163, 82, .22);
 }
 #settings-config.vd-settings .vd-set-hero-ident { display: flex; align-items: center; gap: 11px; min-width: 0; }
 #settings-config.vd-settings .vd-set-crest {
-  flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 3px;
-  background: linear-gradient(180deg, #272930, #141519); border: 1px solid #484237;
-  box-shadow: inset 0 1px 0 rgba(255, 238, 200, .16), 0 2px 6px rgba(0, 0, 0, .55);
-  color: var(--vd-set-brass); font-size: 16px;
+  flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 2px;
+  background: var(--vd-well, #0c0d0f); border: 1px solid #040405;
+  box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9)), inset 0 0 0 1px rgba(201, 163, 82, .16);
+  color: var(--vd-set-brass); font-size: 15px;
 }
 #settings-config.vd-settings .vd-set-hero-title { display: flex; align-items: baseline; gap: 8px; }
 #settings-config.vd-settings .vd-set-hero-title h2 {
-  margin: 0; border: 0; padding: 0; font-family: var(--vd-font-head); font-size: 20px; font-weight: 400;
-  line-height: 1.1; color: #f5f0e5; letter-spacing: .03em; text-shadow: 0 1px 0 #000;
+  margin: 0; border: 0; padding: 0; font-family: var(--vd-font-head); font-size: 21px; font-weight: 400;
+  line-height: 1.1; color: var(--vd-silver, #f1ece0); letter-spacing: .04em; text-shadow: var(--vd-engrave, 0 1px 0 #000);
 }
 #settings-config.vd-settings .vd-set-ver {
-  padding: 1px 6px; border-radius: 2px; font-size: 10.5px; font-weight: 600; letter-spacing: .04em;
-  color: var(--vd-set-brass); background: rgba(212, 176, 104, .1); border: 1px solid rgba(212, 176, 104, .28);
+  padding: 1px 6px; border-radius: 2px; font-size: 10.5px; font-weight: 500; letter-spacing: .04em;
+  color: #cfc6b2; background: rgba(12, 13, 15, .7); border: 1px solid rgba(255, 240, 215, .1);
 }
 #settings-config.vd-settings .vd-set-meta { display: block; margin-top: 2px; font-size: 11.5px; color: var(--vd-set-muted); }
 
-/* Фильтр области Мир / Клиент */
+/* Фильтр области Мир / Клиент — утопленный колодец */
 #settings-config.vd-settings .vd-scope-filter {
-  display: inline-flex; padding: 2px; border-radius: 3px;
-  background: #0b0c0e; border: 1px solid #282a31; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .85);
+  display: inline-flex; padding: 2px; border-radius: 2px;
+  background: var(--vd-well, #0c0d0f); border: 1px solid #040405;
+  box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9));
 }
 #settings-config.vd-settings .vd-scope-filter button {
-  padding: 4px 11px; border-radius: 2px; font-size: 11.5px; font-weight: 500; color: #9f998c;
+  padding: 4px 11px; border-radius: 1px; font-size: 11.5px; font-weight: 500; color: #9c9589;
+  cursor: var(--cursor-pointer, pointer);
   transition: background-color .12s ease, color .12s ease;
 }
 #settings-config.vd-settings .vd-scope-filter button:hover { color: #ebe5d8; }
 #settings-config.vd-settings .vd-scope-filter button.active {
-  background: #272931; color: #f5f0e5; box-shadow: inset 0 1px 0 rgba(255, 245, 225, .1);
+  background: #282a30; color: var(--vd-silver, #f1ece0);
+  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .12), 0 1px 2px rgba(0, 0, 0, .6);
 }
 
-/* Липкая панель быстрого перехода по разделам (в одну аккуратную строку) */
+/* Липкая панель быстрого перехода по разделам */
 #settings-config.vd-settings .vd-set-jump {
   position: sticky; top: 0; z-index: 6;
-  display: flex; flex-wrap: wrap; gap: 4px;
-  margin: 0 -20px 14px; padding: 8px 20px;
-  background: rgba(19, 20, 24, .97);
-  border-bottom: 1px solid #24262d;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, .35);
+  display: flex; flex-wrap: wrap; gap: 3px;
+  margin: 0 -20px 16px; padding: 7px 16px;
+  background-color: #141519;
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .03), rgba(0, 0, 0, .24)), var(--vd-s-header);
+  background-size: 100% 100%, 512px 512px;
+  border-bottom: 1px solid var(--vd-edge, #060708);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 215, .04), 0 4px 12px rgba(0, 0, 0, .4);
 }
 #settings-config.vd-settings .vd-set-jump[hidden] { display: none; }
 #settings-config.vd-settings .vd-jump-btn {
-  display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px; border-radius: 3px;
-  font-size: 10.8px; font-weight: 500; color: #b7b1a4; white-space: nowrap;
-  background: #1a1c21; border: 1px solid #2b2d34;
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px; border-radius: 2px;
+  font-size: 10.5px; font-weight: 500; color: #b7b1a4; white-space: nowrap;
+  cursor: var(--cursor-pointer, pointer);
+  background: #1d1e23; border: 1px solid #08090b;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .07);
   transition: background-color .12s ease, border-color .12s ease, color .12s ease;
 }
-#settings-config.vd-settings .vd-jump-btn i { font-size: 10.5px; color: #8c867a; }
-#settings-config.vd-settings .vd-jump-btn:hover { background: #23252c; border-color: #464954; color: #f3eee2; }
+#settings-config.vd-settings .vd-jump-btn i { font-size: 10px; color: #8c867a; }
+#settings-config.vd-settings .vd-jump-btn:hover { background: #26282f; color: var(--vd-silver, #f1ece0); }
 #settings-config.vd-settings .vd-jump-btn.active {
-  background: #26221c; border-color: #7d6435; color: #f4e6c6;
+  background: #272521; border-color: #5b4b2a; color: #f1e6cc;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 210, .12);
 }
 #settings-config.vd-settings .vd-jump-btn.active i { color: var(--vd-set-brass); }
 
@@ -217,23 +247,24 @@
   display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
 }
 #settings-config.vd-settings .vd-set-group-ico {
-  flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 3px;
-  background: #1b1d22; border: 1px solid #30323a; color: var(--vd-set-brass); font-size: 12px;
+  flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 2px;
+  background: var(--vd-well, #0c0d0f); border: 1px solid #040405;
+  box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9));
+  color: var(--vd-set-brass); font-size: 11.5px;
 }
 #settings-config.vd-settings .vd-set-group-titles { min-width: 0; }
 #settings-config.vd-settings .vd-set-group-titles h3 {
-  margin: 0; border: 0; padding: 0; font-family: var(--vd-font-head); font-size: 16.5px; font-weight: 400;
-  line-height: 1.15; color: #f3eee2; letter-spacing: .03em;
+  margin: 0; border: 0; padding: 0; font-family: var(--vd-font-head); font-size: 17px; font-weight: 400;
+  line-height: 1.15; color: var(--vd-silver, #f1ece0); letter-spacing: .04em; text-shadow: var(--vd-engrave, 0 1px 0 #000);
 }
 #settings-config.vd-settings .vd-set-group-titles p {
-  margin: 1px 0 0; font-size: 11px; line-height: 1.3; color: #8d877b;
+  margin: 1px 0 0; font-size: 11px; line-height: 1.3; color: #8c867b;
 }
 #settings-config.vd-settings .vd-set-group-rule {
-  flex: 1 1 24px; height: 1px; background: linear-gradient(90deg, #32343d, rgba(50, 52, 61, .1));
+  flex: 1 1 24px; height: 0; border-top: 1px solid #050607; border-bottom: 1px solid rgba(255, 240, 215, .06);
 }
 #settings-config.vd-settings .vd-set-group-count {
-  flex: none; font-size: 11px; color: #8c867a; padding: 1px 7px; border-radius: 2px;
-  background: #111216; border: 1px solid #26282f;
+  flex: none; font-size: 11px; color: #757067; padding: 0; background: none; border: 0;
 }
 
 /* Список строк настроек */
@@ -248,43 +279,46 @@
 #settings-config.vd-settings .main .vd-set-list.is-grid2 > .form-group.vd-set-row > .form-fields { order: 3; width: 100%; min-width: 0; }
 #settings-config.vd-settings .main .vd-set-list.is-grid2 > .form-group.vd-set-row > .form-fields > button { width: 100%; }
 
-/* Флагманская парная карточка «Боевых приёмов» */
+/* Составные карточки хоумрулов — единая стальная пластина без кричащих плашек */
 #settings-config.vd-settings .vd-set-spotlight {
-  display: flex; flex-direction: column; gap: 0; overflow: hidden; border-radius: 4px;
-  border: 1px solid #3c3a35;
-  background: linear-gradient(180deg, rgba(212, 176, 104, .06), rgba(0, 0, 0, .14)), #1b1d22;
-  box-shadow: inset 0 1px 0 rgba(255, 240, 210, .07), 0 3px 10px rgba(0, 0, 0, .38);
-  margin-bottom: 4px;
-  transition: border-color .18s ease, background-color .18s ease;
+  display: flex; flex-direction: column; gap: 0; overflow: hidden; border-radius: 2px;
+  background-color: var(--vd-set-card);
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .045), rgba(255, 245, 225, 0) 35%, rgba(0, 0, 0, .22)), var(--vd-s-plate);
+  background-size: 100% 100%, 512px 512px;
+  border: 1px solid var(--vd-edge, #060708);
+  box-shadow: var(--vd-lift, 0 2px 6px rgba(0, 0, 0, .55));
+  margin-bottom: 2px;
+  transition: box-shadow .16s ease, border-color .16s ease;
 }
 #settings-config.vd-settings .vd-set-spotlight[hidden] { display: none; }
 #settings-config.vd-settings .vd-set-spotlight.is-active {
-  border-color: #8f5c3a;
-  background: linear-gradient(180deg, rgba(184, 67, 44, .14), rgba(212, 176, 104, .05) 55%, rgba(0, 0, 0, .18)), #1e1b1c;
-  box-shadow: inset 0 1px 0 rgba(255, 226, 185, .14), inset 3px 0 0 var(--vd-set-blood), 0 4px 14px rgba(0, 0, 0, .48);
-}
-#settings-config.vd-settings .vd-spot-bar {
-  display: flex; align-items: center; justify-content: space-between; padding: 6px 13px;
-  background: rgba(8, 9, 11, .52); border-bottom: 1px solid rgba(255, 240, 215, .06);
+  box-shadow: var(--vd-lift, 0 2px 6px rgba(0, 0, 0, .55)), inset 2px 0 0 rgba(201, 163, 82, .72);
 }
 #settings-config.vd-settings .vd-spot-state {
-  font-size: 10.5px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: #a7a093;
+  display: inline-flex; align-items: center; gap: 4px; height: 17px; padding: 0 6px; border-radius: 2px;
+  font-size: 10px; font-weight: 500; letter-spacing: .02em; text-transform: none;
+  color: #d6be86; background: rgba(201, 163, 82, .08); border: 1px solid rgba(201, 163, 82, .24);
 }
-#settings-config.vd-settings .vd-set-spotlight.is-active .vd-spot-state { color: #f0c27d; }
-#settings-config.vd-settings .vd-set-spotlight > .form-group {
-  border: 0; border-radius: 0; background: transparent; box-shadow: none; margin: 0;
+#settings-config.vd-settings .vd-spot-state[hidden] { display: none; }
+#settings-config.vd-settings .vd-spot-state.is-warn {
+  color: #e4a393; background: rgba(184, 67, 44, .12); border-color: rgba(184, 67, 44, .34);
+}
+#settings-config.vd-settings .vd-set-spotlight > .form-group.vd-set-row {
+  border: 0; border-radius: 0; background: transparent; background-image: none; box-shadow: none; margin: 0;
+}
+#settings-config.vd-settings .vd-set-spotlight > .form-group.vd-set-row:hover {
+  background: rgba(255, 245, 225, .025);
 }
 #settings-config.vd-settings .vd-set-spotlight > .form-group.is-spot-sub {
-  padding-top: 8px; padding-bottom: 10px;
-  border-top: 1px solid rgba(255, 240, 215, .06);
-  background: rgba(8, 9, 11, .28);
+  padding-top: 8px; padding-bottom: 9px;
+  border-top: 1px solid rgba(255, 240, 215, .05);
+  background: rgba(8, 9, 11, .32);
 }
 #settings-config.vd-settings .vd-set-spotlight > .form-group.is-spot-sub > label {
   font-size: 12.5px; color: #cfc9bc;
 }
 #settings-config.vd-settings .vd-set-spotlight.is-sub-muted > .form-group.is-spot-sub {
-  opacity: .56;
-  transition: opacity .15s ease;
+  opacity: .56; transition: opacity .15s ease;
 }
 #settings-config.vd-settings .vd-set-spotlight.is-sub-muted > .form-group.is-spot-sub:hover {
   opacity: .88;
@@ -293,15 +327,15 @@
   display: none !important;
 }
 #settings-config.vd-settings .vd-spot-pe-toggle {
-  display: flex; align-items: center; gap: 7px; width: 100%; padding: 7px 13px;
-  font-family: var(--vd-font-body); font-size: 11.2px; color: #9c9589; text-align: left;
-  background: rgba(8, 9, 11, .34); border-top: 1px solid rgba(255, 240, 215, .06);
+  display: flex; align-items: center; gap: 7px; width: 100%; padding: 6px 13px;
+  font-family: var(--vd-font-body); font-size: 11px; color: #948e82; text-align: left;
+  background: rgba(8, 9, 11, .34); border-top: 1px solid rgba(255, 240, 215, .05);
   cursor: var(--cursor-pointer, pointer); transition: background-color .14s ease, color .14s ease;
 }
 #settings-config.vd-settings .vd-spot-pe-toggle[hidden] { display: none; }
-#settings-config.vd-settings .vd-spot-pe-toggle:hover { background: rgba(212, 176, 104, .08); color: #e2dac9; }
+#settings-config.vd-settings .vd-spot-pe-toggle:hover { background: rgba(255, 245, 225, .04); color: #ddd6c6; }
 #settings-config.vd-settings .vd-spot-pe-toggle i {
-  font-size: 10px; color: var(--vd-set-brass); transition: transform .15s ease;
+  font-size: 9.5px; color: var(--vd-set-brass); transition: transform .15s ease;
 }
 #settings-config.vd-settings .vd-spot-pe-toggle.is-open i { transform: rotate(90deg); }
 
@@ -309,32 +343,34 @@
 #settings-config.vd-settings .main .form-group.vd-set-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label field" "hint field";
   column-gap: 16px; row-gap: 4px; align-items: center;
-  margin: 0; padding: 10px 13px; border-radius: 3px;
-  background: var(--vd-set-card); border: 1px solid var(--vd-set-border);
-  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .035);
-  transition: border-color .14s ease, background-color .14s ease;
+  margin: 0; padding: 10px 13px; border-radius: 2px;
+  background-color: var(--vd-set-card);
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .04), rgba(0, 0, 0, .2)), var(--vd-s-plate);
+  background-size: 100% 100%, 512px 512px;
+  border: 1px solid var(--vd-set-border);
+  box-shadow: var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .06));
+  transition: background-color .14s ease, border-color .14s ease;
 }
 #settings-config.vd-settings .main section[data-category]:not([data-category="system"]) .form-group.vd-set-row + .form-group.vd-set-row {
   margin-top: 6px;
 }
 #settings-config.vd-settings .main .form-group.vd-set-row:hover {
-  background: var(--vd-set-card-hi); border-color: var(--vd-set-border-hi);
+  background-color: var(--vd-set-card-hi);
 }
 #settings-config.vd-settings .main .form-group.vd-set-row.is-dirty {
-  border-color: rgba(212, 176, 104, .62);
-  box-shadow: inset 2px 0 0 var(--vd-set-brass), inset 0 1px 0 rgba(255, 245, 225, .05);
+  box-shadow: var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .06)), inset 2px 0 0 var(--vd-set-brass);
 }
 #settings-config.vd-settings .main .form-group.vd-set-row.vd-scope-hidden,
 #settings-config.vd-settings .main .form-group.vd-set-row[hidden] {
   display: none !important;
 }
 #settings-config.vd-settings .main .form-group.vd-set-row > label {
-  grid-area: label; display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
-  margin: 0; padding: 0; line-height: 1.3; font-size: 13px; font-weight: 600; color: #f0ebe0;
+  grid-area: label; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin: 0; padding: 0; line-height: 1.3; font-size: 13px; font-weight: 600; color: var(--vd-silver, #f1ece0);
   cursor: var(--cursor-pointer, pointer);
 }
 #settings-config.vd-settings .main .form-group.vd-set-row > .hint {
-  grid-area: hint; margin: 0; padding: 0; font-size: 11.8px; line-height: 1.42; color: var(--vd-set-muted);
+  grid-area: hint; margin: 0; padding: 0; font-size: 11.6px; line-height: 1.4; color: var(--vd-set-muted);
 }
 #settings-config.vd-settings .main .form-group.vd-set-row > .form-fields {
   grid-area: field; flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px;
@@ -346,30 +382,27 @@
 #settings-config.vd-settings .main .form-group.vd-set-row[data-vd-kind="menu"] > .form-fields { min-width: 175px; }
 #settings-config.vd-settings .main .form-group.vd-set-row[data-vd-kind="input"] > .form-fields { min-width: 190px; }
 
-/* Микро-метка области (Мир / Клиент) и метка хоумрула */
+/* Сдержанные микро-метки «Хоумрул» и области (Мир / Клиент) */
 #settings-config.vd-settings .vd-hb-tag {
-  display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 2px;
-  font-size: 9.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
-  color: #f3c4b3; background: rgba(184, 67, 44, .16); border: 1px solid rgba(212, 118, 92, .36);
+  display: inline-flex; align-items: center; height: 16px; padding: 0 5px; border-radius: 2px;
+  font-size: 9.5px; font-weight: 500; letter-spacing: .04em; text-transform: none;
+  color: #a89c86; background: rgba(255, 240, 215, .03); border: 1px solid rgba(255, 240, 215, .1);
 }
 #settings-config.vd-settings .vd-scope-tag {
-  display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 2px;
-  font-size: 9.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  display: inline-flex; align-items: center; height: 16px; padding: 0 5px; border-radius: 2px;
+  font-size: 9.5px; font-weight: 500; letter-spacing: .03em; text-transform: none;
+  background: transparent; border: 1px solid rgba(255, 240, 215, .07); color: #7f7a70;
 }
-#settings-config.vd-settings .vd-scope-tag.is-world {
-  color: #e4c481; background: rgba(212, 176, 104, .11); border: 1px solid rgba(212, 176, 104, .32);
-}
-#settings-config.vd-settings .vd-scope-tag.is-client {
-  color: #aeb6c4; background: rgba(160, 175, 198, .1); border: 1px solid rgba(160, 175, 198, .25);
-}
+#settings-config.vd-settings .vd-scope-tag.is-world { color: #9c917d; }
+#settings-config.vd-settings .vd-scope-tag.is-client { color: #848c99; }
 
 /* ---------------- Кованый тумблер (чистый CSS поверх <input type="checkbox">) ---------------- */
 #settings-config.vd-settings input[type="checkbox"].vd-switch,
 .application.vedmak.ct-config .ct-master-toggle input[type="checkbox"],
 .application.vedmak.ct-config .ct-toggle-row input[type="checkbox"] {
   appearance: none; -webkit-appearance: none; position: relative; flex: none;
-  width: 42px; height: 22px; margin: 0; border-radius: 11px; cursor: var(--cursor-pointer, pointer);
-  background: #0b0c0f; border: 1px solid #353841;
+  width: 40px; height: 22px; margin: 0; border-radius: 11px; cursor: var(--cursor-pointer, pointer);
+  background: #0b0c0e; border: 1px solid #2b2d34;
   box-shadow: inset 0 1px 4px rgba(0, 0, 0, .92);
   transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
 }
@@ -388,20 +421,20 @@
 #settings-config.vd-settings input[type="checkbox"].vd-switch:checked,
 .application.vedmak.ct-config .ct-master-toggle input[type="checkbox"]:checked,
 .application.vedmak.ct-config .ct-toggle-row input[type="checkbox"]:checked {
-  background: linear-gradient(90deg, #6e2719, #b8432c);
-  border-color: #d47a5f;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .45), 0 0 8px rgba(184, 67, 44, .32);
+  background: linear-gradient(90deg, #6b2618, #a93c27);
+  border-color: #c26a52;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .45);
 }
 #settings-config.vd-settings input[type="checkbox"].vd-switch:checked::before,
 .application.vedmak.ct-config .ct-master-toggle input[type="checkbox"]:checked::before,
 .application.vedmak.ct-config .ct-toggle-row input[type="checkbox"]:checked::before {
-  transform: translateX(20px);
+  transform: translateX(18px);
   background: linear-gradient(180deg, #fff6e5, #d4c4a8);
 }
 #settings-config.vd-settings input[type="checkbox"].vd-switch:focus-visible,
 .application.vedmak.ct-config .ct-master-toggle input[type="checkbox"]:focus-visible,
 .application.vedmak.ct-config .ct-toggle-row input[type="checkbox"]:focus-visible {
-  outline: 2px solid var(--vd-set-brass, #d4b068); outline-offset: 2px;
+  outline: 2px solid var(--vd-brass, #c9a352); outline-offset: 2px;
 }
 
 /* Поля ввода, выпадающие списки, ползунки и кнопки подменю */
@@ -409,19 +442,21 @@
 #settings-config.vd-settings .main input[type="text"],
 #settings-config.vd-settings .main input[type="number"] {
   height: 30px; padding: 0 9px; font-family: var(--vd-font-body); font-size: 12.5px; color: var(--vd-set-ink);
-  background: #0b0c0e; border: 1px solid #32353d; border-radius: 3px;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .85);
+  background: var(--vd-well, #0c0d0f); border: 1px solid #040405; border-radius: 2px;
+  box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9));
 }
+#settings-config.vd-settings .main select { cursor: var(--cursor-pointer, pointer); }
 #settings-config.vd-settings .main select:focus,
 #settings-config.vd-settings .main input[type="text"]:focus,
 #settings-config.vd-settings .main input[type="number"]:focus {
-  outline: none; border-color: var(--vd-set-brass);
+  outline: none; border-color: #6f6b62;
+  box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9)), 0 0 0 1px rgba(241, 236, 224, .14);
 }
 #settings-config.vd-settings .main range-picker {
   width: 100%; gap: 8px;
 }
 #settings-config.vd-settings .main range-picker > input[type="range"] {
-  accent-color: #c96446; cursor: var(--cursor-pointer, pointer);
+  accent-color: #b8432c; cursor: var(--cursor-pointer, pointer);
 }
 #settings-config.vd-settings .main range-picker > input[type="number"] {
   flex: 0 0 50px; height: 26px; padding: 0 4px; font-size: 12px; text-align: center;
@@ -432,37 +467,47 @@
 }
 #settings-config.vd-settings .main button.vd-set-action-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  height: 31px; padding: 0 13px; border-radius: 3px;
-  font-family: var(--vd-font-body); font-size: 12px; font-weight: 500; color: #f1ece0;
-  background: linear-gradient(180deg, #32353d, #1f2127); border: 1px solid #484b56;
-  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .14), 0 2px 5px rgba(0, 0, 0, .42);
-  transition: background-color .14s ease, border-color .14s ease, filter .14s ease;
+  height: 30px; padding: 0 13px; border-radius: 2px; cursor: var(--cursor-pointer, pointer);
+  font-family: var(--vd-font-body); font-size: 12px; font-weight: 500;
+  color: var(--vd-silver, #f1ece0); text-shadow: 0 1px 0 rgba(0, 0, 0, .85);
+  background-color: #26282e;
+  background-image: var(--vd-grain), linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28));
+  background-size: 160px 160px, 100% 100%; background-blend-mode: overlay, normal;
+  border: 1px solid var(--vd-edge, #060708);
+  box-shadow: var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .13), 0 3px 8px -3px rgba(0, 0, 0, .85));
+  transition: background-color .12s ease, color .12s ease;
 }
 #settings-config.vd-settings .main button.vd-set-action-btn i { color: var(--vd-set-brass); }
 #settings-config.vd-settings .main button.vd-set-action-btn:hover {
-  border-color: var(--vd-set-brass); filter: brightness(1.12);
+  background-color: #303239; color: #fff;
 }
 
 /* Пустой результат поиска */
 #settings-config.vd-settings .vd-set-empty {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
   margin: 48px auto; padding: 28px 24px; max-width: 340px; text-align: center;
-  border-radius: 4px; background: #181a1f; border: 1px dashed #343740; color: #9c9589;
+  border-radius: 2px; background: var(--vd-well, #0c0d0f); border: 1px solid #040405;
+  box-shadow: var(--vd-sink, inset 0 2px 6px rgba(0, 0, 0, .8)); color: #9c9589;
 }
 #settings-config.vd-settings .vd-set-empty[hidden] { display: none; }
-#settings-config.vd-settings .vd-set-empty i { font-size: 22px; color: #6f6a60; }
+#settings-config.vd-settings .vd-set-empty i { font-size: 20px; color: #6f6a60; }
 #settings-config.vd-settings .vd-set-empty p { margin: 0; font-size: 13px; }
 #settings-config.vd-settings .vd-set-empty button {
-  height: 30px; padding: 0 14px; font-size: 12px; color: #f1ece0;
-  background: #272931; border: 1px solid #464954; border-radius: 3px;
+  height: 30px; padding: 0 14px; font-size: 12px; color: var(--vd-silver, #f1ece0);
+  cursor: var(--cursor-pointer, pointer);
+  background: #25262b; border: 1px solid var(--vd-edge, #060708); border-radius: 2px;
+  box-shadow: var(--vd-lift-sm);
 }
 
 /* ---------------- Липкий футер сохранения ---------------- */
 #settings-config.vd-settings .main > footer.form-footer {
   display: flex; align-items: center; justify-content: flex-end; gap: 12px;
   margin: 0; padding: 10px 20px;
-  background: #101115; border-top: 1px solid #060708;
-  box-shadow: inset 0 1px 0 rgba(255, 240, 215, .05);
+  background-color: #131417;
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), rgba(0, 0, 0, .28)), var(--vd-s-header);
+  background-size: 100% 100%, 512px 512px;
+  border-top: 1px solid var(--vd-edge, #060708);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 215, .07);
 }
 #settings-config.vd-settings .vd-set-dirty {
   margin-right: auto; display: inline-flex; align-items: center; gap: 7px;
@@ -473,15 +518,133 @@
   width: 7px; height: 7px; border-radius: 50%; background: var(--vd-set-brass);
 }
 #settings-config.vd-settings .main > footer.form-footer button[type="submit"] {
-  flex: none; min-width: 210px; height: 34px; padding: 0 18px; border-radius: 3px;
-  font-family: var(--vd-font-body); font-size: 12.5px; font-weight: 600; letter-spacing: .04em;
-  color: #f4efe4; text-shadow: 0 1px 0 #000;
-  background: linear-gradient(180deg, #3a3d46, #24262c); border: 1px solid #4b4e58;
-  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .18), 0 2px 6px rgba(0, 0, 0, .5);
-  transition: background .16s ease, border-color .16s ease, filter .14s ease;
+  flex: none; min-width: 210px; height: 34px; padding: 0 18px; border-radius: 2px;
+  cursor: var(--cursor-pointer, pointer);
+  font-family: var(--vd-font-body); font-size: 12.5px; font-weight: 600; letter-spacing: .06em;
+  color: var(--vd-silver, #f1ece0); text-shadow: 0 1px 0 #000;
+  background-color: #2b2d33;
+  background-image: var(--vd-grain), linear-gradient(180deg, rgba(255, 245, 225, .12), rgba(0, 0, 0, .3));
+  background-size: 160px 160px, 100% 100%; background-blend-mode: overlay, normal;
+  border: 1px solid var(--vd-edge, #060708);
+  box-shadow: var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .15), 0 3px 8px -3px rgba(0, 0, 0, .85));
+  transition: background-color .16s ease, border-color .16s ease, filter .14s ease;
 }
 #settings-config.vd-settings .main > footer.form-footer button[type="submit"].is-dirty {
-  background: linear-gradient(180deg, #c24b33, #872b1a); border-color: #db7c62;
-  box-shadow: inset 0 1px 0 rgba(255, 224, 200, .32), 0 3px 10px rgba(184, 67, 44, .35);
+  color: #fff3ea; text-shadow: 0 -1px 0 rgba(60, 10, 0, .6);
+  background-color: var(--vd-blood, #b8432c);
+  background-image: var(--vd-grain), var(--vd-gloss, linear-gradient(180deg, rgba(255, 255, 255, .2), transparent 50%, rgba(0, 0, 0, .3)));
+  border-color: #2a0c06;
+  box-shadow: inset 0 1px 0 rgba(255, 215, 195, .4), inset 0 -2px 0 rgba(0, 0, 0, .3), 0 4px 10px -4px rgba(0, 0, 0, .85);
 }
 #settings-config.vd-settings .main > footer.form-footer button[type="submit"]:hover { filter: brightness(1.1); }
+
+/* ============================== Окно настройки модулей «Боевые приёмы» (CombatTechniquesConfig) ============================== */
+.application.vedmak.ct-config .window-content {
+  flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: 0; gap: 0; overflow: hidden;
+}
+.application.vedmak.ct-config .ct-cfg-body {
+  flex: 1 1 0; min-height: 0; overflow: hidden;
+  display: flex; flex-direction: column; gap: 0; padding: 0;
+}
+.application.vedmak.ct-config .ct-cfg-master {
+  flex: none; margin: 0; padding: 12px 16px;
+  background-color: var(--vd-plate, #1f2024);
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), rgba(0, 0, 0, .24)), var(--vd-s-plate);
+  background-size: 100% 100%, 512px 512px;
+  border: 0; border-bottom: 1px solid var(--vd-edge, #060708);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 215, .07), inset 0 -1px 0 rgba(201, 163, 82, .18), 0 4px 10px -6px rgba(0, 0, 0, .65);
+}
+.application.vedmak.ct-config .ct-master-toggle {
+  display: flex; align-items: center; justify-content: space-between; flex-direction: row-reverse; gap: 14px;
+  cursor: var(--cursor-pointer, pointer);
+}
+.application.vedmak.ct-config .ct-master-toggle b {
+  display: block; font-size: 13.5px; font-weight: 600; color: var(--vd-silver, #f1ece0);
+}
+.application.vedmak.ct-config .ct-master-toggle small {
+  display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.38; color: var(--vd-ash, #a8a296);
+}
+.application.vedmak.ct-config .ct-cfg-scroll {
+  flex: 1 1 0; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px;
+  scrollbar-width: thin; scrollbar-color: #464952 transparent;
+}
+.application.vedmak.ct-config fieldset.ct-cfg-sec {
+  margin: 0; padding: 10px 12px 12px; border-radius: 2px;
+  background-color: var(--vd-plate, #1f2024);
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .04), rgba(0, 0, 0, .2)), var(--vd-s-plate);
+  background-size: 100% 100%, 512px 512px;
+  border: 1px solid var(--vd-edge, #060708);
+  box-shadow: var(--vd-lift, 0 2px 6px rgba(0, 0, 0, .55));
+}
+.application.vedmak.ct-config fieldset.ct-cfg-sec > legend {
+  padding: 0 6px; font-family: var(--vd-font-head); font-weight: 400; font-size: 14.5px;
+  letter-spacing: .05em; color: var(--vd-silver, #f1ece0); text-shadow: var(--vd-engrave, 0 1px 0 #000);
+}
+.application.vedmak.ct-config .ct-select-row {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+}
+.application.vedmak.ct-config .ct-select-row label {
+  display: flex; flex-direction: column; gap: 4px;
+}
+.application.vedmak.ct-config .ct-select-row .cap {
+  font-size: 10.5px; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; color: var(--vd-ash, #a8a296);
+}
+.application.vedmak.ct-config .ct-select-row select {
+  height: 30px; padding: 0 8px; font-size: 12px; cursor: var(--cursor-pointer, pointer);
+}
+.application.vedmak.ct-config .ct-toggle-list {
+  display: flex; flex-direction: column; gap: 5px;
+}
+.application.vedmak.ct-config .ct-toggle-row {
+  display: flex; align-items: center; justify-content: space-between; flex-direction: row-reverse; gap: 12px;
+  padding: 7px 10px; border-radius: 2px; cursor: var(--cursor-pointer, pointer);
+  background: rgba(10, 11, 13, .46); border: 1px solid rgba(255, 240, 215, .05);
+  transition: background-color .12s ease, border-color .12s ease;
+}
+.application.vedmak.ct-config .ct-toggle-row:hover {
+  background: rgba(255, 245, 225, .04); border-color: rgba(255, 240, 215, .12);
+}
+.application.vedmak.ct-config .ct-toggle-row b {
+  display: block; font-size: 12.5px; font-weight: 600; color: var(--vd-silver, #f1ece0);
+}
+.application.vedmak.ct-config .ct-toggle-row small {
+  display: block; font-size: 11px; color: var(--vd-ash, #a8a296); line-height: 1.35; margin-top: 2px;
+}
+.application.vedmak.ct-config .ct-cfg-footer {
+  flex: none; position: relative; z-index: 2;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 0; padding: 10px 16px 12px;
+  background-color: #131417;
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), rgba(0, 0, 0, .28)), var(--vd-s-header);
+  background-size: 100% 100%, 512px 512px;
+  border-top: 1px solid var(--vd-edge, #060708);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 215, .08), 0 -4px 12px rgba(0, 0, 0, .45);
+}
+.application.vedmak.ct-config .ct-cfg-footer .grow { flex: 1 1 auto; }
+.application.vedmak.ct-config .ct-cfg-footer button {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 32px; padding: 0 12px; border-radius: 2px; white-space: nowrap;
+  cursor: var(--cursor-pointer, pointer);
+  font-family: var(--vd-font-body); font-size: 12px; font-weight: 500;
+  color: var(--vd-text, #e2ddd0); text-shadow: 0 1px 0 rgba(0, 0, 0, .85);
+  background-color: #25262b;
+  background-image: var(--vd-grain), linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28));
+  background-size: 160px 160px, 100% 100%; background-blend-mode: overlay, normal;
+  border: 1px solid var(--vd-edge, #060708);
+  box-shadow: var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .13), 0 3px 8px -3px rgba(0, 0, 0, .85));
+  transition: background-color .12s ease, color .12s ease, filter .12s ease;
+}
+.application.vedmak.ct-config .ct-cfg-footer button i { color: var(--vd-brass, #c9a352); }
+.application.vedmak.ct-config .ct-cfg-footer button:hover { background-color: #2f3137; color: #fff; }
+.application.vedmak.ct-config .ct-cfg-footer button:active { box-shadow: var(--vd-sink-sm); background-image: var(--vd-grain); }
+.application.vedmak.ct-config .ct-cfg-footer button.primary {
+  min-width: 112px; padding: 0 16px; font-weight: 600; letter-spacing: .06em;
+  color: #fff3ea; text-shadow: 0 -1px 0 rgba(60, 10, 0, .6);
+  background-color: var(--vd-blood, #b8432c);
+  background-image: var(--vd-grain), var(--vd-gloss, linear-gradient(180deg, rgba(255, 255, 255, .22), transparent 46%, rgba(0, 0, 0, .32)));
+  border-color: #2a0c06;
+  box-shadow: inset 0 1px 0 rgba(255, 215, 195, .42), inset 0 -2px 0 rgba(0, 0, 0, .3), 0 4px 10px -4px rgba(0, 0, 0, .85);
+}
+.application.vedmak.ct-config .ct-cfg-footer button.primary i { color: #ffe3d4; }
+.application.vedmak.ct-config .ct-cfg-footer button.primary:hover { filter: brightness(1.1); background-color: var(--vd-blood, #b8432c); }

@@ -34,42 +34,42 @@ export function registerSystemSettings({
 
   game.settings.register(SYSTEM_ID, "booksMonsters", {
     name: "Чудовища из книг",
-    hint: "Серебро действует только на проклятых, духов стихий, трупоедов, реликтов, духов и вампиров; метеоритная сталь — на зверей, гибридов, драконидов, инсектоидов и огров.",
+    hint: "Серебро действует на проклятых, реликтов, духов, трупоедов и вампиров; метеорит — на зверей, гибридов, драконидов, инсектоидов и огров.",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: () => game.actors.forEach(a => a.prepareData())
   });
   game.settings.register(SYSTEM_ID, "region", {
     name: "Текущая территория",
-    hint: "Где сейчас находятся персонажи — от этого зависит социальный статус рас, ведьмаков и магов. У персонажа можно указать свою территорию.",
+    hint: "Регион отряда: определяет социальный статус рас, ведьмаков и магов (можно переопределить на листе).",
     scope: "world", config: true, type: String, default: "north",
     choices: Object.fromEntries(Object.entries(CHARACTER_CFG.REGIONS).map(([k, v]) => [k, v.label])),
     onChange: refreshActors
   });
   game.settings.register(SYSTEM_ID, "mapAutoRegion", {
     name: "Карта Континента: автосмена территории",
-    hint: "Когда фишка отряда переходит границу государства в модуле vedmak-map, «Текущая территория» социального статуса обновляется автоматически.",
+    hint: "Автоматически менять текущую территорию при пересечении границ на карте vedmak-map.",
     scope: "world", config: true, type: Boolean, default: true
   });
   game.settings.register(SYSTEM_ID, "monsterExtraAction", {
     name: "НИП: дополнительное действие атаки",
-    hint: "Чудовища и НИП могут, как персонажи, атаковать дополнительным действием: 3 Вын и −3 к атаке. По книге у них вместо этого Скорость атаки оружия — включайте по желанию.",
+    hint: "Разрешить чудовищам и НИП дополнительную атаку (−3 Вын, −3 к броску) сверх скорости атаки.",
     scope: "world", config: true, type: Boolean, default: false
   });
   game.settings.register(SYSTEM_ID, "combatHud", {
     name: "Боевой худ",
-    hint: "Пульт внизу экрана: показатели, оружие, защиты, магия, алхимия, действия и состояния того, кем вы играете.",
+    hint: "Нижняя панель быстрого доступа: оружие, защиты, магия, алхимия и состояния выбранного токена.",
     scope: "client", config: true, type: Boolean, default: true,
     onChange: () => CombatHud.refresh()
   });
   game.settings.register(SYSTEM_ID, "hudOutOfCombat", {
     name: "Худ вне боя",
-    hint: "Показывать худ и вне боя, когда выделен ваш токен: зелья, знаки, навыки и состояния под рукой.",
+    hint: "Показывать боевой худ и вне боя при выделении своего токена.",
     scope: "client", config: true, type: Boolean, default: true,
     onChange: () => CombatHud.refresh()
   });
   game.settings.register(SYSTEM_ID, "sceneNexus", {
     name: "Нексус вместо навигации сцен",
-    hint: "Слева сверху — бирка «где вы и где игроки» и доска всех мест по папкам с миниатюрами. Выключите, чтобы вернуть полосу сцен Foundry.",
+    hint: "Компактная доска сцен с миниатюрами вместо стандартной полосы навигации Foundry.",
     scope: "client", config: true, type: Boolean, default: true,
     onChange: () => SceneNexus.refresh()
   });
@@ -79,7 +79,7 @@ export function registerSystemSettings({
 
   game.settings.register(SYSTEM_ID, "themedCursor", {
     name: "Курсоры системы",
-    hint: "Свои курсоры на все случаи: стальной клинок, кромка киновари над тем, что нажимается, латная перчатка для перетаскивания, прицел, песочные часы, курсоры размеров. Выключите, чтобы вернуть обычные.",
+    hint: "Тематические кованые курсоры системы вместо системных курсоров браузера.",
     scope: "client", config: true, type: Boolean, default: true,
     onChange: value => applyCursor(!!value)
   });
@@ -87,7 +87,7 @@ export function registerSystemSettings({
 
   game.settings.register(SYSTEM_ID, "lightGraphics", {
     name: "Облегчённая графика",
-    hint: "Убирает фактуры кожи, стали и бумаги из окон, листов и чата: остаются цвета, объём и раскладка. Включите, если интерфейс подтормаживает.",
+    hint: "Отключить текстуры кожи, стали и бумаги ради ускорения интерфейса.",
     scope: "client", config: true, type: Boolean, default: false,
     onChange: value => document.body.classList.toggle("vd-lite", !!value)
   });
@@ -96,7 +96,7 @@ export function registerSystemSettings({
   const applySheetScale = v => document.body.style.setProperty("--vd-char-scale", String(Number(v) || 1));
   game.settings.register(SYSTEM_ID, "characterSheetScale", {
     name: "Масштаб листа персонажа",
-    hint: "Насколько крупно рисуется лист персонажа: 100% — как было, меньше — мельче и окно, и всё внутри. У каждого игрока свой. Открытый лист — переоткройте.",
+    hint: "Масштаб окна и шрифтов листа персонажа для этого браузера (открытый лист переоткройте).",
     scope: "client", config: true, type: Number, default: 1, range: { min: 0.7, max: 1.15, step: 0.05 },
     onChange: v => {
       applySheetScale(v);
@@ -110,7 +110,7 @@ export function registerSystemSettings({
   });
   game.settings.register(SYSTEM_ID, "adrenaline", {
     name: "Адреналин",
-    hint: "Каждый нанесённый крит даёт кость d6 (не больше Тел, «Лес Марибора» ×2). Кость (−10 Вын): +1d6 урона, +1d6 врем. ПЗ на бой или «Второе дыхание» при ПЗ ≤ 0. Сгорает в конце боя.",
+    hint: "Кость d6 за каждый нанесённый крит (до Тел): −10 Вын ради +1d6 урона, врем. ПЗ или «Второго дыхания».",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: () => {
       game.actors.forEach(a => a.sheet?.rendered && a.sheet.render());
@@ -121,7 +121,7 @@ export function registerSystemSettings({
   // --- Хоумрулы и расширения ---
   game.settings.register(SYSTEM_ID, "combatTechniques", {
     name: "Боевые приёмы (хоумрул)",
-    hint: "Опциональный свод «Боевые приёмы для НРИ „Ведьмак“»: 56 приёмов (Новичок/Адепт/Эксперт/Школы), реакции, улучшенная борьба, бросок несчастного случая 3d10, правка весов мечей и древкового, обратимая разбивка комплектов ведьмачьей брони.",
+    hint: "Вкладка боевых приёмов, реакции в бою, улучшенная борьба, бросок 3d10, ребаланс оружия и комплекты ведьмачьей брони.",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: value => {
       Promise.resolve(combatTechniques.syncWorldForCombatTechniques(!!value)).finally(refreshHomebrewActors);
@@ -134,20 +134,20 @@ export function registerSystemSettings({
   game.settings.registerMenu(SYSTEM_ID, "combatTechniquesMenu", {
     name: "Боевые приёмы: модули",
     label: "Настроить правила",
-    hint: "Тонкая настройка всех 17+ модулей хоумрула «Боевые приёмы», режимов реакций, удушения, изменения позиции и конвертации актёров мира.",
+    hint: "Выборочное включение модулей, режимы реакций, удушения и конвертация актёров мира.",
     icon: "fa-solid fa-swords",
     type: CombatTechniquesConfig,
     restricted: true
   });
   game.settings.register(SYSTEM_ID, "critTailsWings", {
     name: "Критические ранения хвоста и крыльев (хоумрул)",
-    hint: "Дополнение Spysander Looner: 8 новых критических ранений хвоста и крыльев, 6 таблиц анатомии 2d6 для бестиария, прицельные атаки в крыло/хвост и проверка равновесия Лвк при потере хвоста.",
+    hint: "Критические ранения хвоста и крыльев, таблицы анатомии бестиария и прицельные удары по ним.",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: refreshHomebrewActors
   });
   game.settings.register(SYSTEM_ID, "performanceEnhancing", {
     name: "Расширенная алхимия (хоумрул)",
-    hint: "Дополнение Performance Enhancing Supplement: «Кровь» и «Забор крови», 17 противоядий, «Аргентия» и 3 яда для клинка, 12 ведьмачьих эликсиров, 24 отвара с автоматизацией «Трансмутации» СЛ 18 и 56 формул.",
+    hint: "Забор крови, противоядия, яды клинка, новые эликсиры, отвары с «Трансмутацией» СЛ 18 и формулы.",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: value => {
       refreshHomebrewActors();
@@ -156,19 +156,19 @@ export function registerSystemSettings({
   });
   game.settings.register(SYSTEM_ID, "peAltBlizzard", {
     name: "Расширенная алхимия: альтернативная «Пурга»",
-    hint: "Токсичность 50%: +2 к Реа сразу; +1 за каждый нанесённый крит или «При смерти» цели (до +5) вместо базовых +4 после убийства.",
+    hint: "50% токс.: +2 Реа сразу и +1 за крит или «При смерти» цели (до +5) вместо +4 за убийство.",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: refreshHomebrewActors
   });
   game.settings.register(SYSTEM_ID, "peAltMaribor", {
     name: "Расширенная алхимия: альтернативный «Лес Марибора»",
-    hint: "Токсичность 50%: +30 к Выносливости на 30 мин (не суммируется само с собой; удобно без правил Адреналина).",
+    hint: "50% токс.: +30 к Выносливости на 30 мин (не суммируется; удобно без Адреналина).",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: refreshHomebrewActors
   });
   game.settings.register(SYSTEM_ID, "peSplitTrollDecoction", {
     name: "Расширенная алхимия: разделить отвары тролля",
-    hint: "«Отвар из тролля» варится из Мутагена тролля (Трансм.: +1d6 ближнего урона), а «Отвар из скального тролля» — из Мутагена скального тролля (Трансм.: +8 ПБ).",
+    hint: "Раздельные отвары: обычный тролль (+1d6 ближнего урона) и скальный тролль (+8 ПБ при Трансмутации).",
     scope: "world", config: true, type: Boolean, default: true,
     onChange: () => {
       refreshHomebrewActors();
@@ -177,13 +177,13 @@ export function registerSystemSettings({
   });
   game.settings.register(SYSTEM_ID, "peAlcohestism", {
     name: "Расширенная алхимия: «Алкагестизм»",
-    hint: "При изготовлении все ведьмачьи эликсиры дополнительно требуют 1 × Крепкий алкоголь (или Алкагест), а все отвары требуют Алкагест вместо Крепкого алкоголя.",
+    hint: "Эликсиры требуют дополнительно Крепкий алкоголь, а отвары варятся только на Алкагесте.",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: refreshHomebrewActors
   });
   game.settings.register(SYSTEM_ID, "huntersPath", {
     name: "Путь охотника (хоумрул)",
-    hint: "Модуль выживания «Путь охотника»: 3-фазный цикл охоты и рыбалки, «Чудовищный поворот» 1d10 со ссылками на бестиарий, приманки («Звериный мускус» +3, «Прикормка» −3 СЛ), таблица разделки 1d10 и «Запах крови» (−2 к Скрытности с сырым мясом).",
+    hint: "Цикл охоты и рыбалки, «Чудовищный поворот», приманки, разделка добычи и эффект «Запах крови».",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: value => {
       if (!value) closeApp("vedmak-hunting");
@@ -193,25 +193,25 @@ export function registerSystemSettings({
   });
   game.settings.register(SYSTEM_ID, "verbalOverhaul", {
     name: "Переработка словесного боя (хоумрул)",
-    hint: "Хоумрул Spysander Looner: пассивная вторичная защита и пат, 6 приёмов (Подкуп, Пытка, Привести к разуму, Заставить сдать позиции, Помочь союзнику и др.), иммунитеты ведьмаков и Школы Кота, строгий Контраргумент, урон Решительности в физическом бою и Потворства.",
+    hint: "Вторичная защита и пат, новые социальные приёмы, иммунитеты ведьмаков, строгий Контраргумент и Потворства.",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: refreshHomebrewActors
   });
   game.settings.register(SYSTEM_ID, "voPhysicalCombat", {
     name: "Словесный бой: словесные действия в физическом бою",
-    hint: "Разрешает Дружеские, Враждебные атаки (1 Вын за доп. действие без ответного урона при провале) и Приёмы прямо в бою Foundry.",
+    hint: "Разрешить словесные атаки и приёмы прямо в физическом бою (1 Вын за доп. действие).",
     scope: "world", config: true, type: Boolean, default: true,
     onChange: refreshHomebrewActors
   });
   game.settings.register(SYSTEM_ID, "voOneVsOne", {
     name: "Словесный бой: «1 на 1» (ограничение Отпора)",
-    hint: "При словесной атаке по нескольким целям суммарный ответный урон от победивших защитников ограничен формулой max + 2 × (победителей − 1) вместо полного урона от каждого.",
+    hint: "Ограничить ответный урон от нескольких защитников формулой max + 2 × (победителей − 1).",
     scope: "world", config: true, type: Boolean, default: true,
     onChange: refreshHomebrewActors
   });
   game.settings.register(SYSTEM_ID, "voResolveRecovery", {
     name: "Словесный бой: восстановление Решительности",
-    hint: "Определяет, как восстанавливается Решительность после падения до 0 (стойкий штраф −5 к максимуму) и на привале.",
+    hint: "Способ восстановления Решительности на привале и снятия штрафа −5 после падения до 0.",
     scope: "world", config: true, type: String, default: "simple5",
     choices: {
       simple5: "Простое (5/день отдыха, −5 при 0 до полного отдыха)",
@@ -223,7 +223,7 @@ export function registerSystemSettings({
   });
   game.settings.register(SYSTEM_ID, "voExpandedHaggling", {
     name: "Словесный бой: расширенный торг в лавках",
-    hint: "Добавляет в умные лавки кнопку «Расширенный торг»: СЛ зависит от размера поселения и репутации, а успех меняет процент выкупа/скидки по шаговой таблице.",
+    hint: "Кнопка расширенного торга в лавках со скидкой и выкупом по размеру поселения и репутации.",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: refreshHomebrewActors
   });
@@ -231,7 +231,7 @@ export function registerSystemSettings({
   // --- Хроники и своды Континента (#1–#6) ---
   game.settings.register(SYSTEM_ID, "diplomatsLedger", {
     name: "Книга дипломата: фракции −100..+100 (хоумрул)",
-    hint: "Расширяет вкладку «Фракции» Доски заказов: 32 фракции в 7 группах, шкала −100..+100 (обратимая), преимущества Союзника/Поборника, очередь слухов через Календарь, цепная реакция и проверка узнаваемости 1d10 ≤ Реп.",
+    hint: "Шкала фракций −100..+100 в Доске заказов, бонусы союзников, слухи через Календарь и узнаваемость.",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: onChronicleToggle
   });
@@ -241,7 +241,7 @@ export function registerSystemSettings({
   });
   game.settings.register(SYSTEM_ID, "wantedHeat", {
     name: "Дурная слава, розыск и чёрный рынок (хоумрул)",
-    hint: "Добавляет вкладку «Розыск» в Доску заказов и индикатор в Экран ведущего: шкала 0..5 (шаг 0,5), реестр улик, аудит безопасности, спавн карателей, 4 действия снижения славы, профиль лавки «Скупщик / Чёрный рынок» (70% / 100% Гавенкары) и 15 предметов контрабанды.",
+    hint: "Вкладка «Розыск» (0..5), улики, спавн карателей, снижение славы, чёрный рынок и контрабанда.",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: onChronicleToggle
   });
@@ -255,7 +255,7 @@ export function registerSystemSettings({
   });
   game.settings.register(SYSTEM_ID, "medicsLedger", {
     name: "Журнал медика: 21 болезнь и проклятие (хоумрул)",
-    hint: "21 болезнь и проклятие как ActiveEffect с автоматикой (Чума Катрионы, Синяя смерть, Ликанавирус в Полнолуние, Чахотка, Алый туман, Бешенство и др.), значки в Экране ведущего, диагностика и тики через Пульс Календаря.",
+    hint: "Болезни и проклятия с автоматикой эффектов, диагностикой и развитием по тикам Календаря.",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: value => {
       if (!value) closeApp("vedmak-medics-ledger");
@@ -264,13 +264,13 @@ export function registerSystemSettings({
   });
   game.settings.register(SYSTEM_ID, "medicsHideUndiagnosed", {
     name: "Журнал медика: скрывать название до диагностики",
-    hint: "Пока недуг не диагностирован (СЛ 14 или вручную ведущим), игроки видят «Неизвестный недуг» и симптомы; ведущий всегда видит точное название.",
+    hint: "Скрывать от игроков название недуга до диагностики (СЛ 14 или вручную ведущим).",
     scope: "world", config: true, type: Boolean, default: true,
     onChange: refreshHomebrewActors
   });
   game.settings.register(SYSTEM_ID, "continentalBank", {
     name: "Континентальный банк (хоумрул)",
-    hint: "Счета банков Вивальди, Чианфанелли, Джанкарди и Империи: 16 уровней по 5 валютным таблицам + орены и марки, Кровавая печать, реальные предметы «Чек банка» (0,01 кг), займы, инвестиции, проценты за месяц и шпаргалка Демиплана.",
+    hint: "Банковские счета Вивальди, Чианфанелли и Империи, чеки, займы, инвестиции и проценты за месяц.",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: value => {
       if (!value) closeApp("vedmak-bank");
@@ -290,13 +290,13 @@ export function registerSystemSettings({
   });
   game.settings.register(SYSTEM_ID, "propertyHoldings", {
     name: "Владения и недвижимость отряда (хоумрул)",
-    hint: "Новый тип актёра «Владение» (16 рангов I–VI, 18 пристроек, 11 укреплений, 6 ловушек, 4 отсека хранения, 18 предметов мебели + Зеркало желаний, персонал, урожай, события 1d10 + РБ, отдых на привале и оплата из Банка).",
+    hint: "Актёр «Владение»: пристройки, укрепления, ловушки, склады, мебель, персонал, урожай и привалы.",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: onChronicleToggle
   });
   game.settings.register(SYSTEM_ID, "massCombatSiege", {
     name: "Массовые сражения и осады владений (хоумрул)",
-    hint: "Отдельный пошаговый режим «Осада владения» (Общий стол, отряды 100 ПЗ, урон floor(ПЗ/10)d6, AoE ×2, 4 вида осадной техники, аура Вражеского командира, 4 Геройские роли и синхронизация с актёром «Владение»).",
+    hint: "Пошаговый режим осады владения: отряды, осадная техника, вражеский командир и геройские роли.",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: value => {
       if (!value) closeApp("vedmak-siege");
@@ -307,22 +307,22 @@ export function registerSystemSettings({
   // --- Бой и автоматизация ---
   game.settings.register(SYSTEM_ID, "groupInitiative", {
     name: "Групповая инициатива",
-    hint: "НИП одного вида без игрока-владельца (один источник в бестиарии или одно имя актора) бросают инициативу одним броском и ходят подряд. Ускоряет бой с толпой утопцев или бандитов.",
+    hint: "Однотипные НИП без игрока-владельца бросают общую инициативу и ходят подряд.",
     scope: "world", config: true, type: Boolean, default: false
   });
   game.settings.register(SYSTEM_ID, "autoDefense", {
     name: "Бой: защита НИП сама",
-    hint: "Цели без игрока-владельца защищаются сразу лучшим способом: уклонение, блок, парирование или Сопротивление магии — что выше. Игроки выбирают защиту сами.",
+    hint: "НИП без игрока-владельца автоматически защищаются своим лучшим навыком.",
     scope: "world", config: true, type: Boolean, default: false
   });
   game.settings.register(SYSTEM_ID, "autoDamage", {
     name: "Бой: урон сразу после попадания",
-    hint: "Урон бросается без окна: часть тела — из прицеливания или d10, первый тип урона оружия. Укрытие, адреналин и правка урона — если выключить и бросать кнопкой «Урон».",
+    hint: "Бросать урон сразу после попадания без окна (для укрытия, адреналина и правок выключите).",
     scope: "world", config: true, type: Boolean, default: false
   });
   game.settings.register(SYSTEM_ID, "autoApply", {
     name: "Бой: применять урон и эффекты сразу",
-    hint: "Ведущий применяет урон, эффекты заклинаний и статусы приёмов без кнопки «Применить». Нужен ведущий в игре.",
+    hint: "Применять урон, эффекты и статусы автоматически без кнопки «Применить» (нужен ведущий).",
     scope: "world", config: true, type: Boolean, default: false
   });
 
@@ -336,7 +336,7 @@ export function registerSystemSettings({
   game.settings.registerMenu(SYSTEM_ID, "witcherSchoolsMenu", {
     name: "Ведьмачьи школы",
     label: "Свои школы",
-    hint: "Школы из дополнений (например, «Книги Весемира») или домашние: описание, Энергия, скованность движений, виды атаки без штрафа, поправки к параметрам и навыкам.",
+    hint: "Свои и дополнительные ведьмачьи школы: бонусы к параметрам, навыкам, Энергии и скованности.",
     icon: "fa-solid fa-shield-cat",
     type: SchoolConfig,
     restricted: true
@@ -352,29 +352,29 @@ export function registerSystemSettings({
   game.settings.registerMenu(SYSTEM_ID, "cleanupMenu", {
     name: "Чистка зависших эффектов",
     label: "Найти и снять",
-    hint: "Бессрочные регенерации, поддержание заклинаний без заклинателя, вышедшие сроки и раунды вне боя, «Решимость» дуэли — по всем акторам и токенам. Снимается только отмеченное.",
+    hint: "Поиск и снятие зависших эффектов, просроченных длительностей и поддержаний по миру.",
     icon: "fa-solid fa-broom",
     type: CleanupApp,
     restricted: true
   });
   game.settings.register(SYSTEM_ID, "coinWeight", {
     name: "Вес монет",
-    hint: "Монеты в кошельке входят в нагрузку: вес одной монеты задаётся в «Валюты и обмен» (по умолчанию 5 г — 200 монет весят килограмм). Домашнее правило: в корнике монеты ничего не весят.",
+    hint: "Учитывать вес монет в нагрузке (по умолчанию 5 г за монету; настраивается в «Валюты и обмен»).",
     scope: "world", config: true, type: Boolean, default: true, onChange: refreshActors
   });
   game.settings.register(SYSTEM_ID, "ammo", {
     name: "Бой: расход боеприпасов",
-    hint: "Выстрел из лука или арбалета тратит один боеприпас из снаряжения персонажа: надетый, иначе стандартный, иначе любой. Без боеприпасов выстрелить нельзя. У чудовищ не считается.",
+    hint: "Тратить стрелу или болт из снаряжения при каждом выстреле персонажа (чудовищ не затрагивает).",
     scope: "world", config: true, type: Boolean, default: true
   });
   game.settings.register(SYSTEM_ID, "zones", {
     name: "Зоны заклинаний и бомб на сцене",
-    hint: "Конусы и круги ставятся мышью (колесо — поворот, правый клик — отмена), цели — все, кто в зоне. Мгновенная зона исчезает к следующему ходу заклинателя, на N раундов — через N раундов, активная — с концом поддержания.",
+    hint: "Шаблоны конусов и кругов на сцене с авто-выбором целей и автоудалением по сроку.",
     scope: "world", config: true, type: Boolean, default: true
   });
   game.settings.register(SYSTEM_ID, "investigation", {
     name: "Расследование",
-    hint: "Правило «Журнала ведьмака»: тайны со Сложностью, улики с Запутанностью, Фокус персонажей, помехи. Окно «Расследования» — кнопкой во вкладке журналов и в «Дневнике» персонажа.",
+    hint: "Тайны, улики, Фокус и помехи из «Журнала ведьмака» в отдельном окне расследований.",
     scope: "world", config: true, type: Boolean, default: true,
     onChange: () => { ui.journal?.render(); game.actors.forEach(a => a.sheet?.rendered && a.sheet.render()); }
   });
@@ -384,23 +384,23 @@ export function registerSystemSettings({
   });
   game.settings.register(SYSTEM_ID, "settlementEvents", {
     name: "Поселения: события месяца",
-    hint: "Шанс события в конце месяца, %: ярмарка, мор, разбойники, пожар… Правитель решает на листе поселения до следующего хода. 0 — событий нет.",
+    hint: "Шанс ежемесячного события в поселении (0% — отключить случайные события).",
     scope: "world", config: true, type: Number, default: 40, range: { min: 0, max: 100, step: 5 }
   });
   settlementTemplates.registerTemplateSetting();
   game.settings.register(SYSTEM_ID, "settlementWeekPreview", {
     name: "Поселения: предпросмотр недели",
-    hint: "Перед «Неделя прошла» — окно: что изменится на складе и в казне, чего не хватит, что достроится, что будет в конце месяца (по средним броскам).",
+    hint: "Показывать сводку изменений казны, склада и строек перед прокруткой недели.",
     scope: "client", config: true, type: Boolean, default: true
   });
   game.settings.register(SYSTEM_ID, "settlementNeedsApproval", {
     name: "Поселения: одобрение от нужд",
-    hint: "Если за месяц хоть раз не хватило еды или топлива, в конце месяца одобрение падает на 1. Выключено — как в журнале мира: одобрение от нужд сдвигает ведущий.",
+    hint: "Снижать одобрение на 1 в конце месяца при нехватке еды или топлива.",
     scope: "world", config: true, type: Boolean, default: false
   });
   game.settings.register(SYSTEM_ID, "verbalDuel", {
     name: "Словесная дуэль",
-    hint: "Подвкладка «Социальный бой» у персонажей и чудовищ: Решительность и действия словесной дуэли. Выключено — во вкладке «Бой» только обычный бой.",
+    hint: "Подвкладка «Социальный бой» с Решительностью и действиями словесной дуэли.",
     scope: "world", config: true, type: Boolean, default: true,
     onChange: () => game.actors.forEach(a => a.sheet?.rendered && a.sheet.render())
   });

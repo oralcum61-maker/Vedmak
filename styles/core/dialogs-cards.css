@@ -688,7 +688,7 @@
 .vedmak .wound-ctl .wound-act {
   height: 1.5rem; padding: 0 .48rem; margin: 0; font: 600 .66rem/1 var(--vd-font-body); letter-spacing: .06em; text-transform: uppercase;
   color: #e9e3d5; background: #26282e linear-gradient(180deg, rgba(255,245,225,.09), rgba(0,0,0,.28));
-  border: 1px solid #060708; border-radius: 2px; box-shadow: var(--vd-lift-sm); cursor: pointer; white-space: nowrap;
+  border: 1px solid #060708; border-radius: 2px; box-shadow: var(--vd-lift-sm); cursor: var(--cursor-pointer, pointer); white-space: nowrap;
 }
 .vedmak .wound-ctl .wound-act:hover { color: #f6e3a6; border-color: #7c6a48; }
 .vedmak .wound-ctl .wound-act.treat { background: #1f2b22 linear-gradient(180deg, rgba(200,245,200,.09), rgba(0,0,0,.28)); color: #cfe2c2; }
@@ -1275,35 +1275,23 @@ body.vedmak-cursor {
 /* «Нажатый» курсор у body (`body:active`) не ставим: кнопка мыши, зажатая где угодно — и при сдвиге сцены правой, —
    делает body «нажатым», а курсор наследуется, и браузер пересчитывал стили всей страницы на каждое нажатие
    и отпускание (лаги при перемещении сцены, PLAN 4.164). Над сценой «нажатый» курсор ставит сам холст Foundry. */
-/* Подсказка без действия — «справка» (идёт раньше интерактивных правил, поэтому не требует тяжёлого :not(a, button, …)) */
-body.vedmak-cursor .vedmak [data-tooltip],
-body.vedmak-cursor abbr[title],
-body.vedmak-cursor .warning[data-tooltip] { cursor: var(--cursor-help); }
+/* Подсказка без действия — «справка» (:where держит специфичность ниже интерактивных правил,
+   чтобы кнопки, вкладки, портрет и [data-action] с data-tooltip всегда показывали указатель, а не «?»). */
+body.vedmak-cursor :where(.vedmak [data-tooltip], abbr[title], .warning[data-tooltip]) { cursor: var(--cursor-help); }
 /* Кнопки и ссылки, у которых указатель задан словом pointer, а не переменной; зажатая — «нажимаю».
    Запертые элементы перекрываются правилами ниже, поэтому :not(.vd-x):not(:disabled):not([disabled]) не нужны. */
-body.vedmak-cursor a,
-body.vedmak-cursor button,
-body.vedmak-cursor summary,
-body.vedmak-cursor select,
-body.vedmak-cursor label,
-body.vedmak-cursor [role="button"],
-body.vedmak-cursor [data-action],
-body.vedmak-cursor [data-tab],
-body.vedmak-cursor .rollable,
-body.vedmak-cursor .content-link,
-body.vedmak-cursor .inline-roll,
-body.vedmak-cursor input[type="checkbox"],
-body.vedmak-cursor input[type="radio"],
-body.vedmak-cursor input[type="range"] {
+body.vedmak-cursor :is(
+  a, button, summary, select, label,
+  [role="button"], [data-action], [data-tab],
+  .rollable, .content-link, .inline-roll,
+  input[type="checkbox"], input[type="radio"], input[type="range"]
+) {
   cursor: var(--cursor-pointer);
 }
-body.vedmak-cursor a:active,
-body.vedmak-cursor button:active,
-body.vedmak-cursor summary:active,
-body.vedmak-cursor [role="button"]:active,
-body.vedmak-cursor [data-action]:active,
-body.vedmak-cursor [data-tab]:active,
-body.vedmak-cursor .rollable:active {
+body.vedmak-cursor :is(a, button, summary, [role="button"], [data-action], [data-tab], .rollable, label) :is([data-tooltip], i, span, svg, img) {
+  cursor: inherit;
+}
+body.vedmak-cursor :is(a, button, summary, [role="button"], [data-action], [data-tab], .rollable):active {
   cursor: var(--cursor-pointer-down);
 }
 body.vedmak-cursor input:not([type="checkbox"], [type="radio"], [type="range"]), body.vedmak-cursor textarea,

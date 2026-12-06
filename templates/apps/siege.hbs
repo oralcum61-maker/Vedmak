@@ -1,158 +1,259 @@
 <section class="vd-sg">
-  {{#if viewer}}<div class="bt-view"><i class="fa-solid fa-eye"></i><span>Общий стол: осаду ведёт <b>{{viewHost}}</b></span></div>{{/if}}
+  {{#if viewer}}<div class="bt-view"><i class="fa-solid fa-eye" aria-hidden="true"></i><span>Общий стол: осаду ведёт <b>{{viewHost}}</b></span></div>{{/if}}
+
   <header class="vd-sg-head">
-    <div>
-      <h2><i class="fa-solid fa-chess-rook"></i> Осада: {{s.estateName}}</h2>
-      <div class="vd-sg-sub">Раунд <b>{{s.round}}</b> · <b>{{phaseCfg.label}}</b>{{#if s.pausedForDuel}} · <span class="vd-bad-pill">ПАУЗА: ДУЭЛЬ 1v1</span>{{/if}}</div>
+    <div class="vd-sg-ident">
+      <span class="vd-sg-crest" aria-hidden="true">
+        <i class="fa-solid fa-chess-rook"></i>
+      </span>
+      <div class="vd-sg-title-wrap">
+        <h2>Осада: {{s.estateName}}</h2>
+        <div class="vd-sg-sub">
+          <span>Раунд <b>{{s.round}}</b></span>
+          <i class="vd-sg-sep" aria-hidden="true"></i>
+          <span>{{phaseCfg.label}}</span>
+          {{#if s.pausedForDuel}}
+          <i class="vd-sg-sep" aria-hidden="true"></i>
+          <span class="vd-sg-duel-tag">Пауза · Дуэль 1v1</span>
+          {{/if}}
+        </div>
+      </div>
     </div>
+
+    {{#if gm}}
     <div class="vd-sg-hacts">
-      {{#if gm}}
-      <select name="estateSelect" style="height:28px;background:#0e1014;border:1px solid #383c48;color:#ede7da;border-radius:3px;padding:0 6px">
+      <select name="estateSelect" aria-label="Выбор владения">
         <option value="">— без владения —</option>
         {{#each estates}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
       </select>
       <button type="button" class="go-btn steel" data-action="loadEstate" data-tooltip="Загрузить РБ, стены, ров, гарнизон и ловушки выбранного владения">Загрузить</button>
       <button type="button" class="go-btn steel" data-action="generateAssault" data-tooltip="Сгенерировать штурм по рангу владения (I–V)">Штурм (Ранг {{s.rank}})</button>
-      <button type="button" class="go-btn steel" data-action="showAll">{{#if showAll}}Видят все ✓{{else}}Показать всем{{/if}}</button>
-      <button type="button" class="go-btn blood" data-action="nextPhase">Следующая фаза →</button>
+      <button type="button" class="go-btn steel{{#if showAll}} is-on{{/if}}" data-action="showAll">{{#if showAll}}Видят все ✓{{else}}Показать всем{{/if}}</button>
+      <button type="button" class="go-btn blood vd-sg-next-btn" data-action="nextPhase">Следующая фаза →</button>
       <button type="button" class="go-btn steel" data-action="finishSiege" data-tooltip="Подсчитать потери гарнизона (100 кр./боец) и записать повреждения в актёр владения">Завершить</button>
-      {{/if}}
     </div>
+    {{/if}}
   </header>
 
-  <div class="vd-sg-phases">
+  <div class="vd-sg-phases" role="list" aria-label="Фазы осадного раунда">
     {{#each phases}}
-    <div class="vd-sg-ph{{#if active}} active{{/if}}"><b>{{label}}</b><small>{{hint}}</small></div>
+    <div class="vd-sg-ph{{#if active}} active{{/if}}" role="listitem" data-tooltip="{{hint}}">
+      <span class="vd-sg-ph-num">{{#if (eq num 1)}}I{{else if (eq num 2)}}II{{else}}III{{/if}}</span>
+      <div class="vd-sg-ph-body">
+        <b>{{#if (eq num 1)}}Ход атакующих{{else if (eq num 2)}}Ход защитников{{else}}Ход героев{{/if}}</b>
+        <small>{{#if (eq num 1)}}Техника и штурм{{else if (eq num 2)}}Ловушки и гарнизон{{else}}Геройские действия{{/if}}</small>
+      </div>
+    </div>
     {{/each}}
   </div>
 
   <div class="vd-sg-fortbar">
-    <span>РБ обороны: <b>+{{s.sr}}</b></span>
-    <span>{{s.wallLabel}}: <b>{{s.wallHp}}/{{s.wallMaxHp}}</b> (ПБ {{s.wallSp}})</span>
-    <span>Двери: <b>{{s.doorsHp}}/{{s.doorsMaxHp}}</b> (ПБ {{s.doorsSp}})</span>
-    {{#if s.hasMoat}}<span class="vd-ok-pill">Ров (задержка 2 р.)</span>{{/if}}
-    {{#if s.hasWatchtowers}}<span class="vd-ok-pill">Башни (+2 попаданию)</span>{{/if}}
-    {{#if s.hasMurderHoles}}<span class="vd-ok-pill">Машикули (полн. укрытие)</span>{{/if}}
-    {{#if s.hasScryingSanctum}}<span class="vd-ok-pill">Святилище (+2 Энергии)</span>{{/if}}
-    {{#if s.wardsBonus}}<span class="vd-ok-pill">Обереги (+{{s.wardsBonus}} СЛ)</span>{{/if}}
-    {{#if gm}}{{#if (gt armedTrapsCount 0)}}<button type="button" class="go-btn blood vd-sg-mini" data-action="triggerTraps"><i class="fa-solid fa-burst"></i> Сработать ловушкам ({{armedTrapsCount}})</button>{{/if}}{{/if}}
+    <div class="vd-sg-fort-sr" data-tooltip="Рейтинг безопасности: бонус к Защите гарнизона">
+      <span>РБ</span>
+      <b>+{{s.sr}}</b>
+    </div>
+
+    <div class="vd-sg-fort-meter" data-tooltip="{{s.wallLabel}}: ПЗ {{s.wallHp}}/{{s.wallMaxHp}}, ПБ {{s.wallSp}}">
+      <div class="vd-sg-fort-top">
+        <span>{{s.wallLabel}}</span>
+        <b>{{s.wallHp}}/{{s.wallMaxHp}}</b>
+        <small>ПБ {{s.wallSp}}</small>
+      </div>
+      <div class="vd-sg-ftrack">
+        {{#if (gt s.wallMaxHp 0)}}
+        <span class="vd-sg-ffill" style="width: clamp(0%, calc({{s.wallHp}} * 100% / {{s.wallMaxHp}}), 100%)"></span>
+        {{/if}}
+      </div>
+    </div>
+
+    <div class="vd-sg-fort-meter" data-tooltip="Ворота и двери: ПЗ {{s.doorsHp}}/{{s.doorsMaxHp}}, ПБ {{s.doorsSp}}">
+      <div class="vd-sg-fort-top">
+        <span>Ворота</span>
+        <b>{{s.doorsHp}}/{{s.doorsMaxHp}}</b>
+        <small>ПБ {{s.doorsSp}}</small>
+      </div>
+      <div class="vd-sg-ftrack">
+        {{#if (gt s.doorsMaxHp 0)}}
+        <span class="vd-sg-ffill is-doors" style="width: clamp(0%, calc({{s.doorsHp}} * 100% / {{s.doorsMaxHp}}), 100%)"></span>
+        {{/if}}
+      </div>
+    </div>
+
+    <div class="vd-sg-fort-tags">
+      {{#if s.hasMoat}}<span class="vd-sg-ftag" data-tooltip="Задерживает неводных атакующих на 2 осадных раунда">Ров · 2 р.</span>{{/if}}
+      {{#if s.hasWatchtowers}}<span class="vd-sg-ftag" data-tooltip="+2 к атаке защитников со стен и башен">Башни · +2</span>{{/if}}
+      {{#if s.hasMurderHoles}}<span class="vd-sg-ftag" data-tooltip="Полное укрытие защитников при стрельбе и сбросе смолы">Машикули</span>{{/if}}
+      {{#if s.hasScryingSanctum}}<span class="vd-sg-ftag" data-tooltip="+2 к Энергии чародеям при обороне владения">Святилище · +2 Эн.</span>{{/if}}
+      {{#if s.wardsBonus}}<span class="vd-sg-ftag is-ward" data-tooltip="+{{s.wardsBonus}} к СЛ вражеских заклинаний и +{{s.wardsBonus}} к ПБ оберегов до конца раунда">Обереги · +{{s.wardsBonus}}</span>{{/if}}
+    </div>
+
+    {{#if gm}}{{#if (gt armedTrapsCount 0)}}
+    <button type="button" class="go-btn blood vd-sg-mini vd-sg-traps-btn" data-action="triggerTraps">
+      <i class="fa-solid fa-burst" aria-hidden="true"></i> Ловушки ({{armedTrapsCount}})
+    </button>
+    {{/if}}{{/if}}
   </div>
 
   <div class="vd-sg-scroll">
     <div class="vd-sg-cmd{{#unless s.commander.alive}} is-dead{{/unless}}">
-      <div>
-        <b><i class="fa-solid fa-crown"></i> Вражеский командир: {{s.commander.name}}</b>
-        <small>{{#if s.commander.alive}}Аура активна: <b>+2 Атаке</b> и <b>+2 Воле/Смелости</b> всем атакующим!{{else}}ПОВЕРЖЕН · аура снята!{{/if}}</small>
+      <div class="vd-sg-cmd-left">
+        <span class="vd-sg-cmd-ico" aria-hidden="true">
+          <i class="fa-solid {{#if s.commander.alive}}fa-crown{{else}}fa-skull{{/if}}"></i>
+        </span>
+        <div class="vd-sg-cmd-info">
+          <b>Вражеский командир · {{s.commander.name}}</b>
+          <small>
+            {{#if s.commander.alive}}Аура активна: <b>+2 Атаке</b> · <b>+2 Воле</b> атакующим{{else}}Повержен · аура снята{{/if}}
+          </small>
+        </div>
       </div>
       {{#if gm}}{{#if s.commander.alive}}
-      <div style="display:flex;gap:6px">
-        <button type="button" class="go-btn steel" data-action="commanderDuel"><i class="fa-solid fa-swords"></i> {{#if s.pausedForDuel}}Возобновить{{else}}Дуэль 1v1{{/if}}</button>
-        <button type="button" class="go-btn blood" data-action="commanderKill"><i class="fa-solid fa-skull"></i> Командир пал (СЛ 18 всем!)</button>
+      <div class="vd-sg-cmd-acts">
+        <button type="button" class="go-btn steel" data-action="commanderDuel"><i class="fa-solid fa-swords" aria-hidden="true"></i> {{#if s.pausedForDuel}}Возобновить{{else}}Дуэль 1v1{{/if}}</button>
+        <button type="button" class="go-btn blood" data-action="commanderKill" data-tooltip="Снять ауру командира и провести массовую проверку бегства СЛ 18 для всех атакующих"><i class="fa-solid fa-skull" aria-hidden="true"></i> Командир пал · СЛ 18</button>
       </div>
       {{/if}}{{/if}}
     </div>
 
     <div class="vd-sg-sides">
-      <div class="vd-cb-box">
-        <div class="vd-cb-cap-row">
-          <span class="vd-cb-cap">Атакующие ({{attackers.length}})</span>
-          {{#if gm}}<button type="button" class="vd-cb-mini" data-action="addSquad" data-side="attacker">+ Отряд</button>{{/if}}
+      <section class="vd-cb-box vd-sg-plate">
+        <div class="vd-cb-cap-row vd-sg-sec-head">
+          <span class="vd-cb-cap vd-sg-sec-title">Атакующие <em class="vd-sg-sec-cnt">{{attackers.length}}</em></span>
+          <span class="vd-sg-sec-rule" aria-hidden="true"></span>
+          {{#if gm}}<button type="button" class="vd-cb-mini vd-sg-btn" data-action="addSquad" data-side="attacker"><i class="fa-solid fa-plus" aria-hidden="true"></i> Отряд</button>{{/if}}
         </div>
         <div class="vd-sg-list">
           {{#each attackers}}
           <article class="vd-sg-sq{{#if routed}} is-routed{{/if}}" data-squad-id="{{id}}">
             <div class="vd-sg-sq-top">
               <b>{{name}}</b>
-              <span>ПЗ <b>{{hp}}/{{maxHp}}</b> · ПБ {{sp}} · Урон <b>{{dmgFormula}}</b></span>
+              <span class="vd-sg-sq-nums">
+                <span>ПЗ <b>{{hp}}/{{maxHp}}</b></span>
+                <span>ПБ <b>{{sp}}</b></span>
+                <span>Урон <b>{{dmgFormula}}</b></span>
+              </span>
             </div>
             <div class="vd-sg-bar"><span style="width:{{hpPct}}%"></span></div>
             <div class="vd-sg-meta">
-              <span>Атк {{effAtk}} · Защ {{effDef}} · Воля {{effWill}}</span>
-              {{#if moatStuckRounds}}<span class="vd-bad-pill">Во рву: {{moatStuckRounds}} р.</span>{{/if}}
-              {{#if lowMorale}}<span class="vd-bad-pill">&lt;50 ПЗ: бегство СЛ 15!</span>{{/if}}
-              {{#if routed}}<span class="vd-bad-pill">БЕЖИТ / РАЗБИТ</span>{{/if}}
+              <span class="vd-sg-stats">Атк <b>{{effAtk}}</b> · Защ <b>{{effDef}}</b> · Воля <b>{{effWill}}</b></span>
+              {{#if moatStuckRounds}}<span class="vd-sg-chip is-warn">Во рву · {{moatStuckRounds}} р.</span>{{/if}}
+              {{#if lowMorale}}<span class="vd-sg-chip is-bad">&lt; 50 ПЗ · СЛ 15</span>{{/if}}
+              {{#if routed}}<span class="vd-sg-chip is-routed-tag">Бежит / разбит</span>{{/if}}
             </div>
             {{#if engine}}
-            <div class="vd-sg-eng">
-              <span><i class="fa-solid fa-gears"></i> <b>{{engine.label}}</b>{{#if engine.broken}} <em>(выведена из строя)</em>{{else}} · ПБ {{engine.sp}}/ПЗ {{engine.hp}}{{/if}}</span>
+            <div class="vd-sg-eng{{#if engine.broken}} is-broken{{/if}}">
+              <div class="vd-sg-eng-info">
+                <i class="fa-solid fa-gears" aria-hidden="true"></i>
+                <b>{{engine.label}}</b>
+                {{#if engine.broken}}
+                <em>выведена из строя</em>
+                {{else}}
+                <span>ПБ {{engine.sp}} · ПЗ {{engine.hp}}</span>
+                {{/if}}
+              </div>
               {{#unless engine.broken}}
-              <div style="display:flex;gap:4px">
-                {{#if ../gm}}{{#if engineCanFire}}<button type="button" class="vd-cb-mini" data-action="engineAct">Применить ({{engine.damage}})</button>{{/if}}{{/if}}
-                <button type="button" class="vd-cb-mini" data-action="engineCounter">{{engine.counterLabel}}</button>
+              <div class="vd-sg-eng-acts">
+                {{#if ../gm}}{{#if engineCanFire}}<button type="button" class="vd-cb-mini vd-sg-btn is-brass" data-action="engineAct">Применить ({{engine.damage}})</button>{{/if}}{{/if}}
+                <button type="button" class="vd-cb-mini vd-sg-btn" data-action="engineCounter">{{engine.counterLabel}}</button>
               </div>
               {{/unless}}
             </div>
             {{/if}}
             {{#if ../gm}}{{#unless routed}}
             <div class="vd-sg-acts">
-              <button type="button" class="vd-cb-mini" data-action="squadAttack">Атака ({{dmgFormula}})</button>
-              <button type="button" class="vd-cb-mini" data-action="squadDamage">Урон / AoE ×2</button>
-              <button type="button" class="vd-cb-mini" data-action="squadRout">Бегство СЛ 15</button>
+              <button type="button" class="vd-cb-mini vd-sg-btn is-atk" data-action="squadAttack">Атака ({{dmgFormula}})</button>
+              <button type="button" class="vd-cb-mini vd-sg-btn" data-action="squadDamage">Урон / AoE ×2</button>
+              <button type="button" class="vd-cb-mini vd-sg-btn" data-action="squadRout">Бегство СЛ 15</button>
             </div>
             {{/unless}}{{/if}}
           </article>
+          {{else}}
+          <div class="vd-sg-empty">Атакующих отрядов нет</div>
           {{/each}}
         </div>
-      </div>
+      </section>
 
-      <div class="vd-cb-box">
-        <div class="vd-cb-cap-row">
-          <span class="vd-cb-cap">Защитники / Гарнизон ({{defenders.length}})</span>
-          {{#if gm}}<button type="button" class="vd-cb-mini" data-action="addSquad" data-side="defender">+ Отряд</button>{{/if}}
+      <section class="vd-cb-box vd-sg-plate">
+        <div class="vd-cb-cap-row vd-sg-sec-head">
+          <span class="vd-cb-cap vd-sg-sec-title">Защитники / Гарнизон <em class="vd-sg-sec-cnt">{{defenders.length}}</em></span>
+          <span class="vd-sg-sec-rule" aria-hidden="true"></span>
+          {{#if gm}}<button type="button" class="vd-cb-mini vd-sg-btn" data-action="addSquad" data-side="defender"><i class="fa-solid fa-plus" aria-hidden="true"></i> Отряд</button>{{/if}}
         </div>
         <div class="vd-sg-list">
           {{#each defenders}}
           <article class="vd-sg-sq is-def{{#if routed}} is-routed{{/if}}" data-squad-id="{{id}}">
             <div class="vd-sg-sq-top">
               <b>{{name}}</b>
-              <span>ПЗ <b>{{hp}}/{{maxHp}}</b> · ПБ {{sp}} · Урон <b>{{dmgFormula}}</b></span>
+              <span class="vd-sg-sq-nums">
+                <span>ПЗ <b>{{hp}}/{{maxHp}}</b></span>
+                <span>ПБ <b>{{sp}}</b></span>
+                <span>Урон <b>{{dmgFormula}}</b></span>
+              </span>
             </div>
             <div class="vd-sg-bar is-def"><span style="width:{{hpPct}}%"></span></div>
             <div class="vd-sg-meta">
-              <span>Атк {{effAtk}} · Защ {{effDef}} · Воля {{effWill}}</span>
-              {{#if lowMorale}}<span class="vd-bad-pill">&lt;50 ПЗ: бегство СЛ 15!</span>{{/if}}
-              {{#if routed}}<span class="vd-bad-pill">БЕЖИТ / РАЗБИТ</span>{{/if}}
+              <span class="vd-sg-stats">Атк <b>{{effAtk}}</b> · Защ <b>{{effDef}}</b> · Воля <b>{{effWill}}</b></span>
+              {{#if lowMorale}}<span class="vd-sg-chip is-bad">&lt; 50 ПЗ · СЛ 15</span>{{/if}}
+              {{#if routed}}<span class="vd-sg-chip is-routed-tag">Бежит / разбит</span>{{/if}}
             </div>
             {{#if ../gm}}{{#unless routed}}
             <div class="vd-sg-acts">
-              <button type="button" class="vd-cb-mini" data-action="squadAttack">Контратака ({{dmgFormula}})</button>
-              <button type="button" class="vd-cb-mini" data-action="squadDamage">Урон</button>
-              <button type="button" class="vd-cb-mini" data-action="squadRout">Бегство СЛ 15</button>
+              <button type="button" class="vd-cb-mini vd-sg-btn is-def-act" data-action="squadAttack">Контратака ({{dmgFormula}})</button>
+              <button type="button" class="vd-cb-mini vd-sg-btn" data-action="squadDamage">Урон</button>
+              <button type="button" class="vd-cb-mini vd-sg-btn" data-action="squadRout">Бегство СЛ 15</button>
             </div>
             {{/unless}}{{/if}}
           </article>
+          {{else}}
+          <div class="vd-sg-empty">Гарнизон не выставлен</div>
           {{/each}}
         </div>
-      </div>
+      </section>
     </div>
 
-    <div class="vd-cb-box">
-      <div class="vd-cb-cap">Фаза III — Геройские действия (по 1 действию на героя за раунд)</div>
+    <section class="vd-cb-box vd-sg-plate">
+      <div class="vd-cb-cap-row vd-sg-sec-head">
+        <span class="vd-cb-cap vd-sg-sec-title">Геройские действия</span>
+        <span class="vd-sg-sec-rule" aria-hidden="true"></span>
+        <span class="vd-sg-sec-hint">1 действие на героя за раунд</span>
+      </div>
       <div class="vd-sg-heroes">
         {{#each heroes}}
         <div class="vd-sg-hero{{#if acted}} is-done{{/if}}" data-hero-id="{{id}}">
           <div class="vd-sg-hero-id">
-            <img src="{{img}}" alt="">
+            <span class="vd-sg-hero-ava"><img src="{{img}}" alt=""></span>
             <b>{{name}}</b>
-            <span class="vd-med-cat">{{#if acted}}Походил{{else}}Готов{{/if}}</span>
+            <span class="vd-med-cat vd-sg-hero-st{{#if acted}} is-spent{{/if}}">{{#if acted}}Походил{{else}}Готов{{/if}}</span>
           </div>
           <div class="vd-sg-role-btns">
             {{#each ../roles}}
-              {{#each actions}}
-              <button type="button" class="vd-cb-mini" data-action="heroRoleAct" data-hero-act="{{key}}" data-tooltip="{{desc}}" {{#if ../../acted}}disabled{{/if}}>{{label}}</button>
-              {{/each}}
+            <div class="vd-sg-role-grp">
+              <span class="vd-sg-role-cap"><i class="{{icon}}" aria-hidden="true"></i> {{label}}</span>
+              <div class="vd-sg-role-row">
+                {{#each actions}}
+                <button type="button" class="vd-cb-mini vd-sg-btn vd-sg-role-act" data-action="heroRoleAct" data-hero-act="{{key}}" data-tooltip="{{desc}}" {{#if ../../acted}}disabled{{/if}}>{{label}}</button>
+                {{/each}}
+              </div>
+            </div>
             {{/each}}
           </div>
         </div>
-        {{else}}<p class="hint">В мире нет персонажей партии.</p>{{/each}}
+        {{else}}
+        <div class="vd-sg-empty">В мире нет персонажей партии</div>
+        {{/each}}
       </div>
-    </div>
+    </section>
 
-    <div class="vd-cb-box">
-      <div class="vd-cb-cap">Журнал осады</div>
-      <ul class="vd-cb-deeds">
-        {{#each log}}<li>{{this}}</li>{{/each}}
-      </ul>
-    </div>
+    <section class="vd-cb-box vd-sg-plate">
+      <div class="vd-cb-cap-row vd-sg-sec-head">
+        <span class="vd-cb-cap vd-sg-sec-title">Журнал осады</span>
+        <span class="vd-sg-sec-rule" aria-hidden="true"></span>
+      </div>
+      <div class="vd-sg-log-well">
+        <ul class="vd-cb-deeds vd-sg-log">
+          {{#each log}}<li>{{this}}</li>{{/each}}
+        </ul>
+      </div>
+    </section>
   </div>
 </section>

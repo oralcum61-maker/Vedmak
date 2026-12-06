@@ -362,7 +362,7 @@ export class HuntingApp extends HandlebarsApplicationMixin(ApplicationV2) {
     id: "vedmak-hunting",
     classes: ["vedmak", "vedmak-dialog", "hunting-app"],
     window: { title: "Охота и рыбалка — «Путь охотника»", icon: "fa-solid fa-compass", resizable: true },
-    position: { width: 620, height: "auto" },
+    position: { width: 700, height: "auto" },
     actions: {
       setMode: HuntingApp.#onSetMode,
       rollPhase1: HuntingApp.#onRollPhase1,
