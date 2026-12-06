@@ -4,7 +4,7 @@
 
 import { refuse, esc } from "../util.mjs";
 import { WEATHER, FESTIVALS, FLOW_SPEEDS, MONTHS_OF, WEEKDAYS_SHORT, TWILIGHT_HOURS } from "../calendar/config.mjs";
-import { MONTHS } from "../config/settlement.mjs";
+import { MONTHS } from "../config/settlement-core.mjs";
 import {
   dateOf, timeOf, monthGrid, sunTimes, daylight, moonOf, partOfDay, holidaysOn, holidaysOfYear, currentWeather, weatherInfo,
   setWeather, rollWeather, advance, advanceTo, setDate, flowState, setFlow, saveHoliday, deleteHoliday, toggleFestival,

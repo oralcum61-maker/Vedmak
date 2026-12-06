@@ -648,24 +648,26 @@ export async function accrueMonthlyBankInterest({ apply = true } = {}) {
   return { mode, rows, totalCreditedCrowns };
 }
 
+export async function handleBankOp({ op, params }, userId) {
+  const handlers = {
+    open: execOpenAccount,
+    deposit: execDeposit,
+    withdraw: execWithdraw,
+    check: execWriteCheck,
+    cashCheck: execCashCheck,
+    coOwner: execAddCoOwner,
+    loan: execTakeLoan,
+    repayLoan: execRepayLoan,
+    invest: execAddInvestment,
+    dividend: execInvestmentDividend,
+    payEstate: execPayEstate
+  };
+  return handlers[op]?.(params ?? {}, userId) ?? null;
+}
+
 /** Зарегистрировать сокет-обработчик банковских операций. */
 export function registerBankingHandlers() {
-  registerGMHandler("bankOp", async ({ op, params }, userId) => {
-    const handlers = {
-      open: execOpenAccount,
-      deposit: execDeposit,
-      withdraw: execWithdraw,
-      check: execWriteCheck,
-      cashCheck: execCashCheck,
-      coOwner: execAddCoOwner,
-      loan: execTakeLoan,
-      repayLoan: execRepayLoan,
-      invest: execAddInvestment,
-      dividend: execInvestmentDividend,
-      payEstate: execPayEstate
-    };
-    return handlers[op]?.(params ?? {}, userId) ?? null;
-  }, { serialKey: () => "bankLedger" });
+  registerGMHandler("bankOp", handleBankOp, { serialKey: () => "bankLedger" });
 }
 
 export { isMahakamAlly, accountSummary, accountTierFor, interestRateFor, monthlyInterestFor };

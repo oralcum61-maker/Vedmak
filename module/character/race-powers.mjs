@@ -2,7 +2,7 @@
 // навыков. Значения хранятся в предмете расы на персонаже — как очки древа в предмете профессии.
 
 import { STATS } from "../config/stats.mjs";
-import { trueFormState, formTier } from "./true-form.mjs";
+import { trueFormState, formTier } from "./forms-state.mjs";
 
 const KIND_LABELS = {
   base: "база роли",

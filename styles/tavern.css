@@ -365,7 +365,7 @@
 .vedmak .tv2-innbar { flex: none; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid rgba(240, 225, 200, .14); }
 .vedmak .tv2-innbar label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: #cfc6b6; }
 .vedmak .tv2-innbar select { height: 26px; padding: 0 8px; font-size: 11.5px; color: #e2ddd0; background: rgba(12, 9, 7, .72); border: 0; border-radius: 3px; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .8), 0 0 0 1px rgba(255, 230, 200, .14); }
-.vedmak .tv2-innbar .tv2-innchk { flex-direction: row; align-items: center; gap: 6px; height: 26px; cursor: pointer; }
+.vedmak .tv2-innbar .tv2-innchk { flex-direction: row; align-items: center; gap: 6px; height: 26px; cursor: var(--cursor-pointer, pointer); }
 .vedmak .tv2-inncard { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 11px; border-radius: 5px; background: rgba(12, 9, 7, .52); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .65), 0 0 0 1px rgba(240, 225, 200, .14); }
 .vedmak .tv2-innhead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .vedmak .tv2-innname { flex: 1 1 220px; height: 28px; padding: 0 8px; font-family: var(--vd-font-head); font-size: 19px; color: #f3ece0; background: rgba(0, 0, 0, .35); border: 0; border-radius: 3px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .8), 0 0 0 1px rgba(224, 191, 125, .28); }
@@ -379,5 +379,56 @@
 .vedmak .tv2-innnotes p { margin: 3px 0 0; font-size: 11.5px; line-height: 1.35; color: #d6cec0; }
 .vedmak .tv2-innmemo { width: 100%; height: 26px; padding: 0 8px; font-size: 11.5px; color: #e2ddd0; background: rgba(0, 0, 0, .35); border: 0; border-radius: 3px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .8), 0 0 0 1px rgba(255, 230, 200, .12); }
 #sidebar .directory-header .vd-tavern { flex: 1 0 100%; }
+
+/* Конструктор заведений (InnGeneratorApp) */
+.vedmak.inn-generator .window-content { padding: 0; background: var(--vd-bg, #17181b); }
+.vd-inn-shell { display: flex; flex-direction: column; gap: 10px; height: 100%; padding: 12px 14px; overflow-y: auto; }
+.vd-inn-head {
+  display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 4px;
+  background: linear-gradient(180deg, rgba(255, 232, 198, .08), rgba(0, 0, 0, .35)), #25201c;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 215, .1), 0 0 0 1px #060708;
+}
+.vd-inn-emblem {
+  width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 50%;
+  background: #141518; color: #e8c97a; box-shadow: 0 0 0 1px #6a5b40, 0 0 0 2px #060708; font-size: 16px;
+}
+.vd-inn-htitle { flex: 1; min-width: 0; }
+.vd-inn-htitle h2 { margin: 0; border: 0; font: 400 20px/1.1 var(--vd-font-head); color: #f1ece0; }
+.vd-inn-hsub { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 11px; color: #a8a296; }
+.vd-inn-hsub i { width: 4px; height: 4px; border-radius: 50%; background: #8f7e5e; }
+.vd-inn-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.vd-inn-field { display: flex; flex-direction: column; gap: 3px; min-width: 130px; }
+.vd-inn-field.grow { flex: 1 1 180px; }
+.vd-inn-field .cap { font: 600 9.5px/1 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase; color: #a8a296; }
+.vd-inn-field :is(input, select, textarea) { width: 100%; padding: 5px 8px; font-size: 12.5px; }
+.vd-inn-check { display: inline-flex; align-items: center; gap: 6px; height: 30px; font-size: 12px; color: #d6d0c2; cursor: var(--cursor-pointer, pointer); }
+.vd-inn-card {
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 4px;
+  background: rgba(12, 13, 16, .62); box-shadow: inset 0 1px 0 rgba(255, 245, 225, .06), 0 0 0 1px #2b2d34;
+}
+.vd-inn-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vd-inn-name { flex: 1 1 200px; font: 400 17px/1.15 var(--vd-font-head); color: #f6f1e4; padding: 4px 8px; }
+.vd-inn-pill {
+  padding: 2px 8px; border-radius: 3px; font-size: 11px; color: #cfc6b4;
+  background: rgba(255, 245, 225, .06); border: 1px solid #35373e; white-space: nowrap;
+}
+.vd-inn-pill.gold { color: #f3d79e; border-color: rgba(201, 163, 82, .6); background: rgba(132, 98, 34, .22); }
+.vd-inn-desc { margin: 0; font-size: 12px; line-height: 1.4; color: #c4bdb0; }
+.vd-inn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.vd-inn-box {
+  display: flex; flex-direction: column; gap: 4px; padding: 7px 9px; border-radius: 3px;
+  background: rgba(0, 0, 0, .28); border: 1px solid #26282e;
+}
+.vd-inn-box .cap { font: 600 9.5px/1 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase; color: #b8ad99; }
+.vd-inn-box p { margin: 0; font-size: 12px; line-height: 1.38; color: #e2ddd0; }
+.vd-inn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; }
+.vd-inn-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: #d6d0c2; }
+.vd-inn-list li b { font-weight: 600; color: #e8c97a; white-space: nowrap; }
+.vd-inn-list li.is-ok i { color: #9fc782; }
+.vd-inn-list li.is-no { color: #8c867b; }
+.vd-inn-list li.is-no i { color: #b56556; }
+.vd-inn-list li.is-no b { color: #8c867b; font-weight: 400; }
+.vd-inn-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 4px; }
+.vd-inn-empty { margin: 20px auto; text-align: center; }
 
 

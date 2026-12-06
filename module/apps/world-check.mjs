@@ -4,9 +4,8 @@
 // уходит образцом в «Каталог построек», число склада — 0. Ресурс без значка только показывается: значок ставят в библиотеке.
 
 import { realmConfirm } from "./realm-dialog.mjs";
-import { RESOURCE_ICONS } from "../config/settlement.mjs";
+import { RESOURCE_ICONS, WEALTH } from "../config/settlement-core.mjs";
 import { resourceInfo } from "../config/resources.mjs";
-import { WEALTH } from "../settlement/rules.mjs";
 
 const SYS = "vedmak";
 const CATALOG_FOLDER = "Каталог построек";

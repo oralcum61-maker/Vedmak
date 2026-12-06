@@ -3,8 +3,8 @@
 
 import { ctEnabled, ctOpt, CT_HOMEBREW_TAG, REPLACED_DLC_ARMORS, WITCHER_SWORD_OVERRIDES } from "../config/combat-techniques.mjs";
 import { peEnabled, peOpt, PE_HOMEBREW_TAG } from "../config/performance-enhancing.mjs";
-import { hpEnabled, HP_HOMEBREW_TAG } from "../config/hunters-path.mjs";
-import { voEnabled, VO_HOMEBREW_TAG } from "../config/verbal-overhaul.mjs";
+import { hpEnabled, HP_HOMEBREW_TAG } from "../config/hunters-path-core.mjs";
+import { voEnabled, VO_HOMEBREW_TAG } from "../config/verbal-overhaul-core.mjs";
 import { ccEnabled, CC_ALL_TAGS } from "../config/campaign-chronicles.mjs";
 
 /** Каноническая нормализация русских названий (без регистра, ё→е, без кавычек и лишних пробелов). */

@@ -58,7 +58,7 @@
           <b>{{title}}</b>
           <small>{{#if client}}{{client}} · {{/if}}{{reward}}{{#if stepsBadge}} · {{stepsBadge}}{{/if}}</small>
         </span>
-        <span class="vd-cb-skulls">{{skullsText}}</span>
+        <span class="vd-cb-skulls" title="Опасность: {{skulls}} из 5" aria-label="Опасность: {{skulls}} из 5">{{#each skullList}}<i class="fa-solid fa-skull" aria-hidden="true"></i>{{/each}}</span>
       </button>
       {{else}}
       <p class="hint vd-cb-empty">На доске пока нет объявлений.{{#if gm}} Нажмите «Новый заказ» или перенесите очаг угрозы с карты Континента.{{/if}}</p>
@@ -73,7 +73,7 @@
           <h3>{{title}}</h3>
           <div class="vd-cb-badges">
             <span class="vd-cb-badge t-{{statusTone}}"><i class="{{statusIcon}}"></i> {{statusLabel}}</span>
-            <span class="vd-cb-badge vd-cb-skull-badge">{{skullsText}}</span>
+            <span class="vd-cb-badge vd-cb-skull-badge" title="Опасность: {{skulls}} из 5" aria-label="Опасность: {{skulls}} из 5">{{#each skullList}}<i class="fa-solid fa-skull" aria-hidden="true"></i>{{/each}}</span>
             {{#if location}}<span class="vd-cb-badge"><i class="fa-solid fa-location-dot"></i> {{location}}</span>{{/if}}
             {{#if factionName}}<span class="vd-cb-badge">{{#if factionCrest}}<img class="vd-cb-mini-crest" src="{{factionCrest}}" alt="" loading="lazy" decoding="async">{{else}}<i class="fa-solid fa-shield-halved"></i>{{/if}} {{factionName}}</span>{{/if}}
             {{#unless visible}}<span class="vd-cb-badge t-bad"><i class="fa-solid fa-eye-slash"></i> Скрыт от игроков</span>{{/unless}}

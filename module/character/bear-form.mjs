@@ -8,38 +8,23 @@
 
 import { postCard, inCombat } from "../util.mjs";
 import { itemsForLabel } from "./item-lookup.mjs";
-import { abilityLevel, countNamed, itemsNamed } from "../crafting/craft.mjs";
+import { abilityLevel, itemsNamed } from "../crafting/craft.mjs";
 import { applyVision } from "../crafting/alchemy-triggers.mjs";
+import {
+  BEAR_SKILL, MARDREM, BEAR_FORM_WEAPONS, BEAR_HUMAN_ABILITIES,
+  bearFormEffect, inBearForm, isBerserk, controlDc, bearFormState
+} from "./forms-state.mjs";
+export {
+  BEAR_SKILL, MARDREM, BEAR_FORM_WEAPONS, BEAR_HUMAN_ABILITIES,
+  bearFormEffect, inBearForm, isBerserk, controlDc, bearFormState
+};
 
 const SYS = "vedmak";
 const FLAG = "bearForm";
-/** Определяющий навык берсерка: по нему узнаём, что форма персонажу доступна. */
-export const BEAR_SKILL = "Больше зверь, чем человек";
-export const MARDREM = "Мардрём";
-export const BEAR_FORM_WEAPONS = ["Удар когтями (Медвежья форма)", "Укус (Медвежья форма)"];
 const IMG = "icons/creatures/abilities/bear-roar-bite-brown.webp";
-
-export function bearFormEffect(actor) {
-  return actor?.effects?.find(e => e.flags?.[SYS]?.[FLAG]) ?? null;
-}
-export const inBearForm = actor => !!bearFormEffect(actor)?.active;
-
-/** Берсерк ли персонаж: у профессии определяющий навык «Больше зверь, чем человек». */
-export function isBerserk(actor) {
-  return actor?.system?.profession?.system?.definingSkill?.name === BEAR_SKILL;
-}
 
 /** Уровень определяющего навыка берсерка. */
 const bearLevel = actor => Number(actor.system.profession?.system.definingSkill?.value) || 0;
-
-/** СЛ самоконтроля: 28 − (Воля + Инт) / 2, «Медитация» в этот день снижает её на половину своего уровня. */
-export function controlDc(actor) {
-  const s = actor.system.stats;
-  const raw = k => (s[k]?.base ?? 0) + (s[k]?.mod ?? 0);
-  const meditated = actor.getFlag(SYS, "bearMeditation") === Math.floor(game.time.worldTime / 86400);
-  const med = meditated ? Math.floor(abilityLevel(actor, "Медитация") / 2) : 0;
-  return Math.max(1, 28 - Math.floor((raw("will") + raw("int")) / 2) - med);
-}
 
 /** Что даёт форма: броня, сопротивления, урон когтей (по способностям древа берсерка). */
 function formStats(actor) {
@@ -52,16 +37,6 @@ function formStats(actor) {
     armor: 10 + big, resist, big,
     clawBonus: Math.floor(claws / 2),
     clawBleed: claws >= 10 ? "50%" : claws >= 5 ? "25%" : ""
-  };
-}
-
-/** Состояние для листа и худа. */
-export function bearFormState(actor) {
-  const eff = bearFormEffect(actor);
-  const rem = eff?.updateDuration?.().remaining;
-  return {
-    active: !!eff, available: isBerserk(actor), mardrem: countNamed(actor, MARDREM),
-    hours: Number.isFinite(rem) ? Math.max(0, Math.ceil(rem / 3600)) : null, dc: controlDc(actor)
   };
 }
 
@@ -126,8 +101,6 @@ export async function bearTransform(actor) {
  * лечения крита; «Медвежья шкура» (Тел) — ПБ по уровню, на 10-м — сопротивление дробящему, с «Большим медведем» по
  * желанию СЛ +5 — сопротивления медвежьей формы. Чувства и шкура держатся столько часов, сколько очков в навыке.
  */
-export const BEAR_HUMAN_ABILITIES = ["Медвежьи чувства", "Спячка", "Медвежья шкура"];
-
 /** Пытаться ли получить сопротивления медведя (СЛ +5): только с «Большим медведем». Закрытие окна — null. */
 export async function askBigBear(actor) {
   if (!(abilityLevel(actor, "Большой медведь") > 0)) return false;
@@ -202,7 +175,7 @@ export async function bearFormStartOfTurn(actor) {
 }
 
 /** Форма спала: оружие медведя уходит, ПЗ снова вдвое меньше. */
-async function formEnded(effect, reason) {
+export async function formEnded(effect, reason) {
   const actor = effect.parent;
   const ids = actor.items.filter(i => i.getFlag(SYS, "bearFormWeapon")).map(i => i.id);
   if (ids.length) await actor.deleteEmbeddedDocuments("Item", ids).catch(err => { if (ids.some(id => actor.items.has(id))) throw err; });

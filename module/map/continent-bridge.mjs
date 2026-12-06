@@ -11,149 +11,18 @@ import { giveItems } from "../crafting/craft.mjs";
 import { resolveActor, asGM, registerGMHandler } from "../core/sockets.mjs";
 import { postCard } from "../core/cards.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
-import { spawnEncounter } from "../apps/encounter-builder.mjs";
-import { mysteries, saveMysteries, newMystery, newClue } from "../investigation/investigation.mjs";
-import { townAlerts } from "../apps/ruler-council.mjs";
+import { townAlerts } from "../settlement/alerts.mjs";
+import {
+  REALM_TO_SOCIAL_REGION, CONTINENT_BIOMES, EXOTIC_REALM_LABELS,
+  socialRegionForRealm, detectContinentBiome, detectCurrentPartyBiome
+} from "./continent-geo.mjs";
+
+export {
+  REALM_TO_SOCIAL_REGION, CONTINENT_BIOMES, EXOTIC_REALM_LABELS,
+  socialRegionForRealm, detectContinentBiome, detectCurrentPartyBiome
+};
 
 const { DialogV2 } = foundry.applications.api;
-
-/** Соответствие id держав и провинций карты Континента пяти территориям социального статуса корника (стр. 21). */
-export const REALM_TO_SOCIAL_REGION = {
-  // Земли Старших Народов и Островов
-  skellige:      "skellige",
-  dol_blathanna: "dolBlathanna",
-  mahakam:       "mahakam",
-  // Империя Нильфгаард и её провинции / вассалы
-  nilfgaard:     "nilfgaard",
-  vicovaro:      "nilfgaard",
-  nazair:        "nilfgaard",
-  metinna:       "nilfgaard",
-  ebbing:        "nilfgaard",
-  gemmera:       "nilfgaard",
-  etolia:        "nilfgaard",
-  geso:          "nilfgaard",
-  maecht:        "nilfgaard",
-  mag_turga:     "nilfgaard",
-  salm:          "nilfgaard",
-  attre:         "nilfgaard",
-  toussaint:     "nilfgaard",
-  angren:        "nilfgaard",
-  rowan:         "nilfgaard",
-  yurga:         "nilfgaard",
-  // Королевства Севера и вольные земли
-  temeria:       "north",
-  velen:         "north",
-  redania:       "north",
-  kaedwen:       "north",
-  aedirn:        "north",
-  lyria:         "north",
-  kovir:         "north",
-  cintra:        "north",
-  verden:        "north",
-  cidaris:       "north",
-  novigrad:      "north",
-  hengfors:      "north",
-  sodden:        "north",
-  brugge:        "north",
-  kerack:        "north",
-  redania_east:  "north",
-  brokilon:      "north"
-};
-
-/**
- * Биомы Континента (синхронизированы с vedmak-map 1.7.1):
- *  - `match` — фильтр по полю `system.forage.where` компонентов при собирательстве;
- *  - `monsterHints` — ключевые слова и классы чудовищ для подбора случайных встреч по местности.
- */
-export const CONTINENT_BIOMES = {
-  brokilon: {
-    label: "Древняя пуща (Брокилон)",
-    match: /лес|пущ|рощ|дер|мх|куст|трав|повсюду/i,
-    monsterClasses: ["relict", "beast", "hybrid", "insectoid"],
-    monsterHints: /леш|древ|волк|медве|эндриаг|арахноморф|спригган|археспор|сильван|бес|чорт|вепрь/i
-  },
-  mountains: {
-    label: "Горы, перевалы и пещеры",
-    match: /гор|пещер|подзем|скал|руд|шахт|склон|повсюду/i,
-    monsterClasses: ["draconid", "ogroid", "hybrid", "elementa", "beast"],
-    monsterHints: /тролл|гарпи|виверн|грифон|василиск|циклоп|велик|голем|гаргул|дракон|медве|некер|мантикор|эрини/i
-  },
-  swamp: {
-    label: "Болота, топи и речные заводи",
-    match: /болот|топ|рек|берег|вод|влажн|пещер|повсюду/i,
-    monsterClasses: ["necrophage", "insectoid", "relict", "specter"],
-    monsterHints: /утоп|водн|болот|туман|баб|кикимор|гнилец|гул|альгул|призрак|полуноч|бес|яга|пиявк/i
-  },
-  coast: {
-    label: "Морское побережье и острова",
-    match: /мор|океан|побереж|берег|пляж|остров|рек|повсюду/i,
-    monsterClasses: ["hybrid", "necrophage", "specter", "beast"],
-    monsterHints: /сирен|эхидн|утоп|водн|кракен|призрак|моряк|пират|медве|берсерк|гарпи|эрини/i
-  },
-  desert: {
-    label: "Пустыня Корат и выжженные пустоши",
-    match: /пустын|сух|равнин|степ|скал|повсюду/i,
-    monsterClasses: ["draconid", "insectoid", "elementa", "hybrid", "specter"],
-    monsterHints: /мантикор|скорпион|виверн|василиск|ифрит|джинн|песчан|арахн|сколопендр|баргест|призрак/i
-  },
-  toussaint: {
-    label: "Холмы, виноградники и рощи (Туссент)",
-    match: /сад|луг|холм|лес|пол|дорог|равнин|повсюду/i,
-    monsterClasses: ["vampire", "insectoid", "relict", "cursed", "hybrid"],
-    monsterHints: /вампир|брукс|альп|гаркаин|фледер|катакан|экимм|сколопендр|археспор|шарлей|вихт|баргест|грифон/i
-  },
-  jungle: {
-    label: "Зерриканские каньоны, саванны и джунгли",
-    match: /лес|пущ|пустын|сух|скал|трав|куст|повсюду/i,
-    monsterClasses: ["draconid", "insectoid", "hybrid", "beast"],
-    monsterHints: /дракон|виверн|мантикор|василиск|кокатрикс|сколопендр|арахноморф|пантер|ящер|ослизг/i
-  },
-  steppe: {
-    label: "Степи и предгорья Хакланда",
-    match: /степ|равнин|пол|холм|сух|дорог|скал|повсюду/i,
-    monsterClasses: ["beast", "hybrid", "necrophage", "draconid"],
-    monsterHints: /волк|варг|грифон|мантикор|гул|альгул|полуден|баргест|разбой|налёт|виверн/i
-  },
-  taiga: {
-    label: "Северная тайга и заснеженные кряжи",
-    match: /лес|гор|скал|мх|пещер|склон|повсюду/i,
-    monsterClasses: ["beast", "ogroid", "relict", "cursed", "specter"],
-    monsterHints: /волк|медве|леш|вендиг|оборотен|тролл|велик|ледян|бес|чорт|призрак|некер/i
-  },
-  forest: {
-    label: "Леса, луга и перелески",
-    match: /лес|пол|луг|холм|равнин|дорог|сад|повсюду/i,
-    monsterClasses: ["necrophage", "beast", "relict", "cursed", "insectoid"],
-    monsterHints: /волк|некер|гул|альгул|эндриаг|полуден|призрак|леш|оборотен|грифон|разбой|бандит|баргест/i
-  }
-};
-
-/** Человекочитаемые названия экзотических/пограничных регионов за пределами таблицы соцстатуса. */
-export const EXOTIC_REALM_LABELS = {
-  korath:     "Пустыня Корат",
-  zerrikania: "Зеррикания",
-  haakland:   "Предгорья Хакланда",
-  ofir:       "Королевства Офира",
-  hannu:      "Острова Ханну"
-};
-
-/** Определить территорию социального статуса по объекту или id державы карты Континента. */
-export function socialRegionForRealm(realmOrId) {
-  if (!realmOrId) return null;
-  const id = String(typeof realmOrId === "string" ? realmOrId : (realmOrId.id || "")).toLowerCase();
-  if (REALM_TO_SOCIAL_REGION[id]) return REALM_TO_SOCIAL_REGION[id];
-  const bloc = String(typeof realmOrId === "object" ? (realmOrId.bloc || "") : "").toLowerCase();
-  if (bloc === "nilfgaard") return "nilfgaard";
-  if (bloc === "skellige") return "skellige";
-  if (bloc === "north") return "north";
-  const ru = String(typeof realmOrId === "object" ? (realmOrId.ru || "") : realmOrId).toLowerCase();
-  if (/скеллиг/.test(ru)) return "skellige";
-  if (/доль?\s+блатан/.test(ru)) return "dolBlathanna";
-  if (/махакам/.test(ru)) return "mahakam";
-  if (/нильфгаард|назаир|виковар|метинн|эббинг|геммер|этоли|гесо|мехт|маэхт|сальм|аттре|рован|туссент/.test(ru)) return "nilfgaard";
-  if (/темери|велен|редани|каэдвен|аэдирн|лири|риви|ковир|повисс|цинтр|верден|цидарис|новиград|хенгфорс|содден|бругге|керак|брокилон|ангрен/.test(ru)) return "north";
-  return null;
-}
 
 /**
  * Синхронизировать мировую настройку «Текущая территория» с державой, куда перешёл отряд на vedmak-map.
@@ -174,122 +43,6 @@ export async function syncRegionFromRealm(realmOrId, { notify = true } = {}) {
     ui.notifications?.info?.(`Территория отряда обновлена: ${REGIONS[next].label}${realmLabel}.`);
   }
   return next;
-}
-
-/**
- * Определить природный биом по координатам и державе карты Континента (синхронизировано с vedmak-map 1.7.1).
- * При загруженном Rust-WASM DEM (`game.vedmakMap.elevation`) дополнительно учитывает реальную высоту и море.
- */
-export function detectContinentBiome(lng = 0, lat = 0, realmId = "") {
-  const id = String(realmId || "").toLowerCase().trim();
-  const x = Number(lng) || 0;
-  const y = Number(lat) || 0;
-
-  // 1. Явные державы со строго выраженным биомом (приоритет над грубой сеткой)
-  if (id === "brokilon") return "brokilon";
-  if (id === "skellige" || id === "hannu") return "coast";
-  if (id === "mahakam") return "mountains";
-  if (id === "korath") return "desert";
-  if (id === "zerrikania") return "jungle";
-  if (id === "haakland") return "steppe";
-  if (id === "toussaint") return "toussaint";
-  if (id === "velen" || id === "angren") return "swamp";
-
-  // 2. Живая проба рельефа Rust-WASM DEM из vedmak-map (если модуль загружен и DEM готов)
-  let elev = null;
-  try {
-    const api = game.vedmakMap?.elevation;
-    if (api?.isReady?.()) elev = api.sample(x, y);
-  } catch { /* ignore */ }
-
-  if (id === "ofir") {
-    if (elev && elev.classCode >= 5) return "mountains";
-    return (y <= -17.5 || x <= -3.5 || (elev && elev.classCode <= 1)) ? "coast" : "desert";
-  }
-  if (id === "kovir" || id === "hengfors") {
-    if (elev && elev.classCode <= 1) return "coast";
-    if (elev && elev.classCode >= 5) return "mountains";
-    return x <= -8.2 ? "coast" : "taiga";
-  }
-
-  // Вода и высокогорные хребты по DEM (архипелаг Скеллиге — морской/островной биом)
-  const inSkellige = x <= -6.8 && y >= 1.4 && y <= 4.4;
-  if (inSkellige) return "coast";
-  if (elev) {
-    if (elev.classCode <= 1) return "coast";
-    if (elev.classCode >= 5 && !(x >= 5.2 && x <= 14.5 && y >= -14.4 && y <= 1.2)) return "mountains";
-  }
-
-  // 3. Географические зоны по точным координатам realms_1272.geojson (vedmak-map 1.7.1)
-  // Брокилон: x[-5.2..-3.3], y[4.9..6.9]
-  if (x >= -5.2 && x <= -3.3 && y >= 4.9 && y <= 6.9) return "brokilon";
-  // Скеллиге и западные острова: x[-9.8..-6.8], y[1.4..4.4]
-  if (x <= -6.8 && y >= 1.4 && y <= 4.4) return "coast";
-  // Офир и острова Ханну: y <= -14.4
-  if (y <= -14.4) return (x <= -2.0 || y <= -18.0) ? "coast" : "desert";
-  // Зеррикания (к востоку от Огненных гор и северо-восточнее Кората): x >= 11.0, y[-6.5..6.8] или x >= 13.8
-  if ((x >= 11.0 && y >= -6.5 && y <= 6.8) || (x >= 13.8 && y >= -14.4 && y <= 6.8)) return "jungle";
-  // Пустыня Корат («Сковородка»): x[5.0..13.8], y[-14.4..1.4]
-  if (x >= 5.0 && x <= 13.8 && y >= -14.4 && y <= 1.4) return "desert";
-  // Хакланд (восточные степи и предгорья): x >= 7.2, y >= 2.4
-  if (x >= 7.2 && y >= 2.4) return "steppe";
-  // Княжество Туссент (долина Сансретура): x[1.6..5.0], y[0.2..3.1]
-  if (x >= 1.6 && x <= 5.0 && y >= 0.2 && y <= 3.1) return "toussaint";
-  // Велен (Кривоуховы топи) и Ангрен (болотистые чащи):
-  if ((x >= -5.6 && x <= -3.2 && y >= 7.8 && y <= 9.7) || (x >= 0.8 && x <= 4.8 && y >= 2.8 && y <= 5.8)) return "swamp";
-  // Махакам, Синие горы, Драконовы и Пустельговы горы:
-  if ((x >= -0.3 && x <= 1.3 && y >= 6.5 && y <= 9.7) || y >= 15.6 || (x >= 5.2 && x <= 7.6 && y >= 1.5 && y <= 14.2)) return "mountains";
-  // Северная тайга (Ковир, Хенгфорс, верхний Каэдвен):
-  if (y >= 12.2) return x <= -8.2 ? "coast" : "taiga";
-  // Западное побережье:
-  if (x <= -6.8) return "coast";
-  return "forest";
-}
-
-/**
- * Определить текущий биом и регион отряда: сперва по фишке отряда на `vedmak-map`,
- * иначе по текущей территории социального статуса (`settings.region`).
- */
-export function detectCurrentPartyBiome() {
-  const pos = game.vedmakMap?.getPartyPosition?.() ?? null;
-  if (pos && Number.isFinite(pos.lng) && Number.isFinite(pos.lat)) {
-    const realmId = pos.realm?.id ?? pos.realmId ?? "";
-    const realmName = pos.realm?.ru ?? EXOTIC_REALM_LABELS[realmId] ?? "";
-    const biomeKey = detectContinentBiome(pos.lng, pos.lat, realmId);
-    let elevation = null;
-    try {
-      const api = game.vedmakMap?.elevation;
-      if (api?.isReady?.()) elevation = api.sample(pos.lng, pos.lat);
-    } catch { /* ignore */ }
-    return {
-      biomeKey,
-      biome: CONTINENT_BIOMES[biomeKey] ?? CONTINENT_BIOMES.forest,
-      realmId,
-      realmName,
-      lng: pos.lng,
-      lat: pos.lat,
-      elevation,
-      source: "map"
-    };
-  }
-  const region = worldSetting("region", "north");
-  const fallbackBiome = {
-    skellige: "coast",
-    mahakam: "mountains",
-    dolBlathanna: "forest",
-    nilfgaard: "toussaint",
-    north: "forest"
-  }[region] ?? "forest";
-  return {
-    biomeKey: fallbackBiome,
-    biome: CONTINENT_BIOMES[fallbackBiome] ?? CONTINENT_BIOMES.forest,
-    realmId: region,
-    realmName: REGIONS[region]?.label ?? "Континент",
-    lng: null,
-    lat: null,
-    elevation: null,
-    source: "region"
-  };
 }
 
 /** Автоматически подобрать лучший темп перехода отряда по транспорту и скакунам живых героев партии. */
@@ -351,7 +104,7 @@ export async function openMapForageDialog({ lng = 0, lat = 0, realmId = "", real
   if (!candidates.length) return refuse("Нет доступного персонажа для собирательства.");
 
   const actorOpts = candidates.map(a => `<option value="${esc(a.uuid)}">${esc(a.name)} (Выживание ${a.system.skills?.wilderness?.base ?? 0})</option>`).join("");
-  const itemOpts = `<option value="__random__">🎲 Обыскать окрестности (случайная находка биома — ${pool.length} вар.)</option>`
+  const itemOpts = `<option value="__random__">Обыскать окрестности (случайная находка биома — ${pool.length} вар.)</option>`
     + pool.map(d => {
       const sub = d.system.substance ? ` · ${SUBSTANCES[d.system.substance]?.label ?? d.system.substance}` : "";
       return `<option value="${esc(d.id)}">${esc(d.name)} — СЛ ${d.system.forage.dc || 12}, ${esc(d.system.forage.quantity || "1")}${esc(sub)}</option>`;
@@ -444,6 +197,7 @@ export async function openMapForageDialog({ lng = 0, lat = 0, realmId = "", real
 export async function createMysteryFromContract(hazard) {
   if (!game.user.isGM) return refuse("Создавать тайны расследований может только ведущий.");
   if (!hazard) return null;
+  const { mysteries, saveMysteries, newMystery, newClue } = await import("../investigation/investigation.mjs");
   const skulls = Math.max(1, Math.min(5, Number(hazard.skulls) || 3));
   const diffKey = skulls <= 1 ? "simple" : skulls === 2 ? "moderate" : skulls <= 4 ? "difficult" : "complex";
 
@@ -495,6 +249,7 @@ export async function spawnContractEncounter(hazard, { startCombat = false } = {
   }
   const count = Math.max(1, Number(hazard.monsterCount) || 1);
   game.vedmakMap?.close?.();
+  const { spawnEncounter } = await import("../apps/encounter-builder.mjs");
   return spawnEncounter([{ uuid: hazard.monsterUuid, count }], {
     startCombat,
     hidden: !!hazard.gmOnly
@@ -624,45 +379,115 @@ function userOwnsAnyPC(user) {
   return game.actors.some(a => a.type === "character" && a.testUserPermission?.(user, "OWNER"));
 }
 
+export async function handleSyncMapRegion({ region, realmLabel }) {
+  if (!worldSetting("mapAutoRegion", true) || !REGIONS[region]) return;
+  if (worldSetting("region", "north") === region) return;
+  await game.settings.set(SYSTEM_ID, "region", region);
+  ui.notifications?.info?.(`Территория отряда обновлена: ${REGIONS[region].label}${realmLabel ? ` (${realmLabel})` : ""}.`);
+}
+
+export async function handleFinishContractHaggle({ messageId, newReward }) {
+  const msg = game.messages.get(messageId);
+  const inVedmak = msg?.flags?.vedmak?.contract;
+  const inMap = msg?.flags?.["vedmak-map"]?.contract;
+  const c = inVedmak ?? inMap;
+  if (!c || inVedmak?.haggled || inMap?.haggled) return;
+  const baseCrowns = parseRewardCrowns(c.reward);
+  let safeReward = String(newReward ?? c.reward ?? "").slice(0, 80);
+  if (baseCrowns > 0) {
+    const nextCrowns = parseRewardCrowns(safeReward);
+    if (nextCrowns > Math.round(baseCrowns * 1.5) || nextCrowns < baseCrowns) {
+      safeReward = String(c.reward ?? "").slice(0, 80);
+    }
+  }
+  await msg.setFlag("vedmak", "contract", { ...c, reward: safeReward, haggled: true });
+  if (inMap) {
+    await msg.setFlag("vedmak-map", "contract", { ...inMap, reward: safeReward, haggled: true });
+  }
+  if (c.hazardId && game.vedmakMap?.updateHazardReward) {
+    await game.vedmakMap.updateHazardReward(c.hazardId, safeReward, c.mapId);
+  }
+  if (game.vedmak?.contracts?.updateContractReward) {
+    await game.vedmak.contracts.updateContractReward(c.contractId, c.hazardId, safeReward);
+  }
+}
+
+export async function handleHaggleContract(message) {
+  const c = message.flags?.vedmak?.contract ?? message.flags?.["vedmak-map"]?.contract;
+  if (!c) return;
+  if (c.haggled) return ui.notifications.info("Торг по этому заказу уже состоялся.");
+
+  const actor = game.user.character?.type === "character" && game.user.character.isOwner
+    ? game.user.character
+    : canvas?.tokens?.controlled?.find(t => t.actor?.type === "character" && t.actor.isOwner)?.actor
+      ?? game.actors.find(a => a.type === "character" && a.isOwner);
+  if (!actor) return ui.notifications.warn("Выберите своего персонажа для торга с заказчиком.");
+
+  const clientRoll = await new Roll("10 + 1d10").evaluate();
+  const dc = clientRoll.total;
+  const busBase = actor.system.skills?.business?.base ?? 0;
+  const perBase = actor.system.skills?.persuasion?.base ?? 0;
+  const skillKey = busBase >= perBase ? "business" : "persuasion";
+
+  const res = await actor.rollSkill(skillKey, {
+    dc,
+    subtitle: `Торг за заказ «${c.name}» (${c.client || "наниматель"}: ${dc})`
+  });
+  if (!res) return;
+
+  const baseCrowns = parseRewardCrowns(c.reward);
+  let finalLine = "";
+  let newReward = c.reward || "По уговору";
+  if (res.success && baseCrowns > 0) {
+    const margin = Math.max(1, res.total - dc);
+    const pctBonus = Math.min(50, Math.max(10, Math.floor((margin + 1) / 2) * 10));
+    const finalCrowns = Math.round(baseCrowns * (1 + pctBonus / 100));
+    newReward = `${finalCrowns} крон (+${pctBonus}%)`;
+    finalLine = `${actor.name} сбивает спесь с нанимателя: награда выросла с ${baseCrowns} до ${finalCrowns} крон (+${pctBonus}%).`;
+  } else if (res.success) {
+    finalLine = `${actor.name} выторговывает надбавку (+15% сверху либо припасы в дорогу).`;
+  } else {
+    finalLine = `Наниматель (${c.client || "староста"}) упёрся (${dc}): цена остаётся прежней — ${newReward}.`;
+  }
+
+  if (game.user.isGM) {
+    await message.setFlag("vedmak", "contract", { ...c, reward: newReward, haggled: true });
+    if (message.flags?.["vedmak-map"]?.contract) {
+      await message.setFlag("vedmak-map", "contract", { ...message.flags["vedmak-map"].contract, reward: newReward, haggled: true });
+    }
+    if (c.hazardId && game.vedmakMap?.updateHazardReward) {
+      await game.vedmakMap.updateHazardReward(c.hazardId, newReward, c.mapId);
+    }
+    if (game.vedmak?.contracts?.updateContractReward) {
+      await game.vedmak.contracts.updateContractReward(c.contractId, c.hazardId, newReward);
+    }
+  } else if (game.users.activeGM) {
+    await asGM("finishContractHaggle", { messageId: message.id, newReward });
+  }
+
+  return postCard({
+    template: "systems/vedmak/templates/chat/alchemy.hbs",
+    data: {
+      title: `Торг: ${c.name}`,
+      subtitle: `${actor.name} против нанимателя (СЛ ${dc})`,
+      lines: [finalLine],
+      buttons: []
+    },
+    actor,
+    rolls: [clientRoll]
+  });
+}
+
 let bridgeRegistered = false;
 export function registerContinentBridge() {
   if (bridgeRegistered) return;
   bridgeRegistered = true;
 
-  registerGMHandler("syncMapRegion", async ({ region, realmLabel }) => {
-    if (!worldSetting("mapAutoRegion", true) || !REGIONS[region]) return;
-    if (worldSetting("region", "north") === region) return;
-    await game.settings.set(SYSTEM_ID, "region", region);
-    ui.notifications?.info?.(`Территория отряда обновлена: ${REGIONS[region].label}${realmLabel ? ` (${realmLabel})` : ""}.`);
-  }, {
+  registerGMHandler("syncMapRegion", handleSyncMapRegion, {
     auth: (_data, user) => userOwnsAnyPC(user)
   });
 
-  registerGMHandler("finishContractHaggle", async ({ messageId, newReward }) => {
-    const msg = game.messages.get(messageId);
-    const inVedmak = msg?.flags?.vedmak?.contract;
-    const inMap = msg?.flags?.["vedmak-map"]?.contract;
-    const c = inVedmak ?? inMap;
-    if (!c || inVedmak?.haggled || inMap?.haggled) return;
-    const baseCrowns = parseRewardCrowns(c.reward);
-    let safeReward = String(newReward ?? c.reward ?? "").slice(0, 80);
-    if (baseCrowns > 0) {
-      const nextCrowns = parseRewardCrowns(safeReward);
-      if (nextCrowns > Math.round(baseCrowns * 1.5) || nextCrowns < baseCrowns) {
-        safeReward = String(c.reward ?? "").slice(0, 80);
-      }
-    }
-    await msg.setFlag("vedmak", "contract", { ...c, reward: safeReward, haggled: true });
-    if (inMap) {
-      await msg.setFlag("vedmak-map", "contract", { ...inMap, reward: safeReward, haggled: true });
-    }
-    if (c.hazardId && game.vedmakMap?.updateHazardReward) {
-      await game.vedmakMap.updateHazardReward(c.hazardId, safeReward, c.mapId);
-    }
-    if (game.vedmak?.contracts?.updateContractReward) {
-      await game.vedmak.contracts.updateContractReward(c.contractId, c.hazardId, safeReward);
-    }
-  }, {
+  registerGMHandler("finishContractHaggle", handleFinishContractHaggle, {
     auth: (_data, user) => userOwnsAnyPC(user),
     lockKey: data => (data?.messageId ? String(data.messageId) : null)
   });
@@ -676,69 +501,5 @@ export function registerContinentBridge() {
     return (game.vedmak?.encounters ?? game.vedmak?.encounter)?.open?.({ biome });
   });
 
-  registerChatAction("haggleContract", async message => {
-    const c = message.flags?.vedmak?.contract ?? message.flags?.["vedmak-map"]?.contract;
-    if (!c) return;
-    if (c.haggled) return ui.notifications.info("Торг по этому заказу уже состоялся.");
-
-    const actor = game.user.character?.type === "character" && game.user.character.isOwner
-      ? game.user.character
-      : canvas?.tokens?.controlled?.find(t => t.actor?.type === "character" && t.actor.isOwner)?.actor
-        ?? game.actors.find(a => a.type === "character" && a.isOwner);
-    if (!actor) return ui.notifications.warn("Выберите своего персонажа для торга с заказчиком.");
-
-    const clientRoll = await new Roll("10 + 1d10").evaluate();
-    const dc = clientRoll.total;
-    const busBase = actor.system.skills?.business?.base ?? 0;
-    const perBase = actor.system.skills?.persuasion?.base ?? 0;
-    const skillKey = busBase >= perBase ? "business" : "persuasion";
-
-    const res = await actor.rollSkill(skillKey, {
-      dc,
-      subtitle: `Торг за заказ «${c.name}» (${c.client || "наниматель"}: ${dc})`
-    });
-    if (!res) return;
-
-    const baseCrowns = parseRewardCrowns(c.reward);
-    let finalLine = "";
-    let newReward = c.reward || "По уговору";
-    if (res.success && baseCrowns > 0) {
-      const margin = Math.max(1, res.total - dc);
-      const pctBonus = Math.min(50, Math.max(10, Math.floor((margin + 1) / 2) * 10));
-      const finalCrowns = Math.round(baseCrowns * (1 + pctBonus / 100));
-      newReward = `${finalCrowns} крон (+${pctBonus}%)`;
-      finalLine = `${actor.name} сбивает спесь с нанимателя: награда выросла с ${baseCrowns} до ${finalCrowns} крон (+${pctBonus}%).`;
-    } else if (res.success) {
-      finalLine = `${actor.name} выторговывает надбавку (+15% сверху либо припасы в дорогу).`;
-    } else {
-      finalLine = `Наниматель (${c.client || "староста"}) упёрся (${dc}): цена остаётся прежней — ${newReward}.`;
-    }
-
-    if (game.user.isGM) {
-      await message.setFlag("vedmak", "contract", { ...c, reward: newReward, haggled: true });
-      if (message.flags?.["vedmak-map"]?.contract) {
-        await message.setFlag("vedmak-map", "contract", { ...message.flags["vedmak-map"].contract, reward: newReward, haggled: true });
-      }
-      if (c.hazardId && game.vedmakMap?.updateHazardReward) {
-        await game.vedmakMap.updateHazardReward(c.hazardId, newReward, c.mapId);
-      }
-      if (game.vedmak?.contracts?.updateContractReward) {
-        await game.vedmak.contracts.updateContractReward(c.contractId, c.hazardId, newReward);
-      }
-    } else if (game.users.activeGM) {
-      await asGM("finishContractHaggle", { messageId: message.id, newReward });
-    }
-
-    return postCard({
-      template: "systems/vedmak/templates/chat/alchemy.hbs",
-      data: {
-        title: `Торг: ${c.name}`,
-        subtitle: `${actor.name} против нанимателя (СЛ ${dc})`,
-        lines: [finalLine],
-        buttons: []
-      },
-      actor,
-      rolls: [clientRoll]
-    });
-  });
+  registerChatAction("haggleContract", handleHaggleContract);
 }

@@ -697,7 +697,7 @@
   opacity: .46;
   background: #121316;
   box-shadow: var(--vd-sink-sm);
-  cursor: not-allowed;
+  cursor: var(--cursor-not-allowed, not-allowed);
 }
 .vd-est-comp-cnt {
   padding: 1px 5px;

@@ -41,10 +41,10 @@ async function pickSign(actor, label) {
   const options = signs.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join("");
   const id = await foundry.applications.api.DialogV2.wait({
     window: { title: `${label}: Знак` },
-    classes: ["vedmak", "vedmak-dialog"],
+    classes: ["vedmak", "vedmak-dialog", "check-dialog"],
     position: { width: 380 },
-    content: `<div class="vedmak-roll-dialog"><p class="hint">Знак без дополнительных штрафов и затрат Вын — платится только стоимость самого Знака.</p>
-      <label class="dlg-row"><span class="cap">Знак</span><select name="sign">${options}</select></label></div>`,
+    content: `<div class="vedmak-roll-dialog"><div class="dlg-body"><p class="hint">Знак без дополнительных штрафов и затрат Вын — платится только стоимость самого Знака.</p>
+      <label class="dlg-row"><span class="cap">Знак</span><select name="sign">${options}</select></label></div></div>`,
     buttons: [
       { action: "ok", label: "Сотворить", default: true, callback: (event, button) => button.form.elements.sign.value },
       { action: "cancel", label: "Отмена" }

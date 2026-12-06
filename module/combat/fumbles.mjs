@@ -7,7 +7,6 @@ import { FUMBLES, fumbleEffect } from "../config/combat.mjs";
 import { resolveActor } from "./common.mjs";
 import { registerChatAction } from "./chat-actions.mjs";
 import { rollStunSave } from "./saves.mjs";
-import { manualDamage } from "./manual.mjs";
 import { postCard, esc } from "../util.mjs";
 import { isProstheticItem, wearProsthesis, wearLine } from "./prosthetics.mjs";
 
@@ -62,10 +61,12 @@ export async function applyFumble(message) {
   }
   if (fx.stun) await rollStunSave(actor, { reason: "Критический провал" });
   if (fx.head) {
+    const { manualDamage } = await import("./manual.mjs");
     await manualDamage([actor], { formula: fx.head, where: "head", nonLethal: !!fx.nonLethal, damageType: "bludgeoning",
       reason: "Критический провал: удар головой" });
   }
   if (fx.selfHit) {
+    const { manualDamage } = await import("./manual.mjs");
     const formula = (flags.attack ? data.damageFormula : item?.system.damage) || item?.system.damage || "1d6";
     await manualDamage([actor], { formula, where: "roll", damageType: item?.system.damageTypes?.[0] ?? "slashing",
       reason: flags.attack ? "Критический провал: ранил сам себя" : "Критический провал: оружие рикошетит" });

@@ -4,7 +4,7 @@
 // по журналу мира (config/settlement.mjs).
 
 import { int, num, str, html } from "../fields.mjs";
-import { BUILDING_GROUPS, PERIODS } from "../../config/settlement.mjs";
+import { BUILDING_GROUPS, PERIODS } from "../../config/settlement-core.mjs";
 
 const { SchemaField, ArrayField, BooleanField } = foundry.data.fields;
 

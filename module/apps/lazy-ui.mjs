@@ -71,7 +71,7 @@ export function withRareCss(Cls, extraLoader = null) {
 
 /** Подгрузить редкие стили, если в чате отрендерилась карточка редкого модуля (неделя поселения, битва, охота, экран ведущего). */
 export function registerRareChatCssHook() {
-  const RARE_CARD_SEL = ".vedmak-card.settlement-week, .vedmak-card.settlement-event, .vedmak-card.battle-round, .vedmak-card.hp-card, .vedmak-card.gs-reward-card, .vedmak-card .gmc-rows, .vedmak-card .gmt-lines";
+  const RARE_CARD_SEL = ".vedmak-card.settlement-week, .vedmak-card.settlement-event, .vedmak-card.battle-round, .vedmak-card.hp-card, .vedmak-card.gs-reward-card, .vedmak-card .gmc-rows, .vedmak-card .gmt-lines, .vedmak-card.vd-cn-card, .vedmak-card.lifepath-roll, .vedmak-card .lp-chat-row, .vedmak-card .vd-chat-acts";
   Hooks.on("renderChatMessageHTML", (_message, html) => {
     if (rareCssLoaded) return;
     const root = html instanceof HTMLElement ? html : html?.[0];
@@ -244,6 +244,7 @@ let gmScreenModPromise = null;
 const loadGmScreen = () => (gmScreenModPromise ??= import("./gm-screen.mjs"));
 
 export function openGmScreenLazy() {
+  if (!game.user.isGM) return null;
   return lazyOpenHandle(() => Promise.all([ensureRareCss(), loadGmScreen()]).then(([, m]) => m.GmScreen.open()));
 }
 

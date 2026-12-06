@@ -13,26 +13,22 @@ import { statusRollMods } from "../combat/statuses.mjs";
 import { applyStatus } from "../combat/damage.mjs";
 import { registerCombatHook } from "../combat/combat-hooks.mjs";
 import { immuneStatuses } from "../crafting/alchemy-triggers.mjs";
+import {
+  TRUE_FORM_KEY, TRUE_FORM_WEAPONS, NATURAL_WEAPONS, REGAIN_DC,
+  trueFormEffect, inTrueForm, formTier, trueFormState
+} from "./forms-state.mjs";
+export {
+  TRUE_FORM_KEY, TRUE_FORM_WEAPONS, NATURAL_WEAPONS, REGAIN_DC,
+  trueFormEffect, inTrueForm, formTier, trueFormState
+};
 
 const FLAG = "trueForm";
 const SYS = "vedmak";
-export const TRUE_FORM_KEY = "trueForm";
-/** Оружие Истинной формы (компендиум оружия, «Естественное»): выдаётся на время формы. */
-export const TRUE_FORM_WEAPONS = ["Укус (Истинная форма)", "Когти (Истинная форма)"];
-/** Естественное оружие обычного облика — урон растёт с Превращением. */
-export const NATURAL_WEAPONS = { bite: "Укус высшего вампира", claws: "Когти высшего вампира" };
 const COST = 20, FAIL_COST = 5, EXTEND_COST = 10;
 const DAY = 86400;
 const IMG = "icons/creatures/abilities/wing-batlike-red-pink.webp";
 /** Срок насильственной формы при Срыве: до третьего успеха, раунды не кончаются сами. */
 const FRENZY_ROUNDS = 999;
-export const REGAIN_DC = 14;
-
-/** Эффект Истинной формы на акторе. */
-export function trueFormEffect(actor) {
-  return actor?.effects?.find(e => e.flags?.[SYS]?.[FLAG]) ?? null;
-}
-export const inTrueForm = actor => !!trueFormEffect(actor)?.active;
 
 /** Ступень таблицы уровней Превращения: 1–2 → 0, 3–4 → 1, 5–6 → 2, 7–8 → 3, 9–10 → 4. */
 const step = level => (level >= 9 ? 4 : level >= 7 ? 3 : level >= 5 ? 2 : level >= 3 ? 1 : 0);
@@ -55,36 +51,6 @@ export function naturalWeaponsFor(level) {
   return { normal: { bite: pack(normal.bite), claws: pack(normal.claws) }, form: { bite: pack(form.bite), claws: pack(form.claws) } };
 }
 
-/** Что даёт уровень Превращения (таблица «Уровни Истинной формы»). */
-export function formTier(level) {
-  const t = step(level);
-  const perks = ["полёт по горизонтали и вертикали (сбить — критическим ранением или Дезориентацией)"];
-  if (t >= 1) perks.push("вертикальный рывок до 6 м без проверки, раз в раунд; Укус по кровоточащей цели — ещё +1d6 ОК (в пределах 10 ОК за сцену)");
-  if (t >= 2) perks.push("+2 м к движению (учтено); первая атака после вертикального рывка +2; страх формы +2");
-  if (t >= 3) perks.push("Укус +2 по напуганной, раненой или кровоточащей цели; Когти одним действием по двум целям рядом; раз в сцену — не учитывать критический эффект (кроме магического огня, сильной магии и полного разрушения тела) и стабилизировать лёгкое критическое ранение; после убийства Укусом — проверка Жажды, чтобы не получить пункт Шкалы");
-  if (t >= 4) perks.push("страх формы — на всех врагов в 6 м; раз за превращение — ужасающий рывок на 10 м и сразу атака; раз за превращение — переброс одной проваленной проверки Жажды");
-  return {
-    step: t,
-    stat: [2, 3, 3, 4, 5][t],
-    tempHp: [10, 15, 20, 30, 40][t],
-    armor: [4, 5, 6, 8, 10][t],
-    // Регенерация в начале хода: обычная и усиленная (если в прошлом раунде вампир ранил существо с кровью)
-    regen: ["2", "3", "1d6", "1d6+2", "2d6"][t],
-    regenFed: [null, null, "2d6", "2d6", "3d6"][t],
-    regenText: ["2 ПЗ", "3 ПЗ", "1d6 ПЗ, 2d6 — если в этом раунде ранили существо с кровью", "1d6+2 ПЗ, 2d6 — если ранили существо с кровью",
-      "2d6 ПЗ, 3d6 — в раунде после урона Укусом"][t],
-    move: t >= 2 ? 2 : 0,
-    beastBonus: [0, 0, 1, 2, 3][t],
-    controlDc: t >= 2 ? 12 : 14,
-    fearBonus: t >= 2 ? 2 : 0,
-    fearArea: t >= 4,
-    exitTired: level <= 4,
-    cooldownDays: [7, 5, 3, 1, 0.5][t],
-    cooldownText: ["7 дней", "5 дней", "3 дня", "1 день", "до следующего рассвета"][t],
-    perks
-  };
-}
-
 /** Срок в словах: «2 дн. 4 ч», «35 мин». */
 function timeLeft(seconds) {
   const s = Math.max(0, Math.round(seconds));
@@ -92,28 +58,6 @@ function timeLeft(seconds) {
   if (d) return `${d} дн.${h ? ` ${h} ч` : ""}`;
   if (h) return `${h} ч${m ? ` ${m} мин` : ""}`;
   return `${m} мин`;
-}
-
-/** Состояние формы для листа: в форме ли, сколько раундов, откат, срыв. */
-export function trueFormState(actor) {
-  const eff = trueFormEffect(actor);
-  const now = game.time.worldTime;
-  const ready = actor.getFlag(SYS, "trueFormReady") ?? 0;
-  const f = eff?.flags[SYS][FLAG];
-  let rounds = null;
-  if (eff && !f?.frenzy) {
-    const t = eff.flags[SYS].timed?.rounds;
-    if (t > 0) rounds = t;
-    else if (eff.duration?.value) {
-      const rem = eff.updateDuration?.().remaining;
-      if (Number.isFinite(rem)) rounds = Math.max(0, Math.ceil(rem / (CONFIG.time.roundTime || 3)));
-    }
-  }
-  return {
-    active: !!eff, rounds, forced: !!f?.forced, frenzy: !!f?.frenzy, streak: f?.streak ?? 0, extended: !!f?.extended,
-    cooldown: now < ready ? timeLeft(ready - now) : "",
-    blocked: isBlocked(actor)
-  };
 }
 
 /** Метка «до конца сцены» после проваленного превращения: бой или 10 минут мира. */
@@ -457,7 +401,7 @@ export async function trueFormStartOfTurn(actor) {
 }
 
 /** Форма закончилась: оружие формы уходит, на уровнях 1–4 — −1d6 Вын. */
-async function formEnded(effect) {
+export async function formEnded(effect) {
   const actor = effect.parent;
   const f = effect.flags[SYS][FLAG];
   const ids = actor.items.filter(i => i.getFlag(SYS, "trueFormWeapon")).map(i => i.id);
@@ -474,7 +418,7 @@ async function formEnded(effect) {
 }
 
 /** Шкала Зверя заполнилась: Срыв — насильственная Истинная форма (уже в форме — потеря контроля). */
-async function beastFull(actor) {
+export async function beastFull(actor) {
   const eff = trueFormEffect(actor);
   if (eff) {
     if (eff.flags[SYS][FLAG].frenzy) return;

@@ -286,8 +286,8 @@ async function pickCounter(actor, skipDialog) {
     : "Бросьте атаку в ответ: если результат выше, атака противника отменяется, а ваша наносит урон.";
   const key = await DialogV2.wait({
     window: { title: `Контраргумент: ${actor.name}` },
-    classes: ["vedmak", "vedmak-dialog"],
-    content: `<div class="vedmak-roll-dialog"><p class="hint">${hint}</p><div class="opt-row">${rows}</div></div>`,
+    classes: ["vedmak", "vedmak-dialog", "check-dialog"],
+    content: `<div class="vedmak-roll-dialog"><div class="dlg-body"><p class="hint">${hint}</p><div class="opt-row">${rows}</div></div></div>`,
     buttons: [{ action: "ok", label: "Ответить", default: true,
       callback: (_e, b) => b.form.querySelector('[name="counter"]:checked')?.value ?? null },
     { action: "cancel", label: "Отмена" }],

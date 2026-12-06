@@ -5,8 +5,8 @@
 import { SYSTEM_ID, worldSetting } from "../util.mjs";
 import { ctEnabled } from "../config/combat-techniques.mjs";
 import { peEnabled } from "../config/performance-enhancing.mjs";
-import { hpEnabled } from "../config/hunters-path.mjs";
-import { voEnabled } from "../config/verbal-overhaul.mjs";
+import { hpEnabled } from "../config/hunters-path-core.mjs";
+import { voEnabled } from "../config/verbal-overhaul-core.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import { registerFeature } from "../core/pipeline.mjs";
 

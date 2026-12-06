@@ -5,7 +5,7 @@
       <div class="vd-cn-eyebrow">Ведьмачий заказ{{#if statusLabel}} · {{statusLabel}}{{/if}}</div>
       <h3 class="vd-cn-title">{{title}}</h3>
       <div class="vd-cn-meta-row">
-        <span class="vd-cn-skulls" title="Опасность: {{skulls}} из 5">{{skullsText}}</span>
+        <span class="vd-cn-skulls" title="Опасность: {{skulls}} из 5" aria-label="Опасность: {{skulls}} из 5">{{#each skullList}}<i class="fa-solid fa-skull" aria-hidden="true"></i>{{/each}}</span>
         {{#if location}}<span class="vd-cn-loc"><i class="fa-solid fa-location-dot"></i> {{location}}</span>{{/if}}
       </div>
     </header>

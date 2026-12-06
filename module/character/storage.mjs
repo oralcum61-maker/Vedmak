@@ -537,10 +537,10 @@ export function serialByStorage(fn) {
     return run;
   };
 }
-const takeQueued = serialByStorage(performTake);
-const sellQueued = serialByStorage(performSell);
-const moneyQueued = serialByStorage(performTakeMoney);
-const putQueued = serialByStorage(performPut);
+export const takeQueued = serialByStorage(performTake);
+export const sellQueued = serialByStorage(performSell);
+export const moneyQueued = serialByStorage(performTakeMoney);
+export const putQueued = serialByStorage(performPut);
 
 registerGMHandler("storageTake", takeQueued);
 registerGMHandler("storageSell", sellQueued);

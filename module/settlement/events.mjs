@@ -3,7 +3,7 @@
 // следующего хода, событие по выбору ведущего. Справочник — config/settlement-events.mjs.
 
 import { SETTLEMENT_EVENTS, CHECK_BASES, EVENT_CHANCE, rollEvent, effectLabel } from "../config/settlement-events.mjs";
-import { APPROVAL_MAX } from "../config/settlement.mjs";
+import { APPROVAL_MAX } from "../config/settlement-core.mjs";
 import { rollFormulaSync, costLabel, WEALTH } from "./rules.mjs";
 import { postCard } from "../core/cards.mjs";
 import { playSound } from "../fx/sounds.mjs";
@@ -217,7 +217,7 @@ export async function postPending(actor, d) {
 }
 
 /** Уведомить владельца (не ведущего) о решениях, что ждут его. */
-function notifyPending(actor, list = actor.system.decisions) {
+export function notifyPending(actor, list = actor.system.decisions) {
   if (game.user.isGM || !actor.isOwner) return;
   for (const d of list) {
     const ev = SETTLEMENT_EVENTS[d.key];

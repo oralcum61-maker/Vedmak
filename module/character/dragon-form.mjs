@@ -4,9 +4,10 @@
 // и даёт −1 к Скрытности за уровень. Выход — по желанию, оружие формы убирается.
 
 import { postCard } from "../util.mjs";
+import { GOLDEN_DRAGON, isGoldenDragon, dragonFormEffect, dragonFormContext } from "./forms-state.mjs";
+export { GOLDEN_DRAGON, isGoldenDragon, dragonFormEffect, dragonFormContext };
 
 const SYS = "vedmak";
-export const GOLDEN_DRAGON = "goldenDragon";
 const DC = 12;
 
 /** Поправки формы (таблица «В Драконьей форме»). */
@@ -55,18 +56,6 @@ function biggerLevel(actor) {
     for (const a of b.abilities ?? []) if (/^Чем они больше/i.test(a.name)) return Number(a.value) || 0;
   }
   return 0;
-}
-
-export const isGoldenDragon = actor => actor?.type === "character" && actor.system.raceKey === GOLDEN_DRAGON;
-export const dragonFormEffect = actor => actor?.effects.find(e => e.flags?.[SYS]?.dragonForm);
-
-/** Данные блока на вкладке «Навыки» → «Профессия». */
-export function dragonFormContext(actor) {
-  if (!isGoldenDragon(actor)) return null;
-  const level = biggerLevel(actor);
-  return {
-    active: !!dragonFormEffect(actor), level, dc: DC, mods: modsText(level), weapons: weaponsText(level)
-  };
 }
 
 /** Превращение: Метаморфоза (определяющий навык) против СЛ 12. */

@@ -13,7 +13,7 @@
       {{#if showGod}}<label>Божество <input type="text" name="system.god" value="{{system.god}}"></label>{{/if}}
       {{#if showCastDc}}<label>СЛ сотворения <input type="number" name="system.dc" value="{{system.dc}}" min="0"></label>{{/if}}
     </div>
-    <div class="vd-grid g4 spell-cost-grid">
+    <div class="vd-grid g4 spell-cost-grid{{#if isVampire}} is-vampire{{/if}}">
       <label class="check"><input type="checkbox" name="system.variableCost" {{checked system.variableCost}}> Переменные затраты</label>
       {{#if system.variableCost}}
       <label>Максимум Вын <input type="number" name="system.maxCost" value="{{system.maxCost}}" min="0"></label>

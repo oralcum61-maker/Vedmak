@@ -9,12 +9,8 @@ import { craft, requirements, buildCraftInventoryIndex, forage, repair, disassem
 import { useAlchemical, handCannon, drawBlood } from "../../crafting/alchemy.mjs";
 import { alchemyAuto } from "../../config/alchemy-auto.mjs";
 import { peEnabled } from "../../config/performance-enhancing.mjs";
-import { hpEnabled } from "../../config/hunters-path.mjs";
-import { openHuntingDialog } from "../../campaign/hunting.mjs";
-import { attachEnhancement } from "../../crafting/enhancements.mjs";
-import { applyTattoo } from "../../crafting/tattoo.mjs";
-import { implantDialog } from "../../crafting/implant.mjs";
-import { openMapForageDialog } from "../../map/continent-bridge.mjs";
+import { hpEnabled } from "../../config/hunters-path-core.mjs";
+import { ensureRareCss } from "../../apps/lazy-ui.mjs";
 import { compareRu, normName } from "../../util.mjs";
 
 const itemOf = (actor, target) => actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
@@ -326,8 +322,9 @@ export async function onDrawBlood() {
   await drawBlood(this.actor);
 }
 
-export function onOpenHunting() {
-  openHuntingDialog(this.actor);
+export async function onOpenHunting() {
+  const [, m] = await Promise.all([ensureRareCss(), import("../../campaign/hunting.mjs")]);
+  return m.openHuntingDialog(this.actor);
 }
 
 export async function onForage(_event, target) {
@@ -337,12 +334,15 @@ export async function onForage(_event, target) {
 
 export async function onMapForage() {
   const pt = game.vedmakMap?.getPartyPosition?.() ?? {};
+  const { openMapForageDialog } = await import("../../map/continent-bridge.mjs");
   await openMapForageDialog({ ...pt, actor: this.actor });
 }
 
 export async function onAttachEnhancement(_event, target) {
   const item = itemOf(this.actor, target);
-  if (item) await attachEnhancement(this.actor, item);
+  if (!item) return;
+  const { attachEnhancement } = await import("../../crafting/enhancements.mjs");
+  await attachEnhancement(this.actor, item);
 }
 
 export async function onHandCannon(_event, target) {
@@ -368,9 +368,12 @@ export async function onEndAlchemyEffect(_event, target) {
 /** Нанести татуировку «Офира и Зеррикании» (плитка снаряжения). */
 export async function onApplyTattoo(_event, target) {
   const item = itemOf(this.actor, target);
-  if (item) await applyTattoo(this.actor, item);
+  if (!item) return;
+  const { applyTattoo } = await import("../../crafting/tattoo.mjs");
+  await applyTattoo(this.actor, item);
 }
 
-export function onImplant() {
+export async function onImplant() {
+  const { implantDialog } = await import("../../crafting/implant.mjs");
   return implantDialog(this.actor);
 }

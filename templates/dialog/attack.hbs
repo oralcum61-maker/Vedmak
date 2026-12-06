@@ -111,12 +111,14 @@
     {{/if}}
 
     {{#if drain}}
-    <label class="plate cost">
-      <input type="checkbox" name="drain">
-      <span class="plate-text">Высасывание крови{{#unless drain.trueForm}} <span class="dim">(d10, срыв на 1)</span>{{/unless}}</span>
+    <div class="plate cost plate-split">
+      <label class="plate-check">
+        <input type="checkbox" name="drain">
+        <span class="plate-text">Высасывание крови{{#unless drain.trueForm}} <span class="dim">(d10, срыв на 1)</span>{{/unless}}</span>
+      </label>
       <select name="drainMode" aria-label="Что получает вампир"><option value="blood">+ОК</option><option value="hp">+ПЗ</option></select>
       <b class="plate-value">+1d6</b>
-    </label>
+    </div>
     {{/if}}
 
     {{> "systems/vedmak/templates/dialog/parts/mods.hbs"}}

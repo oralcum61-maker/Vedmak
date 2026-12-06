@@ -2,6 +2,7 @@
 // ВАЖНО: lifepath.mjs, wizard.mjs и investigation-app.mjs импортируются ТОЛЬКО динамически (code-splitting chunks/).
 
 import { lifepathRegion } from "./bio-context.mjs";
+import { ensureRareCss } from "../../apps/lazy-ui.mjs";
 
 let _lpMod;
 export const loadLifepath = () => (_lpMod ??= import("../../character/lifepath.mjs"));
@@ -149,7 +150,7 @@ export async function onLifepathChoose() {
 
 /** Своё описание строки: окно с текстом книги и полем для своего. */
 export async function onLifepathNote(_event, target) {
-  const lpMod = await loadLifepath();
+  const [, lpMod] = await Promise.all([ensureRareCss(), loadLifepath()]);
   const saved = lpMod.readLifepath(this.actor.system.lifepath);
   const entry = saved && lpMod.findEntry(lpMod.buildFromSaved(foundry.utils.deepClone(saved)), target.dataset.path);
   if (!entry) return;
@@ -175,11 +176,11 @@ export async function onLifepathClear() {
 
 /** Ленивое открытие окна расследований. */
 export function onOpenInvestigation() {
-  return import("../../apps/investigation-app.mjs").then(m => m.InvestigationApp.open());
+  return Promise.all([ensureRareCss(), import("../../apps/investigation-app.mjs")]).then(([, m]) => m.InvestigationApp.open());
 }
 
 /** Ленивое открытие мастера создания персонажа. */
 export async function onOpenWizard() {
-  const { CharacterWizard } = await import("../../character/wizard.mjs");
+  const [, { CharacterWizard }] = await Promise.all([ensureRareCss(), import("../../character/wizard.mjs")]);
   new CharacterWizard({ actor: this.actor }).render(true);
 }

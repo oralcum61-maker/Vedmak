@@ -10,6 +10,7 @@ import { IMPLANT_RUNES, IMPLANT_GLYPHS, IMPLANT_TIERS, IMPLANT_LIMIT } from "../
 import { findItemData } from "./craft.mjs";
 import { RACES } from "../config/character.mjs";
 import { postCard, renderTemplate, esc, spendOne, refuse } from "../util.mjs";
+import { ensureRareCss } from "../apps/lazy-ui.mjs";
 
 const SYS = "vedmak";
 const BOOK = "Офир и Зеррикания";
@@ -92,6 +93,7 @@ export async function implantDialog(actor) {
     tiers: Object.entries(IMPLANT_TIERS).map(([key, t], n) => ({ key, label: t.label, dc: t.dc, selected: n === 0 })),
     mages: mages.map((a, n) => ({ id: a.id, name: a.name, img: a.img, base: castBase(a), sta: a.system.sta?.value ?? 0, selected: n === 0 }))
   });
+  await ensureRareCss();
   const choice = await foundry.applications.api.DialogV2.wait({
     window: { title: `Вживление: ${actor.name}`, icon: "fa-solid fa-gem" },
     classes: ["vedmak", "vedmak-dialog", "check-dialog", "cast-dialog", "implant-window"], position: { width: 660 }, content,

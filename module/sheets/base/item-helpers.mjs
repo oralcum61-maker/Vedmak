@@ -3,21 +3,14 @@
 
 import { CRIT_LEVELS, CRIT_WOUNDS, HEALING_DAYS, LOCATIONS_HUMANOID, LOCATIONS_MONSTER, MOUNTS } from "../../config/combat.mjs";
 import { reloadWeapon } from "../../combat/attack.mjs";
-import { setAdrenaline, adjustAdrenaline, spendAdrenalineTempHp, spendAdrenalineSurvive, openAdrenalineDialog } from "../../combat/adrenaline.mjs";
-import { openReactionDialog, rollTechniqueTraining, useTechniqueReaction, rollMishap, toggleArmorLimb, toggleArmorVisor } from "../../combat/combat-techniques.mjs";
-import { manualDamage, restTurn, restDays, aimTurn } from "../../combat/manual.mjs";
 import { treatCritWound, escapeGrapple } from "../../combat/saves.mjs";
 import { controlCheck } from "../../combat/mounted.mjs";
 import { castSpell } from "../../magic/cast.mjs";
 import { toggleLightSource } from "../../character/light.mjs";
 import { endMaintained } from "../../magic/effects.mjs";
 import { touchDimeritium, endDimeritium } from "../../magic/dimeritium.mjs";
-import { openLeyLineDialog, disconnectLeyLine, openMagicalGiftDialog, useMagicalGift, openGoetiaDialog } from "../../magic/tome-of-chaos.mjs";
-import { verbalAction, resetDuel, openIndulgenceDialog } from "../../combat/verbal.mjs";
-import { detachEnhancement, detachCrossbowMod } from "../../crafting/enhancements.mjs";
-import { diagnoseDisease, MedicsLedgerApp } from "../../campaign/diseases.mjs";
-import { cashBankCheck } from "../../campaign/banking.mjs";
-import { BankApp } from "../../apps/bank-app.mjs";
+import { ensureRareCss } from "../../apps/lazy-ui.mjs";
+import { openBankLazy, openMedicsLedgerLazy } from "../../apps/lazy-chronicles.mjs";
 import { esc } from "../../util.mjs";
 
 /* ----------------------------- Поиск документов ----------------------------- */
@@ -98,13 +91,17 @@ export async function onItemPost(_event, target) {
 /** Снять набор усиления с брони (Изготовление СЛ 15): у чудовища броня с усилениями тоже бывает. */
 export async function onDetachEnhancement(_event, target) {
   const item = itemFromTarget(this.actor, target);
-  if (item) await detachEnhancement(this.actor, item, Number(target.dataset.index));
+  if (!item) return;
+  const { detachEnhancement } = await import("../../crafting/enhancements.mjs");
+  await detachEnhancement(this.actor, item, Number(target.dataset.index));
 }
 
 /** Снять модификацию арбалета — обратно в снаряжение. */
 export async function onDetachCrossbowMod(_event, target) {
   const item = itemFromTarget(this.actor, target);
-  if (item) await detachCrossbowMod(this.actor, item, Number(target.dataset.index));
+  if (!item) return;
+  const { detachCrossbowMod } = await import("../../crafting/enhancements.mjs");
+  await detachCrossbowMod(this.actor, item, Number(target.dataset.index));
 }
 
 export async function onToggleLight(_event, target) {
@@ -114,13 +111,15 @@ export async function onToggleLight(_event, target) {
 
 /** Открыть «Континентальный банк» (фильтр на счета персонажа). */
 export function onOpenBank() {
-  BankApp.open({ actor: this.actor });
+  return openBankLazy({ actor: this.actor });
 }
 
 /** Обналичить предмет «Чек банка» в кошелёк предъявителя. */
 export async function onCashBankCheck(_event, target) {
   const item = itemFromTarget(this.actor, target);
-  if (item) await cashBankCheck(this.actor, item);
+  if (!item) return;
+  const { cashBankCheck } = await import("../../campaign/banking.mjs");
+  await cashBankCheck(this.actor, item);
 }
 
 /* ----------------------- Эффекты, болезни и критраны ----------------------- */
@@ -172,13 +171,15 @@ export async function onEffectToggle(_event, target) {
 
 /** Открыть «Журнал медика» для этого актёра. */
 export function onOpenMedicsLedger() {
-  MedicsLedgerApp.open(this.actor);
+  return openMedicsLedgerLazy(this.actor);
 }
 
 /** Поставить диагноз неизвестному недугу (СЛ 14). */
 export async function onDiagnoseDisease(_event, target) {
   const id = target.closest("[data-effect-id]")?.dataset.effectId;
-  if (id) await diagnoseDisease(this.actor, id);
+  if (!id) return;
+  const { diagnoseDisease } = await import("../../campaign/diseases.mjs");
+  await diagnoseDisease(this.actor, id);
 }
 
 export async function onToggleStatus(_event, target) {
@@ -242,23 +243,28 @@ export async function onSetAdrenaline(_event, target) {
   const wanted = Number(target.dataset.value);
   if (!Number.isFinite(wanted)) return;
   const cur = Number(this.actor.system.adrenaline?.value ?? 0);
+  const { setAdrenaline } = await import("../../combat/adrenaline.mjs");
   await setAdrenaline(this.actor, wanted === cur ? cur - 1 : wanted);
 }
 
 export async function onAdjustAdrenaline(_event, target) {
+  const { adjustAdrenaline } = await import("../../combat/adrenaline.mjs");
   await adjustAdrenaline(this.actor, Number(target.dataset.delta) || 0);
 }
 
 export async function onSpendAdrenalineTempHp() {
+  const { spendAdrenalineTempHp } = await import("../../combat/adrenaline.mjs");
   await spendAdrenalineTempHp(this.actor, 1);
 }
 
 export async function onSpendAdrenalineSurvive() {
+  const { spendAdrenalineSurvive } = await import("../../combat/adrenaline.mjs");
   await spendAdrenalineSurvive(this.actor, 1);
 }
 
 export async function onOpenAdrenaline(event, target) {
   const mode = target.dataset.mode || "auto";
+  const { openAdrenalineDialog } = await import("../../combat/adrenaline.mjs");
   await openAdrenalineDialog(this.actor, { mode, skipDialog: event.shiftKey });
 }
 
@@ -271,18 +277,22 @@ export async function onDeathSave() {
 }
 
 export async function onRestTurn() {
+  const { restTurn } = await import("../../combat/manual.mjs");
   await restTurn(this.actor);
 }
 
 export async function onAimTurn() {
+  const { aimTurn } = await import("../../combat/manual.mjs");
   await aimTurn(this.actor);
 }
 
 export async function onRestDays() {
+  const { restDays } = await import("../../combat/manual.mjs");
   await restDays(this.actor);
 }
 
 export async function onManualDamage() {
+  const { manualDamage } = await import("../../combat/manual.mjs");
   await manualDamage([this.actor]);
 }
 
@@ -316,35 +326,44 @@ export async function onEscapeGrapple(event) {
 }
 
 export async function onVerbalAction(event, target) {
+  const { verbalAction } = await import("../../combat/verbal.mjs");
   await verbalAction(this.actor, target.dataset.verbal, { skipDialog: event.shiftKey });
 }
 
 /** Новая словесная дуэль: Решительность снова полная (Shift+клик у ГМа — также снять стойкий штраф −5). */
 export async function onDuelReset(event) {
+  const { resetDuel } = await import("../../combat/verbal.mjs");
   await resetDuel(this.actor, { hard: Boolean(event?.shiftKey && game.user.isGM) });
 }
 
 /** Потворства (Переработка словесного боя): восстановление Решительности за кроны/время. */
 export async function onDuelIndulgence() {
+  const { openIndulgenceDialog } = await import("../../combat/verbal.mjs");
   await openIndulgenceDialog(this.actor);
 }
 
 export async function onCtSpendReaction() {
+  const { openReactionDialog } = await import("../../combat/combat-techniques.mjs");
   await openReactionDialog(this.actor, { label: "Реакция" });
   this.render();
 }
 
 export async function onCtTrainTechnique(event, target) {
   const item = itemFromTarget(this.actor, target);
-  if (item) await rollTechniqueTraining(this.actor, item, { skipDialog: event.shiftKey });
+  if (!item) return;
+  const { rollTechniqueTraining } = await import("../../combat/combat-techniques.mjs");
+  await rollTechniqueTraining(this.actor, item, { skipDialog: event.shiftKey });
 }
 
 export async function onCtUseReaction(event, target) {
   const item = itemFromTarget(this.actor, target);
-  if (item) await useTechniqueReaction(this.actor, item, { skipDialog: event.shiftKey });
+  if (!item) return;
+  const { useTechniqueReaction } = await import("../../combat/combat-techniques.mjs");
+  await useTechniqueReaction(this.actor, item, { skipDialog: event.shiftKey });
 }
 
 export async function onCtRollMishap(event) {
+  const { rollMishap } = await import("../../combat/combat-techniques.mjs");
   await rollMishap(this.actor, { skipDialog: event.shiftKey });
 }
 
@@ -354,12 +373,16 @@ export function onCtOpenCatalog() {
 
 export async function onCtToggleArmorLimb(_event, target) {
   const item = itemFromTarget(this.actor, target);
-  if (item) await toggleArmorLimb(this.actor, item, target.dataset.part);
+  if (!item) return;
+  const { toggleArmorLimb } = await import("../../combat/combat-techniques.mjs");
+  await toggleArmorLimb(this.actor, item, target.dataset.part);
 }
 
 export async function onCtToggleArmorVisor(_event, target) {
   const item = itemFromTarget(this.actor, target);
-  if (item) await toggleArmorVisor(this.actor, item);
+  if (!item) return;
+  const { toggleArmorVisor } = await import("../../combat/combat-techniques.mjs");
+  await toggleArmorVisor(this.actor, item);
 }
 
 /* ---------------------------------- Магия ---------------------------------- */
@@ -393,8 +416,23 @@ export async function onRemoveHex(event, target) {
 
 export function onDimeritiumTouch() { return touchDimeritium(this.actor); }
 export function onDimeritiumEnd() { return endDimeritium(this.actor); }
-export function onChaosLeyLine() { return openLeyLineDialog(this.actor); }
-export function onChaosLeyDisconnect() { return disconnectLeyLine(this.actor); }
-export function onChaosGift() { return openMagicalGiftDialog(this.actor); }
-export function onChaosGiftUse() { return useMagicalGift(this.actor); }
-export function onChaosGoetia() { return openGoetiaDialog(this.actor); }
+export async function onChaosLeyLine() {
+  const [, { openLeyLineDialog }] = await Promise.all([ensureRareCss(), import("../../magic/tome-of-chaos.mjs")]);
+  return openLeyLineDialog(this.actor);
+}
+export async function onChaosLeyDisconnect() {
+  const { disconnectLeyLine } = await import("../../magic/tome-of-chaos.mjs");
+  return disconnectLeyLine(this.actor);
+}
+export async function onChaosGift() {
+  const [, { openMagicalGiftDialog }] = await Promise.all([ensureRareCss(), import("../../magic/tome-of-chaos.mjs")]);
+  return openMagicalGiftDialog(this.actor);
+}
+export async function onChaosGiftUse() {
+  const { useMagicalGift } = await import("../../magic/tome-of-chaos.mjs");
+  return useMagicalGift(this.actor);
+}
+export async function onChaosGoetia() {
+  const [, { openGoetiaDialog }] = await Promise.all([ensureRareCss(), import("../../magic/tome-of-chaos.mjs")]);
+  return openGoetiaDialog(this.actor);
+}

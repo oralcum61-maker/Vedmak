@@ -564,7 +564,7 @@
 }
 .vd-sg .vd-sg-btn:hover:not(:disabled) { background-color: #32353d; color: #fff; filter: none; }
 .vd-sg .vd-sg-btn:active:not(:disabled) { box-shadow: var(--vd-sink-sm); }
-.vd-sg .vd-sg-btn:disabled { opacity: .45; cursor: not-allowed; }
+.vd-sg .vd-sg-btn:disabled { opacity: .45; cursor: var(--cursor-not-allowed, not-allowed); }
 .vd-sg .vd-sg-btn.is-atk {
   color: #ffe8df;
   background-color: #6b2b20;

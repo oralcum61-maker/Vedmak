@@ -9,7 +9,6 @@ import * as CHARACTER_CFG from "./module/config/character.mjs";
 import * as CRAFTING_CFG from "./module/config/crafting.mjs";
 import * as crafting from "./module/crafting/craft.mjs";
 import * as alchemy from "./module/crafting/alchemy.mjs";
-import * as enhancements from "./module/crafting/enhancements.mjs";
 import { MONSTER_CLASSES, THREAT_COMPLEXITY, THREAT_DIFFICULTY } from "./module/data/actor/monster.mjs";
 import { defaultLootImg, isDefaultLootImg } from "./module/data/actor/loot.mjs";
 import { ACTOR_MODELS, ITEM_MODELS } from "./module/data/_module.mjs";
@@ -22,21 +21,19 @@ import { SettlementSheet } from "./module/sheets/settlement-sheet.mjs";
 import { UnitSheet } from "./module/sheets/unit-sheet.mjs";
 import { BuildingSheet } from "./module/sheets/building-sheet.mjs";
 import { EstateSheet } from "./module/sheets/estate-sheet.mjs";
-import { registerBuildingHooks } from "./module/settlement/buildings.mjs";
 import { registerResourceHooks } from "./module/settlement/resources.mjs";
 import { ResourceLibrary, RESOURCE_DRAG } from "./module/apps/resource-library.mjs";
 import { RESOURCE_LIBRARY, RESOURCE_CATEGORIES } from "./module/config/resources.mjs";
-import { priceOf, resourceIcon, buildingItemData, orderCost } from "./module/config/settlement.mjs";
 import { RulerCouncil, registerCouncilUi } from "./module/apps/ruler-council.mjs";
 import * as worldCheck from "./module/apps/world-check.mjs";
-import { registerRealmMap, drawRealmMap } from "./module/fx/realm-map.mjs";
-import { EncounterBuilder, openEncounterBuilder, evaluateEncounter, spawnEncounter } from "./module/apps/encounter-builder.mjs";
-import { registerSettlementGMHandlers } from "./module/settlement/settlement.mjs";
-import * as ARMY from "./module/army/army.mjs";
-import * as settlement from "./module/settlement/settlement.mjs";
-import * as settlementEvents from "./module/settlement/events.mjs";
-import * as settlementTemplates from "./module/settlement/templates.mjs";
-import { registerRealmFx } from "./module/fx/realm-fx.mjs";
+import {
+  settlementLazyApi, settlementTemplatesLazyApi, registerSettlementLazy,
+  registerRealmMapLazy, drawRealmMapLazy,
+  armyLazyApi, registerArmyLazy,
+  encounterLazyApi,
+  investigationLazyApi, registerInvestigationHandlersLazy,
+  continentLazyApi, registerContinentBridgeLazy
+} from "./module/apps/lazy-realm.mjs";
 import { VedmakItemSheet } from "./module/sheets/item-sheet.mjs";
 import { VedmakEffectConfig } from "./module/sheets/effect-sheet.mjs";
 import { registerHelpers, preloadTemplates } from "./module/helpers.mjs";
@@ -54,24 +51,17 @@ import { registerImmortality } from "./module/combat/immortality.mjs";
 import { VedmakCombat } from "./module/combat/combat.mjs";
 import { registerChatListeners, chatActionsRunning } from "./module/combat/chat.mjs";
 import { registerCombatAutomation } from "./module/combat/auto.mjs";
-import { registerTacticsHandlers, harvestMonsterLoot, analyzeMonsterTactics, promptMonsterKnowledge } from "./module/combat/tactics.mjs";
 import { registerZoneHooks, createZone, removeZones } from "./module/combat/zones.mjs";
 import { registerAlchemyHooks } from "./module/crafting/alchemy-triggers.mjs";
 import { registerBuffHooks } from "./module/magic/buffs.mjs";
 import { registerRaceHooks } from "./module/character/race.mjs";
-import { registerTrueFormHooks } from "./module/character/true-form.mjs";
-import { registerBearFormHooks } from "./module/character/bear-form.mjs";
-import { registerDragonFormHooks } from "./module/character/dragon-form.mjs";
+import { registerFormsHooksLazy } from "./module/character/forms-state.mjs";
 import { attack, reloadWeapon } from "./module/combat/attack.mjs";
 import { computeDamage, applyDamageToActor, requestUndoDamage } from "./module/combat/damage.mjs";
-import * as adrenaline from "./module/combat/adrenaline.mjs";
 import * as verbalApi from "./module/combat/verbal.mjs";
 import * as combatTechniques from "./module/combat/combat-techniques.mjs";
 import { DERIVED_ANTIVENOM_BY_POISON, peEnabled, peNorm } from "./module/config/performance-enhancing.mjs";
-import * as hunting from "./module/campaign/hunting.mjs";
 import { rollStunSave, rollDeathSave, clearStatusCheck, escapeGrapple, treatCritWound } from "./module/combat/saves.mjs";
-import { manualDamage, restTurn, restDays } from "./module/combat/manual.mjs";
-import * as camp from "./module/combat/camp.mjs";
 import { controlCheck } from "./module/combat/mounted.mjs";
 import { applyFumble } from "./module/combat/fumbles.mjs";
 import { registerWallCover, wallCover } from "./module/combat/cover.mjs";
@@ -93,36 +83,34 @@ import { smoothSet, smoothToggleClass } from "./module/fx/smooth.mjs";
 import { profileSheet } from "./module/apps/perf.mjs";
 import { startWarmup } from "./module/apps/warmup.mjs";
 import { healGlyphOnUpdate } from "./module/crafting/glyphs.mjs";
-import { BankApp } from "./module/apps/bank-app.mjs";
 import {
-  ensureRareCss, withRareCss, registerRareChatCssHook,
+  ensureRareCss, registerRareChatCssHook,
   registerTavernUiLazy, registerInvestigationUiLazy, lazySettingsMenu,
   registerSettingsUiLazy, openSystemSettingsLazy,
   registerGmScreenLazy, gmScreenLazyApi,
   LazyCompendiumBrowser, openCompendiumBrowserLazy,
-  openContractBoardLazy,
   openSiegeLazy, LazySiegeApp,
   openCalendarLazy, registerCalendarAppUiLazy,
-  openBattleLazy, openBattleFromSceneLazy, registerMapBattleLazy,
+  registerMapBattleLazy,
   registerPackEditsLazy, packEditsLazyApi
 } from "./module/apps/lazy-ui.mjs";
+import {
+  contractsLazyApi, wantedLazyApi, diseasesLazyApi, bankLazyApi, estateLazyApi,
+  siegeRulesTarget, huntingLazyApi, chroniclePulseLazyApi, shopLazyApi, campLazyApi,
+  openPartyCampLazy, registerChroniclesAndCommerceLazy
+} from "./module/apps/lazy-chronicles.mjs";
+import {
+  enhancementsLazyApi, implantDialogLazy, registerImplantHooksLazy,
+  chaosLazyApi, registerChaosHandlersLazy,
+  tacticsLazyApi, registerTacticsHandlersLazy,
+  adrenalineLazyApi, registerAdrenalineHandlersLazy,
+  manualDamageLazy, restTurnLazy, restDaysLazy, registerManualHandlersLazy
+} from "./module/apps/lazy-actions.mjs";
 import { registerSharedView, registerSharedViews } from "./module/apps/shared-view.mjs";
-import { registerImplantHooks, implantDialog } from "./module/crafting/implant.mjs";
 import { touchDimeritium, endDimeritium } from "./module/magic/dimeritium.mjs";
 import { registerZoneEffectHooks } from "./module/magic/zone-effects.mjs";
 import { registerVisionSpeedups, setVisionSpeedups } from "./module/fx/vision-speed.mjs";
-import * as investigation from "./module/investigation/investigation.mjs";
-import * as continentBridge from "./module/map/continent-bridge.mjs";
-import * as contracts from "./module/campaign/contracts.mjs";
-import * as wanted from "./module/campaign/wanted.mjs";
-import * as diseases from "./module/campaign/diseases.mjs";
-import * as banking from "./module/campaign/banking.mjs";
-import * as estateApi from "./module/campaign/estate.mjs";
-import * as siegeRules from "./module/army/siege-rules.mjs";
-import { registerChroniclePulse, processChroniclePulse } from "./module/campaign/chronicle-pulse.mjs";
-import * as shop from "./module/character/shop.mjs";
 import * as light from "./module/character/light.mjs";
-import * as chaos from "./module/magic/tome-of-chaos.mjs";
 import * as TOME_CFG from "./module/config/tome-of-chaos.mjs";
 
 const MIGRATION_KEYS = [
@@ -176,7 +164,7 @@ Hooks.once("init", () => {
   registerMonsterTraitHooks();
   registerSchoolPerkHooks();
   registerImmortality();
-  registerTacticsHandlers();
+  registerTacticsHandlersLazy();
   registerSystemSettings({
     CombatHud,
     SceneNexus,
@@ -185,15 +173,10 @@ Hooks.once("init", () => {
     SchoolConfig: lazySettingsMenu(() => import("./module/apps/school-config.mjs").then(m => m.SchoolConfig)),
     CleanupApp: lazySettingsMenu(() => import("./module/apps/cleanup.mjs").then(m => m.CleanupApp)),
     combatTechniques,
-    settlementTemplates
+    settlementTemplates: settlementTemplatesLazyApi
   });
   registerCursorHooks();
   registerBuiltInFeatures({ combatTechniques });
-
-  // Редкие листы и окна: подгружают vedmak-rare.min.css до первой отрисовки (0 FOUC)
-  for (const Cls of [SettlementSheet, UnitSheet, BuildingSheet, EstateSheet, RulerCouncil, ResourceLibrary, EncounterBuilder, BankApp, hunting.HuntingApp, diseases.MedicsLedgerApp]) {
-    withRareCss(Cls);
-  }
   registerRareChatCssHook();
 
   // Листы
@@ -229,22 +212,20 @@ Hooks.once("init", () => {
   registerHelpers();
   preloadTemplates();
   registerChatListeners();
-  adrenaline.registerAdrenalineHandlers();
+  registerAdrenalineHandlersLazy();
+  registerManualHandlersLazy();
+  verbalApi.registerVerbalLazy();
   combatTechniques.registerCombatTechniqueHandlers();
-  hunting.registerHuntingHandlers();
-  wanted.registerWantedHandlers();
-  diseases.registerDiseasesHandlers();
-  banking.registerBankingHandlers();
-  registerChroniclePulse();
+  registerChroniclesAndCommerceLazy();
   registerCombatAutomation();
   registerZoneHooks();
   registerZoneEffectHooks();
   registerVisionSpeedups();
-  registerBuildingHooks();
+  registerSettlementLazy();
   registerResourceHooks();
   registerCouncilUi();
   worldCheck.registerWorldCheck();
-  registerRealmMap();
+  registerRealmMapLazy();
   registerGmScreenLazy();
   Hooks.on("renderCompendiumDirectory", (_app, html) => {
     const header = (html instanceof HTMLElement ? html : html?.[0])?.querySelector(".directory-header .header-actions");
@@ -257,18 +238,12 @@ Hooks.once("init", () => {
     header.append(btn);
   });
   registerPackEditsLazy();
-  registerSettlementGMHandlers();
-  registerRealmFx();
-  settlementEvents.registerEventHooks();
-  ARMY.registerUnitHooks();
-  ARMY.registerMapSiege();
+  registerArmyLazy();
   registerMapBattleLazy();
   registerAlchemyHooks();
   registerBuffHooks();
   registerRaceHooks();
-  registerTrueFormHooks();
-  registerBearFormHooks();
-  registerDragonFormHooks();
+  registerFormsHooksLazy();
   CombatHud.registerHooks();
   registerCombatTracker();
   registerSettingsUiLazy();
@@ -279,36 +254,34 @@ Hooks.once("init", () => {
   game.settings.register(SYSTEM_ID, "migrationsDone", { scope: "world", config: false, type: Array, default: [] });
   game.settings.register(SYSTEM_ID, "textEditsSignature", { scope: "world", config: false, type: String, default: "" });
   registerInvestigationUiLazy();
+  registerInvestigationHandlersLazy();
   registerTavernUiLazy();
   registerSharedViews();
   registerSharedView("battle", () => Promise.all([ensureRareCss(), import("./module/apps/battle-app.mjs")]).then(([, m]) => m.BattleApp));
   registerSharedView("tavern", () => Promise.all([ensureRareCss(), import("./module/apps/tavern-app.mjs")]).then(([, m]) => m.TavernApp));
   registerSharedView("siege", () => Promise.all([ensureRareCss(), import("./module/apps/siege-app.mjs")]).then(([, m]) => m.SiegeApp));
   registerWallCover();
-  registerImplantHooks();
-  continentBridge.registerContinentBridge();
-  shop.registerShopHooks();
+  registerImplantHooksLazy();
+  registerContinentBridgeLazy();
   light.registerLightHooks();
-  chaos.registerChaosHandlers();
-
-  const encounterApi = { EncounterBuilder, open: openEncounterBuilder, evaluate: evaluateEncounter, spawn: spawnEncounter };
+  registerChaosHandlersLazy();
 
   // API для макросов
   game.vedmak = {
     flipToken,
     performCheck, rollD10, attack, reloadWeapon, computeDamage, applyDamageToActor, undoDamage: requestUndoDamage, rollStunSave, rollDeathSave, clearStatusCheck, escapeGrapple, treatCritWound,
-    adrenaline,
+    adrenaline: adrenalineLazyApi,
     verbal: verbalApi,
     combatTechniques,
-    hunting: { ...hunting, open: (actor, opts) => { ensureRareCss(); return hunting.openHuntingDialog(actor, opts); } },
+    hunting: huntingLazyApi,
     openSettings: openSystemSettingsLazy,
     ensureRareCss,
-    manualDamage, restTurn, restDays, partyCamp: camp.openPartyCamp,
-    camp: { ...camp, open: camp.openPartyCamp, execute: camp.executePartyCamp },
+    manualDamage: manualDamageLazy, restTurn: restTurnLazy, restDays: restDaysLazy, partyCamp: openPartyCampLazy,
+    camp: campLazyApi,
     zones: { createZone, removeZones },
-    tactics: { harvestMonsterLoot, analyzeMonsterTactics, promptMonsterKnowledge },
+    tactics: tacticsLazyApi,
     controlCheck, castSpell, extendOptionalSpell, applyFumble, wallCover,
-    advancement, crafting, alchemy, enhancements, implant: implantDialog,
+    advancement, crafting, alchemy, enhancements: enhancementsLazyApi, implant: implantDialogLazy,
     dimeritium: { touch: touchDimeritium, end: endDimeritium },
     light: {
       toggleLightSource: light.toggleLightSource,
@@ -323,18 +296,17 @@ Hooks.once("init", () => {
     hud: CombatHud,
     nexus: SceneNexus,
     setVisionSpeedups,
-    settlement: { ...settlement, events: settlementEvents, templates: settlementTemplates,
-      config: { priceOf, resourceIcon, buildingItemData, orderCost } },
+    settlement: settlementLazyApi,
     resources: ResourceLibrary,
     resourcesConfig: { RESOURCE_LIBRARY, RESOURCE_CATEGORIES, RESOURCE_DRAG },
     chatActionsRunning,
     council: RulerCouncil,
     worldCheck,
-    realmMap: drawRealmMap,
+    realmMap: drawRealmMapLazy,
     gmScreen: gmScreenLazyApi,
     browser: { CompendiumBrowser: LazyCompendiumBrowser, open: openCompendiumBrowserLazy },
-    encounter: encounterApi,
-    encounters: encounterApi,
+    encounter: encounterLazyApi,
+    encounters: encounterLazyApi,
     inn: {
       open: opts => Promise.all([ensureRareCss(), import("./module/apps/inn-generator.mjs")]).then(([, m]) => m.InnGeneratorApp.open(opts)),
       openForPlace: opts => Promise.all([ensureRareCss(), import("./module/apps/inn-generator.mjs")]).then(([, m]) => m.openInnForPlace(opts)),
@@ -343,20 +315,21 @@ Hooks.once("init", () => {
       saveEstablishmentJournal: (...args) => import("./module/apps/inn-generator.mjs").then(m => m.saveEstablishmentJournal(...args))
     },
     packEdits: packEditsLazyApi,
-    army: { ...ARMY, battle: openBattleLazy, battleAt: openBattleFromSceneLazy },
-    investigation: { ...investigation, open: () => Promise.all([ensureRareCss(), import("./module/apps/investigation-app.mjs")]).then(([, m]) => m.InvestigationApp.open()) },
+    army: armyLazyApi,
+    investigation: investigationLazyApi,
     tavern: { open: () => Promise.all([ensureRareCss(), import("./module/apps/tavern-app.mjs")]).then(([, m]) => m.TavernApp.open()) },
     calendar: { ...calendar, open: openCalendarLazy, syncScenes: syncCalendarScenes },
-    continent: continentBridge,
-    contracts: { ...contracts, open: openContractBoardLazy },
-    wanted: { ...wanted, open: region => openContractBoardLazy({ tab: "wanted", region }) },
-    diseases: { ...diseases, open: actor => { ensureRareCss(); return diseases.MedicsLedgerApp.open(actor); } },
-    bank: { ...banking, BankApp, open: opts => { ensureRareCss(); return BankApp.open(opts); } },
-    estate: estateApi,
-    siege: { SiegeApp: LazySiegeApp, rules: siegeRules, open: openSiegeLazy },
-    chroniclePulse: { process: processChroniclePulse },
-    shop,
-    chaos,
+    continent: continentLazyApi,
+    mapBridge: continentLazyApi,
+    contracts: contractsLazyApi,
+    wanted: wantedLazyApi,
+    diseases: diseasesLazyApi,
+    bank: bankLazyApi,
+    estate: estateLazyApi,
+    siege: { SiegeApp: LazySiegeApp, rules: siegeRulesTarget, open: openSiegeLazy },
+    chroniclePulse: chroniclePulseLazyApi,
+    shop: shopLazyApi,
+    chaos: chaosLazyApi,
     playSound,
     sounds: Object.keys(SOUNDS),
     smooth: { set: smoothSet, toggle: smoothToggleClass },

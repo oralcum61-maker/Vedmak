@@ -2,6 +2,8 @@
 // Нулевой слой (зависит только от campaign-chronicles.mjs) — безопасно импортируется из common.mjs, camp.mjs, cast.mjs, alchemy.mjs.
 
 import { ccEnabled } from "./campaign-chronicles.mjs";
+import { aggregateDiseaseFlags, registerFullDiseases } from "./diseases-flags.mjs";
+export { aggregateDiseaseFlags };
 
 export const DISEASE_CATEGORIES = {
   epidemic: { key: "epidemic", label: "Эпидемия",            icon: "fa-solid fa-biohazard" },
@@ -270,40 +272,11 @@ export const DISEASES = {
 };
 
 export const DISEASE_LIST = Object.values(DISEASES);
+registerFullDiseases(DISEASES);
 
 /** Найти описание болезни по ключу. */
 export function diseaseDef(key) {
   return DISEASES[String(key ?? "")] ?? null;
-}
-
-/**
- * Собрать активные механические флаги всех болезней на актёре.
- * При выключенном `medicsLedger` возвращает пустой объект (0 влияния на RAW).
- */
-export function aggregateDiseaseFlags(actor) {
-  const empty = {
-    active: false, count: 0, diseases: [],
-    noNaturalHeal: false, noMagicHeal: false, halfSpd: false, halfMaxSta: false,
-    vigorZero: false, mute: false, doubleMagicCost: false, staDrainsHp: false,
-    hydrophobia: false, noRest: false, noMove: false, silverAversion: false,
-    sunlightBurn: "", bloodThirst: false, comaRisk: false
-  };
-  if (!ccEnabled("medicsLedger") || !actor?.effects) return empty;
-  const out = { ...empty, diseases: [] };
-  for (const ef of actor.effects) {
-    if (ef.disabled) continue;
-    const d = ef.flags?.vedmak?.disease;
-    if (!d?.key) continue;
-    const def = DISEASES[d.key];
-    if (!def) continue;
-    out.active = true;
-    out.count++;
-    out.diseases.push({ effectId: ef.id, key: d.key, def, state: d });
-    for (const [fk, fv] of Object.entries(def.flags ?? {})) {
-      if (fv) out[fk] = fv;
-    }
-  }
-  return out;
 }
 
 /**

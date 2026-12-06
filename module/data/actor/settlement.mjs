@@ -4,7 +4,7 @@
 // шансы месяца, прогноз недели) считаются здесь из тех же правил.
 
 import { int, num, str, html } from "../fields.mjs";
-import { calendar, APPROVAL_MAX, TAXES, managerSkillOf, managerDice } from "../../config/settlement.mjs";
+import { calendar, APPROVAL_MAX, TAXES, managerSkillOf, managerDice } from "../../config/settlement-core.mjs";
 import { SKILLS } from "../../config/skills.mjs";
 import { summarize, simulateWeek, buildingState } from "../../settlement/rules.mjs";
 

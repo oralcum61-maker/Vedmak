@@ -181,11 +181,12 @@
   width: 28px; height: 28px; padding: 2px; object-fit: cover; border: 1px solid #040405; border-radius: 2px;
   background: #0b0c0e; box-shadow: inset 0 2px 6px rgba(0,0,0,.85), 0 1px 0 rgba(255,240,215,.08);
 }
-.chat-message.vedmak-message .vedmak-card .defense-buttons { gap: 4px; }
+.chat-message.vedmak-message .vedmak-card .defense-buttons { flex-wrap: wrap; gap: 4px; }
 
 /* Светлая сталь: кнопки защиты и все неглавные */
 .chat-message.vedmak-message .vedmak-card :is(.defense-buttons button, .card-buttons button:not(.primary), button.quiet) {
-  flex: 1 1 0; min-width: 0; height: 36px; margin: 0; padding: 0 .3rem;
+  flex: 1 1 auto; min-width: 0; height: auto; min-height: 32px; margin: 0; padding: 5px 8px;
+  white-space: normal; line-height: 1.2;
   font-family: var(--vd-font-body); font-size: .68rem; font-weight: 600; letter-spacing: .02em; text-transform: none; color: #f6f1e6;
   background-color: #3b3d43;
   background-image: linear-gradient(180deg, rgba(255,250,240,.2), rgba(255,250,240,0) 46%, rgba(0,0,0,.34)),
@@ -199,20 +200,20 @@
 .chat-message.vedmak-message .vedmak-card :is(.defense-buttons button, .card-buttons button:not(.primary), button.quiet):hover {
   background-color: #484a51; color: #fff; border-color: #060708;
 }
-.chat-message.vedmak-message .vedmak-card .card-buttons button.quiet { letter-spacing: .18em; text-transform: uppercase; font-size: .64rem; }
-.chat-message.vedmak-message .vedmak-card.turn .card-buttons button:not(.primary) { flex: 1 1 auto; padding: 0 .65rem; }
+.chat-message.vedmak-message .vedmak-card .card-buttons button.quiet { letter-spacing: .14em; text-transform: uppercase; font-size: .64rem; }
+.chat-message.vedmak-message .vedmak-card.turn .card-buttons button:not(.primary) { flex: 1 1 auto; padding: 5px 10px; }
 
 /* Главные кнопки — киноварная эмаль со шлифовкой и царапинами в стальной рамке, на двух заклёпках */
 .chat-message.vedmak-message .vedmak-card .card-buttons { gap: 10px; padding: 3px 17px 17px; background: none; flex-wrap: wrap; }
 .chat-message.vedmak-message .vedmak-card .card-section + .card-buttons { padding-top: 3px; background: none; }
 .chat-message.vedmak-message .vedmak-card .card-buttons button.primary {
   --vm-go: #b8432c; --vm-go-tex: var(--vd-s-go);
-  flex: 1 1 auto; height: 40px; margin: 0; padding: 0 22px; white-space: nowrap;
-  font-family: var(--vd-font-body); font-size: .72rem; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: #fff6ef;
+  flex: 1 1 auto; min-width: 0; height: auto; min-height: 36px; margin: 0; padding: 6px 12px; white-space: normal; line-height: 1.2;
+  font-family: var(--vd-font-body); font-size: .72rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #fff6ef;
   background-color: var(--vm-go);
   background-image: var(--vm-rivet), var(--vm-rivet), linear-gradient(180deg, rgba(255,255,255,.26), rgba(255,255,255,0) 46%, rgba(0,0,0,.34)),
     var(--vm-go-tex);
-  background-position: left 7px center, right 7px center, 0 0, 0 0;
+  background-position: left 4px center, right 4px center, 0 0, 0 0;
   background-size: 7px 7px, 7px 7px, 100% 100%, 512px 512px;
   background-repeat: no-repeat, no-repeat, no-repeat, repeat;
   background-blend-mode: normal;
@@ -224,32 +225,7 @@
 .chat-message.vedmak-message .vedmak-card .card-buttons button.primary:hover { filter: brightness(1.1); color: #fff; }
 .chat-message.vedmak-message .vedmak-card.cast .card-buttons button.primary { --vm-go: #6a5a98; --vm-go-tex: var(--vd-s-go-arcane); border-color: #17102a; text-shadow: 0 -1px 0 rgba(20,10,40,.7); }
 
-/* Жизненный путь: печать — малый медальон со свитком, броски — строками в колодце */
-.chat-message.vedmak-message .vedmak-card.lifepath-roll .lp-seal {
-  flex: none; width: 46px; height: 46px; display: grid; place-items: center; font-size: 1rem; color: #e2ddd0; border: 0; border-radius: 50%;
-  background: radial-gradient(circle closest-side, #0d0e10 0 70%, rgba(255,255,255,.3) 72%, transparent 75%),
-    radial-gradient(circle at 34% 26%, #fbf7ee 0, #cfc9bc 20%, #7f7a72 52%, #3a3935 80%, #1c1c1e 100%);
-  box-shadow: 0 0 0 1px #050607, 0 4px 10px rgba(0,0,0,.8); text-shadow: 0 1px 0 rgba(0,0,0,.9);
-}
-.chat-message.vedmak-message .vedmak-card.lifepath-roll .card-body { gap: 8px; }
-.chat-message.vedmak-message .vedmak-card .lp-chat-section { margin-top: 2px; }
-.chat-message.vedmak-message .vedmak-card .lp-chat-rows { padding: 2px 10px; }
-.chat-message.vedmak-message .vedmak-card .lp-chat-row {
-  align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid rgba(0,0,0,.6); box-shadow: 0 1px 0 rgba(255,240,215,.045);
-}
-.chat-message.vedmak-message .vedmak-card .lp-chat-row:last-child { border-bottom: 0; box-shadow: none; }
-.chat-message.vedmak-message .vedmak-card .lp-chat-row .die { margin-top: 0; }
-.chat-message.vedmak-message .vedmak-card .lp-chat-row .die.dn {
-  position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; clip-path: none; border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #4a4c52, #1c1d21 70%); border: 1px solid #050607;
-  box-shadow: inset 0 0 0 2px rgba(0,0,0,.3), inset 0 0 0 3px rgba(226,221,208,.16), 0 2px 4px rgba(0,0,0,.7);
-}
-.chat-message.vedmak-message .vedmak-card .lp-chat-row .die.dn b { font-family: var(--vd-font-head); font-weight: 400; font-size: .85rem; line-height: 1; color: #f1ece0; }
-.chat-message.vedmak-message .vedmak-card .lp-chat-text { display: flex; flex-direction: column; gap: .12rem; min-width: 0; }
-.chat-message.vedmak-message .vedmak-card .lp-chat-label { font-size: .54rem; letter-spacing: .16em; text-transform: uppercase; color: #a8a296; }
-.chat-message.vedmak-message .vedmak-card .lp-chat-result { font-family: var(--vd-font-body); font-size: .8rem; line-height: 1.4; color: #e2ddd0; text-shadow: 0 1px 0 rgba(0,0,0,.85); }
-.chat-message.vedmak-message .vedmak-card .lp-chat-result b { font-family: var(--vd-font-head); font-weight: 400; font-size: .96rem; color: #f1ece0; }
-.chat-message.vedmak-message .vedmak-card .lp-chat-result i { font-family: var(--vd-font-body); font-style: normal; font-size: .7rem; color: #e0c98f; }
+/* Карточки бросков жизненного пути вынесены в styles/lifepath.css → vedmak-rare.min.css */
 
 /* ------------------------- Ползунок прокрутки — ремень (03.10, PLAN 4.52) ------------------------- */
 /* По холсту design/09-scrollbar, вариант «Ремень»: дорожка — кожаный ремень со строчкой по краям, ползунок — стальная

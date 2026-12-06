@@ -4,19 +4,13 @@
 import { SYSTEM_ID, esc } from "../../util.mjs";
 import { MOUNTS } from "../../config/combat.mjs";
 import { reloadWeapon } from "../../combat/attack.mjs";
-import { openAdrenalineDialog } from "../../combat/adrenaline.mjs";
-import { manualDamage, restTurn, aimTurn } from "../../combat/manual.mjs";
 import { controlCheck } from "../../combat/mounted.mjs";
 import { escapeGrapple } from "../../combat/saves.mjs";
-import { verbalAction } from "../../combat/verbal.mjs";
 import { removeZones } from "../../combat/zones.mjs";
-import { triggerMonsterAbility, promptMonsterKnowledge, harvestMonsterLoot } from "../../combat/tactics.mjs";
-import { openReactionDialog, useTechniqueReaction, rollMishap } from "../../combat/combat-techniques.mjs";
+import { openReactionDialog, useTechniqueReaction } from "../../combat/combat-techniques.mjs";
 import { castSpell } from "../../magic/cast.mjs";
 import { endMaintained, extendOptionalSpell } from "../../magic/effects.mjs";
 import { useAlchemical } from "../../crafting/alchemy.mjs";
-import { transform, extendForm, endForm, regainControl } from "../../character/true-form.mjs";
-import { bearTransform, bearRevert } from "../../character/bear-form.mjs";
 import { applyIgniSlime } from "../../character/snail-school.mjs";
 import { flipToken } from "../token-flip.mjs";
 
@@ -38,6 +32,7 @@ export async function onReloadWeapon(event, target) {
 
 export async function onSpendAdrenaline(event) {
   if (!this.actor) return;
+  const { openAdrenalineDialog } = await import("../../combat/adrenaline.mjs");
   await openAdrenalineDialog(this.actor, { mode: "auto", skipDialog: event.shiftKey });
 }
 
@@ -120,6 +115,7 @@ export async function onIgniSlime() {
 /** Медвежья форма берсерка: обратиться (съесть мардрём) или вернуться в человеческий облик. */
 export async function onBearForm(event, target) {
   if (!this.actor) return;
+  const { bearTransform, bearRevert } = await import("../../character/bear-form.mjs");
   return target.dataset.form === "go" ? bearTransform(this.actor) : bearRevert(this.actor);
 }
 
@@ -127,17 +123,30 @@ export async function onBearForm(event, target) {
 export async function onTrueForm(event, target) {
   const actor = this.actor;
   if (!actor) return;
+  const { transform, extendForm, endForm, regainControl } = await import("../../character/true-form.mjs");
   const what = target.dataset.form;
   if (what === "go") return transform(actor, { skipDialog: event.shiftKey });
   if (what === "regain") return regainControl(actor);
   return event.shiftKey ? extendForm(actor) : endForm(actor);
 }
 
-export async function onRestTurn() { if (this.actor) await restTurn(this.actor); }
+export async function onRestTurn() {
+  if (!this.actor) return;
+  const { restTurn } = await import("../../combat/manual.mjs");
+  await restTurn(this.actor);
+}
 
-export async function onAimTurn() { if (this.actor) await aimTurn(this.actor); }
+export async function onAimTurn() {
+  if (!this.actor) return;
+  const { aimTurn } = await import("../../combat/manual.mjs");
+  await aimTurn(this.actor);
+}
 
-export async function onManualDamage() { if (this.actor) await manualDamage([this.actor]); }
+export async function onManualDamage() {
+  if (!this.actor) return;
+  const { manualDamage } = await import("../../combat/manual.mjs");
+  await manualDamage([this.actor]);
+}
 
 export async function onControlCheck() { if (this.actor) await controlCheck(this.actor); }
 
@@ -173,7 +182,9 @@ export async function onFlipToken() {
 }
 
 export async function onVerbal(event, target) {
-  if (this.actor) await verbalAction(this.actor, target.dataset.verbal, { skipDialog: event.shiftKey });
+  if (!this.actor) return;
+  const { verbalAction } = await import("../../combat/verbal.mjs");
+  await verbalAction(this.actor, target.dataset.verbal, { skipDialog: event.shiftKey });
 }
 
 export async function onStunSave() { await this.actor?.rollStunSave(); }
@@ -207,6 +218,7 @@ export async function onToggleCollapse() {
 
 export async function onUseMonsterAbility(event, target) {
   if (!this.actor) return;
+  const { triggerMonsterAbility } = await import("../../combat/tactics.mjs");
   await triggerMonsterAbility(this.actor, Number(target.dataset.index), { rollSkillNow: event.shiftKey });
 }
 
@@ -220,11 +232,13 @@ export async function onTargetEnemy(event, target) {
 
 export async function onAskMonsterLore() {
   if (!this.actor) return;
+  const { promptMonsterKnowledge } = await import("../../combat/tactics.mjs");
   await promptMonsterKnowledge(this.actor);
 }
 
 export async function onHarvestMonster() {
   if (!this.actor) return;
+  const { harvestMonsterLoot } = await import("../../combat/tactics.mjs");
   await harvestMonsterLoot(this.actor);
   this.render();
 }
@@ -243,5 +257,6 @@ export async function onUseCtReaction(event, target) {
 
 export async function onRollMishap(event) {
   if (!this.actor) return;
+  const { rollMishap } = await import("../../combat/techniques/mishap.mjs");
   await rollMishap(this.actor, { skipDialog: event.shiftKey });
 }

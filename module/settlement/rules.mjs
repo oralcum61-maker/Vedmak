@@ -8,9 +8,9 @@
 // в минус сырью и содержанию, к шансам бунта и прихода в конце месяца; налоги, одобрение и торговля — в сводке поселения.
 // Ступень в стройке занимает строителя, как уровень.
 
-import { effectDice } from "../config/building-upgrades.mjs";
+import { effectDice } from "../config/building-effects.mjs";
 import { FOOD, FUEL, WEALTH, NEEDS, WINTER_FUEL, ARRIVALS, HOMELESS_CAP, CONTENT_LEVEL, WEEKS_PER_MONTH, BASE_STORAGE,
-  APPROVAL_MAX, TAXES, WEALTH_RATE, revoltChance, calendar } from "../config/settlement.mjs";
+  APPROVAL_MAX, TAXES, WEALTH_RATE, revoltChance, calendar } from "../config/settlement-core.mjs";
 
 const round1 = n => Math.round(n * 10) / 10;
 const round3 = n => Math.round(n * 1000) / 1000;

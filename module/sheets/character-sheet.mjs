@@ -9,15 +9,13 @@ import {
 } from "../character/advancement.mjs";
 import { applyRaceExtras, removeRaceExtras } from "../character/race.mjs";
 import { racePowersContext, setPowerValue, powerStep } from "../character/race-powers.mjs";
-import { transform, extendForm, endForm, regainControl } from "../character/true-form.mjs";
-import { hpEnabled } from "../config/hunters-path.mjs";
+import { hpEnabled } from "../config/hunters-path-core.mjs";
 import { signed } from "../util.mjs";
 import { postCard } from "../core/cards.mjs";
 import { exchangeDialog } from "../character/money.mjs";
-import { dragonFormContext, transformDragon, revertDragon } from "../character/dragon-form.mjs";
-import { bearFormState, bearTransform, bearRevert, MARDREM } from "../character/bear-form.mjs";
-import { takeFromStorage } from "../character/storage.mjs";
+import { dragonFormContext, bearFormState, MARDREM } from "../character/forms-state.mjs";
 import { activeHexesOf } from "../magic/cast.mjs";
+import { ensureRareCss } from "../apps/lazy-ui.mjs";
 import {
   prepareSocialContext, prepareBioContext, onEditSocialStatus,
   onAddictionAdd, onAddictionDelete, onAddictionRoll, onAddictionDay, onAddictionDose
@@ -95,10 +93,10 @@ export class CharacterSheet extends VedmakActorSheet {
       contractBoard: () => game.vedmak?.contracts?.open?.(),
       applyTattoo: onApplyTattoo,
       implant: onImplant,
-      dragonTransform: function () { return transformDragon(this.actor); },
-      bearTransform: function () { return bearTransform(this.actor); },
-      bearRevert: function () { return bearRevert(this.actor); },
-      dragonRevert: function () { return revertDragon(this.actor); },
+      dragonTransform: async function () { return (await import("../character/dragon-form.mjs")).transformDragon(this.actor); },
+      bearTransform: async function () { return (await import("../character/bear-form.mjs")).bearTransform(this.actor); },
+      bearRevert: async function () { return (await import("../character/bear-form.mjs")).bearRevert(this.actor); },
+      dragonRevert: async function () { return (await import("../character/dragon-form.mjs")).revertDragon(this.actor); },
       lifepathStep: onLifepathStep,
       lifepathSection: onLifepathSection,
       lifepathRest: onLifepathRest,
@@ -332,7 +330,7 @@ export class CharacterSheet extends VedmakActorSheet {
       context.scentOfBlood = !!d.scentOfBlood;
     }
     if (partId === "bio") {
-      await prepareBioContext(actor, context, html => this.enrich(html));
+      await Promise.all([ensureRareCss(), prepareBioContext(actor, context, html => this.enrich(html))]);
       context.lifepath = await prepareLifepathContext(this);
     }
     if (partId === "craft") {
@@ -455,7 +453,10 @@ export class CharacterSheet extends VedmakActorSheet {
     const actor = this.actor;
     const fromElsewhere = item.parent?.uuid !== actor.uuid;
     // Из хранилища — взять (в лавке — купить): из сундука вещь уходит, а не копируется
-    if (fromElsewhere && item.parent?.type === "loot") return takeFromStorage(item.parent, item, { hero: actor });
+    if (fromElsewhere && item.parent?.type === "loot") {
+      const { takeFromStorage } = await import("../character/storage.mjs");
+      return takeFromStorage(item.parent, item, { hero: actor });
+    }
     // Вампирская магия не изучается за О.У: её даёт роль высшего вампира
     if (fromElsewhere && item.type === "spell" && item.system.kind === "vampire") {
       const roles = actor.system.race?.system.activeRoles ?? [];
@@ -547,13 +548,22 @@ export class CharacterSheet extends VedmakActorSheet {
   /* Истинная форма высшего вампира */
   static async #onTfTransform(event, target) {
     if (target.classList.contains("disabled")) return;
+    const { transform } = await import("../character/true-form.mjs");
     await transform(this.actor, { skipDialog: event.shiftKey });
   }
   static async #onTfExtend(_event, target) {
-    if (!target.classList.contains("disabled")) await extendForm(this.actor);
+    if (target.classList.contains("disabled")) return;
+    const { extendForm } = await import("../character/true-form.mjs");
+    await extendForm(this.actor);
   }
-  static async #onTfEnd() { await endForm(this.actor); }
-  static async #onTfRegain() { await regainControl(this.actor); }
+  static async #onTfEnd() {
+    const { endForm } = await import("../character/true-form.mjs");
+    await endForm(this.actor);
+  }
+  static async #onTfRegain() {
+    const { regainControl } = await import("../character/true-form.mjs");
+    await regainControl(this.actor);
+  }
   static async #onTfReset() {
     if (game.user.isGM) await this.actor.unsetFlag("vedmak", "trueFormReady");
   }

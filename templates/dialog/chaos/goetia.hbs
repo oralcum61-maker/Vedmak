@@ -50,7 +50,7 @@
     <div class="vd-tc-pact" data-pact-id="{{id}}">
       <div><b>{{demonName}}</b>{{#if trueName}} <i>«{{trueName}}»</i>{{/if}} <span class="dim">· {{statusText}}</span>
         <div class="dim">{{giftText}}</div></div>
-      <button type="button" class="vd-tc-mini" data-pact-release="{{id}}" data-tooltip="Разорвать связь">✕</button>
+      <button type="button" class="vd-tc-mini" data-pact-release="{{id}}" data-tooltip="Разорвать связь" aria-label="Разорвать связь"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
     </div>
     {{else}}
     <p class="dim">Нет активных пактов с демонами.</p>

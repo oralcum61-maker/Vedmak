@@ -3,4 +3,11 @@
 
 body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.system-vedmak #tooltip, body.system-vedmak .locked-tooltip {
   --vd-t-brushed: url("../assets/textures/steel-brushed.webp");
+  --vd-t-stains: url("../assets/textures/stains.webp");
+  --vd-t-paper-fiber: url("../assets/textures/paper-fiber.webp");
+}
+body.vd-lite, body.vd-lite :is(.vedmak, .vedmak-card, .chat-message.vedmak-message, #tooltip, .locked-tooltip) {
+  --vd-t-brushed: linear-gradient(transparent, transparent);
+  --vd-t-stains: linear-gradient(transparent, transparent);
+  --vd-t-paper-fiber: linear-gradient(transparent, transparent);
 }

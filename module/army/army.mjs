@@ -3,9 +3,11 @@
 // поселения (еда, плата, тренировка, опыт, боевой дух). Битва — apps/battle-app.mjs.
 
 import { UNIT_KINDS, TRAINING, ORIGINS, FAMILY_SOLDIERS, MERCENARY, MAX_GEAR, GEAR } from "../config/army.mjs";
-import { FOOD, WEALTH } from "../config/settlement.mjs";
-import { RANKS, unitTree, kindBranch } from "../config/unit-upgrades.mjs";
-import { unitState, unitWeek, equipCost, unitFood, unitPay, unitNodes } from "./rules.mjs";
+import { FOOD, WEALTH } from "../config/settlement-core.mjs";
+import { unitTree, kindBranch } from "../config/unit-upgrades.mjs";
+import { unitState, unitWeek, equipCost, unitFood, unitPay } from "./rules.mjs";
+import { settlementUnits, mergeCost, missingStock as missing, canTrain } from "./army-sync.mjs";
+export { settlementUnits, canTrain };
 import { asGM, registerGMHandler, userOwnsAny, broadcast, registerBroadcast } from "../core/sockets.mjs";
 import { playSound } from "../fx/sounds.mjs";
 import { refuse, serialByKey } from "../util.mjs";
@@ -13,26 +15,6 @@ import { realmConfirm } from "../apps/realm-dialog.mjs";
 
 const r3 = n => Math.round(n * 1000) / 1000;
 const r1 = n => Math.round(n * 10) / 10;
-
-/** Отряды поселения. */
-export function settlementUnits(settlement) {
-  return game.actors.filter(a => a.type === "unit" && a.system.settlement === settlement.uuid);
-}
-
-/** Сложить одинаковые ресурсы в списке цены (оружие и броня могут требовать один ресурс, например Железо). */
-function mergeCost(cost) {
-  const byRes = new Map();
-  for (const c of cost) byRes.set(c.resource, r1((byRes.get(c.resource) ?? 0) + c.qty));
-  return [...byRes].map(([resource, qty]) => ({ resource, qty }));
-}
-
-/** Хватает ли склада поселения на список [{resource, qty}]: null — да, иначе строка «чего не хватает». */
-function missing(settlement, cost) {
-  const stock = settlement.system.stockMap;
-  const miss = mergeCost(cost).filter(c => (stock[c.resource] ?? 0) < c.qty)
-    .map(c => `${c.resource} ${r1(c.qty - (stock[c.resource] ?? 0))}`);
-  return miss.length ? miss.join(", ") : null;
-}
 
 /** Изменения склада для списания цены. */
 function takeUpdate(settlement, cost) {
@@ -185,30 +167,6 @@ export async function equip(unit, track, tier) {
   ui.notifications.info(`«${unit.name}»: ${GEAR[track].label.toLowerCase()} — ${GEAR[track].tiers[tier].label.toLowerCase()}.`);
 }
 
-/**
- * Можно ли начать ступень обучения: нет другой в работе, звание, оружие и броня достаточны, предыдущая ступень ветки
- * освоена; хватает ли склада родного поселения.
- * @returns {{ok: boolean, why?: string, node?: object}}
- */
-export function canTrain(unit, nodeId) {
-  const u = unitState(unit);
-  const node = unitNodes(u).find(x => x.id === nodeId);
-  if (!node) return { ok: false, why: "Нет такой ступени." };
-  if (u.upgrades.includes(node.id)) return { ok: false, why: "Уже освоена." };
-  if (u.rank < node.rank) return { ok: false, why: `Нужно звание «${RANKS[node.rank].label}».` };
-  if (u.weapons < node.weapons) return { ok: false, why: `Нужно оружие «${GEAR.weapons.tiers[node.weapons].label}».` };
-  if (u.armor < node.armor) return { ok: false, why: `Нужна броня «${GEAR.armor.tiers[node.armor].label}».` };
-  if (node.requires && !u.upgrades.includes(node.requires)) {
-    const prev = unitNodes(u).find(x => x.id === node.requires);
-    return { ok: false, why: `Сначала — «${prev?.name ?? "предыдущая ступень"}».` };
-  }
-  if (u.research.node) return { ok: false, why: "Другая ступень уже осваивается." };
-  const home = unit.system.settlementActor;
-  if (!home) return { ok: false, why: "Нет родного поселения — учиться негде." };
-  const miss = missing(home, node.cost);
-  return miss ? { ok: false, why: `На складе не хватает: ${miss}.` } : { ok: true, node };
-}
-
 /** Начать ступень обучения: цена со склада поселения сразу; недели — на плацу (отряд должен тренироваться). */
 export async function train(unit, nodeId) {
   const check = canTrain(unit, nodeId);
@@ -356,13 +314,8 @@ export { WEALTH };
 
 const recruitQueues = new Map();
 
-/**
- * Дерево обучения (PLAN 4.198): новый отряд получает его сам; смена рода войск меняет ветку рода (освоенное в ней
- * забывается); отрядам, набранным до обучения, ведущий проставляет дерево при загрузке мира.
- */
-export function registerUnitHooks() {
-  // Набор игроком-правителем: проверка, списание и создание отряда идут атомарно на клиенте ведущего
-  registerGMHandler("armyRecruit", async ({ settlementUuid, origin, count, kind, name }, userId) => serialByKey(recruitQueues, settlementUuid, async () => {
+export async function handleArmyRecruit({ settlementUuid, origin, count, kind, name }, userId) {
+  return serialByKey(recruitQueues, settlementUuid, async () => {
     const settlement = await fromUuid(settlementUuid);
     if (settlement?.type !== "settlement" || !userOwnsAny(userId, settlement)) return null;
     const rawCount = Number(count);
@@ -377,34 +330,61 @@ export function registerUnitHooks() {
     // Лист — тому, кто набирал
     if (unit && userId !== game.user.id) broadcast("armyRecruited", { uuid: unit.uuid, userId });
     return unit;
-  }));
-  registerGMHandler("armyRemove", async ({ uuid, returnPeople }, userId) => {
-    const unit = await fromUuid(uuid);
-    if (unit?.type !== "unit" || !userOwnsAny(userId, unit)) return;
-    // Вернуть людей на склад/в семьи поселения можно только владельцу родного поселения (или ведущему)
-    const canReturn = !!returnPeople && userOwnsAny(userId, unit.system.settlementActor);
-    await dropUnit(unit, canReturn);
   });
+}
+
+export async function handleArmyRemove({ uuid, returnPeople }, userId) {
+  const unit = await fromUuid(uuid);
+  if (unit?.type !== "unit" || !userOwnsAny(userId, unit)) return;
+  // Вернуть людей на склад/в семьи поселения можно только владельцу родного поселения (или ведущему)
+  const canReturn = !!returnPeople && userOwnsAny(userId, unit.system.settlementActor);
+  await dropUnit(unit, canReturn);
+}
+
+export async function handleSiegeUpdate({ targetUuid, action, unitUuid }, userId) {
+  const target = await fromUuid(targetUuid);
+  if (target?.type !== "settlement") return;
+  const isGM = !!game.users.get(userId)?.isGM;
+  if (action === "clear") {
+    if (!isGM && !userOwnsAny(userId, target)) return;
+    return applySiegeAction(target, { action: "clear" });
+  }
+  if (action !== "add" && action !== "remove") return;
+  const unit = await fromUuid(unitUuid);
+  if (unit?.type !== "unit" || (!isGM && !userOwnsAny(userId, unit))) return;
+  if (action === "add" && target.uuid === unit.system.settlement) return;
+  return applySiegeAction(target, { action, unitUuid: unit.uuid });
+}
+
+export async function runUnitReadyMigrations() {
+  if (!game.user.isGM || game.users.activeGM !== game.user) return;
+  const updates = game.actors.filter(a => a.type === "unit" && !a.system.branches.length)
+    .map(a => ({ _id: a.id, "system.branches": unitTree(a.system.kind) }));
+  if (updates.length) await Actor.implementation.updateDocuments(updates);
+  // Отряды, набранные вручную до 4.210: прототип и жетоны на сценах — связать с актёром
+  const protos = game.actors.filter(a => a.type === "unit" && !a.prototypeToken.actorLink).map(a => ({ _id: a.id, "prototypeToken.actorLink": true }));
+  if (protos.length) await Actor.implementation.updateDocuments(protos);
+  for (const scene of game.scenes) {
+    const toks = scene.tokens.filter(t => !t.actorLink && game.actors.get(t.actorId)?.type === "unit").map(t => ({ _id: t.id, actorLink: true }));
+    if (toks.length) await scene.updateEmbeddedDocuments("Token", toks);
+  }
+}
+
+/**
+ * Дерево обучения (PLAN 4.198): новый отряд получает его сам; смена рода войск меняет ветку рода (освоенное в ней
+ * забывается); отрядам, набранным до обучения, ведущий проставляет дерево при загрузке мира.
+ */
+export function registerUnitHooks() {
+  // Набор игроком-правителем: проверка, списание и создание отряда идут атомарно на клиенте ведущего
+  registerGMHandler("armyRecruit", handleArmyRecruit);
+  registerGMHandler("armyRemove", handleArmyRemove);
   registerBroadcast("armyRecruited", ({ uuid, userId }) => {
     if (userId !== game.user.id) return;
     const open = () => fromUuidSync(uuid)?.sheet.render(true);
     // Рассылка может обогнать сам документ — тогда чуть позже
     if (fromUuidSync(uuid)) open(); else setTimeout(open, 500);
   });
-  registerGMHandler("siegeUpdate", async ({ targetUuid, action, unitUuid }, userId) => {
-    const target = await fromUuid(targetUuid);
-    if (target?.type !== "settlement") return;
-    const isGM = !!game.users.get(userId)?.isGM;
-    if (action === "clear") {
-      if (!isGM && !userOwnsAny(userId, target)) return;
-      return applySiegeAction(target, { action: "clear" });
-    }
-    if (action !== "add" && action !== "remove") return;
-    const unit = await fromUuid(unitUuid);
-    if (unit?.type !== "unit" || (!isGM && !userOwnsAny(userId, unit))) return;
-    if (action === "add" && target.uuid === unit.system.settlement) return;
-    return applySiegeAction(target, { action, unitUuid: unit.uuid });
-  });
+  registerGMHandler("siegeUpdate", handleSiegeUpdate);
   Hooks.on("preCreateActor", (actor, data) => {
     if (actor.type !== "unit") return;
     if (!data.system?.branches?.length) actor.updateSource({ "system.branches": unitTree(data.system?.kind ?? "infantry") });
@@ -424,19 +404,7 @@ export function registerUnitHooks() {
     foundry.utils.setProperty(changes, "system.upgrades", actor.system.upgrades.filter(id => !old.has(id)));
     if (old.has(actor.system.research.node)) foundry.utils.setProperty(changes, "system.research", { node: "", progress: 0 });
   });
-  Hooks.once("ready", async () => {
-    if (!game.user.isGM || game.users.activeGM !== game.user) return;
-    const updates = game.actors.filter(a => a.type === "unit" && !a.system.branches.length)
-      .map(a => ({ _id: a.id, "system.branches": unitTree(a.system.kind) }));
-    if (updates.length) await Actor.implementation.updateDocuments(updates);
-    // Отряды, набранные вручную до 4.210: прототип и жетоны на сценах — связать с актёром
-    const protos = game.actors.filter(a => a.type === "unit" && !a.prototypeToken.actorLink).map(a => ({ _id: a.id, "prototypeToken.actorLink": true }));
-    if (protos.length) await Actor.implementation.updateDocuments(protos);
-    for (const scene of game.scenes) {
-      const toks = scene.tokens.filter(t => !t.actorLink && game.actors.get(t.actorId)?.type === "unit").map(t => ({ _id: t.id, actorLink: true }));
-      if (toks.length) await scene.updateEmbeddedDocuments("Token", toks);
-    }
-  });
+  Hooks.once("ready", runUnitReadyMigrations);
 }
 
 /**

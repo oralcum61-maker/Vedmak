@@ -141,65 +141,69 @@ function invQueued(fn) {
   return next;
 }
 
-registerGMHandler("invEvidence", async ({ mysteryId, clueId, actorUuid, skill, time, duel }, userId) => invQueued(async () => {
-  const actor = resolveActor(actorUuid);
-  const isGM = !!game.users.get(userId)?.isGM;
-  if (!actor || !userOwnsAny(userId, actor)) return console.warn(`vedmak | отклонена проверка улики от ${game.users.get(userId)?.name ?? userId}`);
-  // Победу в словесной дуэли засчитывает только ведущий
-  if (duel && !isGM) return;
-  const f = focusOf(actor);
-  if (!duel && (!f || f.value <= 0)) return;
-  const preList = mysteries();
-  const preM = preList.find(x => x.id === mysteryId);
-  const preClue = preM?.clues.find(c => c.id === clueId);
-  if (!preM || !preClue || preClue.found || preM.solved) return;
-  if (!isGM && (!preM.visible || !preClue.revealed)) return;
-  if (!duel && checkedToday(preClue, actor.uuid)) return;
-  const type = CLUE_TYPES[preClue.type] ?? CLUE_TYPES.scene;
-  const t = type.time ? Math.max(0, Math.min(3, Math.floor(Number(time) || 0))) : 0;
-  let total = 0, fumble = false;
-  if (!duel) {
-    const r = await rollEvidence(actor, preClue, type, skill, t);
-    if (!r) return console.warn(`vedmak | проверка улики: навык «${skill}» не подходит улике «${preClue.name}»`);
-    ({ total, fumble } = r);
-  }
-  // Перечитываем тайны после асинхронных бросков, чтобы не затереть чужие правки
-  const list = mysteries();
-  const m = list.find(x => x.id === mysteryId);
-  const clue = m?.clues.find(c => c.id === clueId);
-  if (!m || !clue || clue.found || m.solved) return;
-  if (!duel && checkedToday(clue, actor.uuid)) return;
-  const lines = [];
-  const rolls = [];
-  if (!duel) clue.tries = { ...(clue.tries ?? {}), [doneKey(actor.uuid)]: gameDay() };
-  if (duel) lines.push("<p>Допрос выигран словесной дуэлью.</p>");
-  if (duel || Number(total) > clue.dc) {
-    // Урон Сложности = бросок улики + параметр (+ лишнее время) − Запутанность, не меньше 1 (стр. 148)
-    const statValue = actor.system.stats?.[type.stat]?.total ?? 0;
-    const roll = await new Roll(`${type.damage} + ${statValue}${t ? ` + ${t}` : ""}`).evaluate();
-    rolls.push(roll);
-    const dmg = Math.max(1, roll.total - (Number(clue.obf) || 0));
-    m.complexity.value = Math.max(0, m.complexity.value - dmg);
-    clue.found = true;
-    clue.revealed = true;
-    lines.push(`<p><b>Улика разгадана.</b> Сложность −${dmg} (${roll.total}${clue.obf ? ` − Запутанность ${clue.obf}` : ""}): `
-      + `<b>${m.complexity.value} / ${m.complexity.max}</b>.</p>`);
-    if (!m.complexity.value) lines.push("<p><b>Улик достаточно — тайну можно раскрыть.</b></p>");
-  } else {
-    const roll = await new Roll(type.focus).evaluate();
-    rolls.push(roll);
-    const left = await changeFocus(actor, -roll.total);
-    const fMax = focusOf(actor)?.max ?? 0;
-    lines.push(`<p><b>Улика не далась.</b> Фокус −${roll.total}: ${left} / ${fMax}.${left === 0 ? " Мысли путаются — до сна улики не проверить." : ""}</p>`);
-    if (fumble && type.fumble) {
-      lines.push(`<p class="bad-inline">Критический провал: ${esc(type.fumble)}</p>`);
-      if (clue.type === "analysis" || clue.type === "body") clue.damaged = true;
+export async function handleInvEvidence({ mysteryId, clueId, actorUuid, skill, time, duel }, userId) {
+  return invQueued(async () => {
+    const actor = resolveActor(actorUuid);
+    const isGM = !!game.users.get(userId)?.isGM;
+    if (!actor || !userOwnsAny(userId, actor)) return console.warn(`vedmak | отклонена проверка улики от ${game.users.get(userId)?.name ?? userId}`);
+    // Победу в словесной дуэли засчитывает только ведущий
+    if (duel && !isGM) return;
+    const f = focusOf(actor);
+    if (!duel && (!f || f.value <= 0)) return;
+    const preList = mysteries();
+    const preM = preList.find(x => x.id === mysteryId);
+    const preClue = preM?.clues.find(c => c.id === clueId);
+    if (!preM || !preClue || preClue.found || preM.solved) return;
+    if (!isGM && (!preM.visible || !preClue.revealed)) return;
+    if (!duel && checkedToday(preClue, actor.uuid)) return;
+    const type = CLUE_TYPES[preClue.type] ?? CLUE_TYPES.scene;
+    const t = type.time ? Math.max(0, Math.min(3, Math.floor(Number(time) || 0))) : 0;
+    let total = 0, fumble = false;
+    if (!duel) {
+      const r = await rollEvidence(actor, preClue, type, skill, t);
+      if (!r) return console.warn(`vedmak | проверка улики: навык «${skill}» не подходит улике «${preClue.name}»`);
+      ({ total, fumble } = r);
     }
-  }
-  await saveMysteries(list);
-  await postCard(actor, `${m.goal}: ${clue.name}`, lines.join(""),
-    { subtitle: `${actor.name} · ${type.label}`, icon: "fa-solid fa-magnifying-glass", rolls, messageMode: "public" });
-}));
+    // Перечитываем тайны после асинхронных бросков, чтобы не затереть чужие правки
+    const list = mysteries();
+    const m = list.find(x => x.id === mysteryId);
+    const clue = m?.clues.find(c => c.id === clueId);
+    if (!m || !clue || clue.found || m.solved) return;
+    if (!duel && checkedToday(clue, actor.uuid)) return;
+    const lines = [];
+    const rolls = [];
+    if (!duel) clue.tries = { ...(clue.tries ?? {}), [doneKey(actor.uuid)]: gameDay() };
+    if (duel) lines.push("<p>Допрос выигран словесной дуэлью.</p>");
+    if (duel || Number(total) > clue.dc) {
+      // Урон Сложности = бросок улики + параметр (+ лишнее время) − Запутанность, не меньше 1 (стр. 148)
+      const statValue = actor.system.stats?.[type.stat]?.total ?? 0;
+      const roll = await new Roll(`${type.damage} + ${statValue}${t ? ` + ${t}` : ""}`).evaluate();
+      rolls.push(roll);
+      const dmg = Math.max(1, roll.total - (Number(clue.obf) || 0));
+      m.complexity.value = Math.max(0, m.complexity.value - dmg);
+      clue.found = true;
+      clue.revealed = true;
+      lines.push(`<p><b>Улика разгадана.</b> Сложность −${dmg} (${roll.total}${clue.obf ? ` − Запутанность ${clue.obf}` : ""}): `
+        + `<b>${m.complexity.value} / ${m.complexity.max}</b>.</p>`);
+      if (!m.complexity.value) lines.push("<p><b>Улик достаточно — тайну можно раскрыть.</b></p>");
+    } else {
+      const roll = await new Roll(type.focus).evaluate();
+      rolls.push(roll);
+      const left = await changeFocus(actor, -roll.total);
+      const fMax = focusOf(actor)?.max ?? 0;
+      lines.push(`<p><b>Улика не далась.</b> Фокус −${roll.total}: ${left} / ${fMax}.${left === 0 ? " Мысли путаются — до сна улики не проверить." : ""}</p>`);
+      if (fumble && type.fumble) {
+        lines.push(`<p class="bad-inline">Критический провал: ${esc(type.fumble)}</p>`);
+        if (clue.type === "analysis" || clue.type === "body") clue.damaged = true;
+      }
+    }
+    await saveMysteries(list);
+    await postCard(actor, `${m.goal}: ${clue.name}`, lines.join(""),
+      { subtitle: `${actor.name} · ${type.label}`, icon: "fa-solid fa-magnifying-glass", rolls, messageMode: "public" });
+  });
+}
+
+registerGMHandler("invEvidence", handleInvEvidence);
 
 /** Ведущий засчитывает допрос, выигранный словесной дуэлью: улика разгадана, Сложность — как при успехе. */
 export async function interrogationDuel(mysteryId, clueId) {
@@ -235,8 +239,7 @@ export async function deductionHint(actor, mysteryId) {
   return asGM("invHint", { mysteryId, actorUuid: actor.uuid });
 }
 
-// Бросок Дедукции — у ведущего: успех, присланный игроком, можно было подделать
-registerGMHandler("invHint", async ({ mysteryId, actorUuid }, userId) => {
+export async function handleInvHint({ mysteryId, actorUuid }, userId) {
   const actor = resolveActor(actorUuid);
   const f = focusOf(actor);
   if (!actor || !f || f.value <= 0 || !userOwnsAny(userId, actor)) return;
@@ -252,7 +255,10 @@ registerGMHandler("invHint", async ({ mysteryId, actorUuid }, userId) => {
     `<p>${success ? "<b>Ведущий даёт подсказку</b>, куда двигаться дальше." : "Подсказки нет — мысль ускользнула."} `
     + `Фокус −${roll.total}: ${left} / ${f.max}.</p>`,
     { subtitle: `${actor.name} · Дедукция`, icon: "fa-solid fa-lightbulb", rolls: [roll], messageMode: "public" });
-});
+}
+
+// Бросок Дедукции — у ведущего: успех, присланный игроком, можно было подделать
+registerGMHandler("invHint", handleInvHint);
 
 /* -------------------------------- Помеха -------------------------------- */
 

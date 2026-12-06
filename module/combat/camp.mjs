@@ -5,16 +5,17 @@
 import { HEALING_DAYS } from "../config/combat.mjs";
 import { renderTemplate, partyActors, ringHtml } from "../util.mjs";
 import { dateOf, partOfDay, currentWeather, weatherInfo, advance, advanceTo } from "../calendar/calendar.mjs";
-import { detectCurrentPartyBiome } from "../map/continent-bridge.mjs";
+import { detectCurrentPartyBiome } from "../map/continent-geo.mjs";
 import { postCard } from "../core/cards.mjs";
 import { resolveActor } from "../core/sockets.mjs";
 import { deleteEffectsSafe } from "../core/effect-lifecycle.mjs";
 import { runPipeline } from "../core/pipeline.mjs";
 import { playSound } from "../fx/sounds.mjs";
 import { recoverResolveOnRest } from "./verbal.mjs";
-import { aggregateDiseaseFlags } from "../config/diseases.mjs";
+import { aggregateDiseaseFlags } from "../config/diseases-flags.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import { clearToxicPoison } from "../crafting/alchemy/potions.mjs";
+import { ensureRareCss } from "../apps/lazy-ui.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 
@@ -390,6 +391,7 @@ export async function openPartyCamp({ mode = "night", actorIds = null } = {}) {
     ui.notifications?.warn?.("В мире нет персонажей-героев для привала.");
     return null;
   }
+  await ensureRareCss();
   const pickedSet = actorIds ? new Set(actorIds) : new Set(allHeroes.filter(a => (a.system.hp?.value ?? 1) > 0 && !a.statuses?.has("dead")).map(a => a.id));
   if (!pickedSet.size) allHeroes.forEach(a => pickedSet.add(a.id));
 

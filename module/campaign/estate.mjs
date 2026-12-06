@@ -14,7 +14,7 @@ import { bankLedger, payEstateFromBank } from "./banking.mjs";
 const { DialogV2 } = foundry.applications.api;
 
 /** Атомарная оплата содержания на ведущем (банк → казна → счётчик упадка, без двойного списания). */
-async function execPayMonthlyUpkeep({ estateUuid, source = "auto" }, userId) {
+export async function execPayMonthlyUpkeep({ estateUuid, source = "auto" }, userId) {
   const user = game.users.get(userId);
   const estate = resolveActor(estateUuid);
   if (!user || !estate || estate.type !== "estate") return null;

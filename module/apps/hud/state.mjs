@@ -4,12 +4,11 @@
 import { SYSTEM_ID, setting, esc } from "../../util.mjs";
 import { STATUS_EFFECTS } from "../../combat/statuses.mjs";
 import { isWeaponUnloaded } from "../../combat/attack.mjs";
-import { adrenalineState } from "../../combat/adrenaline.mjs";
+import { adrenalineState } from "../../combat/adrenaline-state.mjs";
 import { combatantFor } from "../../combat/common.mjs";
-import { aimBonus } from "../../combat/manual.mjs";
+import { aimBonus } from "../../combat/aim.mjs";
 import { reactionState } from "../../combat/combat-techniques.mjs";
-import { trueFormState } from "../../character/true-form.mjs";
-import { bearFormState, MARDREM } from "../../character/bear-form.mjs";
+import { trueFormState, bearFormState, MARDREM } from "../../character/forms-state.mjs";
 import { isSnail, igniSlime } from "../../character/snail-school.mjs";
 import { hudMotion } from "../../fx/hud-motion.mjs";
 

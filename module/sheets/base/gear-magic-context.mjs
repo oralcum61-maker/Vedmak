@@ -8,7 +8,7 @@ import { spellAutomation } from "../../config/spell-auto.mjs";
 import { vigorUsed, maintainedSpells, costNote, activeHexesOf } from "../../magic/cast.mjs";
 import { isLightSource, lightRemainingLabel } from "../../character/light.mjs";
 import { dimeritiumRow } from "../../magic/dimeritium.mjs";
-import { chaosSummary } from "../../magic/tome-of-chaos.mjs";
+import { chaosSummary } from "../../config/tome-of-chaos.mjs";
 import { currencies, toCrowns, coinWeightKg, coinWeightEnabled, formatRate } from "../../config/money.mjs";
 import { compareRu, plainText } from "../../util.mjs";
 import { ccEnabled, isContrabandItem } from "../../config/campaign-chronicles.mjs";

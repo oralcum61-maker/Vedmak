@@ -8,7 +8,6 @@ import { asGM, registerGMHandler, resolveActor, userOwnsAny, notifyUser } from "
 import { registerChatAction } from "../core/chat-actions.mjs";
 import { rollD10 } from "../dice/check.mjs";
 import { ccEnabled, actorContrabandItems, actorHasHiddenPocket } from "../config/campaign-chronicles.mjs";
-import { openEncounterBuilder } from "../apps/encounter-builder.mjs";
 import { isHavekarChampion } from "./contracts.mjs";
 
 const { DialogV2 } = foundry.applications.api;
@@ -442,6 +441,7 @@ export async function dispatchEnforcers(regionKey = null) {
     whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
     speaker: { alias: "Розыск" }
   });
+  const { openEncounterBuilder } = await import("../apps/encounter-builder.mjs");
   return openEncounterBuilder({ query: info.searchHint, monsterClass: "humanoid" });
 }
 
@@ -684,87 +684,93 @@ async function postContrabandStandardNotice({ regionKey, itemName, payout, heroN
   });
 }
 
-/** Зарегистрировать сокеты и чат-кнопки модуля «Дурная слава и розыск». */
-export function registerWantedHandlers() {
-  function findVerifiedWantedCheck({ userId, kind, region, nonce, minDc }) {
-    if (!nonce || CONSUMED_WANTED_CHECKS.has(nonce)) return null;
-    const list = game.messages?.contents ?? [];
-    for (let i = list.length - 1; i >= Math.max(0, list.length - 40); i--) {
-      const m = list[i];
-      if ((m.author?.id ?? m.user?.id) !== userId) continue;
-      const wf = m.flags?.vedmak?.wantedCheck;
-      const chk = m.flags?.vedmak?.check;
-      if (!wf || !chk) continue;
-      if (wf.kind !== kind || wf.region !== region || wf.nonce !== nonce) continue;
-      if (Number(chk.dc ?? 0) < minDc) continue;
-      CONSUMED_WANTED_CHECKS.add(nonce);
-      if (CONSUMED_WANTED_CHECKS.size > 200) {
-        CONSUMED_WANTED_CHECKS.delete(CONSUMED_WANTED_CHECKS.values().next().value);
-      }
-      return chk;
+function findVerifiedWantedCheck({ userId, kind, region, nonce, minDc }) {
+  if (!nonce || CONSUMED_WANTED_CHECKS.has(nonce)) return null;
+  const list = game.messages?.contents ?? [];
+  for (let i = list.length - 1; i >= Math.max(0, list.length - 40); i--) {
+    const m = list[i];
+    if ((m.author?.id ?? m.user?.id) !== userId) continue;
+    const wf = m.flags?.vedmak?.wantedCheck;
+    const chk = m.flags?.vedmak?.check;
+    if (!wf || !chk) continue;
+    if (wf.kind !== kind || wf.region !== region || wf.nonce !== nonce) continue;
+    if (Number(chk.dc ?? 0) < minDc) continue;
+    CONSUMED_WANTED_CHECKS.add(nonce);
+    if (CONSUMED_WANTED_CHECKS.size > 200) {
+      CONSUMED_WANTED_CHECKS.delete(CONSUMED_WANTED_CHECKS.values().next().value);
     }
+    return chk;
+  }
+  return null;
+}
+
+export async function handleWantedHeatActionCommit({ kind, region, heroUuid, evId = "", pay = 0, nonce }, userId) {
+  const user = game.users.get(userId);
+  const hero = resolveActor(heroUuid);
+  const key = region || detectCurrentWantedRegion();
+  if (!user || !hero || !userOwnsAny(userId, hero)) return null;
+  const minDc = kind === "bribe" ? 16 : (kind === "fixer" ? 18 : (kind === "scapegoat" ? 20 : 99));
+  if (minDc === 99) return null;
+  const chk = findVerifiedWantedCheck({ userId, kind, region: key, nonce, minDc });
+  if (!chk) {
+    notifyUser(userId, "Не найдена подтверждённая проверка для действия розыска.", "warn");
     return null;
   }
-
-  registerGMHandler("wantedHeatActionCommit", async ({ kind, region, heroUuid, evId = "", pay = 0, nonce }, userId) => {
-    const user = game.users.get(userId);
-    const hero = resolveActor(heroUuid);
-    const key = region || detectCurrentWantedRegion();
-    if (!user || !hero || !userOwnsAny(userId, hero)) return null;
-    const minDc = kind === "bribe" ? 16 : (kind === "fixer" ? 18 : (kind === "scapegoat" ? 20 : 99));
-    if (minDc === 99) return null;
-    const chk = findVerifiedWantedCheck({ userId, kind, region: key, nonce, minDc });
-    if (!chk) {
-      notifyUser(userId, "Не найдена подтверждённая проверка для действия розыска.", "warn");
-      return null;
+  const ok = Boolean(chk.success);
+  if (kind === "bribe") {
+    if (ok && evId) {
+      const ev = regionWanted(key).evidence.find(e => e.id === evId);
+      if (ev?.active) await toggleEvidence(key, evId);
     }
-    const ok = Boolean(chk.success);
-    if (kind === "bribe") {
-      if (ok && evId) {
-        const ev = regionWanted(key).evidence.find(e => e.id === evId);
-        if (ev?.active) await toggleEvidence(key, evId);
-      }
-    } else if (kind === "fixer") {
-      if (ok) await adjustHeat(key, -1, `Связной подчистил дела (${hero.name}, ${pay} кр.)`, { silent: true });
-    } else if (kind === "scapegoat") {
-      await adjustHeat(key, ok ? -1 : 1,
-        ok ? `Подстава удалась («Жертвенный агнец», ${hero.name})` : `Провал подставы («Жертвенный агнец», ${hero.name}) → +1 славы`,
-        { silent: true });
-    }
-    return { ok };
-  }, { serialKey: ({ region }) => region || "wanted" });
+  } else if (kind === "fixer") {
+    if (ok) await adjustHeat(key, -1, `Связной подчистил дела (${hero.name}, ${pay} кр.)`, { silent: true });
+  } else if (kind === "scapegoat") {
+    await adjustHeat(key, ok ? -1 : 1,
+      ok ? `Подстава удалась («Жертвенный агнец», ${hero.name})` : `Провал подставы («Жертвенный агнец», ${hero.name}) → +1 славы`,
+      { silent: true });
+  }
+  return { ok };
+}
 
-  // Продажа контрабанды вызывает handleContrabandSaleRisk прямо на ГМе из storage.mjs (performSell);
-  // сокеты закрыты gmOnly, чтобы игроки не могли спуфить чужую славу или спамить ГМа.
-  registerGMHandler("wantedContrabandDirty", async ({ regionKey, itemName, payout, heroName }) => {
-    await adjustHeat(regionKey, 1, `Грязная сделка контрабандой: «${itemName}» (${payout} кр., ${heroName})`);
-  }, { gmOnly: true });
-  registerGMHandler("wantedContrabandStandard", async payload => {
-    await postContrabandStandardNotice(payload);
-  }, { gmOnly: true });
+export async function handleWantedContrabandDirty({ regionKey, itemName, payout, heroName }) {
+  await adjustHeat(regionKey, 1, `Грязная сделка контрабандой: «${itemName}» (${payout} кр., ${heroName})`);
+}
 
-  registerChatAction("wantedAdjustHeat", async (message, button) => {
-    if (!game.user.isGM) return refuse("Изменять Дурную славу может только ведущий.");
-    const region = button.dataset.region || detectCurrentWantedRegion();
-    const delta = Number(button.dataset.delta) || 1;
-    const reason = button.dataset.reason || "Проверка розыска";
-    await adjustHeat(region, delta, reason);
-    button.dataset.done = "1";
-    button.disabled = true;
-    button.textContent = "✓ Применено";
-  });
+export async function handleWantedContrabandStandard(payload) {
+  await postContrabandStandardNotice(payload);
+}
 
-  registerChatAction("wantedAdvanceDays", async (message, button) => {
-    if (!game.user.isGM) return refuse("Двигать время мира может только ведущий.");
-    const days = Math.max(1, Number(button.dataset.days) || 1);
-    await game.time.advance(days * 86400);
-    button.dataset.done = "1";
-    button.disabled = true;
-    button.textContent = `✓ +${days} дн.`;
-  });
+export async function handleWantedAdjustHeat(_message, button) {
+  if (!game.user.isGM) return refuse("Изменять Дурную славу может только ведущий.");
+  const region = button.dataset.region || detectCurrentWantedRegion();
+  const delta = Number(button.dataset.delta) || 1;
+  const reason = button.dataset.reason || "Проверка розыска";
+  await adjustHeat(region, delta, reason);
+  button.dataset.done = "1";
+  button.disabled = true;
+  button.textContent = "✓ Применено";
+}
 
-  registerChatAction("wantedContrabandAudit", async (message, button) => {
-    if (!game.user.isGM) return refuse("Аудит проводит только ведущий.");
-    await runSecurityAudit(button.dataset.region || detectCurrentWantedRegion());
-  });
+export async function handleWantedAdvanceDays(_message, button) {
+  if (!game.user.isGM) return refuse("Двигать время мира может только ведущий.");
+  const days = Math.max(1, Number(button.dataset.days) || 1);
+  await game.time.advance(days * 86400);
+  button.dataset.done = "1";
+  button.disabled = true;
+  button.textContent = `✓ +${days} дн.`;
+}
+
+export async function handleWantedContrabandAudit(_message, button) {
+  if (!game.user.isGM) return refuse("Аудит проводит только ведущий.");
+  await runSecurityAudit(button.dataset.region || detectCurrentWantedRegion());
+}
+
+/** Зарегистрировать сокеты и чат-кнопки модуля «Дурная слава и розыск». */
+export function registerWantedHandlers() {
+  registerGMHandler("wantedHeatActionCommit", handleWantedHeatActionCommit, { serialKey: ({ region }) => region || "wanted" });
+  registerGMHandler("wantedContrabandDirty", handleWantedContrabandDirty, { gmOnly: true });
+  registerGMHandler("wantedContrabandStandard", handleWantedContrabandStandard, { gmOnly: true });
+  registerChatAction("wantedAdjustHeat", handleWantedAdjustHeat);
+  registerChatAction("wantedAdvanceDays", handleWantedAdvanceDays);
+  registerChatAction("wantedContrabandAudit", handleWantedContrabandAudit);
 }

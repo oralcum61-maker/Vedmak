@@ -12,7 +12,7 @@ import { performCheck } from "../dice/check.mjs";
 import { findItemData, giveItems } from "../crafting/craft.mjs";
 import { resolveActor, asGM, registerGMHandler, userOwnsAny } from "../core/sockets.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
-import { detectCurrentPartyBiome } from "../map/continent-bridge.mjs";
+import { detectCurrentPartyBiome } from "../map/continent-geo.mjs";
 import { dateOf, partOfDay } from "../calendar/calendar.mjs";
 import { esc, postCard, refuse, spendOne, partyActors, compareRu, defaultMessageMode } from "../util.mjs";
 import { playSound } from "../fx/sounds.mjs";
@@ -327,22 +327,26 @@ async function performLockedClaim({ actor, loot, message = null, app = null, but
   }
 }
 
-registerGMHandler("huntMarkClaimed", async ({ messageId }, userId) => {
+export async function handleHuntMarkClaimed({ messageId }, userId) {
   const msg = game.messages.get(messageId);
   const h = msg?.flags?.[SYS]?.hunting;
   if (!h || h.claimed) return;
   const actor = resolveActor(h.actorUuid);
   if (!game.users.get(userId)?.isGM && !userOwnsAny(userId, actor)) return;
   await msg.setFlag(SYS, "hunting.claimed", true);
-}, { lockKey: ({ messageId }) => messageId ?? null });
+}
+
+registerGMHandler("huntMarkClaimed", handleHuntMarkClaimed, { lockKey: ({ messageId }) => messageId ?? null });
+
+export async function handleHuntClaimLoot(message, button) {
+  const h = message.flags?.[SYS]?.hunting;
+  if (!h?.loot?.length) return;
+  const actor = resolveActor(h.actorUuid) ?? resolveActor(button?.dataset.actor);
+  await performLockedClaim({ actor, loot: h.loot, message, button });
+}
 
 export function registerHuntingHandlers() {
-  registerChatAction("huntClaimLoot", async (message, button) => {
-    const h = message.flags?.[SYS]?.hunting;
-    if (!h?.loot?.length) return;
-    const actor = resolveActor(h.actorUuid) ?? resolveActor(button?.dataset.actor);
-    await performLockedClaim({ actor, loot: h.loot, message, button });
-  });
+  registerChatAction("huntClaimLoot", handleHuntClaimLoot);
 }
 
 /* ------------------------ Приложение «Охота и рыбалка» ------------------------ */

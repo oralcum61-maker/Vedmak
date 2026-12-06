@@ -1,31 +1,44 @@
 // Употребление алхимии (корник стр. 87–89, 246–255).
 //
-// Публичный фасад подсистемы алхимии: реэкспортирует все функции подмодулей и при загрузке
-// гарантирует регистрацию всех обработчиков сокетов, кнопок чата и хуков токсичности.
-//
-// Граф зависимостей подмодулей (строгий DAG без циклов):
-//   alchemy/common.mjs          (общие утилиты, карточки, alchemyMarkCardFlag)
-//     ↑              ↑
-//   alchemy/potions.mjs    alchemy/oils-antivenoms.mjs
-//                               ↑
-//                          alchemy/bombs-traps.mjs
+// Публичный фасад подсистемы алхимии: горячие зелья/токсичность — синхронные (potions.mjs),
+// а масла/яды/противоядия и бомбы/ловушки/ручная пушка подгружаются лениво при первом действии,
+// сохраняя все сокеты и кнопки карточек чата через registerLazyGMHandler / registerLazyChatAction.
 
-import { alchemyEffects } from "./alchemy/common.mjs";
+import { registerLazyGMHandler } from "../core/sockets.mjs";
+import { registerLazyChatAction } from "../core/chat-actions.mjs";
+import { alchemyEffects, scatterOffset } from "./alchemy/common.mjs";
 import { drink, clearToxicPoison, applyMutagen, expireAlchemy } from "./alchemy/potions.mjs";
-import { applyOil, drawBlood } from "./alchemy/oils-antivenoms.mjs";
-import { applyPreparation, handCannon, scatterOffset, throwItem, setTrap } from "./alchemy/bombs-traps.mjs";
+
+let oilsPromise = null;
+const loadOils = () => (oilsPromise ??= import("./alchemy/oils-antivenoms.mjs"));
+
+let bombsPromise = null;
+const loadBombs = () => (bombsPromise ??= import("./alchemy/bombs-traps.mjs"));
+
+// Ленивые обработчики сокетов и кнопок чата (подменяются на настоящие при первой загрузке подмодулей)
+registerLazyGMHandler("alchemyAntivenom", loadOils);
+registerLazyGMHandler("peDrawBloodDamage", loadOils);
+registerLazyGMHandler("alchemyPreparation", loadBombs);
+registerLazyGMHandler("glueVictims", loadBombs);
+registerLazyGMHandler("trapVictims", loadBombs);
+registerLazyChatAction("wakeSave", loadBombs);
+registerLazyChatAction("glueApply", loadBombs);
+registerLazyChatAction("glueBreak", loadBombs);
+registerLazyChatAction("trapTrigger", loadBombs);
+registerLazyChatAction("gasIgnite", loadBombs);
+
+export const applyOil = (...args) => loadOils().then(m => m.applyOil(...args));
+export const drawBlood = (...args) => loadOils().then(m => m.drawBlood(...args));
+export const applyPreparation = (...args) => loadBombs().then(m => m.applyPreparation(...args));
+export const handCannon = (...args) => loadBombs().then(m => m.handCannon(...args));
+export const throwItem = (...args) => loadBombs().then(m => m.throwItem(...args));
+export const setTrap = (...args) => loadBombs().then(m => m.setTrap(...args));
 
 export {
   alchemyEffects,
   drink,
   clearToxicPoison,
-  applyPreparation,
-  drawBlood,
-  handCannon,
   scatterOffset,
-  throwItem,
-  setTrap,
-  applyOil,
   applyMutagen,
   expireAlchemy
 };

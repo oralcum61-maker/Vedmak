@@ -3,7 +3,7 @@
 // и жетонов (не каждый кадр). Сводку и караваны видит тот, кто может смотреть лист поселения (наблюдатель и выше).
 // Жетон может быть не связан с актёром — поселение берётся из актёра мира (караваны ссылаются на него).
 
-import { townAlerts } from "../apps/ruler-council.mjs";
+import { townAlerts } from "../settlement/alerts.mjs";
 import { fmtNum as fmt } from "../util.mjs";
 
 const SYS = "vedmak";
@@ -175,6 +175,12 @@ export function drawRealmMap() {
     }
     plateCache.delete(id);
   }
+}
+
+/** Сбросить кэш слоя при смене сцены (вызывается из ленивого загрузчика). */
+export function resetRealmMap() {
+  layer = null;
+  plateCache.clear();
 }
 
 /** Перерисовка не чаще кадра. */

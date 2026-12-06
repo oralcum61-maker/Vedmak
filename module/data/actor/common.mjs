@@ -9,8 +9,8 @@ import { coinWeightKg, coinWeightEnabled } from "../../config/money.mjs";
 import { prostheticPart } from "../../config/items.mjs";
 import { fireProstheses } from "../../combat/prosthetics.mjs";
 import { ctEnabled, ctOpt, ctNorm, activeWitcherSets } from "../../config/combat-techniques.mjs";
-import { hpEnabled, hpNorm, HUNT_CONSTANTS } from "../../config/hunters-path.mjs";
-import { aggregateDiseaseFlags } from "../../config/diseases.mjs";
+import { hpEnabled, hpNorm, HUNT_CONSTANTS } from "../../config/hunters-path-core.mjs";
+import { aggregateDiseaseFlags } from "../../config/diseases-flags.mjs";
 
 const { SchemaField, BooleanField } = foundry.data.fields;
 

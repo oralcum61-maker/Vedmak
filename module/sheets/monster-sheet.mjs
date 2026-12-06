@@ -8,7 +8,6 @@ import { asGM } from "../core/sockets.mjs";
 import { traitSummary } from "../combat/monster-traits.mjs";
 import { professionContext, swapBranch } from "./profession-context.mjs";
 import { setAbilityValue } from "../character/advancement.mjs";
-import { promptMonsterKnowledge, harvestMonsterLoot, resetAllMonsterLoot } from "../combat/tactics.mjs";
 
 /** Списки объектов на форме (name="system.abilities.0.name") — собираются обратно в массивы. */
 const OBJECT_ARRAYS = ["abilities", "loot"];
@@ -276,14 +275,17 @@ export class MonsterSheet extends VedmakActorSheet {
   }
 
   static async #onHarvestAllLoot() {
+    const { harvestMonsterLoot } = await import("../combat/tactics.mjs");
     await harvestMonsterLoot(this.actor);
   }
 
   static async #onResetAllLoot() {
+    const { resetAllMonsterLoot } = await import("../combat/tactics.mjs");
     await resetAllMonsterLoot(this.actor);
   }
 
   static async #onAskLoreCheck() {
+    const { promptMonsterKnowledge } = await import("../combat/tactics.mjs");
     await promptMonsterKnowledge(this.actor);
   }
 

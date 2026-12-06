@@ -7,7 +7,8 @@ import {
   GOETIA_DEMONS, GOETIA_RITUALS,
   activeLeyLine, leyDrainPenalty, leyLineVigorDelta, earthLeyDcBump,
   giftByName, activeMagicalGift, hasGiftKey, isGiftEligible,
-  isNecromancySpell, hasNecroGateway, activeGoetiaPacts, boundHornedFloor, activeLucifuge
+  isNecromancySpell, hasNecroGateway, activeGoetiaPacts, boundHornedFloor, activeLucifuge,
+  chaosSummary
 } from "../config/tome-of-chaos.mjs";
 import { ELEMENTAL_FUMBLE, levelLabel } from "../config/magic.mjs";
 import { SKILLS } from "../config/skills.mjs";
@@ -22,7 +23,8 @@ import { postCard, normName, esc, renderTemplate } from "../util.mjs";
 export {
   activeLeyLine, leyDrainPenalty, leyLineVigorDelta, earthLeyDcBump,
   giftByName, activeMagicalGift, hasGiftKey, isGiftEligible,
-  isNecromancySpell, hasNecroGateway, activeGoetiaPacts, boundHornedFloor, activeLucifuge
+  isNecromancySpell, hasNecroGateway, activeGoetiaPacts, boundHornedFloor, activeLucifuge,
+  chaosSummary
 };
 
 const SYS = "vedmak";
@@ -659,29 +661,8 @@ export async function openGoetiaDialog(actor) {
 }
 
 /* -------------------------------------------------------------------------- */
-/*  5. Сводка для вкладки «Магия» + хуки побочных эффектов и чата             */
+/*  5. Хуки побочных эффектов Магических даров и кнопки чата                  */
 /* -------------------------------------------------------------------------- */
-
-/** Данные для полосы «Том Хаоса» на вкладке Магия листа персонажа. */
-export function chaosSummary(actor) {
-  const ley = activeLeyLine(actor);
-  const drain = leyDrainPenalty(actor);
-  const gift = activeMagicalGift(actor);
-  const pacts = activeGoetiaPacts(actor);
-  const luc = activeLucifuge(actor);
-  const gate = hasNecroGateway(actor);
-  return {
-    ley: ley ? { element: ley.element, label: ley.cfg.label, color: ley.cfg.color, glyph: ley.cfg.glyph, bonus: ley.cfg.bonus } : null,
-    drain,
-    earthBump: earthLeyDcBump(actor),
-    gift: gift ? { ...gift, tierLabel: gift.tier === "minor" ? "Мелкий" : "Крупный" } : null,
-    giftEligible: isGiftEligible(actor),
-    pacts,
-    lucifuge: luc,
-    necroGateway: gate,
-    darkCount: pacts.length + (luc ? 1 : 0) + (gate ? 1 : 0)
-  };
-}
 
 /** Призвать Призраков / Покаянника из Бестиария по кнопке карточки «Неупокоенные духи» (только GM). */
 async function spawnUnrestMonsters(message, button) {
@@ -742,44 +723,48 @@ async function goetiaBreakCheck(message, button) {
   });
 }
 
+export async function handleChaosGiftEffect(effect) {
+  const actor = effect.parent;
+  if (!(actor instanceof Actor)) return;
+  // Выполняем на одном клиенте (активный GM, или владелец если GM не в сети)
+  const activeGM = game.users.activeGM;
+  if (activeGM ? !activeGM.isSelf : !actor.isOwner) return;
+  const gift = activeMagicalGift(actor);
+  if (!gift) return;
+  const statuses = effect.statuses;
+  if (!statuses?.size) return;
+
+  // «Обнаружение Яда»: Отравление или Опьянение → дополнительно Тошнота
+  if (gift.key === "detectPoison" && (statuses.has("poisoned") || statuses.has("intoxicated")) && !actor.statuses.has("nauseated")) {
+    await actor.toggleStatusEffect("nauseated", { active: true });
+    await postCard(actor, "Побочный эффект: Обнаружение Яда",
+      `<p><b>${esc(actor.name)}</b> получает <b>Тошноту</b> вместе с отравлением/опьянением.</p>`,
+      { icon: "fa-solid fa-flask" });
+  }
+  // «Геокинезис»: вместо «Ошеломления» → «Дезориентация» на 1 раунд
+  if (gift.key === "geokinesis" && statuses.has("staggered")) {
+    if (!actor.effects.has(effect.id)) return;
+    await effect.delete();
+    await applyStatus(actor, "disoriented", "1");
+    await postCard(actor, "Побочный эффект: Геокинезис",
+      `<p>Вместо Ошеломления <b>${esc(actor.name)}</b> получает <b>Дезориентацию</b> на 1 раунд.</p>`,
+      { icon: "fa-solid fa-mountain" });
+  }
+  // «Аэрокинез»: при «Сбит с ног» Выносливость падает до 10 (если была выше 10)
+  if (gift.key === "aerokinesis" && statuses.has("prone") && (actor.system.sta?.value ?? 0) > 10) {
+    await actor.update({ "system.sta.value": 10 });
+    await postCard(actor, "Побочный эффект: Аэрокинез",
+      `<p><b>${esc(actor.name)}</b> сбит с ног — Выносливость резко падает до <b>10</b>.</p>`,
+      { icon: "fa-solid fa-wind" });
+  }
+}
+
+let chaosHandlersRegistered = false;
 /** Зарегистрировать хуки побочных эффектов Магических даров и кнопки чата. */
-export function registerChaosHandlers() {
+export function registerChaosHandlers({ skipEffectHook = false } = {}) {
+  if (chaosHandlersRegistered) return;
+  chaosHandlersRegistered = true;
   registerChatAction("chaosSpawnGhost", spawnUnrestMonsters);
   registerChatAction("goetiaBreakCheck", goetiaBreakCheck);
-
-  // Автоматические побочные эффекты Магических даров при наложении статусов (стр. 75)
-  Hooks.on("createActiveEffect", async effect => {
-    const actor = effect.parent;
-    if (!(actor instanceof Actor)) return;
-    // Выполняем на одном клиенте (активный GM, или владелец если GM не в сети)
-    const activeGM = game.users.activeGM;
-    if (activeGM ? !activeGM.isSelf : !actor.isOwner) return;
-    const gift = activeMagicalGift(actor);
-    if (!gift) return;
-    const statuses = effect.statuses;
-    if (!statuses?.size) return;
-
-    // «Обнаружение Яда»: Отравление или Опьянение → дополнительно Тошнота
-    if (gift.key === "detectPoison" && (statuses.has("poisoned") || statuses.has("intoxicated")) && !actor.statuses.has("nauseated")) {
-      await actor.toggleStatusEffect("nauseated", { active: true });
-      await postCard(actor, "Побочный эффект: Обнаружение Яда",
-        `<p><b>${esc(actor.name)}</b> получает <b>Тошноту</b> вместе с отравлением/опьянением.</p>`,
-        { icon: "fa-solid fa-flask" });
-    }
-    // «Геокинезис»: вместо «Ошеломления» → «Дезориентация» на 1 раунд
-    if (gift.key === "geokinesis" && statuses.has("staggered")) {
-      await effect.delete();
-      await applyStatus(actor, "disoriented", "1");
-      await postCard(actor, "Побочный эффект: Геокинезис",
-        `<p>Вместо Ошеломления <b>${esc(actor.name)}</b> получает <b>Дезориентацию</b> на 1 раунд.</p>`,
-        { icon: "fa-solid fa-mountain" });
-    }
-    // «Аэрокинез»: при «Сбит с ног» Выносливость падает до 10 (если была выше 10)
-    if (gift.key === "aerokinesis" && statuses.has("prone") && (actor.system.sta?.value ?? 0) > 10) {
-      await actor.update({ "system.sta.value": 10 });
-      await postCard(actor, "Побочный эффект: Аэрокинез",
-        `<p><b>${esc(actor.name)}</b> сбит с ног — Выносливость резко падает до <b>10</b>.</p>`,
-        { icon: "fa-solid fa-wind" });
-    }
-  });
+  if (!skipEffectHook) Hooks.on("createActiveEffect", handleChaosGiftEffect);
 }

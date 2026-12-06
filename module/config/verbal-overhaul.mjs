@@ -2,35 +2,10 @@
 // нулевой уровень (зависит только от util.mjs): настройки мира, обновлённые действия, пассивная вторичная защита,
 // правила Ведьмаков и Школы Кота, Потворства восстановления Решительности и таблицы Расширенного торга.
 
-import { worldSetting } from "../util.mjs";
-
-/** Ключ флага хоумрула. */
-export const VO_HOMEBREW_TAG = "verbalOverhaul";
-
-/** Ключи под-настроек Переработки словесного боя. */
-export const VO_SUB_KEYS = [
-  "voPhysicalCombat",
-  "voOneVsOne",
-  "voResolveRecovery",
-  "voExpandedHaggling"
-];
-
-/** Активна ли Переработка словесного боя (требует включённого verbalDuel И verbalOverhaul). */
-export function voEnabled() {
-  return Boolean(worldSetting("verbalDuel", false)) && Boolean(worldSetting("verbalOverhaul", false));
-}
-
-/** Значение булевой под-настройки (всегда false при выключенном verbalOverhaul). */
-export function voOpt(key) {
-  if (!voEnabled()) return false;
-  return Boolean(worldSetting(key, false));
-}
-
-/** Режим стойкого штрафа −5 к Решительности и её восстановления ("off" | "simple5" | "fullSleep" | "indulgence"). */
-export function voRecoveryMode() {
-  if (!voEnabled()) return "off";
-  return String(worldSetting("voResolveRecovery", "simple5") || "simple5");
-}
+import {
+  VO_HOMEBREW_TAG, VO_SUB_KEYS, VO_HUD_QUICK, voEnabled, voOpt, voRecoveryMode, registerVoGroups
+} from "./verbal-overhaul-core.mjs";
+export { VO_HOMEBREW_TAG, VO_SUB_KEYS, VO_HUD_QUICK, voEnabled, voOpt, voRecoveryMode };
 
 export const VO_RECOVERY_MODES = {
   off: "Выключено (без стойкого штрафа −5)",
@@ -205,6 +180,7 @@ export const VO_GROUPS = [
     ]
   }
 ];
+registerVoGroups(VO_GROUPS);
 
 /** Кнопки защиты в обычной словесной дуэли при Переработке. */
 export const VO_DEFENSES = [
@@ -215,9 +191,6 @@ export const VO_DEFENSES = [
   { key: "resist", short: "Магия", label: "Сопротивляться магии — против ментальной магии (1d6 + Воля)" },
   { key: "none", short: "Принять", label: "Без защиты — атака проходит" }
 ];
-
-/** Быстрый список словесных действий на Боевом худе при Переработке. */
-export const VO_HUD_QUICK = ["persuade", "flirt", "tease", "deceive", "intimidate", "provoke", "taunt", "ignore", "changeSubject", "resist"];
 
 /**
  * Вычислить пассивную вторичную защиту актёра против Враждебной атаки.

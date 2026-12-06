@@ -57,6 +57,21 @@ export function registerGMHandler(action, fn, opts = null) {
   HANDLERS[action] = { fn, opts: opts ?? null };
 }
 
+/**
+ * Зарегистрировать ленивый обработчик сокета: при первом вызове подгружает модуль `loader()`,
+ * который регистрирует настоящий `registerGMHandler(action, fn, opts)`, и передаёт вызов ему со всеми `opts`.
+ */
+export function registerLazyGMHandler(action, loader) {
+  if (HANDLERS[action]) return;
+  const wrapper = async (data, userId) => {
+    await loader();
+    const next = HANDLERS[action];
+    if (!next || next.fn === wrapper) return null;
+    return runGMHandler(action, next, data, userId);
+  };
+  HANDLERS[action] = { fn: wrapper, opts: null };
+}
+
 async function runGMHandler(action, entry, data, userId) {
   const { fn, opts } = entry;
   if (opts) {

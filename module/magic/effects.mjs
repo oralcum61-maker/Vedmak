@@ -2,7 +2,7 @@
 // регенерация, щиты, поддержание активных заклинаний, порча.
 
 import { STATUS_RESIST_KEY } from "../config/combat.mjs";
-import { aggregateDiseaseFlags } from "../config/diseases.mjs";
+import { aggregateDiseaseFlags } from "../config/diseases-flags.mjs";
 import { buildSkillParts } from "../core/skill-parts.mjs";
 import { proxyMessageMode } from "../combat/common.mjs";
 import { resolveActor, registerGMHandler, asGM, userOwnsAny } from "../core/sockets.mjs";

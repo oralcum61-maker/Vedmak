@@ -9,7 +9,7 @@ import { buildSkillParts } from "../core/skill-parts.mjs";
 import { attack } from "../combat/attack.mjs";
 import { rollStunSave, deathSaveDialog } from "../combat/saves.mjs";
 import { MONSTER_CLASSES } from "../data/actor/monster.mjs";
-import * as BF from "../character/bear-form.mjs";
+import * as BF from "../character/forms-state.mjs";
 import { castSpell } from "../magic/cast.mjs";
 import { socialModifier } from "../config/character.mjs";
 import { postCard } from "../util.mjs";
@@ -111,12 +111,13 @@ export class VedmakActor extends Actor {
     if (BF.BEAR_HUMAN_ABILITIES.includes(ab.name) && BF.isBerserk(this)) {
       if (BF.inBearForm(this)) { ui.notifications.warn(`«${ab.name}» — только в облике человека.`); return null; }
       let bigBear = false;
+      const bearMod = await import("../character/bear-form.mjs");
       if (ab.name === "Медвежья шкура") {
-        bigBear = await BF.askBigBear(this);
+        bigBear = await bearMod.askBigBear(this);
         if (bigBear === null) return null;
       }
       const res = await this.#check({ title: ab.name, subtitle, parts, ...opts, dc: BF.controlDc(this) + (bigBear ? 5 : 0) });
-      if (res?.success) await BF.bearAbilitySuccess(this, ab.name, ab.value, { bigBear });
+      if (res?.success) await bearMod.bearAbilitySuccess(this, ab.name, ab.value, { bigBear });
       return res;
     }
     return this.#check({ title: ab.name, subtitle, parts, ...opts });

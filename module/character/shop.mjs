@@ -582,14 +582,14 @@ export async function cancelShopOrder(storage, orderId) {
   return true;
 }
 
-const orderCreateQueued = serialByStorage(performOrderCreate);
-const orderClaimQueued = serialByStorage(performOrderClaim);
+export const orderCreateQueued = serialByStorage(performOrderCreate);
+export const orderClaimQueued = serialByStorage(performOrderClaim);
 registerGMHandler("shopOrderCreate", orderCreateQueued);
 registerGMHandler("shopOrderClaim", orderClaimQueued);
 
 /* --------------------- Торг на визит и открытие лавки с карты --------------------- */
 
-registerGMHandler("shopVisitHaggle", async ({ storageUuid, heroUuid, markupDelta, buybackDelta, heroName, note }, userId) => {
+export async function handleShopVisitHaggle({ storageUuid, heroUuid, markupDelta, buybackDelta, heroName, note }, userId) {
   const user = game.users.get(userId);
   const storage = await fromUuid(storageUuid);
   const hero = heroUuid ? await fromUuid(heroUuid) : null;
@@ -600,7 +600,9 @@ registerGMHandler("shopVisitHaggle", async ({ storageUuid, heroUuid, markupDelta
   const payload = { day: currentWorldDay(), markupDelta: safeM, buybackDelta: safeB, heroName: String(heroName ?? ""), note: String(note ?? "") };
   await storage.setFlag("vedmak", "visitHaggle", payload);
   return payload;
-});
+}
+
+registerGMHandler("shopVisitHaggle", handleShopVisitHaggle);
 
 /**
  * Поторговаться с лавочником на весь визит (до конца текущего дня по календарю Континента):

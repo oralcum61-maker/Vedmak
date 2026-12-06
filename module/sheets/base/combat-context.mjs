@@ -3,10 +3,10 @@
 import { SKILLS } from "../../config/skills.mjs";
 import { GRAPPLE_MANEUVERS } from "../../config/combat.mjs";
 import { attackSources, isWeaponUnloaded } from "../../combat/attack.mjs";
-import { adrenalineState } from "../../combat/adrenaline.mjs";
+import { adrenalineState } from "../../combat/adrenaline-state.mjs";
 import { ctEnabled, ctOpt, TECHNIQUE_TIERS, WITCHER_ARMOR_SETS, activeWitcherSets } from "../../config/combat-techniques.mjs";
 import { reactionState } from "../../combat/combat-techniques.mjs";
-import { aimBonus } from "../../combat/manual.mjs";
+import { aimBonus } from "../../combat/aim.mjs";
 import { activeHexesOf } from "../../magic/cast.mjs";
 import { compareRu, worldSetting, plainText, tidyDamage } from "../../util.mjs";
 import { verbalContext } from "../../combat/verbal.mjs";

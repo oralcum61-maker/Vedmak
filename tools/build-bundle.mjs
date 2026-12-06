@@ -254,10 +254,10 @@ function listChunkMap(baseDir) {
 
 const CSS_DIR = path.join(ROOT, "styles");
 const CSS_BUNDLES = [
-  { out: "vedmak-core.min.css", files: ["vedmak.css", "sheet.css", "hud.css", "pause.css", "browser.css", "nexus.css", "core/calendar-clock.css"] },
+  { out: "vedmak-core.min.css", files: ["vedmak.css", "sheet.css", "hud.css", "pause.css", "nexus.css", "core/calendar-clock.css"] },
   // Ленивый бандл подключается через <link> в <head> (без атрибута layer Foundry): оборачиваем в @layer system,
   // чтобы каскад совпадал с system.json и не перебивал @layer modules / @layer exceptions.
-  { out: "vedmak-rare.min.css", layer: "system", files: ["rare-textures.css", "wizard.css", "investigation.css", "ofir.css", "tavern.css", "settlement.css", "army.css", "realm-sheet.css", "gm-screen.css", "calendar.css", "settings.css", "hunting.css", "chronicles.css", "estate.css", "siege.css"] }
+  { out: "vedmak-rare.min.css", layer: "system", files: ["rare-textures.css", "browser.css", "contracts-board.css", "storage-sheet.css", "tome-dialogs.css", "party-camp.css", "lifepath.css", "wizard.css", "investigation.css", "ofir.css", "tavern.css", "settlement.css", "army.css", "realm-sheet.css", "gm-screen.css", "calendar.css", "settings.css", "hunting.css", "chronicles.css", "estate.css", "siege.css"] }
 ];
 
 function buildCss(files, layer = null) {

@@ -1,5 +1,6 @@
 // Фасад хоумрула «Боевые приёмы для НРИ „Ведьмак“»:
-// реэкспортирует публичный API из подмодулей techniques/* и сохраняет загрузку сокет-обработчика applyMishapCrit.
+// горячие проверки и реакции (common.mjs, reactions.mjs) — синхронные;
+// обучение, несчастные случаи (mishap.mjs) и конвертация мира (convert.mjs) подгружаются лениво.
 
 export {
   TECH_NAME_ALIASES,
@@ -31,19 +32,25 @@ export {
   combatTechniquesStartOfTurn
 } from "./techniques/reactions.mjs";
 
-export { rollTechniqueTraining } from "./techniques/training.mjs";
+let trainingPromise = null;
+const loadTraining = () => (trainingPromise ??= import("./techniques/training.mjs"));
 
-export { rollMishap } from "./techniques/mishap.mjs";
+let mishapPromise = null;
+const loadMishap = () => (mishapPromise ??= import("./techniques/mishap.mjs"));
 
-export {
-  toggleArmorLimb,
-  toggleArmorVisor,
-  loadSchoolTechniqueData,
-  convertActorToCombatTechniques,
-  revertActorFromCombatTechniques,
-  whenSynced,
-  syncWorldForCombatTechniques
-} from "./techniques/convert.mjs";
+let convertMod = null;
+let convertPromise = null;
+const loadConvert = () => (convertPromise ??= import("./techniques/convert.mjs").then(m => (convertMod = m)));
+
+export const rollTechniqueTraining = (...args) => loadTraining().then(m => m.rollTechniqueTraining(...args));
+export const rollMishap = (...args) => loadMishap().then(m => m.rollMishap(...args));
+export const toggleArmorLimb = (...args) => loadConvert().then(m => m.toggleArmorLimb(...args));
+export const toggleArmorVisor = (...args) => loadConvert().then(m => m.toggleArmorVisor(...args));
+export const loadSchoolTechniqueData = (...args) => loadConvert().then(m => m.loadSchoolTechniqueData(...args));
+export const convertActorToCombatTechniques = (...args) => loadConvert().then(m => m.convertActorToCombatTechniques(...args));
+export const revertActorFromCombatTechniques = (...args) => loadConvert().then(m => m.revertActorFromCombatTechniques(...args));
+export const syncWorldForCombatTechniques = (...args) => loadConvert().then(m => m.syncWorldForCombatTechniques(...args));
+export const whenSynced = () => (convertMod ? convertMod.whenSynced() : Promise.resolve());
 
 export { registerCombatTechniqueHandlers } from "./techniques/actions.mjs";
 

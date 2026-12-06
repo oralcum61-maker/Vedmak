@@ -17,7 +17,7 @@ export function refreshSettlements(uuids = null) {
 }
 
 /** Новое поселение: два жилых дома и лагерь лесорубов, уже готовые. */
-async function starterBuildings(settlement) {
+export async function starterBuildings(settlement) {
   const list = [["house", 0], ["house", 0], ["lumber", 1]].map(([key, workers]) => {
     const d = buildingItemData(key);
     Object.assign(d.system, { level: 1, workers, constructing: false, progress: 0 });

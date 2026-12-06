@@ -5,7 +5,6 @@ import { SYSTEM_ID, forgetSetting } from "../util.mjs";
 import * as CHARACTER_CFG from "../config/character.mjs";
 import { COMBAT_TECH_DEFAULTS } from "../config/combat-techniques.mjs";
 import { DEFAULT_MONEY_SETTING } from "../config/money.mjs";
-import { BANK_INTEREST_MODES } from "../config/banking.mjs";
 import { applyCursor } from "./cursors.mjs";
 import { refreshHomebrewActors } from "../features/registry.mjs";
 
@@ -280,7 +279,11 @@ export function registerSystemSettings({
     name: "Континентальный банк: режим процентов по вкладам",
     hint: "Во всех режимах заёмные средства и суммы, внесённые внутри месяца, не приносят проценты.",
     scope: "world", config: true, type: String, default: "moderate",
-    choices: Object.fromEntries(Object.entries(BANK_INTEREST_MODES).map(([k, v]) => [k, v.label])),
+    choices: {
+      moderate: "Умеренный (0,5%–2,0%/мес., рекомендуется)",
+      annual: "Книжные как годовые (÷12 · ~0,38%–1,04%/мес.)",
+      bookOriginal: "Оригинал книги (4,5%–12,5%/мес.)"
+    },
     onChange: () => refreshApp("vedmak-bank")
   });
   game.settings.register(SYSTEM_ID, "bankLedger", {

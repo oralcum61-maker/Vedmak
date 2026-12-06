@@ -170,13 +170,16 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
       const st = CONTRACT_STATUSES[c.status] ?? CONTRACT_STATUSES.available;
       const doneSteps = (c.steps ?? []).filter(s => s.done).length;
       const totalSteps = (c.steps ?? []).length;
+      const skulls = Math.max(1, Math.min(5, Number(c.skulls) || 3));
       return {
         ...c,
         selected: c.id === this.selectedContract,
         statusLabel: st.label,
         statusIcon: st.icon,
         statusTone: st.tone,
-        skullsText: "☠".repeat(Math.max(1, Math.min(5, Number(c.skulls) || 3))),
+        skulls,
+        skullsText: "☠".repeat(skulls),
+        skullList: Array.from({ length: skulls }),
         stepsBadge: totalSteps ? `${doneSteps}/${totalSteps}` : "",
         factionName: facMap.get(c.factionId)?.name ?? ""
       };
@@ -188,12 +191,15 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
       const st = CONTRACT_STATUSES[curRaw.status] ?? CONTRACT_STATUSES.available;
       const monsterEntry = curRaw.monsterUuid ? fromUuidSync(curRaw.monsterUuid) : null;
       const fac = facMap.get(curRaw.factionId) ?? null;
+      const skulls = Math.max(1, Math.min(5, Number(curRaw.skulls) || 3));
       curContract = {
         ...curRaw,
         statusLabel: st.label,
         statusIcon: st.icon,
         statusTone: st.tone,
-        skullsText: "☠ ".repeat(Math.max(1, Math.min(5, Number(curRaw.skulls) || 3))).trim(),
+        skulls,
+        skullsText: "☠ ".repeat(skulls).trim(),
+        skullList: Array.from({ length: skulls }),
         monsterName: monsterEntry?.name ?? "",
         factionName: fac?.name ?? "",
         factionCrest: fac ? factionCrest(fac) : "",

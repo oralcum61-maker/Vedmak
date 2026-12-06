@@ -17,7 +17,7 @@ const DAY_SEC = 86400;
 let pulseNextDueAt = null;
 let pulseCachedFrom = -Infinity;
 
-function invalidatePulseCache() {
+export function invalidatePulseCache() {
   pulseNextDueAt = null;
   pulseCachedFrom = -Infinity;
 }
@@ -232,6 +232,53 @@ export async function processChroniclePulse(worldTime, delta) {
   });
 }
 
+export const PULSE_CHAT_HANDLERS = {
+  async pulseApplyRumor(msg, button) {
+    if (!game.user.isGM) return refuse("Применять ПФ может только ведущий.");
+    const rKey = doneKey(button.dataset.rumorId || button.dataset.pulseKey || "");
+    if (isPulseDone(msg, button, rKey)) return;
+    await applyDiplomatRumor(button.dataset.rumorId);
+    await markPulseDone(msg, button, "ПФ применено", rKey);
+  },
+  async pulseCancelRumor(msg, button) {
+    if (!game.user.isGM) return refuse("Управлять слухами может только ведущий.");
+    const rKey = doneKey(button.dataset.rumorId || button.dataset.pulseKey || "");
+    if (isPulseDone(msg, button, rKey)) return;
+    await cancelDiplomatRumor(button.dataset.rumorId);
+    await markPulseDone(msg, button, "Отменено", rKey);
+  },
+  async pulseBankInterest(msg, button) {
+    if (!game.user.isGM) return refuse("Начислять проценты может только ведущий.");
+    if (isPulseDone(msg, button, "pulseBankInterest")) return;
+    await accrueMonthlyBankInterest({ apply: true });
+    await markPulseDone(msg, button, "Проценты начислены", "pulseBankInterest");
+  },
+  async pulseOpenBank() {
+    game.vedmak?.bank?.open?.();
+  },
+  async pulseEstateUpkeep(msg, button) {
+    if (!game.user.isGM) return refuse("Списывать содержание может только ведущий.");
+    if (isPulseDone(msg, button)) return;
+    const est = await fromUuid(button.dataset.estate);
+    if (est) await game.vedmak?.estate?.payMonthlyUpkeep?.(est);
+    await markPulseDone(msg, button, "Оплачено");
+  },
+  async pulseEstateHarvest(msg, button) {
+    if (!game.user.isGM) return refuse("Запускать сбор урожая может только ведущий.");
+    if (isPulseDone(msg, button)) return;
+    const est = await fromUuid(button.dataset.estate);
+    if (est) await game.vedmak?.estate?.rollEstateHarvest?.(est);
+    await markPulseDone(msg, button, "Урожай собран");
+  },
+  async pulseEstateEvent(msg, button) {
+    if (!game.user.isGM) return refuse("Бросать событие владения может только ведущий.");
+    if (isPulseDone(msg, button)) return;
+    const est = await fromUuid(button.dataset.estate);
+    if (est) await game.vedmak?.estate?.rollEstateEvent?.(est);
+    await markPulseDone(msg, button, "Событие брошено");
+  }
+};
+
 /** Зарегистрировать хук updateWorldTime и 1-клик кнопки Пульса Календаря. */
 export function registerChroniclePulse() {
   Hooks.on("updateWorldTime", (worldTime, delta) => {
@@ -253,54 +300,5 @@ export function registerChroniclePulse() {
   };
   for (const h of ["createActor", "updateActor", "deleteActor"]) Hooks.on(h, dropOnActor);
 
-  registerChatAction("pulseApplyRumor", async (msg, button) => {
-    if (!game.user.isGM) return refuse("Применять ПФ может только ведущий.");
-    const rKey = doneKey(button.dataset.rumorId || button.dataset.pulseKey || "");
-    if (isPulseDone(msg, button, rKey)) return;
-    await applyDiplomatRumor(button.dataset.rumorId);
-    await markPulseDone(msg, button, "ПФ применено", rKey);
-  });
-
-  registerChatAction("pulseCancelRumor", async (msg, button) => {
-    if (!game.user.isGM) return refuse("Управлять слухами может только ведущий.");
-    const rKey = doneKey(button.dataset.rumorId || button.dataset.pulseKey || "");
-    if (isPulseDone(msg, button, rKey)) return;
-    await cancelDiplomatRumor(button.dataset.rumorId);
-    await markPulseDone(msg, button, "Отменено", rKey);
-  });
-
-  registerChatAction("pulseBankInterest", async (msg, button) => {
-    if (!game.user.isGM) return refuse("Начислять проценты может только ведущий.");
-    if (isPulseDone(msg, button, "pulseBankInterest")) return;
-    await accrueMonthlyBankInterest({ apply: true });
-    await markPulseDone(msg, button, "Проценты начислены", "pulseBankInterest");
-  });
-
-  registerChatAction("pulseOpenBank", async () => {
-    game.vedmak?.bank?.open?.();
-  });
-
-  registerChatAction("pulseEstateUpkeep", async (msg, button) => {
-    if (!game.user.isGM) return refuse("Списывать содержание может только ведущий.");
-    if (isPulseDone(msg, button)) return;
-    const est = await fromUuid(button.dataset.estate);
-    if (est) await game.vedmak?.estate?.payMonthlyUpkeep?.(est);
-    await markPulseDone(msg, button, "Оплачено");
-  });
-
-  registerChatAction("pulseEstateHarvest", async (msg, button) => {
-    if (!game.user.isGM) return refuse("Запускать сбор урожая может только ведущий.");
-    if (isPulseDone(msg, button)) return;
-    const est = await fromUuid(button.dataset.estate);
-    if (est) await game.vedmak?.estate?.rollEstateHarvest?.(est);
-    await markPulseDone(msg, button, "Урожай собран");
-  });
-
-  registerChatAction("pulseEstateEvent", async (msg, button) => {
-    if (!game.user.isGM) return refuse("Бросать событие владения может только ведущий.");
-    if (isPulseDone(msg, button)) return;
-    const est = await fromUuid(button.dataset.estate);
-    if (est) await game.vedmak?.estate?.rollEstateEvent?.(est);
-    await markPulseDone(msg, button, "Событие брошено");
-  });
+  for (const [k, fn] of Object.entries(PULSE_CHAT_HANDLERS)) registerChatAction(k, fn);
 }

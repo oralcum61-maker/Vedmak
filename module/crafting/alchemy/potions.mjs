@@ -11,7 +11,7 @@ import { timeIsUp, deleteEffectsSafe, hpBonusOf } from "../../core/effect-lifecy
 import { applyStatus } from "../../combat/damage.mjs";
 import { alchemyAuto, anyoneCanDrink, rollCount } from "../../config/alchemy-auto.mjs";
 import { peEnabled } from "../../config/performance-enhancing.mjs";
-import { aggregateDiseaseFlags } from "../../config/diseases.mjs";
+import { aggregateDiseaseFlags } from "../../config/diseases-flags.mjs";
 import { rollDeathSave } from "../../combat/saves.mjs";
 import { abilityLevel } from "../craft.mjs";
 import { applyVision, healCritDialog } from "../alchemy-triggers.mjs";

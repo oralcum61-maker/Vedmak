@@ -493,7 +493,7 @@
 .hm.collapsed .hm-medal { margin: 0; }
 
 /* Индикатор реакции раунда (хоумрул «Боевые приёмы») */
-.hm-meter.m-react { cursor: pointer; }
+.hm-meter.m-react { cursor: var(--cursor-pointer, pointer); }
 .hm-meter.m-react .m-ico { color: #e8c56f; font-size: 10px; margin-right: 1px; }
 .hm-meter.m-react.ready { border-color: rgba(201, 163, 82, .65); box-shadow: inset 0 0 8px rgba(201, 163, 82, .18); }
 .hm-meter.m-react.ready b { color: #f3dba0; }

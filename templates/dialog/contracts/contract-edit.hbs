@@ -6,26 +6,26 @@
   <div class="form-group"><label>Опасность (1–5 черепов)</label><input type="number" name="skulls" min="1" max="5" value="{{skulls}}"></div>
   <div class="form-group">
     <label>Связанная фракция и сдвиг репутации</label>
-    <div style="display:flex;gap:6px">
-      <select name="factionId" style="flex:1">
+    <div style="display:flex;gap:6px;flex:1;min-width:0">
+      <select name="factionId" style="flex:1;min-width:0">
         <option value="">— нет —</option>
         {{#each factions}}
         <option value="{{id}}"{{#if selected}} selected{{/if}}>{{name}}</option>
         {{/each}}
       </select>
-      <input type="number" name="factionDelta" min="-3" max="3" value="{{factionDelta}}" style="width:68px" title="Сдвиг репутации при выполнении">
+      <input type="number" name="factionDelta" min="-3" max="3" value="{{factionDelta}}" style="flex:none;width:68px" title="Сдвиг репутации при выполнении">
     </div>
   </div>
   <div class="form-group">
     <label>Чудовище из бестиария и количество</label>
-    <div style="display:flex;gap:6px">
-      <select name="monsterUuid" style="flex:1">
+    <div style="display:flex;gap:6px;flex:1;min-width:0">
+      <select name="monsterUuid" style="flex:1;min-width:0">
         <option value="">— не указано —</option>
         {{#each monsters}}
         <option value="{{uuid}}"{{#if selected}} selected{{/if}}>{{name}}</option>
         {{/each}}
       </select>
-      <input type="number" name="monsterCount" min="1" max="30" value="{{monsterCount}}" style="width:68px">
+      <input type="number" name="monsterCount" min="1" max="30" value="{{monsterCount}}" style="flex:none;width:68px">
     </div>
   </div>
   <div class="form-group"><label>Текст объявления (видно игрокам)</label><textarea name="summary" rows="3">{{summary}}</textarea></div>

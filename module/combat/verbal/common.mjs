@@ -2,8 +2,8 @@
 // Нулевой уровень внутри module/combat/verbal/ — не импортирует другие файлы verbal/.
 
 import {
-  voEnabled, voOpt, voRecoveryMode, VO_GROUPS
-} from "../../config/verbal-overhaul.mjs";
+  voEnabled, voOpt, voRecoveryMode, getLoadedVoGroups, getLoadedVoActions
+} from "../../config/verbal-overhaul-core.mjs";
 import { rollFormula, actorToken } from "../common.mjs";
 
 /**
@@ -76,13 +76,14 @@ export const DUEL_DEFENSES = [
 export const STACKS = { seduce: 2, intimidate: 4, reason: 1, flirt: 2, haggle: 3 };
 
 const RAW_ACTIONS = Object.fromEntries(VERBAL_GROUPS.flatMap(g => g.actions.map(a => [a.key, { ...a, group: g.key, groupLabel: g.label }])));
-const VO_ACTIONS = Object.fromEntries(VO_GROUPS.flatMap(g => g.actions.map(a => [a.key, { ...a, group: g.key, groupLabel: g.label }])));
 
 /** Активный набор групп (Корник или Переработка словесного боя). */
 export function activeVerbalGroups() {
   if (!voEnabled()) return VERBAL_GROUPS;
+  const groups = getLoadedVoGroups();
+  if (!groups) return VERBAL_GROUPS;
   const expHag = voOpt("voExpandedHaggling");
-  return VO_GROUPS.map(g => ({
+  return groups.map(g => ({
     ...g,
     actions: g.actions.filter(a => !a.onlyExpandedHaggling || expHag)
   }));
@@ -90,8 +91,9 @@ export function activeVerbalGroups() {
 
 /** Найти описание действия (сначала в активном наборе, затем в запасном — для старых карточек). */
 export function activeVerbalAction(key) {
-  if (voEnabled()) return VO_ACTIONS[key] ?? RAW_ACTIONS[key] ?? null;
-  return RAW_ACTIONS[key] ?? VO_ACTIONS[key] ?? null;
+  const voActions = getLoadedVoActions();
+  if (voEnabled()) return voActions?.[key] ?? RAW_ACTIONS[key] ?? null;
+  return RAW_ACTIONS[key] ?? voActions?.[key] ?? null;
 }
 
 export const isAttack = def => ["empathic", "friendly", "antagonistic"].includes(def?.group);

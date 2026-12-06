@@ -31,10 +31,8 @@
       <p class="hint">Заклинание стоит Выносливость: есть {{sta}}.</p>
       {{else}}
       <div class="opt-row">
-        <label class="chip"><input type="radio" name="payWith" value="blood" {{checked vampire.payBlood}}>
-          Очки Крови <span class="dim">(есть {{vampire.blood}} из {{vampire.bloodMax}})</span></label>
-        <label class="chip"><input type="radio" name="payWith" value="sta" {{checked vampire.paySta}}>
-          Выносливость <span class="dim">({{vampire.staCost}} Вын, есть {{sta}})</span></label>
+        <label class="chip"><input type="radio" name="payWith" value="blood" {{checked vampire.payBlood}}><span>Очки Крови <small class="dim">(есть {{vampire.blood}} из {{vampire.bloodMax}})</small></span></label>
+        <label class="chip"><input type="radio" name="payWith" value="sta" {{checked vampire.paySta}}><span>Выносливость <small class="dim">({{vampire.staCost}} Вын, есть {{sta}})</small></span></label>
       </div>
       <p class="hint">Не хватает ОК — остаток добирается Выносливостью, 2 Вын за 1 ОК; такая инвокация ОК не возвращает.{{#if vampire.threshold}} Порог крови {{vampire.threshold}}{{#if vampire.spent}}, в этом раунде уже {{vampire.spent}}{{/if}}: каждое ОК сверх — 5 ПЗ сквозь броню и «Кровавый провал».{{/if}}</p>
       {{/if}}

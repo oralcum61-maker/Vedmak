@@ -429,7 +429,7 @@
 .rl-group h3 { margin: 0; border: 0; }
 .rl-items { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 6px; }
 .rl-item { position: relative; display: grid; grid-template-columns: 34px minmax(0, 1fr) 18px; align-items: center; gap: 8px; padding: 5px 8px 5px 5px;
-  border-radius: 20px 6px 6px 20px; background: linear-gradient(#2a2b30, #1e1f23); box-shadow: var(--vd-lift-sm), 0 0 0 1px #060607; cursor: grab; }
+  border-radius: 20px 6px 6px 20px; background: linear-gradient(#2a2b30, #1e1f23); box-shadow: var(--vd-lift-sm), 0 0 0 1px #060607; cursor: var(--cursor-grab, grab); }
 .rl-item.have { opacity: .6; }
 .rl-item.custom { box-shadow: var(--vd-lift-sm), 0 0 0 1px rgba(224, 196, 143, .35); }
 .rl-img img { width: 34px; height: 34px; border: 0; border-radius: 50%; object-fit: cover; background: #121316; box-shadow: 0 0 0 1.5px #0a0a0b, 0 0 0 2.5px #8e887c; }
@@ -564,7 +564,7 @@
   background-color: #b8432c; background-image: var(--vd-rivet, none), var(--vd-rivet, none), var(--vd-gloss, none), var(--vd-s-go, none);
   background-position: left 5px center, right 5px center, 0 0, 0 0; background-size: 5px 5px, 5px 5px, 100% 100%, 512px 512px; background-repeat: no-repeat, no-repeat, no-repeat, repeat;
   box-shadow: inset 0 1px 0 rgba(255, 215, 195, .5), inset 0 -2px 0 rgba(0, 0, 0, .32), 0 0 0 1px #303137, 0 0 0 2px #060708, 0 5px 9px -5px rgba(0, 0, 0, .95); }
-.sv .sv-catalog button:disabled, .sv .sv-card-acts button:disabled, .sv .sv-next:disabled { cursor: not-allowed; filter: grayscale(.8) brightness(.55); }
+.sv .sv-catalog button:disabled, .sv .sv-card-acts button:disabled, .sv .sv-next:disabled { cursor: var(--cursor-not-allowed, not-allowed); filter: grayscale(.8) brightness(.55); }
 /* Нажатие — кнопка вдавливается; с клавиатуры — обводка */
 .sv .sv-next:not(:disabled):active, .sv .sv-btn:active, .sv .sv-trade a:active, .sv .sv-choices button:not(:disabled):active, .sv .sv-catalog button:not(:disabled):active, .sv .sv-card-acts button:not(:disabled):active { transform: translateY(1px); filter: brightness(.88); }
 .sv .sv-next:focus-visible, .sv .sv-btn:focus-visible, .sv .sv-choices button:focus-visible { outline: 1px solid #8a8578; outline-offset: 3px; }
@@ -660,7 +660,7 @@
 .vd-realm .form-footer button:only-child { margin-left: auto; }
 .vd-realm .form-footer button:hover { filter: brightness(1.1); color: #fff; }
 .vd-realm .form-footer button:not(:disabled):active { transform: translateY(1px); filter: brightness(.88); }
-.vd-realm .form-footer button:disabled { cursor: not-allowed; filter: grayscale(.8) brightness(.55); }
+.vd-realm .form-footer button:disabled { cursor: var(--cursor-not-allowed, not-allowed); filter: grayscale(.8) brightness(.55); }
 .vd-realm .form-footer button:focus { outline: none; }
 .vd-realm .form-footer button:focus-visible { outline: 1px solid #8a8578; outline-offset: 4px; }
 @media (prefers-reduced-motion: reduce) {

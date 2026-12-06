@@ -8,7 +8,7 @@ import {
   CALENDAR_CONFIG, START_YEAR, DAYS_PER_MONTH, MONTHS_OF, WEEKDAYS, WEEKDAYS_SHORT, SEASON_KEYS, FESTIVALS, WEATHER,
   SEASON_WEATHER, SUN, TWILIGHT_HOURS, MOON, MOON_PHASES, FLOW_SPEEDS
 } from "./config.mjs";
-import { MONTHS, SEASONS } from "../config/settlement.mjs";
+import { MONTHS, SEASONS } from "../config/settlement-core.mjs";
 
 export const DAY = 86400;
 const HOUR = 3600;

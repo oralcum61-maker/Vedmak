@@ -4,7 +4,7 @@ import { CRIT_LEVELS, CRIT_STATES, LOCATIONS_HUMANOID, LOCATIONS_MONSTER, locati
 import { STATUS_EFFECTS, STATUS_HINTS } from "../../combat/statuses.mjs";
 import { describeChanges } from "../../config/effects.mjs";
 import { ccEnabled } from "../../config/campaign-chronicles.mjs";
-import { actorDiseases } from "../../campaign/diseases.mjs";
+import { actorDiseasesSync } from "../../apps/lazy-chronicles.mjs";
 
 /**
  * Подготовить в `context` данные критических ранений, состояний, болезней и активных эффектов актёра.
@@ -39,7 +39,7 @@ export function prepareEffectsContext(actor, context) {
   context.activeStatuses = context.statusList.filter(s => s.active);
   context.locTable = locTable;
   context.medicsOn = ccEnabled("medicsLedger");
-  context.diseases = actorDiseases(actor);
+  context.diseases = actorDiseasesSync(actor);
   context.effects = [...actor.allApplicableEffects()]
     .filter(e => !context.medicsOn || !e.flags?.vedmak?.disease)
     .map(e => ({

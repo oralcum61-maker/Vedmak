@@ -7,7 +7,7 @@ import { witcherSchools } from "../../config/character.mjs";
 import { ATTACK_TYPES, UNARMED_ATTACKS, MOUNTS } from "../../config/combat.mjs";
 import { ammoProps } from "../../config/items.mjs";
 import { ctEnabled, ctOpt } from "../../config/combat-techniques.mjs";
-import { inTrueForm } from "../../character/true-form.mjs";
+import { inTrueForm } from "../../character/forms-state.mjs";
 import { prostheticStrike, equippedProstheses } from "../prosthetics.mjs";
 import { hasTechnique, hasArmorEnhancement, isSwordWeapon } from "../combat-techniques.mjs";
 import { actorToken, tokenDistance, isReadyWeapon } from "../common.mjs";

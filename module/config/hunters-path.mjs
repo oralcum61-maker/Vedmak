@@ -2,34 +2,8 @@
 // нулевой уровень (зависит только от util.mjs): настройка мира, местности, освещение, таблица добычи 1d10,
 // интеграция с бестиарием и детектор «Запаха крови» (Сырое мясо → −2 к Скрытности).
 
-import { worldSetting } from "../util.mjs";
-
-/** Ключ флага хоумрульных документов в компендиумах. */
-export const HP_HOMEBREW_TAG = "huntersPath";
-
-/** Нормализация названия для устойчивого поиска предметов. */
-export const hpNorm = s => String(s ?? "")
-  .toLowerCase()
-  .replace(/ё/g, "е")
-  .replace(/[«»"„“”]/g, "")
-  .replace(/\s+/g, " ")
-  .trim();
-
-/** Включён ли хоумрул «Путь охотника» в текущем мире. */
-export function hpEnabled() {
-  return Boolean(worldSetting("huntersPath", false));
-}
-
-/** Доступен ли документ компендиума с учётом статуса хоумрула «Путь охотника» (и кросс-тегов alsoHomebrew). */
-export function hpDocAllowed(docOrFlags) {
-  const f = docOrFlags?.flags?.vedmak ?? docOrFlags ?? {};
-  if (f.homebrew !== HP_HOMEBREW_TAG) return true;
-  if (hpEnabled()) return true;
-  if (Array.isArray(f.alsoHomebrew) && f.alsoHomebrew.length) {
-    return f.alsoHomebrew.some(tag => Boolean(worldSetting(tag, false)));
-  }
-  return false;
-}
+import { HP_HOMEBREW_TAG, hpNorm, hpEnabled, hpDocAllowed, HUNT_CONSTANTS } from "./hunters-path-core.mjs";
+export { HP_HOMEBREW_TAG, hpNorm, hpEnabled, hpDocAllowed, HUNT_CONSTANTS };
 
 /** Местности (биомы) вылазки: СЛ выслеживания и чудовища для «Чудовищного поворота» (1 на 1d10). */
 export const HUNT_TERRAINS = {
@@ -88,15 +62,6 @@ export const HUNT_PREY_TIERS = {
   small:  { label: "Мелкая дичь (заяц, птица)", dc: 12, harvestDc: 10, fat: "Собачье сало", ammoHint: "Достаточно обычных стрел или болтов." },
   medium: { label: "Обычный зверь (олень, кабан)", dc: 14, harvestDc: 10, fat: "Собачье сало", ammoHint: "Рекомендуются широкие (охотничьи) наконечники, чтобы подранок не ушёл." },
   large:  { label: "Крупный зверь / хищник", dc: 16, harvestDc: 14, fat: "Медвежий жир", ammoHint: "Настоятельно рекомендуются широкие (охотничьи) наконечники (Broadhead)." }
-};
-
-/** Базовая СЛ рыбалки и бонусы приманок. */
-export const HUNT_CONSTANTS = {
-  fishingDc: 12,
-  chumDcReduction: 3,
-  muskTrackingBonus: 3,
-  scentOfBloodPenalty: -2,
-  twistFailRoll: 1
 };
 
 /** Таблица добычи по 1d10 после успешной разделки. */

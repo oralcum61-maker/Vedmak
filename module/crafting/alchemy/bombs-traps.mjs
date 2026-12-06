@@ -15,8 +15,9 @@ import { spendOne } from "../../util.mjs";
 import { equippedProstheses, prostheticStats, wearProsthesis, wearLine } from "../../combat/prosthetics.mjs";
 import {
   card, enduranceCheck, physiqueCheck, canTriggerAlchemyCard, activeCardActions, markAlchemyCardFlag,
-  statusLabel, roundsText, spanText, TRIGGER_KEYS, alchemyEffect
+  statusLabel, roundsText, spanText, TRIGGER_KEYS, alchemyEffect, scatterOffset
 } from "./common.mjs";
+export { scatterOffset };
 import { applyAntivenom, coatWeapon } from "./oils-antivenoms.mjs";
 
 const { DialogV2 } = foundry.applications.api;
@@ -271,50 +272,6 @@ export async function handCannon(actor, mod) {
     }
   }
   return card(actor, mod.name, lines, { subtitle: "Ручная пушка", buttons, flags: { fx: { kind: "throw" } } });
-}
-
-const SQRT1_2 = Math.SQRT1_2;
-const SCATTER_DIRS = {
-  1:  { label: "С",               dx: 0,        dy: -1 },
-  2:  { label: "СВ",              dx: SQRT1_2,  dy: -SQRT1_2 },
-  3:  { label: "В",               dx: 1,        dy: 0 },
-  4:  { label: "ЮВ",              dx: SQRT1_2,  dy: SQRT1_2 },
-  5:  { label: "Ю",               dx: 0,        dy: 1 },
-  6:  { label: "ЮЗ",              dx: -SQRT1_2, dy: SQRT1_2 },
-  7:  { label: "З",               dx: -1,       dy: 0 },
-  8:  { label: "СЗ",              dx: -SQRT1_2, dy: -SQRT1_2 },
-  9:  { label: "недолёт на себя", dx: 0,        dy: 1 },
-  10: { label: "перелёт",         dx: 0,        dy: -1 }
-};
-
-/**
- * Смещение разброса бомбы/склянки при промахе (RAW стр. 166):
- * 1d10 — направление (1=С..8=СЗ, 9=недолёт на себя, 10=перелёт), 1d6 — дистанция в метрах.
- * Возвращает { dx, dy, dir, label, meters } в метрах (оси холста: +x восток, +y юг).
- */
-export function scatterOffset(dirRoll, meters, { from = null, to = null } = {}) {
-  const dir = Math.max(1, Math.min(10, Math.round(Number(dirRoll) || 1)));
-  const dist = Math.max(0, Number(meters) || 0);
-  const entry = SCATTER_DIRS[dir] ?? SCATTER_DIRS[1];
-  let ux = entry.dx;
-  let uy = entry.dy;
-  if ((dir === 9 || dir === 10) && from && to) {
-    const vx = (Number(to.x) || 0) - (Number(from.x) || 0);
-    const vy = (Number(to.y) || 0) - (Number(from.y) || 0);
-    const len = Math.hypot(vx, vy);
-    if (len > 1e-6) {
-      const sign = dir === 9 ? -1 : 1;
-      ux = (vx / len) * sign;
-      uy = (vy / len) * sign;
-    }
-  }
-  return {
-    dx: (Math.round(ux * dist * 1000) / 1000) || 0,
-    dy: (Math.round(uy * dist * 1000) / 1000) || 0,
-    dir,
-    label: entry.label,
-    meters: dist
-  };
 }
 
 /** Поправка дистанции броска склянки/бомбы (стр. 164, 166): сверх ¼ макс. дистанции — штраф. */

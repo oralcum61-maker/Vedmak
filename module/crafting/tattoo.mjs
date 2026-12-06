@@ -6,6 +6,7 @@
 import { TATTOO_LOCATIONS, TATTOO_TIERS } from "../config/items.mjs";
 import { postCard, renderTemplate, esc, refuse } from "../util.mjs";
 import { checkChance } from "./implant.mjs";
+import { ensureRareCss } from "../apps/lazy-ui.mjs";
 
 const TATTOO_SKILL = "fineArts";
 // Фигура для окна (PLAN 4.121): силуэт одним контуром (посчитан полем расстояний, как рука в «Филе»), зоны мест
@@ -87,6 +88,7 @@ export async function applyTattoo(actor, item) {
     })),
     artists: artists.map((a, n) => ({ id: a.id, name: a.name, img: a.img, base: artBase(a), selected: n === 0 }))
   });
+  await ensureRareCss();
   const choice = await foundry.applications.api.DialogV2.wait({
     window: { title: `Татуировка: ${actor.name}`, icon: "fa-solid fa-pen-nib" },
     classes: ["vedmak", "vedmak-dialog", "check-dialog", "tattoo-window"], position: { width: 660 }, content,

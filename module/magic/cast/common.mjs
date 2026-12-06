@@ -6,7 +6,7 @@ import { inCombat, roundsAsTime, normName } from "../../util.mjs";
 import { statusRollMods } from "../../combat/statuses.mjs";
 import { combatantFor } from "../../combat/common.mjs";
 import { buffDuration } from "../buffs.mjs";
-import { aggregateDiseaseFlags } from "../../config/diseases.mjs";
+import { aggregateDiseaseFlags } from "../../config/diseases-flags.mjs";
 
 /** Сколько Энергии уже израсходовано в текущем раунде боя. */
 export function vigorUsed(actor) {

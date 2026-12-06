@@ -431,3 +431,24 @@ export function activeLucifuge(actor) {
   const eff = actor?.effects?.find(e => e.active && e.flags?.[SYS]?.lucifuge);
   return eff ? { id: eff.id, effect: eff, ...eff.flags[SYS].lucifuge } : null;
 }
+
+/** Данные для полосы «Том Хаоса» на вкладке Магия листа персонажа. */
+export function chaosSummary(actor) {
+  const ley = activeLeyLine(actor);
+  const drain = leyDrainPenalty(actor);
+  const gift = activeMagicalGift(actor);
+  const pacts = activeGoetiaPacts(actor);
+  const luc = activeLucifuge(actor);
+  const gate = hasNecroGateway(actor);
+  return {
+    ley: ley ? { element: ley.element, label: ley.cfg.label, color: ley.cfg.color, glyph: ley.cfg.glyph, bonus: ley.cfg.bonus } : null,
+    drain,
+    earthBump: earthLeyDcBump(actor),
+    gift: gift ? { ...gift, tierLabel: gift.tier === "minor" ? "Мелкий" : "Крупный" } : null,
+    giftEligible: isGiftEligible(actor),
+    pacts,
+    lucifuge: luc,
+    necroGateway: gate,
+    darkCount: pacts.length + (luc ? 1 : 0) + (gate ? 1 : 0)
+  };
+}

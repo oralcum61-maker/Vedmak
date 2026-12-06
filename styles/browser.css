@@ -257,7 +257,7 @@
   box-shadow: inset 0 0 0 1px #2f3137;
   color: #d3ccbc;
   font-size: 12px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   user-select: none;
 }
 
@@ -284,7 +284,7 @@
   place-items: center;
   background: #23252a;
   color: #bab4a8;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   box-shadow: inset 0 1px 0 rgba(255, 245, 225, .08), 0 0 0 1px #060708;
 }
 
@@ -316,7 +316,7 @@
   background-color: #1c1d21;
   background-image: linear-gradient(180deg, rgba(255, 245, 225, .04), transparent 55%, rgba(0, 0, 0, .2));
   box-shadow: inset 0 1px 0 rgba(255, 245, 225, .06), 0 0 0 1px #2a2b30, 0 0 0 2px rgba(0, 0, 0, .55);
-  cursor: grab;
+  cursor: var(--cursor-grab, grab);
   content-visibility: auto;
   contain-intrinsic-size: auto none auto 56px;
 }
@@ -350,7 +350,7 @@
 .cb-name {
   font: 400 16px/1.15 var(--vd-font-head, "Forum", serif);
   color: #f1ece0;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -413,7 +413,7 @@
   background: linear-gradient(180deg, #32343b, #23252a);
   color: #ddd6c7;
   font: 500 11.5px/1 var(--vd-font-body, sans-serif);
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   white-space: nowrap;
   box-shadow: inset 0 1px 0 rgba(255, 245, 225, .1), 0 0 0 1px #060708;
 }
@@ -630,7 +630,7 @@
 .eb-name {
   font: 400 15.5px/1.15 var(--vd-font-head, "Forum", serif);
   color: #f1ece0;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -670,7 +670,7 @@
   place-items: center;
   background: linear-gradient(180deg, #3a3d45, #25272d);
   color: #e6c48a;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   box-shadow: inset 0 1px 0 rgba(255, 245, 225, .14), 0 0 0 1px #060708;
 }
 
@@ -696,7 +696,7 @@
   background: #282a30;
   color: #e2ddd0;
   font-size: 11px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   box-shadow: inset 0 1px 0 rgba(255, 245, 225, .08), 0 0 0 1px #060708;
 }
 
@@ -826,7 +826,7 @@
   background: linear-gradient(180deg, #32343b, #23252a);
   color: #e2ddd0;
   font: 500 12px/1 var(--vd-font-body, sans-serif);
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   box-shadow: inset 0 1px 0 rgba(255, 245, 225, .12), 0 0 0 1px #060708;
 }
 
@@ -836,7 +836,7 @@
 
 .eb-btn:disabled {
   opacity: .42;
-  cursor: not-allowed;
+  cursor: var(--cursor-not-allowed, not-allowed);
 }
 
 .eb-btn-primary {

@@ -8,6 +8,8 @@ import { applyDamageToActor, serialByActor } from "./damage.mjs";
 import { STATUS_EFFECTS } from "./statuses.mjs";
 import { registerCombatHook } from "./combat-hooks.mjs";
 import { ctOpt } from "../config/combat-techniques.mjs";
+import { AIM_MAX, aimBonus, clearAim } from "./aim.mjs";
+export { AIM_MAX, aimBonus, clearAim };
 
 const DAMAGE_STATUSES = ["burning", "poisoned", "bleeding", "frozen", "disoriented", "blind", "prone", "suffocating", "nauseated", "intoxicated", "hallucinating", "frightened"];
 
@@ -195,23 +197,6 @@ export async function restTurn(actor) {
   });
 }
 
-/**
- * Прицеливание (полный ход, стр. 151): +1 к следующей атаке по той же цели за каждый ход, не больше +3.
- * Счёт — флаг актора `aim` {rounds, target (uuid токена или null), combatId, round}; сбрасывает его любая атака
- * (rollAttack) и конец боя. Другая цель — счёт заново.
- */
-export const AIM_MAX = 3;
-
-/** Сколько набрано прицеливания против этой цели (0 — нет или цель другая). */
-export function aimBonus(actor, targetUuid) {
-  const aim = actor?.getFlag("vedmak", "aim");
-  if (!aim?.rounds) return 0;
-  // Бой, в котором целились, кончился — прицеливание пропало
-  if (aim.combatId && !game.combats.has(aim.combatId)) return 0;
-  if (aim.target && targetUuid && aim.target !== targetUuid) return 0;
-  return Math.min(AIM_MAX, aim.rounds);
-}
-
 export async function aimTurn(actor) {
   const target = game.user.targets.first() ?? null;
   const targetUuid = target?.document.uuid ?? null;
@@ -233,11 +218,6 @@ export async function aimTurn(actor) {
       + `<div class="card-body"><p class="note">${actor.name} целится${who}: +${rounds} к следующей атаке${target ? " по этой цели" : ""}`
       + `${rounds >= AIM_MAX ? " (больше не набрать)" : ""}. Любая атака сбрасывает прицеливание.</p></div></div>`
   });
-}
-
-/** Сбросить прицеливание (после атаки или в конце боя). */
-export async function clearAim(actor) {
-  if (actor?.getFlag("vedmak", "aim")) await actor.unsetFlag("vedmak", "aim");
 }
 
 /**

@@ -7,7 +7,6 @@
 import { SYSTEM_ID, esc, refuse, partyActors } from "../util.mjs";
 import { postCard } from "../core/cards.mjs";
 import { rollD10 } from "../dice/check.mjs";
-import { createMysteryFromContract, spawnContractEncounter } from "../map/continent-bridge.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import {
   DIPLOMAT_STANDING_LEVELS, DIPLOMAT_SCALE_PRESETS, DIPLOMAT_RUMOR_SPEEDS,
@@ -476,6 +475,7 @@ export async function postContractNotice(contract, { mapId = "", extraFlags = nu
   const resolvedMapId = mapId || contract.mapId || "continent";
   const skulls = Math.max(1, Math.min(5, Number(contract.skulls) || 3));
   const skullsText = "☠ ".repeat(skulls).trim();
+  const skullList = Array.from({ length: skulls });
   const fac = contract.factionId ? factions().find(f => f.id === contract.factionId) : null;
   const statusLabel = CONTRACT_STATUSES[contract.status]?.label ?? "";
 
@@ -486,6 +486,7 @@ export async function postContractNotice(contract, { mapId = "", extraFlags = nu
       statusLabel,
       skulls,
       skullsText,
+      skullList,
       location: contract.location || "",
       summary: contract.summary || "",
       client: contract.client || "Неизвестен",
@@ -594,6 +595,7 @@ export async function openContractMystery(contractId) {
     if (app) { app.selected = c.mysteryId; app.render(); }
     return app;
   }
+  const { createMysteryFromContract } = await import("../map/continent-bridge.mjs");
   const m = await createMysteryFromContract({
     id: c.hazardId || c.id,
     name: c.title,
@@ -614,6 +616,7 @@ export async function openContractMystery(contractId) {
 export async function spawnContractMonsters(contractId, { startCombat = false } = {}) {
   const c = contracts().find(x => x.id === contractId);
   if (!c) return [];
+  const { spawnContractEncounter } = await import("../map/continent-bridge.mjs");
   return spawnContractEncounter({
     monsterUuid: c.monsterUuid,
     monsterCount: c.monsterCount,

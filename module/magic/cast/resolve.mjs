@@ -19,10 +19,8 @@ import { spellAuto, spellAutomation } from "../../config/spell-auto.mjs";
 import { buffDuration, buffData, applyBuff, buffLine, allyTarget } from "../buffs.mjs";
 import { timeIsUp } from "../timed.mjs";
 import { spellGlyph } from "../../crafting/glyphs.mjs";
-import {
-  activeLeyLine, applyLeyLinePenalty, isNecromancySpell, hasNecroGateway, rollUnrestSpirits
-} from "../tome-of-chaos.mjs";
-import { aggregateDiseaseFlags } from "../../config/diseases.mjs";
+import { activeLeyLine, isNecromancySpell, hasNecroGateway } from "../../config/tome-of-chaos.mjs";
+import { aggregateDiseaseFlags } from "../../config/diseases-flags.mjs";
 import {
   vigorUsed, addVigorUsed, variableMax, spendRitualIngredients, maintainedSpells,
   resolveSta, resolveChance, vampireBase, vampireLevelLock, bloodSpentThisRound,
@@ -178,11 +176,13 @@ export async function performCast(actor, item, cfg, targets) {
   }
   // «Том Хаоса» (стр. 130): провал/перегрузка некромантии (или 1–3 на d10 при «Вратах») → таблица «Неупокоенные духи»
   if (necro && !vamp && (roll.fumble || overload > 0 || (necroGate && roll.natural <= 3))) {
+    const { rollUnrestSpirits } = await import("../tome-of-chaos.mjs");
     const unrest = await rollUnrestSpirits(actor, s.level, { reason: item.name });
     if (unrest) selfLines.push(`Неупокоенные духи (d10 = ${unrest.roll}): ${unrest.entries.map(e => e.name).join(", ")}.`);
   }
   // «Том Хаоса» (стр. 9): дополнительный откат Лей-линии при провале или перегрузке
   if (ley && !vamp && (roll.fumble || overload > 0)) {
+    const { applyLeyLinePenalty } = await import("../tome-of-chaos.mjs");
     const leyPen = await applyLeyLinePenalty(actor, ley.element);
     selfLines.push(...leyPen);
   }

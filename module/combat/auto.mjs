@@ -6,7 +6,6 @@ import { defend, bestDefense, knowsDispel } from "./defense.mjs";
 import { damageFromDefense, damageQuotaUsed, hitStatusDone } from "./damage.mjs";
 import { resolveActor, asGM, proxyMessageMode, defaultMessageMode } from "./common.mjs";
 import { requestSpellEffects } from "../magic/effects.mjs";
-import { verbalDefend, bestVerbalDefense } from "./verbal.mjs";
 import { setting } from "../util.mjs";
 
 /** Кто бросает за актора: его игрок в сети, иначе ведущий. */
@@ -64,6 +63,7 @@ async function onDefense(message, def) {
 async function onVerbalAttack(message, atk) {
   if (!setting("autoDefense") || !game.users.activeGM?.isSelf) return;
   if (atk.allySupport) return;
+  const { verbalDefend, bestVerbalDefense } = await import("./verbal/core.mjs");
   const messageMode = proxyMessageMode(actorOf(atk.attacker), atk.messageMode);
   for (const target of atk.targets ?? []) {
     const actor = actorOf(target);

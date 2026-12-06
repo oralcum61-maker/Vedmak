@@ -1,16 +1,19 @@
-// Регистрация обработчиков кнопок чата хоумрула «Боевые приёмы» (ctReaction, ctMishap, ctMishapCrit).
+// Регистрация обработчиков кнопок чата и ленивого сокета хоумрула «Боевые приёмы» (ctReaction, ctMishap, ctMishapCrit).
 
 import { CRIT_LEVELS } from "../../config/combat.mjs";
-import { resolveActor, asGM } from "../../core/sockets.mjs";
+import { resolveActor, asGM, registerLazyGMHandler } from "../../core/sockets.mjs";
 import { registerChatAction } from "../../core/chat-actions.mjs";
 import { refuse } from "../../util.mjs";
 import { findTechnique } from "./common.mjs";
 import { useTechniqueReaction } from "./reactions.mjs";
-import { rollMishap } from "./mishap.mjs";
 
 const SYS = "vedmak";
+let mishapPromise = null;
+const loadMishap = () => (mishapPromise ??= import("./mishap.mjs"));
 
 export function registerCombatTechniqueHandlers() {
+  registerLazyGMHandler("applyMishapCrit", loadMishap);
+
   registerChatAction("ctReaction", async (_message, button, event) => {
     const actor = resolveActor(button.dataset.actor) ?? resolveActor(button.dataset.fallback);
     if (!actor) return refuse("Персонаж не найден.");
@@ -23,6 +26,7 @@ export function registerCombatTechniqueHandlers() {
     const actor = resolveActor(button.dataset.actor) ?? resolveActor(button.dataset.fallback)
       ?? canvas?.tokens?.controlled?.[0]?.actor ?? game.user?.character;
     if (!actor) return refuse("Выделите токен жертвы для броска несчастного случая.");
+    const { rollMishap } = await loadMishap();
     await rollMishap(actor, {
       skill: button.dataset.skill || "athletics",
       label: button.dataset.label || "Несчастный случай",
