@@ -2,9 +2,9 @@
 
 import { VedmakActorSheet } from "./actor-sheet-base.mjs";
 import { MONSTER_CLASSES, THREAT_COMPLEXITY, THREAT_DIFFICULTY, MATERIAL_WEAKNESS, ABILITY_KINDS } from "../data/actor/monster.mjs";
-import { BODY_TYPES, RESIST_KEYS, SIZE_MODS } from "../config/combat.mjs";
+import { BODY_TYPES, RESIST_KEYS, SIZE_MODS, ANATOMY_TYPES, critTailsWingsEnabled } from "../config/combat.mjs";
 import { currencyForName, lootCoins } from "../character/money.mjs";
-import { asGM } from "../combat/common.mjs";
+import { asGM } from "../core/sockets.mjs";
 import { traitSummary } from "../combat/monster-traits.mjs";
 import { professionContext, swapBranch } from "./profession-context.mjs";
 import { setAbilityValue } from "../character/advancement.mjs";
@@ -122,6 +122,9 @@ export class MonsterSheet extends VedmakActorSheet {
       threatComplexity: THREAT_COMPLEXITY,
       threatDifficulty: THREAT_DIFFICULTY,
       bodyTypes: BODY_TYPES,
+      critTailsWings: critTailsWingsEnabled(),
+      anatomyTypes: ANATOMY_TYPES,
+      effectiveAnatomyLabel: ANATOMY_TYPES[system.effectiveAnatomy] ?? "",
       sizes: Object.fromEntries(Object.entries(SIZE_MODS).map(([k, v]) => [k, v.label])),
       weaknesses: MATERIAL_WEAKNESS,
       resistKeys: RESIST_KEYS,

@@ -1,7 +1,6 @@
-// Звуки системы (PLAN 4.66 + движок каменного свода из VtM20e):
-// Интерфейс, итоги бросков, ход, урон, лечение, кровь, Удача и ярость — живые записи Kenney CC0
-// (assets/sounds/, LICENSE-kenney.txt) через WebAudio-свёртку каменного свода (1,1 с) и синтез стука сердца.
-// Боевые и магические звуки «Ведьмака» (знаки, луки, замахи, алхимия) идут через тот же движок и кэш.
+// Звуки системы (PLAN 4.66 + движок каменного свода + студийная коллекция CC0/CC-BY, LICENSE-sounds.txt):
+// Все записи приведены к единому уровню громкости (active RMS −16 dBFS, пик ≤ −2 dBFS) без перепадов
+// и проходят через мягкий мастер-компрессор и WebAudio-свёртку каменного свода (1,1 с).
 // Громкость — «Интерфейс» Foundry × клиентская настройка «Громкость звуков»; каждый клиент играет у себя.
 
 import { setting } from "../util.mjs";
@@ -11,8 +10,18 @@ const PATH = "systems/vedmak/assets/sounds/";
 
 let ac = null;
 const context = () => game.audio?.interface?.context ?? (ac ??= new AudioContext());
-const pick = list => list[Math.floor(Math.random() * list.length)];
 const range = (stem, n) => Array.from({ length: n }, (_, i) => `${stem}-${i + 1}`);
+
+/** Антиповтор вариантов: пул из ≥2 записей никогда не играет один и тот же файл дважды подряд. */
+const lastVariant = new Map();
+function pick(list, key = list) {
+  if (list.length <= 1) return list[0];
+  const prev = lastVariant.get(key);
+  let idx = Math.floor(Math.random() * list.length);
+  if (list[idx] === prev) idx = (idx + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length;
+  lastVariant.set(key, list[idx]);
+  return list[idx];
+}
 
 /** Итоговая громкость 0…1; 0 — молчим. */
 function masterVolume(key) {
@@ -24,6 +33,24 @@ function masterVolume(key) {
   } catch {
     return 0;
   }
+}
+
+/**
+ * Мастер-компрессор / мягкий лимитер выходной шины (один на AudioContext):
+ * не даёт наложившимся ударам, заклинаниям и эху свода клипповать или давать резкий скачок громкости.
+ */
+const buses = new WeakMap();
+function masterBus(c) {
+  if (buses.has(c)) return buses.get(c);
+  const comp = c.createDynamicsCompressor();
+  comp.threshold.value = -12;
+  comp.knee.value = 10;
+  comp.ratio.value = 6;
+  comp.attack.value = 0.003;
+  comp.release.value = 0.14;
+  comp.connect(c.destination);
+  buses.set(c, comp);
+  return comp;
 }
 
 /** Эхо каменного свода: короткий (1,1 с) тёмный хвост — частые щелчки не наслаиваются. Один на контекст. */
@@ -82,7 +109,7 @@ function heart(c, out, gain, at = 0) {
 /** Записи: загрузка и декодирование один раз на файл с кэшем браузера и повтором при сетевом сбое. */
 const buffers = new Map();
 function soundUrl(file) {
-  const ver = encodeURIComponent(String(game?.system?.version || "4.12.2"));
+  const ver = encodeURIComponent(String(game?.system?.version || "4.16.0"));
   const rel = `${PATH}${file}.ogg?v=${ver}`;
   return globalThis.foundry?.utils?.getRoute ? foundry.utils.getRoute(rel) : `/${rel}`;
 }
@@ -110,8 +137,8 @@ function load(c, file) {
 }
 
 /** Сыграть одну из записей files: громкость gain, задержка at (с), скорость rate, лёгкий разброс высоты. */
-function sample(c, out, files, { gain = 1, at = 0, rate = 1, exact = false } = {}) {
-  load(c, pick(files)).then(buf => {
+function sample(c, out, files, { gain = 1, at = 0, rate = 1, exact = false, poolKey = files } = {}) {
+  load(c, pick(files, poolKey)).then(buf => {
     if (!buf) return;
     const s = c.createBufferSource();
     const g = c.createGain();
@@ -125,62 +152,137 @@ function sample(c, out, files, { gain = 1, at = 0, rate = 1, exact = false } = {
 }
 
 const F = {
-  click: ["click"],
-  blood: range("blood", 3),
-  fail: range("fail", 3),
-  bell: range("bell", 3),
-  botch: range("botch", 3),
-  bashing: range("bashing", 3),
-  lethal: range("lethal", 2),
+  // Базовый набор Kenney CC0 (нормализован под общую шину)
+  click:      ["click"],
+  blood:      range("blood", 3),
+  fail:       range("fail", 3),
+  bell:       range("bell", 3),
+  botch:      range("botch", 3),
+  bashing:    range("bashing", 3),
+  lethal:     range("lethal", 2),
   aggravated: range("aggravated", 2),
-  heal: range("heal", 3),
-  will: range("will", 2)
+  heal:       range("heal", 3),
+  will:       range("will", 2),
+
+  // Обновлённые многовариантные боевые, магические и алхимические записи
+  uiCoin:      range("ui-coin", 3),
+  swing:       range("swing", 3),
+  swingHeavy:  range("swing-heavy", 2),
+  miss:        range("miss", 2),
+  block:       range("block", 2),
+  parry:       range("parry", 3),
+  bow:         range("bow", 2),
+  crossbow:    range("crossbow", 2),
+  death:       ["death"],
+  aard:        range("aard", 2),
+  igni:        range("igni", 3),
+  quen:        range("quen", 2),
+  axii:        range("axii", 2),
+  yrden:       range("yrden", 2),
+  spell:       range("spell", 3),
+  drink:       range("drink", 2),
+  bomb:        range("bomb", 2),
+  oil:         range("oil", 2),
+
+  // Новые тематические звуки Континента
+  craftForge:  range("craft-forge", 3),
+  craftAlch:   range("craft-alch", 2),
+  craftRune:   range("craft-rune", 2),
+  hex:         range("hex", 2),
+  ritual:      range("ritual", 2),
+  torchOn:     ["torch-on"],
+  torchOff:    ["torch-off"],
+  parchment:   range("parchment", 3),
+  camp:        ["camp"],
+  grapple:     range("grapple", 2),
+  monsterBite: range("monster-bite", 2),
+  monsterClaw: range("monster-claw", 2),
+  monsterRoar: range("monster-roar", 3),
+  reload:      range("reload", 2),
+  harvest:     range("harvest", 2),
+  tavernDice:  range("tavern-dice", 3),
+  tavernMug:   range("tavern-mug", 2),
+  equipWeapon: range("equip-weapon", 2),
+  equipArmor:  range("equip-armor", 2),
+  mapMarch:    range("map-march", 2)
 };
 
-const single = (file, gain, wet = 0.16) => [(c, o) => sample(c, o, [file], { gain }), wet];
+const pool = (files, gain, wet = 0.16, opts = {}) => [(c, o) => sample(c, o, files, { gain, ...opts }), wet];
 
-/** Рецепты звуков: [генератор(ctx, out), доля эха каменного свода]. */
+/**
+ * Рецепты звуков: [генератор(ctx, out), доля эха каменного свода].
+ * Уровни gain выравнены по классам событий (без перепадов громкости):
+ *   • тихий интерфейс и пергамент: 0.42–0.48
+ *   • рядовые игровые действия, ремесло, таверна, магия: 0.62–0.70
+ *   • боевые удары, замахи, знаки, бомбы, рёв чудовищ: 0.72–0.80
+ */
 const RECIPES = {
-  // Интерфейс, броски и ход — 1 в 1 из VtM20e (Kenney CC0 + эхо свода)
-  "ui-click":   [(c, o) => sample(c, o, F.click, { gain: 0.32, exact: true }), 0.05],
-  "ui-turn":    [(c, o) => { sample(c, o, F.bell, { gain: 0.5, rate: 0.8 }); sample(c, o, F.bell, { gain: 0.32, rate: 1.05, at: 0.28 }); }, 0.35],
-  "ui-success": [(c, o) => sample(c, o, F.bell, { gain: 0.55 }), 0.30],
-  "ui-crit":    [(c, o) => { sample(c, o, F.bell, { gain: 0.55 }); sample(c, o, F.bell, { gain: 0.4, rate: 1.26, at: 0.32 }); }, 0.35],
-  "ui-fail":    [(c, o) => sample(c, o, F.fail, { gain: 0.8, rate: 0.85 }), 0.30],
-  "ui-fumble":  [(c, o) => { sample(c, o, F.botch, { gain: 0.75 }); sample(c, o, F.fail, { gain: 0.6, rate: 0.65, at: 0.05 }); }, 0.30],
-  "ui-will":    [(c, o) => sample(c, o, F.will, { gain: 0.6 }), 0.20],
-  "ui-coin":    single("ui-coin", 0.5, 0.12),
+  // Интерфейс, броски и ход
+  "ui-click":   pool(F.click, 0.42, 0.04, { exact: true }),
+  "ui-turn":    [(c, o) => { sample(c, o, F.bell, { gain: 0.62, rate: 0.82, poolKey: "ui-turn-1" }); sample(c, o, F.bell, { gain: 0.44, rate: 1.05, at: 0.28, poolKey: "ui-turn-2" }); }, 0.30],
+  "ui-success": pool(F.bell, 0.64, 0.26),
+  "ui-crit":    [(c, o) => { sample(c, o, F.bell, { gain: 0.64, poolKey: "ui-crit-1" }); sample(c, o, F.bell, { gain: 0.48, rate: 1.26, at: 0.30, poolKey: "ui-crit-2" }); }, 0.30],
+  "ui-fail":    pool(F.fail, 0.64, 0.24, { rate: 0.88 }),
+  "ui-fumble":  [(c, o) => { sample(c, o, F.botch, { gain: 0.64, poolKey: "ui-fumble-1" }); sample(c, o, F.fail, { gain: 0.46, rate: 0.68, at: 0.06, poolKey: "ui-fumble-2" }); }, 0.26],
+  "ui-will":    pool(F.will, 0.64, 0.20),
+  "ui-coin":    pool(F.uiCoin, 0.64, 0.12),
 
-  // Действия, урон, лечение, кровь, Воля/Удача и ярость — из VtM20e
-  fumble:              [(c, o) => { sample(c, o, F.botch, { gain: 0.75 }); sample(c, o, F.fail, { gain: 0.6, rate: 0.65, at: 0.05 }); }, 0.30],
-  hit:                 [(c, o) => sample(c, o, F.lethal, { gain: 0.85 }), 0.22],
-  "hit-crit":          [(c, o) => { sample(c, o, F.aggravated, { gain: 0.9 }); sample(c, o, F.bashing, { gain: 0.45, rate: 0.7, at: 0.04 }); }, 0.25],
-  "damage-bashing":    [(c, o) => sample(c, o, F.bashing, { gain: 0.85 }), 0.22],
-  "damage-lethal":     [(c, o) => sample(c, o, F.lethal, { gain: 0.85 }), 0.22],
-  "damage-aggravated": [(c, o) => { sample(c, o, F.aggravated, { gain: 0.9 }); sample(c, o, F.bashing, { gain: 0.45, rate: 0.7, at: 0.04 }); }, 0.25],
-  heal:                [(c, o) => sample(c, o, F.heal, { gain: 0.55 }), 0.15],
-  blood:               [(c, o) => { sample(c, o, F.blood, { gain: 0.7, rate: 0.85 }); heart(c, o, 0.45, 0.14); }, 0.20],
-  will:                [(c, o) => sample(c, o, F.will, { gain: 0.6 }), 0.20],
-  fury:                [(c, o) => { heart(c, o, 0.6); heart(c, o, 0.6, 0.5); heart(c, o, 0.55, 1.0); }, 0.20],
+  // Урон, лечение, кровь, Удача и ярость
+  fumble:              [(c, o) => { sample(c, o, F.botch, { gain: 0.66, poolKey: "fumble-1" }); sample(c, o, F.fail, { gain: 0.46, rate: 0.68, at: 0.06, poolKey: "fumble-2" }); }, 0.26],
+  hit:                 pool(F.lethal, 0.76, 0.20),
+  "hit-crit":          [(c, o) => { sample(c, o, F.aggravated, { gain: 0.78, poolKey: "crit-1" }); sample(c, o, F.bashing, { gain: 0.42, rate: 0.72, at: 0.04, poolKey: "crit-2" }); }, 0.24],
+  "damage-bashing":    pool(F.bashing, 0.75, 0.20),
+  "damage-lethal":     pool(F.lethal, 0.76, 0.20),
+  "damage-aggravated": [(c, o) => { sample(c, o, F.aggravated, { gain: 0.78, poolKey: "agg-1" }); sample(c, o, F.bashing, { gain: 0.42, rate: 0.72, at: 0.04, poolKey: "agg-2" }); }, 0.24],
+  heal:                pool(F.heal, 0.64, 0.16),
+  blood:               [(c, o) => { sample(c, o, F.blood, { gain: 0.66, rate: 0.86, poolKey: "blood" }); heart(c, o, 0.44, 0.14); }, 0.20],
+  will:                pool(F.will, 0.64, 0.20),
+  fury:                [(c, o) => { heart(c, o, 0.56); heart(c, o, 0.56, 0.5); heart(c, o, 0.52, 1.0); }, 0.20],
 
-  // Ведьмачьи боевые, магические и алхимические звуки (в том же пространстве свода)
-  swing:         single("swing", 0.7, 0.14),
-  "swing-heavy": single("swing-heavy", 0.75, 0.18),
-  miss:          single("miss", 0.6, 0.12),
-  block:         single("block", 0.8, 0.22),
-  parry:         single("parry", 0.8, 0.24),
-  bow:           single("bow", 0.75, 0.14),
-  crossbow:      single("crossbow", 0.75, 0.16),
-  death:         single("death", 0.8, 0.30),
-  aard:          single("aard", 0.85, 0.26),
-  igni:          single("igni", 0.85, 0.22),
-  quen:          single("quen", 0.7, 0.24),
-  axii:          single("axii", 0.7, 0.28),
-  yrden:         single("yrden", 0.7, 0.28),
-  spell:         single("spell", 0.7, 0.26),
-  drink:         single("drink", 0.7, 0.14),
-  bomb:          single("bomb", 0.9, 0.28),
-  oil:           single("oil", 0.65, 0.14)
+  // Бой: оружие, защита, стрельба, борьба, чудовища, смерть
+  swing:          pool(F.swing, 0.72, 0.14),
+  "swing-heavy":  pool(F.swingHeavy, 0.76, 0.18),
+  miss:           pool(F.miss, 0.62, 0.12),
+  block:          pool(F.block, 0.76, 0.22),
+  parry:          pool(F.parry, 0.76, 0.24),
+  bow:            pool(F.bow, 0.74, 0.14),
+  crossbow:       pool(F.crossbow, 0.74, 0.16),
+  reload:         pool(F.reload, 0.66, 0.12),
+  grapple:        pool(F.grapple, 0.74, 0.16),
+  "monster-bite": pool(F.monsterBite, 0.76, 0.18),
+  "monster-claw": pool(F.monsterClaw, 0.75, 0.16),
+  "monster-roar": pool(F.monsterRoar, 0.78, 0.26),
+  death:          pool(F.death, 0.78, 0.30),
+
+  // Магия: знаки ведьмаков, заклинания, порчи, ритуалы
+  aard:   pool(F.aard, 0.78, 0.26),
+  igni:   pool(F.igni, 0.78, 0.22),
+  quen:   pool(F.quen, 0.70, 0.24),
+  axii:   pool(F.axii, 0.68, 0.28),
+  yrden:  pool(F.yrden, 0.70, 0.28),
+  spell:  pool(F.spell, 0.70, 0.26),
+  hex:    pool(F.hex, 0.70, 0.30),
+  ritual: pool(F.ritual, 0.70, 0.32),
+
+  // Алхимия, ремесло, руны, разделка
+  drink:         pool(F.drink, 0.66, 0.12),
+  bomb:          pool(F.bomb, 0.80, 0.28),
+  oil:           pool(F.oil, 0.64, 0.12),
+  "craft-forge": pool(F.craftForge, 0.70, 0.24),
+  "craft-alch":  pool(F.craftAlch, 0.66, 0.16),
+  "craft-rune":  pool(F.craftRune, 0.68, 0.26),
+  harvest:       pool(F.harvest, 0.66, 0.12),
+
+  // Снаряжение, свет, привал, доска заказов, таверна и карта Континента
+  "torch-on":     pool(F.torchOn, 0.68, 0.16),
+  "torch-off":    pool(F.torchOff, 0.62, 0.14),
+  parchment:      pool(F.parchment, 0.48, 0.10),
+  camp:           pool(F.camp, 0.64, 0.18),
+  "tavern-dice":  pool(F.tavernDice, 0.66, 0.14),
+  "tavern-mug":   pool(F.tavernMug, 0.66, 0.14),
+  "equip-weapon": pool(F.equipWeapon, 0.62, 0.14),
+  "equip-armor":  pool(F.equipArmor, 0.62, 0.12),
+  "map-march":    pool(F.mapMarch, 0.66, 0.12)
 };
 
 /** Ключи всех доступных звуков (для совместимости и проверок). */
@@ -228,10 +330,12 @@ export function playSound(key, { volume = 1, delay = 0 } = {}) {
   if (now - (last.get(key) ?? 0) < 60) return;
   last.set(key, now);
   const go = () => {
+    Hooks.callAll("vedmakSound", key, v);
     try {
       const c = context();
       if (c.state === "suspended") c.resume();
-      const out = renderSound(c, c.destination, key, v);
+      const bus = masterBus(c);
+      const out = renderSound(c, bus, key, v);
       setTimeout(() => { try { out.disconnect(); } catch {} }, 5000);
     } catch { /* без звука — не беда */ }
   };
@@ -240,7 +344,7 @@ export function playSound(key, { volume = 1, delay = 0 } = {}) {
 }
 
 /**
- * Прогрев звуков в простое: готовим импульс каменного свода и щелчок интерфейса (4 КБ),
+ * Прогрев звуков в простое: готовим мастер-компрессор, импульс каменного свода и щелчок интерфейса (4 КБ),
  * остальные записи подгружаются лениво по первому вызову и остаются в памяти и кэше браузера —
  * без залпа из десятков OGG-запросов на Radmin VPN при входе в мир.
  */
@@ -250,6 +354,7 @@ export async function preloadSounds() {
     await game.audio?.unlock;
     await idle();
     const c = context();
+    masterBus(c);
     vault(c);
     await load(c, "click");
   } catch { /* позже по первому клику */ }

@@ -9,6 +9,12 @@ import { describeChanges } from "../config/effects.mjs";
 import { actorToken, targetInfo } from "../combat/common.mjs";
 import { inCombat, roundsAsTime } from "../util.mjs";
 import { registerTimedHooks } from "./timed.mjs";
+import {
+  hpBonusOf, staBonusOf, hpAfterBonus, hpBaseOf,
+  clampHpNow, deleteEffectsClamped, registerResourceLifecycleHooks
+} from "../core/effect-lifecycle.mjs";
+
+export { hpBonusOf, staBonusOf, hpAfterBonus, clampHpNow, deleteEffectsClamped };
 
 /**
  * Союзники для баффа и лечения (PLAN 4.100): видимые непавшие токены сцены — дружественные или
@@ -76,93 +82,7 @@ export function buffData(item, caster, cfg, duration) {
   };
 }
 
-/* ------------------------------ Бонус к ПЗ ------------------------------ */
-
-/** Сколько ПЗ изменения прибавляют к максимуму (`system.fx.hp`, «прибавить»). */
-export function hpBonusOf(changes) {
-  return (changes ?? []).filter(c => c.key === "system.fx.hp" && (c.type ?? "add") === "add")
-    .reduce((sum, c) => sum + (Number(c.value) || 0), 0);
-}
-
-/** Сколько Вын изменения прибавляют к максимуму (`system.fx.sta`, «прибавить»). */
-export function staBonusOf(changes) {
-  return (changes ?? []).filter(c => c.key === "system.fx.sta" && (c.type ?? "add") === "add")
-    .reduce((sum, c) => sum + (Number(c.value) || 0), 0);
-}
-
-/**
- * Текущие ПЗ после конца бонуса к максимуму. base — ПЗ при наложении (флаг `hpBase`): урон сначала съедает бонус,
- * и снимается только его непотраченный остаток — раненый, вошедший в форму и не битый, выходит таким же раненым,
- * а не с полными ПЗ. Без base (эффекты до 09.10) — по-старому: не выше нового максимума, но запас сверх максимума,
- * который был и без бонуса (временные ПЗ зелий), не сгорает. max — максимум уже без бонуса.
- */
-export function hpAfterBonus(hp, max, bonus, base = null) {
-  // Не выше нового максимума (прибавка Тел формы тоже уходит), кроме запаса сверх максимума, бывшего при наложении
-  if (Number.isFinite(base)) return Math.min(hp - Math.min(bonus, Math.max(0, hp - base)), Math.max(max, base));
-  return Math.min(hp, Math.max(max, hp - bonus));
-}
-
-/** Значение при наложении для нескольких снимаемых эффектов: самое раннее; null, если хоть у одного не записано. */
-function resourceBaseOf(effects, bonusKey, baseKey) {
-  const bases = effects.filter(e => e.flags?.vedmak?.[bonusKey] > 0).map(e => e.flags.vedmak[baseKey]);
-  return bases.length && bases.every(Number.isFinite) ? Math.min(...bases) : null;
-}
-const hpBaseOf = effects => resourceBaseOf(effects, "hpBonus", "hpBase");
-const staBaseOf = effects => resourceBaseOf(effects, "staBonus", "staBase");
-
-/**
- * Урезать текущие ПЗ (и Вын) после конца бонуса к максимуму — сразу и с ожиданием записи.
- */
-export async function clampHpNow(actor, bonus, base = null, { staBonus = 0, staBase = null } = {}) {
-  const update = {};
-  if (bonus > 0) {
-    const { value, max } = actor.system.hp;
-    const hp = hpAfterBonus(value, max, bonus, base);
-    if (hp !== value) update["system.hp.value"] = hp;
-  }
-  if (staBonus > 0 && actor.system.sta) {
-    const { value, max } = actor.system.sta;
-    const sta = hpAfterBonus(value, max, staBonus, staBase);
-    if (sta !== value) update["system.sta.value"] = sta;
-  }
-  if (Object.keys(update).length) await actor.update(update);
-}
-
-/**
- * Снять эффекты и, если среди них были баффы с бонусом к ПЗ/Вын, урезать их до возврата. Хук удаления такое снятие
- * пропускает (`vedmakHpHandled`), поэтому правка идёт ровно один раз.
- */
-export async function deleteEffectsClamped(actor, ids, options = {}) {
-  const list = ids.filter(id => actor.effects.has(id));
-  if (!list.length) return;
-  const effs = list.map(id => actor.effects.get(id));
-  const bonus = effs.reduce((sum, e) => sum + (e.flags?.vedmak?.hpBonus ?? 0), 0);
-  const base = hpBaseOf(effs);
-  const staBonus = effs.reduce((sum, e) => sum + (e.flags?.vedmak?.staBonus ?? 0), 0);
-  const staBase = staBaseOf(effs);
-  await actor.deleteEmbeddedDocuments("ActiveEffect", list, { ...options, vedmakHpHandled: true });
-  if (bonus > 0 || staBonus > 0) await clampHpNow(actor, bonus, base, { staBonus, staBase });
-}
-
-/** Снятые эффекты с бонусом к ПЗ/Вын, по акторам: несколько в одном удалении — одна правка. */
-const endedHpBonus = new Map();
-
-/** Урезание ПЗ/Вын для ручного удаления (хук): после всех хуков этого удаления, без ожидания. */
-function clampHpLater(actor, effect) {
-  const queued = endedHpBonus.has(actor);
-  if (!queued) endedHpBonus.set(actor, []);
-  endedHpBonus.get(actor).push(effect);
-  if (queued) return;
-  // Хуки удаления идут подряд для всех снятых эффектов — правка после них, одна на всех
-  queueMicrotask(() => {
-    const ended = endedHpBonus.get(actor);
-    endedHpBonus.delete(actor);
-    const total = ended.reduce((sum, e) => sum + (e.flags.vedmak?.hpBonus ?? 0), 0);
-    const staTotal = ended.reduce((sum, e) => sum + (e.flags.vedmak?.staBonus ?? 0), 0);
-    clampHpNow(actor, total, hpBaseOf(ended), { staBonus: staTotal, staBase: staBaseOf(ended) })
-      .catch(err => console.error("vedmak | ПЗ/Вын после баффа", err));
-  });
-}
+/* ------------------------------ Бонус к ПЗ (единый слой module/core/effect-lifecycle.mjs) ------------------------------ */
 
 /* --------------------------------- Баффы --------------------------------- */
 
@@ -228,13 +148,8 @@ const endingLinked = new Set();
  * Конец эффекта с бонусом к ПЗ: текущие ПЗ не выше нового максимума. Сроки щита, регенерации и статусов — timed.mjs.
  */
 export function registerBuffHooks() {
+  registerResourceLifecycleHooks();
   registerTimedHooks();
-  // Правит тот, кто снял эффект: у него есть права на актора. К хуку данные актора уже без эффекта
-  Hooks.on("deleteActiveEffect", (effect, options, userId) => {
-    const hasBonus = (effect.flags?.vedmak?.hpBonus ?? 0) > 0 || (effect.flags?.vedmak?.staBonus ?? 0) > 0;
-    if (!hasBonus || userId !== game.user.id || options?.vedmakHpHandled) return;
-    if (effect.parent?.documentName === "Actor") clampHpLater(effect.parent, effect);
-  });
   Hooks.on("deleteActiveEffect", (effect, options) => {
     const maintain = effect.flags?.vedmak?.maintain;
     const caster = effect.parent;

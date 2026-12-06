@@ -1,6 +1,7 @@
 // Статусы «Ведьмака» (эффекты стр. 161, состояния боя стр. 153–163) и их влияние на броски.
 
 import { invisibilityParts } from "./monster-traits.mjs";
+import { antivenomMatches } from "../crafting/alchemy-triggers.mjs";
 
 const change = (key, value) => ({ key, type: "add", value, phase: "initial" });
 
@@ -109,12 +110,19 @@ export function statusRollMods(actor, kind, { skill } = {}) {
   const physical = kind === "attack" || kind === "defense" ||
     ["athletics", "physique", "dodge", "brawling", "melee", "swordsmanship", "smallBlades", "staffSpear",
      "archery", "crossbow", "riding", "stealth", "sleight"].includes(skill);
+  // «Ива» (Расширенная алхимия): не получает штрафов от состояний Захват, Сбит с ног и Ошеломление
+  const ignoredCtrl = new Set();
+  for (const eff of actor?.effects ?? []) {
+    if (eff.active && Array.isArray(eff.flags?.vedmak?.ignoreControlPenalties)) {
+      for (const id of eff.flags.vedmak.ignoreControlPenalties) ignoredCtrl.add(id);
+    }
+  }
   if (kind === "attack" || kind === "defense") {
-    if (has("staggered")) parts.push({ label: "Ошеломление", value: -2 });
-    if (has("prone")) parts.push({ label: "Сбит с ног", value: -2 });
+    if (has("staggered") && !ignoredCtrl.has("staggered")) parts.push({ label: "Ошеломление", value: -2 });
+    if (has("prone") && !ignoredCtrl.has("prone")) parts.push({ label: "Сбит с ног", value: -2 });
     if (has("blind")) parts.push({ label: "Слепота", value: -3 });
   }
-  if (physical && has("grappled")) parts.push({ label: "В захвате", value: -2 });
+  if (physical && has("grappled") && !ignoredCtrl.has("grappled")) parts.push({ label: "В захвате", value: -2 });
   if (has("withdrawal")) parts.push({ label: "Ломка", value: -5 });
   if (skill === "awareness") {
     if (has("blind")) parts.push({ label: "Слепота (зрение)", value: -5 });
@@ -123,11 +131,18 @@ export function statusRollMods(actor, kind, { skill } = {}) {
   }
   // Проявлен: стоит в круге Ирдена или облаке лунной пыли (аура зоны с `reveals`, magic/zone-effects.mjs)
   const revealed = (actor?.effects ?? []).some(e => e.active && e.flags?.vedmak?.reveals);
+  // Специфические противоядия подавляют вторичные штрафы (`rollMods`) совпадающего яда (например, Кринфридское −2)
+  const specificAntivenoms = (actor?.effects ?? [])
+    .filter(e => e.active && e.flags?.vedmak?.poisonSuppressed && !e.flags.vedmak.poisonSuppressed.general)
+    .map(e => e.flags.vedmak.poisonSuppressed);
   // Модификаторы бросков от эффектов («Покров» +5 к атаке и защите, «Чемпион реки» +5 ко всему)
   for (const effect of actor?.effects ?? []) {
     // active: истёкший эффект v14 не удаляет, а помечает — его правки к броскам уже не действуют
     const mods = effect.active && effect.flags?.vedmak?.rollMods;
-    let value = mods ? (mods[kind] ?? 0) + (mods.all ?? 0) : 0;
+    if (!mods) continue;
+    const pMeta = effect.flags?.vedmak?.poisonMeta;
+    if (pMeta && specificAntivenoms.some(sup => antivenomMatches(sup, pMeta, { allowGeneral: false }))) continue;
+    let value = (mods[kind] ?? 0) + (mods.all ?? 0);
     // «Покров» у проявленного — лишь частичная невидимость: +3 вместо +5 к атаке и защите (стр. 108)
     const partial = revealed && PARTIAL_REVEAL[effect.flags?.vedmak?.spellBuff?.name];
     if (partial && value > partial[kind]) value = partial[kind] ?? value;

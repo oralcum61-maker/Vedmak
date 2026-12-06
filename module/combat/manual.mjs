@@ -6,6 +6,8 @@ import { renderTemplate, ringHtml } from "../util.mjs";
 import { postCard, rollFormula, asGM, registerGMHandler, resolveActor, userOwnsAny, doneKey } from "./common.mjs";
 import { applyDamageToActor, serialByActor } from "./damage.mjs";
 import { STATUS_EFFECTS } from "./statuses.mjs";
+import { registerCombatHook } from "./combat-hooks.mjs";
+import { ctOpt } from "../config/combat-techniques.mjs";
 
 const DAMAGE_STATUSES = ["burning", "poisoned", "bleeding", "frozen", "disoriented", "blind", "prone", "suffocating", "nauseated", "intoxicated", "hallucinating", "frightened"];
 
@@ -68,7 +70,11 @@ export async function manualDamage(actors, preset = {}) {
   // (бомбу бросает игрок, а цели — чужие токены). Автор карточки — настоящий отправитель, от сервера Foundry
   const card = await postCard({
     template: "systems/vedmak/templates/chat/manual-damage.hbs",
-    data: { ...cfg, total, results, statusLabel: CONFIG.statusEffects[cfg.status]?.name ?? "" },
+    data: {
+      ...cfg, total, results, statusLabel: CONFIG.statusEffects[cfg.status]?.name ?? "",
+      mishapEnabled: !!ctOpt("mishapRoll"),
+      mishapTarget: applies[0]?.uuid ?? ""
+    },
     // «Себе» у игрока спрятало бы карточку и от ведущего, а он по ней проверяет запрос: игроку — «Ведущему»
     actor: null, rolls: roll ? [roll] : [], messageMode: !game.user.isGM && cfg.messageMode === "self" ? "gm" : cfg.messageMode,
     flags: { manualDamage: { total, targets: applies.map(a => a.uuid), params, per } }
@@ -174,6 +180,10 @@ registerGMHandler("applyManualDamage", async ({ uuid, data, messageId }, userId)
 /** Действие «Отдых» (полный ход): восстановить Вын, равную Отдыху (стр. 151). */
 export async function restTurn(actor) {
   const sys = actor.system;
+  if (sys.derived?.diseaseFlags?.noRest) {
+    ui.notifications.warn(`${actor.name}: болезнь не позволяет восстановить Выносливость отдыхом.`);
+    return null;
+  }
   const value = Math.min(sys.sta.max, sys.sta.value + sys.derived.rec);
   await actor.update({ "system.sta.value": value });
   return ChatMessage.create({
@@ -277,25 +287,35 @@ export async function restDays(actor) {
   if (!cfg || cfg === "cancel") return null;
 
   const sys = actor.system;
+  const df = sys.derived?.diseaseFlags ?? {};
   const lines = [];
   // Обеззараживающая жидкость: +2 к естественному заживлению и −2 дня каждому ранению (по разу на рану)
   const disinfected = actor.effects.find(e => e.flags?.vedmak?.disinfected);
   // «Спячка» берсерка: день сна — ПЗ вдвое против обычного, лечение критов на 2 дня короче; тратится этим отдыхом
   const hibernate = actor.effects.find(e => e.active && e.flags?.vedmak?.bearHibernate);
   let perDay = 0;
-  if (cfg.care) {
+  if (df.noNaturalHeal || df.noRest) {
+    perDay = 0;
+    lines.push(df.noRest
+      ? "Болезнь (Плясовая чума): сон не восстанавливает Вын и ПЗ."
+      : "Болезнь препятствует естественному восстановлению ПЗ.");
+  } else if (cfg.care) {
     perDay = cfg.exertion ? Math.floor(sys.derived.rec / 2) : sys.derived.rec;
     if (cfg.touch) perDay += 3;
     if (disinfected) perDay += 2;
   }
   // Проспанный день — вдвое против обычного (без ухода «обычное» — Восстановление), остальные дни — как обычно
-  const sleepDay = hibernate ? 2 * (perDay || sys.derived.rec) : 0;
+  const sleepDay = hibernate && !(df.noNaturalHeal || df.noRest) ? 2 * (perDay || sys.derived.rec) : 0;
   const healed = hibernate ? sleepDay + perDay * (cfg.days - 1) : perDay * cfg.days;
   const hp = Math.min(sys.hp.max, sys.hp.value + healed);
-  await actor.update({ "system.hp.value": hp, "system.sta.value": sys.sta.max });
-  if (hibernate) lines.push(`ПЗ ${sys.hp.value} → ${hp} (спячка: ${sleepDay} за проспанный день${cfg.days > 1 ? `, далее ${perDay} в день` : ""}).`);
-  else lines.push(cfg.care ? `ПЗ ${sys.hp.value} → ${hp} (${perDay} в день × ${cfg.days}).` : "Без ухода ПЗ не восстановились.");
-  lines.push(`Вын восстановлена: ${sys.sta.max}.`);
+  const patch = { "system.hp.value": hp };
+  if (!df.noRest) patch["system.sta.value"] = sys.sta.max;
+  await actor.update(patch);
+  if (!(df.noNaturalHeal || df.noRest)) {
+    if (hibernate) lines.push(`ПЗ ${sys.hp.value} → ${hp} (спячка: ${sleepDay} за проспанный день${cfg.days > 1 ? `, далее ${perDay} в день` : ""}).`);
+    else lines.push(cfg.care ? `ПЗ ${sys.hp.value} → ${hp} (${perDay} в день × ${cfg.days}).` : "Без ухода ПЗ не восстановились.");
+  }
+  if (!df.noRest) lines.push(`Вын восстановлена: ${sys.sta.max}.`);
 
   // Вылеченные ранения: дни до снятия штрафов (смертельные — навсегда)
   const done = [];
@@ -335,3 +355,6 @@ export async function restDays(actor) {
       + `<div class="card-body"><div class="applied-report">${lines.map(l => `<p>${l}</p>`).join("")}</div></div></div>`
   });
 }
+
+registerCombatHook("manualDamage", manualDamage);
+registerCombatHook("computeManual", computeManual);

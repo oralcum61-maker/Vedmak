@@ -76,9 +76,9 @@
 .cal-app .cal-rail > select option { background: #17181b; }
 
 /* Сейчас */
-.cal-today { gap: 0; padding: 18px 18px 16px; }
+.cal-today { gap: 0; padding: 14px 18px 14px; }
 .cal-today > *, .cal-scroll > *, .cal-ctl > * { flex: none; }
-.cal-astro { position: relative; flex: none; align-self: center; width: 172px; height: 172px; border-radius: 50%;
+.cal-astro { position: relative; flex: none; align-self: center; width: 152px; height: 152px; border-radius: 50%;
   background: conic-gradient(from 210deg, #f3eee2, #6f6a60 12%, #d8d1c2 25%, #47443d 38%, #e9e3d5 52%, #6a655c 66%, #cdc6b6 80%, #514d45 90%, #f3eee2);
   box-shadow: 0 0 0 1px #060708, inset 0 0 0 1px rgba(0, 0, 0, .5), 0 8px 18px rgba(0, 0, 0, .7); }
 .cal-astro::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: radial-gradient(circle at 50% 40%, #23252b, #0b0c0e 75%);
@@ -92,30 +92,30 @@
 .cal-dial-tick.major { stroke: rgba(241, 236, 224, .8); stroke-width: 1; }
 .cal-dial-hand path { fill: #f6e3a6; stroke: #060708; stroke-width: .8; stroke-linejoin: round; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .9)); }
 .cal-dial-pin { fill: #3a2c12; }
-.cal-astro-sky { position: absolute; inset: 31px; z-index: 2; border-radius: 50%; overflow: hidden;
+.cal-astro-sky { position: absolute; inset: 27px; z-index: 2; border-radius: 50%; overflow: hidden;
   box-shadow: 0 0 0 1.5px #060708, 0 0 0 3px #8f897d, 0 0 0 4px #060708; }
 .cal-astro-sky::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; box-shadow: inset 0 3px 7px rgba(0, 0, 0, .7); }
-.cal-now { display: flex; justify-content: center; align-items: baseline; gap: 10px; margin-top: 14px; }
-.cal-time { font-size: 46px; line-height: 1; letter-spacing: .01em; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .85)); }
+.cal-now { display: flex; justify-content: center; align-items: baseline; gap: 10px; margin-top: 10px; }
+.cal-time { font-size: 42px; line-height: 1; letter-spacing: .01em; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .85)); }
 .cal-time [data-unit] { border-radius: 2px; }
 .cal-time[data-time-wheel] [data-unit]:hover { box-shadow: inset 0 -2px 0 #c9a352; }
 .cal-time.turning { filter: drop-shadow(0 0 8px rgba(240, 214, 143, .55)); }
 .cal-part { font: 600 10px/1 var(--vd-font-body); letter-spacing: .16em; text-transform: uppercase; color: #c9a352; }
-.cal-date { margin-top: 8px !important; text-align: center; font: 400 21px/1.1 var(--vd-font-head) !important; color: #e9e4d6; }
-.cal-sub { justify-content: center; margin-top: 7px !important; }
-.cal-facts { display: grid; grid-template-columns: .9fr .9fr 1.85fr; gap: 6px; margin: 16px 0 0; }
+.cal-date { margin-top: 6px !important; text-align: center; font: 400 20px/1.1 var(--vd-font-head) !important; color: #e9e4d6; }
+.cal-sub { justify-content: center; margin-top: 5px !important; }
+.cal-facts { display: grid; grid-template-columns: .9fr .9fr 1.85fr; gap: 6px; margin: 11px 0 0; }
 /* Плитки — пластины системы (как .rs-tile): металл со светом сверху */
-.cal-facts > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 9px 10px 10px; border-radius: 4px;
+.cal-facts > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 7px 9px 8px; border-radius: 4px;
   background-color: #24262b; background-image: var(--vd-s-plate, none);
   box-shadow: var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .13), 0 3px 8px -3px rgba(0, 0, 0, .85)); }
 .cal-facts dt { font: 600 9px/1 var(--vd-font-body); letter-spacing: .14em; text-transform: uppercase; color: #8d887e; }
 .cal-facts dd { margin: 0; font: 400 17px/1 var(--vd-font-head); color: #f1ece0; }
 .cal-fact-moon dd { display: flex; align-items: center; gap: 6px; font: 400 12px/1.15 var(--vd-font-body); color: #d8d1c2; }
 .cal-fact-moon .cal-moon { flex: none; width: 18px; height: 18px; }
-.cal-ctl { display: flex; flex-direction: column; gap: 5px; margin-top: 16px; padding-top: 14px; box-shadow: inset 0 1px 0 #060607, inset 0 2px 0 rgba(255, 240, 215, .05); }
-.cal-ctl .cal-ctl-h { margin: 0 0 3px; }
+.cal-ctl { display: flex; flex-direction: column; gap: 4px; margin-top: 11px; padding-top: 10px; box-shadow: inset 0 1px 0 #060607, inset 0 2px 0 rgba(255, 240, 215, .05); }
+.cal-ctl .cal-ctl-h { margin: 0 0 2px; }
 .cal-ctl .cal-ctl-h + .cal-flow { margin-bottom: 0; }
-.cal-ctl .cal-ctl-h:not(:first-child) { margin-top: 10px; }
+.cal-ctl .cal-ctl-h:not(:first-child) { margin-top: 7px; }
 .cal-row3 { display: grid; grid-template-columns: 50px minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 5px; }
 .cal-row2 { display: grid; grid-template-columns: 50px minmax(0, 1fr); align-items: center; gap: 5px; }
 .cal-row2:not(.cal-shift) .cal-rail { gap: 3px; }
@@ -251,6 +251,8 @@
 .vedmak-lightning { position: fixed; inset: 0; z-index: 30; pointer-events: none; background: #e8f0ff; mix-blend-mode: screen; opacity: 0;
   animation: cal-flash 1.2s ease-out forwards; }
 .vedmak-lightning.double { animation-name: cal-flash-double; }
+.cal-camp-row { margin-top: 10px; padding-top: 8px; box-shadow: inset 0 1px 0 #060607, inset 0 2px 0 rgba(255, 240, 215, .05); }
+.cal-camp-btn { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; }
 @keyframes cal-flash { 0% { opacity: 0; } 4% { opacity: .42; } 12% { opacity: .05; } 100% { opacity: 0; } }
 @keyframes cal-flash-double { 0% { opacity: 0; } 4% { opacity: .38; } 10% { opacity: .04; } 16% { opacity: .3; } 26% { opacity: 0; } 100% { opacity: 0; } }
 

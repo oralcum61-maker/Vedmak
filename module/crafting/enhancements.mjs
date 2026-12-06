@@ -4,25 +4,20 @@
 //    Даёт +ПБ и сопротивления; снять — Изготовление СЛ 15. Уничтожение брони уничтожает и усиление.
 //  • Руна — на оружие, глиф — на броню, в свободную ячейку усиления; снять нельзя, камень одноразовый.
 
-import { SKILLS } from "../config/skills.mjs";
-import { STATS } from "../config/stats.mjs";
 import { CRAFTING, CROSSBOW_MODS, crossbowModLimit, ENCHANT_SLOTS, MAX_ENHANCEMENT_SLOTS, glyphFx } from "../config/crafting.mjs";
+import { buildSkillParts } from "../core/skill-parts.mjs";
 import { spPlus } from "./glyphs.mjs";
 import { ARMOR_LOCATIONS } from "../config/items.mjs";
 import { dialogCheck } from "../dice/check.mjs";
 import { postCard, spendOne } from "../util.mjs";
 import { hasTool, findItemData, giveItem } from "./craft.mjs";
+import { playSound } from "../fx/sounds.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 
 async function craftingCheck(actor, dc, title) {
-  const skill = actor.system.skills.crafting;
-  const parts = [
-    { label: STATS.cra.label, value: actor.system.stats.cra.effective, always: true },
-    { label: SKILLS.crafting.label, value: skill.total, always: true }
-  ];
-  if (!hasTool(actor, "craftsman")) parts.push({ label: "Без инструментов ремесленника", value: -4 });
-  return dialogCheck({ actor, title, parts, dc });
+  const extra = !hasTool(actor, "craftsman") ? [{ label: "Без инструментов ремесленника", value: -4 }] : [];
+  return dialogCheck({ actor, title, parts: buildSkillParts(actor, "crafting", { extra }), dc });
 }
 
 /** Выбрать предметы галочками. */
@@ -79,8 +74,15 @@ async function attachWeaponEnhancement(actor, item) {
     const effects = foundry.utils.deepClone(src.effects ?? []);
     const same = effects.find(e => e.key === plan.effect.key);
     const pct = v => parseInt(String(v).replace(/[^\d]/g, ""), 10) || 0;
-    if (same) same.value = `${pct(same.value) + pct(plan.effect.value)}%`;
-    else effects.push({ ...plan.effect });
+    if (same) {
+      if (/%/.test(String(plan.effect.value)) && /%/.test(String(same.value))) {
+        same.value = `${pct(same.value) + pct(plan.effect.value)}%`;
+      } else if (plan.effect.value) {
+        same.value = plan.effect.value;
+      }
+    } else {
+      effects.push({ ...plan.effect });
+    }
     update["system.effects"] = effects;
     lines.push(`Эффект «${CONFIG.VEDMAK.WEAPON_EFFECTS?.[plan.effect.key]?.label ?? plan.effect.key}»: ${same ? same.value : plan.effect.value}.`);
   }
@@ -93,6 +95,7 @@ async function attachWeaponEnhancement(actor, item) {
   if (plan.accuracy) { update["system.accuracy"] = (src.accuracy ?? 0) + plan.accuracy; lines.push(`Точность +${plan.accuracy}.`); }
   await weapon.update(update);
   await spendOne(item);
+  playSound("craft-forge");
   return postCard(actor, `${item.name} → ${weapon.name}`, lines.map(l => `<p>${l}</p>`).join(""), { icon: "fa-solid fa-hammer" });
 }
 
@@ -130,19 +133,25 @@ export async function attachEnhancement(actor, item) {
     for (const loc of Object.keys(ARMOR_LOCATIONS)) {
       if (sp[loc].max > 0) { sp[loc].max += s.sp; sp[loc].value += s.sp; }
     }
+    const ctEnh = item.flags?.vedmak?.ctEnhancement ?? "";
     const enhancements = [...armor.system.toObject().enhancements,
-      { name: item.name, kind: "armor", sp: s.sp, resist: [...s.resistances], effect: s.effect, element: "", kitId: kit }];
+      {
+        name: item.name, kind: "armor", sp: s.sp, resist: [...s.resistances],
+        effect: s.effect, element: "", kitId: kit,
+        ...(ctEnh ? { ctEnhancement: ctEnh } : {})
+      }];
     const weight = i === 0 ? s.weight : 0;
     const update = {
       _id: armor.id,
       "system.sp": sp, "system.enhancements": enhancements,
-      "flags.vedmak.armorKits": [...armorKits(armor), { id: kit, name: item.name, weight }]
+      "flags.vedmak.armorKits": [...armorKits(armor), { id: kit, name: item.name, weight, ...(ctEnh ? { ctEnhancement: ctEnh } : {}) }]
     };
     if (weight) update["system.weight"] = Math.round((armor.system.weight + weight) * 10) / 10;
     updates.push(update);
   }
   if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
   await spendOne(item);
+  playSound("craft-forge");
   return postCard(actor, "Усиление брони", `<p><b>${item.name}</b> → ${chosen.map(c => c.item.name).join(", ")}: +${s.sp} ПБ${s.resistances.length ? `, сопротивления: ${s.resistances.map(r => resistLabel(r)).join(", ")}` : ""}.</p>`,
     { icon: "fa-solid fa-shield-halved" });
 }
@@ -219,6 +228,7 @@ async function attachRune(actor, item) {
   effects.push({ key: we.key || "rune", value: we.key ? we.value : item.system.effect, source: item.name });
   await weapon.update({ "system.effects": effects });
   await spendOne(item);
+  playSound("craft-rune");
   return postCard(actor, "Руна нанесена", `<p><b>${item.name}</b> → «${weapon.name}»: ${item.system.effect}</p>`, { icon: "fa-solid fa-gem" });
 }
 
@@ -238,6 +248,7 @@ async function attachGlyph(actor, item) {
   if (sp) update["system.sp"] = spPlus(armor.system.toObject().sp, sp);
   await armor.update(update);
   await spendOne(item);
+  playSound("craft-rune");
   return postCard(actor, "Глиф нанесён", `<p><b>${item.name}</b> → «${armor.name}»: ${item.system.effect}</p>`, { icon: "fa-solid fa-gem" });
 }
 
@@ -269,6 +280,7 @@ async function attachSlot(actor, item) {
   const slots = (target.system.enhancementSlots ?? 0) + 1;
   await target.update({ "system.enhancementSlots": slots });
   await spendOne(item);
+  playSound("craft-rune");
   return postCard(actor, "Слот зачарования", `<p>«${target.name}»: новая ячейка усиления — теперь их ${slots}.</p>`, { icon: "fa-solid fa-gem" });
 }
 
@@ -295,6 +307,7 @@ async function attachCrossbowMod(actor, item) {
   mods.push({ name: item.name, key });
   await bow.update({ "system.crossbowMods": mods });
   await spendOne(item);
+  playSound("craft-forge");
   return postCard(actor, "Модификация поставлена",
     `<p><b>${item.name}</b> → «${bow.name}»: ${item.system.effect}</p>`,
     { icon: "fa-solid fa-screwdriver-wrench" });
@@ -324,6 +337,14 @@ function modKey(name) {
   return Object.keys(CROSSBOW_MODS)[0];
 }
 
+/** Сколько ячеек доступно под рунное/глифовое слово после сжигания старых рун и глифов (накладки брони не сгорают). */
+function enchantableSlots(t, isWeapon) {
+  const total = Number(t.system.enhancementSlots ?? 0);
+  if (isWeapon) return total;
+  const nonBurnable = (t.system.enhancements ?? []).filter(e => e.kind === "armor").length;
+  return Math.max(0, total - nonBurnable);
+}
+
 /** Рунное или глифово слово: зачарование занимает две-три ячейки и не терпит других рун и глифов. */
 async function attachEnchantment(actor, item) {
   const s = item.system;
@@ -332,13 +353,14 @@ async function attachEnchantment(actor, item) {
   const targets = weapon
     ? actor.itemTypes.weapon
     : actor.itemTypes.armor.filter(a => !a.system.isShield || s.effect.includes("щит"));
-  // Предмет несёт только одно зачарование: второе слово поверх первого не ляжет
-  const free = targets.filter(t => t.system.freeSlots >= slots && !isEnchanted(t));
+  // Предмет несёт только одно зачарование: второе слово поверх первого не ляжет.
+  // Старые руны/глифы сгорают при наложении, поэтому считаем все ячейки за вычетом несгораемых накладок брони.
+  const free = targets.filter(t => enchantableSlots(t, weapon) >= slots && !isEnchanted(t));
   if (!free.length) {
-    return ui.notifications.warn(`Нужен незачарованный предмет со свободными ячейками усиления: ${slots}.`);
+    return ui.notifications.warn(`Нужен незачарованный предмет с достаточным числом ячеек усиления: ${slots}.`);
   }
   const chosen = await pickTargets(`${item.name}: на что наложить`,
-    free.map(t => ({ item: t, label: `${t.name} — ячеек свободно: ${t.system.freeSlots}` })),
+    free.map(t => ({ item: t, label: `${t.name} — ячеек под зачарование: ${enchantableSlots(t, weapon)} (свободно: ${t.system.freeSlots})` })),
     { hint: `Зачарование занимает ${slots} ячейки. Другие руны и глифы на предмете при этом сгорают, `
           + "и новых наложить уже нельзя." });
   if (!chosen) return null;
@@ -363,6 +385,7 @@ async function attachEnchantment(actor, item) {
     await target.update(update);
   }
   await spendOne(item);
+  playSound("craft-rune");
   return postCard(actor, "Зачарование наложено",
     `<p><b>${item.name}</b> → «${target.name}»: ${s.effect}</p>`, { icon: "fa-solid fa-wand-sparkles" });
 }

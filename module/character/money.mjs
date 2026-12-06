@@ -2,7 +2,7 @@
 
 import { CURRENCY_KEYS, moneySetting, exchangeQuote, formatRate } from "../config/money.mjs";
 import { postCard, esc, serialByKey } from "../util.mjs";
-import { asGM, registerGMHandler } from "../combat/common.mjs";
+import { asGM, registerGMHandler } from "../core/sockets.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 

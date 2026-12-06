@@ -25,4 +25,11 @@
     </details>
     {{/each}}
   </div>
+  {{#if mishapEnabled}}
+  <div class="card-buttons">
+    <button type="button" data-vedmak="ctMishap" data-actor="{{mishapTarget}}" data-label="{{#if reason}}{{reason}}{{else}}Урон без атаки{{/if}}" data-tooltip="Хоумрул «Боевые приёмы» (стр. 7): не взрывающиеся 3d10 против навыка жертвы для определения критического ранения">
+      <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Бросок несчастного случая (3d10)
+    </button>
+  </div>
+  {{/if}}
 </div>

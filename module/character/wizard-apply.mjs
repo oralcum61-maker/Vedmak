@@ -8,6 +8,8 @@ import { writeLifepath } from "./lifepath.mjs";
 import { chooseDetailSkills, removeRaceExtras } from "./race.mjs";
 import { itemsForLabel } from "./item-lookup.mjs";
 import { STACKABLE_TYPES } from "./wizard-shop.mjs";
+import { ctEnabled } from "../config/combat-techniques.mjs";
+import { loadSchoolTechniqueData } from "../combat/combat-techniques.mjs";
 
 const STAT_KEYS = Object.keys(STATS);
 
@@ -85,7 +87,7 @@ export async function applyCharacter(wizard, lp, { clearBio = false } = {}) {
     "system.details.personality": styleText(1),
     "system.details.appearance": [styleText(0), styleText(2), styleText(3)].filter(Boolean).join("; "),
     "system.details.values": values.map(v => v.text).filter(Boolean).join("; "),
-    "system.details.school": fx.school || (race?.system.key === "witcher" ? actor.system.details.school : ""),
+    "system.details.school": fx.school || (s.schoolKit ? s.kitSchool : "") || (race?.system.key === "witcher" ? actor.system.details.school : ""),
     "system.social.feared": !!fx.feared,
     "system.social.region": "",
     "system.money.crowns": (s.money?.total ?? 0) + fx.crowns - s.shop.reduce((sum, x) => sum + x.cost * x.qty, 0),
@@ -177,6 +179,14 @@ export async function applyCharacter(wizard, lp, { clearBio = false } = {}) {
     }
   }
   for (const data of items) delete data._id;
+  // Хоумрул «Боевые приёмы»: ведьмак получает стартовый школьный приём эксперта своей школы
+  const finalSchool = update["system.details.school"];
+  if (ctEnabled() && finalSchool) {
+    const schoolTech = await loadSchoolTechniqueData(finalSchool);
+    if (schoolTech && !actor.items.some(i => i.type === "technique" && i.system.key === schoolTech.system.key)) {
+      items.push(schoolTech);
+    }
+  }
   await actor.createEmbeddedDocuments("Item", items);
   const updates = [...flagUpdates, ...[...topUps].map(([_id, quantity]) => ({ _id, "system.quantity": quantity }))];
   if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);

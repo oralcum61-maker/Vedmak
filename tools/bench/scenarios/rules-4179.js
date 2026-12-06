@@ -96,8 +96,8 @@ await mage.createEmbeddedDocuments("Item", [{ ...armorBase, _id: undefined, name
 const waveDoc = await docOf("magic", "Волна огня");
 const [wave] = await mage.createEmbeddedDocuments("Item", [{ ...waveDoc, _id: undefined }]);
 await mage.update({ "system.vigor.value": 99 });
-const castMsg = await M.castSpell(mage, wave, { skipDialog: true, mod: 30, targets: [] }); await wait(400);
+const castMsg = await surely(() => M.castSpell(mage, wave, { skipDialog: true, mod: 30, targets: [] })); await wait(400);
 const castText = (castMsg?.content ?? lastMine()?.content ?? "");
 ok(castText.includes("Глиф огня: СЛ заклинания +3"), "«Волна огня» с глифом огня: СЛ +3 (по умолчанию для заклинаний с защитой)");
-const castDmg = await M.castSpell(mage, wave, { skipDialog: true, mod: 30, glyph: "damage", targets: [] }); await wait(400);
+const castDmg = await surely(() => M.castSpell(mage, wave, { skipDialog: true, mod: 30, glyph: "damage", targets: [] })); await wait(400);
 ok((castDmg?.content ?? lastMine()?.content ?? "").includes("Глиф огня: урон +1d6"), "выбор «урон +1d6» — к урону");

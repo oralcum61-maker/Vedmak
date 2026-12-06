@@ -14,8 +14,12 @@ import { applyRaceExtras, removeRaceExtras } from "../character/race.mjs";
 import { racePowersContext, setPowerValue, powerStep } from "../character/race-powers.mjs";
 import { transform, extendForm, endForm, regainControl } from "../character/true-form.mjs";
 import { SUBSTANCES, COMPONENT_GROUPS, RECIPE_CATEGORIES, RECIPE_LEVELS, ALCHEMY_KINDS, ALCHEMY_ACTIONS, ENHANCEMENT_KINDS, TOOL_KINDS, CRAFTING, IMPLANT_LIMIT, crossbowModLimit } from "../config/crafting.mjs";
-import { craft, requirements, hasTool, forage, repair, disassemble, toggleMemorized } from "../crafting/craft.mjs";
-import { useAlchemical, handCannon } from "../crafting/alchemy.mjs";
+import { craft, requirements, hasTool, forage, repair, disassemble, toggleMemorized, abilityLevel } from "../crafting/craft.mjs";
+import { useAlchemical, handCannon, drawBlood } from "../crafting/alchemy.mjs";
+import { alchemyAuto } from "../config/alchemy-auto.mjs";
+import { peEnabled } from "../config/performance-enhancing.mjs";
+import { hpEnabled } from "../config/hunters-path.mjs";
+import { openHuntingDialog } from "../campaign/hunting.mjs";
 import { attachEnhancement } from "../crafting/enhancements.mjs";
 import { signed, compareRu, worldSetting, postCard, normName, esc } from "../util.mjs";
 import { exchangeDialog } from "../character/money.mjs";
@@ -26,6 +30,7 @@ import { dragonFormContext, transformDragon, revertDragon } from "../character/d
 import { bearFormState, bearTransform, bearRevert, MARDREM } from "../character/bear-form.mjs";
 import { takeFromStorage } from "../character/storage.mjs";
 import { openMapForageDialog } from "../map/continent-bridge.mjs";
+import { activeHexesOf } from "../magic/cast.mjs";
 import {
   readLifepath, writeLifepath, buildFromSaved, savedOpts, lifepathCards, lifepathStory, lifepathSummary, rerollPath, choosePath, setDecadeRisk,
   rollLifepathStep, rollLifepathSection, rollLifepathRest, postLifepathRolls, editLifepathNote, findEntry
@@ -122,6 +127,8 @@ export class CharacterSheet extends VedmakActorSheet {
       craftRecipe: CharacterSheet.#onCraftRecipe,
       toggleMemorized: CharacterSheet.#onToggleMemorized,
       useAlchemical: CharacterSheet.#onUseAlchemical,
+      drawBlood: CharacterSheet.#onDrawBlood,
+      openHunting: CharacterSheet.#onOpenHunting,
       forage: CharacterSheet.#onForage,
       mapForage: CharacterSheet.#onMapForage,
       attachEnhancement: CharacterSheet.#onAttachEnhancement,
@@ -182,11 +189,12 @@ export class CharacterSheet extends VedmakActorSheet {
       ],
       initial: "stats"
     },
-    // Подвкладки «Боя»: обычный бой и словесная дуэль
+    // Подвкладки «Боя»: обычный бой, боевые приёмы (хоумрул) и словесная дуэль
     combat: {
       tabs: [
-        { id: "fight",  label: "Бой" },
-        { id: "social", label: "Социальный бой" }
+        { id: "fight",      label: "Бой" },
+        { id: "techniques", label: "Приёмы" },
+        { id: "social",     label: "Социальный бой" }
       ],
       initial: "fight"
     },
@@ -241,6 +249,21 @@ export class CharacterSheet extends VedmakActorSheet {
       context.states.push({
         kind: "overload", label: `Перегруз −${system.derived.overload}`,
         hint: `${system.derived.carried} кг при пределе ${system.derived.enc} кг`
+      });
+    }
+    if (system.derived.scentOfBlood) {
+      context.states.push({
+        kind: "scent",
+        label: "Запах крови (−2 Скр.)",
+        hint: "Путь охотника: сырое мясо при себе — −2 к Скрытности и риск привлечь хищников. Отметьте мясо «В обозе», чтобы снять штраф."
+      });
+    }
+    const hexes = activeHexesOf(actor);
+    if (hexes.length) {
+      context.states.push({
+        kind: "hex",
+        label: hexes.length === 1 ? `Порча: ${hexes[0].name}` : `Порчи: ${hexes.length}`,
+        hint: hexes.map(h => h.removal ? `${h.name}: ${h.removal}` : h.name).join(" · ")
       });
     }
 
@@ -361,6 +384,8 @@ export class CharacterSheet extends VedmakActorSheet {
       context.dragon = dragonFormContext(actor);
       const bear = bearFormState(actor);
       context.bear = bear.available ? { ...bear, mushroom: MARDREM } : null;
+      context.hpEnabled = hpEnabled();
+      context.scentOfBlood = !!d.scentOfBlood;
     }
     if (partId === "bio") {
       context.isWitcher = system.raceKey === "witcher" || system.professionKey === "witcher" || !!system.details.school;
@@ -438,11 +463,14 @@ export class CharacterSheet extends VedmakActorSheet {
 
     const alchemicals = items("alchemical");
     const visibleAlch = alchemicals.filter(i => !(i.system.isMutagen && i.system.applied));
+    const peOn = peEnabled();
+    const transmLvl = peOn ? abilityLevel(actor, "трансмутация") : 0;
     const alchemy = loaded.alchemy ? Object.entries(ALCHEMY_KINDS).map(([kind, label]) => ({
       kind, label,
       items: visibleAlch.filter(i => i.system.kind === kind).map(i => ({
         id: i.id, name: i.name, img: i.img, quantity: i.system.quantity, toxicity: i.system.toxicity, duration: i.system.duration,
         effect: i.system.effect, applied: i.system.applied,
+        transmutationNote: peOn && transmLvl > 0 && i.system.kind === "decoction" ? (alchemyAuto(i.name)?.transmutation?.note ?? "") : "",
         action: i.system.use.action, actionLabel: ALCHEMY_ACTIONS[i.system.use.action] && i.system.use.action ? ALCHEMY_ACTIONS[i.system.use.action] : "",
         goCls: GO[i.system.use.action] ?? "arcane"
       }))
@@ -450,15 +478,40 @@ export class CharacterSheet extends VedmakActorSheet {
 
     // Рецепт целиком: компоненты и субстанции «есть / нужно», инструменты символами, уровень ромбами
     const recipesAll = items("recipe");
+    const comps = items("component");
+    const compPrices = new Map();
+    for (const c of comps) {
+      const price = Number(c.system?.cost) || 0;
+      if (price > 0) compPrices.set(normName(c.name), price);
+    }
     const toolKind = t => t.forge ? "forge" : /алхимик/i.test(t.label) ? "alch" : "craft";
     const recipes = loaded.recipes ? [["formula", "Формулы", "нужны инструменты алхимика"], ["blueprint", "Чертежи", "нужны инструменты ремесленника"]]
       .map(([kind, label, note]) => ({
         label, note,
         items: recipesAll.filter(r => r.system.kind === kind).map(r => {
           const req = requirements(actor, r);
-          const missing = [...req.components.filter(c => !c.ok), ...req.substances.filter(s => !s.ok)].length;
+          const missingComps = req.components.filter(c => !c.ok);
+          const missingSubs = req.substances.filter(s => !s.ok);
+          const missing = missingComps.length + missingSubs.length;
           const level = Math.max(0, LEVEL_ORDER.indexOf(r.system.level)) + 1;
           const ready = !missing && req.toolsOk;
+          let missingCost = 0;
+          let missingCostApprox = false;
+          if (!ready) {
+            if (r.system.surcharge > 0) {
+              missingCost = r.system.surcharge;
+            } else if (missing > 0) {
+              for (const c of missingComps) {
+                const needQty = Math.max(1, (c.need ?? 1) - (c.have ?? 0));
+                missingCost += needQty * (compPrices.get(normName(c.baseName ?? c.name)) ?? 15);
+              }
+              for (const s of missingSubs) {
+                const needQty = Math.max(1, (s.need ?? 1) - (s.have ?? 0));
+                missingCost += needQty * 12;
+              }
+              missingCostApprox = true;
+            }
+          }
           return {
             id: r.id, name: r.name.replace(/^(Чертёж|Формула): /, ""), img: r.img, dc: r.system.dc, time: r.system.time,
             levelLabel: RECIPE_LEVELS[r.system.level] ?? "", memorized: r.system.memorized, formula: r.system.isFormula,
@@ -468,13 +521,13 @@ export class CharacterSheet extends VedmakActorSheet {
             components: req.components, substances: req.substances.map(s => ({ ...s, img: subImg(s.key) })),
             tools: req.tools.map(t => ({ ...t, kind: toolKind(t) })),
             ready, surcharge: !ready && r.system.surcharge > 0 ? r.system.surcharge : 0,
+            missingCost, missingCostApprox,
             state: ready ? "Всё под рукой"
               : [missing ? `не хватает: ${missing}` : "", req.toolsOk ? "" : "нет нужного инструмента"].filter(Boolean).join(" · ")
           };
         })
       })).filter(g => g.items.length) : [];
 
-    const comps = items("component");
     const components = loaded.components ? Object.entries(COMPONENT_GROUPS).map(([group, label]) => ({
       label, alchemy: group === "alchemy",
       items: comps.filter(c => (c.system.group || "other") === group).map(c => {
@@ -566,23 +619,53 @@ export class CharacterSheet extends VedmakActorSheet {
         components: comps.length, enhancements: enhRaw.length
       },
       toxicity: toxicity ? `${toxicity.total ?? toxicity.value} из ${toxicity.max}` : "",
-      filter: this.craftFilter ?? ""
+      peEnabled: peOn,
+      hpEnabled: hpEnabled(),
+      filter: this.craftFilter ?? "",
+      readyOnly: !!this.craftReadyOnly
     };
   }
 
   /** «Ремесло» → «Компоненты»: отбор по субстанции (ключ или ""); живёт в окне, без перерисовки листа. */
   craftFilter = "";
+  /** «Ремесло» → «Чертежи и формулы»: показывать только рецепты, для которых есть всё нужное. */
+  craftReadyOnly = false;
+
+  #applyRecipeFilter() {
+    const pane = this.element?.querySelector(".craft-tab .recipes-pane");
+    if (!pane) return;
+    const only = !!this.craftReadyOnly;
+    const btn = pane.querySelector("button.recipe-ready-filter");
+    if (btn) {
+      btn.classList.toggle("on", only);
+      btn.setAttribute("aria-pressed", only ? "true" : "false");
+    }
+    let shown = 0;
+    for (const card of pane.querySelectorAll(".recipe-card")) {
+      const hide = only && !card.classList.contains("ready");
+      card.hidden = hide;
+      if (!hide) shown++;
+    }
+    for (const group of pane.querySelectorAll(".recipe-group")) {
+      group.hidden = only && !group.querySelector(".recipe-card:not([hidden])");
+    }
+    const empty = pane.querySelector(".recipes-filter-empty");
+    if (empty) empty.hidden = !only || shown > 0;
+  }
 
   #applyCraftFilter() {
-    const pane = this.element?.querySelector(".craft-tab .components-pane");
-    if (!pane) return;
+    const root = this.element?.querySelector(".craft-tab");
+    const pane = root?.querySelector(".components-pane");
     const f = this.craftFilter;
-    pane.dataset.filter = f;
-    for (const btn of pane.querySelectorAll("button.sub-filter")) {
-      const on = btn.dataset.substance === f;
-      btn.classList.toggle("on", on);
-      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    if (root) {
+      for (const btn of root.querySelectorAll("button.sub-filter")) {
+        const on = !!f && btn.dataset.substance === f;
+        btn.classList.toggle("on", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+      }
     }
+    if (!pane) return;
+    pane.dataset.filter = f;
     // Плитки без этой субстанции и опустевшие группы прячутся; ничего не нашлось — подсказка, где взять
     const match = el => el.querySelector(`.gear-tile[data-substance="${f}"]`);
     for (const tile of pane.querySelectorAll(".gear-tile")) tile.hidden = !!f && tile.dataset.substance !== f;
@@ -593,13 +676,27 @@ export class CharacterSheet extends VedmakActorSheet {
 
   _onRender(context, options) {
     super._onRender(context, options);
-    // Отбор компонентов по субстанции: щелчок по знаку ещё раз снимает отбор
+    // Отбор компонентов по субстанции из единой неподвижной полосы:
+    // с другой подвкладки — переключает на «Компоненты» и сразу фильтрует; повторный щелчок снимает отбор.
     this._listen("button.sub-filter", "click", (event, btn) => {
       event.preventDefault();
-      this.craftFilter = this.craftFilter === btn.dataset.substance ? "" : btn.dataset.substance;
+      const sub = btn.dataset.substance ?? "";
+      const onComponents = this.tabGroups.craft === "components";
+      if (!onComponents) {
+        this.craftFilter = sub;
+        this.changeTab("components", "craft");
+        return;
+      }
+      this.craftFilter = this.craftFilter === sub ? "" : sub;
       this.#applyCraftFilter();
     });
     this.#applyCraftFilter();
+    this._listen("button.recipe-ready-filter", "click", event => {
+      event.preventDefault();
+      this.craftReadyOnly = !this.craftReadyOnly;
+      this.#applyRecipeFilter();
+    });
+    this.#applyRecipeFilter();
     // Жизненный путь: свой результат из списка (и следующий — не бросая), поведение ведьмака в десятилетии, возраст
     const onLifepath = (selector, fn) => this._listen(selector, "change", (event, el) => {
       event.stopPropagation();
@@ -1102,6 +1199,14 @@ export class CharacterSheet extends VedmakActorSheet {
   static async #onUseAlchemical(event, target) {
     const item = CharacterSheet.#item.call(this, target);
     if (item) await useAlchemical(this.actor, item);
+  }
+
+  static async #onDrawBlood() {
+    await drawBlood(this.actor);
+  }
+
+  static #onOpenHunting() {
+    openHuntingDialog(this.actor);
   }
 
   static async #onForage(event, target) {

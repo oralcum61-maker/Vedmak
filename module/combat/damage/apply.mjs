@@ -1,0 +1,585 @@
+// Применение и откат урона на стороне ведущего, наложение статусов, очередь по актору и сокет-обработчики
+// (`applyDamage`, `undoDamage`, `setStatus`). Регистрирует хуки `applyDamageToActor` и `serialByActor`.
+
+import { CRIT_LEVELS, CRIT_WOUNDS } from "../../config/combat.mjs";
+import { ctOpt } from "../../config/combat-techniques.mjs";
+import { resolveActor, asGM, registerGMHandler, userOwnsAny } from "../../core/sockets.mjs";
+import { renderTemplate, inCombat, roundsAsTime, serialByKey } from "../../util.mjs";
+import { allowRepeat, markDead } from "../common.mjs";
+import { alchemyAfterDamage, adrenalinePerCrit, immuneStatuses } from "../../crafting/alchemy-triggers.mjs";
+import { isImmortalPC, immortalDamageNote } from "../immortality.mjs";
+import { isIncorporeal, flightAfterDamage, withDeferredFlight, dropInvisibility } from "../monster-traits.mjs";
+import { glyphSum } from "../../crafting/glyphs.mjs";
+import { registerCombatHook, getCombatHook } from "../combat-hooks.mjs";
+import { hasTechnique, findTechnique } from "../techniques/common.mjs";
+import { wearArmor, absorbByShield, snapshotArmorSp, diffArmorSp, undoArmorWear } from "./armor.mjs";
+
+const actorOfRef = ref => resolveActor(ref?.tokenUuid) ?? resolveActor(ref?.actorUuid);
+
+/**
+ * Применения урона к одному актору — по очереди: каждое читает ПЗ в начале, а пишет после ответа сервера, и два
+ * одновременных (автоприменение, быстрая атака по одной цели) иначе теряли одно обновление.
+ */
+const actorQueues = new Map();
+export function serialByActor(actor, fn) {
+  return serialByKey(actorQueues, actor.uuid, fn);
+}
+
+/** Глифово слово «Возмездие» (PLAN 4.179): атака ранила носителя — атакующему урон по туловищу, броня его не держит. */
+async function retaliateGlyph(attacker, target, dealt) {
+  if (!attacker || attacker === target || dealt <= 0) return [];
+  const { value, names } = glyphSum(target, "retaliate");
+  if (!value) return [];
+  const report = await serialByActor(attacker, () => applyDamageToActor(attacker, {
+    final: value, location: "torso", nonLethal: false, blockable: false, ablate: false, penetrated: false,
+    crit: null, effects: [], staLoss: 0, stunSave: false, wear: null
+  }));
+  return [`${names[0]}: ${attacker.name} получает ${value} урона по туловищу (броня не держит).`, ...(report?.lines ?? [])];
+}
+
+/**
+ * Наложить статус; с длительностью в раундах (число или формула) — отсчёт в начале хода цели.
+ */
+export async function applyStatus(actor, status, rounds = "") {
+  // Отравление от токсичности — свой эффект со статусом «отравлен» (alchemy.mjs). Ядро сочло бы статус уже
+  // наложенным и не создало бы второго: яд оружия слился бы с ним и снялся бы вместе с токсичностью
+  const own = e => e.statuses.has(status) && e.statuses.size === 1 && !e.flags?.vedmak?.toxicPoison;
+  if (actor.effects.some(e => e.statuses.has(status)) && !actor.effects.some(own)) {
+    const data = await ActiveEffect.implementation.fromStatusEffect(status);
+    await actor.createEmbeddedDocuments("ActiveEffect", [data.toObject()]);
+  } else await actor.toggleStatusEffect(status, { active: true });
+  if (!rounds) return;
+  const n = Number.isFinite(Number(rounds)) ? Number(rounds) : (await new Roll(String(rounds)).evaluate()).total;
+  const effect = actor.effects.find(own);
+  if (effect && n > 0) await effect.update({ "flags.vedmak.statusRounds": n });
+}
+
+/**
+ * Применить рассчитанный урон к актору.
+ * @returns {Promise<{lines: string[], stunSave: object|null, deathSave: boolean}>}
+ */
+export async function applyDamageToActor(actor, dmg) {
+  dmg = { ...dmg };
+  const sys = actor.system;
+  const lines = [];
+  const updates = {};
+  const wasDying = sys.hp.value < 0;
+  let deathSave = false;
+
+  // Магический щит (Квен) поглощает урон, прошедший через броню, — только от блокируемых атак (стр. 114)
+  const rawFinal = Number(dmg.final);
+  let final = Number.isFinite(rawFinal) && rawFinal > 0 ? rawFinal : 0;
+  const rawStaLoss = Number(dmg.staLoss);
+  const staLoss = Number.isFinite(rawStaLoss) && rawStaLoss > 0 ? rawStaLoss : 0;
+  if (final !== dmg.final || staLoss !== (dmg.staLoss ?? 0)) dmg = { ...dmg, final, staLoss };
+  const shieldRes = await absorbByShield(actor, final, dmg.blockable);
+  if (shieldRes.lines.length) {
+    final = shieldRes.final;
+    lines.push(...shieldRes.lines);
+    dmg = { ...dmg, final };
+  }
+
+  if (!dmg.nonLethal && (sys.adrenaline?.tempHp ?? 0) > 0 && final > 0) {
+    const absorbed = Math.min(final, sys.adrenaline.tempHp);
+    final -= absorbed;
+    const leftTemp = sys.adrenaline.tempHp - absorbed;
+    updates["system.adrenaline.tempHp"] = leftTemp;
+    lines.push(`Временные ПЗ (адреналин) поглотили ${absorbed} (осталось ${leftTemp}).`);
+    dmg = { ...dmg, final };
+  }
+
+  if (dmg.nonLethal) {
+    const sta = sys.sta.value - dmg.final;
+    updates["system.sta.value"] = Math.max(0, sta);
+    lines.push(`Несмертельный урон ${dmg.final}: Вын ${sys.sta.value} → ${Math.max(0, sta)}.`);
+    if (dmg.crit?.lethalBonus > 0) {
+      let lethal = dmg.crit.lethalBonus;
+      if ((sys.adrenaline?.tempHp ?? 0) > 0 && lethal > 0) {
+        const absorbed = Math.min(lethal, sys.adrenaline.tempHp);
+        lethal -= absorbed;
+        const leftTemp = sys.adrenaline.tempHp - absorbed;
+        updates["system.adrenaline.tempHp"] = leftTemp;
+        lines.push(`Временные ПЗ (адреналин) поглотили ${absorbed} (осталось ${leftTemp}).`);
+      }
+      const hp = sys.hp.value - lethal;
+      updates["system.hp.value"] = hp;
+      lines.push(`Травма (несмертельный крит): −${lethal} ПЗ (${sys.hp.value} → ${hp}).`);
+      if (lethal > 0) {
+        if (hp < 0 && isImmortalPC(actor)) {
+          lines.push(...immortalDamageNote(actor, hp).lines);
+        } else if (hp < 0) {
+          deathSave = true;
+          if (wasDying) updates["system.deathSaves.penalty"] = (sys.deathSaves?.penalty ?? 0) + 1;
+          lines.push(wasDying ? "Ранен при смерти: порог испытания −1, новое испытание против смерти." : "При смерти! Испытание против смерти.");
+        } else if (hp < sys.derived.woundThreshold && sys.hp.value >= sys.derived.woundThreshold) {
+          lines.push("Ниже порога ранения: Реа, Лвк, Инт и Воля ×½.");
+        }
+      }
+    }
+    if (sta <= 0) {
+      await actor.toggleStatusEffect("unconscious", { active: true });
+      await actor.toggleStatusEffect("disoriented", { active: true });
+      lines.push("Без сознания.");
+    }
+  } else {
+    const hp = sys.hp.value - dmg.final;
+    updates["system.hp.value"] = hp;
+    lines.push(`Урон ${dmg.final}: ПЗ ${sys.hp.value} → ${hp}.`);
+    if (dmg.final > 0) {
+      if (hp < 0 && isImmortalPC(actor)) {
+        // Бессмертие высшего вампира: до −максимума ПЗ испытаний нет, за ним — окончательная смерть (PLAN 4.219)
+        lines.push(...immortalDamageNote(actor, hp).lines);
+      } else if (hp < 0) {
+        deathSave = true;
+        // Новое ранение при смерти: порог испытания падает ещё на 1 (стр. 162 — «за раунд и за каждое новое ранение»)
+        if (wasDying) updates["system.deathSaves.penalty"] = (sys.deathSaves?.penalty ?? 0) + 1;
+        lines.push(wasDying ? "Ранен при смерти: порог испытания −1, новое испытание против смерти." : "При смерти! Испытание против смерти.");
+      } else if (hp < sys.derived.woundThreshold && sys.hp.value >= sys.derived.woundThreshold) {
+        lines.push("Ниже порога ранения: Реа, Лвк, Инт и Воля ×½.");
+      }
+    }
+  }
+
+  // Износ брони: пробивание −1 ПБ, разрушающее — ещё 1d6/2 (стр. 155, 72)
+  const wear = dmg.wear ?? [{ location: dmg.location, amount: (dmg.penetrated ? 1 : 0) + (dmg.ablate ?? 0) }];
+  if (dmg.staLoss) {
+    const current = updates["system.sta.value"] ?? sys.sta.value;
+    updates["system.sta.value"] = Math.max(0, current - dmg.staLoss);
+    lines.push(`Выносливость −${dmg.staLoss}.`);
+  }
+  await actor.update(updates);
+  lines.push(...await wearArmor(actor, wear));
+
+  // Попадание выводит из дезориентации (стр. 161)
+  if (actor.statuses.has("disoriented") && !actor.statuses.has("unconscious") && !dmg.nonLethal) {
+    await actor.toggleStatusEffect("disoriented", { active: false });
+    lines.push("Приходит в себя после попадания.");
+  }
+
+  // Критическое ранение
+  if (dmg.crit?.wound) {
+    const cfg = CRIT_WOUNDS[dmg.crit.wound];
+    const system = { wound: dmg.crit.wound, location: dmg.crit.woundLocation, state: "fresh" };
+    if (dmg.crit.wound === "lostTeeth") system.teeth = (await new Roll("1d10").evaluate()).total;
+    if (cfg.states.fresh.mods.stunEvery === "1d6" && game.combat?.started) {
+      system.nextStunRound = game.combat.round + (await new Roll("1d6").evaluate()).total;
+    }
+    await actor.createEmbeddedDocuments("Item", [{
+      name: cfg.label, type: "critWound", img: cfg.img ?? "icons/skills/wounds/injury-body-pain-gray.webp", system,
+      ...(dmg.crit.ctComplexCrit ? { flags: { vedmak: { ctComplexCrit: dmg.crit.ctComplexCrit } } } : {})
+    }]);
+    lines.push(`Критическое ранение: ${cfg.label} (${CRIT_LEVELS[cfg.level].label.toLowerCase()}).${system.teeth ? ` Выбито зубов: ${system.teeth}.` : ""}`);
+    const m = cfg.states.fresh.mods;
+    // Отвар из голема: крит. ранения с кровотечением/ядом стабилизируются автоматически
+    const golemAuto = actor.effects.some(e => e.active && e.flags?.vedmak?.golemAutoStabilize);
+    if (golemAuto && (m.bleeding || m.poisoned || dmg.crit.ctComplexCrit?.bleeding)) {
+      const createdWound = actor.itemTypes.critWound.at(-1);
+      if (createdWound?.system.wound === dmg.crit.wound) await createdWound.update({ "system.state": "stabilized" });
+      lines.push("Отвар из голема: критическое ранение с кровотечением/ядом стабилизировано автоматически.");
+    } else {
+      if (m.bleeding || dmg.crit.ctComplexCrit?.bleeding) await actor.toggleStatusEffect("bleeding", { active: true });
+      if (m.poisoned) await actor.toggleStatusEffect("poisoned", { active: true });
+    }
+    if (dmg.crit.ctComplexCrit?.staggerUntilStabilized) await actor.toggleStatusEffect("staggered", { active: true });
+    if (m.suffocating) await actor.toggleStatusEffect("suffocating", { active: true });
+    if (m.noFlight && actor.statuses.has("flying")) {
+      lines.push(...await flightAfterDamage(actor, 0, { forced: true, reason: cfg.label }));
+    }
+    if (isImmortalPC(actor) && (m.deathSave || m.death)) lines.push("Бессмертие: смертельное ранение не убивает высшего вампира.");
+    else {
+      if (m.deathSave) { deathSave = true; lines.push("Травма сердца: немедленное испытание против смерти."); }
+      if (m.death) { await markDead(actor); lines.push("Смертельное ранение — мгновенная смерть."); deathSave = false; }
+    }
+  }
+
+  // Эффекты оружия + мета-эффект особых ядов (Бурое масло ×2 кровотечение, Кринфридское −2, Зангвебарский СЛ 20)
+  const immune = immuneStatuses(actor);
+  let appliedPoison = false;
+  for (const e of dmg.effects ?? []) {
+    if (!e.success) continue;
+    if (immune.has(e.status)) { lines.push(`${e.label}: невосприимчив.`); continue; }
+    await applyStatus(actor, e.status, e.rounds);
+    if (e.status === "poisoned") appliedPoison = true;
+    lines.push(`Эффект: ${e.label}${e.rounds ? ` (${e.rounds} раундов)` : ""}.`);
+  }
+  if (appliedPoison && dmg.coatMeta) {
+    const oldMeta = actor.effects.filter(e => e.flags?.vedmak?.poisonMeta).map(e => e.id);
+    if (oldMeta.length) await actor.deleteEmbeddedDocuments("ActiveEffect", oldMeta);
+    await actor.createEmbeddedDocuments("ActiveEffect", [{
+      name: `Яд: ${dmg.coatMeta.name}`,
+      img: "icons/skills/toxins/poison-bottle-corked-fire-green.webp",
+      flags: {
+        vedmak: {
+          poisonMeta: dmg.coatMeta,
+          ...(dmg.coatMeta.skillMod ? { rollMods: { skill: dmg.coatMeta.skillMod } } : {})
+        }
+      }
+    }]);
+    if (dmg.coatMeta.bleedVuln) lines.push(`${dmg.coatMeta.name}: урон от кровотечения удваивается!`);
+    if (dmg.coatMeta.skillMod) lines.push(`${dmg.coatMeta.name}: ${dmg.coatMeta.skillMod} ко всем проверкам навыков.`);
+    if (dmg.coatMeta.dc > 15) lines.push(`${dmg.coatMeta.name}: СЛ Стойкости повышена до ${dmg.coatMeta.dc}.`);
+  }
+  if (dmg.materializeGhost && isIncorporeal(actor)) {
+    const oldPen = actor.effects.filter(e => e.flags?.vedmak?.penitentMaterialized).map(e => e.id);
+    if (oldPen.length) await actor.deleteEmbeddedDocuments("ActiveEffect", oldPen);
+    await actor.createEmbeddedDocuments("ActiveEffect", [{
+      name: "Отвар из кающегося: материализация",
+      img: "icons/magic/light/explosion-star-glow-blue-purple.webp",
+      ...(inCombat(actor) ? {} : { duration: roundsAsTime(1) }),
+      flags: { vedmak: { penitentMaterialized: true, timed: { rounds: 1, key: "penitent" } } }
+    }]);
+    lines.push("Отвар из кающегося: бесплотность снята до начала следующего хода цели.");
+  }
+
+  return { lines, stunSave: dmg.stunSave ?? null, deathSave };
+}
+
+/**
+ * Карточки, которые ведущий применяет прямо сейчас. Флаг `applied` ставится только в конце,
+ * а игрок получает управление сразу после отправки запроса, поэтому второй клик (или клик
+ * атакующего и владельца цели разом) иначе нанёс бы урон дважды.
+ */
+export const applyingMessages = new Set();
+
+registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
+  if (applyingMessages.has(messageId)) return;
+  const message = game.messages.get(messageId);
+  const dmg = message?.flags.vedmak?.damage;
+  if (!dmg || dmg.applied) return;
+  const actor = actorOfRef(dmg.target);
+  if (!actor) return ui.notifications.warn("Цель урона не найдена.");
+  const attacker = actorOfRef(dmg.attacker);
+  // Запрос игрока: он атакующий или владелец цели (как у кнопки), а карточку урона создал владелец
+  // атакующего — иначе карточку с любым уроном по любой цели можно подделать из консоли
+  const byGM = !!game.users.get(userId)?.isGM;
+  if (!byGM
+    && (!userOwnsAny(userId, attacker, actor) || !userOwnsAny(message.author?.id, attacker) || !damageChainValid(message, dmg, attacker, actor))) {
+    return console.warn(`vedmak | отклонён запрос урона от ${game.users.get(userId)?.name ?? userId}`);
+  }
+  // Ведущий тоже не применяет вторую карточку урона по той же защите без явного подтверждения (force): иначе
+  // автоприменение второй карточки (урон, брошенный вручную, пока автоматика бросала свой) ударило бы дважды
+  if (byGM && !force && damageQuotaUsed(message)) {
+    return ui.notifications.warn(`Урон по «${dmg.target.name}» от этой атаки уже применён другой карточкой.`);
+  }
+  applyingMessages.add(messageId);
+  try {
+    // Снимок до удара — для отката ведущим кнопкой «Откатить» (PLAN 4.297)
+    const hpBefore = actor.system.hp.value;
+    const staBefore = actor.system.sta.value;
+    const shieldBefore = actor.system.shield?.value ?? 0;
+    const adrenalineTempBefore = actor.type === "character" ? (actor.system.adrenaline?.tempHp ?? 0) : null;
+    const deathPenaltyBefore = actor.system.deathSaves?.penalty ?? 0;
+    const monsterArmorBefore = actor.type === "monster" ? (actor.system.armor ?? 0) : null;
+    const armorBefore = snapshotArmorSp(actor);
+    const critIdsBefore = new Set((actor.itemTypes.critWound ?? []).map(i => i.id));
+    const effectIdsBefore = new Set(actor.effects.map(e => e.id));
+    const wasDead = actor.statuses.has("dead");
+    const wasDisoriented = actor.statuses.has("disoriented");
+    const attackerAdrenalineBefore = attacker?.type === "character" ? (attacker.system.adrenaline?.value ?? 0) : null;
+
+    const report = await serialByActor(actor, () => withDeferredFlight(actor, () => applyDamageToActor(actor, dmg)));
+    // Алхимия: отвары грифона и виверны, «Молния», убийства (включая смертельный бонус крита «Травма»)
+    const dealt = Math.max(0, hpBefore - actor.system.hp.value);
+    // Укус или высасывание крови — для «Чёрной крови» ведьмака
+    const bite = dmg.drain > 0 || /укус|клык/i.test(dmg.attackLabel ?? "");
+    report.lines.push(...await alchemyAfterDamage(attacker, actor, {
+      dealt, hpBefore, physical: !dmg.spell, bite,
+      melee: !dmg.spell && !dmg.isRanged,
+      crit: !!dmg.crit,
+      diceCount: Number(dmg.diceCount) || 0
+    }));
+    report.lines.push(...await flightAfterDamage(actor, dealt));
+    report.lines.push(...await retaliateGlyph(attacker, actor, dealt));
+    report.lines.push(...await dropInvisibility(actor, "hit"));
+    if (dmg.dimeritium && !actor.effects.some(e => e.flags?.vedmak?.dimeritium)) {
+      report.dimeritium = true;
+      report.lines.push("Удар двимеритом: касание двимерита (кнопка ниже).");
+    }
+    // Высасывание крови: вампир восполняет ОК или ПЗ — не больше, чем цель потеряла; предел 10 ОК за сцену,
+    // первое Высасывание в сцене — проверка Жажды. Ранил существо с кровью в Истинной форме — усиленная регенерация.
+    if (attacker?.system.blood?.enabled && dealt > 0) {
+      try {
+        const markFed = getCombatHook("markFed");
+        const drainAfterHit = getCombatHook("drainAfterHit");
+        if (markFed) await markFed(attacker);
+        if (dmg.drain > 0 && drainAfterHit) report.lines.push(...await drainAfterHit(attacker, Math.min(dmg.drain, dealt), dmg.drainMode));
+      } catch (err) { console.error("vedmak | Высасывание крови", err); }
+    }
+    // Адреналин: каждый нанесённый крит — кость d6 («Лес Марибора» — две), не больше Тел атакующего
+    if (dmg.crit && game.settings.get("vedmak", "adrenaline")) {
+      if (attacker?.type === "character") {
+        const max = attacker.system.stats.body.total;
+        const before = attacker.system.adrenaline?.value ?? 0;
+        const step = adrenalinePerCrit(attacker);
+        const value = Math.min(max, before + step);
+        const gained = value - before;
+        await attacker.update({ "system.adrenaline.value": value });
+        report.lines.push(`${attacker.name}: ${gained > 0 ? `+${gained} ` : ""}кость адреналина (${value}/${max})${step > 1 ? " · Лес Марибора ×2" : ""}.`);
+      }
+    }
+    // Второе дыхание (корник, стр. 175): при падении ПЗ < 0 (не мёртв) и наличии адреналина — кнопка мгновенного восстановления
+    if (actor.type === "character" && game.settings.get("vedmak", "adrenaline")
+      && actor.system.hp.value < 0 && !actor.statuses.has("dead") && (actor.system.adrenaline?.value ?? 0) > 0) {
+      report.adrenalineSurge = { dice: actor.system.adrenaline.value };
+      report.lines.push(`Адреналин (${actor.system.adrenaline.value} кост.): доступно «Второе дыхание» (кнопка ниже).`);
+    }
+    // Реакция «Превозмогание» (хоумрул, стр. 4): при получении смертельного урона — восстановить Вын и Решимость на Отдых
+    if (dealt > 0 && ctOpt("reactions") && hasTechnique(actor, "overcome")) {
+      const ov = findTechnique(actor, "overcome");
+      if (ov) {
+        report.ctOvercome = { itemId: ov.id, label: ov.name, rec: actor.system.derived?.rec ?? 0 };
+        report.lines.push(`Реакция «${ov.name}»: можно восстановить +${report.ctOvercome.rec} Вын и Решимости (кнопка ниже).`);
+      }
+    }
+    // Поверженное чудовище с несобранной добычей: кнопка «Разделать / Обыскать» прямо на карточке урона (PLAN 4.296)
+    if (actor.type === "monster" && (actor.system.hp.value <= 0 || actor.statuses.has("dead"))) {
+      const unharvested = (actor.system.loot ?? []).filter(l => !l.taken && l.name).length;
+      if (unharvested > 0) {
+        report.canHarvest = true;
+        report.harvestCount = unharvested;
+        report.lines.push("Существо повержено — доступна разделка и добыча (кнопка ниже).");
+      }
+    }
+
+    const armorDeltas = diffArmorSp(actor, armorBefore);
+    const undo = {
+      hp: hpBefore,
+      sta: staBefore,
+      shield: shieldBefore,
+      adrenalineTemp: adrenalineTempBefore,
+      deathPenalty: deathPenaltyBefore,
+      monsterArmor: monsterArmorBefore,
+      armorDeltas,
+      createdCritIds: (actor.itemTypes.critWound ?? []).filter(i => !critIdsBefore.has(i.id)).map(i => i.id),
+      createdEffectIds: actor.effects.filter(e => !effectIdsBefore.has(e.id)).map(e => e.id),
+      wasDead,
+      wasDisoriented,
+      attackerUuid: attacker?.token?.uuid ?? attacker?.uuid ?? null,
+      attackerAdrenaline: attackerAdrenalineBefore
+    };
+
+    const data = { ...dmg, applied: true, reverted: false, report };
+    const content = await renderTemplate("systems/vedmak/templates/chat/damage.hbs", data);
+    await message.update({ content, "flags.vedmak.damage.applied": true, "flags.vedmak.damage.reverted": false,
+      "flags.vedmak.damage.report": report, "flags.vedmak.damage.undo": undo });
+  } finally {
+    applyingMessages.delete(messageId);
+  }
+});
+
+/** Откат применённого урона (только ведущий): возвращает ПЗ, Вын, щит, ПБ брони, крит-ранения и статусы. */
+registerGMHandler("undoDamage", async ({ messageId }, userId) => {
+  if (!game.users.get(userId)?.isGM) return;
+  const message = game.messages.get(messageId);
+  const dmg = message?.flags?.vedmak?.damage;
+  if (!dmg?.applied || dmg.reverted || !dmg.undo) return;
+  const actor = actorOfRef(dmg.target);
+  if (!actor) return ui.notifications.warn("Цель урона не найдена.");
+  const u = dmg.undo;
+
+  await serialByActor(actor, async () => {
+    const patch = { "system.hp.value": u.hp, "system.sta.value": u.sta };
+    if ("shield" in actor.system && Number.isFinite(u.shield)) patch["system.shield.value"] = u.shield;
+    if (actor.type === "character" && Number.isFinite(u.adrenalineTemp)) patch["system.adrenaline.tempHp"] = u.adrenalineTemp;
+    if ("deathSaves" in actor.system && Number.isFinite(u.deathPenalty)) patch["system.deathSaves.penalty"] = u.deathPenalty;
+    if (actor.type === "monster" && Number.isFinite(u.monsterArmor)) patch["system.armor"] = u.monsterArmor;
+    await actor.update(patch);
+
+    await undoArmorWear(actor, u.armorDeltas);
+
+    const critsToDel = (u.createdCritIds ?? []).filter(id => actor.items.has(id));
+    if (critsToDel.length) await actor.deleteEmbeddedDocuments("Item", critsToDel);
+
+    const effectsToDel = (u.createdEffectIds ?? []).filter(id => actor.effects.has(id));
+    if (effectsToDel.length) await actor.deleteEmbeddedDocuments("ActiveEffect", effectsToDel);
+
+    if (!u.wasDead && actor.statuses.has("dead")) {
+      await actor.toggleStatusEffect("dead", { active: false });
+      await Promise.all(game.combats.map(c => {
+        const ids = c.combatants.filter(x => x.actor === actor && x.defeated).map(x => ({ _id: x.id, defeated: false }));
+        return ids.length ? c.updateEmbeddedDocuments("Combatant", ids) : null;
+      }));
+    }
+    if (u.wasDisoriented && !actor.statuses.has("disoriented")) {
+      await actor.toggleStatusEffect("disoriented", { active: true });
+    }
+  });
+
+  if (u.attackerUuid && Number.isFinite(u.attackerAdrenaline)) {
+    const atk = resolveActor(u.attackerUuid);
+    if (atk?.type === "character" && (atk.system.adrenaline?.value ?? 0) !== u.attackerAdrenaline) {
+      await atk.update({ "system.adrenaline.value": u.attackerAdrenaline });
+    }
+  }
+
+  const nextReport = foundry.utils.deepClone(dmg.report ?? { lines: [] });
+  nextReport.canHarvest = false;
+  nextReport.deathSave = false;
+  nextReport.adrenalineSurge = null;
+  nextReport.stunSave = null;
+  nextReport.lines = [...(nextReport.lines ?? []), `Откат ведущего: ПЗ → ${u.hp}, Вын → ${u.sta}, броня и эффекты восстановлены.`];
+  const data = { ...dmg, applied: true, reverted: true, report: nextReport };
+  const content = await renderTemplate("systems/vedmak/templates/chat/damage.hbs", data);
+  await message.update({ content, "flags.vedmak.damage.reverted": true, "flags.vedmak.damage.report": nextReport });
+  ui.notifications?.info?.(`Урон по «${actor.name}» откачен.`);
+});
+
+/** Кнопка «Откатить» на применённой карточке урона (ведущий). */
+export async function requestUndoDamage(message) {
+  if (!game.user.isGM) return ui.notifications.warn("Откатить применённый урон может только ведущий.");
+  const dmg = message?.flags?.vedmak?.damage;
+  if (!dmg?.applied) return ui.notifications.info("Урон ещё не применялся.");
+  if (dmg.reverted) return ui.notifications.info("Урон уже откачен.");
+  if (!dmg.undo) return ui.notifications.warn("У этой карточки нет снимка до удара (создана до 4.15.0).");
+  return asGM("undoDamage", { messageId: message.id });
+}
+
+/**
+ * Карточку урона игрок создаёт сам, поэтому ведущий сверяет её цепочку: защита — настоящая карточка, её создал владелец
+ * защитника (или ведущий), в ней те же атакующий и цель и разрешён урон, а по этой защите ещё не применяли другой урон.
+ * Так нельзя ударить того, кто не защищался от этой атаки, и нельзя применить урон дважды разными карточками
+ * (кроме добавочных попаданий разделяющегося боеприпаса).
+ */
+function damageChainValid(message, dmg, attacker, target) {
+  const defMsg = game.messages.get(dmg.defenseMessageId);
+  const def = defMsg?.flags.vedmak?.defense;
+  if (!def?.canDamage) return false;
+  if (actorOfRef(def.defender) !== target || actorOfRef(def.attack?.attacker) !== attacker) return false;
+  if (!(defMsg.author?.isGM || userOwnsAny(defMsg.author?.id, target))) return false;
+  return appliedDamageCount(defMsg, message.id) < allowedHits(def);
+}
+
+/** Сколько попаданий даёт одна защита: разделяющийся боеприпас — до 1 + min(split, превышение). */
+function allowedHits(def) {
+  const split = def.attack?.weapon?.ammo?.split ?? 0;
+  return 1 + (split && !def.fixedLocation ? Math.min(split, Math.max(0, def.margin ?? 0)) : 0);
+}
+
+/** Сколько карточек урона по этой защите уже применено или применяется сейчас (кроме exceptId). */
+function appliedDamageCount(defMsg, exceptId) {
+  let applied = 0;
+  const msgs = game.messages.contents;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    if (m.id === defMsg.id) break;
+    if (m.id !== exceptId && m.flags.vedmak?.damage?.defenseMessageId === defMsg.id && m.flags.vedmak.damage.applied) applied++;
+  }
+  // Карточки в работе у ведущего: флаг applied у них ставится только в конце
+  for (const id of applyingMessages) {
+    if (id === exceptId) continue;
+    const dmg = game.messages.get(id)?.flags.vedmak?.damage;
+    if (dmg?.defenseMessageId === defMsg.id && !dmg.applied) applied++;
+  }
+  return applied;
+}
+
+/** Применён ли уже хоть один урон по этой карточке защиты. */
+export function defenseDamageApplied(defMsg) {
+  return !!defMsg && appliedDamageCount(defMsg, null) > 0;
+}
+
+/**
+ * Урон по защите этой карточки уже применён полностью (с учётом добавочных попаданий) — ещё одна карточка дала бы
+ * второй урон. Карточка без защиты (или защита удалена) — не считается.
+ */
+export function damageQuotaUsed(message) {
+  const dmg = message?.flags?.vedmak?.damage;
+  const defMsg = dmg?.defenseMessageId ? game.messages.get(dmg.defenseMessageId) : null;
+  const def = defMsg?.flags.vedmak?.defense;
+  if (!def) return false;
+  return appliedDamageCount(defMsg, message.id) >= allowedHits(def);
+}
+
+/**
+ * Может ли отправитель менять статус цели. Ведущий и владелец цели — всегда. Остальным — только по карточке защиты
+ * (messageId), которую можно проверить на стороне ведущего:
+ *  • попадание: статус от приёма атаки (сбить с ног и т.п.) просит владелец атакующего, цель — защитник карточки;
+ *  • успешное парирование: «ошеломлён» на атакующем просит владелец защитника, а атакующий — из настоящей карточки атаки.
+ * Карточку защиты создаёт владелец защитника (или ведущий), поэтому подделать её на чужого защитника нельзя.
+ */
+function canSetStatus(userId, actor, status, active, messageId) {
+  if (userOwnsAny(userId, actor)) return true;
+  const card = game.messages.get(messageId);
+  const def = card?.flags.vedmak?.defense;
+  if (def?.kind !== "defense") return false;
+  const defender = actorOfRef(def.defender);
+  if (!defender || !userOwnsAny(card.author?.id, defender)) return false;
+  if (!active) {
+    return !!(def.hit && status && def.attack?.hitRemoveStatuses?.includes(status) && defender === actor
+      && userOwnsAny(userId, actorOfRef(def.attack.attacker)));
+  }
+  if (def.hit) {
+    return !!status && (status === def.attack?.hitStatus || status === def.attack?.hitStatus2) && defender === actor
+      && userOwnsAny(userId, actorOfRef(def.attack.attacker));
+  }
+  const isShrikeBlock = (def.defense === "block" || def.defense === "brawlBlock")
+    && !def.attack?.isRanged && !def.attack?.spell
+    && defender.effects.some(e => e.active && e.flags?.vedmak?.shrike);
+  if ((def.defense !== "parry" && !isShrikeBlock) || status !== "staggered" || !userOwnsAny(userId, defender)) return false;
+  const attack = game.messages.get(def.attackMessageId)?.flags.vedmak?.attack;
+  return attack?.kind === "attack" && actorOfRef(attack.attacker) === actor;
+}
+
+/** Статусы от приёма, которые ведущий накладывает прямо сейчас: «карточка.статус». */
+const applyingHitStatus = new Set();
+
+/** Статус от приёма атаки по карточке защиты: тот же защитник, попадание, статус из атаки. */
+function hitStatusOfCard(card, actor, status) {
+  const def = card?.flags.vedmak?.defense;
+  return !!(def?.kind === "defense" && def.hit && status
+    && (status === def.attack?.hitStatus || status === def.attack?.hitStatus2) && actorOfRef(def.defender) === actor);
+}
+
+registerGMHandler("setStatus", async ({ uuid, status, active, messageId }, userId) => {
+  const actor = resolveActor(uuid);
+  if (!actor || !CONFIG.statusEffects.some(s => s.id === status)) return;
+  if (!canSetStatus(userId, actor, status, !!active, messageId)) {
+    return console.warn(`vedmak | отклонена смена статуса от ${game.users.get(userId)?.name ?? userId}`);
+  }
+  // Статус от приёма — один раз на карточку защиты: автоматика и ручная кнопка не накладывают его дважды
+  // (отметка в самой карточке, её видят все клиенты; снять и наложить снова Мастер может с токена)
+  const card = active && messageId ? game.messages.get(messageId) : null;
+  if (hitStatusOfCard(card, actor, status)) {
+    const key = `${messageId}.${status}`;
+    if (card.flags.vedmak.defense.hitStatusApplied?.[status] || applyingHitStatus.has(key)) return;
+    applyingHitStatus.add(key);
+    try {
+      await actor.toggleStatusEffect(status, { active: true });
+      await card.update({ [`flags.vedmak.defense.hitStatusApplied.${status}`]: true });
+    } finally {
+      applyingHitStatus.delete(key);
+    }
+    return;
+  }
+  await actor.toggleStatusEffect(status, { active: !!active });
+});
+
+/** Статусы от приёма по этой карточке защиты уже наложены (все). */
+export function hitStatusDone(message) {
+  const def = message?.flags?.vedmak?.defense;
+  const list = [def?.attack?.hitStatus, def?.attack?.hitStatus2].filter(Boolean);
+  return !!list.length && list.every(s => def.hitStatusApplied?.[s]);
+}
+
+/** Кнопка «Применить». */
+export async function requestApplyDamage(message) {
+  const dmg = message.flags.vedmak?.damage;
+  if (!dmg) return;
+  if (dmg.applied) return ui.notifications.info("Урон уже применён.");
+  const target = actorOfRef(dmg.target);
+  const attacker = actorOfRef(dmg.attacker);
+  if (!game.user.isGM && !target?.isOwner && !attacker?.isOwner) {
+    return ui.notifications.warn("Применить урон может ведущий, атакующий или владелец цели.");
+  }
+  // По этой защите урон уже применён другой карточкой (автоматика успела раньше): игроку — отказ, ведущему — вопрос
+  let force = false;
+  if (damageQuotaUsed(message)) {
+    const what = `Урон по «${dmg.target.name}» от этой атаки уже применён другой карточкой.`;
+    if (!(await allowRepeat(what, "Применить и эту карточку — второй урон?"))) return;
+    force = true;
+  }
+  return asGM("applyDamage", { messageId: message.id, force });
+}
+
+registerCombatHook("applyDamageToActor", applyDamageToActor);
+registerCombatHook("serialByActor", serialByActor);

@@ -64,7 +64,7 @@ try {
   await wait(1500);
   const unit = game.actors.find(a => a.name === "Прогон: окна — дружина");
   ok(unit?.system.soldiers === 6 && town.system.militia === 24, `«Набрать» из окна: отряд ${unit?.system.soldiers}, Ополчение ${town.system.militia}`);
-  unit?.sheet.close();
+  await unit?.sheet?.close();
 
   // Поход и осада — с листа отряда
   if (unit) {
@@ -97,7 +97,7 @@ try {
   }
   // Заказ мастерской (перетащили предмет на лист постройки): «После…» — склад за штуку × сколько и срок
   {
-    const SC = await import("/systems/vedmak/module/config/settlement.mjs");
+    const SC = game.vedmak.settlement.config;
     const d = SC.buildingItemData("smithy"); Object.assign(d.system, { level: 1, workers: 1 });
     const [smithy] = await game.vedmak.settlement.createBuildings(town, [d]);
     const sword = await Item.create({ name: "Прогон: окна — меч", type: "weapon", folder: folder.id, system: { cost: 100 } });

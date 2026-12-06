@@ -1,0 +1,31 @@
+<div class="vedmak-card turn camp-card">
+  <header class="card-head">
+    <span class="card-glyph"><i class="fa-solid fa-campground"></i></span>
+    <div class="card-ident">
+      <span class="card-name">{{modeLabel}}</span>
+      <span class="card-sub">{{dateLine}} · {{weatherLabel}}</span>
+    </div>
+    {{#if timeLabel}}
+    <div class="card-value">{{{ringHtml}}}<b>{{timeLabel}}</b><span class="cap">срок</span></div>
+    {{/if}}
+  </header>
+  <div class="card-body">
+    {{#if locationLabel}}<p class="camp-card-loc"><i class="fa-solid fa-compass" aria-hidden="true"></i> {{locationLabel}}</p>{{/if}}
+    {{#if careReport}}<p class="note camp-card-note {{#if careReport.success}}ok{{else}}bad{{/if}}">{{careReport.text}}</p>{{/if}}
+    {{#if watchReport}}<p class="note camp-card-note">{{watchReport.text}}</p>{{/if}}
+    <ul class="camp-card-rows">
+      {{#each rows}}
+      <li>
+        <img src="{{img}}" alt="{{name}}" width="24" height="24">
+        <div class="camp-card-who">
+          <b>{{name}}</b>
+          <span>ПЗ {{hpBefore}} → {{hpAfter}}/{{hpMax}} · Вын {{staBefore}} → {{staAfter}}/{{staMax}}</span>
+          {{#if healedWounds.length}}<small class="ok">Зажили: {{#each healedWounds}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}</small>{{/if}}
+          {{#if tickingWounds.length}}<small>Раны: {{#each tickingWounds}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}</small>{{/if}}
+          {{#if notes.length}}<small>{{#each notes}}{{this}}{{#unless @last}} · {{/unless}}{{/each}}</small>{{/if}}
+        </div>
+      </li>
+      {{/each}}
+    </ul>
+  </div>
+</div>

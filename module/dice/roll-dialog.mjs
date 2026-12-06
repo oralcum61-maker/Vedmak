@@ -46,13 +46,13 @@ export async function rollDialog({ title, parts, luckMax = 0, dc = null, optiona
       // Сложность правят в окне — подпись «Нужно больше N» в шапке следует за полем
       const dcInput = editDc ? dialog.element.querySelector('[name="dc"]') : null;
       const note = dialog.element.querySelector(".dlg-note");
-      dcInput?.addEventListener("input", () => { if (note) note.textContent = `Нужно больше ${Number(dcInput.value) || 0}`; });
+      dcInput?.addEventListener("input", () => { if (note) note.textContent = dcInput.value === "" ? "" : `Нужно больше ${Number(dcInput.value) || 0}`; });
     },
     buttons: [{
       action: "roll", label: "Бросить", default: true,
       callback: (event, button) => ({
         ...readCommon(button.form.elements, luckMax),
-        dc: editDc ? (Number(button.form.elements.dc?.value) || 0) : dc,
+        dc: editDc ? (button.form.elements.dc?.value === "" ? null : Number(button.form.elements.dc?.value) || 0) : dc,
         optional: optional.filter((o, i) => button.form.querySelector(`[name="optional.${i}"]`)?.checked)
       })
     }, { action: "cancel", label: "Отмена" }],

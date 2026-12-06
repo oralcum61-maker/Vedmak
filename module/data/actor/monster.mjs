@@ -2,8 +2,9 @@
 
 import { worldSetting } from "../../util.mjs";
 import { int, str, html, source } from "../fields.mjs";
-import { statsSchema, skillsSchema, resourcesSchema, prepareCommonDerived } from "./common.mjs";
+import { statsSchema, skillsSchema, resourcesSchema, prepareCommonDerived, resetModFields } from "./common.mjs";
 import { BOOK_METEORITE_CLASSES, BOOK_SILVER_CLASSES } from "../../config/combat.mjs";
+import { ctEnabled } from "../../config/combat-techniques.mjs";
 
 const { SchemaField, ArrayField, StringField, BooleanField } = foundry.data.fields;
 
@@ -60,6 +61,8 @@ export class MonsterData extends foundry.abstract.TypeDataModel {
       armor: int(0, { min: 0 }),
       vigor: int(0),
       bodyType: str("monster", { choices: ["humanoid", "monster"] }),
+      // Анатомия для таблиц критических ранений хвоста и крыльев (хоумрул Tails & Wings)
+      anatomy: str("auto"),
       size: str("medium"),
       materialWeakness: str("auto"),
       resistances: keys(),
@@ -119,7 +122,42 @@ export class MonsterData extends foundry.abstract.TypeDataModel {
   /** Нет ног — попадание в ноги перебрасывается (духи). */
   get lacksLegs() { return this.noLegs || this.monsterClass === "specter"; }
 
+  prepareBaseData() {
+    resetModFields(this);
+  }
+
+  /** Эффективный пресет анатомии для таблиц критических ранений 2d6 (хоумрул Tails & Wings). */
+  get effectiveAnatomy() {
+    if (this.bodyType === "humanoid") return "fourNoTail";
+    if (this.anatomy && this.anatomy !== "auto") return this.anatomy;
+    const cls = this.monsterClass;
+    if (["humanoid", "ogroid", "specter", "elementa", "vampire"].includes(cls)) return "fourNoTail";
+    const name = String(this.parent?.name ?? "").toLowerCase();
+    const wepText = (this.parent?.itemTypes?.weapon ?? []).map(w => w.name).join(" ").toLowerCase();
+    const abText = (this.abilities ?? []).map(a => `${a.name} ${a.description}`).join(" ").toLowerCase();
+    const text = `${name} ${wepText} ${abText}`;
+    const hasWing = /крыл|пол[её]т|летуч|гарпи|сирен|виверн|куролиск|василиск|вилохвост|ослизг|дракон|грифон|мантикор|феникс|эхидн/.test(text);
+    const hasTail = /хвост|виверн|куролиск|василиск|вилохвост|ослизг|дракон|грифон|мантикор|волк|кошк|пантер|бес|чёрт|черт|кикимор|скорпион|ящер|шаэлмаар|альгул/.test(text);
+    const isSix = /дракон|грифон|мантикор/.test(name) && !/виверн|вилохвост|василиск|куролиск|ослизг/.test(name);
+    if (isSix) return hasTail ? "sixWithTail" : "sixNoTail";
+    if (cls === "draconid") return hasWing ? (hasTail ? "fourWingsWithTail" : "fourWingsNoTail") : (hasTail ? "fourWithTail" : "fourNoTail");
+    if (cls === "hybrid") {
+      if (/гарпи|сирен|эхидн|суккуб/.test(name)) return /суккуб/.test(name) ? "fourNoTail" : "fourWingsNoTail";
+      if (hasWing && hasTail) return /грифон|мантикор/.test(name) ? "sixWithTail" : "fourWingsWithTail";
+      if (hasWing) return "fourWingsNoTail";
+      return hasTail ? "fourWithTail" : "fourNoTail";
+    }
+    if (hasWing && hasTail) return "fourWingsWithTail";
+    if (hasWing) return "fourWingsNoTail";
+    if (hasTail) return "fourWithTail";
+    return "fourNoTail";
+  }
+
   prepareDerivedData() {
+    if (ctEnabled()) {
+      const refSpent = Math.max(0, Number(this.parent?.flags?.vedmak?.ctRefSpent ?? 0));
+      if (refSpent > 0) this.stats.ref.mod -= refSpent;
+    }
     prepareCommonDerived(this, { baseVigor: this.vigor, naturalArmor: this.armor, bodyType: this.bodyType });
     this.luck = { value: 0, max: 0 };
   }

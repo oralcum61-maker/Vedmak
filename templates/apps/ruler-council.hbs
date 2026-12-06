@@ -40,5 +40,23 @@
     {{else}}
     <div class="rs-empty"><span class="rs-sock"><i class="fa-solid fa-chess-rook" aria-hidden="true"></i></span><div class="rs-empty-t"><b>В совете пока нет поселений</b><p>{{#if gm}}{{#if outside}}«Добавить» — выбрать из поселений мира ({{outside}}), или перетащите актёра «Поселение» сюда. {{/if}}«Новое поселение…» — основать и сразу добавить.{{else}}Ведущий ещё не добавил поселения в совет.{{/if}}</p></div></div>
     {{/each}}
+
+    {{#if estates.length}}
+    <div class="vd-cb-box" style="margin-top:10px">
+      <div class="vd-cb-cap">Владения отряда ({{estates.length}})</div>
+      <div class="vd-est-dir" style="margin-top:6px">
+        {{#each estates}}
+        <div class="vd-est-dir-row" data-uuid="{{uuid}}">
+          <img src="{{img}}" alt="">
+          <div class="vd-est-dir-info">
+            <a data-action="openActor"><b>{{name}}</b></a>
+            <small>Ранг {{rank}} · {{tierLabel}} · РБ {{sr}} · ОИ {{renown}} · {{upkeep}} кр./мес.{{#if inDecay}} · УПАДОК{{/if}}</small>
+          </div>
+          <button type="button" class="rs-btn" data-action="openActor">Открыть</button>
+        </div>
+        {{/each}}
+      </div>
+    </div>
+    {{/if}}
   </div>
 </div>

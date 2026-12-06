@@ -13,6 +13,7 @@ import {
 import { syncAll } from "../calendar/scene-sync.mjs";
 import { skySvg, moonSvg, dialSvg } from "../calendar/glyphs.mjs";
 import { bindTimeWheel } from "../calendar/time-wheel.mjs";
+import { openPartyCamp } from "../combat/camp.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const fmtHour = h => {
@@ -41,7 +42,7 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
     id: "vedmak-calendar",
     classes: ["vedmak", "vedmak-dialog", "cal-app"],
     window: { title: "Календарь", icon: "fa-solid fa-calendar-days", resizable: true },
-    position: { width: 1140, height: 740 },
+    position: { width: 1140, height: 770 },
     actions: {
       step: CalendarApp.#onStep,
       to: CalendarApp.#onTo,
@@ -62,7 +63,8 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
       saveHoliday: CalendarApp.#onSaveHoliday,
       cancelHoliday: CalendarApp.#onCancelHoliday,
       deleteHoliday: CalendarApp.#onDeleteHoliday,
-      toggleFestival: CalendarApp.#onToggleFestival
+      toggleFestival: CalendarApp.#onToggleFestival,
+      camp: CalendarApp.#onCamp
     }
   };
 
@@ -168,6 +170,7 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static #onTo(event, target) { if (game.user.isGM) advanceTo(target.dataset.to); }
   static #onFlow() { if (game.user.isGM) setFlow({ on: !flowState().on }); }
   static #onSpeed(event, target) { if (game.user.isGM) setFlow({ speed: Number(target.dataset.speed) || 60 }); }
+  static #onCamp() { if (game.user.isGM) openPartyCamp(); }
 
   static async #onSetTime() {
     if (!game.user.isGM) return;
@@ -227,12 +230,14 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /* ------------------------------ Праздники ------------------------------ */
 
   static #onAddHoliday() {
+    if (!game.user.isGM) return;
     const d = dateOf(), p = this.page ?? { year: d.year, month: d.month };
     this.editing = { id: "", name: "", month: p.month, day: p.month === d.month ? d.day : 1, text: "", year: null };
     this.render({ parts: ["side"] });
   }
 
   static #onEditHoliday(event, target) {
+    if (!game.user.isGM) return;
     const year = (this.page ?? dateOf()).year;
     const h = holidaysOfYear(year).find(x => x.id === target.dataset.id && x.custom);
     if (h) { this.editing = { ...h }; this.render({ parts: ["side"] }); }
@@ -252,6 +257,7 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static #onCancelHoliday() { this.editing = null; this.render({ parts: ["side"] }); }
 
   static async #onDeleteHoliday(event, target) {
+    if (!game.user.isGM) return;
     const year = (this.page ?? dateOf()).year;
     const h = holidaysOfYear(year).find(x => x.id === target.dataset.id);
     const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "Удалить праздник" },

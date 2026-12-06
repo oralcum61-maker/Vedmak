@@ -46,13 +46,13 @@
       </div>
     </div>
     <div class="subs-strip">
-      <span class="cap">Субстанции в запасе</span>
+      <span class="cap">Субстанции в запасе · щелчок — отбор компонентов</span>
       <div class="subs">
         {{#each craft.substances as |s|}}
-        <span class="sub{{#if s.zero}} zero{{/if}}" style="--sub: {{s.color}}" data-tooltip="{{s.label}}: {{s.count}}">
+        <button type="button" class="sub sub-filter{{#if s.zero}} zero{{/if}}" style="--sub: {{s.color}}" data-substance="{{s.key}}" aria-pressed="false" data-tooltip="{{s.label}}: {{s.count}} в запасе — щелчок оставит только ингредиенты с ней">
           <span class="subwell"><img src="{{s.img}}" alt="{{s.label}}"></span>
           <b>{{s.count}}</b><span class="sub-name">{{s.label}}</span>
-        </span>
+        </button>
         {{/each}}
       </div>
     </div>
@@ -94,7 +94,8 @@
     {{#each craft.alchemy as |group|}}
     <div class="vd-panel">
       <div class="group-head"><span class="bronze-tag">{{group.label}}</span><span class="rule"></span>
-        {{#if @first}}<a class="add" data-action="itemCreate" data-type="alchemical" data-tooltip="Добавить алхимический предмет">+ Добавить</a>{{/if}}</div>
+        {{#if @first}}{{#if @root.craft.peEnabled}}<a class="add" data-action="drawBlood" data-tooltip="Забор крови (Хирургические инструменты, Первая помощь СЛ 10 + мин. ПБ цели, 5 урона → +1 «Кровь»)"><i class="fa-solid fa-droplet"></i> Забор крови</a>{{/if}}
+        <a class="add" data-action="itemCreate" data-type="alchemical" data-tooltip="Добавить алхимический предмет">+ Добавить</a>{{/if}}</div>
       <div class="alchemy-grid">
         {{#each group.items as |it|}}
         <div class="alch-card" data-item-id="{{it.id}}">
@@ -109,6 +110,7 @@
             <div class="alch-meta">
               {{#if it.toxicity}}<span class="tox" data-tooltip="Токсичность"><svg viewBox="0 0 20 22"><path d="M10 2C13.4 6.6 16 9.8 16 13.2a6 6 0 0 1-12 0C4 9.8 6.6 6.6 10 2Z"/></svg>{{it.toxicity}}%</span>{{/if}}
               {{#if it.duration}}<span class="dur" data-tooltip="Длительность"><svg viewBox="0 0 20 22"><path d="M4 2h12M4 20h12M5.5 2c0 5 4.5 6 4.5 9s-4.5 4-4.5 9M14.5 2c0 5-4.5 6-4.5 9s4.5 4 4.5 9"/></svg>{{it.duration}}</span>{{/if}}
+              {{#if it.transmutationNote}}<span class="alch-transm" data-tooltip="Трансмутация (Тел + Трансмутация СЛ 18): {{it.transmutationNote}}"><i class="fa-solid fa-flask"></i> Трансм. СЛ 18</span>{{/if}}
               <span class="alch-acts">
                 {{#if it.actionLabel}}{{#unless it.applied}}<button type="button" class="go-btn {{it.goCls}}" data-action="useAlchemical">{{it.actionLabel}}</button>{{/unless}}{{/if}}
                 <a class="mini" data-action="itemPost" data-tooltip="В чат"><i class="fa-solid fa-comment"></i></a>
@@ -121,7 +123,7 @@
       </div>
     </div>
     {{else}}
-    <div class="vd-panel"><div class="group-head"><span class="bronze-tag">Алхимия</span><span class="rule"></span><a class="add" data-action="itemCreate" data-type="alchemical">+ Добавить</a></div>
+    <div class="vd-panel"><div class="group-head"><span class="bronze-tag">Алхимия</span><span class="rule"></span>{{#if craft.peEnabled}}<a class="add" data-action="drawBlood" data-tooltip="Забор крови (Хирургические инструменты, Первая помощь СЛ 10 + мин. ПБ цели, 5 урона → +1 «Кровь»)"><i class="fa-solid fa-droplet"></i> Забор крови</a>{{/if}}<a class="add" data-action="itemCreate" data-type="alchemical">+ Добавить</a></div>
       <p class="hint">Нет алхимических предметов. Их можно взять из компендиума «Алхимия» или изготовить по формуле.</p></div>
     {{/each}}
   </div>
@@ -129,8 +131,16 @@
   {{!-- ========================= Чертежи и формулы ========================= --}}
   <div class="tab pane recipes-pane {{craftTabs.recipes.cssClass}}" data-group="craft" data-tab="recipes">
     {{#if craft.loaded.recipes}}
+    {{#if craft.recipes.length}}
+    <div class="recipes-toolbar">
+      <button type="button" class="recipe-ready-filter{{#if craft.readyOnly}} on{{/if}}" aria-pressed="{{#if craft.readyOnly}}true{{else}}false{{/if}}"
+              data-tooltip="Показать только рецепты, для которых хватает всех материалов и инструментов">
+        <i class="fa-solid fa-check"></i> Только готовые <b>{{craft.readyCount}}</b><span class="of">/ {{craft.counts.recipes}}</span>
+      </button>
+    </div>
+    {{/if}}
     {{#each craft.recipes as |group|}}
-    <div class="vd-panel">
+    <div class="vd-panel recipe-group">
       <div class="group-head"><span class="bronze-tag">{{group.label}}</span><span class="rule"></span><span class="dim">{{group.note}}</span>
         {{#if @first}}<a class="add" data-action="itemCreate" data-type="recipe" data-tooltip="Добавить рецепт">+ Добавить</a>{{/if}}</div>
       {{#each group.items as |r|}}
@@ -162,7 +172,7 @@
             {{/each}}
           </div>
           <div class="recipe-foot">
-            <span class="state{{#if r.ready}} ok{{/if}}">{{r.state}}{{#if r.surcharge}} · докупить недостающее — {{r.surcharge}} кр.{{/if}}</span>
+            <span class="state{{#if r.ready}} ok{{/if}}">{{r.state}}{{#if r.missingCost}} · докупить {{#if r.missingCostApprox}}≈ {{/if}}{{r.missingCost}} кр.{{/if}}</span>
             <span class="grow"></span>
             <a class="mini" data-action="itemDelete" data-tooltip="Удалить"><i class="fa-solid fa-trash"></i></a>
             <button type="button" class="go-btn {{#if r.ready}}blood{{else}}steel{{/if}}" data-action="craftRecipe" data-tooltip="Изготовить (Shift — без окна)">Изготовить</button>
@@ -175,26 +185,19 @@
     <div class="vd-panel"><div class="group-head"><span class="bronze-tag">Чертежи и формулы</span><span class="rule"></span><a class="add" data-action="itemCreate" data-type="recipe">+ Добавить</a></div>
       <p class="hint">Нет чертежей и формул. Компендиум «Чертежи и формулы» — перетащите нужный рецепт на лист.</p></div>
     {{/each}}
+    <p class="hint recipes-filter-empty" hidden>Сейчас ни один рецепт не готов — не хватает материалов или нужного инструмента.</p>
     {{/if}}
   </div>
 
   {{!-- ============================== Компоненты ============================== --}}
   <div class="tab pane components-pane {{craftTabs.components.cssClass}}" data-group="craft" data-tab="components" data-filter="">
     {{#if craft.loaded.components}}
-    <div class="sub-filters">
-      <span class="cap">Отбор по субстанции</span>
-      <div class="subs">
-        {{#each craft.substances as |s|}}
-        <button type="button" class="sub-filter{{#if s.zero}} zero{{/if}}" style="--sub: {{s.color}}" data-substance="{{s.key}}" aria-pressed="false" data-tooltip="{{s.label}}: {{s.count}} в запасе — щелчок оставит только ингредиенты с ней">
-          <span class="subwell"><img src="{{s.img}}" alt=""></span><b>{{s.count}}</b><span class="sub-name">{{s.label}}</span>
-        </button>
-        {{/each}}
-      </div>
-    </div>
     {{#each craft.components as |group|}}
     <div class="vd-panel comp-group{{#if group.alchemy}} alchemy{{/if}}">
       <div class="group-head"><span class="bronze-tag">{{group.label}}</span><span class="rule"></span>
-        {{#if @first}}<a class="add" data-action="mapForage" data-tooltip="Собирательство по биому отряда на карте Континента">Искать травы</a>
+        {{#if @first}}{{#if @root.craft.peEnabled}}<a class="add" data-action="drawBlood" data-tooltip="Забор крови (Хирургические инструменты, Первая помощь СЛ 10 + мин. ПБ цели, 5 урона → +1 «Кровь»)"><i class="fa-solid fa-droplet"></i> Забор крови</a>{{/if}}
+        {{#if @root.craft.hpEnabled}}<a class="add" data-action="openHunting" data-tooltip="Путь охотника: выслеживание, охота, рыбалка и разделка добычи"><i class="fa-solid fa-compass"></i> Охота и рыбалка</a>{{/if}}
+        <a class="add" data-action="mapForage" data-tooltip="Собирательство по биому отряда на карте Континента">Искать травы</a>
         <a class="add" data-action="itemCreate" data-type="component" data-tooltip="Добавить компонент">+ Добавить</a>{{/if}}</div>
       <div class="gear-grid">
         {{#each group.items as |it|}}
@@ -215,7 +218,7 @@
       </div>
     </div>
     {{else}}
-    <div class="vd-panel"><div class="group-head"><span class="bronze-tag">Компоненты</span><span class="rule"></span><a class="add" data-action="itemCreate" data-type="component">+ Добавить</a></div>
+    <div class="vd-panel"><div class="group-head"><span class="bronze-tag">Компоненты</span><span class="rule"></span>{{#if @root.craft.peEnabled}}<a class="add" data-action="drawBlood" data-tooltip="Забор крови (Хирургические инструменты, Первая помощь СЛ 10 + мин. ПБ цели, 5 урона → +1 «Кровь»)"><i class="fa-solid fa-droplet"></i> Забор крови</a>{{/if}}{{#if @root.craft.hpEnabled}}<a class="add" data-action="openHunting" data-tooltip="Путь охотника: выслеживание, охота, рыбалка и разделка добычи"><i class="fa-solid fa-compass"></i> Охота и рыбалка</a>{{/if}}<a class="add" data-action="itemCreate" data-type="component">+ Добавить</a></div>
       <p class="hint">Компонентов нет.</p></div>
     {{/each}}
     <p class="hint filter-empty" hidden>Ингредиентов с этой субстанцией нет — их можно собрать или купить у травника.</p>

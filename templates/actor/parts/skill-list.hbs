@@ -26,7 +26,7 @@
       <input class="lvl" type="number" name="system.skills.{{skill.key}}.value" value="{{skill.value}}" min="0"
              data-tooltip="Вложено в навык" aria-label="Вложено в навык: {{skill.label}}">
       <a class="base rollable" data-action="rollSkill" data-skill="{{skill.key}}"
-         data-tooltip="Основа: параметр + навык{{#if skill.mod}} (мод. {{skill.mod}}){{/if}}">{{skill.base}}</a>
+         data-tooltip="Основа: параметр + навык{{#if skill.mod}} (мод. {{skill.mod}}){{/if}}{{#if skill.scentPenalty}} · Запах крови: {{skill.scentPenalty}}{{/if}}">{{skill.base}}</a>
       {{#if @root.advanceMode}}{{#with skill.offer}}
       <a class="improve{{#if error}} disabled{{/if}}" data-action="improveSkill" data-skill="{{../key}}"
          data-tooltip="{{#if error}}{{error}}{{else}}Повысить до {{to}} за {{cost}} О.У{{/if}}">+{{#unless error}} <small>{{cost}}</small>{{/unless}}</a>

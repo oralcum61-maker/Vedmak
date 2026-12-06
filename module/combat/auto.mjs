@@ -54,23 +54,27 @@ async function onDefense(message, def) {
     for (const status of [def.attack.hitStatus, def.attack.hitStatus2].filter(Boolean)) {
       await asGM("setStatus", { uuid: def.defender.tokenUuid ?? def.defender.actorUuid, status, active: true, messageId: message.id });
     }
+    for (const status of def.attack.hitRemoveStatuses ?? []) {
+      await asGM("setStatus", { uuid: def.defender.tokenUuid ?? def.defender.actorUuid, status, active: false, messageId: message.id });
+    }
   }
 }
 
-/** Словесная дуэль: цели ведущего отвечают сами — Игнорировать или Сменой темы, что выше. */
+/** Словесная дуэль: цели ведущего отвечают сами — Игнорировать или Сменой темы (или защита по Переработке). */
 async function onVerbalAttack(message, atk) {
   if (!setting("autoDefense") || !game.users.activeGM?.isSelf) return;
+  if (atk.allySupport) return;
   const messageMode = proxyMessageMode(actorOf(atk.attacker), atk.messageMode);
   for (const target of atk.targets ?? []) {
     const actor = actorOf(target);
     if (!actor || actor.hasPlayerOwner) continue;
-    await verbalDefend(message, target, bestVerbalDefense(actor), { skipDialog: true, messageMode });
+    await verbalDefend(message, target, bestVerbalDefense(actor, atk), { skipDialog: true, messageMode });
   }
 }
 
-/** Исход обмена в дуэли: ведущий снимает Решительность сразу. */
+/** Исход обмена в дуэли: ведущий применяет Решительность / эффекты сразу. */
 async function onVerbalOutcome(message, v) {
-  if (!v.loss || v.applied || !setting("autoApply") || !game.users.activeGM?.isSelf) return;
+  if ((!v.loss && !v.heal && !v.toolEffect) || v.applied || !setting("autoApply") || !game.users.activeGM?.isSelf) return;
   await asGM("verbalApply", { messageId: message.id });
 }
 

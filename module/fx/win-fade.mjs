@@ -41,12 +41,25 @@ let installed = false;
 export function registerWinFade() {
   if (installed) return;
   installed = true;
-  Hooks.on("renderApplicationV2", app => layerWindow(app?.element));
+  Hooks.on("renderApplicationV2", app => {
+    if (app) {
+      app._vdFadeGen = (app._vdFadeGen || 0) + 1;
+      // Если окно заново открыли во время затухания, возвращаем видимость
+      if (app._vdFading && app.element) {
+        for (const a of app.element.getAnimations?.() ?? []) a.cancel();
+        app.element.style.opacity = "";
+      }
+    }
+    layerWindow(app?.element);
+  });
   const AppV2 = foundry.applications?.api?.ApplicationV2;
   if (!AppV2?.prototype?.close || AppV2.prototype.close._vdFadeWrapped) return;
   const origClose = AppV2.prototype.close;
   async function vedmakFadeClose(options = {}) {
+    const gen = this._vdFadeGen || 0;
     if (isFadeWindow(this.element)) options = await fadeOut(this, options);
+    // Окно переоткрыли, пока шло затухание — не закрываем новое окно!
+    if ((this._vdFadeGen || 0) !== gen) return this;
     return origClose.call(this, options);
   }
   vedmakFadeClose._vdFadeWrapped = true;

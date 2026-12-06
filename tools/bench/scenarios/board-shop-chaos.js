@@ -13,11 +13,15 @@ const { computeDamage } = await import("/systems/vedmak/module/combat/damage.mjs
 // Сохраняем настройки мира, чтобы после теста вернуть их чистыми
 const prevContracts = foundry.utils.deepClone(game.settings.get("vedmak", "contracts"));
 const prevFactions = foundry.utils.deepClone(game.settings.get("vedmak", "factions"));
+const prevDiplomat = game.settings.get("vedmak", "diplomatsLedger");
+const prevWanted = game.settings.get("vedmak", "wantedHeat");
 const prevWorldTime = game.time.worldTime;
 
 try {
   /* ---------------- 1. Блок #4: Доска заказов и фракции ---------------- */
   stepName("Блок #4: Доска заказов и репутация фракций");
+  await game.settings.set("vedmak", "diplomatsLedger", false);
+  await game.settings.set("vedmak", "wantedHeat", false);
   await game.settings.set("vedmak", "contracts", { list: [] });
   await game.settings.set("vedmak", "factions", { seeded: false, list: [] });
 
@@ -345,6 +349,8 @@ try {
   // Восстанавливаем настройки мира и время
   const dt = prevWorldTime - game.time.worldTime;
   if (dt) await game.time.advance(dt);
+  await game.settings.set("vedmak", "diplomatsLedger", prevDiplomat);
+  await game.settings.set("vedmak", "wantedHeat", prevWanted);
   await game.settings.set("vedmak", "contracts", prevContracts);
   await game.settings.set("vedmak", "factions", prevFactions);
 }

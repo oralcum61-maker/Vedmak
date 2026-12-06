@@ -40,6 +40,8 @@ function show(kind, jb, own) {
 
 /* ---------------------------------------------------------------- Атака */
 
+const GRAPPLE_ATTACKS = new Set(["grapple", "pin", "choke", "throw"]);
+
 function onAttack(f) {
   const a = f.attack;
   const attacker = tokenOf(a.attacker);
@@ -58,6 +60,10 @@ function onAttack(f) {
       : playSteps(steps, { from: attacker });
   }
   const w = a.weapon ?? {};
+  if (GRAPPLE_ATTACKS.has(a.attackType)) {
+    playSound("grapple");
+    return;
+  }
   if (w.category === "natural") {
     playSound(naturalSound(w.name));
     return;
@@ -77,14 +83,17 @@ function onAttack(f) {
   playSound(a.attackType === "strong" || a.attackType === "charge" ? "swing-heavy" : "swing");
 }
 
-/** Звук естественной атаки чудовища по её названию: пламя, плевок, бросок камня, рёв или замах. */
+/** Звук естественной атаки чудовища по её названию: укус, когти, рёв, пламя, крылья или тяжёлый удар. */
 function naturalSound(name = "") {
   const n = String(name).toLowerCase();
   if (/дыхани|огн|плам|угл|пепл/.test(n)) return "igni";
   if (/кислот|яд|рвот|плевок|паутин/.test(n)) return "spell";
-  if (/вопль|вой|звуков|психическ/.test(n)) return "axii";
+  if (/вопль|вой|рёв|рев|рык|крик|визг/.test(n)) return "monster-roar";
+  if (/звуков|психическ/.test(n)) return "axii";
   if (/крыл/.test(n)) return "aard";
-  if (/камн|валун|топот|землетряс|в землю|землекруш|таран|разбег/.test(n)) return "swing-heavy";
+  if (/укус|клык|челюст|паст|зуб/.test(n)) return "monster-bite";
+  if (/когт|лап|царап/.test(n)) return "monster-claw";
+  if (/камн|валун|топот|землетряс|в землю|землекруш|таран|разбег|хвост|щупал/.test(n)) return "swing-heavy";
   return "swing";
 }
 
@@ -187,15 +196,21 @@ function onCast(f) {
   const length = zone ? (zone.radius ?? 4 * s) / s : 4;
   const width = zone?.type === "cone" ? Math.toRadians(zone.angle ?? 53) : 0.9;
   const sign = signOf(a.label);
+  const spellKind = a.spell?.kind;
   const element = a.spell?.element;
   const color = ELEMENT_COLORS[element] ?? ELEMENT_COLORS.mixed;
   const toward = target ?? (origin ? { x: origin.x + Math.cos(dir) * length * s, y: origin.y + Math.sin(dir) * length * s } : null);
+  const castSound = sign
+    ?? (spellKind === "hex" ? "hex" : spellKind === "ritual" ? "ritual"
+      : element === "fire" ? "igni" : element === "air" ? "aard" : "spell");
 
   // Своя анимация JB2A под это заклинание (spell-fx.mjs), если модули стоят; иначе — свои эффекты ниже
   const recipe = sceneOn() ? spellFxFor(a.label) : null;
   if (recipe && playSpellFx(recipe, { caster, targets, zone, origin, dir, length })) {
-    const fallback = sign ?? (element === "fire" ? "igni" : element === "air" ? "aard" : "spell");
-    playSound(recipe.sound ?? fallback, { volume: recipe.sound ? 1 : 0.8 });
+    const resolved = spellKind === "hex" ? "hex"
+      : spellKind === "ritual" ? "ritual"
+        : (recipe.sound ?? castSound);
+    playSound(resolved);
     return;
   }
 
@@ -223,7 +238,7 @@ function onCast(f) {
       return;
     }
   }
-  playSound(element === "fire" ? "igni" : element === "air" ? "aard" : "spell", { volume: 0.8 });
+  playSound(castSound);
   if (zone?.type === "cone") {
     if (element === "fire") show("igni", { at: caster ?? origin, to: toward }, () => S.igni(origin, dir, length, width));
     else show("aard", { at: caster ?? origin, to: toward }, () => S.aard(origin, dir, length, width));
@@ -253,7 +268,7 @@ function onAlchemy(al) {
   switch (fx.kind) {
     case "drink":
     case "apply": {
-      playSound(fx.kind === "drink" ? "drink" : "oil", { volume: fx.kind === "drink" ? 1 : 0.6 });
+      playSound(fx.kind === "drink" ? "drink" : "oil");
       const color = POTION_COLORS[fx.color] ?? (fx.kind === "apply" ? 0xe8c97a : 0x8fd27a);
       show("drink", { at: token, scaleToObject: 1.4 }, () => S.drink(at, color));
       return;
@@ -320,6 +335,10 @@ function onPreUpdateActor(actor, changes, options) {
   if (beast !== undefined) options.vedmakBeastBefore = actor.system.beast?.value;
   const focusLost = foundry.utils.getProperty(changes, "system.focus.lost");
   if (focusLost !== undefined) options.vedmakFocusLostBefore = actor.system.focus?.lost;
+  const adren = foundry.utils.getProperty(changes, "system.adrenaline.value");
+  if (adren !== undefined) options.vedmakAdrenBefore = actor.system.adrenaline?.value;
+  const adrenTemp = foundry.utils.getProperty(changes, "system.adrenaline.tempHp");
+  if (adrenTemp !== undefined) options.vedmakAdrenTempBefore = actor.system.adrenaline?.tempHp;
 }
 
 function onUpdateActor(actor, changes, options, userId) {
@@ -361,6 +380,18 @@ function onUpdateActor(actor, changes, options, userId) {
   if (beast !== undefined && actor.isOwner && typeof options.vedmakBeastBefore === "number" && beast > options.vedmakBeastBefore) {
     playSound("fury");
   }
+  const adren = foundry.utils.getProperty(changes, "system.adrenaline.value");
+  if (adren !== undefined && typeof options.vedmakAdrenBefore === "number" && adren > options.vedmakAdrenBefore) {
+    const gain = adren - options.vedmakAdrenBefore;
+    const token = tokenOfActor(actor);
+    if (actor.isOwner || token) playSound("will");
+    if (token && sceneOn()) S.floatText(S.pointOf(token), `+${gain} Адреналин`, 0xf2965c);
+  }
+  const adrenTemp = foundry.utils.getProperty(changes, "system.adrenaline.tempHp");
+  if (adrenTemp !== undefined && typeof options.vedmakAdrenTempBefore === "number" && adrenTemp > options.vedmakAdrenTempBefore) {
+    const token = tokenOfActor(actor);
+    if (token && sceneOn()) S.floatText(S.pointOf(token), `+${adrenTemp - options.vedmakAdrenTempBefore} врем. ПЗ`, 0xf0c76e);
+  }
 }
 
 // «При смерти» приходит пачкой эффектов (состояние и его спутники) — один раз на персонажа за 3 с
@@ -393,6 +424,14 @@ function onUpdateCombat(combat, changes) {
   const c = combat.combatant;
   // Колокол «твой ход» — игроку, чей персонаж ходит (ведущему он звенел бы на каждом ходу чудовищ)
   if (c?.actor?.isOwner && !game.user.isGM) playSound("ui-turn");
+}
+
+function onUpdateItem(item, changes, _options, userId) {
+  if (!fxReady || userId !== game.user.id) return;
+  if (item.parent?.documentName !== "Actor") return;
+  if (foundry.utils.getProperty(changes, "system.equipped") !== true) return;
+  if (item.type === "weapon") playSound("equip-weapon");
+  else if (item.type === "armor") playSound("equip-armor");
 }
 
 /* ---------------------------------------------------------------- Интерфейс */
@@ -471,6 +510,7 @@ export function registerFx() {
   Hooks.on("updateActor", onUpdateActor);
   Hooks.on("createActiveEffect", onCreateEffect);
   Hooks.on("updateCombat", onUpdateCombat);
+  Hooks.on("updateItem", onUpdateItem);
   Hooks.on("renderChatMessageHTML", onRenderMessage);
   // Видео боя JB2A подгружаются к первому бою, а не при входе в мир (10.10): в сессии без боя они не нужны, а при входе
   // мешали загрузке сцены. База JB2A в Sequencer появляется к его собственному событию готовности

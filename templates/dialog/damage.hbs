@@ -57,11 +57,42 @@
         </div>
       </div>
       {{#if adrenalineMax}}
-      <label class="num"><span class="cap">кости адреналина (есть {{adrenalineMax}}, −10 Вын за кость)</span>
-        <input type="number" name="adrenaline" value="0" min="0" max="{{adrenalineMax}}">
-      </label>
-      {{/if}}
+      <div class="dlg-group adren-dlg-box">
+        <span class="dlg-label"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> АДРЕНАЛИН (+1d6){{#if adrenalineDeclared}} · заявлено {{adrenalineDeclared}}d6{{/if}}</span>
+        <div class="mod-fields">
+          <div class="mod-field">
+            <div class="stepper">
+              <button type="button" class="step" data-step="-1" data-field="adrenaline" aria-label="Меньше"><i class="fa-solid fa-minus"></i></button>
+              <input type="number" name="adrenaline" value="0" min="0" max="{{adrenalineMax}}" step="1" aria-label="Кости адреналина">
+              <button type="button" class="step" data-step="1" data-field="adrenaline" aria-label="Больше"><i class="fa-solid fa-plus"></i></button>
+            </div>
+            <span class="cap" data-adren-cost>есть {{adrenalineMax}}, −10 Вын/кость</span>
+          </div>
+        </div>
+      </div>
+      {{else}}{{#if adrenalineDeclared}}
+      <div class="dlg-group adren-dlg-box">
+        <span class="dlg-label"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> АДРЕНАЛИН ЗАЯВЛЕН В АТАКЕ</span>
+        <span class="cap">+{{adrenalineDeclared}}d6 уже добавлено к броску урона</span>
+      </div>
+      {{/if}}{{/if}}
     </div>
+
+    {{#if nlCritChoice}}
+    <div class="dlg-group">
+      <span class="dlg-label">НЕСМЕРТЕЛЬНОЕ КРИТИЧЕСКОЕ РАНЕНИЕ</span>
+      <div class="opt-row">
+        <label class="chip">
+          <input type="radio" name="nonLethalCritMode" value="knockout" checked>
+          <span>Вырубить (без раны, <b>+{{nlExtra}} Вын</b>)</span>
+        </label>
+        <label class="chip">
+          <input type="radio" name="nonLethalCritMode" value="trauma">
+          <span>Травма (рана + <b>смерт. бонус крита</b>)</span>
+        </label>
+      </div>
+    </div>
+    {{/if}}
 
     {{> "systems/vedmak/templates/dialog/parts/visibility.hbs"}}
   </div>

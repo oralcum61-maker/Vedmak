@@ -1,0 +1,84 @@
+<section class="vd-med">
+  <header class="vd-med-head">
+    <div>
+      <h2><i class="fa-solid fa-virus"></i> Журнал медика{{#if actor}}: {{actor.name}}{{/if}}</h2>
+      {{#if hasInfirmary}}<small class="vd-ok-pill">Хирургическая медика активна: +2 к Целительным рукам</small>{{/if}}
+    </div>
+  </header>
+
+  <nav class="vd-med-tabs">
+    <button type="button" class="vd-cb-tab{{#if isActiveTab}} active{{/if}}" data-action="switchTab" data-tab="active">
+      Активные недуги <span class="vd-cb-cnt">{{active.length}}</span>
+    </button>
+    <button type="button" class="vd-cb-tab{{#if isCatalogTab}} active{{/if}}" data-action="switchTab" data-tab="catalog">
+      Справочник / Заразить <span class="vd-cb-cnt">21</span>
+    </button>
+  </nav>
+
+  <div class="vd-med-body">
+    {{#if isActiveTab}}
+      {{#each active}}
+      <article class="vd-med-card" data-effect-id="{{effectId}}">
+        <div class="vd-med-card-top">
+          <b>{{displayName}}{{#unless diagnosed}} <em>(не диагностировано)</em>{{/unless}}</b>
+          <span class="vd-med-cat">{{categoryLabel}} · лечение {{progress}}</span>
+        </div>
+        <div class="vd-med-meta">
+          <div><b>Симптомы:</b> {{def.symptoms}}</div>
+          {{#unless hiddenFromPlayer}}
+          <div><b>Течение:</b> {{def.tickText}}</div>
+          <div><b>Лечение:</b> {{def.cureText}}</div>
+          {{/unless}}
+        </div>
+        <div class="vd-med-acts">
+          {{#unless diagnosed}}
+          <button type="button" class="go-btn blood" data-action="diagnose"><i class="fa-solid fa-stethoscope"></i> Поставить диагноз (СЛ 14)</button>
+          {{/unless}}
+          {{#if ../gm}}
+            {{#unless diagnosed}}<button type="button" class="go-btn steel" data-action="reveal"><i class="fa-solid fa-eye"></i> Раскрыть диагноз</button>{{/unless}}
+            <button type="button" class="go-btn steel" data-action="tick"><i class="fa-solid fa-clock"></i> Применить тик</button>
+          {{/if}}
+          {{#unless hiddenFromPlayer}}
+          <button type="button" class="go-btn blood" data-action="treat"><i class="fa-solid fa-kit-medical"></i> Лечить (СЛ {{def.cureDc}})</button>
+          {{/unless}}
+          {{#if ../gm}}
+          <button type="button" class="go-btn steel" data-action="remove"><i class="fa-solid fa-trash"></i> Снять</button>
+          {{/if}}
+        </div>
+      </article>
+      {{else}}
+      <p class="hint">{{#if actor}}У «{{actor.name}}» нет активных болезней и проклятий.{{else}}Выберите персонажа для просмотра недугов.{{/if}}</p>
+      {{/each}}
+    {{/if}}
+
+    {{#if isCatalogTab}}
+      <div class="vd-med-filter">
+        <input type="text" name="medSearch" value="{{search}}" placeholder="Поиск по названию, симптомам или лечению…" style="flex:1">
+        <select name="medCategory">
+          <option value="">Все категории (21)</option>
+          {{#each categories}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+        </select>
+      </div>
+      {{#each catalog}}
+      <article class="vd-med-card" data-disease-key="{{key}}">
+        <div class="vd-med-card-top">
+          <b>{{name}}</b>
+          <span class="vd-med-cat">{{categoryLabel}} · {{vectorLabel}}</span>
+        </div>
+        <div class="vd-med-meta">
+          <div><b>Сопротивление:</b> {{resistLabel}} · <b>Лечение:</b> {{cureLabel}}{{#if (gt cureTarget 1)}} ({{cureTarget}} усп.{{#if cureConsecutive}} подряд{{/if}}){{/if}}</div>
+          <div><b>Симптомы:</b> {{symptoms}}</div>
+          <div><b>Механика:</b> {{tickText}}</div>
+          <div><b>Схема лечения:</b> {{cureText}}</div>
+        </div>
+        {{#if ../gm}}{{#if ../actor}}
+        <div class="vd-med-acts">
+          <button type="button" class="go-btn blood" data-action="infectSave"><i class="fa-solid fa-dice-d20"></i> Проверка заражения ({{resistLabel}})</button>
+          <button type="button" class="go-btn steel" data-action="infectDirect"><i class="fa-solid fa-syringe"></i> Наложить без броска</button>
+        </div>
+        {{/if}}{{/if}}
+      </article>
+      {{/each}}
+    {{/if}}
+  </div>
+</section>

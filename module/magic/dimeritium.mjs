@@ -7,6 +7,7 @@ import { DIMERITIUM_DC, DIMERITIUM_TOUCH } from "../config/magic.mjs";
 import { STATS } from "../config/stats.mjs";
 import { postCard } from "../util.mjs";
 import { performCheck } from "../dice/check.mjs";
+import { statusRollMods } from "../combat/statuses.mjs";
 import { abilityLevel } from "../crafting/craft.mjs";
 import { hasGiftKey } from "../config/tome-of-chaos.mjs";
 
@@ -35,7 +36,8 @@ export async function touchDimeritium(actor) {
   if (resistLevel) {
     const parts = [
       { label: STATS.will.label, value: actor.system.stats.will.effective, always: true },
-      { label: RESIST.name, value: resistLevel, always: true }
+      { label: RESIST.name, value: resistLevel, always: true },
+      ...statusRollMods(actor, "skill")
     ];
     const check = await performCheck({ actor, title: RESIST.name, subtitle: "Касание двимерита", parts, dc: RESIST.dc });
     if (check?.success) {

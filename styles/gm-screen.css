@@ -6,21 +6,49 @@
   grid-template-rows: auto minmax(0, 1fr); padding: 0; gap: 0; overflow: hidden;
   background-color: var(--vd-bg, #17181b); background-image: radial-gradient(130% 100% at 50% 0%, rgba(255, 240, 215, .04), transparent 50%, rgba(0, 0, 0, .35)), var(--vd-s-window, none); }
 
-/* Шапка: кожа со строчкой */
-.gs-head { grid-column: 1 / -1; position: relative; display: flex; align-items: center; gap: 14px; padding: 12px 18px 11px; overflow: hidden;
+/* Шапка: кожа со строчкой и контекстный док «Кампания и хроники» */
+.gs-head { grid-column: 1 / -1; display: flex; flex-direction: column; overflow: hidden; }
+.gs-head-top {
+  position: relative; display: flex; align-items: center; gap: 14px; padding: 11px 18px 10px; overflow: hidden;
   background-color: #2a231e; background-image: radial-gradient(70% 170% at 8% 50%, rgba(255, 232, 200, .15), transparent 60%), linear-gradient(90deg, transparent 50%, rgba(0, 0, 0, .38)), var(--vd-t-leather, none);
-  background-size: auto, auto, 200px; background-blend-mode: normal, normal, overlay; }
-.gs-head::before { content: ""; position: absolute; inset: 5px 5px 8px; border: 1px dashed rgba(214, 190, 150, .24); border-radius: 4px; pointer-events: none; }
-.gs-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: linear-gradient(180deg, #070708, rgba(255, 240, 215, .09)); pointer-events: none; }
-.gs-head > * { position: relative; z-index: 1; }
-.gs-head-t { flex: 1; min-width: 155px; }
+  background-size: auto, auto, 200px; background-blend-mode: normal, normal, overlay;
+}
+.gs-head-top::before { content: ""; position: absolute; inset: 5px 5px 7px; border: 1px dashed rgba(214, 190, 150, .24); border-radius: 4px; pointer-events: none; }
+.gs-head-top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(180deg, #070708, rgba(255, 240, 215, .08)); pointer-events: none; }
+.gs-head-top > * { position: relative; z-index: 1; }
+.gs-head-t { flex: 0 1 auto; min-width: 148px; }
 .gs-head h2 { margin: 0; padding: 0; border: 0; font: 400 22px/1.1 var(--vd-font-head); color: #f1ece0; text-shadow: 0 1px 0 #000, 0 2px 3px rgba(0, 0, 0, .8); white-space: nowrap; }
 .gs-head .gs-sub { margin-top: 4px; white-space: nowrap; }
-.gs-launch { display: flex; align-items: center; flex-wrap: nowrap; gap: 4px; flex: none; }
+.gs-launch { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; flex: 1 1 auto; }
 .gs-launch > button:not(.gs-check-btn) { padding: 0 9px; font-size: 10.5px; letter-spacing: .1em; }
 .gs-launch .gs-check-btn { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 3px;
   background: rgba(0, 0, 0, .38); box-shadow: inset 0 1px 0 rgba(255, 245, 225, .1), 0 0 0 1px #060708; color: #cfc8b8; }
 .gs-launch .gs-check-btn:hover { color: #f6e3a6; background: rgba(255, 245, 225, .08); }
+
+/* Контекстный док «Кампания и хроники» */
+.gs-dock {
+  position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px;
+  padding: 6px 18px 8px;
+  background: linear-gradient(180deg, #131417, #17181c);
+  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .05), inset 0 -2px 0 #070708, inset 0 -3px 0 rgba(255, 240, 215, .06);
+}
+.gs-dock-lbl {
+  display: inline-flex; align-items: center; gap: 5px; margin-right: 4px;
+  font: 600 9.5px/1 var(--vd-font-body); letter-spacing: .15em; text-transform: uppercase;
+  color: #a69c8b; white-space: nowrap;
+}
+.gs-dock-lbl i { font-size: 10px; color: #c9a352; }
+.gs-dock-group { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.gs-dock-sep {
+  flex: none; width: 1px; height: 18px; margin: 0 2px;
+  background: linear-gradient(180deg, transparent, rgba(214, 190, 150, .28) 50%, transparent);
+}
+.gs-dock .gs-dock-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px;
+  font-size: 10px; letter-spacing: .08em; white-space: nowrap;
+}
+.gs-dock .gs-dock-btn i { font-size: 10px; color: #d8b97c; }
+.gs-dock .gs-heat-pill i { color: inherit; }
 
 /* Столбцы: желобок между ними */
 .gs-col { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 12px 14px 12px; }
@@ -34,6 +62,7 @@
 
 /* Герой — кованая пластина */
 .gs-hero { position: relative; display: grid; grid-template-columns: auto 46px minmax(0, 1fr); align-items: start; gap: 9px; padding: 9px 10px; border-radius: 5px;
+  contain: layout style;
   background-color: #17181b; background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), transparent 45%, rgba(0, 0, 0, .25)), var(--vd-t-plate, none); background-size: auto, 220px; background-blend-mode: normal, overlay;
   box-shadow: inset 0 1px 0 rgba(255, 245, 225, .08), 0 0 0 1px #2a2b30, 0 0 0 2px #060708; }
 .gs-hero.dying { box-shadow: inset 0 1px 0 rgba(255, 245, 225, .08), 0 0 0 1px #b8432c, 0 0 0 2px #060708; }
@@ -96,7 +125,7 @@
 
 /* Генераторы */
 .gs-find { width: 100%; height: 30px; padding: 0 10px; border: 0; border-radius: 3px; color: #e2ddd0; background: #0d0e10; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .9), 0 0 0 1px #2a2b30; }
-.gs-gen { display: flex; flex-direction: column; gap: 6px; padding: 8px 9px; border-radius: 4px;
+.gs-gen { display: flex; flex-direction: column; gap: 6px; padding: 8px 9px; border-radius: 4px; contain: layout style;
   background: rgba(0, 0, 0, .2); box-shadow: inset 0 1px 0 rgba(255, 245, 225, .05), 0 0 0 1px rgba(0, 0, 0, .55); }
 .gs-gen > summary { display: flex; align-items: center; gap: 7px; cursor: pointer; list-style: none; user-select: none; }
 .gs-gen > summary::-webkit-details-marker { display: none; }
@@ -120,3 +149,88 @@
 .chat-message .vedmak-card .gmt-lines .gmt-lines { margin-top: 3px; padding-left: 10px; border-left: 1px solid rgba(214, 190, 150, .25); }
 .chat-message .vedmak-card .gmt-sub > b { font-weight: 600; color: #e6c48a; }
 .chat-message .vedmak-card .gmt-sub > b small { font-weight: 400; color: #8d887e; }
+
+/* Быстрые действия ведущего в столбце отряда (PLAN 4.296) */
+.gs-party-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.gs-party-actions > button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 28px; padding: 0 7px; font-size: 10.5px; letter-spacing: .06em; white-space: nowrap; }
+.gs-party-actions > button i { font-size: 11px; color: #e6c48a; }
+.gs-state .gs-st-btn { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 3px; background: #0b0c0e; box-shadow: 0 0 0 1px #4c4d54; cursor: pointer; display: grid; place-items: center; }
+.gs-state .gs-st-btn:hover { box-shadow: 0 0 0 1px #b8432c; filter: brightness(1.12); }
+.gs-state .gs-st-btn img { width: 20px; height: 20px; box-shadow: none; }
+.gs-state .gs-st-add {
+  width: 20px; height: 20px; padding: 0; border: 0; border-radius: 3px; cursor: pointer; display: grid; place-items: center;
+  color: #9d968a; background: rgba(0, 0, 0, .35); box-shadow: inset 0 0 0 1px #32343a; font-size: 10px;
+}
+.gs-state .gs-st-add:hover { color: #f1ece0; box-shadow: inset 0 0 0 1px #c9a352; }
+.gs-status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; padding: 4px 2px; }
+.gs-st-pick {
+  display: flex; align-items: center; gap: 7px; padding: 5px 8px; border: 0; border-radius: 3px; cursor: pointer; text-align: left;
+  background: #17181b; color: #d6d0c2; font-size: 12px; box-shadow: inset 0 1px 0 rgba(255, 245, 225, .06), 0 0 0 1px #2a2b30;
+}
+.gs-st-pick:hover { background: #222328; color: #f1ece0; }
+.gs-st-pick.on { background: #2a1917; color: #fff3ea; box-shadow: inset 0 1px 0 rgba(255, 220, 200, .14), 0 0 0 1px #b8432c; }
+.gs-st-pick img { width: 20px; height: 20px; flex: none; border: 0; border-radius: 2px; }
+.gs-reward-dlg .gs-rw-grid { display: grid; grid-template-columns: 1.2fr .9fr 1fr; gap: 7px; }
+.gs-reward-dlg .gs-rw-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.gs-reward-dlg .gs-rw-field .cap { font: 600 10px/1 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase; color: #a8a296; }
+.gs-reward-dlg .gs-rw-field input, .gs-reward-dlg .gs-rw-field select { width: 100%; height: 30px; }
+.chat-message .vedmak-card .gs-rw-chat { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.chat-message .vedmak-card .gs-rw-chat li {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 7px; border-radius: 2px;
+  background: rgba(0, 0, 0, .22); font-size: 12px; color: #d6d0c2;
+}
+.chat-message .vedmak-card .gs-rw-chat b { font: 400 14px/1.1 var(--vd-font-head); color: #f1ece0; }
+.chat-message .vedmak-card .gs-rw-chat span { color: #e6c48a; font-weight: 600; }
+
+/* Трекер порчи на Экране ведущего */
+.gs-state .gs-hex {
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px; border: 0; border-radius: 2px;
+  cursor: pointer; font: 600 10.5px/1 var(--vd-font-body); color: #f3c4e6;
+  background: rgba(134, 44, 108, .3); box-shadow: inset 0 0 0 1px rgba(196, 92, 168, .62);
+}
+.gs-state .gs-hex:hover { filter: brightness(1.16); color: #fff0fb; }
+.gs-state .gs-hex i { font-size: 10px; color: #e9a3d6; }
+.gs-hex-list { display: flex; flex-direction: column; gap: 7px; }
+.gs-hex-item {
+  display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border-radius: 3px;
+  background: rgba(24, 14, 26, .75); box-shadow: inset 0 0 0 1px rgba(182, 82, 152, .45);
+}
+.gs-hex-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.gs-hex-row b { font: 400 16px/1.1 var(--vd-font-head); color: #f7dff0; }
+.gs-hex-row small { font-size: 11px; color: #a89fb0; }
+.gs-hex-tag {
+  padding: 2px 6px; border-radius: 2px; font-size: 10.5px; color: #f3c4e6;
+  background: rgba(164, 58, 124, .32); box-shadow: inset 0 0 0 1px rgba(196, 98, 166, .5);
+}
+.gs-hex-del { margin-left: auto; height: 24px; padding: 0 8px; font-size: 11px; }
+.gs-hex-rem { margin: 0; font-size: 12px; line-height: 1.4; color: #dfd4e4; }
+
+/* Адреналин на Экране ведущего */
+.gs-bar.hp b i { font-style: normal; margin-left: 2px; color: #ffe39e; font-size: 10.5px; }
+.gs-state .gs-adren {
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px; border-radius: 2px;
+  font: 600 10.5px/1 var(--vd-font-body); font-variant-numeric: tabular-nums; color: #ffd9ba;
+  background: rgba(184, 67, 44, .28); box-shadow: inset 0 0 0 1px rgba(226, 102, 54, .65);
+}
+.gs-state .gs-adren i { font-size: 10px; color: #f59452; }
+.gs-state .gs-adren em { font-style: normal; color: #ffe5a3; }
+.gs-state .gs-adren.urgent {
+  background: rgba(206, 62, 38, .48); box-shadow: inset 0 0 0 1px #ff8d68, 0 0 8px rgba(214, 72, 42, .45);
+}
+
+/* Хроники и своды Континента: индикаторы Розыска и Болезней */
+.gs-heat-pill {
+  color: #ffd1c2 !important; border-color: rgba(212, 92, 68, .6) !important;
+  background: linear-gradient(180deg, rgba(168, 52, 32, .45), rgba(102, 26, 16, .55)) !important;
+}
+.gs-heat-pill.t-warn {
+  color: #f6dc9c !important; border-color: rgba(214, 160, 62, .55) !important;
+  background: linear-gradient(180deg, rgba(154, 102, 24, .42), rgba(96, 62, 14, .52)) !important;
+}
+.gs-disease-pill {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 2px;
+  font-size: 10.5px; font-weight: 600; cursor: var(--cursor-pointer, pointer);
+  color: #d7f2c2; background: rgba(74, 118, 52, .32); border: 1px solid rgba(132, 186, 94, .5);
+}
+.gs-disease-pill.empty { color: #9c958a; background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .14); }
+.gs-disease-pill:hover { filter: brightness(1.16); }

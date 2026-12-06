@@ -174,8 +174,51 @@ function waitForZone(key, timeout = 4000) {
   });
 }
 
+const scheduledTimers = new Map();
 function scheduleRemoval(region) {
-  setTimeout(() => removeZones([region]), INSTANT_SECONDS * 1000);
+  if (!region?.id) return;
+  const prev = scheduledTimers.get(region.id);
+  if (prev) clearTimeout(prev);
+  const t = setTimeout(() => {
+    scheduledTimers.delete(region.id);
+    removeZones([region]).catch(() => {});
+  }, INSTANT_SECONDS * 1000);
+  scheduledTimers.set(region.id, t);
+}
+
+/** Общий между бандлом и динамическими импортами реестр удаляемых зон. */
+const removingZones = (globalThis.__vedmakRemovingZones ??= new Set());
+const deletingRegionIds = (globalThis.__vedmakDeletingRegionIds ??= new Set());
+
+/** Безопасное удаление Region: игнорирует гонку, когда область уже удалена или удаляется другим хуком. */
+async function safeDeleteRegions(scene, ids) {
+  const live = [...new Set(ids)].filter(id => scene?.regions?.has(id) && !deletingRegionIds.has(id));
+  if (!live.length) return;
+  for (const id of live) deletingRegionIds.add(id);
+  try {
+    await scene.deleteEmbeddedDocuments("Region", live);
+  } catch (err) {
+    if (!/does not exist/i.test(String(err?.message ?? err))) throw err;
+  } finally {
+    for (const id of live) deletingRegionIds.delete(id);
+  }
+}
+
+/** Сдвинуть фигуру зоны на сцене (при разбросе бомбы): свою — сразу, чужую — через ведущего. */
+export async function moveZone(region, shape) {
+  if (!region?.parent?.regions?.has(region.id) || !shape) return false;
+  const clean = cleanShape(shape);
+  if (!clean) return false;
+  if (game.user.isGM || region.canUserModify(game.user, "update")) {
+    try {
+      await region.update({ shapes: [clean] });
+      return "local";
+    } catch (err) {
+      console.warn("vedmak | сдвиг зоны через ведущего", err);
+    }
+  }
+  await asGM("moveZone", { sceneId: region.parent.id, regionId: region.id, shape: clean });
+  return "gm";
 }
 
 /** Удалить зоны: свои — сразу, чужие (для игрока) — просьбой к ведущему. */
@@ -190,14 +233,13 @@ export async function removeZones(regions) {
     for (const [scene, rs] of byScene) {
       const mine = rs.filter(r => game.user.isGM || r.canUserModify(game.user, "delete"));
       const others = rs.filter(r => !mine.includes(r));
-      if (mine.length) await scene.deleteEmbeddedDocuments("Region", mine.map(r => r.id));
+      if (mine.length) await safeDeleteRegions(scene, mine.map(r => r.id));
       if (others.length) await asGM("deleteZones", { sceneId: scene.id, ids: others.map(r => r.id) });
     }
   } finally {
     for (const r of list) removingZones.delete(r.uuid);
   }
 }
-const removingZones = new Set();
 
 /* ------------------- Область, присланная игроком, — только из белого списка ------------------- */
 
@@ -308,13 +350,23 @@ registerGMHandler("createZone", async ({ sceneId, data }, userId) => {
   if (region && zone.instant && !zone.combatId) scheduleRemoval(region);
 });
 
+registerGMHandler("moveZone", async ({ sceneId, regionId, shape }, userId) => {
+  const scene = game.scenes.get(sceneId);
+  const region = scene?.regions?.get(regionId);
+  if (!region?.flags?.vedmak?.zone) return;
+  if (!userOwnsAny(userId, resolveActor(region.flags.vedmak.zone.actorUuid))) return;
+  const clean = cleanShape(shape);
+  if (!clean) return;
+  await region.update({ shapes: [clean] });
+});
+
 registerGMHandler("deleteZones", async ({ sceneId, ids }, userId) => {
   const scene = game.scenes.get(sceneId);
   if (!scene || !Array.isArray(ids)) return;
   // Игрок снимает только свои зоны
   const own = ids.map(id => scene.regions.get(id)).filter(r => r?.flags?.vedmak?.zone
     && userOwnsAny(userId, resolveActor(r.flags.vedmak.zone.actorUuid)));
-  if (own.length) await scene.deleteEmbeddedDocuments("Region", own.map(r => r.id));
+  if (own.length) await safeDeleteRegions(scene, own.map(r => r.id));
 });
 
 /* --------------------------------- Цели --------------------------------- */
@@ -431,6 +483,10 @@ export async function expireCombatZones(combat) {
 
 /** Снятие зон по событиям: конец поддержания и конец боя (у активного ведущего). */
 export function registerZoneHooks() {
+  Hooks.on("deleteRegion", region => {
+    const t = scheduledTimers.get(region?.id);
+    if (t) { clearTimeout(t); scheduledTimers.delete(region.id); }
+  });
   Hooks.on("deleteActiveEffect", effect => {
     const maintain = effect.flags?.vedmak?.maintain;
     if (!maintain || effect.parent?.documentName !== "Actor" || !game.users.activeGM?.isSelf) return;

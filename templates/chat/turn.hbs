@@ -14,7 +14,7 @@
   {{#if buttons.length}}
   <div class="card-buttons">
     {{#each buttons}}
-      <button type="button" data-vedmak="{{action}}" data-actor="{{../tokenUuid}}" data-fallback="{{../actorUuid}}" data-reason="{{reason}}">{{label}}</button>
+      <button type="button" data-vedmak="{{action}}" data-actor="{{../tokenUuid}}" data-fallback="{{../actorUuid}}" data-reason="{{reason}}"{{#if status}} data-status="{{status}}"{{/if}}{{#if effectId}} data-effect-id="{{effectId}}"{{/if}}>{{label}}</button>
     {{/each}}
   </div>
   {{/if}}

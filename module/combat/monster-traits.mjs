@@ -4,9 +4,9 @@
 
 import { plainText } from "../util.mjs";
 import { performCheck } from "../dice/check.mjs";
-import { rollFormula } from "./common.mjs";
-// manual.mjs и damage.mjs подключаются в fallDamage при вызове: урон сам зовёт flightAfterDamage → fallDamage → урон,
-// и статический импорт замыкал цикл damage ↔ monster-traits (а через manual — ещё два)
+import { rollFormula, proxyMessageMode } from "./common.mjs";
+import { getCombatHook } from "./combat-hooks.mjs";
+// Обратные вызовы manual.mjs и damage.mjs регистрируются через combat-hooks.mjs (без циклов импорта)
 
 const SYS = "vedmak";
 
@@ -85,11 +85,14 @@ export function monsterTraits(actor) {
 /** Стоит в круге Ирдена или облаке лунной пыли: эффект ауры зоны с `reveals` (magic/zone-effects.mjs). */
 export const isRevealed = actor => (actor?.effects ?? []).some(e => e.active && e.flags?.[SYS]?.reveals);
 
-/** Бесплотен сейчас: всегда (полуденница) или статусом (ускользание), если Ирден или лунная пыль не проявили. */
+/** Временно материализован «Отваром из кающегося» (до начала следующего хода существа). */
+export const isPenitentMaterialized = actor => (actor?.effects ?? []).some(e => e.active && e.flags?.[SYS]?.penitentMaterialized);
+
+/** Бесплотен сейчас: всегда (полуденница) или статусом (ускользание), если Ирден, лунная пыль или Отвар из кающегося не проявили. */
 export function isIncorporeal(actor) {
   if (!actor) return false;
   const always = actor.type === "monster" && monsterTraits(actor).incorporeal;
-  return (always || actor.statuses?.has(INCORPOREAL)) && !isRevealed(actor);
+  return (always || actor.statuses?.has(INCORPOREAL)) && !isRevealed(actor) && !isPenitentMaterialized(actor);
 }
 
 /**
@@ -175,7 +178,7 @@ export async function withDeferredFlight(actor, fn) {
   try { return await fn(); } finally { deferringFlight.delete(actor.uuid); }
 }
 
-export async function flightAfterDamage(target, dealt) {
+export async function flightAfterDamage(target, dealt, { forced = false, reason = "" } = {}) {
   if (!target?.statuses?.has(FLYING) || fallingActors.has(target.uuid)) return [];
   const flight = monsterTraits(target).flight;
   // Статус поставлен руками существу без «Полёта» — порог как у большинства крылатых
@@ -183,7 +186,7 @@ export async function flightAfterDamage(target, dealt) {
   const dc = flight?.dc ?? 16;
   const status = FALL_STATUSES.find(s => target.statuses.has(s));
   const byDamage = threshold !== null && dealt > threshold;
-  if (!byDamage && !status) return [];
+  if (!forced && !byDamage && !status) return [];
   fallingActors.add(target.uuid);
   try {
     await target.toggleStatusEffect(FLYING, { active: false });
@@ -191,7 +194,11 @@ export async function flightAfterDamage(target, dealt) {
     const tokens = target.getActiveTokens(false, true);
     const height = Math.max(0, ...tokens.map(elevationOf));
     if (height > 0) await Promise.all(tokens.filter(t => elevationOf(t) > 0).map(t => t.update({ elevation: 0 })));
-    const why = byDamage ? `урон ${dealt} > ${threshold}` : CONFIG.statusEffects.find(s => s.id === status)?.name?.toLowerCase();
+    const why = forced
+      ? (reason || "критическое ранение крыла")
+      : byDamage
+        ? `урон ${dealt} > ${threshold}`
+        : CONFIG.statusEffects.find(s => s.id === status)?.name?.toLowerCase();
     const from = height > 0 ? ` с высоты ${height} м` : "";
     return [`${target.name} сбит в полёте (${why}): падает${from} и сбит с ног.`, ...await fallDamage(target, height, dc)];
   } finally {
@@ -212,15 +219,22 @@ export async function fallDamage(actor, height, dc) {
   if (!dice || actor.statuses.has("dead")) return [];
   let saved = false;
   if (!actor.statuses.has("unconscious")) {
-    const stat = actor.system.stats.dex;
-    const skill = actor.system.skills.athletics;
-    const check = await performCheck({ actor, title: "Атлетика: падение", subtitle: `С высоты ${height} м`, dc,
-      parts: [{ label: stat.label, value: stat.effective, always: true }, { label: skill.label, value: skill.total, always: true },
-        { label: "Штрафы", value: skill.penalty ?? 0 }] });
+    const { buildSkillParts } = await import("../core/skill-parts.mjs");
+    const check = await performCheck({
+      actor,
+      title: "Атлетика: падение",
+      subtitle: `С высоты ${height} м`,
+      dc,
+      parts: buildSkillParts(actor, "athletics"),
+      messageMode: proxyMessageMode(actor)
+    });
     saved = !!check.success;
   }
   if (saved) return [`Атлетика СЛ ${dc} — удержался, урона от падения нет.`];
-  const [{ computeManual }, { applyDamageToActor, serialByActor }] = await Promise.all([import("./manual.mjs"), import("./damage.mjs")]);
+  const computeManual = getCombatHook("computeManual");
+  const applyDamageToActor = getCombatHook("applyDamageToActor");
+  const serialByActor = getCombatHook("serialByActor");
+  if (!computeManual || !applyDamageToActor || !serialByActor) return [];
   const { total } = await rollFormula(`${dice}d6`);
   const data = await computeManual(actor, { total, damageType: "bludgeoning", where: "torso" });
   // Через очередь урона актора: удар, пришедший одновременно с падением, не перезапишет ПЗ

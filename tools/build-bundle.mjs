@@ -13,6 +13,7 @@
 // Шаблоны — в порядке обхода папок, компактный JSON, gzip 9: так прежний бандл воспроизводится байт в байт.
 
 import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -25,20 +26,6 @@ const NAME = path.basename(ROOT);
 const OUT = path.join(ROOT, "vedmak.bundle.mjs");
 const TPL_OUT = path.join(ROOT, "templates", "templates-bundle.json.gz");
 const check = process.argv.includes("--check");
-
-/* ---------------------------------------------------------------- JS */
-
-const candidates = [process.env.ESBUILD, path.join(ROOT, ".ds-sync/node_modules/esbuild/bin/esbuild")].filter(Boolean);
-const esbuild = candidates.find(p => fs.existsSync(p));
-if (!esbuild) {
-  console.error(`esbuild не найден: ${candidates.join(", ")}. Укажите путь в переменной ESBUILD.`);
-  process.exit(2);
-}
-
-const target = check ? path.join(os.tmpdir(), `vedmak-bundle-check-${process.pid}.mjs`) : OUT;
-execFileSync(process.execPath, [esbuild, `${NAME}/vedmak.mjs`, "--bundle", "--format=esm", "--minify-whitespace", "--minify-syntax",
-  "--keep-names", "--banner:js=/* vedmak unified Radmin VPN bundle — built from vedmak.mjs */", `--outfile=${target}`,
-  "--log-level=warning"], { cwd: PARENT, stdio: "inherit" });
 
 /* ---------------------------------------------------------------- шаблоны */
 
@@ -54,19 +41,65 @@ function walkTemplates(dir) {
 function buildTemplates() {
   const map = {};
   for (const rel of walkTemplates(path.join(ROOT, "templates"))) map[`systems/vedmak/${rel}`] = fs.readFileSync(path.join(ROOT, rel), "utf8");
-  return zlib.gzipSync(Buffer.from(JSON.stringify(map)), { level: 9 });
+  const json = JSON.stringify(map);
+  const hash = crypto.createHash("sha256").update(json).digest("hex").slice(0, 8);
+  return { buf: zlib.gzipSync(Buffer.from(json), { level: 9 }), hash };
 }
 
-const tplBuf = buildTemplates();
+const { buf: tplBuf, hash: tplHash } = buildTemplates();
 const tplOld = fs.existsSync(TPL_OUT) ? fs.readFileSync(TPL_OUT) : null;
 const tplSame = !!tplOld && tplBuf.equals(tplOld);
+
+/* ---------------------------------------------------------------- JS */
+
+const candidates = [process.env.ESBUILD, path.join(ROOT, ".ds-sync/node_modules/esbuild/bin/esbuild")].filter(Boolean);
+const esbuild = candidates.find(p => fs.existsSync(p));
+if (!esbuild) {
+  console.error(`esbuild не найден: ${candidates.join(", ")}. Укажите путь в переменной ESBUILD.`);
+  process.exit(2);
+}
+
+// Полная минификация (--minify) + --charset=utf8 (кириллица без \uXXXX-экранирования) с сохранением имён классов (--keep-names) для Foundry v14.
+const target = check ? path.join(os.tmpdir(), `vedmak-bundle-check-${process.pid}.mjs`) : OUT;
+execFileSync(process.execPath, [esbuild, `${NAME}/vedmak.mjs`, "--bundle", "--format=esm", "--minify", "--keep-names",
+  "--charset=utf8", "--legal-comments=none",
+  `--define:__VEDMAK_TPL_HASH__=${JSON.stringify(`h${tplHash}`)}`,
+  "--banner:js=/* vedmak unified Radmin VPN bundle — built from vedmak.mjs */", `--outfile=${target}`,
+  "--log-level=warning"], { cwd: PARENT, stdio: "inherit" });
+
+/* ---------------------------------------------------------------- CSS */
+
+const CSS_DIR = path.join(ROOT, "styles");
+const CSS_BUNDLES = [
+  { out: "vedmak-core.min.css", files: ["vedmak.css", "sheet.css", "hud.css", "pause.css", "browser.css"] },
+  { out: "vedmak-rare.min.css", files: ["wizard.css", "investigation.css", "ofir.css", "tavern.css", "nexus.css", "settlement.css", "army.css", "realm-sheet.css", "gm-screen.css", "calendar.css", "settings.css", "hunting.css", "chronicles.css", "estate.css", "siege.css"] }
+];
+
+function buildCss(files) {
+  const entry = files.map(f => `@imp` + `ort "./${f}";`).join("\n");
+  return execFileSync(process.execPath, [
+    esbuild, "--bundle", "--minify", "--loader=css",
+    "--external:../fonts/*", "--external:../assets/*", "--external:assets/*"
+  ], { cwd: CSS_DIR, input: entry });
+}
+
+const cssResults = CSS_BUNDLES.map(b => {
+  const outPath = path.join(CSS_DIR, b.out);
+  const buf = buildCss(b.files);
+  const old = fs.existsSync(outPath) ? fs.readFileSync(outPath) : null;
+  const same = !!old && buf.toString("utf8").trim() === old.toString("utf8").trim();
+  return { ...b, outPath, buf, same };
+});
 
 if (check) {
   const same = fs.readFileSync(target).equals(fs.readFileSync(OUT));
   fs.rmSync(target);
   console.log(same ? "vedmak.bundle.mjs совпадает с исходниками." : "vedmak.bundle.mjs устарел: node tools/build-bundle.mjs");
   console.log(tplSame ? "templates-bundle.json.gz совпадает с шаблонами." : "templates-bundle.json.gz устарел: node tools/build-bundle.mjs");
-  process.exit(same && tplSame ? 0 : 1);
+  for (const c of cssResults) {
+    console.log(c.same ? `styles/${c.out} совпадает со стилями.` : `styles/${c.out} устарел: node tools/build-bundle.mjs`);
+  }
+  process.exit(same && tplSame && cssResults.every(c => c.same) ? 0 : 1);
 }
 
 console.log(`Собран ${path.relative(ROOT, OUT)} (${(fs.statSync(OUT).size / 1024).toFixed(0)} КБ).`);
@@ -74,6 +107,13 @@ if (tplSame) {
   console.log("Шаблоны не менялись: templates-bundle.json.gz прежний.");
 } else {
   fs.writeFileSync(TPL_OUT, tplBuf);
-  console.log(`Собран templates/templates-bundle.json.gz (${(tplBuf.length / 1024).toFixed(0)} КБ). Шаблоны изменились — `
-    + "если версия системы та же, поднимите TPL_REV в module/helpers.mjs, иначе браузеры возьмут старые из IndexedDB.");
+  console.log(`Собран templates/templates-bundle.json.gz (${(tplBuf.length / 1024).toFixed(0)} КБ, авто-хэш кэша h${tplHash}).`);
+}
+for (const c of cssResults) {
+  if (c.same) {
+    console.log(`Стили не менялись: styles/${c.out} прежний.`);
+  } else {
+    fs.writeFileSync(c.outPath, c.buf);
+    console.log(`Собран styles/${c.out} (${(c.buf.length / 1024).toFixed(0)} КБ).`);
+  }
 }

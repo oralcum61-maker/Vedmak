@@ -2,14 +2,18 @@
 // регенерация, щиты, поддержание активных заклинаний, порча.
 
 import { STATUS_RESIST_KEY } from "../config/combat.mjs";
-import { resolveActor, registerGMHandler, asGM, postCard, userOwnsAny, proxyMessageMode } from "../combat/common.mjs";
+import { aggregateDiseaseFlags } from "../config/diseases.mjs";
+import { buildSkillParts } from "../core/skill-parts.mjs";
+import { proxyMessageMode } from "../combat/common.mjs";
+import { resolveActor, registerGMHandler, asGM, userOwnsAny } from "../core/sockets.mjs";
+import { postCard } from "../core/cards.mjs";
+import { inCombat, defaultMessageMode } from "../util.mjs";
 import { applyStatus, removeShieldEffects, applyingMessages } from "../combat/damage.mjs";
 import { applyRegen, applyHex, addVigorUsed } from "./cast.mjs";
 import { applyBuff, buffLine, deleteEffectsClamped } from "./buffs.mjs";
-import { isMagicTimed, timeIsUp, zeroShield, zeroShieldIfFree } from "./timed.mjs";
+import { isMagicTimed, timeIsUp, startNow, zeroShield, zeroShieldIfFree } from "./timed.mjs";
 import { performCheck } from "../dice/check.mjs";
 import { RITUAL_INTERRUPTIONS as INTERRUPTIONS } from "../config/magic.mjs";
-import { SKILLS } from "../config/skills.mjs";
 import { immuneStatuses } from "../crafting/alchemy-triggers.mjs";
 import { implantBurnVulnerability } from "../config/crafting.mjs";
 
@@ -70,13 +74,18 @@ async function applySpellEffectsNow(messageId, userId) {
     lines.push(`${label}${rollText}: ${ok ? "да" : "нет"}.`);
   }
   if (spell.regen) {
-    const { term } = await applyRegen(actor, { ...spell.regen, name: def.attack.label, img: def.attack.img,
+    const { term, blocked } = await applyRegen(actor, { ...spell.regen, name: def.attack.label, img: def.attack.img,
       cast: { total: def.attack.total, cost: spell.cost } });
-    lines.push(`Регенерация: +${spell.regen.hp} ПЗ за ход${term}.`);
+    lines.push(blocked
+      ? `Регенерация (${def.attack.label}): магическое исцеление заблокировано болезнью (Чума Катрионы / Цинга).`
+      : `Регенерация: +${spell.regen.hp} ПЗ за ход${term}.`);
   }
   if (spell.hex) {
     const item = caster?.items.get(spell.itemId);
-    if (item) { await applyHex(actor, item, { total: def.attack.total, cost: spell.cost }); lines.push(`Наложена порча «${item.name}».`); }
+    if (item) {
+      await applyHex(actor, item, { total: def.attack.total, cost: spell.cost }, caster?.name || def.attack?.attacker?.name || "");
+      lines.push(`Наложена порча «${item.name}».`);
+    }
   }
   if (spell.buff) {
     await applyBuff(actor, spell.buff);
@@ -161,11 +170,17 @@ export async function magicStartOfTurn(actor) {
       continue;
     }
     if (effect.flags.vedmak.regen) {
-      // Число или формула («Фонтан жизни» — 1d6 за раунд)
-      const per = Number(effect.flags.vedmak.regen);
-      const amount = Number.isFinite(per) ? per : (await new Roll(String(effect.flags.vedmak.regen)).evaluate()).total;
-      const heal = Math.min(amount, Math.max(0, actor.system.hp.max - hp));
-      if (heal) { hp += heal; lines.push(`${effect.name}: +${heal} ПЗ.`); }
+      const isMagicRegen = !effect.flags.vedmak.alchemy
+        && (String(timed.key ?? "").startsWith("regen:") || !!effect.flags.vedmak.spellLink || !!effect.flags.vedmak.spellBuff);
+      if (isMagicRegen && (actor.system.derived?.diseaseFlags?.noMagicHeal || aggregateDiseaseFlags(actor).noMagicHeal)) {
+        lines.push(`${effect.name}: магическое исцеление заблокировано болезнью (Чума Катрионы / Цинга).`);
+      } else {
+        // Число или формула («Фонтан жизни» — 1d6 за раунд)
+        const per = Number(effect.flags.vedmak.regen);
+        const amount = Number.isFinite(per) ? per : (await new Roll(String(effect.flags.vedmak.regen)).evaluate()).total;
+        const heal = Math.min(amount, Math.max(0, actor.system.hp.max - hp));
+        if (heal) { hp += heal; lines.push(`${effect.name}: +${heal} ПЗ.`); }
+      }
     }
     if (timed.key === "shield" && !actor.system.shield.value) {
       toDelete.push(effect.id);
@@ -231,6 +246,104 @@ export async function endMaintained(actor, effectId) {
   if (actor.effects.has(effectId)) await effect.delete();
 }
 
+registerGMHandler("extendSpellZone", async ({ sceneId, regionId, actorUuid, itemId }, userId) => {
+  const scene = game.scenes.get(sceneId);
+  const region = scene?.regions?.get(regionId);
+  const z = region?.flags?.vedmak?.zone;
+  const actor = resolveActor(actorUuid);
+  if (!region || !z || z.actorUuid !== actorUuid || z.itemId !== itemId) return;
+  if (!userOwnsAny(userId, actor)) return;
+  const roundSec = CONFIG.time.roundTime || 3;
+  if (Number.isFinite(z.until)) {
+    await region.setFlag("vedmak", "zone.until", z.until + 1);
+  } else if (Number.isFinite(z.expiresAt)) {
+    await region.setFlag("vedmak", "zone.expiresAt", Math.max(game.time.worldTime, z.expiresAt) + roundSec);
+  }
+}, { lockKey: ({ regionId }) => regionId ?? null });
+
+/**
+ * Продлить на 1 раунд заклинание с необязательным поддержанием (maintainOptional: списать maintainCost Вын,
+ * добавить +1 раунд эффекту, связанным баффам/регенерации и зоне на сцене).
+ */
+export async function extendOptionalSpell(actor, effectId) {
+  if (!actor?.isOwner) {
+    ui.notifications.warn("Продлить заклинание может только владелец или ведущий.");
+    return null;
+  }
+  const effect = actor.effects.get(effectId);
+  const opt = effect?.flags?.vedmak?.maintainOptional;
+  if (!effect || !opt) {
+    ui.notifications.warn("Эффект продления уже закончился.");
+    return null;
+  }
+  const cost = Number(opt.cost) || 0;
+  const sta = actor.system.sta?.value ?? 0;
+  if (cost > 0 && sta < cost) {
+    ui.notifications.warn(`${actor.name}: не хватает Вын (${sta} из ${cost}), чтобы продлить «${opt.name}».`);
+    return null;
+  }
+  if (cost > 0) {
+    await actor.update({ "system.sta.value": sta - cost });
+    await addVigorUsed(actor, cost);
+  }
+  const combat = inCombat(actor);
+  const roundSec = CONFIG.time.roundTime || 3;
+  let nextRounds = 0;
+  if (combat) {
+    nextRounds = (Number(effect.flags?.vedmak?.timed?.rounds) || 0) + 1;
+    await effect.update({ "flags.vedmak.timed.rounds": nextRounds });
+  } else {
+    const remSec = Math.max(0, Number(effect.updateDuration?.().remaining ?? effect.duration?.secondsRemaining ?? 0) || 0);
+    const addSec = remSec + roundSec;
+    await effect.update({
+      start: startNow(),
+      duration: { value: addSec, units: "seconds", expiry: null, expired: false }
+    });
+  }
+  // Продлеваем связанные баффы/регенерацию этого же заклинания на акторе (и раундовые, и временные)
+  const siblingUpdates = [];
+  for (const e of actor.effects) {
+    if (e.id === effect.id || !e.active) continue;
+    const f = e.flags?.vedmak ?? {};
+    const linked = (f.spellBuff?.itemId === opt.itemId && f.spellBuff?.casterUuid === actor.uuid)
+      || (f.spellLink?.itemId === opt.itemId && f.spellLink?.casterUuid === actor.uuid);
+    if (!linked) continue;
+    if (f.timed?.rounds > 0) {
+      siblingUpdates.push({ _id: e.id, "flags.vedmak.timed.rounds": f.timed.rounds + 1 });
+    } else if (e.isTemporary || Number(e.duration?.value) > 0) {
+      const rem = Math.max(0, Number(e.updateDuration?.().remaining ?? e.duration?.secondsRemaining ?? 0) || 0);
+      siblingUpdates.push({
+        _id: e.id,
+        start: startNow(),
+        duration: { value: rem + roundSec, units: "seconds", expiry: null, expired: false }
+      });
+    }
+  }
+  if (siblingUpdates.length) await actor.updateEmbeddedDocuments("ActiveEffect", siblingUpdates);
+  // И зону на сцене, если она привязана к этому заклинанию (для игрока без прав на регион — через ГМ)
+  for (const r of canvas?.scene?.regions ?? []) {
+    const z = r.flags?.vedmak?.zone;
+    if (z?.actorUuid !== actor.uuid || z?.itemId !== opt.itemId) continue;
+    if (!Number.isFinite(z?.until) && !Number.isFinite(z?.expiresAt)) continue;
+    if (r.isOwner) {
+      if (Number.isFinite(z.until)) await r.setFlag("vedmak", "zone.until", z.until + 1);
+      else await r.setFlag("vedmak", "zone.expiresAt", Math.max(game.time.worldTime, z.expiresAt) + roundSec);
+    } else if (game.users.activeGM) {
+      await asGM("extendSpellZone", { sceneId: canvas.scene.id, regionId: r.id, actorUuid: actor.uuid, itemId: opt.itemId });
+    }
+  }
+  const suffix = nextRounds ? ` (осталось ${nextRounds} р.)` : " (+1 раунд)";
+  const line = `Продлено «${opt.name}»: −${cost} Вын${suffix}.`;
+  ui.notifications.info(`${actor.name}: ${line}`);
+  await postCard({
+    template: "systems/vedmak/templates/chat/turn.hbs",
+    data: { name: actor.name, img: effect.img || actor.img, round: game.combat?.started ? game.combat.round : null, lines: [line], buttons: [] },
+    actor, flags: { extendSpell: { effectId: effect.id, itemId: opt.itemId, cost, rounds: nextRounds } },
+    messageMode: proxyMessageMode(actor, defaultMessageMode())
+  });
+  return { effect, cost, rounds: nextRounds };
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Прерывание ритуала                                                        */
 /* -------------------------------------------------------------------------- */
@@ -249,15 +362,9 @@ export async function ritualFocus(message) {
     rejectClose: false
   });
   if (!key || key === "cancel") return;
-  const skill = actor.system.skills.ritualCrafting;
-  const will = actor.system.stats.will;
   return performCheck({
     actor, title: "Концентрация на ритуале", subtitle: INTERRUPTIONS[key].label,
-    parts: [
-      { label: will.label, value: will.effective, always: true },
-      { label: SKILLS.ritualCrafting.label, value: skill.total, always: true },
-      ...(skill.penalty ? [{ label: "Ранения и скованность", value: skill.penalty }] : [])
-    ],
+    parts: buildSkillParts(actor, "ritualCrafting"),
     dc: INTERRUPTIONS[key].dc
   });
 }

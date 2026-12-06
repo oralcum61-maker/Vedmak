@@ -5,7 +5,7 @@
 
 import { rollD10 } from "../dice/check.mjs";
 import { renderTemplate, once } from "../util.mjs";
-import { asGM, registerGMHandler, userOwnsAny } from "../combat/common.mjs";
+import { asGM, registerGMHandler, userOwnsAny } from "../core/sockets.mjs";
 
 export const STUBBORN_SKILLS = ["resistCoercion", "courage"];
 

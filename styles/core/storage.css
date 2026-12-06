@@ -1,0 +1,204 @@
+/* ======================= Хранилище: сундук, сумка, повозка, склад, лавка (PLAN 4.115) ======================= */
+/* Шапка — пластина с портретом и видом хранилища; вес, деньги и вещи — в утопленных лотках; группы — разделы листа. */
+.vedmak.storage .storage-sheet { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 10px; padding: 10px 12px 12px; }
+.vedmak.storage .st-head { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.vedmak.storage .st-portrait {
+  flex: none; width: 72px; height: 72px; object-fit: cover; object-position: center 18%;
+  background: var(--vd-well); border: 1px solid #040405; border-radius: 3px; box-shadow: var(--vd-sink);
+}
+.vedmak.storage .storage-sheet.is-shop .st-portrait {
+  box-shadow: 0 0 0 1px #7c6a48, 0 0 0 2px #050506, var(--vd-sink);
+}
+.vedmak.storage .st-portrait[data-action] { cursor: var(--cursor-pointer, pointer); }
+.vedmak.storage .st-ident { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.vedmak.storage .st-name {
+  margin: 0; padding: 0 .2rem; height: auto; width: 100%;
+  font-family: var(--vd-font-head) !important; font-size: 1.6rem; line-height: 1.15; color: var(--vd-silver); text-shadow: var(--vd-engrave);
+}
+.vedmak.storage input.st-name { background: transparent; border: 1px solid transparent; box-shadow: none; }
+.vedmak.storage input.st-name:hover { border-color: #2a2c31; }
+.vedmak.storage input.st-name:focus { background: var(--vd-input); border-color: var(--vd-gold); }
+.vedmak.storage .st-kind { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-size: .78rem; color: var(--vd-text-dim); }
+.vedmak.storage .st-kind > i { color: var(--vd-gold); }
+.vedmak.storage .st-kind select { width: auto; height: 1.6rem; font-size: .78rem; }
+.vedmak.storage .st-field { display: inline-flex; align-items: center; gap: 4px; }
+.vedmak.storage .st-field input { width: 3.6rem; height: 1.5rem; }
+.vedmak.storage .st-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; }
+.vedmak.storage .cap { font-size: .62rem; letter-spacing: .16em; text-transform: uppercase; color: #a8a296; }
+.vedmak.storage :is(.st-load, .st-purse) {
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-size: .8rem;
+  background: var(--vd-well); border: 1px solid #040405; border-radius: 2px; box-shadow: var(--vd-sink-sm);
+}
+.vedmak.storage .st-load b { font-family: var(--vd-font-head); font-weight: 400; font-size: 1.05rem; color: var(--vd-silver); }
+.vedmak.storage .st-load .of { color: var(--vd-text-dim); }
+.vedmak.storage .st-load .grow { flex: 1; }
+.vedmak.storage .st-bar {
+  flex: 1; height: 8px; overflow: hidden;
+  background: #050607; border: 1px solid #040405; border-radius: 1px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .8);
+}
+.vedmak.storage .st-bar i { display: block; height: 100%; background: linear-gradient(180deg, #e2ddd0, #6f6b62); }
+.vedmak.storage .st-load.over .st-bar i { background: linear-gradient(180deg, #e0937f, #8e2b22); }
+.vedmak.storage .st-load.over b { color: #f0b3a5; }
+.vedmak.storage .st-coins { flex: 1; display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.vedmak.storage .st-coin { display: inline-flex; align-items: baseline; gap: 3px; }
+.vedmak.storage .st-coin input { width: 3.6rem; height: 1.5rem; text-align: center; }
+.vedmak.storage .st-coin b { font-family: var(--vd-font-head); font-weight: 400; font-size: 1.02rem; color: var(--vd-silver); }
+.vedmak.storage .st-coin span { font-size: .7rem; color: var(--vd-text-dim); }
+.vedmak.storage :is(.st-take, .st-purse button) {
+  flex: none; width: auto; height: 1.6rem; margin: 0; padding: 0 .65rem; line-height: 1; white-space: nowrap;
+  font-family: var(--vd-font-body); font-weight: 600; font-size: .62rem; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--vd-text); background-color: #25262b; background-image: linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28));
+  border: 1px solid var(--vd-edge); border-radius: 2px; box-shadow: var(--vd-lift-sm); text-shadow: 0 1px 0 rgba(0, 0, 0, .8);
+}
+.vedmak.storage :is(.st-take, .st-purse button):hover { background-color: #2d2f34; color: var(--vd-silver); }
+.vedmak.storage :is(.st-take, .st-purse button):active { box-shadow: var(--vd-sink-sm); }
+/* Покупка в лавке — сталь светлее, как главная кнопка */
+.vedmak.storage .is-shop .st-take { color: #f3eee2; background-color: #44464d; }
+.vedmak.storage .st-group { display: flex; flex-direction: column; gap: 6px; }
+.vedmak.storage .st-count { font-size: .7rem; color: var(--vd-text-dim); }
+.vedmak.storage .st-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.vedmak.storage .st-row {
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 4px 8px 4px 4px;
+  background: var(--vd-well); border: 1px solid #040405; border-radius: 2px; box-shadow: var(--vd-sink-sm);
+}
+.vedmak.storage .st-row img { width: 30px; height: 30px; object-fit: contain; background: #111215; border: 1px solid #040405; border-radius: 2px; }
+.vedmak.storage .st-item-name {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--vd-font-head); font-size: .98rem; color: #f1ece0; text-shadow: var(--vd-engrave);
+}
+.vedmak.storage .st-item-name:hover { color: #fff; }
+.vedmak.storage .st-meta { display: flex; align-items: baseline; gap: 8px; font-size: .72rem; color: #a8a296; white-space: nowrap; }
+.vedmak.storage .st-qty { font-weight: 600; color: var(--vd-silver); }
+.vedmak.storage .st-price { color: var(--vd-gold); }
+.vedmak.storage .st-ctl { display: flex; align-items: center; gap: 7px; }
+.vedmak.storage .st-ctl > a { font-size: .74rem; color: var(--vd-text-dim); }
+.vedmak.storage .st-ctl > a:hover { color: var(--vd-silver); }
+.vedmak.storage :is(.st-empty, .st-locked) { margin: 0; padding: 12px; text-align: center; }
+.vedmak.storage .st-desc { font-size: .82rem; line-height: 1.45; color: var(--vd-text); }
+.vedmak.storage .st-notes :is(prose-mirror, .editor) { min-height: 6rem; }
+/* Узкое окно: цена и вес — под названием */
+@container (max-width: 420px) {
+  .vedmak.storage .st-row { grid-template-columns: 30px minmax(0, 1fr) auto; }
+  .vedmak.storage .st-meta { grid-column: 2; grid-row: 2; }
+  .vedmak.storage .st-ctl { grid-column: 3; grid-row: 1 / span 2; }
+}
+
+/* ─── Общий стол (PLAN 4.199): плашка у участников и зрителей; зрителю кнопки только видны ─── */
+.vd-view-banner { display: flex; align-items: center; gap: 8px; padding: 6px 14px; font-size: 12px; color: #e0c48f;
+  background: linear-gradient(90deg, rgba(224, 196, 143, .14), transparent); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .5); }
+.vd-viewer-only [data-action]:not([data-action="open"]):not([data-action="openActor"]):not([data-action="openUnit"]):not([data-action="openRules"]):not([data-action="brawlNotes"]) { pointer-events: none; opacity: .55; }
+
+/* Масштаб листа персонажа (PLAN 4.214): лист свёрстан в пикселях — уменьшается содержимое окна целиком (CSS zoom),
+   а окно по умолчанию — в том же масштабе (sheetScale). Короткий лист и прочие окна не трогаются. */
+.application.vedmak.sheet.actor.character:not(.limited) > .window-content { zoom: var(--vd-char-scale, 1); }
+/* Вкладки «Снаряжение» и «Ремесло» листа персонажа — ещё на 10 % мельче остального листа (PLAN 4.214) */
+/* Масштаб — на содержимом вкладки, а не на самой вкладке: вкладка — свой слой видеокарты (will-change), и zoom на слое
+   растягивал готовую картинку — текст мылился (резкость 966 против 2144 при zoom на содержимом, _scratch/blur-check.mjs) */
+.application.vedmak.sheet.actor.character:not(.limited) section.tab:is(.gear-tab, .craft-tab) > * { zoom: .9; }
+/* Вкладки «Бой» и «Магия» листа персонажа — чуть мельче остального листа (PLAN 4.214) */
+.application.vedmak.sheet.actor.character:not(.limited) section.tab:is(.combat-tab, .magic-tab) > * { zoom: .95; }
+
+/* Кошелёк (PLAN 4.215): главная валюта литым числом с итогом под ней; прочие — ровной сеткой утопленных ячеек
+   (название капителью сверху, число снизу — влезает и четырёхзначное); в строке заголовка — только «Обмен» */
+.vedmak .gear-tab .purse .coins { gap: .55rem; }
+.vedmak .gear-tab .purse .coins .group-head .exchange { margin-left: .2rem; }
+.vedmak .gear-tab .purse .coin-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: stretch; gap: 1.1rem; }
+.vedmak .gear-tab .purse .coin-hero {
+  display: flex; flex-direction: column; justify-content: center; gap: .35rem; min-width: 8.5rem; padding: .3rem 1.1rem .3rem .2rem;
+  border-right: 1px solid var(--vd-edge); box-shadow: 1px 0 0 rgba(255,240,215,.05);
+}
+.vedmak .gear-tab .purse .coin-main { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; }
+.vedmak .gear-tab .purse .coin-main input {
+  width: 7rem; height: 2.4rem; padding: 0 .15rem; font-size: 2.3rem;
+  background: var(--vd-metal); -webkit-background-clip: text; background-clip: text; color: transparent;
+  text-shadow: none; filter: drop-shadow(0 1px 0 rgba(0,0,0,.95));
+}
+.vedmak .gear-tab .purse .coin-main input:focus { color: #f1ece0; background: transparent; filter: none; }
+.vedmak .gear-tab .purse .coin-main .cap {
+  padding-left: .15rem; font-size: .62rem; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: #b9b2a3;
+}
+.vedmak .gear-tab .purse .purse-sum { display: flex; flex-direction: column; gap: .1rem; padding-left: .15rem; font-size: .7rem; color: #8c867b; white-space: nowrap; }
+.vedmak .gear-tab .purse .purse-sum b { font-weight: 500; color: #d6d0c2; }
+.vedmak .gear-tab .purse .coin-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: center; gap: .4rem; margin: 0;
+}
+.vedmak .gear-tab .purse .coin {
+  display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: .05rem; min-width: 0;
+  padding: .3rem .55rem .25rem; font-size: inherit; background: var(--vd-well); border: 1px solid #040405; border-radius: 2px; box-shadow: var(--vd-sink-sm);
+}
+.vedmak .gear-tab .purse .coin > span {
+  font-size: .56rem; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #a8a296;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.vedmak .gear-tab .purse .coin input {
+  width: 100%; height: 1.5rem; padding: 0; text-align: left; font-family: var(--vd-font-head); font-size: 1.15rem; color: #f1ece0;
+  background: transparent; border: 0; box-shadow: none;
+}
+.vedmak .gear-tab .purse .coin.empty { opacity: .45; }
+.vedmak .gear-tab .purse .coin.empty:focus-within, .vedmak .gear-tab .purse .coin.empty:hover { opacity: 1; }
+
+/* ─── Выпадающие списки окон системы ───
+   Список пунктов рисует Windows (серый фон, голубая подсветка) — тёмная схема и цвета пунктов приводят его к облику
+   системы. Правило по тегу option: Blink кладёт его в корзину тега, дёшево. */
+.vedmak select, .vedmak-dialog select { color-scheme: dark; }
+.vedmak option, .vedmak-dialog option { background-color: var(--vd-panel); color: var(--vd-text); }
+.vedmak option:checked, .vedmak-dialog option:checked { background-color: #3a332b; color: var(--vd-silver); }
+.vedmak option:disabled, .vedmak-dialog option:disabled { color: #6f695f; }
+.vedmak optgroup, .vedmak-dialog optgroup { background-color: var(--vd-bg); color: var(--vd-gold); font-style: normal; }
+
+/* Подсказки по холсту окон (PLAN 4.237, доска «Подсказки под курсором»): кованая пластина — тёмный металл с фактурой,
+   кованая рамка в два кольца, блик сверху; заголовки — шрифтом заголовков серебром, разделитель — желобок */
+body.system-vedmak #tooltip,
+body.system-vedmak .locked-tooltip {
+  padding: .5rem .75rem .55rem;
+  color: #d8d0c0;
+  font-size: .8rem;
+  line-height: 1.4;
+  background-color: #17181b;
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .06), transparent 45%, rgba(0, 0, 0, .25)), var(--vd-t-plate, none);
+  background-size: auto, 220px;
+  background-blend-mode: normal, overlay;
+  border: 0;
+  border-radius: 4px;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .1), inset 0 -2px 0 rgba(0, 0, 0, .35),
+    0 0 0 1px #2a2b30, 0 0 0 2px #060708, 0 10px 22px -6px rgba(0, 0, 0, .85);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .8);
+}
+body.system-vedmak #tooltip :is(h1, h2, h3, h4),
+body.system-vedmak .locked-tooltip :is(h1, h2, h3, h4) {
+  margin: 0 0 .3rem; padding-bottom: .25rem; border-bottom: 0;
+  font-family: var(--vd-font-head); font-size: 1rem; font-weight: 400; letter-spacing: 0; color: var(--vd-silver, #f1ece0);
+  background: linear-gradient(90deg, #060607 50%, rgba(255, 240, 215, .08) 50%) 0 100% / 100% 2px no-repeat;
+}
+body.system-vedmak #tooltip :is(strong, b),
+body.system-vedmak .locked-tooltip :is(strong, b) { color: var(--vd-silver, #f1ece0); font-weight: 600; }
+body.system-vedmak #tooltip hr,
+body.system-vedmak .locked-tooltip hr { height: 2px; border: 0; margin: .4rem 0; background: linear-gradient(180deg, #060607 50%, rgba(255, 240, 215, .08) 50%); }
+
+/* Правки компендиумов (PLAN 4.255): окно настроек системы */
+.pack-edits .window-content { padding: 0; }
+.pack-edits .pe-root { display: flex; flex-direction: column; height: 100%; min-height: 0; color: var(--vd-text, #e2ddd0); }
+.pack-edits .pe-lead { margin: 0; padding: 12px 16px; font-size: 12.5px; line-height: 1.45; color: #c9c2b4; box-shadow: inset 0 -1px 0 #060607, 0 1px 0 rgba(255, 240, 215, .05); }
+.pack-edits .pe-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 10px 16px 14px; }
+.pack-edits .pe-cap { margin: 8px 0 2px; padding: 0; border: 0; font: 400 17px/1.1 var(--vd-font-head); color: #f1ece0; }
+.pack-edits .pe-cap small { font: 400 12px var(--vd-font-body); color: #9d968a; }
+.pack-edits .pe-row { display: flex; align-items: center; gap: 9px; padding: 5px 8px; border-radius: 3px; background: rgba(0, 0, 0, .22); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .6); }
+.pack-edits .pe-row.deleted { box-shadow: inset 2px 0 0 #b8432c, inset 0 0 0 1px rgba(0, 0, 0, .6); }
+.pack-edits .pe-row img { width: 30px; height: 30px; flex: none; border: 0; border-radius: 3px; object-fit: cover; }
+.pack-edits .pe-name { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.pack-edits .pe-name b { font-weight: 600; font-size: 13px; color: #e9e3d5; }
+.pack-edits .pe-name small { font-size: 11px; color: #9d968a; }
+.pack-edits .pe-x { flex: none; width: 26px; height: 26px; padding: 0; border: 0; background: none; color: #9d968a; }
+.pack-edits .pe-x:hover { color: #f0b3a2; }
+.pack-edits .pe-hint { margin: 0; font-size: 12px; line-height: 1.45; color: #9d968a; }
+.pack-edits .pe-pick { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+.pack-edits .pe-list { display: flex; flex-direction: column; gap: 3px; max-height: 220px; overflow-y: auto; padding: 4px 6px; border-radius: 3px; background: rgba(0, 0, 0, .25); }
+.pack-edits .pe-check { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.pack-edits .pe-check em { font-style: normal; font-size: 10.5px; color: #cfe0b8; }
+.pack-edits .pe-check i { font-style: normal; font-size: 10.5px; color: #9d968a; }
+.pack-edits .pe-check.other { color: #9d968a; }
+.pack-edits .pe-foot { display: flex; justify-content: flex-end; padding: 10px 16px; box-shadow: inset 0 1px 0 #060607, inset 0 2px 0 rgba(255, 240, 215, .05); }
+.chat-message .vedmak-card .pe-done { margin: 0; padding-left: 16px; font-size: 12px; }
+/* Поля текста — шрифтом системы, а не моноширинным по умолчанию браузера (PLAN 4.273) */
+.vedmak textarea { font-family: var(--vd-font-body); font-size: .86rem; line-height: 1.45; }
+

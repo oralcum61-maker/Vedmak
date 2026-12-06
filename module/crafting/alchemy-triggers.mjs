@@ -2,8 +2,40 @@
 // невосприимчивость к состояниям, зрение токена, срабатывания от убийства, попадания и полученного урона.
 
 import { inCombat, roundsAsTime } from "../util.mjs";
+import { normKey } from "../core/homebrews.mjs";
+import { startNow } from "../core/effect-lifecycle.mjs";
 
 const { DialogV2 } = foundry.applications.api;
+
+/**
+ * Соответствует ли активное противоядие (`flags.vedmak.poisonSuppressed`) конкретному яду (`flags.vedmak.poisonMeta`).
+ * Общее противоядие (`general: true`) подавляет урон любого яда; специфическое — только яд с тем же ключом
+ * (и никогда не срабатывает на отравление от превышения токсичности).
+ */
+export function antivenomMatches(suppressed, meta, { toxicOnly = false, allowGeneral = true } = {}) {
+  if (!suppressed) return false;
+  if (suppressed.general) return !!allowGeneral;
+  if (toxicOnly || meta?.toxicPoison) return false;
+  const pKey = normKey(suppressed.poisonKey || suppressed.target);
+  const mKey = normKey(meta?.name);
+  return !!pKey && !!mKey && pKey === mKey;
+}
+
+const cleaningPoisonMeta = new Set();
+
+/** Снять осиротевшие мета-эффекты ядов (Кринфридское −2, Бурое ×2, Зангвебарский/Чёрная кровь СЛ 20), если статуса `poisoned` уже нет. */
+export async function cleanPoisonMeta(actor) {
+  if (!actor || actor.statuses?.has("poisoned") || cleaningPoisonMeta.has(actor.uuid)) return;
+  const metas = actor.effects.filter(e => e.flags?.vedmak?.poisonMeta).map(e => e.id);
+  if (!metas.length) return;
+  cleaningPoisonMeta.add(actor.uuid);
+  try {
+    const live = metas.filter(id => actor.effects.has(id));
+    if (live.length) await actor.deleteEmbeddedDocuments("ActiveEffect", live);
+  } finally {
+    cleaningPoisonMeta.delete(actor.uuid);
+  }
+}
 
 const M = (key, value) => ({ key, type: "add", value, phase: "initial" });
 
@@ -95,16 +127,52 @@ export async function healCritDialog(actor) {
  * @param {object} info — dealt: сколько ПЗ снято, hpBefore: ПЗ до удара, physical: не магия, bite: укус или кровь
  * @returns {Promise<string[]>}
  */
-export async function alchemyAfterDamage(attacker, target, { dealt, hpBefore, physical, bite = false }) {
+export async function alchemyAfterDamage(attacker, target, { dealt, hpBefore, physical, bite = false, melee = false, crit = false, diceCount = 0 }) {
   const lines = [];
   // «Чёрная кровь»: укусивший ведьмака отравлен (3 урона за раунд до Стойкости) и отскакивает на 2 м (стр. 247)
   if (bite && attacker && attacker !== target) {
     const blood = flagged(target, "blackBlood")[0];
     if (blood && !attacker.statuses.has("poisoned") && !immuneStatuses(attacker).has("poisoned")
       && !attacker.system.immunities?.includes?.("poison")) {
+      const bbDc = Number(blood.flags.vedmak.blackBlood.dc) || 20;
       await attacker.toggleStatusEffect("poisoned", { active: true });
-      lines.push(`${attacker.name}: ${blood.name} — отравлен, пока не пройдёт Стойкость СЛ ${blood.flags.vedmak.blackBlood.dc ?? 20}; отскакивает на 2 м.`);
+      const oldMeta = attacker.effects.filter(e => e.flags?.vedmak?.poisonMeta).map(e => e.id);
+      if (oldMeta.length) await attacker.deleteEmbeddedDocuments("ActiveEffect", oldMeta);
+      await attacker.createEmbeddedDocuments("ActiveEffect", [{
+        name: "Яд: Чёрная кровь",
+        img: blood.img || "icons/skills/toxins/poison-bottle-corked-fire-green.webp",
+        flags: { vedmak: { poisonMeta: { name: "Чёрная кровь", dc: bbDc } } }
+      }]);
+      lines.push(`${attacker.name}: ${blood.name} — отравлен, пока не пройдёт Стойкость СЛ ${bbDc}; отскакивает на 2 м.`);
     }
+  }
+  // «Сорокопут» (Расширенная алхимия): враг, попавший в ближнем бою по носителю, ошеломлён от боли
+  if (melee && attacker && attacker !== target && flagged(target, "shrike").length) {
+    if (!immuneStatuses(attacker).has("staggered")) {
+      await attacker.toggleStatusEffect("staggered", { active: true });
+      lines.push(`${attacker.name}: «Сорокопут» — ошеломлён от боли!`);
+    }
+  }
+  // Отвар из лешего (Расширенная алхимия): за каждую кость урона врага — 1 урон мимо брони + −1 к проверкам навыков до конца его следующего хода
+  if (attacker && attacker !== target && diceCount > 0 && flagged(target, "leshenRecoil").length) {
+    const hpNow = Number(attacker.system.hp?.value ?? 0);
+    await attacker.update({ "system.hp.value": hpNow - diceCount });
+    const oldL = attacker.effects.filter(e => e.flags?.vedmak?.leshenPenalty).map(e => e.id);
+    if (oldL.length) await attacker.deleteEmbeddedDocuments("ActiveEffect", oldL);
+    const inFight = inCombat(attacker);
+    await attacker.createEmbeddedDocuments("ActiveEffect", [{
+      name: "Отдача отвара из лешего",
+      img: "icons/magic/nature/root-vine-entangled-hands.webp",
+      ...(!inFight ? { duration: roundsAsTime(1) } : {}),
+      flags: {
+        vedmak: {
+          leshenPenalty: true,
+          rollMods: { skill: -1 },
+          timed: { rounds: inFight ? 2 : 0, key: "alchemy" }
+        }
+      }
+    }]);
+    lines.push(`Отвар из лешего: ${attacker.name} получает ${diceCount} урона отдачи мимо брони и −1 ко всем проверкам навыков до конца следующего хода.`);
   }
   if (dealt > 0) {
     // Изменения эффектов цели — одним запросом
@@ -143,6 +211,31 @@ export async function alchemyAfterDamage(attacker, target, { dealt, hpBefore, ph
       lines.push(`${attacker.name}: ${spent.map(e => e.name).join(", ")} — потрачено.`);
     }
   }
+  // Отвар из альпа (Расширенная алхимия): ближний урон вытягивает 5 Вын у врага и даёт min(5, Отдых) атакующему
+  if (melee && flagged(attacker, "alpDrain").length) {
+    const drain = Number(flagged(attacker, "alpDrain")[0].flags.vedmak.alpDrain) || 5;
+    const tSta = Number(target.system.sta?.value ?? 0);
+    await target.update({ "system.sta.value": Math.max(0, tSta - drain) }, { vedmakIncomingDamage: true });
+    const gain = Math.min(drain, Number(attacker.system.derived?.rec ?? drain));
+    const aSta = Number(attacker.system.sta?.value ?? 0);
+    const aMax = Number(attacker.system.sta?.max ?? aSta);
+    await attacker.update({ "system.sta.value": Math.min(aMax, aSta + gain) });
+    lines.push(`Отвар из альпа: ${target.name} теряет ${drain} Вын, ${attacker.name} восстанавливает +${gain} Вын.`);
+  }
+  // Альтернативная «Пурга» (Расширенная алхимия): +1 к Реа за каждый крит или «При смерти» цели, до +5
+  const dyingNow = hpBefore >= 0 && target.system.hp.value < 0;
+  if (crit || dyingNow) {
+    for (const e of flagged(attacker, "altBlizzard")) {
+      const cfg = e.flags.vedmak.altBlizzard;
+      const cur = (cfg.base ?? 2) + (e.flags.vedmak.stacks ?? 0);
+      const max = cfg.max ?? 5;
+      if (cur >= max) continue;
+      const next = cur + 1;
+      const stacks = (e.flags.vedmak.stacks ?? 0) + 1;
+      updates.push({ _id: e.id, "system.changes": withChange(e, "system.stats.ref.mod", next), "flags.vedmak.stacks": stacks });
+      lines.push(`${attacker.name}, «Пурга» (альт.): Реа +${next} (из макс. +${max}).`);
+    }
+  }
   // Убийство — цель впервые ушла ниже 0 ПЗ
   if (hpBefore >= 0 && target.system.hp.value < 0) {
     for (const e of flagged(attacker, "onKill")) {
@@ -167,16 +260,31 @@ export async function alchemyAfterDamage(attacker, target, { dealt, hpBefore, ph
 /** Сколько костей адреналина за крит: «Лес Марибора» — две. */
 export const adrenalinePerCrit = actor => flagged(actor, "doubleAdrenaline").length ? 2 : 1;
 
+/** Накопительный бонус урона «Отвара из суккуба» (+1 за каждый раунд боя). */
+export async function succubusTurnTick(actor) {
+  const effs = flagged(actor, "succubusStack");
+  if (!effs.length) return [];
+  const updates = [];
+  const lines = [];
+  for (const e of effs) {
+    const next = (e.flags.vedmak.stacks ?? 0) + 1;
+    updates.push({ _id: e.id, "system.changes": withChange(e, "system.fx.damage", next), "flags.vedmak.stacks": next });
+    lines.push(`${e.name}: накопительный бонус урона +${next}.`);
+  }
+  if (updates.length) await actor.updateEmbeddedDocuments("ActiveEffect", updates);
+  return lines;
+}
+
 /** Конец боя: отвары «до конца боя» теряют накопленное. */
 async function resetCombatStacks(combat) {
   const actors = new Set(combat.combatants.map(c => c.actor).filter(Boolean));
   await Promise.all([...actors].map(actor => {
     const updates = [];
-    for (const e of new Set([...flagged(actor, "onHit"), ...flagged(actor, "onKill")])) {
+    for (const e of new Set([...flagged(actor, "onHit"), ...flagged(actor, "onKill"), ...flagged(actor, "succubusStack")])) {
       if (!e.flags.vedmak.stacks) continue;
       if (e.flags.vedmak.onKill?.changes) continue; // «Пурга» держится, пока действует эликсир
       const update = { _id: e.id, "flags.vedmak.stacks": 0 };
-      if (e.flags.vedmak.onHit) update["system.changes"] = withChange(e, "system.fx.damage", 0);
+      if (e.flags.vedmak.onHit || e.flags.vedmak.succubusStack) update["system.changes"] = withChange(e, "system.fx.damage", 0);
       if (e.flags.vedmak.onKill?.regen) update["flags.vedmak.regen"] = 0;
       updates.push(update);
     }
@@ -185,20 +293,55 @@ async function resetCombatStacks(combat) {
 }
 
 export function registerAlchemyHooks() {
-  // Невосприимчивость: статус просто не накладывается
+  // Невосприимчивость: статус просто не накладывается (кроме отравления от превышения порога токсичности)
   Hooks.on("preCreateActiveEffect", effect => {
     const actor = effect.parent;
     if (actor?.documentName !== "Actor" || !effect.statuses?.size) return;
+    if (effect.flags?.vedmak?.toxicPoison) return;
     const immune = immuneStatuses(actor);
     const blocked = [...effect.statuses].filter(s => immune.has(s));
     if (!blocked.length) return;
     ui.notifications.info(`${actor.name}: невосприимчив — ${blocked.map(statusName).join(", ")}.`);
     return false;
   });
-  // Зрение возвращает тот, кто снял эффект
+  // «Отвар из сирены»: при любой трате Вын восстанавливает столько же ПЗ (не выше Отдыха за раз);
+  // падение Вын от входящего урона или вытягивания (vedmakIncomingDamage) не лечит.
+  Hooks.on("preUpdateActor", (actor, changes, options) => {
+    if (options?.vedmakIncomingDamage || options?.vedmakNoSirenHeal) return;
+    if (changes.system?.sta?.value !== undefined && flagged(actor, "sirenHeal").length) {
+      options._vdStaBefore = Number(actor.system.sta?.value ?? 0);
+    }
+  });
+  Hooks.on("updateActor", (actor, changes, options, userId) => {
+    if (userId !== game.user.id || options._vdStaBefore === undefined) return;
+    if (options?.vedmakIncomingDamage || options?.vedmakNoSirenHeal) return;
+    const spent = options._vdStaBefore - Number(changes.system?.sta?.value ?? options._vdStaBefore);
+    if (spent <= 0 || !flagged(actor, "sirenHeal").length) return;
+    const rec = Number(actor.system.derived?.rec ?? 0);
+    const gain = Math.min(spent, rec);
+    const curHp = Number(actor.system.hp?.value ?? 0);
+    const maxHp = Number(actor.system.hp?.max ?? curHp);
+    if (gain > 0 && curHp < maxHp) {
+      actor.update({ "system.hp.value": Math.min(maxHp, curHp + gain) }).catch(err => console.warn("vedmak | отвар сирены", err));
+    }
+  });
+  // Зрение возвращает тот, кто снял эффект; при снятии poisoned — очищаем осиротевший poisonMeta;
+  // окончание «Отвара из феникса» в «При смерти» — предупреждение о взрыве (кроме замены/«Белого мёда»).
   Hooks.on("deleteActiveEffect", (effect, options, userId) => {
-    if (!effect.flags?.vedmak?.visionPrev || userId !== game.user.id) return;
-    restoreVision(effect).catch(err => console.warn("vedmak | зрение токена", err));
+    if (userId !== game.user.id) return;
+    if (effect.flags?.vedmak?.visionPrev) {
+      restoreVision(effect).catch(err => console.warn("vedmak | зрение токена", err));
+    }
+    if (effect.statuses?.has("poisoned") && effect.parent?.documentName === "Actor" && !effect.parent.statuses.has("poisoned")) {
+      cleanPoisonMeta(effect.parent).catch(err => console.warn("vedmak | очистка poisonMeta", err));
+    }
+    if (effect.flags?.vedmak?.phoenixExplode && !options?.vedmakPhoenixSafe
+      && effect.parent?.documentName === "Actor" && (effect.parent.system.hp?.value ?? 0) < 0) {
+      ChatMessage.create({
+        speaker: ChatMessage.getSpeaker({ actor: effect.parent }),
+        content: `<div class="vedmak-card is-fumble"><header class="card-head"><div class="card-ident"><span class="card-name">Отвар из феникса: ВЗРЫВ!</span><span class="card-sub">${foundry.utils.escapeHTML(effect.parent.name)} при смерти</span></div></header><div class="card-body"><p>Действие Отвара из феникса закончилось в состоянии «При смерти» — персонаж мгновенно взрывается и погибает (<b>3d6 огня</b> по всем частям тела в радиусе 2 м + поджог)!</p></div></div>`
+      }).catch(() => {});
+    }
   });
   Hooks.on("deleteCombat", combat => {
     if (!game.users.activeGM?.isSelf) return;
@@ -211,28 +354,27 @@ export function registerAlchemyHooks() {
     if (changes.duration?.expired !== true || !game.users.activeGM?.isSelf) return;
     const f = effect.flags?.vedmak ?? {};
     const actor = effect.parent;
-    if (!(f.alchemy || f.spellBuff) || actor?.documentName !== "Actor" || inCombat(actor)) return;
-    effect.delete().catch(err => console.warn("vedmak | снятие истёкшего эффекта", err));
+    if (!(f.alchemy || f.spellBuff || f.leshenPenalty) || actor?.documentName !== "Actor" || inCombat(actor)) return;
+    if (actor.effects.has(effect.id)) effect.delete().catch(() => {});
   });
 }
 
-/** Бой кончился: несошедший остаток раундов у зелий и заклинаний становится временем, иначе они вечны. */
+/** Бой кончился: несошедший остаток раундов у зелий, заклинаний и отдачи лешего становится временем, иначе они вечны. */
 async function roundsToTime(combat) {
-  const now = game.time.worldTime;
   for (const actor of new Set(combat.combatants.map(c => c.actor).filter(Boolean))) {
     const updates = actor.effects.filter(e => {
       const f = e.flags?.vedmak ?? {};
-      return (f.alchemy || f.spellBuff) && f.timed?.rounds > 0;
+      return (f.alchemy || f.spellBuff || f.leshenPenalty) && f.timed?.rounds > 0;
     }).map(e => ({
       _id: e.id, "flags.vedmak.timed.rounds": 0,
-      start: { time: now, combat: null, combatant: null, initiative: null, round: null, turn: null },
+      start: startNow(),
       duration: { ...roundsAsTime(e.flags.vedmak.timed.rounds), expired: false }
     }));
     if (updates.length) await actor.updateEmbeddedDocuments("ActiveEffect", updates);
     // Истёкшие в последнем раунде: начало хода, которое их сняло бы, уже не наступит, а реестр Foundry
     // неактивные эффекты не отслеживает — без этого они висели бы вечно вместе со зрением
-    const expired = actor.effects.filter(e => (e.flags?.vedmak?.alchemy || e.flags?.vedmak?.spellBuff) && e.duration?.expired)
+    const expired = actor.effects.filter(e => (e.flags?.vedmak?.alchemy || e.flags?.vedmak?.spellBuff || e.flags?.vedmak?.leshenPenalty) && e.duration?.expired)
       .map(e => e.id);
-    if (expired.length) await actor.deleteEmbeddedDocuments("ActiveEffect", expired);
+    if (expired.length) await actor.deleteEmbeddedDocuments("ActiveEffect", expired).catch(() => {});
   }
 }

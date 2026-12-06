@@ -25,11 +25,16 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) {
 
 /** Не входит в выпуск: разработка, источники компендиумов, жетоны без права раздачи. */
 const EXCLUDE = [
-  ".github/", ".claude/", ".design-sync/", "design/", "docs/", "packs-src/", "tools/", "assets/tokens/",
+  ".github/", ".claude/", ".design-sync/", ".ds-sync/", ".ds-src/", "ds-bundle/",
+  "design/", "docs/", "packs-src/", "tools/", "assets/tokens/",
   "graphify-out/", ".graphifyignore", "CLAUDE.md", ".gitignore", ".gitattributes"
 ];
-/** Нужно только на время сборки: пересборка бестиария. */
-const BUILD_ONLY = ["packs-src/", "tools/build-packs.mjs", "tools/pack-overrides.mjs"];
+/** Нужно только на время сборки: пересборка компендиумов (все data-инжекторы tools/*-data.mjs). */
+const BUILD_ONLY = [
+  "packs-src/", "tools/build-packs.mjs", "tools/pack-overrides.mjs",
+  "tools/combat-techniques-data.mjs", "tools/alchemy-expanded-data.mjs",
+  "tools/hunters-path-data.mjs", "tools/campaign-chronicles-data.mjs"
+];
 
 const TOKENS = "systems/vedmak/assets/tokens/";
 

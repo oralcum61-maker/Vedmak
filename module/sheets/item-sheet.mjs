@@ -3,7 +3,7 @@
 import { RESOURCE_CATEGORIES } from "../config/resources.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { STATS } from "../config/stats.mjs";
-import { CRIT_LEVELS, CRIT_STATES, CRIT_WOUNDS, LOCATIONS_HUMANOID, LOCATIONS_MONSTER } from "../config/combat.mjs";
+import { CRIT_LEVELS, CRIT_STATES, CRIT_WOUNDS, LOCATIONS_HUMANOID, LOCATIONS_MONSTER, critTailsWingsEnabled } from "../config/combat.mjs";
 import { levelLabel, targetingFor, MAGIC_SKILL } from "../config/magic.mjs";
 import { STATUS_EFFECTS } from "../combat/statuses.mjs";
 import { RACES, ABILITY_MECHANICS, modTargets } from "../config/character.mjs";
@@ -12,6 +12,8 @@ import { describeChanges } from "../config/effects.mjs";
 import { markLockedActions, guardLockedActions } from "./view-only.mjs";
 import { animateTab } from "../fx/sheet-motion.mjs";
 import { isProstheticItem, prostheticStats, prostheticWeaponCfg } from "../combat/prosthetics.mjs";
+import { TECHNIQUE_TIERS } from "../config/combat-techniques.mjs";
+import { ccEnabled, isContrabandItem } from "../config/campaign-chronicles.mjs";
 
 /**
  * Ключи рас для выпадающих списков: корник (RACES) и все расы компендиумов (дополнения, фанатские книги).
@@ -106,6 +108,7 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     const V = CONFIG.VEDMAK;
     Object.assign(context, {
       item, system,
+      source: item._source,
       systemFields: system.schema.fields,
       editable: this.isEditable,
       config: V,
@@ -117,6 +120,9 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
         secrets: item.isOwner, relativeTo: item
       }),
       physical: ["weapon", "armor", "gear"].includes(item.type),
+      showContraband: ccEnabled("wantedHeat") && ["weapon", "armor", "gear", "alchemical", "component", "recipe", "enhancement"].includes(item.type),
+      isContraband: ccEnabled("wantedHeat") && isContrabandItem(item),
+      explicitContraband: Boolean(item.flags?.vedmak?.contraband),
       skillOptions: Object.fromEntries(Object.entries(SKILLS).map(([k, v]) => [k, v.label])),
       statOptions: Object.fromEntries(Object.entries(STATS).map(([k, v]) => [k, v.label]))
     });
@@ -128,8 +134,15 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
         if (k && !(k in context.raceKeyOptions)) context.raceKeyOptions[k] = item.type === "race" ? item.name : k;
       }
     }
-    if (["race", "weapon", "armor", "alchemical"].includes(item.type)) {
+    if (["race", "weapon", "armor", "alchemical", "technique"].includes(item.type)) {
       context.modTargets = modTargets(STATS, SKILLS);
+    }
+    if (item.type === "technique") {
+      context.tierOptions = Object.fromEntries(Object.entries(TECHNIQUE_TIERS).map(([k, v]) => [k, `${v.label} (СЛ ${v.dc}, ${v.ip} О.У.)`]));
+      context.schoolKeyOptions = {
+        "": "— (общий приём)", wolf: "Школа Волка", cat: "Школа Кота", bear: "Школа Медведя",
+        griffin: "Школа Грифона", viper: "Школа Змеи", manticore: "Школа Мантикоры"
+      };
     }
     // Протезы у персонажа: модификация — на каком протезе стоит, протез — Надёжность покрытия
     const owner = item.parent?.documentName === "Actor" ? item.parent : null;
@@ -157,7 +170,9 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       context.skillChoice = { crafting: SKILLS.crafting.label, alchemy: SKILLS.alchemy.label };
       context.resultTypes = Object.fromEntries(["weapon", "armor", "gear", "component", "alchemical", "enhancement"]
         .map(t => [t, game.i18n.localize(`TYPES.Item.${t}`)]));
-      context.substanceRows = Object.entries(SUBSTANCES).map(([key, s]) => ({ key, ...s, value: system.substances[key] }));
+      context.substanceRows = Object.entries(SUBSTANCES).map(([key, s]) => ({
+        key, ...s, value: item._source.system.substances?.[key] ?? 0
+      }));
     }
     if (item.type === "alchemical") {
       context.damageTypeOptions = Object.fromEntries(Object.entries(V.DAMAGE_TYPES).map(([k, v]) => [k, v.label]));
@@ -179,7 +194,7 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     }
     if (item.type === "armor") {
       context.locations = Object.entries(V.ARMOR_LOCATIONS).map(([key, label]) => ({
-        key, label, ...system.sp[key]
+        key, label, ...(item._source.system.sp?.[key] ?? system.sp[key])
       }));
       context.resistances = Object.entries({
         slashing: "Режущий", piercing: "Колющий", bludgeoning: "Дробящий",
@@ -200,13 +215,16 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       context.weaponEffects = item._source.system.effects.map((e, i) => ({ ...e, index: i, hasParam: !!V.WEAPON_EFFECTS[e.key]?.param, paramHint: V.WEAPON_EFFECTS[e.key]?.param }));
     }
     if (item.type === "critWound") {
+      const twOn = critTailsWingsEnabled();
       context.woundGroups = Object.entries(CRIT_LEVELS).map(([level, cfg]) => ({
         label: cfg.label,
-        wounds: Object.entries(CRIT_WOUNDS).filter(([, w]) => w.level === level)
+        wounds: Object.entries(CRIT_WOUNDS)
+          .filter(([key, w]) => w.level === level && (twOn || (w.roll?.[0] ?? 0) > 0 || key === system.wound))
           .map(([key, w]) => ({ key, label: w.label, selected: key === system.wound }))
       }));
       context.woundLocations = { ...Object.fromEntries(Object.entries(LOCATIONS_HUMANOID).map(([k, v]) => [k, v.label])),
-        ...Object.fromEntries(Object.entries(LOCATIONS_MONSTER).map(([k, v]) => [k, v.label])) };
+        ...Object.fromEntries(Object.entries(LOCATIONS_MONSTER).map(([k, v]) => [k, v.label])),
+        ...(twOn || system.location === "wing" ? { wing: "Крыло" } : {}) };
       context.critStates = CRIT_STATES;
       const cfg = system.config;
       const lvl = system.levelConfig;

@@ -2,7 +2,7 @@
       обод, жёлоб, портрет) и дуги (их переход перерисовывает только свой слой); числа, монеты, камешки, кольцо хода и
       вспышки — HTML поверх, чтобы их анимации шли на видеокарте. Открытый список рисуется один, над медальоном. --}}
 {{#*inline "hmSock"}}
-<a class="hm-sock{{#if s.spell}} spell{{/if}}{{#unless s}} empty{{/unless}}" data-index="{{index}}"
+<a class="hm-sock{{#if s.spell}} spell{{/if}}{{#if s.unloaded}} unloaded{{/if}}{{#unless s}} empty{{/unless}}" data-index="{{index}}"
    {{#if s}}data-action="socket" data-key="{{s.key}}" data-type="{{s.type}}" data-kind="{{s.kind}}" data-item-id="{{s.itemId}}"
    data-tooltip="{{s.tip}}"
    {{else}}data-tooltip="Пустое гнездо: перетащите сюда удар из «+» или заклинание из гримуара"{{/if}}>
@@ -16,12 +16,33 @@
   <div class="hm-tray" aria-label="Активные эффекты и показатели">
     {{#if hasMeters}}
     <div class="hm-meters">
+      {{#if defenseMeter}}
+      <span class="hm-meter m-def{{#if defenseMeter.warn}} warn{{/if}}{{#if defenseMeter.hot}} hot{{/if}}" data-tooltip="{{defenseMeter.tip}}"><i>Защиты</i><b>{{defenseMeter.count}}</b></span>
+      {{/if}}
+      {{#if vigorMeter}}
+      <span class="hm-meter m-vigor{{#if vigorMeter.warn}} warn{{/if}}" data-tooltip="{{vigorMeter.tip}}"><i>Энергия</i><b>{{vigorMeter.left}}</b><s>/{{vigorMeter.max}}</s></span>
+      {{/if}}
+      {{#if aimMeter}}
+      <span class="hm-meter m-aim" data-tooltip="{{aimMeter.tip}}"><i>Прицел</i><b>+{{aimMeter.value}}</b></span>
+      {{/if}}
+      {{#each unloadedWeapons}}
+      <a class="hm-meter m-reload" data-action="reloadWeapon" data-item-id="{{id}}" data-tooltip="«{{name}}» разряжен — нажмите, чтобы перезарядить (полное действие)"><i>Перезарядить</i><b>{{short}}</b></a>
+      {{/each}}
       {{#if shieldMeter}}
       <span class="hm-meter m-shield" data-tooltip="{{shieldMeter.tip}}"><i>Щит</i><b>{{shieldMeter.value}}</b>{{#if shieldMeter.max}}<s>/{{shieldMeter.max}}</s>{{/if}}</span>
       {{/if}}
       {{#if vampireMeter}}
       <span class="hm-meter m-blood" data-tooltip="{{vampireMeter.bloodTip}}"><i>ОК</i><b>{{vampireMeter.blood}}</b><s>/{{vampireMeter.bloodMax}}</s></span>
       <span class="hm-meter m-beast{{#if vampireMeter.trueForm}} form{{/if}}{{#if vampireMeter.warn}} warn{{/if}}" data-tooltip="{{vampireMeter.beastTip}}"><i>Зверь</i><b>{{vampireMeter.beast}}</b><s>/10</s></span>
+      {{/if}}
+      {{#if grappledMeter}}
+      <a class="hm-meter m-grapple" data-action="escapeGrapple" data-tooltip="{{grappledMeter.tip}}"><i>Захват</i><b>Вырваться</b></a>
+      {{/if}}
+      {{#if adrenalineMeter}}
+      <a class="hm-meter m-adren{{#if adrenalineMeter.hot}} hot{{/if}}{{#if adrenalineMeter.urgent}} urgent{{/if}}{{#unless adrenalineMeter.canSpend}} idle{{/unless}}" {{#if adrenalineMeter.canSpend}}data-action="spendAdrenaline"{{/if}} data-tooltip="{{adrenalineMeter.tip}}"><i class="fa-solid fa-fire-flame-curved m-ico" aria-hidden="true"></i><i>Адрен.</i><b>{{adrenalineMeter.value}}</b><s>/{{adrenalineMeter.max}}</s>{{#if adrenalineMeter.tempHp}}<em class="m-adren-tmp">+{{adrenalineMeter.tempHp}}</em>{{/if}}</a>
+      {{/if}}
+      {{#if reactionMeter}}
+      <a class="hm-meter m-react{{#if reactionMeter.ready}} ready{{else}} spent{{/if}}" data-action="spendReaction" data-tooltip="{{reactionMeter.tip}}"><i class="fa-solid fa-bolt m-ico" aria-hidden="true"></i><i>Реакц.</i><b>{{#if reactionMeter.ready}}1{{else}}0{{/if}}</b><s>/1</s>{{#if reactionMeter.refSpent}}<em class="m-react-ref">−{{reactionMeter.refSpent}}</em>{{/if}}</a>
       {{/if}}
     </div>
     {{/if}}
@@ -99,7 +120,7 @@
       <span class="hm-ring" aria-hidden="true"></span>
       <span class="hm-flash" aria-hidden="true"></span><span class="hm-heal" aria-hidden="true"></span><span class="hm-burst" aria-hidden="true"></span>
       <span class="hm-face" data-tooltip="{{actorTip}}{{#if energy}}<br>Энергия {{energy.left}} из {{energy.max}}{{/if}}{{#if wound}}<br>Порог ранения на дуге ПЗ{{/if}}<br><i>Двойной щелчок — лист</i>"></span>
-      <span class="hm-num hp{{#if hp.hurt}} hurt{{/if}}{{#if hp.bad}} bad{{/if}}"><i>ПЗ</i><b>{{hp.value}}</b><s>/{{hp.max}}</s></span>
+      <span class="hm-num hp{{#if hp.hurt}} hurt{{/if}}{{#if hp.bad}} bad{{/if}}{{#if adrenalineTemp}} has-tmp{{/if}}"><i>ПЗ</i><b>{{hp.value}}</b><s>/{{hp.max}}</s>{{#if adrenalineTemp}}<em class="hm-tmp" data-tooltip="Временные ПЗ от адреналина (сгорают в конце боя)">+{{adrenalineTemp}}</em>{{/if}}</span>
       <span class="hm-num sta"><i>Вын</i><b>{{sta.value}}</b><s>/{{sta.max}}</s></span>
       {{#if luck}}<span class="hm-coins" data-tooltip="Удача {{luck.value}} из {{luck.max}}">
         {{#if luck.many}}<i class="hm-coin"></i><em>{{luck.value}}</em>{{else}}{{#each luck.coins}}<i class="hm-coin{{#unless on}} spent{{/unless}}" style="--x: {{x}}px"></i>{{/each}}{{/if}}
@@ -113,7 +134,7 @@
         {{/each}}
         {{#if extraStones}}<a class="hm-stone k-more" style="left: {{extraAt.x}}px; top: {{extraAt.y}}px" data-action="togglePop" data-pop="act" data-tooltip="Ещё {{extraStones}} — в «Действиях»">+{{extraStones}}</a>{{/if}}
       </span>
-      {{#if canAdvance}}<a class="hm-endturn" data-action="nextTurn">Конец хода<i class="hm-sheen"></i></a>{{/if}}
+      {{#if canAdvance}}<a class="hm-endturn{{#unless isCurrent}} gm-next{{/unless}}" data-action="nextTurn" data-tooltip="{{#if isCurrent}}Завершить свой ход{{else}}Передать ход следующему участнику (Ведущий){{/if}}">{{#if isCurrent}}Конец хода{{else}}След. ход{{/if}}<i class="hm-sheen"></i></a>{{/if}}
     </div>
 
     <div class="hm-wing r">
@@ -154,11 +175,16 @@
         <a class="hm-btn" data-action="restTurn" data-tooltip="Ход отдыха: восстановить Выносливость"><span>Отдых<small>вын за ход</small></span><span class="k go">+{{rec}}</span></a>
         <a class="hm-btn" data-action="aimTurn" data-tooltip="Полный ход: +1 к следующей атаке по выбранной цели за ход, до +3. Любая атака сбрасывает"><span>Прицелиться<small>+1 за ход, до +3</small></span><span class="hm-pips">{{#each aimPips}}<i{{#if this}} class="on"{{/if}}></i>{{/each}}</span></a>
         <a class="hm-btn" data-action="manualDamage" data-tooltip="Нанести урон себе без атаки: падение, огонь, яд"><span>Урон без атаки<small>падение, огонь, яд</small></span></a>
+        {{#if ctMishapEnabled}}<a class="hm-btn" data-action="rollMishap" data-tooltip="Хоумрул «Боевые приёмы» (стр. 7): не взрывающиеся 3d10 против навыка"><span>Несчастный случай<small>3d10 без взрыва</small></span></a>{{/if}}
+        {{#if ctReactions.length}}
+        <div class="hm-cap">Реакции (приёмы)</div>
+        {{#each ctReactions}}<a class="hm-btn" data-action="useCtReaction" data-item-id="{{id}}" data-tooltip="{{trigger}}"><span>{{name}}{{#if staCost}}<small>{{staCost}} Вын</small>{{/if}}</span><span class="k go"><i class="fa-solid fa-bolt" aria-hidden="true"></i></span></a>{{/each}}
+        {{/if}}
         {{#if snailSlime}}<a class="hm-btn{{#if snailSlime.on}} off{{/if}}" {{#unless snailSlime.on}}data-action="igniSlime"{{/unless}} data-tooltip="Школа Улитки: 1 Вын и действие — минуту +3 к защите от разоружения, бросить оружие нельзя"><span>{{#if snailSlime.on}}Слизь Игни держится{{else}}Слизь Игни{{/if}}</span></a>{{/if}}
         {{#if bearForm}}<a class="hm-btn{{#if bearForm.off}} off{{/if}}" {{#unless bearForm.off}}data-action="bearForm"{{/unless}} data-form="{{bearForm.action}}" data-tooltip="{{bearForm.hint}}"><span>{{bearForm.label}}</span></a>{{/if}}
         {{#if trueForm}}<a class="hm-btn{{#if trueForm.bad}} bad{{/if}}{{#if trueForm.off}} off{{/if}}" {{#unless trueForm.off}}data-action="trueForm"{{/unless}} data-form="{{trueForm.action}}" data-tooltip="{{trueForm.hint}}"><span>{{trueForm.label}}</span></a>{{/if}}
         {{#if canFlip}}<a class="hm-btn" data-action="flipToken" data-tooltip="Токен в полный рост и обратно (Shift+F)"><span>Перевернуть токен<small>Shift + F</small></span></a>{{/if}}
-        {{#if adrenalineRule}}<span class="hm-btn static" data-tooltip="Кости адреналина"><span>Адреналин</span><span class="k">{{adrenaline}}</span></span>{{/if}}
+        {{#if adrenalineRule}}<a class="hm-btn hm-adren-btn{{#if adrenalineState.canSurvive}} bad{{/if}}{{#unless adrenalineState.canSpend}} off{{/unless}}" {{#if adrenalineState.canSpend}}data-action="spendAdrenaline"{{/if}} data-tooltip="Адреналин: {{adrenalineState.value}} из {{adrenalineState.max}} кост. (−10 Вын/кость; Shift — сразу 1 кость)"><span class="t">Адреналин<small>{{#if adrenalineState.canSurvive}}Второе дыхание{{else}}{{#if adrenalineState.tempHp}}+{{adrenalineState.tempHp}} врем. ПЗ{{else}}+1d6 врем. ПЗ / урон{{/if}}{{/if}}</small></span><span class="k{{#if adrenalineState.canSpend}} go{{/if}}">{{adrenalineState.value}}/{{adrenalineState.max}}</span></a>{{/if}}
         <div class="hm-cap">Верхом</div>
         <a class="hm-btn" data-action="controlCheck" data-tooltip="Проверка управления конём"><span>Управление</span></a>
         <a class="hm-btn" data-action="ram" data-tooltip="Таран конём"><span>Таран<small>конём</small></span></a>
@@ -166,6 +192,9 @@
       <div class="hm-acol">
         <div class="hm-cap">Словесная дуэль</div>
         {{#each verbal}}<a class="hm-btn" data-action="verbal" data-verbal="{{key}}"><span>{{label}}</span><span class="k">{{base}}</span></a>{{/each}}
+        <div class="hm-cap">Приёмы захвата</div>
+        {{#each grappleManeuvers}}<a class="hm-btn" data-action="grappleManeuver" data-maneuver="{{key}}" data-tooltip="{{hint}}"><span>{{label}}<small>{{sub}}</small></span><span class="k">{{base}}</span></a>{{/each}}
+        <a class="hm-btn{{#if isGrappled}} bad{{/if}}" data-action="escapeGrapple" data-tooltip="Вырваться из захвата: Борьба или Атлетика (что выше) — снимает «В захвате» и «Обездвижен»"><span>Вырваться<small>Борьба / Атлетика</small></span><span class="k">{{escapeBase}}</span></a>
       </div>
       <div class="hm-acol">
         <div class="hm-cap">Навык</div>

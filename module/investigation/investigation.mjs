@@ -7,7 +7,7 @@
 
 import { CLUE_TYPES, MYSTERY_DIFFICULTY, DEDUCTION_HINT } from "../config/investigation.mjs";
 import { SKILLS } from "../config/skills.mjs";
-import { asGM, registerGMHandler, resolveActor, userOwnsAny, doneKey } from "../combat/common.mjs";
+import { asGM, registerGMHandler, resolveActor, userOwnsAny, doneKey } from "../core/sockets.mjs";
 import { postCard, esc } from "../util.mjs";
 
 const SYS = "vedmak";

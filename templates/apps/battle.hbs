@@ -18,6 +18,7 @@
       <label class="bt-pick">Местность <select name="terrain">{{#each terrains}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
       <label class="bt-pick" data-tooltip="Бой у стен поселения: его укрепления (частокол, башни, ров) — прибавка обороняющейся стороне">У стен <select name="battleTown"><option value="">— в поле —</option>{{#each towns}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>
       <span class="bt-tools">
+        {{#if siegeOn}}<button type="button" class="rs-btn" data-action="openSiege" data-tooltip="Открыть режим «Осада владения» (отряды 100 ПЗ, осадная техника, 3 фазы)"><i class="fa-solid fa-chess-rook"></i> Осада владения</button>{{/if}}
         <button type="button" class="rs-btn" data-action="reset" data-tooltip="Раунды с первого, бегство снято">Новая битва</button>
         {{#if canField}}<button type="button" class="rs-btn{{#if field}} on{{/if}}" data-action="fieldSync" data-tooltip="Поле битвы на сцене: отряды в {{#if field}}{{field.cells}}{{else}}4{{/if}} клетках от выделенных жетонов (или от середины экрана), местность — из региона">Со сцены</button>{{/if}}
         {{#unless viewer}}<button type="button" class="rs-btn{{#if showAll}} on{{/if}}" data-action="showAll" data-tooltip="Битву и так видят владельцы отрядов; так — все игроки в игре">{{#if showAll}}Видят все ✓{{else}}Показать всем{{/if}}</button>{{/unless}}

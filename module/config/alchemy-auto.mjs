@@ -58,6 +58,8 @@
 //   succubusBreath — «Дыхание суккуба»: {selfMod, targetMod, minutes} — на себя +2 Соблазнение, цели в питьё −5 Сопр. убеждению
 //   glue         — «Алхимический клей»: {hardenRounds, breakDc} — склеивает (обездвиживает), вырваться Силой СЛ 16
 
+import { peEnabled, peOpt } from "./performance-enhancing.mjs";
+
 const M = (key, value) => ({ key, type: "add", value, phase: "initial" });
 
 export const ALCHEMY_AUTO = {
@@ -65,7 +67,7 @@ export const ALCHEMY_AUTO = {
   "кошка": { vision: { visionMode: "darkvision", range: 30 },
     note: "Невосприимчивость к гипнозу и +2 к раскрытию иллюзий — учитывайте сами." },
   // Кто укусит ведьмака или выпьет его кровь, отравлен до Стойкости СЛ 20 и отскакивает на 2 м (combat/damage.mjs)
-  "чёрная кровь": { blackBlood: { dc: 20 } },
+  "черная кровь": { blackBlood: { dc: 20 } },
   "пурга": { onKill: { changes: [M("system.stats.ref.mod", 4)], once: true } },
   "иволга": { immune: ["poisoned"] },
   "лес марибора": { doubleAdrenaline: true },
@@ -93,7 +95,7 @@ export const ALCHEMY_AUTO = {
     note: "Час после приёма пьющий невыносимо зол на всех вокруг." },
   "молния": { anyone: true, changes: [M("system.fx.damage", 3)], untilHit: true },
   "мангуст": { anyone: true, minutes: 30, immune: ["poisoned"] },
-  "буря": { anyone: true, changes: [M("system.fx.statusChance", 10)] },
+  "буря": { anyone: true, minutes: 10, changes: [M("system.fx.statusChance", 10)] },
   "последняя надежда": { anyone: true, healCrit: true },
   "путник": { anyone: true, minutes: 1440, note: "Сутки без сна и без последствий." },
   "церебральный эликсир": { anyone: true },
@@ -111,7 +113,7 @@ export const ALCHEMY_AUTO = {
   "ароматное зелье": { hours: "1d10", save: { dc: 16, statuses: ["intoxicated"] } },
   "обезболивающие травы": { rounds: "2d10", changes: [{ key: "system.fx.pain", type: "upgrade", value: 2, phase: "initial" }] },
   "быстрый огонь": { minutes: 1440, burnVuln: 50, note: "+50 % к шансу загореться — до сожжения или суток." },
-  "чёрный яд": { coat: { statuses: ["poisoned"], rounds: "1d10" } },
+  "черный яд": { coat: { statuses: ["poisoned"], rounds: "1d10" } },
   "алхимический клей": { glue: { hardenRounds: 2, breakDc: 16 } },
   "дыхание суккуба": { succubusBreath: { selfMod: 2, targetMod: -5, minutes: 60 } },
   "могила адды": { action: "apply", selfOnly: true, noEffect: true, rollDays: "1d10",
@@ -173,7 +175,118 @@ export const ALCHEMY_AUTO = {
   "двимеритовая бомба": { zone: { noMagic: true } },
   "сон дракона": { ignite: { formula: "5d6", status: "burning", chance: 75 } },
   "бешенство": { trapSave: { dc: 18 } },
-  "метка": { mark: { minutes: 1440 } }
+  "метка": { mark: { minutes: 1440 } },
+
+  // ==================== Хоумрул «Расширенная алхимия» (Performance Enhancing Supplement) ====================
+  // Масла и яды
+  "аргентия": { oil: { grantSilver: true, silverBonus: "1d6" },
+    note: "Наделяет оружие свойством «Серебряное» или увеличивает серебряный урон оружия на +1d6 (30 мин)." },
+  "бурое масло": { coat: { statuses: ["poisoned"], types: ["slashing", "piercing"], minutes: "1d10", bleedVuln: true } },
+  "кринфридское масло": { coat: { statuses: ["poisoned"], types: ["slashing", "piercing"], minutes: "1d10", skillMod: -2 } },
+  "зангвебарский яд": { coat: { statuses: ["poisoned"], types: ["slashing", "piercing"], minutes: "1d10", poisonDc: 20 } },
+
+  // 10 новых ведьмачьих эликсиров + 2 особых
+  "вьюнок": { minutes: 30, immuneAcid: true,
+    note: "Тело невосприимчиво к кислоте и кислотным ядам (снаряжение остаётся уязвимым)." },
+  "экстракт де врие": { rounds: 20, changes: [M("system.skills.awareness.mod", -2)],
+    vision: { visionMode: "darkvision", range: 30 },
+    note: "Иммунитет ко всем штрафам освещения. Видите невидимых и бесплотных существ; за 1 действие концентрации видите сквозь преграды (кроме пеньки и двимерита)." },
+  "поцелуй": { minutes: 15, immune: ["bleeding"], kissBleedDc: 10,
+    note: "Иммунитет к урону от кровотечения; свои некритические кровотечения можно останавливать Стойкостью СЛ 10 вместо Первой помощи СЛ 15." },
+  "грач": { minutes: 15, changes: [M("system.fx.accuracy", 1)] },
+  "сорокопут": { minutes: 5, shrike: true,
+    note: "Любой враг, который попадает по вам или чью атаку вы блокируете в ближнем бою, оказывается ошеломлён от боли." },
+  "фильтр стаммельфорда": { rounds: 15, changes: [M("system.fx.vigor", 2)] },
+  "тиара": { rounds: 15, changes: [M("system.fx.blockParry", 2)],
+    note: "+2 к проверкам защиты Блокированием и Парированием." },
+  "ива": { rounds: 15, changes: [M("system.fx.stun", 2)], ignoreControlPenalties: ["grappled", "prone", "staggered"],
+    note: "Нет штрафов к проверкам от состояний Захват, Сбит с ног и Ошеломление." },
+  "волк": { rounds: 15, doubleCritBonus: true,
+    note: "При критическом ранении в ближнем бою доп. критический урон мимо брони удваивается (6/10/16/20)." },
+  "росомаха": { rounds: 15, changes: [M("system.fx.ignoreWound", 1), M("system.fx.ignoreDying", 1)], wolverineHalfHp: "1d6",
+    note: "Игнорируете штрафы порога ранения и «При смерти»; при ПЗ ≤ ½ макс. все атаки ближнего боя наносят +1d6 урона." },
+  "белая чайка": { whiteGull: true,
+    note: "Позволяет немедленно войти в транс Медитации, приостанавливая длительность всех активных эликсиров и отваров на часы до уровня Медитации. Без Медитации действует как Галлюциноген." },
+  "черная чайка": { blackSeagull: true, hours: 12,
+    note: "12-часовой сон с галлюцинациями: каждый час восстанавливает ПЗ = уровню «Крепкого желудка», периодический урон от ядов, кровотечений и болезней приостановлен. Без «Крепкого желудка» — испытание против смерти!" },
+
+  // 24 ведьмачьих отвара (с блоками Трансмутации СЛ 18)
+  "отвар из альпа": { minutes: 30, alpDrain: 5,
+    note: "При нанесении урона соседнему врагу в ближнем бою вытягивает у него 5 Вын и восстанавливает вам min(5, Отдых) Вын.",
+    transmutation: { note: "Трансмутация: иммунитет к громким звукам и звуковым волнам (включая звуковые атаки)." } },
+  "отвар из медведя": { minutes: 30, changes: [M("system.skills.awareness.mod", 3)],
+    note: "Выслеживание по запаху удваивается.",
+    transmutation: { changes: [M("system.stats.ref.mod", 1)], brawlBonus: "2d6",
+      note: "Трансмутация: +1 к Реа и +2d6 урона к атакам навыком Борьба." } },
+  "отвар из игоши": { minutes: 30, changes: [M("system.stats.will.mod", 2)],
+    transmutation: { changes: [M("system.skills.brawling.mod", 4)], botchlingGrapple: true,
+      note: "Трансмутация: +4 к Борьбе; каждый ход 1d6 урона по туловищу цели в захвате и регенерация ПЗ в размере прошедшего урона." } },
+  "отвар из бруксы": { minutes: 30, changes: [M("system.stats.ref.mod", 2), M("system.stats.dex.mod", 2)],
+    transmutation: { note: "Трансмутация: телепатия в 20 м; телепатическое запугивание через Сотворение заклинаний (цель защищается Храбростью или Сопротивлением магии)." } },
+  "отвар из утковола": { minutes: 30, bullvoreCharge: "3d6",
+    note: "Атаки с разбега наносят дополнительные +3d6 урона.",
+    transmutation: { changes: [M("system.skills.physique.mod", 4)], note: "Трансмутация: +4 к проверкам Силы." } },
+  "отвар из куролиска": { minutes: 30, cockatriceDoubleOil: true,
+    note: "Если нанести масло для меча пока действует отвар, эффект масла удваивается до окончания отвара.",
+    transmutation: { ignoreToxicityBlock: true,
+      note: "Трансмутация: вы получаете пользу от эликсиров, даже превысив порог токсичности (но всё равно отравляетесь)." } },
+  "отвар из элементаля": { minutes: 30, changes: [M("system.skills.resistMagic.mod", 4)],
+    transmutation: { elementalResist: true,
+      note: "Трансмутация: сопротивление стихийному и магическому урону мимо брони; шанс Замораживания и Горения снижен на 50%." } },
+  "отвар из туманника": { minutes: 30, fogletSignSta: 1,
+    note: "Знаки усиливаются, словно на них потрачено +1 Вын (+2 в пасмурную погоду, +3 в тумане — сверх лимита).",
+    transmutation: { note: "Трансмутация: в тумане полуневидимость (+5 Скрытность, +3 к атаке и защите, пока враг не заметил Вниманием)." } },
+  "отвар из пугача": { minutes: 30, changes: [M("system.skills.endurance.mod", 5)],
+    note: "Иммунитет к экстремальной жаре и пустынным условиям.",
+    transmutation: { changes: [M("system.skills.stealth.mod", 3)],
+      note: "Трансмутация: +3 к Скрытности, проверки Внимания на слух против вас получают штраф −2." } },
+  "отвар из гаркаина": { minutes: 30,
+    note: "Иммунитет к магическому очарованию и любым психическим атакам.",
+    transmutation: { note: "Трансмутация: на прямом солнце −2 ко всем проверкам и испытаниям; в темноте игнорируете штрафы и получаете +2 ко всем проверкам навыков." } },
+  "отвар из жагницы": { minutes: 30,
+    note: "Стоя хотя бы по колено в воде, безошибочно чувствуете всё в этом водоёме в пределах 10 м.",
+    transmutation: { underwater: { breathMult: 2, clearSight: true },
+      note: "Трансмутация: атаки и защиты под водой без штрафов, задержка дыхания увеличена вдвое (×2)." } },
+  "отвар из голема": { minutes: 30, immune: ["bleeding", "poisoned"], golemAutoStabilize: true,
+    note: "Иммунитет к ядам и открытию кровотечений (крит. ранения с кровотечением/ядом стабилизируются автоматически).",
+    transmutation: { golemPhysResist: true,
+      note: "Трансмутация: сопротивление Р/К/Д. Уже имеющееся сопротивление игнорирует Пробивание брони и снижает Улучш. ПБ до обычного." } },
+  "отвар из лешего": { minutes: 30, leshenRecoil: true,
+    note: "За каждую кость урона, брошенную врагом против вас, отдача наносит ему 1 урон мимо брони и −1 ко всем проверкам навыков до его следующего хода.",
+    transmutation: { note: "Трансмутация: звери дружелюбны; вы чувствуете всех зверей в радиусе 30 м и общаетесь телепатически в 10 м." } },
+  "отвар из мантикоры": { minutes: 30, immune: ["poisoned"], hpNow: 50, changes: [M("system.fx.hp", 50)], noStackFullMoon: true,
+    note: "Иммунитет к яду и +50 к максимуму ПЗ (не суммируется с «Полнолунием»).",
+    transmutation: { changes: [M("system.stats.body.mod", 2), M("system.stats.ref.mod", 2)],
+      note: "Трансмутация: +2 к Тел и Реа." } },
+  "отвар из кающегося": { minutes: 30, penitentSilver: true,
+    note: "Попадая по бесплотному врагу серебряным оружием или оружием с маслом против призраков, вы наносите полный урон и делаете его материальным до его следующего хода.",
+    transmutation: { yrdenDoubleRadius: true, note: "Трансмутация: радиус знаков Ирден и Магическая ловушка удваивается." } },
+  "отвар из моровой девы": { minutes: 30,
+    note: "Живые существа в пределах 2 м от вас (кроме трупоедов) получают −2 ко всем проверкам навыков.",
+    transmutation: { note: "Трансмутация: живые существа в 2 м (кроме трупоедов) имеют 25% шанс заразиться болезнью при каждом получении урона." } },
+  "отвар из феникса": { minutes: 30,
+    changes: [M("system.fx.ignoreWound", 1), M("system.fx.ignoreDying", 1)],
+    phoenixDeathBonus: 10, phoenixHalfDmgWounded: true, phoenixExplode: true,
+    note: "Игнорируете штрафы порога ранения и «При смерти», +10 к испытаниям против смерти, ½ урона ниже порога ранения. Окончание отвара в «При смерти» — мгновенный взрыв (3d6 огня, 2 м + поджог) и смерть!",
+    transmutation: { immune: ["burning"], phoenixHeatAura: true,
+      note: "Трансмутация: иммунитет к огню (вы и снаряжение); ниже ½ ПЗ — аура жара 2 м в начале хода (1d6 / 2d6 / 3d6 в туловище и 25%/50%/75% поджога)." } },
+  "отвар из скального тролля": { minutes: 30, regen: 5,
+    transmutation: { changes: [M("system.fx.sp", 8)], note: "Трансмутация: +8 ПБ ко всем частям тела (не снижается и не изнашивается)." } },
+  "отвар из шаэлмаара": { minutes: 30,
+    note: "Игнорируете штрафы зрения (включая слепую зону) против целей в 10 м, если те двигались или действовали с прошлого хода.",
+    transmutation: { shaelmaarQuen: 5, note: "Трансмутация: щит знаков Квен и Активный щит получает +5 ПЗ за каждое потраченное очко Вын." } },
+  "отвар из сирены": { minutes: 30, sirenHeal: true,
+    note: "Каждый раз, тратя Вын, вы восстанавливаете столько же ПЗ (не выше параметра Отдых за раз).",
+    transmutation: { note: "Трансмутация: Аксий за 1 Вын заменяет Внешний вид, Убеждение и Харизму (незаметно для обычных людей)." } },
+  "отвар из суккуба": { minutes: 30, succubusStack: true,
+    note: "Каждый раунд боя ваши атаки (включая Знаки) получают накопительный бонус +1 к урону до конца боя.",
+    transmutation: { note: "Трансмутация: можно защищаться особой версией Игни (Сотворение заклинаний): отменяет атаку и даёт 10% шанс поджечь атакующего за 1 Вын." } },
+  "отвар из вендиго": { minutes: 30, immune: ["frozen"],
+    note: "Иммунитет к холоду и игнорирование Замораживания (снаряжение всё равно страдает от доп. износа).",
+    transmutation: { wendigoAard: true, note: "Трансмутация: Аард и Сметающий Аард наносят 1d6/2 урона по туловищу за 1 Вын и удваивают шанс сбивания с ног." } },
+  "отвар из котолака": { minutes: 30,
+    note: "Лазание с полной Скор; прыжок с места на значение Прыжка, с разбега — на полную Скор.",
+    transmutation: { note: "Трансмутация: Подготовка ведьмака находит магию и проклятия в 20 м (как «Магические познания»); медальон даёт +2." } }
 };
 
 /** Число из числа или формулы («2d10», «1d6*30»); пусто — 0. */
@@ -195,13 +308,49 @@ export function anyoneCanDrink(item) {
   return ANYONE_BOOKS.includes(item?.system?.source?.book) || !!alchemyAuto(item?.name)?.anyone;
 }
 
-/** Название без кавычек и регистра. */
-export const alchemyKey = name => String(name ?? "").toLowerCase().replace(/[«»"„“”]/g, "").replace(/\s+/g, " ").trim();
+/** Название без кавычек, регистра и различия «е/ё». */
+export const alchemyKey = name => String(name ?? "").toLowerCase().replace(/ё/g, "е").replace(/[«»"„“”]/g, "").replace(/\s+/g, " ").trim();
 
 /** Запись справочника для предмета или null (игнорирует суффиксы ремесла вроде «(дистиллят)» / «(адаптирован…)»). */
 export function alchemyAuto(name) {
   const key = alchemyKey(name);
-  if (ALCHEMY_AUTO[key]) return ALCHEMY_AUTO[key];
   const bare = key.replace(/\s*\([^)]*\)\s*$/, "").trim();
-  return bare && bare !== key ? (ALCHEMY_AUTO[bare] ?? null) : null;
+  const bareAll = key.replace(/(?:\s*\([^)]*\))+$/, "").trim();
+  const resolved = ALCHEMY_AUTO[key] ? key
+    : (bare && bare !== key && ALCHEMY_AUTO[bare] ? bare
+      : (bareAll && bareAll !== key && ALCHEMY_AUTO[bareAll] ? bareAll : key));
+
+  // Опциональные замены и разделение троллей хоумрула «Расширенная алхимия»
+  if (peEnabled()) {
+    if (resolved === "пурга" && peOpt("altBlizzard")) {
+      return {
+        roundsOverride: 10,
+        toxicityOverride: 50,
+        changes: [M("system.stats.ref.mod", 2)],
+        altBlizzard: { base: 2, max: 5 },
+        note: "Альтернативная «Пурга» (токс. 50%): +2 к Реа сразу; +1 за каждый нанесённый крит или «При смерти» цели (до +5)."
+      };
+    }
+    if (resolved === "лес марибора" && peOpt("altMaribor")) {
+      return {
+        minutesOverride: 30,
+        toxicityOverride: 50,
+        staNow: 30,
+        changes: [M("system.fx.sta", 30)],
+        note: "Альтернативный «Лес Марибора» (токс. 50%): +30 к Выносливости на 30 мин (не суммируется само с собой)."
+      };
+    }
+    if (resolved === "отвар из тролля") {
+      return peOpt("splitTrollDecoction")
+        ? {
+            minutes: 30, regen: 5,
+            transmutation: { meleeBonus: "1d6", note: "Трансмутация: атаки ближнего боя наносят дополнительные +1d6 урона." }
+          }
+        : {
+            minutes: 30, regen: 5,
+            transmutation: { changes: [M("system.fx.sp", 8)], note: "Трансмутация: +8 ПБ ко всем частям тела (не снижается и не изнашивается)." }
+          };
+    }
+  }
+  return ALCHEMY_AUTO[resolved] ?? null;
 }

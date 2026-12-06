@@ -1,0 +1,165 @@
+/* ============================== Привал и лагерь отряда (PLAN 4.296, module/combat/camp.mjs) ============================== */
+.camp-dialog .dlg-body { gap: 7px; }
+.camp-dialog .camp-loc { color: #d6c5a0; font-size: 11px; margin-top: 2px; }
+.camp-dialog .camp-loc i { color: #c9a352; margin-right: 3px; }
+.camp-dialog .camp-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.camp-dialog .camp-mode {
+  display: flex; align-items: flex-start; gap: 8px; padding: 6px 9px; border-radius: 3px; cursor: pointer;
+  background: #17181b; box-shadow: inset 0 1px 0 rgba(255, 245, 225, .07), 0 0 0 1px #2a2b30, 0 0 0 2px #060708;
+}
+.camp-dialog .camp-mode:has(input:checked) {
+  background: #231e18; box-shadow: inset 0 1px 0 rgba(255, 232, 185, .14), 0 0 0 1px #c9a352, 0 0 0 2px #060708;
+}
+.camp-dialog .camp-mode input[type="radio"] {
+  appearance: none; -webkit-appearance: none; width: 15px; height: 15px; margin: 2px 0 0; flex: none;
+  border-radius: 50%; border: 1.5px solid #6b6e78; background: #0c0d10; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .85);
+}
+.camp-dialog .camp-mode input[type="radio"]:checked {
+  border-color: #c9a352; background: radial-gradient(circle, #f3dfb0 0 3.5px, #1f1a12 4px 100%);
+}
+.camp-dialog .camp-mode-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.camp-dialog .camp-mode-text b { font: 400 14.5px/1.15 var(--vd-font-head); color: #f1ece0; }
+.camp-dialog .camp-mode-text small { font-size: 10.5px; line-height: 1.25; color: #a8a296; }
+.camp-dialog .camp-sec { display: flex; flex-direction: column; gap: 5px; padding-top: 7px; box-shadow: inset 0 1px 0 #060607, inset 0 2px 0 rgba(255, 240, 215, .05); }
+.camp-dialog .camp-sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.camp-dialog .camp-sec-h .cap { font: 600 10px/1 var(--vd-font-body); letter-spacing: .16em; text-transform: uppercase; color: #a8a296; }
+.camp-dialog .camp-sec-h small { font-size: 11px; color: #8d887e; }
+.camp-dialog .camp-heroes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; max-height: 140px; overflow-y: auto; padding-right: 2px; }
+.camp-dialog .camp-hero {
+  display: flex; align-items: center; gap: 7px; padding: 4px 7px; border-radius: 3px; cursor: pointer;
+  background: #121316; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .8), 0 0 0 1px #27282d;
+}
+.camp-dialog .camp-hero:has(input:checked) { background: #1c1d21; box-shadow: inset 0 1px 0 rgba(255, 245, 225, .07), 0 0 0 1px #4c4d54; }
+.camp-dialog .camp-hero img { width: 26px; height: 26px; flex: none; border: 0; border-radius: 50%; object-fit: cover; object-position: top; box-shadow: 0 0 0 1px #7e786c; }
+.camp-dialog .camp-hero-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.camp-dialog .camp-hero-name b { font-size: 12px; color: #f1ece0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.camp-dialog .camp-hero-name small { font-size: 10px; color: #9d968a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.camp-dialog .camp-hero-name em.bad { font-style: normal; color: #e0937f; font-weight: 600; }
+.camp-dialog .camp-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
+.camp-dialog .camp-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.camp-dialog .camp-field .cap { font: 600 10px/1 var(--vd-font-body); letter-spacing: .14em; text-transform: uppercase; color: #a8a296; }
+.camp-dialog .camp-field select { width: 100%; height: 29px; }
+.camp-dialog .camp-checks, .camp-dialog .camp-time-opts { display: flex; flex-direction: column; gap: 4px; }
+.camp-dialog .plate { padding: 5px 9px; }
+/* Карточка привала в чате */
+.chat-message .vedmak-card.camp-card .camp-card-loc { margin: 0 0 5px; font-size: 11px; color: #cfc6b4; }
+.chat-message .vedmak-card.camp-card .camp-card-loc i { color: #c9a352; margin-right: 4px; }
+.chat-message .vedmak-card.camp-card .camp-card-note { margin: 3px 0; font-size: 12px; }
+.chat-message .vedmak-card.camp-card .camp-card-note.ok { color: #a7c492; }
+.chat-message .vedmak-card.camp-card .camp-card-note.bad { color: #e0937f; }
+.chat-message .vedmak-card.camp-card .camp-card-rows { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.chat-message .vedmak-card.camp-card .camp-card-rows li {
+  display: flex; align-items: flex-start; gap: 8px; padding: 5px 7px; border-radius: 3px;
+  background: rgba(0, 0, 0, .26); box-shadow: inset 0 0 0 1px rgba(255, 240, 215, .05);
+}
+.chat-message .vedmak-card.camp-card .camp-card-rows img { width: 24px; height: 24px; flex: none; border: 0; border-radius: 50%; object-fit: cover; object-position: top; margin-top: 1px; }
+.chat-message .vedmak-card.camp-card .camp-card-who { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: 11.5px; color: #d6d0c2; }
+.chat-message .vedmak-card.camp-card .camp-card-who b { font: 400 14px/1.15 var(--vd-font-head); color: #f1ece0; }
+.chat-message .vedmak-card.camp-card .camp-card-who small { font-size: 10.5px; color: #a8a296; }
+.chat-message .vedmak-card.camp-card .camp-card-who small.ok { color: #a7c492; }
+/* Откат применённого урона (PLAN 4.297) */
+.chat-message .vedmak-card.damage.is-reverted { opacity: .74; }
+.chat-message .vedmak-card.damage.is-reverted .card-value b { text-decoration: line-through; opacity: .7; }
+.chat-message .vedmak-card .vd-undo-btn { opacity: .82; }
+.chat-message .vedmak-card .vd-undo-btn:hover { opacity: 1; }
+
+/* ============================== Трекер боя (#combat) — «Гравюра» (PLAN 4.297) ============================== */
+.vd-combat-tracker { font-family: var(--vd-font-body); }
+.vd-combat-tracker .combat-tracker-header {
+  border-bottom: 1px solid #060708;
+  box-shadow: 0 1px 0 rgba(255, 240, 215, .06);
+  padding-bottom: 6px;
+}
+.vd-combat-tracker .combat-tracker-header .encounter-title,
+.vd-combat-tracker .combat-tracker-header h3,
+.vd-combat-tracker .combat-tracker-header h4 {
+  font-family: var(--vd-font-head); color: #f1ece0; letter-spacing: .04em; text-shadow: 0 1px 0 #000;
+}
+.vd-combat-tracker ol.combat-tracker { display: flex; flex-direction: column; gap: 4px; padding: 6px 4px; }
+.vd-combat-tracker li.combatant {
+  position: relative; padding: 5px 7px; border-radius: 3px;
+  border: 1px solid #060708;
+  background: linear-gradient(180deg, rgba(255, 245, 225, .05), rgba(0, 0, 0, .28)), #1b1c20;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 215, .09), 0 2px 6px rgba(0, 0, 0, .45);
+  transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+.vd-combat-tracker li.combatant:hover { border-color: #4f4b44; }
+.vd-combat-tracker li.combatant.active {
+  border-color: #c9a352;
+  background: linear-gradient(180deg, rgba(184, 67, 44, .22), rgba(35, 24, 16, .36) 55%, rgba(0, 0, 0, .34)), #221d1b;
+  box-shadow: inset 0 1px 0 rgba(248, 225, 165, .32), inset 3px 0 0 #c9a352, 0 0 12px rgba(201, 163, 82, .22), 0 3px 8px rgba(0, 0, 0, .6);
+}
+.vd-combat-tracker li.combatant.defeated { opacity: .52; filter: grayscale(.45); }
+.vd-combat-tracker li.combatant img.token-image {
+  border-radius: 3px; border: 1px solid #4a463f; background: #0b0c0e;
+  box-shadow: 0 0 0 1px #060708, 0 2px 4px rgba(0, 0, 0, .7);
+}
+.vd-combat-tracker li.combatant.active img.token-image { border-color: #d8b566; }
+.vd-combat-tracker li.combatant .token-name { min-width: 0; gap: 2px; }
+.vd-combat-tracker li.combatant .token-name .name {
+  font-family: var(--vd-font-head); font-size: 14px; font-weight: 400; color: #f1ece0; text-shadow: 0 1px 0 #000;
+}
+.vd-combat-tracker li.combatant.active .token-name .name { color: #f8e6b8; }
+.vd-combat-tracker li.combatant .token-initiative {
+  min-width: 34px; display: flex; align-items: center; justify-content: center;
+}
+.vd-combat-tracker li.combatant .token-initiative .initiative {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 26px; padding: 0 5px;
+  font-family: var(--vd-font-head); font-size: 16px; font-variant-numeric: tabular-nums; color: #f1ece0;
+  background: #0b0c0e; border: 1px solid #040405; border-radius: 2px;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .95), 0 1px 0 rgba(255, 240, 215, .07);
+}
+.vd-combat-tracker li.combatant.active .token-initiative .initiative {
+  color: #f3d79e; border-color: #6b5226;
+}
+.vd-ct-meta { display: flex; flex-direction: column; gap: 3px; margin-top: 3px; width: 100%; }
+.vd-ct-bars { display: flex; align-items: center; gap: 4px; width: 100%; }
+.vd-ct-bar {
+  position: relative; flex: 1 1 0; height: 11px; border-radius: 2px; overflow: hidden;
+  background: #0a0b0d; border: 1px solid #040405;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .95), 0 1px 0 rgba(255, 240, 215, .05);
+}
+.vd-ct-bar .vd-ct-fill { position: absolute; inset: 0 auto 0 0; display: block; transition: width .2s ease; }
+.vd-ct-bar.hp .vd-ct-fill { background: linear-gradient(90deg, #6e2416, #b8432c); }
+.vd-ct-bar.hp.warn .vd-ct-fill { background: linear-gradient(90deg, #7d3616, #c96a30); }
+.vd-ct-bar.hp.bad .vd-ct-fill { background: #5a120a; }
+.vd-ct-bar.sta .vd-ct-fill { background: linear-gradient(90deg, #3b4f2b, #7f9a6c); }
+.vd-ct-bar .vd-ct-lbl {
+  position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; height: 100%;
+  font: 600 8.5px/1 var(--vd-font-body); font-variant-numeric: tabular-nums;
+  color: #f4efe4; text-shadow: 0 1px 1px #000, 0 0 3px #000; letter-spacing: .02em;
+}
+.vd-ct-pills { display: flex; flex-wrap: wrap; gap: 3px; }
+.vd-ct-pill {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1px 5px; border-radius: 2px; white-space: nowrap;
+  font: 600 8.5px/1.15 var(--vd-font-body); font-variant-numeric: tabular-nums; letter-spacing: .06em; text-transform: uppercase;
+  background: #0d0e11; color: #cfc6b4; border: 1px solid #35373e;
+}
+.vd-ct-pill i { font-size: 8px; line-height: 1; }
+.vd-ct-pill em { font-style: normal; }
+.vd-ct-pill.wounded { color: #f3c27a; border-color: #7c5624; background: #261b0e; }
+.vd-ct-pill.dying { color: #ffb4a3; border-color: #a83924; background: #3b120b; }
+.vd-ct-pill.shield { color: #f0d68f; border-color: #8f6e2d; background: #261f0e; }
+.vd-ct-pill.def { color: #c7d4e6; border-color: #4b5d75; background: #131a24; }
+.vd-ct-pill.crit { color: #f2a18d; border-color: #7d2c1e; background: #29110d; }
+.vd-ct-pill.react-free { color: #cfe0b8; border-color: #537048; background: #162113; }
+.vd-ct-pill.react-free i { color: #9fc485; }
+.vd-ct-pill.react-free em { color: #e6c48a; }
+.vd-ct-pill.react-used { color: #8f8a80; border-color: #32343a; background: #101114; }
+.vd-ct-pill.react-used i { color: #6e6a63; }
+.vd-ct-pill.react-used.ref-spent { color: #d6b68a; border-color: #6b5226; background: #1e180f; }
+.vd-ct-pill.react-used.ref-spent em { color: #f0b3a2; }
+.vd-ct-pill.adren {
+  text-transform: none; letter-spacing: .04em;
+  color: #ffd9ba; border-color: #b85630; background: #2d140c;
+}
+.vd-ct-pill.adren i { color: #f59452; }
+.vd-ct-pill.adren em { color: #ffe5a3; }
+.vd-ct-pill.adren.urgent {
+  color: #fff0e6; border-color: #e8724e; background: #4a180d;
+  box-shadow: 0 0 6px rgba(214, 72, 42, .45);
+}
+.vd-combat-tracker .combat-controls button,
+.vd-combat-tracker .combat-controls a.combat-control {
+  font-family: var(--vd-font-body); border-radius: 2px;
+}

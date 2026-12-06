@@ -25,6 +25,7 @@ export class VedmakItem extends Item {
           const label = V.WEAPON_EFFECTS[e.key]?.label ?? e.key;
           return e.value ? `${label} (${e.value})` : label;
         }).join(", "));
+        if (s.carryClass) push("Ношение", s.carryClass === "sidearm" ? "Поясное" : "Армейское");
         break;
       case "armor": {
         push("Класс", V.ARMOR_WEIGHT_CLASS[s.weightClass]);
@@ -98,6 +99,13 @@ export class VedmakItem extends Item {
         break;
       case "race":
         push("Черты", s.traits.map(t => t.name).join(", "));
+        break;
+      case "technique":
+        push("Ступень", s.tierLabel);
+        push("Тип", s.isReaction ? "Реакция" : s.isMovement ? "Перемещение" : s.isSchool ? "Школа ведьмака" : "Пассивный / особый");
+        if (s.staCost) push("Стоимость", `${s.staCost} Вын`);
+        if (s.trigger) push("Условие", s.trigger);
+        if (s.training?.checksText) push("Обучение", `СЛ ${s.training.dc} (${s.training.ip} О.У., ${s.training.days}): ${s.training.checksText}`);
         break;
     }
     if (["weapon", "armor", "gear", "component", "alchemical", "enhancement"].includes(this.type)) {

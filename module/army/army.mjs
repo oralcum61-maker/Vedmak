@@ -6,7 +6,7 @@ import { UNIT_KINDS, TRAINING, ORIGINS, FAMILY_SOLDIERS, MERCENARY, MAX_GEAR, GE
 import { FOOD, WEALTH } from "../config/settlement.mjs";
 import { RANKS, unitTree, kindBranch } from "../config/unit-upgrades.mjs";
 import { unitState, unitWeek, equipCost, unitFood, unitPay, unitNodes } from "./rules.mjs";
-import { asGM, registerGMHandler, userOwnsAny, broadcast, registerBroadcast } from "../combat/common.mjs";
+import { asGM, registerGMHandler, userOwnsAny, broadcast, registerBroadcast } from "../core/sockets.mjs";
 import { playSound } from "../fx/sounds.mjs";
 import { refuse, serialByKey } from "../util.mjs";
 import { realmConfirm } from "../apps/realm-dialog.mjs";

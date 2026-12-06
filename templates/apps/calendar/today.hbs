@@ -61,6 +61,12 @@
         {{#each speeds}}<button type="button" class="{{#if selected}}on{{/if}}" data-action="speed" data-speed="{{speed}}" data-tooltip="{{label}}" aria-pressed="{{selected}}">{{short}}</button>{{/each}}
       </div>
     </div>
+
+    <div class="cal-camp-row">
+      <button type="button" class="rs-btn cal-camp-btn" data-action="camp" data-tooltip="Отдых всего отряда: ПЗ, Вын, ранения, уход, дозор и сдвиг времени">
+        <i class="fa-solid fa-campground" aria-hidden="true"></i> Привал отряда
+      </button>
+    </div>
   </div>
   {{else}}
   <p class="cal-hint">Временем, погодой и праздниками распоряжается ведущий.</p>

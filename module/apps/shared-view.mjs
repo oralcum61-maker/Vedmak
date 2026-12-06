@@ -4,7 +4,7 @@
 // своём окне: щелчок и правка уходят хозяину окна, у него выполняются как его собственные, и снимок расходится снова.
 // Зрители по «Показать всем» только смотрят. Зритель закрыл окно — до новой игры (новой «сессии») оно не всплывает.
 
-import { broadcast, registerBroadcast } from "../combat/common.mjs";
+import { broadcast, registerBroadcast } from "../core/sockets.mjs";
 
 const KINDS = {};
 const viewers = new Map();
@@ -15,7 +15,8 @@ const sent = new Map();
 const lastAudience = new Map();
 /** Атрибуты, по которым ищется элемент у хозяина окна. */
 const KEYS = ["action", "id", "uuid", "side", "i", "node", "track", "game", "seat", "index", "level", "list", "kind", "path", "mode",
-  "delta", "die", "face", "bet", "mod", "spectatorBet", "gwentSkill", "player", "spectator", "tab"];
+  "delta", "die", "face", "bet", "mod", "spectatorBet", "gwentSkill", "player", "spectator", "tab",
+  "squadId", "heroId", "heroAct"];
 
 /**
  * Зарегистрировать окно для общего стола.
@@ -69,7 +70,15 @@ export function closeView(kind, app) {
 
 /** Контекст окна из снимка хозяина. */
 export function viewerContext(app) {
-  return { ...(app.snapshot ?? {}), viewer: true, viewHost: app.viewHost ?? "", viewCanAct: !!app.canAct };
+  return {
+    ...(app.snapshot ?? {}),
+    viewer: true,
+    gm: false,
+    isGM: false,
+    canSuddenCheck: false,
+    viewHost: app.viewHost ?? "",
+    viewCanAct: !!app.canAct
+  };
 }
 
 /** Как найти элемент у хозяина: его data-атрибуты и data-атрибуты предков (кто в каком месте стола). */
@@ -86,7 +95,12 @@ function locate(el, root) {
 /** Разрешённые теги, локальные действия зрителя и запрещённые для удалённого клика у хозяина. */
 const ALLOWED_TAGS = new Set(["button", "a", "input", "select", "textarea", "span", "div", "li"]);
 const LOCAL_VIEWER_ACTIONS = new Set(["open", "openActor", "openUnit", "openRules", "brawlNotes"]);
-const HOST_ONLY_ACTIONS = new Set(["showAll", "close", "addSelected", "addPlayers", "addSpectators"]);
+const HOST_ONLY_ACTIONS = new Set([
+  "showAll", "close", "addSelected", "addPlayers", "addSpectators",
+  "drinkingCheck", "brawlStart", "innSave", "innRoll", "innPost", "pickGame", "reset", "removePlayer", "removeSpectator",
+  "loadEstate", "generateAssault", "nextPhase", "finishSiege", "triggerTraps",
+  "commanderDuel", "commanderKill", "addSquad", "squadAttack", "squadDamage", "squadRout", "engineAct"
+]);
 const KEY_SET = new Set(KEYS);
 
 /** Найти у хозяина элемент по описанию locate (строго внутри .window-content и по белому списку). */
@@ -154,7 +168,7 @@ export function registerSharedViews() {
   registerBroadcast("sharedView", async ({ kind, session, title, audience, participants, context }, userId) => {
     const sender = game.users.get(userId);
     if (!sender || !Array.isArray(audience) || !audience.includes(game.user.id) || dismissed.has(session)) return;
-    if (kind === "battle" && !sender.isGM) return;
+    if ((kind === "battle" || kind === "siege") && !sender.isGM) return;
     const AppClass = KINDS[kind];
     if (!AppClass) return;
     let app = viewers.get(kind);

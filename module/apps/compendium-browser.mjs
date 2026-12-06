@@ -15,6 +15,8 @@ import { MONSTER_CLASSES, THREAT_COMPLEXITY, THREAT_DIFFICULTY } from "../data/a
 import { crownsLabel, STACKABLE } from "../character/storage.mjs";
 import { compareRu, esc, normName, once, postCard, refuse, signed } from "../util.mjs";
 import { spawnEncounter } from "./encounter-builder.mjs";
+import { TECHNIQUE_TIERS, ctEnabled } from "../config/combat-techniques.mjs";
+import { isCompendiumDocAllowed } from "../core/homebrews.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 
@@ -70,7 +72,7 @@ export const BROWSER_TABS = [
   {
     id: "weapons", pack: "vedmak.weapons", docType: "Item", label: "Оружие", icon: "fa-solid fa-khanda",
     purchasable: true, metricLabel: "Урон ↓",
-    fields: ["img", "type", "system.skill", "system.damage", "system.silverDamage", "system.accuracy", "system.hands", "system.relic", "system.cost", "system.weight", "system.source.book"],
+    fields: ["img", "type", "system.skill", "system.damage", "system.silverDamage", "system.accuracy", "system.hands", "system.relic", "system.cost", "system.weight", "system.source.book", "flags.vedmak"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" },
@@ -82,7 +84,7 @@ export const BROWSER_TABS = [
   {
     id: "armor", pack: "vedmak.armor", docType: "Item", label: "Броня", icon: "fa-solid fa-shield-halved",
     purchasable: true, metricLabel: "ПБ ↓",
-    fields: ["img", "type", "system.weightClass", "system.isShield", "system.sp", "system.reliability", "system.encumbrance", "system.cost", "system.relic", "system.source.book"],
+    fields: ["img", "type", "system.weightClass", "system.isShield", "system.sp", "system.reliability", "system.encumbrance", "system.cost", "system.relic", "system.source.book", "flags.vedmak"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" },
@@ -94,7 +96,7 @@ export const BROWSER_TABS = [
   {
     id: "gear", pack: "vedmak.gear", docType: "Item", label: "Снаряжение", icon: "fa-solid fa-bag-shopping",
     purchasable: true,
-    fields: ["img", "type", "system.category", "system.cost", "system.weight", "system.availability", "system.source.book"],
+    fields: ["img", "type", "system.category", "system.cost", "system.weight", "system.availability", "system.source.book", "flags.vedmak"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" },
@@ -105,7 +107,7 @@ export const BROWSER_TABS = [
   {
     id: "alchemy", pack: "vedmak.alchemy", docType: "Item", label: "Алхимия", icon: "fa-solid fa-flask",
     purchasable: true,
-    fields: ["img", "type", "system.kind", "system.toxicity", "system.duration", "system.cost", "system.oilTarget", "system.source.book"],
+    fields: ["img", "type", "system.kind", "system.toxicity", "system.duration", "system.cost", "system.oilTarget", "system.source.book", "flags.vedmak"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" },
@@ -128,7 +130,7 @@ export const BROWSER_TABS = [
   {
     id: "recipes", pack: "vedmak.recipes", docType: "Item", label: "Рецепты", icon: "fa-solid fa-scroll",
     purchasable: true,
-    fields: ["img", "type", "system.kind", "system.level", "system.dc", "system.cost", "system.surcharge", "system.source.book"],
+    fields: ["img", "type", "system.kind", "system.level", "system.dc", "system.cost", "system.surcharge", "system.source.book", "flags.vedmak"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" },
@@ -140,7 +142,7 @@ export const BROWSER_TABS = [
   {
     id: "components", pack: "vedmak.components", docType: "Item", label: "Компоненты", icon: "fa-solid fa-leaf",
     purchasable: true,
-    fields: ["img", "type", "system.group", "system.substance", "system.cost", "system.weight", "system.source.book"],
+    fields: ["img", "type", "system.group", "system.substance", "system.cost", "system.weight", "system.source.book", "flags.vedmak"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" },
@@ -151,7 +153,7 @@ export const BROWSER_TABS = [
   {
     id: "enhancements", pack: "vedmak.enhancements", docType: "Item", label: "Усиления", icon: "fa-solid fa-gem",
     purchasable: true,
-    fields: ["img", "type", "system.kind", "system.sp", "system.cost", "system.element", "system.effect", "system.source.book"],
+    fields: ["img", "type", "system.kind", "system.sp", "system.cost", "system.element", "system.effect", "system.source.book", "flags.vedmak"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" },
@@ -187,6 +189,17 @@ export const BROWSER_TABS = [
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" }
+    ]
+  },
+  {
+    id: "techniques", pack: "vedmak.techniques", docType: "Item", label: "Приёмы", icon: "fa-solid fa-swords",
+    ctOnly: true, purchasable: false,
+    fields: ["img", "type", "system.tier", "system.isReaction", "system.isMovement", "system.isSchool", "system.staCost", "system.training", "system.source.book", "flags.vedmak"],
+    sorts: [
+      { key: "name", label: "Название (А–Я)" },
+      { key: "nameDesc", label: "Название (Я–А)" },
+      { key: "metricAsc", label: "Ступень ↑" },
+      { key: "metricDesc", label: "Ступень ↓" }
     ]
   }
 ];
@@ -280,6 +293,22 @@ function ensureCbInvalidationHooks() {
   for (const ev of ["createItem", "updateItem", "deleteItem", "createActor", "updateActor", "deleteActor"]) {
     Hooks.on(ev, onDocChange);
   }
+  Hooks.on("vedmak.combatTechniquesChanged", () => {
+    const app = foundry.applications.instances.get("vedmak-compendium-browser");
+    if (app?.rendered) app.render({ force: true });
+  });
+  Hooks.on("vedmak.performanceEnhancingChanged", () => {
+    const app = foundry.applications.instances.get("vedmak-compendium-browser");
+    if (app?.rendered) app.render({ force: true });
+  });
+  Hooks.on("vedmak.huntersPathChanged", () => {
+    const app = foundry.applications.instances.get("vedmak-compendium-browser");
+    if (app?.rendered) app.render({ force: true });
+  });
+  Hooks.on("vedmak.campaignChroniclesChanged", () => {
+    const app = foundry.applications.instances.get("vedmak-compendium-browser");
+    if (app?.rendered) app.render({ force: true });
+  });
 }
 
 /** Привести запись индекса к единому формату строки браузера. */
@@ -295,6 +324,9 @@ function normalizeEntry(tabId, raw) {
     metric: 0,
     hp: 0,
     book,
+    homebrew: raw.flags?.vedmak?.homebrew ?? "",
+    peSplitTroll: !!raw.flags?.vedmak?.peSplitTroll,
+    alsoHomebrew: Array.isArray(raw.flags?.vedmak?.alsoHomebrew) ? raw.flags.vedmak.alsoHomebrew : null,
     canBuy: false,
     canGive: TAB_BY_ID[tabId].docType === "Item",
     canSpawn: TAB_BY_ID[tabId].docType === "Actor",
@@ -524,6 +556,25 @@ function normalizeEntry(tabId, raw) {
     return base;
   }
 
+  if (tabId === "techniques") {
+    const tier = sys.tier ?? "novice";
+    const tCfg = TECHNIQUE_TIERS[tier] ?? TECHNIQUE_TIERS.novice;
+    const isReact = !!sys.isReaction;
+    const isSchool = !!sys.isSchool;
+    const sta = Number(sys.staCost ?? 0) || 0;
+    base.metric = { novice: 1, adept: 2, expert: 3 }[tier] ?? 1;
+    base.attrs = { tier, reaction: isReact ? "1" : "0", school: isSchool ? "1" : "0" };
+    base.chips = [
+      { text: tCfg.label, cls: "cb-emph" },
+      ...(isReact ? [{ text: "Реакция", cls: "cb-gold" }] : []),
+      ...(isSchool ? [{ text: "Школа" }] : []),
+      ...(sta ? [{ text: `${sta} Вын` }] : []),
+      { text: `СЛ ${sys.training?.dc ?? tCfg.dc} · ${sys.training?.ip ?? tCfg.ip} О.У.` }
+    ];
+    base.search = normName(`${raw.name} ${tCfg.label} ${isReact ? "реакция" : ""} ${isSchool ? "школа" : ""}`);
+    return base;
+  }
+
   return base;
 }
 
@@ -577,7 +628,7 @@ async function resolveRecipient({ actor = null, requireCharacter = false, action
 async function addItemToActor(actor, itemDoc) {
   const qty = Number.isFinite(itemDoc.system?.quantity) ? Math.max(1, itemDoc.system.quantity) : 1;
   if (STACKABLE.includes(itemDoc.type)) {
-    const same = actor.items.find(i => i.type === itemDoc.type && i.name === itemDoc.name && !i.system?.applied);
+    const same = actor.items.find(i => i.type === itemDoc.type && i.name === itemDoc.name && !i.system?.applied && !i.system?.stored);
     if (same) {
       const prev = Number.isFinite(same.system?.quantity) ? same.system.quantity : 1;
       await same.update({ "system.quantity": prev + qty });
@@ -694,7 +745,9 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
       });
       CompendiumBrowser.#cache.set(tabId, promise);
     }
-    return CompendiumBrowser.#cache.get(tabId);
+    const raw = await CompendiumBrowser.#cache.get(tabId);
+    const itemType = tabId === "weapons" ? "weapon" : tabId === "armor" ? "armor" : "";
+    return raw.filter(e => isCompendiumDocAllowed(e, { filterReplaced: true, name: e.name, type: itemType }));
   }
 
   tab = "weapons";
@@ -708,10 +761,11 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
   /** Текущие фильтры активной вкладки. */
   get activeFilters() { return (this.filters[this.tab] ??= {}); }
 
-  /** Доступные пользователю вкладки (бестиарий — только ведущему). */
+  /** Доступные пользователю вкладки (бестиарий — только ведущему; приёмы — при включённом хоумруле). */
   get allowedTabs() {
     const isGM = !!game.user?.isGM;
-    return BROWSER_TABS.filter(t => !t.gmOnly || isGM);
+    const ctOn = ctEnabled();
+    return BROWSER_TABS.filter(t => (!t.gmOnly || isGM) && (!t.ctOnly || ctOn));
   }
 
   /** Проверить и поправить активную вкладку с учётом прав. */
@@ -790,6 +844,12 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
       );
     } else if (tabId === "races" || tabId === "professions") {
       selects.push({ name: "book", placeholder: "Все книги", options: bookOpts(f.book) });
+    } else if (tabId === "techniques") {
+      selects.push({ name: "tier", placeholder: "Все ступени", options: optMap(TECHNIQUE_TIERS, f.tier) });
+      toggles.push(
+        { name: "reaction", label: "Только реакции", checked: !!f.reaction },
+        { name: "school", label: "Школы ведьмаков", checked: !!f.school }
+      );
     }
 
     return { selects, toggles };

@@ -5,8 +5,21 @@
 //    автоматическим влиянием на цены лавок и летописью деяний партии.
 
 import { SYSTEM_ID, esc, refuse, partyActors } from "../util.mjs";
-import { postCard } from "../combat/common.mjs";
+import { postCard } from "../core/cards.mjs";
+import { rollD10 } from "../dice/check.mjs";
 import { createMysteryFromContract, spawnContractEncounter } from "../map/continent-bridge.mjs";
+import { ccEnabled } from "../config/campaign-chronicles.mjs";
+import {
+  DIPLOMAT_STANDING_LEVELS, DIPLOMAT_SCALE_PRESETS, DIPLOMAT_RUMOR_SPEEDS,
+  FACTION_GROUPS, FACTIONS_CATALOG, factionCatalogEntry,
+  clampStanding100, standing3To100, standing100To3, diplomatStandingInfo, factionStanding100
+} from "../config/factions-catalog.mjs";
+
+export {
+  DIPLOMAT_STANDING_LEVELS, DIPLOMAT_SCALE_PRESETS, DIPLOMAT_RUMOR_SPEEDS,
+  FACTION_GROUPS, FACTIONS_CATALOG, factionCatalogEntry,
+  clampStanding100, standing3To100, standing100To3, diplomatStandingInfo, factionStanding100
+};
 
 export const CONTRACT_STATUSES = {
   available: { label: "На доске",   icon: "fa-solid fa-scroll",        tone: "gold" },
@@ -64,6 +77,94 @@ export function standingInfo(n) {
   return STANDING_LEVELS[String(clampStanding(n))] ?? STANDING_LEVELS["0"];
 }
 
+/** Эффективная информация о ступени фракции с учётом тумблера «Книга дипломата». */
+export function effectiveStandingInfo(fac) {
+  if (ccEnabled("diplomatsLedger")) {
+    const val = factionStanding100(fac);
+    const info = diplomatStandingInfo(val);
+    return { value: val, signed: `${val > 0 ? "+" : ""}${val}`, info, diplomat: true };
+  }
+  const val = clampStanding(fac?.standing ?? 0);
+  const info = standingInfo(val);
+  return { value: val, signed: `${val > 0 ? "+" : ""}${val}`, info: { ...info, refuse: false }, diplomat: false };
+}
+
+/** Обогатить запись фракции справочником 32 фракций (перки, враги, группа, история). */
+export function enrichFaction(fac) {
+  if (!fac) return null;
+  const cat = factionCatalogEntry(fac.id);
+  const st100 = factionStanding100(fac);
+  return {
+    ...fac,
+    standing100: st100,
+    group: fac.group || cat?.group || "kingdoms",
+    rivals: Array.isArray(fac.rivals) && fac.rivals.length ? fac.rivals : (cat?.rivals ?? []),
+    history: fac.history || cat?.history || fac.notes || "",
+    allyPerk: fac.allyPerk || cat?.allyPerk || "",
+    championPerk: fac.championPerk || cat?.championPerk || "",
+    allyUnlocked: st100 >= 11,
+    championUnlocked: st100 >= 51
+  };
+}
+
+/** Является ли партия Поборником (+51) у Гавенкаров (для 100% выкупа контрабанды). */
+export function isHavekarChampion() {
+  if (!ccEnabled("diplomatsLedger")) return false;
+  const f = factions().find(x => x.id === "havekar");
+  return !!f && factionStanding100(f) >= 51;
+}
+
+/** Является ли партия Союзником (+11) у Махакамских кланов (для льготных ссуд банка). */
+export function isMahakamAlly() {
+  if (!ccEnabled("diplomatsLedger")) return false;
+  const f = factions().find(x => x.id === "mahakam");
+  return !!f && factionStanding100(f) >= 11;
+}
+
+/** Прочитать очередь слухов в пути (`diplomatRumors`). */
+export function diplomatRumors() {
+  try {
+    return foundry.utils.deepClone(game.settings.get(SYSTEM_ID, "diplomatRumors")?.list ?? []);
+  } catch {
+    return [];
+  }
+}
+
+export async function saveDiplomatRumors(list) {
+  if (!game.user.isGM) return;
+  await game.settings.set(SYSTEM_ID, "diplomatRumors", { list });
+}
+
+/** Добавить фракцию из каталога 32 фракций в активный список мира. */
+export async function addCatalogFaction(catalogId) {
+  if (!game.user.isGM) return refuse("Добавлять фракции может только ведущий.");
+  const cat = factionCatalogEntry(catalogId);
+  if (!cat) return null;
+  const list = factions();
+  const exists = list.find(f => f.id === cat.id);
+  if (exists) return exists;
+  const created = {
+    id: cat.id,
+    name: cat.name,
+    crest: cat.crest || DEFAULT_FACTION_CRESTS[cat.id] || "",
+    icon: cat.icon,
+    color: cat.color,
+    group: cat.group,
+    rivals: [...(cat.rivals ?? [])],
+    standing: 0,
+    standing100: 0,
+    visible: true,
+    notes: cat.history,
+    gmNotes: "",
+    allyPerk: cat.allyPerk,
+    championPerk: cat.championPerk,
+    deeds: []
+  };
+  list.push(created);
+  await saveFactions(list);
+  return created;
+}
+
 /** Прочитать заказы мира. */
 export function contracts() {
   try {
@@ -93,6 +194,7 @@ export function newContract(patch = {}) {
     monsterUuid: "",
     monsterCount: 1,
     hazardId: "",
+    mapId: "continent",
     mapLng: null,
     mapLat: null,
     mysteryId: "",
@@ -142,37 +244,172 @@ export function newFaction(patch = {}) {
   };
 }
 
-/** Найти модификаторы лавки по id фракции (для умной лавки Block #5). */
+/** Найти модификаторы лавки по id фракции (для умной лавки Block #5 + Книга дипломата). */
 export function factionShopModifiers(factionId) {
-  if (!factionId) return { faction: null, info: STANDING_LEVELS["0"], markupDelta: 0, buybackDelta: 0 };
+  if (!factionId) return { faction: null, info: STANDING_LEVELS["0"], markupDelta: 0, buybackDelta: 0, refuse: false };
   const fac = factions().find(f => f.id === factionId) ?? null;
-  if (!fac) return { faction: null, info: STANDING_LEVELS["0"], markupDelta: 0, buybackDelta: 0 };
-  const info = standingInfo(fac.standing);
-  return { faction: fac, info, markupDelta: info.markupDelta, buybackDelta: info.buybackDelta };
+  if (!fac) return { faction: null, info: STANDING_LEVELS["0"], markupDelta: 0, buybackDelta: 0, refuse: false };
+  const eff = effectiveStandingInfo(fac);
+  return {
+    faction: fac,
+    info: eff.info,
+    markupDelta: eff.info.markupDelta ?? 0,
+    buybackDelta: eff.info.buybackDelta ?? 0,
+    refuse: Boolean(eff.info.refuse)
+  };
 }
 
-/** Изменить репутацию у фракции и записать деяние в её летопись. */
-export async function shiftFactionStanding(factionId, delta, reason = "") {
+/**
+ * Изменить репутацию у фракции и записать деяние в её летопись.
+ * При включённой «Книге дипломата» работает по шкале −100..+100 (не трогая старое поле `standing`),
+ * поддерживает задержку слухов (Календарь) и Правило цепной реакции для враждебных фракций (`rivalsDelta`).
+ */
+export async function shiftFactionStanding(factionId, delta, reason = "", opts = {}) {
   if (!game.user.isGM) return refuse("Изменять репутацию фракций может только ведущий.");
   const list = factions();
   const fac = list.find(f => f.id === factionId);
   if (!fac) return null;
-  const prev = clampStanding(fac.standing);
-  const next = clampStanding(prev + Number(delta || 0));
-  fac.standing = next;
-  if (reason || next !== prev) {
-    const dateLabel = game.vedmak?.calendar?.formatDate?.()?.dateLabel ?? "";
-    fac.deeds ??= [];
-    fac.deeds.unshift({
+
+  const dipOn = ccEnabled("diplomatsLedger");
+  const speed = opts.speed ?? "local";
+  const visibility = opts.visibility ?? "public";
+  const rivalsDelta = Array.isArray(opts.rivalsDelta) ? opts.rivalsDelta : [];
+
+  // Отложенный слух (региональный 1d6 дней / глобальный 2d6 недель) — ставим в очередь Календаря!
+  if (dipOn && (speed === "regional" || speed === "global") && !opts.immediate) {
+    const cfg = DIPLOMAT_RUMOR_SPEEDS[speed];
+    const roll = await new Roll(cfg.formula).evaluate();
+    const count = Math.max(1, Number(roll.total) || 1);
+    const now = game.time?.worldTime ?? 0;
+    const deliverAt = now + count * cfg.unitSec;
+    const rumors = diplomatRumors();
+    const rumor = {
       id: foundry.utils.randomID(),
-      text: reason || (delta > 0 ? "Заслуга перед фракцией" : "Ухудшение отношений"),
-      delta: next - prev,
-      date: dateLabel
-    });
-    fac.deeds = fac.deeds.slice(0, 30);
+      factionId: fac.id,
+      factionName: fac.name,
+      delta: Math.round(Number(delta) || 0),
+      reason: reason || (delta > 0 ? "Заслуга перед фракцией" : "Ухудшение отношений"),
+      visibility,
+      rivalsDelta: visibility === "public" ? rivalsDelta : [],
+      speed,
+      rollText: `${count} ${speed === "regional" ? "дн." : "нед."} (${cfg.formula})`,
+      createdAt: now,
+      deliverAt,
+      deliverLabel: game.vedmak?.calendar?.formatDate?.(deliverAt)?.dateLabel ?? `+${count} ${speed === "regional" ? "дн." : "нед."}`,
+      notified: false
+    };
+    rumors.unshift(rumor);
+    await saveDiplomatRumors(rumors);
+    ui.notifications.info(`Вести для «${fac.name}» в пути: прибудут через ${rumor.rollText}.`);
+    return { queued: true, rumor };
+  }
+
+  const dateLabel = game.vedmak?.calendar?.formatDate?.()?.dateLabel ?? "";
+  if (dipOn) {
+    const prev = factionStanding100(fac);
+    const next = clampStanding100(prev + Number(delta || 0));
+    fac.standing100 = next;
+    // Старое поле fac.standing (−3..+3) НЕ затирается: при выключении тумблера возвращается исходное!
+    if (reason || next !== prev) {
+      fac.deeds ??= [];
+      const tag = visibility === "secret" ? " [тайно]" : "";
+      fac.deeds.unshift({
+        id: foundry.utils.randomID(),
+        text: `${reason || (delta > 0 ? "Заслуга перед фракцией" : "Ухудшение отношений")}${tag}`,
+        delta: next - prev,
+        scale100: true,
+        date: dateLabel
+      });
+      fac.deeds = fac.deeds.slice(0, 40);
+    }
+    // Цепная реакция (только при публичных действиях!)
+    if (visibility === "public" && rivalsDelta.length) {
+      for (const rv of rivalsDelta) {
+        const rFac = list.find(x => x.id === rv.id);
+        const rDelta = Math.round(Number(rv.delta) || 0);
+        if (!rFac || !rDelta) continue;
+        const rPrev = factionStanding100(rFac);
+        const rNext = clampStanding100(rPrev + rDelta);
+        rFac.standing100 = rNext;
+        rFac.deeds ??= [];
+        rFac.deeds.unshift({
+          id: foundry.utils.randomID(),
+          text: `Цепная реакция (${fac.name}): ${reason || "публичное деяние"}`,
+          delta: rNext - rPrev,
+          scale100: true,
+          date: dateLabel
+        });
+        rFac.deeds = rFac.deeds.slice(0, 40);
+      }
+    }
+  } else {
+    const prev = clampStanding(fac.standing);
+    const next = clampStanding(prev + Number(delta || 0));
+    fac.standing = next;
+    if (reason || next !== prev) {
+      fac.deeds ??= [];
+      fac.deeds.unshift({
+        id: foundry.utils.randomID(),
+        text: reason || (delta > 0 ? "Заслуга перед фракцией" : "Ухудшение отношений"),
+        delta: next - prev,
+        date: dateLabel
+      });
+      fac.deeds = fac.deeds.slice(0, 30);
+    }
   }
   await saveFactions(list);
   return fac;
+}
+
+/** Применить отложенный слух из очереди Календаря. */
+export async function applyDiplomatRumor(rumorId) {
+  if (!game.user.isGM) return null;
+  const list = diplomatRumors();
+  const rumor = list.find(r => r.id === rumorId);
+  if (!rumor) return null;
+  await saveDiplomatRumors(list.filter(r => r.id !== rumorId));
+  return shiftFactionStanding(rumor.factionId, rumor.delta, rumor.reason, {
+    visibility: rumor.visibility,
+    rivalsDelta: rumor.rivalsDelta,
+    immediate: true
+  });
+}
+
+/** Отменить отложенный слух (утечка остановлена до прибытия вестей). */
+export async function cancelDiplomatRumor(rumorId) {
+  if (!game.user.isGM) return false;
+  const list = diplomatRumors();
+  await saveDiplomatRumors(list.filter(r => r.id !== rumorId));
+  return true;
+}
+
+/** Проверка «Узнал ли НИП?» (1d10 ≤ Репутация героя) для фракции. */
+export async function rollNpcRecognition(factionId, actor) {
+  const fac = factions().find(f => f.id === factionId);
+  if (!fac || !actor) return null;
+  const rawRep = typeof actor.system?.reputation === "object"
+    ? actor.system.reputation?.value
+    : actor.system?.reputation;
+  const rep = Math.max(0, Math.floor(Number(rawRep ?? 0) || 0));
+  const d = await rollD10();
+  const rolled = d.rollValue;
+  const recognized = rep > 0 && !d.fumble && rolled <= rep;
+  const eff = effectiveStandingInfo(fac);
+  const raceStatus = actor.system?.derived?.social?.label || "стандартный расовый статус";
+  const verdict = recognized
+    ? `<b>УЗНАЛ!</b> Молва опережает героя — действуют модификаторы «${esc(fac.name)}»: <b>${esc(eff.info.label)} (${eff.signed})</b> (${esc(eff.info.socialHint)}), перекрывая расовые предрассудки.`
+    : `<b>Не узнал.</b> НИП относится к «${esc(actor.name)}» как к незнакомцу — действует обычный региональный статус расы: <b>${esc(raceStatus)}</b>.`;
+  await postCard({
+    template: "systems/vedmak/templates/chat/alchemy.hbs",
+    data: {
+      title: `Узнаваемость: ${actor.name}`,
+      subtitle: `${fac.name} · 1d10 (${rolled}) ≤ Реп (${rep})`,
+      lines: [verdict],
+      buttons: []
+    },
+    actor
+  });
+  return { recognized, rolled, rep, faction: fac, info: eff.info };
 }
 
 /** Добавить или обновить заказ на Доске из очага угрозы карты Континента (vedmak-map). */
@@ -188,6 +425,7 @@ export async function upsertContractFromHazard(hazard) {
     existing.skulls = Math.max(1, Math.min(5, Number(hazard.skulls) || existing.skulls || 3));
     existing.monsterUuid = hazard.monsterUuid || existing.monsterUuid;
     existing.monsterCount = Number(hazard.monsterCount) || existing.monsterCount || 1;
+    existing.mapId = hazard.mapId || existing.mapId || "continent";
     existing.mapLng = Number.isFinite(Number(hazard.lng)) ? Number(hazard.lng) : existing.mapLng;
     existing.mapLat = Number.isFinite(Number(hazard.lat)) ? Number(hazard.lat) : existing.mapLat;
     if (hazard.desc) existing.summary = hazard.desc;
@@ -203,6 +441,7 @@ export async function upsertContractFromHazard(hazard) {
     monsterUuid: hazard.monsterUuid || "",
     monsterCount: Number(hazard.monsterCount) || 1,
     hazardId: hazard.id || "",
+    mapId: hazard.mapId || "continent",
     mapLng: Number.isFinite(Number(hazard.lng)) ? Number(hazard.lng) : null,
     mapLat: Number.isFinite(Number(hazard.lat)) ? Number(hazard.lat) : null,
     summary: hazard.desc || "",
@@ -232,8 +471,9 @@ export function parseCrownsAmount(str) {
 }
 
 /** Опубликовать заказ с Доски (или с карты Континента) в чат на пергаменте с сургучной печатью и кнопкой торга. */
-export async function postContractNotice(contract, { mapId = "continent", extraFlags = null } = {}) {
+export async function postContractNotice(contract, { mapId = "", extraFlags = null } = {}) {
   if (!contract) return null;
+  const resolvedMapId = mapId || contract.mapId || "continent";
   const skulls = Math.max(1, Math.min(5, Number(contract.skulls) || 3));
   const skullsText = "☠ ".repeat(skulls).trim();
   const fac = contract.factionId ? factions().find(f => f.id === contract.factionId) : null;
@@ -259,7 +499,7 @@ export async function postContractNotice(contract, { mapId = "continent", extraF
       contract: {
         contractId: contract.id || "",
         hazardId: contract.hazardId || "",
-        mapId,
+        mapId: resolvedMapId,
         name: contract.title,
         client: contract.client || "Наниматель",
         reward: contract.reward || "По уговору",
@@ -312,10 +552,12 @@ export async function completeContract(contractId, { recipientId = "__split__", 
 
   let factionLine = "";
   if (c.factionId && Number(c.factionDelta)) {
-    const fac = await shiftFactionStanding(c.factionId, Number(c.factionDelta), `Выполнен заказ «${c.title}»`);
-    if (fac) {
-      const st = standingInfo(fac.standing);
-      factionLine = `Репутация «${fac.name}»: ${st.label} (${fac.standing > 0 ? "+" : ""}${fac.standing}).`;
+    const rawDelta = Number(c.factionDelta);
+    const effDelta = ccEnabled("diplomatsLedger") && Math.abs(rawDelta) <= 3 ? rawDelta * 5 : rawDelta;
+    const fac = await shiftFactionStanding(c.factionId, effDelta, `Выполнен заказ «${c.title}»`, { immediate: true });
+    if (fac && !fac.queued) {
+      const st = effectiveStandingInfo(fac);
+      factionLine = `Репутация «${fac.name}»: ${st.info.label} (${st.signed}).`;
     }
   }
 

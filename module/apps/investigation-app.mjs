@@ -8,7 +8,7 @@ import {
   mysteries, saveMysteries, newMystery, newClue, focusOf, actingActor, evidenceCheck, deductionHint, obstacle,
   restFocus, setFocus, checkedToday, interrogationDuel
 } from "../investigation/investigation.mjs";
-import { resolveActor } from "../combat/common.mjs";
+import { resolveActor } from "../core/sockets.mjs";
 import { compareRu, esc } from "../util.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;

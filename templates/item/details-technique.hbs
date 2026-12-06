@@ -1,0 +1,43 @@
+<section class="tab {{tab.cssClass}}" data-group="{{tab.group}}" data-tab="{{tab.id}}">
+  <div class="grid-2">
+    <label>Ступень
+      <select name="system.tier">{{selectOptions tierOptions selected=system.tier}}</select>
+    </label>
+    <label>Стоимость (Вын)
+      <input type="number" name="system.staCost" value="{{system.staCost}}" min="0">
+    </label>
+    <label>Ключ приёма
+      <input type="text" name="system.key" value="{{system.key}}" placeholder="blockAndStrike">
+    </label>
+    <label>Школа ведьмака (если школьный)
+      <select name="system.schoolKey">{{selectOptions schoolKeyOptions selected=system.schoolKey}}</select>
+    </label>
+  </div>
+
+  <div class="check-row">
+    <label class="check"><input type="checkbox" name="system.learned" {{checked system.learned}}> Освоен</label>
+    <label class="check"><input type="checkbox" name="system.isReaction" {{checked system.isReaction}}> Реакция</label>
+    <label class="check"><input type="checkbox" name="system.isMovement" {{checked system.isMovement}}> Перемещение</label>
+    <label class="check"><input type="checkbox" name="system.isSchool" {{checked system.isSchool}}> Школьный приём</label>
+    <label class="check"><input type="checkbox" name="system.alt" {{checked system.alt}}> Альтернативный</label>
+  </div>
+
+  <label>Условие / триггер
+    <input type="text" name="system.trigger" value="{{system.trigger}}" placeholder="После успешного блока щитом…">
+  </label>
+
+  <fieldset class="vd-fieldset">
+    <legend>Обучение и тренировка</legend>
+    <div class="grid-4">
+      <label>Срок <input type="text" name="system.training.days" value="{{system.training.days}}"></label>
+      <label>О.У. <input type="number" name="system.training.ip" value="{{system.training.ip}}" min="0"></label>
+      <label>СЛ <input type="number" name="system.training.dc" value="{{system.training.dc}}" min="0"></label>
+      <label>Проверок <span class="inline-pair"><input type="number" name="system.training.checksPassed" value="{{system.training.checksPassed}}" min="0"> / <input type="number" name="system.training.checksNeeded" value="{{system.training.checksNeeded}}" min="1"></span></label>
+    </div>
+    <label>Проверки обучения
+      <input type="text" name="system.training.checksText" value="{{system.training.checksText}}" placeholder="Владение мечом ×2">
+    </label>
+  </fieldset>
+
+  {{> "systems/vedmak/templates/item/parts/mods.hbs" hint="Безусловные постоянные бонусы (если приём даёт их всегда)"}}
+</section>

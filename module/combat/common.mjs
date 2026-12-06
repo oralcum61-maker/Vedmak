@@ -1,20 +1,12 @@
 // Общие помощники боевых карточек: поиск документов, цели, сокет ведущего, отметки «уже брошено».
 
 import { weaponMount } from "./prosthetics.mjs";
-import { renderTemplate } from "../util.mjs";
+import {
+  resolveActor, doneKey, userOwnsAny, asGM, registerGMHandler, broadcast, registerBroadcast, initSocket, notifyUser
+} from "../core/sockets.mjs";
+import { postCard, postTemplateCard } from "../core/cards.mjs";
 
-const SOCKET = "system.vedmak";
-const HANDLERS = Object.create(null);
-/** Рассылки всем клиентам (PLAN 4.199: общий просмотр битвы и игр в таверне). */
-const BROADCASTS = Object.create(null);
-
-/** Актор по UUID токена или актора. */
-export function resolveActor(uuid) {
-  if (!uuid) return null;
-  const doc = fromUuidSync(uuid);
-  if (!doc) return null;
-  return doc.actor ?? (doc.documentName === "Actor" ? doc : null);
-}
+export { resolveActor, doneKey, userOwnsAny, asGM, registerGMHandler, broadcast, registerBroadcast, initSocket, notifyUser, postCard, postTemplateCard };
 
 /** Сведения о цели для флагов сообщения. */
 export function targetInfo(token) {
@@ -93,60 +85,6 @@ export async function markDead(actor) {
   }));
 }
 
-/** Выполнить действие от имени ведущего (сразу, если пользователь — ГМ). */
-export async function asGM(action, data) {
-  const handler = HANDLERS[action];
-  if (!handler) throw new Error(`vedmak | неизвестное действие ГМ: ${action}`);
-  if (game.user.isGM) return handler(data, game.user.id);
-  if (!game.users.activeGM) {
-    ui.notifications.warn("Для этого действия нужен ведущий в игре.");
-    return null;
-  }
-  game.socket.emit(SOCKET, { action, data });
-  return null;
-}
-
-export function registerGMHandler(action, fn) {
-  HANDLERS[action] = fn;
-}
-
-/** Разослать всем клиентам (обработчик — registerBroadcast; отправителю не приходит). */
-export function broadcast(action, data) {
-  game.socket.emit(SOCKET, { action, data, all: true });
-}
-
-export function registerBroadcast(action, fn) {
-  BROADCASTS[action] = fn;
-}
-
-/**
- * Может ли пользователь действовать за кого-то из акторов: ведущий — за всех, игрок — за своих.
- * Для проверок на стороне ведущего: кто прислал запрос по сокету и кто создал карточку в чате.
- */
-export function userOwnsAny(userId, ...actors) {
-  const user = game.users.get(userId);
-  if (!user) return false;
-  return user.isGM || actors.some(a => a?.testUserPermission(user, "OWNER"));
-}
-
-export function initSocket() {
-  // Отправителя подставляет сервер Foundry вторым аргументом. Своё поле userId в теле запроса клиент может
-  // подделать из консоли — и выдать себя за ведущего, обойдя проверки владения у обработчиков
-  game.socket.on(SOCKET, async ({ action, data, all }, userId) => {
-    // Рассылка: каждому клиенту (отправителю Foundry её не возвращает)
-    if (all) {
-      try { await BROADCASTS[action]?.(data, userId); } catch (err) { console.error(`vedmak | ошибка рассылки ${action}`, err); }
-      return;
-    }
-    if (!game.users.activeGM?.isSelf) return;
-    try {
-      await HANDLERS[action]?.(data, userId);
-    } catch (err) {
-      console.error(`vedmak | ошибка действия ${action}`, err);
-    }
-  });
-}
-
 /**
  * Видимость карточки без окна (Shift): режим чата пользователя. v14 применяет режим, только если его передали
  * явно, — без этого карточка уходила всем, даже если в чате выбрано «Ведущему».
@@ -187,11 +125,6 @@ export function armWoundParts(actor) {
 /* -------------------------------------------------------------------------- */
 /*  Один бросок на карточку: защита на цель, урон на защиту                   */
 /* -------------------------------------------------------------------------- */
-
-/** Ключ цели во флагах: точки UUID превратили бы его во вложенный путь. */
-export function doneKey(uuid) {
-  return String(uuid ?? "").replaceAll(".", "_");
-}
 
 /**
  * Отметить на карточке-источнике, что по ней уже бросили: атака → защита цели, защита → урон.
@@ -253,19 +186,6 @@ export async function allowRepeat(what, question) {
     content: `<p>${foundry.utils.escapeHTML(what)}</p><p>${ask}</p>`,
     rejectClose: false
   }));
-}
-
-/** Создать карточку боя из шаблона. */
-export async function postCard({ template, data, actor, flags, rolls, messageMode, speaker }) {
-  const content = await renderTemplate(template, data);
-  // Пустой режим v14 не применяет вовсе (карточка уходит всем), «ic» — только защита от пузыря речи
-  if (messageMode === "ic") messageMode = "public";
-  return ChatMessage.create({
-    speaker: speaker ?? ChatMessage.getSpeaker({ actor }),
-    content,
-    rolls,
-    flags: { vedmak: flags ?? {} }
-  }, { messageMode });
 }
 
 /** Бросок формулы; пустая или ошибочная формула → 0. */

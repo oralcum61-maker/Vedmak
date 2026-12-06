@@ -2,10 +2,10 @@
 
 import { defend } from "./defense.mjs";
 import { repeatAttack } from "./attack.mjs";
-import { damageFromDefense, requestApplyDamage, explodeAmmo, hitStatusDone, damageQuotaUsed, defenseDamageApplied } from "./damage.mjs";
-import { rollStunSave, deathSaveDialog, rollFearSave } from "./saves.mjs";
+import { damageFromDefense, requestApplyDamage, requestUndoDamage, explodeAmmo, hitStatusDone, damageQuotaUsed, defenseDamageApplied } from "./damage.mjs";
+import { rollStunSave, deathSaveDialog, rollFearSave, clearStatusCheck, escapeGrapple, clearGrappleStatuses, rollTailBalanceSave } from "./saves.mjs";
 import { resolveActor, asGM, doneKey, sourceOfResult } from "./common.mjs";
-import { requestSpellEffects, ritualFocus } from "../magic/effects.mjs";
+import { requestSpellEffects, ritualFocus, extendOptionalSpell } from "../magic/effects.mjs";
 import { stubbornReroll } from "../character/stubborn.mjs";
 import { registeredChatAction } from "./chat-actions.mjs";
 
@@ -30,6 +30,7 @@ const ACTIONS = {
   damage: (message, button, event) => damageFromDefense(message, { skipDialog: event.shiftKey }),
 
   applyDamage: message => requestApplyDamage(message),
+  undoDamage: message => requestUndoDamage(message),
 
   // Взрывной боеприпас: урон всем в радиусе от цели
   ammoExplode: message => explodeAmmo(message),
@@ -48,6 +49,9 @@ const ACTIONS = {
     for (const status of [def.attack.hitStatus, def.attack.hitStatus2].filter(Boolean)) {
       await asGM("setStatus", { uuid: def.defender.tokenUuid ?? def.defender.actorUuid, status, active: true, messageId: message.id });
     }
+    for (const status of def.attack.hitRemoveStatuses ?? []) {
+      await asGM("setStatus", { uuid: def.defender.tokenUuid ?? def.defender.actorUuid, status, active: false, messageId: message.id });
+    }
   },
 
   async stunSave(message, button) {
@@ -62,10 +66,45 @@ const ACTIONS = {
     return deathSaveDialog(actor);
   },
 
+  async tailBalanceSave(message, button) {
+    const actor = resolveActor(button.dataset.token)
+      ?? resolveActor(message.flags.vedmak?.attack?.attacker?.tokenUuid)
+      ?? resolveActor(button.dataset.actor)
+      ?? resolveActor(button.dataset.fallback)
+      ?? resolveActor(message.flags.vedmak?.attack?.attacker?.actorUuid);
+    if (!actor) { ui.notifications.warn("Персонаж не найден."); return; }
+    if (!actor.isOwner) { ui.notifications.warn(`Бросок за «${actor.name}» делает его владелец или ведущий.`); return; }
+    return rollTailBalanceSave(actor, { reason: button.dataset.reason || "Потеря хвоста: равновесие" });
+  },
+
   async fearSave(message, button, event) {
     const actor = actorFrom(button);
     if (!actor) return;
     return rollFearSave(actor, { reason: button.dataset.reason ?? "", skipDialog: event.shiftKey });
+  },
+
+  async clearStatus(message, button, event) {
+    const actor = actorFrom(button);
+    if (!actor) return;
+    return clearStatusCheck(actor, button.dataset.status, { skipDialog: event.shiftKey });
+  },
+
+  async escapeGrapple(message, button, event) {
+    const actor = actorFrom(button);
+    if (!actor) return;
+    return escapeGrapple(actor, { skipDialog: event.shiftKey });
+  },
+
+  async clearGrapple(message, button) {
+    const actor = actorFrom(button);
+    if (!actor) return;
+    await clearGrappleStatuses(actor);
+  },
+
+  async extendSpell(message, button) {
+    const actor = actorFrom(button);
+    if (!actor) return;
+    return extendOptionalSpell(actor, button.dataset.effectId);
   },
 
   // Удар двимеритовым протезом (prosthetics.mjs): касание двимерита у цели, бросает её владелец
@@ -86,7 +125,7 @@ let running = 0;
 export const chatActionsRunning = () => running;
 
 function actorFrom(button) {
-  const actor = resolveActor(button.dataset.actor) ?? resolveActor(button.dataset.fallback);
+  const actor = resolveActor(button.dataset.token) ?? resolveActor(button.dataset.actor) ?? resolveActor(button.dataset.fallback);
   if (!actor) { ui.notifications.warn("Персонаж не найден."); return null; }
   if (!actor.isOwner) { ui.notifications.warn(`Бросок за «${actor.name}» делает его владелец или ведущий.`); return null; }
   return actor;
@@ -147,6 +186,30 @@ function markDoneButtons(message, html) {
   if (flags?.verbal?.kind === "outcome" && flags.verbal.applied) {
     for (const b of html.querySelectorAll('[data-vedmak="verbalApply"]')) applied(b, "Решительность снята");
   }
+  if (flags?.mishap?.applied) {
+    for (const b of html.querySelectorAll('[data-vedmak="ctMishapCrit"]')) applied(b, "Крит применён");
+  }
+  if (flags?.pulseDone && typeof flags.pulseDone === "object") {
+    for (const b of html.querySelectorAll("[data-vedmak]")) {
+      const act = b.dataset.vedmak;
+      const targetId = b.dataset.pulseKey || b.dataset.rumorId || b.dataset.estate || b.dataset.effectId || "";
+      let hit = null;
+      if (b.dataset.pulseKey) hit ||= flags.pulseDone[doneKey(b.dataset.pulseKey)] ?? flags.pulseDone[b.dataset.pulseKey];
+      if (targetId) {
+        hit ||= flags.pulseDone[doneKey(`${act}:${targetId}`)]
+          ?? flags.pulseDone[`${act}:${targetId}`]
+          ?? flags.pulseDone[doneKey(`${act}_${targetId}`)];
+        if (typeof flags.pulseDone[act] === "object" && flags.pulseDone[act]) {
+          hit ||= flags.pulseDone[act][doneKey(targetId)] ?? flags.pulseDone[act][targetId];
+        }
+        if (b.dataset.rumorId) hit ||= flags.pulseDone[doneKey(b.dataset.rumorId)] ?? flags.pulseDone[b.dataset.rumorId];
+      } else {
+        const direct = flags.pulseDone[act];
+        if (direct && typeof direct !== "object") hit ||= direct;
+      }
+      if (hit) applied(b, typeof hit === "string" ? hit : b.textContent.trim());
+    }
+  }
 }
 
 export function registerChatListeners() {
@@ -169,6 +232,9 @@ export function registerChatListeners() {
       html.classList.add("vd-authored");
     }
     markDoneButtons(message, html);
+    if (!game.user.isGM) {
+      for (const el of html.querySelectorAll(".vd-gm-only")) el.remove();
+    }
     for (const button of html.querySelectorAll("[data-vedmak]")) {
       button.addEventListener("click", async event => {
         event.preventDefault();

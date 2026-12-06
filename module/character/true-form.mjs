@@ -8,8 +8,10 @@
 import { performCheck } from "../dice/check.mjs";
 import { postCard, inCombat, roundsAsTime } from "../util.mjs";
 import { itemsForLabel } from "./item-lookup.mjs";
-import { asGM, registerGMHandler, userOwnsAny, resolveActor } from "../combat/common.mjs";
+import { asGM, registerGMHandler, userOwnsAny, resolveActor } from "../core/sockets.mjs";
+import { statusRollMods } from "../combat/statuses.mjs";
 import { applyStatus } from "../combat/damage.mjs";
+import { registerCombatHook } from "../combat/combat-hooks.mjs";
 import { immuneStatuses } from "../crafting/alchemy-triggers.mjs";
 
 const FLAG = "trueForm";
@@ -133,6 +135,7 @@ export async function beastCheck(actor, { dc, bonus = 0, title = "Сопроти
   ];
   if (bonus) parts.push({ label: "Истинная форма", value: bonus });
   if (actor.system.derived?.actionMod) parts.push({ label: "Ранения: ко всем действиям", value: actor.system.derived.actionMod });
+  parts.push(...statusRollMods(actor, "skill"));
   return performCheck({ actor, title, subtitle, parts, dc });
 }
 
@@ -505,3 +508,7 @@ export function registerTrueFormHooks() {
     syncNaturalWeapons(item.parent).catch(err => console.error("vedmak | естественное оружие", err));
   });
 }
+
+registerCombatHook("sceneDebuff", sceneDebuff);
+registerCombatHook("markFed", markFed);
+registerCombatHook("drainAfterHit", drainAfterHit);

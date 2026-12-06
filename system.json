@@ -2,7 +2,7 @@
   "id": "vedmak",
   "title": "Ведьмак: НРИ",
   "description": "Система для настольной ролевой игры «Ведьмак» (R. Talsorian Games) под Foundry VTT v14. Полностью на русском: параметры персонажа, враги, предметы, магия, алхимия и многое другое.",
-  "version": "4.13.2",
+  "version": "4.20.0",
   "url": "https://github.com/oralcum61-maker/Vedmak",
   "manifest": "https://github.com/oralcum61-maker/Vedmak/releases/latest/download/system.json",
   "download": "https://github.com/oralcum61-maker/Vedmak/releases/latest/download/vedmak.zip",
@@ -66,6 +66,11 @@
         ]
       },
       "building": {
+        "htmlFields": [
+          "description"
+        ]
+      },
+      "estate": {
         "htmlFields": [
           "description"
         ]
@@ -141,7 +146,17 @@
           "description"
         ]
       },
+      "estate": {
+        "htmlFields": [
+          "description"
+        ]
+      },
       "resource": {
+        "htmlFields": [
+          "description"
+        ]
+      },
+      "technique": {
         "htmlFields": [
           "description"
         ]
@@ -168,6 +183,19 @@
       },
       "flags": {},
       "banner": "systems/vedmak/assets/banners/magic.webp"
+    },
+    {
+      "name": "techniques",
+      "label": "Боевые приёмы (хоумрул)",
+      "path": "packs/techniques",
+      "type": "Item",
+      "system": "vedmak",
+      "ownership": {
+        "PLAYER": "OBSERVER",
+        "ASSISTANT": "OWNER"
+      },
+      "flags": {},
+      "banner": "systems/vedmak/assets/banners/weapons.webp"
     },
     {
       "name": "races",
@@ -374,7 +402,8 @@
           "packs": [
             "races",
             "professions",
-            "pregens"
+            "pregens",
+            "techniques"
           ]
         },
         {

@@ -1,0 +1,105 @@
+<div class="vd-inn-shell">
+  <header class="vd-inn-head">
+    <span class="vd-inn-emblem" aria-hidden="true"><i class="fa-solid fa-signs-post"></i></span>
+    <div class="vd-inn-htitle">
+      <h2>Конструктор заведений</h2>
+      <div class="vd-inn-hsub"><span>«Покидая Дорогу»</span>{{#if opts.placeName}}<i></i><span>{{opts.placeName}}</span>{{/if}}</div>
+    </div>
+    <button type="button" class="go-btn blood" data-action="rollInn">
+      <i class="fa-solid fa-dice" aria-hidden="true"></i> Сгенерировать
+    </button>
+  </header>
+
+  <div class="vd-inn-controls">
+    <label class="vd-inn-field grow">
+      <span class="cap">Поселение / место</span>
+      <input type="text" name="placeName" value="{{opts.placeName}}" placeholder="Новиград, тракт под Вызимой…">
+    </label>
+    <label class="vd-inn-field">
+      <span class="cap">Тип заведения</span>
+      <select name="typeKey">
+        {{#each types}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+      </select>
+    </label>
+    <label class="vd-inn-field">
+      <span class="cap">Размер</span>
+      <select name="sizeKey">
+        {{#each sizes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+      </select>
+    </label>
+    <label class="vd-inn-check" data-tooltip="Наценка +2d6 крон к базовым ценам комнат">
+      <input type="checkbox" name="bigCity" {{checked opts.bigCity}}>
+      <span>Крупный город</span>
+    </label>
+  </div>
+
+  {{#if inn}}
+  <div class="vd-inn-card">
+    <div class="vd-inn-title-row">
+      <input type="text" class="vd-inn-name" name="innName" value="{{inn.name}}" aria-label="Название заведения">
+      <span class="vd-inn-pill">{{inn.typeLabel}}</span>
+      <span class="vd-inn-pill">{{inn.sizeLabel}}</span>
+      {{#if inn.bigCity}}<span class="vd-inn-pill gold">Крупный город</span>{{/if}}
+    </div>
+    <p class="vd-inn-desc">{{inn.typeDesc}}</p>
+
+    <div class="vd-inn-grid">
+      <div class="vd-inn-box">
+        <span class="cap">Особенность</span>
+        <p>{{inn.feature}}</p>
+      </div>
+      <div class="vd-inn-box">
+        <span class="cap">Причуда ({{inn.quirkRoll}})</span>
+        <p>{{inn.quirk}}</p>
+      </div>
+    </div>
+
+    <div class="vd-inn-box">
+      <span class="cap">Интересный посетитель ({{inn.visitorRoll}})</span>
+      <p>{{inn.visitor}}</p>
+    </div>
+
+    <div class="vd-inn-grid">
+      <div class="vd-inn-box">
+        <span class="cap">Комнаты и ночлег</span>
+        {{#if inn.rooms.length}}
+        <ul class="vd-inn-list">
+          {{#each inn.rooms}}<li><span>{{label}}</span><b>{{count}} · {{price}}</b></li>{{/each}}
+        </ul>
+        {{else}}
+        <p class="hint">Ночлег не предусмотрен.</p>
+        {{/if}}
+      </div>
+      <div class="vd-inn-box">
+        <span class="cap">Услуги (1d10 &gt; СЛ)</span>
+        <ul class="vd-inn-list">
+          {{#each inn.services}}
+          <li class="{{#if ok}}is-ok{{else}}is-no{{/if}}">
+            <span><i class="fa-solid {{#if ok}}fa-check{{else}}fa-xmark{{/if}}" aria-hidden="true"></i> {{label}}</span>
+            <b>{{#if ok}}{{basePrice}}{{else if dc}}СЛ {{dc}} ({{roll}}){{else}}нет{{/if}}</b>
+          </li>
+          {{/each}}
+        </ul>
+      </div>
+    </div>
+
+    <label class="vd-inn-field">
+      <span class="cap">Заметки ведущего</span>
+      <textarea name="innNotes" rows="2" placeholder="Имя корчмаря, слухи, скрытые зацепки…">{{inn.notes}}</textarea>
+    </label>
+  </div>
+
+  <footer class="vd-inn-foot">
+    <button type="button" class="go-btn steel" data-action="postInn">
+      <i class="fa-solid fa-comment" aria-hidden="true"></i> В чат
+    </button>
+    {{#if isGM}}
+    <button type="button" class="go-btn steel" data-action="saveInn">
+      <i class="fa-solid fa-book" aria-hidden="true"></i> Сохранить в журнал
+    </button>
+    {{/if}}
+  </footer>
+  {{else}}
+  <p class="hint vd-inn-empty">Выберите параметры и нажмите «Сгенерировать», чтобы создать таверну или постоялый двор.</p>
+  {{/if}}
+</div>

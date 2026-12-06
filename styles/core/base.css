@@ -1,0 +1,902 @@
+/* «Ведьмак: НРИ» — «Гравюра»: воронёная сталь, выделанная кожа, серебро и киноварь. Свой вид, не зависящий от темы Foundry.
+   Разделы ниже держат раскладку; материал, объём и свет — в слое «Гравюра» в конце файла.
+   Шрифты (SIL OFL, см. fonts/ИСТОЧНИКИ.txt): Forum — имена, вкладки, разделы и числа, IBM Plex Sans — текст. */
+
+@font-face { font-family: "Vedmak Display"; src: url("../../fonts/VedmakDisplay.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Vedmak Sans"; src: url("../../fonts/VedmakSans.woff2") format("woff2-variations"), url("../../fonts/VedmakSans.woff2") format("woff2"); font-weight: 100 700; font-stretch: 85% 100%; font-style: normal; font-display: swap; }
+@font-face { font-family: "Vedmak Sans"; src: url("../../fonts/VedmakSans-Italic.woff2") format("woff2-variations"), url("../../fonts/VedmakSans-Italic.woff2") format("woff2"); font-weight: 100 700; font-stretch: 85% 100%; font-style: italic; font-display: swap; }
+
+body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.system-vedmak #tooltip, body.system-vedmak .locked-tooltip {
+  /* Холодная сталь и тёплое серебро: акцент держится светлотой; киноварь — атака и опасность, латунь — Удача
+     (переменные латуни и материалов — в слое «Гравюра») */
+  --vd-bg: #17181b;
+  --vd-bg-2: #111215;
+  --vd-panel: #1f2024;
+  --vd-line: #3a3c42;
+  --vd-line-soft: #2a2c31;
+  --vd-text: #e2ddd0;
+  --vd-text-dim: #bab4a8;
+  --vd-silver: #f1ece0;
+  --vd-steel: #6f6b62;
+  --vd-gold: #cfc8b8;
+  --vd-gold-lite: #f3eee2;
+  --vd-blood: #b8432c;
+  --vd-blood-lite: #e0937f;
+  --vd-green: #7f9a6c;
+  --vd-input: #0a0b0c;
+  --vd-font-head: "Vedmak Display", "Forum", serif;
+  --vd-font-body: "Vedmak Sans", "IBM Plex Sans", system-ui, sans-serif;
+  /* Фактур больше нет: переменные оставлены пустыми, чтобы старые правила оставались верными */
+  --vd-tex-leather: none; --vd-tex-tooled: none; --vd-tex-iron: none; --vd-tex-steel: none; --vd-tex-bronze: none;
+  --vd-tex-brass: none; --vd-tex-canvas: none; --vd-tex-cloth: none; --vd-tex-parchment: none; --vd-tex-paper: none;
+  --vd-tex-stone: none; --vd-tex-slate: none; --vd-tex-wood: none;
+  --vd-material: none;
+  --vd-material-size: auto;
+}
+.vedmak, .vedmak-card, .chat-message.vedmak-message, body.system-vedmak #tooltip, body.system-vedmak .locked-tooltip {
+  font-variant-numeric: tabular-nums;  font-family: var(--vd-font-body);
+}
+
+/* ---------------------------- Окно и форма ---------------------------- */
+
+/* Значки предметов не всегда квадратные: мечи из «Ведьмака 3» — 64×128, арбалеты — 64×120.
+   Рамки под них квадратные, и без object-fit картинка сплющивалась вдвое. Вписываем целиком;
+   портреты существ в шапке и худе по-прежнему заполняют рамку (cover в своих правилах). */
+.vedmak img, .vedmak-card img { object-fit: contain; }
+
+/* Окно системы — свой слой видеокарты: при перетаскивании браузер сдвигает готовую картинку, а не перерисовывает
+   кожу, фактуры и тени на каждый кадр. Цена — шрифты в окне сглаживаются в оттенках серого (PLAN 4.35).
+   Худ не двигается — ему слой не нужен. */
+.application.vedmak:not(.vedmak-hud) { will-change: transform; }
+/* Невидимый прогрев листа после входа (module/apps/warmup.mjs, PLAN 4.176): нарисован и растеризован, но не виден
+   и мышь не ловит. Не opacity: 0 — полностью прозрачное браузер не растеризует, и прогрева бы не было. */
+.application.vd-prewarm { opacity: .01 !important; pointer-events: none !important; animation: none !important; transition: none !important; }
+
+.vedmak.sheet .window-content {
+  position: relative;
+  background-color: var(--vd-bg);
+  /* Кожа переплёта плюс крупные разводы сланца: без них большой фон выглядит залитым одним цветом */
+  background-image: none;
+  background-size: auto, auto, 260px 260px, 620px 620px;
+  background-blend-mode: normal, normal, overlay, soft-light;
+  color: var(--vd-text);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* Планка окна — вороненая сталь: рамка листа, а не часть его кожи */
+.vedmak.sheet .window-header {
+  background-color: #0f0f11;
+  background-image: none;
+  background-size: auto, 320px 320px;
+  background-blend-mode: normal, overlay;
+  border-bottom: 1px solid #090a0b;
+}
+.vedmak.sheet .window-title { font-family: var(--vd-font-body); letter-spacing: .06em; }
+/* Полоса прокрутки под золото старой оковки */
+.vedmak.sheet .window-content, .vedmak.sheet section.tab { scrollbar-color: #50545d rgba(0, 0, 0, .35); }
+
+/* Виньетка поверх всего листа — даёт глубину, не мешая кликам */
+.vedmak.sheet .window-content::after {
+  content: "";
+  position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  box-shadow: none;
+}
+
+.vedmak.sheet input,
+.vedmak.sheet select,
+.vedmak.sheet textarea {
+  background: var(--vd-input);
+  color: var(--vd-text);
+  border: 1px solid var(--vd-line);
+  border-radius: 3px;
+}
+.vedmak.sheet input:focus,
+.vedmak.sheet select:focus,
+.vedmak.sheet textarea:focus {
+  outline: none;
+  border-color: var(--vd-gold);
+  box-shadow: 0 0 0 1px rgba(201, 164, 92, .35);
+}
+.vedmak.sheet input[type="number"] { text-align: center; }
+/* Галочки: Foundry рисует их значками Font Awesome и красит оранжевым — рисуем свои.
+   Пустая — такая же тёмная рамка, как у полей ввода; отмеченная — золотая птичка. */
+.vedmak input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  vertical-align: middle;
+  cursor: var(--cursor-pointer);
+  border: 1px solid var(--vd-line);
+  border-radius: 3px;
+  background: var(--vd-input) no-repeat center / .72rem .72rem;
+}
+.vedmak input[type="checkbox"]::before,
+.vedmak input[type="checkbox"]::after { content: none; display: none; }
+.vedmak input[type="checkbox"]:checked {
+  border-color: #494c55;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.6l3.3 3.4L13 4.6' fill='none' stroke='%23c9a45c' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.vedmak input[type="checkbox"]:hover { border-color: var(--vd-steel); }
+.vedmak input[type="checkbox"]:checked:hover { border-color: var(--vd-gold); }
+.vedmak input[type="checkbox"]:focus-visible {
+  outline: none;
+  border-color: var(--vd-gold);
+  box-shadow: 0 0 0 1px rgba(201, 164, 92, .35);
+}
+.vedmak input[type="checkbox"]:disabled { opacity: .45; cursor: var(--cursor-default); }
+.vedmak input[type="radio"] {
+  --checkbox-size: 1rem;
+  --checkbox-background-color: #2b2d33;
+  --checkbox-checked-color: #595e69;
+  --checkbox-checkmark-color: #17181a;
+  --input-focus-outline-color: var(--vd-gold);
+  width: var(--checkbox-size);
+  height: var(--checkbox-size);
+  flex: none;
+}
+
+.vedmak .hint { color: var(--vd-text-dim); font-size: .8rem; margin: .35rem 0; }
+.vedmak code { background: #0d0e10; color: var(--vd-gold); border: none; padding: 0 .25em; }
+
+/* --------------------- Лист персонажа: колонка слева --------------------- */
+
+/* Кто персонаж, сколько в нём жизни и четыре ходовых значения нужны на любой вкладке,
+   поэтому они стоят слева постоянно, а вкладки занимают вторую колонку.
+   Вес блоков разный: портрет — якорь, полосы жизни — крупно, счёт партии — тихие строки. */
+.vedmak.sheet.character .window-content {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.vedmak.character .vd-rail {
+  grid-column: 1; grid-row: 1 / -1;
+  display: flex; flex-direction: column; gap: .5rem;
+  min-height: 0; overflow-y: auto;
+  padding: .55rem .5rem .6rem;
+  background-color: #1a1c1f;
+  background-image: none;
+  background-size: auto, 340px 340px;
+  background-blend-mode: normal, overlay;
+  border-right: 1px solid #090a0b;
+  box-shadow: none;
+}
+.vedmak.character nav.sheet-tabs { grid-column: 2; grid-row: 1; }
+.vedmak.character section.tab { grid-column: 2; grid-row: 2; min-height: 0; }
+
+/* Портрет — лицо персонажа во всю ширину колонки; имя вписано на него,
+   иначе отдельная строка с именем съедала высоту, которой не хватало полосам */
+.vedmak .vd-rail .portrait-frame {
+  position: relative; width: 100%; aspect-ratio: 4 / 3; flex: none;
+  background: #0e0f11; border: 1px solid #0a0b0c; overflow: hidden;
+  box-shadow: none;
+}
+/* Арт вписывается целиком: `cover` срезал у портретов верх и низ под пропорцию рамки */
+.vedmak .vd-rail .portrait { width: 100%; height: 100%; object-fit: contain; cursor: var(--cursor-pointer); display: block; }
+/* Уголки-засечки — как на клейме: рамка читается и на светлом портрете, и на тёмном */
+.vedmak .vd-rail .portrait-frame::after {
+  content: ""; position: absolute; top: 5px; width: 10px; height: 10px; pointer-events: none;
+  border-top: 1px solid var(--vd-gold);
+}
+.vedmak .vd-rail .portrait-frame::after { right: 5px; border-right: 1px solid var(--vd-gold); }
+.vedmak .vd-rail input.name {
+  width: 100%; height: auto; padding: 0 .1rem;
+  font-family: var(--vd-font-body); font-size: 1.25rem; line-height: 1.15; letter-spacing: .04em;
+  color: var(--vd-silver); background: transparent;
+  border: none; border-bottom: 1px solid rgba(176, 169, 154, .28);
+}
+.vedmak .vd-rail input.name:hover, .vedmak .vd-rail input.name:focus { border-bottom-color: var(--vd-gold); }
+
+.vedmak .vd-rail .tags { display: flex; flex-wrap: wrap; gap: .22rem; }
+
+/* Тревожные состояния — ленты с кромкой своего цвета, а не такие же бирки, как раса и профессия */
+.vedmak .vd-rail .rail-states { display: flex; flex-direction: column; gap: .2rem; }
+.vedmak .vd-rail .state-line {
+  display: flex; align-items: center; gap: .35rem;
+  padding: .22rem .45rem; font-size: .72rem;
+  background: #2a1a16; border-left: 2px solid var(--vd-blood); color: var(--vd-blood-lite);
+}
+.vedmak .vd-rail .state-line.dying { background: #2e1512; border-left-color: #c0533f; }
+.vedmak .vd-rail .state-line.overload { background: #1d1f23; border-left-color: #6b7a3c; color: #a7b167; }
+.vedmak .vd-rail .state-line i { font-size: .72rem; }
+
+/* Полосы жизни: число крупное, шкала с делениями по четвертям и риской порога */
+.vedmak .vd-rail .rail-vitals { display: flex; flex-direction: column; gap: .5rem; }
+.vedmak .vd-rail .rv { display: flex; flex-direction: column; gap: .18rem; }
+.vedmak .vd-rail .rv-head { display: flex; align-items: baseline; gap: .3rem; }
+.vedmak .vd-rail .rv-head .cap {
+  font-family: var(--vd-font-body); font-size: .62rem; letter-spacing: .14em; color: var(--vd-text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.vedmak .vd-rail .rv-head input {
+  width: 2.6rem; height: 1.4rem; margin-left: auto; padding: 0;
+  text-align: right; font-family: var(--vd-font-body); font-size: 1.25rem; line-height: 1;
+  color: var(--vd-silver); background: transparent; border: 1px solid transparent;
+}
+.vedmak .vd-rail .rv-head .max { font-size: .68rem; color: var(--vd-steel); }
+.vedmak .vd-rail .rv .track {
+  position: relative; height: .62rem; background: var(--vd-input); border: 1px solid #0a0b0c; overflow: visible;
+}
+.vedmak .vd-rail .rv .fill { position: absolute; top: 1px; bottom: 1px; left: 0; background: linear-gradient(180deg, #a8352a, #6e2219); }
+.vedmak .vd-rail .rv.sta .fill { background: linear-gradient(180deg, #8a9450, #5c6533); }
+.vedmak .vd-rail .rv.tox .fill { background: linear-gradient(180deg, #7b6ba8, #4a3d70); }
+.vedmak .vd-rail .rv.tox .fill.extra { background: repeating-linear-gradient(45deg, #ab88bf 0 3px, #6a4a80 3px 6px); }
+.vedmak .vd-rail .rv .tick { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(0, 0, 0, .45); }
+.vedmak .vd-rail .rv .notch {
+  position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px;
+  background: var(--vd-gold-lite); box-shadow: 0 0 3px rgba(201, 164, 92, .7);
+}
+.vedmak .vd-rail .rv.tox .notch { background: var(--vd-steel); box-shadow: none; }
+.vedmak .vd-rail .rv.wounded .track { border-color: #7a5d25; }
+.vedmak .vd-rail .rv.dying .track { border-color: var(--vd-blood-lite); box-shadow: inset 0 0 6px rgba(201, 74, 63, .5); }
+.vedmak .vd-rail .rv.dying .rv-head input, .vedmak .vd-rail .rv.wounded .rv-head input { color: #f0c36b; }
+
+/* Удача — те же жетоны, что в окнах бросков: колонка и окна говорят на одном языке */
+.vedmak .vd-rail .rail-luck {
+  display: flex; align-items: center; gap: .35rem;
+  padding: .3rem .45rem;
+  background-color: #1f2024;
+  background-image: linear-gradient(180deg, rgba(237, 234, 228, .07), rgba(0, 0, 0, .34)), var(--vd-tex-bronze);
+  background-size: auto, 220px 220px;
+  background-blend-mode: normal, overlay;
+  border: 1px solid #0a0b0c;
+}
+.vedmak .vd-rail .rail-luck .dots { display: flex; flex-wrap: wrap; gap: .2rem; margin-left: auto; }
+.vedmak .vd-rail .rail-luck .dot.on {
+  background: var(--vd-gold-lite); border-color: var(--vd-gold-lite); box-shadow: inset 0 -2px 3px rgba(0, 0, 0, .35);
+}
+.vedmak .vd-rail .rail-luck input {
+  width: 1.9rem; height: 1.2rem; padding: 0; text-align: right;
+  font-family: var(--vd-font-body); font-size: 1.05rem; color: var(--vd-gold-lite);
+  background: transparent; border: 1px solid transparent;
+}
+.vedmak .vd-rail .rail-luck input:hover, .vedmak .vd-rail .rail-luck input:focus { border-color: var(--vd-line); }
+.vedmak .vd-rail .rail-luck a { color: var(--vd-steel); font-size: .72rem; }
+.vedmak .vd-rail .rail-luck a:hover { color: var(--vd-gold-lite); }
+
+/* Счёт партии — тихие строки с точечным заполнителем: в бою их не читают */
+.vedmak .vd-rail .rail-count { display: flex; flex-direction: column; gap: .2rem; }
+.vedmak .vd-rail .count-line { display: flex; align-items: baseline; gap: .3rem; font-size: .74rem; color: var(--vd-text-dim); }
+.vedmak .vd-rail .count-line input {
+  width: 2.2rem; height: 1.2rem; padding: 0; text-align: right;
+  font-family: var(--vd-font-body); font-size: 1rem; color: var(--vd-text);
+  background: transparent; border: 1px solid transparent;
+}
+.vedmak .vd-rail .count-line input:hover, .vedmak .vd-rail .count-line input:focus { border-color: var(--vd-line); }
+.vedmak .vd-rail .count-line a { color: var(--vd-steel); font-size: .7rem; }
+.vedmak .vd-rail .count-line a:hover { color: var(--vd-gold-lite); }
+.vedmak .dots-fill { flex: 1; border-bottom: 1px dotted var(--vd-line-soft); transform: translateY(-.2rem); min-width: .6rem; }
+
+/* Четыре значения, которые спрашивают каждый ход, — одной шкалой на четыре деления */
+.vedmak .vd-rail .rail-derived {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  background-color: #1a1c1f;
+  background-image: none;
+  background-size: auto, 300px 300px;
+  background-blend-mode: normal, overlay;
+  border: 1px solid #0a0b0c;
+}
+.vedmak .vd-rail .dval {
+  display: flex; flex-direction: column; align-items: center; gap: .05rem; min-width: 0;
+  padding: .34rem .15rem .3rem; border-right: 1px solid #101012;
+}
+.vedmak .vd-rail .dval:last-child { border-right: none; }
+.vedmak .vd-rail .dval .v { display: flex; align-items: baseline; gap: .1rem; }
+.vedmak .vd-rail .dval b { font-family: var(--vd-font-body); font-weight: 400; font-size: 1.25rem; line-height: 1; color: var(--vd-silver); }
+.vedmak .vd-rail .dval small { font-size: .62rem; color: var(--vd-text-dim); }
+.vedmak .vd-rail .dval em {
+  font-style: normal; font-size: .6rem; letter-spacing: .04em; color: var(--vd-text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
+
+/* Кнопки внизу; если колонка не влезла и прокручивается, они прилипают к нижнему краю */
+.vedmak .vd-rail .rail-foot {
+  position: sticky; bottom: -.6rem; z-index: 2; margin-top: auto;
+  display: flex; gap: .3rem;
+  padding: .45rem 0 .25rem;
+  background: rgba(21, 22, 25, 0);
+}
+.vedmak .vd-rail .rail-btn {
+  flex: 1; text-align: center; padding: .25rem .3rem; font-size: .76rem;
+  color: var(--vd-text-dim); border: 1px solid var(--vd-line); border-radius: 2px;
+  background-color: #1a1c1f;
+  background-image: none;
+}
+.vedmak .vd-rail .rail-btn.active {
+  color: #d4cfc2; border-color: var(--vd-gold);
+  background-image: none;
+}
+
+/* ------------------------------- Шапка ------------------------------- */
+
+.vedmak .vd-header {
+  position: relative;
+  display: flex;
+  gap: .75rem;
+  align-items: stretch;
+  padding: .6rem .8rem .6rem;
+  border-bottom: 1px solid #090a0b;
+  background-color: #1a1c1f;
+  /* Тиснёная кожа обложки: зерно крупнее, чем на листе, — шапка читается как накладка */
+  background-image: none;
+  background-size: auto, 360px 360px;
+  background-blend-mode: normal, overlay;
+  box-shadow: none;
+  flex: none;
+}
+/* Кровяная нить по нижней кромке шапки */
+.vedmak .vd-header::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+  background: rgba(142, 43, 34, .2);
+}
+.vedmak .vd-header .portrait {
+  width: 94px; height: 94px;
+  object-fit: cover;
+  border: 1px solid var(--vd-steel);
+  border-radius: 2px;
+  cursor: var(--cursor-pointer);
+  background: #000;
+  flex: none;
+  box-shadow: none;
+}
+.vedmak.item .vd-header .portrait, .vedmak.vedmak-effect .vd-header .portrait { object-fit: contain; }
+.vedmak.item .vd-header .portrait { width: 64px; height: 64px; }
+.vedmak .vd-header .identity { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .4rem; justify-content: space-between; }
+.vedmak .vd-header .name-line { display: flex; flex-direction: column; gap: .3rem; }
+.vedmak .vd-header input.name {
+  font-family: var(--vd-font-body);
+  font-size: 1.7rem;
+  height: auto;
+  line-height: 1.15;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--vd-silver);
+  letter-spacing: .06em;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .75);
+}
+
+/* Полосы ПЗ, Вын и Токсичности — с насечкой порога ранения */
+.vedmak .vitals { display: flex; flex-direction: column; gap: .2rem; }
+.vedmak .vital { display: grid; grid-template-columns: 2.8rem 1fr 6.6rem; align-items: center; gap: .45rem; }
+.vedmak .vital label { font-size: .68rem; text-transform: uppercase; letter-spacing: .07em; color: var(--vd-text-dim); }
+/* Жёлоб полосы — вороненая сталь: шлифовка видна там, где шкала ещё не заполнена */
+.vedmak .vital .track {
+  position: relative; height: .6rem;
+  background-color: #080809;
+  border: 1px solid #0a0b0c; border-radius: 2px; overflow: hidden;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .8), 0 1px 0 rgba(232, 229, 223, .06);
+}
+.vedmak .vital .fill { position: absolute; top: 0; bottom: 0; left: 0; background: linear-gradient(180deg, #b3402f, #5e1b14); }
+.vedmak .vital.sta .fill { background: linear-gradient(180deg, #93a055, #4d5527); }
+.vedmak .vital.tox .fill { background: linear-gradient(180deg, #8f6aa8, #4a3358); }
+.vedmak .vital.tox .fill.extra { background: repeating-linear-gradient(45deg, #ab88bf 0 3px, #6a4a80 3px 6px); }
+.vedmak .vital .notch { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--vd-gold); box-shadow: 0 0 3px rgba(201, 164, 92, .8); }
+.vedmak .vital .num { display: flex; align-items: center; gap: .25rem; font-size: .78rem; color: var(--vd-text-dim); }
+.vedmak .vital .num input { width: 2.9rem; height: 1.4rem; font-weight: bold; font-size: .95rem; }
+.vedmak .vital.wounded .track { border-color: #7a5d25; }
+.vedmak .vital.dying .track { border-color: var(--vd-blood-lite); box-shadow: inset 0 0 6px rgba(201, 74, 63, .5); }
+.vedmak .vital.over .track { border-color: #8f6aa8; }
+.vedmak .vital.wounded .num input { color: #f0c36b; }
+.vedmak .vital.dying .num input { color: #ff9a8a; }
+.vedmak .vital.over .num input, .vedmak .vital.over label { color: #f0a8a0; }
+.vedmak .vd-header input.name:hover { border-color: var(--vd-line); }
+.vedmak .vd-header .tags { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.vedmak .vd-header .tag {
+  font-size: .76rem;
+  padding: .08rem .55rem;
+  border: 1px solid var(--vd-line);
+  border-radius: 2px;
+  color: var(--vd-text-dim);
+  /* Бирки на шнурке: латунная пластинка с патиной */
+  background-color: #1f2024;
+  background-image: none;
+  box-shadow: none;
+}
+.vedmak .vd-header .tag.state.wounded { color: #f0c36b; border-color: #7a5d25; }
+.vedmak .vd-header .tag.state.dying { color: #fff; background: var(--vd-blood); border-color: var(--vd-blood-lite); }
+.vedmak .vd-header .tag.relic { color: var(--vd-gold); border-color: #494c55; }
+.vedmak .vd-header .tags.selects select { width: auto; height: 1.6rem; font-size: .8rem; }
+
+.vedmak .vd-header .resources {
+  display: flex;
+  flex-direction: column;
+  gap: .22rem;
+  flex: none;
+  align-self: center;
+}
+/* Счётчики удачи, О.У. и репутации — бронзовые бирки на ремешке */
+.vedmak .res {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  min-width: 10.5rem;
+  background-color: var(--vd-panel);
+  background-image: none;
+  background-size: auto, 280px 280px;
+  background-blend-mode: normal, overlay;
+  border: 1px solid #0b0b0c;
+  border-left: 2px solid var(--vd-steel);
+  border-radius: 2px;
+  padding: .14rem .4rem;
+  box-shadow: none;
+}
+.vedmak .res label { flex: 1; font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; color: var(--vd-text-dim); }
+.vedmak .res .pair { display: flex; align-items: center; gap: .2rem; font-size: .8rem; color: var(--vd-text-dim); }
+.vedmak .res .pair input { width: 2.6rem; height: 1.35rem; font-weight: bold; font-size: .95rem; }
+.vedmak .res.luck { border-left-color: var(--vd-gold); }
+.vedmak .res.ip { border-left-color: var(--vd-green); }
+.vedmak .res.rep { border-left-color: var(--vd-steel); }
+.vedmak .res.armor { border-left-color: var(--vd-silver); }
+.vedmak .res.bounty { border-left-color: var(--vd-gold); }
+
+/* ------------------------------- Вкладки ------------------------------ */
+
+/* Вкладки — кожаные язычки закладок: сидят на общей планке и «входят» в лист */
+.vedmak.sheet nav.sheet-tabs {
+  position: relative;
+  flex: none;
+  margin: 0;
+  padding: .3rem .5rem 0;
+  gap: .18rem;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  border-bottom: 1px solid #090a0b;
+  background-color: #101012;
+  background-image: none;
+  background-size: auto, 360px 360px;
+  background-blend-mode: normal, overlay;
+  box-shadow: none;
+  justify-content: flex-start;
+}
+.vedmak.sheet nav.sheet-tabs > a {
+  position: relative;
+  flex: none;
+  margin-bottom: -1px;
+  padding: .3rem .62rem .32rem;
+  color: var(--vd-text-dim);
+  font-family: var(--vd-font-body);
+  font-size: .86rem;
+  letter-spacing: .07em;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .7);
+  background-color: #1a1c1f;
+  background-image: none;
+  background-size: auto, 300px 300px;
+  background-blend-mode: normal, overlay;
+  border: 1px solid #090a0b;
+  border-bottom-color: transparent;
+  border-radius: 4px 4px 0 0;
+  box-shadow: none;
+}
+/* Строчка по краю язычка — как прошивка кожи */
+.vedmak.sheet nav.sheet-tabs > a::before {
+  content: ""; position: absolute; inset: 3px 4px 0;
+  border: 1px dashed rgba(214, 208, 195, .14);
+  border-bottom: none;
+  border-radius: 3px 3px 0 0;
+  pointer-events: none;
+}
+.vedmak.sheet nav.sheet-tabs > a.active {
+  z-index: 3;
+  color: var(--vd-gold-lite);
+  background-color: #25272b;
+  padding-bottom: .4rem;
+  box-shadow: none;
+}
+.vedmak.sheet nav.sheet-tabs > a.active::before { border-color: rgba(227, 192, 120, .35); }
+/* Красная нить на корешке активной закладки */
+.vedmak.sheet nav.sheet-tabs > a i { margin-right: .25rem; font-size: .9em; }
+
+.vedmak.sheet section.tab {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: .6rem .75rem;
+  /* Вкладка — свой слой: прокрутка сдвигает готовую картинку, а не перерисовывает строки и кожу под ними
+     на каждый кадр; показ вкладки перерисовывает только её, а не всё окно (PLAN 4.36).
+     Абсолютно позиционированное внутри вкладок держится за свои блоки, слой их не сдвигает. */
+  will-change: transform;
+}
+.vedmak.sheet section.tab:not(.active) { display: none; }
+/* Клик по значку или подписи должен попадать в саму вкладку */
+.vedmak.sheet nav.sheet-tabs > a > i, .vedmak.sheet nav.sheet-tabs > a > span, .vedmak.sheet nav.sheet-tabs > a > img,
+.vedmak.sheet nav.sheet-tabs > a > svg { pointer-events: none; }
+
+
+/* -------------------------- Материалы вкладок -------------------------- */
+
+/* У каждой вкладки свой материал подложки: лист — кожа, бой — вороненая сталь, навыки —
+   старая бумага, снаряжение — холст, магия — пергамент, дневник — писчая бумага.
+   Панели и таблицы внутри берут материал отсюда, поэтому вкладка задаётся одной строкой. */
+.vedmak.sheet section.tab[data-tab="combat"] {
+  --vd-material: var(--vd-tex-steel); --vd-material-size: 390px; --vd-panel: #2c2e33;
+}
+.vedmak.sheet section.tab[data-tab="dev"],
+.vedmak.sheet section.tab[data-tab="skills"],
+.vedmak.sheet section.tab[data-tab="profession"] {
+  --vd-material: var(--vd-tex-paper); --vd-material-size: 420px; --vd-panel: #2b2d33;
+}
+.vedmak.sheet section.tab[data-tab="kit"],
+.vedmak.sheet section.tab[data-tab="items"],
+.vedmak.sheet section.tab[data-tab="craft"] {
+  --vd-material: var(--vd-tex-canvas); --vd-material-size: 370px; --vd-panel: #2b2d33;
+}
+.vedmak.sheet section.tab[data-tab="magic"] {
+  --vd-material: var(--vd-tex-parchment); --vd-material-size: 400px; --vd-panel: #322c3c;
+}
+.vedmak.sheet section.tab[data-tab="bio"] {
+  --vd-material: var(--vd-tex-paper); --vd-material-size: 460px; --vd-panel: #2c2e34;
+}
+.vedmak.sheet section.tab[data-tab="effects"] {
+  --vd-material: var(--vd-tex-slate); --vd-material-size: 440px; --vd-panel: #2b2d32;
+}
+
+/* ------------------------------- Панели ------------------------------- */
+
+.vedmak .vd-panel {
+  position: relative;
+  /* Светлая основа + притеняющий градиент: так зерно материала остаётся видно */
+  background-color: var(--vd-panel);
+  background-image: none;
+  background-size: auto, var(--vd-material-size) var(--vd-material-size);
+  background-blend-mode: normal, overlay;
+  border: 1px solid #0b0b0c;
+  border-radius: 2px;
+  padding: .45rem .7rem .65rem;
+  margin-bottom: .6rem;
+  box-shadow: none;
+}
+.vedmak .vd-panel h3 {
+  position: relative;
+  font-family: var(--vd-font-body);
+  font-size: 1.2rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--vd-silver);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .7);
+  margin: .2rem 0 .5rem;
+  padding-bottom: .25rem;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+/* Линия под заголовком гаснет вправо — как клеймо на стали */
+.vedmak .vd-panel h3::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+  background: rgba(80, 84, 93, .12);
+  box-shadow: none;
+}
+.vedmak .vd-panel h3 .add { margin-left: auto; }
+.vedmak .vd-panel h3 label.inline { margin-left: auto; font-family: var(--vd-font-body); font-size: .8rem; color: var(--vd-text-dim); display: flex; align-items: center; gap: .3rem; }
+.vedmak .vd-panel h3 label.inline input { width: 3rem; height: 1.5rem; }
+
+
+/* ------------------------------ Параметры ----------------------------- */
+
+.vedmak .rollable { cursor: var(--cursor-pointer); }
+.vedmak .rollable i { color: var(--vd-steel); font-size: .8em; }
+.vedmak .rollable:hover i { color: var(--vd-gold); }
+
+.vedmak .derived {
+  background-color: #1a1c1f;
+  /* Производные значения — камень: выбито раз и навсегда, в отличие от правимых полей */
+  background-image: none;
+  border: 1px solid #0a0b0c;
+  border-radius: 2px;
+  text-align: center;
+  padding: .25rem .2rem;
+  box-shadow: none;
+}
+.vedmak .derived .abbr { display: block; font-size: .68rem; color: var(--vd-text-dim); text-transform: uppercase; letter-spacing: .04em; }
+.vedmak .derived .value { font-size: 1.1rem; font-weight: bold; color: var(--vd-silver); }
+.vedmak .derived .value small { font-size: .7rem; font-weight: normal; color: var(--vd-text-dim); }
+
+
+/* ------------------------ Вкладка «Параметры» -------------------------- */
+
+/* Параметры — два столбца по смыслу (ТЕЛО и РАЗУМ) вместо ряда из девяти плиток 5 + 4,
+   который обрывался неровным краем. Строка читается слева направо: клеймо с итогом,
+   название и за что параметр отвечает, поле вложенных очков. */
+.vedmak.character .stats-tab {
+  display: flex; flex-direction: column; gap: .55rem;
+  container-type: inline-size;
+}
+.vedmak.character .stat-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .7rem; }
+.vedmak.character .stat-col { display: flex; flex-direction: column; gap: .35rem; min-width: 0; }
+
+.vedmak .group-head { display: flex; align-items: center; gap: .4rem; }
+.vedmak .group-head .rule { flex: 1; height: 1px; background: rgba(51, 54, 60, 0); }
+
+.vedmak.character .stat-row {
+  display: flex; align-items: center; gap: .5rem;
+  padding: .4rem .45rem;
+  background-color: #1f2024;
+  background-image: none;
+  background-size: auto, 360px 360px;
+  background-blend-mode: normal, overlay;
+  border: 1px solid #0a0b0c; border-radius: 2px;
+  box-shadow: none;
+}
+/* Бросок — по всей строке, а не по одной цифре: попасть в строку легче */
+.vedmak.character .stat-row .hit {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; color: inherit; cursor: var(--cursor-pointer);
+}
+.vedmak.character .stat-row .stamp {
+  position: relative; flex: none; width: 2.8rem; height: 2.8rem;
+  display: grid; place-items: center;
+  font-family: var(--vd-font-body); font-size: 1.7rem; line-height: 1; color: var(--vd-silver);
+  background: #101012; border: 1px solid var(--vd-line);
+}
+.vedmak.character .stat-row .stamp i {
+  position: absolute; right: -.25rem; bottom: -.25rem;
+  font-size: .6rem; color: var(--vd-gold); background: #101012; border-radius: 50%;
+  opacity: 0; transition: opacity .12s;
+}
+.vedmak.character .stat-row .hit:hover .stamp { border-color: var(--vd-gold); color: #d4cfc2; }
+.vedmak.character .stat-row .hit:hover .stamp i { opacity: .95; }
+.vedmak.character .stat-row .who { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.vedmak.character .stat-row .name { font-family: var(--vd-font-body); font-size: .98rem; color: var(--vd-text); }
+.vedmak.character .stat-row .about {
+  font-size: .7rem; color: var(--vd-steel); line-height: 1.3;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* Клеймо говорит, что с параметром: красная рамка — срезан, зелёная — поднят */
+.vedmak.character .stat-row.tone-down .stamp { color: var(--vd-blood-lite); border-color: #5a2019; }
+.vedmak.character .stat-row.tone-up .stamp { color: #a7b167; border-color: #5c6533; }
+.vedmak.character .stat-row .base { flex: none; display: flex; align-items: center; gap: .25rem; }
+.vedmak.character .stat-row .base .cap {
+  font-size: .58rem; letter-spacing: .1em; text-transform: uppercase; color: var(--vd-steel);
+}
+.vedmak.character .stat-row .base input {
+  width: 2.5rem; height: 1.45rem; padding: 0; text-align: center;
+  font-family: var(--vd-font-body); font-size: .95rem; color: var(--vd-text);
+  background: var(--vd-input); border: 1px solid var(--vd-line);
+}
+.vedmak.character .stat-row a.improve { flex: none; min-width: 2.6rem; height: 1.5rem; font-size: .76rem; }
+
+/* Полоса режима развития: сколько О.У. осталось и почём следующий шаг */
+.vedmak .advance-bar {
+  display: flex; align-items: center; gap: .5rem;
+  padding: .3rem .5rem;
+  background-color: #25272b;
+  background-image: none;
+  background-size: auto, 220px 220px;
+  background-blend-mode: normal, overlay;
+  border: 1px solid #0a0b0c; border-left: 2px solid var(--vd-gold);
+  font-size: .8rem;
+}
+.vedmak .advance-bar i { color: var(--vd-gold-lite); }
+.vedmak .advance-bar b { font-family: var(--vd-font-body); font-weight: 400; color: var(--vd-gold-lite); }
+.vedmak .advance-bar .grow { flex: 1; }
+.vedmak .advance-bar .ip { color: var(--vd-text-dim); }
+.vedmak .advance-bar .ip b { font-size: 1.1rem; color: var(--vd-silver); }
+.vedmak .advance-bar .rail-btn { flex: none; padding: .15rem .6rem; }
+
+/* Производные — четыре списка с точечным заполнителем вместо двенадцати одинаковых плиток:
+   глаз идёт по строке от названия к числу, и блок занимает вдвое меньше высоты */
+/* Списки занимают остаток вкладки, разводя ряды по высоте: иначе внизу зияло пустое поле */
+.vedmak.character .derived-lists {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem 1.4rem;
+  flex: 1; align-content: space-evenly;
+}
+.vedmak .dlist { display: flex; flex-direction: column; gap: .22rem; min-width: 0; }
+.vedmak .dline { display: flex; align-items: baseline; gap: .35rem; font-size: .86rem; }
+.vedmak .dline .t { color: var(--vd-text-dim); white-space: nowrap; }
+.vedmak .dline b {
+  font-family: var(--vd-font-body); font-weight: 400; font-size: 1.08rem; color: var(--vd-text); white-space: nowrap;
+}
+.vedmak .dline b small { font-size: .66rem; color: var(--vd-steel); }
+
+/* Удача не бросается как параметр — её тратят, поэтому отдельной строкой внизу */
+.vedmak .fate-bar {
+  display: flex; align-items: center; gap: .6rem;
+  padding: .35rem .6rem;
+  background: #1a1c1f; border: 1px solid #0a0b0c; border-left: 2px solid var(--vd-gold);
+}
+.vedmak .fate-bar .cap {
+  font-family: var(--vd-font-body); font-size: .68rem; letter-spacing: .16em; color: var(--vd-gold);
+}
+.vedmak .fate-bar .fate-value { display: flex; align-items: baseline; gap: .4rem; }
+.vedmak .fate-bar .fate-value .t { font-size: .8rem; color: var(--vd-text-dim); }
+.vedmak .fate-bar .fate-value b {
+  font-family: var(--vd-font-body); font-weight: 400; font-size: 1.3rem; color: var(--vd-gold-lite);
+}
+.vedmak .fate-bar .grow { flex: 1; }
+.vedmak .fate-bar .base { display: flex; align-items: center; gap: .25rem; }
+.vedmak .fate-bar .base .cap { font-size: .58rem; letter-spacing: .1em; color: var(--vd-steel); }
+.vedmak .fate-bar .base input {
+  width: 2.5rem; height: 1.45rem; padding: 0; text-align: center;
+  font-family: var(--vd-font-body); font-size: .95rem; color: var(--vd-text);
+  background: var(--vd-input); border: 1px solid var(--vd-line);
+}
+
+/* На узком листе столбцы параметров и списки производных встают в один ряд */
+@container (max-width: 34rem) {
+  .vedmak.character .stat-cols, .vedmak.character .derived-lists { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Особенности расы — двумя колонками текста */
+.vedmak .traits { columns: 2 250px; column-gap: 1.3rem; }
+
+/* Счётчики, которые ведутся вручную */
+.vedmak .counters { display: flex; flex-wrap: wrap; gap: .4rem 1.5rem; }
+.vedmak .counters label { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--vd-text-dim); }
+.vedmak .counters input { width: 3.4rem; height: 1.5rem; }
+.vedmak .counters.wide { margin-top: .2rem; }
+.vedmak .counters.wide label { min-width: 6rem; }
+
+/* Состояния (вкладка «Эффекты») */
+.vedmak .effects-tab .status-grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
+
+/* -------------------------------- Навыки ------------------------------ */
+
+/* Вкладка «Навыки»: переключатель «Навыки / Профессия» в шапке вкладки, а не второй полосой
+   поперёк листа. Группы навыков уложены колонками без дыр; основа — то, что бросают, — клеймом. */
+.vedmak .skills-tab { display: flex; flex-direction: column; gap: .5rem; }
+.vedmak .skills-head { display: flex; align-items: center; gap: .6rem; }
+.vedmak .skills-head .grow { flex: 1; }
+.vedmak .skills-head .toggle {
+  display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap;
+  padding: .2rem .6rem; font-size: .76rem; color: var(--vd-text-dim);
+  background: #1a1c1f; border: 1px solid var(--vd-line); border-radius: 999px;
+}
+.vedmak .skills-head .toggle:hover { color: var(--vd-gold-lite); border-color: var(--vd-steel); }
+/* Фильтр изученных нужен только списку — на древе профессии прячем */
+.vedmak .skills-tab:has(.pane[data-tab="profession"].active) .trained-toggle { display: none; }
+
+/* Переключатель — две кнопки-закладки на одной планке */
+.vedmak nav.pane-switch {
+  display: inline-flex; gap: 0; margin: 0; padding: 2px;
+  background: #101113; border: 1px solid #090a0b; border-radius: 2px;
+  box-shadow: none;
+}
+.vedmak nav.pane-switch > a {
+  display: inline-flex; align-items: center; gap: .4rem;
+  padding: .28rem .8rem; font-family: var(--vd-font-body); font-size: .88rem; letter-spacing: .04em;
+  color: var(--vd-text-dim); border: 1px solid transparent; border-radius: 2px;
+}
+/* Клик по значку, подписи или счётчику должен попадать в саму кнопку: Foundry берёт event.target */
+.vedmak nav.pane-switch > a > span { pointer-events: none; }
+.vedmak nav.pane-switch > a:hover { color: var(--vd-silver); }
+.vedmak nav.pane-switch > a.active {
+  color: var(--vd-gold-lite); background: #292b30;
+  border-color: var(--vd-gold); box-shadow: none;
+}
+.vedmak nav.pane-switch .count {
+  min-width: 1.3rem; padding: 0 .3rem; text-align: center;
+  font-family: var(--vd-font-body); font-size: .68rem; line-height: 1.25rem;
+  color: var(--vd-text-dim); background: #0c0d0f; border: 1px solid var(--vd-line); border-radius: 999px;
+}
+.vedmak nav.pane-switch > a.active .count { color: var(--vd-gold-lite); border-color: #50545d; }
+
+.vedmak .skills-tab .pane:not(.active) { display: none; }
+.vedmak .skills-tab .pane.active { display: flex; flex-direction: column; gap: .5rem; }
+
+/* Группы навыков: колонки с переносом групп целиком — короткие не оставляют дыр рядом с длинными */
+/* Две колонки групп раскладывает лист (skillCols), CSS-колонки не годятся: уравнивая их, браузер перекладывал
+   все строки по нескольку раз, и вкладка открывалась с фризом. Узко — вторая колонка уходит под первую. */
+.vedmak .skill-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 .9rem; align-items: start; }
+.vedmak .skill-col { display: flex; flex-direction: column; min-width: 0; }
+.vedmak .skill-group { display: flex; flex-direction: column; gap: .05rem; margin-bottom: .6rem; }
+/* Бронзовые подписи групп и ветвей — капсом, как ТЕЛО и РАЗУМ на «Параметрах» */
+.vedmak .skills-tab .bronze-tag { text-transform: uppercase; }
+
+.vedmak .skill-line {
+  display: flex; align-items: center; gap: .35rem;
+  padding: .08rem .25rem; border-radius: 2px;
+}
+.vedmak .skill-line .prof-mark { position: relative; flex: none; display: grid; place-items: center; width: .95rem; height: 1rem; margin: 0; cursor: var(--cursor-pointer); }
+.vedmak .skill-line .prof-mark input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: var(--cursor-pointer); }
+.vedmak .skill-line .prof-mark i { font-size: .56rem; color: #2c2e34; pointer-events: none; }
+.vedmak .skill-line .prof-mark:hover i { color: var(--vd-steel); }
+.vedmak .skill-line .hit { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: .3rem; color: inherit; }
+.vedmak .skill-line .name {
+  font-size: .82rem; color: var(--vd-text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.vedmak .skill-line .hit:hover .name { color: var(--vd-silver); }
+.vedmak .skill-line .difficult { font-size: .5rem; color: var(--vd-steel); margin-left: .2rem; vertical-align: super; }
+.vedmak .skill-line .lvl {
+  flex: none; width: 2.1rem; height: 1.35rem; padding: 0; text-align: center;
+  font-family: var(--vd-font-body); font-size: .88rem; color: var(--vd-text-dim);
+  background: var(--vd-input); border: 1px solid var(--vd-line-soft);
+}
+.vedmak .skill-line.trained .lvl { color: var(--vd-text); border-color: var(--vd-line); }
+.vedmak .skill-line .base {
+  flex: none; width: 2rem; height: 1.45rem; display: grid; place-items: center;
+  font-family: var(--vd-font-body); font-size: 1rem; line-height: 1; color: var(--vd-text-dim);
+  background: #101012; border: 1px solid var(--vd-line-soft);
+}
+.vedmak .skill-line a.improve { flex: none; min-width: 2.4rem; height: 1.35rem; font-size: .72rem; }
+
+/* Профессия — в styles/sheet.css (холст design/11, PLAN 4.59); здесь только пустая вкладка */
+.vedmak .empty-prof {
+  display: flex; flex-direction: column; align-items: center; gap: .4rem; padding: 1.5rem 1rem;
+  text-align: center; color: var(--vd-text-dim);
+}
+.vedmak .empty-prof i { font-size: 1.8rem; color: var(--vd-steel); }
+.vedmak .empty-prof p { margin: 0; max-width: 28rem; }
+
+/* Узкий лист меряется по вкладке навыков (правила профессии — в sheet.css) */
+.vedmak .skills-tab { container-type: inline-size; }
+
+/* ------------------------------- Таблицы ------------------------------ */
+
+.vedmak table.vd-table { width: 100%; border-collapse: collapse; margin: 0; background: transparent; border: none; }
+.vedmak table.vd-table thead { background: transparent; text-shadow: none; }
+/* Шапка таблицы — бронзовая планка поверх материала вкладки */
+.vedmak table.vd-table th {
+  font-family: var(--vd-font-body); font-size: .74rem; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--vd-text-dim); font-weight: normal; text-align: center;
+  background-color: #1a1b1e;
+  background-image: none;
+  border-bottom: 1px solid var(--vd-steel); padding: .2rem .25rem; text-shadow: 0 1px 0 rgba(0, 0, 0, .6);
+}
+.vedmak table.vd-table td { padding: .15rem .25rem; text-align: center; border-bottom: 1px solid var(--vd-line-soft); color: var(--vd-text); }
+.vedmak table.vd-table tr:nth-child(even) { background: rgba(0, 0, 0, .22); }
+.vedmak table.vd-table th.name, .vedmak table.vd-table td.name { text-align: left; width: 35%; }
+.vedmak table.vd-table td.name a { color: var(--vd-text); }
+.vedmak table.vd-table td.name a:hover { color: var(--vd-gold); }
+.vedmak table.vd-table td.changes { font-size: .78rem; color: var(--vd-text-dim); text-align: left; }
+.vedmak table.vd-table img.icon { width: 28px; height: 28px; border: 1px solid var(--vd-line); border-radius: 2px; display: block; }
+.vedmak table.vd-table td.controls { white-space: nowrap; text-align: right; }
+.vedmak table.vd-table td.controls a { margin-left: .35rem; color: var(--vd-text-dim); }
+.vedmak table.vd-table td.controls a:hover { color: var(--vd-gold); }
+.vedmak table.vd-table tr.equipped td.name a { color: var(--vd-silver); font-weight: bold; }
+.vedmak table.vd-table tr.equipped td.controls a[data-action="itemToggleEquip"] { color: var(--vd-gold); }
+.vedmak table.vd-table tr.disabled { opacity: .5; }
+.vedmak table.vd-table tr.empty td { color: var(--vd-text-dim); font-style: italic; }
+
+
+/* ------------------------------ Биография ----------------------------- */
+
+.vedmak .details-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .3rem .8rem; }
+.vedmak .details-grid label { display: grid; grid-template-columns: 7.5rem 1fr; align-items: center; font-size: .85rem; color: var(--vd-text-dim); }
+.vedmak .editor-panel prose-mirror { min-height: 10rem; }
+.vedmak .editor-panel prose-mirror, .vedmak section.description prose-mirror { color: var(--vd-text); }
+.vedmak section.description prose-mirror { height: 100%; min-height: 20rem; }
+
+/* ----------------------------- Лист предмета -------------------------- */
+
+/* Поля карточки предмета — пергаментная вклейка: светлее панели, но в той же гамме */
+.vedmak .vd-fieldset {
+  border: 1px solid var(--vd-line);
+  border-radius: 4px;
+  padding: .3rem .6rem .6rem;
+  margin: 0 0 .6rem;
+  background-color: var(--vd-panel);
+  background-image: none;
+  background-size: auto, 360px 360px;
+  background-blend-mode: normal, overlay;
+}
+.vedmak .vd-fieldset legend {
+  font-family: var(--vd-font-body);
+  font-size: 1.15rem;
+  color: var(--vd-silver);
+  padding: 0 .35rem;
+  display: flex; align-items: center; gap: .5rem;
+}
+.vedmak .vd-grid { display: grid; gap: .35rem .7rem; }
+.vedmak .vd-grid.g2 { grid-template-columns: repeat(2, 1fr); }
+.vedmak .vd-grid.g3 { grid-template-columns: repeat(3, 1fr); }
+.vedmak .vd-grid.g4 { grid-template-columns: repeat(4, 1fr); }
+.vedmak .vd-grid label, .vedmak .vd-fieldset label.wide, .vedmak .vd-fieldset .wide {
+  display: flex; flex-direction: column; gap: .15rem;
+  font-size: .78rem; color: var(--vd-text-dim);
+}
+.vedmak .vd-fieldset label.wide, .vedmak .vd-fieldset .wide { margin-top: .4rem; }
+.vedmak .vd-grid label.check, .vedmak .vd-fieldset label.check {
+  flex-direction: row; align-items: center; gap: .35rem; margin-top: .9rem; color: var(--vd-text);
+}
+.vedmak .vd-grid label .pair { display: flex; align-items: center; gap: .25rem; }
+.vedmak .vd-grid label .pair input { width: 100%; }
+.vedmak .vd-fieldset .field-label { font-size: .78rem; color: var(--vd-text-dim); }
+.vedmak multi-checkbox { display: flex; flex-wrap: wrap; gap: .2rem 1rem; color: var(--vd-text); }
+.vedmak multi-select .tags .tag { background: var(--vd-bg-2); color: var(--vd-text); border-color: var(--vd-line); }
+
+.vedmak .row-edit { display: grid; grid-template-columns: 1fr 8rem 1.2rem; gap: .35rem; align-items: center; margin-bottom: .3rem; }
+.vedmak .row-edit.trait { grid-template-columns: 10rem 1fr 1.2rem; align-items: start; }
+.vedmak .row-edit a { color: var(--vd-text-dim); }
+

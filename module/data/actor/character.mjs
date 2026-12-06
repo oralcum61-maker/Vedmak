@@ -2,10 +2,11 @@
 
 import { worldSetting } from "../../util.mjs";
 import { int, str, html, moneySchema } from "../fields.mjs";
-import { statsSchema, skillsSchema, resourcesSchema, prepareCommonDerived } from "./common.mjs";
+import { statsSchema, skillsSchema, resourcesSchema, prepareCommonDerived, resetModFields } from "./common.mjs";
 import { glyphFx } from "../../config/crafting.mjs";
 import { SOCIAL_TABLE, SOCIAL_OVERRIDES, REGIONS, witcherSchools, abilityBonus, socialLabel } from "../../config/character.mjs";
 import { activeMagicalGift, hasGiftKey, leyLineVigorDelta, boundHornedFloor } from "../../config/tome-of-chaos.mjs";
+import { ctEnabled, activeWitcherSets } from "../../config/combat-techniques.mjs";
 
 const { SchemaField, BooleanField, ArrayField } = foundry.data.fields;
 
@@ -18,7 +19,7 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
       ...resourcesSchema(),
       luck: new SchemaField({ value: int(0) }),
       toxicity: new SchemaField({ value: int(0, { min: 0 }) }),
-      adrenaline: new SchemaField({ value: int(0, { min: 0 }) }),
+      adrenaline: new SchemaField({ value: int(0, { min: 0 }), tempHp: int(0, { min: 0 }) }),
       // Высший вампир: Очки Крови (максимум — максимум ПЗ) и Шкала Зверя (0–10)
       blood: new SchemaField({ value: int(0, { min: 0 }) }),
       beast: new SchemaField({ value: int(0, { min: 0, max: 10 }) }),
@@ -62,6 +63,10 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
   get raceKey() { return this.race?.system.key ?? ""; }
   get professionKey() { return this.profession?.system.key ?? ""; }
 
+  prepareBaseData() {
+    resetModFields(this);
+  }
+
   prepareDerivedData() {
     const race = this.race?.system;
     const prof = this.profession?.system;
@@ -82,6 +87,33 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
       else if (item.type === "gear" && s.tattoo?.applied) itemMods.push(...s.mods);
       // Протезы и их модификации («Лавка Клауса и Нострадамуса»): поправки — пока надеты
       else if (item.type === "gear" && s.equipped && ["prosthetic", "prostheticMod"].includes(s.category)) itemMods.push(...s.mods);
+      // Изученные боевые приёмы хоумрула (стр. 3–6): пассивные модификаторы
+      else if (item.type === "technique" && ctEnabled() && s.learned) itemMods.push(...s.mods);
+    }
+    // Хоумрул «Боевые приёмы»: комплекты ведьмачьей брони (стр. 12) и изученные школьные приёмы эксперта (стр. 6)
+    const wSets = activeWitcherSets(this.parent);
+    if (wSets.has("viper")) itemMods.push({ target: "skills.stealth", value: 2 });
+    if (wSets.has("griffin")) {
+      itemMods.push({ target: "skills.spellCasting", value: 2 }, { target: "skills.resistMagic", value: 1 });
+    }
+    if (wSets.has("bear")) {
+      itemMods.push({ target: "skills.intimidation", value: 2 }, { target: "skills.endurance", value: 2 });
+    }
+    let extraSchoolEv = 0, extraSchoolVigor = 0;
+    if (ctEnabled()) {
+      const schoolsMap = witcherSchools();
+      for (const tech of this.parent.itemTypes.technique ?? []) {
+        if (!tech.system.learned || !tech.system.isSchool || !tech.system.schoolKey) continue;
+        if (tech.system.schoolKey === this.details.school) continue;
+        const sc = schoolsMap[tech.system.schoolKey];
+        if (!sc) continue;
+        if (sc.mods?.length) itemMods.push(...sc.mods);
+        if (sc.ev) extraSchoolEv += sc.ev;
+        if (sc.vigor) extraSchoolVigor += sc.vigor;
+      }
+      // Временная трата Реа на реакции в активном бою (восстанавливается по окончании боя)
+      const refSpent = Math.max(0, Number(this.parent.flags?.vedmak?.ctRefSpent ?? 0));
+      if (refSpent > 0) itemMods.push({ target: "stats.ref", value: -refSpent });
     }
     // Глифовы слова на надетой броне («Заблуждение», «Защита») — поправки как у самой брони (PLAN 4.179)
     for (const armor of this.parent.itemTypes.armor) {
@@ -125,7 +157,7 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
       }
     }
     extra.vigor += Math.min(treeVigor, treeVigorCap);
-    extra.vigor += school.vigor ?? 0;
+    extra.vigor += (school.vigor ?? 0) + extraSchoolVigor;
 
     // «Том Хаоса»: Магический дар (Энергия 2 для не-магов, стр. 74), Лей-линии (+4/−2×N, стр. 9),
     // Связанный Рогатый (Реа и Лвк ≥ 12/14, стр. 141) и побочный эффект Криокинеза (−6 Скор, −4 Реа при Замораживании)
@@ -146,12 +178,13 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     // Медвежья форма берсерка: природная броня вместо надетой (снаряжение превращается вместе с ним), ПЗ вдвое
     const bearForm = this.parent.effects.find(e => e.active && e.flags?.vedmak?.bearForm)?.flags.vedmak.bearForm;
     prepareCommonDerived(this, {
-      baseVigor: prof?.vigor ?? 0, bodyType: "humanoid", innateArmor, extra, caps, floors, evMod: school.ev ?? 0,
+      baseVigor: prof?.vigor ?? 0, bodyType: "humanoid", innateArmor, extra, caps, floors, evMod: (school.ev ?? 0) + extraSchoolEv,
       // Тел в Истинной форме — только урон в ближнем бою (homebrew v3): максимум ПЗ и Вын не пересчитываются
       meleeBodyMod: meleeBodyMod + (trueForm?.body ?? 0), naturalArmor: trueForm?.armor ?? bearForm?.armor ?? 0, wornOff: !!(trueForm || bearForm),
       hpMult: bearForm ? 2 : 1
     });
     this.derived.trueForm = !!trueForm;
+    this.derived.witcherSets = [...wSets];
     this.derived.bearForm = bearForm ? { resist: bearForm.resist ?? ["bludgeoning"] } : null;
     // «Медвежья шкура» берсерка в облике человека: сопротивления без восприимчивости медведя к серебру
     this.derived.hideResist = this.parent.effects.filter(e => e.active && e.flags?.vedmak?.bearHide).flatMap(e => e.flags.vedmak.bearHide.resist ?? []);

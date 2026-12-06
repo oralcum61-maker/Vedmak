@@ -17,6 +17,12 @@ import {
 import { prostheticStrike, equippedProstheses, wearProsthesis, wearLine, fireProstheses, isFireAttack } from "./prosthetics.mjs";
 import { glyphFlag } from "../crafting/glyphs.mjs";
 import { schoolPerkOutcome } from "./school-perks.mjs";
+import { ctEnabled, ctOpt } from "../config/combat-techniques.mjs";
+import {
+  hasTechnique, catSetActive, wolfSetActive, hasWeaponAndShield,
+  checkRepositionAllowed, recordReposition, spendReaction, defenseReactionOffers,
+  reactionState, openReactionDialog
+} from "./combat-techniques.mjs";
 
 /** Обстоятельство защиты с учётом глифов защищающегося: «Вращение» снимает штраф «вне конуса зрения» (PLAN 4.179). */
 function situationFor(actor, key) {
@@ -39,7 +45,10 @@ function defenseItems(actor, attack, defense) {
   const out = [];
   if (defense === "block" || defense === "parry") {
     for (const s of actor.itemTypes.armor.filter(i => i.system.isShield && i.system.equipped && !isBroken(i))) {
-      out.push({ id: s.id, label: `${s.name} (щит, Ближний бой)`, skill: "melee", shield: true, item: s });
+      const useSword = s.system.weightClass === "light" && hasTechnique(actor, "swordAndBuckler")
+        && (actor.system.skills?.swordsmanship?.base ?? 0) >= (actor.system.skills?.melee?.base ?? 0);
+      const sk = useSword ? "swordsmanship" : "melee";
+      out.push({ id: s.id, label: `${s.name} (щит, ${SKILLS[sk]?.label ?? "Ближний бой"})`, skill: sk, shield: true, item: s });
     }
     if (!(defense === "block" && attack.isRanged)) {
       // Блокируют и парируют тем, что в руках
@@ -94,6 +103,10 @@ function resolveDefense(actor, attack, defense) {
     if (!(deflectLevel(actor) > 0)) return { error: `У ${actor.name} нет навыка «Отбивание стрел».` };
     if (!hasMeleeInHand(actor)) return { error: "Отбить снаряд можно только оружием в руке." };
     return { defense, items: [] };
+  }
+  if (defense === "reposition" && ctEnabled()) {
+    const rep = checkRepositionAllowed(actor);
+    if (!rep.ok) return { error: rep.error };
   }
   if (defense === "brawlBlock" && attack.isRanged) return { error: "Дистанционную атаку можно блокировать только щитом." };
   const items = defenseItems(actor, attack, defense);
@@ -195,14 +208,17 @@ export async function defend(message, target, defense, { skipDialog = false, mes
   if (rollingDefense.has(rollKey)) return null;
   rollingDefense.add(rollKey);
   try {
-    return await rollDefense(message, attack, actor, defender, cfg, items);
+    return await rollDefense(message, attack, actor, defender, cfg, items, { skipDialog, auto });
   } finally {
     rollingDefense.delete(rollKey);
   }
 }
 
-/** Какой навык уходит в защиту выбранного вида (с учётом предмета для блока и парирования). */
-function defenseSkillKey(type, item) {
+/** Какой навык уходит в защиту выбранного вида (с учётом предмета и «Грубой силы» в захвате). */
+function defenseSkillKey(type, item, actor = null) {
+  if (type.skill === "brawling" && actor && ctOpt("improvedGrappling") && actor.statuses?.has("grappled")) {
+    if ((actor.system.skills?.physique?.base ?? 0) > (actor.system.skills?.brawling?.base ?? 0)) return "physique";
+  }
   return type.skill === "weapon" ? (item?.skill ?? "brawling") : type.skill;
 }
 
@@ -215,14 +231,23 @@ function defenseBase(actor, typeKey, item, attack = null) {
     if (attack?.leyDefenseMod) base += Number(attack.leyDefenseMod) || 0;
     return base;
   }
-  const skill = actor.system.skills[defenseSkillKey(type, item)];
-  const stat = actor.system.stats[SKILLS[defenseSkillKey(type, item)].stat];
+  const skKey = defenseSkillKey(type, item, actor);
+  const skill = actor.system.skills[skKey];
+  const stat = actor.system.stats[SKILLS[skKey].stat];
   const sum = stat.effective + skill.total + skill.penalty;
   let base = sum;
   if (skill.base !== Math.max(0, sum)) base += skill.base - sum;
   for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
   if (ARM_DEFENSES.includes(typeKey)) for (const m of armWoundParts(actor)) base += m.value;
   if (attack?.leyDefenseMod) base += Number(attack.leyDefenseMod) || 0;
+  if ((typeKey === "block" || typeKey === "parry") && actor.system.fx?.blockParry) base += actor.system.fx.blockParry;
+  if (actor.statuses?.has("flying") && actor.system.derived?.crit?.flight) base += actor.system.derived.crit.flight;
+  if (ctEnabled()) {
+    if ((typeKey === "block" || typeKey === "parry") && ctOpt("dualWieldOverhaul") && hasWeaponAndShield(actor)) base += 2;
+    if ((typeKey === "dodge" || typeKey === "reposition") && catSetActive(actor)) base += 1;
+    const atkActor = attack ? (resolveActor(attack.attacker?.tokenUuid) ?? resolveActor(attack.attacker?.actorUuid)) : null;
+    if (atkActor?.type === "monster" && wolfSetActive(actor)) base += 2;
+  }
   return base;
 }
 
@@ -289,7 +314,7 @@ async function defenseDialog(actor, attack, cfg, items) {
   const types = allowed.map(([key, t]) => ({
     key, ...t, mod: typeMod(key, t), selected: key === cfg.defense,
     note: [typeMod(key, t) ? `${typeMod(key, t)}` : "",
-      t.skill === "deflect" ? "Лвк + навык" : SKILLS[defenseSkillKey(t, pickedItem())]?.label ?? ""].filter(Boolean).join(" · ")
+      t.skill === "deflect" ? "Лвк + навык" : SKILLS[defenseSkillKey(t, pickedItem(), actor)]?.label ?? ""].filter(Boolean).join(" · ")
   }));
   const base = defenseBase(actor, cfg.defense, pickedItem(), attack);
 
@@ -305,6 +330,7 @@ async function defenseDialog(actor, attack, cfg, items) {
     // Штраф ран руки — в той же строке «уже в основе»: основа окна пересчитывается по выбранной защите
     statusMods: [...statusRollMods(actor, "defense"),
       ...armWoundParts(actor).map(p => ({ ...p, label: `${p.label}: блок и парирование` })),
+      ...(actor.statuses?.has("flying") && actor.system.derived?.crit?.flight ? [{ label: "Ранение крыла (в полёте)", value: actor.system.derived.crit.flight }] : []),
       ...(attack.leyDefenseMod ? [{ label: "Лей-линия Земли", value: attack.leyDefenseMod }] : [])],
     extraCost: defenseCostInfo(actor).cost,
     total: { base, hint: attack.hidden ? "Атака скрыта — ведущий знает, сколько нужно" : `Нужно больше ${attack.roll.total}` },
@@ -348,7 +374,22 @@ function defenseCostInfo(actor) {
   return { combatant, count, cost };
 }
 
-async function rollDefense(message, attack, actor, defender, cfg, items) {
+async function rollDefense(message, attack, actor, defender, cfg, items, { skipDialog = false, auto = false } = {}) {
+  // Ответное Изменение позиции: если бесплатная реакция уже потрачена, не сжигаем молча редкие ресурсы
+  let repositionReactionNotes = [];
+  if (cfg.defense === "reposition" && ctEnabled() && ctOpt("repositionMode") === "reaction") {
+    const st = reactionState(actor);
+    if (st.enabled) {
+      if (st.freeAvailable) {
+        const r = await spendReaction(actor, { resource: "free", label: "Ответное изменение позиции" });
+        if (r?.lines?.length) repositionReactionNotes = r.lines;
+      } else if (!(skipDialog && (auto || (actor.type === "monster" && !actor.hasPlayerOwner)))) {
+        const r = await openReactionDialog(actor, { label: "Ответное изменение позиции" });
+        if (!r?.ok) return null;
+        if (r.lines?.length) repositionReactionNotes = r.lines;
+      }
+    }
+  }
   const type = DEFENSE_TYPES[cfg.defense] ?? DEFENSE_TYPES.dodge;
   const item = items.find(i => i.id === cfg.itemId) ?? null;
   const parts = [];
@@ -357,7 +398,7 @@ async function rollDefense(message, attack, actor, defender, cfg, items) {
     const dex = actor.system.stats.dex;
     parts.push({ label: dex.label, value: dex.effective, always: true }, { label: "Отбивание стрел", value: deflectLevel(actor), always: true });
   } else {
-    const skillKey = type.skill === "weapon" ? (item?.skill ?? "brawling") : type.skill;
+    const skillKey = defenseSkillKey(type, item, actor);
     const skill = actor.system.skills[skillKey];
     const stat = actor.system.stats[SKILLS[skillKey].stat];
     parts.push({ label: stat.label, value: stat.effective, always: true }, { label: skill.label, value: skill.total, always: true });
@@ -370,16 +411,46 @@ async function rollDefense(message, attack, actor, defender, cfg, items) {
   if (type.mod && cfg.defense === "parry" && item?.shield && shieldParryWaived(actor)) {
     parts.push({ label: `${type.label} щитом: ${school.label} — без штрафа`, value: 0, always: true });
   } else if (type.mod) parts.push({ label: type.label, value: type.mod });
-  if (cfg.outnumbered > 1) parts.push({ label: `Противников в ближнем бою: ${cfg.outnumbered}`, value: -(cfg.outnumbered - 1) });
+  if (cfg.outnumbered > 1) {
+    const rawPen = cfg.outnumbered - 1;
+    const pen = hasTechnique(actor, "witcherPirouette") ? Math.max(1, Math.floor(rawPen / 2)) : rawPen;
+    parts.push({
+      label: hasTechnique(actor, "witcherPirouette") ? `Противников: ${cfg.outnumbered} (Ведьмачий пируэт ½)` : `Противников в ближнем бою: ${cfg.outnumbered}`,
+      value: -pen
+    });
+  }
   for (const key of cfg.situations) { const sit = situationFor(actor, key); parts.push({ label: sit.label, value: sit.mod, always: !sit.mod }); }
   parts.push(...statusRollMods(actor, "defense"));
+  const attacker = resolveActor(attack.attacker?.tokenUuid) ?? resolveActor(attack.attacker?.actorUuid);
+  if ((cfg.defense === "block" || cfg.defense === "parry") && actor.system.fx?.blockParry) {
+    parts.push({ label: "Эликсир («Тиара»)", value: actor.system.fx.blockParry });
+  }
+  if (actor.statuses?.has("flying") && actor.system.derived?.crit?.flight) {
+    parts.push({ label: "Ранение крыла (в полёте)", value: actor.system.derived.crit.flight });
+  }
+  // Бонусы хоумрула «Боевые приёмы» к защите
+  if (ctEnabled()) {
+    if ((cfg.defense === "block" || cfg.defense === "parry") && ctOpt("dualWieldOverhaul") && hasWeaponAndShield(actor)) {
+      parts.push({ label: "Щит и оружие (переработка парного боя)", value: 2 });
+    }
+    if ((cfg.defense === "dodge" || cfg.defense === "reposition") && catSetActive(actor)) {
+      parts.push({ label: "Комплект Кота", value: 1 });
+    }
+    if (attacker?.type === "monster" && wolfSetActive(actor)) {
+      parts.push({ label: "Комплект Волка (против чудовищ)", value: 2 });
+    }
+    const ottoTypes = ["pushKick", "grapple", "pin", "throw", "choke", "disarm", "trip", "push"];
+    if (ottoTypes.includes(attack.attackType) && hasTechnique(actor, "ottoWrestling")) {
+      parts.push({ label: "Борьба Отта Краснолюда", value: 2 });
+    }
+    if (actor.statuses?.has("prone") && attacker?.statuses?.has("prone") && hasTechnique(actor, "groundFighting")) {
+      parts.push({ label: "Бой на земле (враг тоже лежит)", value: 2 });
+    }
+  }
   // Атакует невидимое чудовище (обычная невидимость): −3 к защите даже заметившему. Атакой невидимость спадает,
   // поэтому сначала — признак из данных атаки, сделанной из невидимости
   if (attack.attackerUnseen) parts.push({ label: `${attack.attacker.name}: невидим`, value: -3 });
-  else {
-    const attacker = resolveActor(attack.attacker?.tokenUuid) ?? resolveActor(attack.attacker?.actorUuid);
-    if (attacker) parts.push(...invisibleOpponentPart(attacker));
-  }
+  else if (attacker) parts.push(...invisibleOpponentPart(attacker));
   if (ARM_DEFENSES.includes(cfg.defense)) parts.push(...armWoundParts(actor));
   // «Том Хаоса», стр. 9: Лей-линия Земли — любая защита от заклинания земли получает −4
   if (attack.leyDefenseMod) parts.push({ label: "Лей-линия Земли", value: attack.leyDefenseMod });
@@ -432,17 +503,37 @@ async function rollDefense(message, attack, actor, defender, cfg, items) {
     if (cfg.defense === "parry") notes.push("Парирование: атака отменена, атакующий ошеломлён.");
     if (cfg.defense === "deflect") notes.push(`Снаряд отбит. Его можно направить в цель в пределах 10 м: она защищается против броска ${roll.total} или ошеломлена. Бомба взрывается там, куда отбита; если цель уклонилась — разброс.`);
     if (cfg.defense === "dispel") notes.push("Магия рассеяна: заклинание не действует на цель.");
-    if (cfg.defense === "reposition") notes.push(`Можно сместиться на ${Math.floor(actor.system.stats.spd.effective / 2)} м.`);
+    if (cfg.defense === "reposition") {
+      const step = Math.floor(actor.system.stats.spd.effective / 2);
+      notes.push(`Можно сместиться на ${step} м.`);
+      if (ctEnabled()) {
+        await recordReposition(actor, step);
+        if (repositionReactionNotes.length) notes.push(...repositionReactionNotes);
+      }
+    }
     if (attack.attackType === "charge" && cfg.defense === "block") notes.push("Атака с разбега заблокирована: встречная Сила против Силы, чтобы сбить с ног.");
+    if (attack.ctBull && (cfg.defense === "block" || cfg.defense === "brawlBlock")) {
+      await actor.toggleStatusEffect("staggered", { active: true });
+      notes.push("Приём «Буйвол»: защитник ошеломлён блоком сильной атаки! Атакующий может потратить 2 Вын за 1d6 несмертельного урона мимо брони.");
+    }
     if (attack.weapon?.bearSlam && (cfg.defense === "block" || cfg.defense === "brawlBlock")) notes.push(...await bearSlamBlocked(actor, attack));
+    // «Сорокопут» (Расширенная алхимия): враг, чью атаку ближнего боя вы блокируете, ошеломлён от боли
+    if (!attack.isRanged && !attack.spell && (cfg.defense === "block" || cfg.defense === "brawlBlock")
+      && actor.effects.some(e => e.active && e.flags?.vedmak?.shrike)) {
+      notes.push("«Сорокопут»: атакующий ошеломлён от боли после блока!");
+    }
+  } else if (cfg.defense === "reposition" && ctEnabled()) {
+    await recordReposition(actor, 0);
+    if (repositionReactionNotes.length) notes.push(...repositionReactionNotes);
   }
 
   const fumbleKind = cfg.defense === "brawlBlock" || cfg.defense === "dodge" || cfg.defense === "reposition"
     ? "unarmed" : "weaponDefense";
   const dispelFumble = cfg.defense === "dispel" && roll.fumble;
+  const ctReactions = defenseReactionOffers({ defender: actor, attacker, hit, defense: cfg.defense, defenseItem: item, attack });
   const data = buildOutcome(message, attack, defender, {
     defense: cfg.defense, label, roll, total: roll.total, dc: null, hit, margin, notes,
-    damageOnBlock, fixedLocation, defenseItemId: item?.item?.id ?? null,
+    damageOnBlock, fixedLocation, defenseItemId: item?.item?.id ?? null, ctReactions,
     fumbleText: dispelFumble ? magicFumble(roll.fumbleValue).text : roll.fumble ? fumbleText(fumbleKind, roll.fumbleValue) : "",
     fumbleLabel: dispelFumble ? "Магический провал" : roll.fumble ? CONFIG.VEDMAK.FUMBLES[fumbleKind].label : "",
     fumble: roll.fumble && !dispelFumble ? { kind: fumbleKind, value: roll.fumbleValue, itemId: item?.item?.id ?? null } : null,
@@ -450,8 +541,14 @@ async function rollDefense(message, attack, actor, defender, cfg, items) {
   });
   const card = await postDefense(message, data, actor, { rolls: roll.rolls ?? [], messageMode: cfg.messageMode });
   // Ошеломление атакующего — после карточки: ведущий проверяет по ней, что парирование было и кто парировал
-  if (!hit && cfg.defense === "parry" && card) {
-    await asGM("setStatus", { uuid: attack.attacker.tokenUuid ?? attack.attacker.actorUuid, status: "staggered", active: true, messageId: card.id });
+  const attackerUuid = attack.attacker?.tokenUuid ?? attack.attacker?.actorUuid;
+  if (!hit && cfg.defense === "parry" && card && attackerUuid) {
+    await asGM("setStatus", { uuid: attackerUuid, status: "staggered", active: true, messageId: card.id });
+  }
+  // «Сорокопут» (Расширенная алхимия): блок в ближнем бою ошеломляет атакующего
+  if (!hit && !attack.isRanged && !attack.spell && (cfg.defense === "block" || cfg.defense === "brawlBlock")
+    && card && attackerUuid && actor.effects.some(e => e.active && e.flags?.vedmak?.shrike)) {
+    await asGM("setStatus", { uuid: attackerUuid, status: "staggered", active: true, messageId: card.id });
   }
   return card;
 }
@@ -581,9 +678,18 @@ function buildOutcome(message, attack, defender, r) {
       attacker: attack.attacker, label: attack.label, img: attack.img, typeLabel: attack.typeLabel,
       weapon: attack.weapon, attackType: attack.attackType, aim: attack.aim, isRanged: attack.isRanged,
       damageFormula: attack.damageFormula, damageMult: attack.damageMult, nonLethal: attack.nonLethal,
+      ignoreArmor: !!attack.ignoreArmor,
       damageMod: attack.damageMod ?? 0, chargeFormula: attack.chargeFormula ?? "",
       noDamage: attack.noDamage, fixedLocation: attack.fixedLocation, hitText: attack.hitText,
-      hitStatus: attack.hitStatus, hitStatus2: attack.hitStatus2 ?? "", stunSaveMod: attack.stunSaveMod, total: attack.roll.total,
+      hitStatus: attack.hitStatus, hitStatus2: attack.hitStatus2 ?? "",
+      hitRemoveStatuses: attack.hitRemoveStatuses ?? [],
+      stunSaveMod: attack.stunSaveMod, total: attack.roll.total,
+      declaredAdrenaline: attack.declaredAdrenaline ?? 0,
+      ctKickAttack: !!attack.ctKickAttack,
+      ctLethalLight: !!attack.ctLethalLight,
+      ctChargeImprovedAP: !!attack.ctChargeImprovedAP,
+      ctMordhau: !!attack.ctMordhau,
+      ctCombatWrestling: !!attack.ctCombatWrestling,
       spell, drain: attack.drain ?? null
     },
     defender,
@@ -593,8 +699,11 @@ function buildOutcome(message, attack, defender, r) {
     critLabel: critLevel && !r.damageOnBlock ? CRIT_LEVELS[critLevel].label : "",
     canDamage, canApplyEffects,
     schoolPerk: perk.offer,
-    hitStatusLabel: r.hit && attack.hitStatus ? [attack.hitStatus, attack.hitStatus2].filter(Boolean)
-      .map(id => CONFIG.statusEffects.find(s => s.id === id)?.name ?? id).join(" и ") : "",
+    hitStatusLabel: r.hit && attack.hitStatus ? [
+      [attack.hitStatus, attack.hitStatus2].filter(Boolean)
+        .map(id => CONFIG.statusEffects.find(s => s.id === id)?.name ?? id).join(" и "),
+      attack.hitRemoveStatuses?.length ? "разрыв захвата" : ""
+    ].filter(Boolean).join(" · ") : "",
     showHitText: r.hit && attack.hitText,
     stunSave: r.hit && attack.stunSaveMod !== null && attack.stunSaveMod !== undefined && attack.noDamage
   };

@@ -9,9 +9,12 @@ import { applyStatus } from "./damage.mjs";
 import { traitSummary } from "./monster-traits.mjs";
 import { actorToken, tokenDistance, resolveActor, postCard, asGM, registerGMHandler } from "./common.mjs";
 import { registerChatAction } from "./chat-actions.mjs";
-import { currencyForName, lootCoins } from "../character/money.mjs";
+import { currencyForName } from "../character/money.mjs";
 import { giveItems } from "../crafting/craft.mjs";
-import { esc, normName, refuse } from "../util.mjs";
+import { esc, normName, refuse, partyActors, renderTemplate } from "../util.mjs";
+import { playSound } from "../fx/sounds.mjs";
+
+const { DialogV2 } = foundry.applications.api;
 
 const SUSCEPT_SHORT = {
   silver: "серебро", meteorite: "метеорит", fire: "огонь", dimeritium: "двимерит",
@@ -24,16 +27,16 @@ const SUSCEPT_SHORT = {
 };
 
 const STATUS_MATCHERS = [
-  { id: "poisoned",    re: /отравлен|яд\b|ядовит/i },
+  { id: "poisoned",    re: /отравлен|(?:^|[^а-яё])яд(?=$|[^а-яё])|ядовит/i },
   { id: "bleeding",    re: /кровотечен/i },
   { id: "burning",     re: /горен|поджиг|воспламен/i },
   { id: "prone",       re: /сби[тв]\s+с\s+ног|опрокид|падает\s+наземь/i },
-  { id: "stun",        re: /ошеломлен|оглуш/i },
-  { id: "frightened",  re: /\bстрах|пуга|ужас/i },
+  { id: "staggered",   re: /ошеломлен|оглуш|шатает/i },
+  { id: "frightened",  re: /(?:^|[^а-яё])страх|пуга|ужас/i },
   { id: "blind",       re: /ослепл|слепнет|слепот/i },
-  { id: "nausea",      re: /тошнот/i },
-  { id: "freeze",      re: /замороз|обморож/i },
-  { id: "staggered",   re: /дезориентац|шатает/i },
+  { id: "nauseated",   re: /тошнот/i },
+  { id: "frozen",      re: /замороз|обморож/i },
+  { id: "disoriented", re: /дезориентац/i },
   { id: "grappled",    re: /захват|схватить|удержива/i }
 ];
 
@@ -358,7 +361,7 @@ async function evalLootQuantity(rawQty) {
 }
 
 /** Разделать тушу чудовища: рассчитать все формулы добычи, сложить предметы в актёр «Добыча» (или герою) и отметить взятым. */
-export async function harvestMonsterLoot(monster, { targetActor = null } = {}) {
+export async function harvestMonsterLoot(monster, { targetActor = null, noteLine = "" } = {}) {
   if (!monster || monster.type !== "monster") return null;
   if (!game.user.isGM && !monster.isOwner) return refuse("Разделать добычу чудовища может ведущий.");
 
@@ -371,21 +374,27 @@ export async function harvestMonsterLoot(monster, { targetActor = null } = {}) {
 
   const harvestedItems = [];
   const summaryLines = [];
+  if (noteLine) summaryLines.push(noteLine);
   const rolls = [];
+  const coinGrants = {};
 
   for (const idx of pendingIdx) {
     const row = rows[idx];
-    // Монеты — через стандартный кошелёк или в сундук добычи
-    if (!row.uuid && currencyForName(row.name)) {
-      if (targetActor?.type === "character") {
-        await lootCoins(monster, row);
-        row.taken = true;
-        summaryLines.push(`${row.name}: переведено в кошелёк ${targetActor.name}.`);
-        continue;
-      }
+    // Монеты — прямо в кошелёк выбранного героя либо в сундук добычи
+    const curKey = !row.uuid ? currencyForName(row.name) : null;
+    if (curKey) {
       const ev = await evalLootQuantity(row.quantity);
       if (ev.rolled) rolls.push(ev.rolled);
       row.taken = true;
+      if (targetActor?.type === "character") {
+        if (ev.count > 0) {
+          coinGrants[curKey] = (coinGrants[curKey] ?? 0) + ev.count;
+          summaryLines.push(`${row.name}: +${ev.count}${ev.formula ? ` (${ev.formula})` : ""} → кошелёк ${targetActor.name}.`);
+        } else {
+          summaryLines.push(`${row.name}: пусто (${ev.formula || row.quantity}).`);
+        }
+        continue;
+      }
       if (ev.count > 0) {
         summaryLines.push(`${row.name}: выпало ${ev.count}${ev.formula ? ` (${ev.formula})` : ""}.`);
         harvestedItems.push({
@@ -413,6 +422,36 @@ export async function harvestMonsterLoot(monster, { targetActor = null } = {}) {
     }
 
     let doc = row.uuid ? await fromUuid(row.uuid).catch(() => null) : null;
+    if (doc?.documentName === "RollTable") {
+      const draws = Math.min(ev.count, 10);
+      const drawnNames = [];
+      for (let d = 0; d < draws; d++) {
+        const res = await doc.draw({ displayChat: false }).catch(() => null);
+        if (res?.roll) rolls.push(res.roll);
+        for (const entry of res?.results ?? []) {
+          const itemDoc = entry.documentUuid ? await fromUuid(entry.documentUuid).catch(() => null) : null;
+          if (itemDoc?.documentName === "Item") {
+            harvestedItems.push({ data: itemDoc.toObject(), quantity: 1 });
+            drawnNames.push(itemDoc.name);
+          } else {
+            const label = String(entry.name || entry.description || "").replace(/<[^>]+>/g, "").trim();
+            if (!label) continue;
+            harvestedItems.push({
+              data: {
+                name: label,
+                type: "gear",
+                img: entry.img || "icons/containers/bags/pack-leather-brown.webp",
+                system: { category: "general", quantity: 1, weight: 0.2, cost: 5, description: `<p>Выпало по таблице «${esc(doc.name)}» с существа «${esc(monster.name)}».</p>` }
+              },
+              quantity: 1
+            });
+            drawnNames.push(label);
+          }
+        }
+      }
+      summaryLines.push(`${row.name} (${draws}× по таблице): ${drawnNames.length ? drawnNames.join(", ") : "пусто"}.`);
+      continue;
+    }
     if (!doc) {
       const pack = game.packs.get("vedmak.components");
       if (pack) {
@@ -424,7 +463,7 @@ export async function harvestMonsterLoot(monster, { targetActor = null } = {}) {
       name: row.name,
       type: "component",
       img: "icons/commodities/biological/organ-heart-red.webp",
-      system: { group: "monster", quantity: ev.count, weight: 0.5, cost: 20, description: `<p>Трофей с существа «${esc(monster.name)}».</p>` }
+      system: { group: "hides", quantity: ev.count, weight: 0.5, cost: 20, description: `<p>Трофей с существа «${esc(monster.name)}».</p>` }
     };
     harvestedItems.push({ data: itemData, quantity: ev.count });
     summaryLines.push(`${row.name} ×${ev.count}${ev.formula ? ` (бросок ${ev.formula})` : ""}.`);
@@ -460,6 +499,15 @@ export async function harvestMonsterLoot(monster, { targetActor = null } = {}) {
   if (container && harvestedItems.length) {
     await giveItems(container, harvestedItems);
   }
+  if (container?.type === "character" && Object.keys(coinGrants).length) {
+    const patch = {};
+    for (const [k, amt] of Object.entries(coinGrants)) {
+      patch[`system.money.${k}`] = (container.system.money?.[k] ?? 0) + amt;
+    }
+    await container.update(patch);
+  }
+
+  playSound("harvest");
 
   return postCard({
     template: "systems/vedmak/templates/chat/alchemy.hbs",
@@ -491,8 +539,30 @@ export function registerTacticsHandlers() {
   if (registered) return;
   registered = true;
 
-  registerGMHandler("unlockMonsterLore", async ({ monsterUuid, kind }) => {
+  registerGMHandler("unlockMonsterLore", async ({ monsterUuid, kind, promptMessageId, learnerUuid }, userId) => {
     if (!["common", "witcher"].includes(kind)) return;
+    const user = game.users.get(userId);
+    if (!user?.isGM) {
+      const promptMsg = promptMessageId ? game.messages.get(promptMessageId) : null;
+      const loreFlag = promptMsg?.flags?.vedmak?.monsterLore;
+      if (!promptMsg?.author?.isGM || !loreFlag || loreFlag.monsterUuid !== monsterUuid) {
+        return console.warn(`vedmak | отклонён запрос unlockMonsterLore от ${user?.name ?? userId}`);
+      }
+      const learner = learnerUuid ? resolveActor(learnerUuid) : null;
+      if (!learner || !learner.testUserPermission(user, "OWNER")) {
+        return console.warn(`vedmak | отклонён запрос unlockMonsterLore (нет прав на персонажа) от ${user?.name ?? userId}`);
+      }
+      if (!(kind === "common" && hasStorybook(learner))) {
+        const dc = Number(kind === "common" ? loreFlag.commonDC : loreFlag.witcherDC) || 14;
+        const passed = game.messages.contents.slice(-25).some(m =>
+          m.author?.id === userId && m.timestamp >= promptMsg.timestamp
+          && m.flags?.vedmak?.check?.success === true && Number(m.flags.vedmak.check.total) > dc
+        );
+        if (!passed) {
+          return console.warn(`vedmak | отклонён запрос unlockMonsterLore (нет успешной проверки) от ${user?.name ?? userId}`);
+        }
+      }
+    }
     await writeUnlockedLoreGM(monsterUuid, kind);
   });
 
@@ -516,6 +586,124 @@ export function registerTacticsHandlers() {
     const doc = await fromUuid(uuid);
     doc?.sheet?.render(true);
   });
+
+  /** Пометить карточку урона как уже разделанную, чтобы кнопка погасла у всех клиентов. */
+  async function markDamageHarvested(messageId) {
+    const msg = messageId ? game.messages.get(messageId) : null;
+    const dmg = msg?.flags?.vedmak?.damage;
+    if (!dmg || dmg.harvested) return;
+    const data = { ...dmg, applied: true, harvested: true };
+    const content = await renderTemplate("systems/vedmak/templates/chat/damage.hbs", data);
+    await msg.update({ content, "flags.vedmak.damage.harvested": true });
+  }
+
+  registerGMHandler("harvestMonster", async ({ monsterUuid, targetActorUuid, messageId, noteLine }, userId) => {
+    const monster = resolveActor(monsterUuid);
+    if (!monster || monster.type !== "monster") return;
+    const user = game.users.get(userId);
+    const dead = (monster.system.hp?.value ?? 1) <= 0 || monster.statuses?.has("dead");
+    if (!user?.isGM && !dead) return;
+    const targetActor = targetActorUuid ? resolveActor(targetActorUuid) : null;
+    if (targetActor && !user?.isGM && !targetActor.testUserPermission(user, "OWNER")) return;
+    const card = await harvestMonsterLoot(monster, { targetActor, noteLine: String(noteLine ?? "").slice(0, 180) });
+    if (card || !(monster.system.loot ?? []).some(l => !l.taken && l.name)) {
+      await markDamageHarvested(messageId);
+    }
+  }, { lockKey: ({ monsterUuid }) => monsterUuid || null });
+
+  const harvestingCards = new Set();
+  registerChatAction("harvestMonster", async (message, button) => {
+    const dmg = message.flags?.vedmak?.damage;
+    const monsterUuid = button?.dataset?.actor || button?.dataset?.fallback || dmg?.target?.tokenUuid || dmg?.target?.actorUuid;
+    const monster = resolveActor(monsterUuid) ?? resolveActor(button?.dataset?.fallback || dmg?.target?.actorUuid);
+    if (!monster || monster.type !== "monster") return ui.notifications.warn("Существо больше не найдено на сцене.");
+    if (harvestingCards.has(message.id)) return;
+    const pending = (monster.system.loot ?? []).filter(l => !l.taken && l.name);
+    if (!pending.length) {
+      if (game.user.isGM && dmg && !dmg.harvested) await markDamageHarvested(message.id);
+      return ui.notifications.info(`У «${monster.name}» вся добыча уже собрана.`);
+    }
+
+    // Определяем список героев, кому можно сложить добычу
+    const heroes = game.user.isGM
+      ? partyActors()
+      : game.actors.filter(a => a.type === "character" && a.isOwner);
+    const attacker = dmg?.attacker ? (resolveActor(dmg.attacker.tokenUuid) ?? resolveActor(dmg.attacker.actorUuid)) : null;
+    const defaultHero = (attacker?.type === "character" && heroes.includes(attacker))
+      ? attacker
+      : (game.user.character && heroes.includes(game.user.character) ? game.user.character : heroes[0] ?? null);
+
+    const preview = pending.slice(0, 6).map(r => `${esc(r.name)}${r.quantity && r.quantity !== "1" ? ` (${esc(r.quantity)})` : ""}`).join(", ")
+      + (pending.length > 6 ? ` и ещё ${pending.length - 6}` : "");
+    const targetOpts = [
+      ...heroes.map(h => `<option value="${esc(h.uuid)}"${h === defaultHero ? " selected" : ""}>В сумку: ${esc(h.name)}</option>`),
+      ...(game.user.isGM ? [`<option value=""${!defaultHero ? " selected" : ""}>Создать мешок добычи на сцене</option>`] : [])
+    ].join("");
+    if (!targetOpts) return ui.notifications.warn("Нет доступного персонажа для сбора добычи.");
+
+    const picked = await DialogV2.wait({
+      window: { title: `Разделка: ${monster.name}`, icon: "fa-solid fa-box-open" },
+      classes: ["vedmak", "vedmak-dialog", "check-dialog"],
+      position: { width: 460 },
+      content: `<div class="vedmak-roll-dialog">
+        <header class="dlg-head">
+          <div class="dlg-ident">
+            <span class="dlg-title">Разделка и добыча</span>
+            <span class="dlg-sub">${esc(monster.name)} · позиций: ${pending.length}</span>
+          </div>
+        </header>
+        <div class="dlg-body">
+          <p class="hint" style="margin:0 0 8px"><b>Трофеи:</b> ${preview}</p>
+          <div class="form-group">
+            <label>Куда сложить добычу</label>
+            <select name="targetUuid">${targetOpts}</select>
+          </div>
+          <label class="plate"><input type="checkbox" name="rollCheck">
+            <span class="plate-text">Выполнить проверку Выживания / Монстрологии перед разделкой</span>
+            <b class="plate-value">СЛ 12</b></label>
+        </div>
+      </div>`,
+      buttons: [
+        {
+          action: "harvest",
+          label: "Разделать",
+          default: true,
+          callback: (ev, btn) => ({
+            targetUuid: btn.form.elements.targetUuid.value,
+            rollCheck: !!btn.form.elements.rollCheck?.checked
+          })
+        },
+        { action: "cancel", label: "Отмена" }
+      ],
+      rejectClose: false
+    });
+    if (!picked || picked === "cancel") return null;
+
+    harvestingCards.add(message.id);
+    try {
+      let noteLine = "";
+      const targetActor = picked.targetUuid ? resolveActor(picked.targetUuid) : null;
+      if (picked.rollCheck && targetActor?.type === "character") {
+        const ml = targetActor.system.skills?.monsterLore?.base ?? 0;
+        const wl = targetActor.system.skills?.wilderness?.base ?? 0;
+        const sk = ml >= wl ? "monsterLore" : "wilderness";
+        const res = await targetActor.rollSkill(sk, { dc: 12, subtitle: `Разделка туши: ${monster.name}` });
+        if (!res) return null;
+        noteLine = res.success
+          ? `${targetActor.name} аккуратно разделывает тушу (${res.total} против СЛ 12).`
+          : `${targetActor.name} торопится при разделке (${res.total} против СЛ 12 — ведущий может урезать трофеи).`;
+      }
+      if (!game.user.isGM) playSound("harvest");
+      await asGM("harvestMonster", {
+        monsterUuid: monster.uuid,
+        targetActorUuid: targetActor?.uuid ?? "",
+        messageId: message.id,
+        noteLine
+      });
+    } finally {
+      harvestingCards.delete(message.id);
+    }
+  });
 }
 
 async function runLoreCheck(message, kind) {
@@ -530,7 +718,7 @@ async function runLoreCheck(message, kind) {
   if (kind === "common") {
     if (book) {
       if (game.user.isGM) await writeUnlockedLoreGM(monster.uuid, "common");
-      else await asGM("unlockMonsterLore", { monsterUuid: monster.uuid, kind: "common" });
+      else await asGM("unlockMonsterLore", { monsterUuid: monster.uuid, kind: "common", promptMessageId: message.id, learnerUuid: learner.uuid });
       return postCard({
         template: "systems/vedmak/templates/chat/monster-tactic.hbs",
         data: {
@@ -549,7 +737,7 @@ async function runLoreCheck(message, kind) {
     const res = await learner.rollSkill("education", { dc, subtitle: `Поверья о существе: ${monster.name}` });
     if (!res?.success) return;
     if (game.user.isGM) await writeUnlockedLoreGM(monster.uuid, "common");
-    else await asGM("unlockMonsterLore", { monsterUuid: monster.uuid, kind: "common" });
+    else await asGM("unlockMonsterLore", { monsterUuid: monster.uuid, kind: "common", promptMessageId: message.id, learnerUuid: learner.uuid });
     return postCard({
       template: "systems/vedmak/templates/chat/monster-tactic.hbs",
       data: {
@@ -578,7 +766,7 @@ async function runLoreCheck(message, kind) {
   if (!res?.success) return;
 
   if (game.user.isGM) await writeUnlockedLoreGM(monster.uuid, "witcher");
-  else await asGM("unlockMonsterLore", { monsterUuid: monster.uuid, kind: "witcher" });
+  else await asGM("unlockMonsterLore", { monsterUuid: monster.uuid, kind: "witcher", promptMessageId: message.id, learnerUuid: learner.uuid });
   return postCard({
     template: "systems/vedmak/templates/chat/monster-tactic.hbs",
     data: {

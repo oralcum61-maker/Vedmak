@@ -4,7 +4,8 @@ export const DAMAGE_TYPES = {
   slashing:    { label: "Режущий",   abbr: "Р" },
   piercing:    { label: "Колющий",   abbr: "К" },
   bludgeoning: { label: "Дробящий",  abbr: "Д" },
-  elemental:   { label: "Стихийный", abbr: "С" }
+  elemental:   { label: "Стихийный", abbr: "С" },
+  light:       { label: "Лёгкий",    abbr: "Л" }
 };
 
 export const AVAILABILITY = {
@@ -48,6 +49,8 @@ export const WEAPON_EFFECTS = {
   stun:            { label: "Дезориентирующее", param: "мод." },
   meteorite:       { label: "Метеоритное" },
   longReach:       { label: "Длинное" },
+  veryLongReach:   { label: "Очень длинное" },
+  superLongReach:  { label: "Сверхдлинное" },
   focus:           { label: "Фокусирующее", param: "ед." },
   greaterFocus:    { label: "Улучшенное фокусирующее" },
   grappling:       { label: "Захватное" },
@@ -63,7 +66,7 @@ export const WEAPON_EFFECTS = {
   staggering:      { label: "Ошеломление", param: "%" },
   // Шанс дезориентировать сразу, без испытания (хвост золотого дракона, руна Триглава «Офира и Зеррикании»)
   disorient:       { label: "Дезориентация", param: "%" },
-  charge:          { label: "Разбег" },
+  charge:          { label: "Разбег", param: "урон" },
   bladeCatcher:    { label: "Ловящий лезвия" },
   calculatedReload: { label: "Расчётная перезарядка" },
   magicBinding:    { label: "Магические путы" },
@@ -161,7 +164,9 @@ export const AMMO_PROPS = {
   "разделяющиеся боеприпасы": { split: 3 },
   "выслеживающие боеприпасы": { note: "Пока боеприпас в теле цели, по свежему (до полусуток) следу её выслеживают без проверок." },
   "серебряный боеприпас": { silver: "1d6" },
-  "гавенкарский разбрызгивающий": { afterHit: 3, note: "СЛ стабилизации критического ранения от него +3." }
+  "гавенкарский разбрызгивающий": { afterHit: 3, note: "СЛ стабилизации критического ранения от него +3." },
+  "разрушающий болт скорпио": { effects: [{ key: "ablating" }] },
+  "бронебойный болт скорпио": { effects: [{ key: "armorPiercing" }] }
 };
 export const ammoProps = name => AMMO_PROPS[prostheticKey(name)] ?? null;
 

@@ -9,12 +9,18 @@
 import { SKILLS } from "../config/skills.mjs";
 import { STATS } from "../config/stats.mjs";
 import { SUBSTANCES, CRAFTING, RECIPE_CATEGORIES } from "../config/crafting.mjs";
+import { buildSkillParts } from "../core/skill-parts.mjs";
+import { normKey } from "../core/homebrews.mjs";
+import { statusRollMods } from "../combat/statuses.mjs";
 import { performCheck, dialogCheck, askCheck, checkWithChoice } from "../dice/check.mjs";
 import { bindDialog, commonFields, readCommon } from "../dice/dialog-ui.mjs";
 import { renderTemplate, compareRu } from "../util.mjs";
-import { resolveActor, postCard, asGM, registerGMHandler, userOwnsAny } from "../combat/common.mjs";
-import { registerChatAction } from "../combat/chat-actions.mjs";
+import { resolveActor, asGM, registerGMHandler, userOwnsAny } from "../core/sockets.mjs";
+import { postCard } from "../core/cards.mjs";
+import { registerChatAction } from "../core/chat-actions.mjs";
 import { isProstheticItem, prostheticStats } from "../combat/prosthetics.mjs";
+import { playSound } from "../fx/sounds.mjs";
+import { peOpt } from "../config/performance-enhancing.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 
@@ -22,7 +28,7 @@ export const PHYSICAL_TYPES = ["weapon", "armor", "gear", "component", "alchemic
 const STACKABLE = ["gear", "component", "alchemical", "enhancement"];
 
 // Звёздочка впереди — метка домашних правил модуля BS & Tobi, а не часть названия
-const norm = s => String(s ?? "").toLowerCase().replace(/ё/g, "е").replace(/^\*+\s*/, "").replace(/\s+/g, " ").trim();
+const norm = s => String(s ?? "").toLowerCase().replace(/ё/g, "е").replace(/[«»"„“”]/g, "").replace(/^\*+\s*/, "").replace(/\s+/g, " ").trim();
 
 /* ------------------------------- Инвентарь ------------------------------- */
 
@@ -78,6 +84,7 @@ async function spendBatch(actor, plan) {
   }
   const updates = [], deletes = [];
   for (const [id, left] of remaining) {
+    if (!actor.items.has(id)) continue;
     if (left <= 0) deletes.push(id);
     else updates.push({ _id: id, "system.quantity": left });
   }
@@ -96,8 +103,10 @@ export async function giveItems(actor, entries) {
     const data = foundry.utils.deepClone(raw);
     delete data._id;
     if (STACKABLE.includes(data.type)) {
-      const key = `${data.type}|${norm(data.name)}`;
-      const same = actor.items.find(i => i.type === data.type && norm(i.name) === norm(data.name) && !i.system.applied);
+      const isStored = !!data.system?.stored;
+      const key = `${data.type}|${norm(data.name)}|${isStored ? 1 : 0}`;
+      const same = actor.items.find(i => i.type === data.type && norm(i.name) === norm(data.name)
+        && !i.system.applied && !!i.system.stored === isStored);
       if (same) {
         updateQty.set(same.id, (updateQty.get(same.id) ?? (same.system.quantity ?? 1)) + quantity);
         continue;
@@ -118,7 +127,10 @@ export async function giveItems(actor, entries) {
     for (let i = 0; i < copies; i++) creates.push(foundry.utils.deepClone(data));
   }
   if (updateQty.size) {
-    await actor.updateEmbeddedDocuments("Item", [...updateQty].map(([_id, q]) => ({ _id, "system.quantity": q })));
+    const liveUpdates = [...updateQty]
+      .filter(([_id]) => actor.items.has(_id))
+      .map(([_id, q]) => ({ _id, "system.quantity": q }));
+    if (liveUpdates.length) await actor.updateEmbeddedDocuments("Item", liveUpdates);
   }
   if (creates.length) await actor.createEmbeddedDocuments("Item", creates);
 }
@@ -201,18 +213,75 @@ export async function findRecipeFor(actor, itemName) {
 /* ------------------------------ Требования ------------------------------ */
 
 /**
+ * Итоговый список компонентов рецепта с учётом опционального правила «Алкагестизм» (Расширенная алхимия):
+ *  • ведьмачьи эликсиры (category === "elixirs") требуют +1 Крепкий алкоголь (или Алкагест), если алкоголь ещё не указан;
+ *  • ведьмачьи отвары (category === "decoctions") требуют Алкагест вместо Крепкого алкоголя.
+ */
+export function effectiveComponents(recipe) {
+  const r = recipe.system;
+  const list = r.components.map(c => ({ name: c.name, quantity: c.quantity, alts: [] }));
+  if (!peOpt("alcohestism") || !r.isFormula) return list;
+  if (r.category === "elixirs") {
+    const hasAlcohol = list.some(c => ["крепкий алкоголь", "алкагест", "белая чайка"].includes(normKey(c.name)))
+      || normKey(r.result?.name) === "черная чайка";
+    if (!hasAlcohol) list.push({ name: "Крепкий алкоголь", quantity: 1, alts: ["Алкагест"] });
+  } else if (r.category === "decoctions") {
+    let replaced = false;
+    for (const c of list) {
+      if (norm(c.name) === "крепкий алкоголь") { c.name = "Алкагест"; replaced = true; }
+    }
+    if (!replaced && !list.some(c => norm(c.name) === "алкагест")) {
+      list.push({ name: "Алкагест", quantity: 1, alts: [] });
+    }
+  }
+  return list;
+}
+
+/**
  * Что есть и чего не хватает для рецепта.
  * @param {number} [mult=1] — множитель количества (починка берёт по 1 единице)
  */
 export function requirements(actor, recipe, { perComponent = null } = {}) {
   const r = recipe.system;
-  const components = r.components.map(c => {
+  const compList = perComponent ? r.components.map(c => ({ name: c.name, quantity: c.quantity, alts: [] })) : effectiveComponents(recipe);
+  // Резервируем именованные компоненты ДО подсчёта субстанций, чтобы компонент с субстанцией
+  // (например, «Собачье сало» — fulgur) не учитывался дважды.
+  const avail = new Map();
+  const leftOf = item => (avail.has(item.id) ? avail.get(item.id) : (item.system.quantity ?? 1));
+  const reserve = (item, want) => {
+    const left = leftOf(item);
+    const take = Math.min(left, want);
+    if (take > 0) avail.set(item.id, left - take);
+    return take;
+  };
+  const components = compList.map(c => {
     const need = perComponent ?? c.quantity;
-    const have = countNamed(actor, c.name);
-    return { name: c.name, need, have, ok: have >= need };
+    const seen = new Set();
+    const candidates = [];
+    for (const candidateName of [c.name, ...(c.alts ?? [])]) {
+      for (const item of itemsNamed(actor, candidateName)) {
+        if (seen.has(item.id)) continue;
+        seen.add(item.id);
+        candidates.push(item);
+      }
+    }
+    const have = candidates.reduce((sum, item) => sum + leftOf(item), 0);
+    let toReserve = need;
+    for (const item of candidates) {
+      if (toReserve <= 0) break;
+      toReserve -= reserve(item, toReserve);
+    }
+    const label = c.alts?.length ? `${c.name} (или ${c.alts.join(" / ")})` : c.name;
+    return { name: label, baseName: c.name, need, have, ok: have >= need };
   });
   const substances = perComponent ? [] : r.substanceList.map(([key, need]) => {
-    const have = substanceCount(actor, key);
+    const items = substanceItems(actor, key);
+    const have = items.reduce((sum, item) => sum + leftOf(item), 0);
+    let toReserve = need;
+    for (const item of items) {
+      if (toReserve <= 0) break;
+      toReserve -= reserve(item, toReserve);
+    }
     return { key, label: SUBSTANCES[key].label, color: SUBSTANCES[key].color, symbol: SUBSTANCES[key].symbol, need, have, ok: have >= need };
   });
   const toolKind = r.isFormula ? "alchemist" : "craftsman";
@@ -258,11 +327,12 @@ async function craftAbilities(actor, recipe) {
   return out;
 }
 
-/** Проверка способности: Рем + уровень, без Удачи («Подмастерье» её запрещает, у прочих она не нужна). */
+/** Проверка способности: Рем + уровень (+ модификаторы статусов), без Удачи («Подмастерье» её запрещает, у прочих она не нужна). */
 function abilityCheck(actor, label, level, dc) {
   const parts = [
     { label: STATS.cra.label, value: actor.system.stats.cra.effective, always: true },
-    { label, value: level, always: true }
+    { label, value: level, always: true },
+    ...statusRollMods(actor, "skill")
   ];
   return performCheck({ actor, title: label, parts, dc, toChat: false });
 }
@@ -316,9 +386,14 @@ async function applyCraftAbilities(actor, recipe, data, quantity, abilities, cfg
     // Дистилляция заменила Алхимию в самой проверке: здесь — только усиление изделия
     const target = cfg.distillTarget in DISTILL_TARGETS ? cfg.distillTarget : "duration";
     if (target === "duration") {
+      const hadNumeric = !!(s.durationRounds || s.durationMinutes);
       if (s.durationRounds) s.durationRounds = Math.floor(s.durationRounds * 1.5);
       if (s.durationMinutes) s.durationMinutes = Math.floor(s.durationMinutes * 1.5);
       if (s.duration) s.duration = `${s.duration} ×1,5`;
+      data.flags ??= {};
+      data.flags.vedmak ??= {};
+      data.flags.vedmak.distillMult = 1.5;
+      if (hadNumeric) data.flags.vedmak.distillScaledFields = true;
     } else if (target === "damage" && s.use?.damage) {
       s.use.damage = `floor((${s.use.damage}) * 1.5)`;
     }
@@ -425,11 +500,14 @@ export async function craft(actor, recipe, { skipDialog = false } = {}) {
       plan.push({ item, take: n, extra });
       return n;
     };
-    for (const c of r.components) {
+    for (const c of effectiveComponents(recipe)) {
       let left = c.quantity;
-      for (const item of itemsNamed(actor, c.name)) {
+      for (const candidateName of [c.name, ...(c.alts ?? [])]) {
+        for (const item of itemsNamed(actor, candidateName)) {
+          if (left <= 0) break;
+          left -= takeFrom(item, left);
+        }
         if (left <= 0) break;
-        left -= takeFrom(item, left);
       }
     }
     for (const [key, need] of r.substanceList) {
@@ -446,14 +524,18 @@ export async function craft(actor, recipe, { skipDialog = false } = {}) {
   const skill = actor.system.skills[skillKey];
   // «Дистилляция» (Маг): проверка Дистилляции вместо Алхимии
   const distill = cfg.abilities.distill && abilities.distill;
-  const parts = [
-    { label: STATS.cra.label, value: stat.effective, always: true },
-    distill ? { label: "Дистилляция", value: abilities.distill.level, always: true }
-      : { label: SKILLS[skillKey].label, value: skill.total, always: true }
-  ];
-  if (skill.penalty) parts.push({ label: "Ранения и СД", value: skill.penalty });
-  if (cfg.blueprint) parts.push({ label: r.isFormula ? "Формула перед глазами" : "Чертёж перед глазами", value: CRAFTING.blueprintBonus });
-  if (cfg.mod) parts.push({ label: "Модификатор", value: cfg.mod });
+  const extra = [];
+  if (cfg.blueprint) extra.push({ label: r.isFormula ? "Формула перед глазами" : "Чертёж перед глазами", value: CRAFTING.blueprintBonus });
+  if (cfg.mod) extra.push({ label: "Модификатор", value: cfg.mod });
+  const parts = distill
+    ? [
+        { label: STATS.cra.label, value: stat.effective, always: true },
+        { label: "Дистилляция", value: abilities.distill.level, always: true },
+        ...(skill.penalty ? [{ label: "Ранения и СД", value: skill.penalty }] : []),
+        ...statusRollMods(actor, "skill", { skill: skillKey }),
+        ...extra
+      ]
+    : buildSkillParts(actor, skillKey, { extra });
   const roll = await performCheck({ actor, title: `Изготовление: ${r.result.name}`, parts, dc: r.dc, luck: cfg.luck, toChat: false });
 
   let created = null;
@@ -465,6 +547,7 @@ export async function craft(actor, recipe, { skipDialog = false } = {}) {
     abilityRolls = done.rolls;
     await giveItem(actor, done.data, done.quantity);
     created = `${done.data.name}${done.quantity > 1 ? ` ×${done.quantity}` : ""}`;
+    playSound(r.isFormula || skillKey === "alchemy" ? "craft-alch" : "craft-forge");
   }
 
   const flags = {
@@ -524,11 +607,10 @@ registerChatAction("recycle", async message => {
 
 /** Переработка после провала: та же СЛ, возвращается половина материалов (формула — одна субстанция). */
 async function recycle(c, actor) {
-  const parts = [
-    { label: STATS.cra.label, value: actor.system.stats.cra.effective, always: true },
-    { label: SKILLS[c.skill].label, value: actor.system.skills[c.skill].total, always: true }
-  ];
-  if (c.blueprint) parts.push({ label: c.formula ? "Формула перед глазами" : "Чертёж перед глазами", value: CRAFTING.blueprintBonus });
+  const extra = c.blueprint
+    ? [{ label: c.formula ? "Формула перед глазами" : "Чертёж перед глазами", value: CRAFTING.blueprintBonus }]
+    : [];
+  const parts = buildSkillParts(actor, c.skill, { extra });
   const roll = await dialogCheck({ actor, title: `Переработка: ${c.resultName}`, parts, dc: c.dc, toChat: false });
   if (!roll) return null;
   const returned = [];
@@ -604,11 +686,7 @@ export async function repair(actor, item) {
   const intro = `<div class="craft-dialog"><p>Изготовление, СЛ <b>${dc}</b> (чертёж ${recipe.system.dc} − 5${enhancementCount(item) ? ` + 2 × ${enhancementCount(item)}` : ""}).</p>
       <p>Нужно по 1 единице компонентов:</p><ul class="req">${lines}</ul><ul class="req">${tools}</ul>
       ${req.materialsOk && req.toolsOk ? "" : `<p class="warn">Чего-то не хватает — ведущий может разрешить починку.</p>`}</div>`;
-  const skill = actor.system.skills.crafting;
-  const parts = [
-    { label: STATS.cra.label, value: actor.system.stats.cra.effective, always: true },
-    { label: SKILLS.crafting.label, value: skill.total, always: true }
-  ];
+  const parts = buildSkillParts(actor, "crafting");
   // Окно правок — до расхода компонентов: отмена ничего не тратит
   const choice = await askCheck({ actor, title: `Починка: ${item.name}`, parts, dc, intro });
   if (!choice) return null;
@@ -621,13 +699,16 @@ export async function repair(actor, item) {
   const roll = await checkWithChoice({ actor, title: `Починка: ${item.name}`, parts, dc, toChat: false }, choice);
   if (roll.success) {
     if (item.type === "weapon" || item.system.isShield) {
-      // Исходный максимум: в system он уже с модификациями арбалета
-      await item.update({ "system.reliability.value": item._source.system.reliability.max });
+      // Восстанавливаем исходный максимум (_source.max): производная надёжность (witcherSetGear / моды арбалета)
+      // считается как derivedMax - (src.max - src.value), поэтому _source.value = _source.max даёт ровно 100% derived max.
+      const srcMax = Number(item._source?.system?.reliability?.max ?? item.system.reliability?.max ?? 0);
+      await item.update({ "system.reliability.value": srcMax });
     } else {
-      const sp = foundry.utils.deepClone(item.system.toObject().sp);
+      const sp = foundry.utils.deepClone(item._source?.system?.sp ?? item.system.toObject().sp);
       for (const loc of Object.values(sp)) loc.value = loc.max;
       await item.update({ "system.sp": sp });
     }
+    playSound("craft-forge");
   }
   return postCard({
     template: "systems/vedmak/templates/chat/craft.hbs",
@@ -653,16 +734,13 @@ async function repairProsthesis(actor, item) {
   const intro = `<div class="craft-dialog"><p>Надёжность ${rel.value}/${rel.max}. Ремесло + Изготовление против СЛ;
       успех — Надёжность до ${rel.max}.</p>
       <p class="hint">${recipe ? `Чертёж «${recipe.name}»: СЛ ${recipe.system.dc} − 5.` : "Особые протезы чинит любой Ремесленник, СЛ 18; модификации — только Нострадамус и Клаус."}</p></div>`;
-  const skill = actor.system.skills.crafting;
-  const parts = [
-    { label: STATS.cra.label, value: actor.system.stats.cra.effective, always: true },
-    { label: SKILLS.crafting.label, value: skill.total, always: true }
-  ];
+  const parts = buildSkillParts(actor, "crafting");
   const roll = await dialogCheck({ actor, title: `Починка: ${item.name}`, subtitle: `Надёжность ${rel.value}/${rel.max}`, parts,
     dc: suggested, intro, editDc: true });
   if (!roll) return null;
   if (roll.success) {
     await item.setFlag("vedmak", "reliability", rel.max);
+    playSound("craft-forge");
     ui.notifications.info(`«${item.name}» починен: Надёжность ${rel.max}/${rel.max}.`);
   }
   return roll;
@@ -684,6 +762,7 @@ export async function disassemble(actor, item) {
   await giveItems(actor, parts.map((p, i) => ({ data: datas[i], quantity: p.n })));
   if ((item.system.quantity ?? 1) > 1) await item.update({ "system.quantity": item.system.quantity - 1 });
   else await item.delete();
+  playSound("craft-forge");
   return postCard({
     template: "systems/vedmak/templates/chat/craft.hbs",
     data: { disassembled: true, resultName: item.name, returned: parts.map(p => `${p.name} ×${p.n}`).join(", ") },

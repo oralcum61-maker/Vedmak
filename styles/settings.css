@@ -1,0 +1,487 @@
+/* ============================== Окно настроек Foundry (#settings-config) — «Гравюра» ==============================
+   Воронёная сталь, тёплое серебро и сдержанная киноварь/латунь для активных состояний.
+   Сохраняет полную совместимость со встроенным поиском, модулями и кнопками Foundry v14. */
+
+/* Кнопка быстрого входа в боковой панели «Настройки» */
+#settings section.settings button.vd-open-sys-settings {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  font-family: var(--vd-font-body, sans-serif); font-weight: 600; letter-spacing: .02em;
+  color: #f4efe4; text-shadow: 0 1px 0 #000;
+  border: 1px solid #6b5226; border-radius: 3px;
+  background: linear-gradient(180deg, rgba(201, 163, 82, .22), rgba(184, 67, 44, .18) 55%, rgba(0, 0, 0, .35)), #1e1d1c;
+  box-shadow: inset 0 1px 0 rgba(255, 236, 196, .24), 0 2px 6px rgba(0, 0, 0, .45);
+  transition: border-color .15s ease, filter .15s ease;
+}
+#settings section.settings button.vd-open-sys-settings:hover {
+  border-color: #c9a352; filter: brightness(1.12);
+}
+#settings section.settings button.vd-open-sys-settings i { color: #e2be73; }
+
+/* Каркас окна настроек */
+#settings-config.vd-settings {
+  --vd-set-bg: #131418;
+  --vd-set-side: #0e0f12;
+  --vd-set-card: #1a1c21;
+  --vd-set-card-hi: #212329;
+  --vd-set-border: #2b2d34;
+  --vd-set-border-hi: #444752;
+  --vd-set-ink: #ebe5d8;
+  --vd-set-muted: #9f998c;
+  --vd-set-brass: #d4b068;
+  --vd-set-blood: #b8432c;
+  font-family: var(--vd-font-body);
+  font-variant-numeric: tabular-nums;
+  border: 1px solid #050607;
+  box-shadow: 0 0 0 1px rgba(255, 240, 215, .07), 0 20px 56px rgba(0, 0, 0, .82);
+}
+#settings-config.vd-settings .window-header {
+  background: linear-gradient(180deg, #1b1d22, #101114);
+  border-bottom: 1px solid #060708;
+  box-shadow: inset 0 1px 0 rgba(255, 242, 218, .08);
+  padding-inline: 14px;
+}
+#settings-config.vd-settings .window-title {
+  font-family: var(--vd-font-head); font-size: 17px; letter-spacing: .05em; color: #f3eee2; text-shadow: 0 1px 0 #000;
+}
+#settings-config.vd-settings .window-content {
+  padding: 0; gap: 0; background: var(--vd-set-bg); color: var(--vd-set-ink); overflow: hidden;
+}
+
+/* ---------------- Левая боковая панель ---------------- */
+#settings-config.vd-settings aside {
+  flex: 0 0 264px; display: flex; flex-direction: column; margin: 0; padding: 12px 10px 10px;
+  background: var(--vd-set-side);
+  border-right: 1px solid #060708;
+  box-shadow: inset -1px 0 0 rgba(255, 240, 215, .04);
+}
+#settings-config.vd-settings aside search {
+  position: relative; margin: 0 2px 10px;
+}
+#settings-config.vd-settings aside search .vd-search-icon {
+  position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+  font-size: 11px; color: #8c867a; pointer-events: none;
+}
+#settings-config.vd-settings aside search input[type="search"] {
+  width: 100%; height: 32px; padding: 0 28px 0 30px; box-sizing: border-box;
+  font-family: var(--vd-font-body); font-size: 12.5px; color: var(--vd-set-ink);
+  background: #08090b; border: 1px solid #2b2d34; border-radius: 3px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .85);
+}
+#settings-config.vd-settings aside search input[type="search"]::placeholder {
+  font-family: var(--vd-font-body); font-weight: 400; color: #757067; top: 0;
+}
+#settings-config.vd-settings aside search input[type="search"]:focus {
+  outline: none; border-color: rgba(212, 176, 104, .58); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .85), 0 0 0 1px rgba(212, 176, 104, .18);
+}
+#settings-config.vd-settings aside search .vd-search-clear {
+  position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+  width: 22px; height: 22px; padding: 0; display: grid; place-items: center;
+  border-radius: 2px; color: #9c9589; font-size: 11px;
+}
+#settings-config.vd-settings aside search .vd-search-clear:hover { color: #f3eee2; background: rgba(255, 255, 255, .08); }
+
+#settings-config.vd-settings aside nav.tabs {
+  flex: 1 1 0; padding: 2px 2px 10px; gap: 3px;
+  scrollbar-width: thin; scrollbar-color: #3f424a transparent;
+}
+#settings-config.vd-settings aside nav.tabs > button {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 3px;
+  border: 1px solid transparent; color: #c7c1b4; font-size: 12.5px; font-weight: 500;
+  text-align: left; justify-content: flex-start;
+  transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+}
+#settings-config.vd-settings aside nav.tabs > button > span:first-of-type {
+  flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#settings-config.vd-settings aside nav.tabs > button .vd-tab-ico {
+  flex: none; width: 15px; text-align: center; font-size: 12px; color: #8c867a;
+}
+#settings-config.vd-settings aside nav.tabs > button.vd-cat-system .vd-tab-ico { color: var(--vd-set-brass); }
+#settings-config.vd-settings aside nav.tabs > button .count {
+  flex: none; font-size: 10.5px; color: #827c71; letter-spacing: .02em;
+}
+#settings-config.vd-settings aside nav.tabs > button:hover {
+  background: rgba(255, 245, 225, .05); color: #f3eee2;
+}
+#settings-config.vd-settings aside nav.tabs > button.active {
+  background: linear-gradient(90deg, rgba(212, 176, 104, .14), rgba(32, 34, 40, .88) 42%, #1a1c21);
+  border-color: #3a3d46; color: #f6f1e6;
+  box-shadow: inset 2px 0 0 var(--vd-set-brass), inset 0 1px 0 rgba(255, 245, 225, .07);
+}
+#settings-config.vd-settings aside nav.tabs > button.active .vd-tab-ico { color: var(--vd-set-brass); }
+#settings-config.vd-settings aside nav.tabs > button.active .count { color: #d6cfc0; }
+#settings-config.vd-settings aside nav.tabs > button.no-matches { opacity: .4; }
+
+#settings-config.vd-settings aside .vd-nav-sep {
+  display: flex; align-items: center; gap: 8px; margin: 10px 4px 4px;
+  font-size: 10px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #7b756a;
+}
+#settings-config.vd-settings aside .vd-nav-sep::after {
+  content: ""; flex: 1 1 0; height: 1px; background: linear-gradient(90deg, #2b2d34, transparent);
+}
+
+#settings-config.vd-settings aside > footer.form-footer {
+  margin-top: auto; padding: 10px 2px 2px; border-top: 1px solid #22242a;
+}
+#settings-config.vd-settings aside button.reset-defaults {
+  width: 100%; height: 32px; font-size: 12px; font-weight: 500; color: #c7c1b4;
+  background: #17191d; border: 1px solid #2e3038; border-radius: 3px;
+  transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+}
+#settings-config.vd-settings aside button.reset-defaults:hover {
+  background: #23252c; border-color: #5a473a; color: #f3eee2;
+}
+
+/* ---------------- Правая основная область ---------------- */
+#settings-config.vd-settings .main {
+  flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; background: var(--vd-set-bg);
+}
+#settings-config.vd-settings .main .categories {
+  flex: 1 1 0; min-height: 0; overflow: hidden;
+}
+#settings-config.vd-settings .main section.tab[data-category] {
+  height: 100%; padding: 16px 20px 24px; box-sizing: border-box;
+  scrollbar-width: thin; scrollbar-color: #464952 transparent;
+}
+#settings-config.vd-settings .main section.tab[data-category="system"] {
+  padding-top: 0;
+}
+
+/* Шапка вкладки системы */
+#settings-config.vd-settings .vd-set-hero {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  margin: 0 -20px; padding: 14px 20px 12px;
+  background: linear-gradient(180deg, #1b1d23, #15161b);
+  border-bottom: 1px solid #060708;
+  box-shadow: inset 0 1px 0 rgba(255, 242, 218, .05);
+}
+#settings-config.vd-settings .vd-set-hero-ident { display: flex; align-items: center; gap: 11px; min-width: 0; }
+#settings-config.vd-settings .vd-set-crest {
+  flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 3px;
+  background: linear-gradient(180deg, #272930, #141519); border: 1px solid #484237;
+  box-shadow: inset 0 1px 0 rgba(255, 238, 200, .16), 0 2px 6px rgba(0, 0, 0, .55);
+  color: var(--vd-set-brass); font-size: 16px;
+}
+#settings-config.vd-settings .vd-set-hero-title { display: flex; align-items: baseline; gap: 8px; }
+#settings-config.vd-settings .vd-set-hero-title h2 {
+  margin: 0; border: 0; padding: 0; font-family: var(--vd-font-head); font-size: 20px; font-weight: 400;
+  line-height: 1.1; color: #f5f0e5; letter-spacing: .03em; text-shadow: 0 1px 0 #000;
+}
+#settings-config.vd-settings .vd-set-ver {
+  padding: 1px 6px; border-radius: 2px; font-size: 10.5px; font-weight: 600; letter-spacing: .04em;
+  color: var(--vd-set-brass); background: rgba(212, 176, 104, .1); border: 1px solid rgba(212, 176, 104, .28);
+}
+#settings-config.vd-settings .vd-set-meta { display: block; margin-top: 2px; font-size: 11.5px; color: var(--vd-set-muted); }
+
+/* Фильтр области Мир / Клиент */
+#settings-config.vd-settings .vd-scope-filter {
+  display: inline-flex; padding: 2px; border-radius: 3px;
+  background: #0b0c0e; border: 1px solid #282a31; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .85);
+}
+#settings-config.vd-settings .vd-scope-filter button {
+  padding: 4px 11px; border-radius: 2px; font-size: 11.5px; font-weight: 500; color: #9f998c;
+  transition: background-color .12s ease, color .12s ease;
+}
+#settings-config.vd-settings .vd-scope-filter button:hover { color: #ebe5d8; }
+#settings-config.vd-settings .vd-scope-filter button.active {
+  background: #272931; color: #f5f0e5; box-shadow: inset 0 1px 0 rgba(255, 245, 225, .1);
+}
+
+/* Липкая панель быстрого перехода по разделам (в одну аккуратную строку) */
+#settings-config.vd-settings .vd-set-jump {
+  position: sticky; top: 0; z-index: 6;
+  display: flex; flex-wrap: wrap; gap: 4px;
+  margin: 0 -20px 14px; padding: 8px 20px;
+  background: rgba(19, 20, 24, .97);
+  border-bottom: 1px solid #24262d;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .35);
+}
+#settings-config.vd-settings .vd-set-jump[hidden] { display: none; }
+#settings-config.vd-settings .vd-jump-btn {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px; border-radius: 3px;
+  font-size: 10.8px; font-weight: 500; color: #b7b1a4; white-space: nowrap;
+  background: #1a1c21; border: 1px solid #2b2d34;
+  transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+}
+#settings-config.vd-settings .vd-jump-btn i { font-size: 10.5px; color: #8c867a; }
+#settings-config.vd-settings .vd-jump-btn:hover { background: #23252c; border-color: #464954; color: #f3eee2; }
+#settings-config.vd-settings .vd-jump-btn.active {
+  background: #26221c; border-color: #7d6435; color: #f4e6c6;
+}
+#settings-config.vd-settings .vd-jump-btn.active i { color: var(--vd-set-brass); }
+
+/* Группы настроек */
+#settings-config.vd-settings .vd-set-groups { display: flex; flex-direction: column; gap: 22px; }
+#settings-config.vd-settings .vd-set-group[hidden] { display: none; }
+#settings-config.vd-settings .vd-set-group-head {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+}
+#settings-config.vd-settings .vd-set-group-ico {
+  flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 3px;
+  background: #1b1d22; border: 1px solid #30323a; color: var(--vd-set-brass); font-size: 12px;
+}
+#settings-config.vd-settings .vd-set-group-titles { min-width: 0; }
+#settings-config.vd-settings .vd-set-group-titles h3 {
+  margin: 0; border: 0; padding: 0; font-family: var(--vd-font-head); font-size: 16.5px; font-weight: 400;
+  line-height: 1.15; color: #f3eee2; letter-spacing: .03em;
+}
+#settings-config.vd-settings .vd-set-group-titles p {
+  margin: 1px 0 0; font-size: 11px; line-height: 1.3; color: #8d877b;
+}
+#settings-config.vd-settings .vd-set-group-rule {
+  flex: 1 1 24px; height: 1px; background: linear-gradient(90deg, #32343d, rgba(50, 52, 61, .1));
+}
+#settings-config.vd-settings .vd-set-group-count {
+  flex: none; font-size: 11px; color: #8c867a; padding: 1px 7px; border-radius: 2px;
+  background: #111216; border: 1px solid #26282f;
+}
+
+/* Список строк настроек */
+#settings-config.vd-settings .vd-set-list { display: flex; flex-direction: column; gap: 6px; }
+#settings-config.vd-settings .vd-set-list.is-grid2 {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+}
+#settings-config.vd-settings .main .vd-set-list.is-grid2 > .form-group.vd-set-row {
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px; height: 100%;
+}
+#settings-config.vd-settings .main .vd-set-list.is-grid2 > .form-group.vd-set-row > .hint { order: 2; flex: 1 1 auto; }
+#settings-config.vd-settings .main .vd-set-list.is-grid2 > .form-group.vd-set-row > .form-fields { order: 3; width: 100%; min-width: 0; }
+#settings-config.vd-settings .main .vd-set-list.is-grid2 > .form-group.vd-set-row > .form-fields > button { width: 100%; }
+
+/* Флагманская парная карточка «Боевых приёмов» */
+#settings-config.vd-settings .vd-set-spotlight {
+  display: flex; flex-direction: column; gap: 0; overflow: hidden; border-radius: 4px;
+  border: 1px solid #3c3a35;
+  background: linear-gradient(180deg, rgba(212, 176, 104, .06), rgba(0, 0, 0, .14)), #1b1d22;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 210, .07), 0 3px 10px rgba(0, 0, 0, .38);
+  margin-bottom: 4px;
+  transition: border-color .18s ease, background-color .18s ease;
+}
+#settings-config.vd-settings .vd-set-spotlight[hidden] { display: none; }
+#settings-config.vd-settings .vd-set-spotlight.is-active {
+  border-color: #8f5c3a;
+  background: linear-gradient(180deg, rgba(184, 67, 44, .14), rgba(212, 176, 104, .05) 55%, rgba(0, 0, 0, .18)), #1e1b1c;
+  box-shadow: inset 0 1px 0 rgba(255, 226, 185, .14), inset 3px 0 0 var(--vd-set-blood), 0 4px 14px rgba(0, 0, 0, .48);
+}
+#settings-config.vd-settings .vd-spot-bar {
+  display: flex; align-items: center; justify-content: space-between; padding: 6px 13px;
+  background: rgba(8, 9, 11, .52); border-bottom: 1px solid rgba(255, 240, 215, .06);
+}
+#settings-config.vd-settings .vd-spot-state {
+  font-size: 10.5px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: #a7a093;
+}
+#settings-config.vd-settings .vd-set-spotlight.is-active .vd-spot-state { color: #f0c27d; }
+#settings-config.vd-settings .vd-set-spotlight > .form-group {
+  border: 0; border-radius: 0; background: transparent; box-shadow: none; margin: 0;
+}
+#settings-config.vd-settings .vd-set-spotlight > .form-group.is-spot-sub {
+  padding-top: 8px; padding-bottom: 10px;
+  border-top: 1px solid rgba(255, 240, 215, .06);
+  background: rgba(8, 9, 11, .28);
+}
+#settings-config.vd-settings .vd-set-spotlight > .form-group.is-spot-sub > label {
+  font-size: 12.5px; color: #cfc9bc;
+}
+#settings-config.vd-settings .vd-set-spotlight.is-sub-muted > .form-group.is-spot-sub {
+  opacity: .56;
+  transition: opacity .15s ease;
+}
+#settings-config.vd-settings .vd-set-spotlight.is-sub-muted > .form-group.is-spot-sub:hover {
+  opacity: .88;
+}
+#settings-config.vd-settings .vd-spot-pe.is-sub-collapsed > .form-group.is-spot-sub {
+  display: none !important;
+}
+#settings-config.vd-settings .vd-spot-pe-toggle {
+  display: flex; align-items: center; gap: 7px; width: 100%; padding: 7px 13px;
+  font-family: var(--vd-font-body); font-size: 11.2px; color: #9c9589; text-align: left;
+  background: rgba(8, 9, 11, .34); border-top: 1px solid rgba(255, 240, 215, .06);
+  cursor: var(--cursor-pointer, pointer); transition: background-color .14s ease, color .14s ease;
+}
+#settings-config.vd-settings .vd-spot-pe-toggle[hidden] { display: none; }
+#settings-config.vd-settings .vd-spot-pe-toggle:hover { background: rgba(212, 176, 104, .08); color: #e2dac9; }
+#settings-config.vd-settings .vd-spot-pe-toggle i {
+  font-size: 10px; color: var(--vd-set-brass); transition: transform .15s ease;
+}
+#settings-config.vd-settings .vd-spot-pe-toggle.is-open i { transform: rotate(90deg); }
+
+/* Универсальная карточка настройки (.form-group — работает на ВСЕХ вкладках!) */
+#settings-config.vd-settings .main .form-group.vd-set-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label field" "hint field";
+  column-gap: 16px; row-gap: 4px; align-items: center;
+  margin: 0; padding: 10px 13px; border-radius: 3px;
+  background: var(--vd-set-card); border: 1px solid var(--vd-set-border);
+  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .035);
+  transition: border-color .14s ease, background-color .14s ease;
+}
+#settings-config.vd-settings .main section[data-category]:not([data-category="system"]) .form-group.vd-set-row + .form-group.vd-set-row {
+  margin-top: 6px;
+}
+#settings-config.vd-settings .main .form-group.vd-set-row:hover {
+  background: var(--vd-set-card-hi); border-color: var(--vd-set-border-hi);
+}
+#settings-config.vd-settings .main .form-group.vd-set-row.is-dirty {
+  border-color: rgba(212, 176, 104, .62);
+  box-shadow: inset 2px 0 0 var(--vd-set-brass), inset 0 1px 0 rgba(255, 245, 225, .05);
+}
+#settings-config.vd-settings .main .form-group.vd-set-row.vd-scope-hidden,
+#settings-config.vd-settings .main .form-group.vd-set-row[hidden] {
+  display: none !important;
+}
+#settings-config.vd-settings .main .form-group.vd-set-row > label {
+  grid-area: label; display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  margin: 0; padding: 0; line-height: 1.3; font-size: 13px; font-weight: 600; color: #f0ebe0;
+  cursor: var(--cursor-pointer, pointer);
+}
+#settings-config.vd-settings .main .form-group.vd-set-row > .hint {
+  grid-area: hint; margin: 0; padding: 0; font-size: 11.8px; line-height: 1.42; color: var(--vd-set-muted);
+}
+#settings-config.vd-settings .main .form-group.vd-set-row > .form-fields {
+  grid-area: field; flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+  min-width: 44px;
+}
+/* Поля с широким вводом (select / range / text / menu) — выравниваем по аккуратной ширине */
+#settings-config.vd-settings .main .form-group.vd-set-row[data-vd-kind="select"] > .form-fields { min-width: 210px; }
+#settings-config.vd-settings .main .form-group.vd-set-row[data-vd-kind="range"] > .form-fields { min-width: 220px; }
+#settings-config.vd-settings .main .form-group.vd-set-row[data-vd-kind="menu"] > .form-fields { min-width: 175px; }
+#settings-config.vd-settings .main .form-group.vd-set-row[data-vd-kind="input"] > .form-fields { min-width: 190px; }
+
+/* Микро-метка области (Мир / Клиент) и метка хоумрула */
+#settings-config.vd-settings .vd-hb-tag {
+  display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 2px;
+  font-size: 9.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  color: #f3c4b3; background: rgba(184, 67, 44, .16); border: 1px solid rgba(212, 118, 92, .36);
+}
+#settings-config.vd-settings .vd-scope-tag {
+  display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 2px;
+  font-size: 9.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+}
+#settings-config.vd-settings .vd-scope-tag.is-world {
+  color: #e4c481; background: rgba(212, 176, 104, .11); border: 1px solid rgba(212, 176, 104, .32);
+}
+#settings-config.vd-settings .vd-scope-tag.is-client {
+  color: #aeb6c4; background: rgba(160, 175, 198, .1); border: 1px solid rgba(160, 175, 198, .25);
+}
+
+/* ---------------- Кованый тумблер (чистый CSS поверх <input type="checkbox">) ---------------- */
+#settings-config.vd-settings input[type="checkbox"].vd-switch,
+.application.vedmak.ct-config .ct-master-toggle input[type="checkbox"],
+.application.vedmak.ct-config .ct-toggle-row input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; position: relative; flex: none;
+  width: 42px; height: 22px; margin: 0; border-radius: 11px; cursor: var(--cursor-pointer, pointer);
+  background: #0b0c0f; border: 1px solid #353841;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, .92);
+  transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+#settings-config.vd-settings input[type="checkbox"].vd-switch::before,
+.application.vedmak.ct-config .ct-master-toggle input[type="checkbox"]::before,
+.application.vedmak.ct-config .ct-toggle-row input[type="checkbox"]::before {
+  content: ""; display: block; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: linear-gradient(180deg, #b8b2a6, #6b6760);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .85), inset 0 1px 0 rgba(255, 250, 240, .4);
+  transition: transform .16s cubic-bezier(.25, .8, .25, 1), background .16s ease;
+}
+#settings-config.vd-settings input[type="checkbox"].vd-switch::after,
+.application.vedmak.ct-config .ct-master-toggle input[type="checkbox"]::after,
+.application.vedmak.ct-config .ct-toggle-row input[type="checkbox"]::after { content: none; display: none; }
+
+#settings-config.vd-settings input[type="checkbox"].vd-switch:checked,
+.application.vedmak.ct-config .ct-master-toggle input[type="checkbox"]:checked,
+.application.vedmak.ct-config .ct-toggle-row input[type="checkbox"]:checked {
+  background: linear-gradient(90deg, #6e2719, #b8432c);
+  border-color: #d47a5f;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .45), 0 0 8px rgba(184, 67, 44, .32);
+}
+#settings-config.vd-settings input[type="checkbox"].vd-switch:checked::before,
+.application.vedmak.ct-config .ct-master-toggle input[type="checkbox"]:checked::before,
+.application.vedmak.ct-config .ct-toggle-row input[type="checkbox"]:checked::before {
+  transform: translateX(20px);
+  background: linear-gradient(180deg, #fff6e5, #d4c4a8);
+}
+#settings-config.vd-settings input[type="checkbox"].vd-switch:focus-visible,
+.application.vedmak.ct-config .ct-master-toggle input[type="checkbox"]:focus-visible,
+.application.vedmak.ct-config .ct-toggle-row input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--vd-set-brass, #d4b068); outline-offset: 2px;
+}
+
+/* Поля ввода, выпадающие списки, ползунки и кнопки подменю */
+#settings-config.vd-settings .main select,
+#settings-config.vd-settings .main input[type="text"],
+#settings-config.vd-settings .main input[type="number"] {
+  height: 30px; padding: 0 9px; font-family: var(--vd-font-body); font-size: 12.5px; color: var(--vd-set-ink);
+  background: #0b0c0e; border: 1px solid #32353d; border-radius: 3px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .85);
+}
+#settings-config.vd-settings .main select:focus,
+#settings-config.vd-settings .main input[type="text"]:focus,
+#settings-config.vd-settings .main input[type="number"]:focus {
+  outline: none; border-color: var(--vd-set-brass);
+}
+#settings-config.vd-settings .main range-picker {
+  width: 100%; gap: 8px;
+}
+#settings-config.vd-settings .main range-picker > input[type="range"] {
+  accent-color: #c96446; cursor: var(--cursor-pointer, pointer);
+}
+#settings-config.vd-settings .main range-picker > input[type="number"] {
+  flex: 0 0 50px; height: 26px; padding: 0 4px; font-size: 12px; text-align: center;
+}
+#settings-config.vd-settings .main .form-fields:has(.vd-range-pill) range-picker > input[type="number"] { display: none; }
+#settings-config.vd-settings .main .vd-range-pill {
+  flex: none; min-width: 44px; text-align: right; font-size: 12.5px; font-weight: 600; color: var(--vd-set-brass);
+}
+#settings-config.vd-settings .main button.vd-set-action-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  height: 31px; padding: 0 13px; border-radius: 3px;
+  font-family: var(--vd-font-body); font-size: 12px; font-weight: 500; color: #f1ece0;
+  background: linear-gradient(180deg, #32353d, #1f2127); border: 1px solid #484b56;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .14), 0 2px 5px rgba(0, 0, 0, .42);
+  transition: background-color .14s ease, border-color .14s ease, filter .14s ease;
+}
+#settings-config.vd-settings .main button.vd-set-action-btn i { color: var(--vd-set-brass); }
+#settings-config.vd-settings .main button.vd-set-action-btn:hover {
+  border-color: var(--vd-set-brass); filter: brightness(1.12);
+}
+
+/* Пустой результат поиска */
+#settings-config.vd-settings .vd-set-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  margin: 48px auto; padding: 28px 24px; max-width: 340px; text-align: center;
+  border-radius: 4px; background: #181a1f; border: 1px dashed #343740; color: #9c9589;
+}
+#settings-config.vd-settings .vd-set-empty[hidden] { display: none; }
+#settings-config.vd-settings .vd-set-empty i { font-size: 22px; color: #6f6a60; }
+#settings-config.vd-settings .vd-set-empty p { margin: 0; font-size: 13px; }
+#settings-config.vd-settings .vd-set-empty button {
+  height: 30px; padding: 0 14px; font-size: 12px; color: #f1ece0;
+  background: #272931; border: 1px solid #464954; border-radius: 3px;
+}
+
+/* ---------------- Липкий футер сохранения ---------------- */
+#settings-config.vd-settings .main > footer.form-footer {
+  display: flex; align-items: center; justify-content: flex-end; gap: 12px;
+  margin: 0; padding: 10px 20px;
+  background: #101115; border-top: 1px solid #060708;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 215, .05);
+}
+#settings-config.vd-settings .vd-set-dirty {
+  margin-right: auto; display: inline-flex; align-items: center; gap: 7px;
+  font-size: 12px; color: #d6cfc0;
+}
+#settings-config.vd-settings .vd-set-dirty[hidden] { display: none; }
+#settings-config.vd-settings .vd-dirty-dot {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--vd-set-brass);
+}
+#settings-config.vd-settings .main > footer.form-footer button[type="submit"] {
+  flex: none; min-width: 210px; height: 34px; padding: 0 18px; border-radius: 3px;
+  font-family: var(--vd-font-body); font-size: 12.5px; font-weight: 600; letter-spacing: .04em;
+  color: #f4efe4; text-shadow: 0 1px 0 #000;
+  background: linear-gradient(180deg, #3a3d46, #24262c); border: 1px solid #4b4e58;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .18), 0 2px 6px rgba(0, 0, 0, .5);
+  transition: background .16s ease, border-color .16s ease, filter .14s ease;
+}
+#settings-config.vd-settings .main > footer.form-footer button[type="submit"].is-dirty {
+  background: linear-gradient(180deg, #c24b33, #872b1a); border-color: #db7c62;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 200, .32), 0 3px 10px rgba(184, 67, 44, .35);
+}
+#settings-config.vd-settings .main > footer.form-footer button[type="submit"]:hover { filter: brightness(1.1); }

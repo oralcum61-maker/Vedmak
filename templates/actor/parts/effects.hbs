@@ -33,6 +33,30 @@
   </details>
 </section>
 
+{{#if medicsOn}}
+<section class="combat-block">
+  <div class="group-head">
+    <span class="bronze-tag">БОЛЕЗНИ И НЕДУГИ</span>
+    <span class="rule"></span>
+    <a class="add" data-action="openMedicsLedger" data-tooltip="Открыть «Журнал медика»"><i class="fa-solid fa-virus"></i> Журнал медика</a>
+  </div>
+  {{#each diseases as |d|}}
+  <div class="fx-line" data-effect-id="{{d.effectId}}">
+    <img src="{{d.def.img}}" alt="" class="fx-icon">
+    <a class="fx-name" data-action="openMedicsLedger">{{d.displayName}}</a>
+    <span class="dim">{{d.categoryLabel}} · {{d.progress}}</span>
+    <span class="dots-fill"></span>
+    <span class="fx-changes">{{d.def.symptoms}}</span>
+    {{#unless d.diagnosed}}
+    <span class="fx-ctl"><a data-action="diagnoseDisease" data-tooltip="Поставить диагноз (СЛ 14)"><i class="fa-solid fa-stethoscope"></i></a></span>
+    {{/unless}}
+  </div>
+  {{else}}
+  <p class="hint">Болезней и проклятий недуга нет.</p>
+  {{/each}}
+</section>
+{{/if}}
+
 <section class="combat-block">
   <div class="group-head">
     <span class="bronze-tag">АКТИВНЫЕ ЭФФЕКТЫ</span>

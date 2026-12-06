@@ -1,0 +1,116 @@
+=== Sound Assets Credits & Licenses (vedmak) ===
+
+All sound assets in systems/vedmak/assets/sounds/ are sourced from verified
+CC0 1.0 Universal (Public Domain) and CC-BY 3.0 packs, trimmed, mastered,
+and loudness-normalized to a uniform active RMS (-16 dBFS) with -2 dBFS
+true-peak ceiling for Foundry VTT v14 playback.
+
+------------------------------------------------------------------------
+CC0 1.0 Universal (Public Domain Dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+------------------------------------------------------------------------
+
+1. Kenney (www.kenney.nl) — RPG Audio, Casino Audio, Impact Sounds, Interface Sounds
+   https://opengameart.org/content/50-rpg-sound-effects
+   https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips
+   (See also LICENSE-kenney.txt)
+   Used for: click, bell-1..3, bashing-1..3, lethal-1..2, aggravated-1..2,
+   blood-1..3, heal-1..3, fail-1..3, botch-1..3, will-1..2, ui-coin-3,
+   parchment-1..2, oil-1..2, monster-claw-1..2, grapple-1..2, reload-1,
+   harvest-1..2, tavern-dice-1..3, map-march-2.
+
+2. artisticdude — RPG Sound Pack & Swishes Sound Pack
+   https://opengameart.org/content/rpg-sound-pack
+   https://opengameart.org/content/swishes-sound-pack
+   Used for: miss-1..2, bow-2, crossbow-1..2, ui-coin-1..2, yrden-2, spell-3,
+   craft-forge-3, craft-alch-1..2, hex-1..2, monster-bite-1..2, monster-claw-1..2,
+   equip-weapon-2, equip-armor-1..2.
+
+3. rubberduck — 80 CC0 RPG SFX, 100 CC0 SFX, 100 CC0 SFX #2,
+   80 CC0 creature SFX, 25 CC0 bang / firework SFX
+   https://opengameart.org/content/80-cc0-rpg-sfx
+   https://opengameart.org/content/100-cc0-sfx
+   https://opengameart.org/content/100-cc0-sfx-2
+   https://opengameart.org/content/80-cc0-creature-sfx
+   https://opengameart.org/content/25-cc0-bang-firework-sfx
+   Used for: block-1..2, aard-1..2, spell-3, bomb-1, death, craft-forge-3,
+   craft-alch-2, craft-rune-1, hex-1..2, ritual-1..2, torch-on, torch-off,
+   parchment-3, monster-bite-1..2, monster-roar-1, tavern-mug-1..2.
+
+4. StarNinjas — 20 Sword Sound Effects (Attacks and Clashes)
+   https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes
+   Used for: swing-1..3, parry-1..3, block-2.
+
+5. Ben Jaszczak & Brian Nelson — Medieval sound effects - Weapon Textures
+   https://opengameart.org/content/medieval-sound-effects-weapon-textures
+   Used for: swing-heavy-1..2, bow-2, crossbow-1..2, reload-1..2, equip-weapon-1.
+
+6. LEGIT Audio — Fire Staff Sound Effects
+   https://opengameart.org/content/fire-staff-sound-effects
+   Used for: igni-1..3, torch-on, torch-off.
+
+7. qubodup (Iwan Gabovitch) — Liquid Bottle Drink Set
+   https://opengameart.org/content/liquid-bottle-drink-set
+   Used for: drink-1..2, oil-1..2, tavern-mug-1..2.
+
+8. Independent.nu — 37 hits/punches
+   https://opengameart.org/content/37-hitspunches
+   Used for: grapple-1..2.
+
+9. VishwaJai — Blacksmith's Hammer
+   https://opengameart.org/content/blacksmiths-hammer
+   Used for: craft-forge-1.
+
+10. themightyglider — Hammer on Anvil
+    https://opengameart.org/content/hammer-on-anvil
+    Used for: craft-forge-2.
+
+11. PagDev — Fireplace Sound loop
+    https://opengameart.org/content/fireplace-sound-loop
+    Used for: camp.
+
+12. PWL — Bell dings/chimes
+    https://opengameart.org/content/bell-dingschimes
+    Used for: craft-rune-1..2.
+
+13. Spring Spring — Magic Words + Healing Sound Effect
+    https://opengameart.org/content/magic-words-healing-sound-effect
+    Used for: quen-2, axii-2, ritual-1.
+
+14. NenadSimic — Muffled Distant Explosion
+    https://opengameart.org/content/muffled-distant-explosion
+    Used for: bomb-2.
+
+15. CaveboyTup — Wolf Monster Sound
+    https://opengameart.org/content/wolf-monster-sound
+    Used for: monster-roar-2.
+
+16. EZduzziteh — Horse Trotting
+    https://opengameart.org/content/horse-trotting
+    Used for: map-march-1.
+
+------------------------------------------------------------------------
+CC-BY 3.0 (Creative Commons Attribution 3.0 Unported)
+https://creativecommons.org/licenses/by/3.0/
+------------------------------------------------------------------------
+
+17. Little Robot Sound Factory — Fantasy Sound Effects Library
+    Author: Little Robot Sound Factory (www.littlerobotsoundfactory.com)
+    Source: https://opengameart.org/content/fantasy-sound-effects-library
+    License: CC-BY 3.0
+    Modifications: Trimmed, faded, loudness-normalized, encoded to Ogg Vorbis.
+    Used for: quen-1, axii-1, yrden-1, spell-2, monster-roar-3.
+
+18. ViRiX (David McKee) — Magic SFX Sample
+    Author: David McKee (ViRiX Dreamcore, soundcloud.com/virix)
+    Source: https://opengameart.org/content/magic-sfx-sample
+    License: CC-BY 3.0
+    Modifications: Trimmed, layered/mixed, loudness-normalized, encoded to Ogg Vorbis.
+    Used for: aard-1, spell-1, craft-rune-2.
+
+19. Ogrebane — Battle Sound Effects
+    Author: Ogrebane
+    Source: https://opengameart.org/content/battle-sound-effects
+    License: CC-BY 3.0
+    Modifications: Trimmed, loudness-normalized, encoded to Ogg Vorbis.
+    Used for: bow-1.

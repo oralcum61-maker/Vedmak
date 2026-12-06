@@ -24,8 +24,89 @@ export const BODY_TYPES = { humanoid: "Гуманоид", monster: "Чудови
 /** Какая часть брони персонажа закрывает часть тела чудовищной таблицы (для НИП с бронёй). */
 export const ARMOR_SLOT_FOR = {
   head: "head", torso: "torso", rightArm: "rightArm", leftArm: "leftArm", rightLeg: "rightLeg", leftLeg: "leftLeg",
-  rightLimb: "rightArm", leftLimb: "leftArm", tail: "torso"
+  rightLimb: "rightArm", leftLimb: "leftArm", tail: "torso", wing: "torso"
 };
+
+/** Включён ли хоумрул «Критические ранения хвоста и крыльев». */
+export function critTailsWingsEnabled() {
+  try { return !!game.settings.get("vedmak", "critTailsWings"); } catch { return false; }
+}
+
+/** Пресеты анатомии чудовищ для таблиц критических ранений 2d6 (хоумрул Tails & Wings). */
+export const ANATOMY_TYPES = {
+  auto:              "Авто (по классу и атакам)",
+  fourNoTail:        "4 конечности, без хвоста (база)",
+  fourWingsNoTail:   "2 крыла + 2 ноги, без хвоста (гарпия, сирена)",
+  fourWithTail:      "4 конечности + хвост (зверь, бес, кикимора)",
+  fourWingsWithTail: "2 крыла + 2 ноги + хвост (виверна, василиск)",
+  sixNoTail:         "2 крыла + 4 конечности, без хвоста",
+  sixWithTail:       "2 крыла + 4 конечности + хвост (дракон, грифон, мантикора)"
+};
+
+/** Таблицы случайных критических зон 2d6 по пресету анатомии (хоумрул Tails & Wings). */
+export const CRIT_ANATOMY_TABLES = {
+  fourNoTail: {
+    12: { zone: "head", major: true }, 11: { zone: "head", major: false },
+    10: { zone: "torso", major: true }, 9: { zone: "torso", major: true },
+    8: { zone: "torso", major: false }, 7: { zone: "torso", major: false }, 6: { zone: "torso", major: false },
+    5: { zone: "arm" }, 4: { zone: "arm" }, 3: { zone: "leg" }, 2: { zone: "leg" }
+  },
+  fourWingsNoTail: {
+    12: { zone: "head", major: true }, 11: { zone: "head", major: false },
+    10: { zone: "torso", major: true }, 9: { zone: "torso", major: true },
+    8: { zone: "torso", major: false }, 7: { zone: "torso", major: false }, 6: { zone: "torso", major: false },
+    5: { zone: "wing" }, 4: { zone: "wing" }, 3: { zone: "leg" }, 2: { zone: "leg" }
+  },
+  fourWithTail: {
+    12: { zone: "head", major: true }, 11: { zone: "head", major: false },
+    10: { zone: "torso", major: true }, 9: { zone: "torso", major: true },
+    8: { zone: "torso", major: false }, 7: { zone: "torso", major: false },
+    6: { zone: "arm" }, 5: { zone: "arm" }, 4: { zone: "leg" }, 3: { zone: "leg" }, 2: { zone: "tail" }
+  },
+  fourWingsWithTail: {
+    12: { zone: "head", major: true }, 11: { zone: "head", major: false },
+    10: { zone: "torso", major: true }, 9: { zone: "torso", major: true },
+    8: { zone: "torso", major: false }, 7: { zone: "torso", major: false },
+    6: { zone: "wing" }, 5: { zone: "wing" }, 4: { zone: "leg" }, 3: { zone: "leg" }, 2: { zone: "tail" }
+  },
+  sixNoTail: {
+    12: { zone: "head", major: true }, 11: { zone: "head", major: false },
+    10: { zone: "torso", major: true }, 9: { zone: "torso", major: true },
+    8: { zone: "torso", major: false }, 7: { zone: "torso", major: false },
+    6: { zone: "wing" }, 5: { zone: "arm" }, 4: { zone: "arm" }, 3: { zone: "leg" }, 2: { zone: "leg" }
+  },
+  sixWithTail: {
+    12: { zone: "head", major: true }, 11: { zone: "head", major: false },
+    10: { zone: "torso", major: true }, 9: { zone: "torso", major: true },
+    8: { zone: "torso", major: false }, 7: { zone: "torso", major: false },
+    6: { zone: "wing" }, 5: { zone: "arm" }, 4: { zone: "leg" }, 3: { zone: "tail" }, 2: { zone: "tail" }
+  }
+};
+
+/** Таблица частей тела для актёра с учётом хоумрула Tails & Wings (прицеливание в хвост и крыло). */
+export function locationsForActor(actor) {
+  if ((actor?.system?.derived?.bodyType ?? "humanoid") !== "monster") return LOCATIONS_HUMANOID;
+  if (!critTailsWingsEnabled()) return LOCATIONS_MONSTER;
+  const anatomy = actor?.system?.effectiveAnatomy ?? "fourNoTail";
+  const hasTail = ["fourWithTail", "fourWingsWithTail", "sixWithTail"].includes(anatomy);
+  const hasWings = ["fourWingsNoTail", "fourWingsWithTail", "sixNoTail", "sixWithTail"].includes(anatomy);
+  if (!hasTail && !hasWings) return LOCATIONS_MONSTER;
+  const base = {
+    head: LOCATIONS_MONSTER.head,
+    torso: LOCATIONS_MONSTER.torso,
+    rightLimb: LOCATIONS_MONSTER.rightLimb,
+    leftLimb: LOCATIONS_MONSTER.leftLimb
+  };
+  if (hasTail && hasWings) {
+    base.tail = { label: "Хвост", roll: [10, 10], penalty: -2, mult: 0.5, crit: "tail" };
+    base.wing = { label: "Крыло", roll: [0, 0], penalty: -2, mult: 0.5, crit: "wing" };
+  } else if (hasTail) {
+    base.tail = { label: "Хвост", roll: [10, 10], penalty: -2, mult: 0.5, crit: "tail" };
+  } else {
+    base.tail = { label: "Крыло", roll: [10, 10], penalty: -2, mult: 0.5, crit: "wing" };
+  }
+  return base;
+}
 
 /** Дистанции стрельбы (стр. 164). `upTo` — доля от дистанции оружия. */
 export const RANGE_BANDS = {
@@ -102,13 +183,24 @@ export const UNARMED_ATTACKS = {
                hit: "Если заблокирована — встречная Сила против Силы, чтобы сбить с ног." },
   disarm:    { label: "Разоружение",      mod: 0,  damage: null, hit: "Выбить оружие на 1d6/2 м или отнять (−3)." },
   grapple:   { label: "Захват",           mod: 0,  damage: null, status: "grappled",
-               hit: "Цель в захвате: не может отойти, −2 к физическим действиям. Освобождение — Уклонение против Борьбы." },
-  pin:       { label: "Обездвиживание",   mod: 0,  damage: null, status: "immobilized", hit: "Только из захвата." },
-  choke:     { label: "Душение",          mod: 0,  damage: null, status: "suffocating", hit: "Только из захвата: цель задыхается." },
-  throw:     { label: "Бросок",           mod: 0,  damage: "punch", nonLethal: false, status: "prone",
-               hit: "Только из захвата: сбит с ног, урон удара рукой, испытание Уст −1.", stunSave: -1 },
+               hit: "Цель в захвате: не может отойти, −2 к физическим действиям. Вырваться — Борьба или Атлетика против Борьбы удерживающего." },
+  pin:       { label: "Повал / Удержание", mod: 0, damage: null, status: "prone", status2: "immobilized",
+               hit: "Только из захвата: встречная Борьба или Атлетика — цель сбита с ног и обездвижена (прижата)." },
+  choke:     { label: "Удушение",         mod: 0,  damage: "1d6", fixedDamage: true, ignoreArmor: true, nonLethal: false, location: "torso", status: "suffocating",
+               hit: "Только из захвата: 1d6 урона мимо брони (шея/туловище) и состояние «Удушье»." },
+  throw:     { label: "Бросок",           mod: 0,  damage: "1d6", fixedDamage: true, ignoreArmor: true, nonLethal: false, location: "torso", status: "prone",
+               removeStatuses: ["grappled", "immobilized"],
+               hit: "Только из захвата: разрывает захват, сбивает с ног, 1d6 дробящего урона мимо брони и испытание Уст.", stunSave: 0 },
   trip:      { label: "Подсечка",         mod: 0,  damage: null, status: "prone", hit: "Цель сбита с ног." }
 };
+
+/** Быстрые приёмы захвата для боевого худа и вкладки «Бой» (RAW стр. 163–164). */
+export const GRAPPLE_MANEUVERS = [
+  { key: "grapple", label: "Захват",            sub: "в захват",          hint: "Захват (Борьба): цель в захвате (−2 к физ., не может отойти)" },
+  { key: "choke",   label: "Удушение",          sub: "1d6 мимо брони",    hint: "Из захвата: 1d6 урона мимо брони (шея/туловище) и «Удушье»" },
+  { key: "pin",     label: "Повал / Удержание", sub: "сбит + обездвижен", hint: "Из захвата: встречная Борьба или Атлетика — сбит с ног и обездвижен" },
+  { key: "throw",   label: "Бросок",            sub: "1d6 + сбит + Уст",  hint: "Из захвата: разрыв захвата, сбит с ног, 1d6 мимо брони + испытание Уст" }
+];
 
 /** Защиты (стр. 164). `skill: "weapon"` — навык оружия, которым защищаются. */
 export const DEFENSE_TYPES = {
@@ -378,16 +470,100 @@ export const CRIT_WOUNDS = {
       stabilized: { text: "Скор, Уклонение/Изворотливость и Атлетика ×¼.", mods: { mult: { "stats.spd": 0.25, "skills.dodge": 0.25, "skills.athletics": 0.25 } } },
       treated:    { text: "Ногу можно заменить протезом.", mods: { mult: { "stats.spd": 0.25, "skills.dodge": 0.25, "skills.athletics": 0.25 } } }
     }
+  },
+  // ---------------- Крылья и хвост (хоумрул Critical Wounds for Tails & Wings) ----------------
+  sprainedWing: {
+    level: "simple", roll: [0, 0], zone: "wing", label: "Вывих крыла",
+    img: "icons/commodities/biological/wing-lizard-brown.webp",
+    states: {
+      fresh:      { text: "−3 к действиям в полёте, −2 к прочим действиям крылом, скорость полёта ×½.", mods: { flight: -3, wingAction: -2, mult: { flightSpd: 0.5 } } },
+      stabilized: { text: "−1 к действиям в полёте и действиям крылом, скорость полёта −2.", mods: { flight: -1, wingAction: -1, flightSpd: -2 } },
+      treated:    { text: "−1 к действиям в полёте, скорость полёта −1.", mods: { flight: -1, flightSpd: -1 } }
+    }
+  },
+  fracturedWing: {
+    level: "complex", roll: [0, 0], zone: "wing", label: "Перелом крыла",
+    img: "icons/commodities/biological/wing-lizard-yellow.webp",
+    states: {
+      fresh:      { text: "−5 к действиям в полёте, −3 к действиям крылом, скорость полёта ×¼.", mods: { flight: -5, wingAction: -3, mult: { flightSpd: 0.25 } } },
+      stabilized: { text: "−2 к действиям в полёте и действиям крылом, скорость полёта ×¼.", mods: { flight: -2, wingAction: -2, mult: { flightSpd: 0.25 } } },
+      treated:    { text: "−1 к действиям в полёте и действиям крылом, скорость полёта ×½.", mods: { flight: -1, wingAction: -1, mult: { flightSpd: 0.5 } } }
+    }
+  },
+  compoundWingFracture: {
+    level: "difficult", roll: [0, 0], zone: "wing", label: "Открытый перелом крыла",
+    img: "icons/commodities/biological/wing-bat-pink.webp",
+    states: {
+      fresh:      { text: "Крылом невозможно пользоваться, нельзя летать. Кровотечение.", mods: { wingDisabled: true, noFlight: true, bleeding: true } },
+      stabilized: { text: "Крылом невозможно пользоваться, нельзя летать.", mods: { wingDisabled: true, noFlight: true } },
+      treated:    { text: "Крылом невозможно пользоваться, нельзя летать до полного исцеления.", mods: { wingDisabled: true, noFlight: true } }
+    }
+  },
+  dismemberedWing: {
+    level: "deadly", roll: [0, 0], zone: "wing", label: "Потеря крыла",
+    img: "icons/creatures/abilities/wing-batlike-red-pink.webp",
+    states: {
+      fresh:      { text: "Крыло потеряно: −2 к Реа и Лвк, нельзя летать. Кровотечение.", mods: { stats: { ref: -2, dex: -2 }, wingDisabled: true, noFlight: true, bleeding: true } },
+      stabilized: { text: "Крыло потеряно: −2 к Реа и Лвк, нельзя летать.", mods: { stats: { ref: -2, dex: -2 }, wingDisabled: true, noFlight: true } },
+      treated:    { text: "Крыло потеряно: −2 к Лвк (протез снимает штраф, но летать нельзя).", mods: { stats: { dex: -2 }, wingDisabled: true, noFlight: true } }
+    }
+  },
+  sprainedTail: {
+    level: "simple", roll: [0, 0], zone: "tail", label: "Вывих хвоста",
+    img: "icons/commodities/biological/tail-scaled-green.webp",
+    states: {
+      fresh:      { text: "−1 к Реа и Лвк, дополнительно −1 к действиям хвостом.", mods: { stats: { ref: -1, dex: -1 }, tailAction: -1 } },
+      stabilized: { text: "−1 к Лвк, дополнительно −1 к действиям хвостом.", mods: { stats: { dex: -1 }, tailAction: -1 } },
+      treated:    { text: "−1 к Лвк.", mods: { stats: { dex: -1 } } }
+    }
+  },
+  fracturedTail: {
+    level: "complex", roll: [0, 0], zone: "tail", label: "Перелом хвоста",
+    img: "icons/commodities/biological/tail-rodent-orange.webp",
+    states: {
+      fresh:      { text: "−1 к Реа и Скор, −2 к Лвк, дополнительно −2 к действиям хвостом.", mods: { stats: { ref: -1, spd: -1, dex: -2 }, tailAction: -2 } },
+      stabilized: { text: "−1 к Реа, Лвк и Скор, дополнительно −2 к действиям хвостом.", mods: { stats: { ref: -1, dex: -1, spd: -1 }, tailAction: -2 } },
+      treated:    { text: "−1 к Реа и Лвк, дополнительно −2 к действиям хвостом.", mods: { stats: { ref: -1, dex: -1 }, tailAction: -2 } }
+    }
+  },
+  compoundTailFracture: {
+    level: "difficult", roll: [0, 0], zone: "tail", label: "Открытый перелом хвоста",
+    img: "icons/commodities/biological/tail-rodent-striped-red.webp",
+    states: {
+      fresh:      { text: "Хвостом невозможно пользоваться: −2 к Реа и Скор, −4 к Лвк. Кровотечение.", mods: { stats: { ref: -2, spd: -2, dex: -4 }, tailDisabled: true, bleeding: true } },
+      stabilized: { text: "Хвостом невозможно пользоваться: −2 к Реа, Лвк и Скор.", mods: { stats: { ref: -2, dex: -2, spd: -2 }, tailDisabled: true } },
+      treated:    { text: "−2 к Реа, Лвк и Скор, дополнительно −2 к действиям хвостом.", mods: { stats: { ref: -2, dex: -2, spd: -2 }, tailAction: -2 } }
+    }
+  },
+  dismemberedTail: {
+    level: "deadly", roll: [0, 0], zone: "tail", label: "Потеря хвоста",
+    img: "icons/creatures/abilities/tail-strike-bone-orange.webp",
+    states: {
+      fresh:      { text: "Хвост потерян: −2 к Реа и Скор, −4 к Лвк. После каждого перемещения или атаки — испытание Лвк, иначе сбит с ног. Кровотечение.", mods: { stats: { ref: -2, spd: -2, dex: -4 }, tailDisabled: true, tailBalanceSave: true, bleeding: true } },
+      stabilized: { text: "Хвост потерян: −2 к Реа и Скор, −4 к Лвк.", mods: { stats: { ref: -2, spd: -2, dex: -4 }, tailDisabled: true } },
+      treated:    { text: "−2 к Реа и Скор, −4 к Лвк (протез хвоста уменьшает штрафы вдвое).", mods: { stats: { ref: -2, spd: -2, dex: -4 }, tailDisabled: true } }
+    }
   }
 };
 
 /** Навыки, которые считаются «магическими» для штрафов ранений. */
 export const MAGIC_SKILLS = ["spellCasting", "ritualCrafting", "hexWeaving"];
 
-/** Найти рану по уровню и результату 2d6 (результат зажимается в 2–12). */
-export function critWoundFor(level, roll) {
+/** Найти рану по уровню и результату 2d6 (результат зажимается в 2–12; с хоумрулом учитывает анатомию чудовища). */
+export function critWoundFor(level, roll, anatomy = "fourNoTail") {
   const r = Math.max(2, Math.min(12, roll));
-  return Object.entries(CRIT_WOUNDS).find(([, w]) => w.level === level && r >= w.roll[0] && r <= w.roll[1])?.[0] ?? null;
+  if (critTailsWingsEnabled() && anatomy && anatomy !== "fourNoTail" && CRIT_ANATOMY_TABLES[anatomy]) {
+    const slot = CRIT_ANATOMY_TABLES[anatomy][r];
+    if (slot) {
+      const matches = Object.entries(CRIT_WOUNDS).filter(([, w]) => w.level === level && w.zone === slot.zone);
+      if (matches.length === 1) return matches[0][0];
+      if (matches.length > 1) {
+        matches.sort((a, b) => a[1].roll[0] - b[1].roll[0]);
+        return (slot.major ? matches.at(-1) : matches[0])[0];
+      }
+    }
+  }
+  return Object.entries(CRIT_WOUNDS).find(([, w]) => w.level === level && w.roll[0] > 0 && r >= w.roll[0] && r <= w.roll[1])?.[0] ?? null;
 }
 
 /** Рана при прицельной атаке: зона части тела и 1d6 (1–4 — меньший эффект, 5–6 — больший; стр. 158). */
@@ -554,5 +730,7 @@ export const LOSS_MOUNT = [
  * нога; левая — зеркально, «наугад» — костью d10. `loc` — запись LOCATIONS_*, пусто — бросок.
  */
 export function locationGlyph(key, loc) {
-  return { kind: loc ? loc.crit : "die", flip: /^left/.test(key ?? ""), state: "worn", bare: true, tip: "" };
+  const raw = loc ? loc.crit : "die";
+  const kind = (raw === "wing" || raw === "tail") ? "leg" : raw;
+  return { kind, flip: /^left/.test(key ?? ""), state: "worn", bare: true, tip: "" };
 }

@@ -1,0 +1,99 @@
+<div class="vedmak-roll-dialog camp-body">
+  <header class="dlg-head">
+    <div class="dlg-ident">
+      <span class="dlg-title">Привал и лагерь отряда</span>
+      <span class="dlg-sub">{{dateLine}} · <i class="{{weatherGlyph}}" aria-hidden="true"></i> {{weatherLabel}}</span>
+      {{#if locationLabel}}<span class="dlg-sub camp-loc"><i class="fa-solid fa-compass" aria-hidden="true"></i> {{locationLabel}}</span>{{/if}}
+    </div>
+    <div class="dlg-base"><span class="cap">СРОК</span><b data-camp-badge>{{initialBadge}}</b></div>
+  </header>
+
+  <div class="dlg-body">
+    <div class="camp-modes" role="radiogroup" aria-label="Вид привала">
+      {{#each modes}}
+      <label class="camp-mode">
+        <input type="radio" name="mode" value="{{key}}" {{#if checked}}checked{{/if}}>
+        <span class="camp-mode-text"><b>{{label}}</b><small>{{hint}}</small></span>
+      </label>
+      {{/each}}
+    </div>
+
+    <div class="dlg-row camp-days-row" data-camp-days-row hidden>
+      <label class="num"><span class="cap">дней</span><input type="number" name="days" value="2" min="1" max="30"></label>
+      <span class="hint grow">Каждый день восстанавливает Отдых ПЗ при уходе и продвигает заживление вылеченных критов.</span>
+    </div>
+
+    {{#if estates.length}}
+    <section class="camp-sec">
+      <div class="camp-sec-h"><span class="cap">Отдых во владении</span><small>бонусы дома и мебели</small></div>
+      <label class="camp-field">
+        <select name="estateUuid">
+          <option value="">— в походе / вне владения —</option>
+          {{#each estates}}<option value="{{uuid}}">{{label}}</option>{{/each}}
+        </select>
+      </label>
+    </section>
+    {{/if}}
+
+    <section class="camp-sec">
+      <div class="camp-sec-h"><span class="cap">Отряд на привале</span><small>отметьте отдыхающих</small></div>
+      <div class="camp-heroes">
+        {{#each heroes}}
+        <label class="camp-hero{{#if hurt}} hurt{{/if}}">
+          <input type="checkbox" name="heroUuid" value="{{uuid}}" {{#if checked}}checked{{/if}}>
+          <img src="{{img}}" alt="{{name}}" width="28" height="28">
+          <span class="camp-hero-name">
+            <b>{{name}}</b>
+            <small>ПЗ {{hp}} · Вын {{sta}} · Отд {{rec}}{{#if tox}} · Токс {{tox}}%{{/if}}{{#if treated}} · крит {{treated}}{{/if}}{{#if rawCrits}} · <em class="bad">нелеч. {{rawCrits}}</em>{{/if}}</small>
+          </span>
+        </label>
+        {{/each}}
+      </div>
+    </section>
+
+    <section class="camp-sec" data-camp-care-box>
+      <div class="camp-sec-h"><span class="cap">Уход и лечение</span><small data-camp-care-dc>СЛ 14</small></div>
+      <div class="camp-grid2">
+        <label class="camp-field">
+          <span class="cap">Уход за ранеными</span>
+          <select name="careMode">
+            <option value="roll" selected>Бросить Первую помощь</option>
+            <option value="auto">Уход обеспечен (без броска)</option>
+            <option value="none">Без ухода (ПЗ не восст.)</option>
+          </select>
+        </label>
+        <label class="camp-field" data-camp-healer-row>
+          <span class="cap">Кто лечит</span>
+          <select name="healerUuid">
+            {{#each healers}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+        </label>
+      </div>
+      <div class="camp-checks">
+        <label class="plate"><input type="checkbox" name="touch">
+          <span class="plate-text">Лечащее прикосновение</span><b class="plate-value">+3 ПЗ/дн</b></label>
+        <label class="plate" data-camp-exertion-box><input type="checkbox" name="exertion">
+          <span class="plate-text">Нагрузка (переход, работа)</span><b class="plate-value">½ Отд</b></label>
+        <label class="plate"><input type="checkbox" name="clearToxicity" checked>
+          <span class="plate-text">Снять токсичность и истёкшие эликсиры</span><b class="plate-value">Токс → 0</b></label>
+      </div>
+    </section>
+
+    <div class="camp-grid2">
+      <label class="camp-field" data-camp-watch-box>
+        <span class="cap">Ночной дозор (Внимание)</span>
+        <select name="watchUuid">
+          {{#each guards}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+        </select>
+      </label>
+      {{#if isGM}}
+      <div class="camp-time-opts">
+        <label class="plate"><input type="checkbox" name="advanceTime" checked>
+          <span class="plate-text">Сдвинуть календарь и карту</span></label>
+        <label class="plate" data-camp-dawn-box><input type="checkbox" name="toDawn">
+          <span class="plate-text">Спать ровно до рассвета</span></label>
+      </div>
+      {{/if}}
+    </div>
+  </div>
+</div>

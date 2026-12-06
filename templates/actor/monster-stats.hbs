@@ -46,10 +46,13 @@
 
   <div class="vd-panel defenses-panel">
     <h3>Защиты чудовища</h3>
-    <div class="vm-def-grid">
+    <div class="vm-def-grid{{#if critTailsWings}} has-anatomy{{/if}}">
       <label>Таблица частей тела <select name="system.bodyType">{{selectOptions bodyTypes selected=system.bodyType}}</select></label>
       <label>Размер <select name="system.size">{{selectOptions sizes selected=system.size}}</select></label>
       <label>Уязвим к металлу <select name="system.materialWeakness">{{selectOptions weaknesses selected=system.materialWeakness}}</select></label>
+      {{#if critTailsWings}}
+      <label>Анатомия (криты 2d6) <select name="system.anatomy" data-tooltip="Авто сейчас: {{effectiveAnatomyLabel}}">{{selectOptions anatomyTypes selected=system.anatomy}}</select></label>
+      {{/if}}
     </div>
     <div class="vm-def-flags">
       <span class="vm-weak-now">Металл: <b class="value-box">{{weaknessNow}}</b></span>

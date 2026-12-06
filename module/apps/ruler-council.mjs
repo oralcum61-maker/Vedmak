@@ -11,6 +11,8 @@ import { SETTLEMENT_EVENTS } from "../config/settlement-events.mjs";
 import { once, compareRu, esc, signed, fmtNum as fmt } from "../util.mjs";
 import { animateRealm } from "../fx/realm-fx.mjs";
 import { realmPrompt } from "./realm-dialog.mjs";
+import { ccEnabled } from "../config/campaign-chronicles.mjs";
+import { ROMAN_RANK } from "../config/estate.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const SYS = "vedmak";
@@ -85,7 +87,21 @@ export class RulerCouncil extends HandlebarsApplicationMixin(ApplicationV2) {
     const towns = councilTowns().map(a => this.#town(a, cur));
     const ids = new Set(councilIds());
     const outside = game.actors.filter(a => a.type === "settlement" && !ids.has(a.uuid)).length;
-    return { towns, gm: game.user.isGM, empty: !towns.length, outside };
+    const estates = ccEnabled("propertyHoldings")
+      ? game.actors.filter(a => a.type === "estate" && a.visible).map(e => {
+          const d = e.system?.derived ?? {};
+          return {
+            uuid: e.uuid, name: e.name, img: e.img,
+            tierLabel: d.tierCfg?.label ?? "",
+            rank: ROMAN_RANK[d.rank ?? 1],
+            sr: d.sr ?? 0,
+            renown: d.renownTotal ?? 0,
+            upkeep: d.monthlyUpkeep ?? 0,
+            inDecay: !!d.inDecay
+          };
+        })
+      : [];
+    return { towns, estates, gm: game.user.isGM, empty: !towns.length, outside };
   }
 
   #town(a, cur) {
@@ -210,7 +226,7 @@ export function registerCouncilUi() {
   Hooks.on("deleteActor", doc => {
     if (doc.type === "settlement" && game.user.isGM && game.users.activeGM?.isSelf && councilIds().includes(doc.uuid)) setCouncil(councilIds().filter(x => x !== doc.uuid));
   });
-  for (const hook of ["updateActor", "createActor", "deleteActor"]) Hooks.on(hook, doc => { if (["settlement", "building", "unit"].includes(doc.type)) again(); });
+  for (const hook of ["updateActor", "createActor", "deleteActor"]) Hooks.on(hook, doc => { if (["settlement", "building", "unit", "estate"].includes(doc.type)) again(); });
 }
 
 /**

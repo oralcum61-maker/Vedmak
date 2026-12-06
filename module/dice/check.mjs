@@ -79,7 +79,12 @@ export async function performCheck(cfg) {
   }
 
   if (toChat) {
-    const content = await renderTemplate("systems/vedmak/templates/chat/check.hbs", result);
+    const content = await renderTemplate("systems/vedmak/templates/chat/check.hbs", {
+      ...result,
+      buttons: cfg.buttons ?? [],
+      actorUuid: actor?.uuid ?? "",
+      tokenUuid: actor?.token?.uuid ?? ""
+    });
     await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ actor }),
       content,

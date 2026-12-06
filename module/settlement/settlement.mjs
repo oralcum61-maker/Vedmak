@@ -7,7 +7,8 @@
 import { BUILDINGS, WEALTH_RATE, BUY_MARKUP, resourceIcon, buildingItemData, priceOf, orderTypes, orderCost, ORDER_TYPES } from "../config/settlement.mjs";
 import { simulateWeek, canAfford, costLabel, buildingState, levelDef, activeLevel, upgradeNodes, WEALTH, FOOD } from "./rules.mjs";
 import { worldCurrency } from "../config/money.mjs";
-import { postCard, asGM, registerGMHandler, userOwnsAny } from "../combat/common.mjs";
+import { asGM, registerGMHandler, userOwnsAny } from "../core/sockets.mjs";
+import { postCard } from "../core/cards.mjs";
 import { unitsWeek, clearBesieging, settlementUnits } from "../army/army.mjs";
 import { autoResolve, rollMonthEvent, postPending, SETTLEMENT_EVENTS } from "./events.mjs";
 import { playSound } from "../fx/sounds.mjs";

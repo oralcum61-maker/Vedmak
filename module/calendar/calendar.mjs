@@ -154,6 +154,7 @@ export function holidaysOfYear(year) {
 }
 
 export async function saveHoliday(h) {
+  if (!game.user.isGM) return null;
   const list = [...customHolidays()];
   const i = list.findIndex(x => x.id === h.id);
   const clean = { id: h.id || foundry.utils.randomID(), name: String(h.name ?? "").trim() || "Праздник",
@@ -166,11 +167,13 @@ export async function saveHoliday(h) {
 }
 
 export async function deleteHoliday(id) {
+  if (!game.user.isGM) return;
   await game.settings.set(SYSTEM_ID, "calendarHolidays", customHolidays().filter(h => h.id !== id));
 }
 
 /** Скрыть или вернуть праздник колеса года. */
 export async function toggleFestival(id) {
+  if (!game.user.isGM) return;
   const hidden = new Set(setting("calendarHiddenFestivals", []) ?? []);
   if (hidden.has(id)) hidden.delete(id); else hidden.add(id);
   await game.settings.set(SYSTEM_ID, "calendarHiddenFestivals", [...hidden]);

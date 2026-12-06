@@ -2,13 +2,17 @@
 // Уст/смерть: успех — если d10 МЕНЬШЕ порога.
 
 import { SKILLS } from "../config/skills.mjs";
+import { CRIT_LEVELS, HEALING_DAYS } from "../config/combat.mjs";
 import { dialogCheck } from "../dice/check.mjs";
 import { bindDialog, luckDots, luckNote } from "../dice/dialog-ui.mjs";
-import { renderTemplate } from "../util.mjs";
-import { defaultMessageMode, resolveActor, markDead } from "./common.mjs";
+import { renderTemplate, partyActors, esc } from "../util.mjs";
+import { defaultMessageMode, resolveActor, markDead, asGM, registerGMHandler, userOwnsAny } from "./common.mjs";
 import { isImmortalPC, immortalFloor } from "./immortality.mjs";
 import { statusRollMods, fearEffect } from "./statuses.mjs";
+import { antivenomMatches, cleanPoisonMeta } from "../crafting/alchemy-triggers.mjs";
 import { stubbornOffer } from "../character/stubborn.mjs";
+import { ctOpt } from "../config/combat-techniques.mjs";
+import { hasTechnique } from "./combat-techniques.mjs";
 
 // markDead переехала в common.mjs (разрыв цикла с immortality.mjs); прежний адрес сохранён для сценариев и макросов
 export { markDead };
@@ -70,7 +74,7 @@ export async function rollStunSave(actor, { mod = 0, reason = "", applyStatus = 
  * @param {number} [opts.luck=0]
  * @param {string} [opts.reason]
  */
-export async function rollDeathSave(actor, { luck = 0, reason = "" } = {}) {
+export async function rollDeathSave(actor, { luck = 0, reason = "", trackPenalty = true } = {}) {
   if (!actor) return null;
   // Бессмертие высшего вампира: до −максимума ПЗ не умирает (PLAN 4.219)
   if (isImmortalPC(actor) && actor.system.hp.value >= immortalFloor(actor)) {
@@ -81,23 +85,43 @@ export async function rollDeathSave(actor, { luck = 0, reason = "" } = {}) {
   const roll = await new Roll("1d10").evaluate();
   const penalty = sys.deathSaves?.penalty ?? 0;
   luck = Math.max(0, Math.min(luck, sys.luck?.value ?? 0));
-  const threshold = sys.derived.stun - penalty + luck;
+  const phoenixBonus = actor.effects.some(e => e.active && e.flags?.vedmak?.phoenixDeathBonus) ? 10 : 0;
+  const threshold = sys.derived.stun - penalty + luck + phoenixBonus;
   // Адреналиновый эликсир: испытание удаётся само, штраф всё равно растёт
   const adrenaline = actor.effects.find(e => e.active && e.flags?.vedmak?.autoDeathSave);
   const success = roll.total < threshold || !!adrenaline;
   if (adrenaline) reason = [reason, `${adrenaline.name}: удаётся само`].filter(Boolean).join(" · ");
   const parts = [{ label: "Устойчивость", value: sys.derived.stun }];
+  if (phoenixBonus) parts.push({ label: "Отвар из феникса", value: phoenixBonus });
   if (penalty) parts.push({ label: "Накопленный штраф", value: -penalty });
   if (luck) parts.push({ label: "Удача", value: luck });
 
-  const update = { "system.deathSaves.penalty": penalty + 1 };
+  const update = {};
+  if (trackPenalty) update["system.deathSaves.penalty"] = penalty + 1;
   if (luck) update["system.luck.value"] = sys.luck.value - luck;
-  await actor.update(update);
+  if (Object.keys(update).length) await actor.update(update);
   if (!success) await markDead(actor);
 
   return saveCard(actor, {
     kind: "death", title: "Испытание против смерти", reason, parts, threshold, die: roll.total, success,
     rolls: [roll], outcome: success ? "Жив — пока" : "Смерть"
+  });
+}
+
+/**
+ * Испытание Ловкости при свежей «Потере хвоста» (1d10 ≤ Лвк; провал → сбит с ног).
+ */
+export async function rollTailBalanceSave(actor, { reason = "Потеря хвоста: равновесие" } = {}) {
+  if (!actor) return null;
+  const roll = await new Roll("1d10").evaluate();
+  const threshold = Number(actor.system.stats?.dex?.effective ?? actor.system.stats?.dex?.total ?? 0);
+  const success = roll.total <= threshold;
+  if (!success) await actor.toggleStatusEffect("prone", { active: true });
+  return saveCard(actor, {
+    kind: "tailBalance", title: "Испытание Лвк (потеря хвоста)", reason,
+    parts: [{ label: "Ловкость (1d10 ≤ Лвк)", value: threshold }],
+    threshold, die: roll.total, success, rolls: [roll],
+    outcome: success ? "Удержал равновесие" : "Падает (сбит с ног)"
   });
 }
 
@@ -168,6 +192,311 @@ export async function rollFearSave(actor, { dc = null, reason = "", skipDialog =
   if (res?.success && actor.statuses?.has("frightened")) {
     await actor.toggleStatusEffect("frightened", { active: false });
     ui.notifications.info(`${actor.name} преодолевает страх.`);
+  }
+  return res;
+}
+
+/** Снять состояния захвата («В захвате» и «Обездвижен») с актора. */
+export async function clearGrappleStatuses(actor) {
+  if (!actor) return false;
+  const removed = [];
+  for (const st of ["grappled", "immobilized"]) {
+    if (actor.statuses?.has(st)) {
+      await actor.toggleStatusEffect(st, { active: false });
+      removed.push(CONFIG.statusEffects.find(e => e.id === st)?.name ?? st);
+    }
+  }
+  if (removed.length) ui.notifications?.info?.(`${actor.name} вырывается из захвата (снято: ${removed.join(", ")}).`);
+  return removed.length > 0;
+}
+
+/**
+ * Вырваться из захвата (RAW стр. 163–164): Борьба или Атлетика (что выше) против Борьбы удерживающего.
+ * Если в окне введена СЛ и бросок успешен — «В захвате» и «Обездвижен» снимаются автоматически;
+ * если СЛ пуста (встречный бросок) — на карточке появляется кнопка «Освободиться (снять захват)».
+ */
+export async function escapeGrapple(actor, { skipDialog = false, dc = null } = {}) {
+  if (!actor) return null;
+  const brawlBase = actor.system.skills?.brawling?.base ?? 0;
+  const athBase = actor.system.skills?.athletics?.base ?? 0;
+  const skillKey = athBase > brawlBase ? "athletics" : "brawling";
+  const hasGrapple = !!(actor.statuses?.has("grappled") || actor.statuses?.has("immobilized"));
+  const res = await actor.rollSkill(skillKey, {
+    dc,
+    editDc: true,
+    skipDialog,
+    subtitle: "Вырваться из захвата (против Борьбы удерживающего)",
+    intro: '<p class="hint">Введите итог Борьбы удерживающего в поле СЛ, чтобы автоматически снять «В захвате» и «Обездвижен», или оставьте поле пустым для встречного сравнения.</p>',
+    buttons: hasGrapple ? [{ action: "clearGrapple", label: "Освободиться (снять захват)" }] : []
+  });
+  if (!res) return null;
+  if (res.dc !== null && res.success) {
+    await clearGrappleStatuses(actor);
+    if (hasTechnique(actor, "combatWrestling")) {
+      ui.notifications?.info?.(`${actor.name} (Боевая борьба): вырвавшись из захвата, наносит противнику урон удара рукой (${actor.system.derived?.punch ?? "1d6"}) по случайной части тела!`);
+    }
+  }
+  return res;
+}
+
+/**
+ * Попытка снять боевое состояние по правилам корника (стр. 161):
+ *  - burning: действие потушить огонь (сразу снимает статус);
+ *  - bleeding: Первая помощь СЛ 15;
+ *  - poisoned: Стойкость СЛ 15;
+ *  - frozen: Сила СЛ 16;
+ *  - grappled: вырваться (Борьба или Атлетика);
+ *  - disoriented: испытание Уст (полный ход);
+ *  - nauseated: d10 < Тел (каждые 3 раунда, провал — раунд рвоты).
+ */
+export async function clearStatusCheck(actor, statusId, { skipDialog = false } = {}) {
+  if (!actor || !statusId) return null;
+  if (statusId === "grappled") return escapeGrapple(actor, { skipDialog });
+  if (!actor.statuses?.has(statusId)) {
+    ui.notifications?.info?.(`${actor.name}: состояние уже снято.`);
+    return null;
+  }
+  if (statusId === "burning") {
+    await actor.toggleStatusEffect("burning", { active: false });
+    return saveCard(actor, {
+      kind: "status", title: "Потушить огонь", reason: "Действие в ход",
+      immune: true, success: true, outcome: "Пламя сбито — горение снято"
+    });
+  }
+  if (statusId === "disoriented") {
+    const card = await rollStunSave(actor, {
+      reason: "Выход из дезориентации (полный ход)",
+      applyStatus: false,
+      outcomes: { ok: "Приходит в себя — дезориентация снята", fail: "Всё ещё дезориентирован" }
+    });
+    if (card?.flags?.vedmak?.save?.success && actor.statuses.has("disoriented")) {
+      await actor.toggleStatusEffect("disoriented", { active: false });
+    }
+    return card;
+  }
+  if (statusId === "nauseated") {
+    const roll = await new Roll("1d10").evaluate();
+    const body = actor.system.stats?.body?.total ?? 5;
+    const success = roll.total < body;
+    return saveCard(actor, {
+      kind: "nausea", title: "Тошнота", reason: "Каждые 3 раунда: d10 меньше Тел",
+      parts: [{ label: "Телосложение", value: body }], threshold: body, die: roll.total,
+      success, rolls: [roll],
+      outcome: success ? "Сдержал тошноту — действует как обычно" : "Приступ рвоты — теряет этот раунд"
+    });
+  }
+  const MAP = {
+    bleeding: { skill: "firstAid",  dc: 15, subtitle: "Остановить кровотечение (действие)", done: "Кровотечение остановлено" },
+    poisoned: { skill: "endurance", dc: 15, subtitle: "Преодолеть отравление (действие)",   done: "Яд побеждён — отравление снято" },
+    frozen:   { skill: "physique",  dc: 16, subtitle: "Сломать лёд (действие)",             done: "Лёд разбит — замораживание снято" }
+  };
+  const cfg = MAP[statusId];
+  if (!cfg) return null;
+  let skillKey = cfg.skill;
+  let dc = cfg.dc;
+  let subtitle = cfg.subtitle;
+  const extraParts = [];
+
+  // «Поцелуй» (Расширенная алхимия): некритическое кровотечение — Стойкость СЛ 10 вместо Первой помощи СЛ 15
+  if (statusId === "bleeding") {
+    const kiss = actor.effects.find(e => e.active && e.flags?.vedmak?.kissBleedDc);
+    if (kiss) {
+      skillKey = "endurance";
+      dc = Number(kiss.flags.vedmak.kissBleedDc) || 10;
+      subtitle = `${kiss.name}: остановить кровотечение (Стойкость СЛ ${dc})`;
+    }
+  }
+  // Зангвебарский яд / «Чёрная кровь» (СЛ 20) и специфическое противоядие (+5 к Стойкости именно против этого яда)
+  if (statusId === "poisoned") {
+    const meta = actor.effects.find(e => e.active && e.flags?.vedmak?.poisonMeta)?.flags?.vedmak?.poisonMeta ?? null;
+    if (meta?.dc) {
+      dc = Math.max(dc, Number(meta.dc) || dc);
+      subtitle = `${meta.name || "Яд"}: Стойкость СЛ ${dc}`;
+    }
+    const poisonEffs = actor.effects.filter(e => e.active && e.statuses?.has("poisoned"));
+    const toxicOnly = poisonEffs.length > 0 && poisonEffs.every(e => e.flags?.vedmak?.toxicPoison);
+    const av = actor.effects.find(e => {
+      const sup = e.active && e.flags?.vedmak?.poisonSuppressed;
+      return sup?.enduranceBonus && antivenomMatches(sup, meta, { toxicOnly, allowGeneral: false });
+    });
+    if (av) {
+      extraParts.push({ label: `${av.name} (противоядие)`, value: Number(av.flags.vedmak.poisonSuppressed.enduranceBonus) || 5 });
+    }
+  }
+
+  const res = await actor.rollSkill(skillKey, { dc, subtitle, extraParts, skipDialog });
+  if (res?.success && actor.statuses.has(statusId)) {
+    await actor.toggleStatusEffect(statusId, { active: false });
+    // Снять мета-эффект яда (Кринфридское −2, Бурое ×2 кровотечение, Зангвебарский / Чёрная кровь СЛ 20)
+    if (statusId === "poisoned") await cleanPoisonMeta(actor);
+    ui.notifications?.info?.(`${actor.name}: ${cfg.done}.`);
+  }
+  return res;
+}
+
+/* --------------------- Стабилизация и лечение критических ранений --------------------- */
+
+registerGMHandler("updateCritWound", async ({ actorUuid, itemId, state, healingDays }, userId) => {
+  const patient = resolveActor(actorUuid);
+  const wound = patient?.items?.get(itemId);
+  if (!wound || wound.type !== "critWound") return;
+  const user = game.users.get(userId);
+  if (!user) return;
+  // Разрешаем ведущему, владельцу раненого или игроку-целителю в той же партии
+  const allowed = user.isGM || userOwnsAny(userId, patient)
+    || game.actors.some(a => a.type === "character" && a.testUserPermission(user, "OWNER"));
+  if (!allowed) return;
+  const patch = { "system.state": state };
+  if (Number.isFinite(healingDays)) patch["system.healingDays"] = healingDays;
+  await wound.update(patch);
+});
+
+/** Есть ли у персонажа определяющий навык Медика «Лечащее прикосновение». */
+function hasHealingHands(actor) {
+  return /лечащ\w*\s+прикосновен/i.test(actor?.system?.profession?.system?.definingSkill?.name ?? "");
+}
+
+/**
+ * Стабилизировать или вылечить критическое ранение в один клик (стр. 158, 173–174).
+ * Автоматически подбирает лучшего лекаря отряда, учитывает СЛ по тяжести и бонусы алхимии,
+ * при успехе переводит рану в `stabilized` / `treated` и считает дни заживления.
+ */
+export async function treatCritWound(patient, woundItem, mode = "stabilize", { healer = null, skipDialog = false } = {}) {
+  if (!patient || !woundItem || woundItem.type !== "critWound") return null;
+  const levelKey = woundItem.system.level || "simple";
+  const lvl = CRIT_LEVELS[levelKey];
+  if (!lvl) return null;
+  const isTreat = mode === "treat";
+  if (!isTreat && woundItem.system.state !== "fresh") {
+    ui.notifications?.info?.(`«${woundItem.name}» уже стабилизировано или вылечено.`);
+    return null;
+  }
+  if (isTreat && woundItem.system.state === "treated") {
+    ui.notifications?.info?.(`«${woundItem.name}» уже вылечено.`);
+    return null;
+  }
+
+  // Кандидаты-лекари: доступные текущему пользователю герои (у ГМ — вся партия + сам пациент)
+  const rawPool = healer
+    ? [healer]
+    : game.user.isGM
+      ? [...new Set([patient, ...partyActors()].filter(a => a?.type === "character" || a === patient))]
+      : [...new Set([
+          ...(game.user.character ? [game.user.character] : []),
+          ...game.actors.filter(a => a.type === "character" && a.isOwner),
+          ...(patient.isOwner ? [patient] : [])
+        ])];
+  if (!rawPool.length) {
+    ui.notifications?.warn?.("Нет доступного персонажа для оказания помощи.");
+    return null;
+  }
+
+  const scoreHealer = a => {
+    const hh = hasHealingHands(a) ? (a.system.profession.system.definingSkill.value + (a.system.stats?.cra?.effective ?? 0)) : 0;
+    const fa = a.system.skills?.firstAid?.base ?? 0;
+    const sp = a.system.skills?.spellCasting?.base ?? 0;
+    return isTreat ? Math.max(hh + 50, sp, fa) : Math.max(hh + 10, fa);
+  };
+  const candidates = [...rawPool].sort((a, b) => scoreHealer(b) - scoreHealer(a));
+
+  // Снижение СЛ стабилизации от алхимии (например, адреналиновый эликсир −5) + усложнённые колющие криты (+2 СЛ)
+  const stabBonus = !isTreat && patient.effects.some(e => e.active && e.flags?.vedmak?.autoDeathSave) ? -5 : 0;
+  const complexDc = ctOpt("complexCrits") ? (Number(woundItem.flags?.vedmak?.ctComplexCrit?.dcBonus) || 0) : 0;
+  let pickedHealer = candidates[0];
+  let method = isTreat ? (hasHealingHands(pickedHealer) ? "healingHands" : ((pickedHealer.system.skills?.spellCasting?.base ?? 0) > (pickedHealer.system.skills?.firstAid?.base ?? 0) ? "magic" : "firstAid")) : "firstAid";
+  let extraDc = 0;
+
+  if (!skipDialog) {
+    const healerOpts = candidates.map(a => {
+      const hh = hasHealingHands(a) ? ` · Леч. прик. ${(a.system.profession.system.definingSkill.value ?? 0) + (a.system.stats?.cra?.effective ?? 0)}` : "";
+      const fa = a.system.skills?.firstAid?.base ?? 0;
+      return `<option value="${esc(a.uuid)}"${a === pickedHealer ? " selected" : ""}>${esc(a.name)} (Перв. помощь ${fa}${hh})</option>`;
+    }).join("");
+    const methodBlock = isTreat
+      ? `<div class="form-group"><label>Способ лечения</label><select name="method">
+          <option value="healingHands"${method === "healingHands" ? " selected" : ""}>Лечащее прикосновение (СЛ ${lvl.treatDC + complexDc}, ${lvl.treatRounds} р.)</option>
+          <option value="magic"${method === "magic" ? " selected" : ""}>Магическое лечение (СЛ ${lvl.magicDC + complexDc}, ${lvl.magicCount} закл.)</option>
+          <option value="firstAid"${method === "firstAid" ? " selected" : ""}>Первая помощь (СЛ ${lvl.treatDC + complexDc}, по решению ведущего)</option>
+        </select></div>`
+      : "";
+    const dcBase = isTreat ? lvl.treatDC + complexDc : Math.max(5, lvl.stabilizeDC + stabBonus + complexDc);
+    const chosen = await foundry.applications.api.DialogV2.wait({
+      window: { title: `${isTreat ? "Лечение" : "Стабилизация"}: ${woundItem.name}`, icon: "fa-solid fa-kit-medical" },
+      classes: ["vedmak", "vedmak-dialog", "check-dialog"],
+      position: { width: 460 },
+      content: `<div class="vedmak-roll-dialog">
+        <header class="dlg-head">
+          <div class="dlg-ident">
+            <span class="dlg-title">${isTreat ? "Лечение критического ранения" : "Стабилизация критического ранения"}</span>
+            <span class="dlg-sub">${esc(patient.name)} · ${esc(woundItem.name)} (${esc(lvl.label)})</span>
+          </div>
+          <div class="dlg-base"><span class="cap">СЛ</span><b>${dcBase}</b></div>
+        </header>
+        <div class="dlg-body">
+          <div class="form-group"><label>Кто оказывает помощь</label><select name="healerUuid">${healerOpts}</select></div>
+          ${methodBlock}
+          <div class="form-group"><label>Поправка к СЛ (например, +3 от гавенкарского болта)</label><input type="number" name="extraDc" value="0" step="1"></div>
+          ${stabBonus ? `<p class="hint">Эликсир снижает СЛ стабилизации на ${Math.abs(stabBonus)}.</p>` : ""}
+          ${complexDc ? `<p class="hint">Колющее критическое ранение (хоумрул): СЛ стабилизации и лечения +${complexDc}.</p>` : ""}
+        </div>
+      </div>`,
+      buttons: [
+        {
+          action: "roll", label: isTreat ? "Лечить" : "Стабилизировать", default: true,
+          callback: (e, btn) => {
+            const f = btn.form.elements;
+            return {
+              healerUuid: f.healerUuid.value,
+              method: f.method?.value ?? "firstAid",
+              extraDc: Number(f.extraDc?.value) || 0
+            };
+          }
+        },
+        { action: "cancel", label: "Отмена" }
+      ],
+      rejectClose: false
+    });
+    if (!chosen || chosen === "cancel") return null;
+    pickedHealer = resolveActor(chosen.healerUuid) ?? pickedHealer;
+    method = chosen.method;
+    extraDc = chosen.extraDc;
+  }
+
+  const baseDc = isTreat
+    ? (method === "magic" ? lvl.magicDC : lvl.treatDC) + complexDc
+    : Math.max(5, lvl.stabilizeDC + stabBonus + complexDc);
+  const dc = Math.max(5, baseDc + extraDc);
+  const subtitle = `${isTreat ? "Лечение" : "Стабилизация"}: ${woundItem.name} (${patient.name})`;
+
+  let res = null;
+  if (method === "healingHands" && hasHealingHands(pickedHealer)) {
+    res = await pickedHealer.rollDefining({ dc, subtitle, skipDialog });
+  } else if (method === "magic") {
+    res = await pickedHealer.rollSkill("spellCasting", { dc, subtitle, skipDialog });
+  } else {
+    res = await pickedHealer.rollSkill("firstAid", { dc, subtitle, skipDialog });
+  }
+  if (!res) return null;
+
+  if (res.success) {
+    const nextState = isTreat ? "treated" : "stabilized";
+    let healingDays;
+    if (isTreat) {
+      const body = Math.max(3, Math.min(13, patient.system.stats?.body?.raw ?? 5));
+      const idx = ["simple", "complex", "difficult"].indexOf(levelKey);
+      healingDays = idx >= 0 ? HEALING_DAYS[body][idx] : 0;
+    }
+    if (patient.isOwner) {
+      const patch = { "system.state": nextState };
+      if (healingDays !== undefined) patch["system.healingDays"] = healingDays;
+      await woundItem.update(patch);
+    } else {
+      await asGM("updateCritWound", { actorUuid: patient.uuid, itemId: woundItem.id, state: nextState, healingDays });
+    }
+    const msg = isTreat
+      ? `Ранение «${woundItem.name}» у ${patient.name} вылечено${healingDays ? ` (штрафы пройдут через ${healingDays} дн.)` : ""}.`
+      : `Ранение «${woundItem.name}» у ${patient.name} стабилизировано.`;
+    ui.notifications?.info?.(msg);
   }
   return res;
 }

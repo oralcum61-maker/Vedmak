@@ -1,7 +1,8 @@
 // Библиотека ресурсов (PLAN 4.201): ресурсы с ценой и значком, «+» и перетаскивание на лист поселения, свой ресурс ведущего.
-const RC = await import("/systems/vedmak/module/config/resources.mjs");
-const SC = await import("/systems/vedmak/module/config/settlement.mjs");
-const { ResourceLibrary, RESOURCE_DRAG } = await import("/systems/vedmak/module/apps/resource-library.mjs");
+const RC = game.vedmak.resourcesConfig;
+const SC = game.vedmak.settlement.config;
+const ResourceLibrary = game.vedmak.resources;
+const { RESOURCE_DRAG } = RC;
 
 stepName("библиотека");
 const lib = RC.RESOURCE_LIBRARY;

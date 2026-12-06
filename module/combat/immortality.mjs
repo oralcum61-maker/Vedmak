@@ -17,6 +17,7 @@
 import { VAMPIRE_RACE } from "../character/lifepath.mjs";
 import { monsterTraits } from "./monster-traits.mjs";
 import { registerChatAction } from "./chat-actions.mjs";
+import { getCombatHook } from "./combat-hooks.mjs";
 import { markDead } from "./common.mjs";
 import { esc } from "../util.mjs";
 
@@ -225,8 +226,8 @@ async function comeBack(actor, fallen) {
   await actor.update(update);
   const lines = [`${actor.name} поднимается. Цена возвращения: +2 пункта Шкалы Зверя (${update["system.beast.value"]}/10).`];
   if (inStartedCombat(actor)) {
-    const { sceneDebuff } = await import("../character/true-form.mjs");
-    await sceneDebuff(actor, "Возвращение из небытия");
+    const sceneDebuff = getCombatHook("sceneDebuff");
+    if (sceneDebuff) await sceneDebuff(actor, "Возвращение из небытия");
     lines.push("Вернулся в бою: −3 ко всем действиям до конца сцены.");
   }
   if (byTime) lines.push("Восстанавливался временем: ОК — 0.");

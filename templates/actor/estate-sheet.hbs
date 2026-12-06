@@ -1,0 +1,228 @@
+<section class="vd-est">
+  <header class="vd-est-head">
+    <img class="vd-est-img" src="{{actor.img}}" alt="" {{#if editable}}data-action="editImage" data-edit="img"{{/if}}>
+    <div class="vd-est-ident">
+      {{#if editable}}
+      <input class="vd-est-name" type="text" name="name" value="{{actor.name}}" placeholder="Название владения">
+      {{else}}
+      <h1 class="vd-est-name">{{actor.name}}</h1>
+      {{/if}}
+      <div class="vd-est-cfg">
+        {{#if editable}}
+        <select name="system.tier">{{#each tiers}}<option value="{{key}}" {{#if selected}}selected{{/if}}>Ранг {{roman}} · {{label}} ({{slots}} яч.)</option>{{/each}}</select>
+        <select name="system.region">{{#each regions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+        <label class="vd-cb-chk"><input type="checkbox" name="system.isRural" {{checked system.isRural}}> Сельская усадьба</label>
+        {{else}}
+        <span>Ранг {{rankRoman}} · {{d.tierCfg.label}} · {{d.regionCfg.label}}</span>
+        {{/if}}
+      </div>
+      <div class="vd-est-pills">
+        <span class="vd-est-pill">РБ <b>{{d.sr}}</b></span>
+        <span class="vd-est-pill">Ячейки <b>{{d.slotsUsed}}/{{d.slotsMax}}</b></span>
+        <span class="vd-est-pill">Ловушки <b>{{d.trapsUsed}}/{{d.trapsMax}}</b></span>
+        <span class="vd-est-pill is-gold" data-tooltip="{{d.renownLevel.perk}}">ОИ <b>{{d.renownTotal}}</b> ({{d.renownLevel.label}})</span>
+        <span class="vd-est-pill{{#if d.inDecay}} is-bad{{/if}}">Содержание <b>{{d.monthlyUpkeep}} кр./мес.</b>{{#if d.inDecay}} · УПАДОК (−2){{/if}}</span>
+      </div>
+    </div>
+    {{#if siegeOn}}
+    <div class="vd-est-hacts">
+      <button type="button" class="go-btn blood" data-action="startSiege" data-tooltip="Запустить режим «Осада владения» с автоматической загрузкой РБ, стен, рва, гарнизона и ловушек"><i class="fa-solid fa-chess-rook"></i> Начать осаду</button>
+    </div>
+    {{/if}}
+  </header>
+
+  <nav class="vd-est-tabs">
+    <button type="button" class="vd-cb-tab{{#if isOverview}} active{{/if}}" data-action="switchTab" data-tab="overview"><i class="fa-solid fa-hammer"></i> Пристройки и оборона</button>
+    <button type="button" class="vd-cb-tab{{#if isStorage}} active{{/if}}" data-action="switchTab" data-tab="storage"><i class="fa-solid fa-vault"></i> Отсеки и обстановка</button>
+    <button type="button" class="vd-cb-tab{{#if isStaff}} active{{/if}}" data-action="switchTab" data-tab="staff"><i class="fa-solid fa-users"></i> Персонал, казна и хозяйство</button>
+  </nav>
+
+  <div class="vd-est-scroll">
+    {{#if isOverview}}
+    <div class="vd-est-grid">
+      <div class="vd-cb-box">
+        <div class="vd-cb-cap-row">
+          <span class="vd-cb-cap">Пристройки ({{d.slotsUsed}} / {{d.slotsMax}} ячеек)</span>
+          {{#if editable}}<button type="button" class="vd-cb-mini" data-action="addAddition"><i class="fa-solid fa-plus"></i> Построить</button>{{/if}}
+        </div>
+        <ul class="vd-est-list">
+          {{#each additions}}
+          <li data-add-id="{{id}}">
+            <div>
+              <b>{{label}}{{#if topic}} <em>({{topic}})</em>{{/if}}</b>{{#if building}} <span class="vd-bad-pill">строится{{#if finishLabel}} до {{finishLabel}}{{/if}}</span>{{/if}}
+              <small>{{bonus}}</small>
+            </div>
+            <div class="vd-est-rctl">
+              {{#if building}}{{#if ../gm}}<button type="button" class="vd-cb-mini" data-action="finishAddition">Готово</button>{{/if}}{{/if}}
+              {{#if ../editable}}<button type="button" class="vd-cb-step-del" data-action="deleteAddition"><i class="fa-solid fa-xmark"></i></button>{{/if}}
+            </div>
+          </li>
+          {{else}}<li class="hint">Пристроек пока нет.</li>{{/each}}
+        </ul>
+      </div>
+
+      <div class="vd-cb-box">
+        <div class="vd-cb-cap-row">
+          <span class="vd-cb-cap">Укрепления (итого РБ: {{d.sr}})</span>
+          {{#if editable}}<button type="button" class="vd-cb-mini" data-action="addFortification"><i class="fa-solid fa-plus"></i> Возвести</button>{{/if}}
+        </div>
+        <ul class="vd-est-list">
+          {{#each fortifications}}
+          <li data-fort-id="{{id}}">
+            <div>
+              <b>{{label}}</b>{{#if sr}} <span class="vd-ok-pill">+{{sr}} РБ</span>{{/if}}{{#if maxHp}} <small>ПЗ {{hp}}/{{maxHp}}</small>{{/if}}
+              {{#if damaged}} <span class="vd-bad-pill">повреждено</span>{{/if}}
+              {{#if building}} <span class="vd-bad-pill">строится</span>{{/if}}
+              <small>{{bonus}}</small>
+            </div>
+            <div class="vd-est-rctl">
+              {{#if building}}{{#if ../gm}}<button type="button" class="vd-cb-mini" data-action="finishFortification">Готово</button>{{/if}}{{/if}}
+              {{#if damaged}}{{#if ../editable}}<button type="button" class="vd-cb-mini" data-action="repairFortification">Починить</button>{{/if}}{{/if}}
+              {{#if ../editable}}<button type="button" class="vd-cb-step-del" data-action="deleteFortification"><i class="fa-solid fa-xmark"></i></button>{{/if}}
+            </div>
+          </li>
+          {{else}}<li class="hint">Укреплений нет (РБ 0).</li>{{/each}}
+        </ul>
+      </div>
+
+      <div class="vd-cb-box">
+        <div class="vd-cb-cap-row">
+          <span class="vd-cb-cap">Ловушки и обереги ({{d.trapsUsed}} / {{d.trapsMax}})</span>
+          {{#if editable}}<button type="button" class="vd-cb-mini" data-action="addTrap"><i class="fa-solid fa-plus"></i> Установить</button>{{/if}}
+        </div>
+        <ul class="vd-est-list">
+          {{#each traps}}
+          <li data-trap-id="{{id}}">
+            <div>
+              <b>{{label}}</b> <small>СЛ {{dc}}{{#if damage}} · {{damage}}{{/if}} · {{#if armed}}взведена{{else}}сработала{{/if}}</small>
+              <small>{{bonus}}</small>
+            </div>
+            {{#if ../editable}}
+            <div class="vd-est-rctl">
+              <button type="button" class="vd-cb-mini" data-action="toggleTrap">{{#if armed}}Разрядить{{else}}Взвести{{/if}}</button>
+              <button type="button" class="vd-cb-step-del" data-action="deleteTrap"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            {{/if}}
+          </li>
+          {{else}}<li class="hint">Ловушки не установлены.</li>{{/each}}
+        </ul>
+      </div>
+
+      <div class="vd-cb-box">
+        <div class="vd-cb-cap">Сводка активных бонусов владения</div>
+        {{#if d.restBonuses.note}}<p class="vd-cb-text"><b>Привал во владении:</b> {{d.restBonuses.note}}</p>{{/if}}
+        <ul class="vd-est-bonuses">
+          {{#each d.activeBonuses}}<li>{{this}}</li>{{else}}<li class="hint">Добавьте пристройки, укрепления или мебель.</li>{{/each}}
+        </ul>
+        <div class="vd-est-ruin">
+          <label class="vd-cb-chk"><input type="checkbox" name="system.ruin.active" {{checked system.ruin.active}}> Восстановление руин</label>
+          {{#if system.ruin.active}}
+          <div class="vd-est-ruin-row">
+            <label class="vd-cb-chk"><input type="checkbox" name="system.ruin.cleared" {{checked system.ruin.cleared}}> Логово зачищено (−50%)</label>
+            <span>Вложено: <b>{{system.ruin.invested}} кр.</b></span>
+            {{#if editable}}<button type="button" class="vd-cb-mini" data-action="investRuin">+2 000 кр. (мес.)</button>{{/if}}
+          </div>
+          {{/if}}
+        </div>
+      </div>
+    </div>
+    {{/if}}
+
+    {{#if isStorage}}
+    <div class="vd-est-comps">
+      {{#each compartments}}
+      <button type="button" class="vd-reg-pill{{#if active}} active{{/if}}{{#unless unlocked}} is-locked{{/unless}}{{#if over}} has-heat t-bad{{/if}}" data-action="pickCompartment" data-compartment="{{key}}" {{#unless unlocked}}disabled{{/unless}}>
+        <i class="{{icon}}"></i> {{label}} ({{count}}){{#if meta}} · {{meta}}{{/if}}
+      </button>
+      {{/each}}
+    </div>
+
+    {{#if d.hasCursedMirror}}
+    <div class="vd-cb-box secret" style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+      <span><i class="fa-solid fa-eye"></i> В доме установлено проклятое <b>«Зеркало желаний»</b> (Образование СЛ 16 · Сопр. магии СЛ 18 от зависимости).</span>
+      <button type="button" class="go-btn blood" data-action="rollMirror">Заглянуть (СЛ 18)</button>
+    </div>
+    {{/if}}
+
+    <div class="vd-cb-box">
+      <div class="vd-cb-cap">Содержимое отсека (перетащите мебель или вещи из компендиумов прямо сюда)</div>
+      <ul class="vd-est-list">
+        {{#each curItems}}
+        <li data-item-id="{{id}}">
+          <div style="display:flex;align-items:center;gap:8px">
+            <img src="{{img}}" alt="" style="width:28px;height:28px;border-radius:3px;object-fit:cover">
+            <div>
+              <a data-action="itemEdit"><b>{{name}}</b></a>{{#if (gt qty 1)}} ×{{qty}}{{/if}}{{#if renown}} <span class="vd-ok-pill">{{renown}}</span>{{/if}}
+              <small>{{weight}} кг{{#if furnBonus}} · {{furnBonus}}{{/if}}</small>
+            </div>
+          </div>
+          <div class="vd-est-rctl">
+            {{#if cursedMirror}}<button type="button" class="vd-cb-mini" data-action="rollMirror">СЛ 18</button>{{/if}}
+            {{#if ../editable}}
+            <button type="button" class="vd-cb-mini" data-action="moveCompartment">Отсек…</button>
+            <button type="button" class="vd-cb-step-del" data-action="itemDelete"><i class="fa-solid fa-trash"></i></button>
+            {{/if}}
+          </div>
+        </li>
+        {{else}}<li class="hint">В этом отсеке пока пусто. Перетащите предметы мебели для авто-бонусов ОИ и отдыха!</li>{{/each}}
+      </ul>
+    </div>
+    {{/if}}
+
+    {{#if isStaff}}
+    <div class="vd-est-grid">
+      <div class="vd-cb-box">
+        <div class="vd-cb-cap-row">
+          <span class="vd-cb-cap">Персонал ({{staff.length}} · жалование {{d.staffWages}} кр./мес.)</span>
+          {{#if editable}}<button type="button" class="vd-cb-mini" data-action="addStaff"><i class="fa-solid fa-plus"></i> Нанять</button>{{/if}}
+        </div>
+        {{#if d.staffOverCap}}<p class="vd-bad-pill">Не хватает Покоев для прислуги ({{d.staffWorkers}} / {{d.staffWorkersCap}} мест)!</p>{{/if}}
+        <ul class="vd-est-list">
+          {{#each staff}}
+          <li data-staff-id="{{id}}">
+            <div><b>{{name}}</b> — {{roleLabel}} ({{wage}} кр./мес.)<small>{{bonus}}</small></div>
+            {{#if ../editable}}<button type="button" class="vd-cb-step-del" data-action="deleteStaff"><i class="fa-solid fa-xmark"></i></button>{{/if}}
+          </li>
+          {{else}}<li class="hint">Персонал не нанят.</li>{{/each}}
+        </ul>
+      </div>
+
+      <div class="vd-cb-box">
+        <div class="vd-cb-cap">Казна, содержание и Известность</div>
+        <div class="vd-est-money">
+          <label>Казна дома (кроны) <input type="number" name="system.treasury.crowns" value="{{system.treasury.crowns}}" min="0"></label>
+          <label>Неоплач. мес. <input type="number" name="system.upkeep.unpaidMonths" value="{{system.upkeep.unpaidMonths}}" min="0"></label>
+        </div>
+        {{#if bankOn}}
+        <div class="form-group" style="margin-top:6px">
+          <label>Привязка к счёту в Континентальном банке</label>
+          <select name="system.upkeep.bankAccountId">
+            <option value="">— оплачивать из казны дома —</option>
+            {{#each bankAccounts}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+        </div>
+        {{/if}}
+        <div class="vd-bank-acts" style="margin-top:8px">
+          <button type="button" class="go-btn blood" data-action="payUpkeep"><i class="fa-solid fa-coins"></i> Оплатить месяц ({{d.monthlyUpkeep}} кр.)</button>
+          <button type="button" class="go-btn steel" data-action="rollEvent"><i class="fa-solid fa-dice"></i> Событие (1d10 + {{d.sr}})</button>
+          <button type="button" class="go-btn steel" data-action="buyAesthetic" data-tooltip="500 кр. → +1 ОИ (макс. 5 × Ранг)">+1 ОИ эстетика ({{system.renown.aestheticPurchased}}/{{d.aestheticCap}})</button>
+          <button type="button" class="go-btn steel" data-action="hostFeast" data-tooltip="1 000 кр. → +2 ОИ">Пир (+2 ОИ)</button>
+        </div>
+
+        {{#if system.isRural}}
+        <div style="margin-top:10px;padding-top:8px;border-top:1px solid #303440">
+          <div class="vd-cb-cap">Цикл урожая сельской усадьбы</div>
+          <div style="display:flex;gap:6px;align-items:center;margin-top:5px">
+            <select name="system.harvest.mode" style="flex:1">
+              {{#each harvestModes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+            </select>
+            <button type="button" class="go-btn blood" data-action="rollHarvest"><i class="fa-solid fa-wheat-awn"></i> Собрать урожай</button>
+          </div>
+          {{#if system.harvest.lastResult}}<p class="hint" style="margin-top:5px">Последний сбор: {{system.harvest.lastResult}}</p>{{/if}}
+        </div>
+        {{/if}}
+      </div>
+    </div>
+    {{/if}}
+  </div>
+</section>

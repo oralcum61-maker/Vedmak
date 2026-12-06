@@ -4,11 +4,13 @@
 // Продать вещь в лавку — перетаскиванием или кнопкой «Продать» (с выкупом, оценкой износа и встречным торгом).
 // Все мутации чужого хранилища сериализованы на активном ведущем (asGM + serialByStorage).
 
-import { asGM, registerGMHandler } from "../combat/common.mjs";
+import { asGM, registerGMHandler, notifyUser } from "../core/sockets.mjs";
 import { CURRENCY_KEYS, moneySetting, formatRate } from "../config/money.mjs";
 import { STORAGE_KINDS } from "../data/actor/loot.mjs";
 import { rollD10 } from "../dice/check.mjs";
 import { factionShopModifiers } from "../campaign/contracts.mjs";
+import { wantedShopModifiers, handleContrabandSaleRisk, scanPartyContraband } from "../campaign/wanted.mjs";
+import { ccEnabled, isContrabandItem } from "../config/campaign-chronicles.mjs";
 import { postCard, esc } from "../util.mjs";
 
 const { DialogV2 } = foundry.applications.api;
@@ -26,18 +28,52 @@ export const STORAGE_GROUPS = [
 export const qtyOf = item => (Number.isFinite(item.system?.quantity) ? item.system.quantity : 1);
 export const hasQty = item => Number.isFinite(item.system?.quantity);
 
-/** Эффективная наценка лавки (%) с учётом репутации связанной фракции. */
+/** Текущий календарный день мира (для срока временного торга в лавке). */
+export const currentWorldDay = () => Math.floor((game.time?.worldTime ?? 0) / 86400);
+
+/** Активный итог торга на текущий день в лавке (или null, если истёк / не торговались). */
+export function activeVisitHaggle(storage) {
+  const vh = storage?.flags?.vedmak?.visitHaggle;
+  if (!vh || typeof vh !== "object") return null;
+  if (vh.day !== currentWorldDay()) return null;
+  return vh;
+}
+
+/** Причина отказа торговца в обслуживании (Заклятый враг фракции или Дурная слава Ур. 2+ в обычной лавке). */
+export function shopRefusalReason(storage) {
+  if (storage?.system?.kind !== "shop") return "";
+  const fac = factionShopModifiers(storage?.system?.factionId);
+  if (fac.refuse) {
+    return `Заклятый враг фракции «${fac.faction?.name ?? ""}»: торговец отказывается обслуживать или донесёт страже.`;
+  }
+  const wm = wantedShopModifiers(storage);
+  if (wm.refuse) {
+    return `Дурная слава Ур. ${wm.level} (${wm.regionLabel}): обычные купцы отказываются обслуживать — ищите Скупщика / Чёрный рынок.`;
+  }
+  return "";
+}
+
+/** Эффективная наценка лавки (%) с учётом репутации связанной фракции, торга за визит и Дурной славы (Ур. 1: ×2). */
 export function effectiveMarkup(storage) {
   const base = Number(storage?.system?.markup ?? 100);
   const { markupDelta } = factionShopModifiers(storage?.system?.factionId);
-  return Math.max(25, base + markupDelta);
+  const haggleDelta = Number(activeVisitHaggle(storage)?.markupDelta) || 0;
+  const raw = Math.max(25, base + markupDelta + haggleDelta);
+  const { markupMult } = wantedShopModifiers(storage);
+  return Math.round(raw * (markupMult || 1));
 }
 
-/** Эффективный процент выкупа лавки (%) с учётом репутации связанной фракции. */
-export function effectiveBuyback(storage) {
+/** Эффективный процент выкупа лавки (%) с учётом фракции, торга и чёрного рынка (70% контрабанда / 100% Поборник Гавенкаров). */
+export function effectiveBuyback(storage, item = null) {
+  const wm = wantedShopModifiers(storage);
+  if (wm.enabled && wm.isFence && (!item || isContrabandItem(item))) {
+    const haggleDelta = Number(activeVisitHaggle(storage)?.buybackDelta) || 0;
+    return Math.max(10, Math.min(100, wm.contrabandBuybackPct + haggleDelta));
+  }
   const base = Number(storage?.system?.buyback ?? 50);
   const { buybackDelta } = factionShopModifiers(storage?.system?.factionId);
-  return Math.max(10, Math.min(90, base + buybackDelta));
+  const haggleDelta = Number(activeVisitHaggle(storage)?.buybackDelta) || 0;
+  return Math.max(10, Math.min(90, base + buybackDelta + haggleDelta));
 }
 
 /** Коэффициент сохранности оружия или брони (повреждённая вещь выкупается дешевле, минимум 25%). */
@@ -73,7 +109,7 @@ export function priceFor(storage, item, qty, hagglePct = 0) {
 /** Цена выкупа одной вещи лавкой, кроны: цена × % выкупа × сохранность. */
 export function buybackUnitPrice(storage, item) {
   const cost = typeof item.system?.cost === "number" ? item.system.cost : 0;
-  return cost * (effectiveBuyback(storage) / 100) * conditionFactor(item);
+  return cost * (effectiveBuyback(storage, item) / 100) * conditionFactor(item);
 }
 
 /** Сумма выкупа нескольких штук при продаже в лавку (торг от −10% до +20%) — целыми кронами вниз (минимум 1 если стоит > 0). */
@@ -184,6 +220,10 @@ export async function takeFromStorage(storage, item, { hero = null, qty = null, 
   if (!hero) return null;
   if (!hero.isOwner) return ui.notifications.warn(`Брать вещи в инвентарь «${hero.name}» может его владелец или ведущий.`);
   const shop = storage.system.kind === "shop";
+  if (shop && !game.user.isGM) {
+    const refusal = shopRefusalReason(storage);
+    if (refusal) return ui.notifications.warn(refusal);
+  }
   let wantHaggle = !!haggle;
   if (qty === null) {
     const picked = await askTakeOptions(storage, item, shop);
@@ -227,6 +267,10 @@ async function performTake({ storageUuid, itemId, qty, heroUuid, hagglePct = 0, 
   if (have <= 0) return null;
   const n = hasQty(item) ? Math.max(1, Math.min(have, Math.floor(Number(qty) || 1))) : 1;
   const shop = storage.system.kind === "shop";
+  if (shop && !user.isGM) {
+    const refusal = shopRefusalReason(storage);
+    if (refusal) { notifyUser(userId, refusal, "warn"); return null; }
+  }
   // Цена — заново здесь; скидка от торга жёстко ограничена диапазоном [−20%, +10%]
   const safePct = shop ? Math.max(-20, Math.min(10, Math.round(Number(hagglePct) || 0))) : 0;
   const price = shop ? priceFor(storage, item, n, safePct) : 0;
@@ -266,12 +310,21 @@ export async function sellToShop(storage, item, { qty = null, haggle = null } = 
   const hero = item?.parent;
   if (storage?.type !== "loot" || storage.system.kind !== "shop" || hero?.documentName !== "Actor" || hero === storage) return null;
   if (!hero.isOwner) return ui.notifications.warn(`Продавать вещи «${hero.name}» может владелец персонажа или ведущий.`);
+  if (!game.user.isGM) {
+    const refusal = shopRefusalReason(storage);
+    if (refusal) return ui.notifications.warn(refusal);
+  }
   if (item.system?.equipped) return ui.notifications.warn(`«${item.name}» надето или в руках — сначала снимите.`);
   if (item.system?.applied || item.system?.tattoo?.applied) return ui.notifications.warn(`«${item.name}» уже применено к персонажу — продать нельзя.`);
 
   const have = qtyOf(item);
   const unitPay = buybackUnitPrice(storage, item);
   if (unitPay <= 0) return ui.notifications.warn(`Лавочник не покупает «${item.name}» (нулевая цена).`);
+
+  const contra = ccEnabled("wantedHeat") && isContrabandItem(item);
+  const isFence = storage.system.shopProfile === "fence";
+  const scan = contra ? scanPartyContraband() : null;
+  let dealMode = contra ? (scan?.hasSmugglersDen ? "clean" : (isFence ? "standard" : "dirty")) : "";
 
   let n = qty;
   let wantHaggle = !!haggle;
@@ -282,16 +335,26 @@ export async function sellToShop(storage, item, { qty = null, haggle = null } = 
     const qtyHtml = askQty
       ? `<div class="form-group"><label>Сколько продать (есть ${have})</label><input type="number" name="qty" value="${have}" min="1" max="${have}" autofocus></div>`
       : `<input type="hidden" name="qty" value="1">`;
+    const contraHtml = contra ? `
+      <div class="form-group" style="margin-top:8px">
+        <label>Сбыт контрабанды (место передачи)</label>
+        <select name="dealMode">
+          <option value="clean"${dealMode === "clean" ? " selected" : ""}${!scan?.hasSmugglersDen && !game.user.isGM ? " disabled" : ""}>Чистая сделка (Притон контрабандистов · 0 Дурной славы)</option>
+          <option value="standard"${dealMode === "standard" ? " selected" : ""}>Обычный скупщик (крупная продажа → проверка расследования ГМа)</option>
+          <option value="dirty"${dealMode === "dirty" ? " selected" : ""}>Грязная сделка (корчма / рынок → автоматически +1 Дурной славы)</option>
+        </select>
+      </div>` : "";
     const picked = await DialogV2.prompt({
       window: { title: `Продать в лавку «${storage.name}»` },
-      content: `<p><b>${esc(item.name)}</b> — выкуп ~${crownsLabel(unitPay)} за шт. (${effectiveBuyback(storage)}%${condLine}).</p>
-        ${qtyHtml}
+      content: `<p><b>${esc(item.name)}</b>${contra ? ` <span class="vd-contra-tag">Контрабанда</span>` : ""} — выкуп ~${crownsLabel(unitPay)} за шт. (${effectiveBuyback(storage, item)}%${condLine}).</p>
+        ${qtyHtml}${contraHtml}
         <label class="vd-cb-chk" style="margin-top:6px"><input type="checkbox" name="haggle"> Поторговаться за цену (Торговля против ${storage.system.merchantSkill ?? 12} + d10)</label>`,
       ok: {
         label: "Продать",
         callback: (e, btn) => ({
           qty: Number(btn.form.elements.qty?.value) || 1,
-          haggle: !!btn.form.elements.haggle?.checked
+          haggle: !!btn.form.elements.haggle?.checked,
+          dealMode: btn.form.elements.dealMode?.value ?? dealMode
         })
       },
       rejectClose: false
@@ -299,6 +362,7 @@ export async function sellToShop(storage, item, { qty = null, haggle = null } = 
     if (!picked) return null;
     n = Math.max(1, Math.min(have, Math.floor(picked.qty)));
     wantHaggle = picked.haggle;
+    if (contra) dealMode = picked.dealMode || dealMode;
   }
 
   let hagglePct = 0;
@@ -316,18 +380,21 @@ export async function sellToShop(storage, item, { qty = null, haggle = null } = 
     return ui.notifications.warn(`В кассе лавки «${storage.name}» только ${crownsLabel(shopCrowns)}, а за товар нужно ${crownsLabel(payout)}.`);
   }
 
-  const request = { storageUuid: storage.uuid, itemUuid: item.uuid, qty: n, hagglePct, haggleNote };
-  if (storage.isOwner) return sellQueued(request, game.user.id);
-  return asGM("storageSell", request);
+  const request = { storageUuid: storage.uuid, itemUuid: item.uuid, qty: n, hagglePct, haggleNote, dealMode };
+  return storage.isOwner ? sellQueued(request, game.user.id) : asGM("storageSell", request);
 }
 
-async function performSell({ storageUuid, itemUuid, qty, hagglePct = 0, haggleNote = "" }, userId) {
+async function performSell({ storageUuid, itemUuid, qty, hagglePct = 0, haggleNote = "", dealMode = "" }, userId) {
   const user = game.users.get(userId);
   const storage = await fromUuid(storageUuid);
   const item = await fromUuid(itemUuid);
   const hero = item?.parent;
   if (!user || storage?.type !== "loot" || storage.system.kind !== "shop" || item?.documentName !== "Item" || hero?.documentName !== "Actor" || hero === storage) return null;
   if (!storage.testUserPermission(user, "OBSERVER") || !hero.testUserPermission(user, "OWNER")) return null;
+  if (!user.isGM) {
+    const refusal = shopRefusalReason(storage);
+    if (refusal) { notifyUser(userId, refusal, "warn"); return null; }
+  }
   if (item.system?.equipped || item.system?.applied || item.system?.tattoo?.applied) return null;
 
   const have = qtyOf(item);
@@ -336,6 +403,18 @@ async function performSell({ storageUuid, itemUuid, qty, hagglePct = 0, haggleNo
   const payout = buybackPriceFor(storage, item, n, safePct);
   const shopCrowns = storage.system.money?.crowns ?? 0;
   if (payout <= 0 || shopCrowns < payout) return null;
+
+  const itemName = item.name;
+  const contra = ccEnabled("wantedHeat") && isContrabandItem(item);
+  const isFence = storage.system.shopProfile === "fence";
+  let safeDealMode = dealMode;
+  if (contra) {
+    const validModes = new Set(["clean", "standard", "dirty"]);
+    const hasDen = scanPartyContraband().hasSmugglersDen;
+    if (!validModes.has(safeDealMode) || (safeDealMode === "clean" && !hasDen && !user.isGM)) {
+      safeDealMode = hasDen ? "clean" : (isFence ? "standard" : "dirty");
+    }
+  }
 
   const same = STACKABLE.includes(item.type) && storage.items.find(i => i.type === item.type && i.name === item.name);
   if (same) await same.update({ "system.quantity": qtyOf(same) + n });
@@ -353,11 +432,16 @@ async function performSell({ storageUuid, itemUuid, qty, hagglePct = 0, haggleNo
   await storage.update({ "system.money.crowns": shopCrowns - payout });
   await hero.update({ "system.money.crowns": (hero.system.money?.crowns ?? 0) + payout });
 
-  const what = `<b>${esc(item.name)}</b>${n > 1 ? ` ×${n}` : ""}`;
+  const what = `<b>${esc(itemName)}</b>${n > 1 ? ` ×${n}` : ""}`;
   const noteTail = haggleNote ? ` (${esc(String(haggleNote).slice(0, 80))})` : "";
-  return postCard(hero, "Продажа в лавку",
+  const msg = await postCard(hero, "Продажа в лавку",
     `<p>${sentence(`${esc(hero.name)} продал ${what} в лавку «${esc(storage.name)}» за ${crownsLabel(payout)}${noteTail}`)}</p>`,
     { icon: "fa-solid fa-coins" });
+
+  if (contra && game.user.isGM) {
+    await handleContrabandSaleRisk({ itemName, payout, dealMode: safeDealMode, heroName: hero.name });
+  }
+  return msg;
 }
 
 /** Забрать все деньги хранилища (кроме лавки: её касса — у ведущего). */
@@ -466,7 +550,7 @@ registerGMHandler("storagePut", putQueued);
 /** Вид хранилища по названию — для перенесённых из старой системы: «Повозка», «Портной», «Склад». */
 export function guessStorageKind(name) {
   const n = String(name ?? "").toLowerCase();
-  if (/повозк|телег|фургон|карет|воз\b/.test(n)) return "cart";
+  if (/повозк|телег|фургон|карет|(?:^|[^а-яё])воз(?=$|[^а-яё])/.test(n)) return "cart";
   if (/сумк|мешок|рюкзак|котомк|ножны|кошел/.test(n)) return "bag";
   if (/лавк|магазин|портн|кузн|мастерск|банк|торгов|сыновья|аптек|трактир|корчм|каменщ|каменьщ|алхими/.test(n)) return "shop";
   if (/склад|амбар|дом|жил|лагер|шахт|тайник|подвал|хранилищ/.test(n)) return "stash";

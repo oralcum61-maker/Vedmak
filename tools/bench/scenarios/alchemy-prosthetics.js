@@ -211,7 +211,7 @@ const stuckTok = await placeToken(stuck, 1200, 1200);
 await wait(400);
 stuckTok.object.setTarget(true, { releaseOthers: true });
 const glue = await give(witcher, "alchemy", "Алхимический клей", { quantity: 2 });
-const glueMsg = await AL.throwItem(witcher, glue);
+const glueMsg = await surely(() => AL.throwItem(witcher, glue));
 await wait(500);
 ok(stuck.statuses.has("immobilized") && stuck.effects.some(e => e.flags?.vedmak?.glue?.dc === 16),
   "«Алхимический клей»: цель обездвижена до проверки Силы СЛ 16");

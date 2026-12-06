@@ -7,14 +7,18 @@ import {
 } from "../config/magic.mjs";
 import { performCheck } from "../dice/check.mjs";
 import { bindDialog, commonFields, readCommon } from "../dice/dialog-ui.mjs";
-import { renderTemplate, inCombat, roundsAsTime } from "../util.mjs";
+import { renderTemplate, inCombat, roundsAsTime, normName } from "../util.mjs";
 import { statusRollMods } from "../combat/statuses.mjs";
-import { currentTargets, actorToken, combatantFor, postCard, targetInfo, resolveActor, asGM, registerGMHandler, userOwnsAny } from "../combat/common.mjs";
+import { currentTargets, actorToken, combatantFor, targetInfo } from "../combat/common.mjs";
+import { resolveActor, doneKey, asGM, registerGMHandler, userOwnsAny } from "../core/sockets.mjs";
+import { postCard } from "../core/cards.mjs";
 import { parseArea, parseZoneDuration, zonesAvailable, placeZone, createZone, zoneTokens, removeZones, zonesOf, pointInZone, ZONE_COLORS } from "../combat/zones.mjs";
 import { spellAuto, spellAutomation } from "../config/spell-auto.mjs";
 import { buffDuration, buffData, applyBuff, buffLine, allyChoices, allyTarget } from "./buffs.mjs";
+import { timeIsUp } from "./timed.mjs";
 import { spellGlyph } from "../crafting/glyphs.mjs";
 import { activeLeyLine, applyLeyLinePenalty, isNecromancySpell, hasNecroGateway, rollUnrestSpirits } from "./tome-of-chaos.mjs";
+import { aggregateDiseaseFlags } from "../config/diseases.mjs";
 
 /** Сколько Энергии уже израсходовано в текущем раунде боя. */
 export function vigorUsed(actor) {
@@ -35,6 +39,144 @@ export async function addVigorUsed(actor, amount) {
  */
 function variableMax(s) {
   return s.maxCost || Math.max(7, s.staCost || 0);
+}
+
+/* ----------------------- Ингредиенты ритуалов (стр. 117) ----------------------- */
+
+const RITUAL_ITEM_TYPES = new Set(["component", "gear", "alchemical", "enhancement", "weapon", "armor"]);
+const RITUAL_NORM = s => normName(String(s ?? "").replace(/^\*+\s*/, ""));
+const RITUAL_STRIP_PACK = s => RITUAL_NORM(String(s ?? "").replace(/\s*\(\s*[×xх*]?\s*\d+\s*(?:шт\.?|ед\.?)?\s*\)\s*$/i, ""));
+const RITUAL_SYNONYMS = {
+  "мел": ["мелок"],
+  "мелок": ["мел"],
+  "свеча": ["свечи", "свечка"],
+  "свечи": ["свеча", "свечка"],
+  "свечка": ["свечи", "свеча"]
+};
+
+/**
+ * Разобрать строку ингредиентов ритуала вида
+ * «Мел (×4), Пятая эссенция (×5), Свечи (×5)» или «труп, мелок (x4), вороний глаз (x2)»
+ * в массив `{ name, quantity }`. Запятые внутри скобок не разбивают элемент.
+ */
+export function parseRitualIngredients(ingredientsText) {
+  const raw = String(ingredientsText ?? "").trim();
+  if (!raw || /^[-—–]+$/.test(raw)) return [];
+  const parts = [];
+  let cur = "";
+  let depth = 0;
+  for (const ch of raw) {
+    if (ch === "(") depth++;
+    else if (ch === ")" && depth > 0) depth--;
+    if ((ch === "," || ch === ";") && depth === 0) {
+      if (cur.trim()) parts.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur.trim()) parts.push(cur.trim());
+
+  const out = [];
+  for (let part of parts) {
+    part = part.replace(/^\s*[-•·]+\s*/, "").replace(/\.$/, "").trim();
+    if (!part) continue;
+    let quantity = 1;
+    let name = part;
+    const parenQty = name.match(/^(.*?)\s*\(\s*[×xх*]?\s*(\d+)\s*(?:шт\.?|ед\.?)?\s*\)\s*$/i);
+    if (parenQty) {
+      name = parenQty[1].trim();
+      quantity = Math.max(1, Number(parenQty[2]) || 1);
+    } else {
+      const trailQty = name.match(/^(.*?)\s+[×xх*]\s*(\d+)\s*$/i);
+      if (trailQty) {
+        name = trailQty[1].trim();
+        quantity = Math.max(1, Number(trailQty[2]) || 1);
+      } else {
+        const leadMult = name.match(/^(\d+)\s*[×xх*]\s*(.+)$/i);
+        if (leadMult) {
+          quantity = Math.max(1, Number(leadMult[1]) || 1);
+          name = leadMult[2].trim();
+        }
+      }
+    }
+    if (!name) continue;
+    const key = RITUAL_NORM(name);
+    const prev = out.find(x => RITUAL_NORM(x.name) === key);
+    if (prev) prev.quantity += quantity;
+    else out.push({ name, quantity });
+  }
+  return out;
+}
+
+/** Найти подходящие предметы в инвентаре заклинателя для ингредиента ритуала (без регистра и ё/е). */
+function matchRitualItems(actor, ingredientName) {
+  if (!actor?.items) return [];
+  const target = RITUAL_NORM(ingredientName);
+  if (!target) return [];
+  const altTargets = new Set([target, ...(RITUAL_SYNONYMS[target] ?? [])]);
+  const eligible = item => {
+    if (!RITUAL_ITEM_TYPES.has(item.type)) return false;
+    if (item.type === "alchemical" && item.system?.applied) return false;
+    if (item.type === "enhancement" && !["rune", "glyph"].includes(item.system?.kind)) return false;
+    if ((item.system?.quantity ?? 1) <= 0) return false;
+    const n = RITUAL_NORM(item.name);
+    if (altTargets.has(n)) return true;
+    const stripped = RITUAL_STRIP_PACK(item.name);
+    return altTargets.has(stripped);
+  };
+  const order = i => (i.type === "component" ? 0 : 1) + (i.system?.stored ? 4 : 0) + (i.system?.equipped ? 2 : 0);
+  return actor.items.filter(eligible).sort((a, b) => order(a) - order(b));
+}
+
+/** Проверить наличие ингредиентов ритуала у заклинателя. */
+export function checkRitualIngredients(actor, ingredientsText) {
+  const parsed = parseRitualIngredients(ingredientsText);
+  const items = parsed.map(({ name, quantity }) => {
+    const matches = matchRitualItems(actor, name);
+    const have = matches.reduce((sum, i) => sum + (i.system?.quantity ?? 1), 0);
+    const status = have >= quantity ? "ok" : have > 0 ? "partial" : "missing";
+    return { name, need: quantity, have, status };
+  });
+  return {
+    items,
+    allOk: items.length > 0 && items.every(x => x.status === "ok"),
+    anyHave: items.some(x => x.have > 0)
+  };
+}
+
+/** Списать найденные ингредиенты ритуала из сумки заклинателя одним пакетом. */
+export async function spendRitualIngredients(actor, ingredientsText) {
+  const parsed = parseRitualIngredients(ingredientsText);
+  if (!parsed.length || !actor?.items) return { spent: [], missing: [] };
+  const remaining = new Map();
+  const spent = [];
+  const missing = [];
+  for (const { name, quantity } of parsed) {
+    let need = quantity;
+    let takenTotal = 0;
+    for (const item of matchRitualItems(actor, name)) {
+      if (need <= 0) break;
+      const have = remaining.has(item.id) ? remaining.get(item.id) : (item.system?.quantity ?? 1);
+      if (have <= 0) continue;
+      const take = Math.min(have, need);
+      remaining.set(item.id, have - take);
+      need -= take;
+      takenTotal += take;
+    }
+    if (takenTotal > 0) spent.push({ name, quantity: takenTotal });
+    if (need > 0) missing.push({ name, need: quantity, spent: takenTotal });
+  }
+  const updates = [];
+  const deletes = [];
+  for (const [id, left] of remaining) {
+    if (!actor.items.has(id)) continue;
+    if (left <= 0) deletes.push(id);
+    else updates.push({ _id: id, "system.quantity": left });
+  }
+  if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
+  if (deletes.length) await actor.deleteEmbeddedDocuments("Item", deletes);
+  return { spent, missing };
 }
 
 /** Поддерживаемые заклинания актора (эффекты с флагом maintain). */
@@ -74,6 +216,13 @@ export async function castSpell(actor, item, opts = {}) {
     return null;
   }
 
+  // «Журнал медика» (#1): немота (Столбняк / Дифтерия) блокирует вербальные заклинания
+  const df = aggregateDiseaseFlags(actor);
+  if (df.mute && ["spell", "invocation", "ritual", "hex"].includes(s.kind)) {
+    ui.notifications.warn(`${actor.name} поражён немотой (болезнь) — вербальная магия недоступна.`);
+    return null;
+  }
+
   // Облако двимеритовой бомбы: в нём магию творить нельзя (корник, бомбы)
   const caster = actorToken(actor);
   const cloud = caster && zonesOf(canvas.scene).find(r => r.flags.vedmak.zone.noMagic && pointInZone(r, caster.center));
@@ -83,7 +232,8 @@ export async function castSpell(actor, item, opts = {}) {
   }
 
   // Квен и другие знаки со щитом: «нельзя сотворить снова, пока действует предыдущий» (стр. 114–115)
-  if (s.kind === "sign" && spellAutomation(item).shieldPerSta && actor.effects.some(e => e.flags?.vedmak?.timed?.key === "shield" && e.name === `Щит: ${item.name}`)) {
+  if (s.kind === "sign" && spellAutomation(item).shieldPerSta
+    && actor.effects.some(e => e.active && !timeIsUp(e) && e.flags?.vedmak?.timed?.key === "shield" && e.name === `Щит: ${item.name}`)) {
     ui.notifications.warn(`${item.name} ещё действует — снова сотворить нельзя, пока не кончится прежний.`);
     return null;
   }
@@ -143,6 +293,11 @@ export async function castSpell(actor, item, opts = {}) {
 
   // Зона на сцене: конус или круг ставится мышью, цели — все, кто в неё попал; отмена — отмена сотворения
   const area = opts.targets ? null : parseArea(s.range);
+  // «Отвар из кающегося» (Трансмутация): удваивает радиус знаков «Ирден» и «Магическая ловушка»
+  if (area && s.kind === "sign" && /ирден|магическая ловушка/i.test(item.name)
+    && actor.effects.some(e => e.active && e.flags?.vedmak?.yrdenDoubleRadius)) {
+    area.size *= 2;
+  }
   let region = null;
   const zoneColor = ZONE_COLORS[s.element] ?? ZONE_COLORS.mixed;
   const placed = area && zonesAvailable() ? await placeZone(area, { name: item.name, color: zoneColor }) : null;
@@ -296,8 +451,12 @@ async function castDialog(actor, item, cfg, targets) {
   const allies = helpful && targetingFor(s.range) === "direct" ? allyChoices(actor, targets) : [];
   const allyIds = new Set(allies.flatMap(x => [x.uuid, x.actorUuid].filter(Boolean)));
   const shownTargets = allies.length ? targets.filter(t => !allyIds.has(t.tokenUuid) && !allyIds.has(t.actorUuid)) : targets;
+  const ritualCheck = s.kind === "ritual" ? checkRitualIngredients(actor, s.ingredients) : { items: [], allOk: false, anyHave: false };
   const content = await renderTemplate("systems/vedmak/templates/dialog/cast.hbs", {
     item, s, cfg, targets: shownTargets, allies, glyph,
+    ritualIngredients: ritualCheck.items,
+    ritualAllOk: ritualCheck.allOk,
+    spendIngredientsDefault: ritualCheck.allOk,
     leyLine: ley ? { element: ley.element, label: ley.cfg.label, bonus: ley.cfg.bonus } : null,
     necroGate,
     head: {
@@ -393,6 +552,7 @@ async function castDialog(actor, item, cfg, targets) {
           dimeritium: Math.max(0, Number(f.dimeritium?.value) || 0),
           dc: f.dc?.value ?? cfg.dc,
           helpers: Math.max(0, Math.min(4, Number(f.helpers?.value) || 0)),
+          spendIngredients: !!f.spendIngredients?.checked,
           glyph: button.form.querySelector('[name="glyph"]:checked')?.value ?? cfg.glyph,
           allies: [...button.form.querySelectorAll('[name="ally"]:checked')].map(i => i.value),
           allyPool: allies.map(x => x.uuid),
@@ -421,7 +581,10 @@ export async function performCast(actor, item, cfg, targets) {
 
   // Затраты и перегрузка. Вампирская магия — Очками Крови или Выносливостью, без Энергии и фокуса
   const vamp = s.isVampire;
-  const cost = cfg.cost;
+  const dfCast = aggregateDiseaseFlags(actor);
+  const rawCost = cfg.cost;
+  const cost = dfCast.doubleMagicCost ? rawCost * 2 : rawCost;
+  if (dfCast.doubleMagicCost) notes.push(`Алый туман: стоимость магии удвоена (${rawCost} → ${cost} Вын).`);
   const focus = cfg.useFocus && !vamp ? d.focus : 0;
   const paid = focus && cost ? Math.max(1, cost - focus) : cost;
   const vigor = Math.max(0, d.vigor + (cfg.placeOfPower ? 5 : 0) - (cfg.dimeritium || 0));
@@ -436,6 +599,16 @@ export async function performCast(actor, item, cfg, targets) {
   if (staPaid > 0 && actor.system.sta.value < staPaid) {
     ui.notifications.warn(`${actor.name}: не хватает Вын (${actor.system.sta.value} из ${staPaid}).`);
     return null;
+  }
+  // Ритуальные ингредиенты: списываются по флажку, не блокируя проведение (GM override сохранён)
+  if (s.kind === "ritual" && cfg.spendIngredients && s.ingredients) {
+    const ingRes = await spendRitualIngredients(actor, s.ingredients);
+    if (ingRes.spent.length) {
+      notes.push(`Списаны ингредиенты: ${ingRes.spent.map(x => `${x.name} ×${x.quantity}`).join(", ")}.`);
+    }
+    if (ingRes.missing.length) {
+      notes.push(`Не хватило в сумке: ${ingRes.missing.map(x => `${x.name} (${x.spent}/${x.need})`).join(", ")}.`);
+    }
   }
   // Порог крови: сколько ОК за раунд вампир пропускает без вреда; сверх — 5 ПЗ сквозь броню за каждое и «Кровавый провал»
   const threshold = vamp && actor.type === "character" ? (actor.system.blood?.threshold ?? 0) : 0;
@@ -548,7 +721,7 @@ export async function performCast(actor, item, cfg, targets) {
   }
   if (fumble?.focusExplodes && focus) selfLines.push(`«${d.focusItem}» взрывается: 1d10 урона всем в радиусе 2 м.`);
   if (fumble?.backfire) {
-    await applyHex(actor, item);
+    await applyHex(actor, item, null, actor.name);
     selfLines.push(`На заклинателя наложена порча «${item.name}».`);
   }
   // Дезориентация — если в этот ход тратилась Вын и она упала до 0 (в т. ч. при смешанной оплате ОК + Вын)
@@ -565,11 +738,23 @@ export async function performCast(actor, item, cfg, targets) {
   const dispelJobs = [];
   if (works) {
     if (a.shieldPerSta) {
-      const value = a.shieldPerSta * cost;
+      const shaelmaar = s.kind === "sign" && actor.effects.some(e => e.active && e.flags?.vedmak?.shaelmaarQuen) ? 5 : 0;
+      const foglet = s.kind === "sign" && actor.effects.some(e => e.active && e.flags?.vedmak?.fogletSignSta) ? 1 : 0;
+      const effSta = cost + foglet;
+      const value = (a.shieldPerSta + shaelmaar) * effSta;
       // Сначала метка (старая снимается без обнуления щита), потом новый щит
       await setTimedEffect(actor, { name: `Щит: ${item.name}`, img: item.img, key: "shield", rounds: a.shieldRounds || 0 });
       await actor.update({ "system.shield.value": value, "system.shield.max": value });
-      selfLines.push(`${item.name}: щит ${value} ПЗ${a.shieldRounds ? ` на ${a.shieldRounds} раундов` : ""}.`);
+      selfLines.push(`${item.name}: щит ${value} ПЗ${a.shieldRounds ? ` на ${a.shieldRounds} раундов` : ""}${shaelmaar ? " (+5/Вын от Шаэлмаара)" : ""}${foglet ? " (+1 Вын от Туманника)" : ""}.`);
+    }
+    if (s.kind === "sign" && actor.effects.some(e => e.active && e.flags?.vedmak?.fogletSignSta) && !a.shieldPerSta) {
+      selfLines.push("Отвар из туманника: знак усилен на +1 Вын (+2 в пасмурную погоду, +3 в тумане — сверх обычного лимита).");
+    }
+    if (s.kind === "sign" && /аард/i.test(item.name) && actor.effects.some(e => e.active && e.flags?.vedmak?.wendigoAard)) {
+      selfLines.push(`Отвар из вендиго (Трансм.): ${item.name} наносит ${cost}×(1d6/2) урона по туловищу и удваивает шанс сбивания с ног!`);
+    }
+    if (s.kind === "sign" && /ирден|магическая ловушка/i.test(item.name) && actor.effects.some(e => e.active && e.flags?.vedmak?.yrdenDoubleRadius)) {
+      selfLines.push("Отвар из кающегося (Трансм.): радиус действия знака удвоен!");
     }
     const maintain = s.maintainFor(cost);
     if (maintain > 0) {
@@ -586,7 +771,14 @@ export async function performCast(actor, item, cfg, targets) {
       else await actor.createEmbeddedDocuments("ActiveEffect", [{ ...data, transfer: false }]);
       selfLines.push(`Поддержание: ${maintain} Вын за раунд.`);
     } else if (s.maintainOptional) {
-      selfLines.push(`Действует ${s.duration}; продлить можно за ${s.maintainCost} Вын в раунд — списывается вручную.`);
+      const optTime = await buffDuration(s.duration);
+      const optRounds = optTime.rounds || (optTime.minutes ? 0 : 1);
+      await setTimedEffect(actor, {
+        name: `Продление: ${item.name}`, img: item.img, key: `optMaintain:${item.id}`,
+        rounds: optRounds, minutes: optTime.minutes || 0,
+        extra: { maintainOptional: { cost: s.maintainCost, itemId: item.id, name: item.name }, cast: { total: roll.total, cost } }
+      });
+      selfLines.push(`Действует ${s.duration}; можно продлить за ${s.maintainCost} Вын в раунд (кнопка в начале хода или на худе).`);
     }
     // Бафф на себя из справочника (config/spell-auto.mjs)
     if (reg?.self) {
@@ -605,8 +797,10 @@ export async function performCast(actor, item, cfg, targets) {
       }
     }
     if (s.kind === "ritual" && regen && !targets.length) {
-      const { term } = await applyRegen(actor, { ...regen, name: item.name, img: item.img, cast: { total: roll.total, cost } });
-      selfLines.push(`${item.name}: +${regen.hp} ПЗ за ход${term}.`);
+      const { term, blocked } = await applyRegen(actor, { ...regen, name: item.name, img: item.img, cast: { total: roll.total, cost } });
+      selfLines.push(blocked
+        ? `${item.name}: магическое исцеление заблокировано болезнью (Чума Катрионы / Цинга).`
+        : `${item.name}: +${regen.hp} ПЗ за ход${term}.`);
     }
   }
 
@@ -620,12 +814,19 @@ export async function performCast(actor, item, cfg, targets) {
     notes.push(`${glyphName}: СЛ заклинания +3 — защищаться против ${roll.total}.`);
   }
 
-  // Урон по целям с учётом ручной правки из окна и Лей-линии Огня (+2d6, стр. 9)
+  // Урон по целям с учётом ручной правки из окна, Лей-линии Огня (+2d6, стр. 9) и «Отвара из суккуба» для Знаков
   let damageFormula = resolveSta(a.damage, cost);
   const fireLeyActive = ley?.element === "fire" && s.element === "fire";
   if (damageFormula && fireLeyActive) {
     damageFormula = `${damageFormula} + 2d6`;
     notes.push("Лей-линия Огня: +2d6 урона и 100% шанс Горения.");
+  }
+  if (damageFormula && s.kind === "sign" && actor.effects.some(e => e.active && e.flags?.vedmak?.succubusStack)) {
+    const succDmg = Number(actor.system.fx?.damage) || 0;
+    if (succDmg) {
+      damageFormula = `${damageFormula} ${succDmg > 0 ? "+" : "-"} ${Math.abs(succDmg)}`;
+      notes.push(`Отвар из суккуба: урон Знака ${succDmg > 0 ? "+" : "−"}${Math.abs(succDmg)}.`);
+    }
   }
   if (damageFormula && glyphPick === "damage") {
     damageFormula = `${damageFormula} + 1d6`;
@@ -787,6 +988,9 @@ async function regenData(actor, item, auto, cost) {
  * @returns {Promise<{effect: ActiveEffect, term: string}>} term — срок для карточки: « (5 раундов)»
  */
 export async function applyRegen(actor, { hp, rounds, minutes = 0, maintain = false, casterUuid, itemId, name, img, cast = null }) {
+  if (actor?.system?.derived?.diseaseFlags?.noMagicHeal || aggregateDiseaseFlags(actor).noMagicHeal) {
+    return { effect: null, term: "", blocked: true };
+  }
   let n = 0;
   if (rounds) n = Number.isFinite(Number(rounds)) ? Number(rounds) : (await new Roll(String(rounds)).evaluate()).total;
   const extra = { regen: hp };
@@ -794,16 +998,44 @@ export async function applyRegen(actor, { hp, rounds, minutes = 0, maintain = fa
   if (casterUuid) extra.spellLink = { casterUuid, itemId, maintain: !!maintain };
   const effect = await setTimedEffect(actor, { name: `Регенерация: ${name}`, img, key: `regen:${name}`, rounds: n, minutes, extra });
   const term = n ? ` (${n} раундов)` : minutes ? ` (${minutes} мин)` : maintain ? ", пока поддерживается" : "";
-  return { effect, term };
+  return { effect, term, blocked: false };
 }
 
-/** Порча как эффект на жертве: описание и условия снятия. */
-export async function applyHex(actor, item, cast = null) {
+/** Порча как эффект на жертве: название, опасность, заклинатель и точные условия снятия. */
+export async function applyHex(actor, item, cast = null, casterName = "") {
+  const caster = casterName || item?.parent?.name || "";
+  const hex = {
+    name: item.name,
+    removal: item.system?.removal || "",
+    danger: item.system?.danger || "",
+    caster
+  };
   return actor.createEmbeddedDocuments("ActiveEffect", [{
     name: `Порча: ${item.name}`, img: item.img, transfer: false,
-    description: item.system.description,
-    flags: { vedmak: { hex: item.name, ...(cast ? { cast } : {}) } }
+    description: item.system?.description || "",
+    flags: { vedmak: { hex, ...(cast ? { cast } : {}) } }
   }]);
+}
+
+/** Действующие порчи на акторе (поддерживает и новый объектный формат флага, и прежний строковый). */
+export function activeHexesOf(actor) {
+  if (!actor?.effects) return [];
+  const out = [];
+  for (const e of actor.effects) {
+    const h = e.flags?.vedmak?.hex;
+    if (!h || e.disabled) continue;
+    const obj = typeof h === "object" ? h : { name: String(h), removal: "", danger: "", caster: "" };
+    out.push({
+      id: e.id,
+      name: obj.name || e.name.replace(/^Порча:\s*/i, ""),
+      img: e.img || "icons/magic/symbols/runes-star-pentagon-orange.webp",
+      removal: obj.removal || "",
+      danger: obj.danger || "",
+      caster: obj.caster || "",
+      description: e.description || ""
+    });
+  }
+  return out;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -849,6 +1081,7 @@ registerGMHandler("dispelEffects", async ({ uuid, ids, casterUuid, messageId }, 
   const caster = resolveActor(casterUuid);
   const target = resolveActor(uuid);
   if (!target || !Array.isArray(ids) || !ids.length) return;
+  const tKey = doneKey(uuid);
   let castTotal = Infinity;
   let msg = null;
   if (!isGM) {
@@ -856,8 +1089,9 @@ registerGMHandler("dispelEffects", async ({ uuid, ids, casterUuid, messageId }, 
     const att = msg?.flags?.vedmak?.attack;
     const cast = msg?.flags?.vedmak?.cast;
     const spell = caster?.items?.get(cast?.itemId);
+    const already = !!cast?.dispelledTargets?.[tKey] || !!cast?.dispelDone;
     const casterOk = userOwnsAny(userId, caster) && msg?.author?.id === userId && cast?.works
-      && !cast?.dispelDone
+      && !already
       && spell?.type === "spell" && spellAuto(spell.name)?.dispel
       && (att?.attacker?.actorUuid === caster.uuid || resolveActor(att?.attacker?.tokenUuid) === caster);
     if (!casterOk) return console.warn(`vedmak | отклонено Рассеивание от ${game.users.get(userId)?.name ?? userId}`);
@@ -869,9 +1103,12 @@ registerGMHandler("dispelEffects", async ({ uuid, ids, casterUuid, messageId }, 
     .map(e => e.id));
   const del = ids.filter(id => allowed.has(id));
   if (del.length) {
-    if (msg && !isGM) await msg.update({ "flags.vedmak.cast.dispelDone": true });
+    if (msg && !isGM) await msg.update({ [`flags.vedmak.cast.dispelledTargets.${tKey}`]: true });
     await target.deleteEmbeddedDocuments("ActiveEffect", del);
   }
+}, {
+  serialKey: ({ messageId }) => messageId ?? null,
+  lockKey: ({ messageId, uuid }) => `${messageId ?? ""}:${uuid ?? ""}`
 });
 
 /* -------------------------------------------------------------------------- */

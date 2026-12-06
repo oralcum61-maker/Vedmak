@@ -140,6 +140,88 @@ function checkCode() {
       if (!handled.has(m[1])) warn(S, `${rel(f)}: у кнопки data-action="${m[1]}" не найден обработчик`);
     }
   }
+
+  // Семантические проверки (звуки, ассеты, кириллический \b, ключи навыков, release BUILD_ONLY)
+  const soundsFile = path.join(ROOT, "module/fx/sounds.mjs");
+  if (fs.existsSync(soundsFile)) {
+    const ss = read(soundsFile);
+    const recM = ss.match(/const RECIPES\s*=\s*\{([\s\S]*?)\n\};/);
+    const recipes = new Set();
+    if (recM) {
+      for (const m of recM[1].matchAll(/^\s*(?:"([^"]+)"|([a-zA-Z0-9_-]+))\s*:/gm)) recipes.add(m[1] || m[2]);
+    }
+    for (const f of files) {
+      if (!/[/\\]module[/\\]|vedmak\.mjs$/.test(f)) continue;
+      for (const m of read(f).matchAll(/playSound\(\s*["']([^"']+)["']/g)) {
+        if (!recipes.has(m[1])) err(S, `${rel(f)}: неизвестный ключ звука playSound("${m[1]}") (нет в RECIPES)`);
+      }
+    }
+    // Проверка .ogg файлов, упомянутых в sounds.mjs
+    for (const m of ss.matchAll(/["']([a-z0-9_-]+\.ogg)["']/gi)) {
+      if (!fs.existsSync(path.join(ROOT, "assets/sounds", m[1]))) err(S, `module/fx/sounds.mjs: нет файла assets/sounds/${m[1]}`);
+    }
+  }
+  // Проверка курсоров, перечисленных в CURSORS (module/core/cursors.mjs или vedmak.mjs)
+  const curFile = fs.existsSync(path.join(ROOT, "module/core/cursors.mjs"))
+    ? path.join(ROOT, "module/core/cursors.mjs")
+    : path.join(ROOT, "vedmak.mjs");
+  const curM = read(curFile).match(/(?:export\s+)?const CURSORS\s*=\s*\{([\s\S]*?)\n\};/);
+  if (curM) {
+    for (const m of curM[1].matchAll(/:\s*\[\s*["']([^"']+)["']/g)) {
+      if (!fs.existsSync(path.join(ROOT, "assets/cursors", `${m[1]}.svg`))) {
+        err(S, `${rel(curFile)}: нет файла курсора assets/cursors/${m[1]}.svg`);
+      }
+    }
+  }
+  // Проверка отсутствия циклических статических JS-импортов (граф модулей должен оставаться DAG)
+  {
+    const modFiles = files.filter(f => /[/\\]module[/\\]|vedmak\.mjs$/.test(f));
+    const adj = new Map();
+    for (const f of modFiles) {
+      const key = rel(f);
+      const deps = [];
+      for (const m of read(f).matchAll(/(?:import|export)\s+(?:[\s\S]*?\s+from\s+)?["'](\.[^"']+\.mjs)["']/g)) {
+        deps.push(rel(path.resolve(path.dirname(f), m[1])));
+      }
+      adj.set(key, deps);
+    }
+    const vis = new Set(), stack = new Set(), seenCycles = new Set();
+    const dfs = (u, chain) => {
+      vis.add(u); stack.add(u);
+      for (const v of adj.get(u) ?? []) {
+        if (!adj.has(v)) continue;
+        if (stack.has(v)) {
+          const cyc = chain.slice(chain.indexOf(v)).concat(v);
+          const sig = [...cyc].slice(0, -1).sort().join("|");
+          if (!seenCycles.has(sig)) {
+            seenCycles.add(sig);
+            err(S, `циклический импорт: ${cyc.join(" → ")}`);
+          }
+        } else if (!vis.has(v)) dfs(v, chain.concat(v));
+      }
+      stack.delete(u);
+    };
+    for (const k of adj.keys()) if (!vis.has(k)) dfs(k, [k]);
+  }
+  // Запрет ASCII \b рядом с кириллицей в RegExp (в JS \b не распознаёт кириллические слова)
+  for (const f of files) {
+    if (!/[/\\]module[/\\]|vedmak\.mjs$/.test(f)) continue;
+    read(f).split("\n").forEach((line, i) => {
+      if (/^\s*\/\//.test(line)) return;
+      if (/\/[^/\n]*(?:\\b[а-яёА-ЯЁ]|[а-яёА-ЯЁ]\\b)[^/\n]*\//.test(line)) {
+        err(S, `${rel(f)}:${i + 1}: ASCII \\b рядом с кириллицей в RegExp не работает в JS`);
+      }
+    });
+  }
+  // Проверка release.mjs BUILD_ONLY против импортов build-packs.mjs
+  const bpPath = path.join(ROOT, "tools/build-packs.mjs");
+  const relPath = path.join(ROOT, "tools/release.mjs");
+  if (fs.existsSync(bpPath) && fs.existsSync(relPath)) {
+    const bpSrc = read(bpPath), relSrc = read(relPath);
+    for (const m of bpSrc.matchAll(/from\s+["']\.\/([\w-]+\.mjs)["']/g)) {
+      if (!relSrc.includes(`tools/${m[1]}`)) err(S, `tools/release.mjs: BUILD_ONLY не включает tools/${m[1]}, импортируемый build-packs.mjs`);
+    }
+  }
   return `${files.length} модулей`;
 }
 
@@ -420,8 +502,12 @@ function checkStyles() {
   const S = SECTIONS.styles;
   let rules = 0;
   const prefixes = new Map();
-  for (const file of fs.readdirSync(path.join(ROOT, "styles")).filter(f => f.endsWith(".css") && !f.endsWith(".min.css"))) {
-    const css = fs.readFileSync(path.join(ROOT, "styles", file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const stylesRoot = path.join(ROOT, "styles");
+  const allCssAbs = listFiles(stylesRoot, ".css").filter(f => !f.endsWith(".min.css"));
+  const relCss = f => path.relative(stylesRoot, f).split(path.sep).join("/");
+  for (const abs of allCssAbs) {
+    const file = relCss(abs);
+    const css = fs.readFileSync(abs, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     for (const m of css.replace(/url\([^)]*\)/g, "").matchAll(/\.([a-z]{2,3})-[a-z0-9-]+/g)) {
       if (m[1] === "vd") continue; // общий префикс системы
       if (!prefixes.has(m[1])) prefixes.set(m[1], new Map());
@@ -445,6 +531,22 @@ function checkStyles() {
   for (const [prefix, files] of prefixes) {
     const own = [...files.keys()].filter(f => FEATURE_STYLES.has(f)), common = [...files.keys()].filter(f => !FEATURE_STYLES.has(f));
     if (own.length && common.length) err(S, `классы «${prefix}-» есть и в ${own.join(", ")} (${files.get(own[0])}), и в ${common.join(", ")} (${files.get(common[0])}) — у раздела должен быть свой префикс`);
+  }
+  // Проверка: каждый исходный styles/**/*.css (кроме .min.css и подключённых через @import) должен быть в build-bundle.mjs
+  const bbSrc = read(path.join(ROOT, "tools/build-bundle.mjs"));
+  const importedCss = new Set();
+  for (const abs of allCssAbs) {
+    const raw = fs.readFileSync(abs, "utf8");
+    for (const m of raw.matchAll(/@import\s+(?:url\()?["']([^"']+\.css)["']/g)) {
+      const target = relCss(path.resolve(path.dirname(abs), m[1]));
+      importedCss.add(target);
+    }
+  }
+  for (const abs of allCssAbs) {
+    const file = relCss(abs);
+    if (!importedCss.has(file) && !bbSrc.includes(`"${file}"`)) {
+      err(S, `styles/${file}: не включён в tools/build-bundle.mjs (не попадёт в CSS-бандл)`);
+    }
   }
   return `${rules} правил`;
 }

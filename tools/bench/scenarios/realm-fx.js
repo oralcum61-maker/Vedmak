@@ -4,9 +4,8 @@ const S = game.vedmak.settlement;
 const SC = await import("/systems/vedmak/module/config/settlement.mjs");
 const until = async (test, ms = 4000) => { for (let t = 0; t < ms && !test(); t += 100) await wait(100); return test(); };
 const played = [];
-const orig = foundry.audio.AudioHelper.play;
-foundry.audio.AudioHelper.play = (data, ...rest) => { played.push(String(data.src).split("/").pop()); return Promise.resolve(null); };
-const heard = name => played.some(s => s.startsWith(name));
+const soundHook = Hooks.on("vedmakSound", key => { played.push(String(key)); });
+const heard = name => played.some(s => s === name || s.startsWith(name));
 const anims = el => (el?.getAnimations?.() ?? []).length;
 const chance0 = game.settings.get("vedmak", "settlementEvents");
 await game.settings.set("vedmak", "settlementEvents", 0);
@@ -64,7 +63,7 @@ ok(heard("swing-heavy") && heard("hit"), "раунд битвы — взмах �
 ok(flashed, "потери в окне битвы — числа вспыхнули");
 await app.close();
 
-foundry.audio.AudioHelper.play = orig;
+Hooks.off("vedmakSound", soundHook);
 await game.settings.set("vedmak", "settlementEvents", chance0);
 await town.sheet.close();
 for (const b of town.system.buildingActors) await b.delete();

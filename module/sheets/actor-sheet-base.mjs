@@ -2,15 +2,25 @@
 
 import { DERIVED, SKILL_STATS, STATS } from "../config/stats.mjs";
 import { SKILLS, skillsByStat } from "../config/skills.mjs";
-import { CRIT_LEVELS, CRIT_STATES, CRIT_WOUNDS, HEALING_DAYS, LOCATIONS_HUMANOID, LOCATIONS_MONSTER, MOUNTS } from "../config/combat.mjs";
-import { attackSources } from "../combat/attack.mjs";
+import { CRIT_LEVELS, CRIT_STATES, CRIT_WOUNDS, GRAPPLE_MANEUVERS, HEALING_DAYS, LOCATIONS_HUMANOID, LOCATIONS_MONSTER, MOUNTS, locationsForActor } from "../config/combat.mjs";
+import { attackSources, isWeaponUnloaded, reloadWeapon } from "../combat/attack.mjs";
+import {
+  adrenalineState, setAdrenaline, adjustAdrenaline, spendAdrenalineTempHp, spendAdrenalineSurvive, openAdrenalineDialog
+} from "../combat/adrenaline.mjs";
+import { ctEnabled, ctOpt, TECHNIQUE_TIERS, WITCHER_ARMOR_SETS, activeWitcherSets } from "../config/combat-techniques.mjs";
+import {
+  reactionState, openReactionDialog, rollTechniqueTraining, useTechniqueReaction,
+  rollMishap, toggleArmorLimb, toggleArmorVisor
+} from "../combat/combat-techniques.mjs";
 import { STATUS_EFFECTS, STATUS_HINTS } from "../combat/statuses.mjs";
 import { manualDamage, restTurn, restDays, aimTurn, aimBonus } from "../combat/manual.mjs";
+import { treatCritWound, escapeGrapple } from "../combat/saves.mjs";
 import { prostheticStats } from "../combat/prosthetics.mjs";
 import { controlCheck } from "../combat/mounted.mjs";
 import { levelLabel, ELEMENT_GLYPHS, SIGN_FORMS, MAGIC_LEARNING } from "../config/magic.mjs";
 import { spellAutomation } from "../config/spell-auto.mjs";
-import { castSpell, vigorUsed, maintainedSpells, costNote } from "../magic/cast.mjs";
+import { castSpell, vigorUsed, maintainedSpells, costNote, activeHexesOf } from "../magic/cast.mjs";
+import { isLightSource, lightRemainingLabel, toggleLightSource } from "../character/light.mjs";
 import { endMaintained } from "../magic/effects.mjs";
 import { dimeritiumRow, touchDimeritium, endDimeritium } from "../magic/dimeritium.mjs";
 import {
@@ -20,11 +30,15 @@ import { describeChanges } from "../config/effects.mjs";
 import { currencies, toCrowns, coinWeightKg, coinWeightEnabled, formatRate } from "../config/money.mjs";
 import { compareRu, balanceColumns, worldSetting, plainText, tidyDamage, esc } from "../util.mjs";
 import { profileSheet } from "../apps/perf.mjs";
-import { verbalAction, verbalContext, resetDuel, setDuelResolve } from "../combat/verbal.mjs";
+import { verbalAction, verbalContext, resetDuel, setDuelResolve, openIndulgenceDialog } from "../combat/verbal.mjs";
 import { detachEnhancement, detachCrossbowMod } from "../crafting/enhancements.mjs";
 import { markLockedActions, guardLockedActions } from "./view-only.mjs";
 import { bindItemMenu, closeItemMenu } from "./item-menu.mjs";
 import { animateTab, animateVitals } from "../fx/sheet-motion.mjs";
+import { ccEnabled, isContrabandItem } from "../config/campaign-chronicles.mjs";
+import { actorDiseases, diagnoseDisease, MedicsLedgerApp } from "../campaign/diseases.mjs";
+import { cashBankCheck } from "../campaign/banking.mjs";
+import { BankApp } from "../apps/bank-app.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -45,7 +59,7 @@ const VIEW_ACTIONS = new Set(["tab", "itemEdit", "effectEdit", "itemPost", "abil
  * состояния висят): без права правки строка остаётся, но не нажимается. Остальные кнопки правки прячутся.
  */
 const INERT_ACTIONS = new Set(["rollSkill", "rollStat", "rollDefining", "rollAbility", "attack", "verbalAction",
-  "stunSave", "deathSave", "toggleStatus", "itemToggleEquip", "effectToggle", "toggleMemorized", "editImage"]);
+  "stunSave", "deathSave", "toggleStatus", "itemToggleEquip", "effectToggle", "toggleMemorized", "editImage", "setAdrenaline"]);
 
 /* ----------------------- Вкладка «Снаряжение»: строки ----------------------- */
 
@@ -74,7 +88,12 @@ function weaponRow(item) {
     typesLabel: [...types].map(t => CONFIG.VEDMAK.DAMAGE_TYPES[t]?.label ?? t).join(", ") || "—",
     twoHanded: (s.hands ?? 1) >= 2, noHands: (s.hands ?? 1) === 0,
     rel: { value: rel.value, max: rel.max, ...notches(rel.value, rel.max) },
-    range: s.range || "—", weight: s.weight ?? 0, goLabel: s.isRanged ? "Выстрел" : "Атака"
+    range: s.range || "—", weight: s.weight ?? 0, goLabel: s.isRanged ? "Выстрел" : "Атака",
+    carryLabel: s.carryClass === "sidearm" ? "поясное" : s.carryClass === "military" ? "армейское" : "",
+    carryTip: s.carryClass === "sidearm"
+      ? "Поясное оружие: носится на поясе, меньше ограничений в городах"
+      : s.carryClass === "military" ? "Армейское оружие: изготовка — минимум полный ход, привлекает внимание стражи" : "",
+    handfulMax: s.handfulMax || 0
   };
 }
 
@@ -226,13 +245,21 @@ function armorRow(item) {
   });
   const cls = { light: 1, medium: 2, heavy: 3 }[s.weightClass] ?? 1;
   const rel = s.reliability ?? { value: 0, max: 0 };
+  const fl = item.flags?.vedmak ?? {};
+  const wSet = ctOpt("witcherSetGear") && fl.witcherSet ? WITCHER_ARMOR_SETS[fl.witcherSet] : null;
+  const hasVisor = !!(ctOpt("witcherSetGear") && !s.isShield && (fl.hasVisor || String(item.name ?? "").toLowerCase().replace(/ё/g, "е").trim() === "шлем медведя"));
   return {
     id: item.id, img: item.img, name: item.name, system: s,
     equipped: !!s.equipped, stored: !!s.stored, relic: !!s.relic, enhancements: s.enhancements ?? [],
     isShield: !!s.isShield, parts, pips: [1, 2, 3].map(i => ({ on: i <= cls })),
     classLabel: CONFIG.VEDMAK.ARMOR_WEIGHT_CLASS?.[s.weightClass] ?? "",
     rel: { value: rel.value, max: rel.max, ...notches(rel.value, rel.max) },
-    encumbrance: s.encumbrance ?? 0, weight: s.weight ?? 0
+    encumbrance: s.effectiveEncumbrance ?? s.encumbrance ?? 0, weight: s.weight ?? 0,
+    canStripArms: !!s._canStripArms, strippedArms: !!fl.strippedArms,
+    canStripLegs: !!s._canStripLegs, strippedLegs: !!fl.strippedLegs,
+    hasVisor, visorDown: !!fl.visorDown,
+    witcherSetLabel: wSet?.label ?? "",
+    witcherSetTip: wSet ? `${wSet.label}: ${wSet.bonusText} (действует, когда надеты обе части)` : ""
   };
 }
 
@@ -257,18 +284,30 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       effectToggle: VedmakActorSheet.#onEffectToggle,
       toggleTrainedOnly: VedmakActorSheet.#onToggleTrainedOnly,
       attack: VedmakActorSheet.#onAttack,
+      reloadWeapon: VedmakActorSheet.#onReloadWeapon,
+      setAdrenaline: VedmakActorSheet.#onSetAdrenaline,
+      adjustAdrenaline: VedmakActorSheet.#onAdjustAdrenaline,
+      spendAdrenalineTempHp: VedmakActorSheet.#onSpendAdrenalineTempHp,
+      spendAdrenalineSurvive: VedmakActorSheet.#onSpendAdrenalineSurvive,
+      openAdrenaline: VedmakActorSheet.#onOpenAdrenaline,
       stunSave: VedmakActorSheet.#onStunSave,
       deathSave: VedmakActorSheet.#onDeathSave,
       toggleStatus: VedmakActorSheet.#onToggleStatus,
       critCreate: VedmakActorSheet.#onCritCreate,
+      critStabilize: VedmakActorSheet.#onCritStabilize,
+      critTreat: VedmakActorSheet.#onCritTreat,
       restTurn: VedmakActorSheet.#onRestTurn,
       aimTurn: VedmakActorSheet.#onAimTurn,
       restDays: VedmakActorSheet.#onRestDays,
       manualDamage: VedmakActorSheet.#onManualDamage,
       controlCheck: VedmakActorSheet.#onControlCheck,
       ram: VedmakActorSheet.#onRam,
+      grappleManeuver: VedmakActorSheet.#onGrappleManeuver,
+      escapeGrapple: VedmakActorSheet.#onEscapeGrapple,
       castSpell: VedmakActorSheet.#onCastSpell,
       endMaintained: VedmakActorSheet.#onEndMaintained,
+      removeHex: VedmakActorSheet.#onRemoveHex,
+      toggleLight: VedmakActorSheet.#onToggleLight,
       dimeritiumTouch: function () { return touchDimeritium(this.actor); },
       dimeritiumEnd: function () { return endDimeritium(this.actor); },
       chaosLeyLine: function () { return openLeyLineDialog(this.actor); },
@@ -279,9 +318,21 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       profileSheet: VedmakActorSheet.#onProfileSheet,
       verbalAction: VedmakActorSheet.#onVerbalAction,
       duelReset: VedmakActorSheet.#onDuelReset,
+      duelIndulgence: VedmakActorSheet.#onDuelIndulgence,
       detachEnhancement: VedmakActorSheet.#onDetachEnhancement,
       detachCrossbowMod: VedmakActorSheet.#onDetachCrossbowMod,
-      showPortrait: VedmakActorSheet.#onShowPortrait
+      showPortrait: VedmakActorSheet.#onShowPortrait,
+      ctSpendReaction: VedmakActorSheet.#onCtSpendReaction,
+      ctTrainTechnique: VedmakActorSheet.#onCtTrainTechnique,
+      ctUseReaction: VedmakActorSheet.#onCtUseReaction,
+      ctRollMishap: VedmakActorSheet.#onCtRollMishap,
+      ctOpenCatalog: VedmakActorSheet.#onCtOpenCatalog,
+      ctToggleArmorLimb: VedmakActorSheet.#onCtToggleArmorLimb,
+      ctToggleArmorVisor: VedmakActorSheet.#onCtToggleArmorVisor,
+      openBank: VedmakActorSheet.#onOpenBank,
+      cashBankCheck: VedmakActorSheet.#onCashBankCheck,
+      openMedicsLedger: VedmakActorSheet.#onOpenMedicsLedger,
+      diagnoseDisease: VedmakActorSheet.#onDiagnoseDisease
     }
   };
 
@@ -396,9 +447,36 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     await verbalAction(this.actor, target.dataset.verbal, { skipDialog: event.shiftKey });
   }
 
-  /** Новая словесная дуэль: Решительность снова полная, накопленные бонусы противников сброшены. */
-  static async #onDuelReset() {
-    await resetDuel(this.actor);
+  /** Новая словесная дуэль: Решительность снова полная (Shift+клик у ГМа — также снять стойкий штраф −5). */
+  static async #onDuelReset(event) {
+    await resetDuel(this.actor, { hard: Boolean(event?.shiftKey && game.user.isGM) });
+  }
+
+  /** Потворства (Переработка словесного боя): восстановление Решительности за кроны/время. */
+  static async #onDuelIndulgence() {
+    await openIndulgenceDialog(this.actor);
+  }
+
+  /** Открыть «Континентальный банк» (фильтр на счета персонажа). */
+  static #onOpenBank() {
+    BankApp.open({ actor: this.actor });
+  }
+
+  /** Обналичить предмет «Чек банка» в кошелёк предъявителя. */
+  static async #onCashBankCheck(event, target) {
+    const item = VedmakActorSheet.#itemFrom.call(this, target);
+    if (item) await cashBankCheck(this.actor, item);
+  }
+
+  /** Открыть «Журнал медика» для этого актёра. */
+  static #onOpenMedicsLedger() {
+    MedicsLedgerApp.open(this.actor);
+  }
+
+  /** Поставить диагноз неизвестному недугу (СЛ 14). */
+  static async #onDiagnoseDisease(event, target) {
+    const id = target.closest("[data-effect-id]")?.dataset.effectId;
+    if (id) await diagnoseDisease(this.actor, id);
   }
 
   /** Снять набор усиления с брони (Изготовление СЛ 15): у чудовища броня с усилениями тоже бывает. */
@@ -603,13 +681,21 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     // Полосы ПЗ, Вын и Токсичности в шапке
     const d = system.derived;
     const pct = (v, m) => (m > 0 ? Math.max(0, Math.min(100, Math.round((v / m) * 100))) : 0);
+    const hpTemp = actor.type === "character" ? Math.max(0, Number(system.adrenaline?.tempHp ?? 0)) : 0;
+    const hpPct = pct(system.hp.value, system.hp.max);
+    const hpTempPct = hpTemp > 0 ? Math.min(100 - hpPct, pct(hpTemp, system.hp.max)) : 0;
+    const hpState = [d.dying ? "dying" : d.wounded ? "wounded" : "", hpTemp > 0 ? "has-temp" : ""].filter(Boolean).join(" ");
+    const hpBaseHint = d.dying ? "При смерти: все параметры ⅓, нужны испытания против смерти"
+      : `Порог ранения ${d.woundThreshold}: ниже него Реа, Лвк, Инт и Воля вдвое`;
     context.vitals = [
       {
         key: "hp", label: "ПЗ", full: "ПЗ", name: "system.hp.value", value: system.hp.value, max: system.hp.max,
-        pct: pct(system.hp.value, system.hp.max), notch: pct(d.woundThreshold, system.hp.max),
-        state: d.dying ? "dying" : d.wounded ? "wounded" : "",
-        hint: d.dying ? "При смерти: все параметры ⅓, нужны испытания против смерти"
-          : `Порог ранения ${d.woundThreshold}: ниже него Реа, Лвк, Инт и Воля вдвое`
+        pct: hpPct, extraPct: hpTempPct,
+        extra: hpTemp > 0 ? `+${hpTemp}` : "",
+        extraHint: hpTemp > 0 ? `Временные ПЗ от адреналина: +${hpTemp} (поглощают урон первыми, сгорают в конце боя)` : "",
+        notch: pct(d.woundThreshold, system.hp.max),
+        state: hpState,
+        hint: hpTemp > 0 ? `${hpBaseHint} · Временных ПЗ от адреналина: +${hpTemp}` : hpBaseHint
       },
       {
         key: "sta", label: "Вын", full: "ВЫНОСЛИВОСТЬ", name: "system.sta.value", value: system.sta.value, max: system.sta.max,
@@ -693,6 +779,15 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         out.handCannon = item.system.equipped && /^ручная пушка$/i.test(item.name.trim());
         out.mountedWeapon = actor.items.get(item.flags?.vedmak?.weapon)?.name ?? "";
       }
+      if (isLightSource(item)) {
+        const lit = item.getFlag("vedmak", "lit");
+        out.isLight = true;
+        out.lit = !!lit;
+        out.litLabel = lit ? lightRemainingLabel(lit.until) : "";
+      }
+      if (ccEnabled("wantedHeat") && isContrabandItem(item)) out.contraband = true;
+      const chk = item.flags?.vedmak?.bankCheck;
+      if (chk && !chk.cashed) out.canCashCheck = true;
       return out;
     };
     const known = new Set(Object.keys(CATS));
@@ -712,7 +807,8 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         rows: currencies().map(c => ({ ...c, main: c.key === "crowns", value: system.money[c.key] ?? 0, rateText: formatRate(c.rate) })),
         crowns: formatRate(toCrowns(system.money)),
         kg: formatRate(coinWeightKg(system.money)),
-        weightOn: coinWeightEnabled()
+        weightOn: coinWeightEnabled(),
+        bankEnabled: ccEnabled("continentalBank")
       };
     }
   }
@@ -720,12 +816,13 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   #prepareMagicContext(context) {
     const spells = this.actor.itemTypes.spell?.slice().sort((a, b) => a.sort - b.sort) ?? [];
     Object.assign(context, magicContext(this.actor, spells));
+    context.activeHexes = activeHexesOf(this.actor);
   }
 
   #prepareEffectsContext(context) {
     const actor = this.actor;
     const system = actor.system;
-    const locTable = system.derived.bodyType === "monster" ? LOCATIONS_MONSTER : LOCATIONS_HUMANOID;
+    const locTable = locationsForActor(actor);
     context.critWounds = (actor.itemTypes.critWound ?? []).map(item => {
       const cfg = item.system.config;
       const level = CRIT_LEVELS[item.system.level];
@@ -735,6 +832,10 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         locationLabel: (LOCATIONS_HUMANOID[item.system.location] ?? LOCATIONS_MONSTER[item.system.location])?.label ?? "",
         text: item.system.current.text, teeth: item.system.teeth, healingDays: item.system.healingDays,
         states: Object.entries(CRIT_STATES).map(([key, label]) => ({ key, label, selected: key === item.system.state })),
+        canStabilize: item.system.state === "fresh" && !!level && !cfg?.states?.fresh?.mods?.death,
+        canTreat: item.system.state !== "treated" && !!level && !cfg?.states?.fresh?.mods?.death,
+        stabilizeDC: level?.stabilizeDC ?? 12,
+        treatDC: level?.treatDC ?? 12,
         hint: level ? `Стабилизация: Первая помощь СЛ ${level.stabilizeDC}. Лечение: Лечащее прикосновение СЛ ${level.treatDC} (${level.treatRounds} раунда) или ${level.magicCount} заклинаний СЛ ${level.magicDC}.` : "",
         unknown: !cfg
       };
@@ -748,13 +849,17 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     });
     context.activeStatuses = context.statusList.filter(s => s.active);
     context.locTable = locTable;
-    context.effects = [...actor.allApplicableEffects()].map(e => ({
-      id: e.id, uuid: e.uuid, name: e.name, img: e.img, disabled: e.disabled,
-      source: e.parent === actor ? "" : e.parent?.name, parentId: e.parent === actor ? "" : e.parent?.id,
-      changes: describeChanges(e.system?.changes),
-      duration: e.flags?.vedmak?.timed?.rounds ? `${e.flags.vedmak.timed.rounds} р.` : (e.isTemporary ? e.duration.label : ""),
-      expired: e.isTemporary && !e.active && !e.disabled
-    }));
+    context.medicsOn = ccEnabled("medicsLedger");
+    context.diseases = actorDiseases(actor);
+    context.effects = [...actor.allApplicableEffects()]
+      .filter(e => !context.medicsOn || !e.flags?.vedmak?.disease)
+      .map(e => ({
+        id: e.id, uuid: e.uuid, name: e.name, img: e.img, disabled: e.disabled,
+        source: e.parent === actor ? "" : e.parent?.name, parentId: e.parent === actor ? "" : e.parent?.id,
+        changes: describeChanges(e.system?.changes),
+        duration: e.flags?.vedmak?.timed?.rounds ? `${e.flags.vedmak.timed.rounds} р.` : (e.isTemporary ? e.duration.label : ""),
+        expired: e.isTemporary && !e.active && !e.disabled
+      }));
   }
 
   #prepareCombatContext(context) {
@@ -782,6 +887,7 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           return `${cfg?.label ?? e.key}${e.value ? ` ${e.value}` : ""}`;
         }).join(", "),
         nonLethal: !!w.nonLethal,
+        unloaded: src.kind === "weapon" && isWeaponUnloaded(src.item),
         attackSpeed: actor.type === "monster" && src.kind === "weapon" ? src.item.system.attackSpeed : null
       };
     });
@@ -820,11 +926,60 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       reliability: `${i.system.reliability.value}/${i.system.reliability.max}`,
       relValue: i.system.reliability.value, relMax: i.system.reliability.max
     }));
-    context.adrenalineRule = worldSetting("adrenaline", false) && actor.type === "character";
+    const adren = adrenalineState(actor);
+    context.adrenalineRule = adren.enabled;
+    context.adrenaline = adren;
+    const brawlBase = system.skills?.brawling?.base ?? 0;
+    const athBase = system.skills?.athletics?.base ?? 0;
+    context.isGrappled = !!(actor.statuses?.has("grappled") || actor.statuses?.has("immobilized"));
+    context.escapeBase = Math.max(brawlBase, athBase);
+    context.grappleManeuvers = GRAPPLE_MANEUVERS.map(m => ({
+      ...m,
+      base: m.key === "pin" ? Math.max(brawlBase, athBase) : brawlBase
+    }));
+    context.activeHexes = activeHexesOf(actor);
     this.#prepareEffectsContext(context);
     context.showSocialCombat = worldSetting("verbalDuel", true);
+    context.showCombatTechniques = ctEnabled() && actor.type === "character";
+    context.ctMishapEnabled = !!ctOpt("mishapRoll");
     if (context.showSocialCombat) context.verbal = verbalContext(actor);
-    if (this.constructor.TABS?.combat) context.combatTabs = this._prepareTabs("combat");
+    if (context.showCombatTechniques) {
+      const techs = (actor.itemTypes.technique ?? []).slice().sort((a, b) => compareRu(a.name, b.name));
+      const learnedCount = techs.filter(t => t.system.learned !== false).length;
+      const groups = ["novice", "adept", "expert"].map(tier => {
+        const cfg = TECHNIQUE_TIERS[tier];
+        const items = techs.filter(t => (t.system.tier || "novice") === tier).map(t => {
+          const s = t.system;
+          const tr = s.training ?? {};
+          const needed = Math.max(1, tr.checksNeeded || cfg.checks);
+          const passed = Math.max(0, Math.min(needed, tr.checksPassed || 0));
+          return {
+            id: t.id, name: t.name, img: t.img, tier, tierLabel: cfg.label,
+            isReaction: !!s.isReaction, isMovement: !!s.isMovement, isSchool: !!s.isSchool,
+            staCost: s.staCost || 0, trigger: s.trigger || "", learned: s.learned !== false,
+            checksPassed: passed, checksNeeded: needed, pct: Math.round((passed / needed) * 100),
+            dc: tr.dc || cfg.dc, days: tr.days || cfg.days, ip: tr.ip ?? cfg.ip,
+            checksText: tr.checksText || "",
+            text: plainText(s.description)
+          };
+        });
+        return { tier, ...cfg, items };
+      }).filter(g => g.items.length);
+      const wSets = [...activeWitcherSets(actor)].map(k => ({ key: k, ...WITCHER_ARMOR_SETS[k] })).filter(s => s.label);
+      context.ct = {
+        reaction: reactionState(actor),
+        witcherSets: wSets,
+        mishapEnabled: !!ctOpt("mishapRoll"),
+        groups,
+        learnedCount,
+        totalCount: techs.length
+      };
+    }
+    if (this.constructor.TABS?.combat) {
+      if (this.tabGroups.combat === "techniques" && !context.showCombatTechniques) this.tabGroups.combat = "fight";
+      if (this.tabGroups.combat === "social" && !context.showSocialCombat) this.tabGroups.combat = "fight";
+      context.combatTabs = this._prepareTabs("combat");
+    }
   }
 
   /** Обогатить HTML-поле для просмотра в редакторе. */
@@ -1088,12 +1243,20 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   static #onEffectEdit(event, target) {
-    VedmakActorSheet.#effectFrom.call(this, target)?.sheet.render(true);
+    const effect = VedmakActorSheet.#effectFrom.call(this, target);
+    if (!effect) return;
+    if (effect.flags?.vedmak?.disease && !game.user.isGM) {
+      return ui.notifications.warn("Редактировать эффекты болезней может только ведущий.");
+    }
+    effect.sheet.render(true);
   }
 
   static async #onEffectDelete(event, target) {
     const effect = VedmakActorSheet.#effectFrom.call(this, target);
     if (!effect) return;
+    if (effect.flags?.vedmak?.disease && !game.user.isGM) {
+      return ui.notifications.warn("Снимать болезни напрямую может только ведущий.");
+    }
     // Эффект предмета удаляется из самого предмета — навсегда, а не только с персонажа: спрашиваем
     if (effect.parent?.documentName === "Item") {
       const ok = await foundry.applications.api.DialogV2.confirm({
@@ -1109,13 +1272,46 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   static async #onEffectToggle(event, target) {
     const effect = VedmakActorSheet.#effectFrom.call(this, target);
-    if (effect) await effect.update({ disabled: !effect.disabled });
+    if (!effect) return;
+    if (effect.flags?.vedmak?.disease && !game.user.isGM) {
+      return ui.notifications.warn("Отключать эффекты болезней может только ведущий.");
+    }
+    await effect.update({ disabled: !effect.disabled });
   }
 
   static async #onAttack(event, target) {
     const kind = target.dataset.kind;
     await this.actor.attack({ kind, itemId: target.dataset.itemId || target.closest("[data-item-id]")?.dataset.itemId },
       { skipDialog: event.shiftKey });
+  }
+
+  static async #onReloadWeapon(event, target) {
+    const item = this.actor.items.get(target.dataset.itemId || target.closest("[data-item-id]")?.dataset.itemId);
+    if (item) await reloadWeapon(this.actor, item);
+  }
+
+  static async #onSetAdrenaline(event, target) {
+    const wanted = Number(target.dataset.value);
+    if (!Number.isFinite(wanted)) return;
+    const cur = Number(this.actor.system.adrenaline?.value ?? 0);
+    await setAdrenaline(this.actor, wanted === cur ? cur - 1 : wanted);
+  }
+
+  static async #onAdjustAdrenaline(event, target) {
+    await adjustAdrenaline(this.actor, Number(target.dataset.delta) || 0);
+  }
+
+  static async #onSpendAdrenalineTempHp(event) {
+    await spendAdrenalineTempHp(this.actor, 1);
+  }
+
+  static async #onSpendAdrenalineSurvive(event) {
+    await spendAdrenalineSurvive(this.actor, 1);
+  }
+
+  static async #onOpenAdrenaline(event, target) {
+    const mode = target.dataset.mode || "auto";
+    await openAdrenalineDialog(this.actor, { mode, skipDialog: event.shiftKey });
   }
 
   static async #onRestTurn() {
@@ -1139,6 +1335,36 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   static async #onEndMaintained(event, target) {
     await endMaintained(this.actor, target.closest("[data-effect-id]")?.dataset.effectId);
+  }
+
+  static async #onGrappleManeuver(event, target) {
+    const attackType = target.dataset.maneuver || "grapple";
+    await this.actor.attack({ kind: "unarmed" }, { attackType, skipDialog: event.shiftKey });
+  }
+
+  static async #onEscapeGrapple(event) {
+    await escapeGrapple(this.actor, { skipDialog: event.shiftKey });
+  }
+
+  static async #onRemoveHex(event, target) {
+    if (!this.actor?.isOwner) return ui.notifications.warn("Снять порчу может только владелец или ведущий.");
+    const id = target.dataset.effectId || target.closest("[data-effect-id]")?.dataset.effectId;
+    const eff = this.actor.effects.get(id);
+    if (!eff) return;
+    const cleanName = eff.name.replace(/^Порча:\s*/i, "");
+    const ok = event.shiftKey || await foundry.applications.api.DialogV2.confirm({
+      window: { title: "Снять порчу" },
+      content: `<p>Снять порчу «${esc(cleanName)}» с ${esc(this.actor.name)}?</p>`
+    });
+    if (ok) {
+      await eff.delete();
+      ui.notifications.info(`Порча снята: ${cleanName}.`);
+    }
+  }
+
+  static async #onToggleLight(event, target) {
+    const item = VedmakActorSheet.#itemFrom.call(this, target);
+    if (item) await toggleLightSource(this.actor, item);
   }
 
   static async #onControlCheck() {
@@ -1206,9 +1432,52 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     }]);
   }
 
+  static async #onCritStabilize(event, target) {
+    const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+    if (item) await treatCritWound(this.actor, item, "stabilize", { skipDialog: event.shiftKey });
+  }
+
+  static async #onCritTreat(event, target) {
+    const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+    if (item) await treatCritWound(this.actor, item, "treat", { skipDialog: event.shiftKey });
+  }
+
   static #onToggleTrainedOnly() {
     this.trainedOnly = !this.trainedOnly;
     this.render();
+  }
+
+  static async #onCtSpendReaction() {
+    await openReactionDialog(this.actor, { label: "Реакция" });
+    this.render();
+  }
+
+  static async #onCtTrainTechnique(event, target) {
+    const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+    if (item) await rollTechniqueTraining(this.actor, item, { skipDialog: event.shiftKey });
+  }
+
+  static async #onCtUseReaction(event, target) {
+    const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+    if (item) await useTechniqueReaction(this.actor, item, { skipDialog: event.shiftKey });
+  }
+
+  static async #onCtRollMishap(event) {
+    await rollMishap(this.actor, { skipDialog: event.shiftKey });
+  }
+
+  static #onCtOpenCatalog() {
+    game.vedmak?.browser?.open?.({ tab: "techniques", actor: this.actor });
+  }
+
+  static async #onCtToggleArmorLimb(_event, target) {
+    const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+    if (item) await toggleArmorLimb(this.actor, item, target.dataset.part);
+  }
+
+  static async #onCtToggleArmorVisor(_event, target) {
+    const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+    if (item) await toggleArmorVisor(this.actor, item);
   }
 }
 

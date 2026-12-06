@@ -16,6 +16,9 @@ export const STUCK_KINDS = {
   maintainNoSpell: { label: "Поддержание заклинания, которого у заклинателя нет", checked: true },
   expired: { label: "Срок вышел, а эффект висит", checked: true },
   roundsNoCombat: { label: "Срок в раундах вне боя — отсчитать некому", checked: true },
+  orphanPoisonMeta: { label: "Свойства яда (poisonMeta) без статуса «Отравление»", checked: true },
+  leshenNoCombat: { label: "Штраф «Отвар из лешего» вне боя", checked: true },
+  toxicZero: { label: "Токсичное отравление при 0% токсичности", checked: true },
   duelResolve: { label: "«Решимость» словесной дуэли (сбросится и кнопкой «Новая дуэль»)", checked: false }
 };
 
@@ -52,6 +55,9 @@ export function scanStuck() {
       let kind = null;
       if (link && link.casterUuid && link.itemId && !stillMaintained(link)) kind = "lostMaintain";
       else if (f.maintain?.itemId && !actor.items.has(f.maintain.itemId)) kind = "maintainNoSpell";
+      else if (f.poisonMeta && !actor.statuses?.has("poisoned")) kind = "orphanPoisonMeta";
+      else if (f.leshenPenalty && !fighting) kind = "leshenNoCombat";
+      else if (f.toxicPoison && (Number(actor.system?.toxicity?.total ?? actor.system?.toxicity?.value ?? 0) || 0) <= 0) kind = "toxicZero";
       else if (f.regen && !f.spellLink && !e.isTemporary && !(f.timed?.rounds > 0)) kind = "orphanRegen";
       else if (e.isTemporary && !fighting && timeIsUp(e)) kind = "expired";
       else if (!fighting && !e.isTemporary && (f.timed?.rounds > 0 || f.statusRounds > 0) && !f.toxicPoison) kind = "roundsNoCombat";

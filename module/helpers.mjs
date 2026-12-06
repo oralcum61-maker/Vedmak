@@ -87,6 +87,8 @@ export const TEMPLATE_PATHS = [
   "systems/vedmak/templates/dialog/damage.hbs",
   "systems/vedmak/templates/dialog/manual-damage.hbs",
   "systems/vedmak/templates/chat/manual-damage.hbs",
+  "systems/vedmak/templates/dialog/party-camp.hbs",
+  "systems/vedmak/templates/chat/party-camp.hbs",
   "systems/vedmak/templates/dialog/control.hbs",
   "systems/vedmak/templates/chat/control.hbs",
   "systems/vedmak/templates/dialog/cast.hbs",
@@ -107,6 +109,7 @@ export const TEMPLATE_PATHS = [
   "systems/vedmak/templates/actor/parts/dragon-form.hbs",
   "systems/vedmak/templates/actor/parts/skill-list.hbs",
   "systems/vedmak/templates/actor/parts/combat-fight.hbs",
+  "systems/vedmak/templates/actor/parts/combat-techniques.hbs",
   "systems/vedmak/templates/actor/parts/combat-social.hbs",
   "systems/vedmak/templates/actor/parts/social-status.hbs",
   "systems/vedmak/templates/actor/parts/monster-abilities.hbs",
@@ -138,9 +141,12 @@ export const TEMPLATE_PATHS = [
   "systems/vedmak/templates/apps/currencies.hbs",
   "systems/vedmak/templates/apps/schools-footer.hbs",
   "systems/vedmak/templates/apps/schools.hbs",
+  "systems/vedmak/templates/apps/combat-techniques-config.hbs",
+  "systems/vedmak/templates/apps/combat-techniques-config-footer.hbs",
   "systems/vedmak/templates/apps/cleanup.hbs",
   "systems/vedmak/templates/apps/cleanup-footer.hbs",
   "systems/vedmak/templates/apps/contract-board.hbs",
+  "systems/vedmak/templates/apps/inn-generator.hbs",
   "systems/vedmak/templates/apps/wizard.hbs",
   "systems/vedmak/templates/chat/lifepath.hbs",
   "systems/vedmak/templates/item/description.hbs",
@@ -154,16 +160,21 @@ export const TEMPLATE_PATHS = [
   "systems/vedmak/templates/item/details-race.hbs",
   "systems/vedmak/templates/item/details-recipe.hbs",
   "systems/vedmak/templates/item/details-spell.hbs",
+  "systems/vedmak/templates/item/details-technique.hbs",
   "systems/vedmak/templates/item/details-weapon.hbs",
+  "systems/vedmak/templates/actor/estate-sheet.hbs",
+  "systems/vedmak/templates/apps/bank.hbs",
+  "systems/vedmak/templates/apps/medics-ledger.hbs",
+  "systems/vedmak/templates/apps/siege.hbs",
+  "systems/vedmak/templates/apps/hunting.hbs",
   "systems/vedmak/templates/item/effects.hbs",
   "systems/vedmak/templates/item/header.hbs"
 ];
 
 const TPL_IDB_PREFIX = "vedmak-tpl-cache-";
 const TPL_IDB_STORE = "blobs";
-// Ключ кэша шаблонов в IndexedDB вместе с версией системы: правка шаблона без нового выпуска — поднять
-// (tools/build-bundle.mjs напоминает). r3 — 4.292: свойства брони школ на карточке защиты, снаряжение школы в мастере
-const TPL_REV = "r5";
+// Ключ кэша шаблонов в IndexedDB: при сборке tools/build-bundle.mjs подставляет SHA-256 content-hash автоматически.
+const TPL_REV = typeof __VEDMAK_TPL_HASH__ === "string" ? __VEDMAK_TPL_HASH__ : "r15";
 
 function tplIdbOpen(dbName) {
   if (typeof globalThis.indexedDB?.open !== "function") return Promise.resolve(null);

@@ -124,6 +124,25 @@
     {{/if}}
 
     {{#if isRitual}}
+    {{#if ritualIngredients.length}}
+    <div class="dlg-group vd-ritual-ing">
+      <span class="dlg-label">ИНГРЕДИЕНТЫ РИТУАЛА <span class="dim">· проверка сумки</span></span>
+      <div class="vd-ritual-list">
+        {{#each ritualIngredients}}
+        <span class="vd-ritual-item is-{{status}}" data-tooltip="В сумке: {{have}} из {{need}}">
+          <i class="fa-solid {{#if (eq status "ok")}}fa-check{{else if (eq status "partial")}}fa-circle-half-stroke{{else}}fa-xmark{{/if}}" aria-hidden="true"></i>
+          <span class="nm">{{name}}</span>
+          <b>есть {{have}} / нужно {{need}}</b>
+        </span>
+        {{/each}}
+      </div>
+      <label class="plate">
+        <input type="checkbox" name="spendIngredients" {{checked spendIngredientsDefault}}>
+        <span class="plate-text">Списать ингредиенты из сумки</span>
+        <b class="plate-value">{{#if ritualAllOk}}всё в наличии{{else}}неполный набор{{/if}}</b>
+      </label>
+    </div>
+    {{/if}}
     <p class="hint">Подготовка: {{s.preparation}}. Ингредиенты: {{s.ingredients}}{{#if s.altIngredients}} (замена: {{s.altIngredients}}){{/if}}. Тратятся и при провале.</p>
     {{/if}}
     {{#if maintained.length}}

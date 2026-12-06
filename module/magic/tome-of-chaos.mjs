@@ -13,8 +13,9 @@ import { ELEMENTAL_FUMBLE, levelLabel } from "../config/magic.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { performCheck } from "../dice/check.mjs";
 import { statusRollMods } from "../combat/statuses.mjs";
-import { combatantFor, resolveActor, actorToken } from "../combat/common.mjs";
-import { registerChatAction } from "../combat/chat-actions.mjs";
+import { combatantFor, actorToken } from "../combat/common.mjs";
+import { resolveActor } from "../core/sockets.mjs";
+import { registerChatAction } from "../core/chat-actions.mjs";
 import { postCard, normName, esc } from "../util.mjs";
 
 export {

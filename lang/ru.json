@@ -6,7 +6,8 @@
       "loot": "Хранилище",
       "settlement": "Поселение",
       "unit": "Отряд",
-      "building": "Постройка"
+      "building": "Постройка",
+      "estate": "Владение"
     },
     "Item": {
       "weapon": "Оружие",
@@ -21,7 +22,8 @@
       "alchemical": "Алхимия",
       "enhancement": "Усиление",
       "building": "Постройка (старая, переносится в актёры)",
-      "resource": "Ресурс"
+      "resource": "Ресурс",
+      "technique": "Боевой приём"
     }
   },
   "VEDMAK": {
@@ -31,6 +33,7 @@
     "SheetSettlement": "Поселение «Ведьмак»",
     "SheetUnit": "Отряд «Ведьмак»",
     "SheetBuilding": "Постройка «Ведьмак»",
+    "SheetEstate": "Владение «Ведьмак»",
     "SheetItem": "Лист предмета «Ведьмак»",
     "SheetEffect": "Эффект «Ведьмак»"
   }

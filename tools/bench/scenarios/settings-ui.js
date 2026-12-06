@@ -1,0 +1,84 @@
+// Проверка улучшенного окна настроек Foundry (#settings-config) и кнопки быстрого входа в боковой панели.
+
+const origCt = game.settings.get("vedmak", "combatTechniques");
+
+try {
+  stepName("1. Боковая панель «Настройки» и быстрый вход");
+  await ui.sidebar.changeTab("settings", "primary");
+  await wait(120);
+  const sysQuickBtn = document.querySelector("#settings section.settings button.vd-open-sys-settings");
+  ok(!!sysQuickBtn, "В боковой панели «Настройки» есть кнопка быстрого входа «Настройки «Ведьмак: НРИ»»");
+
+  stepName("2. Открытие окна настроек сразу на вкладке системы");
+  const app = await game.vedmak.openSettings();
+  await wait(220);
+  const el = document.getElementById("settings-config");
+  ok(!!el && el.classList.contains("vd-settings"), "Окно #settings-config получило класс .vd-settings");
+  ok(el.getBoundingClientRect().width >= 780, `Комфортная ширина окна настроек (${Math.round(el.getBoundingClientRect().width)} px)`);
+
+  const sysTab = el.querySelector("section[data-category='system']");
+  ok(!!sysTab && sysTab.classList.contains("active"), "Вкладка «Ведьмак: НРИ» активна сразу после openSettings()");
+  ok(!!sysTab.querySelector(".vd-set-hero") && !!sysTab.querySelector(".vd-set-jump"), "Отрисованы шапка системы и панель быстрого перехода по разделам");
+
+  const groups = [...sysTab.querySelectorAll(".vd-set-group")];
+  ok(groups.length >= 7, `Настройки системы разбиты по тематическим разделам (${groups.length})`);
+
+  const spotlight = sysTab.querySelector(".vd-set-spotlight");
+  ok(!!spotlight && !!spotlight.querySelector("input[name='vedmak.combatTechniques']") && !!spotlight.querySelector("button[data-key='vedmak.combatTechniquesMenu']"),
+    "Флагманская парная карточка объединяет переключатель «Боевых приёмов» и кнопку «Настроить правила»");
+
+  const switches = sysTab.querySelectorAll("input[type='checkbox'].vd-switch");
+  ok(switches.length >= 20, `Булевы настройки оформлены коваными тумблерами (${switches.length})`);
+
+  const rangePills = [...sysTab.querySelectorAll(".vd-range-pill")].map(p => p.textContent.trim());
+  ok(rangePills.length >= 4 && rangePills.every(t => t.endsWith("%")), `Ползунки показывают живые проценты (${rangePills.join(", ")})`);
+
+  stepName("3. Фильтр Мир/Клиент, поиск и трекер изменений");
+  const clientBtn = sysTab.querySelector("[data-vd-scope-filter='client']");
+  const allBtn = sysTab.querySelector("[data-vd-scope-filter='all']");
+  ok(!!clientBtn && !!allBtn, "Для ведущего отображается переключатель фильтра Все/Мир/Клиент");
+  clientBtn.click();
+  await wait(80);
+  const worldVisible = [...sysTab.querySelectorAll(".form-group[data-vd-scope='world']")].filter(g => !g.classList.contains("vd-scope-hidden")).length;
+  const clientVisible = [...sysTab.querySelectorAll(".form-group[data-vd-scope='client']")].filter(g => !g.classList.contains("vd-scope-hidden")).length;
+  ok(worldVisible === 0 && clientVisible > 0, `Фильтр «Клиент» скрыл настройки мира (мир=${worldVisible}, клиент=${clientVisible})`);
+  allBtn.click();
+  await wait(80);
+
+  // Поиск по слову «адреналин» (совпадает в «Правила» и в подсказке «Бой: урон сразу» — должно остаться ровно 2 из 7 разделов)
+  const search = el.querySelector("aside input[type='search']");
+  search.value = "адреналин";
+  search.dispatchEvent(new Event("input", { bubbles: true }));
+  await wait(320);
+  const visibleGroupsAfterSearch = [...sysTab.querySelectorAll(".vd-set-group")].filter(g => !g.hidden).length;
+  ok(visibleGroupsAfterSearch === 2, `Поиск «адреналин» оставил ровно 2 подходящих раздела из 7 (${visibleGroupsAfterSearch})`);
+  el.querySelector("aside .vd-search-clear")?.click();
+  await wait(320);
+  ok([...sysTab.querySelectorAll(".vd-set-group")].every(g => !g.hidden), "Очистка поиска вернула все разделы");
+
+  // Трекер несохранённых правок
+  const ctInput = sysTab.querySelector("input[name='vedmak.combatTechniques']");
+  const dirtyBadge = el.querySelector(".vd-set-dirty");
+  const submitBtn = el.querySelector(".main > footer button[type='submit']");
+  ok(dirtyBadge?.hidden === true, "До правок индикатор несохранённых изменений скрыт");
+  ctInput.checked = !ctInput.checked;
+  ctInput.dispatchEvent(new Event("change", { bubbles: true }));
+  await wait(80);
+  ok(dirtyBadge?.hidden === false && submitBtn?.classList.contains("is-dirty"), "После правки появился индикатор изменений и подсветилась кнопка сохранения");
+  ok(spotlight.classList.contains("is-active") === ctInput.checked, "Статус парной карточки «Боевых приёмов» обновился мгновенно");
+  // Вернём чекбокс обратно
+  ctInput.checked = origCt;
+  ctInput.dispatchEvent(new Event("change", { bubbles: true }));
+  await wait(60);
+  ok(dirtyBadge?.hidden === true, "После возврата значения индикатор изменений снова скрыт");
+
+  stepName("4. Вкладка «Основные» и подменю модулей");
+  app.changeTab("core", "categories");
+  await wait(120);
+  const coreRows = el.querySelectorAll("section[data-category='core'] .form-group.vd-set-row").length;
+  ok(coreRows > 5, `Вкладка «Основные» оформлена в едином стиле (${coreRows} строк)`);
+
+  await app.close({ animate: false });
+} finally {
+  if (game.settings.sheet?.rendered) await game.settings.sheet.close({ animate: false }).catch(() => {});
+}

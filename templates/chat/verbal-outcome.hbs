@@ -1,20 +1,40 @@
-{{!-- Исход обмена в словесной дуэли: защита против атаки, кто теряет Решительность. --}}
-<div class="vedmak-card verbal defense{{#if hit}} is-hit{{else}} is-miss{{/if}}{{#if applied}} is-applied{{/if}}">
+{{!-- Исход обмена в словесной дуэли: защита против атаки, пат вторичной защиты, иммунитет, поддержка союзника. --}}
+<div class="vedmak-card verbal defense{{#if hit}} is-hit{{else}} is-miss{{/if}}{{#if stalemate}} is-stalemate{{/if}}{{#if immune}} is-immune{{/if}}{{#if applied}} is-applied{{/if}}">
   <header class="card-head">
     <img src="{{defender.img}}" alt="">
     <div class="card-ident">
       <span class="card-name">{{defender.name}}: {{label}}</span>
-      <span class="card-sub">против «{{attack.label}}» · {{attacker.name}} {{attack.total}}</span>
+      <span class="card-sub">{{#if allySupport}}поддержка от {{attacker.name}} ({{attack.total}}){{else}}против «{{attack.label}}» · {{attacker.name}} {{attack.total}}{{/if}}</span>
     </div>
-    {{#if roll}}<div class="card-value">{{vedmakRing roll.dice}}<b>{{total}}</b><span class="cap">ответ</span></div>{{/if}}
+    {{#if roll}}<div class="card-value">{{vedmakRing roll.dice}}<b>{{total}}</b><span class="cap">{{#if allySupport}}СЛ {{total}}{{else}}ответ{{/if}}</span></div>{{/if}}
   </header>
 
   <div class="card-body">
     {{#if roll}}{{#with roll}}{{> "systems/vedmak/templates/chat/parts/roll.hbs"}}{{/with}}{{/if}}
-    {{#if hit}}
+    {{#if immune}}
+      <div class="outcome vo-immune">Иммунитет</div>
+    {{else if stalemate}}
+      <div class="outcome vo-stalemate">Пат (вторичная защита устояла)</div>
+    {{else if allySupport}}
+      <div class="outcome {{#if hit}}success{{else}}failure{{/if}}">{{#if hit}}Союзник поддержан{{else}}Поддержка не удалась{{/if}}</div>
+    {{else if hit}}
       <div class="outcome failure">Атака проходит</div>
     {{else}}
       <div class="outcome success">{{#if loss}}Ответ берёт верх{{else}}Защита удалась{{/if}}</div>
+    {{/if}}
+    {{#if secondaryInfo}}
+    <div class="result-line">
+      <span class="name">Вторичная защита ({{secondaryInfo.label}})</span>
+      <span class="dots-fill"></span>
+      <b>{{secondaryInfo.value}}</b> <span class="dim">{{#if secondaryInfo.held}}устояла{{else}}пробита{{/if}}</span>
+    </div>
+    {{/if}}
+    {{#if heal}}
+    <div class="result-line">
+      <span class="name">{{heal.name}}: восстановление Решительности</span>
+      <span class="dots-fill"></span>
+      <b>+{{heal.amount}}</b> <span class="dim">{{heal.formula}}</span>
+    </div>
     {{/if}}
     {{#if loss}}
     <div class="result-line">
@@ -27,9 +47,27 @@
     {{#each report}}<p class="note"><b>{{this}}</b></p>{{/each}}
   </div>
 
-  {{#if loss}}{{#unless applied}}
+  {{#unless applied}}
+    {{#if heal}}
+    <div class="card-buttons">
+      <button type="button" class="primary" data-vedmak="verbalApply">+{{heal.amount}} Решительности: {{heal.name}}</button>
+    </div>
+    {{else if loss}}
+    <div class="card-buttons">
+      <button type="button" class="primary" data-vedmak="verbalApply">−{{loss.amount}} Решительности: {{loss.name}}</button>
+    </div>
+    {{else if toolEffect}}
+    <div class="card-buttons">
+      <button type="button" class="primary" data-vedmak="verbalApply">Применить эффект приёма</button>
+    </div>
+    {{/if}}
+  {{/unless}}
+
+  {{#if provokeDuelBtn}}
   <div class="card-buttons">
-    <button type="button" class="primary" data-vedmak="verbalApply">−{{loss.amount}} Решительности: {{loss.name}}</button>
+    <button type="button" data-vedmak="verbalProvokeCourage" data-tooltip="При падении Решительности до 0: проверка Смелости против Сопр. убеждению / Этикета">
+      <i class="fa-solid fa-fire"></i> Смелость (исход провокации)
+    </button>
   </div>
-  {{/unless}}{{/if}}
+  {{/if}}
 </div>

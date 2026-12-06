@@ -4,11 +4,15 @@
 import { STORAGE_KINDS, SHOP_PROFILES, SETTLEMENT_SIZES } from "../data/actor/loot.mjs";
 import {
   STORAGE_GROUPS, takeFromStorage, takeStorageMoney, putIntoStorage, priceFor, unitPrice,
-  effectiveMarkup, effectiveBuyback, STACKABLE, crownsLabel
+  effectiveMarkup, effectiveBuyback, activeVisitHaggle, STACKABLE, crownsLabel, shopRefusalReason
 } from "../character/storage.mjs";
+import { wantedShopModifiers } from "../campaign/wanted.mjs";
+import { ccEnabled, isContrabandItem } from "../config/campaign-chronicles.mjs";
 import {
-  stockShop, openSellDialog, openRepairOrderDialog, openCraftOrderDialog, claimShopOrder, cancelShopOrder
+  stockShop, openSellDialog, openRepairOrderDialog, openCraftOrderDialog, claimShopOrder, cancelShopOrder,
+  haggleShopVisit, resetShopHaggle, openExpandedHaggleDialog
 } from "../character/shop.mjs";
+import { voOpt } from "../config/verbal-overhaul.mjs";
 import { factions, factionShopModifiers } from "../campaign/contracts.mjs";
 import { currencies, formatRate } from "../config/money.mjs";
 import { compareRu } from "../util.mjs";
@@ -21,7 +25,7 @@ const TextEditor = foundry.applications.ux.TextEditor.implementation;
 /** Действия, доступные тому, кто хранилище только видит (Наблюдатель): купить, продать, заказать/забрать, посмотреть. */
 const VIEW_ACTIONS = new Set([
   "take", "takeMoney", "itemEdit", "itemPost",
-  "sellItem", "orderRepair", "orderCraft", "claimOrder"
+  "sellItem", "orderRepair", "orderCraft", "claimOrder", "haggleVisit", "expandedHaggle"
 ]);
 
 const kg = n => `${formatRate(n)} кг`;
@@ -30,7 +34,7 @@ export class LootSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   static DEFAULT_OPTIONS = {
     classes: ["vedmak", "sheet", "actor", "storage"],
-    position: { width: 640, height: 740 },
+    position: { width: 690, height: 740 },
     window: { resizable: true },
     form: { submitOnChange: true, closeOnSubmit: false },
     actions: {
@@ -44,7 +48,10 @@ export class LootSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       orderRepair: LootSheet.#onOrderRepair,
       orderCraft: LootSheet.#onOrderCraft,
       claimOrder: LootSheet.#onClaimOrder,
-      cancelOrder: LootSheet.#onCancelOrder
+      cancelOrder: LootSheet.#onCancelOrder,
+      haggleVisit: LootSheet.#onHaggleVisit,
+      expandedHaggle: LootSheet.#onExpandedHaggle,
+      resetHaggle: LootSheet.#onResetHaggle
     }
   };
 
@@ -82,6 +89,7 @@ export class LootSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         const cost = typeof s.cost === "number" ? s.cost : 0;
         return {
           id: item.id, img: item.img, name: item.name, qty, stack: STACKABLE.includes(item.type),
+          contraband: ccEnabled("wantedHeat") && isContrabandItem(item),
           weight: weight ? kg(weight) : "",
           price: shop ? (cost ? crownsLabel(unitPrice(actor, item)) : "") : (cost ? crownsLabel(cost) : ""),
           takeLabel: shop ? (cost ? `Купить · ${crownsLabel(priceFor(actor, item, 1))}` : "Взять") : "Взять"
@@ -94,8 +102,16 @@ export class LootSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const money = currencies().map(c => ({ key: c.key, label: c.label, abbr: c.abbr, value: system.money?.[c.key] ?? 0 }));
     const hasMoney = money.some(m => m.value > 0);
 
-    // Данные умной лавки: профиль, поселение, фракция, активные заказы мастеру
+    // Данные умной лавки: профиль, поселение, фракция, Дурная слава, активные заказы мастеру
     const facMod = shop ? factionShopModifiers(system.factionId) : null;
+    const wantedMod = shop ? wantedShopModifiers(actor) : null;
+    const refusalReason = shop ? shopRefusalReason(actor) : "";
+    const shopBlocked = Boolean(refusalReason) && !game.user.isGM;
+    const wantedHint = wantedMod?.enabled
+      ? (wantedMod.isFence
+          ? `Чёрный рынок · выкуп контрабанды ${wantedMod.contrabandBuybackPct}%${wantedMod.havekarBonus ? " (Поборник Гавенкаров!)" : ""}`
+          : (wantedMod.level === 1 ? `Дурная слава Ур. 1 (${wantedMod.regionLabel}): цены удвоены (×2)` : ""))
+      : "";
     const now = game.time?.worldTime ?? 0;
     const orders = shop ? (system.orders ?? []).filter(o => o.status === "pending").map(o => {
       const leftSec = Math.max(0, (o.readyAt ?? 0) - now);
@@ -117,12 +133,19 @@ export class LootSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       actor, system, systemFields: system.schema.fields, editable, limited, canTake, shop, gm: game.user.isGM,
       kind: { ...kind, key: system.kind },
       kinds: Object.entries(STORAGE_KINDS).map(([key, k]) => ({ key, label: k.label, selected: key === system.kind })),
-      shopProfiles: Object.entries(SHOP_PROFILES).map(([key, p]) => ({ key, label: p.label, selected: key === (system.shopProfile ?? "") })),
+      shopProfiles: Object.entries(SHOP_PROFILES)
+        .filter(([key]) => key !== "fence" || ccEnabled("wantedHeat") || system.shopProfile === "fence")
+        .map(([key, p]) => ({ key, label: p.label, selected: key === (system.shopProfile ?? "") })),
       settlementSizes: Object.entries(SETTLEMENT_SIZES).map(([key, p]) => ({ key, label: p.label, selected: key === (system.settlementSize ?? "town") })),
       factionOptions: factions().map(f => ({ id: f.id, name: f.name, selected: f.id === (system.factionId ?? "") })),
       effMarkup: shop ? effectiveMarkup(actor) : 100,
       effBuyback: shop ? effectiveBuyback(actor) : 50,
+      visitHaggle: shop ? activeVisitHaggle(actor) : null,
+      expandedHaggle: shop && voOpt("voExpandedHaggling"),
       factionHint: facMod?.faction ? `${facMod.faction.name}: ${facMod.info.label} (${facMod.info.socialHint})` : "",
+      wantedHint,
+      refusalReason,
+      shopBlocked,
       orders,
       groups, empty: !groups.length,
       load: {
@@ -210,6 +233,18 @@ export class LootSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   static async #onCancelOrder(event, target) {
     const id = target.closest("[data-order-id]")?.dataset.orderId;
     if (id) await cancelShopOrder(this.actor, id);
+  }
+
+  static async #onHaggleVisit(event) {
+    await haggleShopVisit(this.actor, { skipDialog: event.shiftKey });
+  }
+
+  static async #onExpandedHaggle(event) {
+    await openExpandedHaggleDialog(this.actor, { skipDialog: event.shiftKey });
+  }
+
+  static async #onResetHaggle() {
+    await resetShopHaggle(this.actor);
   }
 
   static #onItemEdit(event, target) {

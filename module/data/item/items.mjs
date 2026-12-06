@@ -4,6 +4,11 @@ import { int, num, str, html, source } from "../fields.mjs";
 import { ARMOR_LOCATIONS } from "../../config/items.mjs";
 import { alchemyAuto } from "../../config/alchemy-auto.mjs";
 import { glyphFx } from "../../config/crafting.mjs";
+import {
+  ctOpt, ctNorm, SWORD_WEIGHT_OVERRIDES, POLEARM_OVERRIDES, COMPLEX_POLEARMS,
+  WITCHER_SWORD_OVERRIDES, TECHNIQUE_TIERS, weaponCarryClass, handfulLimit
+} from "../../config/combat-techniques.mjs";
+import { peOpt, peNorm, PE_TROLL_SPLIT_FORMULA } from "../../config/performance-enhancing.mjs";
 
 const { SchemaField, BooleanField, ArrayField, StringField } = foundry.data.fields;
 
@@ -58,8 +63,81 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
     };
   }
 
-  /** Модификации арбалета меняют точность, урон, надёжность и эффекты (стр. DLC «Фургончик Родольфа»). */
+  /** Сброс динамических полей к _source перед prepareDerivedData: переключение хоумрулов и модов 100% обратимо без F5. */
+  prepareBaseData() {
+    this._ctGrappleBonus = 0;
+    this._ctLance = false;
+    this._ctPiercingCharge = "";
+    const src = this._source;
+    if (!src) return;
+    this.weight = src.weight;
+    this.cost = src.cost;
+    this.hands = src.hands;
+    this.accuracy = src.accuracy;
+    this.damage = src.damage;
+    this.silverDamage = src.silverDamage;
+    this.concealment = src.concealment;
+    this.enhancementSlots = src.enhancementSlots;
+    this.damageTypes = [...(src.damageTypes ?? [])];
+    this.effects = (src.effects ?? []).map(e => ({ ...e }));
+    if (src.reliability) {
+      this.reliability.value = src.reliability.value;
+      this.reliability.max = src.reliability.max;
+    }
+  }
+
+  /** Модификации арбалета и динамические правки хоумрула «Боевые приёмы» (мечи, копья, древковое, ведьмачьи клинки). */
   prepareDerivedData() {
+    this._ctGrappleBonus = 0;
+    this._ctLance = false;
+    this._ctPiercingCharge = "";
+    const nm = ctNorm(this.parent?.name);
+    // 1) Правка веса 17 базовых мечей (стр. 8)
+    if (ctOpt("swordWeights") && nm in SWORD_WEIGHT_OVERRIDES) {
+      this.weight = SWORD_WEIGHT_OVERRIDES[nm];
+    }
+    // 2) Ребаланс копий, кавалерийских копий и древкового оружия (стр. 9)
+    if (ctOpt("polearmRebalance") && nm in POLEARM_OVERRIDES) {
+      const ov = POLEARM_OVERRIDES[nm];
+      if (ov.hands !== undefined) this.hands = ov.hands;
+      if (ov.weight !== undefined) this.weight = ov.weight;
+      if (ov.cost !== undefined) this.cost = ov.cost;
+      if (ov.accuracy !== undefined) this.accuracy = ov.accuracy;
+      if (ov.damageTypes) this.damageTypes = [...ov.damageTypes];
+      if (ov.removeDamageTypes?.length) {
+        this.damageTypes = this.damageTypes.filter(t => !ov.removeDamageTypes.includes(t));
+      }
+      const addEff = (key, value = "") => {
+        const existing = this.effects.find(e => e.key === key && !e.source);
+        if (existing) { if (value) existing.value = value; }
+        else this.effects.push({ key, value, source: "", slots: 0 });
+      };
+      if (ov.charge) addEff("charge", ov.charge);
+      for (const ef of ov.addEffects ?? []) addEff(ef.key, ef.value);
+      if (ov.grappleBonus) this._ctGrappleBonus = ov.grappleBonus;
+      if (ov.lance) this._ctLance = true;
+      if (ov.piercingCharge) this._ctPiercingCharge = ov.piercingCharge;
+    }
+    // 3) Динамическая подмена параметров DLC-мечей ведьмачьих школ под таблицу хоумрула (стр. 11)
+    if (ctOpt("witcherSetGear") && nm in WITCHER_SWORD_OVERRIDES) {
+      const sw = WITCHER_SWORD_OVERRIDES[nm];
+      const runes = this.effects.filter(e => e.source);
+      const srcRel = this._source?.reliability ?? this.reliability;
+      const lost = Math.max(0, (srcRel.max || 0) - (srcRel.value || 0));
+      this.accuracy = sw.accuracy;
+      this.damage = sw.damage;
+      if (sw.silverDamage !== undefined) this.silverDamage = sw.silverDamage;
+      this.reliability.max = sw.reliability;
+      this.reliability.value = Math.max(0, sw.reliability - lost);
+      this.hands = sw.hands;
+      this.enhancementSlots = sw.enhancementSlots;
+      this.weight = sw.weight;
+      if (sw.concealment) this.concealment = sw.concealment;
+      this.effects = [
+        ...sw.effects.map(e => ({ key: e.key, value: e.value ?? "", source: "", slots: 0 })),
+        ...runes
+      ];
+    }
     for (const mod of this.crossbowMods) {
       const cfg = CONFIG.VEDMAK?.CROSSBOW_MODS?.[mod.key];
       if (!cfg) continue;
@@ -73,6 +151,22 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
         this.effects.push({ key: cfg.effect, value: "", source: mod.name });
       }
     }
+  }
+
+  /** Поясное или армейское оружие (стр. 2, при включённом хоумруле). */
+  get carryClass() { return ctOpt("sidearmMilitary") ? weaponCarryClass(this.parent) : ""; }
+  /** Сколько единиц можно держать в неведущей руке («Пригоршня клинков», стр. 2). */
+  get handfulMax() { return ctOpt("handfulOfBlades") ? handfulLimit(this.parent) : 0; }
+  /** Меч Волка хоумрула: можно держать двуручным хватом (+1 Т, +1d6 У). */
+  get wolfVersatile() {
+    if (!ctOpt("witcherSetGear")) return false;
+    const nm = ctNorm(this.parent?.name);
+    return nm === "стальной меч волка" || nm === "серебряный меч волка"
+      || nm === "стальной меч школы волка" || nm === "серебряный меч школы волка";
+  }
+  /** Сложное древковое оружие с разными эффектами по типу удара (стр. 9). */
+  get complexPolearmEffects() {
+    return ctOpt("complexPolearms") ? (COMPLEX_POLEARMS[ctNorm(this.parent?.name)] ?? null) : null;
   }
 
   /** Руны, нанесённые на оружие (модификации арбалета ячеек не занимают). */
@@ -202,9 +296,48 @@ export class ArmorData extends foundry.abstract.TypeDataModel {
     return [...out];
   }
 
-  /** Скованность движений с глифовыми словами «Баланс» (−1) и «Вес» (вдвое; 0 остаётся 0). */
+  /** Сброс ПБ к _source перед prepareDerivedData: переключение снятия наручей/поножей и забрала 100% обратимо без F5. */
+  prepareBaseData() {
+    const src = this._source?.sp;
+    if (!src) return;
+    for (const loc of Object.keys(ARMOR_LOCATIONS)) {
+      if (this.sp[loc] && src[loc]) {
+        this.sp[loc].value = src[loc].value;
+        this.sp[loc].max = src[loc].max;
+      }
+    }
+  }
+
+  /** Динамические правки брони хоумрула: снятые наручи/поножи (−1 СД) и личина Шлема Медведя (+5 ПБ, +2 СД). */
+  prepareDerivedData() {
+    this._ctEvMod = 0;
+    const fl = this.parent?.flags?.vedmak ?? {};
+    if (this.isShield) return;
+    const hasTorso = (this.sp.torso?.max ?? 0) > 0;
+    const hasArms = (this.sp.rightArm?.max ?? 0) > 0 && (this.sp.leftArm?.max ?? 0) > 0;
+    const hasLegs = (this.sp.rightLeg?.max ?? 0) > 0 && (this.sp.leftLeg?.max ?? 0) > 0;
+    this._canStripArms = ctOpt("armorLimbStrip") && hasTorso && hasArms;
+    this._canStripLegs = ctOpt("armorLimbStrip") && hasTorso && hasLegs;
+    if (this._canStripArms && fl.strippedArms) {
+      this.sp.rightArm.max = 0; this.sp.rightArm.value = 0;
+      this.sp.leftArm.max = 0; this.sp.leftArm.value = 0;
+      this._ctEvMod -= 1;
+    }
+    if (this._canStripLegs && fl.strippedLegs) {
+      this.sp.rightLeg.max = 0; this.sp.rightLeg.value = 0;
+      this.sp.leftLeg.max = 0; this.sp.leftLeg.value = 0;
+      this._ctEvMod -= 1;
+    }
+    if (ctOpt("witcherSetGear") && (fl.hasVisor || ctNorm(this.parent?.name) === "шлем медведя") && fl.visorDown) {
+      this.sp.head.max += 5;
+      this.sp.head.value += 5;
+      this._ctEvMod += 2;
+    }
+  }
+
+  /** Скованность движений с глифовыми словами «Баланс» (−1), «Вес» (вдвое) и правками хоумрула. */
   get effectiveEncumbrance() {
-    let ev = this.encumbrance || 0;
+    let ev = (this.encumbrance || 0) + (this._ctEvMod || 0);
     for (const e of this.enhancements) {
       const fx = e.kind === "glyph" ? glyphFx(e.name) : null;
       if (!fx) continue;
@@ -283,6 +416,32 @@ export class RecipeData extends foundry.abstract.TypeDataModel {
 
   get isFormula() { return this.kind === "formula"; }
   get substanceList() { return Object.entries(this.substances).filter(([, n]) => n > 0); }
+
+  /** Сброс полей рецепта к _source перед prepareDerivedData: переключение peSplitTrollDecoction мгновенно возвращает RAW. */
+  prepareBaseData() {
+    const src = this._source;
+    if (!src) return;
+    this.dc = src.dc;
+    this.description = src.description;
+    this.components = (src.components ?? []).map(c => ({ ...c }));
+    for (const [k, v] of Object.entries(src.substances ?? {})) {
+      if (k in this.substances) this.substances[k] = v;
+    }
+  }
+
+  /** Разделение отваров тролля (Расширенная алхимия): обычный «Отвар из тролля» варится из «Мутагена тролля». */
+  prepareDerivedData() {
+    if (peOpt("splitTrollDecoction") && this.isFormula && peNorm(this.parent?.name) === "формула: отвар из тролля") {
+      this.dc = PE_TROLL_SPLIT_FORMULA.dc;
+      this.components = PE_TROLL_SPLIT_FORMULA.components.map(c => ({ ...c }));
+      for (const [k, v] of Object.entries(PE_TROLL_SPLIT_FORMULA.substances)) {
+        if (k in this.substances) this.substances[k] = v;
+      }
+      if (this.description) {
+        this.description = this.description.replace(/Мутаген скального тролля/gi, "Мутаген тролля");
+      }
+    }
+  }
 }
 
 /** Алхимический предмет: составы, эликсиры, масла, отвары, мутагены, бомбы, ловушки (стр. 87–89, 247–255). */
@@ -325,9 +484,34 @@ export class AlchemicalData extends foundry.abstract.TypeDataModel {
 
   get isMutagen() { return this.kind === "mutagen"; }
 
+  prepareBaseData() {
+    const src = this._source;
+    if (!src) return;
+    if (this.use && src.use) this.use.action = src.use.action;
+    this.toxicity = src.toxicity;
+    this.duration = src.duration;
+    this.durationRounds = src.durationRounds;
+    this.durationMinutes = src.durationMinutes;
+  }
+
   prepareDerivedData() {
+    const auto = alchemyAuto(this.parent?.name);
     // Составы без действия в данных (пепельная мазь, яд аконита…): действие — из справочника автоматики
-    if (!this.use.action) this.use.action = alchemyAuto(this.parent?.name)?.action ?? "";
+    if (!this.use.action) this.use.action = auto?.action ?? "";
+    // Альтернативные «Пурга» и «Лес Марибора» (Расширенная алхимия): актуальные токсичность и длительность
+    if (auto?.altBlizzard) {
+      if (auto.toxicityOverride != null) this.toxicity = auto.toxicityOverride;
+      if (auto.rounds) {
+        this.durationRounds = auto.rounds;
+        this.durationMinutes = 0;
+        this.duration = `${auto.rounds} раунд.`;
+      }
+    } else if (auto?.staNow && auto?.minutes && peOpt("altMaribor") && peNorm(this.parent?.name).includes("лес марибора")) {
+      if (auto.toxicityOverride != null) this.toxicity = auto.toxicityOverride;
+      this.durationMinutes = auto.minutes;
+      this.durationRounds = 0;
+      this.duration = `${auto.minutes} мин.`;
+    }
   }
 }
 
@@ -567,4 +751,37 @@ export class RaceData extends foundry.abstract.TypeDataModel {
     const best = Math.max(0, ...this.activeRoles.map(r => this.roleBase(r)?.value ?? 0));
     return 5 + 2 * best;
   }
+}
+
+/** Боевой приём хоумрула «Боевые приёмы для НРИ „Ведьмак“» (стр. 3–6). */
+export class TechniqueData extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    return {
+      description: html(),
+      key: str(""),
+      tier: str("novice", { choices: ["novice", "adept", "expert"] }),
+      isReaction: new BooleanField({ initial: false }),
+      isMovement: new BooleanField({ initial: false }),
+      isSchool: new BooleanField({ initial: false }),
+      schoolKey: str(""),
+      alt: new BooleanField({ initial: false }),
+      staCost: int(0, { min: 0 }),
+      trigger: str(""),
+      learned: new BooleanField({ initial: true }),
+      training: new SchemaField({
+        days: str("4 дня"),
+        ip: int(10, { min: 0 }),
+        dc: int(14, { min: 0 }),
+        checksNeeded: int(2, { min: 1 }),
+        checksPassed: int(0, { min: 0 }),
+        checksText: str(""),
+        skills: new ArrayField(new StringField())
+      }),
+      mods: modsField(),
+      source: source()
+    };
+  }
+
+  get tierConfig() { return TECHNIQUE_TIERS[this.tier] ?? TECHNIQUE_TIERS.novice; }
+  get tierLabel() { return this.tierConfig.label; }
 }

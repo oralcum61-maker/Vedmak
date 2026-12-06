@@ -1,11 +1,11 @@
 // Верховая езда и транспорт: проверка управления и потеря управления (стр. 169–171).
 
 import { MOUNTS, MANEUVERS, LOSS_VEHICLE, LOSS_MOUNT } from "../config/combat.mjs";
-import { SKILLS } from "../config/skills.mjs";
 import { performCheck } from "../dice/check.mjs";
 import { bindDialog, commonFields, readCommon } from "../dice/dialog-ui.mjs";
 import { renderTemplate } from "../util.mjs";
-import { postCard } from "./common.mjs";
+import { postCard } from "../core/cards.mjs";
+import { buildSkillParts } from "../core/skill-parts.mjs";
 
 const rowFor = (table, n) => table.find(([a, b]) => n >= a && n <= b);
 
@@ -77,19 +77,12 @@ export async function controlCheck(actor, { mount = "horse" } = {}) {
 
 export async function rollControl(actor, cfg) {
   const m = MOUNTS[cfg.mount] ?? MOUNTS.horse;
-  const skillKey = m.skill;
-  const skill = actor.system.skills[skillKey];
-  const stat = actor.system.stats.ref;
-  const parts = [
-    { label: stat.label, value: stat.effective, always: true },
-    { label: SKILLS[skillKey].label, value: skill.total, always: true },
-    { label: m.label, value: m.mod, always: true }
-  ];
-  if (skill.penalty) parts.push({ label: "Ранения", value: skill.penalty });
-  if (cfg.noSaddle && !m.vehicle) parts.push({ label: "Без седла", value: -2 });
-  if (cfg.reins) parts.push({ label: "Выронил поводья", value: -1 });
-  if (cfg.ramDrawn && m.drawn) parts.push({ label: "Таран упряжкой", value: -10 });
-  if (cfg.mod) parts.push({ label: "Модификатор", value: cfg.mod });
+  const extra = [{ label: m.label, value: m.mod, always: true }];
+  if (cfg.noSaddle && !m.vehicle) extra.push({ label: "Без седла", value: -2 });
+  if (cfg.reins) extra.push({ label: "Выронил поводья", value: -1 });
+  if (cfg.ramDrawn && m.drawn) extra.push({ label: "Таран упряжкой", value: -10 });
+  if (cfg.mod) extra.push({ label: "Модификатор", value: cfg.mod });
+  const parts = buildSkillParts(actor, m.skill, { extra });
 
   const dc = cfg.dcCustom !== "" && cfg.dcCustom !== undefined ? Number(cfg.dcCustom) : (MANEUVERS[cfg.maneuver]?.dc ?? 15);
   const roll = await performCheck({ actor, title: `Управление: ${m.label}`, parts, dc, luck: cfg.luck, toChat: false });

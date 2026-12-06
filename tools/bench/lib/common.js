@@ -102,7 +102,8 @@ async function crawl(label, maxDepth = 4, skip = []) {
         await wait(120);
         // Ждать конца действия, а не отцепления кнопки: действие правит флаги карточки до конца работы,
         // карточка перерисовывается раньше, чем оно закончится (переработка — PLAN 4.165)
-        for (let i = 0; i < 150 && CHAT.chatActionsRunning(); i++) await wait(100);
+        const actionsRunning = () => (game.vedmak?.chatActionsRunning?.() ?? 0) + CHAT.chatActionsRunning();
+        for (let i = 0; i < 150 && actionsRunning(); i++) await wait(100);
         await wait(80);
       }
     }

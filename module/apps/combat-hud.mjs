@@ -7,13 +7,17 @@
 import { SYSTEM_ID, compareRu, setting, esc } from "../util.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { STATUS_EFFECTS, STATUS_HINTS } from "../combat/statuses.mjs";
-import { attackSources } from "../combat/attack.mjs";
+import { attackSources, isWeaponUnloaded, reloadWeapon } from "../combat/attack.mjs";
+import { adrenalineState, openAdrenalineDialog } from "../combat/adrenaline.mjs";
+import { combatantFor } from "../combat/common.mjs";
 import { manualDamage, restTurn, aimTurn, aimBonus } from "../combat/manual.mjs";
 import { controlCheck } from "../combat/mounted.mjs";
-import { MOUNTS } from "../config/combat.mjs";
-import { verbalAction, VERBAL_GROUPS } from "../combat/verbal.mjs";
+import { MOUNTS, GRAPPLE_MANEUVERS } from "../config/combat.mjs";
+import { escapeGrapple } from "../combat/saves.mjs";
+import { verbalAction, activeVerbalGroups } from "../combat/verbal.mjs";
+import { voEnabled, VO_HUD_QUICK } from "../config/verbal-overhaul.mjs";
 import { castSpell, vigorUsed, maintainedSpells } from "../magic/cast.mjs";
-import { endMaintained } from "../magic/effects.mjs";
+import { endMaintained, extendOptionalSpell } from "../magic/effects.mjs";
 import { useAlchemical } from "../crafting/alchemy.mjs";
 import { flipToken, canFlip } from "./token-flip.mjs";
 import { transform, extendForm, endForm, regainControl, trueFormState } from "../character/true-form.mjs";
@@ -25,6 +29,8 @@ import { levelLabel } from "../config/magic.mjs";
 import { describeChanges } from "../config/effects.mjs";
 import { removeZones } from "../combat/zones.mjs";
 import { analyzeMonsterTactics, triggerMonsterAbility, promptMonsterKnowledge, harvestMonsterLoot } from "../combat/tactics.mjs";
+import { ctOpt } from "../config/combat-techniques.mjs";
+import { reactionState, openReactionDialog, reactionTechniques, useTechniqueReaction, rollMishap } from "../combat/combat-techniques.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -172,6 +178,8 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     actions: {
       togglePop: CombatHud.#onTogglePop,
       attack: CombatHud.#onAttack,
+      reloadWeapon: CombatHud.#onReloadWeapon,
+      spendAdrenaline: CombatHud.#onSpendAdrenaline,
       socket: CombatHud.#onSocket,
       rollSkill: CombatHud.#onRollSkill,
       castSpell: CombatHud.#onCastSpell,
@@ -185,6 +193,8 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       manualDamage: CombatHud.#onManualDamage,
       controlCheck: CombatHud.#onControlCheck,
       ram: CombatHud.#onRam,
+      grappleManeuver: CombatHud.#onGrappleManeuver,
+      escapeGrapple: CombatHud.#onEscapeGrapple,
       flipToken: CombatHud.#onFlipToken,
       verbal: CombatHud.#onVerbal,
       stunSave: CombatHud.#onStunSave,
@@ -198,7 +208,10 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       useMonsterAbility: CombatHud.#onUseMonsterAbility,
       targetEnemy: CombatHud.#onTargetEnemy,
       askMonsterLore: CombatHud.#onAskMonsterLore,
-      harvestMonster: CombatHud.#onHarvestMonster
+      harvestMonster: CombatHud.#onHarvestMonster,
+      spendReaction: CombatHud.#onSpendReaction,
+      useCtReaction: CombatHud.#onUseCtReaction,
+      rollMishap: CombatHud.#onRollMishap
     }
   };
 
@@ -274,6 +287,11 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const root = this.element, actor = this.actor, sys = actor.system;
     const medal = root?.querySelector(".hm-medal");
     if (!medal) return false;
+    // Если герой с адреналином перешёл границу 0 ПЗ, нужна полная перерисовка: загорается «Второе дыхание»
+    if (actor.type === "character" && (sys.adrenaline?.value ?? 0) > 0) {
+      const wasBad = medal.querySelector(".hm-num.hp")?.classList.contains("bad");
+      if ((sys.hp.value <= 0) !== !!wasBad) return false;
+    }
     const pct = (v, m) => +(100 * (m > 0 ? Math.max(0, Math.min(1, v / m)) : 0)).toFixed(2);
     const hp = { value: sys.hp.value, pct: pct(sys.hp.value, sys.hp.max) }, sta = { value: sys.sta.value, pct: pct(sys.sta.value, sys.sta.max) };
     for (const path of medal.querySelectorAll(".hm-arc.hp, .hm-trail")) path.style.strokeDasharray = `${hp.pct} 100`;
@@ -410,12 +428,14 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const sources = attackSources(actor);
     const attack = src => {
       const oil = src.item?.system.activeOil?.name ?? "";
+      const unloaded = src.kind === "weapon" && isWeaponUnloaded(src.item);
       return {
         key: CombatHud.#attackKey(src), type: "attack", kind: src.kind, itemId: src.item?.id ?? "", label: src.label, img: src.img,
-        base: system.skills[src.skill].base + (src.accuracy || 0),
+        base: (system.skills[src.skill]?.base ?? 0) + (src.accuracy || 0),
         damage: src.weapon.punch !== undefined ? `${src.weapon.punch} / ${src.weapon.kick}` : src.weapon.damage,
         verb: src.isRanged ? "выстрел" : "атака",
-        tip: [src.label, SKILLS[src.skill]?.label, `урон ${src.weapon.punch !== undefined ? `${src.weapon.punch} / ${src.weapon.kick}` : src.weapon.damage}`,
+        unloaded,
+        tip: [src.label, unloaded ? "РАЗРЯЖЕН (щелчок — перезарядить)" : "", SKILLS[src.skill]?.label, `урон ${src.weapon.punch !== undefined ? `${src.weapon.punch} / ${src.weapon.kick}` : src.weapon.damage}`,
           oil ? `масло: ${oil}` : "", src.isRanged ? `дистанция ${src.weapon.range}` : ""].filter(Boolean).map(esc).join(" · ")
       };
     };
@@ -481,11 +501,14 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       const statusId = [...(e.statuses ?? [])][0] ?? "";
       for (const st of e.statuses ?? []) seenStatuses.add(st);
       const isMaintain = !!f.maintain;
+      const isOptMaintain = !!f.maintainOptional;
       const tone = effectTone(e, statusId);
       const timer = effectTimer(e, combat);
-      const label = isMaintain ? e.name.replace(/^Поддержание:\s*/, "") : e.name;
+      const label = isMaintain ? e.name.replace(/^Поддержание:\s*/, "")
+        : isOptMaintain ? e.name.replace(/^Продление:\s*/, "") : e.name;
       const lines = [];
       if (isMaintain) lines.push(`Поддержание: ${f.maintain.cost ?? 0} Вын за раунд`);
+      if (isOptMaintain) lines.push(`Продление: ${f.maintainOptional.cost ?? 0} Вын за раунд`);
       if (statusId && STATUS_HINTS[statusId]) lines.push(STATUS_HINTS[statusId]);
       const chText = describeChanges(e.system?.changes ?? e.changes);
       if (chText) lines.push(chText);
@@ -501,8 +524,9 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
         const desc = plainText(e.description);
         if (desc) lines.push(desc.length > 160 ? `${desc.slice(0, 157)}…` : desc);
       }
-      const kind = isMaintain ? "maintain" : statusId ? "status" : "effect";
+      const kind = isMaintain ? "maintain" : isOptMaintain ? "optMaintain" : statusId ? "status" : "effect";
       const hint = isMaintain ? "Щелчок — прекратить · ПКМ — открыть"
+        : isOptMaintain ? `Щелчок — продлить на 1 раунд (−${f.maintainOptional.cost ?? 0} Вын) · ПКМ — снять`
         : statusId ? "Щелчок — «Состояния» · ПКМ — снять"
         : "Щелчок — открыть эффект";
       buffs.push({
@@ -545,7 +569,34 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     buffs.sort((a, b) => (TONE_ORDER[a.tone] ?? 9) - (TONE_ORDER[b.tone] ?? 9));
 
-    // Компактные индикаторы: Щит (Квен) и ОК / Шкала Зверя (Высший вампир)
+    // Компактные индикаторы: экономика раунда (защиты, Энергия, прицел, перезарядка), Щит (Квен) и ОК / Зверь
+    const combatant = combat ? combatantFor(actor) : null;
+    const defFlag = combatant?.getFlag("vedmak", "defenses") ?? {};
+    const defensesUsed = combat && defFlag.round === combat.round ? (defFlag.count ?? 0) : 0;
+    const defenseMeter = combat ? {
+      count: defensesUsed,
+      warn: defensesUsed >= 1,
+      hot: defensesUsed >= 2,
+      tip: defensesUsed === 0
+        ? "Защиты в этом раунде: 0 — первая защита бесплатна"
+        : `Защиты в этом раунде: ${defensesUsed} — следующая защита стоит 1 Вын`
+    } : null;
+    const vigorMeter = combat && energy ? {
+      left: energy.left, max: energy.max, used,
+      warn: energy.left <= 0,
+      tip: `Энергия раунда: осталось ${energy.left} из ${energy.max} (влито ${used})`
+    } : null;
+    const aimNow = aimBonus(actor, null);
+    const aimMeter = aimNow > 0 ? {
+      value: aimNow,
+      tip: `Прицеливание: +${aimNow} к следующей атаке (сбросится после атаки)`
+    } : null;
+    const unloadedWeapons = sources
+      .filter(s => s.kind === "weapon" && isWeaponUnloaded(s.item))
+      .map(s => ({
+        id: s.item.id, name: s.item.name,
+        short: s.item.name.length > 14 ? `${s.item.name.slice(0, 13)}…` : s.item.name
+      }));
     const shieldVal = system.shield?.value ?? 0;
     const shieldMax = system.shield?.max ?? 0;
     const shieldMeter = shieldVal > 0 ? {
@@ -562,7 +613,33 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
         beastTip: `Шкала Зверя: ${beast} из 10${tf ? " · Истинная форма активна" : beast >= 8 ? " · на грани Срыва (−2 соц.)" : beast >= 5 ? " · голод (−1 Харизма/Убеждение/Соблазнение)" : ""}`
       };
     })() : null;
-    const hasMeters = !!(shieldMeter || vampireMeter);
+    const isGrappled = !!(actor.statuses?.has("grappled") || actor.statuses?.has("immobilized"));
+    const grappledMeter = isGrappled ? {
+      tip: "Персонаж в захвате — нажмите, чтобы вырваться (Борьба или Атлетика)"
+    } : null;
+    const adren = adrenalineState(actor);
+    const adrenalineMeter = adren.enabled && (combat || adren.value > 0 || adren.tempHp > 0) ? {
+      value: adren.value,
+      max: adren.max,
+      tempHp: adren.tempHp,
+      hot: adren.value > 0,
+      urgent: adren.canSurvive,
+      canSpend: adren.canSpend,
+      tip: adren.canSurvive
+        ? `Адреналин: ${adren.value} из ${adren.max} — нажмите для «Второго дыхания» (+1d6 ПЗ за кость, −10 Вын; Shift — сразу 1 кость)`
+        : `Адреналин: ${adren.value} из ${adren.max} кост. d6${adren.tempHp ? ` · Врем. ПЗ +${adren.tempHp}` : ""}${adren.doubled ? " · Лес Марибора ×2" : ""}${adren.canSpend ? " — нажмите, чтобы потратить (−10 Вын/кость; Shift — сразу 1 кость)" : " (копится за критические попадания)"}`
+    } : null;
+    const reactSt = reactionState(actor);
+    const reactionMeter = reactSt.enabled && combat ? {
+      ready: reactSt.freeAvailable,
+      used: reactSt.used,
+      canReact: reactSt.canReact,
+      refSpent: reactSt.refSpent,
+      tip: reactSt.freeAvailable
+        ? "Реакция раунда: доступна (1/1) — нажмите, чтобы потратить или оплатить доп. реакцию"
+        : `Реакция раунда потрачена (${reactSt.used})${reactSt.canReact ? " — нажмите для оплаты доп. реакции (Реа / Адреналин / Удача)" : " — нет доступных ресурсов"}`
+    } : null;
+    const hasMeters = !!(defenseMeter || vigorMeter || aimMeter || unloadedWeapons.length || shieldMeter || vampireMeter || grappledMeter || adrenalineMeter || reactionMeter);
     const hasTray = buffs.length > 0 || hasMeters;
 
     // Алхимия: лёгкий подсчёт всегда; подробные карточки — только когда открыт попап алхимии
@@ -645,11 +722,19 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     // Действия — только при открытых «Действиях»
-    let verbal = [], quickSkills = [], statusList = [], skillOptions = [];
-    let aim = 0, canFlipNow = false;
+    let verbal = [], quickSkills = [], statusList = [], skillOptions = [], grappleManeuvers = [];
+    let aim = 0, canFlipNow = false, escapeBase = 0;
     if (this.pop === "act") {
-      verbal = VERBAL_GROUPS.flatMap(g => g.actions).filter(a => VERBAL_QUICK.includes(a.key))
+      const quickKeys = voEnabled() ? VO_HUD_QUICK : VERBAL_QUICK;
+      verbal = activeVerbalGroups().flatMap(g => g.actions).filter(a => quickKeys.includes(a.key))
         .map(a => ({ key: a.key, label: a.label, base: system.skills?.[a.skill]?.base ?? 0 }));
+      const brawlBase = system.skills?.brawling?.base ?? 0;
+      const athBase = system.skills?.athletics?.base ?? 0;
+      escapeBase = Math.max(brawlBase, athBase);
+      grappleManeuvers = GRAPPLE_MANEUVERS.map(m => ({
+        ...m,
+        base: m.key === "pin" ? Math.max(brawlBase, athBase) : brawlBase
+      }));
       quickSkills = ["awareness", "stealth"].map(key => ({ key, label: SKILLS[key].label.split("/")[0], base: system.skills?.[key]?.base ?? 0 }));
       const token = actor.token ?? canvas?.tokens?.controlled?.find(t => t.actor === actor)?.document ?? null;
       canFlipNow = !!token && token.isOwner && canFlip(token);
@@ -669,11 +754,12 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
     return Object.assign(context, {
       actor, actorTip: esc(actor.name), hp, sta, energy, luck, tox, wound, arcs: ARCS, ticks: TICKS,
-      sockets, more, stones, extraStones, extraAt, buffs, shieldMeter, vampireMeter, hasMeters, hasTray,
+      sockets, more, stones, extraStones, extraAt, buffs,
+      defenseMeter, vigorMeter, aimMeter, unloadedWeapons, shieldMeter, vampireMeter, grappledMeter, adrenalineMeter, hasMeters, hasTray,
       defenses, stun: d.stun, deathThreshold, dying: d.dying,
       allSpells, spellCount: spells.length, levelGroups, favorites, magicKinds, elements, magicQuery: this.magicQuery, alchemy, flaskCount,
       tactics, abilityCount, monsterDead: !isCharacter && (system.hp?.value ?? 1) <= 0,
-      verbal, quickSkills, statusList, rec: d.rec, aim, aimPips: [1, 2, 3].map(n => n <= aim),
+      verbal, grappleManeuvers, isGrappled, escapeBase, quickSkills, statusList, rec: d.rec, aim, aimPips: [1, 2, 3].map(n => n <= aim),
       canFlip: canFlipNow,
       // Высший вампир: Истинная форма одной кнопкой (превратиться / вернуть разум / выйти)
       trueForm: actor.system.race?.system.power?.("trueForm") ? (() => {
@@ -692,8 +778,15 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       })() : null,
       // Школа Улитки: слизь Игни на руках (1 Вын)
       snailSlime: isSnail(actor) ? { on: !!igniSlime(actor) } : null,
-      adrenalineRule: !!setting("adrenaline", false) && isCharacter,
-      adrenaline: system.adrenaline?.value ?? 0,
+      adrenalineRule: adren.enabled,
+      adrenaline: adren.value,
+      adrenalineState: adren,
+      adrenalineTemp: adren.tempHp,
+      reactionMeter,
+      ctMishapEnabled: !!ctOpt("mishapRoll"),
+      ctReactions: this.pop === "act" && ctOpt("reactions")
+        ? reactionTechniques(actor).map(t => ({ id: t.id, name: t.name, staCost: t.system.staCost || 0, trigger: t.system.trigger || "" }))
+        : [],
       skillOptions,
       pops, pop: this.pop, popIn: this.popIn, collapsed: this.collapsed, isCurrent, isCharacter, inCombat: !!combat,
       canAdvance: !!combat && (isCurrent || game.user.isGM),
@@ -899,6 +992,8 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       const kind = btn.dataset.buffKind;
       if (kind === "status" && btn.dataset.status && this.actor.isOwner) {
         await this.actor.toggleStatusEffect(btn.dataset.status, { active: false });
+      } else if (kind === "optMaintain" && btn.dataset.effectId && this.actor.isOwner) {
+        await this.actor.effects.get(btn.dataset.effectId)?.delete();
       } else if (btn.dataset.effectId) {
         this.actor.effects.get(btn.dataset.effectId)?.sheet?.render(true);
       } else if (kind === "zone" && btn.dataset.regionId) {
@@ -954,6 +1049,16 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     await this.actor?.attack({ kind: target.dataset.kind, itemId: target.dataset.itemId || undefined }, { skipDialog: event.shiftKey });
   }
 
+  static async #onReloadWeapon(event, target) {
+    const item = this.actor?.items.get(target.dataset.itemId);
+    if (item) await reloadWeapon(this.actor, item);
+  }
+
+  static async #onSpendAdrenaline(event) {
+    if (!this.actor) return;
+    await openAdrenalineDialog(this.actor, { mode: "auto", skipDialog: event.shiftKey });
+  }
+
   /** Гнездо: удар или заклинание. */
   static async #onSocket(event, target) {
     if (!this.actor) return;
@@ -993,6 +1098,11 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (kind === "status") {
       if (this.pop !== "act") this.#setPop("act");
       requestAnimationFrame(() => this.element?.querySelector(".hm-states")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+      return;
+    }
+    if (kind === "optMaintain") {
+      const effect = actor.effects.get(target.dataset.effectId);
+      if (effect) await extendOptionalSpell(actor, effect.id);
       return;
     }
     if (kind === "maintain") {
@@ -1062,6 +1172,15 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     });
     if (!key || key === "cancel") return;
     await this.actor.attack({ kind: "ram", key }, { chargeMeters: 10 });
+  }
+
+  static async #onGrappleManeuver(event, target) {
+    const attackType = target.dataset.maneuver || "grapple";
+    await this.actor?.attack({ kind: "unarmed" }, { attackType, skipDialog: event.shiftKey });
+  }
+
+  static async #onEscapeGrapple(event) {
+    if (this.actor) await escapeGrapple(this.actor, { skipDialog: event.shiftKey });
   }
 
   static async #onFlipToken() {
@@ -1134,5 +1253,22 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!this.actor) return;
     await harvestMonsterLoot(this.actor);
     this.render();
+  }
+
+  static async #onSpendReaction() {
+    if (!this.actor) return;
+    await openReactionDialog(this.actor, { label: "Реакция" });
+    this.render();
+  }
+
+  static async #onUseCtReaction(event, target) {
+    if (!this.actor) return;
+    const item = this.actor.items.get(target.dataset.itemId);
+    if (item) await useTechniqueReaction(this.actor, item, { skipDialog: event.shiftKey });
+  }
+
+  static async #onRollMishap(event) {
+    if (!this.actor) return;
+    await rollMishap(this.actor, { skipDialog: event.shiftKey });
   }
 }

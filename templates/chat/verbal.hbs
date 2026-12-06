@@ -1,4 +1,4 @@
-{{!-- Словесная дуэль: атака — с кнопками защиты у каждой цели; защита и рычаги вне обмена — проверка с уроном. --}}
+{{!-- Словесная дуэль: атака / приём — с кнопками защиты у каждой цели; защита и рычаги вне обмена — проверка с уроном. --}}
 <div class="vedmak-card verbal {{kind}}{{#if crit}} is-crit{{/if}}{{#if fumble}} is-fumble{{/if}}">
   <header class="card-head">
     <span class="card-glyph"><i class="fa-solid fa-comments"></i></span>
@@ -8,18 +8,25 @@
     </div>
     <div class="card-value">{{vedmakRing dice}}
       <b>{{total}}</b>
-      <span class="cap">{{#if isAttack}}атака{{else}}{{#if dc}}против {{dc}}{{else}}проверка{{/if}}{{/if}}</span>
+      <span class="cap">{{#if isTool}}приём{{else}}{{#if isAttack}}атака{{else}}{{#if dc}}против {{dc}}{{else}}проверка{{/if}}{{/if}}{{/if}}</span>
     </div>
   </header>
 
   <div class="card-body">
+    {{#if modeBadges.length}}
+    <div class="vo-card-badges">
+      {{#each modeBadges}}<span class="vo-badge">{{this}}</span>{{/each}}
+    </div>
+    {{/if}}
     {{> "systems/vedmak/templates/chat/parts/roll.hbs"}}
     {{#if isAttack}}
+    {{#if damageHint}}
     <div class="result-line">
       <span class="name">Урон Решительности при успехе</span>
       <span class="dots-fill"></span>
       <span class="dim">{{damageHint}}</span>
     </div>
+    {{/if}}
     {{else}}{{#if damage}}
     <div class="result-line">
       <span class="name">Урон Решительности</span>

@@ -1,4 +1,4 @@
-<div class="vedmak-card damage{{#if crit}} is-crit{{/if}}{{#if applied}} is-applied{{/if}}">
+<div class="vedmak-card damage{{#if crit}} is-crit{{/if}}{{#if applied}} is-applied{{/if}}{{#if reverted}} is-reverted{{/if}}">
   <header class="card-head">
     <img src="{{img}}" alt="">
     <div class="card-ident">
@@ -57,6 +57,10 @@
     {{#if explode}}<button type="button" data-vedmak="ammoExplode" data-tooltip="{{explode.formula}} по всем частям тела всем в {{explode.radius}} м от цели">Взрыв {{explode.formula}}</button>{{/if}}
     {{#if report.dimeritium}}<button type="button" data-vedmak="dimeritiumTouch" data-actor="{{target.tokenUuid}}" data-fallback="{{target.actorUuid}}">Касание двимерита</button>{{/if}}
     {{#if report.deathSave}}<button type="button" class="primary" data-vedmak="deathSave" data-actor="{{target.tokenUuid}}" data-fallback="{{target.actorUuid}}">Испытание против смерти</button>{{/if}}
+    {{#if report.adrenalineSurge}}<button type="button" class="primary adren-surge-btn" data-vedmak="adrenalineSurge" data-actor="{{target.tokenUuid}}" data-fallback="{{target.actorUuid}}"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> Второе дыхание ({{report.adrenalineSurge.dice}} кост.)</button>{{/if}}
+    {{#if report.ctOvercome}}<button type="button" class="ct-react-btn" data-vedmak="ctReaction" data-actor="{{target.tokenUuid}}" data-fallback="{{target.actorUuid}}" data-item-id="{{report.ctOvercome.itemId}}" data-key="overcome"><i class="fa-solid fa-bolt" aria-hidden="true"></i> {{report.ctOvercome.label}} (+{{report.ctOvercome.rec}} Вын)</button>{{/if}}
+    {{#if report.canHarvest}}<button type="button" data-vedmak="harvestMonster" data-actor="{{target.tokenUuid}}" data-fallback="{{target.actorUuid}}" {{#if harvested}}disabled{{/if}}><i class="fa-solid fa-box-open" aria-hidden="true"></i> {{#if harvested}}Разделано{{else}}Разделать / Обыскать ({{report.harvestCount}}){{/if}}</button>{{/if}}
+    {{#unless reverted}}<button type="button" class="vd-gm-only vd-undo-btn" data-vedmak="undoDamage" data-tooltip="Откатить урон, износ брони, крит-ранение и статусы (ведущий)"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Откатить</button>{{/unless}}
   </div>
   {{else}}
   <div class="card-buttons">

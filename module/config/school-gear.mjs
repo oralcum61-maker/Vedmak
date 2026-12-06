@@ -1,6 +1,8 @@
 // Снаряжение ведьмачьих школ — «Снаряжение ведьмака» (R. Talsorian, русский перевод «A Witcher's Tools»; PLAN 4.292).
 // Справочник без импортов: его берут бой (критические свойства брони) и мастер создания (альтернативный старт).
 
+import { ctOpt, WITCHER_ARMOR_SETS } from "./combat-techniques.mjs";
+
 /**
  * Критические свойства брони школ (стр. 3–5). Свойство даёт надетая броня школы.
  * trigger: "crit" — когда владелец наносит критическое ранение ведьмачьим оружием;
@@ -40,15 +42,18 @@ const WITCHER_SWORDS = ["Стальной ведьмачий меч", "Сере�
 export function isWitcherWeapon(item) {
   if (item?.type !== "weapon") return false;
   if (item.flags?.vedmak?.witcherWeapon) return true;
+  if (item.flags?.vedmak?.homebrew === "combatTechniques" && /(грифона|мантикоры|кота|медведя|змеи|волка|серебряная цепь|серебряный нож|серебряный кастет)/i.test(item.name)) return true;
   return WITCHER_BOOKS.has(item.system?.source?.book) || WITCHER_SWORDS.includes(item.name);
 }
 
 /**
  * Свойство надетой брони школы: ключ SCHOOL_PERKS или "". Броню узнаём по названию из компендиума
  * либо по флагу vedmak.schoolPerk (переименованная или своя броня ведущего).
+ * При включённом хоумруле «Боевые приёмы» (witcherSetGear) комплектные доспехи заменяют DLC-свойства.
  * @param {Actor|null} actor
  */
 export function schoolPerkOf(actor) {
+  if (ctOpt("witcherSetGear")) return "";
   for (const item of actor?.itemTypes?.armor ?? []) {
     if (!item.system.equipped) continue;
     const flag = item.flags?.vedmak?.schoolPerk;
@@ -90,6 +95,17 @@ export function schoolKitFor(kit, school) {
   const set = SCHOOL_KITS[school];
   if (!set || !kitAllowsSchoolGear(kit)) return null;
   const rest = kit.gearFixed.filter(g => !REPLACED.includes(g));
-  return { ...kit, gearFixed: [...set.items, set.medallion, ...rest], gearChoice: { count: 0, options: [] },
+  let items = set.items;
+  let gearChoice = { count: 0, options: [] };
+  // При включённом хоумруле «Боевые приёмы» комплект школы использует разбитую на 2 части броню и мечи хоумрула + выбор особого ведьмачьего снаряжения
+  if (ctOpt("witcherSetGear") && WITCHER_ARMOR_SETS[school]) {
+    const hbArmor = WITCHER_ARMOR_SETS[school].pieces.map(p => p.name);
+    const hbWeapons = school === "viper"
+      ? ["Клинок Змеи", "Клинок Змеи"]
+      : set.items.filter(n => n !== WITCHER_ARMOR_SETS[school].dlcArmor);
+    items = [...hbWeapons, ...hbArmor];
+    gearChoice = { count: 1, options: ["Серебряная цепь", "Серебряный нож", "Серебряный кастет"] };
+  }
+  return { ...kit, gearFixed: [...items, set.medallion, ...rest], gearChoice,
     startingMoney: 10, moneyDice: "1d6", schoolKit: school };
 }

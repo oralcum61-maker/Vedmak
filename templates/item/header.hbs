@@ -7,6 +7,15 @@
       <span class="tag vi-plq">{{typeLabel}}</span>
       {{#if (eq item.type "spell")}}<span class="tag">{{vedmakLabel "MAGIC_KINDS" system.kind}}</span>{{/if}}
       {{#if system.relic}}<span class="tag relic">Реликвия</span>{{/if}}
+      {{#if showContraband}}
+        {{#if editable}}
+        <label class="tag vd-contra-chk{{#if isContraband}} is-on{{/if}}" data-tooltip="Пометить предмет как Контрабанду (+1 при обыске властей; выкуп 70% у скупщика)">
+          <input type="checkbox" name="flags.vedmak.contraband" {{checked explicitContraband}}> Контрабанда
+        </label>
+        {{else if isContraband}}
+        <span class="tag vd-contra-tag">Контрабанда</span>
+        {{/if}}
+      {{/if}}
       {{#if headerSub}}<span class="vi-sub">{{headerSub}}</span>{{/if}}
       <span class="vi-fill"></span>
       <a class="tag post vi-post" data-action="post" data-tooltip="Показать в чате">В чат</a>

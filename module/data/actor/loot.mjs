@@ -26,7 +26,8 @@ export const SHOP_PROFILES = {
   innkeeper:   { label: "Корчмарь / припасы",  packs: ["gear", "alchemy"] },
   merchant:    { label: "Купец (общая лавка)", packs: ["gear", "weapons", "armor", "components"] },
   arcane:      { label: "Лавка чародея",       packs: ["enhancements", "alchemy", "components", "recipes"] },
-  stable:      { label: "Конюх и обозник",     packs: ["gear"] }
+  stable:      { label: "Конюх и обозник",     packs: ["gear"] },
+  fence:       { label: "Скупщик / Чёрный рынок", packs: ["gear", "alchemy", "components"] }
 };
 
 export const SETTLEMENT_SIZES = {
@@ -52,7 +53,8 @@ export const SHOP_PROFILE_IMGS = {
   alchemist:   "systems/vedmak/assets/fan/people/art-prof-alchemist.webp",
   innkeeper:   "systems/vedmak/assets/fan/people/art-prof-bard.webp",
   arcane:      "systems/vedmak/assets/fan/people/art-prof-mage.webp",
-  stable:      "systems/vedmak/assets/fan/gear/g-warhorse.webp"
+  stable:      "systems/vedmak/assets/fan/gear/g-warhorse.webp",
+  fence:       "systems/vedmak/assets/fan/people/art-prof-criminal.webp"
 };
 
 const ALL_DEFAULT_LOOT_IMGS = new Set([

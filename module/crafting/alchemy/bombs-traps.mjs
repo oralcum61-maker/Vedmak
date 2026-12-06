@@ -1,0 +1,623 @@
+// Бомбы, ловушки, клей, воспламенение газа и алхимические составы-препараты (корник стр. 166, 250–255).
+
+import { ALCHEMY_KINDS } from "../../config/crafting.mjs";
+import { resolveActor, asGM, registerGMHandler, userOwnsAny } from "../../core/sockets.mjs";
+import { registerChatAction } from "../../core/chat-actions.mjs";
+import { tokenDistance, actorToken } from "../../combat/common.mjs";
+import { parseArea, parseZoneDuration, zonesAvailable, placeZone, createZone, moveZone, zoneTokens, ZONE_COLORS, pointInZone, removeZones } from "../../combat/zones.mjs";
+import { zoneAuraFor } from "../../config/magic.mjs";
+import { manualDamage } from "../../combat/manual.mjs";
+import { applyStatus } from "../../combat/damage.mjs";
+import { alchemyAuto, rollCount } from "../../config/alchemy-auto.mjs";
+import { peEnabled, peNorm, ANTIVENOMS } from "../../config/performance-enhancing.mjs";
+import { rollStunSave } from "../../combat/saves.mjs";
+import { spendOne } from "../../util.mjs";
+import { equippedProstheses, prostheticStats, wearProsthesis, wearLine } from "../../combat/prosthetics.mjs";
+import {
+  card, enduranceCheck, physiqueCheck, canTriggerAlchemyCard, activeCardActions, markAlchemyCardFlag,
+  statusLabel, roundsText, spanText, TRIGGER_KEYS, alchemyEffect
+} from "./common.mjs";
+import { applyAntivenom, coatWeapon } from "./oils-antivenoms.mjs";
+
+const { DialogV2 } = foundry.applications.api;
+
+/* ------------------------------- Применить ------------------------------- */
+
+/** Составы, которые наносят на рану, на цель или дают понюхать: цель — выбранный токен или сам персонаж. */
+export async function applyPreparation(actor, item, { skipDialog = false, weaponId = null, targetActor = null, mod = 0 } = {}) {
+  const s = item.system;
+  const auto = alchemyAuto(item.name) ?? {};
+  // Противоядия хоумрула «Расширенная алхимия»: Первая помощь СЛ 10, доза тратится ТОЛЬКО при успехе или фамбле
+  const antivenom = peEnabled() ? ANTIVENOMS[peNorm(item.name)] : null;
+  if (antivenom) return applyAntivenom(actor, item, antivenom, { skipDialog, targetActor, mod });
+  // Яд на клинок (чёрный, трупный, бурое/кринфридское масло, зангвебарский яд): окно выбора оружия
+  if (auto.coat) {
+    const chosen = await coatWeapon(actor, item, auto.coat, { skipDialog, weaponId });
+    if (chosen !== "target") return chosen;
+  }
+  const chosenTarget = targetActor ?? (auto.selfOnly ? null : ([...game.user.targets][0]?.actor ?? null));
+  if (auto.needTarget && (!chosenTarget || chosenTarget === actor)) {
+    return ui.notifications.warn(`«${item.name}»: выберите цель — на себя не применяется.`);
+  }
+  const target = chosenTarget ?? actor;
+  const lines = [`${target === actor ? actor.name : `${actor.name} → ${target.name}`}: ${s.effect}`];
+  const rolls = [];
+  if (target.isOwner) lines.push(...await preparationOnTarget(target, s.use, item, { self: target === actor, rolls }));
+  else {
+    // Чужая цель (порошок на раненого товарища): состояние меняет ведущий — по предмету отправителя, а не по запросу
+    if (!game.users.activeGM) return ui.notifications.warn("Нужен ведущий в игре: состав на чужую цель накладывает он.");
+    // Заряд тратит тоже ведущий — после применения: иначе последний заряд исчез бы раньше, чем он прочтёт предмет
+    await asGM("alchemyPreparation", { actorUuid: actor.uuid, itemId: item.id, targetUuid: target.token?.uuid ?? target.uuid });
+    lines.push("Действие на цель применяет ведущий.");
+  }
+  if (target.isOwner) await spendOne(item);
+  return card(actor, item.name, lines, { subtitle: ALCHEMY_KINDS[s.kind], rolls, flags: { fx: { kind: "apply" } } });
+}
+
+/** Снять и наложить состояния состава на цель, эффекты справочника. @returns {string[]} строки карточки */
+async function preparationOnTarget(target, use, item, { self = true, rolls = [] } = {}) {
+  const lines = [];
+  const auto = alchemyAuto(item?.name) ?? {};
+  for (const st of new Set([...(use.removeStatuses ?? []), ...(auto.removeStatuses ?? [])])) {
+    if (target.statuses.has(st)) {
+      await target.toggleStatusEffect(st, { active: false });
+      lines.push(`Снято: ${CONFIG.statusEffects[st]?.name ?? st}.`);
+    }
+  }
+  if (use.status) {
+    await applyStatus(target, use.status, use.statusRounds);
+    lines.push(`Эффект: ${CONFIG.statusEffects[use.status]?.name ?? use.status}.`);
+  }
+  for (const st of [auto.targetStatus ?? []].flat()) {
+    await applyStatus(target, st);
+    lines.push(`Эффект: ${statusLabel(st)}.`);
+  }
+  // Бросок срока без эффекта на персонаже («Могила Адды» — 1d10 дней для продуктов или трупа)
+  if (auto.rollDays) {
+    const r = await new Roll(String(auto.rollDays)).evaluate();
+    rolls.push(r);
+    lines.push(`Срок сохранности: ${r.total} дн.`);
+  }
+  // Щелочной порошок: кислота «Раны в живот» больше не жжёт
+  if (auto.neutralizeAcid) {
+    const burning = (target.itemTypes.critWound ?? []).filter(w => w.system.mods?.acid && !w.flags?.vedmak?.acidNeutralized);
+    if (burning.length) await target.updateEmbeddedDocuments("Item", burning.map(w => ({ _id: w.id, "flags.vedmak.acidNeutralized": true })));
+    lines.push(burning.length ? `Кислота нейтрализована: ${burning.map(w => w.name).join(", ")} больше не жжёт.` : "Кислотной раны нет — порошок только на одну порцию кислоты.");
+  }
+  // Обеззараживающая жидкость: метка на персонаже до заживления ран — её читает «Дни отдыха» (combat/manual.mjs)
+  if (auto.disinfect && item) {
+    const had = target.effects.some(e => e.flags?.vedmak?.disinfected);
+    if (!had) {
+      await target.createEmbeddedDocuments("ActiveEffect", [{ name: item.name, img: item.img,
+        description: "Раны обработаны: +2 ПЗ в день отдыха с уходом, заживление каждого критического ранения на 2 дня короче.",
+        flags: { vedmak: { disinfected: true } } }]);
+    }
+    lines.push(had ? "Раны уже обработаны — повторное применение не суммируется."
+      : "Раны обработаны: +2 ПЗ в день отдыха с уходом, заживление критических ранений на 2 дня короче.");
+  }
+  // Пиявки (недуги BS): час лечения открывает сепсис для Первой помощи / Лечащего прикосновения; не чаще раза в 2 дня
+  if (auto.leeches && item) {
+    const cooldownDays = auto.leeches.cooldownDays ?? 2;
+    const prev = target.effects.find(e => e.active && e.flags?.vedmak?.leeches);
+    await alchemyEffect(target, item, {
+      minutes: cooldownDays * 1440,
+      triggers: { leeches: { sepsisTreated: true, overuse: !!prev } }
+    });
+    if (prev) lines.push(`Повторное применение раньше чем через ${cooldownDays} дн. — больной истощён из-за потери крови!`);
+    else lines.push(`Рана с сепсисом обработана пиявками (1 ч): снова доступна Первая помощь и Лечащее прикосновение. Следующее применение — не раньше чем через ${cooldownDays} дн.`);
+  }
+  // Дыхание суккуба: на себя — +2 Соблазнение; в питьё другой цели — −5 к Сопротивлению убеждению против Соблазнения
+  if (auto.succubusBreath && item) {
+    const cfg = auto.succubusBreath;
+    const changes = self
+      ? [{ key: "system.skills.seduction.mod", type: "add", value: cfg.selfMod ?? 2, phase: "initial" }]
+      : [{ key: "system.skills.resistCoercion.mod", type: "add", value: cfg.targetMod ?? -5, phase: "initial" }];
+    const minutes = cfg.minutes ?? 60;
+    await alchemyEffect(target, item, { changes, minutes });
+    lines.push(self
+      ? `Втерто в кожу: +${cfg.selfMod ?? 2} к Соблазнению (${spanText(0, minutes)}).`
+      : `Подлито в питьё: ${cfg.targetMod ?? -5} против Соблазнения (${spanText(0, minutes)}); заметить в питье — Внимание СЛ 16.`);
+  }
+  // Хлороформ: испытание Уст с поправкой; провал — без сознания, пока не пройдёт испытание (кнопка в начале хода)
+  if (auto.stunSave) {
+    const msg = await rollStunSave(target, { mod: auto.stunSave.mod ?? 0, reason: item.name, applyStatus: false,
+      outcomes: { ok: "Не подействовало", fail: statusLabel(auto.stunSave.status) } });
+    const ok = msg?.flags?.vedmak?.save?.success;
+    if (ok === false) {
+      await alchemyEffect(target, item, { statuses: [auto.stunSave.status], triggers: { wakeSave: { mod: 0 } } });
+      lines.push(`Испытание Уст провалено: ${statusLabel(auto.stunSave.status)}, пока не пройдёт испытание.`);
+    } else if (ok) lines.push("Испытание Уст пройдено — не подействовало.");
+  }
+  // Эффект на время (пепельная мазь, быстрый огонь, обезболивающие травы, цитрусовая и летняя мази)
+  const triggers = Object.fromEntries(TRIGGER_KEYS.filter(k => auto[k]).map(k => [k, foundry.utils.deepClone(auto[k])]));
+  delete triggers.wakeSave;
+  delete triggers.leeches;
+  if (item && !auto.noEffect && !auto.leeches && !auto.succubusBreath
+    && (auto.changes?.length || Object.keys(triggers).length) && !auto.stunSave) {
+    const rounds = await rollCount(auto.rounds);
+    const minutes = rounds ? 0 : await rollCount(auto.minutes) + 60 * await rollCount(auto.hours) + 1440 * await rollCount(auto.days);
+    for (const st of auto.immune ?? []) {
+      if (target.statuses.has(st)) { await target.toggleStatusEffect(st, { active: false }); lines.push(`Снято: ${statusLabel(st)}.`); }
+    }
+    const created = await alchemyEffect(target, item, { changes: foundry.utils.deepClone(auto.changes ?? []), rounds, minutes, triggers });
+    if (created && (rounds || minutes)) lines.push(`Действует ${spanText(rounds, minutes)}.`);
+  }
+  if (auto.note) lines.push(auto.note);
+  return lines;
+}
+
+// Ведущий: состав игрока на чужую цель. Отправитель должен владеть персонажем с этим составом; что снять и что
+// наложить — из самого предмета
+const applyingPreparations = new Set();
+
+registerGMHandler("alchemyPreparation", async ({ actorUuid, itemId, targetUuid }, userId) => {
+  const key = `${actorUuid}|${itemId}`;
+  if (applyingPreparations.has(key)) return;
+  const actor = resolveActor(actorUuid);
+  const item = actor?.items.get(itemId);
+  const target = resolveActor(targetUuid);
+  if (!item || item.type !== "alchemical" || (item.system.quantity ?? 0) <= 0
+    || !target || !["character", "monster"].includes(target.type)
+    || item.system.use?.action !== "apply" || !userOwnsAny(userId, actor)) {
+    return console.warn(`vedmak | отклонён состав на цель от ${game.users.get(userId)?.name ?? userId}`);
+  }
+  const validStatus = id => CONFIG.statusEffects.some(s => s.id === id);
+  const use = {
+    ...item.system.use,
+    status: validStatus(item.system.use.status) ? item.system.use.status : "",
+    removeStatuses: (item.system.use.removeStatuses ?? []).filter(validStatus)
+  };
+  applyingPreparations.add(key);
+  try {
+    await preparationOnTarget(target, use, item, { self: target === actor });
+    await spendOne(item);
+  } finally {
+    applyingPreparations.delete(key);
+  }
+});
+
+/** Хлороформ: испытание Уст в начале хода; успех — приходит в себя. */
+registerChatAction("wakeSave", async (message, button) => {
+  const actor = resolveActor(button?.dataset.actor) ?? resolveActor(button?.dataset.fallback);
+  if (!actor?.isOwner) return ui.notifications.warn("Бросок делает владелец персонажа или ведущий.");
+  const effect = actor.effects.find(e => e.active && e.flags?.vedmak?.wakeSave);
+  const msg = await rollStunSave(actor, { mod: effect?.flags.vedmak.wakeSave.mod ?? 0, reason: effect?.name ?? "Очнуться", applyStatus: false,
+    outcomes: { ok: "Очнулся", fail: "Без сознания" } });
+  if (msg?.flags?.vedmak?.save?.success && effect) {
+    await effect.delete();
+    ui.notifications.info(`${actor.name} приходит в себя.`);
+  }
+});
+
+/* ------------------------------ Бросок склянки ------------------------------ */
+
+/** Цели в зоне: выбранные токены; если выбрана одна цель и есть радиус — все токены в радиусе от неё. */
+function areaTargets(radius) {
+  const targets = [...game.user.targets];
+  if (targets.length !== 1 || !radius || !canvas?.ready) return targets.map(t => t.actor).filter(Boolean);
+  const center = targets[0];
+  return canvas.tokens.placeables.filter(t => t.actor && (game.user.isGM || !t.document.hidden)
+    && tokenDistance(center, t) <= radius).map(t => t.actor);
+}
+
+/**
+ * Зона склянки или ловушки на сцене: круг или конус ставится мышью.
+ * @returns {Promise<{victims: Actor[]}|null|false>} false — отменили, null — зоны недоступны
+ */
+async function zoneVictims(actor, name, u, effect, color = ZONE_COLORS.bomb, { excludeSelf = false } = {}) {
+  const area = parseArea(u.area, { plainIsRadius: true });
+  if (!area || !zonesAvailable()) return null;
+  const placed = await placeZone(area, { name, color });
+  if (placed?.cancelled) return false;
+  if (!placed) return null;
+  const shape = placed.shape;
+  // Облака без урона (двимерит, «Лунная пыль», «Сон дракона») висят столько раундов, сколько сказано в описании
+  const lingering = !(u.damage || u.status);
+  const duration = lingering ? (await parseZoneDuration(effect.match(/\d+\s*(?:раунд|ход)\S*/)?.[0] ?? "")) : { instant: true };
+  // Облако с аурой («Лунная пыль» проявляет невидимое) — ставит и снимает ведущий (magic/zone-effects.mjs)
+  const auraDef = zoneAuraFor(name);
+  const extra = { ...(auraDef ? { aura: { ...auraDef, value: 0, img: "" } } : {}), ...(alchemyAuto(name)?.zone ?? {}) };
+  const region = await createZone(shape, { name, color, actor, itemName: name, duration, extra });
+  // Конус из своей руки (ручная пушка) стрелка не задевает
+  const exclude = excludeSelf ? actorToken(actor) : null;
+  return { victims: zoneTokens(shape, { region, exclude }).map(t => t.actor), shape, region };
+}
+
+/**
+ * Ручная пушка («Лавка Клауса и Нострадамуса»): бомба, собранная в протезе (час работы), подрывается полным ходом
+ * конусом длиной в радиус бомбы; попадание — Атлетика. Взрыв отнимает у протеза 10 Надёжности, а без Надёжности
+ * протез отлетает на 1d6 м (снимается).
+ */
+export async function handCannon(actor, mod) {
+  const bombs = actor.itemTypes.alchemical.filter(i => i.system.kind === "bomb" && (i.system.quantity ?? 0) > 0);
+  if (!bombs.length) return ui.notifications.warn("Нет бомбы: ручная пушка заряжается бомбой из снаряжения (собрать её в руке — час).");
+  let bomb = bombs[0];
+  if (bombs.length > 1) {
+    const id = await DialogV2.wait({
+      window: { title: mod.name }, classes: ["vedmak", "vedmak-dialog"],
+      content: `<div class="vedmak-roll-dialog"><p>${mod.system.effect ?? ""}</p><div class="form-group"><label>Бомба</label>
+        <select name="bomb">${bombs.map(b => `<option value="${b.id}">${b.name} (${b.system.use.area || "—"})</option>`).join("")}</select></div></div>`,
+      buttons: [{ action: "ok", label: "Подорвать", default: true, callback: (e, b) => b.form.elements.bomb.value },
+        { action: "cancel", label: "Отмена" }],
+      rejectClose: false
+    });
+    if (!id || id === "cancel") return null;
+    bomb = actor.items.get(id);
+  }
+  const u = bomb.system.use;
+  const radius = Number(String(u.area).match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(",", ".") ?? 0) || 2;
+  const name = `${mod.name}: ${bomb.name}`;
+  const zone = await zoneVictims(actor, name, { ...u, area: `конус ${radius} м` }, bomb.system.effect ?? "", ZONE_COLORS.bomb, { excludeSelf: true });
+  if (zone === false) return null;
+  const attack = await actor.rollSkill("athletics", { subtitle: `${name} (конус ${radius} м)` });
+  // Передумали бросать — поставленный конус не нужен
+  if (!attack) { if (zone?.region) await removeZones([zone.region]); return null; }
+  await spendOne(bomb);
+  const victims = zone?.victims ?? [...game.user.targets].map(t => t.actor).filter(Boolean);
+  const lines = [bomb.system.effect, `Конус ${radius} м (радиус бомбы). Попадание — Атлетика.`];
+  const buttons = [];
+  if ((u.damage || u.status) && victims.length) {
+    await manualDamage(victims, { formula: u.damage, reason: name, damageType: u.damageType, where: "all",
+      status: u.status, statusChance: u.statusChance, statusRounds: u.statusRounds });
+  } else if (u.damage || u.status) lines.push("Цели не выбраны: урон — «Урон без атаки» по тем, кто в конусе.");
+  // Протез: тот, на котором стоит пушка, иначе первый надетый
+  const pros = actor.items.get(mod.flags?.vedmak?.prosthesis) ?? equippedProstheses(actor)[0] ?? null;
+  if (pros) {
+    if (prostheticStats(actor, pros).reliability) lines.push(wearLine(pros, await wearProsthesis(actor, pros, 10)));
+    else {
+      const meters = (await new Roll("1d6").evaluate()).total;
+      if (pros.system.equipped) await pros.update({ "system.equipped": false });
+      lines.push(`${pros.name}: Надёжности нет — протез отлетает на ${meters} м в случайную сторону (снят).`);
+    }
+  }
+  return card(actor, mod.name, lines, { subtitle: "Ручная пушка", buttons, flags: { fx: { kind: "throw" } } });
+}
+
+const SQRT1_2 = Math.SQRT1_2;
+const SCATTER_DIRS = {
+  1:  { label: "С",               dx: 0,        dy: -1 },
+  2:  { label: "СВ",              dx: SQRT1_2,  dy: -SQRT1_2 },
+  3:  { label: "В",               dx: 1,        dy: 0 },
+  4:  { label: "ЮВ",              dx: SQRT1_2,  dy: SQRT1_2 },
+  5:  { label: "Ю",               dx: 0,        dy: 1 },
+  6:  { label: "ЮЗ",              dx: -SQRT1_2, dy: SQRT1_2 },
+  7:  { label: "З",               dx: -1,       dy: 0 },
+  8:  { label: "СЗ",              dx: -SQRT1_2, dy: -SQRT1_2 },
+  9:  { label: "недолёт на себя", dx: 0,        dy: 1 },
+  10: { label: "перелёт",         dx: 0,        dy: -1 }
+};
+
+/**
+ * Смещение разброса бомбы/склянки при промахе (RAW стр. 166):
+ * 1d10 — направление (1=С..8=СЗ, 9=недолёт на себя, 10=перелёт), 1d6 — дистанция в метрах.
+ * Возвращает { dx, dy, dir, label, meters } в метрах (оси холста: +x восток, +y юг).
+ */
+export function scatterOffset(dirRoll, meters, { from = null, to = null } = {}) {
+  const dir = Math.max(1, Math.min(10, Math.round(Number(dirRoll) || 1)));
+  const dist = Math.max(0, Number(meters) || 0);
+  const entry = SCATTER_DIRS[dir] ?? SCATTER_DIRS[1];
+  let ux = entry.dx;
+  let uy = entry.dy;
+  if ((dir === 9 || dir === 10) && from && to) {
+    const vx = (Number(to.x) || 0) - (Number(from.x) || 0);
+    const vy = (Number(to.y) || 0) - (Number(from.y) || 0);
+    const len = Math.hypot(vx, vy);
+    if (len > 1e-6) {
+      const sign = dir === 9 ? -1 : 1;
+      ux = (vx / len) * sign;
+      uy = (vy / len) * sign;
+    }
+  }
+  return {
+    dx: (Math.round(ux * dist * 1000) / 1000) || 0,
+    dy: (Math.round(uy * dist * 1000) / 1000) || 0,
+    dir,
+    label: entry.label,
+    meters: dist
+  };
+}
+
+/** Поправка дистанции броска склянки/бомбы (стр. 164, 166): сверх ¼ макс. дистанции — штраф. */
+function throwRangePart(distMeters, maxMeters) {
+  if (!Number.isFinite(distMeters) || !(maxMeters > 0) || distMeters <= maxMeters * 0.25) return null;
+  const shown = Math.round(distMeters * 10) / 10;
+  if (distMeters <= maxMeters * 0.5) return { label: `Средняя дистанция (${shown} м)`, value: -2 };
+  if (distMeters <= maxMeters) return { label: `Дальняя дистанция (${shown} м)`, value: -4 };
+  if (distMeters <= maxMeters * 2) return { label: `Экстремальная дистанция (${shown} м)`, value: -6 };
+  return { label: `За пределом дистанции (${shown} м)`, value: -6 };
+}
+
+export async function throwItem(actor, item) {
+  const s = item.system;
+  const u = s.use;
+  const body = actor.system.stats.body.total;
+  const rangeText = u.range || (s.kind === "bomb" ? "Тел×4 м" : "Тел×2 м");
+  const mult = Number(rangeText.match(/Тел\s*[×x]\s*(\d+)/)?.[1] ?? 0);
+  const meters = mult ? body * mult : Number(rangeText.match(/\d+/)?.[0] ?? 0);
+  // Сначала — куда бросаем (зона на сцене), потом бросок: отмена зоны ничего не тратит
+  const zone = await zoneVictims(actor, item.name, u, s.effect ?? "");
+  if (zone === false) return null;
+
+  const thrower = actorToken(actor);
+  const firstTarget = [...game.user.targets][0] ?? null;
+  const pxPerM = canvas?.ready && canvas.scene?.grid?.distance
+    ? (canvas.scene.grid.size / canvas.scene.grid.distance) : 0;
+  const aimCenter = zone?.shape
+    ? { x: zone.shape.x, y: zone.shape.y }
+    : (firstTarget?.center ? { x: firstTarget.center.x, y: firstTarget.center.y } : null);
+  const distM = thrower?.center && aimCenter && pxPerM > 0
+    ? Math.hypot(aimCenter.x - thrower.center.x, aimCenter.y - thrower.center.y) / pxPerM
+    : (thrower && firstTarget ? tokenDistance(thrower, firstTarget) : null);
+  const rangePart = throwRangePart(distM, meters);
+
+  const baseDc = 16;
+  const attack = await actor.rollSkill("athletics", {
+    dc: baseDc,
+    editDc: true,
+    extraParts: rangePart ? [rangePart] : [],
+    subtitle: `Бросок: ${item.name} (дистанция ${meters} м${distM !== null ? `, цель ~${Math.round(distM)} м` : ""})`
+  });
+  // Передумали бросать — поставленная зона не нужна
+  if (!attack) { if (zone?.region) await removeZones([zone.region]); return null; }
+  await spendOne(item);
+
+  const radius = Number(String(u.area).match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(",", ".") ?? 0);
+  const effectiveDc = attack.dc ?? baseDc;
+  const missed = !!(attack.fumble || (attack.dc !== null && (attack.total < effectiveDc || !attack.success)));
+  const scatterRolls = [];
+  let victims;
+  const lines = [s.effect];
+
+  if (missed) {
+    const dirRoll = await new Roll("1d10").evaluate();
+    const distRoll = await new Roll("1d6").evaluate();
+    scatterRolls.push(dirRoll, distRoll);
+    const offset = scatterOffset(dirRoll.total, distRoll.total, { from: thrower?.center ?? null, to: aimCenter });
+    lines.push(`Промах (СЛ ${effectiveDc}): разброс 1d10 → ${offset.label}, 1d6 → ${distRoll.total} м.`);
+    if (zone?.shape && pxPerM > 0) {
+      const newShape = {
+        ...zone.shape,
+        x: Math.round(zone.shape.x + offset.dx * pxPerM),
+        y: Math.round(zone.shape.y + offset.dy * pxPerM)
+      };
+      const moved = zone.region ? await moveZone(zone.region, newShape) : false;
+      zone.shape = newShape;
+      const sh0 = zone.region?.shapes?.[0];
+      const regionSynced = moved === "local" && sh0 && Math.abs(sh0.x - newShape.x) < 1 && Math.abs(sh0.y - newShape.y) < 1;
+      victims = zoneTokens(newShape, { region: regionSynced ? zone.region : null }).map(t => t.actor);
+    } else if (!zone && radius > 0 && pxPerM > 0 && aimCenter) {
+      const scatteredShape = {
+        type: "circle",
+        x: Math.round(aimCenter.x + offset.dx * pxPerM),
+        y: Math.round(aimCenter.y + offset.dy * pxPerM),
+        radius: Math.max(radius * pxPerM, canvas.scene.grid.size * 0.45)
+      };
+      victims = zoneTokens(scatteredShape).map(t => t.actor);
+    } else {
+      victims = [];
+    }
+    if (!victims.length) lines.push("В точке падения после разброса никого не задело (при необходимости ведущий может нанести урон вручную).");
+  } else {
+    victims = zone?.victims ?? areaTargets(radius);
+    lines.push(`Зона: ${u.area || "—"}.${attack.dc !== null ? ` Попадание (СЛ ${effectiveDc}).` : ""}`);
+  }
+
+  const buttons = [];
+  if ((u.damage || u.status) && victims.length) {
+    await manualDamage(victims, {
+      formula: u.damage, reason: item.name, damageType: u.damageType, where: "all",
+      status: u.status, statusChance: u.statusChance, statusRounds: u.statusRounds
+    });
+  } else if (u.damage || u.status) {
+    lines.push("Цели не выбраны: выберите пострадавших (или одну цель — центр зоны) и нажмите кнопку ниже.");
+    buttons.push({ action: "trapTrigger", label: "Урон по выбранным целям" });
+  }
+  const auto = alchemyAuto(item.name) ?? {};
+  // Алхимический клей: обездвиживает склеенные цели; вырваться — Сила СЛ 16 (через 2 раунда затвердевает навсегда)
+  const glueForeign = [];
+  if (auto.glue) {
+    const dc = auto.glue.breakDc ?? 16;
+    const harden = auto.glue.hardenRounds ?? 2;
+    if (victims.length) {
+      for (const v of victims) {
+        if (v.isOwner) {
+          await applyGlueEffect(v, auto.glue, item.name, item.img);
+          lines.push(`${v.name}: в алхимическом клее (обездвижен).`);
+        } else {
+          glueForeign.push(v);
+        }
+      }
+      if (glueForeign.length) lines.push(`Остальных (${glueForeign.map(v => v.name).join(", ")}) склеивает ведущий.`);
+    } else {
+      lines.push("Цели не выбраны: выберите пострадавших и нажмите кнопку ниже.");
+      buttons.push({ action: "glueApply", label: "Склеить выбранных" });
+    }
+    lines.push(`Через ${roundsText(harden)} клей затвердевает навсегда. Разъединить склеенное — проверка Силы СЛ ${dc}.`);
+    buttons.push({ action: "glueBreak", label: `Вырваться (Сила СЛ ${dc})` });
+  }
+  if (auto.ignite) {
+    lines.push(`Огонь в облаке — взрыв: ${auto.ignite.formula} по всем в нём, горение ${auto.ignite.chance}%.`);
+    buttons.push({ action: "gasIgnite", label: "Газ вспыхнул" });
+  }
+  if (auto.zone?.noMagic && zone?.region) lines.push("В облаке нельзя творить магию.");
+  const msg = await card(actor, item.name, lines, { subtitle: ALCHEMY_KINDS[s.kind], buttons, rolls: scatterRolls,
+    flags: { zoneId: zone?.region?.id ?? null, sceneId: zone?.region?.parent?.id ?? null, ignite: auto.ignite ?? null,
+      ...(auto.glue ? { glue: { ...auto.glue, name: item.name, img: item.img }, glueVictims: victims.map(v => v.token?.uuid ?? v.uuid) } : {}),
+      trap: { name: item.name, use: foundry.utils.deepClone(u), effect: s.effect },
+      fx: { kind: "bomb", zone: zone?.shape ? { x: zone.shape.x, y: zone.shape.y, radius: zone.shape.radius } : null,
+        element: u.damageType === "elemental" ? "fire" : "" } } });
+  if (glueForeign.length && msg) {
+    await asGM("glueVictims", { messageId: msg.id, uuids: glueForeign.map(v => v.token?.uuid ?? v.uuid) });
+  }
+  return msg;
+}
+
+/* ---------------------------------- Клей ---------------------------------- */
+
+/** Наложить эффект «Алхимический клей» (обездвиживание до успешной проверки Силы СЛ 16). */
+async function applyGlueEffect(target, glue, name = "Алхимический клей", img = "icons/consumables/potions/bottle-bulb-corked-glowing-white.webp") {
+  const pseudo = { name, img, system: { kind: "preparation" } };
+  return alchemyEffect(target, pseudo, {
+    statuses: ["immobilized"],
+    triggers: { glue: { dc: glue?.breakDc ?? 16, hardenRounds: glue?.hardenRounds ?? 2 } }
+  });
+}
+
+// Ведущий: клей игрока на чужих целях — только по карточке этого игрока и один раз
+registerGMHandler("glueVictims", async ({ messageId, uuids }, userId) => {
+  const message = game.messages.get(messageId);
+  const f = message?.flags?.vedmak?.alchemy;
+  if (!f?.glue || message.author?.id !== userId || f.glueDone || !Array.isArray(uuids)) {
+    return console.warn(`vedmak | отклонён клей от ${game.users.get(userId)?.name ?? userId}`);
+  }
+  await message.update({ "flags.vedmak.alchemy.glueDone": true });
+  const victims = uuids.slice(0, 50).map(u => resolveActor(u)).filter(a => a && ["character", "monster"].includes(a.type));
+  for (const v of victims) await applyGlueEffect(v, f.glue, f.glue.name, f.glue.img);
+});
+
+/** «Алхимический клей»: склеить выбранные цели из карточки броска. */
+registerChatAction("glueApply", async message => {
+  const f = message.flags.vedmak?.alchemy;
+  if (!f?.glue) return;
+  const targets = [...game.user.targets].map(t => t.actor).filter(Boolean);
+  if (!targets.length) return ui.notifications.warn("Выберите цели для алхимического клея.");
+  const foreign = [];
+  for (const v of targets) {
+    if (v.isOwner) await applyGlueEffect(v, f.glue, f.glue.name, f.glue.img);
+    else foreign.push(v);
+  }
+  if (foreign.length) await asGM("glueVictims", { messageId: message.id, uuids: foreign.map(v => v.token?.uuid ?? v.uuid) });
+  ui.notifications.info(`Алхимический клей: ${targets.map(v => v.name).join(", ")}.`);
+});
+
+/** «Алхимический клей»: вырваться / разъединить склеенное проверкой Силы СЛ 16. */
+registerChatAction("glueBreak", async message => {
+  const f = message.flags.vedmak?.alchemy ?? {};
+  const glued = a => a?.effects?.some(e => e.active && e.flags?.vedmak?.glue);
+  const candidates = [
+    ...(canvas?.tokens?.controlled ?? []).map(t => t.actor),
+    ...[...game.user.targets].map(t => t.actor),
+    ...(f.glueVictims ?? []).map(u => resolveActor(u)),
+    resolveActor(f.actorUuid)
+  ].filter(Boolean);
+  const actor = candidates.find(glued) ?? candidates[0];
+  if (!actor) return ui.notifications.warn("Выберите склеенного персонажа.");
+  if (!actor.isOwner) return ui.notifications.warn("Проверку Силы делает владелец персонажа или ведущий.");
+  const effect = actor.effects.find(e => e.active && e.flags?.vedmak?.glue);
+  if (!effect) return ui.notifications.info(`${actor.name}: клея уже нет.`);
+  const dc = effect.flags.vedmak.glue.dc ?? f.glue?.breakDc ?? 16;
+  const check = await physiqueCheck(actor, dc, `${effect.name}: вырваться`);
+  if (!check) return;
+  if (check.success) {
+    await effect.delete();
+    ui.notifications.info(`${actor.name}: клей сорван — освободился!`);
+  } else {
+    ui.notifications.info(`${actor.name}: Сила не пройдена — клей держит крепко.`);
+  }
+});
+
+/* -------------------------------- Ловушка -------------------------------- */
+
+export async function setTrap(actor, item) {
+  const s = item.system;
+  await spendOne(item);
+  return card(actor, `Ловушка ${item.name}`, [s.effect, `Зона: ${s.use.area}. Заметить растяжку — Внимание против результата Знания ловушек установившего.`],
+    { subtitle: "Установлена", buttons: [{ action: "trapTrigger", label: "Сработала (выбранные цели)" }],
+      flags: { trap: { name: item.name, use: s.use.toObject?.() ?? foundry.utils.deepClone(s.use), effect: s.effect } } });
+}
+
+registerChatAction("trapTrigger", async (message, button) => {
+  const f = message.flags.vedmak?.alchemy ?? {};
+  const trap = f.trap;
+  if (!trap) return;
+  if (!canTriggerAlchemyCard(message)) return ui.notifications.warn("Активировать ловушку может владелец карточки или ведущий.");
+  const lockKey = `trap:${message.id}`;
+  if (f.triggered || activeCardActions.has(lockKey)) return ui.notifications.info("Ловушка на этой карточке уже сработала.");
+  activeCardActions.add(lockKey);
+  try {
+    const radius = Number(String(trap.use.area).match(/\d+/)?.[0] ?? 0);
+    const owner = resolveActor(f.actorUuid) ?? game.user.character;
+    const zone = await zoneVictims(owner, trap.name, trap.use, trap.effect ?? "", ZONE_COLORS.trap);
+    if (zone === false) return;
+    const victims = zone?.victims ?? areaTargets(radius);
+    if (!victims.length) return ui.notifications.warn("Выберите цели в зоне ловушки (или одну — центр взрыва).");
+    await markAlchemyCardFlag(message, "triggered");
+    if (button) button.disabled = true;
+    const auto = alchemyAuto(trap.name) ?? {};
+    if (auto.trapSave || auto.mark) return trapOnVictims(owner, trap, victims, auto, message);
+    return manualDamage(victims, {
+      formula: trap.use.damage, reason: trap.name, damageType: trap.use.damageType, where: "all",
+      status: trap.use.status, statusChance: trap.use.statusChance, statusRounds: trap.use.statusRounds
+    });
+  } finally {
+    activeCardActions.delete(lockKey);
+  }
+});
+
+/** Ловушки без урона: «Бешенство» — Стойкость, провал — исступление; «Метка» — эффект на сутки. */
+async function trapOnVictims(owner, trap, victims, auto, message = null) {
+  const lines = [];
+  const rolls = [];
+  const pseudo = { name: trap.name, img: "icons/magic/control/fear-fright-monster-grin-red-orange.webp", system: { kind: "trap" } };
+  // Чужие цели (чудовища ведущего) проверяет ведущий — по карточке этой ловушки
+  const foreign = victims.filter(v => !v.isOwner);
+  if (foreign.length && message) {
+    await asGM("trapVictims", { messageId: message.id, uuids: foreign.map(v => v.token?.uuid ?? v.uuid) });
+    lines.push(`Остальных (${foreign.map(v => v.name).join(", ")}) проверяет ведущий.`);
+  }
+  for (const v of victims) {
+    if (!v.isOwner) continue;
+    if (auto.trapSave) {
+      const check = await enduranceCheck(v, auto.trapSave.dc, `${trap.name}: Стойкость`);
+      if (!check) continue;
+      if (check.success) { lines.push(`${v.name}: Стойкость ${check.total} — держится.`); continue; }
+      await alchemyEffect(v, pseudo, { triggers: { berserk: { dc: auto.trapSave.dc, endOnSave: true } } });
+      lines.push(`${v.name}: Стойкость ${check.total} — бросается на ближайшего, пока не пройдёт Стойкость СЛ ${auto.trapSave.dc} (кнопка в начале хода).`);
+    }
+    if (auto.mark) {
+      await alchemyEffect(v, { ...pseudo, img: "icons/magic/symbols/runes-star-orange.webp" }, { minutes: auto.mark.minutes });
+      lines.push(`${v.name}: помечен на сутки.`);
+    }
+  }
+  if (auto.note) lines.push(auto.note);
+  return card(owner ?? victims[0], `Ловушка ${trap.name}`, [trap.effect, ...lines], { subtitle: "Сработала", rolls });
+}
+
+// Ведущий: ловушка игрока сработала на чужих целях. Один раз на карточку, только по карточке ловушки этого игрока
+registerGMHandler("trapVictims", async ({ messageId, uuids }, userId) => {
+  const message = game.messages.get(messageId);
+  const f = message?.flags?.vedmak?.alchemy;
+  const auto = alchemyAuto(f?.trap?.name);
+  if (!f?.trap || !(auto?.trapSave || auto?.mark) || message.author?.id !== userId || f.trapDone || !Array.isArray(uuids)) {
+    return console.warn(`vedmak | отклонена ловушка от ${game.users.get(userId)?.name ?? userId}`);
+  }
+  await message.update({ "flags.vedmak.alchemy.trapDone": true });
+  const victims = uuids.slice(0, 50).map(u => resolveActor(u)).filter(a => a && ["character", "monster"].includes(a.type));
+  if (victims.length) await trapOnVictims(null, f.trap, victims, auto);
+});
+
+/** «Сон дракона»: газ вспыхнул — урон и горение всем в облаке, облако исчезает. */
+registerChatAction("gasIgnite", async (message, button) => {
+  const f = message.flags.vedmak?.alchemy ?? {};
+  if (!canTriggerAlchemyCard(message)) return ui.notifications.warn("Подорвать облако газа может владелец карточки или ведущий.");
+  const lockKey = `ignite:${message.id}`;
+  if (f.ignited || activeCardActions.has(lockKey)) return ui.notifications.info("Газ на этой карточке уже взорвался.");
+  activeCardActions.add(lockKey);
+  try {
+    const scene = game.scenes.get(f.sceneId) ?? canvas.scene;
+    const region = scene?.regions?.get(f.zoneId);
+    const victims = region && scene === canvas.scene
+      ? canvas.tokens.placeables.filter(t => t.actor && (game.user.isGM || !t.document.hidden)
+        && pointInZone(region, { ...t.center, elevation: Number(t.document._source?.elevation ?? t.document.elevation) || 0 })).map(t => t.actor)
+      : [...game.user.targets].map(t => t.actor).filter(Boolean);
+    if (!victims.length) return ui.notifications.warn("В облаке никого нет: выберите пострадавших целями.");
+    await markAlchemyCardFlag(message, "ignited");
+    if (button) button.disabled = true;
+    const ignite = f.ignite ?? { formula: "5d6", status: "burning", chance: 75 };
+    await manualDamage(victims, { formula: ignite.formula, reason: `${f.trap?.name ?? "Газ"}: взрыв`, damageType: "elemental",
+      where: "all", status: ignite.status, statusChance: ignite.chance });
+    if (region) await removeZones([region]);
+  } finally {
+    activeCardActions.delete(lockKey);
+  }
+});

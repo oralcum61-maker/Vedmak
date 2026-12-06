@@ -55,16 +55,33 @@
         </button>
       </div>
       {{/if}}
+      {{#if refusalReason}}<div class="st-fac-hint st-refusal-hint"><i class="fa-solid fa-ban"></i> {{refusalReason}}{{#if gm}} <em>(ведущий может обойти)</em>{{/if}}</div>{{/if}}
+      {{#if wantedHint}}<div class="st-fac-hint st-wanted-hint"><i class="fa-solid fa-fire"></i> {{wantedHint}}</div>{{/if}}
       {{#if factionHint}}<div class="st-fac-hint"><i class="fa-solid fa-shield-halved"></i> {{factionHint}} (итого: продажа {{effMarkup}}%, выкуп {{effBuyback}}%)</div>{{/if}}
+      {{#if visitHaggle}}
+      <div class="st-fac-hint st-haggle-hint">
+        <i class="fa-solid fa-handshake"></i>
+        <span>Торг ({{visitHaggle.heroName}}): {{visitHaggle.note}} · итог: цены {{effMarkup}}%, выкуп {{effBuyback}}%</span>
+        {{#if gm}}<a data-action="resetHaggle" data-tooltip="Сбросить итог сегодняшнего торга"><i class="fa-solid fa-rotate-left"></i></a>{{/if}}
+      </div>
+      {{/if}}
       <div class="st-shop-acts">
-        <button type="button" class="go-btn steel" data-action="sellItem" data-tooltip="Продать вещь или трофей из сумки персонажа в лавку (можно перетащить вещь сюда)">
+        <button type="button" class="go-btn steel" data-action="haggleVisit" data-tooltip="Встречная Торговля на весь день: снижает цены и поднимает выкуп в этой лавке (Shift — без окна)">
+          <i class="fa-solid fa-handshake"></i> Сторговаться
+        </button>
+        {{#if expandedHaggle}}
+        <button type="button" class="go-btn steel" data-action="expandedHaggle" data-tooltip="Расширенный торг (дуэль): поиск сделки по СЛ поселения (50%..200%) + словесная дуэль">
+          <i class="fa-solid fa-scale-balanced"></i> Расш. торг
+        </button>
+        {{/if}}
+        <button type="button" class="go-btn steel" data-action="sellItem"{{#if shopBlocked}} disabled{{/if}} data-tooltip="Продать вещь или трофей из сумки персонажа в лавку (можно перетащить вещь сюда)">
           <i class="fa-solid fa-coins"></i> Продать из сумки
         </button>
-        <button type="button" class="go-btn steel" data-action="orderRepair" data-tooltip="Сдать повреждённое оружие или броню в починку с таймером календаря">
-          <i class="fa-solid fa-wrench"></i> Заказать починку
+        <button type="button" class="go-btn steel" data-action="orderRepair" data-tooltip="Починить один или все повреждённые предметы сразу с таймером календаря">
+          <i class="fa-solid fa-wrench"></i> Починка
         </button>
         <button type="button" class="go-btn steel" data-action="orderCraft" data-tooltip="Заказать ковку или варку по чертежу/формуле с таймером календаря">
-          <i class="fa-solid fa-hammer"></i> Заказать работу
+          <i class="fa-solid fa-hammer"></i> Заказ мастеру
         </button>
       </div>
     </div>
@@ -121,13 +138,14 @@
         <li class="st-row draggable" data-item-id="{{it.id}}">
           <img src="{{it.img}}" alt="">
           <a class="st-item-name" data-action="itemEdit" data-tooltip="Открыть">{{it.name}}</a>
+          {{#if it.contraband}}<span class="vd-contra-tag" data-tooltip="Контрабанда: +1 к проверке Дурной славы при обыске">Контрабанда</span>{{/if}}
           <span class="st-meta">
             {{#if it.qty}}{{#if (gt it.qty 1)}}<span class="st-qty">×{{it.qty}}</span>{{/if}}{{/if}}
             {{#if it.weight}}<span>{{it.weight}}</span>{{/if}}
             {{#if it.price}}<span class="st-price">{{it.price}}</span>{{/if}}
           </span>
           <span class="st-ctl">
-            {{#if ../../canTake}}<button type="button" class="st-take" data-action="take"
+            {{#if ../../canTake}}<button type="button" class="st-take" data-action="take"{{#if ../../shopBlocked}} disabled{{/if}}
               data-tooltip="{{#if ../../shop}}Купить (с опцией торга; Shift — одну без окна){{else}}В инвентарь персонажа (Shift — все сразу){{/if}}">{{it.takeLabel}}</button>{{/if}}
             <a data-action="itemPost" data-tooltip="Показать в чате"><i class="fa-solid fa-comment"></i></a>
             {{#if ../../editable}}<a data-action="itemDelete" data-tooltip="Удалить"><i class="fa-solid fa-trash"></i></a>{{/if}}

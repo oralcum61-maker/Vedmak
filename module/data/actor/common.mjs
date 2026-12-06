@@ -8,6 +8,9 @@ import { int, track } from "../fields.mjs";
 import { coinWeightKg, coinWeightEnabled } from "../../config/money.mjs";
 import { prostheticPart } from "../../config/items.mjs";
 import { fireProstheses } from "../../combat/prosthetics.mjs";
+import { ctEnabled, ctOpt, ctNorm, activeWitcherSets } from "../../config/combat-techniques.mjs";
+import { hpEnabled, hasRawMeat, HUNT_CONSTANTS } from "../../config/hunters-path.mjs";
+import { aggregateDiseaseFlags } from "../../config/diseases.mjs";
 
 const { SchemaField, BooleanField } = foundry.data.fields;
 
@@ -52,10 +55,14 @@ export function resourcesSchema() {
     fx: new SchemaField({
       hp: int(0), sta: int(0), vigor: int(0), stun: int(0), rec: int(0), run: int(0), enc: int(0),
       damage: int(0), meleeDamage: int(0),
+      // Точность всех атак («Грач») и бонус к Блоку/Парированию («Тиара») — Расширенная алхимия
+      accuracy: int(0), blockParry: int(0),
       // ПБ всех частей тела (отвары главоглаза и грифона): как врождённая броня, не разрушается
       sp: int(0),
-      // Больше 0 — штрафов порога ранения нет («Зелье живучести»)
+      // Больше 0 — штрафов порога ранения нет («Зелье живучести», «Росомаха», «Отвар из феникса»)
       ignoreWound: int(0),
+      // Больше 0 — штрафов состояния «При смерти» нет («Росомаха», «Отвар из феникса»)
+      ignoreDying: int(0),
       // +% к шансу поджечь, заморозить, сбить с ног своими атаками и заклинаниями («Буря»)
       statusChance: int(0),
       // + к броску места критического ранения (отвар катакана)
@@ -74,7 +81,7 @@ function easeCritPenalties(crit, n) {
   for (const group of [crit.stats, crit.skills, crit.derived, crit.armBy]) {
     for (const k of Object.keys(group ?? {})) group[k] = ease(group[k]);
   }
-  for (const k of ["action", "magic", "duel", "empathicDuel", "sight", "arm"]) crit[k] = ease(crit[k] ?? 0);
+  for (const k of ["action", "magic", "duel", "empathicDuel", "sight", "arm", "flight", "wingAction", "tailAction"]) crit[k] = ease(crit[k] ?? 0);
 }
 
 /** Сложить модификаторы всех критических ранений актора в их текущем состоянии. */
@@ -82,8 +89,10 @@ export function collectCritMods(actor) {
   const out = {
     stats: {}, skills: {}, derived: {}, mult: {},
     action: 0, magic: 0, duel: 0, empathicDuel: 0, sight: 0, arm: 0,
+    flight: 0, wingAction: 0, tailAction: 0, flightSpdMod: 0, flightSpdMult: 1,
     headMult: 3, bleedExtra: 0, acid: 0, bleeding: false, poisoned: false, suffocating: false,
-    armDisabled: false, death: false, wounds: [],
+    armDisabled: false, wingDisabled: false, noFlight: false, tailDisabled: false, tailBalanceSave: false,
+    death: false, wounds: [],
     // Штрафы ран руки по рукам: действуют только на действия той рукой, поэтому две руки не складываются
     armBy: {}
   };
@@ -95,7 +104,9 @@ export function collectCritMods(actor) {
     }
     // Множители не складываются: берём самый суровый
     for (const [k, v] of Object.entries(m.mult ?? {})) out.mult[k] = Math.min(out.mult[k] ?? 1, v);
-    for (const k of ["action", "magic", "duel", "empathicDuel", "sight", "arm", "bleedExtra"]) out[k] += m[k] ?? 0;
+    if (m.mult?.flightSpd) out.flightSpdMult = Math.min(out.flightSpdMult, m.mult.flightSpd);
+    for (const k of ["action", "magic", "duel", "empathicDuel", "sight", "arm", "bleedExtra", "flight", "wingAction", "tailAction"]) out[k] += m[k] ?? 0;
+    if (m.flightSpd) out.flightSpdMod += m.flightSpd;
     // Кислоту «Раны в живот» гасит щелочной порошок (флаг раны vedmak.acidNeutralized)
     if (!item.flags?.vedmak?.acidNeutralized) out.acid += m.acid ?? 0;
     if (m.arm) {
@@ -103,7 +114,15 @@ export function collectCritMods(actor) {
       out.armBy[loc] = (out.armBy[loc] ?? 0) + m.arm;
     }
     if (m.headMult) out.headMult = Math.max(out.headMult, m.headMult);
-    for (const k of ["bleeding", "poisoned", "suffocating", "armDisabled", "death"]) out[k] ||= !!m[k];
+    for (const k of ["bleeding", "poisoned", "suffocating", "armDisabled", "wingDisabled", "noFlight", "tailDisabled", "tailBalanceSave", "death"]) out[k] ||= !!m[k];
+    // Усложнённые критические ранения хоумрула (стр. 2): доп. кровотечение (+2), штраф Уст (−1), ошеломление до стабилизации
+    const cc = ctOpt("complexCrits") ? item.flags?.vedmak?.ctComplexCrit : null;
+    if (cc && item.system.state === "fresh") {
+      if (cc.bleedExtra) out.bleedExtra += cc.bleedExtra;
+      if (cc.bleeding) out.bleeding = true;
+      if (cc.stunMod) out.derived.stun = (out.derived.stun ?? 0) + cc.stunMod;
+      if (cc.staggerUntilStabilized) out.ctStaggered = true;
+    }
   }
   return out;
 }
@@ -121,6 +140,11 @@ export function computeArmor(actor, { natural = 0, innate = 0, bodyType = "human
   const pieces = armors.filter(i => !i.system.isShield);
   const shields = armors.filter(i => i.system.isShield);
   const slotFor = CONFIG.VEDMAK?.ARMOR_SLOT_FOR ?? {};
+  // Пата (хоумрул, стр. 8): 8 ПБ брони для вооружённой руки (правая рука)
+  const pata = !wornOff && ctEnabled()
+    ? (actor?.itemTypes?.weapon ?? []).find(w => w.system?.equipped && ctNorm(w.name) === "пата")
+    : null;
+  const wSets = !wornOff ? activeWitcherSets(actor) : new Set();
 
   const result = {};
   for (const [loc, cfg] of Object.entries(locations)) {
@@ -128,6 +152,7 @@ export function computeArmor(actor, { natural = 0, innate = 0, bodyType = "human
     const layers = pieces
       .filter(i => i.system.sp[slot]?.max > 0)
       .map(i => ({ id: i.id, name: i.name, value: i.system.sp[slot].value, max: i.system.sp[slot].max, item: i }));
+    if (pata && slot === "rightArm") layers.push({ id: pata.id, name: `${pata.name} (перчатка)`, value: 8, max: 8 });
     if (natural > 0) layers.push({ id: null, name: "Естественная броня", value: natural, max: natural });
     const active = layers.filter(l => l.value > 0).sort((a, b) => a.value - b.value).slice(-3);
     let sp = 0;
@@ -142,6 +167,8 @@ export function computeArmor(actor, { natural = 0, innate = 0, bodyType = "human
       if (!l.item) continue;
       for (const k of l.item.system.allResistances ?? []) resist.add(k);
     }
+    if (wSets.has("manticore") && active.length) { resist.add("bleeding"); resist.add("fire"); }
+    if (wSets.has("bear") && active.length) { resist.add("frost"); }
     if (innate > 0) sp += innate;
     result[loc] = {
       key: loc, label: cfg.label, mult: cfg.mult, penalty: cfg.penalty, slot,
@@ -193,6 +220,20 @@ export function equippedWheelchair(actor) {
   return null;
 }
 
+/** Сбросить модификаторы к исходным (_source) перед пересчётом: делает повторный actor.prepareData() идемпотентным. */
+export function resetModFields(system) {
+  const src = system._source ?? {};
+  for (const [k, stat] of Object.entries(system.stats ?? {})) {
+    stat.mod = Number(src.stats?.[k]?.mod) || 0;
+  }
+  for (const [k, skill] of Object.entries(system.skills ?? {})) {
+    skill.mod = Number(src.skills?.[k]?.mod) || 0;
+  }
+  for (const k of Object.keys(system.fx ?? {})) {
+    system.fx[k] = Number(src.fx?.[k]) || 0;
+  }
+}
+
 export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, innateArmor = 0, bodyType = "humanoid",
   extra = {}, caps = {}, floors = {}, evMod = 0, meleeBodyMod = 0, wornOff = false, hpMult = 1 } = {}) {
   const actor = system.parent;
@@ -233,6 +274,9 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
   d.carried = carriedWeight(actor);
   d.overload = Math.max(0, Math.floor((d.carried - d.enc) / 5));
 
+  const df = aggregateDiseaseFlags(actor);
+  d.diseaseFlags = df;
+
   // Итоговые параметры: ранения, скованность движений (Реа и Лвк, не ниже 1 — стр. 79), множители ран
   for (const [key, stat] of Object.entries(system.stats)) {
     let total = stat.raw + (crit.stats[key] ?? 0);
@@ -240,6 +284,7 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
     if (d.overload && ["ref", "dex", "spd"].includes(key)) total = Math.max(Math.min(1, total), total - d.overload);
     const mult = crit.mult[`stats.${key}`];
     if (mult) total = Math.floor(total * mult);
+    if (key === "spd" && df.halfSpd) total = Math.floor(total / 2);
     stat.total = Math.max(0, total);
     stat.penalty = stat.total - stat.raw;
   }
@@ -249,6 +294,12 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
   d.stunBase = Math.min(10, bw) + bonus("stun");
   d.run = s("spd") * 3 + bonus("run");
   d.leap = Math.floor(d.run / 5);
+  // Скорость и штраф полёта с учётом критических ранений крыльев (хоумрул Tails & Wings)
+  d.flightMod = crit.flight ?? 0;
+  d.flightSpd = crit.noFlight
+    ? 0
+    : Math.max(0, Math.floor((s("spd") + (crit.flightSpdMod ?? 0)) * (crit.flightSpdMult ?? 1)));
+  d.flightRun = d.flightSpd * 3;
   d.rec = Math.floor((bw + bonus("rec") + (crit.derived.rec ?? 0)) * (crit.mult.rec ?? 1));
   d.liftMax = raw("body") * 50;
   d.resolve = Math.floor((raw("will") + raw("int")) / 2) * 5;
@@ -261,7 +312,9 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
 
   // hpMult — медвежья форма берсерка: ПЗ вдвое (character/bear-form.mjs)
   system.hp.max = (bw * 5 + bonus("hp")) * hpMult;
-  system.sta.max = Math.floor((bw * 5 + bonus("sta") + (crit.derived.sta ?? 0)) * (crit.mult.sta ?? 1));
+  let staMax = Math.floor((bw * 5 + bonus("sta") + (crit.derived.sta ?? 0)) * (crit.mult.sta ?? 1));
+  if (df.halfMaxSta) staMax = Math.floor(staMax / 2);
+  system.sta.max = staMax;
   d.woundThreshold = Math.floor(system.hp.max / 5);
   // Касание двимерита (стр. 167): Энергия падает до 0, пока длится контакт (magic/dimeritium.mjs)
   // «Устойчивость к двимериту» мага: устоял — половина Энергии
@@ -270,7 +323,7 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
   const dimLimb = actor?.itemTypes?.gear?.find(i => i.system.equipped && i.system.category === "prosthetic"
     && prostheticPart(i.name)?.dimeritium);
   const fullVigor = Math.max(0, baseVigor + bonus("vigor"));
-  d.vigor = dimLimb ? 0 : !dimeritium ? fullVigor : dimeritium.flags.vedmak.dimeritium.resisted ? Math.floor(fullVigor / 2) : 0;
+  d.vigor = (dimLimb || df.vigorZero) ? 0 : !dimeritium ? fullVigor : dimeritium.flags.vedmak.dimeritium.resisted ? Math.floor(fullVigor / 2) : 0;
   d.dimeritium = !!dimeritium || !!dimLimb;
   d.dimeritiumLimb = dimLimb?.name ?? "";
 
@@ -280,19 +333,27 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
   d.prostheticResist = fireLimb ? ["fire", "elemental"] : [];
   d.wheelchair = wheelchair;
 
-  // Фокусирующий предмет в руках (включая «Протез из дерева Древнего Лешего»): работает только один — берём лучший (стр. 167)
-  let focus = 0, focusItem = "";
+  // Фокусирующий предмет в руках (включая «Протез из дерева Древнего Лешего» и мечи Грифона с Улучшенным фокусирующим): берём лучший (стр. 167)
+  let focus = 0, focusItem = "", focusSignsOnly = false;
   for (const w of actor?.itemTypes?.weapon ?? []) {
-    const n = w.system.equipped && w.system.effect("focus") ? Math.max(1, w.system.effectNumber("focus")) : 0;
-    if (n > focus) { focus = n; focusItem = w.name; }
+    if (!w.system.equipped) continue;
+    let n = w.system.effect("focus") ? Math.max(1, w.system.effectNumber("focus")) : 0;
+    let signsOnly = false;
+    const gf = w.system.effect("greaterFocus");
+    if (gf && 3 > n) {
+      n = 3;
+      signsOnly = /знак/i.test(String(gf.value ?? ""));
+    }
+    if (n > focus) { focus = n; focusItem = w.name; focusSignsOnly = signsOnly; }
   }
   for (const g of actor?.itemTypes?.gear ?? []) {
     if (!g.system.equipped) continue;
     const n = Math.max(Number(g.system.focus) || 0, g.system.category === "prosthetic" ? (prostheticPart(g.name)?.focus ?? 0) : 0);
-    if (n > focus) { focus = n; focusItem = g.name; }
+    if (n > focus) { focus = n; focusItem = g.name; focusSignsOnly = false; }
   }
   d.focus = focus;
   d.focusItem = focusItem;
+  d.focusSignsOnly = focusSignsOnly;
 
   // Бой
   d.encumbrance = ev;
@@ -314,20 +375,26 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
   // при смерти (ПЗ < 0) — все параметры ×⅓ (стр. 162).
   const hp = system.hp.value;
   d.dying = hp < 0;
+  const skipDyingPenalty = d.dying && (system.fx?.ignoreDying > 0);
   d.wounded = !d.dying && hp < d.woundThreshold && !(system.fx?.ignoreWound > 0);
   for (const [key, stat] of Object.entries(system.stats)) {
     let eff = stat.total;
-    // При смерти ⅓; обезболивающее возвращает до N, не выше итога
-    if (d.dying) eff = Math.min(stat.total, Math.floor(eff / 3) + pain);
+    // При смерти ⅓; «Росомаха» / «Отвар из феникса» (ignoreDying) снимают штраф «При смерти»; обезболивающее возвращает до N
+    if (d.dying && !skipDyingPenalty) eff = Math.min(stat.total, Math.floor(eff / 3) + pain);
     else if (d.wounded && ["ref", "dex", "int", "will"].includes(key)) eff = Math.floor(eff / 2);
     stat.effective = eff;
   }
   // При смерти ⅓ и у дополнительных параметров (стр. 162): Бег и Прыжок посчитаны выше от итоговой Скор.
   // Уст не трогаем — порог испытания против смерти берётся до штрафа
-  if (d.dying) {
+  if (d.dying && !skipDyingPenalty) {
     d.run = Math.floor(d.run / 3);
     d.leap = Math.floor(d.run / 5);
+    d.flightSpd = Math.floor(d.flightSpd / 3);
+    d.flightRun = Math.floor(d.flightRun / 3);
   }
+
+  // «Путь охотника» — Запах крови: неся Сырое мясо (!stored), персонаж получает −2 к Скрытности.
+  d.scentOfBlood = hpEnabled() && hasRawMeat(actor);
 
   // Навыки: основа = параметр + навык (стр. 50) + штрафы ранений; СД вычитается из магических навыков (стр. 79)
   for (const [key, skill] of Object.entries(system.skills)) {
@@ -339,7 +406,8 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
     if (MAGIC_SKILLS.includes(key)) bonus += crit.magic - ev;
     // Врождённый штраф расы (−5 к Силе у гнома, −4 к Вниманию у боболака) действует и без вложенных очков
     skill.total = skill.value + skill.mod;
-    skill.penalty = bonus + crit.action;
+    skill.scentPenalty = (key === "stealth" && d.scentOfBlood) ? HUNT_CONSTANTS.scentOfBloodPenalty : 0;
+    skill.penalty = bonus + crit.action + skill.scentPenalty;
     let base = system.stats[def.stat].effective + skill.total + skill.penalty;
     const mult = crit.mult[`skills.${key}`];
     if (mult) base = Math.floor(base * mult);

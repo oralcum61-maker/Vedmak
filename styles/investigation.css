@@ -1,0 +1,165 @@
+/* ============================ Расследования (PLAN 4.92, облик — 4.98) ============================
+   Папка с делом: слева дела карточками, справа дело — цель крупно и медальон оставшейся Сложности (киноварь),
+   под ним полоса раскрытия; улики — пластины со штампом «Разгадана» / «Повреждена»; у ведущего настройки улики
+   строкой, отметки — переключателями; Фокус участников — колодцы с полосой. */
+.vedmak.investigation-app .window-content { padding: 0; }
+.vedmak .investigation { display: grid; grid-template-columns: 15rem minmax(0, 1fr); height: 100%; min-height: 0; color: #e2ddd0; }
+.vedmak .investigation .cap { font-size: .58rem; letter-spacing: .16em; text-transform: uppercase; color: #a8a296; }
+.vedmak .investigation .dim { color: #8c867b; }
+.vedmak .investigation .hint { margin: .3rem 0 0; font-size: .74rem; line-height: 1.4; color: #a8a296; }
+
+/* Папка дел */
+.vedmak .investigation .inv-list {
+  display: flex; flex-direction: column; gap: .4rem; min-height: 0; padding: .75rem .6rem; overflow-y: auto;
+  background-color: #131417; background-image: radial-gradient(120% 60% at 30% 0%, rgba(255, 240, 215, .05), transparent 70%);
+  border-right: 1px solid #060708; box-shadow: inset -1px 0 0 rgba(255, 240, 215, .05);
+}
+.vedmak .investigation .inv-list > .cap { padding: 0 .2rem .1rem; }
+.vedmak .investigation .inv-item {
+  display: flex; flex-direction: column; gap: .4rem; padding: .5rem .6rem .55rem; color: #d4cfc2; cursor: var(--cursor-pointer, pointer);
+  background: var(--vd-well-bg); border: 1px solid #040405; border-radius: 3px; box-shadow: var(--vd-well-shadow);
+}
+.vedmak .investigation .inv-item:hover { color: #f1ece0; background: #1b1c20; }
+.vedmak .investigation .inv-item.active {
+  color: #f1ece0; background-color: #2a2c31; background-image: linear-gradient(180deg, rgba(255, 250, 240, .12), rgba(0, 0, 0, .25));
+  border-color: #060708; box-shadow: inset 0 2px 0 #b8432c, 0 3px 8px -3px rgba(0, 0, 0, .9);
+}
+.vedmak .investigation .inv-item .goal { font-family: var(--vd-font-head); font-size: .98rem; line-height: 1.15; }
+.vedmak .investigation .inv-item.hidden .goal { color: #8c867b; }
+.vedmak .investigation .inv-item.solved .goal { text-decoration: line-through; text-decoration-color: rgba(180, 199, 156, .6); }
+.vedmak .investigation .inv-item-foot { display: flex; align-items: center; gap: .45rem; }
+.vedmak .investigation .inv-item-foot i { font-size: .65rem; color: #8c867b; }
+.vedmak .investigation .inv-item.solved .inv-item-foot i { color: #b4c79c; }
+.vedmak .investigation .meter { flex: 1; position: relative; height: 4px; border-radius: 2px; background: #0a0b0c; box-shadow: 0 0 0 1px #050607; overflow: hidden; }
+.vedmak .investigation .meter .fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #7d868e, #dfe4e8); }
+.vedmak .investigation .inv-add {
+  display: flex; align-items: center; justify-content: center; gap: .45rem; width: 100%; height: 1.9rem; margin: .15rem 0 0; padding: 0;
+  font-size: .64rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #d4cfc2;
+  background-color: #222428; background-image: linear-gradient(180deg, rgba(255, 245, 225, .08), rgba(0, 0, 0, .25));
+  border: 1px dashed #3a3c42; border-radius: 3px; box-shadow: none;
+}
+.vedmak .investigation .inv-add:hover { color: #fff; border-color: #6f6b62; }
+
+/* Дело */
+.vedmak .investigation .inv-body { display: flex; flex-direction: column; gap: .8rem; min-height: 0; padding: .9rem 1rem 1rem; overflow-y: auto; }
+/* В прокручиваемой колонке ничто не сжимается: иначе полоса раскрытия и улики схлопываются */
+.vedmak .investigation .inv-body > * { flex: none; }
+.vedmak .investigation .inv-body > .inv-empty { flex: 1; }
+.vedmak .investigation .inv-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1.1rem; }
+.vedmak .investigation .inv-head-main { display: flex; flex-direction: column; gap: .45rem; min-width: 0; }
+.vedmak .investigation .goal-input, .vedmak .investigation h2.goal {
+  margin: 0; font-family: var(--vd-font-head); font-size: 1.6rem; line-height: 1.1; color: #f1ece0; text-shadow: 0 1px 0 rgba(0, 0, 0, .9);
+}
+.vedmak .investigation h2.goal { border: 0; }
+.vedmak .investigation input.goal-input {
+  width: 100%; height: auto; padding: .1rem .2rem; background: transparent; border: 0; border-bottom: 1px solid #2e3035; border-radius: 0; box-shadow: none;
+}
+.vedmak .investigation :is(input.goal-input, input.name, .inv-deadline input):focus { border-bottom-color: #b8432c; box-shadow: none; outline: none; }
+.vedmak .investigation .inv-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.vedmak .investigation select.inv-select {
+  width: auto; height: 1.7rem; padding: 0 .4rem; font-size: .74rem; color: #e2ddd0;
+  background: #0c0d0f; border: 1px solid #040405; border-radius: 2px; box-shadow: var(--vd-sink-sm);
+}
+.vedmak .investigation .inv-toggle { position: relative; display: inline-flex; margin: 0; cursor: var(--cursor-pointer, pointer); }
+.vedmak .investigation .inv-toggle input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.vedmak .investigation .inv-toggle > span {
+  display: inline-flex; align-items: center; gap: .35rem; height: 1.7rem; padding: 0 .6rem; box-sizing: border-box; font-size: .72rem; color: #a8a296;
+  background: #141518; border: 1px solid #060708; border-radius: 2px; box-shadow: inset 0 1px 0 rgba(255, 240, 215, .04);
+}
+.vedmak .investigation .inv-toggle:hover > span { color: #e2ddd0; }
+.vedmak .investigation .inv-toggle:has(input:checked) > span {
+  color: #f3eee2; background-color: #2a2c31; background-image: linear-gradient(180deg, rgba(255, 250, 240, .13), rgba(0, 0, 0, .25));
+  box-shadow: inset 0 2px 0 #c9d2d8, 0 2px 4px rgba(0, 0, 0, .6);
+}
+.vedmak .investigation .inv-toggle.ok:has(input:checked) > span { color: #e3eed6; box-shadow: inset 0 2px 0 #8fae6a, 0 2px 4px rgba(0, 0, 0, .6); }
+.vedmak .investigation .inv-toggle:has(input:focus-visible) > span { outline: 1px solid #e2ddd0; outline-offset: 1px; }
+.vedmak .investigation .inv-toggle.icon > span { width: 1.7rem; padding: 0; justify-content: center; }
+.vedmak .investigation .inv-icon {
+  display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; color: #a8a296; border-radius: 2px; cursor: var(--cursor-pointer, pointer);
+}
+.vedmak .investigation .inv-icon:hover { color: #f1ece0; background: rgba(255, 245, 225, .06); text-shadow: none; }
+.vedmak .investigation .inv-icon.danger:hover { color: #e0604a; }
+.vedmak .investigation .inv-tag {
+  display: inline-flex; align-items: center; height: 1.6rem; padding: 0 .6rem; font-size: .72rem; color: #d4cfc2;
+  background: #141518; border: 1px solid #060708; border-radius: 2px;
+}
+/* Штамп дела: чуть наискось, как печать на бумаге */
+.vedmak .investigation .inv-stamp {
+  flex: none; display: inline-flex; align-items: center; height: 1.35rem; padding: 0 .55rem; font-size: .6rem; font-weight: 600;
+  letter-spacing: .16em; text-transform: uppercase; white-space: nowrap; border: 1px solid; border-radius: 2px; transform: rotate(-2deg);
+}
+.vedmak .investigation .inv-stamp.ok { color: #c6d8ae; border-color: rgba(143, 174, 106, .65); background: rgba(52, 73, 42, .4); }
+.vedmak .investigation .inv-stamp.bad { color: #f4bfb2; border-color: rgba(184, 67, 44, .65); background: rgba(90, 26, 16, .45); }
+.vedmak .investigation .inv-deadline { display: flex; align-items: center; gap: .45rem; margin: 0; font-size: .8rem; color: #e0bf7d; }
+.vedmak .investigation .inv-deadline i { font-size: .75rem; }
+.vedmak .investigation .inv-deadline input {
+  flex: 1; height: 1.6rem; padding: 0 .2rem; font-size: .8rem; color: #e6c68a;
+  background: transparent; border: 0; border-bottom: 1px dashed #3a3c42; border-radius: 0; box-shadow: none;
+}
+.vedmak .investigation .inv-complexity { display: flex; flex-direction: column; align-items: center; gap: .25rem; min-width: 6.5rem; }
+.vedmak .investigation .inv-complexity .dim { font-size: .72rem; }
+.vedmak .investigation .inv-cx-edit { display: flex; align-items: center; gap: .3rem; }
+.vedmak .investigation :is(.inv-cx-edit, .inv-num, .person-val) input {
+  width: 2.8rem; height: 1.6rem; padding: 0; text-align: center; font-size: .8rem; color: #e2ddd0;
+  background: #0c0d0f; border: 1px solid #040405; border-radius: 2px; box-shadow: var(--vd-sink-sm);
+}
+.vedmak .investigation .inv-progress { height: 6px; border-radius: 3px; background: #0a0b0c; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .9), 0 0 0 1px #050607; overflow: hidden; }
+.vedmak .investigation .inv-progress .fill { display: block; height: 100%; background: linear-gradient(90deg, #6e2215, #b8432c 70%, #f0a08c); }
+
+/* Улики и участники */
+.vedmak .investigation .inv-sec { display: flex; flex-direction: column; gap: .45rem; }
+.vedmak .investigation .group-head .count { margin-left: .4rem; font-size: .72rem; color: #a8a296; white-space: nowrap; }
+.vedmak .investigation .clue {
+  display: flex; flex-direction: column; gap: .4rem; padding: .55rem .65rem .5rem;
+  background-color: var(--vd-plate, #1f2024); background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), rgba(0, 0, 0, .18));
+  border: 1px solid #060708; border-radius: 3px; box-shadow: var(--vd-lift-sm);
+}
+.vedmak .investigation .clue.found { background-image: linear-gradient(180deg, rgba(180, 199, 156, .05), rgba(0, 0, 0, .25)); }
+.vedmak .investigation .clue.found .name { color: #c8c2b6; }
+.vedmak .investigation .clue-top { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.vedmak .investigation .clue .name {
+  flex: 1 1 auto; min-width: 0; font-family: var(--vd-font-head); font-size: 1.08rem; line-height: 1.15; color: #f1ece0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.vedmak .investigation .clue input.name { height: 1.75rem; padding: 0 .2rem; background: transparent; border: 0; border-bottom: 1px solid #2e3035; border-radius: 0; box-shadow: none; }
+.vedmak .investigation .clue-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.vedmak .investigation .inv-num { display: inline-flex; align-items: center; gap: .3rem; margin: 0; }
+.vedmak .investigation .clue-flags { display: inline-flex; align-items: center; gap: .25rem; margin-left: auto; }
+.vedmak .investigation .clue-hint { margin: 0; font-size: .74rem; line-height: 1.35; color: #bab4a8; }
+.vedmak .investigation .clue-hint .type { font-weight: 600; color: #e2ddd0; }
+.vedmak .investigation .person {
+  display: grid; grid-template-columns: 2rem minmax(6rem, 12rem) minmax(4rem, 1fr) auto auto; align-items: center; gap: .65rem;
+  padding: .35rem .55rem; background: var(--vd-well-bg); border: 1px solid #040405; border-radius: 3px; box-shadow: var(--vd-well-shadow);
+}
+.vedmak .investigation .person-pic { width: 2rem; height: 2rem; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1px #050607, 0 0 0 2px #3a3c42; }
+.vedmak .investigation .person-pic img { display: block; width: 100%; height: 100%; object-fit: cover; border: 0; }
+.vedmak .investigation .person .name { min-width: 0; font-family: var(--vd-font-head); font-size: .98rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vedmak .investigation .person .name em { font-family: var(--vd-font-body); font-style: normal; font-size: .7rem; color: #e0937f; }
+.vedmak .investigation .person .bar { position: relative; height: .5rem; border-radius: 3px; background: #0a0b0c; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .9), 0 0 0 1px #050607; overflow: hidden; }
+.vedmak .investigation .person .bar .fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #4e3f78, #8f7cc8 70%, #dcd2fb); }
+.vedmak .investigation .person.empty .bar .fill { background: #5a1a10; }
+.vedmak .investigation .person-val { display: inline-flex; align-items: baseline; gap: .3rem; white-space: nowrap; }
+.vedmak .investigation .person-val b { font-family: var(--vd-font-head); font-weight: 400; font-size: 1.1rem; color: #f1ece0; }
+.vedmak .investigation .person-val .dim { font-size: .74rem; }
+.vedmak .investigation .person-act { display: inline-flex; gap: .1rem; }
+
+/* Подвал дела */
+.vedmak .investigation .inv-actions {
+  display: flex; align-items: center; justify-content: flex-end; gap: .5rem; padding-top: .6rem;
+  border-top: 1px solid rgba(0, 0, 0, .55); box-shadow: inset 0 1px 0 rgba(255, 240, 215, .045);
+}
+.vedmak .investigation .inv-actions .hint { margin: 0 auto 0 0; }
+.vedmak .investigation .inv-actions .hint b { font-weight: 600; color: #f1ece0; }
+.vedmak .investigation .inv-notes { display: flex; flex-direction: column; gap: .3rem; margin: 0; }
+.vedmak .investigation .inv-notes textarea {
+  min-height: 4.5rem; padding: .45rem .55rem; font-size: .8rem; line-height: 1.4; color: #e2ddd0; resize: vertical;
+  background: #0c0d0f; border: 1px solid #040405; border-radius: 2px; box-shadow: var(--vd-sink-sm);
+}
+.vedmak .investigation .inv-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: .6rem; text-align: center; color: #8c867b; }
+.vedmak .investigation .inv-empty i { font-size: 2.2rem; opacity: .45; }
+.vedmak .investigation .inv-empty p { margin: 0; font-size: .85rem; }
+/* Строка Фокуса в «Досье» и кнопка «Расследования» в боковой панели */
+.vedmak .bio-tab .focus-line { display: flex; align-items: center; gap: .5rem; }
+.vedmak .bio-tab .focus-line .focus-val b { font-family: var(--vd-font-head); font-size: 1.05rem; }
+#sidebar .directory-header .vd-investigation { flex: 1 0 100%; }
+

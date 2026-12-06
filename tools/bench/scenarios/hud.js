@@ -1,7 +1,7 @@
 // Худ «Медальон на цепи» (PLAN 4.163): появляется у выделенного токена, медальон с числами, гнёзда, ярлыки и списки;
 // двойной щелчок по портрету — лист; урон и лечение доходят до чисел; состояние — камешком; гримуар ищет и помнит
 // избранное; заклинание встаёт в гнездо; свёрнутый — только медальон; в бою свой ход — латунное кольцо и «Конец хода».
-const { CombatHud } = await import("/systems/vedmak/module/apps/combat-hud.mjs");
+const CombatHud = game.vedmak.hud;
 const pack = game.packs.get("vedmak.pregens");
 const docs = await pack.getDocuments();
 const src = name => docs.find(d => d.name.startsWith(name));
@@ -74,7 +74,8 @@ await settle(400);
 ok(!hudEl().querySelector(".hm-pop"), "щелчок мимо закрыл список");
 pop = await open("act");
 ok(pop?.querySelectorAll(".hm-stc").length > 10, `состояний в «Действиях»: ${pop?.querySelectorAll(".hm-stc").length}`);
-ok(pop?.querySelectorAll('[data-action="verbal"]').length === 6, "словесная дуэль");
+const expectedVerbal = game.settings.get("vedmak", "verbalDuel") && game.settings.get("vedmak", "verbalOverhaul") ? 10 : 6;
+ok(pop?.querySelectorAll('[data-action="verbal"]').length === expectedVerbal, `словесная дуэль (${pop?.querySelectorAll('[data-action="verbal"]').length}/${expectedVerbal})`);
 ok(!!pop?.querySelector("input.hm-skill"), "поиск навыка");
 // Состояние щелчком — камешком на ободе
 click(pop.querySelector('[data-status="bleeding"]'));

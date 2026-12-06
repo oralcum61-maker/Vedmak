@@ -13,6 +13,7 @@
         <span class="atk-name">
           {{#if a.itemId}}<a data-action="itemEdit">{{a.label}}</a>{{else}}{{a.label}}{{/if}}
           {{#if a.oil}}<span class="tag oil">{{a.oil}}</span>{{/if}}
+          {{#if a.unloaded}}<span class="tag bad">Разряжен</span>{{/if}}
           {{#if a.attackSpeed}}<span class="tag">СА {{a.attackSpeed}}</span>{{/if}}
         </span>
         <span class="atk-about">
@@ -22,6 +23,7 @@
           {{#if a.nonLethal}} · несмертельный{{/if}}
           {{#if a.range}} · дистанция {{a.range}} м{{/if}}
           {{#if a.traits}} · {{a.traits}}{{/if}}
+          {{#if a.unloaded}} · <a class="atk-override" data-action="attack" data-kind="{{a.kind}}" data-item-id="{{a.itemId}}">выстрелить</a>{{/if}}
         </span>
         {{#if a.reliability}}
         <span class="atk-rel" data-tooltip="Надёжность: падает при блоке и на критическом провале">
@@ -36,10 +38,17 @@
         <em>{{a.damageLabel}}</em>
       </span>
       {{#if a.equipped}}
+      {{#if a.unloaded}}
+      <button type="button" class="atk-go reload" data-action="reloadWeapon" data-item-id="{{a.itemId}}"
+              data-tooltip="Потратить полное действие на перезарядку">
+        Перезарядить
+      </button>
+      {{else}}
       <button type="button" class="atk-go" data-action="attack" data-kind="{{a.kind}}" data-item-id="{{a.itemId}}"
               data-tooltip="Окно атаки (Shift — сразу)">
         {{#if a.isRanged}}Выстрел{{else}}Атака{{/if}}
       </button>
+      {{/if}}
       {{else}}
       <a class="atk-go quiet" data-action="itemToggleEquip" data-item-id="{{a.itemId}}" data-tooltip="Взять в руки">В руки</a>
       {{/if}}
@@ -47,11 +56,46 @@
     {{/each}}
 
     {{#if adrenalineRule}}
-    <label class="adrenaline" data-tooltip="Кость адреналина: +1d6 урона за −10 Вын, максимум — Телосложение">
-      <span>Адреналин: кость +1d6 к урону за −10 Вын</span>
-      <input type="number" name="system.adrenaline.value" value="{{system.adrenaline.value}}" min="0">
-      <span class="cap">из {{system.stats.body.effective}}</span>
-    </label>
+    {{#with adrenaline}}
+    <div class="adren-strip{{#if value}} is-lit{{/if}}{{#if canSurvive}} is-urgent{{/if}}">
+      <div class="adren-crest" data-tooltip="Кости адреналина (d6): максимум равен Телосложению ({{max}}). Копятся по +{{perCrit}} за крит в бою, сгорают после боя.">
+        <i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i>
+        <span class="adren-num"><b>{{value}}</b><s>/ {{max}}</s></span>
+      </div>
+      <div class="adren-mid">
+        <div class="adren-head">
+          <span class="adren-title">АДРЕНАЛИН</span>
+          {{#if doubled}}<span class="adren-tag gold" data-tooltip="Отвар «Лес Марибора»: двойной набор адреналина (+2 кости за крит)">Лес Марибора ×{{perCrit}}</span>{{/if}}
+          {{#if tempHp}}<span class="adren-tag temp" data-tooltip="Временные ПЗ от адреналина: поглощают урон первыми, сгорают в конце боя">+{{tempHp}} врем. ПЗ</span>{{/if}}
+        </div>
+        <div class="adren-track">
+          <div class="adren-pips" role="group" aria-label="Кости адреналина {{value}} из {{max}}">
+            {{#each pips}}
+            <a class="adren-pip{{#if on}} on{{/if}}{{#if over}} over{{/if}}" data-action="setAdrenaline" data-value="{{index}}"
+               data-tooltip="Кость {{index}} из {{../max}} (щелчок — задать число костей)"></a>
+            {{/each}}
+          </div>
+          <div class="adren-step">
+            <button type="button" class="adren-step-btn" data-action="adjustAdrenaline" data-delta="-1" aria-label="Уменьшить адреналин" data-tooltip="−1 кость" {{#unless value}}disabled{{/unless}}><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+            <button type="button" class="adren-step-btn" data-action="adjustAdrenaline" data-delta="1" aria-label="Увеличить адреналин" data-tooltip="+1 кость" {{#if (gte value max)}}disabled{{/if}}><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+          </div>
+        </div>
+        <span class="adren-hint">−{{staPerDie}} Вын / кость · +1d6 к урону (в атаке), врем. ПЗ на бой или «Второе дыхание» при ПЗ ≤ 0</span>
+      </div>
+      <div class="adren-acts">
+        {{#if canSurvive}}
+        <button type="button" class="adren-btn urgent" data-action="openAdrenaline" data-mode="survive"
+                data-tooltip="Мгновенно восстановить +1d6 ПЗ за кость (−10 Вын). Shift — сразу 1 кость">
+          <i class="fa-solid fa-heart-pulse" aria-hidden="true"></i> Второе дыхание
+        </button>
+        {{/if}}
+        <button type="button" class="adren-btn" data-action="openAdrenaline" data-mode="tempHp" {{#unless canSpend}}disabled{{/unless}}
+                data-tooltip="Потратить кости адреналина на временные ПЗ (+1d6 за кость, −10 Вын). Shift — сразу 1 кость">
+          <i class="fa-solid fa-shield-heart" aria-hidden="true"></i> +Врем. ПЗ
+        </button>
+      </div>
+    </div>
+    {{/with}}
     {{/if}}
   </section>
 
@@ -101,11 +145,29 @@
         <button type="button" class="turn-btn" data-action="manualDamage" data-tooltip="Падение, бомба, ловушка, огонь">
           Урон без атаки
         </button>
+        {{#if ctMishapEnabled}}
+        <button type="button" class="turn-btn" data-action="ctRollMishap" data-tooltip="Хоумрул «Боевые приёмы» (стр. 7): бросок несчастного случая 3d10 без взрыва против навыка">
+          Несч. случай (3d10)
+        </button>
+        {{/if}}
         <button type="button" class="turn-btn quiet" data-action="controlCheck" data-tooltip="Реа + Верховая езда / Мореходство">
           Управление
         </button>
         <button type="button" class="turn-btn quiet" data-action="ram" data-tooltip="Таран скакуном или транспортом">
           Таран
+        </button>
+      </div>
+
+      <div class="group-head"><span class="glabel">ПРИЁМЫ ЗАХВАТА</span><span class="rule"></span></div>
+      <div class="turn-row vd-grapple-row">
+        {{#each grappleManeuvers}}
+        <button type="button" class="turn-btn" data-action="grappleManeuver" data-maneuver="{{key}}" data-tooltip="{{hint}} (Shift — сразу)">
+          {{label}} <b>{{base}}</b>
+        </button>
+        {{/each}}
+        <button type="button" class="turn-btn{{#if isGrappled}} vd-escape-alert{{else}} quiet{{/if}}" data-action="escapeGrapple"
+                data-tooltip="Вырваться из захвата: Борьба или Атлетика (что выше) — снимает «В захвате» и «Обездвижен»">
+          Вырваться <b>{{escapeBase}}</b>
         </button>
       </div>
     </section>
@@ -179,6 +241,37 @@
     </section>
   </div>
 
+  {{#if activeHexes.length}}
+  <section class="combat-block vd-hex-panel">
+    <div class="group-head">
+      <span class="bronze-tag">ДЕЙСТВУЮЩАЯ ПОРЧА</span>
+      <span class="rule"></span>
+      <span class="hint-inline">{{activeHexes.length}}</span>
+    </div>
+    {{#each activeHexes as |h|}}
+    <div class="vd-hex-card" data-effect-id="{{h.id}}">
+      <img src="{{h.img}}" alt="" class="vd-hex-ico">
+      <div class="vd-hex-body">
+        <div class="vd-hex-head">
+          <b class="vd-hex-name">{{h.name}}</b>
+          {{#if h.danger}}<span class="tag vd-hex-danger">{{h.danger}}</span>{{/if}}
+          {{#if h.caster}}<span class="dim">наложил: {{h.caster}}</span>{{/if}}
+        </div>
+        <details class="vd-hex-details">
+          <summary><i class="fa-solid fa-scroll" aria-hidden="true"></i> Условия снятия</summary>
+          <p class="vd-hex-removal">{{#if h.removal}}{{h.removal}}{{else}}Условия снятия не записаны — уточните у ведущего.{{/if}}</p>
+        </details>
+      </div>
+      {{#if @root.editable}}
+      <button type="button" class="go-btn hex vd-hex-lift" data-action="removeHex" data-effect-id="{{h.id}}" data-tooltip="Снять порчу с персонажа (Shift — без подтверждения)">
+        <i class="fa-solid fa-hand-sparkles" aria-hidden="true"></i> Снять порчу
+      </button>
+      {{/if}}
+    </div>
+    {{/each}}
+  </section>
+  {{/if}}
+
   <section class="combat-block wounds">
     <div class="group-head">
       <span class="bronze-tag">КРИТИЧЕСКИЕ РАНЕНИЯ</span>
@@ -199,7 +292,9 @@
         <p class="hint">{{w.hint}}</p>
       </div>
       <div class="wound-ctl">
-        <select class="crit-state" data-tooltip="Состояние раны">
+        {{#if w.canStabilize}}<button type="button" class="wound-act" data-action="critStabilize" data-tooltip="Бросить Первую помощь (СЛ {{w.stabilizeDC}}) и стабилизировать (Shift — без окна)">Стабилиз. {{w.stabilizeDC}}</button>{{/if}}
+        {{#if w.canTreat}}<button type="button" class="wound-act treat" data-action="critTreat" data-tooltip="Лечащее прикосновение / магия (СЛ {{w.treatDC}}) и расчёт дней заживления (Shift — без окна)">Лечить {{w.treatDC}}</button>{{/if}}
+        <select class="crit-state" data-tooltip="Состояние раны (ручная правка)">
           {{#each w.states}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
         </select>
         <a data-action="itemDelete" data-tooltip="Удалить"><i class="fa-solid fa-trash"></i></a>

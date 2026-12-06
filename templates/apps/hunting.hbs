@@ -1,0 +1,148 @@
+<div class="hp-wrap">
+  <header class="hp-head">
+    <div class="hp-mode-switch" role="group" aria-label="Режим вылазки">
+      <button type="button" class="hp-mode-btn{{#unless isFish}} active{{/unless}}" data-action="setMode" data-mode="hunt">
+        <i class="fa-solid fa-paw" aria-hidden="true"></i> Охота
+      </button>
+      <button type="button" class="hp-mode-btn{{#if isFish}} active{{/if}}" data-action="setMode" data-mode="fish">
+        <i class="fa-solid fa-fish-fins" aria-hidden="true"></i> Рыбалка
+      </button>
+    </div>
+    <div class="hp-actor-pick">
+      <select name="actorId" aria-label="Персонаж">
+        {{#each actors}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+      </select>
+      <button type="button" class="hp-reset-btn" data-action="resetRun" data-tooltip="Начать новую вылазку">
+        <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+      </button>
+    </div>
+  </header>
+
+  {{#if scentOfBlood}}
+  <div class="hp-scent-banner">
+    <i class="fa-solid fa-droplet" aria-hidden="true"></i>
+    <span><b>Запах крови:</b> при себе «Сырое мясо» — автоматический штраф <b>−2 к Скрытности</b>.</span>
+  </div>
+  {{/if}}
+
+  <section class="hp-env">
+    <label>
+      <span class="hp-cap">Местность</span>
+      <select name="terrain">{{#each terrains}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+    </label>
+    <label>
+      <span class="hp-cap">Освещение</span>
+      <select name="lighting">{{#each lightings}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+    </label>
+    {{#unless isFish}}
+    <label>
+      <span class="hp-cap">Дичь / цель</span>
+      <select name="prey">{{#each preyTiers}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+    </label>
+    {{/unless}}
+    <label class="hp-mod-field">
+      <span class="hp-cap">Правка</span>
+      <input type="number" name="mod" value="{{st.mod}}" step="1">
+    </label>
+  </section>
+
+  <label class="hp-bait-row{{#unless baitQty}} is-empty{{/unless}}">
+    <input type="checkbox" name="useBait" {{checked st.useBait}} {{#unless baitQty}}disabled{{/unless}}>
+    <span class="hp-bait-text">
+      <b>Приманка: {{baitName}}</b>
+      <small>{{baitEffect}} · в сумке: <b>{{baitQty}}</b>{{#unless baitQty}} (нет в инвентаре){{/unless}}</small>
+    </span>
+  </label>
+
+  <div class="hp-phases">
+    {{!-- Фаза 1: Выслеживание --}}
+    <article class="hp-phase{{#if st.phase1}}{{#if st.phase1.success}} is-ok{{else}} is-fail{{/if}}{{/if}}">
+      <div class="hp-phase-head">
+        <span class="hp-step-num">I</span>
+        <div class="hp-step-titles">
+          <h3>Выслеживание и разведка</h3>
+          <small>{{terrainHint}} · одновременно 1d10 на риск чудовища</small>
+        </div>
+        <div class="hp-phase-ctrls">
+          <select name="trackSkill">{{#each trackSkills}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+          <label class="hp-dc"><span>СЛ</span><input type="number" name="trackDc" value="{{trackDc}}" min="1"></label>
+          <button type="button" class="hp-go" data-action="rollPhase1">Бросок</button>
+        </div>
+      </div>
+      {{#if st.phase1}}
+      <div class="hp-result">
+        <span>Итог <b>{{st.phase1.total}}</b> / СЛ {{st.phase1.dc}} — {{#if st.phase1.success}}<b class="ok">Цель найдена</b>{{else}}<b class="bad">Пустые следы</b>{{/if}}</span>
+        <span class="hp-twist-pill{{#if st.phase1.monsterTwist}} bad{{/if}}">Риск (1d10): <b>{{st.phase1.twistTotal}}</b></span>
+      </div>
+      {{#if st.phase1.monsterTwist}}
+      <div class="hp-twist-alert">
+        <b><i class="fa-solid fa-skull" aria-hidden="true"></i> «Чудовищный» поворот!</b>
+        <span>Вы вышли на территорию хищника:</span>
+        <span class="hp-mon-links">
+          {{#each st.phase1.monsters}}
+          <button type="button" class="hp-mon-btn" data-action="openMonster" data-uuid="{{uuid}}">{{name}}</button>
+          {{/each}}
+        </span>
+      </div>
+      {{/if}}
+      {{/if}}
+    </article>
+
+    {{!-- Фаза 2: Добывание --}}
+    <article class="hp-phase{{#if st.phase2}}{{#if st.phase2.success}} is-ok{{else}} is-fail{{/if}}{{/if}}">
+      <div class="hp-phase-head">
+        <span class="hp-step-num">II</span>
+        <div class="hp-step-titles">
+          <h3>Добывание</h3>
+          <small>{{#if isFish}}Вытащить улов (СЛ 12; с Прикормкой −3){{else}}{{ammoHint}}{{/if}}</small>
+        </div>
+        <div class="hp-phase-ctrls">
+          <select name="engageSkill">{{#each engageSkills}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+          <label class="hp-dc"><span>СЛ</span><input type="number" name="engageDc" value="{{engageDc}}" min="1"></label>
+          <button type="button" class="hp-go" data-action="rollPhase2">Бросок</button>
+        </div>
+      </div>
+      {{#if st.phase2}}
+      <div class="hp-result">
+        <span>Итог <b>{{st.phase2.total}}</b> / СЛ {{st.phase2.dc}} — {{#if st.phase2.success}}<b class="ok">{{#if isFish}}Улов вытащен{{else}}Добыча взята{{/if}}</b>{{else}}<b class="bad">Ушла</b>{{/if}}</span>
+        {{#if st.phase2.chumSpent}}<span class="hp-twist-pill">Прикормка (−3 СЛ)</span>{{/if}}
+      </div>
+      {{/if}}
+    </article>
+
+    {{!-- Фаза 3: Разделка и добыча --}}
+    <article class="hp-phase{{#if st.phase3}}{{#if st.phase3.success}} is-ok{{else}} is-fail{{/if}}{{/if}}">
+      <div class="hp-phase-head">
+        <span class="hp-step-num">III</span>
+        <div class="hp-step-titles">
+          <h3>Разделка и таблица добычи (1d10)</h3>
+          <small>Сырое мясо (1 кг/ед.), шкура, жир и охотничий трофей</small>
+        </div>
+        <div class="hp-phase-ctrls">
+          <select name="harvestSkill">{{#each harvestSkills}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+          <label class="hp-dc"><span>СЛ</span><input type="number" name="harvestDc" value="{{harvestDc}}" min="1"></label>
+          <button type="button" class="hp-go blood" data-action="rollPhase3">Разделать</button>
+        </div>
+      </div>
+      {{#if st.phase3}}
+      <div class="hp-result">
+        <span>Итог <b>{{st.phase3.total}}</b> / СЛ {{st.phase3.dc}} — {{#if st.phase3.success}}<b class="ok">{{st.phase3.tierLabel}} (1d10 = {{st.phase3.lootRoll}})</b>{{else}}<b class="bad">Добыча испорчена</b>{{/if}}</span>
+      </div>
+      {{#if st.phase3.loot.length}}
+      <div class="hp-loot-box">
+        <div class="hp-loot-chips">
+          {{#each st.phase3.loot}}<span class="hp-loot-chip"><b>{{name}}</b> ×{{quantity}}</span>{{/each}}
+        </div>
+        {{#if canClaim}}
+        <button type="button" class="hp-claim-btn" data-action="claimLoot">
+          <i class="fa-solid fa-box-open" aria-hidden="true"></i> Добавить добычу в инвентарь
+        </button>
+        {{else}}
+        <span class="hp-claimed-tag"><i class="fa-solid fa-check" aria-hidden="true"></i> Добавлено в инвентарь</span>
+        {{/if}}
+      </div>
+      {{/if}}
+      {{/if}}
+    </article>
+  </div>
+</div>

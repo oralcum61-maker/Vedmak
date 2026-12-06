@@ -1,25 +1,38 @@
-{{!-- Вкладка «Бой». У персонажа две подвкладки: обычный бой и социальный (словесная дуэль);
-      у чудовища и при выключенной настройке «Словесная дуэль» — только обычный бой. --}}
+{{!-- Вкладка «Бой». У персонажа подвкладки: обычный бой, боевые приёмы (хоумрул) и социальный бой (словесная дуэль). --}}
 <section class="tab combat-tab {{tab.cssClass}}" data-group="{{tab.group}}" data-tab="{{tab.id}}">
-  {{#if showSocialCombat}}
+  {{#if (or showSocialCombat showCombatTechniques)}}
 
   <div class="skills-head">
-    <nav class="tabs pane-switch" aria-label="Бой и социальный бой">
+    <nav class="tabs pane-switch" aria-label="Бой, приёмы и социальный бой">
       <a class="{{combatTabs.fight.cssClass}}" data-action="tab" data-group="combat" data-tab="fight">
         <span>Бой</span>
       </a>
+      {{#if showCombatTechniques}}
+      <a class="{{combatTabs.techniques.cssClass}}" data-action="tab" data-group="combat" data-tab="techniques">
+        <span>Приёмы</span><span class="count">{{ct.learnedCount}}</span>
+      </a>
+      {{/if}}
+      {{#if showSocialCombat}}
       <a class="{{combatTabs.social.cssClass}}" data-action="tab" data-group="combat" data-tab="social">
         <span>Социальный бой</span><span class="count">{{verbal.resolve.value}}</span>
       </a>
+      {{/if}}
     </nav>
   </div>
 
   <div class="tab pane {{combatTabs.fight.cssClass}}" data-group="combat" data-tab="fight">
     {{> "systems/vedmak/templates/actor/parts/combat-fight.hbs"}}
   </div>
+  {{#if showCombatTechniques}}
+  <div class="tab pane {{combatTabs.techniques.cssClass}}" data-group="combat" data-tab="techniques">
+    {{> "systems/vedmak/templates/actor/parts/combat-techniques.hbs"}}
+  </div>
+  {{/if}}
+  {{#if showSocialCombat}}
   <div class="tab pane {{combatTabs.social.cssClass}}" data-group="combat" data-tab="social">
     {{> "systems/vedmak/templates/actor/parts/combat-social.hbs"}}
   </div>
+  {{/if}}
 
   {{else}}
   {{> "systems/vedmak/templates/actor/parts/combat-fight.hbs"}}

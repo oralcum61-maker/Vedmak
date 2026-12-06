@@ -2,7 +2,10 @@
 // тип заведения (1d6), размер, доступные комнаты и расценки, 6 услуг с проверкой 1d10 против СЛ,
 // особенность Континента (2 × 1d10), вывеска, причуда (2d6) и интересный посетитель (2d6).
 
-import { esc, postCard } from "../util.mjs";
+import { esc, once } from "../util.mjs";
+import { postTemplateCard } from "../core/cards.mjs";
+
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 export const INN_TYPES = {
   auto:    { label: "Случайно (1d6)" },
@@ -104,8 +107,20 @@ async function rollTotal(formula) {
   return r.total;
 }
 
+/** Привести размер/уровень поселения карты (village, town, city, capital…) к размеру заведения и флагу крупного города. */
+export function normalizeInnSize(size = "medium") {
+  const k = String(size ?? "").trim().toLowerCase();
+  if (["small", "village", "hamlet", "fort", "outpost", "camp", "minor"].includes(k)) {
+    return { sizeKey: "small", bigCity: false };
+  }
+  if (["large", "city", "capital", "metropolis", "major", "free_city"].includes(k)) {
+    return { sizeKey: "large", bigCity: true };
+  }
+  return { sizeKey: "medium", bigCity: false };
+}
+
 /** Сгенерировать заведение по правилам «Покидая Дорогу». */
-export async function generateEstablishment({ typeKey = "auto", sizeKey = "medium", bigCity = false } = {}) {
+export async function generateEstablishment({ typeKey = "auto", sizeKey = "medium", bigCity = false, placeName = "" } = {}) {
   let resolvedType = typeKey;
   if (!INN_TYPES[resolvedType] || resolvedType === "auto") {
     const d6 = await rollTotal("1d6");
@@ -162,6 +177,7 @@ export async function generateEstablishment({ typeKey = "auto", sizeKey = "mediu
 
   return {
     name,
+    placeName: String(placeName ?? "").trim(),
     typeKey: resolvedType,
     typeLabel: tCfg.label,
     typeDesc: tCfg.desc,
@@ -183,26 +199,26 @@ export async function generateEstablishment({ typeKey = "auto", sizeKey = "mediu
 /** Опубликовать сгенерированное заведение карточкой в чат. */
 export async function postEstablishmentToChat(inn) {
   if (!inn) return;
-  const roomsHtml = inn.rooms.length
-    ? inn.rooms.map(r => `${esc(r.label)}: ${esc(String(r.count))} (${esc(r.price)})`).join(" · ")
+  const roomsText = inn.rooms.length
+    ? inn.rooms.map(r => `${r.label}: ${r.count} (${r.price})`).join(" · ")
     : "Ночлега нет";
-  const srvHtml = inn.availableServices.length
-    ? inn.availableServices.map(s => `${esc(s.label)} (${esc(s.basePrice)})`).join(", ")
+  const srvText = inn.availableServices.length
+    ? inn.availableServices.map(s => `${s.label} (${s.basePrice})`).join(", ")
     : "Только выпивка и простой стол";
   const lines = [
     `${inn.typeDesc}`,
     `Особенность: ${inn.feature}.`,
-    `Ночлег: ${roomsHtml}.`,
-    `Услуги: ${srvHtml}.`,
+    `Ночлег: ${roomsText}.`,
+    `Услуги: ${srvText}.`,
     inn.quirk ? `Причуда: ${inn.quirk}` : "",
     inn.visitor ? `За дверью: ${inn.visitor}` : "",
     inn.notes ? `Заметка: ${inn.notes}` : ""
   ].filter(Boolean);
-  return postCard({
+  return postTemplateCard({
     template: "systems/vedmak/templates/chat/alchemy.hbs",
     data: {
       title: inn.name,
-      subtitle: `${inn.typeLabel} · ${inn.sizeLabel}${inn.bigCity ? " · крупный город" : ""}`,
+      subtitle: [inn.placeName, inn.typeLabel, inn.sizeLabel, inn.bigCity ? "крупный город" : ""].filter(Boolean).join(" · "),
       lines,
       buttons: []
     }
@@ -217,6 +233,7 @@ export async function saveEstablishmentJournal(inn) {
   const roomsRows = inn.rooms.map(r => `<li><b>${esc(r.label)}:</b> ${esc(String(r.count))} — ${esc(r.price)}</li>`).join("");
   const srvRows = inn.availableServices.map(s => `<li><b>${esc(s.label)}</b> — ${esc(s.basePrice)}</li>`).join("");
   const content = `
+    ${inn.placeName ? `<p><b>Поселение:</b> ${esc(inn.placeName)}</p>` : ""}
     <p><em>${esc(inn.typeLabel)} (${esc(inn.sizeLabel)}${inn.bigCity ? ", крупный город" : ""})</em> — ${esc(inn.typeDesc)}</p>
     <h3>Особенность и атмосфера</h3>
     <p>${esc(inn.feature)}.</p>
@@ -235,4 +252,107 @@ export async function saveEstablishmentJournal(inn) {
   });
   ui.notifications?.info?.(`Заведение «${doc.name}» сохранено в журнал.`);
   return doc;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Отдельное окно конструктора заведений (мост с vedmak-map и макросы)        */
+/* -------------------------------------------------------------------------- */
+
+export class InnGeneratorApp extends HandlebarsApplicationMixin(ApplicationV2) {
+
+  static DEFAULT_OPTIONS = {
+    id: "vedmak-inn-generator",
+    classes: ["vedmak", "vedmak-dialog", "vd-inn-app"],
+    window: { title: "Конструктор заведений", icon: "fa-solid fa-signs-post", resizable: true },
+    position: { width: 640, height: "auto" },
+    actions: {
+      rollInn: InnGeneratorApp.#onRollInn,
+      postInn: InnGeneratorApp.#onPostInn,
+      saveInn: InnGeneratorApp.#onSaveInn
+    }
+  };
+
+  static PARTS = {
+    body: { template: "systems/vedmak/templates/apps/inn-generator.hbs" }
+  };
+
+  opts = { placeName: "", typeKey: "auto", sizeKey: "medium", bigCity: false };
+  inn = null;
+
+  static open(opts = {}) {
+    const app = foundry.applications.instances.get("vedmak-inn-generator") ?? new InnGeneratorApp();
+    if (opts && typeof opts === "object") {
+      if (opts.placeName !== undefined) app.opts.placeName = String(opts.placeName ?? "").trim();
+      if (opts.typeKey && INN_TYPES[opts.typeKey]) app.opts.typeKey = opts.typeKey;
+      if (opts.size !== undefined || opts.sizeKey !== undefined) {
+        const norm = normalizeInnSize(opts.sizeKey ?? opts.size);
+        app.opts.sizeKey = norm.sizeKey;
+        if (opts.bigCity === undefined) app.opts.bigCity = norm.bigCity;
+      }
+      if (opts.bigCity !== undefined) app.opts.bigCity = !!opts.bigCity;
+    }
+    app.render({ force: true });
+    return app;
+  }
+
+  /** Открыть конструктор для поселения с карты (предзаполнив название и размер и сразу сгенерировав заведение). */
+  static async openForPlace({ placeName = "", size = "medium", typeKey = "auto", bigCity } = {}) {
+    const app = foundry.applications.instances.get("vedmak-inn-generator") ?? new InnGeneratorApp();
+    const norm = normalizeInnSize(size);
+    app.opts = {
+      placeName: String(placeName ?? "").trim(),
+      typeKey: INN_TYPES[typeKey] ? typeKey : "auto",
+      sizeKey: norm.sizeKey,
+      bigCity: bigCity !== undefined ? !!bigCity : norm.bigCity
+    };
+    app.inn = await generateEstablishment(app.opts);
+    app.render({ force: true });
+    return app;
+  }
+
+  async _prepareContext() {
+    return {
+      opts: this.opts,
+      inn: this.inn,
+      isGM: !!game.user?.isGM,
+      types: Object.entries(INN_TYPES).map(([key, cfg]) => ({ key, label: cfg.label, selected: key === this.opts.typeKey })),
+      sizes: Object.entries(INN_SIZES).map(([key, cfg]) => ({ key, label: cfg.label, selected: key === this.opts.sizeKey }))
+    };
+  }
+
+  _onRender(context, options) {
+    super._onRender?.(context, options);
+    const root = this.element;
+    if (!root) return;
+    root.querySelector('input[name="placeName"]')?.addEventListener("input", e => {
+      this.opts.placeName = e.target.value.trim();
+      if (this.inn) this.inn.placeName = this.opts.placeName;
+    });
+    root.querySelector('select[name="typeKey"]')?.addEventListener("change", e => { this.opts.typeKey = e.target.value; });
+    root.querySelector('select[name="sizeKey"]')?.addEventListener("change", e => { this.opts.sizeKey = e.target.value; });
+    root.querySelector('input[name="bigCity"]')?.addEventListener("change", e => { this.opts.bigCity = !!e.target.checked; });
+    root.querySelector('input[name="innName"]')?.addEventListener("input", e => { if (this.inn) this.inn.name = e.target.value; });
+    root.querySelector('textarea[name="innNotes"]')?.addEventListener("input", e => { if (this.inn) this.inn.notes = e.target.value; });
+  }
+
+  static async #onRollInn() {
+    await once(this, "rollInn", async () => {
+      this.inn = await generateEstablishment(this.opts);
+      this.render();
+    });
+  }
+
+  static async #onPostInn() {
+    if (!this.inn) return;
+    await once(this, "postInn", () => postEstablishmentToChat(this.inn));
+  }
+
+  static async #onSaveInn() {
+    if (!this.inn) return;
+    await once(this, "saveInn", () => saveEstablishmentJournal(this.inn));
+  }
+}
+
+export function openInnForPlace(opts = {}) {
+  return InnGeneratorApp.openForPlace(opts);
 }

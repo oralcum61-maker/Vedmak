@@ -38,13 +38,19 @@
               <option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>
             {{/each}}
           </select>
+          <select name="ebBiome" aria-label="Биом Континента">
+            <option value="">Любой биом</option>
+            {{#each biomes}}
+              <option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+            {{/each}}
+          </select>
         </div>
         <div class="eb-cat-count">Показано {{totalCatalog}} из {{totalCatalog}}</div>
       </div>
 
       <div class="eb-catalog-list">
         {{#each bestiary}}
-          <div class="eb-cat-row" data-uuid="{{uuid}}" data-search="{{search}}" data-class="{{monsterClass}}" data-complexity="{{complexity}}" data-difficulty="{{difficulty}}">
+          <div class="eb-cat-row" data-uuid="{{uuid}}" data-name="{{name}}" data-search="{{search}}" data-class="{{monsterClass}}" data-complexity="{{complexity}}" data-difficulty="{{difficulty}}">
             <img class="eb-icon" src="{{img}}" alt="" loading="lazy">
             <div class="eb-row-main">
               <a class="eb-name" data-action="openDoc" data-uuid="{{uuid}}">{{name}}</a>

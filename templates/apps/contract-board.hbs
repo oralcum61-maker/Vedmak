@@ -1,9 +1,9 @@
 <section class="vd-cb">
   <header class="vd-cb-top">
-    <span class="vd-cb-emblem" aria-hidden="true"><i class="fa-solid {{#if isContracts}}fa-scroll{{else}}fa-shield-halved{{/if}}"></i></span>
+    <span class="vd-cb-emblem" aria-hidden="true"><i class="fa-solid {{#if isContracts}}fa-scroll{{else if isWanted}}fa-fire{{else}}fa-shield-halved{{/if}}"></i></span>
     <div class="vd-cb-htitle">
-      <h2>{{#if isContracts}}Доска заказов{{else}}Фракции Континента{{/if}}</h2>
-      <div class="vd-cb-hsub"><span>заказов {{counts.all}}</span><i></i><span>фракций {{factionList.length}}</span></div>
+      <h2>{{#if isContracts}}Доска заказов{{else if isWanted}}Дурная слава и розыск{{else}}Фракции Континента{{/if}}</h2>
+      <div class="vd-cb-hsub"><span>заказов {{counts.all}}</span><i></i><span>фракций {{factionList.length}}</span>{{#if wantedOn}}<i></i><span>розыск {{wantedBadge}}</span>{{/if}}</div>
     </div>
     <nav class="vd-cb-tabs" role="tablist">
       <button type="button" class="vd-cb-tab{{#if isContracts}} active{{/if}}" data-action="switchTab" data-tab="contracts">
@@ -12,14 +12,25 @@
       <button type="button" class="vd-cb-tab{{#if isFactions}} active{{/if}}" data-action="switchTab" data-tab="factions">
         <i class="fa-solid fa-shield-halved"></i> Фракции <span class="vd-cb-cnt">{{factionList.length}}</span>
       </button>
+      {{#if wantedOn}}
+      <button type="button" class="vd-cb-tab{{#if isWanted}} active{{/if}}{{#if (gt wantedBadge 0)}} has-heat{{/if}}" data-action="switchTab" data-tab="wanted">
+        <i class="fa-solid fa-fire"></i> Розыск {{#if (gt wantedBadge 0)}}<span class="vd-cb-cnt is-heat">{{wantedBadge}}</span>{{/if}}
+      </button>
+      {{/if}}
     </nav>
     <div class="vd-cb-top-acts">
       {{#if isContracts}}
         {{#if gm}}<button type="button" class="go-btn blood" data-action="addContract"><i class="fa-solid fa-plus"></i> Новый заказ</button>{{/if}}
-      {{else}}
+      {{else if isFactions}}
         {{#if gm}}
-          <button type="button" class="go-btn blood" data-action="addFaction"><i class="fa-solid fa-plus"></i> Новая фракция</button>
+          {{#if dipOn}}<button type="button" class="go-btn steel" data-action="openFactionCatalog" data-tooltip="Добавить любую из 32 канонических фракций Континента"><i class="fa-solid fa-book"></i> Каталог (32)</button>{{/if}}
+          <button type="button" class="go-btn blood" data-action="addFaction"><i class="fa-solid fa-plus"></i> Новая</button>
           <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="resetFactions" data-tooltip="Вернуть 10 базовых фракций Континента"><i class="fa-solid fa-rotate-left"></i></button>
+        {{/if}}
+      {{else if isWanted}}
+        {{#if gm}}
+          <button type="button" class="go-btn blood" data-action="wantedAudit" data-tooltip="Провести аудит улик и контрабанды в начале сессии"><i class="fa-solid fa-magnifying-glass"></i> Аудит</button>
+          <button type="button" class="go-btn steel" data-action="wantedEnforcers" data-tooltip="Выслать силы преследования через Конструктор столкновений"><i class="fa-solid fa-swords"></i> Каратели</button>
         {{/if}}
       {{/if}}
     </div>
@@ -31,6 +42,11 @@
     <button type="button" class="vd-cb-flt{{#if (eq filter "available")}} on{{/if}}" data-action="setFilter" data-filter="available">На доске ({{counts.available}})</button>
     <button type="button" class="vd-cb-flt{{#if (eq filter "active")}} on{{/if}}" data-action="setFilter" data-filter="active">В работе ({{counts.active}})</button>
     <button type="button" class="vd-cb-flt{{#if (eq filter "done")}} on{{/if}}" data-action="setFilter" data-filter="done">Выполнены ({{counts.done}})</button>
+    {{#if hasContextFilter}}
+    <button type="button" class="vd-cb-flt on vd-cb-ctx-flt" data-action="clearContextFilter" data-tooltip="Сбросить фильтр места/региона и показать все заказы">
+      <i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{contextFilterLabel}} <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+    </button>
+    {{/if}}
   </div>
 
   <div class="vd-cb-body">
@@ -144,6 +160,20 @@
   {{/if}}
 
   {{#if isFactions}}
+  {{#if pendingRumors.length}}
+  <div class="vd-rumor-bar">
+    <span class="vd-rumor-cap"><i class="fa-solid fa-envelope-open-text"></i> Вести в пути ({{pendingRumors.length}}):</span>
+    <div class="vd-rumor-list">
+      {{#each pendingRumors}}
+      <span class="vd-rumor-chip{{#if ready}} is-ready{{/if}}" data-rumor-id="{{id}}">
+        <b>{{factionName}}</b> {{signedDelta}} · {{reason}} <small>({{deliverLabel}}, {{visLabel}})</small>
+        <button type="button" class="vd-rumor-btn ok" data-action="applyRumor" data-tooltip="Применить ПФ сейчас"><i class="fa-solid fa-check"></i></button>
+        <button type="button" class="vd-rumor-btn bad" data-action="cancelRumor" data-tooltip="Остановить утечку (отменить)"><i class="fa-solid fa-xmark"></i></button>
+      </span>
+      {{/each}}
+    </div>
+  </div>
+  {{/if}}
   <div class="vd-cb-body">
     <aside class="vd-cb-list">
       {{#each factionList}}
@@ -176,14 +206,58 @@
             </div>
           </div>
         </div>
-        {{#if ../gm}}
         <div class="vd-cb-hacts">
+          {{#if ../dipOn}}
+          <button type="button" class="go-btn steel" data-action="rollRecognition" data-tooltip="Проверить, узнал ли НИП героя (1d10 ≤ Репутация)"><i class="fa-solid fa-eye"></i> Узнал ли НИП?</button>
+          {{/if}}
+          {{#if ../gm}}
+          {{#if ../dipOn}}<button type="button" class="go-btn blood" data-action="openDiplomatShift" data-tooltip="Изменить ПФ (±2 / ±5 / ±15 / ±30, слухи, цепная реакция)"><i class="fa-solid fa-scale-balanced"></i> Изменить ПФ</button>{{/if}}
           <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="editFaction" data-tooltip="Править фракцию"><i class="fa-solid fa-pen"></i></button>
           <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="deleteFaction" data-tooltip="Удалить фракцию"><i class="fa-solid fa-trash"></i></button>
+          {{/if}}
+        </div>
+      </div>
+
+      {{#if ../dipOn}}
+      <div class="vd-cb-box vd-dip-scale-box">
+        <div class="vd-cb-cap-row">
+          <span class="vd-cb-cap">Положение во фракции (−100 … +100)</span>
+          {{#if rivalNames}}<small class="dim">Антагонисты: {{rivalNames}}</small>{{/if}}
+        </div>
+        <div class="vd-dip-meter"><span class="vd-dip-fill" style="width: {{dipPct}}%"></span><i class="vd-dip-zero"></i><b class="vd-dip-pin" style="left: clamp(22px, {{dipPct}}%, calc(100% - 22px))">{{standingSigned}}</b></div>
+        <div class="vd-dip-tiers">
+          {{#each dipScale}}
+          <div class="vd-dip-tier t-{{tone}}{{#if active}} active{{/if}}"><b>{{label}}</b><small>{{range}}</small></div>
+          {{/each}}
+        </div>
+        {{#if perksSummary}}<p class="vd-cb-text dim" style="margin-top:6px">{{perksSummary}}</p>{{/if}}
+      </div>
+
+      {{#if (or allyPerk championPerk)}}
+      <div class="vd-dip-perks">
+        {{#if allyPerk}}
+        <div class="vd-dip-perk{{#if allyUnlocked}} is-unlocked{{else}} is-locked{{/if}}">
+          <div class="vd-dip-perk-head">
+            <i class="fa-solid {{#if allyUnlocked}}fa-certificate{{else}}fa-lock{{/if}}"></i>
+            <b>Преимущества «Союзника» (+11)</b>
+            <span>{{#if allyUnlocked}}Активно{{else}}Закрыто{{/if}}</span>
+          </div>
+          <p>{{allyPerk}}</p>
+        </div>
+        {{/if}}
+        {{#if championPerk}}
+        <div class="vd-dip-perk is-champ{{#if championUnlocked}} is-unlocked{{else}} is-locked{{/if}}">
+          <div class="vd-dip-perk-head">
+            <i class="fa-solid {{#if championUnlocked}}fa-crown{{else}}fa-lock{{/if}}"></i>
+            <b>Преимущества «Поборника» (+51)</b>
+            <span>{{#if championUnlocked}}Активно{{else}}Закрыто{{/if}}</span>
+          </div>
+          <p>{{championPerk}}</p>
         </div>
         {{/if}}
       </div>
-
+      {{/if}}
+      {{else}}
       <div class="vd-cb-box">
         <div class="vd-cb-cap">Шкала отношения (влияет на цены связанных лавок)</div>
         <div class="vd-cb-scale">
@@ -198,6 +272,7 @@
           {{/each}}
         </div>
       </div>
+      {{/if}}
 
       {{#if notes}}
       <div class="vd-cb-box">
@@ -239,5 +314,129 @@
       {{/with}}
     </div>
   </div>
+  {{/if}}
+  {{#if isWanted}}
+  {{#with wanted}}
+  <div class="vd-wanted-wrap">
+    <div class="vd-wanted-regions">
+      {{#each regions}}
+      <button type="button" class="vd-reg-pill{{#if active}} active{{/if}}{{#if (gt heat 0)}} has-heat t-{{tone}}{{/if}}" data-action="pickWantedRegion" data-region="{{key}}">
+        {{#if currentParty}}<i class="fa-solid fa-location-dot" data-tooltip="Текущий регион отряда"></i> {{/if}}{{label}}{{#if (gt heat 0)}} <b>{{heat}}</b>{{/if}}
+      </button>
+      {{/each}}
+    </div>
+
+    <div class="vd-wanted-grid">
+      <div class="vd-wanted-main">
+        <div class="vd-cb-box vd-heat-hero t-{{info.tone}}">
+          <div class="vd-heat-head">
+            <div>
+              <div class="vd-cb-cap">Регион: {{regionLabel}}</div>
+              <h3>Уровень {{level}} ({{heat}} / 5) — {{info.label}}</h3>
+              <p class="vd-cb-text"><b>Силы преследования:</b> {{info.forces}} · {{info.effect}}</p>
+              <p class="vd-cb-text dim">{{info.bribeHint}}</p>
+            </div>
+            {{#if ../gm}}
+            <div class="vd-heat-btns">
+              <button type="button" class="go-btn steel" data-action="wantedAdjust" data-delta="-1" data-tooltip="Снизить на 1 (Shift — без вопроса)">−1</button>
+              <button type="button" class="go-btn steel" data-action="wantedAdjust" data-delta="-0.5" data-tooltip="Снизить на 0,5">−0,5</button>
+              <button type="button" class="go-btn blood" data-action="wantedAdjust" data-delta="0.5" data-tooltip="Множитель профессионализма (+0,5)">+0,5</button>
+              <button type="button" class="go-btn blood" data-action="wantedAdjust" data-delta="1" data-tooltip="Повысить на 1">+1</button>
+            </div>
+            {{/if}}
+          </div>
+          <div class="vd-heat-bar"><span style="width: {{heatPct}}%"></span></div>
+          <div class="vd-heat-steps">
+            {{#each levels}}
+            <div class="vd-heat-step t-{{tone}}{{#if active}} active{{/if}}"><b>{{level}}</b><small>{{label}}</small></div>
+            {{/each}}
+          </div>
+        </div>
+
+        <div class="vd-cb-box">
+          <div class="vd-cb-cap">Действия по снижению Дурной славы</div>
+          <div class="vd-heat-actions">
+            {{#if ../gm}}
+            <button type="button" class="vd-heat-act" data-action="wantedGhost">
+              <i class="fa-solid fa-ghost"></i>
+              <span><b>«Призрак» (исчезновение)</b><small>1d6 дней изоляции → −1 Дурной славы</small></span>
+            </button>
+            {{/if}}
+            <button type="button" class="vd-heat-act" data-action="wantedBribe">
+              <i class="fa-solid fa-coins"></i>
+              <span><b>Подкупить свидетелей</b><small>50–100 кр. · Знание улиц СЛ 16 → снять свидетеля</small></span>
+            </button>
+            <button type="button" class="vd-heat-act" data-action="wantedFixer">
+              <i class="fa-solid fa-user-secret"></i>
+              <span><b>Связной (подчистить дела)</b><small>500+ кр. · Знание улиц СЛ 18 → −1 славы</small></span>
+            </button>
+            <button type="button" class="vd-heat-act is-risk" data-action="wantedScapegoat">
+              <i class="fa-solid fa-masks-theater"></i>
+              <span><b>Жертвенный агнец</b><small>Обман / Выступление СЛ 20 → −1 (провал: +1!)</small></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="vd-cb-box">
+          <div class="vd-cb-cap">Контрабанда и Чёрный рынок отряда</div>
+          {{#if scan.totalItems}}
+          <p class="vd-cb-text">
+            Обнаружено предметов контрабанды: <b>{{scan.totalItems}}</b> (+1 при обыске).
+            {{#if scan.hasHiddenCache}} <span class="vd-ok-pill">Тайник владения активен (+3 властей отменено)</span>
+            {{else if scan.auditBonus}} <span class="vd-bad-pill">Нет Тайника / Потайного кармана: +3 к аудиту властей!</span>{{/if}}
+            {{#if scan.hasSmugglersDen}} <span class="vd-ok-pill">Притон контрабандистов: доступна «Чистая сделка»</span>{{/if}}
+          </p>
+          <ul class="vd-contra-carriers">
+            {{#each scan.carriers}}
+            <li><b>{{actorName}}</b>{{#if hasPocket}} <em>(Потайной карман)</em>{{/if}}: {{#each items}}{{name}}{{#if (gt qty 1)}} ×{{qty}}{{/if}}{{#unless @last}}, {{/unless}}{{/each}}</li>
+            {{/each}}
+          </ul>
+          {{else}}
+          <p class="hint">Контрабанды в инвентаре партии не найдено.{{#if scan.hasSmugglersDen}} Притон контрабандистов готов для чистых сделок.{{/if}}</p>
+          {{/if}}
+        </div>
+      </div>
+
+      <div class="vd-wanted-side">
+        {{#if ../gm}}
+        <div class="vd-cb-box secret">
+          <div class="vd-cb-cap-row">
+            <span class="vd-cb-cap">Реестр улик ({{activeEvidenceCount}} актив.)</span>
+            <button type="button" class="vd-cb-mini" data-action="wantedAddEvidence"><i class="fa-solid fa-plus"></i> Улика</button>
+          </div>
+          <ul class="vd-ev-list">
+            {{#each evidence}}
+            <li class="vd-ev-row{{#unless active}} is-cleared{{/unless}}" data-ev-id="{{id}}">
+              <button type="button" class="vd-ev-toggle" data-action="wantedToggleEvidence" data-tooltip="{{#if active}}Пометить снятой{{else}}Вернуть в активные{{/if}}">
+                <i class="{{kindIcon}}"></i>
+              </button>
+              <span class="vd-ev-text">
+                <b>{{kindLabel}}:</b> {{text}}
+                {{#if note}}<small>{{note}}</small>{{/if}}
+              </span>
+              {{#if isMagic}}{{#if active}}<button type="button" class="vd-cb-mini" data-action="wantedMagicRoll" data-tooltip="Бросить проверку сокрытия магического следа СЛ 16">СЛ 16</button>{{/if}}{{/if}}
+              <button type="button" class="vd-cb-step-del" data-action="wantedDeleteEvidence" data-tooltip="Удалить улику"><i class="fa-solid fa-xmark"></i></button>
+            </li>
+            {{else}}
+            <li class="hint">Улик в этом регионе пока нет.</li>
+            {{/each}}
+          </ul>
+        </div>
+        {{/if}}
+
+        <div class="vd-cb-box">
+          <div class="vd-cb-cap">Журнал Дурной славы</div>
+          <ul class="vd-cb-deeds">
+            {{#each history}}
+            <li><span class="vd-cb-rep t-{{tone}}">{{signed}}</span><span>{{reason}}{{#if date}} <small>({{date}})</small>{{/if}}</span></li>
+            {{else}}
+            <li class="hint">Записей в этом регионе пока нет.</li>
+            {{/each}}
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  {{/with}}
   {{/if}}
 </section>

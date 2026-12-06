@@ -10,11 +10,97 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const COMPLEXITY_WEIGHT = { simple: 1.0, medium: 2.2, complex: 4.0 };
 const DIFFICULTY_MULT = { easy: 0.85, uncommon: 1.0, hard: 1.4 };
 
+/** Биомы Континента для фильтрации каталога (совместимы с vedmak-map и continent-bridge.mjs). */
+export const ENCOUNTER_BIOMES = {
+  north_wild: {
+    label: "Северные тракты и леса",
+    classes: ["necrophage", "beast", "relict", "cursed", "insectoid", "humanoid"],
+    hints: /волк|некер|гул|альгул|эндриаг|полуден|призрак|леш|оборотен|грифон|разбой|бандит|баргест|утоп/i
+  },
+  frontline: {
+    label: "Линия фронта",
+    classes: ["humanoid", "necrophage", "specter", "beast"],
+    hints: /солдат|дезертир|разбой|бандит|наём|гул|альгул|гнилец|призрак|трупоед|волк|ворон/i
+  },
+  brokilon: {
+    label: "Брокилон и древние пущи",
+    classes: ["relict", "beast", "hybrid", "insectoid"],
+    hints: /леш|древ|волк|медве|эндриаг|арахноморф|спригган|археспор|сильван|бес|чорт|вепрь/i
+  },
+  mountains: {
+    label: "Горы, перевалы и пещеры",
+    classes: ["draconid", "ogroid", "hybrid", "elementa", "beast"],
+    hints: /тролл|гарпи|виверн|грифон|василиск|циклоп|велик|голем|гаргул|дракон|медве|некер|мантикор|эрини/i
+  },
+  swamp: {
+    label: "Болота, топи и заводи",
+    classes: ["necrophage", "insectoid", "relict", "specter"],
+    hints: /утоп|водн|болот|туман|баб|кикимор|гнилец|гул|альгул|призрак|полуноч|бес|яга|пиявк/i
+  },
+  sea_skellige: {
+    label: "Море, побережье и Скеллиге",
+    classes: ["hybrid", "necrophage", "specter", "beast"],
+    hints: /сирен|эхидн|утоп|водн|кракен|призрак|моряк|пират|медве|берсерк|гарпи|эрини/i
+  },
+  south_empire: {
+    label: "Нильфгаард и Туссент",
+    classes: ["vampire", "insectoid", "relict", "cursed", "hybrid", "humanoid"],
+    hints: /вампир|брукс|альп|гаркаин|фледер|катакан|экимм|сколопендр|археспор|шарлей|вихт|баргест|грифон|рыцар|солдат/i
+  },
+  desert_east: {
+    label: "Корат, Зеррикания и Офир",
+    classes: ["draconid", "insectoid", "elementa", "hybrid", "specter"],
+    hints: /мантикор|скорпион|виверн|василиск|ифрит|джинн|песчан|арахн|сколопендр|баргест|призрак|дракон|кокатрикс/i
+  },
+  steppe: {
+    label: "Степи и предгорья Хакланда",
+    classes: ["beast", "hybrid", "necrophage", "draconid"],
+    hints: /волк|варг|грифон|мантикор|гул|альгул|полуден|баргест|разбой|налёт|виверн/i
+  },
+  taiga: {
+    label: "Северная тайга и кряжи",
+    classes: ["beast", "ogroid", "relict", "cursed", "specter"],
+    hints: /волк|медве|леш|вендиг|оборотен|тролл|велик|ледян|бес|чорт|призрак|некер/i
+  }
+};
+
+const BIOME_ALIASES = {
+  forest: "north_wild",
+  coast: "sea_skellige",
+  skellige: "sea_skellige",
+  toussaint: "south_empire",
+  nilfgaard: "south_empire",
+  desert: "desert_east",
+  jungle: "desert_east",
+  korath: "desert_east",
+  zerrikania: "desert_east",
+  ofir: "desert_east"
+};
+
+/** Привести ключ или название биома (из vedmak-map или continent-bridge) к ключу ENCOUNTER_BIOMES. */
+export function resolveEncounterBiome(biome) {
+  const k = String(biome ?? "").trim().toLowerCase();
+  if (!k) return "";
+  if (ENCOUNTER_BIOMES[k]) return k;
+  if (BIOME_ALIASES[k]) return BIOME_ALIASES[k];
+  if (/болот|топ|велен/.test(k)) return "swamp";
+  if (/скеллиг|мор|побереж|остров/.test(k)) return "sea_skellige";
+  if (/гор|перевал|махакам|пещер/.test(k)) return "mountains";
+  if (/брокилон|пущ/.test(k)) return "brokilon";
+  if (/фронт|войн/.test(k)) return "frontline";
+  if (/пустын|корат|зеррикан|офир/.test(k)) return "desert_east";
+  if (/туссент|нильфгаард|юг/.test(k)) return "south_empire";
+  if (/степ|хакланд/.test(k)) return "steppe";
+  if (/тайг|ковир/.test(k)) return "taiga";
+  if (/лес|тракт|дорог/.test(k)) return "north_wild";
+  return "";
+}
+
 const SUSCEPT_LABELS = {
   fire: "Огонь", silver: "Серебро", meteorite: "Метеоритная сталь", dimeritium: "Двимерит",
   poison: "Яды", bleeding: "Кровотечение", cold: "Холод", frost: "Мороз",
   slashing: "Режущий", piercing: "Колющий", bludgeoning: "Дробящий", elemental: "Стихийный",
-  specterOil: "Масло против призраков", necrophageOil: "Масло против трупоедов",
+  specterOil: "Масло против духов", necrophageOil: "Масло против трупоедов",
   vampireOil: "Масло против вампиров", cursedOil: "Масло против проклятых",
   beastOil: "Масло против зверей", hybridOil: "Масло против гибридов",
   insectoidOil: "Масло против инсектоидов", ogroidOil: "Масло против огров",
@@ -296,22 +382,50 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
   };
 
   static #indexCache = null;
+  static #idbPromise = null;
   static #idbHooksBound = false;
 
   static #openIdb() {
     if (typeof globalThis.indexedDB?.open !== "function") return Promise.resolve(null);
+    if (EncounterBuilder.#idbPromise) return EncounterBuilder.#idbPromise;
+    const prefix = "vedmak-eb-cache-";
     const ver = String(game?.system?.version || "4.12.0");
-    return new Promise(resolve => {
+    const dbName = `${prefix}${ver}`;
+    EncounterBuilder.#idbPromise = new Promise(resolve => {
       try {
-        const req = indexedDB.open(`vedmak-eb-cache-${ver}`, 1);
+        const req = indexedDB.open(dbName, 1);
         req.onupgradeneeded = () => {
           const db = req.result;
           if (!db.objectStoreNames.contains("tabs")) db.createObjectStore("tabs");
         };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
-      } catch { resolve(null); }
+        req.onsuccess = () => {
+          const db = req.result;
+          db.onversionchange = () => {
+            try { db.close(); } catch {}
+            EncounterBuilder.#idbPromise = null;
+          };
+          db.onclose = () => { EncounterBuilder.#idbPromise = null; };
+          if (typeof indexedDB.databases === "function") {
+            indexedDB.databases().then(dbs => {
+              for (const d of dbs) {
+                if (d?.name?.startsWith(prefix) && d.name !== dbName) {
+                  try { indexedDB.deleteDatabase(d.name); } catch {}
+                }
+              }
+            }).catch(() => {});
+          }
+          resolve(db);
+        };
+        req.onerror = () => {
+          EncounterBuilder.#idbPromise = null;
+          resolve(null);
+        };
+      } catch {
+        EncounterBuilder.#idbPromise = null;
+        resolve(null);
+      }
     });
+    return EncounterBuilder.#idbPromise;
   }
 
   /** Загрузка и кэширование индекса бестиария (RAM + IndexedDB для мгновенного открытия по Radmin VPN). */
@@ -393,7 +507,30 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
   /** Текущий состав: Map<uuid, entry & { count }> */
   roster = new Map();
   /** Фильтры левой колонки (переживают перерисовку). */
-  filters = { query: "", monsterClass: "", complexity: "", difficulty: "" };
+  filters = { query: "", monsterClass: "", complexity: "", difficulty: "", biome: "" };
+
+  /** Открыть (или поднять) окно конструктора, опционально применив фильтр биома/поиска. */
+  static open(opts = {}) {
+    if (!game.user?.isGM) return refuse("Конструктор столкновений — только для ведущего.");
+    const app = foundry.applications.instances.get("vedmak-encounter-builder") ?? new EncounterBuilder();
+    if (opts && typeof opts === "object") {
+      if (opts.biome !== undefined) {
+        const bKey = resolveEncounterBiome(opts.biome);
+        app.filters.biome = bKey;
+        if (bKey) {
+          if (opts.monsterClass === undefined) app.filters.monsterClass = "";
+          if (opts.query === undefined) app.filters.query = "";
+          ui.notifications?.info?.(`Конструктор столкновений: фильтр биома «${ENCOUNTER_BIOMES[bKey].label}».`);
+        }
+      }
+      if (opts.query !== undefined) app.filters.query = String(opts.query ?? "");
+      if (opts.monsterClass !== undefined) app.filters.monsterClass = String(opts.monsterClass ?? "");
+      if (opts.complexity !== undefined) app.filters.complexity = String(opts.complexity ?? "");
+      if (opts.difficulty !== undefined) app.filters.difficulty = String(opts.difficulty ?? "");
+    }
+    app.render({ force: true });
+    return app;
+  }
   /** Ручной размер партии (null — считать по живым героям мира). */
   partyOverride = null;
 
@@ -426,6 +563,7 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       classes: Object.entries(MONSTER_CLASSES).map(([key, label]) => ({ key, label, selected: key === this.filters.monsterClass })),
       complexities: Object.entries(THREAT_COMPLEXITY).map(([key, label]) => ({ key, label, selected: key === this.filters.complexity })),
       difficulties: Object.entries(THREAT_DIFFICULTY).map(([key, label]) => ({ key, label, selected: key === this.filters.difficulty })),
+      biomes: Object.entries(ENCOUNTER_BIOMES).map(([key, b]) => ({ key, label: b.label, selected: key === this.filters.biome })),
       roster: this.entries.map(r => ({ ...r, subtotalBounty: r.bounty * r.count })),
       summary: evalRes,
       partyAuto,
@@ -443,6 +581,7 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     const classSel = root.querySelector('select[name="ebClass"]');
     const compSel = root.querySelector('select[name="ebComplexity"]');
     const diffSel = root.querySelector('select[name="ebDifficulty"]');
+    const biomeSel = root.querySelector('select[name="ebBiome"]');
     const partyInput = root.querySelector('input[name="ebPartyCount"]');
 
     const applyFilter = () => {
@@ -450,6 +589,7 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       this.filters.monsterClass = classSel?.value ?? "";
       this.filters.complexity = compSel?.value ?? "";
       this.filters.difficulty = diffSel?.value ?? "";
+      this.filters.biome = biomeSel?.value ?? "";
       this.#filterCatalogDom();
     };
 
@@ -457,6 +597,7 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     classSel?.addEventListener("change", applyFilter);
     compSel?.addEventListener("change", applyFilter);
     diffSel?.addEventListener("change", applyFilter);
+    biomeSel?.addEventListener("change", applyFilter);
 
     partyInput?.addEventListener("input", () => {
       const n = Math.floor(Number(partyInput.value));
@@ -476,13 +617,18 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     const cls = this.filters.monsterClass;
     const comp = this.filters.complexity;
     const diff = this.filters.difficulty;
+    const biomeCfg = this.filters.biome ? ENCOUNTER_BIOMES[this.filters.biome] ?? null : null;
     let shown = 0;
     const rows = root.querySelectorAll(".eb-cat-row");
     for (const row of rows) {
+      const biomeOk = !biomeCfg
+        || biomeCfg.classes.includes(row.dataset.class)
+        || biomeCfg.hints.test(row.dataset.name ?? "");
       const ok = (!q || (row.dataset.search ?? "").includes(q))
         && (!cls || row.dataset.class === cls)
         && (!comp || row.dataset.complexity === comp)
-        && (!diff || row.dataset.difficulty === diff);
+        && (!diff || row.dataset.difficulty === diff)
+        && biomeOk;
       row.hidden = !ok;
       if (ok) shown++;
     }
@@ -649,9 +795,6 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
 }
 
 /** Открыть (или поднять) окно конструктора столкновений. Только для ведущего. */
-export function openEncounterBuilder() {
-  if (!game.user?.isGM) return refuse("Конструктор столкновений — только для ведущего.");
-  const app = foundry.applications.instances.get("vedmak-encounter-builder") ?? new EncounterBuilder();
-  app.render({ force: true });
-  return app;
+export function openEncounterBuilder(opts = {}) {
+  return EncounterBuilder.open(opts);
 }

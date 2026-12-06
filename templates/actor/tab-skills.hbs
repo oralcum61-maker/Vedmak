@@ -17,11 +17,23 @@
       {{/if}}
     </nav>
     <span class="grow"></span>
+    {{#if hpEnabled}}
+    <a class="toggle hunt-btn" data-action="openHunting" data-tooltip="Путь охотника: выслеживание, охота, рыбалка и разделка добычи">
+      <i class="fa-solid fa-compass"></i> Охота
+    </a>
+    {{/if}}
     <input type="search" class="skill-find" placeholder="Найти навык…" aria-label="Найти навык" autocomplete="off">
     <a class="toggle trained-toggle{{#if trainedOnly}} active{{/if}}" data-action="toggleTrainedOnly">
       {{#if trainedOnly}}Показать все{{else}}Только изученные{{/if}}
     </a>
   </div>
+
+  {{#if scentOfBlood}}
+  <div class="hp-scent-pill" data-tooltip="Путь охотника: сырое мясо в инвентаре даёт −2 к Скрытности и может привлечь хищников. Уберите мясо в обоз (флажок «В обозе»), чтобы снять штраф.">
+    <i class="fa-solid fa-droplet"></i>
+    <span><b>Запах крови:</b> −2 к Скрытности (сырое мясо при себе)</span>
+  </div>
+  {{/if}}
 
   {{#if advanceMode}}
   <div class="advance-bar">

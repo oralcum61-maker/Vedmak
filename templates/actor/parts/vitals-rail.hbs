@@ -6,6 +6,7 @@
     <div class="rv-head">
       <span class="cap">{{full}}</span>
       <input type="number" name="{{name}}" value="{{value}}" data-tooltip="{{hint}}" aria-label="{{label}}">
+      {{#if extra}}<span class="rv-temp" data-tooltip="{{extraHint}}">{{extra}}</span>{{/if}}
       <span class="max">/ {{max}}{{suffix}}</span>
     </div>
     <div class="track" data-tooltip="{{hint}}">

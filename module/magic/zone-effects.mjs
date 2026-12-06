@@ -6,7 +6,7 @@
 // (телепорт, макрос, правка координат), а также создание/удаление токена и перемещение самой зоны.
 
 import { zonesOf, pointInZone } from "../combat/zones.mjs";
-import { resolveActor } from "../combat/common.mjs";
+import { resolveActor } from "../core/sockets.mjs";
 import { serialByKey } from "../util.mjs";
 import { postZoneRepeat } from "./cast.mjs";
 

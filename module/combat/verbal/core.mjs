@@ -1,0 +1,581 @@
+// Ядро словесной дуэли (корник стр. 176–177): проверки, диалоги, атаки, защиты,
+// применение урона Решительности (applyResolve / verbalApply) и кнопки чата.
+
+import { SKILLS } from "../../config/skills.mjs";
+import { STATS } from "../../config/stats.mjs";
+import { performCheck } from "../../dice/check.mjs";
+import { rollDialog } from "../../dice/roll-dialog.mjs";
+import { statusRollMods } from "../statuses.mjs";
+import { renderTemplate, defaultMessageMode } from "../../util.mjs";
+import { asGM, registerGMHandler, resolveActor, userOwnsAny, doneKey } from "../../core/sockets.mjs";
+import { postCard } from "../../core/cards.mjs";
+import { registerChatAction } from "../../core/chat-actions.mjs";
+import { fallbackDefender, currentTargets, markDone, allowRepeat } from "../common.mjs";
+import { voEnabled, voRecoveryMode, isCatSchoolActor } from "../../config/verbal-overhaul.mjs";
+import {
+  STACKS, activeVerbalGroups, activeVerbalAction, isAttack, isTool,
+  pairKey, SAFE_FLAG_PART, refOf, currentResolve, damageText, rollDuelDamage, targetStateParts
+} from "./common.mjs";
+import {
+  duelModParts, activeDuelPills, isInPhysicalCombat, askOverhaulOptions, defensesForAction,
+  bestOverhaulDefense, checkVerbalImmunity, prepareOverhaulDefense, checkSecondaryDefense,
+  buildToolOutcome, overhaulHitEffects, evaluateCounterOverhaul, overhaulCounterModEffect,
+  applyAllySupportHeal, applyOneVsOneCap, applyVerbalModEffect
+} from "./overhaul.mjs";
+
+const { DialogV2 } = foundry.applications.api;
+
+/** Правки к проверкам дуэли: навык, раны, опьянение, Прекращение −2 и накопленные модификаторы Переработки. */
+function duelParts(actor, def, opts = {}) {
+  const skillKey = opts.skillOverride || def.skill;
+  const skillDef = SKILLS[skillKey];
+  const skill = actor.system.skills[skillKey];
+  const stat = actor.system.stats[skillDef.stat];
+  const parts = [
+    { label: STATS[skillDef.stat].label, value: stat.effective, always: true },
+    { label: skillDef.label, value: skill.total, always: true }
+  ];
+  const sum = stat.effective + skill.total + skill.penalty;
+  if (skill.penalty) parts.push({ label: "Ранения и СД", value: skill.penalty });
+  if (skill.base !== Math.max(0, sum)) parts.push({ label: "Ранения (множитель)", value: skill.base - sum });
+  parts.push(...statusRollMods(actor, "skill", { skill: skillKey }));
+  const d = actor.system.derived ?? {};
+  if (d.duelMod) parts.push({ label: "Раны: словесная дуэль", value: d.duelMod });
+  if (def.empathic && d.empathicDuelMod) parts.push({ label: "Раны: эмпатическая дуэль", value: d.empathicDuelMod });
+  if (actor.statuses?.has("intoxicated")) parts.push({ label: "Опьянение", value: -3 });
+  if (voEnabled() && def.key === "disengage" && !isCatSchoolActor(actor)) {
+    parts.push({ label: "Прекратить (штраф)", value: -2 });
+  }
+  parts.push(...duelModParts(actor, { ...def, skill: skillKey }, opts));
+  if (opts.extraTargets > 0 && def.multiTargetPenalty) {
+    parts.push({ label: `Несколько целей (${opts.extraTargets + 1})`, value: def.multiTargetPenalty * opts.extraTargets });
+  }
+  return parts;
+}
+
+/** Проверка действия: окно броска (кроме Shift) и бросок без карточки. */
+async function duelRoll(actor, def, { skipDialog = false, title = def.label, optional = [], dc = null,
+  target = null, isDefense = false, skillOverride = null, extraTargets = 0, extraParts = [] } = {}) {
+  const parts = [...duelParts(actor, def, { target, isDefense, skillOverride, extraTargets }), ...extraParts];
+  const bardStageOpt = (game.settings?.get?.("vedmak", "propertyHoldings")
+    && game.actors?.some(a => a.type === "estate" && a.system?.derived?.hasBardStage))
+    ? [{ label: "Сцена и салон владения (+2 Эмп)", value: 2, checked: false }]
+    : [];
+  const all = [...(actor.socialParts?.(skillOverride || def.skill) ?? []), ...bardStageOpt, ...optional];
+  let choice = { mod: 0, damageMod: 0, luck: 0, messageMode: defaultMessageMode(), optional: all.filter(o => o.checked) };
+  if (!skipDialog) {
+    choice = await rollDialog({
+      title: `${title} · словесная дуэль`, parts, luckMax: actor.luckAvailable ?? 0, optional: all,
+      dc, damage: damageText(actor, def)
+    });
+    if (!choice) return null;
+  }
+  parts.push(...choice.optional);
+  if (choice.mod) parts.push({ label: "Модификатор", value: choice.mod });
+  const roll = await performCheck({ actor, title, parts, dc, luck: choice.luck, toChat: false });
+  return { roll, choice };
+}
+
+const actionBase = (actor, def, opts = {}) => duelParts(actor, def, opts).reduce((sum, p) => sum + (Number(p.value) || 0), 0);
+
+/** Строки действий для вкладки «Социальный бой». */
+export function verbalContext(actor) {
+  const d = actor.system.derived ?? {};
+  const mods = [];
+  if (d.duelMod) mods.push(`раны ${d.duelMod}`);
+  if (d.empathicDuelMod) mods.push(`эмпатия ${d.empathicDuelMod}`);
+  if (actor.statuses?.has("intoxicated")) mods.push("опьянение −3");
+  const resolve = currentResolve(actor);
+  const groups = activeVerbalGroups();
+  const voOn = voEnabled();
+  return {
+    voEnabled: voOn,
+    showIndulgence: voOn && voRecoveryMode() === "indulgence",
+    resolve: {
+      ...resolve,
+      pct: resolve.max ? Math.round(Math.max(0, Math.min(1, resolve.value / resolve.max)) * 100) : 0,
+      broken: resolve.value <= 0
+    },
+    mods: mods.join(" · "),
+    pills: activeDuelPills(actor),
+    groups: groups.map(g => ({
+      key: g.key, label: g.label, about: g.about, note: g.note ?? "",
+      actions: g.actions.map(a => ({
+        ...a,
+        skillLabel: SKILLS[a.skill]?.label ?? a.skill,
+        base: actionBase(actor, a, { isDefense: g.key === "defense" }),
+        damageLabel: damageText(actor, a)
+      }))
+    }))
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Атака и Приёмы                                                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Действие словесной дуэли.
+ * @param {Actor} actor
+ * @param {string} key — ключ действия
+ * @param {object} [opts] — {skipDialog, targets, allySupport, inCombat, skillOverride, crowns, tortureDmg, extraAction}
+ */
+export async function verbalAction(actor, key, opts = {}) {
+  const { skipDialog = false, targets: forced = null } = opts;
+  const def = activeVerbalAction(key);
+  if (!def) return null;
+
+  const voOn = voEnabled();
+  const attack = isAttack(def);
+  const tool = voOn && isTool(def);
+  const targets = (attack || tool) ? (forced ?? currentTargets()) : [];
+  const single = targets.length === 1 ? (resolveActor(targets[0].tokenUuid) ?? resolveActor(targets[0].actorUuid)) : null;
+
+  // Настройки Переработки: либо переданы программно (тесты/макросы), либо спрошены диалогом (если не Shift)
+  let voCfg = {
+    allySupport: Boolean(opts.allySupport),
+    inCombat: opts.inCombat !== undefined ? Boolean(opts.inCombat) : isInPhysicalCombat(actor),
+    extraAction: Boolean(opts.extraAction),
+    skillOverride: opts.skillOverride ?? null,
+    crowns: Number(opts.crowns ?? 0) || 0,
+    tortureDmg: Number(opts.tortureDmg ?? 0) || 0
+  };
+  if (voOn && !skipDialog && opts.allySupport === undefined && opts.inCombat === undefined && (attack || tool)) {
+    const asked = await askOverhaulOptions(actor, def, targets);
+    if (!asked) return null;
+    voCfg = asked;
+  }
+
+  // Дополнительное действие в физическом бою: проверка наличия 1 Вын ДО броска, списание ПОСЛЕ (не при отмене!)
+  const extraParts = [];
+  const spendExtraSta = Boolean(voOn && voCfg.inCombat && voCfg.extraAction);
+  if (spendExtraSta) {
+    const sta = Number(actor.system?.sta?.value ?? 0);
+    if (sta < 1) {
+      ui.notifications.warn(`У «${actor.name}» недостаточно Выносливости (0) для дополнительного словесного действия в бою.`);
+      return null;
+    }
+    extraParts.push({ label: "Доп. действие в бою (1 Вын)", value: -3 });
+  }
+  const chargeExtraSta = async () => {
+    if (!spendExtraSta) return;
+    const curSta = Number(actor.system?.sta?.value ?? 0);
+    await actor.update({ "system.sta.value": Math.max(0, curSta - 1) });
+  };
+
+  /* ---- Дружелюбная атака в режиме «Поддержка союзника» (СЛ 22 − Эмп) ---- */
+  if (voOn && voCfg.allySupport && def.canSupport) {
+    const fb = fallbackDefender();
+    const ally = single ?? (fb?.actorUuid ? resolveActor(fb.actorUuid) : null);
+    if (!ally) return ui.notifications.warn("Выберите союзника целью (T), чтобы поддержать его Решительность.");
+    const dc = Math.max(1, 22 - (ally.system?.stats?.emp?.effective ?? 5));
+    const res = await duelRoll(actor, def, { skipDialog, title: `${def.label} (Поддержка)`, dc, target: ally, extraParts });
+    if (!res) return null;
+    await chargeExtraSta();
+    const { roll, choice } = res;
+    const rolls = [...(roll.rolls ?? [])];
+    const ok = roll.total > dc;
+    let heal = null;
+    const lines = [];
+    if (ok) {
+      const dmg = await rollDuelDamage(actor, def, ally, choice.damageMod);
+      if (dmg?.roll) rolls.push(dmg.roll);
+      const amount = Math.floor((dmg?.total ?? 0) / 2);
+      const allyRef = refOf(ally, targets[0]?.tokenUuid ?? null);
+      heal = { ...allyRef, amount, formula: `⌊(${dmg?.formula ?? ""}) / 2⌋`, buffKey: ["appeal", "flirt", "tease"].includes(def.key) ? def.key : "" };
+      lines.push(def.supportEffect || `Союзник восстанавливает ${amount} Решительности.`);
+    } else {
+      lines.push(`Поддержка не удалась (${roll.total} против СЛ ${dc}).`);
+    }
+    const data = {
+      kind: "outcome", allySupport: true,
+      attack: { label: `${def.label} (Поддержка)`, total: roll.total },
+      attacker: refOf(actor), defender: refOf(ally, targets[0]?.tokenUuid ?? null),
+      label: `Поддержка союзника (СЛ ${dc})`, roll, total: dc, hit: ok,
+      loss: null, heal, lines, applied: false, report: []
+    };
+    return postCard({
+      template: "systems/vedmak/templates/chat/verbal-outcome.hbs", data, actor,
+      flags: { verbal: data }, rolls, messageMode: choice.messageMode
+    });
+  }
+
+  /* ---- Стандартная атака или Приём с целями ---- */
+  const extraTargets = Math.max(0, targets.length - 1);
+  const res = await duelRoll(actor, def, {
+    skipDialog, target: single, isDefense: def.group === "defense",
+    skillOverride: voCfg.skillOverride, extraTargets, extraParts,
+    optional: attack ? targetStateParts(def, single) : []
+  });
+  if (!res) return null;
+  await chargeExtraSta();
+  const { roll, choice } = res;
+
+  if (attack || tool) {
+    const damageMod = choice.damageMod ?? 0;
+    const modeBadges = [];
+    if (voCfg.inCombat) modeBadges.push("В физическом бою");
+    if (def.secondaryLabel && voOn && !voCfg.inCombat) modeBadges.push(`Вторичная защита: ${def.secondaryLabel}`);
+    if (tool) modeBadges.push("Приём (Полный ход)");
+    if (voCfg.crowns > 0) modeBadges.push(`Взятка: ${voCfg.crowns} кр. (+${Math.floor(voCfg.crowns / 50)})`);
+
+    const defenses = defensesForAction(def, { inCombat: voCfg.inCombat });
+    const data = {
+      ...roll, label: def.label, groupLabel: def.groupLabel,
+      skillLabel: SKILLS[voCfg.skillOverride || def.skill]?.label ?? "",
+      kind: def.group, effect: def.effect, isAttack: true, isTool: tool,
+      modeBadges,
+      damageHint: def.damage ? (damageText(actor, def) + (damageMod ? ` ${damageMod > 0 ? "+" : "−"} ${Math.abs(damageMod)}` : "")) : "",
+      targets, hasTargets: targets.length > 0, defenses
+    };
+    return postCard({
+      template: "systems/vedmak/templates/chat/verbal.hbs", data, actor,
+      flags: {
+        verbal: {
+          kind: "attack", key, label: def.label, total: roll.total, damageMod,
+          empathic: Boolean(def.empathic), isTool: tool,
+          inCombat: voCfg.inCombat, crowns: voCfg.crowns, tortureDmg: voCfg.tortureDmg,
+          attacker: refOf(actor), targets, actorUuid: actor.uuid, messageMode: choice.messageMode
+        }
+      },
+      rolls: roll.rolls ?? [], messageMode: choice.messageMode
+    });
+  }
+
+  // Защита или рычаг вне обмена
+  let damage = null;
+  const rolls = [...(roll.rolls ?? [])];
+  if (def.damage) {
+    const dmg = await rollDuelDamage(actor, def, null, choice.damageMod);
+    if (dmg.roll) rolls.push(dmg.roll);
+    damage = { total: dmg.total, formula: dmg.formula };
+  }
+  const data = {
+    ...roll, label: def.label, groupLabel: def.groupLabel, skillLabel: SKILLS[def.skill]?.label ?? "",
+    kind: def.group, damage, effect: def.effect, actorUuid: actor.uuid
+  };
+  return postCard({
+    template: "systems/vedmak/templates/chat/verbal.hbs", data, actor,
+    flags: { verbal: { key, damage: damage?.total ?? 0, actorUuid: actor.uuid, total: roll.total } },
+    rolls, messageMode: choice.messageMode
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Защита и исход                                                            */
+/* -------------------------------------------------------------------------- */
+
+/** Лучшая защита для автоматического броска. */
+export function bestVerbalDefense(actor, atk = null) {
+  const voBest = bestOverhaulDefense(actor, atk);
+  if (voBest) return voBest;
+  const ign = activeVerbalAction("ignore");
+  const chg = activeVerbalAction("changeSubject");
+  return actionBase(actor, ign, { isDefense: true }) >= actionBase(actor, chg, { isDefense: true }) ? "ignore" : "changeSubject";
+}
+
+/** Контраргумент: какую атаку бросить в ответ. */
+async function pickCounter(actor, skipDialog) {
+  const pool = activeVerbalGroups().flatMap(g => g.actions.map(a => ({ ...a, group: g.key }))).filter(isAttack);
+  const options = pool.map(a => ({ ...a, base: actionBase(actor, a) })).sort((a, b) => b.base - a.base);
+  if (skipDialog) return options[0]?.key ?? null;
+  const rows = options.map((a, i) => `<label class="chip"><input type="radio" name="counter" value="${a.key}" ${i === 0 ? "checked" : ""}>
+    <span>${a.label} <b>${a.base}</b></span></label>`).join("");
+  const hint = voEnabled()
+    ? "Бросьте атаку в ответ: при Переработке ваш результат должен СТРОГО превзойти атаку противника (ничья — в пользу атакующего)."
+    : "Бросьте атаку в ответ: если результат выше, атака противника отменяется, а ваша наносит урон.";
+  const key = await DialogV2.wait({
+    window: { title: `Контраргумент: ${actor.name}` },
+    classes: ["vedmak", "vedmak-dialog"],
+    content: `<div class="vedmak-roll-dialog"><p class="hint">${hint}</p><div class="opt-row">${rows}</div></div>`,
+    buttons: [{ action: "ok", label: "Ответить", default: true,
+      callback: (_e, b) => b.form.querySelector('[name="counter"]:checked')?.value ?? null },
+    { action: "cancel", label: "Отмена" }],
+    rejectClose: false
+  });
+  return key && key !== "cancel" ? key : null;
+}
+
+/** Есть ли уже исход ответа этой цели на эту атаку. */
+function priorVerbalDefense(message, who) {
+  const same = d => (who.tokenUuid && d?.tokenUuid ? d.tokenUuid === who.tokenUuid : d?.actorUuid === who.actorUuid);
+  const msgs = game.messages.contents;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    if (m.id === message.id) break;
+    const v = m.flags.vedmak?.verbal;
+    if (v?.kind === "outcome" && v.attackMessageId === message.id && same(v.defender)) return true;
+  }
+  return false;
+}
+
+/**
+ * Защититься от атаки или приёма из карточки.
+ */
+export async function verbalDefend(message, target, defense, { skipDialog = false, messageMode, lethalForce = true } = {}) {
+  const atk = message.flags.vedmak?.verbal;
+  if (atk?.kind !== "attack") return null;
+  const info = target?.tokenUuid || target?.actorUuid ? target : fallbackDefender();
+  const defender = resolveActor(info?.tokenUuid) ?? resolveActor(info?.actorUuid);
+  if (!defender) return ui.notifications.warn("Выделите токен того, кто защищается.");
+  if (!defender.isOwner) return ui.notifications.warn(`Защищаться за «${defender.name}» может только его владелец или ведущий.`);
+  const attacker = resolveActor(atk.attacker.tokenUuid) ?? resolveActor(atk.attacker.actorUuid);
+  if (!attacker) return ui.notifications.warn("Атакующий не найден.");
+  const action = activeVerbalAction(atk.key);
+  const who = refOf(defender, info.tokenUuid);
+  if (priorVerbalDefense(message, who) && !(await allowRepeat(`${defender.name} уже отвечал на эту атаку.`))) return null;
+
+  const voOn = voEnabled();
+
+  /* ---- Иммунитет ведьмаков Школы Кота и иммунитет ведьмаков к Запугиванию в бою ---- */
+  const immuneCard = await checkVerbalImmunity(defender, atk, message, who, { messageMode });
+  if (immuneCard) return immuneCard;
+
+  /* ---- Выполнение защитного броска ---- */
+  let defAction = null, res = null, label = "Без защиты", defTotal = null;
+  const rolls = [];
+  const lines = [];
+
+  const ovDef = prepareOverhaulDefense(defense, defender, atk, action, { lethalForce });
+  if (ovDef.handled) {
+    label = ovDef.label;
+    if (ovDef.rollSpec) {
+      res = await duelRoll(defender, ovDef.rollSpec.pseudo, {
+        skipDialog, title: label, target: attacker, isDefense: true,
+        optional: ovDef.rollSpec.optional, extraParts: ovDef.rollSpec.extraParts
+      });
+      if (!res) return null;
+      defTotal = res.roll.total;
+    } else {
+      defTotal = ovDef.defTotal;
+    }
+  } else if (defense === "counter") {
+    const key = await pickCounter(defender, skipDialog);
+    if (!key) return null;
+    defAction = activeVerbalAction(key);
+    label = `Контраргумент: ${defAction.label}`;
+    res = await duelRoll(defender, defAction, { skipDialog, title: label, target: attacker, optional: targetStateParts(defAction, attacker) });
+    if (!res) return null;
+    defTotal = res.roll.total;
+  } else if (defense !== "none") {
+    defAction = activeVerbalAction(defense);
+    if (!defAction) return null;
+    label = defAction.label;
+    res = await duelRoll(defender, defAction, { skipDialog, target: attacker, isDefense: true });
+    if (!res) return null;
+    defTotal = res.roll.total;
+  }
+
+  if (res?.roll?.rolls?.length) rolls.push(...res.roll.rolls);
+
+  // При Переработке Контраргумент должен СТРОГО превзойти атакующего (равенство = победа атакующего!)
+  let hit = defTotal === null || (defense === "counter" && voOn ? atk.total >= defTotal : atk.total > defTotal);
+  let stalemate = false;
+  let loss = null;
+  let stack = null;
+  let modEffect = null;
+  let toolEffect = null;
+  let secondaryInfo = null;
+  let provokeDuelBtn = false;
+
+  /* ---- Пассивная вторичная защита против Враждебных атак (вне физ. боя) ---- */
+  if (hit) {
+    const secCheck = checkSecondaryDefense(defender, action, atk, defTotal);
+    if (secCheck) {
+      secondaryInfo = secCheck.secondaryInfo;
+      stalemate = secCheck.stalemate;
+      hit = secCheck.hit;
+      lines.push(...secCheck.lines);
+    }
+  }
+
+  /* ---- Расчёт урона и эффектов ---- */
+  if (atk.isTool) {
+    const toolRes = buildToolOutcome(atk, action, hit, who);
+    toolEffect = toolRes.toolEffect;
+    lines.push(...toolRes.lines);
+  } else if (hit) {
+    const dmg = await rollDuelDamage(attacker, action, defender, atk.damageMod);
+    if (dmg) {
+      if (dmg.roll) rolls.push(dmg.roll);
+      loss = { ...who, amount: dmg.total, formula: dmg.formula, why: dmg.why.join(", ") };
+    }
+    if (STACKS[action.key]) stack = { holder: who.tokenUuid ?? who.actorUuid, pair: pairKey(attacker), key: action.key };
+    if (voOn) {
+      const ovHit = overhaulHitEffects(action, atk, defender, who);
+      modEffect = ovHit.modEffect;
+      provokeDuelBtn = ovHit.provokeDuelBtn;
+      lines.push(...ovHit.lines);
+    }
+    if (defense === "counter") lines.push("Контраргумент не перебил атаку.");
+    if (action.effect) lines.push(action.effect);
+  } else if (!stalemate && !atk.inCombat && defAction?.damage) {
+    const ref = refOf(attacker, atk.attacker.tokenUuid);
+    let counterBlocked = false;
+    if (defense === "counter" && voOn) {
+      const ev = evaluateCounterOverhaul(attacker, defAction, defTotal);
+      if (ev.secondaryInfo) secondaryInfo = ev.secondaryInfo;
+      counterBlocked = ev.counterBlocked;
+      if (ev.stalemate) stalemate = true;
+      lines.push(...ev.lines);
+    }
+    if (!counterBlocked) {
+      const dmg = await rollDuelDamage(defender, defAction, attacker, res.choice.damageMod);
+      if (dmg.roll) rolls.push(dmg.roll);
+      loss = { ...ref, amount: dmg.total, formula: dmg.formula, why: dmg.why.join(", ") };
+      if (defense === "counter") {
+        lines.push("Атака противника отменена.");
+        if (STACKS[defAction.key]) stack = { holder: ref.tokenUuid ?? ref.actorUuid, pair: pairKey(defender), key: defAction.key };
+        if (voOn) modEffect = overhaulCounterModEffect(defAction, attacker, who, ref);
+        if (defAction.effect) lines.push(defAction.effect);
+      }
+    }
+  } else if (!stalemate && atk.inCombat) {
+    lines.push("В физическом бою успешная защита отменяет атаку без ответного урона.");
+  } else if (defense === "disengage") {
+    lines.push("Спор окончен: никто не выиграл.");
+  }
+
+  const data = {
+    kind: "outcome", attackMessageId: message.id, inCombat: Boolean(atk.inCombat),
+    attack: { label: atk.label, total: atk.total, key: atk.key }, attacker: atk.attacker, defender: who,
+    label, roll: res?.roll ?? null, total: defTotal, hit, stalemate, secondaryInfo,
+    loss, stack, modEffect, toolEffect, provokeDuelBtn, lines, applied: false, report: []
+  };
+  const card = await postCard({
+    template: "systems/vedmak/templates/chat/verbal-outcome.hbs", data, actor: defender,
+    flags: { verbal: data }, rolls, messageMode: messageMode ?? res?.choice.messageMode ?? defaultMessageMode()
+  });
+  await markDone(message, card);
+  return card;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Применение Решительности и сокеты ведущего                                */
+/* -------------------------------------------------------------------------- */
+
+/** Снять Решительность у актора (+ при 0 наложить стойкий штраф −5 в режиме Переработки). */
+async function applyResolve({ uuid, amount }) {
+  const actor = resolveActor(uuid);
+  if (!actor) return null;
+  const { value, max } = currentResolve(actor);
+  const next = Math.max(0, value - amount);
+  await actor.setFlag("vedmak", "duelResolve", next);
+  let penaltyAdded = 0;
+  if (next <= 0 && value > 0 && voEnabled() && voRecoveryMode() !== "off") {
+    const curPen = Math.max(0, Math.floor(Number(actor.getFlag("vedmak", "resolvePenalty")) || 0));
+    await actor.setFlag("vedmak", "resolvePenalty", curPen + 5);
+    penaltyAdded = 5;
+  }
+  return { name: actor.name, from: value, to: next, max, penaltyAdded };
+}
+
+registerGMHandler("applyResolve", async ({ uuid, amount, messageId }, userId) => {
+  const actor = resolveActor(uuid);
+  const n = Number(amount);
+  if (!actor || !Number.isFinite(n) || n <= 0) return null;
+  if (!userOwnsAny(userId, actor)) {
+    const card = game.messages.get(messageId);
+    const v = card?.flags.vedmak?.verbal;
+    const key = doneKey(uuid);
+    if (!v?.damage || n !== v.damage || card.author?.id !== userId || v.resolveApplied?.[key]
+      || !userOwnsAny(userId, resolveActor(v.actorUuid))) {
+      return console.warn(`vedmak | отклонена потеря Решительности от ${game.users.get(userId)?.name ?? userId}`);
+    }
+    await card.update({ [`flags.vedmak.verbal.resolveApplied.${key}`]: true });
+  }
+  return applyResolve({ uuid, amount: n });
+});
+
+const applyingOutcomes = new Set();
+
+/** Применить исход обмена: Решительность, Поддержка союзника, правило «1 на 1», стеки и приёмы (на ведущем). */
+registerGMHandler("verbalApply", async ({ messageId }, userId) => {
+  if (applyingOutcomes.has(messageId)) return;
+  const message = game.messages.get(messageId);
+  const v = message?.flags.vedmak?.verbal;
+  if (v?.kind !== "outcome" || v.applied || (!v.loss && !v.heal && !v.toolEffect)) return;
+
+  const attacker = resolveActor(v.attacker?.tokenUuid) ?? resolveActor(v.attacker?.actorUuid);
+  const defender = resolveActor(v.defender?.tokenUuid) ?? resolveActor(v.defender?.actorUuid);
+  const isGM = !!game.users.get(userId)?.isGM;
+  if (!isGM) {
+    const okOutcome = userOwnsAny(userId, attacker, defender);
+    if (!okOutcome) return console.warn(`vedmak | отклонён исход дуэли от ${game.users.get(userId)?.name ?? userId}`);
+  }
+
+  applyingOutcomes.add(messageId);
+  try {
+    const report = [];
+
+    // 1. Поддержка союзника (восстановление Решительности + бафф)
+    await applyAllySupportHeal(v, report);
+
+    // 2. Потеря Решительности (с правилом «Один на один» при множественном ответном уроне!)
+    if (v.loss) {
+      let amount = Number(v.loss.amount) || 0;
+      const loser = resolveActor(v.loss.tokenUuid) ?? resolveActor(v.loss.actorUuid);
+      if (loser && amount > 0) {
+        amount = await applyOneVsOneCap(v, attacker, loser, amount, report);
+        if (amount > 0) {
+          const r = await applyResolve({ uuid: v.loss.tokenUuid ?? v.loss.actorUuid, amount });
+          if (r) {
+            report.push(`${r.name}: Решительность ${r.from} → ${r.to} из ${r.max}.`);
+            if (r.to <= 0) report.push(`${r.name} проигрывает дуэль и делает то, чего хотел противник.`);
+            if (r.penaltyAdded) report.push(`Усталость духа: стойкий штраф −${r.penaltyAdded} к макс. Решительности.`);
+          }
+        }
+      }
+    }
+
+    // 3. Стеки урона (Соблазнить/Запугать/Довод/Флирт/Торг)
+    if (v.stack && SAFE_FLAG_PART.test(String(v.stack.pair ?? "")) && SAFE_FLAG_PART.test(String(v.stack.key ?? ""))) {
+      const holder = resolveActor(v.stack.holder);
+      if (holder && (holder === attacker || holder === defender)) {
+        const path = `duelStacks.${v.stack.pair}.${v.stack.key}`;
+        await holder.setFlag("vedmak", path, (holder.getFlag("vedmak", path) ?? 0) + 1);
+      }
+    }
+
+    // 4. Накопленные модификаторы Переработки и приёмы
+    await applyVerbalModEffect(v.modEffect, v.toolEffect, attacker, defender, report);
+
+    const data = { ...v, applied: true, report };
+    const content = await renderTemplate("systems/vedmak/templates/chat/verbal-outcome.hbs", data);
+    await message.update({ content, "flags.vedmak.verbal.applied": true, "flags.vedmak.verbal.report": report });
+  } finally {
+    applyingOutcomes.delete(messageId);
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/*  Кнопки чата                                                               */
+/* -------------------------------------------------------------------------- */
+
+registerChatAction("verbalDefend", async (message, button, event) => {
+  const row = button.closest(".target-row");
+  const target = { tokenUuid: row?.dataset.targetToken || null, actorUuid: row?.dataset.targetActor || null };
+  return verbalDefend(message, target, button.dataset.defense, { skipDialog: event.shiftKey });
+});
+
+registerChatAction("verbalApply", async message => {
+  const v = message.flags.vedmak?.verbal;
+  if (v?.kind !== "outcome" || (!v.loss && !v.heal && !v.toolEffect)) return null;
+  if (v.applied) return ui.notifications.info("Исход уже применён.");
+  return asGM("verbalApply", { messageId: message.id });
+});
+
+registerChatAction("verbalDamage", async message => {
+  const v = message.flags.vedmak?.verbal;
+  if (!v?.damage) return null;
+  const target = [...game.user.targets][0];
+  const info = target ? { tokenUuid: target.document.uuid, actorUuid: target.actor?.uuid } : fallbackDefender();
+  const uuid = info?.tokenUuid ?? info?.actorUuid;
+  const actor = resolveActor(uuid);
+  if (!actor) return ui.notifications.warn("Выберите цель или выделите токен того, кто проиграл обмен.");
+  const { value } = currentResolve(actor);
+  const next = Math.max(0, value - v.damage);
+  await asGM("applyResolve", { uuid, amount: v.damage, messageId: message.id });
+  ui.notifications.info(`${actor.name}: Решительность ${value} → ${next}${next <= 0 ? " — проигрывает дуэль" : ""}.`);
+  return null;
+});

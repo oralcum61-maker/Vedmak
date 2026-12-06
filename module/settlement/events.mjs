@@ -5,7 +5,7 @@
 import { SETTLEMENT_EVENTS, CHECK_BASES, EVENT_CHANCE, rollEvent, effectLabel } from "../config/settlement-events.mjs";
 import { APPROVAL_MAX } from "../config/settlement.mjs";
 import { rollFormulaSync, costLabel, WEALTH } from "./rules.mjs";
-import { postCard } from "../combat/common.mjs";
+import { postCard } from "../core/cards.mjs";
 import { playSound } from "../fx/sounds.mjs";
 import { refuse, once, diceRandom as rand } from "../util.mjs";
 

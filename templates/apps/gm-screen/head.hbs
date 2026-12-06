@@ -1,15 +1,38 @@
-{{!-- Экран ведущего (apps/gm-screen.mjs, PLAN 4.250): шапка и быстрый запуск окон --}}
+{{!-- Экран ведущего (apps/gm-screen.mjs, PLAN 4.250): шапка, основные действия и док «Кампания и хроники» --}}
 <header class="rs gs-head">
-  <span class="rs-sock sm"><i class="fa-solid fa-book-open-reader" aria-hidden="true"></i></span>
-  <div class="gs-head-t"><h2>Экран ведущего</h2><div class="rs-sub gs-sub"><span>героев {{heroes.length}}</span><i></i><span>Shift+G — открыть и закрыть</span></div></div>
-  <nav class="gs-launch">
-    <button type="button" class="rs-btn" data-action="openBrowser" data-tooltip="Единый каталог компендиумов">Каталог</button>
-    {{#if isGM}}<button type="button" class="rs-btn" data-action="openEncounter" data-tooltip="Конструктор столкновений">Столкновение</button>{{/if}}
-    {{#if towns}}<button type="button" class="rs-btn" data-action="launch" data-app="council" data-tooltip="Совет правителя">Совет</button>{{/if}}
-    <button type="button" class="rs-btn" data-action="launch" data-app="contracts" data-tooltip="Доска заказов и репутация фракций">Заказы</button>
-    <button type="button" class="rs-btn" data-action="launch" data-app="investigation">Расследование</button>
-    <button type="button" class="rs-btn" data-action="launch" data-app="tavern">Таверна</button>
-    <button type="button" class="rs-btn" data-action="launch" data-app="calendar">Календарь</button>
-    <button type="button" class="rs-x gs-check-btn" data-action="launch" data-app="check" aria-label="Проверить мир" data-tooltip="Проверить мир: связи королевства"><i class="fa-solid fa-stethoscope" aria-hidden="true"></i></button>
+  <div class="gs-head-top">
+    <span class="rs-sock sm"><i class="fa-solid fa-book-open-reader" aria-hidden="true"></i></span>
+    <div class="gs-head-t"><h2>Экран ведущего</h2><div class="rs-sub gs-sub"><span>героев {{heroes.length}}</span><i></i><span>Shift+G — открыть и закрыть</span></div></div>
+    <nav class="gs-launch" aria-label="Основные окна ведущего">
+      <button type="button" class="rs-btn" data-action="openBrowser" data-tooltip="Единый каталог компендиумов">Каталог</button>
+      {{#if isGM}}<button type="button" class="rs-btn" data-action="openEncounter" data-tooltip="Конструктор столкновений">Столкновение</button>{{/if}}
+      {{#if towns}}<button type="button" class="rs-btn" data-action="launch" data-app="council" data-tooltip="Совет правителя">Совет</button>{{/if}}
+      {{#if investigationEnabled}}<button type="button" class="rs-btn" data-action="launch" data-app="investigation" data-tooltip="Расследования: тайны, улики и Фокус">Расследование</button>{{/if}}
+      <button type="button" class="rs-btn" data-action="launch" data-app="calendar" data-tooltip="Календарь, фазы луны и погода Континента">Календарь</button>
+      <button type="button" class="rs-x gs-check-btn" data-action="launch" data-app="check" aria-label="Проверить мир" data-tooltip="Проверить мир: связи королевства"><i class="fa-solid fa-stethoscope" aria-hidden="true"></i></button>
+    </nav>
+  </div>
+  <nav class="gs-dock" aria-label="Кампания и хроники">
+    <span class="gs-dock-lbl"><i class="fa-solid fa-scroll" aria-hidden="true"></i> Кампания и хроники</span>
+    <div class="gs-dock-group gs-dock-world">
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="contracts" data-tooltip="Доска заказов и репутация фракций{{#if diplomatsEnabled}} (Книга дипломата активна){{/if}}"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i> {{#if diplomatsEnabled}}Доска и фракции{{else}}Заказы{{/if}}</button>
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="tavern" data-tooltip="Игры в таверне: кости, гвинт, ножи и попойки"><i class="fa-solid fa-mug-hot" aria-hidden="true"></i> Таверна</button>
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="inn" data-tooltip="Генератор корчмы и заведений «Покидая Дорогу»"><i class="fa-solid fa-sign-hanging" aria-hidden="true"></i> Корчма</button>
+    </div>
+    {{#if hasChroniclesDock}}
+    <span class="gs-dock-sep" aria-hidden="true"></span>
+    <div class="gs-dock-group gs-dock-modules">
+      {{#if wantedPill}}
+      <button type="button" class="rs-btn gs-dock-btn gs-heat-pill t-{{wantedPill.tone}}" data-action="launch" data-app="wanted" data-region="{{wantedPill.region}}" data-tooltip="{{wantedPill.tip}}"><i class="fa-solid fa-fire" aria-hidden="true"></i> Розыск · Ур. {{wantedPill.level}}</button>
+      {{else if wantedEnabled}}
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="wanted" data-tooltip="Дурная слава, розыск и чёрный рынок (уровень 0)"><i class="fa-solid fa-fire-flame-simple" aria-hidden="true"></i> Розыск</button>
+      {{/if}}
+      {{#if medicsEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="diseases" data-tooltip="Журнал медика: 21 болезнь и проклятие, диагностика и лечение"><i class="fa-solid fa-virus" aria-hidden="true"></i> Медик</button>{{/if}}
+      {{#if bankEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="bank" data-tooltip="Континентальный банк: счета, чеки, займы, инвестиции"><i class="fa-solid fa-landmark" aria-hidden="true"></i> Банк</button>{{/if}}
+      {{#if estatesEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="estates" data-tooltip="Владения и недвижимость отряда"><i class="fa-solid fa-chess-rook" aria-hidden="true"></i> Владения</button>{{/if}}
+      {{#if siegeEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="siege" data-tooltip="Массовые сражения и осады владений"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Осада</button>{{/if}}
+      {{#if huntersPath}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="hunting" data-tooltip="Путь охотника: выслеживание, охота, рыбалка и разделка"><i class="fa-solid fa-paw" aria-hidden="true"></i> Охота</button>{{/if}}
+    </div>
+    {{/if}}
   </nav>
 </header>

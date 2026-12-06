@@ -123,7 +123,8 @@ const playRound = async (playerMod, stop) => {
   return out;
 };
 const win = await playRound(50, true);
-ok(win.bets[0] === 5 && win.bets[1] === 2, `предел ставки — Азартные игры (99 → ${win.bets[0]}, 2 → ${win.bets[1]})`);
-ok(win.knife === 107 && win.fan1 === 95 && win.fan2 === 98, `закончил после двух ускорений — забрал ставки: ${win.knife} / ${win.fan1} / ${win.fan2}`);
+// В 4.13.2 предел ставки зрителя — база навыка «Азартные игры» (Инт 5 + Азартные игры 5 = 10)
+ok(win.bets[0] === 10 && win.bets[1] === 2, `предел ставки — база Азартных игр (99 → ${win.bets[0]}, 2 → ${win.bets[1]})`);
+ok(win.knife === 112 && win.fan1 === 90 && win.fan2 === 98, `закончил после двух ускорений — забрал ставки: ${win.knife} / ${win.fan1} / ${win.fan2}`);
 const lose = await playRound(-60, false);
-ok(lose.done && lose.knife === 93 && lose.fan1 === 105 && lose.fan2 === 102, `порезался — заплатил зрителям: ${lose.knife} / ${lose.fan1} / ${lose.fan2}`);
+ok(lose.done && lose.knife === 88 && lose.fan1 === 110 && lose.fan2 === 102, `порезался — заплатил зрителям: ${lose.knife} / ${lose.fan1} / ${lose.fan2}`);

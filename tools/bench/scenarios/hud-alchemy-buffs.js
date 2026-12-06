@@ -1,7 +1,7 @@
 // Худ 2.0: быстрый доступ к Алхимии (чип, попап с группами, клик списал заряд и закрыл попап)
 // и полоса активных баффов, эффектов, статусов и таймеров (зелье, «Страх», Ирден, Щит, поддержание).
-const { CombatHud } = await import("/systems/vedmak/module/apps/combat-hud.mjs");
-const Z = await import("/systems/vedmak/module/combat/zones.mjs");
+const CombatHud = game.vedmak.hud;
+const Z = game.vedmak.zones;
 const { zoneAuraFor } = await import("/systems/vedmak/module/config/magic.mjs");
 
 const pack = game.packs.get("vedmak.pregens");

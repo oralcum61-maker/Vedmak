@@ -5,14 +5,19 @@
 //  - Заказы на починку повреждённого оружия/брони и ковку/варку по чертежу с таймером календаря `vedmak`
 //    и безопасной выдачей через сокет ведущего.
 
-import { asGM, registerGMHandler } from "../combat/common.mjs";
-import { SHOP_PROFILES, SETTLEMENT_SIZES } from "../data/actor/loot.mjs";
+import { asGM, registerGMHandler } from "../core/sockets.mjs";
+import { SHOP_PROFILES, SETTLEMENT_SIZES, defaultLootImg } from "../data/actor/loot.mjs";
 import {
   STACKABLE, qtyOf, hasQty, effectiveMarkup, buybackUnitPrice, crownsLabel,
-  chooseHero, sellToShop, serialByStorage
+  chooseHero, sellToShop, serialByStorage, activeVisitHaggle, currentWorldDay, shopRefusalReason
 } from "./storage.mjs";
+import { rollD10 } from "../dice/check.mjs";
 import { giveItems } from "../crafting/craft.mjs";
 import { compareRu, esc, normName, postCard, refuse } from "../util.mjs";
+import { playSound } from "../fx/sounds.mjs";
+import { isContrabandItem } from "../config/campaign-chronicles.mjs";
+import { isCompendiumDocAllowed } from "../core/homebrews.mjs";
+import { voOpt, VO_HAGGLE_SETTLEMENTS, voHaggleSalePct } from "../config/verbal-overhaul.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 const HOUR_SEC = 3600;
@@ -88,6 +93,10 @@ function matchesProfile(profile, packKey, doc) {
     if (packKey === "recipes") return s.kind === "formula" || /маг|рун|глиф/.test(nm);
     return packKey === "alchemy" || packKey === "components";
   }
+  if (profile === "fence") {
+    if (isContrabandItem(doc)) return true;
+    return packKey === "alchemy" && (kind === "poison" || /фисштех|яд|хлороформ/.test(nm));
+  }
   return true;
 }
 
@@ -110,6 +119,7 @@ export async function stockShop(storage, { profile = null, size = null, replace 
     if (!pack) continue;
     const docs = await pack.getDocuments();
     for (const d of docs) {
+      if (!isCompendiumDocAllowed(d, { filterReplaced: true })) continue;
       const s = d.system ?? {};
       const cost = Number(s.cost) || 0;
       if (cost <= 0) continue;
@@ -162,6 +172,10 @@ export async function stockShop(storage, { profile = null, size = null, replace 
 /** Открыть окно «Продать из сумки» (удобно игрокам без перетаскивания). */
 export async function openSellDialog(storage, hero = null) {
   if (storage?.type !== "loot" || storage.system.kind !== "shop") return null;
+  if (!game.user.isGM) {
+    const refusal = shopRefusalReason(storage);
+    if (refusal) return ui.notifications.warn(refusal);
+  }
   hero ??= await chooseHero(storage);
   if (!hero) return null;
   const sellable = hero.items
@@ -175,7 +189,8 @@ export async function openSellDialog(storage, hero = null) {
   const opts = sellable.map(i => {
     const q = qtyOf(i);
     const price = crownsLabel(buybackUnitPrice(storage, i));
-    return `<option value="${esc(i.id)}">${esc(i.name)}${q > 1 ? ` (×${q})` : ""} — ~${price}/шт.</option>`;
+    const tag = isContrabandItem(i) ? " [Контрабанда]" : "";
+    return `<option value="${esc(i.id)}">${esc(i.name)}${tag}${q > 1 ? ` (×${q})` : ""} — ~${price}/шт.</option>`;
   }).join("");
   const itemId = await DialogV2.prompt({
     window: { title: `Продать в лавку «${storage.name}»`, icon: "fa-solid fa-coins" },
@@ -185,44 +200,95 @@ export async function openSellDialog(storage, hero = null) {
   });
   if (!itemId) return null;
   const item = hero.items.get(itemId);
-  return item ? sellToShop(storage, item) : null;
+  const res = item ? await sellToShop(storage, item) : null;
+  if (res) playSound("ui-coin");
+  return res;
 }
 
 /* --------------------- Заказы мастеру: починка и ковка по чертежу --------------------- */
 
-/** Оформить заказ на починку повреждённого оружия или брони. */
+/** Оформить заказ на починку одного или всех повреждённых предметов (оружия и брони). */
 export async function openRepairOrderDialog(storage, hero = null) {
   if (storage?.type !== "loot" || storage.system.kind !== "shop") return null;
   hero ??= await chooseHero(storage);
   if (!hero) return null;
   const damaged = hero.items
-    .filter(i => ["weapon", "armor"].includes(i.type) && !i.system?.equipped)
-    .map(i => ({ item: i, quote: repairQuote(storage, i) }))
-    .filter(x => x.quote);
+    .filter(i => ["weapon", "armor"].includes(i.type))
+    .map(i => ({ item: i, quote: repairQuote(storage, i), equipped: !!i.system?.equipped }))
+    .filter(x => x.quote)
+    .sort((a, b) => compareRu(a.item.name, b.item.name));
   if (!damaged.length) {
-    ui.notifications.info(`У «${hero.name}» нет снятого повреждённого оружия или брони (сначала снимите вещь).`);
+    ui.notifications.info(`У «${hero.name}» всё оружие и броня исправны — чинить нечего.`);
     return null;
   }
 
-  const opts = damaged.map(({ item, quote }) =>
-    `<option value="${esc(item.id)}">${esc(item.name)} (износ −${quote.lost}) — ${crownsLabel(quote.price)}, ~${quote.hours} ч.</option>`
-  ).join("");
-  const itemId = await DialogV2.prompt({
-    window: { title: `Заказать починку: ${storage.name}`, icon: "fa-solid fa-wrench" },
-    content: `<p>Вещь останется в мастерской до окончания починки по календарю Континента.</p>
-      <div class="form-group"><label>Предмет (${esc(hero.name)})</label><select name="itemId">${opts}</select></div>`,
-    ok: { label: "Сдать в починку", callback: (e, btn) => btn.form.elements.itemId.value },
+  const crowns = hero.system.money?.crowns ?? 0;
+  const rows = damaged.map(({ item, quote, equipped }) => `
+    <label class="vd-rep-row">
+      <input type="checkbox" name="itemUuid" value="${esc(item.uuid)}" data-price="${quote.price}" data-hours="${quote.hours}" checked>
+      <span class="vd-rep-name"><b>${esc(item.name)}</b>${equipped ? ` <em class="dim">(надето — снимется)</em>` : ""}
+        <small>износ −${quote.lost} · ~${quote.hours} ч.</small></span>
+      <span class="vd-rep-price">${crownsLabel(quote.price)}</span>
+    </label>`).join("");
+  const totalPrice0 = damaged.reduce((s, x) => s + x.quote.price, 0);
+  const totalHours0 = Math.max(...damaged.map(x => x.quote.hours));
+
+  const pickedUuids = await DialogV2.wait({
+    window: { title: `Починка в лавке: ${storage.name}`, icon: "fa-solid fa-wrench" },
+    classes: ["vedmak", "vedmak-dialog"],
+    position: { width: 480 },
+    content: `<div class="vedmak-roll-dialog vd-rep-dlg">
+      <p class="hint">Отмеченные вещи останутся в мастерской до окончания починки по календарю Континента.</p>
+      <div class="vd-rep-list">${rows}</div>
+      <div class="vd-rep-sum">
+        <span>Итого: <b data-rep-total>${crownsLabel(totalPrice0)}</b> · готовность ~<b data-rep-hours>${totalHours0}</b> ч.</span>
+        <span class="dim">у ${esc(hero.name)}: ${crownsLabel(crowns)}</span>
+      </div>
+    </div>`,
+    render: (ev, dialog) => {
+      const root = dialog.element;
+      const sync = () => {
+        const boxes = [...root.querySelectorAll('input[name="itemUuid"]:checked')];
+        const sum = boxes.reduce((s, el) => s + (Number(el.dataset.price) || 0), 0);
+        const hrs = boxes.length ? Math.max(...boxes.map(el => Number(el.dataset.hours) || 0)) : 0;
+        const tEl = root.querySelector("[data-rep-total]");
+        const hEl = root.querySelector("[data-rep-hours]");
+        if (tEl) { tEl.textContent = crownsLabel(sum); tEl.classList.toggle("bad", sum > crowns); }
+        if (hEl) hEl.textContent = String(hrs);
+      };
+      root.addEventListener("change", sync);
+      sync();
+    },
+    buttons: [
+      { action: "ok", label: damaged.length > 1 ? "Починить выбранное" : "Сдать в починку", default: true,
+        callback: (e, btn) => [...btn.form.querySelectorAll('input[name="itemUuid"]:checked')].map(el => el.value) },
+      { action: "cancel", label: "Отмена" }
+    ],
     rejectClose: false
   });
-  if (!itemId) return null;
-  const hit = damaged.find(x => x.item.id === itemId);
-  if (!hit) return null;
-  if ((hero.system.money?.crowns ?? 0) < hit.quote.price) {
-    return ui.notifications.warn(`Нужно ${crownsLabel(hit.quote.price)}, а у «${hero.name}» не хватает крон.`);
+  if (!Array.isArray(pickedUuids) || !pickedUuids.length) return null;
+  const chosen = damaged.filter(x => pickedUuids.includes(x.item.uuid));
+  const totalCost = chosen.reduce((s, x) => s + x.quote.price, 0);
+  if (crowns < totalCost) {
+    return ui.notifications.warn(`Нужно ${crownsLabel(totalCost)}, а у «${hero.name}» только ${crownsLabel(crowns)}.`);
   }
-  const req = { storageUuid: storage.uuid, kind: "repair", heroUuid: hero.uuid, itemUuid: hit.item.uuid };
+  return placeBatchRepairOrder(storage, hero, chosen.map(x => x.item.uuid));
+}
+
+/** Сдать в починку сразу несколько (или все, если itemUuids не передан) повреждённых предметов. */
+export async function placeBatchRepairOrder(storage, hero, itemUuids = null) {
+  if (storage?.type !== "loot" || storage.system.kind !== "shop" || !hero) return null;
+  const uuids = Array.isArray(itemUuids)
+    ? itemUuids
+    : hero.items.filter(i => ["weapon", "armor"].includes(i.type) && repairQuote(storage, i)).map(i => i.uuid);
+  if (!uuids.length) return null;
+  const req = uuids.length === 1
+    ? { storageUuid: storage.uuid, kind: "repair", heroUuid: hero.uuid, itemUuid: uuids[0] }
+    : { storageUuid: storage.uuid, kind: "repairBatch", heroUuid: hero.uuid, itemUuids: uuids };
   if (storage.isOwner) return orderCreateQueued(req, game.user.id);
-  return asGM("shopOrderCreate", req);
+  const res = await asGM("shopOrderCreate", req);
+  if (res || (!game.user.isGM && game.users.activeGM)) playSound("craft-forge");
+  return res;
 }
 
 /** Оформить заказ мастеру на изготовление по чертежу или формуле. */
@@ -232,15 +298,21 @@ export async function openCraftOrderDialog(storage, hero = null) {
   if (!hero) return null;
 
   const heroRecipes = hero.items.filter(i => i.type === "recipe")
-    .map(r => ({ uuid: r.uuid, label: `[Свой] ${r.name} · доплата ~${crownsLabel(craftFee(storage, r))}` }));
+    .map(r => {
+      const fee = craftFee(storage, r);
+      return { uuid: r.uuid, fee, label: `[Свой] ${r.name} · доплата ~${crownsLabel(fee)}` };
+    });
   const pack = game.packs.get("vedmak.recipes");
   const packDocs = pack ? await pack.getDocuments() : [];
   const prof = storage.system.shopProfile || "";
   const packRecipes = packDocs
-    .filter(r => !prof || matchesProfile(prof, "recipes", r))
+    .filter(r => isCompendiumDocAllowed(r, { filterReplaced: true }) && (!prof || matchesProfile(prof, "recipes", r)))
     .sort((a, b) => compareRu(a.name, b.name))
     .slice(0, 120)
-    .map(r => ({ uuid: r.uuid, label: `${r.name} — ~${crownsLabel(craftFee(storage, r))}, ${parseCraftHours(r.system.time)} ч.` }));
+    .map(r => {
+      const fee = craftFee(storage, r);
+      return { uuid: r.uuid, fee, label: `${r.name} — ~${crownsLabel(fee)}, ${parseCraftHours(r.system.time)} ч.` };
+    });
   const all = [...heroRecipes, ...packRecipes];
   if (!all.length) return ui.notifications.info("Нет подходящих чертежей для заказа у этого мастера.");
 
@@ -254,9 +326,16 @@ export async function openCraftOrderDialog(storage, hero = null) {
     rejectClose: false
   });
   if (!picked) return null;
+  const chosenEntry = all.find(r => r.uuid === picked);
+  const crowns = hero.system.money?.crowns ?? 0;
+  if (chosenEntry && crowns < chosenEntry.fee) {
+    return ui.notifications.warn(`Нужно ${crownsLabel(chosenEntry.fee)}, а у «${hero.name}» только ${crownsLabel(crowns)}.`);
+  }
   const req = { storageUuid: storage.uuid, kind: "craft", heroUuid: hero.uuid, recipeUuid: picked };
   if (storage.isOwner) return orderCreateQueued(req, game.user.id);
-  return asGM("shopOrderCreate", req);
+  const res = await asGM("shopOrderCreate", req);
+  if (res || (!game.user.isGM && game.users.activeGM)) playSound("ui-coin");
+  return res;
 }
 
 /** Оформить заказ мастеру программно (для макросов и автотестов; для игрока уходит на сокет ведущего). */
@@ -275,7 +354,7 @@ function craftFee(storage, recipe) {
   return Math.max(10, Math.ceil(base * effectiveMarkup(storage) / 100));
 }
 
-async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", recipeUuid = "" }, userId) {
+async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", itemUuids = [], recipeUuid = "" }, userId) {
   const user = game.users.get(userId);
   const storage = await fromUuid(storageUuid);
   const hero = await fromUuid(heroUuid);
@@ -286,24 +365,13 @@ async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", 
   const orders = foundry.utils.deepClone(storage.system.orders ?? []);
   const crowns = hero.system.money?.crowns ?? 0;
 
-  if (kind === "repair") {
-    const item = await fromUuid(itemUuid);
-    if (!item || item.parent !== hero || item.system?.equipped) return null;
-    const quote = repairQuote(storage, item);
-    if (!quote || crowns < quote.price) return null;
-
+  // Сохраняем исходное (непочиненное) состояние предмета — починка применяется только при выдаче (claim),
+  // чтобы отмена заказа возвращала предмет в исходном износе.
+  const buildRepairOrder = (item, quote) => {
     const itemData = item.toObject();
     delete itemData._id;
-    // Чиним копию заранее — при выдаче герой получит исправный предмет
-    if (itemData.type === "weapon" && itemData.system?.reliability) {
-      itemData.system.reliability.value = itemData.system.reliability.max;
-    } else if (itemData.type === "armor" && itemData.system?.sp) {
-      for (const loc of Object.values(itemData.system.sp)) {
-        if (loc && (loc.max ?? 0) > 0) loc.value = loc.max;
-      }
-    }
-
-    const order = {
+    if ("equipped" in (itemData.system ?? {})) itemData.system.equipped = false;
+    return {
       id: foundry.utils.randomID(),
       kind: "repair",
       heroUuid: hero.uuid,
@@ -319,6 +387,15 @@ async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", 
       note: `Починка (износ −${quote.lost})`,
       status: "pending"
     };
+  };
+
+  if (kind === "repair") {
+    const item = await fromUuid(itemUuid);
+    if (!item || item.parent !== hero) return null;
+    const quote = repairQuote(storage, item);
+    if (!quote || crowns < quote.price) return null;
+
+    const order = buildRepairOrder(item, quote);
     orders.push(order);
     await item.delete();
     await hero.update({ "system.money.crowns": crowns - quote.price });
@@ -326,10 +403,39 @@ async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", 
       "system.money.crowns": (storage.system.money.crowns ?? 0) + quote.price,
       "system.orders": orders
     });
+    playSound("craft-forge");
     await postCard(hero, "Заказ на починку",
       `<p>${esc(hero.name)} сдал <b>${esc(item.name)}</b> в «${esc(storage.name)}» за ${crownsLabel(quote.price)}. Готовность через ${quote.hours} ч.</p>`,
       { icon: "fa-solid fa-wrench" });
     return order;
+  }
+
+  if (kind === "repairBatch") {
+    const entries = [];
+    for (const u of itemUuids ?? []) {
+      const item = await fromUuid(u);
+      if (!item || item.parent !== hero) continue;
+      const quote = repairQuote(storage, item);
+      if (quote) entries.push({ item, quote });
+    }
+    if (!entries.length) return null;
+    const totalPrice = entries.reduce((s, e) => s + e.quote.price, 0);
+    if (crowns < totalPrice) return null;
+    const created = entries.map(({ item, quote }) => buildRepairOrder(item, quote));
+    orders.push(...created);
+    await hero.deleteEmbeddedDocuments("Item", entries.map(e => e.item.id));
+    await hero.update({ "system.money.crowns": crowns - totalPrice });
+    await storage.update({
+      "system.money.crowns": (storage.system.money.crowns ?? 0) + totalPrice,
+      "system.orders": orders
+    });
+    playSound("craft-forge");
+    const maxHours = Math.max(...entries.map(e => e.quote.hours));
+    const names = entries.map(e => esc(e.item.name)).join(", ");
+    await postCard(hero, "Массовая починка",
+      `<p>${esc(hero.name)} сдал в «${esc(storage.name)}» <b>${entries.length}</b> предм. (${names}) за ${crownsLabel(totalPrice)}. Полная готовность через ~${maxHours} ч.</p>`,
+      { icon: "fa-solid fa-wrench" });
+    return created;
   }
 
   if (kind === "craft") {
@@ -361,6 +467,7 @@ async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", 
       "system.money.crowns": (storage.system.money.crowns ?? 0) + price,
       "system.orders": orders
     });
+    playSound("ui-coin");
     await postCard(hero, "Заказ мастеру",
       `<p>${esc(hero.name)} заказал <b>${esc(resultName)}</b> в «${esc(storage.name)}» за ${crownsLabel(price)}. Готовность через ${hours} ч.</p>`,
       { icon: "fa-solid fa-hammer" });
@@ -370,14 +477,15 @@ async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", 
 }
 
 /** Найти готовый предмет в компендиумах по названию результата чертежа. */
-async function resolveCraftedItemData(recipe) {
+async function resolveCraftedItemData(recipe, { fallbackName = "", fallbackImg = "" } = {}) {
   const res = recipe?.system?.result ?? {};
-  const targetName = res.name || recipe?.name?.replace(/^(?:Чертёж|Формула):\s*/i, "") || "Изделие";
+  const targetName = res.name || recipe?.name?.replace(/^(?:Чертёж|Формула):\s*/i, "") || fallbackName || "Изделие";
   const packs = ["weapons", "armor", "gear", "alchemy", "enhancements", "components"];
   for (const k of packs) {
     const p = game.packs.get(`vedmak.${k}`);
     if (!p) continue;
-    const hit = (await p.getIndex()).find(e => normName(e.name) === normName(targetName));
+    const index = await p.getIndex({ fields: ["type", "flags.vedmak"] });
+    const hit = index.find(e => normName(e.name) === normName(targetName) && isCompendiumDocAllowed(e, { filterReplaced: true }));
     if (hit) {
       const doc = await p.getDocument(hit._id);
       if (doc) return { data: doc.toObject(), quantity: Math.max(1, Number(res.quantity) || 1) };
@@ -387,7 +495,7 @@ async function resolveCraftedItemData(recipe) {
     data: {
       name: targetName,
       type: ["weapon", "armor", "gear", "alchemical", "component", "enhancement"].includes(res.type) ? res.type : "gear",
-      img: recipe?.img || "icons/tools/smithing/anvil.webp",
+      img: recipe?.img || fallbackImg || "icons/tools/smithing/anvil.webp",
       system: { quantity: Math.max(1, Number(res.quantity) || 1), cost: recipe?.system?.cost ?? 0, description: recipe?.system?.description ?? "" }
     },
     quantity: Math.max(1, Number(res.quantity) || 1)
@@ -406,7 +514,9 @@ export async function claimShopOrder(storage, orderId) {
   }
   const req = { storageUuid: storage.uuid, orderId };
   if (storage.isOwner) return orderClaimQueued(req, game.user.id);
-  return asGM("shopOrderClaim", req);
+  const res = await asGM("shopOrderClaim", req);
+  if (res || (!game.user.isGM && game.users.activeGM)) playSound(order.kind === "repair" ? "craft-forge" : "ui-success");
+  return res;
 }
 
 async function performOrderClaim({ storageUuid, orderId }, userId) {
@@ -425,15 +535,23 @@ async function performOrderClaim({ storageUuid, orderId }, userId) {
   if (order.kind === "repair" && order.itemData?.name) {
     const data = foundry.utils.deepClone(order.itemData);
     delete data._id;
+    if (data.type === "weapon" && data.system?.reliability) {
+      data.system.reliability.value = data.system.reliability.max;
+    } else if (data.type === "armor" && data.system?.sp) {
+      for (const loc of Object.values(data.system.sp)) {
+        if (loc && (loc.max ?? 0) > 0) loc.value = loc.max;
+      }
+    }
     await hero.createEmbeddedDocuments("Item", [data]);
   } else {
     const recipe = order.recipeUuid ? await fromUuid(order.recipeUuid).catch(() => null) : null;
-    const itemEntry = await resolveCraftedItemData(recipe);
+    const itemEntry = await resolveCraftedItemData(recipe, { fallbackName: order.itemName, fallbackImg: order.itemImg });
     await giveItems(hero, [itemEntry]);
   }
 
   orders.splice(idx, 1);
   await storage.update({ "system.orders": orders });
+  playSound(order.kind === "repair" ? "craft-forge" : "ui-success");
   await postCard(hero, "Заказ выдан",
     `<p>${esc(hero.name)} забрал готовый заказ <b>${esc(order.itemName)}</b> из «${esc(storage.name)}».</p>`,
     { icon: "fa-solid fa-check" });
@@ -468,6 +586,224 @@ const orderCreateQueued = serialByStorage(performOrderCreate);
 const orderClaimQueued = serialByStorage(performOrderClaim);
 registerGMHandler("shopOrderCreate", orderCreateQueued);
 registerGMHandler("shopOrderClaim", orderClaimQueued);
+
+/* --------------------- Торг на визит и открытие лавки с карты --------------------- */
+
+registerGMHandler("shopVisitHaggle", async ({ storageUuid, heroUuid, markupDelta, buybackDelta, heroName, note }, userId) => {
+  const user = game.users.get(userId);
+  const storage = await fromUuid(storageUuid);
+  const hero = heroUuid ? await fromUuid(heroUuid) : null;
+  if (!user || storage?.type !== "loot" || storage.system.kind !== "shop") return null;
+  if (!user.isGM && (!storage.testUserPermission(user, "OBSERVER") || !hero?.testUserPermission(user, "OWNER"))) return null;
+  const safeM = Math.max(-20, Math.min(15, Math.round(Number(markupDelta) || 0)));
+  const safeB = Math.max(-10, Math.min(15, Math.round(Number(buybackDelta) || 0)));
+  const payload = { day: currentWorldDay(), markupDelta: safeM, buybackDelta: safeB, heroName: String(heroName ?? ""), note: String(note ?? "") };
+  await storage.setFlag("vedmak", "visitHaggle", payload);
+  return payload;
+});
+
+/**
+ * Поторговаться с лавочником на весь визит (до конца текущего дня по календарю Континента):
+ * встречная проверка «Торговли» против `merchantSkill + 1d10` сдвигает наценку (−20%..+15%) и выкуп (+15%..−10%).
+ */
+export async function haggleShopVisit(storage, { hero = null, skipDialog = false } = {}) {
+  if (storage?.type !== "loot" || storage.system.kind !== "shop") return null;
+  const existing = activeVisitHaggle(storage);
+  if (existing && !skipDialog) {
+    if (!game.user.isGM) {
+      ui.notifications.info(`Сегодня с лавочником уже торговались (${existing.note}).`);
+      return existing;
+    }
+    const again = await DialogV2.confirm({
+      window: { title: `Торг: ${storage.name}` },
+      content: `<p>Сегодня уже торговались (${esc(existing.heroName)}: ${esc(existing.note)}). Провести торг заново?</p>`
+    });
+    if (!again) return existing;
+  }
+  hero ??= await chooseHero(storage);
+  if (!hero) return null;
+  if (!hero.isOwner) return ui.notifications.warn(`Торговаться за «${hero.name}» может его владелец или ведущий.`);
+
+  const merchBase = Number(storage.system.merchantSkill ?? 12);
+  const d = await rollD10();
+  const merchTotal = d.fumble ? Math.max(0, merchBase - d.fumbleValue) : merchBase + d.rollValue;
+  const res = await hero.rollSkill("business", {
+    dc: merchTotal,
+    skipDialog,
+    subtitle: `Торг в лавке «${storage.name}» (лавочник: ${merchTotal})`
+  });
+  if (!res) return null;
+
+  const margin = res.total - merchTotal;
+  let markupDelta = 0, buybackDelta = 0, note = "лавочник не уступил в цене";
+  if (margin >= 6)      { markupDelta = -20; buybackDelta = 15; note = `успех (+${margin}): цены −20%, выкуп +15%`; }
+  else if (margin >= 3) { markupDelta = -15; buybackDelta = 10; note = `успех (+${margin}): цены −15%, выкуп +10%`; }
+  else if (margin >= 1) { markupDelta = -10; buybackDelta = 5;  note = `успех (+${margin}): цены −10%, выкуп +5%`; }
+  else if (margin <= -5){ markupDelta = 15;  buybackDelta = -10; note = `провал (${margin}): цены +15%, выкуп −10%`; }
+
+  const payload = { day: currentWorldDay(), markupDelta, buybackDelta, heroName: hero.name, note };
+  if (storage.isOwner) await storage.setFlag("vedmak", "visitHaggle", payload);
+  else await asGM("shopVisitHaggle", { storageUuid: storage.uuid, heroUuid: hero.uuid, ...payload });
+  ui.notifications.info(`${storage.name}: ${note}.`);
+  return payload;
+}
+
+/**
+ * Расширенный торг (Verbal Combat Overhaul, voExpandedHaggling):
+ * Шаг 1 — поиск сделки (Торговля против СЛ поселения 12–22) → плавная шкала 50%..200%;
+ * Шаг 2 — словесная дуэль с торговцем (открывается атака «Торговаться»).
+ */
+export async function openExpandedHaggleDialog(storage, { hero = null, settlement = null, skipDialog = false } = {}) {
+  if (!voOpt("voExpandedHaggling")) return refuse("Расширенный торг выключен в настройках мира.");
+  if (storage?.type !== "loot" || storage.system.kind !== "shop") return null;
+  hero ??= await chooseHero(storage);
+  if (!hero) return null;
+  if (!hero.isOwner) return refuse(`Торговаться за «${hero.name}» может владелец или ведущий.`);
+
+  const defaultKey = { village: "village", town: "smallTown", city: "majorCity" }[storage.system.settlementSize] ?? "smallTown";
+  let pickedKey = settlement ?? defaultKey;
+  if (!skipDialog) {
+    const opts = Object.entries(VO_HAGGLE_SETTLEMENTS).map(([k, v]) =>
+      `<option value="${k}" ${k === pickedKey ? "selected" : ""}>${esc(v.label)} · СЛ ${v.dc} (повтор: ${esc(v.retryText)})</option>`).join("");
+    pickedKey = await DialogV2.prompt({
+      window: { title: `Расширенный торг: ${storage.name}`, icon: "fa-solid fa-scale-balanced" },
+      classes: ["vedmak", "vedmak-dialog"],
+      content: `<div class="vedmak-roll-dialog">
+        <p class="hint">Шаг 1: поиск выгодной сделки (Торговля против СЛ поселения) задаёт потолок цены продажи (50% + 10% × запас успеха, макс. 200%). Шаг 2: словесная дуэль с торговцем («Торговаться»).</p>
+        <div class="form-group"><label>Размер поселения</label><select name="settlement">${opts}</select></div>
+      </div>`,
+      ok: { label: "Искать сделку", callback: (_e, btn) => btn.form.elements.settlement.value },
+      rejectClose: false
+    });
+    if (!pickedKey) return null;
+  }
+  const sCfg = VO_HAGGLE_SETTLEMENTS[pickedKey] ?? VO_HAGGLE_SETTLEMENTS.smallTown;
+  const res = await hero.rollSkill("business", {
+    dc: sCfg.dc, skipDialog,
+    subtitle: `Расширенный торг · ${sCfg.label} (СЛ ${sCfg.dc})`
+  });
+  if (!res) return null;
+  const margin = res.total - sCfg.dc;
+  const found = margin > 0;
+  const salePct = found ? voHaggleSalePct(margin) : 50;
+  const body = found
+    ? `<p><b>Сделка найдена!</b> Запас успеха +${margin} → целевая цена продажи: <b>${salePct}%</b> от рыночной стоимости (шкала 50%..200%).</p>
+       <p><b>Шаг 2 — Словесная дуэль:</b> используйте действие «Торговаться» (½d6 + Инт, накоп. +3 урона). Победа фиксирует цену <b>${salePct}%</b>; поражение без враждебных атак оставляет выбор продать за 50% или ждать ${esc(sCfg.retryText)}.</p>`
+    : `<p>Выгодного покупателя найти не удалось (${res.total} против СЛ ${sCfg.dc}). Повторная попытка в «${esc(sCfg.label)}» — через <b>${esc(sCfg.retryText)}</b>.</p>`;
+  await postCard(hero, `Расширенный торг: ${storage.name}`, body, { icon: "fa-solid fa-scale-balanced" });
+  return { found, margin, salePct, dc: sCfg.dc, retryText: sCfg.retryText };
+}
+
+/** Сбросить итог сегодняшнего торга в лавке (только ведущий). */
+export async function resetShopHaggle(storage) {
+  if (!game.user.isGM || storage?.type !== "loot") return false;
+  await storage.unsetFlag("vedmak", "visitHaggle");
+  ui.notifications.info(`Итог торга в «${storage.name}» сброшен.`);
+  return true;
+}
+
+/** Маппинг типа поселения с карты vedmak-map (числовой tier 1..4 или строка) на размер лавки SETTLEMENT_SIZES. */
+function mapTierToSize(tier) {
+  if (tier !== null && tier !== undefined && String(tier).trim() !== "") {
+    const num = Number(tier);
+    if (Number.isFinite(num)) {
+      if (num <= 2) return "city";
+      if (num === 3) return "town";
+      return "village";
+    }
+  }
+  const t = String(tier ?? "").toLowerCase();
+  if (["capital", "city", "metropolis"].includes(t)) return "city";
+  if (["village", "hamlet", "camp", "ruins", "outpost"].includes(t)) return "village";
+  return "town";
+}
+
+const REALM_FACTION_FALLBACK = {
+  dol_blathanna: "scoiatael",
+  brokilon: "scoiatael"
+};
+
+/** Сопоставить канонический realmId карты Континента с существующей фракцией мира. */
+function resolveRealmFactionId(realmId) {
+  const raw = String(realmId ?? "").trim();
+  if (!raw) return "";
+  const list = game.vedmak?.contracts?.factions?.() ?? [];
+  const compact = s => normName(s).replace(/[\s_-]+/g, "");
+  const rCompact = compact(raw);
+  const direct = list.find(f => f.id === raw || compact(f.id) === rCompact);
+  if (direct) return direct.id;
+  const fb = REALM_FACTION_FALLBACK[raw] ?? REALM_FACTION_FALLBACK[raw.toLowerCase()];
+  if (fb && list.some(f => f.id === fb)) return fb;
+  return "";
+}
+
+/**
+ * Открыть существующую или (для ведущего) создать и наполнить умную лавку для поселения с карты Континента.
+ * @param {{name: string, tier?: string|number, realmId?: string, profile?: string, factionId?: string, render?: boolean}} opts
+ */
+export async function openForPlace({ name, tier = "town", realmId = "", profile = "", factionId = "", render = true } = {}) {
+  const cleanName = String(name ?? "").trim();
+  if (!cleanName) return null;
+  const key = normName(cleanName);
+  const exactSuffix = `: ${key}`;
+  const existing = game.actors.find(a => {
+    if (a.type !== "loot" || a.system.kind !== "shop") return false;
+    if (!game.user.isGM && !a.testUserPermission(game.user, "OBSERVER")) return false;
+    const nm = normName(a.name);
+    return a.flags?.vedmak?.mapPlace === key || nm === key || nm.endsWith(exactSuffix);
+  });
+  if (existing) {
+    if (render) existing.sheet.render({ force: true });
+    return existing;
+  }
+  if (!game.user.isGM) {
+    ui.notifications.info(`В «${cleanName}» пока нет открытой лавки — попросите ведущего создать её.`);
+    return null;
+  }
+
+  let pickedProfile = profile;
+  const size = mapTierToSize(tier);
+  if (!pickedProfile) {
+    const opts = Object.entries(SHOP_PROFILES).map(([k, p]) => `<option value="${esc(k)}">${esc(p.label)}</option>`).join("");
+    const sizeLabel = SETTLEMENT_SIZES[size]?.label ?? size;
+    pickedProfile = await DialogV2.prompt({
+      window: { title: `Открыть лавку: ${cleanName}`, icon: "fa-solid fa-store" },
+      classes: ["vedmak", "vedmak-dialog"],
+      content: `<div class="vedmak-roll-dialog">
+        <p class="hint">Создастся умная лавка для «<b>${esc(cleanName)}</b>» (${esc(sizeLabel)}) с автонаполнением ассортимента.</p>
+        <div class="form-group"><label>Профиль торговца</label><select name="profile">${opts}</select></div>
+      </div>`,
+      ok: { label: "Открыть и наполнить", callback: (e, btn) => btn.form.elements.profile.value },
+      rejectClose: false
+    });
+    if (!pickedProfile) return null;
+  }
+
+  let folder = game.folders.find(f => f.type === "Actor" && f.name === "Лавки Континента");
+  if (!folder) {
+    folder = await Folder.create({ name: "Лавки Континента", type: "Actor", color: "#5b431c" });
+  }
+  const profLabel = SHOP_PROFILES[pickedProfile]?.label ?? "Лавка";
+  const shopName = `${profLabel}: ${cleanName}`;
+  const resolvedFactionId = factionId || resolveRealmFactionId(realmId);
+  const actor = await Actor.create({
+    name: shopName,
+    type: "loot",
+    img: defaultLootImg("shop", pickedProfile),
+    folder: folder?.id ?? null,
+    ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER },
+    system: {
+      kind: "shop",
+      shopProfile: pickedProfile,
+      settlementSize: size,
+      factionId: resolvedFactionId
+    },
+    flags: { vedmak: { mapPlace: key, mapPlaceName: cleanName, mapRealmId: realmId || "" } }
+  });
+  await stockShop(actor, { profile: pickedProfile, size, replace: true });
+  if (render) actor.sheet.render({ force: true });
+  return actor;
+}
 
 let shopHooksRegistered = false;
 export function registerShopHooks() {

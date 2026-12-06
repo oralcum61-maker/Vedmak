@@ -77,12 +77,37 @@
     </details>
     {{/unless}}
 
+    {{#if ctOpts.length}}
+    <div class="dlg-group ct-dlg-opts">
+      <span class="dlg-label">БОЕВЫЕ ПРИЁМЫ И ПРАВИЛА</span>
+      <div class="opt-row">
+        {{#each ctOpts}}
+        <label class="chip">
+          <input type="checkbox" name="{{name}}" data-mod="{{mod}}" {{checked checked}}>
+          <span>{{label}} <b>{{note}}</b></span>
+        </label>
+        {{/each}}
+      </div>
+    </div>
+    {{/if}}
+
     {{#if staCost}}
     <label class="plate cost">
-      <input type="checkbox" name="extraAction" data-mod="-3">
+      <input type="checkbox" name="extraAction" data-mod="{{extraActionMod}}">
       <span class="plate-text">Дополнительное действие атаки</span>
-      <b class="plate-value">3 Вын, −3</b>
+      <b class="plate-value">{{extraActionCost}} Вын, {{extraActionMod}}</b>
     </label>
+    {{/if}}
+
+    {{#if adrenalineMax}}
+    <div class="adren-plate">
+      <span class="plate-text"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> <b>Адреналин</b> <small data-attack-adren-note>есть {{adrenalineMax}}, −10 Вын/кость</small></span>
+      <div class="stepper">
+        <button type="button" class="step" data-step="-1" data-field="adrenaline" aria-label="Меньше"><i class="fa-solid fa-minus"></i></button>
+        <input type="number" name="adrenaline" value="0" min="0" max="{{adrenalineMax}}" step="1" aria-label="Кости адреналина">
+        <button type="button" class="step" data-step="1" data-field="adrenaline" aria-label="Больше"><i class="fa-solid fa-plus"></i></button>
+      </div>
+    </div>
     {{/if}}
 
     {{#if drain}}
@@ -90,7 +115,7 @@
       <input type="checkbox" name="drain">
       <span class="plate-text">Высасывание крови{{#unless drain.trueForm}} <span class="dim">(d10, срыв на 1)</span>{{/unless}}</span>
       <select name="drainMode" aria-label="Что получает вампир"><option value="blood">+ОК</option><option value="hp">+ПЗ</option></select>
-      <b class="plate-value">+2d6</b>
+      <b class="plate-value">+1d6</b>
     </label>
     {{/if}}
 

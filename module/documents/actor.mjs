@@ -5,6 +5,7 @@ import { STATS } from "../config/stats.mjs";
 import { performCheck } from "../dice/check.mjs";
 import { rollDialog } from "../dice/roll-dialog.mjs";
 import { statusRollMods } from "../combat/statuses.mjs";
+import { buildSkillParts } from "../core/skill-parts.mjs";
 import { attack } from "../combat/attack.mjs";
 import { rollStunSave, deathSaveDialog } from "../combat/saves.mjs";
 import { castSpell } from "../magic/cast.mjs";
@@ -28,15 +29,7 @@ export class VedmakActor extends Actor {
     const def = SKILLS[key];
     const skill = this.system.skills?.[key];
     if (!def || !skill) return null;
-    const stat = this.system.stats[def.stat];
-    const parts = [
-      { label: STATS[def.stat].label, value: stat.effective, always: true },
-      { label: def.label, value: skill.total, always: true }
-    ];
-    const sum = stat.effective + skill.total + skill.penalty;
-    if (skill.penalty) parts.push({ label: "Ранения и СД", value: skill.penalty });
-    if (skill.base !== Math.max(0, sum)) parts.push({ label: "Ранения (множитель)", value: skill.base - sum });
-    parts.push(...statusRollMods(this, "skill", { skill: key }), ...(opts.extraParts ?? []));
+    const parts = buildSkillParts(this, key, { extra: opts.extraParts ?? [] });
     const optional = [...this.socialParts(key)];
     const wc = this.system.derived?.wheelchair;
     if (wc && key === "athletics") {
@@ -208,10 +201,10 @@ export class VedmakActor extends Actor {
     return deathSaveDialog(this);
   }
 
-  async #check({ title, subtitle, parts, dc = null, mod = 0, skipDialog = false, flags, optional = [], stubborn = null, toChat = true }) {
+  async #check({ title, subtitle, parts, dc = null, mod = 0, skipDialog = false, flags, optional = [], stubborn = null, toChat = true, intro = "", editDc = false, buttons = [] }) {
     let luck = 0, messageMode;
     if (!skipDialog) {
-      const choice = await rollDialog({ title, parts, luckMax: this.luckAvailable, dc, optional });
+      const choice = await rollDialog({ title, parts, luckMax: this.luckAvailable, dc, optional, intro, editDc });
       if (!choice) return null;
       ({ dc, luck, messageMode } = choice);
       mod += choice.mod;
@@ -220,7 +213,7 @@ export class VedmakActor extends Actor {
       parts.push(...optional.filter(o => o.checked));
     }
     if (mod) parts.push({ label: "Модификатор", value: mod });
-    return performCheck({ actor: this, title, subtitle, parts, dc, luck, messageMode, flags, stubborn, toChat });
+    return performCheck({ actor: this, title, subtitle, parts, dc, luck, messageMode, flags, stubborn, toChat, buttons });
   }
 
   /** Пометка о состоянии, влияющем на параметры. */

@@ -10,11 +10,13 @@ import { magicStartOfTurn } from "../magic/effects.mjs";
 import { trueFormStartOfTurn } from "../character/true-form.mjs";
 import { bearFormStartOfTurn } from "../character/bear-form.mjs";
 import { expireAlchemy } from "../crafting/alchemy.mjs";
+import { succubusTurnTick } from "../crafting/alchemy-triggers.mjs";
 import { expireZonesForTurn } from "./zones.mjs";
 import { repeatZonesForTurn } from "../magic/cast.mjs";
 import { dimeritiumTurn } from "../magic/dimeritium.mjs";
 import { regenStartOfTurn } from "./monster-traits.mjs";
 import { critRegenStartOfTurn, isImmortalPC, immortalFloor } from "./immortality.mjs";
+import { combatTechniquesStartOfTurn } from "./combat-techniques.mjs";
 
 export class VedmakCombat extends Combat {
 
@@ -126,8 +128,11 @@ function effectMult(actor, key, { armorResist = false } = {}) {
   return mult;
 }
 
-/** Есть ли у надетой брони сопротивление (кровотечению, отравлению). Разбитая броня (ПБ 0 везде) не защищает. */
+/** Есть ли у надетой брони, комплекта (Мантикора) или протеза сопротивление (кровотечению, отравлению, огню). */
 function armorResists(actor, key) {
+  const d = actor.system.derived;
+  if (d?.prostheticResist?.includes?.(key)) return true;
+  if (Object.values(d?.armor ?? {}).some(loc => loc?.resist?.includes?.(key))) return true;
   return (actor.itemTypes.armor ?? []).some(i => i.system.equipped && !i.system.isShield
     && i.system.allResistances.includes(key) && Object.values(i.system.sp).some(s => s.value > 0));
 }
@@ -139,8 +144,15 @@ export async function startOfTurn(actor, combat, context) {
   const buttons = [];
   const has = id => actor.statuses.has(id);
 
-  // Эффекты «до начала следующего хода»
-  if (has("staggered")) { await actor.toggleStatusEffect("staggered", { active: false }); lines.push("Ошеломление прошло."); }
+  // Эффекты «до начала следующего хода» (дробящие/стихийные усложнённые криты держат ошеломление до стабилизации)
+  if (has("staggered")) {
+    if (d.crit?.ctStaggered) {
+      lines.push("Ошеломление держится до стабилизации критического ранения (усложнённый крит).");
+    } else {
+      await actor.toggleStatusEffect("staggered", { active: false });
+      lines.push("Ошеломление прошло.");
+    }
+  }
   if (has("activeDodge")) { await actor.toggleStatusEffect("activeDodge", { active: false }); }
 
   // Эликсиры и масла, истёкшие по времени; магия: поддержание, регенерация, щиты, статусы с длительностью
@@ -148,7 +160,9 @@ export async function startOfTurn(actor, combat, context) {
   const step = async (name, fn) => {
     try { lines.push(...(await fn() ?? [])); } catch (err) { console.error(`vedmak | начало хода: ${name}`, err); }
   };
+  await step("боевые приёмы", () => combatTechniquesStartOfTurn(actor, combat, context.combatant));
   await step("алхимия", () => expireAlchemy(actor));
+  await step("отвар из суккуба", () => succubusTurnTick(actor));
   await step("Истинная форма", () => trueFormStartOfTurn(actor));
   await step("медвежья форма", () => bearFormStartOfTurn(actor));
   await step("магия", () => magicStartOfTurn(actor));
@@ -161,12 +175,15 @@ export async function startOfTurn(actor, combat, context) {
   let loss = 0;
   const armorWear = [];
   if (has("burning")) {
-    const mult = effectMult(actor, "fire");
+    const elemDec = actor.effects.some(e => e.active && e.flags?.vedmak?.elementalResist);
+    const prosFire = !!(d.prostheticResist?.includes?.("fire") || d.prostheticResist?.includes?.("elemental"));
     const table = d.bodyType === "monster" ? LOCATIONS_MONSTER : LOCATIONS_HUMANOID;
     let burn = 0;
     for (const [key, cfg] of Object.entries(table)) {
       const loc = d.armor?.[key];
       const through = Math.max(0, 5 - (loc?.sp ?? 0));
+      const locFireResist = !!(loc?.resist?.includes?.("fire") || loc?.resist?.includes?.("elemental") || prosFire || elemDec);
+      const mult = effectMult(actor, "fire", { armorResist: locFireResist });
       const locMult = key === "head" ? Math.max(cfg.mult, d.headMult ?? 3) : cfg.mult;
       burn += Math.floor(through * mult * locMult);
       if (loc?.outer) armorWear.push(loc);
@@ -174,18 +191,49 @@ export async function startOfTurn(actor, combat, context) {
     loss += burn;
     lines.push(`Горение: ${burn} урона (5 по каждой части тела через броню; броня −1 ПБ).`);
   }
+  const dotPaused = actor.effects.some(e => e.active && e.flags?.vedmak?.blackSeagull);
   if (has("bleeding")) {
-    const n = Math.floor((2 + (d.crit?.bleedExtra ?? 0)) * effectMult(actor, "bleeding", { armorResist: armorResists(actor, "bleeding") }));
-    loss += n;
-    lines.push(n ? `Кровотечение: ${n} урона.` : "Кровотечение: невосприимчив — урона нет.");
+    if (dotPaused) {
+      lines.push("Кровотечение приостановлено («Чёрная чайка»).");
+    } else {
+      const bleedVuln = actor.effects.some(e => e.active && e.flags?.vedmak?.poisonMeta?.bleedVuln) ? 2 : 1;
+      const n = Math.floor((2 + (d.crit?.bleedExtra ?? 0)) * bleedVuln * effectMult(actor, "bleeding", { armorResist: armorResists(actor, "bleeding") }));
+      loss += n;
+      lines.push(n ? `Кровотечение: ${n} урона${bleedVuln > 1 ? " (×2 Бурое масло)" : ""}.` : "Кровотечение: невосприимчив — урона нет.");
+    }
   }
   if (has("poisoned")) {
-    const n = Math.floor(3 * effectMult(actor, "poison", { armorResist: armorResists(actor, "poison") }));
-    loss += n;
-    lines.push(n ? `Отравление: ${n} урона мимо брони.` : "Отравление: невосприимчив — урона нет.");
+    const suppressed = actor.effects.find(e => e.active && e.flags?.vedmak?.poisonSuppressed);
+    if (dotPaused) {
+      lines.push("Отравление приостановлено («Чёрная чайка»).");
+    } else if (suppressed) {
+      lines.push(`Отравление подавлено (${suppressed.name}) — урона нет.`);
+    } else {
+      const n = Math.floor(3 * effectMult(actor, "poison", { armorResist: armorResists(actor, "poison") }));
+      loss += n;
+      lines.push(n ? `Отравление: ${n} урона мимо брони.` : "Отравление: невосприимчив — урона нет.");
+    }
   }
   if (has("suffocating")) { loss += 3; lines.push("Удушье: 3 урона."); }
-  if (d.crit?.acid) { loss += d.crit.acid; lines.push(`Рана в живот: ${d.crit.acid} урона кислотой.`); }
+  if (d.crit?.acid) {
+    if (actor.effects.some(e => e.active && e.flags?.vedmak?.immuneAcid)) {
+      lines.push("«Вьюнок»: иммунитет к кислоте — урона от «Раны в живот» нет.");
+    } else {
+      loss += d.crit.acid;
+      lines.push(`Рана в живот: ${d.crit.acid} урона кислотой.`);
+    }
+  }
+  // Отвар из игоши (Трансмутация): 1d6 урона в туловище цели в захвате + регенерация ПЗ
+  if (actor.statuses.has("grappled") && actor.effects.some(e => e.active && e.flags?.vedmak?.botchlingGrapple)) {
+    lines.push("Отвар из игоши (Трансм.): нанесите 1d6 урона по туловищу цели в захвате и восстановите ПЗ на прошедший урон.");
+  }
+  // Отвар из феникса (Трансмутация): аура жара 2 м при ПЗ ≤ ½ макс.
+  if (actor.effects.some(e => e.active && e.flags?.vedmak?.phoenixHeatAura) && sys.hp.value <= sys.hp.max / 2) {
+    const tier = sys.hp.value < 0 ? "3d6 в туловище и 75% поджога"
+      : sys.hp.value < d.woundThreshold ? "2d6 в туловище и 50% поджога"
+      : "1d6 в туловище и 25% поджога";
+    lines.push(`Отвар из феникса (аура жара, 2 м): всем вокруг — ${tier}.`);
+  }
   // Касание двимерита: последствия строки таблицы (стр. 167)
   try {
     const dim = await dimeritiumTurn(actor, context.round);
@@ -199,10 +247,27 @@ export async function startOfTurn(actor, combat, context) {
 
   const hpBefore = actor.system.hp.value;
   const wasDying = hpBefore < 0;
-  if (loss) {
-    const hp = hpBefore - loss;
-    await actor.update({ "system.hp.value": hp });
-    lines.push(`ПЗ: ${hpBefore} → ${hp}.`);
+  if (loss > 0) {
+    let remaining = loss;
+    const patch = {};
+    const tempHp = Number(actor.system.adrenaline?.tempHp ?? 0);
+    if (tempHp > 0 && remaining > 0) {
+      const absorbed = Math.min(remaining, tempHp);
+      remaining -= absorbed;
+      const leftTemp = tempHp - absorbed;
+      patch["system.adrenaline.tempHp"] = leftTemp;
+      lines.push(`Временные ПЗ (адреналин) поглотили ${absorbed} (осталось ${leftTemp}).`);
+    }
+    const hp = hpBefore - remaining;
+    if (remaining > 0) {
+      patch["system.hp.value"] = hp;
+      if (wasDying && hp < 0 && !isImmortalPC(actor)) {
+        patch["system.deathSaves.penalty"] = (actor.system.deathSaves?.penalty ?? 0) + 1;
+        lines.push("Урон за ход при смерти: порог испытания против смерти −1.");
+      }
+      lines.push(`ПЗ: ${hpBefore} → ${hp}.`);
+    }
+    if (Object.keys(patch).length) await actor.update(patch);
   }
 
   // Периодические испытания Уст от ранений
@@ -226,12 +291,22 @@ export async function startOfTurn(actor, combat, context) {
     }
   }
 
-  // При смерти — испытание каждый раунд
+  // Свежая «Потеря хвоста»: испытание Лвк после перемещения или атаки (хоумрул Tails & Wings)
+  if (d.crit?.tailBalanceSave) {
+    lines.push("Потеря хвоста: после каждого перемещения или атаки — испытание Лвк (1d10 ≤ Лвк), иначе сбит с ног.");
+    buttons.push({ action: "tailBalanceSave", label: "Испытание Лвк (хвост)", reason: "Потеря хвоста: равновесие" });
+  }
+
+  // При смерти — испытание каждый раунд (+ «Второе дыхание», если есть кости адреналина)
   if (actor.system.hp.value < 0 && !actor.statuses.has("dead") && isImmortalPC(actor)) {
     lines.push(`Бессмертие: при смерти, но не умирает — испытаний нет до −${-immortalFloor(actor)} ПЗ.`);
   } else if (actor.system.hp.value < 0 && !actor.statuses.has("dead")) {
     lines.push(wasDying ? "При смерти: испытание против смерти." : "Персонаж при смерти: испытание против смерти.");
     buttons.push({ action: "deathSave", label: "Испытание против смерти" });
+    if (actor.type === "character" && game.settings.get("vedmak", "adrenaline") && (actor.system.adrenaline?.value ?? 0) > 0) {
+      lines.push(`Адреналин (${actor.system.adrenaline.value} кост.): доступно «Второе дыхание».`);
+      buttons.push({ action: "adrenalineSurge", label: `Второе дыхание (${actor.system.adrenaline.value} кост.)` });
+    }
   }
 
   // Зелье берсерка: каждый ход Стойкость, провал — атакует ближайшего
@@ -259,10 +334,35 @@ export async function startOfTurn(actor, combat, context) {
     buttons.push({ action: "fearSave", label: `Храбрость СЛ ${dc}`, reason: src ? `Страх: ${src.name}` : "Страх" });
   }
 
-  // Напоминания о тяжёлых состояниях
-  if (has("disoriented")) lines.push("Дезориентирован: полный ход на испытание Уст, чтобы прийти в себя.");
-  if (has("frozen")) lines.push("Заморожен: Сила СЛ 16 действием, чтобы сломать лёд.");
-  if (has("nauseated") && context.round % 3 === 0) lines.push(`Тошнота: d10 должен быть меньше Тел (${sys.stats.body.total}).`);
+  // Кнопки снятия активных боевых состояний прямо на карточке хода (стр. 161)
+  if (has("burning")) buttons.push({ action: "clearStatus", status: "burning", label: "Потушить огонь" });
+  if (has("bleeding")) buttons.push({ action: "clearStatus", status: "bleeding", label: "Остановить кровь (СЛ 15)" });
+  if (has("poisoned")) buttons.push({ action: "clearStatus", status: "poisoned", label: "Стойкость от яда (СЛ 15)" });
+  if (has("disoriented")) {
+    lines.push("Дезориентирован: полный ход на испытание Уст, чтобы прийти в себя.");
+    buttons.push({ action: "clearStatus", status: "disoriented", label: "Очнуться (Уст)" });
+  }
+  if (has("frozen")) {
+    lines.push("Заморожен: Сила СЛ 16 действием, чтобы сломать лёд.");
+    buttons.push({ action: "clearStatus", status: "frozen", label: "Сломать лёд (Сила СЛ 16)" });
+  }
+  if (has("grappled")) {
+    lines.push("В захвате: не может отойти, −2 к физическим действиям. Действие — вырваться (Борьба или Атлетика против Борьбы удерживающего).");
+    buttons.push({ action: "escapeGrapple", label: "Вырваться из захвата" });
+  }
+  if (has("nauseated") && context.round % 3 === 0) {
+    lines.push(`Тошнота: d10 должен быть меньше Тел (${sys.stats.body.total}).`);
+    buttons.push({ action: "clearStatus", status: "nauseated", label: `Тошнота (d10 < ${sys.stats.body.total})` });
+  }
+
+  // Заклинания с необязательным продлением за Вын: кнопка «Продлить (−N Вын)» прямо на карточке хода
+  for (const eff of actor.effects.filter(e => e.active && e.flags?.vedmak?.maintainOptional)) {
+    const opt = eff.flags.vedmak.maintainOptional;
+    const left = eff.flags.vedmak.timed?.rounds ?? 0;
+    const cost = opt.cost ?? 0;
+    lines.push(`«${opt.name}»${left ? ` (осталось ${left} р.)` : ""}: можно продлить на раунд за ${cost} Вын.`);
+    buttons.push({ action: "extendSpell", effectId: eff.id, label: `Продлить «${opt.name}» (−${cost} Вын)` });
+  }
 
   if (!lines.length) return;
   // Токен того, чей ход начался: v14 зовёт _onStartTurn и для пропущенных ходов, а combat.combatant тогда уже другой

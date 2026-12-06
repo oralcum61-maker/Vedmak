@@ -1,0 +1,259 @@
+// Масла и яды на клинок (в т.ч. «Аргентия»), 17 противоядий и «Забор крови» (Расширенная алхимия).
+
+import { CRAFTING, ALCHEMY_KINDS } from "../../config/crafting.mjs";
+import { MONSTER_CLASSES } from "../../data/actor/monster.mjs";
+import { buildSkillParts } from "../../core/skill-parts.mjs";
+import { performCheck, dialogCheck } from "../../dice/check.mjs";
+import { resolveActor, asGM, registerGMHandler, userOwnsAny } from "../../core/sockets.mjs";
+import { alchemyAuto, rollCount } from "../../config/alchemy-auto.mjs";
+import { peEnabled, peNorm, ANTIVENOMS } from "../../config/performance-enhancing.mjs";
+import { findItemData, giveItem } from "../craft.mjs";
+import { spendOne } from "../../util.mjs";
+import { card, statusLabel, roundsText, alchemyEffect } from "./common.mjs";
+
+const { DialogV2 } = foundry.applications.api;
+
+const hasSurgicalTools = actor => !!actor?.items?.some(i => i.type === "gear" && (i.system.quantity ?? 1) > 0
+  && (i.system.tool === "surgeon" || /хирургическ|шприц/i.test(i.name)));
+
+/* ---------------------------------- Масло ---------------------------------- */
+
+export async function applyOil(actor, item, { skipDialog = false, weaponId = null } = {}) {
+  const weapons = actor.itemTypes.weapon.filter(w => !w.system.isRanged || w.system.isThrown);
+  if (!weapons.length) return ui.notifications.warn("Нет оружия, на которое можно нанести масло.");
+  let id = weaponId;
+  if (!id) {
+    if (skipDialog) {
+      id = (weapons.find(w => w.system.equipped) ?? weapons[0])?.id;
+    } else {
+      const options = weapons.map(w => `<option value="${w.id}" ${w.system.equipped ? "selected" : ""}>${w.name}${w.system.activeOil ? ` (сейчас: ${w.system.oil.name})` : ""}</option>`).join("");
+      id = await DialogV2.wait({
+        window: { title: item.name },
+        classes: ["vedmak", "vedmak-dialog"],
+        content: `<div class="vedmak-roll-dialog"><p>${item.system.effect}</p><div class="form-group"><label>Оружие</label><select name="weapon">${options}</select></div>
+          <p class="hint">Нанесение занимает действие. Новое масло заменяет старое.</p></div>`,
+        buttons: [{ action: "ok", label: "Нанести", default: true, callback: (e, b) => b.form.elements.weapon.value },
+          { action: "cancel", label: "Отмена" }],
+        rejectClose: false
+      });
+    }
+  }
+  if (!id || id === "cancel") return null;
+  const weapon = actor.items.get(id);
+  if (!weapon) return null;
+  const auto = alchemyAuto(item.name) ?? {};
+  const until = (game.time.worldTime ?? 0) + CRAFTING.oilMinutes * 60;
+  const cockatrice = actor.effects.some(e => e.active && e.flags?.vedmak?.cockatriceDoubleOil);
+  const oilTarget = item.system.oilTarget || (auto.oil?.grantSilver ? "argentia" : "");
+  const upd = { "system.oil": { name: item.name, target: oilTarget, until } };
+  if (auto.oil || cockatrice) {
+    upd["flags.vedmak.oilExtra"] = {
+      grantSilver: !!auto.oil?.grantSilver,
+      silverBonus: auto.oil?.silverBonus ? (cockatrice ? "2d6" : auto.oil.silverBonus) : "",
+      doubleOil: cockatrice
+    };
+  } else {
+    upd["flags.vedmak.oilExtra"] = _del;
+  }
+  await weapon.update(upd);
+  await spendOne(item);
+  const bonus = cockatrice ? CRAFTING.oilBonus * 2 : CRAFTING.oilBonus;
+  const msgLine = auto.oil?.grantSilver
+    ? `Нанесено на «${weapon.name}»: оружие считается серебряным (если уже серебряное — +${cockatrice ? "2d6 (×2 Куролиск)" : auto.oil.silverBonus || "1d6"} серебряного урона) на ${CRAFTING.oilMinutes} минут.`
+    : `Нанесено на «${weapon.name}»: +${bonus}${cockatrice ? " (×2 Куролиск)" : ""} урона против: ${(MONSTER_CLASSES[oilTarget] ?? oilTarget).toLowerCase()} на ${CRAFTING.oilMinutes} минут.`;
+  return card(actor, item.name, [msgLine], { subtitle: ALCHEMY_KINDS.oil, flags: { fx: { kind: "oil" } } });
+}
+
+/* ------------------------------ Яд на клинок ------------------------------ */
+
+/**
+ * Нанести яд на клинок (чёрный яд — 1d10 раундов, трупный — до первого урона). Яд живёт во флаге оружия
+ * vedmak.coat; урон оружием с подходящим типом накладывает его состояния (combat/damage.mjs).
+ * @returns {Promise<"target"|ChatMessage|null>} "target" — состав пошёл не на клинок, а на цель (в питьё)
+ */
+export async function coatWeapon(actor, item, coat, { skipDialog = false, weaponId = null } = {}) {
+  const weapons = actor.itemTypes.weapon.filter(w => (!w.system.isRanged || w.system.isThrown)
+    && (!coat.types?.length || w.system.damageTypes.some(t => coat.types.includes(t))));
+  const canTarget = !!item.system.use.status;
+  if (!weapons.length && !canTarget) {
+    return ui.notifications.warn(`Нет оружия, на которое можно нанести «${item.name}»${coat.types?.length ? " (нужно режущее или колющее)" : ""}.`);
+  }
+  let id = weaponId;
+  if (!id) {
+    if (skipDialog) {
+      id = (weapons.find(w => w.system.equipped) ?? weapons[0])?.id ?? (canTarget ? "target" : null);
+    } else {
+      const options = weapons.map(w => `<option value="${w.id}" ${w.system.equipped ? "selected" : ""}>${w.name}${w.flags?.vedmak?.coat ? ` (сейчас: ${w.flags.vedmak.coat.name})` : ""}</option>`);
+      if (canTarget) options.push(`<option value="target">На цель: в питьё или еду</option>`);
+      const durHint = coat.once ? "Яд держится до первого нанесённого урона."
+        : coat.minutes ? `Яд держится ${coat.minutes} минут.`
+        : `Яд держится ${coat.rounds} раундов.`;
+      id = await DialogV2.wait({
+        window: { title: item.name },
+        classes: ["vedmak", "vedmak-dialog"],
+        content: `<div class="vedmak-roll-dialog"><p>${item.system.effect}</p><div class="form-group"><label>Куда</label><select name="weapon">${options.join("")}</select></div>
+          <p class="hint">Смазать клинок — полный раунд. ${durHint}</p></div>`,
+        buttons: [{ action: "ok", label: "Нанести", default: true, callback: (e, b) => b.form.elements.weapon.value },
+          { action: "cancel", label: "Отмена" }],
+        rejectClose: false
+      });
+    }
+  }
+  if (!id || id === "cancel") return null;
+  if (id === "target") return "target";
+  const weapon = actor.items.get(id);
+  if (!weapon) return null;
+  const rounds = coat.rounds ? await rollCount(coat.rounds) : 0;
+  const minutes = !rounds && coat.minutes ? await rollCount(coat.minutes) : 0;
+  const until = rounds ? (game.time.worldTime ?? 0) + rounds * (CONFIG.time.roundTime || 3)
+    : minutes ? (game.time.worldTime ?? 0) + minutes * 60 : 0;
+  const flag = {
+    name: item.name, statuses: coat.statuses, types: coat.types ?? [], once: !!coat.once, until,
+    ...(coat.poisonDc ? { poisonDc: coat.poisonDc } : {}),
+    ...(coat.skillMod ? { skillMod: coat.skillMod } : {}),
+    ...(coat.bleedVuln ? { bleedVuln: true } : {})
+  };
+  await weapon.setFlag("vedmak", "coat", flag);
+  await spendOne(item);
+  const durLabel = rounds ? ` — ${roundsText(rounds)}` : minutes ? ` — ${minutes} мин` : " — до первого урона";
+  return card(actor, item.name, [`Нанесено на «${weapon.name}»: ${coat.statuses.map(statusLabel).join(" и ")} при уроне${coat.types?.length ? " режущим или колющим" : ""}${durLabel}.`],
+    { subtitle: ALCHEMY_KINDS[item.system.kind], flags: { fx: { kind: "oil" } } });
+}
+
+/* ------------------------------- Противоядия ------------------------------- */
+
+/** Применить противоядие (Первая помощь СЛ 10): доза тратится только при успехе или критическом провале (фамбле). */
+export async function applyAntivenom(actor, item, antivenom, { skipDialog = false, targetActor = null, mod = 0 } = {}) {
+  const target = targetActor ?? [...game.user.targets][0]?.actor ?? actor;
+  const parts = buildSkillParts(actor, "firstAid", { extra: mod ? [{ label: "Модификатор", value: mod }] : [] });
+  const check = skipDialog
+    ? await performCheck({ actor, title: item.name, subtitle: "Первая помощь, СЛ 10", parts, dc: 10, toChat: false })
+    : await dialogCheck({ actor, title: item.name, subtitle: `Цель: ${target.name} · Первая помощь, СЛ 10`, parts, dc: 10, toChat: false });
+  if (!check) return null;
+
+  const lines = [`${target === actor ? actor.name : `${actor.name} → ${target.name}`}: Первая помощь ${check.total} против СЛ 10.`];
+  const rolls = check.rolls ?? [];
+  if (check.success) {
+    const margin = Math.max(1, check.total - 10);
+    const supData = antivenom.general
+      ? { general: true, target: antivenom.target }
+      : { general: false, target: antivenom.target, poisonKey: antivenom.poisonKey, enduranceBonus: 5 };
+    const rounds = antivenom.general ? margin : 0;
+    const minutes = antivenom.general ? 0 : margin;
+    if (target.isOwner) {
+      await alchemyEffect(target, item, { rounds, minutes, triggers: { poisonSuppressed: supData } });
+      await spendOne(item);
+    } else if (game.users.activeGM) {
+      await asGM("alchemyAntivenom", {
+        actorUuid: actor.uuid, itemId: item.id,
+        targetUuid: target.token?.uuid ?? target.uuid, margin
+      });
+    } else {
+      return ui.notifications.warn("Нужен ведущий в игре, чтобы применить противоядие на чужую цель.");
+    }
+    lines.push(antivenom.general
+      ? `Успех (запас ${margin}): урон от любого яда подавлен на ${roundsText(margin)}.`
+      : `Успех (запас ${margin}): все эффекты «${antivenom.target}» подавлены на ${margin} мин, +5 к проверкам Стойкости против этого яда.`);
+  } else if (check.fumble) {
+    await spendOne(item);
+    lines.push("Критический провал (фамбл)! Доза противоядия испорчена и потрачена.");
+  } else {
+    lines.push("Обычный провал: противоядие не подействовало, но доза НЕ потрачена.");
+  }
+  return card(actor, item.name, lines, {
+    subtitle: antivenom.general ? "Общее противоядие" : "Специфическое противоядие",
+    rolls,
+    flags: { antivenom: { success: !!check.success, fumble: !!check.fumble, spent: !!(check.success || check.fumble) }, fx: { kind: "apply" } }
+  });
+}
+
+registerGMHandler("alchemyAntivenom", async ({ actorUuid, itemId, targetUuid, margin, rounds, minutes }, userId) => {
+  if (!peEnabled()) return;
+  const actor = resolveActor(actorUuid);
+  const item = actor?.items.get(itemId);
+  const target = resolveActor(targetUuid);
+  if (!item || item.type !== "alchemical" || (item.system.quantity ?? 0) <= 0
+    || !target || !["character", "monster"].includes(target.type)
+    || !userOwnsAny(userId, actor)) return;
+  const av = ANTIVENOMS[peNorm(item.name)];
+  if (!av) return console.warn(`vedmak | отклонено неизвестное противоядие «${item.name}» от ${game.users.get(userId)?.name ?? userId}`);
+  const m = Math.max(1, Math.min(40, Math.floor(Number(margin ?? (av.general ? rounds : minutes)) || 1)));
+  const supData = av.general
+    ? { general: true, target: av.target }
+    : { general: false, target: av.target, poisonKey: av.poisonKey, enduranceBonus: 5 };
+  await alchemyEffect(target, item, {
+    rounds: av.general ? m : 0,
+    minutes: av.general ? 0 : m,
+    triggers: { poisonSuppressed: supData }
+  });
+  await spendOne(item);
+}, { lockKey: ({ actorUuid, itemId }) => `${actorUuid}|${itemId}` });
+
+/* ------------------------------- Забор крови ------------------------------- */
+
+/**
+ * «Забор крови» (хоумрул «Расширенная алхимия»): с Хирургическими инструментами набрать 1 ед. компонента «Кровь»
+ * из живого существа, нанеся 5 урона (полный ход, Первая помощь СЛ = 10 + минимальная ПБ цели).
+ */
+export async function drawBlood(actor, target = null, { skipDialog = false, mod = 0 } = {}) {
+  if (!peEnabled()) return ui.notifications.warn("Правило «Забор крови» доступно при включённом хоумруле «Расширенная алхимия».");
+  if (!actor?.isOwner) return ui.notifications.warn("Забор крови выполняет владелец персонажа или ведущий.");
+  if (!hasSurgicalTools(actor)) return ui.notifications.warn("Для забора крови нужны «Хирургические инструменты» (или полевой шприц).");
+  const chosen = target ?? [...game.user.targets][0]?.actor ?? actor;
+  if (!chosen || !["character", "monster"].includes(chosen.type)) {
+    return ui.notifications.warn("Выберите живую цель (или используйте на себе).");
+  }
+  const minSp = chosen.type === "monster"
+    ? Math.max(0, Number(chosen.system.armor) || 0)
+    : Math.min(...["head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"].map(loc => Math.max(0, Number(chosen.system.spFor?.(loc)) || 0)));
+  const dc = 10 + minSp;
+  const parts = buildSkillParts(actor, "firstAid", { extra: mod ? [{ label: "Модификатор", value: mod }] : [] });
+  const check = skipDialog
+    ? await performCheck({ actor, title: "Забор крови", subtitle: `Цель: ${chosen.name} · СЛ ${dc} (10 + мин. ПБ ${minSp})`, parts, dc, toChat: false })
+    : await dialogCheck({ actor, title: "Забор крови", subtitle: `Цель: ${chosen.name} · Первая помощь СЛ ${dc} (10 + мин. ПБ ${minSp})`, parts, dc, toChat: false });
+  if (!check) return null;
+
+  const targetUuid = chosen.token?.uuid ?? chosen.uuid;
+  const lines = [`${chosen === actor ? actor.name : `${actor.name} → ${chosen.name}`}: Первая помощь ${check.total} против СЛ ${dc} (10 + мин. ПБ ${minSp}).`];
+  let needGmDamage = false;
+  if (check.success) {
+    if (chosen.isOwner) {
+      await chosen.update({ "system.hp.value": (chosen.system.hp?.value ?? 0) - 5 }, { vedmakIncomingDamage: true });
+    } else if (game.users.activeGM) {
+      needGmDamage = true;
+    } else {
+      lines.push("Нужен ведущий в игре, чтобы списать 5 ПЗ у чужой цели.");
+    }
+    const bloodData = await findItemData("Кровь", "component");
+    await giveItem(actor, bloodData, 1);
+    lines.push(`Успех: ${chosen.name} получает 5 урона, ${actor.name} получает компонент «Кровь» ×1.`);
+  } else {
+    lines.push("Провал: набрать кровь не удалось (сопротивляющаяся цель защищается как от обычной атаки).");
+  }
+  const msg = await card(actor, "Забор крови", lines, {
+    subtitle: "Полный ход · Хирургические инструменты",
+    rolls: check.rolls ?? [],
+    flags: { drawBlood: { success: !!check.success, dc, minSp, targetUuid, damageDone: !needGmDamage } }
+  });
+  if (needGmDamage && msg) {
+    await asGM("peDrawBloodDamage", { messageId: msg.id, actorUuid: actor.uuid, targetUuid });
+  }
+  return msg;
+}
+
+registerGMHandler("peDrawBloodDamage", async ({ messageId, actorUuid, targetUuid }, userId) => {
+  if (!peEnabled()) return;
+  const user = game.users.get(userId);
+  const actor = resolveActor(actorUuid);
+  const target = resolveActor(targetUuid);
+  if (!actor || !target || !["character", "monster"].includes(target.type) || !userOwnsAny(userId, actor)) return;
+  if (!user?.isGM) {
+    const msg = messageId ? game.messages.get(messageId) : null;
+    const db = msg?.flags?.vedmak?.alchemy?.drawBlood;
+    if (!msg || msg.author?.id !== userId || !db?.success || db.damageDone || db.targetUuid !== targetUuid || !hasSurgicalTools(actor)) {
+      return console.warn(`vedmak | отклонён забор крови от ${user?.name ?? userId}`);
+    }
+    await msg.setFlag("vedmak", "alchemy.drawBlood.damageDone", true);
+  }
+  await target.update({ "system.hp.value": (target.system.hp?.value ?? 0) - 5 }, { vedmakIncomingDamage: true });
+}, { lockKey: ({ messageId, targetUuid }) => messageId ?? targetUuid ?? null });

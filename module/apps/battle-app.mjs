@@ -4,12 +4,14 @@
 
 import { TERRAIN, TRAINING, WEAPONS, ARMOR, UNIT_KINDS } from "../config/army.mjs";
 import { unitState, battleRound } from "../army/rules.mjs";
-import { postCard, broadcast, registerBroadcast } from "../combat/common.mjs";
+import { postCard } from "../core/cards.mjs";
+import { broadcast, registerBroadcast } from "../core/sockets.mjs";
 import { shareView, closeView, viewerContext, wireViewer, viewerClosed } from "./shared-view.mjs";
 import { animateRealm, animateNew, playSound } from "../fx/realm-fx.mjs";
 import { bindUnitMenu } from "../army/unit-menu.mjs";
 import { realmConfirm } from "./realm-dialog.mjs";
 import { diceRandom as rand } from "../util.mjs";
+import { ccEnabled } from "../config/campaign-chronicles.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -19,8 +21,8 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 export const FIELD_CELLS = 4;
 /** Местность по названию региона сцены (или флаг региона vedmak.terrain). */
 const TERRAIN_WORDS = [
-  ["walls", /стен|частокол|крепост|вал\b|wall|palisade/i], ["river", /брод|рек|ручей|переправ|river|ford/i],
-  ["forest", /лес|роща|чащ|бор\b|forest|wood/i], ["hill", /холм|гор[аы]?\b|возвыш|курган|hill/i], ["field", /поле|луг|равнин|field|plain/i]
+  ["walls", /стен|частокол|крепост|(?:^|[^а-яё])вал(?=$|[^а-яё])|wall|palisade/i], ["river", /брод|рек|ручей|переправ|river|ford/i],
+  ["forest", /лес|роща|чащ|(?:^|[^а-яё])бор(?=$|[^а-яё])|forest|wood/i], ["hill", /холм|(?:^|[^а-яё])гор[аы]?(?=$|[^а-яё])|возвыш|курган|hill/i], ["field", /поле|луг|равнин|field|plain/i]
 ];
 
 /** Середина жетона: где он будет по концу пути (идущий жетон в документе ещё на старом месте); at — своя позиция. */
@@ -130,7 +132,8 @@ export class BattleApp extends HandlebarsApplicationMixin(ApplicationV2) {
       open: BattleApp.#onOpen,
       showAll: BattleApp.#onShowAll,
       fieldSync: BattleApp.#onFieldSync,
-      fieldOff: BattleApp.#onFieldOff
+      fieldOff: BattleApp.#onFieldOff,
+      openSiege: BattleApp.#onOpenSiege
     }
   };
 
@@ -240,7 +243,8 @@ export class BattleApp extends HandlebarsApplicationMixin(ApplicationV2) {
       terrains: Object.entries(TERRAIN).map(([k, t]) => ({ key: k, label: t.label, selected: k === this.terrain })),
       ready: sides.every(s => s.units.some(u => !u.routed && u.soldiers)), showAll: this.showAll,
       field: this.field ? { scene: game.scenes.get(this.field.scene)?.name ?? "?", cells: FIELD_CELLS, region: this.field.region } : null,
-      canField: game.user.isGM && !!canvas?.scene
+      canField: game.user.isGM && !!canvas?.scene,
+      siegeOn: ccEnabled("massCombatSiege")
     };
   }
 
@@ -379,5 +383,9 @@ export class BattleApp extends HandlebarsApplicationMixin(ApplicationV2) {
     await postCard({ template: "systems/vedmak/templates/chat/battle-round.hbs", data: entry, speaker: ChatMessage.getSpeaker({ alias: "Битва" }) });
     this.roundNo += 1;
     this.render();
+  }
+
+  static #onOpenSiege() {
+    game.vedmak?.siege?.open?.();
   }
 }

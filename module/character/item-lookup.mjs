@@ -3,6 +3,7 @@
 // wizard.mjs, чтобы раса не импортировала мастер (цикл race ↔ wizard).
 
 import { normName } from "../util.mjs";
+import { isCompendiumDocAllowed } from "../core/homebrews.mjs";
 
 /**
  * Стартовое снаряжение профессий названо не так, как в таблицах снаряжения: «Метательные ножи ×5» — это пять
@@ -85,16 +86,18 @@ export async function itemsForLabel(label) {
 const PHYSICAL_TYPES = new Set(["weapon", "armor", "gear", "alchemical", "component", "enhancement"]);
 let physicalPackCache = null;
 
-/** Карта физических предметов компендиумов по нормированному имени (строится один раз за сессию). */
+/** Карта физических предметов компендиумов по нормированному имени (сохраняет все варианты с флагами для динамической фильтрации хоумрулов). */
 async function physicalPackIndex() {
   if (physicalPackCache) return physicalPackCache;
   const map = new Map();
   for (const pack of game.packs.filter(p => p.documentName === "Item")) {
-    const index = await pack.getIndex({ fields: ["type"] });
+    const index = await pack.getIndex({ fields: ["type", "flags.vedmak"] });
     for (const e of index) {
       if (!PHYSICAL_TYPES.has(e.type)) continue;
       const key = normName(e.name);
-      if (!map.has(key)) map.set(key, { pack, id: e._id });
+      const list = map.get(key) ?? [];
+      list.push({ pack, id: e._id, name: e.name, type: e.type, flags: e.flags });
+      map.set(key, list);
     }
   }
   physicalPackCache = map;
@@ -104,7 +107,8 @@ async function physicalPackIndex() {
 /** Предмет по имени из компендиумов или мира; strict — null вместо простого предмета-заглушки. */
 async function itemByName(name, qty = 1, { strict = false } = {}) {
   const lower = normName(name);
-  const hit = (await physicalPackIndex()).get(lower);
+  const candidates = (await physicalPackIndex()).get(lower) ?? [];
+  const hit = candidates.find(c => isCompendiumDocAllowed(c, { filterReplaced: true }));
   if (hit) {
     const doc = await hit.pack.getDocument(hit.id);
     if (doc) {
@@ -115,7 +119,7 @@ async function itemByName(name, qty = 1, { strict = false } = {}) {
       return data;
     }
   }
-  const world = game.items.find(i => normName(i.name) === lower && PHYSICAL_TYPES.has(i.type));
+  const world = game.items.find(i => normName(i.name) === lower && PHYSICAL_TYPES.has(i.type) && isCompendiumDocAllowed(i, { filterReplaced: true }));
   if (world) {
     const data = world.toObject();
     delete data._id;

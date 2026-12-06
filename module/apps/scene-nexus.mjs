@@ -6,7 +6,7 @@
 // из game.scenes при каждой перерисовке, а перерисовку зовут хуки документов.
 
 import { SYSTEM_ID, compareRu, setting } from "../util.mjs";
-import { asGM, registerGMHandler } from "../combat/common.mjs";
+import { asGM, registerGMHandler } from "../core/sockets.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const LIMITED = CONST.DOCUMENT_OWNERSHIP_LEVELS.LIMITED;

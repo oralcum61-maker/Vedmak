@@ -1,0 +1,384 @@
+// Экономика реакций, ограничение Изменения позиции, оплата доп. реакций (Реа / Адреналин / Удача)
+// и активация боевых приёмов-реакций (хоумрул «Боевые приёмы», стр. 1, 3–6).
+
+import { ctNorm, ctEnabled, ctOpt } from "../../config/combat-techniques.mjs";
+import { postCard } from "../../core/cards.mjs";
+import { combatantFor } from "../common.mjs";
+import { playSound } from "../../fx/sounds.mjs";
+import { esc, refuse, defaultMessageMode } from "../../util.mjs";
+import {
+  hasTechnique, findTechnique, hasTwoDifferentWeapons, hasWeaponAndShield, hasArmorEnhancement
+} from "./common.mjs";
+
+const SYS = "vedmak";
+
+/**
+ * Текущее состояние реакций и изменений позиции актёра в бою.
+ */
+export function reactionState(actor) {
+  const enabled = !!ctOpt("reactions");
+  const combat = game.combat?.started ? game.combat : null;
+  const combatant = combat && actor ? combatantFor(actor) : null;
+  const flag = combatant?.getFlag(SYS, "reactions");
+  // Счётчики сбрасываются только в начале хода актёра (resetTurnReaction), при откате раунда назад
+  // или если ещё не инициализированы — смена номера раунда сама по себе их не обнуляет.
+  const validFlag = combat && flag && typeof flag.round === "number" && combat.round >= flag.round;
+  const used = validFlag ? (Number(flag.used) || 0) : 0;
+  const repositions = validFlag ? (Number(flag.repositions) || 0) : 0;
+  const reposDist = validFlag ? (Number(flag.reposDist) || 0) : 0;
+  const freeAvailable = used < 1;
+  const refSpent = Math.max(0, Number(actor?.getFlag?.(SYS, "ctRefSpent")) || 0);
+  const refNow = Number(actor?.system?.stats?.ref?.total ?? 0);
+  const canPayRef = !!ctOpt("reactionPayRef") && refNow > 2;
+  const canPayAdrenaline = !!ctOpt("reactionPayAdrenaline") && actor?.type === "character"
+    && !!game.settings.get(SYS, "adrenaline") && (actor.system.adrenaline?.value ?? 0) > 0;
+  const canPayLuck = !!ctOpt("reactionPayLuck") && actor?.type === "character" && (actor.system.luck?.value ?? 0) > 0;
+  const canReact = enabled && (freeAvailable || canPayRef || canPayAdrenaline || canPayLuck);
+  const spd = Number(actor?.system?.stats?.spd?.effective ?? 0);
+  return {
+    enabled, inCombat: !!combat, combatant, round: combat?.round ?? 0,
+    used, freeAvailable, canPayRef, canPayAdrenaline, canPayLuck, canReact,
+    refSpent, refNow, repositions, reposDist, spd,
+    extraPenalty: ctOpt("extraActionReactionPenalty") ? -3 : 0
+  };
+}
+
+/** Сбросить счётчик реакций и изменений позиции в начале хода участника боя. */
+export async function resetTurnReaction(combatant) {
+  if (!combatant || !game.combat?.started) return;
+  await combatant.setFlag(SYS, "reactions", {
+    round: game.combat.round, used: 0, repositions: 0, reposDist: 0
+  });
+}
+
+/** Засчитать выполненное Изменение позиции (для режимов once / reaction / speedLimit). */
+export async function recordReposition(actor, dist = 0) {
+  const st = reactionState(actor);
+  if (!st.combatant) return;
+  await st.combatant.setFlag(SYS, "reactions", {
+    round: st.round,
+    used: st.used,
+    repositions: st.repositions + 1,
+    reposDist: st.reposDist + Math.max(0, Number(dist) || 0)
+  });
+}
+
+/** Проверка ограничения Изменения позиции (стр. 1). */
+export function checkRepositionAllowed(actor) {
+  const mode = ctOpt("repositionMode");
+  if (!mode || mode === "raw") return { ok: true, mode: "raw" };
+  const st = reactionState(actor);
+  if (!st.inCombat) return { ok: true, mode };
+  if (mode === "once") {
+    if (st.repositions >= 1) return { ok: false, mode, error: "Изменение позиции доступно лишь 1 раз за раунд (восстанавливается в начале вашего хода)." };
+    return { ok: true, mode };
+  }
+  if (mode === "reaction") {
+    if (!st.canReact) return { ok: false, mode, error: "Для ответного Изменения позиции нужна свободная реакция (или ресурс оплаты)." };
+    return { ok: true, mode, consumesReaction: true };
+  }
+  if (mode === "speedLimit") {
+    const step = Math.floor((st.spd || 0) / 2);
+    if (st.reposDist + step > st.spd && st.repositions >= 1) {
+      return { ok: false, mode, error: `Предел скорости исчерпан: пройдено ${st.reposDist} из ${st.spd} м за раунд.` };
+    }
+    return { ok: true, mode, step };
+  }
+  return { ok: true, mode };
+}
+
+/** Восстановить пункты Реакции, потраченные на доп. реакции за бой, когда бой завершается. */
+export async function restoreCombatRef(combat) {
+  if (!combat || !game.users.activeGM?.isSelf) return;
+  const actors = new Set(combat.combatants.map(c => c.actor).filter(a => a?.getFlag?.(SYS, "ctRefSpent")));
+  await Promise.all([...actors].map(a => a.unsetFlag(SYS, "ctRefSpent")));
+}
+
+/**
+ * Потратить реакцию (бесплатную 1/раунд или платную за Реа / Адреналин / Удачу) и Вын приёма.
+ */
+export async function spendReaction(actor, { staCost = 0, resource = "auto", fromExtraAction = false, label = "Реакция" } = {}) {
+  if (!actor) return { ok: false, error: "Персонаж не найден." };
+  if (!actor.isOwner && !game.user?.isGM) return { ok: false, error: "Тратить реакцию может владелец персонажа или ведущий." };
+  const st = reactionState(actor);
+  if (!st.enabled) return { ok: true, paid: "disabled", staSpent: 0, penalty: 0, lines: [] };
+
+  let paid = resource;
+  if (paid === "auto") {
+    if (st.freeAvailable) paid = "free";
+    else if (st.canPayAdrenaline) paid = "adrenaline";
+    else if (st.canPayLuck) paid = "luck";
+    else if (st.canPayRef) paid = "ref";
+    else return { ok: false, error: "Реакция в этом раунде уже израсходована, и нет доступных ресурсов для доп. реакции." };
+  }
+
+  const lines = [];
+  let effectiveSta = Math.max(0, Number(staCost) || 0);
+  const updates = {};
+
+  if (paid === "free") {
+    if (!st.freeAvailable && st.inCombat) return { ok: false, error: "Бесплатная реакция в этом раунде уже потрачена." };
+    lines.push(`${label}: использована реакция раунда.`);
+  } else if (paid === "ref") {
+    if (!st.canPayRef) return { ok: false, error: "Нельзя тратить Реа на реакцию: значение Реа опустилось бы до 1 или ниже." };
+    updates[`flags.${SYS}.ctRefSpent`] = st.refSpent + 1;
+    lines.push(`${label}: доп. реакция за −1 Реа (инициатива −1; вернётся после боя).`);
+    if (st.combatant && Number.isFinite(st.combatant.initiative)) {
+      await st.combatant.update({ initiative: st.combatant.initiative - 1 });
+    }
+  } else if (paid === "adrenaline") {
+    if (!st.canPayAdrenaline) return { ok: false, error: "Нет костей адреналина для оплаты реакции." };
+    updates["system.adrenaline.value"] = Math.max(0, (actor.system.adrenaline?.value ?? 0) - 1);
+    effectiveSta = 0; // Правило стр. 3: оплата реакции костью адреналина Выносливости не стоит!
+    lines.push(`${label}: доп. реакция за 1 кость адреналина (0 Вын).`);
+  } else if (paid === "luck") {
+    if (!st.canPayLuck) return { ok: false, error: "Нет пунктов Удачи для оплаты реакции." };
+    updates["system.luck.value"] = Math.max(0, (actor.system.luck?.value ?? 0) - 1);
+    lines.push(`${label}: доп. реакция за 1 пункт Удачи.`);
+  }
+
+  const staNow = Number(actor.system.sta?.value ?? 0);
+  if (effectiveSta > 0) {
+    updates["system.sta.value"] = Math.max(0, staNow - effectiveSta);
+    lines.push(`Выносливость: ${staNow} → ${updates["system.sta.value"]} (−${effectiveSta})${staNow < effectiveSta ? " (не хватило, обнулена)" : ""}.`);
+  }
+  if (Object.keys(updates).length) await actor.update(updates);
+
+  if (st.combatant) {
+    await st.combatant.setFlag(SYS, "reactions", {
+      round: st.round, used: st.used + 1, repositions: st.repositions, reposDist: st.reposDist
+    });
+  }
+  const penalty = fromExtraAction && ctOpt("extraActionReactionPenalty") ? -3 : 0;
+  if (penalty) lines.push("Реакция спровоцирована собственным доп. действием: штраф −3 к проверкам реакции.");
+  return { ok: true, paid, staSpent: effectiveSta, penalty, lines };
+}
+
+/** Диалог выбора оплаты реакции (бесплатная / Реа / Адреналин / Удача). */
+export async function openReactionDialog(actor, { label = "Реакция", staCost = 0, fromExtraAction = false } = {}) {
+  const st = reactionState(actor);
+  if (!st.canReact) {
+    refuse("Реакция в этом раунде уже потрачена и нет ресурсов для дополнительной реакции.");
+    return null;
+  }
+  const opts = [];
+  if (st.freeAvailable) {
+    opts.push({ key: "free", title: "Реакция раунда", sub: staCost ? `бесплатно · ${staCost} Вын` : "бесплатно (1 раз в раунд)", checked: true });
+  }
+  if (st.canPayAdrenaline) {
+    opts.push({ key: "adrenaline", title: "Кость адреналина", sub: `−1 кость (есть ${actor.system.adrenaline.value}) · 0 Вын!`, checked: !opts.length });
+  }
+  if (st.canPayLuck) {
+    opts.push({ key: "luck", title: "Пункт Удачи", sub: `−1 Удача (есть ${actor.system.luck.value})${staCost ? ` · ${staCost} Вын` : ""}`, checked: !opts.length });
+  }
+  if (st.canPayRef) {
+    opts.push({ key: "ref", title: "Пункт Реакции (Реа)", sub: `−1 Реа и иниц. (сейчас ${st.refNow})${staCost ? ` · ${staCost} Вын` : ""}`, checked: !opts.length });
+  }
+
+  const radios = opts.map(o => `
+    <label class="ct-react-opt">
+      <input type="radio" name="resource" value="${o.key}" ${o.checked ? "checked" : ""}>
+      <span><b>${esc(o.title)}</b><small>${esc(o.sub)}</small></span>
+    </label>`).join("");
+
+  const content = `
+    <div class="vedmak-roll-dialog ct-react-dlg">
+      <header class="dlg-head">
+        <div class="dlg-ident">
+          <span class="dlg-title">${esc(label)}</span>
+          <span class="dlg-sub">${esc(actor.name)} · Вын ${actor.system.sta?.value ?? 0}${staCost ? ` · цена ${staCost} Вын` : ""}</span>
+        </div>
+        <div class="dlg-base"><span class="cap">РЕАКЦИИ</span><b>${st.used}</b></div>
+      </header>
+      <div class="dlg-body">
+        <div class="dlg-group">
+          <span class="dlg-label">СПОСОБ ОПЛАТЫ</span>
+          <div class="ct-react-grid">${radios}</div>
+        </div>
+        ${ctOpt("extraActionReactionPenalty") ? `
+        <label class="ct-check-row">
+          <input type="checkbox" name="fromExtraAction" ${fromExtraAction ? "checked" : ""}>
+          <span>Спровоцировано собственным доп. действием (штраф <b>−3</b> ко всем проверкам реакции)</span>
+        </label>` : ""}
+      </div>
+    </div>`;
+
+  const picked = await foundry.applications.api.DialogV2.wait({
+    window: { title: `Реакция: ${label}`, icon: "fa-solid fa-bolt" },
+    classes: ["vedmak", "vedmak-dialog", "ct-dialog"],
+    position: { width: 460 },
+    content,
+    buttons: [{
+      action: "go", label: "Применить реакцию", default: true,
+      callback: (_ev, btn) => ({
+        resource: btn.form.elements.resource?.value || "free",
+        fromExtraAction: !!btn.form.elements.fromExtraAction?.checked
+      })
+    }, { action: "cancel", label: "Отмена" }],
+    rejectClose: false
+  });
+  if (!picked || picked === "cancel") return null;
+  return spendReaction(actor, { staCost, resource: picked.resource, fromExtraAction: picked.fromExtraAction, label });
+}
+
+/**
+ * Применить боевой приём-реакцию (с оплатой реакции + Вын + встроенным эффектом, если есть).
+ */
+export async function useTechniqueReaction(actor, item, { skipDialog = false, fromExtraAction = false, note = "" } = {}) {
+  if (!actor || !item) return null;
+  if (!actor.isOwner && !game.user?.isGM) return refuse("Применить реакцию может владелец персонажа или ведущий.");
+
+  const staCost = Number(item.system?.staCost ?? 0);
+  const res = skipDialog
+    ? await spendReaction(actor, { staCost, resource: "auto", fromExtraAction, label: item.name })
+    : await openReactionDialog(actor, { label: item.name, staCost, fromExtraAction });
+  if (!res?.ok) {
+    if (res?.error) refuse(res.error);
+    return null;
+  }
+
+  const key = item.system?.key || "";
+  const lines = [...res.lines];
+  if (note) lines.push(note);
+  const plainDesc = String(item.system?.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  if (plainDesc) lines.push(plainDesc);
+
+  // Встроенная автоматизация для реакций со строго заданным эффектом
+  if (key === "overcome") {
+    const rec = Number(actor.system.derived?.rec ?? 0);
+    const staBefore = Number(actor.system.sta?.value ?? 0);
+    const staAfter = Math.min(Number(actor.system.sta?.max ?? staBefore), staBefore + rec);
+    await actor.update({ "system.sta.value": staAfter });
+    // Восстановление Решимости словесной дуэли, если она снижена
+    const resMax = Number(actor.system.derived?.resolve ?? 0);
+    const resFlag = actor.getFlag(SYS, "duelResolve");
+    if (Number.isFinite(resFlag) && resFlag < resMax) {
+      await actor.setFlag(SYS, "duelResolve", Math.min(resMax, resFlag + rec));
+    }
+    lines.push(`Превозмогание: Вын ${staBefore} → ${staAfter} (+${rec}), Решимость +${rec}.`);
+  } else if (key === "berserkAdrenaline" && actor.type === "character" && game.settings.get(SYS, "adrenaline")) {
+    const max = Number(actor.system.stats?.body?.total ?? 0);
+    const cur = Number(actor.system.adrenaline?.value ?? 0);
+    const next = Math.min(max, cur + 1);
+    await actor.update({ "system.adrenaline.value": next });
+    lines.push(`Берсерк: получена +1 кость адреналина (${cur} → ${next}/${max}).`);
+  } else if (key === "bladeRelease" && actor.statuses?.has("staggered")) {
+    await actor.toggleStatusEffect("staggered", { active: false });
+    lines.push("Освобождение клинка: состояние «Ошеломлён» снято!");
+  }
+
+  playSound("will");
+  await postCard(
+    actor,
+    `Реакция: ${item.name}`,
+    lines.filter(Boolean).map(l => `<p>${esc(l)}</p>`).join(""),
+    {
+      subtitle: `${actor.name} · ${item.system.tierLabel}`,
+      icon: "fa-solid fa-bolt",
+      cls: "ct-card",
+      messageMode: defaultMessageMode()
+    }
+  );
+
+  // Реакции, сразу требующие проверки навыка
+  if (key === "protector") {
+    await actor.rollSkill("courage", { dc: 16, mod: res.penalty, skipDialog, subtitle: "Защитник: стать живым щитом (СЛ 16)" });
+  } else if (key === "unbreakableDefense") {
+    await actor.rollSkill("courage", { mod: res.penalty, skipDialog, subtitle: "Несокрушимая защита (против результата атаки)" });
+  } else if (key === "infantryDrill") {
+    await actor.rollSkill("physique", { mod: res.penalty, skipDialog, subtitle: "Пехотная выучка: стащить из седла (против Верховой езды)" });
+  }
+
+  return { ok: true, res };
+}
+
+/**
+ * Подобрать подходящие кнопки приёмов-реакций для карточки защиты (стр. 3–6).
+ */
+export function defenseReactionOffers({ defender, attacker, hit, defense, defenseItem, attack }) {
+  if (!ctOpt("reactions")) return [];
+  const offers = [];
+  const push = (actor, key, note = "") => {
+    if (!actor || !hasTechnique(actor, key)) return;
+    const item = findTechnique(actor, key);
+    if (!item) return;
+    offers.push({
+      actorUuid: actor.token?.uuid ?? actor.uuid,
+      fallbackUuid: actor.uuid,
+      actorName: actor.name,
+      itemId: item.id,
+      key,
+      label: `${item.name}${item.system.staCost ? ` (${item.system.staCost} Вын)` : ""}`,
+      note
+    });
+  };
+
+  if (!hit) {
+    if ((defense === "block" || defense === "parry") && defenseItem?.shield) {
+      push(defender, "blockAndStrike", "Ответный удар оружием второй руки (без защиты заблокированным оружием).");
+    }
+    if (defense === "parry") {
+      push(defender, "parryAndRiposte", "Ответный удар тем же оружием.");
+      push(defender, "counterattack", "Ответный удар рукой/ногой/эфесом/толчком/захватом.");
+      if (hasTwoDifferentWeapons(defender) || hasWeaponAndShield(defender)) {
+        push(defender, "dualParryStrike", "Ответный удар вторым оружием.");
+      }
+      const hands = defenseItem?.item?.system?.hands ?? 1;
+      if (hands >= 2 && attack?.attackType === "strong") {
+        push(defender, "secretStrike", "Шаг до 2 м и 2 быстрые атаки или 1 сильная.");
+      }
+      // Атакующий может избежать ошеломления «Освобождением клинка»
+      push(attacker, "bladeRelease", "Избежать ошеломления после вражеского парирования.");
+    }
+    if (defense === "block" || defense === "brawlBlock") {
+      push(defender, "unbreakableDefense", "Проверка Храбрости против атаки: сохранить надёжность / ½ урона по руке.");
+    }
+    if (defense === "brawlBlock") {
+      push(defender, "interceptTrap", "Попытка разоружения, захвата или подсечки в ответ.");
+    }
+    if (defense === "reposition") {
+      push(defender, "dancingStrike", "Удар по врагу в пределах досягаемости исходной или конечной точки.");
+      push(attacker, "aggressiveReposition", "Преследовать отступающую цель на ½ Скор (можно между ударами быстрой атаки).");
+    }
+  } else {
+    if (attack?.attackType === "beatStrike") {
+      push(defender, "bladeRelease", "Избежать эффектов вражеского «Отбива и удара».");
+    }
+    if (attack?.hitStatus === "prone" || attack?.hitStatus2 === "prone") {
+      push(defender, "groundFighting", "Ответная Подсечка / Бросок без штрафа за положение лёжа.");
+      push(attacker, "mercilessStrike", "Нанести сильную атаку по сбитому с ног противнику.");
+    }
+    if (attack?.attackType === "grapple") {
+      push(attacker, "masterGrappling", "Немедленно выполнить Обездвиживание, Разоружение, Бросок или Душение.");
+      push(attacker, "hipThrow", "Немедленно выполнить Подсечку / Бросок.");
+      push(attacker, "infantryDrill", "Попытка стащить конного врага из седла (Сила vs Верховая езда).");
+    }
+    if (["push", "pushKick", "disarm", "punch", "punchStrong", "pommel", "pommelStrong"].includes(attack?.attackType)) {
+      push(attacker, "hipThrow", "Немедленно выполнить Подсечку / Бросок.");
+    }
+    if (attack?.attackType === "pommel" || attack?.attackType === "pommelStrong") {
+      push(attacker, "swordGrappling", "Немедленно выполнить Захват, Толчок, Разоружение или Подсечку.");
+    }
+  }
+  return offers;
+}
+
+/** Вызывается в начале хода в combat.mjs: сброс реакций + напоминание о Серебряной цепи и усилениях брони. */
+export async function combatTechniquesStartOfTurn(actor, combat, combatant) {
+  const lines = [];
+  if (combatant) await resetTurnReaction(combatant);
+  if (!ctEnabled()) return lines;
+  if (ctOpt("witcherSetGear") && (actor.statuses?.has("grappled") || actor.statuses?.has("immobilized"))) {
+    if (actor.type === "monster") {
+      const hasChain = combat?.combatants?.some(c =>
+        (c.actor?.itemTypes?.weapon ?? []).some(w => w.system?.equipped && ctNorm(w.name) === "серебряная цепь"));
+      if (hasChain) {
+        lines.push("Серебряная цепь (хоумрул): чудовище в захвате цепи получает 1d6 несмертельного урона (мимо брони) и не может применять особые/магические способности.");
+      }
+    }
+    if (hasArmorEnhancement(actor, "meteorite", "torso") || hasArmorEnhancement(actor, "silver", "torso")) {
+      lines.push("Усиление ведьмачьей брони на туловище: удерживающий вас в захвате получает 1d6 несмертельного урона мимо брони (метеорит/серебро).");
+    }
+  }
+  return lines;
+}

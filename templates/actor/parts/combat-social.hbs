@@ -1,10 +1,9 @@
-{{!-- Социальный бой: словесная дуэль (стр. 176–177) и социальный статус. Решительность заменяет ПЗ:
-      у кого результат больше, тот наносит урон Решительности противника; успешная защита бьёт атакующего. --}}
+{{!-- Социальный бой: словесная дуэль (стр. 176–177) + опциональная Переработка словесного боя. --}}
 <section class="combat-block">
   <div class="group-head">
     <span class="bronze-tag">СЛОВЕСНАЯ ДУЭЛЬ</span>
     <span class="rule"></span>
-    <span class="hint-inline" data-tooltip="Атака с выбранной целью (T) — у цели в чате кнопки ответа: Игнорировать, Смена темы, Контраргумент, Прекращение">Shift — без окна</span>
+    <span class="hint-inline" data-tooltip="Атака с выбранной целью (T) — у цели в чате кнопки ответа">Shift — без окна</span>
   </div>
 
   <div class="duel-resolve{{#if verbal.resolve.broken}} broken{{/if}}">
@@ -12,11 +11,9 @@
     <div class="duel-main">
     <div class="rv-head">
       <span class="cap">РЕШИТЕЛЬНОСТЬ</span>
-      {{!-- Без name: форма не пишет флаг при каждом сохранении (иначе «нет флага — максимум» ломается),
-            правку сохраняет свой обработчик в actor-sheet-base.mjs --}}
       <input type="number" class="duel-resolve-value" value="{{verbal.resolve.value}}" min="0"
              data-tooltip="Решительность в текущей дуэли: вместо ПЗ" aria-label="Решительность">
-      <span class="max">/ {{verbal.resolve.max}}</span>
+      <span class="max">/ {{verbal.resolve.max}}{{#if verbal.resolve.penalty}} <em class="vo-pen-tag" data-tooltip="Стойкий штраф от поражений в словесных дуэлях (базовый максимум: {{verbal.resolve.baseMax}})">(−{{verbal.resolve.penalty}} усталость духа)</em>{{/if}}</span>
     </div>
     <div class="track" data-tooltip="(Воля + Инт) / 2 × 5">
       <span class="fill" style="width: {{verbal.resolve.pct}}%"></span>
@@ -27,10 +24,22 @@
     <div class="duel-foot">
       {{#if verbal.resolve.broken}}<span class="bad-inline">Решительность исчерпана — вы проиграли дуэль и делаете то, чего хотел противник.</span>
       {{else}}<span class="hint-inline">{{#if verbal.mods}}Штрафы в дуэли: {{verbal.mods}}{{/if}}</span>{{/if}}
-      <button type="button" class="turn-btn" data-action="duelReset" data-tooltip="Решительность снова полная">
-        Новая дуэль
-      </button>
+      <div class="duel-foot-btns">
+        {{#if verbal.showIndulgence}}
+        <button type="button" class="turn-btn" data-action="duelIndulgence" data-tooltip="Восстановить стойкий штраф Решительности через Потворства (ночлег, еда, удовольствия)">
+          <i class="fa-solid fa-wine-glass"></i> Потворства
+        </button>
+        {{/if}}
+        <button type="button" class="turn-btn" data-action="duelReset" data-tooltip="Завершить дуэль (Shift — полный сброс со стойким штрафом и узами)">
+          {{#if verbal.voEnabled}}Завершить дуэль{{else}}Новая дуэль{{/if}}
+        </button>
+      </div>
     </div>
+    {{#if verbal.pills.length}}
+    <div class="vo-pills">
+      {{#each verbal.pills}}<span class="vo-pill {{tone}}" data-tooltip="{{tip}}">{{label}}</span>{{/each}}
+    </div>
+    {{/if}}
     </div>
   </div>
 </section>
@@ -56,6 +65,4 @@
   {{/each}}
 </div>
 
-
-{{!-- Социальный статус перенесён из «Дневника»: он действует на те же социальные проверки (у чудовищ его нет) --}}
 {{#if isCharacter}}{{> "systems/vedmak/templates/actor/parts/social-status.hbs"}}{{/if}}

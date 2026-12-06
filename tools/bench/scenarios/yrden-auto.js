@@ -1,5 +1,5 @@
 // Ирден (замедление, материализация бесплотных, ослабление «Покрова») и вход в опасную зону посреди раунда.
-const Z = await import("/systems/vedmak/module/combat/zones.mjs");
+const Z = game.vedmak.zones;
 const MT = await import("/systems/vedmak/module/combat/monster-traits.mjs");
 const ST = await import("/systems/vedmak/module/combat/statuses.mjs");
 const M = await import("/systems/vedmak/module/magic/cast.mjs");
