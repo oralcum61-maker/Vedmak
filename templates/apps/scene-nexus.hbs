@@ -2,7 +2,7 @@
   {{!-- Бирка в колонке слева: где вы и где игроки; щелчок раскрывает доску --}}
   <div class="nx-tab">
     <a class="nx-here" data-action="toggle" data-tooltip="{{#if open}}Свернуть нексус{{else}}Нексус: все места{{/if}}">
-      <span class="nx-medal">{{#if here.thumb}}<img src="{{here.thumb}}" alt="">{{else}}<b>{{here.initial}}</b>{{/if}}</span>
+      <span class="nx-medal">{{#if here.thumb}}<img src="{{here.thumb}}" alt="" decoding="async">{{else}}<b>{{here.initial}}</b>{{/if}}</span>
       <span class="nx-here-text"><small>{{#if gm}}Вы смотрите{{else}}Вы здесь{{/if}}</small><b>{{#if here}}{{here.name}}{{else}}Сцены нет{{/if}}</b></span>
       <i class="nx-caret"></i>
     </a>
@@ -77,7 +77,7 @@
     {{#if pop}}
     <aside class="nx-pop">
       <a class="nx-pop-x" data-action="closePop" aria-label="Закрыть">×</a>
-      <div class="nx-pop-print">{{#if pop.thumb}}<img src="{{pop.thumb}}" alt="">{{/if}}</div>
+      <div class="nx-pop-print">{{#if pop.thumb}}<img src="{{pop.thumb}}" alt="" decoding="async">{{/if}}</div>
       <div class="nx-pop-body">
         <h3>{{pop.name}}</h3>
         <p class="nx-pop-meta">{{#if pop.folder}}{{pop.folder}}{{/if}}{{#if pop.active}} · игроки здесь{{/if}}{{#if pop.view}} · вы смотрите{{/if}}</p>
@@ -86,7 +86,7 @@
         <div class="nx-carry">
           {{#if pop.tokens.length}}
           <div class="nx-cap">Перенести выделенные</div>
-          <ul>{{#each pop.tokens}}<li data-tooltip="{{name}}"><img src="{{img}}" alt="{{name}}"></li>{{/each}}</ul>
+          <ul>{{#each pop.tokens}}<li data-tooltip="{{name}}"><img src="{{img}}" alt="{{name}}" loading="lazy" decoding="async"></li>{{/each}}</ul>
           {{else}}<p class="nx-hint">Выделите жетоны на сцене — их можно будет перенести сюда.</p>{{/if}}
         </div>
         {{/unless}}
@@ -114,7 +114,7 @@
 {{#*inline "nxCard"}}
 <li class="nx-place nx-card {{css}}" data-scene-id="{{id}}" data-search="{{search}}" data-action="pick" {{#if full}}data-tooltip="{{full}}"{{/if}}>
   <span class="nx-print">
-    {{#if thumb}}<img src="{{thumb}}" alt="" loading="lazy">{{else}}<b>{{initial}}</b>{{/if}}
+    {{#if thumb}}<img src="{{thumb}}" alt="" loading="lazy" decoding="async">{{else}}<b>{{initial}}</b>{{/if}}
     {{#if users.length}}<ul class="nx-pips">{{#each users}}<li style="--pip: {{color}}" data-tooltip="{{name}}">{{letter}}</li>{{/each}}</ul>{{/if}}
     {{#if active}}<span class="nx-seal" data-tooltip="Активная сцена — игроки здесь"></span>{{/if}}
     {{#if @root.gm}}{{#unless open}}<span class="nx-closed" data-tooltip="Закрыта от игроков">закрыта</span>{{/unless}}{{/if}}

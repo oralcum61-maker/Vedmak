@@ -68,7 +68,7 @@
       {{#each g.items as |t|}}
       <div class="ct-card{{#unless t.learned}} is-training{{/unless}}{{#if t.isReaction}} is-reaction{{/if}}" data-item-id="{{t.id}}">
         <div class="ct-card-head">
-          <img src="{{t.img}}" alt="" class="ct-ico">
+          <img src="{{t.img}}" alt="" class="ct-ico" loading="lazy" decoding="async">
           <div class="ct-ident">
             <a class="ct-name" data-action="itemEdit">{{t.name}}</a>
             <div class="ct-badges">

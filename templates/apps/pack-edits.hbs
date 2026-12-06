@@ -6,7 +6,7 @@
     <h3 class="pe-cap">Сохранённые правки <small>{{edits.length}}</small></h3>
     {{#each edits}}
     <div class="pe-row{{#if deleted}} deleted{{/if}}" data-uuid="{{uuid}}">
-      <img src="{{img}}" alt="">
+      <img src="{{img}}" alt="" loading="lazy" decoding="async">
       <span class="pe-name"><b>{{name}}</b><small>{{pack}}{{#if from}} · из копии «{{from}}»{{/if}}{{#if when}} · {{when}}{{/if}}{{#if by}} · {{by}}{{/if}}</small></span>
       <button type="button" class="pe-x" data-action="forget" data-tooltip="Забыть: больше не возвращать после обновлений"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
     </div>

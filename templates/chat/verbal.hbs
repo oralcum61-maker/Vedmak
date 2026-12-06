@@ -43,7 +43,7 @@
     <h4>{{#if hasTargets}}Отвечает{{else}}Отвечает выделенный токен{{/if}}</h4>
     {{#each targets}}
     <div class="target-row" data-target-token="{{tokenUuid}}" data-target-actor="{{actorUuid}}">
-      <div class="target-name"><img src="{{img}}" alt=""><span class="name">{{name}}</span></div>
+      <div class="target-name"><img src="{{img}}" alt="" loading="lazy" decoding="async"><span class="name">{{name}}</span></div>
       <div class="defense-buttons">
         {{#each ../defenses}}<button type="button" data-vedmak="verbalDefend" data-defense="{{key}}" data-tooltip="{{label}}"><span>{{short}}</span></button>{{/each}}
       </div>

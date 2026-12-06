@@ -1,0 +1,6 @@
+/* Фактуры, используемые только в редких окнах и листах (vedmak-rare.min.css).
+   Вынесены из styles/core/engraving.css, чтобы не попадать в стартовый CSS и прогрев картинок. */
+
+body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.system-vedmak #tooltip, body.system-vedmak .locked-tooltip {
+  --vd-t-brushed: url("../assets/textures/steel-brushed.webp");
+}

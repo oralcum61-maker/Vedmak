@@ -1,8 +1,8 @@
 // Хоумрул «Расширенная алхимия» (Performance Enhancing Supplement, Spysander Looner) —
 // единый справочник флагов, настроек, противоядий, стартовых ведьмачьих составов и разделения отваров тролля.
-// Нулевой уровень (без импортов): используется в моделях данных, алхимии, ремесле, браузере и мастере создания без циклов.
+// Нулевой уровень (зависит только от util.mjs): используется в моделях данных, алхимии, ремесле, браузере и мастере создания без циклов.
 
-const SYS = "vedmak";
+import { worldSetting, memoBySource } from "../util.mjs";
 
 /** Ключ флага хоумрульных документов в компендиумах. */
 export const PE_HOMEBREW_TAG = "performanceEnhancing";
@@ -25,7 +25,7 @@ export const peNorm = s => String(s ?? "")
 
 /** Включён ли хоумрул «Расширенная алхимия» в текущем мире. */
 export function peEnabled() {
-  try { return Boolean(globalThis.game?.settings?.get(SYS, "performanceEnhancing")); } catch { return false; }
+  return Boolean(worldSetting("performanceEnhancing", false));
 }
 
 /** Соответствие ключей под-настроек и ключей world-настроек Foundry. */
@@ -36,24 +36,28 @@ export const PE_SETTING_KEYS = {
   alcohestism: "peAlcohestism"
 };
 
+const buildPeOptions = memoBySource(mask => ({
+  altBlizzard: Boolean(mask & 1),
+  altMaribor: Boolean(mask & 2),
+  splitTrollDecoction: Boolean(mask & 4),
+  alcohestism: Boolean(mask & 8)
+}));
+
 /** Все под-настройки хоумрула (читает отдельные world-настройки Foundry с откатом к PE_DEFAULTS). */
 export function peOptions() {
-  const out = { ...PE_DEFAULTS };
-  const gs = globalThis.game?.settings;
-  if (!gs) return out;
-  for (const [key, settingKey] of Object.entries(PE_SETTING_KEYS)) {
-    try { out[key] = Boolean(gs.get(SYS, settingKey)); } catch { /* ещё не зарегистрировано */ }
-  }
-  return out;
+  const mask =
+    (worldSetting("peAltBlizzard", PE_DEFAULTS.altBlizzard) ? 1 : 0) |
+    (worldSetting("peAltMaribor", PE_DEFAULTS.altMaribor) ? 2 : 0) |
+    (worldSetting("peSplitTrollDecoction", PE_DEFAULTS.splitTrollDecoction) ? 4 : 0) |
+    (worldSetting("peAlcohestism", PE_DEFAULTS.alcohestism) ? 8 : 0);
+  return buildPeOptions(mask);
 }
 
 /** Значение конкретной под-настройки (всегда false, если главный переключатель выключен). */
 export function peOpt(key) {
   if (!peEnabled()) return false;
   const settingKey = PE_SETTING_KEYS[key];
-  if (settingKey) {
-    try { return Boolean(globalThis.game?.settings?.get(SYS, settingKey)); } catch { return !!PE_DEFAULTS[key]; }
-  }
+  if (settingKey) return Boolean(worldSetting(settingKey, PE_DEFAULTS[key]));
   return !!PE_DEFAULTS[key];
 }
 
@@ -67,9 +71,7 @@ export function peDocAllowed(docOrFlags) {
   }
   // Общие компоненты (например, «Кровь» — используется и в «Расширенной алхимии», и в «Пути охотника»)
   if (Array.isArray(f.alsoHomebrew) && f.alsoHomebrew.length) {
-    return f.alsoHomebrew.some(tag => {
-      try { return Boolean(globalThis.game?.settings?.get(SYS, tag)); } catch { return false; }
-    });
+    return f.alsoHomebrew.some(tag => Boolean(worldSetting(tag, false)));
   }
   return false;
 }

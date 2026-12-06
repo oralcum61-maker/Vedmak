@@ -1,6 +1,6 @@
 <div class="vedmak-card damage{{#if crit}} is-crit{{/if}}{{#if applied}} is-applied{{/if}}{{#if reverted}} is-reverted{{/if}}">
   <header class="card-head">
-    <img src="{{img}}" alt="">
+    <img src="{{img}}" alt="" loading="lazy" decoding="async">
     <div class="card-ident">
       <span class="card-name">Урон: {{target.name}}</span>
       <span class="card-sub">{{attackLabel}} · {{locationLabel}}{{#if locRoll}} (d10 {{locRoll}}){{/if}} · {{damageTypeLabel}}{{#if nonLethal}} · несмертельный{{/if}}</span>

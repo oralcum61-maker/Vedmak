@@ -3,8 +3,8 @@
    Шрифты (SIL OFL, см. fonts/ИСТОЧНИКИ.txt): Forum — имена, вкладки, разделы и числа, IBM Plex Sans — текст. */
 
 @font-face { font-family: "Vedmak Display"; src: url("../../fonts/VedmakDisplay.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Vedmak Sans"; src: url("../../fonts/VedmakSans.woff2") format("woff2-variations"), url("../../fonts/VedmakSans.woff2") format("woff2"); font-weight: 100 700; font-stretch: 85% 100%; font-style: normal; font-display: swap; }
-@font-face { font-family: "Vedmak Sans"; src: url("../../fonts/VedmakSans-Italic.woff2") format("woff2-variations"), url("../../fonts/VedmakSans-Italic.woff2") format("woff2"); font-weight: 100 700; font-stretch: 85% 100%; font-style: italic; font-display: swap; }
+@font-face { font-family: "Vedmak Sans"; src: url("../../fonts/VedmakSans.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Vedmak Sans"; src: url("../../fonts/VedmakSans-Italic.woff2") format("woff2"); font-weight: 400 700; font-style: italic; font-display: swap; }
 
 body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.system-vedmak #tooltip, body.system-vedmak .locked-tooltip {
   /* Холодная сталь и тёплое серебро: акцент держится светлотой; киноварь — атака и опасность, латунь — Удача
@@ -44,10 +44,6 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
    портреты существ в шапке и худе по-прежнему заполняют рамку (cover в своих правилах). */
 .vedmak img, .vedmak-card img { object-fit: contain; }
 
-/* Окно системы — свой слой видеокарты: при перетаскивании браузер сдвигает готовую картинку, а не перерисовывает
-   кожу, фактуры и тени на каждый кадр. Цена — шрифты в окне сглаживаются в оттенках серого (PLAN 4.35).
-   Худ не двигается — ему слой не нужен. */
-.application.vedmak:not(.vedmak-hud) { will-change: transform; }
 /* Невидимый прогрев листа после входа (module/apps/warmup.mjs, PLAN 4.176): нарисован и растеризован, но не виден
    и мышь не ловит. Не opacity: 0 — полностью прозрачное браузер не растеризует, и прогрева бы не было. */
 .application.vd-prewarm { opacity: .01 !important; pointer-events: none !important; animation: none !important; transition: none !important; }
@@ -55,10 +51,7 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
 .vedmak.sheet .window-content {
   position: relative;
   background-color: var(--vd-bg);
-  /* Кожа переплёта плюс крупные разводы сланца: без них большой фон выглядит залитым одним цветом */
   background-image: none;
-  background-size: auto, auto, 260px 260px, 620px 620px;
-  background-blend-mode: normal, normal, overlay, soft-light;
   color: var(--vd-text);
   padding: 0;
   display: flex;
@@ -69,8 +62,6 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
 .vedmak.sheet .window-header {
   background-color: #0f0f11;
   background-image: none;
-  background-size: auto, 320px 320px;
-  background-blend-mode: normal, overlay;
   border-bottom: 1px solid #090a0b;
 }
 .vedmak.sheet .window-title { font-family: var(--vd-font-body); letter-spacing: .06em; }
@@ -159,8 +150,6 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
   padding: .55rem .5rem .6rem;
   background-color: #1a1c1f;
   background-image: none;
-  background-size: auto, 340px 340px;
-  background-blend-mode: normal, overlay;
   border-right: 1px solid #090a0b;
   box-shadow: none;
 }
@@ -275,8 +264,6 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
   background-color: #1a1c1f;
   background-image: none;
-  background-size: auto, 300px 300px;
-  background-blend-mode: normal, overlay;
   border: 1px solid #0a0b0c;
 }
 .vedmak .vd-rail .dval {
@@ -320,10 +307,7 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
   padding: .6rem .8rem .6rem;
   border-bottom: 1px solid #090a0b;
   background-color: #1a1c1f;
-  /* Тиснёная кожа обложки: зерно крупнее, чем на листе, — шапка читается как накладка */
   background-image: none;
-  background-size: auto, 360px 360px;
-  background-blend-mode: normal, overlay;
   box-shadow: none;
   flex: none;
 }
@@ -415,8 +399,6 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
   min-width: 10.5rem;
   background-color: var(--vd-panel);
   background-image: none;
-  background-size: auto, 280px 280px;
-  background-blend-mode: normal, overlay;
   border: 1px solid #0b0b0c;
   border-left: 2px solid var(--vd-steel);
   border-radius: 2px;
@@ -446,8 +428,6 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
   border-bottom: 1px solid #090a0b;
   background-color: #101012;
   background-image: none;
-  background-size: auto, 360px 360px;
-  background-blend-mode: normal, overlay;
   box-shadow: none;
   justify-content: flex-start;
 }
@@ -464,8 +444,6 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
   text-shadow: 0 1px 0 rgba(0, 0, 0, .7);
   background-color: #1a1c1f;
   background-image: none;
-  background-size: auto, 300px 300px;
-  background-blend-mode: normal, overlay;
   border: 1px solid #090a0b;
   border-bottom-color: transparent;
   border-radius: 4px 4px 0 0;
@@ -495,10 +473,6 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
   min-height: 0;
   overflow-y: auto;
   padding: .6rem .75rem;
-  /* Вкладка — свой слой: прокрутка сдвигает готовую картинку, а не перерисовывает строки и кожу под ними
-     на каждый кадр; показ вкладки перерисовывает только её, а не всё окно (PLAN 4.36).
-     Абсолютно позиционированное внутри вкладок держится за свои блоки, слой их не сдвигает. */
-  will-change: transform;
 }
 .vedmak.sheet section.tab:not(.active) { display: none; }
 /* Клик по значку или подписи должен попадать в саму вкладку */
@@ -538,11 +512,8 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
 
 .vedmak .vd-panel {
   position: relative;
-  /* Светлая основа + притеняющий градиент: так зерно материала остаётся видно */
   background-color: var(--vd-panel);
   background-image: none;
-  background-size: auto, var(--vd-material-size) var(--vd-material-size);
-  background-blend-mode: normal, overlay;
   border: 1px solid #0b0b0c;
   border-radius: 2px;
   padding: .45rem .7rem .65rem;
@@ -615,8 +586,6 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
   padding: .4rem .45rem;
   background-color: #1f2024;
   background-image: none;
-  background-size: auto, 360px 360px;
-  background-blend-mode: normal, overlay;
   border: 1px solid #0a0b0c; border-radius: 2px;
   box-shadow: none;
 }
@@ -663,8 +632,6 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
   padding: .3rem .5rem;
   background-color: #25272b;
   background-image: none;
-  background-size: auto, 220px 220px;
-  background-blend-mode: normal, overlay;
   border: 1px solid #0a0b0c; border-left: 2px solid var(--vd-gold);
   font-size: .8rem;
 }
@@ -868,8 +835,6 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
   margin: 0 0 .6rem;
   background-color: var(--vd-panel);
   background-image: none;
-  background-size: auto, 360px 360px;
-  background-blend-mode: normal, overlay;
 }
 .vedmak .vd-fieldset legend {
   font-family: var(--vd-font-body);
@@ -899,4 +864,28 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
 .vedmak .row-edit { display: grid; grid-template-columns: 1fr 8rem 1.2rem; gap: .35rem; align-items: center; margin-bottom: .3rem; }
 .vedmak .row-edit.trait { grid-template-columns: 10rem 1fr 1.2rem; align-items: start; }
 .vedmak .row-edit a { color: var(--vd-text-dim); }
+
+/* Кнопки системы в боковой панели Foundry (видны до ленивой загрузки vedmak-rare.min.css) */
+#sidebar .directory-header .vd-investigation,
+#sidebar .directory-header .vd-tavern { flex: 1 0 100%; }
+.vd-council { position: relative; }
+.vd-council .vd-council-badge {
+  display: inline-block; min-width: 17px; height: 17px; margin-left: 6px; padding: 0 5px; border-radius: 9px;
+  font: 700 10px/17px var(--vd-font-body); text-align: center; color: #fff; background: #b8432c;
+  box-shadow: 0 0 0 1px #060708, 0 0 6px rgba(184, 67, 44, .6);
+}
+#settings section.settings button.vd-open-sys-settings {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  cursor: var(--cursor-pointer, pointer);
+  font-family: var(--vd-font-body, sans-serif); font-weight: 600; letter-spacing: .02em;
+  color: var(--vd-silver, #f1ece0); text-shadow: 0 1px 0 #000;
+  border: 1px solid var(--vd-edge, #060708); border-radius: 2px;
+  background-color: #25262b;
+  background-image: var(--vd-grain), linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28));
+  background-size: 160px 160px, 100% 100%; background-blend-mode: overlay, normal;
+  box-shadow: var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .13), 0 3px 8px -3px rgba(0, 0, 0, .85)), inset 2px 0 0 rgba(201, 163, 82, .62);
+  transition: background-color .14s ease, color .14s ease;
+}
+#settings section.settings button.vd-open-sys-settings:hover { background-color: #2e3036; color: #fff; }
+#settings section.settings button.vd-open-sys-settings i { color: var(--vd-brass, #c9a352); }
 

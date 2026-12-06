@@ -221,7 +221,7 @@
         {{#each heroes}}
         <div class="vd-sg-hero{{#if acted}} is-done{{/if}}" data-hero-id="{{id}}">
           <div class="vd-sg-hero-id">
-            <span class="vd-sg-hero-ava"><img src="{{img}}" alt=""></span>
+            <span class="vd-sg-hero-ava"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span>
             <b>{{name}}</b>
             <span class="vd-med-cat vd-sg-hero-st{{#if acted}} is-spent{{/if}}">{{#if acted}}Походил{{else}}Готов{{/if}}</span>
           </div>

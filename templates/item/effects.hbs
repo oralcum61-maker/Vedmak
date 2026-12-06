@@ -4,7 +4,7 @@
     <tbody>
     {{#each effects as |e|}}
       <tr data-effect-id="{{e.id}}" class="{{#if e.disabled}}disabled{{/if}}">
-        <td><img src="{{e.img}}" class="icon"></td>
+        <td><img src="{{e.img}}" class="icon" loading="lazy" decoding="async"></td>
         <td class="name"><a data-action="effectEdit">{{e.name}}</a>{{#unless e.transfer}} <i class="fa-solid fa-link-slash" data-tooltip="Не переносится на владельца"></i>{{/unless}}</td>
         <td class="changes">{{e.changes}}</td>
         <td class="controls">

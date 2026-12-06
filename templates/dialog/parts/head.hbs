@@ -1,6 +1,6 @@
 {{!-- Шапка окна проверки: что бросаем, из чего складывается основа. Контекст — объект head. --}}
 <header class="dlg-head">
-  {{#if img}}<span class="dlg-frame"><img src="{{img}}" alt=""></span>{{/if}}
+  {{#if img}}<span class="dlg-frame"><img src="{{img}}" alt="" decoding="async"></span>{{/if}}
   <div class="dlg-ident">
     <span class="dlg-title">{{title}}</span>
     {{#if subtitle}}<span class="dlg-sub">{{subtitle}}</span>{{/if}}

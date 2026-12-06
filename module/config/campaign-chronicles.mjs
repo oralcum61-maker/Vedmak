@@ -1,7 +1,7 @@
 // «Хроники и своды Континента» (модули #1–#6, Adalwulf of Aedirn) —
-// нулевой слой (без импортов): ключи настроек мира, проверка активности, фильтрация компендиумов и детектор контрабанды.
+// нулевой слой (зависит только от util.mjs): ключи настроек мира, проверка активности, фильтрация компендиумов и детектор контрабанды.
 
-const SYS = "vedmak";
+import { worldSetting } from "../util.mjs";
 
 /** Ключи флагов flags.vedmak.homebrew для 6 системных модулей кампании. */
 export const CC_HOMEBREW_TAGS = {
@@ -25,17 +25,13 @@ export const ccNorm = s => String(s ?? "")
 
 /** Включён ли один из 6 модулей Хроник Континента в текущем мире. */
 export function ccEnabled(key) {
-  try { return Boolean(globalThis.game?.settings?.get(SYS, key)); } catch { return false; }
+  return Boolean(worldSetting(key, false));
 }
 
 /** Прочитать под-настройку модуля (с безопасным откатом к defaultValue). */
 export function ccOpt(key, defaultValue = false) {
-  try {
-    const v = globalThis.game?.settings?.get(SYS, key);
-    return v === undefined ? defaultValue : v;
-  } catch {
-    return defaultValue;
-  }
+  const v = worldSetting(key, undefined);
+  return v === undefined ? defaultValue : v;
 }
 
 /** Доступен ли документ компендиума с учётом 6 переключателей «Хроник Континента». */

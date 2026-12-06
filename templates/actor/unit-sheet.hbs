@@ -3,7 +3,7 @@
 <div class="rs rs-sheet rs-unit">
   <header class="rs-head">
     <svg class="rs-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 21V3M6 4h12l-3 4 3 4H6"></path></svg>
-    <span class="rs-sock"><img src="{{actor.img}}" alt="" data-edit="img" data-tooltip="Знамя отряда"></span>
+    <span class="rs-sock"><img src="{{actor.img}}" alt="" data-edit="img" data-tooltip="Знамя отряда" decoding="async"></span>
     <div style="flex: 1; min-width: 0;">
       <h1>{{#if editable}}<input class="rs-name" type="text" name="name" value="{{actor.name}}" aria-label="Название">{{else}}{{actor.name}}{{/if}}</h1>
       <div class="rs-sub">
@@ -15,7 +15,7 @@
     </div>
     {{#if commander}}
     <div class="rs-cmdr">
-      <span class="rs-sock sm"><img src="{{commander.img}}" alt=""></span>
+      <span class="rs-sock sm"><img src="{{commander.img}}" alt="" decoding="async"></span>
       <div class="rs-cmdr-t"><span>Командир</span><a data-action="openActor" data-uuid="{{commander.uuid}}"><b>{{commander.name}}</b></a><em data-tooltip="(Эмпатия + Лидерство) / 3">сила +{{commander.bonus}}</em></div>
       {{#if editable}}<button type="button" class="rs-x" data-action="clearCommander" aria-label="Снять командира" data-tooltip="Снять командира"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>{{/if}}
     </div>

@@ -41,7 +41,7 @@
         {{#each heroes}}
         <label class="camp-hero{{#if hurt}} hurt{{/if}}">
           <input type="checkbox" name="heroUuid" value="{{uuid}}" {{#if checked}}checked{{/if}}>
-          <img src="{{img}}" alt="{{name}}" width="28" height="28">
+          <img src="{{img}}" alt="{{name}}" width="28" height="28" loading="lazy" decoding="async">
           <span class="camp-hero-name">
             <b>{{name}}</b>
             <small>ПЗ {{hp}} · Вын {{sta}} · Отд {{rec}}{{#if tox}} · Токс {{tox}}%{{/if}}{{#if treated}} · крит {{treated}}{{/if}}{{#if rawCrits}} · <em class="bad">нелеч. {{rawCrits}}</em>{{/if}}</small>

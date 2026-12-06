@@ -1,7 +1,7 @@
 {{!-- Лист хранилища (сундук, сумка, повозка, склад, умная лавка) — module/sheets/loot-sheet.mjs. Один корневой элемент. --}}
 <section class="storage-sheet{{#if shop}} is-shop{{/if}}">
   <header class="st-head vd-panel">
-    <img class="st-portrait" src="{{actor.img}}" alt="" {{#if editable}}data-action="editImage" data-edit="img"{{/if}}>
+    <img class="st-portrait" src="{{actor.img}}" alt="" {{#if editable}}data-action="editImage" data-edit="img"{{/if}} decoding="async">
     <div class="st-ident">
       {{#if editable}}
       <input class="name st-name" type="text" name="name" value="{{actor.name}}" placeholder="Название">
@@ -93,7 +93,7 @@
       <ol class="st-list">
         {{#each orders}}
         <li class="st-row{{#if ready}} is-ready{{/if}}" data-order-id="{{id}}">
-          <img src="{{itemImg}}" alt="">
+          <img src="{{itemImg}}" alt="" loading="lazy" decoding="async">
           <span class="st-order-info">
             <b><i class="{{kindIcon}}"></i> {{itemName}}</b>
             <small>{{heroName}} · {{note}} · <span class="{{#if ready}}st-ord-ok{{else}}dim{{/if}}">{{leftLabel}}</span></small>
@@ -136,7 +136,7 @@
       <ol class="st-list">
         {{#each g.items as |it|}}
         <li class="st-row draggable" data-item-id="{{it.id}}">
-          <img src="{{it.img}}" alt="">
+          <img src="{{it.img}}" alt="" loading="lazy" decoding="async">
           <a class="st-item-name" data-action="itemEdit" data-tooltip="Открыть">{{it.name}}</a>
           {{#if it.contraband}}<span class="vd-contra-tag" data-tooltip="Контрабанда: +1 к проверке Дурной славы при обыске">Контрабанда</span>{{/if}}
           <span class="st-meta">

@@ -9,8 +9,8 @@
   <div class="card-body">
     {{#each towns}}
     <section class="swa-town">
-      <div class="swa-head"><img src="{{img}}" alt=""><b>{{name}}</b>{{#if wealth}}<em class="{{#if wealthUp}}up{{else}}down{{/if}}">{{wealth}}</em>{{/if}}</div>
-      {{#if net.length}}<ul class="sw-res">{{#each net}}<li><img src="{{img}}" alt=""><span>{{label}}</span><b class="{{#if plus}}up{{else}}down{{/if}}">{{#if plus}}+{{/if}}{{net}}</b></li>{{/each}}</ul>{{/if}}
+      <div class="swa-head"><img src="{{img}}" alt="" loading="lazy" decoding="async"><b>{{name}}</b>{{#if wealth}}<em class="{{#if wealthUp}}up{{else}}down{{/if}}">{{wealth}}</em>{{/if}}</div>
+      {{#if net.length}}<ul class="sw-res">{{#each net}}<li><img src="{{img}}" alt="" loading="lazy" decoding="async"><span>{{label}}</span><b class="{{#if plus}}up{{else}}down{{/if}}">{{#if plus}}+{{/if}}{{net}}</b></li>{{/each}}</ul>{{/if}}
       {{#if shortages}}<p class="note warn">Не хватило: {{shortages}}.</p>{{/if}}
       {{#if built}}<p class="note up"><b>Достроено:</b> {{built}}.</p>{{/if}}
       {{#each events}}<p class="note{{#if danger}} warn{{/if}}">{{text}}</p>{{/each}}

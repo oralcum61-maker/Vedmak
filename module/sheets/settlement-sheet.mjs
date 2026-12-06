@@ -10,7 +10,7 @@ import { buildingState, levelDef, activeLevel, upgradeNodes, WEALTH } from "../s
 import * as S from "../settlement/settlement.mjs";
 import { saveTemplate } from "../settlement/templates.mjs";
 import { worldCurrency } from "../config/money.mjs";
-import { compareRu, once, refuse, signed, fmtNum } from "../util.mjs";
+import { compareRu, once, refuse, signed, fmtNum, worldSetting } from "../util.mjs";
 import { UNIT_KINDS, TRAINING, WEAPONS, ARMOR, ORIGINS, FAMILY_SOLDIERS, MERCENARY } from "../config/army.mjs";
 import { RANKS } from "../config/unit-upgrades.mjs";
 import * as ARMY from "../army/army.mjs";
@@ -102,91 +102,137 @@ export class SettlementSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const cur = worldCurrency();
     const coins = w => `${Math.round(w * WEALTH_RATE).toLocaleString("ru-RU")} ${cur.abbr}`;
 
-    // Склад: нужды первыми, затем по алфавиту; то, что будет произведено, — тоже, даже если пока ноль
+    const tab = this.tab;
     const stock = sys.stockMap;
-    const names = new Set([...RESOURCE_ORDER, ...Object.keys(stock), ...Object.keys(fc.net)]);
-    const order = n => { const i = RESOURCE_ORDER.indexOf(n); return i < 0 ? 99 : i; };
-    // Кривая запаса за последние недели (PLAN 4.243): от нынешнего назад по изменениям недель из летописи
-    const log = sys.log.slice(-8);
-    const spark = name => {
-      const vals = [stock[name] ?? 0];
-      for (let i = log.length - 1; i >= 0; i--) vals.unshift(Math.max(0, vals[0] - (log[i].net?.[name] ?? 0)));
-      if (vals.length < 3 || vals.every(v => v === vals[0])) return "";
-      const max = Math.max(...vals), min = Math.min(...vals), span = max - min || 1;
-      return vals.map((v, i) => `${Math.round((i / (vals.length - 1)) * 60)},${Math.round(14 - ((v - min) / span) * 12)}`).join(" ");
-    };
-    const resources = [...names].sort((a, b) => order(a) - order(b) || compareRu(a, b)).map(name => {
-      const net = fc.net[name] ?? 0;
-      const value = stock[name] ?? 0;
-      // Тающий запас: на сколько недель хватит при нынешней убыли (макет склада, PLAN 4.230)
-      const weeks = net < 0 ? Math.floor(value / -net) : Infinity;
-      const left = weeks > 6 ? "" : value <= 0 ? "на складе нет" : weeks === 0 ? "кончится на этой неделе"
-        : weeks === 1 ? "хватит на неделю" : `хватит на ${weeks} нед.`;
-      return { name, img: resourceIcon(name), value: fmt(value), raw: value, cap: sum.storage, left, spark: spark(name),
-        pct: Math.min(100, Math.round((value / sum.storage) * 100)), full: value >= sum.storage,
-        net: net ? `≈ ${signed(net, fmt)}` : "", up: net > 0, down: net < 0, need: RESOURCE_ORDER.includes(name),
-        sell: `${priceOf(name)} ${cur.abbr}`, buy: `${Math.ceil(priceOf(name) * BUY_MARKUP)} ${cur.abbr}`,
-        // Цены числом для плитки торговли (лист по холсту): валюта — подписью рядом
-        sellN: priceOf(name), buyN: Math.ceil(priceOf(name) * BUY_MARKUP) };
-    });
-    const needs = Object.entries(fc.needs).map(([k, n]) => ({
-      label: k, img: resourceIcon(k), need: fmt(n.need), got: fmt(n.got), ok: n.short <= 0, pct: n.need ? Math.round((n.got / n.need) * 100) : 100
-    }));
+    const showCatalog = this.showCatalog || !sys.buildings.length;
 
-    // Конец месяца
-    const weeksLeft = WEEKS_PER_MONTH - cal.week;
-    const tax = TAXES[sys.taxes] ?? TAXES.low;
-    const month = {
-      when: weeksLeft ? `через ${weeksLeft} нед.` : "в конце этой недели",
-      arrival: sum.arrival ? (sum.homeless ? "Новые семьи не придут, пока есть бездомные."
-        : `Приход семей: шанс ${sum.arrival.chance}%, ${sum.arrival.formula} сем.${sum.freeHouses ? "" : " Домов нет — не больше двух, бездомными."}`)
-        : "Одобрение ниже 6 — новые семьи не придут.",
-      revolt: sum.revolt ? `Шанс бунта ${sum.revolt}%${sum.control ? ` (Контроль ${sum.control} снимает ${sum.control * 5}%)` : ""}.` : "",
-      content: sum.content,
-      needs: (() => { try { return game.settings.get("vedmak", "settlementNeedsApproval"); } catch { return false; } })()
-        && ((sys.monthShort ?? 0) > 0 || Object.values(fc.needs).some(n => n.short > 0))
-        ? `Нужд ${sys.monthShort ? `не хватало недель: ${sys.monthShort}` : "не хватит"} — в конце месяца одобрение −1.` : "",
-      taxes: sum.taxMult && tax.approval ? `${tax.label} налог: одобрение ${tax.approval > 0 ? "+" : "−"}${Math.abs(tax.approval)}.` : ""
-    };
+    let resources = [];
+    let needs = [];
+    let month = null;
+    let routes = [];
+    let routeTargets = [];
+    let decisions = [];
+    let modifiers = [];
+    let siege = null;
+    if (tab === "economy") {
+      // Склад: нужды первыми, затем по алфавиту; то, что будет произведено, — тоже, даже если пока ноль
+      const names = new Set([...RESOURCE_ORDER, ...Object.keys(stock), ...Object.keys(fc.net)]);
+      const order = n => { const i = RESOURCE_ORDER.indexOf(n); return i < 0 ? 99 : i; };
+      // Кривая запаса за последние недели (PLAN 4.243): от нынешнего назад по изменениям недель из летописи
+      const log = sys.log.slice(-8);
+      const spark = name => {
+        const vals = [stock[name] ?? 0];
+        for (let i = log.length - 1; i >= 0; i--) vals.unshift(Math.max(0, vals[0] - (log[i].net?.[name] ?? 0)));
+        if (vals.length < 3 || vals.every(v => v === vals[0])) return "";
+        const max = Math.max(...vals), min = Math.min(...vals), span = max - min || 1;
+        return vals.map((v, i) => `${Math.round((i / (vals.length - 1)) * 60)},${Math.round(14 - ((v - min) / span) * 12)}`).join(" ");
+      };
+      resources = [...names].sort((a, b) => order(a) - order(b) || compareRu(a, b)).map(name => {
+        const net = fc.net[name] ?? 0;
+        const value = stock[name] ?? 0;
+        // Тающий запас: на сколько недель хватит при нынешней убыли (макет склада, PLAN 4.230)
+        const weeks = net < 0 ? Math.floor(value / -net) : Infinity;
+        const left = weeks > 6 ? "" : value <= 0 ? "на складе нет" : weeks === 0 ? "кончится на этой неделе"
+          : weeks === 1 ? "хватит на неделю" : `хватит на ${weeks} нед.`;
+        const price = priceOf(name);
+        const buyN = Math.ceil(price * BUY_MARKUP);
+        return { name, img: resourceIcon(name), value: fmt(value), raw: value, cap: sum.storage, left, spark: spark(name),
+          pct: Math.min(100, Math.round((value / sum.storage) * 100)), full: value >= sum.storage,
+          net: net ? `≈ ${signed(net, fmt)}` : "", up: net > 0, down: net < 0, need: RESOURCE_ORDER.includes(name),
+          sell: `${price} ${cur.abbr}`, buy: `${buyN} ${cur.abbr}`,
+          // Цены числом для плитки торговли (лист по холсту): валюта — подписью рядом
+          sellN: price, buyN };
+      });
+      needs = Object.entries(fc.needs).map(([k, n]) => ({
+        label: k, img: resourceIcon(k), need: fmt(n.need), got: fmt(n.got), ok: n.short <= 0, pct: n.need ? Math.round((n.got / n.need) * 100) : 100
+      }));
+
+      // Конец месяца
+      const weeksLeft = WEEKS_PER_MONTH - cal.week;
+      const tax = TAXES[sys.taxes] ?? TAXES.low;
+      month = {
+        when: weeksLeft ? `через ${weeksLeft} нед.` : "в конце этой недели",
+        arrival: sum.arrival ? (sum.homeless ? "Новые семьи не придут, пока есть бездомные."
+          : `Приход семей: шанс ${sum.arrival.chance}%, ${sum.arrival.formula} сем.${sum.freeHouses ? "" : " Домов нет — не больше двух, бездомными."}`)
+          : "Одобрение ниже 6 — новые семьи не придут.",
+        revolt: sum.revolt ? `Шанс бунта ${sum.revolt}%${sum.control ? ` (Контроль ${sum.control} снимает ${sum.control * 5}%)` : ""}.` : "",
+        content: sum.content,
+        needs: worldSetting("settlementNeedsApproval", false)
+          && ((sys.monthShort ?? 0) > 0 || Object.values(fc.needs).some(n => n.short > 0))
+          ? `Нужд ${sys.monthShort ? `не хватало недель: ${sys.monthShort}` : "не хватит"} — в конце месяца одобрение −1.` : "",
+        taxes: sum.taxMult && tax.approval ? `${tax.label} налог: одобрение ${tax.approval > 0 ? "+" : "−"}${Math.abs(tax.approval)}.` : ""
+      };
+      routes = sys.routes.map(r => ({ ...r, to: fromUuidSync(r.to)?.name ?? "—", img: resourceIcon(r.resource) }));
+      routeTargets = editable
+        ? game.actors.filter(a => a.type === "settlement" && a.id !== actor.id && a.visible).map(a => ({ uuid: a.uuid, name: a.name }))
+        : [];
+      // События месяца (PLAN 4.206)
+      decisions = sys.decisions.map(d => EV.decisionView(actor, d)).filter(Boolean);
+      modifiers = (sys.modifiers ?? []).map(m => ({ id: m.id, label: m.label, weeks: m.weeks, text: effectLabel({ mod: m }).replace(/^.*?»:?\s*/, "") }));
+      siege = sys.siege.units.length ? { weeks: sys.siege.weeks, units: sys.siege.units.map(u => fromUuidSync(u)?.name ?? "?").join(", ") } : null;
+    }
 
     const approval = sys.approval;
-    const groups = Object.entries(BUILDING_GROUPS).map(([g, label]) => ({
-      label, cards: sys.buildings.filter(b => b.group === g).map(b => this.#card(b, sum))
-    })).filter(g => g.cards.length);
+    let groups = [];
+    let catalog = [];
+    if (tab === "buildings") {
+      const builderIds = new Set();
+      for (const x of sys.buildings) {
+        if (builderIds.size >= sum.builders) break;
+        if (x.constructing || x.research?.node) builderIds.add(x.id);
+      }
+      const byGroup = new Map();
+      for (const b of sys.buildings) {
+        let arr = byGroup.get(b.group);
+        if (!arr) byGroup.set(b.group, arr = []);
+        arr.push(this.#card(b, sum, builderIds));
+      }
+      groups = Object.entries(BUILDING_GROUPS)
+        .map(([g, label]) => ({ label, cards: byGroup.get(g) ?? [] }))
+        .filter(g => g.cards.length);
 
-    // Каталог: образцы ведущего — актёры-постройки без поселения (сверху) и встроенные; свой заменяет встроенную с тем же кодом
-    const own = game.actors.filter(a => a.type === "building" && !a.system.settlement).sort((a, b) => compareRu(a.name, b.name));
-    const ownKeys = new Set(own.map(i => buildingState(i).key));
-    const entry = (data, src, mine) => {
-      const b = buildingState(data);
-      const first = b.levels[0] ?? { cost: [], weeks: 1 };
-      const check = S.canBuild(actor, data);
-      // Цена плашками: каждого ли ресурса хватает на складе (PLAN 4.239)
-      const costs = (first.cost ?? []).map(c => {
-        const have = c.resource === WEALTH ? sys.wealth : stock[c.resource] ?? 0;
-        return { name: c.resource, qty: fmt(c.qty), short: have < c.qty, have: fmt(have) };
-      });
-      return { src, mine, label: data.name, img: data.img, hint: plain(data.system.description), cost: S.priceLabel(first.cost), costs,
-        weeks: first.weeks, levels: b.levels.length, ok: check.ok, why: check.ok ? "" : check.why,
-        taken: b.unique && sys.buildings.some(x => x.key === b.key) };
-    };
-    const catalog = [
-      ...own.map(i => entry(i.toObject(), i.uuid, true)),
-      ...Object.keys(BUILDINGS).filter(k => !ownKeys.has(k)).map(k => entry(buildingItemData(k), k, false))
-    ];
+      if (editable && showCatalog) {
+        // Каталог: образцы ведущего — актёры-постройки без поселения (сверху) и встроенные; свой заменяет встроенную с тем же кодом
+        const own = game.actors.filter(a => a.type === "building" && !a.system.settlement).sort((a, b) => compareRu(a.name, b.name));
+        const ownKeys = new Set(own.map(i => buildingState(i).key));
+        const builtKeys = new Set(sys.buildings.map(x => x.key));
+        const entry = (data, src, mine) => {
+          const b = buildingState(data);
+          const first = b.levels[0] ?? { cost: [], weeks: 1 };
+          const check = S.canBuild(actor, data);
+          // Цена плашками: каждого ли ресурса хватает на складе (PLAN 4.239)
+          const costs = (first.cost ?? []).map(c => {
+            const have = c.resource === WEALTH ? sys.wealth : stock[c.resource] ?? 0;
+            return { name: c.resource, qty: fmt(c.qty), short: have < c.qty, have: fmt(have) };
+          });
+          return { src, mine, label: data.name, img: data.img, hint: plain(data.system.description), cost: S.priceLabel(first.cost), costs,
+            weeks: first.weeks, levels: b.levels.length, ok: check.ok, why: check.ok ? "" : check.why,
+            taken: b.unique && builtKeys.has(b.key) };
+        };
+        catalog = [
+          ...own.map(i => entry(i.toObject(), i.uuid, true)),
+          ...Object.keys(BUILDINGS).filter(k => !ownKeys.has(k)).map(k => entry(buildingItemData(k), k, false))
+        ];
+      }
+    }
 
-    const chronicle = [...sys.log].reverse().map(r => ({
+    const chronicle = tab === "chronicle" ? [...sys.log].reverse().map(r => ({
       when: `${r.monthLabel ?? ""}, ${r.week}-я неделя`, year: r.year, season: r.season,
       lines: Object.entries(r.net ?? {}).filter(([, v]) => v).map(([k, v]) => `${k} ${signed(v, fmt)}`).join(" · "),
       wealth: r.wealthGain ? `${signed(r.wealthGain, fmt)} Богатства` : "",
       events: (r.events ?? []).map(e => e.text), built: (r.built ?? []).map(b => b.name ?? b).join(", "),
       shortages: (r.shortages ?? []).map(s => `${s.resource.toLowerCase()} ${s.got} из ${s.need}`).join(", ")
-    }));
+    })) : [];
+
+    const army = tab === "army" ? this.#army(sum) : null;
+    const enrichedDescription = tab === "notes" && sys.description
+      ? await TextEditor.enrichHTML(sys.description, { relativeTo: actor, secrets: actor.isOwner })
+      : "";
 
     Object.assign(context, {
-      actor, sys, systemFields: sys.schema.fields, gm, editable, tab: this.tab, tradeQty: this.tradeQty, undo: S.lastWeek(actor)?.when ?? "",
-      showCatalog: this.showCatalog || !sys.buildings.length,
-      tabs: Object.entries(TABS).map(([id, label]) => ({ id, label, active: id === this.tab, badge: id === "economy" ? sys.decisions.length : 0 })),
+      actor, sys, systemFields: sys.schema.fields, gm, editable, tab, tradeQty: this.tradeQty, undo: S.lastWeek(actor)?.when ?? "",
+      showCatalog,
+      tabs: Object.entries(TABS).map(([id, label]) => ({ id, label, active: id === tab, badge: id === "economy" ? sys.decisions.length : 0 })),
       cal: { ...cal, months: MONTHS.map((label, i) => ({ n: i + 1, label, on: i + 1 === cal.month })) },
       families: { value: sys.families, ...sum },
       approval: {
@@ -201,14 +247,7 @@ export class SettlementSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       taxes: Object.entries(TAXES).map(([k, t]) => ({ key: k, label: t.label, selected: k === sys.taxes })),
       taxNote: sum.taxMult ? (sum.taxCoins ? `${sum.taxCoins} ${cur.abbr} в неделю` : "налог не берётся") : "без усадьбы налог не собрать",
       resources, needs, month, groups, catalog, chronicle, trade: sum.trade, storage: sum.storage, abbr: cur.abbr,
-      army: this.#army(sum),
-      routes: sys.routes.map(r => ({ ...r, to: fromUuidSync(r.to)?.name ?? "—", img: resourceIcon(r.resource) })),
-      routeTargets: game.actors.filter(a => a.type === "settlement" && a.id !== actor.id && a.visible).map(a => ({ uuid: a.uuid, name: a.name })),
-      // События месяца (PLAN 4.206)
-      decisions: sys.decisions.map(d => EV.decisionView(actor, d)).filter(Boolean),
-      modifiers: (sys.modifiers ?? []).map(m => ({ id: m.id, label: m.label, weeks: m.weeks, text: effectLabel({ mod: m }).replace(/^.*?»:?\s*/, "") })),
-      siege: sys.siege.units.length ? { weeks: sys.siege.weeks, units: sys.siege.units.map(u => fromUuidSync(u)?.name ?? "?").join(", ") } : null,
-      enrichedDescription: await TextEditor.enrichHTML(sys.description, { relativeTo: actor, secrets: actor.isOwner })
+      army, routes, routeTargets, decisions, modifiers, siege, enrichedDescription
     });
     return context;
   }
@@ -230,7 +269,7 @@ export class SettlementSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   /** Карточка постройки: уровень, что даёт, семьи на работе, стройка, улучшение. */
-  #card(b, sum) {
+  #card(b, sum, builderIds) {
     const lv = activeLevel(b);
     const next = levelDef(b, b.level + 1);
     const workers = sum.workers[b.id] ?? 0;
@@ -249,10 +288,11 @@ export class SettlementSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       if (lv.taxes) gives.push(lv.taxes > 1 ? `налог ×${lv.taxes}` : "налоги");
       if (b.trade) gives.push("торговля");
     }
+    const hasBuilder = builderIds ? builderIds.has(b.id) : this.#hasBuilder(b, sum);
     // Обустройство (PLAN 4.198): взято ступеней и какая строится
     const all = upgradeNodes(b);
     const working = b.research?.node ? all.find(x => x.id === b.research.node) : null;
-    const tree = all.length ? { done: b.upgrades.length, total: all.length, stalled: !!working && !this.#hasBuilder(b, sum),
+    const tree = all.length ? { done: b.upgrades.length, total: all.length, stalled: !!working && !hasBuilder,
       working: working ? { name: working.name, done: b.research.progress, weeks: working.weeks } : null } : null;
     const target = b.constructing ? next : null;
     const cost = next?.cost ?? [];
@@ -262,7 +302,7 @@ export class SettlementSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       pips: b.levels.map((_, i) => ({ on: i < b.level, next: b.constructing && i === b.level })),
       constructing: b.constructing, firstBuild: b.constructing && !b.level,
       progress: target ? { done: b.progress, weeks: target.weeks, pct: target.weeks ? Math.round((b.progress / target.weeks) * 100) : 0 } : null,
-      stalled: b.constructing && !this.#hasBuilder(b, sum),
+      stalled: b.constructing && !hasBuilder,
       max: lv?.families ?? 0, workers, canMore: workers < (lv?.families ?? 0) && sum.idle > 0, canLess: workers > 0,
       gives: gives.join(" · "), tree,
       manager: b.manager ? `${b.manager.name} — ${b.manager.label.toLowerCase()} ${b.manager.value}${b.manager.dice ? `, +${b.manager.dice}d4` : ""}` : "",

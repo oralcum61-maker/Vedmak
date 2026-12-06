@@ -7,11 +7,12 @@
 
 import { SYSTEM_ID } from "../util.mjs";
 
-const keep = [];
 const seen = new Set();
 
 /** Стили редких окон, чьи текстуры не стоит раскодировать при входе в мир. */
-const SKIP_STYLES = /(calendar|settlement|army|realm-sheet|nexus|gm-screen|vedmak-rare\.min)\.css/i;
+const SKIP_STYLES = /(calendar|settlement|army|realm-sheet|gm-screen|vedmak-rare\.min)\.css/i;
+/** Фактуры, не нужные на стартовом экране / базовом листе персонажа (грузятся по требованию при открытии своих окон). */
+const SKIP_TEXTURES = /(?:^|\/)(paper-fiber|paper-crease|stains|steel-plate|steel-brushed)\.webp$/i;
 
 /** Дождаться простоя браузера (или 2 с, если простоя нет). */
 export const idle = () => new Promise(resolve =>
@@ -31,8 +32,9 @@ function cssImages() {
       if (rule.cssRules) walk(rule.cssRules, base);
       if (!rule.style) continue;
       for (const m of rule.style.cssText.matchAll(/url\(["']?([^"')]+)["']?\)/g)) {
-        if (/^data:|\.(woff2?|ttf|otf)$/i.test(m[1])) continue;
-        try { out.push(new URL(m[1], base).href); } catch { /* битый адрес — мимо */ }
+        const raw = m[1];
+        if (/^(?:#|%23|data:)|\.(woff2?|ttf|otf)$/i.test(raw) || SKIP_TEXTURES.test(raw)) continue;
+        try { out.push(new URL(raw, base).href); } catch { /* битый адрес — мимо */ }
       }
     }
   };
@@ -67,7 +69,6 @@ async function decode(urls, perIdle = 2) {
       const img = new Image();
       img.decoding = "async";
       img.src = src;
-      keep.push(img);
       return img.decode().catch(() => {});
     }));
   }

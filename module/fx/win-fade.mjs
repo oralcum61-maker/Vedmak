@@ -13,6 +13,18 @@ const idle = f => (window.requestIdleCallback ?? (g => setTimeout(g, 200)))(f, {
 const SKIP_CLASSES = ["vedmak-hud", "vedmak-clock", "vedmak-nexus"];
 const isFadeWindow = el => !!el?.classList?.contains("vedmak") && !SKIP_CLASSES.some(c => el.classList.contains(c));
 
+/** Пометить рамочное окно ядра/модулей классом .vd-core-win (вместо глобального CSS :has(> .window-header)). */
+function markCoreWindow(el, hasFrame = null) {
+  if (!el?.classList?.contains("application")) return;
+  const framed = hasFrame !== null ? !!hasFrame : !!el.querySelector(":scope > .window-header");
+  const isCore = framed && !el.classList.contains("vedmak") && !el.classList.contains("vedmak-hud");
+  el.classList.toggle("vd-core-win", isCore);
+}
+
+function markExistingCoreWindows() {
+  for (const el of document.querySelectorAll(".application")) markCoreWindow(el);
+}
+
 /** Вынести окно в свой слой композитинга в простое (первая растеризация не на щелчке закрытия). */
 export function layerWindow(el) {
   if (!isFadeWindow(el) || el.classList.contains("vd-win-layer")) return;
@@ -41,6 +53,8 @@ let installed = false;
 export function registerWinFade() {
   if (installed) return;
   installed = true;
+  markExistingCoreWindows();
+  Hooks.once("ready", markExistingCoreWindows);
   Hooks.on("renderApplicationV2", app => {
     if (app) {
       app._vdFadeGen = (app._vdFadeGen || 0) + 1;
@@ -49,6 +63,7 @@ export function registerWinFade() {
         for (const a of app.element.getAnimations?.() ?? []) a.cancel();
         app.element.style.opacity = "";
       }
+      markCoreWindow(app.element, app.hasFrame);
     }
     layerWindow(app?.element);
   });

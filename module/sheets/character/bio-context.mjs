@@ -93,8 +93,12 @@ export async function prepareBioContext(actor, context, enrich) {
       ? `Проверка: d10 меньше Воли ${will} − ${a.days} дн., то есть меньше ${will - a.days}`
       : `Воля ${will} − ${a.days} дн.: проверку без дозы не пройти — ломка`
   }));
-  context.enrichedBiography = await enrich(system.biography);
-  context.enrichedNotes = await enrich(system.notes);
+  const [enrichedBiography, enrichedNotes] = await Promise.all([
+    system.biography ? enrich(system.biography) : "",
+    system.notes ? enrich(system.notes) : ""
+  ]);
+  context.enrichedBiography = enrichedBiography;
+  context.enrichedNotes = enrichedNotes;
 }
 
 /* --------------------- Действия статуса и зависимостей --------------------- */

@@ -550,33 +550,28 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       this.element.classList.toggle("limited", this.#limited);
       this.setPosition(this.#viewPosition(this.#limited));
     }
+    const parts = Array.isArray(options?.parts) ? options.parts : null;
+    const hasPart = id => !parts || parts.includes(id);
     // Наблюдатель: кнопки правки спрятаны, строки с проверками и переключателями видны, но не нажимаются
     markLockedActions(this, { view: VIEW_ACTIONS, inert: INERT_ACTIONS });
     // Редкие кнопки предметов — в меню по правой кнопке (PLAN 4.258)
     bindItemMenu(this);
     // Поиск навыка (PLAN 4.275): прячет строки не по запросу и пустые группы; запрос по названию параметра оставляет группу целиком
-    for (const input of this.element.querySelectorAll("input.skill-find")) {
-      input.value = this.skillFind;
-      if (input.dataset.bound) continue;
-      input.dataset.bound = "1";
-      input.addEventListener("input", () => { this.skillFind = input.value; this.#applySkillFind(); });
-      // Строка поиска — не поле актёра: форму листа не отправляет
-      input.addEventListener("change", event => event.stopPropagation());
+    if (hasPart("skills")) {
+      for (const input of this.element.querySelectorAll("input.skill-find")) input.value = this.skillFind;
+      if ((this.skillFind ?? "").trim()) this.#applySkillFind();
     }
-    this.#applySkillFind();
     // Сворачиваемые блоки (особенности расы в «Дневнике», сопротивления чудовища): запоминаем выбор в браузере
-    for (const det of this.element.querySelectorAll("details[data-fold-key]")) {
+    const foldNodes = parts
+      ? parts.flatMap(p => [...this.element.querySelectorAll(`[data-application-part="${p}"] details[data-fold-key]`)])
+      : this.element.querySelectorAll("details[data-fold-key]");
+    for (const det of foldNodes) {
       const key = `vedmak.fold.${det.dataset.foldKey}`;
       try {
         const saved = localStorage.getItem(key);
-        if (saved === "0") det.open = false;
-        else if (saved === "1") det.open = true;
+        if (saved === "0" && det.open) det.open = false;
+        else if (saved === "1" && !det.open) det.open = true;
       } catch { /* хранилище недоступно */ }
-      if (det.dataset.foldBound) continue;
-      det.dataset.foldBound = "1";
-      det.addEventListener("toggle", () => {
-        try { localStorage.setItem(key, det.open ? "1" : "0"); } catch {}
-      });
     }
     // Устаревшие скрытые вкладки держат прежние значения, а форма листа отправляется целиком: их поля ушли бы
     // вместе с правкой на открытой вкладке и откатили бы чужие изменения (кроны от ведущего, навыки из мастера).
@@ -589,49 +584,87 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     }
     this.#syncTabs();
     // Шкалы ПЗ/Вын/Токсичности доезжают от прежнего значения к новому (PLAN 4.67)
-    animateVitals(this, this.element, this.actor.id);
-    // Решительность в дуэли — не поле формы: форма писала бы текущий максимум во флаг при каждом сохранении,
-    // и после смены Воли или Инт Решительность не была бы полной («нет флага — максимум», verbal.mjs)
-    this._listen("input.duel-resolve-value", "change", async (event, input) => {
-      event.stopPropagation();
-      if (!(await setDuelResolve(this.actor, input.value))) this.render();
-    });
-    // Магический щит (Квен и т. п.) правится прямо на вкладке «Магия»; максимум не меньше значения (PLAN 4.261)
-    this._listen("input.shield-value", "change", async (event, input) => {
-      event.stopPropagation();
-      const v = Math.max(0, Math.round(Number(input.value) || 0));
-      await this.actor.update({ "system.shield.value": v, "system.shield.max": Math.max(v, this.actor.system.shield?.max ?? 0) });
-    });
-    // Поля предметов прямо в списках (количество): пишем в предмет, а не в актора
-    this._listen("input.item-field", "change", async (event, input) => {
-      event.stopPropagation();
-      const item = this.actor.items.get(input.closest("[data-item-id]")?.dataset.itemId);
-      if (item) await item.update({ [input.dataset.field]: Number(input.value) || 0 });
-    });
-    // Состояние критического ранения меняется прямо в списке
-    this._listen("select.crit-state", "change", async (_event, select) => {
-      const item = this.actor.items.get(select.closest("[data-item-id]")?.dataset.itemId);
-      if (item) await updateCritWoundState(this.actor, item, select.value);
-    });
-    // «Магия»: выбор знака, его формы и Вын ступенькой — без перерисовки листа, выбор живёт в окне
-    this._listen("button[data-sign-pick]", "click", (event, btn) => {
-      event.preventDefault();
-      this.signPick = btn.dataset.signPick;
-      applySignPick(this);
-    });
-    this._listen("button.cost-step", "click", (event, btn) => {
-      event.preventDefault();
-      const detail = btn.closest(".sign-detail");
-      this.signCost[detail.dataset.itemId] = (Number(detail.dataset.cost) || 1) + Number(btn.dataset.step);
-      applySignCost(this, detail);
-    });
-    applySignPick(this);
+    if (!parts || parts.some(p => p === "rail" || p === "header" || p === "combat" || p === "gear" || p === "body")) {
+      animateVitals(this, this.element, this.actor.id);
+    }
+    if (hasPart("magic")) applySignPick(this);
   }
 
-  /** Перехват щелчков по кнопкам правки без права правки (view-only.mjs). */
+  /** Перехват щелчков по кнопкам правки без права правки (view-only.mjs) и единые делегированные слушатели листа. */
   _attachFrameListeners() {
     super._attachFrameListeners();
     guardLockedActions(this, VIEW_ACTIONS);
+    if (this.element.dataset.vdBaseDelegated) return;
+    this.element.dataset.vdBaseDelegated = "1";
+    // Поиск навыка: ввод фильтрует на месте без перерисовки
+    this.element.addEventListener("input", event => {
+      const input = event.target;
+      if (!(input instanceof Element) || !input.matches("input.skill-find")) return;
+      this.skillFind = input.value;
+      this.#applySkillFind();
+    });
+    // Сворачиваемые блоки: toggle не всплывает, ловим на погружении
+    this.element.addEventListener("toggle", event => {
+      const det = event.target;
+      if (!(det instanceof Element) || det.tagName !== "DETAILS" || !det.dataset.foldKey) return;
+      try { localStorage.setItem(`vedmak.fold.${det.dataset.foldKey}`, det.open ? "1" : "0"); } catch {}
+    }, true);
+    // Поля вне формы листа перехватываем на погружении — до _onChangeForm на корне формы
+    this.element.addEventListener("change", async event => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.matches("input.skill-find")) {
+        // Строка поиска — не поле актёра: форму листа не отправляет
+        event.stopPropagation();
+        return;
+      }
+      if (target.matches("input.duel-resolve-value")) {
+        // Решительность в дуэли — не поле формы: форма писала бы текущий максимум во флаг при каждом сохранении,
+        // и после смены Воли или Инт Решительность не была бы полной («нет флага — максимум», verbal.mjs)
+        event.stopPropagation();
+        if (!(await setDuelResolve(this.actor, target.value))) this.render();
+        return;
+      }
+      if (target.matches("input.shield-value")) {
+        // Магический щит (Квен и т. п.) правится прямо на вкладке «Магия»; максимум не меньше значения (PLAN 4.261)
+        event.stopPropagation();
+        const v = Math.max(0, Math.round(Number(target.value) || 0));
+        await this.actor.update({ "system.shield.value": v, "system.shield.max": Math.max(v, this.actor.system.shield?.max ?? 0) });
+        return;
+      }
+      if (target.matches("input.item-field")) {
+        // Поля предметов прямо в списках (количество): пишем в предмет, а не в актора
+        event.stopPropagation();
+        const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+        if (item) await item.update({ [target.dataset.field]: Number(target.value) || 0 });
+        return;
+      }
+      if (target.matches("select.crit-state")) {
+        // Состояние критического ранения меняется прямо в списке
+        const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+        if (item) await updateCritWoundState(this.actor, item, target.value);
+      }
+    }, true);
+    // «Магия»: выбор знака, его формы и Вын ступенькой — без перерисовки листа, выбор живёт в окне
+    this.element.addEventListener("click", event => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const signBtn = target.closest("button[data-sign-pick]");
+      if (signBtn) {
+        event.preventDefault();
+        this.signPick = signBtn.dataset.signPick;
+        applySignPick(this);
+        return;
+      }
+      const stepBtn = target.closest("button.cost-step");
+      if (stepBtn) {
+        event.preventDefault();
+        const detail = stepBtn.closest(".sign-detail");
+        if (!detail) return;
+        this.signCost[detail.dataset.itemId] = (Number(detail.dataset.cost) || 1) + Number(stepBtn.dataset.step);
+        applySignCost(this, detail);
+      }
+    });
   }
 
   _onClose(options) {

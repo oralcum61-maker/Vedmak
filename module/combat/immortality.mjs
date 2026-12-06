@@ -176,21 +176,39 @@ export async function revive(actor) {
   await note(actor, "Бессмертие", [`${actor.name} возвращается к жизни.`]);
 }
 
-/** Время мира дошло до срока — ведущему карточка с кнопкой (учитываются и несвязанные жетоны сцен). */
-async function checkRevivals() {
-  const seen = new Set();
-  const actors = [];
-  for (const a of game.actors) { seen.add(a.uuid); actors.push(a); }
-  for (const scene of game.scenes) {
-    for (const t of scene.tokens) {
-      if (t.actorLink || !t.actor || seen.has(t.actor.uuid)) continue;
-      seen.add(t.actor.uuid);
-      actors.push(t.actor);
+/** Реестр UUID актёров с ожидающим флагом revival для O(1) раннего выхода в checkRevivals(). */
+const pendingRevivals = new Set();
+let revivalsHydrated = false;
+
+function syncRevivalActor(actor) {
+  if (!actor?.uuid) return;
+  const r = actor.getFlag?.(SYS, "revival") ?? actor.flags?.[SYS]?.revival;
+  if (r && !r.notified) pendingRevivals.add(actor.uuid);
+  else pendingRevivals.delete(actor.uuid);
+}
+
+function hydrateRevivals() {
+  pendingRevivals.clear();
+  for (const a of game.actors ?? []) syncRevivalActor(a);
+  for (const scene of game.scenes ?? []) {
+    for (const t of scene.tokens ?? []) {
+      if (!t.actorLink && t.actor) syncRevivalActor(t.actor);
     }
   }
-  for (const actor of actors) {
+  revivalsHydrated = true;
+}
+
+/** Время мира дошло до срока — ведущему карточка с кнопкой (учитываются и несвязанные жетоны сцен). */
+async function checkRevivals() {
+  if (!revivalsHydrated) hydrateRevivals();
+  if (!pendingRevivals.size) return;
+  for (const uuid of [...pendingRevivals]) {
+    const actor = fromUuidSync(uuid) ?? await fromUuid(uuid).catch(() => null);
+    if (!actor) { pendingRevivals.delete(uuid); continue; }
     const r = actor.getFlag(SYS, "revival");
-    if (!r || r.notified || game.time.worldTime < r.at) continue;
+    if (!r || r.notified) { pendingRevivals.delete(uuid); continue; }
+    if (game.time.worldTime < r.at) continue;
+    pendingRevivals.delete(uuid);
     await actor.setFlag(SYS, "revival", { ...r, notified: true });
     if (r.pc) await note(actor, "Бессмертие", [`Прошло ${r.days} дн.: тело ${actor.name} восстановилось.`],
       [{ action: "immortalRevive", label: "Поднять (1 ПЗ)" }], { owners: true });
@@ -309,8 +327,25 @@ export function registerImmortality() {
     if (isImmortalMonster(actor) && !actor.getFlag(SYS, "revival")) scheduleRevival(actor).catch(err => console.error("vedmak | бессмертие", err));
   });
 
+  if (game?.ready) hydrateRevivals();
+  else Hooks.once("ready", hydrateRevivals);
+
+  Hooks.on("createActor", actor => {
+    if (revivalsHydrated) syncRevivalActor(actor);
+  });
+  Hooks.on("deleteActor", actor => {
+    if (actor?.uuid) pendingRevivals.delete(actor.uuid);
+  });
+  Hooks.on("createToken", tokenDoc => {
+    if (revivalsHydrated && !tokenDoc?.actorLink && tokenDoc?.actor) syncRevivalActor(tokenDoc.actor);
+  });
+  Hooks.on("deleteToken", tokenDoc => {
+    if (!tokenDoc?.actorLink && tokenDoc?.actor?.uuid) pendingRevivals.delete(tokenDoc.actor.uuid);
+  });
+
   // Персонаж-вампир: за −максимум ПЗ — окончательная смерть; упал до 0 — пути возвращения; поднялся — цена возвращения
   Hooks.on("updateActor", (actor, changes) => {
+    if (revivalsHydrated && changes?.flags?.[SYS]) syncRevivalActor(actor);
     if (!gmHere() || foundry.utils.getProperty(changes, "system.hp.value") === undefined || !isImmortalPC(actor)) return;
     const hp = actor.system.hp.value;
     if (hp < immortalFloor(actor) && !actor.statuses.has("dead")) {

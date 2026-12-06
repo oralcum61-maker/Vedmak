@@ -26,7 +26,7 @@
         {{#if isWitcher}}
         <div class="line school">
           <span class="cap">Школа</span>
-          <span class="medal"><img src="{{schoolCard.img}}" alt=""></span>
+          <span class="medal"><img src="{{schoolCard.img}}" alt="" decoding="async"></span>
           <span class="school-body">
             <select name="system.details.school" aria-label="Ведьмачья школа">{{selectOptions schoolOptions selected=system.details.school}}</select>
             {{#if schoolHint}}<span class="school-note">{{schoolHint}}</span>{{/if}}

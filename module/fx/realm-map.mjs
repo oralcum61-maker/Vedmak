@@ -11,6 +11,7 @@ const SILVER = 0xd8d1c2, INK = 0x0d0e10, RED = 0xf0a08c, ROUTE = 0xe6c48a;
 
 let layer = null;
 let pending = false;
+const plateCache = new Map();
 
 const enabled = () => { try { return game.settings.get(SYS, "realmMap"); } catch { return true; } };
 
@@ -21,7 +22,9 @@ function mapLayer() {
   layer = new PIXI.Container();
   layer.eventMode = "none";
   layer.zIndex = 850;
+  layer.sortableChildren = true;
   layer.name = "vedmak-realm-map";
+  plateCache.clear();
   canvas.interface.addChild(layer);
   canvas.interface.sortableChildren = true;
   return layer;
@@ -56,15 +59,15 @@ const text = (str, { fill = SILVER, size = fontSize(), head = false } = {}) => {
   return t;
 };
 
-/** Плашка сводки над жетоном. */
-function plate(token, actor) {
+/** Плашка сводки над жетоном (кешируется по тексту/тревогам/размеру шрифта). */
+function buildPlate(token, actor, alerts, fs, yOff) {
   const sys = actor.system;
   const box = new PIXI.Container();
   box.name = `realm-plate:${actor.id}`;
-  const lines = [text(`Семьи ${sys.families} · Одобрение ${sys.approval} · Казна ${fmt(sys.wealth)}`)];
-  const alerts = townAlerts(actor);
-  if (alerts.length) lines.push(text(alerts.join(" · "), { fill: RED, size: Math.round(fontSize() * 0.85) }));
-  const pad = Math.round(fontSize() * 0.45);
+  box.zIndex = 2;
+  const lines = [text(`Семьи ${sys.families} · Одобрение ${sys.approval} · Казна ${fmt(sys.wealth)}`, { size: fs })];
+  if (alerts.length) lines.push(text(alerts.join(" · "), { fill: RED, size: Math.round(fs * 0.85) }));
+  const pad = Math.round(fs * 0.45);
   let y = pad;
   const w = Math.max(...lines.map(l => l.width)) + pad * 2;
   for (const l of lines) { l.position.set(0, y); y += l.height; }
@@ -74,8 +77,8 @@ function plate(token, actor) {
   bg.beginFill(INK, 0.82).drawRoundedRect(-w / 2, 0, w, h, pad).endFill();
   box.addChild(bg, ...lines);
   const c = token.center;
-  box.position.set(c.x, token.document.y - h - Math.round(fontSize() * 0.4));
-  return box;
+  box.position.set(c.x, token.document.y - h - yOff);
+  return { box, h };
 }
 
 /** Стрелка каравана: от края жетона к краю жетона, сдвинута вправо по ходу — встречные не слипаются. */
@@ -110,27 +113,68 @@ function arrow(from, to, label) {
   t.position.set(cx, cy);
   box.addChild(g, pill, t);
   box.name = "realm-route";
+  box.zIndex = 1;
   return box;
 }
 
-/** Перерисовать всё (дёшево: поселений на сцене единицы). */
+/** Перерисовать стрелки и обновить плашки (без пересоздания PIXI.Text при перетаскивании жетона). */
 export function drawRealmMap() {
   pending = false;
   const root = mapLayer();
   if (!root) return;
-  for (const c of root.removeChildren()) c.destroy({ children: true });
-  if (!enabled()) return;
+  for (let i = root.children.length - 1; i >= 0; i--) {
+    const c = root.children[i];
+    if (c.name === "realm-route") {
+      root.removeChildAt(i);
+      c.destroy({ children: true });
+    }
+  }
+  if (!enabled()) {
+    for (const c of root.removeChildren()) c.destroy({ children: true });
+    plateCache.clear();
+    return;
+  }
   const towns = townTokens();
+  const fs = fontSize();
+  const yOff = Math.round(fs * 0.4);
+  const seen = new Set();
   for (const { token, actor } of towns.values()) {
     if (!canSee(actor)) continue;
-    const by = new Map();
-    for (const r of actor.system.routes) {
-      if (!towns.has(r.to) || r.to === actor.uuid || !r.qty) continue;
-      by.set(r.to, [...(by.get(r.to) ?? []), `${r.resource} ${fmt(r.qty)}`]);
+    if (actor.system.routes.length) {
+      const by = new Map();
+      for (const r of actor.system.routes) {
+        if (!towns.has(r.to) || r.to === actor.uuid || !r.qty) continue;
+        by.set(r.to, [...(by.get(r.to) ?? []), `${r.resource} ${fmt(r.qty)}`]);
+      }
+      for (const [to, goods] of by) root.addChild(arrow(token, towns.get(to).token, goods.join(", ")));
     }
-    for (const [to, goods] of by) root.addChild(arrow(token, towns.get(to).token, goods.join(", ")));
+    seen.add(actor.id);
+    const sys = actor.system;
+    const alerts = townAlerts(actor);
+    const sig = `${sys.families}|${sys.approval}|${fmt(sys.wealth)}|${alerts.join("\u0001")}|${fs}`;
+    let entry = plateCache.get(actor.id);
+    if (entry && entry.sig === sig && !entry.box.destroyed && entry.box.parent === root) {
+      const c = token.center;
+      entry.box.position.set(c.x, token.document.y - entry.h - yOff);
+    } else {
+      if (entry && !entry.box.destroyed) {
+        entry.box.parent?.removeChild(entry.box);
+        entry.box.destroy({ children: true });
+      }
+      const built = buildPlate(token, actor, alerts, fs, yOff);
+      entry = { box: built.box, h: built.h, sig };
+      root.addChild(entry.box);
+      plateCache.set(actor.id, entry);
+    }
   }
-  for (const { token, actor } of towns.values()) if (canSee(actor)) root.addChild(plate(token, actor));
+  for (const [id, entry] of plateCache) {
+    if (seen.has(id)) continue;
+    if (!entry.box.destroyed) {
+      entry.box.parent?.removeChild(entry.box);
+      entry.box.destroy({ children: true });
+    }
+    plateCache.delete(id);
+  }
 }
 
 /** Перерисовка не чаще кадра. */
@@ -147,10 +191,10 @@ export function registerRealmMap() {
     scope: "client", config: true, type: Boolean, default: true, onChange: () => queueRealmMap()
   });
   Hooks.on("canvasReady", () => { lastPos.clear(); queueRealmMap(); });
-  Hooks.on("canvasTearDown", () => { layer = null; lastPos.clear(); });
+  Hooks.on("canvasTearDown", () => { layer = null; plateCache.clear(); lastPos.clear(); });
   const realm = doc => ["settlement", "building", "unit"].includes(doc?.type);
   const hasTownsOnScene = () => (canvas?.tokens?.placeables ?? []).some(t => !!townOf(t));
-  const hasPlates = () => !!(layer && !layer.destroyed && layer.children.length > 0);
+  const hasPlates = () => plateCache.size > 0 || !!(layer && !layer.destroyed && layer.children.length > 0);
   for (const hook of ["createActor", "updateActor", "deleteActor"]) {
     Hooks.on(hook, doc => { if (realm(doc) && (hasTownsOnScene() || hasPlates())) queueRealmMap(); });
   }

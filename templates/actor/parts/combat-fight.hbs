@@ -8,7 +8,7 @@
 
     {{#each attacks as |a|}}
     <div class="atk-row{{#if a.equipped}} ready{{else}} off{{/if}}" data-item-id="{{a.itemId}}">
-      <span class="atk-frame"><img src="{{a.img}}" class="atk-icon" alt=""></span>
+      <span class="atk-frame"><img src="{{a.img}}" class="atk-icon" alt="" loading="lazy" decoding="async"></span>
       <span class="atk-who">
         <span class="atk-name">
           {{#if a.itemId}}<a data-action="itemEdit">{{a.label}}</a>{{else}}{{a.label}}{{/if}}
@@ -190,12 +190,12 @@
           {{/each}}
         </div>
         <div class="doll" aria-label="Доспех по частям тела">
-          <img class="head" src="systems/vedmak/assets/glyphs/part-head-{{armorDoll.head}}.svg" alt="">
-          <img class="torso" src="systems/vedmak/assets/glyphs/part-torso-{{armorDoll.torso}}.svg" alt="">
-          <img class="rarm" src="systems/vedmak/assets/glyphs/part-arm-{{armorDoll.rightArm}}.svg" alt="">
-          <img class="larm" src="systems/vedmak/assets/glyphs/part-arm-{{armorDoll.leftArm}}.svg" alt="">
-          <img class="rleg" src="systems/vedmak/assets/glyphs/part-leg-{{armorDoll.rightLeg}}.svg" alt="">
-          <img class="lleg" src="systems/vedmak/assets/glyphs/part-leg-{{armorDoll.leftLeg}}.svg" alt="">
+          <img class="head" src="systems/vedmak/assets/glyphs/part-head-{{armorDoll.head}}.svg" alt="" decoding="async">
+          <img class="torso" src="systems/vedmak/assets/glyphs/part-torso-{{armorDoll.torso}}.svg" alt="" decoding="async">
+          <img class="rarm" src="systems/vedmak/assets/glyphs/part-arm-{{armorDoll.rightArm}}.svg" alt="" decoding="async">
+          <img class="larm" src="systems/vedmak/assets/glyphs/part-arm-{{armorDoll.leftArm}}.svg" alt="" decoding="async">
+          <img class="rleg" src="systems/vedmak/assets/glyphs/part-leg-{{armorDoll.rightLeg}}.svg" alt="" decoding="async">
+          <img class="lleg" src="systems/vedmak/assets/glyphs/part-leg-{{armorDoll.leftLeg}}.svg" alt="" decoding="async">
         </div>
         <div class="doll-col">
           {{#each armorDoll.right}}
@@ -231,7 +231,7 @@
 
       {{#each shields}}
       <div class="shield-line" data-item-id="{{id}}" data-tooltip="Блок щитом: прочность тратится за каждую блокированную атаку">
-        <img src="{{img}}" alt="">
+        <img src="{{img}}" alt="" loading="lazy" decoding="async">
         <span class="name">{{name}}</span>
         <span class="cap">прочность</span>
         {{#if @root.editable}}<input type="number" class="item-field shield-rel" data-field="system.reliability.value" value="{{relValue}}" min="0" step="1" aria-label="Прочность щита"><span class="of">/ {{relMax}}</span>
@@ -250,7 +250,7 @@
     </div>
     {{#each activeHexes as |h|}}
     <div class="vd-hex-card" data-effect-id="{{h.id}}">
-      <img src="{{h.img}}" alt="" class="vd-hex-ico">
+      <img src="{{h.img}}" alt="" class="vd-hex-ico" loading="lazy" decoding="async">
       <div class="vd-hex-body">
         <div class="vd-hex-head">
           <b class="vd-hex-name">{{h.name}}</b>
@@ -281,7 +281,7 @@
 
     {{#each critWounds as |w|}}
     <div class="wound level-{{w.levelKey}} state-{{w.state}}" data-item-id="{{w.id}}">
-      <img src="{{w.img}}" alt="" class="wound-icon">
+      <img src="{{w.img}}" alt="" class="wound-icon" loading="lazy" decoding="async">
       <div class="wound-body">
         <div class="wound-head">
           <a class="wound-name" data-action="itemEdit">{{w.name}}</a>

@@ -349,58 +349,91 @@ export class CharacterSheet extends VedmakActorSheet {
 
   /* ------------------------------ Отрисовка DOM ------------------------------ */
 
-  _onRender(context, options) {
-    super._onRender(context, options);
-    // Отбор компонентов по субстанции из единой неподвижной полосы:
-    // с другой подвкладки — переключает на «Компоненты» и сразу фильтрует; повторный щелчок снимает отбор.
-    this._listen("button.sub-filter", "click", (event, btn) => {
-      event.preventDefault();
-      const sub = btn.dataset.substance ?? "";
-      const onComponents = this.tabGroups.craft === "components";
-      if (!onComponents) {
-        this.craftFilter = sub;
-        this.changeTab("components", "craft");
+  _attachFrameListeners() {
+    super._attachFrameListeners();
+    if (this.element.dataset.vdCharDelegated) return;
+    this.element.dataset.vdCharDelegated = "1";
+    // Отбор компонентов по субстанции и «только готовые» рецепты: делегированы на корень окна
+    this.element.addEventListener("click", event => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const subBtn = target.closest("button.sub-filter");
+      if (subBtn) {
+        event.preventDefault();
+        const sub = subBtn.dataset.substance ?? "";
+        const onComponents = this.tabGroups.craft === "components";
+        if (!onComponents) {
+          this.craftFilter = sub;
+          const alreadyLoaded = this.#loadedCraftPanes.has("components");
+          this.changeTab("components", "craft");
+          if (alreadyLoaded) applyCraftFilter(this);
+          return;
+        }
+        this.craftFilter = this.craftFilter === sub ? "" : sub;
+        applyCraftFilter(this);
         return;
       }
-      this.craftFilter = this.craftFilter === sub ? "" : sub;
-      applyCraftFilter(this);
+      const readyBtn = target.closest("button.recipe-ready-filter");
+      if (readyBtn) {
+        event.preventDefault();
+        this.craftReadyOnly = !this.craftReadyOnly;
+        applyRecipeFilter(this);
+      }
     });
-    applyCraftFilter(this);
-    this._listen("button.recipe-ready-filter", "click", event => {
-      event.preventDefault();
-      this.craftReadyOnly = !this.craftReadyOnly;
-      applyRecipeFilter(this);
-    });
-    applyRecipeFilter(this);
-    // Жизненный путь: свой результат из списка (и следующий — не бросая), поведение ведьмака в десятилетии, возраст
-    const onLifepath = (selector, fn) => this._listen(selector, "change", (event, el) => {
-      event.stopPropagation();
-      if (el.value === "") return;
-      saveLifepath(this.actor, (data, lpMod) => fn(data, el, lpMod));
-    });
-    onLifepath("select[data-roll-path]", (data, el, lpMod) => lpMod.choosePath(data.rolls, el.dataset.rollPath, el.value, el.dataset.mod));
-    onLifepath("select[data-lp-risk]", (data, el, lpMod) => lpMod.setDecadeRisk(data.rolls, el.dataset.lpRisk, el.value));
-    onLifepath("input[data-lp-age]", (data, el) => { data.age = Math.max(0, Math.min(1000, Number(el.value) || 0)); });
-    // Значения древа хранятся в предмете профессии — меняем их напрямую.
-    // Профессию берём в момент правки: вкладка могла не перерисовываться с тех пор, как её сменили
-    this._listen("input.ability-value", "change", (event, input) => {
-      event.stopPropagation();
-      const prof = this.actor.system.profession;
-      if (prof) setAbilityValue(prof, Number(input.dataset.branch), Number(input.dataset.index), input.value);
-    });
-    // Расовые навыки: уровни и роль хранятся в предмете расы
-    this._listen("input.power-value", "change", (event, input) => {
-      event.stopPropagation();
-      setPowerValue(this.actor.system.race, input.dataset.key, Number(input.value) || 0);
-    });
-    this._listen("select[data-race-role]", "change", (event, select) => {
-      event.stopPropagation();
-      this.actor.system.race?.update({ [`system.${select.dataset.raceRole}`]: select.value });
-    });
-    this._listen("input.defining-value", "change", (event, input) => {
-      event.stopPropagation();
-      this.actor.system.profession?.update({ "system.definingSkill.value": Math.max(0, Number(input.value) || 0) });
-    });
+    // Жизненный путь, древо профессии и расовые навыки: на погружении до _onChangeForm
+    this.element.addEventListener("change", event => {
+      const el = event.target;
+      if (!(el instanceof Element)) return;
+      if (el.matches("select[data-roll-path]")) {
+        event.stopPropagation();
+        if (el.value === "") return;
+        saveLifepath(this.actor, (data, lpMod) => lpMod.choosePath(data.rolls, el.dataset.rollPath, el.value, el.dataset.mod));
+        return;
+      }
+      if (el.matches("select[data-lp-risk]")) {
+        event.stopPropagation();
+        if (el.value === "") return;
+        saveLifepath(this.actor, (data, lpMod) => lpMod.setDecadeRisk(data.rolls, el.dataset.lpRisk, el.value));
+        return;
+      }
+      if (el.matches("input[data-lp-age]")) {
+        event.stopPropagation();
+        if (el.value === "") return;
+        saveLifepath(this.actor, data => { data.age = Math.max(0, Math.min(1000, Number(el.value) || 0)); });
+        return;
+      }
+      if (el.matches("input.ability-value")) {
+        // Значения древа хранятся в предмете профессии — меняем их напрямую
+        event.stopPropagation();
+        const prof = this.actor.system.profession;
+        if (prof) setAbilityValue(prof, Number(el.dataset.branch), Number(el.dataset.index), el.value);
+        return;
+      }
+      if (el.matches("input.power-value")) {
+        // Расовые навыки: уровни и роль хранятся в предмете расы
+        event.stopPropagation();
+        setPowerValue(this.actor.system.race, el.dataset.key, Number(el.value) || 0);
+        return;
+      }
+      if (el.matches("select[data-race-role]")) {
+        event.stopPropagation();
+        this.actor.system.race?.update({ [`system.${el.dataset.raceRole}`]: el.value });
+        return;
+      }
+      if (el.matches("input.defining-value")) {
+        event.stopPropagation();
+        this.actor.system.profession?.update({ "system.definingSkill.value": Math.max(0, Number(el.value) || 0) });
+      }
+    }, true);
+  }
+
+  _onRender(context, options) {
+    super._onRender(context, options);
+    const parts = Array.isArray(options?.parts) ? options.parts : null;
+    if (!parts || parts.includes("craft")) {
+      if (this.craftFilter) applyCraftFilter(this);
+      if (this.craftReadyOnly) applyRecipeFilter(this);
+    }
   }
 
   /** Строки зависимостей: name="system.addictions.0.name" → массив. */

@@ -317,6 +317,8 @@
   background-image: linear-gradient(180deg, rgba(255, 245, 225, .04), transparent 55%, rgba(0, 0, 0, .2));
   box-shadow: inset 0 1px 0 rgba(255, 245, 225, .06), 0 0 0 1px #2a2b30, 0 0 0 2px rgba(0, 0, 0, .55);
   cursor: grab;
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 56px;
 }
 
 .cb-row:hover {
@@ -593,6 +595,11 @@
   border-radius: 4px;
   background: #1c1d21;
   box-shadow: inset 0 1px 0 rgba(255, 245, 225, .06), 0 0 0 1px #2a2b30, 0 0 0 2px rgba(0, 0, 0, .55);
+}
+
+.eb-cat-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 48px;
 }
 
 .eb-cat-row:hover {

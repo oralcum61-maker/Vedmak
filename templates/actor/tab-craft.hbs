@@ -9,7 +9,7 @@
         <span class="sockets">
           {{#each craft.sockets as |m|}}
           {{#if m.empty}}<span class="socket empty" data-tooltip="Свободное гнездо мутагена"><i></i></span>
-          {{else}}<span class="socket {{m.color}}" data-item-id="{{m.id}}" data-tooltip="{{m.name}}: {{m.effect}}"><img src="{{m.img}}" alt="{{m.name}}"></span>{{/if}}
+          {{else}}<span class="socket {{m.color}}" data-item-id="{{m.id}}" data-tooltip="{{m.name}}: {{m.effect}}"><img src="{{m.img}}" alt="{{m.name}}" decoding="async"></span>{{/if}}
           {{/each}}
         </span>
       </div>
@@ -18,7 +18,7 @@
         <span class="sockets implants">
           {{#each craft.implants as |m|}}
           {{#if m.empty}}{{#if @root.editable}}<a class="socket empty implant" data-action="implant" data-tooltip="Свободное место. Нажмите — вживить руну или глиф; гнёзд мутагенов это не занимает"><i></i></a>{{else}}<span class="socket empty implant" data-tooltip="Свободное место для руны или глифа"><i></i></span>{{/if}}
-          {{else}}<span class="socket implanted" data-item-id="{{m.id}}" data-tooltip="{{m.name}}: {{m.effect}}{{m.extra}}"><img src="{{m.img}}" alt="{{m.name}}"></span>{{/if}}
+          {{else}}<span class="socket implanted" data-item-id="{{m.id}}" data-tooltip="{{m.name}}: {{m.effect}}{{m.extra}}"><img src="{{m.img}}" alt="{{m.name}}" decoding="async"></span>{{/if}}
           {{/each}}
         </span>
       </div>
@@ -50,7 +50,7 @@
       <div class="subs">
         {{#each craft.substances as |s|}}
         <button type="button" class="sub sub-filter{{#if s.zero}} zero{{/if}}" style="--sub: {{s.color}}" data-substance="{{s.key}}" aria-pressed="false" data-tooltip="{{s.label}}: {{s.count}} в запасе — щелчок оставит только ингредиенты с ней">
-          <span class="subwell"><img src="{{s.img}}" alt="{{s.label}}"></span>
+          <span class="subwell"><img src="{{s.img}}" alt="{{s.label}}" decoding="async"></span>
           <b>{{s.count}}</b><span class="sub-name">{{s.label}}</span>
         </button>
         {{/each}}
@@ -67,7 +67,7 @@
     <div class="active-grid">
       {{#each craft.activeEffects}}
       <div class="active-card" data-effect-id="{{id}}">
-        <div class="item-frame small"><img src="{{img}}" alt=""></div>
+        <div class="item-frame small"><img src="{{img}}" alt="" decoding="async"></div>
         <div class="active-body">
           <div class="active-head"><span class="name">{{name}}</span><span class="grow"></span><b>{{remaining}}</b></div>
           <span class="active-bar{{#if oil}} oil{{/if}}"><span style="width: {{pct}}%"></span></span>
@@ -101,7 +101,7 @@
         <div class="alch-card" data-item-id="{{it.id}}">
           <div class="item-frame{{#if it.applied}} on{{/if}}">
             {{#if it.applied}}<span class="ribbon">действует</span>{{/if}}
-            <img src="{{it.img}}" alt="" loading="lazy">
+            <img src="{{it.img}}" alt="" loading="lazy" decoding="async">
             <span class="qty-badge">×{{it.quantity}}</span>
           </div>
           <div class="alch-body">
@@ -146,7 +146,7 @@
       {{#each group.items as |r|}}
       <div class="recipe-card{{#if r.ready}} ready{{/if}}" data-item-id="{{r.id}}">
         <div class="recipe-side">
-          <div class="item-frame"><img src="{{r.img}}" alt="" loading="lazy"></div>
+          <div class="item-frame"><img src="{{r.img}}" alt="" loading="lazy" decoding="async"></div>
           <span class="lvl" data-tooltip="Уровень: {{r.levelLabel}}">{{#each r.pips}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span>
         </div>
         <div class="recipe-body">
@@ -161,7 +161,7 @@
           </div>
           <div class="needs">
             {{#each r.components}}<span class="need{{#unless ok}} no{{/unless}}" data-tooltip="{{name}}: {{#if ok}}хватает{{else}}не хватает {{need}}{{/if}}"><i>{{#if ok}}✓{{else}}!{{/if}}</i>{{name}} <b>{{have}}</b><span class="of">/ {{need}}</span></span>{{/each}}
-            {{#each r.substances}}<span class="need{{#unless ok}} no{{/unless}}" data-tooltip="{{label}}: {{#if ok}}хватает{{else}}не хватает{{/if}}"><img src="{{img}}" alt="">{{label}} <b>{{have}}</b><span class="of">/ {{need}}</span></span>{{/each}}
+            {{#each r.substances}}<span class="need{{#unless ok}} no{{/unless}}" data-tooltip="{{label}}: {{#if ok}}хватает{{else}}не хватает{{/if}}"><img src="{{img}}" alt="" loading="lazy" decoding="async">{{label}} <b>{{have}}</b><span class="of">/ {{need}}</span></span>{{/each}}
             <span class="grow"></span>
             {{#each r.tools}}
             <span class="work-tool tiny{{#unless ok}} missing{{/unless}}" data-tooltip="{{label}}{{#unless ok}} — нет{{/unless}}"><svg viewBox="0 0 24 24" aria-hidden="true">
@@ -203,8 +203,8 @@
         {{#each group.items as |it|}}
         <div class="gear-tile" data-item-id="{{it.id}}"{{#if it.substance}} data-substance="{{it.substance.key}}"{{/if}}>
           <div class="item-frame">
-            {{#if it.substance}}<span class="sub-badge subwell" style="--sub: {{it.substance.color}}" data-tooltip="{{it.substance.label}}"><img src="{{it.substance.img}}" alt="{{it.substance.label}}"></span>{{/if}}
-            <img src="{{it.img}}" alt="" loading="lazy">
+            {{#if it.substance}}<span class="sub-badge subwell" style="--sub: {{it.substance.color}}" data-tooltip="{{it.substance.label}}"><img src="{{it.substance.img}}" alt="{{it.substance.label}}" loading="lazy" decoding="async"></span>{{/if}}
+            <img src="{{it.img}}" alt="" loading="lazy" decoding="async">
             <input type="number" class="qty item-field" data-field="system.quantity" value="{{it.quantity}}" min="0" data-tooltip="Количество" aria-label="Количество">
           </div>
           <a class="tile-name" data-action="itemEdit">{{it.name}}</a>
@@ -233,7 +233,7 @@
         <a class="add" data-action="itemCreate" data-type="enhancement" data-tooltip="Добавить усиление">+ Добавить</a></div>
       {{#each craft.enhancements as |e|}}
       <div class="enh-card" data-item-id="{{e.id}}">
-        <div class="item-frame"><img src="{{e.img}}" alt="" loading="lazy"><span class="qty-badge">×{{e.quantity}}</span></div>
+        <div class="item-frame"><img src="{{e.img}}" alt="" loading="lazy" decoding="async"><span class="qty-badge">×{{e.quantity}}</span></div>
         <div class="enh-body">
           <div class="recipe-head">
             <a class="item-name" data-action="itemEdit">{{e.name}}</a>

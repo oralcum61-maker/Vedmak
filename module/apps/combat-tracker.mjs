@@ -119,9 +119,32 @@ function enhanceCombatTracker(app, html) {
   }
 }
 
+const TRACKER_SYS_KEYS = new Set(["hp", "sta", "shield", "adrenaline", "stats", "bonus", "fx", "deathSaves"]);
+
+/** Влияют ли изменения актёра на отображаемые в трекере поля (ПЗ, Вын, щит, адреналин, реакции, параметры). */
+function trackerRelevantChanges(changes) {
+  if (!changes || typeof changes !== "object") return true;
+  if ("ownership" in changes) return true;
+  const sys = changes.system;
+  if (sys && typeof sys === "object") {
+    for (const k of Object.keys(sys)) if (TRACKER_SYS_KEYS.has(k)) return true;
+  }
+  const vf = changes.flags?.vedmak;
+  if (vf && typeof vf === "object") {
+    for (const k of Object.keys(vf)) if (k === "ctRefSpent" || k.endsWith("ctRefSpent")) return true;
+  }
+  for (const k of Object.keys(changes)) {
+    if (k.startsWith("system.") && TRACKER_SYS_KEYS.has(k.split(".")[1])) return true;
+    if (k.startsWith("flags.vedmak.") && k.endsWith("ctRefSpent")) return true;
+  }
+  return false;
+}
+
 export function registerCombatTracker() {
   Hooks.on("renderCombatTracker", enhanceCombatTracker);
-  Hooks.on("updateActor", actor => scheduleTrackerRefresh(actor));
+  Hooks.on("updateActor", (actor, changes) => {
+    if (trackerRelevantChanges(changes)) scheduleTrackerRefresh(actor);
+  });
   for (const h of ["createItem", "deleteItem", "updateItem"]) {
     Hooks.on(h, item => {
       if (item?.type === "critWound" && item.parent?.documentName === "Actor") scheduleTrackerRefresh(item.parent);

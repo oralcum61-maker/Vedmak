@@ -1,8 +1,8 @@
 // Хоумрул «Путь охотника» (The Hunter's Path: A Survival Module, Adalwulf of Aedirn) —
-// нулевой уровень (без импортов): настройка мира, местности, освещение, таблица добычи 1d10,
+// нулевой уровень (зависит только от util.mjs): настройка мира, местности, освещение, таблица добычи 1d10,
 // интеграция с бестиарием и детектор «Запаха крови» (Сырое мясо → −2 к Скрытности).
 
-const SYS = "vedmak";
+import { worldSetting } from "../util.mjs";
 
 /** Ключ флага хоумрульных документов в компендиумах. */
 export const HP_HOMEBREW_TAG = "huntersPath";
@@ -17,7 +17,7 @@ export const hpNorm = s => String(s ?? "")
 
 /** Включён ли хоумрул «Путь охотника» в текущем мире. */
 export function hpEnabled() {
-  try { return Boolean(globalThis.game?.settings?.get(SYS, "huntersPath")); } catch { return false; }
+  return Boolean(worldSetting("huntersPath", false));
 }
 
 /** Доступен ли документ компендиума с учётом статуса хоумрула «Путь охотника» (и кросс-тегов alsoHomebrew). */
@@ -26,9 +26,7 @@ export function hpDocAllowed(docOrFlags) {
   if (f.homebrew !== HP_HOMEBREW_TAG) return true;
   if (hpEnabled()) return true;
   if (Array.isArray(f.alsoHomebrew) && f.alsoHomebrew.length) {
-    return f.alsoHomebrew.some(tag => {
-      try { return Boolean(globalThis.game?.settings?.get(SYS, tag)); } catch { return false; }
-    });
+    return f.alsoHomebrew.some(tag => Boolean(worldSetting(tag, false)));
   }
   return false;
 }

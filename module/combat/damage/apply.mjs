@@ -455,14 +455,87 @@ function allowedHits(def) {
   return 1 + (split && !def.fixedLocation ? Math.min(split, Math.max(0, def.margin ?? 0)) : 0);
 }
 
+/** Ленивый O(1)-индекс карточек урона по defenseMessageId (убирает O(M²) обход game.messages). */
+const damageByDefense = new Map();
+const appliedByDefense = new Map();
+const defenseOfDamage = new Map();
+let damageIndexReady = false;
+
+function indexDamageMessage(msg) {
+  if (!msg?.id) return;
+  const prevDef = defenseOfDamage.get(msg.id);
+  const dmg = msg.flags?.vedmak?.damage;
+  const defId = dmg?.defenseMessageId || null;
+  if (prevDef && prevDef !== defId) {
+    const prevAll = damageByDefense.get(prevDef);
+    if (prevAll) { prevAll.delete(msg.id); if (!prevAll.size) damageByDefense.delete(prevDef); }
+    const prevApp = appliedByDefense.get(prevDef);
+    if (prevApp) { prevApp.delete(msg.id); if (!prevApp.size) appliedByDefense.delete(prevDef); }
+    defenseOfDamage.delete(msg.id);
+  }
+  if (!defId) return;
+  defenseOfDamage.set(msg.id, defId);
+  let all = damageByDefense.get(defId);
+  if (!all) damageByDefense.set(defId, all = new Set());
+  all.add(msg.id);
+  if (dmg.applied) {
+    let app = appliedByDefense.get(defId);
+    if (!app) appliedByDefense.set(defId, app = new Set());
+    app.add(msg.id);
+  } else {
+    const app = appliedByDefense.get(defId);
+    if (app) { app.delete(msg.id); if (!app.size) appliedByDefense.delete(defId); }
+  }
+}
+
+function unindexDamageMessage(msgId) {
+  const defId = defenseOfDamage.get(msgId);
+  if (!defId) return;
+  defenseOfDamage.delete(msgId);
+  const all = damageByDefense.get(defId);
+  if (all) { all.delete(msgId); if (!all.size) damageByDefense.delete(defId); }
+  const app = appliedByDefense.get(defId);
+  if (app) { app.delete(msgId); if (!app.size) appliedByDefense.delete(defId); }
+}
+
+function ensureDamageIndex() {
+  if (damageIndexReady) return;
+  damageIndexReady = true;
+  for (const m of game.messages ?? []) indexDamageMessage(m);
+}
+
+Hooks.on("createChatMessage", msg => { if (damageIndexReady) indexDamageMessage(msg); });
+Hooks.on("updateChatMessage", msg => { if (damageIndexReady) indexDamageMessage(msg); });
+Hooks.on("deleteChatMessage", msg => { if (damageIndexReady && msg?.id) unindexDamageMessage(msg.id); });
+
+/** Неприменённые соседние карточки урона по той же защите (для перерисовки без O(M) обхода). */
+export function unappliedDamageForDefense(defId, exceptId = null) {
+  if (!defId) return [];
+  ensureDamageIndex();
+  const all = damageByDefense.get(defId);
+  if (!all?.size) return [];
+  const out = [];
+  for (const id of [...all]) {
+    if (id === exceptId) continue;
+    const m = game.messages.get(id);
+    if (!m) { unindexDamageMessage(id); continue; }
+    if (m.flags.vedmak?.damage?.defenseMessageId === defId && !m.flags.vedmak.damage.applied) out.push(m);
+  }
+  return out;
+}
+
 /** Сколько карточек урона по этой защите уже применено или применяется сейчас (кроме exceptId). */
 function appliedDamageCount(defMsg, exceptId) {
+  ensureDamageIndex();
   let applied = 0;
-  const msgs = game.messages.contents;
-  for (let i = msgs.length - 1; i >= 0; i--) {
-    const m = msgs[i];
-    if (m.id === defMsg.id) break;
-    if (m.id !== exceptId && m.flags.vedmak?.damage?.defenseMessageId === defMsg.id && m.flags.vedmak.damage.applied) applied++;
+  const appSet = appliedByDefense.get(defMsg.id);
+  if (appSet?.size) {
+    for (const id of [...appSet]) {
+      if (id === exceptId) continue;
+      const m = game.messages.get(id);
+      if (!m) { unindexDamageMessage(id); continue; }
+      if (m.flags.vedmak?.damage?.defenseMessageId === defMsg.id && m.flags.vedmak.damage.applied) applied++;
+    }
   }
   // Карточки в работе у ведущего: флаг applied у них ставится только в конце
   for (const id of applyingMessages) {

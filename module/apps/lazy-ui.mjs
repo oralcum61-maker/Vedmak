@@ -1,9 +1,152 @@
-// Лёгкие точки входа для редких окон (Code-Splitting под Radmin VPN):
-// регистрируют кнопки, хуки и меню настроек без жадной загрузки тяжёлых приложений при старте мира.
+// Лёгкие точки входа для редких окон и стилей (Code-Splitting под Radmin VPN):
+// регистрируют кнопки, хуки, ленивую загрузку vedmak-rare.min.css и меню настроек без жадной загрузки тяжёлых приложений при старте мира.
 
-import { registerGMHandler, resolveActor } from "../core/sockets.mjs";
+import { registerGMHandler, registerBroadcast, resolveActor } from "../core/sockets.mjs";
+import { esc, partyActors, renderTemplate } from "../util.mjs";
+import { ctEnabled } from "../config/combat-techniques.mjs";
+import { realmConfirm } from "./realm-dialog.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
+const SYS = "vedmak";
+
+/* -------------------------------------------------------------------------- */
+/*  Ленивая загрузка vedmak-rare.min.css (0 FOUC, идемпотентный промис)        */
+/* -------------------------------------------------------------------------- */
+
+let rareCssPromise = null;
+let rareCssLoaded = false;
+
+/**
+ * Однократно подключить `styles/vedmak-rare.min.css` и дождаться загрузки.
+ * Повторные вызовы возвращают тот же промис; после загрузки `isRareCssLoaded()` возвращает true.
+ */
+export function ensureRareCss() {
+  if (rareCssPromise) return rareCssPromise;
+  const existing = document.querySelector('link[data-vedmak-rare], link[href*="vedmak-rare.min.css"]');
+  if (existing) {
+    if (existing.sheet) {
+      rareCssLoaded = true;
+      rareCssPromise = Promise.resolve();
+      return rareCssPromise;
+    }
+    rareCssPromise = new Promise(resolve => {
+      const done = () => { rareCssLoaded = true; resolve(); };
+      existing.addEventListener("load", done, { once: true });
+      existing.addEventListener("error", done, { once: true });
+    });
+    return rareCssPromise;
+  }
+  rareCssPromise = new Promise(resolve => {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    const rel = "systems/vedmak/styles/vedmak-rare.min.css";
+    link.href = globalThis.foundry?.utils?.getRoute ? foundry.utils.getRoute(rel) : rel;
+    link.dataset.vedmakRare = "1";
+    const done = () => { rareCssLoaded = true; resolve(); };
+    link.onload = done;
+    link.onerror = done;
+    document.head.append(link);
+  });
+  return rareCssPromise;
+}
+
+/**
+ * Обернуть `Cls.prototype.render`, чтобы до первой отрисовки редкого листа/окна
+ * обязательно подгрузился `vedmak-rare.min.css` (без вспышки нестилизованного DOM).
+ */
+export function withRareCss(Cls, extraLoader = null) {
+  if (!Cls?.prototype || Cls.prototype._vdRareWrapped) return Cls;
+  const origRender = Cls.prototype.render;
+  if (typeof origRender !== "function") return Cls;
+  Cls.prototype._vdRareWrapped = true;
+  Cls.prototype.render = function (...args) {
+    if (rareCssLoaded && !extraLoader) return origRender.apply(this, args);
+    const waitAll = extraLoader
+      ? Promise.all([ensureRareCss(), extraLoader()])
+      : ensureRareCss();
+    return waitAll.then(() => origRender.apply(this, args));
+  };
+  return Cls;
+}
+
+/** Подгрузить редкие стили, если в чате отрендерилась карточка редкого модуля (неделя поселения, битва, охота, экран ведущего). */
+export function registerRareChatCssHook() {
+  const RARE_CARD_SEL = ".vedmak-card.settlement-week, .vedmak-card.settlement-event, .vedmak-card.battle-round, .vedmak-card.hp-card, .vedmak-card.gs-reward-card, .vedmak-card .gmc-rows, .vedmak-card .gmt-lines";
+  Hooks.on("renderChatMessageHTML", (_message, html) => {
+    if (rareCssLoaded) return;
+    const root = html instanceof HTMLElement ? html : html?.[0];
+    if (root?.querySelector?.(RARE_CARD_SEL)) ensureRareCss();
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Прокси-дескриптор для ленивого открытия окон (совместим с sync и await)    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Возвращает thenable-прокси, который при `await` разворачивается в реальный экземпляр окна,
+ * а при синхронном использовании (например, `const app = open(); await wait(...); app.close()`)
+ * прозрачно делегирует свойства и методы в загруженное окно (и ставит в очередь ранние вызовы).
+ */
+export function lazyOpenHandle(loader, { queuedMethods = [] } = {}) {
+  const state = { app: null, tail: null };
+  const queuedSet = new Set(["render", "close", ...queuedMethods]);
+  const ready = Promise.resolve().then(loader).then(app => {
+    state.app = app ?? null;
+    return app;
+  });
+  state.tail = ready;
+  return new Proxy({}, {
+    get(_target, prop) {
+      if (prop === "then") return (onFulfilled, onRejected) => state.tail.then(onFulfilled, onRejected);
+      if (prop === "catch") return onRejected => state.tail.catch(onRejected);
+      if (prop === "finally") return onFinally => state.tail.finally(onFinally);
+      if (state.app) {
+        const v = state.app[prop];
+        return typeof v === "function" ? v.bind(state.app) : v;
+      }
+      if (prop === "rendered") return false;
+      if (queuedSet.has(prop)) {
+        return (...args) => {
+          const next = state.tail.then(app => app?.[prop]?.(...args));
+          state.tail = next.then(() => state.app, () => state.app);
+          return next;
+        };
+      }
+      return undefined;
+    },
+    set(_target, prop, value) {
+      if (state.app) { state.app[prop] = value; return true; }
+      state.tail = state.tail.then(app => { if (app) app[prop] = value; return app; });
+      return true;
+    }
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Ленивые меню настроек и конструктор-заглушка                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Создать лёгкий класс-заглушку для `game.settings.registerMenu`: настоящий класс окна загружается
+ * динамическим `import()` только когда ведущий нажимает кнопку меню в настройках.
+ */
+export function lazySettingsMenu(loader) {
+  return class LazySettingsMenu extends ApplicationV2 {
+    async render(...args) {
+      const [, AppClass] = await Promise.all([ensureRareCss(), loader()]);
+      const existing = AppClass.DEFAULT_OPTIONS?.id
+        ? foundry.applications.instances.get(AppClass.DEFAULT_OPTIONS.id)
+        : null;
+      const app = existing ?? new AppClass();
+      return app.render(...args);
+    }
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Игры в таверне и Расследования                                             */
+/* -------------------------------------------------------------------------- */
 
 /** Кнопка «Игры в таверне» в журнале и ленивый сокет `tavernUpdate` (грузит tavern-app.mjs только по требованию). */
 export function registerTavernUiLazy() {
@@ -14,7 +157,7 @@ export function registerTavernUiLazy() {
     serialKey: data => resolveActor(data?.uuid)?.uuid ?? (data?.uuid ? String(data.uuid) : null)
   });
 
-  Hooks.on("renderJournalDirectory", (app, html) => {
+  Hooks.on("renderJournalDirectory", (_app, html) => {
     const root = html instanceof HTMLElement ? html : html?.[0];
     const header = root?.querySelector(".directory-header .header-actions") ?? root?.querySelector(".directory-header");
     if (!header || header.querySelector(".vd-tavern")) return;
@@ -22,15 +165,15 @@ export function registerTavernUiLazy() {
     btn.type = "button";
     btn.className = "vd-tavern";
     btn.innerHTML = '<i class="fa-solid fa-beer-mug-empty"></i> Игры в таверне';
-    btn.addEventListener("click", () => import("./tavern-app.mjs").then(m => m.TavernApp.open()));
+    btn.addEventListener("click", () => Promise.all([ensureRareCss(), import("./tavern-app.mjs")]).then(([, m]) => m.TavernApp.open()));
     header.append(btn);
   });
 }
 
 /** Кнопка «Расследования» в журнале и автообновление открытого окна без жадной загрузки investigation-app.mjs. */
 export function registerInvestigationUiLazy() {
-  Hooks.on("renderJournalDirectory", (app, html) => {
-    if (!game.settings.get("vedmak", "investigation")) return;
+  Hooks.on("renderJournalDirectory", (_app, html) => {
+    if (!game.settings.get(SYS, "investigation")) return;
     const root = html instanceof HTMLElement ? html : html?.[0];
     const header = root?.querySelector(".directory-header .header-actions") ?? root?.querySelector(".directory-header");
     if (!header || header.querySelector(".vd-investigation")) return;
@@ -38,7 +181,7 @@ export function registerInvestigationUiLazy() {
     btn.type = "button";
     btn.className = "vd-investigation";
     btn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i> Расследования';
-    btn.addEventListener("click", () => import("./investigation-app.mjs").then(m => m.InvestigationApp.open()));
+    btn.addEventListener("click", () => Promise.all([ensureRareCss(), import("./investigation-app.mjs")]).then(([, m]) => m.InvestigationApp.open()));
     header.append(btn);
   });
 
@@ -52,19 +195,423 @@ export function registerInvestigationUiLazy() {
   });
 }
 
-/**
- * Создать лёгкий класс-заглушку для `game.settings.registerMenu`: настоящий класс окна загружается
- * динамическим `import()` только когда ведущий нажимает кнопку меню в настройках.
- */
-export function lazySettingsMenu(loader) {
-  return class LazySettingsMenu extends ApplicationV2 {
-    async render(...args) {
-      const AppClass = await loader();
-      const existing = AppClass.DEFAULT_OPTIONS?.id
-        ? foundry.applications.instances.get(AppClass.DEFAULT_OPTIONS.id)
-        : null;
-      const app = existing ?? new AppClass();
-      return app.render(...args);
-    }
+/* -------------------------------------------------------------------------- */
+/*  Настройки системы (settings-ui.mjs)                                        */
+/* -------------------------------------------------------------------------- */
+
+let settingsUiPromise = null;
+function ensureSettingsUiLoaded() {
+  if (!settingsUiPromise) {
+    settingsUiPromise = import("./settings-ui.mjs").then(m => {
+      m.registerSettingsUi();
+      return m;
+    });
+  }
+  return settingsUiPromise;
+}
+
+/** Открыть окно настроек сразу на вкладке системы «Ведьмак: НРИ» (ленивая загрузка CSS и settings-ui.mjs). */
+export async function openSystemSettingsLazy() {
+  const [, m] = await Promise.all([ensureRareCss(), ensureSettingsUiLoaded()]);
+  return m.openSystemSettings();
+}
+
+/** Кнопка в боковой панели «Настройки» и обёртка SettingsConfig.render до первого показа. */
+export function registerSettingsUiLazy() {
+  Hooks.on("renderSettings", (_app, html) => {
+    const root = html instanceof HTMLElement ? html : html?.[0];
+    const sec = root?.querySelector("section.settings");
+    if (!sec || sec.querySelector(".vd-open-sys-settings")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "vd-open-sys-settings";
+    btn.innerHTML = `<i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Настройки «${esc(game.system?.title ?? "Ведьмак: НРИ")}»`;
+    btn.addEventListener("click", () => openSystemSettingsLazy());
+    const configureBtn = sec.querySelector("button[data-app='configure']");
+    if (configureBtn) configureBtn.before(btn);
+    else sec.append(btn);
+  });
+
+  const SettingsConfigCls = foundry.applications?.settings?.SettingsConfig;
+  if (SettingsConfigCls) withRareCss(SettingsConfigCls, ensureSettingsUiLoaded);
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Экран ведущего (gm-screen.mjs)                                             */
+/* -------------------------------------------------------------------------- */
+
+let gmScreenModPromise = null;
+const loadGmScreen = () => (gmScreenModPromise ??= import("./gm-screen.mjs"));
+
+export function openGmScreenLazy() {
+  return lazyOpenHandle(() => Promise.all([ensureRareCss(), loadGmScreen()]).then(([, m]) => m.GmScreen.open()));
+}
+
+export function toggleGmScreenLazy() {
+  const existing = foundry.applications.instances.get("vedmak-gm-screen");
+  if (existing?.rendered) return existing.close();
+  return openGmScreenLazy();
+}
+
+export const gmScreenLazyApi = {
+  partyActors,
+  GmScreen: lazySettingsMenu(() => loadGmScreen().then(m => m.GmScreen)),
+  open: openGmScreenLazy,
+  toggle: toggleGmScreenLazy,
+  grantPartyReward: (...args) => loadGmScreen().then(m => m.grantPartyReward(...args)),
+  rollBiomeEncounter: (...args) => loadGmScreen().then(m => m.rollBiomeEncounter(...args)),
+  groupCheck: (...args) => loadGmScreen().then(m => m.groupCheck(...args)),
+  drawDeep: (...args) => loadGmScreen().then(m => m.drawDeep(...args)),
+  rollToGm: (...args) => loadGmScreen().then(m => m.rollToGm(...args))
+};
+
+export function registerGmScreenLazy() {
+  game.settings.register(SYS, "gmNotes", { scope: "world", config: false, type: String, default: "" });
+  game.keybindings.register(SYS, "gmScreen", {
+    name: "Экран ведущего",
+    hint: "Открыть или закрыть экран ведущего: герои, тайные проверки, справочник, генераторы, заметки.",
+    editable: [{ key: "KeyG", modifiers: ["Shift"] }],
+    restricted: true,
+    onDown: () => { toggleGmScreenLazy(); return true; }
+  });
+  Hooks.on("getSceneControlButtons", controls => {
+    const tokens = controls.tokens ?? controls.token;
+    if (!tokens?.tools || !game.user.isGM) return;
+    tokens.tools.vedmakGmScreen = {
+      name: "vedmakGmScreen", title: "Экран ведущего (Shift+G)", icon: "fa-solid fa-book-open-reader",
+      order: 99, button: true, visible: true, onChange: () => openGmScreenLazy()
+    };
+  });
+  Hooks.on("renderActorDirectory", (_app, html) => {
+    if (!game.user.isGM) return;
+    const root = html instanceof HTMLElement ? html : html?.[0];
+    const header = root?.querySelector(".directory-header .header-actions") ?? root?.querySelector(".directory-header");
+    if (!header || header.querySelector(".vd-gm-screen")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "vd-gm-screen";
+    btn.dataset.tooltip = "Экран ведущего (Shift+G): герои, тайные проверки, справочник, генераторы, заметки";
+    btn.innerHTML = '<i class="fa-solid fa-book-open-reader"></i> Экран ведущего';
+    btn.addEventListener("click", () => toggleGmScreenLazy());
+    header.append(btn);
+  });
+  let queued = false;
+  const again = () => {
+    const app = foundry.applications.instances.get("vedmak-gm-screen");
+    if (!app?.rendered || queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; app.render({ parts: ["party"] }); });
   };
+  for (const hook of ["updateActor", "createActor", "deleteActor"]) Hooks.on(hook, doc => { if (doc.type === "character") again(); });
+  for (const hook of ["createItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) {
+    Hooks.on(hook, doc => { if (doc.parent?.type === "character") again(); });
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Каталог компендиумов (compendium-browser.mjs)                              */
+/* -------------------------------------------------------------------------- */
+
+let browserModPromise = null;
+let browserClass = null;
+const loadCompendiumBrowser = () => (browserModPromise ??= import("./compendium-browser.mjs").then(m => {
+  browserClass = m.CompendiumBrowser;
+  return m;
+}));
+
+const BROWSER_TAB_STUBS = [
+  { id: "weapons", pack: "vedmak.weapons", docType: "Item", label: "Оружие" },
+  { id: "armor", pack: "vedmak.armor", docType: "Item", label: "Броня" },
+  { id: "gear", pack: "vedmak.gear", docType: "Item", label: "Снаряжение" },
+  { id: "alchemy", pack: "vedmak.alchemy", docType: "Item", label: "Алхимия" },
+  { id: "magic", pack: "vedmak.magic", docType: "Item", label: "Магия" },
+  { id: "recipes", pack: "vedmak.recipes", docType: "Item", label: "Рецепты" },
+  { id: "components", pack: "vedmak.components", docType: "Item", label: "Компоненты" },
+  { id: "enhancements", pack: "vedmak.enhancements", docType: "Item", label: "Усиления" },
+  { id: "bestiary", pack: "vedmak.bestiary", docType: "Actor", label: "Бестиарий", gmOnly: true },
+  { id: "races", pack: "vedmak.races", docType: "Item", label: "Расы" },
+  { id: "professions", pack: "vedmak.professions", docType: "Item", label: "Профессии" },
+  { id: "techniques", pack: "vedmak.techniques", docType: "Item", label: "Приёмы", ctOnly: true }
+];
+
+export class LazyCompendiumBrowser {
+  tab = "weapons";
+  query = "";
+  sort = "name";
+  filters = {};
+  targetActor = null;
+  #real = null;
+
+  constructor(options = {}) {
+    if (browserClass) return new browserClass(options);
+    this._options = options;
+  }
+
+  static clearCache(tabId = null) {
+    if (browserClass) return browserClass.clearCache(tabId);
+    loadCompendiumBrowser().then(m => m.CompendiumBrowser.clearCache(tabId));
+  }
+
+  static async loadTab(tabId) {
+    const m = await loadCompendiumBrowser();
+    return m.CompendiumBrowser.loadTab(tabId);
+  }
+
+  get allowedTabs() {
+    if (this.#real) return this.#real.allowedTabs;
+    const isGM = !!game.user?.isGM;
+    const ctOn = ctEnabled();
+    return BROWSER_TAB_STUBS.filter(t => (!t.gmOnly || isGM) && (!t.ctOnly || ctOn));
+  }
+
+  async #ensureReal() {
+    if (!this.#real) {
+      const m = await loadCompendiumBrowser();
+      this.#real = new m.CompendiumBrowser(this._options);
+    }
+    this.#real.tab = this.tab;
+    this.#real.query = this.query;
+    this.#real.sort = this.sort;
+    this.#real.filters = this.filters;
+    this.#real.targetActor = this.targetActor;
+    return this.#real;
+  }
+
+  async _prepareContext(...args) {
+    const real = await this.#ensureReal();
+    return real._prepareContext(...args);
+  }
+
+  async render(...args) {
+    const [, real] = await Promise.all([ensureRareCss(), this.#ensureReal()]);
+    return real.render(...args);
+  }
+
+  async close(...args) {
+    return this.#real?.close(...args);
+  }
+}
+
+export function openCompendiumBrowserLazy(opts = {}) {
+  return lazyOpenHandle(() => Promise.all([ensureRareCss(), loadCompendiumBrowser()]).then(([, m]) => m.openCompendiumBrowser(opts)));
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Доска заказов, Банк, Осада, Календарь, Битва                               */
+/* -------------------------------------------------------------------------- */
+
+export function openContractBoardLazy(opts = {}) {
+  return lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./contract-board.mjs")]).then(([, m]) => m.ContractBoardApp.open(opts)));
+}
+
+export function openSiegeLazy(opts = {}) {
+  return lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./siege-app.mjs")]).then(([, m]) => m.SiegeApp.open(opts)));
+}
+
+export const LazySiegeApp = lazySettingsMenu(() => import("./siege-app.mjs").then(m => m.SiegeApp));
+
+export function openCalendarLazy() {
+  return lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./calendar-app.mjs")]).then(([, m]) => m.CalendarApp.open()));
+}
+
+export function registerCalendarAppUiLazy() {
+  let pending = null;
+  Hooks.on("vedmakCalendarChanged", () => {
+    clearTimeout(pending);
+    pending = setTimeout(() => foundry.applications.instances.get("vedmak-calendar")?.refreshSafely(), 150);
+  });
+  Hooks.on("canvasReady", () => foundry.applications.instances.get("vedmak-calendar")?.refreshSafely());
+}
+
+export function openBattleLazy(units = []) {
+  return lazyOpenHandle(
+    () => Promise.all([ensureRareCss(), import("./battle-app.mjs")]).then(([, m]) => m.BattleApp.open(units)),
+    { queuedMethods: ["add", "syncField"] }
+  );
+}
+
+export function openBattleFromSceneLazy(scene, point, opts = {}) {
+  return lazyOpenHandle(
+    () => Promise.all([ensureRareCss(), import("./battle-app.mjs")]).then(([, m]) => m.BattleApp.fromScene(scene, point, opts)),
+    { queuedMethods: ["add", "syncField"] }
+  );
+}
+
+/** Лёгкий слушатель столкновения отрядов на карте: грузит battle-app.mjs только когда отряд-жетон действительно сошёлся с врагом. */
+export function registerMapBattleLazy() {
+  const showText = ({ scene, token, text, danger }) => {
+    if (canvas?.scene?.id !== scene) return;
+    const t = canvas.tokens?.get(token);
+    if (!t) return;
+    canvas.interface?.createScrollingText(t.center, text, {
+      anchor: CONST.TEXT_ANCHOR_POINTS.TOP, fontSize: 30,
+      fill: danger ? 0xe0856f : 0xd9d2c3, stroke: 0x101113, strokeThickness: 4, jitter: 0.25
+    });
+  };
+  registerBroadcast("battleText", showText);
+
+  const tokenCenter = (t, at = t.movement?.destination ?? t) => {
+    const size = t.parent?.grid?.size ?? 100;
+    return { x: at.x + (t.width * size) / 2, y: at.y + (t.height * size) / 2, elevation: at.elevation ?? t.elevation ?? 0 };
+  };
+  const inContact = (a, b, ca) => {
+    const size = a.parent?.grid?.size ?? 100;
+    const cb = tokenCenter(b);
+    return Math.hypot(ca.x - cb.x, ca.y - cb.y) <= ((a.width + b.width) * size) / 2 + size * 0.6;
+  };
+  const SECRET = () => CONST.TOKEN_DISPOSITIONS.SECRET;
+  const foes = (a, b) => a.disposition !== b.disposition && a.disposition !== SECRET() && b.disposition !== SECRET();
+
+  const declined = new Set();
+  const asking = new Set();
+
+  Hooks.on("moveToken", async (tokenDoc, movement, _operation, user) => {
+    if (tokenDoc.actor?.type !== "unit" || !(tokenDoc.actor.system.soldiers > 0)) return;
+    const gm = game.users.activeGM === game.user;
+    const mover = (user?.id ?? user) === game.user.id;
+    if (!gm && !mover) return;
+    const scene = tokenDoc.parent;
+    const here = tokenCenter(tokenDoc, movement?.destination ?? tokenDoc);
+    const enemies = scene.tokens.filter(t => t.id !== tokenDoc.id && (gm || !t.hidden) && t.actor?.type === "unit" && t.actor.system.soldiers > 0
+      && foes(tokenDoc, t) && inContact(tokenDoc, t, here));
+    for (const key of [...declined]) if (key.includes(tokenDoc.id) && !enemies.some(e => key.includes(e.id))) declined.delete(key);
+    if (!enemies.length) return;
+    if (!gm) {
+      if (!game.users.activeGM) return ui.notifications.warn("Отряды сошлись, но ведущего нет в игре — битву начать некому.");
+      return ui.notifications.info(`«${tokenDoc.name}» сошёлся с «${enemies.map(e => e.name).join("», «")}» — ведущему предложено начать битву.`);
+    }
+    const app = foundry.applications.instances.get("vedmak-battle");
+    if (app?.field?.scene === scene.id && app.rendered) { setTimeout(() => { if (app.rendered) { app.syncField(); app.render(); } }, 600); return; }
+    const key = [tokenDoc.id, ...enemies.map(e => e.id)].sort().join("|");
+    if (declined.has(key) || asking.has(key)) return;
+    asking.add(key);
+    try {
+      const [, { FIELD_CELLS, BattleApp }] = await Promise.all([
+        ensureRareCss(),
+        import("./battle-app.mjs")
+      ]);
+      const ok = await realmConfirm("clash", {
+        title: "Отряды сошлись",
+        head: { img: tokenDoc.texture?.src, name: "Отряды сошлись", sub: [tokenDoc.name, "против", enemies.map(e => e.name).join(", ")] },
+        text: `«${tokenDoc.name}» сошёлся с «${enemies.map(e => e.name).join("», «")}». Начать битву на этом месте?`,
+        hint: `В бою — все отряды в ${FIELD_CELLS} клетках; местность — из региона сцены.`
+      });
+      if (!ok) { declined.add(key); return; }
+      const b = tokenCenter(enemies[0]);
+      BattleApp.fromScene(scene, { x: (here.x + b.x) / 2, y: (here.y + b.y) / 2, elevation: here.elevation }, { attacker: tokenDoc });
+    } finally {
+      asking.delete(key);
+    }
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Правки компендиумов системы (pack-edits.mjs)                               */
+/* -------------------------------------------------------------------------- */
+
+const PACK_EDIT_STORES = {
+  Item: { name: "vedmak-edits-items", label: "Правки компендиумов: предметы" },
+  Actor: { name: "vedmak-edits-actors", label: "Правки компендиумов: актёры" },
+  JournalEntry: { name: "vedmak-edits-journal", label: "Правки компендиумов: журналы" },
+  RollTable: { name: "vedmak-edits-tables", label: "Правки компендиумов: таблицы" }
+};
+const PACK_MOVE_ONLY = new Set(["_id", "sort", "folder", "_stats"]);
+const packEditStorePending = new Map();
+const packEditPending = new Map();
+
+let packEditsModPromise = null;
+const loadPackEdits = () => (packEditsModPromise ??= import("./pack-edits.mjs"));
+
+export const packEditsLazyApi = {
+  restoreEdits: (...args) => loadPackEdits().then(m => m.restoreEdits(...args)),
+  diffCopy: (...args) => loadPackEdits().then(m => m.diffCopy(...args)),
+  adoptFromCopy: (...args) => loadPackEdits().then(m => m.adoptFromCopy(...args)),
+  forgetEdit: (...args) => loadPackEdits().then(m => m.forgetEdit(...args)),
+  open: () => lazyOpenHandle(() => Promise.all([ensureRareCss(), loadPackEdits()]).then(([, m]) => new m.PackEditsApp().render({ force: true })))
+};
+
+export function registerPackEditsLazy() {
+  game.settings.registerMenu(SYS, "packEditsMenu", {
+    name: "Правки компендиумов",
+    label: "Правки компендиумов",
+    hint: "Правки, новые и удалённые записи в компендиумах системы сохраняются в мире и возвращаются после обновления системы. Здесь — список, «забыть» и перенос правок из копии компендиума.",
+    icon: "fa-solid fa-box-archive",
+    type: lazySettingsMenu(() => loadPackEdits().then(m => m.PackEditsApp)),
+    restricted: true
+  });
+
+  const Compendiums = () => foundry.documents.collections?.CompendiumCollection ?? globalThis.CompendiumCollection;
+  const isSystemPack = pack => pack?.metadata.packageType === "system" && pack.metadata.packageName === SYS;
+  const topOf = doc => { let d = doc; while (d?.parent) d = d.parent; return d; };
+
+  const storeFor = async type => {
+    const s = PACK_EDIT_STORES[type];
+    if (!s) return null;
+    const found = game.packs.find(p => p.metadata.packageType === "world" && p.metadata.name === s.name);
+    if (found || !game.user.isGM) return found ?? null;
+    if (!packEditStorePending.has(type)) {
+      const p = Compendiums().createCompendium({ type, label: s.label, name: s.name, packageType: "world" })
+        .finally(() => packEditStorePending.delete(type));
+      packEditStorePending.set(type, p);
+    }
+    return packEditStorePending.get(type);
+  };
+
+  const writeCopy = async (type, data) => {
+    const store = await storeFor(type);
+    if (!store) return null;
+    const old = await store.getDocument(data._id);
+    if (old) await old.delete({ vedmakPackEdit: true });
+    return CONFIG[type].documentClass.create(data, { pack: store.collection, keepId: true, vedmakPackEdit: true });
+  };
+
+  const touched = (doc, { deleted = false, options = {}, userId, change = null } = {}) => {
+    if (options.vedmakPackEdit || userId !== game.user.id) return;
+    const top = topOf(doc);
+    if (!top?.pack || !isSystemPack(game.packs.get(top.pack)) || !PACK_EDIT_STORES[top.documentName]) return;
+    if (change && doc === top && Object.keys(change).every(k => PACK_MOVE_ONLY.has(k))) return;
+    const key = top.uuid;
+    clearTimeout(packEditPending.get(key)?.timer);
+    const type = top.documentName;
+    const data = deleted && doc === top ? {
+      _id: top.id, name: `${top.name} (удалена)`, type: top.type ?? undefined, img: top.img ?? undefined,
+      flags: { [SYS]: { packEdit: { pack: top.pack, deleted: true, at: Date.now(), by: game.user.name } } }
+    } : null;
+    packEditPending.set(key, {
+      timer: setTimeout(() => {
+        packEditPending.delete(key);
+        const snap = data ?? (() => {
+          const d = top.toObject();
+          foundry.utils.setProperty(d, `flags.${SYS}.packEdit`, {
+            pack: top.pack, sysModified: top._stats?.modifiedTime ?? null, at: Date.now(), by: game.user.name
+          });
+          return d;
+        })();
+        writeCopy(type, snap).catch(err => console.error("vedmak | копия правки компендиума", err));
+      }, 500)
+    });
+  };
+
+  for (const type of ["Item", "Actor", "JournalEntry", "RollTable", "ActiveEffect", "JournalEntryPage", "TableResult"]) {
+    Hooks.on(`create${type}`, (doc, options, userId) => touched(doc, { options, userId }));
+    Hooks.on(`update${type}`, (doc, change, options, userId) => touched(doc, { options, userId, change }));
+    Hooks.on(`delete${type}`, (doc, options, userId) => touched(doc, { options, userId, deleted: true }));
+  }
+
+  Hooks.once("ready", () => {
+    if (!game.user.isGM || game.users.activeGM !== game.user) return;
+    const storeNames = new Set(Object.values(PACK_EDIT_STORES).map(s => s.name));
+    const hasEditsStore = game.packs.some(p => p.metadata.packageType === "world" && storeNames.has(p.metadata.name));
+    if (!hasEditsStore) return;
+    setTimeout(async () => {
+      try {
+        const { restoreEdits } = await loadPackEdits();
+        const done = await restoreEdits();
+        if (!done.length) return;
+        ui.notifications.info(`Правки компендиумов возвращены после обновления системы: ${done.length}.`);
+        const content = await renderTemplate("systems/vedmak/templates/chat/pack-edits.hbs", { done });
+        await ChatMessage.create({ content, whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id), speaker: { alias: "Правки компендиумов" } });
+      } catch (err) { console.error("vedmak | возврат правок компендиумов", err); }
+    }, 2000);
+  });
 }

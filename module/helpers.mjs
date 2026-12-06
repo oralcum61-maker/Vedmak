@@ -63,8 +63,13 @@ export function registerHelpers() {
   H.registerHelper("vedmakIncludes", (arr, v) => Array.isArray(arr) && arr.includes(v));
 }
 
+// Подшаблоны редких окон: в бандле компилируются лениво при первом вызове `{{> …}}` (0 мс на старте),
+// а при откате без бандла догружаются вместе с TEMPLATE_PATHS.
+const LAZY_PARTIAL_PATHS = [
+  "systems/vedmak/templates/apps/tavern-hand.hbs"
+];
+
 export const TEMPLATE_PATHS = [
-  "systems/vedmak/templates/apps/tavern-hand.hbs",
   "systems/vedmak/templates/chat/check.hbs",
   "systems/vedmak/templates/chat/initiative.hbs",
   "systems/vedmak/templates/chat/item.hbs",
@@ -87,8 +92,6 @@ export const TEMPLATE_PATHS = [
   "systems/vedmak/templates/dialog/damage.hbs",
   "systems/vedmak/templates/dialog/manual-damage.hbs",
   "systems/vedmak/templates/chat/manual-damage.hbs",
-  "systems/vedmak/templates/dialog/party-camp.hbs",
-  "systems/vedmak/templates/chat/party-camp.hbs",
   "systems/vedmak/templates/dialog/control.hbs",
   "systems/vedmak/templates/chat/control.hbs",
   "systems/vedmak/templates/dialog/cast.hbs",
@@ -97,7 +100,6 @@ export const TEMPLATE_PATHS = [
   "systems/vedmak/templates/dialog/craft.hbs",
   "systems/vedmak/templates/chat/craft.hbs",
   "systems/vedmak/templates/chat/alchemy.hbs",
-  "systems/vedmak/templates/chat/contract.hbs",
   "systems/vedmak/templates/actor/parts/vitals.hbs",
   "systems/vedmak/templates/actor/parts/vitals-rail.hbs",
   "systems/vedmak/templates/actor/parts/armor-part.hbs",
@@ -126,8 +128,7 @@ export const TEMPLATE_PATHS = [
   "systems/vedmak/templates/effect/details.hbs",
   "systems/vedmak/templates/effect/duration.hbs",
   "systems/vedmak/templates/actor/parts/medal.hbs",
-  // Части листов, окон и предметов — тоже заранее (PLAN 4.54): иначе каждый шаблон скачивается и компилируется
-  // при первом открытии своего окна или вкладки, и первый клик подвисает
+  // Части базовых листов и предметов — заранее (PLAN 4.54); редкие окна и диалоги компилируются лениво из бандла
   "systems/vedmak/templates/actor/character-rail.hbs",
   "systems/vedmak/templates/actor/limited.hbs",
   "systems/vedmak/templates/actor/monster-header.hbs",
@@ -137,18 +138,6 @@ export const TEMPLATE_PATHS = [
   "systems/vedmak/templates/actor/tab-bio.hbs",
   "systems/vedmak/templates/actor/tab-combat.hbs",
   "systems/vedmak/templates/actor/tab-magic.hbs",
-  "systems/vedmak/templates/apps/currencies-footer.hbs",
-  "systems/vedmak/templates/apps/currencies.hbs",
-  "systems/vedmak/templates/apps/schools-footer.hbs",
-  "systems/vedmak/templates/apps/schools.hbs",
-  "systems/vedmak/templates/apps/combat-techniques-config.hbs",
-  "systems/vedmak/templates/apps/combat-techniques-config-footer.hbs",
-  "systems/vedmak/templates/apps/cleanup.hbs",
-  "systems/vedmak/templates/apps/cleanup-footer.hbs",
-  "systems/vedmak/templates/apps/contract-board.hbs",
-  "systems/vedmak/templates/apps/inn-generator.hbs",
-  "systems/vedmak/templates/apps/wizard.hbs",
-  "systems/vedmak/templates/chat/lifepath.hbs",
   "systems/vedmak/templates/item/description.hbs",
   "systems/vedmak/templates/item/details-alchemical.hbs",
   "systems/vedmak/templates/item/details-armor.hbs",
@@ -162,31 +151,8 @@ export const TEMPLATE_PATHS = [
   "systems/vedmak/templates/item/details-spell.hbs",
   "systems/vedmak/templates/item/details-technique.hbs",
   "systems/vedmak/templates/item/details-weapon.hbs",
-  "systems/vedmak/templates/actor/estate-sheet.hbs",
-  "systems/vedmak/templates/apps/bank.hbs",
-  "systems/vedmak/templates/apps/medics-ledger.hbs",
-  "systems/vedmak/templates/apps/siege.hbs",
-  "systems/vedmak/templates/apps/hunting.hbs",
   "systems/vedmak/templates/item/effects.hbs",
-  "systems/vedmak/templates/item/header.hbs",
-  "systems/vedmak/templates/dialog/contracts/contract-edit.hbs",
-  "systems/vedmak/templates/dialog/contracts/contract-complete.hbs",
-  "systems/vedmak/templates/dialog/contracts/faction-edit.hbs",
-  "systems/vedmak/templates/dialog/contracts/faction-catalog.hbs",
-  "systems/vedmak/templates/dialog/contracts/diplomat-shift.hbs",
-  "systems/vedmak/templates/dialog/chaos/ley-line.hbs",
-  "systems/vedmak/templates/dialog/chaos/magical-gift.hbs",
-  "systems/vedmak/templates/dialog/chaos/goetia.hbs",
-  "systems/vedmak/templates/dialog/chaos/unrest-card.hbs",
-  "systems/vedmak/templates/dialog/chaos/goetia-ritual-card.hbs",
-  "systems/vedmak/templates/dialog/wanted/evidence-add.hbs",
-  "systems/vedmak/templates/dialog/wanted/security-audit.hbs",
-  "systems/vedmak/templates/dialog/wanted/security-audit-card.hbs",
-  "systems/vedmak/templates/dialog/wanted/enforcers-card.hbs",
-  "systems/vedmak/templates/dialog/wanted/bribe-witness.hbs",
-  "systems/vedmak/templates/dialog/wanted/fixer.hbs",
-  "systems/vedmak/templates/dialog/wanted/scapegoat.hbs",
-  "systems/vedmak/templates/dialog/wanted/contraband-notice-card.hbs"
+  "systems/vedmak/templates/item/header.hbs"
 ];
 
 const TPL_IDB_PREFIX = "vedmak-tpl-cache-";
@@ -205,13 +171,20 @@ function tplIdbOpen(dbName) {
       };
       req.onsuccess = () => {
         if (typeof indexedDB.databases === "function") {
-          indexedDB.databases().then(dbs => {
-            for (const d of dbs) {
-              if (d?.name?.startsWith(TPL_IDB_PREFIX) && d.name !== dbName) {
-                try { indexedDB.deleteDatabase(d.name); } catch {}
+          const cleanupOldDbs = () => {
+            indexedDB.databases().then(dbs => {
+              for (const d of dbs) {
+                if (d?.name?.startsWith(TPL_IDB_PREFIX) && d.name !== dbName) {
+                  try { indexedDB.deleteDatabase(d.name); } catch {}
+                }
               }
-            }
-          }).catch(() => {});
+            }).catch(() => {});
+          };
+          if (typeof globalThis.requestIdleCallback === "function") {
+            globalThis.requestIdleCallback(cleanupOldDbs, { timeout: 5000 });
+          } else {
+            setTimeout(cleanupOldDbs, 3000);
+          }
         }
         resolve(req.result);
       };
@@ -287,9 +260,9 @@ export async function preloadTemplates() {
       Handlebars.templateIds[path] ??= new Set();
       Handlebars.templateIds[path].add(path);
     }
-    const missing = TEMPLATE_PATHS.filter(p => !(p in Handlebars.partials));
+    const missing = [...TEMPLATE_PATHS, ...LAZY_PARTIAL_PATHS].filter(p => !(p in Handlebars.partials));
     if (!missing.length) return [];
     return foundry.applications.handlebars.loadTemplates(missing);
   }
-  return foundry.applications.handlebars.loadTemplates(TEMPLATE_PATHS);
+  return foundry.applications.handlebars.loadTemplates([...TEMPLATE_PATHS, ...LAZY_PARTIAL_PATHS]);
 }

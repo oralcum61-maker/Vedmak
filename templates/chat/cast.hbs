@@ -1,6 +1,6 @@
 <div class="vedmak-card cast attack{{#if roll.crit}} is-crit{{/if}}{{#if roll.fumble}} is-fumble{{/if}}">
   <header class="card-head">
-    <img src="{{img}}" alt="">
+    <img src="{{img}}" alt="" loading="lazy" decoding="async">
     <div class="card-ident">
       <span class="card-name">{{label}}</span>
       <span class="card-sub">{{kindLabel}} · {{levelLabel}}{{#if elementLabel}} · {{elementLabel}}{{/if}}</span>
@@ -40,7 +40,7 @@
     <h4>{{#if hasTargets}}Защищается{{else}}Защищается выделенный токен{{/if}}</h4>
     {{#each targets}}
     <div class="target-row" data-target-token="{{tokenUuid}}" data-target-actor="{{actorUuid}}">
-      <div class="target-name"><img src="{{img}}" alt=""><span class="name">{{name}}</span></div>
+      <div class="target-name"><img src="{{img}}" alt="" loading="lazy" decoding="async"><span class="name">{{name}}</span></div>
       <div class="defense-buttons">
         {{#each ../defenseButtons}}<button type="button" data-vedmak="defend" data-defense="{{key}}" data-tooltip="{{label}}"><span>{{short}}</span></button>{{/each}}
       </div>

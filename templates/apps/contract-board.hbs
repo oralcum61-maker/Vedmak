@@ -75,7 +75,7 @@
             <span class="vd-cb-badge t-{{statusTone}}"><i class="{{statusIcon}}"></i> {{statusLabel}}</span>
             <span class="vd-cb-badge vd-cb-skull-badge">{{skullsText}}</span>
             {{#if location}}<span class="vd-cb-badge"><i class="fa-solid fa-location-dot"></i> {{location}}</span>{{/if}}
-            {{#if factionName}}<span class="vd-cb-badge">{{#if factionCrest}}<img class="vd-cb-mini-crest" src="{{factionCrest}}" alt="">{{else}}<i class="fa-solid fa-shield-halved"></i>{{/if}} {{factionName}}</span>{{/if}}
+            {{#if factionName}}<span class="vd-cb-badge">{{#if factionCrest}}<img class="vd-cb-mini-crest" src="{{factionCrest}}" alt="" loading="lazy" decoding="async">{{else}}<i class="fa-solid fa-shield-halved"></i>{{/if}} {{factionName}}</span>{{/if}}
             {{#unless visible}}<span class="vd-cb-badge t-bad"><i class="fa-solid fa-eye-slash"></i> Скрыт от игроков</span>{{/unless}}
           </div>
         </div>
@@ -179,7 +179,7 @@
       {{#each factionList}}
       <button type="button" class="vd-cb-row{{#if selected}} selected{{/if}}{{#unless visible}} hidden-gm{{/unless}}" data-action="pickFaction" data-id="{{id}}">
         <span class="vd-cb-fac-ico{{#if crest}} has-crest{{/if}}" style="--fac-color: {{color}}">
-          {{#if crest}}<img class="vd-cb-crest" src="{{crest}}" alt="">{{else}}<i class="{{icon}}" style="color: {{color}}"></i>{{/if}}
+          {{#if crest}}<img class="vd-cb-crest" src="{{crest}}" alt="" loading="lazy" decoding="async">{{else}}<i class="{{icon}}" style="color: {{color}}"></i>{{/if}}
         </span>
         <span class="vd-cb-row-main">
           <b>{{name}}</b>
@@ -195,7 +195,7 @@
       <div class="vd-cb-dhead vd-cb-fac-dhead">
         <div class="vd-cb-fac-head-main">
           <span class="vd-cb-fac-hero{{#if crest}} has-crest{{/if}}" style="--fac-color: {{color}}">
-            {{#if crest}}<img src="{{crest}}" alt="">{{else}}<i class="{{icon}}" style="color: {{color}}"></i>{{/if}}
+            {{#if crest}}<img src="{{crest}}" alt="" loading="lazy" decoding="async">{{else}}<i class="{{icon}}" style="color: {{color}}"></i>{{/if}}
           </span>
           <div>
             <h3>{{name}}</h3>

@@ -69,7 +69,19 @@ export class VedmakCombat extends Combat {
     const updateOptions = { turnEvents: false };
     if (!updateTurn) updateOptions.combatTurn = this.turn;
     await this.updateEmbeddedDocuments("Combatant", updates, updateOptions);
-    for (const { data, mode } of messages) await ChatMessage.implementation.create(data, { messageMode: mode });
+    if (messages.length === 1) {
+      await ChatMessage.implementation.create(messages[0].data, { messageMode: messages[0].mode });
+    } else if (messages.length > 1) {
+      const byMode = new Map();
+      for (const { data, mode } of messages) {
+        let list = byMode.get(mode);
+        if (!list) byMode.set(mode, list = []);
+        list.push(data);
+      }
+      for (const [mode, batch] of byMode) {
+        await ChatMessage.implementation.createDocuments(batch, { messageMode: mode });
+      }
+    }
     return this;
   }
 

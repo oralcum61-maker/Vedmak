@@ -17,8 +17,6 @@ export function registerSystemSettings({
   CombatHud,
   SceneNexus,
   CombatTechniquesConfig,
-  ContractBoardApp,
-  BankApp,
   CurrencyConfig,
   SchoolConfig,
   CleanupApp,
@@ -26,6 +24,7 @@ export function registerSystemSettings({
   settlementTemplates
 }) {
   const refreshActors = () => game.actors.forEach(a => { a.prepareData(); if (a.sheet?.rendered) a.sheet.render(); });
+  const refreshApp = id => foundry.applications.instances.get(id)?.render();
   const closeApp = id => foundry.applications.instances.get(id)?.close({ animate: false });
   const onChronicleToggle = () => {
     refreshHomebrewActors();
@@ -237,7 +236,7 @@ export function registerSystemSettings({
   });
   game.settings.register(SYSTEM_ID, "diplomatRumors", {
     scope: "world", config: false, type: Object, default: { list: [] },
-    onChange: () => ContractBoardApp.refresh()
+    onChange: () => refreshApp("vedmak-contracts")
   });
   game.settings.register(SYSTEM_ID, "wantedHeat", {
     name: "Дурная слава, розыск и чёрный рынок (хоумрул)",
@@ -248,7 +247,7 @@ export function registerSystemSettings({
   game.settings.register(SYSTEM_ID, "wantedState", {
     scope: "world", config: false, type: Object, default: { regions: {} },
     onChange: () => {
-      ContractBoardApp.refresh();
+      refreshApp("vedmak-contracts");
       foundry.applications.instances.get("vedmak-gm-screen")?.render({ parts: ["head"] });
       game.actors.forEach(a => a.type === "loot" && a.sheet?.rendered && a.sheet.render());
     }
@@ -282,11 +281,11 @@ export function registerSystemSettings({
     hint: "Во всех режимах заёмные средства и суммы, внесённые внутри месяца, не приносят проценты.",
     scope: "world", config: true, type: String, default: "moderate",
     choices: Object.fromEntries(Object.entries(BANK_INTEREST_MODES).map(([k, v]) => [k, v.label])),
-    onChange: () => BankApp.refresh()
+    onChange: () => refreshApp("vedmak-bank")
   });
   game.settings.register(SYSTEM_ID, "bankLedger", {
     scope: "world", config: false, type: Object, default: { accounts: [] },
-    onChange: () => BankApp.refresh()
+    onChange: () => refreshApp("vedmak-bank")
   });
   game.settings.register(SYSTEM_ID, "propertyHoldings", {
     name: "Владения и недвижимость отряда (хоумрул)",
@@ -406,13 +405,13 @@ export function registerSystemSettings({
   });
   game.settings.register(SYSTEM_ID, "contracts", {
     scope: "world", config: false, type: Object, default: { list: [] },
-    onChange: () => ContractBoardApp.refresh()
+    onChange: () => refreshApp("vedmak-contracts")
   });
   game.settings.register(SYSTEM_ID, "factions", {
     scope: "world", config: false, type: Object, default: { seeded: false, list: [] },
     onChange: () => {
-      ContractBoardApp.refresh();
-      BankApp.refresh?.();
+      refreshApp("vedmak-contracts");
+      refreshApp("vedmak-bank");
       game.actors.forEach(a => a.type === "loot" && a.sheet?.rendered && a.sheet.render());
     }
   });

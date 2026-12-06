@@ -351,11 +351,12 @@ export function earthLeyDcBump(actor) {
   return Math.max(0, Number(actor?.getFlag?.(SYS, "earthLeyDcBump")) || 0);
 }
 
+const GIFT_BY_NORM_NAME = new Map(Object.values(MAGICAL_GIFTS).map(g => [normName(g.name), g]));
+
 /** Найти Магический дар по названию (для предметов компендиума kind === "gift"). */
 export function giftByName(name) {
   const n = normName(name);
-  if (!n) return null;
-  return Object.values(MAGICAL_GIFTS).find(g => normName(g.name) === n) ?? null;
+  return n ? (GIFT_BY_NORM_NAME.get(n) ?? null) : null;
 }
 
 /** Активный Магический дар персонажа (из флага или вложенного предмета типа spell/gift). */

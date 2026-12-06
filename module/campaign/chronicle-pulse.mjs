@@ -9,9 +9,63 @@ import { doneKey } from "../core/sockets.mjs";
 import { dayIndex, dateOf, moonOf } from "../calendar/calendar.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
-import { diseaseDueTicks } from "../config/diseases.mjs";
+import { DISEASES, diseaseDueTicks } from "../config/diseases.mjs";
 import { diplomatRumors, saveDiplomatRumors, applyDiplomatRumor, cancelDiplomatRumor } from "./contracts.mjs";
 import { accrueMonthlyBankInterest, bankLedger } from "./banking.mjs";
+
+const DAY_SEC = 86400;
+let pulseNextDueAt = null;
+let pulseCachedFrom = -Infinity;
+
+function invalidatePulseCache() {
+  pulseNextDueAt = null;
+  pulseCachedFrom = -Infinity;
+}
+
+/** Вычислить ближайшую метку worldTime, когда может сработать хоть одно событие Пульса Календаря. */
+function computeNextDueAt(worldTime) {
+  const medics = ccEnabled("medicsLedger");
+  const diplo = ccEnabled("diplomatsLedger");
+  const props = ccEnabled("propertyHoldings");
+  const bank = ccEnabled("continentalBank");
+  if (!medics && !diplo && !props && !bank) return Infinity;
+
+  let next = Infinity;
+  const nextDayAt = (dayIndex(worldTime) + 1) * DAY_SEC;
+
+  if (props || bank) next = Math.min(next, nextDayAt);
+
+  if (medics) {
+    for (const hero of partyActors()) {
+      for (const ef of hero.effects ?? []) {
+        if (ef.disabled) continue;
+        const d = ef.flags?.vedmak?.disease;
+        if (!d?.key) continue;
+        const def = DISEASES[d.key];
+        if (!def) continue;
+        if (def.tickMode === "fullMoon" || def.tickMode === "monthly") {
+          next = Math.min(next, nextDayAt);
+        } else if (def.tickHours > 0) {
+          const interval = def.tickHours * 3600;
+          const anchor = Number(d.lastTickAt ?? d.contractedAt ?? worldTime) || 0;
+          const prevNotified = Number(d.lastNotifiedTickAt ?? 0) || 0;
+          const baseSlot = prevNotified >= anchor + interval
+            ? anchor + (Math.floor((prevNotified - anchor) / interval) + 1) * interval
+            : anchor + interval;
+          next = Math.min(next, baseSlot);
+        }
+      }
+    }
+  }
+
+  if (diplo) {
+    for (const r of diplomatRumors()) {
+      if (!r.notified) next = Math.min(next, Number(r.deliverAt) || 0);
+    }
+  }
+
+  return next;
+}
 
 async function markPulseDone(message, button, doneLabel, explicitKey = "") {
   button.dataset.done = "1";
@@ -36,6 +90,8 @@ export async function processChroniclePulse(worldTime, delta) {
   if (!(delta > 0)) return null;
 
   const prevTime = worldTime - delta;
+  if (pulseNextDueAt !== null && prevTime >= pulseCachedFrom && worldTime < pulseNextDueAt) return null;
+
   const prevDay = dayIndex(prevTime);
   const nextDay = dayIndex(worldTime);
   const prevDate = dateOf(prevTime);
@@ -153,6 +209,9 @@ export async function processChroniclePulse(worldTime, delta) {
     }
   }
 
+  pulseCachedFrom = worldTime;
+  pulseNextDueAt = computeNextDueAt(worldTime);
+
   if (!blocks.length) return null;
 
   const title = monthChanged ? "Итоги месяца Континента" : "Пульс Календаря Континента";
@@ -178,6 +237,21 @@ export function registerChroniclePulse() {
   Hooks.on("updateWorldTime", (worldTime, delta) => {
     processChroniclePulse(worldTime, delta).catch(err => console.error("vedmak | chronicle-pulse:", err));
   });
+
+  const dropOnSetting = setting => {
+    if (setting?.key?.startsWith("vedmak.")) invalidatePulseCache();
+  };
+  for (const h of ["createSetting", "updateSetting", "deleteSetting"]) Hooks.on(h, dropOnSetting);
+
+  const dropOnEffect = ef => {
+    if (ef?.flags?.vedmak?.disease || ef?.parent?.type === "character") invalidatePulseCache();
+  };
+  for (const h of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) Hooks.on(h, dropOnEffect);
+
+  const dropOnActor = actor => {
+    if (actor?.type === "character" || actor?.type === "estate") invalidatePulseCache();
+  };
+  for (const h of ["createActor", "updateActor", "deleteActor"]) Hooks.on(h, dropOnActor);
 
   registerChatAction("pulseApplyRumor", async (msg, button) => {
     if (!game.user.isGM) return refuse("Применять ПФ может только ведущий.");

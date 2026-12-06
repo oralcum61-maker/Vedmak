@@ -577,6 +577,10 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     const root = this.element;
     if (!root) return;
 
+    this._catRows = [...root.querySelectorAll(".eb-cat-row")];
+    this._catCountEl = root.querySelector(".eb-cat-count");
+    this._catEmptyEl = root.querySelector(".eb-cat-empty");
+
     const searchInput = root.querySelector('input[name="ebSearch"]');
     const classSel = root.querySelector('select[name="ebClass"]');
     const compSel = root.querySelector('select[name="ebComplexity"]');
@@ -593,7 +597,15 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       this.#filterCatalogDom();
     };
 
-    searchInput?.addEventListener("input", applyFilter);
+    let searchRaf = 0;
+    searchInput?.addEventListener("input", () => {
+      this.filters.query = searchInput.value;
+      if (searchRaf) cancelAnimationFrame(searchRaf);
+      searchRaf = requestAnimationFrame(() => {
+        searchRaf = 0;
+        this.#filterCatalogDom();
+      });
+    });
     classSel?.addEventListener("change", applyFilter);
     compSel?.addEventListener("change", applyFilter);
     diffSel?.addEventListener("change", applyFilter);
@@ -605,7 +617,8 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       this.#syncSummaryDom();
     });
 
-    this.#filterCatalogDom();
+    const hasFilter = !!(normName(this.filters.query) || this.filters.monsterClass || this.filters.complexity || this.filters.difficulty || this.filters.biome);
+    if (hasFilter || !this._catRows.length) this.#filterCatalogDom();
     this.#syncSummaryDom();
   }
 
@@ -619,23 +632,28 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     const diff = this.filters.difficulty;
     const biomeCfg = this.filters.biome ? ENCOUNTER_BIOMES[this.filters.biome] ?? null : null;
     let shown = 0;
-    const rows = root.querySelectorAll(".eb-cat-row");
+    const rows = this._catRows ?? root.querySelectorAll(".eb-cat-row");
     for (const row of rows) {
+      const d = row.dataset;
       const biomeOk = !biomeCfg
-        || biomeCfg.classes.includes(row.dataset.class)
-        || biomeCfg.hints.test(row.dataset.name ?? "");
-      const ok = (!q || (row.dataset.search ?? "").includes(q))
-        && (!cls || row.dataset.class === cls)
-        && (!comp || row.dataset.complexity === comp)
-        && (!diff || row.dataset.difficulty === diff)
+        || biomeCfg.classes.includes(d.class)
+        || biomeCfg.hints.test(d.name ?? "");
+      const ok = (!q || (d.search ?? "").includes(q))
+        && (!cls || d.class === cls)
+        && (!comp || d.complexity === comp)
+        && (!diff || d.difficulty === diff)
         && biomeOk;
-      row.hidden = !ok;
+      const hide = !ok;
+      if (row.hidden !== hide) row.hidden = hide;
       if (ok) shown++;
     }
-    const cnt = root.querySelector(".eb-cat-count");
+    const cnt = this._catCountEl ?? root.querySelector(".eb-cat-count");
     if (cnt) cnt.textContent = `Показано ${shown} из ${rows.length}`;
-    const empty = root.querySelector(".eb-cat-empty");
-    if (empty) empty.hidden = shown > 0;
+    const empty = this._catEmptyEl ?? root.querySelector(".eb-cat-empty");
+    if (empty) {
+      const hideEmpty = shown > 0;
+      if (empty.hidden !== hideEmpty) empty.hidden = hideEmpty;
+    }
   }
 
   /** Обновить правую колонку состава в DOM без сброса левой колонки. */
@@ -650,7 +668,7 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     } else {
       listEl.innerHTML = this.entries.map(r => `
         <div class="eb-roster-row" data-uuid="${esc(r.uuid)}">
-          <img class="eb-icon" src="${esc(r.img)}" alt="" loading="lazy">
+          <img class="eb-icon" src="${esc(r.img)}" alt="" loading="lazy" decoding="async">
           <div class="eb-row-main">
             <a class="eb-name" data-action="openDoc" data-uuid="${esc(r.uuid)}">${esc(r.name)}</a>
             <div class="eb-meta">

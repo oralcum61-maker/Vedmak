@@ -1947,3 +1947,9 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .vedmak-dialog .vo-ind-item span { display: flex; flex-direction: column; gap: 1px; }
 .vedmak-dialog .vo-ind-item b { font-size: 11.5px; color: #ebe4d5; }
 .vedmak-dialog .vo-ind-item small { font-size: 10.5px; color: #a7a093; }
+
+/* Отложенная отрисовка длинных списков и сеток за пределами области прокрутки (contain-intrinsic-size держит высоту) */
+.vedmak .gear-item { content-visibility: auto; contain-intrinsic-size: auto none auto 96px; }
+.vedmak .gear-tile { content-visibility: auto; contain-intrinsic-size: auto 112px auto 126px; }
+.vedmak .spell-card { content-visibility: auto; contain-intrinsic-size: auto none auto 108px; }
+.vedmak .lp-event { content-visibility: auto; contain-intrinsic-size: auto none auto 64px; }

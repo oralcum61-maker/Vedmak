@@ -329,7 +329,7 @@
 .vedmak-card.is-fumble .card-value b { color: var(--vd-blood-lite); }
 
 /* Тело */
-.vedmak-card .card-body:not(:has(*)) { display: none; }
+.vedmak-card .card-body.vd-empty { display: none; }
 
 /* Кости и сумма: из чего вышел итог в шапке */
 .vedmak-card .roll-line { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
@@ -403,7 +403,7 @@
 
 /* Кнопки: главная окрашена по делу, остальные тихие */
 .vedmak-card .card-buttons { display: flex; flex-wrap: wrap; gap: .25rem; padding: 0 .5rem .45rem; margin: 0; }
-.vedmak-card .card-buttons:not(:has(button)) { display: none; }
+.vedmak-card .card-buttons.vd-empty { display: none; }
 .vedmak-card button {
   display: inline-flex; align-items: center; justify-content: center; gap: .3rem;
   width: auto; min-width: 1.9rem; height: 1.75rem; line-height: 1; padding: 0 .5rem; margin: 0;
@@ -419,7 +419,7 @@
 .vedmak-card button:disabled { opacity: .5; }
 
 /* Старые сообщения: прежняя шапка и итог по центру, без капса и с полями */
-.vedmak-card:has(> .card-title) { padding: .4rem .55rem .5rem; }
+.vedmak-card.vd-has-title { padding: .4rem .55rem .5rem; }
 .vedmak-card .card-title h3 {
   margin: 0; border: none; font-family: var(--vd-font-body); font-size: 1rem; line-height: 1.2;
   color: var(--vd-silver); overflow-wrap: anywhere;
@@ -431,7 +431,7 @@
 .vedmak-card .total-row { display: flex; align-items: baseline; justify-content: center; gap: .5rem; margin: .3rem 0 .1rem; }
 .vedmak-card .total-row .total { font-family: var(--vd-font-body); font-size: 1.8rem; color: var(--vd-silver); line-height: 1; }
 .vedmak-card .total-row .vs { color: var(--vd-text-dim); font-size: .8rem; }
-.vedmak-card:has(> .card-title) .card-buttons { padding: 0; margin-top: .35rem; }
+.vedmak-card.vd-has-title .card-buttons { padding: 0; margin-top: .35rem; }
 
 /* -------------------------------- Бой -------------------------------- */
 

@@ -17,7 +17,7 @@ import { reactionTechniques } from "../../combat/combat-techniques.mjs";
 import { vigorUsed, maintainedSpells } from "../../magic/cast.mjs";
 import { canFlip } from "../token-flip.mjs";
 import {
-  VERBAL_QUICK, HUD_DEFENSES, ALCH_VERB, ALCH_GROUPS, GOOD_STATUSES, TONE_ORDER,
+  STATUS_BY_ID, VERBAL_QUICK, HUD_DEFENSES, ALCH_VERB, ALCH_GROUPS, GOOD_STATUSES, TONE_ORDER,
   MAGIC_ORDER, MAGIC_GROUP_LABELS, LEVEL_ORDER, ELEMENT_ORDER,
   R_GROOVE, ARCS, TICKS, STONE_ANGLES, polarPoint, frac, pct, attackKey,
   effectTimer, plainText, effectTone, rollModsText, fallbackIcon, buildBuffTip,
@@ -124,10 +124,12 @@ function buildStonesAndBuffsContext(actor, system, combat) {
       close: { action: "endMaintained", attr: "data-effect-id", id: e.id, tip: "Снять поддержание" }
     });
   }
+  const actorZones = [];
   for (const r of canvas?.scene?.regions ?? []) {
     const z = r.flags?.vedmak?.zone;
     if (z?.actorUuid !== actor.uuid) continue;
     const left = z.until && combat ? Math.max(0, z.until - combat.round) : null;
+    actorZones.push({ r, z, left });
     stoneList.push({
       kind: "arcane", img: "icons/svg/target.svg", key: `z:${r.id}`,
       tip: `Зона «${esc(r.name)}»${left !== null ? ` · ${left} р.` : z.maintain ? " · поддерживается" : ""}`,
@@ -183,7 +185,7 @@ function buildStonesAndBuffsContext(actor, system, combat) {
     if (f.regen) lines.push(`Регенерация: +${f.regen} ПЗ/ход`);
     if (f.alchemy?.toxicity) lines.push(`Токсичность: +${f.alchemy.toxicity}%`);
     if (f.immune?.length) {
-      const names = f.immune.map(id => STATUS_EFFECTS.find(s => s.id === id)?.name ?? id).join(", ");
+      const names = f.immune.map(id => STATUS_BY_ID.get(id)?.name ?? id).join(", ");
       lines.push(`Невосприимчивость: ${names}`);
     }
     if (!lines.length && e.description) {
@@ -212,7 +214,7 @@ function buildStonesAndBuffsContext(actor, system, combat) {
   }
   for (const statusId of actor.statuses ?? []) {
     if (seenStatuses.has(statusId)) continue;
-    const st = STATUS_EFFECTS.find(s => s.id === statusId);
+    const st = STATUS_BY_ID.get(statusId);
     const tone = GOOD_STATUSES.includes(statusId) ? "good" : "bad";
     const name = st?.name ?? statusId;
     buffs.push({
@@ -221,10 +223,7 @@ function buildStonesAndBuffsContext(actor, system, combat) {
       tip: buildBuffTip(name, { lines: [STATUS_HINTS[statusId] ?? ""], hint: "Щелчок — «Состояния» · ПКМ — снять" })
     });
   }
-  for (const r of canvas?.scene?.regions ?? []) {
-    const z = r.flags?.vedmak?.zone;
-    if (z?.actorUuid !== actor.uuid) continue;
-    const left = z.until && combat ? Math.max(0, z.until - combat.round) : null;
+  for (const { r, z, left } of actorZones) {
     const badge = left !== null && left > 0 ? `${left} р.` : (z.maintain ? "∞" : "");
     const long = left !== null ? `${left} р.` : (z.maintain ? "поддерживается" : "");
     buffs.push({
@@ -340,14 +339,19 @@ function buildActionsContext(actor, system, pop) {
   const token = actor.token ?? canvas?.tokens?.controlled?.find(t => t.actor === actor)?.document ?? null;
   const canFlipNow = !!token && token.isOwner && canFlip(token);
   const aim = aimBonus(actor, null);
-  const leftOf = id => {
-    const e = actor.appliedEffects.find(x => x.statuses.has(id) && (x.flags?.vedmak?.timed?.rounds || x.flags?.vedmak?.statusRounds || x.isTemporary));
-    const r = e?.flags?.vedmak?.timed?.rounds || e?.flags?.vedmak?.statusRounds;
-    return r ? `${r}` : "";
-  };
+  const roundsByStatus = new Map();
+  if (actor.statuses.size) {
+    for (const x of actor.appliedEffects) {
+      const r = x.flags?.vedmak?.timed?.rounds || x.flags?.vedmak?.statusRounds;
+      if (!r) continue;
+      for (const id of x.statuses) {
+        if (!roundsByStatus.has(id)) roundsByStatus.set(id, `${r}`);
+      }
+    }
+  }
   const statusList = STATUS_EFFECTS.map(s => {
     const on = actor.statuses.has(s.id);
-    return { id: s.id, name: s.name, img: s.img, on, good: on && GOOD_STATUSES.includes(s.id), left: on ? leftOf(s.id) : "", hint: STATUS_HINTS[s.id] ?? s.name };
+    return { id: s.id, name: s.name, img: s.img, on, good: on && GOOD_STATUSES.includes(s.id), left: on ? (roundsByStatus.get(s.id) ?? "") : "", hint: STATUS_HINTS[s.id] ?? s.name };
   });
   const skillOptions = Object.entries(SKILLS).filter(([k]) => system.skills?.[k]).map(([, s]) => s.label);
   const ctReactions = ctOpt("reactions")

@@ -5,7 +5,7 @@ import { ARMOR_LOCATIONS } from "../../config/items.mjs";
 import { alchemyAuto } from "../../config/alchemy-auto.mjs";
 import { glyphFx } from "../../config/crafting.mjs";
 import {
-  ctOpt, ctNorm, SWORD_WEIGHT_OVERRIDES, POLEARM_OVERRIDES, COMPLEX_POLEARMS,
+  ctEnabled, ctOptions, ctOpt, ctNorm, SWORD_WEIGHT_OVERRIDES, POLEARM_OVERRIDES, COMPLEX_POLEARMS,
   WITCHER_SWORD_OVERRIDES, TECHNIQUE_TIERS, weaponCarryClass, handfulLimit
 } from "../../config/combat-techniques.mjs";
 import { peOpt, peNorm, PE_TROLL_SPLIT_FORMULA } from "../../config/performance-enhancing.mjs";
@@ -91,52 +91,55 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
     this._ctGrappleBonus = 0;
     this._ctLance = false;
     this._ctPiercingCharge = "";
-    const nm = ctNorm(this.parent?.name);
-    // 1) Правка веса 17 базовых мечей (стр. 8)
-    if (ctOpt("swordWeights") && nm in SWORD_WEIGHT_OVERRIDES) {
-      this.weight = SWORD_WEIGHT_OVERRIDES[nm];
-    }
-    // 2) Ребаланс копий, кавалерийских копий и древкового оружия (стр. 9)
-    if (ctOpt("polearmRebalance") && nm in POLEARM_OVERRIDES) {
-      const ov = POLEARM_OVERRIDES[nm];
-      if (ov.hands !== undefined) this.hands = ov.hands;
-      if (ov.weight !== undefined) this.weight = ov.weight;
-      if (ov.cost !== undefined) this.cost = ov.cost;
-      if (ov.accuracy !== undefined) this.accuracy = ov.accuracy;
-      if (ov.damageTypes) this.damageTypes = [...ov.damageTypes];
-      if (ov.removeDamageTypes?.length) {
-        this.damageTypes = this.damageTypes.filter(t => !ov.removeDamageTypes.includes(t));
+    if (ctEnabled()) {
+      const opts = ctOptions();
+      const nm = ctNorm(this.parent?.name);
+      // 1) Правка веса 17 базовых мечей (стр. 8)
+      if (opts.swordWeights && nm in SWORD_WEIGHT_OVERRIDES) {
+        this.weight = SWORD_WEIGHT_OVERRIDES[nm];
       }
-      const addEff = (key, value = "") => {
-        const existing = this.effects.find(e => e.key === key && !e.source);
-        if (existing) { if (value) existing.value = value; }
-        else this.effects.push({ key, value, source: "", slots: 0 });
-      };
-      if (ov.charge) addEff("charge", ov.charge);
-      for (const ef of ov.addEffects ?? []) addEff(ef.key, ef.value);
-      if (ov.grappleBonus) this._ctGrappleBonus = ov.grappleBonus;
-      if (ov.lance) this._ctLance = true;
-      if (ov.piercingCharge) this._ctPiercingCharge = ov.piercingCharge;
-    }
-    // 3) Динамическая подмена параметров DLC-мечей ведьмачьих школ под таблицу хоумрула (стр. 11)
-    if (ctOpt("witcherSetGear") && nm in WITCHER_SWORD_OVERRIDES) {
-      const sw = WITCHER_SWORD_OVERRIDES[nm];
-      const runes = this.effects.filter(e => e.source);
-      const srcRel = this._source?.reliability ?? this.reliability;
-      const lost = Math.max(0, (srcRel.max || 0) - (srcRel.value || 0));
-      this.accuracy = sw.accuracy;
-      this.damage = sw.damage;
-      if (sw.silverDamage !== undefined) this.silverDamage = sw.silverDamage;
-      this.reliability.max = sw.reliability;
-      this.reliability.value = Math.max(0, sw.reliability - lost);
-      this.hands = sw.hands;
-      this.enhancementSlots = sw.enhancementSlots;
-      this.weight = sw.weight;
-      if (sw.concealment) this.concealment = sw.concealment;
-      this.effects = [
-        ...sw.effects.map(e => ({ key: e.key, value: e.value ?? "", source: "", slots: 0 })),
-        ...runes
-      ];
+      // 2) Ребаланс копий, кавалерийских копий и древкового оружия (стр. 9)
+      if (opts.polearmRebalance && nm in POLEARM_OVERRIDES) {
+        const ov = POLEARM_OVERRIDES[nm];
+        if (ov.hands !== undefined) this.hands = ov.hands;
+        if (ov.weight !== undefined) this.weight = ov.weight;
+        if (ov.cost !== undefined) this.cost = ov.cost;
+        if (ov.accuracy !== undefined) this.accuracy = ov.accuracy;
+        if (ov.damageTypes) this.damageTypes = [...ov.damageTypes];
+        if (ov.removeDamageTypes?.length) {
+          this.damageTypes = this.damageTypes.filter(t => !ov.removeDamageTypes.includes(t));
+        }
+        const addEff = (key, value = "") => {
+          const existing = this.effects.find(e => e.key === key && !e.source);
+          if (existing) { if (value) existing.value = value; }
+          else this.effects.push({ key, value, source: "", slots: 0 });
+        };
+        if (ov.charge) addEff("charge", ov.charge);
+        for (const ef of ov.addEffects ?? []) addEff(ef.key, ef.value);
+        if (ov.grappleBonus) this._ctGrappleBonus = ov.grappleBonus;
+        if (ov.lance) this._ctLance = true;
+        if (ov.piercingCharge) this._ctPiercingCharge = ov.piercingCharge;
+      }
+      // 3) Динамическая подмена параметров DLC-мечей ведьмачьих школ под таблицу хоумрула (стр. 11)
+      if (opts.witcherSetGear && nm in WITCHER_SWORD_OVERRIDES) {
+        const sw = WITCHER_SWORD_OVERRIDES[nm];
+        const runes = this.effects.filter(e => e.source);
+        const srcRel = this._source?.reliability ?? this.reliability;
+        const lost = Math.max(0, (srcRel.max || 0) - (srcRel.value || 0));
+        this.accuracy = sw.accuracy;
+        this.damage = sw.damage;
+        if (sw.silverDamage !== undefined) this.silverDamage = sw.silverDamage;
+        this.reliability.max = sw.reliability;
+        this.reliability.value = Math.max(0, sw.reliability - lost);
+        this.hands = sw.hands;
+        this.enhancementSlots = sw.enhancementSlots;
+        this.weight = sw.weight;
+        if (sw.concealment) this.concealment = sw.concealment;
+        this.effects = [
+          ...sw.effects.map(e => ({ key: e.key, value: e.value ?? "", source: "", slots: 0 })),
+          ...runes
+        ];
+      }
     }
     for (const mod of this.crossbowMods) {
       const cfg = CONFIG.VEDMAK?.CROSSBOW_MODS?.[mod.key];
@@ -311,24 +314,29 @@ export class ArmorData extends foundry.abstract.TypeDataModel {
   /** Динамические правки брони хоумрула: снятые наручи/поножи (−1 СД) и личина Шлема Медведя (+5 ПБ, +2 СД). */
   prepareDerivedData() {
     this._ctEvMod = 0;
+    this._canStripArms = false;
+    this._canStripLegs = false;
+    if (this.isShield || !ctEnabled()) return;
+    const opts = ctOptions();
     const fl = this.parent?.flags?.vedmak ?? {};
-    if (this.isShield) return;
-    const hasTorso = (this.sp.torso?.max ?? 0) > 0;
-    const hasArms = (this.sp.rightArm?.max ?? 0) > 0 && (this.sp.leftArm?.max ?? 0) > 0;
-    const hasLegs = (this.sp.rightLeg?.max ?? 0) > 0 && (this.sp.leftLeg?.max ?? 0) > 0;
-    this._canStripArms = ctOpt("armorLimbStrip") && hasTorso && hasArms;
-    this._canStripLegs = ctOpt("armorLimbStrip") && hasTorso && hasLegs;
-    if (this._canStripArms && fl.strippedArms) {
-      this.sp.rightArm.max = 0; this.sp.rightArm.value = 0;
-      this.sp.leftArm.max = 0; this.sp.leftArm.value = 0;
-      this._ctEvMod -= 1;
+    if (opts.armorLimbStrip) {
+      const hasTorso = (this.sp.torso?.max ?? 0) > 0;
+      const hasArms = (this.sp.rightArm?.max ?? 0) > 0 && (this.sp.leftArm?.max ?? 0) > 0;
+      const hasLegs = (this.sp.rightLeg?.max ?? 0) > 0 && (this.sp.leftLeg?.max ?? 0) > 0;
+      this._canStripArms = hasTorso && hasArms;
+      this._canStripLegs = hasTorso && hasLegs;
+      if (this._canStripArms && fl.strippedArms) {
+        this.sp.rightArm.max = 0; this.sp.rightArm.value = 0;
+        this.sp.leftArm.max = 0; this.sp.leftArm.value = 0;
+        this._ctEvMod -= 1;
+      }
+      if (this._canStripLegs && fl.strippedLegs) {
+        this.sp.rightLeg.max = 0; this.sp.rightLeg.value = 0;
+        this.sp.leftLeg.max = 0; this.sp.leftLeg.value = 0;
+        this._ctEvMod -= 1;
+      }
     }
-    if (this._canStripLegs && fl.strippedLegs) {
-      this.sp.rightLeg.max = 0; this.sp.rightLeg.value = 0;
-      this.sp.leftLeg.max = 0; this.sp.leftLeg.value = 0;
-      this._ctEvMod -= 1;
-    }
-    if (ctOpt("witcherSetGear") && (fl.hasVisor || ctNorm(this.parent?.name) === "шлем медведя") && fl.visorDown) {
+    if (fl.visorDown && opts.witcherSetGear && (fl.hasVisor || ctNorm(this.parent?.name) === "шлем медведя")) {
       this.sp.head.max += 5;
       this.sp.head.value += 5;
       this._ctEvMod += 2;
@@ -431,7 +439,7 @@ export class RecipeData extends foundry.abstract.TypeDataModel {
 
   /** Разделение отваров тролля (Расширенная алхимия): обычный «Отвар из тролля» варится из «Мутагена тролля». */
   prepareDerivedData() {
-    if (peOpt("splitTrollDecoction") && this.isFormula && peNorm(this.parent?.name) === "формула: отвар из тролля") {
+    if (this.isFormula && peOpt("splitTrollDecoction") && peNorm(this.parent?.name) === "формула: отвар из тролля") {
       this.dc = PE_TROLL_SPLIT_FORMULA.dc;
       this.components = PE_TROLL_SPLIT_FORMULA.components.map(c => ({ ...c }));
       for (const [k, v] of Object.entries(PE_TROLL_SPLIT_FORMULA.substances)) {

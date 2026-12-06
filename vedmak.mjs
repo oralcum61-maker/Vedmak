@@ -30,12 +30,8 @@ import { priceOf, resourceIcon, buildingItemData, orderCost } from "./module/con
 import { RulerCouncil, registerCouncilUi } from "./module/apps/ruler-council.mjs";
 import * as worldCheck from "./module/apps/world-check.mjs";
 import { registerRealmMap, drawRealmMap } from "./module/fx/realm-map.mjs";
-import * as gmScreen from "./module/apps/gm-screen.mjs";
-import { CompendiumBrowser, openCompendiumBrowser } from "./module/apps/compendium-browser.mjs";
 import { EncounterBuilder, openEncounterBuilder, evaluateEncounter, spawnEncounter } from "./module/apps/encounter-builder.mjs";
-import * as packEdits from "./module/apps/pack-edits.mjs";
 import { registerSettlementGMHandlers } from "./module/settlement/settlement.mjs";
-import { BattleApp, registerMapBattle } from "./module/apps/battle-app.mjs";
 import * as ARMY from "./module/army/army.mjs";
 import * as settlement from "./module/settlement/settlement.mjs";
 import * as settlementEvents from "./module/settlement/events.mjs";
@@ -73,7 +69,6 @@ import * as verbalApi from "./module/combat/verbal.mjs";
 import * as combatTechniques from "./module/combat/combat-techniques.mjs";
 import { DERIVED_ANTIVENOM_BY_POISON, peEnabled, peNorm } from "./module/config/performance-enhancing.mjs";
 import * as hunting from "./module/campaign/hunting.mjs";
-import { registerSettingsUi, openSystemSettings } from "./module/apps/settings-ui.mjs";
 import { rollStunSave, rollDeathSave, clearStatusCheck, escapeGrapple, treatCritWound } from "./module/combat/saves.mjs";
 import { manualDamage, restTurn, restDays } from "./module/combat/manual.mjs";
 import * as camp from "./module/combat/camp.mjs";
@@ -89,18 +84,28 @@ import { registerCombatTracker } from "./module/apps/combat-tracker.mjs";
 import { SceneNexus } from "./module/apps/scene-nexus.mjs";
 import * as calendar from "./module/calendar/calendar.mjs";
 import { registerWeatherEffects, registerSceneSync, syncAll as syncCalendarScenes } from "./module/calendar/scene-sync.mjs";
-import { CalendarApp } from "./module/apps/calendar-app.mjs";
 import { CalendarClock } from "./module/apps/calendar-clock.mjs";
 import { VedmakPause } from "./module/apps/pause.mjs";
 import { registerTokenFlip, flipToken } from "./module/apps/token-flip.mjs";
 import { registerFxSettings, registerFx } from "./module/fx/fx.mjs";
 import { playSound, SOUNDS } from "./module/fx/sounds.mjs";
 import { smoothSet, smoothToggleClass } from "./module/fx/smooth.mjs";
-import { registerMigrationSettings, runMigrations } from "./module/migrations.mjs";
 import { profileSheet } from "./module/apps/perf.mjs";
 import { startWarmup } from "./module/apps/warmup.mjs";
 import { healGlyphOnUpdate } from "./module/crafting/glyphs.mjs";
-import { registerTavernUiLazy, registerInvestigationUiLazy, lazySettingsMenu } from "./module/apps/lazy-ui.mjs";
+import { BankApp } from "./module/apps/bank-app.mjs";
+import {
+  ensureRareCss, withRareCss, registerRareChatCssHook,
+  registerTavernUiLazy, registerInvestigationUiLazy, lazySettingsMenu,
+  registerSettingsUiLazy, openSystemSettingsLazy,
+  registerGmScreenLazy, gmScreenLazyApi,
+  LazyCompendiumBrowser, openCompendiumBrowserLazy,
+  openContractBoardLazy,
+  openSiegeLazy, LazySiegeApp,
+  openCalendarLazy, registerCalendarAppUiLazy,
+  openBattleLazy, openBattleFromSceneLazy, registerMapBattleLazy,
+  registerPackEditsLazy, packEditsLazyApi
+} from "./module/apps/lazy-ui.mjs";
 import { registerSharedView, registerSharedViews } from "./module/apps/shared-view.mjs";
 import { registerImplantHooks, implantDialog } from "./module/crafting/implant.mjs";
 import { touchDimeritium, endDimeritium } from "./module/magic/dimeritium.mjs";
@@ -109,19 +114,22 @@ import { registerVisionSpeedups, setVisionSpeedups } from "./module/fx/vision-sp
 import * as investigation from "./module/investigation/investigation.mjs";
 import * as continentBridge from "./module/map/continent-bridge.mjs";
 import * as contracts from "./module/campaign/contracts.mjs";
-import { ContractBoardApp } from "./module/apps/contract-board.mjs";
 import * as wanted from "./module/campaign/wanted.mjs";
 import * as diseases from "./module/campaign/diseases.mjs";
 import * as banking from "./module/campaign/banking.mjs";
-import { BankApp } from "./module/apps/bank-app.mjs";
 import * as estateApi from "./module/campaign/estate.mjs";
-import { SiegeApp } from "./module/apps/siege-app.mjs";
 import * as siegeRules from "./module/army/siege-rules.mjs";
 import { registerChroniclePulse, processChroniclePulse } from "./module/campaign/chronicle-pulse.mjs";
 import * as shop from "./module/character/shop.mjs";
 import * as light from "./module/character/light.mjs";
 import * as chaos from "./module/magic/tome-of-chaos.mjs";
 import * as TOME_CFG from "./module/config/tome-of-chaos.mjs";
+
+const MIGRATION_KEYS = [
+  "bestiaryVigor", "bestiaryRotation", "storagesFromMigratedLoot",
+  "vampireThirdEdition", "vampireCritHealingOnce", "vampireCritHealingText",
+  "vampireHomebrewV3", "itemDataFixes"
+];
 
 Hooks.once("init", () => {
   // Пауза — медитация ведьмака (module/apps/pause.mjs)
@@ -163,7 +171,7 @@ Hooks.once("init", () => {
   registerWeatherEffects();
   registerSceneSync();
   CalendarClock.registerHooks();
-  CalendarApp.registerHooks();
+  registerCalendarAppUiLazy();
   registerStatusEffects();
   registerMonsterTraitHooks();
   registerSchoolPerkHooks();
@@ -173,8 +181,6 @@ Hooks.once("init", () => {
     CombatHud,
     SceneNexus,
     CombatTechniquesConfig: lazySettingsMenu(() => import("./module/apps/combat-techniques-config.mjs").then(m => m.CombatTechniquesConfig)),
-    ContractBoardApp,
-    BankApp,
     CurrencyConfig: lazySettingsMenu(() => import("./module/apps/currency-config.mjs").then(m => m.CurrencyConfig)),
     SchoolConfig: lazySettingsMenu(() => import("./module/apps/school-config.mjs").then(m => m.SchoolConfig)),
     CleanupApp: lazySettingsMenu(() => import("./module/apps/cleanup.mjs").then(m => m.CleanupApp)),
@@ -183,6 +189,12 @@ Hooks.once("init", () => {
   });
   registerCursorHooks();
   registerBuiltInFeatures({ combatTechniques });
+
+  // Редкие листы и окна: подгружают vedmak-rare.min.css до первой отрисовки (0 FOUC)
+  for (const Cls of [SettlementSheet, UnitSheet, BuildingSheet, EstateSheet, RulerCouncil, ResourceLibrary, EncounterBuilder, BankApp, hunting.HuntingApp, diseases.MedicsLedgerApp]) {
+    withRareCss(Cls);
+  }
+  registerRareChatCssHook();
 
   // Листы
   const DSC = foundry.applications.apps.DocumentSheetConfig;
@@ -233,24 +245,24 @@ Hooks.once("init", () => {
   registerCouncilUi();
   worldCheck.registerWorldCheck();
   registerRealmMap();
-  gmScreen.registerGmScreen();
-  Hooks.on("renderCompendiumDirectory", (app, html) => {
+  registerGmScreenLazy();
+  Hooks.on("renderCompendiumDirectory", (_app, html) => {
     const header = (html instanceof HTMLElement ? html : html?.[0])?.querySelector(".directory-header .header-actions");
     if (!header || header.querySelector(".vd-open-browser")) return;
     const btn = Object.assign(document.createElement("button"), {
       type: "button", className: "vd-open-browser",
       innerHTML: '<i class="fa-solid fa-book-open"></i> Каталог'
     });
-    btn.addEventListener("click", () => openCompendiumBrowser());
+    btn.addEventListener("click", () => openCompendiumBrowserLazy());
     header.append(btn);
   });
-  packEdits.registerPackEdits();
+  registerPackEditsLazy();
   registerSettlementGMHandlers();
   registerRealmFx();
   settlementEvents.registerEventHooks();
   ARMY.registerUnitHooks();
   ARMY.registerMapSiege();
-  registerMapBattle();
+  registerMapBattleLazy();
   registerAlchemyHooks();
   registerBuffHooks();
   registerRaceHooks();
@@ -259,18 +271,19 @@ Hooks.once("init", () => {
   registerDragonFormHooks();
   CombatHud.registerHooks();
   registerCombatTracker();
-  registerSettingsUi();
+  registerSettingsUiLazy();
   SceneNexus.registerHooks();
   registerTokenFlip();
   registerFxSettings();
   registerFx();
-  registerMigrationSettings();
+  game.settings.register(SYSTEM_ID, "migrationsDone", { scope: "world", config: false, type: Array, default: [] });
+  game.settings.register(SYSTEM_ID, "textEditsSignature", { scope: "world", config: false, type: String, default: "" });
   registerInvestigationUiLazy();
   registerTavernUiLazy();
   registerSharedViews();
-  registerSharedView("battle", BattleApp);
-  registerSharedView("tavern", () => import("./module/apps/tavern-app.mjs").then(m => m.TavernApp));
-  registerSharedView("siege", SiegeApp);
+  registerSharedView("battle", () => Promise.all([ensureRareCss(), import("./module/apps/battle-app.mjs")]).then(([, m]) => m.BattleApp));
+  registerSharedView("tavern", () => Promise.all([ensureRareCss(), import("./module/apps/tavern-app.mjs")]).then(([, m]) => m.TavernApp));
+  registerSharedView("siege", () => Promise.all([ensureRareCss(), import("./module/apps/siege-app.mjs")]).then(([, m]) => m.SiegeApp));
   registerWallCover();
   registerImplantHooks();
   continentBridge.registerContinentBridge();
@@ -287,8 +300,9 @@ Hooks.once("init", () => {
     adrenaline,
     verbal: verbalApi,
     combatTechniques,
-    hunting: { ...hunting, open: (actor, opts) => hunting.openHuntingDialog(actor, opts) },
-    openSettings: openSystemSettings,
+    hunting: { ...hunting, open: (actor, opts) => { ensureRareCss(); return hunting.openHuntingDialog(actor, opts); } },
+    openSettings: openSystemSettingsLazy,
+    ensureRareCss,
     manualDamage, restTurn, restDays, partyCamp: camp.openPartyCamp,
     camp: { ...camp, open: camp.openPartyCamp, execute: camp.executePartyCamp },
     zones: { createZone, removeZones },
@@ -302,7 +316,7 @@ Hooks.once("init", () => {
       activeLightSources: light.activeLightSources
     },
     openWizard: async actor => {
-      const { CharacterWizard } = await import("./module/character/wizard.mjs");
+      const [, { CharacterWizard }] = await Promise.all([ensureRareCss(), import("./module/character/wizard.mjs")]);
       return new CharacterWizard({ actor }).render(true);
     },
     profileSheet,
@@ -317,29 +331,29 @@ Hooks.once("init", () => {
     council: RulerCouncil,
     worldCheck,
     realmMap: drawRealmMap,
-    gmScreen: { ...gmScreen, open: () => gmScreen.GmScreen.open() },
-    browser: { CompendiumBrowser, open: openCompendiumBrowser },
+    gmScreen: gmScreenLazyApi,
+    browser: { CompendiumBrowser: LazyCompendiumBrowser, open: openCompendiumBrowserLazy },
     encounter: encounterApi,
     encounters: encounterApi,
     inn: {
-      open: opts => import("./module/apps/inn-generator.mjs").then(m => m.InnGeneratorApp.open(opts)),
-      openForPlace: opts => import("./module/apps/inn-generator.mjs").then(m => m.openInnForPlace(opts)),
+      open: opts => Promise.all([ensureRareCss(), import("./module/apps/inn-generator.mjs")]).then(([, m]) => m.InnGeneratorApp.open(opts)),
+      openForPlace: opts => Promise.all([ensureRareCss(), import("./module/apps/inn-generator.mjs")]).then(([, m]) => m.openInnForPlace(opts)),
       generateEstablishment: opts => import("./module/apps/inn-generator.mjs").then(m => m.generateEstablishment(opts)),
       postEstablishmentToChat: (...args) => import("./module/apps/inn-generator.mjs").then(m => m.postEstablishmentToChat(...args)),
       saveEstablishmentJournal: (...args) => import("./module/apps/inn-generator.mjs").then(m => m.saveEstablishmentJournal(...args))
     },
-    packEdits: { ...packEdits, open: () => new packEdits.PackEditsApp().render({ force: true }) },
-    army: { ...ARMY, battle: units => BattleApp.open(units), battleAt: (scene, point, opts) => BattleApp.fromScene(scene, point, opts) },
-    investigation: { ...investigation, open: () => import("./module/apps/investigation-app.mjs").then(m => m.InvestigationApp.open()) },
-    tavern: { open: () => import("./module/apps/tavern-app.mjs").then(m => m.TavernApp.open()) },
-    calendar: { ...calendar, open: () => CalendarApp.open(), syncScenes: syncCalendarScenes },
+    packEdits: packEditsLazyApi,
+    army: { ...ARMY, battle: openBattleLazy, battleAt: openBattleFromSceneLazy },
+    investigation: { ...investigation, open: () => Promise.all([ensureRareCss(), import("./module/apps/investigation-app.mjs")]).then(([, m]) => m.InvestigationApp.open()) },
+    tavern: { open: () => Promise.all([ensureRareCss(), import("./module/apps/tavern-app.mjs")]).then(([, m]) => m.TavernApp.open()) },
+    calendar: { ...calendar, open: openCalendarLazy, syncScenes: syncCalendarScenes },
     continent: continentBridge,
-    contracts: { ...contracts, open: opts => ContractBoardApp.open(opts) },
-    wanted: { ...wanted, open: region => ContractBoardApp.open({ tab: "wanted", region }) },
-    diseases: { ...diseases, open: actor => diseases.MedicsLedgerApp.open(actor) },
-    bank: { ...banking, BankApp, open: opts => BankApp.open(opts) },
+    contracts: { ...contracts, open: openContractBoardLazy },
+    wanted: { ...wanted, open: region => openContractBoardLazy({ tab: "wanted", region }) },
+    diseases: { ...diseases, open: actor => { ensureRareCss(); return diseases.MedicsLedgerApp.open(actor); } },
+    bank: { ...banking, BankApp, open: opts => { ensureRareCss(); return BankApp.open(opts); } },
     estate: estateApi,
-    siege: { SiegeApp, rules: siegeRules, open: opts => SiegeApp.open(opts) },
+    siege: { SiegeApp: LazySiegeApp, rules: siegeRules, open: openSiegeLazy },
     chroniclePulse: { process: processChroniclePulse },
     shop,
     chaos,
@@ -354,7 +368,17 @@ Hooks.once("ready", () => {
   initSocket();
   sortCompendiaIntoFolders();
   injectMetalDefs();
-  runMigrations();
+  if (game.user.isGM && game.users.activeGM?.id === game.user.id) {
+    const done = new Set(game.settings.get(SYSTEM_ID, "migrationsDone") ?? []);
+    const pendingMigrations = MIGRATION_KEYS.some(k => !done.has(k));
+    const buildTextSig = typeof globalThis.__VEDMAK_TEXT_EDITS_SIG__ === "string"
+      ? globalThis.__VEDMAK_TEXT_EDITS_SIG__
+      : "";
+    const textUpToDate = !!buildTextSig && game.settings.get(SYSTEM_ID, "textEditsSignature") === buildTextSig;
+    if (pendingMigrations || !textUpToDate) {
+      import("./module/migrations.mjs").then(m => m.runMigrations());
+    }
+  }
   startWarmup();
 });
 

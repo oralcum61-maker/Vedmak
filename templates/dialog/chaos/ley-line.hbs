@@ -11,7 +11,7 @@
     {{#each cards}}
     <label class="vd-tc-choice{{#if isOn}} is-on{{/if}}" style="--tc-accent:{{color}}">
       <input type="radio" name="element" value="{{key}}"{{#if checked}} checked{{/if}}>
-      <span class="vd-tc-sigil"><img src="{{glyph}}" alt=""></span>
+      <span class="vd-tc-sigil"><img src="{{glyph}}" alt="" decoding="async"></span>
       <span class="vd-tc-choice-body">
         <b>{{label}} <span class="dim">· СЛ {{dc}}</span></b>
         <small>{{bonus}}</small>

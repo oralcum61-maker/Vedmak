@@ -171,10 +171,14 @@ function animateBadges(root, prev, on) {
  */
 export function animateVitals(app, root, actorId) {
   if (!root) return;
+  const on = motionOn();
+  if (!on) {
+    app._vdVitals = null;
+    return;
+  }
   const sameActor = app._vdVitals?.actorId === actorId;
   const prev = sameActor ? app._vdVitals.values : null;
   const values = {};
-  const on = motionOn();
   for (const row of root.querySelectorAll(ROWS)) {
     const key = KEYS.find(k => row.classList.contains(k));
     // Дуга медальона худа (PLAN 4.123) — не внутри строки, а рядом: ищем по ключу

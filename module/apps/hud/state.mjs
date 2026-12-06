@@ -43,6 +43,9 @@ export const ALCH_GROUPS = [
   { id: "throw", label: "Бомбы, яды и прочее", match: f => !(["elixir", "decoction", "mutagen", "oil"].includes(f.kind) || ["drink", "mutagen", "oil"].includes(f.action)) }
 ];
 
+/** Карта статусов по id для O(1) поиска в худе и подсказках. */
+export const STATUS_BY_ID = new Map(STATUS_EFFECTS.map(s => [s.id, s]));
+
 /** Полезные состояния — зелёная эмаль, остальные — киноварь. */
 export const GOOD_STATUSES = ["activeDodge", "invisible"];
 
@@ -140,6 +143,24 @@ export function resolveOwnerActor(doc) {
 /** Свёрнут ли худ до одного медальона (клиентская настройка). */
 export const isHudCollapsed = () => !!setting("combatHudCollapsed", false);
 
+/** Кэш доступной ширины для худа между панелями интерфейса (сбрасывается при resize / collapseSidebar / ResizeObserver). */
+let cachedHudRoom = null;
+export function invalidateHudRoom() { cachedHudRoom = null; }
+
+function measureHudRoom() {
+  if (cachedHudRoom !== null) return cachedHudRoom;
+  const center = window.innerWidth / 2;
+  let leftEdge = 0;
+  for (const id of ["scene-controls", "players"]) {
+    const r = document.getElementById(id)?.getBoundingClientRect().right ?? 0;
+    if (r > leftEdge) leftEdge = r;
+  }
+  const sidebar = document.getElementById("sidebar")?.getBoundingClientRect();
+  const rightEdge = sidebar?.width ? sidebar.left : window.innerWidth;
+  cachedHudRoom = 2 * (Math.min(center - leftEdge, rightEdge - center) - 12);
+  return cachedHudRoom;
+}
+
 /**
  * Уместить худ между панелями интерфейса. Он стоит по центру экрана, поэтому места хватает на два одинаковых
  * полукрыла: до правого края инструментов сцены и списка игроков слева и до левого края боковой панели справа.
@@ -148,18 +169,30 @@ export const isHudCollapsed = () => !!setting("combatHudCollapsed", false);
 export function fitHudElement(element, minScale = MIN_SCALE) {
   const hm = element?.querySelector(".hm");
   if (!hm) return;
-  const center = window.innerWidth / 2;
-  const leftEdge = Math.max(0, ...["scene-controls", "players"].map(id => document.getElementById(id)?.getBoundingClientRect().right ?? 0));
-  const sidebar = document.getElementById("sidebar")?.getBoundingClientRect();
-  const rightEdge = sidebar?.width ? sidebar.left : window.innerWidth;
-  const room = 2 * (Math.min(center - leftEdge, rightEdge - center) - 12);
-  // Сначала — полный вид; не влез — плотнее (бирки, промежутки), и только остаток — масштабом
-  hm.style.zoom = "";
-  hm.classList.remove("hm-squeezed");
-  if (hm.offsetWidth <= room) return;
-  hm.classList.add("hm-squeezed");
-  const scale = Math.max(minScale, Math.min(1, room / hm.offsetWidth));
-  if (scale < 0.999) hm.style.zoom = scale.toFixed(3);
+  const room = measureHudRoom();
+  // Используем сохранённые ширины текущего элемента .hm, чтобы избежать серии принудительных перекладок
+  let fullW = hm._vdFullWidth;
+  if (!Number.isFinite(fullW) || fullW <= 0) {
+    if (hm.style.zoom) hm.style.zoom = "";
+    if (hm.classList.contains("hm-squeezed")) hm.classList.remove("hm-squeezed");
+    fullW = hm.offsetWidth;
+    if (fullW > 0) hm._vdFullWidth = fullW;
+  }
+  if (fullW <= room) {
+    if (hm.classList.contains("hm-squeezed")) hm.classList.remove("hm-squeezed");
+    if (hm.style.zoom) hm.style.zoom = "";
+    return;
+  }
+  if (!hm.classList.contains("hm-squeezed")) hm.classList.add("hm-squeezed");
+  let sqW = hm._vdSqueezedWidth;
+  if (!Number.isFinite(sqW) || sqW <= 0) {
+    if (hm.style.zoom) hm.style.zoom = "";
+    sqW = hm.offsetWidth;
+    if (sqW > 0) hm._vdSqueezedWidth = sqW;
+  }
+  const scale = sqW > 0 ? Math.max(minScale, Math.min(1, room / sqW)) : 1;
+  const nextZoom = scale < 0.999 ? scale.toFixed(3) : "";
+  if (hm.style.zoom !== nextZoom) hm.style.zoom = nextZoom;
 }
 
 /**
@@ -283,7 +316,7 @@ export function rollModsText(mods) {
 
 /** Иконка по умолчанию, если у эффекта пустой img. */
 export function fallbackIcon(tone, statusId) {
-  if (statusId) return STATUS_EFFECTS.find(s => s.id === statusId)?.img || "icons/svg/hazard.svg";
+  if (statusId) return STATUS_BY_ID.get(statusId)?.img || "icons/svg/hazard.svg";
   if (tone === "gold") return "icons/svg/shield.svg";
   if (tone === "alch") return "icons/svg/regen.svg";
   if (tone === "bad") return "icons/svg/hazard.svg";

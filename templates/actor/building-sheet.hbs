@@ -4,7 +4,7 @@
 <div class="rs rs-sheet rs-bld">
   <header class="rs-head">
     <svg class="rs-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 15h13l3-3H8M7 15v3h10v-3M10 18v3M14 18v3M14 5l4 4M12 7l4 4"></path></svg>
-    <span class="rs-sock"><img src="{{actor.img}}" alt="" data-edit="img" data-tooltip="Герб постройки"></span>
+    <span class="rs-sock"><img src="{{actor.img}}" alt="" data-edit="img" data-tooltip="Герб постройки" decoding="async"></span>
     <div style="flex: 1; min-width: 0;">
       <h1>{{#if editable}}<input class="rs-name" type="text" name="name" value="{{actor.name}}" aria-label="Название">{{else}}{{actor.name}}{{/if}}</h1>
       <div class="rs-sub">
@@ -46,7 +46,7 @@
     </div>
     <div class="rs-stat" data-tooltip="Перетащите сюда персонажа: его навык «{{manager.skillLabel}}» даёт постройке бонус">
       {{#if manager.who}}
-      <span class="rs-sock rs-mgr"><img src="{{manager.who.img}}" alt=""></span>
+      <span class="rs-sock rs-mgr"><img src="{{manager.who.img}}" alt="" decoding="async"></span>
       <div class="rs-stat-t"><b><a data-action="openActor" data-uuid="{{manager.who.uuid}}">{{manager.who.name}}</a></b><span>управляющий · {{manager.skillLabel}} {{manager.value}}</span><span class="up">{{manager.bonus}}</span>
         {{#if editable}}<div class="rs-acts"><button type="button" class="rs-btn" data-action="clearManager">Снять</button></div>{{/if}}
       {{else}}
@@ -78,18 +78,18 @@
       <div class="rs-flow">
         <div class="rs-side">
           <span class="rs-cap">Сырьё со склада</span>
-          {{#each flow.consume}}<div class="rs-chip{{#if short}} short{{/if}}"><span class="rs-sock xs"><img src="{{img}}" alt=""></span><b>{{name}}</b><span>{{notes}}</span><b class="rs-metal">{{amount}}</b></div>
+          {{#each flow.consume}}<div class="rs-chip{{#if short}} short{{/if}}"><span class="rs-sock xs"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span><b>{{name}}</b><span>{{notes}}</span><b class="rs-metal">{{amount}}</b></div>
           {{else}}<span class="rs-note">ничего</span>{{/each}}
         </div>
         <span class="rs-arrow"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 12h15M14 7l5 5-5 5"></path></svg></span>
         <div class="rs-core">
-          <span class="rs-sock md"><img src="{{actor.img}}" alt=""></span>
+          <span class="rs-sock md"><img src="{{actor.img}}" alt="" decoding="async"></span>
           <span class="rs-note">{{flow.n}}-я ступень</span>
         </div>
         <span class="rs-arrow"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 12h15M14 7l5 5-5 5"></path></svg></span>
         <div class="rs-side">
           <span class="rs-cap">На склад</span>
-          {{#each flow.produce}}<div class="rs-chip"><span class="rs-sock xs"><img src="{{img}}" alt=""></span><b>{{name}}</b><span>{{notes}}</span><b class="rs-metal">{{amount}}</b></div>
+          {{#each flow.produce}}<div class="rs-chip"><span class="rs-sock xs"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span><b>{{name}}</b><span>{{notes}}</span><b class="rs-metal">{{amount}}</b></div>
           {{else}}<span class="rs-note">ресурсов нет</span>{{/each}}
         </div>
       </div>
@@ -179,7 +179,7 @@
       <div class="rs-orders">
         {{#each orders.list}}
         <div class="rs-order{{#unless first}} queued{{/unless}}" data-order="{{id}}">
-          <span class="rs-sock sm"><img src="{{img}}" alt=""></span>
+          <span class="rs-sock sm"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span>
           <div class="rs-order-main">
             <div class="rs-order-top"><b>{{name}}{{#if (gt qty 1)}} ×{{qty}}{{/if}}</b><span>для {{forName}} · {{cost}}</span></div>
             <div class="rs-order-bar"><span class="rs-meter"><i style="width: {{pct}}%;"></i></span><span class="rs-order-w">{{#if first}}<b class="rs-metal">{{progress}}</b> из {{weeks}} нед.{{else}}в очереди · {{weeks}} нед.{{/if}}</span></div>

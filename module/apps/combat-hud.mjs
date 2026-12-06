@@ -8,7 +8,7 @@
 import { setting } from "../util.mjs";
 import { hudMotion } from "../fx/hud-motion.mjs";
 import {
-  MIN_SCALE, resolveHudActor, resolveOwnerActor, isHudCollapsed, fitHudElement, patchHudVitals
+  MIN_SCALE, resolveHudActor, resolveOwnerActor, isHudCollapsed, fitHudElement, invalidateHudRoom, patchHudVitals
 } from "./hud/state.mjs";
 import { buildHudContext } from "./hud/context.mjs";
 import { handleOutsideClick, handleHudKeydown, bindHudListeners } from "./hud/bindings.mjs";
@@ -100,7 +100,9 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       // Без анимации: закрытие с ней ждёт кадров, а в фоновой вкладке их нет — полоса оставалась висеть
       if (hud.rendered) hud.close({ animate: false }).finally(() => el?.remove());
       else el?.remove();
-      document.body.classList.remove("vd-hud", "vd-hud-open");
+      if (document.body.classList.contains("vd-hud") || document.body.classList.contains("vd-hud-open")) {
+        document.body.classList.remove("vd-hud", "vd-hud-open");
+      }
       return;
     }
     hud.render({ force: true });
@@ -131,8 +133,33 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static registerHooks() {
     const refresh = () => CombatHud.schedule();
-    for (const hook of ["ready", "createCombat", "deleteCombat", "updateCombat", "createCombatant",
-      "deleteCombatant", "updateCombatant", "controlToken", "createRegion", "deleteRegion"]) Hooks.on(hook, refresh);
+    for (const hook of ["ready", "createCombat", "deleteCombat", "updateCombat"]) Hooks.on(hook, refresh);
+    for (const hook of ["createCombatant", "deleteCombatant"]) {
+      Hooks.on(hook, () => { if (game.combat?.started) CombatHud.schedule(); });
+    }
+    Hooks.on("updateCombatant", (combatant, changes) => {
+      if (!game.combat?.started) return;
+      const hud = CombatHud.#instance;
+      if (hud?.rendered && hud.actor && combatant?.actor !== hud.actor) {
+        if (!changes || !("initiative" in changes || "defeated" in changes || "hidden" in changes)) return;
+      }
+      CombatHud.schedule();
+    });
+    Hooks.on("controlToken", () => {
+      const hud = CombatHud.#instance;
+      const next = setting("combatHud", true) ? resolveHudActor() : null;
+      if (hud?.rendered ? next === hud.actor : !next) return;
+      CombatHud.schedule();
+    });
+    const onRegion = region => {
+      const hud = CombatHud.#instance;
+      if (!hud?.rendered || !hud.actor) return;
+      const z = region?.flags?.vedmak?.zone;
+      if (!z || z.actorUuid !== hud.actor.uuid) return;
+      CombatHud.schedule();
+    };
+    Hooks.on("createRegion", onRegion);
+    Hooks.on("deleteRegion", onRegion);
     Hooks.on("updateActor", (doc, changes) => CombatHud.refreshFor(doc, changes));
     for (const hook of ["createItem", "updateItem", "deleteItem",
       "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) Hooks.on(hook, doc => CombatHud.refreshFor(doc));
@@ -143,11 +170,23 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     document.addEventListener("keydown", event => {
       if (CombatHud.#instance) handleHudKeydown(CombatHud.#instance, event);
     });
-    // Узкий экран (PLAN 4.177): места между панелями стало меньше — худ ужимается, медальон остаётся по центру
+    // Узкий экран (PLAN 4.177): кэш ширины панелей сбрасывается только при resize / collapseSidebar / ResizeObserver
     let resizeTimer = null;
-    const refit = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => CombatHud.#instance?.fit(), 120); };
+    const refit = () => {
+      invalidateHudRoom();
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => CombatHud.#instance?.fit(), 120);
+    };
     window.addEventListener("resize", refit);
     Hooks.on("collapseSidebar", refit);
+    Hooks.once("ready", () => {
+      if (typeof ResizeObserver !== "function") return;
+      const ro = new ResizeObserver(refit);
+      for (const id of ["sidebar", "players", "scene-controls"]) {
+        const el = document.getElementById(id);
+        if (el) ro.observe(el);
+      }
+    });
   }
 
   /** Актор, показанный в последней отрисовке. */
@@ -198,10 +237,15 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
   _onRender(context, options) {
     super._onRender?.(context, options);
     const root = this.element;
-    // Класс на body вместо :has() в стилях: :has() перепроверялся при каждой правке внутри худа
-    document.body.classList.add("vd-hud");
-    document.body.classList.toggle("vd-hud-open", !this.collapsed);
-    this.fit();
+    // Класс на body вместо :has() в стилях: меняем только при реальном отличии
+    if (!document.body.classList.contains("vd-hud")) document.body.classList.add("vd-hud");
+    const wantOpen = !this.collapsed;
+    if (document.body.classList.contains("vd-hud-open") !== wantOpen) document.body.classList.toggle("vd-hud-open", wantOpen);
+    if (this._fitRaf) cancelAnimationFrame(this._fitRaf);
+    this._fitRaf = requestAnimationFrame(() => {
+      this._fitRaf = 0;
+      if (this.element?.isConnected) this.fit();
+    });
     const justOpened = this.popIn ? this.pop : null;
     this.popIn = false;
     if (this.actor) hudMotion(this, root, {

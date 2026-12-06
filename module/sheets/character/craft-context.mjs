@@ -5,7 +5,7 @@ import {
   ALCHEMY_KINDS, ALCHEMY_ACTIONS, ENHANCEMENT_KINDS, TOOL_KINDS,
   CRAFTING, IMPLANT_LIMIT, crossbowModLimit
 } from "../../config/crafting.mjs";
-import { craft, requirements, hasTool, forage, repair, disassemble, toggleMemorized, abilityLevel } from "../../crafting/craft.mjs";
+import { craft, requirements, buildCraftInventoryIndex, forage, repair, disassemble, toggleMemorized, abilityLevel } from "../../crafting/craft.mjs";
 import { useAlchemical, handCannon, drawBlood } from "../../crafting/alchemy.mjs";
 import { alchemyAuto } from "../../config/alchemy-auto.mjs";
 import { peEnabled } from "../../config/performance-enhancing.mjs";
@@ -48,13 +48,37 @@ export function prepareCraftContext(actor, { activeCraft, loadedPanes, filter, r
   // Цвет главной кнопки по действию: выпить — фиолет (как полоса токсичности), масло — зелень, бросок — киноварь
   const GO = { drink: "arcane", apply: "arcane", oil: "oil", throw: "blood", trap: "blood", mutagen: "arcane" };
 
+  // Единый O(I) индекс инвентаря для рецептов, субстанций и инструментов
+  const invIndex = buildCraftInventoryIndex(actor);
+
   const alchemicals = items("alchemical");
-  const visibleAlch = alchemicals.filter(i => !(i.system.isMutagen && i.system.applied));
+  const visibleAlch = [];
+  const taken = [];
+  const implanted = [];
+  const extras = [];
+  const alchByKind = loaded.alchemy ? new Map() : null;
+  for (const i of alchemicals) {
+    const imp = i.flags?.vedmak?.implant;
+    if (imp) {
+      if (imp.extra) extras.push(i);
+      else implanted.push(i);
+    }
+    if (i.system.isMutagen && i.system.applied) {
+      if (!imp) taken.push(i);
+      continue;
+    }
+    visibleAlch.push(i);
+    if (alchByKind) {
+      let bucket = alchByKind.get(i.system.kind);
+      if (!bucket) alchByKind.set(i.system.kind, bucket = []);
+      bucket.push(i);
+    }
+  }
   const peOn = peEnabled();
-  const transmLvl = peOn ? abilityLevel(actor, "трансмутация") : 0;
+  const transmLvl = peOn && loaded.alchemy ? abilityLevel(actor, "трансмутация") : 0;
   const alchemy = loaded.alchemy ? Object.entries(ALCHEMY_KINDS).map(([kind, label]) => ({
     kind, label,
-    items: visibleAlch.filter(i => i.system.kind === kind).map(i => ({
+    items: (alchByKind.get(kind) ?? []).map(i => ({
       id: i.id, name: i.name, img: i.img, quantity: i.system.quantity, toxicity: i.system.toxicity, duration: i.system.duration,
       effect: i.system.effect, applied: i.system.applied,
       transmutationNote: peOn && transmLvl > 0 && i.system.kind === "decoction" ? (alchemyAuto(i.name)?.transmutation?.note ?? "") : "",
@@ -66,17 +90,34 @@ export function prepareCraftContext(actor, { activeCraft, loadedPanes, filter, r
   // Рецепт целиком: компоненты и субстанции «есть / нужно», инструменты символами, уровень ромбами
   const recipesAll = items("recipe");
   const comps = items("component");
-  const compPrices = new Map();
-  for (const c of comps) {
-    const price = Number(c.system?.cost) || 0;
-    if (price > 0) compPrices.set(normName(c.name), price);
+  let memorized = 0;
+  const recipesByKind = loaded.recipes ? { formula: [], blueprint: [] } : null;
+  for (const r of recipesAll) {
+    if (r.system.memorized) memorized++;
+    if (recipesByKind && r.system.kind in recipesByKind) recipesByKind[r.system.kind].push(r);
+  }
+  const compPrices = loaded.recipes ? new Map() : null;
+  const compsByGroup = loaded.components ? new Map() : null;
+  if (compPrices || compsByGroup) {
+    for (const c of comps) {
+      if (compPrices) {
+        const price = Number(c.system?.cost) || 0;
+        if (price > 0) compPrices.set(normName(c.name), price);
+      }
+      if (compsByGroup) {
+        const g = c.system.group || "other";
+        let bucket = compsByGroup.get(g);
+        if (!bucket) compsByGroup.set(g, bucket = []);
+        bucket.push(c);
+      }
+    }
   }
   const toolKind = t => t.forge ? "forge" : /алхимик/i.test(t.label) ? "alch" : "craft";
   const recipes = loaded.recipes ? [["formula", "Формулы", "нужны инструменты алхимика"], ["blueprint", "Чертежи", "нужны инструменты ремесленника"]]
     .map(([kind, label, note]) => ({
       label, note,
-      items: recipesAll.filter(r => r.system.kind === kind).map(r => {
-        const req = requirements(actor, r);
+      items: recipesByKind[kind].map(r => {
+        const req = requirements(actor, r, { invIndex });
         const missingComps = req.components.filter(c => !c.ok);
         const missingSubs = req.substances.filter(s => !s.ok);
         const missing = missingComps.length + missingSubs.length;
@@ -117,7 +158,7 @@ export function prepareCraftContext(actor, { activeCraft, loadedPanes, filter, r
 
   const components = loaded.components ? Object.entries(COMPONENT_GROUPS).map(([group, label]) => ({
     label, alchemy: group === "alchemy",
-    items: comps.filter(c => (c.system.group || "other") === group).map(c => {
+    items: (compsByGroup.get(group) ?? []).map(c => {
       const sub = SUBSTANCES[c.system.substance];
       return {
         id: c.id, name: c.name, img: c.img, quantity: c.system.quantity,
@@ -129,7 +170,8 @@ export function prepareCraftContext(actor, { activeCraft, loadedPanes, filter, r
   })).filter(g => g.items.length) : [];
   // Все девять субстанций — и те, которых нет: пустая гаснет
   const substances = Object.entries(SUBSTANCES).map(([key, s]) => {
-    const count = comps.filter(c => c.system.substance === key).reduce((n, c) => n + c.system.quantity, 0);
+    let count = 0;
+    for (const c of invIndex.bySubstance.get(key) ?? []) count += c.system.quantity;
     return { ...s, key, img: subImg(key), count, zero: !count };
   });
 
@@ -148,26 +190,22 @@ export function prepareCraftContext(actor, { activeCraft, loadedPanes, filter, r
   });
 
   // Верстак: гнёзда мутагенов, печати памяти, три инструмента
-  const taken = alchemicals.filter(i => i.system.isMutagen && i.system.applied && !i.flags?.vedmak?.implant);
   const sockets = Array.from({ length: CRAFTING.mutagenLimit }, (_, n) => {
     const m = taken[n];
     return m ? { id: m.id, img: m.img, name: m.name, effect: m.system.effect, color: m.system.mutagen?.color || "" } : { empty: true };
   });
   // Вживлённые руны и глифы — свои места, не гнёзда мутагенов; осложнение провала — подсказкой у своего места
-  const implanted = alchemicals.filter(i => i.flags?.vedmak?.implant && !i.flags.vedmak.implant.extra);
-  const extras = alchemicals.filter(i => i.flags?.vedmak?.implant?.extra);
   const implants = Array.from({ length: IMPLANT_LIMIT }, (_, n) => {
     const m = implanted[n];
     if (!m) return { empty: true };
     const extra = extras.find(x => x.flags.vedmak.implant.key === m.flags.vedmak.implant.key);
     return { id: m.id, img: m.img, name: m.name, effect: m.system.effect, extra: extra ? " · вторая малая мутация" : "" };
   });
-  const memorized = recipesAll.filter(r => r.system.memorized).length;
   const memoLimit = actor.system.stats.int.total;
   const seals = Array.from({ length: Math.max(memoLimit, memorized) }, (_, n) => ({ on: n < memorized, over: n >= memoLimit }));
   const workTools = [["alchemist", "алхимика", "Инструменты алхимика"], ["craftsman", "ремесл.", "Инструменты ремесленника"],
     ["forge", "кузница", "Кузница (походная или в поселении)"]].map(([kind, short, title]) => {
-    const has = hasTool(actor, kind);
+    const has = invIndex.tools.has(kind);
     return {
       kind, alch: kind === "alchemist", craft: kind === "craftsman", forge: kind === "forge", short, has,
       title: `${title}${has ? "" : " — нет"}`
@@ -176,27 +214,32 @@ export function prepareCraftContext(actor, { activeCraft, loadedPanes, filter, r
   const otherTools = actor.itemTypes.gear.filter(g => g.system.tool && !["alchemist", "craftsman", "forge"].includes(g.system.tool))
     .map(g => TOOL_KINDS[g.system.tool] ?? g.name);
 
-  // Усиления: куда можно нанести — оружие или броня с ячейками (занятые и свободные)
-  const weapons = actor.itemTypes.weapon ?? [];
-  const armors = (actor.itemTypes.armor ?? []).filter(a => !a.system.isShield);
-  const slotTarget = (item, used, total) => ({
-    name: item.name, slots: Array.from({ length: total }, (_, n) => ({ used: n < used })), free: used < total,
-    title: used < total ? `${item.name}: свободно ${total - used} из ${total}` : `${item.name}: ячеек нет`
-  });
-  const targetsFor = kind => {
-    if (kind === "crossbow") return weapons.filter(w => w.system.isCrossbow)
-      .map(w => slotTarget(w, w.system.crossbowMods.length, crossbowModLimit(w)));
-    if (["glyph", "glyphword", "armor"].includes(kind)) return armors.filter(a => a.system.enhancementSlots > 0)
-      .map(a => slotTarget(a, a.system.usedSlots, a.system.enhancementSlots));
-    return weapons.filter(w => w.system.enhancementSlots > 0).map(w => slotTarget(w, w.system.usedSlots, w.system.enhancementSlots));
-  };
+  // Усиления: предвычисляем 3 списка целей один раз вместо пересчёта на каждое усиление
   const enhRaw = items("enhancement");
-  const enhancements = loaded.enhancements ? enhRaw.map(e => ({
-    id: e.id, name: e.name, img: e.img, quantity: e.system.quantity, effect: e.system.effect,
-    kind: e.system.kind, kindLabel: ENHANCEMENT_KINDS[e.system.kind] ?? "",
-    goLabel: e.system.kind === "armor" ? "Прикрепить" : e.system.kind === "crossbow" ? "Поставить" : "Нанести",
-    magic: !["armor", "crossbow"].includes(e.system.kind), targets: targetsFor(e.system.kind)
-  })) : [];
+  let enhancements = [];
+  if (loaded.enhancements && enhRaw.length) {
+    const weapons = actor.itemTypes.weapon ?? [];
+    const armors = (actor.itemTypes.armor ?? []).filter(a => !a.system.isShield);
+    const slotTarget = (item, used, total) => ({
+      name: item.name, slots: Array.from({ length: total }, (_, n) => ({ used: n < used })), free: used < total,
+      title: used < total ? `${item.name}: свободно ${total - used} из ${total}` : `${item.name}: ячеек нет`
+    });
+    const crossbowTargets = weapons.filter(w => w.system.isCrossbow)
+      .map(w => slotTarget(w, w.system.crossbowMods.length, crossbowModLimit(w)));
+    const armorTargets = armors.filter(a => a.system.enhancementSlots > 0)
+      .map(a => slotTarget(a, a.system.usedSlots, a.system.enhancementSlots));
+    const weaponTargets = weapons.filter(w => w.system.enhancementSlots > 0)
+      .map(w => slotTarget(w, w.system.usedSlots, w.system.enhancementSlots));
+    const targetsFor = kind => kind === "crossbow"
+      ? crossbowTargets
+      : (kind === "glyph" || kind === "glyphword" || kind === "armor") ? armorTargets : weaponTargets;
+    enhancements = enhRaw.map(e => ({
+      id: e.id, name: e.name, img: e.img, quantity: e.system.quantity, effect: e.system.effect,
+      kind: e.system.kind, kindLabel: ENHANCEMENT_KINDS[e.system.kind] ?? "",
+      goLabel: e.system.kind === "armor" ? "Прикрепить" : e.system.kind === "crossbow" ? "Поставить" : "Нанести",
+      magic: !["armor", "crossbow"].includes(e.system.kind), targets: targetsFor(e.system.kind)
+    }));
+  }
 
   const toxicity = actor.system.toxicity;
   return {

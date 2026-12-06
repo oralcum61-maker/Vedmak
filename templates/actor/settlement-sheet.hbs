@@ -4,7 +4,7 @@
 <div class="rs rs-sheet">
   <header class="rs-head">
     <svg class="rs-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V9h14v12M5 9V4h2.6v2h2.2V4h4.4v2h2.2V4H19v5M10 21v-4a2 2 0 0 1 4 0v4M3.5 21h17"></path></svg>
-    <span class="rs-sock"><img src="{{actor.img}}" alt="" data-edit="img" data-tooltip="Герб поселения"></span>
+    <span class="rs-sock"><img src="{{actor.img}}" alt="" data-edit="img" data-tooltip="Герб поселения" decoding="async"></span>
     <div style="flex: 1; min-width: 0;">
       <h1>{{#if editable}}<input class="rs-name" type="text" name="name" value="{{actor.name}}" aria-label="Название">{{else}}{{actor.name}}{{/if}}</h1>
       <div class="rs-sub">
@@ -80,7 +80,7 @@
     {{!-- События месяца (PLAN 4.206): решение правителя и последствия --}}
     {{#each decisions}}
     <section class="rs-event" data-decision="{{id}}">
-      <span class="rs-sock sm"><img src="{{img}}" alt=""></span>
+      <span class="rs-sock sm"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span>
       <div class="rs-event-main">
         <div style="display: flex; align-items: baseline; gap: 10px;"><h3>{{label}}</h3><span class="rs-cap">решает правитель</span></div>
         <p class="rs-hint">{{text}}</p>
@@ -113,7 +113,7 @@
       <div class="rs-stock">
         {{#each resources}}
         <div class="rs-res{{#if full}} full{{/if}}" data-name="{{name}}">
-          <span class="rs-sock sm" style="grid-row: 1 / span 2;"><img src="{{img}}" alt=""></span>
+          <span class="rs-sock sm" style="grid-row: 1 / span 2;"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span>
           <span class="rs-res-name">{{name}}</span>
           {{#if @root.gm}}<input type="number" name="system.stock.{{name}}" value="{{raw}}" min="0" step="any" aria-label="{{name}}">{{else}}<b class="rs-metal">{{value}}</b>{{/if}}
           <span class="rs-res-d{{#if up}} rs-up{{/if}}{{#if down}} rs-down{{/if}}">{{#if net}}{{net}}{{else}}—{{/if}}</span>
@@ -135,7 +135,7 @@
         <div class="rs-cards">
           {{#each needs}}
           <div class="rs-need{{#unless ok}} bad{{/unless}}">
-            <span class="rs-sock sm"><img src="{{img}}" alt=""></span>
+            <span class="rs-sock sm"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span>
             <div class="rs-need-main">
               <div class="rs-need-top"><b>{{label}}</b><span class="rs-pill {{#if ok}}ok{{else}}bad{{/if}}">{{#if ok}}хватает{{else}}не хватает{{/if}}</span></div>
               <span class="rs-meter"><i class="{{#if ok}}ok{{else}}bad{{/if}}" style="width: {{pct}}%;"></i></span>
@@ -151,7 +151,7 @@
         <div class="rs-cards rs-deals">
           {{#each resources}}
           <div class="rs-deal">
-            <span class="rs-sock sm"><img src="{{img}}" alt=""></span>
+            <span class="rs-sock sm"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span>
             <div class="rs-deal-main"><b>{{name}}</b><span class="rs-note">на складе {{value}}</span></div>
             <div class="rs-price" data-tooltip="Продать · купить, {{@root.abbr}} за единицу"><b class="rs-metal">{{sellN}}</b><small>/ {{buyN}}</small></div>
             {{#if @root.editable}}<div class="rs-deal-acts"><button type="button" class="rs-btn" data-action="trade" data-name="{{name}}" data-mode="sell">Продать</button><button type="button" class="rs-btn" data-action="trade" data-name="{{name}}" data-mode="buy">Купить</button></div>{{/if}}
@@ -187,7 +187,7 @@
         <div class="rs-sec-h"><h2>Караваны</h2><span>в неделю — со склада в другое поселение{{#unless trade}} · нужен торговый пост или рынок{{/unless}}</span></div>
         {{#if routes.length}}
         <ul class="rs-month rs-routes">
-          {{#each routes}}<li data-route="{{id}}"><img src="{{img}}" alt=""><span>{{resource}} {{qty}} в неделю → <b>{{to}}</b></span>
+          {{#each routes}}<li data-route="{{id}}"><img src="{{img}}" alt="" loading="lazy" decoding="async"><span>{{resource}} {{qty}} в неделю → <b>{{to}}</b></span>
             {{#if @root.editable}}<button type="button" class="rs-x" data-action="removeRoute" aria-label="Отменить караван" data-tooltip="Отменить караван"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>{{/if}}</li>{{/each}}
         </ul>
         {{else}}<div class="rs-empty quiet"><div class="rs-empty-t"><b>Караванов нет.</b></div></div>{{/if}}
@@ -212,7 +212,7 @@
       <div class="rs-bgrid">
         {{#each catalog}}
         <div class="rs-bcard{{#unless ok}} off{{/unless}}">
-          <span class="rs-sock sm"><img src="{{img}}" alt=""></span>
+          <span class="rs-sock sm"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span>
           <div class="rs-bcard-main">
             <div class="rs-bcard-top"><b>{{label}}{{#if mine}} <em class="rs-mine">своя</em>{{/if}}</b></div>
             <span class="rs-gives">{{hint}}</span>
@@ -232,7 +232,7 @@
       <div class="rs-bgrid">
         {{#each cards}}
         <div class="rs-bcard{{#if constructing}} building{{/if}}" data-id="{{id}}">
-          <span class="rs-sock sm" data-tooltip="{{hint}}"><img src="{{img}}" alt=""></span>
+          <span class="rs-sock sm" data-tooltip="{{hint}}"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span>
           <div class="rs-bcard-main">
             <div class="rs-bcard-top"><b>{{name}}</b><span class="rs-lv" aria-label="уровень {{level}}">{{#each pips}}<i class="{{#if on}}on{{/if}}{{#if next}} next{{/if}}"></i>{{/each}}</span></div>
             {{#if progress}}<div class="rs-bprog"><span class="rs-meter"><i class="work" style="width: {{progress.pct}}%;"></i></span>
@@ -270,7 +270,7 @@
       <div class="rs-units">
         {{#each army.units}}
         <div class="rs-urow" data-id="{{id}}">
-          <span class="rs-sock sm"><img src="{{img}}" alt=""></span>
+          <span class="rs-sock sm"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span>
           <div class="rs-urow-main"><a data-action="openUnit"><b>{{name}}</b></a><small>{{kind}} · {{origin}} · {{training}} · {{rank}} · {{equipment}}</small></div>
           <span class="rs-num"><b>{{soldiers}}</b><span>бойцы</span></span>
           <span class="rs-num"><b>{{morale}}</b><span>дух</span></span>

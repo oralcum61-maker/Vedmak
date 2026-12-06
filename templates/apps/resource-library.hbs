@@ -21,7 +21,7 @@
         {{#each items}}
         <li class="rl-item {{#if have}}have{{/if}} {{#if custom}}custom{{/if}}" draggable="true" data-name="{{name}}" data-search="{{search}}" {{#if uuid}}data-uuid="{{uuid}}"{{/if}}
           data-tooltip="{{name}}{{#if hint}} — {{hint}}{{/if}}{{#if have}} · уже на складе{{/if}}">
-          <span class="rl-img"><img src="{{img}}" alt=""></span>
+          <span class="rl-img"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span>
           <span class="rl-text"><b>{{name}}</b><small>{{price}}{{#if custom}} · свой{{/if}}</small></span>
           {{#if have}}<i class="fa-solid fa-check rl-have" aria-label="На складе"></i>
           {{else}}<a class="rl-add" data-action="add" aria-label="На склад"><i class="fa-solid fa-plus"></i></a>{{/if}}

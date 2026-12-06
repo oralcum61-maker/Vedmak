@@ -12,7 +12,7 @@
     {{#each heroes}}
     <article class="gs-hero{{#if hp.dying}} dying{{/if}}" data-uuid="{{uuid}}">
       <label class="gs-pick" data-tooltip="В тайную проверку и награду"><input type="checkbox" data-pick="{{id}}" {{#if picked}}checked{{/if}}></label>
-      <img class="gs-face" src="{{img}}" alt="" data-action="openActor">
+      <img class="gs-face" src="{{img}}" alt="" data-action="openActor" loading="lazy" decoding="async">
       <div class="gs-hero-t">
         <div class="gs-name"><a data-action="openActor">{{name}}</a>{{#if players}}<small>{{players}}</small>{{/if}}</div>
         <div class="gs-bars">
@@ -21,7 +21,7 @@
         </div>
         <div class="gs-facts"><span>Удача <b>{{luck}}</b></span><span>ОУ <b>{{ip}}</b></span><span>Вним. <b>{{awareness}}</b></span><span>Сопр. <b>{{resist}}</b></span><span>{{money}}</span></div>
         <div class="gs-state">
-          {{#each statuses}}<button type="button" class="gs-st-btn" data-action="toggleStatus" data-status="{{id}}" data-tooltip="{{name}} — нажмите, чтобы снять"><img src="{{img}}" alt="{{name}}"></button>{{/each}}
+          {{#each statuses}}<button type="button" class="gs-st-btn" data-action="toggleStatus" data-status="{{id}}" data-tooltip="{{name}} — нажмите, чтобы снять"><img src="{{img}}" alt="{{name}}" loading="lazy" decoding="async"></button>{{/each}}
           {{#if critCount}}<span class="gs-crit" data-tooltip="{{crits}}">крит. ранений {{critCount}}</span>{{/if}}
           {{#if adrenaline}}<span class="gs-adren{{#if adrenaline.urgent}} urgent{{/if}}" data-tooltip="{{adrenaline.tip}}"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> {{adrenaline.value}}/{{adrenaline.max}}{{#if adrenaline.tempHp}} <em>+{{adrenaline.tempHp}}</em>{{/if}}</span>{{/if}}
           {{#if hexCount}}<button type="button" class="gs-hex" data-action="inspectHexes" data-tooltip="Порча: {{hexTip}} — нажмите, чтобы открыть условия снятия или снять"><i class="fa-solid fa-wand-sparkles" aria-hidden="true"></i> порча {{hexCount}}</button>{{/if}}

@@ -1,7 +1,7 @@
 {{!-- Игры в таверне (PLAN 4.100; module/apps/tavern-app.mjs). Облик — «Стол» (PLAN 4.122):
       слева полоса игр, в середине заголовок, подсказка фазы, стол с бортом и кнопки, справа ход игры. --}}
 {{#*inline "tvWho"}}
-<span class="tv2-ring"><img src="{{img}}" alt=""></span>
+<span class="tv2-ring"><img src="{{img}}" alt="" decoding="async"></span>
 <span class="tv2-whotext">
   <span class="who">{{name}}</span>
   {{#if skillHint}}<span class="stat skill">{{skillHint}}</span>{{/if}}
@@ -147,7 +147,7 @@
       {{else if (eq game.key "armwrestle")}}
       <div class="tv2-arm">
         {{#with left}}<div class="tv2-side{{#if out}} gone{{/if}}">
-          <span class="tv2-ring big"><img src="{{img}}" alt=""></span>
+          <span class="tv2-ring big"><img src="{{img}}" alt="" decoding="async"></span>
           <span class="who">{{name}}</span>
           {{#if skillHint}}<span class="stat skill">{{skillHint}}</span>{{/if}}
           {{#if status}}<span class="stat">{{status}}</span>{{/if}}
@@ -164,7 +164,7 @@
         </div>
         {{#if right}}
         {{#with right}}<div class="tv2-side{{#if out}} gone{{/if}}">
-          <span class="tv2-ring big"><img src="{{img}}" alt=""></span>
+          <span class="tv2-ring big"><img src="{{img}}" alt="" decoding="async"></span>
           <span class="who">{{name}}</span>
           {{#if skillHint}}<span class="stat skill">{{skillHint}}</span>{{/if}}
           {{#if status}}<span class="stat">{{status}}</span>{{/if}}
@@ -315,7 +315,7 @@
 
       {{else if brawl}}
       <div class="tv2-brawl">
-        <div class="tv2-fighters">{{#each fighters}}<div class="tv2-fighter"><span class="tv2-ring big"><img src="{{img}}" alt=""></span><span class="who">{{name}}</span>
+        <div class="tv2-fighters">{{#each fighters}}<div class="tv2-fighter"><span class="tv2-ring big"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span><span class="who">{{name}}</span>
           {{#if hp}}<div class="tv2-sta hp"><div class="tube"><span class="f" style="width: {{hp.pct}}%"></span></div><span class="row"><span>ПЗ {{hp.value}} / {{hp.max}}</span></span></div>{{/if}}
           {{#if canRemove}}{{#unless @root.viewer}}<a class="tv2-x" data-action="removePlayer" data-uuid="{{uuid}}" data-tooltip="Убрать" aria-label="Убрать"><i class="fa-solid fa-xmark"></i></a>{{/unless}}{{/if}}</div>{{else}}<div class="tv2-seat-empty"><i class="fa-solid fa-hand-back-fist" aria-hidden="true"></i><span>Посадите 2–4 бойцов, чтобы запустить кулачный бой</span></div>{{/each}}</div>
         <div class="tv2-paper">

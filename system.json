@@ -27,8 +27,7 @@
     "vedmak.bundle.mjs"
   ],
   "styles": [
-    "styles/vedmak-core.min.css",
-    "styles/vedmak-rare.min.css"
+    "styles/vedmak-core.min.css"
   ],
   "languages": [
     {

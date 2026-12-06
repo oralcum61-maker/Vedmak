@@ -6,7 +6,7 @@
    {{#if s}}data-action="socket" data-key="{{s.key}}" data-type="{{s.type}}" data-kind="{{s.kind}}" data-item-id="{{s.itemId}}"
    data-tooltip="{{s.tip}}"
    {{else}}data-tooltip="Пустое гнездо: перетащите сюда удар из «+» или заклинание из гримуара"{{/if}}>
-  {{#if s}}<img src="{{s.img}}" alt=""><b><span>{{s.base}}</span></b>{{/if}}<i class="hm-sflash"></i>
+  {{#if s}}<img src="{{s.img}}" alt="" decoding="async"><b><span>{{s.base}}</span></b>{{/if}}<i class="hm-sflash"></i>
 </a>
 {{/inline}}
 {{#if actor}}
@@ -50,7 +50,7 @@
     <div class="hm-buffs">
       {{#each buffs}}
       <a class="hm-buff t-{{tone}}" data-action="buffClick" data-buff-kind="{{kind}}" data-key="{{key}}"{{#if effectId}} data-effect-id="{{effectId}}"{{/if}}{{#if status}} data-status="{{status}}"{{/if}}{{#if regionId}} data-region-id="{{regionId}}"{{/if}} data-name="{{name}}" data-tooltip="{{tip}}">
-        <img src="{{img}}" alt="{{name}}">{{#if badge}}<span class="hm-btimer">{{badge}}</span>{{/if}}
+        <img src="{{img}}" alt="{{name}}" decoding="async">{{#if badge}}<span class="hm-btimer">{{badge}}</span>{{/if}}
       </a>
       {{/each}}
     </div>
@@ -128,7 +128,7 @@
       <span class="hm-stones">
         {{#each stones}}
         <span class="hm-stone k-{{kind}}" style="left: {{x}}px; top: {{y}}px" {{#if key}}data-key="{{key}}"{{/if}} data-tooltip="{{tip}}">
-          <img src="{{img}}" alt="">{{#if num}}<em>{{num}}</em>{{/if}}
+          <img src="{{img}}" alt="" decoding="async">{{#if num}}<em>{{num}}</em>{{/if}}
           {{#if close}}<a class="hm-x" data-action="{{close.action}}" {{close.attr}}="{{close.id}}" data-tooltip="{{close.tip}}">×</a>{{/if}}
         </span>
         {{/each}}
@@ -205,7 +205,7 @@
     </div>
     <div class="hm-states">
       <div class="hm-cap">Состояния — щелчок наложит или снимет</div>
-      {{#each statusList}}<a class="hm-stc{{#if on}} on{{/if}}{{#if good}} good{{/if}}" data-action="toggleStatus" data-status="{{id}}" data-tooltip="{{hint}}"><img src="{{img}}" alt="">{{name}}{{#if left}}<em>{{left}}</em>{{/if}}</a>{{/each}}
+      {{#each statusList}}<a class="hm-stc{{#if on}} on{{/if}}{{#if good}} good{{/if}}" data-action="toggleStatus" data-status="{{id}}" data-tooltip="{{hint}}"><img src="{{img}}" alt="" loading="lazy" decoding="async">{{name}}{{#if left}}<em>{{left}}</em>{{/if}}</a>{{/each}}
     </div>
     <div class="hm-foot hm-settings">
       <label class="hm-vol" data-tooltip="Громкость звуков системы"><span>Звуки</span><input type="range" class="vd-fx-slider" min="0" max="1" step="0.05" value="{{volume}}" aria-label="Громкость звуков системы"><b class="vd-fx-value">{{volPct}}%</b></label>
@@ -232,7 +232,7 @@
       {{#each flasks}}
       <a class="hm-flask v-{{action}}" data-action="useAlchemical" data-item-id="{{id}}" data-tox="{{tox}}" data-name="{{name}}" data-tooltip="{{tip}}">
         {{#if onBlade}}<span class="hm-onw">на клинке</span>{{/if}}
-        <span class="fr"><img src="{{img}}" alt=""><span class="q">×{{quantity}}</span></span><span class="nm">{{name}}</span><span class="vb">{{verb}}{{#if tox}}<em>+{{tox}}%</em>{{/if}}</span>
+        <span class="fr"><img src="{{img}}" alt="" loading="lazy" decoding="async"><span class="q">×{{quantity}}</span></span><span class="nm">{{name}}</span><span class="vb">{{verb}}{{#if tox}}<em>+{{tox}}%</em>{{/if}}</span>
       </a>
       {{/each}}
     </div>
@@ -249,7 +249,7 @@
     <h4>Ещё в руках <i>перетащите в гнездо</i></h4>
     {{#each more}}
     <a class="hm-orow" data-action="attack" data-kind="{{kind}}" data-item-id="{{itemId}}" data-socket-key="{{key}}" data-tooltip="{{tip}}">
-      <img src="{{img}}" alt=""><span class="n">{{label}}<small>{{verb}} · {{damage}}</small></span><span class="hm-stamp"><b>{{base}}</b></span>
+      <img src="{{img}}" alt="" loading="lazy" decoding="async"><span class="n">{{label}}<small>{{verb}} · {{damage}}</small></span><span class="hm-stamp"><b>{{base}}</b></span>
     </a>
     {{/each}}
     <div class="hm-foot"><span>щелчок — удар</span><span><kbd>⇧</kbd> без окна</span></div>
@@ -266,7 +266,7 @@
     </div>
     {{#if favorites.length}}
     <div class="hm-favs">
-      {{#each favorites}}<a class="hm-fav{{#if short}} short{{/if}}" data-action="castSpell" data-item-id="{{id}}" data-hotkey="{{hotkey}}" data-socket-key="spell:{{id}}" data-tooltip-text="{{name}} — клавиша {{hotkey}}"><kbd>{{hotkey}}</kbd><img src="{{img}}" alt=""><b>{{cost}} {{resource}}</b></a>{{/each}}
+      {{#each favorites}}<a class="hm-fav{{#if short}} short{{/if}}" data-action="castSpell" data-item-id="{{id}}" data-hotkey="{{hotkey}}" data-socket-key="spell:{{id}}" data-tooltip-text="{{name}} — клавиша {{hotkey}}"><kbd>{{hotkey}}</kbd><img src="{{img}}" alt="" decoding="async"><b>{{cost}} {{resource}}</b></a>{{/each}}
     </div>
     {{/if}}
     <div class="hm-glist">
@@ -277,7 +277,7 @@
           {{#each rows}}
           <a class="hm-sp{{#if short}} short{{/if}}" data-action="castSpell" data-item-id="{{id}}" data-kind="{{kind}}" data-element="{{element}}" data-search="{{search}}" data-fav="{{#if fav}}1{{else}}0{{/if}}"
              data-name="{{name}}" data-sub="{{sub}}" data-cost="{{cost}}" data-need="{{need}}" data-resource="{{resource}}" data-range="{{range}}" data-duration="{{duration}}" data-socket-key="spell:{{id}}">
-            <img src="{{img}}" alt=""><span class="nm">{{#if fav}}<em>★</em>{{/if}}{{name}}</span><i class="hm-elg el-{{element}}"></i><b>{{cost}}</b>
+            <img src="{{img}}" alt="" loading="lazy" decoding="async"><span class="nm">{{#if fav}}<em>★</em>{{/if}}{{name}}</span><i class="hm-elg el-{{element}}"></i><b>{{cost}}</b>
           </a>
           {{/each}}
         </div>
@@ -287,7 +287,7 @@
     </div>
     <div class="hm-foot"><span><kbd>/</kbd> поиск</span><span><kbd>↑↓</kbd> выбор</span><span><kbd>Enter</kbd> сотворить</span><span><kbd>⇧</kbd> без окна</span>{{#if favorites.length}}<span><kbd>1–{{favorites.length}}</kbd> избранное</span>{{/if}}<span>правый щелчок — ★</span></div>
     <div class="hm-gcard" hidden>
-      <div class="gh"><img src="" alt=""><span><b class="hm-gn"></b><small class="hm-gs"></small></span></div>
+      <div class="gh"><img src="" alt="" decoding="async"><span><b class="hm-gn"></b><small class="hm-gs"></small></span></div>
       <dl><dt>Стоимость</dt><dd class="hm-gcost"></dd>{{#if energy}}<dt>Энергия</dt><dd class="hm-gen"></dd>{{else}}<dt hidden></dt><dd class="hm-gen" hidden></dd>{{/if}}<dt>Дистанция</dt><dd class="hm-grange"></dd><dt>Длительность</dt><dd class="hm-gdur"></dd></dl>
       <p>щелчок — сотворить · перетащите в гнездо</p>
     </div>
@@ -308,7 +308,7 @@
     {{#if bestTarget}}
     <div class="hm-cap">Рекомендуемая цель</div>
     <a class="hm-btn hm-ttarg" data-action="targetEnemy" data-token-id="{{bestTarget.tokenId}}" data-tooltip="Щелчок — взять в прицел и навести камеру">
-      <img src="{{bestTarget.img}}" alt="">
+      <img src="{{bestTarget.img}}" alt="" decoding="async">
       <span><b>{{bestTarget.name}}</b><small>{{bestTarget.reason}} · ПЗ {{bestTarget.hp}}/{{bestTarget.hpMax}}</small></span>
       <span class="k go">цель</span>
     </a>

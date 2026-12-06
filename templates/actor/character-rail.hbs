@@ -5,7 +5,7 @@
   {{!-- Портрет — якорь колонки, в рамке-колодце. Имя — под ним антиквой: на светлом арте вписанное
         в портрет имя терялось, а затемнение под него съедало низ картинки --}}
   <div class="portrait-frame">
-    <img class="portrait" src="{{actor.img}}" alt="{{actor.name}}" data-action="editImage" data-edit="img" data-tooltip="Сменить портрет">
+    <img class="portrait" src="{{actor.img}}" alt="{{actor.name}}" data-action="editImage" data-edit="img" data-tooltip="Сменить портрет" decoding="async">
   </div>
   <input class="name" type="text" name="name" value="{{actor.name}}" style="--len: {{actor.name.length}}" placeholder="Имя" aria-label="Имя персонажа">
 

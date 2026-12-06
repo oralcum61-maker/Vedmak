@@ -226,6 +226,10 @@ export async function runMigrations() {
  * меняется набор правок (отпечаток — число и длина правок).
  */
 async function applyTextEditsToWorld() {
+  const buildSig = typeof globalThis.__VEDMAK_TEXT_EDITS_SIG__ === "string"
+    ? globalThis.__VEDMAK_TEXT_EDITS_SIG__
+    : "";
+  if (buildSig && game.settings.get(SYSTEM_ID, "textEditsSignature") === buildSig) return;
   const base = `systems/${SYSTEM_ID}/data/text-edits/`;
   const index = await fetch(`${base}index.json`).then(r => (r.ok ? r.json() : null)).catch(() => null);
   if (!index?.files?.length) return;

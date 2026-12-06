@@ -1,7 +1,7 @@
 {{!-- Исход обмена в словесной дуэли: защита против атаки, пат вторичной защиты, иммунитет, поддержка союзника. --}}
 <div class="vedmak-card verbal defense{{#if hit}} is-hit{{else}} is-miss{{/if}}{{#if stalemate}} is-stalemate{{/if}}{{#if immune}} is-immune{{/if}}{{#if applied}} is-applied{{/if}}">
   <header class="card-head">
-    <img src="{{defender.img}}" alt="">
+    <img src="{{defender.img}}" alt="" loading="lazy" decoding="async">
     <div class="card-ident">
       <span class="card-name">{{defender.name}}: {{label}}</span>
       <span class="card-sub">{{#if allySupport}}поддержка от {{attacker.name}} ({{attack.total}}){{else}}против «{{attack.label}}» · {{attacker.name}} {{attack.total}}{{/if}}</span>

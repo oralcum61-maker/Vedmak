@@ -104,7 +104,7 @@
       </div>
       {{#each mystery.participants}}
       <div class="person{{#if empty}} empty{{/if}}" data-uuid="{{uuid}}">
-        <span class="person-pic"><img src="{{img}}" alt=""></span>
+        <span class="person-pic"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span>
         <span class="name">{{name}}{{#if empty}} <em>· Фокус исчерпан</em>{{/if}}</span>
         <span class="bar"><span class="fill" style="width: {{pct}}%"></span></span>
         <span class="person-val">{{#if ../gm}}<input type="number" class="focus-input" value="{{value}}" min="0" max="{{max}}" aria-label="Фокус">{{else}}<b>{{value}}</b>{{/if}}<span class="dim">/ {{max}}</span></span>

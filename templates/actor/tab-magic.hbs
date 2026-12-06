@@ -59,7 +59,7 @@
     <div class="vd-tc-slot{{#if magic.chaos.ley}} is-on{{/if}}"{{#if magic.chaos.ley}} style="--tc-accent: {{magic.chaos.ley.color}}"{{/if}}>
       <span class="cap">Лей-линия</span>
       {{#if magic.chaos.ley}}
-      <span class="vd-tc-val" data-tooltip="{{magic.chaos.ley.bonus}}"><span class="vd-tc-sigil sm" style="--tc-accent:{{magic.chaos.ley.color}}"><img src="{{magic.chaos.ley.glyph}}" alt=""></span><b>{{magic.chaos.ley.label}}</b></span>
+      <span class="vd-tc-val" data-tooltip="{{magic.chaos.ley.bonus}}"><span class="vd-tc-sigil sm" style="--tc-accent:{{magic.chaos.ley.color}}"><img src="{{magic.chaos.ley.glyph}}" alt="" decoding="async"></span><b>{{magic.chaos.ley.label}}</b></span>
       {{else}}<span class="dim">нет связи{{#if magic.chaos.drain}} · откат −{{magic.chaos.drain}} Эн.{{/if}}</span>{{/if}}
       {{#if editable}}
       <span class="vd-tc-acts">
@@ -103,7 +103,7 @@
     <div class="group-head"><span class="bronze-tag">Действующая порча</span><span class="rule"></span><span class="dim">{{activeHexes.length}}</span></div>
     {{#each activeHexes as |h|}}
     <div class="vd-hex-card" data-effect-id="{{h.id}}">
-      <div class="item-frame small"><img src="{{h.img}}" alt=""></div>
+      <div class="item-frame small"><img src="{{h.img}}" alt="" loading="lazy" decoding="async"></div>
       <div class="vd-hex-body">
         <div class="vd-hex-head">
           <b class="vd-hex-name">{{h.name}}</b>
@@ -130,7 +130,7 @@
     <div class="group-head"><span class="bronze-tag">Поддерживается</span><span class="rule"></span></div>
     {{#each magic.maintained}}
     <div class="keep-row" data-effect-id="{{id}}">
-      <div class="item-frame small"><img src="{{img}}" alt=""></div>
+      <div class="item-frame small"><img src="{{img}}" alt="" loading="lazy" decoding="async"></div>
       <div class="keep-body"><span class="name">{{name}}</span><span class="dim">каждый раунд −{{cost}} Вын</span></div>
       <span class="keep-segs" data-tooltip="Уходит в начале каждого раунда">{{#each segs}}<i></i>{{/each}}</span>
       <button type="button" class="go-btn steel" data-action="endMaintained">Прекратить</button>
@@ -149,13 +149,13 @@
       {{#each signForms as |f|}}
       <div class="sign-col">
         <button type="button" class="sign-medal" data-sign-pick="{{f.base.id}}" data-pair-id="{{f.base.id}}" aria-pressed="false">
-          <span class="medal"><img src="{{f.base.img}}" alt=""></span>
+          <span class="medal"><img src="{{f.base.img}}" alt="" decoding="async"></span>
           <span class="sign-name">{{f.base.name}}</span>
           <span class="sign-meta">{{#if f.base.element}}<span class="el" data-tooltip="{{f.base.element.label}}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="{{f.base.element.path}}" stroke="{{f.base.element.color}}"/></svg></span>{{/if}}{{f.base.cost}} Вын</span>
         </button>
         {{#if f.altName}}
-        {{#if f.alt}}<button type="button" class="alt-form known" data-sign-pick="{{f.alt.id}}" data-tooltip="{{f.alt.name}}: выучен"><img src="{{f.altImg}}" alt="">{{f.alt.name}}</button>
-        {{else}}<span class="alt-form locked" data-tooltip="{{f.altName}}: не выучен — вторая форма знака, подмастерье"><img src="{{f.altImg}}" alt="">{{f.altName}}</span>{{/if}}
+        {{#if f.alt}}<button type="button" class="alt-form known" data-sign-pick="{{f.alt.id}}" data-tooltip="{{f.alt.name}}: выучен"><img src="{{f.altImg}}" alt="" decoding="async">{{f.alt.name}}</button>
+        {{else}}<span class="alt-form locked" data-tooltip="{{f.altName}}: не выучен — вторая форма знака, подмастерье"><img src="{{f.altImg}}" alt="" decoding="async">{{f.altName}}</span>{{/if}}
         {{/if}}
       </div>
       {{/each}}
@@ -166,7 +166,7 @@
   <div class="vd-panel sign-detail" data-item-id="{{s.id}}" data-pair-id="{{s.pairId}}" data-name="{{s.name}}" data-variable="{{s.variable}}"
     data-max="{{s.maxCost}}" data-start="{{s.start}}" data-notes="{{s.notes}}"{{#unless @first}} hidden{{/unless}}>
     <div class="detail-side">
-      <span class="medal big"><img src="{{s.img}}" alt=""></span>
+      <span class="medal big"><img src="{{s.img}}" alt="" decoding="async"></span>
       {{#if s.hasAlt}}
       <div class="form-switch" role="group" aria-label="Форма знака">
         <button type="button" class="sw{{#unless s.isAlt}} on{{/unless}}" data-sign-pick="{{s.pairId}}">Основной</button>
@@ -210,7 +210,7 @@
       <a class="add" data-action="itemCreate" data-type="spell" data-kind="{{g.kind}}" data-tooltip="Добавить">+ Добавить</a></div>
     {{#each g.items as |s|}}
     <div class="spell-card" data-item-id="{{s.id}}">
-      <div class="item-frame"><img src="{{s.img}}" alt=""></div>
+      <div class="item-frame"><img src="{{s.img}}" alt="" loading="lazy" decoding="async"></div>
       <div class="spell-body">
         <div class="spell-head">
           {{#if s.element}}<span class="el" data-tooltip="{{s.element.label}}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="{{s.element.path}}" stroke="{{s.element.color}}"/></svg></span>{{/if}}

@@ -890,11 +890,19 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
       el,
       entry: byUuid.get(el.dataset.uuid)
     })).filter(r => r.entry);
+    this._countEl = root.querySelector(".cb-count");
+    this._emptyEl = root.querySelector(".cb-empty");
+    this._listEl = root.querySelector(".cb-list");
 
     const search = root.querySelector('input[name="cbSearch"]');
+    let searchRaf = 0;
     search?.addEventListener("input", () => {
       this.query = search.value;
-      this.#applyClientFilter();
+      if (searchRaf) cancelAnimationFrame(searchRaf);
+      searchRaf = requestAnimationFrame(() => {
+        searchRaf = 0;
+        this.#applyClientFilter();
+      });
     });
 
     for (const sel of root.querySelectorAll("select[data-filter]")) {
@@ -917,15 +925,21 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
       this.#applyClientSort();
     });
 
-    // Перетаскивание строк на лист персонажа или на сцену
-    for (const { el, entry } of this._rowRefs) {
-      el.addEventListener("dragstart", ev => {
-        ev.dataTransfer.setData("text/plain", JSON.stringify({ type: entry.docType, uuid: entry.uuid }));
-      });
-    }
+    // Один делегированный dragstart на списке вместо сотни слушателей по строкам
+    this._listEl?.addEventListener("dragstart", ev => {
+      const row = ev.target instanceof Element ? ev.target.closest(".cb-row") : null;
+      if (!row?.dataset.uuid) return;
+      ev.dataTransfer?.setData("text/plain", JSON.stringify({
+        type: row.dataset.docType || TAB_BY_ID[this.tab]?.docType || "Item",
+        uuid: row.dataset.uuid
+      }));
+    });
 
-    this.#applyClientSort();
-    this.#applyClientFilter();
+    // loadTab() уже отсортирован по имени (А–Я): на первой отрисовке не перетасовываем DOM впустую
+    if (this.sort !== "name") this.#applyClientSort();
+    const f = this.activeFilters;
+    const hasFilter = !!normName(this.query) || Object.values(f).some(v => v !== "" && v !== false && v !== undefined && v !== null);
+    if (hasFilter || !this._rowRefs.length) this.#applyClientFilter();
   }
 
   /** Клиентская фильтрация строк без перерисовки окна. */
@@ -933,30 +947,34 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
     const root = this.element;
     if (!root || !this._rowRefs) return;
     const q = normName(this.query);
-    const f = this.activeFilters;
+    const active = [];
+    for (const [key, val] of Object.entries(this.activeFilters)) {
+      if (val === "" || val === false || val === undefined || val === null) continue;
+      active.push([key, val === true ? "1" : String(val)]);
+    }
+    const activeLen = active.length;
     let shown = 0;
 
     for (const { el, entry } of this._rowRefs) {
       let ok = !q || entry.search.includes(q);
-      if (ok) {
-        for (const [key, val] of Object.entries(f)) {
-          if (val === "" || val === false || val === undefined || val === null) continue;
-          if (val === true) {
-            if (entry.attrs[key] !== "1") { ok = false; break; }
-          } else if (entry.attrs[key] !== String(val)) {
-            ok = false;
-            break;
-          }
+      if (ok && activeLen) {
+        const attrs = entry.attrs;
+        for (let i = 0; i < activeLen; i++) {
+          if (attrs[active[i][0]] !== active[i][1]) { ok = false; break; }
         }
       }
-      el.hidden = !ok;
+      const hide = !ok;
+      if (el.hidden !== hide) el.hidden = hide;
       if (ok) shown++;
     }
 
-    const counter = root.querySelector(".cb-count");
+    const counter = this._countEl ?? root.querySelector(".cb-count");
     if (counter) counter.textContent = `Показано ${shown} из ${this._rowRefs.length}`;
-    const empty = root.querySelector(".cb-empty");
-    if (empty) empty.hidden = shown > 0;
+    const empty = this._emptyEl ?? root.querySelector(".cb-empty");
+    if (empty) {
+      const hideEmpty = shown > 0;
+      if (empty.hidden !== hideEmpty) empty.hidden = hideEmpty;
+    }
   }
 
   /** Клиентская сортировка строк в DOM без перерисовки окна. */

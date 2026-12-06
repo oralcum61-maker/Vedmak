@@ -30,6 +30,7 @@ export function weaponRow(item) {
   const s = item.system;
   const types = new Set(s.damageTypes ?? []);
   const rel = s.reliability ?? { value: 0, max: 0 };
+  const carry = s.carryClass;
   return {
     id: item.id, img: item.img, name: item.name, system: s,
     equipped: !!s.equipped, stored: !!s.stored, broken: rel.max > 0 && rel.value <= 0, relic: !!s.relic,
@@ -41,10 +42,10 @@ export function weaponRow(item) {
     twoHanded: (s.hands ?? 1) >= 2, noHands: (s.hands ?? 1) === 0,
     rel: { value: rel.value, max: rel.max, ...notches(rel.value, rel.max) },
     range: s.range || "—", weight: s.weight ?? 0, goLabel: s.isRanged ? "Выстрел" : "Атака",
-    carryLabel: s.carryClass === "sidearm" ? "поясное" : s.carryClass === "military" ? "армейское" : "",
-    carryTip: s.carryClass === "sidearm"
+    carryLabel: carry === "sidearm" ? "поясное" : carry === "military" ? "армейское" : "",
+    carryTip: carry === "sidearm"
       ? "Поясное оружие: носится на поясе, меньше ограничений в городах"
-      : s.carryClass === "military" ? "Армейское оружие: изготовка — минимум полный ход, привлекает внимание стражи" : "",
+      : carry === "military" ? "Армейское оружие: изготовка — минимум полный ход, привлекает внимание стражи" : "",
     handfulMax: s.handfulMax || 0
   };
 }
@@ -72,8 +73,9 @@ export function armorRow(item) {
   const cls = { light: 1, medium: 2, heavy: 3 }[s.weightClass] ?? 1;
   const rel = s.reliability ?? { value: 0, max: 0 };
   const fl = item.flags?.vedmak ?? {};
-  const wSet = ctOpt("witcherSetGear") && fl.witcherSet ? WITCHER_ARMOR_SETS[fl.witcherSet] : null;
-  const hasVisor = !!(ctOpt("witcherSetGear") && !s.isShield && (fl.hasVisor || String(item.name ?? "").toLowerCase().replace(/ё/g, "е").trim() === "шлем медведя"));
+  const setGearOn = !!ctOpt("witcherSetGear");
+  const wSet = setGearOn && fl.witcherSet ? WITCHER_ARMOR_SETS[fl.witcherSet] : null;
+  const hasVisor = !!(setGearOn && !s.isShield && (fl.hasVisor || String(item.name ?? "").toLowerCase().replace(/ё/g, "е").trim() === "шлем медведя"));
   return {
     id: item.id, img: item.img, name: item.name, system: s,
     equipped: !!s.equipped, stored: !!s.stored, relic: !!s.relic, enhancements: s.enhancements ?? [],
@@ -100,6 +102,7 @@ export function prepareGearContext(actor, context) {
   context.armorRows = context.items.armor.map(armorRow);
 
   const CATS = CONFIG.VEDMAK.GEAR_CATEGORIES ?? {};
+  const wantedOn = ccEnabled("wantedHeat");
   const line = item => {
     const out = {
       id: item.id, name: item.name, img: item.img, system: item.system,
@@ -117,19 +120,28 @@ export function prepareGearContext(actor, context) {
       out.lit = !!lit;
       out.litLabel = lit ? lightRemainingLabel(lit.until) : "";
     }
-    if (ccEnabled("wantedHeat") && isContrabandItem(item)) out.contraband = true;
+    if (wantedOn && isContrabandItem(item)) out.contraband = true;
     const chk = item.flags?.vedmak?.bankCheck;
     if (chk && !chk.cashed) out.canCashCheck = true;
     return out;
   };
   const known = new Set(Object.keys(CATS));
   context.tattooPlaces = Object.fromEntries(Object.entries(CONFIG.VEDMAK.TATTOO_LOCATIONS ?? {}).map(([k, l]) => [k, l.label]));
-  context.gearGroups = Object.entries(CATS).map(([key, label]) => ({
-    key, label, items: context.items.gear.filter(i => (i.system.category || "general") === key).map(line)
-  })).concat([{
-    key: "unknown", label: "Прочее",
-    items: context.items.gear.filter(i => !known.has(i.system.category || "general")).map(line)
-  }]).filter(g => g.items.length);
+  const byCat = new Map();
+  for (const item of context.items.gear) {
+    const rawCat = item.system.category || "general";
+    const key = known.has(rawCat) ? rawCat : "unknown";
+    let bucket = byCat.get(key);
+    if (!bucket) byCat.set(key, bucket = []);
+    bucket.push(line(item));
+  }
+  context.gearGroups = [];
+  for (const [key, label] of Object.entries(CATS)) {
+    const items = byCat.get(key);
+    if (items?.length) context.gearGroups.push({ key, label, items });
+  }
+  const unknownItems = byCat.get("unknown");
+  if (unknownItems?.length) context.gearGroups.push({ key: "unknown", label: "Прочее", items: unknownItems });
 
   context.load = {
     carried: d.carried, enc: d.enc, liftMax: d.liftMax, overload: d.overload,
@@ -199,8 +211,17 @@ export function magicContext(actor, spells) {
   const sorted = spells.slice().sort((a, b) =>
     (LEVEL_ORDER[a.system.level] - LEVEL_ORDER[b.system.level]) || compareRu(a.name, b.name));
 
-  // Знаки: пять пар по названию, прочие (Сомна, Супирре, свои) — отдельными медалями
-  const signs = sorted.filter(s => s.system.kind === "sign");
+  // Один проход по sorted: раскладываем магию по видам (знаки + остальные виды)
+  const byKind = new Map();
+  let hasNonSign = false;
+  for (const s of sorted) {
+    const k = s.system.kind;
+    if (k !== "sign") hasNonSign = true;
+    let bucket = byKind.get(k);
+    if (!bucket) byKind.set(k, bucket = []);
+    bucket.push(s);
+  }
+  const signs = byKind.get("sign") ?? [];
   const byName = new Map(signs.map(s => [s.name, s]));
   const paired = new Set();
   const signForms = [];
@@ -229,9 +250,9 @@ export function magicContext(actor, spells) {
     kind, label, go: CAST_GO[kind],
     note: kind === "ritual" ? `Воля + Проведение ритуалов · ${skill("ritualCrafting")}`
       : kind === "hex" ? `Воля + Наведение порчи · ${skill("hexWeaving")}` : `Воля + Сотворение заклинаний · ${skill("spellCasting")}`,
-    items: sorted.filter(s => s.system.kind === kind).map(spellCard)
+    items: (byKind.get(kind) ?? []).map(spellCard)
   }));
-  const has = kind => sorted.some(s => s.system.kind === kind);
+  const has = kind => (byKind.get(kind)?.length ?? 0) > 0;
 
   // Щит Квена: сколько осталось — по метке щита (timed.key = "shield")
   const shieldFx = actor.effects.find(e => e.flags?.vedmak?.timed?.key === "shield");
@@ -257,7 +278,7 @@ export function magicContext(actor, spells) {
         { key: "ritualCrafting", label: "Ритуалы", value: skill("ritualCrafting"), show: has("ritual") },
         { key: "hexWeaving", label: "Порча", value: skill("hexWeaving"), show: has("hex") }
       ].filter(k => k.show).map(k => ({ ...k, title: `Воля + ${SKILLS[k.key]?.label ?? k.label}` })),
-      focus: d.focus ?? 0, focusItem: d.focusItem ?? "", showFocus: !!d.focus || sorted.some(x => x.system.kind !== "sign"),
+      focus: d.focus ?? 0, focusItem: d.focusItem ?? "", showFocus: !!d.focus || hasNonSign,
       signNote: `Воля + Сотворение заклинаний · ${skill("spellCasting")}`,
       kinds: Object.entries(CONFIG.VEDMAK.MAGIC_KINDS).map(([kind, label]) => ({ kind, label })),
       shield: system.shield?.value ?? 0, shieldLeft, showShield: !!(system.shield?.value || has("sign") || actor.type === "monster"),

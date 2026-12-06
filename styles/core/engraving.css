@@ -11,11 +11,9 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
   --vd-grain: url("../../assets/textures/grain.png");
   --vd-t-leather: url("../../assets/textures/leather.webp");
   --vd-t-plate: url("../../assets/textures/steel-plate.webp");
-  --vd-t-brushed: url("../../assets/textures/steel-brushed.webp");
   --vd-t-scratch: url("../../assets/textures/scratches.webp");
   --vd-t-stains: url("../../assets/textures/stains.webp");
   --vd-t-paper-fiber: url("../../assets/textures/paper-fiber.webp");
-  --vd-t-paper-crease: url("../../assets/textures/paper-crease.webp");
   /* Запечённые поверхности (tools/bake-surfaces.sh): фактура уже сведена с цветом, смешение не нужно */
   --vd-s-window: url("../../assets/textures/baked/window.webp");
   --vd-s-header: url("../../assets/textures/baked/header.webp");

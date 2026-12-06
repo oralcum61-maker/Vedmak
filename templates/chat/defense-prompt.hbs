@@ -2,7 +2,7 @@
      цели защищается здесь. Числа атаки нет; кнопки — те же, что на карточке атаки --}}
 <div class="vedmak-card attack defense-prompt">
   <header class="card-head">
-    <img src="{{img}}" alt="">
+    <img src="{{img}}" alt="" loading="lazy" decoding="async">
     <div class="card-ident">
       <span class="card-name">{{attacker.name}} атакует</span>
       <span class="card-sub">{{label}} · {{typeLabel}}{{#if aimLabel}} · в {{aimLabel}}{{/if}}{{#if bandLabel}} · {{bandLabel}}{{/if}}</span>
@@ -14,7 +14,7 @@
     <h4>{{#if hasTargets}}Защищается{{else}}Защищается выделенный токен{{/if}}</h4>
     {{#each targets}}
     <div class="target-row" data-target-token="{{tokenUuid}}" data-target-actor="{{actorUuid}}">
-      <div class="target-name"><img src="{{img}}" alt=""><span class="name">{{name}}</span></div>
+      <div class="target-name"><img src="{{img}}" alt="" loading="lazy" decoding="async"><span class="name">{{name}}</span></div>
       <div class="defense-buttons">
         <button type="button" data-vedmak="defend" data-defense="dodge" data-tooltip="Уклонение"><span>Уклон</span></button>
         <button type="button" data-vedmak="defend" data-defense="reposition" data-tooltip="Изменение позиции"><span>Позиция</span></button>

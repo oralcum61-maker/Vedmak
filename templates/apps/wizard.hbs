@@ -56,7 +56,7 @@
     <div class="card-grid races">
       {{#each races}}
       <div class="pick-card{{#if selected}} selected{{/if}}" data-action="pickRace" data-uuid="{{uuid}}" data-search="{{search}}" role="button" tabindex="0" aria-pressed="{{#if selected}}true{{else}}false{{/if}}">
-        <div class="art"><img src="{{img}}" alt="" loading="lazy"></div>
+        <div class="art"><img src="{{img}}" alt="" loading="lazy" decoding="async"></div>
         {{#if selected}}<span class="seal">выбрано</span>{{/if}}
         <div class="card-body">
           <span class="card-name">{{name}}</span>
@@ -255,7 +255,7 @@
         data-search="{{search}}" data-allowed="{{#if allowed}}1{{else}}0{{/if}}" data-magic="{{#if hasMagic}}1{{else}}0{{/if}}"
         role="button" tabindex="0" aria-pressed="{{#if selected}}true{{else}}false{{/if}}" {{#unless allowed}}data-tooltip="Недоступно для выбранной расы"{{/unless}}>
         <div class="art">
-          <img src="{{img}}" alt="" loading="lazy">
+          <img src="{{img}}" alt="" loading="lazy" decoding="async">
           {{#if selected}}<span class="seal">выбрано</span>{{/if}}
           {{#if lock}}<span class="lock">{{lock}}</span>{{/if}}
           {{#if hasMagic}}<span class="pc-vigor" data-tooltip="Начальная Энергия: {{vigor}}"><i class="fa-solid fa-wand-sparkles"></i>{{vigor}}</span>{{/if}}
@@ -393,7 +393,7 @@
         <span class="chips">
           {{#each g.chosenItems}}
           <span class="chip sp">
-            <img src="{{img}}" alt="">{{name}}
+            <img src="{{img}}" alt="" loading="lazy" decoding="async">{{name}}
             {{#unless g.auto}}<a class="unpick" data-action="unpickMagic" data-uuid="{{uuid}}" data-tooltip="Убрать">×</a>{{/unless}}
           </span>
           {{/each}}
@@ -416,7 +416,7 @@
         <div class="magic-pick{{#if checked}} on{{/if}}" data-name="{{search}}" data-book="{{book}}" data-branch="{{branch}}" data-element="{{element}}"{{#if about}} data-tooltip="{{about}}"{{/if}}>
           <label class="mp-main">
             <input type="checkbox" data-field="magic" data-uuid="{{uuid}}" {{checked checked}} {{#if g.auto}}disabled{{/if}}>
-            <img src="{{img}}" alt="" loading="lazy">
+            <img src="{{img}}" alt="" loading="lazy" decoding="async">
             <span class="mp-name">{{name}}</span>
             {{#if cost}}<span class="mp-cost">{{cost}} Вын</span>{{/if}}
           </label>
@@ -534,7 +534,7 @@
           <div class="shop-basket-list" data-shop-basket>
             {{#each shop.basket}}
             <div class="shop-line">
-              <img src="{{img}}" alt="">
+              <img src="{{img}}" alt="" loading="lazy" decoding="async">
               <a class="nm" data-action="inspectItem" data-uuid="{{uuid}}" data-tooltip="Открыть карточку">{{name}}</a>
               <span class="qty">
                 <a class="mini" data-action="shopQty" data-uuid="{{uuid}}" data-step="-1" aria-label="Меньше"><i class="fa-solid fa-minus"></i></a>
@@ -573,7 +573,7 @@
     </div>
     {{/if}}
     <div class="vd-panel summary-hero">
-      <div class="portrait">{{#if summary.art}}<img src="{{summary.art}}" alt="">{{/if}}</div>
+      <div class="portrait">{{#if summary.art}}<img src="{{summary.art}}" alt="" decoding="async">{{/if}}</div>
       <div class="summary-body">
         <div><span class="summary-name">{{summary.name}}</span><span class="dim">{{summary.line}}</span></div>
         <div class="stat-stamps nine">{{#each summary.stats}}<span class="st"><span class="stamp"><b>{{value}}</b></span><span class="cap">{{abbr}}</span></span>{{/each}}</div>
@@ -593,14 +593,14 @@
         {{#if summary.magicList.length}}
         <div class="vd-panel">
           <div class="group-head"><span class="bronze-tag">Магия</span><span class="rule"></span></div>
-          <span class="chips">{{#each summary.magicList}}<span class="chip sp"><img src="{{img}}" alt="">{{n}}</span>{{/each}}</span>
+          <span class="chips">{{#each summary.magicList}}<span class="chip sp"><img src="{{img}}" alt="" loading="lazy" decoding="async">{{n}}</span>{{/each}}</span>
         </div>
         {{/if}}
         <div class="vd-panel">
           <div class="group-head"><span class="bronze-tag">Снаряжение</span><span class="rule"></span></div>
           <span class="chips">
             {{#each summary.gearList}}<span class="chip">{{this}}</span>{{/each}}
-            {{#each summary.shopList}}<span class="chip sp gold"><img src="{{img}}" alt="">{{label}}</span>{{/each}}
+            {{#each summary.shopList}}<span class="chip sp gold"><img src="{{img}}" alt="" loading="lazy" decoding="async">{{label}}</span>{{/each}}
           </span>
         </div>
         {{#if summary.effects.length}}
@@ -630,7 +630,7 @@
   {{#unless hideHero}}
   <aside class="wiz-hero" aria-label="Герой">
     <span class="cap">Герой</span>
-    <div class="hero-art">{{#if hero.art}}<img src="{{hero.art}}" alt="">{{/if}}</div>
+    <div class="hero-art">{{#if hero.art}}<img src="{{hero.art}}" alt="" decoding="async">{{/if}}</div>
     <div class="hero-id">
       <span class="hero-name">{{hero.name}}</span>
       <span class="dim">{{hero.line}}</span>

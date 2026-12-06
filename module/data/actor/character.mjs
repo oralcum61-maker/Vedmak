@@ -5,7 +5,7 @@ import { int, str, html, moneySchema } from "../fields.mjs";
 import { statsSchema, skillsSchema, resourcesSchema, prepareCommonDerived, resetModFields } from "./common.mjs";
 import { glyphFx } from "../../config/crafting.mjs";
 import { SOCIAL_TABLE, SOCIAL_OVERRIDES, REGIONS, witcherSchools, abilityBonus, socialLabel } from "../../config/character.mjs";
-import { activeMagicalGift, hasGiftKey, leyLineVigorDelta, boundHornedFloor } from "../../config/tome-of-chaos.mjs";
+import { activeMagicalGift, hasGiftKey, LEY_LINES, GOETIA_DEMONS } from "../../config/tome-of-chaos.mjs";
 import { ctEnabled, activeWitcherSets } from "../../config/combat-techniques.mjs";
 
 const { SchemaField, BooleanField, ArrayField } = foundry.data.fields;
@@ -68,30 +68,60 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
   }
 
   prepareDerivedData() {
+    const actor = this.parent;
     const race = this.race?.system;
     const prof = this.profession?.system;
+    const ctOn = ctEnabled();
+    const schoolsMap = witcherSchools();
     // Школа корника или своя (настройка «Ведьмачьи школы»): Энергия, СД, поправки как у расы
-    const school = witcherSchools()[this.details.school] ?? {};
+    const school = schoolsMap[this.details.school] ?? {};
 
-    // Модификаторы расы, надетых реликвий и принятых мутагенов: параметры и навыки — в `mod`, прочее — бонусами
+    // Модификаторы расы, надетых реликвий, глифов, приёмов и подсчёт мутагенов/имплантов — за один проход по items
     const extra = { hp: 0, sta: 0, vigor: 0, stun: 0, rec: 0, run: 0, enc: 0, damage: 0, meleeDamage: 0 };
     const caps = {}, floors = {};
     let innateArmor = 0, meleeBodyMod = 0;
+    let extraSchoolEv = 0, extraSchoolVigor = 0;
+    let mutagenCount = 0, implantCount = 0;
     const itemMods = [];
-    for (const item of this.parent.items) {
+    for (const item of actor.items) {
       const s = item.system;
-      if (!s?.mods?.length) continue;
-      if (["weapon", "armor"].includes(item.type) && s.equipped) itemMods.push(...s.mods);
-      else if (item.type === "alchemical" && s.isMutagen && s.applied) itemMods.push(...s.mods);
-      // Нанесённая татуировка «Офира и Зеррикании» действует постоянно
-      else if (item.type === "gear" && s.tattoo?.applied) itemMods.push(...s.mods);
-      // Протезы и их модификации («Лавка Клауса и Нострадамуса»): поправки — пока надеты
-      else if (item.type === "gear" && s.equipped && ["prosthetic", "prostheticMod"].includes(s.category)) itemMods.push(...s.mods);
-      // Изученные боевые приёмы хоумрула (стр. 3–6): пассивные модификаторы
-      else if (item.type === "technique" && ctEnabled() && s.learned) itemMods.push(...s.mods);
+      const type = item.type;
+      if (type === "armor" && s.equipped) {
+        if (s.mods?.length) itemMods.push(...s.mods);
+        // Глифовы слова на надетой броне («Заблуждение», «Защита») — поправки как у самой брони (PLAN 4.179)
+        for (const e of s.enhancements ?? []) {
+          if (e.kind === "glyph") {
+            const gm = glyphFx(e.name)?.mods;
+            if (gm?.length) itemMods.push(...gm);
+          }
+        }
+      } else if (type === "weapon" && s.equipped) {
+        if (s.mods?.length) itemMods.push(...s.mods);
+      } else if (type === "alchemical" && s.isMutagen && s.applied) {
+        if (s.mods?.length) itemMods.push(...s.mods);
+        // Вживлённые руны и глифы — отдельно: гнёзд мутагенов они не занимают (автор, 07.10)
+        const imp = item.flags?.vedmak?.implant;
+        if (!imp) mutagenCount++;
+        else if (!imp.extra) implantCount++;
+      } else if (type === "gear") {
+        // Нанесённая татуировка «Офира и Зеррикании» и надетые протезы/модификации
+        if (s.mods?.length && (s.tattoo?.applied || (s.equipped && (s.category === "prosthetic" || s.category === "prostheticMod")))) {
+          itemMods.push(...s.mods);
+        }
+      } else if (type === "technique" && ctOn && s.learned) {
+        if (s.mods?.length) itemMods.push(...s.mods);
+        if (s.isSchool && s.schoolKey && s.schoolKey !== this.details.school) {
+          const sc = schoolsMap[s.schoolKey];
+          if (sc) {
+            if (sc.mods?.length) itemMods.push(...sc.mods);
+            if (sc.ev) extraSchoolEv += sc.ev;
+            if (sc.vigor) extraSchoolVigor += sc.vigor;
+          }
+        }
+      }
     }
-    // Хоумрул «Боевые приёмы»: комплекты ведьмачьей брони (стр. 12) и изученные школьные приёмы эксперта (стр. 6)
-    const wSets = activeWitcherSets(this.parent);
+    // Хоумрул «Боевые приёмы»: комплекты ведьмачьей брони (стр. 12) и трата Реа на реакции
+    const wSets = activeWitcherSets(actor);
     if (wSets.has("viper")) itemMods.push({ target: "skills.stealth", value: 2 });
     if (wSets.has("griffin")) {
       itemMods.push({ target: "skills.spellCasting", value: 2 }, { target: "skills.resistMagic", value: 1 });
@@ -99,32 +129,14 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     if (wSets.has("bear")) {
       itemMods.push({ target: "skills.intimidation", value: 2 }, { target: "skills.endurance", value: 2 });
     }
-    let extraSchoolEv = 0, extraSchoolVigor = 0;
-    if (ctEnabled()) {
-      const schoolsMap = witcherSchools();
-      for (const tech of this.parent.itemTypes.technique ?? []) {
-        if (!tech.system.learned || !tech.system.isSchool || !tech.system.schoolKey) continue;
-        if (tech.system.schoolKey === this.details.school) continue;
-        const sc = schoolsMap[tech.system.schoolKey];
-        if (!sc) continue;
-        if (sc.mods?.length) itemMods.push(...sc.mods);
-        if (sc.ev) extraSchoolEv += sc.ev;
-        if (sc.vigor) extraSchoolVigor += sc.vigor;
-      }
+    if (ctOn) {
       // Временная трата Реа на реакции в активном бою (восстанавливается по окончании боя)
-      const refSpent = Math.max(0, Number(this.parent.flags?.vedmak?.ctRefSpent ?? 0));
+      const refSpent = Math.max(0, Number(actor.flags?.vedmak?.ctRefSpent ?? 0));
       if (refSpent > 0) itemMods.push({ target: "stats.ref", value: -refSpent });
     }
-    // Глифовы слова на надетой броне («Заблуждение», «Защита») — поправки как у самой брони (PLAN 4.179)
-    for (const armor of this.parent.itemTypes.armor) {
-      if (!armor.system.equipped) continue;
-      for (const e of armor.system.enhancements) if (e.kind === "glyph") itemMods.push(...(glyphFx(e.name)?.mods ?? []));
-    }
     this.derived ??= {};
-    // Вживлённые руны и глифы — отдельно: гнёзд мутагенов они не занимают (автор, 07.10)
-    const takenMutagens = this.parent.items.filter(i => i.type === "alchemical" && i.system.isMutagen && i.system.applied);
-    this.derived.mutagens = takenMutagens.filter(i => !i.flags?.vedmak?.implant).length;
-    this.derived.implants = takenMutagens.filter(i => i.flags?.vedmak?.implant && !i.flags.vedmak.implant.extra).length;
+    this.derived.mutagens = mutagenCount;
+    this.derived.implants = implantCount;
     for (const { target, value } of [...(race?.mods ?? []), ...(school.mods ?? []), ...itemMods]) {
       const [group, key] = target.split(".");
       if (group === "stats" && this.stats[key]) this.stats[key].mod += value;
@@ -159,39 +171,60 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     extra.vigor += Math.min(treeVigor, treeVigorCap);
     extra.vigor += (school.vigor ?? 0) + extraSchoolVigor;
 
+    // Один проход по активным эффектам актёра: Лей-линия, откат, Гоэтия (Рогатый), Истинная и Медвежья формы, шкура, двимерит, токсичность
+    let leyLine = null, leyDrainStacks = 0, hornedFloor = 0;
+    let trueFormEff = null, bearForm = null, dimeritiumEff = null;
+    let activeTox = 0;
+    const hideResist = [];
+    for (const e of actor.effects) {
+      if (!e.active) continue;
+      const vf = e.flags?.vedmak;
+      if (!vf) continue;
+      if (!leyLine && vf.leyLine && LEY_LINES[vf.leyLine.element]) leyLine = vf.leyLine.element;
+      if (vf.leyDrain) leyDrainStacks += Number(vf.leyDrain.stacks) || 1;
+      if (vf.goetiaPact && vf.goetiaPact.demon === "horned" && vf.goetiaPact.bound) {
+        hornedFloor = Math.max(hornedFloor, vf.goetiaPact.greater ? GOETIA_DEMONS.horned.greaterBoundFloor : GOETIA_DEMONS.horned.boundFloor);
+      }
+      if (!trueFormEff && vf.trueForm) trueFormEff = e;
+      if (!bearForm && vf.bearForm) bearForm = vf.bearForm;
+      if (vf.bearHide?.resist?.length) hideResist.push(...vf.bearHide.resist);
+      if (!dimeritiumEff && vf.dimeritium) dimeritiumEff = e;
+      const tox = vf.alchemy?.toxicity;
+      if (tox) activeTox += tox;
+    }
+
     // «Том Хаоса»: Магический дар (Энергия 2 для не-магов, стр. 74), Лей-линии (+4/−2×N, стр. 9),
     // Связанный Рогатый (Реа и Лвк ≥ 12/14, стр. 141) и побочный эффект Криокинеза (−6 Скор, −4 Реа при Замораживании)
-    if (activeMagicalGift(this.parent) && (prof?.vigor ?? 0) + extra.vigor === 0) extra.vigor += 2;
-    extra.vigor += leyLineVigorDelta(this.parent);
-    const hornedFloor = boundHornedFloor(this.parent);
+    const gift = activeMagicalGift(actor);
+    if (gift && (prof?.vigor ?? 0) + extra.vigor === 0) extra.vigor += 2;
+    extra.vigor += (leyLine === "mixed" ? 4 : 0) - leyDrainStacks * 2;
     if (hornedFloor) {
       floors.ref = Math.max(floors.ref ?? -Infinity, hornedFloor);
       floors.dex = Math.max(floors.dex ?? -Infinity, hornedFloor);
     }
-    if (hasGiftKey(this.parent, "cryokinesis") && this.parent.statuses?.has("frozen")) {
+    if (gift?.key === "cryokinesis" && actor.statuses?.has("frozen")) {
       this.stats.spd.mod -= 3;
       this.stats.ref.mod -= 3;
     }
 
-    // Истинная форма высшего вампира: органическая броня естественным слоем, надетая не учитывается
-    const trueForm = this.parent.effects.find(e => e.active && e.flags?.vedmak?.trueForm)?.flags.vedmak.trueForm;
-    // Медвежья форма берсерка: природная броня вместо надетой (снаряжение превращается вместе с ним), ПЗ вдвое
-    const bearForm = this.parent.effects.find(e => e.active && e.flags?.vedmak?.bearForm)?.flags.vedmak.bearForm;
+    const trueForm = trueFormEff?.flags.vedmak.trueForm ?? null;
     prepareCommonDerived(this, {
       baseVigor: prof?.vigor ?? 0, bodyType: "humanoid", innateArmor, extra, caps, floors, evMod: (school.ev ?? 0) + extraSchoolEv,
       // Тел в Истинной форме — только урон в ближнем бою (homebrew v3): максимум ПЗ и Вын не пересчитываются
       meleeBodyMod: meleeBodyMod + (trueForm?.body ?? 0), naturalArmor: trueForm?.armor ?? bearForm?.armor ?? 0, wornOff: !!(trueForm || bearForm),
-      hpMult: bearForm ? 2 : 1
+      hpMult: bearForm ? 2 : 1,
+      witcherSets: wSets,
+      dimeritium: dimeritiumEff
     });
     this.derived.trueForm = !!trueForm;
     this.derived.witcherSets = [...wSets];
     this.derived.bearForm = bearForm ? { resist: bearForm.resist ?? ["bludgeoning"] } : null;
     // «Медвежья шкура» берсерка в облике человека: сопротивления без восприимчивости медведя к серебру
-    this.derived.hideResist = this.parent.effects.filter(e => e.active && e.flags?.vedmak?.bearHide).flatMap(e => e.flags.vedmak.bearHide.resist ?? []);
+    this.derived.hideResist = hideResist;
     this.luck.max = this.stats.luck.total;
     // Максимум ОК — максимум ПЗ обычной формы (временные ПЗ Истинной формы не считаются); у Заклинателя крови вдвое
     // («Кровавый сосуд», homebrew v3). Порог крови — сколько ОК можно пропустить за раунд без перегрузки.
-    const formHp = this.parent.effects.find(e => e.active && e.flags?.vedmak?.trueForm)?.flags.vedmak.hpBonus ?? 0;
+    const formHp = trueFormEff?.flags.vedmak.hpBonus ?? 0;
     const isBlood = race?.resource === "blood";
     const vessel = isBlood && race.activeRoles?.includes("bloodMage") ? 2 : 1;
     this.blood.max = isBlood ? Math.max(0, this.hp.max - formHp) * vessel : 0;
@@ -199,16 +232,11 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     this.blood.threshold = isBlood ? (race.bloodThreshold ?? 0) : 0;
     this.toxicity.max = 100 + toxicity;
     // Токсичность: ручное значение + действующие эликсиры и отвары (стр. 247)
-    let active = 0;
-    for (const effect of this.parent.effects) {
-      const tox = effect.flags?.vedmak?.alchemy?.toxicity;
-      if (tox && effect.active) active += tox;
-    }
-    this.toxicity.active = active;
-    this.toxicity.total = this.toxicity.value + active;
+    this.toxicity.active = activeTox;
+    this.toxicity.total = this.toxicity.value + activeTox;
     this.toxicity.over = this.toxicity.total > this.toxicity.max;
     this.derived.innateArmor = innateArmor;
-    this.derived.social = this.socialStatus();
+    this.derived.social = this.socialStatus(undefined, { gift });
     // Фокус = (Воля + Инт) / 2 × 3 — та же основа, что у Решительности (× 5)
     this.focus.max = this.derived.resolve / 5 * 3;
     this.focus.value = Math.max(0, this.focus.max - this.focus.lost);
@@ -216,13 +244,18 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
 
   /** Группы для таблицы статуса: раса и (для магов) «маги». */
   get socialGroups() {
+    return this._socialGroupsWithGift(undefined);
+  }
+
+  _socialGroupsWithGift(gift) {
     const groups = [];
     const race = this.raceKey;
     if (race) groups.push(race);
     // Маги дополнений и фанатских книг для окружающих тоже маги
     if (["mage", "waterMage", "fireMage", "necromancer", "demonologistAlz"].includes(this.professionKey)) groups.push("mage");
     // Побочный эффект Магического дара «Увидеть Ауру» (стр. 75): окружающие считают носителя магом
-    if (hasGiftKey(this.parent, "seeAura") && !groups.includes("mage")) groups.push("mage");
+    const hasSeeAura = gift !== undefined ? gift?.key === "seeAura" : hasGiftKey(this.parent, "seeAura");
+    if (hasSeeAura && !groups.includes("mage")) groups.push("mage");
     return groups;
   }
 
@@ -236,14 +269,16 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     const baseFeared = opts.feared !== undefined ? !!opts.feared : !!this.social.feared;
     const status = { region, regionLabel: REGIONS[region]?.label ?? region, level: "equal", feared: baseFeared };
     const rank = { equal: 0, tolerated: 1, hated: 2 };
-    for (const g of this.socialGroups) {
+    const groups = opts.gift !== undefined ? this._socialGroupsWithGift(opts.gift) : this.socialGroups;
+    for (const g of groups) {
       const s = row[g];
       if (!s) continue;
       if (rank[s.level] > rank[status.level]) status.level = s.level;
       if (s.feared) status.feared = true;
     }
     // Побочный эффект Магического дара «Аура Страха» (стр. 74): социальное положение на 1 ступень ниже (минимум «Ненависть»)
-    if (hasGiftKey(this.parent, "fearAura")) {
+    const hasFearAura = opts.gift !== undefined ? opts.gift?.key === "fearAura" : hasGiftKey(this.parent, "fearAura");
+    if (hasFearAura) {
       const order = ["equal", "tolerated", "hated"];
       const idx = order.indexOf(status.level);
       if (idx >= 0 && idx < order.length - 1) status.level = order[idx + 1];

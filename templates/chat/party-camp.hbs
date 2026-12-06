@@ -16,7 +16,7 @@
     <ul class="camp-card-rows">
       {{#each rows}}
       <li>
-        <img src="{{img}}" alt="{{name}}" width="24" height="24">
+        <img src="{{img}}" alt="{{name}}" width="24" height="24" loading="lazy" decoding="async">
         <div class="camp-card-who">
           <b>{{name}}</b>
           <span>ПЗ {{hpBefore}} → {{hpAfter}}/{{hpMax}} · Вын {{staBefore}} → {{staAfter}}/{{staMax}}</span>

@@ -69,6 +69,42 @@ export function hasTool(actor, kind) {
   return actor.items.some(i => i.type === "gear" && i.system.tool === kind && (i.system.quantity ?? 1) > 0);
 }
 
+/**
+ * Построить O(I)-индекс инвентаря актёра для массовой проверки рецептов (вместо O(R·C·I) обхода на каждый чертёж):
+ *  - byName: Map<norm(name), Item[]> (компоненты первыми, не надетые раньше надетых)
+ *  - bySubstance: Map<substanceKey, Item[]> (дешёвые первыми, затем по алфавиту)
+ *  - tools: Set<toolKind>
+ */
+export function buildCraftInventoryIndex(actor) {
+  const byName = new Map();
+  const bySubstance = new Map();
+  const tools = new Set();
+  for (const item of actor?.items ?? []) {
+    if (isMaterial(item)) {
+      const key = norm(item.name);
+      let list = byName.get(key);
+      if (!list) byName.set(key, list = []);
+      list.push(item);
+    }
+    if (item.type === "component" && item.system.substance && item.system.quantity > 0) {
+      let list = bySubstance.get(item.system.substance);
+      if (!list) bySubstance.set(item.system.substance, list = []);
+      list.push(item);
+    }
+    if (item.type === "gear" && item.system.tool && (item.system.quantity ?? 1) > 0) {
+      tools.add(item.system.tool);
+    }
+  }
+  const order = i => (i.type === "component" ? 0 : 1) + (i.system.equipped ? 2 : 0);
+  for (const list of byName.values()) {
+    if (list.length > 1) list.sort((a, b) => order(a) - order(b));
+  }
+  for (const list of bySubstance.values()) {
+    if (list.length > 1) list.sort((a, b) => (a.system.cost - b.system.cost) || compareRu(a.name, b.name));
+  }
+  return { byName, bySubstance, tools };
+}
+
 /** Списать несколько предметов одним пакетом (updates + deletes). Возвращает снимки израсходованного. */
 async function spendBatch(actor, plan) {
   const remaining = new Map();
@@ -239,9 +275,10 @@ export function effectiveComponents(recipe) {
 
 /**
  * Что есть и чего не хватает для рецепта.
- * @param {number} [mult=1] — множитель количества (починка берёт по 1 единице)
+ * @param {object} [optsOrIndex] — `{ perComponent, invIndex }` или готовый `invIndex` из `buildCraftInventoryIndex(actor)`
  */
-export function requirements(actor, recipe, { perComponent = null } = {}) {
+export function requirements(actor, recipe, optsOrIndex = {}) {
+  const { perComponent = null, invIndex = null } = optsOrIndex?.byName ? { invIndex: optsOrIndex } : (optsOrIndex ?? {});
   const r = recipe.system;
   const compList = perComponent ? r.components.map(c => ({ name: c.name, quantity: c.quantity, alts: [] })) : effectiveComponents(recipe);
   // Резервируем именованные компоненты ДО подсчёта субстанций, чтобы компонент с субстанцией
@@ -254,12 +291,22 @@ export function requirements(actor, recipe, { perComponent = null } = {}) {
     if (take > 0) avail.set(item.id, left - take);
     return take;
   };
+  const namedLookup = invIndex
+    ? name => invIndex.byName.get(norm(name)) ?? []
+    : name => itemsNamed(actor, name);
+  const subLookup = invIndex
+    ? key => invIndex.bySubstance.get(key) ?? []
+    : key => substanceItems(actor, key);
+  const toolCheck = invIndex
+    ? kind => invIndex.tools.has(kind)
+    : kind => hasTool(actor, kind);
+
   const components = compList.map(c => {
     const need = perComponent ?? c.quantity;
     const seen = new Set();
     const candidates = [];
     for (const candidateName of [c.name, ...(c.alts ?? [])]) {
-      for (const item of itemsNamed(actor, candidateName)) {
+      for (const item of namedLookup(candidateName)) {
         if (seen.has(item.id)) continue;
         seen.add(item.id);
         candidates.push(item);
@@ -275,7 +322,7 @@ export function requirements(actor, recipe, { perComponent = null } = {}) {
     return { name: label, baseName: c.name, need, have, ok: have >= need };
   });
   const substances = perComponent ? [] : r.substanceList.map(([key, need]) => {
-    const items = substanceItems(actor, key);
+    const items = subLookup(key);
     const have = items.reduce((sum, item) => sum + leftOf(item), 0);
     let toReserve = need;
     for (const item of items) {
@@ -285,8 +332,8 @@ export function requirements(actor, recipe, { perComponent = null } = {}) {
     return { key, label: SUBSTANCES[key].label, color: SUBSTANCES[key].color, symbol: SUBSTANCES[key].symbol, need, have, ok: have >= need };
   });
   const toolKind = r.isFormula ? "alchemist" : "craftsman";
-  const tools = [{ label: r.isFormula ? "Инструменты алхимика" : "Инструменты ремесленника", ok: hasTool(actor, toolKind) }];
-  if (r.needsForge) tools.push({ label: "Кузница (походная или в поселении)", ok: hasTool(actor, "forge"), forge: true });
+  const tools = [{ label: r.isFormula ? "Инструменты алхимика" : "Инструменты ремесленника", ok: toolCheck(toolKind) }];
+  if (r.needsForge) tools.push({ label: "Кузница (походная или в поселении)", ok: toolCheck("forge"), forge: true });
   const materialsOk = components.every(c => c.ok) && substances.every(s => s.ok);
   return { components, substances, tools, materialsOk, toolsOk: tools.every(t => t.ok) };
 }

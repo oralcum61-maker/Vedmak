@@ -3,6 +3,7 @@
 import { defend } from "./defense.mjs";
 import { repeatAttack } from "./attack.mjs";
 import { damageFromDefense, requestApplyDamage, requestUndoDamage, explodeAmmo, hitStatusDone, damageQuotaUsed, defenseDamageApplied } from "./damage.mjs";
+import { unappliedDamageForDefense } from "./damage/apply.mjs";
 import { rollStunSave, deathSaveDialog, rollFearSave, clearStatusCheck, escapeGrapple, clearGrappleStatuses, rollTailBalanceSave } from "./saves.mjs";
 import { resolveActor, asGM, doneKey, sourceOfResult } from "./common.mjs";
 import { requestSpellEffects, ritualFocus, extendOptionalSpell } from "../magic/effects.mjs";
@@ -212,7 +213,39 @@ function markDoneButtons(message, html) {
   }
 }
 
+let chatListenersRegistered = false;
+
+async function handleChatActionClick(event) {
+  const button = event.target instanceof Element ? event.target.closest(".chat-message [data-vedmak]") : null;
+  if (!button) return;
+  event.preventDefault();
+  if (button.dataset.done || button.disabled) return;
+  const li = button.closest(".chat-message[data-message-id]");
+  const message = li ? game.messages?.get(li.dataset.messageId) : null;
+  if (!message) return;
+  const action = registeredChatAction(button.dataset.vedmak) ?? ACTIONS[button.dataset.vedmak];
+  if (!action) return;
+  button.disabled = true;
+  running++;
+  try {
+    await action(message, button, event);
+  } catch (err) {
+    console.error("vedmak |", err);
+    ui.notifications.error(err.message);
+  } finally {
+    running--;
+    // Применённое (отметка в карточке) не оживает: кнопка гаснет до перерисовки карточки
+    if (!button.dataset.done) button.disabled = false;
+  }
+}
+
 export function registerChatListeners() {
+  if (chatListenersRegistered) return;
+  chatListenersRegistered = true;
+
+  // Один делегированный слушатель для кнопок карточек во всех окнах чата (#chat-log, popout, #chat-notifications)
+  document.addEventListener("click", handleChatActionClick);
+
   // Ведущий удалил карточку результата (защиту, урон, исход дуэли) — кнопка на карточке-источнике должна вернуться.
   // Погасла она при отрисовке источника, а при удалении результата источник сам не перерисовывается
   Hooks.on("deleteChatMessage", message => {
@@ -220,10 +253,12 @@ export function registerChatListeners() {
     if (source) ui.chat?.updateMessage(source)?.catch?.(err => console.error("vedmak | перерисовка карточки", err));
   });
   Hooks.on("renderChatMessageHTML", (message, html) => {
+    if (!html.dataset.messageId && message?.id) html.dataset.messageId = message.id;
     // Сообщение с карточкой системы — отдельный класс: раньше CSS искал её селектором :has(),
     // и браузер перепроверял его на каждое изменение в чате. Прочие (текст, речь, действие, шёпот, броски ядра) —
     // своим классом: та же рамка, что у карточек, вместо светлого пергамента ядра
-    html.classList.add(html.querySelector(".vedmak-card") ? "vedmak-message" : "vedmak-plain");
+    const card = html.querySelector(".vedmak-card");
+    html.classList.add(card ? "vedmak-message" : "vedmak-plain");
     // Цвет автора ядро ставит рамке прямо в style — рамка остаётся стальной, цвет уходит нитью по верху шапки
     const author = html.style.borderColor;
     if (author) {
@@ -235,25 +270,17 @@ export function registerChatListeners() {
     if (!game.user.isGM) {
       for (const el of html.querySelectorAll(".vd-gm-only")) el.remove();
     }
-    for (const button of html.querySelectorAll("[data-vedmak]")) {
-      button.addEventListener("click", async event => {
-        event.preventDefault();
-        if (button.dataset.done || button.disabled) return;
-        const action = registeredChatAction(button.dataset.vedmak) ?? ACTIONS[button.dataset.vedmak];
-        if (!action) return;
-        button.disabled = true;
-        running++;
-        try {
-          await action(message, button, event);
-        } catch (err) {
-          console.error("vedmak |", err);
-          ui.notifications.error(err.message);
-        } finally {
-          running--;
-          // Применённое (отметка в карточке) не оживает: кнопка гаснет до перерисовки карточки
-          if (!button.dataset.done) button.disabled = false;
-        }
-      });
+    // Помечаем пустые контейнеры и старые карточки с .card-title классами (вместо CSS :has() на каждом сообщении чата)
+    if (card) {
+      for (const el of card.querySelectorAll(".card-body")) {
+        el.classList.toggle("vd-empty", el.childElementCount === 0);
+      }
+      for (const el of card.querySelectorAll(".card-buttons")) {
+        el.classList.toggle("vd-empty", !el.querySelector("button"));
+      }
+      for (const child of card.children) {
+        if (child.classList.contains("card-title")) { card.classList.add("vd-has-title"); break; }
+      }
     }
   });
   // Урон по карточке применён — перерисовать её защиту и соседние карточки урона по той же защите
@@ -263,10 +290,8 @@ export function registerChatListeners() {
     if (source) ui.chat?.updateMessage(source)?.catch?.(err => console.error("vedmak | перерисовка карточки", err));
     const defId = message.flags.vedmak?.damage?.defenseMessageId;
     if (!defId) return;
-    for (const m of game.messages.contents) {
-      if (m.id !== message.id && m.flags.vedmak?.damage?.defenseMessageId === defId && !m.flags.vedmak.damage.applied) {
-        ui.chat?.updateMessage(m)?.catch?.(err => console.error("vedmak | перерисовка карточки", err));
-      }
+    for (const m of unappliedDamageForDefense(defId, message.id)) {
+      ui.chat?.updateMessage(m)?.catch?.(err => console.error("vedmak | перерисовка карточки", err));
     }
   });
 }

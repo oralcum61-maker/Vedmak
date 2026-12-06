@@ -1,7 +1,7 @@
 <section class="vd-est">
   <header class="vd-est-head">
     <span class="vd-est-crest{{#if editable}} is-edit{{/if}}">
-      <img class="vd-est-img" src="{{actor.img}}" alt="" {{#if editable}}data-action="editImage" data-edit="img" data-tooltip="Сменить герб владения"{{/if}}>
+      <img class="vd-est-img" src="{{actor.img}}" alt="" {{#if editable}}data-action="editImage" data-edit="img" data-tooltip="Сменить герб владения"{{/if}} decoding="async">
     </span>
     <div class="vd-est-ident">
       {{#if editable}}
@@ -238,7 +238,7 @@
           {{#each curItems}}
           <li data-item-id="{{id}}">
             <div class="vd-est-item-main">
-              <span class="vd-est-item-ico"><img src="{{img}}" alt=""></span>
+              <span class="vd-est-item-ico"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span>
               <div class="vd-est-row-main">
                 <div class="vd-est-row-top">
                   <a class="vd-est-item-link" data-action="itemEdit"><b>{{name}}</b></a>

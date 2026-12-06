@@ -9,7 +9,7 @@ import { coinWeightKg, coinWeightEnabled } from "../../config/money.mjs";
 import { prostheticPart } from "../../config/items.mjs";
 import { fireProstheses } from "../../combat/prosthetics.mjs";
 import { ctEnabled, ctOpt, ctNorm, activeWitcherSets } from "../../config/combat-techniques.mjs";
-import { hpEnabled, hasRawMeat, HUNT_CONSTANTS } from "../../config/hunters-path.mjs";
+import { hpEnabled, hpNorm, HUNT_CONSTANTS } from "../../config/hunters-path.mjs";
 import { aggregateDiseaseFlags } from "../../config/diseases.mjs";
 
 const { SchemaField, BooleanField } = foundry.data.fields;
@@ -133,25 +133,35 @@ export function collectCritMods(actor) {
  * У чудовищ естественная броня (`natural`) действует на все части тела как ещё один слой.
  * Врождённая прочность (`innate`, «Закалённый» краснолюдов) просто прибавляется и не разрушается (стр. 23).
  */
-export function computeArmor(actor, { natural = 0, innate = 0, bodyType = "humanoid", wornOff = false } = {}) {
+export function computeArmor(actor, { natural = 0, innate = 0, bodyType = "humanoid", wornOff = false, witcherSets = null, pata: prePata = undefined } = {}) {
   const locations = bodyType === "monster" ? LOCATIONS_MONSTER : LOCATIONS_HUMANOID;
   // wornOff — надетое не учитывается (Истинная форма высшего вампира: только органическая броня)
-  const armors = wornOff ? [] : (actor?.itemTypes?.armor ?? []).filter(i => i.system.equipped);
-  const pieces = armors.filter(i => !i.system.isShield);
-  const shields = armors.filter(i => i.system.isShield);
+  const pieces = [];
+  const shields = [];
+  let encumbrance = 0;
+  if (!wornOff) {
+    for (const i of actor?.itemTypes?.armor ?? []) {
+      if (!i.system.equipped) continue;
+      if (i.system.isShield) shields.push(i);
+      else pieces.push(i);
+      encumbrance += i.system.effectiveEncumbrance ?? i.system.encumbrance ?? 0;
+    }
+  }
   const slotFor = CONFIG.VEDMAK?.ARMOR_SLOT_FOR ?? {};
   // Пата (хоумрул, стр. 8): 8 ПБ брони для вооружённой руки (правая рука)
-  const pata = !wornOff && ctEnabled()
-    ? (actor?.itemTypes?.weapon ?? []).find(w => w.system?.equipped && ctNorm(w.name) === "пата")
-    : null;
-  const wSets = !wornOff ? activeWitcherSets(actor) : new Set();
+  const pata = wornOff ? null
+    : prePata !== undefined ? prePata
+    : (ctEnabled() ? (actor?.itemTypes?.weapon ?? []).find(w => w.system?.equipped && ctNorm(w.name) === "пата") : null);
+  const wSets = wornOff ? new Set() : (witcherSets ?? activeWitcherSets(actor));
 
   const result = {};
   for (const [loc, cfg] of Object.entries(locations)) {
     const slot = slotFor[loc] ?? loc;
-    const layers = pieces
-      .filter(i => i.system.sp[slot]?.max > 0)
-      .map(i => ({ id: i.id, name: i.name, value: i.system.sp[slot].value, max: i.system.sp[slot].max, item: i }));
+    const layers = [];
+    for (const i of pieces) {
+      const slotSp = i.system.sp[slot];
+      if (slotSp?.max > 0) layers.push({ id: i.id, name: i.name, value: slotSp.value, max: slotSp.max, item: i });
+    }
     if (pata && slot === "rightArm") layers.push({ id: pata.id, name: `${pata.name} (перчатка)`, value: 8, max: 8 });
     if (natural > 0) layers.push({ id: null, name: "Естественная броня", value: natural, max: natural });
     const active = layers.filter(l => l.value > 0).sort((a, b) => a.value - b.value).slice(-3);
@@ -177,7 +187,6 @@ export function computeArmor(actor, { natural = 0, innate = 0, bodyType = "human
       outer: active.at(-1) ?? null
     };
   }
-  const encumbrance = armors.reduce((s, i) => s + (i.system.effectiveEncumbrance ?? i.system.encumbrance ?? 0), 0);
   return { locations: result, encumbrance, shields };
 }
 
@@ -235,14 +244,67 @@ export function resetModFields(system) {
 }
 
 export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, innateArmor = 0, bodyType = "humanoid",
-  extra = {}, caps = {}, floors = {}, evMod = 0, meleeBodyMod = 0, wornOff = false, hpMult = 1 } = {}) {
+  extra = {}, caps = {}, floors = {}, evMod = 0, meleeBodyMod = 0, wornOff = false, hpMult = 1,
+  witcherSets = null, dimeritium: preDimeritium = undefined } = {}) {
   const actor = system.parent;
   const crit = collectCritMods(actor);
   // Обезболивающее: каждый штраф критических ранений мягче на N (до нуля)
   const pain = Math.max(0, system.fx?.pain ?? 0);
   if (pain) easeCritPenalties(crit, pain);
+
+  // Один проход по actor.items: вес, «Запах крови», коляска, пата, протезы (двимерит/огонь) и лучший фокус
+  const hpOn = hpEnabled();
+  const ctOn = ctEnabled();
+  let weightTotal = 0;
+  let scentOfBlood = false;
+  let wheelchair = null;
+  let pata = null;
+  let dimLimb = null;
+  let hasEquippedProsthetic = false;
+  let weaponFocus = 0, weaponFocusItem = "", weaponFocusSignsOnly = false;
+  let gearFocus = 0, gearFocusItem = "";
+  for (const item of actor?.items ?? []) {
+    const s = item.system;
+    const stored = !!s?.stored;
+    if (!stored) {
+      const w = Number(s?.weight);
+      if (Number.isFinite(w) && w > 0) weightTotal += w * (s.quantity ?? 1);
+      if (hpOn && !scentOfBlood && (Number(s?.quantity) || 0) > 0 && hpNorm(item.name) === "сырое мясо") {
+        scentOfBlood = true;
+      }
+    }
+    if (!s?.equipped) continue;
+    if (item.type === "weapon") {
+      if (!wornOff && ctOn && !pata && ctNorm(item.name) === "пата") pata = item;
+      let n = s.effect("focus") ? Math.max(1, s.effectNumber("focus")) : 0;
+      let signsOnly = false;
+      const gf = s.effect("greaterFocus");
+      if (gf && 3 > n) {
+        n = 3;
+        signsOnly = /знак/i.test(String(gf.value ?? ""));
+      }
+      if (n > weaponFocus) { weaponFocus = n; weaponFocusItem = item.name; weaponFocusSignsOnly = signsOnly; }
+    } else if (item.type === "gear") {
+      if (!wheelchair) {
+        const nm = String(item.name ?? "").toLowerCase().replace(/ё/g, "е").trim();
+        if (nm === "качественная инвалидная коляска") wheelchair = { name: item.name, swimClimbMod: -1 };
+        else if (nm === "обычная инвалидная коляска" || /инвалидная коляска/.test(nm)) wheelchair = { name: item.name, swimClimbMod: -3 };
+      }
+      const isPros = s.category === "prosthetic";
+      let part = null;
+      if (isPros) {
+        hasEquippedProsthetic = true;
+        part = prostheticPart(item.name);
+        if (!dimLimb && part?.dimeritium) dimLimb = item;
+      }
+      const n = Math.max(Number(s.focus) || 0, part?.focus ?? 0);
+      if (n > gearFocus) { gearFocus = n; gearFocusItem = item.name; }
+    }
+  }
+  if (actor?.system?.money && coinWeightEnabled()) weightTotal += coinWeightKg(actor.system.money);
+  const carried = Math.round(weightTotal * 10) / 10;
+
   // Инвалидная коляска («Ведьмачьи протезы и коляски», стр. 3): любое снижение Скор, Уклонения и Атлетики от критических ранений сводится на нет
-  const wheelchair = equippedWheelchair(actor);
   if (wheelchair) {
     if ((crit.stats.spd ?? 0) < 0) crit.stats.spd = 0;
     if ((crit.mult["stats.spd"] ?? 1) < 1) delete crit.mult["stats.spd"];
@@ -251,7 +313,7 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
     if ((crit.skills.athletics ?? 0) < 0) crit.skills.athletics = 0;
     if ((crit.mult["skills.athletics"] ?? 1) < 1) delete crit.mult["skills.athletics"];
   }
-  const armor = computeArmor(actor, { natural: naturalArmor, innate: innateArmor + (system.fx?.sp ?? 0), bodyType, wornOff });
+  const armor = computeArmor(actor, { natural: naturalArmor, innate: innateArmor + (system.fx?.sp ?? 0), bodyType, wornOff, witcherSets, pata });
   const ev = Math.max(0, armor.encumbrance + (armor.encumbrance ? evMod : 0));
   const d = system.derived ??= {};
   const bonus = key => (system.bonus[key] ?? 0) + (extra[key] ?? 0) + (system.fx?.[key] ?? 0);
@@ -271,7 +333,7 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
 
   // Переносимый вес и перегруз: сверх предела −1 к Реа, Лвк и Скор за каждые полные 5 кг (стр. 48)
   d.enc = raw("body") * 10 + bonus("enc") + (crit.derived.enc ?? 0);
-  d.carried = carriedWeight(actor);
+  d.carried = carried;
   d.overload = Math.max(0, Math.floor((d.carried - d.enc) / 5));
 
   const df = aggregateDiseaseFlags(actor);
@@ -318,39 +380,24 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
   d.woundThreshold = Math.floor(system.hp.max / 5);
   // Касание двимерита (стр. 167): Энергия падает до 0, пока длится контакт (magic/dimeritium.mjs)
   // «Устойчивость к двимериту» мага: устоял — половина Энергии
-  const dimeritium = actor?.effects?.find(e => e.active && e.flags?.vedmak?.dimeritium);
+  const dimeritium = preDimeritium !== undefined
+    ? preDimeritium
+    : actor?.effects?.find(e => e.active && e.flags?.vedmak?.dimeritium);
   // Двимеритовый протез («Лавка Клауса и Нострадамуса»): носитель под двимеритом и творить не может
-  const dimLimb = actor?.itemTypes?.gear?.find(i => i.system.equipped && i.system.category === "prosthetic"
-    && prostheticPart(i.name)?.dimeritium);
   const fullVigor = Math.max(0, baseVigor + bonus("vigor"));
   d.vigor = (dimLimb || df.vigorZero) ? 0 : !dimeritium ? fullVigor : dimeritium.flags.vedmak.dimeritium.resisted ? Math.floor(fullVigor / 2) : 0;
   d.dimeritium = !!dimeritium || !!dimLimb;
   d.dimeritiumLimb = dimLimb?.name ?? "";
 
   // «Масштабируемый протез» («Лавка Клауса и Нострадамуса»): защита и блокирование огненных атак и заклинаний
-  const fireLimb = fireProstheses(actor)[0] ?? null;
+  const fireLimb = hasEquippedProsthetic ? (fireProstheses(actor)[0] ?? null) : null;
   d.fireProsthesis = fireLimb?.name ?? "";
   d.prostheticResist = fireLimb ? ["fire", "elemental"] : [];
   d.wheelchair = wheelchair;
 
-  // Фокусирующий предмет в руках (включая «Протез из дерева Древнего Лешего» и мечи Грифона с Улучшенным фокусирующим): берём лучший (стр. 167)
-  let focus = 0, focusItem = "", focusSignsOnly = false;
-  for (const w of actor?.itemTypes?.weapon ?? []) {
-    if (!w.system.equipped) continue;
-    let n = w.system.effect("focus") ? Math.max(1, w.system.effectNumber("focus")) : 0;
-    let signsOnly = false;
-    const gf = w.system.effect("greaterFocus");
-    if (gf && 3 > n) {
-      n = 3;
-      signsOnly = /знак/i.test(String(gf.value ?? ""));
-    }
-    if (n > focus) { focus = n; focusItem = w.name; focusSignsOnly = signsOnly; }
-  }
-  for (const g of actor?.itemTypes?.gear ?? []) {
-    if (!g.system.equipped) continue;
-    const n = Math.max(Number(g.system.focus) || 0, g.system.category === "prosthetic" ? (prostheticPart(g.name)?.focus ?? 0) : 0);
-    if (n > focus) { focus = n; focusItem = g.name; focusSignsOnly = false; }
-  }
+  // Фокусирующий предмет в руках (сохраняем приоритет оружия при равенстве с gear, как в оригинале)
+  let focus = weaponFocus, focusItem = weaponFocusItem, focusSignsOnly = weaponFocusSignsOnly;
+  if (gearFocus > focus) { focus = gearFocus; focusItem = gearFocusItem; focusSignsOnly = false; }
   d.focus = focus;
   d.focusItem = focusItem;
   d.focusSignsOnly = focusSignsOnly;
@@ -394,7 +441,7 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
   }
 
   // «Путь охотника» — Запах крови: неся Сырое мясо (!stored), персонаж получает −2 к Скрытности.
-  d.scentOfBlood = hpEnabled() && hasRawMeat(actor);
+  d.scentOfBlood = scentOfBlood;
 
   // Навыки: основа = параметр + навык (стр. 50) + штрафы ранений; СД вычитается из магических навыков (стр. 79)
   for (const [key, skill] of Object.entries(system.skills)) {

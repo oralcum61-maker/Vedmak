@@ -51,7 +51,7 @@
       <div class="eb-catalog-list">
         {{#each bestiary}}
           <div class="eb-cat-row" data-uuid="{{uuid}}" data-name="{{name}}" data-search="{{search}}" data-class="{{monsterClass}}" data-complexity="{{complexity}}" data-difficulty="{{difficulty}}">
-            <img class="eb-icon" src="{{img}}" alt="" loading="lazy">
+            <img class="eb-icon" src="{{img}}" alt="" loading="lazy" decoding="async">
             <div class="eb-row-main">
               <a class="eb-name" data-action="openDoc" data-uuid="{{uuid}}">{{name}}</a>
               <div class="eb-meta">
@@ -93,7 +93,7 @@
         {{#if hasRoster}}
           {{#each roster}}
             <div class="eb-roster-row" data-uuid="{{uuid}}">
-              <img class="eb-icon" src="{{img}}" alt="" loading="lazy">
+              <img class="eb-icon" src="{{img}}" alt="" loading="lazy" decoding="async">
               <div class="eb-row-main">
                 <a class="eb-name" data-action="openDoc" data-uuid="{{uuid}}">{{name}}</a>
                 <div class="eb-meta">

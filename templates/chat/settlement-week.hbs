@@ -14,7 +14,7 @@
     {{/if}}
     {{#if net.length}}
     <ul class="sw-res">
-      {{#each net}}<li><img src="{{img}}" alt=""><span>{{label}}</span><b class="{{#if plus}}up{{else}}down{{/if}}">{{#if plus}}+{{/if}}{{net}}</b></li>{{/each}}
+      {{#each net}}<li><img src="{{img}}" alt="" loading="lazy" decoding="async"><span>{{label}}</span><b class="{{#if plus}}up{{else}}down{{/if}}">{{#if plus}}+{{/if}}{{net}}</b></li>{{/each}}
     </ul>
     {{/if}}
     {{#if wealth}}<p class="note">Казна: <b>{{wealth}}</b>.</p>{{/if}}

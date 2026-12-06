@@ -56,7 +56,7 @@
   <section class="cb-list">
     {{#each entries}}
       <div class="cb-row" draggable="true" data-uuid="{{uuid}}" data-doc-type="{{docType}}">
-        <img class="cb-icon" src="{{img}}" alt="" loading="lazy">
+        <img class="cb-icon" src="{{img}}" alt="" loading="lazy" decoding="async">
         <div class="cb-row-main">
           <a class="cb-name" data-action="openDoc" data-uuid="{{uuid}}">{{name}}</a>
           <div class="cb-chips">

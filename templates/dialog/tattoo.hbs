@@ -3,7 +3,7 @@
       (её рисует окно после показа — DialogV2 вычищает встроенный SVG), справа места списком; снизу мастер. --}}
 <div class="tat2" data-dc="{{dc}}">
   <header class="tat2-card tat2-well">
-    <span class="tat2-frame"><img src="{{img}}" alt=""></span>
+    <span class="tat2-frame"><img src="{{img}}" alt="" decoding="async"></span>
     <div class="tat2-text">
       <span class="cap">татуировка{{#if tier}} · {{tier}}{{/if}}{{#if size}} · размер {{size}}{{/if}}</span>
       <b>{{title}}</b>
@@ -39,7 +39,7 @@
     {{#each artists}}
     <label class="tat2-artist" data-tooltip="Ремесло + Искусство">
       <input type="radio" name="artist" value="{{id}}" data-base="{{base}}" data-name="{{name}}" {{checked selected}}>
-      <span><img src="{{img}}" alt="">{{name}}<b>{{base}}</b></span>
+      <span><img src="{{img}}" alt="" loading="lazy" decoding="async">{{name}}<b>{{base}}</b></span>
     </label>
     {{/each}}
   </div>

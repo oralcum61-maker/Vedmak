@@ -229,8 +229,12 @@ function decorate(region) {
   hideDefault(region);
   const shape = region.document.shapes?.[0];
   if (!shape || !["circle", "cone"].includes(shape.type) || !shape.radius) {
-    region._vdLook?.destroy({ children: true });
-    region._vdLook = null;
+    if (region._vdLook) {
+      SPINNING.delete(region._vdLook);
+      region._vdLook.destroy({ children: true });
+      region._vdLook = null;
+      if (!SPINNING.size) stopSpinTicker();
+    }
     return;
   }
   // refreshRegion приходит на каждый сдвиг/поворот мыши: пересоздаём графику только при смене вида, радиуса, угла раствора или цвета
@@ -241,7 +245,10 @@ function decorate(region) {
     placeBadge(region, shape, colorOf(region));
     return;
   }
-  old?.destroy({ children: true });
+  if (old) {
+    SPINNING.delete(old);
+    old.destroy({ children: true });
+  }
   const look = region._vdLook = new PIXI.Container();
   look._sig = sig;
   look.eventMode = "none";
@@ -252,34 +259,65 @@ function decorate(region) {
   placeBadge(region, shape, color);
   positionLook(look, region, shape);
   region.addChild(look);
-  if (look._spin) SPINNING.add(look);
+  if (look._spin) {
+    SPINNING.add(look);
+    startSpinTicker();
+  } else if (!SPINNING.size) {
+    stopSpinTicker();
+  }
 }
 
 /**
  * Кольца, которые вращаются (зоны системы, в том числе предпросмотр при постановке). Обработчик кадра крутит только
- * их, а не перебирает все области сцены: в мирах с телепортами и этажами Levels областей десятки, и все — чужие.
+ * их и подключается к тикеру только пока на сцене есть хотя бы одна вращающаяся зона.
  */
 const SPINNING = new Set();
+let spinTicker = null;
 
-/** Вращение колец у всех зон на сцене — один обработчик кадра на всех (тикер приложения живёт между сценами). */
-function spin() {
+function tickSpin() {
+  if (!SPINNING.size) {
+    stopSpinTicker();
+    return;
+  }
+  if (document.body.classList.contains("vd-no-anim")) return;
+  for (const look of SPINNING) {
+    if (look.destroyed || !look._spin || look._spin.destroyed) SPINNING.delete(look);
+    else look._spin.rotation += 0.003;
+  }
+  if (!SPINNING.size) stopSpinTicker();
+}
+
+function startSpinTicker() {
+  if (!SPINNING.size) return;
   const ticker = canvas?.app?.ticker;
-  if (!ticker || ticker._vdZoneSpin) return;
-  ticker._vdZoneSpin = true;
-  ticker.add(() => {
-    if (!SPINNING.size || document.body.classList.contains("vd-no-anim")) return;
-    for (const look of SPINNING) {
-      if (look.destroyed || !look._spin || look._spin.destroyed) SPINNING.delete(look);
-      else look._spin.rotation += 0.003;
-    }
-  });
+  if (!ticker || spinTicker === ticker) return;
+  if (spinTicker) spinTicker.remove(tickSpin);
+  spinTicker = ticker;
+  ticker.add(tickSpin);
+}
+
+function stopSpinTicker() {
+  if (!spinTicker) return;
+  spinTicker.remove(tickSpin);
+  spinTicker = null;
 }
 
 export function registerZoneLook() {
   Hooks.on("refreshRegion", region => {
     try { decorate(region); } catch (err) { console.warn("vedmak | вид зоны", err); }
   });
-  Hooks.on("deleteRegion", doc => dropBadge(doc.id));
-  Hooks.on("canvasTearDown", () => { badges.clear(); badgeLayer = null; SPINNING.clear(); });
-  Hooks.on("canvasReady", spin);
+  Hooks.on("deleteRegion", doc => {
+    if (doc.object?._vdLook) SPINNING.delete(doc.object._vdLook);
+    dropBadge(doc.id);
+    if (!SPINNING.size) stopSpinTicker();
+  });
+  Hooks.on("canvasTearDown", () => {
+    badges.clear();
+    badgeLayer = null;
+    SPINNING.clear();
+    stopSpinTicker();
+  });
+  Hooks.on("canvasReady", () => {
+    if (SPINNING.size) startSpinTicker();
+  });
 }

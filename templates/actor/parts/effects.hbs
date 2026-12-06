@@ -10,7 +10,7 @@
   <div class="state-chips">
     {{#each activeStatuses}}
     <a class="state-chip" data-action="toggleStatus" data-status="{{id}}" data-tooltip="{{hint}} — нажмите, чтобы снять">
-      <img src="{{img}}" alt="">
+      <img src="{{img}}" alt="" loading="lazy" decoding="async">
       <span class="name">{{name}}</span>
       <span class="cost">{{cost}}</span>
       <i class="fa-solid fa-xmark"></i>
@@ -26,7 +26,7 @@
     <div class="status-grid">
       {{#each statusList}}
       <a class="status{{#if active}} active{{/if}}" data-action="toggleStatus" data-status="{{id}}" data-tooltip="{{hint}}">
-        <img src="{{img}}" alt=""><span>{{name}}</span>
+        <img src="{{img}}" alt="" loading="lazy" decoding="async"><span>{{name}}</span>
       </a>
       {{/each}}
     </div>
@@ -42,7 +42,7 @@
   </div>
   {{#each diseases as |d|}}
   <div class="fx-line" data-effect-id="{{d.effectId}}">
-    <img src="{{d.def.img}}" alt="" class="fx-icon">
+    <img src="{{d.def.img}}" alt="" class="fx-icon" loading="lazy" decoding="async">
     <a class="fx-name" data-action="openMedicsLedger">{{d.displayName}}</a>
     <span class="dim">{{d.categoryLabel}} · {{d.progress}}</span>
     <span class="dots-fill"></span>
@@ -66,7 +66,7 @@
 
   {{#each effects as |e|}}
   <div class="fx-line{{#if e.disabled}} off{{/if}}{{#if e.expired}} expired{{/if}}" data-effect-id="{{e.id}}" data-parent-id="{{e.parentId}}">
-    <img src="{{e.img}}" alt="" class="fx-icon">
+    <img src="{{e.img}}" alt="" class="fx-icon" loading="lazy" decoding="async">
     <a class="fx-name" data-action="effectEdit">{{e.name}}</a>
     {{#if e.source}}<span class="dim">{{e.source}}</span>{{/if}}
     <span class="dots-fill"></span>

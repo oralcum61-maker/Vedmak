@@ -14,7 +14,7 @@
     {{#each towns}}
     <section class="rc-town{{#if siege}} siege{{/if}}" data-uuid="{{uuid}}">
       <header class="rc-town-h">
-        <span class="rs-sock sm rc-tsock"><img src="{{img}}" alt=""></span>
+        <span class="rs-sock sm rc-tsock"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span>
         <div class="rc-title"><a data-action="openActor"><b>{{name}}</b></a><small>{{when}}</small>
           {{#if (or warn.length siege)}}<span class="rc-warn">{{#if siege}}<i>в осаде {{siege}}</i>{{/if}}{{#each warn}}<i>{{this}}</i>{{/each}}</span>{{/if}}</div>
         {{#if @root.gm}}<button type="button" class="rs-btn" data-action="week">Прошла неделя</button>
@@ -27,8 +27,8 @@
         <div><small>Контроль · укрепления</small><b>{{control}} · {{defense}}</b><em>&nbsp;</em></div>
       </div>
       <div class="rc-res">
-        {{#each needs}}<span class="rc-chip{{#if low}} short{{/if}}" data-tooltip="{{name}}"><img src="{{img}}" alt=""><span class="rc-rname">{{name}}</span><b>{{value}}</b>{{#if netLabel}}<small class="{{#if down}}down{{/if}}">{{netLabel}}</small>{{/if}}</span>{{/each}}
-        {{#each top}}<span class="rc-chip" data-tooltip="{{name}}"><img src="{{img}}" alt=""><span class="rc-rname">{{name}}</span><b>{{value}}</b>{{#if net}}<small>{{net}}</small>{{/if}}</span>{{/each}}
+        {{#each needs}}<span class="rc-chip{{#if low}} short{{/if}}" data-tooltip="{{name}}"><img src="{{img}}" alt="" loading="lazy" decoding="async"><span class="rc-rname">{{name}}</span><b>{{value}}</b>{{#if netLabel}}<small class="{{#if down}}down{{/if}}">{{netLabel}}</small>{{/if}}</span>{{/each}}
+        {{#each top}}<span class="rc-chip" data-tooltip="{{name}}"><img src="{{img}}" alt="" loading="lazy" decoding="async"><span class="rc-rname">{{name}}</span><b>{{value}}</b>{{#if net}}<small>{{net}}</small>{{/if}}</span>{{/each}}
       </div>
       <div class="rc-cols">
         <div><span class="rs-cap">Работы</span>{{#each works}}<p>{{this}}</p>{{else}}<p class="dim">ничего не строится</p>{{/each}}</div>
@@ -46,7 +46,7 @@
       <div class="vd-est-dir" style="margin-top:6px">
         {{#each estates}}
         <div class="vd-est-dir-row" data-uuid="{{uuid}}">
-          <img src="{{img}}" alt="">
+          <img src="{{img}}" alt="" loading="lazy" decoding="async">
           <div class="vd-est-dir-info">
             <a data-action="openActor"><b>{{name}}</b></a>
             <small>Ранг {{rank}} · {{tierLabel}} · РБ {{sr}} · ОИ {{renown}} · {{upkeep}} кр./мес.{{#if inDecay}} · УПАДОК{{/if}}</small>

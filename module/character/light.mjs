@@ -172,6 +172,7 @@ export async function extinguishLightSource(actor, item, { burnedOut = false, al
   if (!lit) return null;
 
   await item.unsetFlag("vedmak", "lit");
+  syncActorLit(actor);
   if (!burnedOut || actor.isOwner || game.user?.isGM) playSound("torch-off");
 
   const profile = lightProfileFor(item);
@@ -243,6 +244,7 @@ export async function toggleLightSource(actor, item) {
     dim: profile.dim,
     prevLight
   });
+  syncActorLit(actor);
 
   if (tokens.length) {
     const brightest = pickBrightestLight(activeLightSources(actor));
@@ -256,24 +258,26 @@ export async function toggleLightSource(actor, item) {
   return { lit: true, item, until, profile };
 }
 
-/** Собрать всех уникальных акторов (мира и несвязанных токенов на сценах) с горящими источниками. */
-function actorsWithLitSources() {
-  const seen = new Set();
-  const list = [];
-  const push = a => {
-    if (!a || seen.has(a.uuid)) return;
-    if (activeLightSources(a).length) {
-      seen.add(a.uuid);
-      list.push(a);
-    }
-  };
-  for (const a of game.actors ?? []) push(a);
+/** Реестр UUID акторов с активными горящими источниками света для O(1) проверки на updateWorldTime. */
+const litActors = new Set();
+let litHydrated = false;
+
+function syncActorLit(actor) {
+  if (!actor?.uuid) return;
+  if (activeLightSources(actor).length) litActors.add(actor.uuid);
+  else litActors.delete(actor.uuid);
+}
+
+/** Однократно проиндексировать акторов мира и несвязанные токены с горящими источниками. */
+function hydrateLitActors() {
+  litActors.clear();
+  for (const a of game.actors ?? []) syncActorLit(a);
   for (const s of game.scenes ?? []) {
     for (const t of s.tokens ?? []) {
-      if (!t.actorLink && t.actor) push(t.actor);
+      if (!t.actorLink && t.actor) syncActorLit(t.actor);
     }
   }
-  return list;
+  litHydrated = true;
 }
 
 const extinguishingKeys = new Set();
@@ -307,6 +311,35 @@ export function registerLightHooks() {
     await token.update({ light: safe });
   });
 
+  if (game?.ready) hydrateLitActors();
+  else Hooks.once("ready", hydrateLitActors);
+
+  Hooks.on("createItem", item => {
+    if (!litHydrated || item?.type !== "gear") return;
+    if (item.parent?.documentName === "Actor") syncActorLit(item.parent);
+  });
+
+  Hooks.on("deleteItem", item => {
+    if (!litHydrated || item?.type !== "gear") return;
+    if (item.parent?.documentName === "Actor") syncActorLit(item.parent);
+  });
+
+  Hooks.on("createActor", actor => {
+    if (litHydrated) syncActorLit(actor);
+  });
+
+  Hooks.on("deleteActor", actor => {
+    if (actor?.uuid) litActors.delete(actor.uuid);
+  });
+
+  Hooks.on("createToken", tokenDoc => {
+    if (litHydrated && !tokenDoc?.actorLink && tokenDoc?.actor) syncActorLit(tokenDoc.actor);
+  });
+
+  Hooks.on("deleteToken", tokenDoc => {
+    if (!tokenDoc?.actorLink && tokenDoc?.actor?.uuid) litActors.delete(tokenDoc.actor.uuid);
+  });
+
   Hooks.on("preDeleteItem", (item, _options, userId) => {
     if (userId !== game.user?.id) return;
     const actor = item?.parent;
@@ -318,9 +351,10 @@ export function registerLightHooks() {
   });
 
   Hooks.on("updateItem", (item, _changes, _options, userId) => {
-    if (userId !== game.user?.id) return;
     const actor = item?.parent;
     if (!actor || actor.documentName !== "Actor" || item.type !== "gear") return;
+    if (litHydrated) syncActorLit(actor);
+    if (userId !== game.user?.id) return;
     const lit = item.getFlag?.("vedmak", "lit") ?? item.flags?.vedmak?.lit;
     if (!lit) return;
     if (item.system?.stored || (item.system?.quantity ?? 1) <= 0) {
@@ -331,9 +365,15 @@ export function registerLightHooks() {
 
   Hooks.on("updateWorldTime", worldTime => {
     if (!game.users.activeGM?.isSelf) return;
+    if (!litHydrated) hydrateLitActors();
+    if (!litActors.size) return;
     const check = async () => {
-      for (const actor of actorsWithLitSources()) {
-        for (const entry of activeLightSources(actor)) {
+      for (const uuid of [...litActors]) {
+        const actor = fromUuidSync(uuid) ?? await fromUuid(uuid).catch(() => null);
+        if (!actor) { litActors.delete(uuid); continue; }
+        const sources = activeLightSources(actor);
+        if (!sources.length) { litActors.delete(uuid); continue; }
+        for (const entry of sources) {
           if (!Number.isFinite(entry.until) || worldTime < entry.until) continue;
           const key = `${actor.uuid}:${entry.id}`;
           if (extinguishingKeys.has(key)) continue;

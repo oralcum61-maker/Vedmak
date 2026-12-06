@@ -5,7 +5,7 @@
     <div class="realm-tpls">
       <label class="realm-tpl"><input type="radio" name="tpl" value="" checked><span class="realm-tpl-img"><i class="fa-solid fa-chess-rook" aria-hidden="true"></i></span>
         <span class="realm-tpl-t"><b>С нуля</b><small>два жилых дома и лагерь лесорубов</small></span></label>
-      {{#each templates}}<label class="realm-tpl"><input type="radio" name="tpl" value="{{id}}"><span class="realm-tpl-img"><img src="{{img}}" alt=""></span>
+      {{#each templates}}<label class="realm-tpl"><input type="radio" name="tpl" value="{{id}}"><span class="realm-tpl-img"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span>
         <span class="realm-tpl-t"><b>{{name}}</b><small>{{sub}}</small></span>
         <button type="button" class="realm-tpl-x" data-tpl-delete="{{id}}" aria-label="Удалить шаблон {{name}}" data-tooltip="Удалить шаблон"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></label>{{/each}}
     </div></div>

@@ -448,22 +448,27 @@ const CLICKABLE = [
   ".application.vedmak .rs-seg label", ".application.vedmak select.rs-pick"
 ].join(", ");
 
+let fxUiEnabled = true;
+
 function onClick(event) {
-  if (!fxReady || event.button !== 0 || !setting("fxUi", true)) return;
+  if (!fxReady || !fxUiEnabled || event.button !== 0) return;
+  const t = event.target;
+  if (!(t instanceof Element) || t.tagName === "CANVAS") return;
   // Щелчок по подписи налога щёлкает и по её радиокнопке — второй щелчок без звука
-  if (event.target.matches?.(".rs-seg input")) return;
-  if (event.target.closest?.(CLICKABLE)) playSound("ui-click");
+  if (t.matches(".rs-seg input")) return;
+  if (t.closest(CLICKABLE)) playSound("ui-click");
 }
 
 /** Класс на body: анимации интерфейса выключены (настройка или «меньше движения» в системе). */
 function applyUiMotion() {
+  fxUiEnabled = !!setting("fxUi", true);
   const reduce = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-  document.body.classList.toggle("vd-no-anim", !setting("fxUi", true) || !!reduce);
+  document.body.classList.toggle("vd-no-anim", !fxUiEnabled || !!reduce);
 }
 
 /** Новая карточка — въезжает, кольцо медальона прокручивается. Только у только что созданных. */
 function onRenderMessage(message, html) {
-  if (!setting("fxUi", true) || !message.flags?.vedmak) return;
+  if (!fxUiEnabled || !message.flags?.vedmak) return;
   if (Date.now() - (message.timestamp ?? 0) > 4000) return;
   const el = html instanceof HTMLElement ? html : html?.[0];
   if (!el) return;
@@ -501,6 +506,7 @@ export function registerFxSettings() {
     name: "Оживший интерфейс", hint: "Щелчки кнопок, звуки итога проверки, въезд карточек чата и прокрутка медальона.",
     type: Boolean, default: true, onChange: applyUiMotion
   });
+  fxUiEnabled = !!setting("fxUi", true);
 }
 
 export function registerFx() {

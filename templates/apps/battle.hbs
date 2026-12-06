@@ -38,7 +38,7 @@
         <ul>
           {{#each units}}
           <li class="{{#if routed}}routed{{/if}}" data-id="{{id}}">
-            <span class="rs-sock sm bt-usock"><img src="{{img}}" alt=""></span>
+            <span class="rs-sock sm bt-usock"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span>
             <div class="bt-unit"><a data-action="open"><b>{{name}}</b></a><small>{{#if routed}}бегут · {{/if}}{{kind}} · {{training}} · {{equipment}}</small></div>
             <span class="bt-n"><b class="bt-num" data-tooltip="Бойцы">{{soldiers}}</b><span>бойцы</span></span>
             <span class="bt-n"><b class="bt-num" data-tooltip="Боевой дух">{{morale}}</b><span>дух</span></span>

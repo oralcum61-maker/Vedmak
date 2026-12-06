@@ -1,6 +1,6 @@
 <div class="vedmak-card defense{{#if hit}} is-hit{{else}} is-miss{{/if}}{{#if critLevel}} is-crit{{/if}}">
   <header class="card-head">
-    <img src="{{defender.img}}" alt="">
+    <img src="{{defender.img}}" alt="" loading="lazy" decoding="async">
     <div class="card-ident">
       <span class="card-name">{{defender.name}}: {{label}}</span>
       <span class="card-sub">против «{{attack.label}}» · {{attack.attacker.name}}{{#unless attack.hidden}} {{attack.total}}{{/unless}}</span>

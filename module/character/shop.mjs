@@ -805,16 +805,35 @@ export async function openForPlace({ name, tier = "town", realmId = "", profile 
   return actor;
 }
 
+function ordersDisplaySig(orders, now) {
+  let sig = "";
+  for (const o of orders) {
+    if (o.status !== "pending") continue;
+    const leftSec = Math.max(0, (o.readyAt ?? 0) - now);
+    const ready = leftSec <= 0;
+    const leftHours = Math.ceil(leftSec / HOUR_SEC);
+    const label = ready ? "R" : (leftHours >= 24 ? `D${Math.ceil(leftHours / 24)}` : `H${leftHours}`);
+    sig += `${o.id}:${label};`;
+  }
+  return sig;
+}
+
+const lastOrderSig = new WeakMap();
 let shopHooksRegistered = false;
 export function registerShopHooks() {
   if (shopHooksRegistered) return;
   shopHooksRegistered = true;
-  // Когда календарь движется вперёд — обновляем открытые листы лавок с активными заказами
-  Hooks.on("updateWorldTime", () => {
+  // Когда календарь движется вперёд — перерисовываем открытый лист лавки только при смене отображаемого срока или готовности заказа
+  Hooks.on("updateWorldTime", (worldTime, delta = 0) => {
+    const now = worldTime ?? game.time?.worldTime ?? 0;
+    const prevNow = now - (Number(delta) || 0);
     for (const app of foundry.applications.instances.values()) {
-      if (app.actor?.type === "loot" && app.actor.system.orders?.length && app.rendered) {
-        app.render();
-      }
+      const orders = app.actor?.type === "loot" ? app.actor.system.orders : null;
+      if (!orders?.length || !app.rendered) continue;
+      const nextSig = ordersDisplaySig(orders, now);
+      const prevSig = lastOrderSig.has(app) ? lastOrderSig.get(app) : ordersDisplaySig(orders, prevNow);
+      lastOrderSig.set(app, nextSig);
+      if (nextSig !== prevSig) app.render();
     }
   });
 }

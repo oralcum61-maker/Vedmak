@@ -1,7 +1,7 @@
 // Хоумрул «Боевые приёмы для НРИ „Ведьмак“» — единый справочник правил, таблиц, ребаланса оружия и комплектов ведьмаков.
-// Нулевой уровень (без импортов): используется в моделях данных, бою, листах, браузере и мастере создания без циклов.
+// Нулевой уровень (зависит только от util.mjs): используется в моделях данных, бою, листах, браузере и мастере создания без циклов.
 
-const SYS = "vedmak";
+import { worldSetting, memoBySource } from "../util.mjs";
 
 /** Ключ флага хоумрульных документов в компендиумах. */
 export const CT_HOMEBREW_TAG = "combatTechniques";
@@ -48,17 +48,17 @@ export const COMBAT_TECH_DEFAULTS = {
 
 /** Включён ли хоумрул «Боевые приёмы» в текущем мире. */
 export function ctEnabled() {
-  try { return !!globalThis.game?.settings?.get(SYS, "combatTechniques"); } catch { return false; }
+  return Boolean(worldSetting("combatTechniques", false));
 }
+
+const mergeCtOptions = memoBySource(saved => ({
+  ...COMBAT_TECH_DEFAULTS,
+  ...(saved && typeof saved === "object" ? saved : {})
+}));
 
 /** Все под-настройки хоумрула (с подстановкой значений по умолчанию). */
 export function ctOptions() {
-  try {
-    const saved = globalThis.game?.settings?.get(SYS, "combatTechniquesOpts");
-    return { ...COMBAT_TECH_DEFAULTS, ...(saved && typeof saved === "object" ? saved : {}) };
-  } catch {
-    return { ...COMBAT_TECH_DEFAULTS };
-  }
+  return mergeCtOptions(worldSetting("combatTechniquesOpts", null));
 }
 
 /** Значение конкретной под-настройки (всегда false, если главный переключатель выключен). */
@@ -306,6 +306,12 @@ export const WITCHER_ARMOR_SETS = {
   }
 };
 
+/** Предвычисленные нормализованные названия частей комплектов ведьмачьей брони (один раз при загрузке модуля). */
+const WITCHER_SET_ENTRIES = Object.entries(WITCHER_ARMOR_SETS).map(([key, set]) => {
+  for (const p of set.pieces) p.normName = ctNorm(p.name);
+  return [key, set.pieces.map(p => p.normName)];
+});
+
 /** Названия базовых DLC-доспехов (в исходном и нормализованном виде), скрываемые при включённом хоумруле. */
 export const REPLACED_DLC_ARMORS = new Set(Object.values(WITCHER_ARMOR_SETS).flatMap(s => [s.dlcArmor, ctNorm(s.dlcArmor)]));
 
@@ -330,11 +336,15 @@ export const SCHOOL_TECHNIQUE_KEYS = {
 export function activeWitcherSets(actor) {
   const out = new Set();
   if (!actor || !ctOpt("witcherSetGear")) return out;
-  const worn = new Set((actor.itemTypes?.armor ?? [])
-    .filter(i => i.system?.equipped && !i.system?.isShield)
-    .map(i => ctNorm(i.name)));
-  for (const [key, set] of Object.entries(WITCHER_ARMOR_SETS)) {
-    if (set.pieces.every(p => worn.has(ctNorm(p.name)))) out.add(key);
+  const armors = actor.itemTypes?.armor;
+  if (!armors?.length) return out;
+  const worn = new Set();
+  for (const i of armors) {
+    if (i.system?.equipped && !i.system?.isShield) worn.add(ctNorm(i.name));
+  }
+  if (worn.size < 2) return out;
+  for (const [key, pieceNorms] of WITCHER_SET_ENTRIES) {
+    if (pieceNorms.every(n => worn.has(n))) out.add(key);
   }
   return out;
 }
