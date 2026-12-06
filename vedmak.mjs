@@ -72,7 +72,6 @@ import * as adrenaline from "./module/combat/adrenaline.mjs";
 import * as verbalApi from "./module/combat/verbal.mjs";
 import * as combatTechniques from "./module/combat/combat-techniques.mjs";
 import { DERIVED_ANTIVENOM_BY_POISON, peEnabled, peNorm } from "./module/config/performance-enhancing.mjs";
-import { CombatTechniquesConfig } from "./module/apps/combat-techniques-config.mjs";
 import * as hunting from "./module/campaign/hunting.mjs";
 import { registerSettingsUi, openSystemSettings } from "./module/apps/settings-ui.mjs";
 import { rollStunSave, rollDeathSave, clearStatusCheck, escapeGrapple, treatCritWound } from "./module/combat/saves.mjs";
@@ -84,7 +83,6 @@ import { registerWallCover, wallCover } from "./module/combat/cover.mjs";
 import { castSpell } from "./module/magic/cast.mjs";
 import { extendOptionalSpell } from "./module/magic/effects.mjs";
 import "./module/magic/effects.mjs";
-import { CharacterWizard } from "./module/character/wizard.mjs";
 import * as advancement from "./module/character/advancement.mjs";
 import { CombatHud } from "./module/apps/combat-hud.mjs";
 import { registerCombatTracker } from "./module/apps/combat-tracker.mjs";
@@ -99,14 +97,10 @@ import { registerFxSettings, registerFx } from "./module/fx/fx.mjs";
 import { playSound, SOUNDS } from "./module/fx/sounds.mjs";
 import { smoothSet, smoothToggleClass } from "./module/fx/smooth.mjs";
 import { registerMigrationSettings, runMigrations } from "./module/migrations.mjs";
-import { CurrencyConfig } from "./module/apps/currency-config.mjs";
-import { SchoolConfig } from "./module/apps/school-config.mjs";
-import { CleanupApp } from "./module/apps/cleanup.mjs";
 import { profileSheet } from "./module/apps/perf.mjs";
 import { startWarmup } from "./module/apps/warmup.mjs";
 import { healGlyphOnUpdate } from "./module/crafting/glyphs.mjs";
-import { InvestigationApp, registerInvestigationUi } from "./module/apps/investigation-app.mjs";
-import { TavernApp, registerTavernUi } from "./module/apps/tavern-app.mjs";
+import { registerTavernUiLazy, registerInvestigationUiLazy, lazySettingsMenu } from "./module/apps/lazy-ui.mjs";
 import { registerSharedView, registerSharedViews } from "./module/apps/shared-view.mjs";
 import { registerImplantHooks, implantDialog } from "./module/crafting/implant.mjs";
 import { touchDimeritium, endDimeritium } from "./module/magic/dimeritium.mjs";
@@ -126,7 +120,6 @@ import * as siegeRules from "./module/army/siege-rules.mjs";
 import { registerChroniclePulse, processChroniclePulse } from "./module/campaign/chronicle-pulse.mjs";
 import * as shop from "./module/character/shop.mjs";
 import * as light from "./module/character/light.mjs";
-import * as inn from "./module/apps/inn-generator.mjs";
 import * as chaos from "./module/magic/tome-of-chaos.mjs";
 import * as TOME_CFG from "./module/config/tome-of-chaos.mjs";
 
@@ -179,13 +172,12 @@ Hooks.once("init", () => {
   registerSystemSettings({
     CombatHud,
     SceneNexus,
-    CombatTechniquesConfig,
+    CombatTechniquesConfig: lazySettingsMenu(() => import("./module/apps/combat-techniques-config.mjs").then(m => m.CombatTechniquesConfig)),
     ContractBoardApp,
     BankApp,
-    CurrencyConfig,
-    SchoolConfig,
-    CleanupApp,
-    InvestigationApp,
+    CurrencyConfig: lazySettingsMenu(() => import("./module/apps/currency-config.mjs").then(m => m.CurrencyConfig)),
+    SchoolConfig: lazySettingsMenu(() => import("./module/apps/school-config.mjs").then(m => m.SchoolConfig)),
+    CleanupApp: lazySettingsMenu(() => import("./module/apps/cleanup.mjs").then(m => m.CleanupApp)),
     combatTechniques,
     settlementTemplates
   });
@@ -273,11 +265,11 @@ Hooks.once("init", () => {
   registerFxSettings();
   registerFx();
   registerMigrationSettings();
-  registerInvestigationUi();
-  registerTavernUi();
+  registerInvestigationUiLazy();
+  registerTavernUiLazy();
   registerSharedViews();
   registerSharedView("battle", BattleApp);
-  registerSharedView("tavern", TavernApp);
+  registerSharedView("tavern", () => import("./module/apps/tavern-app.mjs").then(m => m.TavernApp));
   registerSharedView("siege", SiegeApp);
   registerWallCover();
   registerImplantHooks();
@@ -309,7 +301,10 @@ Hooks.once("init", () => {
       isLightSource: light.isLightSource,
       activeLightSources: light.activeLightSources
     },
-    openWizard: actor => new CharacterWizard({ actor }).render(true),
+    openWizard: async actor => {
+      const { CharacterWizard } = await import("./module/character/wizard.mjs");
+      return new CharacterWizard({ actor }).render(true);
+    },
     profileSheet,
     hud: CombatHud,
     nexus: SceneNexus,
@@ -327,17 +322,16 @@ Hooks.once("init", () => {
     encounter: encounterApi,
     encounters: encounterApi,
     inn: {
-      InnGeneratorApp: inn.InnGeneratorApp,
-      open: opts => inn.InnGeneratorApp.open(opts),
-      openForPlace: opts => inn.openInnForPlace(opts),
-      generateEstablishment: inn.generateEstablishment,
-      postEstablishmentToChat: inn.postEstablishmentToChat,
-      saveEstablishmentJournal: inn.saveEstablishmentJournal
+      open: opts => import("./module/apps/inn-generator.mjs").then(m => m.InnGeneratorApp.open(opts)),
+      openForPlace: opts => import("./module/apps/inn-generator.mjs").then(m => m.openInnForPlace(opts)),
+      generateEstablishment: opts => import("./module/apps/inn-generator.mjs").then(m => m.generateEstablishment(opts)),
+      postEstablishmentToChat: (...args) => import("./module/apps/inn-generator.mjs").then(m => m.postEstablishmentToChat(...args)),
+      saveEstablishmentJournal: (...args) => import("./module/apps/inn-generator.mjs").then(m => m.saveEstablishmentJournal(...args))
     },
     packEdits: { ...packEdits, open: () => new packEdits.PackEditsApp().render({ force: true }) },
     army: { ...ARMY, battle: units => BattleApp.open(units), battleAt: (scene, point, opts) => BattleApp.fromScene(scene, point, opts) },
-    investigation: { ...investigation, open: () => InvestigationApp.open() },
-    tavern: { open: () => TavernApp.open() },
+    investigation: { ...investigation, open: () => import("./module/apps/investigation-app.mjs").then(m => m.InvestigationApp.open()) },
+    tavern: { open: () => import("./module/apps/tavern-app.mjs").then(m => m.TavernApp.open()) },
     calendar: { ...calendar, open: () => CalendarApp.open(), syncScenes: syncCalendarScenes },
     continent: continentBridge,
     contracts: { ...contracts, open: opts => ContractBoardApp.open(opts) },

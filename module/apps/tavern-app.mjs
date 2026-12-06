@@ -704,28 +704,32 @@ function canRunTavernUpdate(user, userId, targetActor) {
   return false;
 }
 
+/** Обработчик сокета `tavernUpdate` (используется и из lazy-ui.mjs при code-splitting). */
+export async function handleTavernUpdate(data, userId) {
+  const user = game.users.get(userId);
+  if (!user?.active || !data || typeof data !== "object") return;
+  const actor = resolveActor(data.uuid);
+  if (!canRunTavernUpdate(user, userId, actor)) return;
+  if (!isPlayableActor(actor)) return;
+  if (data.op === "crowns") {
+    const delta = Math.trunc(Number(data.delta) || 0);
+    if (!Number.isFinite(delta) || !delta || Math.abs(delta) > 10000 || !actor.system.money) return;
+    const next = Math.max(0, Number(actor.system.money.crowns ?? 0) + delta);
+    await actor.update({ "system.money.crowns": next });
+  } else if (data.op === "sta") {
+    const delta = Math.trunc(Number(data.delta) || 0);
+    if (!Number.isFinite(delta) || delta >= 0 || delta < -10 || !actor.system.sta) return;
+    const next = Math.max(0, Number(actor.system.sta.value ?? 0) + delta);
+    await actor.update({ "system.sta.value": next });
+  } else if (data.op === "status") {
+    if (!TAVERN_STATUSES.has(data.status) || actor.statuses?.has(data.status)) return;
+    await actor.toggleStatusEffect(data.status, { active: true });
+  }
+}
+
 /** Кнопка «Игры в таверне» в разделе журналов и сокет-обработчик ведущего для игр от лица игрока. */
 export function registerTavernUi() {
-  registerGMHandler("tavernUpdate", async (data, userId) => {
-    const user = game.users.get(userId);
-    if (!user?.active || !data || typeof data !== "object") return;
-    const actor = resolveActor(data.uuid);
-    if (!isPlayableActor(actor)) return;
-    if (data.op === "crowns") {
-      const delta = Math.trunc(Number(data.delta) || 0);
-      if (!Number.isFinite(delta) || !delta || Math.abs(delta) > 10000 || !actor.system.money) return;
-      const next = Math.max(0, Number(actor.system.money.crowns ?? 0) + delta);
-      await actor.update({ "system.money.crowns": next });
-    } else if (data.op === "sta") {
-      const delta = Math.trunc(Number(data.delta) || 0);
-      if (!Number.isFinite(delta) || delta >= 0 || delta < -10 || !actor.system.sta) return;
-      const next = Math.max(0, Number(actor.system.sta.value ?? 0) + delta);
-      await actor.update({ "system.sta.value": next });
-    } else if (data.op === "status") {
-      if (!TAVERN_STATUSES.has(data.status) || actor.statuses?.has(data.status)) return;
-      await actor.toggleStatusEffect(data.status, { active: true });
-    }
-  }, {
+  registerGMHandler("tavernUpdate", handleTavernUpdate, {
     auth: (data, user, userId) => canRunTavernUpdate(user, userId, resolveActor(data?.uuid)),
     serialKey: data => resolveActor(data?.uuid)?.uuid ?? (data?.uuid ? String(data.uuid) : null)
   });

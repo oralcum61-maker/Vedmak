@@ -6,6 +6,7 @@ import { damageFromDefense, requestApplyDamage, requestUndoDamage, explodeAmmo, 
 import { rollStunSave, deathSaveDialog, rollFearSave, clearStatusCheck, escapeGrapple, clearGrappleStatuses, rollTailBalanceSave } from "./saves.mjs";
 import { resolveActor, asGM, doneKey, sourceOfResult } from "./common.mjs";
 import { requestSpellEffects, ritualFocus, extendOptionalSpell } from "../magic/effects.mjs";
+import { touchDimeritium } from "../magic/dimeritium.mjs";
 import { stubbornReroll } from "../character/stubborn.mjs";
 import { registeredChatAction } from "./chat-actions.mjs";
 
@@ -111,7 +112,6 @@ const ACTIONS = {
   async dimeritiumTouch(message, button) {
     const actor = actorFrom(button);
     if (!actor) return;
-    const { touchDimeritium } = await import("../magic/dimeritium.mjs");
     return touchDimeritium(actor);
   }
 };

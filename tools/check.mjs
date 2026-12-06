@@ -15,6 +15,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { runScopeLint } from "./scope-lint.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FOUNDRY_APP = process.env.FOUNDRY_APP ?? "D:/FoundryVTT-WindowsPortable-14.365/App/resources/app";
@@ -35,13 +36,13 @@ const rel = f => path.relative(ROOT, f).split(path.sep).join("/");
 
 /** Файлы с расширением, без служебных папок, макетов и собранных пакетов. */
 function listFiles(dir, ext) {
-  const skip = new Set([".git", "node_modules", "dist", "design", "packs", "packs-src", "assets", "fonts", "graphify-out",
+  const skip = new Set([".git", "node_modules", "dist", "chunks", "design", "packs", "packs-src", "assets", "fonts", "graphify-out",
     // перенос облика в Claude Design (.design-sync/NOTES.md): чужие скрипты и сборка
     ".ds-sync", ".ds-src", "ds-bundle", ".design-sync"]);
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) { if (!skip.has(entry.name)) out.push(...listFiles(path.join(dir, entry.name), ext)); }
-    else if (entry.name.endsWith(ext)) out.push(path.join(dir, entry.name));
+    else if (entry.name.endsWith(ext) && entry.name !== "vedmak.bundle.mjs") out.push(path.join(dir, entry.name));
   }
   return out.sort();
 }
@@ -53,7 +54,7 @@ function listFiles(dir, ext) {
 /** Действия, которые Foundry обрабатывает сам (ApplicationV2, DocumentSheetV2, ActiveEffectConfig). */
 const BUILTIN_ACTIONS = new Set(["tab", "editImage", "addChange", "deleteChange", "close", "toggleControls"]);
 
-function checkCode() {
+async function checkCode() {
   const S = SECTIONS.code;
   const files = listFiles(ROOT, ".mjs");
   for (const f of files) {
@@ -222,7 +223,12 @@ function checkCode() {
       if (!relSrc.includes(`tools/${m[1]}`)) err(S, `tools/release.mjs: BUILD_ONLY не включает tools/${m[1]}, импортируемый build-packs.mjs`);
     }
   }
-  return `${files.length} модулей`;
+  // AST scope-линтер (no-undef, same-scope TDZ, дублирующиеся ключи объектов)
+  const modOnly = files.filter(f => /[/\\]module[/\\]|vedmak\.mjs$/.test(f));
+  const scopeRes = await runScopeLint(ROOT, modOnly);
+  if (!scopeRes.available) warn(S, "AST scope-линтер пропущен: TypeScript не найден");
+  else for (const msg of scopeRes.issues) err(S, msg);
+  return `${files.length} модулей${scopeRes.available ? " + AST" : ""}`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -554,7 +560,7 @@ function checkStyles() {
 /* -------------------------------------------------------------------------- */
 
 const summary = [];
-if (run("code")) summary.push(`${SECTIONS.code}: ${checkCode()}`);
+if (run("code")) summary.push(`${SECTIONS.code}: ${await checkCode()}`);
 if (run("templates")) summary.push(`${SECTIONS.templates}: ${checkTemplates()}`);
 if (run("styles")) summary.push(`${SECTIONS.styles}: ${checkStyles()}`);
 if (run("packs")) summary.push(`${SECTIONS.packs}: ${await checkPacks()}`);

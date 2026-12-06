@@ -1,0 +1,30 @@
+<div class="vd-tc-form">
+  {{#if activeLabel}}
+  <p class="vd-tc-banner">Подключён к Лей-линии: <b>{{activeLabel}}</b>.</p>
+  {{else}}
+  <p class="dim">Сейчас персонаж не подключён к Лей-линии. Подключение требует действия и проверки Сотворения заклинаний СЛ {{leyLineDc}}.</p>
+  {{/if}}
+  {{#if drain}}
+  <p class="vd-tc-warn">Активен откат смешанной Лей-линии: <b>−{{drain}} Энергии</b> (6 ч).</p>
+  {{/if}}
+  <div class="vd-tc-list">
+    {{#each cards}}
+    <label class="vd-tc-choice{{#if isOn}} is-on{{/if}}" style="--tc-accent:{{color}}">
+      <input type="radio" name="element" value="{{key}}"{{#if checked}} checked{{/if}}>
+      <span class="vd-tc-sigil"><img src="{{glyph}}" alt=""></span>
+      <span class="vd-tc-choice-body">
+        <b>{{label}} <span class="dim">· СЛ {{dc}}</span></b>
+        <small>{{bonus}}</small>
+        <small class="dim">Откат: {{penalty}}</small>
+      </span>
+    </label>
+    {{/each}}
+  </div>
+  <div class="vd-tc-inline">
+    <label class="vd-tc-num">Модификатор <input type="number" name="mod" value="0" step="1"></label>
+    <span class="vd-tc-grow"></span>
+    {{#if isGM}}
+    <label class="vd-tc-chk"><input type="checkbox" name="force"><span>Игнорировать ограничение профессии</span></label>
+    {{/if}}
+  </div>
+</div>

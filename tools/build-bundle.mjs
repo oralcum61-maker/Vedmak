@@ -59,13 +59,27 @@ if (!esbuild) {
   process.exit(2);
 }
 
-// Полная минификация (--minify) + --charset=utf8 (кириллица без \uXXXX-экранирования) с сохранением имён классов (--keep-names) для Foundry v14.
-const target = check ? path.join(os.tmpdir(), `vedmak-bundle-check-${process.pid}.mjs`) : OUT;
-execFileSync(process.execPath, [esbuild, `${NAME}/vedmak.mjs`, "--bundle", "--format=esm", "--minify", "--keep-names",
-  "--charset=utf8", "--legal-comments=none",
+// Полная минификация (--minify) + --splitting (ленивые чанки chunks/*.mjs для Radmin VPN) + --charset=utf8 + --keep-names для Foundry v14.
+const CHUNKS_DIR = path.join(ROOT, "chunks");
+const outDir = check ? path.join(os.tmpdir(), `vedmak-bundle-check-${process.pid}`) : ROOT;
+if (check) {
+  fs.rmSync(outDir, { recursive: true, force: true });
+  fs.mkdirSync(outDir, { recursive: true });
+} else {
+  fs.rmSync(CHUNKS_DIR, { recursive: true, force: true });
+}
+execFileSync(process.execPath, [esbuild, `vedmak.bundle=${NAME}/vedmak.mjs`, "--bundle", "--splitting", "--format=esm",
+  "--out-extension:.js=.mjs", "--minify", "--keep-names", "--charset=utf8", "--legal-comments=none",
   `--define:__VEDMAK_TPL_HASH__=${JSON.stringify(`h${tplHash}`)}`,
-  "--banner:js=/* vedmak unified Radmin VPN bundle — built from vedmak.mjs */", `--outfile=${target}`,
+  "--banner:js=/* vedmak Radmin VPN bundle (code-split) — built from vedmak.mjs */",
+  "--chunk-names=chunks/[name]-[hash]", `--outdir=${outDir}`,
   "--log-level=warning"], { cwd: PARENT, stdio: "inherit" });
+
+function listChunkMap(baseDir) {
+  const dir = path.join(baseDir, "chunks");
+  if (!fs.existsSync(dir)) return new Map();
+  return new Map(fs.readdirSync(dir).filter(f => f.endsWith(".mjs")).sort().map(f => [f, fs.readFileSync(path.join(dir, f))]));
+}
 
 /* ---------------------------------------------------------------- CSS */
 
@@ -92,9 +106,17 @@ const cssResults = CSS_BUNDLES.map(b => {
 });
 
 if (check) {
-  const same = fs.readFileSync(target).equals(fs.readFileSync(OUT));
-  fs.rmSync(target);
-  console.log(same ? "vedmak.bundle.mjs совпадает с исходниками." : "vedmak.bundle.mjs устарел: node tools/build-bundle.mjs");
+  const targetEntry = path.join(outDir, "vedmak.bundle.mjs");
+  const entrySame = fs.existsSync(OUT) && fs.readFileSync(targetEntry).equals(fs.readFileSync(OUT));
+  const nextChunks = listChunkMap(outDir);
+  const curChunks = listChunkMap(ROOT);
+  const chunksSame = nextChunks.size === curChunks.size
+    && [...nextChunks.entries()].every(([k, v]) => curChunks.has(k) && curChunks.get(k).equals(v));
+  const same = entrySame && chunksSame;
+  fs.rmSync(outDir, { recursive: true, force: true });
+  console.log(same
+    ? `vedmak.bundle.mjs + chunks/ (${curChunks.size} шт.) совпадают с исходниками.`
+    : "vedmak.bundle.mjs / chunks/ устарели: node tools/build-bundle.mjs");
   console.log(tplSame ? "templates-bundle.json.gz совпадает с шаблонами." : "templates-bundle.json.gz устарел: node tools/build-bundle.mjs");
   for (const c of cssResults) {
     console.log(c.same ? `styles/${c.out} совпадает со стилями.` : `styles/${c.out} устарел: node tools/build-bundle.mjs`);
@@ -102,7 +124,9 @@ if (check) {
   process.exit(same && tplSame && cssResults.every(c => c.same) ? 0 : 1);
 }
 
-console.log(`Собран ${path.relative(ROOT, OUT)} (${(fs.statSync(OUT).size / 1024).toFixed(0)} КБ).`);
+const builtChunks = listChunkMap(ROOT);
+const chunksKb = [...builtChunks.values()].reduce((s, b) => s + b.length, 0) / 1024;
+console.log(`Собран ${path.relative(ROOT, OUT)} (${(fs.statSync(OUT).size / 1024).toFixed(0)} КБ старт) + chunks/ (${builtChunks.size} шт., ${chunksKb.toFixed(0)} КБ лениво).`);
 if (tplSame) {
   console.log("Шаблоны не менялись: templates-bundle.json.gz прежний.");
 } else {

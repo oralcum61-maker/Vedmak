@@ -1,0 +1,25 @@
+<div class="vd-tc-form">
+  {{#if eligible}}
+  <p class="dim">Магически одарённый персонаж получает <b>Энергию 2</b> (только для дара), но не может учить обычные заклинания и использовать фокус.</p>
+  {{else}}
+  <p class="vd-tc-warn">По правилам «Тома Хаоса» (стр. 74) маги, жрецы, друиды, ведьмаки и неспособные к магии расы не берут Магический дар, но ведущий может сделать исключение.</p>
+  {{/if}}
+  {{#each groups}}
+  <div class="vd-tc-sec">
+    <div class="vd-tc-sec-title">{{title}}</div>
+    <div class="vd-tc-list">
+      {{#each items}}
+      <label class="vd-tc-choice{{#if isOn}} is-on{{/if}}">
+        <input type="radio" name="gift" value="{{key}}"{{#if checked}} checked{{/if}}>
+        <span class="vd-tc-choice-body">
+          <b>{{name}} <span class="dim">· {{sta}} Вын · {{dcLabel}}</span></b>
+          <small>{{effect}}</small>
+          <small class="dim">Побочный: {{sideEffect}}</small>
+          {{#if autoNote}}<span class="vd-tc-badge">{{autoNote}}</span>{{/if}}
+        </span>
+      </label>
+      {{/each}}
+    </div>
+  </div>
+  {{/each}}
+</div>

@@ -1,0 +1,24 @@
+<div class="vedmak-roll-dialog">
+  <p class="hint">Цена зачистки: 50–100 крон и проверка <b>Знания улиц (СЛ 16)</b>. Успех снимает улику-свидетеля.</p>
+  <div class="form-group">
+    <label>Персонаж</label>
+    <select name="actorId">
+      {{#each party}}
+      <option value="{{id}}">{{name}} ({{crowns}} кр.)</option>
+      {{/each}}
+    </select>
+  </div>
+  <div class="form-group"><label>Сумма взятки (50–100 кр.)</label><input type="number" name="crowns" value="75" min="50" max="500" step="5"></div>
+  {{#if hasWitnesses}}
+  <div class="form-group">
+    <label>Свидетель для снятия</label>
+    <select name="evId">
+      {{#each witnesses}}
+      <option value="{{id}}">{{text}}</option>
+      {{/each}}
+    </select>
+  </div>
+  {{else}}
+  <p class="hint">Активных улик типа «Свидетель» нет — успех всё равно зафиксируется в чате.</p>
+  {{/if}}
+</div>

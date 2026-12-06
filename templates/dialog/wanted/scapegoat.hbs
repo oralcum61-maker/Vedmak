@@ -1,0 +1,18 @@
+<div class="vedmak-roll-dialog">
+  <p class="hint">Подставить соперника: <b>Обман</b> или <b>Выступление (СЛ 20)</b>. Успех: <b>−1</b> Дурной славы; <b>провал: +1 Дурной славы!</b></p>
+  <div class="form-group">
+    <label>Персонаж</label>
+    <select name="actorId">
+      {{#each party}}
+      <option value="{{id}}">{{name}}</option>
+      {{/each}}
+    </select>
+  </div>
+  <div class="form-group">
+    <label>Навык</label>
+    <select name="skill">
+      <option value="deceit">Обман</option>
+      <option value="performance">Выступление</option>
+    </select>
+  </div>
+</div>

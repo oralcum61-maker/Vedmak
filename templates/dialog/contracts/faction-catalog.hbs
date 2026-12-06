@@ -1,0 +1,22 @@
+<div class="vd-fac-cat-scroll">
+  {{#each groups}}
+  <details class="vd-cat-grp" open>
+    <summary><i class="{{icon}}"></i> {{label}} ({{count}})</summary>
+    <div class="vd-cat-list">
+      {{#each items}}
+      <div class="vd-cat-fac-row{{#if have}} is-have{{/if}}">
+        <span class="vd-cat-fac-info">
+          <i class="{{icon}}" style="color:{{color}}"></i>
+          <span><b>{{name}}</b><small>{{history}}</small></span>
+        </span>
+        {{#if have}}
+        <span class="vd-cat-have">Добавлена</span>
+        {{else}}
+        <button type="button" class="go-btn steel vd-cat-add-btn" data-cat-add="{{id}}">+ Добавить</button>
+        {{/if}}
+      </div>
+      {{/each}}
+    </div>
+  </details>
+  {{/each}}
+</div>

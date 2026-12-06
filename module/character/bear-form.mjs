@@ -9,6 +9,7 @@
 import { postCard, inCombat } from "../util.mjs";
 import { itemsForLabel } from "./item-lookup.mjs";
 import { abilityLevel, countNamed, itemsNamed } from "../crafting/craft.mjs";
+import { applyVision } from "../crafting/alchemy-triggers.mjs";
 
 const SYS = "vedmak";
 const FLAG = "bearForm";
@@ -144,7 +145,6 @@ export async function bearAbilitySuccess(actor, name, level, { bigBear = false }
   if (name === "Медвежьи чувства") {
     const [eff] = await actor.createEmbeddedDocuments("ActiveEffect", [{ name: "Медвежьи чувства", img: "icons/magic/perception/eye-ringed-glow-angry-small-red.webp",
       transfer: false, duration, description: "<p>Ночное зрение и выслеживание по запаху.</p>", flags: { [SYS]: { bearSenses: true } } }]);
-    const { applyVision } = await import("../crafting/alchemy-triggers.mjs");
     await applyVision(actor, eff, { visionMode: "darkvision", range: 30 });
     return postCard(actor, "Медвежьи чувства", `<p>На <b>${hours} ч</b>: ночное зрение (30 м) и выслеживание по запаху.</p>`, { icon: "fa-solid fa-paw" });
   }

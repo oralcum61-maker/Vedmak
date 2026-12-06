@@ -1,0 +1,14 @@
+<div class="vedmak-roll-dialog">
+  <div class="form-group">
+    <label>Тип улики</label>
+    <select name="kind">
+      {{#each kinds}}
+      <option value="{{key}}">{{label}}</option>
+      {{/each}}
+    </select>
+  </div>
+  <div class="form-group"><label>Описание улики</label><input type="text" name="text" placeholder="Стражник выжил и запомнил лица / остаток заклинания…" autofocus required></div>
+  <div class="form-group"><label>Заметка ГМа</label><input type="text" name="note" placeholder="Необязательно"></div>
+  <label class="vd-cb-chk"><input type="checkbox" name="applyHeat"> Сразу повысить Дурную славу (+1)</label>
+  <label class="vd-cb-chk"><input type="checkbox" name="professional"> Множитель профессионализма (×0,5 → +0,5 вместо +1)</label>
+</div>

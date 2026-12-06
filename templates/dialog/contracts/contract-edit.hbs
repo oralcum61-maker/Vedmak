@@ -1,0 +1,34 @@
+<div class="vedmak-roll-dialog">
+  <div class="form-group"><label>Название заказа</label><input type="text" name="title" value="{{title}}" required></div>
+  <div class="form-group"><label>Заказчик</label><input type="text" name="client" value="{{client}}" placeholder="Солтыс, купец, чародейка…"></div>
+  <div class="form-group"><label>Локация / край</label><input type="text" name="location" value="{{location}}" placeholder="Велен, окр. Новиграда…"></div>
+  <div class="form-group"><label>Награда</label><input type="text" name="reward" value="{{reward}}" placeholder="350 крон"></div>
+  <div class="form-group"><label>Опасность (1–5 черепов)</label><input type="number" name="skulls" min="1" max="5" value="{{skulls}}"></div>
+  <div class="form-group">
+    <label>Связанная фракция и сдвиг репутации</label>
+    <div style="display:flex;gap:6px">
+      <select name="factionId" style="flex:1">
+        <option value="">— нет —</option>
+        {{#each factions}}
+        <option value="{{id}}"{{#if selected}} selected{{/if}}>{{name}}</option>
+        {{/each}}
+      </select>
+      <input type="number" name="factionDelta" min="-3" max="3" value="{{factionDelta}}" style="width:68px" title="Сдвиг репутации при выполнении">
+    </div>
+  </div>
+  <div class="form-group">
+    <label>Чудовище из бестиария и количество</label>
+    <div style="display:flex;gap:6px">
+      <select name="monsterUuid" style="flex:1">
+        <option value="">— не указано —</option>
+        {{#each monsters}}
+        <option value="{{uuid}}"{{#if selected}} selected{{/if}}>{{name}}</option>
+        {{/each}}
+      </select>
+      <input type="number" name="monsterCount" min="1" max="30" value="{{monsterCount}}" style="width:68px">
+    </div>
+  </div>
+  <div class="form-group"><label>Текст объявления (видно игрокам)</label><textarea name="summary" rows="3">{{summary}}</textarea></div>
+  <div class="form-group"><label>Секреты ведущего</label><textarea name="gmNotes" rows="2">{{gmNotes}}</textarea></div>
+  <label class="vd-cb-chk"><input type="checkbox" name="visible"{{#if visible}} checked{{/if}}> Показывать игрокам на Доске заказов</label>
+</div>

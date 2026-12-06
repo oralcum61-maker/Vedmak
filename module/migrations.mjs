@@ -3,6 +3,7 @@
 
 import { SYSTEM_ID } from "./util.mjs";
 import { convertMigratedLoot } from "./character/storage.mjs";
+import { syncNaturalWeapons } from "./character/true-form.mjs";
 
 /**
  * Энергия НИП из бестиария. Генератор брал её не из того поля, и маги с ведьмаками пришли с Энергией 0.
@@ -133,7 +134,6 @@ async function vampireHomebrewV3() {
   const spells = new Map();
   for (const doc of (await magic?.getDocuments()) ?? []) if (doc.system.kind === "vampire") spells.set(doc.name, doc.toObject());
   const RENAMED = { "Довление": "Давление" };
-  const { syncNaturalWeapons } = await import("./character/true-form.mjs");
   let n = 0;
   for (const actor of game.actors) {
     const race = actor.items.find(i => i.type === "race" && i.system.key === "highVampire");

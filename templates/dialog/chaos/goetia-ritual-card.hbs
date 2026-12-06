@@ -1,0 +1,19 @@
+<p class="dim">{{level}} · Подготовка: {{prep}} · СЛ {{dc}}{{#if helpers}} (помощники −{{helpers}}){{/if}} · итог {{total}}</p>
+<p class="dim">Компоненты: {{components}}</p>
+{{#if isNamingSuccess}}
+<p>В корке угля проступает Истинное имя: <b>{{finalName}}</b>. Его можно безопасно записать.</p>
+{{else if isNamingFail}}
+<p class="vd-tc-warn"><b>Метка Люцифуга!</b> Имя «<b>{{finalName}}</b>» выжжено на коже — демон всегда чувствует, где вы находитесь, и может явиться на своих условиях.</p>
+{{else if isBindingSuccess}}
+<p><b>Связь установлена</b> (СЛ разрыва для демона: <b>{{total}}</b>). {{giftText}}</p>
+<div class="vd-tc-chat-acts">
+  <button type="button" class="vd-tc-chat-btn" data-vedmak="goetiaBreakCheck" data-actor="{{actorUuid}}" data-effect="{{effectId}}" data-dc="{{total}}" data-demon="{{demonLabel}}"><i class="fa-solid fa-eye-slash"></i> Тайная проверка разрыва (раз в 2 нед.)</button>
+</div>
+{{else if isControlledSuccess}}
+<p>Демон «<b>{{demonLabel}}</b>» явился в круг. Подношение: {{offering}}</p>
+<p class="dim">Сделка без связывания: {{unboundText}}</p>
+{{else if isUncontrolledSuccess}}
+<p>В круге появляется случайный демон без всякого контроля. Он может напасть сразу или нарушить любую сделку.</p>
+{{else if isUncontrolledFail}}
+<p class="vd-tc-warn">Ритуал сорвался — Хаос рассеивается или привлекает непрошеное внимание.</p>
+{{/if}}

@@ -17,10 +17,12 @@ import { TOME_TABLES } from "../config/lifepath-tome.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { renderTemplate, plural, defaultMessageMode } from "../util.mjs";
 
+import { VAMPIRE_RACE } from "../config/lifepath-const.mjs";
+
 const T = { ...LIFEPATH_TABLES, ...VAMPIRE_TABLES, ...OFIR_TABLES, ...TOME_TABLES };
 
 /** Раса, у которой свой жизненный путь вместо семьи и десятилетий корника. */
-export const VAMPIRE_RACE = "highVampire";
+export { VAMPIRE_RACE };
 
 /**
  * Дополнительные жизненные пути из книг (вместо обычного пути корника): «Офир и Зеррикания» — на чужой земле,

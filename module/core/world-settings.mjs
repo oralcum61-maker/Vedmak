@@ -22,7 +22,6 @@ export function registerSystemSettings({
   CurrencyConfig,
   SchoolConfig,
   CleanupApp,
-  InvestigationApp,
   combatTechniques,
   settlementTemplates
 }) {
@@ -380,7 +379,8 @@ export function registerSystemSettings({
     onChange: () => { ui.journal?.render(); game.actors.forEach(a => a.sheet?.rendered && a.sheet.render()); }
   });
   game.settings.register(SYSTEM_ID, "mysteries", {
-    scope: "world", config: false, type: Object, default: { list: [] }, onChange: () => InvestigationApp.refresh()
+    scope: "world", config: false, type: Object, default: { list: [] },
+    onChange: () => foundry.applications.instances.get("vedmak-investigation")?.render()
   });
   game.settings.register(SYSTEM_ID, "settlementEvents", {
     name: "Поселения: события месяца",

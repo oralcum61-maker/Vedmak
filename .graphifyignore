@@ -1,5 +1,6 @@
 # Generated bundles and minified outputs
 vedmak.bundle.mjs
+chunks/
 styles/*.min.css
 templates/templates-bundle.json.gz
 dist/

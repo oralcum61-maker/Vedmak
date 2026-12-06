@@ -168,7 +168,25 @@ export const TEMPLATE_PATHS = [
   "systems/vedmak/templates/apps/siege.hbs",
   "systems/vedmak/templates/apps/hunting.hbs",
   "systems/vedmak/templates/item/effects.hbs",
-  "systems/vedmak/templates/item/header.hbs"
+  "systems/vedmak/templates/item/header.hbs",
+  "systems/vedmak/templates/dialog/contracts/contract-edit.hbs",
+  "systems/vedmak/templates/dialog/contracts/contract-complete.hbs",
+  "systems/vedmak/templates/dialog/contracts/faction-edit.hbs",
+  "systems/vedmak/templates/dialog/contracts/faction-catalog.hbs",
+  "systems/vedmak/templates/dialog/contracts/diplomat-shift.hbs",
+  "systems/vedmak/templates/dialog/chaos/ley-line.hbs",
+  "systems/vedmak/templates/dialog/chaos/magical-gift.hbs",
+  "systems/vedmak/templates/dialog/chaos/goetia.hbs",
+  "systems/vedmak/templates/dialog/chaos/unrest-card.hbs",
+  "systems/vedmak/templates/dialog/chaos/goetia-ritual-card.hbs",
+  "systems/vedmak/templates/dialog/wanted/evidence-add.hbs",
+  "systems/vedmak/templates/dialog/wanted/security-audit.hbs",
+  "systems/vedmak/templates/dialog/wanted/security-audit-card.hbs",
+  "systems/vedmak/templates/dialog/wanted/enforcers-card.hbs",
+  "systems/vedmak/templates/dialog/wanted/bribe-witness.hbs",
+  "systems/vedmak/templates/dialog/wanted/fixer.hbs",
+  "systems/vedmak/templates/dialog/wanted/scapegoat.hbs",
+  "systems/vedmak/templates/dialog/wanted/contraband-notice-card.hbs"
 ];
 
 const TPL_IDB_PREFIX = "vedmak-tpl-cache-";

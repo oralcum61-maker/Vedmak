@@ -8,8 +8,10 @@ import { playSound, preloadSounds } from "./sounds.mjs";
 import { playJB2A, jb2aReady, playSpellFx, preloadCombatFx, playSteps } from "./jb2a.mjs";
 import { attackSteps, hitSteps, blockSteps } from "./weapon-fx.mjs";
 import { registerZoneLook } from "./zone-look.mjs";
-import { spellFxFor } from "./spell-fx.mjs";
 import * as S from "./scene.mjs";
+
+let _spellFxMod;
+const loadSpellFx = () => (_spellFxMod ??= import("./spell-fx.mjs"));
 import { registerVolumeControls, syncVolumeControls } from "./volume.mjs";
 import { registerWinFade } from "./win-fade.mjs";
 
@@ -174,7 +176,7 @@ function signOf(label = "") {
   return null;
 }
 
-function onCast(f) {
+async function onCast(f) {
   const a = f.attack;
   const caster = tokenOf(a.attacker);
   const from = S.pointOf(caster);
@@ -205,7 +207,7 @@ function onCast(f) {
       : element === "fire" ? "igni" : element === "air" ? "aard" : "spell");
 
   // Своя анимация JB2A под это заклинание (spell-fx.mjs), если модули стоят; иначе — свои эффекты ниже
-  const recipe = sceneOn() ? spellFxFor(a.label) : null;
+  const recipe = sceneOn() ? (await loadSpellFx()).spellFxFor(a.label) : null;
   if (recipe && playSpellFx(recipe, { caster, targets, zone, origin, dir, length })) {
     const resolved = spellKind === "hex" ? "hex"
       : spellKind === "ritual" ? "ritual"

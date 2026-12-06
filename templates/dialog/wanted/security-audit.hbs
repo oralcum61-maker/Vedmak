@@ -1,0 +1,29 @@
+<div class="vedmak-roll-dialog">
+  <p style="margin:0 0 6px"><b>Регион:</b> {{regionLabel}} · текущая Дурная слава: <b>{{heat}}</b> ({{heatLabel}})</p>
+  {{#if hasEvidence}}
+  <ul class="vd-cb-audit-ul">
+    {{#each activeEvidence}}
+    <li><b>{{kindLabel}}:</b> {{text}}</li>
+    {{/each}}
+  </ul>
+  {{else}}
+  <p class="hint">Активных улик в регионе «{{regionLabel}}» нет.</p>
+  {{/if}}
+  {{#if totalItems}}
+  <p class="vd-cb-warn-line"><i class="fa-solid fa-triangle-exclamation"></i> Найдено контрабанды у отряда: <b>{{totalItems}}</b> ({{carriersSummary}}).{{#if hasHiddenCache}} <b>Скрытый тайник владения активен</b> — бонус +3 властей отменён!{{else if auditBonus}} Без Тайника/Потайного кармана власти получают <b>+{{auditBonus}}</b> к расследованию!{{else}} У носителей есть Потайной карман (+3 отменено).{{/if}}</p>
+  {{else}}
+  <p class="hint">Контрабанды в инвентаре партии не обнаружено.</p>
+  {{/if}}
+  <div class="form-group">
+    <label>База расследования властей (Инт + Внимание)</label>
+    <select name="preset">
+      <option value="12">Деревня / солтыс (база 12)</option>
+      <option value="15" selected>Городская стража (база 15)</option>
+      <option value="18">Новиград / разведка Нильфгаарда (база 18)</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label>Сложность сокрытия отряда (СЛ проверки властей)</label>
+    <input type="number" name="dc" value="{{targetDc}}" min="8" max="30">
+  </div>
+</div>

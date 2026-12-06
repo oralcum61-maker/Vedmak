@@ -1,0 +1,13 @@
+<p class="dim">Некромантия · уровень «{{levelName}}»{{#if reason}} · {{reason}}{{/if}} · бросок <b>d10 = {{roll}}</b> (эффекты накапливаются)</p>
+<ul class="vd-tc-ul">
+  {{#each entries}}
+  <li><b>{{name}} ({{range}}):</b> {{text}}</li>
+  {{/each}}
+</ul>
+{{#if hasSpawned}}
+<div class="vd-tc-chat-acts">
+  {{#each spawned}}
+  <button type="button" class="vd-tc-chat-btn" data-vedmak="chaosSpawnGhost" data-actor="{{actorUuid}}" data-monster="{{monster}}" data-count="{{count}}"><i class="fa-solid fa-ghost"></i> Призвать на сцену: {{monster}} ×{{count}}</button>
+  {{/each}}
+</div>
+{{/if}}

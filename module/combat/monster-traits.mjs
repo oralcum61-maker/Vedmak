@@ -3,7 +3,6 @@
 // поэтому работают и у бестиария BS & Tobi, и у существ из книг, и у существ, которых ведущий завёл сам.
 
 import { plainText } from "../util.mjs";
-import { performCheck } from "../dice/check.mjs";
 import { rollFormula, proxyMessageMode } from "./common.mjs";
 import { getCombatHook } from "./combat-hooks.mjs";
 // Обратные вызовы manual.mjs и damage.mjs регистрируются через combat-hooks.mjs (без циклов импорта)
@@ -219,16 +218,14 @@ export async function fallDamage(actor, height, dc) {
   if (!dice || actor.statuses.has("dead")) return [];
   let saved = false;
   if (!actor.statuses.has("unconscious")) {
-    const { buildSkillParts } = await import("../core/skill-parts.mjs");
-    const check = await performCheck({
-      actor,
+    const check = await actor.rollSkill("athletics", {
       title: "Атлетика: падение",
       subtitle: `С высоты ${height} м`,
       dc,
-      parts: buildSkillParts(actor, "athletics"),
+      skipDialog: true,
       messageMode: proxyMessageMode(actor)
     });
-    saved = !!check.success;
+    saved = !!check?.success;
   }
   if (saved) return [`Атлетика СЛ ${dc} — удержался, урона от падения нет.`];
   const computeManual = getCombatHook("computeManual");

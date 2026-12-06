@@ -1,0 +1,16 @@
+<div class="vedmak-roll-dialog">
+  <p style="margin:0 0 8px">Закрыть заказ <b>«{{title}}»</b> как выполненный и выдать награду?</p>
+  <div class="form-group"><label>Сумма награды (кроны)</label><input type="number" name="crowns" min="0" value="{{baseAmount}}"></div>
+  <div class="form-group">
+    <label>Кому выплатить</label>
+    <select name="recipient">
+      {{#if hasParty}}
+      <option value="__split__">Разделить поровну между отрядом ({{partyCount}})</option>
+      {{/if}}
+      {{#each party}}
+      <option value="{{id}}">{{name}}</option>
+      {{/each}}
+      <option value="__none__">Без автовыплаты (отметить вручную)</option>
+    </select>
+  </div>
+</div>

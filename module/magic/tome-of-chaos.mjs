@@ -13,10 +13,11 @@ import { ELEMENTAL_FUMBLE, levelLabel } from "../config/magic.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { performCheck } from "../dice/check.mjs";
 import { statusRollMods } from "../combat/statuses.mjs";
+import { applyStatus } from "../combat/damage/apply.mjs";
 import { combatantFor, actorToken } from "../combat/common.mjs";
 import { resolveActor } from "../core/sockets.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
-import { postCard, normName, esc } from "../util.mjs";
+import { postCard, normName, esc, renderTemplate } from "../util.mjs";
 
 export {
   activeLeyLine, leyDrainPenalty, leyLineVigorDelta, earthLeyDcBump,
@@ -172,24 +173,23 @@ export async function openLeyLineDialog(actor) {
   const cur = activeLeyLine(actor);
   const bump = earthLeyDcBump(actor);
   const drain = leyDrainPenalty(actor);
-  const cards = Object.values(LEY_LINES).map(l => {
-    const dc = l.key === "earth" ? LEY_LINE_DC + bump : LEY_LINE_DC;
-    return `<label class="vd-tc-choice${cur?.element === l.key ? " is-on" : ""}" style="--tc-accent:${l.color}">
-      <input type="radio" name="element" value="${l.key}" ${cur?.element === l.key || (!cur && l.key === "earth") ? "checked" : ""}>
-      <span class="vd-tc-sigil"><img src="${l.glyph}" alt=""></span>
-      <span class="vd-tc-choice-body">
-        <b>${esc(l.label)} <span class="dim">· СЛ ${dc}</span></b>
-        <small>${esc(l.bonus)}</small>
-        <small class="dim">Откат: ${esc(l.penalty)}</small>
-      </span>
-    </label>`;
-  }).join("");
-  const statusLine = cur
-    ? `<p class="vd-tc-banner">Подключён к Лей-линии: <b>${esc(cur.cfg.label)}</b>.</p>`
-    : `<p class="dim">Сейчас персонаж не подключён к Лей-линии. Подключение требует действия и проверки Сотворения заклинаний СЛ ${LEY_LINE_DC}.</p>`;
-  const drainLine = drain
-    ? `<p class="vd-tc-warn">Активен откат смешанной Лей-линии: <b>−${drain} Энергии</b> (6 ч).</p>`
-    : "";
+  const content = await renderTemplate("systems/vedmak/templates/dialog/chaos/ley-line.hbs", {
+    leyLineDc: LEY_LINE_DC,
+    activeLabel: cur?.cfg?.label ?? "",
+    drain,
+    isGM: game.user.isGM,
+    cards: Object.values(LEY_LINES).map(l => ({
+      key: l.key,
+      label: l.label,
+      color: l.color,
+      glyph: l.glyph,
+      bonus: l.bonus,
+      penalty: l.penalty,
+      dc: l.key === "earth" ? LEY_LINE_DC + bump : LEY_LINE_DC,
+      isOn: cur?.element === l.key,
+      checked: cur?.element === l.key || (!cur && l.key === "earth")
+    }))
+  });
 
   const buttons = [
     {
@@ -209,14 +209,7 @@ export async function openLeyLineDialog(actor) {
     window: { title: `Лей-линии: ${actor.name}` },
     classes: ["vedmak", "vedmak-dialog", "vd-tc-dlg"],
     position: { width: 540 },
-    content: `<div class="vd-tc-form">${statusLine}${drainLine}
-      <div class="vd-tc-list">${cards}</div>
-      <div class="vd-tc-inline">
-        <label class="vd-tc-num">Модификатор <input type="number" name="mod" value="0" step="1"></label>
-        <span class="vd-tc-grow"></span>
-        ${game.user.isGM ? `<label class="vd-tc-chk"><input type="checkbox" name="force"><span>Игнорировать ограничение профессии</span></label>` : ""}
-      </div>
-    </div>`,
+    content,
     buttons,
     rejectClose: false
   });
@@ -312,22 +305,27 @@ export async function openMagicalGiftDialog(actor) {
   if (!actor) return null;
   const cur = activeMagicalGift(actor);
   const eligible = isGiftEligible(actor);
-  const group = (tier, title) => {
-    const list = Object.values(MAGICAL_GIFTS).filter(g => g.tier === tier).map(g => `
-      <label class="vd-tc-choice${cur?.key === g.key ? " is-on" : ""}">
-        <input type="radio" name="gift" value="${g.key}" ${cur?.key === g.key || (!cur && g.key === "calmAnimal") ? "checked" : ""}>
-        <span class="vd-tc-choice-body">
-          <b>${esc(g.name)} <span class="dim">· ${g.sta} Вын · ${g.dc ? `СЛ ${g.dc}` : "без броска"}</span></b>
-          <small>${esc(g.effect)}</small>
-          <small class="dim">Побочный: ${esc(g.sideEffect)}</small>
-          ${g.autoNote ? `<span class="vd-tc-badge">${esc(g.autoNote)}</span>` : ""}
-        </span>
-      </label>`).join("");
-    return `<div class="vd-tc-sec"><div class="vd-tc-sec-title">${title}</div><div class="vd-tc-list">${list}</div></div>`;
-  };
-  const warn = !eligible
-    ? `<p class="vd-tc-warn">По правилам «Тома Хаоса» (стр. 74) маги, жрецы, друиды, ведьмаки и неспособные к магии расы не берут Магический дар, но ведущий может сделать исключение.</p>`
-    : `<p class="dim">Магически одарённый персонаж получает <b>Энергию 2</b> (только для дара), но не может учить обычные заклинания и использовать фокус.</p>`;
+  const buildGroup = (tier, title) => ({
+    title,
+    items: Object.values(MAGICAL_GIFTS).filter(g => g.tier === tier).map(g => ({
+      key: g.key,
+      name: g.name,
+      sta: g.sta,
+      dcLabel: g.dc ? `СЛ ${g.dc}` : "без броска",
+      effect: g.effect,
+      sideEffect: g.sideEffect,
+      autoNote: g.autoNote || "",
+      isOn: cur?.key === g.key,
+      checked: cur?.key === g.key || (!cur && g.key === "calmAnimal")
+    }))
+  });
+  const content = await renderTemplate("systems/vedmak/templates/dialog/chaos/magical-gift.hbs", {
+    eligible,
+    groups: [
+      buildGroup("minor", "Мелкие дары · 1 Вын · Действие · без броска"),
+      buildGroup("major", "Крупные дары · 2 Вын · Полный раунд · Сотворение СЛ 9")
+    ]
+  });
 
   const buttons = [
     {
@@ -348,7 +346,7 @@ export async function openMagicalGiftDialog(actor) {
     window: { title: `Магический дар: ${actor.name}` },
     classes: ["vedmak", "vedmak-dialog", "vd-tc-dlg"],
     position: { width: 580 },
-    content: `<div class="vd-tc-form">${warn}${group("minor", "Мелкие дары · 1 Вын · Действие · без броска")}${group("major", "Крупные дары · 2 Вын · Полный раунд · Сотворение СЛ 9")}</div>`,
+    content,
     buttons,
     rejectClose: false
   });
@@ -393,14 +391,18 @@ export async function rollUnrestSpirits(actor, level = "novice", { forcedRoll = 
     }
   }
 
-  const listHtml = entries.map(e => `<li><b>${esc(e.name)} (${e.min === e.max ? e.min : `${e.min}–${e.max}`}):</b> ${esc(e.text)}</li>`).join("");
-  const spawnBtns = spawned.map(sp => `<button type="button" class="vd-tc-chat-btn" data-vedmak="chaosSpawnGhost" `
-    + `data-actor="${esc(actor.uuid)}" data-monster="${esc(sp.monster)}" data-count="${sp.count}">`
-    + `<i class="fa-solid fa-ghost"></i> Призвать на сцену: ${esc(sp.monster)} ×${sp.count}</button>`).join("");
-
-  const html = `<p class="dim">Некромантия · уровень «${esc(levelLabel("spell", tier))}»${reason ? ` · ${esc(reason)}` : ""} · бросок <b>d10 = ${roll}</b> (эффекты накапливаются)</p>`
-    + `<ul class="vd-tc-ul">${listHtml}</ul>`
-    + (spawnBtns ? `<div class="vd-tc-chat-acts">${spawnBtns}</div>` : "");
+  const html = await renderTemplate("systems/vedmak/templates/dialog/chaos/unrest-card.hbs", {
+    levelName: levelLabel("spell", tier),
+    reason,
+    roll,
+    entries: entries.map(e => ({
+      name: e.name,
+      range: e.min === e.max ? String(e.min) : `${e.min}–${e.max}`,
+      text: e.text
+    })),
+    hasSpawned: spawned.length > 0,
+    spawned: spawned.map(sp => ({ actorUuid: actor.uuid, monster: sp.monster, count: sp.count }))
+  });
   const card = await postCard(actor, `Неупокоенные духи (d10 = ${roll})`, html, { icon: "fa-solid fa-skull" });
   return { roll, tier, entries, spawned, card };
 }
@@ -497,14 +499,14 @@ export async function performGoetiaRitual(actor, {
     check = { total: success ? dc + 2 : dc - 2, success, fumble: false };
   }
 
-  let extraHtml = "";
   let createdEffect = null;
+  let finalName = "";
+  const demonLabel = greater ? demon.greaterName : demon.name;
+  const giftText = greater ? demon.greaterBound : demon.bound;
 
   if (ritualKey === "naming") {
-    const finalName = trueName || (await generateDemonTrueName()).name;
-    if (success) {
-      extraHtml = `<p>В корке угля проступает Истинное имя: <b>${esc(finalName)}</b>. Его можно безопасно записать.</p>`;
-    } else {
+    finalName = trueName || (await generateDemonTrueName()).name;
+    if (!success) {
       const [eff] = await actor.createEmbeddedDocuments("ActiveEffect", [{
         name: `Метка Люцифуга (${finalName})`,
         img: LUCIFUGE_IMG,
@@ -513,30 +515,36 @@ export async function performGoetiaRitual(actor, {
         flags: { [SYS]: { lucifuge: { trueName: finalName, demon: demon.key } } }
       }]);
       createdEffect = eff;
-      extraHtml = `<p class="vd-tc-warn"><b>Метка Люцифуга!</b> Имя «<b>${esc(finalName)}</b>» выжжено на коже — демон всегда чувствует, где вы находитесь, и может явиться на своих условиях.</p>`;
     }
   } else if (ritualKey === "binding" && success) {
     createdEffect = await bindDemonPact(actor, {
       demonKey: demon.key, greater, bound: true, trueName, bindTotal: check.total
     });
-    const giftText = greater ? demon.greaterBound : demon.bound;
-    extraHtml = `<p><b>Связь установлена</b> (СЛ разрыва для демона: <b>${check.total}</b>). ${esc(giftText)}</p>`
-      + `<div class="vd-tc-chat-acts"><button type="button" class="vd-tc-chat-btn" data-vedmak="goetiaBreakCheck" `
-      + `data-actor="${esc(actor.uuid)}" data-effect="${esc(createdEffect.id)}" data-dc="${check.total}" data-demon="${esc(greater ? demon.greaterName : demon.name)}">`
-      + `<i class="fa-solid fa-eye-slash"></i> Тайная проверка разрыва (раз в 2 нед.)</button></div>`;
-  } else if (ritualKey === "controlled" && success) {
-    extraHtml = `<p>Демон «<b>${esc(greater ? demon.greaterName : demon.name)}</b>» явился в круг. Подношение: ${esc(demon.offering)}</p>`
-      + `<p class="dim">Сделка без связывания: ${esc(greater ? demon.greaterUnbound : demon.unbound)}</p>`;
-  } else if (ritualKey === "uncontrolled") {
-    extraHtml = success
-      ? `<p>В круге появляется случайный демон без всякого контроля. Он может напасть сразу или нарушить любую сделку.</p>`
-      : `<p class="vd-tc-warn">Ритуал сорвался — Хаос рассеивается или привлекает непрошеное внимание.</p>`;
   }
 
-  await postCard(actor, `Гоэтия: ${ritual.name} — ${success ? "Успех" : "Провал"}`,
-    `<p class="dim">${esc(ritual.level)} · Подготовка: ${esc(ritual.prep)} · СЛ ${dc}${h ? ` (помощники −${h})` : ""} · итог ${check.total}</p>`
-    + `<p class="dim">Компоненты: ${esc(ritual.components)}</p>${extraHtml}`,
-    { icon: "fa-solid fa-pentagram" });
+  const cardBody = await renderTemplate("systems/vedmak/templates/dialog/chaos/goetia-ritual-card.hbs", {
+    level: ritual.level,
+    prep: ritual.prep,
+    dc,
+    helpers: h,
+    total: check.total,
+    components: ritual.components,
+    finalName,
+    demonLabel,
+    giftText,
+    actorUuid: actor.uuid,
+    effectId: createdEffect?.id ?? "",
+    offering: demon.offering,
+    unboundText: greater ? demon.greaterUnbound : demon.unbound,
+    isNamingSuccess: ritualKey === "naming" && success,
+    isNamingFail: ritualKey === "naming" && !success,
+    isBindingSuccess: ritualKey === "binding" && success,
+    isControlledSuccess: ritualKey === "controlled" && success,
+    isUncontrolledSuccess: ritualKey === "uncontrolled" && success,
+    isUncontrolledFail: ritualKey === "uncontrolled" && !success
+  });
+
+  await postCard(actor, `Гоэтия: ${ritual.name} — ${success ? "Успех" : "Провал"}`, cardBody, { icon: "fa-solid fa-pentagram" });
 
   return { ritual, success, check, effect: createdEffect };
 }
@@ -549,73 +557,29 @@ export async function openGoetiaDialog(actor) {
   const gate = hasNecroGateway(actor);
   const initialGen = await generateDemonTrueName();
 
-  const ritualOpts = Object.values(GOETIA_RITUALS).map(r =>
-    `<option value="${r.key}">${esc(r.name)} · СЛ ${r.dc}${r.greaterDc !== r.dc ? `/${r.greaterDc}` : ""}</option>`
-  ).join("");
-  const demonOpts = Object.values(GOETIA_DEMONS).map(d =>
-    `<option value="${d.key}">${esc(d.name)}</option>`
-  ).join("");
-  const sylOpts = DEMON_SYLLABLES.map(s => `<option value="${s}" ${s === initialGen.third.syl ? "selected" : ""}>${s}</option>`).join("");
-
-  const pactRows = pacts.length ? pacts.map(p => `
-    <div class="vd-tc-pact" data-pact-id="${esc(p.id)}">
-      <div><b>${esc(p.demonName)}</b>${p.trueName ? ` <i>«${esc(p.trueName)}»</i>` : ""} <span class="dim">· ${p.bound ? `связан (СЛ ${p.bindTotal || "—"})` : "сделка"}</span>
-        <div class="dim">${esc(p.giftText)}</div></div>
-      <button type="button" class="vd-tc-mini" data-pact-release="${esc(p.id)}" data-tooltip="Разорвать связь">✕</button>
-    </div>`).join("") : `<p class="dim">Нет активных пактов с демонами.</p>`;
-
   const r0 = GOETIA_RITUALS.uncontrolled;
   const d0 = GOETIA_DEMONS.horned;
-  const content = `<div class="vd-tc-form">
-    <div class="vd-tc-sec">
-      <div class="vd-tc-sec-title">Генератор Истинного Имени Демона (стр. 143)</div>
-      <div class="vd-tc-gen">
-        <span class="vd-tc-name" data-gen-name>${esc(initialGen.name)}</span>
-        <span class="dim" data-gen-meta>${initialGen.first.syl} (${initialGen.first.d10}/${initialGen.first.d6}) · ${initialGen.second.syl} (${initialGen.second.d10}/${initialGen.second.d6}) · 3-й слог:</span>
-        <select name="thirdSyl" class="vd-tc-syl">${sylOpts}</select>
-        <button type="button" class="vd-tc-mini" data-gen-roll><i class="fa-solid fa-dice"></i> Бросить</button>
-      </div>
-    </div>
-
-    <div class="vd-tc-sec">
-      <div class="vd-tc-sec-title">Ритуал Гоэтии (стр. 142–144)</div>
-      <div class="vd-tc-grid">
-        <label>Ритуал <select name="ritualKey">${ritualOpts}</select></label>
-        <label>Демон <select name="demonKey">${demonOpts}</select></label>
-        <label class="vd-tc-span2">Истинное имя <input type="text" name="trueName" value="${esc(initialGen.name)}"></label>
-      </div>
-      <div class="vd-tc-inline">
-        <label class="vd-tc-chk"><input type="checkbox" name="greater"><span>Великий демон</span></label>
-        <span class="vd-tc-grow"></span>
-        <label class="vd-tc-num">Помощники <input type="number" name="helpers" value="0" min="0" max="4"></label>
-        <label class="vd-tc-num">Мод. <input type="number" name="mod" value="0" step="1"></label>
-      </div>
-      <p class="vd-tc-hint" data-goetia-info><b>${esc(r0.level)} · ${esc(r0.prep)}:</b> ${esc(r0.components)}. <b>${esc(d0.name)}:</b> ${esc(d0.wants)}</p>
-      <div class="vd-tc-row">
-        <button type="button" class="vd-tc-btn blood" data-run-ritual><i class="fa-solid fa-fire"></i> Провести ритуал</button>
-        <button type="button" class="vd-tc-btn ghost" data-quick-bind><i class="fa-solid fa-link"></i> Записать связь напрямую</button>
-      </div>
-    </div>
-
-    <div class="vd-tc-sec">
-      <div class="vd-tc-sec-title">Активные пакты и метки</div>
-      ${luc ? `<p class="vd-tc-warn">Метка Люцифуга: <b>${esc(luc.trueName)}</b> — демон всегда знает, где вы.</p>` : ""}
-      ${pactRows}
-    </div>
-
-    <div class="vd-tc-sec">
-      <div class="vd-tc-sec-title">Некромантия · «Неупокоенные духи» (стр. 130–131)</div>
-      ${gate ? `<p class="vd-tc-banner"><b>Врата духов активны:</b> +2 к некромантии, но откат при 1–3 на d10.</p>` : ""}
-      <div class="vd-tc-inline">
-        <label class="vd-tc-num">Уровень <select name="necroLevel">
-          <option value="novice">Новичок</option>
-          <option value="journeyman">Подмастерье</option>
-          <option value="master">Мастер</option>
-        </select></label>
-        <button type="button" class="vd-tc-btn ghost" data-roll-unrest><i class="fa-solid fa-skull"></i> Бросить «Неупокоенных духов»</button>
-      </div>
-    </div>
-  </div>`;
+  const content = await renderTemplate("systems/vedmak/templates/dialog/chaos/goetia.hbs", {
+    initialName: initialGen.name,
+    genMeta: `${initialGen.first.syl} (${initialGen.first.d10}/${initialGen.first.d6}) · ${initialGen.second.syl} (${initialGen.second.d10}/${initialGen.second.d6}) · 3-й слог:`,
+    syllables: DEMON_SYLLABLES.map(s => ({ syl: s, selected: s === initialGen.third.syl })),
+    rituals: Object.values(GOETIA_RITUALS).map(r => ({
+      key: r.key,
+      label: `${r.name} · СЛ ${r.dc}${r.greaterDc !== r.dc ? `/${r.greaterDc}` : ""}`
+    })),
+    demons: Object.values(GOETIA_DEMONS).map(d => ({ key: d.key, name: d.name })),
+    r0,
+    d0,
+    lucifuge: luc,
+    pacts: pacts.map(p => ({
+      id: p.id,
+      demonName: p.demonName,
+      trueName: p.trueName,
+      statusText: p.bound ? `связан (СЛ ${p.bindTotal || "—"})` : "сделка",
+      giftText: p.giftText
+    })),
+    gate
+  });
 
   let s1 = initialGen.first, s2 = initialGen.second;
   return foundry.applications.api.DialogV2.wait({
@@ -805,7 +769,6 @@ export function registerChaosHandlers() {
     // «Геокинезис»: вместо «Ошеломления» → «Дезориентация» на 1 раунд
     if (gift.key === "geokinesis" && statuses.has("staggered")) {
       await effect.delete();
-      const { applyStatus } = await import("../combat/damage.mjs");
       await applyStatus(actor, "disoriented", "1");
       await postCard(actor, "Побочный эффект: Геокинезис",
         `<p>Вместо Ошеломления <b>${esc(actor.name)}</b> получает <b>Дезориентацию</b> на 1 раунд.</p>`,

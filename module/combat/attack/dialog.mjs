@@ -1,0 +1,237 @@
+// Окно настройки атаки: предпросмотр основы/урона по виду атаки и сбор параметров DialogV2.
+
+import { SKILLS } from "../../config/skills.mjs";
+import {
+  ATTACK_SITUATIONS, RANGE_BANDS, WEIGHT_MODS, locationGlyph, locationsForActor
+} from "../../config/combat.mjs";
+import { bindDialog, commonFields, foldState, readCommon } from "../../dice/dialog-ui.mjs";
+import { renderTemplate, tidyDamage } from "../../util.mjs";
+import { statusRollMods, isFrightenedOf } from "../statuses.mjs";
+import { weatherAttackParts } from "../../calendar/calendar.mjs";
+import { weaponMount } from "../prosthetics.mjs";
+import { ctEnabled, ctOpt } from "../../config/combat-techniques.mjs";
+import {
+  hasTechnique, catAimReduction, viperDualBonus, catSetActive,
+  hasTwoDifferentWeapons, isSpearOrLance, isSwordWeapon
+} from "../combat-techniques.mjs";
+import { resolveActor, armWoundParts } from "../common.mjs";
+import { drainOption, schoolWaiveLabel, usesArm, monsterExtraAction } from "./common.mjs";
+
+/** Основа броска для вида атаки — та же арифметика, что в rollAttack. */
+function attackBase(actor, src, typeKey) {
+  const typeCfg = src.types[typeKey] ?? Object.values(src.types)[0];
+  let base;
+  if (src.ability && !typeCfg.skill) {
+    const stat = actor.system.stats[src.ability.stat];
+    base = (stat?.effective ?? 0) + (src.ability.value ?? 0) + (actor.system.derived?.actionMod ?? 0);
+  } else {
+    const skillKey = typeCfg.skill ?? src.skill;
+    const skill = actor.system.skills[skillKey];
+    const stat = actor.system.stats[SKILLS[skillKey].stat];
+    const sum = stat.effective + skill.total + skill.penalty;
+    base = sum;
+    if (skill.base !== Math.max(0, sum)) base += skill.base - sum;
+  }
+  if (src.accuracy && !typeCfg.skill) base += src.accuracy;
+  if (actor.system.fx?.accuracy && !typeCfg.skill) base += actor.system.fx.accuracy;
+  if (src.kind === "weapon") base += weaponMount(actor, src.item)?.mod ?? 0;
+  for (const m of statusRollMods(actor, "attack")) base += Number(m.value) || 0;
+  for (const m of weatherAttackParts(actor, src)) base += m.value;
+  if (usesArm(src, typeKey)) for (const m of armWoundParts(actor)) base += m.value;
+  if (actor.statuses?.has("flying") && actor.system.derived?.crit?.flight) base += actor.system.derived.crit.flight;
+  return base;
+}
+
+/** Формула урона вида атаки для показа в окне: то же, что уйдёт в карточку. */
+function previewDamage(actor, src, typeKey) {
+  const typeCfg = src.types[typeKey] ?? Object.values(src.types)[0];
+  const unarmed = src.kind === "unarmed" || src.kind === "prosthetic";
+  let formula = src.weapon.damage;
+  let mult = typeCfg.damage ?? 1;
+  if (unarmed) {
+    formula = typeCfg.damage === "kick" ? src.weapon.kick
+      : typeCfg.damage === "punch" ? src.weapon.punch
+      : (typeof typeCfg.damage === "string" ? typeCfg.damage : "");
+    mult = typeCfg.mult ?? 1;
+  }
+  if (!formula || !mult) return { formula: "", mult: 1 };
+  const bonus = actor.system.derived?.damageBonus ?? 0;
+  if (bonus && !src.weapon.ram && !typeCfg.fixedDamage) formula = `${formula} ${bonus > 0 ? "+" : "-"} ${Math.abs(bonus)}`;
+  return { formula, mult };
+}
+
+/** Мелкая подпись на кнопке вида атаки: штраф и что с уроном. */
+function typeNote(typeCfg, mod, damage) {
+  const bits = [];
+  if (mod) bits.push(mod > 0 ? `+${mod}` : `−${Math.abs(mod)}`);
+  if (!damage.formula) bits.push("без урона");
+  else if (damage.mult === 0.5) bits.push("урон ½");
+  else if (damage.mult !== 1) bits.push(`урон ×${damage.mult}`);
+  if (typeCfg.ignoreArmor) bits.push("мимо брони");
+  if (typeCfg.nonLethal) bits.push("несмертельно");
+  return bits.join(" · ");
+}
+
+export async function attackDialog(actor, src, targets, cfg, suggested) {
+  const target = resolveActor(targets[0]?.tokenUuid ?? targets[0]?.actorUuid);
+  const autoSituations = new Set(cfg.situations);
+  if (target?.statuses.has("immobilized")) autoSituations.add("immobilized");
+  if (!src.isRanged && target?.statuses.has("activeDodge")) autoSituations.add("activeDodge");
+  // «Страх» уже добавлен в cfg.situations в attack() — здесь страхуемся на случай прямого вызова
+  if (isFrightenedOf(actor, target)) autoSituations.add("frightened");
+
+  const types = Object.entries(src.types).map(([key, t]) => {
+    const waived = !!schoolWaiveLabel(actor, key);
+    const mod = waived ? 0 : t.mod ?? 0;
+    const damage = previewDamage(actor, src, key);
+    return {
+      key, label: t.label, hint: t.hint ?? t.hit ?? "", mod,
+      base: attackBase(actor, src, key), dmult: damage.mult, damage: damage.formula,
+      note: typeNote(t, mod, damage), selected: key === cfg.attackType
+    };
+  });
+  const current = types.find(t => t.selected) ?? types[0];
+
+  const locList = locationsForActor(target);
+  const aimReduce = catAimReduction(actor);
+  const locations = [{ key: "", label: "Случайно", note: "d10", mod: 0, selected: !cfg.aim, glyph: locationGlyph("") }].concat(
+    Object.entries(locList).map(([key, l]) => {
+      const pen = Math.min(0, (l.penalty ?? 0) + aimReduce);
+      return { key, label: l.label, note: String(pen), mod: pen, selected: key === cfg.aim, glyph: locationGlyph(key, l) };
+    })
+  );
+
+  // Доступные опции хоумрула «Боевые приёмы» для этого источника атаки
+  const ctOpts = [];
+  if (ctEnabled()) {
+    const isMeleeWep = src.kind === "weapon" && !src.isRanged;
+    if (src.weapon?.wolfVersatile) {
+      ctOpts.push({ name: "ctTwoHandWolf", label: "Меч Волка двумя руками", note: "+1 Т, +1d6 У", mod: 1, checked: cfg.ctTwoHandWolf });
+    }
+    if (ctOpt("lethalUnarmed") && (src.kind === "unarmed" || isMeleeWep || src.kind === "shield")) {
+      ctOpts.push({ name: "ctLethalUnarmed", label: "Смертельный удар без оружия / эфесом", note: "тип Л (Лёгкий)", mod: 0, checked: cfg.ctLethalUnarmed });
+    }
+    if (ctOpt("dualWieldOverhaul") && isMeleeWep && (src.weapon.hands ?? 1) === 1 && hasTwoDifferentWeapons(actor)) {
+      const bonus = viperDualBonus(actor);
+      ctOpts.push({ name: "ctDualWield", label: "Парное оружие (разные клинки)", note: `+${bonus} к быстрой`, mod: bonus, checked: cfg.ctDualWield });
+    }
+    if (isMeleeWep && isSwordWeapon(src.item) && hasTechnique(actor, "mordhau")) {
+      ctOpts.push({ name: "ctMordhau", label: "Мордшлаг (сильная)", note: "1 Вын · Д + ошеломл.", mod: 0, checked: cfg.ctMordhau });
+    }
+    if (isMeleeWep && src.weapon.category !== "smallBlade" && hasTechnique(actor, "lunge")) {
+      ctOpts.push({ name: "ctLunge", label: "Выпад (без движения)", note: "3 Вын · +1 м", mod: 0, checked: cfg.ctLunge });
+    }
+    if (isMeleeWep && (src.weapon.damageTypes?.length ?? 0) > 1 && hasTechnique(actor, "slashAndThrust")) {
+      ctOpts.push({ name: "ctSlashThrust", label: "Рубка и укол (2-й удар др. типа)", note: "+1 к атаке", mod: 1, checked: cfg.ctSlashThrust });
+    }
+    if (isMeleeWep && isSpearOrLance(src.item) && hasTechnique(actor, "couchedLance")) {
+      ctOpts.push({ name: "ctCouchedLance", label: "Копьё наперевес (верхом)", note: "3 Вын · до 10d6", mod: 0, checked: cfg.ctCouchedLance });
+    }
+    if (ctOpt("improvedGrappling") && (src.kind === "unarmed" || src.weapon?.category === "natural")) {
+      const inGrapple = actor.statuses?.has("grappled") || target?.statuses?.has("grappled");
+      ctOpts.push({
+        name: "ctPhysiqueGrapple",
+        label: inGrapple ? "Грубая сила (Сила в захвате)" : "Борьба через Силу",
+        note: inGrapple ? "Сила без штрафа" : "Сила −2",
+        mod: 0, checked: cfg.ctPhysiqueGrapple
+      });
+    }
+    if (ctOpt("oneAndQuarterHand") && !src.isRanged) {
+      ctOpts.push({ name: "ctOneQuarter", label: "В одну с четвертью руку", note: "−1", mod: -1, checked: cfg.ctOneQuarter });
+    }
+    if (ctOpt("dominantHand")) {
+      ctOpts.push({ name: "ctOffHand", label: "Неведущая рука", note: "−2", mod: -2, checked: cfg.ctOffHand });
+    }
+  }
+  const catExtraDiscount = catSetActive(actor);
+
+  const skillLabel = (src.ability && !src.types[current.key]?.skill)
+    ? src.ability.label
+    : SKILLS[src.types[current.key]?.skill ?? src.skill].label;
+  const targetNames = targets.map(t => t.name).join(", ");
+  const content = await renderTemplate("systems/vedmak/templates/dialog/attack.hbs", {
+    src, targets, cfg, types, locations, ctOpts,
+    extraActionMod: catExtraDiscount ? -2 : -3,
+    extraActionCost: catExtraDiscount ? 2 : 3,
+    head: {
+      title: targetNames || src.label, img: src.img, base: current.base,
+      subtitle: [targetNames ? src.label : "", `${skillLabel} ${current.base}`,
+        current.damage ? `урон ${tidyDamage(current.damage)}` : "без урона"].filter(Boolean).join(" · "),
+      note: targets.length ? "" : "Цель не выбрана — защиту бросят из карточки выделенным токеном.",
+      noteWarn: !targets.length
+    },
+    bands: Object.entries(RANGE_BANDS).map(([key, b]) => ({ key, ...b, selected: key === cfg.band })),
+    suggested, beyond: suggested.band === "beyond",
+    situations: Object.entries(ATTACK_SITUATIONS).map(([key, s]) => ({ key, ...s, checked: autoSituations.has(key) })),
+    foldSituations: foldState("attackSituations", false),
+    // Штраф ран руки — в строке «уже в основе»; основа каждого вида атаки считает его сама (пинку — нет)
+    statusMods: [...statusRollMods(actor, "attack"), ...weatherAttackParts(actor, src),
+      ...armWoundParts(actor).map(p => ({ ...p, label: `${p.label}: атаки рукой` })),
+      ...(actor.statuses?.has("flying") && actor.system.derived?.crit?.flight ? [{ label: "Ранение крыла (в полёте)", value: actor.system.derived.crit.flight }] : [])],
+    weights: Object.entries(WEIGHT_MODS).map(([key, w]) => ({ key, label: w.label, selected: key === cfg.weight })),
+    // Доп. действие атаки: у персонажа всегда, у НИП — если ведущий включил настройку (PLAN 4.264)
+    staCost: actor.type === "character" || (actor.type === "monster" && monsterExtraAction()),
+    adrenalineMax: game.settings.get("vedmak", "adrenaline") && actor.type === "character" ? (actor.system.adrenaline?.value ?? 0) : 0,
+    isMonster: actor.type === "monster",
+    drain: drainOption(actor, src),
+    total: { base: current.base, damage: tidyDamage(current.damage) },
+    ...commonFields({ luckMax: actor.system.luck?.value ?? 0, mod: cfg.mod, damage: current.damage, damageMod: cfg.damageMod })
+  });
+
+  const result = await foundry.applications.api.DialogV2.wait({
+    window: { title: `Атака: ${src.label}` },
+    classes: ["vedmak", "vedmak-dialog", "check-dialog", "attack-dialog"],
+    position: { width: 560 },
+    content,
+    render: (event, dialog) => bindDialog(dialog, {
+      // Разбег — после множителя сильной атаки, как и в броске урона (стр. 171)
+      damageExtra: form => {
+        const dice = form.elements.gallop?.checked ? 5 : Math.min(5, Math.floor((Number(form.elements.chargeMeters?.value) || 0) / 2));
+        const w = WEIGHT_MODS[form.elements.weight?.value]?.mult ?? 1;
+        const adren = Math.max(0, Number(form.elements.adrenaline?.value) || 0);
+        const parts = [];
+        if (dice) parts.push(` + ${dice}d6${w === 0.5 ? " ×½" : w !== 1 ? ` ×${w}` : ""}`);
+        if (adren) parts.push(` + ${adren}d6`);
+        const adrenNote = dialog.element.querySelector("[data-attack-adren-note]");
+        if (adrenNote) {
+          const staNow = actor.system.sta?.value ?? 0;
+          const staCost = adren * 10;
+          adrenNote.textContent = adren ? `+${adren}d6, −${staCost} Вын${staCost > staNow ? " (не хватает!)" : ""}` : `есть ${actor.system.adrenaline?.value ?? 0}, −10 Вын/кость`;
+          adrenNote.classList.toggle("warn", staCost > staNow);
+        }
+        return parts.join("");
+      }
+    }),
+    buttons: [{
+      action: "attack", label: "Атаковать", default: true,
+      callback: (event, button) => {
+        const f = button.form.elements;
+        return {
+          ...readCommon(f, actor.system.luck?.value ?? 0),
+          attackType: f.attackType.value,
+          aim: f.aim.value,
+          band: f.band?.value ?? "",
+          situations: Object.keys(ATTACK_SITUATIONS).filter(k => f[`sit.${k}`]?.checked),
+          extraAction: !!f.extraAction?.checked,
+          adrenaline: Math.max(0, Number(f.adrenaline?.value) || 0),
+          drain: f.drain?.checked ? (f.drainMode?.value || "blood") : "",
+          chargeMeters: Number(f.chargeMeters?.value) || 0,
+          gallop: !!f.gallop?.checked,
+          weight: f.weight?.value ?? "light",
+          ctTwoHandWolf: !!f.ctTwoHandWolf?.checked,
+          ctLethalUnarmed: !!f.ctLethalUnarmed?.checked,
+          ctDualWield: !!f.ctDualWield?.checked,
+          ctMordhau: !!f.ctMordhau?.checked,
+          ctLunge: !!f.ctLunge?.checked,
+          ctSlashThrust: !!f.ctSlashThrust?.checked,
+          ctCouchedLance: !!f.ctCouchedLance?.checked,
+          ctPhysiqueGrapple: !!f.ctPhysiqueGrapple?.checked,
+          ctOneQuarter: !!f.ctOneQuarter?.checked,
+          ctOffHand: !!f.ctOffHand?.checked
+        };
+      }
+    }, { action: "cancel", label: "Отмена" }],
+    rejectClose: false
+  });
+  return result === "cancel" ? null : result;
+}

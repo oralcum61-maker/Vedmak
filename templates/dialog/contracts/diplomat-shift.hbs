@@ -1,0 +1,37 @@
+<div class="vedmak-roll-dialog vd-dip-dlg">
+  <p style="margin:0 0 6px">Текущее положение: <b>{{curValSigned}}</b> (шкала −100…+100)</p>
+  <div class="vd-dip-presets">
+    {{#each presets}}
+    <button type="button" class="vd-dip-preset" data-pdelta="{{delta}}" title="{{hint}}">+{{delta}}</button>
+    <button type="button" class="vd-dip-preset neg" data-pdelta="{{negDelta}}" title="{{hint}}">−{{delta}}</button>
+    {{/each}}
+  </div>
+  <div class="form-group"><label>Сдвиг ПФ</label><input type="number" name="delta" value="5" min="-200" max="200"></div>
+  <div class="form-group"><label>Причина / деяние</label><input type="text" name="reason" placeholder="Доставили трофеи / сорвали заговор…" autofocus></div>
+  <div class="form-group">
+    <label>Видимость деяния</label>
+    <select name="visibility">
+      <option value="public">Публично (при свидетелях · цепная реакция активна)</option>
+      <option value="secret">Тайно (без свидетелей · враги не узнают)</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label>Скорость распространения слухов</label>
+    <select name="speed">
+      {{#each speeds}}
+      <option value="{{key}}">{{label}}</option>
+      {{/each}}
+    </select>
+  </div>
+  {{#if hasRivals}}
+  <div class="vd-dip-rivals" data-rivals-box>
+    <div class="vd-cb-cap">Правило цепной реакции (только при публичном действии)</div>
+    {{#each rivals}}
+    <label class="vd-cb-chk">
+      <input type="checkbox" name="rival_{{id}}" data-rival-id="{{id}}" checked>
+      <span>{{name}} (обратный сдвиг ПФ)</span>
+    </label>
+    {{/each}}
+  </div>
+  {{/if}}
+</div>

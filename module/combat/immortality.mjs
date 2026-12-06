@@ -14,7 +14,7 @@
 // через столько недель, сколько отрицательных ПЗ было в момент смерти (если убил не высший вампир — ведущий отменяет
 // кнопкой); срок — по времени мира, ведущему приходит карточка с кнопкой «Вернуть к жизни».
 
-import { VAMPIRE_RACE } from "../character/lifepath.mjs";
+import { VAMPIRE_RACE } from "../config/lifepath-const.mjs";
 import { monsterTraits } from "./monster-traits.mjs";
 import { registerChatAction } from "./chat-actions.mjs";
 import { getCombatHook } from "./combat-hooks.mjs";

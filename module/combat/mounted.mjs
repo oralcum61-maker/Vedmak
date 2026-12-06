@@ -1,6 +1,7 @@
 // Верховая езда и транспорт: проверка управления и потеря управления (стр. 169–171).
 
 import { MOUNTS, MANEUVERS, LOSS_VEHICLE, LOSS_MOUNT } from "../config/combat.mjs";
+import { SKILLS } from "../config/skills.mjs";
 import { performCheck } from "../dice/check.mjs";
 import { bindDialog, commonFields, readCommon } from "../dice/dialog-ui.mjs";
 import { renderTemplate } from "../util.mjs";

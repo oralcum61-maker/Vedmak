@@ -1,7 +1,7 @@
 // Окно «Доска заказов и фракции» (PLAN 4.289): журнал ведьмачьих контрактов и квестов кампании + трекер
 // репутации королевств и фракций. Доступно и ведущему, и игрокам (скрытые записи и заметки ведущего изолированы).
 
-import { compareRu, esc, normName, refuse, partyActors } from "../util.mjs";
+import { compareRu, esc, normName, refuse, partyActors, renderTemplate } from "../util.mjs";
 import { playSound } from "../fx/sounds.mjs";
 import {
   CONTRACT_STATUSES, STANDING_LEVELS, DEFAULT_FACTIONS,
@@ -396,38 +396,20 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const monsters = [...worldMonsters, ...packEntries.sort((a, b) => compareRu(a.name, b.name))];
 
     const c = existing ?? newContract();
-    const content = `
-      <div class="vedmak-roll-dialog">
-        <div class="form-group"><label>Название заказа</label><input type="text" name="title" value="${esc(c.title)}" required></div>
-        <div class="form-group"><label>Заказчик</label><input type="text" name="client" value="${esc(c.client)}" placeholder="Солтыс, купец, чародейка…"></div>
-        <div class="form-group"><label>Локация / край</label><input type="text" name="location" value="${esc(c.location)}" placeholder="Велен, окр. Новиграда…"></div>
-        <div class="form-group"><label>Награда</label><input type="text" name="reward" value="${esc(c.reward)}" placeholder="350 крон"></div>
-        <div class="form-group"><label>Опасность (1–5 черепов)</label><input type="number" name="skulls" min="1" max="5" value="${Number(c.skulls) || 3}"></div>
-        <div class="form-group">
-          <label>Связанная фракция и сдвиг репутации</label>
-          <div style="display:flex;gap:6px">
-            <select name="factionId" style="flex:1">
-              <option value="">— нет —</option>
-              ${facs.map(f => `<option value="${esc(f.id)}" ${f.id === c.factionId ? "selected" : ""}>${esc(f.name)}</option>`).join("")}
-            </select>
-            <input type="number" name="factionDelta" min="-3" max="3" value="${Number(c.factionDelta ?? 1)}" style="width:68px" title="Сдвиг репутации при выполнении">
-          </div>
-        </div>
-        <div class="form-group">
-          <label>Чудовище из бестиария и количество</label>
-          <div style="display:flex;gap:6px">
-            <select name="monsterUuid" style="flex:1">
-              <option value="">— не указано —</option>
-              ${monsters.map(m => `<option value="${esc(m.uuid)}" ${m.uuid === c.monsterUuid ? "selected" : ""}>${esc(m.name)}</option>`).join("")}
-            </select>
-            <input type="number" name="monsterCount" min="1" max="30" value="${Number(c.monsterCount) || 1}" style="width:68px">
-          </div>
-        </div>
-        <div class="form-group"><label>Текст объявления (видно игрокам)</label><textarea name="summary" rows="3">${esc(c.summary)}</textarea></div>
-        <div class="form-group"><label>Секреты ведущего</label><textarea name="gmNotes" rows="2">${esc(c.gmNotes)}</textarea></div>
-        <label class="vd-cb-chk"><input type="checkbox" name="visible" ${c.visible ? "checked" : ""}> Показывать игрокам на Доске заказов</label>
-      </div>
-    `;
+    const content = await renderTemplate("systems/vedmak/templates/dialog/contracts/contract-edit.hbs", {
+      title: c.title,
+      client: c.client,
+      location: c.location,
+      reward: c.reward,
+      skulls: Number(c.skulls) || 3,
+      factions: facs.map(f => ({ id: f.id, name: f.name, selected: f.id === c.factionId })),
+      factionDelta: Number(c.factionDelta ?? 1),
+      monsters: monsters.map(m => ({ uuid: m.uuid, name: m.name, selected: m.uuid === c.monsterUuid })),
+      monsterCount: Number(c.monsterCount) || 1,
+      summary: c.summary,
+      gmNotes: c.gmNotes,
+      visible: !!c.visible
+    });
 
     return DialogV2.wait({
       window: { title: existing ? `Править заказ: ${c.title}` : "Новый заказ на Доску", icon: "fa-solid fa-scroll" },
@@ -581,20 +563,13 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     if (!c) return;
     const party = partyActors();
     const baseAmount = parseCrownsAmount(c.reward);
-    const content = `
-      <div class="vedmak-roll-dialog">
-        <p style="margin:0 0 8px">Закрыть заказ <b>«${esc(c.title)}»</b> как выполненный и выдать награду?</p>
-        <div class="form-group"><label>Сумма награды (кроны)</label><input type="number" name="crowns" min="0" value="${baseAmount}"></div>
-        <div class="form-group">
-          <label>Кому выплатить</label>
-          <select name="recipient">
-            ${party.length ? `<option value="__split__">Разделить поровну между отрядом (${party.length})</option>` : ""}
-            ${party.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("")}
-            <option value="__none__">Без автовыплаты (отметить вручную)</option>
-          </select>
-        </div>
-      </div>
-    `;
+    const content = await renderTemplate("systems/vedmak/templates/dialog/contracts/contract-complete.hbs", {
+      title: c.title,
+      baseAmount,
+      hasParty: party.length > 0,
+      partyCount: party.length,
+      party: party.map(a => ({ id: a.id, name: a.name }))
+    });
     const picked = await DialogV2.wait({
       window: { title: "Сдать заказ", icon: "fa-solid fa-coins" },
       classes: ["vedmak", "vedmak-dialog"],
@@ -640,19 +615,16 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
   static async #openFactionDialog(existing = null) {
     const f = existing ?? newFaction();
     const dipOn = ccEnabled("diplomatsLedger");
-    const standingField = dipOn
-      ? `<div class="form-group"><label>Положение фракции (−100 Заклятый враг … +100 Поборник)</label><input type="number" name="standing100" min="-100" max="100" value="${factionStanding100(f)}"></div>`
-      : `<div class="form-group"><label>Отношение (−3 Вражда … +3 Союзники)</label><input type="number" name="standing" min="-3" max="3" value="${Number(f.standing) || 0}"></div>`;
-    const content = `
-      <div class="vedmak-roll-dialog">
-        <div class="form-group"><label>Название фракции / державы</label><input type="text" name="name" value="${esc(f.name)}" required></div>
-        ${standingField}
-        <div class="form-group"><label>Цвет значка</label><input type="color" name="color" value="${esc(f.color || "#8f7546")}"></div>
-        <div class="form-group"><label>Описание (видно игрокам)</label><textarea name="notes" rows="3">${esc(f.notes)}</textarea></div>
-        <div class="form-group"><label>Секреты ведущего</label><textarea name="gmNotes" rows="2">${esc(f.gmNotes)}</textarea></div>
-        <label class="vd-cb-chk"><input type="checkbox" name="visible" ${f.visible ? "checked" : ""}> Показывать игрокам</label>
-      </div>
-    `;
+    const content = await renderTemplate("systems/vedmak/templates/dialog/contracts/faction-edit.hbs", {
+      name: f.name,
+      dipOn,
+      standing100: factionStanding100(f),
+      standing: Number(f.standing) || 0,
+      color: f.color || "#8f7546",
+      notes: f.notes,
+      gmNotes: f.gmNotes,
+      visible: !!f.visible
+    });
     return DialogV2.wait({
       window: { title: existing ? `Править: ${f.name}` : "Новая фракция", icon: "fa-solid fa-shield-halved" },
       classes: ["vedmak", "vedmak-dialog"],
@@ -754,28 +726,29 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
   static async #onOpenFactionCatalog() {
     if (!game.user.isGM) return refuse("Добавлять фракции может только ведущий.");
     const existingIds = new Set(factions().map(f => f.id));
-    const groupsHtml = Object.entries(FACTION_GROUPS).map(([gKey, gCfg]) => {
+    const groups = Object.entries(FACTION_GROUPS).map(([gKey, gCfg]) => {
       const items = FACTIONS_CATALOG.filter(f => f.group === gKey);
-      const rows = items.map(f => {
-        const have = existingIds.has(f.id);
-        return `<div class="vd-cat-fac-row${have ? " is-have" : ""}">
-          <span class="vd-cat-fac-info">
-            <i class="${esc(f.icon)}" style="color:${esc(f.color)}"></i>
-            <span><b>${esc(f.name)}</b><small>${esc(f.history)}</small></span>
-          </span>
-          ${have
-            ? `<span class="vd-cat-have">Добавлена</span>`
-            : `<button type="button" class="go-btn steel vd-cat-add-btn" data-cat-add="${esc(f.id)}">+ Добавить</button>`}
-        </div>`;
-      }).join("");
-      return `<details class="vd-cat-grp" open><summary><i class="${esc(gCfg.icon)}"></i> ${esc(gCfg.label)} (${items.length})</summary><div class="vd-cat-list">${rows}</div></details>`;
-    }).join("");
+      return {
+        icon: gCfg.icon,
+        label: gCfg.label,
+        count: items.length,
+        items: items.map(f => ({
+          id: f.id,
+          icon: f.icon,
+          color: f.color,
+          name: f.name,
+          history: f.history,
+          have: existingIds.has(f.id)
+        }))
+      };
+    });
+    const content = await renderTemplate("systems/vedmak/templates/dialog/contracts/faction-catalog.hbs", { groups });
 
     await DialogV2.wait({
       window: { title: "Каталог фракций Континента (32)", icon: "fa-solid fa-book" },
       classes: ["vedmak", "vedmak-dialog", "vd-fac-catalog-dlg"],
       position: { width: 640, height: 600 },
-      content: `<div class="vd-fac-cat-scroll">${groupsHtml}</div>`,
+      content,
       render: (ev, dialog) => {
         dialog.element.addEventListener("click", async e => {
           const btn = e.target.closest("[data-cat-add]");
@@ -803,45 +776,19 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const allF = factions();
     const rivalObjs = (fac.rivals ?? []).map(id => allF.find(x => x.id === id)).filter(Boolean);
 
-    const presetsHtml = DIPLOMAT_SCALE_PRESETS.map(p => `
-      <button type="button" class="vd-dip-preset" data-pdelta="${p.delta}" title="${esc(p.hint)}">+${p.delta}</button>
-      <button type="button" class="vd-dip-preset neg" data-pdelta="${-p.delta}" title="${esc(p.hint)}">−${p.delta}</button>
-    `).join("");
-
-    const rivalsHtml = rivalObjs.length
-      ? `<div class="vd-dip-rivals" data-rivals-box>
-          <div class="vd-cb-cap">Правило цепной реакции (только при публичном действии)</div>
-          ${rivalObjs.map(r => `<label class="vd-cb-chk">
-            <input type="checkbox" name="rival_${esc(r.id)}" data-rival-id="${esc(r.id)}" checked>
-            <span>${esc(r.name)} (обратный сдвиг ПФ)</span>
-          </label>`).join("")}
-        </div>`
-      : "";
-
-    const speedOpts = Object.values(DIPLOMAT_RUMOR_SPEEDS).map(s => `<option value="${esc(s.key)}">${esc(s.label)}</option>`).join("");
+    const content = await renderTemplate("systems/vedmak/templates/dialog/contracts/diplomat-shift.hbs", {
+      curValSigned: `${curVal > 0 ? "+" : ""}${curVal}`,
+      presets: DIPLOMAT_SCALE_PRESETS.map(p => ({ delta: p.delta, negDelta: -p.delta, hint: p.hint })),
+      speeds: Object.values(DIPLOMAT_RUMOR_SPEEDS).map(s => ({ key: s.key, label: s.label })),
+      hasRivals: rivalObjs.length > 0,
+      rivals: rivalObjs.map(r => ({ id: r.id, name: r.name }))
+    });
 
     const picked = await DialogV2.wait({
       window: { title: `Изменить ПФ: ${fac.name}`, icon: "fa-solid fa-scale-balanced" },
       classes: ["vedmak", "vedmak-dialog"],
       position: { width: 520 },
-      content: `<div class="vedmak-roll-dialog vd-dip-dlg">
-        <p style="margin:0 0 6px">Текущее положение: <b>${curVal > 0 ? "+" : ""}${curVal}</b> (шкала −100…+100)</p>
-        <div class="vd-dip-presets">${presetsHtml}</div>
-        <div class="form-group"><label>Сдвиг ПФ</label><input type="number" name="delta" value="5" min="-200" max="200"></div>
-        <div class="form-group"><label>Причина / деяние</label><input type="text" name="reason" placeholder="Доставили трофеи / сорвали заговор…" autofocus></div>
-        <div class="form-group">
-          <label>Видимость деяния</label>
-          <select name="visibility">
-            <option value="public">Публично (при свидетелях · цепная реакция активна)</option>
-            <option value="secret">Тайно (без свидетелей · враги не узнают)</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Скорость распространения слухов</label>
-          <select name="speed">${speedOpts}</select>
-        </div>
-        ${rivalsHtml}
-      </div>`,
+      content,
       render: (ev, dialog) => {
         const root = dialog.element;
         const deltaEl = root.querySelector('input[name="delta"]');
@@ -943,18 +890,14 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
   static async #onWantedAddEvidence() {
     if (!game.user.isGM) return;
     const region = this.wantedRegion || detectCurrentWantedRegion();
-    const kindOpts = Object.values(EVIDENCE_KINDS).map(k => `<option value="${esc(k.key)}">${esc(k.label)}</option>`).join("");
+    const content = await renderTemplate("systems/vedmak/templates/dialog/wanted/evidence-add.hbs", {
+      kinds: Object.values(EVIDENCE_KINDS).map(k => ({ key: k.key, label: k.label }))
+    });
     const picked = await DialogV2.wait({
       window: { title: "Добавить улику в реестр", icon: "fa-solid fa-fingerprint" },
       classes: ["vedmak", "vedmak-dialog"],
       position: { width: 460 },
-      content: `<div class="vedmak-roll-dialog">
-        <div class="form-group"><label>Тип улики</label><select name="kind">${kindOpts}</select></div>
-        <div class="form-group"><label>Описание улики</label><input type="text" name="text" placeholder="Стражник выжил и запомнил лица / остаток заклинания…" autofocus required></div>
-        <div class="form-group"><label>Заметка ГМа</label><input type="text" name="note" placeholder="Необязательно"></div>
-        <label class="vd-cb-chk"><input type="checkbox" name="applyHeat"> Сразу повысить Дурную славу (+1)</label>
-        <label class="vd-cb-chk"><input type="checkbox" name="professional"> Множитель профессионализма (×0,5 → +0,5 вместо +1)</label>
-      </div>`,
+      content,
       buttons: [
         {
           action: "add", label: "Добавить", default: true,

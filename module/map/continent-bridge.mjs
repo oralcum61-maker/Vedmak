@@ -12,7 +12,6 @@ import { resolveActor, asGM, registerGMHandler } from "../core/sockets.mjs";
 import { postCard } from "../core/cards.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
 import { spawnEncounter } from "../apps/encounter-builder.mjs";
-import { InvestigationApp } from "../apps/investigation-app.mjs";
 import { mysteries, saveMysteries, newMystery, newClue } from "../investigation/investigation.mjs";
 import { townAlerts } from "../apps/ruler-council.mjs";
 
@@ -478,6 +477,7 @@ export async function createMysteryFromContract(hazard) {
   m.clues = [c1, c2, c3];
   list.push(m);
   await saveMysteries(list);
+  const { InvestigationApp } = await import("../apps/investigation-app.mjs");
   const app = InvestigationApp.open();
   app.selected = m.id;
   app.render();

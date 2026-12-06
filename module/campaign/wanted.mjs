@@ -3,7 +3,7 @@
 // сканирование контрабанды + Тайника/Притона владения (Волна 3), спавн карателей через EncounterBuilder,
 // 4 интерактивных действия снижения славы и интеграция со скупщиками (fence: 70% / 100% Гавенкары).
 
-import { SYSTEM_ID, esc, refuse, partyActors, postCard as utilPostCard } from "../util.mjs";
+import { SYSTEM_ID, esc, refuse, partyActors, postCard as utilPostCard, renderTemplate } from "../util.mjs";
 import { asGM, registerGMHandler, resolveActor, userOwnsAny, notifyUser } from "../core/sockets.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
 import { rollD10 } from "../dice/check.mjs";
@@ -356,38 +356,24 @@ export async function runSecurityAudit(regionKey = null, { authorityBase = null,
   let base = Number(authorityBase);
   let targetDc = Number(dc) || 15;
   if (!skipDialog || !Number.isFinite(base)) {
-    const evSummary = activeEv.length
-      ? `<ul class="vd-cb-audit-ul">${activeEv.map(e => `<li><b>${esc(EVIDENCE_KINDS[e.kind]?.label ?? "Улика")}:</b> ${esc(e.text)}</li>`).join("")}</ul>`
-      : `<p class="hint">Активных улик в регионе «${esc(rw.label)}» нет.</p>`;
-    const contraSummary = scan.totalItems
-      ? `<p class="vd-cb-warn-line"><i class="fa-solid fa-triangle-exclamation"></i> Найдено контрабанды у отряда: <b>${scan.totalItems}</b> (${scan.carriers.map(c => `${esc(c.actorName)}: ${c.items.map(i => esc(i.name)).join(", ")}`).join("; ")}).`
-        + (scan.hasHiddenCache
-          ? ` <b>Скрытый тайник владения активен</b> — бонус +3 властей отменён!`
-          : (scan.auditBonus ? ` Без Тайника/Потайного кармана власти получают <b>+${scan.auditBonus}</b> к расследованию!` : ` У носителей есть Потайной карман (+3 отменено).`))
-        + `</p>`
-      : `<p class="hint">Контрабанды в инвентаре партии не обнаружено.</p>`;
+    const content = await renderTemplate("systems/vedmak/templates/dialog/wanted/security-audit.hbs", {
+      regionLabel: rw.label,
+      heat: rw.heat,
+      heatLabel: rw.info.label,
+      hasEvidence: activeEv.length > 0,
+      activeEvidence: activeEv.map(e => ({ kindLabel: EVIDENCE_KINDS[e.kind]?.label ?? "Улика", text: e.text })),
+      totalItems: scan.totalItems,
+      carriersSummary: scan.carriers.map(c => `${c.actorName}: ${c.items.map(i => i.name).join(", ")}`).join("; "),
+      hasHiddenCache: scan.hasHiddenCache,
+      auditBonus: scan.auditBonus,
+      targetDc
+    });
 
     const picked = await DialogV2.wait({
       window: { title: `Аудит безопасности — ${rw.label}`, icon: "fa-solid fa-magnifying-glass" },
       classes: ["vedmak", "vedmak-dialog"],
       position: { width: 500 },
-      content: `<div class="vedmak-roll-dialog">
-        <p style="margin:0 0 6px"><b>Регион:</b> ${esc(rw.label)} · текущая Дурная слава: <b>${rw.heat}</b> (${esc(rw.info.label)})</p>
-        ${evSummary}
-        ${contraSummary}
-        <div class="form-group">
-          <label>База расследования властей (Инт + Внимание)</label>
-          <select name="preset">
-            <option value="12">Деревня / солтыс (база 12)</option>
-            <option value="15" selected>Городская стража (база 15)</option>
-            <option value="18">Новиград / разведка Нильфгаарда (база 18)</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Сложность сокрытия отряда (СЛ проверки властей)</label>
-          <input type="number" name="dc" value="${targetDc}" min="8" max="30">
-        </div>
-      </div>`,
+      content,
       buttons: [
         {
           action: "roll", label: "Провести аудит", default: true,
@@ -411,20 +397,26 @@ export async function runSecurityAudit(regionKey = null, { authorityBase = null,
   const total = d.fumble ? Math.max(0, base + totalBonus - d.fumbleValue) : base + totalBonus + d.rollValue;
   const success = total > targetDc;
 
-  const lines = [
-    `<p><b>Регион:</b> ${esc(rw.label)} (текущая слава: ${rw.heat})</p>`,
-    `<p><b>Проверка властей:</b> база ${base}${evBonus ? ` + ${evBonus} (улики: ${activeEv.length})` : ""}${scan.auditBonus ? ` + ${scan.auditBonus} (нескрытая контрабанда)` : ""} + d10 (${d.fumble ? `−${d.fumbleValue} провал` : d.rollValue}) = <b>${total}</b> против СЛ <b>${targetDc}</b> → <b class="${success ? "bad" : "ok"}">${success ? "Власти вышли на след!" : "След потерян"}</b></p>`
-  ];
-  if (scan.totalItems) {
-    lines.push(`<p><small>Контрабанда при себе (+1 при обыске): ${scan.carriers.map(c => `${esc(c.actorName)} (${c.items.length})`).join(", ")}.${scan.hasHiddenCache ? " Тайник владения скрывает груз." : ""}</small></p>`);
-  }
-  const btnHtml = `<div class="vd-chat-acts">
-    <button type="button" class="vd-chat-btn" data-vedmak="wantedAdjustHeat" data-region="${esc(key)}" data-delta="1" data-reason="Аудит безопасности (итог ${total} vs СЛ ${targetDc})">+1 Дурной славы</button>
-    <button type="button" class="vd-chat-btn" data-vedmak="wantedAdjustHeat" data-region="${esc(key)}" data-delta="0.5" data-reason="Аудит безопасности — профессионалы (${total} vs СЛ ${targetDc})">+0,5 (профессионалы)</button>
-  </div>`;
+  const cardContent = await renderTemplate("systems/vedmak/templates/dialog/wanted/security-audit-card.hbs", {
+    regionKey: key,
+    regionLabel: rw.label,
+    heat: rw.heat,
+    base,
+    evBonus,
+    activeEvCount: activeEv.length,
+    auditBonus: scan.auditBonus,
+    rollText: d.fumble ? `−${d.fumbleValue} провал` : String(d.rollValue),
+    total,
+    targetDc,
+    outcomeClass: success ? "bad" : "ok",
+    outcomeText: success ? "Власти вышли на след!" : "След потерян",
+    totalItems: scan.totalItems,
+    carriersList: scan.carriers.map(c => `${c.actorName} (${c.items.length})`).join(", "),
+    hasHiddenCache: scan.hasHiddenCache
+  });
 
   const msg = await ChatMessage.create({
-    content: `<div class="vedmak-card"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-magnifying-glass"></i></span><div class="card-ident"><span class="card-name">Аудит безопасности</span><span class="card-sub">${esc(rw.label)}</span></div></header><div class="card-body">${lines.join("")}${btnHtml}</div></div>`,
+    content: cardContent,
     whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
     speaker: { alias: "Аудит безопасности" },
     flags: { [SYSTEM_ID]: { wantedAudit: { region: key, total, dc: targetDc, success, auditBonus: scan.auditBonus, contrabandCount: scan.totalItems } } }
@@ -437,8 +429,16 @@ export async function dispatchEnforcers(regionKey = null) {
   if (!game.user.isGM) return refuse("Высылать карателей может только ведущий.");
   const rw = regionWanted(regionKey);
   const info = rw.info;
+  const content = await renderTemplate("systems/vedmak/templates/dialog/wanted/enforcers-card.hbs", {
+    forces: info.forces,
+    regionLabel: rw.label,
+    level: info.level,
+    heatLabel: info.label,
+    effect: info.effect,
+    bribeHint: info.bribeHint
+  });
   await ChatMessage.create({
-    content: `<div class="vedmak-card"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-swords"></i></span><div class="card-ident"><span class="card-name">Каратели: ${esc(info.forces)}</span><span class="card-sub">${esc(rw.label)} · Дурная слава Ур. ${info.level} (${esc(info.label)})</span></div></header><div class="card-body"><p>${esc(info.effect)}</p><p><b>Переговоры / особенности:</b> ${esc(info.bribeHint)}</p></div></div>`,
+    content,
     whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
     speaker: { alias: "Розыск" }
   });
@@ -475,16 +475,16 @@ export async function heatActionBribeWitness(regionKey = null, { actor = null, c
 
   if (!actor) {
     if (!party.length) return refuse("Нет принадлежащего вам персонажа для проверки Знания улиц.");
+    const content = await renderTemplate("systems/vedmak/templates/dialog/wanted/bribe-witness.hbs", {
+      party: party.map(a => ({ id: a.id, name: a.name, crowns: a.system.money?.crowns ?? 0 })),
+      hasWitnesses: witnesses.length > 0,
+      witnesses: witnesses.map(w => ({ id: w.id, text: w.text }))
+    });
     const picked = await DialogV2.wait({
       window: { title: "Подкупить свидетелей (СЛ 16)", icon: "fa-solid fa-coins" },
       classes: ["vedmak", "vedmak-dialog"],
       position: { width: 440 },
-      content: `<div class="vedmak-roll-dialog">
-        <p class="hint">Цена зачистки: 50–100 крон и проверка <b>Знания улиц (СЛ 16)</b>. Успех снимает улику-свидетеля.</p>
-        <div class="form-group"><label>Персонаж</label><select name="actorId">${party.map(a => `<option value="${esc(a.id)}">${esc(a.name)} (${a.system.money?.crowns ?? 0} кр.)</option>`).join("")}</select></div>
-        <div class="form-group"><label>Сумма взятки (50–100 кр.)</label><input type="number" name="crowns" value="75" min="50" max="500" step="5"></div>
-        ${witnesses.length ? `<div class="form-group"><label>Свидетель для снятия</label><select name="evId">${witnesses.map(w => `<option value="${esc(w.id)}">${esc(w.text)}</option>`).join("")}</select></div>` : `<p class="hint">Активных улик типа «Свидетель» нет — успех всё равно зафиксируется в чате.</p>`}
-      </div>`,
+      content,
       buttons: [
         { action: "ok", label: "Подкупить и бросить СЛ 16", default: true,
           callback: (e, btn) => ({
@@ -543,15 +543,14 @@ export async function heatActionFixer(regionKey = null, { actor = null, crowns =
   let pay = Number(crowns) || 500;
   if (!actor) {
     if (!party.length) return refuse("Нет принадлежащего вам персонажа для проверки Знания улиц.");
+    const content = await renderTemplate("systems/vedmak/templates/dialog/wanted/fixer.hbs", {
+      party: party.map(a => ({ id: a.id, name: a.name, crowns: a.system.money?.crowns ?? 0 }))
+    });
     const picked = await DialogV2.wait({
       window: { title: "Связной: подчистить дела (СЛ 18)", icon: "fa-solid fa-user-secret" },
       classes: ["vedmak", "vedmak-dialog"],
       position: { width: 440 },
-      content: `<div class="vedmak-roll-dialog">
-        <p class="hint">500+ крон и проверка <b>Знания улиц (СЛ 18)</b>. При успехе Дурная слава в регионе снижается на −1.</p>
-        <div class="form-group"><label>Персонаж</label><select name="actorId">${party.map(a => `<option value="${esc(a.id)}">${esc(a.name)} (${a.system.money?.crowns ?? 0} кр.)</option>`).join("")}</select></div>
-        <div class="form-group"><label>Оплата связному (кроны)</label><input type="number" name="crowns" value="500" min="100" step="50"></div>
-      </div>`,
+      content,
       buttons: [
         { action: "ok", label: "Заплатить и бросить СЛ 18", default: true,
           callback: (e, btn) => ({ actorId: btn.form.elements.actorId.value, crowns: Math.max(0, Number(btn.form.elements.crowns.value) || 500) }) },
@@ -604,15 +603,14 @@ export async function heatActionScapegoat(regionKey = null, { actor = null, skil
   let sk = skill;
   if (!actor) {
     if (!party.length) return refuse("Нет принадлежащего вам персонажа для проверки.");
+    const content = await renderTemplate("systems/vedmak/templates/dialog/wanted/scapegoat.hbs", {
+      party: party.map(a => ({ id: a.id, name: a.name }))
+    });
     const picked = await DialogV2.wait({
       window: { title: "Жертвенный агнец (СЛ 20)", icon: "fa-solid fa-masks-theater" },
       classes: ["vedmak", "vedmak-dialog"],
       position: { width: 440 },
-      content: `<div class="vedmak-roll-dialog">
-        <p class="hint">Подставить соперника: <b>Обман</b> или <b>Выступление (СЛ 20)</b>. Успех: <b>−1</b> Дурной славы; <b>провал: +1 Дурной славы!</b></p>
-        <div class="form-group"><label>Персонаж</label><select name="actorId">${party.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("")}</select></div>
-        <div class="form-group"><label>Навык</label><select name="skill"><option value="deceit">Обман</option><option value="performance">Выступление</option></select></div>
-      </div>`,
+      content,
       buttons: [
         { action: "ok", label: "Подставить (СЛ 20)", default: true,
           callback: (e, btn) => ({ actorId: btn.form.elements.actorId.value, skill: btn.form.elements.skill.value }) },
@@ -672,8 +670,15 @@ export async function handleContrabandSaleRisk({ itemName, payout, dealMode = "s
 
 async function postContrabandStandardNotice({ regionKey, itemName, payout, heroName }) {
   const key = regionKey || detectCurrentWantedRegion();
+  const content = await renderTemplate("systems/vedmak/templates/dialog/wanted/contraband-notice-card.hbs", {
+    regionKey: key,
+    regionLabel: regionLabel(key),
+    heroName,
+    itemName,
+    payout
+  });
   await ChatMessage.create({
-    content: `<div class="vedmak-card"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-box-open"></i></span><div class="card-ident"><span class="card-name">След контрабанды</span><span class="card-sub">${esc(regionLabel(key))}</span></div></header><div class="card-body"><p>${esc(heroName)} сбыл контрабанду <b>«${esc(itemName)}»</b> (${payout} кр.) через обычного скупщика.</p><div class="vd-chat-acts"><button type="button" class="vd-chat-btn" data-vedmak="wantedContrabandAudit" data-region="${esc(key)}">Проверка расследования</button><button type="button" class="vd-chat-btn" data-vedmak="wantedAdjustHeat" data-region="${esc(key)}" data-delta="1" data-reason="След улик от сбыта «${esc(itemName)}»">+1 Дурной славы</button></div></div></div>`,
+    content,
     whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
     speaker: { alias: "Чёрный рынок" }
   });

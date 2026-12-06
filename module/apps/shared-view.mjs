@@ -169,7 +169,9 @@ export function registerSharedViews() {
     const sender = game.users.get(userId);
     if (!sender || !Array.isArray(audience) || !audience.includes(game.user.id) || dismissed.has(session)) return;
     if ((kind === "battle" || kind === "siege") && !sender.isGM) return;
-    const AppClass = KINDS[kind];
+    const entry = KINDS[kind];
+    if (!entry) return;
+    const AppClass = typeof entry === "function" && !entry.prototype ? await entry() : entry;
     if (!AppClass) return;
     let app = viewers.get(kind);
     if (!app) {

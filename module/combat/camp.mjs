@@ -14,6 +14,7 @@ import { playSound } from "../fx/sounds.mjs";
 import { recoverResolveOnRest } from "./verbal.mjs";
 import { aggregateDiseaseFlags } from "../config/diseases.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
+import { clearToxicPoison } from "../crafting/alchemy/potions.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 
@@ -156,7 +157,6 @@ export async function applyRestForActor(actor, {
 
     // Явно проверяем снятие токсичного отравления (выше vedmakToxicityChecked подавил хук)
     if (clearToxicity || clearExpired) {
-      const { clearToxicPoison } = await import("../crafting/alchemy.mjs");
       if (await clearToxicPoison(actor)) notes.push("Отравление от токсичности прошло");
     }
 
@@ -205,7 +205,6 @@ export async function applyRestForActor(actor, {
     if (estRest?.shortStaNote) notes.push(`Владение «${estate.name}»: ${estRest.shortStaNote}`);
     if (Object.keys(update).length) await actor.update(update);
     if (clearExpired) {
-      const { clearToxicPoison } = await import("../crafting/alchemy.mjs");
       if (await clearToxicPoison(actor)) notes.push("Отравление от токсичности прошло");
     }
   }

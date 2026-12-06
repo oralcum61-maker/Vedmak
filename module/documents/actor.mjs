@@ -8,6 +8,8 @@ import { statusRollMods } from "../combat/statuses.mjs";
 import { buildSkillParts } from "../core/skill-parts.mjs";
 import { attack } from "../combat/attack.mjs";
 import { rollStunSave, deathSaveDialog } from "../combat/saves.mjs";
+import { MONSTER_CLASSES } from "../data/actor/monster.mjs";
+import * as BF from "../character/bear-form.mjs";
 import { castSpell } from "../magic/cast.mjs";
 import { socialModifier } from "../config/character.mjs";
 import { postCard } from "../util.mjs";
@@ -87,7 +89,6 @@ export class VedmakActor extends Actor {
     const { huntClasses } = await import("../character/lifepath.mjs");
     const classes = huntClasses(this);
     if (!classes.length) return [];
-    const { MONSTER_CLASSES } = await import("../data/actor/monster.mjs");
     const targeted = new Set([...game.user.targets].map(t => MONSTER_CLASSES[t.actor?.system?.monsterClass]).filter(Boolean));
     return classes.map(cls => ({ label: `Охота: против класса «${cls}»`, value: 2, checked: targeted.has(cls) }));
   }
@@ -107,7 +108,6 @@ export class VedmakActor extends Actor {
     parts.push(...statusRollMods(this, "skill"));
     const subtitle = `${prof.system.branches[branch].name} · ${prof.name}`;
     // Берсерк в облике человека: «Медвежьи чувства», «Спячка», «Медвежья шкура» — против СЛ самоконтроля, успех — эффект
-    const BF = await import("../character/bear-form.mjs");
     if (BF.BEAR_HUMAN_ABILITIES.includes(ab.name) && BF.isBerserk(this)) {
       if (BF.inBearForm(this)) { ui.notifications.warn(`«${ab.name}» — только в облике человека.`); return null; }
       let bigBear = false;

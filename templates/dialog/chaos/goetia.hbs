@@ -1,0 +1,74 @@
+<div class="vd-tc-form">
+  <div class="vd-tc-sec">
+    <div class="vd-tc-sec-title">Генератор Истинного Имени Демона (стр. 143)</div>
+    <div class="vd-tc-gen">
+      <span class="vd-tc-name" data-gen-name>{{initialName}}</span>
+      <span class="dim" data-gen-meta>{{genMeta}}</span>
+      <select name="thirdSyl" class="vd-tc-syl">
+        {{#each syllables}}
+        <option value="{{syl}}"{{#if selected}} selected{{/if}}>{{syl}}</option>
+        {{/each}}
+      </select>
+      <button type="button" class="vd-tc-mini" data-gen-roll><i class="fa-solid fa-dice"></i> Бросить</button>
+    </div>
+  </div>
+
+  <div class="vd-tc-sec">
+    <div class="vd-tc-sec-title">Ритуал Гоэтии (стр. 142–144)</div>
+    <div class="vd-tc-grid">
+      <label>Ритуал <select name="ritualKey">
+        {{#each rituals}}
+        <option value="{{key}}">{{label}}</option>
+        {{/each}}
+      </select></label>
+      <label>Демон <select name="demonKey">
+        {{#each demons}}
+        <option value="{{key}}">{{name}}</option>
+        {{/each}}
+      </select></label>
+      <label class="vd-tc-span2">Истинное имя <input type="text" name="trueName" value="{{initialName}}"></label>
+    </div>
+    <div class="vd-tc-inline">
+      <label class="vd-tc-chk"><input type="checkbox" name="greater"><span>Великий демон</span></label>
+      <span class="vd-tc-grow"></span>
+      <label class="vd-tc-num">Помощники <input type="number" name="helpers" value="0" min="0" max="4"></label>
+      <label class="vd-tc-num">Мод. <input type="number" name="mod" value="0" step="1"></label>
+    </div>
+    <p class="vd-tc-hint" data-goetia-info><b>{{r0.level}} · {{r0.prep}}:</b> {{r0.components}}. <b>{{d0.name}}:</b> {{d0.wants}}</p>
+    <div class="vd-tc-row">
+      <button type="button" class="vd-tc-btn blood" data-run-ritual><i class="fa-solid fa-fire"></i> Провести ритуал</button>
+      <button type="button" class="vd-tc-btn ghost" data-quick-bind><i class="fa-solid fa-link"></i> Записать связь напрямую</button>
+    </div>
+  </div>
+
+  <div class="vd-tc-sec">
+    <div class="vd-tc-sec-title">Активные пакты и метки</div>
+    {{#if lucifuge}}
+    <p class="vd-tc-warn">Метка Люцифуга: <b>{{lucifuge.trueName}}</b> — демон всегда знает, где вы.</p>
+    {{/if}}
+    {{#each pacts}}
+    <div class="vd-tc-pact" data-pact-id="{{id}}">
+      <div><b>{{demonName}}</b>{{#if trueName}} <i>«{{trueName}}»</i>{{/if}} <span class="dim">· {{statusText}}</span>
+        <div class="dim">{{giftText}}</div></div>
+      <button type="button" class="vd-tc-mini" data-pact-release="{{id}}" data-tooltip="Разорвать связь">✕</button>
+    </div>
+    {{else}}
+    <p class="dim">Нет активных пактов с демонами.</p>
+    {{/each}}
+  </div>
+
+  <div class="vd-tc-sec">
+    <div class="vd-tc-sec-title">Некромантия · «Неупокоенные духи» (стр. 130–131)</div>
+    {{#if gate}}
+    <p class="vd-tc-banner"><b>Врата духов активны:</b> +2 к некромантии, но откат при 1–3 на d10.</p>
+    {{/if}}
+    <div class="vd-tc-inline">
+      <label class="vd-tc-num">Уровень <select name="necroLevel">
+        <option value="novice">Новичок</option>
+        <option value="journeyman">Подмастерье</option>
+        <option value="master">Мастер</option>
+      </select></label>
+      <button type="button" class="vd-tc-btn ghost" data-roll-unrest><i class="fa-solid fa-skull"></i> Бросить «Неупокоенных духов»</button>
+    </div>
+  </div>
+</div>

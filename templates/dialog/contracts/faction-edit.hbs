@@ -1,0 +1,12 @@
+<div class="vedmak-roll-dialog">
+  <div class="form-group"><label>Название фракции / державы</label><input type="text" name="name" value="{{name}}" required></div>
+  {{#if dipOn}}
+  <div class="form-group"><label>Положение фракции (−100 Заклятый враг … +100 Поборник)</label><input type="number" name="standing100" min="-100" max="100" value="{{standing100}}"></div>
+  {{else}}
+  <div class="form-group"><label>Отношение (−3 Вражда … +3 Союзники)</label><input type="number" name="standing" min="-3" max="3" value="{{standing}}"></div>
+  {{/if}}
+  <div class="form-group"><label>Цвет значка</label><input type="color" name="color" value="{{color}}"></div>
+  <div class="form-group"><label>Описание (видно игрокам)</label><textarea name="notes" rows="3">{{notes}}</textarea></div>
+  <div class="form-group"><label>Секреты ведущего</label><textarea name="gmNotes" rows="2">{{gmNotes}}</textarea></div>
+  <label class="vd-cb-chk"><input type="checkbox" name="visible"{{#if visible}} checked{{/if}}> Показывать игрокам</label>
+</div>
