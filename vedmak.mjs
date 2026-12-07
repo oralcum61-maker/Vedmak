@@ -185,11 +185,11 @@ Hooks.once("init", () => {
   registerSystemSettings({
     CombatHud,
     SceneNexus: sceneNexusLazyApi,
-    CombatTechniquesConfig: lazySettingsMenu(() => import("./module/apps/combat-techniques-config.mjs").then(m => m.CombatTechniquesConfig)),
-    HuntingConfig: lazySettingsMenu(() => import("./module/apps/hunting-config.mjs").then(m => m.HuntingConfig)),
-    CurrencyConfig: lazySettingsMenu(() => import("./module/apps/currency-config.mjs").then(m => m.CurrencyConfig)),
-    SchoolConfig: lazySettingsMenu(() => import("./module/apps/school-config.mjs").then(m => m.SchoolConfig)),
-    CleanupApp: lazySettingsMenu(() => import("./module/apps/cleanup.mjs").then(m => m.CleanupApp)),
+    CombatTechniquesConfig: lazySettingsMenu(() => import("./module/apps/combat-techniques-config.mjs").then(m => m.CombatTechniquesConfig), { restricted: true }),
+    HuntingConfig: lazySettingsMenu(() => import("./module/apps/hunting-config.mjs").then(m => m.HuntingConfig), { restricted: true }),
+    CurrencyConfig: lazySettingsMenu(() => import("./module/apps/currency-config.mjs").then(m => m.CurrencyConfig), { restricted: true }),
+    SchoolConfig: lazySettingsMenu(() => import("./module/apps/school-config.mjs").then(m => m.SchoolConfig), { restricted: true }),
+    CleanupApp: lazySettingsMenu(() => import("./module/apps/cleanup.mjs").then(m => m.CleanupApp), { restricted: true }),
     combatTechniques,
     settlementTemplates: settlementTemplatesLazyApi
   });

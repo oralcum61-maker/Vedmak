@@ -43,6 +43,7 @@ const ok = (c, t) => { out.push(`${c ? "✓" : "✗"} ${t}`); return !!c; };
 const gm = await openClient({ edge: CFG.edge, url: URL, user: CFG.gm, port: 9642 });
 const pl = await openClient({ edge: CFG.edge, url: URL, user: CFG.player, port: 9643 });
 const P = JSON.stringify(CFG.player);
+const CONST_PLAYER = 1; // CONST.USER_ROLES.PLAYER
 const unitByName = n => `game.actors.find(a => a.name === ${JSON.stringify(n)})`;
 const confirmYes = body => `(async () => { const D = foundry.applications.api.DialogV2; const c = D.confirm; D.confirm = async () => true;
   try { ${body} } finally { D.confirm = c; } return 1; })()`;
@@ -174,6 +175,38 @@ try {
     if (h.was) await game.scenes.get(h.was)?.view(); await game.scenes.get(h.scene)?.delete(); for (const id of [h.hero, h.foe]) await game.actors.get(id)?.delete();
     return { dk, dp }; })()`);
   ok(marks.dk === 1 && marks.dp === 1, `защита отмечена на скрытой карточке и на приглашении (${JSON.stringify(marks)})`);
+
+  // Настройки ведущего (хоумрулы и пр.) игроку не видны и не меняются ни окном, ни напрямую, ни через сокет ведущего
+  const gmBefore = await gm.ev(`({ ct: game.settings.get("vedmak", "combatTechniques"), notes: game.settings.get("vedmak", "gmNotes") })`);
+  const seen3 = await pl.ev(`(async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const canModify = game.user.can("SETTINGS_MODIFY");
+    const sheet = game.settings.sheet; await sheet.render({ force: true }); sheet.changeTab?.("system", "categories");
+    for (let i = 0; i < 40 && !sheet.element?.querySelector("section[data-category='system']"); i++) await wait(100);
+    await wait(400);
+    const root = sheet.element;
+    const names = [...root.querySelectorAll("[name]")].map(e => e.name).filter(n => n.includes("."));
+    const world = [...new Set(names)].filter(n => game.settings.settings.get(n)?.scope === "world");
+    const menus = [...root.querySelectorAll("button[data-key]")].map(b => b.dataset.key)
+      .filter(k => game.settings.menus.get(k)?.restricted);
+    const vedmakOwn = [...new Set(names)].filter(n => n.startsWith("vedmak.")).length;
+    await sheet.close();
+    let directErr = "";
+    try { await game.settings.set("vedmak", "combatTechniques", !game.settings.get("vedmak", "combatTechniques")); } catch (e) { directErr = e.message; }
+    const S = await import("/systems/vedmak/module/core/sockets.mjs");
+    let proxied = null; try { proxied = await S.asGM("setWorldSetting", { key: "gmNotes", value: "взлом игроком" }); } catch (e) { proxied = "ошибка: " + e.message; }
+    const Menu = game.settings.menus.get("vedmak.combatTechniquesMenu")?.type; if (Menu) await new Menu().render(true); await wait(800);
+    const opened = [...foundry.applications.instances.values()].some(a => a.id === "vedmak-ct-config" && a.rendered);
+    return { role: game.user.role, canModify, world, menus, vedmakOwn, directErr: directErr.slice(0, 120), proxied, opened };
+  })()`);
+  await sleep(1500);
+  const gmAfter = await gm.ev(`({ ct: game.settings.get("vedmak", "combatTechniques"), notes: game.settings.get("vedmak", "gmNotes") })`);
+  ok(seen3.role === CONST_PLAYER && !seen3.canModify, `игрок без права «Изменять настройки» (роль ${seen3.role})`);
+  ok(!seen3.world.length && !seen3.menus.length,
+    `в окне настроек у игрока нет настроек мира и меню ведущего (своих личных — ${seen3.vedmakOwn}${seen3.world.length ? "; видны: " + seen3.world.join(", ") : ""}${seen3.menus.length ? "; меню: " + seen3.menus.join(", ") : ""})`);
+  ok(gmAfter.ct === gmBefore.ct, `хоумрул напрямую не переключить (${seen3.directErr || "без ошибки"})`);
+  ok(gmAfter.notes === gmBefore.notes, `через сокет ведущего настройку не сменить (ответ: ${JSON.stringify(seen3.proxied)})`);
+  ok(!seen3.opened, "окно настройки хоумрула игроку не открывается");
 
   const errs = await pl.ev("window.__errs ?? []");
   ok(!errs.length, `у игрока без ошибок${errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""}`);

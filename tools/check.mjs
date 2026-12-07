@@ -168,7 +168,7 @@ async function checkCode() {
 
   // Настройки: всё, что читается, зарегистрировано
   const all = files.map(read).join("\n");
-  const settingRe = verb => new RegExp(`settings\\.${verb}\\(\\s*(?:SYSTEM_ID|["']vedmak["'])\\s*,\\s*["'](\\w+)`, "g");
+  const settingRe = verb => new RegExp(`settings\\.${verb}\\(\\s*(?:SYSTEM_ID|SYS|["']vedmak["'])\\s*,\\s*["'](\\w+)`, "g");
   const registered = new Set([...all.matchAll(settingRe("register"))].map(m => m[1]));
   for (const m of all.matchAll(settingRe("(?:get|set)"))) {
     if (!registered.has(m[1])) err(S, `настройка «${m[1]}» читается, но не зарегистрирована`);

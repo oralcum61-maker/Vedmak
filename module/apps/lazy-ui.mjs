@@ -129,10 +129,16 @@ export function lazyOpenHandle(loader, { queuedMethods = [] } = {}) {
 /**
  * Создать лёгкий класс-заглушку для `game.settings.registerMenu`: настоящий класс окна загружается
  * динамическим `import()` только когда ведущий нажимает кнопку меню в настройках.
+ * `restricted` — окно меняет настройки мира (хоумрулы, валюты, школы, чистка): без права «Изменять настройки»
+ * оно не открывается и через `game.vedmak` из консоли — Foundry скрывает такие меню, но класс доступен всем.
  */
-export function lazySettingsMenu(loader) {
+export function lazySettingsMenu(loader, { restricted = false } = {}) {
   return class LazySettingsMenu extends ApplicationV2 {
     async render(...args) {
+      if (restricted && !game.user?.can?.("SETTINGS_MODIFY")) {
+        ui.notifications.warn("Эти настройки меняет только ведущий.");
+        return this;
+      }
       const [, AppClass] = await Promise.all([ensureRareCss(), loader()]);
       const existing = AppClass.DEFAULT_OPTIONS?.id
         ? foundry.applications.instances.get(AppClass.DEFAULT_OPTIONS.id)
@@ -538,7 +544,7 @@ export function registerPackEditsLazy() {
     label: "Правки компендиумов",
     hint: "Правки, новые и удалённые записи в компендиумах системы сохраняются в мире и возвращаются после обновления системы. Здесь — список, «забыть» и перенос правок из копии компендиума.",
     icon: "fa-solid fa-box-archive",
-    type: lazySettingsMenu(() => loadPackEdits().then(m => m.PackEditsApp)),
+    type: lazySettingsMenu(() => loadPackEdits().then(m => m.PackEditsApp), { restricted: true }),
     restricted: true
   });
 
