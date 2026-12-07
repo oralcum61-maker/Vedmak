@@ -29,7 +29,7 @@ import {
   hasSlowReload, isWeaponUnloaded, usesArm, spendAmmo, withAmmo,
   weaponReachMeters, weaponReachLabel, targetDistance, targetMeleeReach, offhandPenalty
 } from "./common.mjs";
-import { weaponRunewords, actorRuneword } from "../../crafting/enhancements.mjs";
+import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
 import { attackDialog } from "./dialog.mjs";
 
 /** Режимы чата, в которых карточку атаки видит не каждый. */
@@ -137,8 +137,8 @@ export async function rollAttack(actor, src, targets, cfg) {
   if (!src.isRanged && (weapon.effects ?? []).some(e => e.key === "bladeCatcher") && cfg.attackType === "disarm") {
     parts.push({ label: `${weapon.name}: Ловящий лезвия`, value: 2 });
   }
-  // Базовый парный бой корника: неосновная рука (−3, с учётом перков/приёмов, снижающих штраф)
-  if (cfg.offhand) {
+  // Базовый парный бой корника: неосновная рука (−3, с учётом перков/приёмов); не суммируем с «Парным оружием» (dual уже даёт −3)
+  if (cfg.offhand && cfg.attackType !== "dual") {
     const oh = offhandPenalty(actor);
     if (oh.value) {
       parts.push({ label: oh.reason ? `Неосновная рука (${oh.reason})` : "Неосновная рука", value: oh.value });
@@ -425,8 +425,13 @@ export async function rollAttack(actor, src, targets, cfg) {
       const base = cfg.perk === "manticore" ? [typeCfg.hit, "Отброшен на 4 м и сбит с ног."].filter(Boolean).join(" ") : (typeCfg.hit ?? "");
       return hasEntangling && !/опутыва/i.test(base) ? [base, entangleNote].filter(Boolean).join(" ") : base;
     })(),
-    hitStatus: (cfg.perk === "manticore" ? "prone" : (useMordhau ? "staggered" : typeCfg.status ?? "")) || (hasEntangling ? "immobilized" : ""),
-    hitStatus2: typeCfg.status2 ?? "",
+    ...(() => {
+      const primary = cfg.perk === "manticore" ? "prone" : (useMordhau ? "staggered" : (typeCfg.status ?? ""));
+      const hitStatus = primary || (hasEntangling ? "immobilized" : "");
+      const rawSecond = typeCfg.status2 ?? "";
+      const hitStatus2 = rawSecond || (hasEntangling && hitStatus !== "immobilized" ? "immobilized" : "");
+      return { hitStatus, hitStatus2 };
+    })(),
     hitRemoveStatuses: [...(typeCfg.removeStatuses ?? [])],
     stunSaveMod: typeCfg.stunSave ?? null,
     ctKickAttack: isKickAtk,

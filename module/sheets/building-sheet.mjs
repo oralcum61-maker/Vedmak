@@ -1,6 +1,7 @@
 // Лёгкая оболочка листа постройки (PLAN 4.198): тяжёлая реализация подгружается лениво из building-sheet-impl.mjs.
 
 import { ensureRareCss } from "../apps/lazy-ui.mjs";
+import { preloadSettlementConfig } from "../apps/lazy-realm.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -9,7 +10,7 @@ let implCls = null;
 let implPromise = null;
 function loadImpl() {
   if (implCls) return Promise.resolve(implCls);
-  return (implPromise ??= import("./building-sheet-impl.mjs").then(m => {
+  return (implPromise ??= Promise.all([import("./building-sheet-impl.mjs"), preloadSettlementConfig()]).then(([m]) => {
     implCls = m.BuildingSheetImpl;
     for (const [k, desc] of Object.entries(Object.getOwnPropertyDescriptors(implCls.prototype))) {
       if (k !== "constructor" && !(k in BuildingSheet.prototype)) {

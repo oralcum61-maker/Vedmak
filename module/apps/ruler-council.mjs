@@ -5,6 +5,7 @@ import { esc } from "../util.mjs";
 import { setWorldSetting } from "../core/sockets.mjs";
 import { townAlerts } from "../settlement/alerts.mjs";
 import { ensureRareCss } from "./lazy-ui.mjs";
+import { preloadSettlementConfig } from "./lazy-realm.mjs";
 
 export { townAlerts };
 
@@ -37,7 +38,7 @@ let implCls = null;
 let implPromise = null;
 function loadImpl() {
   if (implCls) return Promise.resolve(implCls);
-  return (implPromise ??= import("./ruler-council-impl.mjs").then(m => {
+  return (implPromise ??= Promise.all([import("./ruler-council-impl.mjs"), preloadSettlementConfig()]).then(([m]) => {
     implCls = m.RulerCouncilImpl;
     for (const [k, desc] of Object.entries(Object.getOwnPropertyDescriptors(implCls.prototype))) {
       if (k !== "constructor" && !(k in RulerCouncil.prototype)) {

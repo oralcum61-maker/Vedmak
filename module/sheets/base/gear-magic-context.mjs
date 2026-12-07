@@ -3,12 +3,11 @@
 import { SKILLS } from "../../config/skills.mjs";
 import { ctOpt, WITCHER_ARMOR_SETS } from "../../config/combat-techniques.mjs";
 import { prostheticStats } from "../../combat/prosthetics.mjs";
-import { levelLabel, ELEMENT_GLYPHS, SIGN_FORMS, MAGIC_LEARNING } from "../../config/magic.mjs";
+import { levelLabel, ELEMENT_GLYPHS, SIGN_FORMS, MAGIC_LEARNING, DIMERITIUM_TOUCH } from "../../config/magic.mjs";
 import { spellAutomation } from "../../config/spell-auto.mjs";
 import { vigorUsed, maintainedSpells, costNote, activeHexesOf } from "../../magic/cast.mjs";
 import { isLightSource, lightRemainingLabel } from "../../character/light.mjs";
-import { dimeritiumRow } from "../../magic/dimeritium.mjs";
-import { chaosSummary } from "../../config/tome-of-chaos.mjs";
+import { chaosSummary } from "../../config/tome-of-chaos-core.mjs";
 import { currencies, toCrowns, coinWeightKg, coinWeightEnabled, formatRate } from "../../config/money.mjs";
 import { compareRu, plainText } from "../../util.mjs";
 import { ccEnabled, isContrabandItem } from "../../config/campaign-chronicles.mjs";
@@ -285,7 +284,13 @@ export function magicContext(actor, spells) {
       maintained,
       // Двимерит: касание и его последствия (стр. 167); ячейка — у тех, кто владеет магией
       showDimeritium: !!sorted.length || (d.vigor ?? 0) > 0 || !!d.dimeritium,
-      dimeritium: dimeritiumRow(actor)?.text ?? "",
+      dimeritium: (() => {
+        const eff = actor?.effects?.find(e => e.flags?.vedmak?.dimeritium);
+        if (!eff) return "";
+        const dm = eff.flags.vedmak.dimeritium;
+        if (dm.resisted) return "Устойчивость к двимериту: кружится голова, дискомфорт, но половина Энергии и сотворение сохраняются.";
+        return DIMERITIUM_TOUCH[dm.row]?.text ?? "";
+      })(),
       chaos: chaosSummary(actor),
       learning: Object.entries(MAGIC_LEARNING).map(([level, l]) => ({
         label: levelLabel("spell", level), pips: [1, 2, 3, 4].map(n => ({ on: n <= LEVEL_ORDER[level] + 1 })), ...l,

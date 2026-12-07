@@ -201,7 +201,7 @@
             {{#if effects.length}}
             <div class="vm-cb-eflist">
               {{#each effects as |ef|}}
-              <div class="vm-cb-ef{{#if ef.disabled}} off{{/if}}" data-effect-id="{{ef.id}}" data-effect-uuid="{{ef.uuid}}">
+              <div class="vm-cb-ef{{#if ef.disabled}} off{{/if}}" data-effect-id="{{ef.id}}" data-effect-uuid="{{ef.uuid}}" data-parent-id="{{ef.parentId}}">
                 <img src="{{ef.img}}" alt="" decoding="async">
                 <a class="vm-cb-ef-name" data-action="effectEdit">{{ef.name}}</a>
                 {{#if ef.duration}}<span class="vm-cb-pill">{{ef.duration}}</span>{{/if}}

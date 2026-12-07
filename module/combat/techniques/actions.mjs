@@ -14,12 +14,39 @@ const loadMishap = () => (mishapPromise ??= import("./mishap.mjs"));
 export function registerCombatTechniqueHandlers() {
   registerLazyGMHandler("applyMishapCrit", loadMishap);
 
-  registerChatAction("ctReaction", async (_message, button, event) => {
+  registerChatAction("ctReaction", async (message, button, event) => {
     const actor = resolveActor(button.dataset.actor) ?? resolveActor(button.dataset.fallback);
     if (!actor) return refuse("Персонаж не найден.");
     const item = actor.items.get(button.dataset.itemId) ?? findTechnique(actor, button.dataset.key);
     if (!item) return refuse("Боевой приём не найден у персонажа.");
-    await useTechniqueReaction(actor, item, { skipDialog: !!event?.shiftKey, note: button.dataset.note ?? "" });
+    const def = message?.flags?.vedmak?.defense;
+    let targets = null;
+    const tTokUuid = button.dataset.targetToken || "";
+    const tActUuid = button.dataset.targetActor || "";
+    if (tTokUuid || tActUuid) {
+      const tActor = resolveActor(tTokUuid) ?? resolveActor(tActUuid);
+      if (tActor) {
+        targets = [{
+          tokenUuid: tTokUuid || tActor.token?.uuid || null,
+          actorUuid: tActUuid || tActor.uuid,
+          name: tActor.name,
+          img: tActor.img
+        }];
+      }
+    } else if (def) {
+      const defActor = resolveActor(def.defender?.tokenUuid) ?? resolveActor(def.defender?.actorUuid);
+      const opp = actor === defActor ? def.attack?.attacker : def.defender;
+      if (opp?.actorUuid || opp?.tokenUuid) targets = [opp];
+    }
+    const weaponId = button.dataset.weaponId || "";
+    const excludeWeaponId = button.dataset.excludeWeaponId || "";
+    await useTechniqueReaction(actor, item, {
+      skipDialog: !!event?.shiftKey,
+      note: button.dataset.note ?? "",
+      targets,
+      weaponId,
+      excludeWeaponId
+    });
   });
 
   registerChatAction("ctMishap", async (_message, button, event) => {

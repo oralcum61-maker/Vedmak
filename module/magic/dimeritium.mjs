@@ -12,7 +12,7 @@ import { proxyMessageMode } from "../combat/common.mjs";
 import { resolveActor } from "../core/sockets.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
 import { abilityLevel } from "../crafting/craft.mjs";
-import { hasGiftKey } from "../config/tome-of-chaos.mjs";
+import { hasGiftKey } from "../config/tome-of-chaos-core.mjs";
 
 /** «Устойчивость к двимериту» (Маг, Маг воды и огня, Некромант): Воля + способность против СЛ 16. */
 const RESIST = { name: "Устойчивость к двимериту", dc: 16,

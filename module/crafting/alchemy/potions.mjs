@@ -485,7 +485,7 @@ registerChatAction("toxicitySave", async message => {
   if (!toxicPoisonEffect(actor)) return ui.notifications.info(`${actor.name}: отравления от токсичности сейчас нет.`);
   const check = await enduranceCheck(actor, CRAFTING.toxicitySaveDc, "Токсичность");
   if (!check?.success) return;
-  const last = alchemyEffects(actor).at(-1);
+  const last = alchemyEffects(actor).filter(e => (Number(e.flags?.vedmak?.alchemy?.toxicity) || 0) > 0).at(-1);
   if (last) await deleteEffectsSafe(actor, [last.id], { vedmakToxicityChecked: true, vedmakPhoenixSafe: true });
   // Пересчитываем оставшуюся токсичность: снимаем отравление ТОЛЬКО если она <= max
   const tAfter = toxicityNow(actor);

@@ -445,6 +445,29 @@
 .vedmak-card .total-row .vs { color: var(--vd-text-dim); font-size: .8rem; }
 .vedmak-card.vd-has-title .card-buttons { padding: 0; margin-top: .35rem; }
 
+/* Чат-кнопки Пульса Календаря, Хроник, Привала и Экрана ведущего (всегда в core CSS) */
+.vd-chat-acts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.vd-chat-btn {
+  padding: 4px 9px; border-radius: 2px; font-size: 11px; font-weight: 600; letter-spacing: .04em;
+  color: var(--vd-silver, #f1ece0);
+  background: #25262b linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28));
+  border: 1px solid var(--vd-edge, #060708); box-shadow: var(--vd-lift-sm);
+  cursor: var(--cursor-pointer, pointer);
+}
+.vd-chat-btn:hover:not(:disabled) { border-color: rgba(201, 163, 82, .45); filter: brightness(1.12); }
+.vd-chat-btn:disabled { opacity: .6; cursor: default; }
+.vd-pulse-item { padding: 6px 0; border-top: 1px solid rgba(255, 245, 225, .08); }
+.vd-pulse-item:first-child { border-top: 0; padding-top: 0; }
+.chat-message .vedmak-card .vd-prompt-who { margin: 0 0 6px; font-size: 12px; color: #cfc8b8; }
+.chat-message .vedmak-card .vd-prompt-roll { width: 100%; justify-content: center; gap: 6px; }
+.chat-message .vedmak-card .vd-rw-chat { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.chat-message .vedmak-card .vd-rw-chat li {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 7px; border-radius: 2px;
+  background: rgba(0, 0, 0, .22); font-size: 12px; color: #d6d0c2;
+}
+.chat-message .vedmak-card .vd-rw-chat b { font: 400 14px/1.1 var(--vd-font-head); color: #f1ece0; }
+.chat-message .vedmak-card .vd-rw-chat span { color: #e6c48a; font-weight: 600; }
+
 /* -------------------------------- Бой -------------------------------- */
 
 .vedmak .hint-inline { margin-left: auto; font-family: var(--vd-font-body); font-size: .72rem; color: var(--vd-text-dim); font-weight: normal; }

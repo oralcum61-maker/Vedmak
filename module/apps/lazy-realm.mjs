@@ -1,9 +1,9 @@
 // Ленивые точки входа и тонкие диспетчеры сокетов/хуков для Королевства (поселения, постройки, отряды, события, карта),
 // Конструктора столкновений, Расследований и Моста карты Континента (vedmak-map).
 
-import { registerGMHandler, registerBroadcast } from "../core/sockets.mjs";
-import { registerChatAction } from "../core/chat-actions.mjs";
-import { compareRu, refuse } from "../util.mjs";
+import { registerGMHandler, registerLazyGMHandler, registerBroadcast } from "../core/sockets.mjs";
+import { registerLazyChatAction } from "../core/chat-actions.mjs";
+import { compareRu } from "../util.mjs";
 import { playSound } from "../fx/sounds.mjs";
 import { priceOf, resourceIcon, orderCost, WEALTH } from "../config/settlement-core.mjs";
 import { unitTree, kindBranch } from "../config/unit-upgrades.mjs";
@@ -21,15 +21,26 @@ const SYS = "vedmak";
 /*  Поселения: справочник построек, движок, события, шаблоны, карта и звуки   */
 /* -------------------------------------------------------------------------- */
 
+let resourcesModPromise = null;
+export function preloadResourcesConfig() {
+  return (resourcesModPromise ??= import("../config/resources.mjs"));
+}
+
 let settlementCfgMod = null;
 let settlementCfgPromise = null;
 export function preloadSettlementConfig() {
   if (settlementCfgMod) return Promise.resolve(settlementCfgMod);
-  return (settlementCfgPromise ??= import("../config/settlement.mjs").then(m => (settlementCfgMod = m)));
+  return (settlementCfgPromise ??= Promise.all([
+    import("../config/settlement.mjs"),
+    preloadResourcesConfig()
+  ]).then(([m]) => (settlementCfgMod = m)));
 }
 
 let settlementModPromise = null;
-const loadSettlement = () => (settlementModPromise ??= import("../settlement/settlement.mjs"));
+const loadSettlement = () => (settlementModPromise ??= Promise.all([
+  import("../settlement/settlement.mjs"),
+  preloadResourcesConfig()
+]).then(([m]) => m));
 
 let settlementEventsPromise = null;
 const loadSettlementEvents = () => (settlementEventsPromise ??= import("../settlement/events.mjs"));
@@ -183,11 +194,16 @@ export function registerSettlementLazy() {
     if (doc.type === "building" && foundry.utils.hasProperty(changes, "system.settlement")) was.set(doc.id, doc.system.settlement);
   });
   Hooks.on("createActor", (doc, options, userId) => {
-    if (doc.type === "settlement" || doc.type === "building") preloadSettlementConfig();
+    if (doc.type === "settlement" || doc.type === "building") {
+      preloadSettlementConfig().catch(err => console.error("vedmak | settlement config", err));
+    }
     touched(doc);
     if (doc.type === "settlement" && userId === game.user.id && options.vedmakStarter !== false && game.user.isGM) {
       loadBuildings().then(m => m.starterBuildings(doc)).catch(err => console.error("vedmak | стартовые постройки", err));
     }
+  });
+  Hooks.on("createItem", item => {
+    if (item.type === "resource") preloadResourcesConfig().catch(err => console.error("vedmak | resources", err));
   });
   Hooks.on("updateActor", (doc, changes) => {
     touched(doc);
@@ -493,16 +509,12 @@ let bridgeMod = null;
 let bridgeModPromise = null;
 const loadBridge = () => (bridgeModPromise ??= import("../map/continent-bridge.mjs").then(m => {
   bridgeMod = m;
-  Object.assign(continentLazyApi, m);
+  m.registerContinentBridge();
+  Object.assign(continentLazyApi, m, {
+    registerContinentBridge: () => Promise.resolve(m.registerContinentBridge())
+  });
   return m;
 }));
-
-function userOwnsAnyPC(user) {
-  if (!user?.active) return false;
-  if (user.isGM) return true;
-  if (user.character?.type === "character" && user.character.testUserPermission?.(user, "OWNER")) return true;
-  return game.actors.some(a => a.type === "character" && a.testUserPermission?.(user, "OWNER"));
-}
 
 export const continentLazyApi = {
   ...CONTINENT_GEO,
@@ -517,26 +529,14 @@ export const continentLazyApi = {
 };
 
 export function registerContinentBridgeLazy() {
-  registerGMHandler("syncMapRegion", async (data, userId) => (await loadBridge()).handleSyncMapRegion(data, userId), {
-    auth: (_data, user) => userOwnsAnyPC(user)
-  });
-  registerGMHandler("finishContractHaggle", async (data, userId) => (await loadBridge()).handleFinishContractHaggle(data, userId), {
-    auth: (_data, user) => userOwnsAnyPC(user),
-    lockKey: data => (data?.messageId ? String(data.messageId) : null)
-  });
-  registerChatAction("mapEncounterBuilder", async (message, button) => {
-    if (!game.user.isGM) return refuse("Конструктор столкновений — только для ведущего.");
-    const biome = button?.dataset?.biome
-      || message?.flags?.["vedmak-map"]?.biome
-      || message?.flags?.vedmak?.biome
-      || "";
-    return (game.vedmak?.encounters ?? game.vedmak?.encounter)?.open?.({ biome });
-  });
-  registerChatAction("haggleContract", async message => (await loadBridge()).handleHaggleContract(message));
+  registerLazyGMHandler("syncMapRegion", loadBridge);
+  registerLazyGMHandler("finishContractHaggle", loadBridge);
+  registerLazyChatAction("mapEncounterBuilder", loadBridge);
+  registerLazyChatAction("haggleContract", loadBridge);
 
   Hooks.once("ready", () => {
     if (game.modules.get("vedmak-map")?.active) {
-      loadBridge().then(m => m.registerContinentBridge());
+      loadBridge();
     }
   });
 }

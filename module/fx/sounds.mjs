@@ -4,7 +4,9 @@
 // Громкость — «Интерфейс» Foundry × клиентская настройка «Громкость звуков»; каждый клиент играет у себя.
 
 import { setting } from "../util.mjs";
-import { idle } from "../apps/warmup.mjs";
+
+const idle = () => new Promise(resolve =>
+  (window.requestIdleCallback ?? (fn => setTimeout(fn, 50)))(() => resolve(), { timeout: 2000 }));
 
 const PATH = "systems/vedmak/assets/sounds/";
 

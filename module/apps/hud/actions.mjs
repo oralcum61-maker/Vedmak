@@ -9,7 +9,6 @@ import { reloadWeapon } from "../../combat/attack.mjs";
 import { actorToken, combatantFor, armWoundParts } from "../../combat/common.mjs";
 import { weaponMount } from "../../combat/prosthetics.mjs";
 import { statusRollMods } from "../../combat/statuses.mjs";
-import { controlCheck } from "../../combat/mounted.mjs";
 import { escapeGrapple } from "../../combat/saves.mjs";
 import { removeZones } from "../../combat/zones.mjs";
 import { openReactionDialog, useTechniqueReaction, catSetActive, hasWeaponAndShield } from "../../combat/combat-techniques.mjs";
@@ -226,7 +225,11 @@ export async function onManualDamage() {
   await manualDamage(actors);
 }
 
-export async function onControlCheck() { if (this.actor) await controlCheck(this.actor); }
+export async function onControlCheck() {
+  if (!this.actor) return;
+  const { controlCheck } = await import("../../combat/mounted.mjs");
+  await controlCheck(this.actor);
+}
 
 /** Таран: выбрать скакуна или транспорт, затем обычное окно атаки (как на листе). */
 export async function onRam() {

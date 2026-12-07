@@ -8,6 +8,7 @@ import { broadcast, registerBroadcast, resolveActor, userOwnsAny } from "../core
 
 const KINDS = {};
 const viewers = new Map();
+const viewerLoading = new Map();
 const hosts = new Map();
 const dismissed = new Set();
 /** Последний разосланный снимок окна каждого вида и прошлый состав зрителей. */
@@ -183,7 +184,15 @@ function canRemoteClick({ kind, app, el, click, sender, userId }) {
       const solo = resolveActor(app.players?.[0]?.uuid);
       return !!solo && userOwnsAny(userId, solo);
     }
-    if (action === "turn" || action === "pokerShow") {
+    if (action === "pokerShow") {
+      if (app.game !== "poker") return false;
+      const players = Array.isArray(app.players) ? app.players : [];
+      const active = players.filter(p => !p.out);
+      const allActed = active.length >= 2 && active.every(p => p.acted);
+      if (!allActed) return false;
+      return players.some(p => userOwnsAny(userId, resolveActor(p.uuid)));
+    }
+    if (action === "turn") {
       return Array.isArray(app.players) && app.players.some(p => userOwnsAny(userId, resolveActor(p.uuid)));
     }
     return false;
@@ -236,40 +245,63 @@ export function wireViewer(app) {
     if (!t || !body.contains(t) || LOCAL_VIEWER_ACTIONS.has(t.dataset.action)) return;
     ev.preventDefault();
     ev.stopImmediatePropagation();
-    if (!app.canAct) return;
+    if (!app.canAct || t.disabled || t.getAttribute("aria-disabled") === "true") return;
     broadcast("sharedViewAction", { kind: app.viewKind, session: app.session, click: locate(t, el) });
   }, true);
   body.addEventListener("change", ev => {
     const t = ev.target;
     if (!t.matches?.("input, select, textarea")) return;
     ev.stopImmediatePropagation();
-    if (!app.canAct) return;
+    if (!app.canAct || t.disabled) return;
     broadcast("sharedViewAction", { kind: app.viewKind, session: app.session, change: { ...locate(t, el),
       value: t.type === "checkbox" ? t.checked : t.value } });
   }, true);
 }
 
+async function getOrCreateViewer(kind) {
+  const existing = viewers.get(kind);
+  if (existing) return existing;
+  if (viewerLoading.has(kind)) return viewerLoading.get(kind);
+  const entry = KINDS[kind];
+  if (!entry) return null;
+  const loading = (async () => {
+    const AppClass = typeof entry === "function" && !entry.prototype ? await entry() : entry;
+    if (!AppClass) return null;
+    let app = viewers.get(kind);
+    if (!app) {
+      app = new AppClass({ viewer: true, id: `vedmak-${kind}-view` });
+      viewers.set(kind, app);
+    }
+    return app;
+  })().finally(() => viewerLoading.delete(kind));
+  viewerLoading.set(kind, loading);
+  return loading;
+}
+
 export function registerSharedViews() {
   const sanitize = s => (foundry.utils.cleanHTML ?? foundry.utils.escapeHTML)(String(s ?? ""));
+  const sanitizeLogValue = (val, depth = 0) => {
+    if (typeof val === "string") return sanitize(val);
+    if (depth >= 6 || !val || typeof val !== "object") return val;
+    if (Array.isArray(val)) return val.map(v => sanitizeLogValue(v, depth + 1));
+    const out = {};
+    for (const [k, v] of Object.entries(val)) out[k] = sanitizeLogValue(v, depth + 1);
+    return out;
+  };
   registerBroadcast("sharedView", async ({ kind, session, title, audience, participants, context }, userId) => {
     const sender = game.users.get(userId);
     if (!sender || !Array.isArray(audience) || !audience.includes(game.user.id) || dismissed.has(session)) return;
     if ((kind === "battle" || kind === "siege") && !sender.isGM) return;
     // Не-ГМ не может открывать sharedView у ведущего (защита от поддельного хоста таверны и GM-прокси)
     if (game.user.isGM && !sender.isGM) return;
-    const entry = KINDS[kind];
-    if (!entry) return;
-    const AppClass = typeof entry === "function" && !entry.prototype ? await entry() : entry;
-    if (!AppClass) return;
-    let app = viewers.get(kind);
-    if (!app) {
-      app = new AppClass({ viewer: true, id: `vedmak-${kind}-view` });
-      viewers.set(kind, app);
-    }
+    const app = await getOrCreateViewer(kind);
+    if (!app || dismissed.has(session)) return;
     const safeCtx = context && typeof context === "object" ? { ...context } : {};
-    if (Array.isArray(safeCtx.log)) safeCtx.log = safeCtx.log.map(sanitize);
+    if (Array.isArray(safeCtx.log)) safeCtx.log = safeCtx.log.map(item => sanitizeLogValue(item));
+    const isParticipant = Array.isArray(participants) && participants.includes(game.user.id);
+    const canAct = kind === "battle" ? (game.user.isGM && isParticipant) : isParticipant;
     Object.assign(app, { viewKind: kind, session, snapshot: safeCtx, hostId: userId, viewHost: sender.name,
-      viewTitle: String(title ?? ""), canAct: Array.isArray(participants) && participants.includes(game.user.id) });
+      viewTitle: String(title ?? ""), canAct });
     await app.render({ force: true });
   });
   registerBroadcast("sharedViewClose", ({ kind, session, targets }, userId) => {
@@ -288,7 +320,10 @@ export function registerSharedViews() {
     if (!root) return;
     if (click) {
       const el = find(root, click);
-      if (el && canRemoteClick({ kind, app, el, click, sender, userId })) el.click();
+      if (el && canRemoteClick({ kind, app, el, click, sender, userId })) {
+        el.dataset.vdRemote = "1";
+        try { el.click(); } finally { delete el.dataset.vdRemote; }
+      }
     }
     if (change) {
       const input = find(root, change);

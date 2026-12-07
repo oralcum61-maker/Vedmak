@@ -139,7 +139,8 @@ try {
 
   // Включаем Combat Techniques → вес меча меняется, броня школы Волка разбивается
   await game.settings.set("vedmak", "combatTechniques", true);
-  await wait(450);
+  await game.vedmak.combatTechniques.whenSynced();
+  await wait(150);
   ok(sword.system.weight === 1.2, `При combatTechniques=ON вес «Рыцарского меча» = ${sword.system.weight} кг (ожидалось 1.2)`);
   const splitPiecesOn = hunter.items.filter(i => i.flags?.vedmak?.ctSplitGroup || i.flags?.vedmak?.ctSplitOrigin);
   if (wolfArmorDoc) {
@@ -159,7 +160,8 @@ try {
 
   // Выключаем Combat Techniques → вес меча СРАЗУ возвращается к RAW без F5!
   await game.settings.set("vedmak", "combatTechniques", false);
-  await wait(450);
+  await game.vedmak.combatTechniques.whenSynced();
+  await wait(150);
   ok(sword.system.weight === rawSwordWeight, `При combatTechniques=OFF вес «Рыцарского меча» сразу откатился к ${sword.system.weight} кг (без F5)`);
 
   // Непривязанный токен чудовища + critTailsWings ON ↔ OFF + ItemSheet gating
@@ -394,11 +396,22 @@ try {
   ok(ph3.card.content.includes('data-vedmak="huntClaimLoot"'), "В карточке чата есть кнопка data-vedmak=\"huntClaimLoot\"");
 
   // Нажимаем реальную кнопку чата (как игрок/ведущий в UI)!
-  await wait(200);
-  const claimBtn = ui.chat.element?.querySelector(`[data-message-id="${ph3.card.id}"] [data-vedmak="huntClaimLoot"]`);
+  const until = async (fn, ms = 3000, step = 100) => {
+    const end = Date.now() + ms;
+    let val = fn();
+    while (!val && Date.now() < end) {
+      await wait(step);
+      val = fn();
+    }
+    return val;
+  };
+  const claimBtn = await until(
+    () => ui.chat.element?.querySelector(`[data-message-id="${ph3.card.id}"] [data-vedmak="huntClaimLoot"]`),
+    3000
+  );
   ok(!!claimBtn, "Кнопка «Добавить добычу в инвентарь» найдена в ChatLog");
   claimBtn?.click();
-  await wait(450);
+  await until(() => ph3.card.flags?.vedmak?.hunting?.claimed === true && hunter.items.find(i => i.name === "Сырое мясо"), 3000);
 
   const gotMeat = hunter.items.find(i => i.name === "Сырое мясо");
   const gotHide = hunter.items.find(i => i.name === "Шкура");
@@ -435,7 +448,8 @@ try {
   await game.settings.set("vedmak", "critTailsWings", origSettings.critTailsWings);
   await game.settings.set("vedmak", "combatTechniquesOpts", origSettings.combatTechniquesOpts);
   await game.settings.set("vedmak", "combatTechniques", origSettings.combatTechniques);
-  await wait(300);
+  await game.vedmak.combatTechniques.whenSynced();
+  await wait(250);
   if (unlinkedTok) await unlinkedTok.delete().catch(() => {});
   if (hunter) await hunter.delete().catch(() => {});
   if (monster) await monster.delete().catch(() => {});

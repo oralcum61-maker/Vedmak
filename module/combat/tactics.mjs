@@ -6,6 +6,7 @@ import { RESIST_KEYS } from "../config/combat.mjs";
 import { STATUS_EFFECTS } from "./statuses.mjs";
 import { applyStatus } from "./damage.mjs";
 import { actorToken, resolveActor, postCard, asGM, registerGMHandler } from "./common.mjs";
+import { findRecentMessage } from "../core/sockets.mjs";
 import { registerChatAction } from "./chat-actions.mjs";
 import { currencyForName } from "../character/money.mjs";
 import { giveItems } from "../crafting/craft.mjs";
@@ -313,7 +314,9 @@ export function registerTacticsHandlers() {
     if (!["common", "witcher"].includes(kind)) return;
     const user = game.users.get(userId);
     if (!user?.isGM) {
-      const promptMsg = promptMessageId ? game.messages.get(promptMessageId) : null;
+      const promptMsg = promptMessageId
+        ? (game.messages.get(promptMessageId) ?? await findRecentMessage(m => m.id === promptMessageId, { tries: 4, delayMs: 80 }))
+        : null;
       const loreFlag = promptMsg?.flags?.vedmak?.monsterLore;
       if (!promptMsg?.author?.isGM || !loreFlag || loreFlag.monsterUuid !== monsterUuid) {
         return console.warn(`vedmak | отклонён запрос unlockMonsterLore от ${user?.name ?? userId}`);
@@ -324,10 +327,11 @@ export function registerTacticsHandlers() {
       }
       if (!(kind === "common" && hasStorybook(learner))) {
         const dc = Number(kind === "common" ? loreFlag.commonDC : loreFlag.witcherDC) || 14;
-        const passed = game.messages.contents.slice(-25).some(m =>
+        const passed = !!(await findRecentMessage(m =>
           m.author?.id === userId && m.timestamp >= promptMsg.timestamp
-          && m.flags?.vedmak?.check?.success === true && Number(m.flags.vedmak.check.total) > dc
-        );
+          && m.flags?.vedmak?.check?.success === true && Number(m.flags.vedmak.check.total) > dc,
+          { tries: 6, delayMs: 120 }
+        ));
         if (!passed) {
           return console.warn(`vedmak | отклонён запрос unlockMonsterLore (нет успешной проверки) от ${user?.name ?? userId}`);
         }

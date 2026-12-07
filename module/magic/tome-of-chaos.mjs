@@ -19,7 +19,7 @@ import { combatantFor, actorToken } from "../combat/common.mjs";
 import { resolveActor } from "../core/sockets.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
 import { buildSkillParts } from "../core/skill-parts.mjs";
-import { postCard, normName, esc, renderTemplate } from "../util.mjs";
+import { postCard, normName, esc, renderTemplate, inCombat, roundsAsTime } from "../util.mjs";
 import { deductActorHp } from "./timed.mjs";
 import { vigorUsed, addVigorUsed, spendRitualIngredients } from "./cast/common.mjs";
 
@@ -281,7 +281,7 @@ async function applyMagicalGiftMechanics(actor, gift) {
       description: gift.effect,
       duration: { value: 60, units: "minutes", expiry: null },
       system: { changes: [{ key: "system.fx.sp", type: "add", value: spBonus, phase: "initial" }] },
-      flags: { [SYS]: { magicalGiftEffect: { key, spBonus } } }
+      flags: { [SYS]: { magicalGiftEffect: { key, spBonus }, timed: { key: isShield ? "shield" : `gift:${key}`, rounds: 0 } } }
     });
     if (isShield && "shield" in (actor.system ?? {})) {
       const nextShield = Math.max(Number(actor.system.shield?.value ?? 0), 10);
@@ -301,7 +301,7 @@ async function applyMagicalGiftMechanics(actor, gift) {
       description: gift.effect,
       duration: { value: 60, units: "minutes", expiry: null },
       system: { changes: [{ key: "system.fx.accuracy", type: "add", value: 1, phase: "initial" }] },
-      flags: { [SYS]: { magicalGiftEffect: { key: "sharpenWeapon", bleedingChance: 25 } } }
+      flags: { [SYS]: { magicalGiftEffect: { key: "sharpenWeapon", bleedingChance: 25 }, timed: { key: "gift:sharpenWeapon", rounds: 0 } } }
     });
     lines.push("Наложен временный бафф: +1 к точности атак и +25% к шансу Кровотечения для режущего/колющего оружия (60 мин).");
   }
@@ -360,13 +360,14 @@ async function applyMagicalGiftMechanics(actor, gift) {
 
   // 7) Сильные ноги (1 раунд, прыжок ×2) и Пигмент (ослепляющая вспышка)
   if (key === "strongLegs") {
+    const fighting = inCombat(actor);
     createdEffect = await replaceGiftEffect(actor, "strongLegs", {
       name: "Дар: Сильные Ноги (Прыжок ×2)",
       img: "icons/skills/movement/feet-winged-boots-glowing-yellow.webp",
       transfer: false,
       description: gift.effect,
-      duration: { value: 1, units: "rounds", expiry: null },
-      flags: { [SYS]: { magicalGiftEffect: { key: "strongLegs" } } }
+      ...(fighting ? {} : { duration: roundsAsTime(1) }),
+      flags: { [SYS]: { magicalGiftEffect: { key: "strongLegs" }, timed: { key: "gift:strongLegs", rounds: fighting ? 1 : 0 } } }
     });
     lines.push("Наложен временный эффект на 1 раунд: дальность Прыжка удвоена.");
   }

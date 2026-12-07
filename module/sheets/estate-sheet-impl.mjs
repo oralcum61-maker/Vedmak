@@ -78,7 +78,7 @@ export class EstateSheetImpl {
       return {
         ...a, label: cfg.label, bonus: cfg.bonus,
         building: a.status === "building",
-        finishLabel: a.finishAt ? (game.vedmak?.calendar?.formatDate?.(a.finishAt)?.dateLabel ?? "") : ""
+        finishLabel: a.finishAt ? (game.vedmak?.calendar?.dateOf?.(a.finishAt)?.dateLabel ?? "") : ""
       };
     });
 

@@ -13,9 +13,9 @@
   {{#if bank}}
   {{#if hoard}}<span class="tv2-chip gold" data-tooltip="Каждый вносит в кучу {{stake}} крон{{#if hasWallet}} · в кошельке {{crowns}} кр.{{/if}}"><i class="tv2-mc"></i>{{stake}} <small>кр.</small></span>
   {{else if started}}{{#if stake}}<span class="tv2-chip gold" data-tooltip="Ставка в банке"><i class="tv2-mc"></i>{{stake}} <small>кр.</small></span>{{/if}}
-  {{else}}<label class="tv2-chip gold" data-tooltip="Ставка в кронах: с первым ходом уходит в банк{{#if hasWallet}} · в кошельке {{crowns}} кр.{{/if}}"><i class="tv2-mc"></i><input type="number" data-bet="{{uuid}}" value="{{bet}}" min="0" aria-label="Ставка"><small>кр.</small></label>{{/if}}
+  {{else}}<label class="tv2-chip gold" data-tooltip="Ставка в кронах: с первым ходом уходит в банк{{#if hasWallet}} · в кошельке {{crowns}} кр.{{/if}}"><i class="tv2-mc"></i><input type="number" data-bet="{{uuid}}" value="{{bet}}" min="0" aria-label="Ставка" {{#unless canEditSeat}}disabled{{/unless}}><small>кр.</small></label>{{/if}}
   {{/if}}
-  {{#if showMod}}<label class="tv2-chip" data-tooltip="Поправка «±»: допинг, приём, поддельные карты, колода гвинта">±<input type="number" data-mod="{{uuid}}" value="{{mod}}" aria-label="Поправка"></label>{{/if}}
+  {{#if showMod}}{{#unless @root.viewer}}<label class="tv2-chip" data-tooltip="Поправка «±»: допинг, приём, поддельные карты, колода гвинта">±<input type="number" data-mod="{{uuid}}" value="{{mod}}" aria-label="Поправка"></label>{{else}}{{#if mod}}<span class="tv2-chip" data-tooltip="Поправка «±»">±{{mod}}</span>{{/if}}{{/unless}}{{/if}}
   {{#if canRemove}}{{#unless @root.viewer}}<a class="tv2-x" data-action="removePlayer" data-uuid="{{uuid}}" data-tooltip="Убрать из-за стола" aria-label="Убрать из-за стола"><i class="fa-solid fa-xmark"></i></a>{{/unless}}{{/if}}
 </span>
 {{/inline}}
@@ -28,7 +28,7 @@
 {{#*inline "tvDice"}}
 {{#if dice.length}}
 <div class="tv2-dice">
-  {{#each dice}}<a class="{{cls}}" style="--rot: {{rot}}deg" data-action="pokerDie" data-uuid="{{../uuid}}" data-i="{{i}}" data-tooltip="{{#if ../canReroll}}Щёлкните, чтобы отметить кость к перебросу или шулерству{{else}}Кость {{v}}{{/if}}" aria-label="Кость {{v}}">{{#each cells}}<i class="{{#if this}}on{{/if}}"></i>{{/each}}</a>{{/each}}
+  {{#each dice}}{{#if ../canEditSeat}}<a class="{{cls}}" style="--rot: {{rot}}deg" data-action="pokerDie" data-uuid="{{../uuid}}" data-i="{{i}}" data-tooltip="{{#if ../canReroll}}Щёлкните, чтобы отметить кость к перебросу или шулерству{{else}}Кость {{v}}{{/if}}" aria-label="Кость {{v}}">{{#each cells}}<i class="{{#if this}}on{{/if}}"></i>{{/each}}</a>{{else}}<span class="{{cls}}" style="--rot: {{rot}}deg" data-tooltip="Кость {{v}}" aria-label="Кость {{v}}">{{#each cells}}<i class="{{#if this}}on{{/if}}"></i>{{/each}}</span>{{/if}}{{/each}}
 </div>
 <div class="tv2-rankline">
   {{#if rank}}<span class="tv2-rank">{{rank}}</span>{{/if}}
@@ -63,7 +63,7 @@
   <div class="tv2-ginfo">
     <div class="tv2-seatline">{{> tvWho}}</div>
     <div class="tv2-seatline wrap">
-      <select data-gwent-skill="{{uuid}}" aria-label="Навык для гвинта">
+      <select data-gwent-skill="{{uuid}}" aria-label="Навык для гвинта" {{#unless canEditSeat}}disabled{{/unless}}>
         <option value="" {{#unless skill}}selected{{/unless}}>Лучший ({{bestLabel}})</option>
         <option value="gambling" {{#if (eq skill "gambling")}}selected{{/if}}>Азартные игры ({{gBase}})</option>
         <option value="tactics" {{#if (eq skill "tactics")}}selected{{/if}}>Тактика ({{tBase}})</option>
@@ -82,7 +82,11 @@
   {{#if viewer}}<div class="vd-view-banner"><i class="fa-solid fa-eye"></i> {{#if viewCanAct}}Общий стол: окно ведёт {{viewHost}}, ваши нажатия идут к нему{{else}}Смотрите вместе со всеми: игру ведёт {{viewHost}}{{/if}}</div>{{/if}}
   <nav class="tv2-rail" aria-label="Игры">
     {{#each games}}
+    {{#if @root.viewer}}
+    <span class="tv2-game{{#if active}} on{{/if}}" data-tooltip="{{label}} · {{size}}" style="pointer-events:none;{{#unless active}}opacity:.45;{{/unless}}"><i class="{{icon}}" aria-hidden="true"></i><span>{{short}}</span></span>
+    {{else}}
     <a class="tv2-game{{#if active}} on{{/if}}" data-action="pickGame" data-game="{{key}}" data-tooltip="{{label}} · {{size}}"><i class="{{icon}}" aria-hidden="true"></i><span>{{short}}</span></a>
+    {{/if}}
     {{/each}}
   </nav>
 
@@ -238,7 +242,7 @@
       <div class="tv2-spectators">
         <span class="cap">зрители ставят против{{#if spectatorSum}} · всего {{spectatorSum}} кр.{{/if}}</span>
         {{#each spectators}}<div class="tv2-spectator">{{> tvWho}}
-          <label class="tv2-chip gold" data-tooltip="Ставка против игрока; предел — Азартные игры ({{limit}} кр.){{#if minBet}} · мин. {{minBet}} кр.{{/if}}{{#if crowns}} · в кошельке {{crowns}} кр.{{/if}}"><i class="tv2-mc"></i><input type="number" data-spectator-bet="{{uuid}}" value="{{bet}}" min="{{minBet}}" max="{{limit}}" {{#if locked}}disabled{{/if}} aria-label="Ставка зрителя"><small>/ {{limit}} кр.</small></label>
+          <label class="tv2-chip gold" data-tooltip="Ставка против игрока; предел — Азартные игры ({{limit}} кр.){{#if minBet}} · мин. {{minBet}} кр.{{/if}}{{#if crowns}} · в кошельке {{crowns}} кр.{{/if}}"><i class="tv2-mc"></i><input type="number" data-spectator-bet="{{uuid}}" value="{{bet}}" min="{{minBet}}" max="{{limit}}" {{#if locked}}disabled{{else}}{{#unless canEditSeat}}disabled{{/unless}}{{/if}} aria-label="Ставка зрителя"><small>/ {{limit}} кр.</small></label>
           {{#if canRemove}}{{#unless @root.viewer}}<a class="tv2-x" data-action="removeSpectator" data-uuid="{{uuid}}" data-tooltip="Убрать зрителя" aria-label="Убрать зрителя"><i class="fa-solid fa-xmark"></i></a>{{/unless}}{{/if}}
         </div>{{else}}<span class="stat">Добавьте зрителей из списка или выделите их токены.</span>{{/each}}
         {{#unless viewer}}
@@ -270,17 +274,17 @@
       <div class="tv2-inn">
         <div class="tv2-innbar">
           <label><span class="cap">тип</span>
-            <select data-inn-opt="typeKey">{{#each innTypes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+            <select data-inn-opt="typeKey" {{#if @root.viewer}}disabled{{/if}}>{{#each innTypes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
           </label>
           <label><span class="cap">размер</span>
-            <select data-inn-opt="sizeKey">{{#each innSizes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+            <select data-inn-opt="sizeKey" {{#if @root.viewer}}disabled{{/if}}>{{#each innSizes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
           </label>
-          <label class="tv2-innchk"><input type="checkbox" data-inn-opt="bigCity" {{#if innBigCity}}checked{{/if}}> <span>Крупный город (+2d6 кр.)</span></label>
+          <label class="tv2-innchk"><input type="checkbox" data-inn-opt="bigCity" {{#if innBigCity}}checked{{/if}} {{#if @root.viewer}}disabled{{/if}}> <span>Крупный город (+2d6 кр.)</span></label>
         </div>
         {{#if inn}}
         <div class="tv2-inncard">
           <div class="tv2-innhead">
-            <input type="text" class="tv2-innname" data-inn-field="name" value="{{inn.name}}" aria-label="Название заведения">
+            <input type="text" class="tv2-innname" data-inn-field="name" value="{{inn.name}}" aria-label="Название заведения" {{#if @root.viewer}}disabled{{/if}}>
             <span class="stat">{{inn.typeLabel}} · {{inn.sizeLabel}}{{#if inn.bigCity}} · крупный город{{/if}}</span>
           </div>
           <p class="tv2-innfeat">{{inn.feature}}.</p>
@@ -303,7 +307,7 @@
             <div><span class="cap">причуда (2d6 = {{inn.quirkRoll}})</span><p>{{inn.quirk}}</p></div>
             <div><span class="cap">гость за дверью (2d6 = {{inn.visitorRoll}})</span><p>{{inn.visitor}}</p></div>
           </div>
-          <input type="text" class="tv2-innmemo" data-inn-field="notes" value="{{inn.notes}}" placeholder="Своя деталь ведущего: трактирщик, слух, тайник…">
+          <input type="text" class="tv2-innmemo" data-inn-field="notes" value="{{inn.notes}}" placeholder="Своя деталь ведущего: трактирщик, слух, тайник…" {{#if @root.viewer}}disabled{{/if}}>
         </div>
         {{else}}
         <div class="tv2-empty">
@@ -332,21 +336,23 @@
     <footer class="tv2-foot">
       <span class="note">{{#unless empty}}{{footNote}}{{/unless}}</span>
       {{#if innMode}}
+      {{#unless viewer}}
       {{#if inn}}<button type="button" class="tv2-btn" data-action="innPost">В чат</button>
       {{#if isGM}}<button type="button" class="tv2-btn" data-action="innSave">В журнал</button>{{/if}}{{/if}}
       <button type="button" class="tv2-go" data-action="innRoll">Бросить заведение</button>
+      {{/unless}}
       {{else if brawl}}
       <button type="button" class="tv2-btn" data-action="openRules">Памятка</button>
-      <button type="button" class="tv2-go" data-action="brawlStart" {{#unless canBrawl}}disabled data-tooltip="Нужно хотя бы 2 участника"{{else}}data-tooltip="Участники со стола — в трекер боя, инициатива сама"{{/unless}}>Начать бой</button>
+      {{#unless viewer}}<button type="button" class="tv2-go" data-action="brawlStart" {{#unless canBrawl}}disabled data-tooltip="Нужно хотя бы 2 участника"{{else}}data-tooltip="Участники со стола — в трекер боя, инициатива сама"{{/unless}}>Начать бой</button>{{/unless}}
       {{else}}
-      <button type="button" class="tv2-btn" data-action="reset">Заново</button>
+      {{#unless viewer}}<button type="button" class="tv2-btn" data-action="reset">Заново</button>{{/unless}}
       {{#if canSuddenCheck}}<button type="button" class="tv2-btn" data-action="drinkingCheck" data-tooltip="Внезапная проверка Стойкости СЛ 10 по правилам ведущего: провал — сразу тошнота и выбывание">Проверка СЛ 10</button>{{/if}}
       {{#if (eq game.key "fillet")}}
-      <button type="button" class="tv2-btn" data-action="filletSpeed" {{#unless canSpeed}}disabled{{/unless}} data-tooltip="{{speedTip}}">Ускорить</button>
-      <button type="button" class="tv2-btn" data-action="filletStop" {{#unless canStop}}disabled{{/unless}} data-tooltip="{{stopTip}}">Закончить</button>
+      <button type="button" class="tv2-btn" data-action="filletSpeed" {{#unless canSpeed}}disabled{{else}}{{#if viewer}}{{#unless solo.canEditSeat}}disabled{{/unless}}{{/if}}{{/unless}} data-tooltip="{{speedTip}}">Ускорить</button>
+      <button type="button" class="tv2-btn" data-action="filletStop" {{#unless canStop}}disabled{{else}}{{#if viewer}}{{#unless solo.canEditSeat}}disabled{{/unless}}{{/if}}{{/unless}} data-tooltip="{{stopTip}}">Закончить</button>
       {{/if}}
-      {{#if showReveal}}<button type="button" class="{{#if pokerBothActed}}tv2-go{{else}}tv2-btn{{/if}}" data-action="pokerShow" {{#if done}}disabled{{/if}} data-tooltip="{{#if pokerBothActed}}Вскрыть кости и определить победителя{{else}}Ещё не все перебросили или оставили кости — всё равно вскрыться сейчас{{/if}}">Вскрыться</button>{{/if}}
-      {{#if showTurn}}<button type="button" class="tv2-go" data-action="turn" {{#unless ready}}disabled{{/unless}} {{#if done}}disabled{{/if}} {{#if turnTip}}data-tooltip="{{turnTip}}"{{/if}}>{{turnLabel}}</button>{{/if}}
+      {{#if showReveal}}<button type="button" class="{{#if pokerBothActed}}tv2-go{{else}}tv2-btn{{/if}}" data-action="pokerShow" {{#if done}}disabled{{else}}{{#unless isGM}}{{#unless pokerBothActed}}disabled{{/unless}}{{/unless}}{{/if}} data-tooltip="{{#if pokerBothActed}}Вскрыть кости и определить победителя{{else}}{{#if isGM}}Ещё не все перебросили или оставили кости — всё равно вскрыться сейчас{{else}}Дождитесь, пока все активные игроки перебросят или оставят кости{{/if}}{{/if}}">Вскрыться</button>{{/if}}
+      {{#if showTurn}}<button type="button" class="tv2-go" data-action="turn" {{#unless ready}}disabled{{else}}{{#if done}}disabled{{else}}{{#if viewer}}{{#if (eq game.key "fillet")}}{{#unless solo.canEditSeat}}disabled{{/unless}}{{/if}}{{/if}}{{/if}}{{/unless}} {{#if turnTip}}data-tooltip="{{turnTip}}"{{/if}}>{{turnLabel}}</button>{{/if}}
       {{/if}}
     </footer>
   </div>

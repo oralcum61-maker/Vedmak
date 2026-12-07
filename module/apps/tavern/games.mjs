@@ -263,7 +263,7 @@ export function spectatorLimit(s, state) {
   return (state.speed ?? 0) >= 2 ? base * 2 : base;
 }
 
-/** Расчёт «Филе» со зрителями: won — игрок закончил без промаха, иначе порезался. */
+/** Расчёт «Филе» со зрителями: won — игрок закончил без промаха, иначе порезался. Сначала собираем с проигравших, потом начисляем победителям. */
 export async function settleFillet({ players, spectators, state, pay, won }) {
   if (state.settled) return [];
   state.settled = true;
@@ -274,19 +274,79 @@ export async function settleFillet({ players, spectators, state, pay, won }) {
   playSound("ui-coin");
   const manual = [];
   const debts = [];
-  const rPlayer = await pay(p, won ? sum : -sum);
-  if (!rPlayer.ok) manual.push(p.name);
-  else if (rPlayer.debt > 0) debts.push(`${p.name} (долг ${rPlayer.debt} кр.)`);
-  for (const s of bets) {
-    const rSpec = await pay(s, won ? -s.bet : s.bet);
-    if (!rSpec.ok) manual.push(s.name);
-    else if (rSpec.debt > 0) debts.push(`${s.name} (долг ${rSpec.debt} кр.)`);
+  let credited = 0;
+
+  if (won) {
+    // 1. Сначала списываем ставки с проигравших зрителей
+    let collected = 0;
+    const paidSpecs = [];
+    for (const s of bets) {
+      const rSpec = await pay(s, -s.bet);
+      if (!rSpec?.ok) {
+        manual.push(`${s.name} (${s.bet} кр.)`);
+        continue;
+      }
+      const taken = Math.abs(Number(rSpec.applied) || 0);
+      if (taken > 0) {
+        collected += taken;
+        paidSpecs.push({ spec: s, amount: taken });
+      }
+      if (rSpec.debt > 0) debts.push(`${s.name} (долг ${rSpec.debt} кр.)`);
+    }
+    // 2. Победителю зачисляем только реально собранную сумму; при отказе — откатываем списания зрителей
+    if (collected > 0) {
+      const rPlayer = await pay(p, collected);
+      if (rPlayer?.ok) {
+        credited = Math.abs(Number(rPlayer.applied) || 0);
+      } else {
+        manual.push(`${p.name} (+${collected} кр.)`);
+        for (const { spec, amount } of paidSpecs) await pay(spec, amount);
+      }
+    }
+  } else {
+    // 1. Сначала списываем проигрыш с игрока
+    const rPlayer = await pay(p, -sum);
+    let remaining = 0;
+    if (!rPlayer?.ok) {
+      manual.push(`${p.name} (${sum} кр.)`);
+    } else {
+      remaining = Math.abs(Number(rPlayer.applied) || 0);
+      if (rPlayer.debt > 0) debts.push(`${p.name} (долг ${rPlayer.debt} кр.)`);
+    }
+    // 2. Выплачиваем зрителям строго из собранной суммы; незачисленное возвращаем игроку
+    let uncredited = 0;
+    for (const s of bets) {
+      const share = Math.min(s.bet, remaining);
+      if (share <= 0) continue;
+      const rSpec = await pay(s, share);
+      if (rSpec?.ok) {
+        const given = Math.abs(Number(rSpec.applied) || 0);
+        credited += given;
+        remaining -= given;
+      } else {
+        manual.push(`${s.name} (+${share} кр.)`);
+        uncredited += share;
+        remaining -= share;
+      }
+    }
+    const refund = uncredited + remaining;
+    if (refund > 0) await pay(p, refund);
   }
+
   const list = bets.map(s => `${esc(s.name)} ${s.bet}`).join(", ");
-  const out = [won ? `Ставки зрителей (${list}) — <b>${sum} крон</b> — забирает ${esc(p.name)}.`
-    : `${esc(p.name)} платит зрителям их ставки (${list}) — <b>${sum} крон</b>.`];
+  const out = [won
+    ? (credited === sum
+      ? `Ставки зрителей (${list}) — <b>${sum} крон</b> — забирает ${esc(p.name)}.`
+      : credited > 0
+        ? `Ставки зрителей (${list}): собрано и передано ${esc(p.name)} <b>${credited} из ${sum} крон</b>.`
+        : `Ставки зрителей (${list}) — <b>${sum} крон</b> — рассчитать вручную (списание не выполнено).`)
+    : (credited === sum
+      ? `${esc(p.name)} платит зрителям их ставки (${list}) — <b>${sum} крон</b>.`
+      : credited > 0
+        ? `${esc(p.name)} выплачивает зрителям (${list}) <b>${credited} из ${sum} крон</b>.`
+        : `${esc(p.name)} проиграл ставки зрителей (${list}) — <b>${sum} крон</b> — рассчитать вручную (списание не выполнено).`)];
   if (debts.length) out.push(`Не хватило в кошельке — доплатить вручную: ${debts.map(esc).join(", ")}.`);
-  if (manual.length) out.push(`Без кошелька на листе — вручную: ${manual.map(esc).join(", ")}.`);
+  if (manual.length) out.push(`Без автосписания (нет прав или кошелька) — вручную: ${manual.map(esc).join(", ")}.`);
   return out;
 }
 

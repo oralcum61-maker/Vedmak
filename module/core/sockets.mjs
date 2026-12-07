@@ -25,7 +25,7 @@ const PENDING = STATE.pending;
 const SAFE_WORLD_SETTINGS = new Set([
   "bankLedger", "contracts", "factions", "diplomatRumors", "mysteries",
   "calendar", "calendarWeather", "calendarFlow", "calendarHolidays", "calendarHiddenFestivals", "calendarReminders",
-  "gmNotes", "gmScreenPins", "councilTowns", "region", "encounterPresets",
+  "gmNotes", "gmScreenPins", "councilTowns", "region", "encounterPresets", "settlementTemplates",
   "schemaVersion", "migrationsDone", "textEditsSignature", "packFoldersDone"
 ]);
 
@@ -105,8 +105,9 @@ function serializeAck(val) {
       }
       return typeof v === "function" ? undefined : v;
     }));
-  } catch {
-    return { ok: true };
+  } catch (err) {
+    console.warn("vedmak | не удалось сериализовать ACK-ответ сокета", err);
+    return null;
   }
 }
 

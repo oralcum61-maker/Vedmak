@@ -14,43 +14,23 @@
 // через столько недель, сколько отрицательных ПЗ было в момент смерти (если убил не высший вампир — ведущий отменяет
 // кнопкой); срок — по времени мира, ведущему приходит карточка с кнопкой «Вернуть к жизни».
 
-import { VAMPIRE_RACE } from "../config/lifepath-const.mjs";
-import { monsterTraits } from "./monster-traits.mjs";
+import {
+  isImmortalPC, isImmortalMonster, regenStages, critRegenKind, immortalFloor, immortalDamageNote
+} from "./immortality-core.mjs";
 import { registerChatAction } from "./chat-actions.mjs";
 import { getCombatHook } from "./combat-hooks.mjs";
 import { markDead } from "./common.mjs";
 import { esc } from "../util.mjs";
+
+export { isImmortalPC, isImmortalMonster, critRegenKind, immortalFloor, immortalDamageNote };
 
 const SYS = "vedmak";
 const WEEK = 7 * 86400;
 const ORDER = ["simple", "complex", "difficult", "deadly"];
 /** Раундов на ранение: персонаж (1–4 по тяжести) и чудовище («Бессмертие»: 1 / 2 / 4 / 6). */
 const ROUNDS = { pc: { simple: 1, complex: 2, difficult: 3, deadly: 4 }, monster: { simple: 1, complex: 2, difficult: 4, deadly: 6 } };
-
-/** Высший вампир-персонаж: раса с ключом highVampire. */
-export const isImmortalPC = actor => actor?.type === "character"
-  && actor.items.some(i => i.type === "race" && i.system.key === VAMPIRE_RACE);
-
-/** Чудовище с «Бессмертием», которое лечит ранения (высший вампир, рыцарь смерти). */
-export const isImmortalMonster = actor => actor?.type === "monster" && !!monsterTraits(actor).regen?.crits;
-
-/** Сколько ступеней «Регенерации критических ранений» пробуждено (0–4). */
-function regenStages(actor) {
-  const race = actor.items.find(i => i.type === "race" && i.system.key === VAMPIRE_RACE);
-  return (race?.system.powers ?? []).find(p => p.key === "critHealing")?.value ?? 0;
-}
 /** Цена применения регенерации по степени ранения, ОК. */
 const REGEN_COST = { simple: 10, complex: 20, difficult: 30, deadly: 40 };
-
-/** Кто лечит ранения регенерацией: "pc" (пробуждена хоть одна ступень), "monster" или null. */
-export function critRegenKind(actor) {
-  if (isImmortalMonster(actor)) return "monster";
-  if (!isImmortalPC(actor)) return null;
-  return regenStages(actor) > 0 ? "pc" : null;
-}
-
-/** Граница бессмертия персонажа: ПЗ не ниже −максимума. */
-export const immortalFloor = actor => -(actor.system.hp?.max ?? 0);
 
 /* ---------------------------------------------------------------- Регенерация ранений */
 
@@ -77,9 +57,9 @@ export function critRegenStartOfTurn(actor) {
   next.finally(() => { if (regenQueue.get(actor.uuid) === next) regenQueue.delete(actor.uuid); }).catch(() => {});
   return next;
 }
-const regenQueue = new Map();
+const regenQueue = /* @__PURE__ */ new Map();
 /** Отложенная регенерация вне боя: один таймер на актёра. */
-const regenTimers = new Map();
+const regenTimers = /* @__PURE__ */ new Map();
 
 async function critRegenStep(actor) {
   const kind = critRegenKind(actor);
@@ -138,19 +118,6 @@ async function regenAllWounds(actor, why) {
 /** Актёр сейчас в начатом бою. */
 const inStartedCombat = actor => game.combats.some(c => c.started && c.combatants.some(cb => cb.actor === actor));
 
-/* ---------------------------------------------------------------- Бессмертие персонажа */
-
-/**
- * Урон по бессмертному вампиру-персонажу (зовёт applyDamageToActor): вместо испытания против смерти — строка; за
- * −максимум ПЗ — окончательная смерть (её ставит хук updateActor). Возвращает {finalDeath, lines}.
- */
-export function immortalDamageNote(actor, hp) {
-  const floor = immortalFloor(actor);
-  if (hp < floor) return { finalDeath: true, lines: [`Урон за пределом бессмертия (ниже −${-floor} ПЗ) — окончательная смерть: вампир вернётся, но за пределами кампании.`] };
-  if (hp < 0) return { finalDeath: false, lines: [`Бессмертие: при смерти, но не умирает — до −${-floor} ПЗ испытаний против смерти нет.`] };
-  return { finalDeath: false, lines: [] };
-}
-
 /* ---------------------------------------------------------------- Возвращение чудовища */
 
 /** Чудовище с «Бессмертием» убито: вернётся через столько недель, сколько отрицательных ПЗ. */
@@ -177,7 +144,7 @@ export async function revive(actor) {
 }
 
 /** Реестр UUID актёров с ожидающим флагом revival для O(1) раннего выхода в checkRevivals(). */
-const pendingRevivals = new Set();
+const pendingRevivals = /* @__PURE__ */ new Set();
 let revivalsHydrated = false;
 
 function syncRevivalActor(actor) {
@@ -303,8 +270,56 @@ async function note(actor, title, lines, buttons = [], { owners = false } = {}) 
 
 /* ---------------------------------------------------------------- Регистрация */
 
+const gmHere = () => !!game.users.activeGM?.isSelf;
+
+export function handleImmortalDeadEffect(effect) {
+  const actor = effect.parent;
+  if (!gmHere() || actor?.documentName !== "Actor" || !effect.statuses?.has?.("dead")) return;
+  if (isImmortalMonster(actor) && !actor.getFlag(SYS, "revival")) {
+    scheduleRevival(actor).catch(err => console.error("vedmak | бессмертие", err));
+  }
+}
+
+export function handleImmortalActorUpdate(actor, changes) {
+  if (revivalsHydrated && changes?.flags?.[SYS]) syncRevivalActor(actor);
+  if (!gmHere() || foundry.utils.getProperty(changes, "system.hp.value") === undefined || !isImmortalPC(actor)) return;
+  const hp = actor.system.hp.value;
+  if (hp < immortalFloor(actor) && !actor.statuses.has("dead")) {
+    markDead(actor)
+      .then(() => note(actor, "Бессмертие", [`ПЗ ${hp} — ниже −${actor.system.hp.max}: окончательная смерть, вампир вернётся за пределами кампании.`]))
+      .catch(err => console.error("vedmak | бессмертие", err));
+    return;
+  }
+  const fallen = actor.getFlag(SYS, "fallen");
+  if (hp <= 0 && !fallen) fallDown(actor).catch(err => console.error("vedmak | бессмертие", err));
+  else if (hp >= 1 && fallen) comeBack(actor, fallen).catch(err => console.error("vedmak | бессмертие", err));
+}
+
+export function handleImmortalCritCreated(item) {
+  const actor = item.parent;
+  if (!gmHere() || item.type !== "critWound" || !actor || !critRegenKind(actor) || inStartedCombat(actor)) return;
+  clearTimeout(regenTimers.get(actor.uuid));
+  regenTimers.set(actor.uuid, setTimeout(() => {
+    regenTimers.delete(actor.uuid);
+    regenAllWounds(actor, "Регенерация вне боя").catch(err => console.error("vedmak | регенерация", err));
+  }, 300));
+}
+
+export function handleImmortalCombatEnd(combat) {
+  if (!gmHere()) return;
+  for (const cb of combat.combatants) {
+    const actor = cb.actor;
+    if (actor && critRegenKind(actor) && !actor.statuses.has("dead")) {
+      regenAllWounds(actor, "Бой окончен").catch(err => console.error("vedmak | регенерация", err));
+    }
+  }
+}
+
+let immortalityRegistered = false;
 export function registerImmortality() {
-  const gmHere = () => !!game.users.activeGM?.isSelf;
+  if (immortalityRegistered) return;
+  immortalityRegistered = true;
+
   registerChatAction("immortalRevive", async (message, button) => {
     const actor = await fromUuid(button.dataset.actor);
     // Вампира-персонажа после ожидания поднимает и владелец; чудовище — только ведущий
@@ -321,11 +336,7 @@ export function registerImmortality() {
   });
 
   // Смерть: у чудовища с «Бессмертием» — отсчёт до возвращения
-  Hooks.on("createActiveEffect", effect => {
-    const actor = effect.parent;
-    if (!gmHere() || actor?.documentName !== "Actor" || !effect.statuses?.has?.("dead")) return;
-    if (isImmortalMonster(actor) && !actor.getFlag(SYS, "revival")) scheduleRevival(actor).catch(err => console.error("vedmak | бессмертие", err));
-  });
+  Hooks.on("createActiveEffect", handleImmortalDeadEffect);
 
   if (game?.ready) hydrateRevivals();
   else Hooks.once("ready", hydrateRevivals);
@@ -344,42 +355,14 @@ export function registerImmortality() {
   });
 
   // Персонаж-вампир: за −максимум ПЗ — окончательная смерть; упал до 0 — пути возвращения; поднялся — цена возвращения
-  Hooks.on("updateActor", (actor, changes) => {
-    if (revivalsHydrated && changes?.flags?.[SYS]) syncRevivalActor(actor);
-    if (!gmHere() || foundry.utils.getProperty(changes, "system.hp.value") === undefined || !isImmortalPC(actor)) return;
-    const hp = actor.system.hp.value;
-    if (hp < immortalFloor(actor) && !actor.statuses.has("dead")) {
-      markDead(actor)
-        .then(() => note(actor, "Бессмертие", [`ПЗ ${hp} — ниже −${actor.system.hp.max}: окончательная смерть, вампир вернётся за пределами кампании.`]))
-        .catch(err => console.error("vedmak | бессмертие", err));
-      return;
-    }
-    const fallen = actor.getFlag(SYS, "fallen");
-    if (hp <= 0 && !fallen) fallDown(actor).catch(err => console.error("vedmak | бессмертие", err));
-    else if (hp >= 1 && fallen) comeBack(actor, fallen).catch(err => console.error("vedmak | бессмертие", err));
-  });
+  Hooks.on("updateActor", handleImmortalActorUpdate);
   registerChatAction("immortalBlood", (m, b) => withOwner(b, investBlood));
   registerChatAction("immortalCorpse", (m, b) => withOwner(b, corpseBlood));
   registerChatAction("immortalWait", (m, b) => withOwner(b, waitRevival));
 
   // Вне боя ранение регенерирующего исцеляется сразу; бой закончился — исцеляются оставшиеся
-  Hooks.on("createItem", item => {
-    const actor = item.parent;
-    if (!gmHere() || item.type !== "critWound" || !actor || !critRegenKind(actor) || inStartedCombat(actor)) return;
-    // Несколько ранений подряд — один вызов на актёра: иначе вызовы удаляли одно ранение дважды
-    clearTimeout(regenTimers.get(actor.uuid));
-    regenTimers.set(actor.uuid, setTimeout(() => {
-      regenTimers.delete(actor.uuid);
-      regenAllWounds(actor, "Регенерация вне боя").catch(err => console.error("vedmak | регенерация", err));
-    }, 300));
-  });
-  Hooks.on("deleteCombat", combat => {
-    if (!gmHere()) return;
-    for (const cb of combat.combatants) {
-      const actor = cb.actor;
-      if (actor && critRegenKind(actor) && !actor.statuses.has("dead")) regenAllWounds(actor, "Бой окончен").catch(err => console.error("vedmak | регенерация", err));
-    }
-  });
+  Hooks.on("createItem", handleImmortalCritCreated);
+  Hooks.on("deleteCombat", handleImmortalCombatEnd);
 
   // Возвращение по времени мира
   Hooks.on("updateWorldTime", () => { if (gmHere()) checkRevivals().catch(err => console.error("vedmak | бессмертие", err)); });

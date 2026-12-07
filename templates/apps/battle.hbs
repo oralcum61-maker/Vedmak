@@ -2,7 +2,7 @@
      две стороны пластинами с ромбом между ними, отряды — строками с числами в кругах, журнал раундов на желобке.
      Классы bt-* — для кода и общего стола; облик — army.css (.rs.bt) --}}
 <div class="rs bt">
-  {{#if viewer}}<div class="bt-view"><i class="fa-solid fa-eye" aria-hidden="true"></i><span>{{#if viewCanAct}}Общий стол: окно ведёт <b>{{viewHost}}</b>, ваши нажатия идут к нему{{else}}Смотрите вместе со всеми: битву ведёт <b>{{viewHost}}</b>{{/if}}</span></div>{{/if}}
+  {{#if viewer}}<div class="bt-view"><i class="fa-solid fa-eye" aria-hidden="true"></i><span>Ведёт <b>{{viewHost}}</b> — режим просмотра боя</span></div>{{/if}}
   <header class="bt-head">
     <span class="rs-sock sm bt-sock"><i class="fa-solid fa-khanda" aria-hidden="true"></i></span>
     <div class="bt-head-t">
@@ -10,10 +10,11 @@
       <div class="bt-sub">{{#each terrains}}{{#if selected}}<span>{{label}}</span>{{/if}}{{/each}}<i></i><span>{{#if field}}на сцене «{{field.scene}}»{{else}}без сцены{{/if}}</span>{{#if fort}}<i></i><span>укрепления <b class="bt-fort">+{{fort}}</b></span>{{/if}}</div>
     </div>
     <div class="bt-round"><span>Раунд</span><span class="rs-medal bt-medal"><b class="rs-metal">{{round}}</b></span></div>
-    <button type="button" class="rs-go bt-go" data-action="round" {{#unless ready}}disabled{{/unless}}>Раунд</button>
+    {{#unless viewer}}<button type="button" class="rs-go bt-go" data-action="round" {{#unless ready}}disabled{{/unless}}>Раунд</button>{{/unless}}
   </header>
 
   <div class="bt-body">
+    {{#unless viewer}}
     <div class="bt-bar">
       <label class="bt-pick">Местность <select name="terrain">{{#each terrains}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
       <label class="bt-pick" data-tooltip="Бой у стен поселения: его укрепления (частокол, башни, ров) — прибавка обороняющейся стороне">У стен <select name="battleTown"><option value="">— в поле —</option>{{#each towns}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>
@@ -21,18 +22,23 @@
         {{#if siegeOn}}<button type="button" class="rs-btn" data-action="openSiege" data-tooltip="Открыть режим «Осада владения» (отряды 100 ПЗ, осадная техника, 3 фазы)"><i class="fa-solid fa-chess-rook"></i> Осада владения</button>{{/if}}
         <button type="button" class="rs-btn" data-action="reset" data-tooltip="Раунды с первого, бегство снято">Новая битва</button>
         {{#if canField}}<button type="button" class="rs-btn{{#if field}} on{{/if}}" data-action="fieldSync" data-tooltip="Поле битвы на сцене: отряды в {{#if field}}{{field.cells}}{{else}}4{{/if}} клетках от выделенных жетонов (или от середины экрана), местность — из региона">Со сцены</button>{{/if}}
-        {{#unless viewer}}<button type="button" class="rs-btn{{#if showAll}} on{{/if}}" data-action="showAll" data-tooltip="Битву и так видят владельцы отрядов; так — все игроки в игре">{{#if showAll}}Видят все ✓{{else}}Показать всем{{/if}}</button>{{/unless}}
+        <button type="button" class="rs-btn{{#if showAll}} on{{/if}}" data-action="showAll" data-tooltip="Битву и так видят владельцы отрядов; так — все игроки в игре">{{#if showAll}}Видят все ✓{{else}}Показать всем{{/if}}</button>
       </span>
     </div>
+    {{/unless}}
     {{#if field}}<div class="bt-field"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i><span>Битва на сцене «{{field.scene}}»{{#if field.region}} · {{field.region}}{{/if}}: в бою отряды в {{field.cells}} клетках от середины поля — отошедшие выходят, подошедшие вступают перед раундом.</span>
-      {{#if canField}}<button type="button" class="rs-btn" data-action="fieldOff" data-tooltip="Вести битву без сцены — состав только вручную">Без сцены</button>{{/if}}</div>{{/if}}
+      {{#unless viewer}}{{#if canField}}<button type="button" class="rs-btn" data-action="fieldOff" data-tooltip="Вести битву без сцены — состав только вручную">Без сцены</button>{{/if}}{{/unless}}</div>{{/if}}
 
     <div class="bt-sides">
       {{#each sides}}
       <section class="bt-side{{#if defender}} def{{/if}}" data-side="{{index}}">
         <header class="bt-side-h">
           <h3>{{label}}</h3>
+          {{#if ../viewer}}
+          <span class="bt-def{{#if defender}} on{{/if}}">{{#if defender}}обороняется{{else}}наступает{{/if}}</span>
+          {{else}}
           <button type="button" class="bt-def{{#if defender}} on{{/if}}" data-action="defender" data-side="{{index}}" data-tooltip="Обороняющимся — прибавка местности">{{#if defender}}обороняется{{else}}наступает{{/if}}</button>
+          {{/if}}
         </header>
         <div class="bt-side-sum"><span>бойцов <b>{{soldiers}}</b></span><span>сила <b>{{power}}</b></span></div>
         <ul>
@@ -43,11 +49,11 @@
             <span class="bt-n"><b class="bt-num" data-tooltip="Бойцы">{{soldiers}}</b><span>бойцы</span></span>
             <span class="bt-n"><b class="bt-num" data-tooltip="Боевой дух">{{morale}}</b><span>дух</span></span>
             <span class="bt-n"><b class="bt-num pow" data-tooltip="Сила">{{power}}</b><span>сила</span></span>
-            <button type="button" class="rs-x" data-action="remove" aria-label="Убрать из битвы" data-tooltip="Убрать из битвы"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+            {{#unless @root.viewer}}<button type="button" class="rs-x" data-action="remove" aria-label="Убрать из битвы" data-tooltip="Убрать из битвы"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>{{/unless}}
           </li>
-          {{else}}<li class="bt-empty">Перетащите сюда отряды из списка актёров или выделите их жетоны.</li>{{/each}}
+          {{else}}<li class="bt-empty">{{#if @root.viewer}}Отрядов на этой стороне нет.{{else}}Перетащите сюда отряды из списка актёров или выделите их жетоны.{{/if}}</li>{{/each}}
         </ul>
-        <button type="button" class="rs-btn bt-add" data-action="addSelected" data-side="{{index}}">Добавить выделенные жетоны</button>
+        {{#unless ../viewer}}<button type="button" class="rs-btn bt-add" data-action="addSelected" data-side="{{index}}">Добавить выделенные жетоны</button>{{/unless}}
       </section>
       {{#unless @last}}<span class="bt-vs" aria-hidden="true"><b>×</b></span>{{/unless}}
       {{/each}}

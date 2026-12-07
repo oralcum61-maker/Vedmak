@@ -93,9 +93,10 @@ export async function recruit(settlement, { origin, count, kind = "infantry", na
   if (!game.user.isGM && !game.users.activeGM) return refuse("Набрать новый отряд можно, когда ведущий в игре.");
   const data = newUnitData(settlement, { origin, soldiers, kind, name });
   if (!game.user.isGM) {
-    await asGM("armyRecruit", { settlementUuid: settlement.uuid, origin, count, kind, name });
+    const res = await asGM("armyRecruit", { settlementUuid: settlement.uuid, origin, count, kind, name });
+    if (!res) return refuse("Не удалось набрать отряд.");
     if (origin === "mercenary") playSound("ui-coin");
-    ui.notifications.info(`«${data.name}» набран — отряд появится в папке «Войско».`);
+    ui.notifications.info(`«${res.name || data.name}» набран — отряд появится в папке «Войско».`);
     return null;
   }
   await settlement.update(update);

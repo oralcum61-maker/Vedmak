@@ -7,7 +7,7 @@ import { renderTemplate } from "../../util.mjs";
 import { spellAuto, spellAutomation } from "../../config/spell-auto.mjs";
 import { allyChoices } from "../buffs.mjs";
 import { spellGlyph } from "../../crafting/glyphs.mjs";
-import { activeLeyLine, isNecromancySpell, hasNecroGateway } from "../../config/tome-of-chaos.mjs";
+import { activeLeyLine, isNecromancySpell, hasNecroGateway } from "../../config/tome-of-chaos-core.mjs";
 import { aggregateDiseaseFlags } from "../../config/diseases-flags.mjs";
 import {
   vigorUsed, maintainedSpells, variableMax, checkRitualIngredients,

@@ -19,8 +19,8 @@ import { spellAuto, spellAutomation } from "../../config/spell-auto.mjs";
 import { buffDuration, buffData, applyBuff, buffLine, allyTarget } from "../buffs.mjs";
 import { timeIsUp, deductActorHp } from "../timed.mjs";
 import { applyElementalResistChance } from "../../crafting/alchemy-triggers.mjs";
-import { spellGlyph } from "../../crafting/glyphs.mjs";
-import { activeLeyLine, isNecromancySpell, hasNecroGateway } from "../../config/tome-of-chaos.mjs";
+import { spellGlyph, actorRuneword } from "../../crafting/glyphs.mjs";
+import { activeLeyLine, isNecromancySpell, hasNecroGateway } from "../../config/tome-of-chaos-core.mjs";
 import { aggregateDiseaseFlags } from "../../config/diseases-flags.mjs";
 import {
   vigorUsed, addVigorUsed, variableMax, spendRitualIngredients, maintainedSpells,
@@ -37,7 +37,8 @@ export async function performCast(actor, item, cfg, targets) {
   const s = item.system;
   const a = spellAutomation(item);
   const reg = spellAuto(item.name);
-  const buffTime = reg?.self || reg?.target ? await buffDuration(s.duration) : {};
+  const doubleDuration = !!actorRuneword(actor, "doubleDurationRoll");
+  const buffTime = reg?.self || reg?.target ? await buffDuration(s.duration, { doubleRoll: doubleDuration }) : {};
   const d = actor.system.derived;
   const skillKey = MAGIC_SKILL[s.kind] ?? "spellCasting";
   const skill = actor.system.skills[skillKey];
@@ -247,7 +248,7 @@ export async function performCast(actor, item, cfg, targets) {
       else await actor.createEmbeddedDocuments("ActiveEffect", [{ ...data, transfer: false }]);
       selfLines.push(`Поддержание: ${maintain} Вын за раунд.`);
     } else if (s.maintainOptional) {
-      const optTime = await buffDuration(s.duration);
+      const optTime = await buffDuration(s.duration, { doubleRoll: doubleDuration });
       const optRounds = optTime.rounds || (optTime.minutes ? 0 : 1);
       await setTimedEffect(actor, {
         name: `Продление: ${item.name}`, img: item.img, key: `optMaintain:${item.id}`,
@@ -546,7 +547,7 @@ export async function castSpell(actor, item, opts = {}) {
   }
   if (placed?.cancelled) return null;
   if (placed?.shape) {
-    const duration = await parseZoneDuration(s.duration, { cost: cfg.cost });
+    const duration = await parseZoneDuration(s.duration, { cost: cfg.cost, doubleRoll: !!actorRuneword(actor, "doubleDurationRoll") });
     // Долгая зона с уроном или статусами бьёт всех внутри в начале каждого хода заклинателя
     const auto = spellAutomation(item);
     const lasting = !!(duration?.rounds || duration?.maintain);

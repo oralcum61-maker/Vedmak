@@ -49,6 +49,58 @@ export function spPlus(sp, delta) {
 }
 
 /**
+ * Справочник механических эффектов рунных слов оружия («Том Хаоса», стр. 112) — аналог GLYPH_FX для брони.
+ * Ключ — название в нижнем регистре без «ё» и кавычек; работает и для слов, нанесённых ранее.
+ */
+export const RUNEWORD_FX = {
+  "рунное слово: горение":    { label: "Горение",    fireDamage: true },
+  "рунное слово: отражение":  { label: "Отражение",  deflect: true, deflectBonus: 2, deflectPenalty: -6 },
+  "рунное слово: истощение":  { label: "Истощение",  focusStaDamage: "1d6" },
+  "рунное слово: размещение": { label: "Размещение", adrenalineStaCost: 5 },
+  "рунное слово: сохранение": { label: "Сохранение", reliability: 5 },
+  "рунное слово: продление":  { label: "Продление",  doubleDurationRoll: true },
+  "рунное слово: омоложение": { label: "Омоложение", killRecoverSta: true },
+  "рунное слово: стригущий":  { label: "Стригущий",  extraWear: 1 }
+};
+
+/** Нормализованный ключ рунного слова (без регистра, «ё» и кавычек). */
+const normRuneword = s => String(s ?? "").toLowerCase().replace(/ё/g, "е").replace(/[«»"„“”]/g, "").trim();
+
+/** Механический эффект рунного слова по названию (полному или короткому) или null. */
+export function runewordFx(name) {
+  const n = normRuneword(name);
+  if (!n) return null;
+  return RUNEWORD_FX[n] ?? RUNEWORD_FX[`рунное слово: ${n}`] ?? null;
+}
+
+/** Все распознанные рунные слова на оружии (документ Item или снимок weapon из карточки атаки): [{name, fx}]. */
+export function weaponRunewords(weapon) {
+  const effs = weapon?.effects ?? weapon?.system?.effects ?? [];
+  const out = [];
+  const seen = new Set();
+  for (const e of effs) {
+    const src = e?.source || (e?.key === "rune" ? e.value : "");
+    const fx = runewordFx(src);
+    if (!fx) continue;
+    const k = normRuneword(src);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ name: e.source || `Рунное слово: ${fx.label}`, fx });
+  }
+  return out;
+}
+
+/** Найти на готовом (экипированном) оружии актёра рунное слово с указанным свойством `prop` (или null). */
+export function actorRuneword(actor, prop) {
+  for (const w of actor?.itemTypes?.weapon ?? []) {
+    if (actor.type === "character" && !w.system?.equipped && w.system?.category !== "natural") continue;
+    const hit = weaponRunewords(w).find(r => r.fx[prop]);
+    if (hit) return { weapon: w, ...hit };
+  }
+  return null;
+}
+
+/**
  * «Глиф восстановления»: при каждом восстановлении ПЗ — на 1 больше (до максимума). Ловится в preUpdateActor, поэтому
  * работает для любого источника: зелья, отдых, регенерация, лечение, ручная правка ведущего.
  */

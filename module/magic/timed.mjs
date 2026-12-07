@@ -23,6 +23,10 @@ export async function deductActorHp(actor, amount, { patch = {}, updateOptions =
   let remaining = loss;
   let absorbed = 0;
 
+  const isImmortal = actor?.type === "character" && (
+    sys?.raceKey === "highVampire" || sys?.raceKey === "higherVampire"
+    || actor.items?.some(i => i.type === "race" && i.system?.key === "highVampire")
+  );
   if (remaining > 0) {
     const adrenTemp = Number(sys?.adrenaline?.tempHp ?? 0);
     if (adrenTemp > 0) {
@@ -41,7 +45,6 @@ export async function deductActorHp(actor, amount, { patch = {}, updateOptions =
     if (remaining > 0) {
       const hpAfter = hpBefore - remaining;
       nextPatch["system.hp.value"] = hpAfter;
-      const isImmortal = actor.type === "character" && (sys.raceKey === "highVampire" || sys.raceKey === "higherVampire");
       if (hpBefore < 0 && hpAfter < 0 && !isImmortal && "deathSaves" in sys) {
         nextPatch["system.deathSaves.penalty"] = (sys.deathSaves?.penalty ?? 0) + 1;
       }
@@ -52,11 +55,12 @@ export async function deductActorHp(actor, amount, { patch = {}, updateOptions =
     await actor.update(nextPatch, updateOptions);
   }
   const hpAfter = Number(actor?.system?.hp?.value ?? hpBefore);
-  const dying = hpAfter < 0 && !actor?.statuses?.has("dead");
+  const canDieStatus = actor?.type === "character" && !isImmortal;
+  const dying = canDieStatus && hpAfter < 0 && !actor?.statuses?.has("dead");
   if (dying && !actor.statuses.has("dying")) {
     await actor.toggleStatusEffect("dying", { active: true }).catch(() => {});
   }
-  return { absorbed, remaining, hpBefore, hpAfter, enteredDying: hpBefore >= 0 && hpAfter < 0 };
+  return { absorbed, remaining, hpBefore, hpAfter, enteredDying: canDieStatus && hpBefore >= 0 && hpAfter < 0 };
 }
 
 /**
@@ -94,10 +98,11 @@ export async function tickWeaponCoats(actor) {
 export function isMagicTimed(effect) {
   const f = effect.flags?.vedmak ?? {};
   const key = String(f.timed?.key ?? "");
-  // Истинная форма высшего вампира (character/true-form.mjs), необязательное продление заклинаний,
+  // Истинная форма высшего вампира (character/true-form.mjs), баффы заклинаний, необязательное продление заклинаний,
   // материализация призрака («Отвар из кающегося») и отдача «Отвара из лешего» живут по тем же срокам
   return key === "shield" || key === "trueForm" || key === "penitent" || !!f.leshenPenalty
-    || key.startsWith("regen:") || key.startsWith("optMaintain:") || f.statusRounds !== undefined;
+    || !!f.magicalGiftEffect || !!f.spellBuff || key.startsWith("gift:")
+    || key.startsWith("buff:") || key.startsWith("regen:") || key.startsWith("optMaintain:") || f.statusRounds !== undefined;
 }
 
 /** Эффект-метка щита (Квен, «Активный щит») или поддержание щита. */
@@ -118,10 +123,25 @@ export async function zeroShieldIfFree(actor, removing = []) {
   await zeroShield(actor);
 }
 
+/** Есть ли у заклинателя активный (ещё не снятый) эффект maintainOptional для этого дочернего эффекта. */
+export function hasLiveMaintainOptional(effect) {
+  const f = effect?.flags?.vedmak ?? {};
+  if (f.maintainOptional) return false;
+  const link = f.spellBuff ?? f.spellLink;
+  const casterUuid = link?.casterUuid ?? f.casterUuid;
+  const itemId = link?.itemId ?? link?.spellId ?? f.sourceSpell;
+  if (!casterUuid || !itemId) return false;
+  const caster = casterUuid === effect.parent?.uuid ? effect.parent : fromUuidSync(casterUuid);
+  const actor = caster?.actor ?? (caster?.documentName === "Actor" ? caster : null);
+  if (!actor) return false;
+  return actor.effects.some(e => e.active && e.flags?.vedmak?.maintainOptional?.itemId === itemId);
+}
+
 /** Бой кончился: остаток раундов щитов, регенерации, статусов, ядов на клинке и клея становится временем, а истёкшие снимаются. */
 async function roundsToTime(combat) {
   const roundSec = CONFIG.time.roundTime || 3;
   const now = game.time.worldTime ?? 0;
+  const expiredOptionalKeys = [];
   for (const actor of new Set(combat.combatants.map(c => c.actor).filter(Boolean))) {
     const updates = [];
     const expired = [];
@@ -141,10 +161,13 @@ async function roundsToTime(combat) {
         updates.push(update);
       } else if (e.duration?.expired || f.timed?.pendingExpire) {
         expired.push(e.id);
+        if (f.maintainOptional) {
+          expiredOptionalKeys.push({ casterUuid: f.maintainOptional.casterUuid || actor.uuid, itemId: f.maintainOptional.itemId });
+        }
       }
     }
     if (updates.length) await actor.updateEmbeddedDocuments("ActiveEffect", updates);
-    if (expired.length) await actor.deleteEmbeddedDocuments("ActiveEffect", expired).catch(() => {});
+    if (expired.length) await deleteEffectsSafe(actor, expired, { vedmakToxicityChecked: true }).catch(() => {});
     // Раундовые яды на клинке: переводим остаток раундов во время мира
     const coatUpdates = [];
     for (const w of actor.itemTypes?.weapon ?? []) {
@@ -161,6 +184,25 @@ async function roundsToTime(combat) {
       }
     }
     if (coatUpdates.length) await actor.updateEmbeddedDocuments("Item", coatUpdates).catch(() => {});
+  }
+  // Дочищаем sibling-эффекты в pendingExpire на союзниках, чьё maintainOptional истекло к концу боя
+  if (expiredOptionalKeys.length) {
+    const seen = new Set();
+    const actors = [
+      ...game.actors,
+      ...(canvas?.tokens?.placeables ?? []).map(t => t.actor).filter(Boolean)
+    ];
+    for (const actor of actors) {
+      if (!actor || seen.has(actor.uuid)) continue;
+      seen.add(actor.uuid);
+      const stale = actor.effects.filter(e => {
+        const f = e.flags?.vedmak ?? {};
+        if (!f.timed?.pendingExpire || f.timed?.rounds > 0) return false;
+        const link = f.spellBuff ?? f.spellLink;
+        return link && expiredOptionalKeys.some(k => k.casterUuid === link.casterUuid && k.itemId === link.itemId);
+      }).map(e => e.id);
+      if (stale.length) await deleteEffectsSafe(actor, stale, { vedmakToxicityChecked: true }).catch(() => {});
+    }
   }
 }
 
@@ -218,7 +260,21 @@ export function registerTimedHooks() {
     // в бою — начало хода носителя с записью в чат (откат бонусов ПЗ/Вын делает effect-lifecycle.mjs).
     if (changes.duration?.expired === true) {
       if (!inCombat(actor) && isMagicTimed(effect)) {
-        effect.delete().catch(err => console.warn("vedmak | снятие истёкшего эффекта магии", err));
+        // Не удаляем sibling-эффекты раньше, чем обработано/истекло их родительское maintainOptional
+        if (hasLiveMaintainOptional(effect) || !actor.effects.has(effect.id)) return;
+        const opt = effect.flags?.vedmak?.maintainOptional;
+        effect.delete().then(async () => {
+          if (!opt) return;
+          const casterUuid = opt.casterUuid || actor.uuid;
+          const targets = new Set([actor, ...game.actors, ...(canvas?.tokens?.placeables ?? []).map(t => t.actor).filter(Boolean)]);
+          for (const t of targets) {
+            const stale = t.effects.filter(e => {
+              const link = e.flags?.vedmak?.spellBuff ?? e.flags?.vedmak?.spellLink;
+              return link && link.casterUuid === casterUuid && link.itemId === opt.itemId && (e.duration?.expired || timeIsUp(e));
+            }).map(e => e.id);
+            if (stale.length) await deleteEffectsSafe(t, stale, { vedmakToxicityChecked: true }).catch(() => {});
+          }
+        }).catch(err => console.warn("vedmak | снятие истёкшего эффекта магии", err));
       }
       return;
     }

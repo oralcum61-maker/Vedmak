@@ -7,6 +7,7 @@ import { statusRollMods } from "../../combat/statuses.mjs";
 import { combatantFor } from "../../combat/common.mjs";
 import { buffDuration } from "../buffs.mjs";
 import { aggregateDiseaseFlags } from "../../config/diseases-flags.mjs";
+import { actorRuneword } from "../../crafting/glyphs.mjs";
 
 /** Сколько Энергии уже израсходовано в текущем раунде боя. */
 export function vigorUsed(actor) {
@@ -317,10 +318,11 @@ export async function setTimedEffect(actor, { name, img, key, rounds = 0, minute
  * rounds — число или формула из автоматизации; пусто — срок из «Длительности» или поддержание.
  */
 export async function regenData(actor, item, auto, cost) {
-  const regen = { hp: auto.hp, rounds: auto.rounds || "", casterUuid: actor.uuid, itemId: item.id };
+  const doubleRoll = !!actorRuneword(actor, "doubleDurationRoll");
+  const regen = { hp: auto.hp, rounds: auto.rounds || "", casterUuid: actor.uuid, itemId: item.id, ...(doubleRoll ? { doubleRoll: true } : {}) };
   if (regen.rounds) return regen;
   if (item.system.maintainFor(cost) > 0) return { ...regen, maintain: true };
-  const time = await buffDuration(item.system.duration);
+  const time = await buffDuration(item.system.duration, { doubleRoll });
   if (time.rounds) regen.rounds = String(time.rounds);
   else if (time.minutes) regen.minutes = time.minutes;
   return regen;
@@ -331,12 +333,18 @@ export async function regenData(actor, item, auto, cost) {
  * maintain — пока заклинатель поддерживает заклинание (снимает buffs.mjs вместе с поддержанием).
  * @returns {Promise<{effect: ActiveEffect, term: string, blocked: boolean}>} term — срок для карточки: « (5 раундов)»
  */
-export async function applyRegen(actor, { hp, rounds, minutes = 0, maintain = false, casterUuid, itemId, name, img, cast = null }) {
+export async function applyRegen(actor, { hp, rounds, minutes = 0, maintain = false, doubleRoll = false, casterUuid, itemId, name, img, cast = null }) {
   if (actor?.system?.derived?.diseaseFlags?.noMagicHeal || aggregateDiseaseFlags(actor).noMagicHeal) {
     return { effect: null, term: "", blocked: true };
   }
   let n = 0;
-  if (rounds) n = Number.isFinite(Number(rounds)) ? Number(rounds) : (await new Roll(String(rounds)).evaluate()).total;
+  if (rounds) {
+    if (Number.isFinite(Number(rounds))) n = Number(rounds);
+    else {
+      const r1 = (await new Roll(String(rounds)).evaluate()).total;
+      n = doubleRoll ? Math.max(r1, (await new Roll(String(rounds)).evaluate()).total) : r1;
+    }
+  }
   const extra = { regen: hp };
   if (cast) extra.cast = cast;
   if (casterUuid) extra.spellLink = { casterUuid, itemId, maintain: !!maintain };

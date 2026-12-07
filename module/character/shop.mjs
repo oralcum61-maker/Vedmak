@@ -431,6 +431,10 @@ export async function openRepairOrderDialog(storage, hero = null) {
   if (storage?.type !== "loot" || storage.system.kind !== "shop") return null;
   hero ??= await chooseHero(storage);
   if (!hero) return null;
+  if (!game.user.isGM) {
+    const refusal = shopRefusalReason(storage, hero);
+    if (refusal) return refuse(refusal);
+  }
   const damaged = hero.items
     .filter(i => ["weapon", "armor"].includes(i.type))
     .map(i => ({ item: i, quote: repairQuote(storage, i), equipped: !!i.system?.equipped }))
@@ -504,9 +508,14 @@ export async function openRepairOrderDialog(storage, hero = null) {
 /** Сдать в починку сразу несколько (или все, если itemUuids не передан) повреждённых предметов. */
 export async function placeBatchRepairOrder(storage, hero, itemUuids = null) {
   if (storage?.type !== "loot" || storage.system.kind !== "shop" || !hero) return null;
-  const uuids = Array.isArray(itemUuids)
+  if (!game.user.isGM) {
+    const refusal = shopRefusalReason(storage, hero);
+    if (refusal) return refuse(refusal);
+  }
+  const rawUuids = Array.isArray(itemUuids)
     ? itemUuids
     : hero.items.filter(i => ["weapon", "armor"].includes(i.type) && repairQuote(storage, i)).map(i => i.uuid);
+  const uuids = [...new Set(rawUuids.filter(Boolean))];
   if (!uuids.length) return null;
   const req = uuids.length === 1
     ? { storageUuid: storage.uuid, kind: "repair", heroUuid: hero.uuid, itemUuid: uuids[0] }
@@ -521,6 +530,10 @@ export async function openCraftOrderDialog(storage, hero = null) {
   if (storage?.type !== "loot" || storage.system.kind !== "shop") return null;
   hero ??= await chooseHero(storage);
   if (!hero) return null;
+  if (!game.user.isGM) {
+    const refusal = shopRefusalReason(storage, hero);
+    if (refusal) return refuse(refusal);
+  }
 
   const heroRecipes = hero.items.filter(i => i.type === "recipe")
     .map(r => {
@@ -603,8 +616,30 @@ export async function openCraftOrderDialog(storage, hero = null) {
 /** Оформить заказ мастеру программно (для макросов и автотестов; всегда через очередь activeGM). */
 export async function placeShopOrder(storage, hero, { kind = "repair", itemUuid = "", recipeUuid = "" } = {}) {
   if (storage?.type !== "loot" || storage.system.kind !== "shop" || !hero) return null;
+  if (!game.user.isGM) {
+    const refusal = shopRefusalReason(storage, hero);
+    if (refusal) return refuse(refusal);
+  }
   const req = { storageUuid: storage.uuid, kind, heroUuid: hero.uuid, itemUuid, recipeUuid };
   return asGM("shopOrderCreate", req);
+}
+
+function canUseCraftRecipe(recipe, hero, user, storage) {
+  if (!recipe || recipe.type !== "recipe") return false;
+  if (user.isGM) return true;
+  if (recipe.parent === hero) return true;
+  if (recipe.pack) {
+    const pack = game.packs.get(recipe.pack);
+    const packVisible = pack && (typeof pack.testUserPermission === "function"
+      ? pack.testUserPermission(user, "LIMITED")
+      : recipe.pack === "vedmak.recipes");
+    if (!packVisible) return false;
+    if (!isCompendiumDocAllowed(recipe, { filterReplaced: true })) return false;
+    const prof = storage?.system?.shopProfile || "";
+    if (prof && !matchesProfile(prof, "recipes", recipe)) return false;
+    return true;
+  }
+  return !!recipe.testUserPermission?.(user, "OWNER");
 }
 
 function craftFee(storage, recipe) {
@@ -621,6 +656,10 @@ async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", 
   const hero = await fromUuid(heroUuid);
   if (!user || storage?.type !== "loot" || storage.system.kind !== "shop" || hero?.documentName !== "Actor") return null;
   if (!storage.testUserPermission(user, "OBSERVER") || !hero.testUserPermission(user, "OWNER")) return null;
+  if (!user.isGM) {
+    const refusal = shopRefusalReason(storage, hero);
+    if (refusal) { notifyUser(userId, refusal, "warn"); return null; }
+  }
 
   const now = game.time?.worldTime ?? 0;
   const orders = foundry.utils.deepClone(storage.system.orders ?? []);
@@ -689,10 +728,12 @@ async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", 
   }
 
   if (kind === "repairBatch") {
+    const seenIds = new Set();
     const entries = [];
     for (const u of itemUuids ?? []) {
       const item = await fromUuid(u);
-      if (!item || item.parent !== hero) continue;
+      if (!item || item.documentName !== "Item" || item.parent !== hero || seenIds.has(item.id)) continue;
+      seenIds.add(item.id);
       const quote = repairQuote(storage, item);
       if (quote) entries.push({ item, quote });
     }
@@ -733,7 +774,10 @@ async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", 
 
   if (kind === "craft") {
     const recipe = await fromUuid(recipeUuid);
-    if (!recipe || recipe.type !== "recipe") return null;
+    if (!canUseCraftRecipe(recipe, hero, user, storage)) {
+      notifyUser(userId, "Этот чертёж или формула недоступны для заказа.", "warn");
+      return null;
+    }
     const price = craftFee(storage, recipe);
     if (!planSpendWithConversion(hero, price).ok) return null;
     const hours = parseCraftHours(recipe.system.time);

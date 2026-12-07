@@ -115,12 +115,12 @@ export async function convertActorToCombatTechniques(actor) {
       toDelete.push(item.id);
       splitCount++;
     }
-    if (toCreate.length) await actor.createEmbeddedDocuments("Item", toCreate);
-    if (toDelete.length) await actor.deleteEmbeddedDocuments("Item", toDelete);
+    if (toCreate.length && isLiveActor(actor)) await actor.createEmbeddedDocuments("Item", toCreate);
+    if (toDelete.length && isLiveActor(actor)) await actor.deleteEmbeddedDocuments("Item", toDelete);
   }
 
   // Стартовый школьный приём ведьмака (убираем устаревший авто-приём при переключении catSchoolAlt / dualWieldOverhaul)
-  if (actor.type === "character" && actor.system?.details?.school) {
+  if (isLiveActor(actor) && actor.type === "character" && actor.system?.details?.school) {
     const schoolKey = actor.system.details.school;
     const targetKey = schoolKey === "cat" && ctOpt("catSchoolAlt") ? "schoolCatAlt"
       : schoolKey === "viper" && ctOpt("dualWieldOverhaul") ? "schoolViperAlt"
@@ -128,10 +128,10 @@ export async function convertActorToCombatTechniques(actor) {
     const staleAuto = (actor.itemTypes?.technique ?? [])
       .filter(t => t.getFlag(SYS, "ctAutoSchool") && t.system?.key !== targetKey)
       .map(t => t.id);
-    if (staleAuto.length) await actor.deleteEmbeddedDocuments("Item", staleAuto);
+    if (staleAuto.length && isLiveActor(actor)) await actor.deleteEmbeddedDocuments("Item", staleAuto);
     if (targetKey && !hasTechnique(actor, targetKey)) {
       const data = await loadSchoolTechniqueData(schoolKey);
-      if (data) {
+      if (data && isLiveActor(actor)) {
         await actor.createEmbeddedDocuments("Item", [data]);
         techAdded++;
       }
@@ -204,10 +204,17 @@ export async function revertActorFromCombatTechniques(actor, { keepTechniques = 
       }
     }
   }
-  if (toCreate.length) await actor.createEmbeddedDocuments("Item", toCreate);
-  if (toDelete.length) await actor.deleteEmbeddedDocuments("Item", toDelete);
-  if (!keepTechniques && actor.getFlag(SYS, "ctRefSpent")) await actor.unsetFlag(SYS, "ctRefSpent");
+  if (toCreate.length && isLiveActor(actor)) await actor.createEmbeddedDocuments("Item", toCreate);
+  if (toDelete.length && isLiveActor(actor)) await actor.deleteEmbeddedDocuments("Item", toDelete);
+  if (!keepTechniques && isLiveActor(actor) && actor.getFlag(SYS, "ctRefSpent")) await actor.unsetFlag(SYS, "ctRefSpent");
   return { mergedCount, techRemoved };
+}
+
+/** Актёр (или его непривязанный токен) ещё существует в коллекции мира/сцены. */
+function isLiveActor(actor) {
+  if (!actor) return false;
+  if (actor.isToken) return !!actor.token?.parent?.tokens?.has?.(actor.token.id);
+  return !!game.actors?.has?.(actor.id);
 }
 
 /** Собрать всех актёров мира + несвязанных токенов на активных сценах. */

@@ -3,7 +3,6 @@
 import { DERIVED, SKILL_STATS, STATS } from "../config/stats.mjs";
 import { skillsByStat } from "../config/skills.mjs";
 import { balanceColumns } from "../util.mjs";
-import { profileSheet } from "../apps/perf.mjs";
 import { setDuelResolve } from "../combat/verbal.mjs";
 import { markLockedActions, guardLockedActions } from "./view-only.mjs";
 import { bindItemMenu, closeItemMenu } from "./item-menu.mjs";
@@ -43,7 +42,7 @@ const LIMITED_TEMPLATE = "systems/vedmak/templates/actor/limited.hbs";
  * вкладки, просмотр предмета и эффекта, карточка в чат, монеты из добычи в свой кошелёк.
  */
 const VIEW_ACTIONS = new Set(["tab", "itemEdit", "effectEdit", "itemPost", "abilityPost", "lootCoins",
-  "toggleTrainedOnly", "showPortrait"]);
+  "toggleTrainedOnly", "toggleCombatView", "showPortrait"]);
 
 /**
  * Действия на строках, которые сами что-то показывают (основа проверки, надето ли, включён ли эффект, какие
@@ -229,6 +228,7 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   static async #onProfileSheet() {
+    const { profileSheet } = await import("../apps/perf.mjs");
     await profileSheet(this);
   }
 
@@ -565,7 +565,7 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     bindItemMenu(this);
     // Поиск навыка (PLAN 4.275): прячет строки не по запросу и пустые группы; запрос по названию параметра оставляет группу целиком
     if (hasPart("skills")) {
-      for (const input of this.element.querySelectorAll("input.skill-find")) input.value = this.skillFind;
+      for (const input of this.element.querySelectorAll("input.skill-find:not([data-sheet-search])")) input.value = this.skillFind;
       if ((this.skillFind ?? "").trim()) this.#applySkillFind();
     }
     // Сворачиваемые блоки (особенности расы в «Дневнике», сопротивления чудовища): запоминаем выбор в браузере
@@ -606,7 +606,7 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     // Поиск навыка: ввод фильтрует на месте без перерисовки
     this.element.addEventListener("input", event => {
       const input = event.target;
-      if (!(input instanceof Element) || !input.matches("input.skill-find")) return;
+      if (!(input instanceof Element) || !input.matches("input.skill-find:not([data-sheet-search])")) return;
       this.skillFind = input.value;
       this.#applySkillFind();
     });
@@ -620,7 +620,7 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     this.element.addEventListener("change", async event => {
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (target.matches("input.skill-find")) {
+      if (target.matches("input.skill-find, input[data-sheet-search]")) {
         // Строка поиска — не поле актёра: форму листа не отправляет
         event.stopPropagation();
         return;

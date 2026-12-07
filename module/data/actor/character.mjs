@@ -5,7 +5,7 @@ import { int, str, html, moneySchema } from "../fields.mjs";
 import { statsSchema, skillsSchema, resourcesSchema, prepareCommonDerived, resetModFields } from "./common.mjs";
 import { glyphFx } from "../../config/crafting.mjs";
 import { SOCIAL_TABLE, SOCIAL_OVERRIDES, REGIONS, witcherSchools, abilityBonus, socialLabel } from "../../config/character.mjs";
-import { activeMagicalGift, hasGiftKey, LEY_LINES, GOETIA_DEMONS } from "../../config/tome-of-chaos.mjs";
+import { activeMagicalGift, hasGiftKey, LEY_LINES_CORE, GOETIA_DEMONS_CORE } from "../../config/tome-of-chaos-core.mjs";
 import { ctEnabled, activeWitcherSets } from "../../config/combat-techniques.mjs";
 
 const { SchemaField, BooleanField, ArrayField, ObjectField } = foundry.data.fields;
@@ -184,10 +184,10 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
       if (!e.active) continue;
       const vf = e.flags?.vedmak;
       if (!vf) continue;
-      if (!leyLine && vf.leyLine && LEY_LINES[vf.leyLine.element]) leyLine = vf.leyLine.element;
+      if (!leyLine && vf.leyLine && LEY_LINES_CORE[vf.leyLine.element]) leyLine = vf.leyLine.element;
       if (vf.leyDrain) leyDrainStacks += Number(vf.leyDrain.stacks) || 1;
       if (vf.goetiaPact && vf.goetiaPact.demon === "horned" && vf.goetiaPact.bound) {
-        hornedFloor = Math.max(hornedFloor, vf.goetiaPact.greater ? GOETIA_DEMONS.horned.greaterBoundFloor : GOETIA_DEMONS.horned.boundFloor);
+        hornedFloor = Math.max(hornedFloor, vf.goetiaPact.greater ? GOETIA_DEMONS_CORE.horned.greaterBoundFloor : GOETIA_DEMONS_CORE.horned.boundFloor);
       }
       if (!trueFormEff && vf.trueForm) trueFormEff = e;
       if (!bearForm && vf.bearForm) bearForm = vf.bearForm;

@@ -2,11 +2,37 @@
 // Некромантия и «Неупокоенные духи» (стр. 130–131), Гоэтия и Истинные имена (стр. 140–144).
 
 import { normName } from "../util.mjs";
+import {
+  LEY_LINE_DC,
+  GIFT_FORBIDDEN_PROFS,
+  GIFT_FORBIDDEN_RACES,
+  leyDrainPenalty,
+  leyLineVigorDelta,
+  earthLeyDcBump,
+  hasGiftKey,
+  isGiftEligible,
+  isNecromancySpell,
+  hasNecroGateway,
+  boundHornedFloor,
+  activeLucifuge
+} from "./tome-of-chaos-core.mjs";
+
+export {
+  LEY_LINE_DC,
+  GIFT_FORBIDDEN_PROFS,
+  GIFT_FORBIDDEN_RACES,
+  leyDrainPenalty,
+  leyLineVigorDelta,
+  earthLeyDcBump,
+  hasGiftKey,
+  isGiftEligible,
+  isNecromancySpell,
+  hasNecroGateway,
+  boundHornedFloor,
+  activeLucifuge
+};
 
 const SYS = "vedmak";
-
-/** Базовая СЛ подключения к Лей-линии (действие, Сотворение заклинаний). */
-export const LEY_LINE_DC = 16;
 
 /** Стихии Лей-линий («Том Хаоса», стр. 8–9). */
 export const LEY_LINES = {
@@ -151,9 +177,7 @@ export const MAGICAL_GIFTS = {
   }
 };
 
-/** Профессии и расы, которые по RAW («Том Хаоса», стр. 74) не могут брать Магический дар без особого разрешения ведущего. */
-export const GIFT_FORBIDDEN_PROFS = new Set(["mage", "priest", "witcher", "waterMage", "fireMage", "necromancer", "demonologistAlz"]);
-export const GIFT_FORBIDDEN_RACES = new Set(["witcher", "dwarf", "gnome", "halfling", "higherVampire"]);
+/** Профессии и расы, которые по RAW («Том Хаоса», стр. 74) не могут брать Магический дар — реэкспорт из tome-of-chaos-core.mjs. */
 
 /* -------------------------------------------------------------------------- */
 /*  Некромантия: таблица «Неупокоенные духи» (стр. 130–131)                   */
@@ -239,7 +263,7 @@ export const DEMON_NAME_TABLE = [
 ];
 
 /** Все 60 слогов плоским списком для выбора третьего слога «по велению сердца». */
-export const DEMON_SYLLABLES = DEMON_NAME_TABLE.flat();
+export const DEMON_SYLLABLES = /* @__PURE__ */ DEMON_NAME_TABLE.flat();
 
 /** Демоны Гоэтии и их дары (стр. 141–142). */
 export const GOETIA_DEMONS = {
@@ -313,15 +337,10 @@ export const GOETIA_RITUALS = {
 };
 
 /* -------------------------------------------------------------------------- */
-/*  Чистые функции чтения состояния «Тома Хаоса» (безопасны для data-моделей) */
+/*  Полные функции чтения состояния «Тома Хаоса» (с полными текстами каталога) */
 /* -------------------------------------------------------------------------- */
 
-const NECRO_NAMES = new Set([
-  "восстановление трупа", "буря душ", "сеанс", "оживление трупа",
-  "воскрешение", "похищение души", "пробуждение мозга", "прикосновение смерти"
-]);
-
-/** Активный эффект Лей-линии на акторе. */
+/** Активный эффект Лей-линии на акторе (с полным описанием из LEY_LINES). */
 export function activeLeyLine(actor) {
   const eff = actor?.effects?.find(e => e.active && e.flags?.[SYS]?.leyLine);
   if (!eff) return null;
@@ -330,36 +349,17 @@ export function activeLeyLine(actor) {
   return cfg ? { effect: eff, element, cfg } : null;
 }
 
-/** Суммарный штраф к Энергии от отката смешанной Лей-линии (жрец/друид: −2 на 6 ч, складывается). */
-export function leyDrainPenalty(actor) {
-  let stacks = 0;
-  for (const eff of actor?.effects ?? []) {
-    if (eff.active && eff.flags?.[SYS]?.leyDrain) stacks += Number(eff.flags[SYS].leyDrain.stacks) || 1;
-  }
-  return stacks * 2;
-}
+let fullGiftByNormName = null;
 
-/** Суммарная правка порога Энергии от Лей-линии (+4 для смешанной, −2 за каждый стек отката). */
-export function leyLineVigorDelta(actor) {
-  const ley = activeLeyLine(actor);
-  const bonus = ley?.element === "mixed" ? 4 : 0;
-  return bonus - leyDrainPenalty(actor);
-}
-
-/** Текущая надбавка к СЛ повторного подключения к Лей-линии земли. */
-export function earthLeyDcBump(actor) {
-  return Math.max(0, Number(actor?.getFlag?.(SYS, "earthLeyDcBump")) || 0);
-}
-
-const GIFT_BY_NORM_NAME = new Map(Object.values(MAGICAL_GIFTS).map(g => [normName(g.name), g]));
-
-/** Найти Магический дар по названию (для предметов компендиума kind === "gift"). */
+/** Найти Магический дар по названию (полная запись из MAGICAL_GIFTS). */
 export function giftByName(name) {
   const n = normName(name);
-  return n ? (GIFT_BY_NORM_NAME.get(n) ?? null) : null;
+  if (!n) return null;
+  fullGiftByNormName ??= new Map(Object.values(MAGICAL_GIFTS).map(g => [normName(g.name), g]));
+  return fullGiftByNormName.get(n) ?? null;
 }
 
-/** Активный Магический дар персонажа (из флага или вложенного предмета типа spell/gift). */
+/** Активный Магический дар персонажа (полная запись из MAGICAL_GIFTS). */
 export function activeMagicalGift(actor) {
   if (!actor) return null;
   const key = actor.getFlag?.(SYS, "magicalGift");
@@ -372,35 +372,7 @@ export function activeMagicalGift(actor) {
   return null;
 }
 
-/** Проверить, владеет ли персонаж конкретным Магическим даром. */
-export function hasGiftKey(actor, key) {
-  return activeMagicalGift(actor)?.key === key;
-}
-
-/** Подходит ли персонаж для Магического дара по RAW (стр. 74). */
-export function isGiftEligible(actor) {
-  if (!actor || actor.type !== "character") return false;
-  const profKey = actor.system.professionKey;
-  const raceKey = actor.system.raceKey;
-  if (GIFT_FORBIDDEN_PROFS.has(profKey) || GIFT_FORBIDDEN_RACES.has(raceKey)) return false;
-  if ((actor.system.profession?.system?.vigor ?? 0) > 0) return false;
-  return true;
-}
-
-/** Относится ли заклинание или ритуал к некромантии. */
-export function isNecromancySpell(item) {
-  if (!item) return false;
-  if (item.system?.branch === "necromancy") return true;
-  const n = normName(item.name);
-  return NECRO_NAMES.has(n) || /некромант/.test(n);
-}
-
-/** Активен ли на заклинателе эффект «Врата духов» (от таблицы Неупокоенных духов). */
-export function hasNecroGateway(actor) {
-  return !!(actor?.effects?.some(e => e.active && e.flags?.[SYS]?.necroGateway));
-}
-
-/** Активные демонические пакты (связанные и несвязанные) на акторе. */
+/** Активные демонические пакты (с полным текстом дара из GOETIA_DEMONS). */
 export function activeGoetiaPacts(actor) {
   return (actor?.effects ?? [])
     .filter(e => e.active && e.flags?.[SYS]?.goetiaPact)
@@ -413,23 +385,6 @@ export function activeGoetiaPacts(actor) {
         : (p.greater ? cfg.greaterUnbound : cfg.unbound);
       return { id: e.id, effect: e, ...p, demonName, giftText, cfg };
     });
-}
-
-/** Нижний предел Реа и Лвк от Связанного Рогатого демона (12 для обычного, 14 для Великого, стр. 141). */
-export function boundHornedFloor(actor) {
-  let floor = 0;
-  for (const p of activeGoetiaPacts(actor)) {
-    if (p.demon === "horned" && p.bound) {
-      floor = Math.max(floor, p.greater ? GOETIA_DEMONS.horned.greaterBoundFloor : GOETIA_DEMONS.horned.boundFloor);
-    }
-  }
-  return floor;
-}
-
-/** Активная метка Люцифуга (провал Ритуала Именования). */
-export function activeLucifuge(actor) {
-  const eff = actor?.effects?.find(e => e.active && e.flags?.[SYS]?.lucifuge);
-  return eff ? { id: eff.id, effect: eff, ...eff.flags[SYS].lucifuge } : null;
 }
 
 /** Данные для полосы «Том Хаоса» на вкладке Магия листа персонажа. */

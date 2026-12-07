@@ -1170,11 +1170,11 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .application.vedmak.character .stats-tab .stat-row .base .cap { letter-spacing: .1em; }
 
 /* Навыки (PLAN 4.275): поиск в шапке; у невложенных навыков пустые насечки не шумят */
-.application.vedmak .skills-head .skill-find {
+.application.vedmak .skills-head :is(.skill-find, .vd-tab-search) {
   flex: 1 1 8.5rem; min-width: 7.5rem; max-width: 12rem; width: auto; height: 30px; padding: 0 .6rem; font-size: .8rem; color: #e2ddd0;
   background: var(--vd-well-bg, #0b0c0e); border: 1px solid #040405; border-radius: 3px; box-shadow: var(--vd-well-shadow);
 }
-.application.vedmak .skills-head .skill-find::placeholder { color: #7a766e; }
+.application.vedmak .skills-head :is(.skill-find, .vd-tab-search)::placeholder { color: #7a766e; }
 .application.vedmak .skills-head:has(.pane-switch a.active[data-tab="profession"]) .skill-find,
 .application.vedmak .skills-head:has(.pane-switch a.active[data-tab="race"]) .skill-find,
 .application.vedmak .skills-head:has(.pane-switch a.active[data-tab="race"]) .trained-toggle { display: none; }

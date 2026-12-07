@@ -59,12 +59,16 @@ export function allyTarget(uuid) {
  * Срок баффа по тексту длительности.
  * @returns {Promise<{rounds?: number, minutes?: number, maintain?: true}>}
  */
-export async function buffDuration(text) {
+export async function buffDuration(text, { doubleRoll = false } = {}) {
   const t = String(text ?? "").toLowerCase();
   if (/активн/.test(t)) return { maintain: true };
   const m = t.match(/(\d+d\d+|\d+)\s*(раунд|минут|час|дн|ден|недел)/);
   if (!m) return {};
-  const n = /d/.test(m[1]) ? (await new Roll(m[1]).evaluate()).total : Number(m[1]);
+  let n;
+  if (/d/.test(m[1])) {
+    const r1 = (await new Roll(m[1]).evaluate()).total;
+    n = doubleRoll ? Math.max(r1, (await new Roll(m[1]).evaluate()).total) : r1;
+  } else n = Number(m[1]);
   if (m[2] === "раунд") return { rounds: n };
   const perUnit = { минут: 1, час: 60, дн: 1440, ден: 1440, недел: 10080 }[m[2]];
   return { minutes: n * perUnit };

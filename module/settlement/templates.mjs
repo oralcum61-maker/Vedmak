@@ -5,6 +5,7 @@
 
 import { createBuildings, buildingSource } from "./settlement.mjs";
 import { realmPrompt, realmConfirm } from "../apps/realm-dialog.mjs";
+import { setWorldSetting } from "../core/sockets.mjs";
 import { refuse, compareRu } from "../util.mjs";
 
 const SYS = "vedmak";
@@ -18,7 +19,7 @@ export function templates() {
   return Object.values(all).filter(t => t?.id).sort((a, b) => compareRu(a.name, b.name));
 }
 
-const store = all => game.settings.set(SYS, KEY, Object.fromEntries(all.map(t => [t.id, t])));
+const store = all => setWorldSetting(KEY, Object.fromEntries(all.map(t => [t.id, t])));
 
 /** Шаблон из поселения: чертёж построек (как для стройки) + их уровень, работники и готовое обустройство. */
 export async function templateOf(actor, name = actor.name) {

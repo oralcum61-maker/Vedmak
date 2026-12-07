@@ -28,5 +28,6 @@ export {
 
 export {
   repeatZonesForTurn,
-  postZoneRepeat
+  postZoneRepeat,
+  triggerZoneRepeat
 } from "./cast/zones.mjs";

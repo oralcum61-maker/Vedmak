@@ -13,6 +13,7 @@ import { postCard } from "../core/cards.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
 import { townAlerts } from "../settlement/alerts.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
+import { ensureRareCss } from "../apps/lazy-ui.mjs";
 import {
   REALM_TO_SOCIAL_REGION, CONTINENT_BIOMES, EXOTIC_REALM_LABELS,
   WANTED_REGIONS, REALM_TO_WANTED_REGION, MAP_BIOME_TO_HUNT_TERRAIN,
@@ -284,15 +285,18 @@ export async function openMapForageDialog({ lng = 0, lat = 0, realmId = "", real
 export async function createMysteryFromContract(hazard) {
   if (!game.user.isGM) return refuse("Создавать тайны расследований может только ведущий.");
   if (!hazard) return null;
-  const { mysteries, saveMysteries, newMystery, newClue } = await import("../investigation/investigation.mjs");
+  const [{ mysteries, saveMysteries, newMystery, newClue }, { MYSTERY_DIFFICULTY }] = await Promise.all([
+    import("../investigation/investigation.mjs"),
+    import("../config/investigation.mjs")
+  ]);
   const skulls = Math.max(1, Math.min(5, Number(hazard.skulls) || 3));
-  const diffKey = skulls <= 1 ? "simple" : skulls === 2 ? "moderate" : skulls <= 4 ? "difficult" : "complex";
+  const diffKey = skulls <= 1 ? "easy" : skulls === 2 ? "average" : skulls === 3 ? "challenging" : skulls === 4 ? "difficult" : "impossible";
 
   const list = mysteries();
   const m = newMystery();
   m.goal = hazard.name || "Ведьмачий заказ";
   m.difficulty = diffKey;
-  const cMax = { simple: 25, moderate: 50, difficult: 75, complex: 100 }[diffKey] ?? 50;
+  const cMax = MYSTERY_DIFFICULTY[diffKey]?.complexity ?? 50;
   m.complexity = { value: cMax, max: cMax };
   m.visible = !hazard.gmOnly;
   m.participants = partyActors().map(a => a.uuid);
@@ -305,23 +309,21 @@ export async function createMysteryFromContract(hazard) {
 
   const c2 = newClue();
   c2.name = "Осмотр места нападения и следов";
-  c2.type = "examine";
+  c2.type = "scene";
   c2.revealed = true;
   c2.description = "Изучить отпечатки лап, когтей, запах и характер ран на месте происшествия.";
 
   const c3 = newClue();
   c3.name = "Сопоставление примет с бестиарием";
-  c3.type = "study";
+  c3.type = "research";
   c3.revealed = false;
   c3.description = hazard.gmNotes || "Определить истинный вид чудовища, его логово и уязвимости.";
 
   m.clues = [c1, c2, c3];
   list.push(m);
   await saveMysteries(list);
-  const { InvestigationApp } = await import("../apps/investigation-app.mjs");
-  const app = InvestigationApp.open();
-  app.selected = m.id;
-  app.render();
+  const [, { InvestigationApp }] = await Promise.all([ensureRareCss(), import("../apps/investigation-app.mjs")]);
+  InvestigationApp.open(m.id);
   ui.notifications?.info?.(`Расследование «${m.goal}» создано по заказу с карты.`);
   return m;
 }
@@ -645,12 +647,6 @@ export function registerContinentBridge() {
   });
 
   registerChatAction("haggleContract", handleHaggleContract);
-
-  registerChatAction("openMapWanted", (_message, button) => {
-    const region = button?.dataset?.region || undefined;
-    const actorId = button?.dataset?.actorId || undefined;
-    return game.vedmak?.wanted?.open?.({ region, actorId });
-  });
 
   if (game.vedmak?.continent && !game.vedmak.continent.openMapHuntDialog) {
     game.vedmak.continent.openMapHuntDialog = openMapHuntDialog;

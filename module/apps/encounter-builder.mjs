@@ -374,7 +374,7 @@ export async function spawnEncounter(entries, opts = {}) {
 /** Текстовая подсказка по уязвимостям чудовища для сводки ведущему. */
 function weaknessHints(actor) {
   const sys = actor?.system;
-  if (!sys) return [];
+  if (!sys || actor.type !== "monster") return [];
   const out = [];
 
   // Уязвимость к металлу

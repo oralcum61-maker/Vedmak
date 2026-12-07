@@ -11,7 +11,7 @@ import { rollD10 } from "../dice/check.mjs";
 import { factionShopModifiers } from "../campaign/contracts.mjs";
 import { wantedShopModifiers, handleContrabandSaleRisk, scanPartyContraband } from "../campaign/wanted.mjs";
 import { ccEnabled, isContrabandItem } from "../config/campaign-chronicles.mjs";
-import { postCard, esc, refuse } from "../util.mjs";
+import { postCard, esc, refuse, serialByKey } from "../util.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 const CONSUMED_ITEM_HAGGLES = new Set();
@@ -839,17 +839,41 @@ async function performPut({ storageUuid, itemUuid }, userId) {
 }
 
 /**
- * Изменения одного хранилища — по очереди: каждое читает остаток в начале, а пишет после ответа сервера.
+ * Изменения хранилища и кошелька героя — по очереди с единым порядком блокировок `heroUuid → storageUuid`:
+ * исключает и гонку совладельцев одной лавки, и межлавочную гонку кошелька одного героя без риска deadlock.
  */
+const heroQueues = new Map();
 const storageQueues = new Map();
+
+function canonicalActorKey(uuid) {
+  if (!uuid) return "";
+  const doc = fromUuidSync(uuid);
+  return doc?.actor?.uuid ?? doc?.uuid ?? uuid;
+}
+
+function resolveRequestHeroUuid(request) {
+  if (!request || typeof request !== "object") return "";
+  if (typeof request.heroUuid === "string" && request.heroUuid) return canonicalActorKey(request.heroUuid);
+  if (typeof request.itemUuid === "string" && request.itemUuid) {
+    const item = fromUuidSync(request.itemUuid);
+    if (item?.parent?.uuid) return canonicalActorKey(item.parent.uuid);
+    const idx = request.itemUuid.lastIndexOf(".Item.");
+    if (idx > 0) return canonicalActorKey(request.itemUuid.slice(0, idx));
+  }
+  if (request.storageUuid && request.orderId) {
+    const st = fromUuidSync(request.storageUuid);
+    const ord = st?.system?.orders?.find?.(o => o.id === request.orderId);
+    if (ord?.heroUuid) return canonicalActorKey(ord.heroUuid);
+  }
+  return "";
+}
+
 export function serialByStorage(fn) {
   return (request, userId) => {
-    const key = request?.storageUuid ?? "";
-    const run = (storageQueues.get(key) ?? Promise.resolve()).then(() => fn(request, userId));
-    const tail = run.catch(() => {});
-    storageQueues.set(key, tail);
-    tail.then(() => { if (storageQueues.get(key) === tail) storageQueues.delete(key); });
-    return run;
+    const storageKey = request?.storageUuid ?? "";
+    const heroKey = resolveRequestHeroUuid(request);
+    const runInStorage = () => serialByKey(storageQueues, storageKey, () => fn(request, userId));
+    return heroKey ? serialByKey(heroQueues, heroKey, runInStorage) : runInStorage();
   };
 }
 export const takeQueued = serialByStorage(performTake);

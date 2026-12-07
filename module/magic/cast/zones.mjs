@@ -141,6 +141,32 @@ function registerOrphanZoneHook() {
 registerOrphanZoneHook();
 
 /**
+ * Повторный удар одной долгой/продлённой зоны в текущем раунде (не чаще одного раза за раунд).
+ * Вызывается в начале хода заклинателя (`repeatZonesForTurn`) и при продлении `maintainOptional` (`extendOptionalSpell`).
+ * @returns {Promise<string|null>} строка отчёта или null
+ */
+export async function triggerZoneRepeat(actor, region, combat, { note = "" } = {}) {
+  const z = region?.flags?.vedmak?.zone;
+  if (!z?.repeat || !actor) return null;
+  const round = combat?.started ? combat.round : 1;
+  if (combat?.started && Number(z.lastRepeatRound) === round) return null;
+  const scene = region.parent ?? combat?.scene ?? canvas?.scene;
+  const shape = region.shapes?.[0];
+  const onScene = canvas?.ready && canvas?.scene?.id === scene?.id;
+  const tokens = shape && onScene
+    ? zoneTokens(shape, { region, exclude: actorToken(actor), showHidden: !actor.hasPlayerOwner })
+    : [];
+  if (combat?.started && (game.user?.isGM || region.isOwner)) {
+    await region.setFlag("vedmak", "zone.lastRepeatRound", round).catch(() => {});
+  }
+  if (!tokens.length) return null;
+  if (await postZoneRepeat(actor, region, tokens, { round, note })) {
+    return `${actor.items.get(z.itemId)?.name ?? z.itemName ?? region.name}: зона бьёт снова — целей ${tokens.length}.`;
+  }
+  return null;
+}
+
+/**
  * Начало хода заклинателя: каждая его долгая зона с уроном или статусами снова бьёт всех, кто в ней.
  * Карточка — та же, что при сотворении, с новыми целями; защита — против исходного результата.
  */
@@ -155,13 +181,10 @@ export async function repeatZonesForTurn(actor, combat) {
     if (!z.repeat || z.actorUuid !== actor.uuid) continue;
     // Поддержание уже прекращено — зону снимет обработчик конца поддержания
     if (z.maintain && !actor.effects.some(e => e.flags?.vedmak?.maintain?.itemId === z.maintain)) continue;
-    const shape = region.shapes?.[0];
-    const onScene = canvas?.scene?.id === scene?.id;
-    const tokens = shape && onScene ? zoneTokens(shape, { region, exclude: actorToken(actor), showHidden: !actor.hasPlayerOwner }) : [];
-    if (!tokens.length) continue;
-    if (await postZoneRepeat(actor, region, tokens, { round: combat?.round ?? 1 })) {
-      lines.push(`${actor.items.get(z.itemId)?.name ?? z.itemName ?? region.name}: зона бьёт снова — целей ${tokens.length}.`);
-    }
+    // Зона ждёт решения о продлении maintainOptional — не бьёт бесплатно до продления
+    if (z.until !== null && z.until !== undefined && combat && combat.round >= z.until) continue;
+    const line = await triggerZoneRepeat(actor, region, combat);
+    if (line) lines.push(line);
   }
   return lines;
 }

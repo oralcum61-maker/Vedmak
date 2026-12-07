@@ -21,7 +21,7 @@ export const STUCK_KINDS = {
   toxicZero: { label: "Токсичное отравление при 0% токсичности", checked: true },
   aimNoCombat: { label: "Прицеливание (aim) вне боя или от завершённого боя", checked: true },
   ctRefNoCombat: { label: "Невосстановленный штраф Реакции (боевые приёмы) вне боя", checked: true },
-  duelFatigue: { label: "Усталость словесного боя вне дуэли", checked: true },
+  duelState: { label: "Стеки и модификаторы словесного боя вне дуэли", checked: true },
   orphanZone: { label: "Осиротевшая зона на сцене (бой завершён или заклинатель удалён)", checked: true },
   duelResolve: { label: "«Решимость» словесной дуэли (сбросится и кнопкой «Новая дуэль»)", checked: false }
 };
@@ -87,14 +87,13 @@ export function scanStuck() {
       });
     }
     const inDuel = actor.getFlag?.("vedmak", "duelResolve") !== undefined;
-    const duelFat = actor.getFlag?.("vedmak", "duelFatigue");
-    const verbalFat = actor.getFlag?.("vedmak", "verbalFatigue");
-    if (!inDuel && (duelFat !== undefined || verbalFat !== undefined)) {
-      const val = duelFat ?? verbalFat;
-      const suffix = (typeof val === "number" || typeof val === "string") ? ` (${val})` : "";
+    const duelStacks = actor.getFlag?.("vedmak", "duelStacks");
+    const duelMods = actor.getFlag?.("vedmak", "duelMods");
+    if (!inDuel && (duelStacks !== undefined || duelMods !== undefined)) {
+      const parts = [duelStacks !== undefined ? "стеки" : "", duelMods !== undefined ? "модификаторы" : ""].filter(Boolean).join(", ");
       found.push({
-        id: `${actor.uuid}|duelFatigue`, kind: "duelFatigue", actor, effectId: null,
-        label: `Усталость словесного боя${suffix}`, where
+        id: `${actor.uuid}|duelState`, kind: "duelState", actor, effectId: null,
+        label: `Флаги словесного боя (${parts})`, where
       });
     }
     if (inDuel) {
@@ -158,6 +157,8 @@ export async function clearStuck(items) {
     for (const it of list) {
       if (it.kind === "duelResolve") {
         if (actor.getFlag?.("vedmak", "duelResolve") !== undefined) { await actor.unsetFlag("vedmak", "duelResolve"); n++; }
+        if (actor.getFlag?.("vedmak", "duelStacks") !== undefined) await actor.unsetFlag("vedmak", "duelStacks");
+        if (actor.getFlag?.("vedmak", "duelMods") !== undefined) await actor.unsetFlag("vedmak", "duelMods");
         continue;
       }
       if (it.kind === "aimNoCombat") {
@@ -168,10 +169,10 @@ export async function clearStuck(items) {
         if (actor.getFlag?.("vedmak", "ctRefSpent") !== undefined) { await actor.unsetFlag("vedmak", "ctRefSpent"); n++; }
         continue;
       }
-      if (it.kind === "duelFatigue") {
+      if (it.kind === "duelState") {
         let cleared = false;
-        if (actor.getFlag?.("vedmak", "duelFatigue") !== undefined) { await actor.unsetFlag("vedmak", "duelFatigue"); cleared = true; }
-        if (actor.getFlag?.("vedmak", "verbalFatigue") !== undefined) { await actor.unsetFlag("vedmak", "verbalFatigue"); cleared = true; }
+        if (actor.getFlag?.("vedmak", "duelStacks") !== undefined) { await actor.unsetFlag("vedmak", "duelStacks"); cleared = true; }
+        if (actor.getFlag?.("vedmak", "duelMods") !== undefined) { await actor.unsetFlag("vedmak", "duelMods"); cleared = true; }
         if (cleared) n++;
         continue;
       }

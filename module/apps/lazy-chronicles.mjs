@@ -3,14 +3,14 @@
 // Пути охотника, Хранилищ/Лавок и Привала.
 
 import { registerGMHandler, resolveActor, userOwnsAny } from "../core/sockets.mjs";
-import { registerChatAction } from "../core/chat-actions.mjs";
+import { registerChatAction, registerLazyChatAction } from "../core/chat-actions.mjs";
 import { registerPipeline } from "../core/pipeline.mjs";
 import { partyActors, worldSetting } from "../util.mjs";
-import { ccEnabled } from "../config/campaign-chronicles.mjs";
+import { ccEnabled, actorContrabandItems, actorHasHiddenPocket } from "../config/campaign-chronicles.mjs";
 import { aggregateDiseaseFlags } from "../config/diseases-flags.mjs";
 import {
   clampStanding100, standing3To100, diplomatStandingInfo, factionStanding100
-} from "../config/factions-catalog.mjs";
+} from "../config/factions-core.mjs";
 import {
   WANTED_REGIONS, REALM_TO_WANTED_REGION, wantedRegionForRealm, wantedRegionLabel
 } from "../map/continent-geo.mjs";
@@ -276,6 +276,50 @@ function currentRegionHeatSync(regionKey = null, actor = null) {
   return { enabled: true, region: key, label, heat: maxHeat, level: info.level, info, wantedHeroes };
 }
 
+/** Всегда синхронное сканирование контрабанды персонажа / партии (без Zalgo до загрузки wanted.mjs). */
+function scanPartyContrabandSync(actor = null) {
+  if (wantedMod) return wantedMod.scanPartyContraband(actor);
+  const single = resolveWantedActorSync(actor);
+  const targets = single ? [single] : partyActors();
+  const carriers = [];
+  let totalItems = 0;
+  let allHavePocket = true;
+  for (const a of targets) {
+    const items = actorContrabandItems(a);
+    if (!items.length) continue;
+    const hasPocket = actorHasHiddenPocket(a);
+    if (!hasPocket) allHavePocket = false;
+    totalItems += items.length;
+    carriers.push({
+      actorId: a.id,
+      actorName: a.name,
+      hasPocket,
+      items: items.map(i => ({ id: i.id, name: i.name, qty: i.system?.quantity ?? 1 }))
+    });
+  }
+  const allEstates = ccEnabled("propertyHoldings")
+    ? (game.actors?.filter(a => a.type === "estate") ?? [])
+    : [];
+  const estates = single
+    ? allEstates.filter(e => {
+        const owners = Array.isArray(e.system?.owners) ? e.system.owners.filter(Boolean) : [];
+        return !owners.length || owners.includes(single.uuid);
+      })
+    : allEstates;
+  const hasHiddenCache = estates.some(e => !!e.system?.derived?.hasHiddenCache);
+  const hasSmugglersDen = estates.some(e => !!e.system?.derived?.hasSmugglersDen);
+  const exposed = totalItems > 0 && !hasHiddenCache && !allHavePocket;
+  return {
+    carriers,
+    totalItems,
+    hasHiddenCache,
+    hasSmugglersDen,
+    exposed,
+    auditBonus: exposed ? 3 : 0,
+    carrierSearchBonus: totalItems > 0 ? 1 : 0
+  };
+}
+
 export const wantedLazyApi = {
   open: openWantedLazy,
   WANTED_REGIONS,
@@ -289,7 +333,7 @@ export const wantedLazyApi = {
   addEvidence: (...args) => loadWanted().then(m => m.addEvidence(...args)),
   toggleEvidence: (...args) => loadWanted().then(m => m.toggleEvidence(...args)),
   deleteEvidence: (...args) => loadWanted().then(m => m.deleteEvidence(...args)),
-  scanPartyContraband: (...args) => loadWanted().then(m => m.scanPartyContraband(...args)),
+  scanPartyContraband: scanPartyContrabandSync,
   runSecurityAudit: (...args) => loadWanted().then(m => m.runSecurityAudit(...args)),
   dispatchEnforcers: (...args) => loadWanted().then(m => m.dispatchEnforcers(...args)),
   heatActionGhost: (...args) => loadWanted().then(m => m.heatActionGhost(...args)),
@@ -663,10 +707,7 @@ export function registerChroniclesAndCommerceLazy() {
     const [, { ContractBoardApp }] = await Promise.all([ensureRareCss(), import("./contract-board.mjs")]);
     return ContractBoardApp.promptComplete(id);
   });
-  registerChatAction("gmPromptCheck", async (msg, btn) => {
-    const mod = await import("./gm-screen.mjs");
-    return mod.handleGmPromptCheck(msg, btn);
-  });
+  registerLazyChatAction("gmPromptCheck", () => import("./gm-screen.mjs"));
 
   // Хранилища и Лавки: ленивые сокеты + лёгкий перерендер открытой лавки при ходе часов
   registerGMHandler("storageTake", async (data, userId) => (await loadStorage()).takeQueued(data, userId));

@@ -4,7 +4,7 @@
 // каждая рука и нога по 3. Книга не называет навык нанесения — берём Искусство.
 
 import { TATTOO_LOCATIONS, TATTOO_TIERS } from "../config/items.mjs";
-import { postCard, renderTemplate, esc, refuse, spendOne } from "../util.mjs";
+import { postCard, renderTemplate, esc, refuse, spendOne, serialByKey } from "../util.mjs";
 import { checkChance } from "./implant.mjs";
 import { ensureRareCss } from "../apps/lazy-ui.mjs";
 
@@ -154,17 +154,23 @@ export async function applyTattoo(actor, item) {
     { icon: "fa-solid fa-pen-nib" });
 }
 
-/** Удалить/свести татуировку с явным откатом бонуса Репутации (дублирующий хук в GearData пропускается флагом). */
+const tattooQueues = new Map();
+
+/** Удалить/свести татуировку с явным откатом бонуса Репутации (сериализовано по актёру без гонки пакетного удаления). */
 export async function removeTattoo(actor, item) {
   if (!actor || !item || item.system?.category !== "tattoo") return false;
-  const wasApplied = !!item.system?.tattoo?.applied;
-  const repDelta = Number(item.flags?.vedmak?.tattooReputation ?? 1) || 0;
-  await item.delete({ vedmakTattooReputationHandled: true });
-  if (wasApplied && repDelta > 0 && actor.system?.reputation) {
-    const cur = Number(actor.system.reputation.value ?? 0);
-    await actor.update({ "system.reputation.value": Math.max(0, cur - repDelta) });
-  }
-  return true;
+  return serialByKey(tattooQueues, actor.uuid, async () => {
+    const live = actor.items?.get(item.id) ?? item;
+    if (!live || !actor.items?.has(live.id)) return false;
+    const wasApplied = !!live.system?.tattoo?.applied;
+    const repDelta = Number(live.flags?.vedmak?.tattooReputation ?? 1) || 0;
+    await live.delete({ vedmakTattooReputationHandled: true });
+    if (wasApplied && repDelta > 0 && actor.system?.reputation) {
+      const cur = Number(actor.system.reputation.value ?? 0);
+      await actor.update({ "system.reputation.value": Math.max(0, cur - repDelta) });
+    }
+    return true;
+  });
 }
 
 /** Живое окно татуировки: фигура (рисуется здесь — DialogV2 вычищает SVG из разметки) связана со списком мест,

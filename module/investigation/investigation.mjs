@@ -329,7 +329,10 @@ export async function restFocusForCamp(ctx) {
   if (!actor || !(ctx.days > 0)) return;
   const f = focusOf(actor);
   if (!f || f.lost <= 0) return;
-  const isParticipant = mysteries().some(m => !m.solved && Array.isArray(m.participants) && m.participants.includes(actor.uuid));
+  const isGM = !!game.user?.isGM;
+  const isParticipant = mysteries().some(m => !m.solved
+    && (isGM || m.visible !== false)
+    && Array.isArray(m.participants) && m.participants.includes(actor.uuid));
   if (!isParticipant) return;
   const res = await restFocus(actor, { silent: true });
   if (res?.gained > 0 && Array.isArray(ctx.notes)) {

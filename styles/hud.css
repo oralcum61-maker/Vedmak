@@ -180,7 +180,7 @@
   max-width: min(640px, 92vw); padding: 4px 8px; border-radius: 3px;
   background: linear-gradient(180deg, rgba(36, 37, 42, .94), rgba(15, 16, 19, .96));
   box-shadow: 0 0 0 1px #060708, inset 0 1px 0 rgba(255, 240, 215, .1), 0 6px 16px rgba(0, 0, 0, .65); }
-.hm-meters { display: inline-flex; align-items: center; gap: 5px; }
+.hm-meters { display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px; }
 .hm-meters + .hm-buffs { padding-left: 7px; border-left: 1px solid rgba(255, 240, 215, .1); }
 .hm-meter { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 24px; padding: 0 7px; border-radius: 3px;
   font: 600 10px/1 var(--vd-font-body); font-variant-numeric: tabular-nums; white-space: nowrap;

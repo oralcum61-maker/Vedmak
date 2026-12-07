@@ -140,7 +140,8 @@ export async function build(actor, src) {
   Object.assign(data.system, { level: check.weeks ? 0 : 1, constructing: !!check.weeks, progress: 0, workers: 0 });
   if (!game.user.isGM) {
     if (!game.users.activeGM) return refuse("Заложить постройку можно, когда ведущий в игре.");
-    await asGM("settlementBuild", { settlementUuid: actor.uuid, src });
+    const res = await asGM("settlementBuild", { settlementUuid: actor.uuid, src });
+    if (!res) return refuse("Не удалось заложить постройку.");
     playSound("ui-coin");
     return true;
   }
@@ -441,7 +442,7 @@ export async function advanceAll(towns) {
     const report = await advanceWeek(town, { quiet: true });
     if (report) done.push({ town, report });
   }
-  if (!done.length) return;
+  if (!done.length) return 0;
   const first = done[0].report;
   await postCard({
     template: "systems/vedmak/templates/chat/settlement-weekall.hbs",
@@ -453,6 +454,7 @@ export async function advanceAll(towns) {
     }) },
     speaker: ChatMessage.getSpeaker({ alias: "Совет правителя" })
   });
+  return done.length;
 }
 
 /**

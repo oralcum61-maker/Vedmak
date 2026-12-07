@@ -47,7 +47,7 @@
     <label class="count-line" data-tooltip="Очки улучшения">
       <span>Очки улучшения</span>
       <span class="dots-fill"></span>
-      <input type="number" name="system.improvementPoints.value" value="{{system.improvementPoints.value}}">
+      <input type="number"{{#if isGM}} name="system.improvementPoints.value"{{/if}} value="{{system.improvementPoints.value}}"{{#unless isGM}} disabled tabindex="-1" style="pointer-events:none;border-color:transparent;background:transparent;box-shadow:none;color:var(--vd-text);opacity:1"{{/unless}}>
       {{#if isGM}}<a data-action="grantIp" data-tooltip="Начислить О.У"><i class="fa-solid fa-star"></i></a>{{/if}}
     </label>
     <label class="count-line" data-tooltip="Узнают ли персонажа: d10 ≤ репутации">

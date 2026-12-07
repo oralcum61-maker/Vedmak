@@ -311,6 +311,10 @@ export async function treatDisease(actor, effectId, optsOrHealer = {}, healerAct
     });
   }
 
+  if (!game.users.activeGM) {
+    ui.notifications.warn("Проверка лечения выполнена, но для применения результата нужен ведущий в игре.");
+    return null;
+  }
   const ack = await asGM("diseaseTreatCommit", {
     actorUuid: actor.uuid,
     medicUuid: medic?.uuid ?? "",
@@ -319,12 +323,8 @@ export async function treatDisease(actor, effectId, optsOrHealer = {}, healerAct
     skillLabel,
     bonus
   });
-  if (ack && typeof ack === "object") return ack;
-  const prevCount = Number(d.treatSuccesses) || 0;
-  const target = Math.max(1, Number(def.cureTarget) || 1);
-  const nextCount = res.success ? prevCount + 1 : (def.cureConsecutive ? 0 : prevCount);
-  const cured = Boolean(res.success) && nextCount >= target;
-  return { success: Boolean(res.success), cured, nextCount, target };
+  if (!ack || typeof ack !== "object") return null;
+  return ack;
 }
 
 /** Применить тик болезни (бросок урона, Полнолуние Ликанавируса, месячные штрафы Проказы/Сифилиса). */
@@ -417,10 +417,11 @@ function medicHealerPool() {
   const gm = !!game.user?.isGM;
   if (gm) {
     const party = partyActors();
-    if (party.length) return party;
-    return (game.actors?.contents ?? [])
-      .filter(a => a.type === "character")
+    const partyIds = new Set(party.map(a => a.id));
+    const rest = (game.actors?.contents ?? [])
+      .filter(a => a.type === "character" && !partyIds.has(a.id))
       .sort((a, b) => compareRu(a.name, b.name));
+    return [...party, ...rest];
   }
   const owned = (game.actors?.contents ?? [])
     .filter(a => a.type === "character" && a.isOwner)
@@ -469,6 +470,7 @@ export class MedicsLedgerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   medState = { actorUuid: "", healerUuid: "", tab: "active", category: "", search: "" };
 
   static open(actor = null, { tab = "active", healer = null } = {}) {
+    if (!ccEnabled("medicsLedger")) return refuse("Модуль «Журнал медика» выключен в настройках мира.");
     const app = foundry.applications.instances.get("vedmak-medics-ledger") ?? new MedicsLedgerApp();
     if (actor) app.medState.actorUuid = actor.uuid;
     else if (!app.medState.actorUuid || !resolveActor(app.medState.actorUuid)) {

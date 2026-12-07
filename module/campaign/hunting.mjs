@@ -11,7 +11,7 @@ import { SKILLS } from "../config/skills.mjs";
 import { buildSkillParts } from "../core/skill-parts.mjs";
 import { performCheck } from "../dice/check.mjs";
 import { findItemData, giveItems } from "../crafting/craft.mjs";
-import { resolveActor, asGM, userOwnsAny } from "../core/sockets.mjs";
+import { resolveActor, asGM, userOwnsAny, findRecentMessage } from "../core/sockets.mjs";
 import { detectCurrentPartyBiome, MAP_BIOME_TO_HUNT_TERRAIN } from "../map/continent-geo.mjs";
 import { dateOf, partOfDay } from "../calendar/calendar.mjs";
 import { esc, postCard, refuse, spendOne, partyActors, compareRu, defaultMessageMode } from "../util.mjs";
@@ -347,7 +347,7 @@ async function performLockedClaim({ actor, loot, message = null, app = null, but
 }
 
 export async function handleHuntMarkClaimed({ messageId }, userId) {
-  const msg = game.messages.get(messageId);
+  const msg = game.messages.get(messageId) ?? await findRecentMessage(m => m.id === messageId);
   const h = msg?.flags?.[SYS]?.hunting;
   if (!h || h.claimed) return { ok: false, alreadyClaimed: Boolean(h?.claimed) };
   const actor = resolveActor(h.actorUuid);

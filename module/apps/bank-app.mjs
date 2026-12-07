@@ -2,6 +2,7 @@
 // Доступно из кошелька персонажа (фильтр по счетам героя) и из шапки GmScreen (весь реестр счетов мира).
 
 import { esc, refuse, partyActors } from "../util.mjs";
+import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import { CURRENCY_KEYS, currencies, moneySetting, worldCurrency } from "../config/money.mjs";
 import {
   BANK_HOUSES, BANK_FEES, BANK_INTEREST_MODES, INVESTMENT_OUTCOMES, DEMIPLANE_HEIST_GUIDE,
@@ -51,6 +52,7 @@ export class BankApp extends HandlebarsApplicationMixin(ApplicationV2) {
   bankState = { selectedId: "", filterActorId: "" };
 
   static open({ actor = null } = {}) {
+    if (!ccEnabled("continentalBank")) return refuse("Модуль «Континентальный банк» выключен в настройках мира.");
     const app = foundry.applications.instances.get("vedmak-bank") ?? new BankApp();
     app.bankState.filterActorId = actor?.id ?? "";
     app.render({ force: true });

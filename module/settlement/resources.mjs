@@ -1,7 +1,7 @@
 // Свои ресурсы ведущего (PLAN 4.201): предметы «Ресурс» мира — в реестр CUSTOM_RESOURCES (значок и цена по имени
 // переопределяют библиотеку); добавить ресурс на склад поселения.
 
-import { CUSTOM_RESOURCES } from "../config/resources.mjs";
+import { CUSTOM_RESOURCES } from "../config/resources-core.mjs";
 import { refuse } from "../util.mjs";
 
 /** Пересобрать реестр своих ресурсов и перерисовать открытые листы поселений. */

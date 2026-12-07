@@ -394,8 +394,7 @@ export class GearData extends foundry.abstract.TypeDataModel {
     if (userId !== game.user?.id || !(options?._vedmakTattooRepRollback > 0)) return;
     const actor = this.parent?.parent;
     if (actor?.documentName === "Actor" && actor.type === "character" && actor.system?.reputation) {
-      const next = Math.max(0, (actor.system.reputation.value ?? 0) - options._vedmakTattooRepRollback);
-      actor.update({ "system.reputation.value": next }).catch(() => {});
+      scheduleTattooRepRollback(actor, options._vedmakTattooRepRollback);
     }
   }
 
@@ -408,9 +407,29 @@ export class GearData extends foundry.abstract.TypeDataModel {
     if (!actor.token && !game.actors?.has(actor.id)) return;
     const repBonus = Number(this.parent?.getFlag?.("vedmak", "tattooReputation") ?? 1);
     if (!(repBonus > 0)) return;
-    const next = Math.max(0, (actor.system.reputation.value ?? 0) - repBonus);
-    actor.update({ "system.reputation.value": next }).catch(() => {});
+    scheduleTattooRepRollback(actor, repBonus);
   }
+}
+
+/** Пакетный откат бонуса Репутации при удалении/снятии нескольких татуировок за один запрос (без гонки чтений). */
+const pendingTattooRepRollback = new Map();
+function scheduleTattooRepRollback(actor, delta) {
+  if (!actor || !(delta > 0) || !actor.system?.reputation) return;
+  const key = actor.uuid;
+  const prev = pendingTattooRepRollback.get(key);
+  if (prev) {
+    prev.delta += delta;
+    return;
+  }
+  const entry = { actor, delta };
+  pendingTattooRepRollback.set(key, entry);
+  queueMicrotask(() => {
+    pendingTattooRepRollback.delete(key);
+    const a = entry.actor;
+    if (!a || (!a.token && !game.actors?.has(a.id)) || !a.system?.reputation) return;
+    const next = Math.max(0, (a.system.reputation.value ?? 0) - entry.delta);
+    a.update({ "system.reputation.value": next }).catch(() => {});
+  });
 }
 
 /** Компонент ремесла или алхимический ингредиент (стр. 128–129, 143–145). */

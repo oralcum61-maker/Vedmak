@@ -365,19 +365,7 @@
 .vd-cb-warn-line { color: #f0bfb3; font-size: 12px; margin: 6px 0; }
 .vd-cb-audit-ul { margin: 4px 0 8px; padding-left: 18px; font-size: 12px; }
 
-/* ---- Чат-кнопки Пульса Календаря и Хроник ---- */
-.vd-chat-acts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
-.vd-chat-btn {
-  padding: 4px 9px; border-radius: 2px; font-size: 11px; font-weight: 600; letter-spacing: .04em;
-  color: var(--vd-silver, #f1ece0);
-  background: #25262b linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28));
-  border: 1px solid var(--vd-edge, #060708); box-shadow: var(--vd-lift-sm);
-  cursor: var(--cursor-pointer, pointer);
-}
-.vd-chat-btn:hover:not(:disabled) { border-color: rgba(201, 163, 82, .45); filter: brightness(1.12); }
-.vd-chat-btn:disabled { opacity: .6; cursor: default; }
-.vd-pulse-item { padding: 6px 0; border-top: 1px solid rgba(255, 245, 225, .08); }
-.vd-pulse-item:first-child { border-top: 0; padding-top: 0; }
+/* Чат-кнопки .vd-chat-acts / .vd-chat-btn / .vd-pulse-item вынесены в styles/core/dialogs-cards.css */
 
 /* ---- Журнал медика (#1): облик «Гравюра» ---- */
 .vedmak.vd-med-app .window-content {

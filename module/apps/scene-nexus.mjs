@@ -125,7 +125,10 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
     SceneNexus.#timer = setTimeout(() => SceneNexus.instance.render({ force: true }), 60);
   }
 
+  static #hooksRegistered = false;
   static registerHooks() {
+    if (SceneNexus.#hooksRegistered) return;
+    SceneNexus.#hooksRegistered = true;
     const again = () => SceneNexus.schedule();
     const againIfOpen = () => { if (SceneNexus.#instance?.open) SceneNexus.schedule(); };
     for (const hook of ["createScene", "deleteScene", "canvasReady", "renderSceneNavigation", "userConnected"]) Hooks.on(hook, again);
@@ -162,7 +165,8 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
       if (nx?.levelMenu) nx.#closeLevelMenu();
       if (nx?.chroniclesOpen) nx.#closeChronicles();
     });
-    Hooks.once("ready", () => SceneNexus.refresh());
+    if (game.ready) SceneNexus.refresh();
+    else Hooks.once("ready", () => SceneNexus.refresh());
     registerGMHandler("nexusTravel", travelForUser);
   }
 
@@ -301,7 +305,7 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
       try { return game.settings.get(SYSTEM_ID, key)?.list ?? []; } catch { return []; }
     };
     const openContracts = readList("contracts")
-      .filter(c => (gm || c.visible) && (c.status === "open" || c.status === "active")).length;
+      .filter(c => (gm || c.visible) && (c.status === "available" || c.status === "active")).length;
     const invOn = setting("investigation", true);
     const activeMysteries = invOn
       ? readList("mysteries").filter(m => (gm || m.visible) && !m.solved).length

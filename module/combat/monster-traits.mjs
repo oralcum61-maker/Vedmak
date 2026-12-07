@@ -158,7 +158,24 @@ export async function regenStartOfTurn(actor) {
 }
 
 /** Высота токена — по данным документа: поле `elevation` в v14 анимируется и до конца перемещения отстаёт. */
-const elevationOf = t => Number(t._source?.elevation ?? t.elevation) || 0;
+const elevationOf = t => Number(t?._source?.elevation ?? t?.elevation) || 0;
+
+/** Найти токены актора для сбивания в полёте (работает и когда activeGM смотрит другую сцену). */
+function resolveFlightTokens(target, token = null) {
+  if (token?.documentName === "Token") return [token];
+  if (token?.document?.documentName === "Token") return [token.document];
+  if (target?.isToken && target.token) return [target.token];
+  const active = target?.getActiveTokens?.(false, true) ?? [];
+  if (active.length) return active;
+  if (typeof target?.getDependentTokens === "function") {
+    const dep = target.getDependentTokens({ concreteOnly: true });
+    if (dep.length) {
+      const elevated = dep.filter(t => elevationOf(t) > 0);
+      return elevated.length ? elevated : dep;
+    }
+  }
+  return [];
+}
 
 /**
  * После урона: летящее существо сбито, если урон одной атакой больше порога из способности «Полёт»
@@ -177,7 +194,7 @@ export async function withDeferredFlight(actor, fn) {
   try { return await fn(); } finally { deferringFlight.delete(actor.uuid); }
 }
 
-export async function flightAfterDamage(target, dealt, { forced = false, reason = "" } = {}) {
+export async function flightAfterDamage(target, dealt, { forced = false, reason = "", token = null } = {}) {
   if (!target?.statuses?.has(FLYING) || fallingActors.has(target.uuid)) return [];
   const flight = monsterTraits(target).flight;
   // Статус поставлен руками существу без «Полёта» — порог как у большинства крылатых
@@ -190,7 +207,7 @@ export async function flightAfterDamage(target, dealt, { forced = false, reason 
   try {
     await target.toggleStatusEffect(FLYING, { active: false });
     if (!target.statuses.has("prone")) await target.toggleStatusEffect("prone", { active: true });
-    const tokens = target.getActiveTokens(false, true);
+    const tokens = resolveFlightTokens(target, token);
     const height = Math.max(0, ...tokens.map(elevationOf));
     if (height > 0) await Promise.all(tokens.filter(t => elevationOf(t) > 0).map(t => t.update({ elevation: 0 })));
     const why = forced

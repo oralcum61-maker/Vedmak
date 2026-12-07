@@ -8,15 +8,14 @@ import { esc, partyActors, plural, renderTemplate, ringHtml } from "../util.mjs"
 import { wearArmor } from "./damage.mjs";
 import { fearEffect } from "./statuses.mjs";
 import { FEAR_DEFAULT_DC } from "./saves.mjs";
-import { magicStartOfTurn } from "../magic/effects.mjs";
+import { magicStartOfTurn, expirePendingOptionalSpells } from "../magic/effects.mjs";
 import { inTrueForm, inBearForm } from "../character/forms-state.mjs";
 import { expireAlchemy } from "../crafting/alchemy.mjs";
 import { succubusTurnTick, antivenomMatches } from "../crafting/alchemy-triggers.mjs";
 import { expireZonesForTurn } from "./zones.mjs";
 import { repeatZonesForTurn } from "../magic/cast.mjs";
-import { dimeritiumTurn } from "../magic/dimeritium.mjs";
 import { regenStartOfTurn } from "./monster-traits.mjs";
-import { critRegenStartOfTurn, isImmortalPC, immortalFloor } from "./immortality.mjs";
+import { critRegenStartOfTurnLazy as critRegenStartOfTurn, isImmortalPC, immortalFloor } from "./immortality-core.mjs";
 import { combatTechniquesStartOfTurn } from "./combat-techniques.mjs";
 
 export class VedmakCombat extends Combat {
@@ -96,10 +95,39 @@ export class VedmakCombat extends Combat {
     return super.startCombat();
   }
 
-  /** Новый раунд: вернуть исходную инициативу бойцам, отложившим ход в прошлом раунде. */
+  /** Новый раунд: вернуть исходную инициативу бойцам, отложившим ход в прошлом раунде, не теряя завершающего бойца. */
   async nextRound() {
-    await restoreHeldInitiatives(this);
+    const priorCurrent = this.started && this.current ? foundry.utils.deepClone(this.current) : null;
+    const restored = await restoreHeldInitiatives(this);
+    if (restored && priorCurrent) {
+      if (priorCurrent.turn !== null && this.turns.length) {
+        priorCurrent.turn = this.turns.length - 1;
+      }
+      this.current = priorCurrent;
+    }
     return super.nextRound();
+  }
+
+  /** Поддержка точного priorState при переносе хода через поверженных («Отложить ход»). */
+  _onUpdate(changed, options, userId) {
+    if (options?.vedmakPriorState) {
+      this.current = foundry.utils.deepClone(options.vedmakPriorState);
+    }
+    super._onUpdate(changed, options, userId);
+  }
+
+  /** Не перезаписываем this.current на чужого бойца при восстановлении инициатив перед сменой раунда. */
+  _onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId) {
+    const keepCurrent = collection === "combatants" && options?.vedmakPreserveCurrent && this.current
+      ? foundry.utils.deepClone(this.current)
+      : null;
+    super._onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId);
+    if (keepCurrent) {
+      if (this.started && keepCurrent.turn !== null && this.turns.length) {
+        keepCurrent.turn = this.turns.length - 1;
+      }
+      this.current = keepCurrent;
+    }
   }
 
   /** Сброс боя: очищаем turnStarted участников и раундовые таймеры (nextStunRound, nextSpasm) их акторов. */
@@ -125,36 +153,67 @@ export class VedmakCombat extends Combat {
       console.error("vedmak | ошибка начала хода", err);
     }
   }
+
+  /** Сохраняем промис текущего цикла событий хода, чтобы `holdTurn` мог дождаться завершения _onStartTurn/_onEndTurn. */
+  _manageTurnEvents() {
+    const p = super._manageTurnEvents();
+    this._turnEventsPromise = p;
+    return p;
+  }
+
+  /** Конец хода (выполняется у активного ведущего): завершаем непродлённые maintainOptional-эффекты без лишнего раунда. */
+  async _onEndTurn(combatant, context) {
+    await super._onEndTurn(combatant, context);
+    const actor = combatant?.actor;
+    if (!actor) return;
+    try {
+      await expirePendingOptionalSpells(actor, this);
+    } catch (err) {
+      console.error("vedmak | ошибка конца хода", err);
+    }
+  }
 }
 
 /** Вернуть исходную инициативу участникам, которые отложили ход («Отложить ход») в завершающемся раунде. */
 async function restoreHeldInitiatives(combat) {
-  if (!combat?.combatants?.size) return;
+  if (!combat?.combatants?.size) return false;
   const updates = [];
   for (const c of combat.combatants) {
     const held = c.getFlag("vedmak", "heldFrom");
-    if (!held || !Number.isFinite(Number(held.initiative))) continue;
-    updates.push({
-      _id: c.id,
-      initiative: Number(held.initiative),
-      "flags.vedmak.heldFrom": _del
-    });
+    const heldRound = c.getFlag("vedmak", "heldRound");
+    if (!held && heldRound === undefined) continue;
+    const u = { _id: c.id };
+    if (held && Number.isFinite(Number(held.initiative))) {
+      u.initiative = Number(held.initiative);
+      u["flags.vedmak.heldFrom"] = _del;
+    } else if (held) {
+      u["flags.vedmak.heldFrom"] = _del;
+    }
+    if (heldRound !== undefined) u["flags.vedmak.heldRound"] = _del;
+    updates.push(u);
   }
-  if (updates.length) {
-    await combat.updateEmbeddedDocuments("Combatant", updates, { turnEvents: false }).catch(() => {});
+  if (!updates.length) return false;
+  try {
+    await combat.updateEmbeddedDocuments("Combatant", updates, { turnEvents: false, vedmakPreserveCurrent: true });
+    return true;
+  } catch {
+    return false;
   }
 }
 
-/** Очистить флаги раундовых таймеров боя (turnStarted, heldFrom, turnEcon, nextStunRound у крит-ран, nextSpasm у двимерита). */
+/** Очистить флаги раундовых таймеров боя (turnStarted, heldFrom, heldRound, turnEcon, nextStunRound у крит-ран, nextSpasm у двимерита). */
 async function clearCombatRoundTimers(combat, { clearTurnStarted = true, clearActorTimers = true } = {}) {
   if (!combat) return;
   if (clearTurnStarted && combat.combatants?.size) {
     const cbUpdates = combat.combatants
-      .filter(c => c.getFlag("vedmak", "turnStarted") !== undefined || c.getFlag("vedmak", "heldFrom") !== undefined)
+      .filter(c => c.getFlag("vedmak", "turnStarted") !== undefined
+        || c.getFlag("vedmak", "heldFrom") !== undefined
+        || c.getFlag("vedmak", "heldRound") !== undefined)
       .map(c => {
         const u = { _id: c.id };
         if (c.getFlag("vedmak", "turnStarted") !== undefined) u["flags.vedmak.turnStarted"] = _del;
         if (c.getFlag("vedmak", "heldFrom") !== undefined) u["flags.vedmak.heldFrom"] = _del;
+        if (c.getFlag("vedmak", "heldRound") !== undefined) u["flags.vedmak.heldRound"] = _del;
         return u;
       });
     if (cbUpdates.length) await combat.updateEmbeddedDocuments("Combatant", cbUpdates).catch(() => {});
@@ -214,12 +273,12 @@ async function recordTurnEconFromMessage(message) {
     const atk = vf.attack;
     actor = resolveActor(atk.attacker?.tokenUuid) ?? resolveActor(atk.attacker?.actorUuid);
     if (!actor) return;
-    const isFreePerk = !!atk.config?.perk;
+    const isFreePerk = !!atk.config?.perk || !!atk.config?.reactionLabel;
     if (!isFreePerk) {
       if (atk.config?.extraAction) markExtra = true;
       else markAction = true;
     }
-    if (!atk.spell) {
+    if (!atk.spell && !isFreePerk) {
       const aspd = Number(atk.attackSpeed) || 0;
       if (aspd > 1) {
         seriesMax = aspd;
@@ -637,13 +696,16 @@ export async function startOfTurn(actor, combat, context) {
       : "1d6 в туловище и 25% поджога";
     lines.push(`Отвар из феникса (аура жара, 2 м): всем вокруг — ${tier}.`);
   }
-  // Касание двимерита: последствия строки таблицы (стр. 167)
-  try {
-    const dim = await dimeritiumTurn(actor, context.round);
-    loss += dim.loss;
-    lines.push(...dim.lines);
-    if (dim.stun) buttons.push({ action: "stunSave", label: "Испытание Уст", reason: "Двимерит" });
-  } catch (err) { console.error("vedmak | начало хода: двимерит", err); }
+  // Касание двимерита: последствия строки таблицы (стр. 167; ленивый импорт, если эффект реально висит)
+  if (actor.effects?.some(e => e.flags?.vedmak?.dimeritium)) {
+    try {
+      const { dimeritiumTurn } = await import("../magic/dimeritium.mjs");
+      const dim = await dimeritiumTurn(actor, context.round);
+      loss += dim.loss;
+      lines.push(...dim.lines);
+      if (dim.stun) buttons.push({ action: "stunSave", label: "Испытание Уст", reason: "Двимерит" });
+    } catch (err) { console.error("vedmak | начало хода: двимерит", err); }
+  }
 
   // Горение портит броню каждой части тела
   if (armorWear.length) lines.push(...await wearArmor(actor, armorWear.map(loc => ({ location: loc.key, amount: 1 }))));
@@ -758,13 +820,16 @@ export async function startOfTurn(actor, combat, context) {
     buttons.push({ action: "clearStatus", status: "nauseated", label: `Тошнота (d10 < ${sys.stats.body.total})` });
   }
 
-  // Заклинания с необязательным продлением за Вын: кнопка «Продлить (−N Вын)» прямо на карточке хода
+  // Заклинания с необязательным продлением за Вын: кнопка «Продлить (−N Вын)» (и «Завершить» при pendingExpire) на карточке хода
   for (const eff of actor.effects.filter(e => e.active && e.flags?.vedmak?.maintainOptional)) {
     const opt = eff.flags.vedmak.maintainOptional;
     const left = eff.flags.vedmak.timed?.rounds ?? 0;
     const cost = opt.cost ?? 0;
     lines.push(`«${opt.name}»${left ? ` (осталось ${left} р.)` : ""}: можно продлить на раунд за ${cost} Вын.`);
     buttons.push({ action: "extendSpell", effectId: eff.id, label: `Продлить «${opt.name}» (−${cost} Вын)` });
+    if (eff.flags.vedmak.timed?.pendingExpire) {
+      buttons.push({ action: "declineExtendSpell", effectId: eff.id, label: `Завершить «${opt.name}»` });
+    }
   }
 
   if (!lines.length) return;

@@ -551,41 +551,45 @@ const applyingOutcomes = new Set();
 
 /** Применить исход обмена: Решительность, Поддержка союзника, правило «1 на 1», стеки и приёмы (на ведущем). */
 registerGMHandler("verbalApply", async ({ messageId }, userId) => {
-  if (applyingOutcomes.has(messageId)) return;
+  if (!messageId || applyingOutcomes.has(messageId)) return;
   const user = game.users.get(userId);
   if (!user?.active) return;
-  const message = messageId
-    ? (game.messages.get(messageId) ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 }))
-    : null;
-  const v = message?.flags?.vedmak?.verbal;
-  if (v?.kind !== "outcome" || v.applied || (!v.loss && !v.heal && !v.toolEffect)) return;
-
-  const attacker = resolveActor(v.attacker?.tokenUuid) ?? resolveActor(v.attacker?.actorUuid);
-  const defender = resolveActor(v.defender?.tokenUuid) ?? resolveActor(v.defender?.actorUuid);
-  const isGM = !!user.isGM;
-  let atkMsg = null;
-  if (!isGM) {
-    if (message.author?.id !== userId) {
-      return console.warn(`vedmak | отклонён исход дуэли (не автор карточки) от ${user.name ?? userId}`);
-    }
-    if (!userOwnsAny(userId, attacker, defender)) {
-      return console.warn(`vedmak | отклонён исход дуэли от ${user.name ?? userId}`);
-    }
-    if (!v.allySupport) {
-      atkMsg = v.attackMessageId ? game.messages.get(v.attackMessageId) : null;
-      const atkFlag = atkMsg?.flags?.vedmak?.verbal;
-      if (atkFlag?.kind !== "attack") {
-        return console.warn(`vedmak | отклонён исход дуэли без исходной атаки от ${user.name ?? userId}`);
-      }
-      const origAttacker = resolveActor(atkFlag.attacker?.tokenUuid) ?? resolveActor(atkFlag.attacker?.actorUuid);
-      if (!origAttacker || origAttacker !== attacker) {
-        return console.warn(`vedmak | отклонён исход дуэли с подменённым атакующим от ${user.name ?? userId}`);
-      }
-    }
-  }
-
   applyingOutcomes.add(messageId);
   try {
+    const message = game.messages.get(messageId)
+      ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 });
+    const v = message?.flags?.vedmak?.verbal;
+    if (v?.kind !== "outcome" || v.applied || (!v.loss && !v.heal && !v.toolEffect)) return;
+
+    const attacker = resolveActor(v.attacker?.tokenUuid) ?? resolveActor(v.attacker?.actorUuid);
+    const defender = resolveActor(v.defender?.tokenUuid) ?? resolveActor(v.defender?.actorUuid);
+    const isGM = !!user.isGM;
+    let atkMsg = null;
+    if (!isGM) {
+      if (!userOwnsAny(userId, attacker, defender)) {
+        return console.warn(`vedmak | отклонён исход дуэли от ${user.name ?? userId}`);
+      }
+      // Карточку исхода мог создать ведущий или владелец защитника — атакующий (владелец attacker) тоже вправе нажать «Применить»
+      const authorTrusted = v.allySupport
+        ? !!(message.author?.isGM || userOwnsAny(message.author?.id, attacker))
+        : !!(message.author?.isGM || userOwnsAny(message.author?.id, defender));
+      if (!authorTrusted) {
+        return console.warn(`vedmak | отклонён исход дуэли (недоверенный автор карточки) от ${user.name ?? userId}`);
+      }
+      if (!v.allySupport) {
+        atkMsg = v.attackMessageId
+          ? (game.messages.get(v.attackMessageId) ?? await findRecentMessage(m => m.id === v.attackMessageId, { tries: 4, delayMs: 80 }))
+          : null;
+        const atkFlag = atkMsg?.flags?.vedmak?.verbal;
+        if (atkFlag?.kind !== "attack") {
+          return console.warn(`vedmak | отклонён исход дуэли без исходной атаки от ${user.name ?? userId}`);
+        }
+        const origAttacker = resolveActor(atkFlag.attacker?.tokenUuid) ?? resolveActor(atkFlag.attacker?.actorUuid);
+        if (!origAttacker || origAttacker !== attacker) {
+          return console.warn(`vedmak | отклонён исход дуэли с подменённым атакующим от ${user.name ?? userId}`);
+        }
+      }
+    }
     const report = [];
 
     // 1. Поддержка союзника (восстановление Решительности + бафф)

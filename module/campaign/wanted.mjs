@@ -8,6 +8,7 @@ import { asGM, resolveActor, userOwnsAny, notifyUser, findRecentMessage } from "
 import { rollD10 } from "../dice/check.mjs";
 import { ccEnabled, actorContrabandItems, actorHasHiddenPocket } from "../config/campaign-chronicles.mjs";
 import { isHavekarChampion } from "./contracts.mjs";
+import { dateOf } from "../calendar/calendar.mjs";
 import { WANTED_REGIONS, REALM_TO_WANTED_REGION, wantedRegionForRealm, wantedRegionLabel } from "../map/continent-geo.mjs";
 
 export { WANTED_REGIONS, REALM_TO_WANTED_REGION, wantedRegionForRealm };
@@ -273,7 +274,7 @@ export async function adjustHeat(regionKey, delta, reason = "", { actor = null, 
   const effDelta = professional && rawDelta > 0 ? Math.round(rawDelta * 0.5 * 2) / 2 : Math.round(rawDelta * 2) / 2;
   const next = clampHeat(prev + effDelta);
   rec.heat = next;
-  const dateLabel = game.vedmak?.calendar?.formatDate?.()?.dateLabel ?? "";
+  const dateLabel = dateOf(game.time?.worldTime ?? 0)?.dateLabel ?? "";
   rec.history = Array.isArray(rec.history) ? rec.history : [];
   rec.history.unshift({
     id: foundry.utils.randomID(),
@@ -326,7 +327,7 @@ export async function addEvidence(regionKey, { actor = null, actorUuid = null, t
     kind: EVIDENCE_KINDS[kind] ? kind : "witness",
     active: true,
     createdAt: game.time?.worldTime ?? 0,
-    date: game.vedmak?.calendar?.formatDate?.()?.dateLabel ?? "",
+    date: dateOf(game.time?.worldTime ?? 0)?.dateLabel ?? "",
     note: String(note ?? "").trim()
   };
   rec.evidence.unshift(entry);

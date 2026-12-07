@@ -57,13 +57,16 @@ body.vd-nexus-chron-open #ui-left { z-index: calc(var(--z-index-app) + 1); }
 .nx-chron-btn.open .nx-chron-lbl { color: #fff; }
 .nx-chron-btn.open .nx-chron-caret { transform: rotate(135deg); border-color: #e6cb93; }
 
-.nx-chron-menu { position: absolute; z-index: 3; left: calc(100% + 10px); top: 0; width: 256px; display: grid; gap: 8px; padding: 10px 11px 11px;
+.nx-chron-menu { position: absolute; z-index: 3; left: calc(100% + 10px); top: 0; width: 256px;
+  max-height: calc(100vh / var(--ui-scale, 1) - 48px); overflow-y: auto; scrollbar-width: thin;
+  display: grid; gap: 8px; padding: 10px 11px 11px;
   border-radius: 6px; animation: nx-in .15s ease-out;
   background: radial-gradient(circle at 7px 7px, #fbf7ec 0, #8e887c 1.3px, #2a2824 2.1px, transparent 2.6px),
     radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), #fbf7ec 0, #8e887c 1.3px, #2a2824 2.1px, transparent 2.6px),
     url("../assets/textures/steel-plate.webp") center / 300px, linear-gradient(#25262b, #1b1c20);
   background-blend-mode: normal, normal, overlay, normal;
   box-shadow: inset 0 1px 0 rgba(255, 240, 215, .12), 0 0 0 1px #050506, 0 16px 34px rgba(0, 0, 0, .82); }
+body.vd-hud .nx-chron-menu { max-height: calc(100vh / var(--ui-scale, 1) - 230px); }
 .nx-chron-menu header { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px;
   padding-bottom: 6px; border-bottom: 1px solid rgba(214, 205, 186, .14); }
 .nx-chron-menu header small { grid-column: 1; font: 600 9px/1.2 var(--vd-font-body); letter-spacing: .18em; text-transform: uppercase; color: #a8987d; }

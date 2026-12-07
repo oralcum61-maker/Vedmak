@@ -254,6 +254,10 @@ export async function mountStatusDialog(actor, { mount = "horse" } = {}) {
  */
 export async function rollMountHitSplit(actor, opts = {}) {
   if (!actor) return null;
+  if (!actor.isOwner && !game.user?.isGM) {
+    ui.notifications?.warn?.(`Проверку попадания по скакуну «${actor.name}» может выполнить владелец или ведущий.`);
+    return null;
+  }
   const mount = getMountState(actor);
   let roll = null;
   let total;
@@ -291,7 +295,7 @@ export async function rollMountHitSplit(actor, opts = {}) {
   const actorRef = actor.token?.uuid ?? actor.uuid;
   const buttons = `<div class="card-buttons">`
     + `<button type="button" data-vedmak="mountStatus" data-actor="${esc(actorRef)}" data-fallback="${esc(actor.uuid)}">Скакун</button>`
-    + (hitMount ? `<button type="button" data-vedmak="mountPanic" data-actor="${esc(actorRef)}" data-fallback="${esc(actor.uuid)}" data-dc="${opts.dc ?? 14}">Паника (СЛ ${opts.dc ?? 14})</button>` : "")
+    + (hitMount && opts.skipPanic ? `<button type="button" data-vedmak="mountPanic" data-actor="${esc(actorRef)}" data-fallback="${esc(actor.uuid)}" data-dc="${opts.dc ?? 14}">Паника (СЛ ${opts.dc ?? 14})</button>` : "")
     + `</div>`;
 
   const card = await postCard(actor, `Верховой бой: попадание (${hitMount ? "Скакун" : "Всадник"})`,
@@ -320,6 +324,10 @@ export async function rollMountHitSplit(actor, opts = {}) {
  */
 export async function rollMountPanic(actor, dc = 14, opts = {}) {
   if (!actor) return null;
+  if (!actor.isOwner && !game.user?.isGM) {
+    ui.notifications?.warn?.(`Проверку паники скакуна «${actor.name}» может выполнить владелец или ведущий.`);
+    return null;
+  }
   if (dc && typeof dc === "object") { opts = dc; dc = opts.dc ?? 14; }
   const resolvedDc = Math.max(1, Number(dc) || 14);
   const mount = getMountState(actor);

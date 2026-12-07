@@ -25,9 +25,9 @@ try {
   await a.setFlag("vedmak", "duelResolve", 4);
   await a.setFlag("vedmak", "aim", { rounds: 2, combatId: "nonexistentCombat00" });
   await a.setFlag("vedmak", "ctRefSpent", 2);
-  // Усталость словесного боя на актёре без активной дуэли (без duelResolve)
-  await caster.setFlag("vedmak", "duelFatigue", 2);
-  await caster.setFlag("vedmak", "verbalFatigue", 1);
+  // Стеки и модификаторы словесного боя на актёре без активной дуэли (без duelResolve)
+  await caster.setFlag("vedmak", "duelStacks", { testPair: { mock: 2 } });
+  await caster.setFlag("vedmak", "duelMods", { selfDefMod: -2 });
 
   const [orphanRegion, okRegion] = await sc.createEmbeddedDocuments("Region", [
     {
@@ -59,7 +59,7 @@ try {
   ok(n === 12, `снято ${n} из 12`);
   ok(a.effects.every(e => /НОРМА/.test(e.name)) && caster.effects.every(e => /НОРМА/.test(e.name)), "остались только нормальные эффекты");
   ok(a.getFlag("vedmak", "aim") === undefined && a.getFlag("vedmak", "ctRefSpent") === undefined, "зависшие aim и ctRefSpent сняты");
-  ok(caster.getFlag("vedmak", "duelFatigue") === undefined && caster.getFlag("vedmak", "verbalFatigue") === undefined, "зависшая усталость словесного боя снята");
+  ok(caster.getFlag("vedmak", "duelStacks") === undefined && caster.getFlag("vedmak", "duelMods") === undefined, "зависшие флаги словесного боя сняты");
   ok(!sc.regions.has(orphanRegion.id) && sc.regions.has(okRegion.id), "осиротевшая зона удалена, живая зона на сцене не тронута");
   ok(a.getFlag("vedmak", "duelResolve") === 4, "«Решимость» без галочки не тронута");
 } finally {

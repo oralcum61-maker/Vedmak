@@ -6,7 +6,8 @@
 
 import { CRAFTING, CROSSBOW_MODS, crossbowModLimit, ENCHANT_SLOTS, MAX_ENHANCEMENT_SLOTS, glyphFx } from "../config/crafting.mjs";
 import { buildSkillParts } from "../core/skill-parts.mjs";
-import { spPlus } from "./glyphs.mjs";
+import { spPlus, RUNEWORD_FX, runewordFx, weaponRunewords, actorRuneword } from "./glyphs.mjs";
+export { RUNEWORD_FX, runewordFx, weaponRunewords, actorRuneword };
 import { ARMOR_LOCATIONS } from "../config/items.mjs";
 import { dialogCheck } from "../dice/check.mjs";
 import { postCard, spendOne } from "../util.mjs";
@@ -14,66 +15,6 @@ import { hasTool, findItemData, giveItem } from "./craft.mjs";
 import { playSound } from "../fx/sounds.mjs";
 
 const { DialogV2 } = foundry.applications.api;
-
-/**
- * Справочник механических эффектов рунных слов оружия («Том Хаоса», стр. 112) — аналог GLYPH_FX для брони.
- * Ключ — название в нижнем регистре без «ё» и кавычек; работает и для слов, нанесённых ранее.
- *   fireDamage        — урон считается огненным (мимо физ. сопротивлений Р/К/Д, без поджога)
- *   deflect           — отбивание снарядов оружием (−6) или +2 к навыку «Отбивание стрел»
- *   focusStaDamage    — при сотворении заклинания через это оружие как фокус цель теряет доп. Вын
- *   adrenalineStaCost — трата кости адреналина стоит 5 Вын вместо 10
- *   reliability       — +N к Надёжности оружия/щита при наложении
- *   doubleDurationRoll — длительность заклинания кубиками бросается дважды, берётся большее
- *   killRecoverSta    — убийство этим оружием возвращает Вын в размере Восстановления
- *   extraWear         — пробившая атака снимает +N ПБ брони или Надёжности щита
- */
-export const RUNEWORD_FX = {
-  "рунное слово: горение":    { label: "Горение",    fireDamage: true },
-  "рунное слово: отражение":  { label: "Отражение",  deflect: true, deflectBonus: 2, deflectPenalty: -6 },
-  "рунное слово: истощение":  { label: "Истощение",  focusStaDamage: "1d6" },
-  "рунное слово: размещение": { label: "Размещение", adrenalineStaCost: 5 },
-  "рунное слово: сохранение": { label: "Сохранение", reliability: 5 },
-  "рунное слово: продление":  { label: "Продление",  doubleDurationRoll: true },
-  "рунное слово: омоложение": { label: "Омоложение", killRecoverSta: true },
-  "рунное слово: стригущий":  { label: "Стригущий",  extraWear: 1 }
-};
-
-/** Нормализованный ключ рунного слова (без регистра, «ё» и кавычек). */
-const normRuneword = s => String(s ?? "").toLowerCase().replace(/ё/g, "е").replace(/[«»"„“”]/g, "").trim();
-
-/** Механический эффект рунного слова по названию (полному или короткому) или null. */
-export function runewordFx(name) {
-  const n = normRuneword(name);
-  if (!n) return null;
-  return RUNEWORD_FX[n] ?? RUNEWORD_FX[`рунное слово: ${n}`] ?? null;
-}
-
-/** Все распознанные рунные слова на оружии (документ Item или снимок weapon из карточки атаки): [{name, fx}]. */
-export function weaponRunewords(weapon) {
-  const effs = weapon?.effects ?? weapon?.system?.effects ?? [];
-  const out = [];
-  const seen = new Set();
-  for (const e of effs) {
-    const src = e?.source || (e?.key === "rune" ? e.value : "");
-    const fx = runewordFx(src);
-    if (!fx) continue;
-    const k = normRuneword(src);
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push({ name: e.source || `Рунное слово: ${fx.label}`, fx });
-  }
-  return out;
-}
-
-/** Найти на готовом (экипированном) оружии актёра рунное слово с указанным свойством `prop` (или null). */
-export function actorRuneword(actor, prop) {
-  for (const w of actor?.itemTypes?.weapon ?? []) {
-    if (actor.type === "character" && !w.system?.equipped && w.system?.category !== "natural") continue;
-    const hit = weaponRunewords(w).find(r => r.fx[prop]);
-    if (hit) return { weapon: w, ...hit };
-  }
-  return null;
-}
 
 async function craftingCheck(actor, dc, title) {
   const extra = !hasTool(actor, "craftsman") ? [{ label: "Без инструментов ремесленника", value: -4 }] : [];

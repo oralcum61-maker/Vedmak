@@ -102,7 +102,16 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   async _prepareContext() {
-    if (this.viewer) return viewerContext(this);
+    if (this.viewer) {
+      const ctx = viewerContext(this);
+      if (Array.isArray(ctx.heroes)) {
+        ctx.heroes = ctx.heroes.map(h => {
+          const actor = game.actors.get(h.id) ?? (h.uuid ? fromUuidSync(h.uuid) : null);
+          return { ...h, canActHero: !!ctx.viewCanAct && !!actor && (game.user.isGM || actor.isOwner) };
+        });
+      }
+      return ctx;
+    }
     const s = this.siegeState;
     const gm = game.user.isGM;
     const phaseCfg = SIEGE_PHASES.find(p => p.num === s.phase) ?? SIEGE_PHASES[0];
@@ -134,7 +143,8 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       id: h.id,
       name: h.name,
       img: h.img,
-      acted: !!s.heroActed[h.id]
+      acted: !!s.heroActed[h.id],
+      canActHero: gm || h.isOwner
     }));
 
     const ctx = {
@@ -485,6 +495,7 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onHeroRoleAct(event, target) {
+    const isRemote = target?.dataset?.vdRemote === "1";
     const heroId = target.closest("[data-hero-id]")?.dataset.heroId;
     const actKey = target.dataset.heroAct;
     const hero = game.actors.get(heroId);
@@ -504,6 +515,7 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     const res = await hero.rollSkill(act.skill, {
       dc: act.dc || undefined,
+      skipDialog: isRemote,
       subtitle: `Осада: ${act.label}`
     });
     if (!res) return;

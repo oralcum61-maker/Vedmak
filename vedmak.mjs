@@ -23,10 +23,10 @@ import { BuildingSheet } from "./module/sheets/building-sheet.mjs";
 import { EstateSheet } from "./module/sheets/estate-sheet.mjs";
 import { registerResourceHooks } from "./module/settlement/resources.mjs";
 import { ResourceLibrary, RESOURCE_DRAG } from "./module/apps/resource-library.mjs";
-import { RESOURCE_LIBRARY, RESOURCE_CATEGORIES } from "./module/config/resources.mjs";
+import { RESOURCE_CATEGORIES, getResourceLibrary } from "./module/config/resources-core.mjs";
 import { RulerCouncil, registerCouncilUi } from "./module/apps/ruler-council.mjs";
-import * as worldCheck from "./module/apps/world-check.mjs";
 import {
+  preloadResourcesConfig,
   settlementLazyApi, settlementTemplatesLazyApi, registerSettlementLazy,
   registerRealmMapLazy, drawRealmMapLazy,
   armyLazyApi, registerArmyLazy,
@@ -47,7 +47,7 @@ import { registerSystemSettings } from "./module/core/world-settings.mjs";
 import { registerBuiltInFeatures } from "./module/features/registry.mjs";
 import { registerStatusEffects } from "./module/combat/statuses.mjs";
 import { registerMonsterTraitHooks } from "./module/combat/monster-traits.mjs";
-import { registerImmortality } from "./module/combat/immortality.mjs";
+import { registerImmortalityLazy } from "./module/combat/immortality-core.mjs";
 import { VedmakCombat } from "./module/combat/combat.mjs";
 import { registerChatListeners, chatActionsRunning } from "./module/combat/chat.mjs";
 import { registerCombatAutomation } from "./module/combat/auto.mjs";
@@ -62,7 +62,6 @@ import * as verbalApi from "./module/combat/verbal.mjs";
 import * as combatTechniques from "./module/combat/combat-techniques.mjs";
 import { DERIVED_ANTIVENOM_BY_POISON, peEnabled, peNorm } from "./module/config/performance-enhancing.mjs";
 import { rollStunSave, rollDeathSave, clearStatusCheck, escapeGrapple, treatCritWound } from "./module/combat/saves.mjs";
-import { controlCheck } from "./module/combat/mounted.mjs";
 import { registerWallCover, wallCover } from "./module/combat/cover.mjs";
 import { castSpell } from "./module/magic/cast.mjs";
 import { extendOptionalSpell } from "./module/magic/effects.mjs";
@@ -70,7 +69,6 @@ import "./module/magic/effects.mjs";
 import * as advancement from "./module/character/advancement.mjs";
 import { CombatHud } from "./module/apps/combat-hud.mjs";
 import { registerCombatTracker } from "./module/apps/combat-tracker.mjs";
-import { SceneNexus } from "./module/apps/scene-nexus.mjs";
 import * as calendar from "./module/calendar/calendar.mjs";
 import { registerWeatherEffects, registerSceneSync, syncAll as syncCalendarScenes } from "./module/calendar/scene-sync.mjs";
 import { CalendarClock } from "./module/apps/calendar-clock.mjs";
@@ -79,8 +77,6 @@ import { registerTokenFlip, flipToken } from "./module/apps/token-flip.mjs";
 import { registerFxSettings, registerFx } from "./module/fx/fx.mjs";
 import { playSound, SOUNDS } from "./module/fx/sounds.mjs";
 import { smoothSet, smoothToggleClass } from "./module/fx/smooth.mjs";
-import { profileSheet } from "./module/apps/perf.mjs";
-import { startWarmup } from "./module/apps/warmup.mjs";
 import { healGlyphOnUpdate } from "./module/crafting/glyphs.mjs";
 import {
   ensureRareCss, registerRareChatCssHook,
@@ -91,7 +87,9 @@ import {
   openSiegeLazy, LazySiegeApp,
   openCalendarLazy, registerCalendarAppUiLazy,
   registerMapBattleLazy,
-  registerPackEditsLazy, packEditsLazyApi
+  registerPackEditsLazy, packEditsLazyApi,
+  worldCheckLazyApi, registerWorldCheckLazy,
+  sceneNexusLazyApi, registerSceneNexusLazy
 } from "./module/apps/lazy-ui.mjs";
 import {
   contractsLazyApi, wantedLazyApi, diseasesLazyApi, bankLazyApi, estateLazyApi,
@@ -103,10 +101,10 @@ import {
   chaosLazyApi, registerChaosHandlersLazy,
   tacticsLazyApi, registerTacticsHandlersLazy,
   adrenalineLazyApi, registerAdrenalineHandlersLazy,
-  manualDamageLazy, restTurnLazy, restDaysLazy, registerManualHandlersLazy
+  manualDamageLazy, restTurnLazy, restDaysLazy, registerManualHandlersLazy,
+  controlCheckLazy, registerMountedHandlersLazy
 } from "./module/apps/lazy-actions.mjs";
 import { registerSharedView, registerSharedViews } from "./module/apps/shared-view.mjs";
-import { touchDimeritium, endDimeritium } from "./module/magic/dimeritium.mjs";
 import { registerZoneEffectHooks } from "./module/magic/zone-effects.mjs";
 import { registerVisionSpeedups, setVisionSpeedups } from "./module/fx/vision-speed.mjs";
 import { registerLightHooks, toggleLightSource, isLightSource, activeLightSources } from "./module/character/light.mjs";
@@ -181,11 +179,12 @@ Hooks.once("init", () => {
   registerMonsterTraitHooks();
   registerSchoolPerkHooksLazy();
   registerLazyChatAction("applyFumble", loadFumbles);
-  registerImmortality();
+  registerLazyChatAction("dimeritiumSpasm", () => import("./module/magic/dimeritium.mjs"));
+  registerImmortalityLazy();
   registerTacticsHandlersLazy();
   registerSystemSettings({
     CombatHud,
-    SceneNexus,
+    SceneNexus: sceneNexusLazyApi,
     CombatTechniquesConfig: lazySettingsMenu(() => import("./module/apps/combat-techniques-config.mjs").then(m => m.CombatTechniquesConfig)),
     HuntingConfig: lazySettingsMenu(() => import("./module/apps/hunting-config.mjs").then(m => m.HuntingConfig)),
     CurrencyConfig: lazySettingsMenu(() => import("./module/apps/currency-config.mjs").then(m => m.CurrencyConfig)),
@@ -243,7 +242,7 @@ Hooks.once("init", () => {
   registerSettlementLazy();
   registerResourceHooks();
   registerCouncilUi();
-  worldCheck.registerWorldCheck();
+  registerWorldCheckLazy();
   registerRealmMapLazy();
   registerGmScreenLazy();
   Hooks.on("renderCompendiumDirectory", (_app, html) => {
@@ -266,7 +265,7 @@ Hooks.once("init", () => {
   CombatHud.registerHooks();
   registerCombatTracker();
   registerSettingsUiLazy();
-  SceneNexus.registerHooks();
+  registerSceneNexusLazy();
   registerTokenFlip();
   registerFxSettings();
   registerFx();
@@ -284,6 +283,7 @@ Hooks.once("init", () => {
   registerContinentBridgeLazy();
   registerLightHooks();
   registerChaosHandlersLazy();
+  registerMountedHandlersLazy();
 
   // API для макросов
   game.vedmak = {
@@ -299,9 +299,12 @@ Hooks.once("init", () => {
     camp: campLazyApi,
     zones: { createZone, removeZones },
     tactics: tacticsLazyApi,
-    controlCheck, castSpell, extendOptionalSpell, applyFumble: applyFumbleLazy, wallCover,
+    controlCheck: controlCheckLazy, castSpell, extendOptionalSpell, applyFumble: applyFumbleLazy, wallCover,
     advancement, crafting, alchemy, enhancements: enhancementsLazyApi, implant: implantDialogLazy,
-    dimeritium: { touch: touchDimeritium, end: endDimeritium },
+    dimeritium: {
+      touch: actor => import("./module/magic/dimeritium.mjs").then(m => m.touchDimeritium(actor)),
+      end: actor => import("./module/magic/dimeritium.mjs").then(m => m.endDimeritium(actor))
+    },
     light: {
       toggleLightSource,
       isLightSource,
@@ -311,16 +314,20 @@ Hooks.once("init", () => {
       const [, { CharacterWizard }] = await Promise.all([ensureRareCss(), import("./module/character/wizard.mjs")]);
       return new CharacterWizard({ actor }).render(true);
     },
-    profileSheet,
+    profileSheet: (...args) => import("./module/apps/perf.mjs").then(m => m.profileSheet(...args)),
     hud: CombatHud,
-    nexus: SceneNexus,
+    nexus: sceneNexusLazyApi,
     setVisionSpeedups,
     settlement: settlementLazyApi,
     resources: ResourceLibrary,
-    resourcesConfig: { RESOURCE_LIBRARY, RESOURCE_CATEGORIES, RESOURCE_DRAG },
+    resourcesConfig: {
+      get RESOURCE_LIBRARY() { return getResourceLibrary(); },
+      RESOURCE_CATEGORIES,
+      RESOURCE_DRAG
+    },
     chatActionsRunning,
     council: RulerCouncil,
-    worldCheck,
+    worldCheck: worldCheckLazyApi,
     realmMap: drawRealmMapLazy,
     gmScreen: gmScreenLazyApi,
     browser: { CompendiumBrowser: LazyCompendiumBrowser, open: openCompendiumBrowserLazy },
@@ -371,7 +378,10 @@ Hooks.once("ready", () => {
       import("./module/migrations.mjs").then(m => m.runMigrations());
     }
   }
-  startWarmup();
+  if (game.user.isGM || game.actors.some(a => a.type === "settlement" || a.type === "building") || game.items.some(i => i.type === "resource")) {
+    preloadResourcesConfig().catch(err => console.error("vedmak | resources", err));
+  }
+  import("./module/apps/warmup.mjs").then(m => m.startWarmup()).catch(err => console.error("vedmak | warmup", err));
 });
 
 // «Глиф восстановления» на надетой броне (PLAN 4.179) и автопортрет хранилища/лавки при смене вида или профиля

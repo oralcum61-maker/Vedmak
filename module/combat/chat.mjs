@@ -6,8 +6,7 @@ import { damageFromDefense, requestApplyDamage, requestUndoDamage, explodeAmmo, 
 import { unappliedDamageForDefense } from "./damage/apply.mjs";
 import { rollStunSave, deathSaveDialog, rollFearSave, clearStatusCheck, escapeGrapple, clearGrappleStatuses, rollTailBalanceSave } from "./saves.mjs";
 import { resolveActor, asGM, doneKey, sourceOfResult } from "./common.mjs";
-import { requestSpellEffects, ritualFocus, extendOptionalSpell } from "../magic/effects.mjs";
-import { touchDimeritium } from "../magic/dimeritium.mjs";
+import { requestSpellEffects, ritualFocus, extendOptionalSpell, declineOptionalSpell } from "../magic/effects.mjs";
 import { stubbornReroll } from "../character/stubborn.mjs";
 import { registeredChatAction } from "./chat-actions.mjs";
 
@@ -109,10 +108,17 @@ const ACTIONS = {
     return extendOptionalSpell(actor, button.dataset.effectId);
   },
 
+  async declineExtendSpell(message, button) {
+    const actor = actorFrom(button);
+    if (!actor) return;
+    return declineOptionalSpell(actor, button.dataset.effectId);
+  },
+
   // Удар двимеритовым протезом (prosthetics.mjs): касание двимерита у цели, бросает её владелец
   async dimeritiumTouch(message, button) {
     const actor = actorFrom(button);
     if (!actor) return;
+    const { touchDimeritium } = await import("../magic/dimeritium.mjs");
     return touchDimeritium(actor);
   }
 };
@@ -162,10 +168,13 @@ function markDoneButtons(message, html) {
     }
   }
   if (flags?.damaged && game.messages.has(flags.damaged)) {
-    const dmgApplied = !!game.messages.get(flags.damaged)?.flags.vedmak?.damage?.applied || defenseDamageApplied(message);
-    for (const b of html.querySelectorAll('[data-vedmak="damage"]')) {
-      done(b, dmgApplied ? "Урон уже применён" : "Урон уже брошен");
-      b.textContent = dmgApplied ? "✓ Урон применён" : "✓ Урон брошен";
+    const dmgFlag = game.messages.get(flags.damaged)?.flags.vedmak?.damage;
+    const dmgApplied = !!(dmgFlag?.applied && !dmgFlag?.reverted) || defenseDamageApplied(message);
+    if (!dmgFlag?.reverted || dmgApplied) {
+      for (const b of html.querySelectorAll('[data-vedmak="damage"]')) {
+        done(b, dmgApplied ? "Урон уже применён" : "Урон уже брошен");
+        b.textContent = dmgApplied ? "✓ Урон применён" : "✓ Урон брошен";
+      }
     }
   }
   if (flags?.defense?.effectsApplied) {
@@ -303,9 +312,10 @@ export function registerChatListeners() {
       }
     }
   });
-  // Урон по карточке применён — перерисовать её защиту и соседние карточки урона по той же защите
+  // Урон по карточке применён или откачен — перерисовать её защиту и соседние карточки урона по той же защите
   Hooks.on("updateChatMessage", (message, changes) => {
-    if (!foundry.utils.getProperty(changes, "flags.vedmak.damage.applied")) return;
+    if (!foundry.utils.hasProperty(changes, "flags.vedmak.damage.applied")
+      && !foundry.utils.hasProperty(changes, "flags.vedmak.damage.reverted")) return;
     const source = sourceOfResult(message);
     if (source) ui.chat?.updateMessage(source)?.catch?.(err => console.error("vedmak | перерисовка карточки", err));
     const defId = message.flags.vedmak?.damage?.defenseMessageId;

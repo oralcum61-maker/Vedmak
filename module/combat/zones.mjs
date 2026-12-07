@@ -52,14 +52,18 @@ export function parseArea(text, { plainIsRadius = false } = {}) {
  * Сколько держится зона по тексту длительности.
  * @returns {{instant?: true, rounds?: number, maintain?: true}|null} null — пока не снимет ведущий
  */
-export async function parseZoneDuration(text, { cost = 0 } = {}) {
+export async function parseZoneDuration(text, { cost = 0, doubleRoll = false } = {}) {
   const t = String(text ?? "").toLowerCase();
   if (!t || /мгновен/.test(t)) return { instant: true };
   if (/активн/.test(t)) return { maintain: true };
   if (/раунд\S*\s+за\s+1\s+очко/.test(t)) return { rounds: Math.max(1, cost) };
   const m = t.match(/(\d+d\d+|\d+)\s*(раунд|ход)/);
   if (!m) return null;
-  const rounds = /d/.test(m[1]) ? (await new Roll(m[1]).evaluate()).total : Number(m[1]);
+  let rounds;
+  if (/d/.test(m[1])) {
+    const r1 = (await new Roll(m[1]).evaluate()).total;
+    rounds = doubleRoll ? Math.max(r1, (await new Roll(m[1]).evaluate()).total) : r1;
+  } else rounds = Number(m[1]);
   return { rounds };
 }
 
@@ -348,6 +352,7 @@ function cleanRegionData(raw, scene, userId) {
         ...(typeof z.itemId === "string" ? { itemId: z.itemId } : {}),
         ...(typeof z.repeat === "boolean" ? { repeat: z.repeat } : {}),
         ...(typeof z.key === "string" ? { key: z.key.slice(0, 32) } : {}),
+        ...(finite(z.createdRound, { min: 0, max: 1e6 }) ? { createdRound: z.createdRound } : {}),
         // Аура и запрет магии — из справочников по названию, а не из запроса: игрок не задаёт штрафы сам
         ...trustedZoneExtras(z)
       } }
@@ -466,14 +471,19 @@ export function pointInZone(region, p) {
 
 export const zonesOf = scene => (scene?.regions ?? []).filter(r => r.flags?.vedmak?.zone);
 
-/** Начало хода: снять мгновенные и истёкшие зоны этого актора. */
+/** Начало хода: снять мгновенные и истёкшие зоны этого актора (не трогая зоны с активным maintainOptional до решения о продлении). */
 export async function expireZonesForTurn(actor, combat) {
   const scene = combat?.scene ?? canvas?.scene;
   const expired = zonesOf(scene).filter(r => {
     const z = r.flags.vedmak.zone;
     if (z.actorUuid !== actor.uuid) return false;
     if (z.instant) return true;
-    return z.until !== null && z.until !== undefined && combat && combat.round >= z.until;
+    if (z.until === null || z.until === undefined || !combat || combat.round < z.until) return false;
+    // Если заклинание имеет активный maintainOptional (ждёт кнопки «Продлить»/«Завершить» в этот ход) — не сносим зону заранее
+    if (z.itemId && actor.effects?.some(e => e.active && e.flags?.vedmak?.maintainOptional?.itemId === z.itemId)) {
+      return false;
+    }
+    return true;
   });
   if (!expired.length) return [];
   await removeZones(expired);

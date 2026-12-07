@@ -2,7 +2,7 @@
 // Имя предмета — имя ресурса на складе; значок — его картинка. Перетащенный на лист поселения — склад начинает его учитывать.
 
 import { num, str, html } from "../fields.mjs";
-import { RESOURCE_CATEGORIES } from "../../config/resources.mjs";
+import { RESOURCE_CATEGORIES } from "../../config/resources-core.mjs";
 
 export class ResourceData extends foundry.abstract.TypeDataModel {
   static defineSchema() {

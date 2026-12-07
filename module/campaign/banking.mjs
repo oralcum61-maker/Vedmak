@@ -10,6 +10,7 @@ import {
   crownsToCurrency, currencyToCrowns, accountTierFor, interestRateFor, monthlyInterestFor, accountSummary
 } from "../config/banking.mjs";
 import { isMahakamAlly } from "./contracts.mjs";
+import { dateOf } from "../calendar/calendar.mjs";
 
 const CHECK_ICON = "icons/sundries/documents/document-gold.webp";
 
@@ -59,7 +60,7 @@ function makeAccountNumber(bankKey) {
 }
 
 function nowDateLabel() {
-  return game.vedmak?.calendar?.formatDate?.()?.dateLabel ?? "";
+  return dateOf(game.time?.worldTime ?? 0)?.dateLabel ?? "";
 }
 
 function curAbbr(currency) {

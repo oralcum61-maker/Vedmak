@@ -205,16 +205,19 @@ export async function applyCharacter(wizard, lp, { clearBio = false, preservePro
       if (want > had) topUps.set(have[0].id, total);
     }
   }
-  // Покупки в лавке мастера: исчисляемое — стопкой, оружие и броня — по штуке
-  for (const buy of s.shop ?? []) {
-    const doc = await fromUuid(buy.uuid);
-    if (!doc) continue;
-    const data = doc.toObject();
-    if (STACKABLE_TYPES.includes(data.type)) {
-      data.system.quantity = (Number(data.system.quantity) || 1) * buy.qty;
-      items.push(data);
-    } else {
-      for (let n = 0; n < buy.qty; n++) items.push(foundry.utils.deepClone(data));
+  // Покупки в лавке мастера: исчисляемое — стопкой, оружие и броня — по штуке.
+  // При preserveProgress кошелёк не списывается — бесплатной выдачи покупок из лавки нет.
+  if (!keepProgress) {
+    for (const buy of s.shop ?? []) {
+      const doc = await fromUuid(buy.uuid);
+      if (!doc) continue;
+      const data = doc.toObject();
+      if (STACKABLE_TYPES.includes(data.type)) {
+        data.system.quantity = (Number(data.system.quantity) || 1) * buy.qty;
+        items.push(data);
+      } else {
+        for (let n = 0; n < buy.qty; n++) items.push(foundry.utils.deepClone(data));
+      }
     }
   }
   for (const data of items) delete data._id;

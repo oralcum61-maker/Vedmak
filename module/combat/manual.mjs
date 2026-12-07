@@ -16,7 +16,7 @@ import { ctOpt } from "../config/combat-techniques.mjs";
 import { AIM_MAX, aimBonus, clearAim } from "./aim.mjs";
 export { AIM_MAX, aimBonus, clearAim };
 
-const DAMAGE_STATUSES = ["burning", "poisoned", "bleeding", "frozen", "disoriented", "blind", "prone", "suffocating", "nauseated", "intoxicated", "hallucinating", "frightened"];
+export const DAMAGE_STATUSES = ["burning", "poisoned", "bleeding", "frozen", "disoriented", "blind", "prone", "suffocating", "nauseated", "intoxicated", "hallucinating", "frightened"];
 const LEGS = ["rightLeg", "leftLeg"];
 const PHYS_TYPES = ["slashing", "piercing", "bludgeoning"];
 const MANUAL_UNDO_BTN = `<button type="button" class="vd-gm-only vd-undo-btn" data-vedmak="undoManualDamage" data-tooltip="Откатить ручной урон, износ брони и эффекты (ведущий)"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Откатить</button>`;
@@ -187,7 +187,100 @@ export async function computeManual(actor, { total, damageType, where, ignoreArm
 
 /** Применения, которые идут прямо сейчас (по карточке и цели): второй такой же запрос не должен ударить ещё раз. */
 const applyingManual = new Set();
-const MAX_PLAYER_MANUAL_DAMAGE = 500;
+export const MAX_PLAYER_MANUAL_DAMAGE = 500;
+
+/** Применить рассчитанный ручной урон к одному актёру и записать снимок отката в карточку (только на клиенте ведущего). */
+async function applyManualToActor(actor, uuid, data, card) {
+  const hpBefore = actor.system.hp.value;
+  const staBefore = actor.system.sta.value;
+  const shieldBefore = actor.system.shield?.value ?? 0;
+  const shieldEffectsBefore = actor.effects
+    .filter(e => e.flags?.vedmak?.timed?.key === "shield" || e.flags?.vedmak?.maintain?.shield)
+    .map(e => e.toObject());
+  const adrenalineTempBefore = actor.type === "character" ? (actor.system.adrenaline?.tempHp ?? 0) : null;
+  const deathPenaltyBefore = actor.system.deathSaves?.penalty ?? 0;
+  const monsterArmorBefore = actor.type === "monster" ? (actor.system.armor ?? 0) : null;
+  const armorBefore = snapshotArmorSp(actor);
+  const effectIdsBefore = new Set(actor.effects.map(e => e.id));
+  const wasDead = actor.statuses.has("dead");
+  const wasDisoriented = actor.statuses.has("disoriented");
+
+  const report = await serialByActor(actor, () => withDeferredFlight(actor, () => applyDamageToActor(actor, data)));
+  const dealt = Math.max(0, hpBefore - actor.system.hp.value);
+  const targetTok = uuid ? fromUuidSync(uuid) : null;
+  if (!report?.shieldAbsorbedAll) {
+    await flightAfterDamage(actor, dealt, {
+      ...(report?.forcedFlight ? { forced: true, reason: report.forcedFlight.reason } : {}),
+      token: targetTok?.documentName === "Token" ? targetTok : null
+    });
+  }
+
+  if (card) {
+    const removedShieldEffects = shieldEffectsBefore
+      .filter(e => !actor.effects.has(e._id))
+      .map(({ _id, ...rest }) => rest);
+    const undoEntry = {
+      uuid,
+      hp: hpBefore,
+      sta: staBefore,
+      shield: shieldBefore,
+      removedShieldEffects,
+      adrenalineTemp: adrenalineTempBefore,
+      deathPenalty: deathPenaltyBefore,
+      monsterArmor: monsterArmorBefore,
+      armorDeltas: diffArmorSp(actor, armorBefore),
+      createdEffectIds: actor.effects.filter(e => !effectIdsBefore.has(e.id)).map(e => e.id),
+      wasDead,
+      markedDead: !wasDead && actor.statuses.has("dead"),
+      wasDisoriented
+    };
+    const patch = { [`flags.vedmak.manualDamage.undo.${doneKey(uuid)}`]: undoEntry };
+    const nextContent = injectManualUndoButton(card.content);
+    if (nextContent !== card.content) patch.content = nextContent;
+    await card.update(patch);
+  }
+}
+
+/**
+ * Выполнить и применить пакет ручного урона на клиенте ведущего (используется проверенными GM-обработчиками
+ * бомб, ловушек и воспламенения газа, чтобы игроки могли подрывать их по врагам без обхода защиты manualDamage).
+ */
+export async function executeManualDamageAsGM(actors, cfg) {
+  actors = (actors ?? []).filter(Boolean);
+  if (!actors.length || !game.user?.isGM) return null;
+  if (!cfg || (!cfg.formula && !cfg.status)) return null;
+  const { roll, total } = await rollFormula(cfg.formula);
+  const results = [];
+  const applies = [];
+  for (const actor of actors) {
+    const data = await computeManual(actor, { ...cfg, total });
+    results.push(data);
+    applies.push({ uuid: actor.token?.uuid ?? actor.uuid, actor, data });
+  }
+  const params = {
+    formula: cfg.formula,
+    reason: cfg.reason,
+    damageType: cfg.damageType,
+    ignoreArmor: !!cfg.ignoreArmor,
+    nonLethal: !!cfg.nonLethal
+  };
+  const per = Object.fromEntries(applies.map(a => [doneKey(a.uuid), { where: a.data.where, effects: a.data.effects }]));
+  const card = await postCard({
+    template: "systems/vedmak/templates/chat/manual-damage.hbs",
+    data: {
+      ...cfg, total, results, statusLabel: CONFIG.statusEffects[cfg.status]?.name ?? "",
+      mishapEnabled: !!ctOpt("mishapRoll"),
+      mishapTarget: applies[0]?.uuid ?? ""
+    },
+    actor: null, rolls: roll ? [roll] : [], messageMode: cfg.messageMode || "public",
+    flags: { manualDamage: { total, targets: applies.map(a => a.uuid), params, per } }
+  });
+  if (!card) return null;
+  for (const a of applies) {
+    await applyManualToActor(a.actor, a.uuid, a.data, card);
+  }
+  return card;
+}
 
 registerGMHandler("applyManualDamage", async ({ uuid, data, messageId }, userId) => {
   const actor = resolveActor(uuid);
@@ -248,44 +341,7 @@ registerGMHandler("applyManualDamage", async ({ uuid, data, messageId }, userId)
     }
   }
   try {
-    // Снимок до ручного урона — для отката ведущим кнопкой «Откатить»
-    const hpBefore = actor.system.hp.value;
-    const staBefore = actor.system.sta.value;
-    const shieldBefore = actor.system.shield?.value ?? 0;
-    const adrenalineTempBefore = actor.type === "character" ? (actor.system.adrenaline?.tempHp ?? 0) : null;
-    const deathPenaltyBefore = actor.system.deathSaves?.penalty ?? 0;
-    const monsterArmorBefore = actor.type === "monster" ? (actor.system.armor ?? 0) : null;
-    const armorBefore = snapshotArmorSp(actor);
-    const effectIdsBefore = new Set(actor.effects.map(e => e.id));
-    const wasDead = actor.statuses.has("dead");
-    const wasDisoriented = actor.statuses.has("disoriented");
-
-    const report = await serialByActor(actor, () => withDeferredFlight(actor, () => applyDamageToActor(actor, data)));
-    const dealt = Math.max(0, hpBefore - actor.system.hp.value);
-    if (!report?.shieldAbsorbedAll) {
-      await flightAfterDamage(actor, dealt, report?.forcedFlight ? { forced: true, reason: report.forcedFlight.reason } : {});
-    }
-
-    if (card) {
-      const undoEntry = {
-        uuid,
-        hp: hpBefore,
-        sta: staBefore,
-        shield: shieldBefore,
-        adrenalineTemp: adrenalineTempBefore,
-        deathPenalty: deathPenaltyBefore,
-        monsterArmor: monsterArmorBefore,
-        armorDeltas: diffArmorSp(actor, armorBefore),
-        createdEffectIds: actor.effects.filter(e => !effectIdsBefore.has(e.id)).map(e => e.id),
-        wasDead,
-        markedDead: !wasDead && actor.statuses.has("dead"),
-        wasDisoriented
-      };
-      const patch = { [`flags.vedmak.manualDamage.undo.${doneKey(uuid)}`]: undoEntry };
-      const nextContent = injectManualUndoButton(card.content);
-      if (nextContent !== card.content) patch.content = nextContent;
-      await card.update(patch);
-    }
+    await applyManualToActor(actor, uuid, data, card);
   } finally {
     if (key) applyingManual.delete(key);
   }
@@ -319,6 +375,10 @@ registerGMHandler("undoManualDamage", async ({ messageId }, userId) => {
       const shouldClearDead = u.markedDead ?? (!u.wasDead && actor.statuses.has("dead"));
       const effectsToDel = (u.createdEffectIds ?? []).filter(id => actor.effects.has(id));
       if (effectsToDel.length) await actor.deleteEmbeddedDocuments("ActiveEffect", effectsToDel);
+      if (u.removedShieldEffects?.length) {
+        const hasShieldEff = actor.effects.some(e => e.flags?.vedmak?.timed?.key === "shield" || e.flags?.vedmak?.maintain?.shield);
+        if (!hasShieldEff) await actor.createEmbeddedDocuments("ActiveEffect", u.removedShieldEffects);
+      }
       if (shouldClearDead) {
         if (actor.statuses.has("dead")) await actor.toggleStatusEffect("dead", { active: false });
         await Promise.all(game.combats.map(c => {

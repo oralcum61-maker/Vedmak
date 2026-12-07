@@ -2,7 +2,7 @@
   <div class="skills-head vd-search-head">
     <span class="vd-search-wrap">
       <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-      <input type="search" class="skill-find vd-tab-search" data-sheet-search="magic" placeholder="Найти знак, заклинание, ритуал или порчу…" aria-label="Поиск по магии" autocomplete="off">
+      <input type="search" class="vd-tab-search" data-sheet-search="magic" placeholder="Найти знак, заклинание, ритуал или порчу…" aria-label="Поиск по магии" autocomplete="off">
     </span>
     <span class="vd-search-count" data-search-count="magic" hidden></span>
   </div>
@@ -79,7 +79,7 @@
     <div class="vd-tc-slot{{#if magic.chaos.gift}} is-on{{/if}}" style="--tc-accent: #8676b0">
       <span class="cap">Магический дар</span>
       {{#if magic.chaos.gift}}
-      <span class="vd-tc-val" data-tooltip="{{magic.chaos.gift.effect}} Побочный: {{magic.chaos.gift.sideEffect}}"><b>{{magic.chaos.gift.name}}</b> <span class="dim">· {{magic.chaos.gift.sta}} Вын</span></span>
+      <span class="vd-tc-val" data-tooltip="{{#if magic.chaos.gift.effect}}{{magic.chaos.gift.effect}} Побочный: {{magic.chaos.gift.sideEffect}}{{else}}{{magic.chaos.gift.name}}{{#if magic.chaos.gift.autoNote}} · {{magic.chaos.gift.autoNote}}{{/if}}{{/if}}"><b>{{magic.chaos.gift.name}}</b> <span class="dim">· {{magic.chaos.gift.sta}} Вын</span></span>
       {{else}}<span class="dim">{{#if magic.chaos.giftEligible}}доступен (Энергия 2){{else}}нет дара{{/if}}</span>{{/if}}
       {{#if editable}}
       <span class="vd-tc-acts">

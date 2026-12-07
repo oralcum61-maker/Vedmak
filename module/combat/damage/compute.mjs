@@ -6,14 +6,14 @@ import {
   critWoundFor, aimedCritWound, locationsForActor
 } from "../../config/combat.mjs";
 import { implantStatusBonus, implantBurnVulnerability } from "../../config/crafting.mjs";
-import { hasGiftKey } from "../../config/tome-of-chaos.mjs";
+import { hasGiftKey } from "../../config/tome-of-chaos-core.mjs";
 import { ctOpt, NONLETHAL_CRIT_EXTRA } from "../../config/combat-techniques.mjs";
 import { resolveActor } from "../../core/sockets.mjs";
 import { rollFormula } from "../common.mjs";
 import { isIncorporeal } from "../monster-traits.mjs";
 import { prostheticFireResistReason } from "../prosthetics.mjs";
 import { glyphSum } from "../../crafting/glyphs.mjs";
-import { weaponRunewords, actorRuneword } from "../../crafting/enhancements.mjs";
+import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
 import { hasTechnique } from "../techniques/common.mjs";
 import { armorForLocation, applyCover } from "./armor.mjs";
 
@@ -671,6 +671,7 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
 
   return {
     location, locationLabel: spell?.allLocations ? "всё тело" : locCfg.label, locRoll, locMult, wear,
+    rejuvenate: !spell && !negated && hasRw("killRecoverSta"),
     damageType, damageTypeLabel: CONFIG.VEDMAK.DAMAGE_TYPES[damageType]?.label ?? damageType,
     parts, rawDamage, coverSp,
     sp: armor.sp, effectiveSp: sp, ap, improvedAP, afterArmor, penetrated,

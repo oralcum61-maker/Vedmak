@@ -1,6 +1,6 @@
 // Лист предмета: общая шапка, вкладка свойств по типу, описание, эффекты.
 
-import { RESOURCE_CATEGORIES } from "../config/resources.mjs";
+import { RESOURCE_CATEGORIES } from "../config/resources-core.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { STATS } from "../config/stats.mjs";
 import { CRIT_LEVELS, CRIT_STATES, CRIT_WOUNDS, LOCATIONS_HUMANOID, LOCATIONS_MONSTER, critTailsWingsEnabled } from "../config/combat.mjs";

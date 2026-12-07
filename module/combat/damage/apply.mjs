@@ -3,13 +3,13 @@
 
 import { CRIT_LEVELS, CRIT_WOUNDS } from "../../config/combat.mjs";
 import { ctOpt } from "../../config/combat-techniques.mjs";
-import { resolveActor, asGM, registerGMHandler, userOwnsAny } from "../../core/sockets.mjs";
+import { resolveActor, asGM, registerGMHandler, userOwnsAny, findRecentMessage } from "../../core/sockets.mjs";
 import { renderTemplate, inCombat, roundsAsTime, serialByKey } from "../../util.mjs";
 import { allowRepeat, markDead } from "../common.mjs";
 import { alchemyAfterDamage, adrenalinePerCrit, immuneStatuses } from "../../crafting/alchemy-triggers.mjs";
-import { isImmortalPC, immortalDamageNote } from "../immortality.mjs";
+import { isImmortalPC, immortalDamageNote } from "../immortality-core.mjs";
 import { isIncorporeal, flightAfterDamage, withDeferredFlight, dropInvisibility } from "../monster-traits.mjs";
-import { glyphSum } from "../../crafting/glyphs.mjs";
+import { glyphSum, weaponRunewords } from "../../crafting/glyphs.mjs";
 import { registerCombatHook, getCombatHook } from "../combat-hooks.mjs";
 import { hasTechnique, findTechnique } from "../techniques/common.mjs";
 import { wearArmor, absorbByShield, snapshotArmorSp, diffArmorSp, undoArmorWear } from "./armor.mjs";
@@ -161,7 +161,7 @@ export async function applyDamageToActor(actor, dmg) {
     updates["system.sta.value"] = Math.max(0, current - dmg.staLoss);
     lines.push(`Выносливость −${dmg.staLoss}.`);
   }
-  await actor.update(updates);
+  await actor.update(updates, { vedmakIncomingDamage: true });
   lines.push(...await wearArmor(actor, wear));
 
   // Попадание выводит из дезориентации (стр. 161)
@@ -273,7 +273,8 @@ export const applyingMessages = new Set();
 
 registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
   if (applyingMessages.has(messageId)) return;
-  const message = game.messages.get(messageId);
+  const message = game.messages.get(messageId)
+    ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 });
   const dmg = message?.flags.vedmak?.damage;
   if (!dmg || dmg.applied) return;
   const actor = actorOfRef(dmg.target);
@@ -297,6 +298,9 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
     const hpBefore = actor.system.hp.value;
     const staBefore = actor.system.sta.value;
     const shieldBefore = actor.system.shield?.value ?? 0;
+    const shieldEffectsBefore = actor.effects
+      .filter(e => e.flags?.vedmak?.timed?.key === "shield" || e.flags?.vedmak?.maintain?.shield)
+      .map(e => e.toObject());
     const adrenalineTempBefore = actor.type === "character" ? (actor.system.adrenaline?.tempHp ?? 0) : null;
     const deathPenaltyBefore = actor.system.deathSaves?.penalty ?? 0;
     const monsterArmorBefore = actor.type === "monster" ? (actor.system.armor ?? 0) : null;
@@ -315,6 +319,7 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
     let droppedInvisibility = false;
     let coatSpentUndo = null;
     let critAdrenGained = 0;
+    let rejuvStaGained = 0;
 
     if (!shieldAbsorbedAll) {
       // Расход одноразового яда на клинке — только если удар не был полностью поглощён Квеном
@@ -334,8 +339,12 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
         crit: !!dmg.crit,
         diceCount: Number(dmg.diceCount) || 0
       }));
+      const targetTok = dmg.target?.tokenUuid ? fromUuidSync(dmg.target.tokenUuid) : null;
       report.lines.push(...await flightAfterDamage(
-        actor, dealt, forcedFlight ? { forced: true, reason: forcedFlight.reason } : {}
+        actor, dealt, {
+          ...(forcedFlight ? { forced: true, reason: forcedFlight.reason } : {}),
+          token: targetTok?.documentName === "Token" ? targetTok : null
+        }
       ));
       report.lines.push(...await retaliateGlyph(attacker, actor, dealt));
       const invLines = await dropInvisibility(actor, "hit");
@@ -354,6 +363,22 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
           if (markFed) await markFed(attacker);
           if (dmg.drain > 0 && drainAfterHit) report.lines.push(...await drainAfterHit(attacker, Math.min(dmg.drain, dealt), dmg.drainMode));
         } catch (err) { console.error("vedmak | Высасывание крови", err); }
+      }
+      // Рунное слово «Омоложение»: убийство этим оружием восстанавливает Вын в размере Восстановления
+      if (!dmg.spell && attacker && dealt > 0 && hpBefore > 0 && (actor.system.hp.value <= 0 || actor.statuses.has("dead"))) {
+        const wItem = dmg.weaponId ? attacker.items?.get(dmg.weaponId) : null;
+        const hasRejuv = !!dmg.rejuvenate || !!(wItem && weaponRunewords(wItem).some(r => r.fx.killRecoverSta));
+        if (hasRejuv && attacker.system.sta) {
+          const rec = Math.max(0, Number(attacker.system.derived?.rec ?? 0));
+          const staCur = Number(attacker.system.sta.value ?? 0);
+          const staMax = Number(attacker.system.sta.max ?? staCur);
+          const gain = Math.min(rec, Math.max(0, staMax - staCur));
+          if (gain > 0) {
+            rejuvStaGained = gain;
+            await attacker.update({ "system.sta.value": staCur + gain });
+            report.lines.push(`Рунное слово «Омоложение»: ${attacker.name} восстанавливает +${gain} Вын (${staCur} → ${staCur + gain}).`);
+          }
+        }
       }
       // Адреналин: каждый нанесённый крит — кость d6 («Лес Марибора» — две), не больше Тел атакующего
       if (dmg.crit && game.settings.get("vedmak", "adrenaline")) {
@@ -392,12 +417,16 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
       }
     }
 
+    const removedShieldEffects = shieldEffectsBefore
+      .filter(e => !actor.effects.has(e._id))
+      .map(({ _id, ...rest }) => rest);
     const armorDeltas = diffArmorSp(actor, armorBefore);
     const markedDead = !wasDead && actor.statuses.has("dead");
     const undo = {
       hp: hpBefore,
       sta: staBefore,
       shield: shieldBefore,
+      removedShieldEffects,
       adrenalineTemp: adrenalineTempBefore,
       deathPenalty: deathPenaltyBefore,
       monsterArmor: monsterArmorBefore,
@@ -412,6 +441,7 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
       attackerUuid: attacker?.token?.uuid ?? attacker?.uuid ?? null,
       attackerAdrenaline: attackerAdrenalineBefore,
       critAdrenGained,
+      rejuvStaGained,
       extraAdren: Number(dmg.extraAdren) || 0,
       extraAdrenSta: Number(dmg.extraAdrenSta) || 0
     };
@@ -453,6 +483,10 @@ registerGMHandler("undoDamage", async ({ messageId }, userId) => {
 
     const effectsToDel = (u.createdEffectIds ?? []).filter(id => actor.effects.has(id));
     if (effectsToDel.length) await actor.deleteEmbeddedDocuments("ActiveEffect", effectsToDel);
+    if (u.removedShieldEffects?.length) {
+      const hasShieldEff = actor.effects.some(e => e.flags?.vedmak?.timed?.key === "shield" || e.flags?.vedmak?.maintain?.shield);
+      if (!hasShieldEff) await actor.createEmbeddedDocuments("ActiveEffect", u.removedShieldEffects);
+    }
 
     if (shouldClearDead) {
       if (actor.statuses.has("dead")) await actor.toggleStatusEffect("dead", { active: false });
@@ -479,16 +513,24 @@ registerGMHandler("undoDamage", async ({ messageId }, userId) => {
         const deltaAdr = (Number(u.extraAdren) || 0) - (Number(u.critAdrenGained) || 0);
         const nextAdr = Math.max(0, Math.min(maxAdr, curAdr + deltaAdr));
         if (nextAdr !== curAdr) atkPatch["system.adrenaline.value"] = nextAdr;
-        if (u.extraAdrenSta > 0) {
+        const staDelta = (Number(u.extraAdrenSta) || 0) - (Number(u.rejuvStaGained) || 0);
+        if (staDelta !== 0) {
           const curSta = Number(atk.system.sta?.value ?? 0);
           const maxSta = Number(atk.system.sta?.max ?? curSta);
-          const nextSta = Math.min(maxSta, curSta + u.extraAdrenSta);
+          const nextSta = Math.max(0, Math.min(maxSta, curSta + staDelta));
           if (nextSta !== curSta) atkPatch["system.sta.value"] = nextSta;
         }
-      } else if (Number.isFinite(u.attackerAdrenaline) && curAdr !== u.attackerAdrenaline) {
-        atkPatch["system.adrenaline.value"] = u.attackerAdrenaline;
+      } else {
+        if (Number.isFinite(u.attackerAdrenaline) && curAdr !== u.attackerAdrenaline) {
+          atkPatch["system.adrenaline.value"] = u.attackerAdrenaline;
+        }
+        if (u.rejuvStaGained > 0) {
+          const curSta = Number(atk.system.sta?.value ?? 0);
+          const nextSta = Math.max(0, curSta - Number(u.rejuvStaGained));
+          if (nextSta !== curSta) atkPatch["system.sta.value"] = nextSta;
+        }
       }
-      if (Object.keys(atkPatch).length) await atk.update(atkPatch);
+      if (Object.keys(atkPatch).length) await atk.update(atkPatch, { vedmakNoSirenHeal: true });
     }
     if (u.coatSpent?.weaponId && u.coatSpent?.coat) {
       const weapon = atk?.items?.get(u.coatSpent.weaponId);
@@ -533,7 +575,7 @@ export async function requestUndoDamage(message) {
  * Так нельзя ударить того, кто не защищался от этой атаки, и нельзя применить урон дважды разными карточками
  * (кроме добавочных попаданий разделяющегося боеприпаса).
  */
-function damageChainValid(message, dmg, attacker, target) {
+export function damageChainValid(message, dmg, attacker, target) {
   const defMsg = game.messages.get(dmg.defenseMessageId);
   const def = defMsg?.flags.vedmak?.defense;
   if (!def?.canDamage) return false;
@@ -645,6 +687,13 @@ export function defenseDamageApplied(defMsg) {
   return !!defMsg && appliedDamageCount(defMsg, null) > 0;
 }
 
+/** Применены ли все допустимые попадания по этой карточке защиты (с учётом разделяющихся боеприпасов). */
+export function defenseDamageComplete(defMsg) {
+  const def = defMsg?.flags?.vedmak?.defense;
+  if (!def) return false;
+  return appliedDamageCount(defMsg, null) >= allowedHits(def);
+}
+
 /**
  * Урон по защите этой карточки уже применён полностью (с учётом добавочных попаданий) — ещё одна карточка дала бы
  * второй урон. Карточка без защиты (или защита удалена) — не считается.
@@ -664,9 +713,8 @@ export function damageQuotaUsed(message) {
  *  • успешное парирование: «ошеломлён» на атакующем просит владелец защитника, а атакующий — из настоящей карточки атаки.
  * Карточку защиты создаёт владелец защитника (или ведущий), поэтому подделать её на чужого защитника нельзя.
  */
-function canSetStatus(userId, actor, status, active, messageId) {
+function canSetStatus(userId, actor, status, active, card) {
   if (userOwnsAny(userId, actor)) return true;
-  const card = game.messages.get(messageId);
   const def = card?.flags.vedmak?.defense;
   if (def?.kind !== "defense") return false;
   const defender = actorOfRef(def.defender);
@@ -700,12 +748,15 @@ function hitStatusOfCard(card, actor, status) {
 registerGMHandler("setStatus", async ({ uuid, status, active, messageId }, userId) => {
   const actor = resolveActor(uuid);
   if (!actor || !CONFIG.statusEffects.some(s => s.id === status)) return;
-  if (!canSetStatus(userId, actor, status, !!active, messageId)) {
+  const resolvedCard = messageId
+    ? (game.messages.get(messageId) ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 }))
+    : null;
+  if (!canSetStatus(userId, actor, status, !!active, resolvedCard)) {
     return console.warn(`vedmak | отклонена смена статуса от ${game.users.get(userId)?.name ?? userId}`);
   }
   // Статус от приёма — один раз на карточку защиты: автоматика и ручная кнопка не накладывают его дважды
   // (отметка в самой карточке, её видят все клиенты; снять и наложить снова Мастер может с токена)
-  const card = active && messageId ? game.messages.get(messageId) : null;
+  const card = active ? resolvedCard : null;
   if (hitStatusOfCard(card, actor, status)) {
     const key = `${messageId}.${status}`;
     if (card.flags.vedmak.defense.hitStatusApplied?.[status] || applyingHitStatus.has(key)) return;

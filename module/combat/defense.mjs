@@ -16,7 +16,7 @@ import {
 } from "./common.mjs";
 import { prostheticStrike, equippedProstheses, wearProsthesis, wearLine, fireProstheses, isFireAttack } from "./prosthetics.mjs";
 import { glyphFlag } from "../crafting/glyphs.mjs";
-import { weaponRunewords, actorRuneword } from "../crafting/enhancements.mjs";
+import { weaponRunewords, actorRuneword } from "../crafting/glyphs.mjs";
 import { schoolPerkOutcome } from "./school-perks.mjs";
 import { ctEnabled, ctOpt } from "../config/combat-techniques.mjs";
 import {

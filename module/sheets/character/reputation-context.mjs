@@ -3,22 +3,7 @@
 
 import { SYSTEM_ID } from "../../util.mjs";
 import { ccEnabled } from "../../config/campaign-chronicles.mjs";
-
-const WANTED_REGIONS = [
-  { key: "novigrad",      label: "Новиград" },
-  { key: "redania",       label: "Редания" },
-  { key: "temeria",       label: "Темерия" },
-  { key: "velen",         label: "Велен" },
-  { key: "nilfgaard",     label: "Нильфгаард" },
-  { key: "skellige",      label: "Скеллиге" },
-  { key: "toussaint",     label: "Туссент" },
-  { key: "mahakam",       label: "Махакам" },
-  { key: "kaedwen",       label: "Каэдвен" },
-  { key: "aedirn",        label: "Аэдирн" },
-  { key: "kovir",         label: "Ковир" },
-  { key: "cintra",        label: "Цинтра" },
-  { key: "dol_blathanna", label: "Доль Блатанна" }
-];
+import { WANTED_REGIONS, wantedRegionForRealm } from "../../map/continent-geo.mjs";
 
 const HEAT_STEPS = [
   { level: 0, label: "Чист перед законом", tone: "ok" },
@@ -61,8 +46,8 @@ const diplomatStandingInfo = n100 => {
 function detectRegionSync() {
   try {
     const pos = game.vedmakMap?.getPartyPosition?.();
-    const mapRealm = String(pos?.realm?.id ?? pos?.realmId ?? "").trim().toLowerCase();
-    if (mapRealm && WANTED_REGIONS.some(r => r.key === mapRealm)) return mapRealm;
+    const mapped = wantedRegionForRealm(pos?.realm ?? pos?.realmId);
+    if (mapped) return mapped;
   } catch { /* ignore */ }
   try {
     const r = String(game.settings.get(SYSTEM_ID, "region") ?? "north").toLowerCase();
@@ -72,6 +57,8 @@ function detectRegionSync() {
       dolblathanna: "dol_blathanna", dol_blathanna: "dol_blathanna"
     };
     if (map[r]) return map[r];
+    const mapped = wantedRegionForRealm(r);
+    if (mapped) return mapped;
   } catch { /* ignore */ }
   return "novigrad";
 }

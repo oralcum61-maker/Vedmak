@@ -327,20 +327,20 @@ export async function createInnShop(inn) {
   };
 
   const menu = [
-    { name: "Кружка эля", category: "drink", cost: 2, weight: 0.5, quantity: 12, img: "icons/consumables/drinks/alcohol-beer-stein-wooden-brown.webp" },
+    { name: "Кружка эля", category: "food", cost: 2, weight: 0.5, quantity: 12, img: "icons/consumables/drinks/alcohol-beer-stein-wooden-brown.webp" },
     { name: "Горячая похлёбка с хлебом", category: "food", cost: 3, weight: 0.5, quantity: 10, img: "icons/consumables/food/soup-broth-bowl-wooden-brown.webp" },
     { name: "Жаркое с кореньями", category: "food", cost: 6, weight: 0.5, quantity: 6, img: "icons/consumables/meat/steak-seared-brown.webp" },
     { name: "Дорожный паёк корчмаря", category: "food", cost: 5, weight: 0.5, quantity: 8, img: "icons/consumables/food/bread-loaf-crusty-brown.webp" }
   ];
   if (inn.sizeKey !== "small" || (Number(inn.priceMult) || 1) >= 1.2) {
     menu.push(
-      { name: "Кувшин вина", category: "drink", cost: 8, weight: 1, quantity: 6, img: "icons/consumables/drinks/wine-amphora-cup-gray.webp" },
-      { name: "Крепкая настойка", category: "drink", cost: 10, weight: 0.5, quantity: 4, img: "icons/consumables/drinks/alcohol-spirits-bottle-brown.webp" }
+      { name: "Кувшин вина", category: "food", cost: 8, weight: 1, quantity: 6, img: "icons/consumables/drinks/wine-amphora-cup-gray.webp" },
+      { name: "Крепкая настойка", category: "food", cost: 10, weight: 0.5, quantity: 4, img: "icons/consumables/drinks/alcohol-spirits-bottle-brown.webp" }
     );
   }
   if (inn.sizeKey === "large" || (Number(inn.priceMult) || 1) >= 1.5) {
     menu.push(
-      { name: "Туссентское вино (выдержанное)", category: "drink", cost: 20, weight: 1, quantity: 3, img: "icons/consumables/drinks/wine-bottle-corked-red.webp" }
+      { name: "Туссентское вино (выдержанное)", category: "food", cost: 20, weight: 1, quantity: 3, img: "icons/consumables/drinks/wine-bottle-corked-red.webp" }
     );
   }
   for (const m of menu) {
@@ -356,7 +356,7 @@ export async function createInnShop(inn) {
       type: "gear",
       img: "icons/sundries/misc/key-steel.webp",
       system: {
-        category: "service",
+        category: "lodging",
         cost: Number(r.basePrice) || Number(r.unitPrice) || 10,
         weight: 0,
         quantity: Math.max(1, parseInt(r.count, 10) || 4),

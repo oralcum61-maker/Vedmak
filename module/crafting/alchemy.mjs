@@ -21,11 +21,15 @@ registerLazyGMHandler("peDrawBloodDamage", loadOils);
 registerLazyGMHandler("alchemyPreparation", loadBombs);
 registerLazyGMHandler("glueVictims", loadBombs);
 registerLazyGMHandler("trapVictims", loadBombs);
+registerLazyGMHandler("alchemyDetonate", loadBombs);
 registerLazyChatAction("wakeSave", loadBombs);
 registerLazyChatAction("glueApply", loadBombs);
 registerLazyChatAction("glueBreak", loadBombs);
 registerLazyChatAction("trapTrigger", loadBombs);
 registerLazyChatAction("gasIgnite", loadBombs);
+registerLazyChatAction("bombDefendReposition", loadBombs);
+registerLazyChatAction("bombDefendBlock", loadBombs);
+registerLazyChatAction("bombDefendDeflect", loadBombs);
 
 export const applyOil = (...args) => loadOils().then(m => m.applyOil(...args));
 export const drawBlood = (...args) => loadOils().then(m => m.drawBlood(...args));

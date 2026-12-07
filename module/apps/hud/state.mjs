@@ -187,7 +187,7 @@ export function findIncomingAttack(actor, limit = 12) {
     const m = msgs[i];
     const f = m?.flags?.vedmak;
     if (!f) continue;
-    if (f.defense?.kind === "defense" && matchesTarget(f.defender) && f.defense.attackMessageId) {
+    if (f.defense?.kind === "defense" && matchesTarget(f.defense.defender) && f.defense.attackMessageId) {
       defendedIds.add(f.defense.attackMessageId);
       continue;
     }

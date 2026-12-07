@@ -2,8 +2,8 @@
 // сбор урожая, бросок событий владения (1d10 + РБ) и угроз усадьбы (1d6), восстановление руин,
 // проверка «Зеркала желаний» (Сопр. магии СЛ 18) и быстрый каталог владений отряда.
 
-import { esc, refuse, partyActors, postCard as utilPostCard } from "../util.mjs";
-import { asGM, registerGMHandler, resolveActor, userOwnsAny, notifyUser } from "../core/sockets.mjs";
+import { esc, refuse, partyActors, serialByKey, postCard as utilPostCard } from "../util.mjs";
+import { asGM, resolveActor, userOwnsAny, notifyUser } from "../core/sockets.mjs";
 import { rollD10 } from "../dice/check.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import {
@@ -65,10 +65,6 @@ export async function execPayMonthlyUpkeep({ estateUuid, source = "auto" }, user
   return { paid: 0, via: "unpaid", unpaidMonths: unpaid };
 }
 
-registerGMHandler("estatePayUpkeep", execPayMonthlyUpkeep, {
-  serialKey: ({ estateUuid }) => estateUuid || "estateUpkeep"
-});
-
 /** Оплатить ежемесячное содержание владения (из привязанного банковского счёта или личной казны дома). */
 export async function payMonthlyUpkeep(estate, { source = "auto" } = {}) {
   if (!estate || estate.type !== "estate") return null;
@@ -83,13 +79,19 @@ export async function payMonthlyUpkeep(estate, { source = "auto" } = {}) {
  * 3) при нехватке — понятный выбор доплаты с кошелька привязанного владельца или отказ с точным дефицитом.
  * При `free: true` (только ведущий) или `costCrowns <= 0` списание не выполняется.
  */
+const estateChargeQueues = new Map();
+
 export async function chargeEstateCost(actor, costCrowns, reason = "Расходы владения", { free = false } = {}) {
   if (!actor || actor.type !== "estate") return null;
+  if (!actor.isOwner && !game.user?.isGM) return refuse("Нет прав на владение.");
   const cost = Math.max(0, Math.floor(Number(costCrowns) || 0));
   if ((free && game.user?.isGM) || cost <= 0) {
     return { paid: 0, via: "free" };
   }
+  return serialByKey(estateChargeQueues, actor.uuid, () => runChargeEstateCost(actor, cost, reason));
+}
 
+async function runChargeEstateCost(actor, cost, reason) {
   const treasury = Math.max(0, Math.floor(Number(actor.system?.treasury?.crowns ?? 0)));
   if (treasury >= cost) {
     await actor.update({ "system.treasury.crowns": treasury - cost });
@@ -108,15 +110,23 @@ export async function chargeEstateCost(actor, costCrowns, reason = "Расход
 
   if (canAccessBank && treasury + bankCrowns >= cost) {
     const fromBank = cost - treasury;
-    const paidBank = await payEstateFromBank(bankId, fromBank, `${actor.name} — ${reason}`);
-    if (paidBank) {
-      if (treasury > 0) await actor.update({ "system.treasury.crowns": 0 });
-      ui.notifications?.info?.(
-        `«${actor.name}»: оплачено ${cost.toLocaleString("ru-RU")} кр. `
-        + `(${treasury > 0 ? `казна ${treasury} + банк ${fromBank}` : "банковский счёт"} · ${reason}).`
-      );
-      return { paid: cost, via: treasury > 0 ? "treasury+bank" : "bank", fromTreasury: treasury, fromBank };
+    if (treasury > 0) await actor.update({ "system.treasury.crowns": 0 });
+    let paidBank = null;
+    try {
+      paidBank = await payEstateFromBank(bankId, fromBank, `${actor.name} — ${reason}`);
+    } catch (err) {
+      if (treasury > 0) await actor.update({ "system.treasury.crowns": treasury }).catch(() => {});
+      throw err;
     }
+    if (!paidBank) {
+      if (treasury > 0) await actor.update({ "system.treasury.crowns": treasury }).catch(() => {});
+      return null;
+    }
+    ui.notifications?.info?.(
+      `«${actor.name}»: оплачено ${cost.toLocaleString("ru-RU")} кр. `
+      + `(${treasury > 0 ? `казна ${treasury} + банк ${fromBank}` : "банковский счёт"} · ${reason}).`
+    );
+    return { paid: cost, via: treasury > 0 ? "treasury+bank" : "bank", fromTreasury: treasury, fromBank };
   }
 
   const covered = treasury + bankCrowns;
@@ -187,22 +197,41 @@ export async function chargeEstateCost(actor, costCrowns, reason = "Расход
   if (!payer || payer.type !== "character" || (!game.user.isGM && !payer.isOwner)) {
     return refuse("Нет прав на списание крон у выбранного персонажа.");
   }
+  const curTreasury = Math.max(0, Math.floor(Number(actor.system?.treasury?.crowns ?? 0)));
   const useCombine = Boolean(picked.combine) && covered > 0;
-  const fromTreasury = useCombine ? treasury : 0;
+  const fromTreasury = useCombine ? Math.min(curTreasury, treasury) : 0;
   const fromBank = useCombine ? bankCrowns : 0;
-  const fromOwner = useCombine ? deficit : cost;
+  const fromOwner = useCombine ? Math.max(0, cost - fromTreasury - fromBank) : cost;
   const payerCrowns = Math.max(0, Math.floor(Number(payer.system?.money?.crowns ?? 0)));
   if (payerCrowns < fromOwner) {
     ui.notifications?.warn?.(`У «${payer.name}» не хватает ${(fromOwner - payerCrowns).toLocaleString("ru-RU")} кр. (${payerCrowns} из ${fromOwner} кр.).`);
     return null;
   }
 
-  if (fromBank > 0) {
-    const bRes = await payEstateFromBank(bankId, fromBank, `${actor.name} — ${reason}`);
-    if (!bRes) return null;
+  let treasuryDeducted = false;
+  let ownerDeducted = false;
+  try {
+    if (fromTreasury > 0) {
+      await actor.update({ "system.treasury.crowns": curTreasury - fromTreasury });
+      treasuryDeducted = true;
+    }
+    if (fromOwner > 0) {
+      await payer.update({ "system.money.crowns": payerCrowns - fromOwner });
+      ownerDeducted = true;
+    }
+    if (fromBank > 0) {
+      const bRes = await payEstateFromBank(bankId, fromBank, `${actor.name} — ${reason}`);
+      if (!bRes) {
+        if (ownerDeducted) await payer.update({ "system.money.crowns": payerCrowns }).catch(() => {});
+        if (treasuryDeducted) await actor.update({ "system.treasury.crowns": curTreasury }).catch(() => {});
+        return null;
+      }
+    }
+  } catch (err) {
+    if (ownerDeducted) await payer.update({ "system.money.crowns": payerCrowns }).catch(() => {});
+    if (treasuryDeducted) await actor.update({ "system.treasury.crowns": curTreasury }).catch(() => {});
+    throw err;
   }
-  await payer.update({ "system.money.crowns": payerCrowns - fromOwner });
-  if (fromTreasury > 0) await actor.update({ "system.treasury.crowns": 0 });
 
   const breakdown = [
     fromTreasury > 0 ? `казна ${fromTreasury}` : "",
@@ -281,7 +310,7 @@ export async function rollEstateHarvest(estate) {
           type: "component",
           img: "icons/consumables/plants/herb-bundle-tied-green.webp",
           quantity: stdYield,
-          system: { group: "herbs", weight: 0.1, cost: 10, description: "<p>Травы и коренья, собранные на угодьях владения.</p>" }
+          system: { group: "alchemy", weight: 0.1, cost: 10, description: "<p>Травы и коренья, собранные на угодьях владения.</p>" }
         });
         if (res) addedItems.push(res);
       }
@@ -291,7 +320,7 @@ export async function rollEstateHarvest(estate) {
           type: "component",
           img: "icons/consumables/plants/flower-bud-glowing-purple.webp",
           quantity: rareYield,
-          system: { group: "herbs", weight: 0.1, cost: 30, description: "<p>Отборные редкие травы и алхимические реагенты с усадьбы.</p>" }
+          system: { group: "alchemy", weight: 0.1, cost: 30, description: "<p>Отборные редкие травы и алхимические реагенты с усадьбы.</p>" }
         });
         if (res) addedItems.push(res);
       }
@@ -315,7 +344,7 @@ export async function rollEstateHarvest(estate) {
           type: "component",
           img: "icons/consumables/plants/herb-bundle-tied-green.webp",
           quantity: herbQty,
-          system: { group: "herbs", weight: 0.1, cost: 10, description: "<p>Травы и коренья, собранные на угодьях владения.</p>" }
+          system: { group: "alchemy", weight: 0.1, cost: 10, description: "<p>Травы и коренья, собранные на угодьях владения.</p>" }
         });
         if (res) addedItems.push(res);
       }
@@ -325,7 +354,7 @@ export async function rollEstateHarvest(estate) {
           type: "component",
           img: "icons/consumables/plants/flower-bud-glowing-purple.webp",
           quantity: rareYield,
-          system: { group: "herbs", weight: 0.1, cost: 30, description: "<p>Отборные редкие травы и алхимические реагенты с усадьбы.</p>" }
+          system: { group: "alchemy", weight: 0.1, cost: 30, description: "<p>Отборные редкие травы и алхимические реагенты с усадьбы.</p>" }
         });
         if (res) addedItems.push(res);
       }
@@ -337,7 +366,7 @@ export async function rollEstateHarvest(estate) {
         type: "component",
         img: "icons/consumables/potions/vial-cork-glowing-gold.webp",
         quantity: ghBonus,
-        system: { group: "herbs", weight: 0.1, cost: 50, description: "<p>Выращено в Оранжерее алхимика.</p>" }
+        system: { group: "alchemy", weight: 0.1, cost: 50, description: "<p>Выращено в Оранжерее алхимика.</p>" }
       });
       if (res) addedItems.push(res);
     }

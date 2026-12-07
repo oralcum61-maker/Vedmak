@@ -9,12 +9,18 @@
 import { worldSetting, esc, refuse, postSimpleCard, defaultMessageMode } from "../util.mjs";
 import { resolveActor } from "./common.mjs";
 import { adrenalinePerCrit } from "../crafting/alchemy-triggers.mjs";
+import { actorRuneword } from "../crafting/glyphs.mjs";
 import { registerChatAction } from "./chat-actions.mjs";
 import { playSound } from "../fx/sounds.mjs";
 import { adrenalineEnabled, adrenalineMax, adrenalineState } from "./adrenaline-state.mjs";
 export { adrenalineEnabled, adrenalineMax, adrenalineState };
 
 const STA_PER_DIE = 10;
+
+/** Стоимость 1 кости адреналина в Вын с учётом рунного слова «Размещение» (5 вместо 10). */
+function staPerDieFor(actor) {
+  return actorRuneword(actor, "adrenalineStaCost")?.fx.adrenalineStaCost ?? STA_PER_DIE;
+}
 
 /** Установить число костей адреналина вручную (ручная правка ведущего/игрока). */
 export async function setAdrenaline(actor, value) {
@@ -51,7 +57,8 @@ export async function spendAdrenalineTempHp(actor, count = 1, { messageMode } = 
 
   const roll = await new Roll(`${dice}d6`).evaluate();
   const staBefore = Number(actor.system.sta?.value ?? 0);
-  const staCost = dice * STA_PER_DIE;
+  const perDie = staPerDieFor(actor);
+  const staCost = dice * perDie;
   const staAfter = Math.max(0, staBefore - staCost);
   const tempBefore = Number(actor.system.adrenaline?.tempHp ?? 0);
   const tempAfter = tempBefore + roll.total;
@@ -102,7 +109,8 @@ export async function spendAdrenalineSurvive(actor, count = 1, { messageMode } =
   const hpMax = Number(actor.system.hp?.max ?? 30);
   const hpAfter = Math.min(hpMax, hpBefore + roll.total);
   const staBefore = Number(actor.system.sta?.value ?? 0);
-  const staCost = dice * STA_PER_DIE;
+  const perDie = staPerDieFor(actor);
+  const staCost = dice * perDie;
   const staAfter = Math.max(0, staBefore - staCost);
 
   await actor.update({
@@ -160,9 +168,10 @@ export async function openAdrenalineDialog(actor, { mode = "auto", skipDialog = 
       : spendAdrenalineTempHp(actor, 1);
   }
 
+  const perDie = staPerDieFor(actor);
   const diceButtons = Array.from({ length: st.value }, (_, i) => {
     const n = i + 1;
-    const cost = n * STA_PER_DIE;
+    const cost = n * perDie;
     const lowSta = cost > st.sta;
     return `<label class="adren-pick${lowSta ? " low-sta" : ""}">
       <input type="radio" name="dice" value="${n}" ${n === 1 ? "checked" : ""}>
@@ -193,10 +202,10 @@ export async function openAdrenalineDialog(actor, { mode = "auto", skipDialog = 
         </div>
       </div>
       <div class="dlg-group">
-        <span class="dlg-label">КОСТЕЙ АДРЕНАЛИНА (−10 Вын ЗА КОСТЬ)</span>
+        <span class="dlg-label">КОСТЕЙ АДРЕНАЛИНА (−${perDie} Вын ЗА КОСТЬ)</span>
         <div class="adren-pick-row">${diceButtons}</div>
       </div>
-      <p class="hint adren-dlg-preview" data-adren-preview>Бросок 1d6 · Вын ${st.sta} → ${Math.max(0, st.sta - 10)}</p>
+      <p class="hint adren-dlg-preview" data-adren-preview>Бросок 1d6 · Вын ${st.sta} → ${Math.max(0, st.sta - perDie)}</p>
     </div>
   `;
 
@@ -212,7 +221,7 @@ export async function openAdrenalineDialog(actor, { mode = "auto", skipDialog = 
         if (!form || !preview) return;
         const n = Number(form.elements.dice?.value) || 1;
         const m = form.elements.mode?.value || "tempHp";
-        const cost = n * STA_PER_DIE;
+        const cost = n * perDie;
         const left = Math.max(0, st.sta - cost);
         const warn = cost > st.sta ? " · не хватает Вын (обнулится)" : "";
         preview.textContent = `${m === "survive" ? "Второе дыхание" : "Временные ПЗ"}: ${n}d6 · Вын ${st.sta} → ${left}${warn}`;

@@ -4,11 +4,9 @@
 import { CRIT_LEVELS, CRIT_WOUNDS, HEALING_DAYS, LOCATIONS_HUMANOID, LOCATIONS_MONSTER, MOUNTS } from "../../config/combat.mjs";
 import { reloadWeapon } from "../../combat/attack.mjs";
 import { treatCritWound, escapeGrapple } from "../../combat/saves.mjs";
-import { controlCheck } from "../../combat/mounted.mjs";
 import { castSpell } from "../../magic/cast.mjs";
 import { toggleLightSource } from "../../character/light.mjs";
 import { endMaintained } from "../../magic/effects.mjs";
-import { touchDimeritium, endDimeritium } from "../../magic/dimeritium.mjs";
 import { ensureRareCss } from "../../apps/lazy-ui.mjs";
 import { openBankLazy, openMedicsLedgerLazy } from "../../apps/lazy-chronicles.mjs";
 import { esc } from "../../util.mjs";
@@ -297,6 +295,7 @@ export async function onManualDamage() {
 }
 
 export async function onControlCheck() {
+  const { controlCheck } = await import("../../combat/mounted.mjs");
   await controlCheck(this.actor);
 }
 
@@ -414,8 +413,14 @@ export async function onRemoveHex(event, target) {
   }
 }
 
-export function onDimeritiumTouch() { return touchDimeritium(this.actor); }
-export function onDimeritiumEnd() { return endDimeritium(this.actor); }
+export async function onDimeritiumTouch() {
+  const { touchDimeritium } = await import("../../magic/dimeritium.mjs");
+  return touchDimeritium(this.actor);
+}
+export async function onDimeritiumEnd() {
+  const { endDimeritium } = await import("../../magic/dimeritium.mjs");
+  return endDimeritium(this.actor);
+}
 export async function onChaosLeyLine() {
   const [, { openLeyLineDialog }] = await Promise.all([ensureRareCss(), import("../../magic/tome-of-chaos.mjs")]);
   return openLeyLineDialog(this.actor);

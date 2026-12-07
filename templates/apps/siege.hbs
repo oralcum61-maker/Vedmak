@@ -152,10 +152,12 @@
                 {{/if}}
               </div>
               {{#unless engine.broken}}
+              {{#if ../gm}}
               <div class="vd-sg-eng-acts">
-                {{#if ../gm}}{{#if engineCanFire}}<button type="button" class="vd-cb-mini vd-sg-btn is-brass" data-action="engineAct">Применить ({{engine.damage}})</button>{{/if}}{{/if}}
+                {{#if engineCanFire}}<button type="button" class="vd-cb-mini vd-sg-btn is-brass" data-action="engineAct">Применить ({{engine.damage}})</button>{{/if}}
                 <button type="button" class="vd-cb-mini vd-sg-btn" data-action="engineCounter">{{engine.counterLabel}}</button>
               </div>
+              {{/if}}
               {{/unless}}
             </div>
             {{/if}}
@@ -231,7 +233,11 @@
               <span class="vd-sg-role-cap"><i class="{{icon}}" aria-hidden="true"></i> {{label}}</span>
               <div class="vd-sg-role-row">
                 {{#each actions}}
-                <button type="button" class="vd-cb-mini vd-sg-btn vd-sg-role-act" data-action="heroRoleAct" data-hero-act="{{key}}" data-tooltip="{{desc}}" {{#if ../../acted}}disabled{{/if}}>{{label}}</button>
+                {{#if (eq key "duel")}}
+                  {{#if @root.gm}}<button type="button" class="vd-cb-mini vd-sg-btn vd-sg-role-act" data-action="heroRoleAct" data-hero-act="{{key}}" data-tooltip="{{desc}}" {{#if ../../acted}}disabled{{/if}}>{{label}}</button>{{/if}}
+                {{else}}
+                  <button type="button" class="vd-cb-mini vd-sg-btn vd-sg-role-act" data-action="heroRoleAct" data-hero-act="{{key}}" data-tooltip="{{desc}}" {{#if ../../acted}}disabled{{else}}{{#unless ../../canActHero}}disabled{{/unless}}{{/if}}>{{label}}</button>
+                {{/if}}
                 {{/each}}
               </div>
             </div>

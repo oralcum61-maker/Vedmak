@@ -10,7 +10,7 @@ import {
   giftByName, activeMagicalGift, hasGiftKey, isGiftEligible,
   isNecromancySpell, hasNecroGateway, activeGoetiaPacts, boundHornedFloor, activeLucifuge,
   chaosSummary
-} from "../config/tome-of-chaos.mjs";
+} from "../config/tome-of-chaos-core.mjs";
 import { analyzeMonsterTactics, parseAbilityMeta, STATUS_MATCHERS } from "../combat/tactics-analyze.mjs";
 import { adrenalineEnabled, adrenalineMax, adrenalineState } from "../combat/adrenaline-state.mjs";
 import { ensureRareCss } from "./lazy-ui.mjs";
@@ -68,6 +68,13 @@ export function registerImplantHooksLazy() {
 let chaosPromise = null;
 const loadChaos = () => (chaosPromise ??= import("../magic/tome-of-chaos.mjs").then(m => {
   m.registerChaosHandlers({ skipEffectHook: true });
+  Object.assign(chaosLazyApi, {
+    activeLeyLine: m.activeLeyLine,
+    giftByName: m.giftByName,
+    activeMagicalGift: m.activeMagicalGift,
+    activeGoetiaPacts: m.activeGoetiaPacts,
+    chaosSummary: m.chaosSummary
+  });
   return m;
 }));
 
@@ -94,6 +101,9 @@ export const chaosLazyApi = {
 export function registerChaosHandlersLazy() {
   registerLazyChatAction("chaosSpawnGhost", loadChaos);
   registerLazyChatAction("goetiaBreakCheck", loadChaos);
+  registerLazyChatAction("goetiaSpawnDemon", loadChaos);
+  registerLazyChatAction("chaosGiftSave", loadChaos);
+  registerLazyChatAction("chaosGiftApplyStatus", loadChaos);
 
   Hooks.on("createActiveEffect", effect => {
     const actor = effect.parent;
@@ -170,4 +180,15 @@ export function registerManualHandlersLazy() {
   registerLazyGMHandler("applyManualDamage", loadManual);
   registerCombatHook("manualDamage", (...args) => loadManual().then(m => m.manualDamage(...args)));
   registerCombatHook("computeManual", (...args) => loadManual().then(m => m.computeManual(...args)));
+}
+
+let mountedPromise = null;
+const loadMounted = () => (mountedPromise ??= import("../combat/mounted.mjs"));
+
+export const controlCheckLazy = (...args) => loadMounted().then(m => m.controlCheck(...args));
+
+export function registerMountedHandlersLazy() {
+  registerLazyChatAction("mountStatus", loadMounted);
+  registerLazyChatAction("mountHitSplit", loadMounted);
+  registerLazyChatAction("mountPanic", loadMounted);
 }

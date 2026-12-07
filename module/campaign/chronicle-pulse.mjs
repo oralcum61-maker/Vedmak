@@ -11,6 +11,7 @@ import {
   calendarReminders, saveCalendarReminders, deleteCalendarReminder
 } from "../calendar/calendar.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
+import { moneySetting } from "../config/money.mjs";
 import { DISEASES, diseaseDueTicks } from "../config/diseases.mjs";
 import {
   contracts, diplomatRumors, saveDiplomatRumors, applyDiplomatRumor, cancelDiplomatRumor
@@ -373,8 +374,10 @@ async function runChroniclePulse(worldTime, delta) {
           && Math.floor((worldTime - issuedAt) / monthSec) > Math.floor(Math.max(0, prevTime - issuedAt) / monthSec);
         if (explicitOverdue || monthlyCycle) {
           const monthsElapsed = issuedAt > 0 ? Math.max(1, Math.floor((worldTime - issuedAt) / monthSec)) : 1;
+          const curKey = loan.currency || "crowns";
+          const curLabel = moneySetting().list?.[curKey]?.abbr ?? curKey;
           blocks.push(`<div class="vd-pulse-item">
-            <div><b><i class="fa-solid fa-landmark"></i> Просрочка / срок займа (${esc(acc.number)}):</b> непогашенный остаток <b>${rem.toLocaleString("ru-RU")} ${esc(loan.currency || "crowns")}</b>${explicitOverdue ? " — срок возврата истёк!" : ` (займ открыт ${monthsElapsed} мес.)`}.</div>
+            <div><b><i class="fa-solid fa-landmark"></i> Просрочка / срок займа (${esc(acc.number)}):</b> непогашенный остаток <b>${rem.toLocaleString("ru-RU")} ${esc(curLabel)}</b>${explicitOverdue ? " — срок возврата истёк!" : ` (займ открыт ${monthsElapsed} мес.)`}.</div>
             <div class="vd-chat-acts">
               <button type="button" class="vd-chat-btn" data-vedmak="pulseOpenBank">Открыть банк</button>
             </div>
@@ -412,21 +415,21 @@ export const PULSE_CHAT_HANDLERS = {
     if (!game.user.isGM) return refuse("Применять ПФ может только ведущий.");
     const rKey = doneKey(button.dataset.rumorId || button.dataset.pulseKey || "");
     if (isPulseDone(msg, button, rKey)) return;
-    await applyDiplomatRumor(button.dataset.rumorId);
-    await markPulseDone(msg, button, "ПФ применено", rKey);
+    const res = await applyDiplomatRumor(button.dataset.rumorId);
+    if (res) await markPulseDone(msg, button, "ПФ применено", rKey);
   },
   async pulseCancelRumor(msg, button) {
     if (!game.user.isGM) return refuse("Управлять слухами может только ведущий.");
     const rKey = doneKey(button.dataset.rumorId || button.dataset.pulseKey || "");
     if (isPulseDone(msg, button, rKey)) return;
-    await cancelDiplomatRumor(button.dataset.rumorId);
-    await markPulseDone(msg, button, "Отменено", rKey);
+    const res = await cancelDiplomatRumor(button.dataset.rumorId);
+    if (res) await markPulseDone(msg, button, "Отменено", rKey);
   },
   async pulseBankInterest(msg, button) {
     if (!game.user.isGM) return refuse("Начислять проценты может только ведущий.");
     if (isPulseDone(msg, button, "pulseBankInterest")) return;
-    await accrueMonthlyBankInterest({ apply: true });
-    await markPulseDone(msg, button, "Проценты начислены", "pulseBankInterest");
+    const res = await accrueMonthlyBankInterest({ apply: true });
+    if (res) await markPulseDone(msg, button, "Проценты начислены", "pulseBankInterest");
   },
   async pulseOpenBank() {
     game.vedmak?.bank?.open?.();
@@ -435,28 +438,31 @@ export const PULSE_CHAT_HANDLERS = {
     if (!game.user.isGM) return refuse("Списывать содержание может только ведущий.");
     if (isPulseDone(msg, button)) return;
     const est = await fromUuid(button.dataset.estate);
-    if (est) await game.vedmak?.estate?.payMonthlyUpkeep?.(est);
-    await markPulseDone(msg, button, "Оплачено");
+    if (!est) return;
+    const res = await game.vedmak?.estate?.payMonthlyUpkeep?.(est);
+    if (res && res.via !== "unpaid") await markPulseDone(msg, button, "Оплачено");
   },
   async pulseEstateHarvest(msg, button) {
     if (!game.user.isGM) return refuse("Запускать сбор урожая может только ведущий.");
     if (isPulseDone(msg, button)) return;
     const est = await fromUuid(button.dataset.estate);
-    if (est) await game.vedmak?.estate?.rollEstateHarvest?.(est);
-    await markPulseDone(msg, button, "Урожай собран");
+    if (!est) return;
+    const res = await game.vedmak?.estate?.rollEstateHarvest?.(est);
+    if (res) await markPulseDone(msg, button, "Урожай собран");
   },
   async pulseEstateEvent(msg, button) {
     if (!game.user.isGM) return refuse("Бросать событие владения может только ведущий.");
     if (isPulseDone(msg, button)) return;
     const est = await fromUuid(button.dataset.estate);
-    if (est) await game.vedmak?.estate?.rollEstateEvent?.(est);
-    await markPulseDone(msg, button, "Событие брошено");
+    if (!est) return;
+    const res = await game.vedmak?.estate?.rollEstateEvent?.(est);
+    if (res) await markPulseDone(msg, button, "Событие брошено");
   },
   async pulseDeleteReminder(msg, button) {
     if (!game.user.isGM) return refuse("Удалять напоминания может только ведущий.");
     if (isPulseDone(msg, button)) return;
-    await deleteCalendarReminder(button.dataset.reminderId);
-    await markPulseDone(msg, button, "Удалено");
+    const res = await deleteCalendarReminder(button.dataset.reminderId);
+    if (res !== false) await markPulseDone(msg, button, "Удалено");
   },
   async pulseOpenActor(_msg, button) {
     const doc = button.dataset.actor ? await fromUuid(button.dataset.actor) : null;
@@ -477,8 +483,8 @@ export const PULSE_CHAT_HANDLERS = {
     const actor = button.dataset.actor ? await fromUuid(button.dataset.actor) : null;
     const idx = Number(button.dataset.index);
     if (!actor || !Number.isFinite(idx)) return;
-    await actor.rollAddiction?.(idx);
-    await markPulseDone(msg, button, "Проверено");
+    const res = await actor.rollAddiction?.(idx);
+    if (typeof res === "boolean") await markPulseDone(msg, button, "Проверено");
   },
   async pulseOpenCouncil() {
     game.vedmak?.council?.open?.();
@@ -488,9 +494,10 @@ export const PULSE_CHAT_HANDLERS = {
     if (isPulseDone(msg, button)) return;
     const towns = game.actors.filter(a => a.type === "settlement");
     if (!towns.length) return;
-    if (towns.length === 1) await game.vedmak?.settlement?.askWeek?.(towns[0]);
-    else await game.vedmak?.settlement?.advanceAll?.(towns);
-    await markPulseDone(msg, button, "Неделя прошла");
+    const res = towns.length === 1
+      ? await game.vedmak?.settlement?.askWeek?.(towns[0])
+      : await game.vedmak?.settlement?.advanceAll?.(towns);
+    if (res && res !== "cancel") await markPulseDone(msg, button, "Неделя прошла");
   },
   async pulseOpenContract(_msg, button) {
     const id = button.dataset.contractId;

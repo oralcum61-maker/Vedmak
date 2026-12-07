@@ -378,33 +378,35 @@ export function registerAlchemyHooks() {
     resetCombatStacks(combat).catch(err => console.error("vedmak | отвары", err));
     roundsToTime(combat).catch(err => console.error("vedmak | срок эффектов после боя", err));
   });
-  // Срок вышел: v14 только помечает `duration.expired`. Вне боя зелья и заклинания снимаем сразу — вместе
-  // с ними уходят флаги и возвращается зрение; в бою их снимает начало хода с записью в чат (expireAlchemy)
+  // Срок вышел: v14 только помечает `duration.expired`. Вне боя зелья снимаем сразу — вместе
+  // с ними уходят флаги и возвращается зрение; в бою их снимает начало хода с записью в чат (expireAlchemy).
+  // spellBuff и leshenPenalty целиком обслуживаются в magic/timed.mjs (без дубля).
   Hooks.on("updateActiveEffect", (effect, changes) => {
     if (changes.duration?.expired !== true || !game.users.activeGM?.isSelf) return;
     const f = effect.flags?.vedmak ?? {};
     const actor = effect.parent;
-    if (!(f.alchemy || f.spellBuff || f.leshenPenalty) || actor?.documentName !== "Actor" || inCombat(actor)) return;
+    if (!f.alchemy || actor?.documentName !== "Actor" || inCombat(actor)) return;
     if (actor.effects.has(effect.id)) effect.delete().catch(() => {});
   });
 }
 
-/** Бой кончился: несошедший остаток раундов у зелий, заклинаний и отдачи лешего становится временем, иначе они вечны. */
+/** Бой кончился: несошедший остаток раундов у зелий становится временем, а истёкшие снимаются. */
 async function roundsToTime(combat) {
   for (const actor of new Set(combat.combatants.map(c => c.actor).filter(Boolean))) {
     const updates = actor.effects.filter(e => {
       const f = e.flags?.vedmak ?? {};
-      return (f.alchemy || f.spellBuff || f.leshenPenalty) && f.timed?.rounds > 0;
+      return f.alchemy && f.timed?.rounds > 0;
     }).map(e => ({
       _id: e.id, "flags.vedmak.timed.rounds": 0,
       start: startNow(),
       duration: { ...roundsAsTime(e.flags.vedmak.timed.rounds), expired: false }
     }));
     if (updates.length) await actor.updateEmbeddedDocuments("ActiveEffect", updates);
-    // Истёкшие в последнем раунде: начало хода, которое их сняло бы, уже не наступит, а реестр Foundry
-    // неактивные эффекты не отслеживает — без этого они висели бы вечно вместе со зрением
-    const expired = actor.effects.filter(e => (e.flags?.vedmak?.alchemy || e.flags?.vedmak?.spellBuff || e.flags?.vedmak?.leshenPenalty) && e.duration?.expired)
-      .map(e => e.id);
+    const expired = actor.effects.filter(e => {
+      const f = e.flags?.vedmak ?? {};
+      return f.alchemy
+        && (e.duration?.expired || (f.timed?.pendingExpire && !(f.timed?.rounds > 0)));
+    }).map(e => e.id);
     if (expired.length) await actor.deleteEmbeddedDocuments("ActiveEffect", expired).catch(() => {});
   }
 }

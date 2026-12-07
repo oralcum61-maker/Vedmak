@@ -10,6 +10,7 @@ import { resolveActor, setWorldSetting } from "../core/sockets.mjs";
 import { postCard } from "../core/cards.mjs";
 import { rollD10 } from "../dice/check.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
+import { dateOf } from "../calendar/calendar.mjs";
 import {
   DIPLOMAT_STANDING_LEVELS, DIPLOMAT_SCALE_PRESETS, DIPLOMAT_RUMOR_SPEEDS,
   FACTION_GROUPS, FACTIONS_CATALOG, factionCatalogEntry,
@@ -389,7 +390,7 @@ export async function shiftFactionStanding(factionId, delta, reason = "", opts =
       rollText: `${count} ${speed === "regional" ? "дн." : "нед."} (${cfg.formula})`,
       createdAt: now,
       deliverAt,
-      deliverLabel: game.vedmak?.calendar?.formatDate?.(deliverAt)?.dateLabel ?? `+${count} ${speed === "regional" ? "дн." : "нед."}`,
+      deliverLabel: dateOf(deliverAt)?.dateLabel ?? `+${count} ${speed === "regional" ? "дн." : "нед."}`,
       notified: false
     };
     rumors.unshift(rumor);
@@ -400,7 +401,7 @@ export async function shiftFactionStanding(factionId, delta, reason = "", opts =
 
   const map = foundry.utils.deepClone(actor.system?.factionStandings ?? {});
   const cur = map[fac.id] && typeof map[fac.id] === "object" ? map[fac.id] : { standing: 0, deeds: [] };
-  const dateLabel = game.vedmak?.calendar?.formatDate?.()?.dateLabel ?? "";
+  const dateLabel = dateOf()?.dateLabel ?? "";
 
   if (dipOn) {
     const prev = actorFactionStanding100(actor, fac.id);

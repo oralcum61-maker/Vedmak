@@ -19,7 +19,7 @@ import {
   drainOption, schoolWaiveLabel, usesArm, monsterExtraAction,
   weaponReachMeters, weaponReachLabel, targetMeleeReach, equippedOneHandedWeapons, offhandPenalty
 } from "./common.mjs";
-import { weaponRunewords, actorRuneword } from "../../crafting/enhancements.mjs";
+import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
 
 /** Основа броска для вида атаки — та же арифметика, что в rollAttack. */
 function attackBase(actor, src, typeKey) {
@@ -238,6 +238,15 @@ export async function attackDialog(actor, src, targets, cfg, suggested) {
     position: { width: 560 },
     content,
     render: (event, dialog) => bindDialog(dialog, {
+      mods: form => {
+        const oh = form.elements.offhand;
+        if (!oh) return 0;
+        const isDual = form.elements.attackType?.value === "dual";
+        oh.disabled = isDual;
+        oh.closest("label")?.classList.toggle("dim", isDual);
+        if (isDual && oh.checked) return -(Number(oh.dataset.mod) || 0);
+        return 0;
+      },
       // Разбег — после множителя сильной атаки, как и в броске урона (стр. 171)
       damageExtra: form => {
         const dice = form.elements.gallop?.checked ? 5 : Math.min(5, Math.floor((Number(form.elements.chargeMeters?.value) || 0) / 2));
@@ -282,7 +291,7 @@ export async function attackDialog(actor, src, targets, cfg, suggested) {
           ctPhysiqueGrapple: !!f.ctPhysiqueGrapple?.checked,
           ctOneQuarter: !!f.ctOneQuarter?.checked,
           ctOffHand: !!f.ctOffHand?.checked,
-          offhand: !!f.offhand?.checked
+          offhand: f.attackType.value !== "dual" && !!f.offhand?.checked
         };
       }
     }, { action: "cancel", label: "Отмена" }],

@@ -1,6 +1,6 @@
 // Лёгкие константы и формулы поселений (без тяжёлого справочника BUILDINGS и buildingTree — они в settlement.mjs).
 
-import { resourceInfo, RESOURCE_LIBRARY } from "./resources.mjs";
+import { resourceInfo, getResourceLibrary } from "./resources-core.mjs";
 
 /** Нужды семьи в неделю: еда 1, топливо 1 (зимой 2). Ресурсы-нужды называются так. */
 export const FOOD = "Еда";
@@ -54,7 +54,7 @@ export const BUY_MARKUP = 1.5;
 export const priceOf = name => resourceInfo(name)?.price ?? RESOURCE_PRICES[name] ?? DEFAULT_PRICE;
 
 /** Все известные ресурсы по имени: библиотека (PLAN 4.201) и справочник поселения — для подсказок в полях. */
-export const resourceNames = () => [...new Set([...RESOURCE_LIBRARY.map(x => x.name), ...Object.keys(RESOURCE_ICONS)])];
+export const resourceNames = () => [...new Set([...getResourceLibrary().map(x => x.name), ...Object.keys(RESOURCE_ICONS)])];
 
 /** Порядок на складе: нужды, затем остальное по алфавиту. */
 export const RESOURCE_ORDER = [FOOD, FUEL];

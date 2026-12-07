@@ -8,7 +8,7 @@ import { bindDialog, luckDots, luckNote } from "../dice/dialog-ui.mjs";
 import { renderTemplate, partyActors, esc } from "../util.mjs";
 import { defaultMessageMode, resolveActor, markDead, asGM, registerGMHandler, userOwnsAny } from "./common.mjs";
 import { findRecentMessage } from "../core/sockets.mjs";
-import { isImmortalPC, immortalFloor } from "./immortality.mjs";
+import { isImmortalPC, immortalFloor } from "./immortality-core.mjs";
 import { statusRollMods, fearEffect } from "./statuses.mjs";
 import { antivenomMatches, cleanPoisonMeta } from "../crafting/alchemy-triggers.mjs";
 import { stubbornOffer } from "../character/stubborn.mjs";

@@ -213,13 +213,15 @@ try {
     wingOutcome === "DONE",
     `Крит крыла у летящего монстра завершился без deadlock (${wingOutcome})`
   );
+  // В Foundry v14 TokenDocument.elevation анимируется ~250 мс — проверяем исходные данные документа (_source)
+  const flyerElev = Number(flyerTok._source?.elevation ?? flyerTok.elevation) || 0;
   ok(
     !flyer.statuses.has("flying")
       && flyer.statuses.has("prone")
-      && flyerTok.elevation === 0
+      && flyerElev === 0
       && flyer.itemTypes.critWound.some(w => w.system.wound === "compoundWingFracture")
       && flyer.system.hp.value < 50,
-    `Летучий монстр сбит: flying=${flyer.statuses.has("flying")}, prone=${flyer.statuses.has("prone")}, высота=${flyerTok.elevation}, ПЗ=${flyer.system.hp.value}`
+    `Летучий монстр сбит: flying=${flyer.statuses.has("flying")}, prone=${flyer.statuses.has("prone")}, высота=${flyerElev}, ПЗ=${flyer.system.hp.value}`
   );
 
   /* ======================================================================== */

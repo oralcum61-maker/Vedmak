@@ -142,7 +142,28 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   async _prepareContext() {
-    if (this.viewer) return viewerContext(this);
+    if (this.viewer) {
+      const ctx = viewerContext(this);
+      const canOwn = uuid => !!ctx.viewCanAct && (game.user.isGM || !!resolveActor(uuid)?.isOwner);
+      const markSeat = s => {
+        if (!s || typeof s !== "object") return s;
+        const own = canOwn(s.uuid);
+        const out = { ...s, canEditSeat: own };
+        if (!own && Array.isArray(out.dice)) {
+          out.canReroll = false;
+          out.cheatOpen = false;
+          out.dice = out.dice.map(d => ({ ...d, cls: String(d.cls ?? "").includes("idle") ? d.cls : `${d.cls ?? ""} idle`.trim() }));
+        }
+        return out;
+      };
+      for (const k of ["top", "bottom", "left", "right", "solo"]) {
+        if (ctx[k]) ctx[k] = markSeat(ctx[k]);
+      }
+      for (const k of ["topRow", "bottomRow", "spectators", "fighters"]) {
+        if (Array.isArray(ctx[k])) ctx[k] = ctx[k].map(markSeat);
+      }
+      return ctx;
+    }
     const cfg = this.cfg;
     const st = this.state;
     const key = this.game;
@@ -154,7 +175,10 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const specKeys = new Set(this.spectators.map(s => s.key || actorKey(s.uuid)));
     const allUsedKeys = new Set([...seatedKeys, ...specKeys]);
 
-    const seat = p => buildSeat(p, { game: key, started, bank: this.bank, locked, stake: this.#stake(p) });
+    const seat = p => ({
+      ...buildSeat(p, { game: key, started, bank: this.bank, locked, stake: this.#stake(p) }),
+      canEditSeat: true
+    });
 
     const ctx = {
       isGM: game.user.isGM,
@@ -181,7 +205,7 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       }[key] ?? "Каждый ход уходит и в чат",
       showTurn: key !== "brawl" && key !== "inn" && !(key === "poker" && st.rolled),
       showReveal: key === "poker" && !!st.rolled,
-      pokerBothActed: key === "poker" && this.players.length >= 2 && this.players.every(p => p.acted)
+      pokerBothActed: key === "poker" && this.active.length >= 2 && this.active.every(p => p.acted)
     };
     ctx.coins = coinStacks(ctx.pot);
     const players = this.players;
@@ -195,6 +219,7 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
         players, spectators: this.spectators, state: st, seat, started, locked,
         spectatorChoices: !st.done ? this.#actorChoices(allUsedKeys) : []
       }));
+      if (Array.isArray(ctx.spectators)) ctx.spectators = ctx.spectators.map(s => ({ ...s, canEditSeat: true }));
     } else if (key === "gwent") Object.assign(ctx, buildGwentContext({ players, state: st, seat }));
     else if (key === "brawl") {
       ctx.fighters = players.map(seat);
@@ -452,30 +477,55 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     else if (game.users.activeGM) await asGM("tavernUpdate", { op: "status", uuid, status });
   }
 
-  /** Первый ход: ставки уходят в банк. null — кому-то не хватает крон. */
+  /** Первый ход: ставки уходят в банк. null — нет прав, кошелька или не хватает крон (при сбое всё откатывается). */
   async #collect() {
     const st = this.state;
     if (!this.bank) return [];
     for (const p of this.players) {
-      const X = resolveActor(p.uuid);
       const stake = this.#stake(p);
-      if (stake && X?.system?.money && (X.isOwner || game.users.activeGM) && (X.system.money.crowns ?? 0) < stake) {
+      if (!stake) continue;
+      const X = resolveActor(p.uuid);
+      if (!canRunTavernUpdate(game.user, game.user?.id, X)) {
+        ui.notifications.warn(`Нет прав списать ставку у ${p.name} — партию со ставками должен вести ведущий или владелец всех участников.`);
+        return null;
+      }
+      if (!X?.system?.money) {
+        ui.notifications.warn(`У ${p.name} нет кошелька для ставки (${stake} крон).`);
+        return null;
+      }
+      if ((X.system.money.crowns ?? 0) < stake) {
         ui.notifications.warn(`У ${p.name} нет ${stake} крон на ставку (в кошельке ${X.system.money.crowns ?? 0}).`);
         return null;
       }
     }
-    const lines = [];
-    const manual = [];
+    const charged = [];
     st.pot = 0;
+    let failedNote = "";
     for (const p of this.players) {
-      p.paid = this.#stake(p);
-      if (!p.paid) continue;
-      st.pot += p.paid;
-      const res = await this.#pay(p, -p.paid);
-      if (!res.ok) manual.push(p.name);
+      const stake = this.#stake(p);
+      p.paid = 0;
+      if (!stake) continue;
+      const res = await this.#pay(p, -stake);
+      const actuallyPaid = res?.ok ? Math.abs(Number(res.applied) || 0) : 0;
+      if (actuallyPaid > 0) charged.push({ player: p, amount: actuallyPaid });
+      if (!res?.ok || res.debt > 0 || actuallyPaid < stake) {
+        failedNote = res?.debt > 0 ? `${p.name} (не хватило ${res.debt} кр.)` : p.name;
+        break;
+      }
+      p.paid = actuallyPaid;
+      st.pot += actuallyPaid;
     }
+    if (failedNote) {
+      for (const { player, amount } of charged) {
+        await this.#pay(player, amount);
+        player.paid = 0;
+      }
+      st.pot = 0;
+      ui.notifications.warn(`Ставку не удалось списать у ${failedNote} — списанные кроны возвращены, раунд не начат.`);
+      return null;
+    }
+    const lines = [];
     if (st.pot) lines.push(`Ставки в банке: <b>${st.pot} крон</b> (${this.players.filter(p => p.paid).map(p => `${esc(p.name)} ${p.paid}`).join(", ")}).`);
-    if (manual.length) lines.push(`Без кошелька на листе — списать вручную: ${manual.map(esc).join(", ")}.`);
     return lines;
   }
 
@@ -571,6 +621,11 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       opening = await this.#collect();
       if (!opening) return;
       this.state.started = true;
+      // В «Драконьем кладе» куча всегда равна реально собранному банку (исключает выдачу несписанных крон)
+      if (this.game === "hoard") {
+        this.state.pile = this.state.pot ?? 0;
+        for (const p of this.players) p.coins = 0;
+      }
       // В «Филе» фиксируем нижнюю границу сделанных ставок зрителей (поднять можно, снять в процессе — нельзя)
       if (this.game === "fillet") {
         for (const s of this.spectators) s.minBet = s.bet ?? 0;
@@ -642,6 +697,10 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onPokerShow() {
+    const active = this.active;
+    if (!game.user.isGM && !(active.length >= 2 && active.every(p => p.acted))) {
+      return ui.notifications.warn("Дождитесь, пока все активные игроки перебросят или оставят кости.");
+    }
     await this.#once(async () => {
       const res = showPoker(this.players, this.state);
       if (res) await this.#post(res.lines);

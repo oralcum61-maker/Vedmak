@@ -308,7 +308,9 @@ export async function executePartyCamp({
   const startWxKey = currentWeather().key;
   const startWx = weatherInfo(startWxKey);
   const weatherMod = isWild ? (WILD_WEATHER_MODS[startWxKey] ?? null) : null;
-  const restDaysCount = mode === "short" ? 0 : Math.max(1, Number(days ?? m.days) || 1);
+  const restDaysCount = mode === "short"
+    ? 0
+    : (mode === "days" ? Math.max(2, Math.min(30, Number(days ?? m.days) || 2)) : (m.days || 1));
   const actors = (actorUuids.length ? actorUuids.map(resolveActor) : partyActors())
     .filter(a => a?.type === "character" && (game.user.isGM || a.isOwner));
   if (!actors.length) {
@@ -520,8 +522,8 @@ export async function executePartyCamp({
       const wxHtml = `<p class="note camp-card-note"><i class="${esc(startWx.glyph)}" aria-hidden="true"></i> ${esc(weatherNote)}</p>\n    `;
       content = content.replace('<ul class="camp-card-rows">', `${wxHtml}<ul class="camp-card-rows">`);
     }
+    const hasCoords = loc.lng !== null && loc.lat !== null && Number.isFinite(Number(loc.lng)) && Number.isFinite(Number(loc.lat));
     if (isWild) {
-      const hasCoords = loc.lng !== null && loc.lat !== null && Number.isFinite(Number(loc.lng)) && Number.isFinite(Number(loc.lat));
       const encBtnHtml = `<div class="vd-chat-acts vd-gm-only"><button type="button" class="vd-chat-btn" data-vedmak="campNightEncounter" data-biome="${esc(loc.biomeKey || "forest")}"${hasCoords ? ` data-lng="${esc(loc.lng)}" data-lat="${esc(loc.lat)}"` : ""}><i class="fa-solid fa-moon" aria-hidden="true"></i> Ночная встреча</button></div>`;
       const idx = content.lastIndexOf("</div>");
       const bodyEnd = idx > 0 ? content.lastIndexOf("</div>", idx - 1) : -1;
@@ -529,11 +531,16 @@ export async function executePartyCamp({
         content = `${content.slice(0, bodyEnd)}${encBtnHtml}${content.slice(bodyEnd)}`;
       }
     }
+    const campFlag = { mode, isWild, days: restDaysCount, count: rows.length, biome: loc.biomeKey || "forest" };
+    if (hasCoords) {
+      campFlag.lng = Number(loc.lng);
+      campFlag.lat = Number(loc.lat);
+    }
     await ChatMessage.create({
       speaker: { alias: "Привал отряда" },
       content,
       rolls,
-      flags: { vedmak: { camp: { mode, isWild, days: restDaysCount, count: rows.length, biome: loc.biomeKey || "forest" } } }
+      flags: { vedmak: { camp: campFlag } }
     }, { messageMode: defaultMessageMode() });
   }
 
@@ -543,17 +550,29 @@ export async function executePartyCamp({
 /** Кнопка «Ночная встреча» на карточке привала на природе (только ГМ). */
 export async function handleCampNightEncounter(message, button) {
   if (!game.user?.isGM) return refuse("Генерировать ночную встречу может только ведущий.");
+  const campFlag = message?.flags?.vedmak?.camp ?? null;
+  const partyLoc = detectCurrentPartyBiome();
   const biome = button?.dataset?.biome
-    || message?.flags?.vedmak?.camp?.biome
-    || detectCurrentPartyBiome()?.biomeKey
+    || campFlag?.biome
+    || partyLoc?.biomeKey
     || "forest";
+  const parseCoord = v => (v !== undefined && v !== null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+  const lng = parseCoord(button?.dataset?.lng) ?? parseCoord(campFlag?.lng) ?? parseCoord(partyLoc?.lng);
+  const lat = parseCoord(button?.dataset?.lat) ?? parseCoord(campFlag?.lat) ?? parseCoord(partyLoc?.lat);
   const mapMod = game.modules?.get?.("vedmak-map");
   const mapApi = (mapMod?.active !== false && typeof mapMod?.api?.rollRoadEncounter === "function")
     ? mapMod.api
-    : null;
+    : (typeof game.vedmakMap?.rollRoadEncounter === "function" ? game.vedmakMap : null);
   if (mapApi) {
     try {
-      return await mapApi.rollRoadEncounter();
+      const opts = { biome, biomeKey: biome };
+      if (lng !== null && lat !== null) {
+        opts.lng = lng;
+        opts.lat = lat;
+      }
+      if (partyLoc?.realmId) opts.realmId = partyLoc.realmId;
+      if (partyLoc?.realmName) opts.realmName = partyLoc.realmName;
+      return await mapApi.rollRoadEncounter(opts);
     } catch (err) {
       console.warn("vedmak | campNightEncounter via vedmak-map:", err);
     }
@@ -734,7 +753,11 @@ export async function openPartyCamp({ mode = "night", actorIds = null, actors = 
         const healerRow = root.querySelector("[data-camp-healer-row]");
         const badge = root.querySelector("[data-camp-badge]");
         const careMode = root.querySelector('select[name="careMode"]')?.value || "roll";
-        if (daysEl) daysEl.hidden = !isDays;
+        if (daysEl) {
+          daysEl.hidden = !isDays;
+          const daysInp = daysEl.querySelector('input[name="days"]');
+          if (daysInp) daysInp.disabled = !isDays;
+        }
         if (tavernBox) tavernBox.hidden = !isTavern;
         if (careBox) careBox.hidden = isShort;
         if (watchBox) watchBox.hidden = !m.watch;
@@ -752,7 +775,7 @@ export async function openPartyCamp({ mode = "night", actorIds = null, actors = 
         }
         if (badge) {
           const toDawn = !!root.querySelector('input[name="toDawn"]')?.checked && (curMode === "night" || isTavern);
-          const dVal = Math.max(1, Number(root.querySelector('input[name="days"]')?.value) || 2);
+          const dVal = Math.max(2, Number(root.querySelector('input[name="days"]')?.value) || 2);
           badge.textContent = isShort ? "1 ч" : (isDays ? `${dVal} дн.` : fmtHours(m.hours, toDawn));
         }
       };
@@ -769,10 +792,11 @@ export async function openPartyCamp({ mode = "night", actorIds = null, actors = 
           const form = button.form;
           const f = form.elements;
           const actorUuids = [...form.querySelectorAll('input[name="heroUuid"]:checked')].map(el => el.value);
+          const pickedMode = form.querySelector('input[name="mode"]:checked')?.value || "night";
           return {
-            mode: form.querySelector('input[name="mode"]:checked')?.value || "night",
+            mode: pickedMode,
             actorUuids,
-            days: Math.max(1, Math.min(30, Number(f.days?.value) || 2)),
+            days: pickedMode === "days" ? Math.max(2, Math.min(30, Number(f.days?.value) || 2)) : null,
             toDawn: !!f.toDawn?.checked,
             advanceTime: !!f.advanceTime?.checked,
             careMode: f.careMode?.value || "roll",

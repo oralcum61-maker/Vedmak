@@ -3,7 +3,7 @@
 
 import { esc, worldSetting } from "../util.mjs";
 import { ctEnabled, ctOpt } from "../config/combat-techniques.mjs";
-import { asGM, registerGMHandler } from "../core/sockets.mjs";
+import { asGM, notifyUser, registerGMHandler } from "../core/sockets.mjs";
 import { isReadyWeapon, postCard, proxyMessageMode, defaultMessageMode } from "../combat/common.mjs";
 import { isWeaponUnloaded } from "../combat/attack.mjs";
 import { maintainedSpells } from "../magic/cast.mjs";
@@ -24,34 +24,30 @@ function scheduleTrackerRefresh(actor) {
 }
 
 /** Выполнить «Отложить ход» на клиенте ведущего: перенести активного бойца в конец текущего раунда. */
-async function performHoldTurn(combat, combatant) {
+async function performHoldTurn(combat, combatant, userId = game.user?.id) {
   if (!combat?.started || !combatant || combatant.isDefeated) return false;
   if (combat.combatant?.id !== combatant.id) return false;
+
+  const prevHeld = combatant.getFlag("vedmak", "heldFrom");
+  const heldRound = combatant.getFlag("vedmak", "heldRound");
+  if (heldRound === combat.round || prevHeld?.round === combat.round) {
+    notifyUser(userId, `${combatant.name} уже откладывал ход в этом раунде.`, "warn");
+    return false;
+  }
 
   const turns = combat.turns ?? [];
   const curIdx = combat.turn ?? 0;
   const nextCombatant = turns.slice(curIdx + 1).find(c => !c.isDefeated && Number.isFinite(c.initiative));
   if (!nextCombatant) {
-    ui.notifications?.info?.(`${combatant.name} уже ходит последним в этом раунде.`);
+    notifyUser(userId, `${combatant.name} уже ходит последним в этом раунде.`, "info");
     return false;
   }
 
   const inits = turns.map(c => c.initiative).filter(Number.isFinite);
   const minInit = inits.length ? Math.min(...inits) : (Number(combatant.initiative) || 0);
   const heldInit = Number((minInit - 0.1).toFixed(2));
-  const prevHeld = combatant.getFlag("vedmak", "heldFrom");
   const origInit = Number.isFinite(Number(prevHeld?.initiative)) ? Number(prevHeld.initiative) : combatant.initiative;
-
-  await combat.updateEmbeddedDocuments("Combatant", [{
-    _id: combatant.id,
-    initiative: heldInit,
-    "flags.vedmak.heldFrom": { initiative: origInit, round: combat.round }
-  }], { turnEvents: false });
-
-  const nextIdx = combat.turns.findIndex(c => c.id === nextCombatant.id);
-  if (nextIdx >= 0) {
-    await combat.update({ turn: nextIdx }, combat.turn === nextIdx ? { diff: false } : {});
-  }
+  const nextIsImmediate = turns[curIdx + 1]?.id === nextCombatant.id;
 
   const origText = Number.isFinite(origInit) ? String(origInit) : "—";
   await postCard({
@@ -68,7 +64,48 @@ async function performHoldTurn(combat, combatant) {
     flags: { holdTurn: { combatantId: combatant.id, round: combat.round, from: origInit, to: heldInit } },
     messageMode: proxyMessageMode(combatant.actor, defaultMessageMode())
   });
-  ui.notifications?.info?.(`${combatant.name}: ход отложен в конец раунда.`);
+
+  // Если следующий живой боец стоит сразу за текущим, сдвиг инициативы ставит его в тот же индекс curIdx:
+  // без { turnEvents: false } Foundry v14 сам вызовет #onEndTurn(A) → #onStartTurn(B) и combatTurnChange.
+  // Если между ними есть поверженные бойцы (D1, D2), подавляем события при смене инициативы, а затем
+  // переводим turn на nextIdx с vedmakPriorState = { round, turn: nextIdx, combatantId: A.id }:
+  // в #triggerTurnEvents() это попадает в ветку combatantChanged && !roundOrTurnChanged, поэтому Foundry
+  // чисто выполняет полный цикл #onEndTurn(A) → #onStartTurn(B) и не запускает события на поверженных D1/D2.
+  await combat.updateEmbeddedDocuments("Combatant", [{
+    _id: combatant.id,
+    initiative: heldInit,
+    "flags.vedmak.heldFrom": { initiative: origInit, round: combat.round },
+    "flags.vedmak.heldRound": combat.round
+  }], nextIsImmediate ? {} : { turnEvents: false });
+
+  if (nextIsImmediate) {
+    await combat._turnEventsPromise?.catch(() => {});
+  }
+
+  const nextIdx = combat.turns.findIndex(c => c.id === nextCombatant.id);
+  if (nextIdx >= 0) {
+    if (!nextIsImmediate) {
+      const priorState = {
+        round: combat.round,
+        turn: nextIdx,
+        combatantId: combatant.id,
+        tokenId: combatant.tokenId ?? null
+      };
+      await combat.update({ turn: nextIdx }, {
+        ...(combat.turn === nextIdx ? { diff: false } : {}),
+        vedmakPriorState: priorState
+      });
+      await combat._turnEventsPromise?.catch(() => {});
+    } else if (combat.turn !== nextIdx) {
+      await combat.update({ turn: nextIdx });
+      await combat._turnEventsPromise?.catch(() => {});
+    } else {
+      // Индекс turn не изменился (turnEvents уже отработали и завершились выше), но updateCombat нужен для HUD/FX
+      await combat.update({ turn: nextIdx }, { diff: false, turnEvents: false });
+    }
+  }
+
+  notifyUser(userId, `${combatant.name}: ход отложен в конец раунда.`, "info");
   return true;
 }
 
@@ -79,8 +116,13 @@ export async function requestHoldTurn(combat, combatant) {
     ui.notifications.warn("Отложить ход может только владелец бойца или ведущий.");
     return false;
   }
-  if (game.user.isGM) return performHoldTurn(combat, combatant);
-  return asGM("holdTurn", { combatId: combat.id, combatantId: combatant.id });
+  const heldRound = combatant.getFlag("vedmak", "heldRound");
+  const prevHeld = combatant.getFlag("vedmak", "heldFrom");
+  if (heldRound === combat.round || prevHeld?.round === combat.round) {
+    ui.notifications.warn(`${combatant.name} уже откладывал ход в этом раунде.`);
+    return false;
+  }
+  return Boolean(await asGM("holdTurn", { combatId: combat.id, combatantId: combatant.id }));
 }
 
 /** Добавить микро-шкалы ПЗ/Вын, боевые метки, мини-иконки состояния и кнопку «Отложить ход» в трекер боя. */
@@ -108,12 +150,13 @@ function enhanceCombatTracker(app, html) {
 
     const canSee = game.user.isGM || actor.testUserPermission(game.user, "OBSERVER");
     const heldFlag = combatant.getFlag("vedmak", "heldFrom");
-    const isHeld = combat.started && heldFlag?.round === combat.round;
+    const heldRound = combatant.getFlag("vedmak", "heldRound");
+    const isHeld = combat.started && (heldRound === combat.round || heldFlag?.round === combat.round);
 
     // Лаконичные мини-иконки состояния прямо рядом с именем бойца
     const inlineParts = [];
     if (isHeld) {
-      const origTxt = Number.isFinite(Number(heldFlag.initiative)) ? ` (исх. иниц. ${heldFlag.initiative})` : "";
+      const origTxt = Number.isFinite(Number(heldFlag?.initiative)) ? ` (исх. иниц. ${heldFlag.initiative})` : "";
       inlineParts.push(`<span class="vd-ct-badge held" data-tooltip="Ход отложен в конец раунда${esc(origTxt)}"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Отложен</span>`);
     }
     if (canSee) {
@@ -126,10 +169,6 @@ function enhanceCombatTracker(app, html) {
       if (unloaded.length) {
         const uNames = unloaded.map(w => w.name).join(", ");
         inlineParts.push(`<span class="vd-ct-ico reload" data-tooltip="Разряжено (медл. перезарядка): ${esc(uNames)}"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></span>`);
-      }
-      const defFlagInline = combatant.getFlag("vedmak", "defenses");
-      if (combat.started && defFlagInline?.round === combat.round && defFlagInline.count > 0) {
-        inlineParts.push(`<span class="vd-ct-ico def" data-tooltip="Защит в этом раунде: ${defFlagInline.count} (следующая стоит 1 Вын)"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><b>${defFlagInline.count}</b></span>`);
       }
     }
     if (inlineParts.length) {
@@ -159,6 +198,11 @@ function enhanceCombatTracker(app, html) {
 
     const shield = Number(sys.shield?.value ?? 0);
     if (shield > 0) pills.push(`<span class="vd-ct-pill shield" data-tooltip="Магический щит: ${shield} ПЗ">Щит ${shield}</span>`);
+
+    const defFlag = combatant.getFlag("vedmak", "defenses");
+    if (combat.started && defFlag?.round === combat.round && defFlag.count > 0) {
+      pills.push(`<span class="vd-ct-pill def" data-tooltip="Защит в этом раунде: ${defFlag.count} (следующая стоит 1 Вын)"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Защ. ${defFlag.count}</span>`);
+    }
 
     if (showReactions && !combatant.isDefeated) {
       const reactFlag = combatant.getFlag("vedmak", "reactions");
@@ -198,7 +242,7 @@ function enhanceCombatTracker(app, html) {
     if (crits > 0) pills.push(`<span class="vd-ct-pill crit" data-tooltip="Критические ранения: ${crits}">Крит ${crits}</span>`);
 
     const canHold = combat.started && combat.combatant?.id === combatant.id && !combatant.isDefeated
-      && hasLaterInRound && (game.user.isGM || combatant.isOwner);
+      && !isHeld && hasLaterInRound && (game.user.isGM || combatant.isOwner);
     if (canHold) {
       pills.push(`<button type="button" class="vd-ct-hold" data-vd-action="holdTurn" data-combatant-id="${esc(combatant.id)}" data-tooltip="Отложить ход: перенести в конец текущего раунда (исходная инициатива вернётся в следующем раунде)"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Отложить ход</button>`);
     }
@@ -258,12 +302,13 @@ export function registerCombatTracker() {
   registerGMHandler("holdTurn", async ({ combatId, combatantId }, userId) => {
     const combat = game.combats?.get(combatId) ?? game.combat;
     const combatant = combat?.combatants?.get(combatantId);
-    if (!combat || !combatant) return;
+    if (!combat || !combatant) return false;
     const user = game.users.get(userId);
     if (!user?.isGM && !combatant.actor?.testUserPermission(user, "OWNER")) {
-      return console.warn(`vedmak | отклонён запрос holdTurn от ${user?.name ?? userId}`);
+      console.warn(`vedmak | отклонён запрос holdTurn от ${user?.name ?? userId}`);
+      return false;
     }
-    await performHoldTurn(combat, combatant);
+    return performHoldTurn(combat, combatant, userId);
   }, { lockKey: ({ combatId }) => combatId || null });
 
   Hooks.on("renderCombatTracker", enhanceCombatTracker);

@@ -354,8 +354,9 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
 
   d.stun = Math.min(10, bw) + bonus("stun") + (crit.derived.stun ?? 0);
   d.stunBase = Math.min(10, bw) + bonus("stun");
+  const hasStrongLegs = !!actor?.effects?.some(e => e.active && e.flags?.vedmak?.magicalGiftEffect?.key === "strongLegs");
   d.run = s("spd") * 3 + bonus("run");
-  d.leap = Math.floor(d.run / 5);
+  d.leap = Math.floor(d.run / 5) * (hasStrongLegs ? 2 : 1);
   // Скорость и штраф полёта с учётом критических ранений крыльев (хоумрул Tails & Wings)
   d.flightMod = crit.flight ?? 0;
   d.flightSpd = crit.noFlight
@@ -435,7 +436,7 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
   // Уст не трогаем — порог испытания против смерти берётся до штрафа
   if (d.dying && !skipDyingPenalty) {
     d.run = Math.floor(d.run / 3);
-    d.leap = Math.floor(d.run / 5);
+    d.leap = Math.floor(d.run / 5) * (hasStrongLegs ? 2 : 1);
     d.flightSpd = Math.floor(d.flightSpd / 3);
     d.flightRun = Math.floor(d.flightRun / 3);
   }

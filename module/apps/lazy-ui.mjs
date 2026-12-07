@@ -1,10 +1,9 @@
 // Лёгкие точки входа для редких окон и стилей (Code-Splitting под Radmin VPN):
 // регистрируют кнопки, хуки, ленивую загрузку vedmak-rare.min.css и меню настроек без жадной загрузки тяжёлых приложений при старте мира.
 
-import { registerGMHandler, registerBroadcast, resolveActor } from "../core/sockets.mjs";
-import { esc, partyActors, renderTemplate } from "../util.mjs";
+import { registerGMHandler, registerLazyGMHandler, registerBroadcast, resolveActor } from "../core/sockets.mjs";
+import { esc, partyActors, renderTemplate, setting } from "../util.mjs";
 import { ctEnabled } from "../config/combat-techniques.mjs";
-import { realmConfirm } from "./realm-dialog.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 const SYS = "vedmak";
@@ -488,9 +487,10 @@ export function registerMapBattleLazy() {
     if (declined.has(key) || asking.has(key)) return;
     asking.add(key);
     try {
-      const [, { FIELD_CELLS, BattleApp }] = await Promise.all([
+      const [, { FIELD_CELLS, BattleApp }, { realmConfirm }] = await Promise.all([
         ensureRareCss(),
-        import("./battle-app.mjs")
+        import("./battle-app.mjs"),
+        import("./realm-dialog.mjs")
       ]);
       const ok = await realmConfirm("clash", {
         title: "Отряды сошлись",
@@ -615,5 +615,90 @@ export function registerPackEditsLazy() {
         await ChatMessage.create({ content, whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id), speaker: { alias: "Правки компендиумов" } });
       } catch (err) { console.error("vedmak | возврат правок компендиумов", err); }
     }, 2000);
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Проверка мира (world-check.mjs) и Нексус сцен (scene-nexus.mjs)           */
+/* -------------------------------------------------------------------------- */
+
+let worldCheckMod = null;
+let worldCheckPromise = null;
+const loadWorldCheck = () => (worldCheckPromise ??= import("./world-check.mjs").then(m => {
+  worldCheckMod = m;
+  return m;
+}));
+
+export const worldCheckLazyApi = {
+  scanWorld: () => {
+    if (worldCheckMod) return worldCheckMod.scanWorld();
+    loadWorldCheck().catch(err => console.error("vedmak | worldCheck", err));
+    return [];
+  },
+  scanWorldAsync: () => loadWorldCheck().then(m => m.scanWorld()),
+  repairWorld: (...args) => loadWorldCheck().then(m => m.repairWorld(...args)),
+  askWorldCheck: (...args) => Promise.all([ensureRareCss(), loadWorldCheck()]).then(([, m]) => m.askWorldCheck(...args)),
+  registerWorldCheck: registerWorldCheckLazy
+};
+
+export function registerWorldCheckLazy() {
+  game.settings.register(SYS, "worldCheckOnLoad", {
+    name: "Королевство: проверять мир при загрузке",
+    hint: "Ведущему — предупреждение, если отряды, постройки, караваны или осада ссылаются на удалённых актёров. Починка — Совет правителя → «Проверить мир».",
+    scope: "client", config: true, type: Boolean, default: true
+  });
+  Hooks.once("ready", () => {
+    if (!game.user.isGM) return;
+    const checkOnLoad = game.users.activeGM === game.user && game.settings.get(SYS, "worldCheckOnLoad");
+    loadWorldCheck().then(m => {
+      if (!checkOnLoad) return;
+      setTimeout(() => {
+        const n = m.scanWorld().filter(p => p.fix).length;
+        if (n) ui.notifications.warn(`Проверка мира: неполадок в королевстве — ${n}. Совет правителя → «Проверить мир».`);
+      }, 3000);
+    }).catch(err => console.error("vedmak | worldCheck", err));
+  });
+}
+
+let nexusMod = null;
+let nexusPromise = null;
+const loadSceneNexus = () => (nexusPromise ??= import("./scene-nexus.mjs").then(m => {
+  nexusMod = m;
+  m.SceneNexus.registerHooks();
+  return m;
+}));
+
+const NEXUS_SEPARATORS = ["-", "—", "–", ":"];
+function sceneNexusShort(name, prefixes = []) {
+  const low = name.toLowerCase();
+  for (const p of prefixes) {
+    if (!low.startsWith(p.toLowerCase())) continue;
+    const rest = name.slice(p.length).trimStart();
+    if (!NEXUS_SEPARATORS.includes(rest[0])) continue;
+    const tail = rest.slice(1).trim();
+    if (tail) return tail[0].toUpperCase() + tail.slice(1);
+  }
+  return name;
+}
+
+export const sceneNexusLazyApi = {
+  get instance() { return nexusMod?.SceneNexus?.instance ?? null; },
+  refresh: () => loadSceneNexus().then(m => m.SceneNexus.refresh()),
+  schedule: () => loadSceneNexus().then(m => m.SceneNexus.schedule()),
+  short: (name, prefixes) => (nexusMod?.SceneNexus?.short ?? sceneNexusShort)(name, prefixes),
+  swapLevels: (...args) => loadSceneNexus().then(m => m.SceneNexus.swapLevels(...args)),
+  open: () => loadSceneNexus().then(m => {
+    m.SceneNexus.instance.open = true;
+    m.SceneNexus.refresh();
+    return m.SceneNexus.instance;
+  })
+};
+
+export function registerSceneNexusLazy() {
+  registerLazyGMHandler("nexusTravel", loadSceneNexus);
+  Hooks.once("ready", () => {
+    if (setting("sceneNexus", true)) {
+      loadSceneNexus().catch(err => console.error("vedmak | SceneNexus", err));
+    }
   });
 }

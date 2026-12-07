@@ -242,7 +242,7 @@ export class MonsterSheet extends VedmakActorSheet {
 
   static #onToggleCombatView() {
     this.combatView = !this.combatView;
-    if (this.combatView) this.changeTab("stats", "primary", { force: true });
+    if (this.combatView) this.tabGroups.primary = "stats";
     this.render({ parts: ["header", "tabs", "stats"] });
   }
 

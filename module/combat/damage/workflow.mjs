@@ -2,7 +2,7 @@
 
 import { CRIT_LEVELS, COVER, locationGlyph, locationsForActor } from "../../config/combat.mjs";
 import { ctOpt, NONLETHAL_CRIT_EXTRA } from "../../config/combat-techniques.mjs";
-import { resolveActor, asGM } from "../../core/sockets.mjs";
+import { resolveActor, asGM, registerGMHandler, userOwnsAny, findRecentMessage, notifyUser } from "../../core/sockets.mjs";
 import { registerChatAction } from "../../core/chat-actions.mjs";
 import { postCard } from "../../core/cards.mjs";
 import { bindDialog, commonFields } from "../../dice/dialog-ui.mjs";
@@ -10,21 +10,30 @@ import { renderTemplate, defaultMessageMode, setting } from "../../util.mjs";
 import { markDone, allowRepeat, doneKey, proxyMessageMode } from "../common.mjs";
 import { wallCover } from "../cover.mjs";
 import { getCombatHook } from "../combat-hooks.mjs";
+import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
 import { computeDamage, damageText } from "./compute.mjs";
-import { defenseDamageApplied, damageQuotaUsed, unappliedDamageForDefense, applyingMessages } from "./apply.mjs";
+import { defenseDamageApplied, defenseDamageComplete, damageQuotaUsed, unappliedDamageForDefense, applyingMessages, damageChainValid } from "./apply.mjs";
 
-/** Защиты, по которым этот клиент прямо сейчас бросает урон: не даём автоматике и Shift-клику создать две карточки разом. */
-const rollingDamage = new Set();
+/** Защиты, по которым этот клиент прямо сейчас бросает урон: хранит Promise, чтобы batch/auto могли дождаться результата. */
+const rollingDamage = new Map();
 
-/** Есть ли уже карточка урона по этой карточке защиты (поиск по чату от конца до самой защиты). */
+/** Есть ли уже актуальная (не откаченная) карточка урона по этой карточке защиты. */
 function priorDamage(message) {
   const msgs = game.messages.contents;
   for (let i = msgs.length - 1; i >= 0; i--) {
     const m = msgs[i];
     if (m.id === message.id) break;
-    if (m.flags.vedmak?.damage?.defenseMessageId === message.id) return true;
+    const d = m.flags.vedmak?.damage;
+    if (d?.defenseMessageId === message.id && !d.reverted) return true;
   }
   return false;
+}
+
+/** Стоимость 1 кости адреналина в Вын с учётом рунного слова «Размещение» (5 вместо 10). */
+function adrenalineStaPerDie(attacker, attackWeapon) {
+  return weaponRunewords(attackWeapon).find(r => r.fx.adrenalineStaCost)?.fx.adrenalineStaCost
+    ?? actorRuneword(attacker, "adrenalineStaCost")?.fx.adrenalineStaCost
+    ?? 10;
 }
 
 /** Урон из карточки защиты. */
@@ -63,15 +72,19 @@ export async function damageFromDefense(message, { skipDialog = false, messageMo
     if (!prior && (priorDamage(message) || rollingDamage.has(message.id)) && !(await allowRepeat(repeatText))) return null;
   }
   if (rollingDamage.has(message.id)) return null;
-  rollingDamage.add(message.id);
+  let resolveRoll;
+  const rollDone = new Promise(r => { resolveRoll = r; });
+  rollingDamage.set(message.id, rollDone);
+  let createdCard = null;
   try {
-    // Адреналин (опционально, стр. 175): заранее заявленный в атаке + дополнительно в окне урона (+1d6, −10 Вын за кость)
+    // Адреналин (опционально, стр. 175): заранее заявленный в атаке + дополнительно в окне урона (+1d6; 10 Вын или 5 с «Размещением»)
     const preDeclared = Math.max(0, Number(attack.declaredAdrenaline ?? 0));
     const extraAdren = Math.max(0, Math.min(cfg.adrenaline ?? 0, attacker.system.adrenaline?.value ?? 0));
+    const staPerDie = adrenalineStaPerDie(attacker, attack.weapon);
     let extraAdrenSta = 0;
     if (extraAdren) {
       const staBefore = Number(attacker.system.sta?.value ?? 0);
-      const staCost = 10 * extraAdren;
+      const staCost = staPerDie * extraAdren;
       if ((attacker.system.sta?.max ?? 0) > 0 && staBefore < staCost) {
         ui.notifications.warn(`${attacker.name}: недостаточно Выносливости на адреналин (нужно ${staCost}, есть ${staBefore}).`);
         return null;
@@ -114,13 +127,15 @@ export async function damageFromDefense(message, { skipDialog = false, messageMo
       const more = await computeDamage({ attack, target, critLevel: null, aimed: false, ...cfg, location: "", adrenaline: 0, margin: 0 });
       more.notes.unshift(`${ammo.name}: добавочное попадание ${i} из ${extra}.`);
       const moreData = { kind: "damage", defenseMessageId: message.id, attacker: attack.attacker, target: def.defender,
-        attackLabel: attack.label, img: attack.img, ...more, applied: false };
+        attackLabel: attack.label, img: attack.img, weaponId: attack.weapon?.id ?? null, ...more, applied: false };
       await postCard({ template: "systems/vedmak/templates/chat/damage.hbs", data: moreData, actor: attacker,
         flags: { damage: moreData }, rolls: more.rolls, messageMode: cfg.messageMode });
     }
+    createdCard = card;
     return card;
   } finally {
     rollingDamage.delete(message.id);
+    resolveRoll(createdCard);
   }
 }
 
@@ -129,6 +144,7 @@ export async function explodeAmmo(message) {
   const dmg = message.flags.vedmak?.damage;
   const ex = dmg?.explode;
   if (!ex) return;
+  if (dmg.exploded) return ui.notifications.info("Взрыв этого боеприпаса уже применён.");
   const attacker = resolveActor(dmg.attacker?.tokenUuid) ?? resolveActor(dmg.attacker?.actorUuid);
   if (!game.user.isGM && !attacker?.isOwner) return ui.notifications.warn("Взрыв применяет стрелок или ведущий.");
   const center = (() => { try { return fromUuidSync(dmg.target?.tokenUuid)?.object ?? null; } catch { return null; } })();
@@ -137,10 +153,113 @@ export async function explodeAmmo(message) {
       && Math.hypot(t.center.x - center.center.x, t.center.y - center.center.y)
       <= ex.radius * canvas.scene.grid.size / canvas.scene.grid.distance + Math.max(t.w, t.h) / 2).map(t => t.actor)
     : [resolveActor(dmg.target?.actorUuid)].filter(Boolean);
-  const manualDamage = getCombatHook("manualDamage");
-  if (!manualDamage) return null;
-  return manualDamage(victims, { formula: ex.formula, reason: `${ex.name}: взрыв`, damageType: "elemental", where: "all" });
+  if (!victims.length) return ui.notifications.warn("В радиусе взрыва нет целей.");
+  if (game.user.isGM || victims.every(v => v.isOwner)) {
+    const manualDamage = getCombatHook("manualDamage");
+    if (!manualDamage) return null;
+    const card = await manualDamage(victims, { formula: ex.formula, reason: `${ex.name}: взрыв`, damageType: "elemental", where: "all" });
+    if (card && message.isOwner) await message.setFlag("vedmak", "damage.exploded", true);
+    return card;
+  }
+  return asGM("ammoExplode", {
+    messageId: message.id,
+    victimUuids: victims.map(v => v.token?.uuid ?? v.uuid)
+  });
 }
+
+registerGMHandler("ammoExplode", async ({ messageId, victimUuids }, userId) => {
+  const user = game.users.get(userId);
+  if (!user?.active && !user?.isGM) return { ok: false };
+  const message = game.messages.get(messageId)
+    ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 });
+  const dmg = message?.flags?.vedmak?.damage;
+  const ex = dmg?.explode;
+  if (!ex || dmg.exploded) {
+    if (dmg?.exploded) notifyUser(userId, "Взрыв этого боеприпаса уже применён.", "info");
+    return { ok: false };
+  }
+  const attacker = resolveActor(dmg.attacker?.tokenUuid) ?? resolveActor(dmg.attacker?.actorUuid);
+  const target = resolveActor(dmg.target?.tokenUuid) ?? resolveActor(dmg.target?.actorUuid);
+  let trustedEx = ex;
+  if (!user.isGM) {
+    if (!attacker || !target
+      || !userOwnsAny(userId, attacker)
+      || !(message.author?.isGM || userOwnsAny(message.author?.id, attacker))
+      || !damageChainValid(message, dmg, attacker, target)) {
+      console.warn(`vedmak | отклонён взрыв боеприпаса от ${user?.name ?? userId}`);
+      return { ok: false };
+    }
+    const defAmmo = game.messages.get(dmg.defenseMessageId)?.flags?.vedmak?.defense?.attack?.weapon?.ammo;
+    if (!defAmmo?.explode) {
+      console.warn(`vedmak | отклонён взрыв боеприпаса (нет взрывного боеприпаса в цепочке) от ${user?.name ?? userId}`);
+      return { ok: false };
+    }
+    trustedEx = { ...defAmmo.explode, name: defAmmo.name ?? ex.name };
+  }
+
+  const radius = Math.max(0, Math.min(20, Number(trustedEx.radius) || 0));
+  const centerDoc = (() => {
+    try { return dmg.target?.tokenUuid ? fromUuidSync(dmg.target.tokenUuid) : null; } catch { return null; }
+  })();
+  const allowedActors = new Set();
+  if (centerDoc?.documentName === "Token" && centerDoc.parent) {
+    const scene = centerDoc.parent;
+    const gridSize = Number(scene.grid?.size) || 100;
+    const gridDist = Number(scene.grid?.distance) || 1;
+    const pxPerM = gridSize / gridDist;
+    const tokW = td => td.object?.w ?? ((Number(td.width) || 1) * gridSize);
+    const tokH = td => td.object?.h ?? ((Number(td.height) || 1) * gridSize);
+    const tokCenter = td => td.object?.center ?? { x: Number(td.x) + tokW(td) / 2, y: Number(td.y) + tokH(td) / 2 };
+    const cc = tokCenter(centerDoc);
+    for (const td of scene.tokens ?? []) {
+      const a = td.actor;
+      if (!a || !["character", "monster"].includes(a.type)) continue;
+      if (!user.isGM && td.hidden) continue;
+      const tc = tokCenter(td);
+      const maxDist = radius * pxPerM + Math.max(tokW(td), tokH(td)) / 2 + 1;
+      if (Math.hypot(tc.x - cc.x, tc.y - cc.y) <= maxDist) allowedActors.add(a);
+    }
+  } else if (target && ["character", "monster"].includes(target.type)) {
+    allowedActors.add(target);
+  }
+
+  const seen = new Set();
+  const victims = [];
+  const addVictim = a => {
+    if (!a || !["character", "monster"].includes(a.type) || !allowedActors.has(a)) return;
+    const k = a.token?.uuid ?? a.uuid;
+    if (seen.has(k)) return;
+    seen.add(k);
+    victims.push(a);
+  };
+  if (Array.isArray(victimUuids) && victimUuids.length) {
+    for (const u of victimUuids.slice(0, 50)) addVictim(resolveActor(u));
+  } else {
+    for (const a of allowedActors) addVictim(a);
+  }
+  if (!victims.length) return { ok: false };
+
+  const { executeManualDamageAsGM, MAX_PLAYER_MANUAL_DAMAGE } = await import("../manual.mjs");
+  const formula = String(trustedEx.formula ?? "").trim();
+  if (!formula || !Roll.validate(formula)) return { ok: false };
+  const maxTotal = (await new Roll(formula).evaluate({ maximize: true })).total;
+  if (!Number.isFinite(maxTotal) || maxTotal < 0 || maxTotal > MAX_PLAYER_MANUAL_DAMAGE) return { ok: false };
+  const card = await executeManualDamageAsGM(victims, {
+    formula,
+    reason: `${trustedEx.name || "Боеприпас"}: взрыв`,
+    damageType: "elemental",
+    where: "all",
+    ignoreArmor: false,
+    nonLethal: false,
+    status: "",
+    statusChance: 100,
+    statusRounds: "",
+    messageMode: proxyMessageMode(attacker, defaultMessageMode())
+  });
+  if (!card) return { ok: false };
+  await message.setFlag("vedmak", "damage.exploded", true);
+  return { ok: true, cardId: card.id };
+}, { lockKey: ({ messageId }) => messageId || null });
 
 async function damageDialog(attack, target, cfg, attacker, critLevel = null) {
   const table = locationsForActor(target);
@@ -149,6 +268,7 @@ async function damageDialog(attack, target, cfg, attacker, critLevel = null) {
   const formula = damageText(attack);
   const nlCritChoice = !!(attack.nonLethal && critLevel && ctOpt("nonLethalCrits"));
   const nlExtra = nlCritChoice ? (CRIT_LEVELS[critLevel]?.bonus ?? 0) + (NONLETHAL_CRIT_EXTRA[critLevel] ?? 0) : 0;
+  const staPerDie = adrenalineStaPerDie(attacker, attack.weapon);
   const content = await renderTemplate("systems/vedmak/templates/dialog/damage.hbs", {
     attack, target, cfg, nlCritChoice, nlExtra,
     head: {
@@ -185,9 +305,9 @@ async function damageDialog(attack, target, cfg, attacker, critLevel = null) {
         const extraDice = Number(form.elements.adrenaline?.value) || 0;
         const adrenHint = dialog.element.querySelector("[data-adren-cost]");
         if (adrenHint) {
-          const staCost = extraDice * 10;
+          const staCost = extraDice * staPerDie;
           const staNow = attacker.system.sta?.value ?? 0;
-          adrenHint.textContent = extraDice ? `−${staCost} Вын${staCost > staNow ? " (не хватает!)" : ""}` : `есть ${attacker.system.adrenaline?.value ?? 0}, −10 Вын/кость`;
+          adrenHint.textContent = extraDice ? `−${staCost} Вын${staCost > staNow ? " (не хватает!)" : ""}` : `есть ${attacker.system.adrenaline?.value ?? 0}, −${staPerDie} Вын/кость`;
           adrenHint.classList.toggle("warn", staCost > staNow);
         }
         out.textContent = `${formula}${dice ? ` + ${dice}d6` : ""}${add ? ` ${add > 0 ? "+" : "−"} ${Math.abs(add)}` : ""}`;
@@ -215,6 +335,9 @@ async function damageDialog(attack, target, cfg, attacker, critLevel = null) {
 /* -------------------------------------------------------------------------- */
 
 const batchApplyingAttacks = new Set();
+
+/** Идёт ли сейчас пакетное применение урона по этой карточке атаки (чтобы auto.mjs не вступал в гонку). */
+export const isBatchApplyingAttack = attackMessageId => !!attackMessageId && batchApplyingAttacks.has(attackMessageId);
 
 /** Собрать неполучившие урон попадания (и необработанные auto-цели заклинания) для мульти-целевой карточки атаки. */
 function collectAoePending(attackMsg) {
@@ -250,7 +373,7 @@ function collectAoePending(attackMsg) {
   const hits = [];
   for (const defMsg of byTarget.values()) {
     const def = defMsg.flags?.vedmak?.defense;
-    if (def?.canDamage && !defenseDamageApplied(defMsg)) hits.push(defMsg);
+    if (def?.canDamage && !defenseDamageComplete(defMsg)) hits.push(defMsg);
   }
 
   const onlyAuto = atk.spell?.defenses?.length === 1 && atk.spell.defenses[0] === "auto";
@@ -292,24 +415,41 @@ export async function applyAllHitsDamage(message) {
 
     let applied = 0;
     for (const defMsg of pending.hits) {
-      if (defenseDamageApplied(defMsg)) continue;
-      // Сначала проверяем уже брошенные, но ещё не применённые карточки урона по этой защите
+      // Если auto.mjs уже запустил расчёт урона по этой защите — дожидаемся его, вместо того чтобы пропустить цель
+      if (rollingDamage.has(defMsg.id)) {
+        await rollingDamage.get(defMsg.id).catch(() => {});
+      }
+      if (defenseDamageComplete(defMsg)) continue;
+      // Сначала проверяем уже брошенные, но ещё не применённые карточки урона по этой защите (включая разделяющиеся стрелы)
       const existing = unappliedDamageForDefense(defMsg.id)
         .filter(m => !damageQuotaUsed(m) && !applyingMessages.has(m.id));
       if (existing.length) {
-        await asGM("applyDamage", { messageId: existing[0].id });
-        applied++;
+        let targetApplied = false;
+        for (const dmgMsg of existing) {
+          const fresh = game.messages.get(dmgMsg.id) ?? dmgMsg;
+          if (fresh.flags?.vedmak?.damage?.applied || applyingMessages.has(fresh.id) || damageQuotaUsed(fresh)) continue;
+          await asGM("applyDamage", { messageId: fresh.id });
+          targetApplied = true;
+        }
+        if (targetApplied) applied++;
         continue;
       }
       const dmgCard = await damageFromDefense(defMsg, { skipDialog: true, auto: true, messageMode });
       if (!dmgCard) continue;
-      // Если включён autoApply, хук createChatMessage уже запустил applyDamage; иначе применяем явно
+      // Если включён autoApply, хук createChatMessage уже запустил applyDamage; иначе применяем явно все карточки защиты
       if (setting("autoApply")) await Promise.resolve();
-      const fresh = game.messages.get(dmgCard.id) ?? dmgCard;
-      if (!fresh.flags?.vedmak?.damage?.applied && !applyingMessages.has(fresh.id) && !damageQuotaUsed(fresh)) {
-        await asGM("applyDamage", { messageId: fresh.id });
+      const cards = [dmgCard, ...unappliedDamageForDefense(defMsg.id, dmgCard.id)];
+      let targetApplied = false;
+      for (const c of cards) {
+        const fresh = game.messages.get(c.id) ?? c;
+        if (!fresh.flags?.vedmak?.damage?.applied && !applyingMessages.has(fresh.id) && !damageQuotaUsed(fresh)) {
+          await asGM("applyDamage", { messageId: fresh.id });
+          targetApplied = true;
+        } else if (fresh.flags?.vedmak?.damage?.applied && !fresh.flags?.vedmak?.damage?.reverted) {
+          targetApplied = true;
+        }
       }
-      applied++;
+      if (targetApplied) applied++;
     }
 
     ui.chat?.updateMessage(message)?.catch?.(() => {});
@@ -365,7 +505,9 @@ Hooks.on("createChatMessage", msg => {
 });
 
 Hooks.on("updateChatMessage", (msg, changes) => {
-  if (!game.user?.isGM || !foundry.utils.getProperty(changes, "flags.vedmak.damage.applied")) return;
+  if (!game.user?.isGM) return;
+  if (!foundry.utils.hasProperty(changes, "flags.vedmak.damage.applied")
+    && !foundry.utils.hasProperty(changes, "flags.vedmak.damage.reverted")) return;
   const defId = msg?.flags?.vedmak?.damage?.defenseMessageId;
   const defMsg = defId ? game.messages?.get(defId) : null;
   const atkId = defMsg?.flags?.vedmak?.defense?.attackMessageId;

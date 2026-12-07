@@ -3,12 +3,11 @@
 // называют ресурс по имени. Значки и цены справочника поселения (config/settlement.mjs) берутся отсюда же; свои ресурсы
 // ведущего (предметы мира) переопределяют библиотеку по имени.
 
-const C = "icons/commodities/", F = "icons/consumables/";
+import { RESOURCE_CATEGORIES, CUSTOM_RESOURCES, registerResourceLibrary, resourceInfo } from "./resources-core.mjs";
 
-export const RESOURCE_CATEGORIES = {
-  food: "Пища", drinks: "Напитки", wood: "Дерево, камень и топливо", metal: "Руды и металлы", cloth: "Ткани, кожа и меха",
-  craft: "Ремесло", herbs: "Травы и алхимия", livestock: "Скот", war: "Война", luxury: "Роскошь и торговля", monsters: "Трофеи чудовищ"
-};
+export { RESOURCE_CATEGORIES, CUSTOM_RESOURCES, resourceInfo };
+
+const C = "icons/commodities/", F = "icons/consumables/";
 
 const r = (name, cat, price, img, hint = "") => ({ name, cat, price, img, hint });
 
@@ -167,8 +166,4 @@ export const RESOURCE_LIBRARY = [
 /** Ресурс библиотеки по имени. */
 export const LIBRARY_BY_NAME = new Map(RESOURCE_LIBRARY.map(x => [x.name, x]));
 
-/** Свои ресурсы ведущего (предметы «Ресурс» мира) по имени: {img, price, cat, hint}. Заполняет settlement/resources.mjs. */
-export const CUSTOM_RESOURCES = new Map();
-
-/** Ресурс по имени: свой ведущего, затем библиотека. */
-export const resourceInfo = name => CUSTOM_RESOURCES.get(name) ?? LIBRARY_BY_NAME.get(name) ?? null;
+registerResourceLibrary(RESOURCE_LIBRARY, LIBRARY_BY_NAME);

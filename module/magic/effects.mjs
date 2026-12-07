@@ -5,11 +5,12 @@ import { STATUS_RESIST_KEY } from "../config/combat.mjs";
 import { aggregateDiseaseFlags } from "../config/diseases-flags.mjs";
 import { buildSkillParts } from "../core/skill-parts.mjs";
 import { proxyMessageMode } from "../combat/common.mjs";
-import { resolveActor, registerGMHandler, asGM, userOwnsAny } from "../core/sockets.mjs";
+import { resolveActor, registerGMHandler, asGM, userOwnsAny, findRecentMessage } from "../core/sockets.mjs";
 import { postCard } from "../core/cards.mjs";
 import { inCombat, defaultMessageMode } from "../util.mjs";
 import { applyStatus, removeShieldEffects, applyingMessages } from "../combat/damage.mjs";
-import { applyRegen, applyHex, addVigorUsed, vigorUsed } from "./cast.mjs";
+import { removeZones, zonesOf } from "../combat/zones.mjs";
+import { applyRegen, applyHex, addVigorUsed, vigorUsed, triggerZoneRepeat } from "./cast.mjs";
 import { applyBuff, buffLine, deleteEffectsClamped } from "./buffs.mjs";
 import { isMagicTimed, timeIsUp, startNow, zeroShield, zeroShieldIfFree, deductActorHp, tickWeaponCoats } from "./timed.mjs";
 import { performCheck } from "../dice/check.mjs";
@@ -40,7 +41,8 @@ registerGMHandler("applySpellEffects", async ({ messageId }, userId) => {
 });
 
 async function applySpellEffectsNow(messageId, userId) {
-  const message = game.messages.get(messageId);
+  const message = game.messages.get(messageId)
+    ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 });
   const def = message?.flags.vedmak?.defense;
   if (!def?.hit || !def.canApplyEffects || def.effectsApplied) return;
   const spell = def.attack.spell;
@@ -251,14 +253,23 @@ export async function magicStartOfTurn(actor) {
   const pendingFromTime = new Set();
 
   // Срок во времени (вне боя раунды не считаются) вышел, а v14 пометит это только после начала хода —
-  // снимаем сейчас, без лишнего тика регенерации; для maintainOptional даём шанс продлить в этот ход
-  for (const effect of actor.effects.filter(e => isMagicTimed(e) && timeIsUp(e))) {
-    if (effect.flags?.vedmak?.maintainOptional && !effect.flags?.vedmak?.timed?.pendingExpire) {
+  // снимаем сейчас, без лишнего тика регенерации; для maintainOptional (и его sibling-баффов) даём шанс продлить в этот ход.
+  // Сортируем maintainOptional первыми, чтобы hasActiveMaintainOptional точно видел актуальный toDelete.
+  const timeExpired = actor.effects
+    .filter(e => (isMagicTimed(e) || e.flags?.vedmak?.spellBuff) && timeIsUp(e))
+    .sort((a, b) => (b.flags?.vedmak?.maintainOptional ? 1 : 0) - (a.flags?.vedmak?.maintainOptional ? 1 : 0));
+  for (const effect of timeExpired) {
+    const keepForExtend = (!!effect.flags?.vedmak?.maintainOptional
+      || hasActiveMaintainOptional(effect, actor, toDelete))
+      && !effect.flags?.vedmak?.timed?.pendingExpire;
+    if (keepForExtend) {
       pendingFromTime.add(effect.id);
       count(effect, "flags.vedmak.timed.rounds", 0);
       count(effect, "flags.vedmak.timed.pendingExpire", true);
       count(effect, "duration", { value: null, units: "seconds", expiry: null, expired: false });
-      lines.push(`${effect.name}: базовый срок истёк — можно продлить в этот ход, иначе действие закончится.`);
+      if (effect.flags?.vedmak?.maintainOptional) {
+        lines.push(`${effect.name}: базовый срок истёк — можно продлить в этот ход, иначе действие закончится.`);
+      }
       continue;
     }
     toDelete.push(effect.id);
@@ -268,7 +279,10 @@ export async function magicStartOfTurn(actor) {
 
   // Регенерация и щиты с отсчётом раундов; счётчики раундов всех эффектов — одним запросом в конце
   let hp = actor.system.hp.value;
-  for (const effect of actor.effects.filter(e => e.flags?.vedmak?.timed)) {
+  const timedList = actor.effects
+    .filter(e => e.flags?.vedmak?.timed)
+    .sort((a, b) => (b.flags?.vedmak?.maintainOptional ? 1 : 0) - (a.flags?.vedmak?.maintainOptional ? 1 : 0));
+  for (const effect of timedList) {
     const timed = effect.flags.vedmak.timed;
     // Снятое выше, выключенное и истёкшее (в том числе зелья — их снимает expireAlchemy) не лечит
     if (toDelete.includes(effect.id) || pendingFromTime.has(effect.id) || !effect.active || timeIsUp(effect)) continue;
@@ -391,20 +405,137 @@ export async function endMaintained(actor, effectId) {
   if (actor.effects.has(effectId)) await effect.delete();
 }
 
+/** Продлить срок зоны на 1 раунд и, если зона повторяющаяся и пропустила тик из-за ожидания продления, сработать в этот раунд. */
+async function extendRegionZone(region, actor, { roundSec = CONFIG.time.roundTime || 3 } = {}) {
+  const z = region?.flags?.vedmak?.zone;
+  if (!region || !z) return null;
+  if (Number.isFinite(z.until)) {
+    const activeCombat = game.combat?.started ? game.combat : null;
+    const wasDue = !!(activeCombat && activeCombat.round >= z.until);
+    const baseRound = activeCombat ? Math.max(z.until, activeCombat.round) : z.until;
+    await region.setFlag("vedmak", "zone.until", baseRound + 1);
+    if (z.repeat && wasDue) {
+      return triggerZoneRepeat(actor, region, activeCombat);
+    }
+  } else if (Number.isFinite(z.expiresAt)) {
+    await region.setFlag("vedmak", "zone.expiresAt", Math.max(game.time.worldTime, z.expiresAt) + roundSec);
+  }
+  return null;
+}
+
 registerGMHandler("extendSpellZone", async ({ sceneId, regionId, actorUuid, itemId }, userId) => {
   const scene = game.scenes.get(sceneId);
   const region = scene?.regions?.get(regionId);
   const z = region?.flags?.vedmak?.zone;
   const actor = resolveActor(actorUuid);
-  if (!region || !z || z.actorUuid !== actorUuid || z.itemId !== itemId) return;
-  if (!userOwnsAny(userId, actor)) return;
-  const roundSec = CONFIG.time.roundTime || 3;
-  if (Number.isFinite(z.until)) {
-    await region.setFlag("vedmak", "zone.until", z.until + 1);
-  } else if (Number.isFinite(z.expiresAt)) {
-    await region.setFlag("vedmak", "zone.expiresAt", Math.max(game.time.worldTime, z.expiresAt) + roundSec);
-  }
+  if (!region || !z || z.actorUuid !== actorUuid || z.itemId !== itemId) return null;
+  if (!userOwnsAny(userId, actor)) return null;
+  const repeatLine = await extendRegionZone(region, actor);
+  return { ok: true, repeatLine };
 }, { lockKey: ({ regionId }) => regionId ?? null });
+
+registerGMHandler("endOptionalSpellEffects", async ({ targetUuid, casterUuid, itemId, spellName }, userId) => {
+  const caster = resolveActor(casterUuid);
+  const target = resolveActor(targetUuid);
+  if (!caster || !target || !userOwnsAny(userId, caster)) return;
+  const ids = target.effects
+    .filter(e => e.active && matchesOptionalSpell(e, casterUuid, itemId, spellName))
+    .map(e => e.id);
+  if (ids.length) await deleteEffectsClamped(target, ids, { vedmakToxicityChecked: true });
+}, { lockKey: ({ targetUuid, itemId }) => `${targetUuid ?? ""}:${itemId ?? ""}` });
+
+/** Собрать всех затронутых актёров (заклинатель, мир, сцена, бой) без дубликатов. */
+function optionalSpellTargets(actor) {
+  const seen = new Set();
+  const targets = [];
+  const addTarget = a => { if (a && !seen.has(a.uuid)) { seen.add(a.uuid); targets.push(a); } };
+  addTarget(actor);
+  for (const a of game.actors ?? []) addTarget(a);
+  for (const t of canvas?.tokens?.placeables ?? []) addTarget(t.actor);
+  for (const c of game.combat?.combatants ?? []) addTarget(c.actor);
+  return targets;
+}
+
+/** Снять все связанные баффы/регенерацию и истёкшие зоны продлеваемого заклинания при отказе от продления. */
+async function removeOptionalSpellCascade(actor, opt, { excludeEffectId = null, combat = game.combat } = {}) {
+  const casterUuid = opt.casterUuid || actor.uuid;
+  const targets = optionalSpellTargets(actor);
+  for (const target of targets) {
+    const ids = target.effects
+      .filter(e => e.id !== excludeEffectId && matchesOptionalSpell(e, casterUuid, opt.itemId, opt.name))
+      .map(e => e.id);
+    if (!ids.length) continue;
+    if (target.isOwner) {
+      await deleteEffectsClamped(target, ids, { vedmakToxicityChecked: true });
+    } else if (game.users.activeGM) {
+      await asGM("endOptionalSpellEffects", {
+        targetUuid: target.token?.uuid ?? target.uuid,
+        casterUuid, itemId: opt.itemId, spellName: opt.name
+      });
+    }
+  }
+  const activeCombat = combat?.started ? combat : null;
+  const scenes = activeCombat?.scene ? [activeCombat.scene] : game.scenes.contents;
+  const regions = scenes.flatMap(s => zonesOf(s).filter(r => {
+    const z = r.flags?.vedmak?.zone;
+    if (!z || z.actorUuid !== casterUuid || z.itemId !== opt.itemId) return false;
+    if (activeCombat && Number.isFinite(z.until)) return activeCombat.round >= z.until;
+    return true;
+  }));
+  if (regions.length) await removeZones(regions);
+}
+
+/**
+ * Отказаться от продления maintainOptional-заклинания: немедленно снимает эффект,
+ * связанные баффы/регенерацию на заклинателе и союзниках, а также истёкшую зону (без лишнего бесплатного раунда).
+ */
+export async function declineOptionalSpell(actor, effectId) {
+  if (!actor?.isOwner) {
+    ui.notifications.warn("Завершить заклинание может только владелец или ведущий.");
+    return false;
+  }
+  const effect = actor.effects.get(effectId);
+  const opt = effect?.flags?.vedmak?.maintainOptional;
+  if (!effect || !opt) {
+    ui.notifications.info("Эффект уже завершился.");
+    return false;
+  }
+  await deleteEffectsClamped(actor, [effect.id], { vedmakToxicityChecked: true });
+  await removeOptionalSpellCascade(actor, opt, { excludeEffectId: effect.id });
+  ui.notifications.info(`${actor.name}: «${opt.name}» завершено (без продления).`);
+  return true;
+}
+
+/**
+ * Конец хода заклинателя: если maintainOptional-заклинание вошло в pendingExpire в начале хода
+ * и так и не было продлено до конца хода — немедленно завершаем его, связанные баффы и зоны.
+ */
+export async function expirePendingOptionalSpells(actor, combat = game.combat) {
+  if (!actor) return [];
+  const pendingOpts = actor.effects.filter(e => {
+    const f = e.flags?.vedmak ?? {};
+    return e.active && f.maintainOptional && f.timed?.pendingExpire && !(f.timed?.rounds > 0);
+  });
+  const lines = [];
+  for (const eff of pendingOpts) {
+    const opt = eff.flags.vedmak.maintainOptional;
+    if (actor.effects.has(eff.id)) {
+      await deleteEffectsClamped(actor, [eff.id], { vedmakToxicityChecked: true });
+    }
+    await removeOptionalSpellCascade(actor, opt, { excludeEffectId: eff.id, combat });
+    lines.push(`${opt.name}: не продлено — действие закончилось.`);
+  }
+  // Подстраховка: осиротевшие sibling-эффекты в pendingExpire без активного maintainOptional
+  const orphanPending = actor.effects.filter(e => {
+    const f = e.flags?.vedmak ?? {};
+    return f.timed?.pendingExpire && !(f.timed?.rounds > 0) && !f.maintainOptional
+      && !hasActiveMaintainOptional(e, actor, []);
+  }).map(e => e.id);
+  if (orphanPending.length) {
+    await deleteEffectsClamped(actor, orphanPending, { vedmakToxicityChecked: true });
+  }
+  return lines;
+}
 
 /** Собрать обновления для дочерних эффектов продлеваемого заклинания на одном акторе. */
 function buildSiblingExtendUpdates(target, casterUuid, itemId, spellName, { excludeId = null, combat = false } = {}) {
@@ -515,13 +646,7 @@ export async function extendOptionalSpell(actor, effectId) {
   }
   // Продлеваем связанные баффы/регенерацию этого же заклинания на заклинателе И на всех союзниках
   const casterUuid = opt.casterUuid || actor.uuid;
-  const seen = new Set();
-  const targets = [];
-  const addTarget = a => { if (a && !seen.has(a.uuid)) { seen.add(a.uuid); targets.push(a); } };
-  addTarget(actor);
-  for (const a of game.actors ?? []) addTarget(a);
-  for (const t of canvas?.tokens?.placeables ?? []) addTarget(t.actor);
-  for (const c of game.combat?.combatants ?? []) addTarget(c.actor);
+  const targets = optionalSpellTargets(actor);
   let extendedAllies = 0;
   for (const target of targets) {
     const siblingUpdates = buildSiblingExtendUpdates(target, casterUuid, opt.itemId, opt.name, {
@@ -542,16 +667,19 @@ export async function extendOptionalSpell(actor, effectId) {
     }
   }
   // И зону на сцене, если она привязана к этому заклинанию (для игрока без прав на регион — через ГМ)
-  for (const r of canvas?.scene?.regions ?? []) {
+  const zoneScene = game.combat?.started ? (game.combat.scene ?? canvas?.scene) : canvas?.scene;
+  for (const r of zoneScene?.regions ?? []) {
     const z = r.flags?.vedmak?.zone;
     if (z?.actorUuid !== casterUuid || z?.itemId !== opt.itemId) continue;
     if (!Number.isFinite(z?.until) && !Number.isFinite(z?.expiresAt)) continue;
+    let repeatLine = null;
     if (r.isOwner) {
-      if (Number.isFinite(z.until)) await r.setFlag("vedmak", "zone.until", z.until + 1);
-      else await r.setFlag("vedmak", "zone.expiresAt", Math.max(game.time.worldTime, z.expiresAt) + roundSec);
+      repeatLine = await extendRegionZone(r, actor, { roundSec });
     } else if (game.users.activeGM) {
-      await asGM("extendSpellZone", { sceneId: canvas.scene.id, regionId: r.id, actorUuid: casterUuid, itemId: opt.itemId });
+      const res = await asGM("extendSpellZone", { sceneId: zoneScene.id, regionId: r.id, actorUuid: casterUuid, itemId: opt.itemId });
+      repeatLine = res?.repeatLine ?? null;
     }
+    if (repeatLine) lines.push(repeatLine);
   }
   const suffix = nextRounds ? ` (осталось ${nextRounds} р.)` : " (+1 раунд)";
   const allyNote = extendedAllies ? `; союзников продлено: ${extendedAllies}` : "";

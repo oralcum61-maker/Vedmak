@@ -13,7 +13,7 @@ import { registerChatAction } from "../core/chat-actions.mjs";
 import { openCompendiumBrowser } from "./compendium-browser.mjs";
 import { EncounterBuilder, openEncounterBuilder } from "./encounter-builder.mjs";
 import { openPartyCamp } from "../combat/camp.mjs";
-import { detectCurrentPartyBiome, CONTINENT_BIOMES } from "../map/continent-bridge.mjs";
+import { detectCurrentPartyBiome, CONTINENT_BIOMES } from "../map/continent-geo.mjs";
 import { partOfDay, currentWeather, weatherInfo } from "../calendar/calendar.mjs";
 import { STATUS_EFFECTS } from "../combat/statuses.mjs";
 import { activeHexesOf } from "../magic/cast.mjs";
@@ -74,6 +74,7 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
   picked = null;
   /** Последний навык/характеристика, Сложность и ситуационная поправка группы. */
   check = { skill: "awareness", dc: "", mod: "", modLabel: "" };
+  #notesTimer = null;
 
   static open() {
     if (!game.user.isGM) return refuse("Экран ведущего — только для ведущего.");
@@ -239,13 +240,16 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       el.addEventListener(type, fn);
     };
     const notes = root.querySelector("textarea[name=gmNotes]");
-    let timer = null;
     on(notes, "input", () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => setWorldSetting("gmNotes", notes.value).catch(err => console.warn("vedmak | gmNotes", err)), 600);
+      clearTimeout(this.#notesTimer);
+      this.#notesTimer = setTimeout(() => {
+        this.#notesTimer = null;
+        setWorldSetting("gmNotes", notes.value).catch(err => console.warn("vedmak | gmNotes", err));
+      }, 600);
     });
     on(notes, "change", () => {
-      clearTimeout(timer);
+      clearTimeout(this.#notesTimer);
+      this.#notesTimer = null;
       setWorldSetting("gmNotes", notes.value).catch(err => console.warn("vedmak | gmNotes", err));
     });
     const skillSel = root.querySelector("select[name=skill]");
@@ -317,6 +321,16 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
         }
       });
     }
+  }
+
+  async close(options = {}) {
+    if (this.#notesTimer) {
+      clearTimeout(this.#notesTimer);
+      this.#notesTimer = null;
+      const notes = this.element?.querySelector("textarea[name=gmNotes]");
+      if (notes) setWorldSetting("gmNotes", notes.value).catch(err => console.warn("vedmak | gmNotes", err));
+    }
+    return super.close(options);
   }
 
   static async #onOpenActor(event, target) { (await fromUuid(target.closest("[data-uuid]").dataset.uuid))?.sheet.render(true); }
@@ -392,9 +406,9 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
           ${effDc !== null ? `<div class="card-value">${ringHtml()}<b>${effDc}</b><span class="cap">СЛ</span></div>` : ""}
         </header>
         <div class="card-body">
-          <p class="gs-prompt-who"><b>Кому:</b> ${whoLine}</p>
+          <p class="vd-prompt-who"><b>Кому:</b> ${whoLine}</p>
           <div class="vd-chat-acts">
-            <button type="button" class="vd-chat-btn gs-prompt-roll" data-vedmak="gmPromptCheck"
+            <button type="button" class="vd-chat-btn vd-prompt-roll" data-vedmak="gmPromptCheck"
               data-check-key="${esc(checkKey)}" data-dc="${effDc ?? ""}" data-mod="${rollMod}"
               data-mod-label="${esc(modLabel)}" data-label="${esc(label)}">
               <i class="fa-solid fa-dice-d10" aria-hidden="true"></i> Бросить ${esc(label)}${effDc !== null ? ` (СЛ ${effDc})` : ""}
@@ -606,7 +620,10 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       content: `<div class="gs-status-grid">${items}</div>`,
       buttons: [{ action: "close", label: "Готово", default: true }],
       render: (ev, app) => {
-        app.element?.querySelector(".gs-status-grid")?.addEventListener("click", async e => {
+        const grid = app.element?.querySelector(".gs-status-grid");
+        if (!grid || grid.dataset.vdStatusBound) return;
+        grid.dataset.vdStatusBound = "1";
+        grid.addEventListener("click", async e => {
           const btn = e.target.closest("[data-pick-status]");
           if (!btn) return;
           const sid = btn.dataset.pickStatus;
@@ -646,7 +663,9 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       content: renderBody(),
       buttons: [{ action: "close", label: "Закрыть", default: true }],
       render: (ev, app) => {
-        app.element?.addEventListener("click", async e => {
+        if (!app.element || app.element.dataset.vdHexBound) return;
+        app.element.dataset.vdHexBound = "1";
+        app.element.addEventListener("click", async e => {
           const btn = e.target.closest("[data-remove-hex]");
           if (!btn) return;
           const eff = actor.effects.get(btn.dataset.removeHex);
@@ -669,6 +688,7 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
  * Выдать ОУ и/или монеты группе героев (ведущий) и отправить сводную карточку в чат.
  */
 export async function grantPartyReward(heroes, { ip = 0, ipByActor = null, coins = 0, currency = null, split = true, reason = "", toChat = true } = {}) {
+  if (!game.user?.isGM) return refuse("Выдавать ОУ и награды может только ведущий.");
   const targets = (Array.isArray(heroes) ? heroes : []).filter(a => a?.type === "character");
   if (!targets.length) return null;
   const ipDefault = Math.max(0, Math.floor(Number(ip) || 0));
@@ -727,7 +747,7 @@ export async function grantPartyReward(heroes, { ip = 0, ipByActor = null, coins
         + `<div class="card-ident"><span class="card-name">Награда отряду</span>`
         + `<span class="card-sub">${esc(reason || parts.join(" · "))}</span></div>`
         + `<div class="card-value">${ringHtml()}<b>${badgeVal}</b><span class="cap">${badgeCap}</span></div></header>`
-        + `<div class="card-body"><ul class="gs-rw-chat">${listHtml}</ul></div></div>`,
+        + `<div class="card-body"><ul class="vd-rw-chat">${listHtml}</ul></div></div>`,
       flags: { [SYS]: { reward: { ip: uniformIp ?? ipDefault, totalIp, coins: totalCoins, currency: cur.key, split } } }
     });
   }
@@ -739,6 +759,7 @@ export async function grantPartyReward(heroes, { ip = 0, ipByActor = null, coins
  * времени суток и погоде, и (при `openBuilder = true`) сразу открыть его в Конструкторе столкновений.
  */
 export async function rollBiomeEncounter({ biomeKey = null, openBuilder = true } = {}) {
+  if (!game.user?.isGM) return refuse("Случайные встречи — только для ведущего.");
   const loc = biomeKey && CONTINENT_BIOMES[biomeKey]
     ? { biomeKey, biome: CONTINENT_BIOMES[biomeKey], realmName: CONTINENT_BIOMES[biomeKey].label, source: "manual" }
     : detectCurrentPartyBiome();
@@ -844,6 +865,7 @@ registerChatAction("gmPromptCheck", handleGmPromptCheck);
  * @returns {Promise<object[]>} строки карточки
  */
 export async function groupCheck(heroes, skill, dc = null, { mod = 0, modLabel = "" } = {}) {
+  if (!game.user?.isGM) return refuse("Тайная проверка — только для ведущего.");
   const isStat = String(skill).startsWith("stat:");
   const key = isStat ? String(skill).slice(5) : skill;
   const effDc = dc !== null && Number.isFinite(Number(dc)) ? Math.max(1, Number(dc) + (Number(mod) || 0)) : null;
@@ -905,6 +927,7 @@ function linesHtml(lines) {
 
 /** Бросить таблицу по uuid и показать итог ведущему. */
 export async function rollToGm(uuid) {
+  if (!game.user?.isGM) return refuse("Броски генераторов — только для ведущего.");
   const table = await fromUuid(uuid);
   if (!table) return refuse("Таблица не найдена.");
   const result = await drawDeep(table);

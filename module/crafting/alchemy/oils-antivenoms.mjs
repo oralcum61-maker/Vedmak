@@ -117,6 +117,8 @@ export async function coatWeapon(actor, item, coat, { skipDialog = false, weapon
     ...(coat.skillMod ? { skillMod: coat.skillMod } : {}),
     ...(coat.bleedVuln ? { bleedVuln: true } : {})
   };
+  // Сначала сбрасываем прежний флаг: setFlag делает deep-merge, иначе поля старого яда (roundsLeft, poisonDc, skillMod, bleedVuln) прилипнут к новому
+  if (weapon.flags?.vedmak?.coat) await weapon.unsetFlag("vedmak", "coat");
   await weapon.setFlag("vedmak", "coat", flag);
   await spendOne(item);
   const durLabel = rounds ? ` — ${roundsText(rounds)}` : minutes ? ` — ${minutes} мин` : " — до первого урона";
