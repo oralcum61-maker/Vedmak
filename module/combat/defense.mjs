@@ -16,6 +16,7 @@ import {
 } from "./common.mjs";
 import { prostheticStrike, equippedProstheses, wearProsthesis, wearLine, fireProstheses, isFireAttack } from "./prosthetics.mjs";
 import { glyphFlag } from "../crafting/glyphs.mjs";
+import { weaponRunewords, actorRuneword } from "../crafting/enhancements.mjs";
 import { schoolPerkOutcome } from "./school-perks.mjs";
 import { ctEnabled, ctOpt } from "../config/combat-techniques.mjs";
 import {
@@ -39,6 +40,32 @@ function shieldParryWaived(actor) {
 
 /** Сломан ли щит или оружие: надёжность кончилась — блок пишет «сломан, больше не защищает». */
 const isBroken = i => { const r = i.system.reliability; return r?.max > 0 && r.value <= 0; };
+
+/** Бонус к Парированию от свойства оружия «Парирующее» (+1 по умолчанию или значение эффекта). */
+function parryingBonus(entry) {
+  const wep = entry?.item;
+  if (!wep || entry.shield || entry.prosthetic) return 0;
+  const eff = wep.system?.effect?.("parrying") ?? (wep.system?.effects ?? []).find(e => e.key === "parrying");
+  if (!eff) return 0;
+  const n = Number(eff.value);
+  if (Number.isFinite(n) && n !== 0) return Math.abs(n);
+  const parsed = parseInt(String(eff.value ?? "").replace(/[−–]/g, "-").replace(/[^\d-]/g, ""), 10);
+  return Number.isFinite(parsed) && parsed !== 0 ? Math.abs(parsed) : 1;
+}
+
+/** Есть ли у оружия свойство «Ловящий лезвия». */
+function hasBladeCatcher(entry) {
+  const wep = entry?.item;
+  if (!wep || entry.shield || entry.prosthetic) return false;
+  return !!(wep.system?.effect?.("bladeCatcher") ?? (wep.system?.effects ?? []).find(e => e.key === "bladeCatcher"));
+}
+
+/** Готовое несломанное ближнее оружие с рунным словом «Отражение» (отбивание снарядов −6 или +2 к «Отбиванию стрел»). */
+function deflectRuneword(actor) {
+  const hit = actorRuneword(actor, "deflect");
+  if (!hit?.weapon || hit.weapon.system?.isRanged || !isReadyWeapon(actor, hit.weapon) || isBroken(hit.weapon)) return null;
+  return hit;
+}
 
 /** Чем можно блокировать или парировать. */
 function defenseItems(actor, attack, defense) {
@@ -100,7 +127,8 @@ function resolveDefense(actor, attack, defense) {
   if (defense === "parry" && attack.isRanged) return { error: "Снаряд не парируют: стрелу, болт или метательное отбивает только ведьмак «Отбиванием стрел»." };
   if (defense === "deflect") {
     if (!attack.isRanged || attack.spell) return { error: "«Отбивание стрел» — только против летящего снаряда." };
-    if (!(deflectLevel(actor) > 0)) return { error: `У ${actor.name} нет навыка «Отбивание стрел».` };
+    const rwDeflect = deflectRuneword(actor);
+    if (!(deflectLevel(actor) > 0) && !rwDeflect) return { error: `У ${actor.name} нет навыка «Отбивание стрел».` };
     if (!hasMeleeInHand(actor)) return { error: "Отбить снаряд можно только оружием в руке." };
     return { defense, items: [] };
   }
@@ -233,7 +261,22 @@ function defenseSkillKey(type, item, actor = null) {
 function defenseBase(actor, typeKey, item, attack = null) {
   const type = DEFENSE_TYPES[typeKey] ?? DEFENSE_TYPES.dodge;
   if (type.skill === "deflect") {
-    let base = actor.system.stats.dex.effective + deflectLevel(actor) + (actor.system.derived?.actionMod ?? 0);
+    const lvl = deflectLevel(actor);
+    const rwDeflect = deflectRuneword(actor);
+    let base;
+    if (lvl > 0) {
+      base = actor.system.stats.dex.effective + lvl + (actor.system.derived?.actionMod ?? 0);
+      if (rwDeflect) base += rwDeflect.fx.deflectBonus ?? 2;
+    } else if (rwDeflect) {
+      const skKey = rwDeflect.weapon.system.skill || "swordsmanship";
+      const skill = actor.system.skills[skKey];
+      const stat = actor.system.stats[SKILLS[skKey].stat];
+      const sum = stat.effective + skill.total + skill.penalty;
+      base = sum;
+      if (skill.base !== Math.max(0, sum)) base += skill.base - sum;
+    } else {
+      base = actor.system.stats.dex.effective + (actor.system.derived?.actionMod ?? 0);
+    }
     for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
     for (const m of armWoundParts(actor)) base += m.value;
     if (attack?.leyDefenseMod) base += Number(attack.leyDefenseMod) || 0;
@@ -250,6 +293,7 @@ function defenseBase(actor, typeKey, item, attack = null) {
   const sum = stat.effective + skill.total + skill.penalty;
   let base = sum;
   if (skill.base !== Math.max(0, sum)) base += skill.base - sum;
+  if (typeKey === "parry") base += parryingBonus(item);
   for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
   if (ARM_DEFENSES.includes(typeKey)) for (const m of armWoundParts(actor)) base += m.value;
   if (attack?.leyDefenseMod) base += Number(attack.leyDefenseMod) || 0;
@@ -289,7 +333,11 @@ export function bestDefense(actor, attack) {
       item = check.items[0] ?? null;
       if (!item) continue;
     }
-    const mod = key === "parry" && item?.shield && shieldParryWaived(actor) ? 0 : type.mod ?? 0;
+    const mod = key === "parry" && item?.shield && shieldParryWaived(actor)
+      ? 0
+      : (key === "deflect" && !(deflectLevel(actor) > 0) && deflectRuneword(actor))
+        ? (deflectRuneword(actor).fx.deflectPenalty ?? -6)
+        : (type.mod ?? 0);
     const value = defenseBase(actor, key, item, attack) + mod;
     if (value > best.value) best = { key, value };
   }
@@ -318,8 +366,12 @@ async function defenseDialog(actor, attack, cfg, items) {
   if (gear.length && !gear.some(g => g.selected)) gear[0].selected = true;
   const pickedItem = () => byId.get(gear.find(g => g.selected)?.id) ?? null;
 
-  // Итог окна — как у броска (defend): щитом у школы с «Парированием щитом» парирование без −3
+  // Итог окна — как у броска (defend): щитом у школы с «Парированием щитом» парирование без −3;
+  // рунное слово «Отражение» без навыка «Отбивание стрел» бьёт навыком оружия со штрафом −6
+  const rwDeflect = deflectRuneword(actor);
+  const hasDeflectSkill = deflectLevel(actor) > 0;
   const typeMod = (key, t) => {
+    if (key === "deflect" && !hasDeflectSkill && rwDeflect) return rwDeflect.fx.deflectPenalty ?? -6;
     if (key !== "parry") return t.mod ?? 0;
     const it = pickedItem();
     return it?.shield && shieldParryWaived(actor) ? 0 : t.mod ?? 0;
@@ -327,7 +379,9 @@ async function defenseDialog(actor, attack, cfg, items) {
   const types = allowed.map(([key, t]) => ({
     key, ...t, mod: typeMod(key, t), selected: key === cfg.defense,
     note: [typeMod(key, t) ? `${typeMod(key, t)}` : "",
-      t.skill === "deflect" ? "Лвк + навык" : SKILLS[defenseSkillKey(t, pickedItem(), actor)]?.label ?? ""].filter(Boolean).join(" · ")
+      t.skill === "deflect"
+        ? (hasDeflectSkill ? "Лвк + навык" : (SKILLS[rwDeflect?.weapon?.system?.skill]?.label ?? "Оружие"))
+        : SKILLS[defenseSkillKey(t, pickedItem(), actor)]?.label ?? ""].filter(Boolean).join(" · ")
   }));
   const base = defenseBase(actor, cfg.defense, pickedItem(), attack);
 
@@ -415,11 +469,24 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
   const type = DEFENSE_TYPES[cfg.defense] ?? DEFENSE_TYPES.dodge;
   const item = items.find(i => i.id === cfg.itemId) ?? null;
   const parts = [];
+  const rwDeflect = type.skill === "deflect" ? deflectRuneword(actor) : null;
+  const deflectLvl = type.skill === "deflect" ? deflectLevel(actor) : 0;
   if (type.skill === "deflect") {
-    // Навык профессии: Лвк + уровень «Отбивания стрел» (+ штрафы ран ко всем действиям и ран руки через ARM_DEFENSES)
-    const dex = actor.system.stats.dex;
-    parts.push({ label: dex.label, value: dex.effective, always: true }, { label: "Отбивание стрел", value: deflectLevel(actor), always: true });
-    if (actor.system.derived?.actionMod) parts.push({ label: "Ранения: ко всем действиям", value: actor.system.derived.actionMod });
+    if (deflectLvl > 0) {
+      // Навык профессии: Лвк + уровень «Отбивания стрел» (+ штрафы ран ко всем действиям и ран руки через ARM_DEFENSES)
+      const dex = actor.system.stats.dex;
+      parts.push({ label: dex.label, value: dex.effective, always: true }, { label: "Отбивание стрел", value: deflectLvl, always: true });
+      if (actor.system.derived?.actionMod) parts.push({ label: "Ранения: ко всем действиям", value: actor.system.derived.actionMod });
+      if (rwDeflect) parts.push({ label: rwDeflect.name, value: rwDeflect.fx.deflectBonus ?? 2 });
+    } else if (rwDeflect) {
+      const skKey = rwDeflect.weapon.system.skill || "swordsmanship";
+      const skill = actor.system.skills[skKey];
+      const stat = actor.system.stats[SKILLS[skKey].stat];
+      parts.push({ label: stat.label, value: stat.effective, always: true }, { label: skill.label, value: skill.total, always: true });
+      const sum = stat.effective + skill.total + skill.penalty;
+      if (skill.penalty) parts.push({ label: "Ранения и СД", value: skill.penalty });
+      if (skill.base !== Math.max(0, sum)) parts.push({ label: "Ранения (множитель)", value: skill.base - sum });
+    }
   } else {
     const skillKey = defenseSkillKey(type, item, actor);
     const skill = actor.system.skills[skillKey];
@@ -429,11 +496,16 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
     if (skill.penalty) parts.push({ label: "Ранения и СД", value: skill.penalty });
     if (skill.base !== Math.max(0, sum)) parts.push({ label: "Ранения (множитель)", value: skill.base - sum });
   }
-  // Школа Мантикоры и своя школа с «Парированием щитом»: щитом парирует без штрафа
+  // Школа Мантикоры и своя школа с «Парированием щитом»: щитом парирует без штрафа; «Отражение» без навыка — −6
   const school = actor.type === "character" ? witcherSchools()[actor.system.details?.school] : null;
-  if (type.mod && cfg.defense === "parry" && item?.shield && shieldParryWaived(actor)) {
+  if (type.skill === "deflect" && !(deflectLvl > 0) && rwDeflect) {
+    parts.push({ label: `${rwDeflect.name} (отбивание оружием)`, value: rwDeflect.fx.deflectPenalty ?? -6 });
+  } else if (type.mod && cfg.defense === "parry" && item?.shield && shieldParryWaived(actor)) {
     parts.push({ label: `${type.label} щитом: ${school.label} — без штрафа`, value: 0, always: true });
   } else if (type.mod) parts.push({ label: type.label, value: type.mod });
+  // Свойство оружия «Парирующее» (+1 или значение свойства)
+  const parryBonus = cfg.defense === "parry" ? parryingBonus(item) : 0;
+  if (parryBonus) parts.push({ label: `${item.item.name}: Парирующее`, value: parryBonus });
   if (cfg.outnumbered > 1) {
     const rawPen = cfg.outnumbered - 1;
     const pen = hasTechnique(actor, "witcherPirouette") ? Math.max(1, Math.floor(rawPen / 2)) : rawPen;
@@ -512,10 +584,13 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
     } else if (cfg.defense === "block" && item) {
       // Пишем в исходное значение: в system уже прибавлены модификации арбалета («Стремя» +5),
       // и запись посчитанного числа поднимала бы надёжность с каждым блоком
+      const rwWear = weaponRunewords(attack.weapon).reduce((n, r) => n + (r.fx.extraWear || 0), 0);
+      const wearLoss = 1 + rwWear;
       const src = item.item._source.system.reliability;
-      await item.item.update({ "system.reliability.value": Math.max(0, src.value - 1) });
+      await item.item.update({ "system.reliability.value": Math.max(0, src.value - wearLoss) });
       const rel = item.item.system.reliability;
       notes.push(rel.value > 0 ? `${item.item.name}: надёжность ${rel.value}/${rel.max}.` : `${item.item.name} сломан — больше не защищает.`);
+      if (rwWear) notes.push(`Рунное слово «Стригущий»: дополнительный износ надёжности (−${rwWear}).`);
     }
     if (cfg.defense === "brawlBlock") {
       damageOnBlock = !attack.noDamage && !attack.weapon?.unarmed;
@@ -526,7 +601,12 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
         notes.push("Блок в рукопашной: безоружный удар отражён без урона.");
       }
     }
-    if (cfg.defense === "parry") notes.push("Парирование: атака отменена, атакующий ошеломлён.");
+    if (cfg.defense === "parry") {
+      notes.push("Парирование: атака отменена, атакующий ошеломлён.");
+      if (hasBladeCatcher(item)) {
+        notes.push(`${item.item.name} (Ловящий лезвия): клинок противника пойман — +2 к последующему Разоружению.`);
+      }
+    }
     if (cfg.defense === "deflect") notes.push(`Снаряд отбит. Его можно направить в цель в пределах 10 м: она защищается против броска ${roll.total} или ошеломлена. Бомба взрывается там, куда отбита; если цель уклонилась — разброс.`);
     if (cfg.defense === "dispel") notes.push("Магия рассеяна: заклинание не действует на цель.");
     if (cfg.defense === "reposition") {
@@ -548,9 +628,14 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
       && actor.effects.some(e => e.active && e.flags?.vedmak?.shrike)) {
       notes.push("«Сорокопут»: атакующий ошеломлён от боли после блока!");
     }
-  } else if (cfg.defense === "reposition" && ctEnabled()) {
-    await recordReposition(actor, 0);
-    if (repositionReactionNotes.length) notes.push(...repositionReactionNotes);
+  } else {
+    if (cfg.defense === "parry" && hasBladeCatcher(item)) {
+      notes.push(`${item.item.name} (Ловящий лезвия): при успешном парировании даёт +2 к последующему Разоружению.`);
+    }
+    if (cfg.defense === "reposition" && ctEnabled()) {
+      await recordReposition(actor, 0);
+      if (repositionReactionNotes.length) notes.push(...repositionReactionNotes);
+    }
   }
 
   const fumbleKind = cfg.defense === "brawlBlock" || cfg.defense === "dodge" || cfg.defense === "reposition"

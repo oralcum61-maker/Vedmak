@@ -463,6 +463,19 @@ async function checkPacks() {
   for (const [key, n] of deep) err(S, `${key}: записи глубже трёх уровней папок (${n}) — Foundry их не покажет`);
   for (const [pack, list] of Object.entries(packs)) {
     for (const d of list) {
+      if (pack === "macros") {
+        const where = `${pack}: ${d.name ?? "(без имени)"}`;
+        if (typeof d.name !== "string" || !d.name.trim()) err(S, `${where}: пустое имя макроса`);
+        if (!["script", "chat"].includes(d.type)) err(S, `${where}: недопустимый тип макроса «${d.type}»`);
+        if (d.scope !== undefined && !["global", "actors"].includes(d.scope)) err(S, `${where}: недопустимый scope «${d.scope}»`);
+        if (typeof d.command !== "string" || !d.command.trim()) err(S, `${where}: пустая команда макроса`);
+        else if (d.type === "script") {
+          try { new (Object.getPrototypeOf(async function () {}).constructor)(d.command); }
+          catch (e) { err(S, `${where}: синтаксическая ошибка JS — ${e.message}`); }
+        }
+        docs++;
+        continue;
+      }
       for (const [doc, where] of [[d, `${pack}: ${d.name}`], ...(d.items ?? []).map(i => [i, `${pack}: ${d.name} → ${i.name}`])]) {
         if (!doc.type || !doc.system) continue;
         const models = ITEM_MODELS[doc.type] ? ITEM_MODELS : ACTOR_MODELS[doc.type] ? ACTOR_MODELS : null;
@@ -497,7 +510,7 @@ async function checkPacks() {
       }
     }
   }
-  const uuidRe = /Compendium\.vedmak\.(\w+)\.(?:Item|Actor|RollTable|JournalEntry)\.([A-Za-z0-9]{16})(?:\.(?:Item|JournalEntryPage|TableResult)\.([A-Za-z0-9]{16}))?/g;
+  const uuidRe = /Compendium\.vedmak\.(\w+)\.(?:Item|Actor|RollTable|JournalEntry|Macro)\.([A-Za-z0-9]{16})(?:\.(?:Item|JournalEntryPage|TableResult)\.([A-Za-z0-9]{16}))?/g;
   const imgRe = /systems\/vedmak\/[^\s"'<>)\]]+?\.(?:webp|png|jpe?g|svg|gif)/gi;
   const coreRe = /(?<![\w/.-])icons\/[\w\-/]+\.(?:webp|png|jpe?g|svg|gif)/gi;
   let links = 0;

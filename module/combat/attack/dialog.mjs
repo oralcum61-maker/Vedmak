@@ -5,7 +5,7 @@ import {
   ATTACK_SITUATIONS, RANGE_BANDS, WEIGHT_MODS, locationGlyph, locationsForActor
 } from "../../config/combat.mjs";
 import { bindDialog, commonFields, foldState, readCommon } from "../../dice/dialog-ui.mjs";
-import { renderTemplate, tidyDamage } from "../../util.mjs";
+import { renderTemplate, tidyDamage, esc } from "../../util.mjs";
 import { statusRollMods, isFrightenedOf } from "../statuses.mjs";
 import { weatherAttackParts } from "../../calendar/calendar.mjs";
 import { weaponMount } from "../prosthetics.mjs";
@@ -15,7 +15,11 @@ import {
   hasTwoDifferentWeapons, isSpearOrLance, isSwordWeapon
 } from "../combat-techniques.mjs";
 import { resolveActor, armWoundParts } from "../common.mjs";
-import { drainOption, schoolWaiveLabel, usesArm, monsterExtraAction } from "./common.mjs";
+import {
+  drainOption, schoolWaiveLabel, usesArm, monsterExtraAction,
+  weaponReachMeters, weaponReachLabel, targetMeleeReach, equippedOneHandedWeapons, offhandPenalty
+} from "./common.mjs";
+import { weaponRunewords, actorRuneword } from "../../crafting/enhancements.mjs";
 
 /** Основа броска для вида атаки — та же арифметика, что в rollAttack. */
 function attackBase(actor, src, typeKey) {
@@ -33,6 +37,7 @@ function attackBase(actor, src, typeKey) {
     if (skill.base !== Math.max(0, sum)) base += skill.base - sum;
   }
   if (src.accuracy && !typeCfg.skill) base += src.accuracy;
+  if (typeKey === "disarm" && !src.isRanged && (src.weapon?.effects ?? []).some(e => e.key === "bladeCatcher")) base += 2;
   if (actor.system.fx?.accuracy && !typeCfg.skill) base += actor.system.fx.accuracy;
   if (src.kind === "weapon") base += weaponMount(actor, src.item)?.mod ?? 0;
   for (const m of statusRollMods(actor, "attack")) base += Number(m.value) || 0;
@@ -143,20 +148,31 @@ export async function attackDialog(actor, src, targets, cfg, suggested) {
       ctOpts.push({ name: "ctOffHand", label: "Неведущая рука", note: "−2", mod: -2, checked: cfg.ctOffHand });
     }
   }
+  // Базовый парный бой корника: при ≥2 экипированных одноручных оружиях (если хоумрул не заменил парный бой)
+  if (src.kind === "weapon" && (src.weapon.hands ?? 1) === 1 && equippedOneHandedWeapons(actor).length >= 2
+    && !ctOpt("dualWieldOverhaul") && !ctOpt("dominantHand")) {
+    const oh = offhandPenalty(actor);
+    const ohNote = oh.value ? `−${Math.abs(oh.value)}` : (oh.reason ? `0 (${oh.reason})` : "0");
+    ctOpts.push({ name: "offhand", label: "Неосновная рука", note: ohNote, mod: oh.value, checked: !!cfg.offhand });
+  }
   const catExtraDiscount = catSetActive(actor);
+  const adrenPerDie = weaponRunewords(src.weapon).find(r => r.fx.adrenalineStaCost)?.fx.adrenalineStaCost
+    ?? actorRuneword(actor, "adrenalineStaCost")?.fx.adrenalineStaCost
+    ?? 10;
 
   const skillLabel = (src.ability && !src.types[current.key]?.skill)
     ? src.ability.label
     : SKILLS[src.types[current.key]?.skill ?? src.skill].label;
   const targetNames = targets.map(t => t.name).join(", ");
-  const content = await renderTemplate("systems/vedmak/templates/dialog/attack.hbs", {
+  let content = await renderTemplate("systems/vedmak/templates/dialog/attack.hbs", {
     src, targets, cfg, types, locations, ctOpts,
     extraActionMod: catExtraDiscount ? -2 : -3,
     extraActionCost: catExtraDiscount ? 2 : 3,
     head: {
       title: targetNames || src.label, img: src.img, base: current.base,
       subtitle: [targetNames ? src.label : "", `${skillLabel} ${current.base}`,
-        current.damage ? `урон ${tidyDamage(current.damage)}` : "без урона"].filter(Boolean).join(" · "),
+        current.damage ? `урон ${tidyDamage(current.damage)}` : "без урона",
+        src.concealNote || ""].filter(Boolean).join(" · "),
       note: targets.length ? "" : "Цель не выбрана — защиту бросят из карточки выделенным токеном.",
       noteWarn: !targets.length
     },
@@ -178,6 +194,44 @@ export async function attackDialog(actor, src, targets, cfg, suggested) {
     ...commonFields({ luckMax: actor.system.luck?.value ?? 0, mod: cfg.mod, damage: current.damage, damageMod: cfg.damageMod })
   });
 
+  // Свойства оружия ближнего боя и особые пометки: досягаемость (2/3/4 м), ловящий лезвия, опутывающее, незаметное
+  const wEffs = src.weapon?.effects ?? [];
+  const reach = src.isRanged ? 0 : (src.weapon?.reach ?? weaponReachMeters(src.weapon));
+  const reachLabel = src.weapon?.reachLabel || weaponReachLabel(src.weapon);
+  const dist = suggested?.distance ?? null;
+  const foeReach = !src.isRanged && target ? targetMeleeReach(target) : 0;
+  const propChips = [];
+  const propHints = [];
+  if (!src.isRanged && reach > 1) {
+    propChips.push(`<span class="chip" data-reach-chip data-tooltip="${esc(reachLabel)}"><span>Досягаемость <b>${reach} м</b></span></span>`);
+  }
+  if (!src.isRanged && wEffs.some(e => e.key === "bladeCatcher")) {
+    propChips.push(`<span class="chip" data-tooltip="Бонус +2 к Разоружению"><span>Ловящий лезвия <b>+2 Разоруж.</b></span></span>`);
+  }
+  if (wEffs.some(e => e.key === "entangling")) {
+    propChips.push(`<span class="chip" data-tooltip="При попадании цель обездвижена до освобождения (Атлетика/Ловкость)"><span>Опутывающее <b>Обездвиж.</b></span></span>`);
+  }
+  if (src.concealNote) {
+    propChips.push(`<span class="chip" data-tooltip="Оружие легко спрятать"><span>${esc(src.concealNote)}</span></span>`);
+  }
+  if (!src.isRanged && dist !== null) {
+    const gridLimit = canvas.grid?.distance ?? 2;
+    const effLimit = reach > 1 ? reach : Math.max(reach, gridLimit);
+    const fmtDist = Math.round(dist * 10) / 10;
+    if (dist > effLimit) {
+      propHints.push(`<p class="hint warn">До цели ${fmtDist} м — превышает досягаемость оружия (${reach} м).</p>`);
+    } else if (reach > 1 && foeReach > 0 && reach > foeReach) {
+      propHints.push(`<p class="hint">Преимущество досягаемости (${reach} м против ${foeReach} м у цели · дистанция ${fmtDist} м).</p>`);
+    }
+  } else if (!src.isRanged && reach > 1 && foeReach > 0 && reach > foeReach) {
+    propHints.push(`<p class="hint">Преимущество досягаемости (${reach} м против ${foeReach} м у цели).</p>`);
+  }
+  if (propChips.length || propHints.length) {
+    const propsHtml = `<div class="dlg-group vd-weapon-props"><span class="dlg-label">СВОЙСТВА ОРУЖИЯ</span>`
+      + `${propChips.length ? `<div class="opt-row">${propChips.join("")}</div>` : ""}${propHints.join("")}</div>`;
+    content = content.replace('<details class="dlg-group fold" data-fold="attackSituations"', `${propsHtml}<details class="dlg-group fold" data-fold="attackSituations"`);
+  }
+
   const result = await foundry.applications.api.DialogV2.wait({
     window: { title: `Атака: ${src.label}` },
     classes: ["vedmak", "vedmak-dialog", "check-dialog", "attack-dialog"],
@@ -195,8 +249,8 @@ export async function attackDialog(actor, src, targets, cfg, suggested) {
         const adrenNote = dialog.element.querySelector("[data-attack-adren-note]");
         if (adrenNote) {
           const staNow = actor.system.sta?.value ?? 0;
-          const staCost = adren * 10;
-          adrenNote.textContent = adren ? `+${adren}d6, −${staCost} Вын${staCost > staNow ? " (не хватает!)" : ""}` : `есть ${actor.system.adrenaline?.value ?? 0}, −10 Вын/кость`;
+          const staCost = adren * adrenPerDie;
+          adrenNote.textContent = adren ? `+${adren}d6, −${staCost} Вын${staCost > staNow ? " (не хватает!)" : ""}` : `есть ${actor.system.adrenaline?.value ?? 0}, −${adrenPerDie} Вын/кость`;
           adrenNote.classList.toggle("warn", staCost > staNow);
         }
         return parts.join("");
@@ -227,7 +281,8 @@ export async function attackDialog(actor, src, targets, cfg, suggested) {
           ctCouchedLance: !!f.ctCouchedLance?.checked,
           ctPhysiqueGrapple: !!f.ctPhysiqueGrapple?.checked,
           ctOneQuarter: !!f.ctOneQuarter?.checked,
-          ctOffHand: !!f.ctOffHand?.checked
+          ctOffHand: !!f.ctOffHand?.checked,
+          offhand: !!f.offhand?.checked
         };
       }
     }, { action: "cancel", label: "Отмена" }],

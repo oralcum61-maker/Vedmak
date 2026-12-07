@@ -77,6 +77,13 @@ const PACKS = [
     documentName: "JournalEntry",
     folders: doc => (doc.folder ?? []).map(name => ({ name })),
     sort: () => 0
+  },
+  {
+    name: "macros",
+    source: "packs-src/macros.json",
+    documentName: "Macro",
+    folders: doc => (doc.folder ?? []).map(name => ({ name })),
+    sort: () => 0
   }
 ];
 
@@ -85,7 +92,8 @@ const LAYOUT = {
   Item:         { key: "items" },
   Actor:        { key: "actors", embedded: { field: "items", key: "actors.items" } },
   RollTable:    { key: "tables", embedded: { field: "results", key: "tables.results" } },
-  JournalEntry: { key: "journal", embedded: { field: "pages", key: "journal.pages" } }
+  JournalEntry: { key: "journal", embedded: { field: "pages", key: "journal.pages" } },
+  Macro:        { key: "macros" }
 };
 
 // Цвет папки по названию: верхние — по роду снаряжения, вложенные — по происхождению.
@@ -149,6 +157,8 @@ const FOLDER_COLORS = {
   "Сёдла": "#6a5d49", "Шоры": "#6a5d49", "Перемётные сумы": "#6a5d49", "Конские доспехи": "#6a5d49",
   "Ремесленные материалы": "#675e39", "Шкуры и части животных": "#675e39",
   "Пропитки и составы": "#675e39", "Слитки и минералы": "#675e39", "Прочее": "#575757",
+  // заготовки персонажей
+  "Стартовые персонажи (1 ур.)": "#8a6a3a",
   // рода чертежей и формул
   "Компоненты": "#675e39", "Оружие": "#6a7078", "Броня": "#534a3b",
   "Оружие Старшего Народа": "#3b5d4a", "Броня Старшего Народа": "#3b5d4a",

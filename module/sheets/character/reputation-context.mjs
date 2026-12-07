@@ -3,9 +3,6 @@
 
 import { SYSTEM_ID } from "../../util.mjs";
 import { ccEnabled } from "../../config/campaign-chronicles.mjs";
-import {
-  DIPLOMAT_STANDING_LEVELS, clampStanding100, standing3To100, diplomatStandingInfo
-} from "../../config/factions-catalog.mjs";
 
 const WANTED_REGIONS = [
   { key: "novigrad",      label: "Новиград" },
@@ -42,21 +39,24 @@ const STANDING_3 = {
   "3":  { label: "Союзники",        tone: "gold" }
 };
 
-const FALLBACK_FACTIONS = [
-  { id: "temeria",     name: "Королевство Темерия",        visible: true },
-  { id: "redania",     name: "Королевство Редания",        visible: true },
-  { id: "nilfgaard",   name: "Империя Нильфгаард",         visible: true },
-  { id: "novigrad",    name: "Вольный город Новиград",     visible: true },
-  { id: "skellige",    name: "Кланы Скеллиге",             visible: true },
-  { id: "toussaint",   name: "Княжество Туссент",          visible: true },
-  { id: "mahakam",     name: "Старостат Махакам",          visible: true },
-  { id: "scoiatael",   name: "Скоя'таэли и Старший Народ", visible: true },
-  { id: "lodge",       name: "Чародеи и Капитул",          visible: true },
-  { id: "eternalFire", name: "Церковь Вечного Огня",       visible: true }
+const DIPLOMAT_STANDING_TIERS = [
+  { key: "nemesis",  min: -100, max: -51, label: "Заклятый враг", tone: "bad" },
+  { key: "hostile",  min: -50,  max: -11, label: "Неприязнь",     tone: "warn" },
+  { key: "neutral",  min: -10,  max: 10,  label: "Нейтралитет",   tone: "neu" },
+  { key: "ally",     min: 11,   max: 50,  label: "Союзник",       tone: "good" },
+  { key: "champion", min: 51,   max: 100, label: "Поборник",      tone: "gold" }
 ];
+
+const STANDING_3_TO_100 = { "-3": -75, "-2": -35, "-1": -15, "0": 0, "1": 15, "2": 35, "3": 75 };
 
 const clampHeat = v => Math.max(0, Math.min(5, Math.round((Number(v) || 0) * 2) / 2));
 const clampStanding3 = v => Math.max(-3, Math.min(3, Math.round(Number(v) || 0)));
+const clampStanding100 = n => Math.max(-100, Math.min(100, Math.round(Number(n) || 0)));
+const standing3To100 = s3 => STANDING_3_TO_100[String(clampStanding3(s3))] ?? 0;
+const diplomatStandingInfo = n100 => {
+  const n = clampStanding100(n100);
+  return DIPLOMAT_STANDING_TIERS.find(lv => n >= lv.min && n <= lv.max) ?? DIPLOMAT_STANDING_TIERS[2];
+};
 
 function detectRegionSync() {
   try {
@@ -77,11 +77,14 @@ function detectRegionSync() {
 }
 
 function readWorldFactionsSync() {
+  if (typeof game.vedmak?.contracts?.factions === "function") {
+    return game.vedmak.contracts.factions();
+  }
   try {
     const saved = game.settings.get(SYSTEM_ID, "factions");
     if (saved?.seeded || (Array.isArray(saved?.list) && saved.list.length)) return saved.list ?? [];
   } catch { /* fallback */ }
-  return FALLBACK_FACTIONS;
+  return [];
 }
 
 function actorStandingSync(actor, factionId, dipOn) {
@@ -188,7 +191,7 @@ export function prepareReputationPanelContext(sheet) {
       fillWidth,
       factions,
       pips,
-      dipTiers: dipOn ? DIPLOMAT_STANDING_LEVELS.map(lv => ({ label: lv.label, tone: lv.tone, active: info.key === lv.key })) : []
+      dipTiers: dipOn ? DIPLOMAT_STANDING_TIERS.map(lv => ({ label: lv.label, tone: lv.tone, active: info.key === lv.key })) : []
     };
   }
 

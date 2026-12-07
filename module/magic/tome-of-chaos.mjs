@@ -13,13 +13,15 @@ import {
 import { ELEMENTAL_FUMBLE, levelLabel } from "../config/magic.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { performCheck } from "../dice/check.mjs";
-import { statusRollMods } from "../combat/statuses.mjs";
+import { statusRollMods, fearEffect } from "../combat/statuses.mjs";
 import { applyStatus } from "../combat/damage/apply.mjs";
 import { combatantFor, actorToken } from "../combat/common.mjs";
 import { resolveActor } from "../core/sockets.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
+import { buildSkillParts } from "../core/skill-parts.mjs";
 import { postCard, normName, esc, renderTemplate } from "../util.mjs";
 import { deductActorHp } from "./timed.mjs";
+import { vigorUsed, addVigorUsed, spendRitualIngredients } from "./cast/common.mjs";
 
 export {
   activeLeyLine, leyDrainPenalty, leyLineVigorDelta, earthLeyDcBump,
@@ -33,6 +35,18 @@ const LEY_IMG = "icons/magic/symbols/runes-star-pentagon-blue.webp";
 const GATE_IMG = "icons/magic/death/skull-energy-light-purple.webp";
 const GOETIA_IMG = "icons/magic/symbols/pentagram-red-black.webp";
 const LUCIFUGE_IMG = "icons/magic/fire/flame-burning-hand-orange.webp";
+const GIFT_BUFF_IMG = "icons/magic/defensive/shield-barrier-glowing-blue.webp";
+const GIFT_SHARP_IMG = "icons/skills/melee/blade-tip-chipped-glow-red.webp";
+
+/** Базовая цена Выносливости ритуалов Гоэтии (если в конфиге/вызове не задана явно). */
+const GOETIA_DEFAULT_STA = { uncontrolled: 3, controlled: 5, naming: 5, binding: 5 };
+
+/** Кандидаты поиска призванного демона Гоэтии в мире и компендиуме `vedmak.bestiary`. */
+const GOETIA_BESTIARY_CANDIDATES = {
+  horned:   { normal: ["Рогатый", "Демон"], greater: ["Великий Рогатый", "Рогатый (великий)", "Высший демон", "Рогатый"] },
+  casglydd: { normal: ["Касглидд", "Демон"], greater: ["Касглидд (великий)", "Великий Касглидд", "Касглидд"] },
+  mariLwyd: { normal: ["Мари Львид", "Демон"], greater: ["Мари Львид (великий)", "Великая Мари Львид", "Мари Львид"] }
+};
 
 /* -------------------------------------------------------------------------- */
 /*  1. Лей-линии (стр. 8–9)                                                   */
@@ -237,12 +251,141 @@ export async function setMagicalGift(actor, key) {
   return MAGICAL_GIFTS[key];
 }
 
+/** Создать/заменить временный ActiveEffect от Магического дара на акторе. */
+async function replaceGiftEffect(actor, key, data) {
+  const prev = actor.effects.filter(e => e.flags?.[SYS]?.magicalGiftEffect?.key === key).map(e => e.id);
+  if (prev.length) await actor.deleteEmbeddedDocuments("ActiveEffect", prev);
+  const [eff] = await actor.createEmbeddedDocuments("ActiveEffect", [data]);
+  return eff ?? null;
+}
+
+/** Применить активную игровую механику Магического дара (бафф, статус, бросок урона или кнопку спасброска). */
+async function applyMagicalGiftMechanics(actor, gift) {
+  const lines = [];
+  const rolls = [];
+  const buttons = [];
+  let createdEffect = null;
+  let damageRoll = null;
+  const key = gift.key;
+  const nm = normName(gift.name);
+  const srcRef = actor.token?.uuid ?? actor.uuid;
+
+  // 1) Укрепление / Магический щит / Каменная кожа → временный ActiveEffect (+ПБ / +щит)
+  if (key === "fortify" || /укреплен|магическ\S*\s+щит|каменн\S*\s+кож/.test(nm)) {
+    const isShield = /щит/.test(nm);
+    const spBonus = /каменн\S*\s+кож/.test(nm) ? 2 : 1;
+    createdEffect = await replaceGiftEffect(actor, key, {
+      name: `Дар: ${gift.name} (+${spBonus} ПБ)`,
+      img: GIFT_BUFF_IMG,
+      transfer: false,
+      description: gift.effect,
+      duration: { value: 60, units: "minutes", expiry: null },
+      system: { changes: [{ key: "system.fx.sp", type: "add", value: spBonus, phase: "initial" }] },
+      flags: { [SYS]: { magicalGiftEffect: { key, spBonus } } }
+    });
+    if (isShield && "shield" in (actor.system ?? {})) {
+      const nextShield = Math.max(Number(actor.system.shield?.value ?? 0), 10);
+      await actor.update({ "system.shield.value": nextShield, "system.shield.max": Math.max(Number(actor.system.shield?.max ?? 0), nextShield) });
+      lines.push(`Временный эффект: +${spBonus} ПБ и магический щит ${nextShield} (60 мин).`);
+    } else {
+      lines.push(`Наложен временный эффект «${esc(gift.name)}»: +${spBonus} к ПБ брони/снаряжения (60 мин).`);
+    }
+  }
+
+  // 2) Заточка оружия → временный бафф (+1 точность и +25% кровотечения для режущего/колющего)
+  if (key === "sharpenWeapon" || /заточк\S*\s+оружи/.test(nm)) {
+    createdEffect = await replaceGiftEffect(actor, "sharpenWeapon", {
+      name: "Дар: Заточка оружия (+1 точн., Кровотечение 25%)",
+      img: GIFT_SHARP_IMG,
+      transfer: false,
+      description: gift.effect,
+      duration: { value: 60, units: "minutes", expiry: null },
+      system: { changes: [{ key: "system.fx.accuracy", type: "add", value: 1, phase: "initial" }] },
+      flags: { [SYS]: { magicalGiftEffect: { key: "sharpenWeapon", bleedingChance: 25 } } }
+    });
+    lines.push("Наложен временный бафф: +1 к точности атак и +25% к шансу Кровотечения для режущего/колющего оружия (60 мин).");
+  }
+
+  // 3) Аура страха / Магическое запугивание → кнопки проверки Сопротивления магии / Храбрости для целей
+  if (key === "fearAura" || /аур\S*\s+страх|магическ\S*\s+запугив/.test(nm)) {
+    lines.push("Цели в пределах 4 м проходят проверку Сопротивления магии (или Храбрости) СЛ 12, иначе пугаются («Страх»).");
+    buttons.push(
+      `<button type="button" class="vd-tc-chat-btn" data-vedmak="chaosGiftSave" data-skill="resistMagic" data-dc="12" data-status="frightened" data-source="${esc(srcRef)}" data-label="${esc(gift.name)}"><i class="fa-solid fa-shield-halved"></i> Сопротивление магии (СЛ 12)</button>`,
+      `<button type="button" class="vd-tc-chat-btn" data-vedmak="chaosGiftSave" data-skill="courage" data-dc="12" data-status="frightened" data-source="${esc(srcRef)}" data-label="${esc(gift.name)}"><i class="fa-solid fa-heart"></i> Храбрость (СЛ 12)</button>`
+    );
+  }
+
+  // 4) Геокинезис → спасбросок Атлетики СЛ 14 для целей в радиусе 8 м (иначе Сбит с ног + Ошеломление)
+  if (key === "geokinesis") {
+    lines.push("Толчок 8 м: цели в области проходят Атлетику СЛ 14, иначе сбиты с ног и ошеломлены.");
+    buttons.push(
+      `<button type="button" class="vd-tc-chat-btn" data-vedmak="chaosGiftSave" data-skill="athletics" data-dc="14" data-status="prone,staggered" data-source="${esc(srcRef)}" data-label="Геокинезис"><i class="fa-solid fa-mountain"></i> Атлетика СЛ 14 (устоять)</button>`
+    );
+  }
+
+  // 5) Аэрокинез (телекинез) → бросок 1d6 урона толчка/предмета + кнопка Ошеломления
+  if (key === "aerokinesis" || /телекинез/.test(nm)) {
+    damageRoll = await new Roll("1d6").evaluate();
+    rolls.push(damageRoll);
+    lines.push(`Телекинетический импульс (до 5 кг, 8 м): бросок урона <b>1d6 = ${damageRoll.total}</b>.`);
+    buttons.push(
+      `<button type="button" class="vd-tc-chat-btn" data-vedmak="chaosGiftApplyStatus" data-status="staggered" data-source="${esc(srcRef)}" data-label="${esc(gift.name)}"><i class="fa-solid fa-wind"></i> Ошеломить цель</button>`
+    );
+  }
+
+  // 6) Пирокинез / Криокинез → бросок 1d6 стихийного урона + применение Горения/Замораживания на не-свои цели (или кнопкой)
+  if (key === "pyrokinesis" || key === "cryokinesis") {
+    const isFire = key === "pyrokinesis";
+    const statusId = isFire ? "burning" : "frozen";
+    const statusLabel = isFire ? "Горение" : "Замораживание";
+    const dmgTitle = isFire ? "Огонь (1d6)" : "Холод (1d6)";
+    damageRoll = await new Roll("1d6").evaluate();
+    rolls.push(damageRoll);
+    const targeted = [...(game.user?.targets ?? [])]
+      .map(t => t.actor)
+      .filter(a => a && a !== actor && (a.isOwner || game.user?.isGM));
+    const appliedNames = [];
+    for (const t of targeted) {
+      await applyStatus(t, statusId);
+      appliedNames.push(t.name);
+    }
+    lines.push(
+      `${dmgTitle}: <b>${damageRoll.total}</b> урона.`
+      + (appliedNames.length ? ` Статус «${statusLabel}» наложен: ${appliedNames.map(esc).join(", ")}.` : ` Можно наложить «${statusLabel}» цели в пределах 8 м.`)
+    );
+    buttons.push(
+      `<button type="button" class="vd-tc-chat-btn" data-vedmak="chaosGiftApplyStatus" data-status="${statusId}" data-source="${esc(srcRef)}" data-label="${esc(gift.name)}"><i class="fa-solid ${isFire ? "fa-fire" : "fa-snowflake"}"></i> Наложить «${statusLabel}» цели</button>`
+    );
+  }
+
+  // 7) Сильные ноги (1 раунд, прыжок ×2) и Пигмент (ослепляющая вспышка)
+  if (key === "strongLegs") {
+    createdEffect = await replaceGiftEffect(actor, "strongLegs", {
+      name: "Дар: Сильные Ноги (Прыжок ×2)",
+      img: "icons/skills/movement/feet-winged-boots-glowing-yellow.webp",
+      transfer: false,
+      description: gift.effect,
+      duration: { value: 1, units: "rounds", expiry: null },
+      flags: { [SYS]: { magicalGiftEffect: { key: "strongLegs" } } }
+    });
+    lines.push("Наложен временный эффект на 1 раунд: дальность Прыжка удвоена.");
+  }
+  if (key === "pigment") {
+    buttons.push(
+      `<button type="button" class="vd-tc-chat-btn" data-vedmak="chaosGiftApplyStatus" data-status="blind" data-rounds="1" data-source="${esc(srcRef)}" data-label="Пигмент"><i class="fa-solid fa-sun"></i> Вспышка: Слепота (1 р.)</button>`
+    );
+  }
+
+  const buttonsHtml = buttons.length ? `<div class="vd-tc-chat-acts">${buttons.join("")}</div>` : "";
+  return { lines, buttonsHtml, rolls, createdEffect, damageRoll };
+}
+
 /**
  * Применить активный Магический дар (стр. 74–75):
  * - Мелкий: 1 Вын, действие, без броска Сотворения.
  * - Крупный: 2 Вын, полный раунд, проверка Сотворения заклинаний СЛ 9.
  */
-export async function useMagicalGift(actor, { mod = 0 } = {}) {
+export async function useMagicalGift(actor, { mod = 0, forcedSuccess = null } = {}) {
   if (!actor) return null;
   const gift = activeMagicalGift(actor);
   if (!gift) {
@@ -274,34 +417,44 @@ export async function useMagicalGift(actor, { mod = 0 } = {}) {
   let check = null;
   let success = true;
   if (gift.dc !== null) {
-    const parts = spellCastParts(actor);
-    if (mod) parts.push({ label: "Модификатор", value: mod });
-    check = await performCheck({
-      actor, title: `Дар: ${gift.name}`,
-      subtitle: `Крупный магический дар · ${gift.sta} Вын · СЛ ${gift.dc}`,
-      parts, dc: gift.dc, toChat: true
-    });
-    success = !!check.success;
-    if (check.fumble && check.fumbleValue) {
-      await deductActorHp(actor, check.fumbleValue, { updateOptions: { vedmakIncomingDamage: true } });
+    if (forcedSuccess !== null) {
+      success = !!forcedSuccess;
+      check = { total: success ? gift.dc + 2 : gift.dc - 2, success, fumble: false };
+    } else {
+      const parts = spellCastParts(actor);
+      if (mod) parts.push({ label: "Модификатор", value: mod });
+      check = await performCheck({
+        actor, title: `Дар: ${gift.name}`,
+        subtitle: `Крупный магический дар · ${gift.sta} Вын · СЛ ${gift.dc}`,
+        parts, dc: gift.dc, toChat: true
+      });
+      success = !!check.success;
+      if (check.fumble && check.fumbleValue) {
+        await deductActorHp(actor, check.fumbleValue, { updateOptions: { vedmakIncomingDamage: true } });
+      }
     }
   }
 
+  const mech = success ? await applyMagicalGiftMechanics(actor, gift) : { lines: [], buttonsHtml: "", rolls: [], createdEffect: null, damageRoll: null };
   const tierLabel = gift.tier === "minor" ? "Мелкий дар (без броска)" : `Крупный дар (СЛ ${gift.dc})`;
   const outcome = gift.dc === null
     ? `<p><b>Сработал</b> (${gift.action}, −${gift.sta} Вын).</p>`
     : success
       ? `<p><b>Успех</b> (итог ${check.total} против СЛ ${gift.dc}, −${gift.sta} Вын).</p>`
       : `<p><b>Провал</b> (итог ${check.total} против СЛ ${gift.dc}, −${gift.sta} Вын)${check.fumble ? ` — критический провал: −${check.fumbleValue} ПЗ.` : "."}</p>`;
+  const mechHtml = mech.lines.map(l => `<p>${l}</p>`).join("");
 
   await postCard(actor, `Магический дар: ${gift.name}`,
     `<p class="dim">${esc(tierLabel)}</p>${outcome}`
-    + `<p>${esc(gift.effect)}</p>`
+    + `${mechHtml}<p>${esc(gift.effect)}</p>${mech.buttonsHtml}`
     + `<p class="dim"><b>Побочный эффект дара:</b> ${esc(gift.sideEffect)}</p>`,
-    { icon: "fa-solid fa-sparkles" });
+    { icon: "fa-solid fa-sparkles", rolls: mech.rolls });
 
-  return { gift, success, check, staAfter };
+  return { gift, success, check, staAfter, effect: mech.createdEffect, damageRoll: mech.damageRoll };
 }
+
+/** Псевдоним для активации Магического дара. */
+export const activateMagicalGift = useMagicalGift;
 
 /** Диалог выбора и применения Магического дара (все 14 даров). */
 export async function openMagicalGiftDialog(actor) {
@@ -532,9 +685,74 @@ export async function releaseDemonPact(actor, effectId) {
   return true;
 }
 
-/** Выполнить один из 4 Ритуалов Гоэтии (стр. 142–144). */
+/** Призвать токен демона Гоэтии из мира или Бестиария (`vedmak.bestiary`) на активную сцену. */
+export async function spawnGoetiaDemon(caster, {
+  demonKey = "horned", greater = false, trueName = "",
+  disposition = CONST.TOKEN_DISPOSITIONS.HOSTILE, skipSpawn = false
+} = {}) {
+  const cfg = GOETIA_DEMONS[demonKey] ?? GOETIA_DEMONS.horned;
+  const cand = GOETIA_BESTIARY_CANDIDATES[cfg.key] ?? GOETIA_BESTIARY_CANDIDATES.horned;
+  const names = (greater ? cand.greater : cand.normal).map(normName);
+
+  const findIn = list => {
+    for (const target of names) {
+      const exact = list.find(e => normName(e.name) === target);
+      if (exact) return exact;
+    }
+    for (const target of names) {
+      const partial = list.find(e => normName(e.name).includes(target));
+      if (partial) return partial;
+    }
+    return null;
+  };
+
+  if (skipSpawn) return { spawned: false, needsGMButton: false, token: null, actorDoc: null };
+  const worldMonsters = game.actors?.filter(a => a.type === "monster") ?? [];
+  let actorDoc = findIn(worldMonsters);
+  const canCreate = !!canvas?.scene
+    && (game.user?.isGM || (game.user?.can?.("TOKEN_CREATE") && (!!actorDoc || game.user?.can?.("ACTOR_CREATE"))));
+  if (!canCreate) {
+    return {
+      spawned: false, needsGMButton: true, token: null, actorDoc: null,
+      reason: canvas?.scene ? "Недостаточно прав для создания токена — призвать может ведущий." : "Нет активной сцены."
+    };
+  }
+
+  if (!actorDoc) {
+    const pack = game.packs?.get("vedmak.bestiary");
+    if (pack) {
+      const idx = await pack.getIndex();
+      const entry = findIn(idx);
+      if (entry) {
+        const src = await pack.getDocument(entry._id);
+        actorDoc = await Actor.create(src.toObject());
+      }
+    }
+  }
+  if (!actorDoc) {
+    return { spawned: false, needsGMButton: false, token: null, actorDoc: null, reason: `Демон «${greater ? cfg.greaterName : cfg.name}» не найден в Бестиарии.` };
+  }
+
+  const tok = caster ? actorToken(caster) : null;
+  const cx = tok ? tok.x : (canvas.scene.dimensions.sceneX + canvas.scene.dimensions.sceneWidth / 2);
+  const cy = tok ? tok.y : (canvas.scene.dimensions.sceneY + canvas.scene.dimensions.sceneHeight / 2);
+  const step = canvas.scene.grid?.size || 100;
+  const tokenName = trueName ? `${actorDoc.name} (${trueName})` : actorDoc.name;
+  const td = await actorDoc.getTokenDocument({
+    x: Math.round(cx + step * 1.5),
+    y: Math.round(cy),
+    name: tokenName,
+    disposition
+  });
+  const [created] = await canvas.scene.createEmbeddedDocuments("Token", [td.toObject()]);
+  return { spawned: true, needsGMButton: false, token: created ?? null, actorDoc };
+}
+
+/** Выполнить один из 4 Ритуалов Гоэтии (стр. 142–144): проверка Вын, Энергии, компонентов и спавн демона. */
 export async function performGoetiaRitual(actor, {
-  ritualKey = "uncontrolled", demonKey = "horned", greater = false, trueName = "", helpers = 0, mod = 0, forcedSuccess = null
+  ritualKey = "uncontrolled", demonKey = "horned", greater = false, trueName = "",
+  helpers = 0, mod = 0, forcedSuccess = null, staCost = null,
+  spendIngredients = true, skipSpawn = false, force = false
 } = {}) {
   if (!actor) return null;
   const ritual = GOETIA_RITUALS[ritualKey];
@@ -543,6 +761,50 @@ export async function performGoetiaRitual(actor, {
   const h = Math.max(0, Math.min(4, Number(helpers) || 0));
   const baseDc = greater ? ritual.greaterDc : ritual.dc;
   const dc = Math.max(0, baseDc - h);
+
+  // Проверка Энергии (vigor) и Выносливости (staCost)
+  const cost = staCost !== null && staCost !== undefined
+    ? Math.max(0, Number(staCost) || 0)
+    : (Number(ritual.sta) > 0 ? Number(ritual.sta) : (GOETIA_DEFAULT_STA[ritualKey] ?? 3));
+  const vigor = Math.max(0, Number(actor.system.derived?.vigor ?? 0));
+  if (cost > 0 && vigor <= 0 && !force && forcedSuccess === null) {
+    ui.notifications.warn(`${actor.name}: Энергия равна 0 — невозможно провести ритуал «${ritual.name}».`);
+    return null;
+  }
+  const sta = Number(actor.system.sta?.value ?? 0);
+  if (cost > 0 && sta < cost) {
+    ui.notifications.warn(`${actor.name}: не хватает Вын для ритуала «${ritual.name}» (${sta} из ${cost}).`);
+    return null;
+  }
+  const { used } = vigorUsed(actor);
+  const overload = cost > 0 ? Math.max(0, used + cost - vigor) : 0;
+  const ritualNotes = [];
+  if (cost > 0 || overload > 0) {
+    const staAfter = Math.max(0, sta - cost);
+    const hpRes = await deductActorHp(actor, overload * 5, {
+      patch: { "system.sta.value": staAfter },
+      updateOptions: { vedmakVoluntaryStaSpend: true }
+    });
+    if (cost > 0) await addVigorUsed(actor, cost);
+    if (staAfter <= 0) await actor.toggleStatusEffect("disoriented", { active: true });
+    ritualNotes.push(`Потрачено ${cost} Вын (Энергия ${vigor}).`);
+    if (overload > 0) {
+      const absNote = hpRes.absorbed > 0 ? ` (поглощено врем. ПЗ: ${hpRes.absorbed})` : "";
+      ritualNotes.push(`Перегрузка Энергии на ${overload}: −${overload * 5} ПЗ${absNote}.`);
+    }
+  }
+
+  // Мягкая проверка и списание компонентов (не блокирует ритуал при отсутствии в сумке)
+  let ingredientsResult = null;
+  if (spendIngredients && ritual.components) {
+    ingredientsResult = await spendRitualIngredients(actor, ritual.components);
+    if (ingredientsResult.spent.length) {
+      ritualNotes.push(`Списаны компоненты: ${ingredientsResult.spent.map(x => `${x.name} ×${x.quantity}`).join(", ")}.`);
+    }
+    if (ingredientsResult.missing.length) {
+      ritualNotes.push(`Не найдено в сумке (на усмотрение ведущего): ${ingredientsResult.missing.map(x => `${x.name} (${x.spent}/${x.need})`).join(", ")}.`);
+    }
+  }
 
   const will = actor.system.stats.will;
   const skill = actor.system.skills.ritualCrafting;
@@ -571,6 +833,7 @@ export async function performGoetiaRitual(actor, {
   }
 
   let createdEffect = null;
+  let spawnedDemon = null;
   let finalName = "";
   const demonLabel = greater ? demon.greaterName : demon.name;
   const giftText = greater ? demon.greaterBound : demon.bound;
@@ -591,6 +854,19 @@ export async function performGoetiaRitual(actor, {
     createdEffect = await bindDemonPact(actor, {
       demonKey: demon.key, greater, bound: true, trueName, bindTotal: check.total
     });
+  } else if ((ritualKey === "controlled" || ritualKey === "uncontrolled") && success) {
+    spawnedDemon = await spawnGoetiaDemon(actor, {
+      demonKey: demon.key,
+      greater,
+      trueName,
+      disposition: ritualKey === "uncontrolled" ? CONST.TOKEN_DISPOSITIONS.HOSTILE : CONST.TOKEN_DISPOSITIONS.NEUTRAL,
+      skipSpawn
+    });
+    if (spawnedDemon.spawned) {
+      ritualNotes.push(`Призван на сцену: ${spawnedDemon.actorDoc.name}${trueName ? ` (${trueName})` : ""}.`);
+    } else if (spawnedDemon.reason) {
+      ritualNotes.push(spawnedDemon.reason);
+    }
   }
 
   const cardBody = await renderTemplate("systems/vedmak/templates/dialog/chaos/goetia-ritual-card.hbs", {
@@ -615,9 +891,14 @@ export async function performGoetiaRitual(actor, {
     isUncontrolledFail: ritualKey === "uncontrolled" && !success
   });
 
-  await postCard(actor, `Гоэтия: ${ritual.name} — ${success ? "Успех" : "Провал"}`, cardBody, { icon: "fa-solid fa-pentagram" });
+  const notesHtml = ritualNotes.map(n => `<p class="dim">${esc(n)}</p>`).join("");
+  const gmSpawnHtml = spawnedDemon?.needsGMButton
+    ? `<div class="vd-tc-chat-acts"><button type="button" class="vd-tc-chat-btn vd-gm-only" data-vedmak="goetiaSpawnDemon" data-actor="${esc(actor.uuid)}" data-demon="${esc(demon.key)}" data-greater="${greater ? "1" : "0"}" data-true-name="${esc(trueName)}" data-hostile="${ritualKey === "uncontrolled" ? "1" : "0"}"><i class="fa-solid fa-skull"></i> Призвать демона на сцену (ГМ)</button></div>`
+    : "";
 
-  return { ritual, success, check, effect: createdEffect };
+  await postCard(actor, `Гоэтия: ${ritual.name} — ${success ? "Успех" : "Провал"}`, `${cardBody}${notesHtml}${gmSpawnHtml}`, { icon: "fa-solid fa-pentagram" });
+
+  return { ritual, success, check, effect: createdEffect, staSpent: cost, overload, ingredients: ingredientsResult, spawn: spawnedDemon };
 }
 
 /** Интерактивное окно «Тёмные искусства: Гоэтия и Некромантия». */
@@ -847,12 +1128,88 @@ export async function handleChaosGiftEffect(effect) {
   }
 }
 
+/** Кнопка чата ГМа: призвать токен демона Гоэтии на активную сцену. */
+async function goetiaSpawnDemonAction(_message, button) {
+  if (!game.user.isGM) return ui.notifications.warn("Призвать демона на сцену может только ведущий.");
+  const caster = button.dataset.actor ? resolveActor(button.dataset.actor) : null;
+  const res = await spawnGoetiaDemon(caster, {
+    demonKey: button.dataset.demon || "horned",
+    greater: button.dataset.greater === "1",
+    trueName: button.dataset.trueName || "",
+    disposition: button.dataset.hostile === "1" ? CONST.TOKEN_DISPOSITIONS.HOSTILE : CONST.TOKEN_DISPOSITIONS.NEUTRAL
+  });
+  if (res.spawned) ui.notifications.info(`Призван на сцену: ${res.actorDoc.name}.`);
+  else if (res.reason) ui.notifications.warn(res.reason);
+}
+
+/** Кнопка чата Магического дара: спасбросок выбранной цели (Сопротивление магии / Храбрость / Атлетика) с наложением статуса при провале. */
+async function chaosGiftSaveAction(_message, button) {
+  const target = canvas?.tokens?.controlled?.[0]?.actor ?? game.user?.character;
+  if (!target) return ui.notifications.warn("Выделите токен цели для проверки.");
+  if (!target.isOwner && !game.user?.isGM) return ui.notifications.warn(`Проверку за «${target.name}» делает владелец или ведущий.`);
+  const skill = button.dataset.skill || "resistMagic";
+  const dc = Math.max(1, Number(button.dataset.dc) || 12);
+  const label = button.dataset.label || "Магический дар";
+  const statuses = String(button.dataset.status || "").split(",").map(s => s.trim()).filter(Boolean);
+  const parts = buildSkillParts(target, skill);
+  const check = await performCheck({
+    actor: target,
+    title: `${label}: ${SKILLS[skill]?.label ?? skill}`,
+    subtitle: `СЛ ${dc}`,
+    parts,
+    dc,
+    toChat: true
+  });
+  if (!check?.success && statuses.length) {
+    for (const st of statuses) {
+      await target.toggleStatusEffect(st, { active: true });
+      if (st === "frightened") {
+        const eff = fearEffect(target);
+        if (eff) {
+          const patch = { "flags.vedmak.fearDc": dc };
+          if (button.dataset.source) patch["flags.vedmak.fearSource"] = button.dataset.source;
+          await eff.update(patch);
+        }
+      }
+    }
+    const stNames = statuses.map(s => CONFIG.statusEffects?.[s]?.name ?? s).join(", ");
+    ui.notifications.info(`${target.name}: провал проверки — наложено «${stNames}».`);
+  }
+}
+
+/** Кнопка чата Магического дара: наложить статус (Горение / Замораживание / Ошеломление / Слепота) на выделенную цель. */
+async function chaosGiftApplyStatusAction(_message, button) {
+  const target = canvas?.tokens?.controlled?.[0]?.actor ?? [...(game.user?.targets ?? [])][0]?.actor ?? null;
+  if (!target) return ui.notifications.warn("Выделите или возьмите в цель токен существа.");
+  if (!target.isOwner && !game.user?.isGM) return ui.notifications.warn(`Наложить эффект на «${target.name}» может владелец или ведущий.`);
+  const status = button.dataset.status || "";
+  if (!status) return;
+  const srcActor = button.dataset.source ? resolveActor(button.dataset.source) : null;
+  if (status === "burning" && srcActor && srcActor === target) {
+    return ui.notifications.warn("Пирокинез не может поразить самого заклинателя.");
+  }
+  await applyStatus(target, status, button.dataset.rounds || "");
+  const stLabel = CONFIG.statusEffects?.[status]?.name ?? status;
+  ui.notifications.info(`${button.dataset.label || "Магический дар"}: на «${target.name}» наложено «${stLabel}».`);
+}
+
+let chaosChatActionsRegistered = false;
+function registerChaosChatActions() {
+  if (chaosChatActionsRegistered) return;
+  chaosChatActionsRegistered = true;
+  registerChatAction("chaosSpawnGhost", spawnUnrestMonsters);
+  registerChatAction("goetiaBreakCheck", goetiaBreakCheck);
+  registerChatAction("goetiaSpawnDemon", goetiaSpawnDemonAction);
+  registerChatAction("chaosGiftSave", chaosGiftSaveAction);
+  registerChatAction("chaosGiftApplyStatus", chaosGiftApplyStatusAction);
+}
+registerChaosChatActions();
+
 let chaosHandlersRegistered = false;
 /** Зарегистрировать хуки побочных эффектов Магических даров и кнопки чата. */
 export function registerChaosHandlers({ skipEffectHook = false } = {}) {
+  registerChaosChatActions();
   if (chaosHandlersRegistered) return;
   chaosHandlersRegistered = true;
-  registerChatAction("chaosSpawnGhost", spawnUnrestMonsters);
-  registerChatAction("goetiaBreakCheck", goetiaBreakCheck);
   if (!skipEffectHook) Hooks.on("createActiveEffect", handleChaosGiftEffect);
 }

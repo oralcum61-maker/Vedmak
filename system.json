@@ -381,6 +381,18 @@
       },
       "flags": {},
       "banner": "systems/vedmak/assets/banners/rules.webp"
+    },
+    {
+      "name": "macros",
+      "label": "Макросы",
+      "path": "packs/macros",
+      "type": "Macro",
+      "ownership": {
+        "PLAYER": "OBSERVER",
+        "ASSISTANT": "OWNER"
+      },
+      "flags": {},
+      "banner": "systems/vedmak/assets/banners/tables.webp"
     }
   ],
   "packFolders": [
@@ -442,7 +454,9 @@
           ]
         }
       ],
-      "packs": []
+      "packs": [
+        "macros"
+      ]
     }
   ]
 }

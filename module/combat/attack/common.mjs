@@ -5,7 +5,7 @@
 import { punchSteps } from "../../config/stats.mjs";
 import { witcherSchools } from "../../config/character.mjs";
 import { ATTACK_TYPES, UNARMED_ATTACKS, MOUNTS } from "../../config/combat.mjs";
-import { ammoProps } from "../../config/items.mjs";
+import { ammoProps, CONCEALMENT } from "../../config/items.mjs";
 import { ctEnabled, ctOpt } from "../../config/combat-techniques.mjs";
 import { inTrueForm } from "../../character/forms-state.mjs";
 import { prostheticStrike, equippedProstheses } from "../prosthetics.mjs";
@@ -35,6 +35,66 @@ function bearSlamLevel(actor) {
 export function drainOption(actor, src) {
   if (!actor?.system.blood?.enabled || !/укус/i.test(src.item?.name ?? "")) return null;
   return { trueForm: inTrueForm(actor) };
+}
+
+/** Досягаемость оружия ближнего боя в метрах: 4 м (Сверхдлинное), 3 м (Очень длинное), 2 м (Длинное), иначе 1 м. */
+export function weaponReachMeters(weapon) {
+  if (!weapon) return 1;
+  const sys = weapon.system ?? weapon;
+  if (sys.isRanged) return 0;
+  const effs = sys.effects ?? [];
+  if (effs.some(e => e.key === "superLongReach")) return 4;
+  if (effs.some(e => e.key === "veryLongReach")) return 3;
+  if (effs.some(e => e.key === "longReach")) return 2;
+  return 1;
+}
+
+/** Подпись свойства досягаемости («Длинное (2 м)» / «Очень длинное (3 м)» / «Сверхдлинное (4 м)») или "". */
+export function weaponReachLabel(weapon) {
+  const m = weaponReachMeters(weapon);
+  if (m >= 4) return "Сверхдлинное (4 м)";
+  if (m === 3) return "Очень длинное (3 м)";
+  if (m === 2) return "Длинное (2 м)";
+  return "";
+}
+
+/** Расстояние в метрах до первой цели на сцене или null. */
+export function targetDistance(actor, targets) {
+  const target = targets?.[0]?.tokenUuid ? fromUuidSync(targets[0].tokenUuid)?.object : null;
+  return tokenDistance(actorToken(actor), target);
+}
+
+/** Максимальная досягаемость ближнего боя у цели (среди готового оружия ближнего боя; 1 м без длинного оружия). */
+export function targetMeleeReach(targetActor) {
+  if (!targetActor) return 0;
+  let best = 1;
+  for (const w of targetActor.itemTypes?.weapon ?? []) {
+    if (w.system?.isRanged || !isReadyWeapon(targetActor, w)) continue;
+    best = Math.max(best, weaponReachMeters(w));
+  }
+  return best;
+}
+
+/** Экипированное (в руках) одноручное изготовленное оружие актёра — для базового парного боя корника. */
+export function equippedOneHandedWeapons(actor) {
+  return (actor?.itemTypes?.weapon ?? []).filter(w =>
+    w.system?.equipped && w.system?.category !== "natural" && (w.system?.hands ?? 1) === 1
+  );
+}
+
+/** Штраф атаки неосновной рукой (корник −3; Школа Змеи и приёмы/навыки двуручного владения снимают или снижают штраф). */
+export function offhandPenalty(actor) {
+  const waive = schoolWaiveLabel(actor, "dual");
+  if (waive) return { value: 0, reason: waive };
+  if (hasTechnique(actor, "dualWieldFlurry")) return { value: 0, reason: "Шквал парного оружия" };
+  for (const b of actor?.system?.profession?.system?.branches ?? []) {
+    for (const a of b.abilities ?? []) {
+      if ((a.value ?? 0) > 0 && /двум(?:я|\s+руками)|парн\S*\s+(?:оружи|бо)|амбидекстр/i.test(a.name ?? "")) {
+        return { value: Math.min(0, -3 + Math.min(3, Math.ceil(a.value / 3))), reason: a.name };
+      }
+    }
+  }
+  return { value: -3, reason: "" };
 }
 
 /**
@@ -237,9 +297,18 @@ export function describeSource(actor, source) {
   if (w.effect("hands")) damage = `${damage} + ${d.punch}`;
   else if ((!w.isRanged || w.isThrown) && d.meleeBonus) damage = `${damage} ${d.meleeBonus > 0 ? "+" : "-"} ${Math.abs(d.meleeBonus)}`;
 
+  const reach = w.isRanged ? 0 : weaponReachMeters(w);
+  const reachLabel = w.isRanged ? "" : weaponReachLabel(w);
+  const isConcealable = !!w.effect("concealable");
+  const cCfg = CONCEALMENT[w.concealment];
+  const concealNote = isConcealable
+    ? `Незаметное${cCfg && w.concealment !== "none" ? ` (${cCfg.abbr})` : ""}`
+    : "";
+
   return {
     kind: "weapon", key: item.id, label: item.name, img: item.img, item,
     skill: w.skill, accuracy: w.accuracy, isRanged: w.isRanged,
+    reach, reachLabel, concealable: isConcealable, concealNote,
     types, defaultType: Object.keys(types)[0],
     weapon: {
       id: item.id, name: item.name, img: item.img, damage, rawDamage: w.damage,
@@ -250,6 +319,7 @@ export function describeSource(actor, source) {
       silverDamage: w.silverDamage, effects: w.effects.map(e => ({ ...e })),
       isRanged: w.isRanged, isThrown: w.isThrown, isBow: w.isBow, isCrossbow: w.isCrossbow,
       range: w.rangeMeters(actor.system.stats.body.raw), attackSpeed: w.attackSpeed,
+      reach, reachLabel, concealable: isConcealable, concealNote,
       nonLethal: !!w.effect("nonLethal"), category: w.category, hands: w.hands,
       wolfVersatile: !!w.wolfVersatile,
       complexPolearm: w.complexPolearmEffects ?? null,
@@ -307,11 +377,10 @@ export function attackSources(actor) {
   return out.filter(Boolean);
 }
 
-/** Предложить дистанцию стрельбы по расстоянию до первой цели. */
+/** Предложить дистанцию стрельбы (или расстояние в ближнем бою) до первой цели. */
 export function suggestBand(actor, src, targets) {
-  if (!src.isRanged) return { band: "", distance: null };
-  const target = targets[0] ? fromUuidSync(targets[0].tokenUuid)?.object : null;
-  const distance = tokenDistance(actorToken(actor), target);
+  const distance = targetDistance(actor, targets);
+  if (!src.isRanged) return { band: "", distance };
   const range = src.weapon.range || 0;
   if (distance === null || !range) return { band: "close", distance };
   let band = "beyond";

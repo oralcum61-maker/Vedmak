@@ -13,6 +13,7 @@ import { rollFormula } from "../common.mjs";
 import { isIncorporeal } from "../monster-traits.mjs";
 import { prostheticFireResistReason } from "../prosthetics.mjs";
 import { glyphSum } from "../../crafting/glyphs.mjs";
+import { weaponRunewords, actorRuneword } from "../../crafting/enhancements.mjs";
 import { hasTechnique } from "../techniques/common.mjs";
 import { armorForLocation, applyCover } from "./armor.mjs";
 
@@ -116,6 +117,18 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
   const ELEMENTAL = ["burning", "frozen", "prone"];
   // Вживлённые руны «Офира и Зеррикании» (стр. 86): +5/10/15 % к шансу эффекта атак оружием, даже если у оружия его нет
   const runeBonus = !spell && attackerActor ? implantStatusBonus(attackerActor.items) : {};
+  // Рунные слова оружия («Том Хаоса», стр. 112): Горение, Стригущий, Истощение, Омоложение и др.
+  const runewords = !spell ? weaponRunewords(w) : [];
+  const hasRw = prop => runewords.some(r => r.fx[prop]);
+  const rwFire = hasRw("fireDamage");
+  if (rwFire) notes.push("Рунное слово «Горение»: урон считается огненным (мимо физ. сопротивлений Р/К/Д, без поджога).");
+  // Временный бафф дара «Заточка Оружия» (+25% к шансу кровотечения для режущего/колющего урона)
+  const sharpenGiftEff = !spell
+    ? attackerActor?.effects?.find(e => e.active && e.flags?.vedmak?.magicalGiftEffect?.key === "sharpenWeapon")
+    : null;
+  const sharpenBleedBonus = sharpenGiftEff && (damageType === "slashing" || damageType === "piercing")
+    ? (Number(sharpenGiftEff.flags.vedmak.magicalGiftEffect.bleedingChance) || 25)
+    : 0;
   // Цель с мутацией глифа Игни горит легче
   const burnVuln = implantBurnVulnerability(target);
   // «Глиф связывания» на надетой броне цели: шанс кровотечения ниже на 30 % (PLAN 4.179)
@@ -259,6 +272,19 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
     parts.push({ label: `Адреналин ${adrenaline}d6`, value: a.total });
   }
   if (mod) { dmg += mod; parts.push({ label: "Модификатор", value: mod }); }
+  // Бонусы урона от рунных слов (если заданы числом или формулой в RUNEWORD_FX)
+  for (const rw of runewords) {
+    if (rw.fx.damage) {
+      dmg += rw.fx.damage;
+      parts.push({ label: rw.name, value: rw.fx.damage });
+    }
+    if (rw.fx.damageDice) {
+      const r = await rollFormula(rw.fx.damageDice);
+      if (r.roll) { rolls.push(r.roll); countDamageRoll(r.roll); }
+      dmg += r.total;
+      parts.push({ label: `${rw.name} (${rw.fx.damageDice})`, value: r.total });
+    }
+  }
   // Масло для меча: +5 урона по своему классу чудовищ (+10 под «Отваром из куролиска»); «гуманоиды» — персонажи и гуманоиды (стр. 248)
   if (w.oil && !spell && w.oil.target !== "argentia") {
     const cls = target.type === "monster" ? tsys.monsterClass : "humanoid";
@@ -284,10 +310,13 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
   const armor = armorForLocation(d.armor, location);
   let sp = ignoreArmor ? 0 : armor.sp;
   const PHYS_TYPES = ["slashing", "piercing", "bludgeoning"];
-  const resistMatches = list => isLightDamage ? PHYS_TYPES.some(t => list?.includes?.(t)) : !!list?.includes?.(damageType);
-  const hadBasePhysResist = PHYS_TYPES.includes(damageType) && (resistMatches(armor.resist) || resistMatches(tsys.resistances));
-  let improvedAP = has("improvedAP");
-  let ap = improvedAP || has("armorPiercing");
+  const resistMatches = list => {
+    if (rwFire) return !!(list?.includes?.("fire") || list?.includes?.("elemental"));
+    return isLightDamage ? PHYS_TYPES.some(t => list?.includes?.(t)) : !!list?.includes?.(damageType);
+  };
+  const hadBasePhysResist = !rwFire && PHYS_TYPES.includes(damageType) && (resistMatches(armor.resist) || resistMatches(tsys.resistances));
+  let improvedAP = has("improvedAP") || hasRw("improvedAP");
+  let ap = improvedAP || has("armorPiercing") || hasRw("armorPiercing");
   if (golemResist && hadBasePhysResist) {
     if (improvedAP) { improvedAP = false; ap = true; notes.push("Отвар из голема (Трансм.): Улучш. пробивание брони снижено до обычного."); }
     else if (ap) { ap = false; notes.push("Отвар из голема (Трансм.): сопротивление игнорирует Пробивание брони."); }
@@ -301,17 +330,21 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
   const reasons = [];
   if (!ap && !ignoreArmor && resistMatches(armor.resist)) reasons.push("броня");
   if (resistMatches(tsys.resistances)) reasons.push("сопротивление");
-  if (golemResist && (isLightDamage || PHYS_TYPES.includes(damageType))) reasons.push("отвар из голема");
-  if (tgtHasFlag("elementalResist") && (damageType === "elemental" || (spell && spell.ignoreArmor))) reasons.push("отвар из элементаля");
+  if (!rwFire && golemResist && (isLightDamage || PHYS_TYPES.includes(damageType))) reasons.push("отвар из голема");
+  if (tgtHasFlag("elementalResist") && (rwFire || damageType === "elemental" || (spell && spell.ignoreArmor))) reasons.push("отвар из элементаля");
   if (resistMatches(bear?.resist) || (!bear && resistMatches(tsys.derived?.hideResist))) reasons.push("медвежья шкура");
-  const firePros = prostheticFireResistReason(target, { attack, damageType });
+  const firePros = prostheticFireResistReason(target, { attack, damageType: rwFire ? "elemental" : damageType });
   if (firePros) reasons.push(firePros);
   if (weakness && damageType !== "elemental") {
     if (weakness === "silver" && !silver) reasons.push("не серебро");
     if (weakness === "meteorite" && !meteorite) reasons.push("не метеоритная сталь");
   }
-  const susceptible = !!tsys.susceptibilities?.includes?.(damageType);
-  const immune = !!tsys.immunities?.includes?.(damageType);
+  const susceptible = rwFire
+    ? !!(tsys.susceptibilities?.includes?.("fire") || tsys.susceptibilities?.includes?.("elemental"))
+    : !!tsys.susceptibilities?.includes?.(damageType);
+  const immune = rwFire
+    ? !!(tsys.immunities?.includes?.("fire") || tsys.immunities?.includes?.("elemental"))
+    : !!tsys.immunities?.includes?.(damageType);
   let typeMult = reasons.length ? 0.5 : 1;
   if (susceptible) typeMult *= 2;
   if (immune) typeMult = 0;
@@ -323,11 +356,16 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
   const negated = ghost || immune || coverBlockedAll;
   const penetrated = !negated && afterArmor > 0 && armor.sp > 0 && !ignoreArmor;
 
-  // Разрушающее: 1d6/2 урона ПБ (не срабатывает при иммунитете, бесплотности или полном поглощении укрытием)
+  // Разрушающее: 1d6/2 урона ПБ; «Рунное слово: Стригущий» снимает ещё +1 ПБ при пробитии
   let ablate = 0;
   if (!negated && has("ablating")) {
     const r = await new Roll("floor(1d6/2)").evaluate();
     rolls.push(r); ablate = r.total;
+  }
+  const rwExtraWear = !spell ? runewords.reduce((n, r) => n + (r.fx.extraWear || 0), 0) : 0;
+  if (penetrated && rwExtraWear > 0) {
+    ablate += rwExtraWear;
+    notes.push(`Рунное слово «Стригущий»: пробившая атака снимает дополнительно −${rwExtraWear} ПБ брони.`);
   }
 
   const locMult = location === "head" ? Math.max(locCfg.mult, d.headMult ?? 3) : locCfg.mult;
@@ -508,12 +546,15 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
     notes.push(`Высасывание крови: +${drain} урона сквозь броню; вампиру — до ${drain} ${attack.drain.mode === "hp" ? "ПЗ" : "ОК"}.`);
   }
 
-  // Эффекты оружия: шанс в % (стр. 72, 161)
+  // Эффекты оружия: шанс в % (стр. 72, 161) + рунные слова + временный бафф дара «Заточка Оружия»
   const effects = [];
   for (const [key, status] of Object.entries(EFFECT_STATUS)) {
     if ((attack.ctMordhau || isPommel) && (key === "bleeding" || key === "poison")) continue;
-    let chance = Math.min(100, effChance(key) + (runeBonus[key] ?? 0));
+    const rwChance = runewords.reduce((n, r) => n + (Number(r.fx[key]) || 0), 0);
+    const giftChance = key === "bleeding" ? sharpenBleedBonus : 0;
+    let chance = Math.min(100, effChance(key) + (runeBonus[key] ?? 0) + rwChance + giftChance);
     if (!chance || negated) continue;
+    if (giftChance) notes.push(`Дар «Заточка Оружия»: +${giftChance}% к шансу Кровотечения.`);
     if (ELEMENTAL.includes(status)) chance = Math.min(100, chance + elementalBonus);
     if (status === "burning") chance = Math.min(100, chance + burnVuln);
     if ((status === "burning" || status === "frozen") && tgtHasFlag("elementalResist")) {
@@ -594,12 +635,25 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
     }
   }
 
-  // Урон Выносливости (Аньяльх + стихийные усложнённые криты)
+  // Урон Выносливости (Аньяльх + стихийные усложнённые криты + рунное слово «Истощение» при фокусе)
   let staLoss = complexStaBonus;
   if (spell?.staDamage && !negated) {
     const r = await rollFormula(spell.staDamage);
     if (r.roll) rolls.push(r.roll);
     staLoss += r.total;
+  }
+  if (spell && !negated && attackerActor) {
+    const rwDeplete = actorRuneword(attackerActor, "focusStaDamage");
+    if (rwDeplete?.fx.focusStaDamage) {
+      const r = await rollFormula(rwDeplete.fx.focusStaDamage);
+      if (r.roll) rolls.push(r.roll);
+      staLoss += r.total;
+      notes.push(`${rwDeplete.name} (фокус): цель теряет дополнительно ${r.total} Вын (${rwDeplete.fx.focusStaDamage}).`);
+    }
+  }
+  if (!spell && !negated && hasRw("killRecoverSta") && final > 0 && (tsys.hp?.value ?? 0) - final <= 0) {
+    const rec = attackerActor?.system?.derived?.rec ?? 0;
+    notes.push(`Рунное слово «Омоложение»: при убийстве цели восстанавливает атакующему Вын в размере Восстановления${rec ? ` (+${rec} Вын)` : ""}.`);
   }
 
   // Испытание Уст: крит, «Дезориентирующее» по голове/туловищу, бросок (+ штраф −1 дробящего крита)

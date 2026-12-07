@@ -26,8 +26,10 @@ import {
 } from "../common.mjs";
 import {
   describeSource, drainOption, schoolWaiveLabel, checkDisabledLimbAttack, suggestBand,
-  hasSlowReload, isWeaponUnloaded, usesArm, spendAmmo, withAmmo
+  hasSlowReload, isWeaponUnloaded, usesArm, spendAmmo, withAmmo,
+  weaponReachMeters, weaponReachLabel, targetDistance, targetMeleeReach, offhandPenalty
 } from "./common.mjs";
+import { weaponRunewords, actorRuneword } from "../../crafting/enhancements.mjs";
 import { attackDialog } from "./dialog.mjs";
 
 /** Режимы чата, в которых карточку атаки видит не каждый. */
@@ -88,7 +90,10 @@ export async function rollAttack(actor, src, targets, cfg) {
   const ctTechSta = (useMordhau ? 1 : 0) + (useLunge ? 3 : 0) + (useCouchedLance ? 3 : 0);
   const declaredAdrenaline = cfg.adrenaline > 0 && actor.type === "character" && game.settings.get("vedmak", "adrenaline")
     ? Math.min(cfg.adrenaline, actor.system.adrenaline?.value ?? 0) : 0;
-  const adrenStaCost = declaredAdrenaline * 10;
+  const rwAdren = weaponRunewords(src.weapon).find(r => r.fx.adrenalineStaCost)
+    ?? actorRuneword(actor, "adrenalineStaCost");
+  const adrenStaPerDie = rwAdren?.fx.adrenalineStaCost ?? 10;
+  const adrenStaCost = declaredAdrenaline * adrenStaPerDie;
   const totalStaCost = eCost + ctTechSta + adrenStaCost;
   const curSta = Number(actor.system.sta?.value ?? 0);
   if (totalStaCost > 0 && (actor.system.sta?.max ?? 0) > 0 && curSta < totalStaCost) {
@@ -128,6 +133,19 @@ export async function rollAttack(actor, src, targets, cfg) {
   const waiveLabel = schoolWaiveLabel(actor, cfg.attackType);
   if (typeCfg.mod && waiveLabel) parts.push({ label: `${typeCfg.label}: ${waiveLabel} — без штрафа`, value: 0, always: true });
   else if (typeCfg.mod) parts.push({ label: typeCfg.label, value: typeCfg.mod });
+  // «Ловящий лезвия» (корник / дополнения): +2 к Разоружению
+  if (!src.isRanged && (weapon.effects ?? []).some(e => e.key === "bladeCatcher") && cfg.attackType === "disarm") {
+    parts.push({ label: `${weapon.name}: Ловящий лезвия`, value: 2 });
+  }
+  // Базовый парный бой корника: неосновная рука (−3, с учётом перков/приёмов, снижающих штраф)
+  if (cfg.offhand) {
+    const oh = offhandPenalty(actor);
+    if (oh.value) {
+      parts.push({ label: oh.reason ? `Неосновная рука (${oh.reason})` : "Неосновная рука", value: oh.value });
+    } else {
+      parts.push({ label: `Неосновная рука: ${oh.reason} — без штрафа`, value: 0, always: true });
+    }
+  }
 
   // Бонусы и опции хоумрула «Боевые приёмы» к атаке
   const isPunchAtk = src.kind === "unarmed" && (cfg.attackType === "punch" || cfg.attackType === "punchStrong");
@@ -202,6 +220,30 @@ export async function rollAttack(actor, src, targets, cfg) {
   // Заметки карточки: объявляем ДО добавления предупреждений крит-ран и доп. действий
   const notes = ammoNote ? [ammoNote] : [];
   if (weapon.ammo?.note) notes.push(weapon.ammo.note);
+  if (cfg.reactionLabel) notes.push(`Боевой приём-реакция: ${cfg.reactionLabel}.`);
+  if (Array.isArray(cfg.extraNotes)) for (const n of cfg.extraNotes) if (n) notes.push(n);
+  // Досягаемость ближнего боя (2 / 3 / 4 м): предупреждение при превышении дистанции и подсказка преимущества
+  if (!src.isRanged) {
+    const baseReach = weaponReachMeters(weapon);
+    const effReach = baseReach + (useLunge ? 1 : 0);
+    const dist = targetDistance(actor, targets);
+    const gridLimit = canvas.grid?.distance ?? 2;
+    const effLimit = effReach > 1 ? effReach : Math.max(effReach, gridLimit);
+    if (dist !== null && dist > effLimit) {
+      notes.push(`Досягаемость (${effReach} м): до цели ${Math.round(dist * 10) / 10} м — цель дальше досягаемости оружия.`);
+    } else if (baseReach > 1) {
+      const foeReach = target0 ? targetMeleeReach(target0) : 0;
+      const rLabel = weapon.reachLabel || weaponReachLabel(weapon) || `${effReach} м`;
+      if (foeReach > 0 && effReach > foeReach) {
+        notes.push(`Досягаемость: ${rLabel} против ${foeReach} м у цели — преимущество дистанции.`);
+      } else {
+        notes.push(`Досягаемость: ${rLabel}.`);
+      }
+    }
+  }
+  const hasEntangling = (weapon.effects ?? []).some(e => e.key === "entangling");
+  const entangleNote = "Опутывающее: при попадании цель обездвижена до освобождения (Атлетика/Ловкость).";
+  if (hasEntangling) notes.push(entangleNote);
 
   // Штрафы ранений крыльев и хвоста (хоумрул Tails & Wings)
   const critMods = actor.system.derived?.crit;
@@ -236,7 +278,7 @@ export async function rollAttack(actor, src, targets, cfg) {
     notes.push("Копьё наперевес (3 Вын): предел разбега до 10d6. При попадании — доп. действие Верховая езда СЛ 18, иначе копьё вырывается и теряет надёжность.");
   }
   if (declaredAdrenaline > 0) {
-    notes.push(`Адреналин: +${declaredAdrenaline}d6 к урону (−${adrenStaCost} Вын).`);
+    notes.push(`Адреналин: +${declaredAdrenaline}d6 к урону (−${adrenStaCost} Вын${rwAdren ? `, ${rwAdren.name}` : ""}).`);
   }
   if (totalStaCost > 0 || declaredAdrenaline > 0) {
     const resPatch = {};
@@ -377,9 +419,13 @@ export async function rollAttack(actor, src, targets, cfg) {
     declaredAdrenaline,
     fixedLocation: typeCfg.location ?? "",
     chargeDice, weightMult, mounted: !!src.mounted || chargeDice > 0,
-    // «Критическое блокирование» Мантикоры: Атака щитом отбрасывает атаковавшего на 4 м и сбивает с ног
-    hitText: cfg.perk === "manticore" ? [typeCfg.hit, "Отброшен на 4 м и сбит с ног."].filter(Boolean).join(" ") : typeCfg.hit ?? "",
-    hitStatus: cfg.perk === "manticore" ? "prone" : (useMordhau ? "staggered" : typeCfg.status ?? ""),
+    // «Критическое блокирование» Мантикоры: Атака щитом отбрасывает атаковавшего на 4 м и сбивает с ног;
+    // «Опутывающее»: при попадании накладывает «Обездвижен»
+    hitText: (() => {
+      const base = cfg.perk === "manticore" ? [typeCfg.hit, "Отброшен на 4 м и сбит с ног."].filter(Boolean).join(" ") : (typeCfg.hit ?? "");
+      return hasEntangling && !/опутыва/i.test(base) ? [base, entangleNote].filter(Boolean).join(" ") : base;
+    })(),
+    hitStatus: (cfg.perk === "manticore" ? "prone" : (useMordhau ? "staggered" : typeCfg.status ?? "")) || (hasEntangling ? "immobilized" : ""),
     hitStatus2: typeCfg.status2 ?? "",
     hitRemoveStatuses: [...(typeCfg.removeStatuses ?? [])],
     stunSaveMod: typeCfg.stunSave ?? null,
@@ -479,6 +525,7 @@ export async function attack(actor, source, opts = {}) {
     ctPhysiqueGrapple: !!opts.ctPhysiqueGrapple,
     ctOneQuarter: !!opts.ctOneQuarter,
     ctOffHand: !!opts.ctOffHand,
+    offhand: !!opts.offhand,
     messageMode: opts.messageMode ?? defaultMessageMode()
   };
 
@@ -489,8 +536,10 @@ export async function attack(actor, source, opts = {}) {
     cfg = await attackDialog(actor, src, targets, cfg, suggested);
     if (!cfg) return null;
   }
-  // Бесплатный приём свойства брони школы (school-perk-actions.mjs): окно возвращает свои настройки — признак сверху
+  // Бесплатный приём свойства брони школы (school-perk-actions.mjs) и реакции приёмов: окно возвращает свои настройки — признаки сверху
   if (opts.perk) cfg.perk = opts.perk;
+  if (opts.reactionLabel) cfg.reactionLabel = opts.reactionLabel;
+  if (opts.extraNotes?.length) cfg.extraNotes = opts.extraNotes;
   if (firedUnloaded) cfg.firedUnloaded = true;
   return rollAttack(actor, src, targets, cfg);
 }
@@ -522,6 +571,8 @@ export async function repeatAttack(message) {
     ctCouchedLance: false,
     drain: "",
     perk: null,
+    reactionLabel: "",
+    extraNotes: [],
     firedUnloaded: false
   });
 }

@@ -1,14 +1,63 @@
-// Верховая езда и транспорт: проверка управления и потеря управления (стр. 169–171).
+// Верховая езда и транспорт: проверка управления, потеря управления, состояние скакуна,
+// разделение попаданий (1–4 скакун / 5–10 всадник) и проверка паники скакуна (стр. 169–171).
 
 import { MOUNTS, MANEUVERS, LOSS_VEHICLE, LOSS_MOUNT } from "../config/combat.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { performCheck } from "../dice/check.mjs";
 import { bindDialog, commonFields, readCommon } from "../dice/dialog-ui.mjs";
-import { renderTemplate } from "../util.mjs";
+import { renderTemplate, esc, defaultMessageMode } from "../util.mjs";
 import { postCard } from "../core/cards.mjs";
 import { buildSkillParts } from "../core/skill-parts.mjs";
+import { registerChatAction } from "../core/chat-actions.mjs";
+import { resolveActor } from "../core/sockets.mjs";
 
+const SYS = "vedmak";
 const rowFor = (table, n) => table.find(([a, b]) => n >= a && n <= b);
+
+const MOUNT_PRESETS = {
+  horse:    { name: "Лошадь",      hp: 30, hpMax: 30, armor: 0, calm: true },
+  warhorse: { name: "Боевой конь", hp: 40, hpMax: 40, armor: 5, calm: true },
+  mule:     { name: "Мул",         hp: 25, hpMax: 25, armor: 0, calm: true },
+  ox:       { name: "Вол",         hp: 35, hpMax: 35, armor: 0, calm: true }
+};
+
+/** Прочитать состояние скакуна актёра из `flags.vedmak.mount` с безопасными значениями по умолчанию. */
+export function getMountState(actor, mountKey = "horse") {
+  const base = MOUNT_PRESETS[mountKey] ?? MOUNT_PRESETS.horse;
+  const saved = actor?.getFlag?.(SYS, "mount") ?? {};
+  const hpMax = Math.max(1, Number(saved.hpMax ?? base.hpMax) || base.hpMax);
+  const rawHp = saved.hp !== undefined ? Number(saved.hp) : hpMax;
+  const hp = Math.max(0, Math.min(hpMax, Number.isFinite(rawHp) ? rawHp : hpMax));
+  const rawArmor = saved.armor !== undefined ? Number(saved.armor) : base.armor;
+  const armor = Math.max(0, Number.isFinite(rawArmor) ? rawArmor : base.armor);
+  return {
+    name: String(saved.name ?? base.name).trim() || base.name,
+    hp,
+    hpMax,
+    armor,
+    calm: saved.calm !== undefined ? !!saved.calm : true
+  };
+}
+
+/** Сохранить обновлённое состояние скакуна в `flags.vedmak.mount`. */
+export async function setMountState(actor, patch = {}, mountKey = "horse") {
+  if (!actor) return null;
+  const cur = getMountState(actor, mountKey);
+  const hpMax = Math.max(1, Number(patch.hpMax ?? cur.hpMax) || cur.hpMax);
+  const rawHp = patch.hp !== undefined ? Number(patch.hp) : cur.hp;
+  const hp = Math.max(0, Math.min(hpMax, Number.isFinite(rawHp) ? rawHp : cur.hp));
+  const rawArmor = patch.armor !== undefined ? Number(patch.armor) : cur.armor;
+  const armor = Math.max(0, Number.isFinite(rawArmor) ? rawArmor : cur.armor);
+  const next = {
+    name: String(patch.name ?? cur.name).trim() || cur.name,
+    hp,
+    hpMax,
+    armor,
+    calm: patch.calm !== undefined ? !!patch.calm : cur.calm
+  };
+  await actor.setFlag(SYS, "mount", next);
+  return next;
+}
 
 /** Основа управления: Реа + навык + модификатор скакуна (с учётом множителя ранений на skill.base). */
 function controlBase(actor, mountKey) {
@@ -72,10 +121,14 @@ export async function controlCheck(actor, { mount = "horse" } = {}) {
           noSaddle: f.noSaddle.checked, reins: f.reins.checked, ramDrawn: f.ramDrawn.checked
         };
       }
+    }, {
+      action: "mount", label: "Скакун (попадание/паника)",
+      callback: (_event, button) => ({ action: "mount", mount: button.form?.elements?.mount?.value || mount })
     }, { action: "cancel", label: "Отмена" }],
     rejectClose: false
   });
   if (!cfg || cfg === "cancel") return null;
+  if (cfg.action === "mount") return mountStatusDialog(actor, { mount: cfg.mount || mount });
   return rollControl(actor, cfg);
 }
 
@@ -111,3 +164,240 @@ export async function rollControl(actor, cfg) {
     actor, rolls, messageMode: cfg.messageMode, flags: { control: { mount: cfg.mount, success: roll.success } }
   });
 }
+
+/**
+ * Диалог состояния скакуна (`flags.vedmak.mount`: `{ name, hp, hpMax, armor, calm }`)
+ * с быстрыми кнопками проверки разделения попадания (1–4 скакун / 5–10 всадник) и паники.
+ */
+export async function mountStatusDialog(actor, { mount = "horse" } = {}) {
+  if (!actor) return null;
+  if (!actor.isOwner && !game.user?.isGM) {
+    ui.notifications?.warn?.(`Управлять скакуном «${actor.name}» может владелец или ведущий.`);
+    return null;
+  }
+  const st = getMountState(actor, mount);
+  const content = `<div class="vedmak-roll-dialog mount-status-dlg">
+    <header class="dlg-head">
+      <div class="dlg-ident">
+        <span class="dlg-title">Скакун: ${esc(st.name)}</span>
+        <span class="dlg-sub">${esc(actor.name)} · ПЗ ${st.hp}/${st.hpMax} · ПБ ${st.armor} · ${st.calm ? "Спокоен" : "В панике!"}</span>
+      </div>
+    </header>
+    <div class="dlg-body">
+      <div class="dlg-group">
+        <span class="dlg-label">ПАРАМЕТРЫ СКАКУНА</span>
+        <div class="dlg-row">
+          <label class="num grow"><span class="cap">Имя / тип</span><input type="text" name="name" value="${esc(st.name)}"></label>
+          <label class="num"><span class="cap">ПБ</span><input type="number" name="armor" value="${st.armor}" min="0" step="1"></label>
+        </div>
+        <div class="dlg-row">
+          <label class="num"><span class="cap">ПЗ тек.</span><input type="number" name="hp" value="${st.hp}" min="0" step="1"></label>
+          <label class="num"><span class="cap">ПЗ макс.</span><input type="number" name="hpMax" value="${st.hpMax}" min="1" step="1"></label>
+          <label class="chip"><input type="checkbox" name="calm" ${st.calm ? "checked" : ""}><span>Спокоен</span></label>
+        </div>
+      </div>
+      <div class="dlg-group">
+        <span class="dlg-label">БОЕВЫЕ ПРОВЕРКИ СКАКУНА</span>
+        <div class="dlg-row">
+          <label class="num"><span class="cap">Входящий урон</span><input type="number" name="incomingDamage" value="0" min="0" step="1"></label>
+          <label class="num"><span class="cap">СЛ паники</span><input type="number" name="panicDc" value="14" min="1" step="1"></label>
+        </div>
+        <p class="hint">Разделение попадания (1d10): 1–4 — в скакуна (списание ПЗ сверх ПБ и автобросок паники), 5–10 — во всадника.</p>
+      </div>
+    </div>
+  </div>`;
+
+  const readForm = btn => {
+    const f = btn.form.elements;
+    return {
+      name: String(f.name?.value ?? "").trim() || st.name,
+      hp: Math.max(0, Number(f.hp?.value) || 0),
+      hpMax: Math.max(1, Number(f.hpMax?.value) || st.hpMax),
+      armor: Math.max(0, Number(f.armor?.value) || 0),
+      calm: !!f.calm?.checked,
+      incomingDamage: Math.max(0, Number(f.incomingDamage?.value) || 0),
+      panicDc: Math.max(1, Number(f.panicDc?.value) || 14)
+    };
+  };
+
+  const res = await foundry.applications.api.DialogV2.wait({
+    window: { title: `Скакун: ${actor.name}`, icon: "fa-solid fa-horse" },
+    classes: ["vedmak", "vedmak-dialog", "check-dialog"],
+    position: { width: 490 },
+    content,
+    buttons: [
+      { action: "save", label: "Сохранить", default: true, callback: (_e, btn) => ({ action: "save", ...readForm(btn) }) },
+      { action: "hitSplit", label: "Попадание (1–4)", callback: (_e, btn) => ({ action: "hitSplit", ...readForm(btn) }) },
+      { action: "panic", label: "Паника скакуна", callback: (_e, btn) => ({ action: "panic", ...readForm(btn) }) },
+      { action: "cancel", label: "Закрыть" }
+    ],
+    rejectClose: false
+  });
+  if (!res || res === "cancel") return null;
+
+  const saved = await setMountState(actor, {
+    name: res.name, hp: res.hp, hpMax: res.hpMax, armor: res.armor, calm: res.calm
+  }, mount);
+  if (res.action === "hitSplit") {
+    return rollMountHitSplit(actor, { damage: res.incomingDamage, dc: res.panicDc });
+  }
+  if (res.action === "panic") {
+    return rollMountPanic(actor, res.panicDc);
+  }
+  ui.notifications?.info?.(`Скакун «${saved.name}»: ПЗ ${saved.hp}/${saved.hpMax}, ПБ ${saved.armor} (${saved.calm ? "спокоен" : "в панике"}).`);
+  return saved;
+}
+
+/**
+ * Разделение попадания в верховом бою (1d10): 1–4 — попадание в скакуна, 5–10 — во всадника.
+ * При попадании в скакуна списывает ПЗ скакуна с учётом его ПБ и автоматически запускает проверку паники скакуна.
+ */
+export async function rollMountHitSplit(actor, opts = {}) {
+  if (!actor) return null;
+  const mount = getMountState(actor);
+  let roll = null;
+  let total;
+  if (Number.isFinite(Number(opts.forcedRoll))) {
+    total = Math.max(1, Math.min(10, Math.round(Number(opts.forcedRoll))));
+  } else {
+    roll = await new Roll("1d10").evaluate();
+    total = roll.total;
+  }
+  const hitMount = total <= 4;
+  const incoming = Math.max(0, Number(opts.damage ?? opts.rawDamage ?? 0) || 0);
+  let dealt = 0;
+  let updatedMount = mount;
+  const lines = [];
+
+  if (hitMount) {
+    lines.push(`<p>Бросок <b>1d10 = ${total}</b> (1–4) — <b>попадание в скакуна</b> («${esc(mount.name)}»).</p>`);
+    if (incoming > 0) {
+      dealt = Math.max(0, incoming - mount.armor);
+      const hpBefore = mount.hp;
+      const hpAfter = Math.max(0, hpBefore - dealt);
+      updatedMount = await setMountState(actor, { hp: hpAfter });
+      lines.push(
+        `<p>Входящий урон <b>${incoming}</b> − ПБ скакуна <b>${mount.armor}</b> = <b>${dealt}</b> урона. `
+        + `ПЗ скакуна: <b>${hpBefore} → ${hpAfter}/${updatedMount.hpMax}</b>`
+        + `${hpAfter <= 0 ? " — <b>скакун повержен!</b>" : "."}</p>`
+      );
+    } else {
+      lines.push(`<p>ПЗ скакуна: <b>${mount.hp}/${mount.hpMax}</b>, ПБ <b>${mount.armor}</b>.</p>`);
+    }
+  } else {
+    lines.push(`<p>Бросок <b>1d10 = ${total}</b> (5–10) — <b>попадание во всадника</b> (${esc(actor.name)}).</p>`);
+  }
+
+  const actorRef = actor.token?.uuid ?? actor.uuid;
+  const buttons = `<div class="card-buttons">`
+    + `<button type="button" data-vedmak="mountStatus" data-actor="${esc(actorRef)}" data-fallback="${esc(actor.uuid)}">Скакун</button>`
+    + (hitMount ? `<button type="button" data-vedmak="mountPanic" data-actor="${esc(actorRef)}" data-fallback="${esc(actor.uuid)}" data-dc="${opts.dc ?? 14}">Паника (СЛ ${opts.dc ?? 14})</button>` : "")
+    + `</div>`;
+
+  const card = await postCard(actor, `Верховой бой: попадание (${hitMount ? "Скакун" : "Всадник"})`,
+    `${lines.join("")}${buttons}`,
+    {
+      subtitle: `${actor.name} · ${updatedMount.name}`,
+      icon: "fa-solid fa-horse",
+      rolls: roll ? [roll] : [],
+      flags: { [SYS]: { mountHitSplit: { total, hitMount, incoming, dealt, mount: updatedMount } } },
+      messageMode: opts.messageMode ?? defaultMessageMode()
+    });
+
+  let panic = null;
+  if (hitMount && !opts.skipPanic) {
+    panic = await rollMountPanic(actor, opts.dc ?? 14, {
+      reason: `Попадание по скакуну (${updatedMount.name})`,
+      messageMode: opts.messageMode
+    });
+  }
+  return { roll, total, hitMount, mount: updatedMount, incoming, dealt, panic, card };
+}
+
+/**
+ * Проверка паники скакуна (Реа + Верховая езда против СЛ, по умолчанию 14).
+ * При провале отмечает скакуна как в панике (`calm: false`) и автоматически бросает таблицу потери управления (`LOSS_MOUNT`).
+ */
+export async function rollMountPanic(actor, dc = 14, opts = {}) {
+  if (!actor) return null;
+  if (dc && typeof dc === "object") { opts = dc; dc = opts.dc ?? 14; }
+  const resolvedDc = Math.max(1, Number(dc) || 14);
+  const mount = getMountState(actor);
+  const extra = [];
+  if (!mount.calm) extra.push({ label: "Скакун уже в панике", value: -2 });
+  if (opts.mod) extra.push({ label: "Модификатор", value: Number(opts.mod) || 0 });
+  const parts = buildSkillParts(actor, "riding", { extra });
+
+  const roll = await performCheck({
+    actor,
+    title: `Паника скакуна: ${mount.name}`,
+    parts,
+    dc: resolvedDc,
+    luck: opts.luck ?? 0,
+    toChat: false
+  });
+  const success = !!roll.success;
+  const updatedMount = await setMountState(actor, { calm: success });
+
+  const loss = [];
+  const rolls = [...(roll.rolls ?? [])];
+  if (!success) {
+    const rider = await new Roll("1d10").evaluate();
+    const beast = await new Roll("1d10").evaluate();
+    rolls.push(rider, beast);
+    loss.push({ who: "Наездник", roll: rider.total, text: rowFor(LOSS_MOUNT, rider.total)?.[2] ?? "" });
+    loss.push({ who: "Скакун", roll: beast.total, text: rowFor(LOSS_MOUNT, beast.total)?.[3] ?? "" });
+  }
+
+  const partsText = (roll.parts ?? [])
+    .filter(p => p.always || p.value)
+    .map(p => `${esc(p.label)} ${p.value >= 0 ? `+${p.value}` : `−${Math.abs(p.value)}`}`)
+    .join(" · ");
+  const outcomeHtml = success
+    ? `<div class="outcome success">Скакун удержан под контролем (${roll.total} против СЛ ${resolvedDc})</div>`
+    : `<div class="outcome failure">Паника и потеря управления (${roll.total} против СЛ ${resolvedDc})</div>`
+      + loss.map(l => `<div class="fumble-note"><b>${esc(l.who)} (${l.roll}):</b> ${esc(l.text)}</div>`).join("");
+  const actorRef = actor.token?.uuid ?? actor.uuid;
+  const body = `${opts.reason ? `<p class="dim">${esc(opts.reason)}</p>` : ""}`
+    + `${partsText ? `<p class="dim">${partsText}</p>` : ""}`
+    + outcomeHtml
+    + `<div class="card-buttons">`
+    + `<button type="button" data-vedmak="mountStatus" data-actor="${esc(actorRef)}" data-fallback="${esc(actor.uuid)}">Скакун (${updatedMount.hp}/${updatedMount.hpMax} ПЗ)</button>`
+    + (!success ? `<button type="button" data-vedmak="mountPanic" data-actor="${esc(actorRef)}" data-fallback="${esc(actor.uuid)}" data-dc="${resolvedDc}">Успокоить (СЛ ${resolvedDc})</button>` : "")
+    + `</div>`;
+
+  const card = await postCard(actor, `Паника скакуна: ${mount.name}`, body, {
+    subtitle: `${actor.name} · СЛ ${resolvedDc}`,
+    icon: "fa-solid fa-horse-head",
+    rolls,
+    flags: { [SYS]: { mountPanic: { success, dc: resolvedDc, total: roll.total, loss, mount: updatedMount } } },
+    messageMode: opts.messageMode ?? defaultMessageMode()
+  });
+  return { roll, success, dc: resolvedDc, mount: updatedMount, loss, card };
+}
+
+let mountChatActionsRegistered = false;
+function registerMountChatActions() {
+  if (mountChatActionsRegistered) return;
+  mountChatActionsRegistered = true;
+  const resolveBtnActor = button => resolveActor(button.dataset.actor)
+    ?? resolveActor(button.dataset.fallback)
+    ?? canvas?.tokens?.controlled?.[0]?.actor
+    ?? game.user?.character;
+  registerChatAction("mountStatus", async (_msg, button) => {
+    const actor = resolveBtnActor(button);
+    if (!actor) return ui.notifications?.warn?.("Персонаж не найден.");
+    return mountStatusDialog(actor);
+  });
+  registerChatAction("mountHitSplit", async (_msg, button) => {
+    const actor = resolveBtnActor(button);
+    if (!actor) return ui.notifications?.warn?.("Персонаж не найден.");
+    return rollMountHitSplit(actor, { damage: Number(button.dataset.damage) || 0, dc: Number(button.dataset.dc) || 14 });
+  });
+  registerChatAction("mountPanic", async (_msg, button) => {
+    const actor = resolveBtnActor(button);
+    if (!actor) return ui.notifications?.warn?.("Персонаж не найден.");
+    return rollMountPanic(actor, Number(button.dataset.dc) || 14);
+  });
+}
+registerMountChatActions();

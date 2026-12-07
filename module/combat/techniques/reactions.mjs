@@ -3,14 +3,68 @@
 
 import { ctNorm, ctEnabled, ctOpt } from "../../config/combat-techniques.mjs";
 import { postCard } from "../../core/cards.mjs";
-import { combatantFor } from "../common.mjs";
+import { combatantFor, currentTargets, isReadyWeapon, resolveActor } from "../common.mjs";
 import { playSound } from "../../fx/sounds.mjs";
 import { esc, refuse, defaultMessageMode } from "../../util.mjs";
 import {
-  hasTechnique, findTechnique, hasTwoDifferentWeapons, hasWeaponAndShield, hasArmorEnhancement
+  TECH_NAME_ALIASES, hasTechnique, findTechnique, hasTwoDifferentWeapons, hasWeaponAndShield, hasArmorEnhancement
 } from "./common.mjs";
 
 const SYS = "vedmak";
+
+/** Контратакующие и ответные боевые приёмы-реакции: запуск реальной атаки или приёма захвата. */
+const COUNTER_REACTIONS = {
+  parryAndRiposte: { mode: "weapon",  attackType: "fast" },
+  blockAndStrike:  { mode: "weapon",  attackType: "fast",   preferOneHand: true },
+  counterattack:   { mode: "unarmed", attackType: "punch" },
+  dualParryStrike: { mode: "weapon",  attackType: "fast",   preferSecondary: true },
+  secretStrike:    { mode: "weapon",  attackType: "fast",   preferTwoHand: true },
+  dancingStrike:   { mode: "weapon",  attackType: "fast" },
+  mercilessStrike: { mode: "weapon",  attackType: "strong", unarmedFallback: "punchStrong" },
+  hipThrow:        { mode: "unarmed", attackType: "trip",   grappleAttackType: "throw" },
+  masterGrappling: { mode: "unarmed", attackType: "pin" },
+  swordGrappling:  { mode: "weapon",  attackType: "disarm", unarmedFallback: "grapple" }
+};
+
+/** Определить канонический ключ приёма по `system.key` или названию предмета. */
+function resolveTechniqueKey(item) {
+  if (item?.system?.key) return item.system.key;
+  const nm = ctNorm(item?.name);
+  if (!nm) return "";
+  for (const [k, aliases] of Object.entries(TECH_NAME_ALIASES)) {
+    if (aliases.includes(nm)) return k;
+  }
+  return "";
+}
+
+/** Подобрать источник и вид атаки для контратакующей реакции актёра. */
+function pickCounterAttack(actor, spec, { weaponId = "", targets = [] } = {}) {
+  const targetActor = resolveActor(targets?.[0]?.tokenUuid ?? targets?.[0]?.actorUuid);
+  const inGrapple = !!(actor?.statuses?.has("grappled") || targetActor?.statuses?.has("grappled"));
+  const melees = (actor.itemTypes?.weapon ?? [])
+    .filter(w => !w.system?.isRanged && isReadyWeapon(actor, w))
+    .sort((a, b) => a.sort - b.sort);
+  const explicit = weaponId ? melees.find(w => w.id === weaponId) : null;
+  if (spec.mode === "unarmed" && !explicit) {
+    const attackType = inGrapple && spec.grappleAttackType ? spec.grappleAttackType : spec.attackType;
+    return { source: { kind: "unarmed" }, attackType };
+  }
+  let picked = explicit;
+  if (!picked && spec.preferSecondary && melees.length >= 2) picked = melees[1];
+  if (!picked && spec.preferTwoHand) picked = melees.find(w => (w.system.hands ?? 1) >= 2) ?? melees[0];
+  if (!picked && spec.preferOneHand) picked = melees.find(w => (w.system.hands ?? 1) === 1) ?? melees[0];
+  if (!picked) picked = melees[0] ?? null;
+
+  if (picked) {
+    const atkType = spec.mode === "unarmed" ? "pommel" : spec.attackType;
+    // Естественное оружие чудовищ не поддерживает приём «disarm»/«pommel» — переходим на безоружный приём
+    if (picked.system?.category === "natural" && (atkType === "disarm" || atkType === "pommel")) {
+      return { source: { kind: "unarmed" }, attackType: spec.unarmedFallback ?? spec.attackType ?? "grapple" };
+    }
+    return { source: { kind: "weapon", itemId: picked.id }, attackType: atkType };
+  }
+  return { source: { kind: "unarmed" }, attackType: spec.unarmedFallback ?? "punch" };
+}
 
 /**
  * Текущее состояние реакций и изменений позиции актёра в бою.
@@ -222,9 +276,11 @@ export async function openReactionDialog(actor, { label = "Реакция", staC
 }
 
 /**
- * Применить боевой приём-реакцию (с оплатой реакции + Вын + встроенным эффектом, если есть).
+ * Применить боевой приём-реакцию (с оплатой реакции + Вын + встроенным эффектом или ответной атакой).
  */
-export async function useTechniqueReaction(actor, item, { skipDialog = false, fromExtraAction = false, note = "" } = {}) {
+export async function useTechniqueReaction(actor, item, {
+  skipDialog = false, fromExtraAction = false, note = "", targets = null, weaponId = ""
+} = {}) {
   if (!actor || !item) return null;
   if (!actor.isOwner && !game.user?.isGM) return refuse("Применить реакцию может владелец персонажа или ведущий.");
 
@@ -237,7 +293,7 @@ export async function useTechniqueReaction(actor, item, { skipDialog = false, fr
     return null;
   }
 
-  const key = item.system?.key || "";
+  const key = resolveTechniqueKey(item);
   const lines = [...res.lines];
   if (note) lines.push(note);
   const plainDesc = String(item.system?.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -289,7 +345,24 @@ export async function useTechniqueReaction(actor, item, { skipDialog = false, fr
     await actor.rollSkill("physique", { mod: res.penalty, skipDialog, subtitle: "Пехотная выучка: стащить из седла (против Верховой езды)" });
   }
 
-  return { ok: true, res };
+  // Контратакующие реакции: запускаем реальную атаку / захват (динамический импорт без цикла)
+  let attackCard = null;
+  const counterSpec = COUNTER_REACTIONS[key];
+  if (counterSpec) {
+    const attackTargets = targets ?? currentTargets();
+    const picked = pickCounterAttack(actor, counterSpec, { weaponId, targets: attackTargets });
+    const { attack } = await import("../attack.mjs");
+    attackCard = await attack(actor, picked.source, {
+      attackType: picked.attackType,
+      mod: res.penalty,
+      targets: attackTargets,
+      skipDialog,
+      reactionLabel: item.name,
+      extraNotes: note ? [note] : []
+    });
+  }
+
+  return { ok: true, res, attackCard };
 }
 
 /**

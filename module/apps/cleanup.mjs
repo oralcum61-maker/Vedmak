@@ -19,8 +19,17 @@ export const STUCK_KINDS = {
   orphanPoisonMeta: { label: "Свойства яда (poisonMeta) без статуса «Отравление»", checked: true },
   leshenNoCombat: { label: "Штраф «Отвар из лешего» вне боя", checked: true },
   toxicZero: { label: "Токсичное отравление при 0% токсичности", checked: true },
+  aimNoCombat: { label: "Прицеливание (aim) вне боя или от завершённого боя", checked: true },
+  ctRefNoCombat: { label: "Невосстановленный штраф Реакции (боевые приёмы) вне боя", checked: true },
+  duelFatigue: { label: "Усталость словесного боя вне дуэли", checked: true },
+  orphanZone: { label: "Осиротевшая зона на сцене (бой завершён или заклинатель удалён)", checked: true },
   duelResolve: { label: "«Решимость» словесной дуэли (сбросится и кнопкой «Новая дуэль»)", checked: false }
 };
+
+function safeFromUuidSync(uuid) {
+  if (!uuid) return null;
+  try { return fromUuidSync(uuid); } catch { return null; }
+}
 
 /** Все акторы, которых касается чистка: мира и несвязанных токенов на сценах. */
 function allActors() {
@@ -36,13 +45,13 @@ const inAnyCombat = actor => game.combats.some(c => c.combatants.some(cb => cb.a
 
 /** Поддерживает ли заклинатель заклинание из связи эффекта. */
 function stillMaintained(link) {
-  const caster = fromUuidSync(link.casterUuid);
+  const caster = safeFromUuidSync(link.casterUuid);
   return !!caster?.effects?.some(e => e.flags?.vedmak?.maintain?.itemId === link.itemId);
 }
 
 /**
  * Найти зависшее.
- * @returns {{id: string, kind: string, actor: Actor, effectId: string|null, label: string, where: string}[]}
+ * @returns {{id: string, kind: string, actor: Actor|null, scene?: Scene, regionId?: string, effectId: string|null, label: string, where: string}[]}
  */
 export function scanStuck() {
   const found = [];
@@ -63,9 +72,54 @@ export function scanStuck() {
       else if (!fighting && !e.isTemporary && (f.timed?.rounds > 0 || f.statusRounds > 0) && !f.toxicPoison) kind = "roundsNoCombat";
       if (kind) found.push({ id: `${actor.uuid}|${e.id}`, kind, actor, effectId: e.id, label: e.name, where });
     }
-    if (actor.getFlag?.("vedmak", "duelResolve") !== undefined) {
+    const aim = actor.getFlag?.("vedmak", "aim");
+    if (aim !== undefined && (!fighting || (aim?.combatId && !game.combats.has(aim.combatId)))) {
+      found.push({
+        id: `${actor.uuid}|aimNoCombat`, kind: "aimNoCombat", actor, effectId: null,
+        label: `Прицеливание${aim?.rounds ? ` (+${aim.rounds})` : ""}`, where
+      });
+    }
+    const refSpent = Number(actor.getFlag?.("vedmak", "ctRefSpent")) || 0;
+    if (refSpent > 0 && !fighting) {
+      found.push({
+        id: `${actor.uuid}|ctRefNoCombat`, kind: "ctRefNoCombat", actor, effectId: null,
+        label: `Штраф Реакции −${refSpent} (боевые приёмы)`, where
+      });
+    }
+    const inDuel = actor.getFlag?.("vedmak", "duelResolve") !== undefined;
+    const duelFat = actor.getFlag?.("vedmak", "duelFatigue");
+    const verbalFat = actor.getFlag?.("vedmak", "verbalFatigue");
+    if (!inDuel && (duelFat !== undefined || verbalFat !== undefined)) {
+      const val = duelFat ?? verbalFat;
+      const suffix = (typeof val === "number" || typeof val === "string") ? ` (${val})` : "";
+      found.push({
+        id: `${actor.uuid}|duelFatigue`, kind: "duelFatigue", actor, effectId: null,
+        label: `Усталость словесного боя${suffix}`, where
+      });
+    }
+    if (inDuel) {
       found.push({ id: `${actor.uuid}|duelResolve`, kind: "duelResolve", actor, effectId: null,
         label: `Решимость ${actor.getFlag("vedmak", "duelResolve")}`, where });
+    }
+  }
+  for (const scene of game.scenes ?? []) {
+    for (const region of scene.regions ?? []) {
+      const z = region.flags?.vedmak?.zone;
+      if (!z) continue;
+      const deadCombat = Boolean(z.combatId && !game.combats.has(z.combatId));
+      const deadCaster = Boolean(z.actorUuid && !safeFromUuidSync(z.actorUuid));
+      if (!deadCombat && !deadCaster) continue;
+      const reasons = [deadCombat ? "бой завершён" : "", deadCaster ? "заклинатель удалён" : ""].filter(Boolean).join(", ");
+      found.push({
+        id: `${region.uuid}|orphanZone`,
+        kind: "orphanZone",
+        actor: null,
+        scene,
+        regionId: region.id,
+        effectId: null,
+        label: `${region.name || "Зона"} (${reasons})`,
+        where: `Сцена «${scene.name}»`
+      });
     }
   }
   return found;
@@ -79,15 +133,48 @@ export function scanStuck() {
 export async function clearStuck(items) {
   let n = 0;
   const byActor = new Map();
+  const byScene = new Map();
   for (const it of items) {
+    if (it.kind === "orphanZone") {
+      if (!it.scene || !it.regionId) continue;
+      if (!byScene.has(it.scene)) byScene.set(it.scene, []);
+      byScene.get(it.scene).push(it.regionId);
+      continue;
+    }
+    if (!it.actor) continue;
     if (!byActor.has(it.actor)) byActor.set(it.actor, []);
     byActor.get(it.actor).push(it);
+  }
+  for (const [scene, regionIds] of byScene) {
+    const live = [...new Set(regionIds)].filter(id => scene.regions?.has(id));
+    if (live.length) {
+      await scene.deleteEmbeddedDocuments("Region", live);
+      n += live.length;
+    }
   }
   for (const [actor, list] of byActor) {
     // Поддержание со щитом обнуляет щит — через общую функцию; прочие эффекты — одной пачкой, с урезанием ПЗ бонусов
     const plain = [];
     for (const it of list) {
-      if (it.kind === "duelResolve") { await actor.unsetFlag("vedmak", "duelResolve"); n++; continue; }
+      if (it.kind === "duelResolve") {
+        if (actor.getFlag?.("vedmak", "duelResolve") !== undefined) { await actor.unsetFlag("vedmak", "duelResolve"); n++; }
+        continue;
+      }
+      if (it.kind === "aimNoCombat") {
+        if (actor.getFlag?.("vedmak", "aim") !== undefined) { await actor.unsetFlag("vedmak", "aim"); n++; }
+        continue;
+      }
+      if (it.kind === "ctRefNoCombat") {
+        if (actor.getFlag?.("vedmak", "ctRefSpent") !== undefined) { await actor.unsetFlag("vedmak", "ctRefSpent"); n++; }
+        continue;
+      }
+      if (it.kind === "duelFatigue") {
+        let cleared = false;
+        if (actor.getFlag?.("vedmak", "duelFatigue") !== undefined) { await actor.unsetFlag("vedmak", "duelFatigue"); cleared = true; }
+        if (actor.getFlag?.("vedmak", "verbalFatigue") !== undefined) { await actor.unsetFlag("vedmak", "verbalFatigue"); cleared = true; }
+        if (cleared) n++;
+        continue;
+      }
       if (!actor.effects.has(it.effectId)) continue;
       if (actor.effects.get(it.effectId).flags?.vedmak?.maintain) { await endMaintained(actor, it.effectId); n++; }
       else plain.push(it.effectId);

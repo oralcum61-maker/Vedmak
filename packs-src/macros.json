@@ -1,0 +1,152 @@
+[
+  {
+    "_id": "2iu7PdMFt3xvnNFv",
+    "name": "Привал отряда",
+    "type": "script",
+    "author": null,
+    "scope": "global",
+    "img": "icons/environment/settlement/tent.webp",
+    "command": "game.vedmak.camp.open();",
+    "folder": [],
+    "flags": {
+      "vedmak": {
+        "origin": "Ведьмак: НРИ"
+      }
+    }
+  },
+  {
+    "_id": "I5Crn4GVDJSOnsyL",
+    "name": "Путь охотника (Охота и рыбалка)",
+    "type": "script",
+    "author": null,
+    "scope": "global",
+    "img": "icons/creatures/mammals/deer-antlers-glowing-blue.webp",
+    "command": "game.vedmak.hunting.open();",
+    "folder": [],
+    "flags": {
+      "vedmak": {
+        "origin": "Ведьмак: НРИ"
+      }
+    }
+  },
+  {
+    "_id": "O1pBIuiIB80CjScY",
+    "name": "Экран ведущего",
+    "type": "script",
+    "author": null,
+    "scope": "global",
+    "img": "icons/sundries/books/book-embossed-bound-brown.webp",
+    "command": "if (!game.user.isGM) {\n  ui.notifications.warn(\"Экран ведущего доступен только ведущему.\");\n} else {\n  game.vedmak.gmScreen.open();\n}",
+    "folder": [],
+    "flags": {
+      "vedmak": {
+        "origin": "Ведьмак: НРИ"
+      }
+    }
+  },
+  {
+    "_id": "4TtHgi21kRvEFlrZ",
+    "name": "Доска заказов и фракции",
+    "type": "script",
+    "author": null,
+    "scope": "global",
+    "img": "icons/sundries/documents/document-sealed-red-yellow.webp",
+    "command": "game.vedmak.contracts.open();",
+    "folder": [],
+    "flags": {
+      "vedmak": {
+        "origin": "Ведьмак: НРИ"
+      }
+    }
+  },
+  {
+    "_id": "jyQSkwKst3VXzHgb",
+    "name": "Континентальный банк",
+    "type": "script",
+    "author": null,
+    "scope": "global",
+    "img": "icons/commodities/currency/coins-stitched-pouch-brown.webp",
+    "command": "game.vedmak.bank.open();",
+    "folder": [],
+    "flags": {
+      "vedmak": {
+        "origin": "Ведьмак: НРИ"
+      }
+    }
+  },
+  {
+    "_id": "z23VA5pr9hBrZ6Gi",
+    "name": "Журнал медика",
+    "type": "script",
+    "author": null,
+    "scope": "global",
+    "img": "icons/skills/wounds/injury-triple-slash-bleed.webp",
+    "command": "game.vedmak.diseases.open();",
+    "folder": [],
+    "flags": {
+      "vedmak": {
+        "origin": "Ведьмак: НРИ"
+      }
+    }
+  },
+  {
+    "_id": "G2d7ytzj7R0CrGzV",
+    "name": "Календарь Континента",
+    "type": "script",
+    "author": null,
+    "scope": "global",
+    "img": "icons/magic/time/day-night-sunset-sunrise.webp",
+    "command": "game.vedmak.calendar.open();",
+    "folder": [],
+    "flags": {
+      "vedmak": {
+        "origin": "Ведьмак: НРИ"
+      }
+    }
+  },
+  {
+    "_id": "XBs9tamxZAGbeQNx",
+    "name": "Каталог компендиумов",
+    "type": "script",
+    "author": null,
+    "scope": "global",
+    "img": "icons/sundries/books/book-stack.webp",
+    "command": "game.vedmak.browser.open();",
+    "folder": [],
+    "flags": {
+      "vedmak": {
+        "origin": "Ведьмак: НРИ"
+      }
+    }
+  },
+  {
+    "_id": "rdsCnvkup6kqLf7b",
+    "name": "Открыть карту Континента",
+    "type": "script",
+    "author": null,
+    "scope": "global",
+    "img": "icons/tools/navigation/map-marked-green.webp",
+    "command": "const api = game.modules.get(\"vedmak-map\")?.api;\nif (typeof api?.open === \"function\") {\n  api.open();\n} else {\n  ui.notifications.warn(\"Модуль «Интерактивная карта Континента» не подключён.\");\n}",
+    "folder": [],
+    "flags": {
+      "vedmak": {
+        "origin": "Ведьмак: НРИ"
+      }
+    }
+  },
+  {
+    "_id": "zK5XSCRdYaGN8I6M",
+    "name": "Игры в таверне",
+    "type": "script",
+    "author": null,
+    "scope": "global",
+    "img": "icons/sundries/gaming/dice-pair-white-green.webp",
+    "command": "game.vedmak.tavern.open();",
+    "folder": [],
+    "flags": {
+      "vedmak": {
+        "origin": "Ведьмак: НРИ"
+      }
+    }
+  }
+]

@@ -39,14 +39,14 @@ import { VedmakEffectConfig } from "./module/sheets/effect-sheet.mjs";
 import { registerHelpers, preloadTemplates } from "./module/helpers.mjs";
 import { performCheck, rollD10 } from "./module/dice/check.mjs";
 import { SYSTEM_ID } from "./module/util.mjs";
-import { initSocket, canModifyWorldSettings, setWorldSetting } from "./module/core/sockets.mjs";
+import { initSocket, canModifyWorldSettings, setWorldSetting, registerLazyGMHandler } from "./module/core/sockets.mjs";
+import { registerLazyChatAction } from "./module/core/chat-actions.mjs";
 import { runPipeline } from "./module/core/pipeline.mjs";
 import { injectMetalDefs, registerCursorHooks } from "./module/core/cursors.mjs";
 import { registerSystemSettings } from "./module/core/world-settings.mjs";
 import { registerBuiltInFeatures } from "./module/features/registry.mjs";
 import { registerStatusEffects } from "./module/combat/statuses.mjs";
 import { registerMonsterTraitHooks } from "./module/combat/monster-traits.mjs";
-import { registerSchoolPerkHooks } from "./module/combat/school-perk-actions.mjs";
 import { registerImmortality } from "./module/combat/immortality.mjs";
 import { VedmakCombat } from "./module/combat/combat.mjs";
 import { registerChatListeners, chatActionsRunning } from "./module/combat/chat.mjs";
@@ -63,7 +63,6 @@ import * as combatTechniques from "./module/combat/combat-techniques.mjs";
 import { DERIVED_ANTIVENOM_BY_POISON, peEnabled, peNorm } from "./module/config/performance-enhancing.mjs";
 import { rollStunSave, rollDeathSave, clearStatusCheck, escapeGrapple, treatCritWound } from "./module/combat/saves.mjs";
 import { controlCheck } from "./module/combat/mounted.mjs";
-import { applyFumble } from "./module/combat/fumbles.mjs";
 import { registerWallCover, wallCover } from "./module/combat/cover.mjs";
 import { castSpell } from "./module/magic/cast.mjs";
 import { extendOptionalSpell } from "./module/magic/effects.mjs";
@@ -110,8 +109,27 @@ import { registerSharedView, registerSharedViews } from "./module/apps/shared-vi
 import { touchDimeritium, endDimeritium } from "./module/magic/dimeritium.mjs";
 import { registerZoneEffectHooks } from "./module/magic/zone-effects.mjs";
 import { registerVisionSpeedups, setVisionSpeedups } from "./module/fx/vision-speed.mjs";
-import * as light from "./module/character/light.mjs";
-import * as TOME_CFG from "./module/config/tome-of-chaos.mjs";
+import { registerLightHooks, toggleLightSource, isLightSource, activeLightSources } from "./module/character/light.mjs";
+
+let fumblesPromise = null;
+const loadFumbles = () => (fumblesPromise ??= import("./module/combat/fumbles.mjs"));
+const applyFumbleLazy = (...args) => loadFumbles().then(m => m.applyFumble(...args));
+
+let schoolPerksPromise = null;
+const loadSchoolPerks = () => (schoolPerksPromise ??= import("./module/combat/school-perk-actions.mjs"));
+
+function registerSchoolPerkHooksLazy() {
+  registerLazyGMHandler("schoolPerkUsed", loadSchoolPerks);
+  registerLazyChatAction("schoolPerk", loadSchoolPerks);
+  Hooks.on("renderChatMessageHTML", (message, html) => {
+    if (!message?.flags?.[SYSTEM_ID]?.schoolPerkUsed) return;
+    for (const button of html.querySelectorAll('[data-vedmak="schoolPerk"]')) {
+      button.disabled = true;
+      button.dataset.done = "1";
+      button.dataset.tooltip = "Свойство школы уже использовано";
+    }
+  });
+}
 
 const MIGRATION_KEYS = [
   "bestiaryVigor", "bestiaryRotation", "storagesFromMigratedLoot",
@@ -132,7 +150,6 @@ Hooks.once("init", () => {
     ...MAGIC_CFG,
     ...CHARACTER_CFG,
     ...CRAFTING_CFG,
-    ...TOME_CFG,
     MONSTER_CLASSES, THREAT_COMPLEXITY, THREAT_DIFFICULTY
   };
 
@@ -162,7 +179,8 @@ Hooks.once("init", () => {
   registerCalendarAppUiLazy();
   registerStatusEffects();
   registerMonsterTraitHooks();
-  registerSchoolPerkHooks();
+  registerSchoolPerkHooksLazy();
+  registerLazyChatAction("applyFumble", loadFumbles);
   registerImmortality();
   registerTacticsHandlersLazy();
   registerSystemSettings({
@@ -264,7 +282,7 @@ Hooks.once("init", () => {
   registerWallCover();
   registerImplantHooksLazy();
   registerContinentBridgeLazy();
-  light.registerLightHooks();
+  registerLightHooks();
   registerChaosHandlersLazy();
 
   // API для макросов
@@ -281,13 +299,13 @@ Hooks.once("init", () => {
     camp: campLazyApi,
     zones: { createZone, removeZones },
     tactics: tacticsLazyApi,
-    controlCheck, castSpell, extendOptionalSpell, applyFumble, wallCover,
+    controlCheck, castSpell, extendOptionalSpell, applyFumble: applyFumbleLazy, wallCover,
     advancement, crafting, alchemy, enhancements: enhancementsLazyApi, implant: implantDialogLazy,
     dimeritium: { touch: touchDimeritium, end: endDimeritium },
     light: {
-      toggleLightSource: light.toggleLightSource,
-      isLightSource: light.isLightSource,
-      activeLightSources: light.activeLightSources
+      toggleLightSource,
+      isLightSource,
+      activeLightSources
     },
     openWizard: async actor => {
       const [, { CharacterWizard }] = await Promise.all([ensureRareCss(), import("./module/character/wizard.mjs")]);

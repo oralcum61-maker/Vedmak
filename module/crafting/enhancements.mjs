@@ -15,6 +15,66 @@ import { playSound } from "../fx/sounds.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 
+/**
+ * Справочник механических эффектов рунных слов оружия («Том Хаоса», стр. 112) — аналог GLYPH_FX для брони.
+ * Ключ — название в нижнем регистре без «ё» и кавычек; работает и для слов, нанесённых ранее.
+ *   fireDamage        — урон считается огненным (мимо физ. сопротивлений Р/К/Д, без поджога)
+ *   deflect           — отбивание снарядов оружием (−6) или +2 к навыку «Отбивание стрел»
+ *   focusStaDamage    — при сотворении заклинания через это оружие как фокус цель теряет доп. Вын
+ *   adrenalineStaCost — трата кости адреналина стоит 5 Вын вместо 10
+ *   reliability       — +N к Надёжности оружия/щита при наложении
+ *   doubleDurationRoll — длительность заклинания кубиками бросается дважды, берётся большее
+ *   killRecoverSta    — убийство этим оружием возвращает Вын в размере Восстановления
+ *   extraWear         — пробившая атака снимает +N ПБ брони или Надёжности щита
+ */
+export const RUNEWORD_FX = {
+  "рунное слово: горение":    { label: "Горение",    fireDamage: true },
+  "рунное слово: отражение":  { label: "Отражение",  deflect: true, deflectBonus: 2, deflectPenalty: -6 },
+  "рунное слово: истощение":  { label: "Истощение",  focusStaDamage: "1d6" },
+  "рунное слово: размещение": { label: "Размещение", adrenalineStaCost: 5 },
+  "рунное слово: сохранение": { label: "Сохранение", reliability: 5 },
+  "рунное слово: продление":  { label: "Продление",  doubleDurationRoll: true },
+  "рунное слово: омоложение": { label: "Омоложение", killRecoverSta: true },
+  "рунное слово: стригущий":  { label: "Стригущий",  extraWear: 1 }
+};
+
+/** Нормализованный ключ рунного слова (без регистра, «ё» и кавычек). */
+const normRuneword = s => String(s ?? "").toLowerCase().replace(/ё/g, "е").replace(/[«»"„“”]/g, "").trim();
+
+/** Механический эффект рунного слова по названию (полному или короткому) или null. */
+export function runewordFx(name) {
+  const n = normRuneword(name);
+  if (!n) return null;
+  return RUNEWORD_FX[n] ?? RUNEWORD_FX[`рунное слово: ${n}`] ?? null;
+}
+
+/** Все распознанные рунные слова на оружии (документ Item или снимок weapon из карточки атаки): [{name, fx}]. */
+export function weaponRunewords(weapon) {
+  const effs = weapon?.effects ?? weapon?.system?.effects ?? [];
+  const out = [];
+  const seen = new Set();
+  for (const e of effs) {
+    const src = e?.source || (e?.key === "rune" ? e.value : "");
+    const fx = runewordFx(src);
+    if (!fx) continue;
+    const k = normRuneword(src);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ name: e.source || `Рунное слово: ${fx.label}`, fx });
+  }
+  return out;
+}
+
+/** Найти на готовом (экипированном) оружии актёра рунное слово с указанным свойством `prop` (или null). */
+export function actorRuneword(actor, prop) {
+  for (const w of actor?.itemTypes?.weapon ?? []) {
+    if (actor.type === "character" && !w.system?.equipped && w.system?.category !== "natural") continue;
+    const hit = weaponRunewords(w).find(r => r.fx[prop]);
+    if (hit) return { weapon: w, ...hit };
+  }
+  return null;
+}
+
 async function craftingCheck(actor, dc, title) {
   const extra = !hasTool(actor, "craftsman") ? [{ label: "Без инструментов ремесленника", value: -4 }] : [];
   return dialogCheck({ actor, title, parts: buildSkillParts(actor, "crafting", { extra }), dc });
@@ -350,17 +410,22 @@ async function attachEnchantment(actor, item) {
   const s = item.system;
   const weapon = s.kind === "runeword";
   const slots = ENCHANT_SLOTS[s.size] ?? ENCHANT_SLOTS.small;
+  const rwFx = weapon ? runewordFx(item.name) : null;
+  const allowsShield = /щит/i.test(s.effect ?? "");
   const targets = weapon
-    ? actor.itemTypes.weapon
-    : actor.itemTypes.armor.filter(a => !a.system.isShield || s.effect.includes("щит"));
+    ? [
+        ...actor.itemTypes.weapon,
+        ...(allowsShield ? actor.itemTypes.armor.filter(a => a.system.isShield) : [])
+      ]
+    : actor.itemTypes.armor.filter(a => !a.system.isShield || allowsShield);
   // Предмет несёт только одно зачарование: второе слово поверх первого не ляжет.
   // Старые руны/глифы сгорают при наложении, поэтому считаем все ячейки за вычетом несгораемых накладок брони.
-  const free = targets.filter(t => enchantableSlots(t, weapon) >= slots && !isEnchanted(t));
+  const free = targets.filter(t => enchantableSlots(t, t.type === "weapon") >= slots && !isEnchanted(t));
   if (!free.length) {
     return ui.notifications.warn(`Нужен незачарованный предмет с достаточным числом ячеек усиления: ${slots}.`);
   }
   const chosen = await pickTargets(`${item.name}: на что наложить`,
-    free.map(t => ({ item: t, label: `${t.name} — ячеек под зачарование: ${enchantableSlots(t, weapon)} (свободно: ${t.system.freeSlots})` })),
+    free.map(t => ({ item: t, label: `${t.name} — ячеек под зачарование: ${enchantableSlots(t, t.type === "weapon")} (свободно: ${t.system.freeSlots})` })),
     { hint: `Зачарование занимает ${slots} ячейки. Другие руны и глифы на предмете при этом сгорают, `
           + "и новых наложить уже нельзя." });
   if (!chosen) return null;
@@ -368,24 +433,43 @@ async function attachEnchantment(actor, item) {
   const check = await craftingCheck(actor, s.size === "large" ? 21 : 15, `Зачарование: ${item.name}`);
   if (!check?.success) return null;
 
-  if (weapon) {
-    const effects = target.system.toObject().effects.filter(e => !e.source);
+  const extraLines = [];
+  if (target.type === "weapon") {
+    const srcObj = target.system.toObject();
+    const effects = (srcObj.effects ?? []).filter(e => !e.source);
     effects.push({ key: "rune", value: s.effect, source: item.name, slots });
-    await target.update({ "system.effects": effects });
+    const update = { "system.effects": effects };
+    if (rwFx?.reliability) {
+      update["system.reliability.max"] = (srcObj.reliability?.max ?? 0) + rwFx.reliability;
+      update["system.reliability.value"] = (srcObj.reliability?.value ?? 0) + rwFx.reliability;
+      extraLines.push(`Надёжность +${rwFx.reliability}.`);
+    }
+    if (rwFx?.accuracy) {
+      update["system.accuracy"] = (srcObj.accuracy ?? 0) + rwFx.accuracy;
+      extraLines.push(`Точность +${rwFx.accuracy}.`);
+    }
+    await target.update(update);
   } else {
-    const all = target.system.toObject().enhancements;
+    const srcObj = target.system.toObject();
+    const all = srcObj.enhancements;
     const kept = all.filter(e => e.kind === "armor");
     // Сгоревшие глифы уносят свою ПБ («Глиф укрепления»), слово «Вес» приносит свою (PLAN 4.179)
     const burnt = all.filter(e => e.kind !== "armor").reduce((n, e) => n + (e.sp || 0), 0);
-    const sp = glyphFx(item.name)?.sp ?? 0;
+    const sp = weapon ? 0 : (glyphFx(item.name)?.sp ?? 0);
     kept.push({ name: item.name, kind: "glyph", sp, resist: [], effect: s.effect,
                 element: s.element, slots });
     const update = { "system.enhancements": kept };
-    if (sp - burnt) update["system.sp"] = spPlus(target.system.toObject().sp, sp - burnt);
+    if (sp - burnt) update["system.sp"] = spPlus(srcObj.sp, sp - burnt);
+    if (rwFx?.reliability) {
+      update["system.reliability.max"] = (srcObj.reliability?.max ?? 0) + rwFx.reliability;
+      update["system.reliability.value"] = (srcObj.reliability?.value ?? 0) + rwFx.reliability;
+      extraLines.push(`Надёжность +${rwFx.reliability}.`);
+    }
     await target.update(update);
   }
   await spendOne(item);
   playSound("craft-rune");
+  const suffix = extraLines.length ? ` (${extraLines.join(" ")})` : "";
   return postCard(actor, "Зачарование наложено",
-    `<p><b>${item.name}</b> → «${target.name}»: ${s.effect}</p>`, { icon: "fa-solid fa-wand-sparkles" });
+    `<p><b>${item.name}</b> → «${target.name}»: ${s.effect}${suffix}</p>`, { icon: "fa-solid fa-wand-sparkles" });
 }
