@@ -238,22 +238,3 @@ export async function implant(actor, { kind, key, tier = "small", mage = actor, 
   return postCard(actor, result.success ? "Вживление удалось" : "Вживление с осложнением", lines.join(""),
     { subtitle: name, icon: "fa-solid fa-gem" });
 }
-
-/** Удалили вживлённое — убрать и его эффект Точности, заклинание глифа и вторую мутацию. */
-export function registerImplantHooks() {
-  Hooks.on("deleteItem", (item, options, userId) => {
-    const imp = item.flags?.[SYS]?.implant;
-    const actor = item.parent;
-    if (!imp || imp.extra || userId !== game.user.id || !actor) return;
-    const linked = i => i.flags?.[SYS]?.implantOf === item.id;
-    const isOwnExtra = i => {
-      const f = i.flags?.[SYS]?.implant;
-      if (!f?.extra) return false;
-      return imp.group ? f.group === imp.group : (!f.group && f.key === imp.key);
-    };
-    const items = actor.items.filter(i => linked(i) || isOwnExtra(i)).map(i => i.id);
-    const effects = actor.effects.filter(linked).map(e => e.id);
-    if (items.length) actor.deleteEmbeddedDocuments("Item", items).catch(err => console.warn("vedmak | удаление вживлённого", err));
-    if (effects.length) actor.deleteEmbeddedDocuments("ActiveEffect", effects).catch(err => console.warn("vedmak | удаление эффекта вживлённого", err));
-  });
-}

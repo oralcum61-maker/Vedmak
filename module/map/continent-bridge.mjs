@@ -8,7 +8,7 @@ import { SYSTEM_ID, compareRu, esc, normName, plural, refuse, worldSetting, part
 import { REGIONS } from "../config/character.mjs";
 import { SUBSTANCES } from "../config/crafting.mjs";
 import { giveItems } from "../crafting/craft.mjs";
-import { resolveActor, asGM, registerGMHandler } from "../core/sockets.mjs";
+import { resolveActor, asGM, registerGMHandler, userOwnsAny, findRecentMessage, setWorldSetting } from "../core/sockets.mjs";
 import { postCard } from "../core/cards.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
 import { townAlerts } from "../settlement/alerts.mjs";
@@ -33,11 +33,8 @@ export async function syncRegionFromRealm(realmOrId, { notify = true } = {}) {
   if (!next || !REGIONS[next]) return null;
   const prev = worldSetting("region", "north");
   if (prev === next) return next;
-  if (!game.user.isGM) {
-    if (game.users.activeGM) await asGM("syncMapRegion", { region: next, realmLabel: realmOrId?.ru || "" });
-    return next;
-  }
-  await game.settings.set(SYSTEM_ID, "region", next);
+  if (!game.user.isGM) return next;
+  await setWorldSetting("region", next);
   if (notify) {
     const realmLabel = typeof realmOrId === "object" && realmOrId?.ru ? ` (${realmOrId.ru})` : "";
     ui.notifications?.info?.(`Территория отряда обновлена: ${REGIONS[next].label}${realmLabel}.`);
@@ -379,27 +376,78 @@ function userOwnsAnyPC(user) {
   return game.actors.some(a => a.type === "character" && a.testUserPermission?.(user, "OWNER"));
 }
 
-export async function handleSyncMapRegion({ region, realmLabel }) {
+const HAGGLE_TITLE_RE = /торговл|убежден/i;
+
+export async function handleSyncMapRegion({ region, realmLabel } = {}, userId = null) {
+  if (userId && !game.users.get(userId)?.isGM) {
+    return console.warn(`vedmak | отклонён syncMapRegion от не-ГМ: ${game.users.get(userId)?.name ?? userId}`);
+  }
   if (!worldSetting("mapAutoRegion", true) || !REGIONS[region]) return;
   if (worldSetting("region", "north") === region) return;
-  await game.settings.set(SYSTEM_ID, "region", region);
+  await setWorldSetting("region", region);
   ui.notifications?.info?.(`Территория отряда обновлена: ${REGIONS[region].label}${realmLabel ? ` (${realmLabel})` : ""}.`);
 }
 
-export async function handleFinishContractHaggle({ messageId, newReward }) {
+export async function handleFinishContractHaggle({ messageId, newReward } = {}, userId = null) {
+  const user = userId ? game.users.get(userId) : game.user;
+  if (!user?.active) return;
   const msg = game.messages.get(messageId);
   const inVedmak = msg?.flags?.vedmak?.contract;
   const inMap = msg?.flags?.["vedmak-map"]?.contract;
   const c = inVedmak ?? inMap;
   if (!c || inVedmak?.haggled || inMap?.haggled) return;
+
   const baseCrowns = parseRewardCrowns(c.reward);
-  let safeReward = String(newReward ?? c.reward ?? "").slice(0, 80);
-  if (baseCrowns > 0) {
-    const nextCrowns = parseRewardCrowns(safeReward);
-    if (nextCrowns > Math.round(baseCrowns * 1.5) || nextCrowns < baseCrowns) {
-      safeReward = String(c.reward ?? "").slice(0, 80);
+  const origReward = String(c.reward ?? "").slice(0, 80);
+  let safeReward = origReward;
+
+  if (!user.isGM) {
+    if (!userOwnsAnyPC(user)) return;
+    const cutoff = Date.now() - 120_000;
+    const proof = await findRecentMessage(m => {
+      if (m.author?.id !== userId || (m.timestamp ?? 0) < cutoff) return false;
+      if (!m.rolls?.length) return false;
+      const f = m.flags?.vedmak;
+      if (f?.haggleApplied) return false;
+      const chk = f?.check;
+      if (!chk || !HAGGLE_TITLE_RE.test(String(chk.title ?? ""))) return false;
+      if (f.contractHaggle && f.contractHaggle.messageId !== messageId) return false;
+      const speakerActor = m.speaker?.actor ? game.actors.get(m.speaker.actor) : null;
+      if (speakerActor && !userOwnsAny(userId, speakerActor)) return false;
+      return true;
+    });
+    if (!proof) {
+      return console.warn(`vedmak | отклонён finishContractHaggle без свежего броска торга от ${user.name ?? userId}`);
+    }
+    await proof.setFlag("vedmak", "haggleApplied", true);
+
+    const chk = proof.flags?.vedmak?.check;
+    const d10 = proof.rolls?.[0]?.total;
+    const realTotal = (Number.isFinite(d10) && Number.isFinite(chk?.base))
+      ? (proof.rolls.length > 1 ? Math.max(Math.min(chk.base, 0), chk.base - (proof.rolls[1]?.total ?? 0)) : chk.base + d10)
+      : NaN;
+    const rollOk = !!chk?.success && Number.isFinite(realTotal) && (!Number.isFinite(chk?.dc) || realTotal > chk.dc);
+
+    // При baseCrowns === 0 не-ГМ запрещено перезаписывать текстовую награду произвольной строкой
+    if (rollOk && baseCrowns > 0) {
+      const nextCrowns = parseRewardCrowns(newReward);
+      const minCrowns = Math.round(baseCrowns * 0.5);
+      const maxCrowns = Math.round(baseCrowns * 1.5);
+      if (nextCrowns >= minCrowns && nextCrowns <= maxCrowns && nextCrowns !== baseCrowns) {
+        const pct = Math.round(((nextCrowns - baseCrowns) / baseCrowns) * 100);
+        safeReward = `${nextCrowns} крон (${pct > 0 ? "+" : ""}${pct}%)`;
+      }
+    }
+  } else {
+    safeReward = String(newReward ?? c.reward ?? "").slice(0, 80);
+    if (baseCrowns > 0) {
+      const nextCrowns = parseRewardCrowns(safeReward);
+      if (nextCrowns > Math.round(baseCrowns * 1.5) || nextCrowns < Math.round(baseCrowns * 0.5)) {
+        safeReward = origReward;
+      }
     }
   }
+
   await msg.setFlag("vedmak", "contract", { ...c, reward: safeReward, haggled: true });
   if (inMap) {
     await msg.setFlag("vedmak-map", "contract", { ...inMap, reward: safeReward, haggled: true });
@@ -431,7 +479,8 @@ export async function handleHaggleContract(message) {
 
   const res = await actor.rollSkill(skillKey, {
     dc,
-    subtitle: `Торг за заказ «${c.name}» (${c.client || "наниматель"}: ${dc})`
+    subtitle: `Торг за заказ «${c.name}» (${c.client || "наниматель"}: ${dc})`,
+    flags: { contractHaggle: { messageId: message.id, skill: skillKey, dc, actorUuid: actor.uuid } }
   });
   if (!res) return;
 
@@ -484,7 +533,7 @@ export function registerContinentBridge() {
   bridgeRegistered = true;
 
   registerGMHandler("syncMapRegion", handleSyncMapRegion, {
-    auth: (_data, user) => userOwnsAnyPC(user)
+    gmOnly: true
   });
 
   registerGMHandler("finishContractHaggle", handleFinishContractHaggle, {

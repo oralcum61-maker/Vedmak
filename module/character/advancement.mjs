@@ -103,6 +103,7 @@ export function abilityOffer(actor, branch, index) {
 
 /** Подтвердить трату, списать О.У, применить изменение и написать в чат. */
 async function spend(actor, offerFn, apply, { skipConfirm = false, kind = "", actorPatch = null } = {}) {
+  if (!actor?.isOwner && !game.user?.isGM) return refuse("Развивать персонажа может его владелец или ведущий.");
   const offer = typeof offerFn === "function" ? offerFn() : offerFn;
   if (offer.error) return refuse(offer.error);
   let ip = actor.system.improvementPoints.value;
@@ -126,10 +127,10 @@ async function spend(actor, offerFn, apply, { skipConfirm = false, kind = "", ac
   if (ip < fresh.cost) return refuse(`Не хватает О.У: нужно ${fresh.cost}, есть ${ip}.`);
   const left = ip - fresh.cost;
   if (actorPatch) {
-    await actor.update({ ...actorPatch(fresh), "system.improvementPoints.value": left });
+    await actor.update({ ...actorPatch(fresh), "system.improvementPoints.value": left }, { vedmakAllowIp: true });
   } else {
     await apply(fresh);
-    await actor.update({ "system.improvementPoints.value": left });
+    await actor.update({ "system.improvementPoints.value": left }, { vedmakAllowIp: true });
   }
   await postCard(actor, "Развитие", `<p>${kind ? `${kind}: ` : ""}<b>${esc(fresh.label)}</b> ${fresh.from} → ${fresh.to}</p>
     <p class="hint">Потрачено ${fresh.cost} О.У, осталось ${left}.</p>`, { icon: "fa-solid fa-arrow-up-right-dots", cls: "advancement" });
@@ -170,6 +171,7 @@ export function setAbilityValue(profession, branch, index, value) {
 
 /** Начислить О.У (ведущий, стр. 59). */
 export async function grantImprovementPoints(actor) {
+  if (!game.user?.isGM) return refuse("Начислять Очки Улучшения может только ведущий.");
   const amount = await DialogV2.wait({
     window: { title: "Начислить О.У" },
     classes: ["vedmak", "vedmak-dialog"],
@@ -184,7 +186,10 @@ export async function grantImprovementPoints(actor) {
   });
   if (!amount || amount === "cancel" || !amount.amount) return;
   const ip = actor.system.improvementPoints;
-  await actor.update({ "system.improvementPoints.value": ip.value + amount.amount, "system.improvementPoints.total": ip.total + Math.max(0, amount.amount) });
+  await actor.update(
+    { "system.improvementPoints.value": ip.value + amount.amount, "system.improvementPoints.total": ip.total + Math.max(0, amount.amount) },
+    { vedmakAllowIp: true }
+  );
   await postCard(actor, "Очки Улучшения",
     `<p><b>${esc(actor.name)}</b> получает ${amount.amount} О.У${amount.reason ? ` — ${esc(amount.reason)}` : ""}.</p>`,
     { icon: "fa-solid fa-star", cls: "advancement" });
@@ -233,6 +238,7 @@ export function learningCheck(actor, spell) {
  * @returns {Promise<"learn"|"add"|null>}
  */
 export async function learnSpellDialog(actor, spell) {
+  if (!actor?.isOwner && !game.user?.isGM) return refuse("Изучать магию может владелец персонажа или ведущий.");
   const level = learningLevel(spell);
   const cfg = MAGIC_LEARNING[level] ?? MAGIC_LEARNING.novice;
   const problem = learningCheck(actor, spell);
@@ -260,7 +266,7 @@ export async function learnSpellDialog(actor, spell) {
   if (choice !== "learn") return choice === "add" ? "add" : null;
   const ipNow = actor.system.improvementPoints.value;
   if (ipNow < cfg.ip) return refuse(`Не хватает О.У: нужно ${cfg.ip}, есть ${ipNow}.`);
-  await actor.update({ "system.improvementPoints.value": ipNow - cfg.ip });
+  await actor.update({ "system.improvementPoints.value": ipNow - cfg.ip }, { vedmakAllowIp: true });
   await postCard(actor, "Изучение магии", `<p><b>${esc(spell.name)}</b> (${kindLabel})</p>
     <p>Потрачено ${cfg.ip} О.У. Время: ${cfg.time}; нужно ${cfg.checks} успешных проверок навыка «${skill}» со СЛ ${cfg.dc}.</p>`,
     { icon: "fa-solid fa-book-open", cls: "advancement" });

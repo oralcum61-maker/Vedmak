@@ -6,7 +6,7 @@ import { CLUE_TYPES, MYSTERY_DIFFICULTY, OBFUSCATION, OBSTACLE_TYPES, OBSTACLES_
 import { SKILLS } from "../config/skills.mjs";
 import {
   mysteries, saveMysteries, newMystery, newClue, focusOf, actingActor, evidenceCheck, deductionHint, obstacle,
-  restFocus, setFocus, checkedToday, interrogationDuel
+  restFocus, setFocus, checkedToday, interrogationDuel, invQueued
 } from "../investigation/investigation.mjs";
 import { resolveActor } from "../core/sockets.mjs";
 import { compareRu, esc } from "../util.mjs";
@@ -107,29 +107,39 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   async #saveField(el) {
-    const list = mysteries();
-    const m = list.find(x => x.id === this.selected);
-    if (!m) return;
-    const target = el.dataset.clue ? m.clues.find(c => c.id === el.dataset.clue) : m;
-    if (!target) return;
+    if (!game.user.isGM) return;
+    const selectedId = this.selected;
+    const clueId = el.dataset.clue;
+    const field = el.dataset.field;
     let value = el.type === "checkbox" ? el.checked : el.value;
     if (el.dataset.number !== undefined) value = Math.max(0, Number(value) || 0);
-    foundry.utils.setProperty(target, el.dataset.field, value);
-    // Смена сложности — новая Сложность (пока тайну не начали разгадывать)
-    if (el.dataset.field === "difficulty" && m.complexity.value === m.complexity.max) {
-      const c = MYSTERY_DIFFICULTY[value]?.complexity ?? m.complexity.max;
-      m.complexity = { value: c, max: c };
-    }
-    if (el.dataset.field === "complexity.max") m.complexity.value = Math.min(m.complexity.value, m.complexity.max);
-    await saveMysteries(list);
+    await invQueued(async () => {
+      const list = mysteries();
+      const m = list.find(x => x.id === selectedId);
+      if (!m) return;
+      const target = clueId ? m.clues.find(c => c.id === clueId) : m;
+      if (!target) return;
+      foundry.utils.setProperty(target, field, value);
+      // Смена сложности — новая Сложность (пока тайну не начали разгадывать)
+      if (field === "difficulty" && m.complexity.value === m.complexity.max) {
+        const c = MYSTERY_DIFFICULTY[value]?.complexity ?? m.complexity.max;
+        m.complexity = { value: c, max: c };
+      }
+      if (field === "complexity.max") m.complexity.value = Math.min(m.complexity.value, m.complexity.max);
+      await saveMysteries(list);
+    });
   }
 
   async #mutate(fn) {
-    const list = mysteries();
-    const m = list.find(x => x.id === this.selected);
-    if (!m) return;
-    fn(m, list);
-    await saveMysteries(list);
+    if (!game.user.isGM) return;
+    const selectedId = this.selected;
+    await invQueued(async () => {
+      const list = mysteries();
+      const m = list.find(x => x.id === selectedId);
+      if (!m) return;
+      fn(m, list);
+      await saveMysteries(list);
+    });
   }
 
   static #onSelect(event, target) {
@@ -138,27 +148,38 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   static async #onAddMystery() {
-    const list = mysteries();
-    const m = newMystery();
-    list.push(m);
-    this.selected = m.id;
-    await saveMysteries(list);
+    if (!game.user.isGM) return;
+    await invQueued(async () => {
+      const list = mysteries();
+      const m = newMystery();
+      list.push(m);
+      this.selected = m.id;
+      await saveMysteries(list);
+    });
   }
 
   static async #onDeleteMystery() {
+    if (!game.user.isGM) return;
     const m = mysteries().find(x => x.id === this.selected);
     if (!m) return;
     const ok = await foundry.applications.api.DialogV2.confirm({
       window: { title: "Удалить тайну" }, content: `<p>Удалить «${esc(m.goal)}» со всеми уликами?</p>`, rejectClose: false
     });
     if (!ok) return;
-    await saveMysteries(mysteries().filter(x => x.id !== m.id));
-    this.selected = null;
+    const delId = m.id;
+    await invQueued(async () => {
+      await saveMysteries(mysteries().filter(x => x.id !== delId));
+    });
+    if (this.selected === delId) this.selected = null;
   }
 
-  static async #onAddClue() { await this.#mutate(m => m.clues.push(newClue())); }
+  static async #onAddClue() {
+    if (!game.user.isGM) return;
+    await this.#mutate(m => m.clues.push(newClue()));
+  }
 
   static async #onDeleteClue(event, target) {
+    if (!game.user.isGM) return;
     const id = target.closest("[data-clue-id]")?.dataset.clueId;
     await this.#mutate(m => { m.clues = m.clues.filter(c => c.id !== id); });
   }
@@ -172,6 +193,7 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   static async #onDuel(event, target) {
+    if (!game.user.isGM) return;
     await interrogationDuel(this.selected, target.closest("[data-clue-id]")?.dataset.clueId);
   }
 
@@ -182,6 +204,7 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   static async #onObstacle() {
+    if (!game.user.isGM) return;
     const m = mysteries().find(x => x.id === this.selected);
     if (!m?.participants.length) return ui.notifications.warn("Сначала добавьте участников расследования.");
     const people = m.participants.map(u => resolveActor(u)).filter(Boolean);
@@ -206,12 +229,14 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   static async #onAddPlayers() {
+    if (!game.user.isGM) return;
     const chars = game.users.filter(u => !u.isGM && u.character).map(u => u.character.uuid);
     const tokens = (canvas?.tokens?.controlled ?? []).map(t => t.actor).filter(a => a?.type === "character").map(a => a.uuid);
     await this.#mutate(m => { m.participants = [...new Set([...m.participants, ...chars, ...tokens])]; });
   }
 
   static async #onRemoveParticipant(event, target) {
+    if (!game.user.isGM) return;
     const uuid = target.closest("[data-uuid]")?.dataset.uuid;
     await this.#mutate(m => { m.participants = m.participants.filter(u => u !== uuid); });
   }
@@ -226,29 +251,4 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const actor = resolveActor(el.closest("[data-uuid]")?.dataset.uuid);
     if (actor && game.user.isGM) await setFocus(actor, el.value);
   }
-}
-
-/** Кнопка «Расследования» в шапке вкладки журналов. */
-export function registerInvestigationUi() {
-  Hooks.on("renderJournalDirectory", (app, html) => {
-    if (!game.settings.get("vedmak", "investigation")) return;
-    const root = html instanceof HTMLElement ? html : html?.[0];
-    const header = root?.querySelector(".directory-header .header-actions") ?? root?.querySelector(".directory-header");
-    if (!header || header.querySelector(".vd-investigation")) return;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "vd-investigation";
-    btn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i> Расследования';
-    btn.addEventListener("click", () => InvestigationApp.open());
-    header.append(btn);
-  });
-  // Фокус участников меняется — окно перерисовывается (не мешая вводу текста и не реагируя на чужие правки)
-  Hooks.on("updateActor", (actor, changes) => {
-    if (actor.type !== "character" || !foundry.utils.hasProperty(changes, "system.focus")) return;
-    const app = foundry.applications.instances.get("vedmak-investigation");
-    if (!app?.rendered) return;
-    const active = document.activeElement;
-    if (active && app.element?.contains(active) && active.matches?.("input, textarea, select")) return;
-    InvestigationApp.refresh();
-  });
 }

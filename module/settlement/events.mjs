@@ -5,6 +5,7 @@
 import { SETTLEMENT_EVENTS, CHECK_BASES, EVENT_CHANCE, rollEvent, effectLabel } from "../config/settlement-events.mjs";
 import { APPROVAL_MAX } from "../config/settlement-core.mjs";
 import { rollFormulaSync, costLabel, WEALTH } from "./rules.mjs";
+import { asGM, userOwnsAny, notifyUser } from "../core/sockets.mjs";
 import { postCard } from "../core/cards.mjs";
 import { playSound } from "../fx/sounds.mjs";
 import { refuse, once, diceRandom as rand } from "../util.mjs";
@@ -116,55 +117,76 @@ function applyEffects(actor, effects, update, lines, modifiers) {
   }
 }
 
+/** Атомарное применение решения события на activeGM (защита от двойного решения совладельцем и ГМ). */
+export async function handleSettlementEventDecide({ settlementUuid, decisionId, index, auto = false }, userId) {
+  const user = game.users.get(userId);
+  const actor = await fromUuid(settlementUuid);
+  if (!user || actor?.type !== "settlement") return null;
+  if (!userOwnsAny(userId, actor)) {
+    notifyUser(userId, "Решает правитель — владелец поселения.", "warn");
+    return null;
+  }
+  if (auto && !user.isGM) return null;
+  const d = actor.system.decisions.find(x => x.id === decisionId);
+  const ev = d ? SETTLEMENT_EVENTS[d.key] : null;
+  if (!ev) return null;
+  if (auto) index = defaultChoice(actor, d);
+  const choice = ev.choices[index];
+  const update = {};
+  const lines = [];
+  const modifiers = [...(actor.system.modifiers ?? [])];
+  let check = null;
+  if (choice) {
+    const can = canChoose(actor, choice);
+    if (!can.ok) {
+      notifyUser(userId, can.why, "warn");
+      return null;
+    }
+    for (const c of choice.cost ?? []) {
+      if (c.resource === WEALTH) update["system.wealth"] = r3((update["system.wealth"] ?? actor.system.wealth) - c.qty);
+      else update[`system.stock.${c.resource}`] = r1((update[`system.stock.${c.resource}`] ?? actor.system.stockMap[c.resource] ?? 0) - c.qty);
+    }
+    if (choice.cost?.length) lines.push(`Потрачено: ${costLabel(choice.cost)}`);
+    applyEffects(actor, choice.effects, update, lines, modifiers);
+    if (choice.check) {
+      const s = eventState(actor);
+      const b = checkBase(s, choice.check);
+      const d10 = rollFormulaSync("1d10", rand).total;
+      check = { d10, base: b.total, total: d10 + b.total, dc: choice.check.dc, ok: d10 + b.total >= choice.check.dc,
+        label: CHECK_BASES[choice.check.base]?.label ?? "" };
+      applyEffects(actor, check.ok ? choice.success : choice.fail, update, lines, modifiers);
+    }
+  }
+  update["system.decisions"] = actor.system.toObject().decisions.filter(x => x.id !== decisionId);
+  if (modifiers.length !== (actor.system.modifiers ?? []).length) update["system.modifiers"] = modifiers;
+  await actor.update(update);
+  await postCard({
+    template: "systems/vedmak/templates/chat/settlement-event.hbs",
+    data: { name: actor.name, label: ev.label, img: ev.img, text: ev.text, choice: choice?.label ?? "ничего не сделали", auto, check,
+      lines },
+    actor, speaker: ChatMessage.getSpeaker({ alias: actor.name })
+  });
+  return { choice: index, check, lines, hasCost: Boolean(choice?.cost?.length) };
+}
+
 /**
  * Решить событие: index — выбор (auto — решение по умолчанию при ходе недели). Цена списывается, проверка бросается,
- * последствия ложатся в поселение; карточка в чат.
+ * последствия ложатся в поселение; карточка в чат. Всегда сериализуется на activeGM с серверной блокировкой.
  */
 export function decide(actor, decisionId, index, { auto = false } = {}) {
   return once(actor, `decide:${decisionId}`, async () => {
     const d = actor.system.decisions.find(x => x.id === decisionId);
     const ev = d ? SETTLEMENT_EVENTS[d.key] : null;
     if (!ev) return null;
-    if (!actor.isOwner) return refuse("Решает правитель — владелец поселения.");
-    if (auto) index = defaultChoice(actor, d);
-    const choice = ev.choices[index];
-    const update = {};
-    const lines = [];
-    const modifiers = [...(actor.system.modifiers ?? [])];
-    let check = null;
-    if (choice) {
-      const can = canChoose(actor, choice);
-      if (!can.ok) return refuse(can.why);
-      for (const c of choice.cost ?? []) {
-        if (c.resource === WEALTH) update["system.wealth"] = r3((update["system.wealth"] ?? actor.system.wealth) - c.qty);
-        else update[`system.stock.${c.resource}`] = r1((update[`system.stock.${c.resource}`] ?? actor.system.stockMap[c.resource] ?? 0) - c.qty);
-      }
-      if (choice.cost?.length) lines.push(`Потрачено: ${costLabel(choice.cost)}`);
-      applyEffects(actor, choice.effects, update, lines, modifiers);
-      if (choice.check) {
-        const s = eventState(actor);
-        const b = checkBase(s, choice.check);
-        const d10 = rollFormulaSync("1d10", rand).total;
-        check = { d10, base: b.total, total: d10 + b.total, dc: choice.check.dc, ok: d10 + b.total >= choice.check.dc,
-          label: CHECK_BASES[choice.check.base]?.label ?? "" };
-        applyEffects(actor, check.ok ? choice.success : choice.fail, update, lines, modifiers);
-      }
-    }
-    update["system.decisions"] = actor.system.toObject().decisions.filter(x => x.id !== decisionId);
-    if (modifiers.length !== (actor.system.modifiers ?? []).length) update["system.modifiers"] = modifiers;
-    await actor.update(update);
+    if (!actor.isOwner && !game.user?.isGM) return refuse("Решает правитель — владелец поселения.");
+    const res = await asGM("settlementEventDecide", { settlementUuid: actor.uuid, decisionId, index, auto });
+    if (!res) return null;
     // Звук, как у проверок: успех или провал; без проверки, но с ценой — монеты
     if (!auto) {
-      if (check) playSound(check.ok ? "ui-success" : "ui-fail", { delay: 300 });
-      else if (choice?.cost?.length) playSound("ui-coin");
+      if (res.check) playSound(res.check.ok ? "ui-success" : "ui-fail", { delay: 300 });
+      else if (res.hasCost) playSound("ui-coin");
     }
-    await postCard({
-      template: "systems/vedmak/templates/chat/settlement-event.hbs",
-      data: { name: actor.name, label: ev.label, img: ev.img, text: ev.text, choice: choice?.label ?? "ничего не сделали", auto, check,
-        lines },
-      actor, speaker: ChatMessage.getSpeaker({ alias: actor.name })
-    });
-    return { choice: index, check, lines };
+    return res;
   });
 }
 
@@ -223,67 +245,6 @@ export function notifyPending(actor, list = actor.system.decisions) {
     const ev = SETTLEMENT_EVENTS[d.key];
     if (ev) ui.notifications.info(`«${actor.name}» ждёт решения правителя: «${ev.label}». Варианты — в чате и на листе поселения.`, { permanent: true });
   }
-}
-
-/** Карточки событий в чате, кнопки решений, уведомления и метки «ждёт решения» (PLAN 4.210). */
-export function registerEventHooks() {
-  // Какие решения этот клиент уже видел — чтобы уведомлять только о новых
-  const known = new Map();
-  Hooks.on("renderChatMessageHTML", (message, html) => {
-    const f = message.getFlag("vedmak", "settlementEvent");
-    if (!f) return;
-    const actor = fromUuidSync(f.uuid);
-    const open = actor?.system.decisions.some(x => x.id === f.decision);
-    const box = html.querySelector(".se-choices");
-    if (!box) return;
-    if (!open) { box.outerHTML = `<p class="note se-done">Решено.</p>`; return; }
-    for (const b of box.querySelectorAll("button[data-se-choice]")) {
-      if (!actor.isOwner) { b.disabled = true; b.dataset.tooltip = "Решает правитель — владелец поселения"; continue; }
-      b.addEventListener("click", async ev => {
-        ev.preventDefault();
-        const btns = [...box.querySelectorAll("button")];
-        btns.forEach(x => { x.disabled = true; });
-        const res = await decide(actor, f.decision, Number(b.dataset.seChoice));
-        // Отказ (не хватило ресурсов и т.п.): вернуть кнопки в строй
-        if (!res && actor.system.decisions.some(x => x.id === f.decision)) {
-          btns.forEach(x => { x.disabled = false; });
-        }
-      });
-    }
-  });
-  // Решение принято (в чате, на листе или по умолчанию) — его карточка перерисовывается; новое — уведомление владельцу
-  Hooks.on("updateActor", (actor, changes, options, userId) => {
-    if (actor.type !== "settlement" || !foundry.utils.hasProperty(changes, "system.decisions")) return;
-    const ids = new Set(actor.system.decisions.map(d => d.id));
-    for (const m of game.messages.contents.slice(-60)) {
-      const f = m.getFlag("vedmak", "settlementEvent");
-      if (f?.uuid === actor.uuid && !ids.has(f.decision)) ui.chat?.updateMessage(m);
-    }
-    const seen = known.get(actor.id) ?? new Set();
-    if (userId !== game.user.id) notifyPending(actor, actor.system.decisions.filter(d => !seen.has(d.id)));
-    known.set(actor.id, ids);
-    ui.actors?.render();
-  });
-  // При входе в игру — что ждёт решения
-  Hooks.once("ready", () => {
-    for (const a of game.actors) if (a.type === "settlement") {
-      known.set(a.id, new Set(a.system.decisions.map(d => d.id)));
-      if (a.system.decisions.length) notifyPending(a);
-    }
-  });
-  // Метка в списке актёров: у поселения есть нерешённое событие
-  Hooks.on("renderActorDirectory", (app, html) => {
-    const root = html instanceof HTMLElement ? html : html?.[0];
-    for (const a of game.actors) {
-      if (a.type !== "settlement" || !a.system.decisions?.length) continue;
-      const li = root?.querySelector(`[data-entry-id="${a.id}"]`);
-      if (!li || li.querySelector(".vd-pending")) continue;
-      const mark = document.createElement("i");
-      mark.className = "vd-pending fa-solid fa-scroll";
-      mark.dataset.tooltip = "Ждёт решения правителя";
-      (li.querySelector(".entry-name, .document-name") ?? li).append(mark);
-    }
-  });
 }
 
 /** Снять действующее последствие (ведущий). */

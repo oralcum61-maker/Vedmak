@@ -9,7 +9,6 @@ import { broadcast, registerBroadcast } from "../core/sockets.mjs";
 import { shareView, closeView, viewerContext, wireViewer, viewerClosed } from "./shared-view.mjs";
 import { animateRealm, animateNew, playSound } from "../fx/realm-fx.mjs";
 import { bindUnitMenu } from "../army/unit-menu.mjs";
-import { realmConfirm } from "./realm-dialog.mjs";
 import { diceRandom as rand } from "../util.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 
@@ -52,69 +51,23 @@ export function unitTokensNear(scene, point, radius) {
     && Math.hypot(tokenCenter(t).x - point.x, tokenCenter(t).y - point.y) <= radius);
 }
 
-/** Сошлись ли два жетона: вплотную (с запасом в полклетки); ca — середина первого (куда он идёт). */
-const inContact = (a, b, ca = tokenCenter(a)) => {
-  const size = a.parent?.grid?.size ?? 100;
-  const cb = tokenCenter(b);
-  return Math.hypot(ca.x - cb.x, ca.y - cb.y) <= ((a.width + b.width) * size) / 2 + size * 0.6;
-};
-/** Противники: разные стороны (дружественные против враждебных; скрытые не в счёт). */
-const SECRET = () => CONST.TOKEN_DISPOSITIONS.SECRET;
-const foes = (a, b) => a.disposition !== b.disposition && a.disposition !== SECRET() && b.disposition !== SECRET();
-
-/** Всплывающий текст над жетоном — у всех клиентов. */
+/** Всплывающий текст над жетоном — у всех клиентов (рассылка только от ведущего). */
 function floatText(scene, token, text, danger = true) {
+  if (!game.user.isGM) return;
   broadcast("battleText", { scene: scene.id, token: token.id, text, danger });
   showText({ scene: scene.id, token: token.id, text, danger });
 }
-function showText({ scene, token, text, danger }) {
+function showText({ scene, token, text, danger } = {}, userId = null) {
+  if (userId && !game.users.get(userId)?.isGM) return;
   if (canvas?.scene?.id !== scene) return;
   const t = canvas.tokens?.get(token);
   if (!t) return;
-  canvas.interface?.createScrollingText(t.center, text, { anchor: CONST.TEXT_ANCHOR_POINTS.TOP, fontSize: 30,
+  const safeText = String(text ?? "").slice(0, 120);
+  if (!safeText) return;
+  canvas.interface?.createScrollingText(t.center, safeText, { anchor: CONST.TEXT_ANCHOR_POINTS.TOP, fontSize: 30,
     fill: danger ? 0xe0856f : 0xd9d2c3, stroke: 0x101113, strokeThickness: 4, jitter: 0.25 });
 }
-
-/**
- * Отряды сошлись на сцене (PLAN 4.207): клиент ведущего после движения жетона-отряда ищет вплотную отряд другой стороны;
- * битва уже идёт на этой сцене — отряды вступают в неё сами, иначе ведущему — предложение начать битву.
- */
-export function registerMapBattle() {
-  registerBroadcast("battleText", showText);
-  const declined = new Set();
-  const asking = new Set();
-  Hooks.on("moveToken", async (tokenDoc, movement, operation, user) => {
-    if (tokenDoc.actor?.type !== "unit" || !(tokenDoc.actor.system.soldiers > 0)) return;
-    const gm = game.users.activeGM === game.user;
-    const mover = (user?.id ?? user) === game.user.id;
-    if (!gm && !mover) return;
-    const scene = tokenDoc.parent;
-    // В хуке документ ещё на старом месте — считается по концу пути
-    const here = tokenCenter(tokenDoc, movement?.destination ?? tokenDoc);
-    const enemies = scene.tokens.filter(t => t.id !== tokenDoc.id && (gm || !t.hidden) && t.actor?.type === "unit" && t.actor.system.soldiers > 0
-      && foes(tokenDoc, t) && inContact(tokenDoc, t, here));
-    for (const key of [...declined]) if (key.includes(tokenDoc.id) && !enemies.some(e => key.includes(e.id))) declined.delete(key);
-    if (!enemies.length) return;
-    // Игрок двинул отряд вплотную к чужому — подсказка: битву начинает ведущий (PLAN 4.210)
-    if (!gm) {
-      if (!game.users.activeGM) return ui.notifications.warn("Отряды сошлись, но ведущего нет в игре — битву начать некому.");
-      return ui.notifications.info(`«${tokenDoc.name}» сошёлся с «${enemies.map(e => e.name).join("», «")}» — ведущему предложено начать битву.`);
-    }
-    const app = foundry.applications.instances.get("vedmak-battle");
-    if (app?.field?.scene === scene.id && app.rendered) { setTimeout(() => { if (app.rendered) { app.syncField(); app.render(); } }, 600); return; }
-    const key = [tokenDoc.id, ...enemies.map(e => e.id)].sort().join("|");
-    // Пока вопрос открыт, новые шаги тех же отрядов не открывают второе окно поверх первого
-    if (declined.has(key) || asking.has(key)) return;
-    asking.add(key);
-    const ok = await realmConfirm("clash", { title: "Отряды сошлись",
-      head: { img: tokenDoc.texture?.src, name: "Отряды сошлись", sub: [tokenDoc.name, "против", enemies.map(e => e.name).join(", ")] },
-      text: `«${tokenDoc.name}» сошёлся с «${enemies.map(e => e.name).join("», «")}». Начать битву на этом месте?`,
-      hint: `В бою — все отряды в ${FIELD_CELLS} клетках; местность — из региона сцены.` }).finally(() => asking.delete(key));
-    if (!ok) { declined.add(key); return; }
-    const b = tokenCenter(enemies[0]);
-    BattleApp.fromScene(scene, { x: (here.x + b.x) / 2, y: (here.y + b.y) / 2, elevation: here.elevation }, { attacker: tokenDoc });
-  });
-}
+registerBroadcast("battleText", showText);
 
 export class BattleApp extends HandlebarsApplicationMixin(ApplicationV2) {
 

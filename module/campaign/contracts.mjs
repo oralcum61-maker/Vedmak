@@ -5,7 +5,7 @@
 //    автоматическим влиянием на цены лавок и летописью деяний партии.
 
 import { SYSTEM_ID, esc, refuse, partyActors } from "../util.mjs";
-import { resolveActor } from "../core/sockets.mjs";
+import { resolveActor, setWorldSetting } from "../core/sockets.mjs";
 import { postCard } from "../core/cards.mjs";
 import { rollD10 } from "../dice/check.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
@@ -189,7 +189,7 @@ export function diplomatRumors() {
 
 export async function saveDiplomatRumors(list) {
   if (!game.user.isGM) return;
-  await game.settings.set(SYSTEM_ID, "diplomatRumors", { list });
+  await setWorldSetting("diplomatRumors", { list });
 }
 
 /** Добавить фракцию из каталога 32 фракций в активный список мира. */
@@ -233,7 +233,7 @@ export function contracts() {
 
 export async function saveContracts(list) {
   if (!game.user.isGM) return;
-  await game.settings.set(SYSTEM_ID, "contracts", { list });
+  await setWorldSetting("contracts", { list });
 }
 
 /** Создать заготовку нового заказа. */
@@ -283,7 +283,7 @@ export function factions() {
 
 export async function saveFactions(list) {
   if (!game.user.isGM) return;
-  await game.settings.set(SYSTEM_ID, "factions", { seeded: true, list });
+  await setWorldSetting("factions", { seeded: true, list });
 }
 
 export function newFaction(patch = {}) {
@@ -604,87 +604,97 @@ export async function postContractNotice(contract, { mapId = "", extraFlags = nu
   return msg;
 }
 
+const completingContracts = new Set();
+
 /**
  * Сдать заказ: пометить выполненным, автоматически выплатить кроны отряду (поровну или выбранному герою)
  * и сдвинуть репутацию связанной фракции.
  */
 export async function completeContract(contractId, { recipientId = "__split__", payCrowns = null, recipients = null } = {}) {
   if (!game.user.isGM) return refuse("Закрывать заказы и выдавать награду может только ведущий.");
-  const list = contracts();
-  const c = list.find(x => x.id === contractId);
-  if (!c) return null;
+  if (!contractId || completingContracts.has(contractId)) return null;
+  completingContracts.add(contractId);
+  try {
+    const list = contracts();
+    const c = list.find(x => x.id === contractId);
+    if (!c || c.status === "done") return null;
 
-  const amount = payCrowns !== null ? Math.max(0, Math.floor(Number(payCrowns) || 0)) : parseCrownsAmount(c.reward);
-  const party = Array.isArray(recipients) && recipients.length ? recipients : partyActors();
-  const payouts = [];
+    // Помечаем и сохраняем статус «done» ДО выплат и репутации, чтобы двойной клик не выдал награду дважды
+    c.status = "done";
+    c.completedAt = game.time?.worldTime ?? 0;
+    for (const s of c.steps ?? []) s.done = true;
+    await saveContracts(list);
 
-  if (amount > 0) {
-    if (recipientId === "__split__" && party.length) {
-      const each = Math.floor(amount / party.length);
-      let rem = amount - each * party.length;
-      for (const a of party) {
-        const share = each + (rem > 0 ? 1 : 0);
-        if (rem > 0) rem--;
-        if (share <= 0) continue;
-        await a.update({ "system.money.crowns": (a.system.money?.crowns ?? 0) + share });
-        payouts.push(`${a.name}: +${share} кр.`);
-      }
-    } else if (recipientId && recipientId !== "__none__") {
-      const target = game.actors.get(recipientId);
-      if (target?.system?.money) {
-        await target.update({ "system.money.crowns": (target.system.money.crowns ?? 0) + amount });
-        payouts.push(`${target.name}: +${amount} кр.`);
+    const amount = payCrowns !== null ? Math.max(0, Math.floor(Number(payCrowns) || 0)) : parseCrownsAmount(c.reward);
+    const party = Array.isArray(recipients) && recipients.length ? recipients : partyActors();
+    const payouts = [];
+
+    if (amount > 0) {
+      if (recipientId === "__split__" && party.length) {
+        const each = Math.floor(amount / party.length);
+        let rem = amount - each * party.length;
+        for (const a of party) {
+          const share = each + (rem > 0 ? 1 : 0);
+          if (rem > 0) rem--;
+          if (share <= 0) continue;
+          await a.update({ "system.money.crowns": (a.system.money?.crowns ?? 0) + share });
+          payouts.push(`${a.name}: +${share} кр.`);
+        }
+      } else if (recipientId && recipientId !== "__none__") {
+        const target = game.actors.get(recipientId);
+        if (target?.system?.money) {
+          await target.update({ "system.money.crowns": (target.system.money.crowns ?? 0) + amount });
+          payouts.push(`${target.name}: +${amount} кр.`);
+        }
       }
     }
+
+    let factionLine = "";
+    if (c.factionId && Number(c.factionDelta)) {
+      const rawDelta = Number(c.factionDelta);
+      const effDelta = ccEnabled("diplomatsLedger") && Math.abs(rawDelta) <= 3 ? rawDelta * 5 : rawDelta;
+      const facTargets = (recipientId && recipientId !== "__split__" && recipientId !== "__none__")
+        ? [game.actors.get(recipientId)].filter(a => a?.type === "character")
+        : party.filter(a => a?.type === "character");
+      const facParts = [];
+      let facName = "";
+      for (const hero of facTargets) {
+        const fac = await shiftFactionStanding(c.factionId, effDelta, `Выполнен заказ «${c.title}»`, { actor: hero, immediate: true });
+        if (fac && !fac.queued) {
+          facName = fac.name;
+          const st = effectiveStandingInfo(fac, hero);
+          facParts.push(`${hero.name}: ${st.info.label} (${st.signed})`);
+        }
+      }
+      if (facParts.length) {
+        factionLine = `Репутация «${facName}» — ${facParts.join("; ")}.`;
+      }
+    }
+
+    const lines = [
+      c.client ? `Заказчик: ${c.client}.` : "",
+      payouts.length ? `Выплата награды (${amount} кр.): ${payouts.join(", ")}.` : (amount ? `Награда: ${amount} кр.` : "Заказ закрыт без денежной выплаты."),
+      factionLine
+    ].filter(Boolean);
+
+    await postCard({
+      template: "systems/vedmak/templates/chat/alchemy.hbs",
+      data: {
+        title: `Заказ выполнен: ${c.title}`,
+        subtitle: c.location || "Доска заказов",
+        lines,
+        buttons: []
+      }
+    });
+    return c;
+  } finally {
+    completingContracts.delete(contractId);
   }
-
-  let factionLine = "";
-  if (c.factionId && Number(c.factionDelta)) {
-    const rawDelta = Number(c.factionDelta);
-    const effDelta = ccEnabled("diplomatsLedger") && Math.abs(rawDelta) <= 3 ? rawDelta * 5 : rawDelta;
-    const facTargets = (recipientId && recipientId !== "__split__" && recipientId !== "__none__")
-      ? [game.actors.get(recipientId)].filter(a => a?.type === "character")
-      : party.filter(a => a?.type === "character");
-    const facParts = [];
-    let facName = "";
-    for (const hero of facTargets) {
-      const fac = await shiftFactionStanding(c.factionId, effDelta, `Выполнен заказ «${c.title}»`, { actor: hero, immediate: true });
-      if (fac && !fac.queued) {
-        facName = fac.name;
-        const st = effectiveStandingInfo(fac, hero);
-        facParts.push(`${hero.name}: ${st.info.label} (${st.signed})`);
-      }
-    }
-    if (facParts.length) {
-      factionLine = `Репутация «${facName}» — ${facParts.join("; ")}.`;
-    }
-  }
-
-  c.status = "done";
-  c.completedAt = game.time?.worldTime ?? 0;
-  for (const s of c.steps ?? []) s.done = true;
-  await saveContracts(list);
-
-  const lines = [
-    c.client ? `Заказчик: ${c.client}.` : "",
-    payouts.length ? `Выплата награды (${amount} кр.): ${payouts.join(", ")}.` : (amount ? `Награда: ${amount} кр.` : "Заказ закрыт без денежной выплаты."),
-    factionLine
-  ].filter(Boolean);
-
-  await postCard({
-    template: "systems/vedmak/templates/chat/alchemy.hbs",
-    data: {
-      title: `Заказ выполнен: ${c.title}`,
-      subtitle: c.location || "Доска заказов",
-      lines,
-      buttons: []
-    }
-  });
-  return c;
 }
 
 /** Создать тайну в «Расследованиях» прямо из заказа Доски. */
 export async function openContractMystery(contractId) {
+  if (!game.user.isGM) return refuse("Создавать тайну из заказа может только ведущий.");
   const list = contracts();
   const c = list.find(x => x.id === contractId);
   if (!c) return null;
@@ -712,6 +722,7 @@ export async function openContractMystery(contractId) {
 
 /** Выставить чудовищ заказа с Доски на активную сцену. */
 export async function spawnContractMonsters(contractId, { startCombat = false } = {}) {
+  if (!game.user.isGM) return refuse("Выставлять чудовищ на сцену может только ведущий.");
   const c = contracts().find(x => x.id === contractId);
   if (!c) return [];
   const { spawnContractEncounter } = await import("../map/continent-bridge.mjs");

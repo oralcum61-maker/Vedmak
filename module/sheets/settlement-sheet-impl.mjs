@@ -351,15 +351,20 @@ export class SettlementSheetImpl {
   }
   static async _onTrade(event, target) { await once(this.actor, "trade", () => S.trade(this.actor, target.dataset.name, this.tradeQty, target.dataset.mode)); }
   static async _onApproval(event, target) {
+    if (!game.user?.isGM) return refuse("Менять одобрение вручную может только ведущий.");
     const v = Math.max(0, Math.min(APPROVAL_MAX, this.actor.system.approval + Number(target.dataset.delta)));
     await this.actor.update({ "system.approval": v });
   }
   static async _onAddResource() {
+    if (!game.user?.isGM) return refuse("Добавлять ресурсы вручную может только ведущий.");
     const name = this.element.querySelector(".rs-new-res")?.value.trim();
     const qty = this.element.querySelector(".rs-new-qty")?.valueAsNumber || 0;
     if (name) await S.setStock(this.actor, name, qty);
   }
-  static async _onRemoveResource(event, target) { await S.setStock(this.actor, target.dataset.name, null); }
+  static async _onRemoveResource(event, target) {
+    if (!game.user?.isGM) return refuse("Убирать ресурсы вручную может только ведущий.");
+    await S.setStock(this.actor, target.dataset.name, null);
+  }
   static async _onWealth(event, target) {
     const mode = target.dataset.mode;
     const cur = worldCurrency();
@@ -407,14 +412,15 @@ export class SettlementSheetImpl {
     await once(this.actor, "decide", () => EV.decide(this.actor, target.closest("[data-decision]").dataset.decision, Number(target.dataset.choice)));
   }
   static async _onOpenChronicle() { await S.openChronicle(this.actor); }
-  static async _onUndoWeek() { await S.undoWeek(this.actor); }
-  static async _onSaveTemplate() { await saveTemplate(this.actor); }
+  static async _onUndoWeek() { if (game.user?.isGM) await S.undoWeek(this.actor); }
+  static async _onSaveTemplate() { if (game.user?.isGM) await saveTemplate(this.actor); }
   static async _onMoveChronicle() {
+    if (!game.user?.isGM) return;
     const ok = await realmConfirm("chronicle", { title: "Летопись — в журнал", head: { img: this.actor.img, name: "Летопись", sub: [this.actor.name, "в журнал"] },
       text: "Все недели с листа перейдут в журнал «Летопись», а лист очистится. Продолжить?" });
     if (ok) await S.moveChronicle(this.actor);
   }
-  static async _onRemoveModifier(event, target) { await EV.removeModifier(this.actor, target.closest("[data-modifier]").dataset.modifier); }
+  static async _onRemoveModifier(event, target) { if (game.user?.isGM) await EV.removeModifier(this.actor, target.closest("[data-modifier]").dataset.modifier); }
   /** Ведущий: событие месяца по выбору или случайное из подходящих. */
   static async _onAddEvent() {
     if (!game.user.isGM) return;

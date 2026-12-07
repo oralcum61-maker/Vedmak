@@ -4,6 +4,7 @@ import { LOCATIONS_HUMANOID, HEALING_DAYS, locationsForActor } from "../config/c
 import { bindDialog, commonFields } from "../dice/dialog-ui.mjs";
 import { renderTemplate, ringHtml } from "../util.mjs";
 import { postCard, rollFormula, asGM, registerGMHandler, resolveActor, userOwnsAny, doneKey } from "./common.mjs";
+import { findRecentMessage } from "../core/sockets.mjs";
 import { applyDamageToActor, serialByActor } from "./damage.mjs";
 import { armorForLocation, snapshotArmorSp, diffArmorSp, undoArmorWear } from "./damage/armor.mjs";
 import { isIncorporeal, withDeferredFlight, flightAfterDamage } from "./monster-traits.mjs";
@@ -97,7 +98,16 @@ export async function manualDamage(actors, preset = {}) {
     flags: { manualDamage: { total, targets: applies.map(a => a.uuid), params, per } }
   });
   if (!card) return null;
-  for (const a of applies) await asGM("applyManualDamage", { ...a, messageId: card.id });
+  let skippedForeign = false;
+  for (const a of applies) {
+    const targetActor = resolveActor(a.uuid);
+    if (!game.user.isGM && !targetActor?.isOwner) {
+      skippedForeign = true;
+      continue;
+    }
+    await asGM("applyManualDamage", { ...a, messageId: card.id });
+  }
+  if (skippedForeign) ui.notifications?.info?.("Ручной урон по чужим актёрам применяет только ведущий.");
   return card;
 }
 
@@ -177,39 +187,64 @@ export async function computeManual(actor, { total, damageType, where, ignoreArm
 
 /** Применения, которые идут прямо сейчас (по карточке и цели): второй такой же запрос не должен ударить ещё раз. */
 const applyingManual = new Set();
+const MAX_PLAYER_MANUAL_DAMAGE = 500;
 
 registerGMHandler("applyManualDamage", async ({ uuid, data, messageId }, userId) => {
   const actor = resolveActor(uuid);
-  if (!actor || !data || typeof data !== "object") return;
-  const card = messageId ? game.messages.get(messageId) : null;
-  let key = null;
+  const user = game.users.get(userId);
+  if (!actor || !user?.active || !data || typeof data !== "object") return;
+  // Не-ГМ запрещено применять ручной урон к чужим актёрам — только к своим (или от ведущего)
   if (!userOwnsAny(userId, actor)) {
-    // Цифры урона из запроса для чужой цели не берём: ведущий считает их сам по карточке (ниже)
-    // Чужая цель (бомба, ловушка): только по карточке, которую создал сам отправитель, с этой целью в списке,
-    // и один раз на цель
-    const flag = card?.flags.vedmak?.manualDamage;
-    key = `${messageId}|${uuid}`;
-    if (!flag?.targets?.includes(uuid) || card.author?.id !== userId
-      || flag.applied?.[doneKey(uuid)] || applyingManual.has(key)) {
-      return console.warn(`vedmak | отклонён урон без атаки от ${game.users.get(userId)?.name ?? userId}`);
-    }
-    applyingManual.add(key);
-    try {
-      // Итог броска не больше максимума формулы из карточки — иначе «бросок» вписан руками
+    return console.warn(`vedmak | отклонён урон без атаки по чужому актёру от ${user.name ?? userId}`);
+  }
+  const card = messageId
+    ? (game.messages.get(messageId) ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 }))
+    : null;
+  let key = null;
+  if (!user.isGM) {
+    const flag = card?.flags?.vedmak?.manualDamage;
+    key = `${messageId || "nocard"}|${actor.uuid}`;
+    if (applyingManual.has(key)) return;
+    if (card) {
+      if (card.author?.id !== userId || !flag?.targets?.includes(uuid)
+        || flag.applied?.[doneKey(uuid)] || flag.applied?.[doneKey(actor.uuid)]) {
+        return console.warn(`vedmak | отклонён урон без атаки от ${user.name ?? userId}`);
+      }
       const p = flag.params ?? {};
-      const max = p.formula && Roll.validate(p.formula) ? (await new Roll(p.formula).evaluate({ maximize: true })).total : 0;
-      const total = Number(flag.total);
-      if (!Number.isFinite(total) || total < 0 || total > max) {
-        applyingManual.delete(key);
-        return console.warn(`vedmak | отклонён урон без атаки от ${game.users.get(userId)?.name ?? userId}: итог вне формулы`);
+      const max = p.formula && Roll.validate(p.formula)
+        ? (await new Roll(p.formula).evaluate({ maximize: true })).total
+        : 0;
+      const rollTotal = card.rolls?.[0]?.total;
+      const total = Number.isFinite(rollTotal) ? rollTotal : (p.formula ? NaN : 0);
+      if (!Number.isFinite(total) || total < 0 || total > max || max > MAX_PLAYER_MANUAL_DAMAGE) {
+        return console.warn(`vedmak | отклонён урон без атаки от ${user.name ?? userId}: итог вне формулы`);
       }
       const per = flag.per?.[doneKey(uuid)] ?? {};
       const safeEffects = (Array.isArray(per.effects) ? per.effects : []).filter(e => DAMAGE_STATUSES.includes(e?.status));
-      data = await computeManual(actor, { ...p, total, where: per.where ?? "torso", presetEffects: safeEffects });
-      await card.update({ [`flags.vedmak.manualDamage.applied.${doneKey(uuid)}`]: true });
-    } catch (err) {
-      applyingManual.delete(key);
-      throw err;
+      applyingManual.add(key);
+      try {
+        data = await computeManual(actor, { ...p, total, where: per.where ?? "torso", presetEffects: safeEffects });
+        data.final = Math.max(0, Math.min(MAX_PLAYER_MANUAL_DAMAGE, Math.floor(Number(data.final) || 0)));
+        await card.update({
+          [`flags.vedmak.manualDamage.applied.${doneKey(uuid)}`]: true,
+          [`flags.vedmak.manualDamage.applied.${doneKey(actor.uuid)}`]: true
+        });
+      } catch (err) {
+        applyingManual.delete(key);
+        throw err;
+      }
+    } else {
+      const safeFinal = Math.floor(Number(data.final) || 0);
+      if (!Number.isFinite(safeFinal) || safeFinal < 0 || safeFinal > MAX_PLAYER_MANUAL_DAMAGE) {
+        return console.warn(`vedmak | отклонён ручной урон вне лимита от ${user.name ?? userId}`);
+      }
+      applyingManual.add(key);
+      data = {
+        ...data,
+        final: safeFinal,
+        effects: (Array.isArray(data.effects) ? data.effects : []).filter(e => DAMAGE_STATUSES.includes(e?.status)),
+        crit: null
+      };
     }
   }
   try {
@@ -254,7 +289,11 @@ registerGMHandler("applyManualDamage", async ({ uuid, data, messageId }, userId)
   } finally {
     if (key) applyingManual.delete(key);
   }
-}, { serialKey: ({ messageId }) => messageId || null });
+}, {
+  auth: ({ uuid }, _user, userId) => userOwnsAny(userId, resolveActor(uuid)),
+  queueGroup: "manualDamage",
+  serialKey: ({ messageId, uuid }) => messageId || resolveActor(uuid)?.uuid || null
+});
 
 /** Откат применённого ручного урона (только ведущий). */
 registerGMHandler("undoManualDamage", async ({ messageId }, userId) => {

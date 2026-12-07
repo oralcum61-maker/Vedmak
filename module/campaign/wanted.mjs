@@ -4,8 +4,7 @@
 // 4 интерактивных действия снижения славы и интеграция со скупщиками (fence: 70% / 100% Гавенкары).
 
 import { SYSTEM_ID, esc, refuse, partyActors, postCard as utilPostCard, renderTemplate } from "../util.mjs";
-import { asGM, registerGMHandler, resolveActor, userOwnsAny, notifyUser } from "../core/sockets.mjs";
-import { registerChatAction } from "../core/chat-actions.mjs";
+import { asGM, resolveActor, userOwnsAny, notifyUser, findRecentMessage } from "../core/sockets.mjs";
 import { rollD10 } from "../dice/check.mjs";
 import { ccEnabled, actorContrabandItems, actorHasHiddenPocket } from "../config/campaign-chronicles.mjs";
 import { isHavekarChampion } from "./contracts.mjs";
@@ -205,6 +204,11 @@ export function regionWanted(regionKey = null, actor = null) {
 
 /** Сводка по личной Дурной славе в регионе (для конкретного героя или агрегат по героям партии для GmScreen). */
 export function currentRegionHeat(regionKey = null, actor = null) {
+  if (regionKey && typeof regionKey === "object" && regionKey.documentName === "Actor") {
+    const a = regionKey;
+    regionKey = typeof actor === "string" ? actor : null;
+    actor = a;
+  }
   const key = regionKey || detectCurrentWantedRegion();
   if (!ccEnabled("wantedHeat")) {
     return { enabled: false, region: key, label: regionLabel(key), heat: 0, level: 0, info: HEAT_LEVELS[0], wantedHeroes: [] };
@@ -601,6 +605,7 @@ export async function heatActionBribeWitness(regionKey = null, { actor = null, c
   }
   if (!hero) return null;
   if (!hero.isOwner && !game.user.isGM) return refuse(`Нет прав на персонажа «${hero.name}».`);
+  if (!game.user.isGM && !game.users.activeGM) return refuse("Для этого действия нужен ведущий в игре.");
   const have = hero.system.money?.crowns ?? 0;
   if (have < pay) return refuse(`У «${hero.name}» недостаточно крон (нужно ${pay}, есть ${have}).`);
 
@@ -613,18 +618,18 @@ export async function heatActionBribeWitness(regionKey = null, { actor = null, c
   });
   if (!res) return null;
 
-  const curCrowns = hero.system.money?.crowns ?? 0;
-  if (curCrowns < pay) return refuse(`У «${hero.name}» недостаточно крон (нужно ${pay}, есть ${curCrowns}).`);
-  await hero.update({ "system.money.crowns": curCrowns - pay });
-
   const ok = Boolean(res.success);
-  if (ok && evId) {
-    if (game.user.isGM) {
+  if (game.user.isGM) {
+    const curCrowns = hero.system.money?.crowns ?? 0;
+    if (curCrowns < pay) return refuse(`У «${hero.name}» недостаточно крон (нужно ${pay}, есть ${curCrowns}).`);
+    await hero.update({ "system.money.crowns": curCrowns - pay });
+    if (ok && evId) {
       const ev = regionWanted(key, hero).evidence.find(e => e.id === evId);
       if (ev?.active) await toggleEvidence(key, evId, hero);
-    } else {
-      await asGM("wantedHeatActionCommit", { kind: "bribe", region: key, heroUuid: hero.uuid, evId, pay, nonce });
     }
+  } else {
+    const commit = await asGM("wantedHeatActionCommit", { kind: "bribe", region: key, heroUuid: hero.uuid, evId, pay, nonce });
+    if (!commit?.committed) return null;
   }
   await utilPostCard(hero, "Подкуп свидетелей",
     `<p>${esc(hero.name)} потратил <b>${pay} кр.</b> · Знание улиц: <b>${res.total}</b> против СЛ 16 → <b>${ok ? "Свидетели замолчали (улика снята)" : "Свидетели не убеждены — кроны потрачены впустую"}</b>.</p>`,
@@ -664,6 +669,7 @@ export async function heatActionFixer(regionKey = null, { actor = null, crowns =
   }
   if (!hero) return null;
   if (!hero.isOwner && !game.user.isGM) return refuse(`Нет прав на персонажа «${hero.name}».`);
+  if (!game.user.isGM && !game.users.activeGM) return refuse("Для этого действия нужен ведущий в игре.");
   const have = hero.system.money?.crowns ?? 0;
   if (have < pay) return refuse(`У «${hero.name}» недостаточно крон (нужно ${pay}, есть ${have}).`);
 
@@ -676,17 +682,15 @@ export async function heatActionFixer(regionKey = null, { actor = null, crowns =
   });
   if (!res) return null;
 
-  const curCrowns = hero.system.money?.crowns ?? 0;
-  if (curCrowns < pay) return refuse(`У «${hero.name}» недостаточно крон (нужно ${pay}, есть ${curCrowns}).`);
-  await hero.update({ "system.money.crowns": curCrowns - pay });
-
   const ok = Boolean(res.success);
-  if (ok) {
-    if (game.user.isGM) {
-      await adjustHeat(key, -1, `Связной подчистил дела (${hero.name}, ${pay} кр.)`, { actor: hero, silent: true });
-    } else {
-      await asGM("wantedHeatActionCommit", { kind: "fixer", region: key, heroUuid: hero.uuid, pay, nonce });
-    }
+  if (game.user.isGM) {
+    const curCrowns = hero.system.money?.crowns ?? 0;
+    if (curCrowns < pay) return refuse(`У «${hero.name}» недостаточно крон (нужно ${pay}, есть ${curCrowns}).`);
+    await hero.update({ "system.money.crowns": curCrowns - pay });
+    if (ok) await adjustHeat(key, -1, `Связной подчистил дела (${hero.name}, ${pay} кр.)`, { actor: hero, silent: true });
+  } else {
+    const commit = await asGM("wantedHeatActionCommit", { kind: "fixer", region: key, heroUuid: hero.uuid, pay, nonce });
+    if (!commit?.committed) return null;
   }
   await utilPostCard(hero, "Связной (подчистка дел)",
     `<p>${esc(hero.name)} заплатил <b>${pay} кр.</b> · Знание улиц: <b>${res.total}</b> против СЛ 18 → <b>${ok ? "Успех! Личная Дурная слава −1." : "Провал — дела остались в архивах."}</b></p>`,
@@ -726,6 +730,7 @@ export async function heatActionScapegoat(regionKey = null, { actor = null, skil
   }
   if (!hero) return null;
   if (!hero.isOwner && !game.user.isGM) return refuse(`Нет прав на персонажа «${hero.name}».`);
+  if (!game.user.isGM && !game.users.activeGM) return refuse("Для этого действия нужен ведущий в игре.");
   const nonce = foundry.utils.randomID();
   const res = await hero.rollSkill(sk, {
     dc: 20,
@@ -740,7 +745,8 @@ export async function heatActionScapegoat(regionKey = null, { actor = null, skil
       ok ? `Подстава удалась («Жертвенный агнец», ${hero.name})` : `Провал подставы («Жертвенный агнец», ${hero.name}) → +1 славы`,
       { actor: hero, silent: true });
   } else {
-    await asGM("wantedHeatActionCommit", { kind: "scapegoat", region: key, heroUuid: hero.uuid, nonce });
+    const commit = await asGM("wantedHeatActionCommit", { kind: "scapegoat", region: key, heroUuid: hero.uuid, nonce });
+    if (!commit?.committed) return null;
   }
   await utilPostCard(hero, "Жертвенный агнец",
     `<p>${esc(hero.name)} (${sk === "deceit" ? "Обман" : "Выступление"}): <b>${res.total}</b> против СЛ 20 → <b>${ok ? "Успех! Вина свалена на другого (Дурная слава −1)." : "ПРОВАЛ! Власти раскрыли подставу (Дурная слава +1)!"}</b></p>`,
@@ -788,24 +794,22 @@ async function postContrabandStandardNotice({ regionKey, itemName, payout, heroN
   });
 }
 
-function findVerifiedWantedCheck({ userId, kind, region, nonce, minDc }) {
+async function findVerifiedWantedCheck({ userId, kind, region, nonce, minDc }) {
   if (!nonce || CONSUMED_WANTED_CHECKS.has(nonce)) return null;
-  const list = game.messages?.contents ?? [];
-  for (let i = list.length - 1; i >= Math.max(0, list.length - 40); i--) {
-    const m = list[i];
-    if ((m.author?.id ?? m.user?.id) !== userId) continue;
-    const wf = m.flags?.vedmak?.wantedCheck;
-    const chk = m.flags?.vedmak?.check;
-    if (!wf || !chk) continue;
-    if (wf.kind !== kind || wf.region !== region || wf.nonce !== nonce) continue;
-    if (Number(chk.dc ?? 0) < minDc) continue;
-    CONSUMED_WANTED_CHECKS.add(nonce);
-    if (CONSUMED_WANTED_CHECKS.size > 200) {
-      CONSUMED_WANTED_CHECKS.delete(CONSUMED_WANTED_CHECKS.values().next().value);
-    }
-    return chk;
+  const m = await findRecentMessage(msg => {
+    if ((msg.author?.id ?? msg.user?.id) !== userId) return false;
+    const wf = msg.flags?.vedmak?.wantedCheck;
+    const chk = msg.flags?.vedmak?.check;
+    if (!wf || !chk) return false;
+    if (wf.kind !== kind || wf.region !== region || wf.nonce !== nonce) return false;
+    return Number(chk.dc ?? 0) >= minDc;
+  });
+  if (!m || CONSUMED_WANTED_CHECKS.has(nonce)) return null;
+  CONSUMED_WANTED_CHECKS.add(nonce);
+  if (CONSUMED_WANTED_CHECKS.size > 200) {
+    CONSUMED_WANTED_CHECKS.delete(CONSUMED_WANTED_CHECKS.values().next().value);
   }
-  return null;
+  return { check: m.flags.vedmak.check, wantedCheck: m.flags.vedmak.wantedCheck };
 }
 
 export async function handleWantedHeatActionCommit({ kind, region, heroUuid, evId = "", pay = 0, nonce }, userId) {
@@ -813,27 +817,55 @@ export async function handleWantedHeatActionCommit({ kind, region, heroUuid, evI
   const hero = resolveActor(heroUuid);
   const key = region || detectCurrentWantedRegion();
   if (!user || !hero || !userOwnsAny(userId, hero)) return null;
-  const minDc = kind === "bribe" ? 16 : (kind === "fixer" ? 18 : (kind === "scapegoat" ? 20 : 99));
+  const minDc = kind === "bribe" ? 16 : (kind === "fixer" ? 18 : (kind === "scapegoat" ? 20 : (kind === "magic" ? 16 : 99)));
   if (minDc === 99) return null;
-  const chk = findVerifiedWantedCheck({ userId, kind, region: key, nonce, minDc });
-  if (!chk) {
+  const verified = await findVerifiedWantedCheck({ userId, kind, region: key, nonce, minDc });
+  if (!verified?.check) {
     notifyUser(userId, "Не найдена подтверждённая проверка для действия розыска.", "warn");
     return null;
   }
+  const chk = verified.check;
+  const wf = verified.wantedCheck ?? {};
   const ok = Boolean(chk.success);
-  if (kind === "bribe") {
-    if (ok && evId) {
-      const ev = regionWanted(key, hero).evidence.find(e => e.id === evId);
-      if (ev?.active) await toggleEvidence(key, evId, hero);
+  if (kind === "bribe" || kind === "fixer") {
+    const cost = Math.max(0, Math.floor(Number(wf.pay ?? pay) || 0));
+    const targetEvId = String(wf.evId ?? evId ?? "");
+    const curCrowns = Number(hero.system?.money?.crowns ?? 0);
+    if (cost > 0) {
+      if (curCrowns < cost) {
+        notifyUser(userId, `У «${hero.name}» недостаточно крон (нужно ${cost}, есть ${curCrowns}).`, "warn");
+        return null;
+      }
+      await hero.update({ "system.money.crowns": curCrowns - cost });
     }
-  } else if (kind === "fixer") {
-    if (ok) await adjustHeat(key, -1, `Связной подчистил дела (${hero.name}, ${pay} кр.)`, { actor: hero, silent: true });
-  } else if (kind === "scapegoat") {
+    try {
+      if (kind === "bribe") {
+        if (ok && targetEvId) {
+          const ev = regionWanted(key, hero).evidence.find(e => e.id === targetEvId);
+          if (ev?.active) await toggleEvidence(key, targetEvId, hero);
+        }
+      } else if (ok) {
+        await adjustHeat(key, -1, `Связной подчистил дела (${hero.name}, ${cost} кр.)`, { actor: hero, silent: true });
+      }
+    } catch (err) {
+      if (cost > 0) await hero.update({ "system.money.crowns": (Number(hero.system?.money?.crowns ?? 0)) + cost }).catch(() => {});
+      throw err;
+    }
+    return { ok, committed: true, spent: cost };
+  }
+  if (kind === "scapegoat") {
     await adjustHeat(key, ok ? -1 : 1,
       ok ? `Подстава удалась («Жертвенный агнец», ${hero.name})` : `Провал подставы («Жертвенный агнец», ${hero.name}) → +1 славы`,
       { actor: hero, silent: true });
+    return { ok, committed: true };
   }
-  return { ok };
+  if (kind === "magic") {
+    if (!ok) {
+      await adjustHeat(key, 1, `Магический остаток выдан проверкой (${hero.name}: ${Number(chk.total) || 0} ≤ 16)`, { actor: hero });
+    }
+    return { ok, committed: true };
+  }
+  return null;
 }
 
 export async function handleWantedContrabandDirty({ regionKey, itemName, payout, heroName, actorUuid = "" }, userId) {
@@ -875,15 +907,4 @@ export async function handleWantedContrabandAudit(_message, button) {
   if (!game.user.isGM) return refuse("Аудит проводит только ведущий.");
   const actor = resolveWantedActor(button.dataset.actorUuid) ?? defaultWantedActor();
   await runSecurityAudit(button.dataset.region || detectCurrentWantedRegion(), { actor });
-}
-
-/** Зарегистрировать сокеты и чат-кнопки модуля «Дурная слава и розыск». */
-export function registerWantedHandlers() {
-  const contrabandAuth = (d, _u, uid) => userOwnsAny(uid, resolveWantedActor(d?.actorUuid));
-  registerGMHandler("wantedHeatActionCommit", handleWantedHeatActionCommit, { serialKey: ({ region }) => region || "wanted" });
-  registerGMHandler("wantedContrabandDirty", handleWantedContrabandDirty, { auth: contrabandAuth, serialKey: ({ regionKey }) => regionKey || "wanted" });
-  registerGMHandler("wantedContrabandStandard", handleWantedContrabandStandard, { auth: contrabandAuth });
-  registerChatAction("wantedAdjustHeat", handleWantedAdjustHeat);
-  registerChatAction("wantedAdvanceDays", handleWantedAdvanceDays);
-  registerChatAction("wantedContrabandAudit", handleWantedContrabandAudit);
 }

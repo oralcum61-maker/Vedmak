@@ -214,17 +214,34 @@ function markDoneButtons(message, html) {
 }
 
 let chatListenersRegistered = false;
+const activeChatClicks = new Set();
+const lastChatClickAt = new Map();
+const CLICK_GUARD_MS = 80;
+
+function chatClickKey(messageId, button) {
+  const row = button.closest(".target-row");
+  const sub = row?.dataset.targetToken || row?.dataset.targetActor
+    || button.dataset.defense || button.dataset.status || button.dataset.effectId
+    || button.dataset.pulseKey || button.dataset.rumorId || button.dataset.estate || "";
+  return `${messageId}:${button.dataset.vedmak}:${sub}`;
+}
 
 async function handleChatActionClick(event) {
   const button = event.target instanceof Element ? event.target.closest(".chat-message [data-vedmak]") : null;
   if (!button) return;
   event.preventDefault();
-  if (button.dataset.done || button.disabled) return;
+  if (button.dataset.done || button.dataset.vdBusy || button.disabled) return;
   const li = button.closest(".chat-message[data-message-id]");
   const message = li ? game.messages?.get(li.dataset.messageId) : null;
   if (!message) return;
   const action = registeredChatAction(button.dataset.vedmak) ?? ACTIONS[button.dataset.vedmak];
   if (!action) return;
+  const clickKey = chatClickKey(message.id, button);
+  const now = Date.now();
+  if (activeChatClicks.has(clickKey) || now - (lastChatClickAt.get(clickKey) ?? 0) < CLICK_GUARD_MS) return;
+  lastChatClickAt.set(clickKey, now);
+  activeChatClicks.add(clickKey);
+  button.dataset.vdBusy = "1";
   button.disabled = true;
   running++;
   try {
@@ -234,6 +251,9 @@ async function handleChatActionClick(event) {
     ui.notifications.error(err.message);
   } finally {
     running--;
+    activeChatClicks.delete(clickKey);
+    delete button.dataset.vdBusy;
+    if (lastChatClickAt.size > 64) lastChatClickAt.clear();
     // Применённое (отметка в карточке) не оживает: кнопка гаснет до перерисовки карточки
     if (!button.dataset.done) button.disabled = false;
   }

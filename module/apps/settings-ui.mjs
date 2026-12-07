@@ -658,22 +658,12 @@ export async function openSystemSettings() {
   return sheet;
 }
 
-/** Подключить улучшенное оформление окна настроек и быструю кнопку в боковой панели. */
+let settingsUiRegistered = false;
+
+/** Подключить улучшенное оформление окна настроек (кнопка в боковой панели регистрируется в lazy-ui.mjs). */
 export function registerSettingsUi() {
-  // Кнопка быстрого входа прямо в боковой панели «Настройки» Foundry
-  Hooks.on("renderSettings", (_app, html) => {
-    const root = html instanceof HTMLElement ? html : html?.[0];
-    const sec = root?.querySelector("section.settings");
-    if (!sec || sec.querySelector(".vd-open-sys-settings")) return;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "vd-open-sys-settings";
-    btn.innerHTML = `<i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Настройки «${esc(game.system?.title ?? "Ведьмак: НРИ")}»`;
-    btn.addEventListener("click", () => openSystemSettings());
-    const configureBtn = sec.querySelector("button[data-app='configure']");
-    if (configureBtn) configureBtn.before(btn);
-    else sec.append(btn);
-  });
+  if (settingsUiRegistered) return;
+  settingsUiRegistered = true;
 
   // Редизайн стандартного окна SettingsConfig
   Hooks.on("renderSettingsConfig", (app, html) => {

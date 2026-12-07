@@ -9,7 +9,7 @@ import { simulateWeek, buildingState, levelDef, activeLevel, WEALTH, FOOD } from
 import { priceLabel, buildingOf, affordable, canBuild, canResearch, lastWeek } from "./settlement-sync.mjs";
 export { priceLabel, buildingOf, canBuild, canResearch, lastWeek };
 import { worldCurrency } from "../config/money.mjs";
-import { asGM, registerGMHandler, userOwnsAny } from "../core/sockets.mjs";
+import { asGM, userOwnsAny, notifyUser } from "../core/sockets.mjs";
 import { postCard } from "../core/cards.mjs";
 import { unitsWeek, clearBesieging, settlementUnits } from "../army/army.mjs";
 import { autoResolve, rollMonthEvent, postPending, SETTLEMENT_EVENTS } from "./events.mjs";
@@ -133,6 +133,7 @@ async function pay(actor, cost) {
  * актёра; игроку — true (списание и создание делает клиент ведущего атомарно).
  */
 export async function build(actor, src) {
+  if (!actor?.isOwner && !game.user?.isGM) return refuse("Управлять поселением может владелец или ведущий.");
   const data = await buildingSource(src);
   const check = canBuild(actor, data);
   if (!check.ok) return refuse(check.why);
@@ -151,6 +152,7 @@ export async function build(actor, src) {
 
 /** Улучшить постройку до следующего уровня: цена сразу, стройка — свободными семьями. */
 export async function upgrade(actor, id) {
+  if (!actor?.isOwner && !game.user?.isGM) return refuse("Управлять поселением может владелец или ведущий.");
   const item = buildingOf(actor, id);
   if (!item) return;
   const b = buildingState(item);
@@ -166,6 +168,7 @@ export async function upgrade(actor, id) {
 
 /** Взять ступень прокачки: цена со склада поселения сразу; недели строят семьи без дела (0 — готова сразу). */
 export async function research(settlement, buildingId, nodeId) {
+  if (!settlement?.isOwner && !game.user?.isGM) return refuse("Управлять поселением может владелец или ведущий.");
   const building = buildingOf(settlement, buildingId);
   if (!building) return;
   const check = canResearch(settlement, building, nodeId);
@@ -179,6 +182,7 @@ export async function research(settlement, buildingId, nodeId) {
 
 /** Бросить ступень в работе (потраченное не возвращается). */
 export async function cancelResearch(settlement, buildingId) {
+  if (!settlement?.isOwner && !game.user?.isGM) return refuse("Управлять поселением может владелец или ведущий.");
   const building = buildingOf(settlement, buildingId);
   if (building?.system.research.node) await building.update({ "system.research": { node: "", progress: 0 } });
 }
@@ -188,6 +192,7 @@ export async function cancelResearch(settlement, buildingId) {
  * поселения сразу; делается неделями, пока в постройке работают; готовый предмет — у заказчика.
  */
 export async function placeOrder(settlement, buildingId, item, forActor, qty = 1) {
+  if (!settlement?.isOwner && !game.user?.isGM) return refuse("Управлять поселением может владелец или ведущий.");
   const b = buildingOf(settlement, buildingId);
   if (!b || !item) return;
   const types = orderTypes(b.system.key, b.system.group);
@@ -207,6 +212,7 @@ export async function placeOrder(settlement, buildingId, item, forActor, qty = 1
 
 /** Снять заказ (потраченное не возвращается). */
 export async function cancelOrder(settlement, buildingId, orderId) {
+  if (!settlement?.isOwner && !game.user?.isGM) return refuse("Управлять поселением может владелец или ведущий.");
   const b = buildingOf(settlement, buildingId);
   if (b) await b.update({ "system.orders": b.system.toObject().orders.filter(o => o.id !== orderId) });
 }
@@ -247,6 +253,7 @@ async function ordersWeek(settlement, given = []) {
 
 /** Караван (PLAN 4.203): добавить маршрут — каждую неделю qty ресурса в поселение to. */
 export async function addRoute(settlement, to, resource, qty) {
+  if (!settlement?.isOwner && !game.user?.isGM) return refuse("Управлять поселением может владелец или ведущий.");
   resource = String(resource ?? "").trim();
   qty = Math.max(0, Number(qty) || 0);
   if (!to || to === settlement.uuid || !resource || !qty) return refuse("Укажите, куда, какой ресурс и сколько.");
@@ -255,6 +262,7 @@ export async function addRoute(settlement, to, resource, qty) {
 }
 
 export async function removeRoute(settlement, id) {
+  if (!settlement?.isOwner && !game.user?.isGM) return refuse("Управлять поселением может владелец или ведущий.");
   await settlement.update({ "system.routes": settlement.system.toObject().routes.filter(r => r.id !== id) });
 }
 
@@ -291,6 +299,7 @@ async function caravansWeek(settlement, stock, { siege = settlement.system.siege
  * ×1,5; в казне это Богатство по курсу.
  */
 export async function trade(actor, resource, qty, mode) {
+  if (!actor?.isOwner && !game.user?.isGM) return refuse("Управлять поселением может владелец или ведущий.");
   const sys = actor.system;
   if (!sys.summary.trade) return refuse("Без торгового поста купцы не заезжают.");
   qty = Math.floor(Number(qty) || 0);
@@ -313,6 +322,7 @@ export async function trade(actor, resource, qty, mode) {
 
 /** Снести постройку (или бросить стройку): потраченное не возвращается. */
 export async function demolish(actor, id) {
+  if (!actor?.isOwner && !game.user?.isGM) return refuse("Управлять поселением может владелец или ведущий.");
   const item = buildingOf(actor, id);
   if (!item) return;
   const direct = game.user.isGM || (game.user.can("ACTOR_CREATE") && item.canUserModify(game.user, "delete"));
@@ -327,6 +337,7 @@ export async function demolish(actor, id) {
 
 /** Поставить семьи на работу: не больше мест и свободных семей. */
 export async function setWorkers(actor, id, value) {
+  if (!actor?.isOwner && !game.user?.isGM) return refuse("Управлять поселением может владелец или ведущий.");
   const item = buildingOf(actor, id);
   const max = item ? activeLevel(buildingState(item))?.families ?? 0 : 0;
   if (!max) return;
@@ -336,6 +347,7 @@ export async function setWorkers(actor, id, value) {
 
 /** Склад (ведущий): поставить количество ресурса, добавить новый или убрать. */
 export async function setStock(actor, name, qty) {
+  if (!game.user?.isGM) return refuse("Менять склад вручную может только ведущий.");
   name = String(name ?? "").trim();
   if (!name || name.includes(".")) return refuse("Название ресурса — без точек.");
   // Удаление ключа в v14 — значением _del (ключ «-=имя» устарел и при строгой совместимости обрывает обновление)
@@ -343,33 +355,70 @@ export async function setStock(actor, name, qty) {
   return actor.update({ [`system.stock.${name}`]: Math.max(0, Math.round((Number(qty) || 0) * 10) / 10) });
 }
 
+/** Атомарный перевод Богатства между казной поселения и кошельком персонажа (выполняется в очереди activeGM). */
+export async function handleSettlementMoveWealth({ settlementUuid, heroUuid, units, mode }, userId) {
+  const user = game.users.get(userId);
+  const actor = await fromUuid(settlementUuid);
+  const hero = await fromUuid(heroUuid);
+  if (!user || actor?.type !== "settlement" || hero?.documentName !== "Actor") return null;
+  if (!userOwnsAny(userId, actor)) {
+    notifyUser(userId, "Управлять казной может владелец поселения.", "warn");
+    return null;
+  }
+  if (!userOwnsAny(userId, hero)) {
+    notifyUser(userId, `${hero.name} — не ваш персонаж.`, "warn");
+    return null;
+  }
+  const cur = worldCurrency();
+  // Десятыми долями: казна копит дробное Богатство (торговля, налог), и остаток раньше было не взять
+  const n = Math.floor((Number(units) || 0) * 10) / 10;
+  if (n <= 0) return null;
+  const purse = Number(hero.system.money?.[cur.key] ?? 0);
+  const coins = Math.round(n * WEALTH_RATE);
+  if (mode === "deposit") {
+    if (purse < coins) {
+      notifyUser(userId, `Нужно ${coins} ${cur.abbr}, у ${hero.name} — ${purse}.`, "warn");
+      return null;
+    }
+    await hero.update({ [`system.money.${cur.key}`]: purse - coins });
+    try {
+      await actor.update({ "system.wealth": Math.round((actor.system.wealth + n) * 1000) / 1000 });
+    } catch (err) {
+      await hero.update({ [`system.money.${cur.key}`]: (Number(hero.system.money?.[cur.key]) || 0) + coins }).catch(() => {});
+      throw err;
+    }
+    return { ok: true, mode: "deposit", n, coins };
+  }
+  if (actor.system.wealth < n) {
+    notifyUser(userId, `В казне только ${actor.system.wealth} Богатства.`, "warn");
+    return null;
+  }
+  const prevWealth = actor.system.wealth;
+  await actor.update({ "system.wealth": Math.round((prevWealth - n) * 1000) / 1000 });
+  try {
+    await hero.update({ [`system.money.${cur.key}`]: purse + coins });
+  } catch (err) {
+    await actor.update({ "system.wealth": prevWealth }).catch(() => {});
+    throw err;
+  }
+  return { ok: true, mode: "withdraw", n, coins };
+}
+
 /**
  * Казна и кошелёк персонажа пользователя: внести (deposit) или взять Богатство. Единица Богатства — WEALTH_RATE
- * монет валюты мира (журнал: 500 оренов).
+ * монет валюты мира (журнал: 500 оренов). Сериализуется на activeGM, чтобы совладелец и ГМ не задвоили вывод.
  */
 export function moveWealth(actor, units, mode) {
   return once(actor, "wealth", async () => {
-    if (!actor.isOwner) return refuse("Управлять казной может владелец поселения.");
+    if (!actor?.isOwner && !game.user?.isGM) return refuse("Управлять казной может владелец поселения.");
     const hero = game.user.character;
     if (!hero) return refuse("Назначьте себе персонажа (настройки пользователя), чтобы вносить и брать Богатство.");
-    if (!hero.isOwner) return refuse(`${hero.name} — не ваш персонаж.`);
-    const cur = worldCurrency();
-    // Десятыми долями: казна копит дробное Богатство (торговля, налог), и остаток раньше было не взять
+    if (!hero.isOwner && !game.user?.isGM) return refuse(`${hero.name} — не ваш персонаж.`);
     const n = Math.floor((Number(units) || 0) * 10) / 10;
-    if (n <= 0) return;
-    const purse = hero.system.money?.[cur.key] ?? 0;
-    const coins = Math.round(n * WEALTH_RATE);
-    if (mode === "deposit") {
-      if (purse < coins) return refuse(`Нужно ${coins} ${cur.abbr}, у ${hero.name} — ${purse}.`);
-      await hero.update({ [`system.money.${cur.key}`]: purse - coins });
-      await actor.update({ "system.wealth": Math.round((actor.system.wealth + n) * 1000) / 1000 });
-      playSound("ui-coin");
-    } else {
-      if (actor.system.wealth < n) return refuse(`В казне только ${actor.system.wealth} Богатства.`);
-      await actor.update({ "system.wealth": Math.round((actor.system.wealth - n) * 1000) / 1000 });
-      await hero.update({ [`system.money.${cur.key}`]: purse + coins });
-      playSound("ui-coin");
-    }
+    if (n <= 0) return null;
+    const res = await asGM("settlementMoveWealth", { settlementUuid: actor.uuid, heroUuid: hero.uuid, units: n, mode });
+    if (res?.ok) playSound("ui-coin");
+    return res;
   });
 }
 
@@ -545,6 +594,7 @@ function weekSnapshot(actor) {
 
 /** Отменить последнюю неделю: вернуть снимок, убрать выданные по заказам предметы и сообщения хода. */
 export async function undoWeek(actor) {
+  if (!game.user?.isGM) return refuse("Отменять неделю может только ведущий.");
   const snap = lastWeek(actor);
   if (!snap) return refuse("Отменять нечего: неделя ещё не проходила или уже отменена.");
   const ok = await realmConfirm("undo-week", {
@@ -667,10 +717,4 @@ export function weekCardData(actor, report) {
     orders: report.orders ?? [], caravans: report.caravans ?? [],
     built: report.built.map(b => b.name + (b.level > 1 ? " (" + b.level + " ур.)" : "")).join(", ")
   };
-}
-
-/** Действия, которые за игрока делает клиент ведущего. */
-export function registerSettlementGMHandlers() {
-  registerGMHandler("settlementBuild", buildForUser);
-  registerGMHandler("settlementDemolish", demolishForUser);
 }

@@ -7,8 +7,8 @@
 
 import { CLUE_TYPES, MYSTERY_DIFFICULTY, DEDUCTION_HINT } from "../config/investigation.mjs";
 import { SKILLS } from "../config/skills.mjs";
-import { asGM, registerGMHandler, resolveActor, userOwnsAny, doneKey } from "../core/sockets.mjs";
-import { postCard, esc } from "../util.mjs";
+import { asGM, resolveActor, userOwnsAny, doneKey, setWorldSetting } from "../core/sockets.mjs";
+import { postCard, esc, refuse } from "../util.mjs";
 
 const SYS = "vedmak";
 
@@ -20,7 +20,7 @@ export function mysteries() {
 /** Сохранить тайны (только ведущий). */
 export async function saveMysteries(list) {
   if (!game.user.isGM) return;
-  await game.settings.set(SYS, "mysteries", { list });
+  await setWorldSetting("mysteries", { list });
 }
 
 /** Новая тайна по сложности. */
@@ -135,7 +135,7 @@ async function rollEvidence(actor, clue, type, skill, time) {
 }
 
 let invQueue = Promise.resolve();
-function invQueued(fn) {
+export function invQueued(fn) {
   const next = invQueue.then(fn, fn);
   invQueue = next.catch(() => {});
   return next;
@@ -203,8 +203,6 @@ export async function handleInvEvidence({ mysteryId, clueId, actorUuid, skill, t
   });
 }
 
-registerGMHandler("invEvidence", handleInvEvidence);
-
 /** Ведущий засчитывает допрос, выигранный словесной дуэлью: улика разгадана, Сложность — как при успехе. */
 export async function interrogationDuel(mysteryId, clueId) {
   if (!game.user.isGM) return null;
@@ -240,25 +238,24 @@ export async function deductionHint(actor, mysteryId) {
 }
 
 export async function handleInvHint({ mysteryId, actorUuid }, userId) {
-  const actor = resolveActor(actorUuid);
-  const f = focusOf(actor);
-  if (!actor || !f || f.value <= 0 || !userOwnsAny(userId, actor)) return;
-  const m = mysteries().find(x => x.id === mysteryId);
-  const isGM = !!game.users.get(userId)?.isGM;
-  if (!m || (!isGM && !m.visible) || m.solved) return;
-  const result = await actor.rollSkill("deduction", { subtitle: `Подсказка: ${m.goal}`, dc: DEDUCTION_HINT.dc, skipDialog: true });
-  if (!result) return;
-  const success = !!result.success;
-  const roll = await new Roll(DEDUCTION_HINT.focus).evaluate();
-  const left = await changeFocus(actor, -roll.total);
-  await postCard(actor, `${m.goal}: подсказка`,
-    `<p>${success ? "<b>Ведущий даёт подсказку</b>, куда двигаться дальше." : "Подсказки нет — мысль ускользнула."} `
-    + `Фокус −${roll.total}: ${left} / ${f.max}.</p>`,
-    { subtitle: `${actor.name} · Дедукция`, icon: "fa-solid fa-lightbulb", rolls: [roll], messageMode: "public" });
+  return invQueued(async () => {
+    const actor = resolveActor(actorUuid);
+    const f = focusOf(actor);
+    if (!actor || !f || f.value <= 0 || !userOwnsAny(userId, actor)) return;
+    const m = mysteries().find(x => x.id === mysteryId);
+    const isGM = !!game.users.get(userId)?.isGM;
+    if (!m || (!isGM && !m.visible) || m.solved) return;
+    const result = await actor.rollSkill("deduction", { subtitle: `Подсказка: ${m.goal}`, dc: DEDUCTION_HINT.dc, skipDialog: true });
+    if (!result) return;
+    const success = !!result.success;
+    const roll = await new Roll(DEDUCTION_HINT.focus).evaluate();
+    const left = await changeFocus(actor, -roll.total);
+    await postCard(actor, `${m.goal}: подсказка`,
+      `<p>${success ? "<b>Ведущий даёт подсказку</b>, куда двигаться дальше." : "Подсказки нет — мысль ускользнула."} `
+      + `Фокус −${roll.total}: ${left} / ${f.max}.</p>`,
+      { subtitle: `${actor.name} · Дедукция`, icon: "fa-solid fa-lightbulb", rolls: [roll], messageMode: "public" });
+  });
 }
-
-// Бросок Дедукции — у ведущего: успех, присланный игроком, можно было подделать
-registerGMHandler("invHint", handleInvHint);
 
 /* -------------------------------- Помеха -------------------------------- */
 
@@ -296,6 +293,7 @@ export async function obstacle(mysteryId, { actor, skill, dc, kind }) {
 
 /** Сон (не меньше 6 часов): Фокус + Воля, ещё +1 при Дедукции 5+, +2 при 8+ (стр. 151). */
 export async function restFocus(actor) {
+  if (!actor || (!actor.isOwner && !game.user?.isGM)) return refuse("Восстановить Фокус может владелец персонажа или ведущий.");
   const f = focusOf(actor);
   if (!f) return null;
   const will = actor.system.stats.will.total;

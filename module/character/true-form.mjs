@@ -223,40 +223,79 @@ async function fearChecks(actor, tier) {
   const targets = [...(game.user.targets ?? [])].map(t => t.actor).filter(a => a && a !== actor);
   const who = tier.fearArea ? "все враги в 6 м, которые его воспринимают" : "враги, которые видят превращение";
   if (!targets.length) return { html: `<p class="hint">Страх формы: ${who}. Выберите цели перед превращением — проверка бросится сама.</p>`, rolls: [] };
+  // Если ведущий в игре — СЛ и проверки целей считаются на сервере (activeGM) из реальных статов вампира
+  if (game.users.activeGM) {
+    const res = await asGM("trueFormFear", { vampireUuid: actor.uuid, targets: targets.map(t => ({ uuid: t.uuid })) });
+    if (res?.ok) {
+      const rows = (res.results ?? []).map(r => (r.scared
+        ? `<li>${foundry.utils.escapeHTML(r.name)}: ${r.total} — <b>страх</b>${r.immune ? " (иммунитет)" : ""}</li>`
+        : `<li>${foundry.utils.escapeHTML(r.name)}: ${r.total} — устоял</li>`));
+      return {
+        html: `<p><b>Страх формы:</b> ${res.power} (Воля ${res.will} + Запугивание ${res.intim} + d10 ${res.own} + 3${res.fearBonus ? ` + ${res.fearBonus}` : ""}) против Воли + Храбрости + d10.</p><ul>${rows.join("")}</ul>`
+          + "<p class=\"hint\">Провал: до конца следующего раунда −3 к атакам против вампира и нельзя добровольно к нему приблизиться. Низшие вампиры и животные отступают или замирают.</p>",
+        rolls: []
+      };
+    }
+  }
   const will = actor.system.stats.will.effective, intim = actor.system.skills.intimidation?.total ?? 0;
   const own = await new Roll("1d10").evaluate();
   const power = will + intim + own.total + 3 + tier.fearBonus;
-  const rows = [], rolls = [own], scared = [];
+  const rows = [], rolls = [own];
   for (const t of targets) {
     const base = (t.system.stats?.will?.effective ?? 0) + (t.system.skills?.courage?.total ?? 0);
     const r = await new Roll("1d10").evaluate();
     rolls.push(r);
     const total = base + r.total;
-    if (power > total) { scared.push({ uuid: t.uuid, rounds: 2 }); rows.push(`<li>${foundry.utils.escapeHTML(t.name)}: ${total} — <b>страх</b></li>`); }
+    if (power > total) rows.push(`<li>${foundry.utils.escapeHTML(t.name)}: ${total} — <b>страх</b></li>`);
     else rows.push(`<li>${foundry.utils.escapeHTML(t.name)}: ${total} — устоял</li>`);
   }
-  if (scared.length) await asGM("trueFormFear", { vampireUuid: actor.uuid, targets: scared, dc: power });
   return { html: `<p><b>Страх формы:</b> ${power} (Воля ${will} + Запугивание ${intim} + d10 ${own.total} + 3${tier.fearBonus ? " + 2" : ""}) против Воли + Храбрости + d10.</p><ul>${rows.join("")}</ul>`
     + "<p class=\"hint\">Провал: до конца следующего раунда −3 к атакам против вампира и нельзя добровольно к нему приблизиться. Низшие вампиры и животные отступают или замирают.</p>", rolls };
 }
 
-registerGMHandler("trueFormFear", async ({ vampireUuid, targets, dc }, userId) => {
+registerGMHandler("trueFormFear", async ({ vampireUuid, targets }, userId) => {
   const vampire = resolveActor(vampireUuid);
   const form = vampire && trueFormEffect(vampire);
-  if (!form || !userOwnsAny(userId, vampire)) return;
-  // Страх — один раз на превращение: повторный запрос (из консоли) больше никого не пугает
-  if (form.getFlag(SYS, "fearApplied")) return console.warn(`vedmak | повторный страх Истинной формы от ${game.users.get(userId)?.name ?? userId}`);
-  await form.setFlag(SYS, "fearApplied", true);
-  const safeDc = Number.isFinite(Number(dc)) ? Math.max(10, Math.min(40, Math.round(Number(dc)))) : 15;
-  for (const { uuid } of (Array.isArray(targets) ? targets : []).slice(0, 30)) {
+  // Проверяем активный эффект/флаг trueForm на вампире и владение отправителем
+  if (!form?.active || !form.flags?.[SYS]?.[FLAG] || !userOwnsAny(userId, vampire)) return null;
+  // Страх — строго 1 раз на трансформацию (флаг fearUsed)
+  if (form.getFlag(SYS, "fearUsed") || form.getFlag(SYS, "fearApplied")) {
+    console.warn(`vedmak | повторный страх Истинной формы от ${game.users.get(userId)?.name ?? userId}`);
+    return null;
+  }
+  await form.update({ [`flags.${SYS}.fearUsed`]: true, [`flags.${SYS}.fearApplied`]: true });
+
+  // СЛ вычисляется строго на сервере из реальных статов вампира (клиентское dc игнорируется)
+  const will = Number(vampire.system?.stats?.will?.effective ?? 0) || 0;
+  const intim = Number(vampire.system?.skills?.intimidation?.total ?? 0) || 0;
+  const level = Number(form.flags?.[SYS]?.[FLAG]?.level ?? vampire.system?.race?.system?.power?.("trueForm")?.value ?? 0) || 0;
+  const tier = formTier(level);
+  const ownRoll = await new Roll("1d10").evaluate();
+  const power = will + intim + ownRoll.total + 3 + tier.fearBonus;
+  const safeDc = Math.max(10, Math.round(power));
+
+  const seen = new Set();
+  const results = [];
+  for (const entry of (Array.isArray(targets) ? targets : []).slice(0, 30)) {
+    const uuid = typeof entry === "string" ? entry : entry?.uuid;
     const t = resolveActor(uuid);
-    if (!t || t === vampire || !["character", "monster"].includes(t.type)) continue;
-    if (immuneStatuses(t).has("frightened")) continue;
+    if (!t || t === vampire || seen.has(t.uuid) || !["character", "monster"].includes(t.type)) continue;
+    seen.add(t.uuid);
+    const base = (t.system?.stats?.will?.effective ?? 0) + (t.system?.skills?.courage?.total ?? 0);
+    const r = await new Roll("1d10").evaluate();
+    const total = base + r.total;
+    const scared = power > total;
+    const immune = immuneStatuses(t).has("frightened");
+    results.push({ uuid: t.uuid, name: t.name, total, scared, immune });
+    if (!scared || immune) continue;
     await applyStatus(t, "frightened", 2);
     // Источник страха и СЛ Храбрости — для −3 к атакам против него (attack.mjs) и проверки в начале хода (combat.mjs)
     const fear = t.effects.find(e => e.statuses?.has("frightened"));
     if (fear) await fear.update({ [`flags.${SYS}.fearSource`]: vampire.uuid, [`flags.${SYS}.fearDc`]: safeDc });
   }
+  return { ok: true, power, safeDc, will, intim, own: ownRoll.total, fearBonus: tier.fearBonus, results };
+}, {
+  lockKey: ({ vampireUuid }) => resolveActor(vampireUuid)?.uuid ?? (vampireUuid ? String(vampireUuid) : null)
 });
 
 /** Продлить форму на 1d6 раундов за 10 ОК — один раз за превращение, без действия. */
@@ -429,28 +468,6 @@ export async function beastFull(actor) {
       { icon: "fa-solid fa-skull" });
   }
   return transform(actor, { forced: true });
-}
-
-export function registerTrueFormHooks() {
-  Hooks.on("deleteActiveEffect", (effect, options, userId) => {
-    if (userId !== game.user.id || !effect.flags?.[SYS]?.[FLAG] || effect.parent?.documentName !== "Actor") return;
-    formEnded(effect).catch(err => console.error("vedmak | конец Истинной формы", err));
-  });
-  Hooks.on("updateActor", (actor, changes, options, userId) => {
-    if (userId !== game.user.id || options?.vedmakBeastHandled) return;
-    const v = foundry.utils.getProperty(changes, "system.beast.value");
-    if (v === undefined || v < 10 || !actor.system.race?.system.power?.("trueForm")) return;
-    beastFull(actor).catch(err => console.error("vedmak | Шкала Зверя", err));
-  });
-  // Превращение выросло — естественное оружие пересчитывается
-  Hooks.on("updateItem", (item, changes, options, userId) => {
-    if (userId !== game.user.id || item.type !== "race" || !item.parent || !foundry.utils.hasProperty(changes, "system.powers")) return;
-    syncNaturalWeapons(item.parent).catch(err => console.error("vedmak | естественное оружие", err));
-  });
-  Hooks.on("createItem", (item, options, userId) => {
-    if (userId !== game.user.id || !item.parent || !(item.type === "race" || Object.values(NATURAL_WEAPONS).includes(item.name))) return;
-    syncNaturalWeapons(item.parent).catch(err => console.error("vedmak | естественное оружие", err));
-  });
 }
 
 registerCombatHook("sceneDebuff", sceneDebuff);

@@ -3,8 +3,7 @@
 // мгновенная очистка при излечении, видимость на токене, листе героя и в GmScreen.
 
 import { SYSTEM_ID, esc, refuse, compareRu, partyActors } from "../util.mjs";
-import { asGM, registerGMHandler, resolveActor, userOwnsAny, notifyUser, doneKey } from "../core/sockets.mjs";
-import { registerChatAction } from "../core/chat-actions.mjs";
+import { asGM, resolveActor, userOwnsAny, notifyUser, doneKey, findRecentMessage } from "../core/sockets.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import {
@@ -211,9 +210,9 @@ export async function diagnoseDisease(actor, effectId, optsOrHealer = {}, healer
     ui.notifications.warn("Диагностика успешна, но для подтверждения и раскрытия диагноза нужен ведущий в игре.");
     return { success: true, pending: true };
   }
-  await asGM("diseaseReveal", { actorUuid: actor.uuid, medicUuid: medic?.uuid ?? "", effectId: ef.id, nonce });
-  ui.notifications.info("Диагностика успешна — результат передан ведущему для подтверждения и раскрытия диагноза.");
-  return { success: true, pending: true };
+  const ack = await asGM("diseaseReveal", { actorUuid: actor.uuid, medicUuid: medic?.uuid ?? "", effectId: ef.id, nonce });
+  if (!ack?.ok) return { success: false };
+  return { success: true, def };
 }
 
 async function commitDiseaseTreatment({ actor, medic, ef, def, total, success, skillLabel, bonus = 0 }) {
@@ -312,7 +311,7 @@ export async function treatDisease(actor, effectId, optsOrHealer = {}, healerAct
     });
   }
 
-  await asGM("diseaseTreatCommit", {
+  const ack = await asGM("diseaseTreatCommit", {
     actorUuid: actor.uuid,
     medicUuid: medic?.uuid ?? "",
     effectId: ef.id,
@@ -320,6 +319,7 @@ export async function treatDisease(actor, effectId, optsOrHealer = {}, healerAct
     skillLabel,
     bonus
   });
+  if (ack && typeof ack === "object") return ack;
   const prevCount = Number(d.treatSuccesses) || 0;
   const target = Math.max(1, Number(def.cureTarget) || 1);
   const nextCount = res.success ? prevCount + 1 : (def.cureConsecutive ? 0 : prevCount);
@@ -672,77 +672,84 @@ export class MedicsLedgerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 }
 
-function findVerifiedDiseaseCheck({ userId, kind, actorUuid, effectId, nonce, minDc }) {
+async function findVerifiedDiseaseCheck({ userId, kind, actorUuid, effectId, nonce, minDc }) {
   if (!nonce || CONSUMED_DISEASE_CHECKS.has(nonce)) return null;
-  const list = game.messages?.contents ?? [];
-  for (let i = list.length - 1; i >= Math.max(0, list.length - 40); i--) {
-    const m = list[i];
-    if ((m.author?.id ?? m.user?.id) !== userId) continue;
-    const dcFlag = m.flags?.vedmak?.diseaseCheck;
-    const chk = m.flags?.vedmak?.check;
-    if (!dcFlag || !chk) continue;
-    if (dcFlag.kind !== kind || dcFlag.nonce !== nonce) continue;
-    if (dcFlag.actorUuid !== actorUuid || dcFlag.effectId !== effectId) continue;
-    if (Number(chk.dc ?? 0) < minDc) continue;
-    CONSUMED_DISEASE_CHECKS.add(nonce);
-    if (CONSUMED_DISEASE_CHECKS.size > 200) {
-      CONSUMED_DISEASE_CHECKS.delete(CONSUMED_DISEASE_CHECKS.values().next().value);
-    }
-    return chk;
+  const m = await findRecentMessage(msg => {
+    if ((msg.author?.id ?? msg.user?.id) !== userId) return false;
+    const dcFlag = msg.flags?.vedmak?.diseaseCheck;
+    const chk = msg.flags?.vedmak?.check;
+    if (!dcFlag || !chk) return false;
+    if (dcFlag.kind !== kind || dcFlag.nonce !== nonce) return false;
+    if (dcFlag.actorUuid !== actorUuid || dcFlag.effectId !== effectId) return false;
+    return Number(chk.dc ?? 0) >= minDc;
+  });
+  if (!m || CONSUMED_DISEASE_CHECKS.has(nonce)) return null;
+  CONSUMED_DISEASE_CHECKS.add(nonce);
+  if (CONSUMED_DISEASE_CHECKS.size > 200) {
+    CONSUMED_DISEASE_CHECKS.delete(CONSUMED_DISEASE_CHECKS.values().next().value);
   }
-  return null;
+  return m.flags.vedmak.check;
 }
 
 export async function handleDiseaseReveal({ actorUuid, medicUuid, effectId, nonce }, userId) {
   const user = game.users.get(userId);
   const actor = resolveActor(actorUuid);
   const medic = resolveActor(medicUuid);
-  const ef = actor?.effects?.get(effectId);
+  let ef = actor?.effects?.get(effectId);
   const def = diseaseDef(ef?.flags?.vedmak?.disease?.key);
-  if (!user || !ef || !def) return;
+  if (!user || !ef || !def) return { ok: false };
   if (!user.isGM) {
     if (!userOwnsAny(userId, medic, actor)) {
-      return notifyUser(userId, "Недостаточно прав для раскрытия диагноза.", "warn");
+      notifyUser(userId, "Недостаточно прав для раскрытия диагноза.", "warn");
+      return { ok: false };
     }
-    const chk = findVerifiedDiseaseCheck({ userId, kind: "diagnose", actorUuid: actor.uuid, effectId: ef.id, nonce, minDc: 14 });
+    const chk = await findVerifiedDiseaseCheck({ userId, kind: "diagnose", actorUuid: actor.uuid, effectId: ef.id, nonce, minDc: 14 });
     if (!chk?.success) {
-      return notifyUser(userId, "Не найдена успешная проверка диагностики (СЛ 14).", "warn");
+      notifyUser(userId, "Не найдена успешная проверка диагностики (СЛ 14).", "warn");
+      return { ok: false };
     }
+    ef = actor?.effects?.get(effectId);
+    if (!ef) return { ok: false };
   }
   await ef.update({ name: def.name, "flags.vedmak.disease.diagnosed": true });
   notifyUser(userId, `Диагноз установлен: «${def.name}». Лечение: ${def.cureText}`, "info");
+  return { ok: true };
 }
 
 export async function handleDiseaseTreatCommit({ actorUuid, medicUuid, effectId, nonce, skillLabel, bonus }, userId) {
   const user = game.users.get(userId);
   const actor = resolveActor(actorUuid);
   const medic = resolveActor(medicUuid) ?? actor;
-  const ef = actor?.effects?.get(effectId);
+  let ef = actor?.effects?.get(effectId);
   const def = diseaseDef(ef?.flags?.vedmak?.disease?.key);
-  if (!user || !ef || !def) return;
+  if (!user || !ef || !def) return null;
   let total = 0;
   let success = false;
   if (!user.isGM) {
     if (!userOwnsAny(userId, medic, actor)) {
-      return notifyUser(userId, "Недостаточно прав для лечения этого персонажа.", "warn");
+      notifyUser(userId, "Недостаточно прав для лечения этого персонажа.", "warn");
+      return null;
     }
-    const chk = findVerifiedDiseaseCheck({
+    const chk = await findVerifiedDiseaseCheck({
       userId, kind: "treat", actorUuid: actor.uuid, effectId: ef.id, nonce, minDc: def.cureDc
     });
     if (!chk) {
-      return notifyUser(userId, "Не найдена проверка лечения в чате.", "warn");
+      notifyUser(userId, "Не найдена проверка лечения в чате.", "warn");
+      return null;
     }
     total = Number(chk.total) || 0;
     success = Boolean(chk.success);
   } else {
-    const chk = findVerifiedDiseaseCheck({
+    const chk = await findVerifiedDiseaseCheck({
       userId, kind: "treat", actorUuid: actor.uuid, effectId: ef.id, nonce, minDc: def.cureDc
     });
     total = Number(chk?.total) || 0;
     success = Boolean(chk?.success);
   }
+  ef = actor?.effects?.get(effectId);
+  if (!ef) return null;
   const safeBonus = (partyHasInfirmary() && def.cureSkill === "healingHands") ? 2 : 0;
-  await commitDiseaseTreatment({
+  return commitDiseaseTreatment({
     actor,
     medic,
     ef,
@@ -772,36 +779,6 @@ export async function handleDiseaseTreatAction(_message, button) {
   const actor = resolveActor(button.dataset.actor);
   if (!actor) return;
   await treatDisease(actor, button.dataset.effectId);
-}
-
-/** Зарегистрировать хуки Чахотки (staDrainsHp), сокеты и чат-кнопки Журнала медика. */
-export function registerDiseasesHandlers() {
-  // Чахотка (staDrainsHp): при трате Вын персонаж теряет равное число ПЗ!
-  Hooks.on("preUpdateActor", (actor, changes, options) => {
-    if (options?.vedmakDiseaseTick) return;
-    if (!ccEnabled("medicsLedger")) return;
-    const nextSta = foundry.utils.getProperty(changes, "system.sta.value");
-    if (typeof nextSta !== "number") return;
-    const prevSta = Number(actor.system?.sta?.value ?? 0);
-    const loss = prevSta - nextSta;
-    if (loss <= 0) return;
-    const df = aggregateDiseaseFlags(actor);
-    if (!df.staDrainsHp) return;
-    const curHp = foundry.utils.getProperty(changes, "system.hp.value") ?? Number(actor.system?.hp?.value ?? 0);
-    foundry.utils.setProperty(changes, "system.hp.value", curHp - loss);
-    options._vedmakConsumptionLoss = loss;
-  });
-
-  Hooks.on("updateActor", (actor, _changes, options) => {
-    if (options?._vedmakConsumptionLoss > 0 && actor.isOwner) {
-      ui.notifications.warn(`${actor.name} (Чахотка): трата ${options._vedmakConsumptionLoss} Вын отняла столько же ПЗ!`);
-    }
-  });
-
-  registerGMHandler("diseaseReveal", handleDiseaseReveal, { serialKey: ({ actorUuid }) => actorUuid || null });
-  registerGMHandler("diseaseTreatCommit", handleDiseaseTreatCommit, { serialKey: ({ actorUuid }) => actorUuid || null });
-  registerChatAction("diseaseTick", handleDiseaseTickAction);
-  registerChatAction("diseaseTreat", handleDiseaseTreatAction);
 }
 
 if (typeof Hooks !== "undefined") {

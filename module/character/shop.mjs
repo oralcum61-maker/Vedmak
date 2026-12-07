@@ -5,7 +5,7 @@
 //  - Заказы на починку повреждённого оружия/брони и ковку/варку по чертежу с таймером календаря `vedmak`
 //    и безопасной выдачей через сокет ведущего.
 
-import { asGM, registerGMHandler } from "../core/sockets.mjs";
+import { asGM, notifyUser, findRecentMessage } from "../core/sockets.mjs";
 import { SHOP_PROFILES, SETTLEMENT_SIZES, defaultLootImg } from "../data/actor/loot.mjs";
 import {
   STACKABLE, qtyOf, hasQty, effectiveMarkup, buybackUnitPrice, crownsLabel,
@@ -21,6 +21,15 @@ import { voOpt, VO_HAGGLE_SETTLEMENTS, voHaggleSalePct } from "../config/verbal-
 
 const { DialogV2 } = foundry.applications.api;
 const HOUR_SEC = 3600;
+const CONSUMED_HAGGLE_CHECKS = new Set();
+
+function computeVisitHaggle(margin) {
+  if (margin >= 6) return { markupDelta: -20, buybackDelta: 15, note: `успех (+${margin}): цены −20%, выкуп +15%` };
+  if (margin >= 3) return { markupDelta: -15, buybackDelta: 10, note: `успех (+${margin}): цены −15%, выкуп +10%` };
+  if (margin >= 1) return { markupDelta: -10, buybackDelta: 5, note: `успех (+${margin}): цены −10%, выкуп +5%` };
+  if (margin <= -5) return { markupDelta: 15, buybackDelta: -10, note: `провал (${margin}): цены +15%, выкуп −10%` };
+  return { markupDelta: 0, buybackDelta: 0, note: "лавочник не уступил в цене" };
+}
 
 /** Подобрать часы изготовления из текстового поля рецепта («9 часов», «2 дня», «30 мин»). */
 export function parseCraftHours(timeText) {
@@ -285,9 +294,8 @@ export async function placeBatchRepairOrder(storage, hero, itemUuids = null) {
   const req = uuids.length === 1
     ? { storageUuid: storage.uuid, kind: "repair", heroUuid: hero.uuid, itemUuid: uuids[0] }
     : { storageUuid: storage.uuid, kind: "repairBatch", heroUuid: hero.uuid, itemUuids: uuids };
-  if (storage.isOwner) return orderCreateQueued(req, game.user.id);
   const res = await asGM("shopOrderCreate", req);
-  if (res || (!game.user.isGM && game.users.activeGM)) playSound("craft-forge");
+  if (res && !game.users.activeGM?.isSelf) playSound("craft-forge");
   return res;
 }
 
@@ -332,17 +340,15 @@ export async function openCraftOrderDialog(storage, hero = null) {
     return ui.notifications.warn(`Нужно ${crownsLabel(chosenEntry.fee)}, а у «${hero.name}» только ${crownsLabel(crowns)}.`);
   }
   const req = { storageUuid: storage.uuid, kind: "craft", heroUuid: hero.uuid, recipeUuid: picked };
-  if (storage.isOwner) return orderCreateQueued(req, game.user.id);
   const res = await asGM("shopOrderCreate", req);
-  if (res || (!game.user.isGM && game.users.activeGM)) playSound("ui-coin");
+  if (res && !game.users.activeGM?.isSelf) playSound("ui-coin");
   return res;
 }
 
-/** Оформить заказ мастеру программно (для макросов и автотестов; для игрока уходит на сокет ведущего). */
+/** Оформить заказ мастеру программно (для макросов и автотестов; всегда через очередь activeGM). */
 export async function placeShopOrder(storage, hero, { kind = "repair", itemUuid = "", recipeUuid = "" } = {}) {
   if (storage?.type !== "loot" || storage.system.kind !== "shop" || !hero) return null;
   const req = { storageUuid: storage.uuid, kind, heroUuid: hero.uuid, itemUuid, recipeUuid };
-  if (storage.isOwner) return orderCreateQueued(req, game.user.id);
   return asGM("shopOrderCreate", req);
 }
 
@@ -389,6 +395,9 @@ async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", 
     };
   };
 
+  const prevOrders = foundry.utils.deepClone(storage.system.orders ?? []);
+  const prevShopCrowns = storage.system.money?.crowns ?? 0;
+
   if (kind === "repair") {
     const item = await fromUuid(itemUuid);
     if (!item || item.parent !== hero) return null;
@@ -397,12 +406,23 @@ async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", 
 
     const order = buildRepairOrder(item, quote);
     orders.push(order);
-    await item.delete();
-    await hero.update({ "system.money.crowns": crowns - quote.price });
     await storage.update({
-      "system.money.crowns": (storage.system.money.crowns ?? 0) + quote.price,
+      "system.money.crowns": prevShopCrowns + quote.price,
       "system.orders": orders
     });
+    try {
+      await hero.update({ "system.money.crowns": crowns - quote.price });
+    } catch (err) {
+      await storage.update({ "system.money.crowns": prevShopCrowns, "system.orders": prevOrders }).catch(() => {});
+      throw err;
+    }
+    try {
+      await item.delete();
+    } catch (err) {
+      await hero.update({ "system.money.crowns": (hero.system.money?.crowns ?? 0) + quote.price }).catch(() => {});
+      await storage.update({ "system.money.crowns": prevShopCrowns, "system.orders": prevOrders }).catch(() => {});
+      throw err;
+    }
     playSound("craft-forge");
     await postCard(hero, "Заказ на починку",
       `<p>${esc(hero.name)} сдал <b>${esc(item.name)}</b> в «${esc(storage.name)}» за ${crownsLabel(quote.price)}. Готовность через ${quote.hours} ч.</p>`,
@@ -423,12 +443,23 @@ async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", 
     if (crowns < totalPrice) return null;
     const created = entries.map(({ item, quote }) => buildRepairOrder(item, quote));
     orders.push(...created);
-    await hero.deleteEmbeddedDocuments("Item", entries.map(e => e.item.id));
-    await hero.update({ "system.money.crowns": crowns - totalPrice });
     await storage.update({
-      "system.money.crowns": (storage.system.money.crowns ?? 0) + totalPrice,
+      "system.money.crowns": prevShopCrowns + totalPrice,
       "system.orders": orders
     });
+    try {
+      await hero.update({ "system.money.crowns": crowns - totalPrice });
+    } catch (err) {
+      await storage.update({ "system.money.crowns": prevShopCrowns, "system.orders": prevOrders }).catch(() => {});
+      throw err;
+    }
+    try {
+      await hero.deleteEmbeddedDocuments("Item", entries.map(e => e.item.id));
+    } catch (err) {
+      await hero.update({ "system.money.crowns": (hero.system.money?.crowns ?? 0) + totalPrice }).catch(() => {});
+      await storage.update({ "system.money.crowns": prevShopCrowns, "system.orders": prevOrders }).catch(() => {});
+      throw err;
+    }
     playSound("craft-forge");
     const maxHours = Math.max(...entries.map(e => e.quote.hours));
     const names = entries.map(e => esc(e.item.name)).join(", ");
@@ -462,11 +493,16 @@ async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", 
       status: "pending"
     };
     orders.push(order);
-    await hero.update({ "system.money.crowns": crowns - price });
     await storage.update({
-      "system.money.crowns": (storage.system.money.crowns ?? 0) + price,
+      "system.money.crowns": prevShopCrowns + price,
       "system.orders": orders
     });
+    try {
+      await hero.update({ "system.money.crowns": crowns - price });
+    } catch (err) {
+      await storage.update({ "system.money.crowns": prevShopCrowns, "system.orders": prevOrders }).catch(() => {});
+      throw err;
+    }
     playSound("ui-coin");
     await postCard(hero, "Заказ мастеру",
       `<p>${esc(hero.name)} заказал <b>${esc(resultName)}</b> в «${esc(storage.name)}» за ${crownsLabel(price)}. Готовность через ${hours} ч.</p>`,
@@ -513,9 +549,8 @@ export async function claimShopOrder(storage, orderId) {
     return ui.notifications.info(`Заказ «${order.itemName}» ещё в работе (осталось ~${leftH} ч.).`);
   }
   const req = { storageUuid: storage.uuid, orderId };
-  if (storage.isOwner) return orderClaimQueued(req, game.user.id);
   const res = await asGM("shopOrderClaim", req);
-  if (res || (!game.user.isGM && game.users.activeGM)) playSound(order.kind === "repair" ? "craft-forge" : "ui-success");
+  if (res && !game.users.activeGM?.isSelf) playSound(order.kind === "repair" ? "craft-forge" : "ui-success");
   return res;
 }
 
@@ -523,7 +558,8 @@ async function performOrderClaim({ storageUuid, orderId }, userId) {
   const user = game.users.get(userId);
   const storage = await fromUuid(storageUuid);
   if (!user || storage?.type !== "loot") return null;
-  const orders = foundry.utils.deepClone(storage.system.orders ?? []);
+  const prevOrders = foundry.utils.deepClone(storage.system.orders ?? []);
+  const orders = foundry.utils.deepClone(prevOrders);
   const idx = orders.findIndex(o => o.id === orderId && o.status === "pending");
   if (idx < 0) return null;
   const order = orders[idx];
@@ -532,25 +568,31 @@ async function performOrderClaim({ storageUuid, orderId }, userId) {
   const now = game.time?.worldTime ?? 0;
   if (!user.isGM && now < (order.readyAt ?? 0)) return null;
 
-  if (order.kind === "repair" && order.itemData?.name) {
-    const data = foundry.utils.deepClone(order.itemData);
-    delete data._id;
-    if (data.type === "weapon" && data.system?.reliability) {
-      data.system.reliability.value = data.system.reliability.max;
-    } else if (data.type === "armor" && data.system?.sp) {
-      for (const loc of Object.values(data.system.sp)) {
-        if (loc && (loc.max ?? 0) > 0) loc.value = loc.max;
-      }
-    }
-    await hero.createEmbeddedDocuments("Item", [data]);
-  } else {
-    const recipe = order.recipeUuid ? await fromUuid(order.recipeUuid).catch(() => null) : null;
-    const itemEntry = await resolveCraftedItemData(recipe, { fallbackName: order.itemName, fallbackImg: order.itemImg });
-    await giveItems(hero, [itemEntry]);
-  }
-
   orders.splice(idx, 1);
   await storage.update({ "system.orders": orders });
+
+  try {
+    if (order.kind === "repair" && order.itemData?.name) {
+      const data = foundry.utils.deepClone(order.itemData);
+      delete data._id;
+      if (data.type === "weapon" && data.system?.reliability) {
+        data.system.reliability.value = data.system.reliability.max;
+      } else if (data.type === "armor" && data.system?.sp) {
+        for (const loc of Object.values(data.system.sp)) {
+          if (loc && (loc.max ?? 0) > 0) loc.value = loc.max;
+        }
+      }
+      await hero.createEmbeddedDocuments("Item", [data]);
+    } else {
+      const recipe = order.recipeUuid ? await fromUuid(order.recipeUuid).catch(() => null) : null;
+      const itemEntry = await resolveCraftedItemData(recipe, { fallbackName: order.itemName, fallbackImg: order.itemImg });
+      await giveItems(hero, [itemEntry]);
+    }
+  } catch (err) {
+    await storage.update({ "system.orders": prevOrders }).catch(() => {});
+    throw err;
+  }
+
   playSound(order.kind === "repair" ? "craft-forge" : "ui-success");
   await postCard(hero, "Заказ выдан",
     `<p>${esc(hero.name)} забрал готовый заказ <b>${esc(order.itemName)}</b> из «${esc(storage.name)}».</p>`,
@@ -558,18 +600,24 @@ async function performOrderClaim({ storageUuid, orderId }, userId) {
   return true;
 }
 
-/** Отменить заказ и вернуть деньги (и предмет, если это починка) — только ведущий. */
-export async function cancelShopOrder(storage, orderId) {
-  if (!game.user.isGM || storage?.type !== "loot") return null;
+async function performOrderCancel({ storageUuid, orderId }, userId) {
+  const user = game.users.get(userId);
+  if (!user?.isGM) return null;
+  const storage = await fromUuid(storageUuid);
+  if (storage?.type !== "loot") return null;
   const orders = foundry.utils.deepClone(storage.system.orders ?? []);
   const idx = orders.findIndex(o => o.id === orderId);
   if (idx < 0) return null;
   const [order] = orders.splice(idx, 1);
+  // Сначала удаляем заказ и корректируем кассу в storage, чтобы исключить гонку с claimShopOrder
+  await storage.update({
+    "system.orders": orders,
+    ...(order.paidCrowns > 0 ? { "system.money.crowns": Math.max(0, (storage.system.money?.crowns ?? 0) - order.paidCrowns) } : {})
+  });
   const hero = await fromUuid(order.heroUuid).catch(() => null);
   if (hero) {
     if (order.paidCrowns > 0) {
       await hero.update({ "system.money.crowns": (hero.system.money?.crowns ?? 0) + order.paidCrowns });
-      await storage.update({ "system.money.crowns": Math.max(0, (storage.system.money?.crowns ?? 0) - order.paidCrowns) });
     }
     if (order.kind === "repair" && order.itemData?.name) {
       const data = foundry.utils.deepClone(order.itemData);
@@ -577,32 +625,83 @@ export async function cancelShopOrder(storage, orderId) {
       await hero.createEmbeddedDocuments("Item", [data]);
     }
   }
-  await storage.update({ "system.orders": orders });
-  ui.notifications.info(`Заказ «${order.itemName}» отменён, оплата возвращена.`);
+  return { ok: true, itemName: order.itemName };
+}
+
+/** Отменить заказ и вернуть деньги (и предмет, если это починка) — только ведущий (через единую очередь лавки). */
+export async function cancelShopOrder(storage, orderId) {
+  if (!game.user.isGM || storage?.type !== "loot") return null;
+  const res = await asGM("shopOrderCancel", { storageUuid: storage.uuid, orderId });
+  if (!res?.ok) return null;
+  ui.notifications.info(`Заказ «${res.itemName}» отменён, оплата возвращена.`);
   return true;
 }
 
 export const orderCreateQueued = serialByStorage(performOrderCreate);
 export const orderClaimQueued = serialByStorage(performOrderClaim);
-registerGMHandler("shopOrderCreate", orderCreateQueued);
-registerGMHandler("shopOrderClaim", orderClaimQueued);
+export const orderCancelQueued = serialByStorage(performOrderCancel);
 
 /* --------------------- Торг на визит и открытие лавки с карты --------------------- */
 
-export async function handleShopVisitHaggle({ storageUuid, heroUuid, markupDelta, buybackDelta, heroName, note }, userId) {
+async function performShopVisitHaggle({ storageUuid, heroUuid, markupDelta, buybackDelta, heroName, note, nonce = "" }, userId) {
   const user = game.users.get(userId);
   const storage = await fromUuid(storageUuid);
   const hero = heroUuid ? await fromUuid(heroUuid) : null;
   if (!user || storage?.type !== "loot" || storage.system.kind !== "shop") return null;
   if (!user.isGM && (!storage.testUserPermission(user, "OBSERVER") || !hero?.testUserPermission(user, "OWNER"))) return null;
-  const safeM = Math.max(-20, Math.min(15, Math.round(Number(markupDelta) || 0)));
-  const safeB = Math.max(-10, Math.min(15, Math.round(Number(buybackDelta) || 0)));
-  const payload = { day: currentWorldDay(), markupDelta: safeM, buybackDelta: safeB, heroName: String(heroName ?? ""), note: String(note ?? "") };
+
+  const existing = activeVisitHaggle(storage);
+  if (existing && !user.isGM) {
+    notifyUser(userId, `Сегодня с лавочником уже торговались (${existing.note}).`, "info");
+    return existing;
+  }
+
+  let safeM = Math.max(-20, Math.min(15, Math.round(Number(markupDelta) || 0)));
+  let safeB = Math.max(-10, Math.min(15, Math.round(Number(buybackDelta) || 0)));
+  let safeNote = String(note ?? "").slice(0, 120);
+
+  if (!user.isGM) {
+    if (!nonce || CONSUMED_HAGGLE_CHECKS.has(nonce)) {
+      notifyUser(userId, "Не найдена свежая проверка торга в чате.", "warn");
+      return null;
+    }
+    const msg = await findRecentMessage(m => {
+      if ((m.author?.id ?? m.user?.id) !== userId) return false;
+      const sf = m.flags?.vedmak?.shopHaggle;
+      const chk = m.flags?.vedmak?.check;
+      if (!sf || !chk) return false;
+      return sf.nonce === nonce && sf.storageUuid === storage.uuid && sf.heroUuid === hero.uuid;
+    });
+    if (!msg || CONSUMED_HAGGLE_CHECKS.has(nonce)) {
+      notifyUser(userId, "Не найдена свежая проверка торга в чате.", "warn");
+      return null;
+    }
+    CONSUMED_HAGGLE_CHECKS.add(nonce);
+    if (CONSUMED_HAGGLE_CHECKS.size > 200) {
+      CONSUMED_HAGGLE_CHECKS.delete(CONSUMED_HAGGLE_CHECKS.values().next().value);
+    }
+    const chk = msg.flags.vedmak.check;
+    const sf = msg.flags.vedmak.shopHaggle;
+    const merchBase = Number(storage.system.merchantSkill ?? 12);
+    const verifiedDc = Math.max(Number(chk.dc ?? sf.merchTotal ?? merchBase) || 0, Math.max(0, merchBase - 10));
+    const computed = computeVisitHaggle((Number(chk.total) || 0) - verifiedDc);
+    safeM = Math.max(-20, Math.min(15, computed.markupDelta));
+    safeB = Math.max(-10, Math.min(15, computed.buybackDelta));
+    safeNote = computed.note;
+  }
+
+  const payload = {
+    day: currentWorldDay(),
+    markupDelta: safeM,
+    buybackDelta: safeB,
+    heroName: String(hero?.name ?? heroName ?? ""),
+    note: safeNote
+  };
   await storage.setFlag("vedmak", "visitHaggle", payload);
   return payload;
 }
 
-registerGMHandler("shopVisitHaggle", handleShopVisitHaggle);
+export const handleShopVisitHaggle = serialByStorage(performShopVisitHaggle);
 
 /**
  * Поторговаться с лавочником на весь визит (до конца текущего дня по календарю Континента):
@@ -629,25 +728,28 @@ export async function haggleShopVisit(storage, { hero = null, skipDialog = false
   const merchBase = Number(storage.system.merchantSkill ?? 12);
   const d = await rollD10();
   const merchTotal = d.fumble ? Math.max(0, merchBase - d.fumbleValue) : merchBase + d.rollValue;
+  const nonce = foundry.utils.randomID();
   const res = await hero.rollSkill("business", {
     dc: merchTotal,
     skipDialog,
-    subtitle: `Торг в лавке «${storage.name}» (лавочник: ${merchTotal})`
+    subtitle: `Торг в лавке «${storage.name}» (лавочник: ${merchTotal})`,
+    flags: { shopHaggle: { storageUuid: storage.uuid, heroUuid: hero.uuid, merchTotal, nonce } }
   });
   if (!res) return null;
 
-  const margin = res.total - merchTotal;
-  let markupDelta = 0, buybackDelta = 0, note = "лавочник не уступил в цене";
-  if (margin >= 6)      { markupDelta = -20; buybackDelta = 15; note = `успех (+${margin}): цены −20%, выкуп +15%`; }
-  else if (margin >= 3) { markupDelta = -15; buybackDelta = 10; note = `успех (+${margin}): цены −15%, выкуп +10%`; }
-  else if (margin >= 1) { markupDelta = -10; buybackDelta = 5;  note = `успех (+${margin}): цены −10%, выкуп +5%`; }
-  else if (margin <= -5){ markupDelta = 15;  buybackDelta = -10; note = `провал (${margin}): цены +15%, выкуп −10%`; }
-
-  const payload = { day: currentWorldDay(), markupDelta, buybackDelta, heroName: hero.name, note };
-  if (storage.isOwner) await storage.setFlag("vedmak", "visitHaggle", payload);
-  else await asGM("shopVisitHaggle", { storageUuid: storage.uuid, heroUuid: hero.uuid, ...payload });
-  ui.notifications.info(`${storage.name}: ${note}.`);
-  return payload;
+  const { markupDelta, buybackDelta, note } = computeVisitHaggle(res.total - merchTotal);
+  const saved = await asGM("shopVisitHaggle", {
+    storageUuid: storage.uuid,
+    heroUuid: hero.uuid,
+    markupDelta,
+    buybackDelta,
+    heroName: hero.name,
+    note,
+    nonce
+  });
+  if (!saved) return null;
+  ui.notifications.info(`${storage.name}: ${saved.note || note}.`);
+  return saved;
 }
 
 /**
@@ -805,37 +907,4 @@ export async function openForPlace({ name, tier = "town", realmId = "", profile 
   await stockShop(actor, { profile: pickedProfile, size, replace: true });
   if (render) actor.sheet.render({ force: true });
   return actor;
-}
-
-function ordersDisplaySig(orders, now) {
-  let sig = "";
-  for (const o of orders) {
-    if (o.status !== "pending") continue;
-    const leftSec = Math.max(0, (o.readyAt ?? 0) - now);
-    const ready = leftSec <= 0;
-    const leftHours = Math.ceil(leftSec / HOUR_SEC);
-    const label = ready ? "R" : (leftHours >= 24 ? `D${Math.ceil(leftHours / 24)}` : `H${leftHours}`);
-    sig += `${o.id}:${label};`;
-  }
-  return sig;
-}
-
-const lastOrderSig = new WeakMap();
-let shopHooksRegistered = false;
-export function registerShopHooks() {
-  if (shopHooksRegistered) return;
-  shopHooksRegistered = true;
-  // Когда календарь движется вперёд — перерисовываем открытый лист лавки только при смене отображаемого срока или готовности заказа
-  Hooks.on("updateWorldTime", (worldTime, delta = 0) => {
-    const now = worldTime ?? game.time?.worldTime ?? 0;
-    const prevNow = now - (Number(delta) || 0);
-    for (const app of foundry.applications.instances.values()) {
-      const orders = app.actor?.type === "loot" ? app.actor.system.orders : null;
-      if (!orders?.length || !app.rendered) continue;
-      const nextSig = ordersDisplaySig(orders, now);
-      const prevSig = lastOrderSig.has(app) ? lastOrderSig.get(app) : ordersDisplaySig(orders, prevNow);
-      lastOrderSig.set(app, nextSig);
-      if (nextSig !== prevSig) app.render();
-    }
-  });
 }

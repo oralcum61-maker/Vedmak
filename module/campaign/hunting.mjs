@@ -11,8 +11,7 @@ import { SKILLS } from "../config/skills.mjs";
 import { buildSkillParts } from "../core/skill-parts.mjs";
 import { performCheck } from "../dice/check.mjs";
 import { findItemData, giveItems } from "../crafting/craft.mjs";
-import { resolveActor, asGM, registerGMHandler, userOwnsAny } from "../core/sockets.mjs";
-import { registerChatAction } from "../core/chat-actions.mjs";
+import { resolveActor, asGM, userOwnsAny } from "../core/sockets.mjs";
 import { detectCurrentPartyBiome } from "../map/continent-geo.mjs";
 import { dateOf, partOfDay } from "../calendar/calendar.mjs";
 import { esc, postCard, refuse, spendOne, partyActors, compareRu, defaultMessageMode } from "../util.mjs";
@@ -302,8 +301,7 @@ const claimingMsgs = new Set();
 /** Единая защищённая выдача добычи (для карточки чата и окна HuntingApp). */
 async function performLockedClaim({ actor, loot, message = null, app = null, button = null }) {
   if (!loot?.length) return false;
-  const lockId = message?.id ?? (app ? `app:${actor?.id ?? ""}:${app.huntState?.phase3?.cardId ?? "local"}` : null);
-  if (message?.flags?.[SYS]?.hunting?.claimed || app?.huntState?.claimed || (lockId && claimingMsgs.has(lockId))) {
+  if (message?.flags?.[SYS]?.hunting?.claimed || app?.huntState?.claimed) {
     ui.notifications?.info?.("Добыча с этой карточки уже добавлена в инвентарь.");
     if (app && !app.huntState.claimed && message?.flags?.[SYS]?.hunting?.claimed) {
       app.huntState.claimed = true;
@@ -315,13 +313,37 @@ async function performLockedClaim({ actor, loot, message = null, app = null, but
     refuse("Добычу может забрать владелец персонажа или ведущий.");
     return false;
   }
+
+  const lockId = message?.id ?? (app ? `app:${actor?.id ?? ""}:${app.huntState?.phase3?.cardId ?? "local"}` : null);
+  if (lockId && claimingMsgs.has(lockId)) return false;
   if (lockId) claimingMsgs.add(lockId);
   try {
-    await claimHuntLoot(actor, loot);
     if (message) {
-      if (message.isOwner) await message.setFlag(SYS, "hunting.claimed", true);
-      else if (game.users.activeGM) await asGM("huntMarkClaimed", { messageId: message.id });
+      if (game.user.isGM || game.users.activeGM) {
+        // Сначала атомарно забираем серверную пометку claimed на activeGM (lockKey по messageId) — исключает дюп
+        const claimed = await asGM("huntMarkClaimed", { messageId: message.id });
+        if (!claimed?.ok) {
+          if (claimed?.alreadyClaimed || message.flags?.[SYS]?.hunting?.claimed) {
+            ui.notifications?.info?.("Добыча с этой карточки уже добавлена в инвентарь.");
+            if (app && !app.huntState.claimed) { app.huntState.claimed = true; app.render(); }
+          }
+          return false;
+        }
+      } else if (message.isOwner) {
+        if (message.flags?.[SYS]?.hunting?.claimed) {
+          ui.notifications?.info?.("Добыча с этой карточки уже добавлена в инвентарь.");
+          return false;
+        }
+        await message.setFlag(SYS, "hunting.claimed", true);
+      } else {
+        refuse("Для получения добычи с этой карточки нужен ведущий в игре.");
+        return false;
+      }
+    } else if (app) {
+      app.huntState.claimed = true;
     }
+
+    await claimHuntLoot(actor, loot);
     const openApp = app ?? foundry.applications.instances.get("vedmak-hunting");
     if (openApp && (!message || openApp.huntState.phase3?.cardId === message.id)) {
       openApp.huntState.claimed = true;
@@ -340,23 +362,18 @@ async function performLockedClaim({ actor, loot, message = null, app = null, but
 export async function handleHuntMarkClaimed({ messageId }, userId) {
   const msg = game.messages.get(messageId);
   const h = msg?.flags?.[SYS]?.hunting;
-  if (!h || h.claimed) return;
+  if (!h || h.claimed) return { ok: false, alreadyClaimed: Boolean(h?.claimed) };
   const actor = resolveActor(h.actorUuid);
-  if (!game.users.get(userId)?.isGM && !userOwnsAny(userId, actor)) return;
+  if (!game.users.get(userId)?.isGM && !userOwnsAny(userId, actor)) return { ok: false };
   await msg.setFlag(SYS, "hunting.claimed", true);
+  return { ok: true };
 }
-
-registerGMHandler("huntMarkClaimed", handleHuntMarkClaimed, { lockKey: ({ messageId }) => messageId ?? null });
 
 export async function handleHuntClaimLoot(message, button) {
   const h = message.flags?.[SYS]?.hunting;
   if (!h?.loot?.length) return;
   const actor = resolveActor(h.actorUuid) ?? resolveActor(button?.dataset.actor);
   await performLockedClaim({ actor, loot: h.loot, message, button });
-}
-
-export function registerHuntingHandlers() {
-  registerChatAction("huntClaimLoot", handleHuntClaimLoot);
 }
 
 /* ------------------------ Приложение «Охота и рыбалка» ------------------------ */

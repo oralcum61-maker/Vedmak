@@ -2,6 +2,7 @@
 // (отметка в скрытой настройке мира), повторный запуск ничего не меняет.
 
 import { SYSTEM_ID } from "./util.mjs";
+import { canModifyWorldSettings, setWorldSetting } from "./core/sockets.mjs";
 import { convertMigratedLoot } from "./character/storage.mjs";
 import { syncNaturalWeapons } from "./character/true-form.mjs";
 
@@ -198,21 +199,15 @@ const MIGRATIONS = [{ key: "bestiaryVigor", run: bestiaryVigor }, { key: "bestia
   { key: "vampireCritHealingText", run: vampireCritHealingText },
   { key: "vampireHomebrewV3", run: vampireHomebrewV3 }, { key: "itemDataFixes", run: itemDataFixes }];
 
-export function registerMigrationSettings() {
-  game.settings.register(SYSTEM_ID, "migrationsDone", { scope: "world", config: false, type: Array, default: [] });
-  // Отпечаток применённых правок текстов (data/text-edits): поменялся набор — правки проходят по миру ещё раз
-  game.settings.register(SYSTEM_ID, "textEditsSignature", { scope: "world", config: false, type: String, default: "" });
-}
-
 export async function runMigrations() {
-  if (!game.user.isGM || game.users.activeGM?.id !== game.user.id) return;
+  if (!canModifyWorldSettings() || game.users.activeGM?.id !== game.user.id) return;
   const done = new Set(game.settings.get(SYSTEM_ID, "migrationsDone") ?? []);
   for (const m of MIGRATIONS) {
     if (done.has(m.key)) continue;
     try {
       await m.run();
       done.add(m.key);
-      await game.settings.set(SYSTEM_ID, "migrationsDone", [...done]);
+      await setWorldSetting("migrationsDone", [...done]);
     } catch (err) {
       console.error(`vedmak | правка данных «${m.key}»`, err);
     }
@@ -284,6 +279,6 @@ async function applyTextEditsToWorld() {
   }
   const world = game.items.map(updatesFor).filter(Boolean);
   if (world.length) { await Item.updateDocuments(world); n += world.length; }
-  await game.settings.set(SYSTEM_ID, "textEditsSignature", signature);
+  await setWorldSetting("textEditsSignature", signature);
   if (n) ui.notifications.info(`Ведьмак: обновлены тексты у ${n} предметов мира (профессии, расы, магия).`);
 }

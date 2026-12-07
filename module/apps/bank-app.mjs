@@ -195,7 +195,7 @@ export class BankApp extends HandlebarsApplicationMixin(ApplicationV2) {
     });
     if (!picked || picked === "cancel") return;
     const acc = await openBankAccount(picked);
-    if (acc) {
+    if (acc?.id) {
       this.bankState.selectedId = acc.id;
       this.render();
     }
@@ -414,12 +414,4 @@ export class BankApp extends HandlebarsApplicationMixin(ApplicationV2) {
       rejectClose: false
     });
   }
-}
-
-if (typeof Hooks !== "undefined") {
-  Hooks.on("updateSetting", setting => {
-    if (setting?.key === "vedmak.factions" || setting?.key === "vedmak.bankLedger") {
-      BankApp.refresh();
-    }
-  });
 }

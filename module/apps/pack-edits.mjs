@@ -5,7 +5,7 @@
 // возвращается. Правки, сделанные до этой версии, можно забрать из копии компендиума («Дублировать компендиум» в мир
 // до обновления) — окно «Правки компендиумов» в настройках системы.
 
-import { refuse, renderTemplate, compareRu } from "../util.mjs";
+import { refuse, compareRu } from "../util.mjs";
 
 const SYS = "vedmak";
 /** Компендиум мира для копий — по виду записей. */
@@ -15,13 +15,9 @@ const STORES = {
   JournalEntry: { name: "vedmak-edits-journal", label: "Правки компендиумов: журналы" },
   RollTable: { name: "vedmak-edits-tables", label: "Правки компендиумов: таблицы" }
 };
-/** Поля, правка только которых — не правка содержания (перетаскивание по папкам и порядку). */
-const MOVE_ONLY = new Set(["_id", "sort", "folder", "_stats"]);
-
 const docClass = type => CONFIG[type].documentClass;
 const Compendiums = () => foundry.documents.collections?.CompendiumCollection ?? globalThis.CompendiumCollection;
 const isSystemPack = pack => pack?.metadata.packageType === "system" && pack.metadata.packageName === SYS;
-const topOf = doc => { let d = doc; while (d?.parent) d = d.parent; return d; };
 const flagOf = doc => doc.getFlag?.(SYS, "packEdit") ?? doc.flags?.[SYS]?.packEdit ?? null;
 
 const storePending = new Map();
@@ -40,14 +36,6 @@ async function storeFor(type, create = true) {
   return storePending.get(type);
 }
 
-/** Данные записи для копии: как есть, с отметкой — из какого компендиума и с каким временем правки там. */
-function snapshot(doc, extra = {}) {
-  const data = doc.toObject();
-  foundry.utils.setProperty(data, `flags.${SYS}.packEdit`, { pack: doc.pack, sysModified: doc._stats?.modifiedTime ?? null,
-    at: Date.now(), by: game.user.name, ...extra });
-  return data;
-}
-
 /** Записать копию (заменяя прежнюю). */
 async function writeCopy(type, data) {
   const store = await storeFor(type);
@@ -55,27 +43,6 @@ async function writeCopy(type, data) {
   const old = await store.getDocument(data._id);
   if (old) await old.delete({ vedmakPackEdit: true });
   return docClass(type).create(data, { pack: store.collection, keepId: true, vedmakPackEdit: true });
-}
-
-/* ------------------------------ Слежение за правками ------------------------------ */
-
-const pending = new Map();
-
-/** Запись компендиума системы изменилась (или её вложенная) — сохранить копию верхней записи, не чаще раза в полсекунды. */
-function touched(doc, { deleted = false, options = {}, userId, change = null } = {}) {
-  if (options.vedmakPackEdit || userId !== game.user.id) return;
-  const top = topOf(doc);
-  if (!top?.pack || !isSystemPack(game.packs.get(top.pack)) || !STORES[top.documentName]) return;
-  if (change && doc === top && Object.keys(change).every(k => MOVE_ONLY.has(k))) return;
-  const key = top.uuid;
-  clearTimeout(pending.get(key)?.timer);
-  const type = top.documentName;
-  const data = deleted && doc === top ? { _id: top.id, name: `${top.name} (удалена)`, type: top.type ?? undefined, img: top.img ?? undefined,
-    flags: { [SYS]: { packEdit: { pack: top.pack, deleted: true, at: Date.now(), by: game.user.name } } } } : null;
-  pending.set(key, { timer: setTimeout(() => {
-    pending.delete(key);
-    writeCopy(type, data ?? snapshot(top)).catch(err => console.error("vedmak | копия правки компендиума", err));
-  }, 500) });
 }
 
 /* ------------------------------ Возврат правок ------------------------------ */
@@ -276,33 +243,4 @@ export class PackEditsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     ui.notifications.info(done.length ? `Возвращено правок: ${done.length}.` : "Все правки уже на месте.");
     this.render();
   }
-}
-
-/* ------------------------------ Подключение ------------------------------ */
-
-export function registerPackEdits() {
-  game.settings.registerMenu(SYS, "packEditsMenu", {
-    name: "Правки компендиумов",
-    label: "Правки компендиумов",
-    hint: "Правки, новые и удалённые записи в компендиумах системы сохраняются в мире и возвращаются после обновления системы. Здесь — список, «забыть» и перенос правок из копии компендиума.",
-    icon: "fa-solid fa-box-archive", type: PackEditsApp, restricted: true
-  });
-  for (const type of ["Item", "Actor", "JournalEntry", "RollTable", "ActiveEffect", "JournalEntryPage", "TableResult"]) {
-    Hooks.on(`create${type}`, (doc, options, userId) => touched(doc, { options, userId }));
-    Hooks.on(`update${type}`, (doc, change, options, userId) => touched(doc, { options, userId, change }));
-    Hooks.on(`delete${type}`, (doc, options, userId) => touched(doc, { options, userId, deleted: true }));
-  }
-  // После загрузки — вернуть правки, которые обновление заменило (ведущий; один раз)
-  Hooks.once("ready", () => {
-    if (!game.user.isGM || game.users.activeGM !== game.user) return;
-    setTimeout(async () => {
-      try {
-        const done = await restoreEdits();
-        if (!done.length) return;
-        ui.notifications.info(`Правки компендиумов возвращены после обновления системы: ${done.length}.`);
-        const content = await renderTemplate("systems/vedmak/templates/chat/pack-edits.hbs", { done });
-        await ChatMessage.create({ content, whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id), speaker: { alias: "Правки компендиумов" } });
-      } catch (err) { console.error("vedmak | возврат правок компендиумов", err); }
-    }, 2000);
-  });
 }

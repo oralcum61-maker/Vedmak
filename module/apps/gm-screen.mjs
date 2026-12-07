@@ -8,6 +8,7 @@ import { SKILLS, DIFFICULTIES, SITUATIONAL_MODS } from "../config/skills.mjs";
 import { STATS } from "../config/stats.mjs";
 import { toCrowns, worldCurrency, currencies } from "../config/money.mjs";
 import { renderTemplate, once, refuse, compareRu, partyActors, esc, ringHtml, worldSetting } from "../util.mjs";
+import { setWorldSetting } from "../core/sockets.mjs";
 import { openCompendiumBrowser } from "./compendium-browser.mjs";
 import { EncounterBuilder, openEncounterBuilder } from "./encounter-builder.mjs";
 import { openPartyCamp } from "../combat/camp.mjs";
@@ -237,9 +238,12 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
     let timer = null;
     on(notes, "input", () => {
       clearTimeout(timer);
-      timer = setTimeout(() => game.settings.set(SYS, "gmNotes", notes.value), 600);
+      timer = setTimeout(() => setWorldSetting("gmNotes", notes.value).catch(err => console.warn("vedmak | gmNotes", err)), 600);
     });
-    on(notes, "change", () => { clearTimeout(timer); game.settings.set(SYS, "gmNotes", notes.value); });
+    on(notes, "change", () => {
+      clearTimeout(timer);
+      setWorldSetting("gmNotes", notes.value).catch(err => console.warn("vedmak | gmNotes", err));
+    });
     on(root.querySelector("select[name=skill]"), "change", e => { this.check.skill = e.target.value; });
     on(root.querySelector("input[name=dc]"), "input", e => { this.check.dc = e.target.value; });
     for (const box of root.querySelectorAll("input[data-pick]")) on(box, "change", () => {
@@ -672,46 +676,4 @@ export async function rollToGm(uuid) {
   const content = await renderTemplate("systems/vedmak/templates/chat/gm-table.hbs", { ...result, lines: linesHtml(result.lines) });
   await ChatMessage.create({ content, whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id), speaker: { alias: "Экран ведущего" } });
   return result;
-}
-
-/** Настройки, кнопка на панели сцены и клавиши. */
-export function registerGmScreen() {
-  game.settings.register(SYS, "gmNotes", { scope: "world", config: false, type: String, default: "" });
-  game.keybindings.register(SYS, "gmScreen", {
-    name: "Экран ведущего",
-    hint: "Открыть или закрыть экран ведущего: герои, тайные проверки, справочник, генераторы, заметки.",
-    editable: [{ key: "KeyG", modifiers: ["Shift"] }],
-    restricted: true,
-    onDown: () => { GmScreen.toggle(); return true; }
-  });
-  Hooks.on("getSceneControlButtons", controls => {
-    const tokens = controls.tokens ?? controls.token;
-    if (!tokens?.tools || !game.user.isGM) return;
-    tokens.tools.vedmakGmScreen = { name: "vedmakGmScreen", title: "Экран ведущего (Shift+G)", icon: "fa-solid fa-book-open-reader",
-      order: 99, button: true, visible: true, onChange: () => GmScreen.open() };
-  });
-  // Кнопка на панели актёров рядом с «Советом правителя» — её видно сразу, не надо искать в инструментах токенов
-  Hooks.on("renderActorDirectory", (app, html) => {
-    if (!game.user.isGM) return;
-    const root = html instanceof HTMLElement ? html : html?.[0];
-    const header = root?.querySelector(".directory-header .header-actions") ?? root?.querySelector(".directory-header");
-    if (!header || header.querySelector(".vd-gm-screen")) return;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "vd-gm-screen";
-    btn.dataset.tooltip = "Экран ведущего (Shift+G): герои, тайные проверки, справочник, генераторы, заметки";
-    btn.innerHTML = '<i class="fa-solid fa-book-open-reader"></i> Экран ведущего';
-    btn.addEventListener("click", () => GmScreen.toggle());
-    header.append(btn);
-  });
-  // Герои изменились — открытый экран перерисовать (не чаще раза в кадр)
-  let queued = false;
-  const again = () => {
-    const app = foundry.applications.instances.get("vedmak-gm-screen");
-    if (!app?.rendered || queued) return;
-    queued = true;
-    requestAnimationFrame(() => { queued = false; app.render({ parts: ["party"] }); });
-  };
-  for (const hook of ["updateActor", "createActor", "deleteActor"]) Hooks.on(hook, doc => { if (doc.type === "character") again(); });
-  for (const hook of ["createItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) Hooks.on(hook, doc => { if (doc.parent?.type === "character") again(); });
 }

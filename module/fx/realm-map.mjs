@@ -189,35 +189,3 @@ export function queueRealmMap() {
   pending = true;
   requestAnimationFrame(drawRealmMap);
 }
-
-export function registerRealmMap() {
-  game.settings.register(SYS, "realmMap", {
-    name: "Королевство: поселения на карте",
-    hint: "Над жетоном поселения — семьи, одобрение, казна и тревоги; между жетонами — стрелки караванов с грузом.",
-    scope: "client", config: true, type: Boolean, default: true, onChange: () => queueRealmMap()
-  });
-  Hooks.on("canvasReady", () => { lastPos.clear(); queueRealmMap(); });
-  Hooks.on("canvasTearDown", () => { layer = null; plateCache.clear(); lastPos.clear(); });
-  const realm = doc => ["settlement", "building", "unit"].includes(doc?.type);
-  const hasTownsOnScene = () => (canvas?.tokens?.placeables ?? []).some(t => !!townOf(t));
-  const hasPlates = () => plateCache.size > 0 || !!(layer && !layer.destroyed && layer.children.length > 0);
-  for (const hook of ["createActor", "updateActor", "deleteActor"]) {
-    Hooks.on(hook, doc => { if (realm(doc) && (hasTownsOnScene() || hasPlates())) queueRealmMap(); });
-  }
-  const lastPos = new Map();
-  Hooks.on("refreshToken", token => {
-    if (!townOf(token)) return;
-    const sig = `${Math.round(token.x)}|${Math.round(token.y)}|${token.w}|${token.h}|${token.visible ? 1 : 0}`;
-    if (lastPos.get(token.id) === sig) return;
-    lastPos.set(token.id, sig);
-    queueRealmMap();
-  });
-  for (const hook of ["createToken", "deleteToken"]) {
-    Hooks.on(hook, doc => {
-      if (doc.parent === canvas.scene && (doc.actor?.type === "settlement" || lastPos.has(doc.id))) {
-        lastPos.delete(doc.id);
-        queueRealmMap();
-      }
-    });
-  }
-}

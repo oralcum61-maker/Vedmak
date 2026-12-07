@@ -7,6 +7,7 @@ import { dialogCheck } from "../dice/check.mjs";
 import { bindDialog, luckDots, luckNote } from "../dice/dialog-ui.mjs";
 import { renderTemplate, partyActors, esc } from "../util.mjs";
 import { defaultMessageMode, resolveActor, markDead, asGM, registerGMHandler, userOwnsAny } from "./common.mjs";
+import { findRecentMessage } from "../core/sockets.mjs";
 import { isImmortalPC, immortalFloor } from "./immortality.mjs";
 import { statusRollMods, fearEffect } from "./statuses.mjs";
 import { antivenomMatches, cleanPoisonMeta } from "../crafting/alchemy-triggers.mjs";
@@ -336,19 +337,71 @@ export async function clearStatusCheck(actor, statusId, { skipDialog = false } =
 
 /* --------------------- Стабилизация и лечение критических ранений --------------------- */
 
+const VALID_WOUND_STATES = new Set(["fresh", "stabilized", "treated"]);
+const HEAL_CHECK_TITLE_RE = /перв\w*\s+помощ|лечащ\w*\s+прикосновен|рук[аи]\s+целител|сотворен\w*\s+заклинан|магическ\w*\s+лечен/i;
+
 registerGMHandler("updateCritWound", async ({ actorUuid, itemId, state, healingDays }, userId) => {
   const patient = resolveActor(actorUuid);
   const wound = patient?.items?.get(itemId);
   if (!wound || wound.type !== "critWound") return;
   const user = game.users.get(userId);
-  if (!user) return;
-  // Разрешаем ведущему, владельцу раненого или игроку-целителю в той же партии
-  const allowed = user.isGM || userOwnsAny(userId, patient)
-    || game.actors.some(a => a.type === "character" && a.testUserPermission(user, "OWNER"));
-  if (!allowed) return;
+  if (!user?.active) return;
+  if (!VALID_WOUND_STATES.has(state)) return;
+
   const patch = { "system.state": state };
-  if (Number.isFinite(healingDays)) patch["system.healingDays"] = healingDays;
+  if (healingDays !== undefined && healingDays !== null) {
+    const days = Number(healingDays);
+    if (!Number.isInteger(days) || days < 0 || days > 30) return;
+    patch["system.healingDays"] = days;
+  }
+
+  // Не-ГМ: разрешаем только на своём актёре ИЛИ при наличии свежего верифицированного броска лечения в ChatMessage
+  if (!user.isGM && !userOwnsAny(userId, patient)) {
+    if (state === "fresh") return;
+    const cutoff = Date.now() - 120_000;
+    const lvl = CRIT_LEVELS[wound.system.level || "simple"];
+    const minDc = lvl
+      ? (state === "treated" ? Math.min(lvl.treatDC, lvl.magicDC) : Math.max(5, lvl.stabilizeDC - 5))
+      : 5;
+    const proof = await findRecentMessage(m => {
+      if (m.author?.id !== userId || (m.timestamp ?? 0) < cutoff) return false;
+      if (!m.rolls?.length) return false;
+      const f = m.flags?.vedmak;
+      if (f?.critTreatApplied) return false;
+      const chk = f?.check;
+      if (!chk?.success || !HEAL_CHECK_TITLE_RE.test(String(chk.title ?? ""))) return false;
+      const speakerActor = m.speaker?.actor ? game.actors.get(m.speaker.actor) : null;
+      if (speakerActor && !userOwnsAny(userId, speakerActor)) return false;
+      const ct = f?.critTreat;
+      if (ct) {
+        if (ct.patientUuid !== patient.uuid || ct.itemId !== wound.id) return false;
+        if ((state === "treated") !== (ct.mode === "treat")) return false;
+      }
+      if (Number.isFinite(chk.dc) && chk.dc < minDc) return false;
+      const d10 = m.rolls[0]?.total;
+      if (!Number.isFinite(d10) || !Number.isFinite(chk.base)) return false;
+      if (speakerActor) {
+        const hh = hasHealingHands(speakerActor)
+          ? (speakerActor.system.profession.system.definingSkill.value ?? 0) + (speakerActor.system.stats?.cra?.effective ?? 0)
+          : 0;
+        const maxBase = Math.max(hh, speakerActor.system.skills?.firstAid?.base ?? 0, speakerActor.system.skills?.spellCasting?.base ?? 0)
+          + (speakerActor.system.luck?.max ?? 10) + 15;
+        if (chk.base > maxBase) return false;
+      }
+      const realTotal = m.rolls.length > 1
+        ? Math.max(Math.min(chk.base, 0), chk.base - (m.rolls[1]?.total ?? 0))
+        : chk.base + d10;
+      if (Number.isFinite(chk.dc) && realTotal <= chk.dc) return false;
+      return true;
+    });
+    if (!proof) {
+      return console.warn(`vedmak | отклонён updateCritWound без подтверждённого броска лечения от ${user.name ?? userId}`);
+    }
+    await proof.setFlag("vedmak", "critTreatApplied", true);
+  }
   await wound.update(patch);
+}, {
+  serialKey: ({ actorUuid, itemId }) => (actorUuid && itemId ? `${actorUuid}:${itemId}` : null)
 });
 
 /** Есть ли у персонажа определяющий навык Медика «Лечащее прикосновение». */
@@ -469,12 +522,21 @@ export async function treatCritWound(patient, woundItem, mode = "stabilize", { h
   const subtitle = `${isTreat ? "Лечение" : "Стабилизация"}: ${woundItem.name} (${patient.name})`;
 
   let res = null;
+  const treatFlags = {
+    critTreat: {
+      patientUuid: patient.uuid,
+      itemId: woundItem.id,
+      mode: isTreat ? "treat" : "stabilize",
+      method,
+      healerUuid: pickedHealer.uuid
+    }
+  };
   if (method === "healingHands" && hasHealingHands(pickedHealer)) {
-    res = await pickedHealer.rollDefining({ dc, subtitle, skipDialog });
+    res = await pickedHealer.rollDefining({ dc, subtitle, skipDialog, flags: treatFlags });
   } else if (method === "magic") {
-    res = await pickedHealer.rollSkill("spellCasting", { dc, subtitle, skipDialog });
+    res = await pickedHealer.rollSkill("spellCasting", { dc, subtitle, skipDialog, flags: treatFlags });
   } else {
-    res = await pickedHealer.rollSkill("firstAid", { dc, subtitle, skipDialog });
+    res = await pickedHealer.rollSkill("firstAid", { dc, subtitle, skipDialog, flags: treatFlags });
   }
   if (!res) return null;
 

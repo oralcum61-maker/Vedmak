@@ -39,7 +39,7 @@ import { VedmakEffectConfig } from "./module/sheets/effect-sheet.mjs";
 import { registerHelpers, preloadTemplates } from "./module/helpers.mjs";
 import { performCheck, rollD10 } from "./module/dice/check.mjs";
 import { SYSTEM_ID } from "./module/util.mjs";
-import { initSocket } from "./module/core/sockets.mjs";
+import { initSocket, canModifyWorldSettings, setWorldSetting } from "./module/core/sockets.mjs";
 import { runPipeline } from "./module/core/pipeline.mjs";
 import { injectMetalDefs, registerCursorHooks } from "./module/core/cursors.mjs";
 import { registerSystemSettings } from "./module/core/world-settings.mjs";
@@ -340,9 +340,9 @@ Hooks.once("init", () => {
 
 Hooks.once("ready", () => {
   initSocket();
-  sortCompendiaIntoFolders();
+  sortCompendiaIntoFolders().catch(err => console.error("vedmak | sortCompendiaIntoFolders", err));
   injectMetalDefs();
-  if (game.user.isGM && game.users.activeGM?.id === game.user.id) {
+  if (canModifyWorldSettings() && game.users.activeGM?.id === game.user.id) {
     const done = new Set(game.settings.get(SYSTEM_ID, "migrationsDone") ?? []);
     const pendingMigrations = MIGRATION_KEYS.some(k => !done.has(k));
     const buildTextSig = typeof globalThis.__VEDMAK_TEXT_EDITS_SIG__ === "string"
@@ -377,7 +377,7 @@ Hooks.on("preUpdateActor", (actor, changes, options) => {
  * группы не появлялись бы вовсе.
  */
 async function sortCompendiaIntoFolders() {
-  if (!game.user.isActiveGM) return;
+  if (!game.user.isActiveGM || !canModifyWorldSettings()) return;
   const packs = [...game.system.packs].map(p => p.name).sort().join(",");
   if (game.settings.get(SYSTEM_ID, "packFoldersDone") === packs) return;
   const existing = new Set(game.folders.filter(f => f.type === "Compendium").map(f => f.name));
@@ -399,7 +399,7 @@ async function sortCompendiaIntoFolders() {
   };
 
   for (const def of game.system.packFolders) await build(def);
-  await game.settings.set(SYSTEM_ID, "packFoldersDone", packs);
+  await setWorldSetting("packFoldersDone", packs);
   if (!existing.size) ui.notifications.info("Компендиумы «Ведьмака» разложены по папкам.");
 }
 

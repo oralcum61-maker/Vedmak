@@ -26,13 +26,13 @@
         {{/if}}
       </div>
     </div>
-    {{#if siegeOn}}
+    {{#if gm}}{{#if siegeOn}}
     <div class="vd-est-hacts">
       <button type="button" class="go-btn blood vd-est-siege-btn" data-action="startSiege" data-tooltip="Запустить режим «Осада владения» с автозагрузкой РБ, стен, рва, гарнизона и ловушек">
         <i class="fa-solid fa-chess-rook" aria-hidden="true"></i> Начать осаду
       </button>
     </div>
-    {{/if}}
+    {{/if}}{{/if}}
   </header>
 
   <div class="vd-est-owners">

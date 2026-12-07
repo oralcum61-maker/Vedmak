@@ -2,6 +2,7 @@
 // а тяжёлая реализация окна подгружается лениво из ruler-council-impl.mjs при первом открытии.
 
 import { esc } from "../util.mjs";
+import { setWorldSetting } from "../core/sockets.mjs";
 import { townAlerts } from "../settlement/alerts.mjs";
 import { ensureRareCss } from "./lazy-ui.mjs";
 
@@ -21,7 +22,8 @@ export function councilTowns() {
 }
 
 export async function setCouncil(ids) {
-  await game.settings.set(SYS, "councilTowns", [...new Set(ids)]);
+  if (!game.user.isGM) return;
+  await setWorldSetting("councilTowns", [...new Set(ids)]);
 }
 
 /** Добавить поселения в совет (только ведущий). */
@@ -120,7 +122,9 @@ export function registerCouncilUi() {
     for (const btn of document.querySelectorAll(".vd-council")) paintAlerts(btn);
   }, 200);
   Hooks.on("deleteActor", doc => {
-    if (doc.type === "settlement" && game.user.isGM && game.users.activeGM?.isSelf && councilIds().includes(doc.uuid)) setCouncil(councilIds().filter(x => x !== doc.uuid));
+    if (doc.type === "settlement" && game.user.isGM && game.users.activeGM?.isSelf && councilIds().includes(doc.uuid)) {
+      setCouncil(councilIds().filter(x => x !== doc.uuid)).catch(err => console.warn("vedmak | councilTowns", err));
+    }
   });
   for (const hook of ["updateActor", "createActor", "deleteActor"]) Hooks.on(hook, doc => { if (["settlement", "building", "unit", "estate"].includes(doc.type)) again(); });
 }

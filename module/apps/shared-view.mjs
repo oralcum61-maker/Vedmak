@@ -4,7 +4,7 @@
 // своём окне: щелчок и правка уходят хозяину окна, у него выполняются как его собственные, и снимок расходится снова.
 // Зрители по «Показать всем» только смотрят. Зритель закрыл окно — до новой игры (новой «сессии») оно не всплывает.
 
-import { broadcast, registerBroadcast } from "../core/sockets.mjs";
+import { broadcast, registerBroadcast, resolveActor, userOwnsAny } from "../core/sockets.mjs";
 
 const KINDS = {};
 const viewers = new Map();
@@ -92,23 +92,40 @@ function locate(el, root) {
   return { self: { ...attrs(el), tag: el.tagName.toLowerCase(), name: el.getAttribute("name") ?? "" }, chain };
 }
 
-/** Разрешённые теги, локальные действия зрителя и запрещённые для удалённого клика у хозяина. */
+/** Разрешённые теги, локальные действия зрителя и строгие белые списки удалённых кликов/правок по виду окна. */
 const ALLOWED_TAGS = new Set(["button", "a", "input", "select", "textarea", "span", "div", "li"]);
 const LOCAL_VIEWER_ACTIONS = new Set(["open", "openActor", "openUnit", "openRules", "brawlNotes"]);
-const HOST_ONLY_ACTIONS = new Set([
-  "showAll", "close", "addSelected", "addPlayers", "addSpectators",
-  "drinkingCheck", "brawlStart", "innSave", "innRoll", "innPost", "pickGame", "reset", "removePlayer", "removeSpectator",
-  "loadEstate", "generateAssault", "nextPhase", "finishSiege", "triggerTraps",
-  "commanderDuel", "commanderKill", "addSquad", "squadAttack", "squadDamage", "squadRout", "engineAct"
-]);
+const HOST_LOCAL_ACTIONS = new Set(["showAll", "close"]);
+const ALLOWED_ACTIONS_BY_KIND = {
+  battle: new Set(),
+  siege: new Set(["heroRoleAct"]),
+  tavern: new Set([
+    "turn", "pokerDie", "pokerReroll", "pokerStand", "pokerCheat", "pokerCheatFace", "pokerShow",
+    "filletSpeed", "filletStop"
+  ])
+};
+const TAVERN_ACTOR_ACTIONS = new Set(["pokerDie", "pokerReroll", "pokerStand", "pokerCheat", "pokerCheatFace"]);
+const ALLOWED_CHANGE_NAMES_BY_KIND = {
+  battle: new Set(),
+  siege: new Set(),
+  tavern: new Set()
+};
+const ALLOWED_CHANGE_DATA_BY_KIND = {
+  battle: new Set(),
+  siege: new Set(),
+  tavern: new Set(["bet", "spectatorBet", "gwentSkill"])
+};
 const KEY_SET = new Set(KEYS);
 
-/** Найти у хозяина элемент по описанию locate (строго внутри .window-content и по белому списку). */
-function find(root, { self, chain }) {
+/** Найти у хозяина элемент по описанию locate (строго внутри .window-content и по белому списку тегов). */
+function find(root, { self, chain } = {}) {
   if (!root || !self || typeof self !== "object") return null;
   const tag = String(self.tag ?? "").toLowerCase();
   if (!ALLOWED_TAGS.has(tag)) return null;
-  if (self.action && HOST_ONLY_ACTIONS.has(String(self.action))) return null;
+  if (self.action) {
+    const act = String(self.action);
+    if (LOCAL_VIEWER_ACTIONS.has(act) || HOST_LOCAL_ACTIONS.has(act)) return null;
+  }
   const sel = a => {
     if (!a || typeof a !== "object") return "";
     return Object.entries(a)
@@ -121,8 +138,77 @@ function find(root, { self, chain }) {
   const path = [...steps, own].join(" ");
   const el = path ? root.querySelector(path) : null;
   if (!el || el.disabled || el.closest(".window-header")) return null;
-  if (el.dataset?.action && HOST_ONLY_ACTIONS.has(el.dataset.action)) return null;
+  const elAct = el.dataset?.action;
+  if (elAct && (LOCAL_VIEWER_ACTIONS.has(elAct) || HOST_LOCAL_ACTIONS.has(elAct))) return null;
   return el;
+}
+
+/** Извлечь UUID актёра из клика/элемента таверны (элемент, self, предок, chain). */
+function extractClickUuid(el, click) {
+  const fromEl = el?.dataset?.uuid || el?.closest?.("[data-uuid]")?.dataset?.uuid || "";
+  if (fromEl) return fromEl;
+  if (click?.self?.uuid) return String(click.self.uuid);
+  if (Array.isArray(click?.chain)) {
+    for (let i = click.chain.length - 1; i >= 0; i--) {
+      if (click.chain[i]?.uuid) return String(click.chain[i].uuid);
+    }
+  }
+  return "";
+}
+
+/** Проверка прав на удалённый клик по элементу в общем окне хозяина. */
+function canRemoteClick({ kind, app, el, click, sender, userId }) {
+  const action = String(el?.dataset?.action ?? "");
+  if (!action || LOCAL_VIEWER_ACTIONS.has(action) || HOST_LOCAL_ACTIONS.has(action)) return false;
+  if (sender.isGM) return true;
+  const allowed = ALLOWED_ACTIONS_BY_KIND[kind];
+  if (!allowed?.has(action)) return false;
+
+  if (kind === "siege") {
+    const actKey = String(el.dataset?.heroAct ?? "");
+    if (!actKey || actKey === "duel") return false;
+    const heroId = el.closest("[data-hero-id]")?.dataset?.heroId ?? "";
+    const hero = heroId ? game.actors.get(heroId) : null;
+    return !!hero && userOwnsAny(userId, hero);
+  }
+
+  if (kind === "tavern") {
+    if (TAVERN_ACTOR_ACTIONS.has(action)) {
+      const uuid = extractClickUuid(el, click);
+      if (click?.self?.uuid && String(click.self.uuid) !== uuid) return false;
+      const actor = resolveActor(uuid);
+      return !!actor && userOwnsAny(userId, actor);
+    }
+    if (action === "filletSpeed" || action === "filletStop" || (action === "turn" && app.game === "fillet")) {
+      const solo = resolveActor(app.players?.[0]?.uuid);
+      return !!solo && userOwnsAny(userId, solo);
+    }
+    if (action === "turn" || action === "pokerShow") {
+      return Array.isArray(app.players) && app.players.some(p => userOwnsAny(userId, resolveActor(p.uuid)));
+    }
+    return false;
+  }
+
+  return false;
+}
+
+/** Проверка прав на удалённое изменение input/select/textarea в общем окне хозяина. */
+function canRemoteChange({ kind, el, sender, userId }) {
+  if (!el?.matches?.("input, select, textarea")) return false;
+  if (sender.isGM) return true;
+  const name = el.getAttribute("name") ?? "";
+  if (name) {
+    return !!ALLOWED_CHANGE_NAMES_BY_KIND[kind]?.has(name);
+  }
+  const allowedData = ALLOWED_CHANGE_DATA_BY_KIND[kind];
+  if (!allowedData?.size) return false;
+  const matchedKey = [...allowedData].find(k => el.dataset?.[k] !== undefined);
+  if (!matchedKey) return false;
+  if (kind === "tavern") {
+    const actor = resolveActor(el.dataset[matchedKey]);
+    return !!actor && userOwnsAny(userId, actor);
+  }
+  return false;
 }
 
 /**
@@ -169,6 +255,8 @@ export function registerSharedViews() {
     const sender = game.users.get(userId);
     if (!sender || !Array.isArray(audience) || !audience.includes(game.user.id) || dismissed.has(session)) return;
     if ((kind === "battle" || kind === "siege") && !sender.isGM) return;
+    // Не-ГМ не может открывать sharedView у ведущего (защита от поддельного хоста таверны и GM-прокси)
+    if (game.user.isGM && !sender.isGM) return;
     const entry = KINDS[kind];
     if (!entry) return;
     const AppClass = typeof entry === "function" && !entry.prototype ? await entry() : entry;
@@ -190,21 +278,26 @@ export function registerSharedViews() {
     const sender = game.users.get(userId);
     if (app?.session === session && (app.hostId === userId || sender?.isGM)) app.close({ fromHost: true });
   });
-  // У хозяина: щелчок или правка участника — как свои (строго внутри .window-content)
+  // У хозяина: щелчок или правка участника — строго по белому списку вида окна и проверке владения
   registerBroadcast("sharedViewAction", async ({ kind, session, click, change }, userId) => {
+    const sender = game.users.get(userId);
+    if (!sender?.active) return;
     const app = hosts.get(kind);
     if (!app?.rendered || app.session !== session || !app.participants?.includes(userId)) return;
     const root = app.element?.querySelector(".window-content");
     if (!root) return;
-    if (click) find(root, click)?.click();
+    if (click) {
+      const el = find(root, click);
+      if (el && canRemoteClick({ kind, app, el, click, sender, userId })) el.click();
+    }
     if (change) {
       const input = find(root, change);
-      if (!input || !input.matches("input, select, textarea")) return;
+      if (!input || !canRemoteChange({ kind, el: input, sender, userId })) return;
       if (input.type === "checkbox") input.checked = !!change.value;
       else input.value = change.value;
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.dispatchEvent(new Event("change", { bubbles: true }));
-      // Правка без перерисовки (ставка, «±», местность) — снимок всё равно разойтись должен
+      // Правка без перерисовки (ставка, выбор навыка) — снимок всё равно разойтись должен
       setTimeout(() => app.rendered && app.render(), 50);
     }
   });

@@ -2,6 +2,7 @@
 // репутации королевств и фракций. Доступно и ведущему, и игрокам (скрытые записи и заметки ведущего изолированы).
 
 import { compareRu, esc, normName, refuse, partyActors, renderTemplate } from "../util.mjs";
+import { asGM } from "../core/sockets.mjs";
 import { playSound } from "../fx/sounds.mjs";
 import {
   CONTRACT_STATUSES, STANDING_LEVELS, DEFAULT_FACTIONS,
@@ -625,6 +626,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   static async #onPostNotice() {
+    if (!game.user.isGM || !this.selectedContract) return;
     const c = contracts().find(x => x.id === this.selectedContract);
     if (c) {
       playSound("parchment");
@@ -669,13 +671,13 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   static async #onToMystery() {
-    if (!this.selectedContract) return;
+    if (!game.user.isGM || !this.selectedContract) return;
     await openContractMystery(this.selectedContract);
     this.render();
   }
 
   static async #onSpawnMonsters() {
-    if (!this.selectedContract) return;
+    if (!game.user.isGM || !this.selectedContract) return;
     await spawnContractMonsters(this.selectedContract);
   }
 
@@ -921,6 +923,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   static async #onApplyRumor(event, target) {
+    if (!game.user.isGM) return;
     const id = target.closest("[data-rumor-id]")?.dataset.rumorId;
     if (!id) return;
     await applyDiplomatRumor(id);
@@ -928,6 +931,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   static async #onCancelRumor(event, target) {
+    if (!game.user.isGM) return;
     const id = target.closest("[data-rumor-id]")?.dataset.rumorId;
     if (!id) return;
     await cancelDiplomatRumor(id);
@@ -1000,6 +1004,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   static async #onWantedToggleEvidence(event, target) {
+    if (!game.user.isGM) return;
     const actor = this.#resolveSelectedActor();
     const id = target.closest("[data-ev-id]")?.dataset.evId;
     if (!id || !actor) return;
@@ -1008,6 +1013,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   static async #onWantedDeleteEvidence(event, target) {
+    if (!game.user.isGM) return;
     const actor = this.#resolveSelectedActor();
     const id = target.closest("[data-ev-id]")?.dataset.evId;
     if (!id || !actor) return;
@@ -1018,14 +1024,26 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
   static async #onWantedMagicRoll() {
     const hero = this.#resolveSelectedActor();
     if (!hero) return refuse("Выберите персонажа для проверки Магических познаний.");
-    const res = await hero.rollSkill("spellCasting", { dc: 16, subtitle: "Магический остаток: сокрытие следа (СЛ 16)" });
-    if (res && !res.success && game.user.isGM) {
-      await adjustHeat(this.wantedRegion || detectCurrentWantedRegion(), 1, `Магический остаток выдан проверкой (${hero.name}: ${res.total} ≤ 16)`, { actor: hero });
+    if (!hero.isOwner && !game.user.isGM) return refuse(`Нет прав на персонажа «${hero.name}».`);
+    const region = this.wantedRegion || detectCurrentWantedRegion();
+    const nonce = foundry.utils.randomID();
+    const res = await hero.rollSkill("spellCasting", {
+      dc: 16,
+      subtitle: "Магический остаток: сокрытие следа (СЛ 16)",
+      flags: { wantedCheck: { kind: "magic", region, nonce } }
+    });
+    if (res && !res.success) {
+      if (game.user.isGM) {
+        await adjustHeat(region, 1, `Магический остаток выдан проверкой (${hero.name}: ${res.total} ≤ 16)`, { actor: hero });
+      } else {
+        await asGM("wantedHeatActionCommit", { kind: "magic", region, heroUuid: hero.uuid, nonce });
+      }
       this.render();
     }
   }
 
   static async #onWantedAudit() {
+    if (!game.user.isGM) return;
     const actor = this.#resolveSelectedActor();
     if (!actor) return refuse("Выберите персонажа для аудита безопасности.");
     await runSecurityAudit(this.wantedRegion || detectCurrentWantedRegion(), { actor });
@@ -1033,11 +1051,13 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   static async #onWantedEnforcers() {
+    if (!game.user.isGM) return;
     const actor = this.#resolveSelectedActor();
     await dispatchEnforcers(this.wantedRegion || detectCurrentWantedRegion(), actor);
   }
 
   static async #onWantedGhost() {
+    if (!game.user.isGM) return;
     const actor = this.#resolveSelectedActor();
     if (!actor) return refuse("Выберите персонажа для действия «Призрак».");
     await heatActionGhost(this.wantedRegion || detectCurrentWantedRegion(), { actor });

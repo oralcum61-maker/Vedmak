@@ -7,14 +7,14 @@ import { performCheck } from "../../dice/check.mjs";
 import { rollDialog } from "../../dice/roll-dialog.mjs";
 import { statusRollMods } from "../statuses.mjs";
 import { renderTemplate, defaultMessageMode } from "../../util.mjs";
-import { asGM, registerGMHandler, resolveActor, userOwnsAny, doneKey } from "../../core/sockets.mjs";
+import { asGM, registerGMHandler, resolveActor, userOwnsAny, doneKey, findRecentMessage } from "../../core/sockets.mjs";
 import { postCard } from "../../core/cards.mjs";
 import { registerChatAction } from "../../core/chat-actions.mjs";
 import { fallbackDefender, currentTargets, markDone, allowRepeat } from "../common.mjs";
 import { voEnabled, voRecoveryMode, isCatSchoolActor } from "../../config/verbal-overhaul.mjs";
 import {
   STACKS, activeVerbalGroups, activeVerbalAction, isAttack, isTool,
-  pairKey, SAFE_FLAG_PART, refOf, currentResolve, damageText, rollDuelDamage, targetStateParts
+  pairKey, SAFE_FLAG_PART, refOf, currentResolve, damageText, stackBonus, rollDuelDamage, targetStateParts
 } from "./common.mjs";
 import {
   duelModParts, activeDuelPills, isInPhysicalCombat, askOverhaulOptions, defensesForAction,
@@ -204,7 +204,8 @@ export async function verbalAction(actor, key, opts = {}) {
     }
     const data = {
       kind: "outcome", allySupport: true,
-      attack: { label: `${def.label} (Поддержка)`, total: roll.total },
+      attack: { label: `${def.label} (Поддержка)`, total: roll.total, key: def.key },
+      damageMod: choice.damageMod ?? 0,
       attacker: refOf(actor), defender: refOf(ally, targets[0]?.tokenUuid ?? null),
       label: `Поддержка союзника (СЛ ${dc})`, roll, total: dc, hit: ok,
       loss: null, heal, lines, applied: false, report: []
@@ -274,7 +275,7 @@ export async function verbalAction(actor, key, opts = {}) {
   };
   return postCard({
     template: "systems/vedmak/templates/chat/verbal.hbs", data, actor,
-    flags: { verbal: { key, damage: damage?.total ?? 0, actorUuid: actor.uuid, total: roll.total } },
+    flags: { verbal: { key, damage: damage?.total ?? 0, damageMod: choice.damageMod ?? 0, actorUuid: actor.uuid, total: roll.total } },
     rolls, messageMode: choice.messageMode
   });
 }
@@ -457,7 +458,10 @@ export async function verbalDefend(message, target, defense, { skipDialog = fals
 
   const data = {
     kind: "outcome", attackMessageId: message.id, inCombat: Boolean(atk.inCombat),
-    attack: { label: atk.label, total: atk.total, key: atk.key }, attacker: atk.attacker, defender: who,
+    attack: { label: atk.label, total: atk.total, key: atk.key },
+    defenseKey: defAction?.key ?? null,
+    damageMod: hit ? (atk.damageMod ?? 0) : (res?.choice?.damageMod ?? 0),
+    attacker: atk.attacker, defender: who,
     label, roll: res?.roll ?? null, total: defTotal, hit, stalemate, secondaryInfo,
     loss, stack, modEffect, toolEffect, provokeDuelBtn, lines, applied: false, report: []
   };
@@ -472,6 +476,17 @@ export async function verbalDefend(message, target, defense, { skipDialog = fals
 /* -------------------------------------------------------------------------- */
 /*  Применение Решительности и сокеты ведущего                                */
 /* -------------------------------------------------------------------------- */
+
+/** Максимально допустимый урон Решительности по формуле действия, параметрам, стекам и разумной правке. */
+async function maxVerbalDamage(dealer, action, victim, extraMod = 0) {
+  if (!dealer || !action?.damage) return 0;
+  const { bonus } = stackBonus(dealer, action, victim);
+  const safeMod = Math.max(-10, Math.min(10, Math.trunc(Number(extraMod) || 0)));
+  const s = dealer.system?.stats ?? {};
+  const data = { emp: s.emp?.effective ?? 0, int: s.int?.effective ?? 0, will: s.will?.effective ?? 0 };
+  const baseMax = (await new Roll(action.damage, data).evaluate({ maximize: true })).total;
+  return Math.max(0, baseMax + bonus + safeMod);
+}
 
 /** Снять Решительность у актора (+ при 0 наложить стойкий штраф −5 в режиме Переработки). */
 async function applyResolve({ uuid, amount }) {
@@ -491,19 +506,45 @@ async function applyResolve({ uuid, amount }) {
 
 registerGMHandler("applyResolve", async ({ uuid, amount, messageId }, userId) => {
   const actor = resolveActor(uuid);
-  const n = Number(amount);
-  if (!actor || !Number.isFinite(n) || n <= 0) return null;
-  if (!userOwnsAny(userId, actor)) {
-    const card = game.messages.get(messageId);
-    const v = card?.flags.vedmak?.verbal;
-    const key = doneKey(uuid);
-    if (!v?.damage || n !== v.damage || card.author?.id !== userId || v.resolveApplied?.[key]
-      || !userOwnsAny(userId, resolveActor(v.actorUuid))) {
-      return console.warn(`vedmak | отклонена потеря Решительности от ${game.users.get(userId)?.name ?? userId}`);
-    }
-    await card.update({ [`flags.vedmak.verbal.resolveApplied.${key}`]: true });
+  const user = game.users.get(userId);
+  if (!actor || !user?.active) return null;
+  if (user.isGM) {
+    const n = Math.floor(Number(amount));
+    if (!Number.isFinite(n) || n <= 0) return null;
+    return applyResolve({ uuid, amount: n });
   }
-  return applyResolve({ uuid, amount: n });
+  const card = messageId
+    ? (game.messages.get(messageId) ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 }))
+    : null;
+  const v = card?.flags?.vedmak?.verbal;
+  const dealer = resolveActor(v?.actorUuid);
+  const k1 = doneKey(uuid);
+  const k2 = doneKey(actor.uuid);
+  // Авторство/владение атакующим или защитником + защита от повтора
+  if (!card || !v || !dealer
+    || !userOwnsAny(userId, dealer, actor)
+    || (card.author?.id !== userId && !userOwnsAny(userId, actor))
+    || v.resolveApplied?.[k1] || v.resolveApplied?.[k2]) {
+    return console.warn(`vedmak | отклонена потеря Решительности от ${user.name ?? userId}`);
+  }
+  const def = activeVerbalAction(v.key);
+  const dmgRoll = card.rolls?.length >= 2 ? card.rolls.at(-1) : null;
+  if (!def?.damage || !dmgRoll || !Number.isFinite(dmgRoll.total)) {
+    return console.warn(`vedmak | отклонена потеря Решительности без броска урона от ${user.name ?? userId}`);
+  }
+  const rolled = Math.max(0, Math.floor(Number(dmgRoll.total) || 0));
+  const cap = await maxVerbalDamage(dealer, def, actor, v.damageMod ?? 0);
+  if (rolled <= 0 || rolled > cap) {
+    return console.warn(`vedmak | отклонена потеря Решительности вне формулы (${rolled} > ${cap}) от ${user.name ?? userId}`);
+  }
+  await card.update({
+    [`flags.vedmak.verbal.resolveApplied.${k1}`]: true,
+    [`flags.vedmak.verbal.resolveApplied.${k2}`]: true
+  });
+  return applyResolve({ uuid, amount: rolled });
+}, {
+  queueGroup: "verbalResolve",
+  serialKey: ({ uuid }) => resolveActor(uuid)?.uuid ?? (uuid ? String(uuid) : null)
 });
 
 const applyingOutcomes = new Set();
@@ -511,16 +552,36 @@ const applyingOutcomes = new Set();
 /** Применить исход обмена: Решительность, Поддержка союзника, правило «1 на 1», стеки и приёмы (на ведущем). */
 registerGMHandler("verbalApply", async ({ messageId }, userId) => {
   if (applyingOutcomes.has(messageId)) return;
-  const message = game.messages.get(messageId);
-  const v = message?.flags.vedmak?.verbal;
+  const user = game.users.get(userId);
+  if (!user?.active) return;
+  const message = messageId
+    ? (game.messages.get(messageId) ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 }))
+    : null;
+  const v = message?.flags?.vedmak?.verbal;
   if (v?.kind !== "outcome" || v.applied || (!v.loss && !v.heal && !v.toolEffect)) return;
 
   const attacker = resolveActor(v.attacker?.tokenUuid) ?? resolveActor(v.attacker?.actorUuid);
   const defender = resolveActor(v.defender?.tokenUuid) ?? resolveActor(v.defender?.actorUuid);
-  const isGM = !!game.users.get(userId)?.isGM;
+  const isGM = !!user.isGM;
+  let atkMsg = null;
   if (!isGM) {
-    const okOutcome = userOwnsAny(userId, attacker, defender);
-    if (!okOutcome) return console.warn(`vedmak | отклонён исход дуэли от ${game.users.get(userId)?.name ?? userId}`);
+    if (message.author?.id !== userId) {
+      return console.warn(`vedmak | отклонён исход дуэли (не автор карточки) от ${user.name ?? userId}`);
+    }
+    if (!userOwnsAny(userId, attacker, defender)) {
+      return console.warn(`vedmak | отклонён исход дуэли от ${user.name ?? userId}`);
+    }
+    if (!v.allySupport) {
+      atkMsg = v.attackMessageId ? game.messages.get(v.attackMessageId) : null;
+      const atkFlag = atkMsg?.flags?.vedmak?.verbal;
+      if (atkFlag?.kind !== "attack") {
+        return console.warn(`vedmak | отклонён исход дуэли без исходной атаки от ${user.name ?? userId}`);
+      }
+      const origAttacker = resolveActor(atkFlag.attacker?.tokenUuid) ?? resolveActor(atkFlag.attacker?.actorUuid);
+      if (!origAttacker || origAttacker !== attacker) {
+        return console.warn(`vedmak | отклонён исход дуэли с подменённым атакующим от ${user.name ?? userId}`);
+      }
+    }
   }
 
   applyingOutcomes.add(messageId);
@@ -528,12 +589,39 @@ registerGMHandler("verbalApply", async ({ messageId }, userId) => {
     const report = [];
 
     // 1. Поддержка союзника (восстановление Решительности + бафф)
-    await applyAllySupportHeal(v, report);
+    if (v.heal) {
+      let safeV = v;
+      if (!isGM) {
+        const ally = resolveActor(v.heal.tokenUuid) ?? resolveActor(v.heal.actorUuid);
+        const actDef = activeVerbalAction(v.attack?.key);
+        const dmgRoll = message.rolls?.length >= 2 ? message.rolls.at(-1) : null;
+        const cap = ally && ally === defender && actDef
+          ? Math.floor((await maxVerbalDamage(attacker, actDef, ally, v.damageMod ?? 0)) / 2)
+          : 0;
+        const rolled = Math.floor(Math.max(0, Number(dmgRoll?.total) || 0) / 2);
+        const safeHeal = Math.min(Math.max(0, Math.floor(Number(v.heal.amount) || 0)), rolled, cap);
+        safeV = { ...v, heal: { ...v.heal, amount: safeHeal } };
+      }
+      await applyAllySupportHeal(safeV, report);
+    }
 
     // 2. Потеря Решительности (с правилом «Один на один» при множественном ответном уроне!)
     if (v.loss) {
-      let amount = Number(v.loss.amount) || 0;
+      let amount = Math.max(0, Math.floor(Number(v.loss.amount) || 0));
       const loser = resolveActor(v.loss.tokenUuid) ?? resolveActor(v.loss.actorUuid);
+      if (!isGM) {
+        if (!loser || (loser !== attacker && loser !== defender)) {
+          amount = 0;
+        } else {
+          const dealer = loser === defender ? attacker : defender;
+          const actKey = loser === defender ? v.attack?.key : v.defenseKey;
+          const actDef = activeVerbalAction(actKey);
+          const dmgRoll = message.rolls?.at(-1);
+          const rolled = Number.isFinite(dmgRoll?.total) ? Math.max(0, Math.floor(Number(dmgRoll.total))) : 0;
+          const cap = actDef ? await maxVerbalDamage(dealer, actDef, loser, v.damageMod ?? 0) : 0;
+          amount = Math.min(amount, rolled, cap);
+        }
+      }
       if (loser && amount > 0) {
         amount = await applyOneVsOneCap(v, attacker, loser, amount, report);
         if (amount > 0) {
@@ -557,7 +645,28 @@ registerGMHandler("verbalApply", async ({ messageId }, userId) => {
     }
 
     // 4. Накопленные модификаторы Переработки и приёмы
-    await applyVerbalModEffect(v.modEffect, v.toolEffect, attacker, defender, report);
+    let safeModEffect = v.modEffect;
+    let safeToolEffect = v.toolEffect;
+    if (!isGM) {
+      if (safeModEffect) {
+        const holder = resolveActor(safeModEffect.holder);
+        if (!holder || (holder !== attacker && holder !== defender)) {
+          safeModEffect = null;
+        } else {
+          const safeDelta = Math.max(-2, Math.min(1, Math.trunc(Number(safeModEffect.delta) || 0)));
+          safeModEffect = { ...safeModEffect, delta: safeDelta };
+        }
+      }
+      if (safeToolEffect) {
+        const atkFlag = atkMsg?.flags?.vedmak?.verbal;
+        if (!atkFlag || atkFlag.key !== safeToolEffect.key) {
+          safeToolEffect = null;
+        } else {
+          safeToolEffect = { ...safeToolEffect, crowns: Math.max(0, Math.floor(Number(atkFlag.crowns) || 0)) };
+        }
+      }
+    }
+    await applyVerbalModEffect(safeModEffect, safeToolEffect, attacker, defender, report);
 
     const data = { ...v, applied: true, report };
     const content = await renderTemplate("systems/vedmak/templates/chat/verbal-outcome.hbs", data);
@@ -565,6 +674,15 @@ registerGMHandler("verbalApply", async ({ messageId }, userId) => {
   } finally {
     applyingOutcomes.delete(messageId);
   }
+}, {
+  queueGroup: "verbalResolve",
+  serialKey: ({ messageId }) => {
+    const v = game.messages.get(messageId)?.flags?.vedmak?.verbal;
+    const u = v?.loss?.tokenUuid ?? v?.loss?.actorUuid ?? v?.heal?.tokenUuid ?? v?.heal?.actorUuid
+      ?? v?.defender?.tokenUuid ?? v?.defender?.actorUuid;
+    return resolveActor(u)?.uuid ?? u ?? (messageId ? String(messageId) : null);
+  },
+  lockKey: ({ messageId }) => (messageId ? String(messageId) : null)
 });
 
 /* -------------------------------------------------------------------------- */

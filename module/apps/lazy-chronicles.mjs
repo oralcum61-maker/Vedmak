@@ -4,6 +4,7 @@
 
 import { registerGMHandler, resolveActor, userOwnsAny } from "../core/sockets.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
+import { partyActors } from "../util.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import { aggregateDiseaseFlags } from "../config/diseases-flags.mjs";
 import {
@@ -70,10 +71,127 @@ const openWantedLazy = (regionOrOpts = null) => {
   return openContractBoardLazy({ tab: "wanted", region: regionOrOpts || undefined });
 };
 
+const WANTED_REGION_LABELS = {
+  novigrad: "Новиград",
+  redania: "Редания",
+  temeria: "Темерия",
+  velen: "Велен",
+  nilfgaard: "Нильфгаард",
+  skellige: "Скеллиге",
+  toussaint: "Туссент",
+  mahakam: "Махакам",
+  kaedwen: "Каэдвен",
+  aedirn: "Аэдирн",
+  kovir: "Ковир",
+  cintra: "Цинтра",
+  dol_blathanna: "Доль Блатанна"
+};
+
+const HEAT_LEVELS_SYNC = [
+  { level: 0, label: "Чист перед законом", tone: "ok", forces: "—", markupMult: 1, refuseNormalShop: false, bribeHint: "Нет розыска и торговых штрафов.", searchHint: "", effect: "Свободное передвижение, обычные цены и отношение властей." },
+  { level: 1, label: "Подозрительный", tone: "warn", forces: "Местная стража", markupMult: 2, refuseNormalShop: false, bribeHint: "Стражники насторожены; в обычных лавках региона цены удвоены (×2).", searchHint: "страж", effect: "Цены в обычных лавках ×2; стража присматривается к отряду." },
+  { level: 2, label: "На примете", tone: "warn", forces: "Охотники за головами", markupMult: 2, refuseNormalShop: true, bribeHint: "Подкуп / переговоры с охотниками: Убеждение СЛ 16 или Запугивание СЛ 18.", searchHint: "разбой", effect: "Обычные торговцы отказывают в обслуживании; на след выходят охотники за головами." },
+  { level: 3, label: "В розыске", tone: "bad", forces: "Местное ополчение", markupMult: 2, refuseNormalShop: true, bribeHint: "Объявления о розыске в крупных городах; активные патрули ополчения.", searchHint: "солдат", effect: "Листовки в городах, ополчение ведёт активный розыск, торговля только через чёрный рынок." },
+  { level: 4, label: "Изгой", tone: "bad", forces: "Охотники за колдуньями / магами", markupMult: 2, refuseNormalShop: true, bribeHint: "Фанатики: ИММУНИТЕТ к подкупу, носят двимеритовые кандалы, отслеживают магический след.", searchHint: "охотник", effect: "Охотники за колдуньями (неподкупны, двимеритовые кандалы); магический след выдаёт отряд." },
+  { level: 5, label: "Легенда", tone: "bad", forces: "Элитное вмешательство", markupMult: 2, refuseNormalShop: true, bribeHint: "Приказ на уничтожение (нильфгаардская разведка / отряд ликвидаторов); бой неизбежен!", searchHint: "рыцар", effect: "Элитные ликвидаторы с приказом уничтожить на месте; переговоры невозможны." }
+];
+
+function clampHeatSync(v) {
+  const n = Math.round((Number(v) || 0) * 2) / 2;
+  return Math.max(0, Math.min(5, n));
+}
+
+function detectWantedRegionSync() {
+  try {
+    const pos = game.vedmakMap?.getPartyPosition?.();
+    const mapRealm = String(pos?.realm?.id ?? pos?.realmId ?? "").trim().toLowerCase();
+    if (mapRealm && WANTED_REGION_LABELS[mapRealm]) return mapRealm;
+  } catch { /* ignore */ }
+  try {
+    const r = String(game.settings.get(SYS, "region") ?? "north").toLowerCase();
+    const map = {
+      north: "novigrad", redania: "redania", temeria: "temeria", nilfgaard: "nilfgaard",
+      skellige: "skellige", mahakam: "mahakam", toussaint: "toussaint",
+      dolblathanna: "dol_blathanna", dol_blathanna: "dol_blathanna"
+    };
+    if (map[r]) return map[r];
+  } catch { /* ignore */ }
+  return "novigrad";
+}
+
+function resolveWantedActorSync(actorOrId) {
+  if (!actorOrId) return null;
+  if (typeof actorOrId === "object") return actorOrId.type === "character" ? actorOrId : null;
+  const raw = String(actorOrId).trim();
+  if (!raw) return null;
+  const doc = raw.includes(".") ? resolveActor(raw) : (game.actors?.get(raw) ?? resolveActor(raw));
+  return doc?.type === "character" ? doc : null;
+}
+
+/** Всегда синхронное чтение личной Дурной славы персонажа (без Zalgo до загрузки wanted.mjs). */
+function regionWantedSync(regionKey = null, actor = null) {
+  if (wantedMod) return wantedMod.regionWanted(regionKey, actor);
+  if (regionKey && typeof regionKey === "object" && regionKey.documentName === "Actor") {
+    const a = regionKey;
+    regionKey = typeof actor === "string" ? actor : null;
+    actor = a;
+  }
+  const key = regionKey || detectWantedRegionSync();
+  const a = resolveWantedActorSync(actor);
+  const rec = a ? (a.system?.wanted?.[key] ?? { heat: 0, evidence: [], history: [] }) : { heat: 0, evidence: [], history: [] };
+  const heat = clampHeatSync(rec.heat);
+  const info = HEAT_LEVELS_SYNC[Math.max(0, Math.min(5, Math.floor(heat)))] ?? HEAT_LEVELS_SYNC[0];
+  return {
+    region: key,
+    label: WANTED_REGION_LABELS[key] ?? key,
+    actorId: a?.id ?? "",
+    actorUuid: a?.uuid ?? "",
+    actorName: a?.name ?? "",
+    heat,
+    level: info.level,
+    info,
+    evidence: Array.isArray(rec.evidence) ? foundry.utils.deepClone(rec.evidence) : [],
+    history: Array.isArray(rec.history) ? foundry.utils.deepClone(rec.history) : []
+  };
+}
+
+/** Всегда синхронная сводка по Дурной славе в регионе (для героя или всей партии). */
+function currentRegionHeatSync(regionKey = null, actor = null) {
+  if (wantedMod) return wantedMod.currentRegionHeat(regionKey, actor);
+  if (regionKey && typeof regionKey === "object" && regionKey.documentName === "Actor") {
+    const a = regionKey;
+    regionKey = typeof actor === "string" ? actor : null;
+    actor = a;
+  }
+  const key = regionKey || detectWantedRegionSync();
+  const label = WANTED_REGION_LABELS[key] ?? key;
+  if (!ccEnabled("wantedHeat")) {
+    return { enabled: false, region: key, label, heat: 0, level: 0, info: HEAT_LEVELS_SYNC[0], wantedHeroes: [] };
+  }
+  const single = resolveWantedActorSync(actor);
+  if (single) {
+    const rw = regionWantedSync(key, single);
+    const wantedHeroes = rw.heat > 0 ? [{ id: single.id, uuid: single.uuid, name: single.name, heat: rw.heat, level: rw.level, info: rw.info }] : [];
+    return { enabled: true, region: rw.region, label: rw.label, heat: rw.heat, level: rw.level, info: rw.info, wantedHeroes };
+  }
+  const wantedHeroes = [];
+  let maxHeat = 0;
+  for (const h of partyActors()) {
+    const rw = regionWantedSync(key, h);
+    if (rw.heat > 0) {
+      wantedHeroes.push({ id: h.id, uuid: h.uuid, name: h.name, heat: rw.heat, level: rw.level, info: rw.info });
+      if (rw.heat > maxHeat) maxHeat = rw.heat;
+    }
+  }
+  wantedHeroes.sort((a, b) => b.heat - a.heat);
+  const info = HEAT_LEVELS_SYNC[Math.max(0, Math.min(5, Math.floor(maxHeat)))] ?? HEAT_LEVELS_SYNC[0];
+  return { enabled: true, region: key, label, heat: maxHeat, level: info.level, info, wantedHeroes };
+}
+
 export const wantedLazyApi = {
   open: openWantedLazy,
-  regionWanted: (...args) => (wantedMod ? wantedMod.regionWanted(...args) : loadWanted().then(m => m.regionWanted(...args))),
-  currentRegionHeat: (...args) => (wantedMod ? wantedMod.currentRegionHeat(...args) : loadWanted().then(m => m.currentRegionHeat(...args))),
+  regionWanted: regionWantedSync,
+  currentRegionHeat: currentRegionHeatSync,
   setHeat: (...args) => loadWanted().then(m => m.setHeat(...args)),
   adjustHeat: (...args) => loadWanted().then(m => m.adjustHeat(...args)),
   addEvidence: (...args) => loadWanted().then(m => m.addEvidence(...args)),
@@ -323,12 +441,15 @@ export function registerChroniclesAndCommerceLazy() {
     return doc?.type === "character" ? doc : null;
   };
   const contrabandAuth = (d, _u, uid) => userOwnsAny(uid, resolveHeroForAuth(d?.actorUuid));
+  const wantedActorKey = d => d?.heroUuid || d?.actorUuid || "wanted";
   registerGMHandler("wantedHeatActionCommit", async (data, userId) => (await loadWanted()).handleWantedHeatActionCommit(data, userId), {
-    serialKey: ({ region }) => region || "wanted"
+    queueGroup: "actorWanted",
+    serialKey: wantedActorKey
   });
   registerGMHandler("wantedContrabandDirty", async (data, userId) => (await loadWanted()).handleWantedContrabandDirty(data, userId), {
     auth: contrabandAuth,
-    serialKey: ({ regionKey }) => regionKey || "wanted"
+    queueGroup: "actorWanted",
+    serialKey: wantedActorKey
   });
   registerGMHandler("wantedContrabandStandard", async (data, userId) => (await loadWanted()).handleWantedContrabandStandard(data, userId), {
     auth: contrabandAuth
@@ -370,9 +491,11 @@ export function registerChroniclesAndCommerceLazy() {
     }
   });
   registerGMHandler("diseaseReveal", async (data, userId) => (await loadDiseases()).handleDiseaseReveal(data, userId), {
+    queueGroup: "actorDiseases",
     serialKey: ({ actorUuid }) => actorUuid || null
   });
   registerGMHandler("diseaseTreatCommit", async (data, userId) => (await loadDiseases()).handleDiseaseTreatCommit(data, userId), {
+    queueGroup: "actorDiseases",
     serialKey: ({ actorUuid }) => actorUuid || null
   });
   registerChatAction("diseaseTick", async (m, b) => (await loadDiseases()).handleDiseaseTickAction(m, b));
@@ -413,7 +536,17 @@ export function registerChroniclesAndCommerceLazy() {
   registerGMHandler("storagePut", async (data, userId) => (await loadStorage()).putQueued(data, userId));
   registerGMHandler("shopOrderCreate", async (data, userId) => (await loadShop()).orderCreateQueued(data, userId));
   registerGMHandler("shopOrderClaim", async (data, userId) => (await loadShop()).orderClaimQueued(data, userId));
+  registerGMHandler("shopOrderCancel", async (data, userId) => (await loadShop()).orderCancelQueued(data, userId), { gmOnly: true });
   registerGMHandler("shopVisitHaggle", async (data, userId) => (await loadShop()).handleShopVisitHaggle(data, userId));
+
+  // Поселения: атомарный вывод Богатства и решение событий месяца через activeGM
+  registerGMHandler("settlementMoveWealth", async (data, userId) => (await import("../settlement/settlement.mjs")).handleSettlementMoveWealth(data, userId), {
+    serialKey: ({ settlementUuid }) => settlementUuid || null
+  });
+  registerGMHandler("settlementEventDecide", async (data, userId) => (await import("../settlement/events.mjs")).handleSettlementEventDecide(data, userId), {
+    lockKey: ({ settlementUuid, decisionId }) => (settlementUuid && decisionId ? `${settlementUuid}:${decisionId}` : null),
+    serialKey: ({ settlementUuid }) => settlementUuid || null
+  });
 
   const lastOrderSig = new WeakMap();
   Hooks.on("updateWorldTime", (worldTime, delta = 0) => {

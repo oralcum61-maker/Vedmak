@@ -7,7 +7,7 @@
 // («Всем» — смотрят и остальные; apps/shared-view.mjs).
 // Правила отдельных игр вынесены в module/apps/tavern/{common,poker,gwent,games}.mjs.
 
-import { resolveActor, asGM, registerGMHandler } from "../core/sockets.mjs";
+import { resolveActor, asGM, userOwnsAny } from "../core/sockets.mjs";
 import { postCard, esc } from "../util.mjs";
 import { shareView, closeView, viewerContext, wireViewer, viewerClosed } from "./shared-view.mjs";
 import { INN_TYPES, INN_SIZES, generateEstablishment, postEstablishmentToChat, saveEstablishmentJournal } from "./inn-generator.mjs";
@@ -248,7 +248,7 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (this.state.started) return;
         const p = this.players.find(x => x.uuid === el.dataset.bet);
         if (!p) return;
-        p.bet = Math.max(0, Math.trunc(Number(el.value) || 0));
+        p.bet = Math.max(0, Math.min(10000, Math.trunc(Number(el.value) || 0)));
         this.render();
       });
     }
@@ -424,8 +424,8 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       return { ok: true, applied, debt };
     }
     if (game.users.activeGM) {
-      await asGM("tavernUpdate", { op: "crowns", uuid: p.uuid, delta: applied });
-      return { ok: true, applied, debt };
+      const res = await asGM("tavernUpdate", { op: "crowns", uuid: p.uuid, delta: applied });
+      return res?.ok ? { ok: true, applied, debt } : { ok: false, applied: 0, debt: 0 };
     }
     return { ok: false, applied: 0, debt: 0 };
   }
@@ -439,8 +439,8 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       return { ok: true, sta };
     }
     if (game.users.activeGM) {
-      await asGM("tavernUpdate", { op: "sta", uuid, delta: -amount });
-      return { ok: true, sta };
+      const res = await asGM("tavernUpdate", { op: "sta", uuid, delta: -amount });
+      return res?.ok ? { ok: true, sta } : { ok: false, sta };
     }
     return { ok: false, sta };
   }
@@ -684,65 +684,38 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
 function canRunTavernUpdate(user, userId, targetActor) {
   if (!user?.active || !targetActor) return false;
   if (user.isGM) return true;
-  if (targetActor.testUserPermission?.(user, "OWNER")) return true;
-  const targetUuid = targetActor.uuid;
-  const hostApp = foundry.applications.instances.get("vedmak-tavern");
-  if (hostApp?.rendered && hostApp.participants?.includes(userId)) {
-    const seated = [...(hostApp.players ?? []), ...(hostApp.spectators ?? [])];
-    if (seated.some(p => resolveActor(p.uuid)?.uuid === targetUuid)) return true;
-  }
-  const viewApp = foundry.applications.instances.get("vedmak-tavern-view");
-  if (viewApp?.rendered && viewApp.hostId === userId) {
-    const snap = viewApp.snapshot ?? {};
-    const seats = [
-      snap.top, snap.bottom, snap.left, snap.right, snap.solo,
-      ...(snap.topRow ?? []), ...(snap.bottomRow ?? []),
-      ...(snap.spectators ?? []), ...(snap.fighters ?? [])
-    ].filter(Boolean);
-    if (seats.some(p => resolveActor(p.uuid)?.uuid === targetUuid)) return true;
-  }
-  return false;
+  // Не-ГМ может менять кроны/Вын/статусы таверны ТОЛЬКО у актёра, которым сам владеет
+  // (хост-окно ведущего выполняет все обновления локально как GM; подсунутый viewer не является доверенным хостом)
+  return userOwnsAny(userId, targetActor);
 }
 
-/** Обработчик сокета `tavernUpdate` (используется и из lazy-ui.mjs при code-splitting). */
+/** Обработчик сокета `tavernUpdate` (вызывается из lazy-ui.mjs при code-splitting). */
 export async function handleTavernUpdate(data, userId) {
   const user = game.users.get(userId);
-  if (!user?.active || !data || typeof data !== "object") return;
+  if (!user?.active || !data || typeof data !== "object") return null;
   const actor = resolveActor(data.uuid);
-  if (!canRunTavernUpdate(user, userId, actor)) return;
-  if (!isPlayableActor(actor)) return;
+  if (!canRunTavernUpdate(user, userId, actor)) return null;
+  if (!isPlayableActor(actor)) return null;
   if (data.op === "crowns") {
     const delta = Math.trunc(Number(data.delta) || 0);
-    if (!Number.isFinite(delta) || !delta || Math.abs(delta) > 10000 || !actor.system.money) return;
+    const maxDelta = user.isGM ? 10000 : 1000;
+    if (!Number.isFinite(delta) || !delta || Math.abs(delta) > maxDelta || !actor.system.money) return null;
     const next = Math.max(0, Number(actor.system.money.crowns ?? 0) + delta);
     await actor.update({ "system.money.crowns": next });
-  } else if (data.op === "sta") {
+    return { ok: true };
+  }
+  if (data.op === "sta") {
     const delta = Math.trunc(Number(data.delta) || 0);
-    if (!Number.isFinite(delta) || delta >= 0 || delta < -10 || !actor.system.sta) return;
+    const maxDrain = user.isGM ? 10 : 5;
+    if (!Number.isFinite(delta) || delta >= 0 || delta < -maxDrain || !actor.system.sta) return null;
     const next = Math.max(0, Number(actor.system.sta.value ?? 0) + delta);
     await actor.update({ "system.sta.value": next });
-  } else if (data.op === "status") {
-    if (!TAVERN_STATUSES.has(data.status) || actor.statuses?.has(data.status)) return;
-    await actor.toggleStatusEffect(data.status, { active: true });
+    return { ok: true };
   }
-}
-
-/** Кнопка «Игры в таверне» в разделе журналов и сокет-обработчик ведущего для игр от лица игрока. */
-export function registerTavernUi() {
-  registerGMHandler("tavernUpdate", handleTavernUpdate, {
-    auth: (data, user, userId) => canRunTavernUpdate(user, userId, resolveActor(data?.uuid)),
-    serialKey: data => resolveActor(data?.uuid)?.uuid ?? (data?.uuid ? String(data.uuid) : null)
-  });
-
-  Hooks.on("renderJournalDirectory", (app, html) => {
-    const root = html instanceof HTMLElement ? html : html?.[0];
-    const header = root?.querySelector(".directory-header .header-actions") ?? root?.querySelector(".directory-header");
-    if (!header || header.querySelector(".vd-tavern")) return;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "vd-tavern";
-    btn.innerHTML = '<i class="fa-solid fa-beer-mug-empty"></i> Игры в таверне';
-    btn.addEventListener("click", () => TavernApp.open());
-    header.append(btn);
-  });
+  if (data.op === "status") {
+    if (!TAVERN_STATUSES.has(data.status) || actor.statuses?.has(data.status)) return null;
+    await actor.toggleStatusEffect(data.status, { active: true });
+    return { ok: true };
+  }
+  return null;
 }

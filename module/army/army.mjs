@@ -4,11 +4,11 @@
 
 import { UNIT_KINDS, TRAINING, ORIGINS, FAMILY_SOLDIERS, MERCENARY, MAX_GEAR, GEAR } from "../config/army.mjs";
 import { FOOD, WEALTH } from "../config/settlement-core.mjs";
-import { unitTree, kindBranch } from "../config/unit-upgrades.mjs";
+import { unitTree } from "../config/unit-upgrades.mjs";
 import { unitState, unitWeek, equipCost, unitFood, unitPay } from "./rules.mjs";
 import { settlementUnits, mergeCost, missingStock as missing, canTrain } from "./army-sync.mjs";
 export { settlementUnits, canTrain };
-import { asGM, registerGMHandler, userOwnsAny, broadcast, registerBroadcast } from "../core/sockets.mjs";
+import { asGM, userOwnsAny, broadcast } from "../core/sockets.mjs";
 import { playSound } from "../fx/sounds.mjs";
 import { refuse, serialByKey } from "../util.mjs";
 import { realmConfirm } from "../apps/realm-dialog.mjs";
@@ -121,16 +121,13 @@ export async function disband(unit) {
 }
 
 /**
- * Убрать отряд (роспуск — с возвратом людей в поселение, удаление — без). Удалять актёров игроку Foundry не даёт:
- * роспуск у игрока возвращал людей, а удаление падало — бойцы удваивались. У игрока это делает ведущий.
+ * Убрать отряд (роспуск — с возвратом людей в поселение, удаление — без). Всегда через activeGM с серверной
+ * блокировкой, чтобы параллельный роспуск/удаление не удвоили возврат людей.
  */
 export async function removeUnit(unit, { returnPeople = false } = {}) {
-  const home = unit.system.settlementActor;
-  const needHome = returnPeople && home && !home.isOwner;
-  if (!needHome && (game.user.isGM || (game.user.can("ACTOR_CREATE") && unit.canUserModify(game.user, "delete")))) {
-    return dropUnit(unit, returnPeople);
-  }
-  if (!game.users.activeGM) return refuse("Убрать отряд можно, когда ведущий в игре.");
+  if (!unit || unit.type !== "unit") return null;
+  if (!unit.isOwner && !game.user?.isGM) return refuse(`Убрать «${unit.name}» может владелец отряда или ведущий.`);
+  if (!game.users.activeGM && !game.user?.isGM) return refuse("Убрать отряд можно, когда ведущий в игре.");
   return asGM("armyRemove", { uuid: unit.uuid, returnPeople });
 }
 
@@ -218,10 +215,12 @@ export async function returnHome(unit) {
 export async function besiege(unit, target) {
   if (!unit.isOwner) return refuse(`Повести «${unit.name}» на осаду может владелец отряда.`);
   if (!unit.system.campaign) return refuse("Осадить можно только из похода.");
-  if (target?.type !== "settlement" || target.uuid === unit.system.settlement) return;
+  if (target?.type !== "settlement" || target.uuid === unit.system.settlement) return null;
   if (unit.system.besieging) await liftSiege(unit);
-  await updateSiege(target, { action: "add", unitUuid: unit.uuid });
+  const res = await asGM("siegeUpdate", { targetUuid: target.uuid, action: "add", unitUuid: unit.uuid });
+  if (!res?.ok) return null;
   await unit.update({ "system.besieging": target.uuid });
+  return res;
 }
 
 /** Снять осаду этого отряда (или всю — по поселению: liftSiege(null, settlement)). */
@@ -229,36 +228,53 @@ export async function liftSiege(unit, settlement = null) {
   const target = settlement ?? (unit?.system.besieging ? fromUuidSync(unit.system.besieging) : null);
   if (target?.type === "settlement") {
     const was = [...target.system.siege.units];
-    await updateSiege(target, settlement ? { action: "clear" } : { action: "remove", unitUuid: unit.uuid });
-    if (settlement) await clearBesieging(was, target.uuid);
+    const res = await asGM("siegeUpdate", {
+      targetUuid: target.uuid,
+      ...(settlement ? { action: "clear", uuids: was } : { action: "remove", unitUuid: unit.uuid })
+    });
+    if (!res?.ok) return null;
   }
-  if (unit) await unit.update({ "system.besieging": "" });
+  if (unit && (unit.isOwner || game.user?.isGM) && unit.system.besieging) {
+    await unit.update({ "system.besieging": "" });
+  }
+  return true;
 }
 
-/** Отрядам из списка uuid, что ещё осаждают поселение town, — отметку осады снять (свои — сразу, разом). */
+/** Отрядам из списка uuid, что ещё осаждают поселение town, — отметку осады снять (для не-ГМ — через activeGM). */
 export async function clearBesieging(uuids, town) {
-  const updates = uuids.map(u => fromUuidSync(u)).filter(a => a?.type === "unit" && a.isOwner && a.system.besieging === town)
-    .map(a => ({ _id: a.id, "system.besieging": "" }));
+  const list = [...new Set((uuids ?? []).filter(Boolean))];
+  if (!list.length) return;
+  const targets = list.map(u => fromUuidSync(u)).filter(a => a?.type === "unit" && a.system.besieging === town);
+  if (!targets.length) return;
+  if (!game.user?.isGM && targets.some(a => !a.isOwner)) {
+    await asGM("siegeUpdate", { targetUuid: town, action: "clearUnits", uuids: targets.map(a => a.uuid) });
+    return;
+  }
+  const updates = targets.filter(a => a.isOwner).map(a => ({ _id: a.id, "system.besieging": "" }));
   if (updates.length) await Actor.implementation.updateDocuments(updates);
 }
 
 const siegeQueues = new Map();
 
-/** Применить действие осады к поселению атомарно: своё — сразу, чужое — через ведущего. */
-async function applySiegeAction(target, { action, unitUuid }) {
+/** Применить действие осады к поселению атомарно на activeGM. */
+async function applySiegeAction(target, { action, unitUuid, extraUuids = [] }) {
   return serialByKey(siegeQueues, target.uuid, async () => {
     const cur = [...(target.system.siege?.units ?? [])];
+    if (action === "clearUnits") {
+      await clearBesieging(extraUuids, target.uuid);
+      return { ok: true, units: cur };
+    }
     const units = action === "clear" ? []
       : action === "add" ? [...new Set([...cur, unitUuid])]
       : cur.filter(u => u !== unitUuid);
     const data = { "system.siege.units": units, ...(units.length ? {} : { "system.siege.weeks": 0 }) };
     await target.update(data);
+    if (action === "clear") {
+      const allUuids = [...new Set([...cur, ...(Array.isArray(extraUuids) ? extraUuids : [])])];
+      if (allUuids.length) await clearBesieging(allUuids, target.uuid);
+    }
+    return { ok: true, units };
   });
-}
-
-async function updateSiege(target, payload) {
-  if (target.isOwner) return applySiegeAction(target, payload);
-  return asGM("siegeUpdate", { targetUuid: target.uuid, ...payload });
 }
 
 /** Бросить ступень обучения (потраченное не возвращается). */
@@ -333,26 +349,38 @@ export async function handleArmyRecruit({ settlementUuid, origin, count, kind, n
   });
 }
 
+const removingUnits = new Set();
+const removeQueues = new Map();
+
 export async function handleArmyRemove({ uuid, returnPeople }, userId) {
-  const unit = await fromUuid(uuid);
-  if (unit?.type !== "unit" || !userOwnsAny(userId, unit)) return;
-  // Вернуть людей на склад/в семьи поселения можно только владельцу родного поселения (или ведущему)
-  const canReturn = !!returnPeople && userOwnsAny(userId, unit.system.settlementActor);
-  await dropUnit(unit, canReturn);
+  if (!uuid || removingUnits.has(uuid)) return null;
+  removingUnits.add(uuid);
+  try {
+    return await serialByKey(removeQueues, uuid, async () => {
+      const unit = await fromUuid(uuid);
+      if (unit?.type !== "unit" || !userOwnsAny(userId, unit)) return null;
+      // Вернуть людей на склад/в семьи поселения можно только владельцу родного поселения (или ведущему)
+      const canReturn = !!returnPeople && userOwnsAny(userId, unit.system.settlementActor);
+      await dropUnit(unit, canReturn);
+      return true;
+    });
+  } finally {
+    removingUnits.delete(uuid);
+  }
 }
 
-export async function handleSiegeUpdate({ targetUuid, action, unitUuid }, userId) {
+export async function handleSiegeUpdate({ targetUuid, action, unitUuid, uuids = [] }, userId) {
   const target = await fromUuid(targetUuid);
-  if (target?.type !== "settlement") return;
+  if (target?.type !== "settlement") return null;
   const isGM = !!game.users.get(userId)?.isGM;
-  if (action === "clear") {
-    if (!isGM && !userOwnsAny(userId, target)) return;
-    return applySiegeAction(target, { action: "clear" });
+  if (action === "clear" || action === "clearUnits") {
+    if (!isGM && !userOwnsAny(userId, target)) return null;
+    return applySiegeAction(target, { action, extraUuids: uuids });
   }
-  if (action !== "add" && action !== "remove") return;
+  if (action !== "add" && action !== "remove") return null;
   const unit = await fromUuid(unitUuid);
-  if (unit?.type !== "unit" || (!isGM && !userOwnsAny(userId, unit))) return;
-  if (action === "add" && target.uuid === unit.system.settlement) return;
+  if (unit?.type !== "unit" || (!isGM && !userOwnsAny(userId, unit))) return null;
+  if (action === "add" && target.uuid === unit.system.settlement) return null;
   return applySiegeAction(target, { action, unitUuid: unit.uuid });
 }
 
@@ -368,75 +396,4 @@ export async function runUnitReadyMigrations() {
     const toks = scene.tokens.filter(t => !t.actorLink && game.actors.get(t.actorId)?.type === "unit").map(t => ({ _id: t.id, actorLink: true }));
     if (toks.length) await scene.updateEmbeddedDocuments("Token", toks);
   }
-}
-
-/**
- * Дерево обучения (PLAN 4.198): новый отряд получает его сам; смена рода войск меняет ветку рода (освоенное в ней
- * забывается); отрядам, набранным до обучения, ведущий проставляет дерево при загрузке мира.
- */
-export function registerUnitHooks() {
-  // Набор игроком-правителем: проверка, списание и создание отряда идут атомарно на клиенте ведущего
-  registerGMHandler("armyRecruit", handleArmyRecruit);
-  registerGMHandler("armyRemove", handleArmyRemove);
-  registerBroadcast("armyRecruited", ({ uuid, userId }) => {
-    if (userId !== game.user.id) return;
-    const open = () => fromUuidSync(uuid)?.sheet.render(true);
-    // Рассылка может обогнать сам документ — тогда чуть позже
-    if (fromUuidSync(uuid)) open(); else setTimeout(open, 500);
-  });
-  registerGMHandler("siegeUpdate", handleSiegeUpdate);
-  Hooks.on("preCreateActor", (actor, data) => {
-    if (actor.type !== "unit") return;
-    if (!data.system?.branches?.length) actor.updateSource({ "system.branches": unitTree(data.system?.kind ?? "infantry") });
-    // Жетон отряда всегда связан с актёром (PLAN 4.210): потери и дух из битвы — на жетоне те же, что на листе
-    actor.updateSource({ "prototypeToken.actorLink": true });
-  });
-  Hooks.on("preCreateToken", (token, data) => {
-    if (token.actor?.type === "unit" && !data.actorLink && game.actors.get(data.actorId)) token.updateSource({ actorLink: true });
-  });
-  Hooks.on("preUpdateActor", (actor, changes) => {
-    const kind = foundry.utils.getProperty(changes, "system.kind");
-    if (actor.type !== "unit" || !kind || kind === actor.system.kind) return;
-    const old = new Set((actor.system.branches.find(b => b.id === "kind")?.nodes ?? []).map(n => n.id));
-    const branches = foundry.utils.deepClone(actor._source.system.branches).filter(b => b.id !== "kind");
-    branches.push(kindBranch(kind));
-    foundry.utils.setProperty(changes, "system.branches", branches);
-    foundry.utils.setProperty(changes, "system.upgrades", actor.system.upgrades.filter(id => !old.has(id)));
-    if (old.has(actor.system.research.node)) foundry.utils.setProperty(changes, "system.research", { node: "", progress: 0 });
-  });
-  Hooks.once("ready", runUnitReadyMigrations);
-}
-
-/**
- * Отряд на карте (PLAN 4.203): жетон отряда в походе подошёл вплотную (две клетки) к жетону чужого поселения — тому, кто
- * двигал, предлагается осада.
- */
-export function registerMapSiege() {
-  const declined = new Set();
-  const asking = new Set();
-  Hooks.on("moveToken", async (tokenDoc, movement, options, user) => {
-    // Четвёртый аргумент — пользователь (документ), не его id
-    if ((user?.id ?? user) !== game.user.id) return;
-    const unit = tokenDoc.actor;
-    if (unit?.type !== "unit" || !unit.system.campaign || unit.system.besieging || !unit.isOwner) return;
-    const scene = tokenDoc.parent;
-    const reach = (scene.grid.size ?? 100) * 2;
-    // В хуке документ ещё на старом месте — середина по концу пути; поселение — актёр мира (жетон может быть не связан)
-    const size = scene.grid.size ?? 100;
-    const at = movement?.destination ?? tokenDoc;
-    const c = { x: at.x + (tokenDoc.width * size) / 2, y: at.y + (tokenDoc.height * size) / 2 };
-    const townOf = t => game.actors.get(t.actorId) ?? t.actor;
-    const near = scene.tokens.find(t => townOf(t)?.type === "settlement" && townOf(t).uuid !== unit.system.settlement
-      && Math.hypot(t.x + (t.width * size) / 2 - c.x, t.y + (t.height * size) / 2 - c.y) <= reach + (Math.max(t.width, t.height) * size) / 2);
-    if (!near) { for (const k of [...declined]) if (k.startsWith(unit.uuid)) declined.delete(k); return; }
-    const town = townOf(near);
-    // Отказались — не спрашивать на каждом шаге у тех же стен (пока отряд не отойдёт); вопрос открыт — второго не надо
-    const key = `${unit.uuid}|${town.uuid}`;
-    if (declined.has(key) || asking.has(key)) return;
-    asking.add(key);
-    const ok = await realmConfirm("walls", { title: "Под стенами", head: { img: town.img, name: town.name, sub: ["под стенами", unit.name], danger: true }, text: `«${unit.name}» подошёл к «${town.name}». Начать осаду?` })
-      .finally(() => asking.delete(key));
-    if (ok) await besiege(unit, town);
-    else declined.add(key);
-  });
 }

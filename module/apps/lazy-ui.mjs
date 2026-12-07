@@ -440,7 +440,8 @@ export function openBattleFromSceneLazy(scene, point, opts = {}) {
 
 /** Лёгкий слушатель столкновения отрядов на карте: грузит battle-app.mjs только когда отряд-жетон действительно сошёлся с врагом. */
 export function registerMapBattleLazy() {
-  const showText = ({ scene, token, text, danger }) => {
+  const showText = ({ scene, token, text, danger }, senderId) => {
+    if (!game.users.get(senderId)?.isGM) return;
     if (canvas?.scene?.id !== scene) return;
     const t = canvas.tokens?.get(token);
     if (!t) return;

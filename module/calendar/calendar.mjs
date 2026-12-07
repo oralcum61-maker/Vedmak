@@ -4,6 +4,7 @@
 // Сцены (тьма и погода) — module/calendar/scene-sync.mjs, окно — apps/calendar-app.mjs, часы — apps/calendar-clock.mjs.
 
 import { SYSTEM_ID, setting, postCard, esc } from "../util.mjs";
+import { setWorldSetting } from "../core/sockets.mjs";
 import {
   CALENDAR_CONFIG, START_YEAR, DAYS_PER_MONTH, MONTHS_OF, WEEKDAYS, WEEKDAYS_SHORT, SEASON_KEYS, FESTIVALS, WEATHER,
   SEASON_WEATHER, SUN, TWILIGHT_HOURS, MOON, MOON_PHASES, FLOW_SPEEDS
@@ -162,13 +163,13 @@ export async function saveHoliday(h) {
     text: String(h.text ?? "").trim(), year: h.year ? Number(h.year) : null };
   clean.day = Math.min(clean.day, DAYS_PER_MONTH[clean.month - 1]);
   if (i >= 0) list[i] = clean; else list.push(clean);
-  await game.settings.set(SYSTEM_ID, "calendarHolidays", list);
+  await setWorldSetting("calendarHolidays", list);
   return clean;
 }
 
 export async function deleteHoliday(id) {
   if (!game.user.isGM) return;
-  await game.settings.set(SYSTEM_ID, "calendarHolidays", customHolidays().filter(h => h.id !== id));
+  await setWorldSetting("calendarHolidays", customHolidays().filter(h => h.id !== id));
 }
 
 /** Скрыть или вернуть праздник колеса года. */
@@ -176,7 +177,7 @@ export async function toggleFestival(id) {
   if (!game.user.isGM) return;
   const hidden = new Set(setting("calendarHiddenFestivals", []) ?? []);
   if (hidden.has(id)) hidden.delete(id); else hidden.add(id);
-  await game.settings.set(SYSTEM_ID, "calendarHiddenFestivals", [...hidden]);
+  await setWorldSetting("calendarHiddenFestivals", [...hidden]);
 }
 
 /* ------------------------------ Погода ------------------------------ */
@@ -193,7 +194,7 @@ export const weatherInfo = key => ({ key, ...(WEATHER[key] ?? WEATHER.clear) });
 export async function setWeather(key, { auto, announce = false } = {}) {
   if (!game.user.isGM || !WEATHER[key]) return;
   const cur = currentWeather();
-  await game.settings.set(SYSTEM_ID, "calendarWeather", { key, auto: auto ?? cur.auto, day: dayIndex() });
+  await setWorldSetting("calendarWeather", { key, auto: auto ?? cur.auto, day: dayIndex() });
   if (announce) announceDay({ weatherOnly: true });
 }
 
@@ -262,7 +263,7 @@ export const flowLabel = speed => FLOW_SPEEDS.find(f => f.speed === speed)?.labe
 
 export async function setFlow(patch) {
   if (!game.user.isGM) return;
-  await game.settings.set(SYSTEM_ID, "calendarFlow", { ...flowState(), ...patch });
+  await setWorldSetting("calendarFlow", { ...flowState(), ...patch });
 }
 
 /**
@@ -317,7 +318,7 @@ async function onNewDay(fromDay, toDay) {
   const w = currentWeather();
   if (w.auto) {
     const key = rollWeatherKey(dateOf().season, w.key);
-    await game.settings.set(SYSTEM_ID, "calendarWeather", { key, auto: true, day: toDay });
+    await setWorldSetting("calendarWeather", { key, auto: true, day: toDay });
   }
   await announceDay();
 }

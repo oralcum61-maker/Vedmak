@@ -11,10 +11,6 @@ const SYS = "vedmak";
 const KEY = "settlementTemplates";
 const TOWN_FIELDS = ["families", "approval", "control", "militia", "wealth", "taxes", "stock", "description"];
 
-export function registerTemplateSetting() {
-  game.settings.register(SYS, KEY, { scope: "world", config: false, type: Object, default: {} });
-}
-
 /** Шаблоны по имени. */
 export function templates() {
   let all = {};

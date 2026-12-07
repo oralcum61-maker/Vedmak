@@ -89,7 +89,9 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     };
   }
 
-  static open({ estateUuid = "" } = {}) {
+  static open(opts = {}) {
+    if (!game.user.isGM && !opts.viewer) return refuse("Осаду владения ведёт только ведущий.");
+    const { estateUuid = "" } = opts;
     const app = foundry.applications.instances.get("vedmak-siege") ?? new SiegeApp();
     if (estateUuid && !app.viewer) {
       const est = fromUuidSync(estateUuid);
@@ -186,11 +188,13 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static #onShowAll() {
+    if (!game.user.isGM) return;
     this.showAll = !this.showAll;
     this.render();
   }
 
   static #onNextPhase() {
+    if (!game.user.isGM) return;
     const s = this.siegeState;
     if (s.phase < 3) {
       s.phase += 1;
@@ -210,6 +214,7 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static #onLoadEstate(event, target) {
+    if (!game.user.isGM) return;
     const uuid = this.element.querySelector('select[name="estateSelect"]')?.value || "";
     const est = uuid ? fromUuidSync(uuid) : null;
     this.#resetState(est);
@@ -217,6 +222,7 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static #onGenerateAssault() {
+    if (!game.user.isGM) return;
     const s = this.siegeState;
     const gen = generateAssaultByRank(s.rank, { hasMoat: s.hasMoat });
     s.attackers = gen.attackers;
@@ -227,6 +233,7 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onAddSquad(event, target) {
+    if (!game.user.isGM) return;
     const side = target.dataset.side === "defender" ? "defender" : "attacker";
     const engOpts = `<option value="">— без техники —</option>`
       + Object.values(SIEGE_ENGINES).map(e => `<option value="${esc(e.key)}">${esc(e.label)}</option>`).join("");
@@ -264,6 +271,7 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onSquadAttack(event, target) {
+    if (!game.user.isGM) return;
     const id = target.closest("[data-squad-id]")?.dataset.squadId;
     const sq = this.#findSquad(id);
     if (!sq || sq.routed || sq.hp <= 0) return;
@@ -310,6 +318,7 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onSquadDamage(event, target) {
+    if (!game.user.isGM) return;
     const id = target.closest("[data-squad-id]")?.dataset.squadId;
     const sq = this.#findSquad(id);
     if (!sq) return;
@@ -347,6 +356,7 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onSquadRout(event, target) {
+    if (!game.user.isGM) return;
     const id = target.closest("[data-squad-id]")?.dataset.squadId;
     const sq = this.#findSquad(id);
     if (!sq) return;
@@ -359,6 +369,7 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onEngineAct(event, target) {
+    if (!game.user.isGM) return;
     const id = target.closest("[data-squad-id]")?.dataset.squadId;
     const sq = this.#findSquad(id);
     const eng = sq?.engine;
@@ -389,6 +400,7 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onEngineCounter(event, target) {
+    if (!game.user.isGM) return refuse("Контрдействие против осадной техники запускает только ведущий.");
     const id = target.closest("[data-squad-id]")?.dataset.squadId;
     const sq = this.#findSquad(id);
     const eng = sq?.engine;
@@ -419,6 +431,7 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onTriggerTraps() {
+    if (!game.user.isGM) return;
     const s = this.siegeState;
     const armed = s.traps.filter(t => !t.triggered && t.damage);
     const activeAtk = s.attackers.filter(a => !a.routed && a.hp > 0);
@@ -435,6 +448,7 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onCommanderDuel() {
+    if (!game.user.isGM) return refuse("Дуэль с командиром запускает только ведущий.");
     const s = this.siegeState;
     s.pausedForDuel = !s.pausedForDuel;
     s.commander.inDuel = s.pausedForDuel;
@@ -450,6 +464,7 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onCommanderKill() {
+    if (!game.user.isGM) return;
     const s = this.siegeState;
     s.commander.alive = false;
     s.commander.inDuel = false;
@@ -478,6 +493,7 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (s.heroActed[hero.id]) return;
 
     if (actKey === "duel") {
+      if (!game.user.isGM) return refuse("Дуэль с командиром запускает только ведущий.");
       s.heroActed[hero.id] = true;
       return SiegeApp.#onCommanderDuel.call(this);
     }

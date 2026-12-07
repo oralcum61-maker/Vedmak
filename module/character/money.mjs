@@ -1,7 +1,7 @@
 // Кошелёк: обмен у менялы и монеты из добычи чудовищ.
 
 import { CURRENCY_KEYS, moneySetting, exchangeQuote, formatRate } from "../config/money.mjs";
-import { postCard, esc, serialByKey } from "../util.mjs";
+import { postCard, esc, serialByKey, refuse } from "../util.mjs";
 import { asGM, registerGMHandler } from "../core/sockets.mjs";
 
 const { DialogV2 } = foundry.applications.api;
@@ -11,6 +11,7 @@ const { DialogV2 } = foundry.applications.api;
  * Дробные монеты не выдаются: остаток идёт меняле.
  */
 export async function exchangeDialog(actor) {
+  if (!actor || (!actor.isOwner && !game.user?.isGM)) return refuse("Обменивать валюту может владелец персонажа или ведущий.");
   const { fee, list } = moneySetting();
   const money = actor.system.money ?? {};
   const from0 = CURRENCY_KEYS.find(k => k !== "crowns" && (money[k] ?? 0) > 0) ?? "crowns";

@@ -4,10 +4,9 @@
 // Все сработавшие события (тики болезней, Полнолуние Ликанавируса, прибывшие слухи фракций, итоги месяца по владениям,
 // банковским процентам/дивидендам и месячным болезням) собираются в одну шёпот-карточку ГМу с кнопками в 1 клик.
 
-import { esc, refuse, partyActors } from "../util.mjs";
+import { esc, refuse, partyActors, serialByKey } from "../util.mjs";
 import { doneKey } from "../core/sockets.mjs";
 import { dayIndex, dateOf, moonOf } from "../calendar/calendar.mjs";
-import { registerChatAction } from "../core/chat-actions.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import { DISEASES, diseaseDueTicks } from "../config/diseases.mjs";
 import { diplomatRumors, saveDiplomatRumors, applyDiplomatRumor, cancelDiplomatRumor } from "./contracts.mjs";
@@ -84,8 +83,16 @@ function isPulseDone(message, button, explicitKey = "") {
   return Boolean(key && message?.flags?.vedmak?.pulseDone?.[key]);
 }
 
-/** Собрать и отправить единую шёпот-карточку ГМу при продвижении времени мира. */
-export async function processChroniclePulse(worldTime, delta) {
+const pulseQueue = new Map();
+
+/** Собрать и отправить единую шёпот-карточку ГМу при продвижении времени мира (строго последовательно). */
+export function processChroniclePulse(worldTime, delta) {
+  if (!game.user?.isGM || game.users.activeGM?.id !== game.user.id) return Promise.resolve(null);
+  if (!(delta > 0)) return Promise.resolve(null);
+  return serialByKey(pulseQueue, "chroniclePulse", () => runChroniclePulse(worldTime, delta));
+}
+
+async function runChroniclePulse(worldTime, delta) {
   if (!game.user?.isGM || game.users.activeGM?.id !== game.user.id) return null;
   if (!(delta > 0)) return null;
 
@@ -278,27 +285,3 @@ export const PULSE_CHAT_HANDLERS = {
     await markPulseDone(msg, button, "Событие брошено");
   }
 };
-
-/** Зарегистрировать хук updateWorldTime и 1-клик кнопки Пульса Календаря. */
-export function registerChroniclePulse() {
-  Hooks.on("updateWorldTime", (worldTime, delta) => {
-    processChroniclePulse(worldTime, delta).catch(err => console.error("vedmak | chronicle-pulse:", err));
-  });
-
-  const dropOnSetting = setting => {
-    if (setting?.key?.startsWith("vedmak.")) invalidatePulseCache();
-  };
-  for (const h of ["createSetting", "updateSetting", "deleteSetting"]) Hooks.on(h, dropOnSetting);
-
-  const dropOnEffect = ef => {
-    if (ef?.flags?.vedmak?.disease || ef?.parent?.type === "character") invalidatePulseCache();
-  };
-  for (const h of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) Hooks.on(h, dropOnEffect);
-
-  const dropOnActor = actor => {
-    if (actor?.type === "character" || actor?.type === "estate") invalidatePulseCache();
-  };
-  for (const h of ["createActor", "updateActor", "deleteActor"]) Hooks.on(h, dropOnActor);
-
-  for (const [k, fn] of Object.entries(PULSE_CHAT_HANDLERS)) registerChatAction(k, fn);
-}

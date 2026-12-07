@@ -100,31 +100,4 @@ export function animateNew(app, root, selector, idOf = el => el.dataset.id ?? el
   }
 }
 
-/* ---------------------------------------------------------------- Звуки по событиям документов */
-
-/** Достроено и освоено после хода недели — звук успеха владельцам; колокол «прошла неделя». */
-export function registerRealmFx() {
-  Hooks.on("preUpdateActor", (actor, changes, options) => {
-    if (actor.type === "building") {
-      options.vedmakRealm = { level: actor.system.level, ups: actor.system.upgrades.length, constructing: actor.system.constructing };
-    } else if (actor.type === "settlement" && foundry.utils.hasProperty(changes, "system.week")) {
-      options.vedmakRealm = { week: actor.system.week, month: actor.system.month };
-    } else if (actor.type === "unit") {
-      options.vedmakRealm = { training: actor.system.training, ups: actor.system.upgrades.length, rank: actor.system.rank };
-    }
-  });
-  Hooks.on("updateActor", (actor, changes, options) => {
-    if (!actor.isOwner) return;
-    const was = options.vedmakRealm;
-    if (actor.type === "settlement" && foundry.utils.hasProperty(changes, "system.week")) {
-      // Колокол, как «твой ход»: неделя прошла (ведущий двигал время)
-      playSound("ui-turn");
-    } else if (actor.type === "building" && was) {
-      if (actor.system.level > was.level || actor.system.upgrades.length > was.ups) playSound("ui-success", { delay: 350 });
-    } else if (actor.type === "unit" && was) {
-      if (actor.system.training > was.training || actor.system.upgrades.length > was.ups || actor.system.rank > was.rank) playSound("ui-success", { delay: 350 });
-    }
-  });
-}
-
 export { playSound };
