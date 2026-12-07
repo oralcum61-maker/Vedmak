@@ -1,6 +1,7 @@
 // Статические проверки системы без запуска Foundry.
-// Запуск: node tools/check.mjs                 — всё
-//         node tools/check.mjs packs templates — только выбранные разделы: code, templates, packs
+// Запуск: node tools/check.mjs                 — всё (параллельный node --check)
+//         node tools/check.mjs --changed       — только изменённые в git файлы и затронутые разделы (~1–2 с)
+//         node tools/check.mjs packs templates — только выбранные разделы: code, templates, styles, packs
 //
 //  code      — синтаксис модулей (node --check), именованные импорты, настройки, кнопки data-action;
 //  templates — шаблоны компилируются (handlebars берётся из Foundry по FOUNDRY_APP или из node_modules),
@@ -10,20 +11,56 @@
 // Ошибки дают код выхода 1, предупреждения — нет.
 
 import { createRequire } from "node:module";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runScopeLint } from "./scope-lint.mjs";
 
+const execFileAsync = promisify(execFile);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FOUNDRY_APP = process.env.FOUNDRY_APP ?? "D:/FoundryVTT-WindowsPortable-14.365/App/resources/app";
 const HAS_FOUNDRY = fs.existsSync(path.join(FOUNDRY_APP, "package.json"));
 
 const SECTIONS = { code: "код", templates: "шаблоны", styles: "стили", packs: "компендиумы" };
-const selected = process.argv.slice(2).filter(a => a in SECTIONS);
-const run = key => !selected.length || selected.includes(key);
+const cliArgs = process.argv.slice(2);
+const CHANGED_ONLY = cliArgs.includes("--changed");
+const explicitSelected = cliArgs.filter(a => a in SECTIONS);
+
+/** Список изменённых и новых файлов из `git status --porcelain` (относительные пути POSIX). */
+function getGitChangedFiles() {
+  if (!CHANGED_ONLY) return null;
+  const r = spawnSync("git", ["status", "--porcelain", "-uall"], { cwd: ROOT, encoding: "utf8" });
+  if (r.status !== 0) return null;
+  const set = new Set();
+  for (const line of r.stdout.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    let p = line.slice(3).trim();
+    if (p.includes(" -> ")) p = p.split(" -> ").pop().trim();
+    p = p.replace(/^"(.*)"$/, "$1").replace(/\\/g, "/");
+    if (p) set.add(p);
+  }
+  return set;
+}
+
+const changedSet = getGitChangedFiles();
+const autoSelected = (() => {
+  if (explicitSelected.length) return explicitSelected;
+  if (!changedSet) return [];
+  if (!changedSet.size) return ["code"];
+  const pick = new Set();
+  for (const f of changedSet) {
+    if (f.endsWith(".mjs") || f === "system.json") pick.add("code");
+    if (f.endsWith(".hbs")) { pick.add("templates"); pick.add("code"); }
+    if (f.endsWith(".css")) pick.add("styles");
+    if (f.startsWith("packs-src/") || f.startsWith("module/data/") || /^tools\/.*-data\.mjs$/.test(f)) pick.add("packs");
+  }
+  return pick.size ? [...pick] : ["code"];
+})();
+const run = key => !autoSelected.length || autoSelected.includes(key);
 
 const errors = new Map();   // сообщение → число повторов
 const warnings = new Map();
@@ -54,13 +91,31 @@ function listFiles(dir, ext) {
 /** Действия, которые Foundry обрабатывает сам (ApplicationV2, DocumentSheetV2, ActiveEffectConfig). */
 const BUILTIN_ACTIONS = new Set(["tab", "editImage", "addChange", "deleteChange", "close", "toggleControls"]);
 
+async function checkSyntaxParallel(fileList) {
+  const S = SECTIONS.code;
+  const concurrency = Math.min(8, Math.max(2, os.cpus()?.length || 4));
+  let idx = 0;
+  const worker = async () => {
+    while (idx < fileList.length) {
+      const f = fileList[idx++];
+      try {
+        await execFileAsync(process.execPath, ["--check", f], { encoding: "utf8" });
+      } catch (e) {
+        const stderr = String(e.stderr ?? e.message ?? "");
+        err(S, `${rel(f)}: ${stderr.split("\n").find(l => /Error/.test(l)) ?? stderr.trim()}`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, fileList.length) }, worker));
+}
+
 async function checkCode() {
   const S = SECTIONS.code;
   const files = listFiles(ROOT, ".mjs");
-  for (const f of files) {
-    const r = spawnSync(process.execPath, ["--check", f], { encoding: "utf8" });
-    if (r.status !== 0) err(S, `${rel(f)}: ${r.stderr.split("\n").find(l => /Error/.test(l)) ?? r.stderr.trim()}`);
-  }
+  const syntaxTargets = changedSet
+    ? files.filter(f => changedSet.has(rel(f)))
+    : files;
+  await checkSyntaxParallel(syntaxTargets);
 
   // Удаление ключа старым видом «-=имя»: в v14 устарело (_del), при строгой совместимости обновление обрывается —
   // так «не работала» кнопка удаления ресурса со склада поселения
