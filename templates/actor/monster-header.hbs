@@ -7,6 +7,11 @@
       <input class="name" type="text" name="name" value="{{actor.name}}" placeholder="Название">
       {{#if system.derived.dying}}<span class="vm-plq bad">При смерти</span>
       {{else if system.derived.wounded}}<span class="vm-plq warn">Ниже порога ранения</span>{{/if}}
+      <button type="button" class="vm-cview-btn{{#if combatView}} active{{/if}}" data-action="toggleCombatView"
+              aria-pressed="{{#if combatView}}true{{else}}false{{/if}}"
+              data-tooltip="{{#if combatView}}Вернуться к полному листу со всеми вкладками{{else}}Компактный одноэкранный боевой статблок ГМа{{/if}}">
+        <i class="fa-solid fa-khanda" aria-hidden="true"></i> Боевой вид
+      </button>
     </div>
     <div class="vm-selects">
       <select name="system.monsterClass" data-tooltip="Класс">{{selectOptions monsterClasses selected=system.monsterClass}}</select>

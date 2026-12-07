@@ -6,10 +6,15 @@
 
 import { esc, refuse, partyActors, serialByKey } from "../util.mjs";
 import { doneKey } from "../core/sockets.mjs";
-import { dayIndex, dateOf, moonOf } from "../calendar/calendar.mjs";
+import {
+  dayIndex, dateOf, moonOf,
+  calendarReminders, saveCalendarReminders, deleteCalendarReminder
+} from "../calendar/calendar.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import { DISEASES, diseaseDueTicks } from "../config/diseases.mjs";
-import { diplomatRumors, saveDiplomatRumors, applyDiplomatRumor, cancelDiplomatRumor } from "./contracts.mjs";
+import {
+  contracts, diplomatRumors, saveDiplomatRumors, applyDiplomatRumor, cancelDiplomatRumor
+} from "./contracts.mjs";
 import { accrueMonthlyBankInterest, bankLedger } from "./banking.mjs";
 
 const DAY_SEC = 86400;
@@ -27,10 +32,10 @@ function computeNextDueAt(worldTime) {
   const diplo = ccEnabled("diplomatsLedger");
   const props = ccEnabled("propertyHoldings");
   const bank = ccEnabled("continentalBank");
-  if (!medics && !diplo && !props && !bank) return Infinity;
 
   let next = Infinity;
-  const nextDayAt = (dayIndex(worldTime) + 1) * DAY_SEC;
+  const curDay = dayIndex(worldTime);
+  const nextDayAt = (curDay + 1) * DAY_SEC;
 
   if (props || bank) next = Math.min(next, nextDayAt);
 
@@ -60,6 +65,37 @@ function computeNextDueAt(worldTime) {
   if (diplo) {
     for (const r of diplomatRumors()) {
       if (!r.notified) next = Math.min(next, Number(r.deliverAt) || 0);
+    }
+  }
+
+  // Напоминания ГМа
+  for (const r of calendarReminders()) {
+    if (!r.triggered) next = Math.min(next, Number(r.dueAt) || 0);
+  }
+
+  // Готовые заказы крафта/ремонта в лавках, зависимости персонажей и поселения
+  for (const a of game.actors ?? []) {
+    if (a.type === "loot" && a.system?.orders?.length) {
+      for (const o of a.system.orders) {
+        if (o.status === "pending" && Number(o.readyAt) > worldTime) {
+          next = Math.min(next, Number(o.readyAt));
+        }
+      }
+    } else if (a.type === "character" && a.system?.addictions?.length) {
+      next = Math.min(next, nextDayAt);
+    } else if (a.type === "settlement") {
+      const nextWeekAt = (Math.floor(curDay / 7) + 1) * 7 * DAY_SEC;
+      next = Math.min(next, nextWeekAt);
+    }
+  }
+
+  // Дедлайны открытых контрактов
+  for (const c of contracts()) {
+    if (c.status === "done" || c.status === "failed") continue;
+    const dDays = Math.floor(Number(c.deadlineDays) || 0);
+    if (dDays > 0) {
+      const dl = (Number(c.createdAt) || 0) + dDays * DAY_SEC;
+      if (dl > worldTime) next = Math.min(next, dl);
     }
   }
 
@@ -216,6 +252,138 @@ async function runChroniclePulse(worldTime, delta) {
     }
   }
 
+  /* ---- 5. Сработавшие напоминания и таймеры ГМа (`calendarReminders`) ---- */
+  {
+    const rems = calendarReminders();
+    let remChanged = false;
+    for (const r of rems) {
+      if (!r.triggered && worldTime >= (Number(r.dueAt) || 0)) {
+        r.triggered = true;
+        remChanged = true;
+        const pKey = doneKey(`rem_${r.id}`);
+        blocks.push(`<div class="vd-pulse-item">
+          <div><b><i class="fa-solid fa-bell"></i> Напоминание ГМа:</b> ${esc(r.text)}</div>
+          <div class="vd-chat-acts">
+            <button type="button" class="vd-chat-btn" data-vedmak="pulseDeleteReminder" data-pulse-key="${esc(pKey)}" data-reminder-id="${esc(r.id)}">Удалить таймер</button>
+          </div>
+        </div>`);
+      }
+    }
+    if (remChanged) await saveCalendarReminders(rems);
+  }
+
+  /* ---- 6. Готовые заказы крафта и ремонта во всех лавках мира (включая закрытые окна) ---- */
+  for (const shop of game.actors ?? []) {
+    if (shop.type !== "loot" || !shop.system?.orders?.length) continue;
+    for (const o of shop.system.orders) {
+      if (o.status !== "pending") continue;
+      const readyAt = Number(o.readyAt) || 0;
+      if (readyAt > prevTime && readyAt <= worldTime) {
+        const kindLabel = o.kind === "craft" ? "изготовление" : "ремонт";
+        const pKey = doneKey(`shopOrd_${shop.id}_${o.id}`);
+        blocks.push(`<div class="vd-pulse-item">
+          <div><b><i class="fa-solid fa-hammer"></i> Готов заказ в лавке «${esc(shop.name)}»:</b> ${esc(o.itemName || "Предмет")} (${kindLabel}${o.heroName ? `, заказчик: ${esc(o.heroName)}` : ""}).</div>
+          <div class="vd-chat-acts">
+            <button type="button" class="vd-chat-btn" data-vedmak="pulseOpenActor" data-actor="${esc(shop.uuid)}">Открыть лавку</button>
+            <button type="button" class="vd-chat-btn" data-vedmak="pulseClaimShopOrder" data-pulse-key="${esc(pKey)}" data-shop="${esc(shop.uuid)}" data-order-id="${esc(o.id)}">Выдать заказ</button>
+          </div>
+        </div>`);
+      }
+    }
+  }
+
+  /* ---- 7. Автоматический тик зависимостей (`actor.system.addictions[].days`) при смене суток ---- */
+  const dayDelta = nextDay - prevDay;
+  if (dayDelta > 0) {
+    for (const actor of game.actors ?? []) {
+      if (actor.type !== "character" || !Array.isArray(actor.system?.addictions) || !actor.system.addictions.length) continue;
+      const updated = foundry.utils.deepClone(actor.system.addictions).map(ad => ({
+        ...ad,
+        days: Math.max(0, Math.floor(Number(ad.days) || 0)) + dayDelta
+      }));
+      await actor.update({ "system.addictions": updated });
+      const will = Number(actor.system?.stats?.will?.effective ?? 0);
+      const summaryLines = updated.map((ad, idx) => {
+        const nm = ad.name || `Зависимость #${idx + 1}`;
+        const thr = will - ad.days;
+        return `${esc(nm)}: <b>${ad.days} дн.</b> без дозы (порог Воли ${thr})`;
+      }).join("; ");
+      const rollBtns = updated.map((ad, idx) => {
+        const nm = ad.name || `Зависимость #${idx + 1}`;
+        const pKey = doneKey(`addict_${actor.id}_${idx}_${nextDay}`);
+        return `<button type="button" class="vd-chat-btn" data-vedmak="pulseAddictionRoll" data-pulse-key="${esc(pKey)}" data-actor="${esc(actor.uuid)}" data-index="${idx}">Проверить: ${esc(nm)}</button>`;
+      }).join("");
+      blocks.push(`<div class="vd-pulse-item">
+        <div><b><i class="fa-solid fa-wine-bottle"></i> Зависимость (${esc(actor.name)}):</b> ${summaryLines}. Пора пройти проверку зависимости!</div>
+        <div class="vd-chat-acts">
+          ${rollBtns}
+          <button type="button" class="vd-chat-btn" data-vedmak="pulseOpenActor" data-actor="${esc(actor.uuid)}">Лист героя</button>
+        </div>
+      </div>`);
+    }
+  }
+
+  /* ---- 8. Недельный напоминатель поселений (каждые 7 дней) ---- */
+  const weeksCrossed = Math.floor(nextDay / 7) - Math.floor(prevDay / 7);
+  if (weeksCrossed > 0) {
+    const settlements = game.actors.filter(a => a.type === "settlement");
+    if (settlements.length) {
+      const names = settlements.slice(0, 4).map(s => s.name).join(", ") + (settlements.length > 4 ? ` и ещё ${settlements.length - 4}` : "");
+      const pKey = doneKey(`settleWeek_${nextDay}`);
+      blocks.push(`<div class="vd-pulse-item">
+        <div><b><i class="fa-solid fa-crown"></i> Неделя королевства (прошло нед.: ${weeksCrossed}):</b> поселения ждут расчёта недели — ${esc(names)}.</div>
+        <div class="vd-chat-acts">
+          <button type="button" class="vd-chat-btn" data-vedmak="pulseOpenCouncil">Совет правителя</button>
+          ${settlements.length === 1
+            ? `<button type="button" class="vd-chat-btn" data-vedmak="pulseOpenActor" data-actor="${esc(settlements[0].uuid)}">Открыть поселение</button>`
+            : ""}
+          <button type="button" class="vd-chat-btn" data-vedmak="pulseSettlementWeek" data-pulse-key="${esc(pKey)}">Прокрутить неделю (${settlements.length})</button>
+        </div>
+      </div>`);
+    }
+  }
+
+  /* ---- 9. Просрочка дедлайнов контрактов и активных займов банка ---- */
+  for (const c of contracts()) {
+    if (c.status === "done" || c.status === "failed") continue;
+    const dDays = Math.floor(Number(c.deadlineDays) || 0);
+    if (dDays <= 0) continue;
+    const deadlineAt = (Number(c.createdAt) || 0) + dDays * DAY_SEC;
+    if (deadlineAt > prevTime && deadlineAt <= worldTime) {
+      blocks.push(`<div class="vd-pulse-item">
+        <div><b><i class="fa-solid fa-scroll"></i> Истёк срок заказа «${esc(c.title)}»:</b> дедлайн (${dDays} дн.) просрочен!</div>
+        <div class="vd-chat-acts">
+          <button type="button" class="vd-chat-btn" data-vedmak="pulseOpenContract" data-contract-id="${esc(c.id)}">Открыть заказ</button>
+        </div>
+      </div>`);
+    }
+  }
+
+  if (ccEnabled("continentalBank") && dayChanged) {
+    const accounts = bankLedger().accounts;
+    const monthSec = 30 * DAY_SEC;
+    for (const acc of accounts) {
+      for (const loan of acc.loans ?? []) {
+        const rem = (Number(loan.totalDue) || 0) - (Number(loan.paid) || 0);
+        if (rem <= 0) continue;
+        const dueAt = Number(loan.dueAt) || 0;
+        const issuedAt = Number(loan.issuedAt) || 0;
+        const explicitOverdue = dueAt > prevTime && dueAt <= worldTime;
+        const monthlyCycle = issuedAt > 0 && worldTime > issuedAt
+          && Math.floor((worldTime - issuedAt) / monthSec) > Math.floor(Math.max(0, prevTime - issuedAt) / monthSec);
+        if (explicitOverdue || monthlyCycle) {
+          const monthsElapsed = issuedAt > 0 ? Math.max(1, Math.floor((worldTime - issuedAt) / monthSec)) : 1;
+          blocks.push(`<div class="vd-pulse-item">
+            <div><b><i class="fa-solid fa-landmark"></i> Просрочка / срок займа (${esc(acc.number)}):</b> непогашенный остаток <b>${rem.toLocaleString("ru-RU")} ${esc(loan.currency || "crowns")}</b>${explicitOverdue ? " — срок возврата истёк!" : ` (займ открыт ${monthsElapsed} мес.)`}.</div>
+            <div class="vd-chat-acts">
+              <button type="button" class="vd-chat-btn" data-vedmak="pulseOpenBank">Открыть банк</button>
+            </div>
+          </div>`);
+        }
+      }
+    }
+  }
+
   pulseCachedFrom = worldTime;
   pulseNextDueAt = computeNextDueAt(worldTime);
 
@@ -283,5 +451,49 @@ export const PULSE_CHAT_HANDLERS = {
     const est = await fromUuid(button.dataset.estate);
     if (est) await game.vedmak?.estate?.rollEstateEvent?.(est);
     await markPulseDone(msg, button, "Событие брошено");
+  },
+  async pulseDeleteReminder(msg, button) {
+    if (!game.user.isGM) return refuse("Удалять напоминания может только ведущий.");
+    if (isPulseDone(msg, button)) return;
+    await deleteCalendarReminder(button.dataset.reminderId);
+    await markPulseDone(msg, button, "Удалено");
+  },
+  async pulseOpenActor(_msg, button) {
+    const doc = button.dataset.actor ? await fromUuid(button.dataset.actor) : null;
+    doc?.sheet?.render(true);
+  },
+  async pulseClaimShopOrder(msg, button) {
+    if (!game.user.isGM) return refuse("Выдавать заказы из уведомления может только ведущий.");
+    if (isPulseDone(msg, button)) return;
+    const shop = button.dataset.shop ? await fromUuid(button.dataset.shop) : null;
+    const orderId = button.dataset.orderId;
+    if (!shop || !orderId) return;
+    const res = await game.vedmak?.shop?.claimShopOrder?.(shop, orderId);
+    if (res) await markPulseDone(msg, button, "Заказ выдан");
+  },
+  async pulseAddictionRoll(msg, button) {
+    if (!game.user.isGM) return refuse("Запускать проверку из шёпота может только ведущий.");
+    if (isPulseDone(msg, button)) return;
+    const actor = button.dataset.actor ? await fromUuid(button.dataset.actor) : null;
+    const idx = Number(button.dataset.index);
+    if (!actor || !Number.isFinite(idx)) return;
+    await actor.rollAddiction?.(idx);
+    await markPulseDone(msg, button, "Проверено");
+  },
+  async pulseOpenCouncil() {
+    game.vedmak?.council?.open?.();
+  },
+  async pulseSettlementWeek(msg, button) {
+    if (!game.user.isGM) return refuse("Прокручивать неделю поселений может только ведущий.");
+    if (isPulseDone(msg, button)) return;
+    const towns = game.actors.filter(a => a.type === "settlement");
+    if (!towns.length) return;
+    if (towns.length === 1) await game.vedmak?.settlement?.askWeek?.(towns[0]);
+    else await game.vedmak?.settlement?.advanceAll?.(towns);
+    await markPulseDone(msg, button, "Неделя прошла");
+  },
+  async pulseOpenContract(_msg, button) {
+    const id = button.dataset.contractId;
+    game.vedmak?.contracts?.open?.(id ? { contractId: id } : {});
   }
 };

@@ -3,9 +3,61 @@
 
 import { MONSTER_CLASSES, THREAT_COMPLEXITY, THREAT_DIFFICULTY, MATERIAL_WEAKNESS } from "../data/actor/monster.mjs";
 import { BOOK_METEORITE_CLASSES, BOOK_SILVER_CLASSES } from "../config/combat.mjs";
+import { setWorldSetting } from "../core/sockets.mjs";
 import { compareRu, esc, normName, once, plural, refuse, worldSetting } from "../util.mjs";
 
-const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
+
+function readEncounterPresets() {
+  try {
+    const raw = game.settings.get("vedmak", "encounterPresets");
+    const list = Array.isArray(raw?.list) ? raw.list : (Array.isArray(raw) ? raw : []);
+    return foundry.utils.deepClone(list).filter(p => p && typeof p === "object" && p.id && p.name && Array.isArray(p.items));
+  } catch {
+    return [];
+  }
+}
+
+async function saveEncounterPresets(list) {
+  try {
+    return await setWorldSetting("encounterPresets", { list });
+  } catch (err) {
+    console.warn("vedmak | encounterPresets save failed:", err);
+    ui.notifications?.warn?.("Не удалось сохранить пресеты столкновений.");
+    return null;
+  }
+}
+
+function actorToCatalogEntry(actor, { fromWorld = !actor?.pack } = {}) {
+  const sys = actor?.system ?? {};
+  const isMonster = actor?.type === "monster";
+  const cls = isMonster ? (sys.monsterClass ?? "humanoid") : "humanoid";
+  const complexity = isMonster ? (sys.threat?.complexity ?? "simple") : "medium";
+  const difficulty = isMonster ? (sys.threat?.difficulty ?? "easy") : "uncommon";
+  const hp = Number(sys.hp?.max ?? sys.hp?.value ?? 0) || 0;
+  const bounty = isMonster ? (Number(sys.bounty ?? 0) || 0) : 0;
+  const armor = isMonster ? (Number(sys.armor ?? 0) || 0) : 0;
+  const classLabel = isMonster ? (MONSTER_CLASSES[cls] ?? cls) : (sys.profession?.name || "НИП");
+  const folderName = actor?.folder?.name ?? "";
+  return {
+    uuid: actor.uuid,
+    name: actor.name,
+    img: actor.img || "systems/vedmak/assets/fan/monsters/mons-wraith.webp",
+    fromWorld: !!fromWorld,
+    actorType: actor.type,
+    folderName,
+    monsterClass: cls,
+    classLabel,
+    complexity,
+    complexityLabel: THREAT_COMPLEXITY[complexity] ?? complexity,
+    difficulty,
+    difficultyLabel: THREAT_DIFFICULTY[difficulty] ?? difficulty,
+    hp,
+    bounty,
+    armor,
+    search: normName(`${actor.name} ${classLabel} ${folderName}`)
+  };
+}
 
 const COMPLEXITY_WEIGHT = { simple: 1.0, medium: 2.2, complex: 4.0 };
 const DIFFICULTY_MULT = { easy: 0.85, uncommon: 1.0, hard: 1.4 };
@@ -363,10 +415,14 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     position: { width: 1060, height: 700 },
     actions: {
       openDoc: EncounterBuilder.#onOpenDoc,
+      setSource: EncounterBuilder.#onSetSource,
       addCreature: EncounterBuilder.#onAddCreature,
       incCreature: EncounterBuilder.#onIncCreature,
       decCreature: EncounterBuilder.#onDecCreature,
       removeCreature: EncounterBuilder.#onRemoveCreature,
+      savePreset: EncounterBuilder.#onSavePreset,
+      loadPreset: EncounterBuilder.#onLoadPreset,
+      deletePreset: EncounterBuilder.#onDeletePreset,
       spawnOnly: EncounterBuilder.#onSpawnOnly,
       spawnCombat: EncounterBuilder.#onSpawnCombat,
       postSummary: EncounterBuilder.#onPostSummary,
@@ -495,6 +551,14 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     return EncounterBuilder.#indexCache;
   }
 
+  /** Индекс актёров мира (все чудовища + неигровые персонажи-НИП). */
+  static loadWorldActors() {
+    return (game.actors?.contents ?? [])
+      .filter(a => a.type === "monster" || (a.type === "character" && !a.hasPlayerOwner))
+      .map(a => actorToCatalogEntry(a, { fromWorld: true }))
+      .sort((a, b) => compareRu(a.name, b.name));
+  }
+
   /** Сбросить кэш индекса бестиария. */
   static clearCache() {
     EncounterBuilder.#indexCache = null;
@@ -506,6 +570,10 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
 
   /** Текущий состав: Map<uuid, entry & { count }> */
   roster = new Map();
+  /** Источник левой колонки: "bestiary" | "world". */
+  source = "bestiary";
+  /** Выбранный пресет столкновений в списке. */
+  selectedPresetId = "";
   /** Фильтры левой колонки (переживают перерисовку). */
   filters = { query: "", monsterClass: "", complexity: "", difficulty: "", biome: "" };
 
@@ -537,28 +605,51 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
   /** Список записей состава для evaluateEncounter и spawnEncounter. */
   get entries() { return [...this.roster.values()]; }
 
-  /** Добавить существо по uuid (удобно и для UI, и для API/тестов). */
-  async addByUuid(uuid, delta = 1) {
-    const list = await EncounterBuilder.loadBestiary();
-    const item = list.find(x => x.uuid === uuid);
+  /** Добавить существо по uuid (удобно и для UI, и для API/тестов; поддерживает и бестиарий, и актёров мира). */
+  async addByUuid(uuid, delta = 1, { syncDom = true } = {}) {
+    let item = this.roster.get(uuid)
+      ?? EncounterBuilder.loadWorldActors().find(x => x.uuid === uuid)
+      ?? (await EncounterBuilder.loadBestiary()).find(x => x.uuid === uuid);
+    if (!item && uuid) {
+      const doc = await fromUuid(uuid).catch(() => null);
+      if (doc?.documentName === "Actor") item = actorToCatalogEntry(doc, { fromWorld: !doc.pack });
+    }
     if (!item) return null;
     const prev = this.roster.get(uuid);
     const nextCount = (prev?.count ?? 0) + delta;
     if (nextCount <= 0) this.roster.delete(uuid);
     else this.roster.set(uuid, { ...item, count: nextCount });
-    this.#syncRosterDom();
+    if (syncDom) this.#syncRosterDom();
     return this.roster.get(uuid) ?? null;
   }
 
   async _prepareContext() {
-    const bestiary = await EncounterBuilder.loadBestiary();
+    const bestiaryAll = await EncounterBuilder.loadBestiary();
+    const worldAll = EncounterBuilder.loadWorldActors();
+    const isWorldSource = this.source === "world";
+    const catalog = isWorldSource ? worldAll : bestiaryAll;
     const partyAuto = livePartyActors().length;
     const partyCount = this.partyOverride ?? Math.max(1, partyAuto || 4);
     const evalRes = evaluateEncounter(this.entries, partyCount);
+    const presetsRaw = readEncounterPresets();
+    if (this.selectedPresetId && !presetsRaw.some(p => p.id === this.selectedPresetId)) {
+      this.selectedPresetId = "";
+    }
+    const presets = presetsRaw.map(p => ({
+      id: p.id,
+      name: p.name,
+      totalCount: p.items.reduce((s, x) => s + Math.max(0, Number(x?.count) || 0), 0),
+      selected: p.id === this.selectedPresetId
+    }));
 
     return {
-      bestiary,
-      totalCatalog: bestiary.length,
+      bestiary: catalog,
+      totalCatalog: catalog.length,
+      bestiaryCount: bestiaryAll.length,
+      worldCount: worldAll.length,
+      isWorldSource,
+      presets,
+      selectedPresetId: this.selectedPresetId,
       filters: this.filters,
       classes: Object.entries(MONSTER_CLASSES).map(([key, label]) => ({ key, label, selected: key === this.filters.monsterClass })),
       complexities: Object.entries(THREAT_COMPLEXITY).map(([key, label]) => ({ key, label, selected: key === this.filters.complexity })),
@@ -617,6 +708,16 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       this.#syncSummaryDom();
     });
 
+    const presetSel = root.querySelector('select[name="ebPreset"]');
+    presetSel?.addEventListener("change", () => {
+      this.selectedPresetId = presetSel.value || "";
+      const noSel = !this.selectedPresetId;
+      const loadBtn = root.querySelector('[data-action="loadPreset"]');
+      const delBtn = root.querySelector('[data-action="deletePreset"]');
+      if (loadBtn) loadBtn.disabled = noSel;
+      if (delBtn) delBtn.disabled = noSel;
+    });
+
     const hasFilter = !!(normName(this.filters.query) || this.filters.monsterClass || this.filters.complexity || this.filters.difficulty || this.filters.biome);
     if (hasFilter || !this._catRows.length) this.#filterCatalogDom();
     this.#syncSummaryDom();
@@ -672,6 +773,7 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
           <div class="eb-row-main">
             <a class="eb-name" data-action="openDoc" data-uuid="${esc(r.uuid)}">${esc(r.name)}</a>
             <div class="eb-meta">
+              ${r.fromWorld ? `<span class="eb-pill eb-world">Мир</span>` : ""}
               <span class="eb-pill">${esc(r.classLabel)}</span>
               <span class="eb-pill eb-t-${esc(r.complexity)}">${esc(r.complexityLabel)} · ${esc(r.difficultyLabel)}</span>
               <span class="eb-pill">ПЗ ${r.hp}</span>
@@ -713,6 +815,102 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
 
     const disabled = ev.totalEnemies === 0;
     for (const btn of root.querySelectorAll(".eb-actions button")) btn.disabled = disabled;
+    const saveBtn = root.querySelector('[data-action="savePreset"]');
+    if (saveBtn) saveBtn.disabled = disabled;
+  }
+
+  static #onSetSource(_event, target) {
+    const next = target.dataset.source === "world" ? "world" : "bestiary";
+    if (this.source === next) return;
+    this.source = next;
+    this.render();
+  }
+
+  static async #onSavePreset() {
+    if (!game.user?.isGM) return refuse("Пресеты столкновений доступны только ведущему.");
+    if (!this.roster.size) return refuse("Сначала добавьте существ в состав столкновения.");
+    const first = this.entries[0]?.name ?? "Столкновение";
+    const suggested = this.entries.length > 1 ? `${first} и др.` : first;
+    const nameRaw = await DialogV2.prompt({
+      window: { title: "Сохранить пресет столкновения", icon: "fa-solid fa-bookmark" },
+      classes: ["vedmak", "vedmak-dialog"],
+      content: `<div class="vedmak-roll-dialog">
+        <div class="form-group">
+          <label>Название пресета</label>
+          <input type="text" name="presetName" value="${esc(suggested)}" placeholder="Например: Засада на тракте" autofocus>
+        </div>
+      </div>`,
+      ok: { label: "Сохранить", callback: (_e, btn) => String(btn.form.elements.presetName?.value ?? "").trim() },
+      rejectClose: false
+    });
+    if (!nameRaw) return;
+    const items = this.entries.map(r => ({ uuid: r.uuid, name: r.name, count: r.count }));
+    const list = readEncounterPresets();
+    const existing = list.find(p => normName(p.name) === normName(nameRaw));
+    let id;
+    if (existing) {
+      existing.name = nameRaw;
+      existing.items = items;
+      existing.updatedAt = Date.now();
+      id = existing.id;
+    } else {
+      id = foundry.utils.randomID();
+      list.push({ id, name: nameRaw, items, updatedAt: Date.now() });
+    }
+    list.sort((a, b) => compareRu(a.name, b.name));
+    await saveEncounterPresets(list);
+    this.selectedPresetId = id;
+    ui.notifications.info(`Пресет столкновения «${nameRaw}» сохранён.`);
+    this.render();
+  }
+
+  static async #onLoadPreset() {
+    const sel = this.element?.querySelector('select[name="ebPreset"]');
+    const id = sel?.value || this.selectedPresetId;
+    if (!id) return;
+    const preset = readEncounterPresets().find(p => p.id === id);
+    if (!preset) return ui.notifications.warn("Выбранный пресет не найден.");
+    this.selectedPresetId = preset.id;
+    this.roster.clear();
+    const bestiary = await EncounterBuilder.loadBestiary();
+    const worldActors = EncounterBuilder.loadWorldActors();
+    let missing = 0;
+    for (const it of preset.items ?? []) {
+      const count = Math.max(1, Math.floor(Number(it?.count) || 1));
+      let added = it?.uuid ? await this.addByUuid(it.uuid, count, { syncDom: false }) : null;
+      if (!added && it?.name) {
+        const key = normName(it.name);
+        const fb = worldActors.find(x => normName(x.name) === key) ?? bestiary.find(x => normName(x.name) === key);
+        if (fb) added = await this.addByUuid(fb.uuid, count, { syncDom: false });
+      }
+      if (!added) missing++;
+    }
+    this.#syncRosterDom();
+    if (missing) {
+      ui.notifications.warn(`Пресет «${preset.name}» загружен, но не найдено записей: ${missing}.`);
+    } else {
+      ui.notifications.info(`Пресет «${preset.name}» загружен.`);
+    }
+  }
+
+  static async #onDeletePreset() {
+    if (!game.user?.isGM) return refuse("Удалять пресеты может только ведущий.");
+    const sel = this.element?.querySelector('select[name="ebPreset"]');
+    const id = sel?.value || this.selectedPresetId;
+    if (!id) return;
+    const list = readEncounterPresets();
+    const target = list.find(p => p.id === id);
+    if (!target) return;
+    const ok = await DialogV2.confirm({
+      window: { title: "Удалить пресет" },
+      content: `<p>Удалить сохранённый пресет столкновения «${esc(target.name)}»?</p>`
+    });
+    if (!ok) return;
+    const next = list.filter(p => p.id !== id);
+    await saveEncounterPresets(next);
+    this.selectedPresetId = "";
+    ui.notifications.info(`Пресет «${target.name}» удалён.`);
+    this.render();
   }
 
   static async #onOpenDoc(event, target) {

@@ -7,7 +7,7 @@ import {
   ESTATE_STAFF, ESTATE_REGIONS, ESTATE_COMPARTMENTS
 } from "../config/estate.mjs";
 import { bankLedger } from "../campaign/banking.mjs";
-import { payMonthlyUpkeep, rollEstateHarvest, rollEstateEvent, rollCursedMirror } from "../campaign/estate.mjs";
+import { payMonthlyUpkeep, chargeEstateCost, rollEstateHarvest, rollEstateEvent, rollCursedMirror } from "../campaign/estate.mjs";
 import { BANK_HOUSES } from "../config/banking.mjs";
 
 const { DialogV2 } = foundry.applications.api;
@@ -281,14 +281,20 @@ export class EstateSheetImpl {
       classes: ["vedmak", "vedmak-dialog"],
       position: { width: 520 },
       content: `<div class="vedmak-roll-dialog">
-        <p class="hint">Свободных ячеек: <b>${d.slotsFree} из ${d.slotsMax}</b>.</p>
+        <p class="hint">Свободных ячеек: <b>${d.slotsFree} из ${d.slotsMax}</b>. Оплата списывается из казны, банка или кошелька владельца.</p>
         <div class="form-group"><label>Пристройка</label><select name="key">${opts}</select></div>
         <div class="form-group"><label>Тема (для Библиотеки, необязательно)</label><input type="text" name="topic" placeholder="Чудовища / История / Магия"></div>
-        ${gm ? `<label class="vd-cb-chk"><input type="checkbox" name="instant" checked> Сразу готова (иначе стройка 1 мес. по Календарю)</label>` : `<p class="hint">Стройка займёт время по Календарю (завершить досрочно может ведущий).</p>`}
+        ${gm ? `<label class="vd-cb-chk"><input type="checkbox" name="instant" checked> Сразу готова (иначе стройка 1 мес. по Календарю)</label>
+        <label class="vd-cb-chk"><input type="checkbox" name="free"> Без списания крон (бесплатно)</label>` : `<p class="hint">Стройка займёт время по Календарю (завершить досрочно может ведущий).</p>`}
       </div>`,
       buttons: [
-        { action: "ok", label: "Добавить", default: true,
-          callback: (e, btn) => ({ key: btn.form.elements.key.value, topic: btn.form.elements.topic.value.trim(), instant: gm && !!btn.form.elements.instant?.checked }) },
+        { action: "ok", label: "Построить", default: true,
+          callback: (e, btn) => ({
+            key: btn.form.elements.key.value,
+            topic: btn.form.elements.topic.value.trim(),
+            instant: gm && !!btn.form.elements.instant?.checked,
+            free: gm && !!btn.form.elements.free?.checked
+          }) },
         { action: "cancel", label: "Отмена" }
       ],
       rejectClose: false
@@ -296,6 +302,8 @@ export class EstateSheetImpl {
     if (!picked || picked === "cancel") return;
     const instant = gm && !!picked.instant;
     const cfg = ESTATE_ADDITIONS[picked.key];
+    const paid = await chargeEstateCost(this.actor, cfg?.cost ?? 0, `Пристройка «${cfg?.label ?? picked.key}»`, { free: picked.free });
+    if (!paid) return;
     const list = foundry.utils.deepClone(this.actor.system.additions ?? []);
     const now = game.time?.worldTime ?? 0;
     list.push({
@@ -340,11 +348,16 @@ export class EstateSheetImpl {
       position: { width: 500 },
       content: `<div class="vedmak-roll-dialog">
         <div class="form-group"><label>Укрепление</label><select name="key">${opts}</select></div>
-        ${gm ? `<label class="vd-cb-chk"><input type="checkbox" name="instant" checked> Сразу готово (иначе таймер стройки)</label>` : `<p class="hint">Возведение займёт время по Календарю (завершить досрочно может ведущий).</p>`}
+        ${gm ? `<label class="vd-cb-chk"><input type="checkbox" name="instant" checked> Сразу готово (иначе таймер стройки)</label>
+        <label class="vd-cb-chk"><input type="checkbox" name="free"> Без списания крон (бесплатно)</label>` : `<p class="hint">Возведение займёт время по Календарю (завершить досрочно может ведущий).</p>`}
       </div>`,
       buttons: [
         { action: "ok", label: "Возвести", default: true,
-          callback: (e, btn) => ({ key: btn.form.elements.key.value, instant: gm && !!btn.form.elements.instant?.checked }) },
+          callback: (e, btn) => ({
+            key: btn.form.elements.key.value,
+            instant: gm && !!btn.form.elements.instant?.checked,
+            free: gm && !!btn.form.elements.free?.checked
+          }) },
         { action: "cancel", label: "Отмена" }
       ],
       rejectClose: false
@@ -352,6 +365,8 @@ export class EstateSheetImpl {
     if (!picked || picked === "cancel") return;
     const instant = gm && !!picked.instant;
     const cfg = ESTATE_FORTIFICATIONS[picked.key];
+    const paid = await chargeEstateCost(this.actor, cfg?.cost ?? 0, `Укрепление «${cfg?.label ?? picked.key}»`, { free: picked.free });
+    if (!paid) return;
     const list = foundry.utils.deepClone(this.actor.system.fortifications ?? []);
     const now = game.time?.worldTime ?? 0;
     list.push({
@@ -408,15 +423,28 @@ export class EstateSheetImpl {
     }
     const opts = Object.values(ESTATE_TRAPS)
       .map(t => `<option value="${esc(t.key)}">${esc(t.label)} (${t.cost} кр., СЛ ${t.dc}${t.damage ? `, ${t.damage}` : ""})</option>`).join("");
-    const key = await DialogV2.prompt({
+    const gm = !!game.user?.isGM;
+    const picked = await DialogV2.wait({
       window: { title: "Установить ловушку / оберег", icon: "fa-solid fa-skull-crossbones" },
-      content: `<div class="form-group"><label>Тип ловушки (свободно ${d.trapsMax - d.trapsUsed} из ${d.trapsMax})</label><select name="key">${opts}</select></div>`,
-      ok: { label: "Установить", callback: (e, btn) => btn.form.elements.key.value },
+      classes: ["vedmak", "vedmak-dialog"],
+      position: { width: 480 },
+      content: `<div class="vedmak-roll-dialog">
+        <div class="form-group"><label>Тип ловушки (свободно ${d.trapsMax - d.trapsUsed} из ${d.trapsMax})</label><select name="key">${opts}</select></div>
+        ${gm ? `<label class="vd-cb-chk"><input type="checkbox" name="free"> Без списания крон (бесплатно)</label>` : ""}
+      </div>`,
+      buttons: [
+        { action: "ok", label: "Установить", default: true,
+          callback: (e, btn) => ({ key: btn.form.elements.key.value, free: gm && !!btn.form.elements.free?.checked }) },
+        { action: "cancel", label: "Отмена" }
+      ],
       rejectClose: false
     });
-    if (!key) return;
+    if (!picked || picked === "cancel" || !picked.key) return;
+    const cfg = ESTATE_TRAPS[picked.key];
+    const paid = await chargeEstateCost(this.actor, cfg?.cost ?? 0, `Ловушка «${cfg?.label ?? picked.key}»`, { free: picked.free });
+    if (!paid) return;
     const list = foundry.utils.deepClone(this.actor.system.traps ?? []);
-    list.push({ id: foundry.utils.randomID(), key, armed: true });
+    list.push({ id: foundry.utils.randomID(), key: picked.key, armed: true });
     await this.actor.update({ "system.traps": list });
   }
 
@@ -566,21 +594,75 @@ export class EstateSheetImpl {
     const d = this.actor.system.derived;
     const cur = Number(this.actor.system.renown?.aestheticPurchased) || 0;
     if (cur >= d.aestheticCap) return ui.notifications.warn(`Достигнут лимит эстетики для Ранга ${ROMAN_RANK[d.rank]} (${cur}/${d.aestheticCap}).`);
+    const gm = !!game.user?.isGM;
+    const picked = await DialogV2.wait({
+      window: { title: "Эстетика владения (+1 ОИ)", icon: "fa-solid fa-crown" },
+      classes: ["vedmak", "vedmak-dialog"],
+      position: { width: 420 },
+      content: `<div class="vedmak-roll-dialog">
+        <p>Вложить <b>500 кр.</b> в отделку и убранство владения? Известность вырастет на <b>+1 ОИ</b> (${cur + 1}/${d.aestheticCap}).</p>
+        ${gm ? `<label class="vd-cb-chk"><input type="checkbox" name="free"> Без списания крон (бесплатно)</label>` : ""}
+      </div>`,
+      buttons: [
+        { action: "ok", label: "Оплатить 500 кр.", default: true, callback: (_e, btn) => ({ free: gm && !!btn.form.elements.free?.checked }) },
+        { action: "cancel", label: "Отмена" }
+      ],
+      rejectClose: false
+    });
+    if (!picked || picked === "cancel") return;
+    const paid = await chargeEstateCost(this.actor, 500, "Эстетика владения (+1 ОИ)", { free: picked.free });
+    if (!paid) return;
     await this.actor.update({ "system.renown.aestheticPurchased": cur + 1 });
-    ui.notifications.info(`Эстетика владения +1 ОИ (500 кр. · ${cur + 1}/${d.aestheticCap}).`);
+    ui.notifications.info(`Эстетика владения +1 ОИ (${cur + 1}/${d.aestheticCap}).`);
   }
 
   static async _onHostFeast() {
     if (!this.isEditable) return;
+    const gm = !!game.user?.isGM;
+    const picked = await DialogV2.wait({
+      window: { title: "Устроить пир (+2 ОИ)", icon: "fa-solid fa-wine-glass" },
+      classes: ["vedmak", "vedmak-dialog"],
+      position: { width: 420 },
+      content: `<div class="vedmak-roll-dialog">
+        <p>Устроить званый пир во владении за <b>1 000 кр.</b>? Известность вырастет на <b>+2 ОИ</b>.</p>
+        ${gm ? `<label class="vd-cb-chk"><input type="checkbox" name="free"> Без списания крон (бесплатно)</label>` : ""}
+      </div>`,
+      buttons: [
+        { action: "ok", label: "Устроить пир (1 000 кр.)", default: true, callback: (_e, btn) => ({ free: gm && !!btn.form.elements.free?.checked }) },
+        { action: "cancel", label: "Отмена" }
+      ],
+      rejectClose: false
+    });
+    if (!picked || picked === "cancel") return;
+    const paid = await chargeEstateCost(this.actor, 1000, "Пир во владении (+2 ОИ)", { free: picked.free });
+    if (!paid) return;
     const cur = Number(this.actor.system.renown?.eventsBonus) || 0;
     await this.actor.update({ "system.renown.eventsBonus": cur + 2 });
-    ui.notifications.info("Пир во владении (1 000 кр.): +2 к Очкам Известности!");
+    ui.notifications.info("Пир во владении проведён: +2 к Очкам Известности!");
   }
 
   static async _onInvestRuin() {
     if (!this.isEditable) return;
     const cur = Number(this.actor.system.ruin?.invested) || 0;
     const next = cur + 2000;
+    const gm = !!game.user?.isGM;
+    const picked = await DialogV2.wait({
+      window: { title: "Восстановление руин (+2 000 кр.)", icon: "fa-solid fa-hammer" },
+      classes: ["vedmak", "vedmak-dialog"],
+      position: { width: 430 },
+      content: `<div class="vedmak-roll-dialog">
+        <p>Вложить <b>2 000 кр.</b> в восстановление руин (всего станет <b>${next.toLocaleString("ru-RU")} кр.</b>)?</p>
+        ${gm ? `<label class="vd-cb-chk"><input type="checkbox" name="free"> Без списания крон (бесплатно)</label>` : ""}
+      </div>`,
+      buttons: [
+        { action: "ok", label: "Вложить 2 000 кр.", default: true, callback: (_e, btn) => ({ free: gm && !!btn.form.elements.free?.checked }) },
+        { action: "cancel", label: "Отмена" }
+      ],
+      rejectClose: false
+    });
+    if (!picked || picked === "cancel") return;
+    const paid = await chargeEstateCost(this.actor, 2000, "Восстановление руин", { free: picked.free });
+    if (!paid) return;
     await this.actor.update({ "system.ruin.invested": next });
     const bonusWorkshops = Math.floor(next / 5000);
     ui.notifications.info(`Вложено в восстановление руин: ${next.toLocaleString("ru-RU")} кр.${bonusWorkshops ? ` (открыто мастерских пристроек: ${bonusWorkshops})` : ""}.`);

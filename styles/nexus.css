@@ -4,8 +4,9 @@
    Активная сцена — сургучной печатью, закрытая от игроков — выцветшим оттиском. */
 
 body.vd-nexus-on #scene-navigation { display: none !important; }
-/* Раскрытая доска — над нижней панелью (у колонок одинаковый слой, иначе ячейки панели ложатся поверх) */
-body.vd-nexus-open #ui-left { z-index: calc(var(--z-index-app) + 1); }
+/* Раскрытая доска или меню «Хроники» — над нижней панелью (у колонок одинаковый слой, иначе ячейки панели ложатся поверх) */
+body.vd-nexus-open #ui-left,
+body.vd-nexus-chron-open #ui-left { z-index: calc(var(--z-index-app) + 1); }
 
 #vedmak-nexus { --nx-ink: #e2ddd0; --nx-silver: #f1ece0; --nx-ash: #a8a296; --nx-dim: #7a766d; --nx-blood: #b8432c; --nx-blood-lite: #e0937f;
   position: relative; flex: none; color: var(--nx-ink); font: 400 13px/1.35 var(--vd-font-body); font-variant-numeric: tabular-nums; pointer-events: none; }
@@ -36,6 +37,57 @@ body.vd-nexus-open #ui-left { z-index: calc(var(--z-index-app) + 1); }
   border-radius: 0 6px 6px 0; box-shadow: 0 3px 8px rgba(0, 0, 0, .5); }
 .nx-live b { font-size: 14px; }
 .nx-live:hover b { color: var(--nx-blood-lite); }
+
+/* ─── Единая панель «Хроники и кампания»: кнопка под биркой и стальная пластина меню ─── */
+.nx-chron-btn { position: relative; display: flex; align-items: center; gap: 7px; margin-left: 14px; padding: 5px 10px;
+  border-left: 2px solid #9d8254; border-radius: 0 6px 6px 0; cursor: var(--cursor-pointer, pointer);
+  background: linear-gradient(90deg, rgba(28, 26, 24, .94), rgba(20, 20, 23, .65));
+  box-shadow: inset 0 1px 0 rgba(255, 236, 200, .08), 0 3px 8px rgba(0, 0, 0, .5);
+  transition: border-color .16s, background .16s; }
+.nx-chron-ico { font-size: 11px; color: #c7ab76; flex: none; }
+.nx-chron-lbl { font: 600 10.5px/1.15 var(--vd-font-body); letter-spacing: .16em; text-transform: uppercase; color: var(--nx-silver);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .85); }
+.nx-chron-caret { margin-left: auto; width: 6px; height: 6px; border: solid #b7a98d; border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg); transition: transform .18s, border-color .18s; }
+.nx-chron-btn:hover,
+.nx-chron-btn.open { border-left-color: #d8b97c; background: linear-gradient(90deg, rgba(44, 38, 31, .96), rgba(24, 24, 28, .78)); }
+.nx-chron-btn:hover .nx-chron-ico,
+.nx-chron-btn.open .nx-chron-ico { color: #e6cb93; }
+.nx-chron-btn:hover .nx-chron-lbl,
+.nx-chron-btn.open .nx-chron-lbl { color: #fff; }
+.nx-chron-btn.open .nx-chron-caret { transform: rotate(135deg); border-color: #e6cb93; }
+
+.nx-chron-menu { position: absolute; z-index: 3; left: calc(100% + 10px); top: 0; width: 256px; display: grid; gap: 8px; padding: 10px 11px 11px;
+  border-radius: 6px; animation: nx-in .15s ease-out;
+  background: radial-gradient(circle at 7px 7px, #fbf7ec 0, #8e887c 1.3px, #2a2824 2.1px, transparent 2.6px),
+    radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), #fbf7ec 0, #8e887c 1.3px, #2a2824 2.1px, transparent 2.6px),
+    url("../assets/textures/steel-plate.webp") center / 300px, linear-gradient(#25262b, #1b1c20);
+  background-blend-mode: normal, normal, overlay, normal;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 215, .12), 0 0 0 1px #050506, 0 16px 34px rgba(0, 0, 0, .82); }
+.nx-chron-menu header { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px;
+  padding-bottom: 6px; border-bottom: 1px solid rgba(214, 205, 186, .14); }
+.nx-chron-menu header small { grid-column: 1; font: 600 9px/1.2 var(--vd-font-body); letter-spacing: .18em; text-transform: uppercase; color: #a8987d; }
+.nx-chron-menu header b { grid-column: 1; font: 400 19px/1.1 var(--vd-font-head); background: var(--vd-metal); -webkit-background-clip: text; background-clip: text;
+  color: transparent; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .9)); }
+.nx-chron-menu header .nx-x { grid-column: 2; grid-row: 1 / span 2; }
+.nx-chron-list { display: grid; gap: 4px; }
+#vedmak-nexus .nx-chron-item { display: flex; align-items: center; gap: 9px; width: 100%; height: auto; min-height: 36px; margin: 0; padding: 6px 9px;
+  border: 1px solid rgba(214, 205, 186, .12); border-radius: 4px; text-align: left; cursor: var(--cursor-pointer, pointer);
+  background: linear-gradient(180deg, rgba(46, 47, 53, .82), rgba(30, 31, 36, .88)); color: var(--nx-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 215, .07), 0 1px 3px rgba(0, 0, 0, .5);
+  transition: border-color .14s, background .14s, color .14s; }
+#vedmak-nexus .nx-chron-item > i { width: 16px; text-align: center; font-size: 13px; color: #c7ab76; flex: none; }
+#vedmak-nexus .nx-chron-text { display: grid; gap: 1px; min-width: 0; flex: 1; }
+#vedmak-nexus .nx-chron-text b { font: 600 11.5px/1.15 var(--vd-font-body); color: var(--nx-silver); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#vedmak-nexus .nx-chron-text small { font: 400 10px/1.2 var(--vd-font-body); color: var(--nx-ash); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#vedmak-nexus .nx-chron-badge { flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: inline-grid; place-items: center;
+  font: 700 10px/1 var(--vd-font-body); color: #f6ead4; background: rgba(184, 67, 44, .78);
+  box-shadow: inset 0 0 0 1px rgba(255, 220, 205, .25), 0 1px 2px rgba(0, 0, 0, .6); }
+#vedmak-nexus .nx-chron-item:hover { border-color: rgba(216, 185, 124, .48); color: #fff;
+  background: linear-gradient(180deg, rgba(62, 57, 50, .92), rgba(38, 36, 33, .95)); }
+#vedmak-nexus .nx-chron-item:hover > i { color: #e6cb93; }
+#vedmak-nexus .nx-chron-item:hover .nx-chron-text b { color: #fff; }
+@media (prefers-reduced-motion: reduce) { .nx-chron-menu { animation: none; } .nx-chron-btn, .nx-chron-caret, #vedmak-nexus .nx-chron-item { transition: none; } }
 .nx-pips { display: flex; flex-wrap: wrap; gap: 3px; }
 .nx-tab > .nx-pips { margin-left: 14px; }
 .nx-pips li { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font: 600 9px/1 var(--vd-font-body); color: #fff;

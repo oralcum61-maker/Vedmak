@@ -31,9 +31,18 @@
           <select class="inv-select" data-field="difficulty" aria-label="Сложность тайны">{{selectOptions difficulties selected=mystery.difficulty}}</select>
           <label class="inv-toggle" data-tooltip="Видна игрокам"><input type="checkbox" data-field="visible" {{checked mystery.visible}}><span><i class="fa-solid fa-eye"></i> Игрокам</span></label>
           <label class="inv-toggle ok" data-tooltip="Тайна раскрыта"><input type="checkbox" data-field="solved" {{checked mystery.solved}}><span><i class="fa-solid fa-check"></i> Раскрыта</span></label>
+          {{#if mystery.linkedContract}}
+          <button type="button" class="inv-tag" data-action="openContract" data-contract-id="{{mystery.linkedContract.id}}" data-tooltip="Открыть связанный заказ «{{mystery.linkedContract.title}}» на Доске заказов" style="cursor:var(--cursor-pointer,pointer);gap:5px"><i class="fa-solid fa-scroll" aria-hidden="true"></i> К заказу</button>
+          {{#if mystery.solved}}{{#if mystery.linkedContract.canComplete}}
+          <button type="button" class="go-btn blood" data-action="completeLinkedContract" data-contract-id="{{mystery.linkedContract.id}}" data-tooltip="Сдать заказ «{{mystery.linkedContract.title}}» и выдать награду" style="height:1.7rem;padding:0 .6rem;font-size:.7rem"><i class="fa-solid fa-coins" aria-hidden="true"></i> Сдать заказ</button>
+          {{/if}}{{/if}}
+          {{/if}}
           <a class="inv-icon danger" data-action="deleteMystery" data-tooltip="Удалить тайну" aria-label="Удалить тайну"><i class="fa-solid fa-trash"></i></a>
           {{else}}
           <span class="inv-tag">{{mystery.difficultyLabel}}</span>
+          {{#if mystery.linkedContract}}
+          <button type="button" class="inv-tag" data-action="openContract" data-contract-id="{{mystery.linkedContract.id}}" data-tooltip="Открыть связанный заказ «{{mystery.linkedContract.title}}» на Доске заказов" style="cursor:var(--cursor-pointer,pointer);gap:5px"><i class="fa-solid fa-scroll" aria-hidden="true"></i> К заказу</button>
+          {{/if}}
           {{#if mystery.solved}}<span class="inv-stamp ok">Тайна раскрыта</span>{{/if}}
           {{/if}}
         </div>

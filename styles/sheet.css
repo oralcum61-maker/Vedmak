@@ -2063,3 +2063,296 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 }
 .application.vedmak.character .bio-tab .vd-bio-estate-chip i { font-size: .68rem; color: #d8bc79; }
 .application.vedmak.character .bio-tab .vd-bio-estate-chip:hover { color: #fff; background-color: #2f323a; }
+
+/* ===================== Волна 3B: живой поиск вкладок, массовая продажа, боевой вид монстра, мастер ===================== */
+
+/* 1. Живой поиск на вкладках Снаряжение / Магия / Ремесло */
+.application.vedmak .vd-search-head {
+  display: flex; align-items: center; gap: .55rem; margin-bottom: .5rem;
+}
+.application.vedmak .vd-search-wrap {
+  position: relative; display: inline-flex; align-items: center; flex: 1 1 12rem; max-width: 22rem;
+}
+.application.vedmak .craft-head .vd-search-wrap { flex: 1 1 9.5rem; max-width: 14.5rem; }
+.application.vedmak .vd-search-wrap > i {
+  position: absolute; left: 9px; font-size: .72rem; color: #8c867b; pointer-events: none;
+}
+.application.vedmak .skills-head .vd-search-wrap input.vd-tab-search {
+  width: 100%; max-width: none; padding: 0 .6rem 0 1.75rem;
+}
+.application.vedmak .skills-head .vd-search-wrap input.vd-tab-search:focus {
+  border-color: #c9a352;
+}
+.application.vedmak .vd-search-count {
+  font-size: .72rem; color: #b8b0a0; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.application.vedmak .vd-search-empty { margin: .35rem 0; text-align: center; }
+.application.vedmak :is(
+  .gear-rack, .gear-item, .gear-group, .gear-tile,
+  .spell-group, .spell-card, .sign-col, .signs, .sign-detail,
+  .alch-group, .alch-card, .recipe-group, .recipe-card,
+  .comp-group, .enh-group, .enh-card, .vd-search-empty, .vd-search-count
+)[hidden] { display: none !important; }
+
+/* 2. Диалоги массовой продажи и заказа крафта (лавки) */
+.vedmak-dialog .vd-bsell-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
+}
+.vedmak-dialog .vd-bsell-bar input[type="search"] {
+  flex: 1 1 150px; min-width: 0; height: 28px; padding: 0 8px; font-size: 12.5px; color: #ece6d8;
+  background: #0b0c0e; border: 1px solid #2d3038; border-radius: 3px;
+}
+.vedmak-dialog .vd-bsell-bar input[type="search"]:focus { border-color: #c9a352; outline: none; }
+.vedmak-dialog .vd-bsell-qbtn {
+  flex: none; width: auto; height: 28px; margin: 0; padding: 0 9px; font-size: 11px; font-weight: 600;
+  color: #dfd8ca; background: #26282e linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28));
+  border: 1px solid #060708; border-radius: 3px; cursor: var(--cursor-pointer, pointer); white-space: nowrap;
+}
+.vedmak-dialog .vd-bsell-qbtn:hover { background-color: #343740; color: #fff; }
+.vedmak-dialog .vd-bsell-list { max-height: 310px; }
+.vedmak-dialog .vd-bsell-row[hidden] { display: none !important; }
+.vedmak-dialog .vd-bsell-ico {
+  width: 28px; height: 28px; flex: none; object-fit: contain;
+  background: #0b0c0e; border: 1px solid #2b2d33; border-radius: 2px;
+}
+.vedmak-dialog .vd-bsell-tag {
+  display: inline-flex; align-items: center; padding: 0 5px; border-radius: 2px;
+  font-size: 10px; font-weight: 600; color: #e8c97a;
+  background: rgba(201, 163, 82, .12); border: 1px solid rgba(201, 163, 82, .35);
+}
+.vedmak-dialog .vd-bsell-qty {
+  width: 48px; height: 25px; padding: 0 4px; text-align: center; font-size: 12px;
+  background: #0a0b0c; color: #f1ece0; border: 1px solid #2f3138; border-radius: 2px;
+}
+.vedmak-dialog .vd-bsell-one { font-size: 11.5px; color: #8f897d; min-width: 24px; text-align: center; }
+.vedmak-dialog .vd-bsell-contra[hidden] { display: none !important; }
+.vedmak-dialog .vd-craft-order-dlg { display: flex; flex-direction: column; gap: .5rem; }
+.vedmak-dialog .vd-craft-order-dlg input[type="search"] {
+  width: 100%; height: 30px; padding: 0 9px; font-size: 12.5px; color: #ece6d8;
+  background: #0b0c0e; border: 1px solid #2d3038; border-radius: 3px;
+}
+.vedmak-dialog .vd-craft-order-dlg input[type="search"]:focus { border-color: #c9a352; outline: none; }
+.chat-message .vedmak-card .vd-bsell-chat-list {
+  margin: 4px 0 6px; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; font-size: 12px;
+}
+
+/* 3. Компактный «Боевой вид» листа монстра */
+.application.vedmak.monster .vm-cview-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; height: 27px; margin: 0; padding: 0 10px;
+  font: 600 .66rem/1 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase;
+  color: #e6dfd0; background-color: #2c2e34;
+  background-image: linear-gradient(180deg, rgba(255, 250, 240, .16), rgba(0, 0, 0, .3)), var(--vd-s-btn);
+  background-size: 100% 100%, 512px 512px; border: 1px solid #060708; border-radius: 3px;
+  box-shadow: inset 0 1px 0 rgba(255, 250, 240, .24), 0 3px 6px -2px rgba(0, 0, 0, .9);
+  cursor: var(--cursor-pointer, pointer); white-space: nowrap;
+}
+.application.vedmak.monster .vm-cview-btn i { color: #d8b56b; font-size: .72rem; }
+.application.vedmak.monster .vm-cview-btn:hover { background-color: #3a3d45; color: #fff; }
+.application.vedmak.monster .vm-cview-btn.active {
+  color: #fff6ef; background-color: #8f301f; border-color: #2a0c06;
+  background-image: linear-gradient(180deg, rgba(255, 215, 195, .24), rgba(0, 0, 0, .32)), var(--vd-s-go);
+  box-shadow: inset 0 1px 0 rgba(255, 215, 195, .4), 0 0 0 1px rgba(214, 96, 68, .5), 0 4px 8px -2px rgba(0, 0, 0, .9);
+}
+.application.vedmak.monster .vm-cview-btn.active i { color: #ffe3b8; }
+.application.vedmak.monster.vm-combat-mode [data-application-part="tabs"],
+.application.vedmak.monster.vm-combat-mode section.tab[data-group="primary"]:not([data-tab="stats"]) { display: none !important; }
+
+.application.vedmak.monster .vm-cb-view {
+  display: flex; flex-direction: column; gap: .65rem;
+}
+.application.vedmak.monster .vm-cb-strip {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .4rem;
+}
+.application.vedmak.monster .vm-cb-kpi {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: .42rem .35rem; text-align: center;
+  background: var(--vd-well-bg, #0c0d0f); border: 1px solid #040405; border-radius: 3px;
+  box-shadow: var(--vd-well-shadow);
+}
+.application.vedmak.monster .vm-cb-kpi b {
+  font-family: var(--vd-font-head); font-weight: 400; font-size: 1.35rem; line-height: 1; color: #f1ece0;
+}
+.application.vedmak.monster .vm-cb-kpi b span { font-size: .82rem; color: #9c968a; margin-left: 2px; }
+.application.vedmak.monster .vm-cb-kpi small { font-size: .64rem; color: #9c968a; white-space: nowrap; }
+.application.vedmak.monster a.vm-cb-kpi.rollable {
+  cursor: var(--cursor-pointer, pointer); border-color: rgba(201, 163, 82, .25);
+  transition: border-color .14s, background-color .14s;
+}
+.application.vedmak.monster a.vm-cb-kpi.rollable:hover {
+  background: #17191f; border-color: rgba(214, 182, 110, .6);
+}
+.application.vedmak.monster a.vm-cb-kpi.rollable b { color: #f2dca2; }
+
+.application.vedmak.monster .vm-cb-grid {
+  display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: .7rem; align-items: start;
+}
+.application.vedmak.monster .vm-cb-col {
+  display: flex; flex-direction: column; gap: .65rem; min-width: 0;
+}
+.application.vedmak.monster .vm-cb-card .vm-bar { padding: .42rem .75rem; }
+.application.vedmak.monster .vm-cb-atks,
+.application.vedmak.monster .vm-cb-spells,
+.application.vedmak.monster .vm-cb-resists,
+.application.vedmak.monster .vm-cb-abilities,
+.application.vedmak.monster .vm-cb-fx {
+  display: flex; flex-direction: column; gap: .38rem; padding: .55rem .7rem;
+}
+.application.vedmak.monster .vm-cb-atk {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: .55rem;
+  padding: .38rem .5rem; background: var(--vd-well-bg); border: 1px solid #040405; border-radius: 3px;
+  box-shadow: var(--vd-well-shadow);
+}
+.application.vedmak.monster .vm-cb-atk img {
+  width: 34px; height: 34px; object-fit: contain; background: #0b0c0e; border: 1px solid #26282e; border-radius: 2px;
+}
+.application.vedmak.monster .vm-cb-atk-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.application.vedmak.monster .vm-cb-atk-name {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
+  font-family: var(--vd-font-head); font-size: 1rem; line-height: 1.1; color: #f1ece0;
+}
+.application.vedmak.monster .vm-cb-atk-name a { color: inherit; cursor: var(--cursor-pointer, pointer); }
+.application.vedmak.monster .vm-cb-atk-name a:hover { color: #f2dca2; }
+.application.vedmak.monster .vm-cb-atk-sub {
+  display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: .72rem; color: #cfc8b8;
+}
+.application.vedmak.monster .vm-cb-atk-sub b { color: #f1ece0; font-weight: 600; }
+.application.vedmak.monster .vm-cb-go {
+  flex: none; height: 28px; margin: 0; padding: 0 11px;
+  font: 600 .66rem/1 var(--vd-font-body); letter-spacing: .14em; text-transform: uppercase;
+  color: #fff6ef; background: linear-gradient(180deg, #b8432c, #7d291a);
+  border: 1px solid #2a0c06; border-radius: 2px; cursor: var(--cursor-pointer, pointer);
+  box-shadow: inset 0 1px 0 rgba(255, 220, 200, .32), 0 2px 5px rgba(0, 0, 0, .8);
+}
+.application.vedmak.monster .vm-cb-go:hover { filter: brightness(1.12); }
+.application.vedmak.monster .vm-cb-go.steel { background: linear-gradient(180deg, #4a4d56, #2d2f36); border-color: #060708; }
+.application.vedmak.monster .vm-cb-go.arcane { background: linear-gradient(180deg, #6a5a98, #443866); border-color: #1c152e; }
+
+.application.vedmak.monster .vm-cb-defs {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .38rem; padding: .55rem .7rem .35rem;
+}
+.application.vedmak.monster .vm-cb-def {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: .35rem .55rem; background: var(--vd-well-bg); border: 1px solid #040405; border-radius: 3px;
+  color: #d6d0c2; font-size: .78rem; cursor: var(--cursor-pointer, pointer); box-shadow: var(--vd-well-shadow);
+}
+.application.vedmak.monster .vm-cb-def:hover { border-color: rgba(201, 163, 82, .5); color: #fff; }
+.application.vedmak.monster .vm-cb-def b { font-family: var(--vd-font-head); font-weight: 400; font-size: 1.1rem; color: #f2dca2; }
+.application.vedmak.monster .vm-cb-turn {
+  display: flex; flex-wrap: wrap; gap: .35rem; padding: .2rem .7rem .6rem;
+}
+.application.vedmak.monster .vm-cb-turn .turn-btn { height: 28px; padding: 0 .65rem; font-size: .66rem; cursor: var(--cursor-pointer, pointer); }
+
+.application.vedmak.monster .vm-cb-spell {
+  display: flex; align-items: center; gap: .45rem; padding: .3rem .45rem;
+  background: var(--vd-well-bg); border: 1px solid #040405; border-radius: 3px;
+}
+.application.vedmak.monster .vm-cb-spell img { width: 24px; height: 24px; border-radius: 2px; object-fit: cover; flex: none; }
+.application.vedmak.monster .vm-cb-spell-name {
+  flex: 1 1 auto; min-width: 0; font-family: var(--vd-font-head); font-size: .95rem; color: #f1ece0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: var(--cursor-pointer, pointer);
+}
+
+.application.vedmak.monster .vm-cb-res-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px;
+}
+.application.vedmak.monster .vm-cb-res-tag {
+  flex: none; min-width: 68px; font-size: .64rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #a8a296;
+}
+.application.vedmak.monster .vm-cb-res-tag.bad { color: #f0a08c; }
+.application.vedmak.monster .vm-cb-res-tag.steel { color: #9fc2e6; }
+.application.vedmak.monster .vm-cb-res-tag.imm { color: #c9bdf0; }
+.application.vedmak.monster .vm-cb-res-tag.ok { color: #b4c79c; }
+.application.vedmak.monster .vm-cb-res-tag.metal { color: #e8c97a; }
+.application.vedmak.monster .vm-cb-res-note { font-size: .74rem; color: #cfc8b8; }
+.application.vedmak.monster .vm-cb-pill {
+  display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 2px; font-size: .68rem; font-weight: 600;
+  color: #dcd6c8; background: #14161b; border: 1px solid #2c2e36;
+}
+.application.vedmak.monster .vm-cb-pill.gold { color: #f2dca2; background: rgba(201, 163, 82, .14); border-color: rgba(201, 163, 82, .45); }
+.application.vedmak.monster .vm-cb-pill.bad { color: #f5b9a8; background: rgba(184, 67, 44, .2); border-color: rgba(196, 78, 52, .5); }
+.application.vedmak.monster .vm-cb-pill.steel { color: #bdd8f2; background: rgba(96, 148, 196, .16); border-color: rgba(120, 170, 218, .42); }
+.application.vedmak.monster .vm-cb-pill.imm { color: #ddd2fa; background: rgba(114, 92, 174, .22); border-color: rgba(146, 124, 206, .48); }
+.application.vedmak.monster .vm-cb-pill.ok { color: #c5dea8; background: rgba(82, 118, 58, .22); border-color: rgba(118, 158, 92, .45); }
+
+.application.vedmak.monster .vm-cb-ab {
+  padding: .42rem .55rem; background: var(--vd-well-bg); border: 1px solid #040405; border-radius: 3px;
+  box-shadow: var(--vd-well-shadow);
+}
+.application.vedmak.monster .vm-cb-ab-head { display: flex; align-items: center; gap: 6px; }
+.application.vedmak.monster .vm-cb-ab-name {
+  font-family: var(--vd-font-head); font-size: .98rem; color: #f1ece0; cursor: var(--cursor-pointer, pointer);
+}
+.application.vedmak.monster .vm-cb-ab-name:hover { color: #f2dca2; }
+.application.vedmak.monster .vm-cb-post {
+  flex: none; width: 24px; height: 24px; margin: 0; padding: 0; display: grid; place-items: center;
+  background: #25272d; color: #cfc8b8; border: 1px solid #060708; border-radius: 2px;
+  font-size: .7rem; cursor: var(--cursor-pointer, pointer);
+}
+.application.vedmak.monster .vm-cb-post:hover { background: #363942; color: #fff; }
+.application.vedmak.monster .vm-cb-ab-text {
+  margin-top: .25rem; font-size: .74rem; line-height: 1.4; color: #bfb8aa;
+}
+.application.vedmak.monster .vm-cb-ab-text p { margin: 0 0 .25rem; }
+.application.vedmak.monster .vm-cb-ab-text p:last-child { margin-bottom: 0; }
+
+.application.vedmak.monster .vm-cb-mini {
+  font-size: .68rem; font-weight: 600; color: #e8c97a; cursor: var(--cursor-pointer, pointer);
+}
+.application.vedmak.monster .vm-cb-mini:hover { color: #fff; }
+.application.vedmak.monster .vm-cb-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.application.vedmak.monster .vm-cb-st { height: 26px; font-size: .72rem; cursor: var(--cursor-pointer, pointer); }
+.application.vedmak.monster .vm-cb-st img { width: 18px; height: 18px; }
+.application.vedmak.monster .vm-cb-wounds,
+.application.vedmak.monster .vm-cb-eflist { display: flex; flex-direction: column; gap: 4px; }
+.application.vedmak.monster .vm-cb-wound,
+.application.vedmak.monster .vm-cb-ef {
+  display: flex; align-items: center; gap: 6px; padding: .28rem .45rem;
+  background: var(--vd-well-bg); border: 1px solid #040405; border-radius: 3px; font-size: .76rem;
+}
+.application.vedmak.monster .vm-cb-ef.off { opacity: .5; }
+.application.vedmak.monster .vm-cb-ef img { width: 20px; height: 20px; border-radius: 2px; object-fit: cover; flex: none; }
+.application.vedmak.monster .vm-cb-ef-name {
+  flex: 1 1 auto; min-width: 0; color: #ece6d8; cursor: var(--cursor-pointer, pointer);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.application.vedmak.monster .vm-cb-ef-ctl { color: #9d968a; font-size: .74rem; cursor: var(--cursor-pointer, pointer); }
+.application.vedmak.monster .vm-cb-ef-ctl:hover { color: #fff; }
+.application.vedmak.monster .vm-cb-st-pick {
+  margin-top: .2rem; padding-top: .35rem; border-top: 1px solid rgba(255, 240, 215, .07);
+}
+.application.vedmak.monster .vm-cb-st-pick > summary {
+  font-size: .72rem; color: #b8b0a0; cursor: var(--cursor-pointer, pointer); user-select: none;
+}
+.application.vedmak.monster .vm-cb-st-pick > summary:hover { color: #f1ece0; }
+.application.vedmak.monster .vm-cb-st-grid {
+  display: flex; flex-wrap: wrap; gap: 4px; margin-top: .4rem;
+}
+.application.vedmak.monster .vm-cb-st-btn {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 4px;
+  font-size: .7rem; color: #bdb6a8; background: #141519; border: 1px solid #2b2d34; border-radius: 12px;
+  cursor: var(--cursor-pointer, pointer);
+}
+.application.vedmak.monster .vm-cb-st-btn img { width: 16px; height: 16px; border-radius: 50%; }
+.application.vedmak.monster .vm-cb-st-btn:hover { border-color: #7c7669; color: #fff; }
+.application.vedmak.monster .vm-cb-st-btn.on {
+  color: #fff2e8; background: rgba(184, 67, 44, .28); border-color: #c4533c;
+}
+
+/* 4. Улучшения Мастера создания персонажа */
+.vedmak-wizard .lifepath-toolbar label.check.wiz-quiet-lp {
+  font-family: var(--vd-font-body); font-size: .76rem; color: #d6d0c2; cursor: var(--cursor-pointer, pointer);
+}
+.vedmak-wizard .wiz-dist-btn {
+  height: 1.65rem; padding: 0 .55rem; font-size: .62rem; cursor: var(--cursor-pointer, pointer); white-space: nowrap;
+}
+.vedmak-wizard .wiz-dist-btn:disabled { opacity: .45; cursor: var(--cursor-not-allowed, not-allowed); }
+.vedmak-wizard .wiz-preserve-box {
+  padding: .65rem .85rem;
+  border-left: 3px solid #c9a352;
+  background-image: linear-gradient(90deg, rgba(201, 163, 82, .12), rgba(0, 0, 0, .18)), var(--vd-s-plate);
+}
+.vedmak-wizard .wiz-preserve-chk {
+  display: flex; align-items: center; gap: .5rem; font-size: .84rem; color: #f1ece0;
+  cursor: var(--cursor-pointer, pointer);
+}
+.vedmak-wizard .wiz-preserve-box .hint { margin: .3rem 0 0; font-size: .74rem; }

@@ -131,9 +131,9 @@
         <span class="grow"></span>
         {{#if state.lifepath}}
           {{#if lifepathNext}}
-          <button type="button" class="go-btn blood" data-action="lpStep" data-tooltip="Бросок уйдёт в чат">Бросить: {{lifepathNext.label}}</button>
-          <button type="button" class="go-btn steel" data-action="lpSection" data-tooltip="Все броски раздела по очереди — каждый в чат">Раздел</button>
-          <button type="button" class="go-btn steel" data-action="lpRest" data-tooltip="Все оставшиеся броски — одной карточкой в чат">До конца</button>
+          <button type="button" class="go-btn blood" data-action="lpStep" data-tooltip="{{#if state.quietLifepath}}Тихий бросок (без отправки в чат){{else}}Бросок уйдёт в чат{{/if}}">Бросить: {{lifepathNext.label}}</button>
+          <button type="button" class="go-btn steel" data-action="lpSection" data-tooltip="{{#if state.quietLifepath}}Все броски раздела без отправки в чат{{else}}Все броски раздела по очереди — каждый в чат{{/if}}">Раздел</button>
+          <button type="button" class="go-btn steel" data-action="lpRest" data-tooltip="{{#if state.quietLifepath}}Добросить остаток пути без отправки в чат{{else}}Все оставшиеся броски — одной карточкой в чат{{/if}}">До конца</button>
           {{else}}
           <button type="button" class="go-btn steel" data-action="rerollAll">Перебросить всё</button>
           {{/if}}
@@ -149,6 +149,9 @@
         </label>
         {{/unless}}
         <label class="age-field"><span>Возраст</span> <input type="number" data-field="age" value="{{state.age}}" min="0"></label>
+        <label class="check wiz-quiet-lp" data-tooltip="Если отмечено, броски жизненного пути не засоряют чат">
+          <input type="checkbox" data-field="quietLifepath" {{checked state.quietLifepath}}> Не отправлять броски в чат
+        </label>
         <span class="lp-legend"><i class="fa-solid fa-rotate-right"></i> переброс · <i class="fa-solid fa-list-ul"></i> выбрать · <i class="fa-solid fa-feather"></i> своё</span>
       </div>
       {{/if}}
@@ -337,6 +340,11 @@
     <div class="skill-cols">
       <div class="vd-panel skill-panel">
         <div class="group-head"><span class="bronze-tag">Навыки профессии</span><span class="rule"></span>
+          {{#if profSkillRows.length}}
+          <button type="button" class="stat-reset wiz-dist-btn" data-action="distributeProfSkills"
+                  data-tooltip="Равномерно распределить оставшиеся очки профессии по навыкам до предела {{cap}}"
+                  {{#if (lte profRemaining 0)}}disabled{{/if}}>Распределить поровну</button>
+          {{/if}}
           <span class="budget{{#if profRemaining}} off{{/if}}"><b>{{profRemaining}}</b> из {{profBudget}}</span></div>
         {{#if definingSkill}}
         <div class="wskill defining">
@@ -493,7 +501,8 @@
       <div class="group-head">
         <span class="bronze-tag">Лавка снаряжения</span>
         <span class="rule"></span>
-        <span class="shop-weight{{#if (lt shop.maxWeight shop.weight)}} off{{/if}}" data-shop-weight>Вес покупок: <b>{{shop.weight}}</b> / {{shop.maxWeight}} кг</span>
+        <span class="shop-weight{{#if (lt shop.maxWeight shop.weight)}} off{{/if}}" data-shop-weight
+              data-tooltip="{{#if shop.startWeight}}Стартовое снаряжение: {{shop.startWeight}} кг + покупки: {{shop.shopWeight}} кг{{else}}Вес снаряжения относительно предела (Тел × 10){{/if}}">Нагрузка: <b>{{shop.weight}}</b> / {{shop.maxWeight}} кг</span>
         <span class="budget{{#if shop.over}} off{{/if}}" data-shop-budget>осталось <b>{{shop.left}}</b> из {{shop.budget}} крон</span>
       </div>
       <div class="shop-budget-track"><span class="shop-budget-fill{{#if shop.over}} over{{/if}}" data-shop-bar style="width: {{shop.pct}}%"></span></div>
@@ -560,6 +569,15 @@
 
   {{!-- ================================ ИТОГ ============================ --}}
   {{#if is_summary}}
+    {{#if hasExistingProgress}}
+    <div class="vd-panel wiz-preserve-box">
+      <label class="check wiz-preserve-chk">
+        <input type="checkbox" data-field="preserveProgress" {{checked state.preserveProgress}}>
+        <span><b>Сохранить текущие ОУ, деньги и репутацию</b>{{#if existingProgressSummary}} <span class="dim">({{existingProgressSummary}})</span>{{/if}}</span>
+      </label>
+      <p class="hint">При повторном запуске мастера не обнуляет О.У, кошелёк (все валюты), репутацию, розыск, репутацию во фракциях, токсичность и адреналин.</p>
+    </div>
+    {{/if}}
     {{#if summary.pendingSteps.length}}
     <div class="vd-panel summary-pending">
       <div class="group-head"><span class="bronze-tag">Осталось завершить</span><span class="rule"></span></div>

@@ -1,4 +1,11 @@
 <section class="tab magic-tab {{tab.cssClass}}" data-group="{{tab.group}}" data-tab="{{tab.id}}">
+  <div class="skills-head vd-search-head">
+    <span class="vd-search-wrap">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <input type="search" class="skill-find vd-tab-search" data-sheet-search="magic" placeholder="Найти знак, заклинание, ритуал или порчу…" aria-label="Поиск по магии" autocomplete="off">
+    </span>
+    <span class="vd-search-count" data-search-count="magic" hidden></span>
+  </div>
 
   {{!-- Источник: Энергия раунда делениями, Вын, навыки магии клеймом, фокус и щит --}}
   <div class="vd-panel source">
@@ -242,6 +249,8 @@
   {{#unless hasMagic}}
   <div class="vd-panel"><p class="hint">Магии нет. Заклинания, знаки, инвокации и ритуалы лежат в компендиуме «Магия» — перетащите нужное на лист. Персонаж без магической профессии учит их за О.У.</p></div>
   {{/unless}}
+
+  <p class="hint vd-search-empty" data-search-empty="magic" hidden>По запросу ничего не найдено.</p>
 
   <div class="add-strip">
     <span class="cap">Добавить</span>

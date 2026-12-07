@@ -2,6 +2,7 @@
 // репутации королевств и фракций. Доступно и ведущему, и игрокам (скрытые записи и заметки ведущего изолированы).
 
 import { compareRu, esc, normName, refuse, partyActors, renderTemplate } from "../util.mjs";
+import { currencies } from "../config/money.mjs";
 import { asGM } from "../core/sockets.mjs";
 import { playSound } from "../fx/sounds.mjs";
 import {
@@ -213,12 +214,34 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
     const allFactions = factions().filter(f => gm || f.visible);
     const facMap = new Map(allFactions.map(f => [f.id, f]));
+    const curList = currencies();
+    const curMap = new Map(curList.map(x => [x.key, x]));
+    const allMysteries = (() => {
+      try { return game.settings.get("vedmak", "mysteries")?.list ?? []; } catch { return []; }
+    })();
+    const nowTime = game.time?.worldTime ?? 0;
+
+    const buildDeadline = c => {
+      const days = Math.max(0, Math.floor(Number(c.deadlineDays) || 0));
+      if (!days) return { deadlineDays: 0, deadlineLabel: "", isOverdue: false };
+      const deadlineAt = (Number(c.createdAt) || 0) + days * 86400;
+      const open = c.status !== "done" && c.status !== "failed";
+      const overdue = open && nowTime >= deadlineAt;
+      if (!open) return { deadlineDays: days, deadlineLabel: `Срок: ${days} дн.`, isOverdue: false };
+      if (overdue) {
+        const overDays = Math.max(1, Math.floor((nowTime - deadlineAt) / 86400));
+        return { deadlineDays: days, deadlineLabel: `Просрочен (${overDays} дн.)`, isOverdue: true };
+      }
+      const leftDays = Math.max(1, Math.ceil((deadlineAt - nowTime) / 86400));
+      return { deadlineDays: days, deadlineLabel: `Осталось ${leftDays} дн.`, isOverdue: false };
+    };
 
     const contractList = filtered.map(c => {
       const st = CONTRACT_STATUSES[c.status] ?? CONTRACT_STATUSES.available;
       const doneSteps = (c.steps ?? []).filter(s => s.done).length;
       const totalSteps = (c.steps ?? []).length;
       const skulls = Math.max(1, Math.min(5, Number(c.skulls) || 3));
+      const dl = buildDeadline(c);
       return {
         ...c,
         selected: c.id === this.selectedContract,
@@ -229,7 +252,9 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
         skullsText: "☠".repeat(skulls),
         skullList: Array.from({ length: skulls }),
         stepsBadge: totalSteps ? `${doneSteps}/${totalSteps}` : "",
-        factionName: facMap.get(c.factionId)?.name ?? ""
+        factionName: facMap.get(c.factionId)?.name ?? "",
+        rewardIp: Math.max(0, Math.floor(Number(c.rewardIp) || 0)),
+        ...dl
       };
     });
 
@@ -240,8 +265,25 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
       const monsterEntry = curRaw.monsterUuid ? fromUuidSync(curRaw.monsterUuid) : null;
       const fac = facMap.get(curRaw.factionId) ?? null;
       const skulls = Math.max(1, Math.min(5, Number(curRaw.skulls) || 3));
+      const dl = buildDeadline(curRaw);
+      const curCfg = curMap.get(curRaw.rewardCurrency || "crowns") ?? curList[0] ?? { key: "crowns", label: "Кроны", abbr: "кр." };
+      const rawMystery = allMysteries.find(m => (curRaw.mysteryId && m.id === curRaw.mysteryId) || m.contractId === curRaw.id) ?? null;
+      const mysteryLinked = rawMystery && (gm || rawMystery.visible) ? {
+        id: rawMystery.id,
+        goal: rawMystery.goal,
+        solved: !!rawMystery.solved,
+        statusLabel: rawMystery.solved ? "Решена" : "В работе"
+      } : null;
       curContract = {
         ...curRaw,
+        mysteryId: rawMystery?.id || curRaw.mysteryId || "",
+        mysteryLinked,
+        canOpenMystery: Boolean(mysteryLinked) || gm,
+        rewardCurrency: curCfg.key,
+        rewardCurrencyLabel: curCfg.label,
+        rewardCurrencyAbbr: curCfg.abbr,
+        rewardIp: Math.max(0, Math.floor(Number(curRaw.rewardIp) || 0)),
+        ...dl,
         statusLabel: st.label,
         statusIcon: st.icon,
         statusTone: st.tone,
@@ -472,7 +514,9 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const monsters = [...worldMonsters, ...packEntries.sort((a, b) => compareRu(a.name, b.name))];
 
     const c = existing ?? newContract();
-    const content = await renderTemplate("systems/vedmak/templates/dialog/contracts/contract-edit.hbs", {
+    const curList = currencies();
+    const curSelected = c.rewardCurrency || "crowns";
+    let content = await renderTemplate("systems/vedmak/templates/dialog/contracts/contract-edit.hbs", {
       title: c.title,
       client: c.client,
       location: c.location,
@@ -486,23 +530,41 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
       gmNotes: c.gmNotes,
       visible: !!c.visible
     });
+    const extraFields = `<div class="form-group">
+      <label>Валюта награды, ОУ и срок (дней)</label>
+      <div style="display:flex;gap:6px;flex:1;min-width:0">
+        <select name="rewardCurrency" style="flex:1;min-width:0" title="Валюта выплаты при сдаче заказа">
+          ${curList.map(x => `<option value="${esc(x.key)}"${x.key === curSelected ? " selected" : ""}>${esc(x.label)} (${esc(x.abbr)})</option>`).join("")}
+        </select>
+        <input type="number" name="rewardIp" min="0" step="1" value="${Math.max(0, Math.floor(Number(c.rewardIp) || 0))}" style="flex:none;width:72px" title="Награда ОУ каждому получателю" placeholder="ОУ">
+        <input type="number" name="deadlineDays" min="0" step="1" value="${Math.max(0, Math.floor(Number(c.deadlineDays) || 0))}" style="flex:none;width:78px" title="Срок выполнения в днях с создания (0 — без срока)" placeholder="дн.">
+      </div>
+    </div>`;
+    if (content.includes('<div class="form-group"><label>Опасность')) {
+      content = content.replace('<div class="form-group"><label>Опасность', `${extraFields}\n  <div class="form-group"><label>Опасность`);
+    }
 
     return DialogV2.wait({
       window: { title: existing ? `Править заказ: ${c.title}` : "Новый заказ на Доску", icon: "fa-solid fa-scroll" },
       classes: ["vedmak", "vedmak-dialog"],
-      position: { width: 520 },
+      position: { width: 540 },
       content,
       buttons: [
         {
           action: "save", label: "Сохранить", default: true,
           callback: (e, btn) => {
             const f = btn.form.elements;
+            const deadlineDays = Math.max(0, Math.floor(Number(f.deadlineDays?.value) || 0));
             return {
               ...c,
               title: f.title.value.trim() || "Без названия",
               client: f.client.value.trim(),
               location: f.location.value.trim(),
               reward: f.reward.value.trim() || "По уговору",
+              rewardCurrency: f.rewardCurrency?.value || "crowns",
+              rewardIp: Math.max(0, Math.floor(Number(f.rewardIp?.value) || 0)),
+              deadlineDays,
+              createdAt: c.createdAt || (game.time?.worldTime ?? 0),
               skulls: Math.max(1, Math.min(5, Number(f.skulls.value) || 3)),
               factionId: f.factionId.value,
               factionDelta: Math.max(-3, Math.min(3, Number(f.factionDelta.value) || 0)),
@@ -634,44 +696,77 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     }
   }
 
-  static async #onCompleteOrder() {
-    if (!game.user.isGM || !this.selectedContract) return;
-    const c = contracts().find(x => x.id === this.selectedContract);
-    if (!c) return;
+  /** Диалог сдачи заказа с выбором суммы, валюты, ОУ и получателя (переиспользуется из Расследований и чата). */
+  static async promptComplete(contractId) {
+    if (!game.user.isGM || !contractId) return null;
+    const c = contracts().find(x => x.id === contractId);
+    if (!c) return null;
+    if (c.status === "done") {
+      ui.notifications?.info?.(`Заказ «${c.title}» уже закрыт.`);
+      return null;
+    }
     const party = partyActors();
     const baseAmount = parseCrownsAmount(c.reward);
-    const content = await renderTemplate("systems/vedmak/templates/dialog/contracts/contract-complete.hbs", {
+    const curList = currencies();
+    const curSelected = c.rewardCurrency || "crowns";
+    const baseIp = Math.max(0, Math.floor(Number(c.rewardIp) || 0));
+    let content = await renderTemplate("systems/vedmak/templates/dialog/contracts/contract-complete.hbs", {
       title: c.title,
       baseAmount,
       hasParty: party.length > 0,
       partyCount: party.length,
       party: party.map(a => ({ id: a.id, name: a.name }))
     });
+    content = content.replace("Сумма награды (кроны)", "Сумма награды");
+    const extraComplete = `<div class="form-group">
+      <label>Валюта и награда ОУ</label>
+      <div style="display:flex;gap:6px;flex:1;min-width:0">
+        <select name="rewardCurrency" style="flex:1;min-width:0">
+          ${curList.map(x => `<option value="${esc(x.key)}"${x.key === curSelected ? " selected" : ""}>${esc(x.label)} (${esc(x.abbr)})</option>`).join("")}
+        </select>
+        <input type="number" name="rewardIp" min="0" step="1" value="${baseIp}" style="flex:none;width:76px" title="ОУ каждому получателю" placeholder="ОУ">
+      </div>
+    </div>`;
+    content = content.replace(
+      /<\/div>\s*<div class="form-group">\s*<label>Кому выплатить<\/label>/,
+      `</div>\n  ${extraComplete}\n  <div class="form-group">\n    <label>Кому выплатить</label>`
+    );
     const picked = await DialogV2.wait({
       window: { title: "Сдать заказ", icon: "fa-solid fa-coins" },
       classes: ["vedmak", "vedmak-dialog"],
-      position: { width: 420 },
+      position: { width: 440 },
       content,
       buttons: [
         {
           action: "ok", label: "Выплатить и закрыть", default: true,
           callback: (e, btn) => ({
-            payCrowns: Number(btn.form.elements.crowns.value) || 0,
-            recipientId: btn.form.elements.recipient.value
+            payAmount: Math.max(0, Math.floor(Number(btn.form.elements.crowns?.value) || 0)),
+            currency: btn.form.elements.rewardCurrency?.value || curSelected,
+            rewardIp: Math.max(0, Math.floor(Number(btn.form.elements.rewardIp?.value) || 0)),
+            recipientId: btn.form.elements.recipient?.value || "__split__"
           })
         },
         { action: "cancel", label: "Отмена" }
       ],
       rejectClose: false
     });
-    if (!picked || picked === "cancel") return;
-    await completeContract(c.id, picked);
-    playSound("ui-coin");
+    if (!picked || picked === "cancel") return null;
+    const done = await completeContract(c.id, picked);
+    if (done) {
+      playSound("ui-coin");
+      ContractBoardApp.refresh();
+    }
+    return done;
+  }
+
+  static async #onCompleteOrder() {
+    if (!game.user.isGM || !this.selectedContract) return;
+    await ContractBoardApp.promptComplete(this.selectedContract);
     this.render();
   }
 
   static async #onToMystery() {
-    if (!game.user.isGM || !this.selectedContract) return;
+    if (!this.selectedContract) return;
     await openContractMystery(this.selectedContract);
     this.render();
   }

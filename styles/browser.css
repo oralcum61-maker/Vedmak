@@ -885,3 +885,149 @@
   font-size: 11.5px;
   color: #c9c2b4;
 }
+
+/* Переключатель источника («Бестиарий» / «Актёры мира»), бейдж «Мир» и панель пресетов */
+.eb-source-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: 3px;
+  background: #0d0e10;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .9), 0 0 0 1px #2a2c32;
+}
+
+.eb-src-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 27px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #a8a296;
+  font: 500 12px/1 var(--vd-font-body, sans-serif);
+  cursor: var(--cursor-pointer, pointer);
+  transition: background-color .12s, color .12s;
+}
+
+.eb-src-btn:hover {
+  color: #f1ece0;
+  background: rgba(255, 245, 225, .05);
+}
+
+.eb-src-btn.active {
+  color: #f6e7c4;
+  background: linear-gradient(180deg, #33353c, #222429);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 215, .18), inset 0 -2px 0 #c7a86e, 0 0 0 1px #060708;
+}
+
+.eb-src-btn i {
+  font-size: 11px;
+  color: #8f7f62;
+}
+
+.eb-src-btn.active i {
+  color: #e6c48a;
+}
+
+.eb-src-cnt {
+  padding: 1px 5px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, .45);
+  font-size: 10.5px;
+  color: #cfc8b8;
+  font-variant-numeric: tabular-nums;
+}
+
+.eb-pill.eb-world {
+  color: #b7d7f5;
+  background: rgba(96, 148, 196, .18);
+  box-shadow: inset 0 0 0 1px rgba(126, 178, 226, .4);
+  font-weight: 600;
+}
+
+.eb-presets {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: #141519;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .8), 0 0 0 1px #2a2c32;
+}
+
+.eb-presets .eb-cap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #c7a86e;
+  margin-right: 2px;
+}
+
+.eb-presets select {
+  flex: 1 1 130px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 3px;
+  background: #0b0c0e;
+  color: #e2ddd0;
+  font-size: 12px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .9), 0 0 0 1px #2f3137;
+}
+
+.eb-presets select option {
+  background: #1c1d21;
+  color: #e2ddd0;
+}
+
+.eb-preset-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #32343b, #23252a);
+  color: #e2ddd0;
+  font: 500 11px/1 var(--vd-font-body, sans-serif);
+  cursor: var(--cursor-pointer, pointer);
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .1), 0 0 0 1px #060708;
+}
+
+.eb-preset-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #3f424b, #2c2e35);
+  color: #fff;
+}
+
+.eb-preset-btn:disabled {
+  opacity: .4;
+  cursor: var(--cursor-not-allowed, not-allowed);
+}
+
+.eb-preset-btn.eb-preset-save:not(:disabled) {
+  color: #f3dfb0;
+  background: linear-gradient(180deg, #4b3d26, #312718);
+}
+
+.eb-preset-btn.eb-preset-del {
+  width: 26px;
+  padding: 0;
+  color: #e0937f;
+}
+
+.eb-preset-btn.eb-preset-del:hover:not(:disabled) {
+  background: #6d2619;
+  color: #fff;
+}

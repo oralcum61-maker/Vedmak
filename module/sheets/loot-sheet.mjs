@@ -8,7 +8,7 @@ const { ActorSheetV2 } = foundry.applications.sheets;
 
 const VIEW_ACTIONS = new Set([
   "take", "takeMoney", "itemEdit", "itemPost",
-  "sellItem", "orderRepair", "orderCraft", "claimOrder", "haggleVisit", "expandedHaggle"
+  "sellItem", "sellBatch", "orderRepair", "orderCraft", "claimOrder", "haggleVisit", "expandedHaggle"
 ]);
 
 let implCls = null;
@@ -46,6 +46,7 @@ export class LootSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       itemPost: act("itemPost"),
       stockShop: act("stockShop"),
       sellItem: act("sellItem"),
+      sellBatch: act("sellBatch"),
       orderRepair: act("orderRepair"),
       orderCraft: act("orderCraft"),
       claimOrder: act("claimOrder"),
@@ -83,6 +84,18 @@ export class LootSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   _attachFrameListeners() {
     super._attachFrameListeners();
     guardLockedActions(this, VIEW_ACTIONS);
+    if (this.element.dataset.vdLootSearchGuard) return;
+    this.element.dataset.vdLootSearchGuard = "1";
+    this.element.addEventListener("change", event => {
+      if (event.target instanceof Element && event.target.matches("input[data-loot-search]")) {
+        event.stopPropagation();
+      }
+    }, true);
+    this.element.addEventListener("keydown", event => {
+      if (event.key === "Enter" && event.target instanceof Element && event.target.matches("input[data-loot-search]")) {
+        event.preventDefault();
+      }
+    });
   }
 
   _canDragDrop() {

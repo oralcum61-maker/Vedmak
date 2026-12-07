@@ -8,6 +8,7 @@ import {
 } from "../config/character.mjs";
 import { levelLabel } from "../config/magic.mjs";
 import { kitAllowsSchoolGear } from "../config/school-gear.mjs";
+import { itemsForLabel } from "./item-lookup.mjs";
 import { compareRu, plainText } from "../util.mjs";
 
 export const STEPS = [
@@ -158,14 +159,47 @@ export function finalSkills(wiz, isWitcher, nativeKey, lp) {
   return values;
 }
 
-/** Капитал, покупки и вес: бросок профессии + кроны жизненного пути, потрачено в лавке, осталось, вес покупок. */
-export function shopTotals(wiz, race, lp) {
+const startGearWeightCache = new Map();
+
+/** Суммарный вес бесплатного стартового снаряжения (раса, профессия/школа, жизненный путь), кг. */
+export async function computeStartGearWeight(gearNames = []) {
+  let total = 0;
+  for (const raw of gearNames ?? []) {
+    const label = String(raw ?? "").trim();
+    if (!label) continue;
+    let w = startGearWeightCache.get(label);
+    if (w === undefined) {
+      w = 0;
+      try {
+        const docs = await itemsForLabel(label);
+        for (const d of docs ?? []) {
+          const uw = Number(d?.system?.weight);
+          const qty = Number(d?.system?.quantity ?? 1);
+          if (Number.isFinite(uw) && uw > 0) w += uw * (Number.isFinite(qty) && qty > 0 ? qty : 1);
+        }
+      } catch {
+        w = 0;
+      }
+      startGearWeightCache.set(label, w);
+    }
+    total += w;
+  }
+  return Math.round(total * 100) / 100;
+}
+
+/** Капитал, покупки и вес: бросок профессии + кроны жизненного пути, потрачено в лавке, осталось, суммарный вес (стартовое + покупки). */
+export function shopTotals(wiz, race, lp, startWeight = null) {
   const budget = (wiz.money?.total ?? 0) + (lp.effects?.crowns ?? 0);
   const spent = wiz.shop.reduce((sum, x) => sum + x.cost * x.qty, 0);
-  const weight = Math.round(wiz.shop.reduce((sum, x) => sum + (Number(x.weight) || 0) * x.qty, 0) * 100) / 100;
-  const maxWeight = (finalStats(wiz, race, lp).body || 0) * 10;
+  const shopWeight = Math.round(wiz.shop.reduce((sum, x) => sum + (Number(x.weight) || 0) * x.qty, 0) * 100) / 100;
+  const freeWeight = Math.round((Number(startWeight ?? wiz._startGearWeight) || 0) * 100) / 100;
+  const weight = Math.round((shopWeight + freeWeight) * 100) / 100;
+  const encBonus = (race?.system?.mods ?? [])
+    .filter(m => m.target === "bonus.enc")
+    .reduce((sum, m) => sum + (Number(m.value) || 0), 0);
+  const maxWeight = Math.max(0, (finalStats(wiz, race, lp).body || 0) * 10 + encBonus);
   const count = wiz.shop.reduce((sum, x) => sum + x.qty, 0);
-  return { budget, spent, left: budget - spent, weight, maxWeight, count };
+  return { budget, spent, left: budget - spent, weight, shopWeight, startWeight: freeWeight, maxWeight, count };
 }
 
 /** Группы стартовой магии по квоте профессии и жизненному пути. */

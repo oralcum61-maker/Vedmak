@@ -1,10 +1,10 @@
 // Бой: начало хода участника — эффекты урона за ход, конец ошеломления, испытания (стр. 161–162).
 
 import { locationsForActor } from "../config/combat.mjs";
-import { postCard, defaultMessageMode, proxyMessageMode, resolveActor } from "./common.mjs";
+import { postCard, defaultMessageMode, proxyMessageMode, resolveActor, combatantFor } from "./common.mjs";
 import { registerLazyGMHandler } from "../core/sockets.mjs";
-import { registerLazyChatAction } from "../core/chat-actions.mjs";
-import { renderTemplate } from "../util.mjs";
+import { registerChatAction, registerLazyChatAction } from "../core/chat-actions.mjs";
+import { esc, partyActors, plural, renderTemplate, ringHtml } from "../util.mjs";
 import { wearArmor } from "./damage.mjs";
 import { fearEffect } from "./statuses.mjs";
 import { FEAR_DEFAULT_DC } from "./saves.mjs";
@@ -96,6 +96,12 @@ export class VedmakCombat extends Combat {
     return super.startCombat();
   }
 
+  /** Новый раунд: вернуть исходную инициативу бойцам, отложившим ход в прошлом раунде. */
+  async nextRound() {
+    await restoreHeldInitiatives(this);
+    return super.nextRound();
+  }
+
   /** Сброс боя: очищаем turnStarted участников и раундовые таймеры (nextStunRound, nextSpasm) их акторов. */
   async resetAll() {
     const res = await super.resetAll();
@@ -121,18 +127,44 @@ export class VedmakCombat extends Combat {
   }
 }
 
-/** Очистить флаги раундовых таймеров боя (turnStarted, nextStunRound у крит-ран, nextSpasm у двимерита). */
+/** Вернуть исходную инициативу участникам, которые отложили ход («Отложить ход») в завершающемся раунде. */
+async function restoreHeldInitiatives(combat) {
+  if (!combat?.combatants?.size) return;
+  const updates = [];
+  for (const c of combat.combatants) {
+    const held = c.getFlag("vedmak", "heldFrom");
+    if (!held || !Number.isFinite(Number(held.initiative))) continue;
+    updates.push({
+      _id: c.id,
+      initiative: Number(held.initiative),
+      "flags.vedmak.heldFrom": _del
+    });
+  }
+  if (updates.length) {
+    await combat.updateEmbeddedDocuments("Combatant", updates, { turnEvents: false }).catch(() => {});
+  }
+}
+
+/** Очистить флаги раундовых таймеров боя (turnStarted, heldFrom, turnEcon, nextStunRound у крит-ран, nextSpasm у двимерита). */
 async function clearCombatRoundTimers(combat, { clearTurnStarted = true, clearActorTimers = true } = {}) {
   if (!combat) return;
   if (clearTurnStarted && combat.combatants?.size) {
     const cbUpdates = combat.combatants
-      .filter(c => c.getFlag("vedmak", "turnStarted") !== undefined)
-      .map(c => ({ _id: c.id, "flags.vedmak.turnStarted": _del }));
+      .filter(c => c.getFlag("vedmak", "turnStarted") !== undefined || c.getFlag("vedmak", "heldFrom") !== undefined)
+      .map(c => {
+        const u = { _id: c.id };
+        if (c.getFlag("vedmak", "turnStarted") !== undefined) u["flags.vedmak.turnStarted"] = _del;
+        if (c.getFlag("vedmak", "heldFrom") !== undefined) u["flags.vedmak.heldFrom"] = _del;
+        return u;
+      });
     if (cbUpdates.length) await combat.updateEmbeddedDocuments("Combatant", cbUpdates).catch(() => {});
   }
   if (!clearActorTimers) return;
   const actors = new Set([...(combat.combatants ?? [])].map(c => c.actor).filter(Boolean));
   await Promise.all([...actors].map(async actor => {
+    if (actor.getFlag("vedmak", "turnEcon") !== undefined) {
+      await actor.unsetFlag("vedmak", "turnEcon").catch(() => {});
+    }
     const woundUpdates = (actor.itemTypes?.critWound ?? [])
       .filter(w => (w.system.nextStunRound ?? 0) > 0)
       .map(w => ({ _id: w.id, "system.nextStunRound": 0 }));
@@ -144,11 +176,310 @@ async function clearCombatRoundTimers(combat, { clearTurnStarted = true, clearAc
   }));
 }
 
-// Сброс раундовых флагов при удалении или сбросе боя на клиенте активного ведущего
+/** Свежая структура экономики хода для актёра. */
+function freshTurnEcon(combat, round = combat?.round ?? 1) {
+  return {
+    combatId: combat?.id ?? null,
+    round,
+    move: false,
+    action: false,
+    extra: false,
+    strikes: 0,
+    strikesMax: 0,
+    strikeLabel: ""
+  };
+}
+
+/** Сбросить экономику действий актёра на начало хода. */
+async function resetActorTurnEcon(actor, combat, round) {
+  if (!actor || !combat) return;
+  const cur = actor.getFlag("vedmak", "turnEcon");
+  if (!cur) return;
+  await actor.setFlag("vedmak", "turnEcon", freshTurnEcon(combat, round)).catch(() => {});
+}
+
+/** Авто-отметка экономики хода (Действие, Доп. действие, серия ударов) по карточкам чата. */
+async function recordTurnEconFromMessage(message) {
+  const combat = game.combat?.started ? game.combat : null;
+  if (!combat) return;
+  const vf = message?.flags?.vedmak;
+
+  let actor = null;
+  let markAction = false;
+  let markExtra = false;
+  let seriesMax = 0;
+  let seriesLabel = "";
+
+  if (vf?.attack?.kind === "attack" && !vf.defensePrompt && !vf.cast?.repeat) {
+    const atk = vf.attack;
+    actor = resolveActor(atk.attacker?.tokenUuid) ?? resolveActor(atk.attacker?.actorUuid);
+    if (!actor) return;
+    const isFreePerk = !!atk.config?.perk;
+    if (!isFreePerk) {
+      if (atk.config?.extraAction) markExtra = true;
+      else markAction = true;
+    }
+    if (!atk.spell) {
+      const aspd = Number(atk.attackSpeed) || 0;
+      if (aspd > 1) {
+        seriesMax = aspd;
+        seriesLabel = `СА ${aspd}`;
+      } else if (["fast", "dual", "beatStrike"].includes(atk.attackType)) {
+        seriesMax = 2;
+        seriesLabel = atk.attackType === "dual" ? "Парное оружие" : "Быстрая атака";
+      } else if (atk.source?.kind === "unarmed" && (atk.attackType === "punch" || atk.attackType === "kick")) {
+        seriesMax = 2;
+        seriesLabel = "Быстрая атака";
+      }
+    }
+  } else if (vf?.reload) {
+    actor = message.speaker?.token
+      ? (canvas?.scene?.tokens?.get(message.speaker.token)?.actor ?? null)
+      : (message.speaker?.actor ? game.actors.get(message.speaker.actor) : null);
+    markAction = true;
+  } else if (!vf && typeof message.content === "string" && message.content.includes("vedmak-card turn")) {
+    if (message.content.includes('<span class="card-name">Отдых</span>')
+      || message.content.includes('<span class="card-name">Прицеливание</span>')) {
+      actor = message.speaker?.token
+        ? (canvas?.scene?.tokens?.get(message.speaker.token)?.actor ?? null)
+        : (message.speaker?.actor ? game.actors.get(message.speaker.actor) : null);
+      markAction = true;
+    }
+  }
+
+  if (!actor || !combatantFor(actor)) return;
+  // Записывает ровно один клиент: автор сообщения (если владеет актёром), иначе активный ведущий
+  const authorIsSelf = message.author?.id === game.user?.id;
+  const authorCanWrite = !!message.author && actor.testUserPermission(message.author, "OWNER");
+  if (authorCanWrite ? !authorIsSelf : !game.users.activeGM?.isSelf) return;
+  if (!actor.isOwner) return;
+
+  const cur = actor.getFlag("vedmak", "turnEcon");
+  const sameRound = cur && cur.combatId === combat.id && cur.round === combat.round;
+  const next = sameRound ? { ...freshTurnEcon(combat), ...cur } : freshTurnEcon(combat);
+  if (markAction) next.action = true;
+  if (markExtra) next.extra = true;
+  if (seriesMax > 1) {
+    if (markExtra) {
+      next.strikes = 1;
+      next.strikesMax = seriesMax;
+      next.strikeLabel = seriesLabel;
+    } else if (next.strikesMax === seriesMax && next.strikes > 0 && next.strikes < next.strikesMax) {
+      next.strikes += 1;
+    } else {
+      next.strikes = 1;
+      next.strikesMax = seriesMax;
+      next.strikeLabel = seriesLabel;
+    }
+  }
+  await actor.setFlag("vedmak", "turnEcon", next).catch(() => {});
+}
+
+Hooks.on("createChatMessage", message => {
+  recordTurnEconFromMessage(message).catch(err => console.warn("vedmak | экономика хода", err));
+});
+
+const SHORT_LOC_RU = {
+  head: "гол.",
+  torso: "тул.",
+  rightArm: "п.р.",
+  leftArm: "л.р.",
+  rightLeg: "п.н.",
+  leftLeg: "л.н."
+};
+
+/** Собрать и отправить ведущему шёпот-сводку «Итог боя» при завершении начатого боя. */
+async function postCombatSummary(combat) {
+  if (!combat?.started || !(combat.round >= 1) || !combat.combatants?.size) return;
+  const gmIds = ChatMessage.getWhisperRecipients("GM").map(u => u.id);
+  if (!gmIds.length) return;
+
+  const seenMonsters = new Set();
+  const monsters = [];
+  const seenHeroes = new Set();
+  const heroActors = [];
+  const damagedGear = [];
+
+  for (const c of combat.combatants) {
+    const actor = c.actor;
+    if (!actor) continue;
+
+    if (actor.type === "monster") {
+      const mKey = c.token?.uuid ?? actor.uuid;
+      if (seenMonsters.has(mKey)) continue;
+      seenMonsters.add(mKey);
+      const isDown = c.defeated || actor.statuses?.has("dead") || (actor.system.hp?.value ?? 1) <= 0;
+      if (!isDown) continue;
+      const unharvested = (actor.system.loot ?? []).filter(l => !l.taken && l.name);
+      if (!unharvested.length) continue;
+      monsters.push({
+        name: c.name || actor.name,
+        count: unharvested.length,
+        tokenUuid: c.token?.uuid ?? actor.token?.uuid ?? "",
+        actorUuid: actor.uuid
+      });
+      continue;
+    }
+
+    if (actor.type === "character") {
+      if (seenHeroes.has(actor.uuid)) continue;
+      const disp = c.token?.disposition;
+      const isParty = actor.hasPlayerOwner || (disp !== undefined && disp !== CONST.TOKEN_DISPOSITIONS.HOSTILE);
+      if (!isParty) continue;
+      seenHeroes.add(actor.uuid);
+      heroActors.push(actor);
+
+      const items = [];
+      for (const a of actor.itemTypes?.armor ?? []) {
+        if (!a.system?.equipped) continue;
+        if (a.system.isShield) {
+          const rel = a.system.reliability;
+          if (rel?.max > 0 && rel.value < rel.max) {
+            items.push(`${a.name} (надёжн. ${rel.value}/${rel.max}${rel.value <= 0 ? ", сломан" : ""})`);
+          }
+          continue;
+        }
+        const worn = [];
+        for (const [locKey, sp] of Object.entries(a.system.sp ?? {})) {
+          if (sp?.max > 0 && sp.value < sp.max) {
+            worn.push(`${SHORT_LOC_RU[locKey] ?? locKey} ${sp.value}/${sp.max}`);
+          }
+        }
+        if (worn.length) items.push(`${a.name} (${worn.join(", ")})`);
+      }
+      for (const w of actor.itemTypes?.weapon ?? []) {
+        if (!w.system?.equipped) continue;
+        const rel = w.system.reliability;
+        if (rel?.max > 0 && rel.value < rel.max) {
+          items.push(`${w.name} (надёжн. ${rel.value}/${rel.max}${rel.value <= 0 ? ", сломано" : ""})`);
+        }
+      }
+      if (items.length) damagedGear.push({ name: actor.name, items });
+    }
+  }
+
+  const sections = [];
+  if (monsters.length) {
+    const rows = monsters.map(m => {
+      const targetRef = m.tokenUuid || m.actorUuid;
+      return `<li class="vd-pc-row">`
+        + `<span class="vd-pc-lbl"><b>${esc(m.name)}</b> <small>(${m.count} поз.)</small></span>`
+        + `<button type="button" class="vd-pc-btn" data-vedmak="harvestMonster" data-actor="${esc(targetRef)}" data-fallback="${esc(m.actorUuid)}" data-pulse-key="${esc(targetRef)}"><i class="fa-solid fa-box-open" aria-hidden="true"></i> Разделать</button>`
+        + `</li>`;
+    }).join("");
+    sections.push(`<div class="vd-pc-sec"><div class="vd-pc-cap">Неразделанные чудовища</div><ul class="vd-pc-list">${rows}</ul></div>`);
+  }
+  if (damagedGear.length) {
+    const rows = damagedGear.map(g =>
+      `<li class="vd-pc-gear"><b>${esc(g.name)}:</b> ${esc(g.items.join("; "))}</li>`
+    ).join("");
+    sections.push(`<div class="vd-pc-sec"><div class="vd-pc-cap">Повреждённое снаряжение</div><ul class="vd-pc-list">${rows}</ul></div>`);
+  }
+  if (!sections.length) {
+    sections.push(`<p class="note dim">Неразделанных чудовищ нет; экипированное снаряжение отряда не повреждено.</p>`);
+  }
+
+  const content = `<div class="vedmak-card turn vd-post-combat">`
+    + `<header class="card-head">`
+    + `<span class="card-glyph"><i class="fa-solid fa-scroll" aria-hidden="true"></i></span>`
+    + `<div class="card-ident"><span class="card-name">Итог боя</span>`
+    + `<span class="card-sub">Раундов: ${combat.round} · участников: ${combat.combatants.size}</span></div>`
+    + `<div class="card-value">${ringHtml()}<b>${combat.round}</b><span class="cap">${plural(combat.round, "раунд", "раунда", "раундов")}</span></div>`
+    + `</header>`
+    + `<div class="card-body">${sections.join("")}</div>`
+    + `<div class="card-buttons">`
+    + `<button type="button" class="primary" data-vedmak="postCombatAward"><i class="fa-solid fa-coins" aria-hidden="true"></i> Выдать ОУ за бой</button>`
+    + `</div></div>`;
+
+  await ChatMessage.create({
+    speaker: { alias: "Итог боя" },
+    whisper: gmIds,
+    content,
+    flags: {
+      vedmak: {
+        postCombat: {
+          round: combat.round,
+          heroUuids: heroActors.map(a => a.uuid),
+          monsterCount: monsters.length,
+          damagedCount: damagedGear.length
+        }
+      }
+    }
+  });
+}
+
+/** Диалог награды ОУ/монет из карточки «Итог боя» (использует grantPartyReward из Экрана ведущего). */
+registerChatAction("postCombatAward", async message => {
+  if (!game.user.isGM) return ui.notifications.warn("Выдавать ОУ и награды может только ведущий.");
+  const pc = message?.flags?.vedmak?.postCombat ?? {};
+  let targets = partyActors();
+  if (!targets.length && Array.isArray(pc.heroUuids)) {
+    targets = pc.heroUuids.map(u => resolveActor(u)).filter(a => a?.type === "character");
+  }
+  if (!targets.length) return ui.notifications.warn("Нет героев для награждения.");
+
+  await game.vedmak?.ensureRareCss?.();
+  const { currencies, worldCurrency } = await import("../config/money.mjs");
+  const curList = currencies();
+  const worldCur = worldCurrency();
+  const curOpts = curList.map(c => `<option value="${esc(c.key)}"${c.key === worldCur.key ? " selected" : ""}>${esc(c.label)} (${esc(c.abbr)})</option>`).join("");
+  const names = targets.map(a => esc(a.name)).join(", ");
+  const defaultReason = pc.round ? `За бой (${pc.round} р.)` : "За бой";
+  const content = `<div class="vedmak-roll-dialog gs-reward-dlg">
+    <header class="dlg-head">
+      <div class="dlg-ident">
+        <span class="dlg-title">Награда за бой</span>
+        <span class="dlg-sub">Получат (${targets.length}): ${names}</span>
+      </div>
+    </header>
+    <div class="dlg-body">
+      <div class="gs-rw-grid">
+        <label class="gs-rw-field"><span class="cap">Очки улучшений (ОУ) каждому</span><input type="number" name="ip" value="1" min="0" step="1"></label>
+        <label class="gs-rw-field"><span class="cap">Монеты</span><input type="number" name="coins" value="0" min="0" step="1"></label>
+        <label class="gs-rw-field"><span class="cap">Валюта</span><select name="currency">${curOpts}</select></label>
+      </div>
+      <label class="plate"><input type="checkbox" name="split" checked><span class="plate-text">Разделить монеты поровну между героями</span><b class="plate-value">÷ ${targets.length}</b></label>
+      <label class="gs-rw-field"><span class="cap">За что (необязательно)</span><input type="text" name="reason" value="${esc(defaultReason)}"></label>
+    </div>
+  </div>`;
+
+  const cfg = await foundry.applications.api.DialogV2.wait({
+    window: { title: "Награда за бой", icon: "fa-solid fa-coins" },
+    classes: ["vedmak", "vedmak-dialog", "check-dialog"],
+    position: { width: 470 },
+    content,
+    buttons: [
+      {
+        action: "grant",
+        label: "Выдать",
+        default: true,
+        callback: (_event, btn) => {
+          const f = btn.form.elements;
+          return {
+            ip: Math.max(0, Math.floor(Number(f.ip?.value) || 0)),
+            coins: Math.max(0, Math.floor(Number(f.coins?.value) || 0)),
+            currency: f.currency?.value || worldCur.key,
+            split: !!f.split?.checked,
+            reason: String(f.reason?.value ?? "").trim()
+          };
+        }
+      },
+      { action: "cancel", label: "Отмена" }
+    ],
+    rejectClose: false
+  });
+  if (!cfg || cfg === "cancel" || (!cfg.ip && !cfg.coins)) return null;
+  return game.vedmak?.gmScreen?.grantPartyReward?.(targets, cfg);
+});
+
+// Сброс раундовых флагов и отправка «Итога боя» при удалении боя на клиенте активного ведущего
 Hooks.on("deleteCombat", combat => {
   if (!game.users.activeGM?.isSelf) return;
   clearCombatRoundTimers(combat, { clearTurnStarted: false, clearActorTimers: true })
     .catch(err => console.error("vedmak | сброс таймеров боя", err));
+  if (combat?.started && combat.round >= 1) {
+    postCombatSummary(combat).catch(err => console.error("vedmak | послебоевой итог", err));
+  }
 });
 Hooks.on("updateCombat", (combat, changes) => {
   if (!game.users.activeGM?.isSelf || changes.round !== 0) return;
@@ -200,6 +531,7 @@ function armorResists(actor, key) {
 }
 
 export async function startOfTurn(actor, combat, context) {
+  await resetActorTurnEcon(actor, combat, context.round);
   const sys = actor.system;
   const d = sys.derived;
   const lines = [];

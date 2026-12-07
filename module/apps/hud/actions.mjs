@@ -6,7 +6,8 @@ import { MOUNTS } from "../../config/combat.mjs";
 import { SKILLS } from "../../config/skills.mjs";
 import { ctEnabled, ctOpt } from "../../config/combat-techniques.mjs";
 import { reloadWeapon } from "../../combat/attack.mjs";
-import { actorToken, combatantFor, doneKey, armWoundParts } from "../../combat/common.mjs";
+import { actorToken, combatantFor, armWoundParts } from "../../combat/common.mjs";
+import { weaponMount } from "../../combat/prosthetics.mjs";
 import { statusRollMods } from "../../combat/statuses.mjs";
 import { controlCheck } from "../../combat/mounted.mjs";
 import { escapeGrapple } from "../../combat/saves.mjs";
@@ -17,44 +18,12 @@ import { endMaintained, extendOptionalSpell } from "../../magic/effects.mjs";
 import { useAlchemical } from "../../crafting/alchemy.mjs";
 import { applyIgniSlime } from "../../character/snail-school.mjs";
 import { flipToken } from "../token-flip.mjs";
-import { bestHudBlockItem } from "./state.mjs";
-
-/** Найти последнюю в чате непрореагированную атаку, направленную на этого актора. */
-function findPendingAttackFor(actor) {
-  const msgs = game.messages?.contents ?? [];
-  const actorTokUuid = actor.token?.uuid ?? actorToken(actor)?.document?.uuid ?? null;
-  const matchesTarget = t => (actorTokUuid && t?.tokenUuid ? t.tokenUuid === actorTokUuid : t?.actorUuid === actor.uuid);
-  const defendedIds = new Set();
-  for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - 40); i--) {
-    const m = msgs[i];
-    const f = m.flags?.vedmak;
-    if (!f) continue;
-    if (f.defense?.kind === "defense" && matchesTarget(f.defender) && f.defense.attackMessageId) {
-      defendedIds.add(f.defense.attackMessageId);
-      continue;
-    }
-    if (f.attack?.kind === "attack") {
-      const atkId = f.defensePrompt?.attackMessageId ?? m.id;
-      if (defendedIds.has(atkId)) continue;
-      if (f.attack.spell && !f.attack.spell.works) continue;
-      const hitTarget = (f.attack.targets ?? []).find(matchesTarget);
-      if (!hitTarget) continue;
-      const dk = doneKey(hitTarget.tokenUuid ?? hitTarget.actorUuid);
-      if (f.defended?.[dk] && game.messages.has(f.defended[dk])) continue;
-      if (atkId !== m.id) {
-        const realMsg = game.messages.get(atkId);
-        if (realMsg?.flags?.vedmak?.defended?.[dk] && game.messages.has(realMsg.flags.vedmak.defended[dk])) continue;
-      }
-      return { message: m, target: hitTarget };
-    }
-  }
-  return null;
-}
+import { bestHudBlockItem, findIncomingAttack } from "./state.mjs";
 
 /** Защита из попапа HUD: если есть активная атака по актору — вызывает defend(); иначе свободная защита с реальным навыком и счётчиком. */
 async function runHudDefense(actor, defKey, { skipDialog = false } = {}) {
   const defType = ["dodge", "reposition", "block", "brawlBlock"].includes(defKey) ? defKey : "dodge";
-  const pending = findPendingAttackFor(actor);
+  const pending = findIncomingAttack(actor, 40);
   if (pending) {
     const { defend } = await import("../../combat/defense.mjs");
     return defend(pending.message, pending.target, defType, { skipDialog });
@@ -368,4 +337,132 @@ export async function onRollMishap(event) {
   if (!this.actor) return;
   const { rollMishap } = await import("../../combat/techniques/mishap.mjs");
   await rollMishap(this.actor, { skipDialog: event.shiftKey });
+}
+
+/** Быстрая смена оружия/щита из HUD: 1 клик надевает с умным обменом рук (Shift — просто переключить). */
+export async function onSwapWeapon(event, target) {
+  const actor = this.actor;
+  if (!actor?.isOwner) return;
+  const item = actor.items.get(target.dataset.itemId);
+  if (!item) return;
+
+  if (item.system.equipped) {
+    await item.update({ "system.equipped": false });
+    return;
+  }
+
+  const updates = [{ _id: item.id, "system.equipped": true }];
+  if (!event.shiftKey) {
+    const isShield = item.type === "armor" && !!item.system.isShield;
+    const needHands = isShield ? 1 : Math.max(0, Number(item.system.hands ?? 1));
+    const otherWeapons = (actor.itemTypes?.weapon ?? [])
+      .filter(w => w.id !== item.id && w.system.equipped && !w.system.stored
+        && w.system.category !== "natural" && !weaponMount(actor, w) && (w.system.hands ?? 1) > 0);
+    const otherShields = (actor.itemTypes?.armor ?? [])
+      .filter(a => a.id !== item.id && a.system.isShield && a.system.equipped && !a.system.stored);
+
+    const dropIds = new Set();
+    if (needHands >= 2) {
+      for (const w of otherWeapons) dropIds.add(w.id);
+      for (const s of otherShields) dropIds.add(s.id);
+    } else if (isShield) {
+      for (const w of otherWeapons) if ((w.system.hands ?? 1) >= 2) dropIds.add(w.id);
+      for (const s of otherShields) dropIds.add(s.id);
+      const keptWep = otherWeapons.filter(w => !dropIds.has(w.id));
+      for (let i = 1; i < keptWep.length; i++) dropIds.add(keptWep[i].id);
+    } else if (needHands === 1) {
+      for (const w of otherWeapons) if ((w.system.hands ?? 1) >= 2) dropIds.add(w.id);
+      const keptWep = otherWeapons.filter(w => !dropIds.has(w.id));
+      const keptShd = otherShields.filter(s => !dropIds.has(s.id));
+      // Обмен одноручного меча на другой меч (например, стальной ↔ серебряный) — снимаем прежний меч
+      if (item.system.category === "sword" && keptWep.length === 1 && keptWep[0].system.category === "sword" && keptShd.length === 0) {
+        dropIds.add(keptWep[0].id);
+      } else {
+        let used = keptWep.reduce((n, w) => n + Math.max(1, Number(w.system.hands ?? 1)), 0) + keptShd.length;
+        for (const w of keptWep) {
+          if (used + 1 <= 2) break;
+          dropIds.add(w.id);
+          used -= Math.max(1, Number(w.system.hands ?? 1));
+        }
+        for (const s of keptShd) {
+          if (used + 1 <= 2) break;
+          dropIds.add(s.id);
+          used -= 1;
+        }
+      }
+    }
+    for (const id of dropIds) updates.push({ _id: id, "system.equipped": false });
+  }
+
+  if (this.pop === "weapons" && !event.shiftKey) this.pop = null;
+  await actor.updateEmbeddedDocuments("Item", updates);
+}
+
+/** Переключить чип экономики хода (Движ. / Действ. / Доп.) или сбросить счётчик серии ударов. */
+export async function onToggleTurnEcon(event, target) {
+  const actor = this.actor;
+  const combat = game.combat?.started ? game.combat : null;
+  if (!actor?.isOwner || !combat) return;
+  const key = target.dataset.econ;
+  if (!key) return;
+  const cur = actor.getFlag(SYSTEM_ID, "turnEcon");
+  const sameRound = cur && cur.combatId === combat.id && cur.round === combat.round;
+  const next = sameRound
+    ? { combatId: combat.id, round: combat.round, move: false, action: false, extra: false, strikes: 0, strikesMax: 0, strikeLabel: "", ...cur }
+    : { combatId: combat.id, round: combat.round, move: false, action: false, extra: false, strikes: 0, strikesMax: 0, strikeLabel: "" };
+  if (key === "series") {
+    next.strikes = 0;
+    next.strikesMax = 0;
+    next.strikeLabel = "";
+  } else if (key === "move" || key === "action" || key === "extra") {
+    next[key] = !next[key];
+  } else {
+    return;
+  }
+  await actor.setFlag(SYSTEM_ID, "turnEcon", next);
+}
+
+/** Баннер входящей атаки: сразу открыть выбор защиты по свежей карточке атаки (Shift — лучшая защита сразу). */
+export async function onDefendIncoming(event, target) {
+  const actor = this.actor;
+  if (!actor?.isOwner) return;
+  const msg = target.dataset.messageId ? game.messages?.get(target.dataset.messageId) : null;
+  const incoming = msg ? findIncomingAttack(actor, 40) : findIncomingAttack(actor, 12);
+  const useMsg = (msg?.flags?.vedmak?.attack?.kind === "attack") ? msg : incoming?.message;
+  if (!useMsg) {
+    this.render();
+    return;
+  }
+  const atk = useMsg.flags.vedmak.attack;
+  const actorTokUuid = actor.token?.uuid ?? actorToken(actor)?.document?.uuid ?? null;
+  const hitTarget = (atk.targets ?? []).find(t => (actorTokUuid && t?.tokenUuid ? t.tokenUuid === actorTokUuid : t?.actorUuid === actor.uuid))
+    ?? incoming?.target
+    ?? { tokenUuid: actorTokUuid, actorUuid: actor.uuid, name: actor.name, img: actor.img };
+  const { defend, bestDefense } = await import("../../combat/defense.mjs");
+  const defType = bestDefense(actor, atk) || "dodge";
+  await defend(useMsg, hitTarget, defType, { skipDialog: event.shiftKey });
+}
+
+/** Ведущий: закрепить/открепить HUD на текущем бойце (отключает автоследование за сменой хода). */
+export function onTogglePinHud() {
+  if (!game.user.isGM || !this.actor) return;
+  if (this.pinnedActorUuid) {
+    this.pinnedActorUuid = null;
+  } else {
+    this.pinnedActorUuid = this.actor.token?.uuid ?? this.actor.uuid;
+    this.gmFollowTurn = false;
+  }
+  this.render({ force: true });
+}
+
+/** Ведущий: вернуться к HUD активного бойца хода (Shift — также навести камеру на его токен). */
+export async function onFocusTurnActor(event) {
+  if (!game.user.isGM || !game.combat?.started) return;
+  this.pinnedActorUuid = null;
+  this.gmFollowTurn = true;
+  if (event?.shiftKey) {
+    const tok = game.combat.combatant?.token?.object;
+    if (tok) await canvas.animatePan({ x: tok.center.x, y: tok.center.y, duration: 240 });
+  }
+  this.render({ force: true });
 }

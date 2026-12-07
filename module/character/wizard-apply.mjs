@@ -13,19 +13,55 @@ import { loadSchoolTechniqueData } from "../combat/combat-techniques.mjs";
 
 const STAT_KEYS = Object.keys(STATS);
 
+/** Есть ли у персонажа уже накопленные О.У, деньги, репутация, розыск, фракции, токсичность или адреналин. */
+export function hasExistingProgress(actor) {
+  const sys = actor?.system;
+  if (!sys) return false;
+  const ip = sys.improvementPoints ?? {};
+  if ((Number(ip.value) || 0) > 0 || (Number(ip.total) || 0) > 0) return true;
+  if (Object.values(sys.money ?? {}).some(v => (Number(v) || 0) > 0)) return true;
+  if ((Number(sys.reputation?.value) || 0) !== 0 || String(sys.reputation?.fame ?? "").trim()) return true;
+  if (Object.values(sys.wanted ?? {}).some(r => (Number(r?.heat) || 0) > 0 || (r?.evidence?.length ?? 0) > 0)) return true;
+  if (Object.values(sys.factionStandings ?? {}).some(f => (Number(f?.standing) || 0) !== 0 || (Number(f?.standing100) || 0) !== 0)) return true;
+  if ((Number(sys.toxicity?.value) || 0) > 0 || (Number(sys.adrenaline?.value) || 0) > 0) return true;
+  return false;
+}
+
+/** Короткая сводка текущего прогресса персонажа для чекбокса «Сохранить текущие ОУ, деньги и репутацию». */
+export function existingProgressSummary(actor) {
+  const sys = actor?.system;
+  if (!sys) return "";
+  const bits = [];
+  const ipVal = Number(sys.improvementPoints?.value) || 0;
+  const ipTot = Number(sys.improvementPoints?.total) || 0;
+  if (ipVal > 0 || ipTot > 0) bits.push(`О.У ${ipVal}/${ipTot}`);
+  const crowns = Number(sys.money?.crowns) || 0;
+  const otherCoins = Object.entries(sys.money ?? {}).some(([k, v]) => k !== "crowns" && (Number(v) || 0) > 0);
+  if (crowns > 0 || otherCoins) bits.push(`${crowns} кр.${otherCoins ? " + др. валюты" : ""}`);
+  const rep = Number(sys.reputation?.value) || 0;
+  if (rep !== 0) bits.push(`репутация ${rep}`);
+  if (Object.values(sys.wanted ?? {}).some(r => (Number(r?.heat) || 0) > 0)) bits.push("розыск");
+  if (Object.values(sys.factionStandings ?? {}).some(f => (Number(f?.standing) || 0) !== 0 || (Number(f?.standing100) || 0) !== 0)) bits.push("фракции");
+  return bits.join(" · ");
+}
+
 /**
  * Что мастер заменит у уже заполненного персонажа — словами и с нынешними значениями, чтобы повторный
  * мастер не обнулял кроны и О.У молча.
  */
-export function replaceWarning(actor) {
+export function replaceWarning(actor, { preserveProgress = false } = {}) {
   const sys = actor.system;
   const esc = foundry.utils.escapeHTML;
   const lines = [`параметры, навыки, раса и профессия${sys.lifepath ? ", жизненный путь в «Дневнике»" : ""}`];
-  lines.push(`кроны (сейчас ${sys.money?.crowns ?? 0}) — на стартовый капитал и кроны жизненного пути`);
-  const ip = sys.improvementPoints ?? {};
-  lines.push(`О.У обнулятся: сейчас ${ip.value ?? 0}, всего получено ${ip.total ?? 0}`);
-  lines.push(`репутация (сейчас ${sys.reputation?.value ?? 0}) — на итог жизненного пути`);
-  lines.push(`токсичность (сейчас ${sys.toxicity?.value ?? 0}) и адреналин обнулятся, зависимости — по жизненному пути`);
+  if (preserveProgress) {
+    lines.push("О.У, кошелёк (все валюты), репутация, розыск, фракции, токсичность и адреналин — <b>сохранятся</b>");
+  } else {
+    lines.push(`кроны (сейчас ${sys.money?.crowns ?? 0}) — на стартовый капитал и кроны жизненного пути`);
+    const ip = sys.improvementPoints ?? {};
+    lines.push(`О.У обнулятся: сейчас ${ip.value ?? 0}, всего получено ${ip.total ?? 0}`);
+    lines.push(`репутация (сейчас ${sys.reputation?.value ?? 0}) — на итог жизненного пути`);
+    lines.push(`токсичность (сейчас ${sys.toxicity?.value ?? 0}) и адреналин обнулятся, зависимости — по жизненному пути`);
+  }
   lines.push("постоянные бонусы ПЗ, Вын и Энергии, поправки эффекта «Жизненный путь»");
   const oldMagic = actor.itemTypes.spell?.filter(i => i.getFlag("vedmak", "wizardMagic")) ?? [];
   if (oldMagic.length) lines.push(`стартовая магия прежней профессии: ${oldMagic.map(i => esc(i.name)).join(", ")}`);
@@ -46,8 +82,9 @@ export function replaceWarning(actor) {
 /** Биография, которую прежний мастер создания собирал из жизненного пути. */
 export const GENERATED_BIO = /^<h3>(Семья|Школа и испытания)(<\/h3>| — )/;
 
-export async function applyCharacter(wizard, lp, { clearBio = false } = {}) {
+export async function applyCharacter(wizard, lp, { clearBio = false, preserveProgress = null } = {}) {
   const { state: s, race, profession, kit, stats, skills, profKeys, magic, native } = wizard.applyData;
+  const keepProgress = preserveProgress ?? !!s.preserveProgress;
   const actor = wizard.actor;
   const fx = lp.effects ?? { crowns: 0, reputation: 0, luck: 0, hpBonus: 0, staBonus: 0, vigorBonus: 0, feared: false,
     skills: {}, skillChoices: [], statMods: {}, skillMods: {}, definingBonus: 0, items: [], addictions: [], notes: [], school: "" };
@@ -90,17 +127,19 @@ export async function applyCharacter(wizard, lp, { clearBio = false } = {}) {
     "system.details.school": fx.school || (s.schoolKit ? s.kitSchool : "") || (race?.system.key === "witcher" ? actor.system.details.school : ""),
     "system.social.feared": !!fx.feared,
     "system.social.region": "",
-    "system.money.crowns": (s.money?.total ?? 0) + fx.crowns - s.shop.reduce((sum, x) => sum + x.cost * x.qty, 0),
-    "system.reputation.value": fx.reputation,
     "system.bonus.hp": fx.hpBonus,
     "system.bonus.sta": fx.staBonus,
     "system.bonus.vigor": fx.vigorBonus,
-    "system.addictions": fx.addictions.map(name => ({ name, days: 0 })),
-    "system.improvementPoints.value": 0,
-    "system.improvementPoints.total": 0,
-    "system.toxicity.value": 0,
-    "system.adrenaline.value": 0
+    "system.addictions": fx.addictions.map(name => ({ name, days: 0 }))
   };
+  if (!keepProgress) {
+    update["system.money.crowns"] = (s.money?.total ?? 0) + fx.crowns - s.shop.reduce((sum, x) => sum + x.cost * x.qty, 0);
+    update["system.reputation.value"] = fx.reputation;
+    update["system.improvementPoints.value"] = 0;
+    update["system.improvementPoints.total"] = 0;
+    update["system.toxicity.value"] = 0;
+    update["system.adrenaline.value"] = 0;
+  }
   update["system.lifepath"] = lifepath;
   if (clearBio) update["system.biography"] = "";
   for (const k of STAT_KEYS) {

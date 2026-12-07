@@ -89,14 +89,20 @@
 .gs-state img { width: 20px; height: 20px; border: 0; border-radius: 3px; background: #0b0c0e; box-shadow: 0 0 0 1px #3a3c42; }
 .gs-crit { padding: 2px 7px; border-radius: 2px; font-size: 10.5px; color: #f0b3a2; background: rgba(184, 67, 44, .16); box-shadow: inset 0 0 0 1px rgba(184, 67, 44, .45); }
 
-/* Тайная проверка */
+/* Тайная проверка и запрос у партии */
 .gs-check { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; box-shadow: inset 0 2px 0 #060607, inset 0 3px 0 rgba(255, 240, 215, .05); }
-.gs-check-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px auto; gap: 6px; align-items: center; }
-.gs-check-row :is(select, input) { width: 100%; height: 34px; padding: 0 8px; border: 0; border-radius: 3px; color: #e2ddd0; background: #0d0e10;
+.gs-check-row { display: grid; grid-template-columns: minmax(0, 1fr) 54px 54px auto; gap: 5px; align-items: center; }
+.gs-check-row :is(select, input) { width: 100%; height: 34px; padding: 0 7px; border: 0; border-radius: 3px; color: #e2ddd0; background: #0d0e10;
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, .9), 0 0 0 1px #2a2b30; font: 400 13px var(--vd-font-body); }
-.gs-check-row input { text-align: center; font: 400 17px var(--vd-font-head); }
-.gs-check-row select option { background: #1c1d21; color: #e2ddd0; }
+.gs-check-row input { text-align: center; font: 400 16px var(--vd-font-head); }
+.gs-check-row input[name="checkMod"] { color: #e6c48a; }
+.gs-check-row input.gs-flash { animation: gs-flash .55s ease-out; }
+@keyframes gs-flash { 0% { box-shadow: 0 0 0 2px #c9a352, inset 0 1px 3px rgba(0, 0, 0, .9); background: #262116; } }
+.gs-check-row select option, .gs-check-row select optgroup { background: #1c1d21; color: #e2ddd0; }
 .gs-check-row button { height: 34px; }
+.gs-check-acts { display: flex; gap: 6px; }
+.gs-prompt-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; font-size: 11px; letter-spacing: .06em; cursor: var(--cursor-pointer, pointer); }
+.gs-prompt-btn i { font-size: 11px; color: #e6c48a; }
 
 /* Справочник */
 .gs-block { display: flex; flex-direction: column; gap: 6px; }
@@ -111,6 +117,9 @@
 .gs-dc b { font: 400 15px/1 var(--vd-font-head); color: #f1ece0; text-align: center; font-variant-numeric: tabular-nums; }
 .gs-dc span { font-size: 11px; line-height: 1.25; color: #c9c2b4; }
 .gs-dc.mods b { font-size: 14px; color: #e6c48a; }
+.gs-ref-click { cursor: var(--cursor-pointer, pointer); transition: background-color .12s, box-shadow .12s; }
+.gs-ref-click:hover { background: rgba(201, 163, 82, .14) !important; box-shadow: inset 0 0 0 1px rgba(201, 163, 82, .45) !important; }
+.gs-ref-click:active { filter: brightness(1.12); }
 .gs-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .gs-chip { display: inline-flex; align-items: center; gap: 6px; height: auto; min-height: 26px; padding: 4px 9px; border: 0; border-radius: 3px; cursor: var(--cursor-pointer, pointer); text-align: left;
   font: 400 12px/1.2 var(--vd-font-body); color: #d3ccbc; background: linear-gradient(180deg, rgba(255, 240, 215, .06), rgba(0, 0, 0, .25));
@@ -174,6 +183,17 @@
 .gs-reward-dlg .gs-rw-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .gs-reward-dlg .gs-rw-field .cap { font: 600 10px/1 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase; color: #a8a296; }
 .gs-reward-dlg .gs-rw-field input, .gs-reward-dlg .gs-rw-field select { width: 100%; height: 30px; }
+.gs-reward-dlg .gs-rw-heroes { display: flex; flex-direction: column; gap: 5px; }
+.gs-reward-dlg .gs-rw-heroes > .cap { font: 600 10px/1 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase; color: #a8a296; }
+.gs-reward-dlg .gs-rw-hlist { display: flex; flex-direction: column; gap: 4px; max-height: 170px; overflow-y: auto; padding: 5px; border-radius: 4px;
+  background: rgba(0, 0, 0, .28); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .85), 0 0 0 1px #26282d; }
+.gs-reward-dlg .gs-rw-hero { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 3px; background: rgba(255, 245, 225, .03); }
+.gs-reward-dlg .gs-rw-hero img { flex: none; width: 24px; height: 24px; border-radius: 50%; object-fit: cover; border: 1px solid #6b655b; }
+.gs-reward-dlg .gs-rw-hname { flex: 1; min-width: 0; font-size: 12.5px; color: #e9e3d5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-reward-dlg .gs-rw-hip { display: inline-flex; align-items: center; gap: 5px; flex: none; font-size: 11px; color: #a8a296; }
+.gs-reward-dlg .gs-rw-hip input { width: 58px; height: 26px; text-align: center; }
+.chat-message .vedmak-card .gs-prompt-who { margin: 0 0 6px; font-size: 12px; color: #cfc8b8; }
+.chat-message .vedmak-card .gs-prompt-roll { width: 100%; justify-content: center; gap: 6px; }
 .chat-message .vedmak-card .gs-rw-chat { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .chat-message .vedmak-card .gs-rw-chat li {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 7px; border-radius: 2px;

@@ -87,12 +87,17 @@
       <a class="{{craftTabs.components.cssClass}}" data-action="tab" data-group="craft" data-tab="components"><span>Компоненты</span><span class="count">{{craft.counts.components}}</span></a>
       <a class="{{craftTabs.enhancements.cssClass}}" data-action="tab" data-group="craft" data-tab="enhancements"><span>Усиления</span><span class="count">{{craft.counts.enhancements}}</span></a>
     </nav>
+    <span class="grow"></span>
+    <span class="vd-search-wrap">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <input type="search" class="skill-find vd-tab-search" data-sheet-search="craft" placeholder="Найти в ремесле…" aria-label="Поиск по ремеслу" autocomplete="off">
+    </span>
   </div>
 
   {{!-- ============================== Алхимия ============================== --}}
   <div class="tab pane alchemy-pane {{craftTabs.alchemy.cssClass}}" data-group="craft" data-tab="alchemy">
     {{#each craft.alchemy as |group|}}
-    <div class="vd-panel">
+    <div class="vd-panel alch-group">
       <div class="group-head"><span class="bronze-tag">{{group.label}}</span><span class="rule"></span>
         {{#if @first}}{{#if @root.craft.peEnabled}}<a class="add" data-action="drawBlood" data-tooltip="Забор крови (Хирургические инструменты, Первая помощь СЛ 10 + мин. ПБ цели, 5 урона → +1 «Кровь»)"><i class="fa-solid fa-droplet"></i> Забор крови</a>{{/if}}
         <a class="add" data-action="itemCreate" data-type="alchemical" data-tooltip="Добавить алхимический предмет">+ Добавить</a>{{/if}}</div>
@@ -126,6 +131,7 @@
     <div class="vd-panel"><div class="group-head"><span class="bronze-tag">Алхимия</span><span class="rule"></span>{{#if craft.peEnabled}}<a class="add" data-action="drawBlood" data-tooltip="Забор крови (Хирургические инструменты, Первая помощь СЛ 10 + мин. ПБ цели, 5 урона → +1 «Кровь»)"><i class="fa-solid fa-droplet"></i> Забор крови</a>{{/if}}<a class="add" data-action="itemCreate" data-type="alchemical">+ Добавить</a></div>
       <p class="hint">Нет алхимических предметов. Их можно взять из компендиума «Алхимия» или изготовить по формуле.</p></div>
     {{/each}}
+    <p class="hint vd-search-empty" data-search-empty="craft-alchemy" hidden>По запросу ничего не найдено.</p>
   </div>
 
   {{!-- ========================= Чертежи и формулы ========================= --}}
@@ -186,6 +192,7 @@
       <p class="hint">Нет чертежей и формул. Компендиум «Чертежи и формулы» — перетащите нужный рецепт на лист.</p></div>
     {{/each}}
     <p class="hint recipes-filter-empty" hidden>Сейчас ни один рецепт не готов — не хватает материалов или нужного инструмента.</p>
+    <p class="hint vd-search-empty" data-search-empty="craft-recipes" hidden>По запросу рецептов не найдено.</p>
     {{/if}}
   </div>
 
@@ -222,13 +229,14 @@
       <p class="hint">Компонентов нет.</p></div>
     {{/each}}
     <p class="hint filter-empty" hidden>Ингредиентов с этой субстанцией нет — их можно собрать или купить у травника.</p>
+    <p class="hint vd-search-empty" data-search-empty="craft-components" hidden>По запросу компонентов не найдено.</p>
     {{/if}}
   </div>
 
   {{!-- =============================== Усиления =============================== --}}
   <div class="tab pane enh-pane {{craftTabs.enhancements.cssClass}}" data-group="craft" data-tab="enhancements">
     {{#if craft.loaded.enhancements}}
-    <div class="vd-panel">
+    <div class="vd-panel enh-group">
       <div class="group-head"><span class="bronze-tag">Усиления, руны и глифы</span><span class="rule"></span>
         <a class="add" data-action="itemCreate" data-type="enhancement" data-tooltip="Добавить усиление">+ Добавить</a></div>
       {{#each craft.enhancements as |e|}}
@@ -255,6 +263,7 @@
       {{else}}<p class="hint">Пусто.</p>
       {{/each}}
     </div>
+    <p class="hint vd-search-empty" data-search-empty="craft-enhancements" hidden>По запросу усилений не найдено.</p>
     {{/if}}
   </div>
 </section>

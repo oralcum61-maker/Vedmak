@@ -10,8 +10,9 @@ import {
 import { applyRaceExtras, removeRaceExtras } from "../character/race.mjs";
 import { racePowersContext, setPowerValue, powerStep } from "../character/race-powers.mjs";
 import { hpEnabled } from "../config/hunters-path-core.mjs";
-import { signed } from "../util.mjs";
+import { signed, normName } from "../util.mjs";
 import { postCard } from "../core/cards.mjs";
+import { applySignPick } from "./base/gear-magic-context.mjs";
 import { exchangeDialog } from "../character/money.mjs";
 import { dragonFormContext, bearFormState, MARDREM } from "../character/forms-state.mjs";
 import { activeHexesOf } from "../magic/cast.mjs";
@@ -192,12 +193,18 @@ export class CharacterSheet extends VedmakActorSheet {
   /** «Параметры» → «Репутация и розыск»: выбранный регион и фракция (живёт в окне). */
   selectedWantedRegion = "";
   selectedFactionId = "";
+  /** Живой DOM-поиск на вкладках Снаряжение / Магия / Ремесло (переживает перерисовку). */
+  _tabSearch = { gear: "", magic: "", craft: "" };
 
   changeTab(tab, group, options = {}) {
     super.changeTab(tab, group, options);
-    if (group === "craft" && !this.#loadedCraftPanes.has(tab)) {
-      this.#loadedCraftPanes.add(tab);
-      this.render({ parts: ["craft"] });
+    if (group === "craft") {
+      if (!this.#loadedCraftPanes.has(tab)) {
+        this.#loadedCraftPanes.add(tab);
+        this.render({ parts: ["craft"] });
+      } else if ((this._tabSearch.craft ?? "").trim()) {
+        this.#applyTabSearch("craft");
+      }
     }
   }
 
@@ -379,11 +386,15 @@ export class CharacterSheet extends VedmakActorSheet {
           this.craftFilter = sub;
           const alreadyLoaded = this.#loadedCraftPanes.has("components");
           this.changeTab("components", "craft");
-          if (alreadyLoaded) applyCraftFilter(this);
+          if (alreadyLoaded) {
+            applyCraftFilter(this);
+            if ((this._tabSearch.craft ?? "").trim()) this.#applyTabSearch("craft");
+          }
           return;
         }
         this.craftFilter = this.craftFilter === sub ? "" : sub;
         applyCraftFilter(this);
+        if ((this._tabSearch.craft ?? "").trim()) this.#applyTabSearch("craft");
         return;
       }
       const readyBtn = target.closest("button.recipe-ready-filter");
@@ -391,12 +402,23 @@ export class CharacterSheet extends VedmakActorSheet {
         event.preventDefault();
         this.craftReadyOnly = !this.craftReadyOnly;
         applyRecipeFilter(this);
+        if ((this._tabSearch.craft ?? "").trim()) this.#applyTabSearch("craft");
+      }
+    });
+    // Строки живого поиска на вкладках — не поля формы: Enter не отправляет форму
+    this.element.addEventListener("keydown", event => {
+      if (event.key === "Enter" && event.target instanceof Element && event.target.matches("input[data-sheet-search]")) {
+        event.preventDefault();
       }
     });
     // Жизненный путь, древо профессии и расовые навыки: на погружении до _onChangeForm
     this.element.addEventListener("change", event => {
       const el = event.target;
       if (!(el instanceof Element)) return;
+      if (el.matches("input[data-sheet-search]")) {
+        event.stopPropagation();
+        return;
+      }
       if (el.matches("select[data-roll-path]")) {
         event.stopPropagation();
         if (el.value === "") return;
@@ -457,12 +479,246 @@ export class CharacterSheet extends VedmakActorSheet {
     }, true);
   }
 
+  /** Применить живой DOM-поиск на вкладках Снаряжение, Магия или Ремесло без перерисовки окна. */
+  #applyTabSearch(key) {
+    const root = this.element;
+    if (!root) return;
+    const q = normName(this._tabSearch?.[key] ?? "");
+
+    if (key === "gear") {
+      const section = root.querySelector(".gear-tab");
+      if (!section) return;
+      let total = 0;
+      let shown = 0;
+      for (const rack of section.querySelectorAll(".gear-rack")) {
+        const rackLabel = normName(rack.querySelector(":scope > .group-head .bronze-tag")?.textContent ?? "");
+        const wholeRack = !!q && rackLabel.includes(q);
+        const items = rack.querySelectorAll(".gear-item");
+        const groups = rack.querySelectorAll(".gear-group");
+        if (items.length) {
+          let any = false;
+          for (const row of items) {
+            total++;
+            const txt = normName(`${row.querySelector(".item-name")?.textContent ?? ""} ${row.querySelector(".item-sub")?.textContent ?? ""}`);
+            const hit = !q || wholeRack || txt.includes(q);
+            row.hidden = !hit;
+            if (hit) { any = true; shown++; }
+          }
+          rack.hidden = !!q && !any;
+        } else if (groups.length) {
+          let anyRack = false;
+          for (const grp of groups) {
+            const catLabel = normName(grp.querySelector(".gear-cat")?.textContent ?? "");
+            const wholeGrp = wholeRack || (!!q && catLabel.includes(q));
+            let anyGrp = false;
+            for (const tile of grp.querySelectorAll(".gear-tile")) {
+              total++;
+              const txt = normName(`${tile.querySelector(".tile-name")?.textContent ?? ""} ${tile.querySelector(".tile-meta")?.textContent ?? ""}`);
+              const hit = !q || wholeGrp || txt.includes(q);
+              tile.hidden = !hit;
+              if (hit) { anyGrp = true; anyRack = true; shown++; }
+            }
+            grp.hidden = !!q && !anyGrp;
+          }
+          rack.hidden = !!q && !anyRack;
+        } else {
+          rack.hidden = !!q && !wholeRack;
+        }
+      }
+      const cnt = section.querySelector('[data-search-count="gear"]');
+      if (cnt) {
+        cnt.hidden = !q;
+        if (q) cnt.textContent = `${shown} / ${total}`;
+      }
+      const empty = section.querySelector('[data-search-empty="gear"]');
+      if (empty) empty.hidden = !q || shown > 0;
+      return;
+    }
+
+    if (key === "magic") {
+      const section = root.querySelector(".magic-tab");
+      if (!section) return;
+      let total = 0;
+      let shown = 0;
+      const signsPanel = section.querySelector(".vd-panel.signs");
+      if (signsPanel) {
+        const signsLabel = normName(signsPanel.querySelector(".group-head .bronze-tag")?.textContent ?? "");
+        const wholeSigns = !!q && signsLabel.includes(q);
+        const visiblePairs = new Set();
+        for (const col of signsPanel.querySelectorAll(".sign-col")) {
+          total++;
+          const hit = !q || wholeSigns || normName(col.textContent).includes(q);
+          col.hidden = !hit;
+          if (hit) {
+            shown++;
+            const pairId = col.querySelector("[data-pair-id]")?.dataset.pairId;
+            if (pairId) visiblePairs.add(pairId);
+          }
+        }
+        signsPanel.hidden = !!q && visiblePairs.size === 0;
+        const details = [...section.querySelectorAll(".sign-detail")];
+        if (q && visiblePairs.size === 0) {
+          for (const d of details) d.hidden = true;
+        } else if (q) {
+          const curVisible = details.find(d => !d.hidden && visiblePairs.has(d.dataset.pairId));
+          if (!curVisible) {
+            const firstMatch = details.find(d => visiblePairs.has(d.dataset.pairId));
+            for (const d of details) d.hidden = d !== firstMatch;
+          }
+        } else {
+          applySignPick(this);
+        }
+      }
+      for (const grp of section.querySelectorAll(".vd-panel.spell-group")) {
+        const grpLabel = normName(grp.querySelector(".group-head .bronze-tag")?.textContent ?? "");
+        const wholeGrp = !!q && grpLabel.includes(q);
+        let any = false;
+        for (const card of grp.querySelectorAll(".spell-card")) {
+          total++;
+          const txt = normName(
+            `${card.querySelector(".item-name")?.textContent ?? ""} ${card.querySelector(".spell-text")?.textContent ?? ""} ${card.querySelector(".spell-meta")?.textContent ?? ""}`
+          );
+          const hit = !q || wholeGrp || txt.includes(q);
+          card.hidden = !hit;
+          if (hit) { any = true; shown++; }
+        }
+        grp.hidden = !!q && !any;
+      }
+      const cnt = section.querySelector('[data-search-count="magic"]');
+      if (cnt) {
+        cnt.hidden = !q;
+        if (q) cnt.textContent = `${shown} / ${total}`;
+      }
+      const empty = section.querySelector('[data-search-empty="magic"]');
+      if (empty) empty.hidden = !q || shown > 0;
+      return;
+    }
+
+    if (key === "craft") {
+      const section = root.querySelector(".craft-tab");
+      if (!section) return;
+
+      // 1) Алхимия
+      const alchPane = section.querySelector(".alchemy-pane");
+      if (alchPane) {
+        let shownAlch = 0;
+        let hasAlch = false;
+        for (const grp of alchPane.querySelectorAll(".alch-group")) {
+          const grpLabel = normName(grp.querySelector(".group-head .bronze-tag")?.textContent ?? "");
+          const wholeGrp = !!q && grpLabel.includes(q);
+          let any = false;
+          for (const card of grp.querySelectorAll(".alch-card")) {
+            hasAlch = true;
+            const txt = normName(`${card.querySelector(".item-name")?.textContent ?? ""} ${card.querySelector(".alch-effect")?.textContent ?? ""}`);
+            const hit = !q || wholeGrp || txt.includes(q);
+            card.hidden = !hit;
+            if (hit) { any = true; shownAlch++; }
+          }
+          grp.hidden = !!q && !any;
+        }
+        const emptyAlch = alchPane.querySelector('[data-search-empty="craft-alchemy"]');
+        if (emptyAlch) emptyAlch.hidden = !q || !hasAlch || shownAlch > 0;
+      }
+
+      // 2) Чертежи и формулы (совместно с фильтром «Только готовые»)
+      const recPane = section.querySelector(".recipes-pane");
+      if (recPane) {
+        const only = !!this.craftReadyOnly;
+        let shownRec = 0;
+        let hasRec = false;
+        for (const grp of recPane.querySelectorAll(".recipe-group")) {
+          const grpLabel = normName(grp.querySelector(".group-head .bronze-tag")?.textContent ?? "");
+          const wholeGrp = !!q && grpLabel.includes(q);
+          let any = false;
+          for (const card of grp.querySelectorAll(".recipe-card")) {
+            hasRec = true;
+            const txt = normName(
+              `${card.querySelector(".item-name")?.textContent ?? ""} ${card.querySelector(".item-sub")?.textContent ?? ""} ${card.querySelector(".needs")?.textContent ?? ""}`
+            );
+            const hit = (!only || card.classList.contains("ready")) && (!q || wholeGrp || txt.includes(q));
+            card.hidden = !hit;
+            if (hit) { any = true; shownRec++; }
+          }
+          grp.hidden = (only || !!q) && !any;
+        }
+        const readyEmpty = recPane.querySelector(".recipes-filter-empty");
+        if (readyEmpty) readyEmpty.hidden = !only || !!q || shownRec > 0;
+        const searchEmpty = recPane.querySelector('[data-search-empty="craft-recipes"]');
+        if (searchEmpty) searchEmpty.hidden = !q || !hasRec || shownRec > 0;
+      }
+
+      // 3) Компоненты (совместно с фильтром по субстанции)
+      const compPane = section.querySelector(".components-pane");
+      if (compPane) {
+        const sub = this.craftFilter || "";
+        let shownComp = 0;
+        let hasComp = false;
+        for (const grp of compPane.querySelectorAll(".comp-group")) {
+          const grpLabel = normName(grp.querySelector(".group-head .bronze-tag")?.textContent ?? "");
+          const wholeGrp = !!q && grpLabel.includes(q);
+          let any = false;
+          for (const tile of grp.querySelectorAll(".gear-tile")) {
+            hasComp = true;
+            const subAlt = tile.querySelector(".sub-badge img")?.alt ?? "";
+            const txt = normName(`${tile.querySelector(".tile-name")?.textContent ?? ""} ${tile.querySelector(".tile-meta")?.textContent ?? ""} ${subAlt}`);
+            const hit = (!sub || tile.dataset.substance === sub) && (!q || wholeGrp || txt.includes(q));
+            tile.hidden = !hit;
+            if (hit) { any = true; shownComp++; }
+          }
+          grp.hidden = (!!sub || !!q) && !any;
+        }
+        const subEmpty = compPane.querySelector(".filter-empty");
+        if (subEmpty) subEmpty.hidden = !sub || !!q || shownComp > 0;
+        const searchEmpty = compPane.querySelector('[data-search-empty="craft-components"]');
+        if (searchEmpty) searchEmpty.hidden = !q || !hasComp || shownComp > 0;
+      }
+
+      // 4) Усиления
+      const enhPane = section.querySelector(".enh-pane");
+      if (enhPane) {
+        const grp = enhPane.querySelector(".enh-group");
+        if (grp) {
+          const cards = grp.querySelectorAll(".enh-card");
+          let shownEnh = 0;
+          for (const card of cards) {
+            const txt = normName(
+              `${card.querySelector(".item-name")?.textContent ?? ""} ${card.querySelector(".kind-chip")?.textContent ?? ""} ${card.querySelector(".alch-effect")?.textContent ?? ""}`
+            );
+            const hit = !q || txt.includes(q);
+            card.hidden = !hit;
+            if (hit) shownEnh++;
+          }
+          grp.hidden = !!q && cards.length > 0 && shownEnh === 0;
+          const emptyEnh = enhPane.querySelector('[data-search-empty="craft-enhancements"]');
+          if (emptyEnh) emptyEnh.hidden = !q || !cards.length || shownEnh > 0;
+        }
+      }
+    }
+  }
+
   _onRender(context, options) {
     super._onRender(context, options);
     const parts = Array.isArray(options?.parts) ? options.parts : null;
-    if (!parts || parts.includes("craft")) {
+    const hasPart = id => !parts || parts.includes(id);
+    if (hasPart("craft")) {
       if (this.craftFilter) applyCraftFilter(this);
       if (this.craftReadyOnly) applyRecipeFilter(this);
+    }
+    this._listen("input[data-sheet-search]", "input", (_event, input) => {
+      const key = input.dataset.sheetSearch;
+      if (!key) return;
+      this._tabSearch[key] = input.value;
+      this.#applyTabSearch(key);
+    });
+    for (const key of ["gear", "magic", "craft"]) {
+      if (!hasPart(key)) continue;
+      const input = this.element?.querySelector(`input[data-sheet-search="${key}"]`);
+      if (!input) continue;
+      input.disabled = false;
+      input.removeAttribute("disabled");
+      const val = this._tabSearch[key] ?? "";
+      if (input.value !== val) input.value = val;
+      if (val.trim()) this.#applyTabSearch(key);
     }
   }
 

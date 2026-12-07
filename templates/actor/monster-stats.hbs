@@ -1,4 +1,239 @@
 <section class="tab stats-tab {{tab.cssClass}}" data-group="{{tab.group}}" data-tab="{{tab.id}}">
+  {{#if combatView}}
+  {{!-- Компактный одноэкранный «Боевой вид» ГМа: ключевые числа, атаки в 1 клик, уязвимости, способности и статусы --}}
+  <div class="vm-cb-view">
+    <div class="vm-cb-strip">
+      <div class="vm-cb-kpi" data-tooltip="Порог ранения: {{system.derived.woundThreshold}}">
+        <span class="vd-cap">ПЗ</span>
+        <b>{{system.hp.value}}<span>/ {{system.hp.max}}</span></b>
+        <small>порог {{system.derived.woundThreshold}}</small>
+      </div>
+      <div class="vm-cb-kpi" data-tooltip="Отдых за ход: +{{system.derived.rec}} Вын">
+        <span class="vd-cap">Вын</span>
+        <b>{{system.sta.value}}<span>/ {{system.sta.max}}</span></b>
+        <small>отдых +{{system.derived.rec}}</small>
+      </div>
+      <div class="vm-cb-kpi" data-tooltip="Естественная броня по всем частям тела">
+        <span class="vd-cap">Броня</span>
+        <b>{{system.armor}}</b>
+        <small>ПБ</small>
+      </div>
+      <div class="vm-cb-kpi" data-tooltip="Бег: {{system.derived.run}} м · Прыжок: {{system.derived.leap}} м">
+        <span class="vd-cap">Скор</span>
+        <b>{{system.stats.spd.effective}}</b>
+        <small>бег {{system.derived.run}} м</small>
+      </div>
+      <a class="vm-cb-kpi rollable" data-action="rollStat" data-stat="ref" data-tooltip="Проверка Реакции / инициатива (Shift — без окна)">
+        <span class="vd-cap">Реакция</span>
+        <b>{{system.stats.ref.effective}}</b>
+        <small>бросок</small>
+      </a>
+      <a class="vm-cb-kpi rollable" data-action="rollSkill" data-skill="dodge" data-tooltip="Уклонение / Изворотливость (Shift — без окна)">
+        <span class="vd-cap">Уклонение</span>
+        <b>{{combatBlock.dodgeBase}}</b>
+        <small>основа</small>
+      </a>
+      <a class="vm-cb-kpi rollable" data-action="stunSave" data-tooltip="Испытание Устойчивости: d10 меньше {{system.derived.stun}}">
+        <span class="vd-cap">Уст</span>
+        <b>{{system.derived.stun}}</b>
+        <small>испытание</small>
+      </a>
+    </div>
+
+    <div class="vm-cb-grid">
+      <div class="vm-cb-col">
+        <section class="vm-plate vm-cb-card">
+          <div class="vm-bar"><b>Атаки</b><span class="vm-fill"></span><span class="vd-cap">Shift — сразу</span></div>
+          <div class="vm-cb-atks">
+            {{#each attacks as |a|}}
+            <div class="vm-cb-atk" data-item-id="{{a.itemId}}">
+              <img src="{{a.img}}" alt="" loading="lazy" decoding="async">
+              <div class="vm-cb-atk-main">
+                <div class="vm-cb-atk-name">
+                  {{#if a.itemId}}<a data-action="itemEdit">{{a.label}}</a>{{else}}<span>{{a.label}}</span>{{/if}}
+                  {{#if a.attackSpeed}}<span class="vm-cb-pill">СА {{a.attackSpeed}}</span>{{/if}}
+                  {{#if a.unloaded}}<span class="vm-cb-pill bad">Разряжен</span>{{/if}}
+                </div>
+                <div class="vm-cb-atk-sub">
+                  <span>Осн. <b>{{a.base}}</b></span>
+                  <span>Урон <b>{{a.damage}}</b></span>
+                  {{#if a.range}}<span>{{a.range}} м</span>{{/if}}
+                  {{#if a.traits}}<span class="dim">{{a.traits}}</span>{{/if}}
+                </div>
+              </div>
+              {{#if a.unloaded}}
+              <button type="button" class="vm-cb-go steel" data-action="reloadWeapon" data-item-id="{{a.itemId}}">Перезаряд.</button>
+              {{else}}
+              <button type="button" class="vm-cb-go" data-action="attack" data-kind="{{a.kind}}" data-item-id="{{a.itemId}}" data-tooltip="Атаковать (Shift — без окна)">
+                {{#if a.isRanged}}Выстрел{{else}}Атака{{/if}}
+              </button>
+              {{/if}}
+            </div>
+            {{else}}
+            <p class="vm-hint">Нет атак.</p>
+            {{/each}}
+          </div>
+        </section>
+
+        <section class="vm-plate vm-cb-card">
+          <div class="vm-bar"><b>Защита и ход</b></div>
+          <div class="vm-cb-defs">
+            {{#each defenses}}
+            <a class="vm-cb-def" data-action="rollSkill" data-skill="{{key}}" data-tooltip="{{label}}: {{about}} (Shift — без окна)">
+              <span>{{label}}</span><b>{{base}}</b>
+            </a>
+            {{/each}}
+          </div>
+          <div class="vm-cb-turn">
+            <button type="button" class="turn-btn" data-action="restTurn">Отдых <b>+{{system.derived.rec}}</b></button>
+            <button type="button" class="turn-btn" data-action="manualDamage">Урон без атаки</button>
+            <button type="button" class="turn-btn{{#if system.derived.dying}} vd-escape-alert{{/if}}" data-action="deathSave">Против смерти</button>
+          </div>
+        </section>
+
+        {{#if combatBlock.spells.length}}
+        <section class="vm-plate vm-cb-card">
+          <div class="vm-bar"><b>Магия</b><span class="vm-fill"></span><span class="vd-cap">Эн. {{system.derived.vigor}}</span></div>
+          <div class="vm-cb-spells">
+            {{#each combatBlock.spells as |sp|}}
+            <div class="vm-cb-spell" data-item-id="{{sp.id}}">
+              <img src="{{sp.img}}" alt="" loading="lazy" decoding="async">
+              <a class="vm-cb-spell-name" data-action="itemEdit">{{sp.name}}</a>
+              <span class="vm-cb-pill">{{sp.cost}} Вын</span>
+              <button type="button" class="vm-cb-go arcane" data-action="castSpell" data-tooltip="Сотворить (Shift — без окна)">Творить</button>
+            </div>
+            {{/each}}
+          </div>
+        </section>
+        {{/if}}
+      </div>
+
+      <div class="vm-cb-col">
+        <section class="vm-plate vm-cb-card">
+          <div class="vm-bar"><b>Уязвимости и сопротивления</b></div>
+          <div class="vm-cb-resists">
+            <div class="vm-cb-res-row">
+              <span class="vm-cb-res-tag metal">Металл</span>
+              <span class="vm-cb-pill{{#if system.weakness}} gold{{/if}}">{{weaknessNow}}</span>
+              {{#if system.lacksAnatomy}}<span class="vm-cb-pill">Нет органов</span>{{/if}}
+              {{#if system.lacksLegs}}<span class="vm-cb-pill">Нет ног</span>{{/if}}
+            </div>
+            {{#if (or combatBlock.suscepts.length system.info.susceptText)}}
+            <div class="vm-cb-res-row">
+              <span class="vm-cb-res-tag bad">×2 Уязв.</span>
+              {{#each combatBlock.suscepts}}<span class="vm-cb-pill bad">{{this}}</span>{{/each}}
+              {{#if system.info.susceptText}}<span class="vm-cb-res-note">{{system.info.susceptText}}</span>{{/if}}
+            </div>
+            {{/if}}
+            {{#if (or combatBlock.resists.length system.info.resistText)}}
+            <div class="vm-cb-res-row">
+              <span class="vm-cb-res-tag steel">×½ Сопр.</span>
+              {{#each combatBlock.resists}}<span class="vm-cb-pill steel">{{this}}</span>{{/each}}
+              {{#if system.info.resistText}}<span class="vm-cb-res-note">{{system.info.resistText}}</span>{{/if}}
+            </div>
+            {{/if}}
+            {{#if (or combatBlock.immunes.length system.info.immunityText)}}
+            <div class="vm-cb-res-row">
+              <span class="vm-cb-res-tag imm">×0 Иммун.</span>
+              {{#each combatBlock.immunes}}<span class="vm-cb-pill imm">{{this}}</span>{{/each}}
+              {{#if system.info.immunityText}}<span class="vm-cb-res-note">{{system.info.immunityText}}</span>{{/if}}
+            </div>
+            {{/if}}
+            {{#if autoTraits.length}}
+            <div class="vm-cb-res-row">
+              <span class="vm-cb-res-tag ok">Авто</span>
+              {{#each autoTraits}}<span class="vm-cb-pill ok">{{this}}</span>{{/each}}
+            </div>
+            {{/if}}
+            {{#unless combatBlock.hasModifiers}}
+            <p class="vm-hint">Особых уязвимостей и сопротивлений не задано.</p>
+            {{/unless}}
+          </div>
+        </section>
+
+        <section class="vm-plate vm-cb-card">
+          <div class="vm-bar"><b>Особые способности</b><span class="vm-fill"></span><span class="vd-cap">{{abilityRows.length}}</span></div>
+          <div class="vm-cb-abilities">
+            {{#each abilityRows as |a|}}
+            <div class="vm-cb-ab" data-index="{{a.index}}">
+              <div class="vm-cb-ab-head">
+                <a class="vm-cb-ab-name" data-action="abilityPost" data-tooltip="Отправить способность в чат">{{a.name}}</a>
+                {{#if (ne a.kind "ability")}}<span class="vm-cb-pill{{#if (eq a.kind "weakness")}} bad{{/if}}">{{lookup @root.abilityKinds a.kind}}</span>{{/if}}
+                <span class="vm-fill"></span>
+                <button type="button" class="vm-cb-post" data-action="abilityPost" data-tooltip="Отправить в чат" aria-label="В чат">
+                  <i class="fa-solid fa-comment" aria-hidden="true"></i>
+                </button>
+              </div>
+              {{#if a.enriched}}<div class="vm-cb-ab-text">{{{a.enriched}}}</div>{{/if}}
+            </div>
+            {{else}}
+            <p class="vm-hint">Особых способностей нет.</p>
+            {{/each}}
+          </div>
+        </section>
+
+        <section class="vm-plate vm-cb-card">
+          <div class="vm-bar">
+            <b>Статусы и эффекты</b><span class="vm-fill"></span>
+            {{#if editable}}<a class="vm-cb-mini" data-action="critCreate" data-tooltip="Добавить критическое ранение">+ Крит</a>{{/if}}
+          </div>
+          <div class="vm-cb-fx">
+            {{#if activeStatuses.length}}
+            <div class="vm-cb-chips">
+              {{#each activeStatuses}}
+              <a class="state-chip vm-cb-st" data-action="toggleStatus" data-status="{{id}}" data-tooltip="{{hint}} (нажмите, чтобы снять)">
+                <img src="{{img}}" alt="" decoding="async"><span>{{name}}</span>
+              </a>
+              {{/each}}
+            </div>
+            {{/if}}
+            {{#if critWounds.length}}
+            <div class="vm-cb-wounds">
+              {{#each critWounds as |w|}}
+              <div class="vm-cb-wound" data-item-id="{{w.id}}">
+                <a data-action="itemEdit"><b>{{w.name}}</b></a>
+                <span class="vm-cb-pill bad">{{w.levelLabel}}</span>
+                <span class="dim">{{w.locationLabel}}</span>
+              </div>
+              {{/each}}
+            </div>
+            {{/if}}
+            {{#if effects.length}}
+            <div class="vm-cb-eflist">
+              {{#each effects as |ef|}}
+              <div class="vm-cb-ef{{#if ef.disabled}} off{{/if}}" data-effect-id="{{ef.id}}" data-effect-uuid="{{ef.uuid}}">
+                <img src="{{ef.img}}" alt="" decoding="async">
+                <a class="vm-cb-ef-name" data-action="effectEdit">{{ef.name}}</a>
+                {{#if ef.duration}}<span class="vm-cb-pill">{{ef.duration}}</span>{{/if}}
+                {{#if @root.editable}}
+                <a class="vm-cb-ef-ctl" data-action="effectToggle" data-tooltip="{{#if ef.disabled}}Включить{{else}}Выключить{{/if}}"><i class="fa-solid {{#if ef.disabled}}fa-toggle-off{{else}}fa-toggle-on{{/if}}"></i></a>
+                <a class="vm-cb-ef-ctl" data-action="effectDelete" data-tooltip="Удалить"><i class="fa-solid fa-trash"></i></a>
+                {{/if}}
+              </div>
+              {{/each}}
+            </div>
+            {{/if}}
+            {{#unless (or activeStatuses.length critWounds.length effects.length)}}
+            <p class="vm-hint">Активных эффектов и состояний нет.</p>
+            {{/unless}}
+            {{#if editable}}
+            <details class="vm-cb-st-pick">
+              <summary>Переключить состояние</summary>
+              <div class="vm-cb-st-grid">
+                {{#each statusList}}
+                <a class="vm-cb-st-btn{{#if active}} on{{/if}}" data-action="toggleStatus" data-status="{{id}}" data-tooltip="{{hint}}">
+                  <img src="{{img}}" alt="" decoding="async"><span>{{name}}</span>
+                </a>
+                {{/each}}
+              </div>
+            </details>
+            {{/if}}
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+  {{else}}
   {{!-- Холст design/11 (PLAN 4.60): параметры — строки с медальоном итога, производные — медальоны, поправки — поля. --}}
   <div class="vm-columns">
     <section class="vm-plate vm-stats">
@@ -82,4 +317,5 @@
   </div>
 
   {{> "systems/vedmak/templates/actor/parts/monster-abilities.hbs"}}
+  {{/if}}
 </section>

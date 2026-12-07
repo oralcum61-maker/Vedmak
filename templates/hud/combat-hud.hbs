@@ -10,12 +10,27 @@
 </a>
 {{/inline}}
 {{#if actor}}
-<div class="hm{{#if collapsed}} collapsed{{/if}}{{#if isCurrent}}{{#if inCombat}} turn{{/if}}{{/if}}{{#unless collapsed}}{{#if hasTray}} hm-has-tray{{/if}}{{/unless}}">
+<div class="hm{{#if collapsed}} collapsed{{/if}}{{#if isCurrent}}{{#if inCombat}} turn{{/if}}{{/if}}{{#unless collapsed}}{{#if hasTray}} hm-has-tray{{/if}}{{#if incomingAttack}} hm-has-incoming{{/if}}{{/unless}}">
   {{#unless collapsed}}
   {{#if hasTray}}
   <div class="hm-tray" aria-label="Активные эффекты и показатели">
+    {{#if incomingAttack}}
+    <a class="hm-incoming" data-action="defendIncoming" data-message-id="{{incomingAttack.messageId}}" data-tooltip="{{incomingAttack.tip}}">
+      <i class="fa-solid fa-shield-halved hm-inc-ico" aria-hidden="true"></i>
+      <span class="hm-inc-txt"><b>Атака: {{incomingAttack.attackerName}}</b>{{#if incomingAttack.sub}} <small>{{incomingAttack.sub}}</small>{{/if}}</span>
+      <span class="hm-inc-cta">Защититься</span>
+    </a>
+    {{/if}}
     {{#if hasMeters}}
     <div class="hm-meters">
+      {{#if turnEcon}}
+      <span class="hm-econ" aria-label="Экономика хода">
+        <a class="hm-e-chip{{#if turnEcon.move}} spent{{/if}}" data-action="toggleTurnEcon" data-econ="move" data-tooltip="{{turnEcon.moveTip}}"><i class="hm-e-dot" aria-hidden="true"></i>Движ.</a>
+        <a class="hm-e-chip{{#if turnEcon.action}} spent{{/if}}" data-action="toggleTurnEcon" data-econ="action" data-tooltip="{{turnEcon.actionTip}}"><i class="hm-e-dot" aria-hidden="true"></i>Действ.</a>
+        <a class="hm-e-chip{{#if turnEcon.extra}} spent{{/if}}" data-action="toggleTurnEcon" data-econ="extra" data-tooltip="{{turnEcon.extraTip}}"><i class="hm-e-dot" aria-hidden="true"></i>Доп.</a>
+        {{#if turnEcon.hasSeries}}<a class="hm-e-series{{#if turnEcon.seriesMore}} more{{else}} done{{/if}}" data-action="toggleTurnEcon" data-econ="series" data-tooltip="{{turnEcon.seriesTip}}">{{turnEcon.strikes}}/{{turnEcon.strikesMax}}</a>{{/if}}
+      </span>
+      {{/if}}
       {{#if defenseMeter}}
       <span class="hm-meter m-def{{#if defenseMeter.warn}} warn{{/if}}{{#if defenseMeter.hot}} hot{{/if}}" data-tooltip="{{defenseMeter.tip}}"><i>Защиты</i><b>{{defenseMeter.count}}</b></span>
       {{/if}}
@@ -65,6 +80,7 @@
     <a class="hm-chip{{#if (eq pop "act")}} on{{/if}}" data-action="togglePop" data-pop="act">Действия</a>
     <a class="hm-chip{{#if (eq pop "def")}} on{{/if}}" data-action="togglePop" data-pop="def">Защита</a>
     {{> hmSock s=sockets.[0] index=0}}
+    {{#if pops.weapons}}<a class="hm-wswap-btn{{#if (eq pop "weapons")}} on{{/if}}" data-action="togglePop" data-pop="weapons" data-tooltip="Сменить оружие (в ножнах: {{weaponSwap.sheathedCount}})"><i class="fa-solid fa-repeat" aria-hidden="true"></i><b>{{weaponSwap.sheathedCount}}</b></a>{{/if}}
     {{/unless}}
     </div>
 
@@ -135,6 +151,10 @@
         {{#if extraStones}}<a class="hm-stone k-more" style="left: {{extraAt.x}}px; top: {{extraAt.y}}px" data-action="togglePop" data-pop="act" data-tooltip="Ещё {{extraStones}} — в «Действиях»">+{{extraStones}}</a>{{/if}}
       </span>
       {{#if canAdvance}}<a class="hm-endturn{{#unless isCurrent}} gm-next{{/unless}}" data-action="nextTurn" data-tooltip="{{#if isCurrent}}Завершить свой ход{{else}}Передать ход следующему участнику (Ведущий){{/if}}">{{#if isCurrent}}Конец хода{{else}}След. ход{{/if}}<i class="hm-sheen"></i></a>{{/if}}
+      {{#unless collapsed}}
+      {{#if gmTurnActorName}}<a class="hm-gm-btn hm-gm-ret" data-action="focusTurnActor" data-tooltip="Вернуться к активному бойцу хода: {{gmTurnActorName}} (Shift — навести камеру)"><i class="fa-solid fa-crosshairs" aria-hidden="true"></i></a>{{/if}}
+      {{#if gmCanPin}}<a class="hm-gm-btn hm-gm-pin{{#if isPinned}} on{{/if}}" data-action="togglePinHud" data-tooltip="{{#if isPinned}}Худ закреплён на {{actorTip}} — нажмите, чтобы следовать за сменой хода{{else}}Закрепить худ на {{actorTip}} (отключить автоследование за ходом){{/if}}"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i></a>{{/if}}
+      {{/unless}}
     </div>
 
     <div class="hm-wing r">
@@ -244,6 +264,33 @@
   </div>
   {{/if}}
 
+  {{#if (eq pop "weapons")}}
+  <div class="hm-pop weapons side-l">
+    <h4>Оружие и ножны <i>смена в 1 клик</i></h4>
+    {{#if weaponSwap.equipped.length}}
+    <div class="hm-cap">В руках</div>
+    <div class="hm-wlist">
+      {{#each weaponSwap.equipped}}
+      <a class="hm-wrow on{{#if broken}} broken{{/if}}{{#if unloaded}} unloaded{{/if}}" data-action="swapWeapon" data-item-id="{{id}}" data-tooltip="{{tip}}">
+        <img src="{{img}}" alt="" loading="lazy" decoding="async"><span class="n">{{name}}<small>{{sub}}</small></span><span class="hm-wtag on">в руках</span>
+      </a>
+      {{/each}}
+    </div>
+    {{/if}}
+    {{#if weaponSwap.sheathed.length}}
+    <div class="hm-cap">В ножнах</div>
+    <div class="hm-wlist">
+      {{#each weaponSwap.sheathed}}
+      <a class="hm-wrow{{#if broken}} broken{{/if}}{{#if unloaded}} unloaded{{/if}}" data-action="swapWeapon" data-item-id="{{id}}" data-tooltip="{{tip}}">
+        <img src="{{img}}" alt="" loading="lazy" decoding="async"><span class="n">{{name}}<small>{{sub}}</small></span><span class="hm-wtag">взять</span>
+      </a>
+      {{/each}}
+    </div>
+    {{/if}}
+    <div class="hm-foot"><span>щелчок — сменить</span><span><kbd>⇧</kbd> добавить без снятия</span></div>
+  </div>
+  {{/if}}
+
   {{#if (eq pop "more")}}
   <div class="hm-pop more side-r">
     <h4>Ещё в руках <i>перетащите в гнездо</i></h4>
@@ -252,7 +299,15 @@
       <img src="{{img}}" alt="" loading="lazy" decoding="async"><span class="n">{{label}}<small>{{verb}} · {{damage}}</small></span><span class="hm-stamp"><b>{{base}}</b></span>
     </a>
     {{/each}}
-    <div class="hm-foot"><span>щелчок — удар</span><span><kbd>⇧</kbd> без окна</span></div>
+    {{#if weaponSwap.sheathed.length}}
+    <div class="hm-cap">В ножнах — сменить оружие</div>
+    {{#each weaponSwap.sheathed}}
+    <a class="hm-wrow{{#if broken}} broken{{/if}}{{#if unloaded}} unloaded{{/if}}" data-action="swapWeapon" data-item-id="{{id}}" data-tooltip="{{tip}}">
+      <img src="{{img}}" alt="" loading="lazy" decoding="async"><span class="n">{{name}}<small>{{sub}}</small></span><span class="hm-wtag">взять</span>
+    </a>
+    {{/each}}
+    {{/if}}
+    <div class="hm-foot"><span>щелчок — удар / смена</span><span><kbd>⇧</kbd> без окна / добавить</span></div>
   </div>
   {{/if}}
 

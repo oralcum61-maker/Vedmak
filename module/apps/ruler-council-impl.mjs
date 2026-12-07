@@ -29,7 +29,9 @@ export class RulerCouncilImpl {
       newTown: RulerCouncilImpl._onNewTown,
       addTown: RulerCouncilImpl._onAddTown,
       removeTown: RulerCouncilImpl._onRemoveTown,
-      worldCheck: RulerCouncilImpl._onWorldCheck
+      worldCheck: RulerCouncilImpl._onWorldCheck,
+      openBattle: RulerCouncilImpl._onOpenBattle,
+      openResources: RulerCouncilImpl._onOpenResources
     }
   };
 
@@ -164,6 +166,14 @@ export class RulerCouncilImpl {
       await game.vedmak.settlement.advanceAll(councilTowns());
     });
     this.render();
+  }
+
+  static _onOpenBattle() {
+    game.vedmak?.army?.battle?.();
+  }
+
+  static _onOpenResources() {
+    game.vedmak?.resources?.open?.();
   }
 }
 

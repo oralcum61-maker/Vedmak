@@ -8,7 +8,8 @@
 import { CLUE_TYPES, MYSTERY_DIFFICULTY, DEDUCTION_HINT } from "../config/investigation.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { asGM, resolveActor, userOwnsAny, doneKey, setWorldSetting } from "../core/sockets.mjs";
-import { postCard, esc, refuse } from "../util.mjs";
+import { registerPipeline } from "../core/pipeline.mjs";
+import { postCard, esc, refuse, worldSetting } from "../util.mjs";
 
 const SYS = "vedmak";
 
@@ -24,12 +25,26 @@ export async function saveMysteries(list) {
 }
 
 /** Новая тайна по сложности. */
-export function newMystery(difficulty = "average") {
+export function newMystery(difficulty = "average", extra = {}) {
   const c = MYSTERY_DIFFICULTY[difficulty]?.complexity ?? 50;
   return {
     id: foundry.utils.randomID(), goal: "Новая тайна", difficulty, complexity: { value: c, max: c },
-    clues: [], participants: [], deadline: "", notes: "", visible: false, solved: false
+    clues: [], participants: [], deadline: "", notes: "", visible: false, solved: false, contractId: "",
+    ...extra
   };
+}
+
+/** Привязать тайну к заказу с Доски заказов (`contractId`). */
+export async function linkMysteryContract(mysteryId, contractId) {
+  if (!game.user?.isGM || !mysteryId) return null;
+  return invQueued(async () => {
+    const list = mysteries();
+    const m = list.find(x => x.id === mysteryId);
+    if (!m) return null;
+    m.contractId = String(contractId ?? "");
+    await saveMysteries(list);
+    return m;
+  });
 }
 
 /** Новая улика. */
@@ -292,18 +307,37 @@ export async function obstacle(mysteryId, { actor, skill, dc, kind }) {
 /* --------------------------------- Сон --------------------------------- */
 
 /** Сон (не меньше 6 часов): Фокус + Воля, ещё +1 при Дедукции 5+, +2 при 8+ (стр. 151). */
-export async function restFocus(actor) {
+export async function restFocus(actor, { silent = false } = {}) {
   if (!actor || (!actor.isOwner && !game.user?.isGM)) return refuse("Восстановить Фокус может владелец персонажа или ведущий.");
   const f = focusOf(actor);
   if (!f) return null;
   const will = actor.system.stats.will.total;
   const ded = actor.system.skills.deduction?.value ?? 0;
   const gain = will + (ded >= 8 ? 2 : ded >= 5 ? 1 : 0);
+  const before = f.value;
   const left = await changeFocus(actor, gain);
+  if (silent) return { before, after: left, max: f.max, gained: Math.max(0, left - before), gain };
   return postCard(actor, "Сон: Фокус восстановлен",
     `<p>+${gain} (Воля ${will}${ded >= 5 ? `, Дедукция ${ded}` : ""}): <b>${left} / ${f.max}</b>.</p>`,
     { icon: "fa-solid fa-bed" });
 }
+
+/** Восстановление Фокуса участников активных тайн при отдыхе на Привале (пайплайн `camp.rest`). */
+export async function restFocusForCamp(ctx) {
+  if (!worldSetting("investigation", true)) return;
+  const actor = ctx?.actor;
+  if (!actor || !(ctx.days > 0)) return;
+  const f = focusOf(actor);
+  if (!f || f.lost <= 0) return;
+  const isParticipant = mysteries().some(m => !m.solved && Array.isArray(m.participants) && m.participants.includes(actor.uuid));
+  if (!isParticipant) return;
+  const res = await restFocus(actor, { silent: true });
+  if (res?.gained > 0 && Array.isArray(ctx.notes)) {
+    ctx.notes.push(`Фокус расследования +${res.gained} (${res.after}/${res.max})`);
+  }
+}
+
+registerPipeline("camp.rest", restFocusForCamp, { id: "investigation-focus", priority: 50 });
 
 /** Ведущий меняет Фокус вручную. */
 export async function setFocus(actor, value) {

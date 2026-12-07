@@ -203,3 +203,27 @@
 
 .cal-camp-row { margin-top: 10px; padding-top: 8px; box-shadow: inset 0 1px 0 #060607, inset 0 2px 0 rgba(255, 240, 215, .05); }
 .cal-camp-btn { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; }
+
+/* Напоминания и таймеры ГМа */
+.cal-rem-sec { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 10px;
+  box-shadow: inset 0 1px 0 #060607, inset 0 2px 0 rgba(255, 240, 215, .05); }
+.cal-rem-form { display: flex; flex-direction: column; gap: 5px; }
+.cal-rem-form > input[type="text"] { width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 3px;
+  background: rgba(0, 0, 0, .45); color: #e2ddd0; font: 400 12px/1 var(--vd-font-body);
+  box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9)); }
+.cal-rem-form > input[type="text"]:focus { outline: 0; box-shadow: inset 0 0 0 1px #8a7240; }
+.cal-rem-when > input[name="rem-val"] { flex: 0 0 54px; }
+.cal-rem-when > select { flex: 1 1 0; }
+.cal-app .cal-rem-when > button.cal-rem-add { flex: 0 0 34px; color: #f0d68f; cursor: var(--cursor-pointer, pointer); }
+.cal-rems { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.cal-rem { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 4px;
+  background-color: #202227; background-image: var(--vd-s-plate, none);
+  box-shadow: inset 2px 0 0 #c9a352, var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .1), 0 2px 6px -2px rgba(0, 0, 0, .8)); }
+.cal-rem.is-done { opacity: .55; box-shadow: inset 2px 0 0 #6b6860, var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .06)); }
+.cal-rem.is-done .cal-rem-txt { text-decoration: line-through; }
+.cal-rem-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cal-rem-txt { font: 500 12px/1.25 var(--vd-font-body); color: #f1ece0; overflow-wrap: anywhere; }
+.cal-rem-meta { font-size: 10.5px; color: #9d978b; }
+.cal-rem-meta b { color: #e6c48a; font-weight: 600; }
+.cal-rem.is-done .cal-rem-meta b { color: #8d887e; }
+.cal-rem-del { flex: none; width: 22px; height: 22px; font-size: 11px; cursor: var(--cursor-pointer, pointer); }

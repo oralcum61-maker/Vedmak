@@ -76,6 +76,163 @@ export async function payMonthlyUpkeep(estate, { source = "auto" } = {}) {
   return asGM("estatePayUpkeep", { estateUuid: estate.uuid, source });
 }
 
+/**
+ * Списать стоимость улучшения/постройки/события владения по цепочке:
+ * 1) казна владения (`treasury.crowns`),
+ * 2) привязанный банковский счёт (`upkeep.bankAccountId`, если включён Континентальный банк),
+ * 3) при нехватке — понятный выбор доплаты с кошелька привязанного владельца или отказ с точным дефицитом.
+ * При `free: true` (только ведущий) или `costCrowns <= 0` списание не выполняется.
+ */
+export async function chargeEstateCost(actor, costCrowns, reason = "Расходы владения", { free = false } = {}) {
+  if (!actor || actor.type !== "estate") return null;
+  const cost = Math.max(0, Math.floor(Number(costCrowns) || 0));
+  if ((free && game.user?.isGM) || cost <= 0) {
+    return { paid: 0, via: "free" };
+  }
+
+  const treasury = Math.max(0, Math.floor(Number(actor.system?.treasury?.crowns ?? 0)));
+  if (treasury >= cost) {
+    await actor.update({ "system.treasury.crowns": treasury - cost });
+    ui.notifications?.info?.(`«${actor.name}»: списано ${cost.toLocaleString("ru-RU")} кр. из казны (${reason}).`);
+    return { paid: cost, via: "treasury", remaining: treasury - cost };
+  }
+
+  const bankOn = ccEnabled("continentalBank");
+  const bankId = actor.system?.upkeep?.bankAccountId || "";
+  const bankAcc = (bankOn && bankId) ? bankLedger().accounts.find(a => a.id === bankId) : null;
+  const canAccessBank = !!bankAcc && (
+    game.user.isGM
+    || (bankAcc.owners ?? bankAcc.ownerIds ?? []).some(id => (game.actors.get(id) ?? fromUuidSync(id))?.isOwner)
+  );
+  const bankCrowns = canAccessBank ? Math.max(0, Math.floor(Number(bankAcc?.balances?.crowns ?? 0))) : 0;
+
+  if (canAccessBank && treasury + bankCrowns >= cost) {
+    const fromBank = cost - treasury;
+    const paidBank = await payEstateFromBank(bankId, fromBank, `${actor.name} — ${reason}`);
+    if (paidBank) {
+      if (treasury > 0) await actor.update({ "system.treasury.crowns": 0 });
+      ui.notifications?.info?.(
+        `«${actor.name}»: оплачено ${cost.toLocaleString("ru-RU")} кр. `
+        + `(${treasury > 0 ? `казна ${treasury} + банк ${fromBank}` : "банковский счёт"} · ${reason}).`
+      );
+      return { paid: cost, via: treasury > 0 ? "treasury+bank" : "bank", fromTreasury: treasury, fromBank };
+    }
+  }
+
+  const covered = treasury + bankCrowns;
+  const deficit = Math.max(1, cost - covered);
+
+  // Кандидаты на доплату: сначала привязанные владельцы, если их нет — доступные герои партии
+  const linkedOwners = [...new Set((actor.system?.owners ?? []).filter(Boolean))]
+    .map(u => fromUuidSync(u))
+    .filter(a => a?.documentName === "Actor" && a.type === "character" && (game.user.isGM || a.isOwner));
+  const candidates = linkedOwners.length
+    ? linkedOwners
+    : partyActors().filter(a => game.user.isGM || a.isOwner);
+
+  const eligible = candidates.filter(a => Math.max(0, Math.floor(Number(a.system?.money?.crowns ?? 0))) >= deficit);
+  if (!eligible.length) {
+    const srcParts = [`казна: ${treasury} кр.`];
+    if (canAccessBank) srcParts.push(`банк: ${bankCrowns} кр.`);
+    const ownerHint = candidates.length
+      ? ` Кошельки: ${candidates.map(a => `${a.name} — ${Math.floor(Number(a.system?.money?.crowns ?? 0))} кр.`).join(", ")}.`
+      : " Привяжите владельца к владению или пополните казну.";
+    ui.notifications?.warn?.(
+      `«${actor.name}»: не хватает ${deficit.toLocaleString("ru-RU")} кр. на «${reason}» `
+      + `(нужно ${cost.toLocaleString("ru-RU")} кр.; ${srcParts.join(", ")}).${ownerHint}`
+    );
+    return null;
+  }
+
+  const optsHtml = candidates.map(a => {
+    const cr = Math.max(0, Math.floor(Number(a.system?.money?.crowns ?? 0)));
+    const ok = cr >= deficit;
+    return `<option value="${esc(a.uuid)}"${ok ? "" : " disabled"}>${esc(a.name)} (${cr.toLocaleString("ru-RU")} кр.${ok ? "" : " — не хватает"})</option>`;
+  }).join("");
+
+  const picked = await DialogV2.wait({
+    window: { title: `Оплата: ${reason}`, icon: "fa-solid fa-coins" },
+    classes: ["vedmak", "vedmak-dialog"],
+    position: { width: 460 },
+    content: `<div class="vedmak-roll-dialog">
+      <p>В казне владения «${esc(actor.name)}» недостаточно крон для «<b>${esc(reason)}</b>».</p>
+      <p class="hint">
+        Стоимость: <b>${cost.toLocaleString("ru-RU")} кр.</b> ·
+        Казна: <b>${treasury.toLocaleString("ru-RU")} кр.</b>${canAccessBank ? ` · Банк: <b>${bankCrowns.toLocaleString("ru-RU")} кр.</b>` : ""} ·
+        Не хватает: <b>${deficit.toLocaleString("ru-RU")} кр.</b>
+      </p>
+      <div class="form-group">
+        <label>Списать с кошелька ${linkedOwners.length ? "владельца" : "героя"}</label>
+        <select name="payerUuid">${optsHtml}</select>
+      </div>
+      ${covered > 0 ? `<label class="vd-cb-chk"><input type="checkbox" name="combine" checked> Использовать средства владения (${covered.toLocaleString("ru-RU")} кр.), с кошелька доплатить ${deficit.toLocaleString("ru-RU")} кр.</label>` : ""}
+    </div>`,
+    buttons: [
+      {
+        action: "pay",
+        label: "Оплатить",
+        default: true,
+        callback: (_e, btn) => ({
+          payerUuid: btn.form.elements.payerUuid?.value || "",
+          combine: covered > 0 ? !!btn.form.elements.combine?.checked : false
+        })
+      },
+      { action: "cancel", label: "Отмена" }
+    ],
+    rejectClose: false
+  });
+  if (!picked || picked === "cancel" || !picked.payerUuid) return null;
+
+  const payer = fromUuidSync(picked.payerUuid);
+  if (!payer || payer.type !== "character" || (!game.user.isGM && !payer.isOwner)) {
+    return refuse("Нет прав на списание крон у выбранного персонажа.");
+  }
+  const useCombine = Boolean(picked.combine) && covered > 0;
+  const fromTreasury = useCombine ? treasury : 0;
+  const fromBank = useCombine ? bankCrowns : 0;
+  const fromOwner = useCombine ? deficit : cost;
+  const payerCrowns = Math.max(0, Math.floor(Number(payer.system?.money?.crowns ?? 0)));
+  if (payerCrowns < fromOwner) {
+    ui.notifications?.warn?.(`У «${payer.name}» не хватает ${(fromOwner - payerCrowns).toLocaleString("ru-RU")} кр. (${payerCrowns} из ${fromOwner} кр.).`);
+    return null;
+  }
+
+  if (fromBank > 0) {
+    const bRes = await payEstateFromBank(bankId, fromBank, `${actor.name} — ${reason}`);
+    if (!bRes) return null;
+  }
+  await payer.update({ "system.money.crowns": payerCrowns - fromOwner });
+  if (fromTreasury > 0) await actor.update({ "system.treasury.crowns": 0 });
+
+  const breakdown = [
+    fromTreasury > 0 ? `казна ${fromTreasury}` : "",
+    fromBank > 0 ? `банк ${fromBank}` : "",
+    `${payer.name} ${fromOwner}`
+  ].filter(Boolean).join(" + ");
+  ui.notifications?.info?.(`«${actor.name}»: оплачено ${cost.toLocaleString("ru-RU")} кр. (${breakdown} · ${reason}).`);
+  return { paid: cost, via: useCombine ? "mixed+owner" : "owner", payerUuid: payer.uuid, payerName: payer.name, fromTreasury, fromBank, fromOwner };
+}
+
+/** Добавить или сложить предмет урожая на общем складе владения. */
+async function addEstateStorageItem(estate, { name, type = "gear", img, quantity = 1, system = {} }) {
+  const qty = Math.max(0, Math.floor(Number(quantity) || 0));
+  if (!qty) return null;
+  const existing = estate.items.find(i => i.type === type && i.name === name && (i.flags?.vedmak?.compartment || "general") === "general");
+  if (existing) {
+    const nextQty = (Number(existing.system?.quantity) || 0) + qty;
+    await existing.update({ "system.quantity": nextQty });
+    return { name, quantity: qty, total: nextQty };
+  }
+  await estate.createEmbeddedDocuments("Item", [{
+    name,
+    type,
+    img,
+    system: { ...system, quantity: qty },
+    flags: { vedmak: { compartment: "general" } }
+  }]);
+  return { name, quantity: qty, total: qty };
+}
+
 /** Сбор урожая сельской усадьбы (Управляющий: база 14 + батраки до +5 + Махакамское орошение +2). */
 export async function rollEstateHarvest(estate) {
   if (!estate || estate.type !== "estate") return null;
@@ -100,14 +257,109 @@ export async function rollEstateHarvest(estate) {
   const mode = estate.system?.harvest?.mode || "food";
   const periodDays = mode === "reagents" ? 30 : 90;
   const nextAt = (game.time?.worldTime ?? 0) + periodDays * 86400;
-  const resultText = `${tier.label} (итог ${total}): ${stdYield ? `${stdYield} ед. урожая` : "неурожай"}${rareYield ? ` + ${rareYield} редк.` : ""}${ghBonus ? ` + ${ghBonus} высш. субстанций (Оранжерея)` : ""}`;
-  await estate.update({ "system.harvest.nextAt": nextAt, "system.harvest.lastResult": resultText });
+
+  // Реальное зачисление собранного урожая на склад поместья и выручки в казну
+  const addedItems = [];
+  let crownsEarned = 0;
+  if (stdYield > 0 || rareYield > 0 || ghBonus > 0) {
+    if (mode === "food") {
+      if (stdYield > 0) {
+        const res = await addEstateStorageItem(estate, {
+          name: "Провизия (урожай)",
+          type: "gear",
+          img: "icons/consumables/food/bread-loaf-crusty-brown.webp",
+          quantity: stdYield,
+          system: { category: "food", weight: 0.5, cost: 5, description: "<p>Запасы продовольствия с собственной усадьбы.</p>" }
+        });
+        if (res) addedItems.push(res);
+      }
+      crownsEarned = stdYield * 5 + rareYield * 30;
+    } else if (mode === "reagents") {
+      if (stdYield > 0) {
+        const res = await addEstateStorageItem(estate, {
+          name: "Целебные травы (урожай)",
+          type: "component",
+          img: "icons/consumables/plants/herb-bundle-tied-green.webp",
+          quantity: stdYield,
+          system: { group: "herbs", weight: 0.1, cost: 10, description: "<p>Травы и коренья, собранные на угодьях владения.</p>" }
+        });
+        if (res) addedItems.push(res);
+      }
+      if (rareYield > 0) {
+        const res = await addEstateStorageItem(estate, {
+          name: "Редкие реагенты (урожай)",
+          type: "component",
+          img: "icons/consumables/plants/flower-bud-glowing-purple.webp",
+          quantity: rareYield,
+          system: { group: "herbs", weight: 0.1, cost: 30, description: "<p>Отборные редкие травы и алхимические реагенты с усадьбы.</p>" }
+        });
+        if (res) addedItems.push(res);
+      }
+      crownsEarned = rareYield * 20;
+    } else {
+      const foodQty = Math.ceil(stdYield / 2);
+      const herbQty = Math.floor(stdYield / 2);
+      if (foodQty > 0) {
+        const res = await addEstateStorageItem(estate, {
+          name: "Провизия (урожай)",
+          type: "gear",
+          img: "icons/consumables/food/bread-loaf-crusty-brown.webp",
+          quantity: foodQty,
+          system: { category: "food", weight: 0.5, cost: 5, description: "<p>Запасы продовольствия с собственной усадьбы.</p>" }
+        });
+        if (res) addedItems.push(res);
+      }
+      if (herbQty > 0) {
+        const res = await addEstateStorageItem(estate, {
+          name: "Целебные травы (урожай)",
+          type: "component",
+          img: "icons/consumables/plants/herb-bundle-tied-green.webp",
+          quantity: herbQty,
+          system: { group: "herbs", weight: 0.1, cost: 10, description: "<p>Травы и коренья, собранные на угодьях владения.</p>" }
+        });
+        if (res) addedItems.push(res);
+      }
+      if (rareYield > 0) {
+        const res = await addEstateStorageItem(estate, {
+          name: "Редкие реагенты (урожай)",
+          type: "component",
+          img: "icons/consumables/plants/flower-bud-glowing-purple.webp",
+          quantity: rareYield,
+          system: { group: "herbs", weight: 0.1, cost: 30, description: "<p>Отборные редкие травы и алхимические реагенты с усадьбы.</p>" }
+        });
+        if (res) addedItems.push(res);
+      }
+      crownsEarned = foodQty * 5 + rareYield * 25;
+    }
+    if (ghBonus > 0) {
+      const res = await addEstateStorageItem(estate, {
+        name: "Высшая субстанция (Оранжерея)",
+        type: "component",
+        img: "icons/consumables/potions/vial-cork-glowing-gold.webp",
+        quantity: ghBonus,
+        system: { group: "herbs", weight: 0.1, cost: 50, description: "<p>Выращено в Оранжерее алхимика.</p>" }
+      });
+      if (res) addedItems.push(res);
+    }
+  }
+
+  const creditParts = [];
+  if (addedItems.length) creditParts.push(`склад: ${addedItems.map(i => `${i.name} ×${i.quantity}`).join(", ")}`);
+  if (crownsEarned > 0) creditParts.push(`казна: +${crownsEarned.toLocaleString("ru-RU")} кр.`);
+
+  const resultText = `${tier.label} (итог ${total}): ${stdYield ? `${stdYield} ед. урожая` : "неурожай"}${rareYield ? ` + ${rareYield} редк.` : ""}${ghBonus ? ` + ${ghBonus} высш. субстанций (Оранжерея)` : ""}${creditParts.length ? ` · зачислено (${creditParts.join("; ")})` : ""}`;
+  const patch = { "system.harvest.nextAt": nextAt, "system.harvest.lastResult": resultText };
+  if (crownsEarned > 0) {
+    patch["system.treasury.crowns"] = Math.max(0, Math.floor(Number(estate.system?.treasury?.crowns ?? 0))) + crownsEarned;
+  }
+  await estate.update(patch);
 
   await utilPostCard(estate, `Сбор урожая: ${estate.name}`,
     `<p>Проверка хозяйства (база ${base} + d10 ${roll.fumble ? `−${roll.fumbleValue}` : roll.rollValue} = <b>${total}</b>): <b>${esc(tier.label)}</b>.</p>`
-    + `<p>${esc(resultText)}</p>`,
+    + `<p>${esc(resultText)}</p>`
+    + (creditParts.length ? `<p><b>Зачислено в хозяйство:</b> ${esc(creditParts.join(" · "))}.</p>` : ""),
     { icon: "fa-solid fa-wheat-awn" });
-  return { total, tier, stdYield, rareYield, ghBonus };
+  return { total, tier, stdYield, rareYield, ghBonus, crownsEarned, addedItems };
 }
 
 /** Бросок события владения (1d10 + РБ) + автоматический бросок Угрозы усадьбы (1d6 при 1–3 для сельских). */

@@ -90,14 +90,20 @@
   </div>
 
   <footer class="vd-inn-foot">
-    <button type="button" class="go-btn steel" data-action="postInn">
-      <i class="fa-solid fa-comment" aria-hidden="true"></i> В чат
+    <button type="button" class="go-btn blood" data-action="campHere" data-tooltip="Открыть Привал отряда в режиме «Ночь в корчме» с ценой комнаты этого заведения">
+      <i class="fa-solid fa-campground" aria-hidden="true"></i> Привал здесь
     </button>
     {{#if isGM}}
+    <button type="button" class="go-btn steel" data-action="createInnShop" data-tooltip="Создать актёра-лавку с едой, напитками, комнатами и услугами этой корчмы">
+      <i class="fa-solid fa-store" aria-hidden="true"></i> Создать лавку корчмы
+    </button>
     <button type="button" class="go-btn steel" data-action="saveInn">
       <i class="fa-solid fa-book" aria-hidden="true"></i> Сохранить в журнал
     </button>
     {{/if}}
+    <button type="button" class="go-btn steel" data-action="postInn">
+      <i class="fa-solid fa-comment" aria-hidden="true"></i> В чат
+    </button>
   </footer>
   {{else}}
   <p class="hint vd-inn-empty">Выберите параметры и нажмите «Сгенерировать», чтобы создать таверну или постоялый двор.</p>

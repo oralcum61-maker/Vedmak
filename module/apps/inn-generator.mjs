@@ -151,10 +151,16 @@ export async function generateEstablishment({ typeKey = "auto", sizeKey = "mediu
   const price = base => Math.max(1, Math.round((base + cityExtra) * trait.mult));
 
   const rooms = [];
-  if (single > 0) rooms.push({ label: "Одноместные комнаты", count: single, price: `${price(40)} кр./ночь` });
-  if (double > 0) rooms.push({ label: "Двухместные комнаты", count: double, price: `${price(25)} кр./ночь` });
-  if (dorm > 0) rooms.push({ label: "Общие спальни (по 4 места)", count: dorm, price: `${price(8)} кр./койка` });
-  if (commonBeds > 0) rooms.push({ label: "Общий зал (после закрытия)", count: `${commonBeds} мест`, price: `${price(3)} кр./ночь` });
+  if (single > 0) rooms.push({ label: "Одноместные комнаты", count: single, basePrice: 40 + cityExtra, unitPrice: price(40), price: `${price(40)} кр./ночь` });
+  if (double > 0) rooms.push({ label: "Двухместные комнаты", count: double, basePrice: 25 + cityExtra, unitPrice: price(25), price: `${price(25)} кр./ночь` });
+  if (dorm > 0) rooms.push({ label: "Общие спальни (по 4 места)", count: dorm, basePrice: 8 + cityExtra, unitPrice: price(8), price: `${price(8)} кр./койка` });
+  if (commonBeds > 0) rooms.push({ label: "Общий зал (после закрытия)", count: `${commonBeds} мест`, basePrice: 3 + cityExtra, unitPrice: price(3), price: `${price(3)} кр./ночь` });
+
+  const defaultRoomCost = dorm > 0 ? price(8)
+    : double > 0 ? price(25)
+    : single > 0 ? price(40)
+    : commonBeds > 0 ? price(3)
+    : price(10);
 
   const dcs = SERVICE_DCS[resolvedType] ?? SERVICE_DCS.tavern;
   const services = [];
@@ -184,6 +190,8 @@ export async function generateEstablishment({ typeKey = "auto", sizeKey = "mediu
     sizeKey,
     sizeLabel: sCfg.label,
     bigCity: !!bigCity,
+    priceMult: trait.mult,
+    defaultRoomCost,
     feature: `${trait.label} заведение — славится: ${subject} (${trait.note})`,
     rooms,
     services,
@@ -254,6 +262,128 @@ export async function saveEstablishmentJournal(inn) {
   return doc;
 }
 
+const SERVICE_ITEM_PRICES = {
+  bath:   { name: "Услуга: Ванна / баня",      cost: 12, img: "icons/consumables/drinks/bowl-steaming-brown.webp" },
+  smith:  { name: "Услуга: Кузнец при дворе",  cost: 32, img: "icons/tools/smithing/hammer-sledge-steel-grey.webp" },
+  booths: { name: "Услуга: Частная кабинка",   cost: 3,  img: "icons/environment/settlement/tavern.webp" },
+  stable: { name: "Услуга: Конюшня (ночь)",    cost: 2,  img: "icons/environment/creatures/horse-brown.webp" }
+};
+
+/** Создать актёра-лавку (`type: "loot"`, профиль `innkeeper`) с меню, комнатами и услугами сгенерированной корчмы. */
+export async function createInnShop(inn) {
+  if (!inn || !game.user?.isGM) return null;
+  const baseName = String(inn.name || "Корчма").replace(/^[«"]|[»"]$/g, "").trim() || "Корчма";
+  const actorName = inn.placeName ? `${baseName} (${inn.placeName})` : baseName;
+  const settlementSize = inn.sizeKey === "large" ? "city" : (inn.sizeKey === "small" ? "village" : "town");
+  const markup = Math.max(50, Math.min(250, Math.round((Number(inn.priceMult) || 1) * 100)));
+  const folder = game.folders.find(f => f.type === "Actor" && f.name === "Лавки и корчмы")
+    ?? await Folder.create({ name: "Лавки и корчмы", type: "Actor", color: "#5c4328" });
+
+  const roomsRows = (inn.rooms ?? []).map(r => `<li><b>${esc(r.label)}:</b> ${esc(String(r.count))} — ${esc(r.price)}</li>`).join("");
+  const srvRows = (inn.availableServices ?? []).map(s => `<li><b>${esc(s.label)}</b> — ${esc(s.basePrice)}</li>`).join("");
+  const description = [
+    `<p><em>${esc(inn.typeLabel)} (${esc(inn.sizeLabel)}${inn.bigCity ? ", крупный город" : ""})</em> — ${esc(inn.typeDesc)}</p>`,
+    `<p><b>Особенность:</b> ${esc(inn.feature)}.</p>`,
+    inn.quirk ? `<p><b>Причуда:</b> ${esc(inn.quirk)}</p>` : "",
+    roomsRows ? `<h4>Ночлег</h4><ul>${roomsRows}</ul>` : "",
+    srvRows ? `<h4>Услуги</h4><ul>${srvRows}</ul>` : "",
+    inn.notes ? `<p><b>Заметки:</b> ${esc(inn.notes)}</p>` : ""
+  ].filter(Boolean).join("");
+
+  const shop = await Actor.create({
+    name: actorName,
+    type: "loot",
+    img: "systems/vedmak/assets/fan/people/art-prof-bard.webp",
+    folder: folder.id,
+    ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER },
+    system: {
+      kind: "shop",
+      shopProfile: "innkeeper",
+      settlementSize,
+      markup,
+      buyback: 50,
+      merchantSkill: inn.sizeKey === "large" ? 14 : (inn.sizeKey === "small" ? 10 : 12),
+      money: { crowns: inn.sizeKey === "large" ? 900 : (inn.sizeKey === "small" ? 200 : 450) },
+      description
+    }
+  });
+  if (!shop) return null;
+
+  // Базовое наполнение трактирщика из компендиумов по размеру поселения
+  try {
+    await game.vedmak?.shop?.stockShop?.(shop, { profile: "innkeeper", size: settlementSize, replace: true });
+  } catch (err) {
+    console.warn("vedmak | createInnShop stockShop:", err);
+  }
+
+  // Добавляем фирменное меню, комнаты и доступные услуги корчмы (без дублей по названию)
+  const existingNames = new Set(shop.items.map(i => i.name.trim().toLowerCase()));
+  const extraItems = [];
+  const pushItem = data => {
+    const key = data.name.trim().toLowerCase();
+    if (existingNames.has(key)) return;
+    existingNames.add(key);
+    extraItems.push(data);
+  };
+
+  const menu = [
+    { name: "Кружка эля", category: "drink", cost: 2, weight: 0.5, quantity: 12, img: "icons/consumables/drinks/alcohol-beer-stein-wooden-brown.webp" },
+    { name: "Горячая похлёбка с хлебом", category: "food", cost: 3, weight: 0.5, quantity: 10, img: "icons/consumables/food/soup-broth-bowl-wooden-brown.webp" },
+    { name: "Жаркое с кореньями", category: "food", cost: 6, weight: 0.5, quantity: 6, img: "icons/consumables/meat/steak-seared-brown.webp" },
+    { name: "Дорожный паёк корчмаря", category: "food", cost: 5, weight: 0.5, quantity: 8, img: "icons/consumables/food/bread-loaf-crusty-brown.webp" }
+  ];
+  if (inn.sizeKey !== "small" || (Number(inn.priceMult) || 1) >= 1.2) {
+    menu.push(
+      { name: "Кувшин вина", category: "drink", cost: 8, weight: 1, quantity: 6, img: "icons/consumables/drinks/wine-amphora-cup-gray.webp" },
+      { name: "Крепкая настойка", category: "drink", cost: 10, weight: 0.5, quantity: 4, img: "icons/consumables/drinks/alcohol-spirits-bottle-brown.webp" }
+    );
+  }
+  if (inn.sizeKey === "large" || (Number(inn.priceMult) || 1) >= 1.5) {
+    menu.push(
+      { name: "Туссентское вино (выдержанное)", category: "drink", cost: 20, weight: 1, quantity: 3, img: "icons/consumables/drinks/wine-bottle-corked-red.webp" }
+    );
+  }
+  for (const m of menu) {
+    pushItem({
+      name: m.name, type: "gear", img: m.img,
+      system: { category: m.category, cost: m.cost, weight: m.weight, quantity: m.quantity, availability: "everywhere" }
+    });
+  }
+
+  for (const r of inn.rooms ?? []) {
+    pushItem({
+      name: `Ночлег: ${r.label}`,
+      type: "gear",
+      img: "icons/sundries/misc/key-steel.webp",
+      system: {
+        category: "service",
+        cost: Number(r.basePrice) || Number(r.unitPrice) || 10,
+        weight: 0,
+        quantity: Math.max(1, parseInt(r.count, 10) || 4),
+        description: `<p>Свободно: ${esc(String(r.count))}. Расценка заведения: ${esc(r.price)}.</p>`
+      }
+    });
+  }
+
+  for (const srv of inn.availableServices ?? []) {
+    const spec = SERVICE_ITEM_PRICES[srv.key];
+    if (!spec) continue;
+    pushItem({
+      name: spec.name,
+      type: "gear",
+      img: spec.img,
+      system: { category: "service", cost: spec.cost, weight: 0, quantity: 10, description: `<p>Услуга заведения «${esc(baseName)}» (${esc(srv.basePrice)}).</p>` }
+    });
+  }
+
+  if (extraItems.length) {
+    await shop.createEmbeddedDocuments("Item", extraItems);
+  }
+  shop.sheet?.render(true);
+  ui.notifications?.info?.(`Создана лавка корчмы «${shop.name}» (${shop.items.size} поз., наценка ${markup}%).`);
+  return shop;
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Отдельное окно конструктора заведений (мост с vedmak-map и макросы)        */
 /* -------------------------------------------------------------------------- */
@@ -268,7 +398,9 @@ export class InnGeneratorApp extends HandlebarsApplicationMixin(ApplicationV2) {
     actions: {
       rollInn: InnGeneratorApp.#onRollInn,
       postInn: InnGeneratorApp.#onPostInn,
-      saveInn: InnGeneratorApp.#onSaveInn
+      saveInn: InnGeneratorApp.#onSaveInn,
+      createInnShop: InnGeneratorApp.#onCreateInnShop,
+      campHere: InnGeneratorApp.#onCampHere
     }
   };
 
@@ -350,6 +482,19 @@ export class InnGeneratorApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onSaveInn() {
     if (!this.inn) return;
     await once(this, "saveInn", () => saveEstablishmentJournal(this.inn));
+  }
+
+  static async #onCreateInnShop() {
+    if (!this.inn || !game.user?.isGM) return;
+    await once(this, "createInnShop", () => createInnShop(this.inn));
+  }
+
+  static #onCampHere() {
+    if (!this.inn) return;
+    const roomCost = Number.isFinite(Number(this.inn.defaultRoomCost))
+      ? Number(this.inn.defaultRoomCost)
+      : (Number(this.inn.rooms?.[0]?.unitPrice) || 10);
+    game.vedmak?.camp?.open?.({ mode: "tavern", roomCost, innName: this.inn.name });
   }
 }
 

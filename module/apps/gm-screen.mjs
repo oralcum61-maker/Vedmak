@@ -9,6 +9,7 @@ import { STATS } from "../config/stats.mjs";
 import { toCrowns, worldCurrency, currencies } from "../config/money.mjs";
 import { renderTemplate, once, refuse, compareRu, partyActors, esc, ringHtml, worldSetting } from "../util.mjs";
 import { setWorldSetting } from "../core/sockets.mjs";
+import { registerChatAction } from "../core/chat-actions.mjs";
 import { openCompendiumBrowser } from "./compendium-browser.mjs";
 import { EncounterBuilder, openEncounterBuilder } from "./encounter-builder.mjs";
 import { openPartyCamp } from "../combat/camp.mjs";
@@ -41,6 +42,9 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
     actions: {
       openActor: GmScreen.#onOpenActor,
       groupCheck: GmScreen.#onGroupCheck,
+      promptGroupCheck: GmScreen.#onPromptGroupCheck,
+      applyRefMod: GmScreen.#onApplyRefMod,
+      applyRefDc: GmScreen.#onApplyRefDc,
       rollTable: GmScreen.#onRollTable,
       openRule: GmScreen.#onOpenRule,
       launch: GmScreen.#onLaunch,
@@ -68,8 +72,8 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Отмеченные для проверки герои (id); пусто — все. Переживает перерисовку. */
   picked = null;
-  /** Последний навык и Сложность группы. */
-  check = { skill: "awareness", dc: "" };
+  /** Последний навык/характеристика, Сложность и ситуационная поправка группы. */
+  check = { skill: "awareness", dc: "", mod: "", modLabel: "" };
 
   static open() {
     if (!game.user.isGM) return refuse("Экран ведущего — только для ведущего.");
@@ -244,8 +248,50 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       clearTimeout(timer);
       setWorldSetting("gmNotes", notes.value).catch(err => console.warn("vedmak | gmNotes", err));
     });
-    on(root.querySelector("select[name=skill]"), "change", e => { this.check.skill = e.target.value; });
+    const skillSel = root.querySelector("select[name=skill]");
+    if (skillSel && !skillSel.querySelector('optgroup[data-gs-stats]')) {
+      const grp = document.createElement("optgroup");
+      grp.label = "Характеристики";
+      grp.dataset.gsStats = "1";
+      for (const [k, def] of Object.entries(STATS)) {
+        if (k === "luck") continue;
+        const opt = document.createElement("option");
+        opt.value = `stat:${k}`;
+        opt.textContent = `${def.label} (${def.abbr})`;
+        grp.append(opt);
+      }
+      skillSel.append(grp);
+      if (this.check.skill) skillSel.value = this.check.skill;
+    }
+    const checkBox = root.querySelector(".gs-check");
+    if (checkBox && !checkBox.dataset.vdCheckEnhanced) {
+      checkBox.dataset.vdCheckEnhanced = "1";
+      const row = checkBox.querySelector(".gs-check-row");
+      const dcEl = row?.querySelector("input[name=dc]");
+      if (row && dcEl && !row.querySelector("input[name=checkMod]")) {
+        const modInput = document.createElement("input");
+        modInput.type = "number";
+        modInput.name = "checkMod";
+        modInput.step = "1";
+        modInput.placeholder = "±СЛ";
+        modInput.value = this.check.mod ?? "";
+        modInput.setAttribute("aria-label", "Поправка к Сложности");
+        modInput.dataset.tooltip = "Поправка к Сложности (+N усложняет проверку; клик по модификатору в Справочнике подставляет сюда)";
+        dcEl.after(modInput);
+      }
+      if (row && !checkBox.querySelector("[data-action=promptGroupCheck]")) {
+        const acts = document.createElement("div");
+        acts.className = "gs-check-acts";
+        acts.innerHTML = `<button type="button" class="rs-btn gs-prompt-btn" data-action="promptGroupCheck" data-tooltip="Отправить в общий чат интерактивную карточку — игроки сами кликнут и бросят навык или характеристику с Удачей и бонусами"><i class="fa-solid fa-bullhorn" aria-hidden="true"></i> Запросить у партии</button>`;
+        row.after(acts);
+      }
+    }
+    on(skillSel, "change", e => { this.check.skill = e.target.value; });
     on(root.querySelector("input[name=dc]"), "input", e => { this.check.dc = e.target.value; });
+    on(root.querySelector("input[name=checkMod]"), "input", e => {
+      this.check.mod = e.target.value;
+      if (!e.target.value) this.check.modLabel = "";
+    });
     for (const box of root.querySelectorAll("input[data-pick]")) on(box, "change", () => {
       if (box.checked) this.picked.add(box.dataset.pick); else this.picked.delete(box.dataset.pick);
     });
@@ -294,16 +340,98 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["party"] });
   }
 
-  /** Тайная проверка: отмеченные герои бросают навык без окна и без карточек, ведущему — одна сводная карточка. */
+  /** Тайная проверка: отмеченные герои бросают навык или характеристику без окна и карточек, ведущему — одна сводная карточка. */
   static async #onGroupCheck() {
     const root = this.element;
     const skill = root.querySelector("select[name=skill]")?.value || this.check.skill;
     const dcRaw = root.querySelector("input[name=dc]")?.value ?? "";
+    const modRaw = root.querySelector("input[name=checkMod]")?.value ?? "";
     const dc = dcRaw === "" ? null : Number(dcRaw);
-    Object.assign(this.check, { skill, dc: dcRaw });
+    const mod = modRaw === "" ? 0 : (Number(modRaw) || 0);
+    Object.assign(this.check, { skill, dc: dcRaw, mod: modRaw });
     const heroes = partyActors().filter(a => this.picked.has(a.id));
     if (!heroes.length) return refuse("Отметьте героев для проверки.");
-    await once(this, "groupCheck", () => groupCheck(heroes, skill, dc));
+    await once(this, "groupCheck", () => groupCheck(heroes, skill, dc, { mod, modLabel: this.check.modLabel }));
+  }
+
+  /** Интерактивный запрос проверки в общий чат: игроки сами кликают и бросают навык или характеристику. */
+  static async #onPromptGroupCheck() {
+    if (!game.user.isGM) return;
+    const root = this.element;
+    const checkKey = root.querySelector("select[name=skill]")?.value || this.check.skill;
+    const dcRaw = root.querySelector("input[name=dc]")?.value ?? "";
+    const modRaw = root.querySelector("input[name=checkMod]")?.value ?? "";
+    const dc = dcRaw === "" ? null : Number(dcRaw);
+    const mod = modRaw === "" ? 0 : (Number(modRaw) || 0);
+    Object.assign(this.check, { skill: checkKey, dc: dcRaw, mod: modRaw });
+
+    const label = checkLabelFor(checkKey);
+    const effDc = dc !== null ? Math.max(1, dc + mod) : null;
+    const rollMod = dc === null && mod ? -mod : 0;
+    const modLabel = this.check.modLabel || "";
+    const heroes = partyActors().filter(a => this.picked.has(a.id));
+    const whoLine = heroes.length ? heroes.map(a => esc(a.name)).join(", ") : "Весь отряд";
+    const subParts = [];
+    if (effDc !== null) {
+      subParts.push(mod ? `СЛ ${effDc} (база ${dc} ${mod > 0 ? `+${mod}` : mod}${modLabel ? ` · ${modLabel}` : ""})` : `СЛ ${effDc}`);
+    } else if (mod) {
+      subParts.push(`Поправка к сложности ${mod > 0 ? `+${mod}` : mod}${modLabel ? ` (${modLabel})` : ""}`);
+    } else {
+      subParts.push("Открытая проверка");
+    }
+
+    await ChatMessage.create({
+      speaker: { alias: "Экран ведущего" },
+      content: `<div class="vedmak-card turn gs-prompt-card">
+        <header class="card-head">
+          <span class="card-glyph"><i class="fa-solid fa-bullhorn"></i></span>
+          <div class="card-ident">
+            <span class="card-name">Запрос проверки: ${esc(label)}</span>
+            <span class="card-sub">${esc(subParts.join(" · "))}</span>
+          </div>
+          ${effDc !== null ? `<div class="card-value">${ringHtml()}<b>${effDc}</b><span class="cap">СЛ</span></div>` : ""}
+        </header>
+        <div class="card-body">
+          <p class="gs-prompt-who"><b>Кому:</b> ${whoLine}</p>
+          <div class="vd-chat-acts">
+            <button type="button" class="vd-chat-btn gs-prompt-roll" data-vedmak="gmPromptCheck"
+              data-check-key="${esc(checkKey)}" data-dc="${effDc ?? ""}" data-mod="${rollMod}"
+              data-mod-label="${esc(modLabel)}" data-label="${esc(label)}">
+              <i class="fa-solid fa-dice-d10" aria-hidden="true"></i> Бросить ${esc(label)}${effDc !== null ? ` (СЛ ${effDc})` : ""}
+            </button>
+          </div>
+        </div>
+      </div>`,
+      flags: { [SYS]: { gmPromptCheck: { checkKey, dc: effDc, mod: rollMod, label } } }
+    });
+  }
+
+  /** Подставить ситуационный модификатор из Справочника в поле правки групповой проверки. */
+  static #onApplyRefMod(event, target) {
+    const val = event?.shiftKey ? "" : String(Number(target.dataset.mod) || 0);
+    const label = event?.shiftKey ? "" : String(target.dataset.label || "");
+    this.check.mod = val;
+    this.check.modLabel = label;
+    const input = this.element?.querySelector("input[name=checkMod]");
+    if (input) {
+      input.value = val;
+      input.classList.remove("gs-flash");
+      void input.offsetWidth;
+      input.classList.add("gs-flash");
+    }
+  }
+
+  /** Подставить базовую Сложность из Справочника в поле СЛ групповой проверки. */
+  static #onApplyRefDc(event, target) {
+    const val = event?.shiftKey ? "" : String(Number(target.dataset.dc) || "");
+    this.check.dc = val;
+    const input = this.element?.querySelector("input[name=dc]");
+    if (input) {
+      input.value = val;
+      input.classList.remove("gs-flash");
+      void input.offsetWidth;
+      input.classList.add("gs-flash");
+    }
   }
 
   static async #onRollTable(event, target) {
@@ -319,6 +447,7 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       check: () => v.worldCheck.askWorldCheck(),
       tavern: () => v.tavern.open(),
       inn: () => v.inn?.open?.(),
+      battle: () => v.army?.battle?.(),
       contracts: () => v.contracts.open(),
       factions: () => v.contracts.open({ tab: "factions" }),
       wanted: () => v.contracts.open({ tab: "wanted", region: target.dataset.region || undefined }),
@@ -358,6 +487,12 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
     const worldCur = worldCurrency();
     const curOpts = curList.map(c => `<option value="${esc(c.key)}"${c.key === worldCur.key ? " selected" : ""}>${esc(c.label)} (${esc(c.abbr)})</option>`).join("");
     const names = targets.map(a => esc(a.name)).join(", ");
+    const heroRowsHtml = targets.map(a => `
+      <div class="gs-rw-hero" data-hero-id="${esc(a.id)}">
+        <img src="${esc(a.img)}" alt="" width="24" height="24">
+        <span class="gs-rw-hname">${esc(a.name)}</span>
+        <label class="gs-rw-hip"><span>+ОУ</span><input type="number" name="heroIp_${esc(a.id)}" data-hero-ip="${esc(a.id)}" value="0" min="0" step="1" aria-label="ОУ для ${esc(a.name)}"></label>
+      </div>`).join("");
     const content = `<div class="vedmak-roll-dialog gs-reward-dlg">
       <header class="dlg-head">
         <div class="dlg-ident">
@@ -367,9 +502,13 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       </header>
       <div class="dlg-body">
         <div class="gs-rw-grid">
-          <label class="gs-rw-field"><span class="cap">Очки улучшений (ОУ) каждому</span><input type="number" name="ip" value="0" min="0" step="1"></label>
+          <label class="gs-rw-field"><span class="cap">ОУ всем (база)</span><input type="number" name="ip" value="0" min="0" step="1"></label>
           <label class="gs-rw-field"><span class="cap">Монеты</span><input type="number" name="coins" value="0" min="0" step="1"></label>
           <label class="gs-rw-field"><span class="cap">Валюта</span><select name="currency">${curOpts}</select></label>
+        </div>
+        <div class="gs-rw-heroes">
+          <span class="cap">Индивидуальные ОУ по героям</span>
+          <div class="gs-rw-hlist">${heroRowsHtml}</div>
         </div>
         <label class="plate"><input type="checkbox" name="split" checked><span class="plate-text">Разделить монеты поровну между выбранными</span><b class="plate-value">÷ ${targets.length}</b></label>
         <label class="gs-rw-field"><span class="cap">За что (необязательно)</span><input type="text" name="reason" placeholder="Например: Заказ на грифона или итог сессии"></label>
@@ -379,17 +518,41 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
     const cfg = await DialogV2.wait({
       window: { title: "Награда отряду", icon: "fa-solid fa-coins" },
       classes: ["vedmak", "vedmak-dialog", "check-dialog"],
-      position: { width: 470 },
+      position: { width: 490 },
       content,
+      render: (_ev, dialog) => {
+        const root = dialog.element;
+        const baseIpEl = root?.querySelector('input[name="ip"]');
+        const perInputs = [...(root?.querySelectorAll("input[data-hero-ip]") ?? [])];
+        for (const el of perInputs) {
+          el.addEventListener("input", () => { el.dataset.custom = "1"; });
+        }
+        baseIpEl?.addEventListener("input", () => {
+          const val = baseIpEl.value;
+          for (const el of perInputs) {
+            if (!el.dataset.custom) el.value = val;
+          }
+        });
+      },
       buttons: [
         {
           action: "grant",
           label: "Выдать",
           default: true,
           callback: (event, btn) => {
-            const f = btn.form.elements;
+            const form = btn.form;
+            const f = form.elements;
+            const ipByActor = {};
+            let anyIp = false;
+            for (const el of form.querySelectorAll("input[data-hero-ip]")) {
+              const v = Math.max(0, Math.floor(Number(el.value) || 0));
+              ipByActor[el.dataset.heroIp] = v;
+              if (v > 0) anyIp = true;
+            }
             return {
               ip: Math.max(0, Math.floor(Number(f.ip?.value) || 0)),
+              ipByActor,
+              anyIp,
               coins: Math.max(0, Math.floor(Number(f.coins?.value) || 0)),
               currency: f.currency?.value || worldCur.key,
               split: !!f.split?.checked,
@@ -401,7 +564,7 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       ],
       rejectClose: false
     });
-    if (!cfg || cfg === "cancel" || (!cfg.ip && !cfg.coins)) return null;
+    if (!cfg || cfg === "cancel" || (!cfg.ip && !cfg.anyIp && !cfg.coins)) return null;
     await grantPartyReward(targets, cfg);
     this.render({ parts: ["party"] });
   }
@@ -505,12 +668,17 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
 /**
  * Выдать ОУ и/или монеты группе героев (ведущий) и отправить сводную карточку в чат.
  */
-export async function grantPartyReward(heroes, { ip = 0, coins = 0, currency = null, split = true, reason = "", toChat = true } = {}) {
+export async function grantPartyReward(heroes, { ip = 0, ipByActor = null, coins = 0, currency = null, split = true, reason = "", toChat = true } = {}) {
   const targets = (Array.isArray(heroes) ? heroes : []).filter(a => a?.type === "character");
   if (!targets.length) return null;
-  const ipEach = Math.max(0, Math.floor(Number(ip) || 0));
+  const ipDefault = Math.max(0, Math.floor(Number(ip) || 0));
+  const ipFor = a => {
+    if (ipByActor && Object.hasOwn(ipByActor, a.id)) return Math.max(0, Math.floor(Number(ipByActor[a.id]) || 0));
+    return ipDefault;
+  };
+  const totalIp = targets.reduce((sum, a) => sum + ipFor(a), 0);
   const totalCoins = Math.max(0, Math.floor(Number(coins) || 0));
-  if (!ipEach && !totalCoins) return null;
+  if (!totalIp && !totalCoins) return null;
 
   const allCur = currencies();
   const cur = allCur.find(c => c.key === currency) ?? worldCurrency();
@@ -521,21 +689,26 @@ export async function grantPartyReward(heroes, { ip = 0, coins = 0, currency = n
   for (const a of targets) {
     const share = baseCoins + (remainder > 0 ? 1 : 0);
     if (remainder > 0) remainder--;
+    const heroIp = ipFor(a);
     const patch = {};
-    if (ipEach > 0) {
-      patch["system.improvementPoints.value"] = (a.system.improvementPoints?.value ?? 0) + ipEach;
-      patch["system.improvementPoints.total"] = (a.system.improvementPoints?.total ?? 0) + ipEach;
+    if (heroIp > 0) {
+      patch["system.improvementPoints.value"] = (a.system.improvementPoints?.value ?? 0) + heroIp;
+      patch["system.improvementPoints.total"] = (a.system.improvementPoints?.total ?? 0) + heroIp;
     }
     if (share > 0) {
       patch[`system.money.${cur.key}`] = (a.system.money?.[cur.key] ?? 0) + share;
     }
     if (Object.keys(patch).length) await a.update(patch);
-    rows.push({ name: a.name, ip: ipEach, coins: share, abbr: cur.abbr });
+    rows.push({ name: a.name, ip: heroIp, coins: share, abbr: cur.abbr });
   }
 
   if (toChat) {
+    const uniqueIps = [...new Set(rows.map(r => r.ip))];
+    const uniformIp = uniqueIps.length === 1 ? uniqueIps[0] : null;
     const parts = [];
-    if (ipEach > 0) parts.push(`+${ipEach} ОУ каждому`);
+    if (totalIp > 0) {
+      parts.push(uniformIp !== null ? `+${uniformIp} ОУ каждому` : `ОУ индивидуально (всего ${totalIp})`);
+    }
     if (totalCoins > 0) {
       parts.push(split
         ? `${totalCoins.toLocaleString("ru-RU")} ${cur.abbr} поровну (~${baseCoins} ${cur.abbr})`
@@ -543,17 +716,19 @@ export async function grantPartyReward(heroes, { ip = 0, coins = 0, currency = n
     }
     const listHtml = rows.map(r => {
       const gains = [r.ip ? `+${r.ip} ОУ` : "", r.coins ? `+${r.coins.toLocaleString("ru-RU")} ${esc(r.abbr)}` : ""].filter(Boolean).join(" · ");
-      return `<li><b>${esc(r.name)}</b><span>${gains}</span></li>`;
+      return `<li><b>${esc(r.name)}</b><span>${gains || "—"}</span></li>`;
     }).join("");
+    const badgeVal = totalIp ? (uniformIp !== null ? `+${uniformIp}` : `${totalIp}`) : totalCoins;
+    const badgeCap = totalIp ? (uniformIp !== null ? "ОУ" : "ОУ всего") : esc(cur.abbr);
     await ChatMessage.create({
       speaker: { alias: "Экран ведущего" },
       content: `<div class="vedmak-card turn gs-reward-card"><header class="card-head">`
         + `<span class="card-glyph"><i class="fa-solid fa-coins"></i></span>`
         + `<div class="card-ident"><span class="card-name">Награда отряду</span>`
         + `<span class="card-sub">${esc(reason || parts.join(" · "))}</span></div>`
-        + `<div class="card-value">${ringHtml()}<b>${ipEach ? `+${ipEach}` : totalCoins}</b><span class="cap">${ipEach ? "ОУ" : esc(cur.abbr)}</span></div></header>`
+        + `<div class="card-value">${ringHtml()}<b>${badgeVal}</b><span class="cap">${badgeCap}</span></div></header>`
         + `<div class="card-body"><ul class="gs-rw-chat">${listHtml}</ul></div></div>`,
-      flags: { [SYS]: { reward: { ip: ipEach, coins: totalCoins, currency: cur.key, split } } }
+      flags: { [SYS]: { reward: { ip: uniformIp ?? ipDefault, totalIp, coins: totalCoins, currency: cur.key, split } } }
     });
   }
   return rows;
@@ -611,15 +786,75 @@ export async function rollBiomeEncounter({ biomeKey = null, openBuilder = true }
   return { loc, part, weather: wx, entries, app };
 }
 
+/** Подпись проверки по ключу навыка или характеристики (`stat:will`). */
+function checkLabelFor(key) {
+  if (String(key).startsWith("stat:")) {
+    const sk = String(key).slice(5);
+    return STATS[sk]?.label ?? sk;
+  }
+  return SKILLS[key]?.label ?? key;
+}
+
 /**
- * Тайная групповая проверка навыка: броски героев без окна и карточек; одна карточка ведущему — от лучшего к худшему,
- * с Сложностью — успех или провал и на сколько.
+ * Обработчик интерактивной кнопки чата `gmPromptCheck` — открывает диалог броска навыка или характеристики
+ * для персонажа игрока (с Удачей и модификаторами).
+ */
+export async function handleGmPromptCheck(_message, button) {
+  const checkKey = button?.dataset?.checkKey || "";
+  if (!checkKey) return null;
+  const dcRaw = button?.dataset?.dc ?? "";
+  const dc = dcRaw !== "" && Number.isFinite(Number(dcRaw)) ? Number(dcRaw) : null;
+  const mod = Number(button?.dataset?.mod) || 0;
+  const modLabel = button?.dataset?.modLabel || "Поправка ведущего";
+
+  // Подбираем персонажа игрока: выделенный свой токен → назначенный персонаж → выбор из своих героев
+  let actor = canvas?.tokens?.controlled?.find(t => t.actor?.isOwner && t.actor.type === "character")?.actor
+    ?? (game.user.character?.type === "character" && game.user.character.isOwner ? game.user.character : null);
+  if (!actor) {
+    const owned = (game.user.isGM ? partyActors() : game.actors.filter(a => a.type === "character" && a.isOwner));
+    if (owned.length === 1) {
+      actor = owned[0];
+    } else if (owned.length > 1) {
+      const id = await DialogV2.prompt({
+        window: { title: `Бросок: ${checkLabelFor(checkKey)}`, icon: "fa-solid fa-dice-d10" },
+        classes: ["vedmak", "vedmak-dialog"],
+        content: `<div class="form-group"><label>Кто проходит проверку</label><select name="actorId">${owned.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("")}</select></div>`,
+        ok: { label: "Бросить", callback: (_e, b) => b.form.elements.actorId.value },
+        rejectClose: false
+      });
+      if (!id) return null;
+      actor = game.actors.get(id);
+    }
+  }
+  if (!actor) return refuse("Назначьте себе персонажа или выделите его токен на сцене.");
+
+  const extraParts = mod ? [{ label: modLabel, value: mod }] : [];
+  const opts = { dc, extraParts, subtitle: "Запрос ведущего" };
+  if (checkKey.startsWith("stat:")) {
+    return actor.rollStat(checkKey.slice(5), opts);
+  }
+  return actor.rollSkill(checkKey, opts);
+}
+
+registerChatAction("gmPromptCheck", handleGmPromptCheck);
+
+/**
+ * Тайная групповая проверка навыка или характеристики: броски героев без окна и карточек;
+ * одна карточка ведущему — от лучшего к худшему, с Сложностью — успех или провал и на сколько.
  * @returns {Promise<object[]>} строки карточки
  */
-export async function groupCheck(heroes, skill, dc = null) {
+export async function groupCheck(heroes, skill, dc = null, { mod = 0, modLabel = "" } = {}) {
+  const isStat = String(skill).startsWith("stat:");
+  const key = isStat ? String(skill).slice(5) : skill;
+  const effDc = dc !== null && Number.isFinite(Number(dc)) ? Math.max(1, Number(dc) + (Number(mod) || 0)) : null;
+  const extraParts = (effDc === null && Number(mod))
+    ? [{ label: modLabel || "Поправка ведущего", value: -(Number(mod) || 0) }]
+    : [];
   const rows = [];
   for (const a of heroes) {
-    const r = await a.rollSkill(skill, { skipDialog: true, toChat: false, dc });
+    const r = isStat
+      ? await a.rollStat(key, { skipDialog: true, toChat: false, dc: effDc, extraParts })
+      : await a.rollSkill(key, { skipDialog: true, toChat: false, dc: effDc, extraParts });
     if (!r) continue;
     const margin = r.margin === null || r.margin === undefined ? "" : `${r.margin > 0 ? "+" : ""}${r.margin}`;
     rows.push({ name: a.name, img: a.img, total: r.total, success: r.success,
@@ -628,9 +863,9 @@ export async function groupCheck(heroes, skill, dc = null) {
   }
   rows.sort((x, y) => y.total - x.total);
   const content = await renderTemplate("systems/vedmak/templates/chat/gm-check.hbs",
-    { skill: SKILLS[skill]?.label ?? skill, dc, rows, passed: rows.filter(r => r.success).length });
+    { skill: checkLabelFor(skill), dc: effDc, rows, passed: rows.filter(r => r.success).length });
   await ChatMessage.create({ content, whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
-    speaker: { alias: "Экран ведущего" }, flags: { [SYS]: { gmCheck: { skill, dc } } } });
+    speaker: { alias: "Экран ведущего" }, flags: { [SYS]: { gmCheck: { skill, dc: effDc, mod } } } });
   return rows;
 }
 

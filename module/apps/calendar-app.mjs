@@ -8,7 +8,8 @@ import { MONTHS } from "../config/settlement-core.mjs";
 import {
   dateOf, timeOf, monthGrid, sunTimes, daylight, moonOf, partOfDay, holidaysOn, holidaysOfYear, currentWeather, weatherInfo,
   setWeather, rollWeather, advance, advanceTo, setDate, flowState, setFlow, saveHoliday, deleteHoliday, toggleFestival,
-  announceDay, sceneFollowsCalendar, DAY
+  announceDay, sceneFollowsCalendar, DAY,
+  calendarReminders, addCalendarReminder, deleteCalendarReminder, formatRemainingTime
 } from "../calendar/calendar.mjs";
 import { syncAll } from "../calendar/scene-sync.mjs";
 import { skySvg, moonSvg, dialSvg } from "../calendar/glyphs.mjs";
@@ -64,6 +65,8 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
       cancelHoliday: CalendarApp.#onCancelHoliday,
       deleteHoliday: CalendarApp.#onDeleteHoliday,
       toggleFestival: CalendarApp.#onToggleFestival,
+      addReminder: CalendarApp.#onAddReminder,
+      deleteReminder: CalendarApp.#onDeleteReminder,
       camp: CalendarApp.#onCamp
     }
   };
@@ -149,13 +152,69 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
   _onRender(context, options) {
     super._onRender?.(context, options);
     const today = this.element.querySelector('[data-application-part="today"]');
-    if (!today || (options.parts && !options.parts.includes("today"))) return;
-    bindTimeWheel(today);
-    // Свой сдвиг помнится, даже если ведущий только поменял поля и нажал другую кнопку
-    today.querySelector(".cal-shift")?.addEventListener("change", () => {
-      const n = Math.round(Number(today.querySelector('[name="cal-shift-n"]')?.value) || 0);
-      this.shift = { n: Math.max(1, Math.min(999, n || 1)), unit: Number(today.querySelector('[name="cal-shift-u"]')?.value) || 3600 };
+    if (today && (!options.parts || options.parts.includes("today"))) {
+      bindTimeWheel(today);
+      // Свой сдвиг помнится, даже если ведущий только поменял поля и нажал другую кнопку
+      today.querySelector(".cal-shift")?.addEventListener("change", () => {
+        const n = Math.round(Number(today.querySelector('[name="cal-shift-n"]')?.value) || 0);
+        this.shift = { n: Math.max(1, Math.min(999, n || 1)), unit: Number(today.querySelector('[name="cal-shift-u"]')?.value) || 3600 };
+      });
+    }
+    const side = this.element.querySelector('[data-application-part="side"]');
+    if (side && (!options.parts || options.parts.includes("side"))) {
+      this.#renderReminders(side);
+    }
+  }
+
+  /** Вставить компактную секцию «Напоминания и таймеры ГМа» в правую колонку Календаря. */
+  #renderReminders(side) {
+    if (!game.user.isGM) return;
+    const scroll = side.querySelector(".cal-scroll");
+    if (!scroll) return;
+    scroll.querySelector(".cal-rem-sec")?.remove();
+    const now = game.time?.worldTime ?? 0;
+    const list = calendarReminders();
+    const activeCount = list.filter(r => !r.triggered).length;
+    const rowsHtml = list.length
+      ? list.map(r => {
+          const dd = dateOf(r.dueAt);
+          const remLabel = r.triggered ? "сработало" : formatRemainingTime(r.dueAt, now);
+          return `<li class="cal-rem${r.triggered ? " is-done" : ""}">
+            <div class="cal-rem-main">
+              <span class="cal-rem-txt">${esc(r.text)}</span>
+              <span class="cal-rem-meta"><b>${esc(remLabel)}</b> · ${esc(dd.dateLabel)}, ${esc(dd.timeLabel)}</span>
+            </div>
+            <button type="button" class="rs-x cal-rem-del" data-action="deleteReminder" data-id="${esc(r.id)}" aria-label="Удалить таймер" data-tooltip="Удалить напоминание"><i class="fa-solid fa-trash"></i></button>
+          </li>`;
+        }).join("")
+      : `<li class="cal-hint">Нет активных таймеров.</li>`;
+
+    const sec = document.createElement("div");
+    sec.className = "cal-rem-sec";
+    sec.innerHTML = `
+      <div class="cal-ctl-h cal-rem-h"><h3>Таймеры ГМа</h3><span>${activeCount ? `активных: ${activeCount}` : "шёпот по сроку"}</span></div>
+      <div class="cal-rem-form">
+        <input type="text" name="rem-text" placeholder="Событие, встреча, истечение срока…" aria-label="Текст напоминания">
+        <div class="cal-rail cal-rem-when">
+          <input type="number" name="rem-val" value="1" min="1" max="999" aria-label="Через сколько">
+          <select name="rem-unit" aria-label="Единица времени">
+            <option value="days" selected>дней</option>
+            <option value="hours">часов</option>
+          </select>
+          <button type="button" class="cal-rem-add" data-action="addReminder" data-tooltip="Добавить напоминание"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+        </div>
+      </div>
+      <ul class="cal-rems">${rowsHtml}</ul>
+    `;
+    sec.querySelector('input[name="rem-text"]')?.addEventListener("keydown", ev => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        CalendarApp.#onAddReminder.call(this);
+      }
     });
+    const holsHead = scroll.querySelector(".cal-hols-h");
+    if (holsHead) holsHead.before(sec);
+    else scroll.append(sec);
   }
 
   static #onStep(event, target) { if (game.user.isGM) advance(Number(target.dataset.sec) || 0); }
@@ -266,6 +325,24 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static #onToggleFestival(event, target) { if (game.user.isGM) toggleFestival(target.dataset.id); }
+
+  static async #onAddReminder() {
+    if (!game.user.isGM) return;
+    const sec = this.element?.querySelector(".cal-rem-sec");
+    const text = sec?.querySelector('input[name="rem-text"]')?.value?.trim() ?? "";
+    if (!text) return refuse("Введите текст напоминания.");
+    const val = Math.max(1, Math.min(999, Math.round(Number(sec?.querySelector('input[name="rem-val"]')?.value) || 1)));
+    const unit = sec?.querySelector('select[name="rem-unit"]')?.value || "days";
+    await addCalendarReminder({ text, days: unit === "days" ? val : 0, hours: unit === "hours" ? val : 0 });
+    this.render({ parts: ["side"] });
+  }
+
+  static async #onDeleteReminder(event, target) {
+    if (!game.user.isGM) return;
+    const id = target.dataset.id;
+    if (id) await deleteCalendarReminder(id);
+    this.render({ parts: ["side"] });
+  }
 
   static registerHooks() {
     let pending = null;

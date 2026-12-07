@@ -5,6 +5,7 @@
 //    автоматическим влиянием на цены лавок и летописью деяний партии.
 
 import { SYSTEM_ID, esc, refuse, partyActors } from "../util.mjs";
+import { currencies } from "../config/money.mjs";
 import { resolveActor, setWorldSetting } from "../core/sockets.mjs";
 import { postCard } from "../core/cards.mjs";
 import { rollD10 } from "../dice/check.mjs";
@@ -245,6 +246,9 @@ export function newContract(patch = {}) {
     client: "",
     location: "",
     reward: "200 крон",
+    rewardCurrency: "crowns",
+    rewardIp: 0,
+    deadlineDays: 0,
     skulls: 3,
     factionId: "",
     factionDelta: 1,
@@ -607,10 +611,12 @@ export async function postContractNotice(contract, { mapId = "", extraFlags = nu
 const completingContracts = new Set();
 
 /**
- * Сдать заказ: пометить выполненным, автоматически выплатить кроны отряду (поровну или выбранному герою)
- * и сдвинуть репутацию связанной фракции.
+ * Сдать заказ: пометить выполненным, автоматически выплатить награду в выбранной валюте
+ * (поровну или выбранному герою), выдать ОУ (если заданы) и сдвинуть репутацию связанной фракции.
  */
-export async function completeContract(contractId, { recipientId = "__split__", payCrowns = null, recipients = null } = {}) {
+export async function completeContract(contractId, {
+  recipientId = "__split__", payCrowns = null, payAmount = null, currency = null, rewardIp = null, recipients = null
+} = {}) {
   if (!game.user.isGM) return refuse("Закрывать заказы и выдавать награду может только ведущий.");
   if (!contractId || completingContracts.has(contractId)) return null;
   completingContracts.add(contractId);
@@ -625,27 +631,41 @@ export async function completeContract(contractId, { recipientId = "__split__", 
     for (const s of c.steps ?? []) s.done = true;
     await saveContracts(list);
 
-    const amount = payCrowns !== null ? Math.max(0, Math.floor(Number(payCrowns) || 0)) : parseCrownsAmount(c.reward);
+    const curList = currencies();
+    const curKey = currency || c.rewardCurrency || "crowns";
+    const curCfg = curList.find(x => x.key === curKey) ?? curList[0] ?? { key: "crowns", abbr: "кр.", label: "Кроны" };
+    const rawPay = payAmount !== null ? payAmount : payCrowns;
+    const amount = rawPay !== null ? Math.max(0, Math.floor(Number(rawPay) || 0)) : parseCrownsAmount(c.reward);
+    const ipEach = rewardIp !== null
+      ? Math.max(0, Math.floor(Number(rewardIp) || 0))
+      : Math.max(0, Math.floor(Number(c.rewardIp) || 0));
     const party = Array.isArray(recipients) && recipients.length ? recipients : partyActors();
     const payouts = [];
+    const ipPayouts = [];
 
-    if (amount > 0) {
-      if (recipientId === "__split__" && party.length) {
-        const each = Math.floor(amount / party.length);
-        let rem = amount - each * party.length;
-        for (const a of party) {
-          const share = each + (rem > 0 ? 1 : 0);
-          if (rem > 0) rem--;
-          if (share <= 0) continue;
-          await a.update({ "system.money.crowns": (a.system.money?.crowns ?? 0) + share });
-          payouts.push(`${a.name}: +${share} кр.`);
+    const targets = recipientId === "__split__"
+      ? party.filter(a => a?.type === "character")
+      : (recipientId && recipientId !== "__none__"
+          ? [game.actors.get(recipientId)].filter(a => a?.type === "character")
+          : []);
+
+    if (targets.length && (amount > 0 || ipEach > 0)) {
+      const each = recipientId === "__split__" ? Math.floor(amount / targets.length) : amount;
+      let rem = recipientId === "__split__" ? (amount - each * targets.length) : 0;
+      for (const a of targets) {
+        const share = amount > 0 ? (each + (rem > 0 ? 1 : 0)) : 0;
+        if (rem > 0) rem--;
+        const patch = {};
+        if (share > 0 && a.system?.money) {
+          patch[`system.money.${curCfg.key}`] = (a.system.money[curCfg.key] ?? 0) + share;
+          payouts.push(`${a.name}: +${share} ${curCfg.abbr}`);
         }
-      } else if (recipientId && recipientId !== "__none__") {
-        const target = game.actors.get(recipientId);
-        if (target?.system?.money) {
-          await target.update({ "system.money.crowns": (target.system.money.crowns ?? 0) + amount });
-          payouts.push(`${target.name}: +${amount} кр.`);
+        if (ipEach > 0 && a.system?.improvementPoints) {
+          patch["system.improvementPoints.value"] = (a.system.improvementPoints.value ?? 0) + ipEach;
+          patch["system.improvementPoints.total"] = (a.system.improvementPoints.total ?? 0) + ipEach;
+          ipPayouts.push(`${a.name}: +${ipEach} ОУ`);
         }
+        if (Object.keys(patch).length) await a.update(patch);
       }
     }
 
@@ -673,7 +693,10 @@ export async function completeContract(contractId, { recipientId = "__split__", 
 
     const lines = [
       c.client ? `Заказчик: ${c.client}.` : "",
-      payouts.length ? `Выплата награды (${amount} кр.): ${payouts.join(", ")}.` : (amount ? `Награда: ${amount} кр.` : "Заказ закрыт без денежной выплаты."),
+      payouts.length
+        ? `Выплата награды (${amount} ${curCfg.abbr}): ${payouts.join(", ")}.`
+        : (amount ? `Награда: ${amount} ${curCfg.abbr}.` : "Заказ закрыт без денежной выплаты."),
+      ipPayouts.length ? `Очки улучшений: ${ipPayouts.join(", ")}.` : "",
       factionLine
     ].filter(Boolean);
 
@@ -692,17 +715,33 @@ export async function completeContract(contractId, { recipientId = "__split__", 
   }
 }
 
-/** Создать тайну в «Расследованиях» прямо из заказа Доски. */
+/** Открыть привязанную тайну или создать тайну в «Расследованиях» прямо из заказа Доски. */
 export async function openContractMystery(contractId) {
-  if (!game.user.isGM) return refuse("Создавать тайну из заказа может только ведущий.");
   const list = contracts();
   const c = list.find(x => x.id === contractId);
   if (!c) return null;
-  if (c.mysteryId) {
-    const app = game.vedmak?.investigation?.open?.();
-    if (app) { app.selected = c.mysteryId; app.render(); }
-    return app;
+
+  const { mysteries, linkMysteryContract } = await import("../investigation/investigation.mjs");
+  const existing = mysteries().find(x => (c.mysteryId && x.id === c.mysteryId) || x.contractId === c.id) ?? null;
+
+  if (existing) {
+    if (!game.user.isGM && !existing.visible) {
+      return refuse("Это расследование ещё скрыто ведущим.");
+    }
+    if (game.user.isGM) {
+      if (c.mysteryId !== existing.id) {
+        c.mysteryId = existing.id;
+        await saveContracts(list);
+      }
+      if (existing.contractId !== c.id) {
+        await linkMysteryContract(existing.id, c.id);
+      }
+    }
+    const { InvestigationApp } = await import("../apps/investigation-app.mjs");
+    return InvestigationApp.open(existing.id);
   }
+
+  if (!game.user.isGM) return refuse("Создавать тайну из заказа может только ведущий.");
   const { createMysteryFromContract } = await import("../map/continent-bridge.mjs");
   const m = await createMysteryFromContract({
     id: c.hazardId || c.id,
@@ -716,6 +755,7 @@ export async function openContractMystery(contractId) {
   if (m) {
     c.mysteryId = m.id;
     await saveContracts(list);
+    await linkMysteryContract(m.id, c.id);
   }
   return m;
 }

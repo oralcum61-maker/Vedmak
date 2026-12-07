@@ -1,14 +1,14 @@
 // Состояние, геометрия медальона, эффекты и боевые индикаторы худа «Медальон на цепи».
 // Листовой модуль подсистемы apps/hud/: не импортирует другие файлы из apps/hud/ и combat-hud.mjs.
 
-import { SYSTEM_ID, setting, esc } from "../../util.mjs";
+import { SYSTEM_ID, setting, esc, plural } from "../../util.mjs";
 import { STATUS_EFFECTS } from "../../combat/statuses.mjs";
 import { isWeaponUnloaded } from "../../combat/attack.mjs";
 import { adrenalineState } from "../../combat/adrenaline-state.mjs";
-import { combatantFor, isReadyWeapon } from "../../combat/common.mjs";
+import { combatantFor, isReadyWeapon, resolveActor, actorToken, doneKey } from "../../combat/common.mjs";
 import { aimBonus } from "../../combat/aim.mjs";
-import { reactionState, hasTechnique } from "../../combat/combat-techniques.mjs";
-import { equippedProstheses, prostheticStrike } from "../../combat/prosthetics.mjs";
+import { reactionState, hasTechnique, catSetActive } from "../../combat/combat-techniques.mjs";
+import { equippedProstheses, prostheticStrike, weaponMount } from "../../combat/prosthetics.mjs";
 import { trueFormState, bearFormState, MARDREM } from "../../character/forms-state.mjs";
 import { isSnail, igniSlime } from "../../character/snail-school.mjs";
 import { hudMotion } from "../../fx/hud-motion.mjs";
@@ -147,18 +147,206 @@ export const attackKey = src => `attack:${src.kind}:${src.item?.id ?? ""}`;
 /* ------------------------------ Актор, масштаб и быстрый патч ------------------------------ */
 
 /** Актор, чьи кнопки показывать (только боевые типы: персонажи и чудовища). */
-export function resolveHudActor() {
+export function resolveHudActor(hud = null) {
+  if (game.user.isGM && hud?.pinnedActorUuid) {
+    const pinned = resolveActor(hud.pinnedActorUuid);
+    if (pinned && (pinned.type === "character" || pinned.type === "monster")) return pinned;
+    hud.pinnedActorUuid = null;
+  }
   const first = canvas?.tokens?.controlled?.[0]?.actor ?? null;
   const controlled = (first?.type === "character" || first?.type === "monster") ? first : null;
   if (!game.combat?.started) {
     return setting("hudOutOfCombat", true) && controlled?.isOwner ? controlled : null;
   }
-  const current = game.combat.combatant?.actor ?? null;
-  if (game.user.isGM) return controlled ?? current;
+  const currentRaw = game.combat.combatant?.actor ?? null;
+  const current = (currentRaw?.type === "character" || currentRaw?.type === "monster") ? currentRaw : null;
+  if (game.user.isGM) {
+    if (hud?.gmFollowTurn && current) return current;
+    return controlled ?? current;
+  }
   // Игроку нужен свой лист и на чужом ходу — он защищается
   if (controlled?.isOwner) return controlled;
   if (game.user.character?.isOwner) return game.user.character;
   return current?.isOwner ? current : null;
+}
+
+/**
+ * Найти последнюю в чате свежую непрореагированную карточку атаки, направленную на этого актора.
+ * По умолчанию сканирует последние 12 сообщений чата (лёгкая проверка для баннера входящей атаки).
+ */
+export function findIncomingAttack(actor, limit = 12) {
+  if (!actor || !actor.isOwner) return null;
+  const all = game.messages?.contents ?? [];
+  if (!all.length) return null;
+  const msgs = limit > 0 ? all.slice(-limit) : all;
+  const actorTokUuid = actor.token?.uuid ?? actorToken(actor)?.document?.uuid ?? null;
+  const matchesTarget = t => (actorTokUuid && t?.tokenUuid ? t.tokenUuid === actorTokUuid : t?.actorUuid === actor.uuid);
+  const defendedIds = new Set();
+
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    const f = m?.flags?.vedmak;
+    if (!f) continue;
+    if (f.defense?.kind === "defense" && matchesTarget(f.defender) && f.defense.attackMessageId) {
+      defendedIds.add(f.defense.attackMessageId);
+      continue;
+    }
+    if (f.attack?.kind === "attack") {
+      if (m.visible === false) continue;
+      const atkId = f.defensePrompt?.attackMessageId ?? m.id;
+      if (defendedIds.has(atkId)) continue;
+      if (f.attack.spell && !f.attack.spell.works) continue;
+      const hitTarget = (f.attack.targets ?? []).find(matchesTarget);
+      if (!hitTarget) continue;
+      const dk = doneKey(hitTarget.tokenUuid ?? hitTarget.actorUuid);
+      if (f.defended?.[dk] && game.messages.has(f.defended[dk])) continue;
+      if (atkId !== m.id) {
+        const realMsg = game.messages.get(atkId);
+        if (realMsg?.flags?.vedmak?.defended?.[dk] && game.messages.has(realMsg.flags.vedmak.defended[dk])) continue;
+      }
+      const attackerName = f.attack.attacker?.name || "Противник";
+      const attackLabel = f.attack.label || "Атака";
+      const total = f.attack.hidden ? "?" : (f.attack.roll?.total ?? "");
+      const aimLabel = f.attack.aimLabel || "";
+      const subParts = [attackLabel, total !== "" ? `итог ${total}` : "", aimLabel ? `в ${aimLabel}` : ""].filter(Boolean);
+      return {
+        message: m,
+        messageId: m.id,
+        target: hitTarget,
+        attackerName,
+        attackLabel,
+        total,
+        isSpell: !!f.attack.spell,
+        isRanged: !!f.attack.isRanged,
+        aimLabel,
+        sub: subParts.join(" · "),
+        tip: `Входящая атака от ${attackerName} (${subParts.join(" · ")}) — нажмите, чтобы выбрать защиту (Shift — лучшая защита сразу)`
+      };
+    }
+  }
+  return null;
+}
+
+/** Легковесная подписка на сообщения чата с атаками/защитами для мгновенного обновления баннера в HUD. */
+let hudChatHooksRegistered = false;
+export function registerHudChatHooks(onRelevant) {
+  if (hudChatHooksRegistered || typeof onRelevant !== "function") return;
+  hudChatHooksRegistered = true;
+  const relevant = msg => {
+    const vf = msg?.flags?.vedmak;
+    return !!(vf && (vf.attack || vf.defense || vf.defended));
+  };
+  Hooks.on("createChatMessage", msg => {
+    if (relevant(msg)) onRelevant();
+  });
+  Hooks.on("updateChatMessage", (msg, changes) => {
+    const cf = changes?.flags?.vedmak;
+    const vf = msg?.flags?.vedmak;
+    if (cf?.defended || cf?.attack || vf?.defended || vf?.attack) onRelevant();
+  });
+  Hooks.on("deleteChatMessage", msg => {
+    if (relevant(msg)) onRelevant();
+  });
+}
+
+/** Экономика действий актёра в активном бою (Движение, Действие, Доп. действие и серия ударов). */
+export function readTurnEconomy(actor, combat) {
+  if (!combat?.started || !actor || !combatantFor(actor)) return null;
+  const raw = actor.getFlag(SYSTEM_ID, "turnEcon");
+  const valid = raw && raw.combatId === combat.id && raw.round === combat.round;
+  const move = !!(valid && raw.move);
+  const action = !!(valid && raw.action);
+  const extra = !!(valid && raw.extra);
+  const strikes = valid ? Math.max(0, Number(raw.strikes) || 0) : 0;
+  const strikesMax = valid ? Math.max(0, Number(raw.strikesMax) || 0) : 0;
+  const strikeLabel = valid ? String(raw.strikeLabel || "") : "";
+  const hasSeries = strikes > 0 && strikesMax > 1;
+  const seriesRemaining = hasSeries ? Math.max(0, strikesMax - strikes) : 0;
+  const seriesMore = hasSeries && strikes < strikesMax;
+  const extraCost = catSetActive(actor) ? 2 : 3;
+  const extraMod = catSetActive(actor) ? -2 : -3;
+
+  return {
+    move,
+    action,
+    extra,
+    strikes,
+    strikesMax,
+    strikeLabel,
+    hasSeries,
+    seriesMore,
+    seriesRemaining,
+    canToggle: !!actor.isOwner,
+    moveTip: move
+      ? "Движение: использовано в этом ходу (щелчок — вернуть)"
+      : "Движение: доступно (щелчок — отметить потраченным)",
+    actionTip: action
+      ? "Основное действие: выполнено (отмечается само при атаке/магии/отдыхе; щелчок — вернуть)"
+      : "Основное действие: доступно (отметится при атаке/магии/отдыхе или щелчком вручную)",
+    extraTip: extra
+      ? `Доп. действие (−${extraCost} Вын, ${extraMod}): выполнено (щелчок — вернуть)`
+      : `Доп. действие (−${extraCost} Вын, ${extraMod}): доступно (отмечается при доп. действии или щелчком)`,
+    seriesTip: hasSeries
+      ? (seriesMore
+        ? `Серия ударов (${strikeLabel || "быстрая"}): выполнен ${strikes} из ${strikesMax} — ${plural(seriesRemaining, "остался", "осталось", "осталось")} ещё ${seriesRemaining} ${plural(seriesRemaining, "удар", "удара", "ударов")}! (Щелчок — сбросить)`
+        : `Серия ударов (${strikeLabel || "быстрая"}): выполнены все ${strikes} из ${strikesMax} (Щелчок — сбросить)`)
+      : ""
+  };
+}
+
+/** Список носимого оружия и щитов персонажа для быстрой смены прямо из HUD. */
+export function buildWeaponSwapList(actor) {
+  if (!actor || actor.type !== "character" || actor.system.derived?.bearForm) {
+    return { equipped: [], sheathed: [], hasWeaponSwap: false, sheathedCount: 0 };
+  }
+  const mapEntry = (item, isShield) => {
+    const sy = item.system;
+    const hands = isShield ? 1 : Math.max(0, Number(sy.hands ?? 1));
+    const rel = sy.reliability;
+    const broken = !!(rel?.max > 0 && rel.value <= 0);
+    const unloaded = !isShield && isWeaponUnloaded(item);
+    const oil = !isShield ? (sy.activeOil?.name ?? "") : "";
+    const handsLabel = isShield ? "Щит" : hands >= 2 ? "2Р" : hands === 1 ? "1Р" : "0Р";
+    const subBits = [
+      handsLabel,
+      isShield ? (rel?.max ? `над. ${rel.value}/${rel.max}` : "") : sy.damage,
+      oil ? `масло: ${oil}` : "",
+      unloaded ? "разряжен" : "",
+      broken ? "сломано" : ""
+    ].filter(Boolean);
+    return {
+      id: item.id,
+      name: item.name,
+      img: item.img,
+      equipped: !!sy.equipped,
+      isShield,
+      hands,
+      handsLabel,
+      sub: subBits.join(" · "),
+      unloaded,
+      broken,
+      tip: `${esc(item.name)} (${subBits.join(" · ")}) — ${sy.equipped ? "щелчок, чтобы убрать в ножны" : "щелчок — взять в руки · Shift — добавить без снятия"}`
+    };
+  };
+
+  const weapons = (actor.itemTypes?.weapon ?? [])
+    .filter(w => !w.system.stored && w.system.category !== "natural" && !weaponMount(actor, w))
+    .sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name, "ru"))
+    .map(w => mapEntry(w, false));
+  const shields = (actor.itemTypes?.armor ?? [])
+    .filter(a => a.system.isShield && !a.system.stored)
+    .sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name, "ru"))
+    .map(s => mapEntry(s, true));
+
+  const all = [...weapons, ...shields];
+  const equipped = all.filter(x => x.equipped);
+  const sheathed = all.filter(x => !x.equipped);
+  return {
+    equipped,
+    sheathed,
+    hasWeaponSwap: sheathed.length > 0,
+    sheathedCount: sheathed.length
+  };
 }
 
 /** Найти актора-владельца вверх по цепочке родителей (для предмета или эффекта на предмете). */

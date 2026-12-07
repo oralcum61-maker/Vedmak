@@ -7,6 +7,7 @@
 
 import { SYSTEM_ID, compareRu, setting } from "../util.mjs";
 import { asGM, registerGMHandler } from "../core/sockets.mjs";
+import { ccEnabled } from "../config/campaign-chronicles.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const LIMITED = CONST.DOCUMENT_OWNERSHIP_LEVELS.LIMITED;
@@ -89,7 +90,9 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
       closeLevelMenu: SceneNexus.#onCloseLevelMenu,
       levelUp: SceneNexus.#onLevelUp,
       levelDown: SceneNexus.#onLevelDown,
-      levelConfig: SceneNexus.#onLevelConfig
+      levelConfig: SceneNexus.#onLevelConfig,
+      toggleChronicles: SceneNexus.#onToggleChronicles,
+      openChronicle: SceneNexus.#onOpenChronicle
     }
   };
 
@@ -106,8 +109,12 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
     const on = setting("sceneNexus", true);
     document.body.classList.toggle("vd-nexus-on", on);
     document.body.classList.toggle("vd-nexus-open", on && setting("sceneNexusOpen", false));
+    if (!on) document.body.classList.remove("vd-nexus-chron-open");
     if (on) SceneNexus.schedule();
-    else if (SceneNexus.#instance?.rendered) SceneNexus.#instance.close({ animate: false });
+    else if (SceneNexus.#instance?.rendered) {
+      SceneNexus.#instance.chroniclesOpen = false;
+      SceneNexus.#instance.close({ animate: false });
+    }
   }
 
   static #timer = null;
@@ -136,13 +143,24 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
     // Выделение жетонов — кого переносить; перерисовка только при открытом окне места
     Hooks.on("controlToken", () => { if (SceneNexus.#instance?.pop) again(); });
     Hooks.on("updateUser", (user, changes) => { if ("viewedScene" in changes || "viewedLevel" in changes || "role" in changes) again(); });
-    // Панель этажа закрывается щелчком мимо неё и клавишей Esc
+    // Панель этажа и меню «Хроники» закрываются щелчком мимо них и клавишей Esc
+    const againIfChron = () => { if (SceneNexus.#instance?.chroniclesOpen) SceneNexus.schedule(); };
+    Hooks.on("vedmak.campaignChroniclesChanged", againIfChron);
+    Hooks.on("vedmak.huntersPathChanged", againIfChron);
+    Hooks.on("updateSetting", s => {
+      if (!s?.key?.startsWith(`${SYSTEM_ID}.`)) return;
+      if (["investigation", "huntersPath", "contracts", "mysteries"].some(k => s.key === `${SYSTEM_ID}.${k}`)) againIfChron();
+    });
     document.addEventListener("pointerdown", ev => {
       const nx = SceneNexus.#instance;
       if (nx?.levelMenu && !ev.target.closest?.(".nx-lvlmenu, .nx-level")) nx.#closeLevelMenu();
+      if (nx?.chroniclesOpen && !ev.target.closest?.(".nx-chron-menu, .nx-chron-btn")) nx.#closeChronicles();
     }, true);
     document.addEventListener("keydown", ev => {
-      if (ev.key === "Escape" && SceneNexus.#instance?.levelMenu) SceneNexus.#instance.#closeLevelMenu();
+      if (ev.key !== "Escape") return;
+      const nx = SceneNexus.#instance;
+      if (nx?.levelMenu) nx.#closeLevelMenu();
+      if (nx?.chroniclesOpen) nx.#closeChronicles();
     });
     Hooks.once("ready", () => SceneNexus.refresh());
     registerGMHandler("nexusTravel", travelForUser);
@@ -176,6 +194,8 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
   pop = null;
   /** Этаж в панели правой кнопки (только у ведущего). */
   levelMenu = null;
+  /** Раскрыто ли быстрое меню «Хроники и кампания». */
+  chroniclesOpen = false;
   query = "";
 
   _insertElement(element) {
@@ -269,8 +289,92 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
       levels: here && known(here) ? this.#levels(here) : null,
       levelMenu: gm && here ? this.#levelMenuContext(here) : null,
       groups, total: shown.length,
-      pop: this.open && this.pop ? this.#popContext(game.scenes.get(this.pop), gm) : null
+      pop: this.open && this.pop ? this.#popContext(game.scenes.get(this.pop), gm) : null,
+      chroniclesOpen: this.chroniclesOpen,
+      chroniclesItems: this.chroniclesOpen ? this.#chroniclesItems(gm) : []
     };
+  }
+
+  /** Список пунктов единой панели «Хроники и кампания» для игроков и ведущего. */
+  #chroniclesItems(gm) {
+    const readList = key => {
+      try { return game.settings.get(SYSTEM_ID, key)?.list ?? []; } catch { return []; }
+    };
+    const openContracts = readList("contracts")
+      .filter(c => (gm || c.visible) && (c.status === "open" || c.status === "active")).length;
+    const invOn = setting("investigation", true);
+    const activeMysteries = invOn
+      ? readList("mysteries").filter(m => (gm || m.visible) && !m.solved).length
+      : 0;
+    const wantedOn = ccEnabled("wantedHeat");
+
+    const items = [
+      {
+        key: "browser",
+        label: "Каталог компендиумов",
+        sub: "Снаряжение, алхимия, магия",
+        icon: "fa-solid fa-book-open",
+        badge: ""
+      },
+      {
+        key: "contracts",
+        label: "Доска заказов и фракции",
+        sub: wantedOn ? "Заказы, фракции и розыск" : "Заказы и репутация",
+        icon: "fa-solid fa-scroll",
+        badge: openContracts > 0 ? String(openContracts) : ""
+      }
+    ];
+    if (invOn) {
+      items.push({
+        key: "investigation",
+        label: "Расследования",
+        sub: "Тайны, улики и фокус",
+        icon: "fa-solid fa-magnifying-glass",
+        badge: activeMysteries > 0 ? String(activeMysteries) : ""
+      });
+    }
+    if (ccEnabled("continentalBank")) {
+      items.push({
+        key: "bank",
+        label: "Континентальный банк",
+        sub: "Счета, вклады и ссуды",
+        icon: "fa-solid fa-landmark",
+        badge: ""
+      });
+    }
+    items.push({
+      key: "tavern",
+      label: "Игры в таверне",
+      sub: "Покер на костях и ставки",
+      icon: "fa-solid fa-mug-hot",
+      badge: ""
+    });
+    if (ccEnabled("medicsLedger")) {
+      items.push({
+        key: "diseases",
+        label: "Журнал медика",
+        sub: "Хвори, диагностика, лечение",
+        icon: "fa-solid fa-virus",
+        badge: ""
+      });
+    }
+    if (setting("huntersPath", false)) {
+      items.push({
+        key: "hunting",
+        label: "Путь охотника",
+        sub: "Выслеживание и разделка",
+        icon: "fa-solid fa-paw",
+        badge: ""
+      });
+    }
+    items.push({
+      key: "camp",
+      label: "Привал отряда",
+      sub: "Ночлег, лечение и костёр",
+      icon: "fa-solid fa-campground",
+      badge: ""
+    });
+    return items;
   }
 
   /**
@@ -329,6 +433,10 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
       ev.preventDefault();
       if (!game.user.isGM) return;
       this.levelMenu = this.levelMenu === li.dataset.levelId ? null : li.dataset.levelId;
+      if (this.levelMenu && this.chroniclesOpen) {
+        this.chroniclesOpen = false;
+        document.body.classList.remove("vd-nexus-chron-open");
+      }
       this.render();
     }));
     const menu = el.querySelector(".nx-lvlmenu");
@@ -337,10 +445,22 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
       if (row) menu.style.top = `${row.offsetTop}px`;
       menu.querySelectorAll("input[name]").forEach(input => input.addEventListener("change", () => this.#setElevation(menu)));
     }
+    const chronMenu = el.querySelector(".nx-chron-menu");
+    if (chronMenu) {
+      const btn = el.querySelector(".nx-chron-btn");
+      if (btn) chronMenu.style.top = `${btn.offsetTop}px`;
+    }
   }
 
   #closeLevelMenu() {
     this.levelMenu = null;
+    this.render();
+  }
+
+  #closeChronicles() {
+    if (!this.chroniclesOpen) return;
+    this.chroniclesOpen = false;
+    document.body.classList.remove("vd-nexus-chron-open");
     this.render();
   }
 
@@ -420,8 +540,45 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onToggle() {
     this.open = !this.open;
     document.body.classList.toggle("vd-nexus-open", this.open);
+    if (this.open && this.chroniclesOpen) {
+      this.chroniclesOpen = false;
+      document.body.classList.remove("vd-nexus-chron-open");
+    }
     if (!this.open) this.pop = null;
     this.render();
+  }
+
+  static #onToggleChronicles() {
+    this.chroniclesOpen = !this.chroniclesOpen;
+    document.body.classList.toggle("vd-nexus-chron-open", this.chroniclesOpen);
+    if (this.chroniclesOpen) {
+      this.levelMenu = null;
+      if (this.open) {
+        this.open = false;
+        this.pop = null;
+        document.body.classList.remove("vd-nexus-open");
+      }
+    }
+    this.render();
+  }
+
+  static #onOpenChronicle(event, target) {
+    const key = target?.dataset?.key;
+    this.chroniclesOpen = false;
+    document.body.classList.remove("vd-nexus-chron-open");
+    this.render();
+    const v = game.vedmak;
+    const handlers = {
+      browser: () => v?.browser?.open?.(),
+      contracts: () => v?.contracts?.open?.(),
+      investigation: () => v?.investigation?.open?.(),
+      bank: () => v?.bank?.open?.(),
+      tavern: () => v?.tavern?.open?.(),
+      diseases: () => v?.diseases?.open?.(),
+      hunting: () => v?.hunting?.open?.(),
+      camp: () => v?.camp?.open?.()
+    };
+    handlers[key]?.();
   }
 
   static #onPick(event, target) {

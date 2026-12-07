@@ -8,7 +8,8 @@
 import { setting } from "../util.mjs";
 import { hudMotion } from "../fx/hud-motion.mjs";
 import {
-  MIN_SCALE, resolveHudActor, resolveOwnerActor, isHudCollapsed, fitHudElement, invalidateHudRoom, patchHudVitals
+  MIN_SCALE, resolveHudActor, resolveOwnerActor, isHudCollapsed, fitHudElement, invalidateHudRoom, patchHudVitals,
+  registerHudChatHooks
 } from "./hud/state.mjs";
 import { buildHudContext } from "./hud/context.mjs";
 import { handleOutsideClick, handleHudKeydown, bindHudListeners } from "./hud/bindings.mjs";
@@ -19,7 +20,7 @@ import {
   onEscapeGrapple, onFlipToken, onVerbal, onStunSave, onDeathSave, onToggleStatus,
   onNextTurn, onToggleCollapse, onMagicKind, onEndZone, onBuffClick, onUseMonsterAbility,
   onTargetEnemy, onAskMonsterLore, onHarvestMonster, onSpendReaction, onUseCtReaction,
-  onRollMishap
+  onRollMishap, onSwapWeapon, onToggleTurnEcon, onDefendIncoming, onTogglePinHud, onFocusTurnActor
 } from "./hud/actions.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -66,7 +67,12 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       harvestMonster: onHarvestMonster,
       spendReaction: onSpendReaction,
       useCtReaction: onUseCtReaction,
-      rollMishap: onRollMishap
+      rollMishap: onRollMishap,
+      swapWeapon: onSwapWeapon,
+      toggleTurnEcon: onToggleTurnEcon,
+      defendIncoming: onDefendIncoming,
+      togglePinHud: onTogglePinHud,
+      focusTurnActor: onFocusTurnActor
     }
   };
 
@@ -86,7 +92,7 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Актор, чьи кнопки показывать (только боевые типы: персонажи и чудовища). */
   static actorFor() {
-    return resolveHudActor();
+    return resolveHudActor(CombatHud.#instance);
   }
 
   /** Показать, спрятать или перерисовать худ по текущему состоянию. */
@@ -133,7 +139,22 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static registerHooks() {
     const refresh = () => CombatHud.schedule();
-    for (const hook of ["ready", "createCombat", "deleteCombat", "updateCombat"]) Hooks.on(hook, refresh);
+    for (const hook of ["ready", "createCombat"]) Hooks.on(hook, refresh);
+    Hooks.on("updateCombat", (combat, changes) => {
+      if (game.user?.isGM && combat?.started && ("turn" in changes || "round" in changes)) {
+        const hud = CombatHud.instance;
+        if (!hud.pinnedActorUuid) hud.gmFollowTurn = true;
+      }
+      CombatHud.schedule();
+    });
+    Hooks.on("deleteCombat", () => {
+      const hud = CombatHud.#instance;
+      if (hud) {
+        hud.gmFollowTurn = false;
+        hud.pinnedActorUuid = null;
+      }
+      CombatHud.schedule();
+    });
     for (const hook of ["createCombatant", "deleteCombatant"]) {
       Hooks.on(hook, () => { if (game.combat?.started) CombatHud.schedule(); });
     }
@@ -145,11 +166,17 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       }
       CombatHud.schedule();
     });
-    Hooks.on("controlToken", () => {
+    Hooks.on("controlToken", (_token, controlled) => {
       const hud = CombatHud.#instance;
-      const next = setting("combatHud", true) ? resolveHudActor() : null;
+      if (game.user?.isGM && controlled && hud && !hud.pinnedActorUuid) {
+        hud.gmFollowTurn = false;
+      }
+      const next = setting("combatHud", true) ? resolveHudActor(hud) : null;
       if (hud?.rendered ? next === hud.actor : !next) return;
       CombatHud.schedule();
+    });
+    registerHudChatHooks(() => {
+      if (CombatHud.#instance?.rendered) CombatHud.schedule(60);
     });
     const onRegion = region => {
       const hud = CombatHud.#instance;
@@ -191,7 +218,11 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Актор, показанный в последней отрисовке. */
   actor = null;
-  /** Открытый список: act, def, magic, alc, more, tactics — или ничего. Переживает перерисовки. */
+  /** Ручной замок ведущего: UUID актёра/токена, на котором закреплён HUD (отключает автоследование за ходом). */
+  pinnedActorUuid = null;
+  /** Умный режим ведущего: при смене хода HUD автоматически следует за активным бойцом до клика по другому токену. */
+  gmFollowTurn = false;
+  /** Открытый список: act, def, magic, alc, more, weapons, tactics — или ничего. Переживает перерисовки. */
   pop = null;
   /** Список только что открыт — проиграть появление (обычные перерисовки — без него). */
   popIn = false;

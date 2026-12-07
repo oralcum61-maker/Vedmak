@@ -87,7 +87,7 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       critTreat: onCritTreat,
       restTurn: onRestTurn,
       aimTurn: onAimTurn,
-      restDays: onRestDays,
+      restDays: VedmakActorSheet.#onRestDays,
       manualDamage: onManualDamage,
       controlCheck: onControlCheck,
       ram: onRam,
@@ -230,6 +230,13 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   static async #onProfileSheet() {
     await profileSheet(this);
+  }
+
+  static async #onRestDays() {
+    if (game.vedmak?.camp?.open) {
+      return game.vedmak.camp.open({ actors: [this.actor] });
+    }
+    return onRestDays.call(this);
   }
 
   static #onToggleTrainedOnly() {

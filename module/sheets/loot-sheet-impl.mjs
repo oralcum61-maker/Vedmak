@@ -9,13 +9,13 @@ import {
 import { wantedShopModifiers } from "../campaign/wanted.mjs";
 import { ccEnabled, isContrabandItem } from "../config/campaign-chronicles.mjs";
 import {
-  stockShop, openSellDialog, openRepairOrderDialog, openCraftOrderDialog, claimShopOrder, cancelShopOrder,
+  stockShop, openSellDialog, openBatchSellDialog, openRepairOrderDialog, openCraftOrderDialog, claimShopOrder, cancelShopOrder,
   haggleShopVisit, resetShopHaggle, openExpandedHaggleDialog
 } from "../character/shop.mjs";
 import { voOpt } from "../config/verbal-overhaul.mjs";
 import { factions, factionShopModifiers } from "../campaign/contracts.mjs";
 import { currencies, formatRate } from "../config/money.mjs";
-import { compareRu } from "../util.mjs";
+import { compareRu, normName } from "../util.mjs";
 import { markLockedActions } from "./view-only.mjs";
 
 const TextEditor = foundry.applications.ux.TextEditor.implementation;
@@ -23,7 +23,7 @@ const TextEditor = foundry.applications.ux.TextEditor.implementation;
 /** Действия, доступные тому, кто хранилище только видит (Наблюдатель): купить, продать, заказать/забрать, посмотреть. */
 const VIEW_ACTIONS = new Set([
   "take", "takeMoney", "itemEdit", "itemPost",
-  "sellItem", "orderRepair", "orderCraft", "claimOrder", "haggleVisit", "expandedHaggle"
+  "sellItem", "sellBatch", "orderRepair", "orderCraft", "claimOrder", "haggleVisit", "expandedHaggle"
 ]);
 
 const kg = n => `${formatRate(n)} кг`;
@@ -43,6 +43,7 @@ export class LootSheetImpl {
       itemPost: LootSheetImpl._onItemPost,
       stockShop: LootSheetImpl._onStockShop,
       sellItem: LootSheetImpl._onSellItem,
+      sellBatch: LootSheetImpl._onSellBatch,
       orderRepair: LootSheetImpl._onOrderRepair,
       orderCraft: LootSheetImpl._onOrderCraft,
       claimOrder: LootSheetImpl._onClaimOrder,
@@ -162,6 +163,50 @@ export class LootSheetImpl {
 
   _onRender(context, options) {
     markLockedActions(this, { view: VIEW_ACTIONS, inert: new Set() });
+    const root = this.element;
+    if (!root) return;
+    const input = root.querySelector("input[data-loot-search]");
+    if (!input) return;
+    // Поиск доступен даже Наблюдателю (игроку в лавке), несмотря на DocumentSheetV2._toggleDisabled
+    input.disabled = false;
+    input.removeAttribute("disabled");
+    const saved = this._lootSearch ?? "";
+    if (input.value !== saved) input.value = saved;
+
+    const applySearch = () => {
+      const q = normName(this._lootSearch ?? "");
+      let total = 0;
+      let shown = 0;
+      for (const grp of root.querySelectorAll(".st-group[data-st-group]")) {
+        const grpLabel = normName(grp.querySelector(".group-head .bronze-tag")?.textContent ?? "");
+        const whole = !!q && grpLabel.includes(q);
+        let any = false;
+        for (const row of grp.querySelectorAll(".st-row")) {
+          total++;
+          const nm = normName(row.querySelector(".st-item-name")?.textContent ?? "");
+          const hit = !q || whole || nm.includes(q);
+          row.hidden = !hit;
+          if (hit) { any = true; shown++; }
+        }
+        grp.hidden = !!q && !any;
+      }
+      const cntEl = root.querySelector("[data-loot-search-count]");
+      if (cntEl) {
+        cntEl.hidden = !q;
+        if (q) cntEl.textContent = `${shown} / ${total}`;
+      }
+      const emptyEl = root.querySelector("[data-loot-search-empty]");
+      if (emptyEl) emptyEl.hidden = !q || shown > 0;
+    };
+
+    if (!input.dataset.vdLootSearchBound) {
+      input.dataset.vdLootSearchBound = "1";
+      input.addEventListener("input", () => {
+        this._lootSearch = input.value;
+        applySearch();
+      });
+    }
+    if (saved.trim()) applySearch();
   }
 
 
@@ -209,6 +254,10 @@ export class LootSheetImpl {
 
   static async _onSellItem() {
     await openSellDialog(this.actor);
+  }
+
+  static async _onSellBatch() {
+    await openBatchSellDialog(this.actor);
   }
 
   static async _onOrderRepair() {

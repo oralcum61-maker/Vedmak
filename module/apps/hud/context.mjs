@@ -24,7 +24,8 @@ import {
   MAGIC_ORDER, MAGIC_GROUP_LABELS, LEVEL_ORDER, ELEMENT_ORDER,
   R_GROOVE, ARCS, TICKS, STONE_ANGLES, polarPoint, frac, pct, attackKey,
   effectTimer, plainText, effectTone, rollModsText, fallbackIcon, buildBuffTip,
-  buildHudMeters, buildFormStates, bestHudBlockItem
+  buildHudMeters, buildFormStates, bestHudBlockItem,
+  findIncomingAttack, readTurnEconomy, buildWeaponSwapList
 } from "./state.mjs";
 
 /** Дуги медальона, насечка порога ранения, Энергия, монеты Удачи и токсичность. */
@@ -452,7 +453,11 @@ export function buildHudContext(hud, actor, context) {
   const { sources, sockets, more } = buildSocketsContext(actor, system, spells);
   const { stones, extraStones, extraAt, buffs } = buildStonesAndBuffsContext(actor, system, combat);
   const meters = buildHudMeters(actor, system, { combat, energy, used, sources, isCharacter });
-  const hasTray = buffs.length > 0 || meters.hasMeters;
+  const incomingAttack = findIncomingAttack(actor, 12);
+  const turnEcon = readTurnEconomy(actor, combat);
+  const weaponSwap = buildWeaponSwapList(actor);
+  const hasMeters = meters.hasMeters || !!turnEcon;
+  const hasTray = buffs.length > 0 || hasMeters || !!incomingAttack;
 
   // Алхимия: лёгкий подсчёт всегда; подробные карточки — только когда открыт попап алхимии
   const usableAlch = (actor.itemTypes.alchemical ?? [])
@@ -463,9 +468,15 @@ export function buildHudContext(hud, actor, context) {
     act: true, def: true, magic: spells.length > 0,
     alc: isCharacter || usableAlch.length > 0,
     more: more.length > 0,
+    weapons: weaponSwap.hasWeaponSwap,
     tactics: !isCharacter
   };
   if (hud.pop && !pops[hud.pop]) hud.pop = null;
+
+  const isGM = !!game.user.isGM;
+  const isPinned = !!(isGM && hud.pinnedActorUuid);
+  const gmTurnActorName = (combat && isGM && !isCurrent && combat.combatant?.actor) ? combat.combatant.actor.name : "";
+  const gmCanPin = !!(isGM && (combat || isPinned));
 
   const tactics = hud.pop === "tactics" && !isCharacter ? analyzeMonsterTactics(actor) : null;
   const defenses = hud.pop === "def" ? buildHudDefenses(actor, system, meters.defenseMeter) : [];
@@ -487,8 +498,15 @@ export function buildHudContext(hud, actor, context) {
     vampireMeter: meters.vampireMeter,
     grappledMeter: meters.grappledMeter,
     adrenalineMeter: meters.adrenalineMeter,
-    hasMeters: meters.hasMeters,
+    hasMeters,
     hasTray,
+    incomingAttack,
+    turnEcon,
+    weaponSwap,
+    isGM,
+    isPinned,
+    gmCanPin,
+    gmTurnActorName,
     defenses, stun: d.stun, deathThreshold, dying: d.dying,
     allSpells: magic.allSpells,
     spellCount: spells.length,

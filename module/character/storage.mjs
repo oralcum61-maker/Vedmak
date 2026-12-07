@@ -5,7 +5,7 @@
 // Все мутации чужого хранилища сериализованы на активном ведущем (asGM + serialByStorage).
 
 import { asGM, notifyUser, findRecentMessage } from "../core/sockets.mjs";
-import { CURRENCY_KEYS, moneySetting, formatRate } from "../config/money.mjs";
+import { CURRENCY_KEYS, currencies, toCrowns, moneySetting, formatRate } from "../config/money.mjs";
 import { STORAGE_KINDS } from "../data/actor/loot.mjs";
 import { rollD10 } from "../dice/check.mjs";
 import { factionShopModifiers } from "../campaign/contracts.mjs";
@@ -133,6 +133,123 @@ export function buybackPriceFor(storage, item, qty, hagglePct = 0, actor = null)
 
 /** Кроны словами: «12 кр.». */
 export const crownsLabel = n => `${formatRate(n)} ${moneySetting().list.crowns.abbr}`;
+
+/**
+ * Рассчитать списание суммы `priceCrowns` из кошелька `actor` с авторазменом прочих валют при нехватке крон.
+ * Возвращает план обновления (`ok`, `converted`, `update`, `rollbackUpdate`, `exchanged`, `changeCrowns`, `note`, `totalCrowns`).
+ */
+export function planSpendWithConversion(actor, priceCrowns) {
+  const price = Math.max(0, Math.ceil(Number(priceCrowns) || 0));
+  const money = actor?.system?.money ?? {};
+  const crowns = Math.max(0, Math.floor(Number(money.crowns) || 0));
+  const totalAll = Math.floor(toCrowns(money) + 1e-6);
+  if (price <= 0) {
+    return { ok: true, converted: false, price: 0, crowns, totalCrowns: totalAll, update: null, rollbackUpdate: null, exchanged: [], changeCrowns: 0, note: "" };
+  }
+  if (crowns >= price) {
+    return {
+      ok: true,
+      converted: false,
+      price,
+      crowns,
+      totalCrowns: totalAll,
+      update: { "system.money.crowns": crowns - price },
+      rollbackUpdate: { "system.money.crowns": crowns },
+      exchanged: [],
+      changeCrowns: 0,
+      note: ""
+    };
+  }
+  const others = currencies()
+    .filter(c => c.key !== "crowns" && c.rate > 0 && Math.floor(Number(money[c.key]) || 0) > 0)
+    .map(c => ({ ...c, have: Math.floor(Number(money[c.key]) || 0) }));
+  const deficit = price - crowns;
+  const otherTotal = others.reduce((s, c) => s + c.have * c.rate, 0);
+  const totalCrowns = Math.floor(crowns + otherTotal + 1e-6);
+  if (otherTotal + 1e-6 < deficit) {
+    return { ok: false, converted: false, price, crowns, totalCrowns, deficit, update: null, rollbackUpdate: null, exchanged: [], changeCrowns: 0, note: "" };
+  }
+
+  const used = Object.create(null);
+  let remaining = deficit;
+  let gained = 0;
+
+  // Фаза 1: забираем целые монеты, не перебирая сверх нехватки
+  for (const c of others) {
+    if (remaining <= 1e-9) break;
+    const take = Math.min(c.have, Math.floor((remaining + 1e-9) / c.rate));
+    if (take > 0) {
+      used[c.key] = take;
+      remaining -= take * c.rate;
+      gained += take * c.rate;
+    }
+  }
+  // Фаза 2: остаток покрываем самыми дешёвыми доступными монетами; сдачу возвращаем в кроны
+  if (remaining > 1e-9) {
+    const bySmallRate = others
+      .map(c => ({ ...c, left: c.have - (used[c.key] ?? 0) }))
+      .filter(c => c.left > 0)
+      .sort((a, b) => a.rate - b.rate);
+    for (const c of bySmallRate) {
+      if (remaining <= 1e-9) break;
+      const take = Math.min(c.left, Math.ceil((remaining - 1e-9) / c.rate));
+      if (take > 0) {
+        used[c.key] = (used[c.key] ?? 0) + take;
+        remaining -= take * c.rate;
+        gained += take * c.rate;
+      }
+    }
+    // Если крупная монета из фазы 2 перекрыла часть мелких из фазы 1 — вернуть лишние мелкие монеты
+    for (const c of [...others].sort((a, b) => a.rate - b.rate)) {
+      const taken = used[c.key] ?? 0;
+      if (taken <= 0) continue;
+      const excess = gained - deficit;
+      if (excess + 1e-9 < c.rate) continue;
+      const putBack = Math.min(taken, Math.floor((excess + 1e-9) / c.rate));
+      if (putBack > 0) {
+        used[c.key] = taken - putBack;
+        gained -= putBack * c.rate;
+      }
+    }
+  }
+
+  const gainedCrowns = Math.floor(gained + 1e-6);
+  if (gainedCrowns < deficit) {
+    return { ok: false, converted: false, price, crowns, totalCrowns, deficit, update: null, rollbackUpdate: null, exchanged: [], changeCrowns: 0, note: "" };
+  }
+  const changeCrowns = Math.max(0, gainedCrowns - deficit);
+  const update = { "system.money.crowns": changeCrowns };
+  const rollbackUpdate = { "system.money.crowns": crowns };
+  const exchanged = [];
+  for (const c of others) {
+    const count = used[c.key] ?? 0;
+    if (count <= 0) continue;
+    update[`system.money.${c.key}`] = c.have - count;
+    rollbackUpdate[`system.money.${c.key}`] = c.have;
+    exchanged.push({ key: c.key, label: c.label, abbr: c.abbr, count, crownsValue: Math.round(count * c.rate * 100) / 100 });
+  }
+  const coinsText = exchanged.map(e => `${e.count} ${e.abbr}`).join(", ");
+  const note = changeCrowns > 0
+    ? `авторазмен: ${coinsText} (сдача ${crownsLabel(changeCrowns)})`
+    : `авторазмен: ${coinsText}`;
+  return { ok: true, converted: true, price, crowns, totalCrowns, update, rollbackUpdate, exchanged, changeCrowns, note };
+}
+
+/**
+ * Списать `priceCrowns` крон из кошелька `actor`; при нехватке крон автоматически разменяет прочие валюты кошелька.
+ * @param {Actor} actor
+ * @param {number} priceCrowns
+ * @param {{notify?: boolean}} [opts]
+ */
+export async function spendWithConversion(actor, priceCrowns, { notify = false } = {}) {
+  const plan = planSpendWithConversion(actor, priceCrowns);
+  if (!plan.ok) return plan;
+  if (plan.update) await actor.update(plan.update);
+  if (notify && plan.converted && plan.note) {
+    ui.notifications?.info?.(`${actor.name}: ${plan.note}.`);
+  }
+  return plan;
+}
 
 /** Точка в конце фразы — если её уже не поставило сокращение («кр.»). */
 const sentence = s => (/[.!?…]$/.test(s) ? s : `${s}.`);
@@ -284,10 +401,12 @@ export async function takeFromStorage(storage, item, { hero = null, qty = null, 
   }
 
   const price = shop ? priceFor(storage, item, qty, hagglePct, hero) : 0;
-  const crowns = hero.system.money?.crowns ?? 0;
-  if (price > crowns) {
-    return ui.notifications.warn(`«${item.name}»: нужно ${crownsLabel(price)}, а у «${hero.name}» ${crownsLabel(crowns)} `
-      + "Другие монеты можно обменять в кошельке на листе.");
+  if (price > 0) {
+    const plan = planSpendWithConversion(hero, price);
+    if (!plan.ok) {
+      const extra = plan.totalCrowns > plan.crowns ? ` (всего в валютах ≈ ${crownsLabel(plan.totalCrowns)})` : "";
+      return ui.notifications.warn(`«${item.name}»: нужно ${crownsLabel(price)}, а у «${hero.name}» ${crownsLabel(plan.crowns)}${extra}.`);
+    }
   }
   const request = { storageUuid: storage.uuid, itemId: item.id, qty, heroUuid: hero.uuid, hagglePct, haggleNote, haggleNonce };
   // Всегда через единую очередь на activeGM — устраняет дюп между совладельцами одного хранилища/лавки
@@ -320,8 +439,7 @@ async function performTake({ storageUuid, itemId, qty, heroUuid, hagglePct = 0, 
     safeNote = verified.note;
   }
   const price = shop ? priceFor(storage, item, n, safePct, hero) : 0;
-  const crowns = hero.system.money?.crowns ?? 0;
-  if (price > crowns) return null;
+  if (price > 0 && !planSpendWithConversion(hero, price).ok) return null;
 
   // В инвентарь персонажа: одинаковое складывается
   const same = STACKABLE.includes(item.type)
@@ -338,12 +456,18 @@ async function performTake({ storageUuid, itemId, qty, heroUuid, hagglePct = 0, 
   // Из хранилища
   if (!hasQty(item) || n >= have) await item.delete();
   else await item.update({ "system.quantity": have - n });
+  let payRes = null;
   if (price) {
-    await hero.update({ "system.money.crowns": crowns - price });
+    payRes = await spendWithConversion(hero, price);
     await storage.update({ "system.money.crowns": (storage.system.money.crowns ?? 0) + price });
+    if (payRes.converted && payRes.note) notifyUser(userId, `${hero.name}: ${payRes.note}.`, "info");
   }
   const what = `<b>${esc(item.name)}</b>${n > 1 ? ` ×${n}` : ""}`;
-  const noteTail = safeNote ? ` (${esc(String(safeNote).slice(0, 80))})` : "";
+  const noteParts = [
+    safeNote ? esc(String(safeNote).slice(0, 80)) : "",
+    payRes?.converted && payRes.note ? esc(payRes.note) : ""
+  ].filter(Boolean);
+  const noteTail = noteParts.length ? ` (${noteParts.join("; ")})` : "";
   return postCard(hero, shop ? "Покупка" : "Взято из хранилища",
     `<p>${sentence(`${esc(hero.name)}: ${what} — ${shop ? "в лавке" : "из"} «${esc(storage.name)}»${price ? ` за ${crownsLabel(price)}` : ""}${noteTail}`)}</p>`,
     { icon: `fa-solid ${STORAGE_KINDS[storage.system.kind]?.icon ?? "fa-box-archive"}` });
@@ -432,7 +556,146 @@ export async function sellToShop(storage, item, { qty = null, haggle = null } = 
   return asGM("storageSell", request);
 }
 
-async function performSell({ storageUuid, itemUuid, qty, hagglePct = 0, haggleNote = "", haggleNonce = "", dealMode = "" }, userId) {
+/**
+ * Массовая продажа партии предметов героя в лавку за один проход с одной сводной карточкой в чат.
+ * @param {Actor} storage
+ * @param {Actor} hero
+ * @param {Array<{itemUuid: string, qty?: number}>} items
+ * @param {{dealMode?: string}} [opts]
+ */
+export async function sellBatchToShop(storage, hero, items, { dealMode = "" } = {}) {
+  if (storage?.type !== "loot" || storage.system.kind !== "shop" || hero?.documentName !== "Actor" || hero === storage) return null;
+  if (!hero.isOwner) return ui.notifications.warn(`Продавать вещи «${hero.name}» может владелец персонажа или ведущий.`);
+  if (!game.user.isGM) {
+    const refusal = shopRefusalReason(storage, hero);
+    if (refusal) return ui.notifications.warn(refusal);
+  }
+  const clean = (Array.isArray(items) ? items : [])
+    .filter(x => x?.itemUuid)
+    .map(x => ({ itemUuid: String(x.itemUuid), qty: Math.max(1, Math.floor(Number(x.qty) || 1)) }));
+  if (!clean.length) return null;
+  return asGM("storageSell", { storageUuid: storage.uuid, batch: true, heroUuid: hero.uuid, items: clean, dealMode });
+}
+
+async function performSellBatch({ storageUuid, heroUuid, items = [], dealMode = "" }, userId) {
+  const user = game.users.get(userId);
+  const storage = await fromUuid(storageUuid);
+  const hero = await fromUuid(heroUuid);
+  if (!user || storage?.type !== "loot" || storage.system.kind !== "shop" || hero?.documentName !== "Actor" || hero === storage) return null;
+  if (!storage.testUserPermission(user, "OBSERVER") || !hero.testUserPermission(user, "OWNER")) return null;
+  if (!user.isGM) {
+    const refusal = shopRefusalReason(storage, hero);
+    if (refusal) { notifyUser(userId, refusal, "warn"); return null; }
+  }
+
+  const seenIds = new Set();
+  const valid = [];
+  for (const entry of items ?? []) {
+    const item = await fromUuid(entry?.itemUuid).catch(() => null);
+    if (!item || item.documentName !== "Item" || item.parent !== hero) continue;
+    if (seenIds.has(item.id)) continue;
+    if (item.system?.equipped || item.system?.applied || item.system?.tattoo?.applied) continue;
+    const have = qtyOf(item);
+    if (have <= 0) continue;
+    const n = hasQty(item) ? Math.max(1, Math.min(have, Math.floor(Number(entry.qty) || have))) : 1;
+    const payout = buybackPriceFor(storage, item, n, 0, hero);
+    if (payout <= 0) continue;
+    seenIds.add(item.id);
+    valid.push({
+      item,
+      name: item.name,
+      have,
+      n,
+      payout,
+      contra: ccEnabled("wantedHeat") && isContrabandItem(item)
+    });
+  }
+  if (!valid.length) return null;
+
+  const totalPayout = valid.reduce((s, v) => s + v.payout, 0);
+  const shopCrowns = storage.system.money?.crowns ?? 0;
+  if (shopCrowns < totalPayout) {
+    notifyUser(userId, `В кассе лавки «${storage.name}» только ${crownsLabel(shopCrowns)}, а за партию нужно ${crownsLabel(totalPayout)}.`, "warn");
+    return null;
+  }
+
+  const storageCreates = [];
+  const storageStackAdd = new Map();
+  const heroUpdates = [];
+  const heroDeletes = [];
+  const pendingNewStacks = new Map();
+
+  for (const v of valid) {
+    const { item, have, n } = v;
+    if (STACKABLE.includes(item.type)) {
+      const existing = storage.items.find(i => i.type === item.type && i.name === item.name);
+      if (existing) {
+        storageStackAdd.set(existing.id, (storageStackAdd.get(existing.id) ?? qtyOf(existing)) + n);
+      } else {
+        const key = `${item.type}\u0000${item.name}`;
+        const prevNew = pendingNewStacks.get(key);
+        if (prevNew) {
+          prevNew.system.quantity = (prevNew.system.quantity ?? 1) + n;
+        } else {
+          const data = item.toObject();
+          delete data._id;
+          if (hasQty(item)) data.system.quantity = n;
+          if ("equipped" in data.system) data.system.equipped = false;
+          if ("stored" in data.system) data.system.stored = false;
+          pendingNewStacks.set(key, data);
+          storageCreates.push(data);
+        }
+      }
+    } else {
+      const data = item.toObject();
+      delete data._id;
+      if (hasQty(item)) data.system.quantity = n;
+      if ("equipped" in data.system) data.system.equipped = false;
+      if ("stored" in data.system) data.system.stored = false;
+      storageCreates.push(data);
+    }
+
+    if (!hasQty(item) || n >= have) heroDeletes.push(item.id);
+    else heroUpdates.push({ _id: item.id, "system.quantity": have - n });
+  }
+
+  const storageUpdates = [...storageStackAdd].map(([_id, quantity]) => ({ _id, "system.quantity": quantity }));
+  if (storageUpdates.length) await storage.updateEmbeddedDocuments("Item", storageUpdates);
+  if (storageCreates.length) await storage.createEmbeddedDocuments("Item", storageCreates);
+  if (heroUpdates.length) await hero.updateEmbeddedDocuments("Item", heroUpdates);
+  if (heroDeletes.length) await hero.deleteEmbeddedDocuments("Item", heroDeletes);
+
+  await storage.update({ "system.money.crowns": shopCrowns - totalPayout });
+  await hero.update({ "system.money.crowns": (hero.system.money?.crowns ?? 0) + totalPayout });
+
+  const listHtml = valid.map(v =>
+    `<li><b>${esc(v.name)}</b>${v.n > 1 ? ` ×${v.n}` : ""} — ${crownsLabel(v.payout)}</li>`
+  ).join("");
+  const msg = await postCard(hero, "Продажа партией в лавку",
+    `<p>${esc(hero.name)} продал <b>${valid.length}</b> поз. в лавку «${esc(storage.name)}»:</p>`
+    + `<ul class="vd-bsell-chat-list">${listHtml}</ul>`
+    + `<p>Итого получено: <b>${crownsLabel(totalPayout)}</b>.</p>`,
+    { icon: "fa-solid fa-sack-dollar" });
+
+  const contraItems = valid.filter(v => v.contra);
+  if (contraItems.length) {
+    const isFence = storage.system.shopProfile === "fence";
+    const validModes = new Set(["clean", "standard", "dirty"]);
+    const hasDen = scanPartyContraband(hero).hasSmugglersDen;
+    let safeDealMode = dealMode;
+    if (!validModes.has(safeDealMode) || (safeDealMode === "clean" && !hasDen && !user.isGM)) {
+      safeDealMode = hasDen ? "clean" : (isFence ? "standard" : "dirty");
+    }
+    const contraPayout = contraItems.reduce((s, v) => s + v.payout, 0);
+    const contraNames = contraItems.map(v => v.name).join(", ");
+    await handleContrabandSaleRisk({ itemName: contraNames, payout: contraPayout, dealMode: safeDealMode, heroName: hero.name, actorUuid: hero.uuid });
+  }
+  return msg;
+}
+
+async function performSell(request, userId) {
+  if (request?.batch) return performSellBatch(request, userId);
+  const { storageUuid, itemUuid, qty, hagglePct = 0, haggleNote = "", haggleNonce = "", dealMode = "" } = request ?? {};
   const user = game.users.get(userId);
   const storage = await fromUuid(storageUuid);
   const item = await fromUuid(itemUuid);

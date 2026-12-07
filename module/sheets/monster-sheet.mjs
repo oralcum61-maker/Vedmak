@@ -8,6 +8,9 @@ import { asGM } from "../core/sockets.mjs";
 import { traitSummary } from "../combat/monster-traits.mjs";
 import { professionContext, swapBranch } from "./profession-context.mjs";
 import { setAbilityValue } from "../character/advancement.mjs";
+import { prepareCombatContext } from "./base/combat-context.mjs";
+import { applySignPick } from "./base/gear-magic-context.mjs";
+import { normName } from "../util.mjs";
 
 /** Списки объектов на форме (name="system.abilities.0.name") — собираются обратно в массивы. */
 const OBJECT_ARRAYS = ["abilities", "loot"];
@@ -48,12 +51,17 @@ export class MonsterSheet extends VedmakActorSheet {
       askLoreCheck: MonsterSheet.#onAskLoreCheck,
       rollDefining: MonsterSheet.#onRollDefining,
       rollAbility: MonsterSheet.#onRollAbility,
-      swapBranch: MonsterSheet.#onSwapBranch
+      swapBranch: MonsterSheet.#onSwapBranch,
+      toggleCombatView: MonsterSheet.#onToggleCombatView
     }
   };
 
   /** Способности и добыча: просмотр или правка (состояние окна). */
   editAbilities = false;
+  /** Компактный одноэкранный «Боевой вид» ГМа (состояние окна). */
+  combatView = false;
+  /** Живой DOM-поиск на вкладках Атаки/Снаряжение и Магия (переживает перерисовку). */
+  _tabSearch = { gear: "", magic: "" };
 
   static PARTS = {
     header:  { template: "systems/vedmak/templates/actor/monster-header.hbs" },
@@ -131,6 +139,7 @@ export class MonsterSheet extends VedmakActorSheet {
     });
     context.stats = context.stats.filter(s => s.key !== "luck");
     context.editAbilities = this.editAbilities;
+    context.combatView = this.combatView;
     return context;
   }
 
@@ -166,6 +175,27 @@ export class MonsterSheet extends VedmakActorSheet {
       context.abilityRows = rows;
       // Что из способностей система делает сама: регенерация, бесплотность, полёт
       context.autoTraits = traitSummary(this.actor);
+      // Одноэкранный «Боевой вид» ГМа: атаки, защиты, уязвимости, магия, активные эффекты и статусы
+      if (this.combatView) {
+        prepareCombatContext(this.actor, context);
+        const suscepts = listNames(system.susceptibilities);
+        const resists = listNames(system.resistances);
+        const immunes = listNames(system.immunities);
+        const spells = (this.actor.itemTypes.spell ?? []).map(sp => ({
+          id: sp.id, name: sp.name, img: sp.img, cost: sp.system.staCost ?? 0
+        }));
+        context.combatBlock = {
+          dodgeBase: system.skills.dodge?.base ?? 0,
+          suscepts,
+          resists,
+          immunes,
+          spells,
+          hasModifiers: Boolean(
+            system.weakness || suscepts.length || resists.length || immunes.length
+            || context.hasResistText || system.lacksAnatomy || system.lacksLegs || context.autoTraits?.length
+          )
+        };
+      }
     }
     if (partId === "lore") {
       const [description, common, witcher, notes, playerNotes] = await Promise.all([system.description, system.commonKnowledge,
@@ -210,8 +240,145 @@ export class MonsterSheet extends VedmakActorSheet {
     await this.actor.rollAbility(Number(target.dataset.branch), Number(target.dataset.index), { skipDialog: event.shiftKey });
   }
 
+  static #onToggleCombatView() {
+    this.combatView = !this.combatView;
+    if (this.combatView) this.changeTab("stats", "primary", { force: true });
+    this.render({ parts: ["header", "tabs", "stats"] });
+  }
+
+  _attachFrameListeners() {
+    super._attachFrameListeners();
+    if (this.element.dataset.vdMonsterDelegated) return;
+    this.element.dataset.vdMonsterDelegated = "1";
+    this.element.addEventListener("change", event => {
+      if (event.target instanceof Element && event.target.matches("input[data-sheet-search]")) {
+        event.stopPropagation();
+      }
+    }, true);
+    this.element.addEventListener("keydown", event => {
+      if (event.key === "Enter" && event.target instanceof Element && event.target.matches("input[data-sheet-search]")) {
+        event.preventDefault();
+      }
+    });
+  }
+
+  #applyTabSearch(key) {
+    const root = this.element;
+    if (!root) return;
+    const q = normName(this._tabSearch?.[key] ?? "");
+    if (key === "gear") {
+      const section = root.querySelector(".gear-tab");
+      if (!section) return;
+      let total = 0;
+      let shown = 0;
+      for (const rack of section.querySelectorAll(".gear-rack")) {
+        const rackLabel = normName(rack.querySelector(":scope > .group-head .bronze-tag")?.textContent ?? "");
+        const wholeRack = !!q && rackLabel.includes(q);
+        const items = rack.querySelectorAll(".gear-item");
+        const groups = rack.querySelectorAll(".gear-group");
+        if (items.length) {
+          let any = false;
+          for (const row of items) {
+            total++;
+            const txt = normName(`${row.querySelector(".item-name")?.textContent ?? ""} ${row.querySelector(".item-sub")?.textContent ?? ""}`);
+            const hit = !q || wholeRack || txt.includes(q);
+            row.hidden = !hit;
+            if (hit) { any = true; shown++; }
+          }
+          rack.hidden = !!q && !any;
+        } else if (groups.length) {
+          let anyRack = false;
+          for (const grp of groups) {
+            const catLabel = normName(grp.querySelector(".gear-cat")?.textContent ?? "");
+            const wholeGrp = wholeRack || (!!q && catLabel.includes(q));
+            let anyGrp = false;
+            for (const tile of grp.querySelectorAll(".gear-tile")) {
+              total++;
+              const txt = normName(`${tile.querySelector(".tile-name")?.textContent ?? ""} ${tile.querySelector(".tile-meta")?.textContent ?? ""}`);
+              const hit = !q || wholeGrp || txt.includes(q);
+              tile.hidden = !hit;
+              if (hit) { anyGrp = true; anyRack = true; shown++; }
+            }
+            grp.hidden = !!q && !anyGrp;
+          }
+          rack.hidden = !!q && !anyRack;
+        } else {
+          rack.hidden = !!q && !wholeRack;
+        }
+      }
+      const cnt = section.querySelector('[data-search-count="gear"]');
+      if (cnt) { cnt.hidden = !q; if (q) cnt.textContent = `${shown} / ${total}`; }
+      const empty = section.querySelector('[data-search-empty="gear"]');
+      if (empty) empty.hidden = !q || shown > 0;
+      return;
+    }
+    if (key === "magic") {
+      const section = root.querySelector(".magic-tab");
+      if (!section) return;
+      let total = 0;
+      let shown = 0;
+      const signsPanel = section.querySelector(".vd-panel.signs");
+      if (signsPanel) {
+        const visiblePairs = new Set();
+        for (const col of signsPanel.querySelectorAll(".sign-col")) {
+          total++;
+          const hit = !q || normName(col.textContent).includes(q);
+          col.hidden = !hit;
+          if (hit) {
+            shown++;
+            const pairId = col.querySelector("[data-pair-id]")?.dataset.pairId;
+            if (pairId) visiblePairs.add(pairId);
+          }
+        }
+        signsPanel.hidden = !!q && visiblePairs.size === 0;
+        if (!q) applySignPick(this);
+        else {
+          const details = [...section.querySelectorAll(".sign-detail")];
+          const firstMatch = details.find(d => visiblePairs.has(d.dataset.pairId));
+          for (const d of details) d.hidden = d !== firstMatch;
+        }
+      }
+      for (const grp of section.querySelectorAll(".vd-panel.spell-group")) {
+        const grpLabel = normName(grp.querySelector(".group-head .bronze-tag")?.textContent ?? "");
+        const wholeGrp = !!q && grpLabel.includes(q);
+        let any = false;
+        for (const card of grp.querySelectorAll(".spell-card")) {
+          total++;
+          const txt = normName(`${card.querySelector(".item-name")?.textContent ?? ""} ${card.querySelector(".spell-text")?.textContent ?? ""}`);
+          const hit = !q || wholeGrp || txt.includes(q);
+          card.hidden = !hit;
+          if (hit) { any = true; shown++; }
+        }
+        grp.hidden = !!q && !any;
+      }
+      const cnt = section.querySelector('[data-search-count="magic"]');
+      if (cnt) { cnt.hidden = !q; if (q) cnt.textContent = `${shown} / ${total}`; }
+      const empty = section.querySelector('[data-search-empty="magic"]');
+      if (empty) empty.hidden = !q || shown > 0;
+    }
+  }
+
   _onRender(context, options) {
     super._onRender(context, options);
+    this.element?.classList.toggle("vm-combat-mode", !!this.combatView);
+    const parts = Array.isArray(options?.parts) ? options.parts : null;
+    const hasPart = id => !parts || parts.includes(id);
+    this._listen("input[data-sheet-search]", "input", (_event, input) => {
+      const key = input.dataset.sheetSearch;
+      if (!key) return;
+      this._tabSearch[key] = input.value;
+      this.#applyTabSearch(key);
+    });
+    for (const key of ["gear", "magic"]) {
+      if (!hasPart(key)) continue;
+      const input = this.element?.querySelector(`input[data-sheet-search="${key}"]`);
+      if (!input) continue;
+      input.disabled = false;
+      input.removeAttribute("disabled");
+      const val = this._tabSearch[key] ?? "";
+      if (input.value !== val) input.value = val;
+      if (val.trim()) this.#applyTabSearch(key);
+    }
     // Значения древа и определяющего навыка хранятся в предмете профессии — как у персонажа
     this._listen("input.ability-value", "change", (event, input) => {
       event.stopPropagation();

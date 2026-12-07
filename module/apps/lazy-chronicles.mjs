@@ -4,7 +4,8 @@
 
 import { registerGMHandler, resolveActor, userOwnsAny } from "../core/sockets.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
-import { partyActors } from "../util.mjs";
+import { registerPipeline } from "../core/pipeline.mjs";
+import { partyActors, worldSetting } from "../util.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import { aggregateDiseaseFlags } from "../config/diseases-flags.mjs";
 import {
@@ -309,6 +310,7 @@ const loadEstate = () => (estatePromise ??= import("../campaign/estate.mjs"));
 export const estateLazyApi = {
   bankLedger: () => bankLazyApi.bankLedger(),
   payMonthlyUpkeep: (...args) => loadEstate().then(m => m.payMonthlyUpkeep(...args)),
+  chargeEstateCost: (...args) => loadEstate().then(m => m.chargeEstateCost(...args)),
   rollEstateHarvest: (...args) => loadEstate().then(m => m.rollEstateHarvest(...args)),
   rollEstateEvent: (...args) => loadEstate().then(m => m.rollEstateEvent(...args)),
   rollCursedMirror: (...args) => loadEstate().then(m => m.rollCursedMirror(...args)),
@@ -509,8 +511,20 @@ export function registerChroniclesAndCommerceLazy() {
     serialKey: ({ estateUuid }) => estateUuid || "estateUpkeep"
   });
 
-  // Пульс Календаря: грузит chronicle-pulse.mjs только когда включён хоть один из 4 модулей Хроник
-  const anyPulseOn = () => ccEnabled("medicsLedger") || ccEnabled("diplomatsLedger") || ccEnabled("propertyHoldings") || ccEnabled("continentalBank");
+  // Пульс Календаря: грузит chronicle-pulse.mjs при наличии любых активных триггеров мира
+  const anyPulseOn = () => {
+    if (ccEnabled("medicsLedger") || ccEnabled("diplomatsLedger") || ccEnabled("propertyHoldings") || ccEnabled("continentalBank")) return true;
+    try {
+      if ((game.settings.get(SYS, "calendarReminders")?.list ?? []).some(r => !r.triggered)) return true;
+      if ((game.settings.get(SYS, "contracts")?.list ?? []).some(c => c.status !== "done" && c.status !== "failed" && Number(c.deadlineDays) > 0)) return true;
+    } catch { /* настройки ещё не готовы */ }
+    for (const a of game.actors ?? []) {
+      if (a.type === "settlement") return true;
+      if (a.type === "character" && a.system?.addictions?.length) return true;
+      if (a.type === "loot" && a.system?.orders?.some(o => o.status === "pending")) return true;
+    }
+    return false;
+  };
   Hooks.on("updateWorldTime", (worldTime, delta) => {
     if (!game.user?.isGM || game.users.activeGM?.id !== game.user.id || !(delta > 0) || !anyPulseOn()) return;
     loadPulse().then(m => m.processChroniclePulse(worldTime, delta)).catch(err => console.error("vedmak | chronicle-pulse:", err));
@@ -523,11 +537,37 @@ export function registerChroniclesAndCommerceLazy() {
     Hooks.on(h, ef => { if (ef?.flags?.vedmak?.disease || ef?.parent?.type === "character") dropPulse(); });
   }
   for (const h of ["createActor", "updateActor", "deleteActor"]) {
-    Hooks.on(h, a => { if (a?.type === "character" || a?.type === "estate") dropPulse(); });
+    Hooks.on(h, a => { if (["character", "estate", "loot", "settlement"].includes(a?.type)) dropPulse(); });
   }
-  for (const key of ["pulseApplyRumor", "pulseCancelRumor", "pulseBankInterest", "pulseOpenBank", "pulseEstateUpkeep", "pulseEstateHarvest", "pulseEstateEvent"]) {
+  for (const key of [
+    "pulseApplyRumor", "pulseCancelRumor", "pulseBankInterest", "pulseOpenBank",
+    "pulseEstateUpkeep", "pulseEstateHarvest", "pulseEstateEvent",
+    "pulseDeleteReminder", "pulseOpenActor", "pulseClaimShopOrder",
+    "pulseAddictionRoll", "pulseOpenCouncil", "pulseSettlementWeek", "pulseOpenContract"
+  ]) {
     registerChatAction(key, async (msg, btn) => (await loadPulse()).PULSE_CHAT_HANDLERS[key](msg, btn));
   }
+
+  // Привал → авто-восстановление Фокуса расследований (ленивый пайплайн, не грузит investigation.mjs до реальной потери Фокуса)
+  registerPipeline("camp.rest", async ctx => {
+    if (!worldSetting("investigation", true) || !(ctx?.days > 0)) return;
+    if (!(ctx?.actor?.system?.focus?.lost > 0)) return;
+    const mod = await import("../investigation/investigation.mjs");
+    await mod.restFocusForCamp(ctx);
+  }, { id: "investigation-focus", priority: 50 });
+
+  // Сдача привязанного контракта из карточки раскрытой тайны + интерактивный запрос проверки от ведущего
+  registerChatAction("completeLinkedContract", async (_msg, btn) => {
+    if (!game.user?.isGM) return;
+    const id = btn?.dataset?.contractId;
+    if (!id) return;
+    const [, { ContractBoardApp }] = await Promise.all([ensureRareCss(), import("./contract-board.mjs")]);
+    return ContractBoardApp.promptComplete(id);
+  });
+  registerChatAction("gmPromptCheck", async (msg, btn) => {
+    const mod = await import("./gm-screen.mjs");
+    return mod.handleGmPromptCheck(msg, btn);
+  });
 
   // Хранилища и Лавки: ленивые сокеты + лёгкий перерендер открытой лавки при ходе часов
   registerGMHandler("storageTake", async (data, userId) => (await loadStorage()).takeQueued(data, userId));

@@ -1,4 +1,11 @@
 <section class="tab gear-tab {{tab.cssClass}}" data-group="{{tab.group}}" data-tab="{{tab.id}}">
+  <div class="skills-head vd-search-head">
+    <span class="vd-search-wrap">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <input type="search" class="skill-find vd-tab-search" data-sheet-search="gear" placeholder="Найти оружие, броню или снаряжение…" aria-label="Поиск по снаряжению" autocomplete="off">
+    </span>
+    <span class="vd-search-count" data-search-count="gear" hidden></span>
+  </div>
   {{#if isCharacter}}
   <div class="vd-panel purse">
     <div class="coins">
@@ -223,4 +230,5 @@
     {{/each}}
     </div>
   </div>
+  <p class="hint vd-search-empty" data-search-empty="gear" hidden>По запросу ничего не найдено.</p>
 </section>

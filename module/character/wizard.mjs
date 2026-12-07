@@ -6,18 +6,19 @@
 
 import { variantsOf, EASY_SKILL_RACES, EASY_SKILL_PROFESSIONS } from "../config/profession-variants.mjs";
 import { SKILLS } from "../config/skills.mjs";
-import { HOMELANDS, ORIGIN_REGIONS, CREATION, nativeLanguage } from "../config/character.mjs";
+import { HOMELANDS, ORIGIN_REGIONS, CREATION, creationSkillCost, nativeLanguage } from "../config/character.mjs";
 import {
   buildLifepath, clearRoll, dependents, rollDie, setDecadeRisk,
   rollLifepathStep, rollLifepathSection, rollLifepathRest, postLifepathRolls, editLifepathNote, findEntry, VAMPIRE_RACE
 } from "./lifepath.mjs";
 import { SCHOOL_KITS, schoolKitFor } from "../config/school-gear.mjs";
 import { SHOP_PAGE } from "./wizard-shop.mjs";
-import { replaceWarning, GENERATED_BIO, applyCharacter } from "./wizard-apply.mjs";
+import { replaceWarning, GENERATED_BIO, applyCharacter, hasExistingProgress, existingProgressSummary } from "./wizard-apply.mjs";
 import {
   STEPS, STAT_KEYS, MOUNTAIN_RACES, SECRET_AGENT, professionKit,
   statParts, baseStats, professionSkillKeys, finalSkills,
-  buildMagicGroups, chosenMagic, validateWizard, canRaiseField
+  buildMagicGroups, chosenMagic, validateWizard, canRaiseField,
+  shopTotals, computeStartGearWeight
 } from "./wizard-steps.mjs";
 import {
   buildLifepathTables, buildHeroContext, prepareRaceContext, prepareOriginContext,
@@ -46,7 +47,9 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       raceUuid: "", origin: "", homeland: "", homelandRoll: null, vassalRoll: null, language: "",
       // notes — свои описания событий жизненного пути (путь броска → {was, text})
       // lifepathRegion — по каким таблицам корника бросать (северянин, нильфгаардец, нелюдь); "" — по региону происхождения
-      lifepath: true, rolls: {}, notes: {}, lifepathKind: "", lifepathRegion: "",
+      lifepath: true, quietLifepath: true, rolls: {}, notes: {}, lifepathKind: "", lifepathRegion: "",
+      // При повторном запуске на существующем персонаже — сохранять ОУ, деньги, репутацию, розыск и фракции
+      preserveProgress: hasExistingProgress(this.actor),
       // Возраст 80 выставила раса «ведьмак», а не игрок: при смене расы вернём прежний (ageAuto — признак, ageBefore — прежний)
       ageAuto: false, ageBefore: null,
       professionUuid: "", coverUuid: "", variant: "", skillChoices: {},
@@ -76,7 +79,9 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   #draftPayload() {
-    return { v: 1, savedAt: Date.now(), wiz: foundry.utils.deepClone(this.wiz) };
+    const wiz = foundry.utils.deepClone(this.wiz);
+    delete wiz._startGearWeight;
+    return { v: 1, savedAt: Date.now(), wiz };
   }
 
   #restoreDraft() {
@@ -179,6 +184,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       lpNote: CharacterWizard.#onLifepathNote,
       rollStats: CharacterWizard.#onRollStats,
       resetStats: CharacterWizard.#onResetStats,
+      distributeProfSkills: CharacterWizard.#onDistributeProfSkills,
       rollMoney: CharacterWizard.#onRollMoney,
       setField: CharacterWizard.#onSetField,
       shopAdd: CharacterWizard.#onShopAdd,
@@ -277,13 +283,13 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Идёт бросок пути: второй щелчок не бросает ту же строку дважды. */
   #lifepathBusy = false;
 
-  /** Следующий бросок пути — в чат. */
+  /** Следующий бросок пути (в чат, если не включён тихий режим). */
   async #lifepathStep() {
     if (this.#lifepathBusy) return;
     this.#lifepathBusy = true;
     try {
       const res = await rollLifepathStep(this.wiz.rolls, this.#lifepathOpts);
-      if (res) await postLifepathRolls(this.actor, res.rows, { roll: res.roll, name: this.wiz.name });
+      if (res && !this.wiz.quietLifepath) await postLifepathRolls(this.actor, res.rows, { roll: res.roll, name: this.wiz.name });
     } finally {
       this.#lifepathBusy = false;
     }
@@ -354,6 +360,8 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       stepId: s.step, problem: validation[s.step], [`is_${s.step}`]: true,
       hideHero: s.step === "gear" || s.step === "summary",
       hasDraft: this.#hasDraft,
+      hasExistingProgress: hasExistingProgress(this.actor),
+      existingProgressSummary: existingProgressSummary(this.actor),
       race, profession: prof, isWitcher: this.isWitcher, isVampire: this.isVampire,
       // Таблицы жизненного пути — одним выбором: обычный путь корника по столбцу региона или путь из другой книги
       lifepathTables: buildLifepathTables(s, this.#lifepathRegion),
@@ -382,8 +390,12 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     if (s.step === "magic") Object.assign(context, prepareMagicContext({ wiz: s, magicGroups, magicFilter: this.#magicFilter }));
     if (s.step === "gear" && prof) {
-      // Лавка: индекс кэшируется, каталог и корзина обновляются на месте без перерисовки окна
-      this.#shopItems = await this.#shopIndex();
+      // Лавка: индекс кэшируется, каталог и корзина обновляются на месте без перерисовки окна;
+      // учитываем вес бесплатного стартового снаряжения (раса, профессия/школа, жизненный путь)
+      const gearNames = [...(race?.system.grants ?? []), ...(this.kit?.gearFixed ?? []), ...s.gear, ...(lp.effects?.items ?? [])];
+      const [shopItems, startW] = await Promise.all([this.#shopIndex(), computeStartGearWeight(gearNames)]);
+      this.#shopItems = shopItems;
+      s._startGearWeight = startW;
       Object.assign(context, prepareGearContext({
         wiz: s, race, prof, cover: this.cover, kit: this.kit, pathSchool: this.#pathSchool, lp,
         shopItems: this.#shopItems,
@@ -391,6 +403,8 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       }));
     }
     if (s.step === "summary") {
+      const gearNames = [...(race?.system.grants ?? []), ...(this.kit?.gearFixed ?? []), ...s.gear, ...(lp.effects?.items ?? [])];
+      s._startGearWeight = await computeStartGearWeight(gearNames);
       context.summary = buildSummaryContext({
         wiz: s, actor: this.actor, race, prof, cover: this.cover, kit: this.kit, variants: this.variants,
         lp, isWitcher: this.isWitcher, nativeLanguageKey: this.nativeLanguageKey, magicGroups, validation
@@ -661,6 +675,8 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     } else if (field === "lifepath" || field === "statMode" || field === "level" || field === "name" || field === "gender" || field === "language") {
       s[field] = value;
       if (field === "language") this.#pruneChoices();
+    } else if (field === "quietLifepath" || field === "preserveProgress") {
+      s[field] = !!value;
     } else if (field === "lifepathTable") {
       // «regular:north» — обычный путь по столбцу региона, иначе — путь из книги. Броски прежних таблиц не подходят — начинаем заново
       const [kind, region = ""] = String(value).startsWith("regular:") ? ["", value.slice(8)] : [value, ""];
@@ -833,13 +849,13 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#saveAndRender();
   }
 
-  /** Бросить раздел: броски карточки по одному — каждый в чат и сразу на экран. */
+  /** Бросить раздел: броски карточки по одному (в чат, если не включён тихий режим). */
   static async #onLifepathSection() {
     if (this.#lifepathBusy) return;
     this.#lifepathBusy = true;
     try {
       await rollLifepathSection(this.wiz.rolls, this.#lifepathOpts, async res => {
-        await postLifepathRolls(this.actor, res.rows, { roll: res.roll, name: this.wiz.name });
+        if (!this.wiz.quietLifepath) await postLifepathRolls(this.actor, res.rows, { roll: res.roll, name: this.wiz.name });
         this.#saveAndRender();
       });
     } finally {
@@ -854,13 +870,13 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     if (entry && await editLifepathNote(entry, this.wiz.notes)) this.#saveAndRender();
   }
 
-  /** Добросить остаток пути разом — все броски одной карточкой в чат. */
+  /** Добросить остаток пути разом (в чат одной карточкой, если не включён тихий режим). */
   static async #onLifepathRest() {
     if (this.#lifepathBusy) return;
     this.#lifepathBusy = true;
     try {
       const res = rollLifepathRest(this.wiz.rolls, this.#lifepathOpts);
-      await postLifepathRolls(this.actor, res.rows, { name: this.wiz.name });
+      if (!this.wiz.quietLifepath) await postLifepathRolls(this.actor, res.rows, { name: this.wiz.name });
     } finally {
       this.#lifepathBusy = false;
     }
@@ -883,6 +899,46 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static #onResetStats() {
     for (const k of STAT_KEYS) this.wiz.stats[k] = 5;
+    this.#saveAndRender();
+  }
+
+  /** Равномерно распределить оставшиеся очки профессии (44) по профессиональным навыкам до предела 6. */
+  static #onDistributeProfSkills() {
+    const prof = this.profession;
+    if (!prof) return;
+    const s = this.wiz;
+    const keys = professionSkillKeys(prof, this.kit, s);
+    const cap = CREATION.skillCapCreation ?? 6;
+    const budget = CREATION.professionSkillPoints ?? 44;
+    const hard = k => this.hardAtCreation(k);
+    const stepCost = (k, v) => creationSkillCost(v + 1, hard(k)) - creationSkillCost(v, hard(k));
+    const spent = () => keys.reduce((sum, k) => sum + creationSkillCost(s.profSkills[k] ?? 0, hard(k)), 0) + (s.defining || 0);
+
+    // Гарантируем минимум 1 в определяющем и каждом профессиональном навыке, пока хватает бюджета
+    if ((s.defining || 0) < 1 && spent() + 1 <= budget) s.defining = 1;
+    for (const k of keys) {
+      const cur = s.profSkills[k] ?? 0;
+      if (cur < 1) {
+        const c = stepCost(k, cur);
+        if (spent() + c <= budget) s.profSkills[k] = 1;
+      }
+    }
+
+    // Распределяем остаток равномерно, поднимая сначала навыки с наименьшим текущим уровнем
+    const slots = [{ defining: true, key: null }, ...keys.map(key => ({ defining: false, key }))];
+    const getVal = slot => (slot.defining ? (s.defining || 0) : (s.profSkills[slot.key] ?? 0));
+    const getCost = slot => (slot.defining ? 1 : stepCost(slot.key, getVal(slot)));
+
+    for (let guard = 0; guard < 200; guard++) {
+      const left = budget - spent();
+      if (left <= 0) break;
+      const eligible = slots.filter(sl => getVal(sl) < cap && getCost(sl) <= left);
+      if (!eligible.length) break;
+      eligible.sort((a, b) => getVal(a) - getVal(b));
+      const pick = eligible[0];
+      if (pick.defining) s.defining = getVal(pick) + 1;
+      else s.profSkills[pick.key] = getVal(pick) + 1;
+    }
     this.#saveAndRender();
   }
 
@@ -926,6 +982,15 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     updateShopUi(this.element, {
       items: this.#shopItems, ui: this.#shopUi, wiz: this.wiz, race: this.race, lp, validation: this.#validate(lp)
     });
+    const wt = this.element?.querySelector("[data-shop-weight]");
+    if (wt) {
+      const t = shopTotals(this.wiz, this.race, lp);
+      wt.classList.toggle("off", t.maxWeight > 0 && t.weight > t.maxWeight);
+      wt.innerHTML = `Нагрузка: <b>${t.weight}</b> / ${t.maxWeight} кг`;
+      wt.dataset.tooltip = t.startWeight > 0
+        ? `Стартовое снаряжение: ${t.startWeight} кг + покупки: ${t.shopWeight} кг`
+        : "Вес снаряжения относительно предела (Тел × 10)";
+    }
   }
 
   static #onShopAdd(event, target) {
@@ -1021,11 +1086,12 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     const problems = this.#validate(lp);
     if (problems.summary) return ui.notifications.warn(problems.summary);
     const actor = this.actor;
+    const preserveProgress = !!this.wiz.preserveProgress;
     const hasData = actor.items.size > 0 || Object.values(actor.system.skills).some(sk => sk.value > 0);
     if (hasData || actor.system.lifepath) {
       const ok = await DialogV2.confirm({
         window: { title: "Создать персонажа" },
-        content: replaceWarning(actor)
+        content: replaceWarning(actor, { preserveProgress })
       });
       if (!ok) return;
     }
@@ -1040,7 +1106,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
           + " «Нет» — текст останется, лишнее уберёте сами.</p>"
       });
     }
-    await applyCharacter(this, lp, { clearBio });
+    await applyCharacter(this, lp, { clearBio, preserveProgress });
     this.#draftApplied = true;
     await this.#clearDraft();
     ui.notifications.info(`Персонаж «${this.wiz.name}» создан.`);

@@ -270,6 +270,7 @@
     url("../assets/textures/baked/plate.webp") center / 384px, #1f2024;
   box-shadow: 0 0 0 1px #060708, inset 0 1px 0 rgba(255, 240, 215, .11), inset 0 -1px 0 rgba(0, 0, 0, .6), 0 18px 34px rgba(0, 0, 0, .7); }
 .hm.hm-has-tray .hm-pop { bottom: calc(100% + 44px); max-height: calc(100vh - 330px); }
+.hm.hm-has-tray.hm-has-incoming .hm-pop { bottom: calc(100% + 80px); max-height: calc(100vh - 366px); }
 .hm-pop.side-l { left: 0; } .hm-pop.side-r { right: 0; }
 .hm-pop h4 { position: relative; display: flex; margin: 0 4px 8px; padding: 0 0 7px; border: 0; font: 600 9.5px/1 var(--vd-font-body); letter-spacing: .24em; text-transform: uppercase;
   color: var(--hm-blood-lite); text-shadow: 0 1px 0 rgba(0, 0, 0, .95); }
@@ -503,3 +504,181 @@
 
 body.vd-no-anim .hm *, body.vd-no-anim .hm *::before, body.vd-no-anim .hm *::after { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .hm *, .hm *::before, .hm *::after { animation: none !important; transition: none !important; } }
+
+/* ─── Баннер входящей атаки («Атака: [Имя] — Защититься») ─── */
+.hm-incoming {
+  flex: 1 0 100%; display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 3px 6px 3px 9px;
+  border-radius: 2px; cursor: var(--cursor-pointer, pointer);
+  background: linear-gradient(90deg, rgba(140, 40, 26, .42), rgba(34, 18, 16, .88) 55%, rgba(22, 16, 15, .92));
+  box-shadow: inset 3px 0 0 #d4583f, inset 0 1px 0 rgba(255, 220, 200, .14), 0 0 0 1px rgba(184, 67, 44, .65);
+  transition: filter .14s ease, box-shadow .14s ease;
+}
+.hm-incoming:hover {
+  filter: brightness(1.1);
+  box-shadow: inset 3px 0 0 #f08a72, inset 0 1px 0 rgba(255, 228, 210, .24), 0 0 0 1px rgba(224, 115, 90, .85);
+}
+.hm-inc-ico { flex: none; font-size: 12px; color: #f09a86; text-shadow: 0 1px 2px #000; }
+.hm-inc-txt { flex: 1 1 auto; min-width: 0; font-size: 11.5px; line-height: 1.2; color: var(--hm-silver); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 0 #000; }
+.hm-inc-txt b { font-weight: 600; color: #ffe0d6; }
+.hm-inc-txt small { margin-left: 5px; font-size: 10.5px; color: #cfc6b4; opacity: .88; }
+.hm-inc-cta {
+  flex: none; padding: 3px 8px; border-radius: 2px;
+  font: 600 9.5px/1.1 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase;
+  color: #2b1d07; text-shadow: 0 1px 0 rgba(255, 236, 180, .45);
+  background: linear-gradient(180deg, #f2dc98, #c9a352 55%, #8f6c2c);
+  box-shadow: 0 0 0 1px #3a2a0c, inset 0 1px 0 rgba(255, 246, 210, .55);
+}
+
+/* ─── Экономика действий хода (Движ. / Действ. / Доп. + серия ударов) ─── */
+.hm-econ {
+  display: inline-flex; align-items: center; gap: 3px; padding-right: 6px; margin-right: 1px;
+  border-right: 1px solid rgba(255, 240, 215, .11);
+}
+.hm-e-chip {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px; border-radius: 3px;
+  font: 600 9.5px/1 var(--vd-font-body); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap;
+  color: var(--hm-silver) !important; cursor: var(--cursor-pointer, pointer);
+  background: linear-gradient(180deg, #212429, #111317);
+  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .1), 0 0 0 1px #44474f;
+  transition: filter .12s ease, opacity .12s ease, box-shadow .12s ease;
+}
+.hm-e-chip:hover { filter: brightness(1.14); box-shadow: inset 0 1px 0 rgba(255, 245, 225, .18), 0 0 0 1px #8e887c; }
+.hm-e-dot {
+  width: 6px; height: 6px; border-radius: 50%; flex: none;
+  background: radial-gradient(circle at 35% 30%, #dcf0c2, #7fa25c 65%, #3c5226);
+  box-shadow: 0 0 4px rgba(138, 168, 106, .6);
+}
+.hm-e-chip.spent {
+  color: var(--hm-dim) !important; text-decoration: line-through; opacity: .72;
+  background: #0c0d0f;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .9), 0 0 0 1px #2c2e34;
+}
+.hm-e-chip.spent .hm-e-dot {
+  background: #23252a; box-shadow: inset 0 1px 2px #000, 0 0 0 1px #4a463f;
+}
+.hm-e-series {
+  display: inline-flex; align-items: center; justify-content: center; height: 24px; min-width: 28px; padding: 0 6px;
+  border-radius: 3px; font: 400 13px/1 var(--vd-font-head); font-variant-numeric: tabular-nums; white-space: nowrap;
+  cursor: var(--cursor-pointer, pointer);
+}
+.hm-e-series.more {
+  color: #fce2a4 !important; background: linear-gradient(180deg, #3c2b10, #1e1508);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 180, .22), 0 0 0 1px rgba(201, 163, 82, .85), 0 0 7px rgba(201, 163, 82, .32);
+}
+.hm-e-series.done {
+  color: var(--hm-ash) !important; background: #0d0e11;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .9), 0 0 0 1px #3b3e45;
+}
+.hm-e-series:hover { filter: brightness(1.14); }
+
+/* ─── Быстрая смена оружия из HUD (кнопка-ножны над гнездом 0 и попап) ─── */
+.hm-wswap-btn {
+  position: absolute; right: 16px; top: 44px; z-index: 3;
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  height: 20px; min-width: 34px; padding: 0 6px; border-radius: 10px;
+  font: 600 9.5px/1 var(--vd-font-body); font-variant-numeric: tabular-nums;
+  color: var(--hm-silver) !important; cursor: var(--cursor-pointer, pointer);
+  background: radial-gradient(circle at 50% 25%, #2e3036, #101114 80%);
+  box-shadow: 0 0 0 1.5px #8e887c, 0 0 0 2.5px #060708, inset 0 1px 2px rgba(255, 245, 225, .14), 0 3px 6px rgba(0, 0, 0, .65);
+  transition: filter .12s ease, box-shadow .12s ease;
+}
+.hm-wswap-btn i { font-size: 9px; color: var(--hm-brass-lite); }
+.hm-wswap-btn b { font: 400 11.5px/1 var(--vd-font-head); color: var(--hm-silver); }
+.hm-wswap-btn:hover, .hm-wswap-btn.on {
+  box-shadow: 0 0 0 1.5px #e8c56f, 0 0 0 2.5px #060708, inset 0 1px 2px rgba(255, 240, 200, .25), 0 0 8px rgba(201, 163, 82, .35);
+}
+.hm-pop.weapons { width: 316px; }
+.hm-wlist { display: flex; flex-direction: column; }
+.hm-wrow {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  padding: 5px 6px 5px 4px; border-radius: 2px; cursor: var(--cursor-pointer, pointer);
+  border-bottom: 1px solid rgba(0, 0, 0, .45); box-shadow: 0 1px 0 rgba(255, 240, 215, .035);
+}
+.hm-wrow img { width: 28px; height: 28px; border: 0; border-radius: 2px; box-shadow: 0 0 0 1px #060708; }
+.hm-wrow .n { font-size: 12.5px; line-height: 1.15; color: var(--hm-ink); text-shadow: 0 1px 0 #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-wrow .n small { display: block; font: 600 8.5px/1.3 var(--vd-font-body); letter-spacing: .1em; text-transform: uppercase; color: var(--hm-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-wrow:hover { background: linear-gradient(90deg, rgba(201, 163, 82, .18), rgba(201, 163, 82, .03)); }
+.hm-wrow.on { background: linear-gradient(90deg, rgba(201, 163, 82, .12), transparent); }
+.hm-wrow.broken img { filter: grayscale(.8) brightness(.7); }
+.hm-wtag {
+  flex: none; padding: 3px 7px; border-radius: 2px;
+  font: 600 8.5px/1 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase;
+  color: var(--hm-ash); background: #0d0e11; box-shadow: inset 0 1px 2px #000, 0 0 0 1px #3b3e45;
+}
+.hm-wrow:hover .hm-wtag { color: var(--hm-silver); box-shadow: inset 0 1px 2px #000, 0 0 0 1px var(--hm-brass); }
+.hm-wtag.on { color: #f0d68f; background: #261f0e; box-shadow: inset 0 1px 2px #000, 0 0 0 1px rgba(201, 163, 82, .75); }
+
+/* ─── Мини-кнопки ведущего на медальоне (Закрепить / К активному ходу) ─── */
+.hm-gm-btn {
+  position: absolute; top: 7px; z-index: 3; width: 22px; height: 22px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 10px; color: var(--hm-ash) !important; cursor: var(--cursor-pointer, pointer);
+  background: radial-gradient(circle at 50% 30%, #2a2b30, #0e0f11 78%);
+  box-shadow: 0 0 0 1.5px #6f6a60, 0 0 0 2.5px #060708, 0 3px 6px rgba(0, 0, 0, .6);
+  transition: filter .12s ease, color .12s ease, box-shadow .12s ease;
+}
+.hm-gm-ret { left: 26px; color: var(--hm-brass-lite) !important; }
+.hm-gm-pin { right: 26px; }
+.hm-gm-btn:hover { color: var(--hm-silver) !important; box-shadow: 0 0 0 1.5px #d8d1c2, 0 0 0 2.5px #060708, 0 3px 6px rgba(0, 0, 0, .65); }
+.hm-gm-pin.on {
+  color: #2b1d07 !important;
+  background: linear-gradient(180deg, #f2dc98, #c9a352 60%, #8f6c2c);
+  box-shadow: 0 0 0 1.5px #f0d68f, 0 0 0 2.5px #060708, 0 0 10px rgba(201, 163, 82, .45);
+}
+
+/* ─── Трекер боя: мини-иконки состояния рядом с именем и кнопка «Отложить ход» ─── */
+.vd-ct-inline {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; vertical-align: middle;
+}
+.vd-ct-ico {
+  display: inline-flex; align-items: center; gap: 2px; height: 16px; padding: 0 4px; border-radius: 2px;
+  font: 600 9px/1 var(--vd-font-body); font-variant-numeric: tabular-nums;
+  background: #0d0e11; border: 1px solid #35373e; color: #cfc6b4;
+}
+.vd-ct-ico i { font-size: 9px; line-height: 1; }
+.vd-ct-ico b { font-weight: 600; font-size: 9.5px; }
+.vd-ct-ico.maintain { color: #d4cbf2; border-color: #5c4b8f; background: #19142b; }
+.vd-ct-ico.reload { color: #f0d68f; border-color: #8f6e2d; background: #261c0b; }
+.vd-ct-ico.def { color: #c7d4e6; border-color: #4b5d75; background: #131a24; }
+.vd-ct-badge.held {
+  display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0 5px; border-radius: 2px;
+  font: 600 8.5px/1 var(--vd-font-body); letter-spacing: .06em; text-transform: uppercase;
+  color: #f3d79e; background: #281f0e; border: 1px solid #8f6c2c;
+}
+.vd-ct-badge.held i { font-size: 8px; }
+.vd-ct-hold {
+  display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 7px; margin-left: auto;
+  border-radius: 2px; border: 1px solid #8f6c2c; cursor: var(--cursor-pointer, pointer);
+  font: 600 8.5px/1 var(--vd-font-body); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap;
+  color: #f3dba0; background: linear-gradient(180deg, #332712, #1b1409);
+  box-shadow: inset 0 1px 0 rgba(255, 236, 180, .18), 0 1px 3px rgba(0, 0, 0, .6);
+}
+.vd-ct-hold:hover { filter: brightness(1.15); border-color: #c9a352; color: #fff0c8; }
+.vd-ct-hold i { font-size: 8.5px; }
+
+/* ─── Карточка «Итог боя» и пакетная кнопка AoE-урона в чате ─── */
+.chat-message .vedmak-card .vd-aoe-dmg-btn { cursor: var(--cursor-pointer, pointer); }
+.chat-message .vedmak-card.vd-post-combat .vd-pc-sec { margin-top: 6px; }
+.chat-message .vedmak-card.vd-post-combat .vd-pc-sec:first-child { margin-top: 0; }
+.chat-message .vedmak-card.vd-post-combat .vd-pc-cap {
+  font: 600 9px/1.2 var(--vd-font-body); letter-spacing: .14em; text-transform: uppercase;
+  color: #c9a352; margin-bottom: 4px;
+}
+.chat-message .vedmak-card.vd-post-combat .vd-pc-list {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px;
+}
+.chat-message .vedmak-card.vd-post-combat .vd-pc-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 4px 6px; border-radius: 2px; background: rgba(0, 0, 0, .28);
+  box-shadow: inset 0 0 0 1px rgba(255, 240, 215, .05);
+}
+.chat-message .vedmak-card.vd-post-combat .vd-pc-lbl { font-size: 12px; color: #e2ddd0; min-width: 0; }
+.chat-message .vedmak-card.vd-post-combat .vd-pc-lbl small { color: #a8a296; }
+.chat-message .vedmak-card.vd-post-combat .vd-pc-btn {
+  flex: none; padding: 3px 8px; font-size: 11px; cursor: var(--cursor-pointer, pointer);
+}
+.chat-message .vedmak-card.vd-post-combat .vd-pc-gear {
+  font-size: 11.5px; line-height: 1.35; color: #d6d0c2;
+  padding: 3px 6px; border-radius: 2px; background: rgba(0, 0, 0, .22);
+}
+.chat-message .vedmak-card.vd-post-combat .vd-pc-gear b { color: #f1ece0; }

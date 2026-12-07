@@ -6,6 +6,32 @@
       <span class="nx-here-text"><small>{{#if gm}}Вы смотрите{{else}}Вы здесь{{/if}}</small><b>{{#if here}}{{here.name}}{{else}}Сцены нет{{/if}}</b></span>
       <i class="nx-caret"></i>
     </a>
+    <a class="nx-chron-btn {{#if chroniclesOpen}}open{{/if}}" data-action="toggleChronicles" data-tooltip="Хроники и кампания: быстрый доступ к каталогу, заказам, банку, привалу и другим окнам">
+      <i class="fa-solid fa-scroll nx-chron-ico" aria-hidden="true"></i>
+      <span class="nx-chron-lbl">Хроники</span>
+      <i class="nx-chron-caret" aria-hidden="true"></i>
+    </a>
+    {{#if chroniclesOpen}}
+    <div class="nx-chron-menu" role="menu" aria-label="Хроники и кампания">
+      <header>
+        <small>Кампания</small>
+        <b>Хроники</b>
+        <a class="nx-x" data-action="toggleChronicles" data-tooltip="Закрыть" aria-label="Закрыть">×</a>
+      </header>
+      <div class="nx-chron-list">
+        {{#each chroniclesItems}}
+        <button type="button" class="nx-chron-item" data-action="openChronicle" data-key="{{key}}" role="menuitem">
+          <i class="{{icon}}" aria-hidden="true"></i>
+          <span class="nx-chron-text">
+            <b>{{label}}</b>
+            {{#if sub}}<small>{{sub}}</small>{{/if}}
+          </span>
+          {{#if badge}}<span class="nx-chron-badge">{{badge}}</span>{{/if}}
+        </button>
+        {{/each}}
+      </div>
+    </div>
+    {{/if}}
     {{#if users.length}}<ul class="nx-pips">{{#each users}}<li style="--pip: {{color}}" data-tooltip="{{name}}">{{letter}}</li>{{/each}}</ul>{{/if}}
     {{#if live}}
     <a class="nx-live" data-action="view" data-scene-id="{{live.id}}" data-tooltip="Перейти к игрокам">

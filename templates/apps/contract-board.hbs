@@ -56,7 +56,7 @@
         <span class="vd-cb-st t-{{statusTone}}" data-tooltip="{{statusLabel}}"><i class="{{statusIcon}}"></i></span>
         <span class="vd-cb-row-main">
           <b>{{title}}</b>
-          <small>{{#if client}}{{client}} · {{/if}}{{reward}}{{#if stepsBadge}} · {{stepsBadge}}{{/if}}</small>
+          <small>{{#if client}}{{client}} · {{/if}}{{reward}}{{#if rewardIp}} · +{{rewardIp}} ОУ{{/if}}{{#if isOverdue}} · Просрочен{{/if}}{{#if stepsBadge}} · {{stepsBadge}}{{/if}}</small>
         </span>
         <span class="vd-cb-skulls" title="Опасность: {{skulls}} из 5" aria-label="Опасность: {{skulls}} из 5">{{#each skullList}}<i class="fa-solid fa-skull" aria-hidden="true"></i>{{/each}}</span>
       </button>
@@ -76,6 +76,8 @@
             <span class="vd-cb-badge vd-cb-skull-badge" title="Опасность: {{skulls}} из 5" aria-label="Опасность: {{skulls}} из 5">{{#each skullList}}<i class="fa-solid fa-skull" aria-hidden="true"></i>{{/each}}</span>
             {{#if location}}<span class="vd-cb-badge"><i class="fa-solid fa-location-dot"></i> {{location}}</span>{{/if}}
             {{#if factionName}}<span class="vd-cb-badge">{{#if factionCrest}}<img class="vd-cb-mini-crest" src="{{factionCrest}}" alt="" loading="lazy" decoding="async">{{else}}<i class="fa-solid fa-shield-halved"></i>{{/if}} {{factionName}}</span>{{/if}}
+            {{#if deadlineLabel}}<span class="vd-cb-badge{{#if isOverdue}} t-bad{{/if}}"><i class="fa-solid fa-hourglass-half"></i> {{deadlineLabel}}</span>{{/if}}
+            {{#if mysteryLinked}}<span class="vd-cb-badge {{#if mysteryLinked.solved}}t-ok{{else}}t-run{{/if}}"><i class="fa-solid fa-magnifying-glass"></i> Тайна: {{mysteryLinked.statusLabel}}</span>{{/if}}
             {{#unless visible}}<span class="vd-cb-badge t-bad"><i class="fa-solid fa-eye-slash"></i> Скрыт от игроков</span>{{/unless}}
           </div>
         </div>
@@ -90,7 +92,10 @@
 
       <div class="vd-cb-meta">
         <div class="vd-cb-mcell"><small>Заказчик</small><b>{{#if client}}{{client}}{{else}}Неизвестен{{/if}}</b></div>
-        <div class="vd-cb-mcell"><small>Награда{{#if haggled}} (после торга){{/if}}</small><b class="gold">{{reward}}</b></div>
+        <div class="vd-cb-mcell"><small>Награда{{#if haggled}} (после торга){{/if}} · {{rewardCurrencyLabel}}</small><b class="gold">{{reward}}{{#if rewardIp}} · +{{rewardIp}} ОУ{{/if}}</b></div>
+        {{#if deadlineDays}}
+        <div class="vd-cb-mcell"><small>Срок ({{deadlineDays}} дн.)</small><b class="{{#if isOverdue}}bad{{/if}}">{{deadlineLabel}}</b></div>
+        {{/if}}
         {{#if ../gm}}{{#if monsterName}}
         <div class="vd-cb-mcell"><small>Противник (бестиарий)</small><b>{{monsterName}} ×{{monsterCount}}</b></div>
         {{/if}}{{/if}}
@@ -147,9 +152,13 @@
     {{#with curContract}}
     <footer class="vd-cb-actions">
       {{#if hasMapPoint}}<button type="button" class="go-btn steel" data-action="flyMap"><i class="fa-solid fa-compass"></i> На карте</button>{{/if}}
+      {{#if mysteryLinked}}
+      <button type="button" class="go-btn steel" data-action="toMystery" data-tooltip="Открыть связанную тайну «{{mysteryLinked.goal}}» ({{mysteryLinked.statusLabel}})"><i class="fa-solid fa-magnifying-glass"></i> Открыть тайну</button>
+      {{else if ../gm}}
+      <button type="button" class="go-btn steel" data-action="toMystery"><i class="fa-solid fa-magnifying-glass"></i> В Расследования</button>
+      {{/if}}
       {{#if ../gm}}
         <button type="button" class="go-btn steel" data-action="postNotice"><i class="fa-solid fa-comment"></i> В чат</button>
-        <button type="button" class="go-btn steel" data-action="toMystery"><i class="fa-solid fa-magnifying-glass"></i> {{#if mysteryId}}Расследование{{else}}В Расследования{{/if}}</button>
         {{#if monsterUuid}}<button type="button" class="go-btn steel" data-action="spawnMonsters"><i class="fa-solid fa-dragon"></i> На сцену</button>{{/if}}
         {{#if canComplete}}<button type="button" class="go-btn blood vd-cb-push" data-action="completeOrder"><i class="fa-solid fa-coins"></i> Сдать и выдать награду</button>{{/if}}
       {{/if}}

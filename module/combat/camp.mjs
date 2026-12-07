@@ -3,7 +3,8 @@
 // ночным дозором и синхронизацией времени с Календарём Континента и картой vedmak-map.
 
 import { HEALING_DAYS } from "../config/combat.mjs";
-import { renderTemplate, partyActors, ringHtml } from "../util.mjs";
+import { renderTemplate, partyActors, ringHtml, esc } from "../util.mjs";
+import { hpNorm } from "../config/hunters-path-core.mjs";
 import { dateOf, partOfDay, currentWeather, weatherInfo, advance, advanceTo } from "../calendar/calendar.mjs";
 import { detectCurrentPartyBiome } from "../map/continent-geo.mjs";
 import { postCard } from "../core/cards.mjs";
@@ -33,6 +34,45 @@ function fmtHours(hours, toDawn) {
     return `${d} дн.`;
   }
   return `${hours} ч`;
+}
+
+/** Найти всё сырое мясо у актёра (флаг `rawMeat` или название «Сырое мясо»). */
+function findRawMeatItems(actor) {
+  if (!actor?.items) return [];
+  return actor.items.filter(item => {
+    if ((Number(item.system?.quantity) || 0) <= 0) return false;
+    if (item.flags?.vedmak?.rawMeat) return true;
+    return hpNorm(item.name) === "сырое мясо";
+  });
+}
+
+/** Приготовить сырое мясо на костре: превратить в «Жареное мясо» (рационы) и снять «Запах крови». */
+async function cookActorRawMeat(actor) {
+  const rawItems = findRawMeatItems(actor);
+  if (!rawItems.length) return 0;
+  const totalQty = rawItems.reduce((sum, i) => sum + Math.max(0, Math.floor(Number(i.system?.quantity) || 0)), 0);
+  if (totalQty <= 0) return 0;
+  await actor.deleteEmbeddedDocuments("Item", rawItems.map(i => i.id));
+  const cookedName = "Жареное мясо";
+  const existing = actor.items.find(i => i.type === "gear" && !i.system?.stored && hpNorm(i.name) === hpNorm(cookedName));
+  if (existing) {
+    await existing.update({ "system.quantity": (Number(existing.system?.quantity) || 0) + totalQty });
+  } else {
+    await actor.createEmbeddedDocuments("Item", [{
+      name: cookedName,
+      type: "gear",
+      img: "icons/consumables/meat/steak-seared-brown.webp",
+      system: {
+        category: "food",
+        quantity: totalQty,
+        weight: 0.5,
+        cost: 5,
+        availability: "everywhere",
+        description: "<p>Приготовлено на костре во время привала. Годится как походный паёк и не оставляет «Запаха крови».</p>"
+      }
+    }]);
+  }
+  return totalQty;
 }
 
 /**
@@ -247,6 +287,10 @@ export async function executePartyCamp({
   watchUuid = "",
   clearToxicity = true,
   estateUuid = "",
+  roomCost = 0,
+  roomPayer = "__each__",
+  innName = "",
+  cookRawMeat = false,
   toChat = true
 } = {}) {
   const m = CAMP_MODES[mode] ?? CAMP_MODES.night;
@@ -329,9 +373,45 @@ export async function executePartyCamp({
     }
   }
 
-  // 4. Применяем восстановление каждому выбранному герою
+  // 4. Применяем восстановление каждому выбранному герою (+ оплата корчмы и готовка сырого мяса)
   const rows = [];
+  const tavernPerNight = mode === "tavern" ? Math.max(0, Math.floor(Number(roomCost) || 0)) : 0;
+  const tavernPerHero = tavernPerNight * Math.max(1, restDaysCount);
+  const tavernNotesByUuid = new Map();
+
+  if (mode === "tavern" && tavernPerHero > 0) {
+    if (roomPayer && roomPayer !== "__each__") {
+      const payer = resolveActor(roomPayer);
+      const totalRoomCost = tavernPerHero * actors.length;
+      if (payer?.type === "character" && (game.user.isGM || payer.isOwner)) {
+        const have = Math.max(0, Math.floor(Number(payer.system?.money?.crowns ?? 0)));
+        if (have >= totalRoomCost) {
+          await payer.update({ "system.money.crowns": have - totalRoomCost });
+          tavernNotesByUuid.set(payer.uuid, `Ночлег${innName ? ` (${innName})` : ""}: −${totalRoomCost} кр. за всех`);
+        } else {
+          ui.notifications?.warn?.(`У «${payer.name}» не хватило крон на корчму (${have} из ${totalRoomCost} кр.).`);
+          tavernNotesByUuid.set(payer.uuid, `Корчма: не хватило ${totalRoomCost - have} кр.`);
+        }
+      }
+    } else {
+      for (const actor of actors) {
+        const have = Math.max(0, Math.floor(Number(actor.system?.money?.crowns ?? 0)));
+        if (have >= tavernPerHero) {
+          await actor.update({ "system.money.crowns": have - tavernPerHero });
+          tavernNotesByUuid.set(actor.uuid, `Ночлег${innName ? ` (${innName})` : ""}: −${tavernPerHero} кр.`);
+        } else {
+          ui.notifications?.warn?.(`У «${actor.name}» не хватило крон на комнату (${have} из ${tavernPerHero} кр.).`);
+          tavernNotesByUuid.set(actor.uuid, `Корчма: не хватило ${tavernPerHero - have} кр.`);
+        }
+      }
+    }
+  }
+
   for (const actor of actors) {
+    let cookedQty = 0;
+    if (cookRawMeat) {
+      cookedQty = await cookActorRawMeat(actor);
+    }
     const row = await applyRestForActor(actor, {
       days: restDaysCount,
       care: careGranted,
@@ -342,6 +422,8 @@ export async function executePartyCamp({
       campMode: mode,
       estateUuid
     });
+    if (tavernNotesByUuid.has(actor.uuid)) row.notes.push(tavernNotesByUuid.get(actor.uuid));
+    if (cookedQty > 0) row.notes.push(`На костре: Жареное мясо ×${cookedQty} (запах крови снят)`);
     rows.push(row);
   }
 
@@ -383,16 +465,39 @@ export async function executePartyCamp({
 
 /**
  * Открыть окно «Привал / Лагерь отряда».
- * @param {object} [opts] — { mode, actorIds }
+ * @param {object} [opts] — { mode, actorIds, actors, roomCost, innName }
  */
-export async function openPartyCamp({ mode = "night", actorIds = null } = {}) {
-  const allHeroes = partyActors();
+export async function openPartyCamp({ mode = "night", actorIds = null, actors = null, roomCost = null, innName = "" } = {}) {
+  const isGM = !!game.user?.isGM;
+  const passedActors = Array.isArray(actors)
+    ? actors.map(a => (typeof a === "string" ? (game.actors.get(a) ?? resolveActor(a)) : a))
+        .filter(a => a?.type === "character" && (isGM || a.isOwner))
+    : [];
+
+  const baseParty = partyActors().filter(a => isGM || a.isOwner);
+  const byId = new Map();
+  for (const a of baseParty) byId.set(a.id, a);
+  for (const a of passedActors) byId.set(a.id, a);
+  if (!byId.size) {
+    for (const a of game.actors ?? []) {
+      if (a.type === "character" && (isGM || a.isOwner)) byId.set(a.id, a);
+    }
+  }
+  const allHeroes = [...byId.values()];
   if (!allHeroes.length) {
-    ui.notifications?.warn?.("В мире нет персонажей-героев для привала.");
+    ui.notifications?.warn?.(isGM ? "В мире нет персонажей-героев для привала." : "У вас нет персонажа для привала.");
     return null;
   }
   await ensureRareCss();
-  const pickedSet = actorIds ? new Set(actorIds) : new Set(allHeroes.filter(a => (a.system.hp?.value ?? 1) > 0 && !a.statuses?.has("dead")).map(a => a.id));
+
+  let pickedSet;
+  if (passedActors.length) {
+    pickedSet = new Set(passedActors.map(a => a.id));
+  } else if (actorIds) {
+    pickedSet = new Set(actorIds);
+  } else {
+    pickedSet = new Set(allHeroes.filter(a => (a.system.hp?.value ?? 1) > 0 && !a.statuses?.has("dead")).map(a => a.id));
+  }
   if (!pickedSet.size) allHeroes.forEach(a => pickedSet.add(a.id));
 
   // Лучший лекарь по Первой помощи и лучший дозорный по Вниманию
@@ -453,19 +558,58 @@ export async function openPartyCamp({ mode = "night", actorIds = null } = {}) {
         .sort((a, b) => Number(b.owned) - Number(a.owned))
     : [];
 
-  const content = await renderTemplate("systems/vedmak/templates/dialog/party-camp.hbs", {
+  let content = await renderTemplate("systems/vedmak/templates/dialog/party-camp.hbs", {
     modes,
     heroes,
     healers,
     guards,
     estates,
-    isGM: game.user.isGM,
+    isGM,
     dateLine: `${nowDate.dateLabel} · ${nowDate.timeLabel} (${part.label})`,
     weatherLabel: wx.label,
     weatherGlyph: wx.glyph,
     locationLabel: [loc.realmName, loc.biome?.label].filter(Boolean).join(" · "),
     initialBadge: fmtHours(CAMP_MODES[mode]?.hours ?? 8, false)
   });
+
+  // Секция оплаты ночлега в корчме (показывается только в режиме "tavern") + готовка сырого мяса на костре
+  const initialRoomCost = roomCost !== null && roomCost !== undefined
+    ? Math.max(0, Math.floor(Number(roomCost) || 0))
+    : 10;
+  const payerOpts = [
+    `<option value="__each__" selected>Каждый платит сам</option>`,
+    ...allHeroes.map(a => `<option value="${esc(a.uuid)}">${esc(a.name)} (${Math.floor(Number(a.system?.money?.crowns ?? 0))} кр.)</option>`)
+  ].join("");
+  const tavernBlock = `<section class="camp-sec" data-camp-tavern-box${mode === "tavern" ? "" : " hidden"}>
+    <div class="camp-sec-h"><span class="cap">Ночлег в корчме${innName ? ` · ${esc(innName)}` : ""}</span><small>0 — бесплатно</small></div>
+    <div class="camp-grid2 camp-care-grid">
+      <label class="camp-field">
+        <span class="cap">Цена комнаты (кр./ночь)</span>
+        <input type="number" name="roomCost" value="${initialRoomCost}" min="0" step="1">
+      </label>
+      <label class="camp-field">
+        <span class="cap">Кто оплачивает</span>
+        <select name="roomPayer">${payerOpts}</select>
+      </label>
+    </div>
+  </section>`;
+
+  const rawMeatTotal = allHeroes.reduce(
+    (sum, a) => sum + findRawMeatItems(a).reduce((s, i) => s + Math.max(0, Math.floor(Number(i.system?.quantity) || 0)), 0),
+    0
+  );
+  const meatBlock = rawMeatTotal > 0
+    ? `<section class="camp-sec" data-camp-meat-box>
+      <label class="plate"><input type="checkbox" name="cookRawMeat" checked>
+        <span class="plate-text">Приготовить сырое мясо на костре (снимает «Запах крови»)</span>
+        <b class="plate-value">×${rawMeatTotal}</b></label>
+    </section>`
+    : "";
+
+  const anchor = '<section class="camp-sec" data-camp-care-box>';
+  if (content.includes(anchor)) {
+    content = content.replace(anchor, `${tavernBlock}${meatBlock}${anchor}`);
+  }
 
   const cfg = await DialogV2.wait({
     window: { title: "Привал отряда", icon: "fa-solid fa-campground" },
@@ -482,6 +626,7 @@ export async function openPartyCamp({ mode = "night", actorIds = null } = {}) {
         const isDays = curMode === "days";
         const isTavern = curMode === "tavern";
         const daysEl = root.querySelector("[data-camp-days-row]");
+        const tavernBox = root.querySelector("[data-camp-tavern-box]");
         const careBox = root.querySelector("[data-camp-care-box]");
         const watchBox = root.querySelector("[data-camp-watch-box]");
         const dawnBox = root.querySelector("[data-camp-dawn-box]");
@@ -490,6 +635,7 @@ export async function openPartyCamp({ mode = "night", actorIds = null } = {}) {
         const badge = root.querySelector("[data-camp-badge]");
         const careMode = root.querySelector('select[name="careMode"]')?.value || "roll";
         if (daysEl) daysEl.hidden = !isDays;
+        if (tavernBox) tavernBox.hidden = !isTavern;
         if (careBox) careBox.hidden = isShort;
         if (watchBox) watchBox.hidden = !m.watch;
         if (dawnBox) dawnBox.hidden = !(curMode === "night" || isTavern);
@@ -528,7 +674,11 @@ export async function openPartyCamp({ mode = "night", actorIds = null } = {}) {
             exertion: !!f.exertion?.checked,
             watchUuid: f.watchUuid?.value || "",
             estateUuid: f.estateUuid?.value || "",
-            clearToxicity: !!f.clearToxicity?.checked
+            clearToxicity: !!f.clearToxicity?.checked,
+            roomCost: Math.max(0, Math.floor(Number(f.roomCost?.value) || 0)),
+            roomPayer: f.roomPayer?.value || "__each__",
+            innName,
+            cookRawMeat: !!f.cookRawMeat?.checked
           };
         }
       },

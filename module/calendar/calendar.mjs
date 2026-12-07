@@ -180,6 +180,65 @@ export async function toggleFestival(id) {
   await setWorldSetting("calendarHiddenFestivals", [...hidden]);
 }
 
+/* ------------------------------ Напоминания и таймеры ГМа ------------------------------ */
+
+/** Список таймеров/напоминаний ГМа из настройки мира `calendarReminders`. */
+export function calendarReminders() {
+  try {
+    return foundry.utils.deepClone(game.settings.get(SYSTEM_ID, "calendarReminders")?.list ?? []);
+  } catch {
+    return [];
+  }
+}
+
+/** Сохранить список напоминаний ГМа (только ведущий). */
+export async function saveCalendarReminders(list) {
+  if (!game.user?.isGM) return;
+  const sorted = [...(Array.isArray(list) ? list : [])].sort((a, b) => (Number(a.dueAt) || 0) - (Number(b.dueAt) || 0));
+  await setWorldSetting("calendarReminders", { list: sorted });
+}
+
+/** Добавить напоминание ГМа («через N дней/часов» или на конкретный `dueAt`). */
+export async function addCalendarReminder({ text = "", dueAt = null, days = 0, hours = 0 } = {}) {
+  if (!game.user?.isGM) return null;
+  const now = game.time?.worldTime ?? 0;
+  const cleanText = String(text ?? "").trim() || "Напоминание ведущего";
+  let targetAt = (dueAt !== null && dueAt !== undefined && Number.isFinite(Number(dueAt)))
+    ? Math.round(Number(dueAt))
+    : Math.round(now + Math.max(0, Number(days) || 0) * DAY + Math.max(0, Number(hours) || 0) * HOUR);
+  if (targetAt <= now) targetAt = now + DAY;
+  const item = {
+    id: foundry.utils.randomID(),
+    text: cleanText,
+    createdAt: now,
+    dueAt: targetAt,
+    triggered: false
+  };
+  const list = calendarReminders();
+  list.push(item);
+  await saveCalendarReminders(list);
+  return item;
+}
+
+/** Удалить напоминание ГМа по id. */
+export async function deleteCalendarReminder(id) {
+  if (!game.user?.isGM || !id) return;
+  await saveCalendarReminders(calendarReminders().filter(r => r.id !== id));
+}
+
+/** Отформатировать оставшееся время до метки `dueAt` в компактную русскую строку. */
+export function formatRemainingTime(dueAt, now = game.time?.worldTime ?? 0) {
+  const diff = Math.round((Number(dueAt) || 0) - now);
+  if (diff <= 0) return "пора";
+  const d = Math.floor(diff / DAY);
+  const h = Math.floor((diff % DAY) / HOUR);
+  const m = Math.ceil((diff % HOUR) / 60);
+  if (d > 0 && h > 0) return `через ${d} дн. ${h} ч`;
+  if (d > 0) return `через ${d} дн.`;
+  if (h > 0) return `через ${h} ч`;
+  return `через ${Math.max(1, m)} мин`;
+}
+
 /* ------------------------------ Погода ------------------------------ */
 
 /** Погода сейчас: {key, auto, day} — day — день, на который её выбросили. */

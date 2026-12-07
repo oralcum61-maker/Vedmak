@@ -77,6 +77,9 @@
         <button type="button" class="go-btn steel" data-action="sellItem"{{#if shopBlocked}} disabled{{/if}} data-tooltip="Продать вещь или трофей из сумки персонажа в лавку (можно перетащить вещь сюда)">
           <i class="fa-solid fa-coins"></i> Продать из сумки
         </button>
+        <button type="button" class="go-btn steel" data-action="sellBatch"{{#if shopBlocked}} disabled{{/if}} data-tooltip="Продать сразу несколько предметов или все трофеи/хлам за один проход">
+          <i class="fa-solid fa-sack-dollar"></i> Продать партией
+        </button>
         <button type="button" class="go-btn steel" data-action="orderRepair" data-tooltip="Починить один или все повреждённые предметы сразу с таймером календаря">
           <i class="fa-solid fa-wrench"></i> Починка
         </button>
@@ -130,8 +133,16 @@
     </div>
     {{/if}}
 
+    {{#unless empty}}
+    <div class="st-search-bar">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <input type="search" class="st-search" data-loot-search placeholder="{{#if shop}}Поиск по ассортименту лавки…{{else}}Поиск по хранилищу…{{/if}}" aria-label="Поиск предметов" autocomplete="off">
+      <span class="st-search-count" data-loot-search-count hidden></span>
+    </div>
+    {{/unless}}
+
     {{#each groups as |g|}}
-    <div class="st-group">
+    <div class="st-group" data-st-group="{{g.type}}">
       <div class="group-head"><span class="bronze-tag">{{g.label}}</span><span class="rule"></span><span class="st-count">{{g.count}}</span></div>
       <ol class="st-list">
         {{#each g.items as |it|}}
@@ -155,6 +166,8 @@
       </ol>
     </div>
     {{/each}}
+
+    <p class="hint st-empty st-search-empty" data-loot-search-empty hidden>По запросу ничего не найдено.</p>
 
     {{#if empty}}
     <p class="hint st-empty">Пусто.{{#if shop}} Нажмите «Наполнить» (ведущему) или перетащите вещи из компендиумов; игроки могут перетаскивать свои вещи сюда для продажи.{{else}} Вещи кладут сюда перетаскиванием — со своего листа (вещь переносится), из компендиума или списка предметов.{{/if}}</p>

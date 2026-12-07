@@ -67,7 +67,9 @@ export class RulerCouncil extends HandlebarsApplicationMixin(ApplicationV2) {
       newTown: act("newTown"),
       addTown: act("addTown"),
       removeTown: act("removeTown"),
-      worldCheck: act("worldCheck")
+      worldCheck: act("worldCheck"),
+      openBattle: act("openBattle"),
+      openResources: act("openResources")
     }
   };
 

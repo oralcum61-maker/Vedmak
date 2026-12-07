@@ -114,6 +114,20 @@
 .vedmak.storage .st-order-info small { color: var(--vd-text-dim); font-size: 11px; }
 .vedmak.storage .st-ord-ok { color: #b7d4a5; font-weight: 600; }
 .vedmak.storage .st-take.is-ready { background-color: #34492a; border-color: #0b1407; color: #eef6e4; }
+.vedmak.storage .st-search-bar {
+  position: relative; display: flex; align-items: center; gap: 6px;
+}
+.vedmak.storage .st-search-bar > i {
+  position: absolute; left: 9px; font-size: .72rem; color: #8c867b; pointer-events: none;
+}
+.vedmak.storage .st-search {
+  flex: 1 1 auto; min-width: 0; height: 29px; padding: 0 10px 0 28px; font-size: .8rem; color: #ece6d8;
+  background: var(--vd-well, #0c0d0f); border: 1px solid #040405; border-radius: 2px; box-shadow: var(--vd-sink-sm);
+}
+.vedmak.storage .st-search::placeholder { color: #7a766e; }
+.vedmak.storage .st-search:focus { border-color: #c9a352; outline: none; }
+.vedmak.storage .st-search-count { font-size: .72rem; color: #bfb6a6; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vedmak.storage :is(.st-group, .st-row, .st-search-empty, .st-search-count)[hidden] { display: none !important; }
 
 /* Правки компендиумов (PLAN 4.255): окно настроек системы */
 .pack-edits .window-content { padding: 0; }

@@ -425,6 +425,13 @@ export function registerSystemSettings({
     scope: "world", config: false, type: Object, default: { list: [] },
     onChange: () => refreshApp("vedmak-contracts")
   });
+  game.settings.register(SYSTEM_ID, "calendarReminders", {
+    scope: "world", config: false, type: Object, default: { list: [] },
+    onChange: () => Hooks.callAll("vedmakCalendarChanged")
+  });
+  game.settings.register(SYSTEM_ID, "encounterPresets", {
+    scope: "world", config: false, type: Object, default: { list: [] }
+  });
   game.settings.register(SYSTEM_ID, "factions", {
     scope: "world", config: false, type: Object, default: { seeded: false, list: [] },
     onChange: () => {
