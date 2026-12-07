@@ -1,0 +1,188 @@
+/* ================================================================================================================
+   Выпадающий список — один шаблон на всю систему (PLAN 4.303)
+   ----------------------------------------------------------------------------------------------------------------
+   Закрытый список — утопленный колодец «Гравюры» со своей стрелкой; раскрытый — плашка системы (в браузерах с
+   appearance: base-select — Chrome/Edge/Electron Foundry; в остальных — системное окно в тёмных цветах).
+   Весь облик списка задан ТОЛЬКО здесь. В других файлах у <select> — лишь раскладка (width, flex, margin, …) и
+   размер переменными --vd-sel-h / --vd-sel-fs; остальное ловит check.mjs («оформление списка вне шаблона»).
+   Специфичность шаблона нулевая по классам (:where), поэтому правило раскладки любого окна его дополняет.
+   ================================================================================================================ */
+
+:where(body.system-vedmak) select {
+  --vd-sel-h: 28px;            /* высота: 22 — плотные строки, 28 — обычно, 34 — крупные окна */
+  --vd-sel-fs: 12.5px;         /* кегль текста */
+  --vd-sel-px: 9px;            /* отступ слева и место стрелки справа */
+  --vd-sel-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a8a296' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  box-sizing: border-box;
+  height: var(--vd-sel-h);
+  min-height: 0;
+  padding: 0 calc(var(--vd-sel-px) + 15px) 0 var(--vd-sel-px);
+  appearance: none;
+  -webkit-appearance: none;
+  font: 400 var(--vd-sel-fs)/calc(var(--vd-sel-h) - 2px) var(--vd-font-body, "Vedmak Sans", "IBM Plex Sans", sans-serif);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+  text-transform: none;
+  text-shadow: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--vd-text, #e2ddd0);
+  background-color: #0a0b0c;
+  background-image: var(--vd-sel-arrow);
+  background-repeat: no-repeat;
+  background-position: right var(--vd-sel-px) center;
+  background-size: 10px 6px;
+  border: 1px solid #040405;
+  border-radius: 2px;
+  box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9));
+  outline: none;
+  color-scheme: dark;
+  cursor: var(--cursor-pointer, pointer);
+  transition: border-color .12s ease, color .12s ease;
+}
+:where(body.system-vedmak) select:hover {
+  --vd-sel-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23f1ece0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  border-color: #34363d;
+  color: var(--vd-silver, #f1ece0);
+}
+:where(body.system-vedmak) select:focus-visible {
+  border-color: #6f6b62;
+  box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9)), 0 0 0 1px rgba(241, 236, 224, .18);
+  color: var(--vd-silver, #f1ece0);
+}
+:where(body.system-vedmak) select:disabled {
+  --vd-sel-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%234a4740' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  color: #77716a;
+  background-color: #111214;
+  border-color: #0a0b0c;
+  cursor: var(--cursor-not-allowed, not-allowed);
+}
+/* Список на несколько строк — без стрелки, высоту задаёт size */
+:where(body.system-vedmak) select:is([multiple], [size]:not([size="1"])) {
+  height: auto;
+  padding: 3px;
+  background-image: none;
+  line-height: 1.4;
+}
+
+/* --- Пункты: и в системном окне (запасной вариант), и в плашке base-select --- */
+:where(body.system-vedmak) select option {
+  font: 400 var(--vd-sel-fs, 12.5px)/1.35 var(--vd-font-body, "Vedmak Sans", sans-serif);
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  color: var(--vd-text, #e2ddd0);
+  background-color: #1c1d21;
+}
+:where(body.system-vedmak) select option:checked { color: var(--vd-silver, #f1ece0); background-color: #3d2a24; }
+:where(body.system-vedmak) select option:disabled { color: #6f695f; }
+:where(body.system-vedmak) select optgroup {
+  font: 600 9.5px/1.6 var(--vd-font-body, "Vedmak Sans", sans-serif);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  font-style: normal;
+  color: #c9a352;
+  background-color: #141518;
+}
+
+/* --- Раскрытый список своей плашкой (Chrome/Edge 135+, Electron Foundry). Класс vd-bs ставит module/core/select-ui.mjs
+   при первом наведении или фокусе, закрепив ширину: у base-select ширина «по содержимому» идёт за выбранным пунктом,
+   а не за самым длинным, и без закрепления список прыгал бы при выборе. --- */
+@supports (appearance: base-select) {
+  :where(body.system-vedmak) select.vd-bs,
+  :where(body.system-vedmak) select.vd-bs::picker(select) {
+    appearance: base-select;
+  }
+  :where(body.system-vedmak) select.vd-bs::picker-icon { display: none; }
+  :where(body.system-vedmak) select.vd-bs:open {
+    border-color: #6f6b62;
+    box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9)), 0 0 0 1px rgba(241, 236, 224, .18);
+    color: var(--vd-silver, #f1ece0);
+  }
+  :where(body.system-vedmak) select.vd-bs::picker(select) {
+    margin-block: 3px;
+    padding: 4px;
+    min-width: anchor-size(width);
+    max-height: min(22rem, 60vh);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #50545d transparent;
+    color: var(--vd-text, #e2ddd0);
+    background-color: #17181b;
+    background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), transparent 45%, rgba(0, 0, 0, .25)), var(--vd-t-plate, none);
+    background-size: auto, 220px;
+    background-blend-mode: normal, overlay;
+    border: 0;
+    border-radius: 3px;
+    box-shadow: inset 0 1px 0 rgba(255, 245, 225, .08), 0 0 0 1px #2a2b30, 0 0 0 2px #060708, 0 12px 24px -8px rgba(0, 0, 0, .95);
+    opacity: 1;
+    transition: opacity .12s ease, display .12s allow-discrete, overlay .12s allow-discrete;
+  }
+  @starting-style { :where(body.system-vedmak) select.vd-bs:open::picker(select) { opacity: 0; } }
+  :where(body.system-vedmak) select.vd-bs option {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 26px;
+    padding: 4px 10px;
+    border-radius: 2px;
+    white-space: nowrap;
+    background: none;
+    cursor: var(--cursor-pointer, pointer);
+  }
+  :where(body.system-vedmak) select.vd-bs option::checkmark { display: none; }
+  :where(body.system-vedmak) select.vd-bs option:is(:hover, :focus-visible) { color: #fff; background-color: #2a2c31; outline: none; }
+  :where(body.system-vedmak) select.vd-bs option:checked { color: #fff6ef; background-color: rgba(184, 67, 44, .32); box-shadow: inset 2px 0 0 #b8432c; }
+  :where(body.system-vedmak) select.vd-bs option:disabled { background: none; cursor: var(--cursor-not-allowed, not-allowed); }
+  :where(body.system-vedmak) select.vd-bs optgroup { padding: 6px 4px 2px; background: none; }
+  :where(body.system-vedmak) select.vd-bs optgroup option {
+    font: 400 var(--vd-sel-fs, 12.5px)/1.35 var(--vd-font-body, "Vedmak Sans", sans-serif);
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--vd-text, #e2ddd0);
+  }
+}
+
+/* --- Размеры по месту: плотные строки (22 px) и крупные окна (34 px). Только переменные. Окна разделов со своим
+   префиксом классов (поселение, войско, ширма мастера) задают их у себя: .sv-week, .bl-rows, .ar-node-req, .gs-check-row. --- */
+:where(body.system-vedmak) :is(
+  .vd-header .tags.selects, .wound-ctl, .rs-sub, .rs-stat-t, .tv2-ginfo, .st-kind, .lp-card-head, .lp-choose-wrap, .vedmak-changes .key
+) select,
+:where(body.system-vedmak) select:is(.lp-choose, .lp-risk) {
+  --vd-sel-h: 22px; --vd-sel-fs: 11px; --vd-sel-px: 7px;
+}
+:where(body.system-vedmak) .realm-dlg select {
+  --vd-sel-h: 34px; --vd-sel-fs: 13.5px; --vd-sel-px: 10px;
+}
+/* Поля, что стоят в ряд с полем ввода выше 28 px, — его высоты */
+:where(body.system-vedmak) :is(.application.vedmak.item .tab, .vm-def-grid, .vd-est-field, .vd-est-harvest-row, #settings-config .main,
+  .ct-select-row, .hp-actor-pick, .hp-env, .hp-phase-ctrls, .vm-selects) select {
+  --vd-sel-h: 30px;
+}
+
+/* --- Вариант «кнопка»: выбор на медали листа державы (налоги и т. п.) — выпуклый, заглавными --- */
+:where(body.system-vedmak) select.rs-pick {
+  --vd-sel-h: 24px; --vd-sel-fs: 10px; --vd-sel-px: 12px;
+  --vd-sel-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23e2ddd0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  min-width: 112px;
+  padding-right: 26px;
+  font-weight: 600;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  text-align: center;
+  text-align-last: center;
+  justify-content: center;
+  color: #f6f1e6;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .95);
+  background-color: #3b3d43;
+  background-image: var(--vd-sel-arrow), var(--vd-gloss, none), var(--vd-s-btn, none);
+  background-repeat: no-repeat, no-repeat, repeat;
+  background-position: right 10px center, 0 0, 0 0;
+  background-size: 10px 6px, 100% 100%, 512px 512px;
+  border: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 250, 240, .3), inset 0 -2px 0 rgba(0, 0, 0, .32), 0 0 0 1px #303137, 0 0 0 2px #060708, 0 5px 9px -5px rgba(0, 0, 0, .95);
+}
+:where(body.system-vedmak) select.rs-pick:hover { filter: brightness(1.12); color: #fff; }
+:where(body.system-vedmak) select.rs-pick:focus-visible { outline: 1px solid #8a8578; outline-offset: 3px; }
+:where(body.system-vedmak) select.rs-pick:disabled { filter: none; cursor: default; color: #f6f1e6; background-color: #3b3d43; }
+:where(body.system-vedmak) select.rs-pick option { font: 400 15px/1.2 var(--rs-head, var(--vd-font-head)); letter-spacing: .02em; text-transform: none; text-shadow: none; }

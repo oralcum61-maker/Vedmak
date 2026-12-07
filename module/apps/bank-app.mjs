@@ -107,7 +107,7 @@ export class BankApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const balRate = interestRateFor(balTier, mode);
         const calc = monthlyInterestFor(curRaw, c.key, mode);
         return {
-          key: c.key, label: c.label, abbr: c.abbr, value: val,
+          key: c.key, label: c.label, abbr: c.abbr, value: val, valueText: val.toLocaleString("ru-RU"),
           tierLabel: balTier.label, ratePct: balRate, nextInterest: calc.interest,
           pendingMonth: val > 0 && calc.interest === 0 && calc.intraMonth > 0
         };
@@ -134,7 +134,9 @@ export class BankApp extends HandlebarsApplicationMixin(ApplicationV2) {
         ownersText: owners.join(", ") || "—",
         balances,
         loans,
-        investments
+        investments,
+        // Старые записи журнала: «вклад 5200 кр.» + точка фразы давали «кр..»
+        log: (curRaw.log ?? []).map(l => ({ ...l, text: String(l.text ?? "").replace(/\.\.$/, ".") }))
       };
     }
 

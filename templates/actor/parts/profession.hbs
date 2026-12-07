@@ -105,7 +105,13 @@
           <span class="pf-level" aria-hidden="true"><i style="width: {{ab.pct}}%"></i></span>
           {{#if ab.next}}<span class="pf-note open"><i class="fa-solid fa-lock-open" aria-hidden="true"></i> Открыта — можно вкладывать</span>{{/if}}
           {{#unless ab.unlocked}}<span class="pf-note"><i class="fa-solid fa-lock" aria-hidden="true"></i> {{ab.lockNote}}</span>{{/unless}}
-          <p class="pf-desc" tabindex="0" data-tooltip="Щёлкните, чтобы раскрыть целиком">{{ab.description}}</p>
+          {{#if ab.summaryHtml}}<p class="pf-lead">{{{ab.summaryHtml}}}</p>{{/if}}
+          {{#if ab.rulesHtml.length}}
+          <details class="pf-more" data-fold-key="prof.{{branch.index}}.{{ab.index}}">
+            <summary>Правила <small>{{ab.rulesHtml.length}}</small></summary>
+            <ul class="pf-rules">{{#each ab.rulesHtml}}<li>{{{this}}}</li>{{/each}}</ul>
+          </details>
+          {{/if}}
         </li>
         {{/each}}
       </ol>

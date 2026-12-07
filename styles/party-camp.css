@@ -105,7 +105,7 @@
 .vedmak-dialog.check-dialog.camp-dialog .camp-field .cap {
   font: 600 10px/1 var(--vd-font-body); letter-spacing: .14em; text-transform: uppercase; color: var(--vd-ash, #a8a296);
 }
-.vedmak-dialog.check-dialog.camp-dialog .camp-field select { width: 100%; height: 28px; font-size: 12px; padding: 0 6px; }
+.vedmak-dialog.check-dialog.camp-dialog .camp-field select { width: 100%; }
 .vedmak-dialog.check-dialog.camp-dialog .camp-checks,
 .vedmak-dialog.check-dialog.camp-dialog .camp-time-opts { display: flex; flex-direction: column; gap: 4px; }
 .vedmak-dialog.check-dialog.camp-dialog .plate {

@@ -27,7 +27,6 @@
 }
 .vd-sg * { box-sizing: border-box; }
 .vd-sg .go-btn { cursor: var(--cursor-pointer, pointer); }
-.vd-sg select option { background: #1c1d21; color: #e2ddd0; }
 
 /* ─── Кожаная шапка с гербом крепости ─── */
 .vd-sg-head {
@@ -150,15 +149,6 @@
   width: auto;
   min-width: 145px;
   max-width: 210px;
-  height: 28px;
-  padding: 0 8px;
-  font-size: 12px;
-  color: #ede7da;
-  background-color: rgba(10, 11, 13, .82);
-  border: 1px solid #050607;
-  border-radius: 2px;
-  box-shadow: var(--vd-sink-sm);
-  cursor: var(--cursor-pointer, pointer);
 }
 .vedmak-dialog.vd-siege-app .vd-sg-hacts .go-btn {
   width: auto;
@@ -412,13 +402,13 @@
     var(--vd-s-plate, none);
   background-size: 100% 100%, 512px 512px;
   border: 1px solid #060708;
-  box-shadow: inset 3px 0 0 #b8432c, var(--vd-lift);
+  box-shadow: inset 0 0 0 1px #b8432c, var(--vd-lift);
 }
 .vd-sg-cmd.is-dead {
   background-image:
     linear-gradient(90deg, rgba(127, 154, 108, .12), transparent 52%),
     var(--vd-s-plate, none);
-  box-shadow: inset 3px 0 0 #7f9a6c, var(--vd-lift);
+  box-shadow: inset 0 0 0 1px #7f9a6c, var(--vd-lift);
 }
 .vd-sg-cmd-left {
   display: flex;
@@ -601,10 +591,10 @@
   border-radius: 2px;
   background: linear-gradient(180deg, rgba(255, 245, 225, .04), rgba(0, 0, 0, .22)), #131519;
   border: 1px solid #060708;
-  box-shadow: inset 2px 0 0 #9c3827, var(--vd-lift-sm);
+  box-shadow: inset 0 0 0 1px #9c3827, var(--vd-lift-sm);
 }
 .vd-sg-sq.is-def {
-  box-shadow: inset 2px 0 0 #5b87a3, var(--vd-lift-sm);
+  box-shadow: inset 0 0 0 1px #5b87a3, var(--vd-lift-sm);
 }
 .vd-sg-sq.is-routed {
   opacity: .56;
@@ -691,7 +681,7 @@
   border-radius: 2px;
   background: #0c0d10;
   border: 1px solid #040405;
-  box-shadow: inset 2px 0 0 #b8924a, var(--vd-sink-sm);
+  box-shadow: inset 0 0 0 1px #b8924a, var(--vd-sink-sm);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -701,7 +691,7 @@
 }
 .vd-sg-eng.is-broken {
   opacity: .58;
-  box-shadow: inset 2px 0 0 #55524b, var(--vd-sink-sm);
+  box-shadow: inset 0 0 0 1px #55524b, var(--vd-sink-sm);
 }
 .vd-sg-eng-info {
   display: flex;

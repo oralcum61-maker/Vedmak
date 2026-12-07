@@ -318,7 +318,7 @@ try {
   regSel.dispatchEvent(new Event("change", { bubbles: true }));
   await wait(160);
   const heatText = hero.sheet.element?.querySelector(".vd-rep-wanted .vd-rep-val")?.textContent ?? "";
-  ok(heatText.includes("2.5"), `Выбор Новиграда в «Параметрах» показал личную славу 2.5 (${heatText})`);
+  ok(/2[.,]5/.test(heatText), `Выбор Новиграда в «Параметрах» показал личную славу 2.5 (${heatText})`);
   await hero.sheet.close({ animate: false });
 
   // Проверяем UI: 3-я вкладка «Розыск» в ContractBoardApp (с селектором персонажа) и пилюли в GmScreen

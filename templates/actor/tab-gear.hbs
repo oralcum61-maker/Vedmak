@@ -107,10 +107,12 @@
               {{#if w.twoHanded}}<svg viewBox="0 0 18 20"><path d="M5 17.5V9.5C5 8.3 7 8.3 7 9.5V5.8C7 4.6 9 4.6 9 5.8V5C9 3.8 11 3.8 11 5V6C11 4.8 13 4.8 13 6V12.5C13 15.5 11.4 17.5 9 17.5Z"/></svg>{{/if}}
             </span>
           </div>
+          {{#if w.rel.max}}
           <div class="cell grow" data-tooltip="Надёжность: падает при блоке и на критическом провале"><span class="cap">Надёжность · {{w.rel.value}} / {{w.rel.max}}</span>
             {{#if w.rel.long}}<span class="rel-bar"><span style="width: {{w.rel.pct}}%"></span></span>
             {{else}}<span class="notches">{{#each w.rel.segs}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span>{{/if}}
           </div>
+          {{else}}<div class="cell grow" aria-hidden="true"></div>{{/if}}
           <div class="cell narrow"><span class="cap">Дис.</span><span class="val">{{w.range}}</span></div>
           <div class="cell narrow"><span class="cap">Вес</span><span class="val">{{w.weight}}</span></div>
         </div>

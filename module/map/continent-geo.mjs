@@ -265,7 +265,19 @@ export const WANTED_REGIONS = [
   { key: "ofir",          label: "Офир" }
 ];
 
-const WANTED_REGION_LABEL_MAP = Object.fromEntries(WANTED_REGIONS.map(r => [r.key, r.label]));
+/**
+ * Свои регионы ведущего (настройка мира customWantedRegions, PLAN 4.303) дописываются в WANTED_REGIONS на месте: так
+ * их видят все, кто список уже импортировал (лист, Розыск, карта). Повтор ключа и пустое название пропускаются.
+ */
+export function applyCustomWantedRegions(list) {
+  for (let i = WANTED_REGIONS.length - 1; i >= 0; i--) if (WANTED_REGIONS[i].custom) WANTED_REGIONS.splice(i, 1);
+  for (const r of Array.isArray(list) ? list : []) {
+    const key = String(r?.key ?? "").trim().toLowerCase(), label = String(r?.label ?? "").trim();
+    if (!key || !label || WANTED_REGIONS.some(x => x.key === key)) continue;
+    WANTED_REGIONS.push({ key, label, custom: true });
+  }
+}
+const regionLabelOf = key => WANTED_REGIONS.find(r => r.key === key)?.label;
 
 /**
  * Полная таблица соответствия всех 36 канонических держав `vedmak-map` (и устаревших псевдонимов)
@@ -355,7 +367,7 @@ export function wantedRegionForRealm(realmOrId) {
 /** Человекочитаемое название региона розыска. */
 export function wantedRegionLabel(regionKey) {
   const k = String(regionKey ?? "").trim().toLowerCase();
-  return WANTED_REGION_LABEL_MAP[k] ?? WANTED_REGION_LABEL_MAP[REALM_TO_WANTED_REGION[k]] ?? String(regionKey ?? "");
+  return regionLabelOf(k) ?? regionLabelOf(REALM_TO_WANTED_REGION[k]) ?? String(regionKey ?? "");
 }
 
 /** Соответствие биомов карты Континента шести местностям «Пути охотника» (`HUNT_TERRAINS`). */

@@ -12,7 +12,7 @@
   background-color: #25262b;
   background-image: var(--vd-grain), linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28));
   background-size: 160px 160px, 100% 100%; background-blend-mode: overlay, normal;
-  box-shadow: var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .13), 0 3px 8px -3px rgba(0, 0, 0, .85)), inset 2px 0 0 rgba(201, 163, 82, .62);
+  box-shadow: var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .13), 0 3px 8px -3px rgba(0, 0, 0, .85));
   transition: background-color .14s ease, color .14s ease;
 }
 #settings section.settings button.vd-open-sys-settings:hover {
@@ -75,14 +75,14 @@
 #settings-config.vd-settings aside search input[type="search"] {
   width: 100%; height: 32px; padding: 0 28px 0 30px; box-sizing: border-box;
   font-family: var(--vd-font-body); font-size: 12.5px; color: var(--vd-set-ink);
-  background: var(--vd-well, #0c0d0f); border: 1px solid #040405; border-radius: 2px;
-  box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9));
+  background: var(--vd-field); border: 1px solid var(--vd-field-edge); border-radius: var(--vd-field-r);
+  box-shadow: var(--vd-sink-sm);
 }
 #settings-config.vd-settings aside search input[type="search"]::placeholder {
   font-family: var(--vd-font-body); font-weight: 400; color: #757067; top: 0;
 }
 #settings-config.vd-settings aside search input[type="search"]:focus {
-  outline: none; border-color: #6f6b62;
+  outline: none; border-color: var(--vd-field-focus);
   box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9)), 0 0 0 1px rgba(241, 236, 224, .14);
 }
 #settings-config.vd-settings aside search .vd-search-clear {
@@ -292,7 +292,7 @@
 }
 #settings-config.vd-settings .vd-set-spotlight[hidden] { display: none; }
 #settings-config.vd-settings .vd-set-spotlight.is-active {
-  box-shadow: var(--vd-lift, 0 2px 6px rgba(0, 0, 0, .55)), inset 2px 0 0 rgba(201, 163, 82, .72);
+  box-shadow: var(--vd-lift, 0 2px 6px rgba(0, 0, 0, .55)), inset 0 0 0 1px rgba(201, 163, 82, .72);
 }
 #settings-config.vd-settings .vd-spot-state {
   display: inline-flex; align-items: center; gap: 4px; height: 17px; padding: 0 6px; border-radius: 2px;
@@ -358,7 +358,7 @@
   background-color: var(--vd-set-card-hi);
 }
 #settings-config.vd-settings .main .form-group.vd-set-row.is-dirty {
-  box-shadow: var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .06)), inset 2px 0 0 var(--vd-set-brass);
+  box-shadow: var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .06)), inset 0 0 0 1px var(--vd-set-brass);
 }
 #settings-config.vd-settings .main .form-group.vd-set-row.vd-scope-hidden,
 #settings-config.vd-settings .main .form-group.vd-set-row[hidden] {
@@ -438,18 +438,15 @@
 }
 
 /* Поля ввода, выпадающие списки, ползунки и кнопки подменю */
-#settings-config.vd-settings .main select,
 #settings-config.vd-settings .main input[type="text"],
 #settings-config.vd-settings .main input[type="number"] {
   height: 30px; padding: 0 9px; font-family: var(--vd-font-body); font-size: 12.5px; color: var(--vd-set-ink);
-  background: var(--vd-well, #0c0d0f); border: 1px solid #040405; border-radius: 2px;
-  box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9));
+  background: var(--vd-field); border: 1px solid var(--vd-field-edge); border-radius: var(--vd-field-r);
+  box-shadow: var(--vd-sink-sm);
 }
-#settings-config.vd-settings .main select { cursor: var(--cursor-pointer, pointer); }
-#settings-config.vd-settings .main select:focus,
 #settings-config.vd-settings .main input[type="text"]:focus,
 #settings-config.vd-settings .main input[type="number"]:focus {
-  outline: none; border-color: #6f6b62;
+  outline: none; border-color: var(--vd-field-focus);
   box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9)), 0 0 0 1px rgba(241, 236, 224, .14);
 }
 #settings-config.vd-settings .main range-picker {
@@ -589,9 +586,6 @@
 }
 .application.vedmak.ct-config .ct-select-row .cap {
   font-size: 10.5px; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; color: var(--vd-ash, #a8a296);
-}
-.application.vedmak.ct-config .ct-select-row select {
-  height: 30px; padding: 0 8px; font-size: 12px; cursor: var(--cursor-pointer, pointer);
 }
 .application.vedmak.ct-config .ct-toggle-list {
   display: flex; flex-direction: column; gap: 5px;

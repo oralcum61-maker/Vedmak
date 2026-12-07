@@ -6,7 +6,7 @@
     <div class="gs-block"><span class="rs-cap">Поправки к Сложности</span>
       <ul class="gs-dc mods">{{#each mods}}<li class="gs-ref-click" data-action="applyRefMod" data-mod="{{value}}" data-label="{{label}}" role="button" tabindex="0" data-tooltip="+{{value}} к СЛ ({{label}}) — нажмите, чтобы подставить в групповую проверку (Shift — сбросить)"><b>+{{value}}</b><span>{{label}}</span></li>{{/each}}</ul></div>
     {{#if crit.length}}<div class="gs-block"><span class="rs-cap">Критические таблицы — бросок ведущему</span>
-      <div class="gs-chips">{{#each crit}}<button type="button" class="gs-chip" data-action="rollTable" data-uuid="{{uuid}}"><i class="fa-solid fa-dice-d20" aria-hidden="true"></i>{{name}}</button>{{/each}}</div></div>{{/if}}
+      <div class="gs-chips">{{#each crit}}<button type="button" class="gs-chip" data-action="rollTable" data-uuid="{{uuid}}">{{name}}</button>{{/each}}</div></div>{{/if}}
     <div class="gs-block"><span class="rs-cap">Памятки по правилам</span>
       <div class="gs-chips">{{#each rules}}<button type="button" class="gs-chip plain" data-action="openRule" data-uuid="{{uuid}}">{{name}}</button>{{/each}}</div></div>
     <div class="gs-block gs-notes"><span class="rs-cap">Заметки ведущего</span>

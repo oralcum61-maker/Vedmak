@@ -33,14 +33,14 @@ body.vd-nexus-chron-open #ui-left { z-index: calc(var(--z-index-app) + 1); }
 .nx-caret { position: absolute; right: 11px; top: 50%; width: 8px; height: 8px; margin-top: -5px; border: solid #cfc6b4; border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .2s; }
 .nx.open .nx-caret { transform: rotate(135deg); margin-left: -3px; }
 .nx-here:hover .nx-here-text b { color: #fff; }
-.nx-live { display: grid; margin-left: 14px; padding: 5px 10px; border-left: 2px solid var(--nx-blood); background: linear-gradient(90deg, rgba(20, 20, 23, .92), rgba(20, 20, 23, .55));
+.nx-live { display: grid; margin-left: 14px; padding: 5px 10px; background: linear-gradient(90deg, rgba(20, 20, 23, .92), rgba(20, 20, 23, .55));
   border-radius: 0 6px 6px 0; box-shadow: 0 3px 8px rgba(0, 0, 0, .5); }
 .nx-live b { font-size: 14px; }
 .nx-live:hover b { color: var(--nx-blood-lite); }
 
 /* ─── Единая панель «Хроники и кампания»: кнопка под биркой и стальная пластина меню ─── */
 .nx-chron-btn { position: relative; display: flex; align-items: center; gap: 7px; margin-left: 14px; padding: 5px 10px;
-  border-left: 2px solid #9d8254; border-radius: 0 6px 6px 0; cursor: var(--cursor-pointer, pointer);
+  border-radius: 0 6px 6px 0; cursor: var(--cursor-pointer, pointer);
   background: linear-gradient(90deg, rgba(28, 26, 24, .94), rgba(20, 20, 23, .65));
   box-shadow: inset 0 1px 0 rgba(255, 236, 200, .08), 0 3px 8px rgba(0, 0, 0, .5);
   transition: border-color .16s, background .16s; }
@@ -126,8 +126,8 @@ body.vd-hud .nx-chron-menu { max-height: calc(100vh / var(--ui-scale, 1) - 230px
 .nx-lvl-elev label { display: grid; gap: 3px; }
 .nx-lvl-elev small { font: 600 9px/1 var(--vd-font-body); letter-spacing: .14em; text-transform: uppercase; color: var(--nx-dim); }
 .nx-lvl-elev i { height: 2px; margin-bottom: 14px; background: linear-gradient(90deg, transparent, #6b655b, transparent); }
-#vedmak-nexus .nx-lvl-elev input { width: 100%; height: 30px; margin: 0; padding: 0 8px; border: 0; border-radius: 4px; text-align: center;
-  font: 400 18px/1 var(--vd-font-head); color: var(--nx-silver); background: rgba(0, 0, 0, .45); box-shadow: var(--vd-sink-sm); }
+#vedmak-nexus .nx-lvl-elev input { width: 100%; height: 30px; margin: 0; padding: 0 8px; border: 0; border-radius: var(--vd-field-r); text-align: center;
+  font: 400 18px/1 var(--vd-font-head); color: var(--nx-silver); background: var(--vd-field); box-shadow: var(--vd-sink-sm); }
 #vedmak-nexus .nx-lvl-elev input:focus { outline: none; box-shadow: var(--vd-sink-sm), 0 0 0 1px rgba(241, 236, 224, .5); }
 .nx-lvl-hint { margin: -3px 0 0; font-size: 11px; color: var(--nx-dim); }
 .nx-lvl-move { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }

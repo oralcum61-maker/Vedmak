@@ -2,7 +2,7 @@
   "TYPES": {
     "Actor": {
       "character": "Персонаж",
-      "monster": "Чудовище",
+      "monster": "Персонаж мастера",
       "loot": "Хранилище",
       "settlement": "Поселение",
       "unit": "Отряд",
@@ -28,7 +28,7 @@
   },
   "VEDMAK": {
     "SheetCharacter": "Лист персонажа «Ведьмак»",
-    "SheetMonster": "Лист чудовища «Ведьмак»",
+    "SheetMonster": "Лист персонажа мастера «Ведьмак»",
     "SheetLoot": "Хранилище «Ведьмак»",
     "SheetSettlement": "Поселение «Ведьмак»",
     "SheetUnit": "Отряд «Ведьмак»",

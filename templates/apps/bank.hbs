@@ -80,7 +80,7 @@
           {{#each balances}}
           <div class="vd-bank-bal{{#if (gt value 0)}} has-val{{/if}}">
             <small>{{label}}</small>
-            <b>{{value}} <span>{{abbr}}</span></b>
+            <b>{{valueText}} <span>{{abbr}}</span></b>
             <em>{{tierLabel}} · {{ratePct}}%{{#if (gt nextInterest 0)}} · +{{nextInterest}}{{else if pendingMonth}} · со след. мес.{{/if}}</em>
           </div>
           {{/each}}

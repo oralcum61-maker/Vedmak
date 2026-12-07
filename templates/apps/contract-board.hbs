@@ -365,6 +365,7 @@
         {{#if currentParty}}<i class="fa-solid fa-location-dot" data-tooltip="Текущий регион"></i> {{/if}}{{label}}{{#if (gt heat 0)}} <b>{{heat}}</b>{{/if}}
       </button>
       {{/each}}
+      {{#if ../gm}}<button type="button" class="vd-reg-pill vd-reg-add" data-action="editWantedRegions" data-tooltip="Свои регионы кампании: добавить, переименовать, убрать"><i class="fa-solid fa-plus" aria-hidden="true"></i> Свои регионы</button>{{/if}}
     </div>
 
     <div class="vd-wanted-grid">

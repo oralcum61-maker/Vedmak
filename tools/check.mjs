@@ -612,6 +612,69 @@ function checkStyles() {
       }
     }
   }
+  // Выпадающий список — один шаблон (PLAN 4.303): облик <select> задан только в styles/core/select.css, в остальных
+  // файлах у него лишь раскладка (width, flex, margin…) и размер переменными --vd-sel-*. Курсоры — свой раздел стилей;
+  // выбор поверх карточки жизненного пути (.lp-pick select) — прозрачный слой во всю карточку, не список на вид.
+  const SELECT_LOOK = /(?<![-\w])(background(?:-color|-image)?|border(?:-color|-radius|-width|-style)?|color|font(?:-size|-family|-weight)?|height|min-height|padding(?:-left|-right|-top|-bottom)?|box-shadow|appearance|text-transform|letter-spacing|line-height|outline)\s*:/;
+  for (const abs of allCssAbs) {
+    const file = relCss(abs);
+    if (file === "core/select.css") continue;
+    const css = fs.readFileSync(abs, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const head = m[1].trim();
+      if (!head || head.startsWith("@")) continue;
+      const sel = head.split(",").map(x => x.trim()).find(x => /(^|[\s>+~(])select(?![\w-])[^\s>+~]*$/.test(x) && !/\.lp-pick\s+select$/.test(x));
+      const prop = sel && m[2].match(SELECT_LOOK)?.[1];
+      if (prop) err(S, `${file}: «${sel}» — оформление списка вне шаблона (${prop}); облик <select> — только в styles/core/select.css, здесь раскладка или --vd-sel-h/--vd-sel-fs`);
+    }
+  }
+  // Поле ввода — один шаблон (PLAN 4.304): фон и кромка поля — переменные --vd-field* из core/engraving.css или прозрачность
+  // (строчные числа, подписи-поля). Особые поля — свои по смыслу: бумага заметок ширмы, кровь вампира, монета кошелька,
+  // строки биографии и мастера создания (линия на коже), полоса календаря
+  const FIELD_OWN = /\.gs-notes|\.pf-blood-row|\.vv-blood|\.coin-main|\.bio-tab|\.basics \.line|\.cal-rail|\.vd-est-wage-edit\.is-custom/;
+  const FIELD_OK = /^(?:transparent|none|0|inherit|unset|initial|(?:\d+px\s+)?(?:solid\s+)?(?:transparent|var\(--vd-field[\w-]*\))|var\(--vd-field[\w-]*\))$/;
+  for (const abs of allCssAbs) {
+    const file = relCss(abs);
+    if (file.endsWith(".min.css")) continue;
+    const css = fs.readFileSync(abs, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const head = m[1].trim();
+      if (!head || head.startsWith("@")) continue;
+      // Запятые и пробелы внутри :is()/:has() — не разделители; :has(input:checked) — подсветка плашки, а не поле
+      const parts = []; let depth = 0, cur = "";
+      for (const ch of head) {
+        if (ch === "(") depth++; else if (ch === ")") depth--;
+        if (ch === "," && !depth) { parts.push(cur.trim()); cur = ""; } else cur += ch;
+      }
+      parts.push(cur.trim());
+      const subject = x => {
+        let flat = x.replace(/:has\((?:[^()]|\([^()]*\))*\)/g, ""), d = 0, last = "";
+        for (const ch of flat) { if (ch === "(") d++; else if (ch === ")") d--; last = !d && /[\s>+~]/.test(ch) ? "" : last + ch; }
+        return last;
+      };
+      const sel = parts.find(x => { const s = subject(x);
+        return /(^|[(,\s])(input|textarea)(?![\w-])/.test(s) && !/checkbox|radio|range|color|file/.test(s) && !FIELD_OWN.test(x); });
+      if (!sel) continue;
+      for (const d of m[2].matchAll(/(?<![-\w])(background|background-color|border|border-color)\s*:\s*([^;]+)/g)) {
+        const v = d[2].trim().replace(/\s*!important$/, "");
+        if (!FIELD_OK.test(v)) err(S, `${file}: «${sel}» — оформление поля вне шаблона (${d[1]}: ${v}); фон и кромка поля — var(--vd-field…) или transparent`);
+      }
+    }
+  }
+  // Цветная полоска по левому краю карточки — примета шаблонного оформления (PLAN 4.304): состояние — кольцом, цветом
+  // клейма или числа. Желобки между столбцами (A + B), вертикальные вкладки и сетка календаря — не полоски
+  for (const abs of allCssAbs) {
+    const file = relCss(abs);
+    if (file.endsWith(".min.css")) continue;
+    const css = fs.readFileSync(abs, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const head = m[1].trim().replace(/\s+/g, " ");
+      // Рамка слева шириной 2–6 px — та же полоска; уголки-треугольники (border-block / прозрачные стороны) — не она
+      const edge = /(?<![-\w])border-left\s*:\s*[2-6]px solid (?!transparent)/.test(m[2]) && !/border-block|solid transparent|::?before|::?after|nx-level/.test(head + m[2]);
+      if (!(edge || /inset [2-4]px 0 0 (?:var|#|rgba?\()/.test(m[2])) || /\+ |sidebar-tab|nav\.tabs|option:checked|cal-cell/.test(head)) continue;
+      err(S, `${file}: «${head.slice(-80)}» — цветная полоска по левому краю; состояние — кольцом (inset 0 0 0 1px) или цветом клейма`);
+    }
+  }
   // Префикс раздела — только в стилях разделов: иначе правило одного окна ложится на другое
   for (const [prefix, files] of prefixes) {
     const own = [...files.keys()].filter(f => FEATURE_STYLES.has(f)), common = [...files.keys()].filter(f => !FEATURE_STYLES.has(f));

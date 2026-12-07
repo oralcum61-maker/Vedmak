@@ -11,6 +11,7 @@ import { setAbilityValue } from "../character/advancement.mjs";
 import { prepareCombatContext } from "./base/combat-context.mjs";
 import { applySignPick } from "./base/gear-magic-context.mjs";
 import { normName, cleanHtml } from "../util.mjs";
+import { abilityText, plainFromHtml } from "./ability-text.mjs";
 
 /** Списки объектов на форме (name="system.abilities.0.name") — собираются обратно в массивы. */
 const OBJECT_ARRAYS = ["abilities", "loot"];
@@ -166,11 +167,18 @@ export class MonsterSheet extends VedmakActorSheet {
       context.resistSummary = rParts.join(" · ") || "не заданы";
       context.hasResists = rParts.length > 0;
       // Способности по разделам книги; номер строки — для правки и удаления
-      const rows = await Promise.all(system.abilities.map(async (a, index) => ({
-        ...a, index, enriched: await this.enrich(a.description)
-      })));
+      // Длинный текст из книги (PLAN 4.304) — сутью и пунктами под «Подробнее»; короткий и с разметкой — как есть
+      const rows = await Promise.all(system.abilities.map(async (a, index) => {
+        const plain = plainFromHtml(a.description);
+        const split = plain && plain.length > 180 ? abilityText(plain) : null;
+        return { ...a, index, enriched: split ? "" : await this.enrich(a.description),
+          summaryHtml: split?.summary ?? "", rulesHtml: split?.rules ?? [] };
+      }));
       context.abilityGroups = Object.entries(ABILITY_KINDS)
-        .map(([kind, label]) => ({ kind, label, rows: rows.filter(r => (ABILITY_KINDS[r.kind] ? r.kind : "ability") === kind) }))
+        // Заголовок группы — во множественном числе, если в ней не одна запись («Способности», «Уязвимости»)
+        .map(([kind, label]) => ({ kind, rows: rows.filter(r => (ABILITY_KINDS[r.kind] ? r.kind : "ability") === kind),
+          label: { ability: "Способности", weakness: "Уязвимости", variant: "Разновидности", note: "Заметки" }[kind] ?? label }))
+        .map(g => ({ ...g, label: g.rows.length === 1 ? ABILITY_KINDS[g.kind] : g.label }))
         .filter(g => g.rows.length);
       context.abilityRows = rows;
       // Что из способностей система делает сама: регенерация, бесплотность, полёт

@@ -1,0 +1,12 @@
+{{!-- Свои регионы Дурной славы (PLAN 4.303), module/apps/custom-regions.mjs --}}
+<div class="vedmak-roll-dialog vd-cregions">
+  <p class="hint">Города, баронства, острова вашей кампании — к восемнадцати регионам Континента. Новый регион — в пустой строке; стёртое название убирает регион.</p>
+  <ol class="vd-cregion-list">
+    {{#each rows}}
+    <li class="{{#unless key}}is-new{{/unless}}">
+      <input type="text" data-region-row data-key="{{key}}" value="{{label}}" maxlength="60" placeholder="Новый регион" aria-label="Название региона">
+    </li>
+    {{/each}}
+  </ol>
+  {{#if count}}<p class="hint">Своих регионов: {{count}}. Нужно больше строк — сохраните и откройте окно снова.</p>{{/if}}
+</div>

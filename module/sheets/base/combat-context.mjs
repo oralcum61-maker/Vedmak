@@ -34,14 +34,15 @@ export function prepareCombatContext(actor, context) {
       damageLabel: w.punch !== undefined ? "рука / нога" : "урон",
       damageLong: w.punch !== undefined || String(w.damage ?? "").length > 9,
       equipped: src.item ? !!src.item.system.equipped || src.item.system.category === "natural" : true,
-      reliability: rel, relPct: rel?.max ? Math.round((rel.value / rel.max) * 100) : 0,
+      reliability: rel?.max ? rel : null, relPct: rel?.max ? Math.round((rel.value / rel.max) * 100) : 0,
       isRanged: src.isRanged,
       range: src.isRanged ? w.range : null,
       oil: w.oil ? `масло: ${w.oil.target || w.oil.name}` : "",
       silver: w.silverDamage ? `серебро ${w.silverDamage}` : "",
-      traits: (w.effects ?? []).map(e => {
+      // Серебро — своей пометкой выше; старые предметы хранили его ещё и свойством «silver» (без подписи в настройках)
+      traits: (w.effects ?? []).filter(e => !(e.key === "silver" && w.silverDamage)).map(e => {
         const cfg = CONFIG.VEDMAK.WEAPON_EFFECTS?.[e.key];
-        return `${cfg?.label ?? e.key}${e.value ? ` ${e.value}` : ""}`;
+        return `${cfg?.label ?? (e.key === "silver" ? "серебро" : e.key)}${e.value ? ` ${e.value}` : ""}`;
       }).join(", "),
       nonLethal: !!w.nonLethal,
       unloaded: src.kind === "weapon" && isWeaponUnloaded(src.item),

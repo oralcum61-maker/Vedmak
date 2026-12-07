@@ -3,6 +3,7 @@
 
 import { STATS } from "../config/stats.mjs";
 import { trueFormState, formTier } from "./forms-state.mjs";
+import { abilityText } from "../sheets/ability-text.mjs";
 
 const KIND_LABELS = {
   base: "база роли",
@@ -67,10 +68,14 @@ export function racePowersContext(actor, { powerOffer = null } = {}) {
     const step = powerStep(rs, p);
     const stat = p.stat ? system.stats[p.stat] : null;
     const lead = splitLead(p.description);
+    // У стадий регенерации зачин «Пробуждается ступенями: …» повторяет плашки ступеней с ценой и требованием
+    const text = abilityText(lead.text, { drop: p.kind === "stages" ? /^Пробуждается ступенями/ : null });
     return {
       ...p,
       // Зачин «Навык роли (Воля, сложный), растёт за опыт.» / «Навык древа II.» — в подпись карточки, текст — сразу с сути
       description: lead.text, tier: lead.tier,
+      // Текст карточки (PLAN 4.303): суть — первой фразой, остальное — пунктами под «Правила», числа выделены
+      summaryHtml: text.summary, rulesHtml: text.rules,
       learned: p.value > 0,
       locked: p.kind === "tree" && p.value === 0 && !unlockable,
       lockNote: lockNote(rs, p),
@@ -85,12 +90,15 @@ export function racePowersContext(actor, { powerOffer = null } = {}) {
       })() : null,
       // Режим развития: повышение за О.У., как у навыков листа (кнопка «+» рядом с уровнем)
       offer: powerOffer && powerGrowsByIp(p) ? powerOffer(actor, p.key) : null,
-      stages: p.kind === "stages" ? p.stageCosts.map((cost, i) => ({ label: STAGE_LABELS[i] ?? i + 1, cost, open: i < p.value })) : null,
+      stages: p.kind === "stages" ? p.stageCosts.map((cost, i) => ({ label: STAGE_LABELS[i] ?? i + 1, cost, open: i < p.value,
+        next: i === p.value, need: p.stageNeeds?.[i] ? `${rs.power(p.needsKey)?.name ?? "Превращение"} ${p.stageNeeds[i]}` : "" })) : null,
+      valueLabel: p.kind === "stages" ? "ступеней" : "уровень",
       // Превращение: управление Истинной формой
       form: p.key === "trueForm" ? { ...trueFormState(actor), learned: p.value > 0, isGM: game.user.isGM,
         tier: formTier(p.value), enough: blood >= 20, canExtend: blood >= 10 } : null,
-      meta: [p.dc ? `СЛ ${p.dc}` : "", p.cost ? `трата: ${p.cost}` : "", p.range, p.duration,
-        p.defense ? `защита: ${p.defense}` : ""].filter(Boolean).join(" · "),
+      // Свойства навыка — метками «ключ: значение»
+      meta: [["СЛ", p.dc], ["трата", p.cost], ["дальность", p.range], ["длится", p.duration], ["защита", p.defense]]
+        .filter(([, v]) => v).map(([k, v]) => ({ k, v: String(v) })),
       // Полоса уровня (вкладка вампира в облике профессии, PLAN 4.278)
       pct: p.max ? Math.min(100, Math.round((Number(p.value) || 0) / p.max * 100)) : 0
     };

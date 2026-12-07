@@ -159,19 +159,6 @@
   flex: 0 1 auto;
   min-width: 150px;
   max-width: 265px;
-  height: 26px;
-  padding: 0 8px;
-  font: 500 12px/1 var(--vd-font-body);
-  color: #e6dfd0;
-  background-color: rgba(10, 11, 13, .78);
-  border: 1px solid #050607;
-  border-radius: 2px;
-  box-shadow: var(--vd-sink-sm);
-  cursor: var(--cursor-pointer, pointer);
-}
-.vedmak.sheet.estate-sheet .vd-est-cfg select:focus {
-  border-color: #7c6a48;
-  box-shadow: var(--vd-sink-sm), 0 0 0 1px rgba(201, 163, 82, .25);
 }
 .vd-est-meta-line {
   display: inline-flex;
@@ -207,7 +194,6 @@
 }
 
 .vd-est .go-btn { cursor: var(--cursor-pointer, pointer); }
-.vd-est select option { background: #1c1d21; color: #e2ddd0; }
 
 .vd-est-hacts { flex: none; }
 .vedmak.estate-sheet .vd-est .vd-est-siege-btn {
@@ -611,7 +597,7 @@
   border-radius: 2px;
   background: linear-gradient(90deg, rgba(127, 154, 108, .15), rgba(10, 11, 13, .45));
   border: 1px solid #050607;
-  box-shadow: inset 2px 0 0 #7f9a6c, var(--vd-sink-sm);
+  box-shadow: var(--vd-sink-sm);
   font-size: 12px;
   color: #dce8cf;
 }
@@ -731,7 +717,7 @@
   background-image: linear-gradient(90deg, rgba(184, 67, 44, .16), transparent 65%), var(--vd-s-plate, none);
   background-size: 100% 100%, 512px 512px;
   border: 1px solid #060708;
-  box-shadow: inset 3px 0 0 #b8432c, var(--vd-lift);
+  box-shadow: var(--vd-lift);
 }
 .vd-est-mirror-info {
   display: flex;
@@ -803,7 +789,7 @@
   border-radius: 2px;
   background: linear-gradient(90deg, rgba(184, 67, 44, .2), rgba(10, 11, 13, .45));
   border: 1px solid #050607;
-  box-shadow: inset 3px 0 0 #b8432c, var(--vd-sink-sm);
+  box-shadow: var(--vd-sink-sm);
   font-size: 11.5px;
   color: #f3c4b7;
 }
@@ -832,22 +818,13 @@
   padding: 0 9px;
   font: 400 18px/1 var(--vd-font-head);
   color: var(--vd-silver, #f1ece0);
-  background-color: var(--vd-well, #0c0d0f);
-  border: 1px solid #040405;
-  border-radius: 2px;
+  background-color: var(--vd-field);
+  border: 1px solid var(--vd-field-edge);
+  border-radius: var(--vd-field-r);
   box-shadow: var(--vd-sink-sm);
 }
 .vedmak.sheet.estate-sheet .vd-est-field select {
   width: 100%;
-  height: 30px;
-  padding: 0 8px;
-  font-size: 12px;
-  color: #e6dfd0;
-  background-color: var(--vd-well, #0c0d0f);
-  border: 1px solid #040405;
-  border-radius: 2px;
-  box-shadow: var(--vd-sink-sm);
-  cursor: var(--cursor-pointer, pointer);
 }
 .vd-est-bank-link { margin-top: 2px; }
 
@@ -885,15 +862,6 @@
 .vedmak.sheet.estate-sheet .vd-est-harvest-row select {
   flex: 1;
   min-width: 0;
-  height: 30px;
-  padding: 0 8px;
-  font-size: 12px;
-  color: #e6dfd0;
-  background-color: var(--vd-well, #0c0d0f);
-  border: 1px solid #040405;
-  border-radius: 2px;
-  box-shadow: var(--vd-sink-sm);
-  cursor: var(--cursor-pointer, pointer);
 }
 .vedmak.estate-sheet .vd-est-harvest-row .go-btn {
   width: auto;
@@ -995,7 +963,7 @@
 .vedmak.sheet.estate-sheet .vd-est-wage-edit input[type="number"] {
   width: 56px; height: 22px; padding: 0 4px; text-align: center;
   font: 600 11.5px/1 var(--vd-font-body); font-variant-numeric: tabular-nums;
-  color: #f0d68f; background: #0b0c0e; border: 1px solid #2e3038; border-radius: 2px;
+  color: #f0d68f; background: var(--vd-field); border: 1px solid var(--vd-field-edge); border-radius: var(--vd-field-r);
 }
 .vedmak.sheet.estate-sheet .vd-est-wage-edit.is-custom input[type="number"] {
   border-color: rgba(201, 163, 82, .65);

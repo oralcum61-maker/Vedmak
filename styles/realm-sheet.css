@@ -94,7 +94,7 @@
 .rs-row span{flex:1;min-width:0;font-size:11.5px;color:var(--rs-ash)}
 .rs-row em{font-style:normal;font:600 11.5px/1 var(--rs-body)}
 .rs-qty{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--rs-ash)}
-.rs-qty input{width:56px;height:28px;padding:0 8px;border:0;border-radius:3px;background:rgba(0,0,0,.45);box-shadow:var(--vd-sink-sm,inset 0 1px 3px rgba(0,0,0,.9));
+.rs-qty input{width:56px;height:28px;padding:0 8px;border: 0;border-radius: var(--vd-field-r);background: var(--vd-field);box-shadow: var(--vd-sink-sm);
   color:var(--vd-text,#e2ddd0);font:400 14px var(--rs-body);text-align:center}
 /* Фактуры облика: кожа со строчкой — событие; шлифованный металл со светом сверху — плитки; зерно — ячейки и строки */
 .rs-cell,.rs-row{background-color:#121316;background-image:linear-gradient(180deg,rgba(255,245,225,.03),transparent 60%),var(--vd-grain,none);background-blend-mode:normal,soft-light}
@@ -618,13 +618,13 @@
 .rs-head > .rs-sock > img { inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); cursor: var(--cursor-pointer, pointer); }
 .rs-sock > i { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; font-size: 18px; color: #d8d1c2; }
 /* Поля ведущего — внутри облика: без рамки, числом металла, утопленной ямкой */
-.rs input[type="number"], .rs input[type="text"], .rs select { height: 26px; padding: 0 6px; border: 0; border-radius: 3px; color: var(--vd-silver, #f1ece0);
-  background: rgba(0, 0, 0, .45); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 240, 215, .05); font: 400 13px/1 var(--rs-body); }
+.rs input[type="number"], .rs input[type="text"] { height: 26px; padding: 0 6px; border: 0; border-radius: var(--vd-field-r); color: var(--vd-silver, #f1ece0);
+  background: var(--vd-field); box-shadow: var(--vd-sink-sm); font: 400 13px/1 var(--rs-body); }
 .rs input[type="number"] { -moz-appearance: textfield; text-align: center; }
 .rs input[type="number"]::-webkit-inner-spin-button, .rs input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .rs-head h1 input, .rs-head input.rs-name { width: 100%; height: auto; padding: 0; background: none; box-shadow: none; font: inherit; color: var(--vd-silver, #f1ece0); text-align: left; }
 .rs-medal input[type="number"] { position: relative; z-index: 1; width: 46px; height: 30px; padding: 0; background: none; box-shadow: none; font: 400 22px/1 var(--rs-head); }
-.rs-sub select, .rs-sub input { height: 20px; padding: 0 4px; font: 600 10.5px/1 var(--rs-body); letter-spacing: .12em; text-transform: uppercase; color: #e7d9bd; }
+.rs-sub input { height: 20px; padding: 0 4px; font: 600 10.5px/1 var(--rs-body); letter-spacing: .12em; text-transform: uppercase; color: #e7d9bd; }
 .rs-sub input[type="number"] { width: 38px; }
 .rs-res input[type="number"] { width: 60px; height: 24px; font: 400 19px/1 var(--rs-head); }
 /* Календарь в шапке — одной строкой */
@@ -690,7 +690,7 @@
   background: rgba(0, 0, 0, .3); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .85); font-size: 11px; color: var(--rs-ash); }
 .rs-gm-row label { display: inline-flex; align-items: center; gap: 5px; }
 .rs-gm-row input[type="text"] { width: 120px; height: 22px; }
-.rs-stat-t select { max-width: 100%; height: 22px; margin-top: 3px; font-size: 10.5px; }
+.rs-stat-t select { max-width: 100%; margin-top: 3px; }
 .rs-stat-t label { display: inline-flex; align-items: center; gap: 4px; }
 .rs-stat-t > span:has(input.rs-inline) { display: inline-flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
 .rs-stat-t a { color: inherit; }
@@ -728,35 +728,9 @@
 .rs-stat.tax .rs-seg { display: flex; }
 .rs-stat.tax .rs-seg label { flex: 1 1 auto; min-width: max-content; padding: 0 5px; font-size: 10px; }
 .rs-stat.tax .rs-seg { max-width: 100%; overflow: hidden; }
-/* Налог — выпадающим списком (автор: «заменить на выпадающий список, это слишком много места занимает»): кованая
-   планка со стрелкой, как кнопки листа; селектор сильнее общего .vedmak.sheet select. Раскрытый список — тёмная
-   пластина (appearance: base-select там, где Chromium его знает; иначе — тёмные строки системного списка) */
-.vedmak.sheet .rs-stat select.rs-pick, .vedmak.sheet .rs-stat select.rs-pick:focus {
-  width: auto; min-width: 112px; max-width: 100%; height: 24px; margin: 3px auto 1px; padding: 0 26px 0 12px; border: 0; border-radius: 2px;
-  appearance: none; -webkit-appearance: none; cursor: var(--cursor-pointer, pointer); text-align: center; text-align-last: center;
-  font: 600 10px/24px var(--rs-body); letter-spacing: .14em; text-transform: uppercase; color: #f6f1e6; text-shadow: 0 1px 0 rgba(0, 0, 0, .95);
-  background-color: #3b3d43;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23e2ddd0' stroke-width='1.5'/%3E%3C/svg%3E"), var(--vd-gloss, none), var(--vd-s-btn, none);
-  background-repeat: no-repeat, no-repeat, repeat; background-position: right 10px center, 0 0, 0 0; background-size: 10px 6px, 100% 100%, 512px 512px;
-  box-shadow: inset 0 1px 0 rgba(255, 250, 240, .3), inset 0 -2px 0 rgba(0, 0, 0, .32), 0 0 0 1px #303137, 0 0 0 2px #060708, 0 5px 9px -5px rgba(0, 0, 0, .95);
-  outline: none; }
-.vedmak.sheet .rs-stat select.rs-pick:hover { filter: brightness(1.12); }
-.vedmak.sheet .rs-stat select.rs-pick:focus-visible { outline: 1px solid #8a8578; outline-offset: 3px; }
-.vedmak.sheet .rs-stat select.rs-pick:disabled { cursor: default; filter: none; opacity: 1; }
-.vedmak.sheet .rs-stat select.rs-pick option { color: #e2ddd0; background-color: #1c1d21; text-transform: none; letter-spacing: .02em; font: 400 15px/1.2 var(--rs-head); text-align: left; }
-.vedmak.sheet .rs-stat select.rs-pick option:checked { color: #fff6ef; background-color: #7a2a1b; }
-@supports (appearance: base-select) {
-  .vedmak.sheet .rs-stat select.rs-pick, .vedmak.sheet .rs-stat select.rs-pick::picker(select) { appearance: base-select; }
-  .vedmak.sheet .rs-stat select.rs-pick::picker-icon { display: none; }
-  .vedmak.sheet .rs-stat select.rs-pick::picker(select) { margin-top: 4px; padding: 4px; border: 0; border-radius: 4px; color: #e2ddd0;
-    background-color: #17181b; background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), transparent 45%, rgba(0, 0, 0, .25)), var(--vd-t-plate, none);
-    background-size: auto, 220px; background-blend-mode: normal, overlay;
-    box-shadow: inset 0 1px 0 rgba(255, 245, 225, .08), 0 0 0 1px #2a2b30, 0 0 0 2px #060708, 0 12px 24px -8px rgba(0, 0, 0, .95); }
-  .vedmak.sheet .rs-stat select.rs-pick option { display: flex; align-items: center; min-width: 140px; padding: 6px 14px; border-radius: 3px; background: none; cursor: var(--cursor-pointer, pointer); }
-  .vedmak.sheet .rs-stat select.rs-pick option::checkmark { display: none; }
-  .vedmak.sheet .rs-stat select.rs-pick option:hover, .vedmak.sheet .rs-stat select.rs-pick option:focus-visible { color: #fff; background-color: #2a2c31; outline: none; }
-  .vedmak.sheet .rs-stat select.rs-pick option:checked { color: #fff6ef; background-color: rgba(184, 67, 44, .45); box-shadow: inset 2px 0 0 #b8432c; }
-}
+/* Налог — выпадающим списком (автор: «заменить на выпадающий список, это слишком много места занимает»). Облик —
+   вариант «кнопка» шаблона styles/core/select.css (select.rs-pick); здесь — только место на медали. */
+.vedmak.sheet .rs-stat select.rs-pick { width: auto; max-width: 100%; margin: 3px auto 1px; }
 /* Римские цифры — шрифтом с засечками-перекладинами, где «I» не читается как «!» (выучка, ступени постройки) */
 .rs-medal b.rs-roman, .rs-step-h em { font-family: "Times New Roman", Georgia, serif; font-weight: 600; letter-spacing: .04em; }
 .rs-medal b.rs-roman { font-size: 17px; }
@@ -802,7 +776,7 @@
   color: #eadcc3; text-shadow: 0 1px 0 rgba(0, 0, 0, .6); }
 .rs-notes :is(h1, h2, h3, h4) { margin: 0; font: 400 21px/var(--rs-line) var(--rs-head); color: transparent; -webkit-background-clip: text; background-clip: text; background-image: var(--vd-metal); }
 .rs-notes :is(ul, ol) { margin: 0; padding-left: 22px; }
-.rs-notes .secret, .rs-notes .rs-notes-gm { margin: 0; padding: 0 10px; border-left: 2px solid rgba(184, 67, 44, .6); background: rgba(0, 0, 0, .25); color: #c7b99f; }
+.rs-notes .secret, .rs-notes .rs-notes-gm { margin: 0; padding: 0 10px; background: rgba(0, 0, 0, .25); color: #c7b99f; }
 /* редактор: не ломаем его столбец; панель кнопок — тёмной планкой, текст правки — тем же шрифтом на линейках */
 .rs-notes prose-mirror { min-height: calc(var(--rs-line) * 10); background: none; border: 0; }
 .rs-notes prose-mirror.inactive .editor-content { min-height: calc(var(--rs-line) * 10); padding: 0; }
@@ -846,12 +820,12 @@
 .vd-realm .realm-dlg .form-group > label, .vd-realm .realm-dlg label.num > .cap { flex: none; font: 600 9.5px/1.2 var(--vd-font-body); letter-spacing: .18em;
   text-transform: uppercase; color: #8d887e; }
 .vd-realm .realm-dlg label.num { display: flex; flex-direction: column; gap: 6px; }
-.vd-realm .realm-dlg :is(select, input[type="number"], input[type="text"]) { width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: 4px;
-  color: var(--vd-silver, #f1ece0); font: 400 16px/1 var(--vd-font-head); background-color: #0f1012; background-image: var(--vd-t-plate, none);
+.vd-realm .realm-dlg select { width: 100%; }
+.vd-realm .realm-dlg :is(input[type="number"], input[type="text"]) { width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: 4px;
+  color: var(--vd-silver, #f1ece0); font: 400 16px/1 var(--vd-font-head); background-color: var(--vd-field); background-image: var(--vd-t-plate, none);
   background-size: 200px; background-blend-mode: overlay; box-shadow: inset 0 2px 5px rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 240, 215, .06); }
-.vd-realm .realm-dlg select option { background: #1c1d21; color: #e2ddd0; }
 .vd-realm .realm-dlg label.num input[type="number"] { height: 54px; text-align: center; font-size: 30px; }
-.vd-realm .realm-dlg :is(select, input):focus { outline: 1px solid rgba(214, 190, 150, .45); outline-offset: 1px; }
+.vd-realm .realm-dlg input:focus { outline: 1px solid rgba(214, 190, 150, .45); outline-offset: 1px; }
 .vd-realm .realm-dlg .hint { margin: 0; font-size: 11.5px; line-height: 1.45; color: #bab4a8; }
 .vd-realm .realm-lead { margin: 0; font-size: 14px; line-height: 1.5; color: #e2ddd0; }
 .vd-realm .form-footer { margin: 12px 0 0; padding: 12px 18px 16px; background-color: #131417; background-image: var(--vd-s-header, none); background-size: 512px 512px; }
@@ -915,8 +889,8 @@
 @property --arc { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 /* Предпросмотр недели (PLAN 4.239) */
 .vd-realm .realm-dlg .realm-after { padding: 0; }
-.vd-realm .realm-dlg .realm-warn { padding: 3px 8px; border-left: 2px solid #b8432c; border-radius: 0 3px 3px 0; color: #f0b3a2; background: rgba(184, 67, 44, .12); }
-.vd-realm .realm-dlg .realm-good { padding: 3px 8px; border-left: 2px solid #8fb07a; border-radius: 0 3px 3px 0; color: #cfe0b8; background: rgba(143, 176, 122, .1); }
+.vd-realm .realm-dlg .realm-warn { padding: 3px 8px; border-radius: 0 3px 3px 0; color: #f0b3a2; background: rgba(184, 67, 44, .12); }
+.vd-realm .realm-dlg .realm-good { padding: 3px 8px; border-radius: 0 3px 3px 0; color: #cfe0b8; background: rgba(143, 176, 122, .1); }
 .vd-realm .realm-skip { display: flex; align-items: center; gap: 7px; margin-top: 2px; font-size: 11px; color: #8d887e; cursor: var(--cursor-pointer, pointer); }
 .vd-realm .realm-skip input { width: 14px; height: 14px; margin: 0; }
 /* Кривая запаса на плитке склада (PLAN 4.243): тонкая линия серебром за последние недели */
@@ -942,7 +916,7 @@
 .vd-realm .realm-tpl-x:hover { color: #f0b3a2; background: rgba(184, 67, 44, .15); }
 /* Проверка мира (PLAN 4.248): неполадка — строка с гербом актёра; только показанное — приглушено */
 .vd-realm .realm-check { display: flex; flex-direction: column; gap: 5px; max-height: 360px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
-.vd-realm .realm-check li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-left: 2px solid #b8432c; border-radius: 0 4px 4px 0;
+.vd-realm .realm-check li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 0 4px 4px 0;
   background: linear-gradient(180deg, rgba(255, 240, 215, .04), rgba(0, 0, 0, .25)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .6); }
 .vd-realm .realm-check li.info { border-left-color: #8f897d; }
 .vd-realm .realm-check img { flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px #8f897d, 0 0 0 2px #060708; }

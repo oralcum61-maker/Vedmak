@@ -43,6 +43,7 @@ import { initSocket, canModifyWorldSettings, setWorldSetting, registerLazyGMHand
 import { registerLazyChatAction } from "./module/core/chat-actions.mjs";
 import { runPipeline } from "./module/core/pipeline.mjs";
 import { injectMetalDefs, registerCursorHooks } from "./module/core/cursors.mjs";
+import { registerSelectUi } from "./module/core/select-ui.mjs";
 import { registerSystemSettings } from "./module/core/world-settings.mjs";
 import { registerBuiltInFeatures } from "./module/features/registry.mjs";
 import { registerStatusEffects } from "./module/combat/statuses.mjs";
@@ -194,6 +195,7 @@ Hooks.once("init", () => {
     settlementTemplates: settlementTemplatesLazyApi
   });
   registerCursorHooks();
+  registerSelectUi();
   registerBuiltInFeatures({ combatTechniques });
   registerRareChatCssHook();
 

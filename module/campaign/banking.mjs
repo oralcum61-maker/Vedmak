@@ -110,7 +110,8 @@ export function availablePlayerLoanCrowns(acc) {
 
 function pushLog(account, text, actorName = "") {
   account.log ??= [];
-  account.log.unshift({ date: nowDateLabel(), text, actorName });
+  // «вклад 5200 кр.» + точка фразы — одна точка
+  account.log.unshift({ date: nowDateLabel(), text: String(text).replace(/\.\.$/, "."), actorName });
   account.log = account.log.slice(0, 40);
 }
 

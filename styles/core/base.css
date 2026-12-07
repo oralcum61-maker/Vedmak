@@ -76,19 +76,17 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
 }
 
 .vedmak.sheet input,
-.vedmak.sheet select,
 .vedmak.sheet textarea {
-  background: var(--vd-input);
+  background: var(--vd-field);
   color: var(--vd-text);
-  border: 1px solid var(--vd-line);
-  border-radius: 3px;
+  border: 1px solid var(--vd-field-edge);
+  border-radius: var(--vd-field-r);
 }
 .vedmak.sheet input:focus,
-.vedmak.sheet select:focus,
 .vedmak.sheet textarea:focus {
   outline: none;
-  border-color: var(--vd-gold);
-  box-shadow: 0 0 0 1px rgba(201, 164, 92, .35);
+  border-color: var(--vd-field-focus);
+  box-shadow: var(--vd-field-ring);
 }
 .vedmak.sheet input[type="number"] { text-align: center; }
 /* Галочки: Foundry рисует их значками Font Awesome и красит оранжевым — рисуем свои.
@@ -186,7 +184,7 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
 .vedmak .vd-rail .state-line {
   display: flex; align-items: center; gap: .35rem;
   padding: .22rem .45rem; font-size: .72rem;
-  background: #2a1a16; border-left: 2px solid var(--vd-blood); color: var(--vd-blood-lite);
+  background: #2a1a16; color: var(--vd-blood-lite);
 }
 .vedmak .vd-rail .state-line.dying { background: #2e1512; border-left-color: #c0533f; }
 .vedmak .vd-rail .state-line.overload { background: #1d1f23; border-left-color: #6b7a3c; color: #a7b167; }
@@ -242,7 +240,7 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
   font-family: var(--vd-font-body); font-size: 1.05rem; color: var(--vd-gold-lite);
   background: transparent; border: 1px solid transparent;
 }
-.vedmak .vd-rail .rail-luck input:hover, .vedmak .vd-rail .rail-luck input:focus { border-color: var(--vd-line); }
+.vedmak .vd-rail .rail-luck input:hover, .vedmak .vd-rail .rail-luck input:focus { border-color: var(--vd-field-hover); }
 .vedmak .vd-rail .rail-luck a { color: var(--vd-steel); font-size: .72rem; }
 .vedmak .vd-rail .rail-luck a:hover { color: var(--vd-gold-lite); }
 
@@ -254,7 +252,7 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
   font-family: var(--vd-font-body); font-size: 1rem; color: var(--vd-text);
   background: transparent; border: 1px solid transparent;
 }
-.vedmak .vd-rail .count-line input:hover, .vedmak .vd-rail .count-line input:focus { border-color: var(--vd-line); }
+.vedmak .vd-rail .count-line input:hover, .vedmak .vd-rail .count-line input:focus { border-color: var(--vd-field-hover); }
 .vedmak .vd-rail .count-line a { color: var(--vd-steel); font-size: .7rem; }
 .vedmak .vd-rail .count-line a:hover { color: var(--vd-gold-lite); }
 .vedmak .dots-fill { flex: 1; border-bottom: 1px dotted var(--vd-line-soft); transform: translateY(-.2rem); min-width: .6rem; }
@@ -366,7 +364,7 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
 .vedmak .vital.wounded .num input { color: #f0c36b; }
 .vedmak .vital.dying .num input { color: #ff9a8a; }
 .vedmak .vital.over .num input, .vedmak .vital.over label { color: #f0a8a0; }
-.vedmak .vd-header input.name:hover { border-color: var(--vd-line); }
+.vedmak .vd-header input.name:hover { border-color: var(--vd-field-hover); }
 .vedmak .vd-header .tags { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
 .vedmak .vd-header .tag {
   font-size: .76rem;
@@ -382,7 +380,7 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
 .vedmak .vd-header .tag.state.wounded { color: #f0c36b; border-color: #7a5d25; }
 .vedmak .vd-header .tag.state.dying { color: #fff; background: var(--vd-blood); border-color: var(--vd-blood-lite); }
 .vedmak .vd-header .tag.relic { color: var(--vd-gold); border-color: #494c55; }
-.vedmak .vd-header .tags.selects select { width: auto; height: 1.6rem; font-size: .8rem; }
+.vedmak .vd-header .tags.selects select { width: auto; }
 
 .vedmak .vd-header .resources {
   display: flex;
@@ -400,7 +398,6 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
   background-color: var(--vd-panel);
   background-image: none;
   border: 1px solid #0b0b0c;
-  border-left: 2px solid var(--vd-steel);
   border-radius: 2px;
   padding: .14rem .4rem;
   box-shadow: none;
@@ -622,7 +619,7 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
 .vedmak.character .stat-row .base input {
   width: 2.5rem; height: 1.45rem; padding: 0; text-align: center;
   font-family: var(--vd-font-body); font-size: .95rem; color: var(--vd-text);
-  background: var(--vd-input); border: 1px solid var(--vd-line);
+  background: var(--vd-field); border: 1px solid var(--vd-field-edge);
 }
 .vedmak.character .stat-row a.improve { flex: none; min-width: 2.6rem; height: 1.5rem; font-size: .76rem; }
 
@@ -632,8 +629,7 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
   padding: .3rem .5rem;
   background-color: #25272b;
   background-image: none;
-  border: 1px solid #0a0b0c; border-left: 2px solid var(--vd-gold);
-  font-size: .8rem;
+  border: 1px solid #0a0b0c; font-size: .8rem;
 }
 .vedmak .advance-bar i { color: var(--vd-gold-lite); }
 .vedmak .advance-bar b { font-family: var(--vd-font-body); font-weight: 400; color: var(--vd-gold-lite); }
@@ -661,8 +657,7 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
 .vedmak .fate-bar {
   display: flex; align-items: center; gap: .6rem;
   padding: .35rem .6rem;
-  background: #1a1c1f; border: 1px solid #0a0b0c; border-left: 2px solid var(--vd-gold);
-}
+  background: #1a1c1f; border: 1px solid #0a0b0c; }
 .vedmak .fate-bar .cap {
   font-family: var(--vd-font-body); font-size: .68rem; letter-spacing: .16em; color: var(--vd-gold);
 }
@@ -677,7 +672,7 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
 .vedmak .fate-bar .base input {
   width: 2.5rem; height: 1.45rem; padding: 0; text-align: center;
   font-family: var(--vd-font-body); font-size: .95rem; color: var(--vd-text);
-  background: var(--vd-input); border: 1px solid var(--vd-line);
+  background: var(--vd-field); border: 1px solid var(--vd-field-edge);
 }
 
 /* На узком листе столбцы параметров и списки производных встают в один ряд */
@@ -883,7 +878,7 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
   background-color: #25262b;
   background-image: var(--vd-grain), linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28));
   background-size: 160px 160px, 100% 100%; background-blend-mode: overlay, normal;
-  box-shadow: var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .13), 0 3px 8px -3px rgba(0, 0, 0, .85)), inset 2px 0 0 rgba(201, 163, 82, .62);
+  box-shadow: var(--vd-lift-sm, inset 0 1px 0 rgba(255, 245, 225, .13), 0 3px 8px -3px rgba(0, 0, 0, .85));
   transition: background-color .14s ease, color .14s ease;
 }
 #settings section.settings button.vd-open-sys-settings:hover { background-color: #2e3036; color: #fff; }

@@ -66,6 +66,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
       cancelRumor: ContractBoardApp.#onCancelRumor,
       // Волна 1: Дурная слава и розыск (#2)
       pickWantedRegion: ContractBoardApp.#onPickWantedRegion,
+      editWantedRegions: ContractBoardApp.#onEditWantedRegions,
       openSelectedActor: ContractBoardApp.#onOpenSelectedActor,
       wantedAdjust: ContractBoardApp.#onWantedAdjust,
       wantedAddEvidence: ContractBoardApp.#onWantedAddEvidence,
@@ -828,14 +829,29 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   static async #onAddFaction() {
-    if (!game.user.isGM) return;
+    const id = await ContractBoardApp.promptNewFaction();
+    if (!id) return;
+    this.selectedFaction = id;
+    this.render();
+  }
+
+  /** Ведущий: новая фракция окном правки (и с листа персонажа, PLAN 4.303). Возвращает id или null. */
+  static async promptNewFaction() {
+    if (!game.user.isGM) return null;
     const res = await ContractBoardApp.#openFactionDialog(null);
-    if (!res || res === "cancel") return;
+    if (!res || res === "cancel") return null;
     const list = factions();
     list.push(res);
     await saveFactions(list);
-    this.selectedFaction = res.id;
-    this.render();
+    return res.id;
+  }
+
+  /** Ведущий: свои регионы Дурной славы (PLAN 4.303). */
+  static async #onEditWantedRegions() {
+    if (!game.user.isGM) return;
+    const { editCustomWantedRegions } = await import("./custom-regions.mjs");
+    const key = await editCustomWantedRegions();
+    if (key) { this.wantedRegion = key; this.render(); }
   }
 
   static async #onEditFaction() {

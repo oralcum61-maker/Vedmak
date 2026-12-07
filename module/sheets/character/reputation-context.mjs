@@ -113,6 +113,7 @@ export function prepareReputationPanelContext(sheet) {
     wanted = {
       regionKey,
       heat,
+      heatText: String(heat).replace(".", ","),
       level: step.level,
       levelLabel: step.label,
       tone: step.tone,
@@ -176,9 +177,16 @@ export function prepareReputationPanelContext(sheet) {
       fillSide,
       fillLeft,
       fillWidth,
+      markLeft: (clampStanding100(val) + 100) / 2,
       factions,
       pips,
-      dipTiers: dipOn ? DIPLOMAT_STANDING_TIERS.map(lv => ({ label: lv.label, tone: lv.tone, active: info.key === lv.key })) : []
+      // Пояса шкалы −100…+100: доля ширины по границам пояса (у крайних — до края шкалы)
+      dipTiers: dipOn ? DIPLOMAT_STANDING_TIERS.map(lv => {
+        const lo = lv.min === -100 ? -100 : lv.min - 0.5, hi = lv.max === 100 ? 100 : lv.max + 0.5;
+        const sgn = n => (n > 0 ? `+${n}` : String(n)).replace("-", "−");
+        return { label: lv.label, tone: lv.tone, active: info.key === lv.key, range: `${sgn(lv.min)}…${sgn(lv.max)}`,
+          left: (lo + 100) / 2, width: (hi - lo) / 2 };
+      }) : []
     };
   }
 
@@ -238,6 +246,22 @@ export async function onSetFactionStanding(_event, target) {
   if (raw === undefined || raw === "") return;
   const { setFactionStanding } = await import("../../campaign/contracts.mjs");
   await setFactionStanding(this.actor, facId, Number(raw), "");
+}
+
+/** Ведущий: свои регионы Дурной славы; новый регион сразу выбирается на листе (PLAN 4.303). */
+export async function onEditWantedRegions() {
+  if (!game.user.isGM) return;
+  const { editCustomWantedRegions } = await import("../../apps/custom-regions.mjs");
+  const key = await editCustomWantedRegions();
+  if (key) { this.selectedWantedRegion = key; this.render({ parts: ["stats"] }); }
+}
+
+/** Ведущий: новая фракция прямо с листа — то же окно, что в «Фракциях»; новая сразу выбирается. */
+export async function onAddRepFaction() {
+  if (!game.user.isGM) return;
+  const [{ ContractBoardApp }] = await Promise.all([import("../../apps/contract-board.mjs"), import("../../apps/lazy-ui.mjs").then(m => m.ensureRareCss())]);
+  const id = await ContractBoardApp.promptNewFaction();
+  if (id) { this.selectedFactionId = id; this.render({ parts: ["stats"] }); }
 }
 
 /** Открыть полную вкладку «Фракции» Доски заказов для этого персонажа и выбранной фракции. */

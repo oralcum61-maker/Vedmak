@@ -2,6 +2,7 @@
 
 import { STATS } from "../config/stats.mjs";
 import { abilityBonus } from "../config/character.mjs";
+import { abilityText } from "./ability-text.mjs";
 
 /**
  * Данные блока профессии или null (профессии нет).
@@ -36,7 +37,10 @@ export function professionContext(actor, offers = {}) {
         const bonus = abilityBonus(ab.mechanic, ab.value);
         const unlocked = ps.isUnlocked(bi, ai);
         const prev = ai === 0 ? ds.name : b.abilities[ai - 1].name;
+        // Текст карточки (PLAN 4.304): суть и пункты «Правила», как у навыков вампира
+        const text = abilityText(ab.description);
         return {
+          summaryHtml: text.summary, rulesHtml: text.rules,
           ...ab, index: ai, unlocked,
           // Открыта, но ещё пуста — сюда можно вкладывать дальше
           next: unlocked && !ab.value,

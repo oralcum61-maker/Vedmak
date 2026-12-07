@@ -83,15 +83,15 @@
     {{#with repPanel.wanted}}
     <div class="vd-rep-row vd-rep-wanted t-{{tone}}">
       <div class="vd-rep-left">
-        <span class="vd-rep-cap"><i class="fa-solid fa-fire" aria-hidden="true"></i> Дурная слава</span>
+        <span class="vd-rep-cap-row"><span class="vd-rep-cap">Дурная слава</span>{{#if ../repPanel.isGM}}<button type="button" class="vd-rep-add" data-action="editWantedRegions" data-tooltip="Свои регионы кампании: добавить, переименовать, убрать">+ регион</button>{{/if}}</span>
         <select class="vd-rep-sel" data-rep-region aria-label="Регион дурной славы">
           {{#each regions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
         </select>
       </div>
       <div class="vd-rep-meter-col">
         <div class="vd-rep-meter-top">
-          <span class="vd-rep-lvl">Ур. {{level}} · {{levelLabel}}</span>
-          <b class="vd-rep-val">{{heat}} / 5</b>
+          <span class="vd-rep-lvl"><em class="vd-rep-tier">Ур. {{level}}</em>{{levelLabel}}</span>
+          <span class="vd-rep-val"><b>{{heatText}}</b><small>/ 5</small></span>
         </div>
         <div class="vd-rep-heat-segs" role="meter" aria-label="Дурная слава" aria-valuemin="0" aria-valuemax="5" aria-valuenow="{{heat}}">
           {{#each segments}}
@@ -118,7 +118,7 @@
     {{#with repPanel.faction}}
     <div class="vd-rep-row vd-rep-faction t-{{tone}}">
       <div class="vd-rep-left">
-        <span class="vd-rep-cap"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Фракции</span>
+        <span class="vd-rep-cap-row"><span class="vd-rep-cap">Фракции</span>{{#if ../repPanel.isGM}}<button type="button" class="vd-rep-add" data-action="addRepFaction" data-tooltip="Новая фракция, держава или организация">+ фракция</button>{{/if}}</span>
         <select class="vd-rep-sel" data-rep-faction aria-label="Фракция">
           {{#each factions}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
         </select>
@@ -126,12 +126,14 @@
       <div class="vd-rep-meter-col">
         <div class="vd-rep-meter-top">
           <span class="vd-rep-lvl">{{standingLabel}}</span>
-          <b class="vd-rep-val">{{standingSigned}}</b>
+          <span class="vd-rep-val"><b>{{standingSigned}}</b>{{#if diplomat}}<small>/ 100</small>{{/if}}</span>
         </div>
         {{#if diplomat}}
         <div class="vd-rep-dip-bar" role="meter" aria-label="Положение во фракции" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="{{value}}">
-          <span class="vd-rep-dip-zero" aria-hidden="true"></span>
+          {{#each dipTiers}}<span class="vd-rep-dip-zone t-{{tone}}{{#if active}} active{{/if}}" style="left: {{left}}%; width: {{width}}%" data-tooltip="{{label}} ({{range}})"></span>{{/each}}
           <span class="vd-rep-dip-fill is-{{fillSide}}" style="left: {{fillLeft}}%; width: {{fillWidth}}%"></span>
+          <span class="vd-rep-dip-zero" aria-hidden="true"></span>
+          <span class="vd-rep-dip-mark is-{{fillSide}}" style="left: {{markLeft}}%" aria-hidden="true"></span>
         </div>
         {{else}}
         <div class="vd-rep-fac-pips" role="meter" aria-label="Отношение фракции" aria-valuemin="-3" aria-valuemax="3" aria-valuenow="{{value}}">

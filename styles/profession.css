@@ -43,7 +43,7 @@
   width: 2.6rem; height: 1.35rem; padding: 0; text-align: center; font-family: var(--vd-font-head); font-size: 1.05rem; color: #f1ece0;
   background: none; border: 0; box-shadow: none;
 }
-.application.vedmak .pf-num input:focus { outline: 1px solid rgba(214, 190, 140, .5); border-radius: 2px; }
+.application.vedmak .pf-num input:focus { outline: 1px solid rgba(214, 190, 140, .5); border-radius: var(--vd-field-r); }
 .application.vedmak .pf-num input:disabled { color: #f1ece0; opacity: 1; }
 .application.vedmak .pf-roll { cursor: var(--cursor-pointer, pointer); background-color: #26282d;
   background-image: linear-gradient(180deg, rgba(255, 250, 240, .12), rgba(0, 0, 0, .28)); box-shadow: inset 0 1px 0 rgba(255, 250, 240, .18), 0 2px 4px -1px rgba(0, 0, 0, .8); }
@@ -110,10 +110,10 @@
   background: #2c2d32; box-shadow: 0 0 0 1px #050607;
 }
 .application.vedmak .pf-step.open:not(:last-child)::after { background: #8fa877; }
-.application.vedmak .pf-step.learned { box-shadow: var(--vd-lift), inset 2px 0 0 #b4c79c; }
+.application.vedmak .pf-step.learned { box-shadow: var(--vd-lift), inset 0 0 0 1px #b4c79c; }
 .application.vedmak .pf-step.next { box-shadow: var(--vd-lift), inset 0 0 0 1px rgba(214, 190, 140, .55); }
 .application.vedmak .pf-step.locked { background-image: none; background-color: #19191c; }
-.application.vedmak .pf-step.locked > :is(.pf-step-head, .pf-nums, .pf-level, .pf-desc) { opacity: .72; }
+.application.vedmak .pf-step.locked > :is(.pf-step-head, .pf-nums, .pf-level, .pf-lead, .pf-more) { opacity: .72; }
 
 .application.vedmak .pf-step-head { display: flex; align-items: flex-start; gap: .5rem; }
 .application.vedmak .pf-tier {
@@ -143,13 +143,6 @@
 .application.vedmak .pf-note.open { color: #d9c690; }
 .application.vedmak .pf-note.open i { color: #d9c690; }
 
-/* Текст способности: 4 строки по умолчанию (чтобы видеть ступени I–III сразу), щелчок/фокус раскрывает целиком */
-.application.vedmak .pf-desc {
-  margin: 0; font-size: .76rem; line-height: 1.48; color: #d6d0c2; white-space: pre-line;
-  cursor: var(--cursor-pointer, pointer); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
-}
-.application.vedmak .pf-desc:focus { -webkit-line-clamp: unset; outline: none; }
-.application.vedmak .pf-step.locked .pf-desc { -webkit-line-clamp: 3; }
 
 /* ---------- Другие ветви и подсказка ---------- */
 .application.vedmak .pf-alt { display: flex; flex-direction: column; gap: .45rem; margin-top: .2rem; }
@@ -168,7 +161,6 @@
 }
 .application.vedmak .pf-branch, .application.vedmak .pf-steps { display: contents; }
 .application.vedmak .pf-bhead { margin-bottom: -4px; }
-.application.vedmak .pf-step .pf-desc { flex: none; }
 /* Номер ступени ровно по центру кружка: у шрифта заголовков большой отступ под строкой — основным шрифтом и строкой в 1 */
 .application.vedmak .pf-tier { font-family: var(--vd-font-body); font-weight: 600; font-size: .68rem; line-height: 1; letter-spacing: 0; padding: 0; }
 
@@ -182,7 +174,7 @@
 .application.vedmak .pf-blood-row { display: flex; align-items: baseline; gap: .3rem; }
 .application.vedmak .pf-blood-row input {
   width: 3.2rem; height: 1.6rem; padding: 0; text-align: center; font-family: var(--vd-font-head); font-size: 1.35rem; color: #ffd9d2;
-  background: #1d0f10; border: 1px solid #3a1214; border-radius: 2px;
+  background: #1d0f10; border: 1px solid #3a1214; border-radius: var(--vd-field-r);
 }
 .application.vedmak .pf-blood-row > span { font-family: var(--vd-font-head); font-size: 1rem; color: #bab4a8; }
 /* Шкала Зверя и роль — одной пластиной в две ячейки */
@@ -196,9 +188,57 @@
 .application.vedmak .pf-roles { display: flex; flex-wrap: wrap; gap: .5rem .8rem; }
 .application.vedmak .pf-role { flex: 1 1 11rem; min-width: 0; display: flex; flex-direction: column; gap: .2rem; margin: 0; }
 .application.vedmak .pf-role select { width: 100%; }
-/* Свойства навыка (СЛ, трата, дистанция) — строкой под уровнем */
-.application.vedmak .pf-meta { font-size: .68rem; line-height: 1.45; letter-spacing: .02em; color: #bab4a8; }
 .application.vedmak .pf-vamp .pf-step .vv-form { margin: 0; }
 .application.vedmak .pf-vamp .pf-step.pf-core::after { display: none; }
-.application.vedmak .pf-vamp .pf-step:not(.locked) .pf-desc { display: block; -webkit-line-clamp: unset; overflow: visible; cursor: default; }
+
+/* Текст способности профессии и навыка вампира (PLAN 4.303–4.304): суть одной фразой, свойства метками, правила пунктами
+   под раскрывашкой (вместо текста, обрезанного до четырёх строк) */
+.application.vedmak .pf .pf-lead { margin: 0; font-size: .8rem; line-height: 1.45; color: #e6e0d2; text-wrap: pretty; }
+.application.vedmak .pf :is(.pf-lead, .pf-rules) b { font-weight: 600; color: #f6dcc9; white-space: nowrap; }
+.application.vedmak .pf .pf-step.locked .pf-lead { color: #b9b3a6; }
+.application.vedmak .pf-vamp .pf-props { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; }
+.application.vedmak .pf-vamp .pf-props > div {
+  display: inline-flex; align-items: baseline; gap: 5px; max-width: 100%; padding: 2px 7px 3px;
+  background: #0f1012; border: 1px solid #040405; border-radius: 2px; box-shadow: var(--vd-sink-sm);
+}
+.application.vedmak .pf-vamp .pf-props dt { flex: none; font: 600 .56rem/1 var(--vd-font-body); letter-spacing: .14em; text-transform: uppercase; color: #8c867b; }
+.application.vedmak .pf-vamp .pf-props dd { margin: 0; min-width: 0; font-size: .72rem; line-height: 1.3; color: #e2ddd0; }
+.application.vedmak .pf .pf-more { margin-top: auto; border-top: 1px solid rgba(255, 245, 225, .06); padding-top: .35rem; }
+.application.vedmak .pf .pf-more summary {
+  display: inline-flex; align-items: center; gap: 6px; list-style: none; cursor: var(--cursor-pointer, pointer);
+  font: 600 .6rem/1.6 var(--vd-font-body); letter-spacing: .14em; text-transform: uppercase; color: #a8a296;
+}
+.application.vedmak .pf .pf-more summary::-webkit-details-marker { display: none; }
+.application.vedmak .pf .pf-more summary::before {
+  content: ""; width: 0; height: 0; border-left: 4px solid currentColor; border-block: 3.5px solid transparent; transition: rotate .12s ease;
+}
+.application.vedmak .pf .pf-more[open] summary::before { rotate: 90deg; }
+.application.vedmak .pf .pf-more summary small {
+  min-width: 1.1rem; padding: 0 4px; text-align: center; font-size: .6rem; letter-spacing: 0; color: #8c867b; background: #111214; border-radius: 6px;
+}
+.application.vedmak .pf .pf-more summary:hover { color: #f1ece0; }
+.application.vedmak .pf .pf-rules {
+  display: flex; flex-direction: column; gap: .3rem; margin: .4rem 0 0; padding: 0; list-style: none;
+}
+.application.vedmak .pf .pf-rules li {
+  position: relative; padding-left: .85rem; font-size: .75rem; line-height: 1.45; color: #d2cbbd; text-wrap: pretty;
+}
+.application.vedmak .pf .pf-rules li::before {
+  content: ""; position: absolute; left: 1px; top: .55em; width: 4px; height: 4px; rotate: 45deg; background: #7a2a1b; box-shadow: 0 0 0 1px #2a0d08;
+}
+/* Ступени регенерации: четыре плашки в ряд — степень, цена, требование; открытые — кровью, следующая — обводкой */
+.application.vedmak .pf-vamp .pf-stages {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(5.4rem, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none;
+}
+.application.vedmak .pf-vamp .pf-stage {
+  display: flex; flex-direction: column; gap: 2px; padding: 4px 7px 5px;
+  background: #0f1012; border: 1px solid #040405; border-radius: 2px; box-shadow: var(--vd-sink-sm);
+}
+.application.vedmak .pf-vamp .pf-stage b { font: 600 .7rem/1.2 var(--vd-font-body); color: #bab4a8; }
+.application.vedmak .pf-vamp .pf-stage small { font-size: .62rem; line-height: 1.2; color: #7d786e; }
+.application.vedmak .pf-vamp .pf-stage.open { background: linear-gradient(180deg, #5a1a17, #36100e); border-color: #1a0606; box-shadow: inset 0 1px 0 rgba(255, 210, 200, .14); }
+.application.vedmak .pf-vamp .pf-stage.open b { color: #ffe9e4; }
+.application.vedmak .pf-vamp .pf-stage.open small { color: #d9a99c; }
+.application.vedmak .pf-vamp .pf-stage.next { box-shadow: var(--vd-sink-sm), inset 0 0 0 1px rgba(214, 120, 100, .45); }
+.application.vedmak .pf-vamp .pf-stage.next b { color: #f1ece0; }
 .application.vedmak .pf-vamp .pf-nums a.improve { align-self: stretch; height: auto; min-width: 3.4rem; padding: 0 .65rem; display: inline-flex; align-items: center; justify-content: center; gap: .3rem; }

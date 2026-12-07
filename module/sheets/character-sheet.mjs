@@ -36,7 +36,7 @@ import {
 } from "./character/craft-context.mjs";
 import {
   prepareReputationPanelContext, onAdjustWantedHeat, onSetWantedHeat, onOpenActorWanted,
-  onAdjustFactionStanding, onSetFactionStanding, onOpenActorFactions
+  onAdjustFactionStanding, onSetFactionStanding, onOpenActorFactions, onEditWantedRegions, onAddRepFaction
 } from "./character/reputation-context.mjs";
 
 export class CharacterSheet extends VedmakActorSheet {
@@ -114,6 +114,8 @@ export class CharacterSheet extends VedmakActorSheet {
       adjustFactionStanding: onAdjustFactionStanding,
       setFactionStanding: onSetFactionStanding,
       openActorFactions: onOpenActorFactions,
+      editWantedRegions: onEditWantedRegions,
+      addRepFaction: onAddRepFaction,
       openLinkedEstate: CharacterSheet.#onOpenLinkedEstate
     }
   };

@@ -8,6 +8,7 @@ import { HUNT_SETTINGS_DEFAULTS } from "../config/hunters-path-core.mjs";
 import { DEFAULT_MONEY_SETTING } from "../config/money.mjs";
 import { applyCursor } from "./cursors.mjs";
 import { refreshHomebrewActors } from "../features/registry.mjs";
+import { applyCustomWantedRegions } from "../map/continent-geo.mjs";
 
 /**
  * Зарегистрировать все настройки и меню системы «Ведьмак: НРИ».
@@ -431,6 +432,18 @@ export function registerSystemSettings({
   });
   game.settings.register(SYSTEM_ID, "encounterPresets", {
     scope: "world", config: false, type: Object, default: { list: [] }
+  });
+  // Свои регионы Дурной славы (PLAN 4.303): [{ key, label }] — дописываются к регионам Континента
+  game.settings.register(SYSTEM_ID, "customWantedRegions", {
+    scope: "world", config: false, type: Object, default: { list: [] },
+    onChange: value => {
+      applyCustomWantedRegions(value?.list);
+      refreshApp("vedmak-contracts");
+      game.actors.forEach(a => { if (a.type === "character" && a.sheet?.rendered) a.sheet.render({ parts: ["stats"] }); });
+    }
+  });
+  Hooks.once("setup", () => {
+    try { applyCustomWantedRegions(game.settings.get(SYSTEM_ID, "customWantedRegions")?.list); } catch { /* мир без настройки */ }
   });
   game.settings.register(SYSTEM_ID, "factions", {
     scope: "world", config: false, type: Object, default: { seeded: false, list: [] },

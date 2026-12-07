@@ -23,7 +23,7 @@ const PENDING = STATE.pending;
 
 /** Белый список игровых настроек мира, которые Assistant GM может сохранять через activeGM. */
 const SAFE_WORLD_SETTINGS = new Set([
-  "bankLedger", "contracts", "factions", "diplomatRumors", "mysteries",
+  "bankLedger", "contracts", "factions", "customWantedRegions", "diplomatRumors", "mysteries",
   "calendar", "calendarWeather", "calendarFlow", "calendarHolidays", "calendarHiddenFestivals", "calendarReminders",
   "gmNotes", "gmScreenPins", "councilTowns", "region", "encounterPresets", "settlementTemplates",
   "schemaVersion", "migrationsDone", "textEditsSignature", "packFoldersDone"

@@ -46,12 +46,8 @@
 .vedmak .tv2-addbtn.on { color: #f6efe2; background: #3b3d43; border-color: #b8432c; box-shadow: inset 0 1px 0 rgba(255, 215, 195, .22); }
 .vedmak .tv2-addbtn:hover:not(:disabled) { color: #fff; background: #2c2e33; }
 .vedmak .tv2-addbtn:disabled { opacity: .45; cursor: default; }
-.vedmak .tv2-pick {
-  height: 26px; max-width: 132px; padding: 0 7px; font-size: 11.5px; color: #e2ddd0;
-  background: #1d1e22; border: 1px solid #060708; border-radius: 3px; box-shadow: inset 0 1px 0 rgba(255, 250, 240, .08);
-}
+.vedmak .tv2-pick { max-width: 132px; }
 .vedmak .tv2-pick.sm { max-width: 120px; }
-.vedmak .tv2-pick:disabled { opacity: .45; }
 .vedmak .tv2-phase {
   flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 11px; border-radius: 4px; font-size: 11.5px; line-height: 1.35;
   color: #e2ddd0; background: rgba(20, 18, 16, .72); border: 1px solid rgba(255, 230, 200, .1);
@@ -97,6 +93,8 @@
 .vedmak .tv2-empty-lead { margin: 0; font-family: var(--vd-font-head); font-size: 18px; color: #f1ece0; }
 .vedmak .tv2-empty-sub { margin: 0; font-size: 12px; color: #b5aa98; }
 .vedmak .tv2-empty-actions { display: flex; gap: 8px; margin-top: 4px; }
+/* Посреди пустого стола места хватает — подпись «+ Выбрать актёра…» целиком */
+.vedmak .tv2-empty-actions .tv2-pick { max-width: none; }
 .vedmak .tv2-foot { flex: none; display: flex; align-items: center; gap: 8px; }
 .vedmak .tv2-foot .note { flex: 1 1 0; min-width: 0; font-size: 11px; line-height: 1.35; color: #8c867b; }
 .vedmak .tv2 .tv2-btn, .vedmak .tv2 .tv2-go { flex: none; width: auto; margin: 0; white-space: nowrap; line-height: 1; cursor: var(--cursor-pointer, pointer); }
@@ -322,10 +320,7 @@
 .vedmak .tv2-gcard .t { width: 100%; font-size: 10px; line-height: 1.2; text-align: center; color: #e8dcc0; overflow-wrap: break-word; }
 .vedmak .tv2-gcard .carry { font-size: 9px; line-height: 1; padding: 2px 4px; border-radius: 2px; color: #f6e3a6; background: rgba(122, 82, 24, .55); }
 .vedmak .tv2-ginfo { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.vedmak .tv2-ginfo select {
-  width: auto; height: 24px; padding: 0 6px; font-size: 11px; color: #e2ddd0; background: rgba(12, 9, 7, .7); border: 0; border-radius: 3px;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .8), 0 0 0 1px rgba(255, 230, 200, .1);
-}
+.vedmak .tv2-ginfo select { width: auto; }
 .vedmak .tv2-gscore { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 60px; }
 .vedmak .tv2-gscore .gems { display: flex; gap: 9px; }
 .vedmak .tv2-gscore .gem { display: inline-block; width: 12px; height: 12px; transform: rotate(45deg); background: #1a0d0a; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 230, 200, .18); }
@@ -364,7 +359,6 @@
 .vedmak .tv2-inn { flex: 1 1 auto; align-self: stretch; width: 100%; height: 100%; display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; padding: 2px 4px 6px; }
 .vedmak .tv2-innbar { flex: none; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid rgba(240, 225, 200, .14); }
 .vedmak .tv2-innbar label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: #cfc6b6; }
-.vedmak .tv2-innbar select { height: 26px; padding: 0 8px; font-size: 11.5px; color: #e2ddd0; background: rgba(12, 9, 7, .72); border: 0; border-radius: 3px; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .8), 0 0 0 1px rgba(255, 230, 200, .14); }
 .vedmak .tv2-innbar .tv2-innchk { flex-direction: row; align-items: center; gap: 6px; height: 26px; cursor: var(--cursor-pointer, pointer); }
 .vedmak .tv2-inncard { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 11px; border-radius: 5px; background: rgba(12, 9, 7, .52); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .65), 0 0 0 1px rgba(240, 225, 200, .14); }
 .vedmak .tv2-innhead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -400,7 +394,8 @@
 .vd-inn-field { display: flex; flex-direction: column; gap: 3px; min-width: 130px; }
 .vd-inn-field.grow { flex: 1 1 180px; }
 .vd-inn-field .cap { font: 600 9.5px/1 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase; color: #a8a296; }
-.vd-inn-field :is(input, select, textarea) { width: 100%; padding: 5px 8px; font-size: 12.5px; }
+.vd-inn-field :is(input, textarea) { width: 100%; padding: 5px 8px; font-size: 12.5px; }
+.vd-inn-field select { width: 100%; }
 .vd-inn-check { display: inline-flex; align-items: center; gap: 6px; height: 30px; font-size: 12px; color: #d6d0c2; cursor: var(--cursor-pointer, pointer); }
 .vd-inn-card {
   display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 4px;

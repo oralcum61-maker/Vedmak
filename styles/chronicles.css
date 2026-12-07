@@ -42,7 +42,7 @@
   background-image: linear-gradient(90deg, rgba(201, 163, 82, .08), transparent 45%, rgba(0, 0, 0, .28)), var(--vd-t-leather, none);
   background-size: auto, 200px; background-blend-mode: normal, overlay;
   border-bottom: 1px solid var(--vd-edge, #060708);
-  box-shadow: inset 3px 0 0 var(--vd-brass, #c9a352), inset 0 -1px 0 rgba(255, 240, 215, .05);
+  box-shadow: inset 0 -1px 0 rgba(255, 240, 215, .05);
   font-size: 11.5px; line-height: 1.25;
 }
 .vd-rumor-cap {
@@ -60,7 +60,7 @@
 .vd-rumor-chip.is-ready {
   border-color: rgba(201, 163, 82, .42);
   background: linear-gradient(180deg, rgba(201, 163, 82, .12), rgba(12, 13, 15, .92));
-  box-shadow: inset 2px 0 0 var(--vd-brass, #c9a352), var(--vd-sink-sm);
+  box-shadow: inset 0 0 0 1px var(--vd-brass, #c9a352), var(--vd-sink-sm);
 }
 .vd-rumor-btn {
   flex: none; width: 20px; height: 20px; min-height: 0; padding: 0; line-height: 1;
@@ -254,6 +254,8 @@
 .vd-wanted-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 10px; align-items: start; }
 .vd-wanted-main, .vd-wanted-side { display: flex; flex-direction: column; gap: 10px; }
 
+.vd-cb .vd-reg-pill.vd-reg-add { color: #8c867b; background: none; border-style: dashed; box-shadow: none; }
+.vd-cb .vd-reg-pill.vd-reg-add:hover { color: #f1ece0; }
 .vd-cb .vd-heat-hero { color: var(--vd-text, #e2ddd0); border-color: var(--vd-edge, #060708); }
 .vd-cb .vd-heat-hero.t-ok { box-shadow: inset 0 2px 0 #6f6b62, inset 0 1px 0 rgba(255, 245, 225, .07), 0 0 0 1px #2a2b30, 0 0 0 2px #060708; }
 .vd-cb .vd-heat-hero.t-warn { box-shadow: inset 0 2px 0 var(--vd-brass, #c9a352), inset 0 1px 0 rgba(255, 245, 225, .07), 0 0 0 1px #3b3222, 0 0 0 2px #060708; }
@@ -435,14 +437,7 @@
   color: #c7b99f; white-space: nowrap;
 }
 .vd-med-pick span i { color: var(--vd-brass, #c9a352); font-size: 11px; }
-.vd-med-pick select {
-  flex: 1; min-width: 0; height: 26px; padding: 0 8px; border-radius: 2px; font-size: 12px;
-  background: var(--vd-well, #0c0d0f); color: var(--vd-text, #e2ddd0);
-  border: 1px solid #040405; box-shadow: var(--vd-sink-sm);
-}
-.vd-med-pick select:focus {
-  border-color: #6f6b62; box-shadow: var(--vd-sink-sm), 0 0 0 1px rgba(241, 236, 224, .16); outline: none;
-}
+.vd-med-pick select { flex: 1; min-width: 0; }
 
 .vd-med-filter {
   flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 16px;
@@ -451,15 +446,13 @@
 }
 .vd-med-filter input { flex: 1; min-width: 180px; }
 .vd-med-filter select { flex: 0 0 200px; }
-.vd-med-filter input,
-.vd-med-filter select {
-  height: 28px; padding: 0 9px; border-radius: 2px; font-size: 12px;
-  background: var(--vd-well, #0c0d0f); color: var(--vd-text, #e2ddd0);
-  border: 1px solid #040405; box-shadow: var(--vd-sink-sm);
+.vd-med-filter input {
+  height: 28px; padding: 0 9px; border-radius: var(--vd-field-r); font-size: 12px;
+  background: var(--vd-field); color: var(--vd-text, #e2ddd0);
+  border: 1px solid var(--vd-field-edge); box-shadow: var(--vd-sink-sm);
 }
-.vd-med-filter input:focus,
-.vd-med-filter select:focus {
-  border-color: #6f6b62; box-shadow: var(--vd-sink-sm), 0 0 0 1px rgba(241, 236, 224, .16); outline: none;
+.vd-med-filter input:focus {
+  border-color: var(--vd-field-focus); box-shadow: var(--vd-sink-sm), var(--vd-field-ring); outline: none;
 }
 
 .vd-med-body {
@@ -475,7 +468,7 @@
   box-shadow: var(--vd-lift);
 }
 .vd-med-card.is-unknown {
-  box-shadow: inset 3px 0 0 var(--vd-brass, #c9a352), var(--vd-lift);
+  box-shadow: inset 0 0 0 1px var(--vd-brass, #c9a352), var(--vd-lift);
 }
 .vd-med-card[hidden],
 .vd-med-empty[hidden] { display: none; }
@@ -619,7 +612,7 @@
 .vd-bank-acc.selected {
   background-color: #25272d;
   border-color: #5c574d;
-  box-shadow: inset 3px 0 0 var(--vd-blood, #b8432c), var(--vd-lift-sm);
+  box-shadow: inset 0 0 0 1px var(--vd-blood, #b8432c), var(--vd-lift-sm);
 }
 .vd-bank-acc-top { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .vd-bank-crest {
@@ -668,7 +661,7 @@
 .vd-bank-seal {
   display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 2px;
   background: var(--vd-well, #0c0d0f); border: 1px solid #241918;
-  box-shadow: inset 2px 0 0 var(--vd-blood, #b8432c), var(--vd-sink-sm);
+  box-shadow: var(--vd-sink-sm);
   font-size: 12px; color: var(--vd-text, #e2ddd0);
 }
 .vd-bank-seal i { color: var(--vd-blood, #b8432c); font-size: 12px; flex: none; }

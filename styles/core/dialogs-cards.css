@@ -142,7 +142,7 @@
 .vedmak-dialog.check-dialog .plate {
   position: relative; display: flex; align-items: center; gap: .5rem; margin: 0; cursor: var(--cursor-pointer);
   padding: .4rem .55rem; font-size: .8rem; color: var(--vd-text, #d6d0c3);
-  background: #1a1c1f; border: 1px solid #0a0b0c; border-left: 2px solid var(--vd-steel, #50545d); border-radius: 2px;
+  background: #1a1c1f; border: 1px solid #0a0b0c; border-radius: 2px;
 }
 .vedmak-dialog.check-dialog .plate .plate-text { flex: 1; }
 .vedmak-dialog.check-dialog .plate .plate-value {
@@ -163,7 +163,7 @@
 .vedmak-dialog.check-dialog .stepper input {
   width: 3rem; height: 1.75rem; text-align: center;
   font-family: var(--vd-font-head, serif); font-size: 1.05rem; color: var(--vd-silver, #ddd8cd);
-  background: var(--vd-input, #0c0d0f); border: 1px solid var(--vd-line, #33363c); border-radius: 2px;
+  background: var(--vd-field); border: 1px solid var(--vd-field-edge); border-radius: var(--vd-field-r);
 }
 .vedmak-dialog.check-dialog button.step {
   width: 1.5rem; height: 1.75rem; min-width: 0; flex: none; padding: 0; margin: 0; line-height: 1;
@@ -173,10 +173,10 @@
 .vedmak-dialog.check-dialog button.step:hover { background: var(--vd-accent-bg); border-color: var(--vd-accent); box-shadow: none; }
 .vedmak-dialog.check-dialog label.num { display: flex; flex-direction: column; gap: .15rem; }
 .vedmak-dialog.check-dialog label.num.grow { flex: 1; }
-.vedmak-dialog.check-dialog label.num input, .vedmak-dialog.check-dialog label.num select,
+.vedmak-dialog.check-dialog label.num input,
 .vedmak-dialog.check-dialog .dlg-group > input[type="number"] {
   height: 1.75rem; color: var(--vd-text, #d6d0c3);
-  background: var(--vd-input, #0c0d0f); border: 1px solid var(--vd-line, #33363c); border-radius: 2px;
+  background: var(--vd-field); border: 1px solid var(--vd-field-edge); border-radius: var(--vd-field-r);
 }
 .vedmak-dialog.check-dialog label.num input { width: 4.5rem; text-align: center; }
 .vedmak-dialog.check-dialog .charge-row { display: flex; align-items: flex-end; gap: .5rem; }
@@ -185,7 +185,7 @@
 /* Удача: жетоны вместо счётчика */
 .vedmak-dialog.check-dialog .luck-row {
   display: flex; align-items: center; gap: .3rem; height: 1.75rem; padding: 0 .5rem;
-  background: #1a1c1f; border: 1px solid #0a0b0c; border-left: 2px solid var(--vd-gold, #b0a99a); border-radius: 2px;
+  background: #1a1c1f; border: 1px solid #0a0b0c; border-radius: 2px;
 }
 .vedmak-dialog.check-dialog .luck-row .dot { position: relative; display: block; margin: 0; cursor: var(--cursor-pointer); }
 .vedmak-dialog.check-dialog .luck-row .dot > span {
@@ -211,7 +211,7 @@
 /* Энергия за раунд и перегрузка */
 .vedmak-dialog.check-dialog .energy {
   display: flex; flex-direction: column; gap: .25rem; padding: .4rem .55rem;
-  background: #1a1c1f; border: 1px solid #0a0b0c; border-left: 2px solid var(--vd-accent, #7b6ba8); border-radius: 2px;
+  background: #1a1c1f; border: 1px solid #0a0b0c; border-radius: 2px;
 }
 .vedmak-dialog.check-dialog .energy.is-over { border-left-color: var(--vd-blood-lite, #c0533f); }
 .vedmak-dialog.check-dialog .energy-head { display: flex; align-items: baseline; gap: .4rem; }
@@ -221,10 +221,9 @@
 .vedmak-dialog.check-dialog .energy-warn:not(:empty) { font-size: .72rem; color: var(--vd-blood-lite, #c0533f); }
 
 /* Текстовые поля и списки: окна ведущего (ручной урон, ремесло) держат ту же гамму */
-.vedmak-dialog.check-dialog input[type="text"],
-.vedmak-dialog.check-dialog select {
+.vedmak-dialog.check-dialog input[type="text"] {
   height: 1.75rem; padding: 0 .3rem; color: var(--vd-text, #d6d0c3);
-  background: var(--vd-input, #0c0d0f); border: 1px solid var(--vd-line, #33363c); border-radius: 2px;
+  background: var(--vd-field); border: 1px solid var(--vd-field-edge); border-radius: var(--vd-field-r);
 }
 .vedmak-dialog.check-dialog .craft-req { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .9rem; }
 .vedmak-dialog.check-dialog ul.req { list-style: none; margin: 0; padding: 0; font-size: .78rem; columns: auto; }
@@ -286,7 +285,7 @@
   background-image: none;
   background-size: auto, 300px 300px;
   background-blend-mode: normal, overlay;
-  border: 1px solid #090a0b; border-left: 3px solid var(--vd-steel); border-radius: 2px;
+  border: 1px solid #090a0b; border-radius: 2px;
   box-shadow: none;
 }
 .vedmak-card.is-crit { border-left-color: var(--vd-gold-lite); }
@@ -383,8 +382,7 @@
 /* Исход — спокойная лента с кромкой, а не плашка капсом во всю ширину */
 .vedmak-card .outcome {
   padding: .2rem .45rem; font-family: var(--vd-font-body); font-size: .9rem; letter-spacing: .02em;
-  border-left: 2px solid currentColor;
-}
+  }
 .vedmak-card .badge {
   display: flex; align-items: center; gap: .35rem;
   padding: .15rem .45rem; font-size: .76rem; border: 1px solid;
@@ -522,6 +520,24 @@
 .vedmak .ability-text { font-size: .85rem; line-height: 1.35; color: var(--vd-text); }
 .vedmak .ability-text p { margin: .15rem 0; }
 .vedmak .ability-text table { font-size: .8rem; }
+/* Длинная способность из книги (PLAN 4.304): суть и пункты под «Подробнее» — как карточки профессии и вампира */
+.vedmak .ability-text .ab-lead { margin: .15rem 0 0; text-wrap: pretty; }
+.vedmak .ability-text :is(.ab-lead, .ab-rules) b { font-weight: 600; color: #f6dcc9; white-space: nowrap; }
+.vedmak .ability-text .ab-more { margin-top: .25rem; }
+.vedmak .ability-text .ab-more summary {
+  display: inline-flex; align-items: center; gap: 6px; list-style: none; cursor: var(--cursor-pointer, pointer);
+  font: 600 .6rem/1.6 var(--vd-font-body); letter-spacing: .14em; text-transform: uppercase; color: #a8a296;
+}
+.vedmak .ability-text .ab-more summary::-webkit-details-marker { display: none; }
+.vedmak .ability-text .ab-more summary::before { content: ""; border-left: 4px solid currentColor; border-block: 3.5px solid transparent; transition: rotate .12s ease; }
+.vedmak .ability-text .ab-more[open] summary::before { rotate: 90deg; }
+.vedmak .ability-text .ab-more summary small { padding: 0 4px; font-size: .6rem; letter-spacing: 0; color: #8c867b; background: #111214; border-radius: 6px; }
+.vedmak .ability-text .ab-more summary:hover { color: #f1ece0; }
+.vedmak .ability-text .ab-rules { display: flex; flex-direction: column; gap: .25rem; margin: .3rem 0 .1rem; padding: 0; list-style: none; }
+.vedmak .ability-text .ab-rules li { position: relative; padding-left: .85rem; font-size: .8rem; line-height: 1.42; color: #d2cbbd; text-wrap: pretty; }
+.vedmak .ability-text .ab-rules li::before {
+  content: ""; position: absolute; left: 1px; top: .55em; width: 4px; height: 4px; rotate: 45deg; background: #7a2a1b; box-shadow: 0 0 0 1px #2a0d08;
+}
 .vedmak .ability-edit { padding: .35rem 0; border-bottom: 1px dotted var(--vd-line-soft); }
 .vedmak .ability-edit .row { display: grid; grid-template-columns: 1fr 9rem auto; gap: .35rem; align-items: center; margin-bottom: .25rem; }
 .vedmak .ability-edit textarea { width: 100%; min-height: 3.5rem; font-size: .82rem; resize: vertical; }
@@ -612,8 +628,7 @@
 .vedmak .adrenaline {
   display: flex; align-items: center; gap: .45rem; margin-top: .15rem;
   padding: .3rem .5rem; font-size: .78rem; color: var(--vd-text-dim);
-  background: #1a1c1f; border: 1px solid #0a0b0c; border-left: 2px solid #6b7a3c;
-}
+  background: #1a1c1f; border: 1px solid #0a0b0c; }
 .vedmak .adrenaline i { color: #a7b167; }
 .vedmak .adrenaline span:first-of-type { flex: 1; }
 .vedmak .adrenaline input { width: 2.6rem; height: 1.4rem; text-align: center; }
@@ -643,8 +658,7 @@
 .vedmak .save-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3rem; }
 .vedmak .save {
   display: flex; align-items: center; gap: .4rem; padding: .3rem .5rem; color: inherit;
-  background: #1a1c1f; border: 1px solid #0a0b0c; border-left: 2px solid var(--vd-steel);
-}
+  background: #1a1c1f; border: 1px solid #0a0b0c; }
 .vedmak .save i { color: var(--vd-text-dim); }
 .vedmak .save .name { flex: 1; font-size: .8rem; color: var(--vd-text); }
 .vedmak .save b { font-family: var(--vd-font-body); font-weight: 400; font-size: 1rem; color: var(--vd-silver); }
@@ -690,7 +704,7 @@
 .vedmak .armor-note .res { color: #a7b167; }
 .vedmak .shield-line {
   display: flex; align-items: center; gap: .4rem; padding: .25rem .5rem;
-  background: #1a1c1f; border: 1px solid #0a0b0c; border-left: 2px solid var(--vd-steel); font-size: .76rem;
+  background: #1a1c1f; border: 1px solid #0a0b0c; font-size: .76rem;
 }
 .vedmak .shield-line img { width: 1.3rem; height: 1.3rem; border: 1px solid var(--vd-line); }
 .vedmak .shield-line .name { flex: 1; color: var(--vd-text); }
@@ -704,8 +718,7 @@
   background-image: none;
   background-size: auto, 360px 360px;
   background-blend-mode: normal, overlay;
-  border: 1px solid #0a0b0c; border-left: 2px solid var(--vd-steel);
-}
+  border: 1px solid #0a0b0c; }
 .vedmak .wound.level-complex { border-left-color: #c9a45c; }
 .vedmak .wound.level-difficult { border-left-color: #c96a3f; }
 .vedmak .wound.level-deadly { border-left-color: var(--vd-blood-lite); }
@@ -727,7 +740,7 @@
 }
 .vedmak .wound-ctl .wound-act:hover { color: #f6e3a6; border-color: #7c6a48; }
 .vedmak .wound-ctl .wound-act.treat { background: #1f2b22 linear-gradient(180deg, rgba(200,245,200,.09), rgba(0,0,0,.28)); color: #cfe2c2; }
-.vedmak .wound-ctl select { width: auto; height: 1.5rem; font-size: .74rem; }
+.vedmak .wound-ctl select { width: auto; }
 .vedmak .wound-ctl a { color: var(--vd-steel); }
 .vedmak .wound-ctl a:hover { color: var(--vd-blood-lite); }
 
@@ -780,8 +793,7 @@
 /* Словесная дуэль: Решительность вместо ПЗ — шкала, как полосы жизни в колонке */
 .vedmak .duel-resolve {
   display: flex; flex-direction: column; gap: .25rem; padding: .4rem .55rem;
-  background: #1a1c1f; border: 1px solid #0a0b0c; border-left: 2px solid #7b6ba8;
-}
+  background: #1a1c1f; border: 1px solid #0a0b0c; }
 .vedmak .duel-resolve.broken { border-left-color: var(--vd-blood-lite); background: #2a1a16; }
 .vedmak .duel-resolve .rv-head { display: flex; align-items: baseline; gap: .35rem; }
 .vedmak .duel-resolve .rv-head .cap { font-family: var(--vd-font-body); font-size: .66rem; letter-spacing: .14em; color: var(--vd-text-dim); }
@@ -790,7 +802,7 @@
   font-family: var(--vd-font-body); font-size: 1.45rem; line-height: 1; color: var(--vd-silver);
   background: transparent; border: 1px solid transparent;
 }
-.vedmak .duel-resolve .rv-head input:hover, .vedmak .duel-resolve .rv-head input:focus { border-color: var(--vd-line); }
+.vedmak .duel-resolve .rv-head input:hover, .vedmak .duel-resolve .rv-head input:focus { border-color: var(--vd-field-hover); }
 .vedmak .duel-resolve .rv-head .max { font-size: .74rem; color: var(--vd-steel); }
 .vedmak .duel-resolve .track { position: relative; height: .6rem; background: var(--vd-input); border: 1px solid #0a0b0c; }
 .vedmak .duel-resolve .fill { position: absolute; top: 1px; bottom: 1px; left: 0; background: linear-gradient(180deg, #8f7fbe, #4a3d70); }
@@ -806,7 +818,7 @@
   background-image: none;
   background-size: auto, 360px 360px;
   background-blend-mode: normal, overlay;
-  border: 1px solid #0a0b0c; border-left: 2px solid var(--vd-line); border-radius: 2px;
+  border: 1px solid #0a0b0c; border-radius: 2px;
 }
 .vedmak .duel-group.empathic .duel-row { border-left-color: #6b7a3c; }
 .vedmak .duel-group.antagonistic .duel-row { border-left-color: var(--vd-blood); }

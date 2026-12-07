@@ -309,8 +309,8 @@
 .hm-pips { margin-left: auto; display: flex; gap: 3px; }
 .hm-pips i { width: 8px; height: 8px; transform: rotate(45deg); background: #0b0c0e; box-shadow: inset 0 1px 2px #000, 0 0 0 1px #3b3e45; }
 .hm-pips i.on { background: linear-gradient(135deg, #f3eee2, #9b958a); box-shadow: 0 0 0 1px #060708, 0 0 5px rgba(241, 236, 224, .4); }
-.hm-pop input[type="search"], .hm-pop input.hm-find { width: 100%; height: auto; margin: 0 0 8px; padding: 6px 9px; border: 0; border-radius: 2px; font: 12.5px var(--vd-font-body); color: var(--hm-ink);
-  background: #0b0c0e; box-shadow: inset 0 2px 5px rgba(0, 0, 0, .9), inset 0 0 0 1px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 240, 215, .07); }
+.hm-pop input[type="search"], .hm-pop input.hm-find { width: 100%; height: auto; margin: 0 0 8px; padding: 6px 9px; border: 0; border-radius: var(--vd-field-r); font: 12.5px var(--vd-font-body); color: var(--hm-ink);
+  background: var(--vd-field); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .9), inset 0 0 0 1px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 240, 215, .07); }
 
 /* Защита */
 .hm-pop.def { width: 392px; }
@@ -443,7 +443,7 @@
 .hm-sp .nm em { font-style: normal; color: var(--hm-brass); margin-right: 4px; font-size: 10px; }
 .hm-sp b { font: 600 11px/1 var(--vd-font-body); color: var(--hm-violet-lite); text-align: right; }
 .hm-sp:hover, .hm-sp.sel { background: linear-gradient(90deg, rgba(139, 120, 201, .3), rgba(139, 120, 201, .06)); }
-.hm-sp.sel { box-shadow: inset 2px 0 0 var(--hm-violet); }
+.hm-sp.sel { box-shadow: inset 0 0 0 1px var(--hm-violet); }
 .hm-sp.short .nm, .hm-sp.short img { opacity: .42; } .hm-sp.short b { color: var(--hm-blood-lite); }
 .hm-gcard { position: absolute; right: calc(100% + 10px); bottom: 40px; width: 218px; padding: 12px 13px 10px; border-radius: 3px;
   background: linear-gradient(180deg, rgba(255, 240, 215, .05), rgba(0, 0, 0, .3)), url("../assets/textures/baked/plate.webp") center / 384px, #1d1e22;
@@ -510,12 +510,12 @@ body.vd-no-anim .hm *, body.vd-no-anim .hm *::before, body.vd-no-anim .hm *::aft
   flex: 1 0 100%; display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 3px 6px 3px 9px;
   border-radius: 2px; cursor: var(--cursor-pointer, pointer);
   background: linear-gradient(90deg, rgba(140, 40, 26, .42), rgba(34, 18, 16, .88) 55%, rgba(22, 16, 15, .92));
-  box-shadow: inset 3px 0 0 #d4583f, inset 0 1px 0 rgba(255, 220, 200, .14), 0 0 0 1px rgba(184, 67, 44, .65);
+  box-shadow: inset 0 1px 0 rgba(255, 220, 200, .14), 0 0 0 1px rgba(184, 67, 44, .65);
   transition: filter .14s ease, box-shadow .14s ease;
 }
 .hm-incoming:hover {
   filter: brightness(1.1);
-  box-shadow: inset 3px 0 0 #f08a72, inset 0 1px 0 rgba(255, 228, 210, .24), 0 0 0 1px rgba(224, 115, 90, .85);
+  box-shadow: inset 0 1px 0 rgba(255, 228, 210, .24), 0 0 0 1px rgba(224, 115, 90, .85);
 }
 .hm-inc-ico { flex: none; font-size: 12px; color: #f09a86; text-shadow: 0 1px 2px #000; }
 .hm-inc-txt { flex: 1 1 auto; min-width: 0; font-size: 11.5px; line-height: 1.2; color: var(--hm-silver); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 0 #000; }

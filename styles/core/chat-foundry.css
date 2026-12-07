@@ -423,7 +423,7 @@ body.system-vedmak string-tags:disabled,
 body.system-vedmak input[readonly] {
   --input-background-color: #141518; --input-border-color: #222428; --input-text-color: #8c867b;
 }
-body.system-vedmak :is(.application.vd-core-win, .app.window-app:not(.vedmak)) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
+body.system-vedmak :is(.application.vd-core-win, .app.window-app:not(.vedmak)) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), textarea) {
   border-radius: 2px; box-shadow: var(--vd-sink-sm);
 }
 body.system-vedmak :is(input[type="checkbox"], input[type="radio"]) {
@@ -520,8 +520,8 @@ body.system-vedmak :is(#sidebar, .application.vd-core-win, .app.window-app:not(.
 body.system-vedmak :is(.application.vd-core-win, .app.window-app:not(.vedmak)) .window-content hr { border: 0; height: 0; border-top: 1px solid #050607; border-bottom: 1px solid rgba(255, 240, 215, .07); background: none; }
 
 /* Окна старого API (V1, у модулей): у ядра там цвета заданы прямо, а не переменными, и светлые */
-body.system-vedmak .app.window-app:not(.vedmak) .window-content :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea) {
-  background: var(--vd-input); color: var(--vd-text); border: 1px solid #2a2c31; border-radius: 2px; box-shadow: var(--vd-sink-sm);
+body.system-vedmak .app.window-app:not(.vedmak) .window-content :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea) {
+  background: var(--vd-field); color: var(--vd-text); border: 1px solid var(--vd-field-edge); border-radius: var(--vd-field-r); box-shadow: var(--vd-sink-sm);
 }
 body.system-vedmak .app.window-app:not(.vedmak) .window-content :is(button, a.button):not(.header-control, .plain, .inline-control, .icon, menu button) {
   background-color: #25262b; color: var(--vd-text); border: 1px solid var(--vd-edge);

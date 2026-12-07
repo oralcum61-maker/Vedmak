@@ -44,7 +44,15 @@
     {{#each g.rows as |a|}}
     <div class="ability" data-index="{{a.index}}">
       <a class="ability-name" data-action="abilityPost" data-tooltip="Показать в чате">{{a.name}}</a>
-      <div class="ability-text">{{{a.enriched}}}</div>
+      <div class="ability-text">{{#if a.summaryHtml}}
+        <p class="ab-lead">{{{a.summaryHtml}}}</p>
+        {{#if a.rulesHtml.length}}
+        <details class="ab-more" data-fold-key="mon.{{@root.actor.id}}.{{a.index}}">
+          <summary>Подробнее <small>{{a.rulesHtml.length}}</small></summary>
+          <ul class="ab-rules">{{#each a.rulesHtml}}<li>{{{this}}}</li>{{/each}}</ul>
+        </details>
+        {{/if}}
+      {{else}}{{{a.enriched}}}{{/if}}</div>
     </div>
     {{/each}}
   </section>

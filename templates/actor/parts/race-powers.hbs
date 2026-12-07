@@ -1,7 +1,7 @@
 {{!-- Расовые навыки высшего вампира («Высший вампир», homebrew v3) в облике вкладки профессии (PLAN 4.278, классы pf-*
       из styles/profession.css): шапка с Очками Крови, пластина «Шкала Зверя и роль», навыки сеткой «группа × строка».
       Значения живут в предмете расы — поля .power-value и select[data-race-role] слушает лист (character-sheet.mjs).
-      Превращение, стадии регенерации и кнопки — прежние vv-* (sheet.css). --}}
+      Превращение и кнопки — прежние vv-* (sheet.css). Текст навыка — сутью и пунктами «Правила» (PLAN 4.303). --}}
 {{#with vamp}}
 <div class="pf pf-vamp">
   <header class="pf-head" data-item-id="{{id}}">
@@ -78,7 +78,7 @@
           </div>
           <div class="pf-nums">
             <label class="pf-num" data-tooltip="Уровень{{#if p.max}} (до {{p.max}}){{/if}}">
-              <span>уровень</span>
+              <span>{{p.valueLabel}}</span>
               <input class="power-value" type="number" value="{{p.value}}" min="0" max="{{p.max}}" data-key="{{p.key}}"
                      {{#unless @root.editable}}disabled{{/unless}} aria-label="Уровень: {{p.name}}">
             </label>
@@ -118,11 +118,19 @@
           </div>
           {{/with}}{{/if}}
           {{#if p.stages}}
-          <span class="vv-stages">{{#each p.stages}}<span class="vv-stage{{#if open}} open{{/if}}">{{label}} <small>{{cost}} ОК</small></span>{{/each}}</span>
+          <ol class="pf-stages" aria-label="Ступени регенерации">
+            {{#each p.stages}}<li class="pf-stage{{#if open}} open{{/if}}{{#if next}} next{{/if}}"{{#if need}} data-tooltip="Нужно: {{need}}"{{/if}}><b>{{label}}</b><small>{{cost}} ОК{{#if need}} · {{need}}{{/if}}</small></li>{{/each}}
+          </ol>
           {{/if}}
-          {{#if p.meta}}<span class="pf-meta">{{p.meta}}</span>{{/if}}
+          {{#if p.meta.length}}<dl class="pf-props">{{#each p.meta}}<div><dt>{{k}}</dt><dd>{{v}}</dd></div>{{/each}}</dl>{{/if}}
           {{#if p.lockNote}}<span class="pf-note"><i class="fa-solid fa-lock" aria-hidden="true"></i> {{p.lockNote}}</span>{{/if}}
-          <p class="pf-desc" tabindex="0"{{#if p.locked}} data-tooltip="Щёлкните, чтобы раскрыть"{{/if}}>{{p.description}}</p>
+          {{#if p.summaryHtml}}<p class="pf-lead">{{{p.summaryHtml}}}</p>{{/if}}
+          {{#if p.rulesHtml.length}}
+          <details class="pf-more" data-fold-key="vamp.{{p.key}}">
+            <summary>Правила <small>{{p.rulesHtml.length}}</small></summary>
+            <ul class="pf-rules">{{#each p.rulesHtml}}<li>{{{this}}}</li>{{/each}}</ul>
+          </details>
+          {{/if}}
         </li>
         {{/each}}
       </ol>
