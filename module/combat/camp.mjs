@@ -3,11 +3,10 @@
 // ночным дозором и синхронизацией времени с Календарём Континента и картой vedmak-map.
 
 import { HEALING_DAYS } from "../config/combat.mjs";
-import { renderTemplate, partyActors, ringHtml, esc } from "../util.mjs";
+import { renderTemplate, partyActors, ringHtml, esc, refuse, defaultMessageMode } from "../util.mjs";
 import { hpNorm } from "../config/hunters-path-core.mjs";
 import { dateOf, partOfDay, currentWeather, weatherInfo, advance, advanceTo } from "../calendar/calendar.mjs";
 import { detectCurrentPartyBiome } from "../map/continent-geo.mjs";
-import { postCard } from "../core/cards.mjs";
 import { resolveActor } from "../core/sockets.mjs";
 import { deleteEffectsSafe } from "../core/effect-lifecycle.mjs";
 import { runPipeline } from "../core/pipeline.mjs";
@@ -25,6 +24,17 @@ export const CAMP_MODES = {
   night:  { label: "Ночёвка в лагере", hint: "8 часов · 1 день отдыха, уход, дозор",           hours: 8,  days: 1, care: true,  watch: true,  exertion: false },
   tavern: { label: "Ночь в корчме",    hint: "до утра · 1 день отдыха, тепло (−1 СЛ ухода)",   hours: 9,  days: 1, care: true,  watch: false, exertion: false },
   days:   { label: "Длительный лагерь", hint: "несколько дней · лечение ран и восстановление", hours: 24, days: 2, care: true,  watch: true,  exertion: false }
+};
+
+/** Влияние погоды календаря на ночлег на природе (без укрытия корчмы или владения). */
+const WILD_WEATHER_MODS = {
+  drizzle:  { careDcMod: 1, watchMod: 0,  note: "Морось: сырой лагерь (+1 к СЛ ухода Первой помощи)." },
+  rain:     { careDcMod: 2, watchMod: -1, note: "Ливень: сыро и холодно, трудно держать костёр (+2 к СЛ ухода, −1 к Вниманию в дозоре)." },
+  storm:    { careDcMod: 3, watchMod: -2, note: "Гроза: пронизывающий дождь и раскаты грома (+3 к СЛ ухода, −2 к Вниманию в дозоре)." },
+  wind:     { careDcMod: 1, watchMod: -1, note: "Штормовой ветер: задувает костёр и скрадывает звуки (+1 к СЛ ухода, −1 к Вниманию в дозоре)." },
+  snow:     { careDcMod: 1, watchMod: -1, note: "Снег: студёная ночёвка на природе (+1 к СЛ ухода, −1 к Вниманию в дозоре)." },
+  blizzard: { careDcMod: 3, watchMod: -2, note: "Метель: суровый холод и буран на природе (+3 к СЛ ухода, −2 к Вниманию в дозоре)." },
+  fog:      { careDcMod: 0, watchMod: -2, note: "Туман: плохая видимость вокруг лагеря (−2 к Вниманию в дозоре)." }
 };
 
 function fmtHours(hours, toDawn) {
@@ -294,6 +304,10 @@ export async function executePartyCamp({
   toChat = true
 } = {}) {
   const m = CAMP_MODES[mode] ?? CAMP_MODES.night;
+  const isWild = !estateUuid && (mode === "wild" || mode === "night" || mode === "days");
+  const startWxKey = currentWeather().key;
+  const startWx = weatherInfo(startWxKey);
+  const weatherMod = isWild ? (WILD_WEATHER_MODS[startWxKey] ?? null) : null;
   const restDaysCount = mode === "short" ? 0 : Math.max(1, Number(days ?? m.days) || 1);
   const actors = (actorUuids.length ? actorUuids.map(resolveActor) : partyActors())
     .filter(a => a?.type === "character" && (game.user.isGM || a.isOwner));
@@ -302,19 +316,21 @@ export async function executePartyCamp({
     return null;
   }
 
-  // 1. Проверка ухода (Первая помощь, СЛ 14; в корчме — СЛ 13)
+  // 1. Проверка ухода (Первая помощь, СЛ 14; в корчме — СЛ 13; в непогоду на природе — поправка СЛ)
   let careGranted = mode !== "short" && careMode !== "none";
   let careReport = null;
   const rolls = [];
 
   if (mode !== "short" && careMode === "roll") {
     const healer = resolveActor(healerUuid) ?? actors[0];
-    const dc = mode === "tavern" ? 13 : 14;
+    const weatherDcMod = weatherMod?.careDcMod ?? 0;
+    const dc = (mode === "tavern" ? 13 : 14) + weatherDcMod;
+    const wxTag = weatherDcMod ? ` (${startWx.label}: +${weatherDcMod} СЛ)` : "";
     const res = await healer.rollSkill("firstAid", {
       dc,
       skipDialog: true,
       toChat: false,
-      subtitle: `Уход на привале (${m.label})`
+      subtitle: `Уход на привале (${m.label}${wxTag})`
     });
     if (res) {
       if (res.rolls?.length) rolls.push(...res.rolls);
@@ -325,8 +341,8 @@ export async function executePartyCamp({
         dc,
         success: !!res.success,
         text: res.success
-          ? `${healer.name}: Первая помощь ${res.total} против СЛ ${dc} — уход обеспечен.`
-          : `${healer.name}: Первая помощь ${res.total} против СЛ ${dc} — провал, естественного заживления ПЗ нет.`
+          ? `${healer.name}: Первая помощь ${res.total} против СЛ ${dc}${wxTag} — уход обеспечен.`
+          : `${healer.name}: Первая помощь ${res.total} против СЛ ${dc}${wxTag} — провал, естественного заживления ПЗ нет.`
       };
     }
   } else if (mode !== "short" && careMode === "auto") {
@@ -337,24 +353,27 @@ export async function executePartyCamp({
     };
   }
 
-  // 2. Ночной дозор (Внимание)
+  // 2. Ночной дозор (Внимание; в непогоду на природе учитывается штраф видимости/ветра)
   let watchReport = null;
   if (m.watch && watchUuid) {
     const guard = resolveActor(watchUuid);
     if (guard) {
+      const watchPenalty = weatherMod?.watchMod ?? 0;
       const res = await guard.rollSkill("awareness", {
         skipDialog: true,
         toChat: false,
+        extraParts: watchPenalty ? [{ label: startWx.label, value: watchPenalty }] : [],
         subtitle: "Ночной дозор на привале"
       });
       if (res) {
         if (res.rolls?.length) rolls.push(...res.rolls);
+        const wxWatchTag = watchPenalty ? ` [${startWx.label} ${watchPenalty < 0 ? `−${Math.abs(watchPenalty)}` : `+${watchPenalty}`}]` : "";
         watchReport = {
           guard: guard.name,
           total: res.total,
           crit: !!res.crit,
           fumble: !!res.fumble,
-          text: `${guard.name} в дозоре: Внимание ${res.total}${res.crit ? " (крит!)" : res.fumble ? " (провал!)" : ""}.`
+          text: `${guard.name} в дозоре: Внимание ${res.total}${wxWatchTag}${res.crit ? " (крит!)" : res.fumble ? " (провал!)" : ""}.`
         };
       }
     }
@@ -364,7 +383,7 @@ export async function executePartyCamp({
   let timeLabel = "";
   const hoursToAdvance = mode === "short" ? 1 : (mode === "days" ? restDaysCount * 24 : m.hours);
   if (advanceTime && game.user.isGM) {
-    if (toDawn && (mode === "night" || mode === "tavern")) {
+    if (toDawn && (mode === "night" || mode === "wild" || mode === "tavern")) {
       await advanceTo("dawn");
       timeLabel = "до рассвета";
     } else {
@@ -419,7 +438,7 @@ export async function executePartyCamp({
       exertion: mode !== "short" && mode !== "tavern" && !!exertion,
       clearToxicity: mode !== "short" && !!clearToxicity,
       clearExpired: true,
-      campMode: mode,
+      campMode: mode === "wild" ? "night" : mode,
       estateUuid
     });
     if (tavernNotesByUuid.has(actor.uuid)) row.notes.push(tavernNotesByUuid.get(actor.uuid));
@@ -431,15 +450,21 @@ export async function executePartyCamp({
   const part = partOfDay();
   const wx = weatherInfo(currentWeather().key);
   const loc = detectCurrentPartyBiome();
+  const weatherNote = weatherMod?.note ?? "";
 
   const summary = {
     mode,
+    isWild,
     modeLabel: m.label,
     days: restDaysCount,
     timeLabel,
     dateLine: `${nowDate.dateLabel} · ${nowDate.timeLabel} (${part.label})`,
+    weatherKey: startWxKey,
     weatherLabel: wx.label,
     weatherGlyph: wx.glyph,
+    weatherNote,
+    weatherCareDcMod: weatherMod?.careDcMod ?? 0,
+    weatherWatchMod: weatherMod?.watchMod ?? 0,
     locationLabel: [loc.realmName, loc.biome?.label].filter(Boolean).join(" · "),
     careReport,
     watchReport,
@@ -449,18 +474,91 @@ export async function executePartyCamp({
 
   playSound("camp");
 
+  // Запись отметки о привале в летопись карты Континента (если активен vedmak-map и доступен addChronicleEntry)
+  const mapMod = game.modules?.get?.("vedmak-map");
+  const mapApi = (mapMod?.active !== false && typeof mapMod?.api?.addChronicleEntry === "function")
+    ? mapMod.api
+    : (typeof game.vedmakMap?.addChronicleEntry === "function" ? game.vedmakMap : null);
+  if (game.user?.isGM && mapApi) {
+    try {
+      const pos = mapApi.getPartyPosition?.() ?? game.vedmakMap?.getPartyPosition?.() ?? null;
+      const lng = loc.lng !== null && Number.isFinite(Number(loc.lng))
+        ? Number(loc.lng)
+        : (pos?.lng !== null && pos?.lng !== undefined && Number.isFinite(Number(pos.lng)) ? Number(pos.lng) : undefined);
+      const lat = loc.lat !== null && Number.isFinite(Number(loc.lat))
+        ? Number(loc.lat)
+        : (pos?.lat !== null && pos?.lat !== undefined && Number.isFinite(Number(pos.lat)) ? Number(pos.lat) : undefined);
+      const placeSuffix = innName
+        ? ` (${innName})`
+        : (loc.realmName ? ` · ${loc.realmName}` : "");
+      const entry = {
+        title: `${m.label}${placeSuffix}`,
+        dateLabel: nowDate.dateLabel,
+        worldTime: game.time?.worldTime ?? 0,
+        text: [
+          `Отряд (${rows.length}): ${rows.map(r => r.name).join(", ")}.`,
+          timeLabel ? `Время: ${timeLabel}.` : "",
+          `Погода: ${startWx.label}.`,
+          weatherNote
+        ].filter(Boolean).join(" "),
+        showInTrail: false,
+        gmOnly: false
+      };
+      if (Number.isFinite(lng) && Number.isFinite(lat)) {
+        entry.lng = lng;
+        entry.lat = lat;
+      }
+      await mapApi.addChronicleEntry(entry);
+    } catch (err) {
+      console.warn("vedmak | camp addChronicleEntry:", err);
+    }
+  }
+
   if (toChat) {
-    await postCard({
-      template: "systems/vedmak/templates/chat/party-camp.hbs",
-      data: summary,
-      actor: null,
+    let content = await renderTemplate("systems/vedmak/templates/chat/party-camp.hbs", summary);
+    if (isWild && weatherNote && content.includes('<ul class="camp-card-rows">')) {
+      const wxHtml = `<p class="note camp-card-note"><i class="${esc(startWx.glyph)}" aria-hidden="true"></i> ${esc(weatherNote)}</p>\n    `;
+      content = content.replace('<ul class="camp-card-rows">', `${wxHtml}<ul class="camp-card-rows">`);
+    }
+    if (isWild) {
+      const hasCoords = loc.lng !== null && loc.lat !== null && Number.isFinite(Number(loc.lng)) && Number.isFinite(Number(loc.lat));
+      const encBtnHtml = `<div class="vd-chat-acts vd-gm-only"><button type="button" class="vd-chat-btn" data-vedmak="campNightEncounter" data-biome="${esc(loc.biomeKey || "forest")}"${hasCoords ? ` data-lng="${esc(loc.lng)}" data-lat="${esc(loc.lat)}"` : ""}><i class="fa-solid fa-moon" aria-hidden="true"></i> Ночная встреча</button></div>`;
+      const idx = content.lastIndexOf("</div>");
+      const bodyEnd = idx > 0 ? content.lastIndexOf("</div>", idx - 1) : -1;
+      if (bodyEnd >= 0) {
+        content = `${content.slice(0, bodyEnd)}${encBtnHtml}${content.slice(bodyEnd)}`;
+      }
+    }
+    await ChatMessage.create({
       speaker: { alias: "Привал отряда" },
+      content,
       rolls,
-      flags: { camp: { mode, days: restDaysCount, count: rows.length } }
-    });
+      flags: { vedmak: { camp: { mode, isWild, days: restDaysCount, count: rows.length, biome: loc.biomeKey || "forest" } } }
+    }, { messageMode: defaultMessageMode() });
   }
 
   return summary;
+}
+
+/** Кнопка «Ночная встреча» на карточке привала на природе (только ГМ). */
+export async function handleCampNightEncounter(message, button) {
+  if (!game.user?.isGM) return refuse("Генерировать ночную встречу может только ведущий.");
+  const biome = button?.dataset?.biome
+    || message?.flags?.vedmak?.camp?.biome
+    || detectCurrentPartyBiome()?.biomeKey
+    || "forest";
+  const mapMod = game.modules?.get?.("vedmak-map");
+  const mapApi = (mapMod?.active !== false && typeof mapMod?.api?.rollRoadEncounter === "function")
+    ? mapMod.api
+    : null;
+  if (mapApi) {
+    try {
+      return await mapApi.rollRoadEncounter();
+    } catch (err) {
+      console.warn("vedmak | campNightEncounter via vedmak-map:", err);
+    }
+  }
+  return (game.vedmak?.encounters ?? game.vedmak?.encounter)?.open?.({ biome });
 }
 
 /**
@@ -506,7 +604,9 @@ export async function openPartyCamp({ mode = "night", actorIds = null, actors = 
 
   const nowDate = dateOf();
   const part = partOfDay();
-  const wx = weatherInfo(currentWeather().key);
+  const curWxKey = currentWeather().key;
+  const wx = weatherInfo(curWxKey);
+  const wxMod = WILD_WEATHER_MODS[curWxKey] ?? null;
   const loc = detectCurrentPartyBiome();
 
   const modes = Object.entries(CAMP_MODES).map(([key, v]) => ({ key, ...v, checked: key === mode }));
@@ -642,7 +742,14 @@ export async function openPartyCamp({ mode = "night", actorIds = null, actors = 
         if (exertBox) exertBox.hidden = isShort || isTavern;
         if (healerRow) healerRow.hidden = isShort || careMode !== "roll";
         const dcSpan = root.querySelector("[data-camp-care-dc]");
-        if (dcSpan) dcSpan.textContent = isTavern ? "СЛ 13 (уют)" : "СЛ 14";
+        if (dcSpan) {
+          const hasEstate = !!root.querySelector('select[name="estateUuid"]')?.value;
+          const isWildUi = !hasEstate && (curMode === "night" || curMode === "days");
+          const wildDc = 14 + (isWildUi && wxMod ? wxMod.careDcMod : 0);
+          dcSpan.textContent = isTavern
+            ? "СЛ 13 (уют)"
+            : (isWildUi && wxMod?.careDcMod ? `СЛ ${wildDc} (${wx.label})` : "СЛ 14");
+        }
         if (badge) {
           const toDawn = !!root.querySelector('input[name="toDawn"]')?.checked && (curMode === "night" || isTavern);
           const dVal = Math.max(1, Number(root.querySelector('input[name="days"]')?.value) || 2);

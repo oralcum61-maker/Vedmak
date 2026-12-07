@@ -245,12 +245,14 @@ async function _doSyncWorld(enabled, { silent = false, convertActors = true, rev
     if (enabled && !revertArmorsOnly) await game.packs?.get(`${SYS}.techniques`)?.getIndex({ fields: ["system.key", "system.schoolKey", "system.alt"] });
     const actors = allWorldAndTokenActors();
     const results = await Promise.all(actors.map(async actor => {
+      if (!actor || (!actor.isToken && !game.actors?.has(actor.id))) return {};
       try {
         if (revertArmorsOnly) return await revertActorFromCombatTechniques(actor, { keepTechniques: true });
         return enabled
           ? await convertActorToCombatTechniques(actor)
           : await revertActorFromCombatTechniques(actor);
       } catch (err) {
+        if (/does not exist/i.test(String(err?.message ?? err))) return {};
         console.error(`vedmak | syncWorldForCombatTechniques (${actor.name})`, err);
         return {};
       }

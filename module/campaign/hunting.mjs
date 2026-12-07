@@ -12,7 +12,7 @@ import { buildSkillParts } from "../core/skill-parts.mjs";
 import { performCheck } from "../dice/check.mjs";
 import { findItemData, giveItems } from "../crafting/craft.mjs";
 import { resolveActor, asGM, userOwnsAny } from "../core/sockets.mjs";
-import { detectCurrentPartyBiome } from "../map/continent-geo.mjs";
+import { detectCurrentPartyBiome, MAP_BIOME_TO_HUNT_TERRAIN } from "../map/continent-geo.mjs";
 import { dateOf, partOfDay } from "../calendar/calendar.mjs";
 import { esc, postCard, refuse, spendOne, partyActors, compareRu, defaultMessageMode } from "../util.mjs";
 import { playSound } from "../fx/sounds.mjs";
@@ -27,19 +27,6 @@ function clampPositiveDc(val) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-const CONTINENT_TO_HUNT_TERRAIN = {
-  brokilon: "forest",
-  forest: "forest",
-  taiga: "forest",
-  jungle: "forest",
-  steppe: "plains",
-  toussaint: "plains",
-  coast: "water",
-  swamp: "swamp",
-  mountains: "mountains",
-  desert: "wasteland"
-};
-
 /** Автоопределение стартового биома охоты (зима → Пустошь/зима, иначе биом отряда на карте/регионе). */
 function defaultHuntTerrain() {
   try {
@@ -47,7 +34,7 @@ function defaultHuntTerrain() {
   } catch { /* календарь не инициализирован */ }
   try {
     const info = detectCurrentPartyBiome();
-    const mapped = CONTINENT_TO_HUNT_TERRAIN[info?.biomeKey];
+    const mapped = MAP_BIOME_TO_HUNT_TERRAIN[info?.biomeKey];
     if (mapped && HUNT_TERRAINS[mapped]) return mapped;
   } catch { /* карта/настройка недоступна */ }
   return "forest";
@@ -409,6 +396,11 @@ export class HuntingApp extends HandlebarsApplicationMixin(ApplicationV2) {
     body: { template: "systems/vedmak/templates/apps/hunting.hbs" }
   };
 
+  /** Открыть окно «Пути охотника» (принимает либо `{ terrain, mode, placeName, realmName, actor }`, либо `(actor, opts)`). */
+  static open(actorOrOpts = {}, opts = {}) {
+    return openHuntingDialog(actorOrOpts, opts);
+  }
+
   constructor(options = {}) {
     super(options);
     this.actorId = options.actor?.id ?? defaultHunter()?.id ?? "";
@@ -423,6 +415,8 @@ export class HuntingApp extends HandlebarsApplicationMixin(ApplicationV2) {
       mode,
       terrain: initTerrain,
       lighting: initLighting,
+      placeName: String(options.placeName ?? "").trim(),
+      realmName: String(options.realmName ?? "").trim(),
       prey: "medium",
       difficulty: huntOptions().defaultPreset,
       trackSkill: "wilderness",
@@ -438,6 +432,14 @@ export class HuntingApp extends HandlebarsApplicationMixin(ApplicationV2) {
       phase3: null,
       claimed: false
     };
+  }
+
+  get title() {
+    const base = super.title || "Охота и рыбалка — «Путь охотника»";
+    const p = String(this.huntState?.placeName ?? "").trim();
+    const r = String(this.huntState?.realmName ?? "").trim();
+    const loc = p && r && p.toLowerCase() !== r.toLowerCase() ? `${p} · ${r}` : (p || r);
+    return loc ? `${base} (${loc})` : base;
   }
 
   get actor() {
@@ -527,6 +529,8 @@ export class HuntingApp extends HandlebarsApplicationMixin(ApplicationV2) {
   _onRender(context, options) {
     super._onRender?.(context, options);
     const root = this.element;
+    const titleEl = root?.querySelector(".window-title");
+    if (titleEl) titleEl.textContent = this.title;
     const baitEl = root.querySelector("input[name='useBait']");
     if (baitEl && this.huntState.mode === "hunt" && this.huntState.trackSkill === "awareness") {
       baitEl.disabled = true;
@@ -674,9 +678,31 @@ export class HuntingApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 }
 
+function normalizeHuntingOpenArgs(actorOrOpts = null, opts = {}) {
+  const isActor = Boolean(
+    actorOrOpts
+    && typeof actorOrOpts === "object"
+    && (actorOrOpts.documentName === "Actor" || actorOrOpts.type === "character")
+  );
+  if (isActor) {
+    return { actor: actorOrOpts, opts: opts && typeof opts === "object" ? opts : {} };
+  }
+  const merged = (actorOrOpts && typeof actorOrOpts === "object")
+    ? { ...actorOrOpts, ...(opts && typeof opts === "object" ? opts : {}) }
+    : (opts && typeof opts === "object" ? opts : {});
+  const rawActor = merged.actor ?? merged.actorUuid ?? merged.actorId ?? null;
+  const resolvedActor = rawActor
+    ? (typeof rawActor === "string"
+        ? (rawActor.includes(".") ? resolveActor(rawActor) : (game.actors?.get(rawActor) ?? resolveActor(rawActor)))
+        : rawActor)
+    : null;
+  return { actor: resolvedActor?.type === "character" ? resolvedActor : null, opts: merged };
+}
+
 /** Открыть окно «Охота и рыбалка» (только при включённом хоумруле huntersPath). */
-export function openHuntingDialog(actor = null, opts = {}) {
+export function openHuntingDialog(actorOrOpts = null, rawOpts = {}) {
   if (!hpEnabled()) return refuse("Правило «Путь охотника» выключено в настройках мира.");
+  const { actor, opts } = normalizeHuntingOpenArgs(actorOrOpts, rawOpts);
   const existing = foundry.applications.instances.get("vedmak-hunting");
   if (existing) {
     if (actor && existing.actorId !== actor.id) {
@@ -695,10 +721,14 @@ export function openHuntingDialog(actor = null, opts = {}) {
     if (opts?.lighting && HUNT_LIGHTING[opts.lighting]) {
       existing.huntState.lighting = opts.lighting;
     }
+    if (opts?.placeName !== undefined || opts?.realmName !== undefined) {
+      existing.huntState.placeName = String(opts.placeName ?? "").trim();
+      existing.huntState.realmName = String(opts.realmName ?? "").trim();
+    }
     existing.render({ force: true });
     return existing;
   }
-  const app = new HuntingApp({ actor, ...opts });
+  const app = new HuntingApp({ ...opts, actor });
   app.render({ force: true });
   return app;
 }

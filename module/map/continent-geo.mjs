@@ -242,3 +242,207 @@ export function detectCurrentPartyBiome() {
     source: "region"
   };
 }
+
+/** Регионы личного розыска (Дурная слава) — все ключевые юрисдикции Континента и Заморья. */
+export const WANTED_REGIONS = [
+  { key: "novigrad",      label: "Новиград" },
+  { key: "redania",       label: "Редания" },
+  { key: "temeria",       label: "Темерия" },
+  { key: "velen",         label: "Велен" },
+  { key: "nilfgaard",     label: "Нильфгаард" },
+  { key: "skellige",      label: "Скеллиге" },
+  { key: "toussaint",     label: "Туссент" },
+  { key: "mahakam",       label: "Махакам" },
+  { key: "kaedwen",       label: "Каэдвен" },
+  { key: "aedirn",        label: "Аэдирн" },
+  { key: "lyria",         label: "Лирия и Ривия" },
+  { key: "kovir",         label: "Ковир" },
+  { key: "hengfors",      label: "Хенгфорс" },
+  { key: "brokilon",      label: "Брокилон" },
+  { key: "cintra",        label: "Цинтра" },
+  { key: "dol_blathanna", label: "Доль Блатанна" },
+  { key: "zerrikania",    label: "Зеррикания" },
+  { key: "ofir",          label: "Офир" }
+];
+
+const WANTED_REGION_LABEL_MAP = Object.fromEntries(WANTED_REGIONS.map(r => [r.key, r.label]));
+
+/**
+ * Полная таблица соответствия всех 36 канонических держав `vedmak-map` (и устаревших псевдонимов)
+ * реальным юрисдикциям личного розыска (ни одна держава не проваливается ошибочно в `novigrad`).
+ */
+export const REALM_TO_WANTED_REGION = {
+  // Свободный Север и независимые земли
+  novigrad:      "novigrad",
+  redania:       "redania",
+  redania_east:  "redania",
+  kaedwen:       "kaedwen",
+  kovir:         "kovir",
+  hengfors:      "hengfors",
+  skellige:      "skellige",
+  mahakam:       "mahakam",
+  brokilon:      "brokilon",
+  dol_blathanna: "dol_blathanna",
+  dolblathanna:  "dol_blathanna",
+  // Темерия, земли Яруги и Восточного Севера
+  temeria:       "temeria",
+  velen:         "velen",
+  cidaris:       "temeria",
+  kerack:        "temeria",
+  verden:        "temeria",
+  brugge:        "temeria",
+  sodden:        "temeria",
+  aedirn:        "aedirn",
+  lyria:         "lyria",
+  angren:        "lyria",
+  // Империя Нильфгаард, Туссент, Цинтра и имперские провинции
+  cintra:        "cintra",
+  toussaint:     "toussaint",
+  nilfgaard:     "nilfgaard",
+  attre:         "nilfgaard",
+  nazair:        "nilfgaard",
+  metinna:       "nilfgaard",
+  geso:          "nilfgaard",
+  ebbing:        "nilfgaard",
+  maecht:        "nilfgaard",
+  salm:          "nilfgaard",
+  gemmera:       "nilfgaard",
+  etolia:        "nilfgaard",
+  vicovaro:      "nilfgaard",
+  rowan:         "nilfgaard",
+  mag_turga:     "nilfgaard",
+  yurga:         "nilfgaard",
+  // Восток и Заморье
+  zerrikania:    "zerrikania",
+  korath:        "zerrikania",
+  haakland:      "zerrikania",
+  ofir:          "ofir",
+  hannu:         "ofir"
+};
+
+/** Соотнести державу карты Континента (объект, id или русское название) с ключом юрисдикции розыска. */
+export function wantedRegionForRealm(realmOrId) {
+  if (!realmOrId) return null;
+  const id = String(typeof realmOrId === "string" ? realmOrId : (realmOrId.id ?? realmOrId.realmId ?? "")).trim().toLowerCase();
+  if (id && REALM_TO_WANTED_REGION[id]) return REALM_TO_WANTED_REGION[id];
+  const bloc = String(typeof realmOrId === "object" ? (realmOrId.bloc ?? "") : "").trim().toLowerCase();
+  if (bloc === "nilfgaard") return "nilfgaard";
+  if (bloc === "skellige") return "skellige";
+  if (bloc === "ofir") return "ofir";
+  if (bloc === "east") return "zerrikania";
+  const ru = String(typeof realmOrId === "object" ? (realmOrId.ru ?? "") : realmOrId).toLowerCase();
+  if (/новиград/.test(ru)) return "novigrad";
+  if (/редани/.test(ru)) return "redania";
+  if (/темери|цидарис|керак|верден|бругге|содден/.test(ru)) return "temeria";
+  if (/велен/.test(ru)) return "velen";
+  if (/скеллиг/.test(ru)) return "skellige";
+  if (/туссент/.test(ru)) return "toussaint";
+  if (/махакам/.test(ru)) return "mahakam";
+  if (/каэдвен/.test(ru)) return "kaedwen";
+  if (/аэдирн/.test(ru)) return "aedirn";
+  if (/лири|риви|ангрен/.test(ru)) return "lyria";
+  if (/ковир|повисс/.test(ru)) return "kovir";
+  if (/хенгфорс/.test(ru)) return "hengfors";
+  if (/брокилон/.test(ru)) return "brokilon";
+  if (/цинтр/.test(ru)) return "cintra";
+  if (/доль?\s+блатан/.test(ru)) return "dol_blathanna";
+  if (/зеррикани|корат|хакланд/.test(ru)) return "zerrikania";
+  if (/офир|ханну/.test(ru)) return "ofir";
+  if (/нильфгаард|аттре|назаир|метинн|гесо|эббинг|маэхт|мехт|сальм|геммер|этоли|виковар|рован/.test(ru)) return "nilfgaard";
+  return null;
+}
+
+/** Человекочитаемое название региона розыска. */
+export function wantedRegionLabel(regionKey) {
+  const k = String(regionKey ?? "").trim().toLowerCase();
+  return WANTED_REGION_LABEL_MAP[k] ?? WANTED_REGION_LABEL_MAP[REALM_TO_WANTED_REGION[k]] ?? String(regionKey ?? "");
+}
+
+/** Соответствие биомов карты Континента шести местностям «Пути охотника» (`HUNT_TERRAINS`). */
+export const MAP_BIOME_TO_HUNT_TERRAIN = {
+  brokilon:     "forest",
+  forest:       "forest",
+  north_wild:   "forest",
+  taiga:        "forest",
+  jungle:       "forest",
+  woods:        "forest",
+  steppe:       "plains",
+  plains:       "plains",
+  toussaint:    "plains",
+  south_empire: "plains",
+  meadow:       "plains",
+  hills:        "plains",
+  coast:        "water",
+  water:        "water",
+  river:        "water",
+  lake:         "water",
+  sea:          "water",
+  sea_skellige: "water",
+  shore:        "water",
+  swamp:        "swamp",
+  marsh:        "swamp",
+  bog:          "swamp",
+  mountains:    "mountains",
+  mountain:     "mountains",
+  cave:         "mountains",
+  caves:        "mountains",
+  desert:       "wasteland",
+  desert_east:  "wasteland",
+  wasteland:    "wasteland",
+  ruins:        "wasteland",
+  frontline:    "wasteland",
+  winter:       "wasteland"
+};
+
+/** Преобразовать биом карты (`continent-geo.mjs`) в ключ местности «Пути охотника». */
+export function mapBiomeToHuntTerrain(biomeKey = "") {
+  const k = String(biomeKey ?? "").trim().toLowerCase();
+  if (!k) return "forest";
+  if (MAP_BIOME_TO_HUNT_TERRAIN[k]) return MAP_BIOME_TO_HUNT_TERRAIN[k];
+  if (/гор|пещер|скал/.test(k)) return "mountains";
+  if (/болот|топ/.test(k)) return "swamp";
+  if (/степ|равнин|луг|холм/.test(k)) return "plains";
+  if (/побереж|рек|озер|мор|вод/.test(k)) return "water";
+  if (/руин|пустош|пустын|зим/.test(k)) return "wasteland";
+  return "forest";
+}
+
+/**
+ * Открыть окно «Пути охотника» (охота или рыбалка) с карты Континента в 1 клик,
+ * автоматически подставив местность по биому карты и контекст точки.
+ */
+export function openMapHuntDialog({ biome = "", lng = null, lat = null, realmId = "", realmName = "", placeName = "", mode = "hunt", actor = null } = {}) {
+  const huntMode = mode === "fish" ? "fish" : "hunt";
+  let biomeKey = String(biome ?? "").trim().toLowerCase();
+  let resolvedRealmName = String(realmName ?? "").trim();
+
+  if (!biomeKey) {
+    if (lng !== null && lat !== null && Number.isFinite(Number(lng)) && Number.isFinite(Number(lat))) {
+      biomeKey = detectContinentBiome(Number(lng), Number(lat), realmId);
+    } else if (realmId) {
+      biomeKey = detectContinentBiome(0, 0, realmId);
+    } else if (huntMode === "fish") {
+      biomeKey = "water";
+    } else {
+      const partyLoc = detectCurrentPartyBiome();
+      biomeKey = partyLoc?.biomeKey || "forest";
+      if (!resolvedRealmName && partyLoc?.realmName) resolvedRealmName = partyLoc.realmName;
+    }
+  }
+
+  const realmKey = String(realmId ?? "").trim().toLowerCase();
+  if (!resolvedRealmName && realmKey && EXOTIC_REALM_LABELS[realmKey]) {
+    resolvedRealmName = EXOTIC_REALM_LABELS[realmKey];
+  }
+
+  const terrain = mapBiomeToHuntTerrain(biomeKey);
+  const openFn = game.vedmak?.hunting?.open;
+  if (typeof openFn !== "function") return null;
+  return openFn({
+    actor,
+    terrain,
+    mode: huntMode,
+    placeName: String(placeName ?? "").trim(),
+    realmName: resolvedRealmName
+  });
+}

@@ -12,22 +12,109 @@ import { resolveActor, asGM, registerGMHandler, userOwnsAny, findRecentMessage, 
 import { postCard } from "../core/cards.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
 import { townAlerts } from "../settlement/alerts.mjs";
+import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import {
   REALM_TO_SOCIAL_REGION, CONTINENT_BIOMES, EXOTIC_REALM_LABELS,
-  socialRegionForRealm, detectContinentBiome, detectCurrentPartyBiome
+  WANTED_REGIONS, REALM_TO_WANTED_REGION, MAP_BIOME_TO_HUNT_TERRAIN,
+  socialRegionForRealm, detectContinentBiome, detectCurrentPartyBiome,
+  wantedRegionForRealm, wantedRegionLabel, mapBiomeToHuntTerrain, openMapHuntDialog
 } from "./continent-geo.mjs";
 
 export {
   REALM_TO_SOCIAL_REGION, CONTINENT_BIOMES, EXOTIC_REALM_LABELS,
-  socialRegionForRealm, detectContinentBiome, detectCurrentPartyBiome
+  WANTED_REGIONS, REALM_TO_WANTED_REGION, MAP_BIOME_TO_HUNT_TERRAIN,
+  socialRegionForRealm, detectContinentBiome, detectCurrentPartyBiome,
+  wantedRegionForRealm, wantedRegionLabel, mapBiomeToHuntTerrain, openMapHuntDialog
 };
 
 const { DialogV2 } = foundry.applications.api;
+
+let lastWantedRealmKey = "";
+
+/**
+ * Проверить личную Дурную славу героев партии при входе в новую державу на карте Континента:
+ * если `wantedHeat` включён и у кого-то из героев `heat >= 1`, отправить ГМу лаконичный шёпот
+ * с 1-клик кнопкой «Розыск» (без повторов при сдвигах внутри той же державы).
+ */
+export async function notifyWantedOnRealmEntry(realmOrId, { realmLabel = "" } = {}) {
+  if (!game.user?.isGM || !ccEnabled("wantedHeat") || !realmOrId) return null;
+  const rawRealmId = String(
+    typeof realmOrId === "string" ? realmOrId : (realmOrId.id ?? realmOrId.realmId ?? "")
+  ).trim().toLowerCase();
+  const wantedKey = wantedRegionForRealm(realmOrId);
+  if (!wantedKey) return null;
+
+  const dedupKey = rawRealmId || wantedKey;
+  if (dedupKey === lastWantedRealmKey) return null;
+  lastWantedRealmKey = dedupKey;
+
+  const wantedHeroes = [];
+  for (const hero of partyActors()) {
+    const rawHeat = Number(hero.system?.wanted?.[wantedKey]?.heat ?? 0);
+    const heat = Math.max(0, Math.min(5, Math.round((rawHeat || 0) * 2) / 2));
+    if (heat >= 1) {
+      wantedHeroes.push({ id: hero.id, uuid: hero.uuid, name: hero.name, heat, level: Math.floor(heat) });
+    }
+  }
+  if (!wantedHeroes.length) return null;
+  wantedHeroes.sort((a, b) => b.heat - a.heat || compareRu(a.name, b.name));
+
+  const rawDisplay = String(
+    realmLabel
+    || (typeof realmOrId === "object" ? realmOrId.ru : "")
+    || EXOTIC_REALM_LABELS[rawRealmId]
+    || wantedRegionLabel(wantedKey)
+  ).trim();
+  const displayRealm = rawDisplay.replace(/\s*\([^)]*\)\s*/g, "").trim() || rawDisplay || wantedRegionLabel(wantedKey);
+  const regionName = wantedRegionLabel(wantedKey);
+  const jurisdictionNote = normName(displayRealm) !== normName(regionName)
+    ? `<p class="hint">Юрисдикция розыска: ${esc(regionName)}.</p>`
+    : "";
+  const listHtml = wantedHeroes.map(h => `<b>${esc(h.name)}</b> (уровень ${h.level})`).join(", ");
+
+  const content = `<div class="vedmak-card">
+    <header class="card-head">
+      <span class="card-glyph"><i class="fa-solid fa-fire"></i></span>
+      <div class="card-ident">
+        <span class="card-name">Розыск на границе</span>
+        <span class="card-sub">${esc(displayRealm)}</span>
+      </div>
+    </header>
+    <div class="card-body">
+      <p><b>Внимание:</b> при входе в <b>${esc(displayRealm)}</b> в розыске: ${listHtml}.</p>
+      ${jurisdictionNote}
+      <div class="vd-chat-acts">
+        <button type="button" class="vd-chat-btn vd-gm-only" data-vedmak="openMapWanted" data-region="${esc(wantedKey)}" data-actor-id="${esc(wantedHeroes[0].id)}">
+          <i class="fa-solid fa-fire"></i> Открыть «Розыск»
+        </button>
+      </div>
+    </div>
+  </div>`;
+
+  return ChatMessage.create({
+    content,
+    whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
+    speaker: { alias: "Розыск" },
+    flags: {
+      [SYSTEM_ID]: {
+        wantedBorderAlert: {
+          realmId: rawRealmId,
+          region: wantedKey,
+          heroes: wantedHeroes.map(h => ({ id: h.id, name: h.name, heat: h.heat, level: h.level }))
+        }
+      }
+    }
+  });
+}
 
 /**
  * Синхронизировать мировую настройку «Текущая территория» с державой, куда перешёл отряд на vedmak-map.
  */
 export async function syncRegionFromRealm(realmOrId, { notify = true } = {}) {
+  const realmRu = typeof realmOrId === "object" && realmOrId?.ru ? realmOrId.ru : "";
+  if (game.user?.isGM) {
+    await notifyWantedOnRealmEntry(realmOrId, { realmLabel: realmRu });
+  }
   if (!worldSetting("mapAutoRegion", true)) return null;
   const next = socialRegionForRealm(realmOrId);
   if (!next || !REGIONS[next]) return null;
@@ -36,7 +123,7 @@ export async function syncRegionFromRealm(realmOrId, { notify = true } = {}) {
   if (!game.user.isGM) return next;
   await setWorldSetting("region", next);
   if (notify) {
-    const realmLabel = typeof realmOrId === "object" && realmOrId?.ru ? ` (${realmOrId.ru})` : "";
+    const realmLabel = realmRu ? ` (${realmRu})` : "";
     ui.notifications?.info?.(`Территория отряда обновлена: ${REGIONS[next].label}${realmLabel}.`);
   }
   return next;
@@ -47,6 +134,7 @@ export function detectPartyTravelPace() {
   const party = partyActors();
   if (!party.length) return { paceKey: "ride", reason: "по умолчанию верхом" };
   let hasShip = false;
+  let hasRiver = false;
   let hasWagon = false;
   let riders = 0;
   for (const a of party) {
@@ -54,7 +142,8 @@ export function detectPartyTravelPace() {
     for (const g of gear) {
       if ((g.system?.quantity ?? 1) <= 0) continue;
       const nm = normName(g.name);
-      if (/лодк|куттер|драккар|корабл/.test(nm)) hasShip = true;
+      if (/корабл|драккар|куттер|галер|фрегат|шхун/i.test(nm)) hasShip = true;
+      else if (/лодк|барк|плот|челн|байдар/i.test(nm)) hasRiver = true;
       if (/телег|повозк|дилижанс|карет|фургон/.test(nm)) hasWagon = true;
     }
     const hasMount = gear.some(g => (g.system?.quantity ?? 1) > 0 && (g.system?.category === "mount" || /лошад|боевой конь|мул|скакун|верблюд/.test(normName(g.name))));
@@ -62,7 +151,8 @@ export function detectPartyTravelPace() {
   }
   if (hasWagon) return { paceKey: "cart", reason: "у отряда есть повозка / телега" };
   if (riders === party.length) return { paceKey: "ride", reason: "все герои со скакунами" };
-  if (hasShip) return { paceKey: "ship", reason: "у отряда есть судно" };
+  if (hasShip) return { paceKey: "ship", reason: "у отряда есть морское судно (120 км/д)" };
+  if (hasRiver) return { paceKey: "river", reason: "у отряда есть речное судно (45 км/д)" };
   return { paceKey: "foot", reason: riders > 0 ? `скакуны только у ${riders} из ${party.length}` : "пеший переход" };
 }
 
@@ -378,9 +468,13 @@ function userOwnsAnyPC(user) {
 
 const HAGGLE_TITLE_RE = /торговл|убежден/i;
 
-export async function handleSyncMapRegion({ region, realmLabel } = {}, userId = null) {
+export async function handleSyncMapRegion({ region, realmId = "", realmLabel = "" } = {}, userId = null) {
   if (userId && !game.users.get(userId)?.isGM) {
     return console.warn(`vedmak | отклонён syncMapRegion от не-ГМ: ${game.users.get(userId)?.name ?? userId}`);
+  }
+  const realmInput = realmId || realmLabel || (region && region !== "north" ? region : "");
+  if (realmInput) {
+    await notifyWantedOnRealmEntry(realmInput, { realmLabel });
   }
   if (!worldSetting("mapAutoRegion", true) || !REGIONS[region]) return;
   if (worldSetting("region", "north") === region) return;
@@ -551,4 +645,14 @@ export function registerContinentBridge() {
   });
 
   registerChatAction("haggleContract", handleHaggleContract);
+
+  registerChatAction("openMapWanted", (_message, button) => {
+    const region = button?.dataset?.region || undefined;
+    const actorId = button?.dataset?.actorId || undefined;
+    return game.vedmak?.wanted?.open?.({ region, actorId });
+  });
+
+  if (game.vedmak?.continent && !game.vedmak.continent.openMapHuntDialog) {
+    game.vedmak.continent.openMapHuntDialog = openMapHuntDialog;
+  }
 }

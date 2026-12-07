@@ -232,9 +232,36 @@ export function contracts() {
   }
 }
 
-export async function saveContracts(list) {
+/** Автоматически снять/отметить решённым привязанный очаг угрозы на карте `vedmak-map` (безопасно без модуля карты). */
+async function resolveLinkedMapHazard(contract, status = "done") {
+  if (!contract?.hazardId) return;
+  const mapMod = game.modules?.get?.("vedmak-map");
+  const mapApi = (mapMod?.active !== false && typeof mapMod?.api?.resolveHazard === "function")
+    ? mapMod.api
+    : (typeof game.vedmakMap?.resolveHazard === "function" ? game.vedmakMap : null);
+  if (!mapApi) return;
+  try {
+    const payload = { status, contractId: contract.id };
+    if (contract.mapId) payload.mapId = contract.mapId;
+    await mapApi.resolveHazard(contract.hazardId, payload);
+  } catch (err) {
+    console.warn("vedmak | resolveHazard:", err);
+  }
+}
+
+export async function saveContracts(list, { skipHazardSync = false } = {}) {
   if (!game.user.isGM) return;
+  const prevById = skipHazardSync ? null : new Map(contracts().map(x => [x.id, x.status]));
   await setWorldSetting("contracts", { list });
+  if (!skipHazardSync && Array.isArray(list)) {
+    for (const c of list) {
+      if (!c?.hazardId || (c.status !== "done" && c.status !== "failed")) continue;
+      const prevStatus = prevById?.get(c.id);
+      if (prevStatus !== "done" && prevStatus !== "failed") {
+        await resolveLinkedMapHazard(c, c.status);
+      }
+    }
+  }
 }
 
 /** Создать заготовку нового заказа. */
@@ -629,7 +656,8 @@ export async function completeContract(contractId, {
     c.status = "done";
     c.completedAt = game.time?.worldTime ?? 0;
     for (const s of c.steps ?? []) s.done = true;
-    await saveContracts(list);
+    await saveContracts(list, { skipHazardSync: true });
+    await resolveLinkedMapHazard(c, "done");
 
     const curList = currencies();
     const curKey = currency || c.rewardCurrency || "crowns";

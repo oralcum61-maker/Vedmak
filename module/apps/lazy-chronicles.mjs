@@ -9,6 +9,12 @@ import { partyActors, worldSetting } from "../util.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import { aggregateDiseaseFlags } from "../config/diseases-flags.mjs";
 import {
+  clampStanding100, standing3To100, diplomatStandingInfo, factionStanding100
+} from "../config/factions-catalog.mjs";
+import {
+  WANTED_REGIONS, REALM_TO_WANTED_REGION, wantedRegionForRealm, wantedRegionLabel
+} from "../map/continent-geo.mjs";
+import {
   ensureRareCss, lazyOpenHandle, lazySettingsMenu, openContractBoardLazy
 } from "./lazy-ui.mjs";
 
@@ -18,6 +24,54 @@ const SYS = "vedmak";
 /*  1. Фракции и заказы (campaign/contracts.mjs + config/factions-catalog.mjs)*/
 /* -------------------------------------------------------------------------- */
 
+const STANDING_LEVELS_SYNC = {
+  "-3": { value: -3, label: "Вражда",          tone: "bad",  markupDelta:  25, buybackDelta: -20, socialHint: "−2 к соц. проверкам · наценка +25%" },
+  "-2": { value: -2, label: "Неприязнь",       tone: "bad",  markupDelta:  15, buybackDelta: -10, socialHint: "−1 к соц. проверкам · наценка +15%" },
+  "-1": { value: -1, label: "Недоверие",       tone: "warn", markupDelta:  10, buybackDelta:  -5, socialHint: "наценка +10%" },
+  "0":  { value:  0, label: "Нейтралитет",     tone: "neu",  markupDelta:   0, buybackDelta:   0, socialHint: "обычные цены" },
+  "1":  { value:  1, label: "Уважение",        tone: "good", markupDelta:  -5, buybackDelta:   5, socialHint: "скидка 5% · выкуп +5%" },
+  "2":  { value:  2, label: "Покровительство", tone: "good", markupDelta: -10, buybackDelta:  10, socialHint: "+1 к соц. проверкам · скидка 10%" },
+  "3":  { value:  3, label: "Союзники",        tone: "gold", markupDelta: -15, buybackDelta:  15, socialHint: "+2 к соц. проверкам · скидка 15%" }
+};
+
+const DEFAULT_FACTIONS_SYNC = [
+  { id: "temeria",     name: "Королевство Темерия",        crest: "systems/vedmak/assets/heraldry/temeria.webp",      icon: "fa-solid fa-chess-rook",        color: "#2b4a78", standing: 0, visible: true, notes: "Вызима, Марибор, Синие Полоски и темерские партизаны.", gmNotes: "", deeds: [] },
+  { id: "redania",     name: "Королевство Редания",        crest: "systems/vedmak/assets/heraldry/redania.webp",      icon: "fa-solid fa-crow",              color: "#8c2622", standing: 0, visible: true, notes: "Третогор, Оксенфурт, разведка и охотники за колдуньями.", gmNotes: "", deeds: [] },
+  { id: "nilfgaard",   name: "Империя Нильфгаард",         crest: "systems/vedmak/assets/heraldry/nilfgaard.webp",    icon: "fa-solid fa-sun",               color: "#c9a44c", standing: 0, visible: true, notes: "Имперские легионы, наместники и торговые гильдии Юга.", gmNotes: "", deeds: [] },
+  { id: "novigrad",    name: "Вольный город Новиград",     crest: "systems/vedmak/assets/heraldry/novigrad.webp",     icon: "fa-solid fa-fire",              color: "#b8432c", standing: 0, visible: true, notes: "Купеческие дома, преступная «Большая четвёрка» и стража храма.", gmNotes: "", deeds: [] },
+  { id: "skellige",    name: "Кланы Скеллиге",             crest: "systems/vedmak/assets/heraldry/skellige.webp",     icon: "fa-solid fa-anchor",            color: "#3f6e8c", standing: 0, visible: true, notes: "Ярлы островов, друиды Гединейта и морские налётчики.", gmNotes: "", deeds: [] },
+  { id: "toussaint",   name: "Княжество Туссент",          crest: "systems/vedmak/assets/heraldry/toussaint.webp",    icon: "fa-solid fa-wine-glass",        color: "#7e3358", standing: 0, visible: true, notes: "Боклер, странствующие рыцари и виноделы долины Сансретур.", gmNotes: "", deeds: [] },
+  { id: "mahakam",     name: "Старостат Махакам",          crest: "systems/vedmak/assets/heraldry/mahakam.webp",      icon: "fa-solid fa-hammer",            color: "#6b5a45", standing: 0, visible: true, notes: "Кланы краснолюдов, гномьи кузни и Добровольческая рать.", gmNotes: "", deeds: [] },
+  { id: "scoiatael",   name: "Скоя'таэли и Старший Народ", crest: "systems/vedmak/assets/heraldry/scoiatael.webp",    icon: "fa-solid fa-leaf",              color: "#3e6b48", standing: 0, visible: true, notes: "Лесные отряды «Белок», Доль Блатанна и дриады Брокилона.", gmNotes: "", deeds: [] },
+  { id: "lodge",       name: "Чародеи и Капитул",          crest: "systems/vedmak/assets/heraldry/lodge.svg",         icon: "fa-solid fa-hat-wizard",        color: "#694891", standing: 0, visible: true, notes: "Академии Аретузы и Бан Арда, чародейки и тайные круги.", gmNotes: "", deeds: [] },
+  { id: "eternalFire", name: "Церковь Вечного Огня",       crest: "systems/vedmak/assets/heraldry/eternal-fire.svg",  icon: "fa-solid fa-fire-flame-curved", color: "#c25d27", standing: 0, visible: true, notes: "Жрецы, инквизиция и орденские рыцари.", gmNotes: "", deeds: [] }
+];
+
+const clampStandingSync = n => Math.max(-3, Math.min(3, Math.round(Number(n) || 0)));
+
+function resolveFactionActorSync(actorOrId) {
+  if (!actorOrId) return null;
+  if (typeof actorOrId === "object") return actorOrId.type === "character" ? actorOrId : null;
+  const raw = String(actorOrId).trim();
+  if (!raw) return null;
+  const doc = raw.includes(".") ? resolveActor(raw) : (game.actors?.get(raw) ?? resolveActor(raw));
+  return doc?.type === "character" ? doc : null;
+}
+
+function actorFactionRecordSync(actor, factionId) {
+  const a = resolveFactionActorSync(actor);
+  const raw = (a && factionId) ? a.system?.factionStandings?.[factionId] : null;
+  const standing = clampStandingSync(raw?.standing ?? 0);
+  const has100 = raw && raw.standing100 !== undefined && raw.standing100 !== null && Number.isFinite(Number(raw.standing100));
+  const standing100 = has100 ? clampStanding100(raw.standing100) : standing3To100(standing);
+  return {
+    standing,
+    standing100,
+    hasStanding100: Boolean(has100),
+    deeds: Array.isArray(raw?.deeds) ? foundry.utils.deepClone(raw.deeds) : []
+  };
+}
+
 let contractsMod = null;
 let contractsPromise = null;
 const loadContracts = () => (contractsPromise ??= import("../campaign/contracts.mjs").then(m => {
@@ -26,14 +80,58 @@ const loadContracts = () => (contractsPromise ??= import("../campaign/contracts.
   return m;
 }));
 
+function factionsSync() {
+  if (contractsMod) return contractsMod.factions();
+  try {
+    const saved = game.settings.get(SYS, "factions");
+    if (saved?.seeded || (Array.isArray(saved?.list) && saved.list.length)) {
+      return foundry.utils.deepClone(saved.list ?? []);
+    }
+  } catch { /* fallback */ }
+  return foundry.utils.deepClone(DEFAULT_FACTIONS_SYNC);
+}
+
+function factionForActorSync(fac, actor = null) {
+  if (contractsMod) return contractsMod.factionForActor(fac, actor);
+  if (!fac) return null;
+  const a = resolveFactionActorSync(actor);
+  if (!a) return { ...fac, standing: 0, standing100: 0, deeds: [] };
+  const rec = actorFactionRecordSync(a, fac.id);
+  const out = { ...fac, standing: rec.standing, deeds: rec.deeds };
+  if (rec.hasStanding100) out.standing100 = rec.standing100;
+  else delete out.standing100;
+  return out;
+}
+
+function standingInfoSync(val) {
+  if (contractsMod) return contractsMod.standingInfo(val);
+  return STANDING_LEVELS_SYNC[String(clampStandingSync(val))] ?? STANDING_LEVELS_SYNC["0"];
+}
+
+function effectiveStandingInfoSync(fac, actor = null) {
+  if (contractsMod) return contractsMod.effectiveStandingInfo(fac, actor);
+  const src = (fac && actor) ? factionForActorSync(fac, actor) : fac;
+  if (ccEnabled("diplomatsLedger")) {
+    const val = factionStanding100(src);
+    const info = diplomatStandingInfo(val);
+    return { value: val, signed: `${val > 0 ? "+" : ""}${val}`, info, diplomat: true };
+  }
+  const val = clampStandingSync(src?.standing ?? 0);
+  const info = standingInfoSync(val);
+  return { value: val, signed: `${val > 0 ? "+" : ""}${val}`, info: { ...info, refuse: false }, diplomat: false };
+}
+
 export const contractsLazyApi = {
   open: openContractBoardLazy,
   contracts: () => (contractsMod ? contractsMod.contracts() : (() => {
     try { return foundry.utils.deepClone(game.settings.get(SYS, "contracts")?.list ?? []); } catch { return []; }
   })()),
-  factions: () => (contractsMod ? contractsMod.factions() : (() => {
-    try { return foundry.utils.deepClone(game.settings.get(SYS, "factions")?.list ?? []); } catch { return []; }
-  })()),
+  factions: factionsSync,
+  standingInfo: standingInfoSync,
+  effectiveStandingInfo: effectiveStandingInfoSync,
+  factionForActor: factionForActorSync,
+  actorFactionStanding: (actor, factionId) => (contractsMod ? contractsMod.actorFactionStanding(actor, factionId) : actorFactionRecordSync(actor, factionId).standing),
+  actorFactionStanding100: (actor, factionId) => (contractsMod ? contractsMod.actorFactionStanding100(actor, factionId) : actorFactionRecordSync(actor, factionId).standing100),
   diplomatRumors: () => (contractsMod ? contractsMod.diplomatRumors() : (() => {
     try { return foundry.utils.deepClone(game.settings.get(SYS, "diplomatRumors")?.list ?? []); } catch { return []; }
   })()),
@@ -43,7 +141,6 @@ export const contractsLazyApi = {
   addCatalogFaction: (...args) => loadContracts().then(m => m.addCatalogFaction(...args)),
   shiftFactionStanding: (...args) => loadContracts().then(m => m.shiftFactionStanding(...args)),
   setFactionStanding: (...args) => loadContracts().then(m => m.setFactionStanding(...args)),
-  factionForActor: (...args) => loadContracts().then(m => m.factionForActor(...args)),
   applyDiplomatRumor: (...args) => loadContracts().then(m => m.applyDiplomatRumor(...args)),
   cancelDiplomatRumor: (...args) => loadContracts().then(m => m.cancelDiplomatRumor(...args)),
   rollNpcRecognition: (...args) => loadContracts().then(m => m.rollNpcRecognition(...args)),
@@ -72,22 +169,6 @@ const openWantedLazy = (regionOrOpts = null) => {
   return openContractBoardLazy({ tab: "wanted", region: regionOrOpts || undefined });
 };
 
-const WANTED_REGION_LABELS = {
-  novigrad: "Новиград",
-  redania: "Редания",
-  temeria: "Темерия",
-  velen: "Велен",
-  nilfgaard: "Нильфгаард",
-  skellige: "Скеллиге",
-  toussaint: "Туссент",
-  mahakam: "Махакам",
-  kaedwen: "Каэдвен",
-  aedirn: "Аэдирн",
-  kovir: "Ковир",
-  cintra: "Цинтра",
-  dol_blathanna: "Доль Блатанна"
-};
-
 const HEAT_LEVELS_SYNC = [
   { level: 0, label: "Чист перед законом", tone: "ok", forces: "—", markupMult: 1, refuseNormalShop: false, bribeHint: "Нет розыска и торговых штрафов.", searchHint: "", effect: "Свободное передвижение, обычные цены и отношение властей." },
   { level: 1, label: "Подозрительный", tone: "warn", forces: "Местная стража", markupMult: 2, refuseNormalShop: false, bribeHint: "Стражники насторожены; в обычных лавках региона цены удвоены (×2).", searchHint: "страж", effect: "Цены в обычных лавках ×2; стража присматривается к отряду." },
@@ -105,8 +186,8 @@ function clampHeatSync(v) {
 function detectWantedRegionSync() {
   try {
     const pos = game.vedmakMap?.getPartyPosition?.();
-    const mapRealm = String(pos?.realm?.id ?? pos?.realmId ?? "").trim().toLowerCase();
-    if (mapRealm && WANTED_REGION_LABELS[mapRealm]) return mapRealm;
+    const mapped = wantedRegionForRealm(pos?.realm ?? pos?.realmId);
+    if (mapped) return mapped;
   } catch { /* ignore */ }
   try {
     const r = String(game.settings.get(SYS, "region") ?? "north").toLowerCase();
@@ -118,6 +199,12 @@ function detectWantedRegionSync() {
     if (map[r]) return map[r];
   } catch { /* ignore */ }
   return "novigrad";
+}
+
+function normalizeWantedRegionSync(regionKey) {
+  if (!regionKey) return detectWantedRegionSync();
+  const k = String(regionKey).trim().toLowerCase();
+  return REALM_TO_WANTED_REGION[k] ?? wantedRegionForRealm(regionKey) ?? k;
 }
 
 function resolveWantedActorSync(actorOrId) {
@@ -137,14 +224,14 @@ function regionWantedSync(regionKey = null, actor = null) {
     regionKey = typeof actor === "string" ? actor : null;
     actor = a;
   }
-  const key = regionKey || detectWantedRegionSync();
+  const key = normalizeWantedRegionSync(regionKey);
   const a = resolveWantedActorSync(actor);
   const rec = a ? (a.system?.wanted?.[key] ?? { heat: 0, evidence: [], history: [] }) : { heat: 0, evidence: [], history: [] };
   const heat = clampHeatSync(rec.heat);
   const info = HEAT_LEVELS_SYNC[Math.max(0, Math.min(5, Math.floor(heat)))] ?? HEAT_LEVELS_SYNC[0];
   return {
     region: key,
-    label: WANTED_REGION_LABELS[key] ?? key,
+    label: wantedRegionLabel(key),
     actorId: a?.id ?? "",
     actorUuid: a?.uuid ?? "",
     actorName: a?.name ?? "",
@@ -164,8 +251,8 @@ function currentRegionHeatSync(regionKey = null, actor = null) {
     regionKey = typeof actor === "string" ? actor : null;
     actor = a;
   }
-  const key = regionKey || detectWantedRegionSync();
-  const label = WANTED_REGION_LABELS[key] ?? key;
+  const key = normalizeWantedRegionSync(regionKey);
+  const label = wantedRegionLabel(key);
   if (!ccEnabled("wantedHeat")) {
     return { enabled: false, region: key, label, heat: 0, level: 0, info: HEAT_LEVELS_SYNC[0], wantedHeroes: [] };
   }
@@ -191,6 +278,10 @@ function currentRegionHeatSync(regionKey = null, actor = null) {
 
 export const wantedLazyApi = {
   open: openWantedLazy,
+  WANTED_REGIONS,
+  REALM_TO_WANTED_REGION,
+  wantedRegionForRealm,
+  detectCurrentWantedRegion: detectWantedRegionSync,
   regionWanted: regionWantedSync,
   currentRegionHeat: currentRegionHeatSync,
   setHeat: (...args) => loadWanted().then(m => m.setHeat(...args)),
@@ -331,12 +422,15 @@ const loadSiegeRules = () => (siegeRulesPromise ??= import("../army/siege-rules.
 let huntingPromise = null;
 const loadHunting = () => (huntingPromise ??= import("../campaign/hunting.mjs"));
 
-export function openHuntingLazy(actor = null, opts = {}) {
-  return lazyOpenHandle(() => Promise.all([ensureRareCss(), loadHunting()]).then(([, m]) => m.openHuntingDialog(actor, opts)));
+export function openHuntingLazy(actorOrOpts = null, opts = {}) {
+  return lazyOpenHandle(() => Promise.all([ensureRareCss(), loadHunting()]).then(([, m]) => m.openHuntingDialog(actorOrOpts, opts)));
 }
 
+const LazyHuntingApp = lazySettingsMenu(() => loadHunting().then(m => m.HuntingApp));
+LazyHuntingApp.open = openHuntingLazy;
+
 export const huntingLazyApi = {
-  HuntingApp: lazySettingsMenu(() => loadHunting().then(m => m.HuntingApp)),
+  HuntingApp: LazyHuntingApp,
   open: openHuntingLazy,
   openHuntingDialog: openHuntingLazy,
   rollTrackingPhase: (...args) => loadHunting().then(m => m.rollTrackingPhase(...args)),
@@ -459,6 +553,11 @@ export function registerChroniclesAndCommerceLazy() {
   registerChatAction("wantedAdjustHeat", async (m, b) => (await loadWanted()).handleWantedAdjustHeat(m, b));
   registerChatAction("wantedAdvanceDays", async (m, b) => (await loadWanted()).handleWantedAdvanceDays(m, b));
   registerChatAction("wantedContrabandAudit", async (m, b) => (await loadWanted()).handleWantedContrabandAudit(m, b));
+  registerChatAction("openMapWanted", (_m, b) => wantedLazyApi.open({
+    region: b?.dataset?.region || undefined,
+    actorId: b?.dataset?.actorId || undefined
+  }));
+  registerChatAction("campNightEncounter", async (m, b) => (await loadCamp()).handleCampNightEncounter(m, b));
 
   // Болезни: синхронный хук Чахотки (staDrainsHp) + ленивые сокеты и кнопки чата
   Hooks.on("preUpdateActor", (actor, changes, options) => {
