@@ -82,18 +82,24 @@
 }
 .application.vedmak.hunting-app .hp-scent-banner i { color: #df694e; }
 
-/* Условия вылазки: просторная 2-колоночная сетка без обрезания списков */
+/* Условия вылазки: просторная 6-дорожечная сетка (Ряд 1: Местность + Освещение; Ряд 2: Дичь + Сложность + Правка) */
 .application.vedmak.hunting-app .hp-env {
-  display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 8px 10px;
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 10px;
   padding: 10px 12px; border-radius: 2px;
   background-color: var(--vd-plate, #1f2024);
   background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), rgba(255, 245, 225, 0) 35%, rgba(0, 0, 0, .22)), var(--vd-s-plate);
   background-size: 100% 100%, 512px 512px; background-blend-mode: normal;
   border: 1px solid var(--vd-edge, #060708); box-shadow: var(--vd-lift);
 }
+.application.vedmak.hunting-app .hp-env:not(.is-fish) .hp-env-field:nth-child(1),
+.application.vedmak.hunting-app .hp-env:not(.is-fish) .hp-env-field:nth-child(2),
+.application.vedmak.hunting-app .hp-env:not(.is-fish) .hp-env-field:nth-child(3) { grid-column: span 3; }
+.application.vedmak.hunting-app .hp-env:not(.is-fish) .hp-env-field:nth-child(4) { grid-column: span 2; }
+.application.vedmak.hunting-app .hp-env:not(.is-fish) .hp-env-field:nth-child(5) { grid-column: span 1; }
 .application.vedmak.hunting-app .hp-env.is-fish {
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.1fr) 96px;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 82px;
 }
+.application.vedmak.hunting-app .hp-env:not(.is-fish) .hp-mod-field input { max-width: none; }
 .application.vedmak.hunting-app .hp-env-field { display: flex; flex-direction: column; gap: 4px; margin: 0; min-width: 0; }
 .application.vedmak.hunting-app .hp-cap {
   font: 600 10px/1 var(--vd-font-body); letter-spacing: .16em; text-transform: uppercase;
@@ -104,7 +110,6 @@
   background-color: #0a0b0c; border: 1px solid #040405; border-radius: 2px; box-shadow: var(--vd-sink-sm);
 }
 .application.vedmak.hunting-app .hp-mod-field input { text-align: center; font-variant-numeric: tabular-nums; }
-.application.vedmak.hunting-app .hp-env:not(.is-fish) .hp-mod-field input { max-width: 112px; }
 
 .application.vedmak.hunting-app .hp-actor-pick select:focus,
 .application.vedmak.hunting-app .hp-env :is(select, input):focus,
@@ -271,3 +276,75 @@
   background: rgba(184, 67, 44, .22); border: 1px solid rgba(214, 96, 68, .62); color: #fbd2c7; font-size: 12px;
 }
 .chat-message .vedmak-card.hp-card .hp-chat-twist-ok { margin: 4px 0 0; font-size: 11.5px; color: #9c9589; }
+
+/* ====================== Окно настроек «Путь охотника: сложности» («Гравюра») ====================== */
+.application.vedmak.hunting-config .window-content {
+  padding: 0;
+  color: var(--vd-text, #e2ddd0);
+  background-color: var(--vd-bg, #17181b);
+  background-image: radial-gradient(130% 100% at 50% 0%, rgba(255, 240, 215, .04), transparent 50%, rgba(0, 0, 0, .35)), var(--vd-s-window);
+  background-size: 100% 100%, 512px 512px;
+}
+.application.vedmak.hunting-config .hp-cfg-wrap { display: flex; flex-direction: column; max-height: 78vh; }
+.application.vedmak.hunting-config .hp-cfg-scroll {
+  flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
+}
+.application.vedmak.hunting-config .hp-cfg-sec {
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 3px;
+  background-color: var(--vd-plate, #1f2024);
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), transparent 38%, rgba(0, 0, 0, .22)), var(--vd-s-plate);
+  background-size: 100% 100%, 512px 512px;
+  border: 1px solid #060708; box-shadow: var(--vd-lift);
+}
+.application.vedmak.hunting-config .hp-cfg-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.application.vedmak.hunting-config .hp-cfg-head h3 {
+  margin: 0; border: 0; font: 400 15px/1.15 var(--vd-font-head); color: #f1ece0; letter-spacing: .04em;
+}
+.application.vedmak.hunting-config .hp-cfg-hint { font-size: 11px; color: #9c9589; }
+.application.vedmak.hunting-config .hp-cfg-presets { display: flex; flex-direction: column; gap: 6px; }
+.application.vedmak.hunting-config .hp-cfg-preset-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  padding: 5px 8px; border-radius: 2px;
+  background: var(--vd-well, #0c0d0f); border: 1px solid #040405; box-shadow: var(--vd-sink-sm);
+}
+.application.vedmak.hunting-config .hp-cfg-radio {
+  display: inline-flex; align-items: center; gap: 5px; margin: 0; font-size: 11px; color: #bab4a8;
+  cursor: var(--cursor-pointer, pointer);
+}
+.application.vedmak.hunting-config .hp-cfg-radio input { margin: 0; accent-color: #c9a352; }
+.application.vedmak.hunting-config .hp-cfg-label-in {
+  height: 27px; padding: 0 8px; font-size: 12.5px; color: #f1ece0;
+  background: #141519; border: 1px solid #2b2d34; border-radius: 2px;
+}
+.application.vedmak.hunting-config .hp-cfg-mod {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 11px; color: #a8a296;
+}
+.application.vedmak.hunting-config .hp-cfg-mod input {
+  width: 58px; height: 27px; padding: 0 5px; text-align: center; font-variant-numeric: tabular-nums;
+  color: #f0d68f; background: #141519; border: 1px solid #2b2d34; border-radius: 2px;
+}
+.application.vedmak.hunting-config .hp-cfg-chk {
+  display: inline-flex; align-items: center; gap: 7px; margin: 2px 0 0; font-size: 12px; color: #dcd6c8;
+  cursor: var(--cursor-pointer, pointer);
+}
+.application.vedmak.hunting-config .hp-cfg-chk input { margin: 0; accent-color: #b8432c; }
+.application.vedmak.hunting-config .hp-cfg-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px;
+}
+.application.vedmak.hunting-config .hp-cfg-field {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0;
+  padding: 5px 8px; border-radius: 2px;
+  background: var(--vd-well, #0c0d0f); border: 1px solid #040405; box-shadow: var(--vd-sink-sm);
+  font-size: 12px; color: #dcd6c8;
+}
+.application.vedmak.hunting-config .hp-cfg-field input {
+  flex: none; width: 56px; height: 26px; padding: 0 5px; text-align: center; font-variant-numeric: tabular-nums;
+  color: #f1ece0; background: #141519; border: 1px solid #2b2d34; border-radius: 2px;
+}
+.application.vedmak.hunting-config .hp-cfg-foot {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 14px; background: #121316; border-top: 1px solid #060708;
+}
+.application.vedmak.hunting-config .hp-cfg-foot .go-btn {
+  width: auto; height: 30px; min-height: 0; margin: 0; padding: 0 14px; cursor: var(--cursor-pointer, pointer);
+}

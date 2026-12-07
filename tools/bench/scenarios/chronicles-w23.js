@@ -16,7 +16,7 @@
 
 const SETTING_KEYS = [
   "medicsLedger", "medicsHideUndiagnosed", "continentalBank", "bankInterestMode", "bankLedger",
-  "propertyHoldings", "massCombatSiege", "wantedHeat", "diplomatsLedger", "wantedState"
+  "propertyHoldings", "massCombatSiege", "wantedHeat", "diplomatsLedger"
 ];
 const origSettings = Object.fromEntries(
   SETTING_KEYS.map(k => [k, foundry.utils.deepClone(game.settings.get("vedmak", k))])
@@ -322,12 +322,46 @@ try {
   ok(evRes && evRes.sr === ed.sr && evRes.modified === evRes.raw + evRes.sr,
     `Событие владения 1d10 + РБ (${evRes?.raw} + ${evRes?.sr} = ${evRes?.modified}) отработало`);
 
-  // Рендер EstateSheet без ошибок
+  // Проверяем правку стоимости содержания, жалования персонала и привязку персонажей без изменения прав Foundry
+  const origOwnership = foundry.utils.deepClone(estate.ownership);
+  const baseUpkeepBefore = estate.system.derived.baseUpkeep;
+  const wagesBefore = estate.system.derived.staffWages;
+  const staffCopy = foundry.utils.deepClone(estate.system.staff);
+  staffCopy[0].wage = 350;
+  await estate.update({
+    "system.upkeep.customBase": 120,
+    "system.staff": staffCopy,
+    "system.owners": [hero1.uuid, hero2.uuid]
+  });
+  ok(estate.system.derived.baseUpkeep === 120 && estate.system.derived.hasCustomBaseUpkeep === true,
+    `Своя базовая стоимость содержания применилась (120 вместо ${baseUpkeepBefore})`);
+  ok(estate.system.derived.staffWages === wagesBefore + (350 - 100),
+    `Индивидуальное жалование управляющего пересчитало фонд оплаты (${wagesBefore} → ${estate.system.derived.staffWages})`);
+  ok(estate.system.derived.monthlyUpkeep === 120 + estate.system.derived.staffWages,
+    `Итоговое содержание = 120 + ${estate.system.derived.staffWages} = ${estate.system.derived.monthlyUpkeep} кр.`);
+  ok(JSON.stringify(estate.ownership) === JSON.stringify(origOwnership),
+    "Привязка персонажей к владению НЕ изменила права доступа Foundry (ownership)");
+
+  // Рендер EstateSheet с владельцами, полем содержания и инлайн-жалованием + ссылка на листе hero1
   await estate.sheet.render({ force: true });
   await wait(260);
   ok(!!estate.sheet.element?.querySelector(".vd-est-head") && !!estate.sheet.element?.querySelector("[data-action='startSiege']"),
     "Лист владения EstateSheet отрендерился с кнопкой «Начать осаду»");
+  ok(estate.sheet.element?.querySelectorAll(".vd-est-owner-chip").length === 2,
+    "В шапке EstateSheet отображаются оба привязанных персонажа");
   await estate.sheet.close({ animate: false });
+
+  await hero1.sheet.render({ force: true });
+  await wait(200);
+  hero1.sheet.changeTab("bio", "primary");
+  await wait(160);
+  ok(!!hero1.sheet.element?.querySelector(`.vd-bio-estate-chip[data-estate-uuid="${estate.uuid}"]`),
+    "В «Дневнике» привязанного героя отображается ссылка на его владение");
+  await hero1.sheet.close({ animate: false });
+
+  // Возвращаем стандартное содержание, чтобы остальные проверки оставались чистыми
+  staffCopy[0].wage = null;
+  await estate.update({ "system.upkeep.customBase": null, "system.staff": staffCopy });
 
   /* ======================================================================== */
   /*  4. Волна 3 — Массовые сражения и осады (#5) + синхронизация с estate    */

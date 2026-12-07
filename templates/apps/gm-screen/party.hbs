@@ -26,6 +26,7 @@
           {{#if adrenaline}}<span class="gs-adren{{#if adrenaline.urgent}} urgent{{/if}}" data-tooltip="{{adrenaline.tip}}"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> {{adrenaline.value}}/{{adrenaline.max}}{{#if adrenaline.tempHp}} <em>+{{adrenaline.tempHp}}</em>{{/if}}</span>{{/if}}
           {{#if hexCount}}<button type="button" class="gs-hex" data-action="inspectHexes" data-tooltip="Порча: {{hexTip}} — нажмите, чтобы открыть условия снятия или снять"><i class="fa-solid fa-wand-sparkles" aria-hidden="true"></i> порча {{hexCount}}</button>{{/if}}
           {{#if medicsOn}}<button type="button" class="gs-disease-pill{{#unless diseaseCount}} empty{{/unless}}" data-action="inspectDiseases" data-tooltip="{{diseaseTip}}"><i class="fa-solid fa-virus" aria-hidden="true"></i>{{#if diseaseCount}} {{diseaseCount}}{{else}} +{{/if}}</button>{{/if}}
+          {{#if wantedOn}}<button type="button" class="gs-wanted-pill t-{{wantedTone}}{{#unless wantedHeat}} empty{{/unless}}" data-action="inspectWanted" data-tooltip="{{wantedTip}}"><i class="fa-solid fa-fire" aria-hidden="true"></i>{{#if wantedHeat}} {{wantedHeat}}{{else}} +{{/if}}</button>{{/if}}
           <button type="button" class="gs-st-add" data-action="pickStatus" data-tooltip="Наложить или снять состояние" aria-label="Состояния"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
         </div>
       </div>

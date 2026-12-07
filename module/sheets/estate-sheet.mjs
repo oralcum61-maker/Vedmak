@@ -47,6 +47,10 @@ export class EstateSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       deleteTrap: act("deleteTrap"),
       addStaff: act("addStaff"),
       deleteStaff: act("deleteStaff"),
+      addOwner: act("addOwner"),
+      removeOwner: act("removeOwner"),
+      openOwner: act("openOwner"),
+      resetBaseUpkeep: act("resetBaseUpkeep"),
       payUpkeep: act("payUpkeep"),
       rollHarvest: act("rollHarvest"),
       rollEvent: act("rollEvent"),
@@ -81,5 +85,22 @@ export class EstateSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   async _onDropItem(event, item) {
     const Cls = implCls ?? await loadImpl();
     return Cls.prototype._onDropItem.call(this, event, item);
+  }
+
+  async _onDropActor(event, actor) {
+    const Cls = implCls ?? await loadImpl();
+    return Cls.prototype._onDropActor.call(this, event, actor);
+  }
+
+  _onRender(context, options) {
+    super._onRender?.(context, options);
+    implCls?.prototype?._onRender?.call(this, context, options);
+  }
+
+  _processFormData(event, form, formData) {
+    const data = super._processFormData(event, form, formData);
+    return implCls?.prototype?._normalizeSubmitData
+      ? implCls.prototype._normalizeSubmitData.call(this, data)
+      : data;
   }
 }

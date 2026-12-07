@@ -7,6 +7,7 @@ import {
   SOCIAL_SKILLS, SOCIAL_OVERRIDES, socialModifier, socialLabel
 } from "../../config/character.mjs";
 import { signed, worldSetting, normName, esc } from "../../util.mjs";
+import { ccEnabled } from "../../config/campaign-chronicles.mjs";
 
 /** Нелюди родом из земель Старших Народов (мастер создания ставит им это происхождение сам). */
 const ELDER_RACES = ["elf", "dwarf", "gnome", "vran", "bobolak", "halfling"];
@@ -98,6 +99,11 @@ export async function prepareBioContext(actor, context, enrich) {
     system.notes ? enrich(system.notes) : ""
   ]);
   context.enrichedBiography = enrichedBiography;
+  context.linkedEstates = ccEnabled("propertyHoldings")
+    ? (game.actors?.contents ?? [])
+        .filter(e => e.type === "estate" && Array.isArray(e.system?.owners) && e.system.owners.includes(actor.uuid))
+        .map(e => ({ uuid: e.uuid, name: e.name, img: e.img, upkeep: e.system?.derived?.monthlyUpkeep ?? 0 }))
+    : [];
   context.enrichedNotes = enrichedNotes;
 }
 

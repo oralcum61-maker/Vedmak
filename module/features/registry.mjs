@@ -35,6 +35,7 @@ export const HOMEBREW_FEATURES = [
   {
     id: "huntersPath",
     master: "huntersPath",
+    menuKey: "huntersPathMenu",
     closeAppId: "vedmak-hunting",
     isEnabled: () => hpEnabled()
   },

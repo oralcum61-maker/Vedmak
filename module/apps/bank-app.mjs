@@ -137,7 +137,7 @@ export class BankApp extends HandlebarsApplicationMixin(ApplicationV2) {
     return {
       gm,
       modeLabel: BANK_INTEREST_MODES[mode]?.label ?? mode,
-      mahakamAlly: isMahakamAlly(),
+      mahakamAlly: (curRaw?.ownerIds ?? []).some(id => isMahakamAlly(game.actors?.get(id))),
       filterActorName: this.bankState.filterActorId ? (game.actors.get(this.bankState.filterActorId)?.name ?? "") : "",
       accounts,
       current
@@ -311,7 +311,8 @@ export class BankApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async #onTakeLoan() {
     if (!this.bankState.selectedId) return;
-    const mahakam = isMahakamAlly();
+    const acc = bankLedger().accounts.find(a => a.id === this.bankState.selectedId);
+    const mahakam = (acc?.ownerIds ?? []).some(id => isMahakamAlly(game.actors?.get(id)));
     const curOpts = currencies().map(c => `<option value="${esc(c.key)}">${esc(c.label)} (${esc(c.abbr)})</option>`).join("");
     const picked = await DialogV2.wait({
       window: { title: "Оформить банковский займ", icon: "fa-solid fa-file-signature" },

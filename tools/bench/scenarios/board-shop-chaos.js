@@ -25,16 +25,29 @@ try {
   await game.settings.set("vedmak", "contracts", { list: [] });
   await game.settings.set("vedmak", "factions", { seeded: false, list: [] });
 
+  const heroA = await Actor.create({
+    name: "Прогон: Ведьмак-А", type: "character", folder: folder.id,
+    "system.money.crowns": 100, "system.stats.emp.base": 6, "system.skills.business.value": 5
+  });
+  const heroB = await Actor.create({
+    name: "Прогон: Бард-Б", type: "character", folder: folder.id,
+    "system.money.crowns": 50
+  });
+
   const factions = CB.factions();
   ok(factions.length === 10, `доступно 10 канонических фракций Континента (${factions.length})`);
 
-  await CB.shiftFactionStanding("temeria", 2, "Спасли обоз у Вызимы");
-  const tem = CB.factions().find(f => f.id === "temeria");
-  ok(tem?.standing === 2 && tem.deeds.length === 1, `репутация Темерии стала +2 с записью в летописи (${tem?.standing})`);
+  await CB.shiftFactionStanding("temeria", 2, "Спас обоз у Вызимы", { actor: heroA });
+  const temA = CB.factionForActor(CB.factions().find(f => f.id === "temeria"), heroA);
+  const temB = CB.factionForActor(CB.factions().find(f => f.id === "temeria"), heroB);
+  ok(temA?.standing === 2 && temA.deeds.length === 1 && temB?.standing === 0,
+    `личная репутация Темерии у Ведьмака-А = +2 (у Барда-Б осталась ${temB?.standing})`);
 
-  const mods = CB.factionShopModifiers("temeria");
+  const mods = CB.factionShopModifiers("temeria", heroA);
   ok(mods.markupDelta === -10 && mods.buybackDelta === 10,
     `покровительство Темерии даёт скидку −10% и выкуп +10% (${mods.markupDelta}/${mods.buybackDelta})`);
+  ok(CB.factionShopModifiers("temeria", heroB).markupDelta === 0,
+    "у Барда-Б без личной репутации наценка Темерии нейтральная (0%)");
 
   const contract = await CB.upsertContractFromHazard({
     id: "hz-test-4289", mapId: "continent-1272", name: "Лихо у колодца",
@@ -56,30 +69,23 @@ try {
     "торг синхронизировал награду заказа (240 кр.)");
 
   // Открываем окно Доски заказов и проверяем вкладки
-  const board = ContractBoardApp.open({ contractId: contract.id });
+  const board = ContractBoardApp.open({ contractId: contract.id, actorId: heroA.id });
   await wait(400);
   ok(!!board.element?.querySelector(".vd-cb"), "окно «Доска заказов и фракции» открылось");
   ok(board.element?.textContent?.includes("Лихо у колодца"), "выбранный заказ отображается на Доске");
   board.element?.querySelector('[data-action="switchTab"][data-tab="factions"]')?.click();
   await wait(300);
   ok(board.element?.textContent?.includes("Королевство Темерия"), "вкладка «Фракции» отображает фракции");
+  ok(!!board.element?.querySelector(".vd-cb-actor-bar"), "вкладка «Фракции» показывает выбор персонажа");
   await board.close();
 
-  // Завершение заказа с дележом крон и сдвигом репутации фракции
-  const heroA = await Actor.create({
-    name: "Прогон: Ведьмак-А", type: "character", folder: folder.id,
-    "system.money.crowns": 100, "system.stats.emp.base": 6, "system.skills.business.value": 5
-  });
-  const heroB = await Actor.create({
-    name: "Прогон: Бард-Б", type: "character", folder: folder.id,
-    "system.money.crowns": 50
-  });
+  // Завершение заказа с дележом крон и личным сдвигом репутации фракции для каждого участника
   const fin = await CB.completeContract(contract.id, { recipients: [heroA, heroB] });
   ok(fin?.status === "done", "заказ переведён в статус «Выполнен»");
   ok(heroA.system.money.crowns === 220 && heroB.system.money.crowns === 170,
     `награда 240 кр. разделена поровну (+120 каждому: ${heroA.system.money.crowns}/${heroB.system.money.crowns})`);
-  const temAfter = CB.factions().find(f => f.id === "temeria");
-  ok(temAfter?.standing === 3, `репутация Темерии выросла до +3 (${temAfter?.standing})`);
+  ok(CB.actorFactionStanding(heroA, "temeria") === 3 && CB.actorFactionStanding(heroB, "temeria") === 1,
+    `личная репутация Темерии выросла у обоих участников (А=+3, Б=+1)`);
 
   /* ---------------- 2. Блок #5: Умная лавка и заказы ремесленникам ---------------- */
   stepName("Блок #5: Умная лавка, выкуп, фракционная скидка и заказы мастеру");
@@ -95,8 +101,8 @@ try {
   await shop.update({ "system.shopProfile": "alchemist" });
   ok(shop.img.endsWith("art-prof-alchemist.webp"), `смена профиля на алхимика обновила портрет (${shop.img})`);
   await shop.update({ "system.shopProfile": "armorer" });
-  ok(ST.effectiveMarkup(shop) === 85 && ST.effectiveBuyback(shop) === 65,
-    `союзник Темерии (+3): наценка 85%, выкуп 65% (${ST.effectiveMarkup(shop)}/${ST.effectiveBuyback(shop)})`);
+  ok(ST.effectiveMarkup(shop, heroA) === 85 && ST.effectiveBuyback(shop, null, heroA) === 65,
+    `союзник Темерии (+3) для Ведьмака-А: наценка 85%, выкуп 65% (${ST.effectiveMarkup(shop, heroA)}/${ST.effectiveBuyback(shop, null, heroA)})`);
 
   const stocked = await SH.stockShop(shop, { replace: true });
   ok(stocked.length >= 5 && shop.system.money.crowns > 0,
@@ -113,7 +119,7 @@ try {
   }]);
   const cond = ST.conditionFactor(wornSword);
   ok(Math.abs(cond - 0.5) < 0.01, `коэффициент износа меча 5/10 = 0.5 (${cond})`);
-  const expectedPayout = ST.buybackPriceFor(shop, wornSword, 1);
+  const expectedPayout = ST.buybackPriceFor(shop, wornSword, 1, 0, heroA);
   ok(expectedPayout === 65, `расчёт выкупа (200 × 0.5 × 65% = 65 кр., получено ${expectedPayout})`);
   const crownsBeforeSell = heroA.system.money.crowns;
   const shopCrownsBefore = shop.system.money.crowns;

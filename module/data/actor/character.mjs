@@ -8,7 +8,7 @@ import { SOCIAL_TABLE, SOCIAL_OVERRIDES, REGIONS, witcherSchools, abilityBonus, 
 import { activeMagicalGift, hasGiftKey, LEY_LINES, GOETIA_DEMONS } from "../../config/tome-of-chaos.mjs";
 import { ctEnabled, activeWitcherSets } from "../../config/combat-techniques.mjs";
 
-const { SchemaField, BooleanField, ArrayField } = foundry.data.fields;
+const { SchemaField, BooleanField, ArrayField, ObjectField } = foundry.data.fields;
 
 export class CharacterData extends foundry.abstract.TypeDataModel {
 
@@ -52,6 +52,10 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
       }),
       // Зависимости (стр. 32): дни без дозы увеличивают сложность
       addictions: new ArrayField(new SchemaField({ name: str(""), days: int(0, { min: 0 }) })),
+      // Личная Дурная слава по регионам ({ [regionKey]: { heat, evidence, history } })
+      wanted: new ObjectField({ initial: {} }),
+      // Личная репутация во фракциях ({ [factionId]: { standing, standing100, deeds } })
+      factionStandings: new ObjectField({ initial: {} }),
       biography: html(),
       notes: html()
     };

@@ -39,39 +39,50 @@ export function activeVisitHaggle(storage) {
   return vh;
 }
 
-/** Причина отказа торговца в обслуживании (Заклятый враг фракции или Дурная слава Ур. 2+ в обычной лавке). */
-export function shopRefusalReason(storage) {
+/** Подобрать покупателя для предпросмотра цен/отказа на листе лавки (без диалога). */
+export function resolveShopBuyer(storage = null) {
+  const token = canvas?.tokens?.controlled?.find(t => t.actor?.type === "character" && t.actor !== storage && (game.user?.isGM || t.actor.isOwner));
+  if (token) return token.actor;
+  if (game.user?.character?.type === "character" && game.user.character !== storage) return game.user.character;
+  if (!game.user?.isGM) {
+    return game.actors?.find(a => a.type === "character" && a.isOwner && a !== storage) ?? null;
+  }
+  return null;
+}
+
+/** Причина отказа торговца в обслуживании конкретного персонажа (Заклятый враг фракции или Дурная слава Ур. 2+ в обычной лавке). */
+export function shopRefusalReason(storage, actor = null) {
   if (storage?.system?.kind !== "shop") return "";
-  const fac = factionShopModifiers(storage?.system?.factionId);
+  const fac = factionShopModifiers(storage?.system?.factionId, actor);
   if (fac.refuse) {
     return `Заклятый враг фракции «${fac.faction?.name ?? ""}»: торговец отказывается обслуживать или донесёт страже.`;
   }
-  const wm = wantedShopModifiers(storage);
+  const wm = wantedShopModifiers(storage, null, actor);
   if (wm.refuse) {
     return `Дурная слава Ур. ${wm.level} (${wm.regionLabel}): обычные купцы отказываются обслуживать — ищите Скупщика / Чёрный рынок.`;
   }
   return "";
 }
 
-/** Эффективная наценка лавки (%) с учётом репутации связанной фракции, торга за визит и Дурной славы (Ур. 1: ×2). */
-export function effectiveMarkup(storage) {
+/** Эффективная наценка лавки (%) с учётом личной репутации персонажа, торга за визит и личной Дурной славы (Ур. 1: ×2). */
+export function effectiveMarkup(storage, actor = null) {
   const base = Number(storage?.system?.markup ?? 100);
-  const { markupDelta } = factionShopModifiers(storage?.system?.factionId);
+  const { markupDelta } = factionShopModifiers(storage?.system?.factionId, actor);
   const haggleDelta = Number(activeVisitHaggle(storage)?.markupDelta) || 0;
   const raw = Math.max(25, base + markupDelta + haggleDelta);
-  const { markupMult } = wantedShopModifiers(storage);
+  const { markupMult } = wantedShopModifiers(storage, null, actor);
   return Math.round(raw * (markupMult || 1));
 }
 
-/** Эффективный процент выкупа лавки (%) с учётом фракции, торга и чёрного рынка (70% контрабанда / 100% Поборник Гавенкаров). */
-export function effectiveBuyback(storage, item = null) {
-  const wm = wantedShopModifiers(storage);
+/** Эффективный процент выкупа лавки (%) с учётом личной репутации, торга и чёрного рынка (70% контрабанда / 100% Поборник Гавенкаров). */
+export function effectiveBuyback(storage, item = null, actor = null) {
+  const wm = wantedShopModifiers(storage, null, actor);
   if (wm.enabled && wm.isFence && (!item || isContrabandItem(item))) {
     const haggleDelta = Number(activeVisitHaggle(storage)?.buybackDelta) || 0;
     return Math.max(10, Math.min(100, wm.contrabandBuybackPct + haggleDelta));
   }
   const base = Number(storage?.system?.buyback ?? 50);
-  const { buybackDelta } = factionShopModifiers(storage?.system?.factionId);
+  const { buybackDelta } = factionShopModifiers(storage?.system?.factionId, actor);
   const haggleDelta = Number(activeVisitHaggle(storage)?.buybackDelta) || 0;
   return Math.max(10, Math.min(90, base + buybackDelta + haggleDelta));
 }
@@ -94,28 +105,28 @@ export function conditionFactor(item) {
 }
 
 /** Цена одной вещи в лавке (покупка), кроны: цена по книге × эффективная наценка. */
-export function unitPrice(storage, item) {
+export function unitPrice(storage, item, actor = null) {
   const cost = typeof item.system?.cost === "number" ? item.system.cost : 0;
-  return cost * effectiveMarkup(storage) / 100;
+  return cost * effectiveMarkup(storage, actor) / 100;
 }
 
 /** Цена покупки нескольких с необязательной поправкой торга (% от −20 до +10) — целыми кронами вверх. */
-export function priceFor(storage, item, qty, hagglePct = 0) {
+export function priceFor(storage, item, qty, hagglePct = 0, actor = null) {
   const pct = Math.max(-20, Math.min(10, Math.round(Number(hagglePct) || 0)));
-  const raw = unitPrice(storage, item) * qty * (100 + pct) / 100;
+  const raw = unitPrice(storage, item, actor) * qty * (100 + pct) / 100;
   return raw > 0 ? Math.max(1, Math.ceil(raw - 1e-9)) : 0;
 }
 
 /** Цена выкупа одной вещи лавкой, кроны: цена × % выкупа × сохранность. */
-export function buybackUnitPrice(storage, item) {
+export function buybackUnitPrice(storage, item, actor = null) {
   const cost = typeof item.system?.cost === "number" ? item.system.cost : 0;
-  return cost * (effectiveBuyback(storage, item) / 100) * conditionFactor(item);
+  return cost * (effectiveBuyback(storage, item, actor) / 100) * conditionFactor(item);
 }
 
 /** Сумма выкупа нескольких штук при продаже в лавку (торг от −10% до +20%) — целыми кронами вниз (минимум 1 если стоит > 0). */
-export function buybackPriceFor(storage, item, qty, hagglePct = 0) {
+export function buybackPriceFor(storage, item, qty, hagglePct = 0, actor = null) {
   const pct = Math.max(-10, Math.min(20, Math.round(Number(hagglePct) || 0)));
-  const raw = buybackUnitPrice(storage, item) * qty * (100 + pct) / 100;
+  const raw = buybackUnitPrice(storage, item, actor) * qty * (100 + pct) / 100;
   return raw > 0 ? Math.max(1, Math.floor(raw + 1e-9)) : 0;
 }
 
@@ -181,11 +192,11 @@ export async function chooseHero(storage) {
 }
 
 /** Сколько взять / купить (в лавке также опция «Торговаться»). */
-async function askTakeOptions(storage, item, shop) {
+async function askTakeOptions(storage, item, shop, hero = null) {
   const have = qtyOf(item);
   const askQty = hasQty(item) && have > 1;
   if (!shop && !askQty) return { qty: 1, haggle: false };
-  const each = shop ? ` · ${crownsLabel(unitPrice(storage, item))} за штуку` : "";
+  const each = shop ? ` · ${crownsLabel(unitPrice(storage, item, hero))} за штуку` : "";
   const qtyHtml = askQty
     ? `<div class="form-group"><label>Сколько</label><input type="number" name="qty" value="${shop ? 1 : have}" min="1" max="${have}" autofocus></div>`
     : `<input type="hidden" name="qty" value="1">`;
@@ -221,12 +232,12 @@ export async function takeFromStorage(storage, item, { hero = null, qty = null, 
   if (!hero.isOwner) return ui.notifications.warn(`Брать вещи в инвентарь «${hero.name}» может его владелец или ведущий.`);
   const shop = storage.system.kind === "shop";
   if (shop && !game.user.isGM) {
-    const refusal = shopRefusalReason(storage);
+    const refusal = shopRefusalReason(storage, hero);
     if (refusal) return ui.notifications.warn(refusal);
   }
   let wantHaggle = !!haggle;
   if (qty === null) {
-    const picked = await askTakeOptions(storage, item, shop);
+    const picked = await askTakeOptions(storage, item, shop, hero);
     if (!picked) return null;
     qty = picked.qty;
     wantHaggle = picked.haggle;
@@ -242,7 +253,7 @@ export async function takeFromStorage(storage, item, { hero = null, qty = null, 
     haggleNote = hr.note;
   }
 
-  const price = shop ? priceFor(storage, item, qty, hagglePct) : 0;
+  const price = shop ? priceFor(storage, item, qty, hagglePct, hero) : 0;
   const crowns = hero.system.money?.crowns ?? 0;
   if (price > crowns) {
     return ui.notifications.warn(`«${item.name}»: нужно ${crownsLabel(price)}, а у «${hero.name}» ${crownsLabel(crowns)} `
@@ -268,12 +279,12 @@ async function performTake({ storageUuid, itemId, qty, heroUuid, hagglePct = 0, 
   const n = hasQty(item) ? Math.max(1, Math.min(have, Math.floor(Number(qty) || 1))) : 1;
   const shop = storage.system.kind === "shop";
   if (shop && !user.isGM) {
-    const refusal = shopRefusalReason(storage);
+    const refusal = shopRefusalReason(storage, hero);
     if (refusal) { notifyUser(userId, refusal, "warn"); return null; }
   }
   // Цена — заново здесь; скидка от торга жёстко ограничена диапазоном [−20%, +10%]
   const safePct = shop ? Math.max(-20, Math.min(10, Math.round(Number(hagglePct) || 0))) : 0;
-  const price = shop ? priceFor(storage, item, n, safePct) : 0;
+  const price = shop ? priceFor(storage, item, n, safePct, hero) : 0;
   const crowns = hero.system.money?.crowns ?? 0;
   if (price > crowns) return null;
 
@@ -311,19 +322,19 @@ export async function sellToShop(storage, item, { qty = null, haggle = null } = 
   if (storage?.type !== "loot" || storage.system.kind !== "shop" || hero?.documentName !== "Actor" || hero === storage) return null;
   if (!hero.isOwner) return ui.notifications.warn(`Продавать вещи «${hero.name}» может владелец персонажа или ведущий.`);
   if (!game.user.isGM) {
-    const refusal = shopRefusalReason(storage);
+    const refusal = shopRefusalReason(storage, hero);
     if (refusal) return ui.notifications.warn(refusal);
   }
   if (item.system?.equipped) return ui.notifications.warn(`«${item.name}» надето или в руках — сначала снимите.`);
   if (item.system?.applied || item.system?.tattoo?.applied) return ui.notifications.warn(`«${item.name}» уже применено к персонажу — продать нельзя.`);
 
   const have = qtyOf(item);
-  const unitPay = buybackUnitPrice(storage, item);
+  const unitPay = buybackUnitPrice(storage, item, hero);
   if (unitPay <= 0) return ui.notifications.warn(`Лавочник не покупает «${item.name}» (нулевая цена).`);
 
   const contra = ccEnabled("wantedHeat") && isContrabandItem(item);
   const isFence = storage.system.shopProfile === "fence";
-  const scan = contra ? scanPartyContraband() : null;
+  const scan = contra ? scanPartyContraband(hero) : null;
   let dealMode = contra ? (scan?.hasSmugglersDen ? "clean" : (isFence ? "standard" : "dirty")) : "";
 
   let n = qty;
@@ -346,7 +357,7 @@ export async function sellToShop(storage, item, { qty = null, haggle = null } = 
       </div>` : "";
     const picked = await DialogV2.prompt({
       window: { title: `Продать в лавку «${storage.name}»` },
-      content: `<p><b>${esc(item.name)}</b>${contra ? ` <span class="vd-contra-tag">Контрабанда</span>` : ""} — выкуп ~${crownsLabel(unitPay)} за шт. (${effectiveBuyback(storage, item)}%${condLine}).</p>
+      content: `<p><b>${esc(item.name)}</b>${contra ? ` <span class="vd-contra-tag">Контрабанда</span>` : ""} — выкуп ~${crownsLabel(unitPay)} за шт. (${effectiveBuyback(storage, item, hero)}%${condLine}).</p>
         ${qtyHtml}${contraHtml}
         <label class="vd-cb-chk" style="margin-top:6px"><input type="checkbox" name="haggle"> Поторговаться за цену (Торговля против ${storage.system.merchantSkill ?? 12} + d10)</label>`,
       ok: {
@@ -374,7 +385,7 @@ export async function sellToShop(storage, item, { qty = null, haggle = null } = 
     haggleNote = hr.note;
   }
 
-  const payout = buybackPriceFor(storage, item, n, hagglePct);
+  const payout = buybackPriceFor(storage, item, n, hagglePct, hero);
   const shopCrowns = storage.system.money?.crowns ?? 0;
   if (shopCrowns < payout) {
     return ui.notifications.warn(`В кассе лавки «${storage.name}» только ${crownsLabel(shopCrowns)}, а за товар нужно ${crownsLabel(payout)}.`);
@@ -392,7 +403,7 @@ async function performSell({ storageUuid, itemUuid, qty, hagglePct = 0, haggleNo
   if (!user || storage?.type !== "loot" || storage.system.kind !== "shop" || item?.documentName !== "Item" || hero?.documentName !== "Actor" || hero === storage) return null;
   if (!storage.testUserPermission(user, "OBSERVER") || !hero.testUserPermission(user, "OWNER")) return null;
   if (!user.isGM) {
-    const refusal = shopRefusalReason(storage);
+    const refusal = shopRefusalReason(storage, hero);
     if (refusal) { notifyUser(userId, refusal, "warn"); return null; }
   }
   if (item.system?.equipped || item.system?.applied || item.system?.tattoo?.applied) return null;
@@ -400,7 +411,7 @@ async function performSell({ storageUuid, itemUuid, qty, hagglePct = 0, haggleNo
   const have = qtyOf(item);
   const n = hasQty(item) ? Math.max(1, Math.min(have, Math.floor(Number(qty) || 1))) : 1;
   const safePct = Math.max(-10, Math.min(20, Math.round(Number(hagglePct) || 0)));
-  const payout = buybackPriceFor(storage, item, n, safePct);
+  const payout = buybackPriceFor(storage, item, n, safePct, hero);
   const shopCrowns = storage.system.money?.crowns ?? 0;
   if (payout <= 0 || shopCrowns < payout) return null;
 
@@ -410,7 +421,7 @@ async function performSell({ storageUuid, itemUuid, qty, hagglePct = 0, haggleNo
   let safeDealMode = dealMode;
   if (contra) {
     const validModes = new Set(["clean", "standard", "dirty"]);
-    const hasDen = scanPartyContraband().hasSmugglersDen;
+    const hasDen = scanPartyContraband(hero).hasSmugglersDen;
     if (!validModes.has(safeDealMode) || (safeDealMode === "clean" && !hasDen && !user.isGM)) {
       safeDealMode = hasDen ? "clean" : (isFence ? "standard" : "dirty");
     }
@@ -439,7 +450,7 @@ async function performSell({ storageUuid, itemUuid, qty, hagglePct = 0, haggleNo
     { icon: "fa-solid fa-coins" });
 
   if (contra && game.user.isGM) {
-    await handleContrabandSaleRisk({ itemName, payout, dealMode: safeDealMode, heroName: hero.name });
+    await handleContrabandSaleRisk({ itemName, payout, dealMode: safeDealMode, heroName: hero.name, actorUuid: hero.uuid });
   }
   return msg;
 }

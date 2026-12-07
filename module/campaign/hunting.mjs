@@ -4,7 +4,8 @@
 
 import {
   hpEnabled, hpNorm, HUNT_TERRAINS, HUNT_LIGHTING, HUNT_PREY_TIERS,
-  HUNT_CONSTANTS, huntLootForRoll, hasRawMeat
+  HUNT_CONSTANTS, huntLootForRoll, hasRawMeat,
+  huntOptions, huntPreset, huntTerrainDc, huntEngageDc, huntHarvestDc, canEditHuntDc
 } from "../config/hunters-path.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { buildSkillParts } from "../core/skill-parts.mjs";
@@ -77,14 +78,17 @@ function findBait(actor, name) {
  */
 export async function rollTrackingPhase(actor, {
   mode = "hunt", terrain = "forest", lighting = "day", skill = "wilderness",
-  dc = null, useMusk = false, mod = 0, forceTwistRoll = null
+  difficulty = null, dc = null, useMusk = false, mod = 0, forceTwistRoll = null
 } = {}) {
   if (!hpEnabled()) return refuse("Правило «Путь охотника» выключено в настройках мира.");
   if (!actor?.isOwner) return refuse("Проверку выполняет владелец персонажа или ведущий.");
   const tCfg = HUNT_TERRAINS[terrain] ?? HUNT_TERRAINS.forest;
   const lCfg = HUNT_LIGHTING[lighting] ?? HUNT_LIGHTING.day;
   const skillKey = skill === "awareness" ? "awareness" : "wilderness";
-  const effectiveDc = clampPositiveDc(dc) ?? tCfg.dc;
+  const allowEdit = canEditHuntDc();
+  const preset = huntPreset(allowEdit ? difficulty : null);
+  const autoDc = huntTerrainDc(terrain, preset.key);
+  const effectiveDc = (allowEdit ? clampPositiveDc(dc) : null) ?? autoDc;
 
   const extra = [];
   if (lCfg.mod) extra.push({ label: lCfg.label.replace(/\s*\([^)]*\)/, ""), value: lCfg.mod });
@@ -140,7 +144,7 @@ export async function rollTrackingPhase(actor, {
  * Охота — archery / crossbow против Защиты цели; рыбалка — physique / athletics против СЛ 12 (или 9 с Прикормкой).
  */
 export async function rollEngagementPhase(actor, {
-  mode = "hunt", prey = "medium", skill = null, dc = null, useChum = false, mod = 0
+  mode = "hunt", prey = "medium", skill = null, difficulty = null, dc = null, useChum = false, mod = 0
 } = {}) {
   if (!hpEnabled()) return refuse("Правило «Путь охотника» выключено в настройках мира.");
   if (!actor?.isOwner) return refuse("Проверку выполняет владелец персонажа или ведущий.");
@@ -149,7 +153,10 @@ export async function rollEngagementPhase(actor, {
     ? (skill === "athletics" ? "athletics" : "physique")
     : (skill === "crossbow" ? "crossbow" : "archery");
 
-  let baseDc = clampPositiveDc(dc) ?? (mode === "fish" ? HUNT_CONSTANTS.fishingDc : pCfg.dc);
+  const allowEdit = canEditHuntDc();
+  const preset = huntPreset(allowEdit ? difficulty : null);
+  const autoDc = huntEngageDc({ mode, prey, presetKey: preset.key });
+  let baseDc = (allowEdit ? clampPositiveDc(dc) : null) ?? autoDc;
   let chumSpent = false;
   if (mode === "fish" && useChum) {
     const chum = findBait(actor, "Прикормка");
@@ -192,14 +199,17 @@ export async function rollEngagementPhase(actor, {
  * Фаза 3: Разделка туши (Первая помощь / Изготовление) и автоматический бросок 1d10 по Таблице добычи.
  */
 export async function rollHarvestPhase(actor, {
-  mode = "hunt", prey = "medium", skill = "firstAid", dc = null, mod = 0,
+  mode = "hunt", prey = "medium", skill = "firstAid", difficulty = null, dc = null, mod = 0,
   forceLootRoll = null
 } = {}) {
   if (!hpEnabled()) return refuse("Правило «Путь охотника» выключено в настройках мира.");
   if (!actor?.isOwner) return refuse("Проверку выполняет владелец персонажа или ведущий.");
   const pCfg = HUNT_PREY_TIERS[prey] ?? HUNT_PREY_TIERS.medium;
   const skillKey = skill === "crafting" ? "crafting" : "firstAid";
-  const effectiveDc = clampPositiveDc(dc) ?? (mode === "fish" ? 10 : pCfg.harvestDc);
+  const allowEdit = canEditHuntDc();
+  const preset = huntPreset(allowEdit ? difficulty : null);
+  const autoDc = huntHarvestDc({ mode, prey, presetKey: preset.key });
+  const effectiveDc = (allowEdit ? clampPositiveDc(dc) : null) ?? autoDc;
   const extra = mod ? [{ label: "Модификатор", value: Number(mod) }] : [];
 
   const check = await performCheck({
@@ -397,6 +407,7 @@ export class HuntingApp extends HandlebarsApplicationMixin(ApplicationV2) {
       terrain: initTerrain,
       lighting: initLighting,
       prey: "medium",
+      difficulty: huntOptions().defaultPreset,
       trackSkill: "wilderness",
       engageSkill: mode === "fish" ? "physique" : "archery",
       harvestSkill: "firstAid",
@@ -425,6 +436,12 @@ export class HuntingApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     const st = this.huntState;
     const isFish = st.mode === "fish";
+    const opts = huntOptions();
+    const canEditDc = canEditHuntDc();
+    if (!canEditDc || !opts.presets.some(p => p.key === st.difficulty)) {
+      st.difficulty = opts.defaultPreset;
+    }
+    const preset = huntPreset(st.difficulty);
     const tCfg = HUNT_TERRAINS[st.terrain] ?? HUNT_TERRAINS.forest;
     const lCfg = HUNT_LIGHTING[st.lighting] ?? HUNT_LIGHTING.day;
     const pCfg = HUNT_PREY_TIERS[st.prey] ?? HUNT_PREY_TIERS.medium;
@@ -436,21 +453,30 @@ export class HuntingApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!baitQty || muskBlocked) st.useBait = false;
 
     const skillBase = k => actor?.system?.skills?.[k]?.base ?? 0;
-    const trackDc = st.trackDc ?? tCfg.dc;
-    const engageDc = st.engageDc ?? (isFish ? HUNT_CONSTANTS.fishingDc : pCfg.dc);
-    const harvestDc = st.harvestDc ?? (isFish ? 10 : pCfg.harvestDc);
+    const autoTrackDc = huntTerrainDc(st.terrain, preset.key);
+    const autoEngageDc = huntEngageDc({ mode: st.mode, prey: st.prey, presetKey: preset.key });
+    const autoHarvestDc = huntHarvestDc({ mode: st.mode, prey: st.prey, presetKey: preset.key });
+    const trackDc = (canEditDc ? st.trackDc : null) ?? autoTrackDc;
+    const engageDc = (canEditDc ? st.engageDc : null) ?? autoEngageDc;
+    const harvestDc = (canEditDc ? st.harvestDc : null) ?? autoHarvestDc;
 
     return {
       actor,
       actors,
       isFish,
       st,
+      canEditDc,
+      difficulties: opts.presets.map(p => ({
+        key: p.key,
+        label: p.mod === 0 ? p.label : `${p.label} (${p.mod > 0 ? `+${p.mod}` : p.mod})`,
+        selected: p.key === preset.key
+      })),
       scentOfBlood: actor ? hasRawMeat(actor) : false,
-      terrains: Object.entries(HUNT_TERRAINS).map(([k, v]) => ({ key: k, label: `${v.label} (СЛ ${v.dc})`, selected: k === st.terrain })),
+      terrains: Object.entries(HUNT_TERRAINS).map(([k, v]) => ({ key: k, label: `${v.label} (СЛ ${huntTerrainDc(k, preset.key)})`, selected: k === st.terrain })),
       terrainHint: tCfg.hint,
       lightings: Object.entries(HUNT_LIGHTING).map(([k, v]) => ({ key: k, label: v.label, selected: k === st.lighting })),
       lightingMod: lCfg.mod,
-      preyTiers: Object.entries(HUNT_PREY_TIERS).map(([k, v]) => ({ key: k, label: `${v.label} (СЛ ${v.dc})`, selected: k === st.prey })),
+      preyTiers: Object.entries(HUNT_PREY_TIERS).map(([k, v]) => ({ key: k, label: `${v.label} (СЛ ${huntEngageDc({ mode: "hunt", prey: k, presetKey: preset.key })})`, selected: k === st.prey })),
       ammoHint: pCfg.ammoHint,
       baitName,
       baitQty,
@@ -497,6 +523,14 @@ export class HuntingApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this.huntState.phase3 = null;
       this.huntState.claimed = false;
       this.huntState.useBait = false;
+      this.render();
+    });
+    root.querySelector("select[name='difficulty']")?.addEventListener("change", ev => {
+      if (!canEditHuntDc()) return;
+      this.huntState.difficulty = ev.currentTarget.value;
+      this.huntState.trackDc = null;
+      this.huntState.engageDc = null;
+      this.huntState.harvestDc = null;
       this.render();
     });
     root.querySelector("select[name='terrain']")?.addEventListener("change", ev => {
@@ -558,7 +592,7 @@ export class HuntingApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!actor) return refuse("Нет доступного персонажа для вылазки.");
     const res = await rollTrackingPhase(actor, {
       mode: this.huntState.mode, terrain: this.huntState.terrain, lighting: this.huntState.lighting,
-      skill: this.huntState.trackSkill, dc: this.huntState.trackDc,
+      skill: this.huntState.trackSkill, difficulty: this.huntState.difficulty, dc: this.huntState.trackDc,
       useMusk: this.huntState.mode === "hunt" && this.huntState.useBait, mod: this.huntState.mod
     });
     if (!res) return;
@@ -575,7 +609,7 @@ export class HuntingApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!actor) return refuse("Нет доступного персонажа для вылазки.");
     const res = await rollEngagementPhase(actor, {
       mode: this.huntState.mode, prey: this.huntState.prey, skill: this.huntState.engageSkill,
-      dc: this.huntState.engageDc, useChum: this.huntState.mode === "fish" && this.huntState.useBait, mod: this.huntState.mod
+      difficulty: this.huntState.difficulty, dc: this.huntState.engageDc, useChum: this.huntState.mode === "fish" && this.huntState.useBait, mod: this.huntState.mod
     });
     if (!res) return;
     this.huntState.phase2 = { total: res.check.total, dc: res.dc, success: !!res.check.success, chumSpent: res.chumSpent };
@@ -588,7 +622,7 @@ export class HuntingApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!actor) return refuse("Нет доступного персонажа для вылазки.");
     const res = await rollHarvestPhase(actor, {
       mode: this.huntState.mode, prey: this.huntState.prey, skill: this.huntState.harvestSkill,
-      dc: this.huntState.harvestDc, mod: this.huntState.mod
+      difficulty: this.huntState.difficulty, dc: this.huntState.harvestDc, mod: this.huntState.mod
     });
     if (!res) return;
     this.huntState.phase3 = {

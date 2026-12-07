@@ -1,5 +1,5 @@
 <div class="vedmak-roll-dialog">
-  <p style="margin:0 0 6px"><b>Регион:</b> {{regionLabel}} · текущая Дурная слава: <b>{{heat}}</b> ({{heatLabel}})</p>
+  <p style="margin:0 0 6px">{{#if actorName}}<b>Персонаж:</b> {{actorName}} · {{/if}}<b>Регион:</b> {{regionLabel}} · личная Дурная слава: <b>{{heat}}</b> ({{heatLabel}})</p>
   {{#if hasEvidence}}
   <ul class="vd-cb-audit-ul">
     {{#each activeEvidence}}
@@ -10,9 +10,9 @@
   <p class="hint">Активных улик в регионе «{{regionLabel}}» нет.</p>
   {{/if}}
   {{#if totalItems}}
-  <p class="vd-cb-warn-line"><i class="fa-solid fa-triangle-exclamation"></i> Найдено контрабанды у отряда: <b>{{totalItems}}</b> ({{carriersSummary}}).{{#if hasHiddenCache}} <b>Скрытый тайник владения активен</b> — бонус +3 властей отменён!{{else if auditBonus}} Без Тайника/Потайного кармана власти получают <b>+{{auditBonus}}</b> к расследованию!{{else}} У носителей есть Потайной карман (+3 отменено).{{/if}}</p>
+  <p class="vd-cb-warn-line"><i class="fa-solid fa-triangle-exclamation"></i> Найдена контрабанда: <b>{{totalItems}}</b> ({{carriersSummary}}).{{#if hasHiddenCache}} <b>Скрытый тайник владения активен</b> — бонус +3 властей отменён!{{else if auditBonus}} Без Тайника/Потайного кармана власти получают <b>+{{auditBonus}}</b> к расследованию!{{else}} Есть Потайной карман (+3 отменено).{{/if}}</p>
   {{else}}
-  <p class="hint">Контрабанды в инвентаре партии не обнаружено.</p>
+  <p class="hint">Контрабанды в инвентаре персонажа не обнаружено.</p>
   {{/if}}
   <div class="form-group">
     <label>База расследования властей (Инт + Внимание)</label>
@@ -23,7 +23,7 @@
     </select>
   </div>
   <div class="form-group">
-    <label>Сложность сокрытия отряда (СЛ проверки властей)</label>
+    <label>Сложность сокрытия (СЛ проверки властей)</label>
     <input type="number" name="dc" value="{{targetDc}}" min="8" max="30">
   </div>
 </div>

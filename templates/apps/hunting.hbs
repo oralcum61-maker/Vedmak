@@ -41,6 +41,10 @@
         <select name="prey">{{#each preyTiers}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
       </label>
       {{/unless}}
+      <label class="hp-env-field">
+        <span class="hp-cap">Сложность</span>
+        <select name="difficulty" {{#unless canEditDc}}disabled{{/unless}}>{{#each difficulties}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+      </label>
       <label class="hp-env-field hp-mod-field">
         <span class="hp-cap">Правка</span>
         <input type="number" name="mod" value="{{st.mod}}" step="1">
@@ -67,7 +71,7 @@
           </div>
           <div class="hp-phase-ctrls">
             <select name="trackSkill" aria-label="Навык выслеживания">{{#each trackSkills}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
-            <label class="hp-dc"><span>СЛ</span><input type="number" name="trackDc" value="{{trackDc}}" min="1"></label>
+            <label class="hp-dc"><span>СЛ</span><input type="number" name="trackDc" value="{{trackDc}}" min="1" {{#unless canEditDc}}disabled{{/unless}}></label>
             <button type="button" class="hp-go" data-action="rollPhase1">Бросок</button>
           </div>
         </div>
@@ -99,7 +103,7 @@
           </div>
           <div class="hp-phase-ctrls">
             <select name="engageSkill" aria-label="Навык добывания">{{#each engageSkills}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
-            <label class="hp-dc"><span>СЛ</span><input type="number" name="engageDc" value="{{engageDc}}" min="1"></label>
+            <label class="hp-dc"><span>СЛ</span><input type="number" name="engageDc" value="{{engageDc}}" min="1" {{#unless canEditDc}}disabled{{/unless}}></label>
             <button type="button" class="hp-go" data-action="rollPhase2">Бросок</button>
           </div>
         </div>
@@ -121,7 +125,7 @@
           </div>
           <div class="hp-phase-ctrls">
             <select name="harvestSkill" aria-label="Навык разделки">{{#each harvestSkills}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
-            <label class="hp-dc"><span>СЛ</span><input type="number" name="harvestDc" value="{{harvestDc}}" min="1"></label>
+            <label class="hp-dc"><span>СЛ</span><input type="number" name="harvestDc" value="{{harvestDc}}" min="1" {{#unless canEditDc}}disabled{{/unless}}></label>
             <button type="button" class="hp-go blood" data-action="rollPhase3">Разделать</button>
           </div>
         </div>

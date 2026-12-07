@@ -234,3 +234,13 @@
 }
 .gs-disease-pill.empty { color: #9c958a; background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .14); }
 .gs-disease-pill:hover { filter: brightness(1.16); }
+
+.gs-wanted-pill {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 2px;
+  font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums;
+  cursor: var(--cursor-pointer, pointer);
+  color: #ffd1c2; background: rgba(168, 52, 32, .38); border: 1px solid rgba(212, 92, 68, .55);
+}
+.gs-wanted-pill.t-warn { color: #f6dc9c; background: rgba(154, 102, 24, .36); border-color: rgba(214, 160, 62, .52); }
+.gs-wanted-pill.empty { color: #9c958a; background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .14); }
+.gs-wanted-pill:hover { filter: brightness(1.16); }

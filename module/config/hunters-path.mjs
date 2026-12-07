@@ -2,8 +2,14 @@
 // нулевой уровень (зависит только от util.mjs): настройка мира, местности, освещение, таблица добычи 1d10,
 // интеграция с бестиарием и детектор «Запаха крови» (Сырое мясо → −2 к Скрытности).
 
-import { HP_HOMEBREW_TAG, hpNorm, hpEnabled, hpDocAllowed, HUNT_CONSTANTS } from "./hunters-path-core.mjs";
-export { HP_HOMEBREW_TAG, hpNorm, hpEnabled, hpDocAllowed, HUNT_CONSTANTS };
+import {
+  HP_HOMEBREW_TAG, hpNorm, hpEnabled, hpDocAllowed, HUNT_CONSTANTS,
+  HUNT_SETTINGS_DEFAULTS, huntOptions, huntPreset, huntTerrainDc, huntEngageDc, huntHarvestDc, canEditHuntDc
+} from "./hunters-path-core.mjs";
+export {
+  HP_HOMEBREW_TAG, hpNorm, hpEnabled, hpDocAllowed, HUNT_CONSTANTS,
+  HUNT_SETTINGS_DEFAULTS, huntOptions, huntPreset, huntTerrainDc, huntEngageDc, huntHarvestDc, canEditHuntDc
+};
 
 /** Местности (биомы) вылазки: СЛ выслеживания и чудовища для «Чудовищного поворота» (1 на 1d10). */
 export const HUNT_TERRAINS = {

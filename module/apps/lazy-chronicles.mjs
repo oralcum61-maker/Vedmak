@@ -40,6 +40,8 @@ export const contractsLazyApi = {
   saveDiplomatRumors: (...args) => loadContracts().then(m => m.saveDiplomatRumors(...args)),
   addCatalogFaction: (...args) => loadContracts().then(m => m.addCatalogFaction(...args)),
   shiftFactionStanding: (...args) => loadContracts().then(m => m.shiftFactionStanding(...args)),
+  setFactionStanding: (...args) => loadContracts().then(m => m.setFactionStanding(...args)),
+  factionForActor: (...args) => loadContracts().then(m => m.factionForActor(...args)),
   applyDiplomatRumor: (...args) => loadContracts().then(m => m.applyDiplomatRumor(...args)),
   cancelDiplomatRumor: (...args) => loadContracts().then(m => m.cancelDiplomatRumor(...args)),
   rollNpcRecognition: (...args) => loadContracts().then(m => m.rollNpcRecognition(...args)),
@@ -63,18 +65,21 @@ const loadWanted = () => (wantedPromise ??= import("../campaign/wanted.mjs").the
   return m;
 }));
 
-const openWantedLazy = region => openContractBoardLazy({ tab: "wanted", region });
+const openWantedLazy = (regionOrOpts = null) => {
+  if (regionOrOpts && typeof regionOrOpts === "object") return openContractBoardLazy({ tab: "wanted", ...regionOrOpts });
+  return openContractBoardLazy({ tab: "wanted", region: regionOrOpts || undefined });
+};
 
 export const wantedLazyApi = {
   open: openWantedLazy,
-  wantedState: () => (wantedMod ? wantedMod.wantedState() : (() => {
-    try { return { regions: foundry.utils.deepClone(game.settings.get(SYS, "wantedState")?.regions ?? {}) }; } catch { return { regions: {} }; }
-  })()),
-  saveWantedState: (...args) => loadWanted().then(m => m.saveWantedState(...args)),
+  regionWanted: (...args) => (wantedMod ? wantedMod.regionWanted(...args) : loadWanted().then(m => m.regionWanted(...args))),
+  currentRegionHeat: (...args) => (wantedMod ? wantedMod.currentRegionHeat(...args) : loadWanted().then(m => m.currentRegionHeat(...args))),
+  setHeat: (...args) => loadWanted().then(m => m.setHeat(...args)),
   adjustHeat: (...args) => loadWanted().then(m => m.adjustHeat(...args)),
   addEvidence: (...args) => loadWanted().then(m => m.addEvidence(...args)),
   toggleEvidence: (...args) => loadWanted().then(m => m.toggleEvidence(...args)),
   deleteEvidence: (...args) => loadWanted().then(m => m.deleteEvidence(...args)),
+  scanPartyContraband: (...args) => loadWanted().then(m => m.scanPartyContraband(...args)),
   runSecurityAudit: (...args) => loadWanted().then(m => m.runSecurityAudit(...args)),
   dispatchEnforcers: (...args) => loadWanted().then(m => m.dispatchEnforcers(...args)),
   heatActionGhost: (...args) => loadWanted().then(m => m.heatActionGhost(...args)),
@@ -333,9 +338,22 @@ export function registerChroniclesAndCommerceLazy() {
     foundry.utils.setProperty(changes, "system.hp.value", curHp - loss);
     options._vedmakConsumptionLoss = loss;
   });
-  Hooks.on("updateActor", (actor, _changes, options) => {
+  Hooks.on("updateActor", (actor, changes, options) => {
     if (options?._vedmakConsumptionLoss > 0 && actor.isOwner) {
       ui.notifications.warn(`${actor.name} (Чахотка): трата ${options._vedmakConsumptionLoss} Вын отняла столько же ПЗ!`);
+    }
+    if (actor.type === "character" && (changes?.system?.wanted !== undefined || changes?.system?.factionStandings !== undefined)) {
+      foundry.applications.instances.get("vedmak-contracts")?.render();
+      foundry.applications.instances.get("vedmak-gm-screen")?.render({ parts: ["head", "party"] });
+      foundry.applications.instances.get("vedmak-bank")?.render();
+      for (const app of foundry.applications.instances.values()) {
+        if (app.actor?.type === "loot" && app.rendered) app.render();
+      }
+    }
+    if (actor.type === "estate" && (changes?.system?.owners !== undefined || changes?.name !== undefined)) {
+      for (const app of foundry.applications.instances.values()) {
+        if (app.actor?.type === "character" && app.rendered) app.render({ parts: ["bio"] });
+      }
     }
   });
   registerGMHandler("diseaseReveal", async (data, userId) => (await loadDiseases()).handleDiseaseReveal(data, userId), {

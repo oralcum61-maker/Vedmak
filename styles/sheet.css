@@ -1921,3 +1921,145 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .vedmak .gear-tile { content-visibility: auto; contain-intrinsic-size: auto 112px auto 126px; }
 .vedmak .spell-card { content-visibility: auto; contain-intrinsic-size: auto none auto 108px; }
 .vedmak .lp-event { content-visibility: auto; contain-intrinsic-size: auto none auto 64px; }
+
+/* Личная Дурная слава и репутация во фракциях на вкладке «Параметры» */
+.application.vedmak.character .stats-tab .vd-rep-panel {
+  display: flex; flex-direction: column; gap: .48rem;
+  margin-top: .55rem; padding: .62rem .8rem .72rem;
+  background-color: var(--vd-plate, #1f2024);
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), rgba(255, 245, 225, 0) 35%, rgba(0, 0, 0, .24)), var(--vd-s-plate);
+  background-size: 100% 100%, 512px 512px;
+  border: 1px solid #060708; border-radius: 3px; box-shadow: var(--vd-lift);
+}
+.application.vedmak.character .stats-tab .vd-rep-panel .group-head { margin-bottom: .1rem; }
+.application.vedmak.character .stats-tab .vd-rep-row {
+  display: grid; grid-template-columns: minmax(175px, 1.15fr) minmax(0, 1.45fr) auto;
+  align-items: center; gap: .65rem; padding: .48rem .65rem;
+  background: var(--vd-well-bg, #0c0d0f); border: 1px solid #040405; border-radius: 2px;
+  box-shadow: var(--vd-well-shadow, inset 0 1px 4px rgba(0, 0, 0, .85));
+}
+.application.vedmak.character .stats-tab .vd-rep-row.t-bad { box-shadow: inset 2px 0 0 #b8432c, var(--vd-well-shadow, inset 0 1px 4px rgba(0, 0, 0, .85)); }
+.application.vedmak.character .stats-tab .vd-rep-row.t-warn { box-shadow: inset 2px 0 0 #c99438, var(--vd-well-shadow, inset 0 1px 4px rgba(0, 0, 0, .85)); }
+.application.vedmak.character .stats-tab .vd-rep-row.t-good { box-shadow: inset 2px 0 0 #7f9a6c, var(--vd-well-shadow, inset 0 1px 4px rgba(0, 0, 0, .85)); }
+.application.vedmak.character .stats-tab .vd-rep-row.t-gold { box-shadow: inset 2px 0 0 #d8b25c, var(--vd-well-shadow, inset 0 1px 4px rgba(0, 0, 0, .85)); }
+.application.vedmak.character .stats-tab .vd-rep-left {
+  display: flex; flex-direction: column; gap: 4px; min-width: 0;
+}
+.application.vedmak.character .stats-tab .vd-rep-cap {
+  display: inline-flex; align-items: center; gap: 5px;
+  font: 600 .62rem/1 var(--vd-font-body); letter-spacing: .14em; text-transform: uppercase; color: #a8a296;
+}
+.application.vedmak.character .stats-tab .vd-rep-cap i { font-size: .66rem; color: #c9a352; }
+.application.vedmak.character .stats-tab .vd-rep-wanted .vd-rep-cap i { color: #d66549; }
+.application.vedmak.character .stats-tab .vd-rep-sel {
+  height: 27px; width: 100%; padding: 0 7px; font-size: .78rem; color: #ece6d8;
+  background: #141519; border: 1px solid #2b2d34; border-radius: 2px;
+  cursor: var(--cursor-pointer, pointer);
+}
+.application.vedmak.character .stats-tab .vd-rep-meter-col {
+  display: flex; flex-direction: column; gap: 5px; min-width: 0;
+}
+.application.vedmak.character .stats-tab .vd-rep-meter-top {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0;
+}
+.application.vedmak.character .stats-tab .vd-rep-lvl {
+  font-size: .74rem; color: #cfc8b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.application.vedmak.character .stats-tab .vd-rep-val {
+  flex: none; font-family: var(--vd-font-head); font-size: .95rem; font-weight: 400; color: #f1ece0;
+  font-variant-numeric: tabular-nums;
+}
+.application.vedmak.character .stats-tab .vd-rep-row.t-bad .vd-rep-val { color: #f0a08c; }
+.application.vedmak.character .stats-tab .vd-rep-row.t-warn .vd-rep-val { color: #f2cf84; }
+.application.vedmak.character .stats-tab .vd-rep-row.t-good .vd-rep-val { color: #b5d69b; }
+.application.vedmak.character .stats-tab .vd-rep-row.t-gold .vd-rep-val { color: #f0d68f; }
+
+/* Шкала Дурной славы 0..5 (5 сегментов с поддержкой половинок 0,5) */
+.application.vedmak.character .stats-tab .vd-rep-heat-segs {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px;
+}
+.application.vedmak.character .stats-tab .vd-heat-seg {
+  position: relative; height: 11px; padding: 0; margin: 0; min-height: 0;
+  border-radius: 2px; background: #181a1f; border: 1px solid #2d3038;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .75); overflow: hidden;
+}
+.application.vedmak.character .stats-tab button.vd-heat-seg { cursor: var(--cursor-pointer, pointer); }
+.application.vedmak.character .stats-tab button.vd-heat-seg:hover { border-color: #8f7e60; filter: brightness(1.18); }
+.application.vedmak.character .stats-tab .vd-heat-seg.is-full::after,
+.application.vedmak.character .stats-tab .vd-heat-seg.is-half::after {
+  content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, #df6d52, #9e2d1b);
+  box-shadow: inset 0 1px 0 rgba(255, 220, 200, .35);
+}
+.application.vedmak.character .stats-tab .vd-rep-row.t-warn .vd-heat-seg.is-full::after,
+.application.vedmak.character .stats-tab .vd-rep-row.t-warn .vd-heat-seg.is-half::after {
+  background: linear-gradient(180deg, #e5b75a, #9d691c);
+}
+.application.vedmak.character .stats-tab .vd-heat-seg.is-half::after { width: 50%; }
+
+/* Шкала фракции −3..+3 (7 кованых делений) и «Книга дипломата» −100..+100 */
+.application.vedmak.character .stats-tab .vd-rep-fac-pips {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px;
+}
+.application.vedmak.character .stats-tab .vd-fac-pip {
+  display: inline-grid; place-items: center; height: 20px; padding: 0; margin: 0; min-height: 0;
+  font: 600 .66rem/1 var(--vd-font-body); font-variant-numeric: tabular-nums;
+  color: #9e988c; background: #17191e; border: 1px solid #292b32; border-radius: 2px;
+}
+.application.vedmak.character .stats-tab button.vd-fac-pip { cursor: var(--cursor-pointer, pointer); }
+.application.vedmak.character .stats-tab button.vd-fac-pip:hover { color: #f1ece0; border-color: #6b675f; }
+.application.vedmak.character .stats-tab .vd-fac-pip.active { color: #fff6e8; font-weight: 700; box-shadow: inset 0 1px 0 rgba(255, 245, 225, .25); }
+.application.vedmak.character .stats-tab .vd-fac-pip.active.t-bad { background: #7d291c; border-color: #c4533c; }
+.application.vedmak.character .stats-tab .vd-fac-pip.active.t-warn { background: #6b4b19; border-color: #c99438; }
+.application.vedmak.character .stats-tab .vd-fac-pip.active.t-neu { background: #33363e; border-color: #7c7870; }
+.application.vedmak.character .stats-tab .vd-fac-pip.active.t-good { background: #3b572d; border-color: #82a86b; }
+.application.vedmak.character .stats-tab .vd-fac-pip.active.t-gold { background: #6f5522; border-color: #e2be6c; color: #fff6d6; }
+
+.application.vedmak.character .stats-tab .vd-rep-dip-bar {
+  position: relative; height: 11px; border-radius: 2px;
+  background: #17191e; border: 1px solid #2d3038; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .8);
+  overflow: hidden;
+}
+.application.vedmak.character .stats-tab .vd-rep-dip-zero {
+  position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: rgba(241, 236, 224, .35); z-index: 2;
+}
+.application.vedmak.character .stats-tab .vd-rep-dip-fill {
+  position: absolute; top: 0; bottom: 0; z-index: 1;
+}
+.application.vedmak.character .stats-tab .vd-rep-dip-fill.is-good { background: linear-gradient(180deg, #98be7b, #4c6c39); }
+.application.vedmak.character .stats-tab .vd-rep-dip-fill.is-bad { background: linear-gradient(180deg, #df6d52, #932718); }
+
+/* Правая колонка кнопок управления */
+.application.vedmak.character .stats-tab .vd-rep-acts {
+  display: inline-flex; align-items: center; gap: 4px; flex: none;
+}
+.application.vedmak.character .stats-tab .vd-rep-step,
+.application.vedmak.character .stats-tab .vd-rep-open {
+  display: inline-grid; place-items: center; height: 26px; min-height: 0; margin: 0; padding: 0 7px;
+  font: 600 .68rem/1 var(--vd-font-body); font-variant-numeric: tabular-nums;
+  color: #e4ddd0; background: #26282e linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28));
+  border: 1px solid #060708; border-radius: 2px; box-shadow: var(--vd-lift-sm);
+  cursor: var(--cursor-pointer, pointer);
+}
+.application.vedmak.character .stats-tab .vd-rep-open { width: 26px; padding: 0; color: #bdb6a8; }
+.application.vedmak.character .stats-tab :is(.vd-rep-step, .vd-rep-open):hover:not(:disabled) { background-color: #34373f; color: #fff; }
+.application.vedmak.character .stats-tab .vd-rep-step:disabled { opacity: .4; cursor: var(--cursor-default, default); }
+.application.vedmak.character .stats-tab .vd-rep-num {
+  width: 48px; height: 26px; padding: 0 4px; text-align: center; font: 600 .76rem/1 var(--vd-font-body);
+  font-variant-numeric: tabular-nums; color: #f1ece0;
+  background: #141519; border: 1px solid #2b2d34; border-radius: 2px;
+}
+
+/* Привязанные владения в «Дневнике» (Досье) */
+.application.vedmak.character .bio-tab .vd-bio-estates { align-items: flex-start; }
+.application.vedmak.character .bio-tab .vd-bio-estate-chips {
+  display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0;
+}
+.application.vedmak.character .bio-tab .vd-bio-estate-chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 23px; min-height: 0; margin: 0; padding: 0 8px;
+  font-size: .74rem; color: #efe7d8;
+  background: #22242a linear-gradient(180deg, rgba(255, 245, 225, .08), rgba(0, 0, 0, .28));
+  border: 1px solid #060708; border-radius: 2px; box-shadow: var(--vd-lift-sm);
+  cursor: var(--cursor-pointer, pointer);
+}
+.application.vedmak.character .bio-tab .vd-bio-estate-chip i { font-size: .68rem; color: #d8bc79; }
+.application.vedmak.character .bio-tab .vd-bio-estate-chip:hover { color: #fff; background-color: #2f323a; }

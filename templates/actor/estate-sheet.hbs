@@ -35,6 +35,28 @@
     {{/if}}
   </header>
 
+  <div class="vd-est-owners">
+    <span class="vd-est-owners-cap"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Владельцы</span>
+    <div class="vd-est-owner-chips">
+      {{#each owners}}
+      <span class="vd-est-owner-chip" data-owner-uuid="{{uuid}}">
+        <button type="button" class="vd-est-owner-open" data-action="openOwner" data-tooltip="Открыть лист «{{name}}»">
+          <img src="{{img}}" alt="" decoding="async">
+          <span>{{name}}</span>
+        </button>
+        {{#if ../editable}}
+        <button type="button" class="vd-est-owner-del" data-action="removeOwner" data-tooltip="Отвязать персонажа" aria-label="Отвязать"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        {{/if}}
+      </span>
+      {{else}}
+      <span class="vd-est-owners-empty">Персонажи не привязаны</span>
+      {{/each}}
+    </div>
+    {{#if editable}}
+    <button type="button" class="vd-cb-mini vd-est-mini" data-action="addOwner" data-tooltip="Привязать одного или нескольких персонажей (можно также перетащить на лист)"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Привязать</button>
+    {{/if}}
+  </div>
+
   <div class="vd-est-kpis vd-est-pills">
     <div class="vd-est-kpi vd-est-pill" data-tooltip="Рейтинг безопасности: +{{d.sr}} к событиям владения и защите гарнизона в осаде">
       <span class="vd-est-kpi-cap">РБ обороны</span>
@@ -284,7 +306,14 @@
                 <div class="vd-est-row-top">
                   <b>{{name}}</b>
                   <span class="vd-est-hp-tag">{{roleLabel}}</span>
+                  {{#if ../editable}}
+                  <label class="vd-est-wage-edit{{#if isCustomWage}} is-custom{{/if}}" data-tooltip="Жалование (по должности: {{defaultWage}} кр./мес.; очистить — вернуть стандарт)">
+                    <input type="number" data-staff-wage value="{{wage}}" min="0" step="1" aria-label="Жалование {{name}}">
+                    <span>кр./мес.</span>
+                  </label>
+                  {{else}}
                   <span class="vd-est-wage">{{wage}} кр./мес.</span>
+                  {{/if}}
                 </div>
                 <small>{{bonus}}</small>
               </div>
@@ -309,6 +338,18 @@
             <span>Неоплачено месяцев</span>
             <input type="number" name="system.upkeep.unpaidMonths" value="{{system.upkeep.unpaidMonths}}" min="0">
           </label>
+          <div class="vd-est-field vd-est-upkeep-base">
+            <label for="vd-est-custom-upkeep-{{actor.id}}">База содержания (кр./мес.)</label>
+            <div class="vd-est-upkeep-row">
+              <input id="vd-est-custom-upkeep-{{actor.id}}" type="number" name="system.upkeep.customBase" value="{{#if d.hasCustomBaseUpkeep}}{{d.baseUpkeep}}{{/if}}" placeholder="По рангу: {{d.tierBaseUpkeep}}" min="0" step="1" {{#unless editable}}disabled{{/unless}}>
+              {{#if d.hasCustomBaseUpkeep}}{{#if editable}}
+              <button type="button" class="vd-cb-mini vd-est-mini" data-action="resetBaseUpkeep" data-tooltip="Вернуть стандарт ранга ({{d.tierBaseUpkeep}} кр.)"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>
+              {{/if}}{{/if}}
+            </div>
+          </div>
+        </div>
+        <div class="vd-est-upkeep-sum">
+          <span>База <b>{{d.baseUpkeep}}</b> кр.{{#if d.hasCustomBaseUpkeep}} <em>(вручную)</em>{{/if}} + Персонал <b>{{d.staffWages}}</b> кр. = <b>{{d.monthlyUpkeep}} кр./мес.</b></span>
         </div>
         {{#if bankOn}}
         <div class="vd-est-field vd-est-bank-link">

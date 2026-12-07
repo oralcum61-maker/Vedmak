@@ -4,6 +4,7 @@
 import { SYSTEM_ID, forgetSetting } from "../util.mjs";
 import * as CHARACTER_CFG from "../config/character.mjs";
 import { COMBAT_TECH_DEFAULTS } from "../config/combat-techniques.mjs";
+import { HUNT_SETTINGS_DEFAULTS } from "../config/hunters-path-core.mjs";
 import { DEFAULT_MONEY_SETTING } from "../config/money.mjs";
 import { applyCursor } from "./cursors.mjs";
 import { refreshHomebrewActors } from "../features/registry.mjs";
@@ -16,6 +17,7 @@ export function registerSystemSettings({
   CombatHud,
   SceneNexus,
   CombatTechniquesConfig,
+  HuntingConfig,
   CurrencyConfig,
   SchoolConfig,
   CleanupApp,
@@ -189,6 +191,21 @@ export function registerSystemSettings({
       Hooks.callAll("vedmak.huntersPathChanged", !!value);
     }
   });
+  game.settings.register(SYSTEM_ID, "huntersPathOpts", {
+    scope: "world", config: false, type: Object, default: HUNT_SETTINGS_DEFAULTS,
+    onChange: () => {
+      refreshApp("vedmak-hunting");
+      refreshApp("vedmak-hunting-config");
+    }
+  });
+  game.settings.registerMenu(SYSTEM_ID, "huntersPathMenu", {
+    name: "Путь охотника: сложности",
+    label: "Настроить сложности",
+    hint: "Базовые СЛ поиска дичи, охоты, рыбалки, разделки и 3 уровня сложности вылазки.",
+    icon: "fa-solid fa-sliders",
+    type: HuntingConfig,
+    restricted: true
+  });
   game.settings.register(SYSTEM_ID, "verbalOverhaul", {
     name: "Переработка словесного боя (хоумрул)",
     hint: "Вторичная защита и пат, новые социальные приёмы, иммунитеты ведьмаков, строгий Контраргумент и Потворства.",
@@ -239,17 +256,9 @@ export function registerSystemSettings({
   });
   game.settings.register(SYSTEM_ID, "wantedHeat", {
     name: "Дурная слава, розыск и чёрный рынок (хоумрул)",
-    hint: "Вкладка «Розыск» (0..5), улики, спавн карателей, снижение славы, чёрный рынок и контрабанда.",
+    hint: "Личная Дурная слава персонажа (0..5), улики, спавн карателей, снижение славы, чёрный рынок и контрабанда.",
     scope: "world", config: true, type: Boolean, default: false,
     onChange: onChronicleToggle
-  });
-  game.settings.register(SYSTEM_ID, "wantedState", {
-    scope: "world", config: false, type: Object, default: { regions: {} },
-    onChange: () => {
-      refreshApp("vedmak-contracts");
-      foundry.applications.instances.get("vedmak-gm-screen")?.render({ parts: ["head"] });
-      game.actors.forEach(a => a.type === "loot" && a.sheet?.rendered && a.sheet.render());
-    }
   });
   game.settings.register(SYSTEM_ID, "medicsLedger", {
     name: "Журнал медика: 21 болезнь и проклятие (хоумрул)",
@@ -415,7 +424,11 @@ export function registerSystemSettings({
     onChange: () => {
       refreshApp("vedmak-contracts");
       refreshApp("vedmak-bank");
-      game.actors.forEach(a => a.type === "loot" && a.sheet?.rendered && a.sheet.render());
+      game.actors.forEach(a => {
+        if (!a.sheet?.rendered) return;
+        if (a.type === "loot") a.sheet.render();
+        else if (a.type === "character") a.sheet.render({ parts: ["stats"] });
+      });
     }
   });
 

@@ -7,7 +7,7 @@ import {
   ESTATE_STAFF, ESTATE_REGIONS, estateRenownLevel
 } from "../../config/estate.mjs";
 
-const { ArrayField, BooleanField, SchemaField, ObjectField } = foundry.data.fields;
+const { ArrayField, BooleanField, NumberField, SchemaField, ObjectField } = foundry.data.fields;
 const bool = (initial = false) => new BooleanField({ initial });
 
 export class EstateData extends foundry.abstract.TypeDataModel {
@@ -17,6 +17,8 @@ export class EstateData extends foundry.abstract.TypeDataModel {
       tier: str("cottage", { choices: Object.keys(ESTATE_TIERS) }),
       region: str("novigrad", { choices: Object.keys(ESTATE_REGIONS) }),
       isRural: bool(false),
+      // Привязанные персонажи-владельцы / жильцы (UUID актёров character; не меняет права Foundry)
+      owners: new ArrayField(str("")),
       ruin: new SchemaField({
         active: bool(false),
         cleared: bool(false),
@@ -24,6 +26,7 @@ export class EstateData extends foundry.abstract.TypeDataModel {
         targetCost: int(0, { min: 0 })
       }),
       upkeep: new SchemaField({
+        customBase: new NumberField({ required: false, nullable: true, integer: true, min: 0, initial: null }),
         unpaidMonths: int(0, { min: 0 }),
         bankAccountId: str(""),
         lastPaidAt: int(0)
@@ -52,6 +55,7 @@ export class EstateData extends foundry.abstract.TypeDataModel {
         id: str(""),
         role: str("fieldhand", { choices: Object.keys(ESTATE_STAFF) }),
         name: str(""),
+        wage: new NumberField({ required: false, nullable: true, integer: true, min: 0, initial: null }),
         paid: bool(true)
       })),
       renown: new SchemaField({
@@ -122,9 +126,17 @@ export class EstateData extends foundry.abstract.TypeDataModel {
     const renownTotal = Math.max(0, aestheticUsed + (Number(this.renown?.eventsBonus) || 0) + furnitureRenown);
     const renownLevel = estateRenownLevel(renownTotal);
 
-    // Содержание + жалование персонала
-    const staffWages = (this.staff ?? []).reduce((s, st) => s + (ESTATE_STAFF[st.role]?.wage ?? 0), 0);
-    const monthlyUpkeep = tierCfg.upkeep + staffWages;
+    // Содержание (база от ранга или заданная вручную) + жалование персонала (индивидуальное или по должности)
+    const tierBaseUpkeep = tierCfg.upkeep;
+    const rawCustomBase = this.upkeep?.customBase;
+    const hasCustomBaseUpkeep = rawCustomBase !== null && rawCustomBase !== undefined && rawCustomBase !== "" && Number.isFinite(Number(rawCustomBase));
+    const baseUpkeep = hasCustomBaseUpkeep ? Math.max(0, Math.floor(Number(rawCustomBase))) : tierBaseUpkeep;
+    const staffWages = (this.staff ?? []).reduce((s, st) => {
+      const hasCustom = st.wage !== null && st.wage !== undefined && st.wage !== "" && Number.isFinite(Number(st.wage));
+      const w = hasCustom ? Math.max(0, Math.floor(Number(st.wage))) : (ESTATE_STAFF[st.role]?.wage ?? 0);
+      return s + w;
+    }, 0);
+    const monthlyUpkeep = Math.max(0, baseUpkeep + staffWages);
     const inDecay = (this.upkeep?.unpaidMonths ?? 0) >= 3;
 
     // Вместимость Покоев для прислуги: 1 управляющий + 5 работников на каждые построенные Покои
@@ -169,6 +181,9 @@ export class EstateData extends foundry.abstract.TypeDataModel {
       aestheticCap,
       renownTotal,
       renownLevel,
+      tierBaseUpkeep,
+      baseUpkeep,
+      hasCustomBaseUpkeep,
       staffWages,
       monthlyUpkeep,
       inDecay,

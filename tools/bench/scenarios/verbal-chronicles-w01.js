@@ -12,7 +12,7 @@
 const SETTING_KEYS = [
   "verbalOverhaul", "voPhysicalCombat", "voOneVsOne", "voResolveRecovery", "voExpandedHaggling",
   "diplomatsLedger", "wantedHeat", "medicsLedger", "continentalBank", "propertyHoldings", "massCombatSiege",
-  "factions", "diplomatRumors", "wantedState"
+  "factions", "diplomatRumors"
 ];
 const origSettings = Object.fromEntries(
   SETTING_KEYS.map(k => [k, foundry.utils.deepClone(game.settings.get("vedmak", k))])
@@ -41,7 +41,6 @@ try {
   await game.settings.set("vedmak", "voExpandedHaggling", false);
   await game.settings.set("vedmak", "factions", { seeded: false, list: [] });
   await game.settings.set("vedmak", "diplomatRumors", { list: [] });
-  await game.settings.set("vedmak", "wantedState", { regions: {} });
   await wait(250);
 
   /* ======================================================================== */
@@ -199,10 +198,10 @@ try {
   /* ======================================================================== */
   stepName("3. Волна 1: Книга дипломата (#3)");
 
-  // Сначала зададим старый RAW-рейтинг Редании (+2) чтобы проверить обратимость
-  await contracts.shiftFactionStanding("redania", 2, "Тестовая услуга RAW", { immediate: true });
-  const rawRedania = contracts.factions().find(f => f.id === "redania");
-  ok(rawRedania?.standing === 2, `RAW: standing Редании = +2 (${rawRedania?.standing})`);
+  // Сначала зададим старый RAW-рейтинг Редании (+2) лично герою, чтобы проверить обратимость и изоляцию
+  await contracts.shiftFactionStanding("redania", 2, "Тестовая услуга RAW", { actor: hero, immediate: true });
+  ok(contracts.actorFactionStanding(hero, "redania") === 2 && contracts.actorFactionStanding(catWitcher, "redania") === 0,
+    `RAW: личный standing Редании у hero = +2, у catWitcher = 0 (полная изоляция)`);
 
   await game.settings.set("vedmak", "diplomatsLedger", true);
   await wait(220);
@@ -211,32 +210,34 @@ try {
   ok(contracts.standing3To100(2) === 35 && contracts.standing100To3(-80) === -3,
     "Конвертер шкал −3..+3 ↔ −100..+100 работает точно");
 
-  // Добавляем Гавенкаров из каталога и поднимаем до Поборника (+55)
+  // Добавляем Гавенкаров из каталога и поднимаем лично hero до Поборника (+55)
   const hav = await contracts.addCatalogFaction("havekar");
   ok(hav?.id === "havekar", "Фракция «Гавенкары» добавлена из каталога 32 фракций");
-  await contracts.shiftFactionStanding("havekar", 55, "Крупная сделка", { immediate: true });
-  ok(contracts.isHavekarChampion() === true, "При ПФ +55 у Гавенкаров isHavekarChampion() === true");
+  await contracts.shiftFactionStanding("havekar", 55, "Крупная сделка", { actor: hero, immediate: true });
+  ok(contracts.isHavekarChampion(hero) === true && contracts.isHavekarChampion(catWitcher) === false,
+    "При личном ПФ +55 у Гавенкаров isHavekarChampion(hero) === true, а у catWitcher === false");
 
-  // Цены лавки Редании: Nemesis (−80) → отказ, Ally (+30) → скидка −20%
-  const allyMod = contracts.factionShopModifiers("redania");
+  // Цены лавки Редании для hero: Ally (+35) → скидка −20%, Nemesis (−80) → отказ, у catWitcher — нейтрально!
+  const allyMod = contracts.factionShopModifiers("redania", hero);
   ok(allyMod.markupDelta === -20 && allyMod.refuse === false,
-    `Дипломат: при ПФ +30 (Союзник) лавка даёт скидку −20% (${allyMod.markupDelta}%)`);
-  await contracts.shiftFactionStanding("redania", -115, "Измена Редании", { immediate: true });
-  const nemMod = contracts.factionShopModifiers("redania");
-  ok(nemMod.refuse === true, "Дипломат: при ПФ ≤ −51 (Заклятый враг) лавка Редании отказывает в торговле");
+    `Дипломат: при личном ПФ +35 (Союзник) лавка даёт скидку −20% (${allyMod.markupDelta}%)`);
+  await contracts.shiftFactionStanding("redania", -115, "Измена Редании", { actor: hero, immediate: true });
+  const nemMod = contracts.factionShopModifiers("redania", hero);
+  ok(nemMod.refuse === true && contracts.factionShopModifiers("redania", catWitcher).refuse === false,
+    "Дипломат: при личном ПФ ≤ −51 лавка Редании отказывает hero, но обслуживает catWitcher");
 
   // Проверяем, что старый RAW standing=2 сохранился при выключении diplomatsLedger!
   await game.settings.set("vedmak", "diplomatsLedger", false);
   await wait(160);
-  const redaniaBack = contracts.factions().find(f => f.id === "redania");
-  ok(redaniaBack?.standing === 2, `Обратимость: при выключении diplomatsLedger прежний RAW standing=+2 не затёрт (${redaniaBack?.standing})`);
+  ok(contracts.actorFactionStanding(hero, "redania") === 2,
+    `Обратимость: при выключении diplomatsLedger прежний личный RAW standing=+2 не затёрт`);
   await game.settings.set("vedmak", "diplomatsLedger", true);
   await wait(160);
 
-  // Очередь слухов + Пульс Календаря
-  const queued = await contracts.shiftFactionStanding("temeria", 15, "Спасение темерского обоза", { speed: "regional" });
-  ok(queued?.queued === true && contracts.diplomatRumors().some(r => r.id === queued.rumor.id),
-    "Региональный слух (1d6 дней) поставлен в очередь diplomatRumors");
+  // Очередь слухов + Пульс Календаря (персонально на hero)
+  const queued = await contracts.shiftFactionStanding("temeria", 15, "Спасение темерского обоза", { actor: hero, speed: "regional" });
+  ok(queued?.queued === true && contracts.diplomatRumors().some(r => r.id === queued.rumor.id && r.actorUuid === hero.uuid),
+    "Региональный слух (1d6 дней) поставлен в очередь diplomatRumors с привязкой к hero");
 
   // Продвигаем время на 8 дней → Пульс Календаря должен прислать шёпот-карточку ГМу
   const msgsBeforePulse = game.messages.contents.length;
@@ -246,8 +247,8 @@ try {
   ok(!!pulseMsg, "Пульс Календаря прислал ГМу шёпот-карточку с кнопкой применения созревшего слуха");
 
   await contracts.applyDiplomatRumor(queued.rumor.id);
-  const temAfter = contracts.factions().find(f => f.id === "temeria");
-  ok(contracts.factionStanding100(temAfter) >= 15, `После applyDiplomatRumor ПФ Темерии выросли (${contracts.factionStanding100(temAfter)})`);
+  ok(contracts.actorFactionStanding100(hero, "temeria") >= 15 && contracts.actorFactionStanding100(catWitcher, "temeria") === 0,
+    `После applyDiplomatRumor вырос ПФ Темерии только у hero (${contracts.actorFactionStanding100(hero, "temeria")})`);
 
   // Проверка узнавания 1d10 ≤ Репутация
   const recRes = await contracts.rollNpcRecognition("temeria", hero);
@@ -255,9 +256,9 @@ try {
     `rollNpcRecognition отработал (d10=${recRes?.rolled ?? "?"}, Реп=${recRes?.rep ?? "?"})`);
 
   /* ======================================================================== */
-  /*  4. Волна 1 — Дурная слава, розыск и чёрный рынок (#2)                   */
+  /*  4. Волна 1 — Личная Дурная слава, розыск и чёрный рынок (#2)            */
   /* ======================================================================== */
-  stepName("4. Волна 1: Розыск и чёрный рынок (#2)");
+  stepName("4. Волна 1: Личный розыск, виджет в «Параметрах» и чёрный рынок (#2)");
 
   await game.settings.set("vedmak", "wantedHeat", true);
   await wait(240);
@@ -269,48 +270,69 @@ try {
   ok(!!mirrorDoc && mirrorDoc.flags?.vedmak?.contraband === true && mirrorDoc.flags?.vedmak?.furniture?.cursedMirror === true,
     "Каноническое «Зеркало желаний» обогащено флагами contraband + cursedMirror (без скрытия из RAW)");
 
-  // Кладём Фисштех герою → scanPartyContraband видит его и даёт +3 к аудиту стражи
+  // Кладём Фисштех герою → scanPartyContraband(hero) видит его и даёт +3 к аудиту стражи
   await hero.createEmbeddedDocuments("Item", [fisstechDoc]);
-  const scan1 = wanted.scanPartyContraband();
+  const scan1 = wanted.scanPartyContraband(hero);
   ok(scan1.totalItems >= 1 && scan1.auditBonus === 3,
-    `scanPartyContraband обнаружил контрабанду у героя (items=${scan1.totalItems}, auditBonus=+${scan1.auditBonus})`);
+    `scanPartyContraband(hero) обнаружил контрабанду у героя (items=${scan1.totalItems}, auditBonus=+${scan1.auditBonus})`);
 
-  // Повышаем Дурную славу в Новиграде с шагом 0,5 (профессионализм ×0.5)
-  await wanted.adjustHeat("novigrad", 1, "Кража со взломом", { professional: true, silent: true });
-  ok(wanted.regionWanted("novigrad").heat === 0.5, "Множитель профессионализма: +1 → +0,5 Дурной славы");
-  await wanted.adjustHeat("novigrad", 1, "Свидетель опознал", { silent: true });
-  ok(wanted.regionWanted("novigrad").heat === 1.5 && wanted.regionWanted("novigrad").level === 1,
-    "Дурная слава Новиграда 1,5 (Уровень 1 — Подозрительный)");
+  // Повышаем личную Дурную славу hero в Новиграде с шагом 0,5 (профессионализм ×0.5)
+  await wanted.adjustHeat("novigrad", 1, "Кража со взломом", { actor: hero, professional: true, silent: true });
+  ok(wanted.regionWanted("novigrad", hero).heat === 0.5 && wanted.regionWanted("novigrad", catWitcher).heat === 0,
+    "Множитель профессионализма: у hero +0,5 Дурной славы, у catWitcher остаётся 0");
+  await wanted.adjustHeat("novigrad", 1, "Свидетель опознал", { actor: hero, silent: true });
+  ok(wanted.regionWanted("novigrad", hero).heat === 1.5 && wanted.regionWanted("novigrad", hero).level === 1,
+    "Личная Дурная слава hero в Новиграде 1,5 (Уровень 1 — Подозрительный)");
 
-  // В обычной лавке на Ур. 1 наценка ×2, на Ур. 2 — отказ! У скупщика fence — без отказа и 100% выкуп (Гавенкары +55)!
-  const modLvl1 = wanted.wantedShopModifiers(shop, "novigrad");
-  ok(modLvl1.markupMult === 2 && modLvl1.refuse === false, "Розыск Ур. 1: обычная лавка ×2 без отказа");
-  await wanted.adjustHeat("novigrad", 1, "Перестрелка со стражей", { silent: true });
-  const modLvl2 = wanted.wantedShopModifiers(shop, "novigrad");
-  ok(modLvl2.refuse === true, "Розыск Ур. 2 (2,5): обычная лавка отказывает в торговле");
+  // В обычной лавке на Ур. 1 наценка ×2 для hero, на Ур. 2 — отказ! А catWitcher торгует без штрафа!
+  const modLvl1 = wanted.wantedShopModifiers(shop, "novigrad", hero);
+  ok(modLvl1.markupMult === 2 && modLvl1.refuse === false, "Розыск Ур. 1: обычная лавка ×2 для hero без отказа");
+  await wanted.adjustHeat("novigrad", 1, "Перестрелка со стражей", { actor: hero, silent: true });
+  const modLvl2 = wanted.wantedShopModifiers(shop, "novigrad", hero);
+  const modClean = wanted.wantedShopModifiers(shop, "novigrad", catWitcher);
+  ok(modLvl2.refuse === true && modClean.refuse === false && modClean.markupMult === 1,
+    "Розыск Ур. 2 (2,5): обычная лавка отказывает hero, но обслуживает чистого catWitcher");
 
   await shop.update({ "system.shopProfile": "fence" });
-  const modFence = wanted.wantedShopModifiers(shop, "novigrad");
+  const modFence = wanted.wantedShopModifiers(shop, "novigrad", hero);
   ok(modFence.isFence === true && modFence.refuse === false && modFence.contrabandBuybackPct === 100,
-    `Скупщик (fence) при Поборнике Гавенкаров не отказывает и выкупает за ${modFence.contrabandBuybackPct}%`);
+    `Скупщик (fence) для hero (Поборник Гавенкаров) не отказывает и выкупает за ${modFence.contrabandBuybackPct}%`);
 
-  // Реестр улик и Аудит безопасности (skipDialog)
-  const ev = await wanted.addEvidence("novigrad", { text: "Кровавый отпечаток у склада", kind: "physical" });
-  ok(!!ev && wanted.regionWanted("novigrad").evidence.some(e => e.id === ev.id), "Улика добавлена в живой реестр Новиграда");
-  const audit = await wanted.runSecurityAudit("novigrad", { authorityBase: 15, dc: 15, skipDialog: true });
-  ok(audit && typeof audit.total === "number", `Аудит безопасности выполнен (итог ${audit?.total ?? "?"})`);
+  // Личный реестр улик и Аудит безопасности (skipDialog)
+  const ev = await wanted.addEvidence("novigrad", { actor: hero, text: "Кровавый отпечаток у склада", kind: "physical" });
+  ok(!!ev && wanted.regionWanted("novigrad", hero).evidence.some(e => e.id === ev.id),
+    "Улика добавлена в личный реестр Новиграда у hero");
+  const audit = await wanted.runSecurityAudit("novigrad", { actor: hero, authorityBase: 15, dc: 15, skipDialog: true });
+  ok(audit && typeof audit.total === "number", `Аудит безопасности выполнен для hero (итог ${audit?.total ?? "?"})`);
 
-  // Проверяем UI: 3-я вкладка «Розыск» в ContractBoardApp и пилюля Розыска в GmScreen
-  const cbWanted = await contracts.open({ tab: "wanted", region: "novigrad" });
+  // Проверяем новый виджет «Репутация и розыск» на вкладке «Параметры» листа персонажа!
+  await hero.sheet.render({ force: true });
+  await wait(240);
+  hero.sheet.changeTab("stats", "primary");
+  await wait(160);
+  const repPanel = hero.sheet.element?.querySelector(".stats-tab .vd-rep-panel");
+  const regSel = repPanel?.querySelector("select[data-rep-region]");
+  const facSel = repPanel?.querySelector("select[data-rep-faction]");
+  ok(!!repPanel && !!regSel && !!facSel, "На вкладке «Параметры» отображается блок «Репутация и розыск» с выпадающими списками региона и фракции");
+  regSel.value = "novigrad";
+  regSel.dispatchEvent(new Event("change", { bubbles: true }));
+  await wait(160);
+  const heatText = hero.sheet.element?.querySelector(".vd-rep-wanted .vd-rep-val")?.textContent ?? "";
+  ok(heatText.includes("2.5"), `Выбор Новиграда в «Параметрах» показал личную славу 2.5 (${heatText})`);
+  await hero.sheet.close({ animate: false });
+
+  // Проверяем UI: 3-я вкладка «Розыск» в ContractBoardApp (с селектором персонажа) и пилюли в GmScreen
+  const cbWanted = await contracts.open({ tab: "wanted", region: "novigrad", actorId: hero.id });
   await wait(260);
   const cbTabsOn = [...document.querySelectorAll("#vedmak-contracts [data-action='switchTab']")];
   ok(cbTabsOn.length === 3, `При wantedHeat=ON в Доске заказов 3 вкладки (${cbTabsOn.length})`);
-  ok(!!document.querySelector("#vedmak-contracts .vd-wanted-wrap"), "Вкладка «Розыск» отрендерилась без ошибок");
+  ok(!!document.querySelector("#vedmak-contracts .vd-wanted-wrap") && !!document.querySelector("#vedmak-contracts .vd-cb-actor-bar"),
+    "Вкладка «Розыск» отрендерилась с выбором персонажа");
   await cbWanted.close({ animate: false });
 
   const gs = await game.vedmak.gmScreen.open();
   await wait(280);
-  ok(!!document.querySelector("#vedmak-gm-screen .gs-heat-pill"), "В шапке GmScreen появилась пилюля Дурной славы");
+  ok(!!document.querySelector("#vedmak-gm-screen .gs-wanted-pill"), "На карточках героев GmScreen появились личные индикаторы Дурной славы");
   await gs.close({ animate: false });
 
   // Сброс всех тумблеров → 0 следов в UI

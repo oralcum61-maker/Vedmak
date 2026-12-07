@@ -441,7 +441,8 @@ async function execTakeLoan({ accountId, currency = "crowns", principal = 1000, 
     notifyUser(userId, "Нет доступа к банковскому счёту.", "warn");
     return null;
   }
-  const defaultPct = (isMahakamAlly() && ["vivaldi", "cianfanelli"].includes(acc.bank)) ? 5 : BANK_FEES.loanFeePct;
+  const ownerMahakam = (acc.ownerIds ?? []).some(id => isMahakamAlly(game.actors?.get(id)));
+  const defaultPct = (ownerMahakam && ["vivaldi", "cianfanelli"].includes(acc.bank)) ? 5 : BANK_FEES.loanFeePct;
   const pct = user.isGM && feePct !== undefined && feePct !== null && Number.isFinite(Number(feePct))
     ? Math.max(0, Math.min(50, Number(feePct)))
     : defaultPct;

@@ -172,12 +172,12 @@ export async function stockShop(storage, { profile = null, size = null, replace 
 /** Открыть окно «Продать из сумки» (удобно игрокам без перетаскивания). */
 export async function openSellDialog(storage, hero = null) {
   if (storage?.type !== "loot" || storage.system.kind !== "shop") return null;
-  if (!game.user.isGM) {
-    const refusal = shopRefusalReason(storage);
-    if (refusal) return ui.notifications.warn(refusal);
-  }
   hero ??= await chooseHero(storage);
   if (!hero) return null;
+  if (!game.user.isGM) {
+    const refusal = shopRefusalReason(storage, hero);
+    if (refusal) return ui.notifications.warn(refusal);
+  }
   const sellable = hero.items
     .filter(i => !i.system?.equipped && !i.system?.applied && !i.system?.tattoo?.applied && (i.system?.cost ?? 0) > 0
       && ["weapon", "armor", "gear", "alchemical", "component", "recipe", "enhancement"].includes(i.type))
@@ -188,7 +188,7 @@ export async function openSellDialog(storage, hero = null) {
   }
   const opts = sellable.map(i => {
     const q = qtyOf(i);
-    const price = crownsLabel(buybackUnitPrice(storage, i));
+    const price = crownsLabel(buybackUnitPrice(storage, i, hero));
     const tag = isContrabandItem(i) ? " [Контрабанда]" : "";
     return `<option value="${esc(i.id)}">${esc(i.name)}${tag}${q > 1 ? ` (×${q})` : ""} — ~${price}/шт.</option>`;
   }).join("");

@@ -2,19 +2,19 @@
   <header class="card-head">
     <span class="card-glyph"><i class="fa-solid fa-magnifying-glass"></i></span>
     <div class="card-ident">
-      <span class="card-name">Аудит безопасности</span>
+      <span class="card-name">Аудит безопасности{{#if actorName}}: {{actorName}}{{/if}}</span>
       <span class="card-sub">{{regionLabel}}</span>
     </div>
   </header>
   <div class="card-body">
-    <p><b>Регион:</b> {{regionLabel}} (текущая слава: {{heat}})</p>
+    <p>{{#if actorName}}<b>Персонаж:</b> {{actorName}} · {{/if}}<b>Регион:</b> {{regionLabel}} (текущая слава: {{heat}})</p>
     <p><b>Проверка властей:</b> база {{base}}{{#if evBonus}} + {{evBonus}} (улики: {{activeEvCount}}){{/if}}{{#if auditBonus}} + {{auditBonus}} (нескрытая контрабанда){{/if}} + d10 ({{rollText}}) = <b>{{total}}</b> против СЛ <b>{{targetDc}}</b> → <b class="{{outcomeClass}}">{{outcomeText}}</b></p>
     {{#if totalItems}}
     <p><small>Контрабанда при себе (+1 при обыске): {{carriersList}}.{{#if hasHiddenCache}} Тайник владения скрывает груз.{{/if}}</small></p>
     {{/if}}
     <div class="vd-chat-acts">
-      <button type="button" class="vd-chat-btn" data-vedmak="wantedAdjustHeat" data-region="{{regionKey}}" data-delta="1" data-reason="Аудит безопасности (итог {{total}} vs СЛ {{targetDc}})">+1 Дурной славы</button>
-      <button type="button" class="vd-chat-btn" data-vedmak="wantedAdjustHeat" data-region="{{regionKey}}" data-delta="0.5" data-reason="Аудит безопасности — профессионалы ({{total}} vs СЛ {{targetDc}})">+0,5 (профессионалы)</button>
+      <button type="button" class="vd-chat-btn" data-vedmak="wantedAdjustHeat" data-actor-uuid="{{actorUuid}}" data-region="{{regionKey}}" data-delta="1" data-reason="Аудит безопасности (итог {{total}} vs СЛ {{targetDc}})">+1 Дурной славы</button>
+      <button type="button" class="vd-chat-btn" data-vedmak="wantedAdjustHeat" data-actor-uuid="{{actorUuid}}" data-region="{{regionKey}}" data-delta="0.5" data-reason="Аудит безопасности — профессионалы ({{total}} vs СЛ {{targetDc}})">+0,5 (профессионалы)</button>
     </div>
   </div>
 </div>

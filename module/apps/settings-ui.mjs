@@ -4,6 +4,7 @@
 
 import { SYSTEM_ID, esc } from "../util.mjs";
 import { ctEnabled, ctOptions, COMBAT_TECH_DEFAULTS } from "../config/combat-techniques.mjs";
+import { hpEnabled, huntOptions } from "../config/hunters-path-core.mjs";
 import { COLLAPSIBLE_SPOTLIGHTS, HOMEBREW_MASTER_KEYS, HOMEBREW_RULE_KEYS } from "../features/registry.mjs";
 
 const SYSTEM_GROUPS = [
@@ -418,6 +419,38 @@ function enhanceSystemTab(root, sysSection) {
       spotMap.set(mItem, spot);
       spotPlaced.add(mItem);
       for (const s of sItems) spotPlaced.add(s);
+    }
+
+    // Парная карточка «Путь охотника» (тумблер + кнопка «Настроить сложности»)
+    const hpToggle = items.find(e => e.shortKey === "huntersPath");
+    const hpMenu = items.find(e => e.shortKey === "huntersPathMenu");
+    if (hpToggle && hpMenu) {
+      const hpSpot = document.createElement("div");
+      hpSpot.className = "vd-set-spotlight";
+      const pill = document.createElement("span");
+      pill.className = "vd-spot-state";
+      const input = hpToggle.fg.querySelector("input[type='checkbox']");
+      const mainLabel = hpToggle.fg.querySelector(":scope > label");
+      const syncHp = () => {
+        const on = input ? input.checked : hpEnabled();
+        const opts = huntOptions();
+        const defP = opts.presets.find(p => p.key === opts.defaultPreset) ?? opts.presets[0];
+        const sgn = defP.mod > 0 ? `+${defP.mod}` : String(defP.mod);
+        hpSpot.classList.toggle("is-active", on);
+        hpSpot.classList.toggle("is-sub-muted", !on);
+        pill.hidden = !on;
+        pill.textContent = on ? `${defP.label} (${sgn})` : "";
+      };
+      hpSpot._syncPe = syncHp;
+      syncHp();
+      input?.addEventListener("change", syncHp);
+      mainLabel?.append(pill);
+      hpToggle.fg.classList.add("is-spot-main");
+      hpMenu.fg.classList.add("is-spot-sub");
+      hpSpot.append(hpToggle.fg, hpMenu.fg);
+      spotMap.set(hpToggle, hpSpot);
+      spotPlaced.add(hpToggle);
+      spotPlaced.add(hpMenu);
     }
 
     for (const item of items) {

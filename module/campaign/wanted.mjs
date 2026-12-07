@@ -146,63 +146,106 @@ export function regionLabel(regionKey) {
   return WANTED_REGIONS.find(r => r.key === regionKey)?.label ?? regionKey;
 }
 
-/** Прочитать полное состояние розыска мира. */
-export function wantedState() {
-  try {
-    const raw = game.settings.get(SYSTEM_ID, "wantedState");
-    if (raw && typeof raw === "object") {
-      return { regions: foundry.utils.deepClone(raw.regions ?? {}) };
-    }
-  } catch { /* fallback */ }
-  return { regions: {} };
+/** Разрешить персонажа для личной Дурной славы (актёр, UUID или id). */
+export function resolveWantedActor(actorOrId) {
+  if (!actorOrId) return null;
+  if (typeof actorOrId === "object") return actorOrId.type === "character" ? actorOrId : null;
+  const raw = String(actorOrId).trim();
+  if (!raw) return null;
+  const doc = raw.includes(".") ? resolveActor(raw) : (game.actors?.get(raw) ?? resolveActor(raw));
+  return doc?.type === "character" ? doc : null;
 }
 
-export async function saveWantedState(state) {
-  if (!game.user.isGM) return;
-  await game.settings.set(SYSTEM_ID, "wantedState", { regions: state?.regions ?? {} });
+/** Подобрать персонажа по умолчанию для окон «Розыск» и «Фракции». */
+export function defaultWantedActor() {
+  const controlled = canvas?.tokens?.controlled?.find(t => t.actor?.type === "character")?.actor;
+  if (controlled && (game.user?.isGM || controlled.isOwner)) return controlled;
+  if (game.user?.character?.type === "character") return game.user.character;
+  const party = partyActors();
+  if (!game.user?.isGM) {
+    return party.find(a => a.isOwner) ?? game.actors?.find(a => a.type === "character" && a.isOwner) ?? null;
+  }
+  return party[0] ?? game.actors?.find(a => a.type === "character") ?? null;
 }
 
-/** Запись региона розыска (с безопасными умолчаниями). */
-export function regionWanted(regionKey = null) {
+/** Прочитать карту личной Дурной славы персонажа. */
+export function actorWantedMap(actor) {
+  const a = resolveWantedActor(actor);
+  if (!a) return {};
+  const raw = a.system?.wanted;
+  return (raw && typeof raw === "object") ? foundry.utils.deepClone(raw) : {};
+}
+
+/** Личная запись Дурной славы персонажа по региону (с безопасными умолчаниями). */
+export function regionWanted(regionKey = null, actor = null) {
+  // Удобная перегрузка: regionWanted(actor, regionKey)
+  if (regionKey && typeof regionKey === "object" && regionKey.documentName === "Actor") {
+    const a = regionKey;
+    regionKey = typeof actor === "string" ? actor : null;
+    actor = a;
+  }
   const key = regionKey || detectCurrentWantedRegion();
-  const st = wantedState();
-  const rec = st.regions[key] ?? { heat: 0, evidence: [], history: [] };
+  const a = resolveWantedActor(actor);
+  const rec = a ? (a.system?.wanted?.[key] ?? { heat: 0, evidence: [], history: [] }) : { heat: 0, evidence: [], history: [] };
   const heat = clampHeat(rec.heat);
   const info = heatLevelInfo(heat);
   return {
     region: key,
     label: regionLabel(key),
+    actorId: a?.id ?? "",
+    actorUuid: a?.uuid ?? "",
+    actorName: a?.name ?? "",
     heat,
     level: info.level,
     info,
-    evidence: Array.isArray(rec.evidence) ? rec.evidence : [],
-    history: Array.isArray(rec.history) ? rec.history : []
+    evidence: Array.isArray(rec.evidence) ? foundry.utils.deepClone(rec.evidence) : [],
+    history: Array.isArray(rec.history) ? foundry.utils.deepClone(rec.history) : []
   };
 }
 
-/** Краткая сводка по Дурной славе текущего региона (для GmScreen и лавок). */
-export function currentRegionHeat(regionKey = null) {
+/** Сводка по личной Дурной славе в регионе (для конкретного героя или агрегат по героям партии для GmScreen). */
+export function currentRegionHeat(regionKey = null, actor = null) {
+  const key = regionKey || detectCurrentWantedRegion();
   if (!ccEnabled("wantedHeat")) {
-    return { enabled: false, region: "novigrad", label: "Новиград", heat: 0, level: 0, info: HEAT_LEVELS[0] };
+    return { enabled: false, region: key, label: regionLabel(key), heat: 0, level: 0, info: HEAT_LEVELS[0], wantedHeroes: [] };
   }
-  const rw = regionWanted(regionKey);
-  return { enabled: true, region: rw.region, label: rw.label, heat: rw.heat, level: rw.level, info: rw.info };
+  const single = resolveWantedActor(actor);
+  if (single) {
+    const rw = regionWanted(key, single);
+    const wantedHeroes = rw.heat > 0 ? [{ id: single.id, uuid: single.uuid, name: single.name, heat: rw.heat, level: rw.level, info: rw.info }] : [];
+    return { enabled: true, region: rw.region, label: rw.label, heat: rw.heat, level: rw.level, info: rw.info, wantedHeroes };
+  }
+  const wantedHeroes = [];
+  let maxHeat = 0;
+  for (const h of partyActors()) {
+    const rw = regionWanted(key, h);
+    if (rw.heat > 0) {
+      wantedHeroes.push({ id: h.id, uuid: h.uuid, name: h.name, heat: rw.heat, level: rw.level, info: rw.info });
+      if (rw.heat > maxHeat) maxHeat = rw.heat;
+    }
+  }
+  wantedHeroes.sort((a, b) => b.heat - a.heat);
+  const info = heatLevelInfo(maxHeat);
+  return { enabled: true, region: key, label: regionLabel(key), heat: maxHeat, level: info.level, info, wantedHeroes };
 }
 
 /**
- * Модификаторы лавки от Дурной славы и Чёрного рынка (вызывается из storage.mjs / loot-sheet.mjs).
- * При выключенном `wantedHeat` возвращает нейтральные значения (0 влияния на RAW).
+ * Личные модификаторы лавки от Дурной славы и Чёрного рынка для конкретного покупателя/продавца.
+ * При выключенном `wantedHeat` или без актёра возвращает нейтральные значения (0 влияния на RAW).
  */
-export function wantedShopModifiers(storage, regionKey = null) {
+export function wantedShopModifiers(storage, regionKey = null, actor = null) {
   if (!ccEnabled("wantedHeat")) {
     return {
       enabled: false, heat: 0, level: 0, info: HEAT_LEVELS[0], region: "", regionLabel: "",
-      markupMult: 1, refuse: false, isFence: false, contrabandBuybackPct: 50, havekarBonus: false
+      markupMult: 1, refuse: false, isFence: false, contrabandBuybackPct: 50, havekarBonus: false, actorName: ""
     };
   }
   const isFence = storage?.system?.shopProfile === "fence";
-  const cur = regionWanted(regionKey);
-  const havekarBonus = isFence && isHavekarChampion();
+  const a = resolveWantedActor(actor);
+  const cur = a
+    ? regionWanted(regionKey, a)
+    : { region: regionKey || detectCurrentWantedRegion(), label: regionLabel(regionKey || detectCurrentWantedRegion()), heat: 0, level: 0, info: HEAT_LEVELS[0] };
+  const havekarBonus = isFence && Boolean(a && isHavekarChampion(a));
   const contrabandBuybackPct = isFence ? (havekarBonus ? 100 : 70) : 50;
   return {
     enabled: true,
@@ -215,23 +258,26 @@ export function wantedShopModifiers(storage, regionKey = null) {
     refuse: isFence ? false : cur.info.refuseNormalShop,
     isFence,
     contrabandBuybackPct,
-    havekarBonus
+    havekarBonus,
+    actorName: a?.name ?? ""
   };
 }
 
-/** Изменить Дурную славу региона (с шагом 0,5; поддерживает Множитель профессионализма ×0.5). */
-export async function adjustHeat(regionKey, delta, reason = "", { professional = false, silent = false } = {}) {
+/** Изменить личную Дурную славу персонажа в регионе (шаг 0,5; поддерживает Множитель профессионализма ×0.5). */
+export async function adjustHeat(regionKey, delta, reason = "", { actor = null, actorUuid = null, professional = false, silent = false } = {}) {
   if (!game.user.isGM) return refuse("Изменять Дурную славу может только ведущий.");
+  const a = resolveWantedActor(actor ?? actorUuid);
+  if (!a) return refuse("Выберите персонажа для изменения Дурной славы.");
   const key = regionKey || detectCurrentWantedRegion();
-  const st = wantedState();
-  const rec = st.regions[key] ?? { heat: 0, evidence: [], history: [] };
+  const map = actorWantedMap(a);
+  const rec = map[key] && typeof map[key] === "object" ? map[key] : { heat: 0, evidence: [], history: [] };
   const prev = clampHeat(rec.heat);
   const rawDelta = Number(delta) || 0;
   const effDelta = professional && rawDelta > 0 ? Math.round(rawDelta * 0.5 * 2) / 2 : Math.round(rawDelta * 2) / 2;
   const next = clampHeat(prev + effDelta);
   rec.heat = next;
   const dateLabel = game.vedmak?.calendar?.formatDate?.()?.dateLabel ?? "";
-  rec.history ??= [];
+  rec.history = Array.isArray(rec.history) ? rec.history : [];
   rec.history.unshift({
     id: foundry.utils.randomID(),
     delta: Math.round((next - prev) * 10) / 10,
@@ -239,30 +285,44 @@ export async function adjustHeat(regionKey, delta, reason = "", { professional =
     date: dateLabel
   });
   rec.history = rec.history.slice(0, 30);
-  st.regions[key] = rec;
-  await saveWantedState(st);
+  map[key] = rec;
+  await a.update({ "system.wanted": map });
 
   if (!silent && next !== prev) {
     const info = heatLevelInfo(next);
     const sign = effDelta > 0 ? `+${effDelta}` : `${effDelta}`;
-    await utilPostCard(null, `Дурная слава: ${regionLabel(key)}`,
-      `<p><b>${esc(regionLabel(key))}</b>: ${prev} → <b>${next}</b> (${sign}) · <b>Ур. ${info.level} — ${esc(info.label)}</b>.</p>`
+    await utilPostCard(a, `Дурная слава (${a.name}): ${regionLabel(key)}`,
+      `<p><b>${esc(a.name)}</b> · <b>${esc(regionLabel(key))}</b>: ${prev} → <b>${next}</b> (${sign}) · <b>Ур. ${info.level} — ${esc(info.label)}</b>.</p>`
       + (reason ? `<p class="hint">${esc(reason)}</p>` : "")
       + (info.level > 0 ? `<p><small>Силы преследования: <b>${esc(info.forces)}</b>. ${esc(info.effect)}</small></p>` : ""),
       { icon: "fa-solid fa-fire" });
   }
-  return regionWanted(key);
+  return regionWanted(key, a);
 }
 
-/** Добавить улику в живой реестр региона (опционально сразу поднять Дурную славу). */
-export async function addEvidence(regionKey, { text, kind = "witness", note = "", applyHeat = false, professional = false } = {}) {
+/** Прямо задать личную Дурную славу персонажа в регионе (удобно со шкалы на листе «Параметры»). */
+export async function setHeat(actor, regionKey, targetHeat, reason = "", { silent = false } = {}) {
+  const a = resolveWantedActor(actor);
+  if (!a) return refuse("Выберите персонажа для изменения Дурной славы.");
+  const key = regionKey || detectCurrentWantedRegion();
+  const prev = regionWanted(key, a).heat;
+  const next = clampHeat(targetHeat);
+  const delta = Math.round((next - prev) * 2) / 2;
+  if (!delta) return regionWanted(key, a);
+  return adjustHeat(key, delta, reason, { actor: a, silent });
+}
+
+/** Добавить улику в личный реестр персонажа в регионе (опционально сразу поднять его Дурную славу). */
+export async function addEvidence(regionKey, { actor = null, actorUuid = null, text, kind = "witness", note = "", applyHeat = false, professional = false } = {}) {
   if (!game.user.isGM) return refuse("Вести реестр улик может только ведущий.");
+  const a = resolveWantedActor(actor ?? actorUuid);
+  if (!a) return refuse("Выберите персонажа для добавления улики.");
   const key = regionKey || detectCurrentWantedRegion();
   const cleanText = String(text ?? "").trim();
   if (!cleanText) return null;
-  const st = wantedState();
-  const rec = st.regions[key] ?? { heat: 0, evidence: [], history: [] };
-  rec.evidence ??= [];
+  const map = actorWantedMap(a);
+  const rec = map[key] && typeof map[key] === "object" ? map[key] : { heat: 0, evidence: [], history: [] };
+  rec.evidence = Array.isArray(rec.evidence) ? rec.evidence : [];
   const entry = {
     id: foundry.utils.randomID(),
     text: cleanText,
@@ -273,44 +333,50 @@ export async function addEvidence(regionKey, { text, kind = "witness", note = ""
     note: String(note ?? "").trim()
   };
   rec.evidence.unshift(entry);
-  st.regions[key] = rec;
-  await saveWantedState(st);
+  map[key] = rec;
+  await a.update({ "system.wanted": map });
   if (applyHeat) {
-    await adjustHeat(key, EVIDENCE_KINDS[entry.kind]?.defaultHeat ?? 1, `Улика (${EVIDENCE_KINDS[entry.kind]?.label}): ${cleanText}`, { professional });
+    await adjustHeat(key, EVIDENCE_KINDS[entry.kind]?.defaultHeat ?? 1, `Улика (${EVIDENCE_KINDS[entry.kind]?.label}): ${cleanText}`, { actor: a, professional });
   }
   return entry;
 }
 
-export async function toggleEvidence(regionKey, evidenceId) {
+export async function toggleEvidence(regionKey, evidenceId, actor = null) {
   if (!game.user.isGM) return null;
+  const a = resolveWantedActor(actor);
+  if (!a) return null;
   const key = regionKey || detectCurrentWantedRegion();
-  const st = wantedState();
-  const ev = st.regions[key]?.evidence?.find(e => e.id === evidenceId);
+  const map = actorWantedMap(a);
+  const ev = map[key]?.evidence?.find(e => e.id === evidenceId);
   if (!ev) return null;
   ev.active = !ev.active;
-  await saveWantedState(st);
+  await a.update({ "system.wanted": map });
   return ev;
 }
 
-export async function deleteEvidence(regionKey, evidenceId) {
+export async function deleteEvidence(regionKey, evidenceId, actor = null) {
   if (!game.user.isGM) return false;
+  const a = resolveWantedActor(actor);
+  if (!a) return false;
   const key = regionKey || detectCurrentWantedRegion();
-  const st = wantedState();
-  if (!st.regions[key]?.evidence) return false;
-  st.regions[key].evidence = st.regions[key].evidence.filter(e => e.id !== evidenceId);
-  await saveWantedState(st);
+  const map = actorWantedMap(a);
+  if (!map[key]?.evidence) return false;
+  map[key].evidence = map[key].evidence.filter(e => e.id !== evidenceId);
+  await a.update({ "system.wanted": map });
   return true;
 }
 
 /**
- * Просканировать отряд и владения партии (Волна 3) на контрабанду, Потайные карманы, Тайник и Притон контрабандистов.
+ * Просканировать персонажа (или партию, если actor не передан) и его владения на контрабанду,
+ * Потайные карманы, Тайник и Притон контрабандистов.
  */
-export function scanPartyContraband() {
-  const party = partyActors();
+export function scanPartyContraband(actor = null) {
+  const single = resolveWantedActor(actor);
+  const targets = single ? [single] : partyActors();
   const carriers = [];
   let totalItems = 0;
   let allHavePocket = true;
-  for (const a of party) {
+  for (const a of targets) {
     const items = actorContrabandItems(a);
     if (!items.length) continue;
     const hasPocket = actorHasHiddenPocket(a);
@@ -323,10 +389,16 @@ export function scanPartyContraband() {
       items: items.map(i => ({ id: i.id, name: i.name, qty: i.system?.quantity ?? 1 }))
     });
   }
-  // Связка с Волной 3 (Владения — актёр estate): Тайник и Притон контрабандистов
-  const estates = ccEnabled("propertyHoldings")
+  // Связка с владениями: учитываем владения, к которым привязан персонаж (либо общие без привязки)
+  const allEstates = ccEnabled("propertyHoldings")
     ? (game.actors?.filter(a => a.type === "estate") ?? [])
     : [];
+  const estates = single
+    ? allEstates.filter(e => {
+        const owners = Array.isArray(e.system?.owners) ? e.system.owners.filter(Boolean) : [];
+        return !owners.length || owners.includes(single.uuid);
+      })
+    : allEstates;
   const hasHiddenCache = estates.some(e => !!e.system?.derived?.hasHiddenCache);
   const hasSmugglersDen = estates.some(e => !!e.system?.derived?.hasSmugglersDen);
   const exposed = totalItems > 0 && !hasHiddenCache && !allHavePocket;
@@ -342,20 +414,23 @@ export function scanPartyContraband() {
 }
 
 /**
- * Аудит безопасности (начало сессии): сканирует улики и контрабанду, бросает расследование властей (Инт + Внимание)
- * и отправляет ГМу карточку с 1-клик кнопками повышения Дурной славы (+1 или +0,5 Профессионалы).
+ * Аудит безопасности (начало сессии): сканирует личные улики и контрабанду персонажа, бросает расследование властей
+ * и отправляет ГМу карточку с 1-клик кнопками повышения личной Дурной славы (+1 или +0,5 Профессионалы).
  */
-export async function runSecurityAudit(regionKey = null, { authorityBase = null, dc = 15, skipDialog = false } = {}) {
+export async function runSecurityAudit(regionKey = null, { actor = null, actorUuid = null, authorityBase = null, dc = 15, skipDialog = false } = {}) {
   if (!game.user.isGM) return refuse("Аудит безопасности проводит только ведущий.");
+  const a = resolveWantedActor(actor ?? actorUuid) ?? defaultWantedActor();
+  if (!a) return refuse("Выберите персонажа для проведения аудита безопасности.");
   const key = regionKey || detectCurrentWantedRegion();
-  const rw = regionWanted(key);
+  const rw = regionWanted(key, a);
   const activeEv = rw.evidence.filter(e => e.active);
-  const scan = scanPartyContraband();
+  const scan = scanPartyContraband(a);
 
   let base = Number(authorityBase);
   let targetDc = Number(dc) || 15;
   if (!skipDialog || !Number.isFinite(base)) {
     const content = await renderTemplate("systems/vedmak/templates/dialog/wanted/security-audit.hbs", {
+      actorName: a.name,
       regionLabel: rw.label,
       heat: rw.heat,
       heatLabel: rw.info.label,
@@ -369,7 +444,7 @@ export async function runSecurityAudit(regionKey = null, { authorityBase = null,
     });
 
     const picked = await DialogV2.wait({
-      window: { title: `Аудит безопасности — ${rw.label}`, icon: "fa-solid fa-magnifying-glass" },
+      window: { title: `Аудит безопасности — ${a.name} (${rw.label})`, icon: "fa-solid fa-magnifying-glass" },
       classes: ["vedmak", "vedmak-dialog"],
       position: { width: 500 },
       content,
@@ -397,6 +472,8 @@ export async function runSecurityAudit(regionKey = null, { authorityBase = null,
   const success = total > targetDc;
 
   const cardContent = await renderTemplate("systems/vedmak/templates/dialog/wanted/security-audit-card.hbs", {
+    actorUuid: a.uuid,
+    actorName: a.name,
     regionKey: key,
     regionLabel: rw.label,
     heat: rw.heat,
@@ -418,17 +495,19 @@ export async function runSecurityAudit(regionKey = null, { authorityBase = null,
     content: cardContent,
     whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
     speaker: { alias: "Аудит безопасности" },
-    flags: { [SYSTEM_ID]: { wantedAudit: { region: key, total, dc: targetDc, success, auditBonus: scan.auditBonus, contrabandCount: scan.totalItems } } }
+    flags: { [SYSTEM_ID]: { wantedAudit: { actorUuid: a.uuid, region: key, total, dc: targetDc, success, auditBonus: scan.auditBonus, contrabandCount: scan.totalItems } } }
   });
   return { total, dc: targetDc, success, scan, activeEvidence: activeEv.length, message: msg };
 }
 
-/** Выслать карателей: шёпот-шпаргалка ГМу + открытие EncounterBuilder с фильтром по уровню розыска. */
-export async function dispatchEnforcers(regionKey = null) {
+/** Выслать карателей: шёпот-шпаргалка ГМу + открытие EncounterBuilder с фильтром по уровню розыска персонажа. */
+export async function dispatchEnforcers(regionKey = null, actor = null) {
   if (!game.user.isGM) return refuse("Высылать карателей может только ведущий.");
-  const rw = regionWanted(regionKey);
+  const a = resolveWantedActor(actor) ?? defaultWantedActor();
+  const rw = regionWanted(regionKey, a);
   const info = rw.info;
   const content = await renderTemplate("systems/vedmak/templates/dialog/wanted/enforcers-card.hbs", {
+    actorName: a?.name ?? "",
     forces: info.forces,
     regionLabel: rw.label,
     level: info.level,
@@ -447,36 +526,55 @@ export async function dispatchEnforcers(regionKey = null) {
 
 /* --------------------- 4 действия снижения Дурной славы --------------------- */
 
-/** 1. «Призрак» (исчезновение): 1d6 дней изоляции → −1 Дурной славы + кнопка промотки Календаря. */
-export async function heatActionGhost(regionKey = null) {
+/** 1. «Призрак» (исчезновение): 1d6 дней изоляции → −1 личной Дурной славы + кнопка промотки Календаря. */
+export async function heatActionGhost(regionKey = null, { actor = null } = {}) {
   if (!game.user.isGM) return refuse("Выполнять снижение Дурной славы может ведущий.");
   const key = regionKey || detectCurrentWantedRegion();
+  let hero = resolveWantedActor(actor);
+  if (!hero) {
+    const party = partyActors();
+    if (!party.length) return refuse("Нет персонажей партии для действия «Призрак».");
+    if (party.length === 1) hero = party[0];
+    else {
+      const id = await DialogV2.prompt({
+        window: { title: "«Призрак» — кто залёг на дно?", icon: "fa-solid fa-ghost" },
+        content: `<div class="form-group"><label>Персонаж</label><select name="actorId">${party.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("")}</select></div>`,
+        ok: { label: "Залечь на дно", callback: (e, btn) => btn.form.elements.actorId.value },
+        rejectClose: false
+      });
+      if (!id) return null;
+      hero = game.actors.get(id);
+    }
+  }
+  if (!hero) return null;
   const roll = await new Roll("1d6").evaluate();
   const days = Math.max(1, Number(roll.total) || 1);
-  await adjustHeat(key, -1, `Залегли на дно («Призрак»): ${days} дн. изоляции`, { silent: true });
-  const rw = regionWanted(key);
-  await utilPostCard(null, `Снижение славы: «Призрак» (${rw.label})`,
-    `<p>Отряд залёг на дно на <b>${days} дн.</b> (1d6) — Дурная слава снижена на <b>−1</b> (теперь <b>${rw.heat}</b>, ${esc(rw.info.label)}).</p>`
+  await adjustHeat(key, -1, `Залёг на дно («Призрак»): ${days} дн. изоляции`, { actor: hero, silent: true });
+  const rw = regionWanted(key, hero);
+  await utilPostCard(hero, `Снижение славы: «Призрак» (${rw.label})`,
+    `<p><b>${esc(hero.name)}</b> залёг на дно на <b>${days} дн.</b> (1d6) — личная Дурная слава снижена на <b>−1</b> (теперь <b>${rw.heat}</b>, ${esc(rw.info.label)}).</p>`
     + `<div class="vd-chat-acts"><button type="button" class="vd-chat-btn vd-gm-only" data-vedmak="wantedAdvanceDays" data-days="${days}">Промотать Календарь (+${days} дн.)</button></div>`,
-    { icon: "fa-solid fa-ghost", flags: { [SYSTEM_ID]: { wantedGhost: { region: key, days } } } });
+    { icon: "fa-solid fa-ghost", flags: { [SYSTEM_ID]: { wantedGhost: { actorUuid: hero.uuid, region: key, days } } } });
   return { days, heat: rw.heat };
 }
 
-/** 2. «Подкупить свидетелей»: 50–100 кр., Знание улиц СЛ 16 → снимает улику-свидетеля. */
-export async function heatActionBribeWitness(regionKey = null, { actor = null, crowns = 75, evidenceId = "" } = {}) {
+/** 2. «Подкупить свидетелей»: 50–100 кр., Знание улиц СЛ 16 → снимает улику-свидетеля персонажа. */
+export async function heatActionBribeWitness(regionKey = null, { actor = null, crowns = 75, evidenceId = "", skipDialog = false } = {}) {
   const key = regionKey || detectCurrentWantedRegion();
-  const rw = regionWanted(key);
-  const witnesses = rw.evidence.filter(e => e.active && e.kind === "witness");
+  const explicitActor = resolveWantedActor(actor);
   const allParty = partyActors();
   const party = game.user.isGM ? allParty : allParty.filter(a => a.isOwner);
-  let hero = actor ?? party[0] ?? null;
+  let hero = explicitActor ?? party[0] ?? null;
+  const rw = regionWanted(key, hero);
+  const witnesses = rw.evidence.filter(e => e.active && e.kind === "witness");
   let pay = Number(crowns) || 75;
   let evId = evidenceId || witnesses[0]?.id || "";
 
-  if (!actor) {
-    if (!party.length) return refuse("Нет принадлежащего вам персонажа для проверки Знания улиц.");
+  if (!skipDialog) {
+    const pool = explicitActor ? [explicitActor] : party;
+    if (!pool.length) return refuse("Нет принадлежащего вам персонажа для проверки Знания улиц.");
     const content = await renderTemplate("systems/vedmak/templates/dialog/wanted/bribe-witness.hbs", {
-      party: party.map(a => ({ id: a.id, name: a.name, crowns: a.system.money?.crowns ?? 0 })),
+      party: pool.map(a => ({ id: a.id, name: a.name, crowns: a.system.money?.crowns ?? 0 })),
       hasWitnesses: witnesses.length > 0,
       witnesses: witnesses.map(w => ({ id: w.id, text: w.text }))
     });
@@ -509,7 +607,7 @@ export async function heatActionBribeWitness(regionKey = null, { actor = null, c
   const nonce = foundry.utils.randomID();
   const res = await hero.rollSkill("streetwise", {
     dc: 16,
-    skipDialog: !!actor,
+    skipDialog: !!skipDialog,
     subtitle: `Подкуп свидетелей (${pay} кр.)`,
     flags: { wantedCheck: { kind: "bribe", region: key, nonce, evId, pay } }
   });
@@ -522,8 +620,8 @@ export async function heatActionBribeWitness(regionKey = null, { actor = null, c
   const ok = Boolean(res.success);
   if (ok && evId) {
     if (game.user.isGM) {
-      const ev = regionWanted(key).evidence.find(e => e.id === evId);
-      if (ev?.active) await toggleEvidence(key, evId);
+      const ev = regionWanted(key, hero).evidence.find(e => e.id === evId);
+      if (ev?.active) await toggleEvidence(key, evId, hero);
     } else {
       await asGM("wantedHeatActionCommit", { kind: "bribe", region: key, heroUuid: hero.uuid, evId, pay, nonce });
     }
@@ -534,17 +632,19 @@ export async function heatActionBribeWitness(regionKey = null, { actor = null, c
   return { ok, total: res.total, spent: pay };
 }
 
-/** 3. «Связной» (подчистить дела): 500+ кр., Знание улиц СЛ 18 → −1 Дурной славы. */
-export async function heatActionFixer(regionKey = null, { actor = null, crowns = 500 } = {}) {
+/** 3. «Связной» (подчистить дела): 500+ кр., Знание улиц СЛ 18 → −1 личной Дурной славы. */
+export async function heatActionFixer(regionKey = null, { actor = null, crowns = 500, skipDialog = false } = {}) {
   const key = regionKey || detectCurrentWantedRegion();
+  const explicitActor = resolveWantedActor(actor);
   const allParty = partyActors();
   const party = game.user.isGM ? allParty : allParty.filter(a => a.isOwner);
-  let hero = actor ?? party[0] ?? null;
+  let hero = explicitActor ?? party[0] ?? null;
   let pay = Number(crowns) || 500;
-  if (!actor) {
-    if (!party.length) return refuse("Нет принадлежащего вам персонажа для проверки Знания улиц.");
+  if (!skipDialog) {
+    const pool = explicitActor ? [explicitActor] : party;
+    if (!pool.length) return refuse("Нет принадлежащего вам персонажа для проверки Знания улиц.");
     const content = await renderTemplate("systems/vedmak/templates/dialog/wanted/fixer.hbs", {
-      party: party.map(a => ({ id: a.id, name: a.name, crowns: a.system.money?.crowns ?? 0 }))
+      party: pool.map(a => ({ id: a.id, name: a.name, crowns: a.system.money?.crowns ?? 0 }))
     });
     const picked = await DialogV2.wait({
       window: { title: "Связной: подчистить дела (СЛ 18)", icon: "fa-solid fa-user-secret" },
@@ -570,7 +670,7 @@ export async function heatActionFixer(regionKey = null, { actor = null, crowns =
   const nonce = foundry.utils.randomID();
   const res = await hero.rollSkill("streetwise", {
     dc: 18,
-    skipDialog: !!actor,
+    skipDialog: !!skipDialog,
     subtitle: `Связной (${pay} кр.)`,
     flags: { wantedCheck: { kind: "fixer", region: key, nonce, pay } }
   });
@@ -583,28 +683,30 @@ export async function heatActionFixer(regionKey = null, { actor = null, crowns =
   const ok = Boolean(res.success);
   if (ok) {
     if (game.user.isGM) {
-      await adjustHeat(key, -1, `Связной подчистил дела (${hero.name}, ${pay} кр.)`, { silent: true });
+      await adjustHeat(key, -1, `Связной подчистил дела (${hero.name}, ${pay} кр.)`, { actor: hero, silent: true });
     } else {
       await asGM("wantedHeatActionCommit", { kind: "fixer", region: key, heroUuid: hero.uuid, pay, nonce });
     }
   }
   await utilPostCard(hero, "Связной (подчистка дел)",
-    `<p>${esc(hero.name)} заплатил <b>${pay} кр.</b> · Знание улиц: <b>${res.total}</b> против СЛ 18 → <b>${ok ? "Успех! Дурная слава −1." : "Провал — дела остались в архивах."}</b></p>`,
+    `<p>${esc(hero.name)} заплатил <b>${pay} кр.</b> · Знание улиц: <b>${res.total}</b> против СЛ 18 → <b>${ok ? "Успех! Личная Дурная слава −1." : "Провал — дела остались в архивах."}</b></p>`,
     { icon: "fa-solid fa-user-secret" });
   return { ok, total: res.total, spent: pay };
 }
 
-/** 4. «Жертвенный агнец»: Обман / Выступление СЛ 20 → успех −1 славы, ПРОВАЛ +1 славы! */
-export async function heatActionScapegoat(regionKey = null, { actor = null, skill = "deceit" } = {}) {
+/** 4. «Жертвенный агнец»: Обман / Выступление СЛ 20 → успех −1 личной славы, ПРОВАЛ +1 славы! */
+export async function heatActionScapegoat(regionKey = null, { actor = null, skill = "deceit", skipDialog = false } = {}) {
   const key = regionKey || detectCurrentWantedRegion();
+  const explicitActor = resolveWantedActor(actor);
   const allParty = partyActors();
   const party = game.user.isGM ? allParty : allParty.filter(a => a.isOwner);
-  let hero = actor ?? party[0] ?? null;
+  let hero = explicitActor ?? party[0] ?? null;
   let sk = skill;
-  if (!actor) {
-    if (!party.length) return refuse("Нет принадлежащего вам персонажа для проверки.");
+  if (!skipDialog) {
+    const pool = explicitActor ? [explicitActor] : party;
+    if (!pool.length) return refuse("Нет принадлежащего вам персонажа для проверки.");
     const content = await renderTemplate("systems/vedmak/templates/dialog/wanted/scapegoat.hbs", {
-      party: party.map(a => ({ id: a.id, name: a.name }))
+      party: pool.map(a => ({ id: a.id, name: a.name }))
     });
     const picked = await DialogV2.wait({
       window: { title: "Жертвенный агнец (СЛ 20)", icon: "fa-solid fa-masks-theater" },
@@ -627,7 +729,7 @@ export async function heatActionScapegoat(regionKey = null, { actor = null, skil
   const nonce = foundry.utils.randomID();
   const res = await hero.rollSkill(sk, {
     dc: 20,
-    skipDialog: !!actor,
+    skipDialog: !!skipDialog,
     subtitle: "Жертвенный агнец",
     flags: { wantedCheck: { kind: "scapegoat", region: key, nonce } }
   });
@@ -636,7 +738,7 @@ export async function heatActionScapegoat(regionKey = null, { actor = null, skil
   if (game.user.isGM) {
     await adjustHeat(key, ok ? -1 : 1,
       ok ? `Подстава удалась («Жертвенный агнец», ${hero.name})` : `Провал подставы («Жертвенный агнец», ${hero.name}) → +1 славы`,
-      { silent: true });
+      { actor: hero, silent: true });
   } else {
     await asGM("wantedHeatActionCommit", { kind: "scapegoat", region: key, heroUuid: hero.uuid, nonce });
   }
@@ -649,30 +751,32 @@ export async function heatActionScapegoat(regionKey = null, { actor = null, skil
 /**
  * Обработка риска продажи контрабанды (`clean` | `standard` | `dirty`) — вызывается из `storage.mjs` после продажи.
  */
-export async function handleContrabandSaleRisk({ itemName, payout, dealMode = "standard", regionKey = null, heroName = "" }) {
+export async function handleContrabandSaleRisk({ itemName, payout, dealMode = "standard", regionKey = null, heroName = "", actorUuid = "" }) {
   if (!ccEnabled("wantedHeat")) return null;
   const key = regionKey || detectCurrentWantedRegion();
   if (dealMode === "clean") return { delta: 0, mode: "clean" };
   if (dealMode === "dirty") {
     if (game.user.isGM) {
-      await adjustHeat(key, 1, `Грязная сделка контрабандой: «${itemName}» (${payout} кр., ${heroName})`);
+      const a = resolveWantedActor(actorUuid);
+      if (a) await adjustHeat(key, 1, `Грязная сделка контрабандой: «${itemName}» (${payout} кр.)`, { actor: a });
     } else {
-      await asGM("wantedContrabandDirty", { regionKey: key, itemName, payout, heroName });
+      await asGM("wantedContrabandDirty", { regionKey: key, itemName, payout, heroName, actorUuid });
     }
     return { delta: 1, mode: "dirty" };
   }
   // standard: отправить ГМу карточку немедленной проверки расследования
-  const payload = { regionKey: key, itemName, payout, heroName };
+  const payload = { regionKey: key, itemName, payout, heroName, actorUuid };
   if (game.user.isGM) await postContrabandStandardNotice(payload);
   else await asGM("wantedContrabandStandard", payload);
   return { delta: 0, mode: "standard" };
 }
 
-async function postContrabandStandardNotice({ regionKey, itemName, payout, heroName }) {
+async function postContrabandStandardNotice({ regionKey, itemName, payout, heroName, actorUuid = "" }) {
   const key = regionKey || detectCurrentWantedRegion();
   const content = await renderTemplate("systems/vedmak/templates/dialog/wanted/contraband-notice-card.hbs", {
     regionKey: key,
     regionLabel: regionLabel(key),
+    actorUuid,
     heroName,
     itemName,
     payout
@@ -719,21 +823,23 @@ export async function handleWantedHeatActionCommit({ kind, region, heroUuid, evI
   const ok = Boolean(chk.success);
   if (kind === "bribe") {
     if (ok && evId) {
-      const ev = regionWanted(key).evidence.find(e => e.id === evId);
-      if (ev?.active) await toggleEvidence(key, evId);
+      const ev = regionWanted(key, hero).evidence.find(e => e.id === evId);
+      if (ev?.active) await toggleEvidence(key, evId, hero);
     }
   } else if (kind === "fixer") {
-    if (ok) await adjustHeat(key, -1, `Связной подчистил дела (${hero.name}, ${pay} кр.)`, { silent: true });
+    if (ok) await adjustHeat(key, -1, `Связной подчистил дела (${hero.name}, ${pay} кр.)`, { actor: hero, silent: true });
   } else if (kind === "scapegoat") {
     await adjustHeat(key, ok ? -1 : 1,
       ok ? `Подстава удалась («Жертвенный агнец», ${hero.name})` : `Провал подставы («Жертвенный агнец», ${hero.name}) → +1 славы`,
-      { silent: true });
+      { actor: hero, silent: true });
   }
   return { ok };
 }
 
-export async function handleWantedContrabandDirty({ regionKey, itemName, payout, heroName }) {
-  await adjustHeat(regionKey, 1, `Грязная сделка контрабандой: «${itemName}» (${payout} кр., ${heroName})`);
+export async function handleWantedContrabandDirty({ regionKey, itemName, payout, heroName, actorUuid = "" }) {
+  const a = resolveWantedActor(actorUuid);
+  if (!a) return;
+  await adjustHeat(regionKey, 1, `Грязная сделка контрабандой: «${itemName}» (${payout} кр., ${heroName})`, { actor: a });
 }
 
 export async function handleWantedContrabandStandard(payload) {
@@ -743,9 +849,11 @@ export async function handleWantedContrabandStandard(payload) {
 export async function handleWantedAdjustHeat(_message, button) {
   if (!game.user.isGM) return refuse("Изменять Дурную славу может только ведущий.");
   const region = button.dataset.region || detectCurrentWantedRegion();
+  const actor = resolveWantedActor(button.dataset.actorUuid) ?? defaultWantedActor();
+  if (!actor) return refuse("Не найден персонаж для изменения Дурной славы.");
   const delta = Number(button.dataset.delta) || 1;
   const reason = button.dataset.reason || "Проверка розыска";
-  await adjustHeat(region, delta, reason);
+  await adjustHeat(region, delta, reason, { actor });
   button.dataset.done = "1";
   button.disabled = true;
   button.textContent = "✓ Применено";
@@ -762,7 +870,8 @@ export async function handleWantedAdvanceDays(_message, button) {
 
 export async function handleWantedContrabandAudit(_message, button) {
   if (!game.user.isGM) return refuse("Аудит проводит только ведущий.");
-  await runSecurityAudit(button.dataset.region || detectCurrentWantedRegion());
+  const actor = resolveWantedActor(button.dataset.actorUuid) ?? defaultWantedActor();
+  await runSecurityAudit(button.dataset.region || detectCurrentWantedRegion(), { actor });
 }
 
 /** Зарегистрировать сокеты и чат-кнопки модуля «Дурная слава и розыск». */

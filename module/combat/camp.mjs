@@ -439,9 +439,18 @@ export async function openPartyCamp({ mode = "night", actorIds = null } = {}) {
     }))
   ];
 
+  const heroUuidSet = new Set(allHeroes.map(a => a.uuid));
   const estates = ccEnabled("propertyHoldings")
     ? game.actors.filter(a => a.type === "estate" && a.testUserPermission(game.user, "OBSERVER"))
-        .map(e => ({ uuid: e.uuid, label: `${e.name}${e.system?.derived?.restBonuses?.note ? ` (${e.system.derived.restBonuses.note})` : ""}` }))
+        .map(e => {
+          const owned = Array.isArray(e.system?.owners) && e.system.owners.some(u => heroUuidSet.has(u));
+          return {
+            uuid: e.uuid,
+            owned,
+            label: `${owned ? "★ " : ""}${e.name}${e.system?.derived?.restBonuses?.note ? ` (${e.system.derived.restBonuses.note})` : ""}`
+          };
+        })
+        .sort((a, b) => Number(b.owned) - Number(a.owned))
     : [];
 
   const content = await renderTemplate("systems/vedmak/templates/dialog/party-camp.hbs", {

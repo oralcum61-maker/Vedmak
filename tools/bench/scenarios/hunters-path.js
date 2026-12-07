@@ -11,7 +11,8 @@ const origSettings = {
   critTailsWings: game.settings.get("vedmak", "critTailsWings"),
   performanceEnhancing: game.settings.get("vedmak", "performanceEnhancing"),
   peSplitTrollDecoction: game.settings.get("vedmak", "peSplitTrollDecoction"),
-  huntersPath: game.settings.get("vedmak", "huntersPath")
+  huntersPath: game.settings.get("vedmak", "huntersPath"),
+  huntersPathOpts: foundry.utils.deepClone(game.settings.get("vedmak", "huntersPathOpts"))
 };
 
 const { CompendiumBrowser } = game.vedmak.browser;
@@ -313,11 +314,47 @@ try {
   ok(!!gmApp?.element?.querySelector("button[data-app='hunting']"), "На «Экране ведущего» появилась кнопка «Охота»");
   await gmApp?.close({ animate: false });
 
-  // Открываем HuntingApp и проверяем вёрстку
+  // Открываем HuntingApp и проверяем вёрстку + 3 уровня сложности и настройки СЛ мира
   const huntApp = game.vedmak.hunting.open(hunter);
   await wait(240);
   const hEl = document.getElementById("vedmak-hunting");
   ok(!!hEl && hEl.querySelectorAll(".hp-phase").length === 3, "Окно «Путь охотника» открылось со всеми 3 фазами");
+  const diffSel = hEl?.querySelector("select[name='difficulty']");
+  ok(!!diffSel && diffSel.options.length === 3, `В окне охоты есть выпадающий список сложности из 3 пунктов (${diffSel?.options.length ?? 0})`);
+
+  // Проверяем правку базовых СЛ поиска/охоты в настройках системы + переключение пресета «Тяжёлая (+4)»
+  const customOpts = foundry.utils.deepClone(origSettings.huntersPathOpts);
+  customOpts.terrainDc.forest = 15;
+  customOpts.preyDc.medium = 18;
+  customOpts.presets = [
+    { key: "normal", label: "Обычная", mod: 0 },
+    { key: "hard", label: "Тяжёлая", mod: 4 },
+    { key: "brutal", label: "Суровая", mod: 8 }
+  ];
+  await game.settings.set("vedmak", "huntersPathOpts", customOpts);
+  await wait(200);
+  // Выставляем Лес явно, если биом по умолчанию другой
+  const terSel = document.querySelector("#vedmak-hunting select[name='terrain']");
+  if (terSel && terSel.value !== "forest") {
+    terSel.value = "forest";
+    terSel.dispatchEvent(new Event("change", { bubbles: true }));
+    await wait(140);
+  }
+  const forestNorm = Number(document.querySelector("#vedmak-hunting input[name='trackDc']")?.value);
+  const medNorm = Number(document.querySelector("#vedmak-hunting input[name='engageDc']")?.value);
+  ok(forestNorm === 15 && medNorm === 18,
+    `Настройки системы изменили базовые СЛ охоты и поиска дичи (Лес=${forestNorm}, Обычный зверь=${medNorm})`);
+  const dSel2 = document.querySelector("#vedmak-hunting select[name='difficulty']");
+  dSel2.value = "hard";
+  dSel2.dispatchEvent(new Event("change", { bubbles: true }));
+  await wait(160);
+  const forestHard = Number(document.querySelector("#vedmak-hunting input[name='trackDc']")?.value);
+  const medHard = Number(document.querySelector("#vedmak-hunting input[name='engageDc']")?.value);
+  ok(forestHard === 19 && medHard === 22,
+    `Пресет «Тяжёлая (+4)» сразу сдвинул СЛ поиска и добывания (Лес=${forestHard}, Обычный зверь=${medHard})`);
+  // Возвращаем стандартные настройки СЛ перед проверкой классических фаз (Прикормка 12 → 9)
+  await game.settings.set("vedmak", "huntersPathOpts", origSettings.huntersPathOpts);
+  await wait(160);
 
   /* ======================================================================== */
   /*  7. Все 3 фазы: Выслеживание + Поворот, Добывание + Прикормка, Разделка  */
@@ -391,6 +428,7 @@ try {
       await app.close({ animate: false }).catch(() => {});
     }
   }
+  await game.settings.set("vedmak", "huntersPathOpts", origSettings.huntersPathOpts);
   await game.settings.set("vedmak", "huntersPath", origSettings.huntersPath);
   await game.settings.set("vedmak", "peSplitTrollDecoction", origSettings.peSplitTrollDecoction);
   await game.settings.set("vedmak", "performanceEnhancing", origSettings.performanceEnhancing);

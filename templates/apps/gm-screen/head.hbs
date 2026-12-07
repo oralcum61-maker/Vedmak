@@ -23,9 +23,9 @@
     <span class="gs-dock-sep" aria-hidden="true"></span>
     <div class="gs-dock-group gs-dock-modules">
       {{#if wantedPill}}
-      <button type="button" class="rs-btn gs-dock-btn gs-heat-pill t-{{wantedPill.tone}}" data-action="launch" data-app="wanted" data-region="{{wantedPill.region}}" data-tooltip="{{wantedPill.tip}}"><i class="fa-solid fa-fire" aria-hidden="true"></i> Розыск · Ур. {{wantedPill.level}}</button>
+      <button type="button" class="rs-btn gs-dock-btn gs-heat-pill t-{{wantedPill.tone}}" data-action="launch" data-app="wanted" data-region="{{wantedPill.region}}" data-tooltip="{{wantedPill.tip}}"><i class="fa-solid fa-fire" aria-hidden="true"></i> Розыск · {{wantedPill.count}}</button>
       {{else if wantedEnabled}}
-      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="wanted" data-tooltip="Дурная слава, розыск и чёрный рынок (уровень 0)"><i class="fa-solid fa-fire-flame-simple" aria-hidden="true"></i> Розыск</button>
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="wanted" data-tooltip="Личная Дурная слава, розыск и чёрный рынок"><i class="fa-solid fa-fire-flame-simple" aria-hidden="true"></i> Розыск</button>
       {{/if}}
       {{#if medicsEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="diseases" data-tooltip="Журнал медика: 21 болезнь и проклятие, диагностика и лечение"><i class="fa-solid fa-virus" aria-hidden="true"></i> Медик</button>{{/if}}
       {{#if bankEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="bank" data-tooltip="Континентальный банк: счета, чеки, займы, инвестиции"><i class="fa-solid fa-landmark" aria-hidden="true"></i> Банк</button>{{/if}}

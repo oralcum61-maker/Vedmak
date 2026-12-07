@@ -146,7 +146,7 @@ export async function processChroniclePulse(worldTime, delta) {
         const signed = r.delta > 0 ? `+${r.delta}` : String(r.delta);
         const rKey = doneKey(r.id);
         blocks.push(`<div class="vd-pulse-item">
-          <div><b><i class="fa-solid fa-envelope-open-text"></i> Вести достигли «${esc(r.factionName)}»:</b> ${signed} ПФ (${esc(r.reason)})</div>
+          <div><b><i class="fa-solid fa-envelope-open-text"></i> Вести достигли «${esc(r.factionName)}»${r.actorName ? ` (${esc(r.actorName)})` : ""}:</b> ${signed} ПФ (${esc(r.reason)})</div>
           <div class="vd-chat-acts">
             <button type="button" class="vd-chat-btn" data-vedmak="pulseApplyRumor" data-pulse-key="${esc(rKey)}" data-rumor-id="${esc(r.id)}">Применить ПФ</button>
             <button type="button" class="vd-chat-btn" data-vedmak="pulseCancelRumor" data-pulse-key="${esc(rKey)}" data-rumor-id="${esc(r.id)}">Остановить утечку</button>

@@ -3,7 +3,7 @@
 
 import { STORAGE_KINDS, SHOP_PROFILES, SETTLEMENT_SIZES } from "../data/actor/loot.mjs";
 import {
-  STORAGE_GROUPS, takeFromStorage, takeStorageMoney, putIntoStorage, priceFor, unitPrice,
+  STORAGE_GROUPS, takeFromStorage, takeStorageMoney, putIntoStorage, priceFor, unitPrice, resolveShopBuyer,
   effectiveMarkup, effectiveBuyback, activeVisitHaggle, STACKABLE, crownsLabel, shopRefusalReason
 } from "../character/storage.mjs";
 import { wantedShopModifiers } from "../campaign/wanted.mjs";
@@ -71,6 +71,7 @@ export class LootSheetImpl {
     const limited = this.limitedView;
     const canTake = !limited;
 
+    const buyer = shop ? resolveShopBuyer(actor) : null;
     // Вещи по группам: тип из списка — своя группа, прочее — «Прочее»
     const byType = new Map();
     for (const item of actor.items) {
@@ -88,8 +89,8 @@ export class LootSheetImpl {
           id: item.id, img: item.img, name: item.name, qty, stack: STACKABLE.includes(item.type),
           contraband: ccEnabled("wantedHeat") && isContrabandItem(item),
           weight: weight ? kg(weight) : "",
-          price: shop ? (cost ? crownsLabel(unitPrice(actor, item)) : "") : (cost ? crownsLabel(cost) : ""),
-          takeLabel: shop ? (cost ? `Купить · ${crownsLabel(priceFor(actor, item, 1))}` : "Взять") : "Взять"
+          price: shop ? (cost ? crownsLabel(unitPrice(actor, item, buyer)) : "") : (cost ? crownsLabel(cost) : ""),
+          takeLabel: shop ? (cost ? `Купить · ${crownsLabel(priceFor(actor, item, 1, 0, buyer))}` : "Взять") : "Взять"
         };
       });
       return { type, label, items, count: items.length };
@@ -99,15 +100,16 @@ export class LootSheetImpl {
     const money = currencies().map(c => ({ key: c.key, label: c.label, abbr: c.abbr, value: system.money?.[c.key] ?? 0 }));
     const hasMoney = money.some(m => m.value > 0);
 
-    // Данные умной лавки: профиль, поселение, фракция, Дурная слава, активные заказы мастеру
-    const facMod = shop ? factionShopModifiers(system.factionId) : null;
-    const wantedMod = shop ? wantedShopModifiers(actor) : null;
-    const refusalReason = shop ? shopRefusalReason(actor) : "";
+    // Данные умной лавки: профиль, поселение, личная фракция и Дурная слава покупателя, заказы мастеру
+    const facMod = shop ? factionShopModifiers(system.factionId, buyer) : null;
+    const wantedMod = shop ? wantedShopModifiers(actor, null, buyer) : null;
+    const refusalReason = shop ? shopRefusalReason(actor, buyer) : "";
     const shopBlocked = Boolean(refusalReason) && !game.user.isGM;
+    const buyerPrefix = buyer ? `${buyer.name} · ` : "";
     const wantedHint = wantedMod?.enabled
       ? (wantedMod.isFence
-          ? `Чёрный рынок · выкуп контрабанды ${wantedMod.contrabandBuybackPct}%${wantedMod.havekarBonus ? " (Поборник Гавенкаров!)" : ""}`
-          : (wantedMod.level === 1 ? `Дурная слава Ур. 1 (${wantedMod.regionLabel}): цены удвоены (×2)` : ""))
+          ? `Чёрный рынок · выкуп контрабанды ${wantedMod.contrabandBuybackPct}%${wantedMod.havekarBonus ? ` (${buyer?.name ?? ""}: Поборник Гавенкаров!)` : ""}`
+          : (wantedMod.level === 1 ? `${buyerPrefix}Дурная слава Ур. 1 (${wantedMod.regionLabel}): цены удвоены (×2)` : ""))
       : "";
     const now = game.time?.worldTime ?? 0;
     const orders = shop ? (system.orders ?? []).filter(o => o.status === "pending").map(o => {
@@ -135,11 +137,11 @@ export class LootSheetImpl {
         .map(([key, p]) => ({ key, label: p.label, selected: key === (system.shopProfile ?? "") })),
       settlementSizes: Object.entries(SETTLEMENT_SIZES).map(([key, p]) => ({ key, label: p.label, selected: key === (system.settlementSize ?? "town") })),
       factionOptions: factions().map(f => ({ id: f.id, name: f.name, selected: f.id === (system.factionId ?? "") })),
-      effMarkup: shop ? effectiveMarkup(actor) : 100,
-      effBuyback: shop ? effectiveBuyback(actor) : 50,
+      effMarkup: shop ? effectiveMarkup(actor, buyer) : 100,
+      effBuyback: shop ? effectiveBuyback(actor, null, buyer) : 50,
       visitHaggle: shop ? activeVisitHaggle(actor) : null,
       expandedHaggle: shop && voOpt("voExpandedHaggling"),
-      factionHint: facMod?.faction ? `${facMod.faction.name}: ${facMod.info.label} (${facMod.info.socialHint})` : "",
+      factionHint: facMod?.faction ? `${buyerPrefix}${facMod.faction.name}: ${facMod.info.label} (${facMod.info.socialHint})` : "",
       wantedHint,
       refusalReason,
       shopBlocked,

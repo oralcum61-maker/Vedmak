@@ -169,6 +169,7 @@ Hooks.once("init", () => {
     CombatHud,
     SceneNexus,
     CombatTechniquesConfig: lazySettingsMenu(() => import("./module/apps/combat-techniques-config.mjs").then(m => m.CombatTechniquesConfig)),
+    HuntingConfig: lazySettingsMenu(() => import("./module/apps/hunting-config.mjs").then(m => m.HuntingConfig)),
     CurrencyConfig: lazySettingsMenu(() => import("./module/apps/currency-config.mjs").then(m => m.CurrencyConfig)),
     SchoolConfig: lazySettingsMenu(() => import("./module/apps/school-config.mjs").then(m => m.SchoolConfig)),
     CleanupApp: lazySettingsMenu(() => import("./module/apps/cleanup.mjs").then(m => m.CleanupApp)),

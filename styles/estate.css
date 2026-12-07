@@ -934,3 +934,69 @@
 .vd-est-dir-info b { display: block; font: 400 16px/1.15 var(--vd-font-head); color: var(--vd-silver, #f1ece0); }
 .vd-est-dir-info a:hover b { color: #f0d68f; }
 .vd-est-dir-info small { display: block; font-size: 11px; color: var(--vd-ash, #a8a296); }
+
+/* ─── Привязанные персонажи-владельцы в шапке владения ─── */
+.vd-est-owners {
+  flex: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 10px 16px 0; padding: 6px 10px; border-radius: 3px;
+  background: #14161a; border: 1px solid #060708; box-shadow: var(--vd-sink-sm);
+}
+.vd-est-owners-cap {
+  flex: none; display: inline-flex; align-items: center; gap: 5px;
+  font: 600 9.5px/1 var(--vd-font-body); letter-spacing: .15em; text-transform: uppercase; color: #9e988c;
+}
+.vd-est-owners-cap i { color: #d8bc79; font-size: 11px; }
+.vd-est-owner-chips { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.vd-est-owners-empty { font-size: 11.5px; font-style: italic; color: #857f74; }
+.vd-est-owner-chip {
+  display: inline-flex; align-items: center; gap: 2px;
+  padding: 2px 4px 2px 3px; border-radius: 2px;
+  background: #22242a linear-gradient(180deg, rgba(255, 245, 225, .08), rgba(0, 0, 0, .28));
+  border: 1px solid #060708; box-shadow: var(--vd-lift-sm);
+}
+.vd-est-owner-open {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; min-height: 0; margin: 0; padding: 0 5px 0 1px;
+  border: 0; background: transparent; color: #f1ece0; font-size: 12px;
+  cursor: var(--cursor-pointer, pointer);
+}
+.vd-est-owner-open img {
+  width: 20px; height: 20px; border-radius: 50%; object-fit: cover; border: 1px solid #7c7568;
+}
+.vd-est-owner-open:hover { color: #f0d68f; }
+.vd-est-owner-del {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 2px; background: transparent; color: #8b857a;
+  cursor: var(--cursor-pointer, pointer);
+}
+.vd-est-owner-del:hover { color: #f0a490; background: rgba(184, 67, 44, .2); }
+
+/* ─── Редактируемое жалование персонала и базовая стоимость содержания ─── */
+.vd-est-wage-edit {
+  display: inline-flex; align-items: center; gap: 4px; margin: 0;
+  font-size: 11px; color: #d8bc79;
+}
+.vedmak.sheet.estate-sheet .vd-est-wage-edit input[type="number"] {
+  width: 56px; height: 22px; padding: 0 4px; text-align: center;
+  font: 600 11.5px/1 var(--vd-font-body); font-variant-numeric: tabular-nums;
+  color: #f0d68f; background: #0b0c0e; border: 1px solid #2e3038; border-radius: 2px;
+}
+.vedmak.sheet.estate-sheet .vd-est-wage-edit.is-custom input[type="number"] {
+  border-color: rgba(201, 163, 82, .65);
+}
+.vd-est-upkeep-base { grid-column: 1 / -1; }
+.vd-est-upkeep-row { display: flex; align-items: center; gap: 6px; }
+.vd-est-upkeep-row input { flex: 1; min-width: 0; }
+.vd-est-upkeep-sum {
+  padding: 5px 9px; border-radius: 2px; font-size: 11.5px; color: #c8c1b2;
+  background: var(--vd-well, #0c0d0f); border: 1px solid #040405; box-shadow: var(--vd-sink-sm);
+}
+.vd-est-upkeep-sum b { color: #f0d68f; font-variant-numeric: tabular-nums; }
+.vd-est-upkeep-sum em { font-style: italic; color: #a8a296; }
+
+/* Диалог выбора владельцев */
+.vd-est-pick-list { display: flex; flex-direction: column; gap: 5px; max-height: 260px; overflow-y: auto; margin-top: 6px; }
+.vd-est-pick-row {
+  padding: 5px 8px; border-radius: 2px;
+  background: #141519; border: 1px solid #282a31;
+}
+.vd-est-pick-row img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; border: 1px solid #7c7568; }

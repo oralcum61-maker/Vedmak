@@ -1,0 +1,91 @@
+<div class="hp-cfg-wrap">
+  <div class="hp-cfg-scroll">
+    <section class="hp-cfg-sec">
+      <div class="hp-cfg-head">
+        <h3>3 уровня сложности вылазки</h3>
+        <span class="hp-cfg-hint">Выпадающий список в окне охоты — прибавляет поправку ко всем фазам</span>
+      </div>
+      <div class="hp-cfg-presets">
+        {{#each presets}}
+        <div class="hp-cfg-preset-row">
+          <label class="hp-cfg-radio" data-tooltip="Уровень сложности по умолчанию для новых вылазок">
+            <input type="radio" name="defaultPreset" value="{{key}}" {{#if isDefault}}checked{{/if}}>
+            <span>По умолч.</span>
+          </label>
+          <input type="text" class="hp-cfg-label-in" name="presets.{{key}}.label" value="{{label}}" placeholder="Название уровня" aria-label="Название уровня сложности">
+          <label class="hp-cfg-mod">
+            <span>Сдвиг СЛ</span>
+            <input type="number" name="presets.{{key}}.mod" value="{{mod}}" min="-20" max="30" step="1">
+          </label>
+        </div>
+        {{/each}}
+      </div>
+      <label class="hp-cfg-chk">
+        <input type="checkbox" name="allowPlayerDcEdit" {{checked allowPlayerDcEdit}}>
+        <span>Разрешить игрокам выбирать уровень сложности и править СЛ в окне охоты</span>
+      </label>
+    </section>
+
+    <section class="hp-cfg-sec">
+      <div class="hp-cfg-head">
+        <h3>Поиск дичи (Фаза I · Выслеживание)</h3>
+        <span class="hp-cfg-hint">Базовые СЛ по местностям до учёта уровня сложности</span>
+      </div>
+      <div class="hp-cfg-grid">
+        {{#each terrains}}
+        <label class="hp-cfg-field" data-tooltip="{{hint}} (по умолчанию СЛ {{defaultDc}})">
+          <span>{{label}}</span>
+          <input type="number" name="terrainDc.{{key}}" value="{{dc}}" min="1" max="40" step="1">
+        </label>
+        {{/each}}
+      </div>
+    </section>
+
+    <section class="hp-cfg-sec">
+      <div class="hp-cfg-head">
+        <h3>Добывание и рыбалка (Фаза II)</h3>
+        <span class="hp-cfg-hint">Базовые СЛ по классам дичи и для рыбалки</span>
+      </div>
+      <div class="hp-cfg-grid">
+        {{#each prey}}
+        <label class="hp-cfg-field" data-tooltip="По умолчанию СЛ {{defaultDc}}">
+          <span>{{label}}</span>
+          <input type="number" name="preyDc.{{key}}" value="{{dc}}" min="1" max="40" step="1">
+        </label>
+        {{/each}}
+        <label class="hp-cfg-field" data-tooltip="По умолчанию СЛ {{defaultFishingDc}}">
+          <span>Рыбалка (базовая СЛ)</span>
+          <input type="number" name="fishingDc" value="{{fishingDc}}" min="1" max="40" step="1">
+        </label>
+      </div>
+    </section>
+
+    <section class="hp-cfg-sec">
+      <div class="hp-cfg-head">
+        <h3>Разделка добычи (Фаза III)</h3>
+        <span class="hp-cfg-hint">Базовые СЛ разделки по классам дичи и для улова</span>
+      </div>
+      <div class="hp-cfg-grid">
+        {{#each prey}}
+        <label class="hp-cfg-field" data-tooltip="По умолчанию СЛ {{defaultHarvestDc}}">
+          <span>{{label}}</span>
+          <input type="number" name="harvestDc.{{key}}" value="{{harvestDc}}" min="1" max="40" step="1">
+        </label>
+        {{/each}}
+        <label class="hp-cfg-field" data-tooltip="По умолчанию СЛ {{defaultFishHarvestDc}}">
+          <span>Рыбалка (разделка)</span>
+          <input type="number" name="harvestDc.fish" value="{{fishHarvestDc}}" min="1" max="40" step="1">
+        </label>
+      </div>
+    </section>
+  </div>
+
+  <footer class="hp-cfg-foot">
+    <button type="button" class="go-btn steel" data-action="resetDefaults">
+      <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Сбросить по умолчанию
+    </button>
+    <button type="submit" class="go-btn blood">
+      <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Сохранить
+    </button>
+  </footer>
+</div>

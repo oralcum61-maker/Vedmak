@@ -18,7 +18,7 @@ import { activeHexesOf } from "../magic/cast.mjs";
 import { adrenalineState } from "../combat/adrenaline.mjs";
 import { hpEnabled } from "../config/hunters-path.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
-import { currentRegionHeat } from "../campaign/wanted.mjs";
+import { currentRegionHeat, regionWanted } from "../campaign/wanted.mjs";
 import { actorDiseases, MedicsLedgerApp } from "../campaign/diseases.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
@@ -52,7 +52,8 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       toggleStatus: GmScreen.#onToggleStatus,
       pickStatus: GmScreen.#onPickStatus,
       inspectHexes: GmScreen.#onInspectHexes,
-      inspectDiseases: GmScreen.#onInspectDiseases
+      inspectDiseases: GmScreen.#onInspectDiseases,
+      inspectWanted: GmScreen.#onInspectWanted
     }
   };
 
@@ -111,9 +112,11 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       investigationEnabled: !!worldSetting("investigation", true),
       huntersPath,
       wantedEnabled,
-      wantedPill: heat.enabled && heat.heat > 0 ? {
+      wantedPill: heat.enabled && heat.wantedHeroes?.length ? {
         region: heat.region, label: heat.label, heat: heat.heat, level: heat.level,
-        tone: heat.info.tone, tip: `Дурная слава Ур. ${heat.level} (${heat.info.label}) в регионе «${heat.label}» — открыть Розыск`
+        count: heat.wantedHeroes.length,
+        tone: heat.info.tone,
+        tip: `Личный розыск (${heat.label}): ${heat.wantedHeroes.map(h => `${h.name} — Ур. ${h.level} (${h.heat})`).join(", ")}`
       } : null,
       diplomatsEnabled,
       medicsEnabled,
@@ -152,6 +155,8 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
     const hexes = activeHexesOf(a);
     const diseases = actorDiseases(a);
     const medicsOn = ccEnabled("medicsLedger");
+    const wantedOn = ccEnabled("wantedHeat");
+    const heroWanted = wantedOn ? regionWanted(null, a) : null;
     const adren = adrenalineState(a);
     const showAdren = adren.enabled && (adren.value > 0 || adren.tempHp > 0);
     return {
@@ -168,6 +173,12 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       diseaseTip: diseases.length
         ? diseases.map(x => `${x.def.name} (${x.progress})`).join(" · ")
         : "Журнал медика: нет активных болезней (нажмите, чтобы открыть справочник или заразить)",
+      wantedOn,
+      wantedHeat: heroWanted?.heat ?? 0,
+      wantedTone: heroWanted?.info?.tone ?? "ok",
+      wantedTip: heroWanted?.heat > 0
+        ? `Личная Дурная слава (${heroWanted.label}): Ур. ${heroWanted.level} (${heroWanted.heat}/5) — нажмите, чтобы изменить`
+        : `Личная Дурная слава (${heroWanted?.label ?? ""}): 0 — нажмите, чтобы выдать`,
       adrenaline: showAdren ? {
         value: adren.value, max: adren.max, tempHp: adren.tempHp, urgent: adren.canSurvive,
         tip: `Адреналин: ${adren.value} из ${adren.max} кост. d6${adren.tempHp ? ` · Врем. ПЗ +${adren.tempHp}` : ""}`
@@ -263,6 +274,11 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onInspectDiseases(event, target) {
     const actor = await fromUuid(target.closest("[data-uuid]")?.dataset.uuid);
     if (actor) MedicsLedgerApp.open(actor);
+  }
+
+  static async #onInspectWanted(event, target) {
+    const actor = await fromUuid(target.closest("[data-uuid]")?.dataset.uuid);
+    game.vedmak?.contracts?.open?.({ tab: "wanted", actorId: actor?.id });
   }
 
   static #onPickAll() {

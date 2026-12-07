@@ -33,6 +33,18 @@
           </span>
         </div>
         {{/if}}
+        {{#if linkedEstates.length}}
+        <div class="line vd-bio-estates">
+          <span class="cap">Владения</span>
+          <div class="vd-bio-estate-chips">
+            {{#each linkedEstates}}
+            <button type="button" class="vd-bio-estate-chip" data-action="openLinkedEstate" data-estate-uuid="{{uuid}}" data-tooltip="Открыть владение ({{upkeep}} кр./мес.)">
+              <i class="fa-solid fa-chess-rook" aria-hidden="true"></i> {{name}}
+            </button>
+            {{/each}}
+          </div>
+        </div>
+        {{/if}}
       </div>
       <div class="quotes">
         <label class="quote"><span class="cap">Внешность</span><textarea name="system.details.appearance" rows="2" placeholder="Как выглядит">{{system.details.appearance}}</textarea></label>

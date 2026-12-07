@@ -11,11 +11,13 @@ import {
   openContractMystery, spawnContractMonsters, parseCrownsAmount,
   factions, saveFactions, newFaction, shiftFactionStanding, standingInfo,
   effectiveStandingInfo, enrichFaction, factionCrest, factionStanding100, clampStanding100,
+  factionForActor, actorFactionStanding, actorFactionStanding100,
   diplomatRumors, applyDiplomatRumor, cancelDiplomatRumor, addCatalogFaction, rollNpcRecognition
 } from "../campaign/contracts.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import {
   HEAT_LEVELS, WANTED_REGIONS, EVIDENCE_KINDS, detectCurrentWantedRegion, regionWanted,
+  defaultWantedActor, resolveWantedActor,
   adjustHeat, addEvidence, toggleEvidence, deleteEvidence, scanPartyContraband,
   runSecurityAudit, dispatchEnforcers, heatActionGhost, heatActionBribeWitness,
   heatActionFixer, heatActionScapegoat
@@ -62,6 +64,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
       cancelRumor: ContractBoardApp.#onCancelRumor,
       // Волна 1: Дурная слава и розыск (#2)
       pickWantedRegion: ContractBoardApp.#onPickWantedRegion,
+      openSelectedActor: ContractBoardApp.#onOpenSelectedActor,
       wantedAdjust: ContractBoardApp.#onWantedAdjust,
       wantedAddEvidence: ContractBoardApp.#onWantedAddEvidence,
       wantedToggleEvidence: ContractBoardApp.#onWantedToggleEvidence,
@@ -90,6 +93,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
   selectedContract = "";
   selectedFaction = "";
   wantedRegion = "";
+  selectedActorId = "";
 
   static #REALM_LABELS = {
     temeria: "Темерия", velen: "Велен", redania: "Редания", kaedwen: "Каэдвен",
@@ -120,12 +124,55 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
       }
       if (opts.tab) app.tab = normTab(opts.tab);
       if (opts.region) app.wantedRegion = String(opts.region);
+      if (opts.actor || opts.actorId || opts.actorUuid) {
+        const a = resolveWantedActor(opts.actor ?? opts.actorUuid ?? opts.actorId);
+        if (a) app.selectedActorId = a.id;
+      }
       if (opts.contractId) { app.tab = "contracts"; app.selectedContract = opts.contractId; }
       if (opts.factionId) { app.tab = "factions"; app.selectedFaction = opts.factionId; }
     }
     app.render({ force: true });
     playSound("parchment");
     return app;
+  }
+
+  /** Список персонажей, доступных для выбора на вкладках «Фракции» и «Розыск». */
+  #availableCharacters() {
+    const gm = game.user.isGM;
+    const party = partyActors().filter(a => gm || a.isOwner);
+    const seen = new Set(party.map(a => a.id));
+    const others = (game.actors?.contents ?? [])
+      .filter(a => a.type === "character" && !seen.has(a.id) && (gm || a.isOwner))
+      .sort((a, b) => compareRu(a.name, b.name));
+    return [...party, ...others];
+  }
+
+  /** Текущий выбранный персонаж для личной репутации и Дурной славы. */
+  #resolveSelectedActor() {
+    const list = this.#availableCharacters();
+    if (!list.length) {
+      this.selectedActorId = "";
+      return null;
+    }
+    let cur = list.find(a => a.id === this.selectedActorId) ?? null;
+    if (!cur) {
+      const def = defaultWantedActor();
+      cur = (def && list.find(a => a.id === def.id)) ?? list[0];
+      this.selectedActorId = cur?.id ?? "";
+    }
+    return cur;
+  }
+
+  _onRender(context, options) {
+    super._onRender?.(context, options);
+    const sel = this.element?.querySelector("select[data-cb-actor]");
+    if (sel && !sel.dataset.vdBound) {
+      sel.dataset.vdBound = "1";
+      sel.addEventListener("change", ev => {
+        this.selectedActorId = ev.currentTarget.value || "";
+        this.render();
+      });
+    }
   }
 
   static refresh() {
@@ -220,9 +267,25 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const wantedOn = ccEnabled("wantedHeat");
     if (this.tab === "wanted" && !wantedOn) this.tab = "contracts";
 
+    const charList = this.#availableCharacters();
+    const curActor = this.#resolveSelectedActor();
+    const detectedRegion = detectCurrentWantedRegion();
+    const actorOptions = charList.map(a => {
+      const rw = wantedOn ? regionWanted(this.wantedRegion || detectedRegion, a) : null;
+      const suffix = (this.tab === "wanted" && rw && rw.heat > 0) ? ` · Слава ${rw.heat}` : "";
+      return {
+        id: a.id,
+        uuid: a.uuid,
+        name: a.name,
+        img: a.img,
+        label: `${a.name}${suffix}`,
+        selected: a.id === curActor?.id
+      };
+    });
+
     const factionList = allFactions.map(raw => {
-      const f = dipOn ? enrichFaction(raw) : raw;
-      const eff = effectiveStandingInfo(f);
+      const f = dipOn ? enrichFaction(raw, curActor) : factionForActor(raw, curActor);
+      const eff = effectiveStandingInfo(f, curActor);
       return {
         ...f,
         crest: factionCrest(f),
@@ -237,8 +300,9 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const curFacRaw = allFactions.find(f => f.id === this.selectedFaction) ?? null;
     let curFaction = null;
     if (curFacRaw) {
-      const enriched = dipOn ? enrichFaction(curFacRaw) : curFacRaw;
-      const eff = effectiveStandingInfo(enriched);
+      const enriched = dipOn ? enrichFaction(curFacRaw, curActor) : factionForActor(curFacRaw, curActor);
+      const eff = effectiveStandingInfo(enriched, curActor);
+      const actorStanding3 = curActor ? actorFactionStanding(curActor, curFacRaw.id) : 0;
       const scale = [-3, -2, -1, 0, 1, 2, 3].map(v => {
         const lv = STANDING_LEVELS[String(v)];
         return {
@@ -246,7 +310,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
           signed: v > 0 ? `+${v}` : String(v),
           label: lv.label,
           tone: lv.tone,
-          active: v === curFacRaw.standing
+          active: v === actorStanding3
         };
       });
       const dipScale = dipOn ? DIPLOMAT_STANDING_LEVELS.map(lv => ({
@@ -283,7 +347,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
         dipPct,
         rivalNames: rivalNames.join(", "),
         groupLabel: FACTION_GROUPS[enriched.group]?.label ?? "",
-        deeds: (curFacRaw.deeds ?? []).map(d => ({
+        deeds: (enriched.deeds ?? []).map(d => ({
           ...d,
           deltaLabel: d.delta > 0 ? `+${d.delta}` : d.delta < 0 ? String(d.delta) : "·",
           tone: d.delta > 0 ? "good" : d.delta < 0 ? "bad" : "neu"
@@ -300,16 +364,17 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
       visLabel: r.visibility === "secret" ? "тайно" : "публично"
     })) : [];
 
-    // Вкладка «Розыск» (только при wantedHeat === true)
+    // Вкладка «Розыск» (личная Дурная слава выбранного персонажа, только при wantedHeat === true)
     let wantedCtx = null;
     if (wantedOn) {
       if (!this.wantedRegion || !WANTED_REGIONS.some(r => r.key === this.wantedRegion)) {
-        this.wantedRegion = detectCurrentWantedRegion();
+        this.wantedRegion = detectedRegion;
       }
-      const detected = detectCurrentWantedRegion();
-      const rw = regionWanted(this.wantedRegion);
-      const scan = scanPartyContraband();
+      const rw = regionWanted(this.wantedRegion, curActor);
+      const scan = curActor ? scanPartyContraband(curActor) : { carriers: [], totalItems: 0, hasHiddenCache: false, hasSmugglersDen: false, exposed: false, auditBonus: 0, carrierSearchBonus: 0 };
       wantedCtx = {
+        actorName: curActor?.name ?? "",
+        hasActor: Boolean(curActor),
         region: rw.region,
         regionLabel: rw.label,
         heat: rw.heat,
@@ -317,7 +382,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
         level: rw.level,
         info: rw.info,
         regions: WANTED_REGIONS.map(r => {
-          const rInfo = regionWanted(r.key);
+          const rInfo = regionWanted(r.key, curActor);
           return {
             key: r.key,
             label: r.label,
@@ -325,7 +390,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
             level: rInfo.level,
             tone: rInfo.info.tone,
             active: r.key === rw.region,
-            currentParty: r.key === detected
+            currentParty: r.key === detectedRegion
           };
         }),
         levels: HEAT_LEVELS.map(lv => ({ ...lv, active: lv.level === rw.level })),
@@ -353,9 +418,12 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
       isWanted: wantedOn && this.tab === "wanted",
       dipOn,
       wantedOn,
+      curActor: curActor ? { id: curActor.id, uuid: curActor.uuid, name: curActor.name, img: curActor.img } : null,
+      actorOptions,
+      hasMultipleActors: actorOptions.length > 1,
       pendingRumors,
       wanted: wantedCtx,
-      wantedBadge: wantedOn ? regionWanted(detectCurrentWantedRegion()).heat : 0,
+      wantedBadge: (wantedOn && curActor) ? regionWanted(detectedRegion, curActor).heat : 0,
       filter: this.filter,
       hasContextFilter,
       contextFilterLabel,
@@ -699,20 +767,23 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
   static async #onShiftStanding(event, target) {
     if (!game.user.isGM || !this.selectedFaction) return;
+    const actor = this.#resolveSelectedActor();
+    if (!actor) return refuse("Выберите персонажа для изменения репутации.");
     const delta = Number(target.dataset.delta) || 0;
     const setVal = target.dataset.set !== undefined ? Number(target.dataset.set) : null;
     const fac = factions().find(f => f.id === this.selectedFaction);
     if (!fac) return;
-    const actualDelta = setVal !== null ? (setVal - fac.standing) : delta;
+    const curVal = actorFactionStanding(actor, fac.id);
+    const actualDelta = setVal !== null ? (setVal - curVal) : delta;
     if (!actualDelta) return;
     const reason = event.shiftKey ? "" : await DialogV2.prompt({
-      window: { title: `Отношение: ${fac.name}` },
-      content: `<div class="form-group"><label>Причина сдвига (${actualDelta > 0 ? `+${actualDelta}` : actualDelta})</label><input type="text" name="reason" placeholder="Помогли гарнизону / отказали в помощи…" autofocus></div>`,
+      window: { title: `Отношение (${actor.name}): ${fac.name}` },
+      content: `<div class="form-group"><label>Причина сдвига (${actualDelta > 0 ? `+${actualDelta}` : actualDelta})</label><input type="text" name="reason" placeholder="Помог гарнизону / отказал в помощи…" autofocus></div>`,
       ok: { label: "Записать", callback: (e, btn) => btn.form.elements.reason.value.trim() },
       rejectClose: false
     });
     if (reason === null) return;
-    await shiftFactionStanding(fac.id, actualDelta, reason || "");
+    await shiftFactionStanding(fac.id, actualDelta, reason || "", { actor });
     this.render();
   }
 
@@ -776,10 +847,12 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
   static async #onOpenDiplomatShift() {
     if (!game.user.isGM || !this.selectedFaction) return;
+    const actor = this.#resolveSelectedActor();
+    if (!actor) return refuse("Выберите персонажа для изменения положения во фракции.");
     const raw = factions().find(f => f.id === this.selectedFaction);
     if (!raw) return;
-    const fac = enrichFaction(raw);
-    const curVal = factionStanding100(fac);
+    const fac = enrichFaction(raw, actor);
+    const curVal = actorFactionStanding100(actor, fac.id);
     const allF = factions();
     const rivalObjs = (fac.rivals ?? []).map(id => allF.find(x => x.id === id)).filter(Boolean);
 
@@ -792,7 +865,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     });
 
     const picked = await DialogV2.wait({
-      window: { title: `Изменить ПФ: ${fac.name}`, icon: "fa-solid fa-scale-balanced" },
+      window: { title: `Изменить ПФ (${actor.name}): ${fac.name}`, icon: "fa-solid fa-scale-balanced" },
       classes: ["vedmak", "vedmak-dialog"],
       position: { width: 520 },
       content,
@@ -832,6 +905,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     });
     if (!picked || picked === "cancel" || !picked.delta) return;
     await shiftFactionStanding(fac.id, picked.delta, picked.reason, {
+      actor,
       visibility: picked.visibility,
       speed: picked.speed,
       rivalsDelta: picked.rivalsDelta
@@ -841,20 +915,9 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
   static async #onRollRecognition() {
     if (!this.selectedFaction) return;
-    const party = partyActors();
-    if (!party.length) return refuse("В мире нет персонажей партии для проверки узнаваемости.");
-    let actor = party[0];
-    if (party.length > 1) {
-      const id = await DialogV2.prompt({
-        window: { title: "Узнал ли НИП? (1d10 ≤ Реп)", icon: "fa-solid fa-eye" },
-        content: `<div class="form-group"><label>Персонаж</label><select name="actorId">${party.map(a => `<option value="${esc(a.id)}">${esc(a.name)} (Реп: ${a.system.reputation?.value ?? 0})</option>`).join("")}</select></div>`,
-        ok: { label: "Бросить 1d10 ≤ Реп", callback: (e, btn) => btn.form.elements.actorId.value },
-        rejectClose: false
-      });
-      if (!id) return;
-      actor = game.actors.get(id);
-    }
-    if (actor) await rollNpcRecognition(this.selectedFaction, actor);
+    const actor = this.#resolveSelectedActor();
+    if (!actor) return refuse("Выберите персонажа для проверки узнаваемости.");
+    await rollNpcRecognition(this.selectedFaction, actor);
   }
 
   static async #onApplyRumor(event, target) {
@@ -878,30 +941,38 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     this.render();
   }
 
+  static #onOpenSelectedActor() {
+    this.#resolveSelectedActor()?.sheet?.render(true);
+  }
+
   static async #onWantedAdjust(event, target) {
     if (!game.user.isGM) return;
+    const actor = this.#resolveSelectedActor();
+    if (!actor) return refuse("Выберите персонажа для изменения Дурной славы.");
     const delta = Number(target.dataset.delta) || 0;
     if (!delta) return;
     const region = this.wantedRegion || detectCurrentWantedRegion();
     const reason = event.shiftKey ? "" : await DialogV2.prompt({
-      window: { title: `Дурная слава (${delta > 0 ? `+${delta}` : delta})` },
+      window: { title: `Дурная слава (${actor.name}: ${delta > 0 ? `+${delta}` : delta})` },
       content: `<div class="form-group"><label>Причина</label><input type="text" name="reason" placeholder="Стычка со стражей / свидетель / сбыт контрабанды…" autofocus></div>`,
       ok: { label: "Записать", callback: (e, btn) => btn.form.elements.reason.value.trim() },
       rejectClose: false
     });
     if (reason === null) return;
-    await adjustHeat(region, delta, reason || "");
+    await adjustHeat(region, delta, reason || "", { actor });
     this.render();
   }
 
   static async #onWantedAddEvidence() {
     if (!game.user.isGM) return;
+    const actor = this.#resolveSelectedActor();
+    if (!actor) return refuse("Выберите персонажа для добавления улики.");
     const region = this.wantedRegion || detectCurrentWantedRegion();
     const content = await renderTemplate("systems/vedmak/templates/dialog/wanted/evidence-add.hbs", {
       kinds: Object.values(EVIDENCE_KINDS).map(k => ({ key: k.key, label: k.label }))
     });
     const picked = await DialogV2.wait({
-      window: { title: "Добавить улику в реестр", icon: "fa-solid fa-fingerprint" },
+      window: { title: `Добавить улику (${actor.name})`, icon: "fa-solid fa-fingerprint" },
       classes: ["vedmak", "vedmak-dialog"],
       position: { width: 460 },
       content,
@@ -924,61 +995,70 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
       rejectClose: false
     });
     if (!picked || picked === "cancel" || !picked.text) return;
-    await addEvidence(region, picked);
+    await addEvidence(region, { ...picked, actor });
     this.render();
   }
 
   static async #onWantedToggleEvidence(event, target) {
+    const actor = this.#resolveSelectedActor();
     const id = target.closest("[data-ev-id]")?.dataset.evId;
-    if (!id) return;
-    await toggleEvidence(this.wantedRegion || detectCurrentWantedRegion(), id);
+    if (!id || !actor) return;
+    await toggleEvidence(this.wantedRegion || detectCurrentWantedRegion(), id, actor);
     this.render();
   }
 
   static async #onWantedDeleteEvidence(event, target) {
+    const actor = this.#resolveSelectedActor();
     const id = target.closest("[data-ev-id]")?.dataset.evId;
-    if (!id) return;
-    await deleteEvidence(this.wantedRegion || detectCurrentWantedRegion(), id);
+    if (!id || !actor) return;
+    await deleteEvidence(this.wantedRegion || detectCurrentWantedRegion(), id, actor);
     this.render();
   }
 
   static async #onWantedMagicRoll() {
-    const party = partyActors();
-    if (!party.length) return refuse("Нет персонажей партии для проверки Магических познаний.");
-    const hero = party[0];
+    const hero = this.#resolveSelectedActor();
+    if (!hero) return refuse("Выберите персонажа для проверки Магических познаний.");
     const res = await hero.rollSkill("spellCasting", { dc: 16, subtitle: "Магический остаток: сокрытие следа (СЛ 16)" });
     if (res && !res.success && game.user.isGM) {
-      await adjustHeat(this.wantedRegion || detectCurrentWantedRegion(), 1, `Магический остаток выдан проверкой (${hero.name}: ${res.total} ≤ 16)`);
+      await adjustHeat(this.wantedRegion || detectCurrentWantedRegion(), 1, `Магический остаток выдан проверкой (${hero.name}: ${res.total} ≤ 16)`, { actor: hero });
       this.render();
     }
   }
 
   static async #onWantedAudit() {
-    await runSecurityAudit(this.wantedRegion || detectCurrentWantedRegion());
+    const actor = this.#resolveSelectedActor();
+    if (!actor) return refuse("Выберите персонажа для аудита безопасности.");
+    await runSecurityAudit(this.wantedRegion || detectCurrentWantedRegion(), { actor });
     this.render();
   }
 
   static async #onWantedEnforcers() {
-    await dispatchEnforcers(this.wantedRegion || detectCurrentWantedRegion());
+    const actor = this.#resolveSelectedActor();
+    await dispatchEnforcers(this.wantedRegion || detectCurrentWantedRegion(), actor);
   }
 
   static async #onWantedGhost() {
-    await heatActionGhost(this.wantedRegion || detectCurrentWantedRegion());
+    const actor = this.#resolveSelectedActor();
+    if (!actor) return refuse("Выберите персонажа для действия «Призрак».");
+    await heatActionGhost(this.wantedRegion || detectCurrentWantedRegion(), { actor });
     this.render();
   }
 
   static async #onWantedBribe() {
-    await heatActionBribeWitness(this.wantedRegion || detectCurrentWantedRegion());
+    const actor = this.#resolveSelectedActor();
+    await heatActionBribeWitness(this.wantedRegion || detectCurrentWantedRegion(), { actor });
     this.render();
   }
 
   static async #onWantedFixer() {
-    await heatActionFixer(this.wantedRegion || detectCurrentWantedRegion());
+    const actor = this.#resolveSelectedActor();
+    await heatActionFixer(this.wantedRegion || detectCurrentWantedRegion(), { actor });
     this.render();
   }
 
   static async #onWantedScapegoat() {
-    await heatActionScapegoat(this.wantedRegion || detectCurrentWantedRegion());
+    const actor = this.#resolveSelectedActor();
+    await heatActionScapegoat(this.wantedRegion || detectCurrentWantedRegion(), { actor });
     this.render();
   }
 }

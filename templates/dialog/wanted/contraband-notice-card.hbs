@@ -9,8 +9,8 @@
   <div class="card-body">
     <p>{{heroName}} сбыл контрабанду <b>«{{itemName}}»</b> ({{payout}} кр.) через обычного скупщика.</p>
     <div class="vd-chat-acts">
-      <button type="button" class="vd-chat-btn" data-vedmak="wantedContrabandAudit" data-region="{{regionKey}}">Проверка расследования</button>
-      <button type="button" class="vd-chat-btn" data-vedmak="wantedAdjustHeat" data-region="{{regionKey}}" data-delta="1" data-reason="След улик от сбыта «{{itemName}}»">+1 Дурной славы</button>
+      <button type="button" class="vd-chat-btn" data-vedmak="wantedContrabandAudit" data-actor-uuid="{{actorUuid}}" data-region="{{regionKey}}">Проверка расследования</button>
+      <button type="button" class="vd-chat-btn" data-vedmak="wantedAdjustHeat" data-actor-uuid="{{actorUuid}}" data-region="{{regionKey}}" data-delta="1" data-reason="След улик от сбыта «{{itemName}}»">+1 Дурной славы</button>
     </div>
   </div>
 </div>

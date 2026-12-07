@@ -1,6 +1,6 @@
 // Лист актёра «Владение» (`estate`, модуль #4 — Система недвижимости и владений, ApplicationV2, «Гравюра»).
 
-import { esc, refuse, compareRu } from "../util.mjs";
+import { esc, refuse, compareRu, partyActors } from "../util.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import {
   ESTATE_TIERS, ROMAN_RANK, ESTATE_ADDITIONS, ESTATE_FORTIFICATIONS, ESTATE_TRAPS,
@@ -34,6 +34,10 @@ export class EstateSheetImpl {
       deleteTrap: EstateSheetImpl._onDeleteTrap,
       addStaff: EstateSheetImpl._onAddStaff,
       deleteStaff: EstateSheetImpl._onDeleteStaff,
+      addOwner: EstateSheetImpl._onAddOwner,
+      removeOwner: EstateSheetImpl._onRemoveOwner,
+      openOwner: EstateSheetImpl._onOpenOwner,
+      resetBaseUpkeep: EstateSheetImpl._onResetBaseUpkeep,
       payUpkeep: EstateSheetImpl._onPayUpkeep,
       rollHarvest: EstateSheetImpl._onRollHarvest,
       rollEvent: EstateSheetImpl._onRollEvent,
@@ -94,8 +98,26 @@ export class EstateSheetImpl {
 
     const staff = (system.staff ?? []).map(s => {
       const cfg = ESTATE_STAFF[s.role] ?? ESTATE_STAFF.fieldhand;
-      return { ...s, roleLabel: cfg.label, wage: cfg.wage, bonus: cfg.bonus };
+      const hasCustomWage = s.wage !== null && s.wage !== undefined && s.wage !== "" && Number.isFinite(Number(s.wage));
+      const effWage = hasCustomWage ? Math.max(0, Math.floor(Number(s.wage))) : cfg.wage;
+      return {
+        ...s,
+        roleLabel: cfg.label,
+        wage: effWage,
+        defaultWage: cfg.wage,
+        isCustomWage: hasCustomWage && effWage !== cfg.wage,
+        bonus: cfg.bonus
+      };
     });
+
+    // Привязанные персонажи-владельцы / жильцы (без изменения прав доступа Foundry)
+    const ownerUuids = [...new Set((system.owners ?? []).filter(Boolean))];
+    const owners = ownerUuids.map(uuid => {
+      const doc = fromUuidSync(uuid);
+      if (!doc || doc.documentName !== "Actor" || doc.type !== "character") return null;
+      return { uuid: doc.uuid, id: doc.id, name: doc.name, img: doc.img };
+    }).filter(Boolean);
+    const ownerIdsSet = new Set(owners.map(o => o.id));
 
     // Отсеки хранения предметов
     const compList = [
@@ -129,11 +151,17 @@ export class EstateSheetImpl {
     const curItems = (itemsByComp[this.estState.compartment] ?? []).sort((a, b) => compareRu(a.name, b.name));
 
     const bankOn = ccEnabled("continentalBank");
-    const bankAccounts = bankOn ? bankLedger().accounts.map(a => ({
-      id: a.id,
-      label: `${BANK_HOUSES[a.bank]?.label ?? a.bank} · ${a.number} (${a.balances?.crowns ?? 0} кр.)`,
-      selected: a.id === (system.upkeep?.bankAccountId ?? "")
-    })) : [];
+    const bankAccounts = bankOn ? bankLedger().accounts
+      .map(a => {
+        const owned = (a.ownerIds ?? []).some(id => ownerIdsSet.has(id));
+        return {
+          id: a.id,
+          owned,
+          label: `${owned ? "★ " : ""}${BANK_HOUSES[a.bank]?.label ?? a.bank} · ${a.number} (${a.balances?.crowns ?? 0} кр.)`,
+          selected: a.id === (system.upkeep?.bankAccountId ?? "")
+        };
+      })
+      .sort((a, b) => Number(b.owned) - Number(a.owned)) : [];
 
     Object.assign(context, {
       actor, system, systemFields: system.schema.fields, d, editable, gm,
@@ -142,7 +170,7 @@ export class EstateSheetImpl {
       isOverview: this.estState.tab === "overview",
       isStorage: this.estState.tab === "storage",
       isStaff: this.estState.tab === "staff",
-      tiers, regions, additions, fortifications, traps, staff,
+      tiers, regions, additions, fortifications, traps, staff, owners,
       compartments: compList, curCompartment: this.estState.compartment, curItems,
       bankOn, bankAccounts,
       siegeOn: ccEnabled("massCombatSiege"),
@@ -167,6 +195,57 @@ export class EstateSheetImpl {
     delete data._id;
     data.flags = foundry.utils.mergeObject(data.flags ?? {}, { vedmak: { compartment: comp } });
     return this.actor.createEmbeddedDocuments("Item", [data]);
+  }
+
+  /** При перетаскивании персонажа на лист владения — привязываем к списку владельцев (без прав доступа). */
+  async _onDropActor(_event, dropped) {
+    if (!this.isEditable) return null;
+    if (!dropped || dropped.type !== "character") return null;
+    const list = [...new Set((this.actor.system.owners ?? []).filter(Boolean))];
+    if (list.includes(dropped.uuid)) return null;
+    list.push(dropped.uuid);
+    await this.actor.update({ "system.owners": list });
+    ui.notifications.info(`«${dropped.name}» привязан к владению «${this.actor.name}».`);
+    return dropped;
+  }
+
+  /** Нормализовать пустую строку customBase → null (возврат к стандартной цене ранга). */
+  _normalizeSubmitData(data) {
+    const raw = foundry.utils.getProperty(data, "system.upkeep.customBase");
+    if (raw === "" || raw === undefined) {
+      if (foundry.utils.hasProperty(data, "system.upkeep.customBase")) {
+        foundry.utils.setProperty(data, "system.upkeep.customBase", null);
+      }
+    } else if (raw !== null) {
+      const n = Math.floor(Number(raw));
+      foundry.utils.setProperty(data, "system.upkeep.customBase", Number.isFinite(n) && n >= 0 ? n : null);
+    }
+    return data;
+  }
+
+  _onRender() {
+    const root = this.element;
+    if (!root || root.dataset.vdEstBound) return;
+    root.dataset.vdEstBound = "1";
+    root.addEventListener("change", async ev => {
+      const el = ev.target;
+      if (!(el instanceof HTMLInputElement) || !el.matches("input[data-staff-wage]")) return;
+      ev.stopPropagation();
+      if (!this.isEditable) return;
+      const id = el.closest("[data-staff-id]")?.dataset.staffId;
+      if (!id) return;
+      const list = foundry.utils.deepClone(this.actor.system.staff ?? []);
+      const row = list.find(s => s.id === id);
+      if (!row) return;
+      const raw = el.value.trim();
+      if (raw === "") {
+        row.wage = null;
+      } else {
+        const n = Math.floor(Number(raw));
+        row.wage = Number.isFinite(n) && n >= 0 ? n : null;
+      }
+      await this.actor.update({ "system.staff": list });
+    }, true);
   }
 
   static _onSwitchTab(event, target) {
@@ -348,25 +427,46 @@ export class EstateSheetImpl {
 
   static async _onAddStaff() {
     if (!this.isEditable) return;
-    const opts = Object.values(ESTATE_STAFF).map(s => `<option value="${esc(s.key)}">${esc(s.label)} (${s.wage} кр./мес.)</option>`).join("");
+    const roles = Object.values(ESTATE_STAFF);
+    const firstWage = roles[0]?.wage ?? 0;
+    const opts = roles.map(s => `<option value="${esc(s.key)}" data-wage="${s.wage}">${esc(s.label)} (${s.wage} кр./мес.)</option>`).join("");
     const picked = await DialogV2.wait({
       window: { title: "Нанять персонал", icon: "fa-solid fa-users" },
       classes: ["vedmak", "vedmak-dialog"],
-      position: { width: 420 },
+      position: { width: 440 },
       content: `<div class="vedmak-roll-dialog">
         <div class="form-group"><label>Должность</label><select name="role">${opts}</select></div>
         <div class="form-group"><label>Имя работника</label><input type="text" name="name" placeholder="Матвей / Гарнизонный боец" autofocus></div>
+        <div class="form-group"><label>Жалование (кр./мес.)</label><input type="number" name="wage" value="${firstWage}" min="0" step="1"></div>
       </div>`,
+      render: (_ev, dlg) => {
+        const root = dlg.element;
+        const sel = root?.querySelector("select[name='role']");
+        const wageEl = root?.querySelector("input[name='wage']");
+        sel?.addEventListener("change", () => {
+          const defWage = ESTATE_STAFF[sel.value]?.wage ?? 0;
+          if (wageEl) wageEl.value = String(defWage);
+        });
+      },
       buttons: [
         { action: "ok", label: "Нанять", default: true,
-          callback: (e, btn) => ({ role: btn.form.elements.role.value, name: btn.form.elements.name.value.trim() || ESTATE_STAFF[btn.form.elements.role.value]?.label }) },
+          callback: (e, btn) => {
+            const role = btn.form.elements.role.value;
+            const rawWage = btn.form.elements.wage?.value?.trim();
+            const parsed = rawWage === "" ? null : Math.max(0, Math.floor(Number(rawWage)));
+            return {
+              role,
+              name: btn.form.elements.name.value.trim() || ESTATE_STAFF[role]?.label,
+              wage: Number.isFinite(parsed) ? parsed : null
+            };
+          } },
         { action: "cancel", label: "Отмена" }
       ],
       rejectClose: false
     });
     if (!picked || picked === "cancel") return;
     const list = foundry.utils.deepClone(this.actor.system.staff ?? []);
-    list.push({ id: foundry.utils.randomID(), role: picked.role, name: picked.name, paid: true });
+    list.push({ id: foundry.utils.randomID(), role: picked.role, name: picked.name, wage: picked.wage, paid: true });
     await this.actor.update({ "system.staff": list });
   }
 
@@ -375,6 +475,65 @@ export class EstateSheetImpl {
     const id = target.closest("[data-staff-id]")?.dataset.staffId;
     const list = (this.actor.system.staff ?? []).filter(x => x.id !== id);
     await this.actor.update({ "system.staff": list });
+  }
+
+  static async _onAddOwner() {
+    if (!this.isEditable) return;
+    const current = new Set((this.actor.system.owners ?? []).filter(Boolean));
+    const party = partyActors();
+    const partyIds = new Set(party.map(a => a.id));
+    const rest = (game.actors?.contents ?? [])
+      .filter(a => a.type === "character" && !partyIds.has(a.id))
+      .sort((a, b) => compareRu(a.name, b.name));
+    const candidates = [...party, ...rest].filter(a => !current.has(a.uuid));
+    if (!candidates.length) {
+      return ui.notifications.info("Все персонажи мира уже привязаны к этому владению.");
+    }
+    const rows = candidates.map(a => `
+      <label class="vd-cb-chk vd-est-pick-row">
+        <input type="checkbox" name="ownerUuid" value="${esc(a.uuid)}">
+        <img src="${esc(a.img)}" alt="" width="22" height="22">
+        <span>${esc(a.name)}</span>
+      </label>`).join("");
+    const picked = await DialogV2.wait({
+      window: { title: `Привязать персонажей к «${this.actor.name}»`, icon: "fa-solid fa-user-plus" },
+      classes: ["vedmak", "vedmak-dialog"],
+      position: { width: 420 },
+      content: `<div class="vedmak-roll-dialog">
+        <p class="hint">Отметьте одного или нескольких персонажей (права доступа Foundry при этом не меняются).</p>
+        <div class="vd-est-pick-list">${rows}</div>
+      </div>`,
+      buttons: [
+        {
+          action: "ok", label: "Привязать", default: true,
+          callback: (_e, btn) => [...btn.form.querySelectorAll('input[name="ownerUuid"]:checked')].map(el => el.value)
+        },
+        { action: "cancel", label: "Отмена" }
+      ],
+      rejectClose: false
+    });
+    if (!Array.isArray(picked) || !picked.length) return;
+    const next = [...new Set([...current, ...picked])];
+    await this.actor.update({ "system.owners": next });
+  }
+
+  static async _onRemoveOwner(_event, target) {
+    if (!this.isEditable) return;
+    const uuid = target.closest("[data-owner-uuid]")?.dataset.ownerUuid;
+    if (!uuid) return;
+    const next = (this.actor.system.owners ?? []).filter(u => u && u !== uuid);
+    await this.actor.update({ "system.owners": next });
+  }
+
+  static _onOpenOwner(_event, target) {
+    const uuid = target.closest("[data-owner-uuid]")?.dataset.ownerUuid;
+    const doc = uuid ? fromUuidSync(uuid) : null;
+    doc?.sheet?.render(true);
+  }
+
+  static async _onResetBaseUpkeep() {
+    if (!this.isEditable) return;
+    await this.actor.update({ "system.upkeep.customBase": null });
   }
 
   static async _onPayUpkeep() {

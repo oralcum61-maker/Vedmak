@@ -160,13 +160,29 @@
   {{/if}}
 
   {{#if isFactions}}
+  <div class="vd-cb-actor-bar">
+    <span class="vd-cb-actor-cap"><i class="fa-solid fa-user" aria-hidden="true"></i> Персонаж</span>
+    {{#if curActor}}
+    <img class="vd-cb-actor-ava" src="{{curActor.img}}" alt="" decoding="async">
+    {{#if hasMultipleActors}}
+    <select class="vd-cb-actor-sel" data-cb-actor aria-label="Персонаж">
+      {{#each actorOptions}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+    </select>
+    {{else}}
+    <b class="vd-cb-actor-name">{{curActor.name}}</b>
+    {{/if}}
+    <button type="button" class="vd-cb-mini" data-action="openSelectedActor" data-tooltip="Открыть лист персонажа"><i class="fa-solid fa-id-card" aria-hidden="true"></i> Лист</button>
+    {{else}}
+    <span class="hint">В мире пока нет персонажей.</span>
+    {{/if}}
+  </div>
   {{#if pendingRumors.length}}
   <div class="vd-rumor-bar">
     <span class="vd-rumor-cap"><i class="fa-solid fa-envelope-open-text"></i> Вести в пути ({{pendingRumors.length}}):</span>
     <div class="vd-rumor-list">
       {{#each pendingRumors}}
       <span class="vd-rumor-chip{{#if ready}} is-ready{{/if}}" data-rumor-id="{{id}}">
-        <b>{{factionName}}</b> {{signedDelta}} · {{reason}} <small>({{deliverLabel}}, {{visLabel}})</small>
+        {{#if actorName}}<em>{{actorName}}</em> · {{/if}}<b>{{factionName}}</b> {{signedDelta}} · {{reason}} <small>({{deliverLabel}}, {{visLabel}})</small>
         <button type="button" class="vd-rumor-btn ok" data-action="applyRumor" data-tooltip="Применить ПФ сейчас"><i class="fa-solid fa-check"></i></button>
         <button type="button" class="vd-rumor-btn bad" data-action="cancelRumor" data-tooltip="Остановить утечку (отменить)"><i class="fa-solid fa-xmark"></i></button>
       </span>
@@ -316,12 +332,28 @@
   </div>
   {{/if}}
   {{#if isWanted}}
+  <div class="vd-cb-actor-bar">
+    <span class="vd-cb-actor-cap"><i class="fa-solid fa-user" aria-hidden="true"></i> Персонаж</span>
+    {{#if curActor}}
+    <img class="vd-cb-actor-ava" src="{{curActor.img}}" alt="" decoding="async">
+    {{#if hasMultipleActors}}
+    <select class="vd-cb-actor-sel" data-cb-actor aria-label="Персонаж">
+      {{#each actorOptions}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+    </select>
+    {{else}}
+    <b class="vd-cb-actor-name">{{curActor.name}}</b>
+    {{/if}}
+    <button type="button" class="vd-cb-mini" data-action="openSelectedActor" data-tooltip="Открыть лист персонажа"><i class="fa-solid fa-id-card" aria-hidden="true"></i> Лист</button>
+    {{else}}
+    <span class="hint">В мире пока нет персонажей.</span>
+    {{/if}}
+  </div>
   {{#with wanted}}
   <div class="vd-wanted-wrap">
     <div class="vd-wanted-regions">
       {{#each regions}}
       <button type="button" class="vd-reg-pill{{#if active}} active{{/if}}{{#if (gt heat 0)}} has-heat t-{{tone}}{{/if}}" data-action="pickWantedRegion" data-region="{{key}}">
-        {{#if currentParty}}<i class="fa-solid fa-location-dot" data-tooltip="Текущий регион отряда"></i> {{/if}}{{label}}{{#if (gt heat 0)}} <b>{{heat}}</b>{{/if}}
+        {{#if currentParty}}<i class="fa-solid fa-location-dot" data-tooltip="Текущий регион"></i> {{/if}}{{label}}{{#if (gt heat 0)}} <b>{{heat}}</b>{{/if}}
       </button>
       {{/each}}
     </div>
@@ -331,7 +363,7 @@
         <div class="vd-cb-box vd-heat-hero t-{{info.tone}}">
           <div class="vd-heat-head">
             <div>
-              <div class="vd-cb-cap">Регион: {{regionLabel}}</div>
+              <div class="vd-cb-cap">Регион: {{regionLabel}}{{#if actorName}} · {{actorName}}{{/if}}</div>
               <h3>Уровень {{level}} ({{heat}} / 5) — {{info.label}}</h3>
               <p class="vd-cb-text"><b>Силы:</b> {{info.forces}} · {{info.effect}}</p>
               {{#if (eq level 2)}}<p class="vd-cb-text dim vd-heat-note">{{info.bribeHint}}</p>{{/if}}
@@ -378,7 +410,7 @@
         </div>
 
         <div class="vd-cb-box">
-          <div class="vd-cb-cap">Контрабанда и Чёрный рынок отряда</div>
+          <div class="vd-cb-cap">Контрабанда и Чёрный рынок{{#if actorName}} ({{actorName}}){{/if}}</div>
           {{#if scan.totalItems}}
           <p class="vd-cb-text">
             Обнаружено предметов контрабанды: <b>{{scan.totalItems}}</b> (+1 при обыске).

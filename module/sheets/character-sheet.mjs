@@ -32,6 +32,10 @@ import {
   onForage, onMapForage, onAttachEnhancement, onHandCannon, onRepairItem,
   onDisassembleItem, onEndAlchemyEffect, onApplyTattoo, onImplant
 } from "./character/craft-context.mjs";
+import {
+  prepareReputationPanelContext, onAdjustWantedHeat, onSetWantedHeat, onOpenActorWanted,
+  onAdjustFactionStanding, onSetFactionStanding, onOpenActorFactions
+} from "./character/reputation-context.mjs";
 
 export class CharacterSheet extends VedmakActorSheet {
 
@@ -100,7 +104,14 @@ export class CharacterSheet extends VedmakActorSheet {
       lifepathStep: onLifepathStep,
       lifepathSection: onLifepathSection,
       lifepathRest: onLifepathRest,
-      lifepathClear: onLifepathClear
+      lifepathClear: onLifepathClear,
+      adjustWantedHeat: onAdjustWantedHeat,
+      setWantedHeat: onSetWantedHeat,
+      openActorWanted: onOpenActorWanted,
+      adjustFactionStanding: onAdjustFactionStanding,
+      setFactionStanding: onSetFactionStanding,
+      openActorFactions: onOpenActorFactions,
+      openLinkedEstate: CharacterSheet.#onOpenLinkedEstate
     }
   };
 
@@ -178,6 +189,9 @@ export class CharacterSheet extends VedmakActorSheet {
   craftFilter = "";
   /** «Ремесло» → «Чертежи и формулы»: показывать только рецепты, для которых есть всё нужное. */
   craftReadyOnly = false;
+  /** «Параметры» → «Репутация и розыск»: выбранный регион и фракция (живёт в окне). */
+  selectedWantedRegion = "";
+  selectedFactionId = "";
 
   changeTab(tab, group, options = {}) {
     super.changeTab(tab, group, options);
@@ -308,6 +322,7 @@ export class CharacterSheet extends VedmakActorSheet {
       };
       context.statGroups = STAT_GROUPS.map(g => ({ ...g, stats: g.stats.map(statCard) }));
       context.luckStat = statCard("luck");
+      context.repPanel = prepareReputationPanelContext(this);
       if (this.advanceMode) {
         for (const s of context.stats) if (s.key !== "luck") s.offer = statOffer(actor, s.key);
         for (const g of context.statGroups) for (const s of g.stats) s.offer = statOffer(actor, s.key);
@@ -421,6 +436,23 @@ export class CharacterSheet extends VedmakActorSheet {
       if (el.matches("input.defining-value")) {
         event.stopPropagation();
         this.actor.system.profession?.update({ "system.definingSkill.value": Math.max(0, Number(el.value) || 0) });
+        return;
+      }
+      if (el.matches("select[data-rep-region]")) {
+        event.stopPropagation();
+        this.selectedWantedRegion = el.value || "";
+        this.render({ parts: ["stats"] });
+        return;
+      }
+      if (el.matches("select[data-rep-faction]")) {
+        event.stopPropagation();
+        this.selectedFactionId = el.value || "";
+        this.render({ parts: ["stats"] });
+        return;
+      }
+      if (el.matches("input[data-rep-fac-num]")) {
+        event.stopPropagation();
+        onSetFactionStanding.call(this, event, el);
       }
     }, true);
   }
@@ -512,6 +544,12 @@ export class CharacterSheet extends VedmakActorSheet {
   }
 
   /* ------------------------------ Действия ------------------------------ */
+
+  static #onOpenLinkedEstate(_event, target) {
+    const uuid = target.dataset.estateUuid;
+    const est = uuid ? fromUuidSync(uuid) : null;
+    est?.sheet?.render(true);
+  }
 
   static async #onMoneyExchange() {
     await exchangeDialog(this.actor);
