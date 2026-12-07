@@ -71,7 +71,7 @@ async function cookActorRawMeat(actor) {
     await actor.createEmbeddedDocuments("Item", [{
       name: cookedName,
       type: "gear",
-      img: "icons/consumables/meat/steak-seared-brown.webp",
+      img: "icons/consumables/food/steak-cooked-grilled-brown.webp",
       system: {
         category: "food",
         quantity: totalQty,

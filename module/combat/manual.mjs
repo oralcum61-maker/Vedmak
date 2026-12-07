@@ -2,13 +2,14 @@
 
 import { LOCATIONS_HUMANOID, HEALING_DAYS, locationsForActor } from "../config/combat.mjs";
 import { bindDialog, commonFields } from "../dice/dialog-ui.mjs";
-import { renderTemplate, ringHtml } from "../util.mjs";
+import { renderTemplate, ringHtml, esc } from "../util.mjs";
 import { postCard, rollFormula, asGM, registerGMHandler, resolveActor, userOwnsAny, doneKey } from "./common.mjs";
 import { findRecentMessage } from "../core/sockets.mjs";
 import { applyDamageToActor, serialByActor } from "./damage.mjs";
 import { armorForLocation, snapshotArmorSp, diffArmorSp, undoArmorWear } from "./damage/armor.mjs";
 import { isIncorporeal, withDeferredFlight, flightAfterDamage } from "./monster-traits.mjs";
-import { prostheticFireResistReason } from "./prosthetics.mjs";
+import { prostheticFireResistReason, isFireAttack } from "./prosthetics.mjs";
+import { VAMPIRE_RACE } from "../config/lifepath-const.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
 import { STATUS_EFFECTS } from "./statuses.mjs";
 import { registerCombatHook } from "./combat-hooks.mjs";
@@ -146,6 +147,9 @@ export async function computeManual(actor, { total, damageType, where, ignoreArm
     || (tgtHasFlag("elementalResist") && damageType === "elemental")
     || resistMatches(bear?.resist) || (!bear && resistMatches(d?.hideResist))
     || !!prostheticFireResistReason(actor, { attack: { label: reason }, damageType });
+  // Высший вампир (homebrew v4): обычный огонь (горящее масло, бомбы, пожар) — вполсилы и не поджигает
+  const vampFire = actor.type === "character" && actor.items.some(i => i.type === "race" && i.system?.key === VAMPIRE_RACE)
+    && (status === "burning" || isFireAttack({ label: reason }, ""));
 
   const rows = [];
   const wear = [];
@@ -156,7 +160,7 @@ export async function computeManual(actor, { total, damageType, where, ignoreArm
     const loc = armorForLocation(d.armor, key);
     const sp = ignoreArmor ? 0 : loc.sp;
     const after = Math.max(0, total - sp);
-    const resisted = baseResisted || (!ignoreArmor && resistMatches(loc.resist));
+    const resisted = baseResisted || vampFire || (!ignoreArmor && resistMatches(loc.resist));
     let mult = resisted ? 0.5 : 1;
     if (susceptible) mult *= 2;
     if (immune || ghost) mult = 0;
@@ -173,7 +177,7 @@ export async function computeManual(actor, { total, damageType, where, ignoreArm
 
   let effects = [];
   if (Array.isArray(presetEffects)) effects = ghost ? [] : presetEffects;
-  else if (status && !ghost) {
+  else if (status && !ghost && !(vampFire && status === "burning")) {
     const label = CONFIG.statusEffects[status]?.name ?? status;
     if (statusChance >= 100) effects.push({ success: true, status, label, rounds: statusRounds });
     else {
@@ -369,7 +373,7 @@ registerGMHandler("undoManualDamage", async ({ messageId }, userId) => {
       if (actor.type === "character" && Number.isFinite(u.adrenalineTemp)) patch["system.adrenaline.tempHp"] = u.adrenalineTemp;
       if ("deathSaves" in actor.system && Number.isFinite(u.deathPenalty)) patch["system.deathSaves.penalty"] = u.deathPenalty;
       if (actor.type === "monster" && Number.isFinite(u.monsterArmor)) patch["system.armor"] = u.monsterArmor;
-      await actor.update(patch);
+      await actor.update(patch, { vedmakNoSirenHeal: true }); // аудит R3 (MECH-8)
       await undoArmorWear(actor, u.armorDeltas);
 
       const shouldClearDead = u.markedDead ?? (!u.wasDead && actor.statuses.has("dead"));
@@ -422,14 +426,14 @@ export async function restTurn(actor) {
     ui.notifications.warn(`${actor.name}: болезнь не позволяет восстановить Выносливость отдыхом.`);
     return null;
   }
-  const value = Math.min(sys.sta.max, sys.sta.value + sys.derived.rec);
+  const value = Math.max(0, Math.min(sys.sta.max, sys.sta.value + Math.max(0, sys.derived.rec)));
   await actor.update({ "system.sta.value": value });
   return ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }),
     content: `<div class="vedmak-card turn"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-lungs"></i></span>`
       + `<div class="card-ident"><span class="card-name">Отдых</span><span class="card-sub">полный ход</span></div>`
       + `<div class="card-value">${ringHtml()}<b>+${value - sys.sta.value}</b><span class="cap">Вын</span></div></header>`
-      + `<div class="card-body"><p class="note">${actor.name} переводит дух: Вын ${sys.sta.value} → ${value}.</p></div></div>`
+      + `<div class="card-body"><p class="note">${esc(actor.name)} переводит дух: Вын ${sys.sta.value} → ${value}.</p></div></div>`
   });
 }
 
@@ -445,13 +449,13 @@ export async function aimTurn(actor) {
   const same = aimBonus(actor, targetUuid) > 0 && (prev.target ?? null) === targetUuid;
   const rounds = Math.min(AIM_MAX, same ? prev.rounds + 1 : 1);
   await actor.setFlag("vedmak", "aim", { rounds, target: targetUuid, combatId: combat?.id ?? null, round: combat?.round ?? null });
-  const who = target ? ` в ${target.name}` : "";
+  const who = target ? ` в ${esc(target.name)}` : "";
   return ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }),
     content: `<div class="vedmak-card turn"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-crosshairs"></i></span>`
       + `<div class="card-ident"><span class="card-name">Прицеливание</span><span class="card-sub">полный ход</span></div>`
       + `<div class="card-value">${ringHtml()}<b>+${rounds}</b><span class="cap">к атаке</span></div></header>`
-      + `<div class="card-body"><p class="note">${actor.name} целится${who}: +${rounds} к следующей атаке${target ? " по этой цели" : ""}`
+      + `<div class="card-body"><p class="note">${esc(actor.name)} целится${who}: +${rounds} к следующей атаке${target ? " по этой цели" : ""}`
       + `${rounds >= AIM_MAX ? " (больше не набрать)" : ""}. Любая атака сбрасывает прицеливание.</p></div></div>`
   });
 }
@@ -465,7 +469,7 @@ export async function restDays(actor) {
     <header class="dlg-head">
       <div class="dlg-ident">
         <span class="dlg-title">Дни отдыха</span>
-        <span class="dlg-sub">${actor.name} · Отдых ${actor.system.derived.rec} ПЗ в день</span>
+        <span class="dlg-sub">${esc(actor.name)} · Отдых ${actor.system.derived.rec} ПЗ в день</span>
       </div>
       <div class="dlg-base"><span class="cap">ДНЕЙ</span><b data-rest-days>1</b></div>
     </header>
@@ -567,8 +571,8 @@ export async function restDays(actor) {
   return ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }),
     content: `<div class="vedmak-card turn"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-bed"></i></span>`
-      + `<div class="card-ident"><span class="card-name">Отдых: ${cfg.days} дн.</span><span class="card-sub">${actor.name}</span></div></header>`
-      + `<div class="card-body"><div class="applied-report">${lines.map(l => `<p>${l}</p>`).join("")}</div></div></div>`
+      + `<div class="card-ident"><span class="card-name">Отдых: ${cfg.days} дн.</span><span class="card-sub">${esc(actor.name)}</span></div></header>`
+      + `<div class="card-body"><div class="applied-report">${lines.map(l => `<p>${esc(l)}</p>`).join("")}</div></div></div>`
   });
 }
 

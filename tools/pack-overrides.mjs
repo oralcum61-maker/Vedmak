@@ -76,6 +76,17 @@ const addEffect = (doc, key, value = "", source = "") => {
 export const OVERRIDES = [
   /* Высший вампир: правки 12.10 сняты — homebrew v3 (PLAN 4.269) пишет регенерацию ступенями и 2/4/6 событий жизни
      прямо в источник (_tools/data/extra/vysshie-vampiry.json) */
+  /* Высший вампир, homebrew v4 (PLAN 4.300): числа автоматизации и новая уязвимость; тексты — data/text-edits/vampire-v4.json.
+     Число событий жизни по возрасту (2/4/6) остаётся прежним — так решил автор. */
+  { op: "set", pack: "magic", name: "Ночь шипов", set: { "system.automation.damage": "5d6" } },
+  { op: "set", pack: "magic", name: "Раб крови", set: { "system.duration": "1d6 раундов" } },
+  { op: "set", pack: "races", name: "Высший вампир", set: {}, fix: race => {
+    const traits = race.system?.traits;
+    if (!Array.isArray(traits) || traits.some(t => t.name === "Уязвимость: «Лунная пыль»")) return;
+    const at = traits.findIndex(t => t.name === "Уязвимость: магический огонь");
+    traits.splice(at < 0 ? traits.length : at + 1, 0, { name: "Уязвимость: «Лунная пыль»",
+      effect: "Бомба «Лунная пыль» на 20 раундов запрещает превращение и любую регенерацию — за ОК и в Истинной форме; вампир, уже принявший форму, остаётся в ней. Ирден и «Лунная пыль» проявляют невидимого вампира." });
+  } },
 
   /* ---------------------------- Оружие (30.09) ---------------------------- */
   { op: "set", pack: "weapons", name: "Красная алебарда", set: { img: "icons/weapons/polearms/halberd-crescent-engraved-steel.webp" } },
@@ -1030,7 +1041,7 @@ export const OVERRIDES = [
     folder: ["Алхимические ингредиенты", "Фульгор"]
   } },
   ...[
-    ["Зубы водной бабы", "icons/commodities/bones/bone-jaw-teeth-green.webp", 25, 0.2, "uncommon", "Водные бабы", "Кривые почерневшие зубы водной бабы, применяемые в ремесле и зельеварении."],
+    ["Зубы водной бабы", "icons/commodities/bones/bone-jaw-teeth-green.webp", 25, 0.2, "rare", "Водные бабы", "Кривые почерневшие зубы водной бабы, применяемые в ремесле и зельеварении."],
     ["Панцирь василиска", "icons/commodities/biological/shell-conch-gray.webp", 60, 1.5, "rare", "Василиски", "Прочные чешуйчатые щитки василиска, пригодные для усиления доспехов."],
     ["Кожа кейрана", "icons/commodities/leather/fur-pelt-spotted-brown.webp", 120, 2, "unique", "Кейраны", "Толстая непробиваемая шкура речного чудовища кейрана."],
     ["Сердце дракопахи", "icons/commodities/biological/organ-heart-black.webp", 85, 1, "rare", "Дракопахи", "Массивное сердце дракопахи — редкий алхимический и ремесленный трофей."],
@@ -1126,13 +1137,15 @@ export const OVERRIDES = [
     }
   })),
 
-  // Уязвимости ×2 в system.susceptibilities (электричество и огонь) и явная уязвимость Допплера к серебру
+  // Аудит R3 (DATA-3): «Восприимчивость к электричеству» — особая способность (вывод из строя от >10 урона молнией,
+  // она есть в списке способностей существа), а не ×2 урона: типа урона «электричество» в системе нет, и ключ
+  // "electricity" в susceptibilities только утекал английским словом на лист. Убираем его.
   ...["Голем", "Древень", "Плакучая ива", "Древень-бес", "Древень-богомол", "Древень-вепрь"].map(name => ({
     op: "set", pack: "bestiary", name, set: {}, fix: d => {
-      d.system.susceptibilities ??= [];
-      if (!d.system.susceptibilities.includes("electricity")) d.system.susceptibilities.push("electricity");
+      d.system.susceptibilities = (d.system.susceptibilities ?? []).filter(k => k !== "electricity");
     }
   })),
+  // Уязвимость ×2 к огню и явная уязвимость Допплера к серебру
   ...["Скрытый", "Скульптор смерти", "Шёпот смерти", "Рыцарь смерти"].map(name => ({
     op: "set", pack: "bestiary", name, set: {}, fix: d => {
       d.system.susceptibilities ??= [];
@@ -1694,7 +1707,50 @@ export function applyOverrides(packs) {
   applied += injectPerformanceEnhancingPacks(packs);
   applied += injectHuntersPathPacks(packs);
   applied += injectCampaignChroniclesPacks(packs);
+  applied += relinkForeignComponents(packs);
+  applied += fixMonsterWeaponReliability(packs);
   return { applied, skipped };
+}
+
+/** Аудит R3 (DATA-4): естественные атаки чудовищ с надёжностью «10/0» — максимум как значение (как у остальных). */
+function fixMonsterWeaponReliability(packs) {
+  let fixed = 0;
+  for (const d of packs.bestiary ?? []) {
+    for (const i of d.items ?? []) {
+      const r = i?.type === "weapon" ? i.system?.reliability : null;
+      if (r && !(r.max > 0) && r.value > 0) { r.max = r.value; fixed++; }
+    }
+  }
+  return fixed;
+}
+
+/**
+ * Аудит R3 (DATA-2): ссылки журналов на чужой компендиум «the-ultimate-witcher.komponenty» (журнал «Собирательство»)
+ * переводятся на компоненты системы по подписи ссылки; не нашли — остаётся просто текст подписи.
+ * @returns {number} число исправленных ссылок
+ */
+function relinkForeignComponents(packs) {
+  const norm = s => String(s ?? "").toLowerCase().replace(/ё/g, "е").replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim();
+  const ALIASES = { "листья вольчего алоэ": "листья волчьего алоэ" };
+  const index = new Map();
+  for (const pack of ["components", "alchemy", "gear"]) {
+    for (const d of packs[pack] ?? []) if (d?._id && !index.has(norm(d.name))) index.set(norm(d.name), `Compendium.vedmak.${pack}.Item.${d._id}`);
+  }
+  const re = /@(?:UUID|Compendium)\[[^\]]*the-ultimate-witcher\.komponenty[^\]]*\](?:\{([^}]*)\})?/g;
+  let fixed = 0;
+  for (const doc of packs.rules ?? []) {
+    for (const page of doc.pages ?? []) {
+      const html = page?.text?.content;
+      if (typeof html !== "string" || !html.includes("the-ultimate-witcher.komponenty")) continue;
+      page.text.content = html.replace(re, (_m, label = "") => {
+        fixed++;
+        const key = norm(label);
+        const uuid = index.get(ALIASES[key] ?? key);
+        return uuid ? `@UUID[${uuid}]{${label}}` : label;
+      });
+    }
+  }
+  return fixed;
 }
 
 /* ------------------------------ Правки текстов (PLAN 4.270) ------------------------------ */

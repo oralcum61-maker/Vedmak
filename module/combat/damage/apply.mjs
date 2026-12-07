@@ -275,7 +275,7 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
   if (applyingMessages.has(messageId)) return;
   const message = game.messages.get(messageId)
     ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 });
-  const dmg = message?.flags.vedmak?.damage;
+  let dmg = message?.flags.vedmak?.damage;
   if (!dmg || dmg.applied) return;
   const actor = actorOfRef(dmg.target);
   if (!actor) return ui.notifications.warn("Цель урона не найдена.");
@@ -286,6 +286,16 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
   if (!byGM
     && (!userOwnsAny(userId, attacker, actor) || !userOwnsAny(message.author?.id, attacker) || !damageChainValid(message, dmg, attacker, actor))) {
     return console.warn(`vedmak | отклонён запрос урона от ${game.users.get(userId)?.name ?? userId}`);
+  }
+  // Аудит R3 (SEC-7): карточку урона игрок собирает у себя — числа, крит и эффекты с неё сверяются с бросками
+  // карточки и с карточкой защиты; подделку не применяем, сомнительные поля (яд, износ) отбрасываем
+  if (!message.author?.isGM) {
+    const safe = sanitizePlayerDamage(message, dmg, attacker);
+    if (!safe) {
+      ui.notifications?.warn?.(`Карточка урона по «${dmg.target?.name ?? "цели"}» не сходится с бросками — урон не применён.`);
+      return console.warn(`vedmak | отклонена карточка урона ${messageId}: числа не сходятся с бросками или защитой`);
+    }
+    dmg = safe;
   }
   // Ведущий тоже не применяет вторую карточку урона по той же защите без явного подтверждения (force): иначе
   // автоприменение второй карточки (урон, брошенный вручную, пока автоматика бросала свой) ударило бы дважды
@@ -471,7 +481,8 @@ registerGMHandler("undoDamage", async ({ messageId }, userId) => {
     if (actor.type === "character" && Number.isFinite(u.adrenalineTemp)) patch["system.adrenaline.tempHp"] = u.adrenalineTemp;
     if ("deathSaves" in actor.system && Number.isFinite(u.deathPenalty)) patch["system.deathSaves.penalty"] = u.deathPenalty;
     if (actor.type === "monster" && Number.isFinite(u.monsterArmor)) patch["system.armor"] = u.monsterArmor;
-    await actor.update(patch);
+    // Аудит R3 (MECH-8): откат Вын не лечит отваром Сирены
+    await actor.update(patch, { vedmakNoSirenHeal: true });
 
     await undoArmorWear(actor, u.armorDeltas);
 
@@ -557,7 +568,7 @@ registerGMHandler("undoDamage", async ({ messageId }, userId) => {
     }
   }
   ui.notifications?.info?.(`Урон по «${actor.name}» откачен.`);
-});
+}, { gmOnly: true, lockKey: ({ messageId }) => messageId || null }); // аудит R3 (SEC-17): двойной клик не откатывает дважды
 
 /** Кнопка «Откатить» на применённой карточке урона (ведущий). */
 export async function requestUndoDamage(message) {
@@ -582,6 +593,50 @@ export function damageChainValid(message, dmg, attacker, target) {
   if (actorOfRef(def.defender) !== target || actorOfRef(def.attack?.attacker) !== attacker) return false;
   if (!(defMsg.author?.isGM || userOwnsAny(defMsg.author?.id, target))) return false;
   return appliedDamageCount(defMsg, message.id) < allowedHits(def);
+}
+
+/** Состояния, которые карточка урона игрока не может наложить сама (их даёт только расчёт ведущего). */
+const FORBIDDEN_DAMAGE_STATUSES = new Set(["dead", "dying", "defeated"]);
+
+/**
+ * Проверка карточки урона, созданной игроком (аудит R3, SEC-7). Полностью пересчитать урон на стороне ведущего нельзя
+ * (у расчёта десятки входов с клиента), поэтому ловим подделку по границам:
+ * - урон и потеря Вын не больше суммы бросков карточки с самым большим возможным множителем (голова ×3, сильная
+ *   атака ×2, уязвимость ×2) и запасом на бонус крита;
+ * - уровень крита — тот же, что дала карточка защиты, а рана — из таблицы этого уровня;
+ * - эффекты — настоящие состояния, но не «мёртв»; износ брони — 0…6 на часть тела;
+ * - яд с клинка — только если он действительно на оружии атакующего.
+ * @returns {object|null} очищенная копия данных урона или null — карточка подделана
+ */
+export function sanitizePlayerDamage(message, dmg, attacker) {
+  const final = Math.max(0, Number(dmg.final) || 0);
+  const staLoss = Math.max(0, Number(dmg.staLoss) || 0);
+  const rolls = (message.rolls ?? []).filter(r => !(r.dice ?? []).some(d => d.faces === 100));
+  const rollSum = rolls.reduce((s, r) => s + Math.max(0, Number(r.total) || 0), 0);
+  if ((final > 0 || staLoss > 0) && !rolls.length) return null;
+  if (final > rollSum * 12 + 80 || staLoss > rollSum * 2 + 40) return null;
+  const def = game.messages.get(dmg.defenseMessageId)?.flags?.vedmak?.defense;
+  const critLevel = def?.critLevel ?? null;
+  if (dmg.crit) {
+    // Уровень раны может быть ниже уровня защиты (колющий крит по конечности снижается на ступень), но не выше
+    const tiers = Object.keys(CRIT_LEVELS);
+    const lv = tiers.indexOf(dmg.crit.level);
+    if (!critLevel || lv < 0 || lv > tiers.indexOf(critLevel)) return null;
+    if (dmg.crit.wound && CRIT_WOUNDS[dmg.crit.wound]?.level !== dmg.crit.level) return null;
+    if (Number(dmg.crit.bonus) > (CRIT_LEVELS[critLevel]?.spiritBonus ?? 20) * 2) return null;
+  }
+  const validStatus = id => CONFIG.statusEffects.some(e => e.id === id);
+  const effects = (Array.isArray(dmg.effects) ? dmg.effects : [])
+    .filter(e => e && validStatus(e.status) && !FORBIDDEN_DAMAGE_STATUSES.has(e.status));
+  const wear = Array.isArray(dmg.wear)
+    ? dmg.wear.slice(0, 7).map(w => ({ ...w, amount: Math.max(0, Math.min(6, Math.floor(Number(w?.amount) || 0))) }))
+    : dmg.wear;
+  const weapon = dmg.weaponId ? attacker?.items?.get(dmg.weaponId) : null;
+  const coat = weapon?.flags?.vedmak?.coat;
+  const coatMeta = dmg.coatMeta && coat && coat.name === dmg.coatMeta.name
+    ? { ...dmg.coatMeta, dc: Math.min(Number(dmg.coatMeta.dc) || 15, Math.max(15, Number(coat.poisonDc) || 15)) }
+    : null;
+  return { ...dmg, final, staLoss, effects, wear, coatMeta, coatSpent: !!(dmg.coatSpent && coat) };
 }
 
 /** Сколько попаданий даёт одна защита: разделяющийся боеприпас — до 1 + min(split, превышение). */

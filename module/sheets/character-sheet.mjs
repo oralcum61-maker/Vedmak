@@ -2,9 +2,10 @@
 
 import { VedmakActorSheet } from "./actor-sheet-base.mjs";
 import { STATS, STAT_GROUPS } from "../config/stats.mjs";
-import { professionContext, swapBranch } from "./profession-context.mjs";
+import { professionContext, enrichProfessionContext, swapBranch } from "./profession-context.mjs";
 import {
   skillOffer, statOffer, definingOffer, abilityOffer, improveSkill, improveStat, improveDefining, improveAbility,
+  powerOffer, improvePower,
   setAbilityValue, grantImprovementPoints, learnSpellDialog
 } from "../character/advancement.mjs";
 import { applyRaceExtras, removeRaceExtras } from "../character/race.mjs";
@@ -65,6 +66,7 @@ export class CharacterSheet extends VedmakActorSheet {
       improveStat: CharacterSheet.#onImproveStat,
       improveDefining: CharacterSheet.#onImproveDefining,
       improveAbility: CharacterSheet.#onImproveAbility,
+      improvePower: CharacterSheet.#onImprovePower,
       grantIp: CharacterSheet.#onGrantIp,
       editSocialStatus: onEditSocialStatus,
       restoreLuck: CharacterSheet.#onRestoreLuck,
@@ -336,7 +338,7 @@ export class CharacterSheet extends VedmakActorSheet {
       }
     }
     if (partId === "skills") {
-      const vamp = racePowersContext(actor);
+      const vamp = racePowersContext(actor, this.advanceMode ? { powerOffer } : {});
       if (this.tabGroups.skills === "race" && !vamp) this.tabGroups.skills = "list";
       context.vamp = vamp;
       context.skillTabs = this._prepareTabs("skills");
@@ -344,7 +346,7 @@ export class CharacterSheet extends VedmakActorSheet {
       if (this.advanceMode) {
         for (const g of context.skillGroups) for (const s of g.skills) s.offer = skillOffer(actor, s.key);
       }
-      context.prof = professionContext(actor, this.advanceMode ? { definingOffer, abilityOffer } : {});
+      context.prof = await enrichProfessionContext(professionContext(actor, this.advanceMode ? { definingOffer, abilityOffer } : {}), actor);
       context.dragon = dragonFormContext(actor);
       const bear = bearFormState(actor);
       context.bear = bear.available ? { ...bear, mushroom: MARDREM } : null;
@@ -827,10 +829,29 @@ export class CharacterSheet extends VedmakActorSheet {
     const step = p && powerStep(race.system, p);
     if (!step) return;
     const blood = actor.system.blood.value;
-    if (blood < step.cost) return ui.notifications.warn(`Не хватает Очков Крови: нужно ${step.cost}, есть ${blood}.`);
-    await actor.update({ "system.blood.value": blood - step.cost });
-    await setPowerValue(race, p.key, p.value + 1);
-    await postCard(actor, step.label, `<p><b>${foundry.utils.escapeHTML(p.name)}</b>: ${p.value} → ${p.value + 1}.</p><p>Потрачено ${step.cost} ОК.</p>`,
+    // Пробуждение ступеней регенерации ранений можно оплачивать частями, за несколько ритуалов (homebrew v4)
+    const partial = p.kind === "stages";
+    const paid = partial ? Number(actor.getFlag("vedmak", "awakenPaid")?.[p.key]) || 0 : 0;
+    const left = Math.max(0, step.cost - paid);
+    const name = foundry.utils.escapeHTML(p.name);
+    if (blood >= left) {
+      await actor.update({ "system.blood.value": blood - left, ...(partial ? { [`flags.vedmak.awakenPaid.${p.key}`]: 0 } : {}) });
+      await setPowerValue(race, p.key, p.value + 1);
+      await postCard(actor, step.label, `<p><b>${name}</b>: ${p.value} → ${p.value + 1}.</p><p>Потрачено ${left} ОК${paid ? ` (ещё ${paid} внесено раньше)` : ""}.</p>`,
+        { icon: "fa-solid fa-droplet", cls: "advancement" });
+      return;
+    }
+    if (!partial || blood <= 0) return ui.notifications.warn(`Не хватает Очков Крови: нужно ${left}, есть ${blood}.`);
+    const ok = await foundry.applications.api.DialogV2.confirm({
+      window: { title: step.label },
+      content: `<p>На «${name}» нужно ещё ${left} ОК, есть ${blood}. Внести ${blood} ОК сейчас, остальное — в следующих ритуалах?</p>`
+    });
+    if (!ok) return;
+    const now = actor.system.blood.value;
+    if (now <= 0) return;
+    const put = Math.min(now, left);
+    await actor.update({ "system.blood.value": now - put, [`flags.vedmak.awakenPaid.${p.key}`]: paid + put });
+    await postCard(actor, step.label, `<p><b>${name}</b>: внесено ${put} ОК, всего ${paid + put} из ${step.cost}.</p>`,
       { icon: "fa-solid fa-droplet", cls: "advancement" });
   }
 
@@ -892,6 +913,10 @@ export class CharacterSheet extends VedmakActorSheet {
 
   static async #onImproveAbility(event, target) {
     await improveAbility(this.actor, Number(target.dataset.branch), Number(target.dataset.index), { skipConfirm: event.shiftKey });
+  }
+
+  static async #onImprovePower(event, target) {
+    await improvePower(this.actor, target.dataset.key, { skipConfirm: event.shiftKey });
   }
 
   static async #onGrantIp() {

@@ -296,7 +296,7 @@ export async function rollEstateHarvest(estate) {
         const res = await addEstateStorageItem(estate, {
           name: "Провизия (урожай)",
           type: "gear",
-          img: "icons/consumables/food/bread-loaf-crusty-brown.webp",
+          img: "icons/consumables/grains/bread-loaf-boule-rustic-brown.webp",
           quantity: stdYield,
           system: { category: "food", weight: 0.5, cost: 5, description: "<p>Запасы продовольствия с собственной усадьбы.</p>" }
         });
@@ -308,7 +308,7 @@ export async function rollEstateHarvest(estate) {
         const res = await addEstateStorageItem(estate, {
           name: "Целебные травы (урожай)",
           type: "component",
-          img: "icons/consumables/plants/herb-bundle-tied-green.webp",
+          img: "icons/consumables/plants/herb-tied-bundle-green.webp",
           quantity: stdYield,
           system: { group: "alchemy", weight: 0.1, cost: 10, description: "<p>Травы и коренья, собранные на угодьях владения.</p>" }
         });
@@ -318,7 +318,7 @@ export async function rollEstateHarvest(estate) {
         const res = await addEstateStorageItem(estate, {
           name: "Редкие реагенты (урожай)",
           type: "component",
-          img: "icons/consumables/plants/flower-bud-glowing-purple.webp",
+          img: "icons/consumables/plants/aloe-succulent-green-purple.webp",
           quantity: rareYield,
           system: { group: "alchemy", weight: 0.1, cost: 30, description: "<p>Отборные редкие травы и алхимические реагенты с усадьбы.</p>" }
         });
@@ -332,7 +332,7 @@ export async function rollEstateHarvest(estate) {
         const res = await addEstateStorageItem(estate, {
           name: "Провизия (урожай)",
           type: "gear",
-          img: "icons/consumables/food/bread-loaf-crusty-brown.webp",
+          img: "icons/consumables/grains/bread-loaf-boule-rustic-brown.webp",
           quantity: foodQty,
           system: { category: "food", weight: 0.5, cost: 5, description: "<p>Запасы продовольствия с собственной усадьбы.</p>" }
         });
@@ -342,7 +342,7 @@ export async function rollEstateHarvest(estate) {
         const res = await addEstateStorageItem(estate, {
           name: "Целебные травы (урожай)",
           type: "component",
-          img: "icons/consumables/plants/herb-bundle-tied-green.webp",
+          img: "icons/consumables/plants/herb-tied-bundle-green.webp",
           quantity: herbQty,
           system: { group: "alchemy", weight: 0.1, cost: 10, description: "<p>Травы и коренья, собранные на угодьях владения.</p>" }
         });
@@ -352,7 +352,7 @@ export async function rollEstateHarvest(estate) {
         const res = await addEstateStorageItem(estate, {
           name: "Редкие реагенты (урожай)",
           type: "component",
-          img: "icons/consumables/plants/flower-bud-glowing-purple.webp",
+          img: "icons/consumables/plants/aloe-succulent-green-purple.webp",
           quantity: rareYield,
           system: { group: "alchemy", weight: 0.1, cost: 30, description: "<p>Отборные редкие травы и алхимические реагенты с усадьбы.</p>" }
         });
@@ -364,7 +364,7 @@ export async function rollEstateHarvest(estate) {
       const res = await addEstateStorageItem(estate, {
         name: "Высшая субстанция (Оранжерея)",
         type: "component",
-        img: "icons/consumables/potions/vial-cork-glowing-gold.webp",
+        img: "icons/consumables/potions/flask-corked-yellow-glow.webp",
         quantity: ghBonus,
         system: { group: "alchemy", weight: 0.1, cost: 50, description: "<p>Выращено в Оранжерее алхимика.</p>" }
       });

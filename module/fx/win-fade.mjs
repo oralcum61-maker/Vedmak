@@ -10,7 +10,7 @@ import { motionOn as uiMotionOn } from "../util.mjs";
 const motionOn = () => uiMotionOn() && !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 const idle = f => (window.requestIdleCallback ?? (g => setTimeout(g, 200)))(f, { timeout: 1500 });
 
-const SKIP_CLASSES = ["vedmak-hud", "vedmak-clock", "vedmak-nexus"];
+const SKIP_CLASSES = ["vedmak-hud", "cal-clock", "vd-nexus"]; // аудит R3 (MECH-10): настоящие классы часов и Нексуса
 const isFadeWindow = el => !!el?.classList?.contains("vedmak") && !SKIP_CLASSES.some(c => el.classList.contains(c));
 
 /** Пометить рамочное окно ядра/модулей классом .vd-core-win (вместо глобального CSS :has(> .window-header)). */

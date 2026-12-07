@@ -58,30 +58,30 @@
   </div>
 
   <div class="vd-est-kpis vd-est-pills">
-    <div class="vd-est-kpi vd-est-pill" data-tooltip="Рейтинг безопасности: +{{d.sr}} к событиям владения и защите гарнизона в осаде">
+    <div class="vd-est-kpi vd-est-pill{{#if d.manual.sr}} is-manual{{/if}}" data-kpi="sr"{{#if canKpi}} data-action="editKpi"{{/if}} data-tooltip="Рейтинг безопасности: +{{d.sr}} к событиям владения и защите гарнизона в осаде{{#if canKpi}}<br>Нажмите, чтобы задать вручную (расчёт: {{d.auto.sr}}){{/if}}">
       <span class="vd-est-kpi-cap">РБ обороны</span>
       <b class="vd-est-kpi-val">{{d.sr}}</b>
-      <small>Ранг {{rankRoman}}</small>
+      <small>{{#if d.manual.sr}}вручную{{else}}Ранг {{rankRoman}}{{/if}}</small>
     </div>
-    <div class="vd-est-kpi vd-est-pill" data-tooltip="Занято ячеек пристроек из лимита текущего ранга">
+    <div class="vd-est-kpi vd-est-pill{{#if d.manual.slotsMax}} is-manual{{/if}}" data-kpi="slotsMax"{{#if canKpi}} data-action="editKpi"{{/if}} data-tooltip="Занято ячеек пристроек из лимита текущего ранга{{#if canKpi}}<br>Нажмите, чтобы задать лимит вручную (расчёт: {{d.auto.slotsMax}}){{/if}}">
       <span class="vd-est-kpi-cap">Ячейки</span>
       <b class="vd-est-kpi-val">{{d.slotsUsed}}<span class="vd-est-kpi-of">/{{d.slotsMax}}</span></b>
-      <small>свободно {{d.slotsFree}}</small>
+      <small>{{#if d.manual.slotsMax}}лимит вручную{{else}}свободно {{d.slotsFree}}{{/if}}</small>
     </div>
-    <div class="vd-est-kpi vd-est-pill" data-tooltip="Установленные ловушки и обереги (лимит Ранг × 2)">
+    <div class="vd-est-kpi vd-est-pill{{#if d.manual.trapsMax}} is-manual{{/if}}" data-kpi="trapsMax"{{#if canKpi}} data-action="editKpi"{{/if}} data-tooltip="Установленные ловушки и обереги (лимит Ранг × 2){{#if canKpi}}<br>Нажмите, чтобы задать лимит вручную (расчёт: {{d.auto.trapsMax}}){{/if}}">
       <span class="vd-est-kpi-cap">Ловушки</span>
       <b class="vd-est-kpi-val">{{d.trapsUsed}}<span class="vd-est-kpi-of">/{{d.trapsMax}}</span></b>
-      <small>лимит Ранг × 2</small>
+      <small>{{#if d.manual.trapsMax}}лимит вручную{{else}}лимит Ранг × 2{{/if}}</small>
     </div>
-    <div class="vd-est-kpi vd-est-pill is-gold" data-tooltip="{{d.renownLevel.perk}}">
+    <div class="vd-est-kpi vd-est-pill is-gold{{#if d.manual.renown}} is-manual{{/if}}" data-kpi="renown"{{#if canKpi}} data-action="editKpi"{{/if}} data-tooltip="{{d.renownLevel.perk}}{{#if canKpi}}<br>Нажмите, чтобы задать вручную (расчёт: {{d.auto.renown}}){{/if}}">
       <span class="vd-est-kpi-cap">Известность</span>
       <b class="vd-est-kpi-val">{{d.renownTotal}}</b>
-      <small>{{d.renownLevel.label}}</small>
+      <small>{{d.renownLevel.label}}{{#if d.manual.renown}} · вручную{{/if}}</small>
     </div>
-    <div class="vd-est-kpi vd-est-pill{{#if d.inDecay}} is-bad{{/if}}" data-tooltip="Ежемесячное содержание владения и жалование персонала">
+    <div class="vd-est-kpi vd-est-pill{{#if d.inDecay}} is-bad{{/if}}{{#if d.manual.upkeep}} is-manual{{/if}}" data-kpi="upkeep"{{#if canKpi}} data-action="editKpi"{{/if}} data-tooltip="Ежемесячное содержание владения и жалование персонала{{#if canKpi}}<br>Нажмите, чтобы задать вручную (расчёт: {{d.auto.upkeep}} кр.){{/if}}">
       <span class="vd-est-kpi-cap">Содержание</span>
       <b class="vd-est-kpi-val">{{d.monthlyUpkeep}}<span class="vd-est-kpi-unit"> кр.</span></b>
-      <small>{{#if d.inDecay}}Упадок (−2){{else}}в месяц{{/if}}</small>
+      <small>{{#if d.inDecay}}Упадок (−2){{else if d.manual.upkeep}}вручную{{else}}в месяц{{/if}}</small>
     </div>
   </div>
 
@@ -315,6 +315,27 @@
                   <span class="vd-est-wage">{{wage}} кр./мес.</span>
                   {{/if}}
                 </div>
+                <div class="vd-est-staff-npc">
+                  {{#if npc}}
+                  <span class="vd-est-owner-chip" data-npc-uuid="{{npc.uuid}}">
+                    {{#if npc.canOpen}}
+                    <button type="button" class="vd-est-owner-open" data-action="openStaffNpc" data-tooltip="Открыть лист «{{npc.name}}»">
+                      <img src="{{npc.img}}" alt="" decoding="async"><span>{{npc.name}}</span>
+                    </button>
+                    {{else}}
+                    <span class="vd-est-owner-open"><img src="{{npc.img}}" alt="" decoding="async"><span>{{npc.name}}</span></span>
+                    {{/if}}
+                    {{#if @root.editable}}
+                    <button type="button" class="vd-est-owner-del" data-action="unlinkStaffNpc" data-tooltip="Отвязать непися" aria-label="Отвязать непися"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                    {{/if}}
+                  </span>
+                  {{else}}
+                  {{#if npcLost}}<span class="vd-est-staff-lost">непись удалён</span>{{/if}}
+                  {{#if @root.editable}}
+                  <button type="button" class="vd-est-staff-link" data-action="linkStaffNpc" data-tooltip="Привязать непися — выбрать из мира или перетащить его на эту строку"><i class="fa-solid fa-user-tag" aria-hidden="true"></i> Непись</button>
+                  {{/if}}
+                  {{/if}}
+                </div>
                 <small>{{bonus}}</small>
               </div>
               {{#if ../editable}}<button type="button" class="vd-cb-step-del vd-est-del" data-action="deleteStaff" aria-label="Уволить"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>{{/if}}
@@ -349,7 +370,7 @@
           </div>
         </div>
         <div class="vd-est-upkeep-sum">
-          <span>База <b>{{d.baseUpkeep}}</b> кр.{{#if d.hasCustomBaseUpkeep}} <em>(вручную)</em>{{/if}} + Персонал <b>{{d.staffWages}}</b> кр. = <b>{{d.monthlyUpkeep}} кр./мес.</b></span>
+          <span>База <b>{{d.baseUpkeep}}</b> кр.{{#if d.hasCustomBaseUpkeep}} <em>(вручную)</em>{{/if}} + Персонал <b>{{d.staffWages}}</b> кр. = <b>{{d.auto.upkeep}} кр./мес.</b>{{#if d.manual.upkeep}} · задано вручную: <b>{{d.monthlyUpkeep}} кр.</b>{{/if}}</span>
         </div>
         {{#if bankOn}}
         <div class="vd-est-field vd-est-bank-link">

@@ -582,7 +582,7 @@ export async function castSpell(actor, item, opts = {}) {
       }
     };
     if (region.isOwner) await region.setFlag("vedmak", "zone.castSnap", castSnap);
-    else if (game.users.activeGM) await asGM("updateZoneCastSnap", { sceneId: region.parent?.id, regionId: region.id, castSnap });
+    else if (game.users.activeGM) await asGM("updateZoneCastSnap", { sceneId: region.parent?.id, regionId: region.id, castSnap, messageId: message.id });
   }
   // Повторное сотворение поддерживаемого заклинания заменяет поддержание (см. performCast), а вместе с ним —
   // и прежние зоны: иначе повтор зоны бил бы с обеих

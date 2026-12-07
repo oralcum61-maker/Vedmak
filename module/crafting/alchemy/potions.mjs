@@ -15,7 +15,7 @@ import { aggregateDiseaseFlags } from "../../config/diseases-flags.mjs";
 import { rollDeathSave } from "../../combat/saves.mjs";
 import { abilityLevel } from "../craft.mjs";
 import { applyVision, healCritDialog } from "../alchemy-triggers.mjs";
-import { inCombat, spendOne } from "../../util.mjs";
+import { inCombat, spendOne, esc } from "../../util.mjs";
 import {
   card, enduranceCheck, baseAlchemyName, activeCardActions, markAlchemyCardFlag,
   isMutant, statusLabel, roundsText, spanText, TRIGGER_KEYS, alchemyEffects, alchemyEffect, exclusive
@@ -577,7 +577,7 @@ export async function applyMutagen(actor, item) {
   if (applied >= CRAFTING.mutagenLimit) return ui.notifications.warn(`Уже принято ${applied} мутагена — больше нельзя.`);
   const ok = await DialogV2.confirm({
     window: { title: item.name },
-    content: `<p>${s.effect}</p><p>Час подготовки и проверка Алхимии со СЛ <b>${s.mutagen.dc}</b>. Эффект постоянный, удалить мутаген нельзя.</p>
+    content: `<p>${esc(s.effect)}</p><p>Час подготовки и проверка Алхимии со СЛ <b>${s.mutagen.dc}</b>. Эффект постоянный, удалить мутаген нельзя.</p>
       ${isMutant(actor) ? "" : "<p class=\"warn\">Персонаж не мутант: мутаген отравит его (Стойкость или Первая помощь СЛ 18). Маг со способностью «Мутация» может мутировать подопытного.</p>"}`
   });
   if (!ok) return null;
@@ -644,7 +644,7 @@ registerChatAction("succubusMadness", async (message, button) => {
     if (button) button.disabled = true;
     const hoursFormula = f.succubusHours || "1d10";
     const hours = await rollCount(hoursFormula);
-    const pseudo = { name: "Слёзы суккуба: помутнение", img: "icons/consumables/potions/potion-tube-corked-glowing-pink.webp", system: { kind: "preparation" } };
+    const pseudo = { name: "Слёзы суккуба: помутнение", img: "icons/consumables/potions/bottle-round-corked-pink.webp", system: { kind: "preparation" } };
     await alchemyEffect(actor, pseudo, { minutes: hours * 60 });
     return card(actor, "Слёзы суккуба: помутнение", [
       `Персонаж здоров — сходит с ума от похоти и необузданной ревности на ${hours} ч: влюбляется в первого встречного, остальных пытается убить.`

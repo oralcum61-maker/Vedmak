@@ -1,7 +1,7 @@
 // Бомбы, ловушки, клей, воспламенение газа и алхимические составы-препараты (корник стр. 166, 250–255).
 
 import { ALCHEMY_KINDS } from "../../config/crafting.mjs";
-import { resolveActor, asGM, registerGMHandler, userOwnsAny, findRecentMessage, notifyUser } from "../../core/sockets.mjs";
+import { resolveActor, asGM, registerGMHandler, userOwnsAny, findRecentMessage, notifyUser, actorVisibleOnScene } from "../../core/sockets.mjs";
 import { registerChatAction } from "../../core/chat-actions.mjs";
 import { tokenDistance, actorToken, defaultMessageMode, proxyMessageMode } from "../../combat/common.mjs";
 import { parseArea, parseZoneDuration, zonesAvailable, placeZone, createZone, moveZone, zoneTokens, pointInZone, ZONE_COLORS, removeZones } from "../../combat/zones.mjs";
@@ -12,7 +12,7 @@ import { defend } from "../../combat/defense.mjs";
 import { alchemyAuto, rollCount } from "../../config/alchemy-auto.mjs";
 import { peEnabled, peNorm, ANTIVENOMS } from "../../config/performance-enhancing.mjs";
 import { rollStunSave } from "../../combat/saves.mjs";
-import { inCombat, spendOne } from "../../util.mjs";
+import { inCombat, spendOne, esc } from "../../util.mjs";
 import { equippedProstheses, prostheticStats, wearProsthesis, wearLine } from "../../combat/prosthetics.mjs";
 import {
   card, enduranceCheck, physiqueCheck, canTriggerAlchemyCard, activeCardActions, markAlchemyCardFlag,
@@ -152,6 +152,10 @@ async function preparationOnTarget(target, use, item, { self = true, rolls = [] 
 // наложить — из самого предмета
 const applyingPreparations = new Set();
 
+/** Что снимают книжные составы (и справочник alchemy-auto): только это игрок может снять с чужой цели. */
+const PREP_REMOVABLE = new Set(["bleeding", "unconscious", "disoriented", "nauseated", "poisoned", "intoxicated", "hallucinating"]);
+
+
 registerGMHandler("alchemyPreparation", async ({ actorUuid, itemId, targetUuid }, userId) => {
   const key = `${actorUuid}|${itemId}`;
   if (applyingPreparations.has(key)) return;
@@ -163,11 +167,19 @@ registerGMHandler("alchemyPreparation", async ({ actorUuid, itemId, targetUuid }
     || item.system.use?.action !== "apply" || !userOwnsAny(userId, actor)) {
     return console.warn(`vedmak | отклонён состав на цель от ${game.users.get(userId)?.name ?? userId}`);
   }
+  const user = game.users.get(userId);
   const validStatus = id => CONFIG.statusEffects.some(s => s.id === id);
+  // Аудит R3 (SEC-6): предмет игрок может отредактировать сам, поэтому у игрока наложить можно только
+  // боевые несмертельные состояния, а снять — только то, что снимают книжные составы; цель — на сцене и видна.
+  const okStatus = id => validStatus(id) && (user?.isGM || DAMAGE_STATUSES.includes(id));
+  const okRemove = id => validStatus(id) && (user?.isGM || PREP_REMOVABLE.has(id));
+  if (!user?.isGM && !userOwnsAny(userId, target) && !actorVisibleOnScene(target)) {
+    return console.warn(`vedmak | отклонён состав на невидимую цель от ${user?.name ?? userId}`);
+  }
   const use = {
     ...item.system.use,
-    status: validStatus(item.system.use.status) ? item.system.use.status : "",
-    removeStatuses: (item.system.use.removeStatuses ?? []).filter(validStatus)
+    status: okStatus(item.system.use.status) ? item.system.use.status : "",
+    removeStatuses: (item.system.use.removeStatuses ?? []).filter(okRemove)
   };
   applyingPreparations.add(key);
   try {
@@ -237,8 +249,8 @@ export async function handCannon(actor, mod) {
   if (bombs.length > 1) {
     const id = await DialogV2.wait({
       window: { title: mod.name }, classes: ["vedmak", "vedmak-dialog"],
-      content: `<div class="vedmak-roll-dialog"><p>${mod.system.effect ?? ""}</p><div class="form-group"><label>Бомба</label>
-        <select name="bomb">${bombs.map(b => `<option value="${b.id}">${b.name} (${b.system.use.area || "—"})</option>`).join("")}</select></div></div>`,
+      content: `<div class="vedmak-roll-dialog"><p>${esc(mod.system.effect)}</p><div class="form-group"><label>Бомба</label>
+        <select name="bomb">${bombs.map(b => `<option value="${b.id}">${esc(b.name)} (${esc(b.system.use.area || "—")})</option>`).join("")}</select></div></div>`,
       buttons: [{ action: "ok", label: "Подорвать", default: true, callback: (e, b) => b.form.elements.bomb.value },
         { action: "cancel", label: "Отмена" }],
       rejectClose: false
@@ -507,7 +519,7 @@ registerChatAction("bombDefendDeflect", (m, _b, e) => handleBombDefense(m, "defl
 /* ---------------------------------- Клей ---------------------------------- */
 
 /** Наложить эффект «Алхимический клей» (обездвиживание; через 2 раунда клей затвердевает навсегда). */
-async function applyGlueEffect(target, glue, name = "Алхимический клей", img = "icons/consumables/potions/bottle-bulb-corked-glowing-white.webp") {
+async function applyGlueEffect(target, glue, name = "Алхимический клей", img = "icons/consumables/potions/potion-bottle-corked-white.webp") {
   const hardenRounds = Math.max(1, Number(glue?.hardenRounds ?? 2));
   const roundSec = CONFIG.time.roundTime || 3;
   const fighting = inCombat(target);
@@ -533,10 +545,13 @@ registerGMHandler("glueVictims", async ({ messageId, uuids }, userId) => {
   if (!f?.glue || message.author?.id !== userId || f.glueDone || !Array.isArray(uuids)) {
     return console.warn(`vedmak | отклонён клей от ${game.users.get(userId)?.name ?? userId}`);
   }
+  // Аудит R3 (SEC-10): СЛ и срок затвердевания — из справочника, а не с карточки; цели — открытые токены сцены
+  const glue = { ...f.glue, ...(alchemyAuto(f.glue.name)?.glue ?? { hardenRounds: 2, breakDc: 16 }) };
   await message.update({ "flags.vedmak.alchemy.glueDone": true });
-  const victims = uuids.slice(0, 50).map(u => resolveActor(u)).filter(a => a && ["character", "monster"].includes(a.type));
-  for (const v of victims) await applyGlueEffect(v, f.glue, f.glue.name, f.glue.img);
-});
+  const victims = uuids.slice(0, 12).map(u => resolveActor(u))
+    .filter(a => a && ["character", "monster"].includes(a.type) && (userOwnsAny(userId, a) || actorVisibleOnScene(a)));
+  for (const v of victims) await applyGlueEffect(v, glue, f.glue.name, f.glue.img);
+}, { lockKey: ({ messageId }) => messageId || null });
 
 /** «Алхимический клей»: склеить выбранные цели из карточки броска. */
 registerChatAction("glueApply", async message => {
@@ -724,9 +739,11 @@ registerGMHandler("trapVictims", async ({ messageId, uuids }, userId) => {
     return console.warn(`vedmak | отклонена ловушка от ${game.users.get(userId)?.name ?? userId}`);
   }
   await message.update({ "flags.vedmak.alchemy.trapDone": true });
-  const victims = uuids.slice(0, 50).map(u => resolveActor(u)).filter(a => a && ["character", "monster"].includes(a.type));
+  // Аудит R3 (SEC-10): только открытые токены сцены, не любые акторы мира
+  const victims = uuids.slice(0, 12).map(u => resolveActor(u))
+    .filter(a => a && ["character", "monster"].includes(a.type) && (userOwnsAny(userId, a) || actorVisibleOnScene(a)));
   if (victims.length) await trapOnVictims(null, f.trap, victims, auto);
-});
+}, { lockKey: ({ messageId }) => messageId || null });
 
 /** «Сон дракона»: газ вспыхнул — урон и горение всем в облаке, облако исчезает. */
 registerChatAction("gasIgnite", async (message, button) => {
@@ -766,6 +783,22 @@ registerChatAction("gasIgnite", async (message, button) => {
     activeCardActions.delete(lockKey);
   }
 });
+
+/** Самая сильная книжная бомба или ловушка — 7d6 («Картечь», «Кусач»): потолок на часть тела для карточек игроков. */
+const MAX_PLAYER_ALCHEMY_ZONE = 42;
+
+/** Расстояние между центрами двух токенов сцены в метрах (единицах сетки сцены). */
+function tokenDistanceM(scene, a, b) {
+  const g = scene?.grid ?? {};
+  const size = Number(g.size) || 100;
+  const dist = Number(g.distance) || 2;
+  const c = t => {
+    const s = t._source ?? t;
+    return { x: s.x + (s.width ?? 1) * size / 2, y: s.y + (s.height ?? 1) * size / 2 };
+  };
+  const ca = c(a), cb = c(b);
+  return Math.hypot(ca.x - cb.x, ca.y - cb.y) / size * dist;
+}
 
 const ALLOWED_DETONATE_WHERE = new Set(["all", "torso", "head", "rightArm", "leftArm", "rightLeg", "leftLeg", "random"]);
 
@@ -898,7 +931,18 @@ registerGMHandler("alchemyDetonate", async ({ messageId, kind, victimUuids, zone
     } else if (recordedSet) {
       allowedPool = new Set([...recordedSet].filter(a => sceneAllowed.has(a)));
     } else {
-      allowedPool = sceneAllowed;
+      // Аудит R3 (SEC-2): у игрока без живой зоны и без записанных целей — не вся сцена, а только токены
+      // в радиусе зоны ловушки вокруг её хозяина (радиус из карточки, не больше 10 м).
+      const ownerTok = ownerScene?.tokens?.find(td => td.actor === owner || td.actorId === owner.id);
+      if (!ownerTok) {
+        notifyUser(userId, "Хозяин ловушки не найден на сцене — укажите зону.", "warn");
+        return { ok: false };
+      }
+      const radiusM = Math.min(10, Math.max(1, Number(String(f.trap.use?.area ?? "").match(/\d+/)?.[0]) || 2));
+      allowedPool = new Set([...sceneAllowed].filter(a => {
+        const td = ownerScene.tokens.find(t => t.actor === a);
+        return td && tokenDistanceM(ownerScene, ownerTok, td) <= radiusM + 1;
+      }));
     }
 
     const clientVictims = (Array.isArray(victimUuids) ? victimUuids : [])
@@ -972,7 +1016,12 @@ registerGMHandler("alchemyDetonate", async ({ messageId, kind, victimUuids, zone
       return { ok: false };
     }
     const maxTotal = (await new Roll(cfg.formula).evaluate({ maximize: true })).total;
-    if (!Number.isFinite(maxTotal) || maxTotal < 0 || maxTotal > MAX_PLAYER_MANUAL_DAMAGE) {
+    // Аудит R3 (SEC-2): у игрока формула не больше самой сильной книжной бомбы/ловушки (7d6 на часть тела),
+    // а при уроне «по всем частям» суммарный максимум (×6) тоже в общем лимите ручного урона.
+    const playerCard = !user.isGM && !message.author?.isGM;
+    const zones = cfg.where === "all" ? 6 : 1;
+    if (!Number.isFinite(maxTotal) || maxTotal < 0 || maxTotal > MAX_PLAYER_MANUAL_DAMAGE
+      || (playerCard && (maxTotal > MAX_PLAYER_ALCHEMY_ZONE || maxTotal * zones > MAX_PLAYER_MANUAL_DAMAGE))) {
       console.warn(`vedmak | формула алхимии вне лимита (${kind}): ${cfg.formula}`);
       return { ok: false };
     }

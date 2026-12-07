@@ -13,6 +13,7 @@ import { statusRollMods } from "../combat/statuses.mjs";
 import { applyStatus } from "../combat/damage.mjs";
 import { registerCombatHook } from "../combat/combat-hooks.mjs";
 import { immuneStatuses } from "../crafting/alchemy-triggers.mjs";
+import { regenBlocked } from "../combat/monster-traits.mjs";
 import {
   TRUE_FORM_KEY, TRUE_FORM_WEAPONS, NATURAL_WEAPONS, REGAIN_DC,
   trueFormEffect, inTrueForm, formTier, trueFormState
@@ -124,6 +125,8 @@ export async function transform(actor, { forced = false, skipDialog = false } = 
     const ready = actor.getFlag(SYS, "trueFormReady") ?? 0;
     if (now < ready) return ui.notifications.warn(`Превращение ещё не восстановилось: осталось ${timeLeft(ready - now)}.`);
     if (isBlocked(actor)) return ui.notifications.warn("После проваленного превращения повторить можно только в следующей сцене.");
+    // «Лунная пыль» (homebrew v4): 20 раундов без превращения и регенерации; уже принявший форму остаётся в ней
+    if (regenBlocked(actor)) return ui.notifications.warn("«Лунная пыль» не даёт превратиться, пока действует.");
     if (blood < COST) return ui.notifications.warn(`Нужно ${COST} Очков Крови, есть ${blood}.`);
 
     const check = await actor.rollRacePower("trueForm", { skipDialog });
@@ -430,6 +433,11 @@ export async function trueFormStartOfTurn(actor) {
   const fedRound = eff.flags[SYS].fedRound;
   const fed = f.regenFed && fedRound !== undefined && game.combat && game.combat.round - fedRound <= 1;
   const formula = fed ? f.regenFed : (f.regen || "2");
+  if (regenBlocked(actor)) {
+    const lines = ["Истинная форма: регенерация не действует — «Лунная пыль»."];
+    if (f.frenzy) lines.push(`Срыв: Зверь кидается на ближайшую цель с кровью; в конце раунда — попытка вернуть разум (СЛ ${REGAIN_DC}, успехов ${f.streak ?? 0} из 3).`);
+    return lines;
+  }
   const roll = await new Roll(formula).evaluate();
   const hp = actor.system.hp;
   const heal = Math.min(roll.total, Math.max(0, hp.max - hp.value));

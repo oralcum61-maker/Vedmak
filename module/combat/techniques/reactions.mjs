@@ -356,6 +356,21 @@ export async function useTechniqueReaction(actor, item, {
       choice.penalty = pre.penalty;
     }
 
+    // Аудит R3 (MECH-7): оплата реакции Удачей или костью Адреналина откладывается на время броска,
+    // чтобы тот же пункт нельзя было потратить ещё и в окне атаки/проверки; перед списанием — возвращаем
+    const reservePath = deferSpend && choice.paid === "luck" ? "system.luck.value"
+      : deferSpend && choice.paid === "adrenaline" ? "system.adrenaline.value" : null;
+    let reserved = false;
+    const releaseReserve = async () => {
+      if (!reserved) return;
+      reserved = false;
+      await actor.update({ [reservePath]: (Number(foundry.utils.getProperty(actor, reservePath)) || 0) + 1 });
+    };
+    if (reservePath) {
+      await actor.update({ [reservePath]: Math.max(0, (Number(foundry.utils.getProperty(actor, reservePath)) || 0) - 1) });
+      reserved = true;
+    }
+
     // Контратакующая реакция: сначала подтверждаем и выполняем атаку — при отмене диалога ресурсы НЕ сгорают!
     let attackCard = null;
     let skillCheckRes = null;
@@ -373,15 +388,17 @@ export async function useTechniqueReaction(actor, item, {
         skipDialog,
         reactionLabel: item.name,
         extraNotes: note ? [note] : []
-      });
-      if (!attackCard) return null;
+      }).catch(async err => { await releaseReserve(); throw err; });
+      if (!attackCard) { await releaseReserve(); return null; }
     } else if (skillSpec) {
       // Штраф −1 от оплаты через Реа действует только если проверяемый навык зависит от Реа (не Воля и не Тел!)
       const refPayMod = choice.paid === "ref" && SKILLS[skillSpec.skill]?.stat === "ref" ? -1 : 0;
       const mod = (choice.penalty ?? 0) + refPayMod;
-      skillCheckRes = await actor.rollSkill(skillSpec.skill, { ...skillSpec.opts, mod, skipDialog });
-      if (!skillCheckRes) return null;
+      skillCheckRes = await actor.rollSkill(skillSpec.skill, { ...skillSpec.opts, mod, skipDialog })
+        .catch(async err => { await releaseReserve(); throw err; });
+      if (!skillCheckRes) { await releaseReserve(); return null; }
     }
+    await releaseReserve();
 
     const res = deferSpend
       ? await spendReaction(actor, { staCost, resource: choice.resource, fromExtraAction: choice.fromExtraAction, label: item.name })
@@ -400,9 +417,9 @@ export async function useTechniqueReaction(actor, item, {
 
     // Встроенная автоматизация для реакций со строго заданным эффектом
     if (key === "overcome") {
-      const rec = Number(actor.system.derived?.rec ?? 0);
+      const rec = Math.max(0, Number(actor.system.derived?.rec ?? 0));
       const staBefore = Number(actor.system.sta?.value ?? 0);
-      const staAfter = Math.min(Number(actor.system.sta?.max ?? staBefore), staBefore + rec);
+      const staAfter = Math.max(0, Math.min(Number(actor.system.sta?.max ?? staBefore), staBefore + rec));
       await actor.update({ "system.sta.value": staAfter });
       // Восстановление Решимости словесной дуэли, если она снижена
       const resMax = Number(actor.system.derived?.resolve ?? 0);

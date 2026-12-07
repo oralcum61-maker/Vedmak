@@ -128,7 +128,8 @@ export async function rollTailBalanceSave(actor, { reason = "Потеря хво
 
 /** Окно выбора Удачи перед испытанием против смерти. */
 export async function deathSaveDialog(actor) {
-  if (isImmortalPC(actor)) return rollDeathSave(actor);
+  // Аудит R3 (MECH-6): ниже порога бессмертия вампир бросает как все — с выбором Удачи
+  if (isImmortalPC(actor) && actor.system.hp.value >= immortalFloor(actor)) return rollDeathSave(actor);
   const luckMax = actor.system.luck?.value ?? 0;
   if (!luckMax) return rollDeathSave(actor);
   const sys = actor.system;

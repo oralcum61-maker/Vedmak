@@ -11,7 +11,8 @@ import { ctOpt, NONLETHAL_CRIT_EXTRA } from "../../config/combat-techniques.mjs"
 import { resolveActor } from "../../core/sockets.mjs";
 import { rollFormula } from "../common.mjs";
 import { isIncorporeal } from "../monster-traits.mjs";
-import { prostheticFireResistReason } from "../prosthetics.mjs";
+import { prostheticFireResistReason, isFireAttack } from "../prosthetics.mjs";
+import { VAMPIRE_RACE } from "../../config/lifepath-const.mjs";
 import { glyphSum } from "../../crafting/glyphs.mjs";
 import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
 import { hasTechnique } from "../techniques/common.mjs";
@@ -333,6 +334,12 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
   if (!rwFire && golemResist && (isLightDamage || PHYS_TYPES.includes(damageType))) reasons.push("отвар из голема");
   if (tgtHasFlag("elementalResist") && (rwFire || damageType === "elemental" || (spell && spell.ignoreArmor))) reasons.push("отвар из элементаля");
   if (resistMatches(bear?.resist) || (!bear && resistMatches(tsys.derived?.hideResist))) reasons.push("медвежья шкура");
+  // Высший вампир (homebrew v4): обычный огонь — горящее масло, немагические бомбы и оружие — вполсилы и не поджигает;
+  // магический (заклинания, Игни) — в полную силу
+  const mundaneFireVamp = !spell && target?.type === "character"
+    && !!target.items?.some?.(i => i.type === "race" && i.system?.key === VAMPIRE_RACE)
+    && isFireAttack(attack, rwFire ? "elemental" : damageType);
+  if (mundaneFireVamp) reasons.push("сопротивление обычному огню");
   const firePros = prostheticFireResistReason(target, { attack, damageType: rwFire ? "elemental" : damageType });
   if (firePros) reasons.push(firePros);
   if (weakness && damageType !== "elemental") {
@@ -572,7 +579,7 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
     if (status === "bleeding" && hasGiftKey(target, "sharpenWeapon")) { chance = 100; notes.push("Побочный эффект «Заточка Оружия»: 100% шанс Кровотечения."); }
     const needsWound = key === "bleeding" || key === "poison";
     const resistKey = EFFECT_RESIST_KEY[key];
-    const immuneTo = resistKey && tsys.immunities?.includes?.(resistKey);
+    const immuneTo = (resistKey && tsys.immunities?.includes?.(resistKey)) || (status === "burning" && mundaneFireVamp);
     const r = await new Roll("1d100").evaluate();
     rolls.push(r);
     const success = !immuneTo && r.total <= chance && (!needsWound || final > 0);

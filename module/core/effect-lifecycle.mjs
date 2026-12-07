@@ -76,7 +76,7 @@ export async function clampActorResources(actor, { hpBonus = 0, hpBase = null, s
     const sta = staAfterBonus(value, max, staBonus, staBase);
     if (sta !== value) update["system.sta.value"] = sta;
   }
-  if (Object.keys(update).length) await actor.update(update);
+  if (Object.keys(update).length) await actor.update(update, { vedmakNoSirenHeal: true }); // аудит R3 (MECH-8)
 }
 
 /** Обратно совместимая обёртка (buffs.mjs): урезать текущие ПЗ и опционально Вын. */

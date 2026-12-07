@@ -82,7 +82,7 @@ function shapeData(area) {
   // а 0,45 клетки не задевает соседей
   const radius = area.type === "circle" ? Math.max(area.size * pxPerUnit(), canvas.scene.grid.size * 0.45) : area.size * pxPerUnit();
   if (area.type === "cone") {
-    return { type: "cone", x: 0, y: 0, rotation: 0, radius, angle: CONFIG.MeasuredTemplate?.defaults?.angle ?? 53.13 };
+    return { type: "cone", x: 0, y: 0, rotation: 0, radius, angle: 53.13 }; // угол конуса v13-шаблонов (CONFIG.MeasuredTemplate устарел в v14)
   }
   return { type: "circle", x: 0, y: 0, radius };
 }
@@ -269,25 +269,37 @@ const finite = (v, { min = -1e6, max = 1e6 } = {}) => Number.isFinite(v) && v >=
 const text = (v, max = 200) => (typeof v === "string" ? v.slice(0, max) : "");
 const flag = v => (typeof v === "boolean" ? v : undefined);
 
-/** Фигура области: только известные виды и только числовые поля (иначе null). */
-function cleanShape(raw) {
+/** Аудит R3 (SEC-16): предел размера зоны от игрока — 50 м в пикселях сцены. */
+const MAX_ZONE_M = 50;
+function maxZonePx(scene) {
+  const g = scene?.grid ?? {};
+  return MAX_ZONE_M / (Number(g.distance) || 2) * (Number(g.size) || 100);
+}
+
+/** Фигура области: только известные виды и только числовые поля (иначе null). maxPx — предел радиуса. */
+function cleanShape(raw, maxPx = Infinity) {
   if (!raw || typeof raw !== "object") return null;
   const out = { type: raw.type };
   const nums = (keys, opts) => keys.every(k => finite(raw[k], opts) && (out[k] = raw[k]) !== undefined);
+  const sizes = (keys, cap) => nums(keys, { min: 0 }) && keys.every(k => raw[k] <= cap);
   const angles = keys => keys.every(k => raw[k] === undefined || (finite(raw[k], { min: -3600, max: 3600 }) && (out[k] = raw[k]) !== undefined));
   let ok = false;
   switch (raw.type) {
-    case "circle": ok = nums(["x", "y"]) && nums(["radius"], { min: 0 }); break;
-    case "ellipse": ok = nums(["x", "y"]) && nums(["radiusX", "radiusY"], { min: 0 }) && angles(["rotation"]); break;
-    case "rectangle": ok = nums(["x", "y"]) && nums(["width", "height"], { min: 0 }) && angles(["rotation"])
+    case "circle": ok = nums(["x", "y"]) && sizes(["radius"], maxPx); break;
+    case "ellipse": ok = nums(["x", "y"]) && sizes(["radiusX", "radiusY"], maxPx) && angles(["rotation"]); break;
+    case "rectangle": ok = nums(["x", "y"]) && sizes(["width", "height"], maxPx * 2) && angles(["rotation"])
       && (raw.anchorX === undefined || nums(["anchorX", "anchorY"], { min: 0, max: 1 })); break;
     case "cone":
-      ok = nums(["x", "y"]) && nums(["radius"], { min: 0 }) && nums(["angle"], { min: 0, max: 360 }) && angles(["rotation"]);
+      ok = nums(["x", "y"]) && sizes(["radius"], maxPx) && nums(["angle"], { min: 0, max: 360 }) && angles(["rotation"]);
       if (ok && ["round", "flat", "semicircle"].includes(raw.curvature)) out.curvature = raw.curvature;
       break;
     case "polygon":
       ok = Array.isArray(raw.points) && raw.points.length >= 4 && raw.points.length <= 400 && raw.points.length % 2 === 0
         && raw.points.every(n => finite(n));
+      if (ok && Number.isFinite(maxPx)) {
+        const xs = raw.points.filter((_, i) => i % 2 === 0), ys = raw.points.filter((_, i) => i % 2 === 1);
+        ok = Math.max(...xs) - Math.min(...xs) <= maxPx * 2 && Math.max(...ys) - Math.min(...ys) <= maxPx * 2;
+      }
       if (ok) out.points = [...raw.points];
       break;
   }
@@ -311,7 +323,7 @@ function trustedZoneExtras(z) {
   const name = text(z.itemName);
   const aura = zoneAuraFor(name);
   if (aura && z.aura) {
-    out.aura = { ...aura, value: finite(z.aura.value, { min: 0, max: 100 }) ? z.aura.value : 0, img: text(z.aura.img, 300) };
+    out.aura = { ...aura, value: finite(z.aura.value, { min: 0, max: 20 }) ? z.aura.value : 0, img: text(z.aura.img, 300) };
   }
   if (alchemyAuto(name)?.zone?.noMagic) out.noMagic = true;
   return out;
@@ -319,7 +331,8 @@ function trustedZoneExtras(z) {
 
 function cleanRegionData(raw, scene, userId) {
   if (!raw || typeof raw !== "object") return null;
-  const shapes = (Array.isArray(raw.shapes) ? raw.shapes : []).map(cleanShape);
+  const maxPx = maxZonePx(scene);
+  const shapes = (Array.isArray(raw.shapes) ? raw.shapes : []).map(sh => cleanShape(sh, maxPx));
   if (!shapes.length || shapes.length > 8 || shapes.some(sh => !sh)) return null;
   const z = raw.flags?.vedmak?.zone;
   if (!z || typeof z !== "object") return null;
@@ -378,7 +391,7 @@ registerGMHandler("moveZone", async ({ sceneId, regionId, shape }, userId) => {
   const region = scene?.regions?.get(regionId);
   if (!region?.flags?.vedmak?.zone) return;
   if (!userOwnsAny(userId, resolveActor(region.flags.vedmak.zone.actorUuid))) return;
-  const clean = cleanShape(shape);
+  const clean = cleanShape(shape, game.users.get(userId)?.isGM ? Infinity : maxZonePx(scene));
   if (!clean) return;
   await region.update({ shapes: [clean] });
 });

@@ -64,6 +64,21 @@ export function professionContext(actor, offers = {}) {
   return out;
 }
 
+/**
+ * Аудит R3 (SEC-5): описание профессии и пояснения ветвей выводятся сырым HTML ({{{…}}}) — пропускаем их через
+ * enrichHTML (чистка разметки и ссылки @UUID), как остальные описания листа.
+ * @param {object|null} prof — результат professionContext
+ * @param {Actor} actor
+ */
+export async function enrichProfessionContext(prof, actor) {
+  if (!prof) return prof;
+  const TE = foundry.applications.ux.TextEditor.implementation;
+  const opts = { secrets: actor.isOwner, relativeTo: actor.system.profession ?? actor };
+  prof.description = prof.description ? await TE.enrichHTML(prof.description, opts) : "";
+  for (const alt of prof.altBranches ?? []) alt.extra = alt.extra ? await TE.enrichHTML(alt.extra, opts) : "";
+  return prof;
+}
+
 /** Взять другую ветвь древа вместо ветви bi (прежняя уходит в «Другие ветви» с очками — её можно вернуть). */
 export async function swapBranch(actor, ai, bi) {
   const prof = actor.system.profession;

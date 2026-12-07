@@ -317,8 +317,12 @@
   background-image: linear-gradient(180deg, rgba(255, 245, 225, .04), transparent 55%, rgba(0, 0, 0, .2));
   box-shadow: inset 0 1px 0 rgba(255, 245, 225, .06), 0 0 0 1px #2a2b30, 0 0 0 2px rgba(0, 0, 0, .55);
   cursor: var(--cursor-grab, grab);
+  /* Строка ровно 52 px и отрисованной, и ещё нет (заглушка 40 + отступы 12), а во flex-колонке она не сжимается —
+     иначе при прокрутке высота списка менялась и он прыгал (PLAN 4.300). */
   content-visibility: auto;
-  contain-intrinsic-size: auto none auto 56px;
+  contain-intrinsic-block-size: auto 40px;
+  min-block-size: 52px;
+  flex-shrink: 0;
 }
 
 .cb-row:hover {
@@ -598,8 +602,11 @@
 }
 
 .eb-cat-row {
+  /* Ровно 52 px и до отрисовки, и после (заглушка 40 + отступы 12): список не прыгает при прокрутке (PLAN 4.300) */
   content-visibility: auto;
-  contain-intrinsic-size: auto none auto 48px;
+  contain-intrinsic-block-size: auto 40px;
+  min-block-size: 52px;
+  flex-shrink: 0;
 }
 
 .eb-cat-row:hover {

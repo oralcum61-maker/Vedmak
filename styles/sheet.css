@@ -1296,7 +1296,6 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .application.vedmak .skill-line .vd-notches-bar.empty { visibility: hidden; background: none; }
 .application.vedmak .skill-line .vd-notches-bar.empty::before { content: none; }
 .application.vedmak .skill-group { contain: layout style; }
-.application.vedmak .craft-tab :is(.recipe-card, .alch-card, .enh-card) { content-visibility: auto; contain-intrinsic-size: auto 84px; }
 
 /* Полировка листов предметов и эффектов (п. 8) */
 .application.vedmak.item .vd-fieldset label.wide {
@@ -1916,11 +1915,8 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .vd-cb-chk { display: flex; align-items: center; gap: 7px; margin: 4px 0; cursor: var(--cursor-pointer, pointer); }
 .vd-cb-chk input[type="checkbox"] { margin: 0; flex: none; }
 
-/* Отложенная отрисовка длинных списков и сеток за пределами области прокрутки (contain-intrinsic-size держит высоту) */
-.vedmak .gear-item { content-visibility: auto; contain-intrinsic-size: auto none auto 96px; }
-.vedmak .gear-tile { content-visibility: auto; contain-intrinsic-size: auto 112px auto 126px; }
-.vedmak .spell-card { content-visibility: auto; contain-intrinsic-size: auto none auto 108px; }
-.vedmak .lp-event { content-visibility: auto; contain-intrinsic-size: auto none auto 64px; }
+/* Карточек вкладок без content-visibility (PLAN 4.300): заглушка высоты была меньше настоящей, и при прокрутке
+   высота списка росла по мере появления карточек — ползунок и строки дрожали. Выигрыш в скорости — в пределах замера (4.38). */
 
 /* Личная Дурная слава и репутация во фракциях на вкладке «Параметры» */
 .application.vedmak.character .stats-tab .vd-rep-panel {

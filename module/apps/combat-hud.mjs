@@ -265,6 +265,12 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     return buildHudContext(this, actor, context);
   }
 
+  /** Аудит R3 (PERF-5): отложенная подгонка размера не должна срабатывать после закрытия худа. */
+  _onClose(options) {
+    if (this._fitRaf) { cancelAnimationFrame(this._fitRaf); this._fitRaf = 0; }
+    super._onClose?.(options);
+  }
+
   _onRender(context, options) {
     super._onRender?.(context, options);
     const root = this.element;

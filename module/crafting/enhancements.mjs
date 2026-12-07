@@ -10,7 +10,7 @@ import { spPlus, RUNEWORD_FX, runewordFx, weaponRunewords, actorRuneword } from 
 export { RUNEWORD_FX, runewordFx, weaponRunewords, actorRuneword };
 import { ARMOR_LOCATIONS } from "../config/items.mjs";
 import { dialogCheck } from "../dice/check.mjs";
-import { postCard, spendOne } from "../util.mjs";
+import { postCard, spendOne, esc } from "../util.mjs";
 import { hasTool, findItemData, giveItem } from "./craft.mjs";
 import { playSound } from "../fx/sounds.mjs";
 
@@ -25,8 +25,8 @@ async function craftingCheck(actor, dc, title) {
 async function pickTargets(title, candidates, { multiple = false, hint = "" } = {}) {
   if (!candidates.length) return null;
   const rows = candidates.map((c, i) => multiple
-    ? `<label class="check"><input type="checkbox" name="t${i}" ${c.checked ? "checked" : ""}> ${c.label}</label>`
-    : `<option value="${i}">${c.label}</option>`).join("");
+    ? `<label class="check"><input type="checkbox" name="t${i}" ${c.checked ? "checked" : ""}> ${esc(c.label)}</label>`
+    : `<option value="${i}">${esc(c.label)}</option>`).join("");
   const content = `<div class="vedmak-roll-dialog">${multiple ? rows : `<div class="form-group"><label>Куда</label><select name="target">${rows}</select></div>`}
     ${hint ? `<p class="hint">${hint}</p>` : ""}</div>`;
   const result = await DialogV2.wait({
@@ -97,7 +97,7 @@ async function attachWeaponEnhancement(actor, item) {
   await weapon.update(update);
   await spendOne(item);
   playSound("craft-forge");
-  return postCard(actor, `${item.name} → ${weapon.name}`, lines.map(l => `<p>${l}</p>`).join(""), { icon: "fa-solid fa-hammer" });
+  return postCard(actor, `${item.name} → ${weapon.name}`, lines.map(l => `<p>${esc(l)}</p>`).join(""), { icon: "fa-solid fa-hammer" });
 }
 
 /** Прикрепить усиление, руну или глиф из инвентаря. */
@@ -153,7 +153,7 @@ export async function attachEnhancement(actor, item) {
   if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
   await spendOne(item);
   playSound("craft-forge");
-  return postCard(actor, "Усиление брони", `<p><b>${item.name}</b> → ${chosen.map(c => c.item.name).join(", ")}: +${s.sp} ПБ${s.resistances.length ? `, сопротивления: ${s.resistances.map(r => resistLabel(r)).join(", ")}` : ""}.</p>`,
+  return postCard(actor, "Усиление брони", `<p><b>${esc(item.name)}</b> → ${chosen.map(c => esc(c.item.name)).join(", ")}: +${s.sp} ПБ${s.resistances.length ? `, сопротивления: ${s.resistances.map(r => resistLabel(r)).join(", ")}` : ""}.</p>`,
     { icon: "fa-solid fa-shield-halved" });
 }
 
@@ -205,8 +205,8 @@ export async function detachEnhancement(actor, armor, index) {
   }
   if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
   await giveItem(actor, await findItemData(e.name, "enhancement"), 1);
-  const from = pieces.map(p => `«${p.name}»`).join(", ");
-  return postCard(actor, "Усиление снято", `<p><b>${e.name}</b> снято с ${from} и возвращено в снаряжение.</p>`, { icon: "fa-solid fa-shield-halved" });
+  const from = pieces.map(p => `«${esc(p.name)}»`).join(", ");
+  return postCard(actor, "Усиление снято", `<p><b>${esc(e.name)}</b> снято с ${from} и возвращено в снаряжение.</p>`, { icon: "fa-solid fa-shield-halved" });
 }
 
 /** Стоит ли на предмете рунное или глифово слово: зачарование других рун и глифов не пускает (PLAN 4.11). */
@@ -230,7 +230,7 @@ async function attachRune(actor, item) {
   await weapon.update({ "system.effects": effects });
   await spendOne(item);
   playSound("craft-rune");
-  return postCard(actor, "Руна нанесена", `<p><b>${item.name}</b> → «${weapon.name}»: ${item.system.effect}</p>`, { icon: "fa-solid fa-gem" });
+  return postCard(actor, "Руна нанесена", `<p><b>${esc(item.name)}</b> → «${esc(weapon.name)}»: ${esc(item.system.effect)}</p>`, { icon: "fa-solid fa-gem" });
 }
 
 async function attachGlyph(actor, item) {
@@ -250,7 +250,7 @@ async function attachGlyph(actor, item) {
   await armor.update(update);
   await spendOne(item);
   playSound("craft-rune");
-  return postCard(actor, "Глиф нанесён", `<p><b>${item.name}</b> → «${armor.name}»: ${item.system.effect}</p>`, { icon: "fa-solid fa-gem" });
+  return postCard(actor, "Глиф нанесён", `<p><b>${esc(item.name)}</b> → «${esc(armor.name)}»: ${esc(item.system.effect)}</p>`, { icon: "fa-solid fa-gem" });
 }
 
 /** Целы ли оружие или броня: полная надёжность, у брони — полная ПБ во всех частях. */
@@ -282,7 +282,7 @@ async function attachSlot(actor, item) {
   await target.update({ "system.enhancementSlots": slots });
   await spendOne(item);
   playSound("craft-rune");
-  return postCard(actor, "Слот зачарования", `<p>«${target.name}»: новая ячейка усиления — теперь их ${slots}.</p>`, { icon: "fa-solid fa-gem" });
+  return postCard(actor, "Слот зачарования", `<p>«${esc(target.name)}»: новая ячейка усиления — теперь их ${slots}.</p>`, { icon: "fa-solid fa-gem" });
 }
 
 /** Поставить модификацию на арбалет: полный ход, без проверки (DLC «Фургончик Родольфа»). */
@@ -310,7 +310,7 @@ async function attachCrossbowMod(actor, item) {
   await spendOne(item);
   playSound("craft-forge");
   return postCard(actor, "Модификация поставлена",
-    `<p><b>${item.name}</b> → «${bow.name}»: ${item.system.effect}</p>`,
+    `<p><b>${esc(item.name)}</b> → «${esc(bow.name)}»: ${esc(item.system.effect)}</p>`,
     { icon: "fa-solid fa-screwdriver-wrench" });
 }
 
@@ -323,7 +323,7 @@ export async function detachCrossbowMod(actor, weapon, index) {
   await weapon.update({ "system.crossbowMods": mods });
   await giveItem(actor, await findItemData(mod.name, "enhancement"), 1);
   return postCard(actor, "Модификация снята",
-    `<p><b>${mod.name}</b> снята с «${weapon.name}» и возвращена в снаряжение.</p>`,
+    `<p><b>${esc(mod.name)}</b> снята с «${esc(weapon.name)}» и возвращена в снаряжение.</p>`,
     { icon: "fa-solid fa-screwdriver-wrench" });
 }
 
@@ -412,5 +412,5 @@ async function attachEnchantment(actor, item) {
   playSound("craft-rune");
   const suffix = extraLines.length ? ` (${extraLines.join(" ")})` : "";
   return postCard(actor, "Зачарование наложено",
-    `<p><b>${item.name}</b> → «${target.name}»: ${s.effect}${suffix}</p>`, { icon: "fa-solid fa-wand-sparkles" });
+    `<p><b>${esc(item.name)}</b> → «${esc(target.name)}»: ${esc(s.effect)}${suffix}</p>`, { icon: "fa-solid fa-wand-sparkles" });
 }

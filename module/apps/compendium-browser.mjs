@@ -905,6 +905,11 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
     };
   }
 
+  _onClose(options) {
+    if (this._searchRaf) { cancelAnimationFrame(this._searchRaf); this._searchRaf = 0; }
+    super._onClose?.(options);
+  }
+
   _onRender(context, options) {
     super._onRender?.(context, options);
     const root = this.element;
@@ -921,12 +926,14 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
     this._listEl = root.querySelector(".cb-list");
 
     const search = root.querySelector('input[name="cbSearch"]');
+    // Аудит R3 (PERF-5): кадр поиска хранится на окне и отменяется при закрытии
     let searchRaf = 0;
     search?.addEventListener("input", () => {
       this.query = search.value;
       if (searchRaf) cancelAnimationFrame(searchRaf);
-      searchRaf = requestAnimationFrame(() => {
-        searchRaf = 0;
+      searchRaf = this._searchRaf = requestAnimationFrame(() => {
+        searchRaf = this._searchRaf = 0;
+        if (!this.rendered) return;
         this.#applyClientFilter();
       });
     });

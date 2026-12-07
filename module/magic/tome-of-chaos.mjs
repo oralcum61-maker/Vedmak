@@ -33,10 +33,10 @@ export {
 const SYS = "vedmak";
 const LEY_IMG = "icons/magic/symbols/runes-star-pentagon-blue.webp";
 const GATE_IMG = "icons/magic/death/skull-energy-light-purple.webp";
-const GOETIA_IMG = "icons/magic/symbols/pentagram-red-black.webp";
+const GOETIA_IMG = "icons/magic/symbols/runes-star-pentagon-magenta.webp";
 const LUCIFUGE_IMG = "icons/magic/fire/flame-burning-hand-orange.webp";
 const GIFT_BUFF_IMG = "icons/magic/defensive/shield-barrier-glowing-blue.webp";
-const GIFT_SHARP_IMG = "icons/skills/melee/blade-tip-chipped-glow-red.webp";
+const GIFT_SHARP_IMG = "icons/skills/melee/blade-tip-chipped-blood-red.webp";
 
 /** Базовая цена Выносливости ритуалов Гоэтии (если в конфиге/вызове не задана явно). */
 const GOETIA_DEFAULT_STA = { uncontrolled: 3, controlled: 5, naming: 5, binding: 5 };

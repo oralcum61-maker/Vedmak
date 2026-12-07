@@ -340,5 +340,9 @@ export function registerSharedViews() {
 
 /** Зритель закрыл окно сам — эта игра больше не открывается у него сама. */
 export function viewerClosed(app, options = {}) {
-  if (!options.fromHost && app.session) dismissed.add(app.session);
+  if (!options.fromHost && app.session) {
+    dismissed.add(app.session);
+    // Аудит R3 (PERF-3): помним лишь последние закрытые показы
+    if (dismissed.size > 200) dismissed.delete(dismissed.values().next().value);
+  }
 }

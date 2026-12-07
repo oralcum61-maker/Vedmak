@@ -14,7 +14,7 @@ import { normKey } from "../core/homebrews.mjs";
 import { statusRollMods } from "../combat/statuses.mjs";
 import { performCheck, dialogCheck, askCheck, checkWithChoice } from "../dice/check.mjs";
 import { bindDialog, commonFields, readCommon } from "../dice/dialog-ui.mjs";
-import { renderTemplate, compareRu } from "../util.mjs";
+import { renderTemplate, compareRu, esc } from "../util.mjs";
 import { resolveActor, asGM, registerGMHandler, userOwnsAny } from "../core/sockets.mjs";
 import { postCard } from "../core/cards.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
@@ -737,8 +737,8 @@ export async function repair(actor, item) {
   if (!recipe) return ui.notifications.warn(`Нет чертежа для «${item.name}» — без него не понять, как чинить.`);
   const dc = Math.max(0, recipe.system.dc - CRAFTING.repairDcMinus + CRAFTING.repairPerEnhancement * enhancementCount(item));
   const req = requirements(actor, recipe, { perComponent: 1 });
-  const lines = req.components.map(c => `<li class="${c.ok ? "ok" : "no"}">${c.name}: ${c.have}/${c.need}</li>`).join("");
-  const tools = req.tools.map(t => `<li class="${t.ok ? "ok" : "no"}">${t.label}</li>`).join("");
+  const lines = req.components.map(c => `<li class="${c.ok ? "ok" : "no"}">${esc(c.name)}: ${c.have}/${c.need}</li>`).join("");
+  const tools = req.tools.map(t => `<li class="${t.ok ? "ok" : "no"}">${esc(t.label)}</li>`).join("");
   // Что тратится и откуда Сложность — в том же окне, что правка и Удача (одно окно вместо двух)
   const intro = `<div class="craft-dialog"><p>Изготовление, СЛ <b>${dc}</b> (чертёж ${recipe.system.dc} − 5${enhancementCount(item) ? ` + 2 × ${enhancementCount(item)}` : ""}).</p>
       <p>Нужно по 1 единице компонентов:</p><ul class="req">${lines}</ul><ul class="req">${tools}</ul>
@@ -790,7 +790,7 @@ async function repairProsthesis(actor, item) {
   // Сложность — поле в том же окне, что правка и Удача (назначает ведущий, если чертежа нет)
   const intro = `<div class="craft-dialog"><p>Надёжность ${rel.value}/${rel.max}. Ремесло + Изготовление против СЛ;
       успех — Надёжность до ${rel.max}.</p>
-      <p class="hint">${recipe ? `Чертёж «${recipe.name}»: СЛ ${recipe.system.dc} − 5.` : "Особые протезы чинит любой Ремесленник, СЛ 18; модификации — только Нострадамус и Клаус."}</p></div>`;
+      <p class="hint">${recipe ? `Чертёж «${esc(recipe.name)}»: СЛ ${recipe.system.dc} − 5.` : "Особые протезы чинит любой Ремесленник, СЛ 18; модификации — только Нострадамус и Клаус."}</p></div>`;
   const parts = buildSkillParts(actor, "crafting");
   const roll = await dialogCheck({ actor, title: `Починка: ${item.name}`, subtitle: `Надёжность ${rel.value}/${rel.max}`, parts,
     dc: suggested, intro, editDc: true });

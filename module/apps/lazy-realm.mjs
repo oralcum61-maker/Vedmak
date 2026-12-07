@@ -2,6 +2,7 @@
 // Конструктора столкновений, Расследований и Моста карты Континента (vedmak-map).
 
 import { registerGMHandler, registerLazyGMHandler, registerBroadcast } from "../core/sockets.mjs";
+import { indexedBuildings } from "../data/actor/settlement.mjs";
 import { registerLazyChatAction } from "../core/chat-actions.mjs";
 import { compareRu } from "../util.mjs";
 import { playSound } from "../fx/sounds.mjs";
@@ -188,7 +189,8 @@ export function registerSettlementLazy() {
   };
   const managerTouched = (doc, changes) => {
     if (doc.type !== "character" || (changes && !["system.skills", "system.stats", "name"].some(k => foundry.utils.hasProperty(changes, k)))) return;
-    for (const b of game.actors) if (b.type === "building" && b.system.settlement && b.system.manager === doc.uuid) queue(b.system.settlement);
+    // Аудит R3 (PERF-2): только постройки из индекса (в мире без построек — ничего не обходим)
+    for (const b of indexedBuildings()) if (b.system.manager === doc.uuid) queue(b.system.settlement);
   };
   Hooks.on("preUpdateActor", (doc, changes) => {
     if (doc.type === "building" && foundry.utils.hasProperty(changes, "system.settlement")) was.set(doc.id, doc.system.settlement);
@@ -218,6 +220,7 @@ export function registerSettlementLazy() {
 
   // События месяца: тонкие хуки без загрузки events.mjs и config/settlement-events.mjs
   const known = new Map();
+  Hooks.on("deleteActor", actor => known.delete(actor.id)); // аудит R3 (PERF-3)
   Hooks.on("renderChatMessageHTML", (message, html) => {
     const f = message.getFlag(SYS, "settlementEvent");
     if (!f) return;
@@ -391,8 +394,9 @@ export function registerArmyLazy() {
   registerGMHandler("armyRecruit", async (data, userId) => (await loadArmy()).handleArmyRecruit(data, userId));
   registerGMHandler("armyRemove", async (data, userId) => (await loadArmy()).handleArmyRemove(data, userId));
   registerGMHandler("siegeUpdate", async (data, userId) => (await loadArmy()).handleSiegeUpdate(data, userId));
-  registerBroadcast("armyRecruited", ({ uuid, userId }) => {
-    if (userId !== game.user.id) return;
+  registerBroadcast("armyRecruited", ({ uuid, userId }, senderId) => {
+    // Аудит R3 (SEC-17): открывать лист по рассылке только от ГМ
+    if (userId !== game.user.id || !game.users.get(senderId)?.isGM) return;
     const open = () => fromUuidSync(uuid)?.sheet.render(true);
     if (fromUuidSync(uuid)) open(); else setTimeout(open, 500);
   });

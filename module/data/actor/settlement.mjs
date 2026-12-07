@@ -10,6 +10,30 @@ import { summarize, simulateWeek, buildingState } from "../../settlement/rules.m
 
 const { ArrayField, ObjectField, SchemaField } = foundry.data.fields;
 
+/* Аудит R3 (PERF-2): индекс построек по поселению вместо обхода всех актёров мира на каждый пересчёт.
+   Строится лениво после загрузки мира и сбрасывается при создании, правке и удалении построек. */
+let buildingIndexCache = null;
+function buildingIndex() {
+  if (buildingIndexCache) return buildingIndexCache;
+  const index = new Map();
+  for (const a of game.actors ?? []) {
+    if (a.type !== "building" || !a.system?.settlement) continue;
+    if (!index.has(a.system.settlement)) index.set(a.system.settlement, []);
+    index.get(a.system.settlement).push(a);
+  }
+  // До конца загрузки мира коллекция актёров неполная — такой индекс не запоминаем
+  if (game.ready) buildingIndexCache = index;
+  return index;
+}
+/** Сбросить индекс построек (правка постройки, загрузка мира). */
+export function invalidateBuildingIndex() { buildingIndexCache = null; }
+/** Все постройки мира, привязанные к поселениям (по индексу). */
+export function indexedBuildings() { return [...buildingIndex().values()].flat(); }
+Hooks.once("ready", invalidateBuildingIndex);
+for (const hook of ["createActor", "updateActor", "deleteActor"]) {
+  Hooks.on(hook, doc => { if (doc.type === "building") invalidateBuildingIndex(); });
+}
+
 export class SettlementData extends foundry.abstract.TypeDataModel {
 
   static defineSchema() {
@@ -48,7 +72,7 @@ export class SettlementData extends foundry.abstract.TypeDataModel {
     const uuid = this.parent?.uuid;
     if (!uuid || !game.actors || this.parent.pack) return [];
     const born = a => a._stats?.createdTime ?? 0;
-    return game.actors.filter(a => a.type === "building" && a.system.settlement === uuid)
+    return [...(buildingIndex().get(uuid) ?? [])]
       .sort((a, b) => (a.sort - b.sort) || (born(a) - born(b)) || (a.id < b.id ? -1 : 1));
   }
 

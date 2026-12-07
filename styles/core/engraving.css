@@ -839,6 +839,15 @@ body.system-vedmak #tooltip, body.system-vedmak .locked-tooltip {
   background: #25262b linear-gradient(180deg, rgba(255,245,225,.1), rgba(0,0,0,.3)); border: 1px solid #060708; border-radius: .65rem; box-shadow: 0 2px 4px rgba(0,0,0,.8);
 }
 
+/* Количество в «Ремесле» правится прямо на значке, как в «Снаряжении» */
+.vedmak .craft-tab input.qty-badge {
+  width: 2.2rem; min-width: 0; margin: 0; text-align: center; cursor: text;
+  -moz-appearance: textfield; appearance: textfield;
+}
+.vedmak .craft-tab input.qty-badge::-webkit-inner-spin-button,
+.vedmak .craft-tab input.qty-badge::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.vedmak .craft-tab input.qty-badge:focus { outline: none; border-color: var(--vd-silver, #f1ece0); }
+
 /* Верстак */
 .vedmak .craft-tab .bench { padding: .65rem .9rem .75rem; }
 .vedmak .craft-tab .bench-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .8rem 1.8rem; margin-top: .35rem; }

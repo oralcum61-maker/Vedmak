@@ -2,12 +2,12 @@
 //
 // Высший вампир-персонаж (раса «Высший вампир», черта «Бессмертие»): уходит в минус по ПЗ до своего максимума —
 // без сознания, испытаний против смерти нет; урон за −максимум ПЗ — «окончательная смерть» (вампир вернётся, но за
-// пределами кампании). Упал до 0 и ниже — карточка с путями возвращения: свои ОК (1 ОК = 1 ПЗ), кровь свежего
+// пределами кампании). Упал до 0 и ниже — карточка с путями возвращения: свои ОК (2 ОК = 1 ПЗ, v4), кровь свежего
 // мертвеца (2d10 ПЗ) или время (2 дня за каждое ПЗ до 1). Цена каждого возвращения: +2 пункта Шкалы Зверя; в бою —
 // −3 ко всем действиям до конца сцены; восстановление временем — ОК до 0.
 // «Регенерация критических ранений»: пробуждается ступенями (лёгкое, среднее, тяжёлое, смертельное); лечит ранение
-// своей степени или легче, каждое применение — 10/20/30/40 ОК; ранение сразу стабилизировано и исцеляется за 1–4
-// раунда; вне боя — сразу, если хватает ОК.
+// своей степени или легче; лечение — 10 ОК в начале каждого раунда (homebrew v4); ранение сразу стабилизировано и
+// исцеляется за 1–4 раунда; вне боя — сразу, если хватает ОК на все оставшиеся раунды.
 //
 // Чудовище со способностью «Бессмертие» (высший вампир, рыцарь смерти): в начале хода, кроме ПЗ (monster-traits),
 // лечит одно ранение за раз с лёгких — 1 / 2 / 4 / 6 раундов, после первого раунда стабилизировано. Убит — вернётся
@@ -20,6 +20,7 @@ import {
 import { registerChatAction } from "./chat-actions.mjs";
 import { getCombatHook } from "./combat-hooks.mjs";
 import { markDead } from "./common.mjs";
+import { regenBlocked } from "./monster-traits.mjs";
 import { esc } from "../util.mjs";
 
 export { isImmortalPC, isImmortalMonster, critRegenKind, immortalFloor, immortalDamageNote };
@@ -29,8 +30,10 @@ const WEEK = 7 * 86400;
 const ORDER = ["simple", "complex", "difficult", "deadly"];
 /** Раундов на ранение: персонаж (1–4 по тяжести) и чудовище («Бессмертие»: 1 / 2 / 4 / 6). */
 const ROUNDS = { pc: { simple: 1, complex: 2, difficult: 3, deadly: 4 }, monster: { simple: 1, complex: 2, difficult: 4, deadly: 6 } };
-/** Цена применения регенерации по степени ранения, ОК. */
-const REGEN_COST = { simple: 10, complex: 20, difficult: 30, deadly: 40 };
+/** Цена регенерации персонажа (homebrew v4): 10 ОК в начале каждого раунда лечения (лёгкое 1 раунд … смертельное 4). */
+const REGEN_ROUND_COST = 10;
+/** Сколько ОК ещё стоит долечить ранение (вне боя платится сразу). */
+const regenCostLeft = wound => REGEN_ROUND_COST * Math.max(1, (ROUNDS.pc[wound.system.level] ?? 1) - (wound.getFlag(SYS, "regen")?.done ?? 0));
 
 /* ---------------------------------------------------------------- Регенерация ранений */
 
@@ -66,13 +69,13 @@ async function critRegenStep(actor) {
   if (!kind || actor.statuses.has("dead")) return [];
   const wound = currentWound(actor, kind);
   if (!wound) return [];
+  if (regenBlocked(actor)) return [`Регенерация ранений: не действует — «Лунная пыль» (${wound.name} ждёт).`];
   const need = ROUNDS[kind][wound.system.level] ?? 1;
-  // Персонаж платит за применение при начале лечения ранения
-  if (kind === "pc" && !wound.getFlag(SYS, "regen")) {
-    const cost = REGEN_COST[wound.system.level] ?? 10;
+  // Персонаж платит 10 ОК в начале каждого раунда лечения; не хватает — раунд пропущен, ранение ждёт
+  if (kind === "pc") {
     const blood = actor.system.blood?.value ?? 0;
-    if (blood < cost) return [`Регенерация: на «${wound.name}» нужно ${cost} ОК, есть ${blood}.`];
-    await actor.update({ "system.blood.value": blood - cost });
+    if (blood < REGEN_ROUND_COST) return [`Регенерация: на раунд лечения «${wound.name}» нужно ${REGEN_ROUND_COST} ОК, есть ${blood}.`];
+    await actor.update({ "system.blood.value": blood - REGEN_ROUND_COST });
   }
   const done = (wound.getFlag(SYS, "regen")?.done ?? 0) + 1;
   const label = `${wound.name} (${wound.system.levelConfig?.label?.toLowerCase() ?? ""})`;
@@ -92,16 +95,16 @@ async function critRegenStep(actor) {
 async function regenAllWounds(actor, why) {
   const kind = critRegenKind(actor);
   let wounds = actor.items.filter(i => i.type === "critWound" && i.system.state !== "treated");
-  if (!wounds.length) return;
+  if (!wounds.length || regenBlocked(actor)) return;
   const lines = [];
   if (kind === "pc") {
     const max = regenStages(actor);
     let blood = actor.system.blood?.value ?? 0;
     const healed = [], left = [];
     for (const w of wounds.sort((a, b) => ORDER.indexOf(a.system.level) - ORDER.indexOf(b.system.level))) {
-      const cost = REGEN_COST[w.system.level] ?? 10;
+      const cost = regenCostLeft(w);
       if (ORDER.indexOf(w.system.level) >= max) left.push(`${w.name} — ступень не пробуждена`);
-      else if (w.getFlag(SYS, "regen") || blood >= cost) { if (!w.getFlag(SYS, "regen")) blood -= cost; healed.push(w); }
+      else if (blood >= cost) { blood -= cost; healed.push(w); }
       else left.push(`${w.name} — нужно ${cost} ОК`);
     }
     if (blood !== actor.system.blood?.value) await actor.update({ "system.blood.value": blood });
@@ -193,7 +196,7 @@ async function fallDown(actor) {
   const hp = actor.system.hp.value;
   await note(actor, "Бессмертие", [
     `${actor.name} падает: ${hp} ПЗ. Он без сознания, но не умирает — испытаний против смерти нет. Предел — −${actor.system.hp.max} ПЗ.`,
-    "Как вернуться: вложить свои ОК в начале своего хода (1 ОК = 1 ПЗ); союзник за минуту набирает кровь свежего мертвеца и поит — 2d10 ПЗ; или ждать — 2 дня за каждое ПЗ до 1. Союзник может отдать и свою кровь — ПЗ за ПЗ (вручную).",
+    "Как вернуться: вложить свои ОК в начале своего хода (2 ОК = 1 ПЗ, ход уходит на возвращение); союзник за минуту набирает кровь свежего мертвеца и поит — 2d10 ПЗ; или ждать — 2 дня за каждое ПЗ до 1. Союзник может отдать и свою кровь — ПЗ за ПЗ (вручную).",
     "Цена возвращения: +2 пункта Шкалы Зверя; вернулся в бою — −3 ко всем действиям до конца сцены; восстанавливался временем — ОК падают до 0."
   ], [{ action: "immortalBlood", label: "Вложить ОК" }, { action: "immortalCorpse", label: "Кровь мертвеца (2d10)" }, { action: "immortalWait", label: "Ждать (2 дня за ПЗ)" }],
   { owners: true });
@@ -229,13 +232,48 @@ async function withOwner(button, fn) {
   return fn(actor);
 }
 
-/** Вложить свои ОК: 1 ОК = 1 ПЗ, ровно столько, чтобы подняться до 1 ПЗ (или все, если не хватает). */
-async function investBlood(actor) {
+/** Ключ сцены для пределов «за сцену»: бой или отрезок вне боя (10 минут мира) — как sceneKey в true-form.mjs. */
+const sceneKey = () => (game.combat?.started ? `c:${game.combat.id}` : `t:${Math.floor(game.time.worldTime / 600)}`);
+
+/**
+ * Вложить свои ОК (homebrew v4): 2 ОК = 1 ПЗ, ход уходит на возвращение. Сколько вложить — решает игрок: минимум до 1 ПЗ,
+ * можно и больше (пример книги: −7 ПЗ и 20 ОК — 16 ОК до 1 ПЗ или все 20 до 3 ПЗ). Заклинатель крови за сцену тратит на
+ * регенерацию и возвращение не больше обычного максимума ОК (максимума ПЗ).
+ */
+export async function investBlood(actor, { gain: preset = null } = {}) {
   const hp = actor.system.hp.value, blood = actor.system.blood?.value ?? 0;
-  const use = Math.min(blood, 1 - hp);
-  if (use <= 0) return ui.notifications.warn(`${actor.name}: Очков Крови нет.`);
-  await actor.update({ "system.blood.value": blood - use, "system.hp.value": hp + use });
-  if (hp + use < 1) await note(actor, "Бессмертие", [`Вложено ${use} ОК: ${hp + use} ПЗ — ещё не хватает до 1.`], [], { owners: true });
+  const mage = !!actor.system.race?.system.activeRoles?.includes("bloodMage");
+  const key = sceneKey();
+  const st = actor.getFlag(SYS, "vesselScene");
+  const used = st?.key === key ? st.used ?? 0 : 0;
+  const cap = mage ? Math.max(0, actor.system.hp.max - used) : Infinity;
+  const avail = Math.min(blood, cap);
+  const maxHp = Math.floor(avail / 2);
+  if (maxHp <= 0) {
+    return ui.notifications.warn(blood < 2 ? `${actor.name}: нужно хотя бы 2 ОК (2 ОК = 1 ПЗ).`
+      : `${actor.name}: Кровавый сосуд — за эту сцену на возвращение уже ушёл обычный максимум ОК.`);
+  }
+  const need = Math.min(maxHp, 1 - hp);
+  const { DialogV2 } = foundry.applications.api;
+  const gain = preset !== null ? preset : await DialogV2.prompt({
+    window: { title: "Вложить Очки Крови" },
+    classes: ["vedmak", "vedmak-dialog"],
+    content: `<div class="vedmak-roll-dialog"><p>2 ОК = 1 ПЗ, ход уходит на возвращение. Сейчас ${hp} ПЗ, ${blood} ОК`
+      + `${mage ? `; Кровавый сосуд — за сцену не больше ${actor.system.hp.max} ОК (осталось ${Math.max(0, actor.system.hp.max - used)})` : ""}.</p>`
+      + `<div class="form-group"><label>Сколько ПЗ вернуть</label><input type="number" name="gain" value="${need}" min="1" max="${maxHp}" step="1" autofocus></div>`
+      + `<p class="hint">До 1 ПЗ нужно ${2 * (1 - hp)} ОК.</p></div>`,
+    ok: { label: "Вложить", callback: (e, b) => Number(b.form.elements.gain.value) || 0 },
+    rejectClose: false
+  });
+  if (!gain) return;
+  // Значения могли измениться, пока было открыто окно
+  const hpNow = actor.system.hp.value, bloodNow = actor.system.blood?.value ?? 0;
+  const add = Math.max(0, Math.min(Math.round(gain), maxHp, Math.floor(bloodNow / 2)));
+  if (!add || hpNow > 0) return;
+  const spend = add * 2;
+  await actor.update({ "system.blood.value": bloodNow - spend, "system.hp.value": hpNow + add });
+  if (mage) await actor.setFlag(SYS, "vesselScene", { key, used: used + spend });
+  if (hpNow + add < 1) await note(actor, "Бессмертие", [`Вложено ${spend} ОК: ${hpNow + add} ПЗ — ещё не хватает до 1.`], [], { owners: true });
 }
 
 /** Кровь свежего мертвеца (умер не больше часа назад): 2d10 ПЗ; каждый труп — один раз. */

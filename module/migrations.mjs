@@ -167,6 +167,44 @@ async function vampireHomebrewV3() {
 }
 
 /**
+ * Высший вампир, homebrew v4 (PLAN 4.300): черты (сопротивление обычному огню, «Лунная пыль»), роли, описание и тексты
+ * навыков расы — из компендиума, уровни навыков и ступени регенерации — свои; вампирские инвокации на персонажах (Ночь
+ * шипов 5d6, Раб крови 1d6 раундов, Кипящая кровь…) — по названию. Число событий жизни по возрасту не меняется.
+ */
+async function vampireHomebrewV4() {
+  // «Кипящая кровь» вампиров в компендиуме — «… (вампирская)», на старых листах — без пометки
+  const vampKey = name => String(name ?? "").replace(/ \(вампирская\)$/, "");
+  const races = game.packs.get("vedmak.races");
+  const entry = (await races?.getIndex({ fields: ["system.key"] }))?.find(e => e.system?.key === "highVampire");
+  const source = entry ? (await races.getDocument(entry._id)).toObject() : null;
+  if (!source) return;
+  const byKey = new Map(source.system.powers.map(p => [p.key, p]));
+  const magic = game.packs.get("vedmak.magic");
+  const spells = new Map();
+  for (const doc of (await magic?.getDocuments()) ?? []) if (doc.system.kind === "vampire") spells.set(vampKey(doc.name), doc.toObject());
+  let n = 0;
+  for (const actor of game.actors) {
+    const race = actor.items.find(i => i.type === "race" && i.system.key === "highVampire");
+    if (!race) continue;
+    const old = race.system.toObject().powers;
+    const oldVal = new Map(old.map(p => [p.key, p.value]));
+    const powers = source.system.powers.map(p => ({ ...p, value: oldVal.get(p.key) ?? p.value }));
+    for (const p of old) if (!byKey.has(p.key)) powers.push(p);
+    await race.update({ "system.powers": powers, "system.traits": source.system.traits, "system.description": source.system.description,
+      "system.roles": source.system.roles });
+    const updates = [];
+    for (const item of actor.items) {
+      if (item.type !== "spell" || item.system.kind !== "vampire") continue;
+      const fresh = spells.get(vampKey(item.name));
+      if (fresh) updates.push({ _id: item.id, system: fresh.system });
+    }
+    if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
+    n++;
+  }
+  if (n) ui.notifications.info(`Ведьмак: высшие вампиры мира переведены на хоумрул v4 (${n}) — уровни навыков сохранены.`);
+}
+
+/**
  * Ошибки данных, найденные при проходе по текстам (PLAN 4.270): «Эльфский зефар» был посохом, а не луком; опечатки в
  * названиях компонентов; «Блод берберки» — дубль «Плода берберки». Чинит предметы мира и персонажей/существ.
  */
@@ -197,7 +235,8 @@ const MIGRATIONS = [{ key: "bestiaryVigor", run: bestiaryVigor }, { key: "bestia
   { key: "storagesFromMigratedLoot", run: storagesFromMigratedLoot }, { key: "vampireThirdEdition", run: vampireThirdEdition },
   { key: "vampireCritHealingOnce", run: vampireCritHealingOnce },
   { key: "vampireCritHealingText", run: vampireCritHealingText },
-  { key: "vampireHomebrewV3", run: vampireHomebrewV3 }, { key: "itemDataFixes", run: itemDataFixes }];
+  { key: "vampireHomebrewV3", run: vampireHomebrewV3 }, { key: "itemDataFixes", run: itemDataFixes },
+  { key: "vampireHomebrewV4", run: vampireHomebrewV4 }];
 
 export async function runMigrations() {
   if (!canModifyWorldSettings() || game.users.activeGM?.id !== game.user.id) return;

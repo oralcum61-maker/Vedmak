@@ -9,6 +9,7 @@ import { STATS } from "../config/stats.mjs";
 import { CREATION, MAGIC_ACCESS, MAGIC_LEARNING, HEX_DANGER_LEVEL, skillStepCost, statStepCost, witcherSchools } from "../config/character.mjs";
 import { levelLabel } from "../config/magic.mjs";
 import { postCard, refuse, esc } from "../util.mjs";
+import { setPowerValue, powerGrowsByIp, powerIsHard } from "./race-powers.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 
@@ -101,6 +102,21 @@ export function abilityOffer(actor, branch, index) {
   return out;
 }
 
+/**
+ * Вампирский навык (навык роли, Превращение, Сопротивление Жажде крови) за О.У. по правилам корника: цена — текущий
+ * уровень, сложный — вдвое («Высший вампир», «Вампирские навыки»). Навыки древа своих уровней не имеют — у них нет цены.
+ */
+export function powerOffer(actor, key) {
+  const p = actor.system.race?.system.powers?.find(x => x.key === key);
+  if (!p) return { error: "Навык не найден." };
+  if (!powerGrowsByIp(p)) return { error: "Этот навык не растёт за О.У." };
+  const from = Number(p.value) || 0;
+  const max = Number(p.max) || CREATION.skillCap;
+  const out = { label: p.name, from, to: from + 1, cost: skillStepCost(from, powerIsHard(p)) };
+  if (from >= max) out.error = `Навык уже на максимуме (${max}).`;
+  return out;
+}
+
 /** Подтвердить трату, списать О.У, применить изменение и написать в чат. */
 async function spend(actor, offerFn, apply, { skipConfirm = false, kind = "", actorPatch = null } = {}) {
   if (!actor?.isOwner && !game.user?.isGM) return refuse("Развивать персонажа может его владелец или ведущий.");
@@ -159,6 +175,11 @@ export function improveDefining(actor, opts) {
 export function improveAbility(actor, branch, index, opts) {
   return spend(actor, () => abilityOffer(actor, branch, index),
     fresh => setAbilityValue(actor.system.profession, branch, index, fresh.to), { ...opts, kind: "Способность древа" });
+}
+
+export function improvePower(actor, key, opts) {
+  return spend(actor, () => powerOffer(actor, key),
+    fresh => setPowerValue(actor.system.race, key, fresh.to), { ...opts, kind: "Вампирский навык" });
 }
 
 /** Записать значение способности (массивы в данных обновляются целиком). */

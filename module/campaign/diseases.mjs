@@ -3,7 +3,7 @@
 // мгновенная очистка при излечении, видимость на токене, листе героя и в GmScreen.
 
 import { SYSTEM_ID, esc, refuse, compareRu, partyActors } from "../util.mjs";
-import { asGM, resolveActor, userOwnsAny, notifyUser, doneKey, findRecentMessage } from "../core/sockets.mjs";
+import { asGM, resolveActor, userOwnsAny, notifyUser, doneKey, findRecentMessage, verifiedCheckTotal, actorVisibleOnScene } from "../core/sockets.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import {
@@ -682,15 +682,25 @@ async function findVerifiedDiseaseCheck({ userId, kind, actorUuid, effectId, non
     const chk = msg.flags?.vedmak?.check;
     if (!dcFlag || !chk) return false;
     if (dcFlag.kind !== kind || dcFlag.nonce !== nonce) return false;
-    if (dcFlag.actorUuid !== actorUuid || dcFlag.effectId !== effectId) return false;
+    if (dcFlag.actorUuid !== actorUuid || dcFlag.effectId !== effectId || dcFlag.used) return false;
     return Number(chk.dc ?? 0) >= minDc;
   });
   if (!m || CONSUMED_DISEASE_CHECKS.has(nonce)) return null;
+  // Аудит R3 (SEC-12): итог и успех — по настоящим кубам сообщения, а не по флагам клиента
+  const chk = m.flags.vedmak.check;
+  const total = game.users.get(userId)?.isGM ? Number(chk.total) : verifiedCheckTotal(m, chk);
+  if (total === null || !Number.isFinite(total)) return null;
   CONSUMED_DISEASE_CHECKS.add(nonce);
   if (CONSUMED_DISEASE_CHECKS.size > 200) {
     CONSUMED_DISEASE_CHECKS.delete(CONSUMED_DISEASE_CHECKS.values().next().value);
   }
-  return m.flags.vedmak.check;
+  await m.setFlag("vedmak", "diseaseCheck.used", true).catch(() => null);
+  return { ...chk, total, success: total > Number(chk.dc ?? 0) };
+}
+
+/** Аудит R3 (SEC-12): пациент — свой или видимый на сцене (не любой актёр мира). */
+function patientReachable(userId, actor) {
+  return userOwnsAny(userId, actor) || actorVisibleOnScene(actor);
 }
 
 export async function handleDiseaseReveal({ actorUuid, medicUuid, effectId, nonce }, userId) {
@@ -701,7 +711,7 @@ export async function handleDiseaseReveal({ actorUuid, medicUuid, effectId, nonc
   const def = diseaseDef(ef?.flags?.vedmak?.disease?.key);
   if (!user || !ef || !def) return { ok: false };
   if (!user.isGM) {
-    if (!userOwnsAny(userId, medic, actor)) {
+    if (!userOwnsAny(userId, medic, actor) || !patientReachable(userId, actor)) {
       notifyUser(userId, "Недостаточно прав для раскрытия диагноза.", "warn");
       return { ok: false };
     }
@@ -728,7 +738,7 @@ export async function handleDiseaseTreatCommit({ actorUuid, medicUuid, effectId,
   let total = 0;
   let success = false;
   if (!user.isGM) {
-    if (!userOwnsAny(userId, medic, actor)) {
+    if (!userOwnsAny(userId, medic, actor) || !patientReachable(userId, actor)) {
       notifyUser(userId, "Недостаточно прав для лечения этого персонажа.", "warn");
       return null;
     }

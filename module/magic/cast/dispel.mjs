@@ -2,7 +2,7 @@
 // с проверкой каждой цели по её UUID (многоцелевое рассеивание).
 // Нулевой слой пакета magic/cast/ — без импортов из соседних файлов.
 
-import { resolveActor, doneKey, registerGMHandler, userOwnsAny } from "../../core/sockets.mjs";
+import { resolveActor, doneKey, registerGMHandler, userOwnsAny, verifiedCheckTotal, actorVisibleOnScene } from "../../core/sockets.mjs";
 import { spellAuto } from "../../config/spell-auto.mjs";
 
 /** Магические эффекты актора: баффы, регенерация, порча и всё, где записан бросок заклинателя. */
@@ -58,8 +58,10 @@ registerGMHandler("dispelEffects", async ({ uuid, ids, casterUuid, messageId }, 
       && spell?.type === "spell" && spellAuto(spell.name)?.dispel
       && (att?.attacker?.actorUuid === caster.uuid || resolveActor(att?.attacker?.tokenUuid) === caster);
     if (!casterOk) return console.warn(`vedmak | отклонено Рассеивание от ${game.users.get(userId)?.name ?? userId}`);
-    castTotal = Number(msg.rolls?.[0]?.total ?? att?.roll?.total);
-    if (!Number.isFinite(castTotal)) return;
+    // Аудит R3 (SEC-11): итог — только сверенный с настоящими кубами сообщения; цель — своя или видимая на сцене
+    castTotal = verifiedCheckTotal(msg, att?.roll);
+    if (castTotal === null) return console.warn(`vedmak | отклонено Рассеивание без настоящего броска от ${game.users.get(userId)?.name ?? userId}`);
+    if (!userOwnsAny(userId, target) && !actorVisibleOnScene(target)) return;
   }
   const allowed = new Set(magicEffectsOf(target)
     .filter(e => isGM || (e.flags.vedmak?.cast && castTotal > e.flags.vedmak.cast.total))

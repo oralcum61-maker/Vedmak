@@ -663,6 +663,11 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     };
   }
 
+  _onClose(options) {
+    if (this._searchRaf) { cancelAnimationFrame(this._searchRaf); this._searchRaf = 0; }
+    super._onClose?.(options);
+  }
+
   _onRender(context, options) {
     super._onRender?.(context, options);
     const root = this.element;
@@ -688,12 +693,14 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       this.#filterCatalogDom();
     };
 
+    // Аудит R3 (PERF-5): кадр поиска хранится на окне и отменяется при закрытии
     let searchRaf = 0;
     searchInput?.addEventListener("input", () => {
       this.filters.query = searchInput.value;
       if (searchRaf) cancelAnimationFrame(searchRaf);
-      searchRaf = requestAnimationFrame(() => {
-        searchRaf = 0;
+      searchRaf = this._searchRaf = requestAnimationFrame(() => {
+        searchRaf = this._searchRaf = 0;
+        if (!this.rendered) return;
         this.#filterCatalogDom();
       });
     });

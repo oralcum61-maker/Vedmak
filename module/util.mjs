@@ -119,6 +119,8 @@ export function setting(key, fallback) {
 
 /** Текст для вставки в HTML. */
 export const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
+/** Чистка пользовательского HTML (описания из данных) перед выводом сырым: без скриптов и обработчиков событий. */
+export const cleanHtml = s => (typeof foundry.utils.cleanHTML === "function" ? foundry.utils.cleanHTML(String(s ?? "")) : esc(s));
 
 /**
  * Отказ с предупреждением: показать и вернуть null. Не «return ui.notifications.warn(…)» — то возвращает объект

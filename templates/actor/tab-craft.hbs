@@ -107,7 +107,7 @@
           <div class="item-frame{{#if it.applied}} on{{/if}}">
             {{#if it.applied}}<span class="ribbon">действует</span>{{/if}}
             <img src="{{it.img}}" alt="" loading="lazy" decoding="async">
-            <span class="qty-badge">×{{it.quantity}}</span>
+            <input type="number" class="qty-badge item-field" data-field="system.quantity" value="{{it.quantity}}" min="0" data-tooltip="Количество" aria-label="Количество">
           </div>
           <div class="alch-body">
             <a class="item-name" data-action="itemEdit">{{it.name}}</a>
@@ -241,7 +241,7 @@
         <a class="add" data-action="itemCreate" data-type="enhancement" data-tooltip="Добавить усиление">+ Добавить</a></div>
       {{#each craft.enhancements as |e|}}
       <div class="enh-card" data-item-id="{{e.id}}">
-        <div class="item-frame"><img src="{{e.img}}" alt="" loading="lazy" decoding="async"><span class="qty-badge">×{{e.quantity}}</span></div>
+        <div class="item-frame"><img src="{{e.img}}" alt="" loading="lazy" decoding="async"><input type="number" class="qty-badge item-field" data-field="system.quantity" value="{{e.quantity}}" min="0" data-tooltip="Количество" aria-label="Количество"></div>
         <div class="enh-body">
           <div class="recipe-head">
             <a class="item-name" data-action="itemEdit">{{e.name}}</a>

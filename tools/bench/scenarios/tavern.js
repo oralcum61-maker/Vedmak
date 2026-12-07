@@ -70,7 +70,7 @@ const setVal = async (sel, value) => {
 // Сбросить прежнее состояние, если окно уже открывали
 app.players = [];
 app.spectators = [];
-app.state = {};
+app.tavernState = {};
 app.log = [];
 await app.render(true);
 await wait(250);
@@ -108,12 +108,12 @@ stepName("покер на костях: живой банк, шулерство,
   // Нехватка крон не должна запускать игру
   await setVal(`input[data-bet="${app.players[0].uuid}"]`, 999);
   await click('[data-action="turn"]');
-  ok(!app.state.started && a1.system.money.crowns === 100, "при нехватке крон партия не начинается и деньги не списываются");
+  ok(!app.tavernState.started && a1.system.money.crowns === 100, "при нехватке крон партия не начинается и деньги не списываются");
   await setVal(`input[data-bet="${app.players[0].uuid}"]`, 20);
 
   // Бросок костей
   await click('[data-action="turn"]');
-  ok(app.state.rolled && app.players.every(p => p.dice?.length === 5), "оба игрока получили по 5 костей");
+  ok(app.tavernState.rolled && app.players.every(p => p.dice?.length === 5), "оба игрока получили по 5 костей");
   ok(a1.system.money.crowns === 80 && a2.system.money.crowns === 80, `ставки ушли в банк (у обоих по ${a1.system.money.crowns}/${a2.system.money.crowns} кр.)`);
 
   // Шулерская кость: выбираем 1 кость и задаём 6
@@ -137,7 +137,7 @@ stepName("покер на костях: живой банк, шулерство,
 
   await click('[data-action="pokerShow"]');
   const sumAfter = a1.system.money.crowns + a2.system.money.crowns;
-  ok(app.state.done && app.state.settled && sumAfter === 200,
+  ok(app.tavernState.done && app.tavernState.settled && sumAfter === 200,
     `покер завершён, банк распределён корректно (${a1.system.money.crowns} + ${a2.system.money.crowns} = ${sumAfter})`);
 }
 
@@ -149,12 +149,12 @@ stepName("борьба на руках: серия и Выносливость")
   await setVal(`input[data-bet="${app.players[0].uuid}"]`, 15);
   await setVal(`input[data-bet="${app.players[1].uuid}"]`, 15);
   const sta1Before = a1.system.sta.value;
-  for (let i = 0; i < 12 && !app.state.done; i++) await click('[data-action="turn"]');
-  ok(app.state.done && app.state.settled, `борьба на руках завершилась за ${app.state.round} р.`);
+  for (let i = 0; i < 12 && !app.tavernState.done; i++) await click('[data-action="turn"]');
+  ok(app.tavernState.done && app.tavernState.settled, `борьба на руках завершилась за ${app.tavernState.round} р.`);
   ok(a1.system.sta.value < sta1Before, `Выносливость списалась (${sta1Before} → ${a1.system.sta.value})`);
   const totalMoney = a1.system.money.crowns + a2.system.money.crowns;
   ok(totalMoney === 200, `банк в борьбе на руках сошёлся (${totalMoney})`);
-  const wObj = app.players.find(p => p.uuid === app.state.winner);
+  const wObj = app.players.find(p => p.uuid === app.tavernState.winner);
   ok(!wObj || !wObj.out, "победитель не помечен одновременно как «выбыл»");
 }
 
@@ -168,8 +168,8 @@ stepName("соревнование по выпивке");
   await click('[data-action="turn"]');
   ok(app.players.every(p => p.lastRoll?.dc === 10), "на карточках выпивки виден последний бросок против СЛ 10");
   ok(!!el().querySelector('[data-action="drinkingCheck"]'), "у ведущего доступна внезапная проверка СЛ 10");
-  for (let i = 0; i < 20 && !app.state.done; i++) await click('[data-action="turn"]');
-  ok(app.state.done && a1.system.money.crowns + a2.system.money.crowns === 200,
+  for (let i = 0; i < 20 && !app.tavernState.done; i++) await click('[data-action="turn"]');
+  ok(app.tavernState.done && a1.system.money.crowns + a2.system.money.crowns === 200,
     `выпивка завершилась, банк сошёлся (${a1.system.money.crowns}/${a2.system.money.crowns})`);
   // Снять статусы после выпивки
   for (const x of [a1, a2]) {
@@ -182,10 +182,10 @@ stepName("драконий клад");
   await a1.update({ "system.money.crowns": 100 });
   await a2.update({ "system.money.crowns": 100 });
   await click('[data-action="pickGame"][data-game="hoard"]');
-  for (let i = 0; i < 25 && !app.state.done; i++) await click('[data-action="turn"]');
+  for (let i = 0; i < 25 && !app.tavernState.done; i++) await click('[data-action="turn"]');
   const lootSum = app.players.reduce((s, p) => s + (p.coins ?? 0), 0);
   const walletSum = a1.system.money.crowns + a2.system.money.crowns;
-  ok(app.state.done && lootSum === 20 && walletSum === 200,
+  ok(app.tavernState.done && lootSum === 20 && walletSum === 200,
     `драконий клад разобран целиком: унесено ${lootSum}, в кошельках ${walletSum}`);
   for (const x of [a1, a2]) if (x.statuses.has("poisoned")) await x.toggleStatusEffect("poisoned", { active: false });
 }
@@ -227,14 +227,14 @@ stepName("филе из пяти пальцев: защита от экспло�
 
   // Ускорение ×1 → пока нет удара на ×1, ускорить до ×2 нельзя!
   await click('[data-action="filletSpeed"]');
-  ok(app.state.speed === 1 && el().querySelector('[data-action="filletSpeed"]')?.disabled === true,
+  ok(app.tavernState.speed === 1 && el().querySelector('[data-action="filletSpeed"]')?.disabled === true,
     "после ускорения ×1 нельзя ускориться снова без удара на СЛ 15");
 
   // Удар на СЛ 15 → ускорение ×2 (СЛ 18) → предел удвоился, но закончить без удара на ×2 ещё нельзя!
   await surely(() => click('[data-action="turn"]'));
   await click('[data-action="filletSpeed"]');
   const doubledLimit = app.spectators[0].baseLimit * 2;
-  ok(app.state.speed === 2 && el().querySelector('[data-action="filletStop"]')?.disabled === true,
+  ok(app.tavernState.speed === 2 && el().querySelector('[data-action="filletStop"]')?.disabled === true,
     "на ×2 нельзя закончить без хотя бы одного удара на СЛ 18");
   const raisedBet = Math.min(doubledLimit, 10, a3.system.money.crowns);
   await setVal(`input[data-spectator-bet="${app.spectators[0].uuid}"]`, raisedBet);
@@ -244,7 +244,7 @@ stepName("филе из пяти пальцев: защита от экспло�
   await surely(() => click('[data-action="turn"]'));
   ok(el().querySelector('[data-action="filletStop"]')?.disabled === false, "после удара на ×2 кнопка «Закончить» открылась");
   await click('[data-action="filletStop"]');
-  ok(app.state.done && app.state.won && a1.system.money.crowns === 100 + raisedBet && a3.system.money.crowns === 60 - raisedBet,
+  ok(app.tavernState.done && app.tavernState.won && a1.system.money.crowns === 100 + raisedBet && a3.system.money.crowns === 60 - raisedBet,
     `филе завершено: игрок ${a1.system.money.crowns} кр., зритель ${a3.system.money.crowns} кр.`);
 }
 
@@ -261,9 +261,9 @@ stepName("гвинт и вёрстка общего стола");
 
   await setVal(`input[data-bet="${app.players[0].uuid}"]`, 25);
   await setVal(`input[data-bet="${app.players[1].uuid}"]`, 25);
-  for (let i = 0; i < 4 && !app.state.done; i++) await click('[data-action="turn"]');
-  ok(app.state.done && a1.system.money.crowns + a2.system.money.crowns === 200,
-    `гвинт завершился за ${app.state.round} р., банк сошёлся (${a1.system.money.crowns}/${a2.system.money.crowns})`);
+  for (let i = 0; i < 4 && !app.tavernState.done; i++) await click('[data-action="turn"]');
+  ok(app.tavernState.done && a1.system.money.crowns + a2.system.money.crowns === 200,
+    `гвинт завершился за ${app.tavernState.round} р., банк сошёлся (${a1.system.money.crowns}/${a2.system.money.crowns})`);
 
   // Проверка CSS-исправления общего стола (баннер не ломает 3 колонки)
   const tv2 = el().querySelector(".tv2");

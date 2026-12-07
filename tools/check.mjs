@@ -269,6 +269,17 @@ async function checkCode() {
       }
     });
   }
+  // Значки Foundry в коде (аудит R3, DATA-1): путь «icons/…» должен существовать — иначе 404 и пустая картинка
+  if (HAS_FOUNDRY) {
+    for (const f of files) {
+      if (!/[/\\]module[/\\]|vedmak\.mjs$/.test(f)) continue;
+      read(f).split("\n").forEach((line, i) => {
+        for (const m of line.matchAll(/["'`](icons\/[^"'`$]+\.(?:webp|svg|png|jpg))["'`]/g)) {
+          if (!fs.existsSync(path.join(FOUNDRY_APP, "public", m[1]))) err(S, `${rel(f)}:${i + 1}: нет значка Foundry ${m[1]}`);
+        }
+      });
+    }
+  } else warn(S, `значки Foundry (icons/…) в коде не проверены: папка Foundry не найдена (FOUNDRY_APP=${FOUNDRY_APP})`);
   // Проверка release.mjs BUILD_ONLY против импортов build-packs.mjs
   const bpPath = path.join(ROOT, "tools/build-packs.mjs");
   const relPath = path.join(ROOT, "tools/release.mjs");

@@ -37,6 +37,46 @@ export function resolveActor(uuid) {
   return doc.actor ?? (doc.documentName === "Actor" ? doc : null);
 }
 
+/**
+ * Стоит ли токен актора открытым (не скрытым) на активной сцене или сцене ведущего — цель, которую игрок может видеть.
+ * Для проверок на стороне ведущего, что игрок действует на цель из игры, а не на любого актора мира (аудит R3).
+ */
+/**
+ * Аудит R3: сверить проверку d10 (итог, основа, слагаемые) с настоящими бросками сообщения.
+ * Флаги карточки пишет клиент, броски — сервер Foundry. Вернёт пересчитанный итог или null, если не сходится.
+ * @param {ChatMessage} msg
+ * @param {object} [check] — {base, total, parts, luck}; по умолчанию flags.vedmak.check
+ */
+export function verifiedCheckTotal(msg, check = msg?.flags?.vedmak?.check) {
+  const rolls = msg?.rolls ?? [];
+  if (!rolls.length || !check) return null;
+  const natural = Number(rolls[0]?.dice?.[0]?.results?.[0]?.result);
+  const base = Number(check.base);
+  if (!Number.isFinite(natural) || !Number.isFinite(base)) return null;
+  if (Array.isArray(check.parts)) {
+    const sum = check.parts.reduce((s, p) => s + (Number(p?.value) || 0), 0) + (Number(check.luck) || 0);
+    if (sum !== base) return null;
+  }
+  let total;
+  if (natural === 1) {
+    const fumble = Number(rolls[1]?.total);
+    if (!Number.isFinite(fumble)) return null;
+    total = Math.max(Math.min(base, 0), base - fumble);
+  } else total = base + Number(rolls[0].total);
+  if (!Number.isFinite(total) || Number(check.total) !== total) return null;
+  return total;
+}
+
+export function actorVisibleOnScene(actor) {
+  if (!actor) return false;
+  if (actor.token) return !actor.token.hidden;
+  for (const scene of game.scenes ?? []) {
+    if (!scene.active && scene !== canvas?.scene) continue;
+    if (scene.tokens.some(td => td.actorId === actor.id && !td.hidden)) return true;
+  }
+  return false;
+}
+
 /** Ключ цели во флагах: точки UUID превратили бы его во вложенный путь. */
 export function doneKey(uuid) {
   return String(uuid ?? "").replaceAll(".", "_");

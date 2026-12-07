@@ -98,6 +98,8 @@ export async function tickWeaponCoats(actor) {
 export function isMagicTimed(effect) {
   const f = effect.flags?.vedmak ?? {};
   const key = String(f.timed?.key ?? "");
+  // Аудит R3 (MECH-1): Срыв истинной формы не истекает по времени — только 3 успеха «Вернуть контроль» или ведущий
+  if (key === "trueForm" && f.trueForm?.frenzy) return false;
   // Истинная форма высшего вампира (character/true-form.mjs), баффы заклинаний, необязательное продление заклинаний,
   // материализация призрака («Отвар из кающегося») и отдача «Отвара из лешего» живут по тем же срокам
   return key === "shield" || key === "trueForm" || key === "penitent" || !!f.leshenPenalty

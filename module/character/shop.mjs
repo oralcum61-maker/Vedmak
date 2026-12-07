@@ -5,7 +5,7 @@
 //  - Заказы на починку повреждённого оружия/брони и ковку/варку по чертежу с таймером календаря `vedmak`
 //    и безопасной выдачей через сокет ведущего.
 
-import { asGM, notifyUser, findRecentMessage } from "../core/sockets.mjs";
+import { asGM, notifyUser, findRecentMessage, verifiedCheckTotal } from "../core/sockets.mjs";
 import { SHOP_PROFILES, SETTLEMENT_SIZES, defaultLootImg } from "../data/actor/loot.mjs";
 import {
   STACKABLE, qtyOf, hasQty, effectiveMarkup, buybackUnitPrice, buybackPriceFor, conditionFactor, crownsLabel,
@@ -982,7 +982,9 @@ async function performShopVisitHaggle({ storageUuid, heroUuid, markupDelta, buyb
       if (!sf || !chk) return false;
       return sf.nonce === nonce && sf.storageUuid === storage.uuid && sf.heroUuid === hero.uuid;
     });
-    if (!msg || CONSUMED_HAGGLE_CHECKS.has(nonce)) {
+    // Аудит R3 (SEC-13): итог торга — сверенный с настоящими кубами сообщения
+    const realTotal = msg ? verifiedCheckTotal(msg) : null;
+    if (!msg || realTotal === null || CONSUMED_HAGGLE_CHECKS.has(nonce)) {
       notifyUser(userId, "Не найдена свежая проверка торга в чате.", "warn");
       return null;
     }
@@ -994,7 +996,7 @@ async function performShopVisitHaggle({ storageUuid, heroUuid, markupDelta, buyb
     const sf = msg.flags.vedmak.shopHaggle;
     const merchBase = Number(storage.system.merchantSkill ?? 12);
     const verifiedDc = Math.max(Number(chk.dc ?? sf.merchTotal ?? merchBase) || 0, Math.max(0, merchBase - 10));
-    const computed = computeVisitHaggle((Number(chk.total) || 0) - verifiedDc);
+    const computed = computeVisitHaggle(realTotal - verifiedDc);
     safeM = Math.max(-20, Math.min(15, computed.markupDelta));
     safeB = Math.max(-10, Math.min(15, computed.buybackDelta));
     safeNote = computed.note;

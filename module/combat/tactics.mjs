@@ -6,11 +6,11 @@ import { RESIST_KEYS } from "../config/combat.mjs";
 import { STATUS_EFFECTS } from "./statuses.mjs";
 import { applyStatus } from "./damage.mjs";
 import { actorToken, resolveActor, postCard, asGM, registerGMHandler } from "./common.mjs";
-import { findRecentMessage } from "../core/sockets.mjs";
+import { findRecentMessage, verifiedCheckTotal, actorVisibleOnScene } from "../core/sockets.mjs";
 import { registerChatAction } from "./chat-actions.mjs";
 import { currencyForName } from "../character/money.mjs";
 import { giveItems } from "../crafting/craft.mjs";
-import { esc, normName, refuse, partyActors, renderTemplate } from "../util.mjs";
+import { esc, cleanHtml, normName, refuse, partyActors, renderTemplate } from "../util.mjs";
 import { playSound } from "../fx/sounds.mjs";
 import { stripTags, parseAbilityMeta, analyzeMonsterTactics, STATUS_MATCHERS, SUSCEPT_SHORT } from "./tactics-analyze.mjs";
 export { parseAbilityMeta, analyzeMonsterTactics };
@@ -36,7 +36,7 @@ export async function triggerMonsterAbility(actor, index, { rollSkillNow = false
       actorImg: actor.img,
       title: raw.name,
       subtitle: `${actor.name} · ${MONSTER_CLASSES[actor.system.monsterClass] ?? "Существо"}`,
-      html: raw.description,
+      html: cleanHtml(raw.description),
       tags: meta.tags,
       buttons
     },
@@ -327,12 +327,15 @@ export function registerTacticsHandlers() {
       }
       if (!(kind === "common" && hasStorybook(learner))) {
         const dc = Number(kind === "common" ? loreFlag.commonDC : loreFlag.witcherDC) || 14;
-        const passed = !!(await findRecentMessage(m =>
-          m.author?.id === userId && m.timestamp >= promptMsg.timestamp
-          && m.flags?.vedmak?.check?.success === true && Number(m.flags.vedmak.check.total) > dc,
-          { tries: 6, delayMs: 120 }
-        ));
-        if (!passed) {
+        // Аудит R3 (SEC-15): успешная проверка учёного, сверенная с настоящими кубами, и только один раз
+        const passedMsg = await findRecentMessage(m => {
+          if (m.author?.id !== userId || m.timestamp < promptMsg.timestamp || m.flags?.vedmak?.loreUsed) return false;
+          if (m.speaker?.actor && m.speaker.actor !== learner.id) return false;
+          const real = verifiedCheckTotal(m);
+          return real !== null && real > dc;
+        }, { tries: 6, delayMs: 120 });
+        if (passedMsg) await passedMsg.setFlag("vedmak", "loreUsed", true).catch(() => null);
+        if (!passedMsg) {
           return console.warn(`vedmak | отклонён запрос unlockMonsterLore (нет успешной проверки) от ${user?.name ?? userId}`);
         }
       }
@@ -379,6 +382,16 @@ export function registerTacticsHandlers() {
     if (!user?.isGM && !dead) return;
     const targetActor = targetActorUuid ? resolveActor(targetActorUuid) : null;
     if (targetActor && !user?.isGM && !targetActor.testUserPermission(user, "OWNER")) return;
+    // Аудит R3 (SEC-14): игрок разделывает только видимую тушу, складывает в своего персонажа (мешок на сцене — ведущему),
+    // а карточка урона должна быть именно по этому чудовищу
+    if (!user?.isGM) {
+      if (!targetActor || !(monster.testUserPermission(user, "OBSERVER") || actorVisibleOnScene(monster))) {
+        return console.warn(`vedmak | отклонена разделка от ${user?.name ?? userId}`);
+      }
+      const dmgTgt = messageId ? game.messages.get(messageId)?.flags?.vedmak?.damage?.target : null;
+      if (messageId && !(resolveActor(dmgTgt?.tokenUuid) === monster || resolveActor(dmgTgt?.actorUuid) === monster
+        || dmgTgt?.actorUuid === monster.uuid)) messageId = null;
+    }
     const card = await harvestMonsterLoot(monster, { targetActor, noteLine: String(noteLine ?? "").slice(0, 180) });
     if (card || !(monster.system.loot ?? []).some(l => !l.taken && l.name)) {
       await markDamageHarvested(messageId);
@@ -500,7 +513,7 @@ async function runLoreCheck(message, kind) {
           actorImg: learner.img,
           title: `Народные поверья: ${monster.name}`,
           subtitle: `${learner.name} · «Книга сказок» (автоуспех)`,
-          html: monster.system.commonKnowledge || "<p>Сведений нет.</p>",
+          html: cleanHtml(monster.system.commonKnowledge) || "<p>Сведений нет.</p>",
           tags: ["Отмечено в листе существа"],
           buttons: []
         },
@@ -519,7 +532,7 @@ async function runLoreCheck(message, kind) {
         actorImg: monster.img,
         title: `Народные поверья: ${monster.name}`,
         subtitle: `Открыл ${learner.name}`,
-        html: monster.system.commonKnowledge || "<p>Сведений нет.</p>",
+        html: cleanHtml(monster.system.commonKnowledge) || "<p>Сведений нет.</p>",
         tags: ["Добавлено в заметки существа"],
         buttons: []
       },
@@ -548,7 +561,7 @@ async function runLoreCheck(message, kind) {
       actorImg: monster.img,
       title: `Ведьмачьи знания: ${monster.name}`,
       subtitle: `Открыл ${learner.name}`,
-      html: buildUnlockedLoreHtml(monster, "witcher"),
+      html: cleanHtml(buildUnlockedLoreHtml(monster, "witcher")),
       tags: ["Уязвимости и тактика открыты"],
       buttons: []
     },

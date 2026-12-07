@@ -301,7 +301,8 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
     });
     // Поиск по генераторам: кэшируем DOM и строки один раз на рендер и мутируем только изменившееся
     const find = root.querySelector("input[name=genFind]");
-    if (find) {
+    // Аудит R3 (PERF-6): индекс генераторов строим только для нового поля поиска, не на каждый частичный рендер
+    if (find && !find.dataset.vdinput) {
       const genIndex = [...root.querySelectorAll(".gs-gen")].map(g => ({
         g, isDetails: g.tagName === "DETAILS",
         buttons: [...g.querySelectorAll("[data-action=rollTable]")].map(el => ({ el, text: (el.textContent || "").toLowerCase() }))
@@ -920,7 +921,9 @@ function linesHtml(lines) {
     const key = s => String(s).replace(/<[^>]+>/g, " ").replace(/\[\[[^\]]*\]\]/g, " ").replace(/[^а-яёa-z0-9]+/gi, " ").trim().toLowerCase();
     if (!key(l.description)) return `<li>${esc(name)}</li>`;
     const same = !name || key(l.description).startsWith(key(name).slice(0, 16));
-    return same ? `<li>${l.description}</li>` : `<li><b>${esc(name)}</b> — ${l.description}</li>`;
+    // Аудит R3 (SEC-5): описание строки таблицы — чищеным HTML
+    const desc = typeof foundry.utils.cleanHTML === "function" ? foundry.utils.cleanHTML(String(l.description)) : esc(l.description);
+    return same ? `<li>${desc}</li>` : `<li><b>${esc(name)}</b> — ${desc}</li>`;
   };
   return `<ul class="gmt-lines">${lines.map(li).join("")}</ul>`;
 }

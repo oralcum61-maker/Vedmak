@@ -1,7 +1,7 @@
 // Как действуют эликсиры и отвары после приёма (справочник — config/alchemy-auto.mjs):
 // невосприимчивость к состояниям, зрение токена, срабатывания от убийства, попадания и полученного урона.
 
-import { inCombat, roundsAsTime } from "../util.mjs";
+import { inCombat, roundsAsTime, esc } from "../util.mjs";
 import { normKey } from "../core/homebrews.mjs";
 import { startNow } from "../core/effect-lifecycle.mjs";
 import { deductActorHp } from "../magic/timed.mjs";
@@ -118,7 +118,7 @@ async function restoreVision(effect) {
 export async function healCritDialog(actor) {
   const wounds = (actor.itemTypes.critWound ?? []).filter(w => w.system.state !== "treated");
   if (!wounds.length) return ["Критических ранений нет — эффекта нет."];
-  const options = wounds.map(w => `<option value="${w.id}">${w.name}</option>`).join("");
+  const options = wounds.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join("");
   const id = await DialogV2.wait({
     window: { title: "Какое ранение вылечить" },
     classes: ["vedmak", "vedmak-dialog"],

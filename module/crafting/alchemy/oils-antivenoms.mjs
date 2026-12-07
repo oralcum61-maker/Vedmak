@@ -4,11 +4,11 @@ import { CRAFTING, ALCHEMY_KINDS } from "../../config/crafting.mjs";
 import { MONSTER_CLASSES } from "../../data/actor/monster.mjs";
 import { buildSkillParts } from "../../core/skill-parts.mjs";
 import { performCheck, dialogCheck } from "../../dice/check.mjs";
-import { resolveActor, asGM, registerGMHandler, userOwnsAny } from "../../core/sockets.mjs";
+import { resolveActor, asGM, registerGMHandler, userOwnsAny, verifiedCheckTotal, actorVisibleOnScene } from "../../core/sockets.mjs";
 import { alchemyAuto, rollCount } from "../../config/alchemy-auto.mjs";
 import { peEnabled, peNorm, ANTIVENOMS } from "../../config/performance-enhancing.mjs";
 import { findItemData, giveItem } from "../craft.mjs";
-import { inCombat, spendOne } from "../../util.mjs";
+import { inCombat, spendOne, esc } from "../../util.mjs";
 import { deductActorHp } from "../../magic/timed.mjs";
 import { card, statusLabel, roundsText, alchemyEffect } from "./common.mjs";
 
@@ -27,11 +27,11 @@ export async function applyOil(actor, item, { skipDialog = false, weaponId = nul
     if (skipDialog) {
       id = (weapons.find(w => w.system.equipped) ?? weapons[0])?.id;
     } else {
-      const options = weapons.map(w => `<option value="${w.id}" ${w.system.equipped ? "selected" : ""}>${w.name}${w.system.activeOil ? ` (сейчас: ${w.system.oil.name})` : ""}</option>`).join("");
+      const options = weapons.map(w => `<option value="${w.id}" ${w.system.equipped ? "selected" : ""}>${esc(w.name)}${w.system.activeOil ? ` (сейчас: ${esc(w.system.oil.name)})` : ""}</option>`).join("");
       id = await DialogV2.wait({
         window: { title: item.name },
         classes: ["vedmak", "vedmak-dialog"],
-        content: `<div class="vedmak-roll-dialog"><p>${item.system.effect}</p><div class="form-group"><label>Оружие</label><select name="weapon">${options}</select></div>
+        content: `<div class="vedmak-roll-dialog"><p>${esc(item.system.effect)}</p><div class="form-group"><label>Оружие</label><select name="weapon">${options}</select></div>
           <p class="hint">Нанесение занимает действие. Новое масло заменяет старое.</p></div>`,
         buttons: [{ action: "ok", label: "Нанести", default: true, callback: (e, b) => b.form.elements.weapon.value },
           { action: "cancel", label: "Отмена" }],
@@ -84,7 +84,7 @@ export async function coatWeapon(actor, item, coat, { skipDialog = false, weapon
     if (skipDialog) {
       id = (weapons.find(w => w.system.equipped) ?? weapons[0])?.id ?? (canTarget ? "target" : null);
     } else {
-      const options = weapons.map(w => `<option value="${w.id}" ${w.system.equipped ? "selected" : ""}>${w.name}${w.flags?.vedmak?.coat ? ` (сейчас: ${w.flags.vedmak.coat.name})` : ""}</option>`);
+      const options = weapons.map(w => `<option value="${w.id}" ${w.system.equipped ? "selected" : ""}>${esc(w.name)}${w.flags?.vedmak?.coat ? ` (сейчас: ${esc(w.flags.vedmak.coat.name)})` : ""}</option>`);
       if (canTarget) options.push(`<option value="target">На цель: в питьё или еду</option>`);
       const durHint = coat.once ? "Яд держится до первого нанесённого урона."
         : coat.minutes ? `Яд держится ${coat.minutes} минут.`
@@ -92,7 +92,7 @@ export async function coatWeapon(actor, item, coat, { skipDialog = false, weapon
       id = await DialogV2.wait({
         window: { title: item.name },
         classes: ["vedmak", "vedmak-dialog"],
-        content: `<div class="vedmak-roll-dialog"><p>${item.system.effect}</p><div class="form-group"><label>Куда</label><select name="weapon">${options.join("")}</select></div>
+        content: `<div class="vedmak-roll-dialog"><p>${esc(item.system.effect)}</p><div class="form-group"><label>Куда</label><select name="weapon">${options.join("")}</select></div>
           <p class="hint">Смазать клинок — полный раунд. ${durHint}</p></div>`,
         buttons: [{ action: "ok", label: "Нанести", default: true, callback: (e, b) => b.form.elements.weapon.value },
           { action: "cancel", label: "Отмена" }],
@@ -201,6 +201,13 @@ registerGMHandler("alchemyAntivenom", async ({ actorUuid, itemId, targetUuid, ma
  * «Забор крови» (хоумрул «Расширенная алхимия»): с Хирургическими инструментами набрать 1 ед. компонента «Кровь»
  * из живого существа, нанеся 5 урона (полный ход, Первая помощь СЛ = 10 + минимальная ПБ цели).
  */
+/** Минимальная ПБ цели забора крови: СЛ = 10 + она. */
+function bloodMinSp(chosen) {
+  return chosen.type === "monster"
+    ? Math.max(0, Number(chosen.system.armor) || 0)
+    : Math.min(...["head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"].map(loc => Math.max(0, Number(chosen.system.spFor?.(loc)) || 0)));
+}
+
 export async function drawBlood(actor, target = null, { skipDialog = false, mod = 0 } = {}) {
   if (!peEnabled()) return ui.notifications.warn("Правило «Забор крови» доступно при включённом хоумруле «Расширенная алхимия».");
   if (!actor?.isOwner) return ui.notifications.warn("Забор крови выполняет владелец персонажа или ведущий.");
@@ -209,9 +216,7 @@ export async function drawBlood(actor, target = null, { skipDialog = false, mod 
   if (!chosen || !["character", "monster"].includes(chosen.type)) {
     return ui.notifications.warn("Выберите живую цель (или используйте на себе).");
   }
-  const minSp = chosen.type === "monster"
-    ? Math.max(0, Number(chosen.system.armor) || 0)
-    : Math.min(...["head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"].map(loc => Math.max(0, Number(chosen.system.spFor?.(loc)) || 0)));
+  const minSp = bloodMinSp(chosen);
   const dc = 10 + minSp;
   const parts = buildSkillParts(actor, "firstAid", { extra: mod ? [{ label: "Модификатор", value: mod }] : [] });
   const check = skipDialog
@@ -239,7 +244,8 @@ export async function drawBlood(actor, target = null, { skipDialog = false, mod 
   const msg = await card(actor, "Забор крови", lines, {
     subtitle: "Полный ход · Хирургические инструменты",
     rolls: check.rolls ?? [],
-    flags: { drawBlood: { success: !!check.success, dc, minSp, targetUuid, damageDone: !needGmDamage } }
+    flags: { drawBlood: { success: !!check.success, dc, minSp, targetUuid, damageDone: !needGmDamage,
+      base: check.base, total: check.total, luck: check.luck, parts: check.parts } }
   });
   if (needGmDamage && msg) {
     await asGM("peDrawBloodDamage", { messageId: msg.id, actorUuid: actor.uuid, targetUuid });
@@ -258,6 +264,13 @@ registerGMHandler("peDrawBloodDamage", async ({ messageId, actorUuid, targetUuid
     const db = msg?.flags?.vedmak?.alchemy?.drawBlood;
     if (!msg || msg.author?.id !== userId || !db?.success || db.damageDone || db.targetUuid !== targetUuid || !hasSurgicalTools(actor)) {
       return console.warn(`vedmak | отклонён забор крови от ${user?.name ?? userId}`);
+    }
+    // Аудит R3 (SEC-8): успех — по настоящему броску, СЛ не ниже книжной, цель видна на сцене
+    const total = verifiedCheckTotal(msg, db);
+    const minDc = 10 + bloodMinSp(target);
+    if (total === null || Number(db.dc) < 10 || Number(db.dc) < minDc || !(total > Number(db.dc))
+      || (target !== actor && !userOwnsAny(userId, target) && !actorVisibleOnScene(target))) {
+      return console.warn(`vedmak | отклонён забор крови без настоящего броска от ${user?.name ?? userId}`);
     }
     await msg.setFlag("vedmak", "alchemy.drawBlood.damageDone", true);
   }

@@ -1,6 +1,7 @@
 // Поток броска урона из карточки защиты: диалог параметров, защита от дубликатов, взрыв и разделяющиеся боеприпасы.
 
 import { CRIT_LEVELS, COVER, locationGlyph, locationsForActor } from "../../config/combat.mjs";
+import { AMMO_PROPS, ammoProps } from "../../config/items.mjs";
 import { ctOpt, NONLETHAL_CRIT_EXTRA } from "../../config/combat-techniques.mjs";
 import { resolveActor, asGM, registerGMHandler, userOwnsAny, findRecentMessage, notifyUser } from "../../core/sockets.mjs";
 import { registerChatAction } from "../../core/chat-actions.mjs";
@@ -194,7 +195,14 @@ registerGMHandler("ammoExplode", async ({ messageId, victimUuids }, userId) => {
       console.warn(`vedmak | отклонён взрыв боеприпаса (нет взрывного боеприпаса в цепочке) от ${user?.name ?? userId}`);
       return { ok: false };
     }
-    trustedEx = { ...defAmmo.explode, name: defAmmo.name ?? ex.name };
+    // Аудит R3 (SEC-3): сила и радиус взрыва — только книжные (AMMO_PROPS), не с карточки атаки игрока;
+    // выстрел в самого себя ради взрыва по соседям не принимается.
+    if (attacker === target) {
+      console.warn(`vedmak | отклонён взрыв боеприпаса по своему же персонажу от ${user?.name ?? userId}`);
+      return { ok: false };
+    }
+    const canon = ammoProps(defAmmo.name)?.explode ?? AMMO_PROPS["взрывные боеприпасы"].explode;
+    trustedEx = { formula: canon.formula, radius: canon.radius, name: defAmmo.name ?? ex.name };
   }
 
   const radius = Math.max(0, Math.min(20, Number(trustedEx.radius) || 0));

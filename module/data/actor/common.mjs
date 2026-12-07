@@ -332,7 +332,8 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
   const bw = Math.floor((raw("body") + raw("will")) / 2);
 
   // Переносимый вес и перегруз: сверх предела −1 к Реа, Лвк и Скор за каждые полные 5 кг (стр. 48)
-  d.enc = raw("body") * 10 + bonus("enc") + (crit.derived.enc ?? 0);
+  // Аудит R3 (MECH-2): производные не уходят ниже нуля (иначе отдых наносит урон, а перегруз — при 0 кг)
+  d.enc = Math.max(0, raw("body") * 10 + bonus("enc") + (crit.derived.enc ?? 0));
   d.carried = carried;
   d.overload = Math.max(0, Math.floor((d.carried - d.enc) / 5));
 
@@ -355,7 +356,7 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
   d.stun = Math.min(10, bw) + bonus("stun") + (crit.derived.stun ?? 0);
   d.stunBase = Math.min(10, bw) + bonus("stun");
   const hasStrongLegs = !!actor?.effects?.some(e => e.active && e.flags?.vedmak?.magicalGiftEffect?.key === "strongLegs");
-  d.run = s("spd") * 3 + bonus("run");
+  d.run = Math.max(0, s("spd") * 3 + bonus("run"));
   d.leap = Math.floor(d.run / 5) * (hasStrongLegs ? 2 : 1);
   // Скорость и штраф полёта с учётом критических ранений крыльев (хоумрул Tails & Wings)
   d.flightMod = crit.flight ?? 0;
@@ -363,7 +364,7 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
     ? 0
     : Math.max(0, Math.floor((s("spd") + (crit.flightSpdMod ?? 0)) * (crit.flightSpdMult ?? 1)));
   d.flightRun = d.flightSpd * 3;
-  d.rec = Math.floor((bw + bonus("rec") + (crit.derived.rec ?? 0)) * (crit.mult.rec ?? 1));
+  d.rec = Math.max(0, Math.floor((bw + bonus("rec") + (crit.derived.rec ?? 0)) * (crit.mult.rec ?? 1)));
   d.liftMax = raw("body") * 50;
   d.resolve = Math.floor((raw("will") + raw("int")) / 2) * 5;
   // Урон в рукопашной и захват — по Тел, у гномов на 3 ниже («Коротышка», «Книга сказаний»)
@@ -374,10 +375,10 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
   d.meleeBonus += (extra.meleeDamage ?? 0) + (system.fx?.meleeDamage ?? 0);
 
   // hpMult — медвежья форма берсерка: ПЗ вдвое (character/bear-form.mjs)
-  system.hp.max = (bw * 5 + bonus("hp")) * hpMult;
+  system.hp.max = Math.max(1, (bw * 5 + bonus("hp")) * hpMult);
   let staMax = Math.floor((bw * 5 + bonus("sta") + (crit.derived.sta ?? 0)) * (crit.mult.sta ?? 1));
   if (df.halfMaxSta) staMax = Math.floor(staMax / 2);
-  system.sta.max = staMax;
+  system.sta.max = Math.max(0, staMax);
   d.woundThreshold = Math.floor(system.hp.max / 5);
   // Касание двимерита (стр. 167): Энергия падает до 0, пока длится контакт (magic/dimeritium.mjs)
   // «Устойчивость к двимериту» мага: устоял — половина Энергии

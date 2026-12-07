@@ -507,7 +507,7 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
     updates.find(u => u._id === b.id).elevation = ea;
     await scene.updateEmbeddedDocuments("Level", updates);
     const shift = { [a.id]: base(eb) - base(ea), [b.id]: base(ea) - base(eb) };
-    const tokens = scene.tokens.filter(t => shift[t.level]).map(t => ({ _id: t.id, elevation: t.elevation + shift[t.level] }));
+    const tokens = scene.tokens.filter(t => shift[t.level]).map(t => ({ _id: t.id, elevation: (t._source?.elevation ?? t.elevation) + shift[t.level] }));
     if (tokens.length) await scene.updateEmbeddedDocuments("Token", tokens, { animate: false });
     return true;
   }

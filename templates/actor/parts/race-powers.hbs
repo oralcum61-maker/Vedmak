@@ -82,9 +82,12 @@
               <input class="power-value" type="number" value="{{p.value}}" min="0" max="{{p.max}}" data-key="{{p.key}}"
                      {{#unless @root.editable}}disabled{{/unless}} aria-label="Уровень: {{p.name}}">
             </label>
+            {{#with p.offer}}
+            <a class="improve{{#if error}} disabled{{/if}}" data-action="improvePower" data-key="{{p.key}}" data-tooltip="{{#if error}}{{error}}{{else}}Повысить до {{to}} за {{cost}} О.У (не больше 1 уровня за партию){{/if}}"><i class="fa-solid fa-plus"></i>{{#unless error}} <small>{{cost}}</small>{{/unless}}</a>
+            {{/with}}
             {{#if p.unlock}}
             <a class="improve{{#if p.unlock.short}} disabled{{/if}}" data-action="unlockPower" data-key="{{p.key}}"
-               data-tooltip="{{p.unlock.label}} за {{p.unlock.cost}} ОК{{#if p.unlock.short}} — не хватает ОК{{/if}}"><i class="fa-solid fa-droplet"></i> <small>{{p.unlock.cost}}</small></a>
+               data-tooltip="{{p.unlock.label}} за {{p.unlock.cost}} ОК{{#if p.unlock.paid}} (внесено {{p.unlock.paid}}, осталось {{p.unlock.left}}){{/if}}{{#if p.unlock.short}} — не хватает ОК{{/if}}"><i class="fa-solid fa-droplet"></i> <small>{{p.unlock.left}}</small></a>
             {{/if}}
             {{#if p.roll}}
             <a class="pf-num pf-roll" data-action="rollPower" data-key="{{p.key}}" data-tooltip="{{p.baseHint}}. Бросок (Shift — без окна)">
@@ -126,6 +129,6 @@
     </section>
     {{/each}}
   </div>
-  <p class="pf-hint">Навыки древа пробуждаются разовым ритуалом за 10, 20 и 30 ОК, когда навык роли достиг 3, 5 и 7. Ступени регенерации критических ранений — за 10, 20, 30 и 40 ОК при Превращении 0, 3, 5 и 7. Вампирские навыки растут за опыт, как обычные (навык роли и Превращение — сложные, вдвое дороже), не больше чем на 1 уровень за игровую встречу.</p>
+  <p class="pf-hint">Навыки древа пробуждаются разовым ритуалом за 10, 20 и 30 ОК, когда навык роли достиг 3, 5 и 7. Ступени регенерации критических ранений — за 10, 20, 30 и 40 ОК при Превращении 0, 3, 5 и 7 (можно вносить частями); лечение — 10 ОК за раунд. Вампирские навыки растут за опыт, как обычные (навык роли и Превращение — сложные, вдвое дороже), не больше чем на 1 уровень за игровую встречу.</p>
 </div>
 {{/with}}

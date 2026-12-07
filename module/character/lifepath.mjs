@@ -543,7 +543,7 @@ function vampireEffects(table, v, fx, entry) {
   if (table === "vHobby") {
     switch (v) {
       case 1: fx.notes.push("Торговля: 100 крон в неделю"); break;
-      case 2: skill("alchemy", 2); fx.notes.push("Лаборатория в логове и 3 формулы Новичка"); break;
+      case 2: skill("alchemy", 2); fx.notes.push("Лаборатория в логове, инструменты алхимика и 3 формулы Новичка (самые простые или на выбор ведущего)"); break;
       case 3: skill("fineArts", 2); fx.notes.push("Своя мастерская"); break;
       case 4: skill("deduction", 2); fx.notes.push("Двое близких друзей в местной страже"); break;
       case 5: fx.notes.push("«Ферма»: 3 донора — вместе до 1d10 ОК в сутки"); break;

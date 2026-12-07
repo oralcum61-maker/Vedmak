@@ -518,7 +518,10 @@ export async function dispatchEnforcers(regionKey = null, actor = null) {
     whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
     speaker: { alias: "Розыск" }
   });
-  const { openEncounterBuilder } = await import("../apps/encounter-builder.mjs");
+  // Аудит R3 (UI-1): стили редких окон подгружаются до открытия конструктора встреч
+  const [{ openEncounterBuilder }, { ensureRareCss }] = await Promise.all([
+    import("../apps/encounter-builder.mjs"), import("../apps/lazy-ui.mjs")]);
+  await ensureRareCss();
   return openEncounterBuilder({ query: info.searchHint, monsterClass: "humanoid" });
 }
 

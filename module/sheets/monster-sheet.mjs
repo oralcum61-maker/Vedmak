@@ -6,11 +6,11 @@ import { BODY_TYPES, RESIST_KEYS, SIZE_MODS, ANATOMY_TYPES, critTailsWingsEnable
 import { currencyForName, lootCoins } from "../character/money.mjs";
 import { asGM } from "../core/sockets.mjs";
 import { traitSummary } from "../combat/monster-traits.mjs";
-import { professionContext, swapBranch } from "./profession-context.mjs";
+import { professionContext, enrichProfessionContext, swapBranch } from "./profession-context.mjs";
 import { setAbilityValue } from "../character/advancement.mjs";
 import { prepareCombatContext } from "./base/combat-context.mjs";
 import { applySignPick } from "./base/gear-magic-context.mjs";
-import { normName } from "../util.mjs";
+import { normName, cleanHtml } from "../util.mjs";
 
 /** Списки объектов на форме (name="system.abilities.0.name") — собираются обратно в массивы. */
 const OBJECT_ARRAYS = ["abilities", "loot"];
@@ -151,7 +151,7 @@ export class MonsterSheet extends VedmakActorSheet {
     if (context.limited) return context;
     const system = this.actor.system;
     if (partId === "skills") {
-      context.prof = professionContext(this.actor);
+      context.prof = await enrichProfessionContext(professionContext(this.actor), this.actor);
       context.skillTabs = this._prepareTabs("skills");
     }
     if (partId === "stats") {
@@ -466,7 +466,7 @@ export class MonsterSheet extends VedmakActorSheet {
         <div class="card-ident"><span class="card-name">${foundry.utils.escapeHTML(a.name)}</span>
           <span class="card-sub">${foundry.utils.escapeHTML(this.actor.name)} · ${kind}</span></div>
       </header>
-      <div class="card-body">${a.description}</div>
+      <div class="card-body">${cleanHtml(a.description)}</div>
     </div>`;
     await ChatMessage.create({ content, speaker: ChatMessage.getSpeaker({ actor: this.actor }) });
   }

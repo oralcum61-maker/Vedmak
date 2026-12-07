@@ -9,6 +9,13 @@ import {
 
 const { ArrayField, BooleanField, NumberField, SchemaField, ObjectField } = foundry.data.fields;
 const bool = (initial = false) => new BooleanField({ initial });
+const optInt = () => new NumberField({ required: false, nullable: true, integer: true, min: 0, initial: null });
+
+/** Ручное значение показателя владения или null (пусто — расчёт). */
+export function estateOverride(system, key) {
+  const v = system?.overrides?.[key];
+  return v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.floor(Number(v)));
+}
 
 export class EstateData extends foundry.abstract.TypeDataModel {
 
@@ -56,7 +63,9 @@ export class EstateData extends foundry.abstract.TypeDataModel {
         role: str("fieldhand", { choices: Object.keys(ESTATE_STAFF) }),
         name: str(""),
         wage: new NumberField({ required: false, nullable: true, integer: true, min: 0, initial: null }),
-        paid: bool(true)
+        paid: bool(true),
+        // Привязанный непись (UUID актёра: персонаж без игрока или чудовище); пусто — безымянный работник
+        actorUuid: str("")
       })),
       renown: new SchemaField({
         aestheticPurchased: int(0, { min: 0 }),
@@ -68,6 +77,14 @@ export class EstateData extends foundry.abstract.TypeDataModel {
         nextAt: int(0),
         lastResult: str("")
       }),
+      // Ручная правка ведущего поверх расчёта (плитки в шапке листа): null — считать автоматически
+      overrides: new SchemaField({
+        sr: optInt(),
+        slotsMax: optInt(),
+        trapsMax: optInt(),
+        renown: optInt(),
+        upkeep: optInt()
+      }),
       treasury: moneySchema(),
       description: html()
     };
@@ -77,8 +94,11 @@ export class EstateData extends foundry.abstract.TypeDataModel {
     const tierCfg = ESTATE_TIERS[this.tier] ?? ESTATE_TIERS.cottage;
     const regionCfg = ESTATE_REGIONS[this.region] ?? ESTATE_REGIONS.none;
     const rank = tierCfg.rank;
-    const slotsMax = tierCfg.slots;
-    const trapsMax = rank * 2;
+    const ov = key => estateOverride(this, key);
+    const slotsAuto = tierCfg.slots;
+    const trapsAuto = rank * 2;
+    const slotsMax = ov("slotsMax") ?? slotsAuto;
+    const trapsMax = ov("trapsMax") ?? trapsAuto;
 
     const builtAdd = (this.additions ?? []).filter(a => a.status === "built");
     const builtFort = (this.fortifications ?? []).filter(f => f.status === "built");
@@ -90,7 +110,8 @@ export class EstateData extends foundry.abstract.TypeDataModel {
 
     // Рейтинг безопасности (РБ): сумма РБ построенных неразрушенных укреплений + региональный (+1 в Нильфгаарде)
     const fortSr = builtFort.reduce((s, f) => s + (ESTATE_FORTIFICATIONS[f.key]?.sr ?? 0), 0);
-    const sr = fortSr + (regionCfg.srBonus ?? 0);
+    const srAuto = fortSr + (regionCfg.srBonus ?? 0);
+    const sr = ov("sr") ?? srAuto;
 
     // Предметы мебели и отсеки хранения внутри estate.items
     let furnitureRenown = 0;
@@ -123,7 +144,8 @@ export class EstateData extends foundry.abstract.TypeDataModel {
 
     const aestheticCap = rank * 5;
     const aestheticUsed = Math.min(aestheticCap, Math.max(0, Number(this.renown?.aestheticPurchased) || 0));
-    const renownTotal = Math.max(0, aestheticUsed + (Number(this.renown?.eventsBonus) || 0) + furnitureRenown);
+    const renownAuto = Math.max(0, aestheticUsed + (Number(this.renown?.eventsBonus) || 0) + furnitureRenown);
+    const renownTotal = ov("renown") ?? renownAuto;
     const renownLevel = estateRenownLevel(renownTotal);
 
     // Содержание (база от ранга или заданная вручную) + жалование персонала (индивидуальное или по должности)
@@ -136,7 +158,8 @@ export class EstateData extends foundry.abstract.TypeDataModel {
       const w = hasCustom ? Math.max(0, Math.floor(Number(st.wage))) : (ESTATE_STAFF[st.role]?.wage ?? 0);
       return s + w;
     }, 0);
-    const monthlyUpkeep = Math.max(0, baseUpkeep + staffWages);
+    const upkeepAuto = Math.max(0, baseUpkeep + staffWages);
+    const monthlyUpkeep = ov("upkeep") ?? upkeepAuto;
     const inDecay = (this.upkeep?.unpaidMonths ?? 0) >= 3;
 
     // Вместимость Покоев для прислуги: 1 управляющий + 5 работников на каждые построенные Покои
@@ -168,6 +191,12 @@ export class EstateData extends foundry.abstract.TypeDataModel {
     if (inDecay) activeBonuses.unshift("УПАДОК (3+ мес. без оплаты): −2 ко всем проверкам внутри владения!");
 
     this.derived = {
+      // Расчётные значения плиток и признак ручной правки
+      auto: { sr: srAuto, slotsMax: slotsAuto, trapsMax: trapsAuto, renown: renownAuto, upkeep: upkeepAuto },
+      manual: {
+        sr: ov("sr") !== null, slotsMax: ov("slotsMax") !== null, trapsMax: ov("trapsMax") !== null,
+        renown: ov("renown") !== null, upkeep: ov("upkeep") !== null
+      },
       tierCfg,
       regionCfg,
       rank,

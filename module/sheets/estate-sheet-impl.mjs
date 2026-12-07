@@ -13,6 +13,37 @@ import { BANK_HOUSES } from "../config/banking.mjs";
 const { DialogV2 } = foundry.applications.api;
 const TextEditor = foundry.applications.ux.TextEditor.implementation;
 
+/** Плитки шапки, которые ведущий правит вручную (system.overrides). */
+const ESTATE_KPI_LABELS = {
+  sr: { label: "РБ обороны" },
+  slotsMax: { label: "Ячейки пристроек (лимит)" },
+  trapsMax: { label: "Ловушки (лимит)" },
+  renown: { label: "Известность" },
+  upkeep: { label: "Содержание", unit: "кр. в месяц" }
+};
+
+/** Непись для слуги: персонаж без игрока-владельца или чудовище. */
+const isNpcActor = a => !!a && a.documentName === "Actor" && (a.type === "monster" || (a.type === "character" && !a.hasPlayerOwner));
+
+/** Неписи мира для выбора слуге: сначала персонажи без игрока, потом чудовища — по алфавиту. */
+function npcCandidates() {
+  const all = (game.actors?.contents ?? []).filter(a => isNpcActor(a) && a.testUserPermission(game.user, "LIMITED"));
+  const byName = (a, b) => compareRu(a.name, b.name);
+  return {
+    people: all.filter(a => a.type === "character").sort(byName),
+    monsters: all.filter(a => a.type === "monster").sort(byName)
+  };
+}
+
+/** Раскрывающийся список неписей (<option> с группами) для окон найма и привязки. */
+function npcOptions(selected = "") {
+  const { people, monsters } = npcCandidates();
+  const opt = a => `<option value="${esc(a.uuid)}"${a.uuid === selected ? " selected" : ""}>${esc(a.name)}</option>`;
+  return `<option value="">— без непися —</option>`
+    + (people.length ? `<optgroup label="Неписи">${people.map(opt).join("")}</optgroup>` : "")
+    + (monsters.length ? `<optgroup label="Чудовища и существа">${monsters.map(opt).join("")}</optgroup>` : "");
+}
+
 export class EstateSheetImpl {
   static DEFAULT_OPTIONS = {
     classes: ["vedmak", "sheet", "actor", "estate-sheet"],
@@ -34,6 +65,9 @@ export class EstateSheetImpl {
       deleteTrap: EstateSheetImpl._onDeleteTrap,
       addStaff: EstateSheetImpl._onAddStaff,
       deleteStaff: EstateSheetImpl._onDeleteStaff,
+      linkStaffNpc: EstateSheetImpl._onLinkStaffNpc,
+      unlinkStaffNpc: EstateSheetImpl._onUnlinkStaffNpc,
+      openStaffNpc: EstateSheetImpl._onOpenStaffNpc,
       addOwner: EstateSheetImpl._onAddOwner,
       removeOwner: EstateSheetImpl._onRemoveOwner,
       openOwner: EstateSheetImpl._onOpenOwner,
@@ -48,7 +82,8 @@ export class EstateSheetImpl {
       itemEdit: EstateSheetImpl._onItemEdit,
       itemDelete: EstateSheetImpl._onItemDelete,
       rollMirror: EstateSheetImpl._onRollMirror,
-      startSiege: EstateSheetImpl._onStartSiege
+      startSiege: EstateSheetImpl._onStartSiege,
+      editKpi: EstateSheetImpl._onEditKpi
     }
   };
 
@@ -100,8 +135,14 @@ export class EstateSheetImpl {
       const cfg = ESTATE_STAFF[s.role] ?? ESTATE_STAFF.fieldhand;
       const hasCustomWage = s.wage !== null && s.wage !== undefined && s.wage !== "" && Number.isFinite(Number(s.wage));
       const effWage = hasCustomWage ? Math.max(0, Math.floor(Number(s.wage))) : cfg.wage;
+      const npcDoc = s.actorUuid ? fromUuidSync(s.actorUuid) : null;
+      const npc = npcDoc?.documentName === "Actor"
+        ? { uuid: npcDoc.uuid, name: npcDoc.name, img: npcDoc.img, canOpen: npcDoc.testUserPermission(game.user, "LIMITED") }
+        : null;
       return {
         ...s,
+        npc,
+        npcLost: !!s.actorUuid && !npc,
         roleLabel: cfg.label,
         wage: effWage,
         defaultWage: cfg.wage,
@@ -173,6 +214,7 @@ export class EstateSheetImpl {
 
     Object.assign(context, {
       actor, system, systemFields: system.schema.fields, d, editable, gm,
+      canKpi: editable && gm,
       rankRoman: ROMAN_RANK[d.rank ?? 1],
       tab: this.estState.tab,
       isOverview: this.estState.tab === "overview",
@@ -205,10 +247,25 @@ export class EstateSheetImpl {
     return this.actor.createEmbeddedDocuments("Item", [data]);
   }
 
-  /** При перетаскивании персонажа на лист владения — привязываем к списку владельцев (без прав доступа). */
-  async _onDropActor(_event, dropped) {
-    if (!this.isEditable) return null;
-    if (!dropped || dropped.type !== "character") return null;
+  /**
+   * Перетаскивание актёра на лист владения: на строку слуги — привязать непися к этому слуге; на вкладку «Персонал» —
+   * нанять непися; иначе персонаж становится владельцем (без прав доступа Foundry).
+   */
+  async _onDropActor(event, dropped) {
+    if (!this.isEditable || !dropped) return null;
+    const row = event?.target?.closest?.("[data-staff-id]");
+    if (row || this.estState.tab === "staff") {
+      if (!isNpcActor(dropped)) {
+        if (row) return refuse(`«${dropped.name}» — персонаж игрока: слугой можно сделать только непися.`);
+      } else if (row) {
+        await EstateSheetImpl._setStaffNpc.call(this, row.dataset.staffId, dropped);
+        return dropped;
+      } else {
+        await EstateSheetImpl._onAddStaff.call(this, null, null, dropped);
+        return dropped;
+      }
+    }
+    if (dropped.type !== "character") return null;
     const list = [...new Set((this.actor.system.owners ?? []).filter(Boolean))];
     if (list.includes(dropped.uuid)) return null;
     list.push(dropped.uuid);
@@ -465,7 +522,7 @@ export class EstateSheetImpl {
     await this.actor.update({ "system.traps": list });
   }
 
-  static async _onAddStaff() {
+  static async _onAddStaff(_event, _target, presetNpc = null) {
     if (!this.isEditable) return;
     const roles = Object.values(ESTATE_STAFF);
     const firstWage = roles[0]?.wage ?? 0;
@@ -476,7 +533,8 @@ export class EstateSheetImpl {
       position: { width: 440 },
       content: `<div class="vedmak-roll-dialog">
         <div class="form-group"><label>Должность</label><select name="role">${opts}</select></div>
-        <div class="form-group"><label>Имя работника</label><input type="text" name="name" placeholder="Матвей / Гарнизонный боец" autofocus></div>
+        <div class="form-group"><label>Непись</label><select name="actorUuid">${npcOptions(presetNpc?.uuid ?? "")}</select></div>
+        <div class="form-group"><label>Имя работника</label><input type="text" name="name" value="${esc(presetNpc?.name ?? "")}" placeholder="Матвей / Гарнизонный боец" autofocus></div>
         <div class="form-group"><label>Жалование (кр./мес.)</label><input type="number" name="wage" value="${firstWage}" min="0" step="1"></div>
       </div>`,
       render: (_ev, dlg) => {
@@ -487,6 +545,15 @@ export class EstateSheetImpl {
           const defWage = ESTATE_STAFF[sel.value]?.wage ?? 0;
           if (wageEl) wageEl.value = String(defWage);
         });
+        // Выбрали непися — имя работника берётся у него, если поле пустое или в нём имя прежнего непися
+        const npcSel = root?.querySelector("select[name='actorUuid']");
+        const nameEl = root?.querySelector("input[name='name']");
+        let autoName = nameEl?.value ?? "";
+        npcSel?.addEventListener("change", () => {
+          if (!nameEl || (nameEl.value.trim() && nameEl.value !== autoName)) return;
+          autoName = npcSel.value ? (fromUuidSync(npcSel.value)?.name ?? "") : "";
+          nameEl.value = autoName;
+        });
       },
       buttons: [
         { action: "ok", label: "Нанять", default: true,
@@ -494,9 +561,11 @@ export class EstateSheetImpl {
             const role = btn.form.elements.role.value;
             const rawWage = btn.form.elements.wage?.value?.trim();
             const parsed = rawWage === "" ? null : Math.max(0, Math.floor(Number(rawWage)));
+            const actorUuid = btn.form.elements.actorUuid?.value ?? "";
             return {
               role,
-              name: btn.form.elements.name.value.trim() || ESTATE_STAFF[role]?.label,
+              actorUuid,
+              name: btn.form.elements.name.value.trim() || (actorUuid ? fromUuidSync(actorUuid)?.name : "") || ESTATE_STAFF[role]?.label,
               wage: Number.isFinite(parsed) ? parsed : null
             };
           } },
@@ -506,8 +575,62 @@ export class EstateSheetImpl {
     });
     if (!picked || picked === "cancel") return;
     const list = foundry.utils.deepClone(this.actor.system.staff ?? []);
-    list.push({ id: foundry.utils.randomID(), role: picked.role, name: picked.name, wage: picked.wage, paid: true });
+    list.push({ id: foundry.utils.randomID(), role: picked.role, name: picked.name, wage: picked.wage, paid: true,
+      actorUuid: picked.actorUuid ?? "" });
     await this.actor.update({ "system.staff": list });
+  }
+
+  /** Привязать к слуге непися (или отвязать — npc = null). Имя слуги берётся у непися, если оно было по умолчанию. */
+  static async _setStaffNpc(id, npc) {
+    const list = foundry.utils.deepClone(this.actor.system.staff ?? []);
+    const row = list.find(s => s.id === id);
+    if (!row) return;
+    const oldNpcName = row.actorUuid ? fromUuidSync(row.actorUuid)?.name : null;
+    const defaultName = !row.name || row.name === ESTATE_STAFF[row.role]?.label || (oldNpcName && row.name === oldNpcName);
+    row.actorUuid = npc?.uuid ?? "";
+    if (npc && defaultName) row.name = npc.name;
+    await this.actor.update({ "system.staff": list });
+  }
+
+  static async _onLinkStaffNpc(_event, target) {
+    if (!this.isEditable) return;
+    const id = target.closest("[data-staff-id]")?.dataset.staffId;
+    const row = (this.actor.system.staff ?? []).find(s => s.id === id);
+    if (!row) return;
+    const { people, monsters } = npcCandidates();
+    if (!people.length && !monsters.length) {
+      return ui.notifications.info("В мире нет неписей: создайте персонажа без игрока или чудовище — или перетащите его на строку слуги.");
+    }
+    const uuid = await DialogV2.wait({
+      window: { title: `Непись для «${row.name || ESTATE_STAFF[row.role]?.label}»`, icon: "fa-solid fa-user-tag" },
+      classes: ["vedmak", "vedmak-dialog"],
+      position: { width: 420 },
+      content: `<div class="vedmak-roll-dialog">
+        <p class="hint">Слуга станет этим неписем: его лист откроется из строки персонала. Можно также перетащить непися на строку.</p>
+        <div class="form-group"><label>Непись</label><select name="actorUuid">${npcOptions(row.actorUuid)}</select></div>
+      </div>`,
+      buttons: [
+        { action: "ok", label: "Привязать", default: true, callback: (_e, btn) => btn.form.elements.actorUuid.value },
+        { action: "cancel", label: "Отмена" }
+      ],
+      rejectClose: false
+    });
+    if (typeof uuid !== "string" || uuid === "cancel") return;
+    const npc = uuid ? fromUuidSync(uuid) : null;
+    if (uuid && !isNpcActor(npc)) return refuse("Этот актёр не найден или принадлежит игроку.");
+    await EstateSheetImpl._setStaffNpc.call(this, id, npc);
+  }
+
+  static async _onUnlinkStaffNpc(_event, target) {
+    if (!this.isEditable) return;
+    const id = target.closest("[data-staff-id]")?.dataset.staffId;
+    if (id) await EstateSheetImpl._setStaffNpc.call(this, id, null);
+  }
+
+  static _onOpenStaffNpc(_event, target) {
+    const uuid = target.closest("[data-npc-uuid]")?.dataset.npcUuid;
+    const doc = uuid ? fromUuidSync(uuid) : null;
+    if (doc?.testUserPermission(game.user, "LIMITED")) doc.sheet?.render(true);
   }
 
   static async _onDeleteStaff(event, target) {
@@ -569,6 +692,37 @@ export class EstateSheetImpl {
     const uuid = target.closest("[data-owner-uuid]")?.dataset.ownerUuid;
     const doc = uuid ? fromUuidSync(uuid) : null;
     doc?.sheet?.render(true);
+  }
+
+  /** Ручная правка показателя в шапке (ведущий): пустое поле — вернуть расчёт. */
+  static async _onEditKpi(_event, target) {
+    if (!this.isEditable || !game.user.isGM) return;
+    const key = target.closest("[data-kpi]")?.dataset.kpi;
+    const meta = ESTATE_KPI_LABELS[key];
+    if (!meta) return;
+    const d = this.actor.system.derived ?? {};
+    const auto = d.auto?.[key] ?? 0;
+    const cur = d.manual?.[key] ? this.actor.system.overrides?.[key] : "";
+    const res = await DialogV2.wait({
+      window: { title: `${meta.label}: ручная правка`, icon: "fa-solid fa-pen" },
+      classes: ["vedmak", "vedmak-dialog", "check-dialog"],
+      position: { width: 380 },
+      content: `<div class="vedmak-roll-dialog"><div class="dlg-body">
+        <div class="form-group"><label>${esc(meta.label)}${meta.unit ? ` (${esc(meta.unit)})` : ""}</label>
+          <input type="number" name="value" min="0" step="1" value="${esc(String(cur ?? ""))}" placeholder="Расчёт: ${auto}" autofocus></div>
+        <p class="hint">По расчёту — <b>${auto}</b>. Оставьте поле пустым, чтобы снова считать автоматически.</p>
+      </div></div>`,
+      buttons: [
+        { action: "save", label: "Сохранить", icon: "fa-solid fa-check", default: true,
+          callback: (_e, button) => button.form.elements.value.value },
+        { action: "reset", label: "Вернуть расчёт", icon: "fa-solid fa-rotate-left", callback: () => "" }
+      ],
+      rejectClose: false
+    });
+    if (res === null || res === undefined) return;
+    const n = Math.floor(Number(res));
+    const value = String(res).trim() === "" || !Number.isFinite(n) || n < 0 ? null : n;
+    await this.actor.update({ [`system.overrides.${key}`]: value });
   }
 
   static async _onResetBaseUpkeep() {

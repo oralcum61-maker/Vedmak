@@ -189,6 +189,12 @@ export function registerFormsHooksLazy() {
       const actor = effect.parent;
       const items = actor.items.filter(i => i.flags?.[SYS]?.dragonForm).map(i => i.id);
       if (items.length) actor.deleteEmbeddedDocuments("Item", items).catch(err => console.error("vedmak | конец драконьей формы", err));
+      // Аудит R3 (MECH-5): +Тел и +Воля формы ушли — ПЗ и Вын не выше человеческого максимума
+      const { hp, sta } = actor.system;
+      const patch = {};
+      if (hp && hp.value > hp.max) patch["system.hp.value"] = hp.max;
+      if (sta && sta.value > sta.max) patch["system.sta.value"] = sta.max;
+      if (Object.keys(patch).length) actor.update(patch, { vedmakNoSirenHeal: true }).catch(err => console.error("vedmak | конец драконьей формы", err));
     }
   });
   Hooks.on("updateActor", (actor, changes, options, userId) => {

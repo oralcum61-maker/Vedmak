@@ -3,19 +3,40 @@
 
 import { SPELL_DEFENSES, levelLabel } from "../../config/magic.mjs";
 import { actorToken, targetInfo } from "../../combat/common.mjs";
-import { resolveActor, asGM, registerGMHandler, userOwnsAny } from "../../core/sockets.mjs";
+import { resolveActor, asGM, registerGMHandler, userOwnsAny, verifiedCheckTotal } from "../../core/sockets.mjs";
 import { postCard } from "../../core/cards.mjs";
 import { zoneTokens, zonesOf, removeZones } from "../../combat/zones.mjs";
 import { spellDefenseButtons } from "./common.mjs";
 
-registerGMHandler("updateZoneCastSnap", async ({ sceneId, regionId, castSnap }, userId) => {
+registerGMHandler("updateZoneCastSnap", async ({ sceneId, regionId, castSnap, messageId }, userId) => {
   const scene = game.scenes.get(sceneId);
   const region = scene?.regions?.get(regionId);
   const z = region?.flags?.vedmak?.zone;
-  if (!region || !z || !castSnap || typeof castSnap !== "object") return;
+  if (!region || !z) return;
+  if (game.users.get(userId)?.isGM) {
+    if (castSnap && typeof castSnap === "object") await region.setFlag("vedmak", "zone.castSnap", castSnap);
+    return;
+  }
+  // Аудит R3 (SEC-16): снимок для игрока собирает ведущий из настоящей карточки сотворения, а не из присланного объекта
   const caster = z.actorUuid ? resolveActor(z.actorUuid) : null;
-  if (!game.users.get(userId)?.isGM && (!caster || !userOwnsAny(userId, caster))) return;
-  await region.setFlag("vedmak", "zone.castSnap", castSnap);
+  if (!caster || !userOwnsAny(userId, caster) || z.castSnap) return;
+  const msg = messageId ? game.messages.get(messageId) : null;
+  const atk = msg?.flags?.vedmak?.attack;
+  const item = caster.items.get(z.itemId);
+  const okAttacker = atk && (atk.attacker?.actorUuid === caster.uuid || resolveActor(atk.attacker?.tokenUuid) === caster);
+  if (!msg || msg.author?.id !== userId || !msg.flags.vedmak.cast?.works || !okAttacker || !item
+    || atk.spell?.itemId !== z.itemId || verifiedCheckTotal(msg, atk.roll) === null) {
+    return console.warn(`vedmak | отклонён снимок зоны от ${game.users.get(userId)?.name ?? userId}`);
+  }
+  const attack = foundry.utils.deepClone(atk);
+  attack.targets = [];
+  attack.notes = [];
+  const sys = item.system;
+  await region.setFlag("vedmak", "zone.castSnap", {
+    attack,
+    meta: { id: item.id, name: item.name, kind: sys.kind, level: sys.level, element: sys.element,
+      range: sys.range, duration: sys.duration, defense: sys.defense, defenseText: sys.defenseText }
+  });
 }, { lockKey: ({ regionId }) => regionId ?? null });
 
 /** Зоны поддерживаемого заклинания этого заклинателя на всех сценах (флаг `zone.maintain` — id предмета). */

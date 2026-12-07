@@ -531,6 +531,13 @@ export function registerFx() {
     applyUiMotion();
     document.addEventListener("click", onClick, true);
     for (const actor of game.actors) if (actor.system?.hp) lastHp.set(actor.uuid, actor.system.hp.value);
+    // Аудит R3 (PERF-3): кэши по UUID не копятся — чистим при удалении актёров и жетонов и при смене сцены
+    const forget = uuid => { lastHp.delete(uuid); lastHitAt.delete(uuid); lastDeath.delete(uuid); };
+    Hooks.on("deleteActor", actor => forget(actor.uuid));
+    Hooks.on("deleteToken", token => { if (token.actor && !token.actorLink) forget(token.actor.uuid); });
+    Hooks.on("canvasTearDown", () => {
+      for (const map of [lastHp, lastHitAt, lastDeath]) for (const k of map.keys()) if (k.startsWith("Scene.")) map.delete(k);
+    });
     setTimeout(() => { fxReady = true; preloadSounds(); }, 2500);
     if (game.user.isGM && setting("fxJB2A", true) && game.modules.get("sequencer")?.active && !jb2aReady()) {
       console.info("vedmak | Sequencer включён, но JB2A нет — анимации системы рисуются своими.");

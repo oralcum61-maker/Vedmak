@@ -46,9 +46,11 @@ const tryDef = async (a, atk, def) => {
   const msg = await ChatMessage.create({ content: "проба", flags: { vedmak: { attack: atk } } });
   const card = await DEF.defend(msg, { actorUuid: a.uuid }, def, { skipDialog: true });
   await msg.delete();
-  return { refused: warns.length > 0, why: warns.join("; "), card };
+  // Посторонние предупреждения (проверка мира при загрузке и т. п.) — не отказ в защите
+  const own = warns.filter(w => !w.startsWith("Проверка мира"));
+  return { refused: own.length > 0, why: own.join("; "), card };
 };
-let r = await tryDef(w5, thrown, "deflect"); ok(!r.refused && r.card?.flags?.vedmak?.defense?.label === "Отбивание стрел", "ведьмак отбивает метательное");
+let r = await tryDef(w5, thrown, "deflect"); ok(!r.refused && r.card?.flags?.vedmak?.defense?.label === "Отбивание стрел", `ведьмак отбивает метательное${r.refused ? ` (отказ: ${r.why})` : ` (${r.card?.flags?.vedmak?.defense?.label ?? "без карточки"})`}`);
 r = await tryDef(w5, arrow, "deflect"); ok(!r.refused, "ведьмак отбивает стрелу");
 r = await tryDef(w5, melee, "deflect"); ok(r.refused, `«отбить» удар меча нельзя (${r.why})`);
 r = await tryDef(w5, thrown, "parry"); ok(r.refused, "парировать снаряд нельзя даже ведьмаку");

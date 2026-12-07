@@ -4,7 +4,7 @@
 // Продать вещь в лавку — перетаскиванием или кнопкой «Продать» (с выкупом, оценкой износа и встречным торгом).
 // Все мутации чужого хранилища сериализованы на активном ведущем (asGM + serialByStorage).
 
-import { asGM, notifyUser, findRecentMessage } from "../core/sockets.mjs";
+import { asGM, notifyUser, findRecentMessage, verifiedCheckTotal } from "../core/sockets.mjs";
 import { CURRENCY_KEYS, currencies, toCrowns, moneySetting, formatRate } from "../config/money.mjs";
 import { STORAGE_KINDS } from "../data/actor/loot.mjs";
 import { rollD10 } from "../dice/check.mjs";
@@ -278,7 +278,9 @@ async function verifyItemHagglePct({ userId, storage, hero, mode, nonce }) {
     if (!sf || !chk) return false;
     return sf.nonce === nonce && sf.mode === mode && sf.storageUuid === storage.uuid && sf.heroUuid === hero.uuid;
   });
-  if (!msg || CONSUMED_ITEM_HAGGLES.has(nonce)) return { pct: 0, note: "" };
+  // Аудит R3 (SEC-13): итог торга — сверенный с настоящими кубами сообщения
+  const realTotal = msg ? verifiedCheckTotal(msg) : null;
+  if (!msg || realTotal === null || CONSUMED_ITEM_HAGGLES.has(nonce)) return { pct: 0, note: "" };
   CONSUMED_ITEM_HAGGLES.add(nonce);
   if (CONSUMED_ITEM_HAGGLES.size > 200) {
     CONSUMED_ITEM_HAGGLES.delete(CONSUMED_ITEM_HAGGLES.values().next().value);
@@ -287,7 +289,7 @@ async function verifyItemHagglePct({ userId, storage, hero, mode, nonce }) {
   const sf = msg.flags.vedmak.shopItemHaggle;
   const merchBase = Number(storage?.system?.merchantSkill ?? 12);
   const verifiedDc = Math.max(Number(chk.dc ?? sf.merchTotal ?? merchBase) || 0, Math.max(0, merchBase - 10));
-  return computeItemHaggle((Number(chk.total) || 0) - verifiedDc, mode);
+  return computeItemHaggle(realTotal - verifiedDc, mode);
 }
 
 /**

@@ -56,7 +56,7 @@ export async function setPowerValue(race, key, value) {
 }
 
 /** Контекст подвкладки «Высший вампир» на листе; null — у расы нет расовых навыков. */
-export function racePowersContext(actor) {
+export function racePowersContext(actor, { powerOffer = null } = {}) {
   const race = actor.system.race;
   const rs = race?.system;
   if (!rs?.powers?.length) return null;
@@ -77,7 +77,14 @@ export function racePowersContext(actor) {
       kindLabel: kindLabel(p, lead),
       base: p.roll ? (stat?.effective ?? 0) + p.value : null,
       baseHint: p.stat ? `Основа: ${STATS[p.stat]?.label} + уровень` : "Основа: уровень",
-      unlock: step ? { ...step, short: blood < step.cost } : null,
+      // Ступени регенерации ранений оплачиваются и частями (homebrew v4): внесённое лежит во флаге актёра
+      unlock: step ? (() => {
+        const paid = p.kind === "stages" ? Number(actor.getFlag("vedmak", "awakenPaid")?.[p.key]) || 0 : 0;
+        const left = Math.max(0, step.cost - paid);
+        return { ...step, paid, left, short: p.kind === "stages" ? blood <= 0 && left > 0 : blood < step.cost };
+      })() : null,
+      // Режим развития: повышение за О.У., как у навыков листа (кнопка «+» рядом с уровнем)
+      offer: powerOffer && powerGrowsByIp(p) ? powerOffer(actor, p.key) : null,
       stages: p.kind === "stages" ? p.stageCosts.map((cost, i) => ({ label: STAGE_LABELS[i] ?? i + 1, cost, open: i < p.value })) : null,
       // Превращение: управление Истинной формой
       form: p.key === "trueForm" ? { ...trueFormState(actor), learned: p.value > 0, isGM: game.user.isGM,
@@ -139,6 +146,16 @@ function splitLead(description) {
 }
 
 /** Подпись под названием навыка: роль, параметр, сложность, ступень древа. */
+/** Вампирский навык, который растёт за О.У.: навык роли (base) и навыки за опыт (Превращение, Сопротивление Жажде крови). */
+export function powerGrowsByIp(p) {
+  return !!p && (p.kind === "base" || p.kind === "skill");
+}
+
+/** Сложный ли вампирский навык: навык роли и Превращение — всегда, остальные — по зачину описания. */
+export function powerIsHard(p) {
+  return !!p && (p.kind === "base" || p.key === "trueForm" || splitLead(p.description).hard);
+}
+
 function kindLabel(p, lead) {
   // Номер ступени — кружком на карточке (p.tier), в подписи не повторяется
   if (p.kind === "tree") return KIND_LABELS.tree;

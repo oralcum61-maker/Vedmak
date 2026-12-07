@@ -7,7 +7,7 @@ import { performCheck } from "../../dice/check.mjs";
 import { rollDialog } from "../../dice/roll-dialog.mjs";
 import { statusRollMods } from "../statuses.mjs";
 import { renderTemplate, defaultMessageMode } from "../../util.mjs";
-import { asGM, registerGMHandler, resolveActor, userOwnsAny, doneKey, findRecentMessage } from "../../core/sockets.mjs";
+import { asGM, registerGMHandler, resolveActor, userOwnsAny, doneKey, findRecentMessage, actorVisibleOnScene } from "../../core/sockets.mjs";
 import { postCard } from "../../core/cards.mjs";
 import { registerChatAction } from "../../core/chat-actions.mjs";
 import { fallbackDefender, currentTargets, markDone, allowRepeat } from "../common.mjs";
@@ -527,6 +527,16 @@ registerGMHandler("applyResolve", async ({ uuid, amount, messageId }, userId) =>
     || v.resolveApplied?.[k1] || v.resolveApplied?.[k2]) {
     return console.warn(`vedmak | отклонена потеря Решительности от ${user.name ?? userId}`);
   }
+  // Аудит R3 (SEC-9): урон по чужому актёру — только по карточке, где он цель, от доверенного автора
+  if (!userOwnsAny(userId, actor)) {
+    const tgtUuids = [v.defender?.actorUuid, v.defender?.tokenUuid, v.target?.actorUuid, v.target?.tokenUuid,
+      ...(Array.isArray(v.targets) ? v.targets.flatMap(t => [t?.actorUuid, t?.tokenUuid]) : [])].filter(Boolean);
+    // У простой карточки урона целей нет (цель выбирают после броска) — тогда цель должна быть видна на сцене
+    const isTarget = tgtUuids.length ? tgtUuids.some(u => resolveActor(u) === actor) : actorVisibleOnScene(actor);
+    if (!isTarget || v.kind === "outcome" && v.allySupport) {
+      return console.warn(`vedmak | отклонена потеря Решительности не по цели карточки от ${user.name ?? userId}`);
+    }
+  }
   const def = activeVerbalAction(v.key);
   const dmgRoll = card.rolls?.length >= 2 ? card.rolls.at(-1) : null;
   if (!def?.damage || !dmgRoll || !Number.isFinite(dmgRoll.total)) {
@@ -590,6 +600,8 @@ registerGMHandler("verbalApply", async ({ messageId }, userId) => {
         }
       }
     }
+    // Аудит R3 (SEC-4): карточка «Поддержки союзника» несёт только лечение — потерю, стеки и приёмы с неё не применяем
+    const allyOnly = !isGM && !!v.allySupport;
     const report = [];
 
     // 1. Поддержка союзника (восстановление Решительности + бафф)
@@ -610,7 +622,7 @@ registerGMHandler("verbalApply", async ({ messageId }, userId) => {
     }
 
     // 2. Потеря Решительности (с правилом «Один на один» при множественном ответном уроне!)
-    if (v.loss) {
+    if (v.loss && !allyOnly) {
       let amount = Math.max(0, Math.floor(Number(v.loss.amount) || 0));
       const loser = resolveActor(v.loss.tokenUuid) ?? resolveActor(v.loss.actorUuid);
       if (!isGM) {
@@ -640,7 +652,7 @@ registerGMHandler("verbalApply", async ({ messageId }, userId) => {
     }
 
     // 3. Стеки урона (Соблазнить/Запугать/Довод/Флирт/Торг)
-    if (v.stack && SAFE_FLAG_PART.test(String(v.stack.pair ?? "")) && SAFE_FLAG_PART.test(String(v.stack.key ?? ""))) {
+    if (v.stack && !allyOnly && SAFE_FLAG_PART.test(String(v.stack.pair ?? "")) && SAFE_FLAG_PART.test(String(v.stack.key ?? ""))) {
       const holder = resolveActor(v.stack.holder);
       if (holder && (holder === attacker || holder === defender)) {
         const path = `duelStacks.${v.stack.pair}.${v.stack.key}`;
@@ -649,8 +661,8 @@ registerGMHandler("verbalApply", async ({ messageId }, userId) => {
     }
 
     // 4. Накопленные модификаторы Переработки и приёмы
-    let safeModEffect = v.modEffect;
-    let safeToolEffect = v.toolEffect;
+    let safeModEffect = allyOnly ? null : v.modEffect;
+    let safeToolEffect = allyOnly ? null : v.toolEffect;
     if (!isGM) {
       if (safeModEffect) {
         const holder = resolveActor(safeModEffect.holder);

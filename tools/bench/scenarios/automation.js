@@ -106,7 +106,7 @@ const playRound = async (playerMod, stop) => {
   const knife = await mkPurse("Прогон: ножик", 100, 0), fan1 = await mkPurse("Прогон: зритель 1", 100, 5), fan2 = await mkPurse("Прогон: зритель 2", 100, 3);
   await TavernApp.open(); await wait(400);
   const app = foundry.applications.instances.get("vedmak-tavern") ?? Object.values(ui.windows).find(w => w instanceof TavernApp);
-  app.game = "fillet"; app.state = {}; app.log = [];
+  app.game = "fillet"; app.tavernState = {}; app.log = [];
   app.players = [{ uuid: knife.uuid, name: knife.name, img: knife.img, mod: playerMod, bet: 0 }];
   app.spectators = [{ uuid: fan1.uuid, name: fan1.name, img: fan1.img, bet: 0 }, { uuid: fan2.uuid, name: fan2.name, img: fan2.img, bet: 0 }];
   await app.render({ force: true }); await wait(300);
@@ -118,7 +118,7 @@ const playRound = async (playerMod, stop) => {
   const click = async a => { app.element.querySelector(`[data-action="${a}"]`)?.click(); await wait(900); };
   await click("turn");
   if (stop) { await click("filletSpeed"); await click("turn"); await click("filletSpeed"); await click("turn"); await click("filletStop"); }
-  const out = { bets, knife: knife.system.money.crowns, fan1: fan1.system.money.crowns, fan2: fan2.system.money.crowns, done: !!app.state.done };
+  const out = { bets, knife: knife.system.money.crowns, fan1: fan1.system.money.crowns, fan2: fan2.system.money.crowns, done: !!app.tavernState.done };
   await app.close();
   return out;
 };

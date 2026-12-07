@@ -7,7 +7,7 @@ import { HOMELANDS, ORIGIN_REGIONS, witcherSchools, CREATION, creationSkillCost 
 import { SCHOOL_KITS, kitAllowsSchoolGear } from "../config/school-gear.mjs";
 import { choiceSkillOptions, lifepathCards, LIFEPATH_KINDS } from "./lifepath.mjs";
 import { SHOP_CATS } from "./wizard-shop.mjs";
-import { compareRu, plainText, plural } from "../util.mjs";
+import { compareRu, plainText, plural, cleanHtml } from "../util.mjs";
 import {
   STEPS, STAT_KEYS, BRANCH_LABELS, ELEMENT_LABELS, QUOTA_WORDS, signedNum, coverAllowed,
   professionKit, raceModLabel, statParts, baseStats, finalStats, professionSkillKeys,
@@ -123,7 +123,7 @@ export function prepareProfessionContext({ wiz: s, data, prof, kit, variants, is
   if (prof) {
     const q = prof.system.magicQuota ?? {};
     out.profInfo = {
-      description: prof.system.description,
+      description: cleanHtml(prof.system.description),
       defining: kit.definingSkill,
       definingStat: STATS[kit.definingSkill.stat]?.label,
       definingAbbr: STATS[kit.definingSkill.stat]?.abbr,

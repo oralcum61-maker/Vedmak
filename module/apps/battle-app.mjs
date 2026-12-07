@@ -317,7 +317,7 @@ export class BattleApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const scene = this.field ? game.scenes.get(this.field.scene) : null;
     if (scene) for (const u of res.units) {
       const tok = scene.tokens.find(t => t.actor?.id === u.id);
-      if (tok && (u.lost || u.routed)) floatText(scene, tok, u.routed ? `−${u.lost} · бегут!` : `−${u.lost}`);
+      if (tok && (u.lost || u.newlyRouted)) floatText(scene, tok, u.newlyRouted ? `−${u.lost} · бегут!` : `−${u.lost}`);
     }
     // Опыт (PLAN 4.198): каждому сражавшемуся — за раунд, победителям битвы — за победу
     await Actor.updateDocuments(res.units.map(u => ({ _id: u.id, "system.soldiers": u.soldiers, "system.morale": u.morale, "system.routed": u.routed,
@@ -329,7 +329,7 @@ export class BattleApp extends HandlebarsApplicationMixin(ApplicationV2) {
       round: this.roundNo, terrain: TERRAIN[this.terrain].label,
       sides: res.rolls.map((r, i) => ({ name: name(i), d10: r.d10, power: r.power, ground: r.ground, fort: r.fort, total: r.total, win: res.winner === i })),
       healed, notes: fieldNotes,
-      units: res.units.filter(u => u.lost || u.routed).map(u => ({ name: u.name, lost: u.lost, soldiers: u.soldiers, morale: u.morale, routed: u.routed })),
+      units: res.units.filter(u => u.lost || u.newlyRouted).map(u => ({ name: u.name, lost: u.lost, soldiers: u.soldiers, morale: u.morale, routed: u.newlyRouted })),
       tie: res.winner === null, over: res.over, victor: res.over && res.victor !== null ? name(res.victor) : ""
     };
     this.log.push(entry);

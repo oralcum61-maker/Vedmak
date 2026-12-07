@@ -195,13 +195,15 @@ export function battleRound(sides, { round = 1, terrain = "field", rand = Math.r
     const lost = winner === null ? 0.03 : i === winner ? (margin < 3 ? 0.05 : 0.02) : Math.min(0.4, 0.05 + margin * 0.02);
     const moraleLoss = winner === null ? 1 : i === winner ? 0 : 1 + Math.floor(margin / 4);
     for (const u of side.units) {
-      if (!u.soldiers || u.routed) { units.push({ side: i, id: u.id, name: u.name, lost: 0, soldiers: u.soldiers, morale: u.morale, routed: u.routed, xp: 0 }); continue; }
+      // Аудит R3 (MECH-9): newlyRouted — бегство случилось в этом раунде (уже бежавшие не объявляются снова)
+      if (!u.soldiers || u.routed) { units.push({ side: i, id: u.id, name: u.name, lost: 0, soldiers: u.soldiers, morale: u.morale, routed: u.routed, newlyRouted: false, xp: 0 }); continue; }
       // Спасённые бойцы: броня — кубики 1d2−1 по численности, обучение — броски по званию
       const saved = armorSave(u, rand) + Math.floor(unitDice(u, "losses", rand));
       const dead = Math.max(0, Math.min(u.soldiers, Math.ceil(u.soldiers * lost) - saved));
       const morale = clamp(u.morale - moraleLoss + (i === winner && margin >= 6 ? 1 : 0), 0, MORALE_MAX);
       const soldiers = u.soldiers - dead;
-      units.push({ side: i, id: u.id, name: u.name, lost: dead, soldiers, morale, routed: morale <= routAt(u) || !soldiers, xp: XP.round });
+      const routed = morale <= routAt(u) || !soldiers;
+      units.push({ side: i, id: u.id, name: u.name, lost: dead, soldiers, morale, routed, newlyRouted: routed, xp: XP.round });
     }
   });
   const standing = i => units.some(u => u.side === i && !u.routed && u.soldiers > 0);

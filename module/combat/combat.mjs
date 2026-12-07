@@ -18,6 +18,12 @@ import { regenStartOfTurn } from "./monster-traits.mjs";
 import { critRegenStartOfTurnLazy as critRegenStartOfTurn, isImmortalPC, immortalFloor } from "./immortality-core.mjs";
 import { combatTechniquesStartOfTurn } from "./combat-techniques.mjs";
 
+/** Индекс бойца из снимка `current` в нынешнем порядке ходов (или последний, если его нет). */
+function turnIndexOf(combat, snapshot) {
+  const idx = snapshot?.combatantId ? combat.turns.findIndex(c => c.id === snapshot.combatantId) : -1;
+  return idx >= 0 ? idx : combat.turns.length - 1;
+}
+
 export class VedmakCombat extends Combat {
 
   /**
@@ -100,9 +106,9 @@ export class VedmakCombat extends Combat {
     const priorCurrent = this.started && this.current ? foundry.utils.deepClone(this.current) : null;
     const restored = await restoreHeldInitiatives(this);
     if (restored && priorCurrent) {
-      if (priorCurrent.turn !== null && this.turns.length) {
-        priorCurrent.turn = this.turns.length - 1;
-      }
+      // Аудит R3 (MECH-3): место текущего бойца в новом порядке — тогда оставшиеся после него получат
+      // «пропущенные» тики начала хода (горение, кровотечение, регенерация); не нашли — конец очереди
+      if (priorCurrent.turn !== null && this.turns.length) priorCurrent.turn = turnIndexOf(this, priorCurrent);
       this.current = priorCurrent;
     }
     return super.nextRound();
@@ -124,7 +130,7 @@ export class VedmakCombat extends Combat {
     super._onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId);
     if (keepCurrent) {
       if (this.started && keepCurrent.turn !== null && this.turns.length) {
-        keepCurrent.turn = this.turns.length - 1;
+        keepCurrent.turn = turnIndexOf(this, keepCurrent);
       }
       this.current = keepCurrent;
     }

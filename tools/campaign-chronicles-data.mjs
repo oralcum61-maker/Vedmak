@@ -9,7 +9,7 @@ const BOOK_ESTATE = "Система недвижимости и владений
 
 const p = (...parts) => parts.filter(Boolean).map(s => `<p>${s}</p>`).join("");
 
-function gearDoc({ name, img, folder, cost, weight, availability = "rare", concealment = "medium", category = "general", effect = "", desc = "", book = BOOK_WANTED, flags = {} }) {
+function gearDoc({ name, img, folder, cost, weight, availability = "rare", concealment = "small", category = "general", effect = "", desc = "", book = BOOK_WANTED, flags = {} }) {
   return {
     name,
     type: "gear",
@@ -61,7 +61,7 @@ const CONTRABAND_ITEMS = [
     weight: 2.5,
     availability: "rare",
     concealment: "large",
-    category: "tool",
+    category: "tools",
     desc: "Строго запрещённый постановлениями Капитула и Церкви магический фокус, вырезанный для гоэтического связывания демонов.",
     effect: "Контрабанда (+1 к проверке Дурной славы при обыске). Усиливает ритуалы связывания демонов.",
     flags: { homebrew: "wantedHeat", contraband: true }
@@ -74,7 +74,7 @@ const CONTRABAND_ITEMS = [
     weight: 1,
     availability: "rare",
     concealment: "small",
-    category: "tool",
+    category: "tools",
     desc: "Запретный оккультный инструмент для насильственного изгнания демонов из этого плана бытия; за ним одинаково охотятся культисты и фанатики.",
     effect: "Контрабанда (+1 при обыске). Применяется в обрядах изгнания сущностей.",
     flags: { homebrew: "wantedHeat", contraband: true }
@@ -87,7 +87,7 @@ const CONTRABAND_ITEMS = [
     weight: 1.5,
     availability: "rare",
     concealment: "small",
-    category: "tool",
+    category: "tools",
     desc: "Опечатанный ларец с Пятой эссенцией, Насыщенной пылью и Эссенцией призрака — готовый комплект для запрещённых гоэтических ритуалов.",
     effect: "Контрабанда (+1 при обыске). Хранение считается уликой тёмной магии.",
     flags: { homebrew: "wantedHeat", contraband: true }
@@ -111,7 +111,7 @@ const CONTRABAND_ITEMS = [
     folder: ["Контрабанда", "Вещества"],
     cost: 400,
     weight: 0.5,
-    availability: "poor",
+    availability: "rare",
     concealment: "small",
     category: "general",
     desc: "Оптовая партия самого распространённого и опасного наркотика Континента в вощёных свёртках с клеймом Синдиката.",
@@ -150,7 +150,7 @@ const CONTRABAND_ITEMS = [
     folder: ["Контрабанда", "Вещества"],
     cost: 280,
     weight: 0.2,
-    availability: "poor",
+    availability: "rare",
     concealment: "tiny",
     category: "general",
     desc: "Флакон строго ограниченного яда (Чёрный яд, Хлороформ или Дыхание суккуба), хранение которого в черте города приравнивается к покушению.",
@@ -164,7 +164,7 @@ const CONTRABAND_ITEMS = [
     cost: 750,
     weight: 1.5,
     availability: "rare",
-    concealment: "medium",
+    concealment: "small",
     category: "general",
     desc: "Редкая запрещённая рукопись в переплёте из дублёной кожи с подробными чертежами призыва и связывания демонов.",
     effect: "Контрабанда (+1 при обыске). Прямое доказательство ереси для Церкви Вечного Огня.",
@@ -177,7 +177,7 @@ const CONTRABAND_ITEMS = [
     cost: 820,
     weight: 2,
     availability: "rare",
-    concealment: "medium",
+    concealment: "small",
     category: "general",
     desc: "Запретные записи о пробуждении трупов и принуждении душ умерших — смертный приговор при обнаружении стражей.",
     effect: "Контрабанда (+1 при обыске). Вызывает немедленное преследование Охотников за колдуньями.",
@@ -189,7 +189,7 @@ const CONTRABAND_ITEMS = [
     folder: ["Контрабанда", "Тексты"],
     cost: 320,
     weight: 0.1,
-    availability: "poor",
+    availability: "rare",
     concealment: "tiny",
     category: "general",
     desc: "Тайно переписанный свиток с запретными чародейскими расчётами. Не является магическим сам по себе, но карается конфискацией и арестом.",
@@ -203,7 +203,7 @@ const CONTRABAND_ITEMS = [
     cost: 1100,
     weight: 1.5,
     availability: "rare",
-    concealment: "medium",
+    concealment: "small",
     category: "general",
     desc: "Священная или магическая реликвия, изъятая инквизицией, но «потерявшаяся» по дороге в храмовое хранилище.",
     effect: "Контрабанда (+1 при обыске). Прямое внимание Церкви и храмовой стражи.",
@@ -243,7 +243,7 @@ const FURNITURE_ITEMS = [
     name: "Кресло (обстановка)",
     img: "icons/sundries/misc/bird-house.webp",
     folder: ["Владения", "Мебель и обстановка"],
-    cost: 25, weight: 9, availability: "common", concealment: "cant", book: BOOK_ESTATE,
+    cost: 25, weight: 9, availability: "common", concealment: "none", book: BOOK_ESTATE,
     desc: "Удобное деревянное кресло с мягкой обивкой для отдыха у очага.",
     effect: "+1 Вын при коротком отдыхе во владении.",
     flags: { homebrew: "propertyHoldings", furniture: { key: "armchair", renown: 0, restSta: 1, bonus: "+1 Вын при коротком отдыхе" } }
@@ -252,7 +252,7 @@ const FURNITURE_ITEMS = [
     name: "Верстак (обстановка)",
     img: "icons/tools/smithing/hammer-maul-steel-grey.webp",
     folder: ["Владения", "Мебель и обстановка"],
-    cost: 300, weight: 135, availability: "common", concealment: "cant", book: BOOK_ESTATE,
+    cost: 300, weight: 135, availability: "common", concealment: "none", book: BOOK_ESTATE,
     desc: "Массивный ремесленный стол с тисками, стойками и креплениями под инструмент.",
     effect: "+2 к проверкам Изготовления и Алхимии во владении.",
     flags: { homebrew: "propertyHoldings", furniture: { key: "workbench", renown: 0, bonus: "+2 к Изготовлению и Алхимии" } }
@@ -261,7 +261,7 @@ const FURNITURE_ITEMS = [
     name: "Пиршественный стол",
     img: "icons/tools/cooking/bowl-steaming-brown.webp",
     folder: ["Владения", "Мебель и обстановка"],
-    cost: 100, weight: 100, availability: "common", concealment: "cant", book: BOOK_ESTATE,
+    cost: 100, weight: 100, availability: "common", concealment: "none", book: BOOK_ESTATE,
     desc: "Длинный дубовый стол для приёма гостей, переговоров и пиров.",
     effect: "+1 к Этикету и Убеждению во время застолий во владении.",
     flags: { homebrew: "propertyHoldings", furniture: { key: "banquetTable", renown: 0, bonus: "+1 к Этикету и Убеждению на пирах" } }
@@ -270,7 +270,7 @@ const FURNITURE_ITEMS = [
     name: "Тканый гобелен",
     img: "icons/sundries/flags/banner-blue.webp",
     folder: ["Владения", "Мебель и обстановка"],
-    cost: 150, weight: 45, availability: "poor", concealment: "cant", book: BOOK_ESTATE,
+    cost: 150, weight: 45, availability: "common", concealment: "none", book: BOOK_ESTATE,
     desc: "Богатый настенный ковёр, сохраняющий тепло и подчёркивающий статус дома.",
     effect: "+1 к Известности владения (ОИ) · +1 к Скрытности (можно спрятаться за полотном).",
     flags: { homebrew: "propertyHoldings", furniture: { key: "tapestry", renown: 1, bonus: "+1 ОИ · +1 к Скрытности" } }
@@ -279,7 +279,7 @@ const FURNITURE_ITEMS = [
     name: "Статуя (обстановка)",
     img: "icons/commodities/treasure/statue-bust-stone-grey.webp",
     folder: ["Владения", "Мебель и обстановка"],
-    cost: 200, weight: 150, availability: "poor", concealment: "cant", book: BOOK_ESTATE,
+    cost: 200, weight: 150, availability: "common", concealment: "none", book: BOOK_ESTATE,
     desc: "Резная каменная или бронзовая статуя, внушающая гостям уважение к хозяевам.",
     effect: "+1 к Известности владения (ОИ) · +1 к Смелости защитников.",
     flags: { homebrew: "propertyHoldings", furniture: { key: "statue", renown: 1, bonus: "+1 ОИ · +1 к Смелости" } }
@@ -288,7 +288,7 @@ const FURNITURE_ITEMS = [
     name: "Письменный стол",
     img: "icons/tools/scribal/ink-quill-red.webp",
     folder: ["Владения", "Мебель и обстановка"],
-    cost: 200, weight: 40, availability: "common", concealment: "cant", book: BOOK_ESTATE,
+    cost: 200, weight: 40, availability: "common", concealment: "none", book: BOOK_ESTATE,
     desc: "Кабинетный стол с потайными ящичками, подставками под чернильницы и фолианты.",
     effect: "+2 к Дедукции и Образованию при работе с документами во владении.",
     flags: { homebrew: "propertyHoldings", furniture: { key: "writingDesk", renown: 0, bonus: "+2 к Дедукции и Образованию" } }
@@ -297,7 +297,7 @@ const FURNITURE_ITEMS = [
     name: "Мягкая кровать",
     img: "icons/consumables/plants/lobed-leaf-green.webp",
     folder: ["Владения", "Мебель и обстановка"],
-    cost: 300, weight: 25, availability: "common", concealment: "cant", book: BOOK_ESTATE,
+    cost: 300, weight: 25, availability: "common", concealment: "none", book: BOOK_ESTATE,
     desc: "Широкая кровать с периной и чистым бельём — роскошь после жёстких дорожных плащей.",
     effect: "+2 к восстановлению ПЗ во время сна на привале во владении.",
     flags: { homebrew: "propertyHoldings", furniture: { key: "softBed", renown: 0, restHp: 2, bonus: "+2 ПЗ при сне во владении" } }
@@ -315,7 +315,7 @@ const FURNITURE_ITEMS = [
     name: "Стул (обстановка)",
     img: "icons/containers/boxes/box-gift-white.webp",
     folder: ["Владения", "Мебель и обстановка"],
-    cost: 10, weight: 2.5, availability: "everywhere", concealment: "cant", book: BOOK_ESTATE,
+    cost: 10, weight: 2.5, availability: "everywhere", concealment: "none", book: BOOK_ESTATE,
     desc: "Крепкий деревянный стул для столовой, кабинета или гостиной.",
     effect: "Базовая мебель комнаты (в драке годится как импровизированное оружие).",
     flags: { homebrew: "propertyHoldings", furniture: { key: "chair", renown: 0, bonus: "Базовая обстановка" } }
@@ -324,7 +324,7 @@ const FURNITURE_ITEMS = [
     name: "Тяжёлая дверь (обстановка)",
     img: "icons/equipment/shield/wardoor-wooden-plank-boss-steel.webp",
     folder: ["Владения", "Мебель и обстановка"],
-    cost: 30, weight: 40, availability: "common", concealment: "cant", book: BOOK_ESTATE,
+    cost: 30, weight: 40, availability: "common", concealment: "none", book: BOOK_ESTATE,
     desc: "Обитая железом дубовая дверь с мощным засовом для комнат и складов.",
     effect: "ПБ 10 / ПЗ 20 · +5 к СЛ взлома защищённого помещения.",
     flags: { homebrew: "propertyHoldings", furniture: { key: "heavyDoor", renown: 0, sp: 10, hp: 20, bonus: "ПБ 10 / ПЗ 20 · +5 СЛ взлома" } }
@@ -333,7 +333,7 @@ const FURNITURE_ITEMS = [
     name: "Резная ширма",
     img: "icons/sundries/flags/banner-flag-blue.webp",
     folder: ["Владения", "Мебель и обстановка"],
-    cost: 100, weight: 12, availability: "common", concealment: "cant", book: BOOK_ESTATE,
+    cost: 100, weight: 12, availability: "common", concealment: "none", book: BOOK_ESTATE,
     desc: "Складная декоративная перегородка из резного дерева и расписной ткани.",
     effect: "+2 к Скрытности и Обману в комнате с ширмой.",
     flags: { homebrew: "propertyHoldings", furniture: { key: "carvedScreen", renown: 0, bonus: "+2 к Скрытности и Обману" } }
@@ -342,7 +342,7 @@ const FURNITURE_ITEMS = [
     name: "Картографический стол",
     img: "icons/tools/navigation/map-chart-tan.webp",
     folder: ["Владения", "Мебель и обстановка"],
-    cost: 250, weight: 60, availability: "poor", concealment: "cant", book: BOOK_ESTATE,
+    cost: 250, weight: 60, availability: "common", concealment: "none", book: BOOK_ESTATE,
     desc: "Широкий стол с циркулями, линейками и свитками карт Континента.",
     effect: "+2 к Навигации и планированию переходов во владении.",
     flags: { homebrew: "propertyHoldings", furniture: { key: "mapTable", renown: 0, bonus: "+2 к Навигации" } }
@@ -360,7 +360,7 @@ const FURNITURE_ITEMS = [
     name: "Краснолюдский железный сейф",
     img: "icons/containers/chest/chest-reinforced-steel-brown.webp",
     folder: ["Владения", "Мебель и обстановка"],
-    cost: 500, weight: 30, availability: "rare", concealment: "cant", book: BOOK_ESTATE,
+    cost: 500, weight: 30, availability: "rare", concealment: "none", book: BOOK_ESTATE,
     desc: "Несгораемый сейф махакамской ковки со сложным многоступенчатым замком.",
     effect: "Открывает отсек «Сейф» на листе владения (ПБ 15 / ПЗ 40 · СЛ 20 взлом).",
     flags: { homebrew: "propertyHoldings", furniture: { key: "dwarvenSafe", renown: 0, unlocksSafe: true, sp: 15, hp: 40, bonus: "Отсек «Сейф» (ПБ 15 / ПЗ 40, СЛ 20 взлом)" } }
@@ -378,7 +378,7 @@ const FURNITURE_ITEMS = [
     name: "Чучело головы чудовища",
     img: "icons/commodities/bones/skull-bat-grey.webp",
     folder: ["Владения", "Мебель и обстановка"],
-    cost: 150, weight: 15, availability: "poor", concealment: "cant", book: BOOK_ESTATE,
+    cost: 150, weight: 15, availability: "common", concealment: "none", book: BOOK_ESTATE,
     desc: "Искусно выделанный охотничий трофей, выставленный в зале на дубовом щите.",
     effect: "+1 к Известности владения (ОИ) · +2 к Монстрологии по данному виду чудовища.",
     flags: { homebrew: "propertyHoldings", furniture: { key: "monsterTrophy", renown: 1, bonus: "+1 ОИ · +2 к Монстрологии вида" } }
@@ -387,7 +387,7 @@ const FURNITURE_ITEMS = [
     name: "Винный стеллаж",
     img: "icons/consumables/drinks/wine-bottle-glass-white.webp",
     folder: ["Владения", "Мебель и обстановка"],
-    cost: 120, weight: 15, availability: "common", concealment: "cant", book: BOOK_ESTATE,
+    cost: 120, weight: 15, availability: "common", concealment: "none", book: BOOK_ESTATE,
     desc: "Деревянная стойка для выдержки и хранения до 20 бутылок благородных вин.",
     effect: "Хранит до 20 бутылок; украшает зал для приёма важных гостей.",
     flags: { homebrew: "propertyHoldings", furniture: { key: "wineRack", renown: 0, bonus: "Хранение до 20 бутылок вина" } }
@@ -396,7 +396,7 @@ const FURNITURE_ITEMS = [
     name: "Жаровня",
     img: "icons/tools/smithing/furnace-fire-metal-orange.webp",
     folder: ["Владения", "Мебель и обстановка"],
-    cost: 80, weight: 20, availability: "common", concealment: "cant", book: BOOK_ESTATE,
+    cost: 80, weight: 20, availability: "common", concealment: "none", book: BOOK_ESTATE,
     desc: "Чугунная напольная чаша с раскалёнными углями для обогрева и освещения зала.",
     effect: "Свет и тепло в комнате; при опрокидывании на врагов — 1d6 урона огнём.",
     flags: { homebrew: "propertyHoldings", furniture: { key: "brazier", renown: 0, bonus: "Свет и тепло · 1d6 огня при опрокидывании" } }

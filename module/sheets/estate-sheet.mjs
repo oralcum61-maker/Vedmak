@@ -47,6 +47,9 @@ export class EstateSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       deleteTrap: act("deleteTrap"),
       addStaff: act("addStaff"),
       deleteStaff: act("deleteStaff"),
+      linkStaffNpc: act("linkStaffNpc"),
+      unlinkStaffNpc: act("unlinkStaffNpc"),
+      openStaffNpc: act("openStaffNpc"),
       addOwner: act("addOwner"),
       removeOwner: act("removeOwner"),
       openOwner: act("openOwner"),
@@ -61,7 +64,8 @@ export class EstateSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       itemEdit: act("itemEdit"),
       itemDelete: act("itemDelete"),
       rollMirror: act("rollMirror"),
-      startSiege: act("startSiege")
+      startSiege: act("startSiege"),
+      editKpi: act("editKpi")
     }
   };
 

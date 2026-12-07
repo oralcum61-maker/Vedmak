@@ -125,12 +125,14 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
         const sw = WITCHER_SWORD_OVERRIDES[nm];
         const runes = this.effects.filter(e => e.source);
         const srcRel = this._source?.reliability ?? this.reliability;
-        const lost = Math.max(0, (srcRel.max || 0) - (srcRel.value || 0));
+        const srcMax = Math.max(0, Number(srcRel.max) || 0);
+        const srcVal = Math.max(0, Number(srcRel.value) || 0);
         this.accuracy = sw.accuracy;
         this.damage = sw.damage;
         if (sw.silverDamage !== undefined) this.silverDamage = sw.silverDamage;
         this.reliability.max = sw.reliability;
-        this.reliability.value = Math.max(0, sw.reliability - lost);
+        // Аудит R3 (MECH-4): износ — долей исходной надёжности, сломанный (0) остаётся сломанным
+        this.reliability.value = srcMax > 0 ? Math.min(sw.reliability, Math.round(sw.reliability * srcVal / srcMax)) : sw.reliability;
         this.hands = sw.hands;
         this.enhancementSlots = sw.enhancementSlots;
         this.weight = sw.weight;
@@ -147,7 +149,8 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
       if (cfg.accuracy) this.accuracy += cfg.accuracy;
       if (cfg.reliability) {
         this.reliability.max += cfg.reliability;
-        this.reliability.value += cfg.reliability;
+        // Аудит R3 (MECH-4): сломанный арбалет «Стремя» не чинит
+        if (this.reliability.value > 0) this.reliability.value += cfg.reliability;
       }
       if (cfg.damageDice) this.damage = addDamageDice(this.damage, cfg.damageDice);
       if (cfg.effect && !this.effects.some(e => e.key === cfg.effect)) {
@@ -338,7 +341,8 @@ export class ArmorData extends foundry.abstract.TypeDataModel {
     }
     if (fl.visorDown && opts.witcherSetGear && (fl.hasVisor || ctNorm(this.parent?.name) === "шлем медведя")) {
       this.sp.head.max += 5;
-      this.sp.head.value += 5;
+      // Аудит R3 (MECH-4): пробитый до 0 шлем забрало не латает
+      if (this.sp.head.value > 0) this.sp.head.value += 5;
       this._ctEvMod += 2;
     }
   }

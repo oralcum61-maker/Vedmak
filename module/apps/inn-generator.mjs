@@ -263,7 +263,7 @@ export async function saveEstablishmentJournal(inn) {
 }
 
 const SERVICE_ITEM_PRICES = {
-  bath:   { name: "Услуга: Ванна / баня",      cost: 12, img: "icons/consumables/drinks/bowl-steaming-brown.webp" },
+  bath:   { name: "Услуга: Ванна / баня",      cost: 12, img: "icons/consumables/food/bowl-stew-brown.webp" },
   smith:  { name: "Услуга: Кузнец при дворе",  cost: 32, img: "icons/tools/smithing/hammer-sledge-steel-grey.webp" },
   booths: { name: "Услуга: Частная кабинка",   cost: 3,  img: "icons/environment/settlement/tavern.webp" },
   stable: { name: "Услуга: Конюшня (ночь)",    cost: 2,  img: "icons/environment/creatures/horse-brown.webp" }
@@ -328,19 +328,19 @@ export async function createInnShop(inn) {
 
   const menu = [
     { name: "Кружка эля", category: "food", cost: 2, weight: 0.5, quantity: 12, img: "icons/consumables/drinks/alcohol-beer-stein-wooden-brown.webp" },
-    { name: "Горячая похлёбка с хлебом", category: "food", cost: 3, weight: 0.5, quantity: 10, img: "icons/consumables/food/soup-broth-bowl-wooden-brown.webp" },
-    { name: "Жаркое с кореньями", category: "food", cost: 6, weight: 0.5, quantity: 6, img: "icons/consumables/meat/steak-seared-brown.webp" },
-    { name: "Дорожный паёк корчмаря", category: "food", cost: 5, weight: 0.5, quantity: 8, img: "icons/consumables/food/bread-loaf-crusty-brown.webp" }
+    { name: "Горячая похлёбка с хлебом", category: "food", cost: 3, weight: 0.5, quantity: 10, img: "icons/consumables/food/soup-broth-bowl-wooden-yellow.webp" },
+    { name: "Жаркое с кореньями", category: "food", cost: 6, weight: 0.5, quantity: 6, img: "icons/consumables/food/steak-cooked-grilled-brown.webp" },
+    { name: "Дорожный паёк корчмаря", category: "food", cost: 5, weight: 0.5, quantity: 8, img: "icons/consumables/grains/bread-loaf-boule-rustic-brown.webp" }
   ];
   if (inn.sizeKey !== "small" || (Number(inn.priceMult) || 1) >= 1.2) {
     menu.push(
       { name: "Кувшин вина", category: "food", cost: 8, weight: 1, quantity: 6, img: "icons/consumables/drinks/wine-amphora-cup-gray.webp" },
-      { name: "Крепкая настойка", category: "food", cost: 10, weight: 0.5, quantity: 4, img: "icons/consumables/drinks/alcohol-spirits-bottle-brown.webp" }
+      { name: "Крепкая настойка", category: "food", cost: 10, weight: 0.5, quantity: 4, img: "icons/consumables/drinks/alcohol-jug-spirits-brown.webp" }
     );
   }
   if (inn.sizeKey === "large" || (Number(inn.priceMult) || 1) >= 1.5) {
     menu.push(
-      { name: "Туссентское вино (выдержанное)", category: "food", cost: 20, weight: 1, quantity: 3, img: "icons/consumables/drinks/wine-bottle-corked-red.webp" }
+      { name: "Туссентское вино (выдержанное)", category: "food", cost: 20, weight: 1, quantity: 3, img: "icons/consumables/drinks/wine-amphora-clay-red.webp" }
     );
   }
   for (const m of menu) {
