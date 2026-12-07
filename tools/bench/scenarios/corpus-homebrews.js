@@ -14,6 +14,7 @@ const CRAFT = game.vedmak.crafting;
 const orig = {
   critTailsWings: game.settings.get("vedmak", "critTailsWings"),
   performanceEnhancing: game.settings.get("vedmak", "performanceEnhancing"),
+  huntersPath: game.settings.get("vedmak", "huntersPath"),
   peAltBlizzard: game.settings.get("vedmak", "peAltBlizzard"),
   peAltMaribor: game.settings.get("vedmak", "peAltMaribor"),
   peSplitTrollDecoction: game.settings.get("vedmak", "peSplitTrollDecoction"),
@@ -54,6 +55,7 @@ try {
   stepName("1. Режим OFF (чистый RAW)");
   await game.settings.set("vedmak", "critTailsWings", false);
   await game.settings.set("vedmak", "performanceEnhancing", false);
+  await game.settings.set("vedmak", "huntersPath", false);
   await game.settings.set("vedmak", "peAltBlizzard", false);
   await game.settings.set("vedmak", "peAltMaribor", false);
   await game.settings.set("vedmak", "peSplitTrollDecoction", true);
@@ -358,6 +360,8 @@ try {
     `«Ива»: игнорирует штраф состояния «Сбит с ног» (eff=${!!willowEff}, active=${willowEff?.active}, flag=${JSON.stringify(willowEff?.flags?.vedmak?.ignoreControlPenalties)}, mods=${JSON.stringify(willowMods)})`);
   await witcher.toggleStatusEffect("prone", { active: false });
 
+  // Сбрасываем накопленную токсичность перед следующими эликсирами (при >100% передоз блокирует эффекты по корнику)
+  await witcher.deleteEmbeddedDocuments("ActiveEffect", witcher.effects.map(e => e.id));
   await ALCH.drink(witcher, wolverine, { skipDialog: true });
   ok(witcher.system.fx.ignoreWound >= 1 && witcher.system.fx.ignoreDying >= 1,
     "«Росомаха»: активны ignoreWound и ignoreDying");
@@ -368,6 +372,7 @@ try {
   ok(wolvDmg.parts.some(p => /росомаха/i.test(p.label)),
     "«Росомаха»: при ПЗ ≤ ½ макс. добавляет +1d6 к урону ближнего боя");
 
+  await witcher.deleteEmbeddedDocuments("ActiveEffect", witcher.effects.map(e => e.id));
   await ALCH.drink(witcher, wolf, { skipDialog: true });
   const wolfDmg = await game.vedmak.computeDamage({
     attack: mkAttack(witcher, wSteel), target: wyvern, critLevel: "simple", damageType: "slashing", location: "torso", margin: 8
@@ -382,6 +387,7 @@ try {
   let transmOk = false;
   let lastRockEff = null;
   for (let i = 0; i < 3; i++) {
+    await witcher.deleteEmbeddedDocuments("ActiveEffect", witcher.effects.map(e => e.id));
     await ALCH.drink(witcher, rockTroll, { skipDialog: true, transmutate: true });
     lastRockEff = witcher.effects.find(e => e.name === "Отвар из скального тролля");
     if (lastRockEff?.flags?.vedmak?.transmuted) { transmOk = true; break; }
@@ -389,7 +395,14 @@ try {
   ok(transmOk && witcher.system.fx.sp >= 8,
     `Трансмутация (СЛ 18) на Отваре из скального тролля дала +8 ПБ (transmOk=${transmOk}, fx.sp=${witcher.system.fx.sp}, changes=${JSON.stringify(lastRockEff?.system?.changes)}, lvl=${CRAFT.abilityLevel(witcher, "Трансмутация")})`);
 
-  // Отвар из куролиска удваивает эффект масла
+  // Белая чайка (с Медитацией 5 продлевает таймер активного отвара; пьём до второго отвара, чтобы не превысить 130% токсичности)
+  const durBefore = witcher.effects.find(e => e.name === "Отвар из скального тролля")?.duration?.value ?? 0;
+  await ALCH.drink(witcher, whiteGull, { skipDialog: true });
+  const durAfter = witcher.effects.find(e => e.name === "Отвар из скального тролля")?.duration?.value ?? 0;
+  ok(durAfter === durBefore + 300, `«Белая чайка» (Медитация 5) приостановила длительность отвара (+300 мин: ${durBefore} → ${durAfter})`);
+
+  // Отвар из куролиска удваивает эффект масла (на свежую токсичность)
+  await witcher.deleteEmbeddedDocuments("ActiveEffect", witcher.effects.map(e => e.id));
   await ALCH.drink(witcher, cockatrice, { skipDialog: true, transmutate: false });
   const beastOilDoc = await getPackDoc("vedmak.alchemy", "Масло против драконидов");
   if (beastOilDoc) {
@@ -402,12 +415,6 @@ try {
     ok(cockDmg.parts.some(p => p.value === 10 && /куролиск/i.test(p.label)),
       "Отвар из куролиска удваивает урон масла по дракониду (+10)");
   }
-
-  // Белая чайка (с Медитацией 5 продлевает таймер активного отвара)
-  const durBefore = witcher.effects.find(e => e.name === "Отвар из скального тролля")?.duration?.value ?? 0;
-  await ALCH.drink(witcher, whiteGull, { skipDialog: true });
-  const durAfter = witcher.effects.find(e => e.name === "Отвар из скального тролля")?.duration?.value ?? 0;
-  ok(durAfter === durBefore + 300, `«Белая чайка» (Медитация 5) приостановила длительность отвара (+300 мин: ${durBefore} → ${durAfter})`);
 
   // Чёрная чайка (с Крепким желудком 6 вешает 12-часовой blackSeagull)
   await ALCH.drink(witcher, blackSeagull, { skipDialog: true });

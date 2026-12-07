@@ -9,6 +9,9 @@ await a.createEmbeddedDocuments("ActiveEffect", [
   fx("ЗАВИС: поддержание пропало", { spellLink: { maintain: true, casterUuid: caster.uuid, itemId: "nonexistent000" } }),
   fx("ЗАВИС: срок вышел", {}, { duration: { value: 6, units: "seconds" }, start: { time: game.time.worldTime - 600 } }),
   fx("ЗАВИС: раунды вне боя", { timed: { key: "buff:x", rounds: 3 } }),
+  fx("ЗАВИС: свойства яда", { poisonMeta: { name: "Чёрный яд", dc: 15 } }),
+  fx("ЗАВИС: штраф лешего", { leshenPenalty: true }),
+  fx("ЗАВИС: токсичное отравление", { toxicPoison: true }),
   fx("НОРМА: бафф на 10 минут", { spellBuff: { name: "x" } }, { duration: { value: 10, units: "minutes" }, start: { time: game.time.worldTime } }),
   fx("НОРМА: поддерживается", { spellLink: { maintain: true, casterUuid: caster.uuid, itemId: spell.id } }),
   fx("НОРМА: обычный эффект", {})
@@ -26,6 +29,6 @@ const app = new CL.CleanupApp(); await app.render({ force: true }); await wait(6
 ok(app.element.querySelectorAll("input[data-id]").length >= found.length, "окно показывает находки с галочками");
 await app.close();
 const n = await CL.clearStuck(found.filter(f => f.kind !== "duelResolve"));
-ok(n === 5, `снято ${n} из 5`);
+ok(n === 8, `снято ${n} из 8`);
 ok(a.effects.every(e => /НОРМА/.test(e.name)) && caster.effects.every(e => /НОРМА/.test(e.name)), "остались только нормальные эффекты");
 ok(a.getFlag("vedmak", "duelResolve") === 4, "«Решимость» без галочки не тронута");

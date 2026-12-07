@@ -4,6 +4,12 @@
 const until = async (test, ms = 5000) => { for (let t = 0; t < ms && !test(); t += 100) await wait(100); return test(); };
 const SG = await import("/systems/vedmak/module/config/school-gear.mjs");
 const SP = await import("/systems/vedmak/module/combat/school-perks.mjs");
+const origCtSchool = game.settings.get("vedmak", "combatTechniques");
+if (origCtSchool) {
+  await game.settings.set("vedmak", "combatTechniques", false);
+  await game.vedmak.combatTechniques?.whenSynced?.();
+  await wait(80);
+}
 const weapons = await game.packs.get("vedmak.weapons").getDocuments();
 const armors = await game.packs.get("vedmak.armor").getDocuments();
 const doc = (list, name) => list.find(x => x.name === name);
@@ -246,4 +252,8 @@ try {
   ok(hero.system.money.crowns === s.money.total, `кроны персонажа: ${hero.system.money.crowns}`);
 } finally {
   await wiz.close();
+  if (origCtSchool) {
+    await game.settings.set("vedmak", "combatTechniques", origCtSchool);
+    await game.vedmak.combatTechniques?.whenSynced?.();
+  }
 }

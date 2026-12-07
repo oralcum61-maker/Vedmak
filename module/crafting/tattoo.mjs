@@ -4,11 +4,34 @@
 // каждая рука и нога по 3. Книга не называет навык нанесения — берём Искусство.
 
 import { TATTOO_LOCATIONS, TATTOO_TIERS } from "../config/items.mjs";
-import { postCard, renderTemplate, esc, refuse } from "../util.mjs";
+import { postCard, renderTemplate, esc, refuse, spendOne } from "../util.mjs";
 import { checkChance } from "./implant.mjs";
 import { ensureRareCss } from "../apps/lazy-ui.mjs";
 
 const TATTOO_SKILL = "fineArts";
+
+/** Найти набор для татуировок у мастера или клиента. */
+function findTattooKit(...actors) {
+  for (const a of actors) {
+    const found = (a?.itemTypes?.gear ?? []).find(i =>
+      (i.system.quantity ?? 1) > 0 && i.system.category !== "tattoo"
+      && /набор.*тату|тату.*набор|игл.*тату|тату.*игл/i.test(i.name));
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Найти чернила/пигмент для татуировки у мастера или клиента (кроме невидимых чернил). */
+function findTattooInk(...actors) {
+  for (const a of actors) {
+    const found = (a?.items ?? []).find(i =>
+      ["gear", "component", "alchemical"].includes(i.type)
+      && (i.system.quantity ?? 1) > 0 && i.system.category !== "tattoo"
+      && /(чернил|тушь|пигмент)/i.test(i.name) && !/невидим/i.test(i.name));
+    if (found) return found;
+  }
+  return null;
+}
 // Фигура для окна (PLAN 4.121): силуэт одним контуром (посчитан полем расстояний, как рука в «Филе»), зоны мест
 // вырезаны из него многоугольниками. Спереди правая сторона тела — слева от зрителя, сзади — наоборот.
 const BODY = "M60.0 4.5 L58.0 4.7 L56.4 5.1 L54.8 5.9 L53.2 7.0 L51.8 8.4 L50.8 9.9 L50.1 11.6 L49.7 13.2 L49.5 15.6 L50.1 20.4 L50.3 25.6 L50.6 28.4 L51.5 31.2 L53.5 34.8 L54.5 37.2 L54.9 39.2 L54.4 40.6 L53.6 41.6 L52.6 42.4 L46.4 45.2 L43.2 46.2 L39.2 46.8 L37.6 47.4 L36.3 48.4 L35.1 49.6 L34.1 51.2 L33.5 52.8 L29.2 90.8 L28.1 95.6 L28.3 100.4 L26.0 130.8 L25.0 135.2 L24.9 150.0 L25.1 151.2 L25.6 152.0 L26.4 152.7 L27.2 153.0 L28.4 153.1 L29.2 152.9 L30.0 152.4 L30.7 151.6 L31.0 150.8 L33.0 136.0 L33.0 134.8 L32.6 132.4 L32.6 131.2 L36.7 101.2 L37.9 96.4 L38.1 92.4 L42.4 68.6 L42.8 67.4 L43.2 67.0 L43.6 67.5 L44.0 69.1 L45.9 87.6 L45.9 90.4 L45.5 95.6 L45.7 103.2 L44.1 113.6 L43.5 115.2 L41.0 120.4 L40.5 122.4 L40.4 124.0 L42.2 179.2 L41.9 184.0 L42.5 189.2 L43.6 233.6 L43.4 237.6 L41.3 246.4 L41.2 247.2 L41.4 248.0 L42.0 249.0 L42.8 249.5 L44.0 249.8 L45.2 249.5 L46.0 249.0 L46.4 248.4 L50.2 239.6 L50.6 238.4 L50.4 233.6 L53.3 189.6 L54.1 184.4 L54.1 179.6 L57.9 141.6 L58.5 140.0 L59.2 139.5 L60.0 139.3 L60.8 139.5 L61.4 140.0 L62.1 141.6 L65.9 179.6 L65.9 184.4 L66.7 189.6 L69.6 233.6 L69.5 238.8 L73.4 248.0 L74.0 249.0 L75.2 249.7 L76.8 249.7 L78.0 249.0 L78.7 247.6 L78.7 246.4 L76.6 237.6 L76.4 233.6 L77.5 189.2 L78.1 184.0 L77.8 179.2 L79.6 123.6 L79.4 122.0 L79.0 120.4 L76.3 114.8 L75.7 112.4 L74.3 103.2 L74.5 95.6 L74.0 89.2 L74.1 86.8 L75.6 72.4 L76.0 69.1 L76.4 67.5 L76.8 67.0 L77.2 67.4 L78.0 70.3 L81.9 92.4 L82.2 96.8 L83.3 101.2 L87.4 131.6 L87.0 136.0 L89.0 150.8 L89.6 152.0 L90.4 152.7 L91.2 153.0 L92.4 153.1 L93.6 152.7 L94.4 152.0 L94.9 151.2 L95.1 150.4 L95.0 135.2 L94.0 130.8 L91.7 100.4 L91.9 95.6 L90.8 90.8 L86.5 52.8 L85.9 51.2 L84.9 49.6 L83.7 48.4 L82.4 47.4 L80.8 46.8 L76.8 46.2 L73.6 45.2 L67.4 42.4 L66.4 41.6 L65.6 40.6 L65.1 39.2 L65.5 37.2 L66.5 34.8 L68.5 31.2 L69.4 28.4 L69.7 25.6 L69.9 20.4 L70.5 15.6 L70.3 13.2 L69.9 11.6 L69.2 9.9 L68.2 8.4 L66.8 7.0 L65.2 5.9 L63.6 5.1 L62.0 4.7 Z";
@@ -92,7 +115,7 @@ export async function applyTattoo(actor, item) {
   const choice = await foundry.applications.api.DialogV2.wait({
     window: { title: `Татуировка: ${actor.name}`, icon: "fa-solid fa-pen-nib" },
     classes: ["vedmak", "vedmak-dialog", "check-dialog", "tattoo-window"], position: { width: 660 }, content,
-    render: (event, dialog) => bindTattooDialog(dialog.element, used),
+    render: (event, dialog) => bindTattooDialog(dialog.element, used, actor),
     buttons: [{ action: "ok", label: "Нанести", default: true,
       callback: (e, b) => ({
         location: b.form.querySelector('[name="location"]:checked')?.value ?? firstFree,
@@ -103,25 +126,50 @@ export async function applyTattoo(actor, item) {
   });
   if (!choice || choice === "cancel") return null;
   const artist = game.actors.get(choice.artist) ?? actor;
+  const kitItem = findTattooKit(artist, actor);
+  const inkItem = findTattooInk(artist, actor);
   const result = await artist.rollSkill(TATTOO_SKILL, { subtitle: `Татуировка: ${item.name} → ${actor.name}`, dc });
   if (!result) return null;
+  if (inkItem) await spendOne(inkItem);
+  const supplyNotes = [];
+  if (inkItem) supplyNotes.push(`Потрачены чернила: «${esc(inkItem.name)}» ×1.`);
+  else supplyNotes.push("В инвентаре не найдены чернила (при необходимости спишите вручную).");
+  if (!kitItem) supplyNotes.push("В инвентаре не найден набор для татуировки.");
+  const supplyHtml = `<p class="dim">${supplyNotes.join(" ")}</p>`;
   const place = TATTOO_LOCATIONS[choice.location]?.label ?? choice.location;
   if (!result.success) {
     await item.update({ "system.tattoo.tries": (t.tries || 0) + 1 });
     return postCard(actor, `Татуировка не удалась: ${item.name}`,
-      `<p>Чернила потрачены, рисунок не закончен. Следующая попытка — СЛ ${dc + 1}.</p>`, { icon: "fa-solid fa-pen-nib" });
+      `<p>Чернила потрачены, рисунок не закончен. Следующая попытка — СЛ ${dc + 1}.</p>${supplyHtml}`, { icon: "fa-solid fa-pen-nib" });
   }
-  await item.update({ "system.tattoo.applied": true, "system.tattoo.location": choice.location });
+  await item.update({
+    "system.tattoo.applied": true,
+    "system.tattoo.location": choice.location,
+    "flags.vedmak.tattooReputation": 1
+  });
   await actor.update({ "system.reputation.value": (actor.system.reputation?.value ?? 0) + 1 });
   return postCard(actor, `Татуировка: ${item.name}`,
     `<p>Нанесена: <b>${esc(place)}</b>${artist !== actor ? ` (мастер — ${esc(artist.name)})` : ""}.</p>`
-    + `<p>${esc(item.system.effect)}</p><p>Репутация +1: ${actor.system.reputation.value}.</p>`,
+    + `<p>${esc(item.system.effect)}</p><p>Репутация +1: ${actor.system.reputation.value}.</p>${supplyHtml}`,
     { icon: "fa-solid fa-pen-nib" });
+}
+
+/** Удалить/свести татуировку с явным откатом бонуса Репутации (дублирующий хук в GearData пропускается флагом). */
+export async function removeTattoo(actor, item) {
+  if (!actor || !item || item.system?.category !== "tattoo") return false;
+  const wasApplied = !!item.system?.tattoo?.applied;
+  const repDelta = Number(item.flags?.vedmak?.tattooReputation ?? 1) || 0;
+  await item.delete({ vedmakTattooReputationHandled: true });
+  if (wasApplied && repDelta > 0 && actor.system?.reputation) {
+    const cur = Number(actor.system.reputation.value ?? 0);
+    await actor.update({ "system.reputation.value": Math.max(0, cur - repDelta) });
+  }
+  return true;
 }
 
 /** Живое окно татуировки: фигура (рисуется здесь — DialogV2 вычищает SVG из разметки) связана со списком мест,
  *  шанс и подсказка — по выбранному мастеру. */
-function bindTattooDialog(el, used) {
+function bindTattooDialog(el, used, clientActor = null) {
   const root = el.querySelector(".tat2");
   const form = el.querySelector("form");
   if (!root || !form) return;
@@ -138,14 +186,21 @@ function bindTattooDialog(el, used) {
     const place = form.querySelector('[name="location"]:checked')?.value;
     for (const z of host.querySelectorAll("[data-place]")) z.classList.toggle("sel", z.dataset.place === place);
     const artist = form.querySelector('[name="artist"]:checked');
+    const artistActor = artist?.value ? game.actors.get(artist.value) : clientActor;
     const dc = Number(root.dataset.dc);
     const { chance, need } = checkChance(Number(artist?.dataset.base ?? 0), dc);
     root.querySelector("[data-tat-chance]").textContent = chance;
     const needEl = root.querySelector("[data-tat-need]");
     if (needEl) needEl.textContent = need;
     const where = TATTOO_LOCATIONS[place]?.label.toLowerCase() ?? "место не выбрано";
+    const kit = findTattooKit(artistActor, clientActor);
+    const ink = findTattooInk(artistActor, clientActor);
+    const missing = [!kit ? "набор для татуировки" : "", !ink ? "чернила" : ""].filter(Boolean);
+    const supplyNote = missing.length
+      ? ` Не найдено в сумке: ${missing.join(" и ")} (бросок доступен, учтите вручную).`
+      : ` Расход: «${ink.name}» ×1.`;
     root.querySelector("[data-tat-hint]").textContent = `${artist?.dataset.name ?? ""} — Искусство против СЛ ${dc} · ${where}. `
-      + "Нужны набор для татуировки и чернила; провал — чернила потрачены, СЛ ещё +1; успех — Репутация +1.";
+      + `Провал — чернила потрачены, СЛ ещё +1; успех — Репутация +1.${supplyNote}`;
   };
   form.addEventListener("change", update);
   update();

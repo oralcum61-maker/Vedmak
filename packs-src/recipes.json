@@ -15929,10 +15929,6 @@
    "skill": "crafting",
    "components": [
     {
-     "name": "Талант мутации 5 уровня (Маг)",
-     "quantity": 1
-    },
-    {
      "name": "Зеленый мутаген",
      "quantity": 3
     },
@@ -15998,10 +15994,6 @@
    "skill": "crafting",
    "components": [
     {
-     "name": "Талант мутации 5 уровня (Маг)",
-     "quantity": 1
-    },
-    {
      "name": "Синий мутаген",
      "quantity": 1
     },
@@ -16063,11 +16055,7 @@
    "skill": "crafting",
    "components": [
     {
-     "name": "Сохраненная голова",
-     "quantity": 1
-    },
-    {
-     "name": "Талант мутации 5 уровня (Маг)",
+     "name": "Сохранённая голова",
      "quantity": 1
     },
     {
@@ -16136,11 +16124,7 @@
    "skill": "crafting",
    "components": [
     {
-     "name": "Сохраненные крылья",
-     "quantity": 1
-    },
-    {
-     "name": "Талант мутации 5 уровня (Маг)",
+     "name": "Сохранённые крылья",
      "quantity": 1
     },
     {
@@ -16205,10 +16189,6 @@
    "skill": "crafting",
    "components": [
     {
-     "name": "Талант мутации 5 уровня (Маг)",
-     "quantity": 1
-    },
-    {
      "name": "Красный мутаген",
      "quantity": 3
     }
@@ -16253,7 +16233,7 @@
  },
  {
   "_id": "CTUpUxheZKB7cfuD",
-  "name": "Улучшенное ествественное оружее",
+  "name": "Улучшенное естественное оружие",
   "type": "recipe",
   "img": "icons/sundries/scrolls/scroll-plain-tan.webp",
   "system": {
@@ -16265,10 +16245,6 @@
    "time": "",
    "skill": "crafting",
    "components": [
-    {
-     "name": "Талант мутации 5 уровня (Маг)",
-     "quantity": 1
-    },
     {
      "name": "Красный мутаген",
      "quantity": 1
@@ -16294,7 +16270,7 @@
     "fulgur": 0
    },
    "result": {
-    "name": "Улучшенное ествественное оружее",
+    "name": "Улучшенное естественное оружие",
     "type": "gear",
     "quantity": 1
    },
@@ -16349,10 +16325,6 @@
     {
      "name": "Эмбрион эндриаги",
      "quantity": 2
-    },
-    {
-     "name": "Талант мутации 5 уровня (Маг)",
-     "quantity": 1
     }
    ],
    "substances": {
@@ -16407,10 +16379,6 @@
    "time": "",
    "skill": "crafting",
    "components": [
-    {
-     "name": "Талант мутации 5 уровня (Маг)",
-     "quantity": 1
-    },
     {
      "name": "Красный мутаген",
      "quantity": 3
@@ -16472,10 +16440,6 @@
    "time": "",
    "skill": "crafting",
    "components": [
-    {
-     "name": "Талант мутации 5 уровня (Маг)",
-     "quantity": 1
-    },
     {
      "name": "Зеленый мутаген",
      "quantity": 1
@@ -16542,11 +16506,7 @@
    "skill": "crafting",
    "components": [
     {
-     "name": "Сохраненная конечность",
-     "quantity": 1
-    },
-    {
-     "name": "Талант мутации 5 уровня (Маг)",
+     "name": "Сохранённая конечность",
      "quantity": 1
     },
     {
@@ -16610,10 +16570,6 @@
    "time": "",
    "skill": "crafting",
    "components": [
-    {
-     "name": "Талант мутации 5 уровня (Маг)",
-     "quantity": 1
-    },
     {
      "name": "Синий мутаген",
      "quantity": 1
@@ -16709,7 +16665,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 76.0,
+   "cost": 76,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -16774,11 +16730,11 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 42.0,
+   "cost": 42,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
-   "weight": 0.0,
+   "weight": 0,
    "source": {
     "book": "Домашние правила BS & Tobi",
     "page": ""
@@ -16847,7 +16803,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 200.0,
+   "cost": 200,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -16932,11 +16888,11 @@
    },
    "result": {
     "name": "Ведьмачий протез",
-    "type": "gear",
+    "type": "weapon",
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 1200.0,
+   "cost": 1200,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -17009,7 +16965,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 1290.0,
+   "cost": 1290,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -17061,7 +17017,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 0.0,
+   "cost": 0,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -17134,7 +17090,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 825.0,
+   "cost": 825,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -17207,7 +17163,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 525.0,
+   "cost": 525,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -17280,7 +17236,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 180.0,
+   "cost": 180,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -17332,11 +17288,11 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 125.0,
+   "cost": 125,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
-   "weight": 0.0,
+   "weight": 0,
    "source": {
     "book": "Домашние правила BS & Tobi",
     "page": ""
@@ -17384,7 +17340,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 33.0,
+   "cost": 33,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -17465,7 +17421,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 679.0,
+   "cost": 679,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -17538,7 +17494,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 604.0,
+   "cost": 604,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -17631,7 +17587,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 3486.0,
+   "cost": 3486,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -17688,11 +17644,11 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 62.0,
+   "cost": 62,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
-   "weight": 0.0,
+   "weight": 0,
    "source": {
     "book": "Домашние правила BS & Tobi",
     "page": ""
@@ -17769,7 +17725,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 843.0,
+   "cost": 843,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -17842,7 +17798,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 190.0,
+   "cost": 190,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -17894,7 +17850,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 400.0,
+   "cost": 400,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -17967,7 +17923,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 200.0,
+   "cost": 200,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -18048,7 +18004,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 800.0,
+   "cost": 800,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -18121,7 +18077,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 750.0,
+   "cost": 750,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -18194,11 +18150,11 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 900.0,
+   "cost": 900,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
-   "weight": 0.0,
+   "weight": 0,
    "source": {
     "book": "Книга сказаний",
     "page": ""
@@ -18267,11 +18223,11 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 0.0,
+   "cost": 0,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
-   "weight": 0.0,
+   "weight": 0,
    "source": {
     "book": "Домашние правила BS & Tobi",
     "page": ""
@@ -18332,7 +18288,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 76.0,
+   "cost": 76,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -18397,7 +18353,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 1352.0,
+   "cost": 1352,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -18474,7 +18430,7 @@
     "quantity": 5
    },
    "surcharge": 0,
-   "cost": 0.0,
+   "cost": 0,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -18547,7 +18503,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 200.0,
+   "cost": 200,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -18616,11 +18572,11 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 42.0,
+   "cost": 42,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
-   "weight": 0.0,
+   "weight": 0,
    "source": {
     "book": "Домашние правила BS & Tobi",
     "page": ""
@@ -18709,7 +18665,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 2044.0,
+   "cost": 2044,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -18761,7 +18717,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 93.0,
+   "cost": 93,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -18842,7 +18798,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 995.0,
+   "cost": 995,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -18903,7 +18859,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 228.0,
+   "cost": 228,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -18964,11 +18920,11 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 27.0,
+   "cost": 27,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
-   "weight": 0.0,
+   "weight": 0,
    "source": {
     "book": "Домашние правила BS & Tobi",
     "page": ""
@@ -19045,7 +19001,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 937.0,
+   "cost": 937,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -19114,7 +19070,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 300.0,
+   "cost": 300,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -19183,7 +19139,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 750.0,
+   "cost": 750,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -19235,7 +19191,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 400.0,
+   "cost": 400,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -19300,7 +19256,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 2320.0,
+   "cost": 2320,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -19397,7 +19353,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 1500.0,
+   "cost": 1500,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -19449,7 +19405,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 157.0,
+   "cost": 157,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -19522,7 +19478,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 1200.0,
+   "cost": 1200,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -19599,7 +19555,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 892.0,
+   "cost": 892,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -19676,7 +19632,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 1050.0,
+   "cost": 1050,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -19732,12 +19688,12 @@
     "fulgur": 0
    },
    "result": {
-    "name": "Дополнительный слот улучшения",
-    "type": "gear",
+    "name": "Слот зачарования",
+    "type": "enhancement",
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 1368.0,
+   "cost": 1368,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -19810,7 +19766,7 @@
     "quantity": 5
    },
    "surcharge": 0,
-   "cost": 100.0,
+   "cost": 100,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -19895,7 +19851,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 750.0,
+   "cost": 750,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -19976,7 +19932,7 @@
     "quantity": 5
    },
    "surcharge": 0,
-   "cost": 100.0,
+   "cost": 100,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -20053,7 +20009,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 1226.0,
+   "cost": 1226,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -20134,7 +20090,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 500.0,
+   "cost": 500,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -20207,7 +20163,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 562.0,
+   "cost": 562,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -20316,7 +20272,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 114.0,
+   "cost": 114,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -20389,7 +20345,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 180.0,
+   "cost": 180,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -20478,7 +20434,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 1332.0,
+   "cost": 1332,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -20559,7 +20515,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 1332.0,
+   "cost": 1332,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -20632,7 +20588,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 300.0,
+   "cost": 300,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -20705,7 +20661,7 @@
     "quantity": 5
    },
    "surcharge": 0,
-   "cost": 0.0,
+   "cost": 0,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -20786,7 +20742,7 @@
     "quantity": 5
    },
    "surcharge": 0,
-   "cost": 0.0,
+   "cost": 0,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -20867,7 +20823,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 780.0,
+   "cost": 780,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -20940,7 +20896,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 200.0,
+   "cost": 200,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -21013,7 +20969,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 1540.0,
+   "cost": 1540,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -21074,7 +21030,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 60.0,
+   "cost": 60,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,
@@ -21097,7 +21053,7 @@
  },
  {
   "_id": "9MUIeJYQRUlauX8S",
-  "name": "Чертеж: Алебардя-секач",
+  "name": "Чертёж: Алебарда-секач",
   "type": "recipe",
   "img": "icons/sundries/documents/blueprint-axe.webp",
   "system": {
@@ -21151,7 +21107,7 @@
     "quantity": 1
    },
    "surcharge": 0,
-   "cost": 850.0,
+   "cost": 850,
    "needsForge": false,
    "memorized": false,
    "quantity": 1,

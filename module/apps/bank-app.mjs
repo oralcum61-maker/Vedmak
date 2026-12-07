@@ -10,7 +10,8 @@ import {
 import {
   bankLedger, bankInterestMode, openBankAccount, depositToBank, withdrawFromBank,
   writeBankCheck, addBankCoOwner, takeBankLoan, repayBankLoan, addBankInvestment,
-  applyInvestmentDividend, accrueMonthlyBankInterest, isMahakamAlly
+  applyInvestmentDividend, accrueMonthlyBankInterest, isMahakamAlly,
+  maxPlayerLoanCrowns, availablePlayerLoanCrowns
 } from "../campaign/banking.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
@@ -66,9 +67,10 @@ export class BankApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const wCur = worldCurrency();
     const all = bankLedger().accounts;
     const visible = all.filter(acc => {
-      if (this.bankState.filterActorId && !acc.owners.includes(this.bankState.filterActorId)) return false;
+      const accOwners = acc.owners ?? acc.ownerIds ?? [];
+      if (this.bankState.filterActorId && !accOwners.includes(this.bankState.filterActorId)) return false;
       if (gm) return true;
-      return acc.owners.some(id => game.actors.get(id)?.isOwner);
+      return accOwners.some(id => game.actors.get(id)?.isOwner);
     });
 
     if (!visible.some(a => a.id === this.bankState.selectedId)) {
@@ -108,7 +110,7 @@ export class BankApp extends HandlebarsApplicationMixin(ApplicationV2) {
           pendingMonth: val > 0 && calc.interest === 0 && calc.intraMonth > 0
         };
       });
-      const owners = (curRaw.owners ?? []).map(id => game.actors.get(id)?.name ?? id);
+      const owners = (curRaw.owners ?? curRaw.ownerIds ?? []).map(id => game.actors.get(id)?.name ?? id);
       const loans = (curRaw.loans ?? []).map(l => ({
         ...l,
         abbr: moneySetting().list?.[l.currency]?.abbr ?? "кр.",
@@ -137,7 +139,7 @@ export class BankApp extends HandlebarsApplicationMixin(ApplicationV2) {
     return {
       gm,
       modeLabel: BANK_INTEREST_MODES[mode]?.label ?? mode,
-      mahakamAlly: (curRaw?.ownerIds ?? []).some(id => isMahakamAlly(game.actors?.get(id))),
+      mahakamAlly: (curRaw?.owners ?? curRaw?.ownerIds ?? []).some(id => isMahakamAlly(game.actors?.get(id))),
       filterActorName: this.bankState.filterActorId ? (game.actors.get(this.bankState.filterActorId)?.name ?? "") : "",
       accounts,
       current
@@ -288,7 +290,8 @@ export class BankApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onAddCoOwner() {
     if (!this.bankState.selectedId) return;
     const acc = bankLedger().accounts.find(a => a.id === this.bankState.selectedId);
-    const pool = partyActors().filter(h => !acc?.owners?.includes(h.id));
+    const accOwners = acc?.owners ?? acc?.ownerIds ?? [];
+    const pool = partyActors().filter(h => !accOwners.includes(h.id));
     if (!pool.length) return ui.notifications.info("Все герои партии уже являются совладельцами этого счёта.");
     const picked = await DialogV2.wait({
       window: { title: "Добавить совладельца (40 кр.)", icon: "fa-solid fa-user-plus" },
@@ -312,14 +315,18 @@ export class BankApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onTakeLoan() {
     if (!this.bankState.selectedId) return;
     const acc = bankLedger().accounts.find(a => a.id === this.bankState.selectedId);
-    const mahakam = (acc?.ownerIds ?? []).some(id => isMahakamAlly(game.actors?.get(id)));
+    const mahakam = (acc?.owners ?? acc?.ownerIds ?? []).some(id => isMahakamAlly(game.actors?.get(id)));
     const curOpts = currencies().map(c => `<option value="${esc(c.key)}">${esc(c.label)} (${esc(c.abbr)})</option>`).join("");
+    const limitHint = !game.user.isGM && acc
+      ? `<p class="hint">Доступный кредитный лимит счёта: <b>${availablePlayerLoanCrowns(acc).toLocaleString("ru-RU")} кр.</b> из ${maxPlayerLoanCrowns(acc).toLocaleString("ru-RU")} кр. (более крупные займы оформляет ведущий).</p>`
+      : "";
     const picked = await DialogV2.wait({
       window: { title: "Оформить банковский займ", icon: "fa-solid fa-file-signature" },
       classes: ["vedmak", "vedmak-dialog"],
       position: { width: 450 },
       content: `<div class="vedmak-roll-dialog">
         <p class="hint">Займы кратны <b>100 / 1 000 / 10 000</b>. Стандартная ставка: <b>+10%</b>. Заёмные средства <b>не приносят проценты</b> по вкладу!</p>
+        ${limitHint}
         ${mahakam ? `<p class="vd-ok-pill">Союзник Махакама (+11): доступна льготная ставка в банках Вивальди / Чианфанелли!</p>` : ""}
         <div class="form-group"><label>Валюта</label><select name="currency">${curOpts}</select></div>
         <div class="form-group"><label>Сумма займа</label><input type="number" name="principal" value="1000" min="100" step="100"></div>

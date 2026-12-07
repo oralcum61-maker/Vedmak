@@ -1,7 +1,9 @@
 // Бой: начало хода участника — эффекты урона за ход, конец ошеломления, испытания (стр. 161–162).
 
-import { LOCATIONS_HUMANOID, LOCATIONS_MONSTER } from "../config/combat.mjs";
+import { locationsForActor } from "../config/combat.mjs";
 import { postCard, defaultMessageMode, proxyMessageMode, resolveActor } from "./common.mjs";
+import { registerLazyGMHandler } from "../core/sockets.mjs";
+import { registerLazyChatAction } from "../core/chat-actions.mjs";
 import { renderTemplate } from "../util.mjs";
 import { wearArmor } from "./damage.mjs";
 import { fearEffect } from "./statuses.mjs";
@@ -9,7 +11,7 @@ import { FEAR_DEFAULT_DC } from "./saves.mjs";
 import { magicStartOfTurn } from "../magic/effects.mjs";
 import { inTrueForm, inBearForm } from "../character/forms-state.mjs";
 import { expireAlchemy } from "../crafting/alchemy.mjs";
-import { succubusTurnTick } from "../crafting/alchemy-triggers.mjs";
+import { succubusTurnTick, antivenomMatches } from "../crafting/alchemy-triggers.mjs";
 import { expireZonesForTurn } from "./zones.mjs";
 import { repeatZonesForTurn } from "../magic/cast.mjs";
 import { dimeritiumTurn } from "../magic/dimeritium.mjs";
@@ -86,9 +88,19 @@ export class VedmakCombat extends Combat {
 
   /** Кто не бросил инициативу к началу боя, бросает её сейчас: иначе он стоит в конце очереди без числа. */
   async startCombat() {
+    if (this.combatants.some(c => c.getFlag("vedmak", "turnStarted") !== undefined)) {
+      await clearCombatRoundTimers(this, { clearTurnStarted: true, clearActorTimers: false });
+    }
     const missing = this.combatants.filter(c => c.initiative === null && !c.isDefeated).map(c => c.id);
     if (missing.length) await this.rollInitiative(missing, { updateTurn: false });
     return super.startCombat();
+  }
+
+  /** Сброс боя: очищаем turnStarted участников и раундовые таймеры (nextStunRound, nextSpasm) их акторов. */
+  async resetAll() {
+    const res = await super.resetAll();
+    await clearCombatRoundTimers(this, { clearTurnStarted: true, clearActorTimers: true });
+    return res;
   }
 
   /** Выполняется только у одного ведущего. */
@@ -108,6 +120,45 @@ export class VedmakCombat extends Combat {
     }
   }
 }
+
+/** Очистить флаги раундовых таймеров боя (turnStarted, nextStunRound у крит-ран, nextSpasm у двимерита). */
+async function clearCombatRoundTimers(combat, { clearTurnStarted = true, clearActorTimers = true } = {}) {
+  if (!combat) return;
+  if (clearTurnStarted && combat.combatants?.size) {
+    const cbUpdates = combat.combatants
+      .filter(c => c.getFlag("vedmak", "turnStarted") !== undefined)
+      .map(c => ({ _id: c.id, "flags.vedmak.turnStarted": _del }));
+    if (cbUpdates.length) await combat.updateEmbeddedDocuments("Combatant", cbUpdates).catch(() => {});
+  }
+  if (!clearActorTimers) return;
+  const actors = new Set([...(combat.combatants ?? [])].map(c => c.actor).filter(Boolean));
+  await Promise.all([...actors].map(async actor => {
+    const woundUpdates = (actor.itemTypes?.critWound ?? [])
+      .filter(w => (w.system.nextStunRound ?? 0) > 0)
+      .map(w => ({ _id: w.id, "system.nextStunRound": 0 }));
+    if (woundUpdates.length) await actor.updateEmbeddedDocuments("Item", woundUpdates).catch(() => {});
+    const effUpdates = (actor.effects ?? [])
+      .filter(e => (e.flags?.vedmak?.dimeritium?.nextSpasm ?? 0) > 0)
+      .map(e => ({ _id: e.id, "flags.vedmak.dimeritium.nextSpasm": 0 }));
+    if (effUpdates.length) await actor.updateEmbeddedDocuments("ActiveEffect", effUpdates).catch(() => {});
+  }));
+}
+
+// Сброс раундовых флагов при удалении или сбросе боя на клиенте активного ведущего
+Hooks.on("deleteCombat", combat => {
+  if (!game.users.activeGM?.isSelf) return;
+  clearCombatRoundTimers(combat, { clearTurnStarted: false, clearActorTimers: true })
+    .catch(err => console.error("vedmak | сброс таймеров боя", err));
+});
+Hooks.on("updateCombat", (combat, changes) => {
+  if (!game.users.activeGM?.isSelf || changes.round !== 0) return;
+  clearCombatRoundTimers(combat, { clearTurnStarted: true, clearActorTimers: true })
+    .catch(err => console.error("vedmak | сброс таймеров боя", err));
+});
+
+// Ленивая регистрация кнопки/сокета отката ручного урона (работает и после перезагрузки страницы)
+registerLazyChatAction("undoManualDamage", () => import("./manual.mjs"));
+registerLazyGMHandler("undoManualDamage", () => import("./manual.mjs"));
 
 /**
  * Сообщение броска инициативы: карточка системы с броском (Dice So Nice покажет кость).
@@ -188,16 +239,18 @@ export async function startOfTurn(actor, combat, context) {
   if (has("burning")) {
     const elemDec = actor.effects.some(e => e.active && e.flags?.vedmak?.elementalResist);
     const prosFire = !!(d.prostheticResist?.includes?.("fire") || d.prostheticResist?.includes?.("elemental"));
-    const table = d.bodyType === "monster" ? LOCATIONS_MONSTER : LOCATIONS_HUMANOID;
+    const noLegs = !!actor.system.lacksLegs;
+    const table = locationsForActor(actor);
     let burn = 0;
     for (const [key, cfg] of Object.entries(table)) {
-      const loc = d.armor?.[key];
+      if (noLegs && (key === "rightLeg" || key === "leftLeg")) continue;
+      const loc = d.armor?.[key] ?? (key === "wing" ? d.armor?.tail : null);
       const through = Math.max(0, 5 - (loc?.sp ?? 0));
       const locFireResist = !!(loc?.resist?.includes?.("fire") || loc?.resist?.includes?.("elemental") || prosFire || elemDec);
       const mult = effectMult(actor, "fire", { armorResist: locFireResist });
       const locMult = key === "head" ? Math.max(cfg.mult, d.headMult ?? 3) : cfg.mult;
       burn += Math.floor(through * mult * locMult);
-      if (loc?.outer) armorWear.push(loc);
+      if (loc?.outer && !armorWear.includes(loc)) armorWear.push(loc);
     }
     loss += burn;
     lines.push(`Горение: ${burn} урона (5 по каждой части тела через броню; броня −1 ПБ).`);
@@ -214,7 +267,14 @@ export async function startOfTurn(actor, combat, context) {
     }
   }
   if (has("poisoned")) {
-    const suppressed = actor.effects.find(e => e.active && e.flags?.vedmak?.poisonSuppressed);
+    const meta = actor.effects.find(e => e.active && e.flags?.vedmak?.poisonMeta)?.flags?.vedmak?.poisonMeta ?? null;
+    const poisonEffs = actor.effects.filter(e => e.active && e.statuses?.has("poisoned"));
+    const toxicOnly = poisonEffs.length > 0 && poisonEffs.every(e => e.flags?.vedmak?.toxicPoison);
+    const hasToxic = poisonEffs.some(e => e.flags?.vedmak?.toxicPoison);
+    const suppressed = hasToxic ? null : actor.effects.find(e => {
+      const sup = e.active && e.flags?.vedmak?.poisonSuppressed;
+      return sup && antivenomMatches(sup, meta, { toxicOnly, allowGeneral: !toxicOnly });
+    });
     if (dotPaused) {
       lines.push("Отравление приостановлено («Чёрная чайка»).");
     } else if (suppressed) {

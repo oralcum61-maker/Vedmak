@@ -373,6 +373,12 @@ export function registerSystemSettings({
     hint: "Учитывать вес монет в нагрузке (по умолчанию 5 г за монету; настраивается в «Валюты и обмен»).",
     scope: "world", config: true, type: Boolean, default: true, onChange: refreshActors
   });
+  game.settings.register(SYSTEM_ID, "allowBrowserBuy", {
+    name: "Покупка напрямую из Каталога",
+    hint: "Разрешить игрокам покупать предметы за кроны прямо в Каталоге компендиумов (иначе покупки идут через лавки мира; ведущему доступно всегда).",
+    scope: "world", config: true, type: Boolean, default: false,
+    onChange: () => refreshApp("vedmak-compendium-browser")
+  });
   game.settings.register(SYSTEM_ID, "ammo", {
     name: "Бой: расход боеприпасов",
     hint: "Тратить стрелу или болт из снаряжения при каждом выстреле персонажа (чудовищ не затрагивает).",

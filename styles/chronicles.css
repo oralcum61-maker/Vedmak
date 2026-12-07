@@ -432,6 +432,30 @@
 }
 .vd-med-tabs .vd-cb-tab { height: 28px; padding: 0 11px; font-size: 14.5px; cursor: var(--cursor-pointer, pointer); }
 
+.vd-med-actors {
+  flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+  padding: 7px 16px;
+  background: rgba(0, 0, 0, .34);
+  box-shadow: inset 0 -1px 0 #060607, 0 1px 0 rgba(255, 240, 215, .04);
+}
+.vd-med-pick {
+  display: flex; align-items: center; gap: 7px; min-width: 0; margin: 0;
+}
+.vd-med-pick span {
+  flex: none; display: inline-flex; align-items: center; gap: 5px;
+  font: 600 9.5px/1 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase;
+  color: #c7b99f; white-space: nowrap;
+}
+.vd-med-pick span i { color: var(--vd-brass, #c9a352); font-size: 11px; }
+.vd-med-pick select {
+  flex: 1; min-width: 0; height: 26px; padding: 0 8px; border-radius: 2px; font-size: 12px;
+  background: var(--vd-well, #0c0d0f); color: var(--vd-text, #e2ddd0);
+  border: 1px solid #040405; box-shadow: var(--vd-sink-sm);
+}
+.vd-med-pick select:focus {
+  border-color: #6f6b62; box-shadow: var(--vd-sink-sm), 0 0 0 1px rgba(241, 236, 224, .16); outline: none;
+}
+
 .vd-med-filter {
   flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 16px;
   background: rgba(0, 0, 0, .28);
@@ -465,6 +489,8 @@
 .vd-med-card.is-unknown {
   box-shadow: inset 3px 0 0 var(--vd-brass, #c9a352), var(--vd-lift);
 }
+.vd-med-card[hidden],
+.vd-med-empty[hidden] { display: none; }
 .vd-med-card-top {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding-bottom: 6px; border-bottom: 1px solid rgba(255, 240, 215, .06);

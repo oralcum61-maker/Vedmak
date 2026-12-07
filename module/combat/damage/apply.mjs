@@ -56,7 +56,7 @@ export async function applyStatus(actor, status, rounds = "") {
 
 /**
  * Применить рассчитанный урон к актору.
- * @returns {Promise<{lines: string[], stunSave: object|null, deathSave: boolean}>}
+ * @returns {Promise<{lines: string[], stunSave: object|null, deathSave: boolean, forcedFlight: {reason: string}|null, shieldAbsorbedAll?: boolean}>}
  */
 export async function applyDamageToActor(actor, dmg) {
   dmg = { ...dmg };
@@ -65,6 +65,7 @@ export async function applyDamageToActor(actor, dmg) {
   const updates = {};
   const wasDying = sys.hp.value < 0;
   let deathSave = false;
+  let forcedFlight = null;
 
   // Магический щит (Квен) поглощает урон, прошедший через броню, — только от блокируемых атак (стр. 114)
   const rawFinal = Number(dmg.final);
@@ -72,11 +73,24 @@ export async function applyDamageToActor(actor, dmg) {
   const rawStaLoss = Number(dmg.staLoss);
   const staLoss = Number.isFinite(rawStaLoss) && rawStaLoss > 0 ? rawStaLoss : 0;
   if (final !== dmg.final || staLoss !== (dmg.staLoss ?? 0)) dmg = { ...dmg, final, staLoss };
+  const finalBeforeShield = final;
   const shieldRes = await absorbByShield(actor, final, dmg.blockable);
+  let shieldAbsorbed = finalBeforeShield - shieldRes.final;
   if (shieldRes.lines.length) {
     final = shieldRes.final;
     lines.push(...shieldRes.lines);
     dmg = { ...dmg, final };
+  }
+  let lethalBonusLeft = dmg.nonLethal ? (dmg.crit?.lethalBonus ?? 0) : 0;
+  if (lethalBonusLeft > 0 && final <= 0 && dmg.blockable !== false && (actor.system.shield?.value ?? 0) > 0) {
+    const lbRes = await absorbByShield(actor, lethalBonusLeft, dmg.blockable);
+    shieldAbsorbed += lethalBonusLeft - lbRes.final;
+    lethalBonusLeft = lbRes.final;
+    if (lbRes.lines.length) lines.push(...lbRes.lines);
+  }
+  if (shieldAbsorbed > 0 && final <= 0 && lethalBonusLeft <= 0) {
+    lines.push("Щит полностью поглотил удар — критическое ранение и эффекты не наложены.");
+    return { lines, stunSave: null, deathSave: false, forcedFlight: null, shieldAbsorbedAll: true };
   }
 
   if (!dmg.nonLethal && (sys.adrenaline?.tempHp ?? 0) > 0 && final > 0) {
@@ -92,8 +106,8 @@ export async function applyDamageToActor(actor, dmg) {
     const sta = sys.sta.value - dmg.final;
     updates["system.sta.value"] = Math.max(0, sta);
     lines.push(`Несмертельный урон ${dmg.final}: Вын ${sys.sta.value} → ${Math.max(0, sta)}.`);
-    if (dmg.crit?.lethalBonus > 0) {
-      let lethal = dmg.crit.lethalBonus;
+    if (lethalBonusLeft > 0) {
+      let lethal = lethalBonusLeft;
       if ((sys.adrenaline?.tempHp ?? 0) > 0 && lethal > 0) {
         const absorbed = Math.min(lethal, sys.adrenaline.tempHp);
         lethal -= absorbed;
@@ -156,39 +170,55 @@ export async function applyDamageToActor(actor, dmg) {
     lines.push("Приходит в себя после попадания.");
   }
 
-  // Критическое ранение
-  if (dmg.crit?.wound) {
+  // Критическое ранение (несмертельный нокаут без CT — оглушение/потеря сознания вместо смертельных увечий)
+  if (dmg.crit?.nonLethalKnockout) {
+    await actor.toggleStatusEffect("unconscious", { active: true });
+    await actor.toggleStatusEffect("disoriented", { active: true });
+    lines.push("Нокаут (несмертельный крит): цель без сознания и дезориентирована.");
+  } else if (dmg.crit?.wound) {
     const cfg = CRIT_WOUNDS[dmg.crit.wound];
-    const system = { wound: dmg.crit.wound, location: dmg.crit.woundLocation, state: "fresh" };
-    if (dmg.crit.wound === "lostTeeth") system.teeth = (await new Roll("1d10").evaluate()).total;
-    if (cfg.states.fresh.mods.stunEvery === "1d6" && game.combat?.started) {
-      system.nextStunRound = game.combat.round + (await new Roll("1d6").evaluate()).total;
-    }
-    await actor.createEmbeddedDocuments("Item", [{
-      name: cfg.label, type: "critWound", img: cfg.img ?? "icons/skills/wounds/injury-body-pain-gray.webp", system,
-      ...(dmg.crit.ctComplexCrit ? { flags: { vedmak: { ctComplexCrit: dmg.crit.ctComplexCrit } } } : {})
-    }]);
-    lines.push(`Критическое ранение: ${cfg.label} (${CRIT_LEVELS[cfg.level].label.toLowerCase()}).${system.teeth ? ` Выбито зубов: ${system.teeth}.` : ""}`);
-    const m = cfg.states.fresh.mods;
-    // Отвар из голема: крит. ранения с кровотечением/ядом стабилизируются автоматически
-    const golemAuto = actor.effects.some(e => e.active && e.flags?.vedmak?.golemAutoStabilize);
-    if (golemAuto && (m.bleeding || m.poisoned || dmg.crit.ctComplexCrit?.bleeding)) {
-      const createdWound = actor.itemTypes.critWound.at(-1);
-      if (createdWound?.system.wound === dmg.crit.wound) await createdWound.update({ "system.state": "stabilized" });
-      lines.push("Отвар из голема: критическое ранение с кровотечением/ядом стабилизировано автоматически.");
-    } else {
-      if (m.bleeding || dmg.crit.ctComplexCrit?.bleeding) await actor.toggleStatusEffect("bleeding", { active: true });
-      if (m.poisoned) await actor.toggleStatusEffect("poisoned", { active: true });
-    }
-    if (dmg.crit.ctComplexCrit?.staggerUntilStabilized) await actor.toggleStatusEffect("staggered", { active: true });
-    if (m.suffocating) await actor.toggleStatusEffect("suffocating", { active: true });
-    if (m.noFlight && actor.statuses.has("flying")) {
-      lines.push(...await flightAfterDamage(actor, 0, { forced: true, reason: cfg.label }));
-    }
-    if (isImmortalPC(actor) && (m.deathSave || m.death)) lines.push("Бессмертие: смертельное ранение не убивает высшего вампира.");
-    else {
-      if (m.deathSave) { deathSave = true; lines.push("Травма сердца: немедленное испытание против смерти."); }
-      if (m.death) { await markDead(actor); lines.push("Смертельное ранение — мгновенная смерть."); deathSave = false; }
+    const m = cfg?.states?.fresh?.mods ?? {};
+    // Подстраховка: несмертельный удар без режима «Травма» не должен убивать/наносить смертельные увечья
+    if (dmg.nonLethal && !dmg.crit.lethalBonus && (cfg?.level === "deadly" || m.death || m.deathSave)) {
+      await actor.toggleStatusEffect("unconscious", { active: true });
+      await actor.toggleStatusEffect("disoriented", { active: true });
+      lines.push("Несмертельный удар: вместо смертельного ранения цель отправлена в нокаут (без сознания).");
+    } else if (cfg) {
+      const system = { wound: dmg.crit.wound, location: dmg.crit.woundLocation, state: "fresh" };
+      if (dmg.crit.wound === "lostTeeth") system.teeth = (await new Roll("1d10").evaluate()).total;
+      if (m.stunEvery === "1d6" && game.combat?.started) {
+        system.nextStunRound = game.combat.round + (await new Roll("1d6").evaluate()).total;
+      }
+      const [createdWound] = await actor.createEmbeddedDocuments("Item", [{
+        name: cfg.label, type: "critWound", img: cfg.img ?? "icons/skills/wounds/injury-body-pain-gray.webp", system,
+        ...(dmg.crit.ctComplexCrit ? { flags: { vedmak: { ctComplexCrit: dmg.crit.ctComplexCrit } } } : {})
+      }]);
+      lines.push(`Критическое ранение: ${cfg.label} (${CRIT_LEVELS[cfg.level].label.toLowerCase()}).${system.teeth ? ` Выбито зубов: ${system.teeth}.` : ""}`);
+      // Отвар из голема: крит. ранения с кровотечением/ядом стабилизируются автоматически
+      const golemAuto = actor.effects.some(e => e.active && e.flags?.vedmak?.golemAutoStabilize);
+      if (golemAuto && (m.bleeding || m.poisoned || dmg.crit.ctComplexCrit?.bleeding)) {
+        if (createdWound) await createdWound.update({ "system.state": "stabilized" });
+        lines.push("Отвар из голема: критическое ранение с кровотечением/ядом стабилизировано автоматически.");
+      } else {
+        if (m.bleeding || dmg.crit.ctComplexCrit?.bleeding) await actor.toggleStatusEffect("bleeding", { active: true });
+        if (m.poisoned) await actor.toggleStatusEffect("poisoned", { active: true });
+      }
+      if (dmg.crit.ctComplexCrit?.staggerUntilStabilized) await actor.toggleStatusEffect("staggered", { active: true });
+      if (m.suffocating) await actor.toggleStatusEffect("suffocating", { active: true });
+      // Падение летящего после крита крыла выполняем снаружи, ПОСЛЕ освобождения serialByActor (иначе deadlock в fallDamage!)
+      if (m.noFlight && actor.statuses.has("flying")) {
+        forcedFlight = { reason: cfg.label };
+      }
+      if (dmg.nonLethal && (m.deathSave || m.death)) {
+        await actor.toggleStatusEffect("unconscious", { active: true });
+        await actor.toggleStatusEffect("disoriented", { active: true });
+        lines.push("Несмертельный удар: вместо смертельного исхода цель отправлена в нокаут (без сознания).");
+      } else if (isImmortalPC(actor) && (m.deathSave || m.death)) {
+        lines.push("Бессмертие: смертельное ранение не убивает высшего вампира.");
+      } else {
+        if (m.deathSave) { deathSave = true; lines.push("Травма сердца: немедленное испытание против смерти."); }
+        if (m.death) { await markDead(actor); lines.push("Смертельное ранение — мгновенная смерть."); deathSave = false; }
+      }
     }
   }
 
@@ -231,7 +261,7 @@ export async function applyDamageToActor(actor, dmg) {
     lines.push("Отвар из кающегося: бесплотность снята до начала следующего хода цели.");
   }
 
-  return { lines, stunSave: dmg.stunSave ?? null, deathSave };
+  return { lines, stunSave: dmg.stunSave ?? null, deathSave, forcedFlight };
 }
 
 /**
@@ -275,46 +305,67 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
     const effectIdsBefore = new Set(actor.effects.map(e => e.id));
     const wasDead = actor.statuses.has("dead");
     const wasDisoriented = actor.statuses.has("disoriented");
+    const wasInvisible = actor.statuses.has("invisible");
     const attackerAdrenalineBefore = attacker?.type === "character" ? (attacker.system.adrenaline?.value ?? 0) : null;
 
-    const report = await serialByActor(actor, () => withDeferredFlight(actor, () => applyDamageToActor(actor, dmg)));
+    const rawReport = await serialByActor(actor, () => withDeferredFlight(actor, () => applyDamageToActor(actor, dmg)));
+    const { forcedFlight, shieldAbsorbedAll, ...report } = rawReport;
     // Алхимия: отвары грифона и виверны, «Молния», убийства (включая смертельный бонус крита «Травма»)
     const dealt = Math.max(0, hpBefore - actor.system.hp.value);
-    // Укус или высасывание крови — для «Чёрной крови» ведьмака
-    const bite = dmg.drain > 0 || /укус|клык/i.test(dmg.attackLabel ?? "");
-    report.lines.push(...await alchemyAfterDamage(attacker, actor, {
-      dealt, hpBefore, physical: !dmg.spell, bite,
-      melee: !dmg.spell && !dmg.isRanged,
-      crit: !!dmg.crit,
-      diceCount: Number(dmg.diceCount) || 0
-    }));
-    report.lines.push(...await flightAfterDamage(actor, dealt));
-    report.lines.push(...await retaliateGlyph(attacker, actor, dealt));
-    report.lines.push(...await dropInvisibility(actor, "hit"));
-    if (dmg.dimeritium && !actor.effects.some(e => e.flags?.vedmak?.dimeritium)) {
-      report.dimeritium = true;
-      report.lines.push("Удар двимеритом: касание двимерита (кнопка ниже).");
-    }
-    // Высасывание крови: вампир восполняет ОК или ПЗ — не больше, чем цель потеряла; предел 10 ОК за сцену,
-    // первое Высасывание в сцене — проверка Жажды. Ранил существо с кровью в Истинной форме — усиленная регенерация.
-    if (attacker?.system.blood?.enabled && dealt > 0) {
-      try {
-        const markFed = getCombatHook("markFed");
-        const drainAfterHit = getCombatHook("drainAfterHit");
-        if (markFed) await markFed(attacker);
-        if (dmg.drain > 0 && drainAfterHit) report.lines.push(...await drainAfterHit(attacker, Math.min(dmg.drain, dealt), dmg.drainMode));
-      } catch (err) { console.error("vedmak | Высасывание крови", err); }
-    }
-    // Адреналин: каждый нанесённый крит — кость d6 («Лес Марибора» — две), не больше Тел атакующего
-    if (dmg.crit && game.settings.get("vedmak", "adrenaline")) {
-      if (attacker?.type === "character") {
-        const max = attacker.system.stats.body.total;
-        const before = attacker.system.adrenaline?.value ?? 0;
-        const step = adrenalinePerCrit(attacker);
-        const value = Math.min(max, before + step);
-        const gained = value - before;
-        await attacker.update({ "system.adrenaline.value": value });
-        report.lines.push(`${attacker.name}: ${gained > 0 ? `+${gained} ` : ""}кость адреналина (${value}/${max})${step > 1 ? " · Лес Марибора ×2" : ""}.`);
+    let droppedInvisibility = false;
+    let coatSpentUndo = null;
+    let critAdrenGained = 0;
+
+    if (!shieldAbsorbedAll) {
+      // Расход одноразового яда на клинке — только если удар не был полностью поглощён Квеном
+      if (dmg.coatSpent && attacker && dmg.weaponId) {
+        const wItem = attacker.items.get(dmg.weaponId);
+        if (wItem?.flags?.vedmak?.coat) {
+          coatSpentUndo = { weaponId: wItem.id, coat: foundry.utils.deepClone(wItem.flags.vedmak.coat) };
+          await wItem.unsetFlag("vedmak", "coat");
+          report.lines.push("Яд с клинка израсходован.");
+        }
+      }
+      // Укус или высасывание крови — для «Чёрной крови» ведьмака
+      const bite = dmg.drain > 0 || /укус|клык/i.test(dmg.attackLabel ?? "");
+      report.lines.push(...await alchemyAfterDamage(attacker, actor, {
+        dealt, hpBefore, physical: !dmg.spell, bite,
+        melee: !dmg.spell && !dmg.isRanged,
+        crit: !!dmg.crit,
+        diceCount: Number(dmg.diceCount) || 0
+      }));
+      report.lines.push(...await flightAfterDamage(
+        actor, dealt, forcedFlight ? { forced: true, reason: forcedFlight.reason } : {}
+      ));
+      report.lines.push(...await retaliateGlyph(attacker, actor, dealt));
+      const invLines = await dropInvisibility(actor, "hit");
+      droppedInvisibility = wasInvisible && !actor.statuses.has("invisible");
+      report.lines.push(...invLines);
+      if (dmg.dimeritium && !actor.effects.some(e => e.flags?.vedmak?.dimeritium)) {
+        report.dimeritium = true;
+        report.lines.push("Удар двимеритом: касание двимерита (кнопка ниже).");
+      }
+      // Высасывание крови: вампир восполняет ОК или ПЗ — не больше, чем цель потеряла; предел 10 ОК за сцену,
+      // первое Высасывание в сцене — проверка Жажды. Ранил существо с кровью в Истинной форме — усиленная регенерация.
+      if (attacker?.system.blood?.enabled && dealt > 0) {
+        try {
+          const markFed = getCombatHook("markFed");
+          const drainAfterHit = getCombatHook("drainAfterHit");
+          if (markFed) await markFed(attacker);
+          if (dmg.drain > 0 && drainAfterHit) report.lines.push(...await drainAfterHit(attacker, Math.min(dmg.drain, dealt), dmg.drainMode));
+        } catch (err) { console.error("vedmak | Высасывание крови", err); }
+      }
+      // Адреналин: каждый нанесённый крит — кость d6 («Лес Марибора» — две), не больше Тел атакующего
+      if (dmg.crit && game.settings.get("vedmak", "adrenaline")) {
+        if (attacker?.type === "character") {
+          const max = attacker.system.stats.body.total;
+          const before = attacker.system.adrenaline?.value ?? 0;
+          const step = adrenalinePerCrit(attacker);
+          const value = Math.min(max, before + step);
+          critAdrenGained = value - before;
+          await attacker.update({ "system.adrenaline.value": value });
+          report.lines.push(`${attacker.name}: ${critAdrenGained > 0 ? `+${critAdrenGained} ` : ""}кость адреналина (${value}/${max})${step > 1 ? " · Лес Марибора ×2" : ""}.`);
+        }
       }
     }
     // Второе дыхание (корник, стр. 175): при падении ПЗ < 0 (не мёртв) и наличии адреналина — кнопка мгновенного восстановления
@@ -342,6 +393,7 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
     }
 
     const armorDeltas = diffArmorSp(actor, armorBefore);
+    const markedDead = !wasDead && actor.statuses.has("dead");
     const undo = {
       hp: hpBefore,
       sta: staBefore,
@@ -353,9 +405,15 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
       createdCritIds: (actor.itemTypes.critWound ?? []).filter(i => !critIdsBefore.has(i.id)).map(i => i.id),
       createdEffectIds: actor.effects.filter(e => !effectIdsBefore.has(e.id)).map(e => e.id),
       wasDead,
+      markedDead,
       wasDisoriented,
+      droppedInvisibility,
+      coatSpent: coatSpentUndo,
       attackerUuid: attacker?.token?.uuid ?? attacker?.uuid ?? null,
-      attackerAdrenaline: attackerAdrenalineBefore
+      attackerAdrenaline: attackerAdrenalineBefore,
+      critAdrenGained,
+      extraAdren: Number(dmg.extraAdren) || 0,
+      extraAdrenSta: Number(dmg.extraAdrenSta) || 0
     };
 
     const data = { ...dmg, applied: true, reverted: false, report };
@@ -390,11 +448,14 @@ registerGMHandler("undoDamage", async ({ messageId }, userId) => {
     const critsToDel = (u.createdCritIds ?? []).filter(id => actor.items.has(id));
     if (critsToDel.length) await actor.deleteEmbeddedDocuments("Item", critsToDel);
 
+    // Запоминаем до удаления эффектов: createdEffectIds содержит сам эффект статуса «dead», иначе проверка после удаления не сработает
+    const shouldClearDead = u.markedDead ?? (!u.wasDead && actor.statuses.has("dead"));
+
     const effectsToDel = (u.createdEffectIds ?? []).filter(id => actor.effects.has(id));
     if (effectsToDel.length) await actor.deleteEmbeddedDocuments("ActiveEffect", effectsToDel);
 
-    if (!u.wasDead && actor.statuses.has("dead")) {
-      await actor.toggleStatusEffect("dead", { active: false });
+    if (shouldClearDead) {
+      if (actor.statuses.has("dead")) await actor.toggleStatusEffect("dead", { active: false });
       await Promise.all(game.combats.map(c => {
         const ids = c.combatants.filter(x => x.actor === actor && x.defeated).map(x => ({ _id: x.id, defeated: false }));
         return ids.length ? c.updateEmbeddedDocuments("Combatant", ids) : null;
@@ -403,12 +464,37 @@ registerGMHandler("undoDamage", async ({ messageId }, userId) => {
     if (u.wasDisoriented && !actor.statuses.has("disoriented")) {
       await actor.toggleStatusEffect("disoriented", { active: true });
     }
+    if (u.droppedInvisibility && !actor.statuses.has("invisible")) {
+      await actor.toggleStatusEffect("invisible", { active: true });
+    }
   });
 
-  if (u.attackerUuid && Number.isFinite(u.attackerAdrenaline)) {
+  if (u.attackerUuid) {
     const atk = resolveActor(u.attackerUuid);
-    if (atk?.type === "character" && (atk.system.adrenaline?.value ?? 0) !== u.attackerAdrenaline) {
-      await atk.update({ "system.adrenaline.value": u.attackerAdrenaline });
+    if (atk?.type === "character") {
+      const atkPatch = {};
+      const curAdr = Number(atk.system.adrenaline?.value ?? 0);
+      const maxAdr = atk.system.stats?.body?.total ?? 20;
+      if (u.critAdrenGained !== undefined || u.extraAdren) {
+        const deltaAdr = (Number(u.extraAdren) || 0) - (Number(u.critAdrenGained) || 0);
+        const nextAdr = Math.max(0, Math.min(maxAdr, curAdr + deltaAdr));
+        if (nextAdr !== curAdr) atkPatch["system.adrenaline.value"] = nextAdr;
+        if (u.extraAdrenSta > 0) {
+          const curSta = Number(atk.system.sta?.value ?? 0);
+          const maxSta = Number(atk.system.sta?.max ?? curSta);
+          const nextSta = Math.min(maxSta, curSta + u.extraAdrenSta);
+          if (nextSta !== curSta) atkPatch["system.sta.value"] = nextSta;
+        }
+      } else if (Number.isFinite(u.attackerAdrenaline) && curAdr !== u.attackerAdrenaline) {
+        atkPatch["system.adrenaline.value"] = u.attackerAdrenaline;
+      }
+      if (Object.keys(atkPatch).length) await atk.update(atkPatch);
+    }
+    if (u.coatSpent?.weaponId && u.coatSpent?.coat) {
+      const weapon = atk?.items?.get(u.coatSpent.weaponId);
+      if (weapon && !weapon.flags?.vedmak?.coat) {
+        await weapon.setFlag("vedmak", "coat", u.coatSpent.coat);
+      }
     }
   }
 
@@ -421,6 +507,13 @@ registerGMHandler("undoDamage", async ({ messageId }, userId) => {
   const data = { ...dmg, applied: true, reverted: true, report: nextReport };
   const content = await renderTemplate("systems/vedmak/templates/chat/damage.hbs", data);
   await message.update({ content, "flags.vedmak.damage.reverted": true, "flags.vedmak.damage.report": nextReport });
+  if (dmg.defenseMessageId) {
+    const defMsg = game.messages.get(dmg.defenseMessageId);
+    if (defMsg) ui.chat?.updateMessage(defMsg)?.catch?.(() => {});
+    for (const m of unappliedDamageForDefense(dmg.defenseMessageId, message.id)) {
+      ui.chat?.updateMessage(m)?.catch?.(() => {});
+    }
+  }
   ui.notifications?.info?.(`Урон по «${actor.name}» откачен.`);
 });
 
@@ -478,7 +571,7 @@ function indexDamageMessage(msg) {
   let all = damageByDefense.get(defId);
   if (!all) damageByDefense.set(defId, all = new Set());
   all.add(msg.id);
-  if (dmg.applied) {
+  if (dmg.applied && !dmg.reverted) {
     let app = appliedByDefense.get(defId);
     if (!app) appliedByDefense.set(defId, app = new Set());
     app.add(msg.id);
@@ -534,7 +627,8 @@ function appliedDamageCount(defMsg, exceptId) {
       if (id === exceptId) continue;
       const m = game.messages.get(id);
       if (!m) { unindexDamageMessage(id); continue; }
-      if (m.flags.vedmak?.damage?.defenseMessageId === defMsg.id && m.flags.vedmak.damage.applied) applied++;
+      const d = m.flags.vedmak?.damage;
+      if (d?.defenseMessageId === defMsg.id && d.applied && !d.reverted) applied++;
     }
   }
   // Карточки в работе у ведущего: флаг applied у них ставится только в конце

@@ -8,7 +8,8 @@ import { resolveActor, asGM, registerGMHandler, userOwnsAny } from "../../core/s
 import { alchemyAuto, rollCount } from "../../config/alchemy-auto.mjs";
 import { peEnabled, peNorm, ANTIVENOMS } from "../../config/performance-enhancing.mjs";
 import { findItemData, giveItem } from "../craft.mjs";
-import { spendOne } from "../../util.mjs";
+import { inCombat, spendOne } from "../../util.mjs";
+import { deductActorHp } from "../../magic/timed.mjs";
 import { card, statusLabel, roundsText, alchemyEffect } from "./common.mjs";
 
 const { DialogV2 } = foundry.applications.api;
@@ -105,10 +106,13 @@ export async function coatWeapon(actor, item, coat, { skipDialog = false, weapon
   if (!weapon) return null;
   const rounds = coat.rounds ? await rollCount(coat.rounds) : 0;
   const minutes = !rounds && coat.minutes ? await rollCount(coat.minutes) : 0;
-  const until = rounds ? (game.time.worldTime ?? 0) + rounds * (CONFIG.time.roundTime || 3)
+  const fighting = inCombat(actor);
+  const until = rounds
+    ? (fighting ? 0 : (game.time.worldTime ?? 0) + rounds * (CONFIG.time.roundTime || 3))
     : minutes ? (game.time.worldTime ?? 0) + minutes * 60 : 0;
   const flag = {
     name: item.name, statuses: coat.statuses, types: coat.types ?? [], once: !!coat.once, until,
+    ...(rounds > 0 ? { roundsLeft: rounds } : {}),
     ...(coat.poisonDc ? { poisonDc: coat.poisonDc } : {}),
     ...(coat.skillMod ? { skillMod: coat.skillMod } : {}),
     ...(coat.bleedVuln ? { bleedVuln: true } : {})
@@ -218,7 +222,7 @@ export async function drawBlood(actor, target = null, { skipDialog = false, mod 
   let needGmDamage = false;
   if (check.success) {
     if (chosen.isOwner) {
-      await chosen.update({ "system.hp.value": (chosen.system.hp?.value ?? 0) - 5 }, { vedmakIncomingDamage: true });
+      await deductActorHp(chosen, 5, { updateOptions: { vedmakIncomingDamage: true } });
     } else if (game.users.activeGM) {
       needGmDamage = true;
     } else {
@@ -255,5 +259,5 @@ registerGMHandler("peDrawBloodDamage", async ({ messageId, actorUuid, targetUuid
     }
     await msg.setFlag("vedmak", "alchemy.drawBlood.damageDone", true);
   }
-  await target.update({ "system.hp.value": (target.system.hp?.value ?? 0) - 5 }, { vedmakIncomingDamage: true });
+  await deductActorHp(target, 5, { updateOptions: { vedmakIncomingDamage: true } });
 }, { lockKey: ({ messageId, targetUuid }) => messageId ?? targetUuid ?? null });

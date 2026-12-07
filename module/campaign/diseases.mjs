@@ -2,7 +2,7 @@
 // Хранение: стандартный ActiveEffect на актёре (flags.vedmak.disease) — автоматические модификаторы статов/навыков,
 // мгновенная очистка при излечении, видимость на токене, листе героя и в GmScreen.
 
-import { SYSTEM_ID, esc, refuse, compareRu } from "../util.mjs";
+import { SYSTEM_ID, esc, refuse, compareRu, partyActors } from "../util.mjs";
 import { asGM, registerGMHandler, resolveActor, userOwnsAny, notifyUser, doneKey } from "../core/sockets.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
 import { SKILLS } from "../config/skills.mjs";
@@ -164,7 +164,12 @@ export async function infectActor(actor, diseaseKey, { rollSave = false, diagnos
 }
 
 /** Раскрыть диагноз (напрямую ГМом или проверкой Диагностики / Целительных рук СЛ 14 игрока). */
-export async function diagnoseDisease(actor, effectId, { healer = null, autoReveal = false } = {}) {
+export async function diagnoseDisease(actor, effectId, optsOrHealer = {}, healerActor = null) {
+  const isActorArg = optsOrHealer?.documentName === "Actor";
+  const opts = isActorArg ? {} : (optsOrHealer ?? {});
+  const explicitHealer = healerActor ?? (isActorArg ? optsOrHealer : null) ?? opts.healer ?? opts.healerActor ?? null;
+  const autoReveal = Boolean(opts.autoReveal);
+
   const ef = actor?.effects?.get(effectId);
   const d = ef?.flags?.vedmak?.disease;
   const def = diseaseDef(d?.key);
@@ -174,7 +179,7 @@ export async function diagnoseDisease(actor, effectId, { healer = null, autoReve
     return refuse("Раскрывать диагноз без проверки может только ведущий.");
   }
 
-  const medic = healer ?? (actor.isOwner || game.user.isGM ? actor : (game.user.character ?? actor));
+  const medic = explicitHealer ?? (actor.isOwner || game.user.isGM ? actor : (game.user.character ?? actor));
   let nonce = "";
 
   if (!autoReveal) {
@@ -198,15 +203,23 @@ export async function diagnoseDisease(actor, effectId, { healer = null, autoReve
 
   if (game.user.isGM) {
     await ef.update({ name: def.name, "flags.vedmak.disease.diagnosed": true });
-  } else {
-    await asGM("diseaseReveal", { actorUuid: actor.uuid, medicUuid: medic?.uuid ?? "", effectId: ef.id, nonce });
+    ui.notifications.info(`Диагноз установлен: «${def.name}». Лечение: ${def.cureText}`);
+    return { success: true, def };
   }
-  ui.notifications.info(`Диагноз установлен: «${def.name}». Лечение: ${def.cureText}`);
-  return { success: true, def };
+
+  if (!game.users.activeGM) {
+    ui.notifications.warn("Диагностика успешна, но для подтверждения и раскрытия диагноза нужен ведущий в игре.");
+    return { success: true, pending: true };
+  }
+  await asGM("diseaseReveal", { actorUuid: actor.uuid, medicUuid: medic?.uuid ?? "", effectId: ef.id, nonce });
+  ui.notifications.info("Диагностика успешна — результат передан ведущему для подтверждения и раскрытия диагноза.");
+  return { success: true, pending: true };
 }
 
 async function commitDiseaseTreatment({ actor, medic, ef, def, total, success, skillLabel, bonus = 0 }) {
   const d = ef.flags?.vedmak?.disease ?? {};
+  const wasDiagnosed = Boolean(d.diagnosed);
+  const hideName = !wasDiagnosed && ccEnabled("medicsHideUndiagnosed");
   const prevCount = Number(d.treatSuccesses) || 0;
   const target = Math.max(1, Number(def.cureTarget) || 1);
   let nextCount = prevCount;
@@ -245,28 +258,34 @@ async function commitDiseaseTreatment({ actor, medic, ef, def, total, success, s
     }
   } else {
     await ef.update({
-      name: def.name,
-      "flags.vedmak.disease.diagnosed": true,
+      name: hideName ? "Неизвестный недуг" : def.name,
+      "flags.vedmak.disease.diagnosed": wasDiagnosed,
       "flags.vedmak.disease.treatSuccesses": nextCount,
       "flags.vedmak.disease.streak": success ? (Number(d.streak) || 0) + 1 : 0
     });
   }
 
+  const cardDiseaseName = hideName ? "Неизвестный недуг" : def.name;
   await ChatMessage.create({
-    content: `<div class="vedmak-card"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-kit-medical"></i></span><div class="card-ident"><span class="card-name">Лечение: ${esc(def.name)}</span><span class="card-sub">${esc(actor.name)} · лекарь: ${esc(medic?.name ?? actor.name)}</span></div></header><div class="card-body"><p>${esc(skillLabel)}: <b>${total}</b> против СЛ <b>${def.cureDc}</b>${bonus ? " (+2 Хирургическая)" : ""} → <b>${cured ? "ИЗЛЕЧЕНО!" : (success ? `Успех (${nextCount}/${target})` : "Провал")}</b></p>${extraLine ? `<p class="hint">${esc(extraLine)}</p>` : ""}</div></div>`,
+    content: `<div class="vedmak-card"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-kit-medical"></i></span><div class="card-ident"><span class="card-name">Лечение: ${esc(cardDiseaseName)}</span><span class="card-sub">${esc(actor.name)} · лекарь: ${esc(medic?.name ?? actor.name)}</span></div></header><div class="card-body"><p>${esc(skillLabel)}: <b>${total}</b> против СЛ <b>${def.cureDc}</b>${bonus ? " (+2 Хирургическая)" : ""} → <b>${cured ? "ИЗЛЕЧЕНО!" : (success ? `Успех (${nextCount}/${target})` : "Провал")}</b></p>${extraLine ? `<p class="hint">${esc(extraLine)}</p>` : ""}</div></div>`,
     speaker: ChatMessage.getSpeaker({ actor: medic ?? actor })
   });
   return { success, cured, nextCount, target };
 }
 
 /** Провести попытку лечения болезни (учитывает навык/СЛ, прогресс N дней, подряд для Катрионы и +2 Хирургической медика!). */
-export async function treatDisease(actor, effectId, { healer = null, skipDialog = false } = {}) {
+export async function treatDisease(actor, effectId, optsOrHealer = {}, healerActor = null) {
+  const isActorArg = optsOrHealer?.documentName === "Actor";
+  const opts = isActorArg ? {} : (optsOrHealer ?? {});
+  const explicitHealer = healerActor ?? (isActorArg ? optsOrHealer : null) ?? opts.healer ?? opts.healerActor ?? null;
+  const skipDialog = Boolean(opts.skipDialog);
+
   const ef = actor?.effects?.get(effectId);
   const d = ef?.flags?.vedmak?.disease;
   const def = diseaseDef(d?.key);
   if (!ef || !def) return null;
 
-  const medic = healer ?? (actor.isOwner || game.user.isGM ? actor : (game.user.character ?? actor));
+  const medic = explicitHealer ?? (actor.isOwner || game.user.isGM ? actor : (game.user.character ?? actor));
   if (!game.user.isGM && !medic?.isOwner && !actor?.isOwner) {
     return refuse("Лечить может владелец лекаря или пациента.");
   }
@@ -275,12 +294,14 @@ export async function treatDisease(actor, effectId, { healer = null, skipDialog 
   const bonus = (hasInfirmary && def.cureSkill === "healingHands") ? 2 : 0;
   const skillLabel = medicSkillLabel(medic, def.cureSkill);
   const nonce = foundry.utils.randomID();
+  const hideName = !d?.diagnosed && ccEnabled("medicsHideUndiagnosed");
+  const rollDiseaseName = hideName ? "Неизвестный недуг" : def.name;
 
   const res = await rollMedicSkill(medic, def.cureSkill, {
     dc: def.cureDc,
     mod: bonus,
     skipDialog,
-    subtitle: `Лечение «${def.name}» (${skillLabel} СЛ ${def.cureDc}${bonus ? ", +2 Хирургическая" : ""})`,
+    subtitle: `Лечение «${rollDiseaseName}» (${skillLabel} СЛ ${def.cureDc}${bonus ? ", +2 Хирургическая" : ""})`,
     flags: { diseaseCheck: { kind: "treat", actorUuid: actor.uuid, effectId: ef.id, nonce } }
   });
   if (!res) return null;
@@ -370,6 +391,58 @@ export async function removeDisease(actor, effectId) {
 
 /* --------------------- Окно «Журнал медика» --------------------- */
 
+function medicPatientPool(explicitActor = null) {
+  const gm = !!game.user?.isGM;
+  let list;
+  if (gm) {
+    const party = partyActors();
+    const partyIds = new Set(party.map(a => a.id));
+    const rest = (game.actors?.contents ?? [])
+      .filter(a => a.type === "character" && !partyIds.has(a.id))
+      .sort((a, b) => compareRu(a.name, b.name));
+    list = [...party, ...rest];
+  } else {
+    list = (game.actors?.contents ?? [])
+      .filter(a => a.type === "character" && (a.isOwner || a.testUserPermission?.(game.user, "OBSERVER")))
+      .sort((a, b) => Number(b.isOwner) - Number(a.isOwner) || compareRu(a.name, b.name));
+  }
+  if (explicitActor && !list.some(a => a.uuid === explicitActor.uuid)
+      && (gm || explicitActor.testUserPermission?.(game.user, "OBSERVER"))) {
+    list = [explicitActor, ...list];
+  }
+  return list;
+}
+
+function medicHealerPool() {
+  const gm = !!game.user?.isGM;
+  if (gm) {
+    const party = partyActors();
+    if (party.length) return party;
+    return (game.actors?.contents ?? [])
+      .filter(a => a.type === "character")
+      .sort((a, b) => compareRu(a.name, b.name));
+  }
+  const owned = (game.actors?.contents ?? [])
+    .filter(a => a.type === "character" && a.isOwner)
+    .sort((a, b) => compareRu(a.name, b.name));
+  if (!owned.length && game.user?.character?.type === "character") return [game.user.character];
+  return owned;
+}
+
+function pickDefaultHealer(healers, patient = null) {
+  if (!healers.length) return null;
+  const ranked = [...healers].sort((a, b) => {
+    const docDiff = Number(isDoctorHealingDefining(b)) - Number(isDoctorHealingDefining(a));
+    if (docDiff) return docDiff;
+    const baseDiff = medicSkillBase(b, "healingHands") - medicSkillBase(a, "healingHands");
+    if (baseDiff) return baseDiff;
+    const selfDiff = Number(a.uuid === patient?.uuid) - Number(b.uuid === patient?.uuid);
+    if (selfDiff) return selfDiff;
+    return compareRu(a.name, b.name);
+  });
+  return ranked[0] ?? null;
+}
+
 export class MedicsLedgerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "vedmak-medics-ledger",
@@ -393,14 +466,19 @@ export class MedicsLedgerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   };
 
   // ВАЖНО (Foundry v14): никогда не называть поле `this.state`!
-  medState = { actorUuid: "", tab: "active", category: "", search: "" };
+  medState = { actorUuid: "", healerUuid: "", tab: "active", category: "", search: "" };
 
-  static open(actor = null, { tab = "active" } = {}) {
+  static open(actor = null, { tab = "active", healer = null } = {}) {
     const app = foundry.applications.instances.get("vedmak-medics-ledger") ?? new MedicsLedgerApp();
     if (actor) app.medState.actorUuid = actor.uuid;
-    else if (!app.medState.actorUuid) {
-      const first = game.actors.find(a => a.type === "character" && a.hasPlayerOwner) ?? game.actors.find(a => a.type === "character");
-      app.medState.actorUuid = first?.uuid ?? "";
+    else if (!app.medState.actorUuid || !resolveActor(app.medState.actorUuid)) {
+      const patients = medicPatientPool();
+      app.medState.actorUuid = patients[0]?.uuid ?? "";
+    }
+    if (healer) app.medState.healerUuid = healer.uuid;
+    else if (!app.medState.healerUuid || !resolveActor(app.medState.healerUuid)) {
+      const healers = medicHealerPool();
+      app.medState.healerUuid = pickDefaultHealer(healers, resolveActor(app.medState.actorUuid))?.uuid ?? "";
     }
     app.medState.tab = tab;
     app.render({ force: true });
@@ -411,26 +489,59 @@ export class MedicsLedgerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     return resolveActor(this.medState.actorUuid) ?? null;
   }
 
+  get healerActor() {
+    const h = resolveActor(this.medState.healerUuid);
+    if (h && (game.user?.isGM || h.isOwner)) return h;
+    return null;
+  }
+
   async _prepareContext() {
     const gm = game.user.isGM;
+    const patientPool = medicPatientPool(this.targetActor);
+    if (!this.medState.actorUuid || !patientPool.some(a => a.uuid === this.medState.actorUuid)) {
+      this.medState.actorUuid = patientPool[0]?.uuid ?? "";
+    }
     const actor = this.targetActor;
+    const healerPool = medicHealerPool();
+    if (!this.medState.healerUuid || !healerPool.some(a => a.uuid === this.medState.healerUuid)) {
+      this.medState.healerUuid = pickDefaultHealer(healerPool, actor)?.uuid ?? "";
+    }
+
+    const patients = patientPool.map(a => {
+      const cnt = actorDiseases(a).length;
+      return {
+        uuid: a.uuid,
+        label: cnt ? `${a.name} (${cnt})` : a.name,
+        selected: a.uuid === this.medState.actorUuid
+      };
+    });
+    const healers = healerPool.map(a => {
+      const base = medicSkillBase(a, "healingHands");
+      const skShort = isDoctorHealingDefining(a) ? "Цел. руки" : "1-я пом.";
+      return {
+        uuid: a.uuid,
+        label: `${a.name} (${skShort} ${base})`,
+        selected: a.uuid === this.medState.healerUuid
+      };
+    });
+
     const active = actor ? actorDiseases(actor) : [];
-    const q = this.medState.search.trim().toLowerCase().replace(/ё/g, "е");
-    const catalog = DISEASE_LIST
-      .filter(d => (!this.medState.category || d.category === this.medState.category)
-        && (!q || `${d.name} ${d.symptoms} ${d.cureText} ${DISEASE_VECTORS[d.vector] ?? ""}`.toLowerCase().replace(/ё/g, "е").includes(q)))
+    const catalog = [...DISEASE_LIST]
       .sort((a, b) => compareRu(a.name, b.name))
       .map(d => ({
         ...d,
         categoryLabel: DISEASE_CATEGORIES[d.category]?.label ?? d.category,
         vectorLabel: DISEASE_VECTORS[d.vector] ?? d.vector,
         resistLabel: `${catalogSkillLabel(d.resistSkill)} СЛ ${d.resistDc}`,
-        cureLabel: `${catalogSkillLabel(d.cureSkill)} СЛ ${d.cureDc}`
+        cureLabel: `${catalogSkillLabel(d.cureSkill)} СЛ ${d.cureDc}`,
+        searchText: `${d.name} ${d.symptoms} ${d.cureText} ${DISEASE_VECTORS[d.vector] ?? ""}`.toLowerCase().replace(/ё/g, "е")
       }));
 
     return {
       gm,
       actor,
+      patients,
+      healers,
       hasInfirmary: partyHasInfirmary(),
       tab: this.medState.tab,
       isActiveTab: this.medState.tab === "active",
@@ -442,19 +553,59 @@ export class MedicsLedgerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     };
   }
 
+  #applyCatalogFilter() {
+    const root = this.element;
+    if (!root || this.medState.tab !== "catalog") return;
+    const q = this.medState.search.trim().toLowerCase().replace(/ё/g, "е");
+    const cat = this.medState.category;
+    const cards = root.querySelectorAll(".vd-med-card[data-disease-key]");
+    let shown = 0;
+    for (const card of cards) {
+      const catOk = !cat || card.dataset.category === cat;
+      const qOk = !q || (card.dataset.search ?? "").includes(q);
+      const ok = catOk && qOk;
+      if (card.hidden !== !ok) card.hidden = !ok;
+      if (ok) shown++;
+    }
+    const empty = root.querySelector(".vd-med-catalog-empty");
+    if (empty) empty.hidden = shown > 0;
+  }
+
   _onRender(context, options) {
     super._onRender(context, options);
     const root = this.element;
+    const pEl = root.querySelector('select[name="medPatient"]');
+    if (pEl && !pEl.dataset.bound) {
+      pEl.dataset.bound = "1";
+      pEl.addEventListener("change", () => {
+        this.medState.actorUuid = pEl.value;
+        this.render();
+      });
+    }
+    const hEl = root.querySelector('select[name="medHealer"]');
+    if (hEl && !hEl.dataset.bound) {
+      hEl.dataset.bound = "1";
+      hEl.addEventListener("change", () => {
+        this.medState.healerUuid = hEl.value;
+      });
+    }
     const qEl = root.querySelector('input[name="medSearch"]');
     if (qEl && !qEl.dataset.bound) {
       qEl.dataset.bound = "1";
-      qEl.addEventListener("input", () => { this.medState.search = qEl.value; this.render(); });
+      qEl.addEventListener("input", () => {
+        this.medState.search = qEl.value;
+        this.#applyCatalogFilter();
+      });
     }
     const cEl = root.querySelector('select[name="medCategory"]');
     if (cEl && !cEl.dataset.bound) {
       cEl.dataset.bound = "1";
-      cEl.addEventListener("change", () => { this.medState.category = cEl.value; this.render(); });
+      cEl.addEventListener("change", () => {
+        this.medState.category = cEl.value;
+        this.#applyCatalogFilter();
+      });
     }
+    this.#applyCatalogFilter();
   }
 
   static #onSwitchTab(event, target) {
@@ -473,7 +624,7 @@ export class MedicsLedgerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onDiagnose(event, target) {
     const id = target.closest("[data-effect-id]")?.dataset.effectId;
     if (this.targetActor && id) {
-      await diagnoseDisease(this.targetActor, id, { autoReveal: false });
+      await diagnoseDisease(this.targetActor, id, { autoReveal: false }, this.healerActor);
       this.render();
     }
   }
@@ -481,7 +632,7 @@ export class MedicsLedgerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onTreat(event, target) {
     const id = target.closest("[data-effect-id]")?.dataset.effectId;
     if (this.targetActor && id) {
-      await treatDisease(this.targetActor, id);
+      await treatDisease(this.targetActor, id, {}, this.healerActor);
       this.render();
     }
   }
@@ -559,6 +710,7 @@ export async function handleDiseaseReveal({ actorUuid, medicUuid, effectId, nonc
     }
   }
   await ef.update({ name: def.name, "flags.vedmak.disease.diagnosed": true });
+  notifyUser(userId, `Диагноз установлен: «${def.name}». Лечение: ${def.cureText}`, "info");
 }
 
 export async function handleDiseaseTreatCommit({ actorUuid, medicUuid, effectId, nonce, skillLabel, bonus }, userId) {
@@ -650,4 +802,14 @@ export function registerDiseasesHandlers() {
   registerGMHandler("diseaseTreatCommit", handleDiseaseTreatCommit, { serialKey: ({ actorUuid }) => actorUuid || null });
   registerChatAction("diseaseTick", handleDiseaseTickAction);
   registerChatAction("diseaseTreat", handleDiseaseTreatAction);
+}
+
+if (typeof Hooks !== "undefined") {
+  for (const h of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) {
+    Hooks.on(h, ef => {
+      if (!ef?.flags?.vedmak?.disease) return;
+      const app = foundry.applications.instances.get("vedmak-medics-ledger");
+      if (app?.rendered && app.medState?.tab === "active") app.render();
+    });
+  }
 }

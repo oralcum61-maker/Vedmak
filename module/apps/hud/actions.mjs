@@ -3,16 +3,119 @@
 
 import { SYSTEM_ID, esc } from "../../util.mjs";
 import { MOUNTS } from "../../config/combat.mjs";
+import { SKILLS } from "../../config/skills.mjs";
+import { ctEnabled, ctOpt } from "../../config/combat-techniques.mjs";
 import { reloadWeapon } from "../../combat/attack.mjs";
+import { actorToken, combatantFor, doneKey, armWoundParts } from "../../combat/common.mjs";
+import { statusRollMods } from "../../combat/statuses.mjs";
 import { controlCheck } from "../../combat/mounted.mjs";
 import { escapeGrapple } from "../../combat/saves.mjs";
 import { removeZones } from "../../combat/zones.mjs";
-import { openReactionDialog, useTechniqueReaction } from "../../combat/combat-techniques.mjs";
+import { openReactionDialog, useTechniqueReaction, catSetActive, hasWeaponAndShield } from "../../combat/combat-techniques.mjs";
 import { castSpell } from "../../magic/cast.mjs";
 import { endMaintained, extendOptionalSpell } from "../../magic/effects.mjs";
 import { useAlchemical } from "../../crafting/alchemy.mjs";
 import { applyIgniSlime } from "../../character/snail-school.mjs";
 import { flipToken } from "../token-flip.mjs";
+import { bestHudBlockItem } from "./state.mjs";
+
+/** Найти последнюю в чате непрореагированную атаку, направленную на этого актора. */
+function findPendingAttackFor(actor) {
+  const msgs = game.messages?.contents ?? [];
+  const actorTokUuid = actor.token?.uuid ?? actorToken(actor)?.document?.uuid ?? null;
+  const matchesTarget = t => (actorTokUuid && t?.tokenUuid ? t.tokenUuid === actorTokUuid : t?.actorUuid === actor.uuid);
+  const defendedIds = new Set();
+  for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - 40); i--) {
+    const m = msgs[i];
+    const f = m.flags?.vedmak;
+    if (!f) continue;
+    if (f.defense?.kind === "defense" && matchesTarget(f.defender) && f.defense.attackMessageId) {
+      defendedIds.add(f.defense.attackMessageId);
+      continue;
+    }
+    if (f.attack?.kind === "attack") {
+      const atkId = f.defensePrompt?.attackMessageId ?? m.id;
+      if (defendedIds.has(atkId)) continue;
+      if (f.attack.spell && !f.attack.spell.works) continue;
+      const hitTarget = (f.attack.targets ?? []).find(matchesTarget);
+      if (!hitTarget) continue;
+      const dk = doneKey(hitTarget.tokenUuid ?? hitTarget.actorUuid);
+      if (f.defended?.[dk] && game.messages.has(f.defended[dk])) continue;
+      if (atkId !== m.id) {
+        const realMsg = game.messages.get(atkId);
+        if (realMsg?.flags?.vedmak?.defended?.[dk] && game.messages.has(realMsg.flags.vedmak.defended[dk])) continue;
+      }
+      return { message: m, target: hitTarget };
+    }
+  }
+  return null;
+}
+
+/** Защита из попапа HUD: если есть активная атака по актору — вызывает defend(); иначе свободная защита с реальным навыком и счётчиком. */
+async function runHudDefense(actor, defKey, { skipDialog = false } = {}) {
+  const defType = ["dodge", "reposition", "block", "brawlBlock"].includes(defKey) ? defKey : "dodge";
+  const pending = findPendingAttackFor(actor);
+  if (pending) {
+    const { defend } = await import("../../combat/defense.mjs");
+    return defend(pending.message, pending.target, defType, { skipDialog });
+  }
+
+  // Свободная защита: проверяем счётчик защит раунда и наличие Выносливости на доп. защиту
+  const combatant = combatantFor(actor);
+  const flag = combatant?.getFlag(SYSTEM_ID, "defenses") ?? {};
+  const count = combatant && flag.round === game.combat.round ? (flag.count ?? 0) : 0;
+  const staCost = combatant && count >= 1 && !actor.statuses?.has("activeDodge") ? 1 : 0;
+  const curSta = Number(actor.system.sta?.value ?? 0);
+  if (staCost > 0 && (actor.system.sta?.max ?? 0) > 0 && curSta < staCost) {
+    ui.notifications.warn(`${actor.name}: недостаточно Выносливости для дополнительной защиты (нужно ${staCost}, есть ${curSta}).`);
+    return null;
+  }
+
+  let skillKey = "dodge";
+  let subtitle = "Защита: Уклонение";
+  if (defType === "reposition") {
+    skillKey = "athletics";
+    subtitle = "Защита: Изменение позиции";
+  } else if (defType === "block") {
+    const item = bestHudBlockItem(actor);
+    skillKey = item?.skill ?? "melee";
+    subtitle = item ? `Защита: Блок (${item.item.name})` : `Защита: Блок (${SKILLS[skillKey]?.label ?? "Ближний бой"})`;
+  } else if (defType === "brawlBlock") {
+    const usePhys = ctOpt("improvedGrappling") && actor.statuses?.has("grappled")
+      && (actor.system.skills?.physique?.base ?? 0) > (actor.system.skills?.brawling?.base ?? 0);
+    skillKey = usePhys ? "physique" : "brawling";
+    subtitle = "Защита: Блок рукой";
+  }
+
+  // Добавляем модификаторы, действующие только на защиту (чтобы не дублировать те, что rollSkill уже добавит через statusRollMods("skill"))
+  const skillStatusLabels = new Set(statusRollMods(actor, "skill", { skill: skillKey }).map(m => m.label));
+  const extraParts = statusRollMods(actor, "defense").filter(m => !skillStatusLabels.has(m.label));
+  if (defType === "block" || defType === "brawlBlock") extraParts.push(...armWoundParts(actor));
+  if (defType === "block" && actor.system.fx?.blockParry) {
+    extraParts.push({ label: "Эликсир («Тиара»)", value: actor.system.fx.blockParry });
+  }
+  if (actor.statuses?.has("flying") && actor.system.derived?.crit?.flight) {
+    extraParts.push({ label: "Ранение крыла (в полёте)", value: actor.system.derived.crit.flight });
+  }
+  if (ctEnabled()) {
+    if (defType === "block" && ctOpt("dualWieldOverhaul") && hasWeaponAndShield(actor)) {
+      extraParts.push({ label: "Щит и оружие (переработка парного боя)", value: 2 });
+    }
+    if ((defType === "dodge" || defType === "reposition") && catSetActive(actor)) {
+      extraParts.push({ label: "Комплект Кота", value: 1 });
+    }
+  }
+
+  const res = await actor.rollSkill(skillKey, { subtitle, extraParts, skipDialog });
+  if (!res) return null;
+  if (combatant) {
+    await combatant.setFlag(SYSTEM_ID, "defenses", { round: game.combat.round, count: count + 1 });
+    if (staCost > 0) {
+      await actor.update({ "system.sta.value": Math.max(0, Number(actor.system.sta?.value ?? 0) - staCost) });
+    }
+  }
+  return res;
+}
 
 export function onTogglePop(event, target) {
   const raw = target.dataset.pop;
@@ -48,7 +151,11 @@ export async function onSocket(event, target) {
 }
 
 export async function onRollSkill(event, target) {
-  await this.actor?.rollSkill(target.dataset.skill, { skipDialog: event.shiftKey });
+  if (!this.actor) return;
+  if (target.classList.contains("hm-dt")) {
+    return runHudDefense(this.actor, target.dataset.skill, { skipDialog: event.shiftKey });
+  }
+  await this.actor.rollSkill(target.dataset.skill, { skipDialog: event.shiftKey });
 }
 
 export async function onCastSpell(event, target) {
@@ -143,9 +250,11 @@ export async function onAimTurn() {
 }
 
 export async function onManualDamage() {
-  if (!this.actor) return;
+  const targeted = [...new Set([...(game.user.targets ?? [])].map(t => t.actor).filter(Boolean))];
+  const actors = targeted.length ? targeted : (this.actor ? [this.actor] : []);
+  if (!actors.length) return;
   const { manualDamage } = await import("../../combat/manual.mjs");
-  await manualDamage([this.actor]);
+  await manualDamage(actors);
 }
 
 export async function onControlCheck() { if (this.actor) await controlCheck(this.actor); }

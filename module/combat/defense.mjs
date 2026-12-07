@@ -80,7 +80,7 @@ export function deflectLevel(actor) {
 const hasMeleeInHand = actor => actor.itemTypes.weapon.some(w => !w.system.isRanged && isReadyWeapon(actor, w) && !isBroken(w));
 
 /** Защиты, которые делаются рукой с оружием или щитом: к ним идёт штраф ран руки. */
-const ARM_DEFENSES = ["block", "parry", "brawlBlock"];
+const ARM_DEFENSES = ["block", "parry", "brawlBlock", "deflect"];
 
 /**
  * Ограничения защиты (стр. 164) — одни и те же для кнопки, окна и итога окна.
@@ -188,6 +188,13 @@ export async function defend(message, target, defense, { skipDialog = false, mes
   defense = check.defense;
   let items = check.items;
 
+  // Проверка Выносливости за дополнительную защиту / Рассеивание до открытия окна и броска
+  const preCost = defenseCostInfo(actor);
+  const preNeed = (defense === "dispel" ? dispelCost(attack) : 0) + (preCost.combatant ? preCost.cost : 0);
+  if (preNeed > 0 && (actor.system.sta?.max ?? 0) > 0 && (actor.system.sta?.value ?? 0) < preNeed) {
+    return ui.notifications.warn(`${actor.name}: недостаточно Выносливости для защиты (нужно ${preNeed}, есть ${actor.system.sta?.value ?? 0}).`);
+  }
+
   let cfg = { defense, itemId: items[0]?.id ?? "", situations: [], outnumbered: 1, mod: 0, luck: 0, messageMode: mode };
   if (!skipDialog) {
     cfg = await defenseDialog(actor, attack, cfg, items);
@@ -226,9 +233,15 @@ function defenseSkillKey(type, item, actor = null) {
 function defenseBase(actor, typeKey, item, attack = null) {
   const type = DEFENSE_TYPES[typeKey] ?? DEFENSE_TYPES.dodge;
   if (type.skill === "deflect") {
-    let base = actor.system.stats.dex.effective + deflectLevel(actor);
+    let base = actor.system.stats.dex.effective + deflectLevel(actor) + (actor.system.derived?.actionMod ?? 0);
     for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
+    for (const m of armWoundParts(actor)) base += m.value;
     if (attack?.leyDefenseMod) base += Number(attack.leyDefenseMod) || 0;
+    if (actor.statuses?.has("flying") && actor.system.derived?.crit?.flight) base += actor.system.derived.crit.flight;
+    if (ctEnabled()) {
+      const atkActor = attack ? (resolveActor(attack.attacker?.tokenUuid) ?? resolveActor(attack.attacker?.actorUuid)) : null;
+      if (atkActor?.type === "monster" && wolfSetActive(actor)) base += 2;
+    }
     return base;
   }
   const skKey = defenseSkillKey(type, item, actor);
@@ -375,6 +388,15 @@ function defenseCostInfo(actor) {
 }
 
 async function rollDefense(message, attack, actor, defender, cfg, items, { skipDialog = false, auto = false } = {}) {
+  // Контроль Выносливости ДО траты реакции и броска: при 0 Вын нельзя делать доп. защиту или Рассеивание
+  const cost = defenseCostInfo(actor);
+  const dispelSta = cfg.defense === "dispel" ? dispelCost(attack) : 0;
+  const totalDefSta = dispelSta + (cost.combatant ? cost.cost : 0);
+  const curSta = Number(actor.system.sta?.value ?? 0);
+  if (totalDefSta > 0 && (actor.system.sta?.max ?? 0) > 0 && curSta < totalDefSta) {
+    ui.notifications.warn(`${actor.name}: недостаточно Выносливости для защиты (нужно ${totalDefSta}, есть ${curSta}).`);
+    return null;
+  }
   // Ответное Изменение позиции: если бесплатная реакция уже потрачена, не сжигаем молча редкие ресурсы
   let repositionReactionNotes = [];
   if (cfg.defense === "reposition" && ctEnabled() && ctOpt("repositionMode") === "reaction") {
@@ -394,9 +416,10 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
   const item = items.find(i => i.id === cfg.itemId) ?? null;
   const parts = [];
   if (type.skill === "deflect") {
-    // Навык профессии: Лвк + уровень «Отбивания стрел»
+    // Навык профессии: Лвк + уровень «Отбивания стрел» (+ штрафы ран ко всем действиям и ран руки через ARM_DEFENSES)
     const dex = actor.system.stats.dex;
     parts.push({ label: dex.label, value: dex.effective, always: true }, { label: "Отбивание стрел", value: deflectLevel(actor), always: true });
+    if (actor.system.derived?.actionMod) parts.push({ label: "Ранения: ко всем действиям", value: actor.system.derived.actionMod });
   } else {
     const skillKey = defenseSkillKey(type, item, actor);
     const skill = actor.system.skills[skillKey];
@@ -473,7 +496,6 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
   }
 
   // Вын за дополнительную защиту
-  const cost = defenseCostInfo(actor);
   if (cost.combatant) {
     await cost.combatant.setFlag("vedmak", "defenses", { round: game.combat.round, count: cost.count + 1 });
     if (cost.cost) {
@@ -496,9 +518,13 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
       notes.push(rel.value > 0 ? `${item.item.name}: надёжность ${rel.value}/${rel.max}.` : `${item.item.name} сломан — больше не защищает.`);
     }
     if (cfg.defense === "brawlBlock") {
-      damageOnBlock = !attack.noDamage;
-      fixedLocation = Math.random() < 0.5 ? "rightArm" : "leftArm";
-      notes.push("Удар принят на руку: урон по подставленной конечности, броня работает.");
+      damageOnBlock = !attack.noDamage && !attack.weapon?.unarmed;
+      if (damageOnBlock) {
+        fixedLocation = Math.random() < 0.5 ? "rightArm" : "leftArm";
+        notes.push("Удар принят на руку: урон по подставленной конечности, броня работает.");
+      } else if (attack.weapon?.unarmed) {
+        notes.push("Блок в рукопашной: безоружный удар отражён без урона.");
+      }
     }
     if (cfg.defense === "parry") notes.push("Парирование: атака отменена, атакующий ошеломлён.");
     if (cfg.defense === "deflect") notes.push(`Снаряд отбит. Его можно направить в цель в пределах 10 м: она защищается против броска ${roll.total} или ошеломлена. Бомба взрывается там, куда отбита; если цель уклонилась — разброс.`);

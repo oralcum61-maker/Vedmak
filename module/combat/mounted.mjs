@@ -10,12 +10,15 @@ import { buildSkillParts } from "../core/skill-parts.mjs";
 
 const rowFor = (table, n) => table.find(([a, b]) => n >= a && n <= b);
 
-/** Основа управления: Реа + навык + модификатор скакуна. */
+/** Основа управления: Реа + навык + модификатор скакуна (с учётом множителя ранений на skill.base). */
 function controlBase(actor, mountKey) {
   const m = MOUNTS[mountKey] ?? MOUNTS.horse;
   const skill = actor.system.skills[m.skill];
+  const stat = actor.system.stats[SKILLS[m.skill]?.stat ?? "ref"];
+  const sum = (stat?.effective ?? 0) + (skill?.total ?? 0) + (skill?.penalty || 0);
   // Отрицательная основа допустима: книга (стр. 157) обрезает только вычитание критического провала
-  return actor.system.stats.ref.effective + skill.total + m.mod + (skill.penalty || 0);
+  const base = Number.isFinite(skill?.base) && skill.base !== Math.max(0, sum) ? skill.base : sum;
+  return base + m.mod;
 }
 
 /** Проверка управления: Реа + Верховая езда (Мореходство) + модификатор скакуна + 1d10 против СЛ манёвра. */

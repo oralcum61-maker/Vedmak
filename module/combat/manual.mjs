@@ -1,10 +1,14 @@
 // Урон без атаки (падение, бомба, ловушка, огонь) и отдых/лечение (стр. 154, 165, 171, 173–174).
 
-import { LOCATIONS_HUMANOID, LOCATIONS_MONSTER, HEALING_DAYS } from "../config/combat.mjs";
+import { LOCATIONS_HUMANOID, HEALING_DAYS, locationsForActor } from "../config/combat.mjs";
 import { bindDialog, commonFields } from "../dice/dialog-ui.mjs";
 import { renderTemplate, ringHtml } from "../util.mjs";
 import { postCard, rollFormula, asGM, registerGMHandler, resolveActor, userOwnsAny, doneKey } from "./common.mjs";
 import { applyDamageToActor, serialByActor } from "./damage.mjs";
+import { armorForLocation, snapshotArmorSp, diffArmorSp, undoArmorWear } from "./damage/armor.mjs";
+import { isIncorporeal, withDeferredFlight, flightAfterDamage } from "./monster-traits.mjs";
+import { prostheticFireResistReason } from "./prosthetics.mjs";
+import { registerChatAction } from "../core/chat-actions.mjs";
 import { STATUS_EFFECTS } from "./statuses.mjs";
 import { registerCombatHook } from "./combat-hooks.mjs";
 import { ctOpt } from "../config/combat-techniques.mjs";
@@ -12,6 +16,17 @@ import { AIM_MAX, aimBonus, clearAim } from "./aim.mjs";
 export { AIM_MAX, aimBonus, clearAim };
 
 const DAMAGE_STATUSES = ["burning", "poisoned", "bleeding", "frozen", "disoriented", "blind", "prone", "suffocating", "nauseated", "intoxicated", "hallucinating", "frightened"];
+const LEGS = ["rightLeg", "leftLeg"];
+const PHYS_TYPES = ["slashing", "piercing", "bludgeoning"];
+const MANUAL_UNDO_BTN = `<button type="button" class="vd-gm-only vd-undo-btn" data-vedmak="undoManualDamage" data-tooltip="Откатить ручной урон, износ брони и эффекты (ведущий)"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Откатить</button>`;
+
+function injectManualUndoButton(html) {
+  if (!html || html.includes('data-vedmak="undoManualDamage"')) return html;
+  if (html.includes('<div class="card-buttons">')) {
+    return html.replace(/(<div class="card-buttons">[\s\S]*?)(<\/div>)/, `$1\n    ${MANUAL_UNDO_BTN}\n  $2`);
+  }
+  return html.replace(/<\/div>\s*$/, `  <div class="card-buttons">\n    ${MANUAL_UNDO_BTN}\n  </div>\n</div>`);
+}
 
 /**
  * Нанести урон актёрам без броска атаки.
@@ -66,7 +81,7 @@ export async function manualDamage(actors, preset = {}) {
     applies.push({ uuid: actor.token?.uuid ?? actor.uuid, data });
   }
   // Параметры урона — во флаг карточки: по чужой цели ведущий пересчитает урон сам по ним, а не по запросу
-  const params = { formula: cfg.formula, damageType: cfg.damageType, ignoreArmor: cfg.ignoreArmor, nonLethal: cfg.nonLethal };
+  const params = { formula: cfg.formula, reason: cfg.reason, damageType: cfg.damageType, ignoreArmor: cfg.ignoreArmor, nonLethal: cfg.nonLethal };
   const per = Object.fromEntries(applies.map(a => [doneKey(a.uuid), { where: a.data.where, effects: a.data.effects }]));
   // Сначала карточка, потом применение: по карточке ведущий проверяет, что игрок вправе бить именно эти цели
   // (бомбу бросает игрок, а цели — чужие токены). Автор карточки — настоящий отправитель, от сервера Foundry
@@ -86,17 +101,41 @@ export async function manualDamage(actors, preset = {}) {
   return card;
 }
 
-/** Урон по одной или всем частям тела с бронёй, сопротивлениями и множителями. */
-export async function computeManual(actor, { total, damageType, where, ignoreArmor, nonLethal, status, statusChance = 100, statusRounds = "", presetEffects = null }) {
+/** Урон по одной или всем частям тела с бронёй, бесплотностью, анатомией, сопротивлениями и множителями. */
+export async function computeManual(actor, { total, damageType, where, ignoreArmor, nonLethal, reason = "", status, statusChance = 100, statusRounds = "", presetEffects = null }) {
   const sys = actor.system;
   const d = sys.derived;
-  const table = d.bodyType === "monster" ? LOCATIONS_MONSTER : LOCATIONS_HUMANOID;
+  const table = locationsForActor(actor);
+  const noLegs = !!sys.lacksLegs;
   let keys;
-  if (where === "all") keys = Object.keys(table);
-  else if (where === "roll" || !table[where]) {
-    const r = Math.ceil(Math.random() * 10);
-    keys = [Object.entries(table).find(([, l]) => r >= l.roll[0] && r <= l.roll[1])[0]];
+  if (where === "all") {
+    keys = Object.keys(table).filter(k => !(noLegs && LEGS.includes(k)));
+  } else if (where === "roll" || !table[where]) {
+    let picked = "torso";
+    for (let i = 0; i < 20; i++) {
+      const r = Math.ceil(Math.random() * 10);
+      let k = Object.entries(table).find(([, l]) => l.roll?.[0] > 0 && r >= l.roll[0] && r <= l.roll[1])?.[0];
+      if (!k || (noLegs && LEGS.includes(k))) continue;
+      if (k === "tail" && table.wing && Math.random() < 0.5) k = "wing";
+      picked = k;
+      break;
+    }
+    keys = [picked];
   } else keys = [where];
+
+  const isLight = damageType === "light";
+  const isPhys = isLight || PHYS_TYPES.includes(damageType);
+  const ghost = isPhys && isIncorporeal(actor);
+  const immune = !!sys.immunities?.includes?.(damageType);
+  const susceptible = !!sys.susceptibilities?.includes?.(damageType);
+  const tgtHasFlag = key => !!actor.effects?.some(e => e.active && e.flags?.vedmak?.[key]);
+  const resistMatches = list => isLight ? PHYS_TYPES.some(t => list?.includes?.(t)) : !!list?.includes?.(damageType);
+  const bear = actor.type === "character" ? d?.bearForm : null;
+  const baseResisted = resistMatches(sys.resistances)
+    || (tgtHasFlag("golemPhysResist") && isPhys)
+    || (tgtHasFlag("elementalResist") && damageType === "elemental")
+    || resistMatches(bear?.resist) || (!bear && resistMatches(d?.hideResist))
+    || !!prostheticFireResistReason(actor, { attack: { label: reason }, damageType });
 
   const rows = [];
   const wear = [];
@@ -104,22 +143,27 @@ export async function computeManual(actor, { total, damageType, where, ignoreArm
   // Куда пришёлся урон — для пересчёта ведущим той же части тела (applyManualDamage)
   const resolvedWhere = keys.length > 1 ? "all" : keys[0];
   for (const key of keys) {
-    const loc = d.armor?.[key] ?? { sp: 0, resist: [] };
+    const loc = armorForLocation(d.armor, key);
     const sp = ignoreArmor ? 0 : loc.sp;
     const after = Math.max(0, total - sp);
-    let mult = 1;
-    if ((!ignoreArmor && loc.resist?.includes(damageType)) || sys.resistances?.includes?.(damageType)) mult *= 0.5;
-    if (sys.susceptibilities?.includes?.(damageType)) mult *= 2;
-    if (sys.immunities?.includes?.(damageType)) mult = 0;
+    const resisted = baseResisted || (!ignoreArmor && resistMatches(loc.resist));
+    let mult = resisted ? 0.5 : 1;
+    if (susceptible) mult *= 2;
+    if (immune || ghost) mult = 0;
     const locMult = key === "head" ? Math.max(table[key].mult, d.headMult ?? 3) : table[key].mult;
     const value = Math.floor(after * mult * locMult);
     final += value;
-    if (after > 0 && loc.sp > 0 && !ignoreArmor) wear.push({ location: key, amount: 1 });
+    const isDupWing = key === "wing" && table.tail && !d.armor?.wing;
+    if (!ghost && !immune && after > 0 && loc.sp > 0 && !ignoreArmor && !isDupWing) wear.push({ location: key, amount: 1 });
     rows.push({ label: table[key].label, sp, locMult, mult, value });
   }
+  if (!ghost && !immune && final > 0 && tgtHasFlag("phoenixHalfDmgWounded") && sys.hp.value < d.woundThreshold) {
+    final = Math.floor(final / 2);
+  }
+
   let effects = [];
-  if (Array.isArray(presetEffects)) effects = presetEffects;
-  else if (status) {
+  if (Array.isArray(presetEffects)) effects = ghost ? [] : presetEffects;
+  else if (status && !ghost) {
     const label = CONFIG.statusEffects[status]?.name ?? status;
     if (statusChance >= 100) effects.push({ success: true, status, label, rounds: statusRounds });
     else {
@@ -137,12 +181,12 @@ const applyingManual = new Set();
 registerGMHandler("applyManualDamage", async ({ uuid, data, messageId }, userId) => {
   const actor = resolveActor(uuid);
   if (!actor || !data || typeof data !== "object") return;
+  const card = messageId ? game.messages.get(messageId) : null;
   let key = null;
   if (!userOwnsAny(userId, actor)) {
     // Цифры урона из запроса для чужой цели не берём: ведущий считает их сам по карточке (ниже)
     // Чужая цель (бомба, ловушка): только по карточке, которую создал сам отправитель, с этой целью в списке,
     // и один раз на цель
-    const card = game.messages.get(messageId);
     const flag = card?.flags.vedmak?.manualDamage;
     key = `${messageId}|${uuid}`;
     if (!flag?.targets?.includes(uuid) || card.author?.id !== userId
@@ -169,11 +213,104 @@ registerGMHandler("applyManualDamage", async ({ uuid, data, messageId }, userId)
     }
   }
   try {
-    await serialByActor(actor, () => applyDamageToActor(actor, data));
+    // Снимок до ручного урона — для отката ведущим кнопкой «Откатить»
+    const hpBefore = actor.system.hp.value;
+    const staBefore = actor.system.sta.value;
+    const shieldBefore = actor.system.shield?.value ?? 0;
+    const adrenalineTempBefore = actor.type === "character" ? (actor.system.adrenaline?.tempHp ?? 0) : null;
+    const deathPenaltyBefore = actor.system.deathSaves?.penalty ?? 0;
+    const monsterArmorBefore = actor.type === "monster" ? (actor.system.armor ?? 0) : null;
+    const armorBefore = snapshotArmorSp(actor);
+    const effectIdsBefore = new Set(actor.effects.map(e => e.id));
+    const wasDead = actor.statuses.has("dead");
+    const wasDisoriented = actor.statuses.has("disoriented");
+
+    const report = await serialByActor(actor, () => withDeferredFlight(actor, () => applyDamageToActor(actor, data)));
+    const dealt = Math.max(0, hpBefore - actor.system.hp.value);
+    if (!report?.shieldAbsorbedAll) {
+      await flightAfterDamage(actor, dealt, report?.forcedFlight ? { forced: true, reason: report.forcedFlight.reason } : {});
+    }
+
+    if (card) {
+      const undoEntry = {
+        uuid,
+        hp: hpBefore,
+        sta: staBefore,
+        shield: shieldBefore,
+        adrenalineTemp: adrenalineTempBefore,
+        deathPenalty: deathPenaltyBefore,
+        monsterArmor: monsterArmorBefore,
+        armorDeltas: diffArmorSp(actor, armorBefore),
+        createdEffectIds: actor.effects.filter(e => !effectIdsBefore.has(e.id)).map(e => e.id),
+        wasDead,
+        markedDead: !wasDead && actor.statuses.has("dead"),
+        wasDisoriented
+      };
+      const patch = { [`flags.vedmak.manualDamage.undo.${doneKey(uuid)}`]: undoEntry };
+      const nextContent = injectManualUndoButton(card.content);
+      if (nextContent !== card.content) patch.content = nextContent;
+      await card.update(patch);
+    }
   } finally {
     if (key) applyingManual.delete(key);
   }
-});
+}, { serialKey: ({ messageId }) => messageId || null });
+
+/** Откат применённого ручного урона (только ведущий). */
+registerGMHandler("undoManualDamage", async ({ messageId }, userId) => {
+  if (!game.users.get(userId)?.isGM) return;
+  const message = game.messages.get(messageId);
+  const md = message?.flags?.vedmak?.manualDamage;
+  if (!md?.undo || md.reverted) return;
+  const entries = Object.values(md.undo);
+  if (!entries.length) return;
+
+  for (const u of entries) {
+    const actor = resolveActor(u.uuid);
+    if (!actor) continue;
+    await serialByActor(actor, async () => {
+      const patch = { "system.hp.value": u.hp, "system.sta.value": u.sta };
+      if ("shield" in actor.system && Number.isFinite(u.shield)) patch["system.shield.value"] = u.shield;
+      if (actor.type === "character" && Number.isFinite(u.adrenalineTemp)) patch["system.adrenaline.tempHp"] = u.adrenalineTemp;
+      if ("deathSaves" in actor.system && Number.isFinite(u.deathPenalty)) patch["system.deathSaves.penalty"] = u.deathPenalty;
+      if (actor.type === "monster" && Number.isFinite(u.monsterArmor)) patch["system.armor"] = u.monsterArmor;
+      await actor.update(patch);
+      await undoArmorWear(actor, u.armorDeltas);
+
+      const shouldClearDead = u.markedDead ?? (!u.wasDead && actor.statuses.has("dead"));
+      const effectsToDel = (u.createdEffectIds ?? []).filter(id => actor.effects.has(id));
+      if (effectsToDel.length) await actor.deleteEmbeddedDocuments("ActiveEffect", effectsToDel);
+      if (shouldClearDead) {
+        if (actor.statuses.has("dead")) await actor.toggleStatusEffect("dead", { active: false });
+        await Promise.all(game.combats.map(c => {
+          const ids = c.combatants.filter(x => x.actor === actor && x.defeated).map(x => ({ _id: x.id, defeated: false }));
+          return ids.length ? c.updateEmbeddedDocuments("Combatant", ids) : null;
+        }));
+      }
+      if (u.wasDisoriented && !actor.statuses.has("disoriented")) {
+        await actor.toggleStatusEffect("disoriented", { active: true });
+      }
+    });
+  }
+
+  let content = String(message.content ?? "")
+    .replace(/<button\b[^>]*data-vedmak="undoManualDamage"[^>]*>[\s\S]*?<\/button>/g, "")
+    .replace(/(<div class="vedmak-card damage\b[^"]*)(")/, "$1 is-reverted$2");
+  const reportHtml = `<div class="applied-report"><p>Откат ведущего: ПЗ, Вын, броня и эффекты восстановлены.</p></div>`;
+  content = content.replace(/(<div class="card-body">[\s\S]*?)(<\/div>\s*(?:<div class="card-buttons">|<\/div>\s*$))/, `$1\n    ${reportHtml}\n  $2`);
+  await message.update({ content, "flags.vedmak.manualDamage.reverted": true });
+  ui.notifications?.info?.("Ручной урон откачен.");
+}, { gmOnly: true, lockKey: ({ messageId }) => messageId || null });
+
+export async function requestUndoManualDamage(message) {
+  if (!game.user.isGM) return ui.notifications.warn("Откатить ручной урон может только ведущий.");
+  const md = message?.flags?.vedmak?.manualDamage;
+  if (md?.reverted) return ui.notifications.info("Ручной урон уже откачен.");
+  if (!md?.undo) return ui.notifications.warn("У этой карточки нет снимка для отката.");
+  return asGM("undoManualDamage", { messageId: message.id });
+}
+
+registerChatAction("undoManualDamage", message => requestUndoManualDamage(message));
 
 /* -------------------------------------------------------------------------- */
 /*  Отдых и лечение                                                           */

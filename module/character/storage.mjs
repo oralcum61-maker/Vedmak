@@ -449,7 +449,7 @@ async function performSell({ storageUuid, itemUuid, qty, hagglePct = 0, haggleNo
     `<p>${sentence(`${esc(hero.name)} продал ${what} в лавку «${esc(storage.name)}» за ${crownsLabel(payout)}${noteTail}`)}</p>`,
     { icon: "fa-solid fa-coins" });
 
-  if (contra && game.user.isGM) {
+  if (contra) {
     await handleContrabandSaleRisk({ itemName, payout, dealMode: safeDealMode, heroName: hero.name, actorUuid: hero.uuid });
   }
   return msg;

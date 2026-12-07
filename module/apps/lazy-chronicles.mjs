@@ -2,7 +2,7 @@
 // Хроник Континента (Фракции/Заказы, Розыск, Болезни, Банк, Владения, Осады, Пульс Календаря),
 // Пути охотника, Хранилищ/Лавок и Привала.
 
-import { registerGMHandler } from "../core/sockets.mjs";
+import { registerGMHandler, resolveActor, userOwnsAny } from "../core/sockets.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import { aggregateDiseaseFlags } from "../config/diseases-flags.mjs";
@@ -315,11 +315,24 @@ export function registerChroniclesAndCommerceLazy() {
   registerChatAction("huntClaimLoot", async (message, button) => (await loadHunting()).handleHuntClaimLoot(message, button));
 
   // Розыск: сокеты и кнопки чата
+  const resolveHeroForAuth = actorUuid => {
+    if (!actorUuid) return null;
+    const raw = String(actorUuid).trim();
+    if (!raw) return null;
+    const doc = raw.includes(".") ? resolveActor(raw) : (game.actors?.get(raw) ?? resolveActor(raw));
+    return doc?.type === "character" ? doc : null;
+  };
+  const contrabandAuth = (d, _u, uid) => userOwnsAny(uid, resolveHeroForAuth(d?.actorUuid));
   registerGMHandler("wantedHeatActionCommit", async (data, userId) => (await loadWanted()).handleWantedHeatActionCommit(data, userId), {
     serialKey: ({ region }) => region || "wanted"
   });
-  registerGMHandler("wantedContrabandDirty", async data => (await loadWanted()).handleWantedContrabandDirty(data), { gmOnly: true });
-  registerGMHandler("wantedContrabandStandard", async data => (await loadWanted()).handleWantedContrabandStandard(data), { gmOnly: true });
+  registerGMHandler("wantedContrabandDirty", async (data, userId) => (await loadWanted()).handleWantedContrabandDirty(data, userId), {
+    auth: contrabandAuth,
+    serialKey: ({ regionKey }) => regionKey || "wanted"
+  });
+  registerGMHandler("wantedContrabandStandard", async (data, userId) => (await loadWanted()).handleWantedContrabandStandard(data, userId), {
+    auth: contrabandAuth
+  });
   registerChatAction("wantedAdjustHeat", async (m, b) => (await loadWanted()).handleWantedAdjustHeat(m, b));
   registerChatAction("wantedAdvanceDays", async (m, b) => (await loadWanted()).handleWantedAdvanceDays(m, b));
   registerChatAction("wantedContrabandAudit", async (m, b) => (await loadWanted()).handleWantedContrabandAudit(m, b));

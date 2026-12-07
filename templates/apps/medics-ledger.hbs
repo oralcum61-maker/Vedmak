@@ -19,6 +19,21 @@
     </nav>
   </header>
 
+  <div class="vd-med-actors">
+    <label class="vd-med-pick">
+      <span><i class="fa-solid fa-bed-pulse" aria-hidden="true"></i> Пациент</span>
+      <select name="medPatient" aria-label="Пациент">
+        {{#each patients}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{else}}<option value="">— нет персонажей —</option>{{/each}}
+      </select>
+    </label>
+    <label class="vd-med-pick">
+      <span><i class="fa-solid fa-hand-holding-medical" aria-hidden="true"></i> Целитель</span>
+      <select name="medHealer" aria-label="Целитель">
+        {{#each healers}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{else}}<option value="">— сам пациент —</option>{{/each}}
+      </select>
+    </label>
+  </div>
+
   {{#if isCatalogTab}}
   <div class="vd-med-filter">
     <input type="text" name="medSearch" value="{{search}}" placeholder="Поиск по названию, симптомам или лечению…">
@@ -75,7 +90,7 @@
 
     {{#if isCatalogTab}}
       {{#each catalog}}
-      <article class="vd-med-card" data-disease-key="{{key}}">
+      <article class="vd-med-card" data-disease-key="{{key}}" data-category="{{category}}" data-search="{{searchText}}">
         <div class="vd-med-card-top">
           <div class="vd-med-card-name">
             <h3>{{name}}</h3>
@@ -95,13 +110,12 @@
         </div>
         {{/if}}{{/if}}
       </article>
-      {{else}}
-      <div class="vd-med-empty">
+      {{/each}}
+      <div class="vd-med-empty vd-med-catalog-empty" hidden>
         <span class="vd-med-empty-crest" aria-hidden="true"><i class="fa-solid fa-magnifying-glass"></i></span>
         <h3>Ничего не найдено</h3>
         <p>Измените поисковый запрос или выберите другую категорию.</p>
       </div>
-      {{/each}}
     {{/if}}
   </div>
 </section>

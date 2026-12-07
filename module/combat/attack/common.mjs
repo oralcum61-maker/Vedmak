@@ -183,11 +183,11 @@ export function describeSource(actor, source) {
     // Чудовище выбирает вид атаки, как персонаж; первой стоит обычная — со скоростью атаки (СА), как в книге.
     // Быстрая и сильная — по просьбе автора (PLAN 4.40); приёмы оружием — только у изготовленного оружия ближнего боя
     if (w.isCrossbow) types = pick(ATTACK_TYPES, ["single"]);
-    else if (w.isRanged) types = pick(ATTACK_TYPES, w.isThrown ? ["single", "fast", "strong"] : ["single", "strong"]);
+    else if (w.isRanged) types = pick(ATTACK_TYPES, (w.isThrown || (w.isBow && !w.effect("slowReload"))) ? ["single", "fast", "strong"] : ["single", "strong"]);
     else types = pick(ATTACK_TYPES, w.category === "natural" ? ["single", "fast", "strong"]
       : ["single", "fast", "strong", "pommel", "disarm", "trip"]);
   } else if (w.isCrossbow) types = pick(ATTACK_TYPES, ["single"]);
-  else if (w.isBow) types = pick(ATTACK_TYPES, ["single", "strong"]);
+  else if (w.isBow) types = pick(ATTACK_TYPES, w.effect("slowReload") ? ["single", "strong"] : ["single", "fast", "strong"]);
   else if (w.isThrown) types = pick(ATTACK_TYPES, ["fast", "strong"]);
   else {
     const meleeKeys = ctOpt("dualWieldOverhaul")
@@ -340,23 +340,55 @@ export function usesArm(src, typeKey) {
   return src.kind === "weapon" || src.kind === "shield";
 }
 
-/** Боеприпас для лука или арбалета: надетый, иначе стандартный, иначе любой с остатком (кроме болтов скорпио). */
-function pickAmmo(actor) {
-  const ammo = actor.itemTypes.gear.filter(g => g.system.category === "ammo" && (g.system.quantity ?? 0) > 0
+/** Боеприпас для лука или арбалета: стрелы для лука, болты для арбалета, иначе нейтральные (без болтов скорпио). */
+function pickAmmo(actor, w) {
+  const all = actor.itemTypes.gear.filter(g => g.system.category === "ammo" && (g.system.quantity ?? 0) > 0
     && !/скорпио/i.test(g.name));
-  return ammo.find(g => g.system.equipped) ?? ammo.find(g => /стандартн/i.test(g.name)) ?? ammo[0] ?? null;
+  const isArrow = g => /стрел/i.test(g.name) && !/болт/i.test(g.name);
+  const isBolt = g => /болт/i.test(g.name) && !/стрел/i.test(g.name);
+  const isNeutral = g => !/стрел/i.test(g.name) && !/болт/i.test(g.name);
+  const pickFrom = list => list.find(g => g.system.equipped) ?? list.find(g => /стандартн/i.test(g.name)) ?? list[0] ?? null;
+  if (w?.isBow) {
+    const arrows = all.filter(isArrow);
+    const neutral = all.filter(isNeutral);
+    return arrows.find(g => g.system.equipped)
+      ?? neutral.find(g => g.system.equipped)
+      ?? pickFrom(arrows)
+      ?? pickFrom(neutral);
+  }
+  if (w?.isCrossbow) {
+    const bolts = all.filter(isBolt);
+    const neutral = all.filter(isNeutral);
+    return bolts.find(g => g.system.equipped)
+      ?? neutral.find(g => g.system.equipped)
+      ?? pickFrom(bolts)
+      ?? pickFrom(neutral);
+  }
+  return pickFrom(all);
 }
 
 /**
- * Выстрел тратит боеприпас (персонажи, настройка «Бой: расход боеприпасов»).
- * @returns {Promise<{note: string, item: Item}|null|false>} строка для карточки и боеприпас; false — стрелять нечем
+ * Выстрел или бросок метательного тратит 1 шт. (персонажи, настройка «Бой: расход боеприпасов»).
+ * @returns {Promise<{note: string, item: Item|null}|null|false>} строка для карточки и боеприпас; false — нечем стрелять/бросать
  */
 export async function spendAmmo(actor, src) {
   const w = src.item?.system;
-  if (!w || !(w.isBow || w.isCrossbow) || actor.type !== "character" || !game.settings.get("vedmak", "ammo")) return null;
-  const ammo = pickAmmo(actor);
+  if (!w || actor.type !== "character" || !game.settings.get("vedmak", "ammo")) return null;
+  if (w.isThrown) {
+    const qty = Number(w.quantity ?? 0);
+    if (qty <= 0) {
+      ui.notifications.warn(`${actor.name}: закончились «${src.item.name}». Пополните запас или выключите расход в настройках.`);
+      return false;
+    }
+    const left = qty - 1;
+    await src.item.update({ "system.quantity": left });
+    return { note: `Метательное: ${src.item.name} (осталось ${left}).${left ? "" : " Последний!"}`, item: null };
+  }
+  if (!(w.isBow || w.isCrossbow)) return null;
+  const ammo = pickAmmo(actor, w);
   if (!ammo) {
-    ui.notifications.warn(`${actor.name}: нет боеприпасов для «${src.item.name}». Добавьте их в снаряжение или выключите расход в настройках.`);
+    const kind = w.isBow ? "стрел" : "болтов";
+    ui.notifications.warn(`${actor.name}: нет подходящих боеприпасов (${kind}) для «${src.item.name}». Добавьте их в снаряжение или выключите расход в настройках.`);
     return false;
   }
   const left = ammo.system.quantity - 1;

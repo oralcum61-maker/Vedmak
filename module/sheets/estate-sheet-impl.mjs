@@ -151,16 +151,24 @@ export class EstateSheetImpl {
     const curItems = (itemsByComp[this.estState.compartment] ?? []).sort((a, b) => compareRu(a.name, b.name));
 
     const bankOn = ccEnabled("continentalBank");
+    const linkedBankId = system.upkeep?.bankAccountId ?? "";
     const bankAccounts = bankOn ? bankLedger().accounts
       .map(a => {
-        const owned = (a.ownerIds ?? []).some(id => ownerIdsSet.has(id));
+        const accOwners = a.owners ?? a.ownerIds ?? [];
+        const ownedByEstate = accOwners.some(id => ownerIdsSet.has(id));
+        const ownedByUser = accOwners.some(id => (game.actors.get(id) ?? fromUuidSync(id))?.isOwner);
+        const isLinked = a.id === linkedBankId;
+        if (!gm && !ownedByEstate && !ownedByUser && !isLinked) return null;
+        const canSeeBalance = gm || ownedByUser;
+        const balSuffix = canSeeBalance ? ` (${a.balances?.crowns ?? 0} кр.)` : "";
         return {
           id: a.id,
-          owned,
-          label: `${owned ? "★ " : ""}${BANK_HOUSES[a.bank]?.label ?? a.bank} · ${a.number} (${a.balances?.crowns ?? 0} кр.)`,
-          selected: a.id === (system.upkeep?.bankAccountId ?? "")
+          owned: ownedByEstate,
+          label: `${ownedByEstate ? "★ " : ""}${BANK_HOUSES[a.bank]?.label ?? a.bank} · ${a.number}${balSuffix}`,
+          selected: isLinked
         };
       })
+      .filter(Boolean)
       .sort((a, b) => Number(b.owned) - Number(a.owned)) : [];
 
     Object.assign(context, {
@@ -267,6 +275,7 @@ export class EstateSheetImpl {
       .map(a => `<option value="${esc(a.key)}">${esc(a.label)} (${a.cost} кр., Ранг ${ROMAN_RANK[a.minRank]}+) — ${esc(a.bonus.slice(0, 60))}</option>`).join("");
     if (!opts) return ui.notifications.warn("Нет доступных пристроек для текущего ранга владения.");
 
+    const gm = !!game.user?.isGM;
     const picked = await DialogV2.wait({
       window: { title: "Построить пристройку", icon: "fa-solid fa-hammer" },
       classes: ["vedmak", "vedmak-dialog"],
@@ -275,24 +284,25 @@ export class EstateSheetImpl {
         <p class="hint">Свободных ячеек: <b>${d.slotsFree} из ${d.slotsMax}</b>.</p>
         <div class="form-group"><label>Пристройка</label><select name="key">${opts}</select></div>
         <div class="form-group"><label>Тема (для Библиотеки, необязательно)</label><input type="text" name="topic" placeholder="Чудовища / История / Магия"></div>
-        <label class="vd-cb-chk"><input type="checkbox" name="instant" checked> Сразу готова (иначе стройка 1 мес. по Календарю)</label>
+        ${gm ? `<label class="vd-cb-chk"><input type="checkbox" name="instant" checked> Сразу готова (иначе стройка 1 мес. по Календарю)</label>` : `<p class="hint">Стройка займёт время по Календарю (завершить досрочно может ведущий).</p>`}
       </div>`,
       buttons: [
         { action: "ok", label: "Добавить", default: true,
-          callback: (e, btn) => ({ key: btn.form.elements.key.value, topic: btn.form.elements.topic.value.trim(), instant: !!btn.form.elements.instant.checked }) },
+          callback: (e, btn) => ({ key: btn.form.elements.key.value, topic: btn.form.elements.topic.value.trim(), instant: gm && !!btn.form.elements.instant?.checked }) },
         { action: "cancel", label: "Отмена" }
       ],
       rejectClose: false
     });
     if (!picked || picked === "cancel") return;
+    const instant = gm && !!picked.instant;
     const cfg = ESTATE_ADDITIONS[picked.key];
     const list = foundry.utils.deepClone(this.actor.system.additions ?? []);
     const now = game.time?.worldTime ?? 0;
     list.push({
       id: foundry.utils.randomID(),
       key: picked.key,
-      status: picked.instant ? "built" : "building",
-      finishAt: picked.instant ? 0 : now + (cfg?.buildDays ?? 30) * 86400,
+      status: instant ? "built" : "building",
+      finishAt: instant ? 0 : now + (cfg?.buildDays ?? 30) * 86400,
       topic: picked.topic
     });
     await this.actor.update({ "system.additions": list });
@@ -323,32 +333,34 @@ export class EstateSheetImpl {
     const opts = Object.values(ESTATE_FORTIFICATIONS)
       .filter(f => !f.requires || haveKeys.has(f.requires))
       .map(f => `<option value="${esc(f.key)}">${esc(f.label)} (${f.cost} кр.${f.sr ? `, +${f.sr} РБ` : ""})</option>`).join("");
+    const gm = !!game.user?.isGM;
     const picked = await DialogV2.wait({
       window: { title: "Возвести укрепление", icon: "fa-solid fa-shield-halved" },
       classes: ["vedmak", "vedmak-dialog"],
       position: { width: 500 },
       content: `<div class="vedmak-roll-dialog">
         <div class="form-group"><label>Укрепление</label><select name="key">${opts}</select></div>
-        <label class="vd-cb-chk"><input type="checkbox" name="instant" checked> Сразу готово (иначе таймер стройки)</label>
+        ${gm ? `<label class="vd-cb-chk"><input type="checkbox" name="instant" checked> Сразу готово (иначе таймер стройки)</label>` : `<p class="hint">Возведение займёт время по Календарю (завершить досрочно может ведущий).</p>`}
       </div>`,
       buttons: [
         { action: "ok", label: "Возвести", default: true,
-          callback: (e, btn) => ({ key: btn.form.elements.key.value, instant: !!btn.form.elements.instant.checked }) },
+          callback: (e, btn) => ({ key: btn.form.elements.key.value, instant: gm && !!btn.form.elements.instant?.checked }) },
         { action: "cancel", label: "Отмена" }
       ],
       rejectClose: false
     });
     if (!picked || picked === "cancel") return;
+    const instant = gm && !!picked.instant;
     const cfg = ESTATE_FORTIFICATIONS[picked.key];
     const list = foundry.utils.deepClone(this.actor.system.fortifications ?? []);
     const now = game.time?.worldTime ?? 0;
     list.push({
       id: foundry.utils.randomID(),
       key: picked.key,
-      status: picked.instant ? "built" : "building",
+      status: instant ? "built" : "building",
       hp: cfg?.hp ?? 0,
       maxHp: cfg?.hp ?? 0,
-      finishAt: picked.instant ? 0 : now + (cfg?.buildDays ?? 14) * 86400
+      finishAt: instant ? 0 : now + (cfg?.buildDays ?? 14) * 86400
     });
     await this.actor.update({ "system.fortifications": list });
   }

@@ -96,8 +96,25 @@ export function activeDuelPills(actor) {
   if (vsCount) pills.push({ label: `Эффекты по целям: ${vsCount}`, tone: "gold", tip: "Активные парные бонусы (Воззвание, Обман, Подкуп, Изучение, Эффектный вид)" });
   const bondCount = Object.keys(actor.getFlag("vedmak", "verbalBonds") ?? {}).length;
   if (bondCount) pills.push({ label: `Узы: ${bondCount}`, tone: "gold", tip: "Постоянные модификаторы (Роман, Пытка)" });
+  if (mods.implyUsed) pills.push({ label: "Намёк исп.", tone: "gold", tip: "«Намёк» ограничен 1 разом за дуэль (сбросьте дуэль для повторного использования)" });
   if (isCatSchoolActor(actor)) pills.push({ label: "Школа Кота: иммун.", tone: "gold", tip: "Иммунитет к Язвить, Поддразнить, Флирт, Сдружиться, Роман; без −2 к Прекратить" });
   return pills;
+}
+
+/** Использован ли уже приём «Намёк» в текущей дуэли (лимит: 1 раз за дуэль). */
+export function isImplyUsed(actor) {
+  return Boolean(voEnabled() && actor?.getFlag("vedmak", "duelMods.implyUsed"));
+}
+
+/** Сбросить одноразовый бонус «Изучения» после его использования на следующем ходе против цели. */
+export async function consumeStudyBonus(actor, target) {
+  if (!voEnabled() || !actor || !target) return false;
+  const pk = pairKey(target);
+  if (!SAFE_FLAG_PART.test(pk)) return false;
+  const path = `duelMods.vs.${pk}.study`;
+  if (!actor.getFlag("vedmak", path)) return false;
+  await actor.unsetFlag("vedmak", path);
+  return true;
 }
 
 /** Участвует ли актёр прямо сейчас в активном физическом бою. */
@@ -343,13 +360,14 @@ export function checkSecondaryDefense(defender, action, atk, defTotal) {
 }
 
 /** Сформировать эффект и строки исхода для Приёмов Переработки. */
-export function buildToolOutcome(atk, action, hit, who) {
+export function buildToolOutcome(atk, action, hit, who, attackMessageId = null) {
   const lines = [];
   let toolEffect = null;
   if (hit || atk.key === "torture") {
     toolEffect = {
       key: atk.key, hit, attackerUuid: atk.attacker.tokenUuid ?? atk.attacker.actorUuid,
-      defenderUuid: who.tokenUuid ?? who.actorUuid, crowns: Number(atk.crowns) || 0
+      defenderUuid: who.tokenUuid ?? who.actorUuid, crowns: Number(atk.crowns) || 0,
+      ...(attackMessageId ? { attackMessageId } : {})
     };
     if (hit) lines.push(action?.effect || `Приём «${atk.label}» успешно применён.`);
     else if (atk.key === "torture") lines.push("Цель выдержала Смелость (+3 Запугиванию не получено), но все цели всё равно накладывают постоянные −3 к вашим навыкам Эмп!");
@@ -501,16 +519,34 @@ export async function applyVerbalModEffect(modEffect, toolEffect, attacker, defe
       await attacker.setFlag("vedmak", `duelMods.vs.${dKey}.study`, 2);
       report.push(`Изучение: ${attacker.name} получает +2 ко всем словесным проверкам против ${defender.name} до конца след. хода.`);
     } else if (toolEffect.key === "bribe" && toolEffect.hit) {
-      const b = Math.floor((Number(toolEffect.crowns) || 0) / 50);
+      const crowns = Math.max(0, Math.floor(Number(toolEffect.crowns) || 0));
+      let paidCrowns = crowns;
+      if (crowns > 0 && attacker.system?.money) {
+        const have = Number(attacker.system.money.crowns ?? 0);
+        if (have < crowns) {
+          report.push(`Подкуп: у ${attacker.name} недостаточно крон (${have} из ${crowns} кр.) — взятка не оплачена.`);
+          paidCrowns = 0;
+        } else {
+          await attacker.update({ "system.money.crowns": have - crowns });
+          report.push(`${attacker.name} передаёт взятку: −${crowns} кр. (осталось ${have - crowns} кр.).`);
+        }
+      }
+      const b = Math.floor(paidCrowns / 50);
       if (b > 0) {
         const p = `duelMods.vs.${dKey}.bribe`;
         const next = (Number(attacker.getFlag("vedmak", p)) || 0) + b;
         await attacker.setFlag("vedmak", p, next);
-        report.push(`Подкуп (${toolEffect.crowns} кр.): +${next} ко всем словесным атакам против ${defender.name}.`);
+        report.push(`Подкуп (${paidCrowns} кр.): +${next} ко всем словесным атакам против ${defender.name}.`);
       }
     } else if (toolEffect.key === "imply" && toolEffect.hit) {
-      await defender.setFlag("vedmak", "duelMods.selfDefMod", -4);
-      report.push(`Намёк: ${defender.name} получает −4 ко всем словесным защитам до конца сцены.`);
+      const prevImply = attacker.getFlag("vedmak", "duelMods.implyUsed");
+      if (prevImply && (!toolEffect.attackMessageId || prevImply !== toolEffect.attackMessageId)) {
+        report.push("Намёк: уже использован в этой дуэли (лимит — 1 раз за дуэль).");
+      } else {
+        await attacker.setFlag("vedmak", "duelMods.implyUsed", toolEffect.attackMessageId || true);
+        await defender.setFlag("vedmak", "duelMods.selfDefMod", -4);
+        report.push(`Намёк: ${defender.name} получает −4 ко всем словесным защитам до конца сцены.`);
+      }
     } else if (toolEffect.key === "torture") {
       const prevEmp = Number(attacker.getFlag("vedmak", `verbalBonds.${dKey}.tortureEmp`)) || 0;
       await attacker.setFlag("vedmak", `verbalBonds.${dKey}.tortureEmp`, prevEmp - 3);

@@ -33,14 +33,16 @@ export function damageText(attack) {
   return text;
 }
 
-/** Бросить часть тела по таблице цели (духи без ног перебрасывают попадания в ноги). */
+/** Бросить часть тела по таблице цели (духи без ног перебрасывают попадания в ноги; с Tails & Wings — хвост/крыло). */
 async function rollLocation(target) {
-  const table = target.system.derived.bodyType === "monster" ? LOCATIONS_MONSTER : LOCATIONS_HUMANOID;
-  const noLegs = target.system.lacksLegs;
+  const table = locationsForActor(target);
+  const noLegs = !!target.system.lacksLegs;
   for (let i = 0; i < 20; i++) {
     const roll = await new Roll("1d10").evaluate();
-    const key = Object.entries(table).find(([, l]) => roll.total >= l.roll[0] && roll.total <= l.roll[1])?.[0];
+    let key = Object.entries(table).find(([, l]) => l.roll?.[0] > 0 && roll.total >= l.roll[0] && roll.total <= l.roll[1])?.[0];
+    if (!key) continue;
     if (noLegs && LEGS.includes(key)) continue;
+    if (key === "tail" && table.wing && Math.random() < 0.5) key = "wing";
     return { key, roll };
   }
   return { key: "torso", roll: null };
@@ -78,8 +80,14 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
   if (attack.ctChargeImprovedAP && !wEffects.some(e => e.key === "improvedAP")) {
     wEffects.push({ key: "improvedAP", value: "" });
   }
-  const w = { ...baseW, effects: wEffects };
+  const isPommel = attack.attackType === "pommel" || attack.attackType === "pommelStrong";
   const isLightDamage = damageType === "light" || !!attack.ctLethalLight;
+  if (isPommel && !isLightDamage) damageType = "bludgeoning";
+  if (isPommel) {
+    const pommelStrip = new Set(["bleeding", "poison", "armorPiercing", "improvedAP", "ablating"]);
+    wEffects = wEffects.filter(e => !pommelStrip.has(e.key));
+  }
+  const w = { ...baseW, effects: wEffects };
   const has = key => (isLightDamage ? [] : (w.effects ?? [])).some(e => e.key === key);
   const effChance = key => {
     const srcEffs = isLightDamage ? (w.effects ?? []).filter(x => x.source) : (w.effects ?? []);
@@ -102,6 +110,7 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
   const notes = [];
   // Бонусы атакующего от алхимии: место крита (отвар катакана), шанс стихийных эффектов («Буря»)
   const attackerActor = resolveActor(attack.attacker?.tokenUuid) ?? resolveActor(attack.attacker?.actorUuid);
+  const atkHasFlag = key => !!attackerActor?.effects?.some(e => e.active && e.flags?.vedmak?.[key]);
   const critLocBonus = attackerActor?.system.fx?.critLocation ?? 0;
   const elementalBonus = attackerActor?.system.fx?.statusChance ?? 0;
   const ELEMENTAL = ["burning", "frozen", "prone"];
@@ -131,11 +140,45 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
   }
   const locCfg = table[location];
 
-  // Урон оружия
+  // Урон оружия + серебро (до множителя сильной атаки / навершия, чтобы ×2 и ×½ применялись и к серебряному урону)
   const main = await rollFormula(attack.damageFormula, { margin, sta: spell?.cost ?? 0 });
   if (main.roll) { rolls.push(main.roll); countDamageRoll(main.roll); }
   let dmg = main.total;
   parts.push({ label: `Урон ${attack.damageFormula}`, value: main.total });
+
+  // Серебро и метеоритная сталь (стр. 162, 175) + Аргентия (Расширенная алхимия); при ударе навершием серебро не работает
+  // Магия — не оружие: несеребряное сопротивление чудовищ к ней не относится (стр. 162)
+  const weakness = target.type === "monster" && !spell ? tsys.weakness : null;
+  const oilExtra = !spell ? (attackerActor?.items?.get(w.id)?.flags?.vedmak?.oilExtra ?? w.oilExtra ?? null) : null;
+  const cockatriceOil = !!(oilExtra?.doubleOil && atkHasFlag("cockatriceDoubleOil"));
+  const hasArgentia = !isPommel && !!(w.oil && (w.oil.target === "argentia" || oilExtra?.grantSilver));
+  const rawSilver = !isPommel && !!w.silverDamage?.trim?.();
+  const hasSilverDice = rawSilver && w.silverDamage.trim() !== "0";
+  const silver = rawSilver || hasArgentia;
+  const meteorite = has("meteorite");
+  // Медвежья форма берсерка: восприимчив к серебру (урон серебром прибавляется, как у чудовищ) и к маслу против проклятых
+  const bear = target.type === "character" ? tsys.derived?.bearForm : null;
+  if ((weakness === "silver" || (bear && !spell)) && silver) {
+    const argBonus = cockatriceOil ? (oilExtra?.silverBonus || "2d6") : "1d6";
+    const silverFormula = hasSilverDice
+      ? (hasArgentia ? `${w.silverDamage} + ${argBonus}` : w.silverDamage)
+      : (rawSilver && hasArgentia ? argBonus : "");
+    if (silverFormula && silverFormula !== "0") {
+      const s = await rollFormula(silverFormula);
+      if (s.roll) { rolls.push(s.roll); countDamageRoll(s.roll); }
+      dmg += s.total;
+      parts.push({
+        label: hasArgentia && hasSilverDice ? `Серебро + Аргентия (${silverFormula})`
+          : hasArgentia ? `Аргентия (${silverFormula})` : `Серебро ${w.silverDamage}`,
+        value: s.total
+      });
+    } else if (hasArgentia) {
+      notes.push("Аргентия: оружие считается серебряным.");
+    } else if (rawSilver) {
+      notes.push("Серебряный сплав: оружие считается серебряным без доп. костей.");
+    }
+  }
+
   if (attack.damageMult && attack.damageMult !== 1) {
     const before = dmg;
     dmg = Math.floor(dmg * attack.damageMult);
@@ -183,7 +226,6 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
   }
 
   // Бонусы урона от Расширенной алхимии (Росомаха, Отвар из медведя/утковола/тролля)
-  const atkHasFlag = key => !!attackerActor?.effects?.some(e => e.active && e.flags?.vedmak?.[key]);
   const isMeleeHit = !spell && !attack.isRanged;
   if (isMeleeHit && atkHasFlag("wolverineHalfHp") && attackerActor.system.hp.value <= attackerActor.system.hp.max / 2) {
     const wv = await rollFormula("1d6");
@@ -210,38 +252,6 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
     parts.push({ label: "Отвар из тролля (Трансм., +1d6)", value: tr.total });
   }
 
-  // Серебро и метеоритная сталь (стр. 162, 175) + Аргентия (Расширенная алхимия)
-  // Магия — не оружие: несеребряное сопротивление чудовищ к ней не относится (стр. 162)
-  const weakness = target.type === "monster" && !spell ? tsys.weakness : null;
-  const oilExtra = !spell ? (attackerActor?.items?.get(w.id)?.flags?.vedmak?.oilExtra ?? w.oilExtra ?? null) : null;
-  const cockatriceOil = !!(oilExtra?.doubleOil && atkHasFlag("cockatriceDoubleOil"));
-  const hasArgentia = !!(w.oil && (w.oil.target === "argentia" || oilExtra?.grantSilver));
-  const rawSilver = !!w.silverDamage?.trim?.();
-  const hasSilverDice = rawSilver && w.silverDamage.trim() !== "0";
-  const silver = rawSilver || hasArgentia;
-  const meteorite = has("meteorite");
-  // Медвежья форма берсерка: восприимчив к серебру (урон серебром прибавляется, как у чудовищ) и к маслу против проклятых
-  const bear = target.type === "character" ? tsys.derived?.bearForm : null;
-  if ((weakness === "silver" || (bear && !spell)) && silver) {
-    const argBonus = cockatriceOil ? (oilExtra?.silverBonus || "2d6") : "1d6";
-    const silverFormula = hasSilverDice
-      ? (hasArgentia ? `${w.silverDamage} + ${argBonus}` : w.silverDamage)
-      : (rawSilver && hasArgentia ? argBonus : "");
-    if (silverFormula && silverFormula !== "0") {
-      const s = await rollFormula(silverFormula);
-      if (s.roll) { rolls.push(s.roll); countDamageRoll(s.roll); }
-      dmg += s.total;
-      parts.push({
-        label: hasArgentia && hasSilverDice ? `Серебро + Аргентия (${silverFormula})`
-          : hasArgentia ? `Аргентия (${silverFormula})` : `Серебро ${w.silverDamage}`,
-        value: s.total
-      });
-    } else if (hasArgentia) {
-      notes.push("Аргентия: оружие считается серебряным.");
-    } else if (rawSilver) {
-      notes.push("Серебряный сплав: оружие считается серебряным без доп. костей.");
-    }
-  }
   if (adrenaline) {
     const a = await rollFormula(`${adrenaline}d6`);
     if (a.roll) { rolls.push(a.roll); countDamageRoll(a.roll); }
@@ -264,6 +274,7 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
   const coverRes = applyCover(rawDamage, cover);
   dmg = coverRes.dmg;
   const coverSp = coverRes.coverSp;
+  const coverBlockedAll = coverSp > 0 && coverSp >= rawDamage;
   if (coverRes.note) notes.push(coverRes.note);
 
   // Броня (+ Трансмутация Отвара из голема: уже имеющееся сопротивление игнорирует ПБ и снижает Улучш. ПБ до обычного)
@@ -283,7 +294,6 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
   }
   if (improvedAP && sp) sp = Math.floor(sp / 2);
   const afterArmor = Math.max(0, dmg - sp);
-  const penetrated = afterArmor > 0 && armor.sp > 0 && !ignoreArmor;
   if (attack.ignoreArmor && !spell) notes.push("Урон игнорирует броню.");
 
   // Сопротивление ×½ (не суммируется), восприимчивость ×2, невосприимчивость
@@ -306,42 +316,59 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
   if (susceptible) typeMult *= 2;
   if (immune) typeMult = 0;
 
+  // Бесплотность + Отвар из кающегося (серебро или масло против призраков бьёт полным уроном и материализует дух)
+  const penitentBypass = !spell && !coverBlockedAll && atkHasFlag("penitentSilver") && (silver || w.oil?.target === "specter");
+  const ghost = !spell && isIncorporeal(target) && !penitentBypass;
+  const materializeGhost = !spell && isIncorporeal(target) && penitentBypass;
+  const negated = ghost || immune || coverBlockedAll;
+  const penetrated = !negated && afterArmor > 0 && armor.sp > 0 && !ignoreArmor;
+
+  // Разрушающее: 1d6/2 урона ПБ (не срабатывает при иммунитете, бесплотности или полном поглощении укрытием)
+  let ablate = 0;
+  if (!negated && has("ablating")) {
+    const r = await new Roll("floor(1d6/2)").evaluate();
+    rolls.push(r); ablate = r.total;
+  }
+
   const locMult = location === "head" ? Math.max(locCfg.mult, d.headMult ?? 3) : locCfg.mult;
   let final = Math.floor(afterArmor * typeMult * locMult);
 
-  // Заклинание по всему телу («Дыхание дракона», «Облако жуков»): урон по каждой части — со своей бронёй и
-  // множителем, как ручной урон «по всем частям» (manual.mjs); износ брони — у каждой пробитой части
+  // Заклинание по всему телу («Дыхание дракона», «Облако жуков»): урон по каждой части — со своей бронёй, ПБ и
+  // множителем (учитывает locationsForActor, lacksLegs, ap/improvedAP/ablating); износ брони — у каждой пробитой части
   let wear;
   if (spell?.allLocations) {
     wear = [];
     const rows = [];
     final = 0;
-    const bodyTable = d.bodyType === "monster" ? LOCATIONS_MONSTER : LOCATIONS_HUMANOID;
-    for (const [key, cfg] of Object.entries(bodyTable)) {
-      const a = d.armor?.[key] ?? { sp: 0, resist: [] };
-      const after = Math.max(0, dmg - (spell.ignoreArmor ? 0 : a.sp));
-      const halved = reasons.some(r => r !== "броня") || (!spell.ignoreArmor && a.resist?.includes(damageType));
+    for (const [key, cfg] of Object.entries(table)) {
+      if (tsys.lacksLegs && LEGS.includes(key)) continue;
+      const a = armorForLocation(d.armor, key);
+      let locSp = ignoreArmor ? 0 : a.sp;
+      if (improvedAP && locSp) locSp = Math.floor(locSp / 2);
+      const after = Math.max(0, dmg - locSp);
+      const locArmorResist = !ap && !ignoreArmor && resistMatches(a.resist);
+      const halved = reasons.some(r => r !== "броня") || locArmorResist;
       const m = immune ? 0 : (halved ? 0.5 : 1) * (susceptible ? 2 : 1);
       const lm = key === "head" ? Math.max(cfg.mult, d.headMult ?? 3) : cfg.mult;
       const value = Math.floor(after * m * lm);
       final += value;
-      if (after > 0 && a.sp > 0 && !spell.ignoreArmor) wear.push({ location: key, amount: 1 });
+      const isDupWing = key === "wing" && table.tail && !d.armor?.wing;
+      if (!negated && !ignoreArmor && a.sp > 0 && !isDupWing) {
+        const wAmt = (after > 0 ? 1 : 0) + ablate;
+        if (wAmt > 0) wear.push({ location: key, amount: wAmt });
+      }
       rows.push(`${cfg.label.toLowerCase()} ${value}`);
     }
     notes.push(`По всему телу: ${rows.join(", ")}.`);
   }
 
-  // Бесплотность + Отвар из кающегося (серебро или масло против призраков бьёт полным уроном и материализует дух)
-  const penitentBypass = !spell && atkHasFlag("penitentSilver") && (silver || w.oil?.target === "specter");
-  const ghost = !spell && isIncorporeal(target) && !penitentBypass;
-  const materializeGhost = !spell && isIncorporeal(target) && penitentBypass;
   if (materializeGhost) notes.push("Отвар из кающегося: бесплотная цель получает полный урон и становится материальной до начала своего хода!");
   if (ghost) {
     final = 0;
     notes.push("Бесплотен: оружие проходит насквозь — нужен круг Ирдена или облако лунной пыли.");
   }
   // Отвар из феникса: ниже порога ранения получает половину урона
-  if (!ghost && final > 0 && tgtHasFlag("phoenixHalfDmgWounded") && tsys.hp.value < d.woundThreshold) {
+  if (!negated && final > 0 && tgtHasFlag("phoenixHalfDmgWounded") && tsys.hp.value < d.woundThreshold) {
     final = Math.floor(final / 2);
     notes.push("Отвар из феникса (ниже порога ранения): урон снижен вдвое.");
   }
@@ -350,7 +377,7 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
   let crit = null;
   let critLethalBonus = 0;
   let complexStaBonus = 0;
-  if (critLevel && !ghost) {
+  if (critLevel && !negated) {
     const lvl = CRIT_LEVELS[critLevel];
     const resolvedNlMode = attack.nonLethal && ctOpt("nonLethalCrits")
       ? (nonLethalCritMode || "knockout") : "";
@@ -363,6 +390,20 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
         wound: null, woundLabel: "Оглушение / Вырубить (без травмы)",
         woundText: `Несмертельный крит «Вырубить»: ранение не наносится, +${bonus} несмертельного урона (крит ${lvl.bonus} + врезка ${NONLETHAL_CRIT_EXTRA[critLevel] ?? 0}).`,
         woundLocation: location, knockout: true
+      };
+    } else if (attack.nonLethal && !ctOpt("nonLethalCrits") && critLevel === "deadly") {
+      // Без хоумрула CT несмертельный удар (кулак, навершие) не убивает и не отрубает конечности — нокаут/оглушение
+      let bonus = lvl.bonus;
+      if (isMeleeHit && atkHasFlag("doubleCritBonus")) {
+        bonus *= 2;
+        notes.push(`«Волк»: дополнительный критический урон удвоен (+${bonus}).`);
+      }
+      final += bonus;
+      crit = {
+        level: critLevel, levelLabel: lvl.label, roll: null, bonus,
+        wound: null, woundLabel: "Нокаут / Оглушение (несмертельный крит)",
+        woundText: "Несмертельная атака не убивает и не наносит смертельных увечий: цель отправлена в нокаут (без сознания и дезориентирована).",
+        woundLocation: location, knockout: true, nonLethalKnockout: true
       };
     } else {
       const balanced = has("balanced");
@@ -398,52 +439,68 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
         bonus *= 2;
         notes.push(`«Волк»: дополнительный критический урон удвоен (+${bonus}).`);
       }
-      if (resolvedNlMode === "trauma") {
-        // Несмертельная атака «Травма» (стр. 1): основной урон в Вын, но доп. урон крита — СМЕРТЕЛЬНЫЙ в ПЗ!
-        critLethalBonus = bonus;
-        notes.push(`Несмертельный крит «Травма»: +${bonus} смертельного урона по ПЗ (мимо брони).`);
-      } else {
+      const deadlyNonLethal = attack.nonLethal && !ctOpt("nonLethalCrits")
+        && (woundCfg?.level === "deadly" || woundCfg?.states?.fresh?.mods?.death || woundCfg?.states?.fresh?.mods?.deathSave);
+      if (deadlyNonLethal) {
         final += bonus;
-      }
-      // Усложнённые критические ранения по типу урона (стр. 2)
-      let ctComplexCrit = null;
-      const complexNotes = [];
-      if (useComplex && !organless) {
-        const baseBleed = !!woundCfg?.states?.fresh?.mods?.bleeding;
-        if (damageType === "slashing") {
-          ctComplexCrit = baseBleed ? { type: "slashing", bleedExtra: 2 } : { type: "slashing", bleeding: true };
-          complexNotes.push(baseBleed ? "Режущий крит: кровотечение +2 урона/ход." : "Режущий крит: вызывает кровотечение.");
-        } else if (damageType === "piercing") {
-          ctComplexCrit = { type: "piercing", dcBonus: 2, ...(baseBleed ? { bleedExtra: 2 } : { bleeding: true }) };
-          complexNotes.push(`${baseBleed ? "кровотечение +2" : "кровотечение"}, СЛ стабилизации/лечения +2${piercingDowngraded ? `, уровень раны конечности снижен до «${CRIT_LEVELS[effCritLevel].label}»` : ""}`);
-        } else if (damageType === "bludgeoning") {
-          ctComplexCrit = { type: "bludgeoning", stunMod: -1, staggerUntilStabilized: true };
-          complexNotes.push("Дробящий крит: −1 к испытанию Уст и ошеломление до стабилизации.");
-        } else if (damageType === "elemental") {
-          ctComplexCrit = { type: "elemental", staggerUntilStabilized: true };
-          complexStaBonus = bonus;
-          complexNotes.push(`Стихийный крит: −${bonus} Вын и ошеломление до стабилизации.`);
+        crit = {
+          level: effCritLevel, levelLabel: CRIT_LEVELS[effCritLevel].label, roll: critRoll, bonus,
+          wound: null, woundLabel: "Нокаут / Оглушение (несмертельный крит)",
+          woundText: "Несмертельная атака не убивает и не наносит смертельных увечий: цель отправлена в нокаут (без сознания и дезориентирована).",
+          woundLocation: location, knockout: true, nonLethalKnockout: true
+        };
+      } else {
+        if (resolvedNlMode === "trauma") {
+          // Несмертельная атака «Травма» (стр. 1): основной урон в Вын, но доп. урон крита — СМЕРТЕЛЬНЫЙ в ПЗ!
+          critLethalBonus = bonus;
+          notes.push(`Несмертельный крит «Травма»: +${bonus} смертельного урона по ПЗ (мимо брони).`);
+        } else {
+          final += bonus;
         }
+        // Усложнённые критические ранения по типу урона (стр. 2)
+        let ctComplexCrit = null;
+        const complexNotes = [];
+        if (useComplex && !organless) {
+          const baseBleed = !!woundCfg?.states?.fresh?.mods?.bleeding;
+          if (damageType === "slashing") {
+            ctComplexCrit = baseBleed ? { type: "slashing", bleedExtra: 2 } : { type: "slashing", bleeding: true };
+            complexNotes.push(baseBleed ? "Режущий крит: кровотечение +2 урона/ход." : "Режущий крит: вызывает кровотечение.");
+          } else if (damageType === "piercing") {
+            ctComplexCrit = { type: "piercing", dcBonus: 2, ...(baseBleed ? { bleedExtra: 2 } : { bleeding: true }) };
+            complexNotes.push(`${baseBleed ? "кровотечение +2" : "кровотечение"}, СЛ стабилизации/лечения +2${piercingDowngraded ? `, уровень раны конечности снижен до «${CRIT_LEVELS[effCritLevel].label}»` : ""}`);
+          } else if (damageType === "bludgeoning") {
+            ctComplexCrit = { type: "bludgeoning", stunMod: -1, staggerUntilStabilized: true };
+            complexNotes.push("Дробящий крит: −1 к испытанию Уст и ошеломление до стабилизации.");
+          } else if (damageType === "elemental") {
+            ctComplexCrit = { type: "elemental", staggerUntilStabilized: true };
+            complexStaBonus = bonus;
+            complexNotes.push(`Стихийный крит: −${bonus} Вын и ошеломление до стабилизации.`);
+          }
+        }
+        crit = {
+          level: effCritLevel, levelLabel: CRIT_LEVELS[effCritLevel].label, roll: critRoll, bonus,
+          wound: organless ? null : wound,
+          woundLabel: woundCfg?.label ?? "",
+          woundText: [
+            organless ? "Нет органов — вместо ранения бонусный урон." : woundCfg?.states.fresh.text ?? "",
+            ...complexNotes
+          ].filter(Boolean).join(" "),
+          woundLocation: woundLocationFor(woundCfg?.zone, location, table),
+          ctComplexCrit,
+          lethalBonus: critLethalBonus
+        };
       }
-      crit = {
-        level: effCritLevel, levelLabel: CRIT_LEVELS[effCritLevel].label, roll: critRoll, bonus,
-        wound: organless ? null : wound,
-        woundLabel: woundCfg?.label ?? "",
-        woundText: [
-          organless ? "Нет органов — вместо ранения бонусный урон." : woundCfg?.states.fresh.text ?? "",
-          ...complexNotes
-        ].filter(Boolean).join(" "),
-        woundLocation: woundLocationFor(woundCfg?.zone, location, table),
-        ctComplexCrit,
-        lethalBonus: critLethalBonus
-      };
     }
+  } else if (critLevel && (immune || coverBlockedAll)) {
+    notes.push(coverBlockedAll
+      ? "Укрытие полностью поглотило урон — критическое ранение и эффекты не наложены."
+      : "Невосприимчивость к типу урона — критическое ранение и эффекты не наложены.");
   }
 
   // Высасывание крови (homebrew v3): Укус ранил цель хотя бы на 1 ПЗ после брони — ещё 1d6 сквозь броню, вампиру
   // столько же ОК или ПЗ, но не больше, чем цель реально потеряла (предел за сцену — при начислении, true-form.mjs)
   let drain = 0;
-  if (attack.drain?.ok && final > 0 && !attack.nonLethal) {
+  if (attack.drain?.ok && final > 0 && !attack.nonLethal && !negated) {
     const r = await new Roll("1d6").evaluate();
     rolls.push(r);
     drain = r.total;
@@ -454,9 +511,9 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
   // Эффекты оружия: шанс в % (стр. 72, 161)
   const effects = [];
   for (const [key, status] of Object.entries(EFFECT_STATUS)) {
-    if (attack.ctMordhau && (key === "bleeding" || key === "poison")) continue;
+    if ((attack.ctMordhau || isPommel) && (key === "bleeding" || key === "poison")) continue;
     let chance = Math.min(100, effChance(key) + (runeBonus[key] ?? 0));
-    if (!chance || ghost) continue;
+    if (!chance || negated) continue;
     if (ELEMENTAL.includes(status)) chance = Math.min(100, chance + elementalBonus);
     if (status === "burning") chance = Math.min(100, chance + burnVuln);
     if ((status === "burning" || status === "frozen") && tgtHasFlag("elementalResist")) {
@@ -481,9 +538,12 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
     effects.push({ key, status, label: CONFIG.statusEffects[status]?.name ?? key, chance, roll: r.total, success, immune: !!immuneTo });
   }
 
-  // Яд на клинке (чёрный, трупный, бурое/кринфридское масла, зангвебарский яд): при уроне подходящего типа (не при Мордшлаге)
+  // Яд на клинке (чёрный, трупный, бурое/кринфридское масла, зангвебарский яд): при уроне подходящего типа (не при Мордшлаге и навершии)
   let coatSpent = false;
-  const coat = !spell && !attack.ctMordhau && w.coat && (!w.coat.until || w.coat.until > (game.time.worldTime ?? 0)) ? w.coat : null;
+  const coat = !spell && !attack.ctMordhau && !isPommel && !negated && w.coat
+    && (!w.coat.until || w.coat.until > (game.time.worldTime ?? 0))
+    && !(typeof w.coat.roundsLeft === "number" && w.coat.roundsLeft <= 0)
+    ? w.coat : null;
   const coatMeta = coat && final > 0 && (!coat.types?.length || coat.types.includes(damageType)) && (coat.poisonDc || coat.skillMod || coat.bleedVuln)
     ? { name: coat.name, dc: coat.poisonDc || 15, skillMod: coat.skillMod || 0, bleedVuln: !!coat.bleedVuln } : null;
   if (coat && final > 0 && (!coat.types?.length || coat.types.includes(damageType))) {
@@ -498,7 +558,7 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
 
   // Шанс дезориентировать сразу (хвост дракона, руна Триглава) — в отличие от «Дезориентирующего» без испытания
   const disorient = Math.min(100, effChance("disorient") + (runeBonus.disorient ?? 0));
-  if (disorient && !ghost) {
+  if (disorient && !negated) {
     const immuneTo = tsys.immunities?.includes?.(STATUS_RESIST_KEY.disoriented);
     const r = await new Roll("1d100").evaluate();
     rolls.push(r);
@@ -507,30 +567,36 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
   }
 
   // Статусы магии: шанс уже посчитан при сотворении (с учётом вложенной Вын)
-  for (const st of spell?.statuses ?? []) {
-    const resistKey = STATUS_RESIST_KEY[st.status];
-    const immuneTo = resistKey && tsys.immunities?.includes?.(resistKey);
-    const r = await new Roll("1d100").evaluate();
-    rolls.push(r);
-    let chance = Math.min(100, (ELEMENTAL.includes(st.status) ? st.chance + elementalBonus : st.chance)
-      + (st.status === "burning" ? burnVuln : 0));
-    if (chance > 0 && st.status === "burning" && hasGiftKey(target, "pyrokinesis")) {
-      chance = 100; notes.push("Побочный эффект «Пирокинез»: 100% шанс Горения.");
+  if (!negated) {
+    for (const st of spell?.statuses ?? []) {
+      const resistKey = STATUS_RESIST_KEY[st.status];
+      const immuneTo = resistKey && tsys.immunities?.includes?.(resistKey);
+      const r = await new Roll("1d100").evaluate();
+      rolls.push(r);
+      let chance = Math.min(100, (ELEMENTAL.includes(st.status) ? st.chance + elementalBonus : st.chance)
+        + (st.status === "burning" ? burnVuln : 0));
+      if (chance > 0 && (st.status === "burning" || st.status === "frozen") && tgtHasFlag("elementalResist")) {
+        chance = Math.floor(chance / 2);
+        notes.push("Отвар из элементаля (Трансм.): шанс горения/замораживания снижен на 50%.");
+      }
+      if (chance > 0 && st.status === "burning" && hasGiftKey(target, "pyrokinesis")) {
+        chance = 100; notes.push("Побочный эффект «Пирокинез»: 100% шанс Горения.");
+      }
+      if (chance > 0 && st.status === "frozen" && hasGiftKey(target, "cryokinesis")) {
+        chance = 100; notes.push("Побочный эффект «Криокинез»: 100% шанс Замораживания (−6 Скор, −4 Реа).");
+      }
+      if (chance > 0 && st.status === "bleeding" && hasGiftKey(target, "sharpenWeapon")) {
+        chance = 100; notes.push("Побочный эффект «Заточка Оружия»: 100% шанс Кровотечения.");
+      }
+      const success = !immuneTo && r.total <= chance;
+      effects.push({ key: st.status, status: st.status, label: CONFIG.statusEffects[st.status]?.name ?? st.status,
+        chance, roll: r.total, success, immune: !!immuneTo, rounds: spell.statusRounds });
     }
-    if (chance > 0 && st.status === "frozen" && hasGiftKey(target, "cryokinesis")) {
-      chance = 100; notes.push("Побочный эффект «Криокинез»: 100% шанс Замораживания (−6 Скор, −4 Реа).");
-    }
-    if (chance > 0 && st.status === "bleeding" && hasGiftKey(target, "sharpenWeapon")) {
-      chance = 100; notes.push("Побочный эффект «Заточка Оружия»: 100% шанс Кровотечения.");
-    }
-    const success = !immuneTo && r.total <= chance;
-    effects.push({ key: st.status, status: st.status, label: CONFIG.statusEffects[st.status]?.name ?? st.status,
-      chance, roll: r.total, success, immune: !!immuneTo, rounds: spell.statusRounds });
   }
 
   // Урон Выносливости (Аньяльх + стихийные усложнённые криты)
   let staLoss = complexStaBonus;
-  if (spell?.staDamage) {
+  if (spell?.staDamage && !negated) {
     const r = await rollFormula(spell.staDamage);
     if (r.roll) rolls.push(r.roll);
     staLoss += r.total;
@@ -538,20 +604,15 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
 
   // Испытание Уст: крит, «Дезориентирующее» по голове/туловищу, бросок (+ штраф −1 дробящего крита)
   let stunSave = null;
-  const stunWeapon = (w.effects ?? []).find(e => e.key === "stun");
-  if (stunWeapon && ["head", "torso"].includes(location)) {
-    const n = parseInt(String(stunWeapon.value).replace(/[−–]/g, "-").replace(/[^\d-]/g, ""), 10);
-    stunSave = { mod: Number.isFinite(n) ? -Math.abs(n) : 0, reason: "Дезориентирующее оружие" };
-  }
-  if (attack.stunSaveMod !== null && attack.stunSaveMod !== undefined) stunSave = { mod: attack.stunSaveMod, reason: attack.typeLabel };
-  if (crit && !stunSave) stunSave = { mod: crit.ctComplexCrit?.stunMod ?? 0, reason: "Критическое ранение" };
-  else if (crit?.ctComplexCrit?.stunMod && stunSave) stunSave = { ...stunSave, mod: (stunSave.mod ?? 0) + crit.ctComplexCrit.stunMod };
-
-  // Разрушающее: 1d6/2 урона ПБ
-  let ablate = 0;
-  if (has("ablating")) {
-    const r = await new Roll("floor(1d6/2)").evaluate();
-    rolls.push(r); ablate = r.total;
+  if (!negated) {
+    const stunWeapon = (w.effects ?? []).find(e => e.key === "stun");
+    if (stunWeapon && ["head", "torso"].includes(location)) {
+      const n = parseInt(String(stunWeapon.value).replace(/[−–]/g, "-").replace(/[^\d-]/g, ""), 10);
+      stunSave = { mod: Number.isFinite(n) ? -Math.abs(n) : 0, reason: "Дезориентирующее оружие" };
+    }
+    if (attack.stunSaveMod !== null && attack.stunSaveMod !== undefined) stunSave = { mod: attack.stunSaveMod, reason: attack.typeLabel };
+    if (crit && !stunSave) stunSave = { mod: crit.ctComplexCrit?.stunMod ?? 0, reason: "Критическое ранение" };
+    else if (crit?.ctComplexCrit?.stunMod && stunSave) stunSave = { ...stunSave, mod: (stunSave.mod ?? 0) + crit.ctComplexCrit.stunMod };
   }
 
   return {

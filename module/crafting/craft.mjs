@@ -399,9 +399,19 @@ async function applyCraftAbilities(actor, recipe, data, quantity, abilities, cfg
     rolls.push(...(c.rolls ?? []));
     const bonus = c.success ? Math.min(5, Math.floor((c.total - a.dc) / 2)) : 0;
     if (bonus > 0 && a.armor) {
-      for (const loc of Object.values(s.sp ?? {})) if (loc.max > 0) { loc.max += bonus; loc.value += bonus; }
-      tags.push(`Подмастерье +${bonus}`);
-      lines.push(`Подмастерье ${c.total} против ${a.dc}: ПБ +${bonus} по всем частям брони.`);
+      const spLocs = Object.values(s.sp ?? {}).filter(loc => (loc?.max ?? 0) > 0);
+      const isShield = !!s.isShield || (!spLocs.length && (s.reliability?.max ?? 0) > 0);
+      if (isShield && s.reliability) {
+        s.reliability.max = (Number(s.reliability.max) || 0) + bonus;
+        s.reliability.value = (Number(s.reliability.value) || 0) + bonus;
+        for (const loc of spLocs) { loc.max += bonus; loc.value += bonus; }
+        tags.push(`Подмастерье +${bonus}`);
+        lines.push(`Подмастерье ${c.total} против ${a.dc}: Надёжность щита +${bonus}${spLocs.length ? ` и ПБ +${bonus}` : ""}.`);
+      } else {
+        for (const loc of spLocs) { loc.max += bonus; loc.value += bonus; }
+        tags.push(`Подмастерье +${bonus}`);
+        lines.push(`Подмастерье ${c.total} против ${a.dc}: ПБ +${bonus} по всем частям брони.`);
+      }
     } else if (bonus > 0) {
       // «2d6+2» и +5 → «2d6+7»: прибавка складывается с числом в конце формулы
       const m = String(s.damage || "0").match(/^(.*?)([+-]\s*\d+)\s*$/);
@@ -475,7 +485,7 @@ export async function craft(actor, recipe, { skipDialog = false } = {}) {
     // Способности — переключателями; «Дистилляция» меняет навык проверки, поэтому её разница идёт правкой (data-mod)
     const abilityPlates = [];
     if (abilities.journeyman) abilityPlates.push({ key: "journeyman", label: "Подмастерье", value: `СЛ ${abilities.journeyman.dc}`,
-      text: `Рем + ${abilities.journeyman.level}: +1 к ${abilities.journeyman.armor ? "ПБ" : "урону"} за каждые 2 сверх СЛ, до +5; без Удачи` });
+      text: `Рем + ${abilities.journeyman.level}: +1 к ${abilities.journeyman.armor ? "ПБ (или Надёжности щита)" : "урону"} за каждые 2 сверх СЛ, до +5; без Удачи` });
     if (abilities.double) abilityPlates.push({ key: "double", label: "Двойная порция", value: `СЛ ${abilities.double.dc}`,
       text: `Рем + ${abilities.double.level}: при успехе две порции из ингредиентов на одну` });
     if (abilities.adaptation) abilityPlates.push({ key: "adaptation", label: "Адаптация", value: `СЛ ${abilities.adaptation.dc}`,

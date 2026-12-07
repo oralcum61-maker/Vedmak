@@ -5,9 +5,10 @@ import { SYSTEM_ID, setting, esc } from "../../util.mjs";
 import { STATUS_EFFECTS } from "../../combat/statuses.mjs";
 import { isWeaponUnloaded } from "../../combat/attack.mjs";
 import { adrenalineState } from "../../combat/adrenaline-state.mjs";
-import { combatantFor } from "../../combat/common.mjs";
+import { combatantFor, isReadyWeapon } from "../../combat/common.mjs";
 import { aimBonus } from "../../combat/aim.mjs";
-import { reactionState } from "../../combat/combat-techniques.mjs";
+import { reactionState, hasTechnique } from "../../combat/combat-techniques.mjs";
+import { equippedProstheses, prostheticStrike } from "../../combat/prosthetics.mjs";
 import { trueFormState, bearFormState, MARDREM } from "../../character/forms-state.mjs";
 import { isSnail, igniSlime } from "../../character/snail-school.mjs";
 import { hudMotion } from "../../fx/hud-motion.mjs";
@@ -19,11 +20,39 @@ export const VERBAL_QUICK = ["persuade", "seduce", "deceive", "intimidate", "ign
 
 /** Защиты (стр. 151–153): что делает и каким навыком — так же, как в окне защиты (DEFENSE_TYPES). */
 export const HUD_DEFENSES = [
-  { key: "dodge", label: "Уклонение", sub: "от удара и выстрела", hint: "Уклонение/Изворотливость: уйти от удара или выстрела" },
-  { key: "athletics", label: "Смена позиции", sub: "Атлетика · ½ Скор", hint: "При успехе можно сместиться на ½ Скор" },
-  { key: "melee", label: "Блок оружием", sub: "Ближний бой · парир. −3", hint: "Блок оружием тратит 1 надёжности; парирование −3, атакующий ошеломлён" },
-  { key: "brawling", label: "Блок рукой", sub: "Борьба · урон в руку", hint: "Удар приходится в подставленную руку, броня работает" }
+  { key: "dodge", skill: "dodge", label: "Уклонение", sub: "от удара и выстрела", hint: "Уклонение/Изворотливость: уйти от удара или выстрела" },
+  { key: "reposition", skill: "athletics", label: "Смена позиции", sub: "Атлетика · ½ Скор", hint: "При успехе можно сместиться на ½ Скор" },
+  { key: "block", skill: "melee", label: "Блок оружием", sub: "Ближний бой · парир. −3", hint: "Блок оружием тратит 1 надёжности; парирование −3, атакующий ошеломлён" },
+  { key: "brawlBlock", skill: "brawling", label: "Блок рукой", sub: "Борьба · урон в руку", hint: "Удар приходится в подставленную руку, броня работает" }
 ];
+
+const isBrokenDefenseItem = i => { const r = i.system.reliability; return r?.max > 0 && r.value <= 0; };
+
+/** Лучший предмет в руках для блока/парирования (щит, оружие ближнего боя или протез) и его навык. */
+export function bestHudBlockItem(actor) {
+  if (!actor) return null;
+  const candidates = [];
+  for (const s of actor.itemTypes?.armor ?? []) {
+    if (!s.system.isShield || !s.system.equipped || isBrokenDefenseItem(s)) continue;
+    const useSword = s.system.weightClass === "light" && hasTechnique(actor, "swordAndBuckler")
+      && (actor.system.skills?.swordsmanship?.base ?? 0) >= (actor.system.skills?.melee?.base ?? 0);
+    const skill = useSword ? "swordsmanship" : "melee";
+    candidates.push({ item: s, skill, shield: true, base: actor.system.skills?.[skill]?.base ?? 0 });
+  }
+  for (const w of actor.itemTypes?.weapon ?? []) {
+    if (w.system.isRanged || !isReadyWeapon(actor, w) || isBrokenDefenseItem(w)) continue;
+    const skill = w.system.skill || "melee";
+    candidates.push({ item: w, skill, shield: false, base: actor.system.skills?.[skill]?.base ?? 0 });
+  }
+  for (const p of equippedProstheses(actor)) {
+    const rel = prostheticStrike(actor, p.id)?.reliability;
+    if (rel?.value > 0) {
+      candidates.push({ item: p, skill: "brawling", shield: false, prosthetic: true, base: actor.system.skills?.brawling?.base ?? 0 });
+    }
+  }
+  candidates.sort((a, b) => b.base - a.base);
+  return candidates[0] ?? null;
+}
 
 /** Глагол флакона: что сделает щелчок. */
 export const ALCH_VERB = {
@@ -208,6 +237,20 @@ export function patchHudVitals(hud, changes) {
   const sys = actor.system;
   const medal = root?.querySelector(".hm-medal");
   if (!medal) return false;
+  // Переход через порог ранения (×½) или порог смерти (< 0, ×⅓) меняет все базы оружия/защит/навыков — нужна полная перерисовка
+  const prevHp = (hud._hmPrev?.id === actor.uuid && Number.isFinite(hud._hmPrev?.hp))
+    ? hud._hmPrev.hp
+    : Number(medal.querySelector(".hm-num.hp b")?.textContent);
+  const thr = sys.derived?.woundThreshold ?? 0;
+  if (Number.isFinite(prevHp)) {
+    const wasDying = prevHp < 0;
+    const isDying = sys.hp.value < 0;
+    const canWound = !(sys.fx?.ignoreWound > 0);
+    const wasWounded = !wasDying && prevHp < thr && canWound;
+    const isWounded = !isDying && sys.hp.value < thr && canWound;
+    if (wasWounded !== isWounded || wasDying !== isDying) return false;
+    if (actor.type === "monster" && (prevHp <= 0) !== (sys.hp.value <= 0)) return false;
+  }
   // Если герой с адреналином перешёл границу 0 ПЗ, нужна полная перерисовка: загорается «Второе дыхание»
   if (actor.type === "character" && (sys.adrenaline?.value ?? 0) > 0) {
     const wasBad = medal.querySelector(".hm-num.hp")?.classList.contains("bad");

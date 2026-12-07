@@ -66,19 +66,23 @@ export async function damageFromDefense(message, { skipDialog = false, messageMo
     // Адреналин (опционально, стр. 175): заранее заявленный в атаке + дополнительно в окне урона (+1d6, −10 Вын за кость)
     const preDeclared = Math.max(0, Number(attack.declaredAdrenaline ?? 0));
     const extraAdren = Math.max(0, Math.min(cfg.adrenaline ?? 0, attacker.system.adrenaline?.value ?? 0));
+    let extraAdrenSta = 0;
     if (extraAdren) {
+      const staBefore = Number(attacker.system.sta?.value ?? 0);
+      const staCost = 10 * extraAdren;
+      if ((attacker.system.sta?.max ?? 0) > 0 && staBefore < staCost) {
+        ui.notifications.warn(`${attacker.name}: недостаточно Выносливости на адреналин (нужно ${staCost}, есть ${staBefore}).`);
+        return null;
+      }
+      extraAdrenSta = Math.min(staBefore, staCost);
       await attacker.update({
         "system.adrenaline.value": attacker.system.adrenaline.value - extraAdren,
-        "system.sta.value": Math.max(0, attacker.system.sta.value - 10 * extraAdren)
+        "system.sta.value": Math.max(0, staBefore - staCost)
       });
     }
     const adrenaline = preDeclared + extraAdren;
     const result = await computeDamage({ attack, target, critLevel: def.critLevel, aimed: !!attack.aim && !def.fixedLocation, ...cfg, adrenaline, margin: Math.max(0, def.margin ?? 0) });
-    if (result.coatSpent) {
-      const weapon = attacker.items.get(attack.weapon?.id);
-      if (weapon?.flags?.vedmak?.coat) await weapon.unsetFlag("vedmak", "coat");
-      result.notes.push("Яд с клинка израсходован.");
-    }
+    // Расход одноразового яда с клинка выполняется при применении урона (apply.mjs), чтобы полный блок Квеном не тратил яд и работал Undo
     // Удар двимеритовым протезом: цели — касание двимерита (кнопка в карточке после применения)
     if (attack.weapon?.dimeritium) result.dimeritium = true;
     // Взрывной боеприпас: кнопка взрыва по всем в радиусе от цели (ammoExplode)
@@ -90,6 +94,9 @@ export async function damageFromDefense(message, { skipDialog = false, messageMo
       attacker: attack.attacker,
       target: def.defender,
       attackLabel: attack.label, img: attack.img,
+      weaponId: attack.weapon?.id ?? null,
+      extraAdren,
+      extraAdrenSta,
       ...result,
       applied: false
     };

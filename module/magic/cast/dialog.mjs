@@ -8,6 +8,7 @@ import { spellAuto, spellAutomation } from "../../config/spell-auto.mjs";
 import { allyChoices } from "../buffs.mjs";
 import { spellGlyph } from "../../crafting/glyphs.mjs";
 import { activeLeyLine, isNecromancySpell, hasNecroGateway } from "../../config/tome-of-chaos.mjs";
+import { aggregateDiseaseFlags } from "../../config/diseases-flags.mjs";
 import {
   vigorUsed, maintainedSpells, variableMax, checkRitualIngredients,
   resolveSta, vampireBase, bloodSpentThisRound, castBase, costNote
@@ -16,6 +17,10 @@ import {
 export async function castDialog(actor, item, cfg, targets) {
   const s = item.system;
   const d = actor.system.derived;
+  const dfCast = aggregateDiseaseFlags(actor);
+  const isSign = s.kind === "sign" || s.category === "sign";
+  const focusAllowed = !s.isVampire && d.focus > 0 && (!d.focusSignsOnly || isSign);
+  const focusBlockedBySignsOnly = !s.isVampire && d.focus > 0 && !!d.focusSignsOnly && !isSign;
   const { used } = vigorUsed(actor);
   const maintained = maintainedSpells(actor);
   const skillKey = MAGIC_SKILL[s.kind] ?? "spellCasting";
@@ -45,7 +50,7 @@ export async function castDialog(actor, item, cfg, targets) {
   const shownTargets = allies.length ? targets.filter(t => !allyIds.has(t.tokenUuid) && !allyIds.has(t.actorUuid)) : targets;
   const ritualCheck = s.kind === "ritual" ? checkRitualIngredients(actor, s.ingredients) : { items: [], allOk: false, anyHave: false };
   const content = await renderTemplate("systems/vedmak/templates/dialog/cast.hbs", {
-    item, s, cfg, targets: shownTargets, allies, glyph,
+    item, s, cfg: { ...cfg, useFocus: !!cfg.useFocus && focusAllowed }, targets: shownTargets, allies, glyph,
     ritualIngredients: ritualCheck.items,
     ritualAllOk: ritualCheck.allOk,
     spendIngredientsDefault: ritualCheck.allOk,
@@ -65,7 +70,8 @@ export async function castDialog(actor, item, cfg, targets) {
       threshold: actor.system.blood?.threshold ?? 0, spent: bloodSpentThisRound(actor)
     } : null,
     maxCost, costDots, costNote: costNote(auto, cfg.cost),
-    vigor: d.vigor, used, focus: d.focus, focusItem: d.focusItem,
+    vigor: d.vigor, used, focus: d.focus,
+    focusItem: d.focusSignsOnly ? `${d.focusItem} (только для Знаков)` : d.focusItem,
     sta: actor.system.sta.value,
     maintained: maintained.map(e => e.name),
     total: { base, damage },
@@ -102,11 +108,23 @@ export async function castDialog(actor, item, cfg, targets) {
           }
         }
       }
+      if (focusBlockedBySignsOnly) {
+        const focusInput = dialog.element.querySelector('input[name="useFocus"]');
+        if (focusInput) {
+          focusInput.checked = false;
+          focusInput.disabled = true;
+          const plate = focusInput.closest(".plate");
+          plate?.classList.add("is-disabled");
+          const val = plate?.querySelector(".plate-value");
+          if (val) val.textContent = "только Знаки";
+        }
+      }
       bindDialog(dialog, { extra: form => {
         const f = form.elements;
-        const cost = s.variableCost ? Math.max(1, Number(f.cost?.value) || 1) : s.staCost;
-        const focus = f.useFocus?.checked ? d.focus : 0;
-        const paid = focus && cost ? Math.max(1, cost - focus) : cost;
+        const rawCost = s.variableCost ? Math.max(1, Number(f.cost?.value) || 1) : s.staCost;
+        const payCost = dfCast.doubleMagicCost ? rawCost * 2 : rawCost;
+        const focus = f.useFocus?.checked && !f.useFocus?.disabled && focusAllowed ? d.focus : 0;
+        const paid = focus && payCost ? Math.max(1, payCost - focus) : payCost;
         const vigor = Math.max(0, d.vigor + (f.placeOfPower?.checked ? 5 : 0) - (Number(f.dimeritium?.value) || 0));
         const spent = used + paid;
         const over = Math.max(0, spent - vigor);
@@ -114,8 +132,9 @@ export async function castDialog(actor, item, cfg, targets) {
 
         const box = dialog.element.querySelector("[data-energy]");
         if (box) {
+          const mistNote = dfCast.doubleMagicCost ? " (Алый туман ×2)" : "";
           box.querySelector("[data-energy-text]").textContent =
-            `${spent} из ${vigor}${over ? ` — перегрузка на ${over}` : ""} · Вын: ${paid} (есть ${actor.system.sta.value})`;
+            `${spent} из ${vigor}${over ? ` — перегрузка на ${over}` : ""} · Вын: ${paid}${mistNote} (есть ${actor.system.sta.value})`;
           box.querySelector("[data-energy-fill]").style.width = `${Math.min(spent, vigor) / scale * 100}%`;
           box.querySelector("[data-energy-over]").style.width = `${over / scale * 100}%`;
           const warn = box.querySelector("[data-energy-warn]");
@@ -124,7 +143,7 @@ export async function castDialog(actor, item, cfg, targets) {
           box.classList.toggle("is-over", !!over || actor.system.sta.value < paid);
         }
         const value = dialog.element.querySelector("[data-cost-value]");
-        if (value) value.textContent = String(cost);
+        if (value) value.textContent = String(rawCost);
         const note = dialog.element.querySelector("[data-cost-note]");
         const picked = form.querySelector(`[name="cost"]:checked`);
         if (note && picked) note.textContent = picked.dataset.note ?? "";
@@ -139,7 +158,7 @@ export async function castDialog(actor, item, cfg, targets) {
           ...readCommon(f, actor.system.luck?.value ?? 0),
           payWith: s.isVampire ? (s.resource === "sta" ? "sta" : f.payWith?.value || cfg.payWith) : "",
           cost: s.variableCost ? Math.max(1, Math.min(variableMax(s), Number(f.cost.value) || 1)) : s.staCost,
-          useFocus: !!f.useFocus?.checked,
+          useFocus: !!f.useFocus?.checked && !f.useFocus?.disabled && focusAllowed,
           placeOfPower: !!f.placeOfPower?.checked,
           dimeritium: Math.max(0, Number(f.dimeritium?.value) || 0),
           dc: f.dc?.value ?? cfg.dc,

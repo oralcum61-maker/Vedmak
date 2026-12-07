@@ -17,7 +17,7 @@ const SYSTEM_GROUPS = [
     keys: [
       ...HOMEBREW_RULE_KEYS,
       "adrenaline", "booksMonsters", "monsterExtraAction",
-      "verbalDuel", "investigation", "coinWeight"
+      "verbalDuel", "investigation", "coinWeight", "allowBrowserBuy"
     ]
   },
   {
@@ -707,11 +707,13 @@ export function registerSettingsUi() {
     root?.querySelector("section[data-category='system']")?._vdObserver?.disconnect?.();
   });
 
-  Hooks.on("closeCombatTechniquesConfig", () => {
+  const syncSpotlights = () => {
     const root = game.settings?.sheet?.element;
     if (!root) return;
     for (const spot of root.querySelectorAll("section[data-category='system'] .vd-set-spotlight")) {
       spot._syncPe?.();
     }
-  });
+  };
+  Hooks.on("closeCombatTechniquesConfig", syncSpotlights);
+  Hooks.on("closeHuntingConfig", syncSpotlights);
 }

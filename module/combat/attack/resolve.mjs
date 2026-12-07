@@ -74,6 +74,28 @@ export async function reloadWeapon(actor, item) {
 
 /** Бросок атаки и карточка. */
 export async function rollAttack(actor, src, targets, cfg) {
+  // Проверка Мордшлага (только сильная атака) и достаточности Выносливости ДО расхода боеприпасов и любых обновлений
+  const perk = cfg.perk ? SCHOOL_PERKS[cfg.perk] ?? null : null;
+  const catDisc = catSetActive(actor);
+  const eCost = cfg.extraAction && !perk ? (catDisc ? 2 : 3) : 0;
+  const wantsMordhau = !!(cfg.ctMordhau && hasTechnique(actor, "mordhau") && isSwordWeapon(src.item));
+  const useMordhau = wantsMordhau && cfg.attackType === "strong";
+  if (wantsMordhau && !useMordhau) {
+    ui.notifications?.warn?.("Мордшлаг выполняется только сильной атакой — приём не применён.");
+  }
+  const useLunge = !!(cfg.ctLunge && hasTechnique(actor, "lunge"));
+  const useCouchedLance = !!(cfg.ctCouchedLance && hasTechnique(actor, "couchedLance") && isSpearOrLance(src.item));
+  const ctTechSta = (useMordhau ? 1 : 0) + (useLunge ? 3 : 0) + (useCouchedLance ? 3 : 0);
+  const declaredAdrenaline = cfg.adrenaline > 0 && actor.type === "character" && game.settings.get("vedmak", "adrenaline")
+    ? Math.min(cfg.adrenaline, actor.system.adrenaline?.value ?? 0) : 0;
+  const adrenStaCost = declaredAdrenaline * 10;
+  const totalStaCost = eCost + ctTechSta + adrenStaCost;
+  const curSta = Number(actor.system.sta?.value ?? 0);
+  if (totalStaCost > 0 && (actor.system.sta?.max ?? 0) > 0 && curSta < totalStaCost) {
+    ui.notifications.warn(`${actor.name}: недостаточно Выносливости (нужно ${totalStaCost}, есть ${curSta}).`);
+    return null;
+  }
+
   const spent = await spendAmmo(actor, src);
   if (spent === false) return null;
   const ammoNote = spent?.note ?? null;
@@ -197,50 +219,30 @@ export async function rollAttack(actor, src, targets, cfg) {
 
   // Дополнительное действие атаки: 3 Вын, −3 (стр. 151); с полным Комплектом Кота — 2 Вын, −2
   // Приём свойства брони школы — «без дополнительных штрафов и траты Вын»: доп. действием не считается
-  const perk = cfg.perk ? SCHOOL_PERKS[cfg.perk] ?? null : null;
   if (perk) notes.push(`${perk.label} (${perk.armor.toLowerCase()}): без дополнительных штрафов и траты Вын.`);
   if (cfg.extraAction && !perk) {
-    const catDisc = catSetActive(actor);
-    const eCost = catDisc ? 2 : 3;
     const eMod = catDisc ? -2 : -3;
     parts.push({ label: catDisc ? "Доп. действие (Комплект Кота)" : "Доп. действие", value: eMod });
-    const sta = actor.system.sta.value;
-    if (sta < eCost) notes.push("Не хватает Вын на дополнительное действие.");
-    await actor.update({ "system.sta.value": Math.max(0, sta - eCost) });
     notes.push(`Потрачено ${eCost} Вын на дополнительное действие.`);
   }
-  // Затраты Вын боевых приёмов (Мордшлаг 1, Выпад 3, Копьё наперевес 3)
-  let ctTechSta = 0;
-  if (cfg.ctMordhau && hasTechnique(actor, "mordhau") && isSwordWeapon(src.item)) {
-    ctTechSta += 1;
+  // Заметки по боевым приёмам (Мордшлаг 1, Выпад 3, Копьё наперевес 3)
+  if (useMordhau) {
     notes.push("Мордшлаг (1 Вын): дробящий урон и ошеломление при попадании (без кровотечения и яда).");
   }
-  if (cfg.ctLunge && hasTechnique(actor, "lunge")) {
-    ctTechSta += 3;
+  if (useLunge) {
     notes.push("Выпад (3 Вын, без перемещения): досягаемость атаки увеличена на +1 м.");
   }
-  if (cfg.ctCouchedLance && hasTechnique(actor, "couchedLance") && isSpearOrLance(src.item)) {
-    ctTechSta += 3;
+  if (useCouchedLance) {
     notes.push("Копьё наперевес (3 Вын): предел разбега до 10d6. При попадании — доп. действие Верховая езда СЛ 18, иначе копьё вырывается и теряет надёжность.");
   }
-  if (ctTechSta > 0) {
-    const sta = actor.system.sta.value;
-    await actor.update({ "system.sta.value": Math.max(0, sta - ctTechSta) });
+  if (declaredAdrenaline > 0) {
+    notes.push(`Адреналин: +${declaredAdrenaline}d6 к урону (−${adrenStaCost} Вын).`);
   }
-  // Заявленный до броска Адреналин (корник, стр. 175): +1d6 к урону и −10 Вын за кость (работает и при автоуроне)
-  let declaredAdrenaline = 0;
-  if (cfg.adrenaline > 0 && actor.type === "character" && game.settings.get("vedmak", "adrenaline")) {
-    declaredAdrenaline = Math.min(cfg.adrenaline, actor.system.adrenaline?.value ?? 0);
-    if (declaredAdrenaline > 0) {
-      const sta = actor.system.sta.value;
-      const staCost = declaredAdrenaline * 10;
-      if (sta < staCost) notes.push(`Не хватает Вын на адреналин (−${staCost} Вын, обнулена).`);
-      await actor.update({
-        "system.adrenaline.value": actor.system.adrenaline.value - declaredAdrenaline,
-        "system.sta.value": Math.max(0, sta - staCost)
-      });
-      notes.push(`Адреналин: +${declaredAdrenaline}d6 к урону (−${staCost} Вын).`);
-    }
+  if (totalStaCost > 0 || declaredAdrenaline > 0) {
+    const resPatch = {};
+    if (totalStaCost > 0) resPatch["system.sta.value"] = Math.max(0, Number(actor.system.sta?.value ?? 0) - totalStaCost);
+    if (declaredAdrenaline > 0) resPatch["system.adrenaline.value"] = Math.max(0, (actor.system.adrenaline?.value ?? 0) - declaredAdrenaline);
+    await actor.update(resPatch);
   }
   if (cfg.mod) parts.push({ label: "Модификатор", value: cfg.mod });
 
@@ -284,14 +286,22 @@ export async function rollAttack(actor, src, targets, cfg) {
     damageMult = typeCfg.mult ?? 1;
     nonLethal = typeCfg.nonLethal ?? true;
   }
-  // Хоумрул «Боевые приёмы»: бонусы урона приёмов, хват меча Волка, смертельные безоружные (тип Л), Мордшлаг, усиления брони на руках/ногах
-  const ctLethalLight = !!(cfg.ctLethalUnarmed && ctOpt("lethalUnarmed") && (unarmed || cfg.attackType === "pommel" || cfg.attackType === "pommelStrong"));
+  // Хоумрул «Боевые приёмы»: бонусы урона приёмов, хват меча Волка, смертельные безоружные (тип Л), Мордшлаг, удар навершием, усиления брони на руках/ногах
+  const isPommel = cfg.attackType === "pommel" || cfg.attackType === "pommelStrong";
+  const ctLethalLight = !!(cfg.ctLethalUnarmed && ctOpt("lethalUnarmed") && (unarmed || isPommel));
   if (ctLethalLight) {
     nonLethal = false;
     weapon.damageTypes = ["light"];
     notes.push("Смертельный удар (тип Л — Лёгкий): половинится любым физ. сопротивлением, без эффектов кроме рун.");
   }
-  if (cfg.ctMordhau && hasTechnique(actor, "mordhau") && isSwordWeapon(src.item)) {
+  if (isPommel) {
+    if (!ctLethalLight) weapon.damageTypes = ["bludgeoning"];
+    weapon.silverDamage = "";
+    weapon.coat = null;
+    const pommelStrip = new Set(["bleeding", "poison", "armorPiercing", "improvedAP", "ablating"]);
+    weapon.effects = (weapon.effects ?? []).filter(e => !pommelStrip.has(e.key));
+  }
+  if (useMordhau) {
     weapon.damageTypes = ["bludgeoning"];
     weapon.effects = (weapon.effects ?? []).filter(e => e.key !== "bleeding" && e.key !== "poison");
   }
@@ -369,14 +379,14 @@ export async function rollAttack(actor, src, targets, cfg) {
     chargeDice, weightMult, mounted: !!src.mounted || chargeDice > 0,
     // «Критическое блокирование» Мантикоры: Атака щитом отбрасывает атаковавшего на 4 м и сбивает с ног
     hitText: cfg.perk === "manticore" ? [typeCfg.hit, "Отброшен на 4 м и сбит с ног."].filter(Boolean).join(" ") : typeCfg.hit ?? "",
-    hitStatus: cfg.perk === "manticore" ? "prone" : (cfg.ctMordhau && hasTechnique(actor, "mordhau") ? "staggered" : typeCfg.status ?? ""),
+    hitStatus: cfg.perk === "manticore" ? "prone" : (useMordhau ? "staggered" : typeCfg.status ?? ""),
     hitStatus2: typeCfg.status2 ?? "",
     hitRemoveStatuses: [...(typeCfg.removeStatuses ?? [])],
     stunSaveMod: typeCfg.stunSave ?? null,
     ctKickAttack: isKickAtk,
     ctLethalLight,
     ctChargeImprovedAP,
-    ctMordhau: !!(cfg.ctMordhau && hasTechnique(actor, "mordhau")),
+    ctMordhau: useMordhau,
     ctBull: hasTechnique(actor, "bull") && cfg.attackType === "strong",
     ctCombatWrestling: hasTechnique(actor, "combatWrestling") && (skillKey === "brawling" || weapon.category === "smallBlade"),
     tailBalanceSave,

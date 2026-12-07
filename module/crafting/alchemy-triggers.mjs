@@ -4,8 +4,11 @@
 import { inCombat, roundsAsTime } from "../util.mjs";
 import { normKey } from "../core/homebrews.mjs";
 import { startNow } from "../core/effect-lifecycle.mjs";
+import { deductActorHp } from "../magic/timed.mjs";
 
 const { DialogV2 } = foundry.applications.api;
+let applyingDamageMessages = null;
+import("../combat/damage/apply.mjs").then(m => { applyingDamageMessages = m.applyingMessages; }).catch(() => {});
 
 /**
  * Соответствует ли активное противоядие (`flags.vedmak.poisonSuppressed`) конкретному яду (`flags.vedmak.poisonMeta`).
@@ -60,6 +63,18 @@ export function immuneStatuses(actor) {
   const out = new Set();
   for (const e of flagged(actor, "immune")) for (const s of e.flags.vedmak.immune) out.add(s);
   return out;
+}
+
+/**
+ * «Отвар из элементаля» (Трансмутация): снижает шанс горения и замораживания на 50%.
+ * @returns {{ chance: number, reduced: boolean }}
+ */
+export function applyElementalResistChance(actor, status, chance) {
+  const base = Math.max(0, Math.min(100, Number(chance) || 0));
+  if ((status === "burning" || status === "frozen") && flagged(actor, "elementalResist").length) {
+    return { chance: Math.floor(base / 2), reduced: true };
+  }
+  return { chance: base, reduced: false };
 }
 
 /* ---------------------------------- Зрение ---------------------------------- */
@@ -130,7 +145,7 @@ export async function healCritDialog(actor) {
 export async function alchemyAfterDamage(attacker, target, { dealt, hpBefore, physical, bite = false, melee = false, crit = false, diceCount = 0 }) {
   const lines = [];
   // «Чёрная кровь»: укусивший ведьмака отравлен (3 урона за раунд до Стойкости) и отскакивает на 2 м (стр. 247)
-  if (bite && attacker && attacker !== target) {
+  if (dealt > 0 && bite && attacker && attacker !== target) {
     const blood = flagged(target, "blackBlood")[0];
     if (blood && !attacker.statuses.has("poisoned") && !immuneStatuses(attacker).has("poisoned")
       && !attacker.system.immunities?.includes?.("poison")) {
@@ -146,17 +161,16 @@ export async function alchemyAfterDamage(attacker, target, { dealt, hpBefore, ph
       lines.push(`${attacker.name}: ${blood.name} — отравлен, пока не пройдёт Стойкость СЛ ${bbDc}; отскакивает на 2 м.`);
     }
   }
-  // «Сорокопут» (Расширенная алхимия): враг, попавший в ближнем бою по носителю, ошеломлён от боли
-  if (melee && attacker && attacker !== target && flagged(target, "shrike").length) {
+  // «Сорокопут» (Расширенная алхимия): враг, нанёсший урон в ближнем бою по носителю, ошеломлён от боли
+  if (dealt > 0 && melee && attacker && attacker !== target && flagged(target, "shrike").length) {
     if (!immuneStatuses(attacker).has("staggered")) {
       await attacker.toggleStatusEffect("staggered", { active: true });
       lines.push(`${attacker.name}: «Сорокопут» — ошеломлён от боли!`);
     }
   }
-  // Отвар из лешего (Расширенная алхимия): за каждую кость урона врага — 1 урон мимо брони + −1 к проверкам навыков до конца его следующего хода
-  if (attacker && attacker !== target && diceCount > 0 && flagged(target, "leshenRecoil").length) {
-    const hpNow = Number(attacker.system.hp?.value ?? 0);
-    await attacker.update({ "system.hp.value": hpNow - diceCount });
+  // Отвар из лешего (Расширенная алхимия): при нанесённом уроне — за каждую кость урона врага 1 урон мимо брони + −1 к проверкам навыков до конца его следующего хода
+  if (dealt > 0 && attacker && attacker !== target && diceCount > 0 && flagged(target, "leshenRecoil").length) {
+    const recoil = await deductActorHp(attacker, diceCount, { updateOptions: { vedmakIncomingDamage: true } });
     const oldL = attacker.effects.filter(e => e.flags?.vedmak?.leshenPenalty).map(e => e.id);
     if (oldL.length) await attacker.deleteEmbeddedDocuments("ActiveEffect", oldL);
     const inFight = inCombat(attacker);
@@ -172,7 +186,8 @@ export async function alchemyAfterDamage(attacker, target, { dealt, hpBefore, ph
         }
       }
     }]);
-    lines.push(`Отвар из лешего: ${attacker.name} получает ${diceCount} урона отдачи мимо брони и −1 ко всем проверкам навыков до конца следующего хода.`);
+    const absorbText = recoil.absorbed > 0 ? ` (поглощено временными ПЗ: ${recoil.absorbed})` : "";
+    lines.push(`Отвар из лешего: ${attacker.name} получает ${diceCount} урона отдачи мимо брони${absorbText} и −1 ко всем проверкам навыков до конца следующего хода.`);
   }
   if (dealt > 0) {
     // Изменения эффектов цели — одним запросом
@@ -304,25 +319,40 @@ export function registerAlchemyHooks() {
     ui.notifications.info(`${actor.name}: невосприимчив — ${blocked.map(statusName).join(", ")}.`);
     return false;
   });
-  // «Отвар из сирены»: при любой трате Вын восстанавливает столько же ПЗ (не выше Отдыха за раз);
-  // падение Вын от входящего урона или вытягивания (vedmakIncomingDamage) не лечит.
+  // «Отвар из сирены»: при добровольной трате Вын восстанавливает столько же ПЗ (не выше Отдыха за раз);
+  // падение Вын от входящего несмертельного урона/вытягивания, болезней (Чахотка) или снятия баффа не лечит.
   Hooks.on("preUpdateActor", (actor, changes, options) => {
-    if (options?.vedmakIncomingDamage || options?.vedmakNoSirenHeal) return;
-    if (changes.system?.sta?.value !== undefined && flagged(actor, "sirenHeal").length) {
-      options._vdStaBefore = Number(actor.system.sta?.value ?? 0);
-    }
+    if (options?.vedmakIncomingDamage || options?.vedmakNoSirenHeal
+      || options?.vedmakDiseaseTick || options?.vedmakHpHandled
+      || options?._vedmakConsumptionLoss > 0 || applyingDamageMessages?.size > 0) return;
+    if (actor.statuses?.has("dead") || actor.statuses?.has("unconscious")) return;
+    const nextSta = foundry.utils.getProperty(changes, "system.sta.value");
+    if (typeof nextSta !== "number" || !flagged(actor, "sirenHeal").length) return;
+    const prevSta = Number(actor.system.sta?.value ?? 0);
+    if (nextSta >= prevSta) return;
+    const nextHp = foundry.utils.getProperty(changes, "system.hp.value");
+    const prevHp = Number(actor.system.hp?.value ?? 0);
+    if (typeof nextHp === "number" && nextHp < prevHp && !options?.vedmakVoluntaryStaSpend) return;
+    const staMax = Number(actor.system.sta?.max ?? prevSta);
+    if (prevSta > staMax && nextSta === staMax && !options?.vedmakVoluntaryStaSpend) return;
+    options._vdStaBefore = prevSta;
   });
   Hooks.on("updateActor", (actor, changes, options, userId) => {
     if (userId !== game.user.id || options._vdStaBefore === undefined) return;
-    if (options?.vedmakIncomingDamage || options?.vedmakNoSirenHeal) return;
-    const spent = options._vdStaBefore - Number(changes.system?.sta?.value ?? options._vdStaBefore);
+    if (options?.vedmakIncomingDamage || options?.vedmakNoSirenHeal
+      || options?.vedmakDiseaseTick || options?.vedmakHpHandled
+      || options?._vedmakConsumptionLoss > 0 || applyingDamageMessages?.size > 0) return;
+    const nextSta = foundry.utils.getProperty(changes, "system.sta.value");
+    if (typeof nextSta !== "number") return;
+    const spent = options._vdStaBefore - nextSta;
     if (spent <= 0 || !flagged(actor, "sirenHeal").length) return;
     const rec = Number(actor.system.derived?.rec ?? 0);
     const gain = Math.min(spent, rec);
     const curHp = Number(actor.system.hp?.value ?? 0);
     const maxHp = Number(actor.system.hp?.max ?? curHp);
     if (gain > 0 && curHp < maxHp) {
-      actor.update({ "system.hp.value": Math.min(maxHp, curHp + gain) }).catch(err => console.warn("vedmak | отвар сирены", err));
+      actor.update({ "system.hp.value": Math.min(maxHp, curHp + gain) }, { vedmakNoSirenHeal: true })
+        .catch(err => console.warn("vedmak | отвар сирены", err));
     }
   });
   // Зрение возвращает тот, кто снял эффект; при снятии poisoned — очищаем осиротевший poisonMeta;

@@ -19,6 +19,7 @@ import { combatantFor, actorToken } from "../combat/common.mjs";
 import { resolveActor } from "../core/sockets.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
 import { postCard, normName, esc, renderTemplate } from "../util.mjs";
+import { deductActorHp } from "./timed.mjs";
 
 export {
   activeLeyLine, leyDrainPenalty, leyLineVigorDelta, earthLeyDcBump,
@@ -261,7 +262,7 @@ export async function useMagicalGift(actor, { mod = 0 } = {}) {
 
   // Списываем Выносливость и отмечаем Энергию за раунд
   const staAfter = sta - gift.sta;
-  await actor.update({ "system.sta.value": staAfter });
+  await actor.update({ "system.sta.value": staAfter }, { vedmakVoluntaryStaSpend: true });
   const combatant = combatantFor(actor);
   if (combatant) {
     const flag = combatant.getFlag(SYS, "vigor") ?? {};
@@ -282,7 +283,7 @@ export async function useMagicalGift(actor, { mod = 0 } = {}) {
     });
     success = !!check.success;
     if (check.fumble && check.fumbleValue) {
-      await actor.update({ "system.hp.value": actor.system.hp.value - check.fumbleValue });
+      await deductActorHp(actor, check.fumbleValue, { updateOptions: { vedmakIncomingDamage: true } });
     }
   }
 
@@ -438,19 +439,87 @@ export async function generateDemonTrueName({ third = "", deterministic = null }
   return { first: s1, second: s2, third: s3, syllables: [s1.syl, s2.syl, s3.syl], name: formatted };
 }
 
+/** Базовое значение Сопротивления магии (Воля + навык) у документа чудовища/демона. */
+function actorResistMagicBase(doc) {
+  const sk = doc?.system?.skills?.resistMagic;
+  if (Number.isFinite(sk?.base) && sk.base > 0) return sk.base;
+  const will = Number(doc?.system?.stats?.will?.effective ?? doc?.system?.stats?.will?.total ?? doc?.system?.stats?.will?.base ?? 0);
+  const val = Number(sk?.total ?? sk?.value ?? 0);
+  const sum = will + val;
+  return sum > 0 ? sum : null;
+}
+
+/** Определить Сопротивление магии конкретного демона из данных пакта, привязанного актора или Бестиария (фолбэк 14). */
+async function resolveDemonResistMagic(pact = null, demonLabel = "") {
+  const direct = Number(pact?.resistMagic);
+  if (Number.isFinite(direct) && direct > 0) return direct;
+  if (pact?.demonUuid) {
+    const bound = resolveActor(pact.demonUuid);
+    const val = actorResistMagicBase(bound);
+    if (val !== null) return val;
+  }
+  const cfg = pact?.demon ? GOETIA_DEMONS[pact.demon] : null;
+  const names = [
+    ...(cfg ? (pact.greater ? [cfg.greaterName, `${cfg.name} (великий)`, cfg.name] : [cfg.name]) : []),
+    demonLabel
+  ].filter(Boolean).map(normName);
+
+  const matchActor = list => {
+    for (const target of names) {
+      const exact = list.find(a => normName(a.name) === target);
+      if (exact) return exact;
+    }
+    for (const target of names) {
+      const partial = list.find(a => normName(a.name).includes(target) || target.includes(normName(a.name)));
+      if (partial) return partial;
+    }
+    return null;
+  };
+
+  const worldMonsters = game.actors?.filter(a => a.type === "monster") ?? [];
+  const worldHit = matchActor(worldMonsters);
+  if (worldHit) {
+    const val = actorResistMagicBase(worldHit);
+    if (val !== null) return val;
+  }
+
+  const pack = game.packs?.get("vedmak.bestiary");
+  if (pack) {
+    const idx = await pack.getIndex();
+    const entry = matchActor(idx);
+    if (entry) {
+      const doc = await pack.getDocument(entry._id);
+      const val = actorResistMagicBase(doc);
+      if (val !== null) return val;
+    }
+  }
+  return 14;
+}
+
 /** Записать связанного/несвязанного демона как ActiveEffect на акторе. */
-export async function bindDemonPact(actor, { demonKey = "horned", greater = false, bound = true, trueName = "", bindTotal = 0 } = {}) {
+export async function bindDemonPact(actor, { demonKey = "horned", greater = false, bound = true, trueName = "", bindTotal = 0, resistMagic = null, demonUuid = "" } = {}) {
   if (!actor) return null;
   const cfg = GOETIA_DEMONS[demonKey] ?? GOETIA_DEMONS.horned;
   const demonName = greater ? cfg.greaterName : cfg.name;
   const giftText = bound ? (greater ? cfg.greaterBound : cfg.bound) : (greater ? cfg.greaterUnbound : cfg.unbound);
   const title = `${bound ? "Связан" : "Сделка"}: ${demonName}${trueName ? ` (${trueName})` : ""}`;
+  const rm = Number.isFinite(Number(resistMagic)) && Number(resistMagic) > 0
+    ? Number(resistMagic)
+    : await resolveDemonResistMagic({ demon: cfg.key, greater: !!greater, demonUuid }, demonName);
   const [eff] = await actor.createEmbeddedDocuments("ActiveEffect", [{
     name: title,
     img: GOETIA_IMG,
     transfer: false,
     description: `${giftText}${bound && bindTotal ? ` Исходная проверка Связывания: ${bindTotal}.` : ""}`,
-    flags: { [SYS]: { goetiaPact: { demon: cfg.key, greater: !!greater, bound: !!bound, trueName: String(trueName ?? ""), bindTotal: Number(bindTotal) || 0 } } }
+    flags: {
+      [SYS]: {
+        goetiaPact: {
+          demon: cfg.key, greater: !!greater, bound: !!bound,
+          trueName: String(trueName ?? ""), bindTotal: Number(bindTotal) || 0,
+          resistMagic: rm, ...(demonUuid ? { demonUuid } : {})
+        }
+      }
+    }
   }]);
   return eff;
 }
@@ -678,7 +747,7 @@ async function spawnUnrestMonsters(message, button) {
 
   let actorDoc = game.actors.find(a => a.type === "monster" && normName(a.name) === normName(monsterName));
   if (!actorDoc) {
-    const pack = game.packs.get("vedmak.monsters");
+    const pack = game.packs.get("vedmak.bestiary");
     if (pack) {
       const idx = await pack.getIndex();
       const entry = idx.find(e => normName(e.name) === normName(monsterName))
@@ -708,17 +777,36 @@ async function spawnUnrestMonsters(message, button) {
 /** Тайная проверка разрыва Связывания демона (раз в 2 недели, стр. 144, только GM). */
 async function goetiaBreakCheck(message, button) {
   if (!game.user.isGM) return ui.notifications.warn("Тайную проверку разрыва делает ведущий.");
-  const dc = Number(button.dataset.dc) || 20;
+  const actor = button.dataset.actor ? resolveActor(button.dataset.actor) : null;
   const demon = button.dataset.demon || "Демон";
+  let effect = button.dataset.effect && actor ? actor.effects.get(button.dataset.effect) : null;
+  if (!effect && actor) {
+    effect = actor.effects.find(e => {
+      const p = e.flags?.[SYS]?.goetiaPact;
+      if (!p?.bound) return false;
+      const cfg = GOETIA_DEMONS[p.demon];
+      const label = cfg ? (p.greater ? cfg.greaterName : cfg.name) : "";
+      return !demon || normName(label) === normName(demon) || normName(e.name).includes(normName(demon));
+    }) ?? null;
+  }
+  const pact = effect?.flags?.[SYS]?.goetiaPact ?? null;
+  const dc = Number(button.dataset.dc) || Number(pact?.bindTotal) || 20;
+  const bonus = await resolveDemonResistMagic(pact, demon);
   const r = await new Roll("1d10x10").evaluate();
-  const bonus = 14; // Базовая оценка Сопротивления магии демона (ведущий может скорректировать)
   const total = bonus + r.total;
   const broken = total > dc;
+  let removed = false;
+  if (broken && actor && effect) {
+    removed = await releaseDemonPact(actor, effect.id);
+  }
+  const removedNote = broken
+    ? (removed ? ` Пакт «${esc(effect.name)}» снят с актора ${esc(actor.name)}.` : "")
+    : "";
   await ChatMessage.create({
     whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
     content: `<div class="vedmak-card"><div class="card-head"><b>Разрыв Связывания: ${esc(demon)}</b></div>`
-      + `<p>Сопротивление магии (ориентир ${bonus} + d10 ${r.total} = <b>${total}</b>) против Связывания <b>${dc}</b>: `
-      + `${broken ? "<b>СВЯЗЬ РАЗОРВАНА!</b> Демон свободен и может нанести удар в удобный момент." : "<b>Демон не смог разорвать связь.</b>"}</p></div>`,
+      + `<p>Сопротивление магии (${bonus} + d10 ${r.total} = <b>${total}</b>) против Связывания <b>${dc}</b>: `
+      + `${broken ? `<b>СВЯЗЬ РАЗОРВАНА!</b> Демон свободен и может нанести удар в удобный момент.${removedNote}` : "<b>Демон не смог разорвать связь.</b>"}</p></div>`,
     rolls: [r]
   });
 }
@@ -752,7 +840,7 @@ export async function handleChaosGiftEffect(effect) {
   }
   // «Аэрокинез»: при «Сбит с ног» Выносливость падает до 10 (если была выше 10)
   if (gift.key === "aerokinesis" && statuses.has("prone") && (actor.system.sta?.value ?? 0) > 10) {
-    await actor.update({ "system.sta.value": 10 });
+    await actor.update({ "system.sta.value": 10 }, { vedmakNoSirenHeal: true });
     await postCard(actor, "Побочный эффект: Аэрокинез",
       `<p><b>${esc(actor.name)}</b> сбит с ног — Выносливость резко падает до <b>10</b>.</p>`,
       { icon: "fa-solid fa-wind" });

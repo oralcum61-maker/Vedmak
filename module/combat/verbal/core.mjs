@@ -20,7 +20,7 @@ import {
   duelModParts, activeDuelPills, isInPhysicalCombat, askOverhaulOptions, defensesForAction,
   bestOverhaulDefense, checkVerbalImmunity, prepareOverhaulDefense, checkSecondaryDefense,
   buildToolOutcome, overhaulHitEffects, evaluateCounterOverhaul, overhaulCounterModEffect,
-  applyAllySupportHeal, applyOneVsOneCap, applyVerbalModEffect
+  applyAllySupportHeal, applyOneVsOneCap, applyVerbalModEffect, isImplyUsed, consumeStudyBonus
 } from "./overhaul.mjs";
 
 const { DialogV2 } = foundry.applications.api;
@@ -126,6 +126,10 @@ export async function verbalAction(actor, key, opts = {}) {
   if (!def) return null;
 
   const voOn = voEnabled();
+  if (voOn && key === "imply" && isImplyUsed(actor)) {
+    ui.notifications.warn(`${actor.name}: приём «Намёк» можно использовать только 1 раз за дуэль (сбросьте дуэль для повторного использования).`);
+    return null;
+  }
   const attack = isAttack(def);
   const tool = voOn && isTool(def);
   const targets = (attack || tool) ? (forced ?? currentTargets()) : [];
@@ -144,6 +148,16 @@ export async function verbalAction(actor, key, opts = {}) {
     const asked = await askOverhaulOptions(actor, def, targets);
     if (!asked) return null;
     voCfg = asked;
+  }
+
+  // Подкуп: проверяем наличие крон до броска (списание — при успехе в applyVerbalModEffect)
+  if (voOn && key === "bribe" && voCfg.crowns > 0 && actor.system?.money) {
+    const needCrowns = Math.floor(voCfg.crowns) * Math.max(1, targets.length);
+    const haveCrowns = Number(actor.system.money.crowns ?? 0);
+    if (haveCrowns < needCrowns) {
+      ui.notifications.warn(`${actor.name}: недостаточно крон для подкупа (нужно ${needCrowns}, есть ${haveCrowns}).`);
+      return null;
+    }
   }
 
   // Дополнительное действие в физическом бою: проверка наличия 1 Вын ДО броска, списание ПОСЛЕ (не при отмене!)
@@ -172,6 +186,7 @@ export async function verbalAction(actor, key, opts = {}) {
     const res = await duelRoll(actor, def, { skipDialog, title: `${def.label} (Поддержка)`, dc, target: ally, extraParts });
     if (!res) return null;
     await chargeExtraSta();
+    await consumeStudyBonus(actor, ally);
     const { roll, choice } = res;
     const rolls = [...(roll.rolls ?? [])];
     const ok = roll.total > dc;
@@ -209,6 +224,7 @@ export async function verbalAction(actor, key, opts = {}) {
   });
   if (!res) return null;
   await chargeExtraSta();
+  if (single && key !== "study") await consumeStudyBonus(actor, single);
   const { roll, choice } = res;
 
   if (attack || tool) {
@@ -228,7 +244,7 @@ export async function verbalAction(actor, key, opts = {}) {
       damageHint: def.damage ? (damageText(actor, def) + (damageMod ? ` ${damageMod > 0 ? "+" : "−"} ${Math.abs(damageMod)}` : "")) : "",
       targets, hasTargets: targets.length > 0, defenses
     };
-    return postCard({
+    const card = await postCard({
       template: "systems/vedmak/templates/chat/verbal.hbs", data, actor,
       flags: {
         verbal: {
@@ -240,6 +256,8 @@ export async function verbalAction(actor, key, opts = {}) {
       },
       rolls: roll.rolls ?? [], messageMode: choice.messageMode
     });
+    if (voOn && key === "imply" && card) await actor.setFlag("vedmak", "duelMods.implyUsed", card.id);
+    return card;
   }
 
   // Защита или рычаг вне обмена
@@ -367,6 +385,7 @@ export async function verbalDefend(message, target, defense, { skipDialog = fals
   }
 
   if (res?.roll?.rolls?.length) rolls.push(...res.roll.rolls);
+  if (res) await consumeStudyBonus(defender, attacker);
 
   // При Переработке Контраргумент должен СТРОГО превзойти атакующего (равенство = победа атакующего!)
   let hit = defTotal === null || (defense === "counter" && voOn ? atk.total >= defTotal : atk.total > defTotal);
@@ -391,7 +410,7 @@ export async function verbalDefend(message, target, defense, { skipDialog = fals
 
   /* ---- Расчёт урона и эффектов ---- */
   if (atk.isTool) {
-    const toolRes = buildToolOutcome(atk, action, hit, who);
+    const toolRes = buildToolOutcome(atk, action, hit, who, message.id);
     toolEffect = toolRes.toolEffect;
     lines.push(...toolRes.lines);
   } else if (hit) {

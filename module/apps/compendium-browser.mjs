@@ -643,8 +643,15 @@ async function addItemToActor(actor, itemDoc) {
   return created ?? null;
 }
 
-/** Выдать предмет из компендиума персонажу или выделенному токену. */
+/** Разрешена ли покупка напрямую из Каталога (ведущему — всегда, игрокам — по настройке allowBrowserBuy). */
+function canBuyFromBrowser() {
+  if (game.user?.isGM) return true;
+  try { return !!game.settings.get("vedmak", "allowBrowserBuy"); } catch { return false; }
+}
+
+/** Выдать предмет из компендиума персонажу или выделенному токену (только ведущий). */
 export async function giveCompendiumItem(uuid, explicitActor = null) {
+  if (!game.user?.isGM) return refuse("Выдавать предметы напрямую может только ведущий.");
   const itemDoc = await fromUuid(uuid);
   if (!itemDoc || itemDoc.documentName !== "Item") return refuse("Предмет не найден.");
   const actor = await resolveRecipient({ actor: explicitActor, requireCharacter: false, actionLabel: "Выдать" });
@@ -656,6 +663,7 @@ export async function giveCompendiumItem(uuid, explicitActor = null) {
 
 /** Купить предмет из компендиума со списанием крон из кошелька персонажа. */
 export async function buyCompendiumItem(uuid, explicitActor = null) {
+  if (!canBuyFromBrowser()) return refuse("Покупка напрямую из Каталога отключена — используйте лавки мира.");
   const itemDoc = await fromUuid(uuid);
   if (!itemDoc || itemDoc.documentName !== "Item") return refuse("Предмет не найден.");
   const price = Math.ceil(Number(itemDoc.system?.cost) || 0);
@@ -679,6 +687,15 @@ export async function buyCompendiumItem(uuid, explicitActor = null) {
     { icon: "fa-solid fa-coins" });
   ui.notifications.info(`${actor.name}: куплено «${itemDoc.name}» за ${crownsLabel(price)}`);
   return { actor, item: created, price };
+}
+
+/** Выставить существо из бестиария на активную сцену (только ведущий). */
+export async function spawnCompendiumActor(uuid) {
+  if (!game.user?.isGM) return refuse("Выставлять чудовищ на сцену может только ведущий.");
+  if (!uuid) return null;
+  const created = await spawnEncounter([{ uuid, count: 1 }], { startCombat: false });
+  if (created.length) ui.notifications.info(`«${created[0].name}» выставлен на сцену.`);
+  return created;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -859,13 +876,22 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
     this.#ensureAllowedTab();
     const def = TAB_BY_ID[this.tab];
     const entries = await CompendiumBrowser.loadTab(this.tab);
-    this._currentEntries = entries;
+    const isGM = !!game.user?.isGM;
+    const allowBuy = canBuyFromBrowser();
+    const viewEntries = entries.map(e => ({
+      ...e,
+      canGive: isGM && e.docType === "Item",
+      canBuy: allowBuy && !!e.canBuy,
+      canSpawn: isGM && e.docType === "Actor"
+    }));
+    this._currentEntries = viewEntries;
 
     if (!def.sorts.some(s => s.key === this.sort)) this.sort = def.sorts[0].key;
-    const { selects, toggles } = this.#buildFilterControls(this.tab, entries);
+    const { selects, toggles } = this.#buildFilterControls(this.tab, viewEntries);
 
     return {
-      isGM: !!game.user?.isGM,
+      isGM,
+      allowBuy,
       tabs: this.allowedTabs.map(t => ({
         id: t.id, label: t.label, icon: t.icon, active: t.id === this.tab
       })),
@@ -874,8 +900,8 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
       sorts: def.sorts.map(s => ({ ...s, selected: s.key === this.sort })),
       selects,
       toggles,
-      entries,
-      total: entries.length
+      entries: viewEntries,
+      total: viewEntries.length
     };
   }
 
@@ -1018,12 +1044,14 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
   }
 
   static async #onGiveItem(event, target) {
+    if (!game.user?.isGM) return refuse("Выдавать предметы напрямую может только ведущий.");
     const uuid = target.dataset.uuid ?? target.closest("[data-uuid]")?.dataset.uuid;
     if (!uuid) return;
     await once(this, `give:${uuid}`, () => giveCompendiumItem(uuid, this.targetActor));
   }
 
   static async #onBuyItem(event, target) {
+    if (!canBuyFromBrowser()) return refuse("Покупка напрямую из Каталога отключена — используйте лавки мира.");
     const uuid = target.dataset.uuid ?? target.closest("[data-uuid]")?.dataset.uuid;
     if (!uuid) return;
     await once(this, `buy:${uuid}`, () => buyCompendiumItem(uuid, this.targetActor));
@@ -1033,10 +1061,7 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
     if (!game.user?.isGM) return refuse("Выставлять чудовищ на сцену может только ведущий.");
     const uuid = target.dataset.uuid ?? target.closest("[data-uuid]")?.dataset.uuid;
     if (!uuid) return;
-    await once(this, `spawn:${uuid}`, async () => {
-      const created = await spawnEncounter([{ uuid, count: 1 }], { startCombat: false });
-      if (created.length) ui.notifications.info(`«${created[0].name}» выставлен на сцену.`);
-    });
+    await once(this, `spawn:${uuid}`, () => spawnCompendiumActor(uuid));
   }
 
   static #onResetFilters() {

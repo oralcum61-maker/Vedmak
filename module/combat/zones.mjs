@@ -83,6 +83,24 @@ function shapeData(area) {
   return { type: "circle", x: 0, y: 0, radius };
 }
 
+/** Автоматическая фигура зоны от кастера в сторону цели (без ожидания клика мышью — например, «Критическая магия» Грифона). */
+export function autoZoneShape(area, originToken, targetToken) {
+  if (!area || !zonesAvailable()) return null;
+  const o = originToken?.center ?? null;
+  const t = targetToken?.center ?? null;
+  if (!o && !t) return null;
+  const base = shapeData(area);
+  if (area.type === "cone") {
+    const start = o ?? t;
+    const dx = t ? t.x - start.x : 1;
+    const dy = t ? t.y - start.y : 0;
+    const deg = (dx || dy) ? Math.atan2(dy, dx) * 180 / Math.PI : 0;
+    return { ...base, x: start.x, y: start.y, rotation: ((deg % 360) + 360) % 360 };
+  }
+  const center = t ?? o;
+  return { ...base, x: center.x, y: center.y };
+}
+
 /**
  * Поставить зону мышью. Окна на время сворачиваются, чтобы не закрывали сцену.
  * @returns {Promise<{shape: object}|{cancelled: true}|null>} null — зоны недоступны или сломались:

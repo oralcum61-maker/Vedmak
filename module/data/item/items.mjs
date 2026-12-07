@@ -380,6 +380,37 @@ export class GearData extends foundry.abstract.TypeDataModel {
       })
     };
   }
+
+  _preUpdate(changed, options, user) {
+    if (this.category === "tattoo" && this.tattoo?.applied
+      && foundry.utils.getProperty(changed, "system.tattoo.applied") === false) {
+      options._vedmakTattooRepRollback = Number(this.parent?.getFlag?.("vedmak", "tattooReputation") ?? 1);
+    }
+    return super._preUpdate?.(changed, options, user);
+  }
+
+  _onUpdate(changed, options, userId) {
+    super._onUpdate?.(changed, options, userId);
+    if (userId !== game.user?.id || !(options?._vedmakTattooRepRollback > 0)) return;
+    const actor = this.parent?.parent;
+    if (actor?.documentName === "Actor" && actor.type === "character" && actor.system?.reputation) {
+      const next = Math.max(0, (actor.system.reputation.value ?? 0) - options._vedmakTattooRepRollback);
+      actor.update({ "system.reputation.value": next }).catch(() => {});
+    }
+  }
+
+  _onDelete(options, userId) {
+    super._onDelete?.(options, userId);
+    if (userId !== game.user?.id || options?.vedmakTattooReputationHandled) return;
+    if (this.category !== "tattoo" || !this.tattoo?.applied) return;
+    const actor = this.parent?.parent;
+    if (!actor || actor.documentName !== "Actor" || actor.type !== "character" || !actor.system?.reputation) return;
+    if (!actor.token && !game.actors?.has(actor.id)) return;
+    const repBonus = Number(this.parent?.getFlag?.("vedmak", "tattooReputation") ?? 1);
+    if (!(repBonus > 0)) return;
+    const next = Math.max(0, (actor.system.reputation.value ?? 0) - repBonus);
+    actor.update({ "system.reputation.value": next }).catch(() => {});
+  }
 }
 
 /** Компонент ремесла или алхимический ингредиент (стр. 128–129, 143–145). */
@@ -507,18 +538,20 @@ export class AlchemicalData extends foundry.abstract.TypeDataModel {
     // Составы без действия в данных (пепельная мазь, яд аконита…): действие — из справочника автоматики
     if (!this.use.action) this.use.action = auto?.action ?? "";
     // Альтернативные «Пурга» и «Лес Марибора» (Расширенная алхимия): актуальные токсичность и длительность
+    const altRounds = auto?.roundsOverride ?? auto?.rounds;
+    const altMinutes = auto?.minutesOverride ?? auto?.minutes;
     if (auto?.altBlizzard) {
       if (auto.toxicityOverride != null) this.toxicity = auto.toxicityOverride;
-      if (auto.rounds) {
-        this.durationRounds = auto.rounds;
+      if (altRounds) {
+        this.durationRounds = Number(altRounds) || 0;
         this.durationMinutes = 0;
-        this.duration = `${auto.rounds} раунд.`;
+        this.duration = `${altRounds} раунд.`;
       }
-    } else if (auto?.staNow && auto?.minutes && peOpt("altMaribor") && peNorm(this.parent?.name).includes("лес марибора")) {
+    } else if (auto?.staNow && altMinutes && peOpt("altMaribor") && peNorm(this.parent?.name).includes("лес марибора")) {
       if (auto.toxicityOverride != null) this.toxicity = auto.toxicityOverride;
-      this.durationMinutes = auto.minutes;
+      this.durationMinutes = Number(altMinutes) || 0;
       this.durationRounds = 0;
-      this.duration = `${auto.minutes} мин.`;
+      this.duration = `${altMinutes} мин.`;
     }
   }
 }

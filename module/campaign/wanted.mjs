@@ -836,13 +836,16 @@ export async function handleWantedHeatActionCommit({ kind, region, heroUuid, evI
   return { ok };
 }
 
-export async function handleWantedContrabandDirty({ regionKey, itemName, payout, heroName, actorUuid = "" }) {
+export async function handleWantedContrabandDirty({ regionKey, itemName, payout, heroName, actorUuid = "" }, userId) {
   const a = resolveWantedActor(actorUuid);
   if (!a) return;
-  await adjustHeat(regionKey, 1, `Грязная сделка контрабандой: «${itemName}» (${payout} кр., ${heroName})`, { actor: a });
+  if (userId && !userOwnsAny(userId, a)) return;
+  await adjustHeat(regionKey, 1, `Грязная сделка контрабандой: «${itemName}» (${payout} кр., ${heroName || a.name})`, { actor: a });
 }
 
-export async function handleWantedContrabandStandard(payload) {
+export async function handleWantedContrabandStandard(payload, userId) {
+  const a = resolveWantedActor(payload?.actorUuid);
+  if (userId && !userOwnsAny(userId, a)) return;
   await postContrabandStandardNotice(payload);
 }
 
@@ -876,9 +879,10 @@ export async function handleWantedContrabandAudit(_message, button) {
 
 /** Зарегистрировать сокеты и чат-кнопки модуля «Дурная слава и розыск». */
 export function registerWantedHandlers() {
+  const contrabandAuth = (d, _u, uid) => userOwnsAny(uid, resolveWantedActor(d?.actorUuid));
   registerGMHandler("wantedHeatActionCommit", handleWantedHeatActionCommit, { serialKey: ({ region }) => region || "wanted" });
-  registerGMHandler("wantedContrabandDirty", handleWantedContrabandDirty, { gmOnly: true });
-  registerGMHandler("wantedContrabandStandard", handleWantedContrabandStandard, { gmOnly: true });
+  registerGMHandler("wantedContrabandDirty", handleWantedContrabandDirty, { auth: contrabandAuth, serialKey: ({ regionKey }) => regionKey || "wanted" });
+  registerGMHandler("wantedContrabandStandard", handleWantedContrabandStandard, { auth: contrabandAuth });
   registerChatAction("wantedAdjustHeat", handleWantedAdjustHeat);
   registerChatAction("wantedAdvanceDays", handleWantedAdvanceDays);
   registerChatAction("wantedContrabandAudit", handleWantedContrabandAudit);

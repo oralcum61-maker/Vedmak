@@ -4,14 +4,15 @@ import { ALCHEMY_KINDS } from "../../config/crafting.mjs";
 import { resolveActor, asGM, registerGMHandler, userOwnsAny } from "../../core/sockets.mjs";
 import { registerChatAction } from "../../core/chat-actions.mjs";
 import { tokenDistance, actorToken } from "../../combat/common.mjs";
-import { parseArea, parseZoneDuration, zonesAvailable, placeZone, createZone, moveZone, zoneTokens, ZONE_COLORS, pointInZone, removeZones } from "../../combat/zones.mjs";
+import { parseArea, parseZoneDuration, zonesAvailable, placeZone, createZone, moveZone, zoneTokens, ZONE_COLORS, removeZones } from "../../combat/zones.mjs";
 import { zoneAuraFor } from "../../config/magic.mjs";
 import { manualDamage } from "../../combat/manual.mjs";
 import { applyStatus } from "../../combat/damage.mjs";
+import { defend } from "../../combat/defense.mjs";
 import { alchemyAuto, rollCount } from "../../config/alchemy-auto.mjs";
 import { peEnabled, peNorm, ANTIVENOMS } from "../../config/performance-enhancing.mjs";
 import { rollStunSave } from "../../combat/saves.mjs";
-import { spendOne } from "../../util.mjs";
+import { inCombat, spendOne } from "../../util.mjs";
 import { equippedProstheses, prostheticStats, wearProsthesis, wearLine } from "../../combat/prosthetics.mjs";
 import {
   card, enduranceCheck, physiqueCheck, canTriggerAlchemyCard, activeCardActions, markAlchemyCardFlag,
@@ -288,8 +289,12 @@ export async function throwItem(actor, item) {
   const s = item.system;
   const u = s.use;
   const body = actor.system.stats.body.total;
-  const rangeText = u.range || (s.kind === "bomb" ? "Тел×4 м" : "Тел×2 м");
-  const mult = Number(rangeText.match(/Тел\s*[×x]\s*(\d+)/)?.[1] ?? 0);
+  // По корнику (стр. 166) дальность броска бомбы — Тел × 2 м (устаревшие карточки с «Тел×4 м» также приводим к Тел×2 м)
+  const rawRange = String(u.range ?? "").trim();
+  const rangeText = s.kind === "bomb" && (!rawRange || /^Тел\s*[×xх*]\s*4\s*м?$/i.test(rawRange))
+    ? "Тел×2 м"
+    : (rawRange || "Тел×2 м");
+  const mult = Number(rangeText.match(/Тел\s*[×xх*]\s*(\d+)/i)?.[1] ?? 0);
   const meters = mult ? body * mult : Number(rangeText.match(/\d+/)?.[0] ?? 0);
   // Сначала — куда бросаем (зона на сцене), потом бросок: отмена зоны ничего не тратит
   const zone = await zoneVictims(actor, item.name, u, s.effect ?? "");
@@ -360,7 +365,64 @@ export async function throwItem(actor, item) {
   }
 
   const buttons = [];
-  if ((u.damage || u.status) && victims.length) {
+  const isBomb = s.kind === "bomb";
+  const bombAttack = isBomb ? {
+    kind: "attack",
+    attacker: { actorUuid: actor.uuid, tokenUuid: thrower?.document?.uuid ?? null, name: actor.name },
+    source: { kind: "alchemy", itemId: item.id },
+    label: item.name,
+    img: item.img,
+    weapon: {
+      name: item.name,
+      damageTypes: [u.damageType || "elemental"],
+      effects: [],
+      silverDamage: "",
+      isRanged: true
+    },
+    skill: "athletics",
+    attackType: "thrown",
+    typeLabel: ALCHEMY_KINDS[s.kind] ?? "Бомба",
+    typeHint: "",
+    aim: "",
+    band: "",
+    isRanged: true,
+    damageFormula: u.damage || "",
+    damageMult: 1,
+    nonLethal: false,
+    noDamage: true,
+    fixedLocation: "",
+    hitText: (u.damage || u.status)
+      ? "Защита не удалась — примените урон бомбы по всем частям тела кнопкой на карточке броска."
+      : (s.effect || ""),
+    hitStatus: "",
+    hitStatus2: "",
+    stunSaveMod: null,
+    roll: { total: attack.total, dice: attack.dice ?? [], parts: attack.parts ?? [] },
+    targets: victims.map(v => ({
+      actorUuid: v.uuid,
+      tokenUuid: v.token?.uuid ?? actorToken(v)?.document?.uuid ?? null,
+      name: v.name,
+      img: v.img
+    })),
+    notes: []
+  } : null;
+
+  if (isBomb) {
+    lines.push(`Бросок: ${attack.total}. Цели в зоне могут защититься: Смена позиции, Блок щитом или Отбивание стрел.`);
+    buttons.push(
+      { action: "bombDefendReposition", label: "Защита: Смена позиции" },
+      { action: "bombDefendBlock", label: "Защита: Щит" },
+      { action: "bombDefendDeflect", label: "Защита: Отбивание" }
+    );
+    if (u.damage || u.status) {
+      if (victims.length) {
+        lines.push(`Попали в зону: ${victims.map(v => v.name).join(", ")}. После защит нажмите кнопку ниже, чтобы применить урон.`);
+      } else {
+        lines.push("Цели не выбраны: выберите пострадавших (или одну цель — центр зоны) и нажмите кнопку ниже.");
+      }
+      buttons.push({ action: "trapTrigger", label: victims.length ? "Урон по пострадавшим" : "Урон по выбранным целям" });
+    }
+  } else if ((u.damage || u.status) && victims.length) {
     await manualDamage(victims, {
       formula: u.damage, reason: item.name, damageType: u.damageType, where: "all",
       status: u.status, statusChance: u.statusChance, statusRounds: u.statusRounds
@@ -399,8 +461,9 @@ export async function throwItem(actor, item) {
   if (auto.zone?.noMagic && zone?.region) lines.push("В облаке нельзя творить магию.");
   const msg = await card(actor, item.name, lines, { subtitle: ALCHEMY_KINDS[s.kind], buttons, rolls: scatterRolls,
     flags: { zoneId: zone?.region?.id ?? null, sceneId: zone?.region?.parent?.id ?? null, ignite: auto.ignite ?? null,
+      ...(bombAttack ? { bombAttack } : {}),
       ...(auto.glue ? { glue: { ...auto.glue, name: item.name, img: item.img }, glueVictims: victims.map(v => v.token?.uuid ?? v.uuid) } : {}),
-      trap: { name: item.name, use: foundry.utils.deepClone(u), effect: s.effect },
+      trap: { name: item.name, use: foundry.utils.deepClone(u), effect: s.effect, victims: victims.map(v => v.token?.uuid ?? v.uuid) },
       fx: { kind: "bomb", zone: zone?.shape ? { x: zone.shape.x, y: zone.shape.y, radius: zone.shape.radius } : null,
         element: u.damageType === "elemental" ? "fire" : "" } } });
   if (glueForeign.length && msg) {
@@ -409,14 +472,42 @@ export async function throwItem(actor, item) {
   return msg;
 }
 
+/** Защита от броска бомбы (Смена позиции / Щит / Отбивание стрел) против результата Атлетики бросавшего. */
+async function handleBombDefense(message, defense, event) {
+  const bombAttack = message.flags?.vedmak?.alchemy?.bombAttack;
+  if (!bombAttack) return ui.notifications.warn("На этой карточке нет данных броска бомбы для защиты.");
+  const proxyMsg = {
+    id: message.id,
+    isOwner: message.isOwner,
+    flags: { vedmak: { ...(message.flags?.vedmak ?? {}), attack: bombAttack } },
+    update: (...args) => message.update(...args)
+  };
+  return defend(proxyMsg, null, defense, { skipDialog: !!event?.shiftKey });
+}
+
+registerChatAction("bombDefendReposition", (m, _b, e) => handleBombDefense(m, "reposition", e));
+registerChatAction("bombDefendBlock", (m, _b, e) => handleBombDefense(m, "block", e));
+registerChatAction("bombDefendDeflect", (m, _b, e) => handleBombDefense(m, "deflect", e));
+
 /* ---------------------------------- Клей ---------------------------------- */
 
-/** Наложить эффект «Алхимический клей» (обездвиживание до успешной проверки Силы СЛ 16). */
+/** Наложить эффект «Алхимический клей» (обездвиживание; через 2 раунда клей затвердевает навсегда). */
 async function applyGlueEffect(target, glue, name = "Алхимический клей", img = "icons/consumables/potions/bottle-bulb-corked-glowing-white.webp") {
+  const hardenRounds = Math.max(1, Number(glue?.hardenRounds ?? 2));
+  const roundSec = CONFIG.time.roundTime || 3;
+  const fighting = inCombat(target);
   const pseudo = { name, img, system: { kind: "preparation" } };
   return alchemyEffect(target, pseudo, {
     statuses: ["immobilized"],
-    triggers: { glue: { dc: glue?.breakDc ?? 16, hardenRounds: glue?.hardenRounds ?? 2 } }
+    triggers: {
+      glue: {
+        dc: glue?.breakDc ?? 16,
+        hardenRounds,
+        roundsToHarden: hardenRounds,
+        hardenAt: fighting ? 0 : (game.time.worldTime ?? 0) + hardenRounds * roundSec,
+        hardened: false
+      }
+    }
   });
 }
 
@@ -463,24 +554,47 @@ registerChatAction("glueBreak", async message => {
   const effect = actor.effects.find(e => e.active && e.flags?.vedmak?.glue);
   if (!effect) return ui.notifications.info(`${actor.name}: клея уже нет.`);
   const dc = effect.flags.vedmak.glue.dc ?? f.glue?.breakDc ?? 16;
-  const check = await physiqueCheck(actor, dc, `${effect.name}: вырваться`);
+  const hardened = !!effect.flags.vedmak.glue.hardened;
+  const check = await physiqueCheck(actor, dc, `${effect.name}: ${hardened ? "разъединить затвердевший клей" : "вырваться"}`);
   if (!check) return;
   if (check.success) {
     await effect.delete();
     ui.notifications.info(`${actor.name}: клей сорван — освободился!`);
   } else {
-    ui.notifications.info(`${actor.name}: Сила не пройдена — клей держит крепко.`);
+    ui.notifications.info(`${actor.name}: Сила не пройдена — ${hardened ? "затвердевший клей" : "клей"} держит крепко.`);
   }
 });
 
 /* -------------------------------- Ловушка -------------------------------- */
 
-export async function setTrap(actor, item) {
+export async function setTrap(actor, item, { skipDialog = false } = {}) {
   const s = item.system;
+  const check = await actor.rollSkill("trapcraft", {
+    skipDialog,
+    toChat: false,
+    subtitle: `Установка ловушки: ${item.name}`
+  });
+  if (!check) return null;
+  const dc = check.total;
   await spendOne(item);
-  return card(actor, `Ловушка ${item.name}`, [s.effect, `Зона: ${s.use.area}. Заметить растяжку — Внимание против результата Знания ловушек установившего.`],
-    { subtitle: "Установлена", buttons: [{ action: "trapTrigger", label: "Сработала (выбранные цели)" }],
-      flags: { trap: { name: item.name, use: s.use.toObject?.() ?? foundry.utils.deepClone(s.use), effect: s.effect } } });
+  return card(actor, `Ловушка ${item.name}`, [
+    s.effect,
+    `Знание ловушек: ${dc} (СЛ обнаружения и обезвреживания: ${dc}).`,
+    `Зона: ${s.use.area || "—"}. Заметить растяжку — Внимание против СЛ ${dc}.`
+  ], {
+    subtitle: `Установлена · СЛ ${dc}`,
+    rolls: check.rolls ?? [],
+    buttons: [{ action: "trapTrigger", label: "Сработала (выбранные цели)" }],
+    flags: {
+      trap: {
+        name: item.name,
+        use: s.use.toObject?.() ?? foundry.utils.deepClone(s.use),
+        effect: s.effect,
+        detectDc: dc,
+        disarmDc: dc
+      }
+    }
+  });
 }
 
 registerChatAction("trapTrigger", async (message, button) => {
@@ -494,10 +608,32 @@ registerChatAction("trapTrigger", async (message, button) => {
   try {
     const radius = Number(String(trap.use.area).match(/\d+/)?.[0] ?? 0);
     const owner = resolveActor(f.actorUuid) ?? game.user.character;
-    const zone = await zoneVictims(owner, trap.name, trap.use, trap.effect ?? "", ZONE_COLORS.trap);
-    if (zone === false) return;
-    const victims = zone?.victims ?? areaTargets(radius);
-    if (!victims.length) return ui.notifications.warn("Выберите цели в зоне ловушки (или одну — центр взрыва).");
+    let victims;
+    if (f.bombAttack) {
+      const selected = [...game.user.targets].map(t => t.actor).filter(Boolean);
+      if (selected.length) {
+        victims = selected;
+      } else {
+        const dodged = new Set();
+        for (const m of game.messages.contents) {
+          const def = m.flags?.vedmak?.defense;
+          if (def?.attackMessageId === message.id && !def.hit) {
+            if (def.defender?.tokenUuid) dodged.add(def.defender.tokenUuid);
+            if (def.defender?.actorUuid) dodged.add(def.defender.actorUuid);
+          }
+        }
+        const saved = (trap.victims ?? [])
+          .filter(u => !dodged.has(u))
+          .map(u => resolveActor(u))
+          .filter(a => a && !dodged.has(a.uuid) && !dodged.has(a.token?.uuid));
+        victims = saved.length ? saved : areaTargets(radius);
+      }
+    } else {
+      const zone = await zoneVictims(owner, trap.name, trap.use, trap.effect ?? "", ZONE_COLORS.trap);
+      if (zone === false) return;
+      victims = zone?.victims ?? areaTargets(radius);
+    }
+    if (!victims.length) return ui.notifications.warn("Выберите цели в зоне (или одну — центр взрыва).");
     await markAlchemyCardFlag(message, "triggered");
     if (button) button.disabled = true;
     const auto = alchemyAuto(trap.name) ?? {};
@@ -563,9 +699,9 @@ registerChatAction("gasIgnite", async (message, button) => {
   try {
     const scene = game.scenes.get(f.sceneId) ?? canvas.scene;
     const region = scene?.regions?.get(f.zoneId);
-    const victims = region && scene === canvas.scene
-      ? canvas.tokens.placeables.filter(t => t.actor && (game.user.isGM || !t.document.hidden)
-        && pointInZone(region, { ...t.center, elevation: Number(t.document._source?.elevation ?? t.document.elevation) || 0 })).map(t => t.actor)
+    const shape = region?.shapes?.[0];
+    const victims = region && shape && scene === canvas.scene
+      ? zoneTokens(shape, { region, showHidden: game.user.isGM }).map(t => t.actor).filter(Boolean)
       : [...game.user.targets].map(t => t.actor).filter(Boolean);
     if (!victims.length) return ui.notifications.warn("В облаке никого нет: выберите пострадавших целями.");
     await markAlchemyCardFlag(message, "ignited");

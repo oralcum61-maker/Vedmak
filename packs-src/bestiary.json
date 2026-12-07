@@ -3738,7 +3738,7 @@
      "description": "<p>Если есть стрелковое оружие, нужны и боеприпасы. Стандартные боеприпасы — стрелы да болты. Вторые обычно меньше первых, но и у тех, и у других есть оперение и острый металлический наконечник.</p>",
      "quantity": 1,
      "weight": 0.05,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "everywhere",
      "concealment": "large",
      "equipped": true,
@@ -4246,7 +4246,7 @@
     "system": {
      "description": "",
      "quantity": 1,
-     "weight": 45.0,
+     "weight": 45,
      "cost": 0,
      "availability": "rare",
      "concealment": "none",
@@ -4316,7 +4316,7 @@
     "system": {
      "description": "<p>- ДЛИННОЕ \n[Этим оружием можно атаковать противников в пределах 2 метров.]\n- ПРОБИВАЮЩЕЕ БРОНЮ\n[Такое оружие игнорирует сопротивление урону любой брони, по которой оно попадает.]\n- СЕРЕБРЯНОЕ (9d6)\n[Серебряное оружие наносит чудовищам дополнительный урон, что указано в параметрах оружия.]\n- КРОВОПУСКАЮЩЕЕ (100 %)\n[Если это оружие наносит урон цели, с определенной вероятностью оно может вызвать кровотечение. Вероятность кровотечения указана в скобках.]</p><p>Серебряное(9d6).</p>",
      "quantity": 1,
-     "weight": 5.0,
+     "weight": 5,
      "cost": 0,
      "availability": "rare",
      "concealment": "none",
@@ -11174,8 +11174,8 @@
     "system": {
      "description": "<p>- ЗАХВАТНОЕ\n[Это оружие можно использовать для захвата и подсечки противника в пределах дистанции.]\n- ПРОБИВАЮЩЕЕ БРОНЮ\n[Такое оружие игнорирует сопротивление урону любой брони, по которой оно попадает.]\n\nМало кто сейчас дерётся кистенём. Ну да, попробуй· помахать здоровенным шипастым шаром на цепи. Но когда я в последний раз видел парня с кистенём, тот сделал вмятину на рыцарском шлеме, а хозяина шлема навеки упокоил.</p>",
      "quantity": 1,
-     "weight": 2.0,
-     "cost": 562.0,
+     "weight": 2,
+     "cost": 562,
      "availability": "common",
      "concealment": "large",
      "equipped": true,
@@ -12952,7 +12952,7 @@
     "system": {
      "description": "<p>- ПОЛНОЕ УКРЫТИЕ\n[Если персонаж сидит на корточках за павезой, она действует как укрытие, и любая атака, направленная против персонажа, должна нанести урон, превышающий надёжность павезы, чтобы навредить персонажу. Каждый раз, когда павеза получает урон, её надежность снижается на 1.]</p>",
      "quantity": 1,
-     "weight": 8.0,
+     "weight": 8,
      "cost": 0,
      "availability": "common",
      "concealment": "none",
@@ -13077,7 +13077,7 @@
     "system": {
      "description": "",
      "quantity": 1,
-     "weight": 35.0,
+     "weight": 35,
      "cost": 0,
      "availability": "rare",
      "concealment": "none",
@@ -13147,7 +13147,7 @@
     "system": {
      "description": "<p>- ДЛИННОЕ \n[Этим оружием можно атаковать противников в пределах 2 метров.]\n- ДЕЗОРИЕНТИРУЮЩИЕ (-2) \n[Когда этим оружием наносят удар по туловищу или голове, противник должен совершить испытание Устойчивости, к которому применяется штраф, указанный в скобках.]\n- МЕТЕОРИТНОЕ\n[Это оружие наносит полный урон чудовищам, уязвимым к метеоритной стали. Также такое оружие имеет 5 дополнительных пунктов надежности.]</p>",
      "quantity": 1,
-     "weight": 5.0,
+     "weight": 5,
      "cost": 0,
      "availability": "common",
      "concealment": "large",
@@ -24388,7 +24388,7 @@
      "description": "<p>Скоя’таэли пару лет назад приобрели их у человеческих торговцев и стали активно использовать. Наконечник по форме напоминает винт, из-за чего снаряд буквально ввинчивается в плоть, и вытащить его становится тяжеловато.</p>",
      "quantity": 1,
      "weight": 0.01,
-     "cost": 5.0,
+     "cost": 5,
      "availability": "unique",
      "concealment": "large",
      "equipped": true,
@@ -24874,7 +24874,7 @@
      "description": "<p>Боеприпасы с широким наконечником — одни из лучших. Они во многом похожи на стандартные стрелы и болты, только наконечник у них широкий, плоский и заострённый по краям. Форма и размер разными бывают: есть листья, ромбики, в форме буквы V, но все они всаживаются куда глубже обычных стрел, оставляя кровоточащие раны.</p>",
      "quantity": 1,
      "weight": 0.01,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "common",
      "concealment": "large",
      "equipped": true,
@@ -27796,7 +27796,52 @@
     "page": ""
    }
   },
-  "items": [],
+  "items": [
+   {
+    "_id": "sI5kHQzSyQy6ABSU",
+    "name": "Кулак",
+    "type": "weapon",
+    "img": "systems/vedmak/assets/fan/bestiary/attacks/punch.webp",
+    "system": {
+     "description": "<p>Удар бронированным кулаком (2 СА). По способности «Мастер оружия» живые доспехи также владеют любым одноручным (2 СА) или двуручным (1 СА) оружием.</p>",
+     "quantity": 1,
+     "weight": 0,
+     "cost": 0,
+     "availability": "everywhere",
+     "concealment": "none",
+     "equipped": true,
+     "source": {
+      "book": "Том Хаоса",
+      "page": "205"
+     },
+     "category": "natural",
+     "skill": "brawling",
+     "accuracy": 0,
+     "damage": "1d6+2",
+     "damageTypes": [
+      "bludgeoning"
+     ],
+     "reliability": {
+      "value": 15,
+      "max": 15
+     },
+     "hands": 1,
+     "range": "",
+     "attackSpeed": 2,
+     "effects": [],
+     "enhancementSlots": 0,
+     "silverDamage": "",
+     "relic": false,
+     "mods": [],
+     "oil": {
+      "name": "",
+      "target": "",
+      "until": 0
+     },
+     "crossbowMods": []
+    }
+   }
+  ],
   "img": "systems/vedmak/assets/fan/bestiary/elemental/livingarmor.webp",
   "prototypeToken": {
    "name": "Живые Доспехи",
@@ -31452,7 +31497,52 @@
     "page": ""
    }
   },
-  "items": [],
+  "items": [
+   {
+    "_id": "zhgBXmV7wQtRbbtd",
+    "name": "Кулак",
+    "type": "weapon",
+    "img": "systems/vedmak/assets/fan/bestiary/attacks/punch.webp",
+    "system": {
+     "description": "",
+     "quantity": 1,
+     "weight": 0,
+     "cost": 0,
+     "availability": "everywhere",
+     "concealment": "none",
+     "equipped": true,
+     "source": {
+      "book": "A Witcher's Journal",
+      "page": "87"
+     },
+     "category": "natural",
+     "skill": "brawling",
+     "accuracy": 0,
+     "damage": "1d6-2",
+     "damageTypes": [
+      "bludgeoning"
+     ],
+     "reliability": {
+      "value": 5,
+      "max": 5
+     },
+     "hands": 1,
+     "range": "",
+     "attackSpeed": 1,
+     "effects": [],
+     "enhancementSlots": 0,
+     "silverDamage": "",
+     "relic": false,
+     "mods": [],
+     "oil": {
+      "name": "",
+      "target": "",
+      "until": 0
+     },
+     "crossbowMods": []
+    }
+   }
+  ],
   "img": "systems/vedmak/assets/fan/bestiary/relics/probozhek.webp",
   "prototypeToken": {
    "name": "Прибожек",
@@ -37173,7 +37263,7 @@
     "system": {
      "description": "",
      "quantity": 1,
-     "weight": 35.0,
+     "weight": 35,
      "cost": 0,
      "availability": "rare",
      "concealment": "none",
@@ -37243,7 +37333,7 @@
     "system": {
      "description": "<p>- ДЛИННОЕ \n[Этим оружием можно атаковать противников в пределах 2 метров.]\n- МЕТЕОРИТНОЕ\n[Это оружие наносит полный урон чудовищам, уязвимым к метеоритной стали. Также такое оружие имеет 5 дополнительных пунктов надежности.]\n- ФОКУСИРУЮЩЕЕ (4) \n[При сотворении магии с помощью этого оружия вычтите его значение фокусировки из стоимости заклинания в Вын.]\n- УЛУЧШЕННОЕ ФОКУСИРУЮЩЕЕ\n[При сотворении заклинаний с помощью этого оружия СЛ проверок против ваших заклинаний считается на 2 выше.]</p><p>Фокус(4).</p>",
      "quantity": 1,
-     "weight": 5.0,
+     "weight": 5,
      "cost": 0,
      "availability": "everywhere",
      "concealment": "none",
@@ -38026,7 +38116,7 @@
      "description": "<p>Если есть стрелковое оружие, нужны и боеприпасы. Стандартные боеприпасы — стрелы да болты. Вторые обычно меньше первых, но и у тех, и у других есть оперение и острый металлический наконечник.</p>",
      "quantity": 1,
      "weight": 0.05,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "everywhere",
      "concealment": "large",
      "equipped": true,
@@ -41006,7 +41096,7 @@
      "description": "<p>Боеприпасы с широким наконечником — одни из лучших. Они во многом похожи на стандартные стрелы и болты, только наконечник у них широкий, плоский и заострённый по краям. Форма и размер разными бывают: есть листья, ромбики, в форме буквы V, но все они всаживаются куда глубже обычных стрел, оставляя кровоточащие раны.</p>",
      "quantity": 1,
      "weight": 0.01,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "common",
      "concealment": "large",
      "equipped": true,
@@ -50596,7 +50686,7 @@
      "description": "<p>Если есть стрелковое оружие, нужны и боеприпасы. Стандартные боеприпасы — стрелы да болты. Вторые обычно меньше первых, но и у тех, и у других есть оперение и острый металлический наконечник.</p>",
      "quantity": 1,
      "weight": 0.05,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "everywhere",
      "concealment": "large",
      "equipped": true,
@@ -51109,8 +51199,8 @@
     "system": {
      "description": "<p>- ЗАХВАТНОЕ\n[Это оружие можно использовать для захвата и подсечки противника в пределах дистанции.]</p>",
      "quantity": 1,
-     "weight": 1.0,
-     "cost": 76.0,
+     "weight": 1,
+     "cost": 76,
      "availability": "everywhere",
      "concealment": "tiny",
      "equipped": true,
@@ -55156,7 +55246,7 @@
      "description": "<p>Если есть стрелковое оружие, нужны и боеприпасы. Стандартные боеприпасы — стрелы да болты. Вторые обычно меньше первых, но и у тех, и у других есть оперение и острый металлический наконечник.</p>",
      "quantity": 1,
      "weight": 0.05,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "everywhere",
      "concealment": "large",
      "equipped": true,
@@ -59480,7 +59570,7 @@
     "system": {
      "description": "<p>- ДЛИННОЕ \n[Этим оружием можно атаковать противников в пределах 2 метров.]\n- ФОКУСИРУЮЩЕЕ (5) \n[При сотворении магии с помощью этого оружия вычтите его значение фокусировки из стоимости заклинания в Вын.]\n- УЛУЧШЕННОЕ ФОКУСИРУЮЩЕЕ\n[При сотворении заклинаний с помощью этого оружия СЛ проверок против ваших заклинаний считается на 2 выше.]\n- МЕТЕОРИТНОЕ\n[Это оружие наносит полный урон чудовищам, уязвимым к метеоритной стали. Также такое оружие имеет 5 дополнительных пунктов надежности.]</p><p>Фокус(5).</p>",
      "quantity": 1,
-     "weight": 5.0,
+     "weight": 5,
      "cost": 0,
      "availability": "rare",
      "concealment": "none",
@@ -59545,7 +59635,7 @@
     "system": {
      "description": "",
      "quantity": 1,
-     "weight": 35.0,
+     "weight": 35,
      "cost": 0,
      "availability": "rare",
      "concealment": "none",
@@ -77939,7 +78029,7 @@
      "description": "<p>Боеприпасы с широким наконечником — одни из лучших. Они во многом похожи на стандартные стрелы и болты, только наконечник у них широкий, плоский и заострённый по краям. Форма и размер разными бывают: есть листья, ромбики, в форме буквы V, но все они всаживаются куда глубже обычных стрел, оставляя кровоточащие раны.</p>",
      "quantity": 1,
      "weight": 0.01,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "common",
      "concealment": "large",
      "equipped": true,
@@ -78148,7 +78238,7 @@
      "description": "<p>- СЕРЕБРЯНОЕ (1d6)\n[Серебряное оружие наносит чудовищам дополнительный урон, что указано в параметрах оружия.]</p>",
      "quantity": 1,
      "weight": 0.1,
-     "cost": 16.0,
+     "cost": 16,
      "availability": "common",
      "concealment": "large",
      "equipped": true,
@@ -82130,7 +82220,7 @@
      "description": "<p>Выпив это зелье, цель должна каждый ход совершать проверку Стойкости со СЛ 16. При провале она обязана атаковать ближайшего персонажа. При успехе исступление утихает до следующего хода. Зелье берсерка действует 1d10 раундов.</p>",
      "quantity": 1,
      "weight": 0.1,
-     "cost": 105.0,
+     "cost": 105,
      "availability": "rare",
      "concealment": "none",
      "equipped": false,
@@ -89275,7 +89365,7 @@
      "description": "",
      "quantity": 1,
      "weight": 0.1,
-     "cost": 22.0,
+     "cost": 22,
      "availability": "common",
      "concealment": "none",
      "equipped": false,
@@ -90636,7 +90726,7 @@
      "description": "<p>Если есть стрелковое оружие, нужны и боеприпасы. Стандартные боеприпасы — стрелы да болты. Вторые обычно меньше первых, но и у тех, и у других есть оперение и острый металлический наконечник.</p>",
      "quantity": 1,
      "weight": 0.05,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "everywhere",
      "concealment": "large",
      "equipped": true,
@@ -96664,7 +96754,7 @@
      "description": "<p>Если есть стрелковое оружие, нужны и боеприпасы. Стандартные боеприпасы — стрелы да болты. Вторые обычно меньше первых, но и у тех, и у других есть оперение и острый металлический наконечник.</p>",
      "quantity": 1,
      "weight": 0.05,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "everywhere",
      "concealment": "large",
      "equipped": true,
@@ -100153,7 +100243,9 @@
     "piercing",
     "slashing"
    ],
-   "susceptibilities": [],
+   "susceptibilities": [
+    "electricity"
+   ],
    "immunities": [
     "bleeding",
     "poison"
@@ -112565,7 +112657,7 @@
     "system": {
      "description": "",
      "quantity": 1,
-     "weight": 15.0,
+     "weight": 15,
      "cost": 0,
      "availability": "rare",
      "concealment": "none",
@@ -115243,7 +115335,7 @@
      "description": "<p>Если есть стрелковое оружие, нужны и боеприпасы. Стандартные боеприпасы — стрелы да болты. Вторые обычно меньше первых, но и у тех, и у других есть оперение и острый металлический наконечник.</p>",
      "quantity": 1,
      "weight": 0.05,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "everywhere",
      "concealment": "large",
      "equipped": true,
@@ -121760,8 +121852,8 @@
     "system": {
      "description": "<p>- ЗАХВАТНОЕ\n[Это оружие можно использовать для захвата и подсечки противника в пределах дистанции.]</p>",
      "quantity": 1,
-     "weight": 1.0,
-     "cost": 76.0,
+     "weight": 1,
+     "cost": 76,
      "availability": "everywhere",
      "concealment": "tiny",
      "equipped": true,
@@ -122509,7 +122601,7 @@
      "description": "<p>После употребления, вам начнут мерещиться цветные огни и приятные звуки. Это мешает сосредоточиться и даёт штраф -2 к Вниманию и к любой деятельности, требующей сосредоточения. Действие селестина заканчивается через 2d10 минут, но можно прекратить его и раньше успешной проверкой Стойкости со СЛ 14.</p>",
      "quantity": 1,
      "weight": 0.1,
-     "cost": 62.0,
+     "cost": 62,
      "availability": "common",
      "concealment": "none",
      "equipped": false,
@@ -124368,7 +124460,7 @@
      "description": "<p>Боеприпасы с широким наконечником — одни из лучших. Они во многом похожи на стандартные стрелы и болты, только наконечник у них широкий, плоский и заострённый по краям. Форма и размер разными бывают: есть листья, ромбики, в форме буквы V, но все они всаживаются куда глубже обычных стрел, оставляя кровоточащие раны.</p>",
      "quantity": 1,
      "weight": 0.01,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "common",
      "concealment": "large",
      "equipped": true,
@@ -127193,8 +127285,8 @@
     "system": {
      "description": "<p>- ЗАХВАТНОЕ\n[Это оружие можно использовать для захвата и подсечки противника в пределах дистанции.]</p>",
      "quantity": 1,
-     "weight": 1.0,
-     "cost": 76.0,
+     "weight": 1,
+     "cost": 76,
      "availability": "everywhere",
      "concealment": "tiny",
      "equipped": true,
@@ -129626,8 +129718,8 @@
     "system": {
      "description": "<p>- ЗАХВАТНОЕ\n[Это оружие можно использовать для захвата и подсечки противника в пределах дистанции.]\n- ПРОБИВАЮЩЕЕ БРОНЮ\n[Такое оружие игнорирует сопротивление урону любой брони, по которой оно попадает.]\n\nМало кто сейчас дерётся кистенём. Ну да, попробуй· помахать здоровенным шипастым шаром на цепи. Но когда я в последний раз видел парня с кистенём, тот сделал вмятину на рыцарском шлеме, а хозяина шлема навеки упокоил.</p>",
      "quantity": 1,
-     "weight": 2.0,
-     "cost": 562.0,
+     "weight": 2,
+     "cost": 562,
      "availability": "common",
      "concealment": "large",
      "equipped": true,
@@ -129688,7 +129780,7 @@
      "description": "<p>Если есть стрелковое оружие, нужны и боеприпасы. Стандартные боеприпасы — стрелы да болты. Вторые обычно меньше первых, но и у тех, и у других есть оперение и острый металлический наконечник.</p>",
      "quantity": 1,
      "weight": 0.05,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "everywhere",
      "concealment": "large",
      "equipped": true,
@@ -130803,7 +130895,7 @@
     "system": {
      "description": "",
      "quantity": 1,
-     "weight": 15.0,
+     "weight": 15,
      "cost": 0,
      "availability": "rare",
      "concealment": "none",
@@ -131396,7 +131488,7 @@
     "system": {
      "description": "<p>- ДЛИННОЕ \n[Этим оружием можно атаковать противников в пределах 2 метров.]\n- ФОКУСИРУЮЩЕЕ (3) \n[При сотворении магии с помощью этого оружия вычтите его значение фокусировки из стоимости заклинания в Вын.]\n- УЛУЧШЕННОЕ ФОКУСИРУЮЩЕЕ\n[При сотворении заклинаний с помощью этого оружия СЛ проверок против ваших заклинаний считается на 2 выше.]</p><p>Фокус(3).</p>",
      "quantity": 1,
-     "weight": 2.0,
+     "weight": 2,
      "cost": 0,
      "availability": "rare",
      "concealment": "none",
@@ -132331,7 +132423,7 @@
      "description": "<p>Скоя’таэли пару лет назад приобрели их у человеческих торговцев и стали активно использовать. Наконечник по форме напоминает винт, из-за чего снаряд буквально ввинчивается в плоть, и вытащить его становится тяжеловато.</p>",
      "quantity": 1,
      "weight": 0.01,
-     "cost": 5.0,
+     "cost": 5,
      "availability": "unique",
      "concealment": "large",
      "equipped": true,
@@ -132817,7 +132909,7 @@
      "description": "<p>Боеприпасы с широким наконечником — одни из лучших. Они во многом похожи на стандартные стрелы и болты, только наконечник у них широкий, плоский и заострённый по краям. Форма и размер разными бывают: есть листья, ромбики, в форме буквы V, но все они всаживаются куда глубже обычных стрел, оставляя кровоточащие раны.</p>",
      "quantity": 1,
      "weight": 0.01,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "common",
      "concealment": "large",
      "equipped": true,
@@ -138453,7 +138545,7 @@
      "description": "",
      "quantity": 1,
      "weight": 0.1,
-     "cost": 76.0,
+     "cost": 76,
      "availability": "common",
      "concealment": "none",
      "equipped": false,
@@ -143772,7 +143864,7 @@
      "description": "<p>Если есть стрелковое оружие, нужны и боеприпасы. Стандартные боеприпасы — стрелы да болты. Вторые обычно меньше первых, но и у тех, и у других есть оперение и острый металлический наконечник.</p>",
      "quantity": 1,
      "weight": 0.05,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "everywhere",
      "concealment": "large",
      "equipped": true,
@@ -147931,7 +148023,7 @@
      "description": "",
      "quantity": 1,
      "weight": 0.1,
-     "cost": 0.0,
+     "cost": 0,
      "availability": "common",
      "concealment": "none",
      "equipped": false,
@@ -148095,7 +148187,7 @@
      "description": "",
      "quantity": 1,
      "weight": 0.1,
-     "cost": 0.0,
+     "cost": 0,
      "availability": "common",
      "concealment": "none",
      "equipped": false,
@@ -148149,7 +148241,7 @@
      "description": "",
      "quantity": 1,
      "weight": 0.1,
-     "cost": 0.0,
+     "cost": 0,
      "availability": "common",
      "concealment": "none",
      "equipped": false,
@@ -148203,7 +148295,7 @@
      "description": "",
      "quantity": 1,
      "weight": 0.1,
-     "cost": 0.0,
+     "cost": 0,
      "availability": "common",
      "concealment": "none",
      "equipped": false,
@@ -148257,7 +148349,7 @@
      "description": "",
      "quantity": 1,
      "weight": 0.1,
-     "cost": 0.0,
+     "cost": 0,
      "availability": "common",
      "concealment": "none",
      "equipped": false,
@@ -148311,7 +148403,7 @@
      "description": "",
      "quantity": 1,
      "weight": 0.1,
-     "cost": 0.0,
+     "cost": 0,
      "availability": "common",
      "concealment": "none",
      "equipped": false,
@@ -148365,7 +148457,7 @@
      "description": "",
      "quantity": 1,
      "weight": 0.1,
-     "cost": 0.0,
+     "cost": 0,
      "availability": "common",
      "concealment": "none",
      "equipped": false,
@@ -148419,7 +148511,7 @@
      "description": "",
      "quantity": 1,
      "weight": 0.1,
-     "cost": 0.0,
+     "cost": 0,
      "availability": "common",
      "concealment": "none",
      "equipped": false,
@@ -148527,7 +148619,7 @@
      "description": "",
      "quantity": 1,
      "weight": 0.1,
-     "cost": 0.0,
+     "cost": 0,
      "availability": "common",
      "concealment": "none",
      "equipped": false,
@@ -148581,7 +148673,7 @@
      "description": "",
      "quantity": 1,
      "weight": 0.1,
-     "cost": 0.0,
+     "cost": 0,
      "availability": "common",
      "concealment": "none",
      "equipped": false,
@@ -162648,7 +162740,7 @@
      "description": "",
      "quantity": 1,
      "weight": 0.1,
-     "cost": 22.0,
+     "cost": 22,
      "availability": "common",
      "concealment": "none",
      "equipped": false,
@@ -164406,7 +164498,7 @@
      "description": "<p>Если есть стрелковое оружие, нужны и боеприпасы. Стандартные боеприпасы — стрелы да болты. Вторые обычно меньше первых, но и у тех, и у других есть оперение и острый металлический наконечник.</p>",
      "quantity": 1,
      "weight": 0.05,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "everywhere",
      "concealment": "large",
      "equipped": true,
@@ -165657,7 +165749,7 @@
      "description": "<p>Если есть стрелковое оружие, нужны и боеприпасы. Стандартные боеприпасы — стрелы да болты. Вторые обычно меньше первых, но и у тех, и у других есть оперение и острый металлический наконечник.</p>",
      "quantity": 1,
      "weight": 0.05,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "everywhere",
      "concealment": "large",
      "equipped": true,
@@ -170717,7 +170809,7 @@
      "description": "<p>Скоя’таэли пару лет назад приобрели их у человеческих торговцев и стали активно использовать. Наконечник по форме напоминает винт, из-за чего снаряд буквально ввинчивается в плоть, и вытащить его становится тяжеловато.</p>",
      "quantity": 1,
      "weight": 0.01,
-     "cost": 5.0,
+     "cost": 5,
      "availability": "unique",
      "concealment": "large",
      "equipped": true,
@@ -171086,7 +171178,7 @@
      "description": "<p>Если есть стрелковое оружие, нужны и боеприпасы. Стандартные боеприпасы — стрелы да болты. Вторые обычно меньше первых, но и у тех, и у других есть оперение и острый металлический наконечник.</p>",
      "quantity": 1,
      "weight": 0.05,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "everywhere",
      "concealment": "large",
      "equipped": true,
@@ -176948,7 +177040,7 @@
      "description": "<p>Если есть стрелковое оружие, нужны и боеприпасы. Стандартные боеприпасы — стрелы да болты. Вторые обычно меньше первых, но и у тех, и у других есть оперение и острый металлический наконечник.</p>",
      "quantity": 1,
      "weight": 0.05,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "everywhere",
      "concealment": "large",
      "equipped": true,
@@ -178233,7 +178325,7 @@
      "description": "<p>Боеприпасы с широким наконечником — одни из лучших. Они во многом похожи на стандартные стрелы и болты, только наконечник у них широкий, плоский и заострённый по краям. Форма и размер разными бывают: есть листья, ромбики, в форме буквы V, но все они всаживаются куда глубже обычных стрел, оставляя кровоточащие раны.</p>",
      "quantity": 1,
      "weight": 0.01,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "common",
      "concealment": "large",
      "equipped": true,
@@ -178442,7 +178534,7 @@
      "description": "<p>- СЕРЕБРЯНОЕ (1d6)\n[Серебряное оружие наносит чудовищам дополнительный урон, что указано в параметрах оружия.]</p>",
      "quantity": 1,
      "weight": 0.1,
-     "cost": 16.0,
+     "cost": 16,
      "availability": "common",
      "concealment": "large",
      "equipped": true,
@@ -181988,7 +182080,7 @@
      "description": "<p>Если есть стрелковое оружие, нужны и боеприпасы. Стандартные боеприпасы — стрелы да болты. Вторые обычно меньше первых, но и у тех, и у других есть оперение и острый металлический наконечник.</p>",
      "quantity": 1,
      "weight": 0.05,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "everywhere",
      "concealment": "large",
      "equipped": true,
@@ -188002,7 +188094,7 @@
      "description": "<p>Если есть стрелковое оружие, нужны и боеприпасы. Стандартные боеприпасы — стрелы да болты. Вторые обычно меньше первых, но и у тех, и у других есть оперение и острый металлический наконечник.</p>",
      "quantity": 1,
      "weight": 0.05,
-     "cost": 1.0,
+     "cost": 1,
      "availability": "everywhere",
      "concealment": "large",
      "equipped": true,
@@ -201710,7 +201802,52 @@
     "page": "46–47"
    }
   },
-  "items": [],
+  "items": [
+   {
+    "_id": "qcJ6YqeVEAeuES2q",
+    "name": "Удар (по облику)",
+    "type": "weapon",
+    "img": "systems/vedmak/assets/fan/bestiary/attacks/punch.webp",
+    "system": {
+     "description": "<p>Базовая рукопашная атака (Тел 5 → 1d6). Вселяясь или принимая чужой облик (способность «Копирование»), демон перенимает вооружение и атаки выбранной формы.</p>",
+     "quantity": 1,
+     "weight": 0,
+     "cost": 0,
+     "availability": "everywhere",
+     "concealment": "none",
+     "equipped": true,
+     "source": {
+      "book": "Журнал Весемира",
+      "page": "46–47"
+     },
+     "category": "natural",
+     "skill": "brawling",
+     "accuracy": 0,
+     "damage": "1d6",
+     "damageTypes": [
+      "bludgeoning"
+     ],
+     "reliability": {
+      "value": 10,
+      "max": 10
+     },
+     "hands": 1,
+     "range": "",
+     "attackSpeed": 1,
+     "effects": [],
+     "enhancementSlots": 0,
+     "silverDamage": "",
+     "relic": false,
+     "mods": [],
+     "oil": {
+      "name": "",
+      "target": "",
+      "until": 0
+     },
+     "crossbowMods": []
+    }
+   }
+  ],
   "prototypeToken": {
    "name": "Демон",
    "displayName": 20,
@@ -202628,7 +202765,7 @@
    "vigor": 0,
    "bodyType": "humanoid",
    "size": "small",
-   "materialWeakness": "auto",
+   "materialWeakness": "silver",
    "resistances": [],
    "susceptibilities": [],
    "immunities": [],
@@ -202695,7 +202832,52 @@
     "page": "50–51"
    }
   },
-  "items": [],
+  "items": [
+   {
+    "_id": "wTItoX7kDHE0wTG3",
+    "name": "Удар (по облику)",
+    "type": "weapon",
+    "img": "systems/vedmak/assets/fan/bestiary/attacks/punch.webp",
+    "system": {
+     "description": "<p>Базовая рукопашная атака в естественном облике (Тел 5 → 1d6). В чужом облике (способность «Мимик») допплер копирует вооружение и атаки цели.</p>",
+     "quantity": 1,
+     "weight": 0,
+     "cost": 0,
+     "availability": "everywhere",
+     "concealment": "none",
+     "equipped": true,
+     "source": {
+      "book": "Журнал Весемира",
+      "page": "50–51"
+     },
+     "category": "natural",
+     "skill": "brawling",
+     "accuracy": 0,
+     "damage": "1d6",
+     "damageTypes": [
+      "bludgeoning"
+     ],
+     "reliability": {
+      "value": 10,
+      "max": 10
+     },
+     "hands": 1,
+     "range": "",
+     "attackSpeed": 1,
+     "effects": [],
+     "enhancementSlots": 0,
+     "silverDamage": "",
+     "relic": false,
+     "mods": [],
+     "oil": {
+      "name": "",
+      "target": "",
+      "until": 0
+     },
+     "crossbowMods": []
+    }
+   }
+  ],
   "prototypeToken": {
    "name": "Допплер",
    "displayName": 20,
@@ -208180,7 +208362,52 @@
     "page": "70–71"
    }
   },
-  "items": [],
+  "items": [
+   {
+    "_id": "k5sP5lFJp7hCgHuq",
+    "name": "Стихийный удар",
+    "type": "weapon",
+    "img": "systems/vedmak/assets/fan/bestiary/attacks/psychic-impulse.webp",
+    "system": {
+     "description": "<p>Порыв стихийной силы в ближнем бою. Основное оружие джинна — его заклинания; эта атака используется вплотную или под действием двимерита.</p>",
+     "quantity": 1,
+     "weight": 0,
+     "cost": 0,
+     "availability": "everywhere",
+     "concealment": "none",
+     "equipped": true,
+     "source": {
+      "book": "Журнал Весемира",
+      "page": "70–71"
+     },
+     "category": "natural",
+     "skill": "brawling",
+     "accuracy": 0,
+     "damage": "2d6",
+     "damageTypes": [
+      "bludgeoning"
+     ],
+     "reliability": {
+      "value": 0,
+      "max": 0
+     },
+     "hands": 0,
+     "range": "",
+     "attackSpeed": 1,
+     "effects": [],
+     "enhancementSlots": 0,
+     "silverDamage": "",
+     "relic": false,
+     "mods": [],
+     "oil": {
+      "name": "",
+      "target": "",
+      "until": 0
+     },
+     "crossbowMods": []
+    }
+   }
+  ],
   "prototypeToken": {
    "name": "Джинн",
    "displayName": 20,
@@ -215137,7 +215364,52 @@
     "page": "96–97"
    }
   },
-  "items": [],
+  "items": [
+   {
+    "_id": "Q7i2247mGf5dicKt",
+    "name": "Удар (вне времени)",
+    "type": "weapon",
+    "img": "systems/vedmak/assets/fan/bestiary/attacks/punch.webp",
+    "system": {
+     "description": "<p>Гюнтер О’Дим не боец (Тел 7 → 1d6+2) — его поле битвы слова и сделки. При необходимости он способен нанести мгновенный удар в остановленном времени.</p>",
+     "quantity": 1,
+     "weight": 0,
+     "cost": 0,
+     "availability": "everywhere",
+     "concealment": "none",
+     "equipped": true,
+     "source": {
+      "book": "Журнал Весемира",
+      "page": "96–97"
+     },
+     "category": "natural",
+     "skill": "brawling",
+     "accuracy": 0,
+     "damage": "1d6+2",
+     "damageTypes": [
+      "bludgeoning"
+     ],
+     "reliability": {
+      "value": 10,
+      "max": 10
+     },
+     "hands": 1,
+     "range": "",
+     "attackSpeed": 1,
+     "effects": [],
+     "enhancementSlots": 0,
+     "silverDamage": "",
+     "relic": false,
+     "mods": [],
+     "oil": {
+      "name": "",
+      "target": "",
+      "until": 0
+     },
+     "crossbowMods": []
+    }
+   }
+  ],
   "prototypeToken": {
    "name": "Стеклянный человек",
    "displayName": 20,
@@ -230591,7 +230863,9 @@
     "piercing",
     "slashing"
    ],
-   "susceptibilities": [],
+   "susceptibilities": [
+    "electricity"
+   ],
    "immunities": [
     "bleeding",
     "fire",
@@ -231108,7 +231382,9 @@
     "piercing",
     "slashing"
    ],
-   "susceptibilities": [],
+   "susceptibilities": [
+    "electricity"
+   ],
    "immunities": [
     "bleeding",
     "fire",
@@ -231635,7 +231911,9 @@
     "piercing",
     "slashing"
    ],
-   "susceptibilities": [],
+   "susceptibilities": [
+    "electricity"
+   ],
    "immunities": [
     "bleeding",
     "fire",
@@ -232307,7 +232585,9 @@
     "piercing",
     "slashing"
    ],
-   "susceptibilities": [],
+   "susceptibilities": [
+    "electricity"
+   ],
    "immunities": [
     "bleeding",
     "fire",
@@ -232984,7 +233264,9 @@
     "piercing",
     "slashing"
    ],
-   "susceptibilities": [],
+   "susceptibilities": [
+    "electricity"
+   ],
    "immunities": [
     "bleeding",
     "fire",
@@ -260030,7 +260312,9 @@
    "size": "medium",
    "materialWeakness": "auto",
    "resistances": [],
-   "susceptibilities": [],
+   "susceptibilities": [
+    "fire"
+   ],
    "immunities": [
     "fire"
    ],
@@ -260042,8 +260326,8 @@
     "organization": "Одиночка",
     "senses": "Night Vision Scent Tracking",
     "resistText": "Магическое воздействие",
-    "immunityText": "Серебро, Магическое обнаржуние, Огонь",
-    "susceptText": "Элексир «Черная кровь», Масло против вампиров, Магия огня, Отстутствие отражения и тени, Дурное влияние крови"
+    "immunityText": "Серебро, Магическое обнаружение, Огонь",
+    "susceptText": "Эликсир «Чёрная кровь», Масло против вампиров, Магия огня, Отсутствие отражения и тени, Дурное влияние крови"
    },
    "knowledge": {
     "commonDC": 0,
@@ -260055,7 +260339,7 @@
    "notes": "",
    "abilities": [
     {
-     "name": "Элексир «Черная кровь»",
+     "name": "Эликсир «Чёрная кровь»",
      "kind": "weakness",
      "description": ""
     },
@@ -260070,7 +260354,7 @@
      "description": "<p>Скрытый лишен невосприимчивости к заклинаниям огня. Он получает обычный урон от любого источника огня, созданного магией, но никогда не получает вреда от горения.</p>"
     },
     {
-     "name": "Отстутствие отражения и тени",
+     "name": "Отсутствие отражения и тени",
      "kind": "weakness",
      "description": "<p>Скрытый не отражается в зеркале и при любом освещении не отбрасывает тень.</p>"
     },
@@ -262932,7 +263216,9 @@
    "size": "medium",
    "materialWeakness": "auto",
    "resistances": [],
-   "susceptibilities": [],
+   "susceptibilities": [
+    "fire"
+   ],
    "immunities": [
     "bleeding",
     "poison"
@@ -263516,7 +263802,9 @@
    "size": "medium",
    "materialWeakness": "auto",
    "resistances": [],
-   "susceptibilities": [],
+   "susceptibilities": [
+    "fire"
+   ],
    "immunities": [
     "bleeding",
     "poison"
@@ -264100,7 +264388,9 @@
    "size": "medium",
    "materialWeakness": "auto",
    "resistances": [],
-   "susceptibilities": [],
+   "susceptibilities": [
+    "fire"
+   ],
    "immunities": [
     "bleeding",
     "poison"

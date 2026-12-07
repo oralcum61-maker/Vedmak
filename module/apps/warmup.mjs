@@ -21,7 +21,7 @@ export const idle = () => new Promise(resolve =>
 /** Открыт ли сейчас настоящий лист актора (не прогревочный) или карта Континента. */
 const realSheetOpen = () => !!(
   document.querySelector(".application.vedmak.actor:not(.vd-prewarm)")
-  || document.querySelector("#vedmak-map-curtain.open")
+  || document.querySelector("#vedmak-continent-curtain.open")
 );
 
 /** Картинки из базовых стилей системы (листы, диалоги, худ). Шрифты, data: и редкие окна — мимо. */

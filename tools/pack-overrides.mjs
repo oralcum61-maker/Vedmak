@@ -986,7 +986,7 @@ export const OVERRIDES = [
     op: "set", pack: "gear", name, set: { "system.cost": cost, "system.weight": weight }
   })),
 
-  /* --- A3. 11 рецептов мутаций «Тома Хаоса» (стр. 134–138): базовая СЛ 15, 24 часа, страницы --- */
+  /* --- A3. 11 рецептов мутаций «Тома Хаоса» (стр. 134–138): базовая СЛ 15, 24 часа, страницы, снятие псевдо-компонента --- */
   ...[
     ["Амфибийная адаптация", "137"],
     ["Бронированная адаптация", "137"],
@@ -1004,6 +1004,11 @@ export const OVERRIDES = [
       "system.dc": 15,
       "system.time": "24 часа",
       "system.source.page": page
+    }, fix: d => {
+      // «Талант мутации 5 уровня (Маг)» — требование способности, а не физический предмет инвентаря
+      if (Array.isArray(d.system?.components)) {
+        d.system.components = d.system.components.filter(c => !/^Талант мутации/i.test(c?.name ?? ""));
+      }
     }
   })),
 
@@ -1084,33 +1089,57 @@ export const OVERRIDES = [
   { op: "set", pack: "bestiary", name: "Катакан", set: { "system.stats.emp.base": 3 } },
   { op: "set", pack: "bestiary", name: "Азар Явед", set: { "system.armor": 10 } },
 
-  // Недостающие рукопашные атаки у боевых существ (Том Хаоса стр. 205; A Witcher's Journal стр. 87)
+  // Недостающие встроенные атаки у 6 не-гуманоидов бестиария (Том Хаоса стр. 205; Журнал Весемира стр. 46–97)
   ...[
-    ["Живые Доспехи", "1d6+2", 15, 2, "Том Хаоса", "205"],
-    ["Прибожек", "1d6-2", 5, 1, "A Witcher's Journal", "87"]
-  ].map(([name, damage, rel, attackSpeed, book, page]) => ({
+    ["Живые Доспехи", "Кулак", "systems/vedmak/assets/fan/bestiary/attacks/punch.webp", "1d6+2", 15, 1, 2, "Том Хаоса", "205",
+      p("Удар бронированным кулаком (2 СА). По способности «Мастер оружия» живые доспехи также владеют любым одноручным (2 СА) или двуручным (1 СА) оружием.")],
+    ["Прибожек", "Кулак", "systems/vedmak/assets/fan/bestiary/attacks/punch.webp", "1d6-2", 5, 1, 1, "A Witcher's Journal", "87", ""],
+    ["Демон", "Удар (по облику)", "systems/vedmak/assets/fan/bestiary/attacks/punch.webp", "1d6", 10, 1, 1, "Журнал Весемира", "46–47",
+      p("Базовая рукопашная атака (Тел 5 → 1d6). Вселяясь или принимая чужой облик (способность «Копирование»), демон перенимает вооружение и атаки выбранной формы.")],
+    ["Допплер", "Удар (по облику)", "systems/vedmak/assets/fan/bestiary/attacks/punch.webp", "1d6", 10, 1, 1, "Журнал Весемира", "50–51",
+      p("Базовая рукопашная атака в естественном облике (Тел 5 → 1d6). В чужом облике (способность «Мимик») допплер копирует вооружение и атаки цели.")],
+    ["Джинн", "Стихийный удар", "systems/vedmak/assets/fan/bestiary/attacks/psychic-impulse.webp", "2d6", 0, 0, 1, "Журнал Весемира", "70–71",
+      p("Порыв стихийной силы в ближнем бою. Основное оружие джинна — его заклинания; эта атака используется вплотную или под действием двимерита.")],
+    ["Стеклянный человек", "Удар (вне времени)", "systems/vedmak/assets/fan/bestiary/attacks/punch.webp", "1d6+2", 10, 1, 1, "Журнал Весемира", "96–97",
+      p("Гюнтер О’Дим не боец (Тел 7 → 1d6+2) — его поле битвы слова и сделки. При необходимости он способен нанести мгновенный удар в остановленном времени.")]
+  ].map(([name, wName, img, damage, rel, hands, attackSpeed, book, page, description]) => ({
     op: "set", pack: "bestiary", name, set: {}, fix: d => {
       d.items ??= [];
       if (d.items.some(i => i.type === "weapon")) return;
       d.items.push({
-        _id: stableId(`bestiary:${name}:weapon:Кулак`),
-        name: "Кулак",
+        _id: stableId(`bestiary:${name}:weapon:${wName}`),
+        name: wName,
         type: "weapon",
-        img: "systems/vedmak/assets/fan/bestiary/attacks/punch.webp",
+        img,
         system: {
-          description: "", quantity: 1, weight: 0, cost: 0,
+          description, quantity: 1, weight: 0, cost: 0,
           availability: "everywhere", concealment: "none", equipped: true,
           source: { book, page },
           category: "natural", skill: "brawling", accuracy: 0,
           damage, damageTypes: ["bludgeoning"],
           reliability: { value: rel, max: rel },
-          hands: 1, range: "", attackSpeed, effects: [],
+          hands, range: "", attackSpeed, effects: [],
           enhancementSlots: 0, silverDamage: "", relic: false, mods: [],
           oil: { name: "", target: "", until: 0 }, crossbowMods: []
         }
       });
     }
   })),
+
+  // Уязвимости ×2 в system.susceptibilities (электричество и огонь) и явная уязвимость Допплера к серебру
+  ...["Голем", "Древень", "Плакучая ива", "Древень-бес", "Древень-богомол", "Древень-вепрь"].map(name => ({
+    op: "set", pack: "bestiary", name, set: {}, fix: d => {
+      d.system.susceptibilities ??= [];
+      if (!d.system.susceptibilities.includes("electricity")) d.system.susceptibilities.push("electricity");
+    }
+  })),
+  ...["Скрытый", "Скульптор смерти", "Шёпот смерти", "Рыцарь смерти"].map(name => ({
+    op: "set", pack: "bestiary", name, set: {}, fix: d => {
+      d.system.susceptibilities ??= [];
+      if (!d.system.susceptibilities.includes("fire")) d.system.susceptibilities.push("fire");
+    }
+  })),
+  { op: "set", pack: "bestiary", name: "Допплер", set: { "system.materialWeakness": "silver" } },
 
   // Встроенные канонические заклинания для 3 чистых чародеев без атак и заклинаний (Саволла, Азар Явед, Джинн)
   ...[
@@ -1177,7 +1206,20 @@ export const OVERRIDES = [
       if (w?.system?.description) w.system.description = w.system.description.replace(/\s*effect\./g, "");
     }
   })),
-  { op: "set", pack: "bestiary", name: "Скрытый", set: { "system.info.intelligence": "Разумный", "system.info.senses": "Ночное зрение, Отслеживание по запаху" } },
+  { op: "set", pack: "bestiary", name: "Скрытый", set: { "system.info.intelligence": "Разумный", "system.info.senses": "Ночное зрение, Отслеживание по запаху" }, fix: d => {
+    if (typeof d.system.info?.susceptText === "string") {
+      d.system.info.susceptText = d.system.info.susceptText
+        .replace(/Элексир «Черная кровь»/g, "Эликсир «Чёрная кровь»")
+        .replace(/Элексир/g, "Эликсир")
+        .replace(/Отстутствие/g, "Отсутствие");
+    }
+    if (typeof d.system.info?.immunityText === "string") {
+      d.system.info.immunityText = d.system.info.immunityText.replace(/обнаржуние/g, "обнаружение");
+    }
+    for (const a of d.system.abilities ?? []) {
+      if (typeof a.name === "string") a.name = a.name.replace(/Отстутствие/g, "Отсутствие");
+    }
+  } },
   { op: "set", pack: "bestiary", name: "Рыцарь смерти", set: { "system.info.intelligence": "Разумный", "system.info.senses": "Превосходное ночное зрение" }, fix: d => {
     const a = (d.system.abilities ?? []).find(x => x.name === "Бессмертный");
     if (a && !/20\s*ПЗ/i.test(a.description ?? "")) {
@@ -1325,7 +1367,8 @@ export const OVERRIDES = [
         a.name = a.name
           .replace(/^Элексир «Черная кровь»$/i, "Эликсир «Чёрная кровь»")
           .replace(/^Масло против драконоидов$/i, "Масло против драконидов")
-          .replace(/^Масло против огроидов$/i, "Масло против огров");
+          .replace(/^Масло против огроидов$/i, "Масло против огров")
+          .replace(/Отстутствие/g, "Отсутствие");
         // Пропустить точные дубликаты по имени (для Бруксы/Высшего вампира не удаляем первую копию до applyTextEdits,
         // а объединяем/убираем только если тексты совпадают или один пустой)
         const prevIdx = cleaned.findIndex(x => x.name.toLowerCase() === a.name.toLowerCase());
@@ -1481,7 +1524,24 @@ export const OVERRIDES = [
       }
       d.system.loot = outLoot;
     }
-  } }
+  } },
+
+  /* --- Таблицы: названия без англицизмов и опечаток (id сохраняются) --- */
+  ...[
+    ["Крит. провал атака/защита без оружия", "Критический провал: атака/защита без оружия"],
+    ["Крит. провал атаки ближнего боя", "Критический провал: атака ближнего боя"],
+    ["Крит. провал дистанционная атака", "Критический провал: дистанционная атака"],
+    ["Крит. провал защита оружием", "Критический провал: защита оружием"],
+    ["Лёгкие крит. вунды", "Лёгкие критические ранения"],
+    ["Средние крит. вунды", "Средние критические ранения"],
+    ["Тяжёлых крит. вунды", "Тяжёлые критические ранения"],
+    ["Смертельных крит. вунды", "Смертельные критические ранения"],
+    ["Маг. провал", "Магический провал"],
+    ["Потеря упр. скакуном (Наездник)", "Потеря управления скакуном (наездник)"],
+    ["Потеря упр. скакуном (Скакун)", "Потеря управления скакуном (скакун)"],
+    ["Потеря упр. транспортом", "Потеря управления транспортом"],
+    ["Урон частям монстров", "Урон по частям чудовищ"]
+  ].map(([from, to]) => ({ op: "rename", pack: "tables", from, to, exact: true }))
 ];
 
 /* -------------------------------------------------------------------------- */

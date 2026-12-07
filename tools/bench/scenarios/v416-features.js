@@ -19,6 +19,12 @@ const createdActors = [];
 const createdTokens = [];
 let combat = null;
 const origAdrenSetting = game.settings.get("vedmak", "adrenaline");
+const origCtSetting = game.settings.get("vedmak", "combatTechniques");
+if (origCtSetting) {
+  await game.settings.set("vedmak", "combatTechniques", false);
+  await game.vedmak.combatTechniques?.whenSynced?.();
+  await wait(80);
+}
 
 // Автоподтверждение диалогов броска / подтверждения
 const dlgHook = Hooks.on("renderDialogV2", app => setTimeout(() => {
@@ -461,6 +467,10 @@ try {
   stepName("уборка");
   Hooks.off("renderDialogV2", dlgHook);
   await game.settings.set("vedmak", "adrenaline", origAdrenSetting).catch(() => {});
+  if (origCtSetting) {
+    await game.settings.set("vedmak", "combatTechniques", origCtSetting).catch(() => {});
+    await game.vedmak.combatTechniques?.whenSynced?.().catch(() => {});
+  }
   if (combat) await combat.delete().catch(() => {});
   for (const t of createdTokens) await t?.delete?.().catch(() => {});
   for (const a of createdActors) await a?.delete?.().catch(() => {});

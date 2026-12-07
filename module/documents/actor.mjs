@@ -245,9 +245,42 @@ export class VedmakActor extends Actor {
   }
 
   async _preUpdate(changed, options, user) {
-    // Ручную правку социального статуса задаёт только ведущий
-    if (this.type === "character" && !user?.isGM && changed.system?.social && "override" in changed.system.social) {
-      delete changed.system.social.override;
+    const isGM = Boolean(user ? user.isGM : game.user?.isGM);
+    if (this.type === "character" && !isGM && changed.system) {
+      // Ручную правку социального статуса задаёт только ведущий
+      if (changed.system.social && "override" in changed.system.social) {
+        delete changed.system.social.override;
+      }
+      // Личный розыск и репутацию фракций меняет только ведущий (напрямую или через сокет-обработчики)
+      for (const key of Object.keys(changed.system)) {
+        const clean = key.replace(/^[^a-zA-Z0-9_]+/, "");
+        if (clean === "wanted" || clean === "factionStandings") delete changed.system[key];
+      }
+      // Запрет самовольного увеличения О.У. не-ГМ (снижение через прокачку или флаг options.vedmakAllowIp разрешено)
+      if (!options?.vedmakAllowIp) {
+        const ipPatch = changed.system.improvementPoints;
+        if (ipPatch && typeof ipPatch === "object") {
+          const curVal = Number(this.system?.improvementPoints?.value ?? 0);
+          const curTot = Number(this.system?.improvementPoints?.total ?? 0);
+          if ("value" in ipPatch) {
+            const nextVal = Number(ipPatch.value);
+            if (!Number.isFinite(nextVal) || nextVal > curVal) delete ipPatch.value;
+          }
+          if ("total" in ipPatch) {
+            const nextTot = Number(ipPatch.total);
+            if (!Number.isFinite(nextTot) || nextTot > curTot) delete ipPatch.total;
+          }
+          for (const k of Object.keys(ipPatch)) {
+            const clean = k.replace(/^[^a-zA-Z0-9_]+/, "");
+            if (clean !== k && (clean === "value" || clean === "total")) delete ipPatch[k];
+          }
+          if (!Object.keys(ipPatch).length) delete changed.system.improvementPoints;
+        }
+        for (const k of Object.keys(changed.system)) {
+          const clean = k.replace(/^[^a-zA-Z0-9_]+/, "");
+          if (clean !== k && clean === "improvementPoints") delete changed.system[k];
+        }
+      }
     }
     const hp = foundry.utils.getProperty(changed, "system.hp.value");
     // Вышел из «при смерти» — накопленный штраф испытаний сбрасывается

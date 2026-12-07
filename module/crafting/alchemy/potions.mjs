@@ -6,7 +6,7 @@ import { buildSkillParts } from "../../core/skill-parts.mjs";
 import { statusRollMods } from "../../combat/statuses.mjs";
 import { performCheck, dialogCheck } from "../../dice/check.mjs";
 import { resolveActor } from "../../core/sockets.mjs";
-import { registerChatAction } from "../../core/chat-actions.mjs";
+import { registerChatAction, registerLazyChatAction } from "../../core/chat-actions.mjs";
 import { timeIsUp, deleteEffectsSafe, hpBonusOf } from "../../core/effect-lifecycle.mjs";
 import { applyStatus } from "../../combat/damage.mjs";
 import { alchemyAuto, anyoneCanDrink, rollCount } from "../../config/alchemy-auto.mjs";
@@ -22,6 +22,12 @@ import {
 } from "./common.mjs";
 
 const { DialogV2 } = foundry.applications.api;
+
+// Ленивая регистрация кнопок защиты от бомбы (bombs-traps.mjs грузится по первому броску/нажатию)
+const loadBombs = () => import("./bombs-traps.mjs");
+registerLazyChatAction("bombDefendReposition", loadBombs);
+registerLazyChatAction("bombDefendBlock", loadBombs);
+registerLazyChatAction("bombDefendDeflect", loadBombs);
 
 /**
  * Срок состава из текста «Длительности»: {rounds, minutes, rolled}. Кости бросаются («2d6 раундов»);
@@ -169,20 +175,28 @@ export async function drink(actor, item, { skipDialog = false, transmutate = tru
   const replacedTox = alchemyEffects(actor)
     .filter(e => baseAlchemyName(e.flags.vedmak.alchemy.itemName) === sameBase)
     .reduce((sum, e) => sum + (e.active ? (e.flags.vedmak.alchemy.toxicity || 0) : 0), 0);
+  const toxBefore = actor.type === "character" ? toxicityNow(actor) : { total: 0, max: 100 };
   const overToxicity = actor.type === "character"
-    && (toxicityNow(actor).total - replacedTox + (effectiveToxicity || 0)) > (actor.system.toxicity?.max ?? 100);
-  for (const st of new Set([...(u.removeStatuses ?? []), ...(auto.removeStatuses ?? []), ...(auto.immune ?? [])])) {
-    if (!actor.statuses.has(st)) continue;
-    if (st === "poisoned" && overToxicity && toxicPoisonEffect(actor)) {
-      const nonToxic = actor.effects.filter(e => e.statuses?.has("poisoned") && !e.flags?.vedmak?.toxicPoison).map(e => e.id);
-      if (nonToxic.length) {
-        await actor.deleteEmbeddedDocuments("ActiveEffect", nonToxic);
-        lines.push(`Снято: ${statusLabel(st)} (отравление токсичностью сохраняется).`);
+    && (toxBefore.total - replacedTox + (effectiveToxicity || 0)) > (toxBefore.max ?? 100);
+  const hasIgnoreToxicityBlock = actor.effects.some(e => e.active && e.flags?.vedmak?.ignoreToxicityBlock);
+  // Передозировка токсичности (>100%): без Трансмутации Василиска/Куролиска состав добавляет токсичность и запускает отравление,
+  // но положительные бонусы (changes, ПЗ, Вын, триггеры, зрение, снятие статусов) НЕ применяются (стр. 247).
+  const toxicityBlocked = actor.type === "character" && effectiveToxicity > 0 && overToxicity && !hasIgnoreToxicityBlock;
+
+  if (!toxicityBlocked) {
+    for (const st of new Set([...(u.removeStatuses ?? []), ...(auto.removeStatuses ?? []), ...(auto.immune ?? [])])) {
+      if (!actor.statuses.has(st)) continue;
+      if (st === "poisoned" && overToxicity && toxicPoisonEffect(actor)) {
+        const nonToxic = actor.effects.filter(e => e.statuses?.has("poisoned") && !e.flags?.vedmak?.toxicPoison).map(e => e.id);
+        if (nonToxic.length) {
+          await actor.deleteEmbeddedDocuments("ActiveEffect", nonToxic);
+          lines.push(`Снято: ${statusLabel(st)} (отравление токсичностью сохраняется).`);
+        }
+        continue;
       }
-      continue;
+      await actor.toggleStatusEffect(st, { active: false });
+      lines.push(`Снято: ${statusLabel(st)}.`);
     }
-    await actor.toggleStatusEffect(st, { active: false });
-    lines.push(`Снято: ${statusLabel(st)}.`);
   }
 
   // Проверка Стойкости при приёме (ароматное зелье, фисштех): провал — состояния эффекта
@@ -197,43 +211,52 @@ export async function drink(actor, item, { skipDialog = false, transmutate = tru
     } else if (check) lines.push("Стойкость пройдена — состав не подействовал.");
   }
 
-  // Мгновенное: Выносливость, лечение крита
-  if (auto.restore?.sta) {
-    const r = await new Roll(auto.restore.sta).evaluate();
-    rolls.push(r);
-    const sta = Math.min(actor.system.sta.max, actor.system.sta.value + r.total);
-    await actor.update({ "system.sta.value": sta });
-    lines.push(`+${r.total} Вын (${sta} из ${actor.system.sta.max}).`);
+  // Мгновенное: Выносливость, лечение крита (только если не заблокировано передозировкой токсичности)
+  if (!toxicityBlocked) {
+    if (auto.restore?.sta) {
+      const r = await new Roll(auto.restore.sta).evaluate();
+      rolls.push(r);
+      const sta = Math.min(actor.system.sta.max, actor.system.sta.value + r.total);
+      await actor.update({ "system.sta.value": sta });
+      lines.push(`+${r.total} Вын (${sta} из ${actor.system.sta.max}).`);
+    }
+    if (auto.healCrit) lines.push(...await healCritDialog(actor));
   }
-  if (auto.healCrit) lines.push(...await healCritDialog(actor));
 
   // Изменения эффекта: из предмета и из справочника; ПБ и вес считаются в момент приёма
-  let changes = [...foundry.utils.deepClone(s.changes), ...(auto.changes ?? [])];
+  let changes = toxicityBlocked ? [] : [...foundry.utils.deepClone(s.changes), ...(auto.changes ?? [])];
   // Несовместимость бонуса ПЗ «Отвара из мантикоры» и «Полнолуния»
-  let hpNowVal = auto.hpNow ?? 0;
-  let tempHealVal = u.heal ?? 0;
+  let hpNowVal = toxicityBlocked ? 0 : (auto.hpNow ?? 0);
+  let tempHealVal = toxicityBlocked ? 0 : (u.heal ?? 0);
   const itemKeyNorm = baseAlchemyName(item.name);
-  if (auto.noStackFullMoon && alchemyEffects(actor).some(e => baseAlchemyName(e.name) === "полнолуние")) {
+  if (!toxicityBlocked && auto.noStackFullMoon && alchemyEffects(actor).some(e => baseAlchemyName(e.name) === "полнолуние")) {
     changes = changes.filter(c => c.key !== "system.fx.hp");
     hpNowVal = 0;
     lines.push("«Полнолуние» уже действует: бонус +50 ПЗ не суммируется.");
-  } else if (itemKeyNorm === "полнолуние" && alchemyEffects(actor).some(e => baseAlchemyName(e.name) === "отвар из мантикоры")) {
+  } else if (!toxicityBlocked && itemKeyNorm === "полнолуние" && alchemyEffects(actor).some(e => baseAlchemyName(e.name) === "отвар из мантикоры")) {
     changes = changes.filter(c => c.key !== "system.fx.hp");
     hpNowVal = 0;
     tempHealVal = 0;
     lines.push("«Отвар из мантикоры» уже действует: бонус ПЗ от «Полнолуния» не суммируется.");
   }
   const fx = (key, value) => changes.push({ key, type: "add", value, phase: "initial" });
-  if (auto.spPerFreeEnc) {
+  if (!toxicityBlocked && auto.spPerFreeEnc) {
     const d = actor.system.derived;
     const free = Math.max(0, (d.enc ?? 0) - (d.carried ?? 0));
     const sp = Math.floor(free / 10) * auto.spPerFreeEnc;
     if (sp) fx("system.fx.sp", sp);
     lines.push(`Свободно ${free} ед. веса: +${sp} ПБ всех частей тела.`);
   }
-  if (auto.doubleEnc) {
+  if (!toxicityBlocked && auto.doubleEnc) {
     fx("system.fx.enc", actor.system.derived.enc ?? 0);
     lines.push(`Переносимый вес: ${(actor.system.derived.enc ?? 0) * 2}.`);
+  }
+  // Временные ПЗ (u.heal): гарантируем бонус к максимуму ПЗ на эффекте, чтобы effect-lifecycle откатил их при истечении
+  if (!toxicityBlocked && tempHealVal > 0) {
+    const existingHpBonus = hpBonusOf(changes);
+    if (existingHpBonus < tempHealVal) {
+      fx("system.fx.hp", tempHealVal - existingHpBonus);
+    }
   }
   let rounds = auto.roundsOverride !== undefined
     ? await rollCount(auto.roundsOverride)
@@ -278,11 +301,11 @@ export async function drink(actor, item, { skipDialog = false, transmutate = tru
     }
     if (rounds || minutes) lines.push(`Дистилляция (×${distillMult}): итоговая длительность ${spanText(rounds, minutes)}.`);
   }
-  const regen = u.regen || auto.regen || 0;
-  const triggers = Object.fromEntries(TRIGGER_KEYS.filter(k => auto[k]).map(k => [k, foundry.utils.deepClone(auto[k])]));
+  const regen = toxicityBlocked ? 0 : (u.regen || auto.regen || 0);
+  const triggers = toxicityBlocked ? {} : Object.fromEntries(TRIGGER_KEYS.filter(k => auto[k]).map(k => [k, foundry.utils.deepClone(auto[k])]));
 
   // Способность ведьмака «Трансмутация» (ветвь «Мутант», СЛ 18): активирует дополнительный эффект отвара
-  if (peEnabled() && s.kind === "decoction" && auto.transmutation) {
+  if (!toxicityBlocked && peEnabled() && s.kind === "decoction" && auto.transmutation) {
     const transmLvl = abilityLevel(actor, "Трансмутация");
     if (transmLvl > 0) {
       let doTransm = transmutate;
@@ -326,7 +349,7 @@ export async function drink(actor, item, { skipDialog = false, transmutate = tru
     }
   }
   // Адреналиновый эликсир: при смерти — испытания против смерти удаются сами, иначе нет штрафов порога ранения
-  if (auto.adrenaline) {
+  if (!toxicityBlocked && auto.adrenaline) {
     if (actor.system.hp.value < 0) {
       triggers.autoDeathSave = true;
       lines.push(`${roundsText(rounds)}: испытания против смерти удаются сами (штраф всё равно растёт); СЛ стабилизации −5.`);
@@ -335,12 +358,14 @@ export async function drink(actor, item, { skipDialog = false, transmutate = tru
       lines.push(`${roundsText(rounds)}: нет штрафов порога ранения.`);
     }
   }
-  const statuses = [...new Set([...(auto.statuses ?? []), ...failStatuses])];
+  const statuses = toxicityBlocked
+    ? [...new Set(failStatuses)]
+    : [...new Set([...(auto.statuses ?? []), ...failStatuses])];
   // Проверка пройдена и больше ничего нет — эффекта нет (фисштех без последствий)
   const onlySave = auto.save && !failStatuses.length && !changes.length && !effectiveToxicity;
   const buttons = [];
   // Зелье берсерка: Стойкость сразу после приёма; дальше — в начале каждого хода (combat.mjs и кнопка карточки)
-  if (auto.berserk) {
+  if (!toxicityBlocked && auto.berserk) {
     const check = await enduranceCheck(actor, auto.berserk.dc, `${item.name}: исступление`);
     const frenzied = check ? !check.success : true;
     triggers.berserk = { ...triggers.berserk, frenzied };
@@ -349,26 +374,32 @@ export async function drink(actor, item, { skipDialog = false, transmutate = tru
       : `Стойкость ${check?.total ?? "—"} против СЛ ${auto.berserk.dc} не пройдена — исступление: в свой ход атакует ближайшего. В начале каждого хода — Стойкость СЛ ${auto.berserk.dc}.`);
     buttons.push({ action: "berserkSave", label: `Стойкость СЛ ${auto.berserk.dc}` });
   }
-  if (auto.succubusTears) {
+  if (!toxicityBlocked && auto.succubusTears) {
     buttons.push({ action: "succubusMadness", label: `Если здоров: помутнение (${auto.succubusTears.hours} ч)` });
   }
 
-  // Эффект с длительностью
+  // Эффект с длительностью (при передозировке сохраняем эффект только для учёта токсичности и негативных статусов)
   const hasEffect = !onlySave && !auto.noEffect && (rounds || minutes || effectiveToxicity || changes.length || regen || tempHealVal
-    || auto.regen !== undefined || auto.vision || Object.keys(triggers).length || statuses.length);
+    || (!toxicityBlocked && auto.regen !== undefined) || (!toxicityBlocked && auto.vision) || Object.keys(triggers).length || statuses.length);
   if (hasEffect) {
-    const created = await alchemyEffect(actor, item, { changes, rounds, minutes, regen, keepRegen: auto.regen !== undefined,
-      triggers, statuses, toxicity: effectiveToxicity });
+    const created = await alchemyEffect(actor, item, {
+      changes, rounds, minutes, regen,
+      keepRegen: !toxicityBlocked && auto.regen !== undefined,
+      triggers, statuses, toxicity: effectiveToxicity
+    });
     const overridden = auto.rounds || auto.roundsOverride !== undefined || auto.minutes || auto.minutesOverride !== undefined || auto.hours || auto.days || failMinutes;
     if (s.duration && !overridden) lines.push(`Длительность: ${s.duration}.`);
     if (statuses.length && created) lines.push(`Состояние: ${statuses.map(statusLabel).join(", ")}.`);
-    if (auto.vision && created) {
+    if (!toxicityBlocked && auto.vision && created) {
       const n = await applyVision(actor, created, auto.vision);
       if (n) lines.push(`Зрение токена: ${auto.vision.visionMode === "darkvision" ? "в темноте" : auto.vision.visionMode}, ${auto.vision.range} м.`);
     }
   }
+  if (toxicityBlocked) {
+    lines.push("Передозировка токсичности: порог превышен — положительные эффекты состава не действуют!");
+  }
   // Сверх максимума ПЗ эликсир даёт и сами ПЗ («Анаболические стероиды», «Укрепитель» и любой бафф system.fx.hp): максимум уже поднят эффектом
-  const hpGain = hpNowVal || (!tempHealVal ? hpBonusOf(changes) : 0);
+  const hpGain = toxicityBlocked ? 0 : (hpNowVal || (!tempHealVal ? hpBonusOf(changes) : 0));
   if (hpGain > 0) {
     const hp = actor.system.hp;
     const value = Math.min(hp.max, hp.value + hpGain);
@@ -377,7 +408,7 @@ export async function drink(actor, item, { skipDialog = false, transmutate = tru
       lines.push(`+${value - hp.value} ПЗ (${value} из ${hp.max}).`);
     }
   }
-  if (auto.staNow) {
+  if (!toxicityBlocked && auto.staNow) {
     const sta = actor.system.sta;
     const value = Math.min(sta.max, sta.value + auto.staNow);
     if (value > sta.value) {
@@ -391,10 +422,14 @@ export async function drink(actor, item, { skipDialog = false, transmutate = tru
     if (check) lines.push(check.success ? `Стойкость СЛ ${auto.addiction} против зависимости пройдена.`
       : `Стойкость СЛ ${auto.addiction} не пройдена — зависимость.`);
   }
-  if (auto.note) lines.push(auto.note);
-  if (tempHealVal) {
-    await actor.update({ "system.hp.value": actor.system.hp.value + tempHealVal });
-    lines.push(`+${tempHealVal} временных ПЗ.`);
+  if (!toxicityBlocked && auto.note) lines.push(auto.note);
+  if (!toxicityBlocked && tempHealVal > 0) {
+    const hp = actor.system.hp;
+    const nextHp = Math.min(hp.max, hp.value + tempHealVal);
+    if (nextHp > hp.value) {
+      await actor.update({ "system.hp.value": nextHp });
+      lines.push(`+${nextHp - hp.value} временных ПЗ (${nextHp} из ${hp.max}; откатятся при истечении эффекта).`);
+    }
   }
   await spendOne(item);
 
@@ -451,10 +486,18 @@ registerChatAction("toxicitySave", async message => {
   const check = await enduranceCheck(actor, CRAFTING.toxicitySaveDc, "Токсичность");
   if (!check?.success) return;
   const last = alchemyEffects(actor).at(-1);
-  if (last) await last.delete({ vedmakToxicityChecked: true, vedmakPhoenixSafe: true });
-  // Снимается отравление от токсичности; яд оружия и прочее — само по себе
-  await dropToxicPoison(actor);
-  return card(actor, "Токсичность", [`Отравление прошло${last ? `; эффект «${last.name}» отменён` : ""}.`]);
+  if (last) await deleteEffectsSafe(actor, [last.id], { vedmakToxicityChecked: true, vedmakPhoenixSafe: true });
+  // Пересчитываем оставшуюся токсичность: снимаем отравление ТОЛЬКО если она <= max
+  const tAfter = toxicityNow(actor);
+  if (tAfter.total <= tAfter.max) {
+    await dropToxicPoison(actor);
+    return card(actor, "Токсичность", [
+      `Отравление прошло${last ? `; эффект «${last.name}» отменён` : ""} (токсичность: ${tAfter.total}% из ${tAfter.max}%).`
+    ]);
+  }
+  return card(actor, "Токсичность", [
+    `${last ? `Эффект «${last.name}» отменён, но ` : ""}токсичность всё ещё выше порога (${tAfter.total}% из ${tAfter.max}%) — отравление сохраняется.`
+  ], { buttons: [{ action: "toxicitySave", label: `Стойкость СЛ ${CRAFTING.toxicitySaveDc}` }] });
 });
 
 /* ------------------------- Отравление токсичностью ------------------------- */

@@ -100,10 +100,12 @@ function pickPriorityTarget(actor) {
     const hp = a.system?.hp?.value ?? 0;
     const hpMax = Math.max(1, a.system?.hp?.max ?? 1);
     if (hp <= 0 || a.statuses?.has("dead")) continue;
-    if (myTok && t.document.disposition === myTok.disposition && myTok.disposition !== 0) continue;
+    const myDisp = myTok?.document?.disposition ?? myTok?.disposition;
+    if (myTok && t.document.disposition === myDisp && myDisp !== 0) continue;
 
     const hpPct = Math.round((hp / hpMax) * 100);
-    const dist = myTok ? Math.round(tokenDistance(myTok, t.document) * 10) / 10 : null;
+    const rawDist = myTok ? tokenDistance(myTok, t) : null;
+    const dist = rawDist !== null ? Math.round(rawDist * 10) / 10 : null;
     const torsoSp = a.system?.derived?.armor?.torso?.sp ?? 0;
     const vigor = a.system?.derived?.vigor ?? 0;
 
@@ -173,7 +175,7 @@ export function analyzeMonsterTactics(actor) {
   }
 
   const hints = [];
-  const fastWeapons = (actor.itemTypes?.weapon ?? []).filter(w => w.system.equipped && (w.system.attackSpeed ?? 1) > 1);
+  const fastWeapons = (actor.itemTypes?.weapon ?? []).filter(w => (actor.type === "monster" || w.system.equipped) && (w.system.attackSpeed ?? 1) > 1);
   if (fastWeapons.length) {
     const w = fastWeapons[0];
     hints.push(`Серия ударов: «${w.name}» бьёт ${w.system.attackSpeed}× за ход.`);

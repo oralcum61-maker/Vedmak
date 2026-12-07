@@ -7,13 +7,16 @@ import { GRAPPLE_MANEUVERS } from "../../config/combat.mjs";
 import { levelLabel } from "../../config/magic.mjs";
 import { describeChanges } from "../../config/effects.mjs";
 import { voEnabled, VO_HUD_QUICK } from "../../config/verbal-overhaul-core.mjs";
-import { ctOpt } from "../../config/combat-techniques.mjs";
-import { STATUS_EFFECTS, STATUS_HINTS } from "../../combat/statuses.mjs";
+import { ctEnabled, ctOpt } from "../../config/combat-techniques.mjs";
+import { STATUS_EFFECTS, STATUS_HINTS, statusRollMods } from "../../combat/statuses.mjs";
 import { attackSources, isWeaponUnloaded } from "../../combat/attack.mjs";
+import { usesArm } from "../../combat/attack/common.mjs";
+import { armWoundParts } from "../../combat/common.mjs";
+import { weaponMount } from "../../combat/prosthetics.mjs";
 import { aimBonus } from "../../combat/aim.mjs";
 import { activeVerbalGroups } from "../../combat/verbal.mjs";
 import { analyzeMonsterTactics } from "../../combat/tactics-analyze.mjs";
-import { reactionTechniques } from "../../combat/combat-techniques.mjs";
+import { reactionTechniques, catSetActive, hasWeaponAndShield } from "../../combat/combat-techniques.mjs";
 import { vigorUsed, maintainedSpells } from "../../magic/cast.mjs";
 import { canFlip } from "../token-flip.mjs";
 import {
@@ -21,7 +24,7 @@ import {
   MAGIC_ORDER, MAGIC_GROUP_LABELS, LEVEL_ORDER, ELEMENT_ORDER,
   R_GROOVE, ARCS, TICKS, STONE_ANGLES, polarPoint, frac, pct, attackKey,
   effectTimer, plainText, effectTone, rollModsText, fallbackIcon, buildBuffTip,
-  buildHudMeters, buildFormStates
+  buildHudMeters, buildFormStates, bestHudBlockItem
 } from "./state.mjs";
 
 /** Дуги медальона, насечка порога ранения, Энергия, монеты Удачи и токсичность. */
@@ -57,6 +60,82 @@ function buildMedallionContext(actor, system, d, isCharacter) {
   return { hp, sta, wound, used, energy, luck, tox };
 }
 
+/** Точная база атаки оружия/удара для HUD — совпадает с attackBase в attack/dialog.mjs. */
+function hudAttackBase(actor, src) {
+  const typeKey = src.defaultType;
+  const typeCfg = src.types?.[typeKey] ?? Object.values(src.types ?? {})[0] ?? {};
+  let base;
+  if (src.ability && !typeCfg.skill) {
+    const stat = actor.system.stats[src.ability.stat];
+    base = (stat?.effective ?? 0) + (src.ability.value ?? 0) + (actor.system.derived?.actionMod ?? 0);
+  } else {
+    const skillKey = typeCfg.skill ?? src.skill;
+    const skill = actor.system.skills[skillKey];
+    const stat = actor.system.stats[SKILLS[skillKey]?.stat];
+    const sum = (stat?.effective ?? 0) + (skill?.total ?? 0) + (skill?.penalty ?? 0);
+    base = sum;
+    if (skill && skill.base !== Math.max(0, sum)) base += skill.base - sum;
+  }
+  if (src.accuracy && !typeCfg.skill) base += src.accuracy;
+  if (actor.system.fx?.accuracy && !typeCfg.skill) base += actor.system.fx.accuracy;
+  if (src.kind === "weapon") base += weaponMount(actor, src.item)?.mod ?? 0;
+  for (const m of statusRollMods(actor, "attack")) base += Number(m.value) || 0;
+  if (usesArm(src, typeKey)) for (const m of armWoundParts(actor)) base += m.value;
+  if (actor.statuses?.has("flying") && actor.system.derived?.crit?.flight) base += actor.system.derived.crit.flight;
+  return base;
+}
+
+/** Точная база защиты для попапа «Защита» — совпадает с defenseBase в defense.mjs. */
+function hudDefenseBase(actor, defKey, skillKey) {
+  const skill = actor.system.skills?.[skillKey];
+  const stat = actor.system.stats?.[SKILLS[skillKey]?.stat];
+  const sum = (stat?.effective ?? 0) + (skill?.total ?? 0) + (skill?.penalty ?? 0);
+  let base = sum;
+  if (skill && skill.base !== Math.max(0, sum)) base += skill.base - sum;
+  for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
+  if (defKey === "block" || defKey === "brawlBlock") {
+    for (const m of armWoundParts(actor)) base += m.value;
+  }
+  if (defKey === "block" && actor.system.fx?.blockParry) base += actor.system.fx.blockParry;
+  if (actor.statuses?.has("flying") && actor.system.derived?.crit?.flight) base += actor.system.derived.crit.flight;
+  if (ctEnabled()) {
+    if (defKey === "block" && ctOpt("dualWieldOverhaul") && hasWeaponAndShield(actor)) base += 2;
+    if ((defKey === "dodge" || defKey === "reposition") && catSetActive(actor)) base += 1;
+  }
+  return base;
+}
+
+/** Собрать 4 кнопки попапа «Защита» с реальным навыком экипированного оружия и учётом счётчика защит. */
+function buildHudDefenses(actor, system, defenseMeter) {
+  const blockItem = bestHudBlockItem(actor);
+  const extraStaNote = defenseMeter?.warn && !actor.statuses?.has("activeDodge") ? " · доп. защита −1 Вын" : "";
+  return HUD_DEFENSES.map(def => {
+    let skillKey = def.skill ?? def.key;
+    let label = def.label;
+    let sub = def.sub;
+    let hint = def.hint;
+    if (def.key === "block" && blockItem) {
+      skillKey = blockItem.skill;
+      const skShort = (SKILLS[skillKey]?.label ?? skillKey).split("/")[0].trim();
+      label = blockItem.shield ? "Блок щитом" : "Блок оружием";
+      sub = `${skShort} · парир. −3`;
+      hint = `${blockItem.item.name} (${skShort}): блок тратит 1 надёжности; парирование −3, атакующий ошеломлён`;
+    } else if (def.key === "brawlBlock" && ctOpt("improvedGrappling") && actor.statuses?.has("grappled")
+      && (system.skills?.physique?.base ?? 0) > (system.skills?.brawling?.base ?? 0)) {
+      skillKey = "physique";
+      sub = "Сила (в захвате) · урон в руку";
+    }
+    return {
+      ...def,
+      skill: skillKey,
+      label,
+      sub,
+      hint: `${hint}${extraStaNote}`,
+      base: hudDefenseBase(actor, def.key, skillKey)
+    };
+  });
+}
+
 /** Удары в руках, два гнезда цепи (оружие или заклинание) и остаток за кнопкой «+N». */
 function buildSocketsContext(actor, system, spells) {
   const sources = attackSources(actor);
@@ -71,14 +150,14 @@ function buildSocketsContext(actor, system, spells) {
       itemId: src.item?.id ?? "",
       label: src.label,
       img: src.img,
-      base: (system.skills[src.skill]?.base ?? 0) + (src.accuracy || 0),
+      base: hudAttackBase(actor, src),
       damage: dmg,
       verb: src.isRanged ? "выстрел" : "атака",
       unloaded,
       tip: [
         src.label,
         unloaded ? "РАЗРЯЖЕН (щелчок — перезарядить)" : "",
-        SKILLS[src.skill]?.label,
+        src.ability ? src.ability.label : SKILLS[src.skill]?.label,
         `урон ${dmg}`,
         oil ? `масло: ${oil}` : "",
         src.isRanged ? `дистанция ${src.weapon.range}` : ""
@@ -389,7 +468,7 @@ export function buildHudContext(hud, actor, context) {
   if (hud.pop && !pops[hud.pop]) hud.pop = null;
 
   const tactics = hud.pop === "tactics" && !isCharacter ? analyzeMonsterTactics(actor) : null;
-  const defenses = hud.pop === "def" ? HUD_DEFENSES.map(def => ({ ...def, base: system.skills[def.key]?.base ?? 0 })) : [];
+  const defenses = hud.pop === "def" ? buildHudDefenses(actor, system, meters.defenseMeter) : [];
   const deathThreshold = (d.stun ?? 0) - (system.deathSaves?.penalty ?? 0);
   const magic = buildMagicContext(actor, system, spells, hud);
   const alchemy = buildAlchemyContext(actor, usableAlch, hud.pop);

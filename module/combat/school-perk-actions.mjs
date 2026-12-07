@@ -65,7 +65,7 @@ registerChatAction("schoolPerk", async (message, button) => {
   if (offer.key === "griffin") {
     const sign = await pickSign(actor, offer.label);
     if (!sign) return;
-    card = await castSpell(actor, sign, { targets });
+    card = await castSpell(actor, sign, { targets, keepArea: true });
   } else if (offer.key === "manticore") {
     card = await attack(actor, { kind: "shield", itemId: offer.itemId }, { targets, perk: offer.key });
   } else {

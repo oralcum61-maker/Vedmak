@@ -9,15 +9,16 @@ import { performCheck } from "../../dice/check.mjs";
 import { statusRollMods } from "../../combat/statuses.mjs";
 import { applyStatus } from "../../combat/damage/apply.mjs";
 import { currentTargets, actorToken, targetInfo } from "../../combat/common.mjs";
-import { asGM } from "../../core/sockets.mjs";
+import { asGM, resolveActor } from "../../core/sockets.mjs";
 import { postCard } from "../../core/cards.mjs";
 import {
-  parseArea, parseZoneDuration, zonesAvailable, placeZone, createZone, zoneTokens,
+  parseArea, parseZoneDuration, zonesAvailable, placeZone, autoZoneShape, createZone, zoneTokens,
   removeZones, zonesOf, pointInZone, ZONE_COLORS
 } from "../../combat/zones.mjs";
 import { spellAuto, spellAutomation } from "../../config/spell-auto.mjs";
 import { buffDuration, buffData, applyBuff, buffLine, allyTarget } from "../buffs.mjs";
-import { timeIsUp } from "../timed.mjs";
+import { timeIsUp, deductActorHp } from "../timed.mjs";
+import { applyElementalResistChance } from "../../crafting/alchemy-triggers.mjs";
 import { spellGlyph } from "../../crafting/glyphs.mjs";
 import { activeLeyLine, isNecromancySpell, hasNecroGateway } from "../../config/tome-of-chaos.mjs";
 import { aggregateDiseaseFlags } from "../../config/diseases-flags.mjs";
@@ -44,14 +45,21 @@ export async function performCast(actor, item, cfg, targets) {
   const notes = [];
   const selfLines = [];
 
-  // Затраты и перегрузка. Вампирская магия — Очками Крови или Выносливостью, без Энергии и фокуса
+  // Затраты и перегрузка. Вампирская магия — Очками Крови или Выносливостью, без Энергии и фокуса.
+  // «Алый туман» удваивает только оплату Вын и перегрузку Энергии, но НЕ усиливает урон, щит, статусы и длительность.
   const vamp = s.isVampire;
   const dfCast = aggregateDiseaseFlags(actor);
   const rawCost = cfg.cost;
-  const cost = dfCast.doubleMagicCost ? rawCost * 2 : rawCost;
-  if (dfCast.doubleMagicCost) notes.push(`Алый туман: стоимость магии удвоена (${rawCost} → ${cost} Вын).`);
-  const focus = cfg.useFocus && !vamp ? d.focus : 0;
-  const paid = focus && cost ? Math.max(1, cost - focus) : cost;
+  const cost = rawCost;
+  const payCost = dfCast.doubleMagicCost ? rawCost * 2 : rawCost;
+  if (dfCast.doubleMagicCost) notes.push(`Алый туман: стоимость магии удвоена (${rawCost} → ${payCost} Вын).`);
+  const isSign = s.kind === "sign" || s.category === "sign";
+  const focusAllowed = !vamp && (!d.focusSignsOnly || isSign);
+  const focus = cfg.useFocus && focusAllowed ? d.focus : 0;
+  if (cfg.useFocus && d.focus > 0 && !vamp && !focusAllowed) {
+    notes.push(`Фокус «${d.focusItem}» действует только для Знаков — не применён.`);
+  }
+  const paid = focus && payCost ? Math.max(1, payCost - focus) : payCost;
   const vigor = Math.max(0, d.vigor + (cfg.placeOfPower ? 5 : 0) - (cfg.dimeritium || 0));
   const { used } = vigorUsed(actor);
   const overload = vamp ? 0 : Math.max(0, used + paid - vigor);
@@ -82,8 +90,7 @@ export async function performCast(actor, item, cfg, targets) {
   const update = { "system.sta.value": staAfter };
   if (payBlood) update["system.blood.value"] = actor.system.blood.value - bloodPaid;
   const hpCost = overload * 5 + bloodOver * 5;
-  if (hpCost) update["system.hp.value"] = actor.system.hp.value - hpCost;
-  await actor.update(update);
+  const hpCostRes = await deductActorHp(actor, hpCost, { patch: update, updateOptions: { vedmakVoluntaryStaSpend: true } });
   if (!vamp) await addVigorUsed(actor, paid);
   if (vamp) {
     await addBloodSpent(actor, bloodPaid);
@@ -92,12 +99,13 @@ export async function performCast(actor, item, cfg, targets) {
     if (staPaid && s.resource !== "sta") notes.push("Оплачено и Выносливостью — эта инвокация ОК не возвращает.");
   }
   if (focus) notes.push(`Фокус «${d.focusItem}»: −${focus} к затратам.`);
-  if (overload) selfLines.push(`Перегрузка на ${overload}: −${overload * 5} ПЗ.`);
+  const absorbOver = hpCostRes.absorbed > 0 ? ` (поглощено временными ПЗ: ${hpCostRes.absorbed})` : "";
+  if (overload) selfLines.push(`Перегрузка на ${overload}: −${overload * 5} ПЗ${absorbOver}.`);
   let overFumble = null;
   if (bloodOver) {
     const r = await new Roll("1d10").evaluate();
     overFumble = bloodFumble(r.total);
-    selfLines.push(`Перегрузка Порога крови (${threshold}) на ${bloodOver} ОК: −${bloodOver * 5} ПЗ сквозь броню.`);
+    selfLines.push(`Перегрузка Порога крови (${threshold}) на ${bloodOver} ОК: −${bloodOver * 5} ПЗ сквозь броню${!overload ? absorbOver : ""}.`);
   }
 
   // Проверка: Воля + навык магии; вампирская — уровень базового навыка роли
@@ -162,8 +170,9 @@ export async function performCast(actor, item, cfg, targets) {
   // Последствия для заклинателя: урон провала, стихийный эффект провала или перегрузки
   const hpLoss = fumble?.damage ?? 0;
   if (hpLoss) {
-    await actor.update({ "system.hp.value": actor.system.hp.value - hpLoss });
-    selfLines.push(`Провал: −${hpLoss} ПЗ.`);
+    const lossRes = await deductActorHp(actor, hpLoss, { updateOptions: { vedmakIncomingDamage: true } });
+    const absorbNote = lossRes.absorbed > 0 ? ` (поглощено временными ПЗ: ${lossRes.absorbed})` : "";
+    selfLines.push(`Провал: −${hpLoss} ПЗ${absorbNote}.`);
   }
   if (vamp && fumble) {
     if (fumble.beast && actor.system.beast) await actor.update({ "system.beast.value": Math.min(10, (actor.system.beast.value ?? 0) + fumble.beast) });
@@ -243,7 +252,10 @@ export async function performCast(actor, item, cfg, targets) {
       await setTimedEffect(actor, {
         name: `Продление: ${item.name}`, img: item.img, key: `optMaintain:${item.id}`,
         rounds: optRounds, minutes: optTime.minutes || 0,
-        extra: { maintainOptional: { cost: s.maintainCost, itemId: item.id, name: item.name }, cast: { total: roll.total, cost } }
+        extra: {
+          maintainOptional: { cost: s.maintainCost, itemId: item.id, name: item.name, casterUuid: actor.uuid },
+          cast: { total: roll.total, cost }
+        }
       });
       selfLines.push(`Действует ${s.duration}; можно продлить за ${s.maintainCost} Вын в раунд (кнопка в начале хода или на худе).`);
     }
@@ -340,9 +352,12 @@ export async function performCast(actor, item, cfg, targets) {
   // «На себя» без урона и без целей («Невидимость», «Природный камуфляж»): состояния ложатся на заклинателя
   if (works && targeting === "self" && !showTargets && !a.damage && !spellData.staDamage && spellData.statuses.length) {
     for (const st of spellData.statuses) {
-      if (st.chance < 100 && Math.ceil(CONFIG.Dice.randomUniform() * 100) > st.chance) continue;
+      const elRes = applyElementalResistChance(actor, st.status, st.chance);
+      const stLabel = game.i18n.localize(CONFIG.statusEffects.find(e => e.id === st.status)?.name ?? st.status);
+      if (elRes.reduced) selfLines.push(`Отвар из элементаля (Трансм.): шанс «${stLabel}» снижен на 50% (${st.chance}% → ${elRes.chance}%).`);
+      if (elRes.chance < 100 && Math.ceil(CONFIG.Dice.randomUniform() * 100) > elRes.chance) continue;
       await applyStatus(actor, st.status, a.statusRounds || "");
-      selfLines.push(`${item.name}: ${game.i18n.localize(CONFIG.statusEffects.find(e => e.id === st.status)?.name ?? st.status)} на заклинателе.`);
+      selfLines.push(`${item.name}: ${stLabel} на заклинателе.`);
     }
   }
 
@@ -455,10 +470,34 @@ export async function castSpell(actor, item, opts = {}) {
     return null;
   }
 
+  // Пока поддерживается заклинание, нельзя творить другое — предупреждаем и предлагаем прекратить старое
+  const otherMaintained = maintainedSpells(actor).filter(e => e.flags.vedmak.maintain.itemId !== item.id);
+  if (otherMaintained.length) {
+    const names = otherMaintained.map(e => e.name.replace(/^Поддержание:\s*/, "")).join(", ");
+    let drop = !!opts.dropMaintained;
+    if (!drop && !opts.skipDialog) {
+      drop = await foundry.applications.api.DialogV2.confirm({
+        window: { title: "Активное поддержание", icon: "fa-solid fa-wand-sparkles" },
+        classes: ["vedmak", "vedmak-dialog"],
+        content: `<p><b>${foundry.utils.escapeHTML(actor.name)}</b> уже поддерживает: <b>${foundry.utils.escapeHTML(names)}</b>.</p>`
+          + `<p>По правилам, пока поддерживается заклинание, нельзя творить другое. Прекратить поддержание и сотворить «${foundry.utils.escapeHTML(item.name)}»?</p>`
+      });
+    }
+    if (!drop) {
+      ui.notifications.warn(`${actor.name} уже поддерживает «${names}» — сначала прекратите поддержание.`);
+      return null;
+    }
+    const { endMaintained } = await import("../effects.mjs");
+    for (const e of otherMaintained) {
+      if (actor.effects.has(e.id)) await endMaintained(actor, e.id);
+    }
+  }
+
+  const isSign = s.kind === "sign" || s.category === "sign";
   let cfg = {
     payWith: opts.payWith ?? vampirePay(actor, s),
     cost: opts.cost ?? (s.variableCost ? Math.min(variableMax(s), Math.max(1, d.vigor)) : s.staCost),
-    useFocus: d.focus > 0,
+    useFocus: d.focus > 0 && !s.isVampire && (!d.focusSignsOnly || isSign),
     placeOfPower: false,
     dimeritium: 0,
     dc: opts.dc ?? (s.dc || ""),
@@ -485,7 +524,7 @@ export async function castSpell(actor, item, opts = {}) {
   const previousZones = maintainedZonesOf(actor, item);
 
   // Зона на сцене: конус или круг ставится мышью, цели — все, кто в неё попал; отмена — отмена сотворения
-  const area = opts.targets ? null : parseArea(s.range);
+  const area = (opts.targets && !opts.keepArea) ? null : parseArea(s.range);
   // «Отвар из кающегося» (Трансмутация): удваивает радиус знаков «Ирден» и «Магическая ловушка»
   if (area && s.kind === "sign" && /ирден|магическая ловушка/i.test(item.name)
     && actor.effects.some(e => e.active && e.flags?.vedmak?.yrdenDoubleRadius)) {
@@ -493,7 +532,18 @@ export async function castSpell(actor, item, opts = {}) {
   }
   let region = null;
   const zoneColor = ZONE_COLORS[s.element] ?? ZONE_COLORS.mixed;
-  const placed = area && zonesAvailable() ? await placeZone(area, { name: item.name, color: zoneColor }) : null;
+  let placed = null;
+  if (area && zonesAvailable()) {
+    if (opts.keepArea && targets.length) {
+      const originTok = actorToken(actor);
+      const tDoc = targets[0]?.tokenUuid ? fromUuidSync(targets[0].tokenUuid) : null;
+      const tTok = tDoc?.object ?? (targets[0]?.actorUuid ? actorToken(resolveActor(targets[0].actorUuid)) : null);
+      const autoSh = autoZoneShape(area, originTok, tTok);
+      if (autoSh) placed = { shape: autoSh };
+    } else {
+      placed = await placeZone(area, { name: item.name, color: zoneColor });
+    }
+  }
   if (placed?.cancelled) return null;
   if (placed?.shape) {
     const duration = await parseZoneDuration(s.duration, { cost: cfg.cost });
@@ -505,7 +555,7 @@ export async function castSpell(actor, item, opts = {}) {
     const auraDef = zoneAuraFor(item.name);
     const aura = auraDef ? { ...auraDef, value: auraDef.valueFrom === "vigor" ? (d.vigor ?? 0) : cfg.cost, img: item.img } : null;
     region = await createZone(placed.shape, { name: item.name, color: zoneColor, actor, itemName: item.name, duration, maintainItemId: item.id,
-      extra: { itemId: item.id, repeat, aura } });
+      extra: { itemId: item.id, repeat, aura, createdRound: game.combat?.started ? game.combat.round : null } });
     targets = zoneTokens(placed.shape, { region, exclude: actorToken(actor) }).map(targetInfo);
   }
 
@@ -518,6 +568,21 @@ export async function castSpell(actor, item, opts = {}) {
   // Заклинание не сработало — зона не нужна
   const works = !!message?.flags?.vedmak?.cast?.works;
   if (region && !works) await removeZones([region]);
+  // Сохраняем снимок параметров сотворения на самой зоне, чтобы повторные удары не ломались после очистки чата
+  if (region && works && message?.flags?.vedmak?.attack) {
+    const atkSnap = foundry.utils.deepClone(message.flags.vedmak.attack);
+    atkSnap.targets = [];
+    atkSnap.notes = [];
+    const castSnap = {
+      attack: atkSnap,
+      meta: {
+        id: item.id, name: item.name, kind: s.kind, level: s.level, element: s.element,
+        range: s.range, duration: s.duration, defense: s.defense, defenseText: s.defenseText
+      }
+    };
+    if (region.isOwner) await region.setFlag("vedmak", "zone.castSnap", castSnap);
+    else if (game.users.activeGM) await asGM("updateZoneCastSnap", { sceneId: region.parent?.id, regionId: region.id, castSnap });
+  }
   // Повторное сотворение поддерживаемого заклинания заменяет поддержание (см. performCast), а вместе с ним —
   // и прежние зоны: иначе повтор зоны бил бы с обеих
   if (works && previousZones.length) await removeZones(previousZones);

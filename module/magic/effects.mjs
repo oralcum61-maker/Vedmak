@@ -9,12 +9,12 @@ import { resolveActor, registerGMHandler, asGM, userOwnsAny } from "../core/sock
 import { postCard } from "../core/cards.mjs";
 import { inCombat, defaultMessageMode } from "../util.mjs";
 import { applyStatus, removeShieldEffects, applyingMessages } from "../combat/damage.mjs";
-import { applyRegen, applyHex, addVigorUsed } from "./cast.mjs";
+import { applyRegen, applyHex, addVigorUsed, vigorUsed } from "./cast.mjs";
 import { applyBuff, buffLine, deleteEffectsClamped } from "./buffs.mjs";
-import { isMagicTimed, timeIsUp, startNow, zeroShield, zeroShieldIfFree } from "./timed.mjs";
+import { isMagicTimed, timeIsUp, startNow, zeroShield, zeroShieldIfFree, deductActorHp, tickWeaponCoats } from "./timed.mjs";
 import { performCheck } from "../dice/check.mjs";
-import { RITUAL_INTERRUPTIONS as INTERRUPTIONS } from "../config/magic.mjs";
-import { immuneStatuses } from "../crafting/alchemy-triggers.mjs";
+import { RITUAL_INTERRUPTIONS as INTERRUPTIONS, ELEMENTAL_FUMBLE } from "../config/magic.mjs";
+import { immuneStatuses, applyElementalResistChance } from "../crafting/alchemy-triggers.mjs";
 import { clearToxicPoison } from "../crafting/alchemy/potions.mjs";
 import { implantBurnVulnerability } from "../config/crafting.mjs";
 
@@ -62,9 +62,12 @@ async function applySpellEffectsNow(messageId, userId) {
     const label = CONFIG.statusEffects.find(e => e.id === st.status)?.name ?? st.status;
     if ((resistKey && actor.system.immunities?.includes?.(resistKey)) || buffImmune.has(st.status)) { lines.push(`${label}: невосприимчив.`); continue; }
     let ok = true, rollText = "";
-    // «Буря» у заклинателя: +10% поджечь, заморозить, сбить с ног
-    const chance = Math.min(100, (["burning", "frozen", "prone"].includes(st.status)
+    // «Буря» у заклинателя: +10% поджечь, заморозить, сбить с ног; «Отвар из элементаля» у цели: −50% горение/заморозка
+    const rawChance = Math.min(100, (["burning", "frozen", "prone"].includes(st.status)
       ? st.chance + (caster?.system.fx?.statusChance ?? 0) : st.chance) + (st.status === "burning" ? implantBurnVulnerability(actor) : 0));
+    const elRes = applyElementalResistChance(actor, st.status, rawChance);
+    const chance = elRes.chance;
+    if (elRes.reduced) lines.push(`Отвар из элементаля (Трансм.): шанс «${label}» снижен на 50% (${rawChance}% → ${chance}%).`);
     if (chance < 100) {
       const r = await new Roll("1d100").evaluate();
       rolls.push(r);
@@ -104,8 +107,95 @@ async function applySpellEffectsNow(messageId, userId) {
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Начало хода                                                               */
+/*  Начало хода и автоматический срыв поддержания                             */
 /* -------------------------------------------------------------------------- */
+
+const BREAK_MAINTAIN_STATUSES = ["dead", "unconscious", "disoriented", "stunned"];
+
+/** Причина срыва поддержания (смерть, без сознания, дезориентация, двимерит / Энергия ≤ 0). */
+export function maintainBreakReason(actor, { isVampire = false } = {}) {
+  if (!actor) return "";
+  if (actor.statuses?.has("dead")) return "персонаж мёртв";
+  if (actor.statuses?.has("unconscious")) return "персонаж без сознания";
+  if (actor.statuses?.has("disoriented") || actor.statuses?.has("stunned")) return "персонаж дезориентирован";
+  const activeDim = actor.effects?.some(e => e.active && e.flags?.vedmak?.dimeritium && !e.flags.vedmak.dimeritium.resisted);
+  if (activeDim) return "действие двимерита";
+  if (!isVampire && actor.type === "character" && (actor.system?.derived?.vigor ?? 0) <= 0
+    && !actor.system.race?.system?.activeRoles?.length) {
+    return "Энергия равна 0";
+  }
+  return "";
+}
+
+/** Относится ли дочерний эффект (бафф/регенерация) к указанному продлеваемому заклинанию. */
+function matchesOptionalSpell(effect, casterUuid, itemId, spellName = "") {
+  const f = effect.flags?.vedmak ?? {};
+  if (f.spellBuff?.casterUuid === casterUuid && (f.spellBuff?.itemId === itemId || f.spellBuff?.spellId === itemId)) return true;
+  if (f.spellLink?.casterUuid === casterUuid && (f.spellLink?.itemId === itemId || f.spellLink?.spellId === itemId)) return true;
+  if (f.sourceSpell && (f.sourceSpell === itemId || (spellName && f.sourceSpell === spellName))
+    && (!f.casterUuid || f.casterUuid === casterUuid)) return true;
+  return false;
+}
+
+/** Есть ли у заклинателя активный (не удаляемый в этот ход) эффект maintainOptional для дочернего эффекта. */
+function hasActiveMaintainOptional(effect, actor, deletingIds) {
+  const f = effect.flags?.vedmak ?? {};
+  const link = f.spellBuff ?? f.spellLink;
+  const casterUuid = link?.casterUuid ?? f.casterUuid;
+  const itemId = link?.itemId ?? link?.spellId ?? f.sourceSpell;
+  if (!casterUuid || !itemId) return false;
+  const caster = casterUuid === actor.uuid ? actor : resolveActor(casterUuid);
+  if (!caster) return false;
+  return caster.effects.some(e => e.active && e.flags?.vedmak?.maintainOptional?.itemId === itemId
+    && !(caster === actor && deletingIds.includes(e.id)));
+}
+
+const breakingMaintainActors = new Set();
+
+async function checkReactiveMaintainBreak(effect) {
+  const actor = effect?.parent;
+  if (actor?.documentName !== "Actor" || !effect.active) return;
+  const activeGM = game.users.activeGM;
+  if (activeGM ? !activeGM.isSelf : !actor.isOwner) return;
+  const hasBreakStatus = BREAK_MAINTAIN_STATUSES.some(st => effect.statuses?.has(st));
+  const hasDim = !!(effect.flags?.vedmak?.dimeritium && !effect.flags.vedmak.dimeritium.resisted);
+  const hasDrain = !!(effect.flags?.vedmak?.leyDrain && (actor.system?.derived?.vigor ?? 0) <= 0);
+  if (!hasBreakStatus && !hasDim && !hasDrain) return;
+  const maintained = actor.effects.filter(e => e.flags?.vedmak?.maintain);
+  if (!maintained.length || breakingMaintainActors.has(actor.uuid)) return;
+  const reason = maintainBreakReason(actor);
+  if (!reason) return;
+  breakingMaintainActors.add(actor.uuid);
+  try {
+    const names = [];
+    for (const m of maintained) {
+      if (!actor.effects.has(m.id)) continue;
+      names.push(m.name);
+      await endMaintained(actor, m.id);
+    }
+    if (names.length) {
+      ui.notifications.info(`${actor.name}: поддержание сорвано (${reason}) — ${names.join(", ")}.`);
+    }
+  } finally {
+    breakingMaintainActors.delete(actor.uuid);
+  }
+}
+
+let maintainBreakHooksRegistered = false;
+function registerMaintainBreakHooks() {
+  if (maintainBreakHooksRegistered || typeof Hooks === "undefined") return;
+  maintainBreakHooksRegistered = true;
+  Hooks.on("createActiveEffect", effect => {
+    checkReactiveMaintainBreak(effect).catch(err => console.warn("vedmak | срыв поддержания", err));
+  });
+  Hooks.on("updateActiveEffect", (effect, changes) => {
+    if (changes.disabled === false || changes.statuses !== undefined
+      || changes.flags?.vedmak?.dimeritium !== undefined || changes.flags?.vedmak?.leyDrain !== undefined) {
+      checkReactiveMaintainBreak(effect).catch(err => console.warn("vedmak | срыв поддержания", err));
+    }
+  });
+}
+registerMaintainBreakHooks();
 
 /**
  * Обслужить магические эффекты актора в начале его хода.
@@ -120,36 +210,57 @@ export async function magicStartOfTurn(actor) {
 
   // Поддержание активных заклинаний
   let sta = sys.sta.value;
+  let maintainSpent = 0;
   const ended = new Set(); // заклинания, чьё поддержание прекратилось сейчас
   for (const effect of actor.effects.filter(e => e.flags?.vedmak?.maintain)) {
-    const cost = effect.flags.vedmak.maintain.cost ?? 0;
-    if (sta >= cost) {
+    const mData = effect.flags.vedmak.maintain;
+    const cost = mData.cost ?? 0;
+    const spellItem = actor.items.get(mData.itemId);
+    const breakWhy = maintainBreakReason(actor, { isVampire: !!spellItem?.system?.isVampire });
+    if (!breakWhy && sta >= cost) {
       sta -= cost;
+      maintainSpent += cost;
       lines.push(`${effect.name}: −${cost} Вын.`);
       await addVigorUsed(actor, cost);
     } else {
       toDelete.push(effect.id);
-      ended.add(effect.flags.vedmak.maintain.itemId);
-      lines.push(`${effect.name}: не хватает Вын — заклинание прекращено.`);
-      if (effect.flags.vedmak.maintain.shield) {
+      ended.add(mData.itemId);
+      lines.push(`${effect.name}: ${breakWhy || "не хватает Вын"} — заклинание прекращено.`);
+      if (mData.shield) {
         shieldEnded = true;
         // Метка щита этого заклинания («Щит: …») уходит вместе с поддержанием: иначе zeroShieldIfFree примет
         // её за другой щит, и щит продолжит поглощать урон
-        const spell = actor.items.get(effect.flags.vedmak.maintain.itemId)?.name ?? effect.name.replace(/^Поддержание:\s*/, "");
+        const spell = spellItem?.name ?? effect.name.replace(/^Поддержание:\s*/, "");
         for (const e of actor.effects) if (e.flags?.vedmak?.timed?.key === "shield" && e.name === `Щит: ${spell}`) toDelete.push(e.id);
       }
       // Свои баффы этого заклинания снимаем здесь же, с урезанием ПЗ до конца хода (хук снял бы их позже)
       for (const e of actor.effects) {
         const b = e.flags?.vedmak?.spellBuff;
-        if (b?.maintain && b.casterUuid === actor.uuid && b.itemId === effect.flags.vedmak.maintain.itemId) toDelete.push(e.id);
+        if (b?.maintain && b.casterUuid === actor.uuid && b.itemId === mData.itemId) toDelete.push(e.id);
       }
     }
   }
-  if (sta !== sys.sta.value) await actor.update({ "system.sta.value": sta });
+  if (sta !== sys.sta.value) await actor.update({ "system.sta.value": sta }, { vedmakVoluntaryStaSpend: true });
+  if (maintainSpent > 0 && sta <= 0 && !actor.statuses.has("disoriented")) {
+    await actor.toggleStatusEffect("disoriented", { active: true });
+    lines.push("Вын исчерпана на поддержание: дезориентация, испытание Уст и отдых до 20 Вын.");
+  }
+
+  const counters = new Map();
+  const count = (effect, path, left) => counters.set(effect.id, { ...counters.get(effect.id), _id: effect.id, [path]: left });
+  const pendingFromTime = new Set();
 
   // Срок во времени (вне боя раунды не считаются) вышел, а v14 пометит это только после начала хода —
-  // снимаем сейчас, без лишнего тика регенерации
+  // снимаем сейчас, без лишнего тика регенерации; для maintainOptional даём шанс продлить в этот ход
   for (const effect of actor.effects.filter(e => isMagicTimed(e) && timeIsUp(e))) {
+    if (effect.flags?.vedmak?.maintainOptional && !effect.flags?.vedmak?.timed?.pendingExpire) {
+      pendingFromTime.add(effect.id);
+      count(effect, "flags.vedmak.timed.rounds", 0);
+      count(effect, "flags.vedmak.timed.pendingExpire", true);
+      count(effect, "duration", { value: null, units: "seconds", expiry: null, expired: false });
+      lines.push(`${effect.name}: базовый срок истёк — можно продлить в этот ход, иначе действие закончится.`);
+      continue;
+    }
     toDelete.push(effect.id);
     lines.push(`${effect.name}: ${effect.flags.vedmak.statusRounds !== undefined ? "прошло" : "действие закончилось"}.`);
     if (effect.flags.vedmak.timed?.key === "shield") shieldEnded = true;
@@ -157,12 +268,17 @@ export async function magicStartOfTurn(actor) {
 
   // Регенерация и щиты с отсчётом раундов; счётчики раундов всех эффектов — одним запросом в конце
   let hp = actor.system.hp.value;
-  const counters = new Map();
-  const count = (effect, path, left) => counters.set(effect.id, { ...counters.get(effect.id), _id: effect.id, [path]: left });
   for (const effect of actor.effects.filter(e => e.flags?.vedmak?.timed)) {
     const timed = effect.flags.vedmak.timed;
     // Снятое выше, выключенное и истёкшее (в том числе зелья — их снимает expireAlchemy) не лечит
-    if (toDelete.includes(effect.id) || !effect.active || timeIsUp(effect)) continue;
+    if (toDelete.includes(effect.id) || pendingFromTime.has(effect.id) || !effect.active || timeIsUp(effect)) continue;
+    // Если эффект ждал продления с прошлого хода и так и не был продлён — снимаем сейчас
+    if (timed.pendingExpire && !(timed.rounds > 0)) {
+      toDelete.push(effect.id);
+      lines.push(`${effect.name}: не продлено — действие закончилось.`);
+      if (timed.key === "shield") shieldEnded = true;
+      continue;
+    }
     // Регенерация поддерживаемого заклинания живёт, пока его поддерживают
     const link = effect.flags.vedmak.spellLink;
     if (link?.maintain && !isMaintained(link, actor, ended)) {
@@ -190,12 +306,40 @@ export async function magicStartOfTurn(actor) {
     if (timed.rounds > 0) {
       const left = timed.rounds - 1;
       if (left <= 0) {
-        toDelete.push(effect.id);
-        lines.push(`${effect.name}: действие закончилось.`);
-        if (timed.key === "shield") shieldEnded = true;
+        const keepForExtend = !!effect.flags.vedmak.maintainOptional
+          || hasActiveMaintainOptional(effect, actor, toDelete);
+        if (keepForExtend) {
+          count(effect, "flags.vedmak.timed.rounds", 0);
+          count(effect, "flags.vedmak.timed.pendingExpire", true);
+          if (effect.flags.vedmak.maintainOptional) {
+            lines.push(`${effect.name}: последний раунд истёк — можно продлить в этот ход, иначе действие закончится.`);
+          }
+        } else {
+          toDelete.push(effect.id);
+          lines.push(`${effect.name}: действие закончилось.`);
+          if (timed.key === "shield") shieldEnded = true;
+        }
       } else {
         count(effect, "flags.vedmak.timed.rounds", left);
       }
+    }
+  }
+
+  // Алхимический клей: таймер затвердевания (через 2 раунда затвердевает навсегда)
+  for (const effect of actor.effects.filter(e => e.active && e.flags?.vedmak?.glue && !e.flags.vedmak.glue.hardened && !toDelete.includes(e.id))) {
+    const glue = effect.flags.vedmak.glue;
+    if (!(Number(glue.roundsToHarden) > 0)) continue;
+    const left = Number(glue.roundsToHarden) - 1;
+    if (left <= 0) {
+      const baseName = effect.name.replace(/\s*\(затвердел\)$/i, "");
+      const dc = glue.dc ?? 16;
+      count(effect, "name", `${baseName} (затвердел)`);
+      count(effect, "description", `Алхимический клей затвердел навсегда. Разъединить склеенное — проверка Силы СЛ ${dc}.`);
+      count(effect, "flags.vedmak.glue.roundsToHarden", 0);
+      count(effect, "flags.vedmak.glue.hardened", true);
+      lines.push(`${baseName}: клей затвердел навсегда (разъединить — Сила СЛ ${dc}).`);
+    } else {
+      count(effect, "flags.vedmak.glue.roundsToHarden", left);
     }
   }
 
@@ -219,6 +363,9 @@ export async function magicStartOfTurn(actor) {
   // для урона за ход (clampHpNow в buffs.mjs). Токсичность проверяем сами — ниже, с записью в отчёт
   if (unique.length) await deleteEffectsClamped(actor, unique, { vedmakToxicityChecked: true });
   if (shieldEnded) await zeroShieldIfFree(actor, unique);
+
+  // Раундовые яды на клинке (в бою мировое время заморожено, поэтому считаем по ходам владельца)
+  lines.push(...await tickWeaponCoats(actor));
 
   // Снятые выше эликсиры и отвары могли опустить токсичность до порога — отравление от неё проходит (стр. 247)
   if (await clearToxicPoison(actor)) lines.push("Токсичность ниже порога — отравление прошло.");
@@ -259,9 +406,45 @@ registerGMHandler("extendSpellZone", async ({ sceneId, regionId, actorUuid, item
   }
 }, { lockKey: ({ regionId }) => regionId ?? null });
 
+/** Собрать обновления для дочерних эффектов продлеваемого заклинания на одном акторе. */
+function buildSiblingExtendUpdates(target, casterUuid, itemId, spellName, { excludeId = null, combat = false } = {}) {
+  const roundSec = CONFIG.time.roundTime || 3;
+  const updates = [];
+  for (const e of target.effects ?? []) {
+    if (e.id === excludeId || !e.active) continue;
+    if (!matchesOptionalSpell(e, casterUuid, itemId, spellName)) continue;
+    const f = e.flags?.vedmak ?? {};
+    if (combat || f.timed?.rounds > 0 || f.timed?.pendingExpire) {
+      updates.push({
+        _id: e.id,
+        "flags.vedmak.timed.rounds": (Number(f.timed?.rounds) || 0) + 1,
+        "flags.vedmak.timed.pendingExpire": false
+      });
+    } else if (e.isTemporary || Number(e.duration?.value) > 0) {
+      const rem = Math.max(0, Number(e.updateDuration?.().remaining ?? e.duration?.secondsRemaining ?? 0) || 0);
+      updates.push({
+        _id: e.id,
+        start: startNow(),
+        duration: { value: rem + roundSec, units: "seconds", expiry: null, expired: false },
+        "flags.vedmak.timed.pendingExpire": false
+      });
+    }
+  }
+  return updates;
+}
+
+registerGMHandler("extendSpellEffects", async ({ targetUuid, casterUuid, itemId, spellName, combat }, userId) => {
+  const caster = resolveActor(casterUuid);
+  const target = resolveActor(targetUuid);
+  if (!caster || !target || !userOwnsAny(userId, caster)) return;
+  const updates = buildSiblingExtendUpdates(target, casterUuid, itemId, spellName, { combat: !!combat });
+  if (updates.length) await target.updateEmbeddedDocuments("ActiveEffect", updates);
+}, { lockKey: ({ targetUuid, itemId }) => `${targetUuid ?? ""}:${itemId ?? ""}` });
+
 /**
- * Продлить на 1 раунд заклинание с необязательным поддержанием (maintainOptional: списать maintainCost Вын,
- * добавить +1 раунд эффекту, связанным баффам/регенерации и зоне на сцене).
+ * Продлить на 1 раунд заклинание с необязательным поддержанием (maintainOptional: проверить срыв/перегрузку Энергии,
+ * списать maintainCost Вын, добавить +1 раунд эффекту, связанным баффам/регенерации на заклинателе и всех союзниках,
+ * а также зоне на сцене).
  */
 export async function extendOptionalSpell(actor, effectId) {
   if (!actor?.isOwner) {
@@ -274,72 +457,114 @@ export async function extendOptionalSpell(actor, effectId) {
     ui.notifications.warn("Эффект продления уже закончился.");
     return null;
   }
+  const spellItem = actor.items.get(opt.itemId);
+  const isVamp = !!spellItem?.system?.isVampire;
+  const breakWhy = maintainBreakReason(actor, { isVampire: isVamp });
+  if (breakWhy) {
+    ui.notifications.warn(`${actor.name}: нельзя продлить «${opt.name}» (${breakWhy}).`);
+    return null;
+  }
   const cost = Number(opt.cost) || 0;
   const sta = actor.system.sta?.value ?? 0;
   if (cost > 0 && sta < cost) {
     ui.notifications.warn(`${actor.name}: не хватает Вын (${sta} из ${cost}), чтобы продлить «${opt.name}».`);
     return null;
   }
+  const lines = [];
+  let overload = 0;
   if (cost > 0) {
-    await actor.update({ "system.sta.value": sta - cost });
-    await addVigorUsed(actor, cost);
+    const vigor = Math.max(0, actor.system.derived?.vigor ?? 0);
+    const { used } = vigorUsed(actor);
+    overload = !isVamp && actor.type === "character" ? Math.max(0, used + cost - vigor) : 0;
+    const staAfter = sta - cost;
+    const hpRes = await deductActorHp(actor, overload * 5, {
+      patch: { "system.sta.value": staAfter },
+      updateOptions: { vedmakVoluntaryStaSpend: true }
+    });
+    if (!isVamp) await addVigorUsed(actor, cost);
+    if (overload > 0) {
+      const absorbNote = hpRes.absorbed > 0 ? ` (поглощено временными ПЗ: ${hpRes.absorbed})` : "";
+      lines.push(`Перегрузка Энергии на ${overload}: −${overload * 5} ПЗ${absorbNote}.`);
+      const element = spellItem?.system?.kind === "invocation" ? "mixed" : (spellItem?.system?.element || "mixed");
+      const eff = ELEMENTAL_FUMBLE[element] ?? ELEMENTAL_FUMBLE.mixed;
+      lines.push(`Стихийный откат (${eff.label.toLowerCase()}): ${eff.text}`);
+      if (eff.status) await actor.toggleStatusEffect(eff.status, { active: true });
+    }
+    if (staAfter <= 0) {
+      await actor.toggleStatusEffect("disoriented", { active: true });
+      lines.push("Вын исчерпана: дезориентация, испытание Уст и отдых до 20 Вын.");
+    }
   }
   const combat = inCombat(actor);
   const roundSec = CONFIG.time.roundTime || 3;
   let nextRounds = 0;
   if (combat) {
     nextRounds = (Number(effect.flags?.vedmak?.timed?.rounds) || 0) + 1;
-    await effect.update({ "flags.vedmak.timed.rounds": nextRounds });
+    await effect.update({
+      "flags.vedmak.timed.rounds": nextRounds,
+      "flags.vedmak.timed.pendingExpire": false
+    });
   } else {
     const remSec = Math.max(0, Number(effect.updateDuration?.().remaining ?? effect.duration?.secondsRemaining ?? 0) || 0);
     const addSec = remSec + roundSec;
     await effect.update({
       start: startNow(),
-      duration: { value: addSec, units: "seconds", expiry: null, expired: false }
+      duration: { value: addSec, units: "seconds", expiry: null, expired: false },
+      "flags.vedmak.timed.pendingExpire": false
     });
   }
-  // Продлеваем связанные баффы/регенерацию этого же заклинания на акторе (и раундовые, и временные)
-  const siblingUpdates = [];
-  for (const e of actor.effects) {
-    if (e.id === effect.id || !e.active) continue;
-    const f = e.flags?.vedmak ?? {};
-    const linked = (f.spellBuff?.itemId === opt.itemId && f.spellBuff?.casterUuid === actor.uuid)
-      || (f.spellLink?.itemId === opt.itemId && f.spellLink?.casterUuid === actor.uuid);
-    if (!linked) continue;
-    if (f.timed?.rounds > 0) {
-      siblingUpdates.push({ _id: e.id, "flags.vedmak.timed.rounds": f.timed.rounds + 1 });
-    } else if (e.isTemporary || Number(e.duration?.value) > 0) {
-      const rem = Math.max(0, Number(e.updateDuration?.().remaining ?? e.duration?.secondsRemaining ?? 0) || 0);
-      siblingUpdates.push({
-        _id: e.id,
-        start: startNow(),
-        duration: { value: rem + roundSec, units: "seconds", expiry: null, expired: false }
+  // Продлеваем связанные баффы/регенерацию этого же заклинания на заклинателе И на всех союзниках
+  const casterUuid = opt.casterUuid || actor.uuid;
+  const seen = new Set();
+  const targets = [];
+  const addTarget = a => { if (a && !seen.has(a.uuid)) { seen.add(a.uuid); targets.push(a); } };
+  addTarget(actor);
+  for (const a of game.actors ?? []) addTarget(a);
+  for (const t of canvas?.tokens?.placeables ?? []) addTarget(t.actor);
+  for (const c of game.combat?.combatants ?? []) addTarget(c.actor);
+  let extendedAllies = 0;
+  for (const target of targets) {
+    const siblingUpdates = buildSiblingExtendUpdates(target, casterUuid, opt.itemId, opt.name, {
+      excludeId: target === actor ? effect.id : null,
+      combat: combat || inCombat(target)
+    });
+    if (!siblingUpdates.length) continue;
+    if (target.isOwner) {
+      await target.updateEmbeddedDocuments("ActiveEffect", siblingUpdates);
+      if (target !== actor) extendedAllies++;
+    } else if (game.users.activeGM) {
+      await asGM("extendSpellEffects", {
+        targetUuid: target.token?.uuid ?? target.uuid,
+        casterUuid, itemId: opt.itemId, spellName: opt.name,
+        combat: combat || inCombat(target)
       });
+      if (target !== actor) extendedAllies++;
     }
   }
-  if (siblingUpdates.length) await actor.updateEmbeddedDocuments("ActiveEffect", siblingUpdates);
   // И зону на сцене, если она привязана к этому заклинанию (для игрока без прав на регион — через ГМ)
   for (const r of canvas?.scene?.regions ?? []) {
     const z = r.flags?.vedmak?.zone;
-    if (z?.actorUuid !== actor.uuid || z?.itemId !== opt.itemId) continue;
+    if (z?.actorUuid !== casterUuid || z?.itemId !== opt.itemId) continue;
     if (!Number.isFinite(z?.until) && !Number.isFinite(z?.expiresAt)) continue;
     if (r.isOwner) {
       if (Number.isFinite(z.until)) await r.setFlag("vedmak", "zone.until", z.until + 1);
       else await r.setFlag("vedmak", "zone.expiresAt", Math.max(game.time.worldTime, z.expiresAt) + roundSec);
     } else if (game.users.activeGM) {
-      await asGM("extendSpellZone", { sceneId: canvas.scene.id, regionId: r.id, actorUuid: actor.uuid, itemId: opt.itemId });
+      await asGM("extendSpellZone", { sceneId: canvas.scene.id, regionId: r.id, actorUuid: casterUuid, itemId: opt.itemId });
     }
   }
   const suffix = nextRounds ? ` (осталось ${nextRounds} р.)` : " (+1 раунд)";
-  const line = `Продлено «${opt.name}»: −${cost} Вын${suffix}.`;
+  const allyNote = extendedAllies ? `; союзников продлено: ${extendedAllies}` : "";
+  const line = `Продлено «${opt.name}»: −${cost} Вын${suffix}${allyNote}.`;
+  lines.unshift(line);
   ui.notifications.info(`${actor.name}: ${line}`);
   await postCard({
     template: "systems/vedmak/templates/chat/turn.hbs",
-    data: { name: actor.name, img: effect.img || actor.img, round: game.combat?.started ? game.combat.round : null, lines: [line], buttons: [] },
-    actor, flags: { extendSpell: { effectId: effect.id, itemId: opt.itemId, cost, rounds: nextRounds } },
+    data: { name: actor.name, img: effect.img || actor.img, round: game.combat?.started ? game.combat.round : null, lines, buttons: [] },
+    actor, flags: { extendSpell: { effectId: effect.id, itemId: opt.itemId, cost, rounds: nextRounds, overload } },
     messageMode: proxyMessageMode(actor, defaultMessageMode())
   });
-  return { effect, cost, rounds: nextRounds };
+  return { effect, cost, rounds: nextRounds, overload };
 }
 
 /* -------------------------------------------------------------------------- */

@@ -1,11 +1,22 @@
-// Долгие и поддерживаемые магические зоны на сцене: поиск зон поддержания и повторные удары каждый раунд.
+// Долгие и поддерживаемые магические зоны на сцене: поиск зон поддержания, повторные удары каждый раунд
+// и истечение зон (в том числе при гибели или выбывании заклинателя).
 
 import { SPELL_DEFENSES, levelLabel } from "../../config/magic.mjs";
 import { actorToken, targetInfo } from "../../combat/common.mjs";
-import { resolveActor } from "../../core/sockets.mjs";
+import { resolveActor, asGM, registerGMHandler, userOwnsAny } from "../../core/sockets.mjs";
 import { postCard } from "../../core/cards.mjs";
-import { zoneTokens, zonesOf } from "../../combat/zones.mjs";
+import { zoneTokens, zonesOf, removeZones } from "../../combat/zones.mjs";
 import { spellDefenseButtons } from "./common.mjs";
+
+registerGMHandler("updateZoneCastSnap", async ({ sceneId, regionId, castSnap }, userId) => {
+  const scene = game.scenes.get(sceneId);
+  const region = scene?.regions?.get(regionId);
+  const z = region?.flags?.vedmak?.zone;
+  if (!region || !z || !castSnap || typeof castSnap !== "object") return;
+  const caster = z.actorUuid ? resolveActor(z.actorUuid) : null;
+  if (!game.users.get(userId)?.isGM && (!caster || !userOwnsAny(userId, caster))) return;
+  await region.setFlag("vedmak", "zone.castSnap", castSnap);
+}, { lockKey: ({ regionId }) => regionId ?? null });
 
 /** Зоны поддерживаемого заклинания этого заклинателя на всех сценах (флаг `zone.maintain` — id предмета). */
 export function maintainedZonesOf(actor, item) {
@@ -17,6 +28,7 @@ export function maintainedZonesOf(actor, item) {
 
 /** Последняя карточка сотворения этого заклинания этим заклинателем. */
 function lastCastMessage(actor, itemId) {
+  if (!actor) return null;
   return game.messages.contents.findLast(m => {
     const a = m.flags?.vedmak?.attack;
     return a?.spell?.itemId === itemId && !m.flags.vedmak.cast?.repeat
@@ -27,36 +39,106 @@ function lastCastMessage(actor, itemId) {
 /**
  * Карточка повторного удара долгой зоны по токенам: в начале хода заклинателя или когда кто-то вошёл в зону
  * посреди раунда (magic/zone-effects.mjs). Защита — против исходного результата сотворения.
+ * Параметры сотворения читаются из чата или из сохранённого снимка `flags.vedmak.zone.castSnap`,
+ * чтобы зона не ломалась при очистке истории сообщений.
+ * @param {Actor|null} actor
+ * @param {RegionDocument} region
  * @param {Array<Token|TokenDocument>} tokens
  * @returns {Promise<boolean>} была ли карточка
  */
 export async function postZoneRepeat(actor, region, tokens, { round = 1, note = "" } = {}) {
+  // В зоне нет целей — не спамим пустой карточкой в чат
+  if (!tokens?.length) return false;
   const z = region.flags.vedmak.zone;
-  const message = lastCastMessage(actor, z.itemId);
-  const atk = message?.flags.vedmak.attack;
-  const item = actor.items.get(z.itemId);
-  if (!atk || !item) return false;
+  const caster = actor ?? (z.actorUuid ? resolveActor(z.actorUuid) : null);
+  const message = lastCastMessage(caster, z.itemId);
+  const snap = z.castSnap ?? null;
+  const atk = message?.flags?.vedmak?.attack ?? snap?.attack ?? null;
+  const item = caster?.items?.get(z.itemId) ?? null;
+  const meta = item ? {
+    id: item.id, name: item.name, kind: item.system.kind, level: item.system.level,
+    element: item.system.element, range: item.system.range, duration: item.system.duration,
+    defense: item.system.defense, defenseText: item.system.defenseText
+  } : snap?.meta ?? null;
+  if (!atk || !meta) return false;
   const targets = tokens.map(targetInfo);
   // Скрытый токен в зоне: имя и портрет в общей карточке выдали бы его — карточка уходит только ведущим
   const hiddenIn = tokens.some(t => (t.document ?? t).hidden);
-  const s = item.system;
   const data = { ...atk, targets, notes: [note, "Защита — против того же результата сотворения."].filter(Boolean) };
   await postCard({
-    template: "systems/vedmak/templates/chat/cast.hbs", actor,
+    template: "systems/vedmak/templates/chat/cast.hbs", actor: caster,
     data: {
       ...data, repeat: round, hasTargets: targets.length > 0, showDefense: true,
       defenseButtons: spellDefenseButtons(atk.spell.defenses),
-      kindLabel: CONFIG.VEDMAK.MAGIC_KINDS[s.kind], levelLabel: levelLabel(s.kind, s.level),
-      elementLabel: s.kind === "spell" || s.kind === "sign" ? CONFIG.VEDMAK.MAGIC_ELEMENTS[s.element] : "",
-      range: s.range, duration: s.duration,
-      defenseLabel: s.defenseText || SPELL_DEFENSES[s.defense]?.label,
+      kindLabel: CONFIG.VEDMAK.MAGIC_KINDS[meta.kind], levelLabel: levelLabel(meta.kind, meta.level),
+      elementLabel: meta.kind === "spell" || meta.kind === "sign" ? CONFIG.VEDMAK.MAGIC_ELEMENTS[meta.element] : "",
+      range: meta.range, duration: meta.duration,
+      defenseLabel: meta.defenseText || SPELL_DEFENSES[meta.defense]?.label,
       cost: atk.spell.cost, paid: atk.spell.paid, works: true, selfLines: []
     },
-    flags: { attack: data, cast: { itemId: item.id, works: true, repeat: true } },
+    flags: { attack: data, cast: { itemId: meta.id ?? z.itemId, works: true, repeat: true } },
     messageMode: hiddenIn ? "gm" : undefined
   });
   return true;
 }
+
+/**
+ * Снять зоны на сцене, срок которых истёк, даже если заклинатель погиб, выбыл из боя или не получил свой ход.
+ * @returns {Promise<string[]>} строки отчёта
+ */
+export async function expireOrphanedZones(scene, combat = game.combat) {
+  if (!scene) return [];
+  const activeCombat = combat?.started ? combat : null;
+  const now = game.time.worldTime ?? 0;
+  const expired = [];
+  for (const r of zonesOf(scene)) {
+    const z = r.flags?.vedmak?.zone;
+    if (!z) continue;
+    const caster = z.actorUuid ? resolveActor(z.actorUuid) : null;
+    const casterInCombat = activeCombat && caster
+      ? activeCombat.combatants.some(c => c.actor === caster && !c.defeated)
+      : false;
+    const casterGone = !caster || caster.statuses?.has("dead") || (activeCombat && !casterInCombat);
+    if (z.maintain) {
+      if (casterGone || !caster.effects.some(e => e.active && e.flags?.vedmak?.maintain?.itemId === z.maintain)) {
+        expired.push(r);
+      }
+      continue;
+    }
+    if (activeCombat && z.until !== null && z.until !== undefined && Number.isFinite(Number(z.until))) {
+      const until = Number(z.until);
+      if (activeCombat.round > until || (activeCombat.round >= until && casterGone)) {
+        expired.push(r);
+        continue;
+      }
+    }
+    if (activeCombat && z.instant && casterGone) {
+      const created = Number(z.createdRound);
+      if (!Number.isFinite(created) || activeCombat.round > created) {
+        expired.push(r);
+        continue;
+      }
+    }
+    if (z.expiresAt !== null && z.expiresAt !== undefined && Number.isFinite(Number(z.expiresAt)) && now >= Number(z.expiresAt)) {
+      expired.push(r);
+    }
+  }
+  if (!expired.length) return [];
+  await removeZones(expired);
+  return [`Истекшие зоны сняты: ${expired.map(r => r.name).join(", ")}.`];
+}
+
+let orphanZoneHookRegistered = false;
+function registerOrphanZoneHook() {
+  if (orphanZoneHookRegistered || typeof Hooks === "undefined") return;
+  orphanZoneHookRegistered = true;
+  Hooks.on("updateCombat", (combat, changed) => {
+    if (!("round" in changed) || !combat?.started || !game.users.activeGM?.isSelf) return;
+    const scene = combat.scene ?? canvas?.scene;
+    expireOrphanedZones(scene, combat).catch(err => console.warn("vedmak | истечение зон по раунду", err));
+  });
+}
+registerOrphanZoneHook();
 
 /**
  * Начало хода заклинателя: каждая его долгая зона с уроном или статусами снова бьёт всех, кто в ней.
@@ -65,6 +147,9 @@ export async function postZoneRepeat(actor, region, tokens, { round = 1, note = 
 export async function repeatZonesForTurn(actor, combat) {
   const scene = combat?.scene ?? canvas?.scene;
   const lines = [];
+  if (game.users.activeGM?.isSelf) {
+    lines.push(...await expireOrphanedZones(scene, combat));
+  }
   for (const region of zonesOf(scene)) {
     const z = region.flags.vedmak.zone;
     if (!z.repeat || z.actorUuid !== actor.uuid) continue;
@@ -73,8 +158,9 @@ export async function repeatZonesForTurn(actor, combat) {
     const shape = region.shapes?.[0];
     const onScene = canvas?.scene?.id === scene?.id;
     const tokens = shape && onScene ? zoneTokens(shape, { region, exclude: actorToken(actor), showHidden: !actor.hasPlayerOwner }) : [];
+    if (!tokens.length) continue;
     if (await postZoneRepeat(actor, region, tokens, { round: combat?.round ?? 1 })) {
-      lines.push(`${actor.items.get(z.itemId)?.name ?? region.name}: зона бьёт снова — целей ${tokens.length}.`);
+      lines.push(`${actor.items.get(z.itemId)?.name ?? z.itemName ?? region.name}: зона бьёт снова — целей ${tokens.length}.`);
     }
   }
   return lines;

@@ -69,21 +69,21 @@
           <button type="button" class="cb-act cb-act-icon" data-action="openDoc" data-uuid="{{uuid}}" data-tooltip="Открыть лист" aria-label="Открыть {{name}}">
             <i class="fa-solid fa-eye" aria-hidden="true"></i>
           </button>
-          {{#if canGive}}
+          {{#if ../isGM}}{{#if canGive}}
             <button type="button" class="cb-act" data-action="giveItem" data-uuid="{{uuid}}" data-tooltip="Выдать выбранному персонажу">
               <i class="fa-solid fa-gift" aria-hidden="true"></i> Выдать
             </button>
-          {{/if}}
-          {{#if canBuy}}
+          {{/if}}{{/if}}
+          {{#if ../allowBuy}}{{#if canBuy}}
             <button type="button" class="cb-act cb-act-buy" data-action="buyItem" data-uuid="{{uuid}}" data-tooltip="Купить за кроны">
               <i class="fa-solid fa-coins" aria-hidden="true"></i> Купить
             </button>
-          {{/if}}
-          {{#if canSpawn}}
+          {{/if}}{{/if}}
+          {{#if ../isGM}}{{#if canSpawn}}
             <button type="button" class="cb-act cb-act-spawn" data-action="spawnActor" data-uuid="{{uuid}}" data-tooltip="Выставить жетон на активную сцену">
               <i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> На сцену
             </button>
-          {{/if}}
+          {{/if}}{{/if}}
         </div>
       </div>
     {{/each}}

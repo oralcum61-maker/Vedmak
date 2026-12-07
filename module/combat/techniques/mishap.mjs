@@ -9,7 +9,7 @@ import { buildSkillParts } from "../../core/skill-parts.mjs";
 import { markDead } from "../common.mjs";
 import { getCombatHook } from "../combat-hooks.mjs";
 import { isImmortalPC, immortalDamageNote } from "../immortality.mjs";
-import { flightAfterDamage } from "../monster-traits.mjs";
+import { flightAfterDamage, withDeferredFlight } from "../monster-traits.mjs";
 import { dialogCheck } from "../../dice/check.mjs";
 import { esc, refuse, ringHtml, defaultMessageMode } from "../../util.mjs";
 
@@ -186,13 +186,14 @@ registerGMHandler("applyMishapCrit", async ({ actorUuid, level, messageId }, use
     }
     await actor.update(updates);
 
+    let forcedFlight = null;
     if (cfg && !organless) {
       const woundSys = { wound: woundKey, location: loc, state: "fresh" };
       if (woundKey === "lostTeeth") woundSys.teeth = (await new Roll("1d10").evaluate()).total;
       if (cfg.states.fresh.mods.stunEvery === "1d6" && game.combat?.started) {
         woundSys.nextStunRound = game.combat.round + (await new Roll("1d6").evaluate()).total;
       }
-      await actor.createEmbeddedDocuments("Item", [{
+      const [createdWound] = await actor.createEmbeddedDocuments("Item", [{
         name: cfg.label, type: "critWound", img: cfg.img ?? "icons/skills/wounds/injury-body-pain-gray.webp",
         system: woundSys
       }]);
@@ -200,16 +201,16 @@ registerGMHandler("applyMishapCrit", async ({ actorUuid, level, messageId }, use
       const m = cfg.states.fresh.mods;
       const golemAuto = actor.effects.some(e => e.active && e.flags?.[SYS]?.golemAutoStabilize);
       if (golemAuto && (m.bleeding || m.poisoned)) {
-        const createdWound = actor.itemTypes.critWound.at(-1);
-        if (createdWound?.system.wound === woundKey) await createdWound.update({ "system.state": "stabilized" });
+        if (createdWound) await createdWound.update({ "system.state": "stabilized" });
         mishapLines.push("Отвар из голема: критическое ранение с кровотечением/ядом стабилизировано автоматически.");
       } else {
         if (m.bleeding) await actor.toggleStatusEffect("bleeding", { active: true });
         if (m.poisoned) await actor.toggleStatusEffect("poisoned", { active: true });
       }
       if (m.suffocating) await actor.toggleStatusEffect("suffocating", { active: true });
+      // Падение летящего после крита крыла выполняем ПОСЛЕ освобождения serialByActor (иначе deadlock в fallDamage!)
       if (m.noFlight && actor.statuses.has("flying")) {
-        mishapLines.push(...await flightAfterDamage(actor, 0, { forced: true, reason: cfg.label }));
+        forcedFlight = { reason: cfg.label };
       }
       if (isImmortalPC(actor) && (m.deathSave || m.death)) {
         mishapLines.push("Бессмертие: смертельное ранение не убивает высшего вампира.");
@@ -225,21 +226,28 @@ registerGMHandler("applyMishapCrit", async ({ actorUuid, level, messageId }, use
       mishapLines.push("У существа нет органов — применён повышенный бонусный урон.");
     }
 
-    if (msg) await msg.update({ [`flags.${SYS}.mishap.applied`]: true });
-    await postCard(
-      actor,
-      `Несчастный случай: ${cfg?.label ?? lvl.label}`,
-      mishapLines.map(l => `<p>${esc(l)}</p>`).join(""),
-      {
-        subtitle: `${actor.name} · 2d6 = ${r.total}`,
-        icon: "fa-solid fa-skull",
-        cls: "ct-card is-crit",
-        rolls: [r],
-        messageMode: defaultMessageMode()
-      }
-    );
+    return { cfg, r, mishapLines, forcedFlight, dealt: Math.max(0, hpBefore - (actor.system.hp?.value ?? hpAfter)) };
   };
 
   const serial = getCombatHook("serialByActor");
-  return serial ? serial(actor, run) : run();
+  const res = await (serial ? serial(actor, () => withDeferredFlight(actor, run)) : withDeferredFlight(actor, run));
+  if (!res) return;
+  if (res.forcedFlight) {
+    res.mishapLines.push(...await flightAfterDamage(actor, 0, { forced: true, reason: res.forcedFlight.reason }));
+  } else {
+    res.mishapLines.push(...await flightAfterDamage(actor, res.dealt));
+  }
+  if (msg) await msg.update({ [`flags.${SYS}.mishap.applied`]: true });
+  await postCard(
+    actor,
+    `Несчастный случай: ${res.cfg?.label ?? lvl.label}`,
+    res.mishapLines.map(l => `<p>${esc(l)}</p>`).join(""),
+    {
+      subtitle: `${actor.name} · 2d6 = ${res.r.total}`,
+      icon: "fa-solid fa-skull",
+      cls: "ct-card is-crit",
+      rolls: [res.r],
+      messageMode: defaultMessageMode()
+    }
+  );
 }, { lockKey: ({ messageId }) => messageId || null });
