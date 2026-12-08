@@ -11,7 +11,7 @@ import {
   FACTION_GROUPS, FACTIONS_CATALOG,
   contracts, saveContracts, newContract, postContractNotice, completeContract,
   openContractMystery, spawnContractMonsters, parseCrownsAmount,
-  factions, saveFactions, newFaction, shiftFactionStanding, standingInfo,
+  factions, saveFactions, removeFaction, ensureCatalogFactions, newFaction, shiftFactionStanding, standingInfo,
   effectiveStandingInfo, enrichFaction, factionCrest, factionStanding100, clampStanding100,
   factionForActor, actorFactionStanding, actorFactionStanding100,
   diplomatRumors, applyDiplomatRumor, cancelDiplomatRumor, addCatalogFaction, rollNpcRecognition
@@ -327,11 +327,24 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
       };
     });
 
-    const factionList = allFactions.map(raw => {
+    // «Книга дипломата»: фракции по 7 группам книги, свои фракции ведущего — в конце (PLAN 4.314)
+    const groupOrder = Object.keys(FACTION_GROUPS);
+    const groupRank = f => { const i = groupOrder.indexOf(f.group); return i < 0 ? groupOrder.length : i; };
+    const listSource = dipOn
+      ? allFactions.map((f, i) => ({ f, i })).sort((a, b) => groupRank(a.f) - groupRank(b.f) || a.i - b.i).map(x => x.f)
+      : allFactions;
+    let lastGroup = null;
+    const factionList = listSource.map(raw => {
+      let groupHead = "";
+      if (dipOn) {
+        const g = FACTION_GROUPS[raw.group] ? raw.group : "";
+        if (g !== lastGroup) { groupHead = FACTION_GROUPS[g]?.label ?? "Прочие фракции"; lastGroup = g; }
+      }
       const f = dipOn ? enrichFaction(raw, curActor) : factionForActor(raw, curActor);
       const eff = effectiveStandingInfo(f, curActor);
       return {
         ...f,
+        groupHead,
         crest: factionCrest(f),
         selected: f.id === this.selectedFaction,
         standingLabel: eff.info.label,
@@ -873,7 +886,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     if (!fac) return;
     const ok = await DialogV2.confirm({ window: { title: "Удалить фракцию" }, content: `<p>Удалить фракцию «${esc(fac.name)}»?</p>` });
     if (!ok) return;
-    await saveFactions(list.filter(f => f.id !== fac.id));
+    await removeFaction(fac.id);
     this.selectedFaction = "";
     this.render();
   }
@@ -904,10 +917,13 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     if (!game.user.isGM) return;
     const ok = await DialogV2.confirm({
       window: { title: "Сбросить фракции" },
-      content: "<p>Восстановить 10 базовых фракций Континента с нейтральным отношением?</p>"
+      content: ccEnabled("diplomatsLedger")
+        ? "<p>Восстановить все 32 фракции «Книги дипломата» и 10 базовых фракций Континента с нейтральным отношением? Свои фракции ведущего пропадут.</p>"
+        : "<p>Восстановить 10 базовых фракций Континента с нейтральным отношением?</p>"
     });
     if (!ok) return;
-    await saveFactions(foundry.utils.deepClone(DEFAULT_FACTIONS));
+    await saveFactions(foundry.utils.deepClone(DEFAULT_FACTIONS), { removed: [] });
+    await ensureCatalogFactions();
     this.selectedFaction = DEFAULT_FACTIONS[0].id;
     this.render();
   }

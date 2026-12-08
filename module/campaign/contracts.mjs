@@ -202,25 +202,9 @@ export async function addCatalogFaction(catalogId) {
   const list = factions();
   const exists = list.find(f => f.id === cat.id);
   if (exists) return exists;
-  const created = {
-    id: cat.id,
-    name: cat.name,
-    crest: cat.crest || DEFAULT_FACTION_CRESTS[cat.id] || "",
-    icon: cat.icon,
-    color: cat.color,
-    group: cat.group,
-    rivals: [...(cat.rivals ?? [])],
-    standing: 0,
-    standing100: 0,
-    visible: true,
-    notes: cat.history,
-    gmNotes: "",
-    allyPerk: cat.allyPerk,
-    championPerk: cat.championPerk,
-    deeds: []
-  };
+  const created = catalogFactionRecord(cat);
   list.push(created);
-  await saveFactions(list);
+  await saveFactions(list, { removed: removedCatalogIds().filter(id => id !== cat.id) });
   return created;
 }
 
@@ -313,9 +297,79 @@ export function factions() {
   return foundry.utils.deepClone(DEFAULT_FACTIONS);
 }
 
-export async function saveFactions(list) {
+/** id фракций книги, которые ведущий удалил сам: дополнение списка их не возвращает. */
+function removedCatalogIds() {
+  try {
+    const r = game.settings.get(SYSTEM_ID, "factions")?.removed;
+    return Array.isArray(r) ? r.filter(id => typeof id === "string") : [];
+  } catch { return []; }
+}
+
+/** Сохранить фракции мира. `removed` — список удалённых фракций книги; без него сохраняется прежний. */
+export async function saveFactions(list, { removed } = {}) {
   if (!game.user.isGM) return;
-  await setWorldSetting("factions", { seeded: true, list });
+  await setWorldSetting("factions", { seeded: true, list, removed: removed ?? removedCatalogIds() });
+}
+
+/** Ведущий удалил фракцию: если она из книги, запомнить, чтобы дополнение не вернуло её. */
+export async function removeFaction(id) {
+  const list = factions().filter(f => f.id !== id);
+  const removed = removedCatalogIds();
+  if (factionCatalogEntry(id) && !removed.includes(id)) removed.push(id);
+  await saveFactions(list, { removed });
+}
+
+/** Запись мира для фракции каталога (нейтральное отношение). */
+function catalogFactionRecord(cat) {
+  return {
+    id: cat.id,
+    name: cat.name,
+    crest: cat.crest || DEFAULT_FACTION_CRESTS[cat.id] || "",
+    icon: cat.icon,
+    color: cat.color,
+    group: cat.group,
+    rivals: [...(cat.rivals ?? [])],
+    standing: 0,
+    standing100: 0,
+    visible: true,
+    notes: cat.history,
+    gmNotes: "",
+    allyPerk: cat.allyPerk,
+    championPerk: cat.championPerk,
+    deeds: []
+  };
+}
+
+/**
+ * «Книга дипломата» (PLAN 4.314): в мире должны быть все 32 фракции книги. Дописывает недостающие (кроме удалённых
+ * ведущим) и дополняет одноимённые старые записи (Редания, Темерия…) группой, соперниками и преимуществами —
+ * название, заметки и отношения ведущего не трогает. Возвращает число изменённых записей.
+ */
+export async function ensureCatalogFactions() {
+  if (!game.user.isGM || !ccEnabled("diplomatsLedger")) return 0;
+  const list = factions();
+  const removed = new Set(removedCatalogIds());
+  const byId = new Map(list.map(f => [f.id, f]));
+  let changed = 0;
+  for (const cat of FACTIONS_CATALOG) {
+    const have = byId.get(cat.id);
+    if (!have) {
+      if (removed.has(cat.id)) continue;
+      list.push(catalogFactionRecord(cat));
+      changed++;
+      continue;
+    }
+    let touched = false;
+    if (!have.group) { have.group = cat.group; touched = true; }
+    if (!Array.isArray(have.rivals)) { have.rivals = [...(cat.rivals ?? [])]; touched = true; }
+    if (!have.allyPerk) { have.allyPerk = cat.allyPerk; touched = true; }
+    if (!have.championPerk) { have.championPerk = cat.championPerk; touched = true; }
+    if (!have.notes) { have.notes = cat.history; touched = true; }
+    if (!have.crest && cat.crest) { have.crest = cat.crest; touched = true; }
+    if (touched) changed++;
+  }
+  if (changed) await saveFactions(list);
+  return changed;
 }
 
 export function newFaction(patch = {}) {

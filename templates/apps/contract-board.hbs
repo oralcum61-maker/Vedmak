@@ -25,7 +25,7 @@
         {{#if gm}}
           {{#if dipOn}}<button type="button" class="go-btn steel" data-action="openFactionCatalog" data-tooltip="Добавить любую из 32 канонических фракций Континента">Каталог (32)</button>{{/if}}
           <button type="button" class="go-btn blood" data-action="addFaction">+ Новая</button>
-          <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="resetFactions" data-tooltip="Вернуть 10 базовых фракций Континента"><i class="fa-solid fa-rotate-left"></i></button>
+          <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="resetFactions" data-tooltip="Вернуть фракции по умолчанию"><i class="fa-solid fa-rotate-left"></i></button>
         {{/if}}
       {{else if isWanted}}
         {{#if gm}}
@@ -202,6 +202,7 @@
   <div class="vd-cb-body">
     <aside class="vd-cb-list">
       {{#each factionList}}
+      {{#if groupHead}}<div class="vd-cb-group-head">{{groupHead}}</div>{{/if}}
       <button type="button" class="vd-cb-row{{#if selected}} selected{{/if}}{{#unless visible}} hidden-gm{{/unless}}" data-action="pickFaction" data-id="{{id}}">
         <span class="vd-cb-fac-ico{{#if crest}} has-crest{{/if}}" style="--fac-color: {{color}}">
           {{#if crest}}<img class="vd-cb-crest" src="{{crest}}" alt="" loading="lazy" decoding="async">{{else}}<i class="{{icon}}" style="color: {{color}}"></i>{{/if}}

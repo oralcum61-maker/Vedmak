@@ -139,6 +139,8 @@ export const contractsLazyApi = {
   saveFactions: (...args) => loadContracts().then(m => m.saveFactions(...args)),
   saveDiplomatRumors: (...args) => loadContracts().then(m => m.saveDiplomatRumors(...args)),
   addCatalogFaction: (...args) => loadContracts().then(m => m.addCatalogFaction(...args)),
+  removeFaction: (...args) => loadContracts().then(m => m.removeFaction(...args)),
+  ensureCatalogFactions: (...args) => loadContracts().then(m => m.ensureCatalogFactions(...args)),
   shiftFactionStanding: (...args) => loadContracts().then(m => m.shiftFactionStanding(...args)),
   setFactionStanding: (...args) => loadContracts().then(m => m.setFactionStanding(...args)),
   applyDiplomatRumor: (...args) => loadContracts().then(m => m.applyDiplomatRumor(...args)),
@@ -539,9 +541,18 @@ export const campLazyApi = {
 /*  Единая регистрация тонких хуков/сокетов и прогрев включённых Хроник       */
 /* -------------------------------------------------------------------------- */
 
+/** «Книга дипломата»: активный ведущий дописывает в мир недостающие фракции книги (PLAN 4.314). */
+function seedCatalogFactions(m) {
+  const run = () => {
+    if (game.user !== game.users.activeGM) return;
+    m.ensureCatalogFactions?.().catch(err => console.warn("vedmak | фракции книги дипломата:", err));
+  };
+  if (game.ready) run(); else Hooks.once("ready", run);
+}
+
 /** Прогреть ленивые модули Хроник, тумблеры которых включены в текущем мире (не блокирует старт). */
 export function preloadEnabledChronicles() {
-  if (ccEnabled("diplomatsLedger")) loadContracts();
+  if (ccEnabled("diplomatsLedger")) loadContracts().then(seedCatalogFactions);
   if (ccEnabled("wantedHeat")) loadWanted();
   if (ccEnabled("medicsLedger")) loadDiseases();
   if (ccEnabled("continentalBank")) loadBanking();
