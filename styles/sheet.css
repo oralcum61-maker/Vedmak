@@ -2460,3 +2460,68 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .application.vedmak .gear-tab .gear-tile .tile-tools a { width: 22px; height: 22px; border-radius: 2px; background: rgba(12, 13, 15, .92); box-shadow: 0 0 0 1px #060708; }
 .application.vedmak .gear-tab .gear-tile:not(:hover):not(:focus-within) .tile-tools { opacity: 0; }
 .application.vedmak .gear-tab .gear-tile.is-lit .tile-tools { opacity: 1; }
+
+/* «Магия»: знаки и карточка выбранного знака компактнее (PLAN 4.321) */
+.application.vedmak .magic-tab .signs { padding: .5rem .8rem .55rem; }
+.application.vedmak .magic-tab .sign-row { grid-template-columns: repeat(auto-fit, minmax(6.2rem, 1fr)); gap: .35rem; margin-top: .35rem; }
+.application.vedmak .magic-tab .sign-col { gap: .3rem; }
+.application.vedmak .magic-tab button.sign-medal { gap: .25rem; padding: .4rem .2rem .35rem; }
+.application.vedmak .magic-tab .sign-row .medal { width: 3.7rem; height: 3.7rem; box-shadow: inset 0 2px 7px rgba(0,0,0,.9), inset 0 0 0 4px #141518, inset 0 0 0 5px rgba(226,221,208,.16), 0 1px 0 rgba(255,240,215,.08); }
+.application.vedmak .magic-tab button.sign-medal.on .medal { box-shadow: inset 0 2px 7px rgba(0,0,0,.9), inset 0 0 0 4px #141518, inset 0 0 0 5px rgba(201,189,240,.5), 0 0 12px rgba(134,118,176,.35); }
+.application.vedmak .magic-tab .sign-name { font-size: 1rem; }
+.application.vedmak .magic-tab .sign-meta { font-size: .62rem; gap: .25rem; }
+.application.vedmak .magic-tab .alt-form { font-size: .62rem; gap: .25rem; padding: .12rem .4rem .12rem .12rem; }
+.application.vedmak .magic-tab .alt-form img { width: 1.1rem; height: 1.1rem; }
+.application.vedmak .magic-tab .sign-detail { gap: .8rem; padding: .55rem .8rem .6rem; }
+.application.vedmak .magic-tab .detail-side { width: auto; min-width: 5.6rem; gap: .4rem; }
+.application.vedmak .magic-tab .medal.big { width: 5rem; height: 5rem; }
+.application.vedmak .magic-tab .form-switch .sw { height: 1.5rem; padding: 0 .45rem; font-size: .8rem; }
+.application.vedmak .magic-tab .detail-body { gap: .4rem; }
+.application.vedmak .magic-tab .detail-name { font-size: 1.35rem; }
+.application.vedmak .magic-tab .detail-text { font-size: .76rem; line-height: 1.4; }
+.application.vedmak .magic-tab .detail-stats .cell { padding: .25rem .6rem; gap: .12rem; }
+.application.vedmak .magic-tab .detail-stats .val { font-size: .76rem; }
+.application.vedmak .magic-tab button.cost-step { width: 1.7rem; height: 1.7rem; font-size: 1rem; }
+.application.vedmak .magic-tab .cost-value { height: 1.7rem; width: 2.4rem; font-size: 1.15rem; }
+.application.vedmak .magic-tab .detail-cast .go-btn.big { height: 1.9rem; }
+
+/* «Ремесло» плотнее (PLAN 4.321): верстак ниже, субстанции плотным рядом (кружок 30 px с числом, название под ними), карточки ниже */
+.application.vedmak .craft-tab .bench { padding: .5rem .8rem .55rem; }
+.application.vedmak .craft-tab .bench-row { gap: .5rem 1.4rem; margin-top: .25rem; }
+.application.vedmak .craft-tab .bench-cell { gap: .3rem; }
+.application.vedmak .craft-tab .socket { width: 32px; height: 32px; }
+.application.vedmak .craft-tab .socket img { width: 24px; height: 24px; }
+.application.vedmak .craft-tab .seals { min-height: 32px; }
+.application.vedmak .craft-tab .work-tool svg { width: 22px; height: 22px; }
+.application.vedmak .craft-tab .subs-strip { margin-top: .45rem; padding-top: .4rem; }
+.application.vedmak .craft-tab .subs { display: flex; flex-wrap: wrap; gap: 2px .35rem; margin-top: .3rem; }
+.application.vedmak .craft-tab .subs :is(.sub, .sub-filter) {
+  display: grid; grid-template-columns: 30px auto; grid-template-rows: auto auto; justify-content: center; align-items: center;
+  column-gap: .3rem; row-gap: 2px; min-width: 4.4rem; padding: .22rem .3rem .25rem;
+}
+.application.vedmak .craft-tab .subs .subwell { width: 30px; height: 30px; }
+.application.vedmak .craft-tab .subs .subwell img { width: 19px; height: 19px; }
+.application.vedmak .craft-tab .subs :is(.sub, .sub-filter) > b { font-size: 1rem; }
+.application.vedmak .craft-tab .subs .sub-name { grid-column: 1 / -1; justify-self: center; font-size: .58rem; line-height: 1.1; }
+.application.vedmak .craft-tab .alchemy-grid { gap: .35rem; margin: .3rem 0 .2rem; }
+.application.vedmak .craft-tab .alch-card { gap: .55rem; padding: .35rem .5rem .35rem .35rem; }
+.application.vedmak .craft-tab .alch-card .item-frame { width: 46px; height: 46px; }
+.application.vedmak .craft-tab .alch-card .item-frame img { width: 38px; height: 38px; }
+.application.vedmak .craft-tab .alch-body { gap: .18rem; }
+.application.vedmak .craft-tab .recipe-card, .application.vedmak .craft-tab .recipe-card:last-child,
+.application.vedmak .craft-tab .enh-card, .application.vedmak .craft-tab .enh-card:last-child { gap: .6rem; padding: .4rem .55rem .4rem .4rem; }
+.application.vedmak .craft-tab .recipe-side { gap: .25rem; }
+.application.vedmak .craft-tab .recipe-side .item-frame, .application.vedmak .craft-tab .enh-card > .item-frame { width: 46px; height: 46px; }
+.application.vedmak .craft-tab .recipe-side .item-frame img, .application.vedmak .craft-tab .enh-card > .item-frame img { width: 38px; height: 38px; }
+/* Знаки: выбранный — ободом и светлым именем, без коробки; вторые формы — одной строкой стальной меткой */
+.application.vedmak .magic-tab button.sign-medal.on { background: none; border-color: transparent; box-shadow: none; }
+.application.vedmak .magic-tab button.sign-medal.on .sign-name { color: #fff; text-shadow: 0 0 8px rgba(201, 189, 240, .45), 0 1px 0 #000; }
+.application.vedmak .magic-tab button.sign-medal:not(.on) .sign-name { color: #cfc8b8; }
+.application.vedmak .magic-tab .sign-col .alt-form {
+  display: block; max-width: 100%; height: 22px; padding: 0 .5rem 0 .15rem; line-height: 20px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .6rem; border-radius: 11px;
+}
+.application.vedmak .magic-tab .sign-col .alt-form img { display: inline-block; vertical-align: middle; width: 18px; height: 18px; margin: -2px .3rem 0 0; }
+.application.vedmak .magic-tab .sign-col .alt-form.known { color: #e2ddd0; background: #1d1e22; border: 1px solid #060708; box-shadow: inset 0 1px 0 rgba(255,245,225,.08); }
+.application.vedmak .magic-tab .sign-col button.alt-form.known:hover { color: #fff; background: #26272c; }
+.application.vedmak .magic-tab .sign-col .alt-form.locked { color: #7a766e; background: transparent; border: 1px dashed #2a2c31; }
