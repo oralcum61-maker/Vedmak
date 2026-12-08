@@ -20,7 +20,7 @@ import {
   onEscapeGrapple, onFlipToken, onVerbal, onStunSave, onDeathSave, onResetSaves, onToggleStatus,
   onNextTurn, onToggleCollapse, onMagicKind, onEndZone, onBuffClick, onUseMonsterAbility,
   onTargetEnemy, onAskMonsterLore, onHarvestMonster, onSpendReaction, onUseCtReaction,
-  onRollMishap, onSwapWeapon, onToggleTurnEcon, onDefendIncoming, onTogglePinHud, onFocusTurnActor
+  onRollMishap, onSwapWeapon, onSocketSet, onToggleTurnEcon, onDefendIncoming, onTogglePinHud, onFocusTurnActor
 } from "./hud/actions.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -70,6 +70,7 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       useCtReaction: onUseCtReaction,
       rollMishap: onRollMishap,
       swapWeapon: onSwapWeapon,
+      socketSet: onSocketSet,
       toggleTurnEcon: onToggleTurnEcon,
       defendIncoming: onDefendIncoming,
       togglePinHud: onTogglePinHud,

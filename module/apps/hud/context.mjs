@@ -470,10 +470,15 @@ export function buildHudContext(hud, actor, context) {
     act: true, def: true, magic: spells.length > 0,
     alc: isCharacter || usableAlch.length > 0,
     more: more.length > 0,
-    weapons: weaponSwap.hasWeaponSwap,
+    // Смена оружия и ударов в гнёздах: есть оружие или есть чем заменить удар в гнезде (кулак, пинок…) — PLAN 4.318
+    weapons: weaponSwap.hasWeaponSwap || (sockets.filter(Boolean).length + more.length) > 1,
     tactics: !isCharacter
   };
   if (hud.pop && !pops[hud.pop]) hud.pop = null;
+  const popSlot = hud.popSlot === 1 ? 1 : 0;
+  const slotChoices = hud.pop === "weapons"
+    ? [...sockets.filter(Boolean), ...more].filter(a => a.type === "attack" && a.key !== sockets[popSlot]?.key)
+    : [];
 
   const isGM = !!game.user.isGM;
   const isPinned = !!(isGM && hud.pinnedActorUuid);
@@ -541,7 +546,7 @@ export function buildHudContext(hud, actor, context) {
     ctMishapEnabled: !!ctOpt("mishapRoll"),
     ctReactions: act.ctReactions,
     skillOptions: act.skillOptions,
-    pops, pop: hud.pop, popIn: hud.popIn, collapsed: hud.collapsed, isCurrent, isCharacter, inCombat: !!combat,
+    pops, pop: hud.pop, popIn: hud.popIn, popSlot, slotChoices, slotSide: popSlot === 1 ? "side-r" : "side-l", collapsed: hud.collapsed, isCurrent, isCharacter, inCombat: !!combat,
     canAdvance: !!combat && (isCurrent || game.user.isGM),
     volume, volPct: Math.round(volume * 100)
   });

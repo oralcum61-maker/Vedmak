@@ -62,7 +62,7 @@
     <a class="hm-chip{{#if (eq pop "act")}} on{{/if}}" data-action="togglePop" data-pop="act">Действия</a>
     <a class="hm-chip{{#if (eq pop "def")}} on{{/if}}" data-action="togglePop" data-pop="def">Защита</a>
     {{> hmSock s=sockets.[0] index=0}}
-    {{#if pops.weapons}}<a class="hm-wswap-btn{{#if (eq pop "weapons")}} on{{/if}}" data-action="togglePop" data-pop="weapons" data-tooltip="Сменить оружие (в ножнах: {{weaponSwap.sheathedCount}})"><i class="fa-solid fa-repeat" aria-hidden="true"></i><b>{{weaponSwap.sheathedCount}}</b></a>{{/if}}
+    {{#if pops.weapons}}<a class="hm-wswap-btn{{#if (eq pop "weapons")}}{{#unless popSlot}} on{{/unless}}{{/if}}" data-action="togglePop" data-pop="weapons" data-slot="0" data-tooltip="Первое гнездо: сменить оружие или удар (в ножнах: {{weaponSwap.sheathedCount}})"><i class="fa-solid fa-repeat" aria-hidden="true"></i><b>{{weaponSwap.sheathedCount}}</b></a>{{/if}}
     {{/unless}}
     </div>
 
@@ -145,6 +145,7 @@
     <div class="hm-wing r">
     {{#unless collapsed}}
     {{> hmSock s=sockets.[1] index=1}}
+    {{#if pops.weapons}}<a class="hm-wswap-btn r{{#if (eq pop "weapons")}}{{#if popSlot}} on{{/if}}{{/if}}" data-action="togglePop" data-pop="weapons" data-slot="1" data-tooltip="Второе гнездо: сменить оружие или удар (в ножнах: {{weaponSwap.sheathedCount}})"><i class="fa-solid fa-repeat" aria-hidden="true"></i><b>{{weaponSwap.sheathedCount}}</b></a>{{/if}}
     {{#if pops.more}}<a class="hm-more{{#if (eq pop "more")}} on{{/if}}" data-action="togglePop" data-pop="more" data-tooltip="Ещё в руках: {{more.length}}">+{{more.length}}</a>{{/if}}
     {{#if pops.tactics}}<a class="hm-chip tac{{#if monsterDead}} dead{{/if}}{{#if (eq pop "tactics")}} on{{/if}}" data-action="togglePop" data-pop="tactics" data-tooltip="Боевой помощник ведущего: тактика, способности, знания, добыча">Тактика{{#if abilityCount}}<sup>{{abilityCount}}</sup>{{/if}}</a>{{/if}}
     {{#if pops.magic}}<a class="hm-chip mag{{#if (eq pop "magic")}} on{{/if}}" data-action="togglePop" data-pop="magic">Магия<sup>{{spellCount}}</sup></a>{{/if}}
@@ -253,8 +254,18 @@
   {{/if}}
 
   {{#if (eq pop "weapons")}}
-  <div class="hm-pop weapons side-l">
-    <h4>Оружие и ножны <i>смена в 1 клик</i></h4>
+  <div class="hm-pop weapons {{slotSide}}">
+    <h4>{{#if popSlot}}Второе гнездо{{else}}Первое гнездо{{/if}} <i>оружие и удары</i></h4>
+    {{#if slotChoices.length}}
+    <div class="hm-cap">В это гнездо</div>
+    <div class="hm-wlist">
+      {{#each slotChoices}}
+      <a class="hm-wrow" data-action="socketSet" data-slot="{{../popSlot}}" data-socket-key="{{key}}" data-tooltip="Поставить в гнездо: {{tip}}">
+        <img src="{{img}}" alt="" loading="lazy" decoding="async"><span class="n">{{label}}<small>{{verb}} · {{damage}}</small></span><span class="hm-wtag">в гнездо</span>
+      </a>
+      {{/each}}
+    </div>
+    {{/if}}
     {{#if weaponSwap.equipped.length}}
     <div class="hm-cap">В руках</div>
     <div class="hm-wlist">

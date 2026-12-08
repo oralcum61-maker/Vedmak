@@ -5,7 +5,7 @@ import { SYSTEM_ID, esc } from "../../util.mjs";
 import { MOUNTS } from "../../config/combat.mjs";
 import { SKILLS } from "../../config/skills.mjs";
 import { ctEnabled, ctOpt } from "../../config/combat-techniques.mjs";
-import { reloadWeapon } from "../../combat/attack.mjs";
+import { reloadWeapon, attackSources } from "../../combat/attack.mjs";
 import { actorToken, combatantFor, armWoundParts } from "../../combat/common.mjs";
 import { weaponMount } from "../../combat/prosthetics.mjs";
 import { statusRollMods } from "../../combat/statuses.mjs";
@@ -17,7 +17,7 @@ import { endMaintained, extendOptionalSpell } from "../../magic/effects.mjs";
 import { useAlchemical } from "../../crafting/alchemy.mjs";
 import { applyIgniSlime } from "../../character/snail-school.mjs";
 import { flipToken } from "../token-flip.mjs";
-import { bestHudBlockItem, findIncomingAttack } from "./state.mjs";
+import { bestHudBlockItem, findIncomingAttack, attackKey } from "./state.mjs";
 
 /** Защита из попапа HUD: если есть активная атака по актору — вызывает defend(); иначе свободная защита с реальным навыком и счётчиком. */
 async function runHudDefense(actor, defKey, { skipDialog = false } = {}) {
@@ -89,6 +89,12 @@ export function onTogglePop(event, target) {
   const raw = target.dataset.pop;
   const id = raw === "alchemy" ? "alc" : raw;
   if (this.collapsed && id) game.settings.set(SYSTEM_ID, "combatHudCollapsed", false);
+  // Список оружия открывается у своего гнезда: левое — первая рука, правое — вторая (PLAN 4.318)
+  if (id === "weapons") {
+    const slot = Number(target.dataset.slot) === 1 ? 1 : 0;
+    if (this.pop === "weapons" && this.popSlot !== slot) { this.popSlot = slot; this.setPop("weapons"); return; }
+    this.popSlot = slot;
+  }
   this.setPop(this.pop === id ? null : id);
 }
 
@@ -399,8 +405,35 @@ export async function onSwapWeapon(event, target) {
     for (const id of dropIds) updates.push({ _id: id, "system.equipped": false });
   }
 
+  const slot = this.pop === "weapons" ? (this.popSlot === 1 ? 1 : 0) : null;
   if (this.pop === "weapons" && !event.shiftKey) this.pop = null;
   await actor.updateEmbeddedDocuments("Item", updates);
+  // Взятое из ножен оружие встаёт в гнездо, у которого открыт список (PLAN 4.318)
+  if (slot !== null && item.type === "weapon") {
+    const key = attackSources(actor).map(attackKey).find(k => k.endsWith(`:${item.id}`));
+    if (key) await setHudSocket(actor, slot, key);
+  }
+}
+
+/** Поставить удар в гнездо цепи; если он уже в другом гнезде — поменять их местами (как при перетаскивании). */
+async function setHudSocket(actor, slot, key) {
+  const saved = [...(actor.getFlag(SYSTEM_ID, "hudSockets") ?? [])];
+  const cur = [0, 1].map(i => saved[i] ?? "");
+  const shown = [...document.querySelectorAll("#vedmak-combat-hud .hm-sock")].map(s => s.dataset.key ?? "");
+  const keys = [0, 1].map(i => cur[i] || shown[i] || "");
+  const other = keys.indexOf(key);
+  if (other >= 0 && other !== slot) keys[other] = keys[slot];
+  keys[slot] = key;
+  await actor.setFlag(SYSTEM_ID, "hudSockets", keys);
+}
+
+/** Из списка оружия: поставить удар в это гнездо (PLAN 4.318). */
+export async function onSocketSet(event, target) {
+  const actor = this.actor;
+  if (!actor?.isOwner || !target.dataset.socketKey) return;
+  const slot = Number(target.dataset.slot) === 1 ? 1 : 0;
+  this.pop = null;
+  await setHudSocket(actor, slot, target.dataset.socketKey);
 }
 
 /** Переключить чип экономики хода (Движ. / Действ. / Доп.) или сбросить счётчик серии ударов. */

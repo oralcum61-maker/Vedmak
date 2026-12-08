@@ -528,6 +528,8 @@ body.vd-no-anim .hm *, body.vd-no-anim .hm *::before, body.vd-no-anim .hm *::aft
   box-shadow: 0 0 0 1.5px #8e887c, 0 0 0 2.5px #060708, inset 0 1px 2px rgba(255, 245, 225, .14), 0 3px 6px rgba(0, 0, 0, .65);
   transition: filter .12s ease, box-shadow .12s ease;
 }
+/* У второго гнезда — зеркально (PLAN 4.318) */
+.hm-wswap-btn.r { right: auto; left: 16px; }
 .hm-wswap-btn i { font-size: 9px; color: var(--hm-brass-lite); }
 .hm-wswap-btn b { font: 400 11.5px/1 var(--vd-font-head); color: var(--hm-silver); }
 .hm-wswap-btn:hover, .hm-wswap-btn.on {
