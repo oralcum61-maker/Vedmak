@@ -145,7 +145,7 @@
                   <input type="text" name="{{path}}.resource" value="{{resource}}" list="ar-res-{{@root.actor.id}}" placeholder="Ресурс">
                   <input type="number" name="{{path}}.qty" value="{{qty}}" min="0" step="any">
                   <a data-action="treeDel" data-path="{{nd.path}}.cost" data-index="{{index}}" aria-label="Убрать"><i class="fa-solid fa-xmark"></i></a></span>{{/each}}
-                <a class="bl-plus" data-action="treeAdd" data-kind="cost" data-path="{{nd.path}}.cost"><i class="fa-solid fa-plus"></i> ресурс</a>
+                <a class="bl-plus" data-action="treeAdd" data-kind="cost" data-path="{{nd.path}}.cost">+ ресурс</a>
               </div>
               <div class="bl-node-list">
                 <span class="cap">Эффекты</span>
@@ -159,7 +159,7 @@
                   <a data-action="treeDel" data-path="{{nd.path}}.effects" data-index="{{index}}" aria-label="Убрать"><i class="fa-solid fa-xmark"></i></a>
                 </div>
                 {{/each}}
-                <a class="bl-plus" data-action="treeAdd" data-kind="effect" data-path="{{nd.path}}.effects"><i class="fa-solid fa-plus"></i> эффект</a>
+                <a class="bl-plus" data-action="treeAdd" data-kind="effect" data-path="{{nd.path}}.effects">+ эффект</a>
               </div>
             </div>
             {{else}}
@@ -176,7 +176,7 @@
             {{/if}}
             </li>
             {{/each}}
-            {{#if @root.treeEdit}}<li class="bl-node add"><a data-action="treeAdd" data-kind="node" data-path="system.branches.{{br.index}}.nodes"><i class="fa-solid fa-plus"></i> ступень</a></li>{{/if}}
+            {{#if @root.treeEdit}}<li class="bl-node add"><a data-action="treeAdd" data-kind="node" data-path="system.branches.{{br.index}}.nodes">+ ступень</a></li>{{/if}}
           </ol>
         </section>
         {{/each}}

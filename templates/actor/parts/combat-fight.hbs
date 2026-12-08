@@ -86,12 +86,12 @@
         {{#if canSurvive}}
         <button type="button" class="adren-btn urgent" data-action="openAdrenaline" data-mode="survive"
                 data-tooltip="Мгновенно восстановить +1d6 ПЗ за кость (−10 Вын). Shift — сразу 1 кость">
-          <i class="fa-solid fa-heart-pulse" aria-hidden="true"></i> Второе дыхание
+          Второе дыхание
         </button>
         {{/if}}
         <button type="button" class="adren-btn" data-action="openAdrenaline" data-mode="tempHp" {{#unless canSpend}}disabled{{/unless}}
                 data-tooltip="Потратить кости адреналина на временные ПЗ (+1d6 за кость, −10 Вын). Shift — сразу 1 кость">
-          <i class="fa-solid fa-shield-heart" aria-hidden="true"></i> +Врем. ПЗ
+          +Врем. ПЗ
         </button>
       </div>
     </div>
@@ -264,7 +264,7 @@
       </div>
       {{#if @root.editable}}
       <button type="button" class="go-btn hex vd-hex-lift" data-action="removeHex" data-effect-id="{{h.id}}" data-tooltip="Снять порчу с персонажа (Shift — без подтверждения)">
-        <i class="fa-solid fa-hand-sparkles" aria-hidden="true"></i> Снять порчу
+        Снять порчу
       </button>
       {{/if}}
     </div>

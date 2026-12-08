@@ -103,7 +103,7 @@ export function scanWorld() {
   const found = [];
   const add = (actor, text, fix = null, extra = {}) => found.push({ actor, text, fix, ...extra });
   const addSetting = (settingKey, text, fix) => found.push({
-    actor: SETTING_ACTORS[settingKey] ?? { id: `__setting:${settingKey}`, name: settingKey, img: "icons/svg/book.svg", isSetting: true },
+    actor: SETTING_ACTORS[settingKey] ?? { id: `__setting:${settingKey}`, name: settingKey, img: "icons/sundries/books/book-embossed-bound-brown.webp", isSetting: true },
     settingKey,
     text,
     fix

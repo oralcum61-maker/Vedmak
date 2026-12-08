@@ -19,7 +19,6 @@
 .vedmak.storage input.st-name:hover { border-color: var(--vd-field-hover); }
 .vedmak.storage input.st-name:focus { background: var(--vd-field); border-color: var(--vd-field-focus); }
 .vedmak.storage .st-kind { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-size: .78rem; color: var(--vd-text-dim); }
-.vedmak.storage .st-kind > i { color: var(--vd-gold); }
 .vedmak.storage .st-kind select { width: auto; }
 .vedmak.storage .st-field { display: inline-flex; align-items: center; gap: 4px; }
 .vedmak.storage .st-field input { width: 3.6rem; height: 1.5rem; }
@@ -39,9 +38,11 @@
 .vedmak.storage .st-bar i { display: block; height: 100%; background: linear-gradient(180deg, #e2ddd0, #6f6b62); }
 .vedmak.storage .st-load.over .st-bar i { background: linear-gradient(180deg, #e0937f, #8e2b22); }
 .vedmak.storage .st-load.over b { color: #f0b3a5; }
-.vedmak.storage .st-coins { flex: 1; display: flex; flex-wrap: wrap; gap: 6px 12px; }
-.vedmak.storage .st-coin { display: inline-flex; align-items: baseline; gap: 3px; }
-.vedmak.storage .st-coin input { width: 3.6rem; height: 1.5rem; text-align: center; }
+/* Монеты — ровной сеткой одинаковых ячеек: раньше семь полей переносились и «биз.» оставался один на второй строке */
+.vedmak.storage .st-coins { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px 8px; }
+.vedmak.storage .st-coin { display: flex; align-items: baseline; gap: 4px; min-width: 0; }
+.vedmak.storage .st-coin input { flex: 1; min-width: 0; width: auto; height: 1.5rem; text-align: center; }
+.vedmak.storage .st-coin span { flex: none; min-width: 1.9em; }
 .vedmak.storage .st-coin b { font-family: var(--vd-font-head); font-weight: 400; font-size: 1.02rem; color: var(--vd-silver); }
 .vedmak.storage .st-coin span { font-size: .7rem; color: var(--vd-text-dim); }
 .vedmak.storage :is(.st-take, .st-purse button) {

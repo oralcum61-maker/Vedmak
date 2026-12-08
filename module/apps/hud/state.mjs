@@ -546,11 +546,11 @@ export function rollModsText(mods) {
 
 /** Иконка по умолчанию, если у эффекта пустой img. */
 export function fallbackIcon(tone, statusId) {
-  if (statusId) return STATUS_BY_ID.get(statusId)?.img || "icons/svg/hazard.svg";
-  if (tone === "gold") return "icons/svg/shield.svg";
-  if (tone === "alch") return "icons/svg/regen.svg";
-  if (tone === "bad") return "icons/svg/hazard.svg";
-  return "icons/svg/aura.svg";
+  if (statusId) return STATUS_BY_ID.get(statusId)?.img || "systems/vedmak/assets/icons/fx-hazard.svg";
+  if (tone === "gold") return "systems/vedmak/assets/icons/fx-shield.svg";
+  if (tone === "alch") return "systems/vedmak/assets/icons/fx-alchemy.svg";
+  if (tone === "bad") return "systems/vedmak/assets/icons/fx-hazard.svg";
+  return "systems/vedmak/assets/icons/fx-aura.svg";
 }
 
 /** Собрать тултип для значка полосы активных эффектов. */

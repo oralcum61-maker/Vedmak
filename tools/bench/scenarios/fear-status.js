@@ -23,7 +23,7 @@ let combat = null;
 try {
   stepName("статус в CONFIG.statusEffects");
   const entry = CONFIG.statusEffects.find(s => s.id === "frightened");
-  ok(!!entry && entry.img === "icons/svg/terror.svg", `статус frightened зарегистрирован (${entry?.name}, ${entry?.img})`);
+  ok(!!entry && entry.img === "systems/vedmak/assets/icons/status-frightened.svg", `статус frightened зарегистрирован (${entry?.name}, ${entry?.img})`);
   ok(!!ST.STATUS_HINTS.frightened, "у статуса есть подсказка STATUS_HINTS.frightened");
 
   stepName("штраф −3 к атаке против источника страха");

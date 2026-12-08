@@ -89,7 +89,7 @@
 
     {{#if gm}}{{#if (gt armedTrapsCount 0)}}
     <button type="button" class="go-btn blood vd-sg-mini vd-sg-traps-btn" data-action="triggerTraps">
-      <i class="fa-solid fa-burst" aria-hidden="true"></i> Ловушки ({{armedTrapsCount}})
+      Ловушки ({{armedTrapsCount}})
     </button>
     {{/if}}{{/if}}
   </div>
@@ -110,7 +110,7 @@
       {{#if gm}}{{#if s.commander.alive}}
       <div class="vd-sg-cmd-acts">
         <button type="button" class="go-btn steel" data-action="commanderDuel"><i class="fa-solid fa-swords" aria-hidden="true"></i> {{#if s.pausedForDuel}}Возобновить{{else}}Дуэль 1v1{{/if}}</button>
-        <button type="button" class="go-btn blood" data-action="commanderKill" data-tooltip="Снять ауру командира и провести массовую проверку бегства СЛ 18 для всех атакующих"><i class="fa-solid fa-skull" aria-hidden="true"></i> Командир пал · СЛ 18</button>
+        <button type="button" class="go-btn blood" data-action="commanderKill" data-tooltip="Снять ауру командира и провести массовую проверку бегства СЛ 18 для всех атакующих">Командир пал · СЛ 18</button>
       </div>
       {{/if}}{{/if}}
     </div>
@@ -120,7 +120,7 @@
         <div class="vd-cb-cap-row vd-sg-sec-head">
           <span class="vd-cb-cap vd-sg-sec-title">Атакующие <em class="vd-sg-sec-cnt">{{attackers.length}}</em></span>
           <span class="vd-sg-sec-rule" aria-hidden="true"></span>
-          {{#if gm}}<button type="button" class="vd-cb-mini vd-sg-btn" data-action="addSquad" data-side="attacker"><i class="fa-solid fa-plus" aria-hidden="true"></i> Отряд</button>{{/if}}
+          {{#if gm}}<button type="button" class="vd-cb-mini vd-sg-btn" data-action="addSquad" data-side="attacker">+ Отряд</button>{{/if}}
         </div>
         <div class="vd-sg-list">
           {{#each attackers}}
@@ -179,7 +179,7 @@
         <div class="vd-cb-cap-row vd-sg-sec-head">
           <span class="vd-cb-cap vd-sg-sec-title">Защитники / Гарнизон <em class="vd-sg-sec-cnt">{{defenders.length}}</em></span>
           <span class="vd-sg-sec-rule" aria-hidden="true"></span>
-          {{#if gm}}<button type="button" class="vd-cb-mini vd-sg-btn" data-action="addSquad" data-side="defender"><i class="fa-solid fa-plus" aria-hidden="true"></i> Отряд</button>{{/if}}
+          {{#if gm}}<button type="button" class="vd-cb-mini vd-sg-btn" data-action="addSquad" data-side="defender">+ Отряд</button>{{/if}}
         </div>
         <div class="vd-sg-list">
           {{#each defenders}}

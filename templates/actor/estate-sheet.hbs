@@ -29,14 +29,14 @@
     {{#if gm}}{{#if siegeOn}}
     <div class="vd-est-hacts">
       <button type="button" class="go-btn blood vd-est-siege-btn" data-action="startSiege" data-tooltip="Запустить режим «Осада владения» с автозагрузкой РБ, стен, рва, гарнизона и ловушек">
-        <i class="fa-solid fa-chess-rook" aria-hidden="true"></i> Начать осаду
+        Начать осаду
       </button>
     </div>
     {{/if}}{{/if}}
   </header>
 
   <div class="vd-est-owners">
-    <span class="vd-est-owners-cap"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Владельцы</span>
+    <span class="vd-est-owners-cap">Владельцы</span>
     <div class="vd-est-owner-chips">
       {{#each owners}}
       <span class="vd-est-owner-chip" data-owner-uuid="{{uuid}}">
@@ -53,7 +53,7 @@
       {{/each}}
     </div>
     {{#if editable}}
-    <button type="button" class="vd-cb-mini vd-est-mini" data-action="addOwner" data-tooltip="Привязать одного или нескольких персонажей (можно также перетащить на лист)"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Привязать</button>
+    <button type="button" class="vd-cb-mini vd-est-mini" data-action="addOwner" data-tooltip="Привязать одного или нескольких персонажей (можно также перетащить на лист)">Привязать</button>
     {{/if}}
   </div>
 
@@ -87,13 +87,13 @@
 
   <nav class="vd-est-tabs" aria-label="Разделы владения">
     <button type="button" class="vd-cb-tab vd-est-tab{{#if isOverview}} active{{/if}}" data-action="switchTab" data-tab="overview">
-      <i class="fa-solid fa-hammer" aria-hidden="true"></i> Пристройки и оборона
+      Пристройки и оборона
     </button>
     <button type="button" class="vd-cb-tab vd-est-tab{{#if isStorage}} active{{/if}}" data-action="switchTab" data-tab="storage">
-      <i class="fa-solid fa-vault" aria-hidden="true"></i> Отсеки и обстановка
+      Отсеки и обстановка
     </button>
     <button type="button" class="vd-cb-tab vd-est-tab{{#if isStaff}} active{{/if}}" data-action="switchTab" data-tab="staff">
-      <i class="fa-solid fa-users" aria-hidden="true"></i> Персонал, казна и хозяйство
+      Персонал, казна и хозяйство
     </button>
   </nav>
 
@@ -104,7 +104,7 @@
         <div class="vd-cb-cap-row vd-est-sec-head">
           <span class="vd-cb-cap vd-est-sec-title">Пристройки <em class="vd-est-sec-cnt">{{d.slotsUsed}} / {{d.slotsMax}}</em></span>
           <span class="vd-est-sec-rule" aria-hidden="true"></span>
-          {{#if editable}}<button type="button" class="vd-cb-mini vd-est-mini" data-action="addAddition"><i class="fa-solid fa-plus" aria-hidden="true"></i> Построить</button>{{/if}}
+          {{#if editable}}<button type="button" class="vd-cb-mini vd-est-mini" data-action="addAddition">+ Построить</button>{{/if}}
         </div>
         <div class="vd-est-well">
           <ul class="vd-est-list">
@@ -131,7 +131,7 @@
         <div class="vd-cb-cap-row vd-est-sec-head">
           <span class="vd-cb-cap vd-est-sec-title">Укрепления <em class="vd-est-sec-cnt">РБ {{d.sr}}</em></span>
           <span class="vd-est-sec-rule" aria-hidden="true"></span>
-          {{#if editable}}<button type="button" class="vd-cb-mini vd-est-mini" data-action="addFortification"><i class="fa-solid fa-plus" aria-hidden="true"></i> Возвести</button>{{/if}}
+          {{#if editable}}<button type="button" class="vd-cb-mini vd-est-mini" data-action="addFortification">+ Возвести</button>{{/if}}
         </div>
         <div class="vd-est-well">
           <ul class="vd-est-list">
@@ -162,7 +162,7 @@
         <div class="vd-cb-cap-row vd-est-sec-head">
           <span class="vd-cb-cap vd-est-sec-title">Ловушки и обереги <em class="vd-est-sec-cnt">{{d.trapsUsed}} / {{d.trapsMax}}</em></span>
           <span class="vd-est-sec-rule" aria-hidden="true"></span>
-          {{#if editable}}<button type="button" class="vd-cb-mini vd-est-mini" data-action="addTrap"><i class="fa-solid fa-plus" aria-hidden="true"></i> Установить</button>{{/if}}
+          {{#if editable}}<button type="button" class="vd-cb-mini vd-est-mini" data-action="addTrap">+ Установить</button>{{/if}}
         </div>
         <div class="vd-est-well">
           <ul class="vd-est-list">
@@ -290,7 +290,7 @@
         <div class="vd-cb-cap-row vd-est-sec-head">
           <span class="vd-cb-cap vd-est-sec-title">Персонал <em class="vd-est-sec-cnt">{{staff.length}} · {{d.staffWages}} кр./мес.</em></span>
           <span class="vd-est-sec-rule" aria-hidden="true"></span>
-          {{#if editable}}<button type="button" class="vd-cb-mini vd-est-mini" data-action="addStaff"><i class="fa-solid fa-plus" aria-hidden="true"></i> Нанять</button>{{/if}}
+          {{#if editable}}<button type="button" class="vd-cb-mini vd-est-mini" data-action="addStaff">+ Нанять</button>{{/if}}
         </div>
         {{#if d.staffOverCap}}
         <div class="vd-est-alert">
@@ -332,7 +332,7 @@
                   {{else}}
                   {{#if npcLost}}<span class="vd-est-staff-lost">непись удалён</span>{{/if}}
                   {{#if @root.editable}}
-                  <button type="button" class="vd-est-staff-link" data-action="linkStaffNpc" data-tooltip="Привязать непися — выбрать из мира или перетащить его на эту строку"><i class="fa-solid fa-user-tag" aria-hidden="true"></i> Непись</button>
+                  <button type="button" class="vd-est-staff-link" data-action="linkStaffNpc" data-tooltip="Привязать непися — выбрать из мира или перетащить его на эту строку">Непись</button>
                   {{/if}}
                   {{/if}}
                 </div>
@@ -382,8 +382,8 @@
         </div>
         {{/if}}
         <div class="vd-bank-acts vd-est-acts">
-          <button type="button" class="go-btn blood" data-action="payUpkeep"><i class="fa-solid fa-coins" aria-hidden="true"></i> Оплатить ({{d.monthlyUpkeep}} кр.)</button>
-          <button type="button" class="go-btn steel" data-action="rollEvent"><i class="fa-solid fa-dice" aria-hidden="true"></i> Событие (1d10 + {{d.sr}})</button>
+          <button type="button" class="go-btn blood" data-action="payUpkeep">Оплатить ({{d.monthlyUpkeep}} кр.)</button>
+          <button type="button" class="go-btn steel" data-action="rollEvent">Событие (1d10 + {{d.sr}})</button>
           <button type="button" class="go-btn steel" data-action="buyAesthetic" data-tooltip="500 кр. → +1 ОИ (макс. 5 × Ранг)">+1 ОИ эстетика ({{system.renown.aestheticPurchased}}/{{d.aestheticCap}})</button>
           <button type="button" class="go-btn steel" data-action="hostFeast" data-tooltip="1 000 кр. → +2 ОИ">Пир (+2 ОИ)</button>
         </div>
@@ -398,7 +398,7 @@
             <select name="system.harvest.mode" aria-label="Режим урожая">
               {{#each harvestModes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
             </select>
-            <button type="button" class="go-btn blood" data-action="rollHarvest"><i class="fa-solid fa-wheat-awn" aria-hidden="true"></i> Собрать урожай</button>
+            <button type="button" class="go-btn blood" data-action="rollHarvest">Собрать урожай</button>
           </div>
           {{#if system.harvest.lastResult}}
           <div class="vd-est-harvest-last">{{system.harvest.lastResult}}</div>

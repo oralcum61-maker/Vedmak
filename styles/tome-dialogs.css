@@ -31,6 +31,9 @@
 .vd-tc-choice-body { display: flex; flex-direction: column; gap: 3px; font-size: 12px; line-height: 1.38; }
 .vd-tc-choice-body b { font: 400 15.5px/1.15 var(--vd-font-head); color: #f1ece0; text-shadow: 0 1px 0 #000; }
 .vd-tc-choice-body b .dim { font-family: var(--vd-font-body); font-size: 11px; color: #a8a296; }
+/* Действие и откат — одним кеглем: главное (действие) светлее, откат приглушён. Раньше <small> сжимал действие до 10px */
+.vd-tc-choice-body small { display: block; font-size: 12px; line-height: 1.38; color: #d3ccbc; }
+.vd-tc-choice-body small.dim { font-size: 11.5px; color: #9d968a; }
 .vd-tc-badge { align-self: flex-start; margin-top: 2px; padding: 1px 7px; font-size: 10.5px; border-radius: 2px; background: rgba(134, 118, 176, .18); border: 1px solid #6a5a98; color: #dcd2fb; }
 .vd-tc-banner { margin: 0; padding: 7px 10px; border-radius: 3px; background: rgba(127, 154, 108, .15); box-shadow: 0 0 0 1px rgba(127, 154, 108, .25); font-size: 12px; color: #d8ecc9; }
 .vd-tc-warn { margin: 0; padding: 7px 10px; border-radius: 3px; background: rgba(184, 67, 44, .18); box-shadow: 0 0 0 1px rgba(184, 67, 44, .3); font-size: 12px; color: #f3c4b7; }

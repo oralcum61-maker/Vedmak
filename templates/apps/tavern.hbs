@@ -102,8 +102,8 @@
           {{#each actorChoices}}<option value="{{uuid}}">{{name}}</option>{{/each}}
         </select>
         {{/if}}
-        <button type="button" class="tv2-addbtn" data-action="addSelected" data-tooltip="Посадить за стол выделенные токены на сцене" {{#unless canAddMore}}disabled{{/unless}}><i class="fa-solid fa-user-plus"></i> Токены</button>
-        <button type="button" class="tv2-addbtn" data-action="addPlayers" data-tooltip="Посадить за стол всех персонажей игроков" {{#unless canAddMore}}disabled{{/unless}}><i class="fa-solid fa-users"></i> Игроки</button>
+        <button type="button" class="tv2-addbtn" data-action="addSelected" data-tooltip="Посадить за стол выделенные токены на сцене" {{#unless canAddMore}}disabled{{/unless}}>Токены</button>
+        <button type="button" class="tv2-addbtn" data-action="addPlayers" data-tooltip="Посадить за стол всех персонажей игроков" {{#unless canAddMore}}disabled{{/unless}}>Игроки</button>
         {{/unless}}
         {{/unless}}
         <button type="button" class="tv2-addbtn icon" data-action="openRules" data-tooltip="Открыть памятку правил и жульничества «Игры в таверне»" aria-label="Правила"><i class="fa-solid fa-book-open"></i></button>
@@ -133,8 +133,8 @@
             {{#each actorChoices}}<option value="{{uuid}}">{{name}}</option>{{/each}}
           </select>
           {{/if}}
-          <button type="button" class="tv2-addbtn" data-action="addSelected"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Токены</button>
-          <button type="button" class="tv2-addbtn" data-action="addPlayers"><i class="fa-solid fa-users" aria-hidden="true"></i> Игроки</button>
+          <button type="button" class="tv2-addbtn" data-action="addSelected">Токены</button>
+          <button type="button" class="tv2-addbtn" data-action="addPlayers">Игроки</button>
         </div>
         {{/unless}}
       </div>
@@ -253,7 +253,7 @@
             {{#each spectatorChoices}}<option value="{{uuid}}">{{name}}</option>{{/each}}
           </select>
           {{/if}}
-          <button type="button" class="tv2-addbtn" data-action="addSpectators" data-tooltip="Добавить зрителей из выделенных токенов" {{#if done}}disabled{{/if}}><i class="fa-solid fa-user-plus"></i> Токены</button>
+          <button type="button" class="tv2-addbtn" data-action="addSpectators" data-tooltip="Добавить зрителей из выделенных токенов" {{#if done}}disabled{{/if}}>Токены</button>
         </span>
         {{/unless}}
       </div>

@@ -116,7 +116,7 @@
               {{#each languages}}<button type="button" class="sw{{#if selected}} on{{/if}}" data-action="setField" data-field="language" data-value="{{key}}">{{short}}</button>{{/each}}
             </span>
           </div>
-          {{#if homelandInfo}}<span class="boon-pill"><i class="fa-solid fa-star"></i>Бонус родины: <b>+1 «{{homelandSkill}}»</b></span>{{/if}}
+          {{#if homelandInfo}}<span class="boon-pill">Бонус родины: <b>+1 «{{homelandSkill}}»</b></span>{{/if}}
         </div>
         <p class="hint">{{originHint}} Нильфгаард: 1–3 — центр, 4–10 — провинция; родной язык подбирается по региону.</p>
       </div>
@@ -152,7 +152,7 @@
         <label class="check wiz-quiet-lp" data-tooltip="Если отмечено, броски жизненного пути не засоряют чат">
           <input type="checkbox" data-field="quietLifepath" {{checked state.quietLifepath}}> Не отправлять броски в чат
         </label>
-        <span class="lp-legend"><i class="fa-solid fa-rotate-right"></i> переброс · <i class="fa-solid fa-list-ul"></i> выбрать · <i class="fa-solid fa-feather"></i> своё</span>
+        <span class="lp-legend">переброс · <i class="fa-solid fa-list-ul"></i> выбрать · <i class="fa-solid fa-feather"></i> своё</span>
       </div>
       {{/if}}
     </div>
@@ -261,7 +261,7 @@
           <img src="{{img}}" alt="" loading="lazy" decoding="async">
           {{#if selected}}<span class="seal">выбрано</span>{{/if}}
           {{#if lock}}<span class="lock">{{lock}}</span>{{/if}}
-          {{#if hasMagic}}<span class="pc-vigor" data-tooltip="Начальная Энергия: {{vigor}}"><i class="fa-solid fa-wand-sparkles"></i>{{vigor}}</span>{{/if}}
+          {{#if hasMagic}}<span class="pc-vigor" data-tooltip="Начальная Энергия: {{vigor}}">{{vigor}}</span>{{/if}}
         </div>
         <div class="pc-body">
           <span class="pc-name">{{name}}</span>
@@ -274,7 +274,7 @@
           {{/if}}
           <div class="pc-foot">
             <span class="pc-book">{{#if book}}{{book}}{{else}}Профессия{{/if}}</span>
-            <span class="pc-money"><i class="fa-solid fa-coins"></i>{{money}}</span>
+            <span class="pc-money">{{money}}</span>
           </div>
         </div>
       </div>

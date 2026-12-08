@@ -91,4 +91,6 @@ Foundry скачает последнюю версию и сам будет пр
   по заказу автора; название на обложке наложено шрифтом системы.
 - Шрифты Forum и IBM Plex Sans в `fonts/` — SIL Open Font License 1.1.
 - Фактуры в `assets/textures/` — из материалов ambientCG, CC0 1.0 (см. `assets/textures/ИСТОЧНИКИ.txt`).
+- Значки-медальоны в `assets/icons/` (состояния «Страх», «В полёте», «Бесплотен», значки эффектов худа, слон бестиария)
+  собраны `tools/make-icons.mjs` из рисунков game-icons.net (Lorc, Delapouite), CC BY 3.0 — см. `assets/icons/ИСТОЧНИКИ.txt`.
 - Звуки в `assets/sounds/` синтезированы для системы (`tools/make-sounds.py`) — свои, их можно раздавать.

@@ -1,0 +1,10 @@
+Значки в этой папке собраны скриптом tools/make-icons.mjs из рисунков game-icons.net
+(https://game-icons.net), лицензия CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
+Исходные рисунки — в src/, имя файла начинается с автора:
+
+- Lorc (https://lorcblog.blogspot.com): terror, feathered-wing, ghost, checked-shield,
+  bubbling-flask, hazard-sign, magic-swirl, targeting
+- Delapouite (https://delapouite.com): elephant
+
+Изменения: рисунок перекрашен и уменьшен, положен на тонированный медальон с насечками
+(в духе значков состояний системы).

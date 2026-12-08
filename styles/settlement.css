@@ -746,7 +746,10 @@
 .rs.rc .rc-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: linear-gradient(180deg, #070708, rgba(255, 240, 215, .09)); pointer-events: none; }
 .rs.rc .rc-head > * { position: relative; z-index: 1; }
 .rs.rc .rc-sock { --s: 50px; }
-.rs.rc .rc-head-t { flex: 1; min-width: 0; }
+.rs.rc .rc-head-t { flex: none; min-width: 0; }
+.rs.rc .rc-head h2, .rs.rc .rc-sub span { white-space: nowrap; }
+/* Кнопки шапки — своей группой справа: при узком окне переносятся внутри неё, а не сжимают заголовок в столбик */
+.rs.rc .rc-acts { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .rs.rc .rc-head h2 { margin: 0; padding: 0; border: 0; font: 400 24px/1.1 var(--vd-font-head); color: #f1ece0; text-shadow: 0 1px 0 #000, 0 2px 3px rgba(0, 0, 0, .8); }
 .rs.rc .rc-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 5px; font: 600 10px/1.1 var(--vd-font-body); letter-spacing: .15em; text-transform: uppercase; color: #c7b99f; }
 .rs.rc .rc-go { height: 34px; padding: 0 22px; }

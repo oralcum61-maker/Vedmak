@@ -5,7 +5,7 @@
     <button type="button" class="rs-x" data-action="page" data-dir="-1" aria-label="Прошлый месяц" data-tooltip="Прошлый месяц"><i class="fa-solid fa-chevron-left"></i></button>
     <h2><span class="rs-metal">{{pageMonth}}</span> <small>{{page.year}}</small></h2>
     <button type="button" class="rs-x" data-action="page" data-dir="1" aria-label="Следующий месяц" data-tooltip="Следующий месяц"><i class="fa-solid fa-chevron-right"></i></button>
-    {{#unless isCurrentPage}}<button type="button" class="rs-btn cal-back" data-action="today"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> К сегодня</button>{{/unless}}
+    {{#unless isCurrentPage}}<button type="button" class="rs-btn cal-back" data-action="today">К сегодня</button>{{/unless}}
   </header>
 
   <div class="cal-wd" aria-hidden="true">{{#each weekdays}}<span>{{this}}</span>{{/each}}</div>

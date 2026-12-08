@@ -458,6 +458,24 @@ body.system-vedmak .application.vd-core-win:not(.dialog) .window-content .form-f
   box-shadow: inset 0 1px 0 rgba(255, 235, 220, .25), inset 0 -2px 0 rgba(0, 0, 0, .3), 0 5px 12px -4px rgba(0, 0, 0, .9);
 }
 
+/* Подвал простых окон системы (DialogV2 «vedmak-dialog» без своего оформления — Владения отряда, подтверждения и т. п.):
+   та же сталь, что у окон ядра. :where — чтобы своё оформление подвала у окна (лагерь, лей-линии, поселения) брало верх. */
+:where(body.system-vedmak .application.vedmak-dialog:not(.check-dialog)) .form-footer :is(button, a.button) {
+  --button-background-color: #25262b; --button-border-color: var(--vd-edge); --button-text-color: var(--vd-text);
+  --button-hover-background-color: #2d2f34; --button-hover-border-color: var(--vd-edge); --button-hover-text-color: var(--vd-silver);
+  min-height: 2.1rem; border-radius: 2px;
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28));
+  box-shadow: var(--vd-lift-sm); text-shadow: 0 1px 0 rgba(0, 0, 0, .8);
+  font-family: var(--vd-font-body); font-weight: 600; font-size: .72rem; letter-spacing: .14em; text-transform: uppercase;
+}
+:where(body.system-vedmak .application.vedmak-dialog:not(.check-dialog)) .form-footer :is(button, a.button):active { box-shadow: var(--vd-sink-sm); }
+:where(body.system-vedmak .application.vedmak-dialog:not(.check-dialog)) .form-footer :is(button[autofocus], button.bright) {
+  --button-background-color: #44464d; --button-hover-background-color: #4e5158;
+  --button-text-color: #f3eee2; --button-hover-text-color: #fff;
+  background-image: var(--vd-gloss);
+  box-shadow: inset 0 1px 0 rgba(255, 235, 220, .25), inset 0 -2px 0 rgba(0, 0, 0, .3), 0 5px 12px -4px rgba(0, 0, 0, .9);
+}
+
 /* Вкладки — утопленная полоса, выбранная — серебро с кромкой киновари снизу */
 body.system-vedmak :is(.application.vd-core-win, .app.window-app:not(.vedmak)) .window-content nav.tabs {
   background: rgba(10, 11, 13, .5);

@@ -17,10 +17,10 @@
       <div class="eb-toolbar">
         <div class="eb-source-switch" role="tablist" aria-label="Источник существ">
           <button type="button" class="eb-src-btn{{#unless isWorldSource}} active{{/unless}}" data-action="setSource" data-source="bestiary" role="tab" aria-selected="{{#unless isWorldSource}}true{{else}}false{{/unless}}">
-            <i class="fa-solid fa-book-skull" aria-hidden="true"></i> Бестиарий <span class="eb-src-cnt">{{bestiaryCount}}</span>
+            Бестиарий <span class="eb-src-cnt">{{bestiaryCount}}</span>
           </button>
           <button type="button" class="eb-src-btn{{#if isWorldSource}} active{{/if}}" data-action="setSource" data-source="world" role="tab" aria-selected="{{#if isWorldSource}}true{{else}}false{{/if}}">
-            <i class="fa-solid fa-globe" aria-hidden="true"></i> Актёры мира <span class="eb-src-cnt">{{worldCount}}</span>
+            Актёры мира <span class="eb-src-cnt">{{worldCount}}</span>
           </button>
         </div>
         <div class="eb-search-wrap">
@@ -99,7 +99,7 @@
       </div>
 
       <div class="eb-presets">
-        <span class="eb-cap"><i class="fa-solid fa-bookmark" aria-hidden="true"></i> Пресеты</span>
+        <span class="eb-cap">Пресеты</span>
         <select name="ebPreset" aria-label="Сохранённые пресеты столкновений">
           <option value="">— выберите пресет —</option>
           {{#each presets}}
@@ -107,10 +107,10 @@
           {{/each}}
         </select>
         <button type="button" class="eb-preset-btn" data-action="loadPreset" data-tooltip="Загрузить выбранный пресет в состав" {{#unless selectedPresetId}}disabled{{/unless}}>
-          <i class="fa-solid fa-folder-open" aria-hidden="true"></i> Загрузить
+          Загрузить
         </button>
         <button type="button" class="eb-preset-btn eb-preset-save" data-action="savePreset" data-tooltip="Сохранить текущий состав как пресет" {{#unless hasRoster}}disabled{{/unless}}>
-          <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Сохранить
+          Сохранить
         </button>
         <button type="button" class="eb-preset-btn eb-preset-del" data-action="deletePreset" data-tooltip="Удалить выбранный пресет" aria-label="Удалить пресет" {{#unless selectedPresetId}}disabled{{/unless}}>
           <i class="fa-solid fa-trash" aria-hidden="true"></i>
@@ -147,16 +147,16 @@
 
       <footer class="eb-actions">
         <button type="button" class="eb-btn eb-btn-primary" data-action="spawnCombat" {{#unless hasRoster}}disabled{{/unless}}>
-          <i class="fa-solid fa-khanda" aria-hidden="true"></i> На сцену и в бой
+          На сцену и в бой
         </button>
         <button type="button" class="eb-btn eb-btn-steel" data-action="spawnOnly" {{#unless hasRoster}}disabled{{/unless}}>
-          <i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> Выставить на сцену
+          Выставить на сцену
         </button>
         <button type="button" class="eb-btn" data-action="postSummary" {{#unless hasRoster}}disabled{{/unless}}>
-          <i class="fa-solid fa-comment" aria-hidden="true"></i> В чат ведущему
+          В чат ведущему
         </button>
         <button type="button" class="eb-btn eb-btn-ghost" data-action="clearEncounter" {{#unless hasRoster}}disabled{{/unless}}>
-          <i class="fa-solid fa-trash" aria-hidden="true"></i> Очистить
+          Очистить
         </button>
       </footer>
     </section>

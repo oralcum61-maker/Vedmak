@@ -52,7 +52,7 @@
     <span class="bronze-tag">БОЕВЫЕ ПРИЁМЫ</span>
     <span class="rule"></span>
     <span class="hint-inline">Освоено {{learnedCount}} из {{totalCount}}</span>
-    <a class="add" data-action="ctOpenCatalog" data-tooltip="Открыть каталог боевых приёмов и добавить персонажу"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Из каталога</a>
+    <a class="add" data-action="ctOpenCatalog" data-tooltip="Открыть каталог боевых приёмов и добавить персонажу">Из каталога</a>
     <a class="add" data-action="itemCreate" data-type="technique" data-tooltip="Создать свой боевой приём">+ Добавить</a>
   </div>
 
@@ -82,7 +82,7 @@
           <div class="ct-tools">
             {{#unless t.learned}}
             <button type="button" class="ct-act train" data-action="ctTrainTechnique" data-tooltip="Бросок тренировки (СЛ {{t.dc}} · {{t.checksText}})">
-              <i class="fa-solid fa-dumbbell" aria-hidden="true"></i> Тренировка
+              Тренировка
             </button>
             {{else if t.isReaction}}
             <button type="button" class="ct-act react" data-action="ctUseReaction" data-tooltip="Применить реакцию (Shift — без окна)">

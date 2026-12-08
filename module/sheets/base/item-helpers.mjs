@@ -125,7 +125,7 @@ export async function onCashBankCheck(_event, target) {
 export async function onEffectCreate(event) {
   if (event?.detail > 1) return; // двойной щелчок — второй клик не создаёт дубль
   const [effect] = await this.actor.createEmbeddedDocuments("ActiveEffect", [{
-    name: "Новый эффект", img: "icons/svg/aura.svg"
+    name: "Новый эффект", img: "systems/vedmak/assets/icons/fx-aura.svg"
   }]);
   effect?.sheet.render(true);
 }

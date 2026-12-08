@@ -3,9 +3,9 @@
   <div class="gs-cap"><span class="rs-cap">Герои</span>{{#unless empty}}<button type="button" class="gs-link" data-action="pickAll" data-tooltip="Отметить всех или снять отметки">все / никого</button>{{/unless}}</div>
   {{#unless empty}}
   <div class="gs-party-actions">
-    <button type="button" class="rs-btn" data-action="partyCamp" data-tooltip="Общий привал отряда: ПЗ, Вын, раны, уход, дозор и календарь"><i class="fa-solid fa-campground" aria-hidden="true"></i> Привал</button>
-    <button type="button" class="rs-btn" data-action="grantReward" data-tooltip="Выдать ОУ и/или монеты отмеченным героям"><i class="fa-solid fa-coins" aria-hidden="true"></i> Награда / ОУ</button>
-    <button type="button" class="rs-btn" data-action="biomeEncounter" data-tooltip="Подобрать встречу из бестиария по биому отряда на карте, погоде и времени суток"><i class="fa-solid fa-skull" aria-hidden="true"></i> Встреча</button>
+    <button type="button" class="rs-btn" data-action="partyCamp" data-tooltip="Общий привал отряда: ПЗ, Вын, раны, уход, дозор и календарь">Привал</button>
+    <button type="button" class="rs-btn" data-action="grantReward" data-tooltip="Выдать ОУ и/или монеты отмеченным героям">Награда / ОУ</button>
+    <button type="button" class="rs-btn" data-action="biomeEncounter" data-tooltip="Подобрать встречу из бестиария по биому отряда на карте, погоде и времени суток">Встреча</button>
   </div>
   {{/unless}}
   <div class="gs-scroll">
@@ -23,8 +23,8 @@
         <div class="gs-state">
           {{#each statuses}}<button type="button" class="gs-st-btn" data-action="toggleStatus" data-status="{{id}}" data-tooltip="{{name}} — нажмите, чтобы снять"><img src="{{img}}" alt="{{name}}" loading="lazy" decoding="async"></button>{{/each}}
           {{#if critCount}}<span class="gs-crit" data-tooltip="{{crits}}">крит. ранений {{critCount}}</span>{{/if}}
-          {{#if adrenaline}}<span class="gs-adren{{#if adrenaline.urgent}} urgent{{/if}}" data-tooltip="{{adrenaline.tip}}"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> {{adrenaline.value}}/{{adrenaline.max}}{{#if adrenaline.tempHp}} <em>+{{adrenaline.tempHp}}</em>{{/if}}</span>{{/if}}
-          {{#if hexCount}}<button type="button" class="gs-hex" data-action="inspectHexes" data-tooltip="Порча: {{hexTip}} — нажмите, чтобы открыть условия снятия или снять"><i class="fa-solid fa-wand-sparkles" aria-hidden="true"></i> порча {{hexCount}}</button>{{/if}}
+          {{#if adrenaline}}<span class="gs-adren{{#if adrenaline.urgent}} urgent{{/if}}" data-tooltip="{{adrenaline.tip}}">{{adrenaline.value}}/{{adrenaline.max}}{{#if adrenaline.tempHp}} <em>+{{adrenaline.tempHp}}</em>{{/if}}</span>{{/if}}
+          {{#if hexCount}}<button type="button" class="gs-hex" data-action="inspectHexes" data-tooltip="Порча: {{hexTip}} — нажмите, чтобы открыть условия снятия или снять">порча {{hexCount}}</button>{{/if}}
           {{#if medicsOn}}<button type="button" class="gs-disease-pill{{#unless diseaseCount}} empty{{/unless}}" data-action="inspectDiseases" data-tooltip="{{diseaseTip}}"><i class="fa-solid fa-virus" aria-hidden="true"></i>{{#if diseaseCount}} {{diseaseCount}}{{else}} +{{/if}}</button>{{/if}}
           {{#if wantedOn}}<button type="button" class="gs-wanted-pill t-{{wantedTone}}{{#unless wantedHeat}} empty{{/unless}}" data-action="inspectWanted" data-tooltip="{{wantedTip}}"><i class="fa-solid fa-fire" aria-hidden="true"></i>{{#if wantedHeat}} {{wantedHeat}}{{else}} +{{/if}}</button>{{/if}}
           <button type="button" class="gs-st-add" data-action="pickStatus" data-tooltip="Наложить или снять состояние" aria-label="Состояния"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>

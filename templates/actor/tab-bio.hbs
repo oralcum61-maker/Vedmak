@@ -20,7 +20,7 @@
         {{else}}
         <div class="line focus-line">
           <span class="cap">Кампания</span>
-          <a class="mini" data-action="contractBoard" data-tooltip="Доска заказов и репутация фракций"><i class="fa-solid fa-scroll"></i> Доска заказов</a>
+          <a class="mini" data-action="contractBoard" data-tooltip="Доска заказов и репутация фракций">Доска заказов</a>
         </div>
         {{/if}}
         {{#if isWitcher}}
@@ -39,7 +39,7 @@
           <div class="vd-bio-estate-chips">
             {{#each linkedEstates}}
             <button type="button" class="vd-bio-estate-chip" data-action="openLinkedEstate" data-estate-uuid="{{uuid}}" data-tooltip="Открыть владение ({{upkeep}} кр./мес.)">
-              <i class="fa-solid fa-chess-rook" aria-hidden="true"></i> {{name}}
+              {{name}}
             </button>
             {{/each}}
           </div>

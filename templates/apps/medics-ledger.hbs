@@ -21,13 +21,13 @@
 
   <div class="vd-med-actors">
     <label class="vd-med-pick">
-      <span><i class="fa-solid fa-bed-pulse" aria-hidden="true"></i> Пациент</span>
+      <span>Пациент</span>
       <select name="medPatient" aria-label="Пациент">
         {{#each patients}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{else}}<option value="">— нет персонажей —</option>{{/each}}
       </select>
     </label>
     <label class="vd-med-pick">
-      <span><i class="fa-solid fa-hand-holding-medical" aria-hidden="true"></i> Целитель</span>
+      <span>Целитель</span>
       <select name="medHealer" aria-label="Целитель">
         {{#each healers}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{else}}<option value="">— сам пациент —</option>{{/each}}
       </select>
@@ -64,15 +64,15 @@
         </dl>
         <div class="vd-med-acts">
           {{#unless diagnosed}}
-          <button type="button" class="go-btn blood" data-action="diagnose"><i class="fa-solid fa-stethoscope"></i> Диагноз СЛ 14</button>
+          <button type="button" class="go-btn blood" data-action="diagnose">Диагноз СЛ 14</button>
           {{/unless}}
           {{#unless hiddenFromPlayer}}
-          <button type="button" class="go-btn {{#if diagnosed}}blood{{else}}steel{{/if}}" data-action="treat"><i class="fa-solid fa-kit-medical"></i> Лечить СЛ {{def.cureDc}}</button>
+          <button type="button" class="go-btn {{#if diagnosed}}blood{{else}}steel{{/if}}" data-action="treat">Лечить СЛ {{def.cureDc}}</button>
           {{/unless}}
           {{#if ../gm}}
-            {{#unless diagnosed}}<button type="button" class="go-btn steel" data-action="reveal" data-tooltip="Раскрыть диагноз без броска"><i class="fa-solid fa-eye"></i> Раскрыть</button>{{/unless}}
-            <button type="button" class="go-btn steel" data-action="tick" data-tooltip="Применить периодический эффект болезни"><i class="fa-solid fa-clock"></i> Тик</button>
-            <button type="button" class="go-btn steel vd-med-act-del" data-action="remove" data-tooltip="Снять недуг с персонажа"><i class="fa-solid fa-trash"></i> Снять</button>
+            {{#unless diagnosed}}<button type="button" class="go-btn steel" data-action="reveal" data-tooltip="Раскрыть диагноз без броска">Раскрыть</button>{{/unless}}
+            <button type="button" class="go-btn steel" data-action="tick" data-tooltip="Применить периодический эффект болезни">Тик</button>
+            <button type="button" class="go-btn steel vd-med-act-del" data-action="remove" data-tooltip="Снять недуг с персонажа">Снять</button>
           {{/if}}
         </div>
       </article>
@@ -82,7 +82,7 @@
         <h3>{{#if actor}}Активных недугов нет{{else}}Персонаж не выбран{{/if}}</h3>
         <p>{{#if actor}}У «{{actor.name}}» нет активных болезней и проклятий.{{else}}Выберите персонажа для просмотра недугов.{{/if}}</p>
         {{#if gm}}{{#if actor}}
-        <button type="button" class="go-btn steel" data-action="switchTab" data-tab="catalog"><i class="fa-solid fa-book-medical"></i> Открыть справочник</button>
+        <button type="button" class="go-btn steel" data-action="switchTab" data-tab="catalog">Открыть справочник</button>
         {{/if}}{{/if}}
       </div>
       {{/each}}
@@ -105,8 +105,8 @@
         </dl>
         {{#if ../gm}}{{#if ../actor}}
         <div class="vd-med-acts">
-          <button type="button" class="go-btn blood" data-action="infectSave"><i class="fa-solid fa-dice-d20"></i> Заразить ({{resistLabel}})</button>
-          <button type="button" class="go-btn steel" data-action="infectDirect"><i class="fa-solid fa-syringe"></i> Без броска</button>
+          <button type="button" class="go-btn blood" data-action="infectSave">Заразить ({{resistLabel}})</button>
+          <button type="button" class="go-btn steel" data-action="infectDirect">Без броска</button>
         </div>
         {{/if}}{{/if}}
       </article>

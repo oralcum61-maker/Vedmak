@@ -30,11 +30,11 @@ export const STATUS_EFFECTS = [
   { id: "invisible",    name: "Невидимость",         img: "systems/vedmak/assets/fan/status/st-invisible.webp" },
   { id: "withdrawal",   name: "Ломка",               img: "systems/vedmak/assets/fan/status/st-withdrawal.webp" },
   // Ужас Истинной формы высшего вампира, «Парализующий ужас» Монарха
-  { id: "frightened",   name: "Страх",               img: "icons/svg/terror.svg" },
+  { id: "frightened",   name: "Страх",               img: "systems/vedmak/assets/icons/status-frightened.svg" },
   // Летающие чудовища (способность «Полёт»): сбивает урон выше порога и дезориентация (combat/monster-traits.mjs)
-  { id: "flying",       name: "В полёте",            img: "icons/svg/wing.svg" },
+  { id: "flying",       name: "В полёте",            img: "systems/vedmak/assets/icons/status-flying.svg" },
   // Временная бесплотность: «Ускользание» призрака и покаянника, Скрытый в облике дыма (combat/monster-traits.mjs)
-  { id: "incorporeal",  name: "Бесплотен",           img: "icons/svg/aura.svg" }
+  { id: "incorporeal",  name: "Бесплотен",           img: "systems/vedmak/assets/icons/status-incorporeal.svg" }
 ];
 
 /** Описания статусов для подсказок и листа. */

@@ -818,7 +818,7 @@ body.system-vedmak #tooltip, body.system-vedmak .locked-tooltip {
 .vedmak .craft-tab .craft-head { margin: .2rem 0 .1rem; }
 
 /* Эмалевая кнопка действия: выпить / нанести — фиолет, масло — зелень, бросить и изготовить — киноварь */
-.vedmak :is(.craft-tab, .magic-tab, .bio-tab, .wizard, .investigation, .tavern, .vd-cb, .storage-sheet, .vd-med, .vd-bank, .vd-est, .vd-sg) .go-btn {
+.vedmak :is(.craft-tab, .magic-tab, .bio-tab, .wizard, .investigation, .tavern, .vd-cb, .storage-sheet, .vd-med, .vd-bank, .vd-est, .vd-est-dir, .vd-sg) .go-btn {
   flex: none; width: auto; height: 1.75rem; padding: 0 .8rem; margin: 0; line-height: 1;
   display: inline-flex; align-items: center; justify-content: center; gap: .38rem;
   font-family: var(--vd-font-body); font-weight: 600; font-size: .66rem; letter-spacing: .16em; text-transform: uppercase; color: #fff3ea;
@@ -827,12 +827,12 @@ body.system-vedmak #tooltip, body.system-vedmak .locked-tooltip {
   box-shadow: inset 0 1px 0 rgba(255,235,220,.4), inset 0 -2px 0 rgba(0,0,0,.3), 0 5px 12px -4px rgba(0,0,0,.9);
   text-shadow: 0 -1px 0 rgba(0,0,0,.5);
 }
-.vedmak :is(.craft-tab, .magic-tab, .bio-tab, .wizard, .investigation, .tavern, .vd-cb, .storage-sheet, .vd-med, .vd-bank, .vd-est, .vd-sg) .go-btn:hover { filter: brightness(1.12); }
-.vedmak :is(.craft-tab, .magic-tab, .bio-tab, .wizard, .investigation, .tavern, .vd-cb, .storage-sheet, .vd-med, .vd-bank, .vd-est, .vd-sg) .go-btn:active { box-shadow: inset 0 2px 4px rgba(0,0,0,.45); }
-.vedmak :is(.craft-tab, .magic-tab, .bio-tab, .wizard, .investigation, .tavern, .vd-cb, .storage-sheet, .vd-med, .vd-bank, .vd-est, .vd-sg) .go-btn.blood { --vd-go: #b8432c; }
-.vedmak :is(.craft-tab, .magic-tab, .bio-tab, .wizard, .investigation, .tavern, .vd-cb, .storage-sheet, .vd-med, .vd-bank, .vd-est, .vd-sg) .go-btn.arcane { --vd-go: #6b4f9a; }
-.vedmak :is(.craft-tab, .magic-tab, .bio-tab, .wizard, .investigation, .tavern, .vd-cb, .storage-sheet, .vd-med, .vd-bank, .vd-est, .vd-sg) .go-btn.oil { --vd-go: #5c6e34; }
-.vedmak :is(.craft-tab, .magic-tab, .bio-tab, .wizard, .investigation, .tavern, .vd-cb, .storage-sheet, .vd-med, .vd-bank, .vd-est, .vd-sg) .go-btn.steel {
+.vedmak :is(.craft-tab, .magic-tab, .bio-tab, .wizard, .investigation, .tavern, .vd-cb, .storage-sheet, .vd-med, .vd-bank, .vd-est, .vd-est-dir, .vd-sg) .go-btn:hover { filter: brightness(1.12); }
+.vedmak :is(.craft-tab, .magic-tab, .bio-tab, .wizard, .investigation, .tavern, .vd-cb, .storage-sheet, .vd-med, .vd-bank, .vd-est, .vd-est-dir, .vd-sg) .go-btn:active { box-shadow: inset 0 2px 4px rgba(0,0,0,.45); }
+.vedmak :is(.craft-tab, .magic-tab, .bio-tab, .wizard, .investigation, .tavern, .vd-cb, .storage-sheet, .vd-med, .vd-bank, .vd-est, .vd-est-dir, .vd-sg) .go-btn.blood { --vd-go: #b8432c; }
+.vedmak :is(.craft-tab, .magic-tab, .bio-tab, .wizard, .investigation, .tavern, .vd-cb, .storage-sheet, .vd-med, .vd-bank, .vd-est, .vd-est-dir, .vd-sg) .go-btn.arcane { --vd-go: #6b4f9a; }
+.vedmak :is(.craft-tab, .magic-tab, .bio-tab, .wizard, .investigation, .tavern, .vd-cb, .storage-sheet, .vd-med, .vd-bank, .vd-est, .vd-est-dir, .vd-sg) .go-btn.oil { --vd-go: #5c6e34; }
+.vedmak :is(.craft-tab, .magic-tab, .bio-tab, .wizard, .investigation, .tavern, .vd-cb, .storage-sheet, .vd-med, .vd-bank, .vd-est, .vd-est-dir, .vd-sg) .go-btn.steel {
   color: var(--vd-text); background-color: #2a2c31; background-image: linear-gradient(180deg, rgba(255,245,225,.1), rgba(0,0,0,.28));
   box-shadow: var(--vd-lift-sm); text-shadow: 0 1px 0 rgba(0,0,0,.8);
 }
@@ -1238,7 +1238,12 @@ body.system-vedmak #tooltip, body.system-vedmak .locked-tooltip {
   padding: .55rem .9rem; font-size: .74rem; color: #bab4a8;
   background: var(--vd-well); border: 1px solid #040405; border-radius: 2px; box-shadow: var(--vd-sink-sm);
 }
-.vedmak .magic-tab .learn summary { cursor: var(--cursor-pointer); font-family: var(--vd-font-head); font-size: .95rem; color: #d6d0c2; }
+.vedmak .magic-tab .learn summary { display: flex; align-items: center; gap: 7px; list-style: none; cursor: var(--cursor-pointer); font-family: var(--vd-font-head); font-size: .95rem; color: #d6d0c2; }
+/* Свой уголок вместо треугольника браузера — как у сворачиваемых разделов окон проверок */
+.vedmak .magic-tab .learn summary::-webkit-details-marker { display: none; }
+.vedmak .magic-tab .learn summary::before { content: "▸"; font-size: .7rem; color: #8d887e; transition: transform .15s; }
+.vedmak .magic-tab .learn[open] summary::before { transform: rotate(90deg); }
+.vedmak .magic-tab .learn summary:hover { color: #f1ece0; }
 .vedmak .magic-tab .learn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: .6rem; margin-top: .6rem; }
 .vedmak .magic-tab .learn-col { display: flex; flex-direction: column; gap: .2rem; }
 .vedmak .magic-tab .learn-col b { font-weight: 500; color: #ece7db; }

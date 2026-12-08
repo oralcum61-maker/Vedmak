@@ -7,30 +7,30 @@
     </div>
     <nav class="vd-cb-tabs" role="tablist">
       <button type="button" class="vd-cb-tab{{#if isContracts}} active{{/if}}" data-action="switchTab" data-tab="contracts">
-        <i class="fa-solid fa-scroll"></i> Заказы <span class="vd-cb-cnt">{{counts.all}}</span>
+        Заказы <span class="vd-cb-cnt">{{counts.all}}</span>
       </button>
       <button type="button" class="vd-cb-tab{{#if isFactions}} active{{/if}}" data-action="switchTab" data-tab="factions">
-        <i class="fa-solid fa-shield-halved"></i> Фракции <span class="vd-cb-cnt">{{factionList.length}}</span>
+        Фракции <span class="vd-cb-cnt">{{factionList.length}}</span>
       </button>
       {{#if wantedOn}}
       <button type="button" class="vd-cb-tab{{#if isWanted}} active{{/if}}{{#if (gt wantedBadge 0)}} has-heat{{/if}}" data-action="switchTab" data-tab="wanted">
-        <i class="fa-solid fa-fire"></i> Розыск {{#if (gt wantedBadge 0)}}<span class="vd-cb-cnt is-heat">{{wantedBadge}}</span>{{/if}}
+        Розыск {{#if (gt wantedBadge 0)}}<span class="vd-cb-cnt is-heat">{{wantedBadge}}</span>{{/if}}
       </button>
       {{/if}}
     </nav>
     <div class="vd-cb-top-acts">
       {{#if isContracts}}
-        {{#if gm}}<button type="button" class="go-btn blood" data-action="addContract"><i class="fa-solid fa-plus"></i> Новый заказ</button>{{/if}}
+        {{#if gm}}<button type="button" class="go-btn blood" data-action="addContract">+ Новый заказ</button>{{/if}}
       {{else if isFactions}}
         {{#if gm}}
-          {{#if dipOn}}<button type="button" class="go-btn steel" data-action="openFactionCatalog" data-tooltip="Добавить любую из 32 канонических фракций Континента"><i class="fa-solid fa-book"></i> Каталог (32)</button>{{/if}}
-          <button type="button" class="go-btn blood" data-action="addFaction"><i class="fa-solid fa-plus"></i> Новая</button>
+          {{#if dipOn}}<button type="button" class="go-btn steel" data-action="openFactionCatalog" data-tooltip="Добавить любую из 32 канонических фракций Континента">Каталог (32)</button>{{/if}}
+          <button type="button" class="go-btn blood" data-action="addFaction">+ Новая</button>
           <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="resetFactions" data-tooltip="Вернуть 10 базовых фракций Континента"><i class="fa-solid fa-rotate-left"></i></button>
         {{/if}}
       {{else if isWanted}}
         {{#if gm}}
-          <button type="button" class="go-btn blood" data-action="wantedAudit" data-tooltip="Провести аудит улик и контрабанды в начале сессии"><i class="fa-solid fa-magnifying-glass"></i> Аудит</button>
-          <button type="button" class="go-btn steel" data-action="wantedEnforcers" data-tooltip="Выслать силы преследования через Конструктор столкновений"><i class="fa-solid fa-swords"></i> Каратели</button>
+          <button type="button" class="go-btn blood" data-action="wantedAudit" data-tooltip="Провести аудит улик и контрабанды в начале сессии">Аудит</button>
+          <button type="button" class="go-btn steel" data-action="wantedEnforcers" data-tooltip="Выслать силы преследования через Конструктор столкновений">Каратели</button>
         {{/if}}
       {{/if}}
     </div>
@@ -44,7 +44,7 @@
     <button type="button" class="vd-cb-flt{{#if (eq filter "done")}} on{{/if}}" data-action="setFilter" data-filter="done">Выполнены ({{counts.done}})</button>
     {{#if hasContextFilter}}
     <button type="button" class="vd-cb-flt on vd-cb-ctx-flt" data-action="clearContextFilter" data-tooltip="Сбросить фильтр места/региона и показать все заказы">
-      <i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{contextFilterLabel}} <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      {{contextFilterLabel}} <i class="fa-solid fa-xmark" aria-hidden="true"></i>
     </button>
     {{/if}}
   </div>
@@ -74,11 +74,11 @@
           <div class="vd-cb-badges">
             <span class="vd-cb-badge t-{{statusTone}}"><i class="{{statusIcon}}"></i> {{statusLabel}}</span>
             <span class="vd-cb-badge vd-cb-skull-badge" title="Опасность: {{skulls}} из 5" aria-label="Опасность: {{skulls}} из 5">{{#each skullList}}<i class="fa-solid fa-skull" aria-hidden="true"></i>{{/each}}</span>
-            {{#if location}}<span class="vd-cb-badge"><i class="fa-solid fa-location-dot"></i> {{location}}</span>{{/if}}
+            {{#if location}}<span class="vd-cb-badge">{{location}}</span>{{/if}}
             {{#if factionName}}<span class="vd-cb-badge">{{#if factionCrest}}<img class="vd-cb-mini-crest" src="{{factionCrest}}" alt="" loading="lazy" decoding="async">{{else}}<i class="fa-solid fa-shield-halved"></i>{{/if}} {{factionName}}</span>{{/if}}
-            {{#if deadlineLabel}}<span class="vd-cb-badge{{#if isOverdue}} t-bad{{/if}}"><i class="fa-solid fa-hourglass-half"></i> {{deadlineLabel}}</span>{{/if}}
-            {{#if mysteryLinked}}<span class="vd-cb-badge {{#if mysteryLinked.solved}}t-ok{{else}}t-run{{/if}}"><i class="fa-solid fa-magnifying-glass"></i> Тайна: {{mysteryLinked.statusLabel}}</span>{{/if}}
-            {{#unless visible}}<span class="vd-cb-badge t-bad"><i class="fa-solid fa-eye-slash"></i> Скрыт от игроков</span>{{/unless}}
+            {{#if deadlineLabel}}<span class="vd-cb-badge{{#if isOverdue}} t-bad{{/if}}">{{deadlineLabel}}</span>{{/if}}
+            {{#if mysteryLinked}}<span class="vd-cb-badge {{#if mysteryLinked.solved}}t-ok{{else}}t-run{{/if}}">Тайна: {{mysteryLinked.statusLabel}}</span>{{/if}}
+            {{#unless visible}}<span class="vd-cb-badge t-bad">Скрыт от игроков</span>{{/unless}}
           </div>
         </div>
         {{#if ../gm}}
@@ -122,7 +122,7 @@
       <div class="vd-cb-box">
         <div class="vd-cb-cap-row">
           <span class="vd-cb-cap">Этапы заказа</span>
-          {{#if ../gm}}<button type="button" class="vd-cb-mini" data-action="addStep"><i class="fa-solid fa-plus"></i> Этап</button>{{/if}}
+          {{#if ../gm}}<button type="button" class="vd-cb-mini" data-action="addStep">+ Этап</button>{{/if}}
         </div>
         <ul class="vd-cb-steps">
           {{#each steps}}
@@ -151,16 +151,16 @@
     </div>
     {{#with curContract}}
     <footer class="vd-cb-actions">
-      {{#if hasMapPoint}}<button type="button" class="go-btn steel" data-action="flyMap"><i class="fa-solid fa-compass"></i> На карте</button>{{/if}}
+      {{#if hasMapPoint}}<button type="button" class="go-btn steel" data-action="flyMap">На карте</button>{{/if}}
       {{#if mysteryLinked}}
-      <button type="button" class="go-btn steel" data-action="toMystery" data-tooltip="Открыть связанную тайну «{{mysteryLinked.goal}}» ({{mysteryLinked.statusLabel}})"><i class="fa-solid fa-magnifying-glass"></i> Открыть тайну</button>
+      <button type="button" class="go-btn steel" data-action="toMystery" data-tooltip="Открыть связанную тайну «{{mysteryLinked.goal}}» ({{mysteryLinked.statusLabel}})">Открыть тайну</button>
       {{else if ../gm}}
-      <button type="button" class="go-btn steel" data-action="toMystery"><i class="fa-solid fa-magnifying-glass"></i> В Расследования</button>
+      <button type="button" class="go-btn steel" data-action="toMystery">В Расследования</button>
       {{/if}}
       {{#if ../gm}}
-        <button type="button" class="go-btn steel" data-action="postNotice"><i class="fa-solid fa-comment"></i> В чат</button>
-        {{#if monsterUuid}}<button type="button" class="go-btn steel" data-action="spawnMonsters"><i class="fa-solid fa-dragon"></i> На сцену</button>{{/if}}
-        {{#if canComplete}}<button type="button" class="go-btn blood vd-cb-push" data-action="completeOrder"><i class="fa-solid fa-coins"></i> Сдать и выдать награду</button>{{/if}}
+        <button type="button" class="go-btn steel" data-action="postNotice">В чат</button>
+        {{#if monsterUuid}}<button type="button" class="go-btn steel" data-action="spawnMonsters">На сцену</button>{{/if}}
+        {{#if canComplete}}<button type="button" class="go-btn blood vd-cb-push" data-action="completeOrder">Сдать и выдать награду</button>{{/if}}
       {{/if}}
     </footer>
     {{/with}}
@@ -170,7 +170,7 @@
 
   {{#if isFactions}}
   <div class="vd-cb-actor-bar">
-    <span class="vd-cb-actor-cap"><i class="fa-solid fa-user" aria-hidden="true"></i> Персонаж</span>
+    <span class="vd-cb-actor-cap">Персонаж</span>
     {{#if curActor}}
     <img class="vd-cb-actor-ava" src="{{curActor.img}}" alt="" decoding="async">
     {{#if hasMultipleActors}}
@@ -180,14 +180,14 @@
     {{else}}
     <b class="vd-cb-actor-name">{{curActor.name}}</b>
     {{/if}}
-    <button type="button" class="vd-cb-mini" data-action="openSelectedActor" data-tooltip="Открыть лист персонажа"><i class="fa-solid fa-id-card" aria-hidden="true"></i> Лист</button>
+    <button type="button" class="vd-cb-mini" data-action="openSelectedActor" data-tooltip="Открыть лист персонажа">Лист</button>
     {{else}}
     <span class="hint">В мире пока нет персонажей.</span>
     {{/if}}
   </div>
   {{#if pendingRumors.length}}
   <div class="vd-rumor-bar">
-    <span class="vd-rumor-cap"><i class="fa-solid fa-envelope-open-text"></i> Вести в пути ({{pendingRumors.length}}):</span>
+    <span class="vd-rumor-cap">Вести в пути ({{pendingRumors.length}}):</span>
     <div class="vd-rumor-list">
       {{#each pendingRumors}}
       <span class="vd-rumor-chip{{#if ready}} is-ready{{/if}}" data-rumor-id="{{id}}">
@@ -227,16 +227,16 @@
             <div class="vd-cb-badges">
               <span class="vd-cb-badge t-{{standingTone}}">{{standingLabel}} ({{standingSigned}})</span>
               <span class="vd-cb-badge">{{socialHint}}</span>
-              {{#unless visible}}<span class="vd-cb-badge t-bad"><i class="fa-solid fa-eye-slash"></i> Скрыта от игроков</span>{{/unless}}
+              {{#unless visible}}<span class="vd-cb-badge t-bad">Скрыта от игроков</span>{{/unless}}
             </div>
           </div>
         </div>
         <div class="vd-cb-hacts">
           {{#if ../dipOn}}
-          <button type="button" class="go-btn steel" data-action="rollRecognition" data-tooltip="Проверить, узнал ли НИП героя (1d10 ≤ Репутация)"><i class="fa-solid fa-eye"></i> Узнал ли НИП?</button>
+          <button type="button" class="go-btn steel" data-action="rollRecognition" data-tooltip="Проверить, узнал ли НИП героя (1d10 ≤ Репутация)">Узнал ли НИП?</button>
           {{/if}}
           {{#if ../gm}}
-          {{#if ../dipOn}}<button type="button" class="go-btn blood" data-action="openDiplomatShift" data-tooltip="Изменить ПФ (±2 / ±5 / ±15 / ±30, слухи, цепная реакция)"><i class="fa-solid fa-scale-balanced"></i> Изменить ПФ</button>{{/if}}
+          {{#if ../dipOn}}<button type="button" class="go-btn blood" data-action="openDiplomatShift" data-tooltip="Изменить ПФ (±2 / ±5 / ±15 / ±30, слухи, цепная реакция)">Изменить ПФ</button>{{/if}}
           <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="editFaction" data-tooltip="Править фракцию"><i class="fa-solid fa-pen"></i></button>
           <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="deleteFaction" data-tooltip="Удалить фракцию"><i class="fa-solid fa-trash"></i></button>
           {{/if}}
@@ -342,7 +342,7 @@
   {{/if}}
   {{#if isWanted}}
   <div class="vd-cb-actor-bar">
-    <span class="vd-cb-actor-cap"><i class="fa-solid fa-user" aria-hidden="true"></i> Персонаж</span>
+    <span class="vd-cb-actor-cap">Персонаж</span>
     {{#if curActor}}
     <img class="vd-cb-actor-ava" src="{{curActor.img}}" alt="" decoding="async">
     {{#if hasMultipleActors}}
@@ -352,7 +352,7 @@
     {{else}}
     <b class="vd-cb-actor-name">{{curActor.name}}</b>
     {{/if}}
-    <button type="button" class="vd-cb-mini" data-action="openSelectedActor" data-tooltip="Открыть лист персонажа"><i class="fa-solid fa-id-card" aria-hidden="true"></i> Лист</button>
+    <button type="button" class="vd-cb-mini" data-action="openSelectedActor" data-tooltip="Открыть лист персонажа">Лист</button>
     {{else}}
     <span class="hint">В мире пока нет персонажей.</span>
     {{/if}}
@@ -365,7 +365,7 @@
         {{#if currentParty}}<i class="fa-solid fa-location-dot" data-tooltip="Текущий регион"></i> {{/if}}{{label}}{{#if (gt heat 0)}} <b>{{heat}}</b>{{/if}}
       </button>
       {{/each}}
-      {{#if ../gm}}<button type="button" class="vd-reg-pill vd-reg-add" data-action="editWantedRegions" data-tooltip="Свои регионы кампании: добавить, переименовать, убрать"><i class="fa-solid fa-plus" aria-hidden="true"></i> Свои регионы</button>{{/if}}
+      {{#if ../gm}}<button type="button" class="vd-reg-pill vd-reg-add" data-action="editWantedRegions" data-tooltip="Свои регионы кампании: добавить, переименовать, убрать">+ Свои регионы</button>{{/if}}
     </div>
 
     <div class="vd-wanted-grid">
@@ -444,7 +444,7 @@
         <div class="vd-cb-box secret">
           <div class="vd-cb-cap-row">
             <span class="vd-cb-cap">Реестр улик ({{activeEvidenceCount}} актив.)</span>
-            <button type="button" class="vd-cb-mini" data-action="wantedAddEvidence"><i class="fa-solid fa-plus"></i> Улика</button>
+            <button type="button" class="vd-cb-mini" data-action="wantedAddEvidence">+ Улика</button>
           </div>
           <ul class="vd-ev-list">
             {{#each evidence}}

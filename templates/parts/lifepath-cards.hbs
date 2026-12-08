@@ -10,7 +10,7 @@
   {{/if}}
   {{#if editable}}
   <span class="lp-ctl">
-    <a class="lp-die" data-action="{{action}}" data-path="{{path}}" data-tooltip="Перебросить этот пункт (d{{sides}}); выпало {{value}}"><i class="fa-solid fa-rotate-right"></i>{{value}}</a>
+    <a class="lp-die" data-action="{{action}}" data-path="{{path}}" data-tooltip="Перебросить этот пункт (d{{sides}}); выпало {{value}}">{{value}}</a>
     {{#if options}}
     {{!-- Свой результат: список прячется под значком, чтобы не сжиматься в обрубок рядом с текстом --}}
     <label class="lp-pick" data-tooltip="Выбрать результат из таблицы"><i class="fa-solid fa-list-ul"></i>

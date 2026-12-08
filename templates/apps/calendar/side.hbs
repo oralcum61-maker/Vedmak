@@ -16,10 +16,10 @@
         data-tooltip="{{label}}{{#if hint}} — {{hint}}{{/if}}" aria-label="{{label}}"><i class="{{glyph}}" aria-hidden="true"></i><span>{{#if short}}{{short}}{{else}}{{label}}{{/if}}</span></button>{{/each}}
     </div>
     <div class="cal-rail cal-wacts">
-      <button type="button" data-action="rollWeather" data-tooltip="Погода наугад — по времени года"><i class="fa-solid fa-dice-d10" aria-hidden="true"></i> Наугад</button>
+      <button type="button" data-action="rollWeather" data-tooltip="Погода наугад — по времени года">Наугад</button>
       <button type="button" class="{{#if weather.auto}}on{{/if}}" data-action="autoWeather" aria-pressed="{{weather.auto}}"
-        data-tooltip="{{#if weather.auto}}Погода меняется сама с каждым новым днём{{else}}Погода держится, пока её не сменят{{/if}}"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Сама</button>
-      <button type="button" data-action="announce" data-tooltip="Карточка дня в чат: погода, праздник, луна"><i class="fa-solid fa-comment" aria-hidden="true"></i> В чат</button>
+        data-tooltip="{{#if weather.auto}}Погода меняется сама с каждым новым днём{{else}}Погода держится, пока её не сменят{{/if}}">Сама</button>
+      <button type="button" data-action="announce" data-tooltip="Карточка дня в чат: погода, праздник, луна">В чат</button>
     </div>
     {{#if scene}}
     <label class="cal-scene"><input type="checkbox" data-action="sceneToggle" {{#if scene.follows}}checked{{/if}}>
@@ -28,7 +28,7 @@
     {{/if}}
 
     <div class="cal-ctl-h cal-hols-h"><h3>Праздники {{page.year}}</h3>
-      {{#if gm}}<button type="button" class="rs-btn cal-add" data-action="addHoliday"><i class="fa-solid fa-plus" aria-hidden="true"></i> Свой</button>{{/if}}</div>
+      {{#if gm}}<button type="button" class="rs-btn cal-add" data-action="addHoliday">+ Свой</button>{{/if}}</div>
     {{#if editing}}
     <div class="cal-hol-form">
       <input type="text" name="hol-name" value="{{editing.name}}" placeholder="Название" aria-label="Название">

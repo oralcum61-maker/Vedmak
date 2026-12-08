@@ -318,7 +318,7 @@ function normalizeEntry(tabId, raw) {
   const base = {
     uuid: raw.uuid,
     name: raw.name,
-    img: raw.img || "icons/svg/item-bag.svg",
+    img: raw.img || "icons/containers/bags/pack-leather-brown.webp",
     docType: TAB_BY_ID[tabId].docType,
     cost: 0,
     metric: 0,

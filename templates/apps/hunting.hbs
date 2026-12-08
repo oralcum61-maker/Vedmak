@@ -2,10 +2,10 @@
   <header class="hp-head">
     <div class="hp-mode-switch" role="group" aria-label="Режим вылазки">
       <button type="button" class="hp-mode-btn{{#unless isFish}} active{{/unless}}" data-action="setMode" data-mode="hunt">
-        <i class="fa-solid fa-paw" aria-hidden="true"></i> Охота
+        Охота
       </button>
       <button type="button" class="hp-mode-btn{{#if isFish}} active{{/if}}" data-action="setMode" data-mode="fish">
-        <i class="fa-solid fa-fish-fins" aria-hidden="true"></i> Рыбалка
+        Рыбалка
       </button>
     </div>
     <div class="hp-actor-pick">
@@ -140,10 +140,10 @@
           </div>
           {{#if canClaim}}
           <button type="button" class="hp-claim-btn" data-action="claimLoot">
-            <i class="fa-solid fa-box-open" aria-hidden="true"></i> Добавить добычу в инвентарь
+            Добавить добычу в инвентарь
           </button>
           {{else}}
-          <span class="hp-claimed-tag"><i class="fa-solid fa-check" aria-hidden="true"></i> Добавлено в инвентарь</span>
+          <span class="hp-claimed-tag">Добавлено в инвентарь</span>
           {{/if}}
         </div>
         {{/if}}

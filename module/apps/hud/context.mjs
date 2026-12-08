@@ -195,7 +195,7 @@ function buildStonesAndBuffsContext(actor, system, combat) {
   const maintainedIds = new Set(maintained.map(e => e.id));
   const stoneList = [];
   if (system.shield?.value) {
-    stoneList.push({ kind: "steel", img: "icons/svg/shield.svg", num: system.shield.value, tip: `Щит — ${system.shield.value} ПЗ` });
+    stoneList.push({ kind: "steel", img: "systems/vedmak/assets/icons/fx-shield.svg", num: system.shield.value, tip: `Щит — ${system.shield.value} ПЗ` });
   }
   for (const e of maintained) {
     stoneList.push({
@@ -211,7 +211,7 @@ function buildStonesAndBuffsContext(actor, system, combat) {
     const left = z.until && combat ? Math.max(0, z.until - combat.round) : null;
     actorZones.push({ r, z, left });
     stoneList.push({
-      kind: "arcane", img: "icons/svg/target.svg", key: `z:${r.id}`,
+      kind: "arcane", img: "systems/vedmak/assets/icons/fx-zone.svg", key: `z:${r.id}`,
       tip: `Зона «${esc(r.name)}»${left !== null ? ` · ${left} р.` : z.maintain ? " · поддерживается" : ""}`,
       close: { action: "endZone", attr: "data-region-id", id: r.id, tip: "Убрать зону со сцены" }
     });
@@ -308,7 +308,7 @@ function buildStonesAndBuffsContext(actor, system, combat) {
     const long = left !== null ? `${left} р.` : (z.maintain ? "поддерживается" : "");
     buffs.push({
       key: `zone:${r.id}`, kind: "zone", tone: "arcane", effectId: "", status: "", regionId: r.id,
-      name: r.name, img: z.aura?.img || "icons/svg/target.svg", badge,
+      name: r.name, img: z.aura?.img || "systems/vedmak/assets/icons/fx-zone.svg", badge,
       tip: buildBuffTip(`Зона: ${r.name}`, { timer: long, lines: [z.aura?.text ?? ""], hint: "Щелчок — убрать зону со сцены" })
     });
   }

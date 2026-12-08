@@ -11,10 +11,10 @@
       </div>
     </div>
     <div class="vd-bank-hacts">
-      <button type="button" class="go-btn steel" data-action="openAccount"><i class="fa-solid fa-plus"></i> Открыть счёт</button>
+      <button type="button" class="go-btn steel" data-action="openAccount">+ Открыть счёт</button>
       {{#if gm}}
-      <button type="button" class="go-btn steel" data-action="accrueMonth" data-tooltip="Начислить месячные проценты по всем счетам (кроме заёмных средств)"><i class="fa-solid fa-percent"></i> Начислить месяц</button>
-      <button type="button" class="go-btn steel" data-action="heistGuide" data-tooltip="Справка для ведущего: Мирный узел, антимагия, Демиплан-хранилище"><i class="fa-solid fa-vault"></i> Демиплан</button>
+      <button type="button" class="go-btn steel" data-action="accrueMonth" data-tooltip="Начислить месячные проценты по всем счетам (кроме заёмных средств)">Начислить месяц</button>
+      <button type="button" class="go-btn steel" data-action="heistGuide" data-tooltip="Справка для ведущего: Мирный узел, антимагия, Демиплан-хранилище">Демиплан</button>
       {{/if}}
     </div>
   </header>
@@ -62,12 +62,12 @@
           <span><b>Кровавая печать:</b> {{ownersText}}</span>
         </div>
         <div class="vd-bank-acts">
-          <button type="button" class="go-btn blood" data-action="deposit"><i class="fa-solid fa-arrow-down"></i> Внести</button>
-          <button type="button" class="go-btn steel" data-action="withdraw"><i class="fa-solid fa-arrow-up"></i> Снять</button>
-          <button type="button" class="go-btn steel" data-action="writeCheck"><i class="fa-solid fa-money-check-dollar"></i> Выписать чек</button>
-          <button type="button" class="go-btn steel" data-action="addCoOwner"><i class="fa-solid fa-user-plus"></i> Совладелец (40 кр.)</button>
-          <button type="button" class="go-btn steel" data-action="takeLoan"><i class="fa-solid fa-file-signature"></i> Займ</button>
-          <button type="button" class="go-btn steel" data-action="addInvestment"><i class="fa-solid fa-chart-line"></i> Инвестиция</button>
+          <button type="button" class="go-btn blood" data-action="deposit">Внести</button>
+          <button type="button" class="go-btn steel" data-action="withdraw">Снять</button>
+          <button type="button" class="go-btn steel" data-action="writeCheck">Выписать чек</button>
+          <button type="button" class="go-btn steel" data-action="addCoOwner">Совладелец (40 кр.)</button>
+          <button type="button" class="go-btn steel" data-action="takeLoan">Займ</button>
+          <button type="button" class="go-btn steel" data-action="addInvestment">Инвестиция</button>
         </div>
       </div>
 
@@ -133,7 +133,7 @@
         <span class="vd-bank-empty-crest" aria-hidden="true"><i class="fa-solid fa-landmark"></i></span>
         <h3>{{#if filterActorName}}У «{{filterActorName}}» нет счетов{{else}}Открытых счетов пока нет{{/if}}</h3>
         <p class="vd-bank-empty-terms">Открытие 50 кр. · мин. остаток 10 кр. · Кровавая печать</p>
-        <button type="button" class="go-btn blood" data-action="openAccount"><i class="fa-solid fa-plus"></i> Открыть счёт</button>
+        <button type="button" class="go-btn blood" data-action="openAccount">+ Открыть счёт</button>
       </div>
       {{/with}}
     </div>

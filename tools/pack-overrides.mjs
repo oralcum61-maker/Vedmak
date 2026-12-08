@@ -1556,7 +1556,30 @@ export const OVERRIDES = [
     ["Потеря упр. скакуном (Скакун)", "Потеря управления скакуном (скакун)"],
     ["Потеря упр. транспортом", "Потеря управления транспортом"],
     ["Урон частям монстров", "Урон по частям чудовищ"]
-  ].map(([from, to]) => ({ op: "rename", pack: "tables", from, to, exact: true }))
+  ].map(([from, to]) => ({ op: "rename", pack: "tables", from, to, exact: true })),
+
+  /* ------------- Стандартные SVG Foundry (icons/svg/*) — на рисованные значки и свои медальоны (PLAN 4.306) ------------- */
+  // Строки таблиц: d20 ядра (чёрный на тёмном фоне не виден) — кованая d10 системы; в «Ведьмаке» бросают d10
+  { op: "deep", set: { img: "systems/vedmak/assets/glyphs/die-ok.svg" },
+    where: o => "range" in (o ?? {}) && ["icons/svg/d20-black.svg", "icons/svg/d20-grey.svg", "icons/svg/circle.svg"].includes(o.img) },
+  { op: "deep", set: { img: "icons/magic/death/undead-ghost-scream-teal.webp" },
+    where: o => "range" in (o ?? {}) && o.img === "icons/svg/mystery-man.svg" },
+  // Сами таблицы: генераторы и жизненный путь — свиток, «Исключительные» — демон, «Ведьмачьи знаки» — Аард
+  { op: "deep", set: { img: "icons/sundries/scrolls/scroll-worn-tan.webp" },
+    where: o => Array.isArray(o?.results) && ["icons/svg/d20-black.svg", "icons/svg/d20-grey.svg", "icons/svg/circle.svg"].includes(o.img) },
+  { op: "deep", set: { img: "icons/creatures/unholy/demon-horned-winged-laughing.webp" },
+    where: o => Array.isArray(o?.results) && o.img === "icons/svg/biohazard.svg" },
+  { op: "deep", set: { img: "systems/vedmak/assets/fan/magic/sg-aard.webp" },
+    where: o => Array.isArray(o?.results) && o.img === "icons/svg/explosion.svg" },
+  // Существа без портрета — силуэт ядра заменён: демоны «Тома Хаоса», звери — рисунки Foundry, слон — свой медальон
+  ...[
+    ["Касглидд", "icons/creatures/unholy/demon-horned-black-yellow.webp"],
+    ["Касглидд (великий)", "icons/creatures/unholy/demon-winged-horned-orange.webp"],
+    ["Краб", "icons/environment/creatures/crustacean-crab-yellow.webp"],
+    ["Черепаха", "icons/creatures/reptiles/turtle-shell-glowing-green.webp"],
+    ["Хирикка", "icons/creatures/mammals/cat-hunched-glowing-red.webp"],
+    ["Слон", "systems/vedmak/assets/icons/beast-elephant.svg"]
+  ].map(([name, img]) => ({ op: "set", pack: "bestiary", name, set: { img, "prototypeToken.texture.src": img } }))
 ];
 
 /* -------------------------------------------------------------------------- */

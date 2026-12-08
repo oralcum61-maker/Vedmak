@@ -5,12 +5,14 @@
   <header class="rc-head">
     <span class="rs-sock sm rc-sock"><i class="fa-solid fa-crown" aria-hidden="true"></i></span>
     <div class="rc-head-t"><h2>Совет правителя</h2><div class="rc-sub"><span>в совете {{towns.length}}</span>{{#if gm}}{{#if outside}}<span>вне совета {{outside}}</span>{{/if}}{{/if}}</div></div>
-    <button type="button" class="rs-btn" data-action="openBattle" data-tooltip="Открыть окно полевого сражения отрядов"><i class="fa-solid fa-shield" aria-hidden="true"></i> Полевое сражение</button>
-    <button type="button" class="rs-btn" data-action="openResources" data-tooltip="Открыть библиотеку ресурсов королевства"><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i> Ресурсы</button>
+    <div class="rc-acts">
+    <button type="button" class="rs-btn" data-action="openBattle" data-tooltip="Открыть окно полевого сражения отрядов">Полевое сражение</button>
+    <button type="button" class="rs-btn" data-action="openResources" data-tooltip="Открыть библиотеку ресурсов королевства">Ресурсы</button>
     {{#if gm}}<button type="button" class="rs-x rc-check" data-action="worldCheck" aria-label="Проверить мир" data-tooltip="Проверить мир: отряды, постройки, караваны и осада без удалённых актёров"><i class="fa-solid fa-stethoscope" aria-hidden="true"></i></button>{{/if}}
-    {{#if gm}}<button type="button" class="rs-btn rc-add" data-action="addTown" data-tooltip="Добавить в совет поселения мира — или перетащите актёра «Поселение» в окно"><i class="fa-solid fa-plus" aria-hidden="true"></i> Добавить</button>{{/if}}
+    {{#if gm}}<button type="button" class="rs-btn rc-add" data-action="addTown" data-tooltip="Добавить в совет поселения мира — или перетащите актёра «Поселение» в окно">+ Добавить</button>{{/if}}
     {{#if gm}}<button type="button" class="rs-btn rc-new" data-action="newTown" data-tooltip="Основать поселение — из шаблона или с нуля">Новое поселение…</button>{{/if}}
     {{#if gm}}{{#unless empty}}<button type="button" class="rs-go rc-go" data-action="weekAll" data-tooltip="Прошла неделя во всех поселениях совета по очереди">Неделя для всех</button>{{/unless}}{{/if}}
+    </div>
   </header>
   <div class="rc-list">
     {{#each towns}}

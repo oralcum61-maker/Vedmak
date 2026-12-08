@@ -9,7 +9,6 @@
       <h1 class="st-name">{{actor.name}}</h1>
       {{/if}}
       <div class="st-kind">
-        <i class="fa-solid {{kind.icon}}"></i>
         {{#if editable}}
         <select name="system.kind" data-tooltip="Вид хранилища: лавка продаёт и скупает с торгом и заказами мастеру">
           {{#each kinds}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
@@ -51,13 +50,13 @@
           {{#each factionOptions}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
         </select>
         <button type="button" class="go-btn blood" data-action="stockShop" data-tooltip="Автоматически наполнить лавку по профилю и размеру поселения (Shift — досыпать без очистки)">
-          <i class="fa-solid fa-wand-magic-sparkles"></i> Наполнить
+          Наполнить
         </button>
       </div>
       {{/if}}
-      {{#if refusalReason}}<div class="st-fac-hint st-refusal-hint"><i class="fa-solid fa-ban"></i> {{refusalReason}}{{#if gm}} <em>(ведущий может обойти)</em>{{/if}}</div>{{/if}}
-      {{#if wantedHint}}<div class="st-fac-hint st-wanted-hint"><i class="fa-solid fa-fire"></i> {{wantedHint}}</div>{{/if}}
-      {{#if factionHint}}<div class="st-fac-hint"><i class="fa-solid fa-shield-halved"></i> {{factionHint}} (итого: продажа {{effMarkup}}%, выкуп {{effBuyback}}%)</div>{{/if}}
+      {{#if refusalReason}}<div class="st-fac-hint st-refusal-hint">{{refusalReason}}{{#if gm}} <em>(ведущий может обойти)</em>{{/if}}</div>{{/if}}
+      {{#if wantedHint}}<div class="st-fac-hint st-wanted-hint">{{wantedHint}}</div>{{/if}}
+      {{#if factionHint}}<div class="st-fac-hint">{{factionHint}} (итого: продажа {{effMarkup}}%, выкуп {{effBuyback}}%)</div>{{/if}}
       {{#if visitHaggle}}
       <div class="st-fac-hint st-haggle-hint">
         <i class="fa-solid fa-handshake"></i>
@@ -67,24 +66,24 @@
       {{/if}}
       <div class="st-shop-acts">
         <button type="button" class="go-btn steel" data-action="haggleVisit" data-tooltip="Встречная Торговля на весь день: снижает цены и поднимает выкуп в этой лавке (Shift — без окна)">
-          <i class="fa-solid fa-handshake"></i> Сторговаться
+          Сторговаться
         </button>
         {{#if expandedHaggle}}
         <button type="button" class="go-btn steel" data-action="expandedHaggle" data-tooltip="Расширенный торг (дуэль): поиск сделки по СЛ поселения (50%..200%) + словесная дуэль">
-          <i class="fa-solid fa-scale-balanced"></i> Расш. торг
+          Расш. торг
         </button>
         {{/if}}
         <button type="button" class="go-btn steel" data-action="sellItem"{{#if shopBlocked}} disabled{{/if}} data-tooltip="Продать вещь или трофей из сумки персонажа в лавку (можно перетащить вещь сюда)">
-          <i class="fa-solid fa-coins"></i> Продать из сумки
+          Продать из сумки
         </button>
         <button type="button" class="go-btn steel" data-action="sellBatch"{{#if shopBlocked}} disabled{{/if}} data-tooltip="Продать сразу несколько предметов или все трофеи/хлам за один проход">
-          <i class="fa-solid fa-sack-dollar"></i> Продать партией
+          Продать партией
         </button>
         <button type="button" class="go-btn steel" data-action="orderRepair" data-tooltip="Починить один или все повреждённые предметы сразу с таймером календаря">
-          <i class="fa-solid fa-wrench"></i> Починка
+          Починка
         </button>
         <button type="button" class="go-btn steel" data-action="orderCraft" data-tooltip="Заказать ковку или варку по чертежу/формуле с таймером календаря">
-          <i class="fa-solid fa-hammer"></i> Заказ мастеру
+          Заказ мастеру
         </button>
       </div>
     </div>

@@ -238,8 +238,8 @@
             {{#if progress}}<div class="rs-bprog"><span class="rs-meter"><i class="work" style="width: {{progress.pct}}%;"></i></span>
               <small class="{{#if stalled}}rs-warn{{/if}}">{{#if firstBuild}}Строится{{else}}Улучшается{{/if}}: {{progress.done}} из {{progress.weeks}} нед.{{#if stalled}} — нет свободных семей{{/if}}</small></div>{{/if}}
             {{#if gives}}<span class="rs-gives">{{gives}}{{#if idle}} · <span class="rs-warn">никто не работает</span>{{/if}}</span>{{/if}}
-            {{#if manager}}<span class="rs-who" data-tooltip="Управляющий постройки"><i class="fa-solid fa-user-tie" aria-hidden="true"></i> {{manager}}</span>{{/if}}
-            {{#if tree}}<span class="rs-who" data-tooltip="Обустройство — на листе постройки"><i class="fa-solid fa-sitemap" aria-hidden="true"></i> обустройство {{tree.done}} из {{tree.total}}{{#if tree.working}} · строится «{{tree.working.name}}», {{tree.working.done}} из {{tree.working.weeks}} нед.{{/if}}</span>{{/if}}
+            {{#if manager}}<span class="rs-who" data-tooltip="Управляющий постройки">{{manager}}</span>{{/if}}
+            {{#if tree}}<span class="rs-who" data-tooltip="Обустройство — на листе постройки">обустройство {{tree.done}} из {{tree.total}}{{#if tree.working}} · строится «{{tree.working.name}}», {{tree.working.done}} из {{tree.working.weeks}} нед.{{/if}}</span>{{/if}}
             <div class="rs-bcard-acts">
               {{#if max}}<span class="rs-work" data-tooltip="Семьи на работе">{{#if @root.editable}}<button type="button" aria-label="Меньше" data-action="workers" data-delta="-1" {{#unless canLess}}disabled{{/unless}}>−</button>{{/if}}<b>{{workers}}</b>/{{max}}{{#if @root.editable}}<button type="button" aria-label="Больше" data-action="workers" data-delta="1" {{#unless canMore}}disabled{{/unless}}>+</button>{{/if}}</span>{{/if}}
               {{#if @root.editable}}

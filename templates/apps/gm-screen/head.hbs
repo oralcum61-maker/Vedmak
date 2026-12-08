@@ -13,25 +13,25 @@
     </nav>
   </div>
   <nav class="gs-dock" aria-label="Кампания и хроники">
-    <span class="gs-dock-lbl"><i class="fa-solid fa-scroll" aria-hidden="true"></i> Кампания и хроники</span>
+    <span class="gs-dock-lbl">Кампания и хроники</span>
     <div class="gs-dock-group gs-dock-world">
-      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="contracts" data-tooltip="Доска заказов и репутация фракций{{#if diplomatsEnabled}} (Книга дипломата активна){{/if}}"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i> {{#if diplomatsEnabled}}Доска и фракции{{else}}Заказы{{/if}}</button>
-      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="tavern" data-tooltip="Таверна: игры в кости, гвинт, ножи, попойки и конструктор корчмы"><i class="fa-solid fa-mug-hot" aria-hidden="true"></i> Таверна</button>
-      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="battle" data-tooltip="Полевое сражение отрядов"><i class="fa-solid fa-shield" aria-hidden="true"></i> Сражение</button>
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="contracts" data-tooltip="Доска заказов и репутация фракций{{#if diplomatsEnabled}} (Книга дипломата активна){{/if}}">{{#if diplomatsEnabled}}Доска и фракции{{else}}Заказы{{/if}}</button>
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="tavern" data-tooltip="Таверна: игры в кости, гвинт, ножи, попойки и конструктор корчмы">Таверна</button>
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="battle" data-tooltip="Полевое сражение отрядов">Сражение</button>
     </div>
     {{#if hasChroniclesDock}}
     <span class="gs-dock-sep" aria-hidden="true"></span>
     <div class="gs-dock-group gs-dock-modules">
       {{#if wantedPill}}
-      <button type="button" class="rs-btn gs-dock-btn gs-heat-pill t-{{wantedPill.tone}}" data-action="launch" data-app="wanted" data-region="{{wantedPill.region}}" data-tooltip="{{wantedPill.tip}}"><i class="fa-solid fa-fire" aria-hidden="true"></i> Розыск · {{wantedPill.count}}</button>
+      <button type="button" class="rs-btn gs-dock-btn gs-heat-pill t-{{wantedPill.tone}}" data-action="launch" data-app="wanted" data-region="{{wantedPill.region}}" data-tooltip="{{wantedPill.tip}}">Розыск · {{wantedPill.count}}</button>
       {{else if wantedEnabled}}
-      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="wanted" data-tooltip="Личная Дурная слава, розыск и чёрный рынок"><i class="fa-solid fa-fire-flame-simple" aria-hidden="true"></i> Розыск</button>
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="wanted" data-tooltip="Личная Дурная слава, розыск и чёрный рынок">Розыск</button>
       {{/if}}
-      {{#if medicsEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="diseases" data-tooltip="Журнал медика: 21 болезнь и проклятие, диагностика и лечение"><i class="fa-solid fa-virus" aria-hidden="true"></i> Медик</button>{{/if}}
-      {{#if bankEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="bank" data-tooltip="Континентальный банк: счета, чеки, займы, инвестиции"><i class="fa-solid fa-landmark" aria-hidden="true"></i> Банк</button>{{/if}}
-      {{#if estatesEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="estates" data-tooltip="Владения и недвижимость отряда"><i class="fa-solid fa-chess-rook" aria-hidden="true"></i> Владения</button>{{/if}}
-      {{#if siegeEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="siege" data-tooltip="Массовые сражения и осады владений"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Осада</button>{{/if}}
-      {{#if huntersPath}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="hunting" data-tooltip="Путь охотника: выслеживание, охота, рыбалка и разделка"><i class="fa-solid fa-paw" aria-hidden="true"></i> Охота</button>{{/if}}
+      {{#if medicsEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="diseases" data-tooltip="Журнал медика: 21 болезнь и проклятие, диагностика и лечение">Медик</button>{{/if}}
+      {{#if bankEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="bank" data-tooltip="Континентальный банк: счета, чеки, займы, инвестиции">Банк</button>{{/if}}
+      {{#if estatesEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="estates" data-tooltip="Владения и недвижимость отряда">Владения</button>{{/if}}
+      {{#if siegeEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="siege" data-tooltip="Массовые сражения и осады владений">Осада</button>{{/if}}
+      {{#if huntersPath}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="hunting" data-tooltip="Путь охотника: выслеживание, охота, рыбалка и разделка">Охота</button>{{/if}}
     </div>
     {{/if}}
   </nav>
