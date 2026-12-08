@@ -390,7 +390,7 @@ try {
   sh.changeTab("combat", "primary");
   await wait(300);
   ok(!!sh.element?.querySelector(".adren-strip.is-lit"), "на вкладке «Бой» отображается новая полоса .adren-strip.is-lit");
-  ok(sh.element?.querySelectorAll(".adren-pip.on").length === 2, "подсвечено ровно 2 ромба адреналина из Тел");
+  ok(sh.element?.querySelectorAll(".adren-seg.on").length === 2, "в трубке адреналина горят ровно 2 сегмента из Тел");
   await sh.close({ animate: false });
 
   // 3) Трата на временные ПЗ (+1d6 врем. ПЗ, −10 Вын) + проверка HUD

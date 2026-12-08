@@ -57,30 +57,29 @@
 
     {{#if adrenalineRule}}
     {{#with adrenaline}}
-    {{!-- Адреналин (PLAN 4.317): как строка оружия — медаль с числом, имя, гнёзда костей, короткое правило, кнопки --}}
+    {{!-- Адреналин (PLAN 4.328): как шкалы ПЗ и Выносливости в колонке — подпись и число металлом, под ними сегментная
+          трубка (щелчок по сегменту — задать число костей); справа «− +» и кнопки. Правило — в подсказке подписи. --}}
     <div class="adren-strip{{#if value}} is-lit{{/if}}{{#if canSurvive}} is-urgent{{/if}}">
-      <span class="adren-medal" data-tooltip="Кости адреналина (d6): максимум равен Телосложению ({{max}}). Копятся по +{{perCrit}} за крит в бою, сгорают после боя.">{{#if value}}{{> "systems/vedmak/templates/actor/parts/medal.hbs" value=value cls="sm blood"}}{{else}}{{> "systems/vedmak/templates/actor/parts/medal.hbs" value=value cls="sm"}}{{/if}}<em>из {{max}}</em></span>
-      <div class="adren-mid">
+      <div class="adren-main">
         <div class="adren-head">
-          <span class="adren-title">Адреналин</span>
+          <span class="adren-title" data-tooltip="Кости адреналина (d6): копятся по +{{perCrit}} за крит в бою, максимум — Телосложение ({{max}}), сгорают после боя. Кость стоит {{staPerDie}} Вын: +1d6 к урону атаки, временные ПЗ на бой или «Второе дыхание» при ПЗ ≤ 0.">Адреналин</span>
           {{#if doubled}}<span class="adren-tag" data-tooltip="Отвар «Лес Марибора»: двойной набор адреналина (+2 кости за крит)">Лес Марибора ×{{perCrit}}</span>{{/if}}
           {{#if tempHp}}<span class="adren-tag temp" data-tooltip="Временные ПЗ от адреналина: поглощают урон первыми, сгорают в конце боя">+{{tempHp}} врем. ПЗ</span>{{/if}}
+          <span class="grow"></span>
+          <b class="adren-val">{{value}}</b><span class="adren-max">/ {{max}}</span>
         </div>
-        <div class="adren-track">
-          <div class="adren-pips" role="group" aria-label="Кости адреналина {{value}} из {{max}}">
-            {{#each pips}}
-            <a class="adren-pip{{#if on}} on{{/if}}{{#if over}} over{{/if}}" data-action="setAdrenaline" data-value="{{index}}"
-               data-tooltip="Кость {{index}} из {{../max}} (щелчок — задать число костей)"></a>
-            {{/each}}
-          </div>
-          <div class="adren-step">
-            <button type="button" class="adren-step-btn" data-action="adjustAdrenaline" data-delta="-1" aria-label="Уменьшить адреналин" data-tooltip="−1 кость" {{#unless value}}disabled{{/unless}}>−</button>
-            <button type="button" class="adren-step-btn" data-action="adjustAdrenaline" data-delta="1" aria-label="Увеличить адреналин" data-tooltip="+1 кость" {{#if (gte value max)}}disabled{{/if}}>+</button>
-          </div>
+        <div class="adren-tube" role="group" aria-label="Кости адреналина {{value}} из {{max}}">
+          {{#each pips}}
+          <a class="adren-seg{{#if on}} on{{/if}}{{#if over}} over{{/if}}" data-action="setAdrenaline" data-value="{{index}}"
+             data-tooltip="Задать {{index}} из {{../max}}"></a>
+          {{/each}}
         </div>
-        <span class="adren-hint">Кость — {{staPerDie}} Вын: +1d6 к урону атаки, врем. ПЗ на бой или «Второе дыхание» при ПЗ ≤ 0</span>
       </div>
       <div class="adren-acts">
+        <span class="adren-step">
+          <button type="button" class="adren-step-btn" data-action="adjustAdrenaline" data-delta="-1" aria-label="Уменьшить адреналин" data-tooltip="−1 кость" {{#unless value}}disabled{{/unless}}>−</button>
+          <button type="button" class="adren-step-btn" data-action="adjustAdrenaline" data-delta="1" aria-label="Увеличить адреналин" data-tooltip="+1 кость" {{#if (gte value max)}}disabled{{/if}}>+</button>
+        </span>
         {{#if canSurvive}}
         <button type="button" class="adren-btn urgent" data-action="openAdrenaline" data-mode="survive"
                 data-tooltip="Мгновенно восстановить +1d6 ПЗ за кость (−10 Вын). Shift — сразу 1 кость">Второе дыхание</button>
