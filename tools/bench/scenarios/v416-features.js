@@ -404,7 +404,7 @@ try {
   game.vedmak.hud.refresh();
   await wait(350);
   const hudAdren = document.getElementById("vedmak-combat-hud");
-  ok(!!hudAdren?.querySelector(".hm-meter.m-adren.hot"), "на HUD появился кликабельный индикатор .hm-meter.m-adren.hot");
+  ok(!!hudAdren?.querySelector(".hm-rivet.s-adren.hot[data-action=\"spendAdrenaline\"]"), "на подставке медальона — нажимаемое клеймо Адреналина (.hm-rivet.s-adren.hot)");
   ok(hudAdren?.querySelector(".hm-num.hp .hm-tmp")?.textContent?.includes(`+${tempRes.gained}`),
     `на медальоне HUD показана бирка временных ПЗ (+${tempRes.gained})`);
 

@@ -456,7 +456,9 @@ export function buildHudContext(hud, actor, context) {
   const incomingAttack = findIncomingAttack(actor, 12);
   const turnEcon = readTurnEconomy(actor, combat);
   const weaponSwap = buildWeaponSwapList(actor);
-  const hasMeters = meters.hasMeters || !!turnEcon;
+  // Над медальоном — только ситуативное (прицел, перезарядка, щит, вампир, захват); Адреналин и Реакция — клеймами на
+  // подставке медальона, ход и защиты раунда не показываются, Энергия — дугой (PLAN 4.316)
+  const hasMeters = !!(meters.aimMeter || meters.unloadedWeapons.length || meters.shieldMeter || meters.vampireMeter || meters.grappledMeter);
   const hasTray = buffs.length > 0 || hasMeters || !!incomingAttack;
 
   // Алхимия: лёгкий подсчёт всегда; подробные карточки — только когда открыт попап алхимии

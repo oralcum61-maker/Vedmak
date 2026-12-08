@@ -318,7 +318,7 @@ try {
   wTok.object?.control({ releaseOthers: true });
   await wait(220);
   const hudEl = document.getElementById("vedmak-combat-hud");
-  ok(!!hudEl?.querySelector(".hm-meter.m-react"), "В Боевом худе отображается индикатор Реакции (.m-react)");
+  ok(!!hudEl?.querySelector(".hm-rivet.s-react"), "В Боевом худе на подставке медальона — клеймо Реакции (.hm-rivet.s-react)");
   if (typeof saveShot === "function" && hudEl) await saveShot("ct-hud-reaction", hudEl);
 
   // Включаем авто-вывод скриншотов через HUD/sheet + чистка окна

@@ -187,8 +187,9 @@ try {
   game.vedmak.hud.refresh();
   await wait(400);
   const hudEl = document.getElementById("vedmak-combat-hud");
-  ok(!!hudEl?.querySelector(".hm-meter.m-def"), "на HUD показан индикатор защит раунда");
-  ok(!!hudEl?.querySelector(".hm-meter.m-vigor"), "на HUD показан индикатор Энергии раунда");
+  // Полосы хода, защит и Энергии над медальоном больше нет (PLAN 4.316): Энергия — дугой медальона
+  ok(!hudEl?.querySelector(".hm-econ, .hm-meter.m-def, .hm-meter.m-vigor"), "над медальоном нет полосы хода, защит и Энергии");
+  ok(!!hudEl?.querySelector(".hm-arc.en"), "Энергия раунда — дугой медальона");
   ok(!!hudEl?.querySelector(".hm-meter.m-reload"), "на HUD показана кнопка перезарядки арбалета");
   ok(!!hudEl?.querySelector(".hm-endturn"), "на HUD показана кнопка «Конец хода»");
 

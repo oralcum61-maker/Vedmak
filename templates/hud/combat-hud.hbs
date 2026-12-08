@@ -22,42 +22,24 @@
     </a>
     {{/if}}
     {{#if hasMeters}}
+    {{!-- Ситуативное над медальоном (PLAN 4.316): прицел, перезарядка, щит, вампир, захват — отдельными клеймами,
+          без общей полосы. Адреналин и Реакция — клеймами на подставке медальона. --}}
     <div class="hm-meters">
-      {{#if turnEcon}}
-      <span class="hm-econ" aria-label="Экономика хода">
-        <a class="hm-e-chip{{#if turnEcon.move}} spent{{/if}}" data-action="toggleTurnEcon" data-econ="move" data-tooltip="{{turnEcon.moveTip}}"><i class="hm-e-dot" aria-hidden="true"></i>Движ.</a>
-        <a class="hm-e-chip{{#if turnEcon.action}} spent{{/if}}" data-action="toggleTurnEcon" data-econ="action" data-tooltip="{{turnEcon.actionTip}}"><i class="hm-e-dot" aria-hidden="true"></i>Действ.</a>
-        <a class="hm-e-chip{{#if turnEcon.extra}} spent{{/if}}" data-action="toggleTurnEcon" data-econ="extra" data-tooltip="{{turnEcon.extraTip}}"><i class="hm-e-dot" aria-hidden="true"></i>Доп.</a>
-        {{#if turnEcon.hasSeries}}<a class="hm-e-series{{#if turnEcon.seriesMore}} more{{else}} done{{/if}}" data-action="toggleTurnEcon" data-econ="series" data-tooltip="{{turnEcon.seriesTip}}">{{turnEcon.strikes}}/{{turnEcon.strikesMax}}</a>{{/if}}
-      </span>
-      {{/if}}
-      {{#if defenseMeter}}
-      <span class="hm-meter m-def{{#if defenseMeter.warn}} warn{{/if}}{{#if defenseMeter.hot}} hot{{/if}}" data-tooltip="{{defenseMeter.tip}}"><i>Защиты</i><b>{{defenseMeter.count}}</b></span>
-      {{/if}}
-      {{#if vigorMeter}}
-      <span class="hm-meter m-vigor{{#if vigorMeter.warn}} warn{{/if}}" data-tooltip="{{vigorMeter.tip}}"><i>Энергия</i><b>{{vigorMeter.left}}</b><s>/{{vigorMeter.max}}</s></span>
-      {{/if}}
       {{#if aimMeter}}
-      <span class="hm-meter m-aim" data-tooltip="{{aimMeter.tip}}"><i>Прицел</i><b>+{{aimMeter.value}}</b></span>
+      <span class="hm-meter m-aim" data-tooltip="{{aimMeter.tip}}"><i>Прицел</i><span class="hm-mv"><b>+{{aimMeter.value}}</b></span></span>
       {{/if}}
       {{#each unloadedWeapons}}
-      <a class="hm-meter m-reload" data-action="reloadWeapon" data-item-id="{{id}}" data-tooltip="«{{name}}» разряжен — нажмите, чтобы перезарядить (полное действие)"><i>Перезарядить</i><b>{{short}}</b></a>
+      <a class="hm-meter m-reload" data-action="reloadWeapon" data-item-id="{{id}}" data-tooltip="«{{name}}» разряжен — нажмите, чтобы перезарядить (полное действие)"><i>Перезарядить</i><span class="hm-mv"><b>{{short}}</b></span></a>
       {{/each}}
       {{#if shieldMeter}}
-      <span class="hm-meter m-shield" data-tooltip="{{shieldMeter.tip}}"><i>Щит</i><b>{{shieldMeter.value}}</b>{{#if shieldMeter.max}}<s>/{{shieldMeter.max}}</s>{{/if}}</span>
+      <span class="hm-meter m-shield" data-tooltip="{{shieldMeter.tip}}"><i>Щит</i><span class="hm-mv"><b>{{shieldMeter.value}}</b>{{#if shieldMeter.max}}<s>/{{shieldMeter.max}}</s>{{/if}}</span></span>
       {{/if}}
       {{#if vampireMeter}}
-      <span class="hm-meter m-blood" data-tooltip="{{vampireMeter.bloodTip}}"><i>ОК</i><b>{{vampireMeter.blood}}</b><s>/{{vampireMeter.bloodMax}}</s></span>
-      <span class="hm-meter m-beast{{#if vampireMeter.trueForm}} form{{/if}}{{#if vampireMeter.warn}} warn{{/if}}" data-tooltip="{{vampireMeter.beastTip}}"><i>Зверь</i><b>{{vampireMeter.beast}}</b><s>/10</s></span>
+      <span class="hm-meter m-blood" data-tooltip="{{vampireMeter.bloodTip}}"><i>Кровь</i><span class="hm-mv"><b>{{vampireMeter.blood}}</b><s>/{{vampireMeter.bloodMax}}</s></span></span>
+      <span class="hm-meter m-beast{{#if vampireMeter.trueForm}} form{{/if}}{{#if vampireMeter.warn}} warn{{/if}}" data-tooltip="{{vampireMeter.beastTip}}"><i>Зверь</i><span class="hm-mv"><b>{{vampireMeter.beast}}</b><s>/10</s></span></span>
       {{/if}}
       {{#if grappledMeter}}
-      <a class="hm-meter m-grapple" data-action="escapeGrapple" data-tooltip="{{grappledMeter.tip}}"><i>Захват</i><b>Вырваться</b></a>
-      {{/if}}
-      {{#if adrenalineMeter}}
-      <a class="hm-meter m-adren{{#if adrenalineMeter.hot}} hot{{/if}}{{#if adrenalineMeter.urgent}} urgent{{/if}}{{#unless adrenalineMeter.canSpend}} idle{{/unless}}" {{#if adrenalineMeter.canSpend}}data-action="spendAdrenaline"{{/if}} data-tooltip="{{adrenalineMeter.tip}}"><i class="fa-solid fa-fire-flame-curved m-ico" aria-hidden="true"></i><i>Адрен.</i><b>{{adrenalineMeter.value}}</b><s>/{{adrenalineMeter.max}}</s>{{#if adrenalineMeter.tempHp}}<em class="m-adren-tmp">+{{adrenalineMeter.tempHp}}</em>{{/if}}</a>
-      {{/if}}
-      {{#if reactionMeter}}
-      <a class="hm-meter m-react{{#if reactionMeter.ready}} ready{{else}} spent{{/if}}" data-action="spendReaction" data-tooltip="{{reactionMeter.tip}}"><i class="fa-solid fa-bolt m-ico" aria-hidden="true"></i><i>Реакц.</i><b>{{#if reactionMeter.ready}}1{{else}}0{{/if}}</b><s>/1</s>{{#if reactionMeter.refSpent}}<em class="m-react-ref">−{{reactionMeter.refSpent}}</em>{{/if}}</a>
+      <a class="hm-meter m-grapple" data-action="escapeGrapple" data-tooltip="{{grappledMeter.tip}}"><i>Захват</i><span class="hm-mv"><b>Вырваться</b></span></a>
       {{/if}}
     </div>
     {{/if}}
@@ -138,6 +120,9 @@
       <span class="hm-face" data-tooltip="{{actorTip}}{{#if energy}}<br>Энергия {{energy.left}} из {{energy.max}}{{/if}}{{#if wound}}<br>Порог ранения на дуге ПЗ{{/if}}<br><i>Двойной щелчок — лист</i>"></span>
       <span class="hm-num hp{{#if hp.hurt}} hurt{{/if}}{{#if hp.bad}} bad{{/if}}{{#if adrenalineTemp}} has-tmp{{/if}}"><i>ПЗ</i><b>{{hp.value}}</b><s>/{{hp.max}}</s>{{#if adrenalineTemp}}<em class="hm-tmp" data-tooltip="Временные ПЗ от адреналина (сгорают в конце боя)">+{{adrenalineTemp}}</em>{{/if}}</span>
       <span class="hm-num sta"><i>Вын</i><b>{{sta.value}}</b><s>/{{sta.max}}</s></span>
+      {{!-- Адреналин и Реакция — клейма на концах подставки (PLAN 4.316) --}}
+      {{#if adrenalineMeter}}<a class="hm-rivet s-adren{{#if adrenalineMeter.hot}} hot{{/if}}{{#if adrenalineMeter.urgent}} urgent{{/if}}{{#unless adrenalineMeter.canSpend}} idle{{/unless}}" {{#if adrenalineMeter.canSpend}}data-action="spendAdrenaline"{{/if}} data-tooltip="{{adrenalineMeter.tip}}"><b>{{adrenalineMeter.value}}</b><i>Адреналин</i></a>{{/if}}
+      {{#if reactionMeter}}<a class="hm-rivet s-react{{#if reactionMeter.ready}} ready{{else}} spent{{/if}}" data-action="spendReaction" data-tooltip="{{reactionMeter.tip}}"><b>{{#if reactionMeter.ready}}1{{else}}0{{/if}}</b><i>Реакция</i></a>{{/if}}
       {{#if luck}}<span class="hm-coins" data-tooltip="Удача {{luck.value}} из {{luck.max}}">
         {{#if luck.many}}<i class="hm-coin"></i><em>{{luck.value}}</em>{{else}}{{#each luck.coins}}<i class="hm-coin{{#unless on}} spent{{/unless}}" style="--x: {{x}}px"></i>{{/each}}{{/if}}
       </span>{{/if}}
