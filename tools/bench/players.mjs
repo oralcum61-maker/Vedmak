@@ -208,6 +208,99 @@ try {
   ok(gmAfter.notes === gmBefore.notes, `через сокет ведущего настройку не сменить (ответ: ${JSON.stringify(seen3.proxied)})`);
   ok(!seen3.opened, "окно настройки хоумрула игроку не открывается");
 
+  // Карта отношений (PLAN 4.307): общая на мир. Актёра, к которому у игрока нет доступа, он видит жетоном и именем
+  // с жетона; скрытое ведущим (связь, узел со всеми связями) игроку не показывается; свою связь игрок правит, чужую —
+  // нет; «Закрыть правку игрокам» запрещает игроку любые правки, даже в обход окна
+  const savedMap = await gm.ev(`JSON.stringify(game.settings.get("vedmak", "relationMap"))`);
+  const rel = await gm.ev(`(async () => {
+    const O = CONST.DOCUMENT_OWNERSHIP_LEVELS;
+    const mine = await Actor.create({ name: "Правитель: Свой", type: "character", ownership: { default: 0, ${P}: O.OWNER } });
+    const stranger = await Actor.create({ name: "Правитель: Чужак", type: "monster", ownership: { default: 0 },
+      prototypeToken: { name: "Незнакомец в капюшоне" } });
+    const secret = await Actor.create({ name: "Правитель: Тайный", type: "character", ownership: { default: 0 } });
+    await game.settings.set("vedmak", "relationMap", { v: 1, locked: false, nodes: [], edges: [] });
+    const { relationOp } = await import("/systems/vedmak/module/relations/relations.mjs");
+    const a = await relationOp({ op: "addNode", uuid: mine.uuid, x: 0, y: 0 });
+    const b = await relationOp({ op: "addNode", uuid: stranger.uuid, x: 220, y: 0 });
+    const c = await relationOp({ op: "addNode", uuid: secret.uuid, x: 0, y: 220 });
+    await relationOp({ op: "setNode", id: c.id, hidden: true });
+    const open = await relationOp({ op: "addEdge", a: a.id, b: b.id, type: "enemy" });
+    const hid = await relationOp({ op: "addEdge", a: a.id, b: b.id, type: "fear", hidden: true });
+    await relationOp({ op: "addEdge", a: b.id, b: c.id, type: "love" });
+    return { a: a.id, b: b.id, c: c.id, open: open.id, hid: hid.id, mine: mine.uuid, stranger: stranger.uuid };
+  })()`);
+  await sleep(1000);
+  const RM = `(await import("/systems/vedmak/module/relations/relations.mjs"))`;
+  const seenRel = await pl.ev(`(async () => {
+    await game.vedmak.relations.open();
+    await new Promise(r => setTimeout(r, 1500));
+    const w = document.querySelector("#vedmak-relation-map");
+    return {
+      access: game.actors.find(a => a.name === "Правитель: Чужак")?.testUserPermission(game.user, "LIMITED") ?? false,
+      names: [...w.querySelectorAll(".rm-node .rm-name")].map(t => t.textContent),
+      imgs: [...w.querySelectorAll(".rm-node image")].filter(i => i.getAttribute("href")).length,
+      labs: [...w.querySelectorAll(".rm-lab-t")].map(t => t.textContent),
+      lockBtn: !w.querySelector('[data-rm="lock"]').hidden
+    };
+  })()`);
+  ok(!seenRel.access && seenRel.names.includes("Незнакомец в капюшоне") && seenRel.imgs === 2,
+    `игрок видит на карте актёра без доступа — жетоном и именем с жетона (${seenRel.names.join(", ")})`);
+  ok(!seenRel.names.includes("Правитель: Тайный") && seenRel.labs.join() === "ВРАГ",
+    `скрытые связь и узел (со связью к нему) игроку не видны: подписи ${JSON.stringify(seenRel.labs)}`);
+  ok(!seenRel.lockBtn, "у игрока нет кнопки «Закрыть правку игрокам»");
+  const R = JSON.stringify(rel);
+  const plOps = await pl.ev(`(async () => { const ids = ${R}; const { relationOp } = ${RM};
+    const own = await relationOp({ op: "addEdge", a: ids.a, b: ids.b, type: "envy", note: "игрок" });
+    return {
+      own: own?.id ?? null,
+      editOwn: !!(await relationOp({ op: "setEdge", id: own?.id, note: "своя заметка", hidden: true })),
+      editGm: !!(await relationOp({ op: "setEdge", id: ids.open, type: "love" })),
+      delGm: !!(await relationOp({ op: "removeEdge", id: ids.open })),
+      toHidden: !!(await relationOp({ op: "addEdge", a: ids.a, b: ids.c, type: "friend" })),
+      editHidden: !!(await relationOp({ op: "setEdge", id: ids.hid, note: "подсмотрел" })),
+      removeGmNode: !!(await relationOp({ op: "removeNode", id: ids.b })),
+      move: !!(await relationOp({ op: "moveNode", id: ids.b, x: 300, y: 40 })),
+      bendGm: !!(await relationOp({ op: "bendEdge", id: ids.open, bend: 60 })),
+      colorGm: !!(await relationOp({ op: "setEdge", id: ids.open, color: "#86a3c0" })),
+      ownLine: !!(await relationOp({ op: "addEdge", a: ids.a, b: ids.b, type: "other", label: "Игрок: своя", color: "#93b58f" })),
+      setNode: !!(await relationOp({ op: "setNode", id: ids.c, hidden: false }))
+    }; })()`);
+  await sleep(600);
+  const after = await gm.ev(`(() => { const m = game.settings.get("vedmak", "relationMap"); const ids = ${R};
+    const own = m.edges.find(e => e.type === "envy"); const open = m.edges.find(e => e.id === ids.open);
+    const line = m.edges.find(e => e.label === "Игрок: своя");
+    return { own: own && { note: own.note, hidden: own.hidden }, open: open?.type, openBend: open?.bend, openColor: open?.color,
+      line: line && { by: line.by === ${P}, color: line.color }, hid: m.edges.find(e => e.id === ids.hid)?.note,
+      b: m.nodes.find(n => n.id === ids.b), cHidden: m.nodes.find(n => n.id === ids.c)?.hidden, edges: m.edges.length }; })()`);
+  ok(plOps.own && plOps.editOwn && after.own?.note === "своя заметка" && after.own.hidden === false,
+    `игрок провёл и поправил свою связь, но скрыть её не может (${JSON.stringify(after.own)})`);
+  ok(!plOps.editGm && !plOps.delGm && after.open === "enemy", "чужую связь игрок не меняет и не убирает");
+  ok(plOps.bendGm && after.openBend === 60 && !plOps.colorGm && after.openColor === "",
+    `чужую линию игрок изгибает (расстановка общая), но не перекрашивает (изгиб ${after.openBend})`);
+  ok(plOps.ownLine && after.line?.by && after.line.color === "#93b58f", "игрок провёл свою линию со своим названием и цветом");
+  ok(!plOps.toHidden && !plOps.editHidden && after.hid === "", "к скрытому узлу и скрытой связи игроку не дотянуться");
+  ok(!plOps.removeGmNode && plOps.move && after.b?.x === 300 && !plOps.setNode && after.cHidden === true,
+    `чужой узел игрок двигает, но не убирает и не раскрывает (${JSON.stringify(after.b)})`);
+  await gm.ev(`(async () => { const { relationOp } = ${RM}; await relationOp({ op: "setLocked", locked: true }); return 1; })()`);
+  await sleep(600);
+  const locked = await pl.ev(`(async () => { const ids = ${R}; const { relationOp } = ${RM};
+    const w = document.querySelector("#vedmak-relation-map");
+    return {
+      note: !w.querySelector(".rm-lock-note").hidden, add: !w.querySelector('[data-rm="add"]').hidden,
+      edge: !!(await relationOp({ op: "addEdge", a: ids.a, b: ids.b, type: "rival" })),
+      move: !!(await relationOp({ op: "moveNode", id: ids.a, x: 50, y: 50 })),
+      unlock: !!(await relationOp({ op: "setLocked", locked: false }))
+    }; })()`);
+  ok(locked.note && !locked.add && !locked.edge && !locked.move && !locked.unlock,
+    `закрытая карта: у игрока пометка вместо кнопок, правки и открытие в обход окна отклонены (${JSON.stringify(locked)})`);
+  // Вкладка «Связи» на листе своего персонажа: он выделен на общей карте
+  const tab = await pl.ev(`(async () => { const a = fromUuidSync(${JSON.stringify(rel.mine)}); await a.sheet.render(true);
+    await new Promise(r => setTimeout(r, 900)); a.sheet.changeTab("ties", "primary"); await new Promise(r => setTimeout(r, 1500));
+    const f = a.sheet.element.querySelector(".ties-tab .rm-node.is-focus .rm-name")?.textContent ?? null;
+    await a.sheet.close(); foundry.applications.instances.get("vedmak-relation-map")?.close(); return f; })()`);
+  ok(tab === "Правитель: Свой", `на вкладке «Связи» своего листа игрок выделен на общей карте (${tab})`);
+  await gm.ev(`game.settings.set("vedmak", "relationMap", JSON.parse(${JSON.stringify(savedMap)})).then(() => 1)`);
+
   const errs = await pl.ev("window.__errs ?? []");
   ok(!errs.length, `у игрока без ошибок${errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""}`);
 } catch (e) {

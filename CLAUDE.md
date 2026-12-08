@@ -103,6 +103,8 @@
 - `templates/` — Handlebars; `styles/vedmak.css` — все стили; `lang/ru.json`. Подшаблон (`{{> …}}`)
   работает, только если его путь есть в `TEMPLATE_PATHS` в `module/helpers.mjs`.
 - `module/character/race.mjs` — черты расы при появлении на листе: естественное оружие, выбор навыков гнома.
+- `module/relations/` — карта отношений (PLAN 4.307): одна на мир в настройке `relationMap`, правки только операциями
+  `relationMapOp` через ведущего (`relations.mjs`), SVG-доска и окно — `relation-map-ui.mjs`, вкладка листа «Связи».
 - `module/combat/chat-actions.mjs` — реестр кнопок карточек чата (`registerChatAction`): модуль без импортов, чтобы
   регистрирующие модули не тянули боевой чат и не замыкали циклы. Общие помощники (`esc`, `signed`, `fmtNum`,
   `diceRandom`, `motionOn`, `partyActors`) — в `util.mjs`, своих копий в модулях не заводить.

@@ -129,7 +129,8 @@ export class CharacterSheet extends VedmakActorSheet {
     gear:   { template: "systems/vedmak/templates/actor/tab-gear.hbs", scrollable: [""] },
     craft:  { template: "systems/vedmak/templates/actor/tab-craft.hbs", scrollable: [""] },
     magic:  { template: "systems/vedmak/templates/actor/tab-magic.hbs", scrollable: [""] },
-    bio:    { template: "systems/vedmak/templates/actor/tab-bio.hbs", scrollable: [""] }
+    bio:    { template: "systems/vedmak/templates/actor/tab-bio.hbs", scrollable: [""] },
+    ties:   { template: "systems/vedmak/templates/actor/tab-ties.hbs" }
   };
 
   /**
@@ -147,7 +148,8 @@ export class CharacterSheet extends VedmakActorSheet {
         { id: "gear",   label: "Снаряжение" },
         { id: "craft",  label: "Ремесло" },
         { id: "magic",  label: "Магия" },
-        { id: "bio",    label: "Дневник" }
+        { id: "bio",    label: "Дневник" },
+        { id: "ties",   label: "Связи" }
       ],
       initial: "stats"
     },
@@ -282,6 +284,18 @@ export class CharacterSheet extends VedmakActorSheet {
    * То, что нужно одной вкладке, считается только при её отрисовке: «Параметры», «Навыки»,
    * «Дневник» (HTML и жизненный путь), «Ремесло» (проверка рецептов).
    */
+  /**
+   * Карта отношений от актёра не зависит и обновляется сама по настройке мира: перерисовка листа при правке
+   * актёра её не трогает, иначе закрывались бы плашки правки и сбрасывалось перетаскивание.
+   */
+  _configureRenderOptions(options) {
+    super._configureRenderOptions(options);
+    if (!this.rendered || options.vedmakResetParts || !Array.isArray(options.parts)) return;
+    if (this.element?.querySelector(".ties-tab .vd-rmap-host[data-mounted]")) {
+      options.parts = options.parts.filter(p => p !== "ties");
+    }
+  }
+
   async _preparePartContext(partId, context, options) {
     context = await super._preparePartContext(partId, context, options);
     if (context.limited) return context;
@@ -707,6 +721,15 @@ export class CharacterSheet extends VedmakActorSheet {
     if (hasPart("craft")) {
       if (this.craftFilter) applyCraftFilter(this);
       if (this.craftReadyOnly) applyRecipeFilter(this);
+    }
+    // «Связи»: общая карта отношений (PLAN 4.307) — монтируется в пустой контейнер вкладки
+    const rmapHost = hasPart("ties") ? this.element.querySelector(".ties-tab .vd-rmap-host") : null;
+    if (rmapHost && !rmapHost.dataset.mounted) {
+      rmapHost.dataset.mounted = "1";
+      const focusUuid = this.actor.uuid;
+      Promise.all([import("../apps/lazy-ui.mjs").then(m => m.ensureRareCss()), import("../relations/relation-map-ui.mjs")])
+        .then(([, m]) => { if (rmapHost.isConnected) m.mountRelationMap(rmapHost, { focusUuid, key: `sheet:${focusUuid}` }); })
+        .catch(err => console.error("vedmak | карта отношений", err));
     }
     this._listen("input[data-sheet-search]", "input", (_event, input) => {
       const key = input.dataset.sheetSearch;

@@ -40,6 +40,7 @@ import { registerHelpers, preloadTemplates } from "./module/helpers.mjs";
 import { performCheck, rollD10 } from "./module/dice/check.mjs";
 import { SYSTEM_ID } from "./module/util.mjs";
 import { initSocket, canModifyWorldSettings, setWorldSetting, registerLazyGMHandler } from "./module/core/sockets.mjs";
+import { registerRelations, openRelationMap } from "./module/relations/relations.mjs";
 import { registerLazyChatAction } from "./module/core/chat-actions.mjs";
 import { runPipeline } from "./module/core/pipeline.mjs";
 import { injectMetalDefs, registerCursorHooks } from "./module/core/cursors.mjs";
@@ -247,6 +248,7 @@ Hooks.once("init", () => {
   registerWorldCheckLazy();
   registerRealmMapLazy();
   registerGmScreenLazy();
+  registerRelations();
   Hooks.on("renderCompendiumDirectory", (_app, html) => {
     const header = (html instanceof HTMLElement ? html : html?.[0])?.querySelector(".directory-header .header-actions");
     if (!header || header.querySelector(".vd-open-browser")) return;
@@ -332,6 +334,7 @@ Hooks.once("init", () => {
     worldCheck: worldCheckLazyApi,
     realmMap: drawRealmMapLazy,
     gmScreen: gmScreenLazyApi,
+    relations: { open: openRelationMap },
     browser: { CompendiumBrowser: LazyCompendiumBrowser, open: openCompendiumBrowserLazy },
     encounter: encounterLazyApi,
     encounters: encounterLazyApi,
