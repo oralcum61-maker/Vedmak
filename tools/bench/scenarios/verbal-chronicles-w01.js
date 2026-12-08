@@ -159,19 +159,19 @@ try {
   ok(afterRest.penalty === 0 && afterRest.max === baseMax,
     `Ночной отдых (режим simple5) снял стойкий штраф −5 (${afterRest.value}/${afterRest.max})`);
 
-  // Проверяем сворачиваемые карточки настроек (VO, Медик, Банк, PE)
+  // Карточки хоумрулов во вкладке «Хоумрулы» (VO, Медик, Банк): включённость и состояние доп. опций
   const settingsApp = await game.vedmak.openSettings();
   await wait(240);
   const sysTab = document.querySelector("#settings-config section[data-category='system']");
-  const voSpot = sysTab?.querySelector(".vd-spot-pe[data-spot='verbalOverhaul']");
-  const medSpot = sysTab?.querySelector(".vd-spot-pe[data-spot='medicsLedger']");
-  const bankSpot = sysTab?.querySelector(".vd-spot-pe[data-spot='continentalBank']");
-  ok(!!voSpot && !voSpot.classList.contains("is-sub-collapsed"),
-    "Карточка VO в Настройках развёрнута, когда verbalOverhaul=ON");
-  ok(!!medSpot && medSpot.classList.contains("is-sub-collapsed"),
-    "Карточка «Журнала медика» свёрнута, пока medicsLedger=OFF");
-  ok(!!bankSpot && bankSpot.classList.contains("is-sub-collapsed"),
-    "Карточка «Континентального банка» свёрнута, пока continentalBank=OFF");
+  const voSpot = sysTab?.querySelector(".vd-hb-card[data-hb='verbalOverhaul']");
+  const medSpot = sysTab?.querySelector(".vd-hb-card[data-hb='medicsLedger']");
+  const bankSpot = sysTab?.querySelector(".vd-hb-card[data-hb='continentalBank']");
+  ok(!!voSpot && voSpot.classList.contains("is-active"),
+    "Карточка VO во вкладке «Хоумрулы» подсвечена, когда verbalOverhaul=ON");
+  ok(!!medSpot && !medSpot.classList.contains("is-active"),
+    "Карточка «Журнала медика» не подсвечена, пока medicsLedger=OFF");
+  ok(!!bankSpot && /Режим процентов/.test(bankSpot.querySelector(".vd-hb-sum")?.textContent ?? ""),
+    `Карточка «Континентального банка» показывает режим процентов (${bankSpot?.querySelector(".vd-hb-sum")?.textContent})`);
   await settingsApp.close({ animate: false });
 
   // Проверяем кнопку «Торг (VO)» в LootSheet при voExpandedHaggling=ON

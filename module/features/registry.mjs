@@ -1,5 +1,5 @@
 // Слой 3 (реестр фича-блоков): единый декларативный паспорт всех хоумрулов и расширений системы.
-// Используется в settings-ui.mjs (авто-построение карточек и доп. опций), world-settings.mjs (регистрация),
+// Используется в settings-ui.mjs (вкладка «Хоумрулы»), apps/homebrew-config.mjs (окно хоумрула), world-settings.mjs,
 // pipeline.mjs (точки расширения combat.end / camp.rest) и gm-screen.mjs (док кампании).
 
 import { SYSTEM_ID, worldSetting } from "../util.mjs";
@@ -11,7 +11,8 @@ import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import { registerFeature } from "../core/pipeline.mjs";
 
 /**
- * Единый перечень опциональных хоумрул-блоков системы (порядок определяет порядок в разделе «Правила и хоумрулы»).
+ * Единый перечень опциональных хоумрул-блоков системы (порядок — порядок карточек во вкладке «Хоумрулы»).
+ * Текст для интерфейса (что даёт, где в игре, раскладка доп. опций) — config/homebrew-ui.mjs.
  */
 export const HOMEBREW_FEATURES = [
   {
@@ -29,7 +30,6 @@ export const HOMEBREW_FEATURES = [
     id: "performanceEnhancing",
     master: "performanceEnhancing",
     subs: ["peAltBlizzard", "peAltMaribor", "peSplitTrollDecoction", "peAlcohestism"],
-    expandLabel: "4 доп. опции («Пурга», «Лес Марибора», отвары тролля, «Алкагестизм»)",
     isEnabled: () => peEnabled()
   },
   {
@@ -44,7 +44,6 @@ export const HOMEBREW_FEATURES = [
     master: "verbalOverhaul",
     requires: "verbalDuel",
     subs: ["voPhysicalCombat", "voOneVsOne", "voResolveRecovery", "voExpandedHaggling"],
-    expandLabel: "4 доп. опции (физ. бой, «1 на 1», восстановление Решительности, торг)",
     isEnabled: () => voEnabled()
   },
   {
@@ -61,7 +60,6 @@ export const HOMEBREW_FEATURES = [
     id: "medicsLedger",
     master: "medicsLedger",
     subs: ["medicsHideUndiagnosed"],
-    expandLabel: "1 доп. опция (скрывать название болезни до диагностики)",
     closeAppId: "vedmak-medics-ledger",
     isEnabled: () => ccEnabled("medicsLedger")
   },
@@ -69,7 +67,6 @@ export const HOMEBREW_FEATURES = [
     id: "continentalBank",
     master: "continentalBank",
     subs: ["bankInterestMode"],
-    expandLabel: "1 доп. опция (режим начисления процентов по вкладам)",
     closeAppId: "vedmak-bank",
     isEnabled: () => ccEnabled("continentalBank")
   },
@@ -89,23 +86,14 @@ export const HOMEBREW_FEATURES = [
 /** Все ключи мастер-тумблеров хоумрулов (для бейджа «Хоумрул» в настройках). */
 export const HOMEBREW_MASTER_KEYS = new Set(HOMEBREW_FEATURES.map(f => f.master));
 
-/** Сворачиваемые карточки хоумрулов с под-опциями для settings-ui.mjs. */
-export const COLLAPSIBLE_SPOTLIGHTS = HOMEBREW_FEATURES
-  .filter(f => Array.isArray(f.subs) && f.subs.length)
-  .map(f => ({
-    master: f.master,
-    ...(f.requires ? { requires: f.requires } : {}),
-    subs: f.subs,
-    isEnabled: f.isEnabled,
-    expandLabel: f.expandLabel
-  }));
+/**
+ * Ключи доп. опций всех хоумрулов. С 4.310 они не в форме окна настроек (`config: false`), а в окне настройки
+ * своего хоумрула: иначе «Сохранить» в окне настроек записало бы поверх старые значения из формы.
+ */
+export const HOMEBREW_SUB_KEYS = new Set(HOMEBREW_FEATURES.flatMap(f => f.subs ?? []));
 
-/** Упорядоченный список ключей раздела «Правила и хоумрулы» из реестра фич. */
-export const HOMEBREW_RULE_KEYS = HOMEBREW_FEATURES.flatMap(f => [
-  f.master,
-  ...(f.menuKey ? [f.menuKey] : []),
-  ...(f.subs ?? [])
-]);
+/** Хоумрул по id. */
+export const homebrewFeature = id => HOMEBREW_FEATURES.find(f => f.id === id) ?? null;
 
 const REFRESH_APP_IDS = new Set([
   "vedmak-contracts", "vedmak-bank", "vedmak-council",

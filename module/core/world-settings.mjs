@@ -120,6 +120,8 @@ export function registerSystemSettings({
   });
 
   // --- Хоумрулы и расширения ---
+  // Главные переключатели — в форме окна настроек (вкладка «Хоумрулы»). Доп. опции (`config: false`) правит окно
+  // настройки своего хоумрула (apps/homebrew-config.mjs, PLAN 4.310); `name`/`hint` у них — подписи в этом окне.
   game.settings.register(SYSTEM_ID, "combatTechniques", {
     name: "Боевые приёмы (хоумрул)",
     hint: "Вкладка боевых приёмов, реакции в бою, улучшенная борьба, бросок 3d10, ребаланс оружия и комплекты ведьмачьей брони.",
@@ -158,19 +160,19 @@ export function registerSystemSettings({
   game.settings.register(SYSTEM_ID, "peAltBlizzard", {
     name: "Расширенная алхимия: альтернативная «Пурга»",
     hint: "50% токс.: +2 Реа сразу и +1 за крит или «При смерти» цели (до +5) вместо +4 за убийство.",
-    scope: "world", config: true, type: Boolean, default: false,
+    scope: "world", config: false, type: Boolean, default: false,
     onChange: refreshHomebrewActors
   });
   game.settings.register(SYSTEM_ID, "peAltMaribor", {
     name: "Расширенная алхимия: альтернативный «Лес Марибора»",
     hint: "50% токс.: +30 к Выносливости на 30 мин (не суммируется; удобно без Адреналина).",
-    scope: "world", config: true, type: Boolean, default: false,
+    scope: "world", config: false, type: Boolean, default: false,
     onChange: refreshHomebrewActors
   });
   game.settings.register(SYSTEM_ID, "peSplitTrollDecoction", {
     name: "Расширенная алхимия: разделить отвары тролля",
     hint: "Раздельные отвары: обычный тролль (+1d6 ближнего урона) и скальный тролль (+8 ПБ при Трансмутации).",
-    scope: "world", config: true, type: Boolean, default: true,
+    scope: "world", config: false, type: Boolean, default: true,
     onChange: () => {
       refreshHomebrewActors();
       Hooks.callAll("vedmak.performanceEnhancingChanged");
@@ -179,7 +181,7 @@ export function registerSystemSettings({
   game.settings.register(SYSTEM_ID, "peAlcohestism", {
     name: "Расширенная алхимия: «Алкагестизм»",
     hint: "Эликсиры требуют дополнительно Крепкий алкоголь, а отвары варятся только на Алкагесте.",
-    scope: "world", config: true, type: Boolean, default: false,
+    scope: "world", config: false, type: Boolean, default: false,
     onChange: refreshHomebrewActors
   });
   game.settings.register(SYSTEM_ID, "huntersPath", {
@@ -216,19 +218,19 @@ export function registerSystemSettings({
   game.settings.register(SYSTEM_ID, "voPhysicalCombat", {
     name: "Словесный бой: словесные действия в физическом бою",
     hint: "Разрешить словесные атаки и приёмы прямо в физическом бою (1 Вын за доп. действие).",
-    scope: "world", config: true, type: Boolean, default: true,
+    scope: "world", config: false, type: Boolean, default: true,
     onChange: refreshHomebrewActors
   });
   game.settings.register(SYSTEM_ID, "voOneVsOne", {
     name: "Словесный бой: «1 на 1» (ограничение Отпора)",
     hint: "Ограничить ответный урон от нескольких защитников формулой max + 2 × (победителей − 1).",
-    scope: "world", config: true, type: Boolean, default: true,
+    scope: "world", config: false, type: Boolean, default: true,
     onChange: refreshHomebrewActors
   });
   game.settings.register(SYSTEM_ID, "voResolveRecovery", {
     name: "Словесный бой: восстановление Решительности",
     hint: "Способ восстановления Решительности на привале и снятия штрафа −5 после падения до 0.",
-    scope: "world", config: true, type: String, default: "simple5",
+    scope: "world", config: false, type: String, default: "simple5",
     choices: {
       simple5: "Простое (5/день отдыха, −5 при 0 до полного отдыха)",
       off: "Выкл. (восстановление вручную, как в Корнике)",
@@ -240,7 +242,7 @@ export function registerSystemSettings({
   game.settings.register(SYSTEM_ID, "voExpandedHaggling", {
     name: "Словесный бой: расширенный торг в лавках",
     hint: "Кнопка расширенного торга в лавках со скидкой и выкупом по размеру поселения и репутации.",
-    scope: "world", config: true, type: Boolean, default: false,
+    scope: "world", config: false, type: Boolean, default: false,
     onChange: refreshHomebrewActors
   });
 
@@ -273,7 +275,7 @@ export function registerSystemSettings({
   game.settings.register(SYSTEM_ID, "medicsHideUndiagnosed", {
     name: "Журнал медика: скрывать название до диагностики",
     hint: "Скрывать от игроков название недуга до диагностики (СЛ 14 или вручную ведущим).",
-    scope: "world", config: true, type: Boolean, default: true,
+    scope: "world", config: false, type: Boolean, default: true,
     onChange: refreshHomebrewActors
   });
   game.settings.register(SYSTEM_ID, "continentalBank", {
@@ -288,7 +290,7 @@ export function registerSystemSettings({
   game.settings.register(SYSTEM_ID, "bankInterestMode", {
     name: "Континентальный банк: режим процентов по вкладам",
     hint: "Во всех режимах заёмные средства и суммы, внесённые внутри месяца, не приносят проценты.",
-    scope: "world", config: true, type: String, default: "moderate",
+    scope: "world", config: false, type: String, default: "moderate",
     choices: {
       moderate: "Умеренный (0,5%–2,0%/мес., рекомендуется)",
       annual: "Книжные как годовые (÷12 · ~0,38%–1,04%/мес.)",

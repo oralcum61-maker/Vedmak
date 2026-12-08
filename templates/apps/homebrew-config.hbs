@@ -1,0 +1,65 @@
+<div class="vedmak-roll-dialog ct-cfg-body">
+  {{!-- Окно хоумрула (PLAN 4.310): облик окна «Боевых приёмов», содержимое — из паспорта config/homebrew-ui.mjs --}}
+  <div class="ct-cfg-master">
+    <label class="ct-master-toggle">
+      <input type="checkbox" name="masterEnabled" {{checked enabled}}>
+      <span>
+        <b>Включить хоумрул «{{title}}» в этом мире</b>
+        <small>{{about}}</small>
+      </span>
+    </label>
+    {{#if requires}}
+    <label class="ct-master-toggle hb-req-toggle">
+      <input type="checkbox" name="req.{{requires.key}}" {{checked requires.checked}}>
+      <span>
+        <b>Нужна «{{requires.label}}»</b>
+        <small>{{requires.hint}} Без неё хоумрул не действует.</small>
+      </span>
+    </label>
+    {{/if}}
+  </div>
+
+  <div class="ct-cfg-scroll">
+    {{#if gives.length}}
+    <fieldset class="vd-fieldset ct-cfg-sec hb-about">
+      <legend>Что даёт</legend>
+      <ul class="hb-gives">
+        {{#each gives}}<li>{{this}}</li>{{/each}}
+      </ul>
+      {{#if where}}<p class="hb-where"><span class="cap">Где в игре</span>{{where}}</p>{{/if}}
+      {{#if source}}<p class="hb-source"><span class="cap">Источник</span>{{source}}</p>{{/if}}
+    </fieldset>
+    {{/if}}
+
+    {{#each sections}}
+    <fieldset class="vd-fieldset ct-cfg-sec">
+      <legend>{{title}}</legend>
+      <div class="ct-toggle-list">
+        {{#each rows}}
+        {{#if (eq kind "toggle")}}
+        <label class="ct-toggle-row">
+          <input type="checkbox" name="opt.{{key}}" {{checked checked}}>
+          <span><b>{{label}}</b><small>{{hint}}</small></span>
+        </label>
+        {{else}}
+        <label class="ct-toggle-row hb-field-row">
+          {{#if (eq kind "select")}}
+          <select name="opt.{{key}}">
+            {{#each choices}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+          {{else}}
+          <input type="number" name="opt.{{key}}" value="{{value}}" min="{{min}}" max="{{max}}" step="{{step}}">
+          {{/if}}
+          <span><b>{{label}}</b><small>{{hint}}</small></span>
+        </label>
+        {{/if}}
+        {{/each}}
+      </div>
+    </fieldset>
+    {{/each}}
+
+    {{#unless hasOptions}}
+    <p class="hb-no-opts">У этого хоумрула нет доп. опций: он включается и выключается целиком.</p>
+    {{/unless}}
+  </div>
+</div>

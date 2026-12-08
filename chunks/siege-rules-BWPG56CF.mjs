@@ -1,2 +1,0 @@
-/* vedmak Radmin VPN bundle (code-split) — built from vedmak.mjs */
-import"./core-57C0DA89.mjs";import{a,b,c,d,e,f,g,h,i,j,k,l}from"./chunk-7VQ35S3Q.mjs";export{c as HEROIC_ROLES,b as SIEGE_ENGINES,a as SIEGE_PHASES,h as applySquadDamage,k as buildDefenseFromEstate,j as createSiegeSquad,g as effectiveSquadStats,i as evaluateRoutRoll,l as generateAssaultByRank,e as mobDamageFormula,d as mobDiceCount,f as trebuchetFiresThisRound};

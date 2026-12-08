@@ -190,14 +190,18 @@ try {
     const menus = [...root.querySelectorAll("button[data-key]")].map(b => b.dataset.key)
       .filter(k => game.settings.menus.get(k)?.restricted);
     const vedmakOwn = [...new Set(names)].filter(n => n.startsWith("vedmak.")).length;
+    const hbTab = !!root.querySelector(".vd-jump-btn[data-vd-jump='homebrew']:not([hidden]), .vd-hb-card");
     await sheet.close();
     let directErr = "";
     try { await game.settings.set("vedmak", "combatTechniques", !game.settings.get("vedmak", "combatTechniques")); } catch (e) { directErr = e.message; }
     const S = await import("/systems/vedmak/module/core/sockets.mjs");
     let proxied = null; try { proxied = await S.asGM("setWorldSetting", { key: "gmNotes", value: "взлом игроком" }); } catch (e) { proxied = "ошибка: " + e.message; }
     const Menu = game.settings.menus.get("vedmak.combatTechniquesMenu")?.type; if (Menu) await new Menu().render(true); await wait(800);
-    const opened = [...foundry.applications.instances.values()].some(a => a.id === "vedmak-ct-config" && a.rendered);
-    return { role: game.user.role, canModify, world, menus, vedmakOwn, directErr: directErr.slice(0, 120), proxied, opened };
+    // Окно хоумрула (4.310) — и через game.vedmak; вкладки «Хоумрулы» у игрока нет (в ней только настройки мира)
+    for (const id of ["medicsLedger", "continentalBank", "huntersPath"]) await game.vedmak.homebrews.open(id);
+    await wait(800);
+    const opened = [...foundry.applications.instances.values()].some(a => (a.id === "vedmak-ct-config" || a.id.startsWith("vedmak-hb-")) && a.rendered);
+    return { role: game.user.role, canModify, world, menus, vedmakOwn, directErr: directErr.slice(0, 120), proxied, opened, hbTab };
   })()`);
   await sleep(1500);
   const gmAfter = await gm.ev(`({ ct: game.settings.get("vedmak", "combatTechniques"), notes: game.settings.get("vedmak", "gmNotes") })`);
@@ -206,7 +210,8 @@ try {
     `в окне настроек у игрока нет настроек мира и меню ведущего (своих личных — ${seen3.vedmakOwn}${seen3.world.length ? "; видны: " + seen3.world.join(", ") : ""}${seen3.menus.length ? "; меню: " + seen3.menus.join(", ") : ""})`);
   ok(gmAfter.ct === gmBefore.ct, `хоумрул напрямую не переключить (${seen3.directErr || "без ошибки"})`);
   ok(gmAfter.notes === gmBefore.notes, `через сокет ведущего настройку не сменить (ответ: ${JSON.stringify(seen3.proxied)})`);
-  ok(!seen3.opened, "окно настройки хоумрула игроку не открывается");
+  ok(!seen3.opened, "окно настройки хоумрула игроку не открывается (и «Боевых приёмов», и общее окно хоумрула)");
+  ok(!seen3.hbTab, "вкладки «Хоумрулы» и карточек хоумрулов у игрока нет");
 
   // Карта отношений (PLAN 4.307): общая на мир. Актёра, к которому у игрока нет доступа, он видит жетоном и именем
   // с жетона; скрытое ведущим (связь, узел со всеми связями) игроку не показывается; свою связь игрок правит, чужую —

@@ -221,6 +221,12 @@ export async function openSystemSettingsLazy() {
   return m.openSystemSettings();
 }
 
+/** Открыть окно настройки хоумрула по id из реестра (PLAN 4.310): `game.vedmak.homebrews.open("medicsLedger")`. */
+export async function openHomebrewLazy(featureId) {
+  const m = await ensureSettingsUiLoaded();
+  return m.openHomebrew(featureId);
+}
+
 /** Кнопка в боковой панели «Настройки» и обёртка SettingsConfig.render до первого показа. */
 export function registerSettingsUiLazy() {
   Hooks.on("renderSettings", (_app, html) => {

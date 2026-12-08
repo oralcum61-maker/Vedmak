@@ -1,0 +1,10 @@
+<footer class="form-footer ct-cfg-footer">
+  {{#each actions}}
+  <button type="button" class="ct-cfg-btn" data-action="runAction" data-id="{{id}}" data-tooltip="{{hint}}">{{label}}</button>
+  {{/each}}
+  {{#if hasOptions}}
+  <button type="button" class="ct-cfg-btn" data-action="resetDefaults" data-tooltip="Вернуть доп. опциям значения по умолчанию">Сбросить</button>
+  {{/if}}
+  <span class="grow"></span>
+  <button type="submit" class="primary">Сохранить</button>
+</footer>

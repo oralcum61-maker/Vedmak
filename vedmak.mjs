@@ -83,7 +83,7 @@ import { healGlyphOnUpdate } from "./module/crafting/glyphs.mjs";
 import {
   ensureRareCss, registerRareChatCssHook,
   registerTavernUiLazy, registerInvestigationUiLazy, lazySettingsMenu,
-  registerSettingsUiLazy, openSystemSettingsLazy,
+  registerSettingsUiLazy, openSystemSettingsLazy, openHomebrewLazy,
   registerGmScreenLazy, gmScreenLazyApi,
   LazyCompendiumBrowser, openCompendiumBrowserLazy,
   openSiegeLazy, LazySiegeApp,
@@ -298,6 +298,7 @@ Hooks.once("init", () => {
     combatTechniques,
     hunting: huntingLazyApi,
     openSettings: openSystemSettingsLazy,
+    homebrews: { open: openHomebrewLazy },
     ensureRareCss,
     manualDamage: manualDamageLazy, restTurn: restTurnLazy, restDays: restDaysLazy, partyCamp: openPartyCampLazy,
     camp: campLazyApi,

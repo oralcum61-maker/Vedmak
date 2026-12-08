@@ -450,10 +450,10 @@ try {
   const sysTab = document.querySelector("#settings-config section[data-category='system']");
   ok(!!sysTab?.querySelector("input[name='vedmak.critTailsWings']"),
     "В настройках есть переключатель «Критические ранения хвоста и крыльев»");
-  const peSpot = sysTab?.querySelector(".vd-set-spotlight.vd-spot-pe");
-  ok(!!peSpot && peSpot.querySelectorAll(".is-spot-sub").length === 4,
-    "Парная карточка «Расширенная алхимия» объединяет главный переключатель и 4 под-опции");
-  ok(peSpot.classList.contains("is-active"), "Парная карточка «Расширенная алхимия» подсвечена активной");
+  const peSpot = sysTab?.querySelector(".vd-hb-card[data-hb='performanceEnhancing']");
+  ok(!!peSpot && /Опций включено: \d из 4/.test(peSpot.querySelector(".vd-hb-sum")?.textContent ?? ""),
+    `Карточка «Расширенная алхимия»: переключатель и состояние 4 доп. опций (${peSpot?.querySelector(".vd-hb-sum")?.textContent})`);
+  ok(peSpot.classList.contains("is-active"), "Карточка «Расширенная алхимия» подсвечена активной");
   await settingsApp.close({ animate: false });
 
 } finally {

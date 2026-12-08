@@ -18,14 +18,25 @@ try {
 
   const sysTab = el.querySelector("section[data-category='system']");
   ok(!!sysTab && sysTab.classList.contains("active"), "Вкладка «Ведьмак: НРИ» активна сразу после openSettings()");
-  ok(!!sysTab.querySelector(".vd-set-hero") && !!sysTab.querySelector(".vd-set-jump"), "Отрисованы шапка системы и панель быстрого перехода по разделам");
+  ok(!!sysTab.querySelector(".vd-set-hero") && !!sysTab.querySelector(".vd-set-tabs"), "Отрисованы шапка системы и вкладки разделов");
 
   const groups = [...sysTab.querySelectorAll(".vd-set-group")];
-  ok(groups.length >= 7, `Настройки системы разбиты по тематическим разделам (${groups.length})`);
+  ok(groups.length >= 8, `Настройки системы разбиты по тематическим разделам (${groups.length})`);
+  const shownGroups = () => [...sysTab.querySelectorAll(".vd-set-group")].filter(g => !g.hidden);
+  ok(shownGroups().length === 1, `Разделы — настоящие вкладки: открыт ровно один (${shownGroups().map(g => g.dataset.vdGroup).join(", ")})`);
+  const tabBtn = id => sysTab.querySelector(`.vd-jump-btn[data-vd-jump='${id}']`);
+  ok(!!tabBtn("homebrew") && tabBtn("homebrew").textContent.trim() === "Хоумрулы", "Есть вкладка «Хоумрулы»");
+  tabBtn("combat").click();
+  await wait(60);
+  ok(shownGroups().length === 1 && shownGroups()[0].dataset.vdGroup === "combat" && tabBtn("combat").classList.contains("active"),
+    "Щелчок по вкладке «Бой» показывает только раздел «Бой»");
+  tabBtn("homebrew").click();
+  await wait(60);
+  ok(shownGroups().length === 1 && shownGroups()[0].dataset.vdGroup === "homebrew", "Щелчок по «Хоумрулы» открывает вкладку хоумрулов");
 
-  const spotlight = sysTab.querySelector(".vd-set-spotlight");
-  ok(!!spotlight && !!spotlight.querySelector("input[name='vedmak.combatTechniques']") && !!spotlight.querySelector("button[data-key='vedmak.combatTechniquesMenu']"),
-    "Флагманская парная карточка объединяет переключатель «Боевых приёмов» и кнопку «Настроить правила»");
+  const spotlight = sysTab.querySelector(".vd-hb-card[data-hb='combatTechniques']");
+  ok(!!spotlight && !!spotlight.querySelector("input[name='vedmak.combatTechniques']") && !!spotlight.querySelector("button[data-hb-open='combatTechniques']"),
+    "Карточка «Боевых приёмов» объединяет переключатель и кнопку «Настроить»");
 
   const switches = sysTab.querySelectorAll("input[type='checkbox'].vd-switch");
   ok(switches.length >= 20, `Булевы настройки оформлены коваными тумблерами (${switches.length})`);
@@ -51,10 +62,10 @@ try {
   search.dispatchEvent(new Event("input", { bubbles: true }));
   await wait(320);
   const visibleGroupsAfterSearch = [...sysTab.querySelectorAll(".vd-set-group")].filter(g => !g.hidden).length;
-  ok(visibleGroupsAfterSearch === 2, `Поиск «адреналин» оставил ровно 2 подходящих раздела из 7 (${visibleGroupsAfterSearch})`);
+  ok(visibleGroupsAfterSearch === 2, `Поиск «адреналин» показал совпадения из всех вкладок — ровно 2 раздела (${visibleGroupsAfterSearch})`);
   el.querySelector("aside .vd-search-clear")?.click();
   await wait(320);
-  ok([...sysTab.querySelectorAll(".vd-set-group")].every(g => !g.hidden), "Очистка поиска вернула все разделы");
+  ok(shownGroups().length === 1 && shownGroups()[0].dataset.vdGroup === "homebrew", "Очистка поиска вернула открытую вкладку «Хоумрулы»");
 
   // Трекер несохранённых правок
   const ctInput = sysTab.querySelector("input[name='vedmak.combatTechniques']");

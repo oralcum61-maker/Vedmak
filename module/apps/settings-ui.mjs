@@ -1,24 +1,34 @@
 // Улучшенное окно настроек Foundry (#settings-config) и кнопка быстрого входа в боковой панели:
-// единый стиль «Гравюра», группировка настроек системы «Ведьмак: НРИ» по 7 тематическим разделам,
-// фильтр Мир/Клиент, быстрый переход по разделам, парная карточка «Боевых приёмов», тумблеры и учёт правок.
+// единый стиль «Гравюра», настройки системы «Ведьмак: НРИ» разложены по 8 вкладкам (открыта одна, PLAN 4.310),
+// фильтр Мир/Клиент, вкладка «Хоумрулы» с карточкой и своим окном настройки у каждого хоумрула, тумблеры и учёт правок.
 
 import { SYSTEM_ID, esc } from "../util.mjs";
-import { ctEnabled, ctOptions, COMBAT_TECH_DEFAULTS } from "../config/combat-techniques.mjs";
-import { hpEnabled, huntOptions } from "../config/hunters-path-core.mjs";
-import { COLLAPSIBLE_SPOTLIGHTS, HOMEBREW_MASTER_KEYS, HOMEBREW_RULE_KEYS } from "../features/registry.mjs";
+import { ctOptions, COMBAT_TECH_DEFAULTS } from "../config/combat-techniques.mjs";
+import { huntOptions } from "../config/hunters-path-core.mjs";
+import { HOMEBREW_FEATURES, HOMEBREW_MASTER_KEYS } from "../features/registry.mjs";
+import { HOMEBREW_CATEGORIES, HOMEBREW_UI, optionLabel } from "../config/homebrew-ui.mjs";
+import { ensureRareCss } from "./lazy-ui.mjs";
 
 const SYSTEM_GROUPS = [
   {
     id: "rules",
     short: "Правила",
-    title: "Правила и хоумрулы",
-    subtitle: "Опциональные механики, домашние своды правил и хроники кампании",
+    title: "Необязательные правила",
+    subtitle: "Механики корника и книг, которые включаются по желанию стола",
     icon: "fa-solid fa-book-skull",
     keys: [
-      ...HOMEBREW_RULE_KEYS,
       "adrenaline", "booksMonsters", "monsterExtraAction",
       "verbalDuel", "investigation", "coinWeight", "allowBrowserBuy"
     ]
+  },
+  {
+    id: "homebrew",
+    short: "Хоумрулы",
+    title: "Хоумрулы",
+    subtitle: "Своды правил сообщества: каждый включается целиком, доп. опции — в его окне «Настроить»",
+    icon: "fa-solid fa-flask",
+    homebrew: true,
+    keys: HOMEBREW_FEATURES.flatMap(f => [f.master, ...(f.menuKey ? [f.menuKey] : [])])
   },
   {
     id: "combat",
@@ -242,6 +252,112 @@ function enhanceSidebar(root) {
   }
 }
 
+/** Последняя открытая вкладка системы: окно настроек открывается снова на ней. */
+let lastSystemTab = "rules";
+
+const settingValue = key => { try { return game.settings.get(SYSTEM_ID, key); } catch { return undefined; } };
+
+/** Открыть окно настройки хоумрула (лениво: стили редких окон и сам модуль окна). */
+export async function openHomebrew(featureId) {
+  const [, m] = await Promise.all([ensureRareCss(), import("./homebrew-config.mjs")]);
+  return m.openHomebrewConfig(featureId);
+}
+
+/** Строка состояния доп. опций хоумрула для карточки: «2 из 4 опций», выбранный режим и т. п. */
+function homebrewSummary(f) {
+  if (f.id === "combatTechniques") {
+    const opts = ctOptions();
+    const bools = Object.entries(COMBAT_TECH_DEFAULTS).filter(([, v]) => typeof v === "boolean");
+    return `Модулей включено: ${bools.filter(([k]) => opts[k]).length} из ${bools.length}`;
+  }
+  if (f.id === "huntersPath") {
+    const opts = huntOptions();
+    const p = opts.presets.find(x => x.key === opts.defaultPreset) ?? opts.presets[0];
+    return p ? `Вылазка по умолчанию: ${p.label} (${p.mod > 0 ? `+${p.mod}` : p.mod})` : "";
+  }
+  const subs = f.subs ?? [];
+  if (!subs.length) return "Без доп. опций";
+  const parts = [];
+  const bools = subs.filter(k => typeof settingValue(k) === "boolean");
+  if (bools.length) parts.push(`Опций включено: ${bools.filter(k => settingValue(k)).length} из ${bools.length}`);
+  for (const k of subs) {
+    const cfg = game.settings.settings.get(`${SYSTEM_ID}.${k}`);
+    if (!cfg?.choices) continue;
+    const label = String(cfg.choices[settingValue(k)] ?? "").replace(/\s*\(.*\)\s*$/, "");
+    parts.push(`${optionLabel(cfg.name)}: ${label}`);
+  }
+  return parts.join(" · ");
+}
+
+/** Карточка хоумрула: переключатель из формы настроек + состояние опций и кнопка «Настроить» (его окно). */
+function homebrewCard(f, master, byKey) {
+  const hb = HOMEBREW_UI[f.id] ?? {};
+  const card = document.createElement("div");
+  card.className = "vd-set-spotlight vd-hb-card";
+  card.dataset.hb = f.id;
+  const input = master.fg.querySelector("input[type='checkbox']");
+  const label = master.fg.querySelector(":scope > label");
+  const reqInput = hb.requires ? byKey.get(hb.requires)?.fg?.querySelector("input[type='checkbox']") : null;
+  const pill = document.createElement("span");
+  pill.className = "vd-spot-state is-warn";
+  pill.hidden = true;
+  label?.append(pill);
+  master.fg.classList.add("is-spot-main");
+
+  const foot = document.createElement("div");
+  foot.className = "vd-hb-foot";
+  const sum = document.createElement("span");
+  sum.className = "vd-hb-sum";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "vd-hb-open vd-set-action-btn";
+  btn.dataset.hbOpen = f.id;
+  btn.textContent = "Настроить";
+  btn.dataset.tooltip = `Окно хоумрула «${hb.title ?? f.id}»: что он даёт и его опции`;
+  btn.addEventListener("click", () => openHomebrew(f.id));
+  foot.append(sum, btn);
+  card.append(master.fg, foot);
+
+  card._syncPe = () => {
+    const on = input ? input.checked : f.isEnabled();
+    const reqOn = reqInput ? reqInput.checked : (hb.requires ? !!settingValue(hb.requires) : true);
+    card.classList.toggle("is-active", on);
+    pill.hidden = !(on && !reqOn);
+    if (!pill.hidden) {
+      const reqCfg = game.settings.settings.get(`${SYSTEM_ID}.${hb.requires}`);
+      pill.textContent = `нужна «${optionLabel(reqCfg?.name ?? hb.requires)}»`;
+    }
+    sum.textContent = homebrewSummary(f);
+  };
+  card._syncPe();
+  input?.addEventListener("change", card._syncPe);
+  reqInput?.addEventListener("change", card._syncPe);
+  return card;
+}
+
+/** Содержимое вкладки «Хоумрулы»: карточки по разделам из HOMEBREW_CATEGORIES. */
+function buildHomebrewList(byKey, placed) {
+  const list = document.createElement("div");
+  list.className = "vd-set-list vd-hb-list";
+  for (const cat of HOMEBREW_CATEGORIES) {
+    const wrap = document.createElement("div");
+    wrap.className = "vd-hb-cat";
+    wrap.dataset.vdHbCat = cat.id;
+    wrap.innerHTML = `<div class="vd-hb-cat-head"><h4>${esc(cat.title)}</h4><p>${esc(cat.subtitle)}</p></div>`;
+    for (const f of HOMEBREW_FEATURES.filter(x => (HOMEBREW_UI[x.id]?.category ?? "chronicles") === cat.id)) {
+      const master = byKey.get(f.master);
+      if (!master) continue;
+      placed.add(f.master);
+      // Кнопка своего меню хоумрула («Боевые приёмы», «Путь охотника») — теперь в его окне и на карточке
+      const menu = f.menuKey ? byKey.get(f.menuKey) : null;
+      if (menu) { placed.add(f.menuKey); menu.fg.remove(); }
+      wrap.append(homebrewCard(f, master, byKey));
+    }
+    if (wrap.querySelector(".vd-hb-card")) list.append(wrap);
+  }
+  return list;
+}
+
 /** Собрать структурированную вкладку системы «Ведьмак: НРИ». */
 function enhanceSystemTab(root, sysSection) {
   const rawGroups = [...sysSection.querySelectorAll(":scope > .form-group")];
@@ -283,9 +399,10 @@ function enhanceSystemTab(root, sysSection) {
       <button type="button" class="plain" data-vd-scope-filter="client">Клиент</button>
     </div>` : ""}`;
 
-  // Панель быстрого перехода по разделам
+  // Вкладки разделов: открыт один раздел, при поиске — все совпадения
   const jumpNav = document.createElement("nav");
-  jumpNav.className = "vd-set-jump";
+  jumpNav.className = "vd-set-jump vd-set-tabs";
+  jumpNav.setAttribute("role", "tablist");
   jumpNav.setAttribute("aria-label", "Разделы настроек системы");
 
   const body = document.createElement("div");
@@ -317,150 +434,22 @@ function enhanceSystemTab(root, sysSection) {
       <span class="vd-set-group-count">${items.length}</span>`;
     grp.append(head);
 
-    const list = document.createElement("div");
-    list.className = def.layout === "grid2" ? "vd-set-list is-grid2" : "vd-set-list";
-
-    // Парная флагманская карточка «Боевых приёмов» (переключатель + кнопка тонкой настройки модулей)
-    const ctToggle = items.find(e => e.shortKey === "combatTechniques");
-    const ctMenu = items.find(e => e.shortKey === "combatTechniquesMenu");
-    if (ctToggle && ctMenu) {
-      const spotlight = document.createElement("div");
-      spotlight.className = "vd-set-spotlight";
-      const totalMods = Object.values(COMBAT_TECH_DEFAULTS).filter(v => typeof v === "boolean").length;
-
-      const pill = document.createElement("span");
-      pill.className = "vd-spot-state";
-      const input = ctToggle.fg.querySelector("input[type='checkbox']");
-      const mainLabel = ctToggle.fg.querySelector(":scope > label");
-      const syncState = () => {
-        const opts = ctOptions();
-        const activeMods = Object.entries(COMBAT_TECH_DEFAULTS).filter(([k, v]) => typeof v === "boolean" && opts[k]).length;
-        const on = input ? input.checked : ctEnabled();
-        spotlight.classList.toggle("is-active", on);
-        pill.hidden = !on;
-        pill.textContent = on ? `${activeMods}/${totalMods} модулей` : "";
+    const list = def.homebrew
+      ? buildHomebrewList(byKey, placed)
+      : document.createElement("div");
+    if (!def.homebrew) {
+      list.className = def.layout === "grid2" ? "vd-set-list is-grid2" : "vd-set-list";
+      for (const item of items) list.append(item.fg);
+    } else {
+      // Счётчик «включено» в подзаголовке вкладки
+      const sub = head.querySelector(".vd-set-group-titles p");
+      const onoff = document.createElement("span");
+      onoff.className = "vd-hb-onoff";
+      sub?.append(" · ", onoff);
+      grp._syncOnOff = () => {
+        const all = [...list.querySelectorAll(".vd-hb-card")];
+        onoff.textContent = `включено ${all.filter(c => c.classList.contains("is-active")).length} из ${all.length}`;
       };
-      spotlight._syncPe = syncState;
-      syncState();
-      input?.addEventListener("change", syncState);
-      mainLabel?.append(pill);
-
-      ctToggle.fg.classList.add("is-spot-main");
-      ctMenu.fg.classList.add("is-spot-sub");
-      spotlight.append(ctToggle.fg, ctMenu.fg);
-      list.append(spotlight);
-    }
-
-    // Сворачиваемые флагманские карточки для хоумрулов с под-настройками
-    const spotMap = new Map();
-    const spotPlaced = new Set();
-    for (const cfg of COLLAPSIBLE_SPOTLIGHTS) {
-      const mItem = items.find(e => e.shortKey === cfg.master);
-      const sItems = cfg.subs.map(k => items.find(e => e.shortKey === k)).filter(Boolean);
-      if (!mItem || !sItems.length) continue;
-
-      const spot = document.createElement("div");
-      spot.className = "vd-set-spotlight vd-spot-pe";
-      spot.dataset.spot = cfg.master;
-      const pill = document.createElement("span");
-      pill.className = "vd-spot-state";
-      const mainInput = mItem.fg.querySelector("input[type='checkbox']");
-      const mainLabel = mItem.fg.querySelector(":scope > label");
-      const reqInput = cfg.requires ? byKey.get(cfg.requires)?.fg?.querySelector("input[type='checkbox']") : null;
-      const subControls = sItems.map(e => e.fg.querySelector("input[type='checkbox'], select")).filter(Boolean);
-      const toggleBtn = document.createElement("button");
-      toggleBtn.type = "button";
-      toggleBtn.className = "plain vd-spot-pe-toggle";
-      toggleBtn.innerHTML = `<i class="fa-solid fa-chevron-right" aria-hidden="true"></i> <span>${esc(cfg.expandLabel)}</span>`;
-      let manualExpand = false;
-      const syncSpot = () => {
-        const selfOn = mainInput ? mainInput.checked : cfg.isEnabled();
-        const reqOn = reqInput ? reqInput.checked : true;
-        const on = selfOn && reqOn;
-        const searching = Boolean(root.querySelector("aside input[type='search']")?.value?.trim());
-        const collapsed = !on && !manualExpand && !searching;
-        const boolSubs = subControls.filter(i => i.type === "checkbox");
-        const activeBool = boolSubs.filter(i => i.checked).length;
-        spot.classList.toggle("is-active", on);
-        spot.classList.toggle("is-sub-muted", !on);
-        spot.classList.toggle("is-sub-collapsed", collapsed);
-        toggleBtn.hidden = on || searching;
-        toggleBtn.classList.toggle("is-open", manualExpand);
-        toggleBtn.setAttribute("aria-expanded", String(!collapsed));
-        pill.classList.toggle("is-warn", !reqOn && selfOn);
-        if (!reqOn && selfOn) {
-          pill.hidden = false;
-          pill.textContent = "нужна «Словесная дуэль»";
-        } else if (!on) {
-          pill.hidden = true;
-          pill.textContent = "";
-        } else if (boolSubs.length === subControls.length) {
-          pill.hidden = false;
-          pill.textContent = `${activeBool}/${boolSubs.length} опций`;
-        } else {
-          pill.hidden = false;
-          pill.textContent = `${subControls.length} опц.`;
-        }
-      };
-      spot._syncPe = syncSpot;
-      syncSpot();
-      mainInput?.addEventListener("change", syncSpot);
-      reqInput?.addEventListener("change", syncSpot);
-      for (const sc of subControls) sc.addEventListener("change", syncSpot);
-      toggleBtn.addEventListener("click", () => {
-        manualExpand = !manualExpand;
-        syncSpot();
-      });
-      mainLabel?.append(pill);
-
-      mItem.fg.classList.add("is-spot-main");
-      for (const sub of sItems) sub.fg.classList.add("is-spot-sub");
-      spot.append(mItem.fg, toggleBtn, ...sItems.map(s => s.fg));
-      spotMap.set(mItem, spot);
-      spotPlaced.add(mItem);
-      for (const s of sItems) spotPlaced.add(s);
-    }
-
-    // Парная карточка «Путь охотника» (тумблер + кнопка «Настроить сложности»)
-    const hpToggle = items.find(e => e.shortKey === "huntersPath");
-    const hpMenu = items.find(e => e.shortKey === "huntersPathMenu");
-    if (hpToggle && hpMenu) {
-      const hpSpot = document.createElement("div");
-      hpSpot.className = "vd-set-spotlight";
-      const pill = document.createElement("span");
-      pill.className = "vd-spot-state";
-      const input = hpToggle.fg.querySelector("input[type='checkbox']");
-      const mainLabel = hpToggle.fg.querySelector(":scope > label");
-      const syncHp = () => {
-        const on = input ? input.checked : hpEnabled();
-        const opts = huntOptions();
-        const defP = opts.presets.find(p => p.key === opts.defaultPreset) ?? opts.presets[0];
-        const sgn = defP.mod > 0 ? `+${defP.mod}` : String(defP.mod);
-        hpSpot.classList.toggle("is-active", on);
-        hpSpot.classList.toggle("is-sub-muted", !on);
-        pill.hidden = !on;
-        pill.textContent = on ? `${defP.label} (${sgn})` : "";
-      };
-      hpSpot._syncPe = syncHp;
-      syncHp();
-      input?.addEventListener("change", syncHp);
-      mainLabel?.append(pill);
-      hpToggle.fg.classList.add("is-spot-main");
-      hpMenu.fg.classList.add("is-spot-sub");
-      hpSpot.append(hpToggle.fg, hpMenu.fg);
-      spotMap.set(hpToggle, hpSpot);
-      spotPlaced.add(hpToggle);
-      spotPlaced.add(hpMenu);
-    }
-
-    for (const item of items) {
-      if (ctToggle && ctMenu && (item === ctToggle || item === ctMenu)) continue;
-      if (spotMap.has(item)) {
-        list.append(spotMap.get(item));
-        continue;
-      }
-      if (spotPlaced.has(item)) continue;
-      list.append(item.fg);
     }
 
     grp.append(list);
@@ -489,18 +478,27 @@ function enhanceSystemTab(root, sysSection) {
     builtGroups.push({ def: { id: "other", short: "Прочее", icon: "fa-solid fa-ellipsis" }, grp });
   }
 
-  // Заполняем панель быстрого перехода по разделам
-  for (let i = 0; i < builtGroups.length; i++) {
-    const { def, grp } = builtGroups[i];
+  // Заполняем вкладки разделов
+  let activeTab = builtGroups.some(g => g.def.id === lastSystemTab) ? lastSystemTab : builtGroups[0]?.def.id;
+  const searchInput = () => root.querySelector("aside input[type='search']");
+  for (const { def, grp } of builtGroups) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = `plain vd-jump-btn${i === 0 ? " active" : ""}`;
+    btn.className = "plain vd-jump-btn";
     btn.dataset.vdJump = def.id;
+    btn.setAttribute("role", "tab");
     btn.innerHTML = `<i class="${def.icon}" aria-hidden="true"></i><span>${esc(def.short)}</span>`;
+    grp.setAttribute("role", "tabpanel");
     btn.addEventListener("click", () => {
-      jumpNav.querySelectorAll(".vd-jump-btn").forEach(b => b.classList.toggle("active", b === btn));
-      const top = grp.offsetTop - jumpNav.offsetHeight - 10;
-      sysSection.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+      activeTab = lastSystemTab = def.id;
+      // Вкладка при поиске — значит «покажи раздел»: поиск сбрасывается
+      const search = searchInput();
+      if (search?.value) {
+        search.value = "";
+        search.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      syncVisibility();
+      sysSection.scrollTo({ top: 0 });
     });
     jumpNav.append(btn);
   }
@@ -521,6 +519,8 @@ function enhanceSystemTab(root, sysSection) {
   let activeScope = "all";
   const syncVisibility = () => {
     let totalVisible = 0;
+    const searching = Boolean(searchInput()?.value?.trim());
+    const counts = new Map();
     for (const { def, grp } of builtGroups) {
       let visibleInGroup = 0;
       for (const fg of grp.querySelectorAll(".form-group")) {
@@ -528,22 +528,38 @@ function enhanceSystemTab(root, sysSection) {
         fg.classList.toggle("vd-scope-hidden", !scopeOk);
         if (scopeOk && !fg.hidden) visibleInGroup++;
       }
-      // Скрыть объединённые карточки хоумрулов, если скрыты все их строки; обновить сворачивание PE
+      // Скрыть карточки хоумрулов, если скрыты все их строки, и разделы хоумрулов без карточек
       for (const spot of grp.querySelectorAll(".vd-set-spotlight")) {
         spot._syncPe?.();
         const spotHasAny = [...spot.querySelectorAll(".form-group")].some(fg => !fg.hidden && !fg.classList.contains("vd-scope-hidden"));
         spot.hidden = !spotHasAny;
       }
-      grp.hidden = visibleInGroup === 0;
+      for (const cat of grp.querySelectorAll(".vd-hb-cat")) {
+        cat.hidden = ![...cat.querySelectorAll(".vd-hb-card")].some(c => !c.hidden);
+      }
+      grp._syncOnOff?.();
+      counts.set(def.id, visibleInGroup);
       const cnt = grp.querySelector(".vd-set-group-count");
       if (cnt) cnt.textContent = String(visibleInGroup);
-      const jumpBtn = jumpNav.querySelector(`.vd-jump-btn[data-vd-jump="${def.id}"]`);
-      if (jumpBtn) jumpBtn.hidden = visibleInGroup === 0;
       totalVisible += visibleInGroup;
     }
+    // Выбранная вкладка опустела (фильтр области) — пока так, показываем первую непустую; выбор не забывается
+    const shownTab = counts.get(activeTab) > 0 ? activeTab : (builtGroups.find(g => counts.get(g.def.id) > 0)?.def.id ?? activeTab);
+    for (const { def, grp } of builtGroups) {
+      const n = counts.get(def.id) ?? 0;
+      grp.hidden = n === 0 || (!searching && def.id !== shownTab);
+      const jumpBtn = jumpNav.querySelector(`.vd-jump-btn[data-vd-jump="${def.id}"]`);
+      if (!jumpBtn) continue;
+      jumpBtn.hidden = n === 0;
+      const on = !searching && def.id === shownTab;
+      jumpBtn.classList.toggle("active", on);
+      jumpBtn.setAttribute("aria-selected", String(on));
+    }
+    jumpNav.classList.toggle("is-searching", searching);
     empty.hidden = totalVisible > 0;
     jumpNav.hidden = totalVisible === 0;
   };
+  sysSection._vdSync = syncVisibility;
 
   hero.querySelectorAll("[data-vd-scope-filter]").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -564,24 +580,6 @@ function enhanceSystemTab(root, sysSection) {
     syncVisibility();
   });
 
-  // Подсветка текущего раздела при прокрутке
-  let scrollRaf = 0;
-  sysSection.addEventListener("scroll", () => {
-    if (scrollRaf) return;
-    scrollRaf = requestAnimationFrame(() => {
-      scrollRaf = 0;
-      const marker = sysSection.scrollTop + jumpNav.offsetHeight + 28;
-      let current = null;
-      for (const { def, grp } of builtGroups) {
-        if (!grp.hidden && grp.offsetTop <= marker) current = def.id;
-      }
-      if (!current) current = builtGroups.find(g => !g.grp.hidden)?.def.id ?? null;
-      if (current) {
-        jumpNav.querySelectorAll(".vd-jump-btn").forEach(b => b.classList.toggle("active", b.dataset.vdJump === current));
-      }
-    });
-  }, { passive: true });
-
   // Синхронизация со встроенным поиском CategoryBrowser (debounce 200 мс меняет атрибут hidden у .form-group)
   let syncing = false;
   const safeSync = () => {
@@ -595,6 +593,9 @@ function enhanceSystemTab(root, sysSection) {
   mo.observe(body, { attributes: true, attributeFilter: ["hidden"], subtree: true });
   sysSection._vdObserver?.disconnect?.();
   sysSection._vdObserver = mo;
+  // Поиск, очищенный до пустой строки, не меняет атрибуты строк: следим и за самим полем
+  searchInput()?.addEventListener("input", () => setTimeout(safeSync, 260));
+  safeSync();
 }
 
 /** Оформить остальные вкладки (Основные и модули) в том же стиле, не ломая их разметку. */
@@ -641,6 +642,9 @@ function bindDirtyTracker(root) {
     }
     submitBtn?.classList.toggle("is-dirty", dirty > 0);
   };
+
+  // Окно хоумрула записало значение: поле формы показывает новое и не считается правкой
+  root._vdRebase = el => { initial.set(el, controlValue(el)); recompute(); };
 
   root.addEventListener("change", recompute, { signal });
   root.addEventListener("input", recompute, { signal });
@@ -700,10 +704,27 @@ export function registerSettingsUi() {
   const syncSpotlights = () => {
     const root = game.settings?.sheet?.element;
     if (!root) return;
-    for (const spot of root.querySelectorAll("section[data-category='system'] .vd-set-spotlight")) {
-      spot._syncPe?.();
-    }
+    root.querySelector("section[data-category='system']")?._vdSync?.();
   };
   Hooks.on("closeCombatTechniquesConfig", syncSpotlights);
   Hooks.on("closeHuntingConfig", syncSpotlights);
+  Hooks.on("closeHomebrewConfig", syncSpotlights);
+
+  // Настройку мира записало окно хоумрула (или другой ведущий): открытая форма настроек показывает новое значение,
+  // иначе «Сохранить» вернуло бы старое. Поле, которое пользователь уже поменял сам, не трогаем.
+  const onSetting = setting => {
+    const key = String(setting?.key ?? "");
+    const root = game.settings?.sheet?.element;
+    if (!root || !key.startsWith(`${SYSTEM_ID}.`)) return;
+    const el = root.querySelector(`section[data-category] [name="${CSS.escape(key)}"]`);
+    if (el && !el.closest(".form-group")?.classList.contains("is-dirty")) {
+      const value = settingValue(key.slice(SYSTEM_ID.length + 1));
+      if (el.type === "checkbox") el.checked = !!value;
+      else if ("value" in el && value !== undefined) el.value = value;
+      root._vdRebase?.(el);
+    }
+    syncSpotlights();
+  };
+  Hooks.on("updateSetting", onSetting);
+  Hooks.on("createSetting", onSetting);
 }

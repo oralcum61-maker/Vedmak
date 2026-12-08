@@ -642,3 +642,52 @@
 }
 .application.vedmak.ct-config .ct-cfg-footer button.primary i { color: #ffe3d4; }
 .application.vedmak.ct-config .ct-cfg-footer button.primary:hover { filter: brightness(1.1); background-color: var(--vd-blood, #b8432c); }
+
+/* ---------------- Вкладки разделов и вкладка «Хоумрулы» (PLAN 4.310) ---------------- */
+/* Полоса разделов — настоящие вкладки: открыт один раздел; при поиске видны все совпадения, вкладки приглушены */
+#settings-config.vd-settings .vd-set-tabs { margin-bottom: 14px; }
+#settings-config.vd-settings .vd-set-tabs.is-searching .vd-jump-btn { opacity: .7; }
+#settings-config.vd-settings .vd-set-tabs .vd-jump-btn { padding: 5px 9px; font-size: 11px; }
+
+#settings-config.vd-settings .vd-hb-list { gap: 18px; }
+#settings-config.vd-settings .vd-hb-cat { display: flex; flex-direction: column; gap: 7px; }
+#settings-config.vd-settings .vd-hb-cat[hidden] { display: none; }
+#settings-config.vd-settings .vd-hb-cat-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 0 2px; }
+#settings-config.vd-settings .vd-hb-cat-head h4 {
+  margin: 0; border: 0; padding: 0; font-family: var(--vd-font-head); font-size: 14.5px; font-weight: 400;
+  letter-spacing: .05em; color: #e6dfd0; text-shadow: var(--vd-engrave, 0 1px 0 #000);
+}
+#settings-config.vd-settings .vd-hb-cat-head p { margin: 0; font-size: 11px; color: #8c867b; }
+#settings-config.vd-settings .vd-hb-onoff { color: #cbb685; }
+/* В карточке и так ясно, что это хоумрул: метку прячем */
+#settings-config.vd-settings .vd-hb-card .vd-hb-tag { display: none; }
+#settings-config.vd-settings .vd-hb-foot {
+  display: flex; align-items: center; gap: 12px; padding: 7px 13px 8px;
+  border-top: 1px solid rgba(255, 240, 215, .05); background: rgba(8, 9, 11, .32);
+}
+#settings-config.vd-settings .vd-hb-sum { flex: 1 1 auto; min-width: 0; font-size: 11.3px; line-height: 1.35; color: #9d968a; }
+#settings-config.vd-settings .vd-hb-card.is-active .vd-hb-sum { color: #c9c2b3; }
+#settings-config.vd-settings .main button.vd-set-action-btn.vd-hb-open { flex: none; height: 27px; padding: 0 12px; font-size: 11.5px; }
+
+/* Окно хоумрула — облик окна «Боевых приёмов» (классы ct-config), высота по содержимому */
+.application.vedmak.hb-config .window-content,
+.application.vedmak.hb-config .ct-cfg-body { flex: 0 1 auto; }
+.application.vedmak.hb-config .ct-cfg-scroll { flex: 0 1 auto; max-height: 64vh; }
+.application.vedmak.hb-config .hb-req-toggle {
+  margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(0, 0, 0, .5); box-shadow: inset 0 1px 0 rgba(255, 245, 225, .05);
+}
+.application.vedmak.hb-config .hb-gives { margin: 2px 0 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 4px; }
+.application.vedmak.hb-config .hb-gives li { font-size: 12.3px; line-height: 1.4; color: #ddd6c7; }
+.application.vedmak.hb-config .hb-gives li::marker { color: #8c867a; }
+.application.vedmak.hb-config .hb-where,
+.application.vedmak.hb-config .hb-source { display: flex; gap: 10px; margin: 9px 0 0; font-size: 11.8px; line-height: 1.4; color: #b9b2a4; }
+.application.vedmak.hb-config .hb-source { margin-top: 5px; font-style: italic; color: #9d968a; }
+.application.vedmak.hb-config .hb-where .cap,
+.application.vedmak.hb-config .hb-source .cap {
+  flex: none; width: 92px; padding-top: 1px; font-style: normal; font-size: 10px; font-weight: 500; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--vd-ash, #a8a296);
+}
+.application.vedmak.hb-config .hb-field-row { cursor: default; }
+.application.vedmak.hb-config .hb-field-row select { flex: none; width: 250px; margin: 0; }
+.application.vedmak.hb-config .hb-field-row input[type="number"] { flex: none; width: 90px; margin: 0; }
+.application.vedmak.hb-config .hb-no-opts { margin: 0; padding: 2px 2px 0; font-size: 11.8px; font-style: italic; color: #9d968a; }

@@ -50,27 +50,19 @@ try {
   const dupWord = hbRows.some(r => /\(хоумрул\)/i.test(r.querySelector("label")?.textContent ?? ""));
   ok(!dupWord, "В заголовках хоумрулов нет дубля «(хоумрул)» рядом с бейджем");
 
-  const peSpot = sysTab?.querySelector(".vd-spot-pe");
-  ok(!!peSpot && peSpot.classList.contains("is-sub-collapsed"), "Под-опции «Расширенной алхимии» свёрнуты, пока хоумрул выключен");
-  const peToggleBtn = peSpot?.querySelector(".vd-spot-pe-toggle");
-  ok(!!peToggleBtn && !peToggleBtn.hidden, "Показана кнопка раскрытия 4 под-опций «Расширенной алхимии»");
-  peToggleBtn?.click();
-  await wait(80);
-  ok(!peSpot.classList.contains("is-sub-collapsed"), "Клик по кнопке раскрывает 4 под-опции для предпросмотра");
-  peToggleBtn?.click();
-  await wait(80);
-  ok(peSpot.classList.contains("is-sub-collapsed"), "Повторный клик снова сворачивает под-опции");
-
-  // Поиск «Алкагестизм» автоматически разворачивает PE
-  const sInput = document.querySelector("#settings-config aside input[type='search']");
-  sInput.value = "Алкагестизм";
-  sInput.dispatchEvent(new Event("input", { bubbles: true }));
-  await wait(320);
-  ok(!peSpot.classList.contains("is-sub-collapsed"), "Поиск «Алкагестизм» автоматически раскрывает карточку PE");
-  document.querySelector("#settings-config aside .vd-search-clear")?.click();
-  await wait(320);
-  ok(peSpot.classList.contains("is-sub-collapsed"), "После очистки поиска карточка PE возвращается в свёрнутый вид");
+  // С 4.310 доп. опции хоумрула — в его окне «Настроить», а не в форме окна настроек
+  const peSpot = sysTab?.querySelector(".vd-hb-card[data-hb='performanceEnhancing']");
+  ok(!!peSpot?.querySelector("button[data-hb-open='performanceEnhancing']"), "У «Расширенной алхимии» карточка с кнопкой «Настроить»");
+  ok(!sysTab?.querySelector("[name='vedmak.peAlcohestism']"), "Доп. опции «Расширенной алхимии» не в форме окна настроек");
+  const hpCard = sysTab?.querySelector(".vd-hb-card[data-hb='huntersPath']");
+  ok(!!hpCard && !sysTab.querySelector("button[data-key='vedmak.huntersPathMenu']") && /Вылазка по умолчанию/.test(hpCard.textContent),
+    `«Путь охотника»: меню сложностей ушло в окно хоумрула, на карточке — вылазка по умолчанию (${hpCard?.querySelector(".vd-hb-sum")?.textContent})`);
   await settingsApp.close({ animate: false });
+  const peWin = await game.vedmak.homebrews.open("performanceEnhancing");
+  await wait(240);
+  ok(!!peWin?.element?.querySelector("[name='opt.peAlcohestism']") && peWin.element.querySelectorAll("[name^='opt.']").length === 4,
+    "Окно «Расширенной алхимии» показывает её 4 доп. опции");
+  await peWin?.close({ animate: false });
 
   /* ======================================================================== */
   /*  2. Переключаемость ON → OFF без F5: WeaponData, ArmorData, RecipeData   */
