@@ -73,6 +73,7 @@
               {{#if w.relic}}<span class="chip">реликвия</span>{{/if}}
               {{#if w.carryLabel}}<span class="chip ct-carry" data-tooltip="{{w.carryTip}}">{{w.carryLabel}}</span>{{/if}}
               {{#if w.handfulMax}}<span class="chip ct-handful" data-tooltip="Пригоршня клинков: в неведущей руке можно зажать до {{w.handfulMax}} шт. наготове">горсть ×{{w.handfulMax}}</span>{{/if}}
+              {{#each w.props}}<span class="chip vd-prop-chip" data-tooltip="{{tip}}">{{label}}</span>{{/each}}
               {{#if w.oil}}<span class="chip oil" data-tooltip="{{w.oil}}">масло</span>{{/if}}
               {{#each w.runes}}<span class="chip rune" data-tooltip="{{value}}">{{source}}</span>{{/each}}
               {{#each w.crossbowMods}}<span class="chip">{{name}} <a data-action="detachCrossbowMod" data-index="{{@index}}" data-tooltip="Снять (полный ход)"><i class="fa-solid fa-xmark"></i></a></span>{{/each}}
@@ -144,6 +145,8 @@
               <span class="pips" data-tooltip="{{a.classLabel}}">{{#each a.pips}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span>
               <span>{{a.classLabel}}</span>
               {{#if a.relic}}<span class="chip">реликвия</span>{{/if}}
+              {{#if a.encumbrance}}<span class="chip vd-prop-chip" data-tooltip="{{a.encTip}}">СД {{a.encumbrance}}</span>{{/if}}
+              {{#each a.resists}}<span class="chip vd-prop-chip" data-tooltip="{{tip}}">{{label}}</span>{{/each}}
               {{#if a.witcherSetLabel}}<span class="chip ct-set-chip" data-tooltip="{{a.witcherSetTip}}">{{a.witcherSetLabel}}</span>{{/if}}
               {{#if a.canStripArms}}<a class="chip ct-toggle-chip{{#if a.strippedArms}} on{{/if}}" data-action="ctToggleArmorLimb" data-part="arms" data-tooltip="Руки и доспехи (хоумрул): снять/вернуть наручи (−1 СД)">{{#if a.strippedArms}}наручи сняты (−1 СД){{else}}снять наручи{{/if}}</a>{{/if}}
               {{#if a.canStripLegs}}<a class="chip ct-toggle-chip{{#if a.strippedLegs}} on{{/if}}" data-action="ctToggleArmorLimb" data-part="legs" data-tooltip="Руки и доспехи (хоумрул): снять/вернуть поножи (−1 СД)">{{#if a.strippedLegs}}поножи сняты (−1 СД){{else}}снять поножи{{/if}}</a>{{/if}}

@@ -22,7 +22,7 @@
           {{#if a.silver}} · <span class="silver">{{a.silver}}</span>{{/if}}
           {{#if a.nonLethal}} · несмертельный{{/if}}
           {{#if a.range}} · дистанция {{a.range}} м{{/if}}
-          {{#if a.traits}} · {{a.traits}}{{/if}}
+          {{#each a.traitList}} · <span class="vd-prop" data-tooltip="{{tip}}">{{label}}</span>{{/each}}
           {{#if a.unloaded}} · <a class="atk-override" data-action="attack" data-kind="{{a.kind}}" data-item-id="{{a.itemId}}">выстрелить</a>{{/if}}
         </span>
         {{#if a.reliability}}
@@ -222,7 +222,7 @@
       <div class="armor-note">
         <span class="cap">СЛОИ</span>
         <span>{{armorLayers}}</span>
-        {{#if armorResists}}<span class="res">Сопротивления: {{armorResists}}</span>{{/if}}
+        {{#if armorResistList.length}}<span class="res">Сопротивления: {{#each armorResistList}}{{#unless @first}}, {{/unless}}<span class="vd-prop" data-tooltip="{{tip}}">{{label}}</span>{{/each}}</span>{{/if}}
       </div>
       {{else}}
       <p class="hint">Брони нет — удары приходятся прямо по телу.</p>

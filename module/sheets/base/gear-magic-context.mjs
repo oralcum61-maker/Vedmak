@@ -1,6 +1,7 @@
 // Контекст вкладок «Снаряжение» и «Магия»: строки оружия и брони, группы вещей, кошелёк, знаки, заклинания и DOM-подсветка знака.
 
 import { SKILLS } from "../../config/skills.mjs";
+import { weaponEffectTip, ARMOR_RESIST_HINTS, ENCUMBRANCE_HINT, RESIST_LABELS } from "../../config/items.mjs";
 import { ctOpt, WITCHER_ARMOR_SETS } from "../../config/combat-techniques.mjs";
 import { prostheticStats } from "../../combat/prosthetics.mjs";
 import { levelLabel, ELEMENT_GLYPHS, SIGN_FORMS, MAGIC_LEARNING, DIMERITIUM_TOUCH } from "../../config/magic.mjs";
@@ -46,7 +47,12 @@ export function weaponRow(item) {
     carryTip: carry === "sidearm"
       ? "Поясное оружие: носится на поясе, меньше ограничений в городах"
       : carry === "military" ? "Армейское оружие: изготовка — минимум полный ход, привлекает внимание стражи" : "",
-    handfulMax: s.handfulMax || 0
+    handfulMax: s.handfulMax || 0,
+    // Свойства оружия метками с подсказкой, что каждое делает (PLAN 4.319); руны — своими метками ниже
+    props: (s.effects ?? []).filter(e => !e.source && !(e.key === "silver" && s.isSilver)).map(e => ({
+      label: `${CONFIG.VEDMAK.WEAPON_EFFECTS?.[e.key]?.label ?? e.key}${e.value ? ` ${e.value}` : ""}`.toLowerCase(),
+      tip: weaponEffectTip(e.key, e.value)
+    }))
   };
 }
 
@@ -87,6 +93,10 @@ export function armorRow(item) {
     canStripLegs: !!s._canStripLegs, strippedLegs: !!fl.strippedLegs,
     hasVisor, visorDown: !!fl.visorDown,
     witcherSetLabel: wSet?.label ?? "",
+    // Сопротивления и скованность метками с подсказкой (PLAN 4.319)
+    resists: (s.allResistances ?? Object.entries(s.resistances ?? {}).filter(([, v]) => v).map(([k]) => k))
+      .map(k => ({ label: `сопр. ${RESIST_LABELS[k] ?? k}`, tip: ARMOR_RESIST_HINTS[k] ?? "" })),
+    encTip: ENCUMBRANCE_HINT,
     witcherSetTip: wSet ? `${wSet.label}: ${wSet.bonusText} (действует, когда надеты обе части)` : ""
   };
 }

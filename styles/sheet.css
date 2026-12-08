@@ -2391,3 +2391,9 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
   cursor: var(--cursor-pointer, pointer);
 }
 .vedmak-wizard .wiz-preserve-box .hint { margin: .3rem 0 0; font-size: .74rem; }
+
+/* Свойства оружия и брони с подсказкой (PLAN 4.319): в тексте — пунктир снизу, что на наведение есть пояснение */
+.vedmak .vd-prop { text-decoration: underline dotted rgba(186, 180, 168, .55); text-underline-offset: 2px; }
+.vedmak .vd-prop:hover { color: var(--vd-silver, #f1ece0); text-decoration-color: rgba(241, 236, 224, .8); }
+.vedmak .vd-prop-chip:hover { color: var(--vd-silver, #f1ece0); }
+.vedmak .row-edit + .row-hint { margin: -.2rem 0 .45rem; font-size: .72rem; line-height: 1.3; }

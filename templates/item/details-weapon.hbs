@@ -42,6 +42,7 @@
       <input type="hidden" name="system.effects.{{e.index}}.slots" value="{{e.slots}}" data-dtype="Number">
       <a data-action="rowDelete" data-field="effects" data-tooltip="Убрать"><i class="fa-solid fa-trash"></i></a>
     </div>
+    {{#if e.hint}}<p class="hint row-hint">{{e.hint}}</p>{{/if}}
     {{else}}<p class="hint">Нет особых эффектов.</p>
     {{/each}}
     <p class="hint">Эффекты с отметкой источника — нанесённые руны.</p>

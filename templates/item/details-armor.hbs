@@ -33,7 +33,7 @@
     <legend>Сопротивления (урон ×½)</legend>
     <div class="vd-grid g3">
       {{#each resistances as |r|}}
-      <label class="check"><input type="checkbox" name="system.resistances.{{r.key}}" {{checked r.checked}}> {{r.label}}</label>
+      <label class="check" data-tooltip="{{r.tip}}"><input type="checkbox" name="system.resistances.{{r.key}}" {{checked r.checked}}> {{r.label}}</label>
       {{/each}}
     </div>
     <label class="wide">Особые эффекты <input type="text" name="system.effectsText" value="{{source.system.effectsText}}"></label>

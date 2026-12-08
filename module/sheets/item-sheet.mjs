@@ -15,6 +15,7 @@ import { isProstheticItem, prostheticStats, prostheticWeaponCfg } from "../comba
 import { TECHNIQUE_TIERS } from "../config/combat-techniques.mjs";
 import { ccEnabled, isContrabandItem } from "../config/campaign-chronicles.mjs";
 import { isContainer, CONTAINER_NAME_RE } from "../config/containers.mjs";
+import { ARMOR_RESIST_HINTS } from "../config/items.mjs";
 
 /**
  * Ключи рас для выпадающих списков: корник (RACES) и все расы компендиумов (дополнения, фанатские книги).
@@ -216,7 +217,7 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       context.resistances = Object.entries({
         slashing: "Режущий", piercing: "Колющий", bludgeoning: "Дробящий",
         elemental: "Стихийный", bleeding: "Кровотечение", poison: "Отравление"
-      }).map(([key, label]) => ({ key, label, checked: system.resistances[key] }));
+      }).map(([key, label]) => ({ key, label, checked: system.resistances[key], tip: ARMOR_RESIST_HINTS[key] ?? "" }));
     }
     if (item.type === "weapon") {
       context.damageTypeOptions = Object.fromEntries(Object.entries(V.DAMAGE_TYPES).map(([k, v]) => [k, v.label]));
@@ -229,7 +230,7 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
         relValue: rel.value ?? 0, relMax: rel.max ?? 0
       };
       // Строки — из исходных данных: эффекты модификаций арбалета добавляются при подготовке и в данные не пишутся
-      context.weaponEffects = item._source.system.effects.map((e, i) => ({ ...e, index: i, hasParam: !!V.WEAPON_EFFECTS[e.key]?.param, paramHint: V.WEAPON_EFFECTS[e.key]?.param }));
+      context.weaponEffects = item._source.system.effects.map((e, i) => ({ ...e, index: i, hasParam: !!V.WEAPON_EFFECTS[e.key]?.param, paramHint: V.WEAPON_EFFECTS[e.key]?.param, hint: V.WEAPON_EFFECTS[e.key]?.hint ?? "" }));
     }
     if (item.type === "critWound") {
       const twOn = critTailsWingsEnabled();

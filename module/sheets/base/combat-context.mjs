@@ -9,6 +9,7 @@ import { reactionState } from "../../combat/combat-techniques.mjs";
 import { aimBonus } from "../../combat/aim.mjs";
 import { activeHexesOf } from "../../magic/cast.mjs";
 import { compareRu, worldSetting, plainText, tidyDamage } from "../../util.mjs";
+import { weaponEffectTip, ARMOR_RESIST_HINTS } from "../../config/items.mjs";
 import { verbalContext } from "../../combat/verbal.mjs";
 import { prepareEffectsContext } from "./effects-context.mjs";
 
@@ -44,6 +45,14 @@ export function prepareCombatContext(actor, context) {
         const cfg = CONFIG.VEDMAK.WEAPON_EFFECTS?.[e.key];
         return `${cfg?.label ?? (e.key === "silver" ? "серебро" : e.key)}${e.value ? ` ${e.value}` : ""}`;
       }).join(", "),
+      // Те же свойства по одному — с подсказкой, что каждое делает (PLAN 4.319)
+      traitList: (w.effects ?? []).filter(e => !(e.key === "silver" && w.silverDamage)).map(e => {
+        const cfg = CONFIG.VEDMAK.WEAPON_EFFECTS?.[e.key];
+        return {
+          label: `${cfg?.label ?? (e.key === "silver" ? "серебро" : e.key)}${e.value ? ` ${e.value}` : ""}`,
+          tip: e.key === "silver" ? "Серебро: полный урон чудовищам, уязвимым к серебру." : weaponEffectTip(e.key, e.value)
+        };
+      }),
       nonLethal: !!w.nonLethal,
       unloaded: src.kind === "weapon" && isWeaponUnloaded(src.item),
       attackSpeed: actor.type === "monster" && src.kind === "weapon" ? src.item.system.attackSpeed : null
@@ -89,6 +98,8 @@ export function prepareCombatContext(actor, context) {
   context.armorLayers = [...new Set(armorLocs.flatMap(l => l.layers.map(x => x.name)))].join(" · ");
   context.armorResists = [...new Set(armorLocs.flatMap(l => l.resist))]
     .map(k => CONFIG.VEDMAK.DAMAGE_TYPES[k]?.label ?? k).join(", ");
+  context.armorResistList = [...new Set(armorLocs.flatMap(l => l.resist))]
+    .map(k => ({ label: CONFIG.VEDMAK.DAMAGE_TYPES[k]?.label ?? k, tip: ARMOR_RESIST_HINTS[k] ?? "" }));
   context.shields = (system.derived.shields ?? []).map(i => ({
     id: i.id, name: i.name, img: i.img,
     reliability: `${i.system.reliability.value}/${i.system.reliability.max}`,
