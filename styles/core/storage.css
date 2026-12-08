@@ -80,6 +80,10 @@ body.system-vedmak .locked-tooltip {
     0 0 0 1px #2a2b30, 0 0 0 2px #060708, 0 10px 22px -6px rgba(0, 0, 0, .85);
   text-shadow: 0 1px 0 rgba(0, 0, 0, .8);
 }
+/* Firefox: пластина подсказки непрозрачная — размытие фона из ядра не видно, но пересчитывается каждый кадр (PLAN 4.333) */
+@supports (-moz-appearance: none) {
+  body.system-vedmak #tooltip, body.system-vedmak .locked-tooltip { backdrop-filter: none; }
+}
 body.system-vedmak #tooltip :is(h1, h2, h3, h4),
 body.system-vedmak .locked-tooltip :is(h1, h2, h3, h4) {
   margin: 0 0 .3rem; padding-bottom: .25rem; border-bottom: 0;

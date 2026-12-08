@@ -70,6 +70,14 @@ body.system-vedmak, .vedmak, .vedmak-card, .chat-message.vedmak-message, body.sy
   background-size: 100% 100%, 512px 512px;
   background-blend-mode: normal;
 }
+/* Firefox (PLAN 4.333): подложка окна непрозрачная, поэтому размытие фона из ядра Foundry (backdrop-filter: blur(4px)
+   у тёмной темы) не видно, но Firefox без видеокарты на этом пути каждый кадр заново размывает холст сцены под окном —
+   прокрутка листа шла 2–4 кадра в секунду. Снимаем только в Firefox: облик в нём совпадает до точки
+   (tools/bench/look-same.mjs), p95 кадра 388–427 → 82–93 мс (tools/bench/scroll-perf.mjs). В Chromium размытие почти
+   ничего не стоит, а без него буквы теряют цветное сглаживание — там оставляем как в ядре. */
+@supports (-moz-appearance: none) {
+  .application.vedmak:not(.vedmak-hud) .window-content { backdrop-filter: none; }
+}
 .vedmak.sheet .window-content::after { content: none; display: none; }
 
 /* Планка окна — шлифованная сталь */

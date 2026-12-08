@@ -13,7 +13,10 @@
 /* ─── Маятник: точка подвеса — верх экрана ─── */
 .gp-hang { position: absolute; left: 50%; top: 0; width: 0; height: 0; }
 .gp-swing { position: absolute; left: 0; top: 0; transform-origin: 0 0; animation: gp-swing 7s ease-in-out infinite alternate; }
+/* Свой слой у всего, что движется: иначе Firefox каждый кадр заново рисует медальон с тенями и циферблат с 48 делениями и 12 числами,
+   и на паузе тормозит прокрутка листов поверх (PLAN 4.333) */
 #pause.vedmak-pause.paused .gp-swing,
+#pause.vedmak-pause.paused .gp-dial,
 #pause.vedmak-pause.paused .gp-sign { will-change: transform; }
 @keyframes gp-swing { from { transform: rotate(-2.4deg); } to { transform: rotate(2.4deg); } }
 .gp-chain { position: absolute; left: -7px; top: -6px; width: 14px; height: calc(var(--gp-cy) - 72px);
