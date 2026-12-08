@@ -1071,6 +1071,10 @@ body.system-vedmak #tooltip, body.system-vedmak .locked-tooltip {
 .vedmak .magic-tab .source .cell.dimeritium .dim-btns { display: flex; gap: .35rem; }
 .vedmak .magic-tab .source .cell.dimeritium .go-btn { height: 1.6rem; padding: 0 .6rem; letter-spacing: .1em; }
 .vedmak .magic-tab .source .energy { flex: 1 1 10rem; padding-left: 1rem; }
+/* Ячейка не уже своей подписи «Энергия за раунд · N из M» (она в одну строку): узкий лист переносит ячейку целиком,
+   а не выпускает подпись за рамку; пояснение под делениями переносится по словам */
+.vedmak .magic-tab .source .cell.energy { min-width: min-content; }
+.vedmak .magic-tab .source .energy .energy-note { overflow-wrap: anywhere; }
 .vedmak .magic-tab .source .energy .cap b { font-weight: 600; color: #d6d0c2; }
 .vedmak .magic-tab .segs { display: flex; flex-wrap: wrap; gap: 4px; min-height: 16px; }
 .vedmak .magic-tab .segs i { width: 22px; height: 15px; border-radius: 1px; background: #111215; box-shadow: inset 0 1px 2px rgba(0,0,0,.9); }

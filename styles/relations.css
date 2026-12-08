@@ -171,3 +171,27 @@
 .vd-rmap .rm-pick span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vd-rmap .rm-pick:hover { background: rgba(255, 245, 225, .07); }
 .vd-rmap .rm-pick.is-on { opacity: .45; cursor: default; }
+
+/* Несколько карт (4.311): выбор карты в полосе кнопок, «Карты…» ведущего */
+.vd-rmap:focus { outline: none; }
+.vd-rmap .rm-map-sel { flex: 0 1 auto; width: auto; min-width: 9rem; max-width: 15rem; margin: 0; }
+.vd-rmap .rm-div { flex: none; width: 1px; height: 18px; margin: 0 2px; background: rgba(0, 0, 0, .6); box-shadow: 1px 0 0 rgba(255, 245, 225, .06); }
+.vd-rmap .rm-copy-row { display: flex; align-items: center; gap: 6px; }
+.vd-rmap .rm-copy-row > .rm-in, .vd-rmap .rm-copy-row > select { flex: 1 1 auto; min-width: 0; width: auto; margin: 0; }
+.vd-rmap .rm-pop.rm-pop-maps { width: 340px; }
+
+/* Выделение группы: рамка и выделенные узлы */
+.vd-rmap .rm-box { fill: rgba(241, 236, 224, .06); stroke: #cfc8b8; stroke-width: calc(1px / var(--rm-k, 1)); stroke-dasharray: 5 4; pointer-events: none; }
+.vd-rmap .rm-nodes .rm-node.is-sel .rm-rim { stroke: #fbf7ec; stroke-width: 1.5; }
+
+/* Узел-картинка: квадрат со скруглением, обод как у жетона */
+.vd-rmap .rm-node.is-pic .rm-ring { stroke-width: 1.6; }
+.vd-rmap .rm-node.is-pic.is-sel .rm-ring { stroke-width: 3; }
+
+/* Поле картинки в плашках: превью слева, путь и обзор справа */
+.vd-rmap .rm-pop.rm-pop-img { width: 340px; }
+.vd-rmap .rm-img-row { display: flex; align-items: stretch; gap: 8px; }
+.vd-rmap .rm-img-prev { flex: none; width: 62px; height: 62px; border-radius: 3px; overflow: hidden; background: #0d0e10; box-shadow: 0 0 0 1px #4c4e55; }
+.vd-rmap .rm-img-prev img { display: block; width: 100%; height: 100%; border: 0; object-fit: cover; }
+.vd-rmap .rm-img-col { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.vd-rmap .rm-img-col .rm-btn { align-self: flex-start; }

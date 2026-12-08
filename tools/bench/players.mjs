@@ -216,14 +216,14 @@ try {
   // Карта отношений (PLAN 4.307): общая на мир. Актёра, к которому у игрока нет доступа, он видит жетоном и именем
   // с жетона; скрытое ведущим (связь, узел со всеми связями) игроку не показывается; свою связь игрок правит, чужую —
   // нет; «Закрыть правку игрокам» запрещает игроку любые правки, даже в обход окна
-  const savedMap = await gm.ev(`JSON.stringify(game.settings.get("vedmak", "relationMap"))`);
+  const savedMap = await gm.ev(`JSON.stringify(game.settings.get("vedmak", "relationMaps"))`);
   const rel = await gm.ev(`(async () => {
     const O = CONST.DOCUMENT_OWNERSHIP_LEVELS;
     const mine = await Actor.create({ name: "Правитель: Свой", type: "character", ownership: { default: 0, ${P}: O.OWNER } });
     const stranger = await Actor.create({ name: "Правитель: Чужак", type: "monster", ownership: { default: 0 },
       prototypeToken: { name: "Незнакомец в капюшоне" } });
     const secret = await Actor.create({ name: "Правитель: Тайный", type: "character", ownership: { default: 0 } });
-    await game.settings.set("vedmak", "relationMap", { v: 1, locked: false, nodes: [], edges: [] });
+    await game.settings.set("vedmak", "relationMaps", { v: 2, maps: [{ id: "main", name: "Карта отношений", nodes: [], edges: [] }] });
     const { relationOp } = await import("/systems/vedmak/module/relations/relations.mjs");
     const a = await relationOp({ op: "addNode", uuid: mine.uuid, x: 0, y: 0 });
     const b = await relationOp({ op: "addNode", uuid: stranger.uuid, x: 220, y: 0 });
@@ -271,7 +271,7 @@ try {
       setNode: !!(await relationOp({ op: "setNode", id: ids.c, hidden: false }))
     }; })()`);
   await sleep(600);
-  const after = await gm.ev(`(() => { const m = game.settings.get("vedmak", "relationMap"); const ids = ${R};
+  const after = await gm.ev(`(() => { const m = game.settings.get("vedmak", "relationMaps").maps[0]; const ids = ${R};
     const own = m.edges.find(e => e.type === "envy"); const open = m.edges.find(e => e.id === ids.open);
     const line = m.edges.find(e => e.label === "Игрок: своя");
     return { own: own && { note: own.note, hidden: own.hidden }, open: open?.type, openBend: open?.bend, openColor: open?.color,
@@ -286,6 +286,58 @@ try {
   ok(!plOps.toHidden && !plOps.editHidden && after.hid === "", "к скрытому узлу и скрытой связи игроку не дотянуться");
   ok(!plOps.removeGmNode && plOps.move && after.b?.x === 300 && !plOps.setNode && after.cHidden === true,
     `чужой узел игрок двигает, но не убирает и не раскрывает (${JSON.stringify(after.b)})`);
+  // Несколько карт и картинки (4.311): карты заводит и прячет ведущий; игрок ставит свою картинку и правит её, чужую —
+  // нет; группой двигает видимое, убирает только своё; скрытая карта ему не видна и копировать туда нельзя
+  const maps2 = await gm.ev(`(async () => { const { relationOp } = ${RM};
+    const sec = await relationOp({ op: "createMap", name: "Тайный совет", hidden: true });
+    const pub = await relationOp({ op: "createMap", name: "Банда Ворона" });
+    const gmPic = await relationOp({ op: "addNode", img: "icons/svg/castle.svg", name: "Замок", x: -200, y: 0 });
+    return { sec: sec.id, pub: pub.id, gmPic: gmPic.id }; })()`);
+  await sleep(800);
+  const M = JSON.stringify(maps2);
+  const plMaps = await pl.ev(`(async () => { const ids = ${R}, mp = ${M}; const RMm = ${RM}; const { relationOp } = RMm;
+    const w = document.querySelector("#vedmak-relation-map");
+    const opts = [...w.querySelectorAll(".rm-map-sel option")].map(o => o.textContent);
+    const pic = await relationOp({ op: "addNode", img: "icons/svg/tower.svg", name: "Моя башня", x: 100, y: 200 });
+    return {
+      opts, mapsBtn: !w.querySelector('[data-rm="maps"]').hidden,
+      create: !!(await relationOp({ op: "createMap", name: "Игрок" })),
+      hideMap: !!(await relationOp({ op: "setMap", id: mp.pub, hidden: true })),
+      delMap: !!(await relationOp({ op: "deleteMap", id: mp.pub })),
+      onSecret: !!(await relationOp({ op: "addNode", map: mp.sec, img: "icons/svg/skull.svg" })),
+      pic: pic?.id ?? null,
+      editOwnPic: !!(await relationOp({ op: "setNode", id: pic?.id, name: "Башня мага", img: "icons/svg/temple.svg" })),
+      hideOwnPic: !!(await relationOp({ op: "setNode", id: pic?.id, hidden: true })),
+      ownSnap: await new Promise(r => setTimeout(r, 500)).then(() => RMm.readMap().nodes.find(n => n.id === pic?.id) ?? null),
+      editGmPic: !!(await relationOp({ op: "setNode", id: mp.gmPic, name: "Подменил" })),
+      group: !!(await relationOp({ op: "moveNodes", moves: [{ id: ids.a, x: 11, y: 12 }, { id: mp.gmPic, x: -210, y: 5 }, { id: ids.c, x: 9, y: 9 }] })),
+      groupHide: !!(await relationOp({ op: "setNodes", ids: [ids.a], hidden: true })),
+      removeMix: await relationOp({ op: "removeNodes", ids: [pic?.id, mp.gmPic, ids.b] }),
+      copySecret: !!(await relationOp({ op: "copyNodes", to: mp.sec, ids: [ids.a] })),
+      copyPub: await relationOp({ op: "copyNodes", to: mp.pub, ids: [ids.a, ids.b] }),
+      visible: RMm.visibleMaps().map(m => m.name)
+    }; })()`);
+  await sleep(600);
+  const after2 = await gm.ev(`(() => { const st = game.settings.get("vedmak", "relationMaps"); const mp = ${M}, ids = ${R};
+    const m = st.maps[0]; const pub = st.maps.find(x => x.id === mp.pub);
+    return { maps: st.maps.length, pubHidden: pub?.hidden, gmPic: m.nodes.find(n => n.id === mp.gmPic),
+      a: m.nodes.find(n => n.id === ids.a), c: m.nodes.find(n => n.id === ids.c), own: m.nodes.find(n => n.name === "Башня мага"),
+      pubNodes: pub?.nodes.length ?? 0, sec: st.maps.find(x => x.id === mp.sec)?.nodes.length }; })()`);
+  ok(!plMaps.opts.some(o => o.includes("Тайный")) && plMaps.opts.includes("Банда Ворона") && !plMaps.mapsBtn,
+    `игрок видит в списке только открытые карты и без кнопки «Карты…» (${plMaps.opts.join(", ")})`);
+  ok(!plMaps.create && !plMaps.hideMap && !plMaps.delMap && after2.maps === 3 && !after2.pubHidden,
+    "заводить, прятать и удалять карты игрок не может");
+  ok(!plMaps.onSecret && after2.sec === 0 && !plMaps.copySecret && !plMaps.visible.includes("Тайный совет"),
+    "к скрытой карте игроку не дотянуться: ни узлом, ни копированием");
+  ok(plMaps.pic && plMaps.editOwnPic && !plMaps.hideOwnPic && plMaps.ownSnap?.img === "icons/svg/temple.svg"
+    && plMaps.ownSnap.name === "Башня мага" && !plMaps.ownSnap.hidden,
+    `свою картинку игрок поставил и поправил (подпись, файл), но скрыть не может (${JSON.stringify(plMaps.ownSnap)})`);
+  ok(!plMaps.editGmPic && after2.gmPic?.name === "Замок", "чужую картинку игрок не правит");
+  ok(plMaps.group && after2.a?.x === 11 && after2.gmPic?.x === -210 && after2.c?.x !== 9 && !plMaps.groupHide && !after2.a?.hidden,
+    `группу игрок двигает (скрытый узел — нет), прятать группой не может (${JSON.stringify([after2.a?.x, after2.c?.x])})`);
+  ok(plMaps.removeMix?.removed === 1 && plMaps.removeMix?.kept === 2 && !after2.own && !!after2.gmPic,
+    `убрать выделенное: игрок убрал только свою картинку (${JSON.stringify(plMaps.removeMix)})`);
+  ok(plMaps.copyPub?.added === 2 && after2.pubNodes === 2, `выделенное игрок скопировал на открытую карту (${after2.pubNodes})`);
   await gm.ev(`(async () => { const { relationOp } = ${RM}; await relationOp({ op: "setLocked", locked: true }); return 1; })()`);
   await sleep(600);
   const locked = await pl.ev(`(async () => { const ids = ${R}; const { relationOp } = ${RM};
@@ -304,7 +356,7 @@ try {
     const f = a.sheet.element.querySelector(".ties-tab .rm-node.is-focus .rm-name")?.textContent ?? null;
     await a.sheet.close(); foundry.applications.instances.get("vedmak-relation-map")?.close(); return f; })()`);
   ok(tab === "Правитель: Свой", `на вкладке «Связи» своего листа игрок выделен на общей карте (${tab})`);
-  await gm.ev(`game.settings.set("vedmak", "relationMap", JSON.parse(${JSON.stringify(savedMap)})).then(() => 1)`);
+  await gm.ev(`game.settings.set("vedmak", "relationMaps", JSON.parse(${JSON.stringify(savedMap)})).then(() => 1)`);
 
   const errs = await pl.ev("window.__errs ?? []");
   ok(!errs.length, `у игрока без ошибок${errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""}`);

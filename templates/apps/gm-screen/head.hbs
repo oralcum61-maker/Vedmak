@@ -19,6 +19,17 @@
       <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="tavern" data-tooltip="Таверна: игры в кости, гвинт, ножи, попойки и конструктор корчмы">Таверна</button>
       <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="battle" data-tooltip="Полевое сражение отрядов">Сражение</button>
     </div>
+    {{!-- Карты отношений (PLAN 4.311): открыть выбранную, завести новую (можно сразу скрытой), скрыть или раскрыть игрокам --}}
+    <span class="gs-dock-sep" aria-hidden="true"></span>
+    <div class="gs-dock-group gs-dock-rel">
+      <button type="button" class="rs-btn gs-dock-btn" data-action="relOpen" data-tooltip="Открыть выбранную карту отношений">Связи</button>
+      <select name="relMap" class="gs-rel-sel" aria-label="Карта отношений" data-tooltip="Какую карту отношений открыть">
+        {{#each relMaps}}<option value="{{id}}"{{#if selected}} selected{{/if}}>{{name}}{{#if hidden}} · скрыта{{/if}}</option>{{/each}}
+      </select>
+      {{#if relCur}}<button type="button" class="rs-btn gs-dock-btn{{#if relCur.hidden}} gs-secret{{/if}}" data-action="relHidden"
+        data-tooltip="{{#if relCur.hidden}}Сейчас игроки эту карту не видят — открыть её им{{else}}Убрать эту карту у игроков целиком: узлы, связи и сам выбор{{/if}}">{{#if relCur.hidden}}Раскрыть игрокам{{else}}Скрыть от игроков{{/if}}</button>{{/if}}
+      <button type="button" class="rs-btn gs-dock-btn" data-action="relNew" data-tooltip="Новая карта отношений — можно сразу скрытой от игроков">+ Карта</button>
+    </div>
     {{#if hasChroniclesDock}}
     <span class="gs-dock-sep" aria-hidden="true"></span>
     <div class="gs-dock-group gs-dock-modules">

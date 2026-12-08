@@ -22,6 +22,7 @@ import { hpEnabled } from "../config/hunters-path.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import { currentRegionHeat, regionWanted } from "../campaign/wanted.mjs";
 import { actorDiseases, MedicsLedgerApp } from "../campaign/diseases.mjs";
+import { readStore, relationOp, openRelationMap } from "../relations/relations.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 const QUICK_STATUS_IDS = ["bleeding", "poisoned", "burning", "frozen", "disoriented", "staggered", "prone", "blind", "grappled", "frightened", "intoxicated", "unconscious", "dying", "dead"];
@@ -58,7 +59,10 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       pickStatus: GmScreen.#onPickStatus,
       inspectHexes: GmScreen.#onInspectHexes,
       inspectDiseases: GmScreen.#onInspectDiseases,
-      inspectWanted: GmScreen.#onInspectWanted
+      inspectWanted: GmScreen.#onInspectWanted,
+      relOpen: GmScreen.#onRelOpen,
+      relHidden: GmScreen.#onRelHidden,
+      relNew: GmScreen.#onRelNew
     }
   };
 
@@ -74,6 +78,8 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
   picked = null;
   /** Последний навык/характеристика, Сложность и ситуационная поправка группы. */
   check = { skill: "awareness", dc: "", mod: "", modLabel: "" };
+  /** Выбранная в доке карта отношений (id); пусто — первая. */
+  relMap = "";
   #notesTimer = null;
 
   static open() {
@@ -132,8 +138,53 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       estatesEnabled,
       siegeEnabled,
       hasChroniclesDock,
+      ...this.#relContext(),
       isGM: game.user.isGM
     };
+  }
+
+  /** Карты отношений для дока (PLAN 4.311): выбранная, её скрытость и список (ведущий видит и скрытые). */
+  #relContext() {
+    const maps = readStore().maps;
+    const cur = maps.find(m => m.id === this.relMap) ?? maps[0];
+    this.relMap = cur?.id ?? "";
+    return {
+      relMaps: maps.map(m => ({ id: m.id, name: m.name, hidden: m.hidden, selected: m.id === this.relMap })),
+      relCur: cur ? { id: cur.id, name: cur.name, hidden: cur.hidden, nodes: cur.nodes.length } : null
+    };
+  }
+
+  static #onRelOpen() { return openRelationMap("", this.relMap); }
+
+  /** Скрыть выбранную карту от игроков целиком или раскрыть её. */
+  static async #onRelHidden() {
+    const cur = readStore().maps.find(m => m.id === this.relMap);
+    if (!cur) return;
+    await relationOp({ op: "setMap", id: cur.id, hidden: !cur.hidden });
+  }
+
+  /** Новая карта отношений: название и «скрыть от игроков» (по умолчанию скрыта — раскрыть можно потом). */
+  static async #onRelNew() {
+    const data = await foundry.applications.api.DialogV2.prompt({
+      window: { title: "Новая карта отношений" },
+      classes: ["vedmak", "vedmak-dialog", "gs-rel-dialog"],
+      content: `<div class="gs-rel-new">
+        <label class="gs-rel-field"><span>Название</span>
+          <input type="text" name="name" maxlength="60" placeholder="«Двор Нильфгаарда», «Банда Ворона»…" autofocus></label>
+        <label class="gs-rel-check"><input type="checkbox" name="hidden" checked> Скрыть от игроков: раскрыть можно потом здесь же или в «Карты…» на самой карте</label>
+      </div>`,
+      ok: {
+        label: "Завести",
+        callback: (_event, button) => ({ name: button.form.elements.name.value.trim(), hidden: button.form.elements.hidden.checked })
+      },
+      rejectClose: false
+    });
+    if (!data) return;
+    const res = await relationOp({ op: "createMap", name: data.name, hidden: data.hidden });
+    if (!res?.id) return;
+    this.relMap = res.id;
+    await this.render({ parts: ["head"] });
+    openRelationMap("", res.id);
   }
 
   static #cached(key, loader) {
@@ -241,6 +292,11 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       el.dataset[`vd${type}`] = "1";
       el.addEventListener(type, fn);
     };
+    // Выбор карты отношений в доке: перерисовать только шапку (кнопка «Скрыть/Раскрыть» — под выбранную)
+    on(root.querySelector("select[name=relMap]"), "change", ev => {
+      this.relMap = ev.target.value;
+      this.render({ parts: ["head"] });
+    });
     const notes = root.querySelector("textarea[name=gmNotes]");
     on(notes, "input", () => {
       clearTimeout(this.#notesTimer);

@@ -55,6 +55,17 @@
 }
 .gs-dock .gs-dock-btn i { font-size: 10px; color: #d8b97c; }
 .gs-dock .gs-heat-pill i { color: inherit; }
+/* Карты отношений в доке (PLAN 4.311): список карт и скрытая карта — приглушённой киноварью */
+.gs-dock .gs-rel-sel { width: auto; min-width: 8rem; max-width: 13rem; margin: 0; --vd-sel-h: 24px; --vd-sel-fs: 11.5px; --vd-sel-px: 8px; }
+.gs-dock .gs-dock-btn.gs-secret { color: #e0937f; }
+.gs-rel-dialog .gs-rel-new { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 6px; }
+.gs-rel-dialog .gs-rel-field { display: flex; flex-direction: column; gap: 5px; }
+.gs-rel-dialog .gs-rel-field > span { font: 600 9.5px var(--vd-font-body); letter-spacing: .16em; text-transform: uppercase; color: #a8a296; }
+.gs-rel-dialog .gs-rel-field input { width: 100%; height: 30px; padding: 0 9px; border: 0; border-radius: var(--vd-field-r, 2px);
+  background: var(--vd-field); box-shadow: var(--vd-sink-sm), 0 0 0 1px var(--vd-field-edge); color: #e2ddd0; font: 400 13px var(--vd-font-body); }
+.gs-rel-dialog .gs-rel-field input:focus { outline: none; box-shadow: var(--vd-sink-sm), 0 0 0 1px var(--vd-field-focus, #6f6b62); }
+.gs-rel-dialog .gs-rel-check { display: flex; align-items: flex-start; gap: 7px; font-size: 12px; line-height: 1.35; color: #d6d0c2; }
+.gs-rel-dialog .gs-rel-check input { flex: none; margin: 1px 0 0; }
 
 /* Столбцы: желобок между ними */
 .gs-col { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 12px 14px 12px; }

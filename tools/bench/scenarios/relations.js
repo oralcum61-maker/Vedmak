@@ -1,17 +1,25 @@
-// Карта отношений (PLAN 4.307): общая карта мира в настройке, правки операциями через ведущего, вкладка «Связи» листа.
+// Карты отношений (PLAN 4.307, 4.311): карты мира в настройке, правки операциями через ведущего, вкладка «Связи» листа;
+// несколько карт, узлы-картинки, групповые правки и выделение.
 // Права игрока (скрытое, чужие связи, закрытая карта) проверяет players.mjs — здесь ведущий и вид.
 const RM = await import("/systems/vedmak/module/relations/relations.mjs");
 const until = async (fn, ms) => {
   for (let t = 0; t < ms; t += 100) { if (fn()) return true; await new Promise(r => setTimeout(r, 100)); }
   return !!fn();
 };
-const saved = foundry.utils.deepClone(game.settings.get("vedmak", "relationMap"));
+const saved = foundry.utils.deepClone(game.settings.get("vedmak", "relationMaps"));
+const savedLegacy = foundry.utils.deepClone(game.settings.get("vedmak", "relationMap"));
 const hero = await Actor.create({ name: "Прогон: Связи-герой", type: "character", folder: folder.id });
 const beast = await Actor.create({ name: "Прогон: Связи-зверь", type: "monster", folder: folder.id,
   prototypeToken: { name: "Тень у дороги", texture: { src: "icons/svg/skull.svg" } } });
 const town = await Actor.create({ name: "Прогон: Связи-город", type: "settlement", folder: folder.id });
 try {
-  await game.settings.set("vedmak", "relationMap", RM.emptyMap());
+  // Мир до 4.311: одна карта в прежней настройке читается как первая карта набора
+  await game.settings.set("vedmak", "relationMaps", { v: 0, maps: [] });
+  await game.settings.set("vedmak", "relationMap", { v: 1, locked: true, nodes: [{ id: "old1", uuid: hero.uuid, name: "Старый", img: "", x: 5, y: 6 }], edges: [] });
+  const legacy = RM.readStore();
+  ok(legacy.maps.length === 1 && legacy.maps[0].nodes[0]?.name === "Старый" && legacy.maps[0].locked,
+    `прежняя единственная карта читается как первая (${JSON.stringify(legacy.maps.map(m => [m.name, m.nodes.length]))})`);
+  await game.settings.set("vedmak", "relationMaps", RM.emptyStore());
   const a = await RM.relationOp({ op: "addNode", uuid: hero.uuid, x: 0, y: 0 });
   const b = await RM.relationOp({ op: "addNode", uuid: beast.uuid, x: 240, y: 0 });
   const c = await RM.relationOp({ op: "addNode", uuid: town.uuid, x: 0, y: 240 });
@@ -83,13 +91,110 @@ try {
   host.querySelector('[data-rm="focus"]').click();
   ok(host.querySelectorAll(".rm-node").length === 3 && host.querySelectorAll(".rm-edge").length === 3, "«Только его связи»: герой, его связи и те, с кем он связан (без чужой связи зверя с городом)");
 
-  // Убрать узел — уходят и его связи
-  await RM.relationOp({ op: "removeNode", id: b.id });
+  // Выделение группы на вкладке: «Выделить всё» и Ctrl+A — все узлы, плашка группы со счётом
+  host.querySelector('[data-rm="focus"]').click();
+  host.querySelector('[data-rm="all"]').click();
+  ok(host.querySelectorAll(".rm-node.is-sel").length === 3 && /Выделено: 3/.test(host.querySelector(".rm-pop")?.textContent ?? ""),
+    `«Выделить всё»: выделены все узлы и открыта плашка группы (${host.querySelectorAll(".rm-node.is-sel").length})`);
+  const view = [...RM.MOUNTED].find(v => v.host === host);
+  view.setSelection([]);
+  host.focus();
+  host.dispatchEvent(new KeyboardEvent("keydown", { key: "a", code: "KeyA", ctrlKey: true, bubbles: true }));
+  ok(view.sel.size === 3, `Ctrl+A на доске выделяет всё (${view.sel.size})`);
+  host.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  ok(view.sel.size === 0 && host.querySelector(".rm-pop").hidden, "Esc снимает выделение и закрывает плашку");
+
+  // Групповая перестановка одной записью
+  await RM.relationOp({ op: "moveNodes", moves: [{ id: a.id, x: 10, y: 20 }, { id: c.id, x: 30, y: 40 }, { id: "нет", x: 1, y: 1 }] });
   map = RM.readMap();
-  ok(map.nodes.length === 2 && map.edges.length === 1, `убрали узел — ушли его связи (${map.nodes.length}/${map.edges.length})`);
+  ok(map.nodes.find(n => n.id === a.id).x === 10 && map.nodes.find(n => n.id === c.id).y === 40, "группа переставлена одной правкой");
+
+  // Узел-картинка: файл или ссылка, подпись по имени файла; опасные ссылки отбрасываются
+  const pic = await RM.relationOp({ op: "addNode", img: "icons/svg/castle.svg", x: -200, y: 0 });
+  const bad = await RM.relationOp({ op: "addNode", img: "javascript:alert(1)", x: 0, y: 0 });
+  const bad2 = await RM.relationOp({ op: "addNode", img: "data:image/png;base64,AAAA", x: 0, y: 0 });
+  map = RM.readMap();
+  const pn = map.nodes.find(n => n.id === pic?.id);
+  ok(pn && !pn.uuid && pn.img === "icons/svg/castle.svg" && RM.isImageNode(pn) && !bad && !bad2,
+    `картинка встала узлом, javascript:/data: — нет (${JSON.stringify(pn)})`);
+  ok(RM.imgTitle("worlds/x/stary_zamok-1.webp") === "stary zamok 1" && RM.imgTitle("https://a.b/%D0%97%D0%B0%D0%BC%D0%BE%D0%BA.png?x=1") === "Замок",
+    "подпись картинки по имени файла");
+  await RM.relationOp({ op: "setNode", id: pic.id, name: "Каэр Морхен", img: "icons/svg/tower.svg" });
+  const pn2 = RM.readMap().nodes.find(n => n.id === pic.id);
+  ok(pn2.name === "Каэр Морхен" && pn2.img === "icons/svg/tower.svg", "подпись и картинку узла-картинки поправили");
+  const picEdge = await RM.relationOp({ op: "addEdge", a: a.id, b: pic.id, type: "other", label: "Родной замок" });
+  ok(!!picEdge?.id, "картинку связали с актёром своей линией");
+  await until(() => host.querySelector(".rm-node.is-pic image")?.getAttribute("href") === "icons/svg/tower.svg", 3000);
+  ok(host.querySelector(".rm-node.is-pic .rm-name")?.textContent === "Каэр Морхен", "узел-картинка нарисован квадратом со своей подписью");
+
+  // Несколько карт: новая, переключение на доске, свои узлы у каждой, копирование выделенного
+  const first = RM.readStore().maps[0].id;
+  const m2 = await RM.relationOp({ op: "createMap", name: "  Двор Нильфгаарда  " });
+  let store = RM.readStore();
+  ok(store.maps.length === 2 && store.maps[1].name === "Двор Нильфгаарда" && !store.maps[1].nodes.length, "новая карта заведена пустой");
+  const onSecond = await RM.relationOp({ op: "addNode", map: m2.id, uuid: beast.uuid, x: 0, y: 0 });
+  ok(RM.readMap(m2.id).nodes.length === 1 && RM.readMap(first).nodes.length === 4 && onSecond?.id, "узел встал только на вторую карту");
+  await until(() => host.querySelectorAll(".rm-map-sel option").length === 2, 3000);
+  ok(host.querySelectorAll(".rm-map-sel option").length === 2, "в списке карт на доске — обе карты");
+  const sel = host.querySelector(".rm-map-sel");
+  sel.value = m2.id;
+  sel.dispatchEvent(new Event("change", { bubbles: true }));
+  ok(view.mapId === m2.id && host.querySelectorAll(".rm-node").length === 1, `доска переключилась на вторую карту (${host.querySelectorAll(".rm-node").length})`);
+  const cp = await RM.relationOp({ op: "copyNodes", map: first, to: m2.id, ids: [a.id, b.id, pic.id] });
+  store = RM.readStore();
+  const m2s = store.maps.find(m => m.id === m2.id);
+  ok(cp?.added === 2 && m2s.nodes.length === 3 && m2s.edges.length >= 3 && m2s.nodes.filter(n => n.uuid === beast.uuid).length === 1,
+    `копирование: актёр, который там уже стоит, не двоится, связи между скопированными перенесены (${cp?.added}/${m2s.nodes.length}/${m2s.edges.length})`);
+  await RM.relationOp({ op: "setMap", id: m2.id, name: "Двор", hidden: true });
+  ok(RM.visibleMaps(RM.readStore(), { isGM: false }).length === 1 && RM.readStore().maps[1].name === "Двор", "скрытая карта игроку не видна");
+  const delLast = await RM.relationOp({ op: "deleteMap", id: first });
+  ok(!!delLast && RM.readStore().maps.length === 1, "карту удалили");
+  const delOnly = await RM.relationOp({ op: "deleteMap", id: m2.id });
+  ok(!delOnly && RM.readStore().maps.length === 1, "последнюю карту не удалить");
+  await until(() => view.mapId === m2.id && host.querySelectorAll(".rm-map-sel option").length === 1, 3000);
+  ok(view.mapId === m2.id, "удалённая карта ушла с доски — показана оставшаяся");
+
+  // Убрать выделенное: только своё — у ведущего всё
+  const rm = await RM.relationOp({ op: "removeNodes", map: m2.id, ids: RM.readMap(m2.id).nodes.slice(0, 2).map(n => n.id) });
+  ok(rm?.removed === 2 && RM.readMap(m2.id).nodes.length === 1, "выделенное убрано одной правкой");
+  await RM.relationOp({ op: "createMap", name: "Основная" });
+  store = RM.readStore();
+  const main = store.maps.find(m => m.name === "Основная");
+  const a2 = await RM.relationOp({ op: "addNode", map: main.id, uuid: hero.uuid, x: 0, y: 0 });
+  const b2 = await RM.relationOp({ op: "addNode", map: main.id, uuid: beast.uuid, x: 240, y: 0 });
+  await RM.relationOp({ op: "addNode", map: main.id, uuid: town.uuid, x: 0, y: 240 });
+  await RM.relationOp({ op: "addEdge", map: main.id, a: a2.id, b: b2.id, type: "hate" });
+  sel.value = main.id;
+  sel.dispatchEvent(new Event("change", { bubbles: true }));
+  await new Promise(r => setTimeout(r, 300));
+  // Убрать узел — уходят и его связи
+  await RM.relationOp({ op: "removeNode", map: main.id, id: b2.id });
+  map = RM.readMap(main.id);
+  ok(map.nodes.length === 2 && map.edges.length === 0, `убрали узел — ушли его связи (${map.nodes.length}/${map.edges.length})`);
+  // Экран ведущего (4.311): в доке список карт; «Скрыть от игроков» / «Раскрыть игрокам» — у выбранной
+  await game.vedmak.gmScreen.open();
+  const gsEl = await until(() => document.querySelector("#vedmak-gm-screen select[name=relMap]"), 5000)
+    && document.querySelector("#vedmak-gm-screen");
+  const gsSel = gsEl?.querySelector("select[name=relMap]");
+  ok(gsSel?.options.length === RM.readStore().maps.length, `в доке экрана ведущего — все карты (${gsSel?.options.length})`);
+  gsSel.value = main.id;
+  gsSel.dispatchEvent(new Event("change", { bubbles: true }));
+  await until(() => gsEl.querySelector('[data-action="relHidden"]')?.textContent.includes("Скрыть"), 3000);
+  gsEl.querySelector('[data-action="relHidden"]').click();
+  await until(() => RM.readStore().maps.find(m => m.id === main.id)?.hidden, 3000);
+  ok(RM.readStore().maps.find(m => m.id === main.id)?.hidden, "экран ведущего: карта скрыта от игроков");
+  await until(() => gsEl.querySelector('[data-action="relHidden"]')?.textContent.includes("Раскрыть"), 3000);
+  ok(/скрыта/.test(gsEl.querySelector("select[name=relMap] option:checked")?.textContent ?? "")
+    && gsEl.querySelector('[data-action="relHidden"]')?.textContent.includes("Раскрыть"), "док показывает: скрыта, кнопка — «Раскрыть игрокам»");
+  gsEl.querySelector('[data-action="relHidden"]').click();
+  await until(() => !RM.readStore().maps.find(m => m.id === main.id)?.hidden, 3000);
+  ok(!RM.readStore().maps.find(m => m.id === main.id)?.hidden, "экран ведущего: карту раскрыли обратно");
+  foundry.applications.instances.get("vedmak-gm-screen")?.close();
+
   await sheet.close();
   await until(() => !sheet.rendered, 2000);
   ok(![...RM.MOUNTED].some(v => v.host === host && v.alive), "закрытый лист не держит карту в списке обновляемых");
 } finally {
-  await game.settings.set("vedmak", "relationMap", saved);
+  await game.settings.set("vedmak", "relationMaps", saved);
+  await game.settings.set("vedmak", "relationMap", savedLegacy);
 }

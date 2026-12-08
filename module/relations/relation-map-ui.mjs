@@ -1,20 +1,28 @@
-// Карта отношений: SVG-доска с узлами-жетонами и линиями связей (PLAN 4.307).
-// Одна и та же карта монтируется во вкладку «Связи» листа персонажа и в отдельное окно.
-// Данные и права — relations.mjs; здесь только вид и жесты:
-//  • перетащить актёра из каталога на карту или «+ Добавить» — новый узел;
+// Карта отношений: SVG-доска с узлами-жетонами, картинками и линиями связей (PLAN 4.307, 4.311).
+// Одна и та же доска монтируется во вкладку «Связи» листа персонажа и в отдельное окно; карт в мире может быть
+// несколько — доска показывает одну, выбранную в списке. Данные и права — relations.mjs; здесь только вид и жесты:
+//  • перетащить актёра из каталога на карту или «+ Актёр» — новый узел; картинку — «+ Картинка» или перетащить файл
+//    из обозревателя файлов, предмет из каталога, файл с компьютера;
 //  • тянуть узел — переставить; тянуть за кружок «+» у узла (или с Shift) к другому узлу — новая связь;
-//  • щелчок по линии — правка связи, по узлу — его меню, двойной щелчок — лист актёра;
+//  • щелчок по линии — правка связи, по узлу — его меню, двойной щелчок — лист актёра или картинка целиком;
+//  • выделение группы: Ctrl+щелчок по узлам, рамка (Shift или Ctrl и тянуть по пустому месту), «Выделить всё» или
+//    Ctrl+A; выделенное тянут вместе, Delete убирает, плашка группы копирует на другую карту;
 //  • колесо — масштаб, тянуть пустое место — сдвиг.
 
-import { REL_TYPES, REL_TYPE, REL_COLORS, REL_DASHES, MOUNTED, edgeStyle, readMap, visibleMap, relationOp } from "./relations.mjs";
+import {
+  REL_TYPES, REL_TYPE, REL_COLORS, REL_DASHES, MOUNTED, edgeStyle, readStore, visibleMaps, visibleMap, relationOp,
+  isImageNode, imgTitle, safeImg
+} from "./relations.mjs";
 import { esc, compareRu } from "../util.mjs";
 
 const NS = "http://www.w3.org/2000/svg";
 const R = 30;
 const MIN_K = 0.25;
 const MAX_K = 2.5;
-/** Сохранённый вид (центр и масштаб) по ключу карты: переживает перерисовку листа. */
+/** Сохранённый вид (центр и масштаб) по ключу доски и карты: переживает перерисовку листа. */
 const VIEWS = new Map();
+/** Какая карта открыта на доске (по ключу доски): переживает перерисовку листа и повторное открытие окна. */
+const CURRENT = new Map();
 let uidSeq = 0;
 
 const svgEl = (tag, attrs = {}, parent = null) => {
@@ -25,29 +33,40 @@ const svgEl = (tag, attrs = {}, parent = null) => {
 };
 
 const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const plural = (n, one, few, many) => {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+};
+const isTyping = el => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement
+  || !!el?.isContentEditable;
+const FilePickerCls = () => foundry.applications.apps.FilePicker.implementation;
 
 export class RelationMapView {
   /**
    * @param {HTMLElement} host — пустой контейнер `.vd-rmap`
    * @param {object} opts
    * @param {string} [opts.focusUuid] — актёр листа: выделен, есть кнопки «Поставить на карту» и «Только его связи»
-   * @param {string} [opts.key] — ключ сохранённого вида
+   * @param {string} [opts.key] — ключ сохранённого вида и выбранной карты
+   * @param {string} [opts.mapId] — какую карту показать (иначе — прошлую выбранную на этой доске)
    * @param {boolean} [opts.inWindow] — карта в отдельном окне (без кнопки «Во весь экран»)
    */
-  constructor(host, { focusUuid = "", key = "", inWindow = false } = {}) {
+  constructor(host, { focusUuid = "", key = "", mapId = "", inWindow = false } = {}) {
     this.host = host;
     this.focusUuid = focusUuid;
     this.key = key || (focusUuid ? `sheet:${focusUuid}` : "window");
     this.inWindow = inWindow;
     this.uid = `rm${++uidSeq}`;
+    this.mapId = mapId || CURRENT.get(this.key) || "";
     this.localPos = new Map();
     /** Изгиб, который тянут прямо сейчас или ещё не подтвердил ведущий. */
     this.localBend = new Map();
-    this.selected = null;
+    /** Выделенные узлы: один — его меню и соседи, несколько — плашка группы. */
+    this.sel = new Set();
     this.focusOnly = false;
-    const kept = VIEWS.get(this.key);
-    this.view = kept ? { cx: kept.cx, cy: kept.cy, k: kept.k } : null;
-    this.autoView = kept?.auto ?? false;
+    this.view = null;
+    this.autoView = false;
     this.drag = null;
     this.linkFrom = null;
     this.build();
@@ -62,16 +81,28 @@ export class RelationMapView {
     MOUNTED.delete(this);
   }
 
+  /** Правка текущей карты от лица пользователя. */
+  op(data) { return relationOp({ map: this.mapId, ...data }); }
+
+  get viewKey() { return `${this.key}|${this.mapId}`; }
+
   /* ------------------------------------------------------------- Разметка */
 
   build() {
     const host = this.host;
     host.classList.add("vd-rmap");
+    // Фокус на доске — чтобы ловить Ctrl+A, Delete и Esc, не мешая полям листа
+    host.tabIndex = -1;
     host.innerHTML = `
       <div class="rm-bar">
-        <button type="button" class="rm-btn" data-rm="add">+ Добавить</button>
+        <select class="rm-map-sel" aria-label="Карта" data-tooltip="Какую карту показать"></select>
+        <button type="button" class="rm-btn" data-rm="maps" hidden data-tooltip="Новая карта, название, скрыть от игроков, удалить">Карты…</button>
+        <span class="rm-div" aria-hidden="true"></span>
+        <button type="button" class="rm-btn" data-rm="add" data-tooltip="Поставить актёра: можно и перетащить из каталога">+ Актёр</button>
+        <button type="button" class="rm-btn" data-rm="image" data-tooltip="Любая картинка с подписью: файл, ссылка или перетащить">+ Картинка</button>
         <button type="button" class="rm-btn" data-rm="place" hidden>Поставить на карту</button>
         <button type="button" class="rm-btn rm-toggle" data-rm="focus" hidden aria-pressed="false">Только его связи</button>
+        <button type="button" class="rm-btn" data-rm="all" data-tooltip="Выделить всё на карте (Ctrl+A). Рамкой — Shift и тянуть по пустому месту, по одному — Ctrl+щелчок">Выделить всё</button>
         <span class="rm-sp"></span>
         <span class="rm-lock-note" hidden>Ведущий закрыл карту для правки</span>
         <button type="button" class="rm-btn rm-toggle" data-rm="lock" hidden aria-pressed="false"
@@ -92,31 +123,24 @@ export class RelationMapView {
     this.pop = host.querySelector(".rm-pop");
     this.emptyEl = host.querySelector(".rm-empty");
     this.legend = host.querySelector(".rm-legend");
+    this.mapSel = host.querySelector(".rm-map-sel");
 
     const defs = svgEl("defs", {}, this.svg);
     const clip = svgEl("clipPath", { id: `${this.uid}-clip`, clipPathUnits: "objectBoundingBox" }, defs);
     svgEl("circle", { cx: 0.5, cy: 0.5, r: 0.5 }, clip);
-    const glow = svgEl("radialGradient", { id: `${this.uid}-bg`, cx: "50%", cy: "45%", r: "75%" }, defs);
-    svgEl("stop", { offset: "0%", "stop-color": "#24252a" }, glow);
-    svgEl("stop", { offset: "100%", "stop-color": "#141518" }, glow);
+    const sq = svgEl("clipPath", { id: `${this.uid}-sq`, clipPathUnits: "objectBoundingBox" }, defs);
+    svgEl("rect", { x: 0, y: 0, width: 1, height: 1, rx: 0.12, ry: 0.12 }, sq);
     this.world = svgEl("g", { class: "rm-world" }, this.svg);
     this.gEdges = svgEl("g", { class: "rm-edges" }, this.world);
     this.gNodes = svgEl("g", { class: "rm-nodes" }, this.world);
     this.gLabels = svgEl("g", { class: "rm-labels" }, this.world);
     this.temp = svgEl("path", { class: "rm-temp", d: "" }, this.world);
+    this.boxEl = svgEl("rect", { class: "rm-box", width: 0, height: 0, visibility: "hidden" }, this.world);
 
     // Поля окон правки — не поля листа: их change/input/Enter не должны доходить до формы актёра
+    this.mapSel.addEventListener("change", () => this.switchMap(this.mapSel.value));
     for (const type of ["change", "input", "submit"]) host.addEventListener(type, e => e.stopPropagation());
-    host.addEventListener("keydown", e => {
-      if (e.key === "Escape" && (!this.pop.hidden || this.linkFrom)) {
-        e.preventDefault(); e.stopPropagation();
-        this.closePop(); this.cancelLink();
-      }
-      if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
-        e.preventDefault(); e.stopPropagation();
-        e.target.dispatchEvent(new Event("rm-commit", { bubbles: true }));
-      }
-    });
+    host.addEventListener("keydown", e => this.onKey(e));
 
     host.querySelector(".rm-bar").addEventListener("click", e => {
       const btn = e.target.closest("button[data-rm]");
@@ -132,7 +156,7 @@ export class RelationMapView {
       if (!this.pop.hidden && !this.pop.contains(e.target)) this.closePop();
     }, true);
 
-    // Актёр из каталога, из компендиума — на карту
+    // Актёр из каталога, картинка из обозревателя файлов, предмет, файл с компьютера — на карту
     this.stage.addEventListener("dragover", e => { e.preventDefault(); e.stopPropagation(); });
     this.stage.addEventListener("drop", e => this.onDrop(e));
 
@@ -152,49 +176,111 @@ export class RelationMapView {
     if (this.readOnly || n.by !== game.user.id) return false;
     return this.full.edges.every(e => (e.a !== n.id && e.b !== n.id) || e.by === game.user.id);
   }
+  /** Подпись и картинку узла-картинки правят ведущий и тот, кто её поставил. */
+  canEditImage(n) { return isImageNode(n) && (this.gm || (!this.readOnly && n.by === game.user.id)); }
   actorOf(n) {
+    if (isImageNode(n)) return null;
     const doc = fromUuidSync(n.uuid, { strict: false });
     return doc?.documentName === "Actor" ? doc : null;
   }
-  nodeName(n) { return n.label || n.name || "—"; }
+  nodeName(n) { return n.label || n.name || (isImageNode(n) ? "" : "—"); }
   pos(n) { return this.localPos.get(n.id) ?? { x: n.x, y: n.y }; }
 
-  /** Перечитать карту из настройки и перерисовать (зовётся и по изменению настройки). */
+  /** Какую карту показать: заданную, прошлую на этой доске, ту, где стоит актёр листа, или первую. */
+  pickMap(maps) {
+    if (maps.some(m => m.id === this.mapId)) return this.mapId;
+    const kept = CURRENT.get(this.key);
+    if (kept && maps.some(m => m.id === kept)) return kept;
+    if (this.focusUuid) {
+      const withFocus = maps.find(m => visibleMap(m).nodes.some(n => n.uuid === this.focusUuid));
+      if (withFocus) return withFocus.id;
+    }
+    return maps[0]?.id ?? "";
+  }
+
+  /** Перейти на другую карту: своё выделение, свой вид. */
+  switchMap(id) {
+    if (!id || id === this.mapId) return;
+    this.mapId = id;
+    CURRENT.set(this.key, id);
+    this.sel.clear();
+    this.localPos.clear();
+    this.localBend.clear();
+    this.focusOnly = false;
+    this.closePop();
+    this.cancelLink();
+    const kept = VIEWS.get(this.viewKey);
+    this.view = kept ? { cx: kept.cx, cy: kept.cy, k: kept.k } : null;
+    this.autoView = kept?.auto ?? false;
+    this.refresh();
+  }
+
+  /** Перечитать карты из настройки и перерисовать (зовётся и по изменению настройки). */
   refresh() {
     if (!this.alive) { this.destroy(); return; }
-    this.full = readMap();
+    const maps = visibleMaps(readStore());
+    this.maps = maps;
+    const id = this.pickMap(maps);
+    if (id !== this.mapId) {
+      const first = !this.mapId;
+      this.mapId = id;
+      if (!first) { this.sel.clear(); this.closePop(); }
+      const kept = VIEWS.get(this.viewKey);
+      this.view = kept ? { cx: kept.cx, cy: kept.cy, k: kept.k } : null;
+      this.autoView = kept?.auto ?? false;
+    }
+    if (id) CURRENT.set(this.key, id);
+    this.full = maps.find(m => m.id === id) ?? { id: "", name: "", locked: true, hidden: false, nodes: [], edges: [] };
     this.map = visibleMap(this.full);
     // Сервер подтвердил перестановку — локальная позиция больше не нужна
-    for (const [id, p] of [...this.localPos]) {
-      const n = this.full.nodes.find(x => x.id === id);
-      if (!n || (n.x === p.x && n.y === p.y)) this.localPos.delete(id);
+    for (const [nid, p] of [...this.localPos]) {
+      const n = this.full.nodes.find(x => x.id === nid);
+      if (!n || (n.x === p.x && n.y === p.y)) this.localPos.delete(nid);
     }
-    for (const [id, v] of [...this.localBend]) {
-      const e = this.full.edges.find(x => x.id === id);
-      if (!e || e.bend === v) this.localBend.delete(id);
+    for (const [eid, v] of [...this.localBend]) {
+      const e = this.full.edges.find(x => x.id === eid);
+      if (!e || e.bend === v) this.localBend.delete(eid);
     }
-    if (this.selected && !this.map.nodes.some(n => n.id === this.selected)) this.selected = null;
+    for (const nid of [...this.sel]) if (!this.map.nodes.some(n => n.id === nid)) this.sel.delete(nid);
     this.render();
     if (this.popRefresh) this.popRefresh();
   }
 
+  renderMapBar() {
+    const opts = this.maps.map(m => `<option value="${esc(m.id)}"${m.id === this.mapId ? " selected" : ""}>${esc(m.name)}${m.hidden ? " · скрыта" : ""}</option>`);
+    const html = opts.join("");
+    if (this.mapSel.dataset.sig !== html) {
+      this.mapSel.innerHTML = html;
+      this.mapSel.dataset.sig = html;
+    }
+    this.mapSel.value = this.mapId;
+    // Игроку с одной картой выбирать нечего
+    this.mapSel.hidden = !this.gm && this.maps.length < 2;
+    this.host.querySelector('[data-rm="maps"]').hidden = !this.gm;
+    this.host.querySelector(".rm-div").hidden = this.mapSel.hidden && !this.gm;
+  }
+
   render() {
     const map = this.map;
+    this.renderMapBar();
     const focusNode = this.focusUuid ? map.nodes.find(n => n.uuid === this.focusUuid) : null;
     this.focusNode = focusNode ?? null;
     const bar = this.host.querySelector(".rm-bar");
-    bar.querySelector('[data-rm="add"]').hidden = this.readOnly;
-    bar.querySelector('[data-rm="place"]').hidden = !this.focusUuid || !!focusNode || this.readOnly
+    const noMap = !this.full.id;
+    bar.querySelector('[data-rm="add"]').hidden = this.readOnly || noMap;
+    bar.querySelector('[data-rm="image"]').hidden = this.readOnly || noMap;
+    bar.querySelector('[data-rm="place"]').hidden = !this.focusUuid || !!focusNode || this.readOnly || noMap
       || this.full.nodes.some(n => n.uuid === this.focusUuid);
     const focusBtn = bar.querySelector('[data-rm="focus"]');
     focusBtn.hidden = !focusNode;
     if (!focusNode) this.focusOnly = false;
     focusBtn.setAttribute("aria-pressed", String(this.focusOnly));
+    bar.querySelector('[data-rm="all"]').hidden = map.nodes.length < 2;
     const lockBtn = bar.querySelector('[data-rm="lock"]');
-    lockBtn.hidden = !this.gm;
+    lockBtn.hidden = !this.gm || noMap;
     lockBtn.setAttribute("aria-pressed", String(!!this.full.locked));
     lockBtn.textContent = this.full.locked ? "Открыть правку игрокам" : "Закрыть правку игрокам";
-    bar.querySelector(".rm-lock-note").hidden = !this.readOnly;
+    bar.querySelector(".rm-lock-note").hidden = !this.readOnly || noMap;
 
     // Что показывать: вся карта или только связи актёра листа
     let nodes = map.nodes, edges = map.edges;
@@ -204,12 +290,13 @@ export class RelationMapView {
       nodes = nodes.filter(n => ids.has(n.id));
     }
     this.shown = { nodes, edges, byId: new Map(nodes.map(n => [n.id, n])) };
+    for (const nid of [...this.sel]) if (!this.shown.byId.has(nid)) this.sel.delete(nid);
 
     this.emptyEl.hidden = nodes.length > 0;
     if (!nodes.length) {
-      this.emptyEl.textContent = this.readOnly
-        ? "На карте пока никого нет."
-        : "Карта пуста. Перетащите сюда актёра из каталога или нажмите «+ Добавить».";
+      this.emptyEl.textContent = noMap ? "Карт пока нет."
+        : this.readOnly ? "На карте пока никого нет."
+          : "Карта пуста. Перетащите сюда актёра из каталога или картинку — или нажмите «+ Актёр», «+ Картинка».";
     }
     this.renderNodes();
     this.renderEdges();
@@ -218,15 +305,20 @@ export class RelationMapView {
     else this.applyView();
   }
 
-  /** Соседи выделенного узла: остальное приглушается. */
+  /** Подсветка: один выделенный — он и соседи (остальное приглушено), группа — связи внутри неё. */
   activeSet() {
-    if (!this.selected) return null;
-    const ids = new Set([this.selected]);
+    if (!this.sel.size) return null;
+    const ids = new Set(this.sel);
     const edges = new Set();
-    for (const e of this.shown.edges) {
-      if (e.a === this.selected || e.b === this.selected) { ids.add(e.a); ids.add(e.b); edges.add(e.id); }
+    if (this.sel.size === 1) {
+      const [one] = this.sel;
+      for (const e of this.shown.edges) {
+        if (e.a === one || e.b === one) { ids.add(e.a); ids.add(e.b); edges.add(e.id); }
+      }
+      return { ids, edges, dim: true };
     }
-    return { ids, edges };
+    for (const e of this.shown.edges) if (this.sel.has(e.a) && this.sel.has(e.b)) edges.add(e.id);
+    return { ids, edges, dim: false };
   }
 
   renderNodes() {
@@ -234,23 +326,37 @@ export class RelationMapView {
     const act = this.activeSet();
     for (const n of this.shown.nodes) {
       const p = this.pos(n);
+      const pic = isImageNode(n);
       const cls = ["rm-node"];
+      if (pic) cls.push("is-pic");
       if (n.hidden) cls.push("is-hidden");
       if (this.focusNode?.id === n.id) cls.push("is-focus");
-      if (this.selected === n.id) cls.push("is-sel");
-      if (act && !act.ids.has(n.id)) cls.push("is-dim");
+      if (this.sel.has(n.id)) cls.push("is-sel");
+      if (act?.dim && !act.ids.has(n.id)) cls.push("is-dim");
       const g = svgEl("g", { class: cls.join(" "), "data-id": n.id, transform: `translate(${p.x} ${p.y})` }, this.gNodes);
-      svgEl("circle", { class: "rm-rim", r: R + 4 }, g);
-      svgEl("image", {
-        href: n.img || "icons/svg/mystery-man.svg", x: -R, y: -R, width: R * 2, height: R * 2,
-        "clip-path": `url(#${this.uid}-clip)`, preserveAspectRatio: "xMidYMid slice"
-      }, g);
-      svgEl("circle", { class: "rm-ring", r: R }, g);
+      if (pic) {
+        // Картинка — квадрат со скруглением, чтобы не резать её кругом
+        svgEl("rect", { class: "rm-rim", x: -R - 4, y: -R - 4, width: (R + 4) * 2, height: (R + 4) * 2, rx: 9 }, g);
+        svgEl("image", {
+          href: n.img, x: -R, y: -R, width: R * 2, height: R * 2,
+          "clip-path": `url(#${this.uid}-sq)`, preserveAspectRatio: "xMidYMid slice"
+        }, g);
+        svgEl("rect", { class: "rm-ring", x: -R, y: -R, width: R * 2, height: R * 2, rx: 7 }, g);
+      } else {
+        svgEl("circle", { class: "rm-rim", r: R + 4 }, g);
+        svgEl("image", {
+          href: n.img || "icons/svg/mystery-man.svg", x: -R, y: -R, width: R * 2, height: R * 2,
+          "clip-path": `url(#${this.uid}-clip)`, preserveAspectRatio: "xMidYMid slice"
+        }, g);
+        svgEl("circle", { class: "rm-ring", r: R }, g);
+      }
       const name = this.nodeName(n);
-      const t = svgEl("text", { class: "rm-name", y: R + 18 }, g);
-      t.textContent = short(name, 24);
-      if (name.length > 24) g.dataset.tooltip = esc(name);
-      if (n.hidden) svgEl("text", { class: "rm-sub", y: R + 31 }, g).textContent = "скрыт от игроков";
+      if (name) {
+        const t = svgEl("text", { class: "rm-name", y: R + 18 }, g);
+        t.textContent = short(name, 24);
+        if (name.length > 24) g.dataset.tooltip = esc(name);
+      }
+      if (n.hidden) svgEl("text", { class: "rm-sub", y: R + (name ? 31 : 16) }, g).textContent = "скрыт от игроков";
       if (!this.readOnly) {
         const h = svgEl("g", { class: "rm-handle", transform: `translate(${R * 0.74} ${-R * 0.74})`, "data-tooltip": "Тяните к другому узлу — новая связь" }, g);
         svgEl("circle", { r: 9 }, h);
@@ -315,7 +421,7 @@ export class RelationMapView {
       const t = edgeStyle(e);
       const cls = ["rm-edge"];
       if (e.hidden) cls.push("is-hidden");
-      if (act && !act.edges.has(e.id)) cls.push("is-dim");
+      if (act?.dim && !act.edges.has(e.id)) cls.push("is-dim");
       if (act && act.edges.has(e.id)) cls.push("is-hot");
       const g = svgEl("g", { class: cls.join(" "), "data-edge": e.id, style: `--rm-c:${t.color}` }, this.gEdges);
       const d = `M${a1.x} ${a1.y} Q${ctrl.x} ${ctrl.y} ${b1.x} ${b1.y}`;
@@ -393,30 +499,35 @@ export class RelationMapView {
   setView(v, auto = false) {
     this.autoView = auto;
     this.view = { cx: v.cx, cy: v.cy, k: Math.max(MIN_K, Math.min(MAX_K, v.k)) };
-    VIEWS.set(this.key, { ...this.view, auto });
+    VIEWS.set(this.viewKey, { ...this.view, auto });
     this.applyView();
   }
 
-  /** Вписать карту в окно; при первом показе — с центром на актёре листа, если он есть. */
-  fit(initial = false) {
+  /** Вписать в окно узлы (по умолчанию все видимые); при первом показе — с центром на актёре листа, если он есть. */
+  fit(initial = false, only = null) {
     const { W, H } = this.stageBox();
     if (!W || !H) return;
-    const nodes = this.shown?.nodes ?? [];
-    const auto = initial ? "initial" : true;
+    const nodes = only ?? this.shown?.nodes ?? [];
+    const auto = only ? false : initial ? "initial" : true;
     if (!nodes.length) { this.setView({ cx: 0, cy: 0, k: 1 }, auto); return; }
-    if (initial && this.focusNode && nodes.length > 1) {
+    if (initial && !only && this.focusNode && nodes.length > 1) {
       const p = this.pos(this.focusNode);
       this.setView({ cx: p.x, cy: p.y, k: 1 }, auto);
       return;
     }
+    const bb = this.bbox(nodes);
+    const pad = R * 3;
+    const k = Math.min(W / (bb.x1 - bb.x0 + pad * 2), H / (bb.y1 - bb.y0 + pad * 2 + 30), 1.2);
+    this.setView({ cx: (bb.x0 + bb.x1) / 2, cy: (bb.y0 + bb.y1) / 2, k }, auto);
+  }
+
+  bbox(nodes) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const n of nodes) {
       const p = this.pos(n);
       x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
     }
-    const pad = R * 3;
-    const k = Math.min(W / (x1 - x0 + pad * 2), H / (y1 - y0 + pad * 2 + 30), 1.2);
-    this.setView({ cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, k }, auto);
+    return { x0, y0, x1, y1 };
   }
 
   centerOn(uuid) {
@@ -458,18 +569,93 @@ export class RelationMapView {
     this.zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX, e.clientY);
   }
 
+  /* ------------------------------------------------------------ Выделение */
+
+  /** Поставить выделение и показать его плашку: один узел — меню узла, несколько — плашка группы. */
+  setSelection(ids, { pop = true } = {}) {
+    this.sel = new Set([...ids].filter(id => this.shown.byId.has(id)));
+    this.renderNodes();
+    this.renderEdges();
+    if (!pop) return;
+    if (this.sel.size > 1) this.openGroupMenu();
+    else if (this.sel.size === 1) this.openNodeMenu([...this.sel][0]);
+    else this.closePop();
+  }
+
+  selectAll() {
+    if (!this.shown.nodes.length) return;
+    this.setSelection(this.shown.nodes.map(n => n.id));
+  }
+
+  /** Убрать выделенное (то, что можно), с подтверждением. */
+  async removeSelection() {
+    const list = [...this.sel].map(id => this.shown.byId.get(id)).filter(Boolean);
+    const can = list.filter(n => this.canRemoveNode(n));
+    if (!can.length) {
+      if (list.length) ui.notifications.info("Из выделенного вам нечего убрать: только своё и без чужих связей.");
+      return;
+    }
+    const ids = new Set(can.map(n => n.id));
+    const edges = this.full.edges.filter(e => ids.has(e.a) || ids.has(e.b)).length;
+    const what = can.length === 1 ? `«${esc(this.nodeName(can[0]) || "Картинка")}»` : `${can.length} ${plural(can.length, "узел", "узла", "узлов")}`;
+    const ok = (can.length === 1 && !edges) || await foundry.applications.api.DialogV2.confirm({
+      window: { title: "Убрать с карты" },
+      classes: ["vedmak", "vedmak-dialog"],
+      content: `<p>Убрать с карты ${what}${edges ? ` вместе со связями (${edges})` : ""}?${can.length < list.length ? ` Остальное выделенное (${list.length - can.length}) убрать может только ведущий или тот, кто поставил.` : ""}</p>`
+    });
+    if (!ok) return;
+    this.closePop();
+    const res = can.length === 1 ? await this.op({ op: "removeNode", id: can[0].id }) : await this.op({ op: "removeNodes", ids: [...ids] });
+    if (res) { this.sel.clear(); this.render(); }
+  }
+
+  onKey(e) {
+    const typing = isTyping(e.target);
+    if (e.key === "Escape" && (!this.pop.hidden || this.linkFrom || this.sel.size)) {
+      e.preventDefault(); e.stopPropagation();
+      this.closePop(); this.cancelLink();
+      if (this.sel.size && !typing) { this.sel.clear(); this.renderNodes(); this.renderEdges(); }
+      return;
+    }
+    if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
+      e.preventDefault(); e.stopPropagation();
+      e.target.dispatchEvent(new Event("rm-commit", { bubbles: true }));
+      return;
+    }
+    if (typing) return;
+    if ((e.ctrlKey || e.metaKey) && (e.code === "KeyA" || e.key?.toLowerCase() === "a")) {
+      e.preventDefault(); e.stopPropagation();
+      this.selectAll();
+      return;
+    }
+    if ((e.key === "Delete" || e.key === "Backspace") && this.sel.size && !this.readOnly) {
+      e.preventDefault(); e.stopPropagation();
+      this.removeSelection();
+    }
+  }
+
   /* --------------------------------------------------------------- Жесты */
 
   onDown(e) {
     if (e.button !== 0) return;
+    // Фокус — на доску (горячие клавиши), если пользователь не печатает в плашке
+    if (!this.host.contains(document.activeElement) || document.activeElement === document.body || !isTyping(document.activeElement)) {
+      this.host.focus({ preventScroll: true });
+    }
     const nodeEl = e.target.closest?.(".rm-node");
     const edgeEl = e.target.closest?.("[data-edge]");
     const handle = e.target.closest?.(".rm-handle");
+    const multi = e.ctrlKey || e.metaKey;
     this.svg.setPointerCapture(e.pointerId);
     const start = { x: e.clientX, y: e.clientY };
     if (this.linkFrom && nodeEl) {
       // «Связать с…» из меню узла: следующий щелчок по узлу
       this.drag = { mode: "linkpick", id: nodeEl.dataset.id, start };
+      return;
+    }
+    if (nodeEl && multi) {
+      // Ctrl+щелчок — добавить к выделению или убрать из него
+      this.drag = { mode: "toggle", id: nodeEl.dataset.id, start };
       return;
     }
     if (nodeEl && !this.readOnly && (handle || e.shiftKey)) {
@@ -478,14 +664,25 @@ export class RelationMapView {
     }
     if (nodeEl) {
       const n = this.shown.byId.get(nodeEl.dataset.id);
-      const p = this.pos(n);
       const w = this.toWorld(e.clientX, e.clientY);
+      // Узел из выделенной группы тянет за собой всю группу
+      if (this.sel.size > 1 && this.sel.has(n.id) && !this.readOnly) {
+        const from = new Map([...this.sel].map(id => [id, { ...this.pos(this.shown.byId.get(id)) }]));
+        this.drag = { mode: "group", id: n.id, start, w0: w, from, moved: false };
+        return;
+      }
+      const p = this.pos(n);
       this.drag = { mode: "node", id: n.id, start, grab: { x: w.x - p.x, y: w.y - p.y }, moved: false, el: nodeEl };
       return;
     }
     if (edgeEl) {
       const onLabel = !!e.target.closest?.(".rm-lab");
       this.drag = { mode: "edge", id: edgeEl.dataset.edge, start, bend: onLabel && !this.readOnly, moved: false };
+      return;
+    }
+    if (e.shiftKey || multi) {
+      // Рамка выделения по пустому месту; с Ctrl — добавить к выделенному
+      this.drag = { mode: "box", start, w0: this.toWorld(e.clientX, e.clientY), add: multi, moved: false };
       return;
     }
     if (!this.view) { this.drag = null; return; }
@@ -502,6 +699,32 @@ export class RelationMapView {
       this.svg.classList.add("is-panning");
       const k = d.view.k * d.s;
       this.setView({ cx: d.view.cx - (e.clientX - d.start.x) / k, cy: d.view.cy - (e.clientY - d.start.y) / k, k: d.view.k });
+      return;
+    }
+    if (d.mode === "box") {
+      if (dist < 4 && !d.moved) return;
+      d.moved = true;
+      const w = this.toWorld(e.clientX, e.clientY);
+      d.w1 = w;
+      this.boxEl.setAttribute("x", Math.min(d.w0.x, w.x));
+      this.boxEl.setAttribute("y", Math.min(d.w0.y, w.y));
+      this.boxEl.setAttribute("width", Math.abs(w.x - d.w0.x));
+      this.boxEl.setAttribute("height", Math.abs(w.y - d.w0.y));
+      this.boxEl.setAttribute("visibility", "visible");
+      return;
+    }
+    if (d.mode === "group") {
+      if (dist < 4 && !d.moved) return;
+      if (!d.moved) { d.moved = true; this.closePop(); }
+      const w = this.toWorld(e.clientX, e.clientY);
+      const dx = Math.round(w.x - d.w0.x), dy = Math.round(w.y - d.w0.y);
+      for (const [id, p] of d.from) {
+        const np = { x: p.x + dx, y: p.y + dy };
+        this.localPos.set(id, np);
+        const el = this.gNodes.querySelector(`[data-id="${id}"]`);
+        if (el) { el.classList.add("is-drag"); el.setAttribute("transform", `translate(${np.x} ${np.y})`); }
+      }
+      if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.renderEdges(); });
       return;
     }
     if (d.mode === "node") {
@@ -555,10 +778,29 @@ export class RelationMapView {
     this.drag = null;
     this.svg.classList.remove("is-panning");
     if (this.svg.hasPointerCapture?.(e.pointerId)) this.svg.releasePointerCapture(e.pointerId);
+    this.boxEl.setAttribute("visibility", "hidden");
     if (!d || cancelled) { this.temp.setAttribute("d", ""); return; }
     const click = Math.hypot(e.clientX - d.start.x, e.clientY - d.start.y) < 4;
     if (d.mode === "pan") {
-      if (!d.moved) { this.selected = null; this.cancelLink(); this.closePop(); this.renderNodes(); this.renderEdges(); }
+      if (!d.moved) { this.sel.clear(); this.cancelLink(); this.closePop(); this.renderNodes(); this.renderEdges(); }
+      return;
+    }
+    if (d.mode === "box") {
+      if (!d.moved || !d.w1) {
+        if (!d.add) { this.sel.clear(); this.closePop(); this.renderNodes(); this.renderEdges(); }
+        return;
+      }
+      const x0 = Math.min(d.w0.x, d.w1.x), x1 = Math.max(d.w0.x, d.w1.x);
+      const y0 = Math.min(d.w0.y, d.w1.y), y1 = Math.max(d.w0.y, d.w1.y);
+      const inside = this.shown.nodes.filter(n => { const p = this.pos(n); return p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1; })
+        .map(n => n.id);
+      this.setSelection(d.add ? [...this.sel, ...inside] : inside);
+      return;
+    }
+    if (d.mode === "toggle") {
+      const next = new Set(this.sel);
+      if (next.has(d.id)) next.delete(d.id); else next.add(d.id);
+      this.setSelection(next);
       return;
     }
     if (d.mode === "linkpick") {
@@ -574,34 +816,35 @@ export class RelationMapView {
       if (to && to !== d.from) this.openTypePicker(d.from, to);
       return;
     }
+    if (d.mode === "group") {
+      for (const el of this.gNodes.querySelectorAll(".is-drag")) el.classList.remove("is-drag");
+      if (d.moved) {
+        const moves = [...d.from.keys()].map(id => ({ id, ...this.localPos.get(id) })).filter(m => Number.isFinite(m.x));
+        const res = moves.length ? await this.op({ op: "moveNodes", moves }) : null;
+        if (!res) { for (const id of d.from.keys()) this.localPos.delete(id); this.render(); }
+        else this.openGroupMenu();
+        return;
+      }
+      // Щелчок по узлу группы без протяжки — выделить только его
+      if (click) this.clickNode(d.id);
+      return;
+    }
     if (d.mode === "node") {
       for (const el of this.gNodes.querySelectorAll(".is-drag")) el.classList.remove("is-drag");
       if (d.moved) {
         const p = this.localPos.get(d.id);
-        const res = p ? await relationOp({ op: "moveNode", id: d.id, x: p.x, y: p.y }) : null;
+        const res = p ? await this.op({ op: "moveNode", id: d.id, x: p.x, y: p.y }) : null;
         if (!res) { this.localPos.delete(d.id); this.render(); }
         return;
       }
-      if (click) {
-        // Двойной щелчок ловим сами: при захвате указателя dblclick приходит на сам SVG, а не на узел
-        const now = performance.now();
-        if (this.lastClick?.id === d.id && now - this.lastClick.t < 400) {
-          this.lastClick = null;
-          this.openSheet(d.id);
-          return;
-        }
-        this.lastClick = { id: d.id, t: now };
-        this.selected = this.selected === d.id ? null : d.id;
-        this.renderNodes(); this.renderEdges();
-        if (this.selected) this.openNodeMenu(d.id); else this.closePop();
-      }
+      if (click) this.clickNode(d.id);
       return;
     }
     if (d.mode === "edge" && d.moved) {
       this.svg.classList.remove("is-bending");
       const v = this.localBend.get(d.id);
       // Почти прямая — значит «выпрямить»: линия снова расходится с соседями сама
-      const res = await relationOp({ op: "bendEdge", id: d.id, bend: v === 0 ? null : v });
+      const res = await this.op({ op: "bendEdge", id: d.id, bend: v === 0 ? null : v });
       if (!res) { this.localBend.delete(d.id); this.renderEdges(); }
       else if (v === 0) { this.localBend.set(d.id, null); this.renderEdges(); }
       return;
@@ -609,27 +852,88 @@ export class RelationMapView {
     if (d.mode === "edge" && click) this.openEdgeEditor(d.id);
   }
 
+  /** Щелчок по узлу: двойной — лист или картинка целиком, одиночный — выделить его одного (повторный — снять). */
+  clickNode(id) {
+    // Двойной щелчок ловим сами: при захвате указателя dblclick приходит на сам SVG, а не на узел
+    const now = performance.now();
+    if (this.lastClick?.id === id && now - this.lastClick.t < 400) {
+      this.lastClick = null;
+      this.openSheet(id);
+      return;
+    }
+    this.lastClick = { id, t: now };
+    const only = this.sel.size === 1 && this.sel.has(id);
+    this.setSelection(only ? [] : [id]);
+  }
+
   openSheet(id) {
     const n = this.shown.byId.get(id);
-    const actor = n && this.actorOf(n);
+    if (!n) return;
+    if (isImageNode(n)) { this.openImage(n); return; }
+    const actor = this.actorOf(n);
     if (actor?.testUserPermission(game.user, "LIMITED")) actor.sheet?.render(true);
+  }
+
+  openImage(n) {
+    new foundry.applications.apps.ImagePopout({ src: n.img, window: { title: n.name || "Картинка" } }).render({ force: true });
+  }
+
+  /** Где поставить новый узел: по кругу у центра вида, чтобы новые не ложились друг на друга. */
+  freeSpot() {
+    const c = this.view ?? { cx: 0, cy: 0 };
+    const k = this.full.nodes.length;
+    const ang = k * 2.4, rad = 70 + (k % 5) * 18;
+    return { x: c.cx + Math.cos(ang) * rad, y: c.cy + Math.sin(ang) * rad };
+  }
+
+  async addImage(img, name, at = this.freeSpot()) {
+    const src = safeImg(img);
+    if (!src) { ui.notifications.warn("Карта отношений: нужна картинка — путь к файлу или ссылка."); return null; }
+    const res = await this.op({ op: "addNode", img: src, name: name ?? imgTitle(src), x: at.x, y: at.y });
+    if (res?.id) { this.sel = new Set([res.id]); this.render(); }
+    return res;
+  }
+
+  /** Файлы с компьютера: загрузить в папку мира (нужно право загрузки) и поставить картинками. */
+  async uploadAndPlace(files, at) {
+    if (!game.user.can("FILES_UPLOAD")) {
+      ui.notifications.warn("Карта отношений: у вас нет права загружать файлы. Попросите ведущего или вставьте ссылку в «+ Картинка».");
+      return;
+    }
+    const FP = FilePickerCls();
+    const dir = `worlds/${game.world.id}/relation-map`;
+    try { await FP.createDirectory("data", dir, {}); } catch { /* папка уже есть */ }
+    let i = 0;
+    for (const file of files.slice(0, 12)) {
+      const res = await FP.upload("data", dir, file, {}, { notify: false });
+      if (!res?.path) continue;
+      await this.addImage(res.path, imgTitle(file.name), { x: at.x + i * 90, y: at.y });
+      i++;
+    }
   }
 
   async onDrop(e) {
     e.preventDefault();
     e.stopPropagation();
-    if (this.readOnly) return;
+    if (this.readOnly || !this.full.id) return;
+    const w = this.toWorld(e.clientX, e.clientY);
+    const files = [...(e.dataTransfer?.files ?? [])].filter(f => f.type?.startsWith("image/"));
+    if (files.length) return this.uploadAndPlace(files, w);
     const data = foundry.applications.ux.TextEditor.implementation.getDragEventData(e);
-    if (data?.type !== "Actor" || !data.uuid) {
-      ui.notifications.info("На карту отношений кладут актёров: перетащите его из каталога актёров.");
+    if (data?.type === "Actor" && data.uuid) {
+      const res = await this.op({ op: "addNode", uuid: data.uuid, x: w.x, y: w.y });
+      if (res?.existed) this.setSelection([res.id], { pop: false });
       return;
     }
-    const w = this.toWorld(e.clientX, e.clientY);
-    const res = await relationOp({ op: "addNode", uuid: data.uuid, x: w.x, y: w.y });
-    if (res?.existed) {
-      this.selected = res.id;
-      this.render();
+    // Картинка из обозревателя файлов Foundry
+    if (data?.type === "Tile" && data.texture?.src) return this.addImage(data.texture.src, imgTitle(data.texture.src), w);
+    // Предмет, сцена, журнал, таблица… — их картинка с их названием
+    if (data?.uuid) {
+      const doc = await fromUuid(data.uuid).catch(() => null);
+      const img = doc?.img ?? doc?.thumb ?? doc?.background?.src ?? doc?.src;
+      if (img) return this.addImage(img, doc.name ?? "", w);
     }
+    ui.notifications.info("На карту отношений кладут актёров и картинки: перетащите актёра из каталога, файл из обозревателя файлов или картинку с компьютера.");
   }
 
   /* ------------------------------------------------------------ Кнопки */
@@ -637,10 +941,13 @@ export class RelationMapView {
   async onBar(action, btn) {
     switch (action) {
       case "add": this.openAddMenu(btn); break;
+      case "image": this.openImageMenu(btn); break;
+      case "maps": this.openMapsMenu(btn); break;
+      case "all": this.selectAll(); break;
       case "place": {
         const c = this.view ?? { cx: 0, cy: 0 };
-        const res = await relationOp({ op: "addNode", uuid: this.focusUuid, x: c.cx, y: c.cy });
-        if (res) this.selected = res.id;
+        const res = await this.op({ op: "addNode", uuid: this.focusUuid, x: c.cx, y: c.cy });
+        if (res) this.sel = new Set([res.id]);
         break;
       }
       case "focus":
@@ -649,7 +956,7 @@ export class RelationMapView {
         this.fit();
         break;
       case "lock":
-        await relationOp({ op: "setLocked", locked: !this.full.locked });
+        await this.op({ op: "setLocked", locked: !this.full.locked });
         break;
       case "zin": case "zout": {
         const { box } = this.stageBox();
@@ -659,7 +966,7 @@ export class RelationMapView {
       case "fit": this.fit(); break;
       case "window": {
         const { openRelationMap } = await import("./relations.mjs");
-        openRelationMap(this.focusUuid);
+        openRelationMap(this.focusUuid, this.mapId);
         break;
       }
     }
@@ -748,6 +1055,39 @@ export class RelationMapView {
     </div>`;
   }
 
+  /** Поле картинки: путь или ссылка, кнопка обозревателя файлов (если он пользователю открыт) и превью. */
+  imageField(value = "") {
+    const browse = game.user.can("FILES_BROWSE");
+    return `<div class="rm-sec"><div class="rm-pop-cap">Картинка — файл или ссылка</div>
+      <div class="rm-img-row">
+        <div class="rm-img-prev"${value ? "" : " hidden"}><img src="${esc(value)}" alt=""></div>
+        <div class="rm-img-col">
+          <input type="text" class="rm-in" data-f="img" maxlength="500" placeholder="worlds/…/замок.webp или https://…" value="${esc(value)}">
+          ${browse ? '<button type="button" class="rm-btn rm-ghost" data-act="browse">Выбрать файл…</button>' : ""}
+        </div>
+      </div></div>`;
+  }
+
+  /** Оживить поле картинки: превью по вводу и выбор файла; `onPick` — когда путь выбран в обозревателе. */
+  bindImageField(pop, onPick = null) {
+    const input = pop.querySelector('[data-f="img"]');
+    const prev = pop.querySelector(".rm-img-prev");
+    const show = () => {
+      const src = safeImg(input.value);
+      prev.hidden = !src;
+      if (src) prev.querySelector("img").src = src;
+    };
+    input.addEventListener("input", show);
+    pop.querySelector('[data-act="browse"]')?.addEventListener("click", ev => {
+      ev.stopPropagation();
+      new (FilePickerCls())({
+        type: "image", current: safeImg(input.value),
+        callback: path => { input.value = path; show(); onPick?.(path); }
+      }).browse();
+    });
+    return input;
+  }
+
   /** После протяжки линии: выбрать вид связи — только тогда она появится. */
   openTypePicker(a, b) {
     this.popRefresh = null;
@@ -755,8 +1095,9 @@ export class RelationMapView {
     if (!A || !B) return;
     const pa = this.pos(A), pb = this.pos(B);
     const at = this.toStage((pa.x + pb.x) / 2, (pa.y + pb.y) / 2);
+    const nm = n => esc(short(this.nodeName(n) || "Картинка", 18));
     this.showPop(`
-      ${this.popTop(`${esc(short(this.nodeName(A), 18))} <span>→</span> ${esc(short(this.nodeName(B), 18))}`,
+      ${this.popTop(`${nm(A)} <span>→</span> ${nm(B)}`,
         '<div class="rm-pop-dim">Выберите вид — связь появится сразу.</div>')}
       ${this.typeGrid()}
       <div class="rm-own" hidden>${this.customBlock()}</div>
@@ -771,7 +1112,7 @@ export class RelationMapView {
         const note = pop.querySelector('[data-f="note"]').value;
         const hidden = !!pop.querySelector('[data-f="hidden"]')?.checked;
         this.closePop();
-        await relationOp({ op: "addEdge", a, b, type, dir: REL_TYPE[type].dir ? "ab" : "none", note, hidden, ...extra });
+        await this.op({ op: "addEdge", a, b, type, dir: REL_TYPE[type].dir ? "ab" : "none", note, hidden, ...extra });
       };
       const drawOwn = () => {
         const label = pop.querySelector('[data-f="label"]').value.trim();
@@ -818,7 +1159,7 @@ export class RelationMapView {
       if (!A || !B) { this.closePop(); return; }
       const t = edgeStyle(e);
       const custom = !!REL_TYPE[e.type]?.custom;
-      const an = esc(short(this.nodeName(A), 16)), bn = esc(short(this.nodeName(B), 16));
+      const an = esc(short(this.nodeName(A) || "Картинка", 16)), bn = esc(short(this.nodeName(B) || "Картинка", 16));
       const lp = this.labelPos?.get(id);
       const at = lp ? this.toStage(lp.x, lp.y) : { x: 100, y: 100 };
       const author = game.users.get(e.by);
@@ -859,36 +1200,36 @@ export class RelationMapView {
           if (tb) {
             // Своей линии сразу даём название вида, с которого её переделали, — его можно поправить
             if (REL_TYPE[tb.dataset.type]?.custom && !custom) {
-              return relationOp({ op: "setEdge", id, type: "other", label: t.label, color: REL_COLORS.includes(t.color) ? t.color : "", dash: "" });
+              return this.op({ op: "setEdge", id, type: "other", label: t.label, color: REL_COLORS.includes(t.color) ? t.color : "", dash: "" });
             }
-            return relationOp({ op: "setEdge", id, type: tb.dataset.type });
+            return this.op({ op: "setEdge", id, type: tb.dataset.type });
           }
           const sw = ev.target.closest("[data-color]");
-          if (sw) return relationOp({ op: "setEdge", id, color: sw.dataset.color });
+          if (sw) return this.op({ op: "setEdge", id, color: sw.dataset.color });
           const ds = ev.target.closest("[data-dash]");
-          if (ds) return relationOp({ op: "setEdge", id, dash: ds.dataset.dash });
-          if (ev.target.closest('[data-act="straight"]')) return relationOp({ op: "bendEdge", id, bend: null });
+          if (ds) return this.op({ op: "setEdge", id, dash: ds.dataset.dash });
+          if (ev.target.closest('[data-act="straight"]')) return this.op({ op: "bendEdge", id, bend: null });
           const db = ev.target.closest("[data-dir]");
-          if (db) return relationOp({ op: "setEdge", id, dir: db.dataset.dir });
+          if (db) return this.op({ op: "setEdge", id, dir: db.dataset.dir });
           if (ev.target.closest('[data-act="del"]')) {
             this.closePop();
-            return relationOp({ op: "removeEdge", id });
+            return this.op({ op: "removeEdge", id });
           }
         });
         const lbl = pop.querySelector('[data-f="label"]');
         if (lbl) {
-          const saveLabel = () => { if (lbl.value.trim() && lbl.value.trim() !== e.label) relationOp({ op: "setEdge", id, label: lbl.value }); };
+          const saveLabel = () => { if (lbl.value.trim() && lbl.value.trim() !== e.label) this.op({ op: "setEdge", id, label: lbl.value }); };
           lbl.addEventListener("change", saveLabel);
           lbl.addEventListener("rm-commit", saveLabel);
         }
         const note = pop.querySelector('[data-f="note"]');
-        const saveNote = () => { if (note.value.trim() !== e.note) relationOp({ op: "setEdge", id, note: note.value }); };
+        const saveNote = () => { if (note.value.trim() !== e.note) this.op({ op: "setEdge", id, note: note.value }); };
         note.addEventListener("change", saveNote);
         note.addEventListener("rm-commit", saveNote);
-        pop.querySelector('[data-f="hidden"]')?.addEventListener("change", ev => relationOp({ op: "setEdge", id, hidden: ev.target.checked }));
+        pop.querySelector('[data-f="hidden"]')?.addEventListener("change", ev => this.op({ op: "setEdge", id, hidden: ev.target.checked }));
       });
     };
-    this.selected = null;
+    this.sel.clear();
     this.renderNodes(); this.renderEdges();
     this.popRefresh = () => {
       // Правка пришла — перерисовать плашку, не теряя набранную заметку
@@ -903,28 +1244,37 @@ export class RelationMapView {
     const draw = () => {
       const n = this.map.nodes.find(x => x.id === id);
       if (!n) { this.closePop(); return; }
+      const pic = isImageNode(n);
       const actor = this.actorOf(n);
       const canOpen = !!actor?.testUserPermission(game.user, "LIMITED");
+      const editPic = this.canEditImage(n);
       const p = this.pos(n);
       const at = { ...this.toStage(p.x, p.y + R + 22), top: this.toStage(p.x, p.y - R - 6).y };
       const count = this.map.edges.filter(e => e.a === id || e.b === id).length;
+      const author = pic ? game.users.get(n.by) : null;
       this.showPop(`
-        ${this.popTop(esc(this.nodeName(n)))}
+        ${this.popTop(esc(this.nodeName(n) || "Картинка"))}
         ${this.gm && n.label ? `<div class="rm-pop-dim">Настоящее имя: ${esc(n.name)}</div>` : ""}
-        ${!actor ? '<div class="rm-pop-dim">Актёра больше нет в мире — на карте остались имя и жетон.</div>' : ""}
-        <div class="rm-pop-dim">Связей: ${count}</div>
+        ${!pic && !actor ? '<div class="rm-pop-dim">Актёра больше нет в мире — на карте остались имя и жетон.</div>' : ""}
+        <div class="rm-pop-dim">Связей: ${count}${author ? ` · Поставил ${esc(author.name)}` : ""}</div>
         <div class="rm-pop-acts">
           ${canOpen ? '<button type="button" class="rm-btn" data-act="open">Открыть лист</button>' : ""}
+          ${pic ? '<button type="button" class="rm-btn" data-act="view">Картинка целиком</button>' : ""}
           ${this.readOnly ? "" : '<button type="button" class="rm-btn" data-act="link">Связать с…</button>'}
           ${this.canRemoveNode(n) ? '<button type="button" class="rm-btn rm-danger" data-act="remove">Убрать с карты</button>' : ""}
         </div>
-        ${this.gm ? `
-          <input type="text" class="rm-in" data-f="label" maxlength="60" placeholder="Подпись на карте вместо имени" value="${esc(n.label)}">
-          <label class="rm-check"><input type="checkbox" data-f="hidden" ${n.hidden ? "checked" : ""}> Скрыть от игроков вместе со связями</label>` : ""}`,
+        ${editPic ? `
+          <div class="rm-sec"><div class="rm-pop-cap">Подпись</div>
+            <input type="text" class="rm-in" data-f="name" maxlength="60" placeholder="Подпись под картинкой (можно пусто)" value="${esc(n.name)}"></div>
+          ${this.imageField(n.img)}` : ""}
+        ${this.gm && !pic ? `
+          <input type="text" class="rm-in" data-f="label" maxlength="60" placeholder="Подпись на карте вместо имени" value="${esc(n.label)}">` : ""}
+        ${this.gm ? `<label class="rm-check"><input type="checkbox" data-f="hidden" ${n.hidden ? "checked" : ""}> Скрыть от игроков вместе со связями</label>` : ""}`,
       at, pop => {
         pop.addEventListener("click", async ev => {
           const act = ev.target.closest("[data-act]")?.dataset.act;
           if (act === "open") actor?.sheet?.render(true);
+          if (act === "view") this.openImage(n);
           if (act === "link") {
             this.closePop();
             this.linkFrom = id;
@@ -936,32 +1286,98 @@ export class RelationMapView {
             const ok = count === 0 || await foundry.applications.api.DialogV2.confirm({
               window: { title: "Убрать с карты" },
               classes: ["vedmak", "vedmak-dialog"],
-              content: `<p>Убрать «${esc(this.nodeName(n))}» с карты вместе со связями (${count})?</p>`
+              content: `<p>Убрать «${esc(this.nodeName(n) || "Картинка")}» с карты вместе со связями (${count})?</p>`
             });
-            if (ok) relationOp({ op: "removeNode", id });
+            if (ok) { this.sel.delete(id); this.op({ op: "removeNode", id }); }
           }
         });
         const label = pop.querySelector('[data-f="label"]');
         if (label) {
-          const save = () => { if (label.value.trim() !== n.label) relationOp({ op: "setNode", id, label: label.value }); };
+          const save = () => { if (label.value.trim() !== n.label) this.op({ op: "setNode", id, label: label.value }); };
           label.addEventListener("change", save);
           label.addEventListener("rm-commit", save);
         }
-        pop.querySelector('[data-f="hidden"]')?.addEventListener("change", ev => relationOp({ op: "setNode", id, hidden: ev.target.checked }));
+        const name = pop.querySelector('[data-f="name"]');
+        if (name) {
+          const save = () => { if (name.value.trim() !== n.name) this.op({ op: "setNode", id, name: name.value }); };
+          name.addEventListener("change", save);
+          name.addEventListener("rm-commit", save);
+        }
+        if (pop.querySelector('[data-f="img"]')) {
+          const saveImg = v => { const src = safeImg(v); if (src && src !== n.img) this.op({ op: "setNode", id, img: src }); };
+          const img = this.bindImageField(pop, saveImg);
+          img.addEventListener("change", () => saveImg(img.value));
+          img.addEventListener("rm-commit", () => saveImg(img.value));
+        }
+        pop.querySelector('[data-f="hidden"]')?.addEventListener("change", ev => this.op({ op: "setNode", id, hidden: ev.target.checked }));
       });
     };
     this.popRefresh = () => {
-      const typing = this.pop.querySelector('[data-f="label"]');
-      if (typing && document.activeElement === typing) return;
+      if (this.pop.contains(document.activeElement) && document.activeElement.matches("input[type=text]")) return;
+      if (!(this.sel.size === 1 && this.sel.has(id))) { this.closePop(); return; }
       draw();
     };
     draw();
   }
 
-  /** «+ Добавить»: актёры, которых видно пользователю (ведущему — все), поиском по имени. */
+  /** Плашка выделенной группы: сколько выделено, вписать, скрыть, убрать, скопировать на другую карту. */
+  openGroupMenu() {
+    const draw = () => {
+      const nodes = [...this.sel].map(id => this.shown.byId.get(id)).filter(Boolean);
+      if (nodes.length < 2) { this.closePop(); return; }
+      const ids = new Set(nodes.map(n => n.id));
+      const inner = this.shown.edges.filter(e => ids.has(e.a) && ids.has(e.b)).length;
+      const removable = nodes.filter(n => this.canRemoveNode(n)).length;
+      const anyShown = nodes.some(n => !n.hidden), anyHidden = nodes.some(n => n.hidden);
+      const others = this.maps.filter(m => m.id !== this.mapId && (this.gm || !m.locked));
+      const bb = this.bbox(nodes);
+      const at = { ...this.toStage((bb.x0 + bb.x1) / 2, bb.y1 + R + 22), top: this.toStage((bb.x0 + bb.x1) / 2, bb.y0 - R - 6).y };
+      this.showPop(`
+        ${this.popTop(`Выделено: ${nodes.length}`)}
+        <div class="rm-pop-dim">${inner ? `Связей между ними: ${inner}` : "Между ними связей нет"}. Тяните любой из выделенных — поедут все; Delete — убрать.</div>
+        <div class="rm-pop-acts">
+          <button type="button" class="rm-btn" data-act="fit">Вписать выделенное</button>
+          ${this.gm && anyShown ? '<button type="button" class="rm-btn" data-act="hide">Скрыть от игроков</button>' : ""}
+          ${this.gm && anyHidden ? '<button type="button" class="rm-btn" data-act="show">Показать игрокам</button>' : ""}
+          ${removable && !this.readOnly ? `<button type="button" class="rm-btn rm-danger" data-act="remove">Убрать с карты${removable < nodes.length ? ` (${removable})` : ""}</button>` : ""}
+        </div>
+        ${others.length && !this.readOnly ? `
+          <div class="rm-sec"><div class="rm-pop-cap">Скопировать на другую карту</div>
+            <div class="rm-copy-row">
+              <select class="rm-copy-sel" data-f="to" aria-label="Карта">${others.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select>
+              <button type="button" class="rm-btn" data-act="copy">Скопировать</button>
+            </div>
+            <div class="rm-pop-dim">Узлы и связи между ними; актёр, который там уже стоит, не двоится.</div></div>` : ""}
+        <div class="rm-pop-foot"><span class="rm-sp"></span><button type="button" class="rm-btn rm-ghost" data-act="clear">Снять выделение</button></div>`,
+      at, pop => {
+        pop.addEventListener("click", async ev => {
+          const act = ev.target.closest("[data-act]")?.dataset.act;
+          if (act === "fit") this.fit(false, nodes);
+          if (act === "hide" || act === "show") this.op({ op: "setNodes", ids: [...ids], hidden: act === "hide" });
+          if (act === "remove") this.removeSelection();
+          if (act === "clear") this.setSelection([]);
+          if (act === "copy") {
+            const to = pop.querySelector('[data-f="to"]').value;
+            const res = await this.op({ op: "copyNodes", to, ids: [...ids] });
+            if (res) {
+              const name = this.maps.find(m => m.id === to)?.name ?? "";
+              ui.notifications.info(`Карта отношений: на «${name}» скопировано узлов — ${res.added}, связей — ${res.edges}.`);
+            }
+          }
+        });
+      });
+    };
+    this.popRefresh = () => {
+      if (this.sel.size < 2) { this.closePop(); return; }
+      draw();
+    };
+    draw();
+  }
+
+  /** «+ Актёр»: актёры, которых видно пользователю (ведущему — все), поиском по имени. */
   openAddMenu(btn) {
     this.popRefresh = null;
-    const onMap = new Set(this.full.nodes.map(n => n.uuid));
+    const onMap = new Set(this.full.nodes.map(n => n.uuid).filter(Boolean));
     const actors = game.actors.filter(a => this.gm || a.testUserPermission(game.user, "LIMITED"))
       .sort((x, y) => compareRu(x.name, y.name));
     const { box, s } = this.stageBox();
@@ -977,7 +1393,7 @@ export class RelationMapView {
       }).join("");
     };
     this.showPop(`
-      ${this.popTop("Добавить на карту")}
+      ${this.popTop("Актёр на карту")}
       <input type="text" class="rm-in" data-f="q" placeholder="Поиск по имени" autofocus>
       <div class="rm-picks">${list("")}</div>
       <div class="rm-pop-dim">Можно и перетащить актёра из каталога прямо на карту.</div>`,
@@ -988,15 +1404,95 @@ export class RelationMapView {
       pop.querySelector(".rm-picks").addEventListener("click", async ev => {
         const b = ev.target.closest("[data-uuid]");
         if (!b || b.disabled) return;
-        const c = this.view ?? { cx: 0, cy: 0 };
-        // Новые узлы — по кругу у центра, чтобы не ложились друг на друга
-        const k = this.full.nodes.length;
-        const ang = k * 2.4, rad = 70 + (k % 5) * 18;
+        const at = this.freeSpot();
         b.disabled = true;
         b.classList.add("is-on");
-        await relationOp({ op: "addNode", uuid: b.dataset.uuid, x: c.cx + Math.cos(ang) * rad, y: c.cy + Math.sin(ang) * rad });
+        await this.op({ op: "addNode", uuid: b.dataset.uuid, x: at.x, y: at.y });
       });
     });
+  }
+
+  /** «+ Картинка»: любой файл Foundry или ссылка, с подписью. */
+  openImageMenu(btn) {
+    this.popRefresh = null;
+    const { box, s } = this.stageBox();
+    const bb = btn.getBoundingClientRect();
+    this.showPop(`
+      ${this.popTop("Картинка на карту")}
+      ${this.imageField("")}
+      <div class="rm-sec"><div class="rm-pop-cap">Подпись</div>
+        <input type="text" class="rm-in" data-f="name" maxlength="60" placeholder="Необязательно: «Каэр Морхен», «Перстень с ониксом»"></div>
+      <div class="rm-pop-dim">Можно и перетащить на карту файл из обозревателя файлов, предмет из каталога или картинку с компьютера${game.user.can("FILES_UPLOAD") ? "" : " (с компьютера — если ведущий разрешил загрузку)"}.</div>
+      <div class="rm-pop-foot"><span class="rm-sp"></span><button type="button" class="rm-btn" data-act="put">Поставить</button></div>`,
+    { x: (bb.left - box.left) / s + 170, y: -8 }, pop => {
+      pop.classList.add("rm-pop-add", "rm-pop-img");
+      const name = pop.querySelector('[data-f="name"]');
+      let named = false;
+      name.addEventListener("input", () => { named = !!name.value.trim(); });
+      const img = this.bindImageField(pop, path => { if (!named) name.value = imgTitle(path); });
+      img.addEventListener("change", () => { if (!named && safeImg(img.value)) name.value = imgTitle(img.value); });
+      img.focus();
+      const put = async () => {
+        if (!safeImg(img.value)) { img.focus(); ui.notifications.warn("Карта отношений: укажите файл или ссылку на картинку."); return; }
+        const res = await this.addImage(img.value, name.value.trim());
+        if (res) this.closePop();
+      };
+      pop.querySelector('[data-act="put"]').addEventListener("click", put);
+      img.addEventListener("rm-commit", put);
+      name.addEventListener("rm-commit", put);
+    });
+  }
+
+  /** «Карты…» (ведущий): новая карта, название текущей, скрыть от игроков, удалить. */
+  openMapsMenu(btn) {
+    const draw = () => {
+      const m = this.full;
+      const { box, s } = this.stageBox();
+      const bb = btn.getBoundingClientRect();
+      this.showPop(`
+        ${this.popTop("Карты отношений", `<div class="rm-pop-dim">Карт в мире: ${this.maps.length}. У каждой — свои узлы, связи и замок правки.</div>`)}
+        <div class="rm-sec"><div class="rm-pop-cap">Эта карта</div>
+          <input type="text" class="rm-in" data-f="mapname" maxlength="60" placeholder="Название карты" value="${esc(m.name)}">
+          <label class="rm-check"><input type="checkbox" data-f="maphidden" ${m.hidden ? "checked" : ""}> Скрыть карту от игроков целиком</label></div>
+        <div class="rm-sec"><div class="rm-pop-cap">Новая карта</div>
+          <div class="rm-copy-row">
+            <input type="text" class="rm-in" data-f="newname" maxlength="60" placeholder="«Двор Нильфгаарда», «Банда Ворона»…">
+            <button type="button" class="rm-btn" data-act="new">Завести</button>
+          </div></div>
+        <div class="rm-pop-foot"><span class="rm-sp"></span>
+          ${this.maps.length > 1 ? '<button type="button" class="rm-btn rm-danger" data-act="delmap">Удалить эту карту</button>' : '<span class="rm-pop-by">Последнюю карту не удалить</span>'}</div>`,
+      { x: (bb.left - box.left) / s + 170, y: -8 }, pop => {
+        pop.classList.add("rm-pop-add", "rm-pop-maps");
+        const nm = pop.querySelector('[data-f="mapname"]');
+        const saveName = () => { if (nm.value.trim() && nm.value.trim() !== m.name) this.op({ op: "setMap", id: m.id, name: nm.value }); };
+        nm.addEventListener("change", saveName);
+        nm.addEventListener("rm-commit", saveName);
+        pop.querySelector('[data-f="maphidden"]').addEventListener("change", ev => this.op({ op: "setMap", id: m.id, hidden: ev.target.checked }));
+        const nn = pop.querySelector('[data-f="newname"]');
+        const create = async () => {
+          const res = await relationOp({ op: "createMap", name: nn.value });
+          if (res?.id) { this.closePop(); this.switchMap(res.id); }
+        };
+        nn.addEventListener("rm-commit", create);
+        pop.addEventListener("click", async ev => {
+          const act = ev.target.closest("[data-act]")?.dataset.act;
+          if (act === "new") create();
+          if (act === "delmap") {
+            const ok = await foundry.applications.api.DialogV2.confirm({
+              window: { title: "Удалить карту" },
+              classes: ["vedmak", "vedmak-dialog"],
+              content: `<p>Удалить карту «${esc(m.name)}» со всеми узлами (${m.nodes.length}) и связями (${m.edges.length})? Это не отменить.</p>`
+            });
+            if (ok && await relationOp({ op: "deleteMap", id: m.id })) this.closePop();
+          }
+        });
+      });
+    };
+    this.popRefresh = () => {
+      if (this.pop.contains(document.activeElement) && document.activeElement.matches("input[type=text]")) return;
+      draw();
+    };
+    draw();
   }
 }
 
@@ -1019,6 +1515,7 @@ class RelationWindow extends ApplicationV2 {
   };
 
   focusUuid = "";
+  mapId = "";
 
   async _renderHTML() {
     const div = document.createElement("div");
@@ -1033,7 +1530,7 @@ class RelationWindow extends ApplicationV2 {
   _onRender(context, options) {
     super._onRender(context, options);
     const host = this.element.querySelector(".vd-rmap");
-    this.view = mountRelationMap(host, { focusUuid: this.focusUuid, key: "window", inWindow: true });
+    this.view = mountRelationMap(host, { focusUuid: this.focusUuid, mapId: this.mapId, key: "window", inWindow: true });
   }
 
   _onClose(options) {
@@ -1042,20 +1539,26 @@ class RelationWindow extends ApplicationV2 {
   }
 }
 
-export async function openRelationWindow(focusUuid = "") {
+export async function openRelationWindow(focusUuid = "", mapId = "") {
   let app = foundry.applications.instances.get("vedmak-relation-map");
   if (app) {
     app.focusUuid = focusUuid || app.focusUuid;
+    if (mapId) app.mapId = mapId;
     if (!app.rendered) await app.render({ force: true });
     else {
       app.bringToFront();
-      if (focusUuid && app.view) { app.view.focusUuid = focusUuid; app.view.refresh(); }
+      if (app.view) {
+        if (focusUuid) app.view.focusUuid = focusUuid;
+        if (mapId) app.view.switchMap(mapId);
+        else app.view.refresh();
+      }
     }
     if (focusUuid) app.view?.centerOn(focusUuid);
     return app;
   }
   app = new RelationWindow();
   app.focusUuid = focusUuid;
+  app.mapId = mapId;
   await app.render({ force: true });
   return app;
 }

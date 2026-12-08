@@ -1,2 +1,0 @@
-/* vedmak Radmin VPN bundle (code-split) — built from vedmak.mjs */
-import{e38_a as a,e38_b as b,e38_c as c,e38_d as d,e38_e as e,e38_f as f,e38_g as g,e38_h as h,e38_i as i,e38_j as j,e38_k as k}from"./core-A6953190.mjs";export{a as CURRENCY_KEYS,b as DEFAULT_CURRENCIES,c as DEFAULT_MONEY_SETTING,i as coinWeightEnabled,h as coinWeightKg,f as currencies,j as exchangeQuote,k as formatRate,d as moneySetting,g as toCrowns,e as worldCurrency};

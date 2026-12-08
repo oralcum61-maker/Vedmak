@@ -127,6 +127,15 @@ export function nativeLanguage(homelandKey) {
   return h.language ?? ORIGIN_REGIONS[h.region]?.language ?? "langCommon";
 }
 
+/**
+ * Название языка для поля «Родной язык» с большой буквы: из подписи навыка «Язык: краснолюдский» → «Краснолюдский».
+ * Подпись навыка остаётся строчной (после двоеточия), а в поле это отдельное название.
+ */
+export function nativeLanguageName(label) {
+  const s = String(label ?? "").replace(/^Язык:\s*/, "").trim();
+  return s ? s[0].toLocaleUpperCase("ru") + s.slice(1) : "";
+}
+
 /** Родная речь даётся бесплатно на уровне 8 (стр. 25). */
 export const NATIVE_LANGUAGE_LEVEL = 8;
 

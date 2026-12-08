@@ -3,7 +3,7 @@
 
 import { STATS } from "../config/stats.mjs";
 import { SKILLS } from "../config/skills.mjs";
-import { HOMELANDS } from "../config/character.mjs";
+import { HOMELANDS, nativeLanguageName } from "../config/character.mjs";
 import { writeLifepath } from "./lifepath.mjs";
 import { chooseDetailSkills, removeRaceExtras } from "./race.mjs";
 import { itemsForLabel } from "./item-lookup.mjs";
@@ -120,7 +120,7 @@ export async function applyCharacter(wizard, lp, { clearBio = false, preservePro
     "system.details.homeland": HOMELANDS[s.homeland]?.label ?? "",
     "system.details.homelandKey": s.homeland,
     "system.details.origin": s.origin,
-    "system.details.languageNative": SKILLS[native]?.label.replace("Язык: ", "") ?? "",
+    "system.details.languageNative": nativeLanguageName(SKILLS[native]?.label),
     "system.details.personality": styleText(1),
     "system.details.appearance": [styleText(0), styleText(2), styleText(3)].filter(Boolean).join("; "),
     "system.details.values": values.map(v => v.text).filter(Boolean).join("; "),

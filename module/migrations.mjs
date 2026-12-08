@@ -5,6 +5,7 @@ import { SYSTEM_ID } from "./util.mjs";
 import { canModifyWorldSettings, setWorldSetting } from "./core/sockets.mjs";
 import { convertMigratedLoot } from "./character/storage.mjs";
 import { syncNaturalWeapons } from "./character/true-form.mjs";
+import { nativeLanguageName } from "./config/character.mjs";
 
 /**
  * Энергия НИП из бестиария. Генератор брал её не из того поля, и маги с ведьмаками пришли с Энергией 0.
@@ -231,12 +232,28 @@ async function itemDataFixes() {
   if (n) console.log(`vedmak | исправлены данные предметов: ${n}`);
 }
 
+/**
+ * «Родной язык» с большой буквы (PLAN 4.311): мастер создания писал туда подпись навыка без «Язык: » — «всеобщий»,
+ * «краснолюдский». Поднимает первую букву у персонажей мира; остальной текст поля не трогает.
+ */
+async function nativeLanguageCase() {
+  const upd = game.actors.filter(a => a.type === "character").map(a => {
+    const v = String(a.system.details?.languageNative ?? "");
+    const fixed = nativeLanguageName(v);
+    return v && fixed !== v ? { _id: a.id, "system.details.languageNative": fixed } : null;
+  }).filter(Boolean);
+  if (upd.length) {
+    await Actor.updateDocuments(upd);
+    console.log(`vedmak | родной язык с большой буквы: ${upd.length}`);
+  }
+}
+
 const MIGRATIONS = [{ key: "bestiaryVigor", run: bestiaryVigor }, { key: "bestiaryRotation", run: bestiaryRotation },
   { key: "storagesFromMigratedLoot", run: storagesFromMigratedLoot }, { key: "vampireThirdEdition", run: vampireThirdEdition },
   { key: "vampireCritHealingOnce", run: vampireCritHealingOnce },
   { key: "vampireCritHealingText", run: vampireCritHealingText },
   { key: "vampireHomebrewV3", run: vampireHomebrewV3 }, { key: "itemDataFixes", run: itemDataFixes },
-  { key: "vampireHomebrewV4", run: vampireHomebrewV4 }];
+  { key: "vampireHomebrewV4", run: vampireHomebrewV4 }, { key: "nativeLanguageCase", run: nativeLanguageCase }];
 
 export async function runMigrations() {
   if (!canModifyWorldSettings() || game.users.activeGM?.id !== game.user.id) return;
