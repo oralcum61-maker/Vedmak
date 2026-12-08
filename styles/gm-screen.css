@@ -110,19 +110,40 @@
 /* Справочник */
 .gs-block { display: flex; flex-direction: column; gap: 6px; }
 .gs-block + .gs-block { padding-top: 10px; box-shadow: inset 0 2px 0 #060607, inset 3px 0 0 transparent, inset 0 3px 0 rgba(255, 240, 215, .05); }
-.gs-dc-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
-.gs-dc-strip li { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border-radius: 3px; text-align: center;
-  background: rgba(0, 0, 0, .3); box-shadow: inset 0 1px 0 rgba(255, 245, 225, .06), 0 0 0 1px rgba(0, 0, 0, .6); }
-.gs-dc-strip b { font: 400 18px/1 var(--vd-font-head); color: #f1ece0; font-variant-numeric: tabular-nums; }
-.gs-dc-strip span { font-size: 9.5px; line-height: 1.15; color: #a8a296; }
-.gs-dc { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
-.gs-dc li { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: 6px; padding: 4px 6px; border-radius: 3px; background: rgba(0, 0, 0, .24); }
-.gs-dc b { font: 400 15px/1 var(--vd-font-head); color: #f1ece0; text-align: center; font-variant-numeric: tabular-nums; }
-.gs-dc span { font-size: 11px; line-height: 1.25; color: #c9c2b4; }
-.gs-dc.mods b { font-size: 14px; color: #e6c48a; }
-.gs-ref-click { cursor: var(--cursor-pointer, pointer); transition: background-color .12s, box-shadow .12s; }
-.gs-ref-click:hover { background: rgba(201, 163, 82, .14) !important; box-shadow: inset 0 0 0 1px rgba(201, 163, 82, .45) !important; }
-.gs-ref-click:active { filter: brightness(1.12); }
+/* Шкала Сложности — пять выпуклых клейм; цифра отлита металлом */
+.gs-dc-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin: 0; padding: 0; list-style: none; }
+.gs-dc-strip li { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; min-width: 0; padding: 7px 2px 6px; border-radius: 3px; text-align: center;
+  background-color: #1d1e22; background-image: linear-gradient(180deg, rgba(255, 245, 225, .07), transparent 55%, rgba(0, 0, 0, .3)), var(--vd-t-plate, none);
+  background-size: auto, 220px; background-blend-mode: normal, overlay;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .1), inset 0 -1px 0 rgba(0, 0, 0, .55), 0 0 0 1px #060708, 0 2px 3px rgba(0, 0, 0, .5); }
+.gs-dc-strip b { font: 400 21px/1 var(--vd-font-head); font-variant-numeric: tabular-nums; color: #f1ece0;
+  background: var(--vd-metal, none); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #000); }
+.gs-dc-strip span { font: 600 8.5px/1.2 var(--vd-font-body); letter-spacing: .06em; text-transform: uppercase; color: #9d968a; overflow-wrap: anywhere; hyphens: auto; }
+.gs-dc-strip li:hover span { color: #d3ccbc; }
+
+/* Поправки и освещение — строки справочной таблицы в утопленном колодце: подпись слева, число справа */
+.gs-dc { display: flex; flex-direction: column; margin: 0; padding: 3px; list-style: none; border-radius: 4px;
+  background: rgba(0, 0, 0, .26); box-shadow: var(--vd-sink, inset 0 2px 6px rgba(0, 0, 0, .8)); }
+.gs-dc li { display: flex; align-items: baseline; gap: 10px; min-height: 25px; padding: 5px 9px 4px; border-radius: 2px; }
+.gs-dc li + li { box-shadow: inset 0 1px 0 rgba(0, 0, 0, .55), inset 0 2px 0 rgba(255, 240, 215, .035); }
+.gs-dc span { flex: 1; min-width: 0; font-size: 12px; line-height: 1.3; color: #c9c2b4; }
+.gs-dc b { flex: none; min-width: 26px; font: 400 16px/1 var(--vd-font-head); color: #f1ece0; text-align: right; font-variant-numeric: tabular-nums; }
+
+.gs-ref-click { cursor: var(--cursor-pointer, pointer); transition: background-color .12s, box-shadow .12s, filter .12s; }
+.gs-dc .gs-ref-click:hover { background: rgba(255, 240, 215, .06); }
+.gs-dc .gs-ref-click:hover span { color: #f1ece0; }
+.gs-dc-strip .gs-ref-click:hover { filter: brightness(1.18); }
+.gs-ref-click:focus-visible { outline: none; box-shadow: inset 0 0 0 1px rgba(241, 236, 224, .55); }
+.gs-ref-click:active { filter: brightness(.92); }
+
+/* Критические таблицы и памятки — оглавления в том же колодце, что поправки: строка на таблицу или памятку */
+:is(.gs-roll-list, .gs-rule-list) { display: flex; flex-direction: column; padding: 3px; border-radius: 4px;
+  background: rgba(0, 0, 0, .26); box-shadow: var(--vd-sink, inset 0 2px 6px rgba(0, 0, 0, .8)); }
+:is(.gs-roll, .gs-rule) { display: block; width: 100%; height: auto; min-height: 25px; margin: 0; padding: 5px 9px 4px; border: 0; border-radius: 2px; cursor: var(--cursor-pointer, pointer);
+  text-align: left; font: 400 12px/1.3 var(--vd-font-body); color: #c9c2b4; background: none; box-shadow: none; transition: background-color .12s; }
+:is(.gs-roll, .gs-rule) + :is(.gs-roll, .gs-rule) { box-shadow: inset 0 1px 0 rgba(0, 0, 0, .55), inset 0 2px 0 rgba(255, 240, 215, .035); }
+:is(.gs-roll, .gs-rule):hover { color: #f1ece0; background: rgba(255, 240, 215, .06); }
+:is(.gs-roll, .gs-rule):focus-visible { outline: none; background: rgba(255, 240, 215, .06); color: #f1ece0; }
 .gs-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .gs-chip { display: inline-flex; align-items: center; gap: 6px; height: auto; min-height: 26px; padding: 4px 9px; border: 0; border-radius: 3px; cursor: var(--cursor-pointer, pointer); text-align: left;
   font: 400 12px/1.2 var(--vd-font-body); color: #d3ccbc; background: linear-gradient(180deg, rgba(255, 240, 215, .06), rgba(0, 0, 0, .25));
