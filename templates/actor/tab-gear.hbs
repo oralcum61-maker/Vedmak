@@ -205,7 +205,7 @@
         <img src="{{c.img}}" alt="" loading="lazy" decoding="async">
         <div class="bag-title">
           <a class="bag-name" data-action="itemEdit" data-tooltip="Свойства контейнера: поправка веса, вместимость">{{c.name}}</a>
-          <span class="bag-meta">{{c.countLabel}} · {{c.raw}} кг{{#if c.cap}} из {{c.cap}}{{/if}}{{#if c.factorLabel}} · {{c.factorLabel}} → {{c.carried}} кг{{/if}}{{#if c.stored}} · не при себе{{/if}}</span>
+          <span class="bag-meta">{{c.countLabel}} · {{c.raw}} кг{{#if c.cap}} из {{c.cap}}{{/if}}{{#if c.sizeLabel}} · вещи {{c.sizeLabel}}{{/if}}{{#if c.factorLabel}} · {{c.factorLabel}} → {{c.carried}} кг{{/if}}{{#if c.stored}} · не при себе{{/if}}</span>
         </div>
         <div class="bag-tools">
           <a data-action="itemToggleStored" class="{{#if c.stored}}active{{/if}}" data-tooltip="{{#if c.stored}}Не при себе вместе с содержимым — взять с собой{{else}}Оставить не при себе вместе с содержимым: в повозке, на лошади, дома{{/if}}"><i class="fa-solid fa-house"></i></a>

@@ -14,7 +14,7 @@ import { animateTab } from "../fx/sheet-motion.mjs";
 import { isProstheticItem, prostheticStats, prostheticWeaponCfg } from "../combat/prosthetics.mjs";
 import { TECHNIQUE_TIERS } from "../config/combat-techniques.mjs";
 import { ccEnabled, isContrabandItem } from "../config/campaign-chronicles.mjs";
-import { isContainer, CONTAINER_NAME_RE } from "../config/containers.mjs";
+import { isContainer, CONTAINER_NAME_RE, CONTAINER_SIZES } from "../config/containers.mjs";
 import { ARMOR_RESIST_HINTS } from "../config/items.mjs";
 
 /**
@@ -169,7 +169,8 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       if (item.type === "gear") {
         context.container = {
           isBag: bag,
-          modeOptions: { "": `По названию (сейчас: ${CONTAINER_NAME_RE.test(item.name) ? "да" : "нет"})`, on: "Да", off: "Нет" }
+          modeOptions: { "": `По названию (сейчас: ${CONTAINER_NAME_RE.test(item.name) ? "да" : "нет"})`, on: "Да", off: "Нет" },
+          sizeOptions: CONTAINER_SIZES
         };
       }
       if (owner && !bag) {

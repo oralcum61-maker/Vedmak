@@ -12,6 +12,7 @@ import { peEnabled } from "../../config/performance-enhancing.mjs";
 import { hpEnabled } from "../../config/hunters-path-core.mjs";
 import { ensureRareCss } from "../../apps/lazy-ui.mjs";
 import { compareRu, normName, plainText } from "../../util.mjs";
+import { containerOf } from "../../config/containers.mjs";
 
 const itemOf = (actor, target) => actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
 
@@ -48,7 +49,8 @@ export function prepareCraftContext(actor, { activeCraft, loadedPanes, filter, r
     components: loadedPanes.has("components"),
     enhancements: loadedPanes.has("enhancements")
   };
-  const items = type => actor.itemTypes[type]?.slice().sort((a, b) => compareRu(a.name, b.name)) ?? [];
+  // Вещи в контейнере — только в панели контейнера на «Снаряжении», не здесь (PLAN 4.332)
+  const items = type => actor.itemTypes[type]?.filter(i => !containerOf(i, actor)).sort((a, b) => compareRu(a.name, b.name)) ?? [];
   const subImg = key => `systems/vedmak/assets/substances/${key}.svg`;
   const LEVEL_ORDER = Object.keys(RECIPE_LEVELS);
   // Цвет главной кнопки по действию: выпить — фиолет (как полоса токсичности), масло — зелень, бросок — киноварь

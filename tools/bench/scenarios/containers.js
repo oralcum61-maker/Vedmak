@@ -116,6 +116,50 @@ try {
     await p.sheet?.close();
   }
   await sheet.close();
+
+  // 4.332: вещь в контейнере — не в «Ремесле»; «не при себе» в дело не идёт; предел размера; ёмкости по описаниям
+  {
+    const CFG = await import("/systems/vedmak/module/config/containers.mjs");
+    const CR = await import("/systems/vedmak/module/crafting/craft.mjs");
+    const [comp] = await hero.createEmbeddedDocuments("Item", [{ name: "Прогон: Вербена", type: "component", system: { weight: 0.1, quantity: 4, concealment: "tiny" } }]);
+    const bag = hero.items.find(i => i.name === "Окованный ларь");
+    ok(CR.countNamed(hero, "Прогон: Вербена") === 4, "компонент при себе считается для ремесла (4)");
+    await CT.putInto(hero, comp, bag);
+    ok(CR.countNamed(hero, "Прогон: Вербена") === 4, "в ларе, который несут, — тоже считается");
+    await sheet.render(true);
+    sheet.changeTab?.("craft", "primary");
+    await sheet.render();
+    await until(() => sheet.element.querySelector(".craft-tab"), 4000);
+    await wait(300);
+    ok(!sheet.element.querySelector(`.craft-tab [data-item-id="${comp.id}"]`), "компонент в ларе не показан на вкладке «Ремесло»");
+    sheet.changeTab?.("gear", "primary");
+    await sheet.render();
+    await until(() => sheet.element.querySelector(`.bag [data-item-id="${comp.id}"]`), 4000);
+    ok(!!sheet.element.querySelector(`.bag [data-item-id="${comp.id}"]`), "…он виден в панели ларя на «Снаряжении»");
+    await bag.update({ "system.stored": true });
+    ok(CR.countNamed(hero, "Прогон: Вербена") === 0 && !CR.buildCraftInventoryIndex(hero).byName.has("прогон: вербена"),
+      "ларь не при себе — компонент в дело не идёт");
+    await bag.update({ "system.stored": false });
+    await sheet.close();
+
+    // Размер: «Скрытность» вещи против предела контейнера
+    const [pouch, big] = await hero.createEmbeddedDocuments("Item", [
+      { name: "Поясная сумка", type: "gear", system: { weight: 0.1 } },
+      { name: "Прогон: Бочонок", type: "gear", system: { weight: 2, concealment: "large" } }
+    ]);
+    ok(pouch.system.container.mode === "on" && pouch.system.container.capacity === 5 && pouch.system.container.maxSize === "tiny",
+      `«Поясная сумка» при создании получила ёмкость по описанию (${JSON.stringify(pouch.system.container)})`);
+    await CT.putInto(hero, big, pouch);
+    ok(!hero.items.get(big.id).system.inside, "крупный бочонок в поясную сумку не влез (по размеру)");
+    const vial = hero.items.find(i => i.name === "Отвар прогона");
+    await vial.update({ "system.concealment": "tiny", "system.inside": "" });
+    await CT.putInto(hero, vial, pouch);
+    ok(hero.items.get(vial.id).system.inside === pouch.id, "маленький отвар в поясную сумку влез");
+    ok(CFG.fitsSize(big, bag) && !CFG.fitsSize(big, pouch), "fitsSize: в ларь без предела — да, в поясную сумку — нет");
+    const fromPack = (await game.packs.get("vedmak.gear")?.getDocuments({ name: "Наплечная сумка" }))?.[0];
+    ok(fromPack?.system.container?.capacity === 30 && fromPack.system.container.maxSize === "small",
+      `в компендиуме «Наплечная сумка» — 30 кг небольших предметов (${JSON.stringify(fromPack?.system.container)})`);
+  }
 } finally {
   document.querySelector(".vd-item-menu")?.remove();
   await hero.delete();

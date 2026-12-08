@@ -6,6 +6,7 @@ import { canModifyWorldSettings, setWorldSetting } from "./core/sockets.mjs";
 import { convertMigratedLoot } from "./character/storage.mjs";
 import { syncNaturalWeapons } from "./character/true-form.mjs";
 import { nativeLanguageName } from "./config/character.mjs";
+import { containerPreset, containerUntouched } from "./config/containers.mjs";
 
 /**
  * Энергия НИП из бестиария. Генератор брал её не из того поля, и маги с ведьмаками пришли с Энергией 0.
@@ -248,12 +249,33 @@ async function nativeLanguageCase() {
   }
 }
 
+/**
+ * Ёмкости по описаниям (PLAN 4.332): «Мешок», «Наплечная сумка», «Деревянный сундук»… в мире и у персонажей получают
+ * вместимость и предел размера из config/containers.mjs — только если раздел «Контейнер» у вещи не трогали руками.
+ */
+async function containerPresets() {
+  const fix = item => {
+    if (item.type !== "gear" || !containerUntouched(item.system?.container)) return null;
+    const p = containerPreset(item);
+    return p ? { _id: item.id, "system.container.mode": "on", "system.container.capacity": p.capacity, "system.container.maxSize": p.maxSize } : null;
+  };
+  let n = 0;
+  const world = game.items.map(fix).filter(Boolean);
+  if (world.length) { await Item.updateDocuments(world); n += world.length; }
+  for (const actor of game.actors) {
+    const upd = actor.items.map(fix).filter(Boolean);
+    if (upd.length) { await actor.updateEmbeddedDocuments("Item", upd); n += upd.length; }
+  }
+  if (n) console.log(`vedmak | ёмкости по описаниям: ${n}`);
+}
+
 const MIGRATIONS = [{ key: "bestiaryVigor", run: bestiaryVigor }, { key: "bestiaryRotation", run: bestiaryRotation },
   { key: "storagesFromMigratedLoot", run: storagesFromMigratedLoot }, { key: "vampireThirdEdition", run: vampireThirdEdition },
   { key: "vampireCritHealingOnce", run: vampireCritHealingOnce },
   { key: "vampireCritHealingText", run: vampireCritHealingText },
   { key: "vampireHomebrewV3", run: vampireHomebrewV3 }, { key: "itemDataFixes", run: itemDataFixes },
-  { key: "vampireHomebrewV4", run: vampireHomebrewV4 }, { key: "nativeLanguageCase", run: nativeLanguageCase }];
+  { key: "vampireHomebrewV4", run: vampireHomebrewV4 }, { key: "nativeLanguageCase", run: nativeLanguageCase },
+  { key: "containerPresets", run: containerPresets }];
 
 export async function runMigrations() {
   if (!canModifyWorldSettings() || game.users.activeGM?.id !== game.user.id) return;

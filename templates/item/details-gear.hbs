@@ -28,6 +28,7 @@
       {{#if container.isBag}}
       <label data-tooltip="100 — вещи внутри весят как есть, 50 — вдвое легче, 0 — невесомы">Вес содержимого, % <input type="number" name="system.container.weightPct" value="{{source.system.container.weightPct}}" min="0" max="100" step="5"></label>
       <label data-tooltip="Сколько килограммов вещей помещается внутрь; 0 — без предела">Вместимость, кг <input type="number" name="system.container.capacity" value="{{source.system.container.capacity}}" min="0" step="0.5"></label>
+      <label data-tooltip="Размер вещи — её «Скрытность»: маленькое (в карман), небольшое (под куртку), крупное (под плащ), не спрятать">Вещи не крупнее <select name="system.container.maxSize">{{selectOptions container.sizeOptions selected=source.system.container.maxSize}}</select></label>
       {{/if}}
     </div>
   </fieldset>

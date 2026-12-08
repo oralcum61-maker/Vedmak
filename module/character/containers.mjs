@@ -1,7 +1,8 @@
 // Контейнеры инвентаря (PLAN 4.313): положить вещь в сумку, рюкзак или сундук персонажа, достать, выбрать контейнер.
 // Логика веса и «что контейнер» — config/containers.mjs.
 
-import { isContainer, containerOf, containerContents } from "../config/containers.mjs";
+import { isContainer, containerOf, containerContents, fitsSize, SIZE_SHORT, containerPreset, containerUntouched } from "../config/containers.mjs";
+import { CONCEALMENT } from "../config/items.mjs";
 import { esc, refuse } from "../util.mjs";
 
 const { DialogV2 } = foundry.applications.api;
@@ -25,6 +26,12 @@ export async function putInto(actor, item, container) {
     return refuse(`В «${item.name}» лежат вещи: контейнер с вещами в другой контейнер не кладут.`);
   }
   if (containerOf(item, actor)?.id === container.id) return null;
+  // Размер (PLAN 4.332): «Скрытность» вещи против предела контейнера — сундук для крупного, карман для мелочи
+  if (!fitsSize(item, container)) {
+    const max = container.system.container?.maxSize;
+    const sz = CONCEALMENT[item.system?.concealment]?.label ?? "Не спрятать";
+    return refuse(`«${item.name}» не влезет в «${container.name}»: туда кладут вещи ${SIZE_SHORT[max] ?? ""}, а у неё размер «${sz}».`);
+  }
   const cap = Number(container.system.container?.capacity) || 0;
   if (cap > 0) {
     const w = (Number(item.system.weight) || 0) * (item.system.quantity ?? 1);
@@ -84,6 +91,9 @@ export function registerContainerHooks() {
   Hooks.on("preCreateItem", item => {
     const inside = item.system?.inside;
     if (inside && !item.parent?.items?.get(inside)) item.updateSource({ "system.inside": "" });
+    // Ёмкость по описанию (PLAN 4.332): старая копия «Мешка» или «Сундука» без настроек получает вместимость и размер
+    const preset = item.type === "gear" && containerUntouched(item.system?.container) ? containerPreset(item) : null;
+    if (preset) item.updateSource({ "system.container.mode": "on", "system.container.capacity": preset.capacity, "system.container.maxSize": preset.maxSize });
   });
   // Надеть или взять в руки вещь из сумки — она сама выходит из сумки (лист, худ, лист предмета — любой путь)
   Hooks.on("preUpdateItem", (item, changes) => {

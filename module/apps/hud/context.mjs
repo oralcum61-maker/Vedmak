@@ -2,6 +2,7 @@
 // Строит секции по запросу: тяжёлые списки (магия, алхимия, действия, защиты, тактика) считаются только для открытого попапа.
 
 import { SYSTEM_ID, compareRu, setting, esc } from "../../util.mjs";
+import { isAway } from "../../config/containers.mjs";
 import { SKILLS } from "../../config/skills.mjs";
 import { GRAPPLE_MANEUVERS } from "../../config/combat.mjs";
 import { levelLabel } from "../../config/magic.mjs";
@@ -463,7 +464,7 @@ export function buildHudContext(hud, actor, context) {
 
   // Алхимия: лёгкий подсчёт всегда; подробные карточки — только когда открыт попап алхимии
   const usableAlch = (actor.itemTypes.alchemical ?? [])
-    .filter(i => i.system.quantity > 0 && i.system.use?.action && !i.system.applied && !i.flags?.vedmak?.implant);
+    .filter(i => i.system.quantity > 0 && i.system.use?.action && !i.system.applied && !i.flags?.vedmak?.implant && !isAway(i, actor));
   const flaskCount = usableAlch.reduce((n, i) => n + i.system.quantity, 0);
   const abilityCount = !isCharacter ? (system.abilities?.length ?? 0) : 0;
   const pops = {

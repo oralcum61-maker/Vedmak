@@ -15,6 +15,7 @@ import { statusRollMods } from "../combat/statuses.mjs";
 import { performCheck, dialogCheck, askCheck, checkWithChoice } from "../dice/check.mjs";
 import { bindDialog, commonFields, readCommon } from "../dice/dialog-ui.mjs";
 import { renderTemplate, compareRu, esc } from "../util.mjs";
+import { isAway } from "../config/containers.mjs";
 import { resolveActor, asGM, registerGMHandler, userOwnsAny } from "../core/sockets.mjs";
 import { postCard } from "../core/cards.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
@@ -39,6 +40,8 @@ const norm = s => String(s ?? "").toLowerCase().replace(/ё/g, "е").replace(/[�
  */
 function isMaterial(item) {
   if (!PHYSICAL_TYPES.includes(item.type)) return false;
+  // «Не при себе» — сама вещь или её контейнер (сундук дома): в дело не идёт (PLAN 4.332)
+  if (isAway(item, item.parent)) return false;
   if (item.type === "alchemical" && item.system.applied) return false;
   if (item.type === "enhancement" && !["rune", "glyph"].includes(item.system.kind)) return false;
   return true;
@@ -57,7 +60,7 @@ export function countNamed(actor, name) {
 
 /** Ингредиенты с нужной субстанцией, дешёвые — первыми. */
 export function substanceItems(actor, key) {
-  return actor.items.filter(i => i.type === "component" && i.system.substance === key && i.system.quantity > 0)
+  return actor.items.filter(i => i.type === "component" && i.system.substance === key && i.system.quantity > 0 && !isAway(i, actor))
     .sort((a, b) => (a.system.cost - b.system.cost) || compareRu(a.name, b.name));
 }
 
@@ -66,7 +69,7 @@ export function substanceCount(actor, key) {
 }
 
 export function hasTool(actor, kind) {
-  return actor.items.some(i => i.type === "gear" && i.system.tool === kind && (i.system.quantity ?? 1) > 0);
+  return actor.items.some(i => i.type === "gear" && i.system.tool === kind && (i.system.quantity ?? 1) > 0 && !isAway(i, actor));
 }
 
 /**
@@ -80,6 +83,7 @@ export function buildCraftInventoryIndex(actor) {
   const bySubstance = new Map();
   const tools = new Set();
   for (const item of actor?.items ?? []) {
+    if (isAway(item, actor)) continue;
     if (isMaterial(item)) {
       const key = norm(item.name);
       let list = byName.get(key);

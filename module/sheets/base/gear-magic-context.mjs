@@ -12,7 +12,7 @@ import { chaosSummary } from "../../config/tome-of-chaos-core.mjs";
 import { currencies, toCrowns, coinWeightKg, coinWeightEnabled, formatRate, worldCurrency } from "../../config/money.mjs";
 import { compareRu, plainText, plural } from "../../util.mjs";
 import { ccEnabled, isContrabandItem } from "../../config/campaign-chronicles.mjs";
-import { isContainer, containerOf, containerContents, containerFactor } from "../../config/containers.mjs";
+import { isContainer, containerOf, containerContents, containerFactor, SIZE_SHORT } from "../../config/containers.mjs";
 
 /* ----------------------- Вкладка «Снаряжение»: строки ----------------------- */
 
@@ -168,6 +168,7 @@ export function prepareGearContext(actor, context) {
         countLabel: items.length ? `${items.length} ${plural(items.length, "вещь", "вещи", "вещей")}` : "пусто",
         raw: fmt(raw), carried: fmt(c.system.stored ? 0 : carried),
         factorLabel: factor < 1 ? `вес ×${Math.round(factor * 100)}%` : "",
+        sizeLabel: SIZE_SHORT[c.system.container?.maxSize] ?? "",
         cap: fmt(cap), capPct: cap ? Math.min(100, Math.round(raw / cap * 100)) : 0, over: cap > 0 && raw > cap,
         items: items.sort((a, b) => compareRu(a.name, b.name)).map(i => ({
           id: i.id, name: i.name, img: i.img, qty: i.system.quantity ?? 1,

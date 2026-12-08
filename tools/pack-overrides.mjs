@@ -25,6 +25,7 @@ import { injectCombatTechniquesPacks } from "./combat-techniques-data.mjs";
 import { injectPerformanceEnhancingPacks } from "./alchemy-expanded-data.mjs";
 import { injectHuntersPathPacks } from "./hunters-path-data.mjs";
 import { injectCampaignChroniclesPacks } from "./campaign-chronicles-data.mjs";
+import { containerPreset } from "../module/config/containers.mjs";
 
 const W = "systems/vedmak/assets/fan/weapons/";
 const A = "systems/vedmak/assets/fan/armor/";
@@ -1579,7 +1580,17 @@ export const OVERRIDES = [
     ["Черепаха", "icons/creatures/reptiles/turtle-shell-glowing-green.webp"],
     ["Хирикка", "icons/creatures/mammals/cat-hunched-glowing-red.webp"],
     ["Слон", "systems/vedmak/assets/icons/beast-elephant.svg"]
-  ].map(([name, img]) => ({ op: "set", pack: "bestiary", name, set: { img, "prototypeToken.texture.src": img } }))
+  ].map(([name, img]) => ({ op: "set", pack: "bestiary", name, set: { img, "prototypeToken.texture.src": img } })),
+  // Ёмкости по описаниям (PLAN 4.332): «вмещает 15 кг небольших предметов» и т. п. — вместимость и предел размера;
+  // таблица — module/config/containers.mjs (её же берут разовая правка мира и хук создания вещи)
+  ...[
+    "Корзина", "Поясная сумка", "Мешок", "Наплечная сумка", "Потайной карман", "Деревянный сундук", "Большой деревянный сундук",
+    "Скрытый сундук", "Перемётная сума", "Военная перемётная сума", "Чехол для лука", "Плащ с карманами", "Потайное отделение",
+    "Хранилище", "Выдвижной Желоб"
+  ].map(name => {
+    const p = containerPreset({ name });
+    return { op: "set", pack: "gear", name, set: { "system.container.mode": "on", "system.container.capacity": p.capacity, "system.container.maxSize": p.maxSize } };
+  })
 ];
 
 /* -------------------------------------------------------------------------- */

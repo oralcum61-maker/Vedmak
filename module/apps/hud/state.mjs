@@ -2,6 +2,7 @@
 // Листовой модуль подсистемы apps/hud/: не импортирует другие файлы из apps/hud/ и combat-hud.mjs.
 
 import { SYSTEM_ID, setting, esc, plural } from "../../util.mjs";
+import { isAway } from "../../config/containers.mjs";
 import { STATUS_EFFECTS } from "../../combat/statuses.mjs";
 import { isWeaponUnloaded } from "../../combat/attack.mjs";
 import { adrenalineState } from "../../combat/adrenaline-state.mjs";
@@ -330,11 +331,11 @@ export function buildWeaponSwapList(actor) {
   };
 
   const weapons = (actor.itemTypes?.weapon ?? [])
-    .filter(w => !w.system.stored && w.system.category !== "natural" && !weaponMount(actor, w))
+    .filter(w => !isAway(w, actor) && w.system.category !== "natural" && !weaponMount(actor, w))
     .sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name, "ru"))
     .map(w => mapEntry(w, false));
   const shields = (actor.itemTypes?.armor ?? [])
-    .filter(a => a.system.isShield && !a.system.stored)
+    .filter(a => a.system.isShield && !isAway(a, actor))
     .sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name, "ru"))
     .map(s => mapEntry(s, true));
 

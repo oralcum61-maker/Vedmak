@@ -382,7 +382,9 @@ export class GearData extends foundry.abstract.TypeDataModel {
       // Контейнер (PLAN 4.313): mode "" — по названию (сумка, рюкзак, сундук…), "on" — да, "off" — нет; вес содержимого
       // в процентах (100 — как есть, 0 — невесомо); вместимость, кг (0 — без предела)
       container: new SchemaField({
-        mode: str(""), weightPct: int(100, { min: 0, max: 100 }), capacity: num(0, { min: 0 })
+        mode: str(""), weightPct: int(100, { min: 0, max: 100 }), capacity: num(0, { min: 0 }),
+        // Предел размера вещей внутри (PLAN 4.332): "" — любые, tiny/small/large — как «Скрытность» вещи
+        maxSize: str("")
       }),
       // Татуировка «Офира и Зеррикании» (стр. 78–81): ступень, подвиг, размер, СЛ нанесения, место на теле
       tattoo: new SchemaField({
