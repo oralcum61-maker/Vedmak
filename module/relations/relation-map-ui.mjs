@@ -5,9 +5,10 @@
 //    из обозревателя файлов, предмет из каталога, файл с компьютера;
 //  • тянуть узел — переставить; тянуть за кружок «+» у узла (или с Shift) к другому узлу — новая связь;
 //  • щелчок по линии — правка связи, по узлу — его меню, двойной щелчок — лист актёра или картинка целиком;
-//  • выделение группы: Ctrl+щелчок по узлам, рамка (Shift или Ctrl и тянуть по пустому месту), «Выделить всё» или
-//    Ctrl+A; выделенное тянут вместе, Delete убирает, плашка группы копирует на другую карту;
-//  • колесо — масштаб, тянуть пустое место — сдвиг.
+//  • выделение группы: левой кнопкой по пустому месту — рамка (с Shift или Ctrl — добавить к выделенному),
+//    Ctrl+щелчок по узлу, «Выделить всё» или Ctrl+A; выделенное тянут вместе, Delete убирает, плашка группы копирует
+//    на другую карту (PLAN 4.331);
+//  • сдвиг карты — правой или средней кнопкой, пробел + левая, пальцем; колесо — масштаб.
 
 import {
   REL_TYPES, REL_TYPE, REL_COLORS, REL_DASHES, MOUNTED, edgeStyle, readStore, visibleMaps, visibleMap, relationOp,
@@ -95,29 +96,41 @@ export class RelationMapView {
     host.tabIndex = -1;
     host.innerHTML = `
       <div class="rm-bar">
-        <select class="rm-map-sel" aria-label="Карта" data-tooltip="Какую карту показать"></select>
-        <button type="button" class="rm-btn" data-rm="maps" hidden data-tooltip="Новая карта, название, скрыть от игроков, удалить">Карты…</button>
-        <span class="rm-div" aria-hidden="true"></span>
-        <button type="button" class="rm-btn" data-rm="add" data-tooltip="Поставить актёра: можно и перетащить из каталога">+ Актёр</button>
-        <button type="button" class="rm-btn" data-rm="image" data-tooltip="Любая картинка с подписью: файл, ссылка или перетащить">+ Картинка</button>
-        <button type="button" class="rm-btn" data-rm="place" hidden>Поставить на карту</button>
-        <button type="button" class="rm-btn rm-toggle" data-rm="focus" hidden aria-pressed="false">Только его связи</button>
-        <button type="button" class="rm-btn" data-rm="all" data-tooltip="Выделить всё на карте (Ctrl+A). Рамкой — Shift и тянуть по пустому месту, по одному — Ctrl+щелчок">Выделить всё</button>
+        <div class="rm-grp rm-grp-map">
+          <select class="rm-map-sel" aria-label="Карта" data-tooltip="Какую карту показать"></select>
+          <button type="button" class="rm-btn rm-ico" data-rm="maps" hidden aria-label="Карты"
+            data-tooltip="Карты: новая, название, скрыть от игроков, удалить"><i class="fa-solid fa-layer-group" aria-hidden="true"></i></button>
+        </div>
+        <div class="rm-grp rm-btnset" data-grp="add">
+          <button type="button" class="rm-btn" data-rm="add" data-tooltip="Поставить актёра — или перетащить его из каталога">+ Актёр</button>
+          <button type="button" class="rm-btn" data-rm="image" data-tooltip="Любая картинка с подписью: файл, ссылка или перетащить">+ Картинка</button>
+        </div>
+        <div class="rm-grp" data-grp="focus">
+          <button type="button" class="rm-btn" data-rm="place" hidden>Поставить на карту</button>
+          <button type="button" class="rm-btn rm-toggle" data-rm="focus" hidden aria-pressed="false"
+            data-tooltip="Только его связи: герой листа, его связи и те, с кем он связан">Его связи</button>
+        </div>
         <span class="rm-sp"></span>
         <span class="rm-lock-note" hidden>Ведущий закрыл карту для правки</span>
-        <button type="button" class="rm-btn rm-toggle" data-rm="lock" hidden aria-pressed="false"
-          data-tooltip="Игроки только смотрят: не добавляют, не двигают и не связывают">Закрыть правку игрокам</button>
-        <button type="button" class="rm-btn rm-sq" data-rm="zout" data-tooltip="Мельче">−</button>
-        <button type="button" class="rm-btn rm-sq" data-rm="zin" data-tooltip="Крупнее">+</button>
-        <button type="button" class="rm-btn" data-rm="fit" data-tooltip="Показать всю карту">Вписать</button>
-        ${this.inWindow ? "" : '<button type="button" class="rm-btn" data-rm="window" data-tooltip="Открыть карту отдельным окном">Во весь экран</button>'}
+        <div class="rm-grp rm-btnset" data-grp="view">
+          <button type="button" class="rm-btn rm-ico" data-rm="lock" hidden aria-pressed="false" aria-label="Правка игрокам"
+            data-tooltip="Закрыть правку игрокам: они только смотрят"><i class="fa-solid fa-lock-open" aria-hidden="true"></i></button>
+          <button type="button" class="rm-btn rm-ico" data-rm="all" aria-label="Выделить всё"
+            data-tooltip="Выделить всё (Ctrl+A)"><i class="fa-solid fa-object-group" aria-hidden="true"></i></button>
+          <button type="button" class="rm-btn rm-ico" data-rm="zout" aria-label="Мельче" data-tooltip="Мельче (колесо мыши)">−</button>
+          <button type="button" class="rm-btn rm-ico" data-rm="fit" aria-label="Вписать" data-tooltip="Вписать: показать всю карту"><i class="fa-solid fa-expand" aria-hidden="true"></i></button>
+          <button type="button" class="rm-btn rm-ico" data-rm="zin" aria-label="Крупнее" data-tooltip="Крупнее (колесо мыши)">+</button>
+          ${this.inWindow ? "" : `<button type="button" class="rm-btn rm-ico" data-rm="window" aria-label="Во весь экран"
+            data-tooltip="Открыть карту отдельным окном"><i class="fa-solid fa-up-right-and-down-left-from-center" aria-hidden="true"></i></button>`}
+        </div>
       </div>
       <div class="rm-stage">
         <svg class="rm-svg" xmlns="${NS}"></svg>
         <div class="rm-empty" hidden></div>
         <div class="rm-pop" hidden></div>
       </div>
-      <div class="rm-legend"></div>`;
+      <div class="rm-foot"><div class="rm-legend"></div>
+        <span class="rm-help">Левой по пустому — рамка выделения · правой или средней — сдвиг · колесо — масштаб</span></div>`;
     this.stage = host.querySelector(".rm-stage");
     this.svg = host.querySelector(".rm-svg");
     this.pop = host.querySelector(".rm-pop");
@@ -152,6 +165,12 @@ export class RelationMapView {
     this.svg.addEventListener("pointerup", e => this.onUp(e));
     this.svg.addEventListener("pointercancel", e => this.onUp(e, true));
     this.svg.addEventListener("wheel", e => this.onWheel(e), { passive: false });
+    // Правая кнопка двигает карту — своё меню браузера не нужно; средняя не включает автопрокрутку
+    this.svg.addEventListener("contextmenu", e => e.preventDefault());
+    this.svg.addEventListener("mousedown", e => { if (e.button === 1) e.preventDefault(); });
+    // Пробел зажат — левая кнопка двигает карту (как в графических редакторах)
+    host.addEventListener("keyup", e => { if (e.code === "Space") this.setSpace(false); });
+    host.addEventListener("focusout", () => this.setSpace(false));
     this.stage.addEventListener("pointerdown", e => {
       if (!this.pop.hidden && !this.pop.contains(e.target)) this.closePop();
     }, true);
@@ -257,7 +276,7 @@ export class RelationMapView {
     // Игроку с одной картой выбирать нечего
     this.mapSel.hidden = !this.gm && this.maps.length < 2;
     this.host.querySelector('[data-rm="maps"]').hidden = !this.gm;
-    this.host.querySelector(".rm-div").hidden = this.mapSel.hidden && !this.gm;
+    this.host.querySelector(".rm-grp-map").hidden = this.mapSel.hidden && !this.gm;
   }
 
   render() {
@@ -279,8 +298,11 @@ export class RelationMapView {
     const lockBtn = bar.querySelector('[data-rm="lock"]');
     lockBtn.hidden = !this.gm || noMap;
     lockBtn.setAttribute("aria-pressed", String(!!this.full.locked));
-    lockBtn.textContent = this.full.locked ? "Открыть правку игрокам" : "Закрыть правку игрокам";
+    lockBtn.dataset.tooltip = this.full.locked ? "Правка игрокам закрыта — открыть" : "Закрыть правку игрокам: они только смотрят";
+    lockBtn.querySelector("i").className = `fa-solid ${this.full.locked ? "fa-lock" : "fa-lock-open"}`;
     bar.querySelector(".rm-lock-note").hidden = !this.readOnly || noMap;
+    // Пустые группы прячутся целиком, чтобы не оставлять дыр в полосе
+    for (const grp of bar.querySelectorAll(".rm-grp[data-grp]")) grp.hidden = ![...grp.children].some(b => !b.hidden);
 
     // Что показывать: вся карта или только связи актёра листа
     let nodes = map.nodes, edges = map.edges;
@@ -609,6 +631,13 @@ export class RelationMapView {
     if (res) { this.sel.clear(); this.render(); }
   }
 
+  /** Пробел зажат: левая кнопка двигает карту, курсор — ладонь. */
+  setSpace(on) {
+    if (this.spaceDown === on) return;
+    this.spaceDown = on;
+    this.svg.classList.toggle("is-space", on);
+  }
+
   onKey(e) {
     const typing = isTyping(e.target);
     if (e.key === "Escape" && (!this.pop.hidden || this.linkFrom || this.sel.size)) {
@@ -623,6 +652,11 @@ export class RelationMapView {
       return;
     }
     if (typing) return;
+    if (e.code === "Space" && (e.target === this.host || this.svg.contains(e.target))) {
+      e.preventDefault();
+      this.setSpace(true);
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && (e.code === "KeyA" || e.key?.toLowerCase() === "a")) {
       e.preventDefault(); e.stopPropagation();
       this.selectAll();
@@ -637,7 +671,16 @@ export class RelationMapView {
   /* --------------------------------------------------------------- Жесты */
 
   onDown(e) {
-    if (e.button !== 0) return;
+    // Сдвиг карты — правой или средней кнопкой, пробел + левая или пальцем; левая по пустому месту — рамка выделения
+    const pan = e.button === 1 || e.button === 2 || (e.button === 0 && (this.spaceDown || e.pointerType === "touch"));
+    if (e.button !== 0 && !pan) return;
+    if (pan) {
+      e.preventDefault();
+      if (!this.view) { this.drag = null; return; }
+      this.svg.setPointerCapture(e.pointerId);
+      this.drag = { mode: "pan", start: { x: e.clientX, y: e.clientY }, view: { ...this.view }, moved: false, s: this.stageBox().s || 1 };
+      return;
+    }
     // Фокус — на доску (горячие клавиши), если пользователь не печатает в плашке
     if (!this.host.contains(document.activeElement) || document.activeElement === document.body || !isTyping(document.activeElement)) {
       this.host.focus({ preventScroll: true });
@@ -680,13 +723,8 @@ export class RelationMapView {
       this.drag = { mode: "edge", id: edgeEl.dataset.edge, start, bend: onLabel && !this.readOnly, moved: false };
       return;
     }
-    if (e.shiftKey || multi) {
-      // Рамка выделения по пустому месту; с Ctrl — добавить к выделенному
-      this.drag = { mode: "box", start, w0: this.toWorld(e.clientX, e.clientY), add: multi, moved: false };
-      return;
-    }
-    if (!this.view) { this.drag = null; return; }
-    this.drag = { mode: "pan", start, view: { ...this.view }, moved: false, s: this.stageBox().s || 1 };
+    // Пустое место: рамка выделения; с Shift или Ctrl — добавить к выделенному; щелчок без протяжки — снять выделение
+    this.drag = { mode: "box", start, w0: this.toWorld(e.clientX, e.clientY), add: multi || e.shiftKey, moved: false };
   }
 
   onMove(e) {
@@ -781,12 +819,10 @@ export class RelationMapView {
     this.boxEl.setAttribute("visibility", "hidden");
     if (!d || cancelled) { this.temp.setAttribute("d", ""); return; }
     const click = Math.hypot(e.clientX - d.start.x, e.clientY - d.start.y) < 4;
-    if (d.mode === "pan") {
-      if (!d.moved) { this.sel.clear(); this.cancelLink(); this.closePop(); this.renderNodes(); this.renderEdges(); }
-      return;
-    }
+    if (d.mode === "pan") return;
     if (d.mode === "box") {
       if (!d.moved || !d.w1) {
+        this.cancelLink();
         if (!d.add) { this.sel.clear(); this.closePop(); this.renderNodes(); this.renderEdges(); }
         return;
       }

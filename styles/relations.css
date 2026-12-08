@@ -10,7 +10,19 @@
   font-family: var(--vd-font-body); }
 
 /* Полоса кнопок */
-.vd-rmap .rm-bar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.vd-rmap .rm-bar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+/* Группы полосы (4.331): переносятся целиком, внутри не рвутся */
+.vd-rmap .rm-grp { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+/* Сегмент — кнопки группы встык одной пластиной, между ними нить */
+.vd-rmap .rm-btnset { gap: 0; overflow: hidden; border-radius: 2px; box-shadow: var(--vd-lift-sm), 0 0 0 1px #0a0b0c; }
+.vd-rmap .rm-btnset > .rm-btn { border-radius: 0; box-shadow: inset -1px 0 0 rgba(0, 0, 0, .55); }
+.vd-rmap .rm-btnset > .rm-btn:last-child { box-shadow: none; }
+.vd-rmap .rm-btnset > .rm-btn:active, .vd-rmap .rm-btnset > .rm-toggle[aria-pressed="true"] { box-shadow: var(--vd-sink-sm); }
+/* Плотнее, чтобы на обычной ширине листа полоса шла одной строкой; вид и масштаб — всегда справа */
+.vd-rmap .rm-bar .rm-btn:not(.rm-ico) { padding: 0 9px; letter-spacing: .07em; }
+.vd-rmap .rm-bar > [data-grp="view"] { margin-left: auto; }
+.vd-rmap .rm-btn.rm-ico { width: 28px; padding: 0; font-size: 12px; letter-spacing: 0; }
+.vd-rmap .rm-ico i { pointer-events: none; }
 .vd-rmap .rm-sp { flex: 1 1 auto; }
 .vd-rmap .rm-btn { flex: none; width: auto; min-height: 28px; margin: 0; padding: 0 11px; border: 0; border-radius: 2px;
   background-color: #2a2b30; background-image: var(--vd-gloss, none); box-shadow: var(--vd-lift-sm), 0 0 0 1px #0a0b0c;
@@ -33,8 +45,9 @@
     radial-gradient(circle, rgba(255, 245, 225, .07) 1px, transparent 1.3px);
   background-size: 100% 100%, 26px 26px;
   box-shadow: var(--vd-sink), 0 0 0 1px #08090a; }
-.vd-rmap .rm-svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: grab; }
-.vd-rmap .rm-svg.is-panning { cursor: grabbing; }
+.vd-rmap .rm-svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: default; }
+.vd-rmap .rm-svg.is-space { cursor: grab; }
+.vd-rmap .rm-svg.is-panning, .vd-rmap .rm-svg.is-space.is-panning { cursor: grabbing; }
 .vd-rmap .rm-svg.is-linking, .vd-rmap .rm-svg.is-linking .rm-node { cursor: crosshair; }
 .vd-rmap .rm-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center;
   font: 400 17px/1.35 var(--vd-font-head); color: #8d887e; pointer-events: none; }
@@ -83,7 +96,9 @@
   paint-order: stroke; stroke: #0c0d0f; stroke-width: 3.5px; stroke-linejoin: round; }
 
 /* Легенда */
-.vd-rmap .rm-legend { flex: none; display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 2px; }
+.vd-rmap .rm-foot { flex: none; display: flex; align-items: flex-start; gap: 4px 18px; padding: 0 2px; }
+.vd-rmap .rm-legend { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.vd-rmap .rm-help { flex: 0 1 auto; margin-left: auto; font-size: 10.5px; color: #8d887e; letter-spacing: .02em; text-align: right; }
 .vd-rmap .rm-leg { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #cfc8b8; letter-spacing: .03em; }
 .vd-rmap .rm-leg svg { flex: none; }
 
@@ -174,8 +189,7 @@
 
 /* Несколько карт (4.311): выбор карты в полосе кнопок, «Карты…» ведущего */
 .vd-rmap:focus { outline: none; }
-.vd-rmap .rm-map-sel { flex: 0 1 auto; width: auto; min-width: 9rem; max-width: 15rem; margin: 0; }
-.vd-rmap .rm-div { flex: none; width: 1px; height: 18px; margin: 0 2px; background: rgba(0, 0, 0, .6); box-shadow: 1px 0 0 rgba(255, 245, 225, .06); }
+.vd-rmap .rm-map-sel { flex: 0 1 auto; width: auto; min-width: 8rem; max-width: 14rem; margin: 0; }
 .vd-rmap .rm-copy-row { display: flex; align-items: center; gap: 6px; }
 .vd-rmap .rm-copy-row > .rm-in, .vd-rmap .rm-copy-row > select { flex: 1 1 auto; min-width: 0; width: auto; margin: 0; }
 .vd-rmap .rm-pop.rm-pop-maps { width: 340px; }

@@ -104,6 +104,30 @@ try {
   host.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   ok(view.sel.size === 0 && host.querySelector(".rm-pop").hidden, "Esc снимает выделение и закрывает плашку");
 
+  // 4.331: левой кнопкой по пустому месту — рамка без клавиш; правой — сдвиг карты; полоса кнопок — группами
+  {
+    const svgEl = host.querySelector(".rm-svg");
+    const sr = svgEl.getBoundingClientRect();
+    const ctr = id => { const r = host.querySelector(`.rm-node[data-id="${id}"] .rm-ring`).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+    const pts = view.shown.nodes.map(n => ctr(n.id));
+    const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const x0 = cl(Math.min(...pts.map(p => p.x)) - 45, sr.left + 3, sr.right - 3), y0 = cl(Math.min(...pts.map(p => p.y)) - 45, sr.top + 3, sr.bottom - 3);
+    const x1 = cl(Math.max(...pts.map(p => p.x)) + 45, sr.left + 3, sr.right - 3), y1 = cl(Math.max(...pts.map(p => p.y)) + 45, sr.top + 3, sr.bottom - 3);
+    const pe = (type, x, y, o = {}) => (document.elementFromPoint(x, y) ?? svgEl).dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, pointerType: "mouse", button: 0, buttons: type === "pointerup" ? 0 : 1, ...o }));
+    const startOnNode = !!document.elementFromPoint(x0, y0)?.closest(".rm-node, [data-edge]");
+    pe("pointerdown", x0, y0); pe("pointermove", (x0 + x1) / 2, (y0 + y1) / 2); pe("pointermove", x1, y1); pe("pointerup", x1, y1);
+    ok(!startOnNode && view.sel.size === view.shown.nodes.length,
+      `рамка левой кнопкой без клавиш выделила все узлы в ней (${view.sel.size} из ${view.shown.nodes.length})`);
+    view.setSelection([], { pop: false });
+    const cx0 = view.view.cx;
+    pe("pointerdown", x0, y0, { button: 2, buttons: 2 }); pe("pointermove", x0 + 60, y0, { button: 2, buttons: 2 }); pe("pointerup", x0 + 60, y0, { button: 2 });
+    ok(Math.abs(view.view.cx - cx0) > 10 && view.sel.size === 0, `правая кнопка двигает карту, не выделяя (${Math.round(cx0)} → ${Math.round(view.view.cx)})`);
+    const grps = [...host.querySelectorAll(".rm-bar > .rm-grp")].filter(g => !g.hidden).map(g => g.dataset.grp ?? "map");
+    ok(grps.includes("add") && grps.includes("view") && host.querySelector('[data-rm="zout"]').parentElement === host.querySelector('[data-rm="zin"]').parentElement,
+      `полоса кнопок — группами, масштаб одной группой (${grps.join(", ")})`);
+  }
+
   // Групповая перестановка одной записью
   await RM.relationOp({ op: "moveNodes", moves: [{ id: a.id, x: 10, y: 20 }, { id: c.id, x: 30, y: 40 }, { id: "нет", x: 1, y: 1 }] });
   map = RM.readMap();
