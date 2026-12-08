@@ -1059,16 +1059,34 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .application.vedmak .skills-tab .vp-alt, .application.vedmak .skills-tab .vp-hint { margin-top: .1rem; }
 /* Меню предмета по правой кнопке (PLAN 4.258): на строке — только «снять / надеть» и огонь для факелов/фонарей, остальное — в меню */
 .application.vedmak :is(.gear-item .item-tools, .gear-tile .tile-tools) > a[data-action]:not([data-action="itemToggleEquip"], [data-action="toggleLight"]) { display: none; }
-.vd-item-menu { position: fixed; z-index: 10000; display: flex; flex-direction: column; min-width: 210px; max-width: 320px; padding: 5px;
-  border-radius: 5px; background: #1b1c20; box-shadow: 0 0 0 1px #060708, inset 0 1px 0 rgba(255, 240, 215, .07), 0 10px 26px rgba(0, 0, 0, .7);
-  font: 400 13px/1.3 var(--vd-font-body, sans-serif); color: #e2ddd0; }
-.vd-item-menu > b { padding: 4px 9px 6px; font: 400 15px/1.2 var(--vd-font-head, serif); color: #f1ece0;
-  box-shadow: inset 0 -1px 0 #060607, 0 1px 0 rgba(255, 240, 215, .05); margin-bottom: 3px; }
-.vd-item-menu > a { display: flex; align-items: center; gap: 9px; padding: 6px 9px; border-radius: 3px; cursor: var(--cursor-pointer, pointer); color: #d3ccbc; }
-.vd-item-menu > a:hover { background: #2c2d33; color: #fff; }
-.vd-item-menu > a i { width: 16px; text-align: center; color: #bab4a8; }
-.vd-item-menu > a.on i { color: #e6c48a; }
-.vd-item-menu > a:has(.fa-trash):hover { background: rgba(184, 67, 44, .25); color: #f0b3a2; }
+/* Меню предмета по правой кнопке (PLAN 4.258, облик и движение — 4.322): стальная пластина «Гравюры», имя шрифтом
+   имён над бороздой, пункты светлеют при наведении, «Удалить» — за чертой киноварью. Появляется от точки щелчка
+   (масштаб и сдвиг), закрывается обратным движением; при reduced-motion — без движения. */
+.vd-item-menu { position: fixed; z-index: 10000; display: flex; flex-direction: column; min-width: 220px; max-width: 320px; padding: 4px;
+  border-radius: 4px; font: 400 13px/1.3 var(--vd-font-body, sans-serif); color: #e2ddd0;
+  background-color: #1d1e22; background-image: linear-gradient(180deg, rgba(255, 245, 225, .06), transparent 40%, rgba(0, 0, 0, .28)), var(--vd-t-plate, none);
+  background-size: auto, 220px; background-blend-mode: normal, overlay;
+  box-shadow: 0 0 0 1px #060708, inset 0 1px 0 rgba(255, 240, 215, .1), inset 0 -1px 0 rgba(0, 0, 0, .6), 0 14px 30px rgba(0, 0, 0, .7);
+  transform-origin: var(--vd-menu-ox, 0) var(--vd-menu-oy, 0); animation: vd-menu-in .14s cubic-bezier(.2, .8, .3, 1) both; }
+.vd-item-menu.closing { animation: vd-menu-out .11s ease-in both; pointer-events: none; }
+@keyframes vd-menu-in { from { opacity: 0; transform: scale(.94) translateY(-3px); } to { opacity: 1; transform: none; } }
+@keyframes vd-menu-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.96) translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .vd-item-menu, .vd-item-menu.closing { animation: none; } }
+.vd-item-menu > b { padding: 6px 10px 7px; margin-bottom: 3px; font: 400 15px/1.2 var(--vd-font-head, serif); color: #f1ece0; text-shadow: 0 1px 0 #000;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: inset 0 -1px 0 #060607, 0 1px 0 rgba(255, 240, 215, .06); }
+.vd-item-menu > a { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 5px 10px; border-radius: 3px;
+  cursor: var(--cursor-pointer, pointer); color: #d6d0c2; transition: background-color .1s ease, color .1s ease; }
+.vd-item-menu > a:hover { color: #fff; background: linear-gradient(180deg, #34363c, #24262a); box-shadow: inset 0 1px 0 rgba(255, 245, 225, .1), 0 0 0 1px #060708; }
+.vd-item-menu > a i { flex: none; width: 16px; text-align: center; font-size: 12px; color: #8e887c; transition: color .1s ease; }
+.vd-item-menu > a:hover i { color: #f1ece0; }
+.vd-item-menu > a.on { color: #f1ece0; }
+.vd-item-menu > a.on i { color: #f1ece0; }
+.vd-item-menu > a.danger { margin-top: 4px; position: relative; color: #e0937f; }
+.vd-item-menu > a.danger::before { content: ""; position: absolute; left: 6px; right: 6px; top: -3px; height: 0;
+  border-top: 1px solid #060607; border-bottom: 1px solid rgba(255, 240, 215, .06); }
+.vd-item-menu > a.danger i { color: #b8432c; }
+.vd-item-menu > a.danger:hover { color: #fff; background: linear-gradient(180deg, #8f3322, #5e1f14); }
+.vd-item-menu > a.danger:hover i { color: #ffd4c9; }
 /* Щиты правятся на листе (PLAN 4.261): магический щит на «Магии», прочность физического щита на «Бою» */
 .application.vedmak .cell.shield { padding-right: .85rem; }
 .application.vedmak .cell.shield .num { gap: .35rem; }

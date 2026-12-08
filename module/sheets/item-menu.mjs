@@ -21,10 +21,18 @@ const STANDARD = [
 const STANDARD_KEYS = new Set(STANDARD.map(s => s.action));
 let menu = null;
 
+/** Закрыть меню: обратное движение, затем элемент убирается (PLAN 4.322); новое меню можно открыть сразу. */
 function close() {
   if (!menu) return;
-  menu.remove();
+  const el = menu;
   menu = null;
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  if (reduce || !el.isConnected) el.remove();
+  else {
+    el.classList.add("closing");
+    el.addEventListener("animationend", () => el.remove(), { once: true });
+    setTimeout(() => el.remove(), 200);
+  }
   document.removeEventListener("pointerdown", onOutside, true);
   document.removeEventListener("keydown", onKey, true);
   window.removeEventListener("wheel", close, true);
@@ -41,10 +49,12 @@ export const menuButtons = row => [...row.querySelectorAll(":scope .item-tools >
 
 /** Пункт меню: подпись, значок, что нажать. */
 const entryOf = (btn, short = false) => ({
-  label: (short ? btn.dataset.tooltip?.split(/[:(]/)[0].trim() : btn.dataset.tooltip) || btn.textContent.trim()
+  // Подпись — до двоеточия: «Оставить не при себе: в повозке…» → «Оставить не при себе» (в «Ремесле» — и до скобки)
+  label: btn.dataset.tooltip?.split(short ? /[:(]/ : /:/)[0].trim() || btn.textContent.trim()
     || btn.getAttribute("aria-label") || btn.dataset.action,
   icon: btn.querySelector("i")?.className ?? "",
   on: btn.classList.contains("active"),
+  danger: btn.dataset.action === "itemDelete",
   run: () => btn.click()
 });
 
@@ -84,7 +94,7 @@ function craftEntries(row, app) {
   for (const s of STANDARD) {
     if (s.owner && !editable) continue;
     const btn = own.find(a => a.dataset.action === s.action);
-    out.push({ label: s.label, icon: `fa-solid ${s.icon}`, on: false, run: btn ? () => btn.click() : press(s.action) });
+    out.push({ label: s.label, icon: `fa-solid ${s.icon}`, on: false, danger: s.action === "itemDelete", run: btn ? () => btn.click() : press(s.action) });
   }
   return out;
 }
@@ -103,7 +113,7 @@ function open(row, x, y, app) {
   }
   for (const e of entries) {
     const entry = document.createElement("a");
-    entry.className = e.on ? "on" : "";
+    entry.className = [e.on ? "on" : "", e.danger ? "danger" : ""].filter(Boolean).join(" ");
     const icon = document.createElement("i");
     if (e.icon) icon.className = e.icon;
     entry.append(icon);
@@ -115,8 +125,13 @@ function open(row, x, y, app) {
   }
   document.body.append(menu);
   const r = menu.getBoundingClientRect();
-  menu.style.left = `${Math.max(4, Math.min(x, innerWidth - r.width - 4))}px`;
-  menu.style.top = `${Math.max(4, Math.min(y, innerHeight - r.height - 4))}px`;
+  const left = Math.max(4, Math.min(x, innerWidth - r.width - 4));
+  const top = Math.max(4, Math.min(y, innerHeight - r.height - 4));
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+  // Раскрывается от точки щелчка, даже если меню прижато к краю экрана
+  menu.style.setProperty("--vd-menu-ox", `${Math.round(x - left)}px`);
+  menu.style.setProperty("--vd-menu-oy", `${Math.round(y - top)}px`);
   document.addEventListener("pointerdown", onOutside, true);
   document.addEventListener("keydown", onKey, true);
   window.addEventListener("wheel", close, true);
