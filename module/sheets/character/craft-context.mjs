@@ -11,7 +11,7 @@ import { alchemyAuto } from "../../config/alchemy-auto.mjs";
 import { peEnabled } from "../../config/performance-enhancing.mjs";
 import { hpEnabled } from "../../config/hunters-path-core.mjs";
 import { ensureRareCss } from "../../apps/lazy-ui.mjs";
-import { compareRu, normName } from "../../util.mjs";
+import { compareRu, normName, plainText } from "../../util.mjs";
 
 const itemOf = (actor, target) => actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
 
@@ -19,6 +19,16 @@ const itemOf = (actor, target) => actor.items.get(target.closest("[data-item-id]
  * Остаток срока эффекта словами. Короткое (меньше минуты) — раундами по `CONFIG.time.roundTime` секунд:
  * зелье на 5 раундов (15 с) показывалось «1 мин.»; истёкшее — «истёк», а не минус минуты.
  */
+/** Полное описание предмета для раскрытой карточки «Ремесла» (PLAN 4.323): текст без разметки, если он не повторяет эффект. */
+function craftDesc(item) {
+  // Абзацы и переносы сохраняются (white-space: pre-line), остальная разметка снимается
+  const html = String(item.system?.description ?? "").replace(/<\/(p|div|li|h\d)>|<br\s*\/?>/gi, "\n");
+  const text = html.split("\n").map(line => plainText(line)).filter(Boolean).join("\n").trim();
+  if (!text) return "";
+  const eff = String(item.system?.effect ?? "").trim();
+  return eff && text === eff ? "" : text;
+}
+
 export function remainingLabel(seconds) {
   if (!Number.isFinite(seconds)) return "";
   if (seconds <= 0) return "истёк";
@@ -76,7 +86,7 @@ export function prepareCraftContext(actor, { activeCraft, loadedPanes, filter, r
     kind, label,
     items: (alchByKind.get(kind) ?? []).map(i => ({
       id: i.id, name: i.name, img: i.img, quantity: i.system.quantity, toxicity: i.system.toxicity, duration: i.system.duration,
-      effect: i.system.effect, applied: i.system.applied,
+      effect: i.system.effect, applied: i.system.applied, desc: craftDesc(i),
       transmutationNote: peOn && transmLvl > 0 && i.system.kind === "decoction" ? (alchemyAuto(i.name)?.transmutation?.note ?? "") : "",
       action: i.system.use.action, actionLabel: ALCHEMY_ACTIONS[i.system.use.action] && i.system.use.action ? ALCHEMY_ACTIONS[i.system.use.action] : "",
       goCls: GO[i.system.use.action] ?? "arcane"
@@ -137,7 +147,7 @@ export function prepareCraftContext(actor, { activeCraft, loadedPanes, filter, r
           }
         }
         return {
-          id: r.id, name: r.name.replace(/^(Чертёж|Формула): /, ""), img: r.img, dc: r.system.dc, time: r.system.time,
+          id: r.id, name: r.name.replace(/^(Чертёж|Формула): /, ""), img: r.img, dc: r.system.dc, time: r.system.time, desc: craftDesc(r),
           levelLabel: RECIPE_LEVELS[r.system.level] ?? "", memorized: r.system.memorized, formula: r.system.isFormula,
           categoryLabel: RECIPE_CATEGORIES[r.system.category] ?? "",
           resultQty: (r.system.result?.quantity ?? 1) > 1 ? r.system.result.quantity : 0,
@@ -230,7 +240,7 @@ export function prepareCraftContext(actor, { activeCraft, loadedPanes, filter, r
       ? crossbowTargets
       : (kind === "glyph" || kind === "glyphword" || kind === "armor") ? armorTargets : weaponTargets;
     enhancements = enhRaw.map(e => ({
-      id: e.id, name: e.name, img: e.img, quantity: e.system.quantity, effect: e.system.effect,
+      id: e.id, name: e.name, img: e.img, quantity: e.system.quantity, effect: e.system.effect, desc: craftDesc(e),
       kind: e.system.kind, kindLabel: ENHANCEMENT_KINDS[e.system.kind] ?? "",
       goLabel: e.system.kind === "armor" ? "Прикрепить" : e.system.kind === "crossbow" ? "Поставить" : "Нанести",
       magic: !["armor", "crossbow"].includes(e.system.kind), targets: targetsFor(e.system.kind)

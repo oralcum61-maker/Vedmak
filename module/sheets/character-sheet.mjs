@@ -721,6 +721,21 @@ export class CharacterSheet extends VedmakActorSheet {
     if (hasPart("craft")) {
       if (this.craftFilter) applyCraftFilter(this);
       if (this.craftReadyOnly) applyRecipeFilter(this);
+      // Раскрытые карточки «Ремесла» остаются раскрытыми после перерисовки (PLAN 4.323)
+      for (const id of this._craftOpen ?? []) {
+        this.element.querySelector(`.craft-tab :is(.alch-card, .recipe-card, .enh-card)[data-item-id="${id}"]`)?.classList.add("open");
+      }
+    }
+    // Щелчок по карточке «Ремесла» (не по кнопке, полю или ссылке) раскрывает её: полное описание и эффект целиком
+    if (this.element && !this.element.dataset.vdCraftOpen) {
+      this.element.dataset.vdCraftOpen = "1";
+      this.element.addEventListener("click", event => {
+        const card = event.target.closest(".craft-tab :is(.alch-card, .recipe-card, .enh-card)");
+        if (!card || event.target.closest("a, button, input, select, textarea, label, [data-action], .need, .target")) return;
+        const open = card.classList.toggle("open");
+        this._craftOpen ??= new Set();
+        if (open) this._craftOpen.add(card.dataset.itemId); else this._craftOpen.delete(card.dataset.itemId);
+      });
     }
     // «Связи»: общая карта отношений (PLAN 4.307) — монтируется в пустой контейнер вкладки
     const rmapHost = hasPart("ties") ? this.element.querySelector(".ties-tab .vd-rmap-host") : null;

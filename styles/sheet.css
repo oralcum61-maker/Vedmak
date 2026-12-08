@@ -2543,3 +2543,17 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .application.vedmak .magic-tab .sign-col .alt-form.known { color: #e2ddd0; background: #1d1e22; border: 1px solid #060708; box-shadow: inset 0 1px 0 rgba(255,245,225,.08); }
 .application.vedmak .magic-tab .sign-col button.alt-form.known:hover { color: #fff; background: #26272c; }
 .application.vedmak .magic-tab .sign-col .alt-form.locked { color: #7a766e; background: transparent; border: 1px dashed #2a2c31; }
+
+/* «Ремесло»: щелчок по карточке раскрывает её — эффект целиком и полное описание (PLAN 4.323) */
+.application.vedmak .craft-tab .alchemy-grid { align-items: start; }
+.application.vedmak .craft-tab :is(.alch-card, .recipe-card, .enh-card) { cursor: var(--cursor-pointer, pointer); }
+.application.vedmak .craft-tab .craft-desc { display: none; }
+.application.vedmak .craft-tab .open .craft-desc {
+  display: block; margin-top: .2rem; padding-top: .35rem; white-space: pre-line; overflow-wrap: anywhere;
+  font-size: .74rem; line-height: 1.45; color: #bab4a8; box-shadow: inset 0 1px 0 #060607, inset 0 2px 0 rgba(255, 240, 215, .05);
+  animation: vd-craft-open .16s ease-out both;
+}
+.application.vedmak .craft-tab .open .alch-effect { display: block; -webkit-line-clamp: unset; overflow: visible; color: #d6d0c2; }
+.application.vedmak .craft-tab .open { background-color: rgba(255, 245, 225, .035); }
+@keyframes vd-craft-open { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .application.vedmak .craft-tab .open .craft-desc { animation: none; } }

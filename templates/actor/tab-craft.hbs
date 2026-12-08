@@ -112,6 +112,7 @@
           <div class="alch-body">
             <a class="item-name" data-action="itemEdit">{{it.name}}</a>
             {{#if it.effect}}<span class="alch-effect">{{it.effect}}</span>{{/if}}
+            {{#if it.desc}}<div class="craft-desc">{{it.desc}}</div>{{/if}}
             <div class="alch-meta">
               {{#if it.toxicity}}<span class="tox" data-tooltip="Токсичность"><svg viewBox="0 0 20 22"><path d="M10 2C13.4 6.6 16 9.8 16 13.2a6 6 0 0 1-12 0C4 9.8 6.6 6.6 10 2Z"/></svg>{{it.toxicity}}%</span>{{/if}}
               {{#if it.duration}}<span class="dur" data-tooltip="Длительность"><svg viewBox="0 0 20 22"><path d="M4 2h12M4 20h12M5.5 2c0 5 4.5 6 4.5 9s-4.5 4-4.5 9M14.5 2c0 5-4.5 6-4.5 9s4.5 4 4.5 9"/></svg>{{it.duration}}</span>{{/if}}
@@ -165,6 +166,7 @@
             <a class="memo{{#if r.memorized}} active{{/if}}" data-action="toggleMemorized" data-tooltip="{{#if r.memorized}}Запомнен — можно без чертежа{{else}}Запомнить{{/if}}"><svg viewBox="0 0 20 22"><path d="M10 1.8l7 4v8.4l-7 4-7-4V5.8z"/><path d="M10 6.4v7.2M6.6 8.4l6.8 3.2M13.4 8.4l-6.8 3.2"/></svg></a>
             <div class="dc-stamp" data-tooltip="Сложность"><span class="cap">СЛ</span><b>{{r.dc}}</b></div>
           </div>
+          {{#if r.desc}}<div class="craft-desc">{{r.desc}}</div>{{/if}}
           <div class="needs">
             {{#each r.components}}<span class="need{{#unless ok}} no{{/unless}}" data-tooltip="{{name}}: {{#if ok}}хватает{{else}}не хватает {{need}}{{/if}}"><i>{{#if ok}}✓{{else}}!{{/if}}</i>{{name}} <b>{{have}}</b><span class="of">/ {{need}}</span></span>{{/each}}
             {{#each r.substances}}<span class="need{{#unless ok}} no{{/unless}}" data-tooltip="{{label}}: {{#if ok}}хватает{{else}}не хватает{{/if}}"><img src="{{img}}" alt="" loading="lazy" decoding="async">{{label}} <b>{{have}}</b><span class="of">/ {{need}}</span></span>{{/each}}
@@ -251,6 +253,7 @@
             <a class="mini" data-action="itemDelete" data-tooltip="Удалить"><i class="fa-solid fa-trash"></i></a>
           </div>
           {{#if e.effect}}<span class="alch-effect">{{e.effect}}</span>{{/if}}
+          {{#if e.desc}}<div class="craft-desc">{{e.desc}}</div>{{/if}}
           <div class="targets">
             <span class="cap">Куда</span>
             {{#each e.targets as |t|}}
