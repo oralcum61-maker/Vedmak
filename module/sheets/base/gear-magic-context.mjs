@@ -9,7 +9,7 @@ import { spellAutomation } from "../../config/spell-auto.mjs";
 import { vigorUsed, maintainedSpells, costNote, activeHexesOf } from "../../magic/cast.mjs";
 import { isLightSource, lightRemainingLabel } from "../../character/light.mjs";
 import { chaosSummary } from "../../config/tome-of-chaos-core.mjs";
-import { currencies, toCrowns, coinWeightKg, coinWeightEnabled, formatRate } from "../../config/money.mjs";
+import { currencies, toCrowns, coinWeightKg, coinWeightEnabled, formatRate, worldCurrency } from "../../config/money.mjs";
 import { compareRu, plainText, plural } from "../../util.mjs";
 import { ccEnabled, isContrabandItem } from "../../config/campaign-chronicles.mjs";
 import { isContainer, containerOf, containerContents, containerFactor } from "../../config/containers.mjs";
@@ -183,9 +183,14 @@ export function prepareGearContext(actor, context) {
     pct: pct(d.carried, d.enc), over: d.carried > d.enc
   };
   if (system.money) {
+    // Слева — валюта мира из настроек «Валюты и обмен» (PLAN 4.324), итог — тоже в ней
+    const main = worldCurrency();
+    const rows = currencies().map(c => ({ ...c, main: c.key === main.key, value: system.money[c.key] ?? 0, rateText: formatRate(c.rate) }));
     context.purse = {
-      rows: currencies().map(c => ({ ...c, main: c.key === "crowns", value: system.money[c.key] ?? 0, rateText: formatRate(c.rate) })),
+      rows,
       crowns: formatRate(toCrowns(system.money)),
+      total: formatRate(toCrowns(system.money) / (main.rate || 1)),
+      mainAbbr: main.abbr, mainLabel: main.label, mainIsCrowns: main.key === "crowns",
       kg: formatRate(coinWeightKg(system.money)),
       weightOn: coinWeightEnabled(),
       bankEnabled: ccEnabled("continentalBank")

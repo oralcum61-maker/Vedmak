@@ -2503,7 +2503,7 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .application.vedmak .magic-tab .cost-value { height: 1.7rem; width: 2.4rem; font-size: 1.15rem; }
 .application.vedmak .magic-tab .detail-cast .go-btn.big { height: 1.9rem; }
 
-/* «Ремесло» плотнее (PLAN 4.321): верстак ниже, субстанции плотным рядом (кружок 30 px с числом, название под ними), карточки ниже */
+/* «Ремесло» плотнее (PLAN 4.321): верстак ниже, субстанции рядом по центру (кружок 40 px, число бейджем на краю, название ровно под кружком), карточки ниже */
 .application.vedmak .craft-tab .bench { padding: .5rem .8rem .55rem; }
 .application.vedmak .craft-tab .bench-row { gap: .5rem 1.4rem; margin-top: .25rem; }
 .application.vedmak .craft-tab .bench-cell { gap: .3rem; }
@@ -2512,15 +2512,21 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .application.vedmak .craft-tab .seals { min-height: 32px; }
 .application.vedmak .craft-tab .work-tool svg { width: 22px; height: 22px; }
 .application.vedmak .craft-tab .subs-strip { margin-top: .45rem; padding-top: .4rem; }
-.application.vedmak .craft-tab .subs { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px .35rem; margin-top: .3rem; }
+.application.vedmak .craft-tab .subs { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px .5rem; margin-top: .35rem; }
 .application.vedmak .craft-tab .subs :is(.sub, .sub-filter) {
-  display: grid; grid-template-columns: 30px auto; grid-template-rows: auto auto; justify-content: center; align-items: center;
-  column-gap: .3rem; row-gap: 2px; min-width: 4.4rem; padding: .22rem .3rem .25rem;
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: .25rem; width: 4.6rem; padding: .3rem .1rem .3rem;
 }
-.application.vedmak .craft-tab .subs .subwell { width: 30px; height: 30px; }
-.application.vedmak .craft-tab .subs .subwell img { width: 19px; height: 19px; }
-.application.vedmak .craft-tab .subs :is(.sub, .sub-filter) > b { font-size: 1rem; }
-.application.vedmak .craft-tab .subs .sub-name { grid-column: 1 / -1; justify-self: center; font-size: .58rem; line-height: 1.1; }
+.application.vedmak .craft-tab .subs .subwell { width: 40px; height: 40px; }
+.application.vedmak .craft-tab .subs .subwell img { width: 25px; height: 25px; }
+/* Число — бейджем на краю кружка, чтобы название стояло ровно под ним */
+.application.vedmak .craft-tab .subs :is(.sub, .sub-filter) > b {
+  position: absolute; top: 28px; left: calc(50% + 10px); min-width: 1.3rem; height: 1.15rem; padding: 0 .25rem; border-radius: .6rem;
+  display: grid; place-items: center; font-size: .82rem; line-height: 1; color: #f1ece0; -webkit-text-fill-color: #f1ece0;
+  background: #25262b linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .3)); border: 1px solid #060708;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, .8); filter: none;
+}
+.application.vedmak .craft-tab .subs :is(.sub, .sub-filter).zero > b { color: #6f6b62; -webkit-text-fill-color: #6f6b62; background: #141518; }
+.application.vedmak .craft-tab .subs .sub-name { width: 100%; text-align: center; font-size: .64rem; line-height: 1.15; }
 .application.vedmak .craft-tab .alchemy-grid { gap: .35rem; margin: .3rem 0 .2rem; }
 .application.vedmak .craft-tab .alch-card { gap: .55rem; padding: .35rem .5rem .35rem .35rem; }
 .application.vedmak .craft-tab .alch-card .item-frame { width: 46px; height: 46px; }
@@ -2557,3 +2563,20 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .application.vedmak .craft-tab .open { background-color: rgba(255, 245, 225, .035); }
 @keyframes vd-craft-open { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .application.vedmak .craft-tab .open .craft-desc { animation: none; } }
+
+/* Кошелёк (PLAN 4.324): слева — валюта мира литым числом и итог в ней; прочие валюты — строками в утопленных ячейках
+   (название слева, число справа), пустые приглушены; нагрузка — плотнее */
+.application.vedmak .gear-tab .purse .coins { padding: .55rem .8rem .6rem; gap: .4rem; }
+.application.vedmak .gear-tab .purse .coin-row { gap: .9rem; }
+.application.vedmak .gear-tab .purse .coin-hero { min-width: 7.5rem; gap: .25rem; padding: .1rem 1rem .1rem .15rem; }
+.application.vedmak .gear-tab .purse .coin-main input { height: 2.1rem; font-size: 2rem; }
+.application.vedmak .gear-tab .purse .coin-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px .35rem; align-content: center; }
+.application.vedmak .gear-tab .purse .coin {
+  flex-direction: row; align-items: center; justify-content: space-between; gap: .3rem; min-height: 30px; padding: 0 .35rem 0 .5rem;
+}
+.application.vedmak .gear-tab .purse .coin > span { flex: 1 1 auto; min-width: 0; font-size: .58rem; letter-spacing: .08em; overflow: visible; text-overflow: clip; }
+.application.vedmak .gear-tab .purse .coin input { flex: 0 0 2.6rem; width: 2.6rem; height: 1.6rem; text-align: right; font-size: 1.05rem; }
+.application.vedmak .gear-tab .purse .coin.empty { opacity: .5; }
+.application.vedmak .gear-tab .purse .load { padding: .55rem .85rem .6rem; gap: .35rem; }
+.application.vedmak .gear-tab .purse .load-head b { font-size: 1.35rem; }
+.application.vedmak .gear-tab .purse .load-track { height: .5rem; }

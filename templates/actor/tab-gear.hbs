@@ -25,13 +25,13 @@
           </label>
           {{/if}}{{/each}}
           <div class="purse-sum">
-            <span data-tooltip="Всё в кронах по курсу из настроек «Валюты и обмен»">всего ≈ <b>{{purse.crowns}}</b> кр.</span>
+            <span data-tooltip="Все монеты в пересчёте на {{purse.mainLabel}} по курсу из настроек «Валюты и обмен»{{#unless purse.mainIsCrowns}} (в кронах — {{purse.crowns}}){{/unless}}">всего ≈ <b>{{purse.total}}</b> {{purse.mainAbbr}}</span>
             {{#if purse.weightOn}}<span data-tooltip="Вес монет входит в нагрузку">монеты <b>{{purse.kg}}</b> кг</span>{{/if}}
           </div>
         </div>
         <div class="coin-grid">
           {{#each purse.rows as |c|}}{{#unless c.main}}
-          <label class="coin{{#unless c.value}} empty{{/unless}}" data-tooltip="{{c.region}} · 1 {{c.abbr}} = {{c.rateText}} кр.">
+          <label class="coin{{#unless c.value}} empty{{/unless}}" data-tooltip="{{c.label}}: {{c.region}} · 1 {{c.abbr}} = {{c.rateText}} кр.">
             <span>{{c.label}}</span>
             <input type="number" name="system.money.{{c.key}}" value="{{c.value}}" min="0" aria-label="{{c.label}}">
           </label>
