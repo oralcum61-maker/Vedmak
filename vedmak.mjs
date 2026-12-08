@@ -109,6 +109,8 @@ import {
 import { registerSharedView, registerSharedViews } from "./module/apps/shared-view.mjs";
 import { registerZoneEffectHooks } from "./module/magic/zone-effects.mjs";
 import { registerVisionSpeedups, setVisionSpeedups } from "./module/fx/vision-speed.mjs";
+import { registerContainerHooks, putInto, takeOut, chooseContainer } from "./module/character/containers.mjs";
+import { isContainer, containerOf, containerContents, carriedItemWeight } from "./module/config/containers.mjs";
 import { registerLightHooks, toggleLightSource, isLightSource, activeLightSources } from "./module/character/light.mjs";
 
 let fumblesPromise = null;
@@ -286,6 +288,7 @@ Hooks.once("init", () => {
   registerImplantHooksLazy();
   registerContinentBridgeLazy();
   registerLightHooks();
+  registerContainerHooks();
   registerChaosHandlersLazy();
   registerMountedHandlersLazy();
 
@@ -336,6 +339,7 @@ Hooks.once("init", () => {
     realmMap: drawRealmMapLazy,
     gmScreen: gmScreenLazyApi,
     relations: { open: openRelationMap },
+    containers: { putInto, takeOut, choose: chooseContainer, isContainer, containerOf, contents: containerContents, carriedItemWeight },
     browser: { CompendiumBrowser: LazyCompendiumBrowser, open: openCompendiumBrowserLazy },
     encounter: encounterLazyApi,
     encounters: encounterLazyApi,

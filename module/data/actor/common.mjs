@@ -2,6 +2,7 @@
 // Правила расчёта — корник стр. 47–48, 154–162.
 
 import { STATS, bodyTable } from "../../config/stats.mjs";
+import { carriedItemWeight, isAway } from "../../config/containers.mjs";
 import { SKILLS } from "../../config/skills.mjs";
 import { LOCATIONS_HUMANOID, LOCATIONS_MONSTER, MAGIC_SKILLS, layerBonus } from "../../config/combat.mjs";
 import { int, track } from "../fields.mjs";
@@ -193,11 +194,8 @@ export function computeArmor(actor, { natural = 0, innate = 0, bodyType = "human
 /** Сколько килограммов персонаж тащит на себе: всё имущество с весом, с учётом количества (стр. 48). */
 export function carriedWeight(actor) {
   let total = 0;
-  for (const item of actor?.items ?? []) {
-    const w = Number(item.system?.weight);
-    if (!Number.isFinite(w) || w <= 0 || item.system?.stored) continue;
-    total += w * (item.system.quantity ?? 1);
-  }
+  // Вещь в контейнере — с его поправкой веса; контейнер «не при себе» уносит и её (PLAN 4.313)
+  for (const item of actor?.items ?? []) total += carriedItemWeight(item, actor);
   // Монеты (настройка мира «Вес монет»)
   if (actor?.system?.money && coinWeightEnabled()) total += coinWeightKg(actor.system.money);
   return Math.round(total * 10) / 10;
@@ -265,10 +263,9 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
   let gearFocus = 0, gearFocusItem = "";
   for (const item of actor?.items ?? []) {
     const s = item.system;
-    const stored = !!s?.stored;
+    const stored = isAway(item, actor);
     if (!stored) {
-      const w = Number(s?.weight);
-      if (Number.isFinite(w) && w > 0) weightTotal += w * (s.quantity ?? 1);
+      weightTotal += carriedItemWeight(item, actor);
       if (hpOn && !scentOfBlood && (Number(s?.quantity) || 0) > 0 && hpNorm(item.name) === "сырое мясо") {
         scentOfBlood = true;
       }

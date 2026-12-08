@@ -10,4 +10,7 @@
     <label>Книга <input type="text" name="system.source.book" value="{{source.system.source.book}}"></label>
     <label>Стр. <input type="text" name="system.source.page" value="{{source.system.source.page}}"></label>
   </div>
+  {{#if insideOptions}}
+  <label class="wide">Лежит в <select name="system.inside">{{selectOptions insideOptions selected=source.system.inside}}</select></label>
+  {{/if}}
 </fieldset>

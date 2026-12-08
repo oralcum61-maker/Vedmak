@@ -58,7 +58,7 @@
       <a class="add" data-action="itemCreate" data-type="weapon" data-tooltip="Добавить оружие">+ Добавить</a>
     </div>
     {{#each weaponRows as |w|}}
-    <div class="gear-item{{#unless w.equipped}} stowed{{/unless}}{{#if w.broken}} broken{{/if}}{{#if w.stored}} away{{/if}}" data-item-id="{{w.id}}">
+    <div class="gear-item draggable{{#unless w.equipped}} stowed{{/unless}}{{#if w.broken}} broken{{/if}}{{#if w.stored}} away{{/if}}" data-item-id="{{w.id}}">
       <div class="item-frame">
         {{#if w.broken}}<span class="ribbon steel">сломано</span>{{else if w.equipped}}<span class="ribbon">в руках</span>{{else if w.stored}}<span class="ribbon steel">не при себе</span>{{/if}}
         <img src="{{w.img}}" alt="" loading="lazy" decoding="async">
@@ -82,6 +82,7 @@
           {{#unless w.equipped}}<a class="atk-go quiet" data-action="itemToggleEquip" data-tooltip="Взять в руки">В руки</a>{{/unless}}
           <div class="item-tools">
             {{#if w.equipped}}<a data-action="itemToggleEquip" data-tooltip="Убрать"><i class="fa-solid fa-hand-fist"></i></a>{{/if}}
+            {{#if @root.hasContainers}}<a data-action="containerPut" data-tooltip="Положить в сумку, рюкзак или сундук"><i class="fa-solid fa-suitcase"></i></a>{{/if}}
             <a data-action="itemToggleStored" class="{{#if w.stored}}active{{/if}}" data-tooltip="{{#if w.stored}}Не при себе (вес не считается) — взять с собой{{else}}Оставить не при себе: в повозке, на лошади, дома{{/if}}"><i class="fa-solid fa-box-archive"></i></a>
             {{#if @root.isCharacter}}<a data-action="repairItem" data-tooltip="Починить (СЛ чертежа − 5)"><i class="fa-solid fa-screwdriver-wrench"></i></a>
             <a data-action="disassembleItem" data-tooltip="Разобрать на компоненты"><i class="fa-solid fa-hammer"></i></a>{{/if}}
@@ -130,7 +131,7 @@
       <a class="add" data-action="itemCreate" data-type="armor" data-tooltip="Добавить броню">+ Добавить</a>
     </div>
     {{#each armorRows as |a|}}
-    <div class="gear-item{{#unless a.equipped}} stowed{{/unless}}{{#if a.stored}} away{{/if}}" data-item-id="{{a.id}}">
+    <div class="gear-item draggable{{#unless a.equipped}} stowed{{/unless}}{{#if a.stored}} away{{/if}}" data-item-id="{{a.id}}">
       <div class="item-frame">
         {{#if a.equipped}}<span class="ribbon">{{#if a.isShield}}в руке{{else}}надето{{/if}}</span>{{else if a.stored}}<span class="ribbon steel">не при себе</span>{{/if}}
         <img src="{{a.img}}" alt="" loading="lazy" decoding="async">
@@ -153,6 +154,7 @@
           <span class="grow"></span>
           <div class="item-tools">
             <a data-action="itemToggleEquip" class="{{#if a.equipped}}active{{/if}}" data-tooltip="{{#if a.equipped}}Снять{{else}}Надеть{{/if}}"><i class="fa-solid fa-shirt"></i></a>
+            {{#if @root.hasContainers}}<a data-action="containerPut" data-tooltip="Положить в сумку, рюкзак или сундук"><i class="fa-solid fa-suitcase"></i></a>{{/if}}
             <a data-action="itemToggleStored" class="{{#if a.stored}}active{{/if}}" data-tooltip="{{#if a.stored}}Не при себе (вес не считается) — взять с собой{{else}}Оставить не при себе: в повозке, на лошади, дома{{/if}}"><i class="fa-solid fa-box-archive"></i></a>
             {{#if @root.isCharacter}}<a data-action="repairItem" data-tooltip="Починить (СЛ чертежа − 5)"><i class="fa-solid fa-screwdriver-wrench"></i></a>
             <a data-action="disassembleItem" data-tooltip="Разобрать на компоненты"><i class="fa-solid fa-hammer"></i></a>{{/if}}
@@ -186,6 +188,53 @@
     {{/each}}
   </div>
 
+  {{!-- Сумки и сундуки (PLAN 4.313): что внутри, вес с поправкой контейнера, вместимость; сюда перетаскивают вещи --}}
+  {{#if hasContainers}}
+  <div class="vd-panel bag-rack">
+    <div class="group-head">
+      <span class="bronze-tag">Сумки и сундуки</span><span class="rule"></span>
+      <span class="bag-hint">Перетащите вещь на контейнер или выберите «Положить в…» в меню правой кнопкой</span>
+    </div>
+    <div class="bag-list">
+    {{#each containers as |c|}}
+    <div class="bag{{#if c.stored}} away{{/if}}{{#if c.over}} over{{/if}}" data-container-id="{{c.id}}" data-item-id="{{c.id}}">
+      <div class="bag-head">
+        <img src="{{c.img}}" alt="" loading="lazy" decoding="async">
+        <div class="bag-title">
+          <a class="bag-name" data-action="itemEdit" data-tooltip="Свойства контейнера: поправка веса, вместимость">{{c.name}}</a>
+          <span class="bag-meta">{{c.countLabel}} · {{c.raw}} кг{{#if c.cap}} из {{c.cap}}{{/if}}{{#if c.factorLabel}} · {{c.factorLabel}} → {{c.carried}} кг{{/if}}{{#if c.stored}} · не при себе{{/if}}</span>
+        </div>
+        <div class="bag-tools">
+          <a data-action="itemToggleStored" class="{{#if c.stored}}active{{/if}}" data-tooltip="{{#if c.stored}}Не при себе вместе с содержимым — взять с собой{{else}}Оставить не при себе вместе с содержимым: в повозке, на лошади, дома{{/if}}"><i class="fa-solid fa-house"></i></a>
+          <a data-action="itemEdit" data-tooltip="Свойства контейнера"><i class="fa-solid fa-pen-to-square"></i></a>
+        </div>
+      </div>
+      {{#if c.cap}}<span class="bag-cap" data-tooltip="Заполнено {{c.raw}} кг из {{c.cap}}"><span style="width: {{c.capPct}}%"></span></span>{{/if}}
+      <div class="bag-items">
+        {{#each c.items as |it|}}
+        <div class="bag-item draggable" data-item-id="{{it.id}}">
+          <img src="{{it.img}}" alt="" loading="lazy" decoding="async">
+          <a class="bag-item-name" data-action="itemEdit">{{it.name}}{{#if it.many}} <b>×{{it.qty}}</b>{{/if}}</a>
+          {{#if it.total}}<span class="bag-item-w">{{it.total}} кг</span>{{/if}}
+          <a class="bag-out" data-action="containerTakeOut" data-tooltip="Достать"><i class="fa-solid fa-arrow-up-from-bracket"></i></a>
+          {{!-- Для меню правой кнопкой (item-menu.mjs): сами кнопки спрятаны стилем --}}
+          <div class="item-tools">
+            <a data-action="containerTakeOut" data-tooltip="Достать"><i class="fa-solid fa-arrow-up-from-bracket"></i></a>
+            <a data-action="containerPut" data-tooltip="Переложить в другой контейнер"><i class="fa-solid fa-suitcase"></i></a>
+            <a data-action="itemEdit" data-tooltip="Править"><i class="fa-solid fa-pen-to-square"></i></a>
+            <a data-action="itemPost" data-tooltip="В чат"><i class="fa-solid fa-comment"></i></a>
+            <a data-action="itemDelete" data-tooltip="Удалить"><i class="fa-solid fa-trash"></i></a>
+          </div>
+        </div>
+        {{else}}<p class="hint bag-empty">Пусто.</p>
+        {{/each}}
+      </div>
+    </div>
+    {{/each}}
+    </div>
+  </div>
+  {{/if}}
+
   {{!-- Снаряжение: ячейки, как в инвентаре; число — жетоном, действия — при наведении --}}
   <div class="vd-panel gear-rack">
     <div class="group-head">
@@ -198,7 +247,7 @@
     <span class="cap gear-cat">{{group.label}}</span>
     <div class="gear-grid">
       {{#each group.items as |item|}}
-      <div class="gear-tile{{#if item.system.equipped}} held{{/if}}{{#if item.system.stored}} away{{/if}}{{#if item.lit}} is-lit{{/if}}" data-item-id="{{item.id}}">
+      <div class="gear-tile draggable{{#if item.system.equipped}} held{{/if}}{{#if item.system.stored}} away{{/if}}{{#if item.lit}} is-lit{{/if}}{{#if item.isBag}} is-bag{{/if}}" data-item-id="{{item.id}}"{{#if item.isBag}} data-container-id="{{item.id}}"{{/if}}>
         <div class="item-frame">
           {{#if item.lit}}<span class="ribbon vd-lit-ribbon">горит{{#if item.litLabel}} · {{item.litLabel}}{{/if}}</span>{{else if item.system.equipped}}<span class="ribbon">{{#if (or (eq item.system.category "prosthetic") (eq item.system.category "prostheticMod"))}}надет{{else}}в руках{{/if}}</span>{{else if item.system.stored}}<span class="ribbon steel">не при себе</span>{{/if}}
           {{#if item.system.tattoo.applied}}<span class="ribbon">{{lookup @root.tattooPlaces item.system.tattoo.location}}</span>{{/if}}
@@ -219,6 +268,7 @@
           {{/if}}
           {{#if (and @root.isCharacter item.handCannon)}}<a data-action="handCannon" data-tooltip="Подорвать бомбу в протезе: конус длиной в радиус бомбы, Атлетика; −10 Надёжности протеза"><i class="fa-solid fa-burst"></i></a>{{/if}}
           {{#if (and @root.isCharacter item.prosRel)}}<a data-action="repairItem" data-tooltip="Починить протез: Ремесло + Изготовление СЛ 18, Надёжность до {{item.prosRel.max}}"><i class="fa-solid fa-screwdriver-wrench"></i></a>{{/if}}
+          {{#unless item.isBag}}{{#if @root.hasContainers}}<a data-action="containerPut" data-tooltip="Положить в сумку, рюкзак или сундук"><i class="fa-solid fa-suitcase"></i></a>{{/if}}{{/unless}}
           <a data-action="itemToggleStored" class="{{#if item.system.stored}}active{{/if}}" data-tooltip="{{#if item.system.stored}}Не при себе (вес не считается) — взять с собой{{else}}Оставить не при себе: в повозке, на лошади, дома{{/if}}"><i class="fa-solid fa-box-archive"></i></a>
           <a data-action="itemEdit" data-tooltip="Править: название, урон, свойства, описание"><i class="fa-solid fa-pen-to-square"></i></a>
             <a data-action="itemPost" data-tooltip="В чат"><i class="fa-solid fa-comment"></i></a>

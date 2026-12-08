@@ -8,6 +8,7 @@ import { markLockedActions, guardLockedActions } from "./view-only.mjs";
 import { bindItemMenu, closeItemMenu } from "./item-menu.mjs";
 import { animateTab, animateVitals } from "../fx/sheet-motion.mjs";
 import { prepareEffectsContext } from "./base/effects-context.mjs";
+import { putInto, takeOut, chooseContainer } from "../character/containers.mjs";
 import { prepareCombatContext } from "./base/combat-context.mjs";
 import { prepareGearContext, prepareMagicContext, applySignPick, applySignCost } from "./base/gear-magic-context.mjs";
 import {
@@ -65,6 +66,9 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       itemDelete: onItemDelete,
       itemToggleEquip: onItemToggleEquip,
       itemToggleStored: onItemToggleStored,
+      // Контейнеры (PLAN 4.313): «Положить в…» и «Достать»
+      containerPut: async function (_e, t) { const it = this.actor.items.get(t.closest("[data-item-id]")?.dataset.itemId); if (it) await chooseContainer(this.actor, it); },
+      containerTakeOut: async function (_e, t) { const it = this.actor.items.get(t.closest("[data-item-id]")?.dataset.itemId); if (it) await takeOut(this.actor, it); },
       itemPost: onItemPost,
       effectCreate: onEffectCreate,
       effectEdit: onEffectEdit,
@@ -298,6 +302,48 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   trainedOnly = false;
   /** Строка поиска навыка (PLAN 4.275): переживает перерисовку листа */
   skillFind = "";
+
+  /* ------------------------- Контейнеры (PLAN 4.313) ------------------------- */
+
+  /**
+   * Вещь брошена на контейнер — положить (чужую сначала получить, потом положить); вещь из контейнера брошена на
+   * свободное место вкладки «Снаряжение» — достать.
+   */
+  /** Подсветка контейнера под перетаскиваемой вещью; гаснет, когда тащить перестали (dragover идёт непрерывно). */
+  _onDragOver(event) {
+    super._onDragOver?.(event);
+    const bag = event.target?.closest?.("[data-container-id]") ?? null;
+    if (bag !== this.#dropBag) {
+      this.#dropBag?.classList.remove("drop-on");
+      bag?.classList.add("drop-on");
+      this.#dropBag = bag;
+    }
+    clearTimeout(this.#dropBagTimer);
+    this.#dropBagTimer = setTimeout(() => this.#clearDropBag(), 180);
+  }
+
+  #dropBag = null;
+  #dropBagTimer = null;
+  #clearDropBag() {
+    clearTimeout(this.#dropBagTimer);
+    this.#dropBag?.classList.remove("drop-on");
+    this.#dropBag = null;
+  }
+
+  async _onDropItem(event, item) {
+    this.#clearDropBag();
+    if (!this.actor.isOwner) return super._onDropItem(event, item);
+    const bag = event.target?.closest?.("[data-container-id]");
+    const c = bag ? this.actor.items.get(bag.dataset.containerId) : null;
+    if (item?.parent === this.actor) {
+      if (c && c.id !== item.id) { await putInto(this.actor, item, c); return null; }
+      if (!bag && item.system?.inside && event.target?.closest?.(".gear-tab")) { await takeOut(this.actor, item); return null; }
+      return super._onDropItem(event, item);
+    }
+    const result = await super._onDropItem(event, item);
+    if (c && result instanceof Item && result.parent === this.actor && result.id !== c.id) await putInto(this.actor, result, c);
+    return result;
+  }
 
   /* ------------------------- Перерисовка видимого ------------------------- */
 

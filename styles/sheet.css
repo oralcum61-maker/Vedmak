@@ -1094,6 +1094,54 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .vedmak .gear-rack .gear-group .gear-tile { width: 112px; }
 .vedmak .gear-rack .gear-groups > .hint { flex-basis: 100%; }
 
+/* Сумки и сундуки (PLAN 4.313): контейнер — утопленный колодец, вещи внутри — строками; вместимость — тонкой шкалой */
+.vedmak .bag-rack { padding: .65rem .9rem .7rem; }
+.vedmak .bag-rack > .group-head { margin-bottom: .45rem; }
+.vedmak .bag-rack .bag-hint { flex: none; font-size: .72rem; color: var(--vd-text-dim); }
+.vedmak .bag-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: .55rem; align-items: start; }
+.vedmak .bag {
+  display: flex; flex-direction: column; gap: .4rem; padding: .5rem .55rem .55rem; border-radius: 4px; min-width: 0;
+  background: rgba(0, 0, 0, .22); box-shadow: var(--vd-sink-sm); transition: box-shadow .12s ease, background-color .12s ease;
+}
+.vedmak .bag.away { opacity: .72; }
+.vedmak .bag.drop-on, .vedmak .gear-tile.is-bag.drop-on {
+  background-color: rgba(255, 245, 225, .05); box-shadow: var(--vd-sink-sm), inset 0 0 0 1px rgba(241, 236, 224, .55);
+}
+.vedmak .bag-head { display: flex; align-items: center; gap: .55rem; min-width: 0; }
+.vedmak .bag-head > img { width: 34px; height: 34px; flex: none; border: 0; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .8)); }
+.vedmak .bag-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .1rem; }
+.vedmak .bag-name {
+  font: 400 1.05rem/1.15 var(--vd-font-head); color: var(--vd-silver); text-shadow: 0 1px 0 #000;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: var(--cursor-pointer, pointer);
+}
+.vedmak .bag-name:hover { color: #fff; }
+.vedmak .bag-meta { font-size: .72rem; line-height: 1.25; color: var(--vd-text-dim); font-variant-numeric: tabular-nums; }
+.vedmak .bag.over .bag-meta { color: var(--vd-blood-lite); }
+.vedmak .bag-tools { flex: none; display: flex; gap: .15rem; }
+.vedmak .bag-tools > a, .vedmak .bag-item .bag-out {
+  width: 24px; height: 24px; display: grid; place-items: center; border-radius: 3px; font-size: .78rem; color: var(--vd-text-dim);
+  cursor: var(--cursor-pointer, pointer);
+}
+.vedmak .bag-tools > a:hover, .vedmak .bag-item .bag-out:hover { color: var(--vd-silver); background: rgba(255, 245, 225, .06); }
+.vedmak .bag-tools > a.active { color: var(--vd-silver); }
+.vedmak .bag-cap { display: block; height: 4px; border-radius: 2px; background: #0b0c0e; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .9); overflow: hidden; }
+.vedmak .bag-cap > span { display: block; height: 100%; background: linear-gradient(180deg, #e9e3d4, #9d978a); }
+.vedmak .bag.over .bag-cap > span { background: linear-gradient(180deg, #d4654d, #8f3322); }
+.vedmak .bag-items { display: flex; flex-direction: column; gap: 1px; min-height: 1.6rem; }
+.vedmak .bag-item {
+  display: flex; align-items: center; gap: .45rem; min-height: 28px; padding: .1rem .2rem .1rem .25rem; border-radius: 2px;
+}
+.vedmak .bag-item:hover { background: rgba(255, 245, 225, .04); }
+.vedmak .bag-item > img { width: 24px; height: 24px; flex: none; border: 0; }
+.vedmak .bag-item-name {
+  flex: 1; min-width: 0; font-size: .82rem; color: var(--vd-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  cursor: var(--cursor-pointer, pointer);
+}
+.vedmak .bag-item-name b { font-weight: 600; color: var(--vd-silver); }
+.vedmak .bag-item-w { flex: none; font-size: .72rem; color: var(--vd-text-dim); font-variant-numeric: tabular-nums; }
+.vedmak .bag-item .item-tools { display: none; }
+.vedmak .bag-empty { margin: .15rem .25rem; font-size: .75rem; }
+
 /* ============ Третий круг дизайна (PLAN 4.275) ============ */
 /* А. Бой на одном экране: оружие строками ~60 px вместо высоких карточек — защиты и броня видны без прокрутки */
 .application.vedmak .combat-block.weapons { gap: .4rem; }

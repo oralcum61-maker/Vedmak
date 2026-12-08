@@ -9,8 +9,9 @@ import { vigorUsed, maintainedSpells, costNote, activeHexesOf } from "../../magi
 import { isLightSource, lightRemainingLabel } from "../../character/light.mjs";
 import { chaosSummary } from "../../config/tome-of-chaos-core.mjs";
 import { currencies, toCrowns, coinWeightKg, coinWeightEnabled, formatRate } from "../../config/money.mjs";
-import { compareRu, plainText } from "../../util.mjs";
+import { compareRu, plainText, plural } from "../../util.mjs";
 import { ccEnabled, isContrabandItem } from "../../config/campaign-chronicles.mjs";
+import { isContainer, containerOf, containerContents, containerFactor } from "../../config/containers.mjs";
 
 /* ----------------------- Вкладка «Снаряжение»: строки ----------------------- */
 
@@ -95,7 +96,9 @@ export function prepareGearContext(actor, context) {
   const system = actor.system;
   const d = system.derived;
   const pct = (v, m) => (m > 0 ? Math.max(0, Math.min(100, Math.round((v / m) * 100))) : 0);
-  const byType = type => actor.itemTypes[type]?.slice().sort((a, b) => a.sort - b.sort) ?? [];
+  // Вещи в контейнерах (PLAN 4.313) — не в общих списках, а в панели своего контейнера
+  const loose = i => !containerOf(i, actor);
+  const byType = type => actor.itemTypes[type]?.filter(loose).sort((a, b) => a.sort - b.sort) ?? [];
   context.items = { weapons: byType("weapon"), armor: byType("armor"), gear: byType("gear"), spells: byType("spell") };
   context.weaponRows = context.items.weapons.map(weaponRow);
   context.armorRows = context.items.armor.map(armorRow);
@@ -120,6 +123,7 @@ export function prepareGearContext(actor, context) {
       out.litLabel = lit ? lightRemainingLabel(lit.until) : "";
     }
     if (wantedOn && isContrabandItem(item)) out.contraband = true;
+    if (isContainer(item)) out.isBag = true;
     const chk = item.flags?.vedmak?.bankCheck;
     if (chk && !chk.cashed) out.canCashCheck = true;
     return out;
@@ -141,6 +145,28 @@ export function prepareGearContext(actor, context) {
   }
   const unknownItems = byCat.get("unknown");
   if (unknownItems?.length) context.gearGroups.push({ key: "unknown", label: "Прочее", items: unknownItems });
+
+  // Сумки, рюкзаки, сундуки: что внутри, сколько весит (сыро и с поправкой), вместимость
+  const fmt = v => Math.round(v * 10) / 10;
+  context.containers = (actor.itemTypes.gear ?? []).filter(i => isContainer(i) && !i.system.inside)
+    .sort((a, b) => a.sort - b.sort).map(c => {
+      const { items, raw, carried } = containerContents(c, actor);
+      const cap = Number(c.system.container?.capacity) || 0;
+      const factor = containerFactor(c);
+      return {
+        id: c.id, name: c.name, img: c.img, stored: !!c.system.stored, count: items.length,
+        countLabel: items.length ? `${items.length} ${plural(items.length, "вещь", "вещи", "вещей")}` : "пусто",
+        raw: fmt(raw), carried: fmt(c.system.stored ? 0 : carried),
+        factorLabel: factor < 1 ? `вес ×${Math.round(factor * 100)}%` : "",
+        cap: fmt(cap), capPct: cap ? Math.min(100, Math.round(raw / cap * 100)) : 0, over: cap > 0 && raw > cap,
+        items: items.sort((a, b) => compareRu(a.name, b.name)).map(i => ({
+          id: i.id, name: i.name, img: i.img, qty: i.system.quantity ?? 1,
+          many: (i.system.quantity ?? 1) > 1,
+          total: fmt((Number(i.system.weight) || 0) * (i.system.quantity ?? 1))
+        }))
+      };
+    });
+  context.hasContainers = context.containers.length > 0;
 
   context.load = {
     carried: d.carried, enc: d.enc, liftMax: d.liftMax, overload: d.overload,

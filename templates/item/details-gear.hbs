@@ -19,5 +19,18 @@
     {{/if}}
     <label class="wide">Эффект <textarea name="system.effect" rows="3">{{system.effect}}</textarea></label>
   </fieldset>
+  {{#if container}}
+  {{!-- Контейнер (PLAN 4.313): сумка, рюкзак, сундук — в него кладут вещи персонажа --}}
+  <fieldset class="vd-fieldset">
+    <legend>Контейнер</legend>
+    <div class="vd-grid g3">
+      <label>Контейнер <select name="system.container.mode">{{selectOptions container.modeOptions selected=source.system.container.mode}}</select></label>
+      {{#if container.isBag}}
+      <label data-tooltip="100 — вещи внутри весят как есть, 50 — вдвое легче, 0 — невесомы">Вес содержимого, % <input type="number" name="system.container.weightPct" value="{{source.system.container.weightPct}}" min="0" max="100" step="5"></label>
+      <label data-tooltip="Сколько килограммов вещей помещается внутрь; 0 — без предела">Вместимость, кг <input type="number" name="system.container.capacity" value="{{source.system.container.capacity}}" min="0" step="0.5"></label>
+      {{/if}}
+    </div>
+  </fieldset>
+  {{/if}}
   {{> "systems/vedmak/templates/item/physical.hbs"}}
 </section>

@@ -14,6 +14,7 @@ import { animateTab } from "../fx/sheet-motion.mjs";
 import { isProstheticItem, prostheticStats, prostheticWeaponCfg } from "../combat/prosthetics.mjs";
 import { TECHNIQUE_TIERS } from "../config/combat-techniques.mjs";
 import { ccEnabled, isContrabandItem } from "../config/campaign-chronicles.mjs";
+import { isContainer, CONTAINER_NAME_RE } from "../config/containers.mjs";
 
 /**
  * Ключи рас для выпадающих списков: корник (RACES) и все расы компендиумов (дополнения, фанатские книги).
@@ -161,6 +162,22 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       }
     }
     if (owner && isProstheticItem(item)) context.prostheticRel = prostheticStats(owner, item).reliability;
+    // Контейнеры (PLAN 4.313): у снаряжения — «Контейнер» и поправка веса; у вещи персонажа — в каком контейнере лежит
+    if ("inside" in system) {
+      const bag = isContainer(item);
+      if (item.type === "gear") {
+        context.container = {
+          isBag: bag,
+          modeOptions: { "": `По названию (сейчас: ${CONTAINER_NAME_RE.test(item.name) ? "да" : "нет"})`, on: "Да", off: "Нет" }
+        };
+      }
+      if (owner && !bag) {
+        const bags = (owner.items ?? []).filter(i => isContainer(i) && i.id !== item.id && !i.system?.inside);
+        if (bags.length || system.inside) {
+          context.insideOptions = { "": "Ни в чём (при персонаже)", ...Object.fromEntries(bags.map(b => [b.id, b.name])) };
+        }
+      }
+    }
     if (item.type === "resource") context.resourceCategories = RESOURCE_CATEGORIES;
     if (item.type === "component") {
       context.substanceOptions = { "": "—", ...Object.fromEntries(Object.entries(SUBSTANCES).map(([k, v]) => [k, v.label])) };

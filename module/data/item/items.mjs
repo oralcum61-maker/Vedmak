@@ -29,6 +29,8 @@ function physical() {
     equipped: new BooleanField({ initial: false }),
     // Не при себе: лежит в повозке, на лошади, дома — в переносимый вес не идёт
     stored: new BooleanField({ initial: false }),
+    // Лежит в контейнере (сумке, рюкзаке, сундуке) — id контейнера того же актёра (PLAN 4.313, config/containers.mjs)
+    inside: str(""),
     source: source()
   };
 }
@@ -377,6 +379,11 @@ export class GearData extends foundry.abstract.TypeDataModel {
       tool: str(""),
       // Поправки, пока предмет действует (у татуировки — нанесена): как у реликвий
       mods: modsField(),
+      // Контейнер (PLAN 4.313): mode "" — по названию (сумка, рюкзак, сундук…), "on" — да, "off" — нет; вес содержимого
+      // в процентах (100 — как есть, 0 — невесомо); вместимость, кг (0 — без предела)
+      container: new SchemaField({
+        mode: str(""), weightPct: int(100, { min: 0, max: 100 }), capacity: num(0, { min: 0 })
+      }),
       // Татуировка «Офира и Зеррикании» (стр. 78–81): ступень, подвиг, размер, СЛ нанесения, место на теле
       tattoo: new SchemaField({
         tier: str(""), achievement: str(""), size: new foundry.data.fields.NumberField({ initial: 0, min: 0 }),
