@@ -6,23 +6,13 @@
   </div>
 
   <div class="duel-resolve{{#if verbal.resolve.broken}} broken{{/if}}">
-    {{> "systems/vedmak/templates/actor/parts/medal.hbs" value=verbal.resolve.value cls="xl violet"}}
+    {{> "systems/vedmak/templates/actor/parts/medal.hbs" value=verbal.resolve.value cls="md violet"}}
     <div class="duel-main">
     <div class="rv-head">
       <span class="cap">РЕШИТЕЛЬНОСТЬ</span>
       <input type="number" class="duel-resolve-value" value="{{verbal.resolve.value}}" min="0"
              data-tooltip="Решительность в текущей дуэли: вместо ПЗ" aria-label="Решительность">
       <span class="max">/ {{verbal.resolve.max}}{{#if verbal.resolve.penalty}} <em class="vo-pen-tag" data-tooltip="Стойкий штраф от поражений в словесных дуэлях (базовый максимум: {{verbal.resolve.baseMax}})">(−{{verbal.resolve.penalty}} усталость духа)</em>{{/if}}</span>
-    </div>
-    <div class="track" data-tooltip="(Воля + Инт) / 2 × 5">
-      <span class="fill" style="width: {{verbal.resolve.pct}}%"></span>
-      <span class="tick" style="left: 25%"></span>
-      <span class="tick" style="left: 50%"></span>
-      <span class="tick" style="left: 75%"></span>
-    </div>
-    <div class="duel-foot">
-      {{#if verbal.resolve.broken}}<span class="bad-inline">Решительность исчерпана — вы проиграли дуэль и делаете то, чего хотел противник.</span>
-      {{else}}<span class="hint-inline">{{#if verbal.mods}}Штрафы в дуэли: {{verbal.mods}}{{/if}}</span>{{/if}}
       <div class="duel-foot-btns">
         {{#if verbal.showIndulgence}}
         <button type="button" class="turn-btn" data-action="duelIndulgence" data-tooltip="Восстановить стойкий штраф Решительности через Потворства (ночлег, еда, удовольствия)">
@@ -33,6 +23,16 @@
           {{#if verbal.voEnabled}}Завершить дуэль{{else}}Новая дуэль{{/if}}
         </button>
       </div>
+    </div>
+    <div class="track" data-tooltip="(Воля + Инт) / 2 × 5">
+      <span class="fill" style="width: {{verbal.resolve.pct}}%"></span>
+      <span class="tick" style="left: 25%"></span>
+      <span class="tick" style="left: 50%"></span>
+      <span class="tick" style="left: 75%"></span>
+    </div>
+    <div class="duel-foot">
+      {{#if verbal.resolve.broken}}<span class="bad-inline">Решительность исчерпана — вы проиграли дуэль и делаете то, чего хотел противник.</span>
+      {{else}}<span class="hint-inline">{{#if verbal.mods}}Штрафы в дуэли: {{verbal.mods}}{{/if}}</span>{{/if}}
     </div>
     {{#if verbal.pills.length}}
     <div class="vo-pills">
