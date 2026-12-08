@@ -2512,7 +2512,7 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .application.vedmak .craft-tab .seals { min-height: 32px; }
 .application.vedmak .craft-tab .work-tool svg { width: 22px; height: 22px; }
 .application.vedmak .craft-tab .subs-strip { margin-top: .45rem; padding-top: .4rem; }
-.application.vedmak .craft-tab .subs { display: flex; flex-wrap: wrap; gap: 2px .35rem; margin-top: .3rem; }
+.application.vedmak .craft-tab .subs { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px .35rem; margin-top: .3rem; }
 .application.vedmak .craft-tab .subs :is(.sub, .sub-filter) {
   display: grid; grid-template-columns: 30px auto; grid-template-rows: auto auto; justify-content: center; align-items: center;
   column-gap: .3rem; row-gap: 2px; min-width: 4.4rem; padding: .22rem .3rem .25rem;
