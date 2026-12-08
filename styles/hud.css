@@ -626,36 +626,6 @@ body.vd-no-anim .hm *, body.vd-no-anim .hm *::before, body.vd-no-anim .hm *::aft
   box-shadow: 0 0 0 1.5px #f0d68f, 0 0 0 2.5px #060708, 0 0 10px rgba(201, 163, 82, .45);
 }
 
-/* ─── Трекер боя: мини-иконки состояния рядом с именем и кнопка «Отложить ход» ─── */
-.vd-ct-inline {
-  display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; vertical-align: middle;
-}
-.vd-ct-ico {
-  display: inline-flex; align-items: center; gap: 2px; height: 16px; padding: 0 4px; border-radius: 2px;
-  font: 600 9px/1 var(--vd-font-body); font-variant-numeric: tabular-nums;
-  background: #0d0e11; border: 1px solid #35373e; color: #cfc6b4;
-}
-.vd-ct-ico i { font-size: 9px; line-height: 1; }
-.vd-ct-ico b { font-weight: 600; font-size: 9.5px; }
-.vd-ct-ico.maintain { color: #d4cbf2; border-color: #5c4b8f; background: #19142b; }
-.vd-ct-ico.reload { color: #f0d68f; border-color: #8f6e2d; background: #261c0b; }
-.vd-ct-ico.def { color: #c7d4e6; border-color: #4b5d75; background: #131a24; }
-.vd-ct-badge.held {
-  display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0 5px; border-radius: 2px;
-  font: 600 8.5px/1 var(--vd-font-body); letter-spacing: .06em; text-transform: uppercase;
-  color: #f3d79e; background: #281f0e; border: 1px solid #8f6c2c;
-}
-.vd-ct-badge.held i { font-size: 8px; }
-.vd-ct-hold {
-  display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 7px; margin-left: auto;
-  border-radius: 2px; border: 1px solid #8f6c2c; cursor: var(--cursor-pointer, pointer);
-  font: 600 8.5px/1 var(--vd-font-body); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap;
-  color: #f3dba0; background: linear-gradient(180deg, #332712, #1b1409);
-  box-shadow: inset 0 1px 0 rgba(255, 236, 180, .18), 0 1px 3px rgba(0, 0, 0, .6);
-}
-.vd-ct-hold:hover { filter: brightness(1.15); border-color: #c9a352; color: #fff0c8; }
-.vd-ct-hold i { font-size: 8.5px; }
-
 /* ─── Карточка «Итог боя» и пакетная кнопка AoE-урона в чате ─── */
 .chat-message .vedmak-card .vd-aoe-dmg-btn { cursor: var(--cursor-pointer, pointer); }
 .chat-message .vedmak-card.vd-post-combat .vd-pc-sec { margin-top: 6px; }

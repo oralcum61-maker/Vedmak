@@ -181,7 +181,7 @@ try {
   const ctEl = document.getElementById("combat");
   ok(ctEl?.classList.contains("vd-combat-tracker"), "трекер боя получил класс vd-combat-tracker");
   ok(!!ctEl?.querySelector(".vd-ct-meta .vd-ct-bar.hp"), "в трекере боя отрисованы микро-шкалы ПЗ");
-  ok(!!ctEl?.querySelector(".vd-ct-pill.def"), "в трекере боя показан счётчик защит");
+  ok([...(ctEl?.querySelectorAll(".vd-ct-mark") ?? [])].some(e => /^Защит \d/.test(e.textContent)), "в трекере боя показан счётчик защит");
 
   canvas.tokens.get(tokHero.id)?.control({ releaseOthers: true });
   game.vedmak.hud.refresh();

@@ -125,7 +125,63 @@ export async function requestHoldTurn(combat, combatant) {
   return Boolean(await asGM("holdTurn", { combatId: combat.id, combatantId: combatant.id }));
 }
 
-/** Добавить микро-шкалы ПЗ/Вын, боевые метки, мини-иконки состояния и кнопку «Отложить ход» в трекер боя. */
+/**
+ * Можно ли заявить «Быстрое выхватывание» (стр. 153): в начале раунда, пока ход бойца не начался, раз за раунд.
+ * Боец не обгоняет того, кто уже ходит: встаёт сразу за ним.
+ */
+export function canQuickDraw(combat, combatant) {
+  if (!combat?.started || !combatant || combatant.isDefeated || !Number.isFinite(combatant.initiative)) return false;
+  if (combatant.getFlag("vedmak", "quickDraw")?.round === combat.round) return false;
+  const idx = (combat.turns ?? []).findIndex(c => c.id === combatant.id);
+  return idx > (combat.turn ?? 0);
+}
+
+/** «Быстрое выхватывание» на клиенте ведущего: +3 к инициативе до конца раунда, атака этого раунда −3 без прицеливания. */
+async function performQuickDraw(combat, combatant, userId = game.user?.id) {
+  if (!canQuickDraw(combat, combatant)) {
+    notifyUser(userId, `${combatant?.name ?? "Боец"}: быстрое выхватывание заявляют до своего хода, раз за раунд.`, "warn");
+    return false;
+  }
+  const orig = combatant.initiative;
+  const current = combat.combatant;
+  // Того, кто уже ходит, не обгоняем: ход уже начат
+  const cap = current && current.id !== combatant.id && Number.isFinite(current.initiative) ? current.initiative - 0.01 : Infinity;
+  const next = Number(Math.min(orig + 3, Math.max(orig, cap)).toFixed(2));
+  await postCard({
+    template: "systems/vedmak/templates/chat/turn.hbs",
+    data: {
+      title: "Быстрое выхватывание",
+      name: combatant.name,
+      img: combatant.img || combatant.actor?.img,
+      round: combat.round,
+      lines: [`${combatant.name} заявляет быстрое выхватывание: инициатива ${orig} → ${next} на этот раунд.`,
+        "Обязан атаковать: −3 к атаке, без бонусов прицеливания; оружие можно выхватить частью этого действия."],
+      buttons: []
+    },
+    actor: combatant.actor,
+    messageMode: proxyMessageMode(combatant.actor, defaultMessageMode())
+  });
+  await combat.updateEmbeddedDocuments("Combatant", [{
+    _id: combatant.id, initiative: next,
+    "flags.vedmak.quickDraw": { initiative: orig, round: combat.round }
+  }], { turnEvents: false, vedmakPreserveCurrent: true });
+  return true;
+}
+
+/** Запросить «Быстрое выхватывание» от игрока-владельца или ведущего. */
+export async function requestQuickDraw(combat, combatant) {
+  if (!game.user.isGM && !combatant?.isOwner) {
+    ui.notifications.warn("Заявить быстрое выхватывание может только владелец бойца или ведущий.");
+    return false;
+  }
+  if (!canQuickDraw(combat, combatant)) {
+    ui.notifications.warn("Быстрое выхватывание заявляют до своего хода, раз за раунд.");
+    return false;
+  }
+  return Boolean(await asGM("quickDraw", { combatId: combat.id, combatantId: combatant.id }));
+}
+
+/** Добавить в трекер боя шкалы ПЗ/Вын, строку пометок и кнопки «Отложить ход» и «Выхватить». */
 function enhanceCombatTracker(app, html) {
   const root = html instanceof HTMLElement ? html : html?.[0];
   if (!root) return;
@@ -143,7 +199,6 @@ function enhanceCombatTracker(app, html) {
 
   for (const li of root.querySelectorAll("li.combatant[data-combatant-id]")) {
     li.querySelector(".vd-ct-meta")?.remove();
-    li.querySelector(".vd-ct-inline")?.remove();
     const combatant = combat.combatants.get(li.dataset.combatantId);
     const actor = combatant?.actor;
     if (!actor || (actor.type !== "character" && actor.type !== "monster")) continue;
@@ -153,103 +208,87 @@ function enhanceCombatTracker(app, html) {
     const heldRound = combatant.getFlag("vedmak", "heldRound");
     const isHeld = combat.started && (heldRound === combat.round || heldFlag?.round === combat.round);
 
-    // Лаконичные мини-иконки состояния прямо рядом с именем бойца
-    const inlineParts = [];
-    if (isHeld) {
-      const origTxt = Number.isFinite(Number(heldFlag?.initiative)) ? ` (исх. иниц. ${heldFlag.initiative})` : "";
-      inlineParts.push(`<span class="vd-ct-badge held" data-tooltip="Ход отложен в конец раунда${esc(origTxt)}"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Отложен</span>`);
+    // Пометки строкой текста через точку: без плашек и значков, цветом — только опасное (PLAN 4.305)
+    const mark = (text, tip, cls = "") => `<span class="vd-ct-mark${cls ? ` ${cls}` : ""}" data-tooltip="${esc(tip)}">${text}</span>`;
+    const marks = [];
+    const quick = combatant.getFlag("vedmak", "quickDraw");
+    if (combat.started && quick?.round === combat.round) {
+      marks.push(mark("Выхватил", `Быстрое выхватывание: +3 к инициативе на раунд (было ${quick.initiative}), атака −3 без прицеливания`, "on"));
     }
+    if (isHeld) {
+      const origTxt = Number.isFinite(Number(heldFlag?.initiative)) ? ` (была инициатива ${heldFlag.initiative})` : "";
+      marks.push(mark("Ход отложен", `Ход отложен в конец раунда${origTxt}`, "on"));
+    }
+
+    const buttons = [];
+    let bars = "";
     if (canSee) {
+      const sys = actor.system;
+      const d = sys.derived ?? {};
+      const hpVal = Number(sys.hp?.value ?? 0);
+      const hpMax = Math.max(1, Number(sys.hp?.max ?? 1));
+      const hpPct = Math.max(0, Math.min(100, Math.round((hpVal / hpMax) * 100)));
+      const staVal = Number(sys.sta?.value ?? 0);
+      const staMax = Math.max(0, Number(sys.sta?.max ?? 0));
+      const staPct = staMax > 0 ? Math.max(0, Math.min(100, Math.round((staVal / staMax) * 100))) : 0;
+
+      if (d.dying || hpVal < 0) marks.push(mark("При смерти", "При смерти: испытание против смерти каждый раунд", "bad"));
+      else if (d.wounded) marks.push(mark("Тяжело ранен", "Тяжело ранен: Реа, Лвк, Инт и Воля ×½", "warn"));
+
+      const shield = Number(sys.shield?.value ?? 0);
+      if (shield > 0) marks.push(mark(`Щит ${shield}`, `Магический щит: ${shield} ПЗ`));
+
+      const defFlag = combatant.getFlag("vedmak", "defenses");
+      if (combat.started && defFlag?.round === combat.round && defFlag.count > 0) {
+        marks.push(mark(`Защит ${defFlag.count}`, `Защит в этом раунде: ${defFlag.count} (следующая стоит 1 Вын)`));
+      }
+
+      if (showReactions && !combatant.isDefeated) {
+        const reactFlag = combatant.getFlag("vedmak", "reactions");
+        const validReact = reactFlag && typeof reactFlag.round === "number" && combat.round >= reactFlag.round;
+        const reactUsed = validReact ? Math.max(0, Number(reactFlag.used) || 0) : 0;
+        const refSpent = Math.max(0, Number(actor.getFlag("vedmak", "ctRefSpent")) || 0);
+        const refNote = refSpent > 0 ? ` · потрачено Реа за бой: −${refSpent}` : "";
+        const refTag = refSpent > 0 ? `, Реа −${refSpent}` : "";
+        if (reactUsed < 1) marks.push(mark(`Реакция${refTag}`, `Свободная реакция раунда доступна (1 за раунд, сбрасывается в начале хода)${refNote}`));
+        else marks.push(mark(`Реакция потрачена${refTag}`, `Свободная реакция в этом раунде израсходована (реакций: ${reactUsed}; восстановится в начале хода)${refNote}`, "off"));
+      }
+
+      if (showAdrenaline && actor.type === "character") {
+        const adrenVal = Math.max(0, Number(sys.adrenaline?.value ?? 0));
+        const adrenTemp = Math.max(0, Number(sys.adrenaline?.tempHp ?? 0));
+        if (adrenVal > 0 || adrenTemp > 0) {
+          const adrenMax = Math.max(0, Number(sys.stats?.body?.total ?? sys.stats?.body?.base ?? 0));
+          const urgent = adrenVal > 0 && hpVal < 0 && !actor.statuses?.has("dead");
+          const tip = [adrenVal > 0 ? `Адреналин: ${adrenVal} из ${adrenMax} кост. d6` : "Адреналин: 0 кост. d6"];
+          if (adrenTemp > 0) tip.push(`Врем. ПЗ: +${adrenTemp}`);
+          if (urgent) tip.push("доступно «Второе дыхание»");
+          const text = [adrenVal > 0 ? `Адреналин ${adrenVal}d6` : "", adrenTemp > 0 ? `+${adrenTemp} ПЗ` : ""].filter(Boolean).join(" ");
+          marks.push(mark(text, tip.join(" · "), urgent ? "bad" : ""));
+        }
+      }
+
+      const crits = actor.itemTypes?.critWound?.length ?? 0;
+      if (crits > 0) marks.push(mark(`Крит ${crits}`, `Критические ранения: ${crits}`));
+
       const maint = maintainedSpells(actor);
       if (maint.length) {
         const mNames = maint.map(e => `${e.name.replace(/^Поддержание:\s*/, "")} (${e.flags?.vedmak?.maintain?.cost ?? 0} Вын)`).join(", ");
-        inlineParts.push(`<span class="vd-ct-ico maintain" data-tooltip="Поддерживаемое заклинание: ${esc(mNames)}"><i class="fa-solid fa-wand-sparkles" aria-hidden="true"></i></span>`);
+        marks.push(mark("Поддерживает", `Поддерживаемое заклинание: ${mNames}`));
       }
       const unloaded = (actor.itemTypes?.weapon ?? []).filter(w => isReadyWeapon(actor, w) && isWeaponUnloaded(w));
-      if (unloaded.length) {
-        const uNames = unloaded.map(w => w.name).join(", ");
-        inlineParts.push(`<span class="vd-ct-ico reload" data-tooltip="Разряжено (медл. перезарядка): ${esc(uNames)}"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></span>`);
+      if (unloaded.length) marks.push(mark("Разряжен", `Разряжено (медленная перезарядка): ${unloaded.map(w => w.name).join(", ")}`));
+
+      const canHold = combat.started && combat.combatant?.id === combatant.id && !combatant.isDefeated
+        && !isHeld && hasLaterInRound && (game.user.isGM || combatant.isOwner);
+      if (canHold) {
+        buttons.push(`<button type="button" class="vd-ct-btn" data-vd-action="holdTurn" data-combatant-id="${esc(combatant.id)}" data-tooltip="Перенести ход в конец текущего раунда (исходная инициатива вернётся в следующем раунде)">Отложить ход</button>`);
       }
-    }
-    if (inlineParts.length) {
-      const nameEl = li.querySelector(".token-name .name") ?? li.querySelector(".token-name h4") ?? li.querySelector(".token-name strong");
-      if (nameEl) {
-        const wrap = document.createElement("span");
-        wrap.className = "vd-ct-inline";
-        wrap.innerHTML = inlineParts.join("");
-        nameEl.append(wrap);
+      if ((game.user.isGM || combatant.isOwner) && canQuickDraw(combat, combatant)) {
+        buttons.push(`<button type="button" class="vd-ct-btn" data-vd-action="quickDraw" data-combatant-id="${esc(combatant.id)}" data-tooltip="Быстрое выхватывание (стр. 153): +3 к инициативе на этот раунд, атака −3 без прицеливания">Выхватить</button>`);
       }
-    }
 
-    if (!canSee) continue;
-
-    const sys = actor.system;
-    const d = sys.derived ?? {};
-    const hpVal = Number(sys.hp?.value ?? 0);
-    const hpMax = Math.max(1, Number(sys.hp?.max ?? 1));
-    const hpPct = Math.max(0, Math.min(100, Math.round((hpVal / hpMax) * 100)));
-    const staVal = Number(sys.sta?.value ?? 0);
-    const staMax = Math.max(0, Number(sys.sta?.max ?? 0));
-    const staPct = staMax > 0 ? Math.max(0, Math.min(100, Math.round((staVal / staMax) * 100))) : 0;
-
-    const pills = [];
-    if (d.dying || hpVal < 0) pills.push(`<span class="vd-ct-pill dying" data-tooltip="При смерти: требуется испытание каждый раунд">При смерти</span>`);
-    else if (d.wounded) pills.push(`<span class="vd-ct-pill wounded" data-tooltip="Тяжело ранен: Реа, Лвк, Инт и Воля ×½">×½</span>`);
-
-    const shield = Number(sys.shield?.value ?? 0);
-    if (shield > 0) pills.push(`<span class="vd-ct-pill shield" data-tooltip="Магический щит: ${shield} ПЗ">Щит ${shield}</span>`);
-
-    const defFlag = combatant.getFlag("vedmak", "defenses");
-    if (combat.started && defFlag?.round === combat.round && defFlag.count > 0) {
-      pills.push(`<span class="vd-ct-pill def" data-tooltip="Защит в этом раунде: ${defFlag.count} (следующая стоит 1 Вын)"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Защ. ${defFlag.count}</span>`);
-    }
-
-    if (showReactions && !combatant.isDefeated) {
-      const reactFlag = combatant.getFlag("vedmak", "reactions");
-      const validReact = reactFlag && typeof reactFlag.round === "number" && combat.round >= reactFlag.round;
-      const reactUsed = validReact ? Math.max(0, Number(reactFlag.used) || 0) : 0;
-      const freeAvail = reactUsed < 1;
-      const refSpent = Math.max(0, Number(actor.getFlag("vedmak", "ctRefSpent")) || 0);
-      const refNote = refSpent > 0 ? ` · потрачено Реа за бой: −${refSpent}` : "";
-      if (freeAvail) {
-        const tip = `Свободная реакция раунда доступна (1/раунд, сбрасывается в начале хода)${refNote}`;
-        const refTag = refSpent > 0 ? ` <em>−${refSpent}</em>` : "";
-        pills.push(`<span class="vd-ct-pill react-free" data-tooltip="${esc(tip)}"><i class="fa-solid fa-bolt" aria-hidden="true"></i> Реакц.${refTag}</span>`);
-      } else {
-        const tip = `Бесплатная реакция в этом раунде израсходована (реакций: ${reactUsed}; восстановится в начале хода)${refNote}`;
-        const refTag = refSpent > 0 ? ` <em>−${refSpent} Реа</em>` : "";
-        pills.push(`<span class="vd-ct-pill react-used${refSpent > 0 ? " ref-spent" : ""}" data-tooltip="${esc(tip)}"><i class="fa-solid fa-bolt" aria-hidden="true"></i> Реакц. 0${refTag}</span>`);
-      }
-    }
-
-    if (showAdrenaline && actor.type === "character") {
-      const adrenVal = Math.max(0, Number(sys.adrenaline?.value ?? 0));
-      const adrenTemp = Math.max(0, Number(sys.adrenaline?.tempHp ?? 0));
-      if (adrenVal > 0 || adrenTemp > 0) {
-        const adrenMax = Math.max(0, Number(sys.stats?.body?.total ?? sys.stats?.body?.base ?? 0));
-        const urgent = adrenVal > 0 && hpVal < 0 && !actor.statuses?.has("dead");
-        const parts = [adrenVal > 0 ? `Адреналин: ${adrenVal} из ${adrenMax} кост. d6` : "Адреналин: 0 кост. d6"];
-        if (adrenTemp > 0) parts.push(`Врем. ПЗ: +${adrenTemp}`);
-        if (urgent) parts.push("доступно «Второе дыхание»");
-        const label = adrenVal > 0
-          ? `${adrenVal}d6${adrenTemp > 0 ? ` <em>+${adrenTemp}</em>` : ""}`
-          : `<em>+${adrenTemp} ПЗ</em>`;
-        pills.push(`<span class="vd-ct-pill adren${urgent ? " urgent" : ""}" data-tooltip="${esc(parts.join(" · "))}"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> ${label}</span>`);
-      }
-    }
-
-    const crits = actor.itemTypes?.critWound?.length ?? 0;
-    if (crits > 0) pills.push(`<span class="vd-ct-pill crit" data-tooltip="Критические ранения: ${crits}">Крит ${crits}</span>`);
-
-    const canHold = combat.started && combat.combatant?.id === combatant.id && !combatant.isDefeated
-      && !isHeld && hasLaterInRound && (game.user.isGM || combatant.isOwner);
-    if (canHold) {
-      pills.push(`<button type="button" class="vd-ct-hold" data-vd-action="holdTurn" data-combatant-id="${esc(combatant.id)}" data-tooltip="Отложить ход: перенести в конец текущего раунда (исходная инициатива вернётся в следующем раунде)"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Отложить ход</button>`);
-    }
-
-    const meta = document.createElement("div");
-    meta.className = "vd-ct-meta";
-    meta.innerHTML = `
+      bars = `
       <div class="vd-ct-bars">
         <span class="vd-ct-bar hp${hpVal < 0 ? " bad" : d.wounded ? " warn" : ""}" data-tooltip="ПЗ: ${hpVal} / ${hpMax}">
           <span class="vd-ct-fill" style="width:${hpPct}%"></span>
@@ -259,8 +298,14 @@ function enhanceCombatTracker(app, html) {
           <span class="vd-ct-fill" style="width:${staPct}%"></span>
           <span class="vd-ct-lbl">${esc(`${staVal}/${staMax}`)}</span>
         </span>` : ""}
-      </div>
-      ${pills.length ? `<div class="vd-ct-pills">${pills.join("")}</div>` : ""}
+      </div>`;
+    }
+    if (!bars && !marks.length) continue;
+
+    const meta = document.createElement("div");
+    meta.className = "vd-ct-meta";
+    meta.innerHTML = `${bars}
+      ${marks.length || buttons.length ? `<div class="vd-ct-row"><span class="vd-ct-marks">${marks.join("")}</span>${buttons.join("")}</div>` : ""}
     `;
 
     const holdBtn = meta.querySelector('[data-vd-action="holdTurn"]');
@@ -271,6 +316,12 @@ function enhanceCombatTracker(app, html) {
         requestHoldTurn(combat, combatant).catch(err => console.error("vedmak | отложить ход", err));
       });
     }
+
+    meta.querySelector('[data-vd-action="quickDraw"]')?.addEventListener("click", ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      requestQuickDraw(combat, combatant).catch(err => console.error("vedmak | быстрое выхватывание", err));
+    });
 
     const host = li.querySelector(".token-name") ?? li;
     host.append(meta);
@@ -309,6 +360,15 @@ export function registerCombatTracker() {
       return false;
     }
     return performHoldTurn(combat, combatant, userId);
+  }, { lockKey: ({ combatId }) => combatId || null });
+
+  registerGMHandler("quickDraw", async ({ combatId, combatantId }, userId) => {
+    const combat = game.combats?.get(combatId) ?? game.combat;
+    const combatant = combat?.combatants?.get(combatantId);
+    if (!combat || !combatant) return false;
+    const user = game.users.get(userId);
+    if (!user?.isGM && !combatant.actor?.testUserPermission(user, "OWNER")) return false;
+    return performQuickDraw(combat, combatant, userId);
   }, { lockKey: ({ combatId }) => combatId || null });
 
   Hooks.on("renderCombatTracker", enhanceCombatTracker);

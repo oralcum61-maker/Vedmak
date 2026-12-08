@@ -243,11 +243,13 @@ export function describeSource(actor, source) {
     // Чудовище выбирает вид атаки, как персонаж; первой стоит обычная — со скоростью атаки (СА), как в книге.
     // Быстрая и сильная — по просьбе автора (PLAN 4.40); приёмы оружием — только у изготовленного оружия ближнего боя
     if (w.isCrossbow) types = pick(ATTACK_TYPES, ["single"]);
-    else if (w.isRanged) types = pick(ATTACK_TYPES, (w.isThrown || (w.isBow && !w.effect("slowReload"))) ? ["single", "fast", "strong"] : ["single", "strong"]);
+    // Из лука — один выстрел за ход даже быстрой атакой (стр. 153): быстрой у лука нет
+    else if (w.isRanged) types = pick(ATTACK_TYPES, w.isThrown ? ["single", "fast", "strong"] : ["single", "strong"]);
     else types = pick(ATTACK_TYPES, w.category === "natural" ? ["single", "fast", "strong"]
       : ["single", "fast", "strong", "pommel", "disarm", "trip"]);
   } else if (w.isCrossbow) types = pick(ATTACK_TYPES, ["single"]);
-  else if (w.isBow) types = pick(ATTACK_TYPES, w.effect("slowReload") ? ["single", "strong"] : ["single", "fast", "strong"]);
+  // Лук: «стрелять можно только один раз за ход, даже если использовать быструю атаку» (стр. 153)
+  else if (w.isBow) types = pick(ATTACK_TYPES, ["single", "strong"]);
   else if (w.isThrown) types = pick(ATTACK_TYPES, ["fast", "strong"]);
   else {
     const meleeKeys = ctOpt("dualWieldOverhaul")

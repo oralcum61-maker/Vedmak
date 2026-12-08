@@ -37,14 +37,15 @@ function sentenceOf(text, re) {
  * Порог полёта: число — сбивает урон больше него, 0 — любой урон (птицы), null — урон не сбивает (Наблюдатель).
  * @param {Actor} actor
  * @returns {{regen: {amount: number, conditional: boolean, crits: boolean, text: string}|null, incorporeal: boolean,
- *   flight: {threshold: number|null, dc: number, text: string}|null, invisibility: "superior"|"basic"|null}}
+ *   flight: {threshold: number|null, dc: number, text: string}|null, invisibility: "superior"|"basic"|null,
+ *   crushing: {fists: boolean, noBlock: boolean}|null}}
  */
 export function monsterTraits(actor) {
   const list = actor?.type === "monster" ? actor.system.abilities : null;
-  if (!list) return { regen: null, incorporeal: false, flight: null, invisibility: null };
+  if (!list) return { regen: null, incorporeal: false, flight: null, invisibility: null, crushing: null };
   let out = CACHE.get(list);
   if (out) return out;
-  out = { regen: null, incorporeal: false, flight: null, invisibility: null };
+  out = { regen: null, incorporeal: false, flight: null, invisibility: null, crushing: null };
   for (const a of list) {
     const name = String(a.name ?? "").trim().toLowerCase();
     const text = plainText(a.description);
@@ -68,6 +69,11 @@ export function monsterTraits(actor) {
     // (катакан, носферат, амарок) — обычная. «Невидимость для магии» — другое (медальон не чует)
     const inv = name.match(/^(превосходная |постоянная )?невидимость$/);
     if (inv && out.invisibility !== "superior") out.invisibility = inv[1]?.startsWith("превосход") ? "superior" : "basic";
+    // «Сокрушающая сила» (голем, тролли, древни; стр. 299, 305): удары нельзя парировать, двойной разрушающий урон
+    // оружию, щиту и броне. «Ударами кулаков» — только кулаками; у сильвана в тексте «блокировать» вместо «парировать»
+    if (!out.crushing && /^сокруш/.test(name)) {
+      out.crushing = { fists: /кулак/i.test(text), noBlock: /блокиров/i.test(text) && !/парир/i.test(text) };
+    }
     if (!out.flight && /^пол[её]т/.test(name)) {
       // «более 10 урона одной атакой», «более 5 пунктов урона» — порог; «нанеся ей урон» — любой урон;
       // ни того ни другого («только дезориентировав или заставив потерять сознание») — урон не сбивает
@@ -79,6 +85,21 @@ export function monsterTraits(actor) {
   }
   CACHE.set(list, out);
   return out;
+}
+
+/**
+ * «Сокрушающая сила» этой атаки: ближний удар чудовища с такой способностью (если она про кулаки — только удар
+ * кулаками, у безоружного без имени оружия — тоже). null — обычная атака.
+ * @param {Actor} actor
+ * @param {{isRanged?: boolean, label?: string, item?: Item}} src
+ * @returns {{noParry: boolean, noBlock: boolean}|null}
+ */
+export function crushingAttack(actor, src) {
+  const c = monsterTraits(actor).crushing;
+  if (!c || src?.isRanged) return null;
+  const name = String(src?.item?.name ?? src?.label ?? "");
+  if (c.fists && name && !/кулак|^удар$/i.test(name)) return null;
+  return { noParry: !c.noBlock, noBlock: c.noBlock };
 }
 
 /** Стоит в круге Ирдена или облаке лунной пыли: эффект ауры зоны с `reveals` (magic/zone-effects.mjs). */

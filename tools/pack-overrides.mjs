@@ -417,6 +417,8 @@ export const OVERRIDES = [
 
   /* --- Оружие: битые поля, недостающие эффекты/моды, дубликаты, папки Старшего Народа, иконки и описания --- */
   { op: "set", pack: "weapons", name: "Скрытый вес", set: { "system.availability": "common" } },
+  /* --- Аудит корника (PLAN 4.305): эррата стр. 92 — «Телекоммуникатор» редкий (Р), не уникальный --- */
+  { op: "set", pack: "gear", name: "Телекоммуникатор", set: { "system.availability": "rare" } },
   { op: "remove", pack: "weapons", name: "Клинок Видеолана", into: "Клинок из Вироледы" },
   { op: "set", pack: "weapons", name: "Клинок из Вироледы", set: {
     "system.hands": 2, "system.attackSpeed": 1, "system.availability": "unique", "system.source.page": "1",

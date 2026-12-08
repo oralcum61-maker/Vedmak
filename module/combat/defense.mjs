@@ -125,6 +125,9 @@ function resolveDefense(actor, attack, defense) {
     return { defense, items: [] };
   }
   if (defense === "parry" && attack.isRanged) return { error: "Снаряд не парируют: стрелу, болт или метательное отбивает только ведьмак «Отбиванием стрел»." };
+  // «Сокрушающая сила» чудовища (стр. 299): такой удар не парируют (у сильвана — не блокируют)
+  if (defense === "parry" && attack.crushing?.noParry) return { error: `Удар «${attack.label ?? "чудовища"}» не парируют: сокрушающая сила.` };
+  if ((defense === "block" || defense === "brawlBlock") && attack.crushing?.noBlock) return { error: `Удар «${attack.label ?? "чудовища"}» не блокируют: сокрушающая сила.` };
   if (defense === "deflect") {
     if (!attack.isRanged || attack.spell) return { error: "«Отбивание стрел» — только против летящего снаряда." };
     const rwDeflect = deflectRuneword(actor);
@@ -585,12 +588,14 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
       // Пишем в исходное значение: в system уже прибавлены модификации арбалета («Стремя» +5),
       // и запись посчитанного числа поднимала бы надёжность с каждым блоком
       const rwWear = weaponRunewords(attack.weapon).reduce((n, r) => n + (r.fx.extraWear || 0), 0);
-      const wearLoss = 1 + rwWear;
+      // «Сокрушающая сила»: двойной разрушающий урон щиту и оружию (стр. 299)
+      const wearLoss = (attack.crushing ? 2 : 1) + rwWear;
       const src = item.item._source.system.reliability;
       await item.item.update({ "system.reliability.value": Math.max(0, src.value - wearLoss) });
       const rel = item.item.system.reliability;
       notes.push(rel.value > 0 ? `${item.item.name}: надёжность ${rel.value}/${rel.max}.` : `${item.item.name} сломан — больше не защищает.`);
       if (rwWear) notes.push(`Рунное слово «Стригущий»: дополнительный износ надёжности (−${rwWear}).`);
+      if (attack.crushing) notes.push("Сокрушающая сила: двойной износ — надёжность −2.");
     }
     if (cfg.defense === "brawlBlock") {
       damageOnBlock = !attack.noDamage && !attack.weapon?.unarmed;

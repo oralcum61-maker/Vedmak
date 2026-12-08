@@ -4,7 +4,7 @@
 // с вложенными таблицами, итог — ведущему. Заметки ведущего — в настройке мира. Открывается кнопкой на панели сцены
 // (инструменты токенов) и клавишами Shift+G.
 
-import { SKILLS, DIFFICULTIES, SITUATIONAL_MODS } from "../config/skills.mjs";
+import { SKILLS, DIFFICULTIES, SITUATIONAL_MODS, LIGHT_MODS } from "../config/skills.mjs";
 import { STATS } from "../config/stats.mjs";
 import { toCrowns, worldCurrency, currencies } from "../config/money.mjs";
 import { renderTemplate, once, refuse, compareRu, partyActors, esc, ringHtml, worldSetting } from "../util.mjs";
@@ -113,6 +113,8 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       heroes, empty: !heroes.length, skills, dc: this.check.dc,
       difficulties: DIFFICULTIES.map(d => ({ ...d, short: d.label.replace(/\s*\(\d+\)$/, "").replace("Практически невозможно", "Почти невозм.") })),
       mods: SITUATIONAL_MODS,
+      // Освещение (стр. 58): дневной свет без поправки — его не показываем
+      light: LIGHT_MODS.filter(m => m.value),
       notes: game.settings.get(SYS, "gmNotes") ?? "",
       towns: game.actors.some(a => a.type === "settlement"),
       investigationEnabled: !!worldSetting("investigation", true),

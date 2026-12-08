@@ -86,36 +86,27 @@
   font: 600 8.5px/1 var(--vd-font-body); font-variant-numeric: tabular-nums;
   color: #f4efe4; text-shadow: 0 1px 1px #000, 0 0 3px #000; letter-spacing: .02em;
 }
-.vd-ct-pills { display: flex; flex-wrap: wrap; gap: 3px; }
-.vd-ct-pill {
-  display: inline-flex; align-items: center; gap: 3px; padding: 1px 5px; border-radius: 2px; white-space: nowrap;
-  font: 600 8.5px/1.15 var(--vd-font-body); font-variant-numeric: tabular-nums; letter-spacing: .06em; text-transform: uppercase;
-  background: #0d0e11; color: #cfc6b4; border: 1px solid #35373e;
+/* Строка пометок: текст через точку, без плашек и значков; светлее — то, что касается хода, цветом — только опасное */
+.vd-ct-row { display: flex; align-items: center; gap: 6px; min-height: 20px; }
+.vd-ct-marks { flex: 1; min-width: 0; font: 400 10.5px/1.35 var(--vd-font-body); color: var(--vd-text-dim); }
+.vd-ct-mark { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vd-ct-mark + .vd-ct-mark::before { content: "·"; margin: 0 5px; color: #5f5c56; }
+.vd-ct-mark.on { color: var(--vd-silver); }
+.vd-ct-mark.off { color: #7a766e; }
+.vd-ct-mark.warn { color: var(--vd-text); }
+.vd-ct-mark.bad { color: var(--vd-blood-lite); }
+/* Кнопка строки — стальная, как неглавные кнопки карточек чата */
+.vd-ct-btn {
+  flex: none; width: auto; height: 20px; margin: 0; padding: 0 8px; line-height: 1;
+  font: 600 9px/1 var(--vd-font-body); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap;
+  color: #f6f1e6; text-shadow: 0 1px 0 rgba(0, 0, 0, .95); cursor: var(--cursor-pointer, pointer);
+  background-color: #3b3d43; background-image: var(--vd-gloss), var(--vd-s-btn);
+  background-size: 100% 100%, 512px 512px;
+  border: 1px solid #060708; border-radius: 3px;
+  box-shadow: inset 0 1px 0 rgba(255, 250, 240, .3), inset 0 -1px 0 rgba(0, 0, 0, .45), 0 2px 4px -2px #000;
 }
-.vd-ct-pill i { font-size: 8px; line-height: 1; }
-.vd-ct-pill em { font-style: normal; }
-.vd-ct-pill.wounded { color: #f3c27a; border-color: #7c5624; background: #261b0e; }
-.vd-ct-pill.dying { color: #ffb4a3; border-color: #a83924; background: #3b120b; }
-.vd-ct-pill.shield { color: #f0d68f; border-color: #8f6e2d; background: #261f0e; }
-.vd-ct-pill.def { color: #c7d4e6; border-color: #4b5d75; background: #131a24; }
-.vd-ct-pill.crit { color: #f2a18d; border-color: #7d2c1e; background: #29110d; }
-.vd-ct-pill.react-free { color: #cfe0b8; border-color: #537048; background: #162113; }
-.vd-ct-pill.react-free i { color: #9fc485; }
-.vd-ct-pill.react-free em { color: #e6c48a; }
-.vd-ct-pill.react-used { color: #8f8a80; border-color: #32343a; background: #101114; }
-.vd-ct-pill.react-used i { color: #6e6a63; }
-.vd-ct-pill.react-used.ref-spent { color: #d6b68a; border-color: #6b5226; background: #1e180f; }
-.vd-ct-pill.react-used.ref-spent em { color: #f0b3a2; }
-.vd-ct-pill.adren {
-  text-transform: none; letter-spacing: .04em;
-  color: #ffd9ba; border-color: #b85630; background: #2d140c;
-}
-.vd-ct-pill.adren i { color: #f59452; }
-.vd-ct-pill.adren em { color: #ffe5a3; }
-.vd-ct-pill.adren.urgent {
-  color: #fff0e6; border-color: #e8724e; background: #4a180d;
-  box-shadow: 0 0 6px rgba(214, 72, 42, .45);
-}
+.vd-ct-btn:hover { filter: brightness(1.12); }
+.vd-ct-btn:focus-visible { outline: 1px solid var(--vd-field-focus); outline-offset: 1px; }
 .vd-combat-tracker .combat-controls button,
 .vd-combat-tracker .combat-controls a.combat-control {
   font-family: var(--vd-font-body); border-radius: 2px;

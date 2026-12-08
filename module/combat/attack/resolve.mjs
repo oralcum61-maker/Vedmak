@@ -12,7 +12,7 @@ import { weatherAttackParts } from "../../calendar/calendar.mjs";
 import { inTrueForm } from "../../character/forms-state.mjs";
 import { weaponMount } from "../prosthetics.mjs";
 import { aimBonus, clearAim } from "../aim.mjs";
-import { invisibleOpponentPart, monsterInvisibility, dropInvisibility } from "../monster-traits.mjs";
+import { invisibleOpponentPart, monsterInvisibility, dropInvisibility, crushingAttack } from "../monster-traits.mjs";
 import { isSnail, GRAB_ATTACKS } from "../../character/snail-school.mjs";
 import { SCHOOL_PERKS } from "../../config/school-gear.mjs";
 import { playSound } from "../../fx/sounds.mjs";
@@ -451,6 +451,8 @@ export async function rollAttack(actor, src, targets, cfg) {
     targets,
     notes,
     attackerUnseen: unveil && !inv.revealed,
+    // «Сокрушающая сила» (стр. 299): защита и износ смотрят на этот признак в данных атаки
+    crushing: actor.type === "monster" ? crushingAttack(actor, src) : null,
     config: cfg
   };
 
@@ -509,8 +511,13 @@ export async function attack(actor, source, opts = {}) {
   const targets = opts.targets ?? currentTargets();
   // Набранное прицеливание по этой цели — отмеченным пунктом «Прицеливание N раунд(а)»
   const aimed = aimBonus(actor, targets[0]?.tokenUuid ?? null);
-  const situations = [...(opts.situations ?? [])];
-  if (aimed && !situations.some(k => /^aim\d$/.test(k))) situations.push(`aim${aimed}`);
+  let situations = [...(opts.situations ?? [])];
+  // Заявленное в трекере «Быстрое выхватывание» (стр. 153): −3 к атаке, бонусы прицеливания не действуют
+  const combat = game.combat?.started ? game.combat : null;
+  const cb = combat?.getCombatantsByActor?.(actor)?.[0] ?? null;
+  if (cb && cb.getFlag("vedmak", "quickDraw")?.round === combat.round && !situations.includes("quickDraw")) situations.push("quickDraw");
+  if (situations.includes("quickDraw")) situations = situations.filter(k => !/^aim\d$/.test(k));
+  else if (aimed && !situations.some(k => /^aim\d$/.test(k))) situations.push(`aim${aimed}`);
   // «Страх»: −3 к атакам против источника страха (или всех целей, если источник не указан) — работает и при skipDialog
   const firstTarget = resolveActor(targets[0]?.tokenUuid ?? targets[0]?.actorUuid);
   if (isFrightenedOf(actor, firstTarget) && !situations.includes("frightened")) situations.push("frightened");

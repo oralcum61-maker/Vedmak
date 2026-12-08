@@ -369,6 +369,15 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
     const r = await new Roll("floor(1d6/2)").evaluate();
     rolls.push(r); ablate = r.total;
   }
+  // «Сокрушающая сила» чудовища (стр. 299): двойной разрушающий урон броне — удар разрушающий, износ ×2
+  if (!negated && !spell && attack.crushing) {
+    if (!has("ablating")) {
+      const r = await new Roll("floor(1d6/2)").evaluate();
+      rolls.push(r); ablate = r.total;
+    }
+    ablate *= 2;
+    if (ablate) notes.push(`Сокрушающая сила: двойной разрушающий урон броне (−${ablate} ПБ).`);
+  }
   const rwExtraWear = !spell ? runewords.reduce((n, r) => n + (r.fx.extraWear || 0), 0) : 0;
   if (penetrated && rwExtraWear > 0) {
     ablate += rwExtraWear;

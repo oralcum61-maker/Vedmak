@@ -188,8 +188,8 @@ try {
   stepName("манёвры захвата (RAW 163–164)");
   ok(!!CB.UNARMED_ATTACKS.pin && !!CB.UNARMED_ATTACKS.choke && !!CB.UNARMED_ATTACKS.throw,
     "UNARMED_ATTACKS содержит pin, choke и throw");
-  ok(CB.UNARMED_ATTACKS.choke.ignoreArmor === true && CB.UNARMED_ATTACKS.throw.ignoreArmor === true,
-    "choke и throw игнорируют броню (RAW)");
+  ok(!CB.UNARMED_ATTACKS.choke.damage && CB.UNARMED_ATTACKS.throw.damage === "punch" && !CB.UNARMED_ATTACKS.throw.ignoreArmor,
+    "душение без урона, бросок — урон удара рукой с бронёй (стр. 163)");
 
   const victim = await Actor.create({
     name: "Тест-Пленник 416", type: "character", folder: F.id,
@@ -217,15 +217,12 @@ try {
     && pinAtk.flags?.vedmak?.attack?.hitStatus2 === "immobilized",
     "атака «Повал / Удержание» (pin) создана с prone + immobilized");
 
-  // Удушение (choke): 1d6 сквозь 20 ПБ кирасы + suffocating
+  // Удушение (choke, стр. 163): урона нет — только «Удушье»
   const chokeAtk = await game.vedmak.attack(hero, { kind: "unarmed" }, { skipDialog: true, attackType: "choke", targets: [tokVictim] });
-  const chokeDmg = await game.vedmak.computeDamage({
-    attack: chokeAtk.flags.vedmak.attack, target: victim, damageType: "bludgeoning", location: "torso", margin: 3
-  });
-  ok(chokeAtk.flags.vedmak.attack.ignoreArmor === true && chokeDmg.effectiveSp === 0 && chokeDmg.final > 0,
-    `Удушение (choke) пробило броню 20 ПБ (effectiveSp=${chokeDmg.effectiveSp}, final=${chokeDmg.final})`);
+  ok(chokeAtk.flags.vedmak.attack.noDamage === true && chokeAtk.flags.vedmak.attack.hitStatus === "suffocating",
+    "Удушение (choke) без урона, накладывает «Удушье»");
 
-  // Бросок (throw): игнорирует броню, накладывает prone и разрывает захват (grappled/immobilized)
+  // Бросок (throw): накладывает prone и разрывает захват (grappled/immobilized)
   await victim.toggleStatusEffect("grappled", { active: true });
   await victim.toggleStatusEffect("immobilized", { active: true });
   const throwAtk = await game.vedmak.attack(hero, { kind: "unarmed" }, { skipDialog: true, attackType: "throw", targets: [tokVictim] });
@@ -237,8 +234,8 @@ try {
   const throwDmg = await game.vedmak.computeDamage({
     attack: throwAtk.flags.vedmak.attack, target: victim, damageType: "bludgeoning", location: "torso", margin: 2
   });
-  ok(throwDmg.effectiveSp === 0 && throwDmg.final > 0 && !!throwDmg.stunSave,
-    `Бросок (throw) игнорирует броню (effectiveSp=${throwDmg.effectiveSp}, final=${throwDmg.final}) и требует испытание Уст`);
+  ok(throwDmg.effectiveSp === 20 && throwDmg.nonLethal === true && throwDmg.stunSave?.mod === -1,
+    `Бросок (throw, стр. 163): урон удара рукой, броня работает (ПБ ${throwDmg.effectiveSp}), испытание Уст с −1`);
   // Проводим защиту без уклонения и нажимаем кнопку наложения эффекта/разрыва захвата на карточке защиты
   const DEF = await import("/systems/vedmak/module/combat/defense.mjs");
   const defMsg = await DEF.defend(
@@ -253,7 +250,7 @@ try {
   await wait(350);
   ok(victim.statuses.has("prone") && !victim.statuses.has("grappled") && !victim.statuses.has("immobilized"),
     "Бросок (throw) по кнопке карточки защиты сбил цель с ног и разорвал захват (grappled/immobilized сняты)");
-  ok(plateArmor.system.sp.torso.value === 20, "Бросок проигнорировал броню (ПБ кирасы остался 20)");
+  ok(plateArmor.system.sp.torso.value === 20, "кнопка эффекта броска не тронула ПБ кирасы");
 
   // Вырваться (escapeGrapple) + HUD-чип захвата
   await hero.toggleStatusEffect("grappled", { active: true });

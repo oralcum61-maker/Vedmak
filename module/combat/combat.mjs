@@ -180,22 +180,23 @@ export class VedmakCombat extends Combat {
   }
 }
 
-/** Вернуть исходную инициативу участникам, которые отложили ход («Отложить ход») в завершающемся раунде. */
+/** Вернуть исходную инициативу участникам, которые отложили ход («Отложить ход») или заявили быстрое выхватывание в завершающемся раунде. */
 async function restoreHeldInitiatives(combat) {
   if (!combat?.combatants?.size) return false;
   const updates = [];
   for (const c of combat.combatants) {
     const held = c.getFlag("vedmak", "heldFrom");
     const heldRound = c.getFlag("vedmak", "heldRound");
-    if (!held && heldRound === undefined) continue;
+    // «Быстрое выхватывание» (стр. 153): +3 к инициативе только на заявленный раунд
+    const quick = c.getFlag("vedmak", "quickDraw");
+    if (!held && heldRound === undefined && !quick) continue;
     const u = { _id: c.id };
-    if (held && Number.isFinite(Number(held.initiative))) {
-      u.initiative = Number(held.initiative);
-      u["flags.vedmak.heldFrom"] = _del;
-    } else if (held) {
-      u["flags.vedmak.heldFrom"] = _del;
-    }
+    // Исходная инициатива — до быстрого выхватывания, даже если потом боец ещё и отложил ход
+    const orig = [quick?.initiative, held?.initiative].map(Number).find(Number.isFinite);
+    if (orig !== undefined) u.initiative = orig;
+    if (held) u["flags.vedmak.heldFrom"] = _del;
     if (heldRound !== undefined) u["flags.vedmak.heldRound"] = _del;
+    if (quick) u["flags.vedmak.quickDraw"] = _del;
     updates.push(u);
   }
   if (!updates.length) return false;
@@ -214,12 +215,14 @@ async function clearCombatRoundTimers(combat, { clearTurnStarted = true, clearAc
     const cbUpdates = combat.combatants
       .filter(c => c.getFlag("vedmak", "turnStarted") !== undefined
         || c.getFlag("vedmak", "heldFrom") !== undefined
-        || c.getFlag("vedmak", "heldRound") !== undefined)
+        || c.getFlag("vedmak", "heldRound") !== undefined
+        || c.getFlag("vedmak", "quickDraw") !== undefined)
       .map(c => {
         const u = { _id: c.id };
         if (c.getFlag("vedmak", "turnStarted") !== undefined) u["flags.vedmak.turnStarted"] = _del;
         if (c.getFlag("vedmak", "heldFrom") !== undefined) u["flags.vedmak.heldFrom"] = _del;
         if (c.getFlag("vedmak", "heldRound") !== undefined) u["flags.vedmak.heldRound"] = _del;
+        if (c.getFlag("vedmak", "quickDraw") !== undefined) u["flags.vedmak.quickDraw"] = _del;
         return u;
       });
     if (cbUpdates.length) await combat.updateEmbeddedDocuments("Combatant", cbUpdates).catch(() => {});
