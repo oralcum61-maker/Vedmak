@@ -4,6 +4,7 @@
 //   node tools/bench/run.mjs --parallel=2 --start — параллельный прогон в 2 изолированных песочницах Foundry
 //   node tools/bench/run.mjs --reuse --start      — один браузер Edge на все сценарии (перезагрузка между ними)
 //   node tools/bench/run.mjs полный          — обходы tools/bench/sweeps (каждое оружие, заклинание, рецепт и т. д.)
+//   node tools/bench/run.mjs --browser=firefox — то же в Firefox (браузер автора; WebDriver BiDi, результаты — results/firefox)
 //   node tools/bench/run.mjs vampire rules   — выбранные сценарии по имени файла (без .js)
 //   node tools/bench/run.mjs путь/к/файлу.js — сценарий вне набора (сборщик заготовок _tools/pregens)
 //   --start — поднять тестовый Foundry самому (иначе он должен уже работать на VD_PORT)
@@ -19,6 +20,8 @@ import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { syncSystem } from "./lib/sync.mjs";
+import { launchBrowser, browserFromArgs, BROWSER_LABEL } from "./lib/browser.mjs";
+import { joinWorld } from "./lib/login.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const env = (k, d) => process.env[k] || d;
@@ -31,11 +34,11 @@ const CFG = {
   world: env("VD_WORLD", "test-vedmak"),
   user: env("VD_USER", "iRVlIbuaU0okU3Ky")
 };
-const RESULTS = join(HERE, "results");
+const RESULTS_BASE = join(HERE, "results");
 
 /** Шум, не связанный с системой: картинки модулей, которых нет в тестовом Foundry; ошибка ядра при удалении
  * документов во время уборки сценария (была и до 2.7.0, на игру не влияет). */
-const IGNORE = [/Invalid Asset/, /postNotification/, /reading 'filters'/, /requires (usable window dimensions|a screen resolution)/,
+const IGNORE = [/Invalid Asset/, /postNotification/, /reading 'filters'/, /property "filters", target is undefined/, /requires (usable window dimensions|a screen resolution)/,
   /Failed to load resource(?![\s\S]*systems\/vedmak\/)/];
 
 const args = process.argv.slice(2);
@@ -44,6 +47,9 @@ const parArg = args.find(a => a.startsWith("--parallel="));
 const parallel = Math.max(1, Math.min(4, Number(parArg ? parArg.split("=")[1] : 1) || 1));
 const reuse = args.includes("--reuse") || parallel > 1;
 const names = args.filter(a => !a.startsWith("--"));
+// Браузер прогона: Edge по умолчанию, --browser=firefox (или --firefox) — Firefox; результаты Firefox — в results/firefox
+const BROWSER = browserFromArgs(args);
+const RESULTS = BROWSER === "edge" ? RESULTS_BASE : join(RESULTS_BASE, BROWSER);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function pickScenarios() {
@@ -68,26 +74,6 @@ function killTree(child) {
   if (!child?.pid) return;
   if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
   else child.kill();
-}
-
-/** Закрыть безголовый Edge воркера. */
-async function closeEdge(edge, debugPort, profile) {
-  try {
-    const v = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
-    const bws = new WebSocket(v.webSocketDebuggerUrl);
-    await new Promise(done => {
-      bws.onopen = () => { bws.send(JSON.stringify({ id: 1, method: "Browser.close" })); setTimeout(done, 1500); };
-      bws.onerror = done;
-      setTimeout(done, 3000);
-    });
-  } catch {}
-  killTree(edge);
-  if (process.platform === "win32") {
-    const filter = profile.replace(/'/g, "''");
-    spawnSync("powershell", ["-NoProfile", "-Command",
-      `Get-CimInstance Win32_Process -Filter "name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${filter}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`],
-      { stdio: "ignore" });
-  }
 }
 
 async function startFoundry(dataPath, port) {
@@ -176,81 +162,40 @@ function prepareWorkerSandbox(workerIdx) {
   return dir;
 }
 
-/** Открыть безголовый Edge, войти в мир и вернуть сессию, пригодную для одного или нескольких сценариев. */
+/**
+ * Открыть безголовый браузер (Edge или Firefox, `--browser=`), войти в мир и вернуть сессию для одного или нескольких
+ * сценариев. Браузер — tools/bench/lib/browser.mjs (Edge — протокол отладки, Firefox — WebDriver BiDi), вход — login.mjs.
+ */
 async function openBrowserSession(baseUrl, debugPort) {
-  const profile = join(tmpdir(), `vedmak-bench-${debugPort}`);
-  mkdirSync(profile, { recursive: true });
-  const edge = spawn(CFG.edge, [`--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, "--headless=new",
-    "--window-size=1600,950", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-extensions",
-    "--autoplay-policy=no-user-gesture-required", "about:blank"], { stdio: "ignore" });
+  const b = await launchBrowser({ kind: BROWSER, port: debugPort, width: 1600, height: 950, tag: `run-${BROWSER}` });
   const errors = [];
   let step = "загрузка";
-  let ws;
-  let id = 0;
-  const pending = new Map();
-
-  const cleanup = async () => {
-    try { ws?.close(); } catch {}
-    await closeEdge(edge, debugPort, profile);
-    await sleep(600);
-    try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 400 }); }
-    catch (e) { console.warn(`\n  (профиль Edge не удалён: ${e.code}; ${profile})`); }
-  };
+  b.onError(text => errors.push(`[${step}] ${text}`));
+  const cleanup = () => b.close();
+  const waitReady = () => b.evalJs(`(async () => { for (let i = 0; i < 480 && !(window.game?.ready && window.canvas?.ready); i++) await new Promise(r => setTimeout(r, 250)); return !!window.game?.ready; })()`, 150000);
 
   try {
-    await sleep(2500);
-    const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json`)).json();
-    const page = targets.find(t => t.type === "page");
-    ws = new WebSocket(page.webSocketDebuggerUrl);
-    await new Promise(r => ws.addEventListener("open", r, { once: true }));
-    ws.addEventListener("message", e => {
-      const m = JSON.parse(e.data);
-      if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
-      if (m.method === "Runtime.exceptionThrown") {
-        const d = m.params.exceptionDetails;
-        errors.push(`[${step}] ${(d.exception?.description ?? d.text ?? "").slice(0, 600)}`);
-      }
-      if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") {
-        errors.push(`[${step}] ${m.params.args.map(a => a.value ?? a.description ?? "").join(" ").slice(0, 600)}`);
-      }
-    });
-    const send = (method, params = {}) => new Promise(r => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-    const evalJs = async (expr, ms = 30 * 60000) => {
-      const r = await Promise.race([send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }),
-        sleep(ms).then(() => ({ result: { exceptionDetails: { text: "TIMEOUT" } } }))]);
-      if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 1200));
-      return r.result?.result?.value;
-    };
-    await send("Page.enable"); await send("Runtime.enable");
-    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 950, deviceScaleFactor: 1, mobile: false });
-    await send("Page.navigate", { url: `${baseUrl}/join` });
-    await sleep(2500);
-    await evalJs(`(async () => { for (let i = 0; i < 120 && !document.querySelector('select[name=userid]'); i++) await new Promise(r => setTimeout(r, 250));
-      document.querySelector('select[name=userid]').value = ${JSON.stringify(CFG.user)}; document.querySelector('button[name=join]').click(); return 1; })()`, 60000);
-    await sleep(2500);
-    await evalJs(`(async () => { for (let i = 0; i < 480 && !(window.game?.ready && window.canvas?.ready); i++) await new Promise(r => setTimeout(r, 250)); return game.ready; })()`, 150000);
-    await sleep(1200);
-
+    await joinWorld(b, { port: Number(new URL(baseUrl).port), user: CFG.user });
     return {
       async run(sc, needReload = false) {
         if (needReload) {
           step = "перезагрузка";
-          await send("Page.reload", { ignoreCache: false });
+          await b.reload();
           await sleep(1800);
-          await evalJs(`(async () => { for (let i = 0; i < 480 && !(window.game?.ready && window.canvas?.ready); i++) await new Promise(r => setTimeout(r, 250)); return game.ready; })()`, 150000);
+          await waitReady();
           await sleep(1000);
         }
         errors.length = 0;
         step = "старт";
         const poll = setInterval(async () => {
-          try { const s = await send("Runtime.evaluate", { expression: "window.__step ?? ''", returnByValue: true }); if (s.result?.result?.value) step = s.result.result.value; } catch {}
+          try { const s = await b.evalJs("window.__step ?? ''", 5000); if (s) step = s; } catch {}
         }, 400);
         const body = readFileSync(sc.file, "utf8");
         const standalone = /^const log\s*=/m.test(body.split("\n").slice(0, 3).join("\n"));
         const common = standalone ? "" : readFileSync(join(HERE, "lib/common.js"), "utf8");
         let result;
         try {
-          result = await evalJs(`(async () => {
+          result = await b.evalJs(`(async () => {
             const wait = ms => new Promise(r => setTimeout(r, ms));
             window.__log = []; window.__fails = []; window.__tag = ${JSON.stringify(sc.name)}; window.__step = "";
             ${common}
@@ -260,7 +205,7 @@ async function openBrowserSession(baseUrl, debugPort) {
           if (!result?.fails) throw new Error("страница не вернула итог — перезагрузилась или закрылась посреди сценария");
         } catch (e) {
           let partial = {};
-          try { partial = (await send("Runtime.evaluate", { expression: "({ log: window.__log, fails: window.__fails, step: window.__step })", returnByValue: true })).result?.result?.value ?? {}; } catch {}
+          try { partial = (await b.evalJs("({ log: window.__log, fails: window.__fails, step: window.__step })", 10000)) ?? {}; } catch {}
           result = { log: [...(partial.log ?? []), `ШАГ: ${partial.step ?? step}`], fails: [...(partial.fails ?? []), `исключение: ${String(e.message).slice(0, 800)}`] };
         }
         clearInterval(poll);
@@ -374,5 +319,5 @@ if (workersCount === 1) {
 }
 
 const bad = summary.filter(s => s?.failed);
-console.log(`\nИтог: ${summary.length - bad.length} из ${summary.length} прошли.${bad.length ? ` Упали: ${bad.map(b => b.name).join(", ")}.` : ""} Подробности — ${RESULTS}`);
+console.log(`\nИтог (${BROWSER_LABEL[BROWSER]}): ${summary.length - bad.length} из ${summary.length} прошли.${bad.length ? ` Упали: ${bad.map(b => b.name).join(", ")}.` : ""} Подробности — ${RESULTS}`);
 process.exit(bad.length ? 1 : 0);

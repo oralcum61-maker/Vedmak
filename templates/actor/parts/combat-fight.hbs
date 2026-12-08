@@ -129,7 +129,9 @@
       </div>
       {{/if}}
 
-      <div class="group-head"><span class="glabel">ХОД</span><span class="rule"></span></div>
+      {{!-- «Ход» и «Приёмы захвата» сворачиваются; свёрнутость помнит браузер (data-fold-key, actor-sheet-base) --}}
+      <details class="vd-fold-group" data-fold-key="combat-turn" open>
+      <summary class="group-head" data-tooltip="Свернуть или раскрыть"><span class="glabel">ХОД</span><span class="rule"></span><span class="fold-chev" aria-hidden="true">▸</span></summary>
       <div class="turn-row">
         <button type="button" class="turn-btn" data-action="restTurn" data-tooltip="Полный ход: восстановить Вын">
           Отдых (ход) <b>+{{system.derived.rec}}</b>
@@ -155,8 +157,10 @@
           Таран
         </button>
       </div>
+      </details>
 
-      <div class="group-head"><span class="glabel">ПРИЁМЫ ЗАХВАТА</span><span class="rule"></span></div>
+      <details class="vd-fold-group" data-fold-key="combat-grapple" open>
+      <summary class="group-head" data-tooltip="Свернуть или раскрыть"><span class="glabel">ПРИЁМЫ ЗАХВАТА</span><span class="rule"></span><span class="fold-chev" aria-hidden="true">▸</span></summary>
       <div class="turn-row vd-grapple-row">
         {{#each grappleManeuvers}}
         <button type="button" class="turn-btn" data-action="grappleManeuver" data-maneuver="{{key}}" data-tooltip="{{hint}} (Shift — сразу)">
@@ -168,6 +172,7 @@
           Вырваться <b>{{escapeBase}}</b>
         </button>
       </div>
+      </details>
     </section>
 
     <section class="combat-block">

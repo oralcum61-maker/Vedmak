@@ -668,6 +668,11 @@ export class RelationMapView {
     }
   }
 
+  /** Захватить указатель, чтобы протяжка не терялась за краем доски; Firefox бросает на неактивном id — тогда без захвата. */
+  capture(e) {
+    try { this.svg.setPointerCapture(e.pointerId); } catch { /* указатель не активен (синтетика, перо) — жест и так дойдёт */ }
+  }
+
   /* --------------------------------------------------------------- Жесты */
 
   onDown(e) {
@@ -677,7 +682,7 @@ export class RelationMapView {
     if (pan) {
       e.preventDefault();
       if (!this.view) { this.drag = null; return; }
-      this.svg.setPointerCapture(e.pointerId);
+      this.capture(e);
       this.drag = { mode: "pan", start: { x: e.clientX, y: e.clientY }, view: { ...this.view }, moved: false, s: this.stageBox().s || 1 };
       return;
     }
@@ -689,7 +694,7 @@ export class RelationMapView {
     const edgeEl = e.target.closest?.("[data-edge]");
     const handle = e.target.closest?.(".rm-handle");
     const multi = e.ctrlKey || e.metaKey;
-    this.svg.setPointerCapture(e.pointerId);
+    this.capture(e);
     const start = { x: e.clientX, y: e.clientY };
     if (this.linkFrom && nodeEl) {
       // «Связать с…» из меню узла: следующий щелчок по узлу

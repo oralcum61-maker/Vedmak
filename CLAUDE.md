@@ -56,6 +56,12 @@
    Правка того, что делает игрок (права Foundry: создать или удалить актёра, чужой документ), — ещё
    `node tools/bench/players.mjs --start`: ведущий и игрок в двух браузерах. Быстрый набор идёт одним ведущим и
    такого не видит (игрок-правитель терял людей при наборе отряда, PLAN 4.226).
+   **Firefox** — браузер автора: `--browser=firefox` у `run.mjs` и `players.mjs` ведёт настоящий Firefox по WebDriver
+   BiDi (`tools/bench/lib/browser.mjs`, результаты — `tools/bench/results/firefox`). Правка CSS, списков, прокрутки,
+   окон — прогнать и в нём: там нет `::-webkit-scrollbar` и `appearance: base-select`. Параллельно (`--parallel=3`)
+   безголовый Firefox медленный и ловит гонки по времени — упавшее перепрогнать по одному.
+   Мёртвые кнопки и стили — `node tools/dead-ui.mjs` (отчёт `tools/bench/results/dead-ui.md`): `data-action` без
+   обработчика, обработчики без кнопок, классы стилей, которых нет ни в шаблонах, ни в коде.
    Окна поселения и войска — `realmPrompt`/`realmConfirm` (`module/apps/realm-dialog.mjs`) с шаблоном в
    `templates/dialog/realm/`, не строки HTML в коде листа.
    Жалоба на фризы или правка, которая может их дать (CSS с широкими селекторами, обработчики мыши, перерисовка окон), —

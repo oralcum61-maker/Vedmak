@@ -121,6 +121,8 @@ async function launchEdge({ port, width, height, tag, hideScrollbars }) {
           bws.onerror = done;
           setTimeout(done, 3000);
         });
+        // Сокет не закрыть — Node так и ждёт его и не завершается после прогона
+        try { bws.close(); } catch { /* уже закрыт */ }
       } catch { /* уже закрыт */ }
       try { ws.close(); } catch { /* уже закрыт */ }
       killBrowser(child, exe, profile);
@@ -166,7 +168,10 @@ async function launchFirefox({ port, width, height, tag }) {
     if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); return; }
     if (d.method === "log.entryAdded" && d.params?.level === "error") {
       const p = d.params;
-      const text = String(p.text ?? (p.args ?? []).map(a => a.value ?? "").join(" ")).slice(0, 600);
+      // Место ошибки — первые кадры стека (у Edge оно уже в тексте исключения): файл без адреса сервера и строка
+      const frames = (p.stackTrace?.callFrames ?? []).slice(0, 3)
+        .map(f => `${(f.functionName || "?")} ${String(f.url ?? "").replace(/^https?:\/\/[^/]+\//, "")}:${(f.lineNumber ?? 0) + 1}`);
+      const text = (String(p.text ?? (p.args ?? []).map(a => a.value ?? "").join(" ")) + (frames.length ? `\n    at ${frames.join("\n    at ")}` : "")).slice(0, 900);
       for (const fn of errorFns) fn(text);
     }
   };

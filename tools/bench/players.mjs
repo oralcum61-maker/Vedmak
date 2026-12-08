@@ -4,6 +4,7 @@
 //
 //   node tools/bench/players.mjs          — сервер должен работать на VD_PORT (как у run.mjs)
 //   node tools/bench/players.mjs --start  — поднять тестовый Foundry самому и остановить после
+//   node tools/bench/players.mjs --start --browser=firefox — ведущий и игрок в Firefox
 //
 // Пути — как у run.mjs (VD_FOUNDRY, VD_DATA, VD_NODE, VD_EDGE, VD_PORT, VD_WORLD, VD_USER); игрок — VD_PLAYER
 // (пользователь мира с ролью игрока и пустым паролем). Живой мир пользователя не используется.
@@ -13,6 +14,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { syncSystem } from "./lib/sync.mjs";
 import { openClient, sleep } from "./lib/cdp.mjs";
+import { browserFromArgs, BROWSER_LABEL } from "./lib/browser.mjs";
 
 const env = (k, d) => process.env[k] || d;
 const CFG = {
@@ -40,8 +42,11 @@ if (!(await up())) {
 
 const out = [];
 const ok = (c, t) => { out.push(`${c ? "✓" : "✗"} ${t}`); return !!c; };
-const gm = await openClient({ edge: CFG.edge, url: URL, user: CFG.gm, port: 9642 });
-const pl = await openClient({ edge: CFG.edge, url: URL, user: CFG.player, port: 9643 });
+// Браузер обоих клиентов: Edge по умолчанию, --browser=firefox (или --firefox) — Firefox (PLAN 4.335)
+const BROWSER = browserFromArgs(process.argv.slice(2));
+console.log(`Клиенты: ${BROWSER_LABEL[BROWSER]}`);
+const gm = await openClient({ url: URL, user: CFG.gm, port: 9642, kind: BROWSER });
+const pl = await openClient({ url: URL, user: CFG.player, port: 9643, kind: BROWSER });
 const P = JSON.stringify(CFG.player);
 const CONST_PLAYER = 1; // CONST.USER_ROLES.PLAYER
 const unitByName = n => `game.actors.find(a => a.name === ${JSON.stringify(n)})`;
@@ -368,7 +373,7 @@ try {
   console.log(out.join("\n"));
   const failed = out.filter(l => l.startsWith("✗")).length;
   console.log(`\nИтог: ${out.length - failed} из ${out.length} проверок${failed ? `, упало ${failed}` : ""}.`);
-  gm.close(); pl.close();
+  await Promise.allSettled([gm.close(), pl.close()]);
   if (server) { server.kill(); await sleep(1500); }
-  process.exitCode = failed ? 1 : 0;
+  process.exit(failed ? 1 : 0);
 }

@@ -1252,23 +1252,27 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .application.vedmak .atk-row .atk-rel { flex-direction: row; align-items: center; align-self: flex-start; width: auto; gap: .45rem; }
 
 /* Сворачиваемые особенности расы в «Дневнике» и защитные списки чудовища */
-.application.vedmak details.bio-traits-fold > summary.group-head {
+.application.vedmak :is(details.bio-traits-fold, details.vd-fold-group) > summary.group-head {
   cursor: var(--cursor-pointer, pointer); list-style: none; user-select: none; margin-bottom: 0;
 }
 .application.vedmak details.bio-traits-fold[open] > summary.group-head { margin-bottom: .55rem; }
-.application.vedmak details.bio-traits-fold > summary::-webkit-details-marker { display: none; }
+.application.vedmak :is(details.bio-traits-fold, details.vd-fold-group) > summary::-webkit-details-marker { display: none; }
 .application.vedmak details.bio-traits-fold .fold-count {
   display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; padding: 0 6px;
   font-family: var(--vd-font-body); font-size: .71rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums;
   color: #bab4a8; background: #0a0b0c; border: 1px solid #040405; border-radius: 10px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .9);
 }
-.application.vedmak details.bio-traits-fold .fold-chev {
+.application.vedmak :is(details.bio-traits-fold, details.vd-fold-group) .fold-chev {
   display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
   font-size: .8rem; line-height: 1; color: #a8a296; transition: transform .15s ease, color .15s ease;
 }
-.application.vedmak details.bio-traits-fold[open] .fold-chev { transform: rotate(90deg); color: #e2ddd0; }
-.application.vedmak details.bio-traits-fold > summary:hover .fold-chev,
-.application.vedmak details.bio-traits-fold > summary:hover .bronze-tag { color: #f6f1e6; }
+.application.vedmak :is(details.bio-traits-fold, details.vd-fold-group)[open] .fold-chev { transform: rotate(90deg); color: #e2ddd0; }
+.application.vedmak :is(details.bio-traits-fold, details.vd-fold-group) > summary:hover :is(.fold-chev, .bronze-tag, .glabel) { color: #f6f1e6; }
+/* «Ход» и «Приёмы захвата» на «Бою» (PLAN 4.335): заголовок той же раскладки, что был, — свёрнутый блок только короче */
+.application.vedmak details.vd-fold-group > summary.group-head { display: flex; }
+.application.vedmak details.vd-fold-group:not([open]) { margin-bottom: .1rem; }
+.application.vedmak .combat-block > details.vd-fold-group { margin-top: .6rem; }
+.application.vedmak .combat-block details.vd-fold-group[open] > summary.group-head { margin-bottom: .35rem; }
 
 /* Лист чудовища: компактные защиты, полные названия частей тела на манекене, широкая строка «Чувства» */
 .application.vedmak.monster .vm-def-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr); gap: .55rem .75rem; }
