@@ -127,8 +127,13 @@
           <span class="thr"><b>{{vedmakSub system.derived.stun system.deathSaves.penalty}}</b><span class="cap">порог</span></span>
         </a>
       </div>
-      {{#if system.deathSaves.penalty}}
-      <p class="hint">Порог против смерти падает на 1 за каждое испытание: пройдено {{system.deathSaves.penalty}}.</p>
+      {{#if saveResetHint}}
+      <div class="save-foot">
+        <p class="hint">{{saveResetHint}}</p>
+        <button type="button" class="save-reset" data-action="resetSaves" data-tooltip="{{saveResetTip}}">
+          <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> По умолчанию
+        </button>
+      </div>
       {{/if}}
 
       <div class="group-head"><span class="glabel">ХОД</span><span class="rule"></span></div>

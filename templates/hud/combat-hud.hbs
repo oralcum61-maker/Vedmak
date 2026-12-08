@@ -182,7 +182,10 @@
       <a class="hm-save" data-action="stunSave" data-tooltip="Испытание Устойчивости: d10 меньше порога"><span class="hm-seal"><b>{{stun}}</b></span><span class="t"><b>Устойчивость</b><small>d10 ниже — устоял</small></span></a>
       <a class="hm-save{{#if dying}} bad{{/if}}" data-action="deathSave" data-tooltip="Испытание против смерти: порог — Уст минус накопленный штраф"><span class="hm-seal"><b>{{deathThreshold}}</b></span><span class="t"><b>Против смерти</b><small>{{#if dying}}при смерти — каждый ход{{else}}Уст минус штраф{{/if}}</small></span></a>
     </div>
-    <div class="hm-foot"><span>щелчок — бросок</span><span><kbd>⇧</kbd> без окна</span></div>
+    <div class="hm-foot">
+      <span>щелчок — бросок</span><span><kbd>⇧</kbd> без окна</span>
+      {{#if canResetSaves}}<a class="hm-reset-saves" data-action="resetSaves" data-tooltip="Вернуть пороги испытаний Уст и против смерти по умолчанию"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> По умолчанию</a>{{/if}}
+    </div>
   </div>
   {{/if}}
 

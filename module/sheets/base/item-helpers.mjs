@@ -274,6 +274,10 @@ export async function onDeathSave() {
   await this.actor.rollDeathSave();
 }
 
+export async function onResetSaves() {
+  await this.actor.resetSaveThresholds();
+}
+
 export async function onRestTurn() {
   const { restTurn } = await import("../../combat/manual.mjs");
   await restTurn(this.actor);

@@ -17,7 +17,7 @@ import {
   onTogglePop, onAttack, onReloadWeapon, onSpendAdrenaline, onSocket, onRollSkill,
   onCastSpell, onEndMaintained, onUseAlchemical, onRestTurn, onAimTurn, onTrueForm,
   onBearForm, onIgniSlime, onManualDamage, onControlCheck, onRam, onGrappleManeuver,
-  onEscapeGrapple, onFlipToken, onVerbal, onStunSave, onDeathSave, onToggleStatus,
+  onEscapeGrapple, onFlipToken, onVerbal, onStunSave, onDeathSave, onResetSaves, onToggleStatus,
   onNextTurn, onToggleCollapse, onMagicKind, onEndZone, onBuffClick, onUseMonsterAbility,
   onTargetEnemy, onAskMonsterLore, onHarvestMonster, onSpendReaction, onUseCtReaction,
   onRollMishap, onSwapWeapon, onToggleTurnEcon, onDefendIncoming, onTogglePinHud, onFocusTurnActor
@@ -55,6 +55,7 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       verbal: onVerbal,
       stunSave: onStunSave,
       deathSave: onDeathSave,
+      resetSaves: onResetSaves,
       toggleStatus: onToggleStatus,
       nextTurn: onNextTurn,
       toggleCollapse: onToggleCollapse,

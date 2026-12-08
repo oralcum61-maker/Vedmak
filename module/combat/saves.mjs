@@ -110,6 +110,25 @@ export async function rollDeathSave(actor, { luck = 0, reason = "", trackPenalty
 }
 
 /**
+ * Вернуть пороги испытаний Уст и против смерти к значениям по умолчанию:
+ * сбрасывает накопленный штраф испытаний против смерти и ручную правку Уст.
+ * @param {Actor} actor
+ * @returns {Promise<boolean>}
+ */
+export async function resetSaveThresholds(actor) {
+  if (!actor) return false;
+  const patch = {};
+  const deathPenalty = Number(actor.system.deathSaves?.penalty) || 0;
+  const stunBonus = Number(actor._source?.system?.bonus?.stun) || 0;
+  if (deathPenalty !== 0) patch["system.deathSaves.penalty"] = 0;
+  if (stunBonus !== 0) patch["system.bonus.stun"] = 0;
+  if (!Object.keys(patch).length) return false;
+  await actor.update(patch);
+  ui.notifications?.info?.(`${actor.name}: пороги испытаний возвращены по умолчанию.`);
+  return true;
+}
+
+/**
  * Испытание Ловкости при свежей «Потере хвоста» (1d10 ≤ Лвк; провал → сбит с ног).
  */
 export async function rollTailBalanceSave(actor, { reason = "Потеря хвоста: равновесие" } = {}) {

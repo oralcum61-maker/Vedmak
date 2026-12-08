@@ -5908,3 +5908,19 @@ Graphify (граф кода `graphify-out/`, обновление — `D:\Witche
 быстрое выхватывание (4.305), экран ведущего без коробок, шлифовка окон и свои значки вместо `icons/svg` Foundry
 (4.306), карта отношений — вкладка «Связи» и общее окно (4.307). Проверка: `check.mjs` — 0 ошибок; быстрый набор —
 69 из 69 (`implant` упал один раз в параллельном прогоне и прошёл отдельно); `players.mjs` — 37 из 37.
+
+### 4.309. Выпуск 4.23.1 (08.12) ✅ готово
+Вошло:
+- **Выпадающие списки во всех браузерах** (`styles/core/select.css`, `module/core/select-ui.mjs`): для браузеров без
+  `appearance: base-select` (Firefox, Safari, Яндекс.Браузер, Opera, старый Chromium) добавлена единая Top-Layer плашка
+  `.vd-sel-pop` (`popover="manual"` с монтированием внутри модальных `<dialog>` и авто-переворотом у края экрана,
+  полной поддержкой `optgroup`, клавиатуры, поиска по буквам и стандартных событий `input` + `change`); в Chrome/Edge
+  135+ и Electron Foundry добавлен проактивный проход при отрисовке окон (`renderApplicationV2` / `renderApplication` /
+  `renderDialogV2` / `renderSidebarTab`), переключении вкладок, раскрытии `<details>`, кликах по `<label>` и
+  `pointerdown`, чтобы системное меню никогда не успевало открыться раньше `base-select`.
+- **Сброс порогов испытаний по умолчанию** (`module/combat/saves.mjs`, `combat-fight.hbs`, `combat-hud.hbs`):
+  добавлена кнопка «По умолчанию» под испытаниями устойчивости и смерти на листе персонажа и в боевом HUD
+  (`actor.resetSaveThresholds()`), сбрасывающая накопленный штраф `deathSaves.penalty` и ручной сдвиг `bonus.stun`
+  без затрагивания активных эффектов и крит-травм.
+- Проверка: `check.mjs` — 0 ошибок; стенд (6 сценариев, 167 проверок): `ui-select-rep-vamp` (52), `hud` (51),
+  `automation` (18), `settings-ui` (18), `compendium-browser` (14), `gm-screen` (14) — 6 из 6.

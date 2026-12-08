@@ -666,6 +666,14 @@
 .vedmak .save.bad { background: #2a1a16; border-left-color: var(--vd-blood); }
 .vedmak .save.bad i { color: var(--vd-blood-lite); }
 .vedmak .save.alert { box-shadow: none; }
+.vedmak .save-foot { display: flex; align-items: center; gap: .5rem; margin: .35rem 0; }
+.vedmak .save-foot .hint { flex: 1; margin: 0; font-size: .74rem; }
+.vedmak button.save-reset {
+  flex: none; display: inline-flex; align-items: center; gap: .3rem; width: auto; height: 1.5rem; margin: 0; padding: 0 .55rem;
+  font-family: var(--vd-font-body); font-size: .72rem; color: var(--vd-text-dim);
+  background: #1a1c1f; border: 1px solid var(--vd-line); border-radius: 2px; cursor: var(--cursor-pointer);
+}
+.vedmak button.save-reset:hover { color: var(--vd-silver); border-color: var(--vd-gold); }
 
 .vedmak .turn-row { display: flex; flex-wrap: wrap; gap: .3rem; }
 .vedmak button.turn-btn {

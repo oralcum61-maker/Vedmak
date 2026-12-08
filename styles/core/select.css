@@ -88,10 +88,14 @@
 /* --- Раскрытый список своей плашкой (Chrome/Edge 135+, Electron Foundry). Класс vd-bs ставит module/core/select-ui.mjs
    при первом наведении или фокусе, закрепив ширину: у base-select ширина «по содержимому» идёт за выбранным пунктом,
    а не за самым длинным, и без закрепления список прыгал бы при выборе. --- */
-@supports (appearance: base-select) {
+@supports (appearance: base-select) and selector(::picker(select)) {
   :where(body.system-vedmak) select.vd-bs,
   :where(body.system-vedmak) select.vd-bs::picker(select) {
     appearance: base-select;
+  }
+  :where(body.system-vedmak) select.vd-bs {
+    align-items: center;
+    overflow: hidden;
   }
   :where(body.system-vedmak) select.vd-bs::picker-icon { display: none; }
   :where(body.system-vedmak) select.vd-bs:open {
@@ -132,7 +136,7 @@
   }
   :where(body.system-vedmak) select.vd-bs option::checkmark { display: none; }
   :where(body.system-vedmak) select.vd-bs option:is(:hover, :focus-visible) { color: #fff; background-color: #2a2c31; outline: none; }
-  :where(body.system-vedmak) select.vd-bs option:checked { color: #fff6ef; background-color: rgba(184, 67, 44, .32); box-shadow: inset 2px 0 0 #b8432c; }
+  :where(body.system-vedmak) select.vd-bs option:checked { color: #fff6ef; background-color: rgba(184, 67, 44, .32); box-shadow: inset 0 0 0 1px rgba(184, 67, 44, .72); }
   :where(body.system-vedmak) select.vd-bs option:disabled { background: none; cursor: var(--cursor-not-allowed, not-allowed); }
   :where(body.system-vedmak) select.vd-bs optgroup { padding: 6px 4px 2px; background: none; }
   :where(body.system-vedmak) select.vd-bs optgroup option {
@@ -142,6 +146,68 @@
     color: var(--vd-text, #e2ddd0);
   }
 }
+
+/* --- Плашка раскрытого списка для браузеров без appearance: base-select (Firefox, Safari, Яндекс, старый Chromium):
+   тот же облик «Гравюры», поверх всех окон (Top Layer через popover="manual" либо фиксированный слой). --- */
+:where(body.system-vedmak) select.vd-open {
+  border-color: #6f6b62;
+  box-shadow: var(--vd-sink-sm, inset 0 1px 3px rgba(0, 0, 0, .9)), 0 0 0 1px rgba(241, 236, 224, .18);
+  color: var(--vd-silver, #f1ece0);
+}
+.vd-sel-pop {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px;
+  box-sizing: border-box;
+  z-index: 100000;
+  max-height: min(22rem, 60vh);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #50545d transparent;
+  color: var(--vd-text, #e2ddd0);
+  background-color: #17181b;
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), transparent 45%, rgba(0, 0, 0, .25)), var(--vd-t-plate, none);
+  background-size: auto, 220px;
+  background-blend-mode: normal, overlay;
+  border: 0;
+  border-radius: 3px;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .08), 0 0 0 1px #2a2b30, 0 0 0 2px #060708, 0 12px 24px -8px rgba(0, 0, 0, .95);
+  outline: none;
+  color-scheme: dark;
+  user-select: none;
+}
+.vd-sel-pop[hidden] { display: none; }
+.vd-sel-grp {
+  padding: 6px 8px 2px;
+  font: 600 9.5px/1.6 var(--vd-font-body, "Vedmak Sans", sans-serif);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: #c9a352;
+  pointer-events: none;
+}
+.vd-sel-opt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 4px 10px;
+  border-radius: 2px;
+  font: 400 var(--vd-sel-fs, 12.5px)/1.35 var(--vd-font-body, "Vedmak Sans", sans-serif);
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--vd-text, #e2ddd0);
+  cursor: var(--cursor-pointer, pointer);
+}
+.vd-sel-opt.is-in-grp { padding-left: 14px; }
+.vd-sel-opt:not(.is-disabled):is(:hover, .is-active) { color: #fff; background-color: #2a2c31; }
+.vd-sel-opt.is-checked { color: #fff6ef; background-color: rgba(184, 67, 44, .32); box-shadow: inset 0 0 0 1px rgba(184, 67, 44, .72); }
+.vd-sel-opt.is-checked:not(.is-disabled):is(:hover, .is-active) { color: #fff; background-color: rgba(184, 67, 44, .46); }
+.vd-sel-opt.is-disabled { color: #6f695f; cursor: var(--cursor-not-allowed, not-allowed); }
 
 /* --- Размеры по месту: плотные строки (22 px) и крупные окна (34 px). Только переменные. Окна разделов со своим
    префиксом классов (поселение, войско, ширма мастера) задают их у себя: .sv-week, .bl-rows, .ar-node-req, .gs-check-row. --- */

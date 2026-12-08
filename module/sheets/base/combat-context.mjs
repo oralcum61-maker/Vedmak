@@ -52,6 +52,22 @@ export function prepareCombatContext(actor, context) {
   context.defenses = ["dodge", "athletics", "brawling", "melee"].map(key => ({
     key, label: SKILLS[key].label, base: system.skills[key].base, about: DEFENSE_ABOUT[key] ?? ""
   }));
+  const deathPenalty = Number(system.deathSaves?.penalty) || 0;
+  const stunBonus = Number(actor._source?.system?.bonus?.stun) || 0;
+  if (deathPenalty > 0 || stunBonus !== 0) {
+    const parts = [];
+    const tips = [];
+    if (deathPenalty > 0) {
+      parts.push(`Порог против смерти падает на 1 за каждое испытание: пройдено ${deathPenalty}`);
+      tips.push("накопленный штраф против смерти");
+    }
+    if (stunBonus !== 0) {
+      parts.push(`ручная правка Уст: ${stunBonus > 0 ? `+${stunBonus}` : `−${Math.abs(stunBonus)}`}`);
+      tips.push("ручную правку Уст");
+    }
+    context.saveResetHint = `${parts.join(" · ")}.`;
+    context.saveResetTip = `Вернуть по умолчанию: сбросить ${tips.join(" и ")}`;
+  }
   const armorLocs = Object.entries(system.derived.armor ?? {}).map(([key, loc]) => ({ key, ...loc }));
   const spScale = Math.max(10, ...armorLocs.map(l => l.sp || 0));
   context.armorLocations = armorLocs.map(loc => ({

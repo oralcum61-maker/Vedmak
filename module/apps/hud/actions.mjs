@@ -272,6 +272,8 @@ export async function onStunSave() { await this.actor?.rollStunSave(); }
 
 export async function onDeathSave() { await this.actor?.rollDeathSave(); }
 
+export async function onResetSaves() { await this.actor?.resetSaveThresholds(); }
+
 export async function onToggleStatus(event, target) { await this.actor?.toggleStatusEffect(target.dataset.status); }
 
 export async function onNextTurn() { await game.combat?.nextTurn(); }

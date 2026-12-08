@@ -481,6 +481,7 @@ export function buildHudContext(hud, actor, context) {
   const tactics = hud.pop === "tactics" && !isCharacter ? analyzeMonsterTactics(actor) : null;
   const defenses = hud.pop === "def" ? buildHudDefenses(actor, system, meters.defenseMeter) : [];
   const deathThreshold = (d.stun ?? 0) - (system.deathSaves?.penalty ?? 0);
+  const canResetSaves = (Number(system.deathSaves?.penalty) || 0) > 0 || (Number(actor._source?.system?.bonus?.stun) || 0) !== 0;
   const magic = buildMagicContext(actor, system, spells, hud);
   const alchemy = buildAlchemyContext(actor, usableAlch, hud.pop);
   const act = buildActionsContext(actor, system, hud.pop);
@@ -507,7 +508,7 @@ export function buildHudContext(hud, actor, context) {
     isPinned,
     gmCanPin,
     gmTurnActorName,
-    defenses, stun: d.stun, deathThreshold, dying: d.dying,
+    defenses, stun: d.stun, deathThreshold, dying: d.dying, canResetSaves,
     allSpells: magic.allSpells,
     spellCount: spells.length,
     levelGroups: magic.levelGroups,

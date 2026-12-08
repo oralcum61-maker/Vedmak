@@ -36,15 +36,61 @@ try {
   const other = [...esh.element.querySelectorAll("select")].filter(s => s.offsetParent);
   const bgOf = el => { const cs = getComputedStyle(el); return `${cs.backgroundColor}|${cs.borderTopColor}`; };
   ok(other.length > 0 && other.every(s => bgOf(s) === bgOf(sels[0])), `списки листа владения — того же облика (${other.length})`);
-  if (CSS.supports("appearance", "base-select")) {
+  if (CSS.supports("appearance", "base-select") && CSS.supports("selector(::picker(select))")) {
     const s = sels[1];
     const w0 = s.getBoundingClientRect().width;
     s.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     ok(s.classList.contains("vd-bs") && getComputedStyle(s).appearance === "base-select", "при фокусе список получает свою плашку (base-select)");
+    const pickerCs = getComputedStyle(s, "::picker(select)");
+    ok(pickerCs.appearance === "base-select" && pickerCs.backgroundColor === "rgb(23, 24, 27)",
+      `::picker(select) оформлен в стиле «Гравюры» (${pickerCs.appearance} | ${pickerCs.backgroundColor})`);
     const old = s.selectedIndex; s.selectedIndex = (old + 1) % s.options.length;
     const w1 = s.getBoundingClientRect().width; s.selectedIndex = old;
     ok(Math.abs(w1 - w0) < 1, `ширина списка не прыгает при выборе (${Math.round(w0)} → ${Math.round(w1)})`);
   }
+  // Запасная Top-Layer плашка (.vd-sel-pop) для браузеров без base-select (Firefox, Safari, Яндекс и др.)
+  {
+    const SU = await import("/systems/vedmak/module/core/select-ui.mjs");
+    const probe = document.createElement("select");
+    probe.innerHTML = `<optgroup label="Север"><option value="a">Новиград</option><option value="b">Оксенфурт</option></optgroup><option value="c" disabled>Закрыто</option>`;
+    sh.element.querySelector(".window-content").appendChild(probe);
+    let inputs = 0, changes = 0;
+    probe.addEventListener("input", () => inputs++);
+    probe.addEventListener("change", () => changes++);
+    const opened = SU.openFallbackSelect(probe);
+    const pop = document.querySelector(".vd-sel-pop");
+    ok(opened && pop?.querySelectorAll(".vd-sel-opt").length === 3 && pop?.querySelectorAll(".vd-sel-grp").length === 1,
+      `запасная плашка открывается с группами и пунктами (${pop?.querySelectorAll(".vd-sel-opt").length ?? 0})`);
+    ok(pop && getComputedStyle(pop).backgroundColor === "rgb(23, 24, 27)", "запасная плашка окрашена в цвет «Гравюры»");
+    pop?.querySelectorAll(".vd-sel-opt")[1]?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+    ok(probe.value === "b" && inputs === 1 && changes === 1, `клик по пункту меняет значение и шлёт input+change (${probe.value}, ${inputs}/${changes})`);
+    // Внутри модального <dialog> плашка монтируется внутрь диалога, чтобы не стать inert
+    const md = document.createElement("dialog");
+    const ms = document.createElement("select");
+    ms.innerHTML = `<option value="1">Один</option><option value="2">Два</option>`;
+    md.appendChild(ms);
+    document.body.appendChild(md);
+    md.showModal();
+    ok(SU.openFallbackSelect(ms) && Boolean(md.querySelector(".vd-sel-pop")), "в модальном <dialog> плашка открывается внутри диалога");
+    SU.closeFallbackSelect();
+    md.close(); md.remove();
+    probe.remove();
+  }
+
+  // Сброс порогов испытаний устойчивости и смерти по умолчанию
+  stepName("сброс порогов испытаний");
+  sh.changeTab("combat", "primary"); await wait(350);
+  ok(!sh.element.querySelector('[data-action="resetSaves"]'), "по умолчанию кнопка сброса порогов скрыта");
+  await hero.update({ "system.deathSaves.penalty": 2, "system.bonus.stun": -1 });
+  await wait(350);
+  const resetBtn = sh.element.querySelector('[data-action="resetSaves"]');
+  ok(Boolean(resetBtn), "при сдвинутых порогах показана кнопка «По умолчанию»");
+  resetBtn?.click();
+  await wait(450);
+  ok(hero.system.deathSaves.penalty === 0 && (hero._source.system.bonus?.stun ?? 0) === 0,
+    `пороги сброшены по умолчанию (penalty=${hero.system.deathSaves.penalty}, stun=${hero._source.system.bonus?.stun})`);
+  ok(!sh.element.querySelector('[data-action="resetSaves"]'), "после сброса кнопка снова скрыта");
+  sh.changeTab("stats", "primary"); await wait(350);
 
   stepName("блок репутации");
   ok(!sh.element.querySelector(".vd-rep-row .vd-rep-cap i"), "у подписей «Дурная слава» и «Фракции» нет значков");

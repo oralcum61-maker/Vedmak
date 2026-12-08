@@ -7,7 +7,7 @@ import { rollDialog } from "../dice/roll-dialog.mjs";
 import { statusRollMods } from "../combat/statuses.mjs";
 import { buildSkillParts } from "../core/skill-parts.mjs";
 import { attack } from "../combat/attack.mjs";
-import { rollStunSave, deathSaveDialog } from "../combat/saves.mjs";
+import { rollStunSave, deathSaveDialog, resetSaveThresholds } from "../combat/saves.mjs";
 import { MONSTER_CLASSES } from "../data/actor/monster.mjs";
 import * as BF from "../character/forms-state.mjs";
 import { castSpell } from "../magic/cast.mjs";
@@ -200,6 +200,10 @@ export class VedmakActor extends Actor {
 
   rollDeathSave() {
     return deathSaveDialog(this);
+  }
+
+  resetSaveThresholds() {
+    return resetSaveThresholds(this);
   }
 
   async #check({ title, subtitle, parts, dc = null, mod = 0, skipDialog = false, flags, optional = [], stubborn = null, toChat = true, intro = "", editDc = false, buttons = [] }) {

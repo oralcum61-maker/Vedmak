@@ -286,6 +286,8 @@
   font: 600 8.5px/1.2 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--hm-dim); }
 .hm-foot::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: rgba(0, 0, 0, .8); box-shadow: 0 1px 0 rgba(255, 240, 215, .05); }
 .hm-foot kbd { font: 400 11px/1 var(--vd-font-head); color: var(--hm-ash); letter-spacing: 0; text-transform: none; background: none; border: 0; box-shadow: none; padding: 0; }
+.hm-foot .hm-reset-saves { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--hm-ash); cursor: var(--cursor-pointer); }
+.hm-foot .hm-reset-saves:hover { color: var(--hm-gold, #d8b979); }
 .hm-empty { margin: 6px 2px; color: var(--hm-ash); font-size: 12.5px; }
 /* Клеймо: утопленный колодец с литым числом */
 .hm-stamp { min-width: 38px; height: 32px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: 2px; background: #0b0c0e;
