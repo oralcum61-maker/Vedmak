@@ -20,6 +20,46 @@ const NS = "http://www.w3.org/2000/svg";
 const R = 30;
 const MIN_K = 0.25;
 const MAX_K = 2.5;
+
+/**
+ * Тень готовой картинкой (PLAN 4.351): `filter: drop-shadow` у каждого кружка и плашки Chromium размывал заново на
+ * каждом кадре сдвига, масштаба и перетаскивания — половина растра доски. Здесь та же тень (Skia, то же σ, что у CSS)
+ * рисуется холстом один раз на размер; на доске это `<image>` под фигурой. Фигура непрозрачна, поэтому тень
+ * отдельно от неё выглядит как прежний drop-shadow.
+ */
+const SHADES = new Map();
+function shade(w, h, rx, { dy, blur, alpha }) {
+  const key = `${w}|${h}|${rx}|${dy}|${blur}|${alpha}`;
+  let s = SHADES.get(key);
+  if (s) return s;
+  const S = 3, pad = Math.ceil(blur * 1.5 + Math.abs(dy) + 1);
+  const W = w + pad * 2, H = h + pad * 2;
+  const cv = document.createElement("canvas");
+  cv.width = Math.ceil(W * S); cv.height = Math.ceil(H * S);
+  const ctx = cv.getContext("2d");
+  // Фигура уходит за край холста, на холсте остаётся только её тень
+  const far = W * S + 100;
+  ctx.shadowColor = `rgba(0, 0, 0, ${alpha})`;
+  // Blink переводит радиус размытия в σ как r·0,2887 + 0,5 (BlurRadiusToStdDev) и для CSS, и для холста; холст увеличен
+  // в S раз — подбираем радиус, при котором σ на доске та же, что была у drop-shadow
+  ctx.shadowBlur = blur * S + (S - 1) * 0.5 / 0.288675;
+  ctx.shadowOffsetX = far;
+  ctx.shadowOffsetY = dy * S;
+  ctx.fillStyle = "#000";
+  ctx.beginPath();
+  ctx.roundRect(pad * S - far, pad * S, w * S, h * S, Math.min(rx, w / 2, h / 2) * S);
+  ctx.fill();
+  s = { href: cv.toDataURL("image/png"), x: -w / 2 - pad, y: -h / 2 - pad, width: W, height: H };
+  SHADES.set(key, s);
+  return s;
+}
+/** Поставить тень: центр фигуры — (cx, cy) в координатах родителя. */
+function shadeEl(parent, w, h, rx, look, cx = 0, cy = 0) {
+  const s = shade(w, h, rx, look);
+  return svgEl("image", { class: "rm-shade", href: s.href, x: s.x + cx, y: s.y + cy, width: s.width, height: s.height, preserveAspectRatio: "none" }, parent);
+}
+const NODE_SHADE = { dy: 3, blur: 4, alpha: 0.8 };
+const LAB_SHADE = { dy: 2, blur: 3, alpha: 0.7 };
 /** Сохранённый вид (центр и масштаб) по ключу доски и карты: переживает перерисовку листа. */
 const VIEWS = new Map();
 /** Какая карта открыта на доске (по ключу доски): переживает перерисовку листа и повторное открытие окна. */
@@ -358,6 +398,8 @@ export class RelationMapView {
       const g = svgEl("g", { class: cls.join(" "), "data-id": n.id, transform: `translate(${p.x} ${p.y})` }, this.gNodes);
       if (pic) {
         // Картинка — квадрат со скруглением, чтобы не резать её кругом
+        // Тень — по внешнему краю обводки (1,5 px): так её считал drop-shadow
+        shadeEl(g, (R + 4.75) * 2, (R + 4.75) * 2, 9.75, NODE_SHADE);
         svgEl("rect", { class: "rm-rim", x: -R - 4, y: -R - 4, width: (R + 4) * 2, height: (R + 4) * 2, rx: 9 }, g);
         svgEl("image", {
           href: n.img, x: -R, y: -R, width: R * 2, height: R * 2,
@@ -365,6 +407,7 @@ export class RelationMapView {
         }, g);
         svgEl("rect", { class: "rm-ring", x: -R, y: -R, width: R * 2, height: R * 2, rx: 7 }, g);
       } else {
+        shadeEl(g, (R + 4.75) * 2, (R + 4.75) * 2, R + 4.75, NODE_SHADE);
         svgEl("circle", { class: "rm-rim", r: R + 4 }, g);
         svgEl("image", {
           href: n.img || "icons/svg/mystery-man.svg", x: -R, y: -R, width: R * 2, height: R * 2,
@@ -475,6 +518,7 @@ export class RelationMapView {
       boxes.push({ x0: mid.x - lw / 2, x1: mid.x + lw / 2, y0: mid.y - 11, y1: mid.y - 11 + lh });
       this.labelPos.set(e.id, mid);
       const lab = svgEl("g", { class: cls.join(" ").replace("rm-edge", "rm-lab") + (this.readOnly ? "" : " is-bendable"), "data-edge": e.id, style: `--rm-c:${t.color}`, transform: `translate(${mid.x} ${mid.y})` }, this.gLabels);
+      shadeEl(lab, w + 1, 21, 3.5, LAB_SHADE, 0, 0);
       svgEl("rect", { x: -w / 2, y: -10, width: w, height: 20, rx: 3 }, lab);
       svgEl("text", { class: "rm-lab-t", y: 4 }, lab).textContent = text.toUpperCase();
       if (e.note) {
@@ -515,7 +559,9 @@ export class RelationMapView {
     const { cx, cy, k } = this.view;
     const w = W / k, h = H / k;
     this.svg.setAttribute("viewBox", `${cx - w / 2} ${cy - h / 2} ${w} ${h}`);
-    this.svg.style.setProperty("--rm-k", String(k));
+    // Масштаб нужен только рамке выделения: на всей доске наследуемая переменная пересчитывала стили всех узлов и
+    // связей на каждом шаге колеса (PLAN 4.351)
+    this.boxEl?.style.setProperty("--rm-k", String(k));
   }
 
   setView(v, auto = false) {

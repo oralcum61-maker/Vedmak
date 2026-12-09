@@ -53,7 +53,9 @@
 
 /* Узлы */
 .vd-rmap .rm-node { cursor: var(--cursor-pointer, pointer); transition: opacity .15s; }
-.vd-rmap .rm-node .rm-rim { fill: #0d0e10; stroke: #4c4e55; stroke-width: 1.5; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .8)); }
+.vd-rmap .rm-node .rm-rim { fill: #0d0e10; stroke: #4c4e55; stroke-width: 1.5; }
+/* Тени кружков и плашек — готовые картинки `.rm-shade` (PLAN 4.351), а не drop-shadow: его размытие шло на каждом кадре */
+.vd-rmap .rm-shade { pointer-events: none; }
 .vd-rmap .rm-node .rm-ring { fill: none; stroke: #8d887e; stroke-width: 2; }
 .vd-rmap .rm-node:hover .rm-ring { stroke: #cfc8b8; }
 .vd-rmap .rm-node.is-focus .rm-ring { stroke: #f1ece0; stroke-width: 2.6; }
@@ -63,7 +65,7 @@
 .vd-rmap .rm-node.is-target .rm-ring { stroke: #fbf7ec; stroke-width: 3.4; }
 .vd-rmap .rm-node.is-drag { cursor: grabbing; }
 .vd-rmap .rm-node.is-dim { opacity: .28; }
-.vd-rmap .rm-node.is-hidden image { opacity: .5; }
+.vd-rmap .rm-node.is-hidden image:not(.rm-shade) { opacity: .5; }
 .vd-rmap .rm-node.is-hidden .rm-ring { stroke-dasharray: 4 4; }
 .vd-rmap .rm-name { text-anchor: middle; font: 400 15px var(--vd-font-head); fill: #ece6d8;
   paint-order: stroke; stroke: #0c0d0f; stroke-width: 4px; stroke-linejoin: round; }
@@ -86,7 +88,7 @@
 .vd-rmap .rm-edge.is-hidden .rm-line { opacity: .5; }
 .vd-rmap .rm-temp { fill: none; stroke: #f1ece0; stroke-width: 1.6; stroke-dasharray: 5 5; pointer-events: none; }
 .vd-rmap .rm-lab { cursor: var(--cursor-pointer, pointer); transition: opacity .15s; }
-.vd-rmap .rm-lab rect { fill: #121316; stroke: var(--rm-c); stroke-opacity: .55; stroke-width: 1; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .7)); }
+.vd-rmap .rm-lab rect { fill: #121316; stroke: var(--rm-c); stroke-opacity: .55; stroke-width: 1; }
 .vd-rmap .rm-lab:hover rect { fill: #1d1e22; stroke-opacity: 1; }
 .vd-rmap .rm-lab-t { text-anchor: middle; font: 600 10px var(--vd-font-body); letter-spacing: .1em; fill: var(--rm-c); }
 .vd-rmap .rm-lab.is-hidden rect { stroke-dasharray: 3 3; }
