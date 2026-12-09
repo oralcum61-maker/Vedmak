@@ -11,7 +11,7 @@ import { inTrueForm } from "../../character/forms-state.mjs";
 import { prostheticStrike, equippedProstheses } from "../prosthetics.mjs";
 import { hasTechnique, hasArmorEnhancement, isSwordWeapon } from "../combat-techniques.mjs";
 import { actorToken, tokenDistance, isReadyWeapon } from "../common.mjs";
-import { treeAttackTypes } from "../tree-abilities.mjs";
+import { treeAttackTypes, treeAdjustTypes, treeUnarmed } from "../tree-abilities.mjs";
 
 const SHIELD_STEPS = { light: 0, medium: 2, heavy: 4 };
 
@@ -171,14 +171,15 @@ export function describeSource(actor, source) {
       kind: "unarmed", key: "unarmed", label: "Без оружия", img: "icons/skills/melee/unarmed-punch-fist.webp",
       skill: "brawling", accuracy: 0, isRanged: false,
       types, defaultType: "punch",
-      weapon: {
+      // «Крепче стали» Кулачного бойца: кости к кулакам и ногам, урон по ПЗ (PLAN 4.355)
+      weapon: treeUnarmed(actor, {
         name: "Без оружия", damageTypes: ["bludgeoning"], effects: [], nonLethal: true, unarmed: true,
         punch: d.punch, kick: d.kick,
         ctArmMeteorite: hasArmorEnhancement(actor, "meteorite", "arms"),
         ctLegMeteorite: hasArmorEnhancement(actor, "meteorite", "legs"),
         ctArmSilver: hasArmorEnhancement(actor, "silver", "arms"),
         ctLegSilver: hasArmorEnhancement(actor, "silver", "legs")
-      }
+      })
     };
   }
 
@@ -296,7 +297,7 @@ export function describeSource(actor, source) {
   }
 
   // Способности древа профессии — свои виды атаки (PLAN 4.353): «Двуручник», «Прямо в глаз», «Калечащая рана», «Вихрь»
-  if (!isMonster) Object.assign(types, treeAttackTypes(actor, w));
+  if (!isMonster) { Object.assign(types, treeAttackTypes(actor, w)); treeAdjustTypes(actor, types); }
 
   // Урон: рукопашное оружие добавляет удар рукой; ближнее и метательное — бонус урона по Тел (стр. 48, 72)
   let damage = w.damage || "0";

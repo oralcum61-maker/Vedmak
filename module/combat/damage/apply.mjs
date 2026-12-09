@@ -13,7 +13,7 @@ import { glyphSum, weaponRunewords } from "../../crafting/glyphs.mjs";
 import { registerCombatHook, getCombatHook } from "../combat-hooks.mjs";
 import { hasTechnique, findTechnique } from "../techniques/common.mjs";
 import { wearArmor, absorbByShield, snapshotArmorSp, diffArmorSp, undoArmorWear } from "./armor.mjs";
-import { steelAfterDamage, breakWhirlOnHit } from "../tree-abilities.mjs";
+import { steelAfterDamage, breakWhirlOnHit, rageGain } from "../tree-abilities.mjs";
 
 const actorOfRef = ref => resolveActor(ref?.tokenUuid) ?? resolveActor(ref?.actorUuid);
 
@@ -356,6 +356,16 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
         crit: !!dmg.crit,
         diceCount: Number(dmg.diceCount) || 0
       }));
+      // Ярость Варвара восполняется: нанёс или получил крит, нанёс смертельный удар (PLAN 4.355)
+      if (dmg.crit && dmg.crit.wound !== undefined) {
+        for (const [who, why] of [[actor, "получил крит"], [attacker, "нанёс крит"]]) {
+          const line = who ? await rageGain(who, why) : null;
+          if (line) report.lines.push(line);
+        }
+      } else if (attacker && hpBefore >= 0 && actor.system.hp.value < 0) {
+        const line = await rageGain(attacker, "смертельный удар");
+        if (line) report.lines.push(line);
+      }
       const targetTok = dmg.target?.tokenUuid ? fromUuidSync(dmg.target.tokenUuid) : null;
       report.lines.push(...await flightAfterDamage(
         actor, dealt, {

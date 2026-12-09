@@ -17,7 +17,11 @@ import { registerChatAction } from "./chat-actions.mjs";
 const SYS = "vedmak";
 
 /** Профессии по ключу и, для своих профессий без ключа, по названию. */
-const PROF_NAMES = { witcher: "Ведьмак", warrior: "Воин", medic: "Медик", criminal: "Преступник", swordmaster: "Мастер меча" };
+const PROF_NAMES = {
+  witcher: "Ведьмак", warrior: "Воин", medic: "Медик", criminal: "Преступник", swordmaster: "Мастер меча",
+  barbarian: "Варвар", fistfighter: "Кулачный боец", poacher: "Браконьер", hunter: "Ловчий", hunterAlz: "Охотник",
+  "mercenary-leo": "Наёмник", "secret-agent-leo": "Тайный агент"
+};
 
 /** Уровень способности древа; 0 — нет способности или профессия другая. */
 export function treeLevel(actor, name, profKeys = null) {
@@ -97,27 +101,64 @@ export function treeAttackTypes(actor, w) {
     };
   }
   // «Калечащая рана» Медика: Инт + уровень −6; при попадании параметр −1 за каждые 3 сверх защиты
-  const cripple = treeLevel(actor, "Калечащая рана", ["medic"]);
-  if (cripple) {
+  // «Калечащий удар» Мастера меча — то же, через Тел
+  for (const [name, prof, aStat, who] of [["Калечащая рана", "medic", "int", "Медика"], ["Калечащий удар", "swordmaster", "body", "Мастера меча"]]) {
+    const cripple = treeLevel(actor, name, [prof]);
+    if (!cripple) continue;
     for (const [stat, label] of [["ref", "Реа"], ["body", "Тел"], ["spd", "Скор"]]) {
       out[`treeCripple_${stat}`] = {
-        label: `Калечащая рана: ${label}`, mod: -6, damage: 1,
-        ability: { stat: "int", label: "Калечащая рана", value: cripple },
+        label: `${name}: ${label}`, mod: -6, damage: 1,
+        ability: { stat: aStat, label: name, value: cripple },
         tree: { key: "cripple", stat },
-        hint: `Способность Медика: Инт + Калечащая рана −6. При попадании ${label} цели −1 за каждые 3 сверх броска защиты; снять — Эффективной хирургией выше результата атаки.`
+        hint: `Способность ${who}: ${STATS[aStat].abbr} + ${name} −6. При попадании ${label} цели −1 за каждые 3 сверх броска защиты; снять — Эффективной хирургией выше результата атаки.`
       };
     }
   }
   // «Двойной выстрел» Воина: из лука или метательным — Лвк + уровень вместо навыка; при попадании второй снаряд
   // в случайную часть тела (allowedHits +1, вторая карточка урона — workflow.mjs)
+  // «Разделяющиеся снаряды» Браконьера — то же из лука или арбалета
   const dbl = treeLevel(actor, "Двойной выстрел", ["warrior"]);
-  if (dbl && (w.isBow || w.isThrown)) {
+  const split = treeLevel(actor, "Разделяющиеся снаряды", ["poacher"]);
+  if ((dbl && (w.isBow || w.isThrown)) || (split && (w.isBow || w.isCrossbow))) {
+    const name = dbl && (w.isBow || w.isThrown) ? "Двойной выстрел" : "Разделяющиеся снаряды";
     out.treeDoubleShot = {
-      label: "Двойной выстрел", mod: 0, damage: 1,
-      ability: { stat: "dex", label: "Двойной выстрел", value: dbl },
+      label: name, mod: 0, damage: 1,
+      ability: { stat: "dex", label: name, value: name === "Двойной выстрел" ? dbl : split },
       tree: { key: "doubleShot" },
       hint: "Способность Воина: Лвк + Двойной выстрел вместо навыка. При попадании — два снаряда: второй в случайную часть тела. Защита одна на оба; отбивание — с −6 вместо −3.",
       hit: "Два снаряда: второй — в случайную часть тела."
+    };
+  }
+  // «Крыло сокола» Мастера меча: 5 Вын, Тел + уровень по всем в 2 м перед собой, всегда в туловище
+  const falcon = treeLevel(actor, "Крыло сокола", ["swordmaster"]);
+  if (falcon && melee && w.skill === "swordsmanship") {
+    out.treeFalcon = {
+      label: "Крыло сокола", mod: 0, damage: 1, staCost: 5, location: "torso",
+      ability: { stat: "body", label: "Крыло сокола", value: falcon },
+      tree: { key: "falcon" },
+      hint: "Способность Мастера меча: 5 Вын, размашистый удар по всем перед собой в 2 м — столько атак, сколько мечей. Всегда в туловище."
+    };
+  }
+  // «Мёртвый глаз» Ловчего: раз за раунд, 5 Вын — выстрел без штрафов прицеливания по частям тела
+  const deadEye = treeLevel(actor, "Мёртвый глаз", ["hunter"]);
+  if (deadEye && w.isRanged) {
+    out.treeDeadEye = {
+      label: "Мёртвый глаз", mod: 0, damage: 1, staCost: 5,
+      ability: { stat: "dex", label: "Мёртвый глаз", value: deadEye },
+      tree: { key: "deadEye", noAimPenalty: true },
+      hint: "Способность Ловчего: раз за раунд в любой момент, 5 Вын. Прицельный выстрел без штрафа части тела."
+    };
+  }
+  // «Coup De Grace» Тайного агента: дезориентированная цель или засада, колющим или рубящим −3 — мимо брони, ×3,
+  // кровотечение наверняка, 2d6 раундов без голоса
+  const coup = treeLevel(actor, "Coup De Grace", ["secret-agent-leo"]);
+  if (coup && melee && (w.damageTypes ?? []).some(t => t === "piercing" || t === "slashing")) {
+    out.treeCoup = {
+      label: "Coup De Grace", mod: -3, damage: 3, ignoreArmor: true, status: "bleeding",
+      ability: { stat: "ref", label: "Coup De Grace", value: coup },
+      tree: { key: "coup" },
+      hint: "Способность Тайного агента: цель дезориентирована или в засаде, действие, Реа + уровень −3 (точность оружия учитывается). Урон ×3 мимо брони, кровотечение наверняка, 2d6 раундов без голоса.",
+      hit: "Горло перерезано: кровотечение; цель не может произносить звуки 2d6 раундов."
     };
   }
   // «Вихрь» Ведьмака — пока он идёт: Реа + Вихрь по всем в досягаемости
@@ -147,36 +188,64 @@ export function applyTreeArmorPiercing(weapon, formula) {
  * Поправки атаки от способностей древа (rollAttack и окно атаки): «Тактическое преимущество» против цели,
  * «Максимальная дистанция» против штрафа дистанции.
  */
-export function treeAttackParts(actor, target, { isRanged = false, bandMod = 0 } = {}) {
+export function treeAttackParts(actor, target, { isRanged = false, bandMod = 0, skill = "" } = {}) {
   const parts = [];
   const tac = tacticalAgainst(actor, target);
-  if (tac) parts.push({ label: "Тактическое преимущество", value: 3 });
-  const maxRange = isRanged && bandMod < 0 ? treeLevel(actor, "Максимальная дистанция", ["warrior"]) : 0;
-  if (maxRange) {
-    const cut = Math.min(-bandMod, Math.floor(maxRange / 2));
-    if (cut > 0) parts.push({ label: "Максимальная дистанция", value: cut });
+  if (tac) parts.push({ label: tac, value: 3 });
+  // «Максимальная дистанция» Воина и «Орлиный взор» Браконьера: штраф дистанции меньше на уровень/2
+  for (const [name, prof] of [["Максимальная дистанция", "warrior"], ["Орлиный взор", "poacher"]]) {
+    const lvl = isRanged && bandMod < 0 ? treeLevel(actor, name, [prof]) : 0;
+    const cut = Math.min(-bandMod, Math.floor(lvl / 2));
+    if (cut > 0) parts.push({ label: name, value: cut });
   }
+  for (const e of actor?.effects ?? []) {
+    if (!e.active) continue;
+    // «Снайперская позиция» Ловчего: +уровень/2 к дальним атакам с этой позиции
+    if (isRanged && e.flags?.[SYS]?.sniperNest) parts.push({ label: "Снайперская позиция", value: e.flags[SYS].sniperNest.bonus });
+    // «En Garde» Тайного агента: +½ отмеченных целей к атакам до начала его хода
+    if (e.flags?.[SYS]?.enGarde?.bonus) parts.push({ label: "En Garde", value: e.flags[SYS].enGarde.bonus });
+  }
+  // «Пьяный вояка» Кулачного бойца: пьян — +уровень/2 к Борьбе
+  const drunk = skill === "brawling" && actor?.statuses?.has("intoxicated") ? treeLevel(actor, "Пьяный вояка", ["fistfighter"]) : 0;
+  if (drunk >= 2) parts.push({ label: "Пьяный вояка", value: Math.floor(drunk / 2) });
   return parts;
 }
 
-/** Поправки защиты: «Тактическое преимущество» против атакующего. */
-export function treeDefenseParts(actor, attacker) {
-  return tacticalAgainst(actor, attacker) ? [{ label: "Тактическое преимущество", value: 3 }] : [];
+/** Поправки защиты: «Тактическое преимущество» против атакующего, «Пьяный вояка» к уклонению. */
+export function treeDefenseParts(actor, attacker, { defense = "" } = {}) {
+  const parts = [];
+  const tac = tacticalAgainst(actor, attacker);
+  if (tac) parts.push({ label: tac, value: 3 });
+  const drunk = defense === "dodge" && actor?.statuses?.has("intoxicated") ? treeLevel(actor, "Пьяный вояка", ["fistfighter"]) : 0;
+  if (drunk >= 2) parts.push({ label: "Пьяный вояка", value: Math.floor(drunk / 2) });
+  return parts;
 }
 
-/** Урон ближнего боя «Ярости» Ведьмака: отравлен — +уровень. */
-export function treeMeleeDamageBonus(actor) {
-  const rage = treeLevel(actor, "Ярость", ["witcher"]);
-  if (!rage || !actor.statuses?.has("poisoned")) return null;
-  return { value: rage, note: `Ярость (отравлен): +${rage} к урону в ближнем бою. Цель — безопасное место или отравитель; выйти раньше — Стойкость СЛ 15.` };
+/**
+ * Прибавки к урону атаки: «Ярость» отравленного Ведьмака (ближний бой), «Ярость» Варвара (+2 к любому урону),
+ * «Избранное оружие» Наёмника (+1 за каждые 2 уровня).
+ */
+export function treeDamageBonuses(actor, { isRanged = false, itemId = null } = {}) {
+  const out = [];
+  const wRage = treeLevel(actor, "Ярость", ["witcher"]);
+  if (wRage && !isRanged && actor.statuses?.has("poisoned")) {
+    out.push({ value: wRage, note: `Ярость (отравлен): +${wRage} к урону в ближнем бою. Цель — безопасное место или отравитель; выйти раньше — Стойкость СЛ 15.` });
+  }
+  if (actor?.effects?.some(e => e.active && e.flags?.[SYS]?.barbRage)) out.push({ value: 2, note: "Ярость варвара: +2 к урону." });
+  const fav = treeLevel(actor, "Избранное оружие", ["mercenary-leo"]);
+  if (fav >= 2 && itemId && actor.getFlag?.(SYS, "favoredWeapon") === itemId) {
+    out.push({ value: Math.floor(fav / 2), note: `Избранное оружие: +${Math.floor(fav / 2)} к урону.` });
+  }
+  return out;
 }
 
+/** Название эффекта «Тактического преимущества» (или «Оценки происходящего»), если он против этого противника. */
 function tacticalAgainst(actor, other) {
-  if (!actor || !other) return false;
+  if (!actor || !other) return "";
   const eff = actor.effects?.find(e => e.active && e.flags?.[SYS]?.tactical);
-  if (!eff) return false;
+  if (!eff) return "";
   const ids = eff.flags[SYS].tactical.ids ?? [];
-  return ids.includes(other.uuid) || (other.token && ids.includes(other.token.uuid)) || ids.includes(other.id);
+  return ids.includes(other.uuid) || (other.token && ids.includes(other.token.uuid)) || ids.includes(other.id) ? eff.name : "";
 }
 
 /* ------------------------------------------------------- Проверка способности */
@@ -234,9 +303,10 @@ async function spendSta(actor, n, label) {
 }
 
 /** Оружие ближнего боя в руках: одно — сразу, несколько — окно выбора. */
-async function pickMeleeWeapon(actor, label) {
-  const list = (actor.itemTypes?.weapon ?? []).filter(w => isMelee(w.system) && isReadyWeapon(actor, w));
-  if (!list.length) { ui.notifications.warn(`${label}: нужно оружие ближнего боя в руках.`); return null; }
+async function pickMeleeWeapon(actor, label, { ranged = false, any = false } = {}) {
+  const list = (actor.itemTypes?.weapon ?? []).filter(w => (any ? true : ranged ? w.system.isRanged : isMelee(w.system))
+    && (any || isReadyWeapon(actor, w)));
+  if (!list.length) { ui.notifications.warn(`${label}: нужно ${any ? "оружие" : ranged ? "дальнобойное оружие в руках" : "оружие ближнего боя в руках"}.`); return null; }
   if (list.length === 1) return list[0];
   const options = list.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join("");
   const id = await foundry.applications.api.DialogV2.wait({
@@ -254,10 +324,10 @@ async function pickMeleeWeapon(actor, label) {
 }
 
 /** Противники в досягаемости оружия: токены сцены другой стороны (не союзники) не дальше досягаемости. */
-function foesInReach(actor, weapon) {
+function foesInReach(actor, weapon, meters = 0) {
   const me = actorToken(actor);
   if (!me) return [];
-  const reach = reachOf(weapon);
+  const reach = meters || reachOf(weapon);
   const limit = reach > 1 ? reach : Math.max(reach, canvas.grid?.distance ?? 2);
   const out = [];
   for (const t of canvas.tokens?.placeables ?? []) {
@@ -280,11 +350,38 @@ function foesWithin(actor, meters) {
 }
 
 /** Способности, бросок которых ведёт этот модуль (rollAbility). */
-const HANDLERS = {
-  "witcher|Быстрый удар": quickStrike,
+let HANDLERS = null;
+/** Таблица строится при первом броске: формы ниже объявлены позже (константы-фабрики). */
+const handlers = () => (HANDLERS ??= {
+  "witcher|Быстрый удар": extraAttackFor({ intro: "Закончив ход: 5 Вын. Успех — ещё одна атака по этому противнику в этот раунд (можно разоружение, подсечку и т. п.)." }),
   "witcher|Вихрь": startWhirl,
   "warrior|Крепче стали": steelCheck,
-  "warrior|Тактическое преимущество": tacticalCheck,
+  "warrior|Тактическое преимущество": tacticalFor("dex"),
+  // Дополнения (PLAN 4.355)
+  "swordmaster|Оценка происходящего": tacticalFor("ref"),
+  "swordmaster|Калечащий удар": ab => openTreeAttack(ab, "treeCripple_ref"),
+  "swordmaster|Глубокий порез": bloodyWound,
+  "swordmaster|Крыло сокола": ab => openTreeAttack(ab, "treeFalcon", { reach: 2 }),
+  "swordmaster|Отскок": counterCheck({ sta: 5, stat: "ref", intro: "После атаки: 5 Вын. Успех — сместиться от цели на Прж метров в любую сторону.",
+    win: a => `Можно сместиться от цели на ${a.system.derived?.leap ?? "Прж"} м.` }),
+  "swordmaster|Третий меч": dcCheck({ dc: 16, intro: "В начале раунда. Успех — третий меч в «Крыле сокола» и доп. быстрая атака им (урон ½, без прибавки Тел).",
+    win: () => "Третий меч в деле: ещё один удар в «Крыле сокола» и доп. быстрая атака (урон ½, без прибавки Тел)." }),
+  "barbarian|Ярость": enterRage,
+  "barbarian|Верхний рубящий": nextAttackFor({ sta: 5, foeStat: "dex", mod: -3, melee: true,
+    intro: "До броска атаки: 5 Вын, против Лвк ×3 цели с −3. Успех — +2d6 к урону следующей атаки (в ярости +3d6).",
+    buff: a => ({ formula: rageOn(a) ? "3d6" : "2d6", label: "Верхний рубящий" }) }),
+  "barbarian|Шквал": extraAttackFor({ half: true, intro: "Совершив атаку: 5 Вын. Успех — ещё одна атака по цели с уменьшенным вдвое уроном." }),
+  "barbarian|Улучшенный метаболизм": metabolism,
+  "barbarian|Боевой клич": warCry,
+  "fistfighter|Готовый к погрому": counterCheck({ foeStat: "will", stat: "will", intro: "Против Воли ×3 цели. Успех — цель нервничает: −2 к следующему действию против вас.",
+    apply: "rattled", win: (a, t) => `«${t.actor.name}» нервничает: −2 к следующему действию против «${a.name}».` }),
+  "poacher|Слабое место": weakSpot,
+  "hunterAlz|Слабое место": weakSpot,
+  "hunter|Снайперская позиция": sniperNest,
+  "hunter|Мёртвый глаз": ab => openTreeAttack(ab, "treeDeadEye", { ranged: true }),
+  "mercenary-leo|Избранное оружие": favoredWeapon,
+  "secret-agent-leo|Coup De Grace": ab => openTreeAttack(ab, "treeCoup"),
+  "secret-agent-leo|En Garde": enGarde,
   "warrior|Двуручник": ab => openTreeAttack(ab, "treeTwoHand"),
   "swordmaster|Двуручник": ab => openTreeAttack(ab, "treeTwoHand"),
   "criminal|Прямо в глаз": ab => openTreeAttack(ab, "treeEye"),
@@ -292,43 +389,48 @@ const HANDLERS = {
   "medic|Кровавая рана": bloodyWound,
   "medic|Практическая резня": practicalButchery,
   "medic|Эффективная хирургия": effectiveSurgery
-};
+});
 
 /** Обработчик броска способности древа или null (тогда — обычная проверка). */
 export function treeAbilityHandler(actor, ab) {
   const prof = actor?.system?.profession;
   if (!prof || !ab?.name) return null;
   const key = prof.system?.key || Object.entries(PROF_NAMES).find(([, n]) => n === prof.name)?.[0] || "";
-  const fn = HANDLERS[`${key}|${ab.name}`];
+  const fn = handlers()[`${key}|${ab.name}`];
   return fn ? opts => fn({ actor, ab, opts: opts ?? {} }) : null;
 }
 
 /** Способность-вид атаки: окно атаки с этим видом. */
-async function openTreeAttack({ actor, ab, opts }, typeKey) {
-  const w = await pickMeleeWeapon(actor, ab.name);
+async function openTreeAttack({ actor, ab, opts }, typeKey, { reach = 0, ranged = false } = {}) {
+  const w = await pickMeleeWeapon(actor, ab.name, { ranged });
   if (!w) return null;
   const { attack } = await import("./attack.mjs");
-  return attack(actor, { kind: "weapon", itemId: w.id }, { attackType: typeKey, skipDialog: !!opts.skipDialog });
+  // «Крыло сокола» — по всем противникам в 2 м
+  const targets = reach ? foesInReach(actor, null, reach) : null;
+  return attack(actor, { kind: "weapon", itemId: w.id }, { attackType: typeKey, skipDialog: !!opts.skipDialog, ...(targets?.length ? { targets } : {}) });
 }
 
-/** «Быстрый удар»: после хода — 5 Вын, СЛ = Реа цели ×3; успех — ещё одна атака по ней. */
-async function quickStrike({ actor, ab, opts }) {
+/**
+ * Дополнительная атака: «Быстрый удар» Ведьмака (после хода) и «Шквал» Варвара (после атаки, урон ½):
+ * 5 Вын, СЛ = Реа цели ×3; успех — кнопка атаки по ней.
+ */
+const extraAttackFor = ({ half = false, intro }) => async ({ actor, ab, opts }) => {
   const t = firstTarget(actor);
-  if (!t) return ui.notifications.warn("Быстрый удар: выберите цель — противника, по которому удар.");
+  if (!t) return ui.notifications.warn(`${ab.name}: выберите цель — противника, по которому удар.`);
   const dc = (t.actor.system.stats?.ref?.effective ?? 0) * 3;
-  const parts = abilityParts(actor, "ref", ab.name, ab.value);
-  const res = await treeRoll(actor, { title: ab.name, subtitle: `Против ${t.actor.name}: Реа ×3`, parts, dc, skipDialog: opts.skipDialog,
-    intro: "Закончив ход: 5 Вын. Успех — ещё одна атака по этому противнику в этот раунд (можно разоружение, подсечку и т. п.)." });
+  const parts = abilityParts(actor, ab.stat || "ref", ab.name, ab.value);
+  const res = await treeRoll(actor, { title: ab.name, subtitle: `Против ${t.actor.name}: Реа ×3`, parts, dc, skipDialog: opts.skipDialog, intro });
   if (!res) return null;
   if (!(await spendSta(actor, 5, ab.name))) return null;
   const lines = ["Потрачено 5 Вын."];
-  if (res.success) lines.push(`Ещё одна атака по «${t.actor.name}» в этот раунд.`);
+  if (res.success) lines.push(`Ещё одна атака по «${t.actor.name}» в этот раунд${half ? " — урон вдвое меньше" : ""}.`);
+  if (half && rageOn(actor)) lines.push("В ярости — можно бросить «Шквал» ещё раз с −3, без Вын.");
   return postTreeCard(actor, res, {
     lines,
     buttons: res.success ? [{ action: "treeAct", mode: "quickStrike", label: "Атаковать ещё раз" }] : [],
-    tree: res.success ? { key: "quickStrike", actorUuid: actor.uuid, target: targetInfo(t) } : null
+    tree: res.success ? { key: "quickStrike", actorUuid: actor.uuid, target: targetInfo(t), half, name: ab.name } : null
   });
-}
+};
 
 /** «Вихрь»: 5 Вын за раунд; проверка Вихря — это атака по всем в досягаемости. */
 async function startWhirl({ actor, ab, opts }) {
@@ -426,34 +528,37 @@ async function steelCheck({ actor, ab, opts }) {
 
 /* ------------------------------------------------- Тактическое преимущество */
 
-async function tacticalCheck({ actor, ab, opts }) {
-  const parts = abilityParts(actor, "int", ab.name, ab.value);
+/** «Тактическое преимущество» Воина (против Лвк ×3) и «Оценка происходящего» Мастера меча (против Реа ×3). */
+const tacticalFor = foeStat => async ({ actor, ab, opts }) => {
+  const abbr = STATS[foeStat].abbr;
+  const parts = abilityParts(actor, ab.stat || "int", ab.name, ab.value);
   const res = await treeRoll(actor, { title: ab.name, subtitle: "Вместо перемещения", parts, skipDialog: opts.skipDialog,
-    intro: "+3 к атаке и защите на раунд против врагов в 10 м, у которых Лвк ×3 меньше результата. Видно, что каждый из них собирается делать." });
+    intro: `+3 к атаке и защите на раунд против врагов в 10 м, у которых ${abbr} ×3 меньше результата. Видно, что каждый из них собирается делать.` });
   if (!res) return null;
-  const foes = foesWithin(actor, 10).filter(t => (t.actor.system.stats?.dex?.effective ?? 0) * 3 < res.total);
+  const foes = foesWithin(actor, 10).filter(t => (t.actor.system.stats?.[foeStat]?.effective ?? 0) * 3 < res.total);
   const old = actor.effects.filter(e => e.flags?.[SYS]?.tactical).map(e => e.id);
   if (old.length) await actor.deleteEmbeddedDocuments("ActiveEffect", old);
   const lines = [];
   if (foes.length) {
     const fight = inCombat(actor);
     await actor.createEmbeddedDocuments("ActiveEffect", [{
-      name: "Тактическое преимущество", img: "icons/skills/targeting/crosshair-pointed-orange.webp",
+      name: ab.name, img: "icons/skills/targeting/crosshair-pointed-orange.webp",
       description: `+3 к атаке и защите против: ${foes.map(t => t.actor.name).join(", ")}.`,
       ...(fight ? {} : { duration: roundsAsTime(1) }),
       flags: { [SYS]: { tactical: { ids: foes.map(t => t.document.uuid).concat(foes.map(t => t.actor.uuid)), total: res.total },
         ...(fight ? { timed: { rounds: 1, key: "tactical" } } : {}) } }
     }]);
     lines.push(`+3 к атаке и защите на раунд против: ${foes.map(t => esc(t.actor.name)).join(", ")}.`);
-  } else lines.push("В 10 м нет врагов с Лвк ×3 ниже результата.");
+  } else lines.push(`В 10 м нет врагов с ${abbr} ×3 ниже результата.`);
   return postTreeCard(actor, res, { lines });
-}
+};
 
 /* ------------------------------------------------------- Анатом (Медик) */
 
+/** «Кровавая рана» Медика и «Глубокий порез» Мастера меча: СЛ 15, кровотечение 1 за каждые 2 сверх. */
 async function bloodyWound({ actor, ab, opts }) {
   const t = firstTarget(actor);
-  const parts = abilityParts(actor, "int", ab.name, ab.value);
+  const parts = abilityParts(actor, ab.stat || "int", ab.name, ab.value);
   const res = await treeRoll(actor, { title: ab.name, subtitle: t ? `Цель: ${t.actor.name}` : "Нанося урон клинком", parts, dc: 15, skipDialog: opts.skipDialog,
     intro: "Нанося урон клинковым оружием. Успех — кровотечение 1 урон за каждые 2 сверх СЛ за раунд; остановить — Первая помощь со СЛ этой проверки." });
   if (!res) return null;
@@ -466,7 +571,7 @@ async function bloodyWound({ actor, ab, opts }) {
   return postTreeCard(actor, res, {
     lines,
     buttons: can ? [{ action: "treeAct", mode: "apply", label: `Кровотечение у «${t.actor.name}»` }] : [],
-    tree: can ? { key: "bloody", actorUuid: actor.uuid, target: targetInfo(t), rate, dc: res.total } : null
+    tree: can ? { key: "bloody", actorUuid: actor.uuid, target: targetInfo(t), rate, dc: res.total, name: ab.name } : null
   });
 }
 
@@ -500,7 +605,7 @@ registerChatAction("treeAct", async (message, button) => {
     if (!w) return null;
     const { attack } = await import("./attack.mjs");
     const card = await attack(actor, { kind: "weapon", itemId: w.id }, { targets: tree.target ? [tree.target] : undefined,
-      extraNotes: ["Быстрый удар: дополнительная атака в этот раунд."] });
+      treeHalf: !!tree.half, extraNotes: [`${tree.name || "Быстрый удар"}: дополнительная атака в этот раунд${tree.half ? ", урон вдвое меньше" : ""}.`] });
     if (card) await markTreeUsed(message);
     return card;
   }
@@ -548,14 +653,15 @@ registerGMHandler("treeApply", async ({ messageId }, userId) => {
   const message = game.messages.get(messageId);
   const tree = message?.flags?.[SYS]?.tree;
   const user = game.users.get(userId);
-  if (!tree || !user || usedTree(message) || !message.flags[SYS].check?.success) return;
+  // «Боевой клич» — без СЛ: его следствие — в самом флаге карточки
+  if (!tree || !user || usedTree(message) || (!message.flags[SYS].check?.success && tree.key !== "warCry")) return;
   const source = resolveActor(tree.actorUuid);
   if (!user.isGM && !source?.testUserPermission(user, "OWNER")) return;
   const target = resolveActor(tree.target?.tokenUuid) ?? resolveActor(tree.target?.actorUuid);
-  if (!target) return;
+  if (!target && tree.key !== "warCry") return;
   if (tree.key === "bloody") {
     await target.createEmbeddedDocuments("ActiveEffect", [{
-      name: "Кровавая рана", img: "systems/vedmak/assets/fan/status/st-bleeding.webp",
+      name: tree.name || "Кровавая рана", img: "systems/vedmak/assets/fan/status/st-bleeding.webp",
       statuses: ["bleeding"],
       description: `Кровотечение ${tree.rate} за раунд. Остановить — Первая помощь СЛ ${tree.dc}.`,
       flags: { [SYS]: { bloodyWound: { rate: tree.rate, dc: tree.dc, by: source?.name ?? "" } } }
@@ -567,6 +673,21 @@ registerGMHandler("treeApply", async ({ messageId }, userId) => {
       flags: { [SYS]: { slowHealing: { mult: 2, total: tree.total } } }
     }]);
     await rescaleWoundDays(target, 2);
+  } else if (tree.key === "rattled") {
+    const fight = inCombat(target);
+    await target.createEmbeddedDocuments("ActiveEffect", [{
+      name: `${tree.name}: нервничает`, img: "icons/magic/control/fear-fright-white.webp",
+      description: `−2 к следующему действию против «${esc(source?.name ?? "")}».`,
+      ...(fight ? {} : { duration: roundsAsTime(1) }),
+      flags: { [SYS]: { rollMods: { all: -2 }, ...(fight ? { timed: { rounds: 1, key: "rattled" } } : {}) } }
+    }]);
+  } else if (tree.key === "warCry") {
+    if (!game.combat) return;
+    for (const h of tree.hits ?? []) {
+      const tok = fromUuidSync(h.uuid);
+      const cb = game.combat.combatants.find(c => c.tokenId === tok?.id);
+      if (cb && Number.isFinite(cb.initiative)) await cb.update({ initiative: cb.initiative - h.by });
+    }
   } else if (tree.key === "surgery") {
     // Снять «Практическую резню» и «Калечащие раны» с результатом ниже этой проверки; ускорить заживление
     const hadSlow = target.effects.some(e => e.flags?.[SYS]?.slowHealing);
@@ -775,3 +896,318 @@ async function effectiveSurgery({ actor, ab, opts }) {
     tree: res.success ? { key: "surgery", actorUuid: actor.uuid, target: t?.document ? targetInfo(t) : { actorUuid: patient.uuid, tokenUuid: null, name: patient.name }, total: res.total } : null
   });
 }
+
+/* ======================================================= Дополнения (PLAN 4.355) */
+
+/** Проверка против параметра цели ×3 (или СЛ) с ценой в Вын; успех — строка и, если надо, эффект на цели. */
+const counterCheck = ({ sta = 0, stat = "ref", foeStat = "ref", intro, win, apply = "" }) => async ({ actor, ab, opts }) => {
+  const t = firstTarget(actor);
+  if (!t) return ui.notifications.warn(`${ab.name}: выберите цель.`);
+  const dc = (t.actor.system.stats?.[foeStat]?.effective ?? 0) * 3;
+  const res = await treeRoll(actor, { title: ab.name, subtitle: `Против ${t.actor.name}: ${STATS[foeStat].abbr} ×3`,
+    parts: abilityParts(actor, ab.stat || stat, ab.name, ab.value), dc, skipDialog: opts.skipDialog, intro });
+  if (!res) return null;
+  if (sta && !(await spendSta(actor, sta, ab.name))) return null;
+  const lines = sta ? [`Потрачено ${sta} Вын.`] : [];
+  if (res.success) lines.push(win(actor, t, res));
+  const can = res.success && apply;
+  return postTreeCard(actor, res, {
+    lines,
+    buttons: can ? [{ action: "treeAct", mode: "apply", label: `Наложить на «${t.actor.name}»` }] : [],
+    tree: can ? { key: apply, actorUuid: actor.uuid, target: targetInfo(t), total: res.total, name: ab.name } : null
+  });
+};
+
+/** Проверка со СЛ: успех — строка. */
+const dcCheck = ({ dc, intro, win }) => async ({ actor, ab, opts }) => {
+  const res = await treeRoll(actor, { title: ab.name, subtitle: `СЛ ${dc}`, parts: abilityParts(actor, ab.stat || "int", ab.name, ab.value), dc, skipDialog: opts.skipDialog, intro });
+  if (!res) return null;
+  return postTreeCard(actor, res, { lines: res.success ? [win(actor, res)] : [] });
+};
+
+/* ------------------------------------------------------------- Ярость Варвара */
+
+/** Варвар в ярости. */
+export const rageOn = actor => !!actor?.effects?.some(e => e.active && e.flags?.[SYS]?.barbRage);
+
+/** Очки ярости на сегодня: в начале партии — половина уровня «Ярости». */
+export function ragePoints(actor) {
+  const lvl = treeLevel(actor, "Ярость", ["barbarian"]);
+  if (!lvl) return null;
+  const max = Math.floor(lvl / 2);
+  const f = actor.getFlag(SYS, "rage");
+  return { max, points: f?.day === today() ? f.points : max };
+}
+
+/** Ярость восполняется (нанёс или получил крит, смертельный удар, пал союзник): +1 очко, не выше половины уровня. */
+export async function rageGain(actor, why) {
+  const rp = ragePoints(actor);
+  if (!rp || rp.points >= rp.max) return null;
+  await actor.setFlag(SYS, "rage", { day: today(), points: rp.points + 1 });
+  return `${actor.name}: +1 очко ярости (${why}) — ${rp.points + 1}/${rp.max}.`;
+}
+
+/** «Ярость» (определяющий навык Варвара): очко ярости — раунд ярости, +2 к урону и 5 временных ПЗ. */
+async function enterRage({ actor }) {
+  const rp = ragePoints(actor);
+  if (!rp?.points) return ui.notifications.warn(`${actor.name}: очков ярости нет (восполняются критами и смертельными ударами).`);
+  if (rageOn(actor)) return ui.notifications.info(`${actor.name} уже в ярости.`);
+  await actor.setFlag(SYS, "rage", { day: today(), points: rp.points - 1 });
+  const fight = inCombat(actor);
+  await actor.createEmbeddedDocuments("ActiveEffect", [{
+    name: "Ярость", img: "icons/magic/control/fear-fright-monster-red.webp",
+    description: "Раунд ярости: +2 ко всем броскам урона, 5 временных ПЗ. Сильнее «Верхний рубящий», «Шквал», «Улучшенный метаболизм».",
+    ...(fight ? {} : { duration: roundsAsTime(1) }),
+    flags: { [SYS]: { barbRage: true, ...(fight ? { timed: { rounds: 1, key: "barbRage" } } : {}) } }
+  }]);
+  // Временные ПЗ персонажа — запас адреналина `tempHp`: урон списывает их первыми (apply.mjs)
+  await actor.update({ "system.adrenaline.tempHp": Math.max(actor.system.adrenaline?.tempHp ?? 0, 5) });
+  return ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }),
+    content: `<div class="vedmak-card"><header class="card-head"><div class="card-ident"><span class="card-name">Ярость</span><span class="card-sub">${esc(actor.name)}</span></div></header><div class="card-body"><p class="card-note">Раунд ярости: +2 к урону, 5 временных ПЗ. Очков ярости осталось: ${rp.points - 1}/${rp.max}.</p></div></div>` });
+}
+
+/* ------------------------------------------------------ Бонус к следующей атаке */
+
+/**
+ * «Верхний рубящий» Варвара, «Слабое место» Браконьера и Охотника: проверка против параметра цели ×3 — успех кладёт
+ * на персонажа эффект, который заберёт следующая атака (`consumeNextAttack` в rollAttack).
+ */
+const nextAttackFor = ({ sta = 0, foeStat, mod = 0, melee = false, ranged = false, intro, buff }) => async ({ actor, ab, opts }) => {
+  const t = firstTarget(actor);
+  if (!t) return ui.notifications.warn(`${ab.name}: выберите цель.`);
+  const dc = (t.actor.system.stats?.[foeStat]?.effective ?? 0) * 3;
+  const parts = abilityParts(actor, ab.stat || "int", ab.name, ab.value);
+  if (mod) parts.push({ label: ab.name, value: mod });
+  const res = await treeRoll(actor, { title: ab.name, subtitle: `Против ${t.actor.name}: ${STATS[foeStat].abbr} ×3`, parts, dc, skipDialog: opts.skipDialog, intro });
+  if (!res) return null;
+  if (sta && !(await spendSta(actor, sta, ab.name))) return null;
+  const lines = sta ? [`Потрачено ${sta} Вын.`] : [];
+  if (res.success) {
+    const b = { ...buff(actor), melee, ranged, target: t.actor.uuid };
+    const old = actor.effects.filter(e => e.flags?.[SYS]?.nextAttack).map(e => e.id);
+    if (old.length) await actor.deleteEmbeddedDocuments("ActiveEffect", old);
+    await actor.createEmbeddedDocuments("ActiveEffect", [{
+      name: ab.name, img: "icons/skills/targeting/target-strike-triple-blue.webp",
+      description: `Следующая атака${b.melee ? " в ближнем бою" : b.ranged ? " дальнобойным" : ""}: ${b.text ?? `+${b.formula} к урону`}.`,
+      flags: { [SYS]: { nextAttack: b } }
+    }]);
+    lines.push(`Следующая атака: ${b.text ?? `+${b.formula} к урону`}.`);
+  }
+  return postTreeCard(actor, res, { lines });
+};
+
+const weakSpot = nextAttackFor({ foeStat: "dex", ranged: false,
+  intro: "1 раунд на поиск слабого места. Успех — следующая прицельная атака с −6: урон ×2 и кровотечение.",
+  buff: () => ({ mod: -6, mult: 2, status: "bleeding", aimed: true, label: "Слабое место", text: "прицельно с −6, урон ×2 и кровотечение" }) });
+
+/** Забрать бонус следующей атаки (rollAttack): слагаемые, прибавка урона, множитель, состояние, строка. */
+export async function consumeNextAttack(actor, { isRanged = false, aimed = false } = {}) {
+  const eff = actor?.effects?.find(e => e.active && e.flags?.[SYS]?.nextAttack);
+  if (!eff) return null;
+  const b = eff.flags[SYS].nextAttack;
+  if ((b.melee && isRanged) || (b.ranged && !isRanged) || (b.aimed && !aimed)) return null;
+  await eff.delete();
+  return {
+    parts: b.mod ? [{ label: b.label, value: b.mod }] : [],
+    formula: b.formula ?? "", mult: b.mult ?? 1, status: b.status ?? "",
+    note: `${b.label}: ${b.text ?? `+${b.formula} к урону`}.`
+  };
+}
+
+/* ------------------------------------------------------------- Варвар: прочее */
+
+const METABOLISM = ["poisoned", "nauseated", "intoxicated", "hallucinating"];
+
+/** «Улучшенный метаболизм»: СЛ 15 (+3 за каждый снятый сегодня, −5 в ярости) — снять отравление, тошноту, опьянение или галлюцинации. */
+async function metabolism({ actor, ab, opts }) {
+  const has = METABOLISM.filter(s => actor.statuses.has(s));
+  if (!has.length) return ui.notifications.info(`${actor.name}: ни отравления, ни тошноты, ни опьянения, ни галлюцинаций.`);
+  const f = actor.getFlag(SYS, "metabolism");
+  const used = f?.day === today() ? f.used ?? 0 : 0;
+  const dc = 15 + used * 3 - (rageOn(actor) ? 5 : 0);
+  const name = s => CONFIG.statusEffects.find(x => x.id === s)?.name ?? s;
+  const res = await treeRoll(actor, { title: ab.name, subtitle: `СЛ ${dc}: ${name(has[0])}`, parts: abilityParts(actor, ab.stat || "body", ab.name, ab.value), dc, skipDialog: opts.skipDialog,
+    intro: "Успех — снять одно из: отравление, тошнота, опьянение, галлюцинации. Каждое снятое за день — СЛ +3; в ярости СЛ −5." });
+  if (!res) return null;
+  const lines = [];
+  if (res.success) {
+    await actor.toggleStatusEffect(has[0], { active: false });
+    await actor.setFlag(SYS, "metabolism", { day: today(), used: used + 1 });
+    lines.push(`${name(has[0])} — снято. Следующее сегодня — СЛ ${dc + 3}.`);
+  }
+  return postTreeCard(actor, res, { lines });
+}
+
+/** «Боевой клич»: против Храбрости каждого врага рядом — его инициатива −1 за каждое очко сверх, до конца раунда. */
+async function warCry({ actor, ab, opts }) {
+  const foes = foesWithin(actor, 20);
+  if (!foes.length) return ui.notifications.warn("Боевой клич: рядом нет врагов.");
+  const res = await treeRoll(actor, { title: ab.name, subtitle: "Вступая в бой", parts: abilityParts(actor, ab.stat || "will", ab.name, ab.value), skipDialog: opts.skipDialog,
+    intro: "Против Храбрости всех врагов в округе (20 м): у кого Храбрость ниже — инициатива −1 за каждое очко разницы до конца раунда." });
+  if (!res) return null;
+  const hits = [];
+  for (const t of foes) {
+    const a = t.actor;
+    const parts = [{ label: STATS.will.label, value: a.system.stats?.will?.effective ?? 0, always: true },
+      { label: "Храбрость", value: a.system.skills?.courage?.total ?? 0, always: true }];
+    const r = await performCheck({ actor: a, title: "Храбрость", parts, toChat: false });
+    const m = res.total - r.total;
+    if (m > 0) hits.push({ uuid: t.document.uuid, name: a.name, by: m, courage: r.total });
+  }
+  const lines = hits.length ? hits.map(h => `${h.name}: Храбрость ${h.courage} — инициатива −${h.by}.`) : ["Никто не дрогнул."];
+  const msg = await postTreeCard(actor, res, { lines, tree: hits.length ? { key: "warCry", actorUuid: actor.uuid, hits } : null });
+  if (hits.length && game.combat) await asGM("treeApply", { messageId: msg.id });
+  return msg;
+}
+
+/* --------------------------------------------------------- Ловчий, Наёмник, агент */
+
+/** «Снайперская позиция»: +уровень/2 к дальним атакам с позиции, скрыт, пока Внимание врага не превзойдёт проверку. */
+async function sniperNest({ actor, ab, opts }) {
+  const res = await treeRoll(actor, { title: ab.name, subtitle: "5 полных раундов на позицию", parts: abilityParts(actor, ab.stat || "int", ab.name, ab.value), skipDialog: opts.skipDialog,
+    intro: "Позиция для стрельбы: +уровень/2 к дальним атакам, снайпер скрыт, пока Внимание врага не превзойдёт эту проверку (−3 за каждый выстрел)." });
+  if (!res) return null;
+  const old = actor.effects.filter(e => e.flags?.[SYS]?.sniperNest).map(e => e.id);
+  if (old.length) await actor.deleteEmbeddedDocuments("ActiveEffect", old);
+  const bonus = Math.floor(ab.value / 2);
+  await actor.createEmbeddedDocuments("ActiveEffect", [{
+    name: "Снайперская позиция", img: "icons/skills/ranged/target-bullseye-arrow-glowing.webp",
+    description: `+${bonus} к дальним атакам с этой позиции; скрыт, пока Внимание врага не превзойдёт ${res.total} (−3 за каждый выстрел). Ушёл с позиции — снимите эффект.`,
+    flags: { [SYS]: { sniperNest: { bonus, total: res.total } } }
+  }]);
+  return postTreeCard(actor, res, { lines: [`+${bonus} к дальним атакам; скрыт, пока Внимание врага не превзойдёт ${res.total}.`] });
+}
+
+/** «Избранное оружие»: выбрать оружие; +1 к урону за каждые 2 уровня (и к Надёжности — правится вручную). */
+async function favoredWeapon({ actor, ab }) {
+  const w = await pickMeleeWeapon(actor, ab.name, { any: true });
+  if (!w) return null;
+  await actor.setFlag(SYS, "favoredWeapon", w.id);
+  const n = Math.floor(ab.value / 2);
+  ui.notifications.info(`${actor.name}: избранное оружие — «${w.name}» (+${n} к урону${n ? `, +${n} к Надёжности — поправьте у оружия` : ""}).`);
+  return w;
+}
+
+/** «En Garde»: против Лвк ×3 всех в радиусе ближнего боя — +½ числа отмеченных к атакам до начала следующего хода. */
+async function enGarde({ actor, ab, opts }) {
+  const foes = foesWithin(actor, Math.max(2, canvas.grid?.distance ?? 2));
+  if (!foes.length) return ui.notifications.warn("En Garde: рядом нет противников.");
+  const res = await treeRoll(actor, { title: ab.name, subtitle: "Действие перемещения", parts: abilityParts(actor, ab.stat || "int", ab.name, ab.value), skipDialog: opts.skipDialog,
+    intro: "Против Лвк ×3 всех в радиусе ближнего боя: штраф «Объединения усилий» не действует, +½ числа отмеченных к атакам до начала следующего хода." });
+  if (!res) return null;
+  const marked = foes.filter(t => (t.actor.system.stats?.dex?.effective ?? 0) * 3 < res.total);
+  const bonus = Math.floor(marked.length / 2);
+  const lines = [];
+  if (marked.length) {
+    const old = actor.effects.filter(e => e.flags?.[SYS]?.enGarde).map(e => e.id);
+    if (old.length) await actor.deleteEmbeddedDocuments("ActiveEffect", old);
+    const fight = inCombat(actor);
+    await actor.createEmbeddedDocuments("ActiveEffect", [{
+      name: "En Garde", img: "icons/skills/melee/swords-parry-block-blue.webp",
+      description: `Отмечены: ${marked.map(t => t.actor.name).join(", ")}. Штраф «Объединения усилий» не действует; +${bonus} к атакам.`,
+      ...(fight ? {} : { duration: roundsAsTime(1) }),
+      flags: { [SYS]: { enGarde: { bonus, ids: marked.map(t => t.document.uuid) }, ...(fight ? { timed: { rounds: 1, key: "enGarde" } } : {}) } }
+    }]);
+    lines.push(`Отмечены: ${marked.map(t => esc(t.actor.name)).join(", ")} — «Объединение усилий» не действует${bonus ? `, +${bonus} к атакам` : ""}.`);
+  } else lines.push("Никого не удалось отметить.");
+  return postTreeCard(actor, res, { lines });
+}
+
+/* ------------------------------------------- Особые формы видов атаки и безоружных */
+
+/** «Искусство тяжёлых ударов» Мастера меча: штраф сильной атаки −2 / −1 / 0 на 3 / 6 / 10 уровне (describeSource). */
+export function treeAdjustTypes(actor, types) {
+  const lvl = treeLevel(actor, "Искусство тяжёлых ударов", ["swordmaster"]);
+  if (lvl >= 3 && types.strong) {
+    const mod = lvl >= 10 ? 0 : lvl >= 6 ? -1 : -2;
+    types.strong = { ...types.strong, mod, hint: `${types.strong.hint ?? ""} Искусство тяжёлых ударов: штраф ${mod || "снят"}.`.trim() };
+  }
+  return types;
+}
+
+/** «Крепче стали» Кулачного бойца: +1d6 к удару рукой и ногой за каждые 2 уровня; с 1-го — урон по ПЗ (смертельный). */
+export function treeUnarmed(actor, weapon) {
+  const lvl = treeLevel(actor, "Крепче стали", ["fistfighter"]);
+  if (!lvl) return weapon;
+  const dice = Math.floor(lvl / 2);
+  const add = f => (dice && f ? `${f} + ${dice}d6` : f);
+  return { ...weapon, punch: add(weapon.punch), kick: add(weapon.kick), nonLethal: false, treeSteelFists: true };
+}
+
+/* ------------------------------------- Кнопки на карточке защиты: момент и расчётный выстрел */
+
+/** Что предложить на карточке защиты (buildOutcome): после парирования — «Воспользоваться моментом» защищающемуся,
+ *  после промаха дальнобойным — «Расчётный выстрел» стрелку. */
+export function defenseTreeOffers(attack, defenderRef, r) {
+  const out = {};
+  const defender = resolveActor(defenderRef?.tokenUuid) ?? resolveActor(defenderRef?.actorUuid);
+  const attacker = resolveActor(attack?.attacker?.tokenUuid) ?? resolveActor(attack?.attacker?.actorUuid);
+  if (!r.hit && r.defense === "parry" && treeLevel(defender, "Воспользоваться моментом", ["fistfighter"])) {
+    out.treeMoment = { dc: (attacker?.system?.stats?.ref?.effective ?? 0) * 3 };
+  }
+  if (!r.hit && attack?.isRanged && !attack.spell && treeLevel(attacker, "Расчётный выстрел", ["hunter"])) {
+    const stat = r.defense === "dodge" ? "ref" : "dex";
+    out.treeCalc = { dc: (defender?.system?.stats?.[stat]?.effective ?? 0) * 3, stat };
+  }
+  return out;
+}
+
+registerChatAction("treeMoment", async (message, button, event) => {
+  const def = message?.flags?.[SYS]?.defense;
+  if (!def?.treeMoment || def.treeMomentUsed) return ui.notifications.info("Уже использовано.");
+  const actor = resolveActor(def.defender.tokenUuid) ?? resolveActor(def.defender.actorUuid);
+  if (!actor?.isOwner) return ui.notifications.warn("Бросает владелец защищающегося или ведущий.");
+  const lvl = treeLevel(actor, "Воспользоваться моментом", ["fistfighter"]);
+  const res = await treeRoll(actor, { title: "Воспользоваться моментом", subtitle: `Против Реа ×3 нападавшего (${def.treeMoment.dc})`,
+    parts: abilityParts(actor, "ref", "Воспользоваться моментом", lvl), dc: def.treeMoment.dc, skipDialog: !!event?.shiftKey,
+    intro: "После успешного парирования. Успех — нападавший отброшен на 1d6/2 м и сбит с ног." });
+  if (!res) return null;
+  const lines = [];
+  if (res.success) lines.push(`${def.attack.attacker.name} отброшен на ${Math.max(1, Math.floor((await new Roll("1d6").evaluate()).total / 2))} м и сбит с ног.`);
+  await postTreeCard(actor, res, { lines });
+  return asGM("treeDefenseUse", { messageId: message.id, key: "treeMoment", success: !!res.success, total: res.total });
+});
+
+registerChatAction("treeCalc", async (message, button, event) => {
+  const def = message?.flags?.[SYS]?.defense;
+  if (!def?.treeCalc || def.treeCalcUsed) return ui.notifications.info("Уже использовано.");
+  const actor = resolveActor(def.attack.attacker.tokenUuid) ?? resolveActor(def.attack.attacker.actorUuid);
+  if (!actor?.isOwner) return ui.notifications.warn("Бросает стрелок или ведущий.");
+  const lvl = treeLevel(actor, "Расчётный выстрел", ["hunter"]);
+  const res = await treeRoll(actor, { title: "Расчётный выстрел", subtitle: `Против ${STATS[def.treeCalc.stat].abbr} ×3 цели (${def.treeCalc.dc})`,
+    parts: abilityParts(actor, "dex", "Расчётный выстрел", lvl), dc: def.treeCalc.dc, skipDialog: !!event?.shiftKey,
+    intro: "После промаха: 3 Вын. Успех — снаряд всё же попадает, но с половиной урона." });
+  if (!res) return null;
+  if (!(await spendSta(actor, 3, "Расчётный выстрел"))) return null;
+  await postTreeCard(actor, res, { lines: ["Потрачено 3 Вын.", ...(res.success ? ["Снаряд попал — половина урона (кнопка «Урон» на карточке защиты)."] : [])] });
+  return asGM("treeDefenseUse", { messageId: message.id, key: "treeCalc", success: !!res.success, total: res.total });
+});
+
+/** Ведущий отмечает карточку защиты: «момент» — нападавший сбит с ног; «расчётный выстрел» — попадание с половиной урона. */
+registerGMHandler("treeDefenseUse", async ({ messageId, key, success, total }, userId) => {
+  const message = game.messages.get(messageId);
+  const def = message?.flags?.[SYS]?.defense;
+  const user = game.users.get(userId);
+  if (!def?.[key] || def[`${key}Used`] || !user || !["treeMoment", "treeCalc"].includes(key)) return;
+  const who = key === "treeMoment" ? def.defender : def.attack.attacker;
+  const actor = resolveActor(who.tokenUuid) ?? resolveActor(who.actorUuid);
+  if (!user.isGM && !actor?.testUserPermission(user, "OWNER")) return;
+  const ok = !!success && Number(total) > Number(def[key].dc);
+  const patch = { [`flags.${SYS}.defense.${key}Used`]: true };
+  if (ok && key === "treeMoment") {
+    const attacker = resolveActor(def.attack.attacker.tokenUuid) ?? resolveActor(def.attack.attacker.actorUuid);
+    if (attacker && !attacker.statuses.has("prone")) await attacker.toggleStatusEffect("prone", { active: true });
+  }
+  if (ok && key === "treeCalc") {
+    Object.assign(patch, {
+      [`flags.${SYS}.defense.hit`]: true, [`flags.${SYS}.defense.canDamage`]: !def.attack.noDamage,
+      [`flags.${SYS}.defense.attack.damageMult`]: (def.attack.damageMult ?? 1) * 0.5,
+      [`flags.${SYS}.defense.notes`]: [...(def.notes ?? []), `Расчётный выстрел (${total}): снаряд попал — половина урона.`]
+    });
+  }
+  await message.update(patch);
+  if (ok && key === "treeCalc") {
+    const content = await renderTemplate("systems/vedmak/templates/chat/defense.hbs", foundry.utils.deepClone(message.flags[SYS].defense));
+    await message.update({ content });
+  }
+});

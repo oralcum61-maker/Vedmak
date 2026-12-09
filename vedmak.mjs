@@ -123,8 +123,8 @@ const loadSchoolPerks = () => (schoolPerksPromise ??= import("./module/combat/sc
 // Способности древа (PLAN 4.353): кнопки и обработчики ведущего — лениво, гашение кнопок — сразу
 const loadTreeAbilities = () => import("./module/combat/tree-abilities.mjs");
 function registerTreeAbilityHooksLazy() {
-  for (const a of ["treeUsed", "treeApply", "treeCripple"]) registerLazyGMHandler(a, loadTreeAbilities);
-  for (const a of ["treeAct", "treeWhirlStrike", "treeWhirlStop", "treeCripple", "treeSteel"]) registerLazyChatAction(a, loadTreeAbilities);
+  for (const a of ["treeUsed", "treeApply", "treeCripple", "treeIgnoreBlow", "treeDefenseUse"]) registerLazyGMHandler(a, loadTreeAbilities);
+  for (const a of ["treeAct", "treeWhirlStrike", "treeWhirlStop", "treeCripple", "treeSteel", "treeIgnoreBlow", "treeMoment", "treeCalc"]) registerLazyChatAction(a, loadTreeAbilities);
   Hooks.on("renderChatMessageHTML", (message, html) => {
     const f = message?.flags?.[SYSTEM_ID];
     if (!f?.treeUsed && !f?.defense?.treeCrippleApplied) return;

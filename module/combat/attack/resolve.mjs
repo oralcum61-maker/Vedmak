@@ -31,7 +31,7 @@ import {
 } from "./common.mjs";
 import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
 import { attackDialog } from "./dialog.mjs";
-import { treeAttackParts, applyTreeArmorPiercing, treeMeleeDamageBonus } from "../tree-abilities.mjs";
+import { treeAttackParts, applyTreeArmorPiercing, treeDamageBonuses, consumeNextAttack } from "../tree-abilities.mjs";
 
 /** Режимы чата, в которых карточку атаки видит не каждый. */
 const HIDDEN_MODES = new Set(["gm", "blind", "self", "gmroll", "blindroll", "selfroll"]);
@@ -201,7 +201,9 @@ export async function rollAttack(actor, src, targets, cfg) {
       }
       const reduce = catAimReduction(actor);
       if (reduce) pen = Math.min(0, pen + reduce);
-      parts.push({ label: `Прицельно: ${loc.label}`, value: pen });
+      // «Мёртвый глаз» Ловчего (PLAN 4.355): без штрафа части тела
+      if (typeCfg.tree?.noAimPenalty && pen < 0) pen = 0;
+      parts.push({ label: `Прицельно: ${loc.label}${typeCfg.tree?.noAimPenalty ? " (Мёртвый глаз — без штрафа)" : ""}`, value: pen, always: true });
       aimLabel = loc.label;
     }
   }
@@ -215,8 +217,11 @@ export async function rollAttack(actor, src, targets, cfg) {
   }
   // Способности древа: «Тактическое преимущество» против цели, «Максимальная дистанция» против штрафа дистанции
   parts.push(...treeAttackParts(actor, target0, {
-    isRanged: src.isRanged, bandMod: src.isRanged && cfg.band ? RANGE_BANDS[cfg.band]?.mod ?? 0 : 0
+    isRanged: src.isRanged, bandMod: src.isRanged && cfg.band ? RANGE_BANDS[cfg.band]?.mod ?? 0 : 0, skill: skillKey
   }));
+  // Бонус к следующей атаке («Верхний рубящий», «Слабое место», PLAN 4.355) — забирается этой атакой
+  const nextBuff = await consumeNextAttack(actor, { isRanged: src.isRanged, aimed: !!cfg.aim });
+  if (nextBuff) parts.push(...nextBuff.parts);
   parts.push(...statusRollMods(actor, "attack"));
   // Погода календаря на сцене: штормовой ветер — стрельба −2 (корник, «Песнь небес»; PLAN 4.266)
   parts.push(...weatherAttackParts(actor, src));
@@ -337,6 +342,8 @@ export async function rollAttack(actor, src, targets, cfg) {
       : (typeof typeCfg.damage === "string" ? typeCfg.damage : "");
     damageMult = typeCfg.mult ?? 1;
     nonLethal = typeCfg.nonLethal ?? true;
+    // «Крепче стали» Кулачного бойца: кулаки и ноги бьют по ПЗ
+    if (src.weapon.treeSteelFists) nonLethal = false;
   }
   // Хоумрул «Боевые приёмы»: бонусы урона приёмов, хват меча Волка, смертельные безоружные (тип Л), Мордшлаг, удар навершием, усиления брони на руках/ногах
   const isPommel = cfg.attackType === "pommel" || cfg.attackType === "pommelStrong";
@@ -384,10 +391,19 @@ export async function rollAttack(actor, src, targets, cfg) {
     damageFormula = ap.formula;
     notes.push(ap.note);
   }
-  if (!src.isRanged && damageFormula && !typeCfg.fixedDamage) {
-    const rage = treeMeleeDamageBonus(actor);
-    if (rage) { damageFormula = `${damageFormula} + ${rage.value}`; notes.push(rage.note); }
+  if (damageFormula && !typeCfg.fixedDamage) {
+    for (const b of treeDamageBonuses(actor, { isRanged: src.isRanged, itemId: src.item?.id ?? null })) {
+      damageFormula = `${damageFormula} + ${b.value}`;
+      notes.push(b.note);
+    }
   }
+  if (nextBuff) {
+    if (nextBuff.formula && damageFormula) damageFormula = `${damageFormula} + ${nextBuff.formula}`;
+    if (nextBuff.mult !== 1) damageMult *= nextBuff.mult;
+    notes.push(nextBuff.note);
+  }
+  // «Шквал» Варвара и подобные: доп. атака с уменьшенным вдвое уроном
+  if (cfg.treeHalf) { damageMult *= 0.5; notes.push("Урон вдвое меньше (дополнительная атака способности)."); }
 
   const noDamage = unarmed ? !typeCfg.damage : !damageMult;
   // Эликсиры, мутагены и реликвии: +N к урону физическими атаками (стр. 247)
@@ -457,6 +473,7 @@ export async function rollAttack(actor, src, targets, cfg) {
     hitRemoveStatuses: [...(typeCfg.removeStatuses ?? [])],
     // Длительность состояния от попадания («Прямо в глаз» — ослеплён на уровень раундов) и признаки способности древа
     hitStatusRounds: Number(typeCfg.statusRounds) || 0,
+    ...(nextBuff?.status && !typeCfg.status ? { hitStatus: nextBuff.status } : {}),
     tree: typeCfg.tree ? { ...typeCfg.tree } : null,
     stunSaveMod: typeCfg.stunSave ?? null,
     ctKickAttack: isKickAtk,
@@ -563,6 +580,7 @@ export async function attack(actor, source, opts = {}) {
     ctOneQuarter: !!opts.ctOneQuarter,
     ctOffHand: !!opts.ctOffHand,
     offhand: !!opts.offhand,
+    treeHalf: !!opts.treeHalf,
     messageMode: opts.messageMode ?? defaultMessageMode()
   };
 

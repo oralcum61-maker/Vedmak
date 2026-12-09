@@ -173,6 +173,13 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
       }
     }
     extra.vigor += Math.min(treeVigor, treeVigorCap);
+    // «Рождённый для битвы» Варвара (PLAN 4.355): +1 ПЗ и Вын за каждые 2 уровня
+    for (const branch of prof?.branches ?? []) for (const ab of branch.abilities) {
+      if (ab.name === "Рождённый для битвы" && (prof.key === "barbarian" || !prof.key)) {
+        extra.hp = (extra.hp ?? 0) + Math.floor((ab.value || 0) / 2);
+        extra.sta = (extra.sta ?? 0) + Math.floor((ab.value || 0) / 2);
+      }
+    }
     extra.vigor += (school.vigor ?? 0) + extraSchoolVigor;
 
     // Один проход по активным эффектам актёра: Лей-линия, откат, Гоэтия (Рогатый), Истинная и Медвежья формы, шкура, двимерит, токсичность

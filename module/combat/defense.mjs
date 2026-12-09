@@ -3,7 +3,7 @@
 import { SKILLS } from "../config/skills.mjs";
 import { DEFENSE_TYPES, DEFENSE_SITUATIONS, SIZE_MODS, RANGE_BANDS, CRIT_LEVELS, critLevelFor, fumbleText, fumbleEffect } from "../config/combat.mjs";
 import { performCheck } from "../dice/check.mjs";
-import { treeDefenseParts, crippleOutcome, ignoreBlowOffer, treeLevel } from "./tree-abilities.mjs";
+import { treeDefenseParts, crippleOutcome, ignoreBlowOffer, treeLevel, defenseTreeOffers } from "./tree-abilities.mjs";
 
 /** «Гелиотроп» Ведьмака против магии (PLAN 4.354): уровень или 0. */
 const heliotropeLevel = actor => treeLevel(actor, "Гелиотроп", ["witcher"]);
@@ -300,7 +300,7 @@ function defenseBase(actor, typeKey, item, attack = null) {
       base = actor.system.stats.dex.effective + (actor.system.derived?.actionMod ?? 0);
     }
     for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
-    for (const m of treeDefenseParts(actor, attackerOf(attack))) base += m.value;
+    for (const m of treeDefenseParts(actor, attackerOf(attack), { defense: typeKey })) base += m.value;
     for (const m of armWoundParts(actor)) base += m.value;
     if (attack?.leyDefenseMod) base += Number(attack.leyDefenseMod) || 0;
     if (actor.statuses?.has("flying") && actor.system.derived?.crit?.flight) base += actor.system.derived.crit.flight;
@@ -318,7 +318,7 @@ function defenseBase(actor, typeKey, item, attack = null) {
   if (skill.base !== Math.max(0, sum)) base += skill.base - sum;
   if (typeKey === "parry") base += parryingBonus(item);
   for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
-  for (const m of treeDefenseParts(actor, attackerOf(attack))) base += m.value;
+  for (const m of treeDefenseParts(actor, attackerOf(attack), { defense: typeKey })) base += m.value;
   if (ARM_DEFENSES.includes(typeKey)) for (const m of armWoundParts(actor)) base += m.value;
   if (attack?.leyDefenseMod) base += Number(attack.leyDefenseMod) || 0;
   if ((typeKey === "block" || typeKey === "parry") && actor.system.fx?.blockParry) base += actor.system.fx.blockParry;
@@ -549,7 +549,7 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
   parts.push(...statusRollMods(actor, "defense"));
   const attacker = resolveActor(attack.attacker?.tokenUuid) ?? resolveActor(attack.attacker?.actorUuid);
   // «Тактическое преимущество» защищающегося против этого атакующего (PLAN 4.353)
-  parts.push(...treeDefenseParts(actor, attacker));
+  parts.push(...treeDefenseParts(actor, attacker, { defense: cfg.defense }));
   // «Двойной выстрел»: отбивать два снаряда — −6 вместо −3 (PLAN 4.354)
   if (cfg.defense === "deflect" && attack.tree?.key === "doubleShot") parts.push({ label: "Двойной выстрел: два снаряда", value: -3 });
   if ((cfg.defense === "block" || cfg.defense === "parry") && actor.system.fx?.blockParry) {
@@ -858,6 +858,8 @@ function buildOutcome(message, attack, defender, r) {
     treeCripple: crippleOutcome(attack, r.hit, r.margin),
     // «Игнорировать удар» Воина: кнопка отмены крита (PLAN 4.354)
     treeIgnore: r.damageOnBlock ? null : ignoreBlowOffer(defender, critLevel),
+    // «Воспользоваться моментом» и «Расчётный выстрел» (PLAN 4.355)
+    ...defenseTreeOffers(attack, defender, r),
     hitStatusLabel: r.hit && attack.hitStatus ? [
       [attack.hitStatus, attack.hitStatus2].filter(Boolean)
         .map(id => CONFIG.statusEffects.find(s => s.id === id)?.name ?? id).join(" и "),
