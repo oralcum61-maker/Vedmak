@@ -200,7 +200,7 @@ try {
   await wyvern.sheet.close({ animate: false });
 
   // Эффекты ранений крыла и хвоста + испытание равновесия dismemberedTail
-  const [tailWound, wingWound] = await wyvern.createEmbeddedDocuments("Item", [
+  const [tailWound, wingWound] = await createInOrder(wyvern, "Item", [
     { name: "Отсечённый хвост", type: "critWound", system: { wound: "dismemberedTail", location: "tail", state: "fresh" } },
     { name: "Вывихнутое крыло", type: "critWound", system: { wound: "sprainedWing", location: "wing", state: "fresh" } }
   ]);

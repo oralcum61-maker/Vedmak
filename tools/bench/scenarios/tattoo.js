@@ -5,7 +5,7 @@ const a = await Actor.create({ name: "Прогон: татуировки", type:
   system: { stats: { emp: { base: 6 } }, skills: { fineArts: { value: 5 } }, reputation: { value: 2 } } });
 const ink = (name, extra = {}) => ({ name, type: "gear", system: { category: "tattoo", effect: "Прогонная поправка.",
   mods: [{ target: "stats.ref", value: 1 }], tattoo: { tier: "veryEasy", dc: 12, achievement: "прогон", size: 0.5 } }, ...extra });
-const [first, second, third] = await a.createEmbeddedDocuments("Item", [ink("Татуировка «Прогон»"), ink("Татуировка «Второй»"), ink("Татуировка «Третий»")]);
+const [first, second, third] = await createInOrder(a, "Item", [ink("Татуировка «Прогон»"), ink("Татуировка «Второй»"), ink("Татуировка «Третий»")]);
 const rnd = CONFIG.Dice.randomUniform;
 try {
   // Провал: на d10 единица (u 0.95 → 1) — чернила потрачены, следующая попытка со СЛ +1

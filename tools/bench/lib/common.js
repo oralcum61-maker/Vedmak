@@ -5,6 +5,12 @@
 const ok = (cond, text) => { window.__log.push(`${cond ? "✓" : "✗"} ${text}`); if (!cond) window.__fails.push(text); return !!cond; };
 const log = (...a) => window.__log.push(a.join(" "));
 const stepName = s => { window.__step = s; };
+// Создать вложенные документы и вернуть их в порядке данных: Foundry под нагрузкой возвращает созданное не по порядку
+// (PLAN 4.340 — «Огненная стрела» оказывалась под именем заклинания Земли). Порядок — меткой flags.world.benchOrder
+const createInOrder = async (parent, type, list) => {
+  const docs = await parent.createEmbeddedDocuments(type, list.map((d, i) => foundry.utils.mergeObject(d, { flags: { world: { benchOrder: i } } }, { inplace: false })));
+  return [...docs].sort((x, y) => (x.flags?.world?.benchOrder ?? 0) - (y.flags?.world?.benchOrder ?? 0));
+};
 // Наверняка: следующие броски — взрыв десятки и 5 (d10 = ceil((1-u)·10): u 0.05 → 10, 0.55 → 5), дальше — честные.
 // Для проверок, где важен итог успеха, а не случай: иначе сценарий падает по воле костей
 const surely = async fn => {

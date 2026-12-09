@@ -248,10 +248,14 @@ try {
   // Ожидание по условию, а не паузой: в параллельном прогоне карточка и статусы приходят позже (PLAN 4.338)
   const hitStSel = `[data-message-id="${defMsg?.id}"] [data-vedmak="applyHitStatus"]`;
   await until(() => !!ui.chat.element?.querySelector(hitStSel), 5000);
-  ui.chat.element?.querySelector(hitStSel)?.click();
+  const hitStBtn = ui.chat.element?.querySelector(hitStSel);
+  hitStBtn?.click();
   await until(() => victim.statuses.has("prone") && !victim.statuses.has("grappled"), 5000);
+  // В параллельном прогоне дважды не сработало (PLAN 4.340): в тексте — нашлась ли кнопка и что на цели
   ok(victim.statuses.has("prone") && !victim.statuses.has("grappled") && !victim.statuses.has("immobilized"),
-    "Бросок (throw) по кнопке карточки защиты сбил цель с ног и разорвал захват (grappled/immobilized сняты)");
+    `Бросок (throw) по кнопке карточки защиты сбил цель с ног и разорвал захват (grappled/immobilized сняты; карточка ${defMsg ? "есть" : "нет"}, `
+    + `попадание ${defMsg?.flags?.vedmak?.defense?.hit}, кнопка ${hitStBtn ? (hitStBtn.disabled ? "выключена" : "нажата") : "не найдена"}, `
+    + `на цели: ${[...victim.statuses].join(", ") || "ничего"})`);
   ok(plateArmor.system.sp.torso.value === 20, "кнопка эффекта броска не тронула ПБ кирасы");
 
   // Вырваться (escapeGrapple) + HUD-чип захвата

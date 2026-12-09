@@ -189,7 +189,7 @@ try {
     "system.skills.spellCasting.value": 6, "system.skills.ritualCrafting.value": 6,
     "system.bonus.vigor": 5
   });
-  const [earthSpell, fireSpell] = await mage.createEmbeddedDocuments("Item", [
+  const [earthSpell, fireSpell] = await createInOrder(mage, "Item", [
     {
       name: "Каменное копьё", type: "spell",
       system: {

@@ -242,7 +242,7 @@ try {
       skills: { spellCasting: { value: 8 } }
     }
   }));
-  const [quenSign, igniSign] = await mage.createEmbeddedDocuments("Item", [
+  const [quenSign, igniSign] = await createInOrder(mage, "Item", [
     {
       name: "Тест-Квен (5C)",
       type: "spell",

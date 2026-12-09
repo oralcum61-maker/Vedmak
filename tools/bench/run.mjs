@@ -7,6 +7,8 @@
 //   node tools/bench/run.mjs --browser=firefox — то же в Firefox (браузер автора; WebDriver BiDi, результаты — results/firefox)
 //   node tools/bench/run.mjs vampire rules   — выбранные сценарии по имени файла (без .js)
 //   node tools/bench/run.mjs путь/к/файлу.js — сценарий вне набора (сборщик заготовок _tools/pregens)
+//   node tools/bench/run.mjs --css-usage --start — заодно отметить, какие правила стилей сработали хоть раз (Edge;
+//     отчёт results/css-usage.md — неработающие стили, PLAN 4.340)
 //   --start — поднять тестовый Foundry самому (иначе он должен уже работать на VD_PORT)
 //
 // Пути — переменные среды, по умолчанию — машина автора: VD_FOUNDRY (папка app Foundry), VD_DATA (данные тестового
@@ -22,6 +24,7 @@ import { tmpdir } from "node:os";
 import { syncSystem } from "./lib/sync.mjs";
 import { launchBrowser, browserFromArgs, BROWSER_LABEL } from "./lib/browser.mjs";
 import { joinWorld } from "./lib/login.mjs";
+import { createCssUsage } from "./lib/css-usage.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const env = (k, d) => process.env[k] || d;
@@ -46,6 +49,7 @@ const start = args.includes("--start");
 const parArg = args.find(a => a.startsWith("--parallel="));
 const parallel = Math.max(1, Math.min(4, Number(parArg ? parArg.split("=")[1] : 1) || 1));
 const reuse = args.includes("--reuse") || parallel > 1;
+const cssUsage = args.includes("--css-usage") ? createCssUsage(join(dirname(fileURLToPath(import.meta.url)), "../..")) : null;
 const names = args.filter(a => !a.startsWith("--"));
 // Браузер прогона: Edge по умолчанию, --browser=firefox (или --firefox) — Firefox; результаты Firefox — в results/firefox
 const BROWSER = browserFromArgs(args);
@@ -176,13 +180,16 @@ async function openBrowserSession(baseUrl, debugPort) {
 
   try {
     await joinWorld(b, { port: Number(new URL(baseUrl).port), user: CFG.user });
+    if (cssUsage) await cssUsage.attach(b);
     return {
       async run(sc, needReload = false) {
         if (needReload) {
           step = "перезагрузка";
+          if (cssUsage) await cssUsage.collect(b);
           await b.reload();
           await sleep(1800);
           await waitReady();
+          if (cssUsage) await cssUsage.attach(b);
           await sleep(1000);
         }
         errors.length = 0;
@@ -209,6 +216,7 @@ async function openBrowserSession(baseUrl, debugPort) {
           result = { log: [...(partial.log ?? []), `ШАГ: ${partial.step ?? step}`], fails: [...(partial.fails ?? []), `исключение: ${String(e.message).slice(0, 800)}`] };
         }
         clearInterval(poll);
+        if (cssUsage) await cssUsage.collect(b);
         await sleep(600);
         const realErrors = errors.filter(e => !IGNORE.some(re => re.test(e)));
         return { ...result, errors: realErrors };
@@ -320,4 +328,8 @@ if (workersCount === 1) {
 
 const bad = summary.filter(s => s?.failed);
 console.log(`\nИтог (${BROWSER_LABEL[BROWSER]}): ${summary.length - bad.length} из ${summary.length} прошли.${bad.length ? ` Упали: ${bad.map(b => b.name).join(", ")}.` : ""} Подробности — ${RESULTS}`);
+if (cssUsage) {
+  const u = cssUsage.report(RESULTS, summary.length);
+  console.log(`Стили: правил ${u.rules}, сработали ${u.used}; не сработали — в состояниях ${u.state}, под @media/@supports ${u.cond}, прочие ${u.dead}. Отчёт — ${join(RESULTS, "css-usage.md")}`);
+}
 process.exit(bad.length ? 1 : 0);

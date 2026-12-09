@@ -143,12 +143,14 @@ try {
     await sheet.close();
 
     // Размер: «Скрытность» вещи против предела контейнера
-    const [pouch, big] = await hero.createEmbeddedDocuments("Item", [
+    const [pouch, big] = await createInOrder(hero, "Item", [
       { name: "Поясная сумка", type: "gear", system: { weight: 0.1 } },
       { name: "Прогон: Бочонок", type: "gear", system: { weight: 2, concealment: "large" } }
     ]);
     ok(pouch.system.container.mode === "on" && pouch.system.container.capacity === 5 && pouch.system.container.maxSize === "tiny",
-      `«Поясная сумка» при создании получила ёмкость по описанию (${JSON.stringify(pouch.system.container)})`);
+      `«Поясная сумка» при создании получила ёмкость по описанию (${JSON.stringify(pouch.system.container)}`
+      // однажды не сработало в параллельном прогоне (PLAN 4.340): хуки создания и что знает справочник
+      + `; хуков preCreateItem ${Hooks.events.preCreateItem?.length}, предустановка ${JSON.stringify((await import("/systems/vedmak/module/config/containers.mjs")).containerPreset(pouch))})`);
     await CT.putInto(hero, big, pouch);
     ok(!hero.items.get(big.id).system.inside, "крупный бочонок в поясную сумку не влез (по размеру)");
     const vial = hero.items.find(i => i.name === "Отвар прогона");

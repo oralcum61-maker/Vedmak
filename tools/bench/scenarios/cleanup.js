@@ -29,7 +29,7 @@ try {
   await caster.setFlag("vedmak", "duelStacks", { testPair: { mock: 2 } });
   await caster.setFlag("vedmak", "duelMods", { selfDefMod: -2 });
 
-  const [orphanRegion, okRegion] = await sc.createEmbeddedDocuments("Region", [
+  const [orphanRegion, okRegion] = await createInOrder(sc, "Region", [
     {
       name: "ЗАВИС: осиротевшая зона",
       shapes: [{ type: "circle", x: 500, y: 500, radius: 100 }],

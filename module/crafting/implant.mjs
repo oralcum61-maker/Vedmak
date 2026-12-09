@@ -216,7 +216,10 @@ export async function implant(actor, { kind, key, tier = "small", mage = actor, 
     },
     flags: { [SYS]: { implant: { kind, key, tier, group, extra: true } } }
   });
-  const [created, extra] = await actor.createEmbeddedDocuments("Item", items);
+  // Созданное приходит не обязательно в порядке данных (PLAN 4.340): имплант и вторая мутация — по метке extra
+  const docs = await actor.createEmbeddedDocuments("Item", items);
+  const created = docs.find(d => !d.flags?.[SYS]?.implant?.extra) ?? docs[0];
+  const extra = docs.find(d => d.flags?.[SYS]?.implant?.extra) ?? null;
 
   const lines = [`<p>${esc(eff.text)}</p>`];
   if (eff.accuracy) {
