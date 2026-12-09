@@ -8,6 +8,7 @@
 //  4) Волна 1 — Розыск и чёрный рынок (#2): 3-я вкладка ContractBoardApp, шаг 0,5, удвоение/отказ обычных лавок,
 //     скупщик fence (70% / 100% у Поборника Гавенкаров), 15 предметов контрабанды, Аудит безопасности (+3),
 //     пилюля Розыска в GmScreen и чистое отключение всех тумблеров.
+const until = async (fn, ms = 3000) => { for (let t = 0; t < ms; t += 80) { if (fn()) return true; await wait(80); } return !!fn(); };
 
 const SETTING_KEYS = [
   "verbalOverhaul", "voPhysicalCombat", "voOneVsOne", "voResolveRecovery", "voExpandedHaggling",
@@ -242,8 +243,9 @@ try {
   // Продвигаем время на 8 дней → Пульс Календаря должен прислать шёпот-карточку ГМу
   const msgsBeforePulse = game.messages.contents.length;
   await game.time.advance(8 * 86400);
-  await wait(350);
-  const pulseMsg = game.messages.contents.slice(msgsBeforePulse).find(m => m.content?.includes("pulseApplyRumor"));
+  const findPulse = () => game.messages.contents.slice(msgsBeforePulse).find(m => m.content?.includes("pulseApplyRumor"));
+  await until(() => !!findPulse(), 5000);
+  const pulseMsg = findPulse();
   ok(!!pulseMsg, "Пульс Календаря прислал ГМу шёпот-карточку с кнопкой применения созревшего слуха");
 
   await contracts.applyDiplomatRumor(queued.rumor.id);

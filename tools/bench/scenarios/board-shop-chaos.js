@@ -212,8 +212,10 @@ try {
   ok(TC.activeLeyLine(mage)?.element === "earth", "маг подключён к Лей-линии Земли");
 
   // Запрет чужой стихии на стихийной Лей-линии
+  const leyBefore = TC.activeLeyLine(mage)?.element ?? "нет";
   const blockedFire = await castSpell(mage, fireSpell, { skipDialog: true });
-  ok(!blockedFire, "на Лей-линии Земли нельзя творить заклинание Огня");
+  // В параллельном прогоне однажды не сработало (PLAN 4.338): в тексте — какая линия была до броска и после
+  ok(!blockedFire, `на Лей-линии Земли нельзя творить заклинание Огня (линия до: ${leyBefore}, после: ${TC.activeLeyLine(mage)?.element ?? "нет"}, Энергия ${mage.system.derived.vigor})`);
 
   // Заклинание Земли несёт −4 к защите цели
   const defender = await Actor.create({

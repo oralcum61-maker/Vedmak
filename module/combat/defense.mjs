@@ -185,7 +185,7 @@ function priorDefense(message, defender) {
  *   режим чата ведущего для неё не годится
  */
 export async function defend(message, target, defense, { skipDialog = false, messageMode, auto = false } = {}) {
-  const attack = message.flags.vedmak?.attack;
+  const attack = message?.flags?.vedmak?.attack;
   if (!attack) return null;
   const info = target?.tokenUuid || target?.actorUuid ? target : fallbackDefender();
   const actor = resolveActor(info?.tokenUuid) ?? resolveActor(info?.actorUuid);

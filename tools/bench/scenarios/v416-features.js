@@ -5,6 +5,7 @@
 // - Блок B: разброс бомб при промахе (RAW с. 166) + физический сдвиг Region, манёвры захвата
 //   (Удушение, Повал/Удержание, Бросок, Вырваться), проверка и списание реагентов ритуала,
 //   трекер активных порч (лист персонажа + экран ведущего), факел/фонарь с погасанием по Календарю.
+const until = async (fn, ms = 3000) => { for (let t = 0; t < ms; t += 80) { if (fn()) return true; await wait(80); } return !!fn(); };
 
 const AL = await import("/systems/vedmak/module/crafting/alchemy.mjs");
 const M = await import("/systems/vedmak/module/magic/cast.mjs");
@@ -244,10 +245,11 @@ try {
     "none",
     { skipDialog: true }
   );
-  await wait(300);
-  const hitStBtn = ui.chat.element?.querySelector(`[data-message-id="${defMsg?.id}"] [data-vedmak="applyHitStatus"]`);
-  hitStBtn?.click();
-  await wait(350);
+  // Ожидание по условию, а не паузой: в параллельном прогоне карточка и статусы приходят позже (PLAN 4.338)
+  const hitStSel = `[data-message-id="${defMsg?.id}"] [data-vedmak="applyHitStatus"]`;
+  await until(() => !!ui.chat.element?.querySelector(hitStSel), 5000);
+  ui.chat.element?.querySelector(hitStSel)?.click();
+  await until(() => victim.statuses.has("prone") && !victim.statuses.has("grappled"), 5000);
   ok(victim.statuses.has("prone") && !victim.statuses.has("grappled") && !victim.statuses.has("immobilized"),
     "Бросок (throw) по кнопке карточки защиты сбил цель с ног и разорвал захват (grappled/immobilized сняты)");
   ok(plateArmor.system.sp.torso.value === 20, "кнопка эффекта броска не тронула ПБ кирасы");
