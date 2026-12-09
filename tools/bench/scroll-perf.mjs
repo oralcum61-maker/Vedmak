@@ -6,6 +6,8 @@
 //   node tools/bench/scroll-perf.mjs --start                     — Edge и Firefox, все вкладки
 //   node tools/bench/scroll-perf.mjs --start --browser=firefox   — один браузер
 //   node tools/bench/scroll-perf.mjs --start --exp               — с опытами по свойствам CSS
+//   node tools/bench/scroll-perf.mjs --browser=electron --attach=9333 --wheel — в самом приложении Foundry, запущенном
+//     с «--remote-debugging-port=9333 --dataPath=D:/Witcher/_foundry_test --port=30014 --world=test-vedmak»
 //   --tabs=gear,craft  --frames=240  --wheel (прокрутка колесом через протокол браузера, с наведением)
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
@@ -69,6 +71,10 @@ const ALL_EXPERIMENTS = [
   ["no-grain", ".application.vedmak * { --vd-grain: none !important; --vd-t-plate: none !important; }"],
   ["no-hover", ".application.vedmak section.tab > * { pointer-events: none !important; }"],
   ["wc-hover", ".application.vedmak section.tab > * { pointer-events: none !important; will-change: transform !important; }"],
+  // Тихая прокрутка листа в Chromium: тот же класс vd-scrolling, что лист ставит в Firefox (PLAN 4.345)
+  ["quiet-js", ".application.vedmak section.tab.vd-scrolling > * { pointer-events: none !important; }",
+    "window.__q = e => { const el = e.target; if (!el.classList?.contains('tab')) return; el.classList.add('vd-scrolling'); clearTimeout(el.__qt); el.__qt = setTimeout(() => el.classList.remove('vd-scrolling'), 150); }; document.addEventListener('scroll', window.__q, { capture: true, passive: true })",
+    "document.removeEventListener('scroll', window.__q, { capture: true })"],
   ["no-layer", ".application.vedmak section.tab > * { will-change: auto !important; }"],
   ["content-vis", ".application.vedmak [data-application-part] .vd-panel { content-visibility: auto; contain-intrinsic-size: auto 300px; }"]
 ];
@@ -102,7 +108,7 @@ async function wheelScroll(b, frames) {
   const n = Math.round(frames / 2);
   for (const dir of [1, -1]) {
     for (let i = 0; i < n; i++) {
-      if (b.kind === "edge") {
+      if (b.kind === "edge" || b.kind === "electron") {
         await b.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: pt.x, y: pt.y, deltaX: 0, deltaY: dir * 60 });
       } else {
         await b.send("input.performActions", { context: b.ctx, actions: [{ type: "wheel", id: "w", actions: [{ type: "scroll", x: Math.round(pt.x), y: Math.round(pt.y), deltaX: 0, deltaY: dir * 60, duration: 0 }] }] });
@@ -113,7 +119,8 @@ async function wheelScroll(b, frames) {
 }
 
 async function runBrowser(kind) {
-  const b = await launchBrowser({ kind, port: kind === "edge" ? 9480 : 9490, width: 1600, height: 950, tag: `perf-${kind}` });
+  // electron — уже запущенное приложение Foundry с `--remote-debugging-port` (--attach=9333, PLAN 4.345)
+  const b = await launchBrowser({ kind, port: kind === "electron" ? Number(arg("attach", 9333)) : kind === "edge" ? 9480 : 9490, width: 1600, height: 950, tag: `perf-${kind}` });
   if (kind === "firefox") b.ctx = (await b.send("browsingContext.getTree", {})).result.contexts[0].context;
   const errors = [];
   b.onError(t => errors.push(t));

@@ -55,26 +55,27 @@ async function dropProfile(profile) {
  * @param {string} [o.tag] — метка профиля (по ней добиваются процессы)
  * @param {boolean} [o.hideScrollbars] — Edge: без полос прокрутки (клиенты проверок прав)
  */
-export async function launchBrowser({ kind = "edge", port, width = 1600, height = 950, tag = "", hideScrollbars = false }) {
+export async function launchBrowser({ kind = "edge", port, width = 1600, height = 950, tag = "", hideScrollbars = false, attach = null }) {
+  // electron — подключиться к уже запущенному приложению Foundry (`--remote-debugging-port=…`), не запуская браузер
+  if (kind === "electron") return launchEdge({ port, width, height, tag, hideScrollbars, attach: attach ?? port });
   return kind === "firefox" ? launchFirefox({ port, width, height, tag }) : launchEdge({ port, width, height, tag, hideScrollbars });
 }
 
 /* ------------------------------------------------------------------ Edge (CDP) */
 
-async function launchEdge({ port, width, height, tag, hideScrollbars }) {
+async function launchEdge({ port, width, height, tag, hideScrollbars, attach = null }) {
   const exe = BROWSERS.edge;
   const profile = join(tmpdir(), `vedmak-bench-${tag || "edge"}-${port}`);
-  rmSync(profile, { recursive: true, force: true });
-  mkdirSync(profile, { recursive: true });
-  const child = spawn(exe, [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--headless=new",
+  if (!attach) { rmSync(profile, { recursive: true, force: true }); mkdirSync(profile, { recursive: true }); }
+  const child = attach ? null : spawn(exe, [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--headless=new",
     `--window-size=${width},${height}`, "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-extensions",
     "--autoplay-policy=no-user-gesture-required", ...(hideScrollbars ? ["--hide-scrollbars"] : []), "about:blank"], { stdio: "ignore" });
   let page = null;
   for (let i = 0; i < 60 && !page; i++) {
     await sleep(250);
-    try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === "page"); } catch { /* ещё стартует */ }
+    try { page = (await (await fetch(`http://127.0.0.1:${attach ?? port}/json`)).json()).find(t => t.type === "page"); } catch { /* ещё стартует */ }
   }
-  if (!page) { killBrowser(child, exe, profile); throw new Error(`Edge на порту ${port} не поднялся`); }
+  if (!page) { if (child) killBrowser(child, exe, profile); throw new Error(`Edge на порту ${port} не поднялся`); }
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise(r => ws.addEventListener("open", r, { once: true }));
   let id = 0;
@@ -96,9 +97,11 @@ async function launchEdge({ port, width, height, tag, hideScrollbars }) {
   const send = (method, params = {}) => new Promise(r => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
   await send("Page.enable");
   await send("Runtime.enable");
-  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  if (!attach) await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  // Приложение Foundry: окно — вперёд и с фокусом, иначе Chromium притормаживает кадры заслонённого окна (секундные «провалы»)
+  if (attach) { await send("Page.bringToFront"); await send("Emulation.setFocusEmulationEnabled", { enabled: true }); }
   return {
-    kind: "edge", send,
+    kind: attach ? "electron" : "edge", send,
     onError: fn => errorFns.push(fn),
     async evalJs(expression, ms = 30 * 60000) {
       const r = await Promise.race([send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }),
@@ -113,6 +116,7 @@ async function launchEdge({ port, width, height, tag, hideScrollbars }) {
       writeFileSync(file, Buffer.from(r.result.data, "base64"));
     },
     async close() {
+      if (attach) { try { ws.close(); } catch { /* уже закрыт */ } return; }
       try {
         const v = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
         const bws = new WebSocket(v.webSocketDebuggerUrl);
