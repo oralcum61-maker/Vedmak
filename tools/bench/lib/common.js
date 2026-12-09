@@ -67,10 +67,18 @@ const cloneActor = async (src, name) => {
 // Сбросить состояние: здоровье, выносливость, новые эффекты
 const snapshot = actor => new Set(actor.effects.map(e => e.id));
 const reset = async (actor, keep) => {
-  // Эффекты, снятые системой одновременно с нами (конец формы, срок), — не ошибка стенда
-  for (const id of actor.effects.filter(e => !keep.has(e.id)).map(e => e.id)) {
-    if (actor.effects.has(id)) await actor.deleteEmbeddedDocuments("ActiveEffect", [id]).catch(() => {});
+  // Бафф поддерживаемого заклинания снимает сама система, когда снято поддержание (buffs.mjs, без ожидания): если
+  // удалять его вслед, второе удаление падает на сервере «does not exist» (обход, «Покров» — PLAN 4.343). Поэтому
+  // сначала даём системе снять связанные эффекты, затем всё оставшееся — одним пакетом: тот же пакет хук не трогает
+  const extra = () => actor.effects.filter(e => !keep.has(e.id));
+  const linked = e => (e.flags?.vedmak?.spellBuff ?? e.flags?.vedmak?.spellLink)?.maintain || e.flags?.vedmak?.maintain;
+  if (extra().some(linked)) {
+    const maint = extra().filter(e => e.flags?.vedmak?.maintain).map(e => e.id);
+    if (maint.length) await actor.deleteEmbeddedDocuments("ActiveEffect", maint).catch(() => {});
+    for (let i = 0; i < 10 && extra().some(e => (e.flags?.vedmak?.spellBuff ?? e.flags?.vedmak?.spellLink)?.maintain); i++) await wait(50);
   }
+  const ids = extra().map(e => e.id);
+  if (ids.length) await actor.deleteEmbeddedDocuments("ActiveEffect", ids).catch(() => {});
   const upd = { "system.hp.value": actor.system.hp.max, "system.sta.value": actor.system.sta.max };
   await actor.update(upd).catch(() => {});
 };
