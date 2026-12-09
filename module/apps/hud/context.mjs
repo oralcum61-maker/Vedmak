@@ -26,7 +26,7 @@ import {
   R_GROOVE, ARCS, TICKS, STONE_ANGLES, polarPoint, frac, pct, attackKey,
   effectTimer, plainText, effectTone, rollModsText, fallbackIcon, buildBuffTip,
   buildHudMeters, buildFormStates, bestHudBlockItem,
-  findIncomingAttack, readTurnEconomy, buildWeaponSwapList
+  findIncomingAttack, buildWeaponSwapList
 } from "./state.mjs";
 
 /** Дуги медальона, насечка порога ранения, Энергия, монеты Удачи и токсичность. */
@@ -455,7 +455,6 @@ export function buildHudContext(hud, actor, context) {
   const { stones, extraStones, extraAt, buffs } = buildStonesAndBuffsContext(actor, system, combat);
   const meters = buildHudMeters(actor, system, { combat, energy, used, sources, isCharacter });
   const incomingAttack = findIncomingAttack(actor, 12);
-  const turnEcon = readTurnEconomy(actor, combat);
   const weaponSwap = buildWeaponSwapList(actor);
   // Над медальоном — только ситуативное (прицел, перезарядка, щит, вампир, захват); Адреналин и Реакция — клеймами на
   // подставке медальона, ход и защиты раунда не показываются, Энергия — дугой (PLAN 4.316)
@@ -510,7 +509,6 @@ export function buildHudContext(hud, actor, context) {
     hasMeters,
     hasTray,
     incomingAttack,
-    turnEcon,
     weaponSwap,
     isGM,
     isPinned,

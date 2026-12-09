@@ -31,7 +31,6 @@
 .vd-rmap .rm-btn:hover { background-color: #34363c; color: #f6f1e5; }
 .vd-rmap .rm-btn:active { box-shadow: var(--vd-sink-sm), 0 0 0 1px #0a0b0c; }
 .vd-rmap .rm-btn:focus-visible { outline: 1px solid rgba(241, 236, 224, .45); outline-offset: 1px; }
-.vd-rmap .rm-sq { width: 28px; padding: 0; font-size: 15px; letter-spacing: 0; }
 .vd-rmap .rm-toggle[aria-pressed="true"] { background-color: #46484f; color: #fbf7ec; box-shadow: var(--vd-sink-sm), 0 0 0 1px #0a0b0c; }
 .vd-rmap .rm-danger { background-color: #4a1d15; color: #f0c4b8; }
 .vd-rmap .rm-danger:hover { background-color: #5e251b; color: #ffe2d8; }

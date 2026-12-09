@@ -212,7 +212,7 @@
 /* --- Размеры по месту: плотные строки (22 px) и крупные окна (34 px). Только переменные. Окна разделов со своим
    префиксом классов (поселение, войско, ширма мастера) задают их у себя: .sv-week, .bl-rows, .ar-node-req, .gs-check-row. --- */
 :where(body.system-vedmak) :is(
-  .vd-header .tags.selects, .wound-ctl, .rs-sub, .rs-stat-t, .tv2-ginfo, .st-kind, .lp-card-head, .lp-choose-wrap, .vedmak-changes .key
+  .vd-header .tags.selects, .wound-ctl, .rs-sub, .rs-stat-t, .tv2-ginfo, .st-kind, .lp-card-head, .vedmak-changes .key
 ) select,
 :where(body.system-vedmak) select:is(.lp-choose, .lp-risk) {
   --vd-sel-h: 22px; --vd-sel-fs: 11px; --vd-sel-px: 7px;

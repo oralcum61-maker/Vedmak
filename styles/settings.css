@@ -323,21 +323,6 @@
 #settings-config.vd-settings .vd-set-spotlight.is-sub-muted > .form-group.is-spot-sub:hover {
   opacity: .88;
 }
-#settings-config.vd-settings .vd-spot-pe.is-sub-collapsed > .form-group.is-spot-sub {
-  display: none !important;
-}
-#settings-config.vd-settings .vd-spot-pe-toggle {
-  display: flex; align-items: center; gap: 7px; width: 100%; padding: 6px 13px;
-  font-family: var(--vd-font-body); font-size: 11px; color: #948e82; text-align: left;
-  background: rgba(8, 9, 11, .34); border-top: 1px solid rgba(255, 240, 215, .05);
-  cursor: var(--cursor-pointer, pointer); transition: background-color .14s ease, color .14s ease;
-}
-#settings-config.vd-settings .vd-spot-pe-toggle[hidden] { display: none; }
-#settings-config.vd-settings .vd-spot-pe-toggle:hover { background: rgba(255, 245, 225, .04); color: #ddd6c6; }
-#settings-config.vd-settings .vd-spot-pe-toggle i {
-  font-size: 9.5px; color: var(--vd-set-brass); transition: transform .15s ease;
-}
-#settings-config.vd-settings .vd-spot-pe-toggle.is-open i { transform: rotate(90deg); }
 
 /* Универсальная карточка настройки (.form-group — работает на ВСЕХ вкладках!) */
 #settings-config.vd-settings .main .form-group.vd-set-row {

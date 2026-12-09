@@ -1,52 +1,21 @@
-/* ============================== Ополчение и армии (PLAN 4.187) ==============================
-   Лист отряда — облик листа поселения (styles/settlement.css: пластины, гнёзда, ярлыки); здесь — своё: выучка,
-   уровни снаряжения, командир, список отрядов поселения, окно битвы и карточка раунда. */
-
-.ar .ar-label { font: 400 19px/1.1 var(--vd-font-head); color: var(--sv-silver); }
-.ar .sv-plaque .sv-pips { margin: 2px 0; }
-.ar .ar-small { width: 54px; height: 24px; text-align: center; }
-.ar-home { color: #e7d9bd; border-bottom: 1px dotted rgba(231, 217, 189, .4); }
-.ar-home:hover { color: #fff; }
-.sv-mini-acts a.on { color: var(--sv-green, #8fb07a); }
-
-.ar-commander { display: grid; grid-template-columns: 44px auto 1fr 24px; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 5px;
-  background: rgba(10, 10, 12, .45); box-shadow: var(--vd-sink-sm); }
-.ar-commander b { font: 400 17px/1.1 var(--vd-font-head); color: var(--sv-silver); }
-.ar-commander small { color: var(--sv-dim); }
-
-.ar-tiers { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.ar-tiers li { display: grid; gap: 3px; padding: 8px 10px; border-radius: 5px; background: rgba(10, 10, 12, .45); box-shadow: var(--vd-sink-sm); opacity: .55; }
-.ar-tiers li.on { opacity: 1; }
-.ar-tiers li.current { box-shadow: var(--vd-sink-sm), 0 0 0 1px rgba(241, 236, 224, .5); }
-.ar-tiers b { font: 400 16px/1.1 var(--vd-font-head); color: var(--sv-silver); }
-.ar-tiers span { font-size: 11px; color: var(--sv-green, #8fb07a); }
-.ar-tiers small { font-size: 11px; color: var(--sv-ash); }
-.ar-foot { display: flex; justify-content: flex-end; }
-.ar-foot .sv-btn { flex: none; padding: 8px 14px; }
-
 /* Список отрядов поселения и окна битвы */
-.ar-units, .bt-side ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.ar-units li, .bt-side li { display: grid; grid-template-columns: 44px minmax(0, 1fr) repeat(3, 38px) auto; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 5px;
+.bt-side ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.bt-side li { display: grid; grid-template-columns: 44px minmax(0, 1fr) repeat(3, 38px) auto; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 5px;
   background: linear-gradient(#26272c, #1d1e22); box-shadow: var(--vd-lift-sm), 0 0 0 1px #050506; }
 .bt-side li { grid-template-columns: 44px minmax(0, 1fr) repeat(3, 34px) 22px; }
-.ar-unit-main, .bt-side li > div { display: grid; min-width: 0; }
-.ar-units b, .bt-side li b { font: 400 16px/1.1 var(--vd-font-head); color: var(--sv-silver); }
-.ar-units small, .bt-side li small { font-size: 11px; color: var(--sv-ash); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bt-side li > div { display: grid; min-width: 0; }
+.bt-side li b { font: 400 16px/1.1 var(--vd-font-head); color: var(--sv-silver); }
+.bt-side li small { font-size: 11px; color: var(--sv-ash); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bt-num { text-align: center; font: 400 18px/1 var(--vd-font-head); color: var(--sv-silver); padding: 4px 0; border-radius: 4px; background: rgba(0, 0, 0, .4); box-shadow: var(--vd-sink-sm); }
 .bt-num.pow { color: #e0c48f; }
-.ar-drill { flex: none; padding: 6px 10px; }
-.ar-drill.on { color: var(--sv-green, #8fb07a); }
 .bt-side li.routed { opacity: .45; }
 /* Подсказка пустого списка — не строка отряда: без сетки, иначе текст сжат в колонку картинки (44px) по слову в строке */
-.ar-units li.sv-hint, .bt-side li.sv-hint { display: block; padding: 10px 12px; line-height: 1.4; }
 
 .battle-app .window-content { padding: 0; }
 .bt { height: 100%; }
 .bt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; background: #17181b; box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .6); }
 .bt-bar select { width: auto; margin-left: 6px; }
 .bt-round { font: 400 20px/1 var(--vd-font-head); color: var(--sv-silver); margin-left: auto; }
-.bt-bar .sv-btn { flex: none; padding: 9px 14px; }
-.bt .sv-next:disabled { filter: grayscale(1) brightness(.6); cursor: default; }
 .bt-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 14px 16px; overflow-y: auto; max-height: 50%; }
 .bt-side { display: grid; gap: 8px; align-content: start; padding: 10px; border-radius: 6px; background: rgba(10, 10, 12, .35); box-shadow: var(--vd-sink-sm); }
 .bt-side header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -58,65 +27,27 @@
 .bt-log b { font: 400 16px/1.1 var(--vd-font-head); color: var(--sv-silver); }
 .bt-log em { font-style: normal; color: #e0c48f; }
 .vedmak-card.settlement-week .sw-army { margin: 0 0 6px; padding-left: 18px; font-size: 12px; }
-@media (max-width: 760px) { .bt-sides, .ar-tiers { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .bt-sides { grid-template-columns: 1fr; } }
 
 /* ─── Лист отряда (PLAN 4.198): пять пластин, оружие и броня — две шкалы, требования ступеней обучения ─── */
-.sv.ar .ar-plaques { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.sv.ar .ar-plaques .sv-bar { margin: 3px 0; }
-.ar-gear { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.ar-track { display: grid; gap: 8px; align-content: start; padding: 10px 12px; border-radius: 6px; background: rgba(10, 10, 12, .4); box-shadow: var(--vd-sink-sm); }
-.ar-track > header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.ar-track > header b { font: 400 18px/1 var(--vd-font-head); color: var(--sv-silver); }
-.ar-track > header span { font: 600 9.5px/1 var(--vd-font-body); letter-spacing: .14em; text-transform: uppercase; color: #e0c48f; }
-.ar-track .ar-tiers { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
-.ar-track .ar-tiers li { padding: 6px 7px; }
-.ar-track .ar-tiers b { font-size: 13.5px; }
-.ar-track .ar-tiers small { font-size: 10px; line-height: 1.25; }
-.ar-track-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
-.ar-track-cost { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 11px; color: var(--sv-ash); }
-.ar-track-foot .sv-btn { flex: none; padding: 7px 12px; }
-.ar-track-foot .sv-btn.off { opacity: .4; pointer-events: none; }
-.ar-track-max { font-size: 11px; color: var(--sv-dim); }
-.ar-needs { font: 600 9.5px/1.2 var(--vd-font-body); letter-spacing: .1em; text-transform: uppercase; color: #a8987d; }
 .ar-node-req { flex-wrap: wrap; gap: 4px; }
 .sv .ar-node-req label { flex: 1 1 30%; min-width: 0; }
 .sv .ar-node-req select { width: 100%; --vd-sel-h: 22px; --vd-sel-fs: 11px; --vd-sel-px: 7px; }
-@media (max-width: 760px) { .sv.ar .ar-plaques { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ar-gear { grid-template-columns: 1fr; } }
 .bt-fort { color: #e0c48f; font: 400 15px/1 var(--vd-font-head); }
-.ar-camp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.ar-camp > span { flex: 1; font-size: 12.5px; }
-.ar-camp b { font: 400 18px/1 var(--vd-font-head); color: var(--sv-silver); }
-.ar-camp .sv-btn { flex: none; padding: 7px 12px; }
 
 /* Битва на сцене (PLAN 4.207): плашка поля под панелью */
 .bt-field { display: flex; align-items: center; gap: 10px; margin: 10px 16px 0; padding: 8px 12px; border-radius: 6px; font-size: 12px; color: #c9d3dc;
   background: linear-gradient(90deg, rgba(125, 147, 168, .22), rgba(125, 147, 168, .06)); box-shadow: inset 0 0 0 1px rgba(125, 147, 168, .35); }
 .bt-field span { flex: 1; line-height: 1.4; }
-.bt-field .sv-btn { flex: none; padding: 6px 12px; }
 .bt-log .bt-note { color: #a9bccf; }
 
-/* ============================== Облик «Гравюра» (PLAN 4.228) ==============================
-   Утверждённые холсты Claude Design для отряда, списка войска и окна битвы — поверх разметки выше, шаблоны не менялись.
-   Шапка — кожа со строчкой и названием металлом; полоса пластин — одна кованая пластина с желобками; плитки —
-   шлифованный металл; кнопки — стальные планки на заклёпках, главные — киноварь. Переменные --rg-* — на .sv
-   (settlement.css). Облик целиком — этот блок до конца файла. */
-/* ─── Кнопки: стальная планка на заклёпках в кованой рамке; главное действие — киноварь ─── */
-.sv .bt-bar .sv-btn { min-height: 30px; padding: 0 18px; font-size: 10px; }
 /* ─── Плитки: шлифованный металл с бликом сверху ─── */
-.ar-units li, .bt-side li, .ar-tiers li.on { background-color: #25272c; background-image: var(--rg-brushed); background-size: auto, 220px; background-blend-mode: normal, overlay; }
-.ar-units li, .bt-side li { box-shadow: var(--rg-lift); }
-.ar-units li:hover { filter: brightness(1.07); }
+.bt-side li { background-color: #25272c; background-image: var(--rg-brushed); background-size: auto, 220px; background-blend-mode: normal, overlay; }
+.bt-side li { box-shadow: var(--rg-lift); }
 /* ─── Кованые пластины: событие, производственная линия, дорожки снаряжения, стороны битвы, поселения совета ─── */
-.ar-track, .bt-side, .bt-bar { background-color: #17181b; background-image: var(--rg-plate); background-size: auto, 220px; background-blend-mode: normal, overlay; box-shadow: var(--rg-forged); }
-.ar-track { border-radius: 6px; }
+.bt-side, .bt-bar { background-color: #17181b; background-image: var(--rg-plate); background-size: auto, 220px; background-blend-mode: normal, overlay; box-shadow: var(--rg-forged); }
 .bt-bar { margin: 12px 16px 0; border-radius: 6px; }
-/* ─── Командир отряда — утопленная кованая табличка с крупным портретом ─── */
-.ar-commander { grid-template-columns: 50px auto 1fr 24px; background: rgba(0, 0, 0, .38);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .85), 0 0 0 1px #2a2b30, 0 0 0 2px #060708, 0 1px 0 rgba(255, 240, 215, .06); }
-.ar-commander .sv-sock.sm { --s: 50px; }
 /* ─── Отряды и битва: числа в кованых кругах, журнал — недели на желобке ─── */
-.ar-units li .sv-sock.sm, .bt-side li .sv-sock.sm { --s: 46px; }
-.ar-units li { grid-template-columns: 46px minmax(0, 1fr) repeat(3, 40px) auto; }
 .bt-side li { grid-template-columns: 46px minmax(0, 1fr) repeat(3, 36px) 22px; }
 .bt-num { width: 34px; height: 34px; justify-self: center; display: grid; place-items: center; padding: 0; border-radius: 50%; font-size: 16px;
   background: radial-gradient(circle at 50% 38%, #33353b, #101114 75%); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .95), 0 0 0 2px #8f897d, 0 0 0 3px #060708; }
@@ -127,53 +58,6 @@
 .bt-log li { position: relative; background-color: #17181b; background-image: var(--rg-plate); background-size: auto, 220px; background-blend-mode: normal, overlay; box-shadow: var(--rg-forged); }
 .bt-log li::before { content: ""; position: absolute; left: -22px; top: 13px; width: 9px; height: 9px; transform: rotate(45deg);
   background: linear-gradient(135deg, #f1ece0, #8f897d); box-shadow: 0 0 0 1px #050506, 0 0 0 4px #121316; }
-
-/* ─── Лист отряда по макету (PLAN 4.230): командир в шапке, значки ступеней и цена следующей, полоса званий ─── */
-.ar-cmdr { display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 8px; border-radius: 5px; background: rgba(0, 0, 0, .38);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .85), 0 0 0 1px #2a2b30, 0 0 0 2px #060708, 0 1px 0 rgba(255, 240, 215, .06); }
-.ar-cmdr .sv-sock.sm { --s: 50px; }
-.ar-cmdr .sv-sock > i { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; font-size: 18px; color: #6f6a60; }
-.ar-cmdr-t { display: grid; gap: 2px; min-width: 0; }
-.ar-cmdr-t > span { font: 600 9px/1 var(--vd-font-body); letter-spacing: .18em; text-transform: uppercase; color: #a8987d; }
-.ar-cmdr-t b { font: 400 17px/1.1 var(--vd-font-head); color: var(--sv-silver); white-space: nowrap; }
-.ar-cmdr-t em { font-style: normal; font-size: 11px; color: #bcd3a3; }
-.ar-cmdr .sv-demolish { align-self: flex-start; margin-left: 0; }
-.ar-cmdr.empty { outline: 1px dashed rgba(214, 190, 150, .32); outline-offset: -4px; }
-.ar-cmdr.empty b { color: #9d968a; }
-.ar-cmdr.empty em { color: var(--sv-ash); }
-.ar-tier-i { width: 26px; height: 26px; color: #cfc8b8; filter: drop-shadow(0 1px 0 #000); }
-.ar-tiers li.current .ar-tier-i { color: var(--sv-silver); }
-.ar-tiers li.next { opacity: 1; box-shadow: inset 0 0 0 1px rgba(214, 190, 150, .4), var(--rg-lift); }
-.ar-cost { display: grid; gap: 3px; margin-top: 4px; }
-.ar-cost small { font-size: 10px; line-height: 1.25; }
-.ar-cost.ok .sv-bar i { background: linear-gradient(90deg, #6f8a55, #c7d9ad); }
-.ar-cost.bad .sv-bar i { background: linear-gradient(90deg, #9a4a38, #f0a08c); }
-.ar-cost.ok small { color: #bcd3a3; }
-.ar-cost.bad small { color: #e8b09d; }
-.ar-ranks { list-style: none; margin: 0 0 4px; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-radius: 6px;
-  background-color: #17181b; background-image: var(--rg-plate); background-size: auto, 220px; background-blend-mode: normal, overlay; box-shadow: var(--rg-forged); }
-.ar-ranks li { position: relative; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 11px 8px 12px; text-align: center; }
-.ar-ranks li + li::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 2px; background: var(--rg-groove); }
-.ar-gem { width: 12px; height: 12px; margin-bottom: 2px; transform: rotate(45deg); background: #0b0c0e; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .95), 0 0 0 1px #3a3c42; }
-.ar-ranks li.on .ar-gem { background: linear-gradient(135deg, #f1ece0, #8f897d); box-shadow: 0 0 0 1px #050506; }
-.ar-ranks li.now .ar-gem { background: linear-gradient(135deg, #eef5e2, #5f7448); box-shadow: 0 0 0 1px #050506, 0 0 0 4px rgba(143, 176, 122, .25); }
-.ar-ranks b { font: 400 15px/1.1 var(--vd-font-head); color: var(--sv-ash); }
-.ar-ranks li.on b, .ar-ranks li.now b { color: var(--sv-silver); }
-.ar-ranks small { font-size: 10.5px; color: var(--sv-dim); }
-.ar-ranks li.now small { color: #bcd3a3; }
-.ar-ranks .sv-bar { justify-self: stretch; margin: 2px 6px 0; }
-.ar-ranks .sv-bar i { background: linear-gradient(90deg, #6f8a55, #c7d9ad); }
-@media (max-width: 760px) { .ar-ranks { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-
-/* Командир в шапке — компактнее, под ужатую шапку */
-.ar-cmdr { padding: 5px 9px 5px 6px; gap: 8px; }
-.ar-cmdr .sv-sock.sm { --s: 42px; }
-.ar-cmdr-t b { font-size: 16px; }
-.ar .sv-plaque .ar-label { font-size: 15px; line-height: 1.1; }
-.ar .sv-plaque .ar-small { width: 42px; height: 20px; font-size: 12px; }
-.ar .sv-plaque .sv-pips { margin: 1px 0; }
-.ar .sv-plaque .sv-mini-acts { margin-top: 1px; }
-.ar .sv-plaque .sv-mini-acts a { padding: 3px 8px; }
 
 /* ============================== Окно битвы по холсту окон (PLAN 4.233, доска «Битва») ==============================
    Шапка — кожа с медальоном раунда и киноварной «Раунд»; настройки — кованая полоса; стороны — пластины, между ними ромб;

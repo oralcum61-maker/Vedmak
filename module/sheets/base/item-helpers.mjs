@@ -250,16 +250,6 @@ export async function onAdjustAdrenaline(_event, target) {
   await adjustAdrenaline(this.actor, Number(target.dataset.delta) || 0);
 }
 
-export async function onSpendAdrenalineTempHp() {
-  const { spendAdrenalineTempHp } = await import("../../combat/adrenaline.mjs");
-  await spendAdrenalineTempHp(this.actor, 1);
-}
-
-export async function onSpendAdrenalineSurvive() {
-  const { spendAdrenalineSurvive } = await import("../../combat/adrenaline.mjs");
-  await spendAdrenalineSurvive(this.actor, 1);
-}
-
 export async function onOpenAdrenaline(event, target) {
   const mode = target.dataset.mode || "auto";
   const { openAdrenalineDialog } = await import("../../combat/adrenaline.mjs");

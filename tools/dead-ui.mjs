@@ -2,6 +2,10 @@
 //
 //   node tools/dead-ui.mjs            — отчёт в tools/bench/results/dead-ui.md (и краткий итог в консоль)
 //   node tools/dead-ui.mjs --json     — то же JSON-ом в tools/bench/results/dead-ui.json
+//   node tools/dead-ui.mjs --prune    — убрать из styles/*.css правила, которые не совпадут ни с чем (PLAN 4.336):
+//     правило целиком, если мертвы все селекторы списка, иначе — мёртвые селекторы из списка; заодно опустевшие
+//     @media/@supports и комментарии, стоявшие только над убранным. После — сверить отпечаток стилей
+//     (tools/bench/style-snapshot.js, style-diff.mjs) и облик (look-same.mjs).
 //
 // Кнопки:
 //   • data-action="X" в шаблонах и коде, у которого нет обработчика: ни в `actions: { X: … }` окон системы и ядра
@@ -124,6 +128,53 @@ const unusedChat = [...chatHandlers].filter(([a]) => !usedChat.has(a) && !string
 
 /* ------------------------------------------------------------------- Стили */
 
+/** Индекс парной «)» для «(» в позиции open. */
+function closeParen(s, open) {
+  let d = 0;
+  for (let i = open; i < s.length; i++) {
+    if (s[i] === "(") d++;
+    else if (s[i] === ")" && --d === 0) return i;
+  }
+  return s.length - 1;
+}
+/** Разбить список по запятым верхнего уровня (не внутри :is(), :not()). */
+function splitTop(s) {
+  const out = [];
+  let d = 0, cur = "";
+  for (const ch of s) {
+    if (ch === "(") d++;
+    else if (ch === ")") d--;
+    if (ch === "," && !d) { out.push(cur); cur = ""; } else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+const classesIn = s => [...s.replace(/url\([^)]*\)|"[^"]*"|'[^']*'/g, "").matchAll(/\.(-?[A-Za-z_][\w-]*)/g)].map(c => c[1]);
+/** Селектор без :not(…): класс под отрицанием элемент не обязан носить (`:not(.vd-x)` — нарочно несуществующий класс для веса). */
+const stripNot = s => {
+  let out = "", i = 0;
+  while (i < s.length) {
+    if (s.startsWith(":not(", i)) { i = closeParen(s, i + 4) + 1; continue; }
+    out += s[i++];
+  }
+  return out;
+};
+/** Селектор не совпадёт ни с чем: в нём мёртвый класс вне :not(), или мертвы все варианты :is()/:where()/:has(). */
+function selDead(s, dead) {
+  let rest = "", i = 0;
+  while (i < s.length) {
+    const m = /^:(not|is|where|has|matches|-webkit-any)\(/.exec(s.slice(i, i + 16));
+    if (m) {
+      const open = i + m[0].length - 1, close = closeParen(s, open);
+      if (m[1] !== "not" && splitTop(s.slice(open + 1, close)).every(x => selDead(x, dead))) return true;
+      i = close + 1;
+      continue;
+    }
+    rest += s[i++];
+  }
+  return classesIn(rest).some(c => dead.has(c));
+}
+
 const classDefs = new Map(); // класс → [файл:строка]
 for (const f of cssFiles) {
   const t = read(f).replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, " "));
@@ -131,12 +182,12 @@ for (const f of cssFiles) {
   for (const m of t.matchAll(/([^{}]+)\{/g)) {
     const sel = m[1];
     if (/^\s*@/.test(sel) && !/^\s*@(media|supports|layer|container)/.test(sel)) continue;
-    for (const c of sel.replace(/url\([^)]*\)|"[^"]*"|'[^']*'/g, "").matchAll(/\.(-?[A-Za-z_][\w-]*)/g)) {
-      note(classDefs, c[1], f, t, m.index);
-    }
+    for (const c of classesIn(stripNot(sel))) note(classDefs, c, f, t, m.index);
   }
 }
-const ourText = [...code.values(), ...tpl.values()].join("\n");
+// Где ещё бывают классы: журналы правил и описания в компендиумах (packs-src), строки языка
+const dataText = [...walk(path.join(ROOT, "packs-src"), [".json"]), ...walk(path.join(ROOT, "lang"), [".json"])].map(read).join("\n");
+const ourText = [...code.values(), ...tpl.values(), dataText].join("\n");
 const wordIn = (text, w) => new RegExp(`(^|[^\\w-])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\w-])`).test(text);
 // Приставки, из которых классы собираются на лету: `t-${…}`, "is-" + …, class="x-{{…}}"
 const dynamicPrefixes = new Set();
@@ -152,19 +203,98 @@ for (const [cls, locs] of classDefs) {
 
 /** Правила, у которых каждый селектор списка ссылается на мёртвый класс, — их можно убрать целиком. */
 const deadSet = new Set(deadClasses.map(x => x.cls));
-const removable = new Map(); // файл → { rules, bytes }
-for (const f of cssFiles) {
-  const t = read(f).replace(/\/\*[\s\S]*?\*\//g, "");
-  for (const m of t.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
-    const sels = m[1].split(",").map(s => s.trim()).filter(Boolean);
-    if (!sels.length) continue;
-    const allDead = sels.every(s => [...s.matchAll(/\.(-?[A-Za-z_][\w-]*)/g)].some(c => deadSet.has(c[1])));
-    if (!allDead) continue;
-    const r = removable.get(rel(f)) ?? { rules: 0, bytes: 0 };
-    r.rules++;
-    r.bytes += m[0].length;
-    removable.set(rel(f), r);
+
+/** Разбор CSS на блоки: { start (начало селектора, без комментариев перед ним), open, close, pre, children }.
+ *  Комментарии и строки пропускаются; граница прелюдии — последняя «;», «{» или «}» вне них. */
+function parseCss(t, i = 0, top = true) {
+  const nodes = [];
+  let bound = i;
+  while (i < t.length) {
+    if (t.startsWith("/*", i)) { const e = t.indexOf("*/", i + 2); i = e < 0 ? t.length : e + 2; continue; }
+    const ch = t[i];
+    if (ch === '"' || ch === "'") { i++; while (i < t.length && t[i] !== ch) i += t[i] === "\\" ? 2 : 1; i++; continue; }
+    if (ch === ";") { bound = i + 1; i++; continue; }
+    if (ch === "{") {
+      let s = bound;
+      for (;;) {
+        while (s < i && /\s/.test(t[s])) s++;
+        if (t.startsWith("/*", s)) { s = t.indexOf("*/", s + 2) + 2; continue; }
+        break;
+      }
+      const [children, close] = parseCss(t, i + 1, false);
+      nodes.push({ start: s, open: i, close, pre: t.slice(s, i), children });
+      i = close + 1;
+      bound = i;
+      continue;
+    }
+    if (ch === "}" && !top) return [nodes, i];
+    i++;
   }
+  return [nodes, i];
+}
+
+/** Что убрать из файла: [начало, конец, замена] — правила с одними мёртвыми селекторами и мёртвые селекторы списков. */
+function pruneEdits(t) {
+  const edits = [];
+  let rules = 0, sels = 0, bytes = 0;
+  const visit = nodes => {
+    for (const n of nodes) {
+      const pre = n.pre.trim();
+      if (pre.startsWith("@")) { visit(n.children); continue; }
+      if (/^(from|to|\d+(\.\d+)?%)\b/.test(pre)) continue; // кадры @keyframes
+      const list = splitTop(n.pre);
+      const alive = list.filter(s => !selDead(s, deadSet));
+      if (!alive.length) {
+        edits.push([n.start, n.close + 1, "\u0000"]);
+        rules++;
+        bytes += n.close + 1 - n.start;
+        continue;
+      }
+      if (alive.length < list.length) {
+        sels += list.length - alive.length;
+        const sep = /,[ \t]*\r?\n/.test(n.pre) ? (t.includes("\r\n") ? ",\r\n" : ",\n") : ", ";
+        edits.push([n.start, n.open, alive.map(s => s.trim()).join(sep) + " "]);
+      }
+      visit(n.children);
+    }
+  };
+  visit(parseCss(t)[0]);
+  return { edits, rules, sels, bytes };
+}
+
+/** Применить чистку: убранное помечается \0, затем уходят опустевшие обёртки и комментарии, стоявшие только над убранным. */
+function applyPrune(t, edits) {
+  for (const [s, e, r] of [...edits].sort((a, b) => b[0] - a[0])) t = t.slice(0, s) + r + t.slice(e);
+  const ws = "(?:\\s|\\u0000)*";
+  for (let k = 0; k < 6; k++) {
+    const before = t;
+    // @media/@supports/@container/@layer, в которых ничего не осталось
+    t = t.replace(new RegExp(`@(?:media|supports|container|layer)[^{};]*\\{${ws}\\}`, "g"), "\u0000");
+    // комментарий, за которым только убранное и дальше другой комментарий, конец блока или файла
+    t = t.replace(new RegExp(`/\\*(?:(?!\\*/)[\\s\\S])*\\*/(?=[ \\t]*\\r?\\n?${ws}\\u0000${ws}(?:/\\*|\\}|$))`, "g"), "\u0000");
+    if (t === before) break;
+  }
+  const eol = t.includes("\r\n") ? "\r\n" : "\n";
+  // строки, где были только убранные куски, — прочь; на месте убранного не оставлять двух пустых строк подряд
+  const out = [];
+  let cut = false;
+  for (const l of t.split(/\r?\n/)) {
+    if (l.includes("\u0000") && !l.replace(/\u0000/g, "").trim()) { cut = true; continue; }
+    if (cut && !l.trim() && (!out.length || !out.at(-1).trim())) continue;
+    out.push(l.replace(/\u0000/g, ""));
+    if (l.trim()) cut = false;
+  }
+  return out.join(eol);
+}
+
+const removable = new Map(); // файл → { rules, sels, bytes }
+const PRUNE = process.argv.includes("--prune");
+for (const f of cssFiles) {
+  const t = read(f);
+  const { edits, rules, sels, bytes } = pruneEdits(t);
+  if (!rules && !sels) continue;
+  removable.set(rel(f), { rules, sels, bytes });
+  if (PRUNE) fs.writeFileSync(f, applyPrune(t, edits));
 }
 
 /* ------------------------------------------------------------------ Отчёт */
@@ -198,8 +328,9 @@ md.push("", `## Действия чата без кнопок — ${unusedChat.l
 if (unusedChat.length) { md.push("| Действие | Где |", "|---|---|"); for (const [a, l] of unusedChat) md.push(`| \`${a}\` | ${l.join(", ")} |`); }
 else md.push("Нет.");
 md.push("", `## Классы стилей, которых нет ни в шаблонах, ни в коде — ${deadClasses.length}`, "");
-const remTotal = [...removable.values()].reduce((s, r) => ({ rules: s.rules + r.rules, bytes: s.bytes + r.bytes }), { rules: 0, bytes: 0 });
-md.push(`Правил, у которых все селекторы мёртвые (убираются целиком): ${remTotal.rules}, ~${(remTotal.bytes / 1024).toFixed(1)} КБ исходника — ` +
+const remTotal = [...removable.values()].reduce((s, r) => ({ rules: s.rules + r.rules, sels: s.sels + r.sels, bytes: s.bytes + r.bytes }), { rules: 0, sels: 0, bytes: 0 });
+md.push(`Правил, у которых все селекторы мёртвые (убираются целиком, \`--prune\`): ${remTotal.rules}, ~${(remTotal.bytes / 1024).toFixed(1)} КБ исходника; ` +
+  `мёртвых селекторов в живых списках — ${remTotal.sels}${remTotal.rules || remTotal.sels ? " — " : "."}` +
   [...removable].sort((a, b) => b[1].bytes - a[1].bytes).map(([f, r]) => `${f} ${r.rules} (${(r.bytes / 1024).toFixed(1)} КБ)`).join(", ") + ".", "");
 for (const [file, list] of byFile(deadClasses)) {
   md.push(`- **${file}** (${list.length}): ${list.map(x => `\`.${x.cls}\``).join(", ")}`);
@@ -220,4 +351,5 @@ if (process.argv.includes("--json")) {
 if (process.argv.includes("--debug")) console.log("через свои слушатели:", viaManualOnly.join(", "));
 console.log(`Кнопок без обработчика: ${deadButtons.length}; кнопок чата без регистрации: ${deadChatButtons.length}; ` +
   `обработчиков без кнопок: ${unusedHandlers.length}; действий чата без кнопок: ${unusedChat.length}; ` +
-  `мёртвых классов: ${deadClasses.length} (ещё ${maybeClasses.length} собираются на лету). Отчёт — ${rel(path.join(OUT_DIR, "dead-ui.md"))}`);
+  `мёртвых классов: ${deadClasses.length} (ещё ${maybeClasses.length} собираются на лету). Отчёт — ${rel(path.join(OUT_DIR, "dead-ui.md"))}`
+  + (PRUNE ? `\nУбрано: правил ${remTotal.rules}, селекторов из списков ${remTotal.sels}, ~${(remTotal.bytes / 1024).toFixed(1)} КБ.` : ""));

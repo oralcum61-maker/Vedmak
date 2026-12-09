@@ -436,30 +436,6 @@ export async function onSocketSet(event, target) {
   await setHudSocket(actor, slot, target.dataset.socketKey);
 }
 
-/** Переключить чип экономики хода (Движ. / Действ. / Доп.) или сбросить счётчик серии ударов. */
-export async function onToggleTurnEcon(event, target) {
-  const actor = this.actor;
-  const combat = game.combat?.started ? game.combat : null;
-  if (!actor?.isOwner || !combat) return;
-  const key = target.dataset.econ;
-  if (!key) return;
-  const cur = actor.getFlag(SYSTEM_ID, "turnEcon");
-  const sameRound = cur && cur.combatId === combat.id && cur.round === combat.round;
-  const next = sameRound
-    ? { combatId: combat.id, round: combat.round, move: false, action: false, extra: false, strikes: 0, strikesMax: 0, strikeLabel: "", ...cur }
-    : { combatId: combat.id, round: combat.round, move: false, action: false, extra: false, strikes: 0, strikesMax: 0, strikeLabel: "" };
-  if (key === "series") {
-    next.strikes = 0;
-    next.strikesMax = 0;
-    next.strikeLabel = "";
-  } else if (key === "move" || key === "action" || key === "extra") {
-    next[key] = !next[key];
-  } else {
-    return;
-  }
-  await actor.setFlag(SYSTEM_ID, "turnEcon", next);
-}
-
 /** Баннер входящей атаки: сразу открыть выбор защиты по свежей карточке атаки (Shift — лучшая защита сразу). */
 export async function onDefendIncoming(event, target) {
   const actor = this.actor;

@@ -37,7 +37,27 @@ export const buildingLevel = () => new SchemaField({
   upkeep: new ArrayField(productionRow())
 });
 
+/**
+ * Ступени построек первого вида поселений (PLAN 4.183, до 4.185): «Хранение» было набором по ресурсам
+ * ({ food, fuel, wood, … }), а теперь — одно число. Такая запись не проходила проверку модели, и Foundry не загружал
+ * постройку («storage: must be a number»). Сумма вместимостей — то же хранение одним числом; прочие старые поля
+ * (workers, approval, income, boost) схема отбросит сама. PLAN 4.336.
+ */
+export function migrateBuildingLevels(source) {
+  for (const lv of Array.isArray(source?.levels) ? source.levels : []) {
+    if (lv && typeof lv.storage === "object" && lv.storage !== null) {
+      lv.storage = Math.max(0, Math.round(Object.values(lv.storage).reduce((s, v) => s + (Number(v) || 0), 0)));
+    }
+  }
+  return source;
+}
+
 export class BuildingData extends foundry.abstract.TypeDataModel {
+
+  static migrateData(source) {
+    migrateBuildingLevels(source);
+    return super.migrateData(source);
+  }
 
   static defineSchema() {
     return {

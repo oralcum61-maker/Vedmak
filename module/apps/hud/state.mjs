@@ -8,7 +8,7 @@ import { isWeaponUnloaded } from "../../combat/attack.mjs";
 import { adrenalineState } from "../../combat/adrenaline-state.mjs";
 import { combatantFor, isReadyWeapon, resolveActor, actorToken, doneKey } from "../../combat/common.mjs";
 import { aimBonus } from "../../combat/aim.mjs";
-import { reactionState, hasTechnique, catSetActive } from "../../combat/combat-techniques.mjs";
+import { reactionState, hasTechnique } from "../../combat/combat-techniques.mjs";
 import { equippedProstheses, prostheticStrike, weaponMount } from "../../combat/prosthetics.mjs";
 import { trueFormState, bearFormState, MARDREM } from "../../character/forms-state.mjs";
 import { isSnail, igniSlime } from "../../character/snail-school.mjs";
@@ -248,51 +248,6 @@ export function registerHudChatHooks(onRelevant) {
   Hooks.on("deleteChatMessage", msg => {
     if (relevant(msg)) onRelevant();
   });
-}
-
-/** Экономика действий актёра в активном бою (Движение, Действие, Доп. действие и серия ударов). */
-export function readTurnEconomy(actor, combat) {
-  if (!combat?.started || !actor || !combatantFor(actor)) return null;
-  const raw = actor.getFlag(SYSTEM_ID, "turnEcon");
-  const valid = raw && raw.combatId === combat.id && raw.round === combat.round;
-  const move = !!(valid && raw.move);
-  const action = !!(valid && raw.action);
-  const extra = !!(valid && raw.extra);
-  const strikes = valid ? Math.max(0, Number(raw.strikes) || 0) : 0;
-  const strikesMax = valid ? Math.max(0, Number(raw.strikesMax) || 0) : 0;
-  const strikeLabel = valid ? String(raw.strikeLabel || "") : "";
-  const hasSeries = strikes > 0 && strikesMax > 1;
-  const seriesRemaining = hasSeries ? Math.max(0, strikesMax - strikes) : 0;
-  const seriesMore = hasSeries && strikes < strikesMax;
-  const extraCost = catSetActive(actor) ? 2 : 3;
-  const extraMod = catSetActive(actor) ? -2 : -3;
-
-  return {
-    move,
-    action,
-    extra,
-    strikes,
-    strikesMax,
-    strikeLabel,
-    hasSeries,
-    seriesMore,
-    seriesRemaining,
-    canToggle: !!actor.isOwner,
-    moveTip: move
-      ? "Движение: использовано в этом ходу (щелчок — вернуть)"
-      : "Движение: доступно (щелчок — отметить потраченным)",
-    actionTip: action
-      ? "Основное действие: выполнено (отмечается само при атаке/магии/отдыхе; щелчок — вернуть)"
-      : "Основное действие: доступно (отметится при атаке/магии/отдыхе или щелчком вручную)",
-    extraTip: extra
-      ? `Доп. действие (−${extraCost} Вын, ${extraMod}): выполнено (щелчок — вернуть)`
-      : `Доп. действие (−${extraCost} Вын, ${extraMod}): доступно (отмечается при доп. действии или щелчком)`,
-    seriesTip: hasSeries
-      ? (seriesMore
-        ? `Серия ударов (${strikeLabel || "быстрая"}): выполнен ${strikes} из ${strikesMax} — ${plural(seriesRemaining, "остался", "осталось", "осталось")} ещё ${seriesRemaining} ${plural(seriesRemaining, "удар", "удара", "ударов")}! (Щелчок — сбросить)`
-        : `Серия ударов (${strikeLabel || "быстрая"}): выполнены все ${strikes} из ${strikesMax} (Щелчок — сбросить)`)
-      : ""
-  };
 }
 
 /** Список носимого оружия и щитов персонажа для быстрой смены прямо из HUD. */

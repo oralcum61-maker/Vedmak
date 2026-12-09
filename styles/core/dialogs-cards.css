@@ -435,12 +435,6 @@
   color: var(--vd-silver); overflow-wrap: anywhere;
 }
 .vedmak-card .card-title .subtitle { margin: 0; font-size: .72rem; color: var(--vd-text-dim); }
-.vedmak-card .card-title.with-img { display: flex; gap: .5rem; align-items: center; }
-.vedmak-card .card-title.with-img img { width: 34px; height: 34px; border: 1px solid var(--vd-line); border-radius: 2px; }
-.vedmak-card .dice-line { display: flex; flex-wrap: wrap; gap: .2rem; margin: .35rem 0; align-items: center; }
-.vedmak-card .total-row { display: flex; align-items: baseline; justify-content: center; gap: .5rem; margin: .3rem 0 .1rem; }
-.vedmak-card .total-row .total { font-family: var(--vd-font-body); font-size: 1.8rem; color: var(--vd-silver); line-height: 1; }
-.vedmak-card .total-row .vs { color: var(--vd-text-dim); font-size: .8rem; }
 .vedmak-card.vd-has-title .card-buttons { padding: 0; margin-top: .35rem; }
 
 /* Чат-кнопки Пульса Календаря, Хроник, Привала и Экрана ведущего (всегда в core CSS) */
@@ -1169,7 +1163,6 @@ body.vedmak-cursor .vedmak .locked,
 body.vedmak-cursor .vedmak .pick-card.disabled { cursor: var(--cursor-not-allowed); }
 /* Размеры: угол окна, край редактора; портрет — «рассмотреть»; планка окна — захват ядра */
 body.vedmak-cursor .application .window-resize-handle { cursor: var(--cursor-nwse-resize); }
-body.vedmak-cursor .ProseMirror.resize-cursor { cursor: var(--cursor-ew-resize); }
 body.vedmak-cursor .vedmak .vd-limited .portrait-frame { cursor: var(--cursor-zoom-in); }
 /* Ожидание и загрузка: Foundry ставит курсор прямо в стиль body, наблюдатель (vedmak.mjs, watchBusyCursor) переводит его
    в классы vd-wait / vd-progress. Селектор по атрибуту style с потомками (`[style*=…] *`) заставлял браузер при любом

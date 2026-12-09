@@ -8,7 +8,7 @@
 import { int, num, str, html } from "../fields.mjs";
 import { BUILDING_GROUPS, PERIODS } from "../../config/settlement-core.mjs";
 import { BUILDING_EFFECTS } from "../../config/building-effects.mjs";
-import { buildingLevel } from "../item/building.mjs";
+import { buildingLevel, migrateBuildingLevels } from "../item/building.mjs";
 
 const { ArrayField, BooleanField, SchemaField } = foundry.data.fields;
 
@@ -35,6 +35,11 @@ export const upgradeNode = () => new SchemaField({
 });
 
 export class BuildingActorData extends foundry.abstract.TypeDataModel {
+
+  static migrateData(source) {
+    migrateBuildingLevels(source);
+    return super.migrateData(source);
+  }
 
   static defineSchema() {
     return {
