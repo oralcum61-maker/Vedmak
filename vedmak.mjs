@@ -120,6 +120,21 @@ const applyFumbleLazy = (...args) => loadFumbles().then(m => m.applyFumble(...ar
 let schoolPerksPromise = null;
 const loadSchoolPerks = () => (schoolPerksPromise ??= import("./module/combat/school-perk-actions.mjs"));
 
+// Способности древа (PLAN 4.353): кнопки и обработчики ведущего — лениво, гашение кнопок — сразу
+const loadTreeAbilities = () => import("./module/combat/tree-abilities.mjs");
+function registerTreeAbilityHooksLazy() {
+  for (const a of ["treeUsed", "treeApply", "treeCripple"]) registerLazyGMHandler(a, loadTreeAbilities);
+  for (const a of ["treeAct", "treeWhirlStrike", "treeWhirlStop", "treeCripple", "treeSteel"]) registerLazyChatAction(a, loadTreeAbilities);
+  Hooks.on("renderChatMessageHTML", (message, html) => {
+    const f = message?.flags?.[SYSTEM_ID];
+    if (!f?.treeUsed && !f?.defense?.treeCrippleApplied) return;
+    for (const button of html.querySelectorAll('[data-vedmak="treeAct"], [data-vedmak="treeCripple"]')) {
+      button.disabled = true;
+      button.dataset.done = "1";
+    }
+  });
+}
+
 function registerSchoolPerkHooksLazy() {
   registerLazyGMHandler("schoolPerkUsed", loadSchoolPerks);
   registerLazyChatAction("schoolPerk", loadSchoolPerks);
@@ -196,6 +211,7 @@ Hooks.once("init", () => {
   registerStatusEffects();
   registerMonsterTraitHooks();
   registerSchoolPerkHooksLazy();
+  registerTreeAbilityHooksLazy();
   registerLazyChatAction("applyFumble", loadFumbles);
   registerLazyChatAction("dimeritiumSpasm", () => import("./module/magic/dimeritium.mjs"));
   registerImmortalityLazy();

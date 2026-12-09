@@ -50,6 +50,10 @@ async function onDefense(message, def) {
   }
   if (!setting("autoApply")) return;
   if (def.canApplyEffects && !def.effectsApplied && isMine(attacker)) await requestSpellEffects(message);
+  // «Калечащая рана» (PLAN 4.353): параметр цели — эффектом, один раз на карточку
+  if (def.treeCripple?.amount && !def.treeCrippleApplied && game.users.activeGM?.isSelf) {
+    await asGM("treeCripple", { messageId: message.id });
+  }
   if (def.hit && def.attack.hitStatus && !hitStatusDone(message) && game.users.activeGM?.isSelf) {
     for (const status of [def.attack.hitStatus, def.attack.hitStatus2].filter(Boolean)) {
       await asGM("setStatus", { uuid: def.defender.tokenUuid ?? def.defender.actorUuid, status, active: true, messageId: message.id });

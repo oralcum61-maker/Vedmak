@@ -82,6 +82,8 @@ export async function performCheck(cfg) {
     const content = await renderTemplate("systems/vedmak/templates/chat/check.hbs", {
       ...result,
       buttons: cfg.buttons ?? [],
+      // Кнопки — у проверки без СЛ (с СЛ их ставит своя карточка: способности древа, PLAN 4.353)
+      showButtons: !dc && !!cfg.buttons?.length,
       actorUuid: actor?.uuid ?? "",
       tokenUuid: actor?.token?.uuid ?? ""
     });

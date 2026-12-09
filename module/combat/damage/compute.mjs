@@ -384,7 +384,8 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
     notes.push(`Рунное слово «Стригущий»: пробившая атака снимает дополнительно −${rwExtraWear} ПБ брони.`);
   }
 
-  const locMult = location === "head" ? Math.max(locCfg.mult, d.headMult ?? 3) : locCfg.mult;
+  // «Прямо в глаз» (PLAN 4.353): 2d6 «без модификаторов» — множителя части тела нет
+  const locMult = attack.tree?.plain ? 1 : location === "head" ? Math.max(locCfg.mult, d.headMult ?? 3) : locCfg.mult;
   let final = Math.floor(afterArmor * typeMult * locMult);
 
   // Заклинание по всему телу («Дыхание дракона», «Облако жуков»): урон по каждой части — со своей бронёй, ПБ и

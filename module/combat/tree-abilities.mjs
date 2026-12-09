@@ -1,0 +1,619 @@
+// Способности древа профессий: боевая автоматика основной книги (PLAN 4.353).
+// Три вида способностей:
+//  - вид атаки в окне атаки (уровень способности вместо навыка): «Двуручник», «Прямо в глаз», «Калечащая рана», «Вихрь»;
+//  - проверка со следствием (бросок способности на листе → карточка с кнопкой): «Быстрый удар», «Вихрь», «Кровавая
+//    рана», «Практическая резня», «Тактическое преимущество», «Крепче стали»;
+//  - постоянные поправки: «Ярость» Ведьмака, «Максимальная дистанция», «Тактическое преимущество» в бою.
+// Одноимённые способности разных профессий разные, поэтому уровень ищется по ключу профессии.
+// Модуль не тянет атаку статически (attack/common.mjs импортирует его): атака — динамическим импортом.
+
+import { STATS } from "../config/stats.mjs";
+import { performCheck, askCheck } from "../dice/check.mjs";
+import { renderTemplate, esc, inCombat, roundsAsTime } from "../util.mjs";
+import { statusRollMods } from "./statuses.mjs";
+import { resolveActor, asGM, registerGMHandler, actorToken, tokenDistance, isReadyWeapon, targetInfo } from "./common.mjs";
+import { registerChatAction } from "./chat-actions.mjs";
+
+const SYS = "vedmak";
+
+/** Профессии по ключу и, для своих профессий без ключа, по названию. */
+const PROF_NAMES = { witcher: "Ведьмак", warrior: "Воин", medic: "Медик", criminal: "Преступник", swordmaster: "Мастер меча" };
+
+/** Уровень способности древа; 0 — нет способности или профессия другая. */
+export function treeLevel(actor, name, profKeys = null) {
+  if (actor?.type !== "character") return 0;
+  const prof = actor.system?.profession;
+  if (!prof) return 0;
+  if (profKeys) {
+    const key = prof.system?.key ?? "";
+    const ok = profKeys.some(k => key === k || (!key && prof.name === PROF_NAMES[k]));
+    if (!ok) return 0;
+  }
+  // Определяющий навык тоже бывает способностью со своей механикой («Крепче стали» Воина)
+  const ds = prof.system?.definingSkill;
+  if (ds?.name === name) return Number(ds.value) || 0;
+  for (const b of prof.system?.branches ?? []) {
+    for (const a of b.abilities ?? []) if (a.name === name) return Number(a.value) || 0;
+  }
+  return 0;
+}
+
+/** Досягаемость оружия ближнего боя в метрах (как weaponReachMeters в attack/common.mjs — без импорта оттуда). */
+function reachOf(weapon) {
+  const effs = (weapon?.system ?? weapon)?.effects ?? [];
+  if (effs.some(e => e.key === "superLongReach")) return 4;
+  if (effs.some(e => e.key === "veryLongReach")) return 3;
+  if (effs.some(e => e.key === "longReach")) return 2;
+  return 1;
+}
+
+const isMelee = w => !!w && !w.isRanged && w.category !== "natural";
+
+/* ------------------------------------------------------------------ Виды атаки */
+
+/** Вихрь идёт: эффект на актёре. */
+export const whirlEffect = actor => actor?.effects?.find(e => e.active && e.flags?.[SYS]?.whirl) ?? null;
+
+/**
+ * Виды атаки из способностей древа для оружия (describeSource). w — `item.system` оружия.
+ * Поля вида сверх обычных: `ability` (параметр + уровень вместо навыка), `staCost`, `formula` (урон вместо оружия),
+ * `statusRounds` (длительность состояния от попадания), `tree` (признаки для защиты и урона).
+ */
+export function treeAttackTypes(actor, w) {
+  if (actor?.type !== "character" || !w) return {};
+  const out = {};
+  const melee = isMelee(w);
+
+  // «Двуручник» Воина: Тел + уровень −3, 10 Вын, одна атака ×2, пробивающая броню
+  const twoHand = treeLevel(actor, "Двуручник", ["warrior"]);
+  if (twoHand && melee) {
+    out.treeTwoHand = {
+      label: "Двуручник", mod: -3, damage: 2, staCost: 10,
+      ability: { stat: "body", label: "Двуручник", value: twoHand },
+      tree: { key: "twoHand", ap: true },
+      hint: "Способность Воина: 10 Вын, Тел + Двуручник −3. Урон ×2, пробивает броню (пробивающее — улучшенное, улучшенное — +3d6)."
+    };
+  }
+  // «Двуручник» Мастера меча: сильная атака ×3
+  const twoHandSm = treeLevel(actor, "Двуручник", ["swordmaster"]);
+  if (twoHandSm && melee) {
+    out.treeTwoHand = {
+      label: "Двуручник (сильная)", mod: -3, damage: 3, staCost: 10,
+      ability: { stat: "body", label: "Двуручник", value: twoHandSm },
+      tree: { key: "twoHand", ap: true },
+      hint: "Способность Мастера меча: 10 Вын, Тел + Двуручник −3. Сильная атака ×3, пробивает броню (пробивающее — улучшенное, улучшенное — +3d6)."
+    };
+  }
+  // «Прямо в глаз» Преступника: Лвк + уровень −3, 2d6 без модификаторов, ослепление на уровень раундов
+  const eye = treeLevel(actor, "Прямо в глаз", ["criminal"]);
+  if (eye && melee) {
+    out.treeEye = {
+      label: "Прямо в глаз", mod: -3, damage: 1, formula: "2d6", fixedDamage: true,
+      ability: { stat: "dex", label: "Прямо в глаз", value: eye },
+      status: "blind", statusRounds: eye,
+      tree: { key: "eye", plain: true },
+      hint: `Способность Преступника вместо атаки: Лвк + Прямо в глаз −3. 2d6 урона без модификаторов, цель ослеплена на ${eye} р.`,
+      hit: `Цель ослеплена на ${eye} р.`
+    };
+  }
+  // «Калечащая рана» Медика: Инт + уровень −6; при попадании параметр −1 за каждые 3 сверх защиты
+  const cripple = treeLevel(actor, "Калечащая рана", ["medic"]);
+  if (cripple) {
+    for (const [stat, label] of [["ref", "Реа"], ["body", "Тел"], ["spd", "Скор"]]) {
+      out[`treeCripple_${stat}`] = {
+        label: `Калечащая рана: ${label}`, mod: -6, damage: 1,
+        ability: { stat: "int", label: "Калечащая рана", value: cripple },
+        tree: { key: "cripple", stat },
+        hint: `Способность Медика: Инт + Калечащая рана −6. При попадании ${label} цели −1 за каждые 3 сверх броска защиты; снять — Эффективной хирургией выше результата атаки.`
+      };
+    }
+  }
+  // «Вихрь» Ведьмака — пока он идёт: Реа + Вихрь по всем в досягаемости
+  const whirl = treeLevel(actor, "Вихрь", ["witcher"]);
+  if (whirl && melee && whirlEffect(actor)) {
+    out.treeWhirl = {
+      label: "Вихрь", mod: 0, damage: 1,
+      ability: { stat: "ref", label: "Вихрь", value: whirl },
+      tree: { key: "whirl" },
+      hint: "Вихрь: по одной атаке против всех в досягаемости. Пока он идёт — только уклонение и 2 м за раунд."
+    };
+  }
+  return out;
+}
+
+/** Пробивание броней от «Двуручника»: пробивающее → улучшенное, улучшенное → +3d6. Правит копию оружия атаки. */
+export function applyTreeArmorPiercing(weapon, formula) {
+  const effs = weapon.effects ?? (weapon.effects = []);
+  if (effs.some(e => e.key === "improvedAP")) return { formula: formula ? `${formula} + 3d6` : formula, note: "Двуручник: улучшенное пробивающее броню — +3d6 урона." };
+  const ap = effs.findIndex(e => e.key === "armorPiercing");
+  if (ap >= 0) { effs.splice(ap, 1, { key: "improvedAP", value: "" }); return { formula, note: "Двуручник: оружие становится улучшенным пробивающим броню." }; }
+  effs.push({ key: "armorPiercing", value: "" });
+  return { formula, note: "Двуручник: атака пробивает броню." };
+}
+
+/**
+ * Поправки атаки от способностей древа (rollAttack и окно атаки): «Тактическое преимущество» против цели,
+ * «Максимальная дистанция» против штрафа дистанции.
+ */
+export function treeAttackParts(actor, target, { isRanged = false, bandMod = 0 } = {}) {
+  const parts = [];
+  const tac = tacticalAgainst(actor, target);
+  if (tac) parts.push({ label: "Тактическое преимущество", value: 3 });
+  const maxRange = isRanged && bandMod < 0 ? treeLevel(actor, "Максимальная дистанция", ["warrior"]) : 0;
+  if (maxRange) {
+    const cut = Math.min(-bandMod, Math.floor(maxRange / 2));
+    if (cut > 0) parts.push({ label: "Максимальная дистанция", value: cut });
+  }
+  return parts;
+}
+
+/** Поправки защиты: «Тактическое преимущество» против атакующего. */
+export function treeDefenseParts(actor, attacker) {
+  return tacticalAgainst(actor, attacker) ? [{ label: "Тактическое преимущество", value: 3 }] : [];
+}
+
+/** Урон ближнего боя «Ярости» Ведьмака: отравлен — +уровень. */
+export function treeMeleeDamageBonus(actor) {
+  const rage = treeLevel(actor, "Ярость", ["witcher"]);
+  if (!rage || !actor.statuses?.has("poisoned")) return null;
+  return { value: rage, note: `Ярость (отравлен): +${rage} к урону в ближнем бою. Цель — безопасное место или отравитель; выйти раньше — Стойкость СЛ 15.` };
+}
+
+function tacticalAgainst(actor, other) {
+  if (!actor || !other) return false;
+  const eff = actor.effects?.find(e => e.active && e.flags?.[SYS]?.tactical);
+  if (!eff) return false;
+  const ids = eff.flags[SYS].tactical.ids ?? [];
+  return ids.includes(other.uuid) || (other.token && ids.includes(other.token.uuid)) || ids.includes(other.id);
+}
+
+/* ------------------------------------------------------- Проверка способности */
+
+/** Слагаемые проверки способности: параметр + уровень, ранения и состояния — как у rollAbility. */
+function abilityParts(actor, stat, label, value) {
+  const parts = [
+    { label: STATS[stat]?.label ?? stat, value: actor.system.stats[stat]?.effective ?? 0, always: true },
+    { label, value, always: true }
+  ];
+  if (actor.system.derived?.actionMod) parts.push({ label: "Ранения: ко всем действиям", value: actor.system.derived.actionMod });
+  parts.push(...statusRollMods(actor, "skill"));
+  return parts;
+}
+
+/** Первая выбранная цель-актёр (не сам). */
+function firstTarget(actor) {
+  for (const t of game.user.targets ?? []) if (t.actor && t.actor !== actor) return t;
+  return null;
+}
+
+/** Окно модификаторов и бросок без карточки; карточку ставит postTreeCard — с кнопками по исходу. */
+async function treeRoll(actor, { title, subtitle, parts, dc = null, skipDialog = false, intro = "" }) {
+  const choice = await askCheck({ actor, title, parts, dc, skipDialog, intro });
+  if (!choice) return null;
+  const all = [...parts];
+  if (choice.mod) all.push({ label: "Модификатор", value: choice.mod });
+  const res = await performCheck({ actor, title, subtitle, parts: all, dc, luck: choice.luck ?? 0, messageMode: choice.messageMode, toChat: false });
+  res.messageMode = choice.messageMode;
+  return res;
+}
+
+/** Карточка проверки способности: исход, строки и кнопки (флаг `tree` — что делать по кнопке). */
+async function postTreeCard(actor, res, { lines = [], buttons = [], tree = null } = {}) {
+  const content = await renderTemplate("systems/vedmak/templates/chat/check.hbs", {
+    ...res, buttons, showButtons: buttons.length > 0, notes: lines,
+    actorUuid: actor.uuid, tokenUuid: actor.token?.uuid ?? ""
+  });
+  const chosen = res.messageMode ?? game.settings.get("core", "messageMode");
+  return ChatMessage.create({
+    speaker: ChatMessage.getSpeaker({ actor }), content, rolls: res.rolls ?? [],
+    flags: { [SYS]: { check: { ...res }, ...(tree ? { tree } : {}) } }
+  }, { messageMode: !chosen || chosen === "ic" ? "public" : chosen });
+}
+
+/** Потратить Выносливость; не хватает — предупреждение и false. */
+async function spendSta(actor, n, label) {
+  const cur = Number(actor.system.sta?.value ?? 0);
+  if ((actor.system.sta?.max ?? 0) > 0 && cur < n) {
+    ui.notifications.warn(`${label}: нужно ${n} Вын, у «${actor.name}» ${cur}.`);
+    return false;
+  }
+  await actor.update({ "system.sta.value": Math.max(0, cur - n) });
+  return true;
+}
+
+/** Оружие ближнего боя в руках: одно — сразу, несколько — окно выбора. */
+async function pickMeleeWeapon(actor, label) {
+  const list = (actor.itemTypes?.weapon ?? []).filter(w => isMelee(w.system) && isReadyWeapon(actor, w));
+  if (!list.length) { ui.notifications.warn(`${label}: нужно оружие ближнего боя в руках.`); return null; }
+  if (list.length === 1) return list[0];
+  const options = list.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join("");
+  const id = await foundry.applications.api.DialogV2.wait({
+    window: { title: `${label}: оружие` },
+    classes: ["vedmak", "vedmak-dialog", "check-dialog"],
+    position: { width: 360 },
+    content: `<div class="vedmak-roll-dialog"><div class="dlg-body"><label class="dlg-row"><span class="cap">Оружие</span><select name="w">${options}</select></label></div></div>`,
+    buttons: [
+      { action: "ok", label: "Выбрать", default: true, callback: (e, b) => b.form.elements.w.value },
+      { action: "cancel", label: "Отмена" }
+    ],
+    rejectClose: false
+  });
+  return id && id !== "cancel" ? actor.items.get(id) ?? null : null;
+}
+
+/** Противники в досягаемости оружия: токены сцены другой стороны (не союзники) не дальше досягаемости. */
+function foesInReach(actor, weapon) {
+  const me = actorToken(actor);
+  if (!me) return [];
+  const reach = reachOf(weapon);
+  const limit = reach > 1 ? reach : Math.max(reach, canvas.grid?.distance ?? 2);
+  const out = [];
+  for (const t of canvas.tokens?.placeables ?? []) {
+    if (t === me || !t.actor || t.document.hidden) continue;
+    if (t.actor.statuses?.has("dead")) continue;
+    if (t.document.disposition === me.document.disposition && me.document.disposition !== 0) continue;
+    const d = tokenDistance(me, t);
+    if (d !== null && d <= limit + 0.01) out.push(targetInfo(t));
+  }
+  return out;
+}
+
+/** Противники в радиусе (м) — для «Тактического преимущества». */
+function foesWithin(actor, meters) {
+  const me = actorToken(actor);
+  if (!me) return [];
+  return (canvas.tokens?.placeables ?? []).filter(t => t !== me && t.actor && !t.document.hidden
+    && !(t.document.disposition === me.document.disposition && me.document.disposition !== 0)
+    && (tokenDistance(me, t) ?? Infinity) <= meters + 0.01);
+}
+
+/** Способности, бросок которых ведёт этот модуль (rollAbility). */
+const HANDLERS = {
+  "witcher|Быстрый удар": quickStrike,
+  "witcher|Вихрь": startWhirl,
+  "warrior|Крепче стали": steelCheck,
+  "warrior|Тактическое преимущество": tacticalCheck,
+  "warrior|Двуручник": ab => openTreeAttack(ab, "treeTwoHand"),
+  "swordmaster|Двуручник": ab => openTreeAttack(ab, "treeTwoHand"),
+  "criminal|Прямо в глаз": ab => openTreeAttack(ab, "treeEye"),
+  "medic|Калечащая рана": ab => openTreeAttack(ab, "treeCripple_ref"),
+  "medic|Кровавая рана": bloodyWound,
+  "medic|Практическая резня": practicalButchery
+};
+
+/** Обработчик броска способности древа или null (тогда — обычная проверка). */
+export function treeAbilityHandler(actor, ab) {
+  const prof = actor?.system?.profession;
+  if (!prof || !ab?.name) return null;
+  const key = prof.system?.key || Object.entries(PROF_NAMES).find(([, n]) => n === prof.name)?.[0] || "";
+  const fn = HANDLERS[`${key}|${ab.name}`];
+  return fn ? opts => fn({ actor, ab, opts: opts ?? {} }) : null;
+}
+
+/** Способность-вид атаки: окно атаки с этим видом. */
+async function openTreeAttack({ actor, ab, opts }, typeKey) {
+  const w = await pickMeleeWeapon(actor, ab.name);
+  if (!w) return null;
+  const { attack } = await import("./attack.mjs");
+  return attack(actor, { kind: "weapon", itemId: w.id }, { attackType: typeKey, skipDialog: !!opts.skipDialog });
+}
+
+/** «Быстрый удар»: после хода — 5 Вын, СЛ = Реа цели ×3; успех — ещё одна атака по ней. */
+async function quickStrike({ actor, ab, opts }) {
+  const t = firstTarget(actor);
+  if (!t) return ui.notifications.warn("Быстрый удар: выберите цель — противника, по которому удар.");
+  const dc = (t.actor.system.stats?.ref?.effective ?? 0) * 3;
+  const parts = abilityParts(actor, "ref", ab.name, ab.value);
+  const res = await treeRoll(actor, { title: ab.name, subtitle: `Против ${t.actor.name}: Реа ×3`, parts, dc, skipDialog: opts.skipDialog,
+    intro: "Закончив ход: 5 Вын. Успех — ещё одна атака по этому противнику в этот раунд (можно разоружение, подсечку и т. п.)." });
+  if (!res) return null;
+  if (!(await spendSta(actor, 5, ab.name))) return null;
+  const lines = ["Потрачено 5 Вын."];
+  if (res.success) lines.push(`Ещё одна атака по «${t.actor.name}» в этот раунд.`);
+  return postTreeCard(actor, res, {
+    lines,
+    buttons: res.success ? [{ action: "treeAct", mode: "quickStrike", label: "Атаковать ещё раз" }] : [],
+    tree: res.success ? { key: "quickStrike", actorUuid: actor.uuid, target: targetInfo(t) } : null
+  });
+}
+
+/** «Вихрь»: 5 Вын за раунд; проверка Вихря — это атака по всем в досягаемости. */
+async function startWhirl({ actor, ab, opts }) {
+  const w = await pickMeleeWeapon(actor, ab.name);
+  if (!w) return null;
+  const targets = foesInReach(actor, w);
+  if (!targets.length && !game.user.targets.size) return ui.notifications.warn("Вихрь: в досягаемости оружия нет противников.");
+  if (!(await spendSta(actor, 5, ab.name))) return null;
+  if (!whirlEffect(actor)) {
+    await actor.createEmbeddedDocuments("ActiveEffect", [{
+      name: "Вихрь", img: "icons/skills/melee/strike-sword-steel-yellow.webp",
+      description: "Каждый ход — по одной атаке против всех в досягаемости меча (5 Вын за раунд). Можно только поддерживать Вихрь, уклоняться и двигаться на 2 м за раунд. Любое другое действие или полученный удар прекращают его.",
+      flags: { [SYS]: { whirl: { itemId: w.id } } }
+    }]);
+  }
+  const { attack } = await import("./attack.mjs");
+  return attack(actor, { kind: "weapon", itemId: w.id }, {
+    targets: targets.length ? targets : undefined, attackType: "treeWhirl", skipDialog: !!opts.skipDialog,
+    extraNotes: ["Вихрь: потрачено 5 Вын за раунд."]
+  });
+}
+
+/** Удар Вихря в начале следующего хода: снова 5 Вын и атака по всем в досягаемости. */
+async function whirlStrike(actor) {
+  const eff = whirlEffect(actor);
+  if (!eff) return ui.notifications.info("Вихрь уже закончился.");
+  const w = actor.items.get(eff.flags[SYS].whirl.itemId);
+  if (!w || !isReadyWeapon(actor, w)) { await eff.delete(); return ui.notifications.warn("Вихрь: оружия больше нет в руках — Вихрь закончился."); }
+  if (!(await spendSta(actor, 5, "Вихрь"))) { await eff.delete(); return null; }
+  const targets = foesInReach(actor, w);
+  if (!targets.length) return ui.notifications.warn("Вихрь: в досягаемости нет противников (5 Вын потрачено).");
+  const { attack } = await import("./attack.mjs");
+  return attack(actor, { kind: "weapon", itemId: w.id }, { targets, attackType: "treeWhirl", extraNotes: ["Вихрь: потрачено 5 Вын за раунд."] });
+}
+
+/** Начало хода: Вихрь идёт — кнопки удара и остановки. */
+export function treeStartOfTurn(actor, buttons) {
+  const lines = [];
+  if (whirlEffect(actor)) {
+    lines.push("Вихрь: 5 Вын — удар по всем в досягаемости; иначе Вихрь заканчивается. Можно только уклоняться и двигаться на 2 м.");
+    buttons.push({ action: "treeWhirlStrike", label: "Удар Вихря (5 Вын)" });
+    buttons.push({ action: "treeWhirlStop", label: "Остановить Вихрь" });
+  }
+  if (actor.system?.fx?.steelWill > 0 && actor.system.hp.value < 0) {
+    lines.push("Крепче стали: сражается, как ниже порога ранения. Новый урон — новая проверка.");
+  }
+  return lines;
+}
+
+/** Полученный удар прекращает Вихрь (apply.mjs). */
+export async function breakWhirlOnHit(actor) {
+  const eff = whirlEffect(actor);
+  if (!eff) return null;
+  await eff.delete();
+  return "Вихрь прерван полученным ударом.";
+}
+
+/* ------------------------------------------------------ Крепче стали (Воин) */
+
+/** Воин может держаться «Крепче стали»: уровень или 0. */
+export const steelLevel = actor => treeLevel(actor, "Крепче стали", ["warrior"]);
+
+/** Урон уронил ПЗ ниже 0: снять прежний «Крепче стали» и попросить новую проверку (apply.mjs). */
+export async function steelAfterDamage(actor, hp) {
+  if (!steelLevel(actor) || hp >= 0) return null;
+  const old = actor.effects.filter(e => e.flags?.[SYS]?.steelWill).map(e => e.id);
+  if (old.length) await actor.deleteEmbeddedDocuments("ActiveEffect", old);
+  return { dc: -hp * 2 };
+}
+
+/** Проверка «Крепче стали»: СЛ = отрицательные ПЗ ×2; успех — как ниже порога ранения, провал — при смерти. */
+async function steelCheck({ actor, ab, opts }) {
+  const hp = actor.system.hp.value;
+  if (hp >= 0) return ui.notifications.info("Крепче стали: проверка нужна, когда ПЗ опускаются ниже 0.");
+  const dc = -hp * 2;
+  const parts = abilityParts(actor, "body", ab.name, ab.value);
+  const res = await treeRoll(actor, { title: ab.name, subtitle: `ПЗ ${hp}: СЛ ${dc}`, parts, dc, skipDialog: opts.skipDialog,
+    intro: "Успех — сражается дальше, как ниже порога ранения. Провал — при смерти. Новый урон — новая проверка." });
+  if (!res) return null;
+  const old = actor.effects.filter(e => e.flags?.[SYS]?.steelWill).map(e => e.id);
+  if (old.length) await actor.deleteEmbeddedDocuments("ActiveEffect", old);
+  const lines = [];
+  if (res.success) {
+    await actor.createEmbeddedDocuments("ActiveEffect", [{
+      name: "Крепче стали", img: "icons/equipment/shield/heater-steel-worn.webp",
+      description: "ПЗ ниже 0, но воин сражается, как ниже порога ранения. Новый урон — новая проверка.",
+      changes: [{ key: "system.fx.steelWill", type: "add", value: "1", phase: "initial" }],
+      flags: { [SYS]: { steelWill: true } }
+    }]);
+    if (actor.statuses.has("dying")) await actor.toggleStatusEffect("dying", { active: false });
+    lines.push("Сражается дальше, как ниже порога ранения: испытаний против смерти нет, пока не получит новый урон.");
+  } else lines.push("При смерти: испытания против смерти каждый раунд.");
+  return postTreeCard(actor, res, { lines });
+}
+
+/* ------------------------------------------------- Тактическое преимущество */
+
+async function tacticalCheck({ actor, ab, opts }) {
+  const parts = abilityParts(actor, "int", ab.name, ab.value);
+  const res = await treeRoll(actor, { title: ab.name, subtitle: "Вместо перемещения", parts, skipDialog: opts.skipDialog,
+    intro: "+3 к атаке и защите на раунд против врагов в 10 м, у которых Лвк ×3 меньше результата. Видно, что каждый из них собирается делать." });
+  if (!res) return null;
+  const foes = foesWithin(actor, 10).filter(t => (t.actor.system.stats?.dex?.effective ?? 0) * 3 < res.total);
+  const old = actor.effects.filter(e => e.flags?.[SYS]?.tactical).map(e => e.id);
+  if (old.length) await actor.deleteEmbeddedDocuments("ActiveEffect", old);
+  const lines = [];
+  if (foes.length) {
+    const fight = inCombat(actor);
+    await actor.createEmbeddedDocuments("ActiveEffect", [{
+      name: "Тактическое преимущество", img: "icons/skills/targeting/crosshair-pointed-orange.webp",
+      description: `+3 к атаке и защите против: ${foes.map(t => t.actor.name).join(", ")}.`,
+      ...(fight ? {} : { duration: roundsAsTime(1) }),
+      flags: { [SYS]: { tactical: { ids: foes.map(t => t.document.uuid).concat(foes.map(t => t.actor.uuid)), total: res.total },
+        ...(fight ? { timed: { rounds: 1, key: "tactical" } } : {}) } }
+    }]);
+    lines.push(`+3 к атаке и защите на раунд против: ${foes.map(t => esc(t.actor.name)).join(", ")}.`);
+  } else lines.push("В 10 м нет врагов с Лвк ×3 ниже результата.");
+  return postTreeCard(actor, res, { lines });
+}
+
+/* ------------------------------------------------------- Анатом (Медик) */
+
+async function bloodyWound({ actor, ab, opts }) {
+  const t = firstTarget(actor);
+  const parts = abilityParts(actor, "int", ab.name, ab.value);
+  const res = await treeRoll(actor, { title: ab.name, subtitle: t ? `Цель: ${t.actor.name}` : "Нанося урон клинком", parts, dc: 15, skipDialog: opts.skipDialog,
+    intro: "Нанося урон клинковым оружием. Успех — кровотечение 1 урон за каждые 2 сверх СЛ за раунд; остановить — Первая помощь со СЛ этой проверки." });
+  if (!res) return null;
+  const rate = res.success ? Math.floor((res.total - 15) / 2) : 0;
+  const lines = [];
+  if (res.success && rate > 0) lines.push(`Кровотечение ${rate} за раунд; остановить — Первая помощь СЛ ${res.total}.`);
+  else if (res.success) lines.push("Успех на 1 — кровотечения нет (1 урон за каждые 2 сверх СЛ).");
+  const can = res.success && rate > 0 && t;
+  if (res.success && rate > 0 && !t) lines.push("Цель не выбрана — наложите кровотечение вручную.");
+  return postTreeCard(actor, res, {
+    lines,
+    buttons: can ? [{ action: "treeAct", mode: "apply", label: `Кровотечение у «${t.actor.name}»` }] : [],
+    tree: can ? { key: "bloody", actorUuid: actor.uuid, target: targetInfo(t), rate, dc: res.total } : null
+  });
+}
+
+async function practicalButchery({ actor, ab, opts }) {
+  const t = firstTarget(actor);
+  if (!t) return ui.notifications.warn("Практическая резня: выберите цель.");
+  const dc = (t.actor.system.stats?.body?.effective ?? 0) * 3;
+  const parts = abilityParts(actor, "int", ab.name, ab.value);
+  const res = await treeRoll(actor, { title: ab.name, subtitle: `Против ${t.actor.name}: Тел ×3`, parts, dc, skipDialog: opts.skipDialog,
+    intro: "Успех — обычные и критические ранения цели исцеляются вдвое медленнее (снимают Эффективная хирургия и предметы, ускоряющие исцеление)." });
+  if (!res) return null;
+  return postTreeCard(actor, res, {
+    lines: res.success ? [`Раны «${t.actor.name}» заживают вдвое медленнее.`] : [],
+    buttons: res.success ? [{ action: "treeAct", mode: "apply", label: `Наложить на «${t.actor.name}»` }] : [],
+    tree: res.success ? { key: "butchery", actorUuid: actor.uuid, target: targetInfo(t), total: res.total } : null
+  });
+}
+
+/* ------------------------------------------------------------- Кнопки */
+
+const usedTree = message => !!message?.flags?.[SYS]?.treeUsed;
+
+registerChatAction("treeAct", async (message, button) => {
+  const tree = message?.flags?.[SYS]?.tree;
+  if (!tree) return;
+  const actor = resolveActor(tree.actorUuid);
+  if (!actor?.isOwner) return ui.notifications.warn("Кнопка — владельцу персонажа или ведущему.");
+  if (usedTree(message)) return ui.notifications.info("Уже сделано по этой карточке.");
+  if (tree.key === "quickStrike") {
+    const w = await pickMeleeWeapon(actor, "Быстрый удар");
+    if (!w) return null;
+    const { attack } = await import("./attack.mjs");
+    const card = await attack(actor, { kind: "weapon", itemId: w.id }, { targets: tree.target ? [tree.target] : undefined,
+      extraNotes: ["Быстрый удар: дополнительная атака в этот раунд."] });
+    if (card) await markTreeUsed(message);
+    return card;
+  }
+  return asGM("treeApply", { messageId: message.id });
+});
+
+registerChatAction("treeWhirlStrike", async (message, button) => {
+  const actor = resolveActor(button.dataset.actor) ?? resolveActor(button.dataset.fallback);
+  if (!actor?.isOwner) return ui.notifications.warn("Вихрь — владельцу персонажа или ведущему.");
+  return whirlStrike(actor);
+});
+
+registerChatAction("treeSteel", async (message, button, event) => {
+  const actor = resolveActor(button.dataset.actor) ?? resolveActor(button.dataset.fallback);
+  if (!actor?.isOwner) return ui.notifications.warn("Проверку делает владелец персонажа или ведущий.");
+  const value = steelLevel(actor);
+  if (!value) return;
+  return steelCheck({ actor, ab: { name: "Крепче стали", value }, opts: { skipDialog: !!event?.shiftKey } });
+});
+
+registerChatAction("treeWhirlStop", async (message, button) => {
+  const actor = resolveActor(button.dataset.actor) ?? resolveActor(button.dataset.fallback);
+  if (!actor?.isOwner) return;
+  const eff = whirlEffect(actor);
+  if (eff) await eff.delete();
+  ui.notifications.info(`${actor.name}: Вихрь остановлен.`);
+});
+
+async function markTreeUsed(message) {
+  if (message.isOwner) return message.update({ [`flags.${SYS}.treeUsed`]: true });
+  return asGM("treeUsed", { messageId: message.id });
+}
+
+registerGMHandler("treeUsed", async ({ messageId }, userId) => {
+  const message = game.messages.get(messageId);
+  const tree = message?.flags?.[SYS]?.tree;
+  const user = game.users.get(userId);
+  if (!tree || !user) return;
+  if (!user.isGM && !resolveActor(tree.actorUuid)?.testUserPermission(user, "OWNER")) return;
+  await message.update({ [`flags.${SYS}.treeUsed`]: true });
+});
+
+/** Ведущий накладывает следствие проверки на цель: просит владелец того, кто бросал, один раз на карточку. */
+registerGMHandler("treeApply", async ({ messageId }, userId) => {
+  const message = game.messages.get(messageId);
+  const tree = message?.flags?.[SYS]?.tree;
+  const user = game.users.get(userId);
+  if (!tree || !user || usedTree(message) || !message.flags[SYS].check?.success) return;
+  const source = resolveActor(tree.actorUuid);
+  if (!user.isGM && !source?.testUserPermission(user, "OWNER")) return;
+  const target = resolveActor(tree.target?.tokenUuid) ?? resolveActor(tree.target?.actorUuid);
+  if (!target) return;
+  if (tree.key === "bloody") {
+    await target.createEmbeddedDocuments("ActiveEffect", [{
+      name: "Кровавая рана", img: "systems/vedmak/assets/fan/status/st-bleeding.webp",
+      statuses: ["bleeding"],
+      description: `Кровотечение ${tree.rate} за раунд. Остановить — Первая помощь СЛ ${tree.dc}.`,
+      flags: { [SYS]: { bloodyWound: { rate: tree.rate, dc: tree.dc, by: source?.name ?? "" } } }
+    }]);
+  } else if (tree.key === "butchery") {
+    await target.createEmbeddedDocuments("ActiveEffect", [{
+      name: "Практическая резня", img: "icons/skills/wounds/injury-stitched-flesh-red.webp",
+      description: `Обычные и критические ранения исцеляются вдвое медленнее (${esc(source?.name ?? "медик")}, ${tree.total}). Снимают Эффективная хирургия и предметы, ускоряющие исцеление.`,
+      flags: { [SYS]: { slowHealing: { mult: 2, total: tree.total } } }
+    }]);
+  } else return;
+  await message.update({ [`flags.${SYS}.treeUsed`]: true });
+});
+
+/* ------------------------------------------------ Калечащая рана: попадание */
+
+/** На карточке защиты: сколько отнимает «Калечащая рана» (buildOutcome). */
+export function crippleOutcome(attack, hit, margin) {
+  const stat = attack?.tree?.key === "cripple" ? attack.tree.stat : "";
+  if (!stat || !hit) return null;
+  const amount = Math.floor(Math.max(0, margin) / 3);
+  return { stat, amount, label: STATS[stat]?.abbr ?? STATS[stat]?.label ?? stat, total: attack.roll?.total ?? attack.total ?? 0 };
+}
+
+/** Наложить «Калечащую рану» по карточке защиты (ведущий; автоматика или кнопка атакующего). */
+registerGMHandler("treeCripple", async ({ messageId }, userId) => {
+  const message = game.messages.get(messageId);
+  const def = message?.flags?.[SYS]?.defense;
+  const c = def?.treeCripple;
+  const user = game.users.get(userId);
+  if (!c?.amount || def.treeCrippleApplied || !user) return;
+  const attacker = resolveActor(def.attack.attacker.tokenUuid) ?? resolveActor(def.attack.attacker.actorUuid);
+  if (!user.isGM && !attacker?.testUserPermission(user, "OWNER")) return;
+  const target = resolveActor(def.defender.tokenUuid) ?? resolveActor(def.defender.actorUuid);
+  if (!target) return;
+  await message.update({ [`flags.${SYS}.defense.treeCrippleApplied`]: true });
+  await target.createEmbeddedDocuments("ActiveEffect", [{
+    name: `Калечащая рана: ${STATS[c.stat]?.label ?? c.stat} −${c.amount}`, img: "icons/skills/wounds/bone-broken-marrow-red.webp",
+    description: `Снять — Эффективная хирургия с результатом выше ${c.total}.`,
+    changes: [{ key: `system.stats.${c.stat}.mod`, type: "add", value: String(-c.amount), phase: "initial" }],
+    flags: { [SYS]: { crippled: { stat: c.stat, amount: c.amount, total: c.total } } }
+  }]);
+});
+
+registerChatAction("treeCripple", async message => {
+  const def = message?.flags?.[SYS]?.defense;
+  if (!def?.treeCripple?.amount) return;
+  if (def.treeCrippleApplied) return ui.notifications.info("Калечащая рана уже наложена.");
+  const attacker = resolveActor(def.attack.attacker.tokenUuid) ?? resolveActor(def.attack.attacker.actorUuid);
+  if (!game.user.isGM && !attacker?.isOwner) return ui.notifications.warn("Наложить может атакующий или ведущий.");
+  return asGM("treeCripple", { messageId: message.id });
+});
+
+/* ------------------------------------------------- Кровотечение «Кровавой раны» */
+
+/** Урон за ход от кровотечения: обычное — 2 (+ от ранений), «Кровавые раны» — своя скорость каждая. */
+export function bleedPerTurn(actor, critExtra = 0) {
+  const bloody = actor.effects.filter(e => e.active && e.flags?.[SYS]?.bloodyWound);
+  const plain = actor.effects.some(e => e.active && e.statuses?.has("bleeding") && !e.flags?.[SYS]?.bloodyWound);
+  const rate = bloody.reduce((s, e) => s + (Number(e.flags[SYS].bloodyWound.rate) || 0), 0);
+  return (plain ? 2 + critExtra : 0) + rate;
+}
+
+/** СЛ Первой помощи от кровотечения: «Кровавая рана» — результат проверки медика, если он выше. */
+export function bleedStopDc(actor, dc) {
+  for (const e of actor.effects) if (e.active && e.flags?.[SYS]?.bloodyWound) dc = Math.max(dc, Number(e.flags[SYS].bloodyWound.dc) || 0);
+  return dc;
+}
+
+/** Кровотечение остановлено — снять и «Кровавые раны». */
+export async function clearBloodyWounds(actor) {
+  const ids = actor.effects.filter(e => e.flags?.[SYS]?.bloodyWound).map(e => e.id);
+  if (ids.length) await actor.deleteEmbeddedDocuments("ActiveEffect", ids);
+}

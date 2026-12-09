@@ -13,6 +13,7 @@ import { glyphSum, weaponRunewords } from "../../crafting/glyphs.mjs";
 import { registerCombatHook, getCombatHook } from "../combat-hooks.mjs";
 import { hasTechnique, findTechnique } from "../techniques/common.mjs";
 import { wearArmor, absorbByShield, snapshotArmorSp, diffArmorSp, undoArmorWear } from "./armor.mjs";
+import { steelAfterDamage, breakWhirlOnHit } from "../tree-abilities.mjs";
 
 const actorOfRef = ref => resolveActor(ref?.tokenUuid) ?? resolveActor(ref?.actorUuid);
 
@@ -66,6 +67,7 @@ export async function applyDamageToActor(actor, dmg) {
   const wasDying = sys.hp.value < 0;
   let deathSave = false;
   let forcedFlight = null;
+  let steel = null;
 
   // Магический щит (Квен) поглощает урон, прошедший через броню, — только от блокируемых атак (стр. 114)
   const rawFinal = Number(dmg.final);
@@ -143,6 +145,9 @@ export async function applyDamageToActor(actor, dmg) {
       if (hp < 0 && isImmortalPC(actor)) {
         // Бессмертие высшего вампира: до −максимума ПЗ испытаний нет, за ним — окончательная смерть (PLAN 4.219)
         lines.push(...immortalDamageNote(actor, hp).lines);
+      } else if (hp < 0 && (steel = await steelAfterDamage(actor, hp))) {
+        // «Крепче стали» Воина (PLAN 4.353): вместо испытания против смерти — проверка со СЛ отрицательных ПЗ ×2
+        lines.push(`Крепче стали: проверка СЛ ${steel.dc} — успех: сражается, как ниже порога ранения; провал: при смерти.`);
       } else if (hp < 0) {
         deathSave = true;
         // Новое ранение при смерти: порог испытания падает ещё на 1 (стр. 162 — «за раунд и за каждое новое ранение»)
@@ -163,6 +168,8 @@ export async function applyDamageToActor(actor, dmg) {
   }
   await actor.update(updates, { vedmakIncomingDamage: true });
   lines.push(...await wearArmor(actor, wear));
+  // Полученный удар прекращает «Вихрь» (PLAN 4.353)
+  if (dmg.final > 0) { const w = await breakWhirlOnHit(actor); if (w) lines.push(w); }
 
   // Попадание выводит из дезориентации (стр. 161)
   if (actor.statuses.has("disoriented") && !actor.statuses.has("unconscious") && !dmg.nonLethal) {
@@ -261,7 +268,7 @@ export async function applyDamageToActor(actor, dmg) {
     lines.push("Отвар из кающегося: бесплотность снята до начала следующего хода цели.");
   }
 
-  return { lines, stunSave: dmg.stunSave ?? null, deathSave, forcedFlight };
+  return { lines, stunSave: dmg.stunSave ?? null, deathSave, forcedFlight, steelSave: steel };
 }
 
 /**
@@ -554,6 +561,7 @@ registerGMHandler("undoDamage", async ({ messageId }, userId) => {
   const nextReport = foundry.utils.deepClone(dmg.report ?? { lines: [] });
   nextReport.canHarvest = false;
   nextReport.deathSave = false;
+  nextReport.steelSave = null;
   nextReport.adrenalineSurge = null;
   nextReport.stunSave = null;
   nextReport.lines = [...(nextReport.lines ?? []), `Откат ведущего: ПЗ → ${u.hp}, Вын → ${u.sta}, броня и эффекты восстановлены.`];
@@ -817,7 +825,9 @@ registerGMHandler("setStatus", async ({ uuid, status, active, messageId }, userI
     if (card.flags.vedmak.defense.hitStatusApplied?.[status] || applyingHitStatus.has(key)) return;
     applyingHitStatus.add(key);
     try {
-      await actor.toggleStatusEffect(status, { active: true });
+      const rounds = card.flags.vedmak.defense.attack?.hitStatusRounds;
+      if (rounds && status === card.flags.vedmak.defense.attack.hitStatus) await applyStatus(actor, status, rounds);
+      else await actor.toggleStatusEffect(status, { active: true });
       await card.update({ [`flags.vedmak.defense.hitStatusApplied.${status}`]: true });
     } finally {
       applyingHitStatus.delete(key);

@@ -25,9 +25,11 @@ import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
 function attackBase(actor, src, typeKey) {
   const typeCfg = src.types[typeKey] ?? Object.values(src.types)[0];
   let base;
-  if (src.ability && !typeCfg.skill) {
-    const stat = actor.system.stats[src.ability.stat];
-    base = (stat?.effective ?? 0) + (src.ability.value ?? 0) + (actor.system.derived?.actionMod ?? 0);
+  // Уровень способности вместо навыка: у вида атаки (способности древа) или у источника («Удар сверху»)
+  const ability = typeCfg.ability ?? (typeCfg.skill ? null : src.ability);
+  if (ability) {
+    const stat = actor.system.stats[ability.stat];
+    base = (stat?.effective ?? 0) + (ability.value ?? 0) + (actor.system.derived?.actionMod ?? 0);
   } else {
     const skillKey = typeCfg.skill ?? src.skill;
     const skill = actor.system.skills[skillKey];
@@ -72,6 +74,7 @@ function typeNote(typeCfg, mod, damage) {
   if (!damage.formula) bits.push("без урона");
   else if (damage.mult === 0.5) bits.push("урон ½");
   else if (damage.mult !== 1) bits.push(`урон ×${damage.mult}`);
+  if (typeCfg.staCost) bits.push(`${typeCfg.staCost} Вын`);
   if (typeCfg.ignoreArmor) bits.push("мимо брони");
   if (typeCfg.nonLethal) bits.push("несмертельно");
   return bits.join(" · ");
@@ -160,7 +163,8 @@ export async function attackDialog(actor, src, targets, cfg, suggested) {
     ?? actorRuneword(actor, "adrenalineStaCost")?.fx.adrenalineStaCost
     ?? 10;
 
-  const skillLabel = (src.ability && !src.types[current.key]?.skill)
+  const skillLabel = src.types[current.key]?.ability ? src.types[current.key].ability.label
+    : (src.ability && !src.types[current.key]?.skill)
     ? src.ability.label
     : SKILLS[src.types[current.key]?.skill ?? src.skill].label;
   const targetNames = targets.map(t => t.name).join(", ");

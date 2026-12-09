@@ -70,6 +70,10 @@ export class VedmakActor extends Actor {
     const prof = this.system.profession;
     if (!prof) return null;
     const ds = prof.system.definingSkill;
+    // Определяющий навык со своей автоматикой («Крепче стали» Воина, PLAN 4.353)
+    const { treeAbilityHandler } = await import("../combat/tree-abilities.mjs");
+    const tree = treeAbilityHandler(this, ds);
+    if (tree) return tree(opts);
     const stat = this.system.stats[ds.stat];
     const parts = [
       { label: STATS[ds.stat]?.label ?? ds.stat, value: stat?.effective ?? 0, always: true },
@@ -107,6 +111,10 @@ export class VedmakActor extends Actor {
     if (this.system.derived?.actionMod) parts.push({ label: "Ранения: ко всем действиям", value: this.system.derived.actionMod });
     parts.push(...statusRollMods(this, "skill"));
     const subtitle = `${prof.system.branches[branch].name} · ${prof.name}`;
+    // Боевые способности основной книги со своей автоматикой (PLAN 4.353): вид атаки или проверка со следствием
+    const { treeAbilityHandler } = await import("../combat/tree-abilities.mjs");
+    const tree = treeAbilityHandler(this, ab);
+    if (tree) return tree(opts);
     // Берсерк в облике человека: «Медвежьи чувства», «Спячка», «Медвежья шкура» — против СЛ самоконтроля, успех — эффект
     if (BF.BEAR_HUMAN_ABILITIES.includes(ab.name) && BF.isBerserk(this)) {
       if (BF.inBearForm(this)) { ui.notifications.warn(`«${ab.name}» — только в облике человека.`); return null; }
@@ -320,7 +328,8 @@ export class VedmakActor extends Actor {
     super._onUpdate(changed, options, userId);
     if (userId !== game.user.id) return;
     if (foundry.utils.getProperty(changed, "system.hp.value") === undefined) return;
-    const dying = this.system.hp.value < 0 && !this.statuses.has("dead");
+    // «Крепче стали» Воина держит его на ногах и при ПЗ ниже 0 (PLAN 4.353)
+    const dying = this.system.hp.value < 0 && !this.statuses.has("dead") && !(this.system.fx?.steelWill > 0);
     if (dying !== this.statuses.has("dying")) {
       // Статус мог уже снять кто-то другой в том же тике — это не ошибка
       this.toggleStatusEffect("dying", { active: dying }).catch(err => console.debug("vedmak | dying sync:", err.message));

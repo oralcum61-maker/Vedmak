@@ -64,6 +64,8 @@ export function resourcesSchema() {
       ignoreWound: int(0),
       // Больше 0 — штрафов состояния «При смерти» нет («Росомаха», «Отвар из феникса»)
       ignoreDying: int(0),
+      // Больше 0 — «Крепче стали» Воина (PLAN 4.353): ПЗ ниже 0, но вместо «При смерти» — как ниже порога ранения
+      steelWill: int(0),
       // +% к шансу поджечь, заморозить, сбить с ног своими атаками и заклинаниями («Буря»)
       statusChance: int(0),
       // + к броску места критического ранения (отвар катакана)
@@ -420,9 +422,11 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
   // Состояние здоровья: ниже порога ранения Реа/Лвк/Инт/Воля ×½ (стр. 156),
   // при смерти (ПЗ < 0) — все параметры ×⅓ (стр. 162).
   const hp = system.hp.value;
-  d.dying = hp < 0;
+  // «Крепче стали» Воина: при ПЗ ниже 0 он не при смерти, а ниже порога ранения (PLAN 4.353)
+  const steelWill = hp < 0 && system.fx?.steelWill > 0;
+  d.dying = hp < 0 && !steelWill;
   const skipDyingPenalty = d.dying && (system.fx?.ignoreDying > 0);
-  d.wounded = !d.dying && hp < d.woundThreshold && !(system.fx?.ignoreWound > 0);
+  d.wounded = (steelWill || (!d.dying && hp < d.woundThreshold)) && !(system.fx?.ignoreWound > 0);
   for (const [key, stat] of Object.entries(system.stats)) {
     let eff = stat.total;
     // При смерти ⅓; «Росомаха» / «Отвар из феникса» (ignoreDying) снимают штраф «При смерти»; обезболивающее возвращает до N

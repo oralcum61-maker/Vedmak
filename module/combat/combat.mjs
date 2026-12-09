@@ -17,6 +17,7 @@ import { repeatZonesForTurn } from "../magic/cast.mjs";
 import { regenStartOfTurn } from "./monster-traits.mjs";
 import { critRegenStartOfTurnLazy as critRegenStartOfTurn, isImmortalPC, immortalFloor } from "./immortality-core.mjs";
 import { combatTechniquesStartOfTurn } from "./combat-techniques.mjs";
+import { treeStartOfTurn, bleedPerTurn, bleedStopDc } from "./tree-abilities.mjs";
 
 /** Индекс бойца из снимка `current` в нынешнем порядке ходов (или последний, если его нет). */
 function turnIndexOf(combat, snapshot) {
@@ -632,6 +633,7 @@ export async function startOfTurn(actor, combat, context) {
   await step("регенерация ранений", () => critRegenStartOfTurn(actor));
   await step("зоны", () => expireZonesForTurn(actor, combat));
   await step("повтор зон", () => repeatZonesForTurn(actor, combat));
+  await step("способности древа", () => treeStartOfTurn(actor, buttons));
 
   // Урон за ход
   let loss = 0;
@@ -661,7 +663,8 @@ export async function startOfTurn(actor, combat, context) {
       lines.push("Кровотечение приостановлено («Чёрная чайка»).");
     } else {
       const bleedVuln = actor.effects.some(e => e.active && e.flags?.vedmak?.poisonMeta?.bleedVuln) ? 2 : 1;
-      const n = Math.floor((2 + (d.crit?.bleedExtra ?? 0)) * bleedVuln * effectMult(actor, "bleeding", { armorResist: armorResists(actor, "bleeding") }));
+      // Обычное кровотечение — 2 (+ от ранений); «Кровавая рана» Медика — своя скорость (PLAN 4.353)
+      const n = Math.floor(bleedPerTurn(actor, d.crit?.bleedExtra ?? 0) * bleedVuln * effectMult(actor, "bleeding", { armorResist: armorResists(actor, "bleeding") }));
       loss += n;
       lines.push(n ? `Кровотечение: ${n} урона${bleedVuln > 1 ? " (×2 Бурое масло)" : ""}.` : "Кровотечение: невосприимчив — урона нет.");
     }
@@ -774,6 +777,8 @@ export async function startOfTurn(actor, combat, context) {
   // При смерти — испытание каждый раунд (+ «Второе дыхание», если есть кости адреналина)
   if (actor.system.hp.value < 0 && !actor.statuses.has("dead") && isImmortalPC(actor)) {
     lines.push(`Бессмертие: при смерти, но не умирает — испытаний нет до −${-immortalFloor(actor)} ПЗ.`);
+  } else if (actor.system.hp.value < 0 && !actor.statuses.has("dead") && actor.system.fx?.steelWill > 0) {
+    // «Крепче стали»: испытаний против смерти нет, пока не получит новый урон (строка — в treeStartOfTurn)
   } else if (actor.system.hp.value < 0 && !actor.statuses.has("dead")) {
     lines.push(wasDying ? "При смерти: испытание против смерти." : "Персонаж при смерти: испытание против смерти.");
     buttons.push({ action: "deathSave", label: "Испытание против смерти" });
@@ -810,7 +815,7 @@ export async function startOfTurn(actor, combat, context) {
 
   // Кнопки снятия активных боевых состояний прямо на карточке хода (стр. 161)
   if (has("burning")) buttons.push({ action: "clearStatus", status: "burning", label: "Потушить огонь" });
-  if (has("bleeding")) buttons.push({ action: "clearStatus", status: "bleeding", label: "Остановить кровь (СЛ 15)" });
+  if (has("bleeding")) buttons.push({ action: "clearStatus", status: "bleeding", label: `Остановить кровь (СЛ ${bleedStopDc(actor, 15)})` });
   if (has("poisoned")) buttons.push({ action: "clearStatus", status: "poisoned", label: "Стойкость от яда (СЛ 15)" });
   if (has("disoriented")) {
     lines.push("Дезориентирован: полный ход на испытание Уст, чтобы прийти в себя.");

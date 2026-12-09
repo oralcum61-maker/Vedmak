@@ -14,6 +14,7 @@ import { antivenomMatches, cleanPoisonMeta } from "../crafting/alchemy-triggers.
 import { stubbornOffer } from "../character/stubborn.mjs";
 import { ctOpt } from "../config/combat-techniques.mjs";
 import { hasTechnique } from "./combat-techniques.mjs";
+import { bleedStopDc, clearBloodyWounds } from "./tree-abilities.mjs";
 
 // markDead переехала в common.mjs (разрыв цикла с immortality.mjs); прежний адрес сохранён для сценариев и макросов
 export { markDead };
@@ -320,7 +321,10 @@ export async function clearStatusCheck(actor, statusId, { skipDialog = false } =
 
   // «Поцелуй» (Расширенная алхимия): некритическое кровотечение — Стойкость СЛ 10 вместо Первой помощи СЛ 15
   if (statusId === "bleeding") {
-    const kiss = actor.effects.find(e => e.active && e.flags?.vedmak?.kissBleedDc);
+    // «Кровавая рана» Медика: Первая помощь со СЛ его проверки (PLAN 4.353)
+    dc = bleedStopDc(actor, dc);
+    if (dc > 15) subtitle = `Остановить кровотечение «Кровавой раны» (действие, СЛ ${dc})`;
+    const kiss = dc > 15 ? null : actor.effects.find(e => e.active && e.flags?.vedmak?.kissBleedDc);
     if (kiss) {
       skillKey = "endurance";
       dc = Number(kiss.flags.vedmak.kissBleedDc) || 10;
@@ -350,6 +354,7 @@ export async function clearStatusCheck(actor, statusId, { skipDialog = false } =
     await actor.toggleStatusEffect(statusId, { active: false });
     // Снять мета-эффект яда (Кринфридское −2, Бурое ×2 кровотечение, Зангвебарский / Чёрная кровь СЛ 20)
     if (statusId === "poisoned") await cleanPoisonMeta(actor);
+    if (statusId === "bleeding") await clearBloodyWounds(actor);
     ui.notifications?.info?.(`${actor.name}: ${cfg.done}.`);
   }
   return res;

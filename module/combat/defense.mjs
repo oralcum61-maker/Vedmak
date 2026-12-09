@@ -3,6 +3,10 @@
 import { SKILLS } from "../config/skills.mjs";
 import { DEFENSE_TYPES, DEFENSE_SITUATIONS, SIZE_MODS, RANGE_BANDS, CRIT_LEVELS, critLevelFor, fumbleText, fumbleEffect } from "../config/combat.mjs";
 import { performCheck } from "../dice/check.mjs";
+import { treeDefenseParts, crippleOutcome } from "./tree-abilities.mjs";
+
+/** Атакующий по данным атаки (для поправок против него). */
+const attackerOf = attack => attack ? (resolveActor(attack.attacker?.tokenUuid) ?? resolveActor(attack.attacker?.actorUuid)) : null;
 import { bindDialog, commonFields, foldState, readCommon } from "../dice/dialog-ui.mjs";
 import { renderTemplate } from "../util.mjs";
 import { statusRollMods } from "./statuses.mjs";
@@ -281,6 +285,7 @@ function defenseBase(actor, typeKey, item, attack = null) {
       base = actor.system.stats.dex.effective + (actor.system.derived?.actionMod ?? 0);
     }
     for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
+    for (const m of treeDefenseParts(actor, attackerOf(attack))) base += m.value;
     for (const m of armWoundParts(actor)) base += m.value;
     if (attack?.leyDefenseMod) base += Number(attack.leyDefenseMod) || 0;
     if (actor.statuses?.has("flying") && actor.system.derived?.crit?.flight) base += actor.system.derived.crit.flight;
@@ -298,6 +303,7 @@ function defenseBase(actor, typeKey, item, attack = null) {
   if (skill.base !== Math.max(0, sum)) base += skill.base - sum;
   if (typeKey === "parry") base += parryingBonus(item);
   for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
+  for (const m of treeDefenseParts(actor, attackerOf(attack))) base += m.value;
   if (ARM_DEFENSES.includes(typeKey)) for (const m of armWoundParts(actor)) base += m.value;
   if (attack?.leyDefenseMod) base += Number(attack.leyDefenseMod) || 0;
   if ((typeKey === "block" || typeKey === "parry") && actor.system.fx?.blockParry) base += actor.system.fx.blockParry;
@@ -520,6 +526,8 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
   for (const key of cfg.situations) { const sit = situationFor(actor, key); parts.push({ label: sit.label, value: sit.mod, always: !sit.mod }); }
   parts.push(...statusRollMods(actor, "defense"));
   const attacker = resolveActor(attack.attacker?.tokenUuid) ?? resolveActor(attack.attacker?.actorUuid);
+  // «Тактическое преимущество» защищающегося против этого атакующего (PLAN 4.353)
+  parts.push(...treeDefenseParts(actor, attacker));
   if ((cfg.defense === "block" || cfg.defense === "parry") && actor.system.fx?.blockParry) {
     parts.push({ label: "Эликсир («Тиара»)", value: actor.system.fx.blockParry });
   }
@@ -799,6 +807,7 @@ function buildOutcome(message, attack, defender, r) {
       noDamage: attack.noDamage, fixedLocation: attack.fixedLocation, hitText: attack.hitText,
       hitStatus: attack.hitStatus, hitStatus2: attack.hitStatus2 ?? "",
       hitRemoveStatuses: attack.hitRemoveStatuses ?? [],
+      hitStatusRounds: attack.hitStatusRounds ?? 0, tree: attack.tree ?? null,
       stunSaveMod: attack.stunSaveMod, total: attack.roll.total,
       declaredAdrenaline: attack.declaredAdrenaline ?? 0,
       ctKickAttack: !!attack.ctKickAttack,
@@ -815,6 +824,8 @@ function buildOutcome(message, attack, defender, r) {
     critLabel: critLevel && !r.damageOnBlock ? CRIT_LEVELS[critLevel].label : "",
     canDamage, canApplyEffects,
     schoolPerk: perk.offer,
+    // «Калечащая рана» (PLAN 4.353): параметр цели −1 за каждые 3 сверх защиты
+    treeCripple: crippleOutcome(attack, r.hit, r.margin),
     hitStatusLabel: r.hit && attack.hitStatus ? [
       [attack.hitStatus, attack.hitStatus2].filter(Boolean)
         .map(id => CONFIG.statusEffects.find(s => s.id === id)?.name ?? id).join(" и "),

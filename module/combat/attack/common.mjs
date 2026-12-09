@@ -11,6 +11,7 @@ import { inTrueForm } from "../../character/forms-state.mjs";
 import { prostheticStrike, equippedProstheses } from "../prosthetics.mjs";
 import { hasTechnique, hasArmorEnhancement, isSwordWeapon } from "../combat-techniques.mjs";
 import { actorToken, tokenDistance, isReadyWeapon } from "../common.mjs";
+import { treeAttackTypes } from "../tree-abilities.mjs";
 
 const SHIELD_STEPS = { light: 0, medium: 2, heavy: 4 };
 
@@ -293,6 +294,9 @@ export function describeSource(actor, source) {
       }
     }
   }
+
+  // Способности древа профессии — свои виды атаки (PLAN 4.353): «Двуручник», «Прямо в глаз», «Калечащая рана», «Вихрь»
+  if (!isMonster) Object.assign(types, treeAttackTypes(actor, w));
 
   // Урон: рукопашное оружие добавляет удар рукой; ближнее и метательное — бонус урона по Тел (стр. 48, 72)
   let damage = w.damage || "0";

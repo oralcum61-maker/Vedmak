@@ -31,6 +31,7 @@ import {
 } from "./common.mjs";
 import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
 import { attackDialog } from "./dialog.mjs";
+import { treeAttackParts, applyTreeArmorPiercing, treeMeleeDamageBonus } from "../tree-abilities.mjs";
 
 /** Режимы чата, в которых карточку атаки видит не каждый. */
 const HIDDEN_MODES = new Set(["gm", "blind", "self", "gmroll", "blindroll", "selfroll"]);
@@ -94,7 +95,9 @@ export async function rollAttack(actor, src, targets, cfg) {
     ?? actorRuneword(actor, "adrenalineStaCost");
   const adrenStaPerDie = rwAdren?.fx.adrenalineStaCost ?? 10;
   const adrenStaCost = declaredAdrenaline * adrenStaPerDie;
-  const totalStaCost = eCost + ctTechSta + adrenStaCost;
+  // Способность древа с ценой в Вын («Двуручник» — 10)
+  const treeSta = Number((src.types[cfg.attackType] ?? Object.values(src.types)[0])?.staCost) || 0;
+  const totalStaCost = eCost + ctTechSta + adrenStaCost + treeSta;
   const curSta = Number(actor.system.sta?.value ?? 0);
   if (totalStaCost > 0 && (actor.system.sta?.max ?? 0) > 0 && curSta < totalStaCost) {
     ui.notifications.warn(`${actor.name}: недостаточно Выносливости (нужно ${totalStaCost}, есть ${curSta}).`);
@@ -112,12 +115,14 @@ export async function rollAttack(actor, src, targets, cfg) {
   const usePhysiqueGrapple = !!(cfg.ctPhysiqueGrapple && ctOpt("improvedGrappling") && (src.kind === "unarmed" || weapon.category === "natural"));
   const skillKey = usePhysiqueGrapple ? "physique" : (typeCfg.skill ?? src.skill);
   const skill = actor.system.skills[skillKey];
-  const stat = actor.system.stats[src.ability?.stat ?? SKILLS[skillKey].stat];
+  // Способность древа вместо навыка: у вида атаки («Двуручник», «Прямо в глаз»…) или у источника («Удар сверху»)
+  const ability = typeCfg.ability ?? (typeCfg.skill ? null : src.ability);
+  const stat = actor.system.stats[ability?.stat ?? SKILLS[skillKey].stat];
 
   const parts = [{ label: stat.label, value: stat.effective, always: true }];
-  if (src.ability) {
+  if (ability) {
     // Способность древа профессии вместо навыка («Удар сверху»): параметр + уровень, ранения — ко всем действиям
-    parts.push({ label: src.ability.label, value: src.ability.value, always: true });
+    parts.push({ label: ability.label, value: ability.value, always: true });
     if (actor.system.derived?.actionMod) parts.push({ label: "Ранения: ко всем действиям", value: actor.system.derived.actionMod });
   } else {
     parts.push({ label: skill.label, value: skill.total, always: true });
@@ -208,6 +213,10 @@ export async function rollAttack(actor, src, targets, cfg) {
     const s = ATTACK_SITUATIONS[key];
     if (s) parts.push({ label: s.label, value: s.mod });
   }
+  // Способности древа: «Тактическое преимущество» против цели, «Максимальная дистанция» против штрафа дистанции
+  parts.push(...treeAttackParts(actor, target0, {
+    isRanged: src.isRanged, bandMod: src.isRanged && cfg.band ? RANGE_BANDS[cfg.band]?.mod ?? 0 : 0
+  }));
   parts.push(...statusRollMods(actor, "attack"));
   // Погода календаря на сцене: штормовой ветер — стрельба −2 (корник, «Песнь небес»; PLAN 4.266)
   parts.push(...weatherAttackParts(actor, src));
@@ -277,6 +286,7 @@ export async function rollAttack(actor, src, targets, cfg) {
   if (useCouchedLance) {
     notes.push("Копьё наперевес (3 Вын): предел разбега до 10d6. При попадании — доп. действие Верховая езда СЛ 18, иначе копьё вырывается и теряет надёжность.");
   }
+  if (treeSta) notes.push(`${typeCfg.label}: потрачено ${treeSta} Вын.`);
   if (declaredAdrenaline > 0) {
     notes.push(`Адреналин: +${declaredAdrenaline}d6 к урону (−${adrenStaCost} Вын${rwAdren ? `, ${rwAdren.name}` : ""}).`);
   }
@@ -367,6 +377,18 @@ export async function rollAttack(actor, src, targets, cfg) {
     if (isKickAtk && weapon.ctLegSilver && !weapon.silverDamage) weapon.silverDamage = "1d6";
   }
 
+  // Способности древа: свой урон («Прямо в глаз» — 2d6), пробивание («Двуручник»), «Ярость» отравленного ведьмака
+  if (typeCfg.formula && !unarmed) damageFormula = typeCfg.formula;
+  if (typeCfg.tree?.ap && damageFormula) {
+    const ap = applyTreeArmorPiercing(weapon, damageFormula);
+    damageFormula = ap.formula;
+    notes.push(ap.note);
+  }
+  if (!src.isRanged && damageFormula && !typeCfg.fixedDamage) {
+    const rage = treeMeleeDamageBonus(actor);
+    if (rage) { damageFormula = `${damageFormula} + ${rage.value}`; notes.push(rage.note); }
+  }
+
   const noDamage = unarmed ? !typeCfg.damage : !damageMult;
   // Эликсиры, мутагены и реликвии: +N к урону физическими атаками (стр. 247)
   const damageBonus = actor.system.derived?.damageBonus ?? 0;
@@ -433,6 +455,9 @@ export async function rollAttack(actor, src, targets, cfg) {
       return { hitStatus, hitStatus2 };
     })(),
     hitRemoveStatuses: [...(typeCfg.removeStatuses ?? [])],
+    // Длительность состояния от попадания («Прямо в глаз» — ослеплён на уровень раундов) и признаки способности древа
+    hitStatusRounds: Number(typeCfg.statusRounds) || 0,
+    tree: typeCfg.tree ? { ...typeCfg.tree } : null,
     stunSaveMod: typeCfg.stunSave ?? null,
     ctKickAttack: isKickAtk,
     ctLethalLight,
