@@ -2423,6 +2423,10 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
    строки под курсором не пересчитывают стили каждый кадр. В Firefox содержимое вкладок ещё и своим слоем: при прокрутке
    оно сдвигается готовым, а не перерисовывается с тенями и фактурами («Связи» — без слоя: у доски свой полноэкранный режим). */
 .application.vedmak section.tab.vd-scrolling > * { pointer-events: none; }
+/* Вкладка прокручивается готовым слоем (PLAN 4.348): без подсказки Chromium на экране 100 % ради цветного сглаживания букв
+   растрирует прокручиваемое заново — в приложении Foundry растр «Навыков» за проход 300–350 мс против 100–125, медленных
+   кадров 1,8 % против 0,5 %; облик тот же (отличия — 0,2 % точек по краям букв) */
+.vedmak.sheet section.tab { will-change: scroll-position; }
 @supports (-moz-appearance: none) {
   .application.vedmak section.tab:not(.ties-tab) > * { will-change: transform; }
 }
