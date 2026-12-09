@@ -2,12 +2,19 @@
 // Ведущий правит тайну прямо в окне (сохраняется в настройку мира при каждом изменении поля); игрок видит
 // открытые тайны и открытые улики, проверяет улики своим персонажем, берёт подсказку Дедукцией и спит.
 
-import { CLUE_TYPES, MYSTERY_DIFFICULTY, OBFUSCATION, OBSTACLE_TYPES, OBSTACLES_PER_DAY } from "../config/investigation.mjs";
+import { CLUE_TYPES, MYSTERY_DIFFICULTY, OBFUSCATION, OBSTACLE_TYPES, OBSTACLES_PER_DAY, MYSTERY_PRESETS } from "../config/investigation.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import {
   mysteries, saveMysteries, newMystery, newClue, focusOf, actingActor, evidenceCheck, deductionHint, obstacle,
-  restFocus, setFocus, checkedToday, interrogationDuel, invQueued
+  restFocus, setFocus, checkedToday, interrogationDuel, invQueued, presetMystery, deadlineLeft, joinMystery, solveMystery
 } from "../investigation/investigation.mjs";
+import { ensureRareCss } from "./lazy-ui.mjs";
+
+// Срок дела считается по времени мира: открытое окно перерисовывается, когда время идёт (PLAN 4.357)
+Hooks.on("updateWorldTime", () => {
+  const app = foundry.applications.instances.get("vedmak-investigation");
+  if (app?.rendered) app.render();
+});
 import { resolveActor } from "../core/sockets.mjs";
 import { compareRu, esc } from "../util.mjs";
 
@@ -34,7 +41,11 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
       removeParticipant: InvestigationApp.#onRemoveParticipant,
       sleep: InvestigationApp.#onSleep,
       openContract: InvestigationApp.#onOpenContract,
-      completeLinkedContract: InvestigationApp.#onCompleteLinkedContract
+      completeLinkedContract: InvestigationApp.#onCompleteLinkedContract,
+      addHint: InvestigationApp.#onAddHint,
+      deleteHint: InvestigationApp.#onDeleteHint,
+      join: InvestigationApp.#onJoin,
+      solve: InvestigationApp.#onSolve
     }
   };
 
@@ -46,7 +57,8 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
   static open(mysteryId = null) {
     const app = foundry.applications.instances.get("vedmak-investigation") ?? new InvestigationApp();
     if (mysteryId) app.selected = mysteryId;
-    app.render({ force: true });
+    // Стили окна — в редких (vedmak-rare.min.css): из Доски заказов окно открывалось без них (PLAN 4.357)
+    ensureRareCss().then(() => app.render({ force: true }));
     return app;
   }
 
@@ -72,6 +84,7 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
     };
     if (!m) return ctx;
     const clues = m.clues.filter(c => gm || c.revealed).map(c => ({
+      description: "", reveal: "",
       ...c, typeLabel: CLUE_TYPES[c.type]?.label ?? c.type, example: CLUE_TYPES[c.type]?.example ?? "",
       skillsLabel: (CLUE_TYPES[c.type]?.skills ?? []).map(k => (k === "defining" ? "Магические познания" : SKILLS[k]?.label ?? k)).join(", "),
       canCheck: !c.found && !m.solved && !!actor && !checkedToday(c, actor.uuid),
@@ -95,8 +108,17 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
       canComplete: gm && linkedRaw.status !== "done" && linkedRaw.status !== "failed"
     } : null;
 
+    const startedAt = m.startedAt ?? m.log?.[0]?.t ?? 0;
+    const day = t => Math.max(1, Math.floor((t - startedAt) / 86400) + 1);
+    const deadline = deadlineLeft(m);
     ctx.mystery = {
       ...m, clues, participants, linkedContract,
+      // Подсказки: ведущему — все с правкой, игрокам — открытые; ход дела — свежие сверху
+      hints: (m.hints ?? []).map((h, i) => ({ ...h, i })).filter(h => gm || h.revealed),
+      log: [...(m.log ?? [])].reverse().slice(0, 40).map(e => ({ ...e, day: day(e.t) })),
+      deadlineInfo: deadline, deadlineDays: deadline && !deadline.over ? Math.ceil(deadline.left / 86400) : "",
+      ready: !m.solved && m.complexity.value <= 0,
+      canJoin: !gm && !!actor && !m.solved && !m.participants.includes(actor.uuid) && !!focusOf(actor),
       complexityPct: m.complexity.max ? Math.round(m.complexity.value / m.complexity.max * 100) : 0,
       difficultyLabel: MYSTERY_DIFFICULTY[m.difficulty]?.label ?? "",
       obstaclesHint: OBSTACLES_PER_DAY[m.difficulty] ?? "",
@@ -105,6 +127,7 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
     ctx.difficulties = Object.fromEntries(Object.entries(MYSTERY_DIFFICULTY).map(([k, d]) => [k, `${d.label} (${d.complexity})`]));
     ctx.clueTypes = Object.fromEntries(Object.entries(CLUE_TYPES).map(([k, t]) => [k, t.label]));
     ctx.obfuscations = OBFUSCATION;
+    ctx.presets = Object.entries(MYSTERY_PRESETS).map(([key, p]) => ({ key, label: p.label }));
     return ctx;
   }
 
@@ -118,6 +141,11 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
     for (const el of this.element.querySelectorAll("input.focus-input")) {
       el.addEventListener("change", () => InvestigationApp.focusInput(el));
     }
+    // Срок в днях от сегодняшнего дня мира
+    this.element.querySelector("input[data-deadline-days]")?.addEventListener("change", ev => {
+      const days = Number(ev.currentTarget.value);
+      this.#mutate(m => { m.deadlineAt = days > 0 ? (game.time?.worldTime ?? 0) + days * 86400 : null; });
+    });
   }
 
   async #saveField(el) {
@@ -155,29 +183,32 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
         }
       }
     });
-    if (solvedLinkedContract) {
-      ui.notifications?.info?.(`Тайна «${solvedGoal}» раскрыта! Связанный заказ «${solvedLinkedContract.title}» готов к сдаче.`);
-      await ChatMessage.create({
-        speaker: { alias: "Расследования" },
-        whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
-        content: `<div class="vedmak-card vd-pulse-card">
-          <header class="card-head">
-            <span class="card-glyph"><i class="fa-solid fa-magnifying-glass"></i></span>
-            <div class="card-ident">
-              <span class="card-name">Тайна раскрыта</span>
-              <span class="card-sub">${esc(solvedGoal)}</span>
-            </div>
-          </header>
-          <div class="card-body">
-            <p>Связанный заказ «<b>${esc(solvedLinkedContract.title)}</b>» ещё открыт на Доске заказов.</p>
-            <div class="vd-chat-acts">
-              <button type="button" class="vd-chat-btn" data-vedmak="completeLinkedContract" data-contract-id="${esc(solvedLinkedContract.id)}">Сдать заказ и выдать награду</button>
-              <button type="button" class="vd-chat-btn" data-vedmak="pulseOpenContract" data-contract-id="${esc(solvedLinkedContract.id)}">Открыть заказ</button>
-            </div>
+    if (solvedLinkedContract) await InvestigationApp.linkedContractNotice(solvedGoal, solvedLinkedContract);
+  }
+
+  /** Тайна раскрыта, а связанный заказ на Доске ещё открыт — шёпот ведущему с кнопками сдачи. */
+  static async linkedContractNotice(solvedGoal, solvedLinkedContract) {
+    ui.notifications?.info?.(`Тайна «${solvedGoal}» раскрыта! Связанный заказ «${solvedLinkedContract.title}» готов к сдаче.`);
+    await ChatMessage.create({
+      speaker: { alias: "Расследования" },
+      whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
+      content: `<div class="vedmak-card vd-pulse-card">
+        <header class="card-head">
+          <span class="card-glyph"><i class="fa-solid fa-magnifying-glass"></i></span>
+          <div class="card-ident">
+            <span class="card-name">Тайна раскрыта</span>
+            <span class="card-sub">${esc(solvedGoal)}</span>
           </div>
-        </div>`
-      });
-    }
+        </header>
+        <div class="card-body">
+          <p>Связанный заказ «<b>${esc(solvedLinkedContract.title)}</b>» ещё открыт на Доске заказов.</p>
+          <div class="vd-chat-acts">
+            <button type="button" class="vd-chat-btn" data-vedmak="completeLinkedContract" data-contract-id="${esc(solvedLinkedContract.id)}">Сдать заказ и выдать награду</button>
+            <button type="button" class="vd-chat-btn" data-vedmak="pulseOpenContract" data-contract-id="${esc(solvedLinkedContract.id)}">Открыть заказ</button>
+          </div>
+        </div>
+      </div>`
+    });
   }
 
   async #mutate(fn) {
@@ -197,11 +228,13 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
     this.render();
   }
 
-  static async #onAddMystery() {
+  static async #onAddMystery(event, target) {
     if (!game.user.isGM) return;
+    // Заготовка — кнопкой рядом с «Новой тайной» (data-preset); без неё — пустое дело
+    const preset = target?.dataset?.preset ?? "";
     await invQueued(async () => {
       const list = mysteries();
-      const m = newMystery();
+      const m = preset ? presetMystery(preset) : newMystery();
       list.push(m);
       this.selected = m.id;
       await saveMysteries(list);
@@ -308,6 +341,29 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const { ContractBoardApp } = await import("./contract-board.mjs");
     await ContractBoardApp.promptComplete(id);
     this.render();
+  }
+
+  static async #onAddHint() {
+    await this.#mutate(m => { m.hints = [...(m.hints ?? []), { id: foundry.utils.randomID(), text: "", revealed: false }]; });
+  }
+
+  static async #onDeleteHint(event, target) {
+    const id = target.closest("[data-hint-id]")?.dataset.hintId;
+    await this.#mutate(m => { m.hints = (m.hints ?? []).filter(h => h.id !== id); });
+  }
+
+  static async #onJoin() {
+    await joinMystery(actingActor(), this.selected);
+  }
+
+  static async #onSolve() {
+    const id = this.selected;
+    const card = await solveMystery(id);
+    if (!card) return;
+    const m = mysteries().find(x => x.id === id);
+    const raw = (() => { try { return game.settings.get("vedmak", "contracts")?.list ?? []; } catch { return []; } })();
+    const linked = m && raw.find(c => (m.contractId && c.id === m.contractId) || c.mysteryId === m.id);
+    if (linked && linked.status !== "done" && linked.status !== "failed") await InvestigationApp.linkedContractNotice(m.goal, linked);
   }
 
   /** Ведущий правит Фокус участника числом. */

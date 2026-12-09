@@ -39,6 +39,15 @@
   border: 1px dashed #3a3c42; border-radius: 3px; box-shadow: none;
 }
 .vedmak .investigation .inv-add:hover { color: #fff; border-color: #6f6b62; }
+/* Заготовки дел — мелкие стальные кнопки под «Новой тайной» */
+.vedmak .investigation .inv-presets-cap { padding: .4rem .2rem 0; }
+.vedmak .investigation .inv-presets { display: flex; flex-wrap: wrap; gap: .3rem; }
+.vedmak .investigation .inv-preset {
+  flex: 1 1 auto; height: 1.6rem; margin: 0; padding: 0 .5rem; font-size: .7rem; color: #cfc8b8; white-space: nowrap;
+  background-color: #1b1c20; background-image: linear-gradient(180deg, rgba(255, 245, 225, .06), rgba(0, 0, 0, .25));
+  border: 1px solid #060708; border-radius: 2px; box-shadow: inset 0 1px 0 rgba(255, 240, 215, .05);
+}
+.vedmak .investigation .inv-preset:hover { color: #f1ece0; background-color: #26282d; }
 
 /* Дело */
 .vedmak .investigation .inv-body { display: flex; flex-direction: column; gap: .8rem; min-height: 0; padding: .9rem 1rem 1rem; overflow-y: auto; }
@@ -87,8 +96,13 @@
 }
 .vedmak .investigation .inv-stamp.ok { color: #c6d8ae; border-color: rgba(143, 174, 106, .65); background: rgba(52, 73, 42, .4); }
 .vedmak .investigation .inv-stamp.bad { color: #f4bfb2; border-color: rgba(184, 67, 44, .65); background: rgba(90, 26, 16, .45); }
-.vedmak .investigation .inv-deadline { display: flex; align-items: center; gap: .45rem; margin: 0; font-size: .8rem; color: #e0bf7d; }
-.vedmak .investigation .inv-deadline i { font-size: .75rem; }
+.vedmak .investigation .inv-deadline { display: flex; align-items: center; gap: .55rem; margin: 0; font-size: .8rem; color: #e0bf7d; }
+/* Срок по времени мира (PLAN 4.357): сколько осталось — латунью, вышел — киноварью */
+.vedmak .investigation .inv-left { flex: none; font-size: .72rem; font-weight: 600; letter-spacing: .04em; color: #e6c68a; white-space: nowrap; }
+.vedmak .investigation .inv-left.over { color: #e0604a; }
+.vedmak .investigation .inv-ready { display: flex; align-items: center; gap: .6rem; }
+.vedmak .investigation .inv-ready .go-btn { height: 1.7rem; padding: 0 .8rem; font-size: .68rem; }
+.vedmak .investigation .inv-ready .hint { margin: 0; }
 .vedmak .investigation .inv-deadline input {
   flex: 1; height: 1.6rem; padding: 0 .2rem; font-size: .8rem; color: #e6c68a;
   background: transparent; border: 0; border-bottom: 1px dashed #3a3c42; border-radius: 0; box-shadow: none;
@@ -124,6 +138,36 @@
 .vedmak .investigation .clue-flags { display: inline-flex; align-items: center; gap: .25rem; margin-left: auto; }
 .vedmak .investigation .clue-hint { margin: 0; font-size: .74rem; line-height: 1.35; color: #bab4a8; }
 .vedmak .investigation .clue-hint .type { font-weight: 600; color: #e2ddd0; }
+/* Описание улики и что открывает разгадка (PLAN 4.357) */
+.vedmak .investigation .clue-texts { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
+.vedmak .investigation .clue-texts label { display: flex; flex-direction: column; gap: .2rem; margin: 0; }
+.vedmak .investigation .clue-texts textarea, .vedmak .investigation .inv-hint input {
+  min-height: 2.6rem; padding: .3rem .45rem; font-size: .76rem; line-height: 1.35; color: #e2ddd0; resize: vertical;
+  background: var(--vd-field); border: 1px solid var(--vd-field-edge); border-radius: var(--vd-field-r); box-shadow: var(--vd-sink-sm);
+}
+.vedmak .investigation .clue-desc { margin: 0; font-size: .82rem; line-height: 1.4; color: #e2ddd0; }
+.vedmak :is(.investigation, .vedmak-card) .inv-reveal {
+  margin: .15rem 0 0; padding: .35rem .6rem; font-family: var(--vd-font-head); font-size: .92rem; line-height: 1.3; color: #f1ece0;
+  background: rgba(52, 73, 42, .25); border: 0; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(143, 174, 106, .35);
+}
+.vedmak .investigation .inv-hint { display: flex; align-items: center; gap: .35rem; }
+.vedmak .investigation .inv-hint input { flex: 1; min-height: 1.7rem; height: 1.7rem; }
+.vedmak .investigation .inv-hint > span {
+  flex: 1; padding: .35rem .6rem; font-size: .82rem; line-height: 1.35; color: #f1ece0;
+  background: var(--vd-well-bg); border: 1px solid #040405; border-radius: 3px; box-shadow: var(--vd-well-shadow);
+}
+/* Ход дела: свежие записи сверху, итог — цветом точки */
+.vedmak .investigation .inv-log summary { cursor: var(--cursor-pointer, pointer); list-style: none; }
+.vedmak .investigation .inv-log summary::-webkit-details-marker { display: none; }
+.vedmak .investigation .inv-log ol { display: flex; flex-direction: column; gap: .25rem; margin: .2rem 0 0; padding: 0; list-style: none; }
+.vedmak .investigation .inv-log li { position: relative; padding: .15rem 0 .15rem .9rem; font-size: .76rem; line-height: 1.35; color: #cfc8b8; }
+.vedmak .investigation .inv-log li::before { content: ""; position: absolute; left: .15rem; top: .6rem; width: 5px; height: 5px; border-radius: 50%; background: #6f6b62; }
+.vedmak .investigation .inv-log li.ok::before { background: #8fae6a; }
+.vedmak .investigation .inv-log li.bad::before { background: #b8432c; }
+.vedmak .investigation .inv-log .day { margin-right: .45rem; font-size: .66rem; letter-spacing: .06em; color: #8c867b; }
+.vedmak .investigation .inv-log b { margin-right: .3rem; font-weight: 600; color: #f1ece0; }
+/* Окно проверки улики: описание улики над выбором навыка */
+.vedmak .investigation-check .inv-dlg-desc { margin: 0 0 .2rem; font-size: .84rem; line-height: 1.4; color: #e2ddd0; }
 .vedmak .investigation .person {
   display: grid; grid-template-columns: 2rem minmax(6rem, 12rem) minmax(4rem, 1fr) auto auto; align-items: center; gap: .65rem;
   padding: .35rem .55rem; background: var(--vd-well-bg); border: 1px solid #040405; border-radius: 3px; box-shadow: var(--vd-well-shadow);

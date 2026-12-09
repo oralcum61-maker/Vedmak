@@ -88,6 +88,7 @@ export const TEMPLATE_PATHS = [
   "systems/vedmak/templates/chat/save.hbs",
   "systems/vedmak/templates/chat/turn.hbs",
   "systems/vedmak/templates/dialog/attack.hbs",
+  "systems/vedmak/templates/dialog/investigation-check.hbs",
   "systems/vedmak/templates/dialog/defense.hbs",
   "systems/vedmak/templates/dialog/damage.hbs",
   "systems/vedmak/templates/dialog/manual-damage.hbs",

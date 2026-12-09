@@ -1,0 +1,40 @@
+{{!-- Проверка улики (PLAN 4.357): навык — плитками с основой, лишнее время — жетонами; бросает ведущий (СЛ у него). --}}
+<div class="vedmak-roll-dialog investigation-check">
+  {{> "systems/vedmak/templates/dialog/parts/head.hbs" head}}
+
+  <div class="dlg-body">
+    {{#if description}}<p class="inv-dlg-desc">{{description}}</p>{{/if}}
+    <div class="dlg-group">
+      <span class="dlg-label">НАВЫК</span>
+      <div class="opt-grid g2">
+        {{#each skills}}
+        <label class="opt tall">
+          <input type="radio" name="skill" value="{{key}}" data-base="{{base}}" {{checked @first}}>
+          <span><b>{{label}}</b><small>основа {{base}}</small></span>
+        </label>
+        {{/each}}
+      </div>
+    </div>
+
+    {{#if time}}
+    <div class="dlg-group">
+      <span class="dlg-label">ЛИШНЕЕ ВРЕМЯ</span>
+      <div class="opt-row">
+        {{#each times}}
+        <label class="chip">
+          <input type="radio" name="time" value="{{value}}" data-mod="{{value}}" {{checked @first}}>
+          <span>{{label}}{{#if value}} <b class="pos">+{{value}}</b>{{/if}}</span>
+        </label>
+        {{/each}}
+      </div>
+      <p class="hint">Каждый лишний отрезок, равный обычному времени проверки, — +1 к проверке и к урону улики (до +3).</p>
+    </div>
+    {{/if}}
+
+    {{#if damaged}}<p class="hint warn">Улика повреждена: −5 к проверке.</p>{{/if}}
+    {{#if interrogation}}<p class="hint">Допрос можно провести и словесной дуэлью — победу в ней засчитает ведущий.</p>{{/if}}
+    <p class="hint">Бросает ведущий: СЛ улики знает только он. Одну улику персонаж проверяет раз в игровой день; провал отнимает Фокус.</p>
+  </div>
+
+  {{> "systems/vedmak/templates/dialog/parts/total.hbs" total}}
+</div>

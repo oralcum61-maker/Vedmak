@@ -77,3 +77,57 @@ export const OBSTACLES_PER_DAY = {
 
 /** Подсказка Дедукцией, когда герои застряли (стр. 148): СЛ 15, в любом случае −1d6 Фокуса. */
 export const DEDUCTION_HINT = { dc: 15, focus: "1d6" };
+
+/**
+ * Заготовки дел (PLAN 4.357): типовые улики, чтобы ведущий не набирал их с нуля. Названия и СЛ — отправная точка,
+ * ведущий правит их под своё дело. Сложность — средняя; описание улики видят игроки, «что открывает» — после разгадки.
+ */
+export const MYSTERY_PRESETS = {
+  murder: {
+    label: "Убийство", goal: "Кто убил и зачем?", difficulty: "average",
+    clues: [
+      { name: "Тело жертвы", type: "body", dc: 14, obf: 0, description: "Раны, следы борьбы, время смерти." },
+      { name: "Место преступления", type: "scene", dc: 14, obf: 2, description: "Что сдвинуто, что пропало, чьи следы." },
+      { name: "Орудие убийства", type: "analysis", dc: 16, obf: 2, description: "Найденный клинок, склянка или верёвка." },
+      { name: "Свидетель", type: "interrogation", dc: 15, obf: 4, description: "Кто-то видел гостя той ночью." },
+      { name: "Долги и наследство", type: "money", dc: 16, obf: 4, description: "Кому выгодна смерть." }
+    ]
+  },
+  missing: {
+    label: "Пропажа человека", goal: "Куда пропал человек?", difficulty: "average",
+    clues: [
+      { name: "Последнее место, где его видели", type: "scene", dc: 14, obf: 2, description: "Комната, лавка или дорога." },
+      { name: "Слухи в округе", type: "gossip", dc: 14, obf: 2, description: "Что говорят соседи и завсегдатаи корчмы." },
+      { name: "Родные и друзья", type: "interrogation", dc: 15, obf: 2, description: "Ссоры, тайны, странные знакомства." },
+      { name: "След за городом", type: "tracking", dc: 16, obf: 4, description: "Отпечатки на раскисшей дороге." }
+    ]
+  },
+  monster: {
+    label: "Чудовище", goal: "Что за тварь нападает и как её одолеть?", difficulty: "average",
+    clues: [
+      { name: "Останки жертвы", type: "body", dc: 14, obf: 0, description: "Следы когтей, зубов или яда." },
+      { name: "Логово или место нападения", type: "scene", dc: 15, obf: 2, description: "Шерсть, слизь, следы на земле." },
+      { name: "Рассказы выживших", type: "interrogation", dc: 14, obf: 2, description: "Кто видел тварь и остался жив." },
+      { name: "Старые трактаты", type: "research", dc: 16, obf: 4, description: "Бестиарии и хроники о похожих напастях." },
+      { name: "След твари", type: "tracking", dc: 16, obf: 2, description: "Куда она уходит после охоты." }
+    ]
+  },
+  theft: {
+    label: "Кража", goal: "Кто украл и где добыча?", difficulty: "easy",
+    clues: [
+      { name: "Взломанный замок", type: "scene", dc: 14, obf: 2, description: "Как вошли и чем открывали." },
+      { name: "Скупщики краденого", type: "money", dc: 15, obf: 2, description: "Кто вдруг разбогател, где всплыла вещь." },
+      { name: "Шёпот в трущобах", type: "gossip", dc: 14, obf: 4, description: "Чьё имя называют вполголоса." }
+    ]
+  },
+  conspiracy: {
+    label: "Заговор", goal: "Кто стоит за заговором?", difficulty: "challenging",
+    clues: [
+      { name: "Перехваченное письмо", type: "deciphering", dc: 16, obf: 4, description: "Шифр или чужой язык." },
+      { name: "Тайные счета", type: "money", dc: 18, obf: 4, description: "Куда уходят деньги." },
+      { name: "Слежка за связным", type: "shadowing", dc: 16, obf: 2, description: "С кем он встречается по ночам." },
+      { name: "Пойманный подручный", type: "interrogation", dc: 18, obf: 6, description: "Боится больше хозяев, чем вас." },
+      { name: "Магический след", type: "mystical", dc: 18, obf: 4, description: "Отголоски чар на печати или двери." }
+    ]
+  }
+};

@@ -14,7 +14,11 @@
     {{else}}
     <p class="hint">{{#if gm}}Дел пока нет.{{else}}Ведущий ещё не открыл ни одного дела.{{/if}}</p>
     {{/each}}
-    {{#if gm}}<button type="button" class="inv-add" data-action="addMystery">+ Новая тайна</button>{{/if}}
+    {{#if gm}}<button type="button" class="inv-add" data-action="addMystery">+ Новая тайна</button>
+    <span class="cap inv-presets-cap">Заготовки</span>
+    <div class="inv-presets">
+      {{#each presets}}<button type="button" class="inv-preset" data-action="addMystery" data-preset="{{key}}" data-tooltip="Новое дело с типовыми уликами: {{label}}">{{label}}</button>{{/each}}
+    </div>{{/if}}
   </aside>
 
   <div class="inv-body">
@@ -47,11 +51,18 @@
           {{/if}}
         </div>
         {{#if gm}}
-        <label class="inv-deadline"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>
-          <input type="text" data-field="deadline" value="{{mystery.deadline}}" placeholder="Срок — «тикающие часы»: до суда три дня" aria-label="Срок"></label>
-        {{else if mystery.deadline}}
-        <p class="inv-deadline"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> {{mystery.deadline}}</p>
+        <div class="inv-deadline">
+          <input type="text" data-field="deadline" value="{{mystery.deadline}}" placeholder="Срок — «тикающие часы»: до суда три дня" aria-label="Срок">
+          <label class="inv-num" data-tooltip="Срок в днях от сегодняшнего дня мира: окно считает, сколько осталось"><span class="cap">дней</span>
+            <input type="number" data-deadline-days value="{{mystery.deadlineDays}}" min="0" placeholder="—" aria-label="Срок в днях"></label>
+          {{#if mystery.deadlineInfo}}<span class="inv-left{{#if mystery.deadlineInfo.over}} over{{/if}}">{{mystery.deadlineInfo.label}}</span>{{/if}}
+        </div>
+        {{else if (or mystery.deadline mystery.deadlineInfo)}}
+        <p class="inv-deadline">{{mystery.deadline}}{{#if mystery.deadlineInfo}} <span class="inv-left{{#if mystery.deadlineInfo.over}} over{{/if}}">{{mystery.deadlineInfo.label}}</span>{{/if}}</p>
         {{/if}}
+        {{#if mystery.ready}}<div class="inv-ready"><span class="inv-stamp ok">Улик достаточно</span>
+          {{#if gm}}<button type="button" class="go-btn" data-action="solve" data-tooltip="Отметить тайну раскрытой и сообщить всем">Раскрыть</button>
+          {{else}}<span class="hint">Соберите выводы — ведущий отметит раскрытие.</span>{{/if}}</div>{{/if}}
       </div>
       <div class="inv-complexity" data-tooltip="Сложность: сколько ещё осталось разгадать">
         {{> "systems/vedmak/templates/actor/parts/medal.hbs" value=mystery.complexity.value cls="lg blood"}}
@@ -98,8 +109,16 @@
           </span>
         </div>
         <p class="clue-hint">{{example}} <span class="dim">· {{skillsLabel}}</span></p>
+        <div class="clue-texts">
+          <label><span class="cap">Что видят игроки</span>
+            <textarea data-clue="{{id}}" data-field="description" rows="2" placeholder="Окровавленный нож в сточной канаве у ратуши">{{description}}</textarea></label>
+          <label><span class="cap">Что открывает разгадка</span>
+            <textarea data-clue="{{id}}" data-field="reveal" rows="2" placeholder="Клинок из мастерской казначея — на рукояти его клеймо">{{reveal}}</textarea></label>
+        </div>
         {{else}}
         <p class="clue-hint"><span class="type">{{typeLabel}}</span> <span class="dim">· {{skillsLabel}}</span></p>
+        {{#if description}}<p class="clue-desc">{{description}}</p>{{/if}}
+        {{#if found}}{{#if reveal}}<blockquote class="inv-reveal">{{reveal}}</blockquote>{{/if}}{{/if}}
         {{/if}}
       </article>
       {{else}}
@@ -123,13 +142,44 @@
         </span>
       </div>
       {{else}}
-      <p class="hint">{{#if gm}}Добавьте участников — помехи бьют по их Фокусу.{{else}}Участников добавляет ведущий.{{/if}}</p>
+      <p class="hint">{{#if gm}}Добавьте участников — помехи бьют по их Фокусу.{{else}}Участников нет — «Присоединиться» внизу добавит вашего персонажа.{{/if}}</p>
       {{/each}}
       <p class="hint">Фокус = (Воля + Инт) / 2 × 3. Провал проверки улики и помехи отнимают Фокус; при 0 улики не проверить до сна.</p>
     </section>
 
+    {{#if (or gm mystery.hints.length)}}
+    <section class="inv-sec inv-hints">
+      <div class="group-head"><span class="bronze-tag">Подсказки</span><span class="rule"></span>
+        {{#if gm}}<a class="inv-icon" data-action="addHint" data-tooltip="Заготовить подсказку: удачная Дедукция откроет её игрокам сама" aria-label="Добавить подсказку"><i class="fa-solid fa-plus"></i></a>{{/if}}
+      </div>
+      {{#each mystery.hints}}
+      <div class="inv-hint{{#if revealed}} open{{/if}}" data-hint-id="{{id}}">
+        {{#if ../gm}}
+        <input type="text" data-field="hints.{{i}}.text" value="{{text}}" placeholder="Кровь на ноже — не бургомистра" aria-label="Подсказка">
+        <label class="inv-toggle icon" data-tooltip="Открыта игрокам"><input type="checkbox" data-field="hints.{{i}}.revealed" {{checked revealed}}><span><i class="fa-solid fa-eye"></i></span></label>
+        <a class="inv-icon danger" data-action="deleteHint" data-tooltip="Удалить подсказку" aria-label="Удалить подсказку"><i class="fa-solid fa-xmark"></i></a>
+        {{else}}<span>{{text}}</span>{{/if}}
+      </div>
+      {{else}}
+      <p class="hint">Заготовьте подсказки по порядку: удачная проверка Дедукции («Подсказка» внизу) откроет игрокам следующую.</p>
+      {{/each}}
+    </section>
+    {{/if}}
+
+    {{#if mystery.log.length}}
+    <details class="inv-sec inv-log">
+      <summary class="group-head"><span class="bronze-tag">Ход дела</span><span class="rule"></span><span class="count">{{mystery.log.length}}</span></summary>
+      <ol>
+        {{#each mystery.log}}
+        <li class="{{kind}}"><span class="day">день {{day}}</span>{{#if who}}<b>{{who}}</b>{{/if}} {{text}}</li>
+        {{/each}}
+      </ol>
+    </details>
+    {{/if}}
+
     <footer class="inv-actions">
       {{#if actorName}}<span class="hint">Проверяет: <b>{{actorName}}</b></span>{{/if}}
+      {{#if mystery.canJoin}}<button type="button" class="go-btn steel" data-action="join" data-tooltip="Добавить своего персонажа в участники: помехи и Фокус считаются и на него">Присоединиться</button>{{/if}}
       <button type="button" class="go-btn steel" data-action="hint" data-tooltip="Дедукция СЛ 15: при успехе ведущий даёт подсказку; Фокус −1d6 в любом случае">Подсказка</button>
       {{#if gm}}<button type="button" class="go-btn blood" data-action="obstacle" data-tooltip="{{mystery.obstaclesHint}}">Помеха</button>{{/if}}
     </footer>

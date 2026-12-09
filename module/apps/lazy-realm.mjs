@@ -489,6 +489,7 @@ const loadInv = () => (invModPromise ??= import("../investigation/investigation.
 export function registerInvestigationHandlersLazy() {
   registerGMHandler("invEvidence", async (data, userId) => (await loadInv()).handleInvEvidence(data, userId));
   registerGMHandler("invHint", async (data, userId) => (await loadInv()).handleInvHint(data, userId));
+  registerGMHandler("invJoin", async (data, userId) => (await loadInv()).handleInvJoin(data, userId));
 }
 
 export const investigationLazyApi = {

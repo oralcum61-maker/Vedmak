@@ -1,0 +1,2 @@
+/* vedmak Radmin VPN bundle (code-split) — built from vedmak.mjs */
+import{e38_h as a,e38_i as b,e38_j as c,e38_k as d,e38_l as e,e38_m as f,e38_n as g,e38_o as h,e38_p as i,e38_q as j,e38_r as k,e38_s as l,e38_t as m}from"./core-52653984.mjs";export{c as applyDamageToActor,b as applyStatus,d as applyingMessages,f as damageChainValid,k as damageQuotaUsed,i as defenseDamageApplied,j as defenseDamageComplete,l as hitStatusDone,m as requestApplyDamage,e as requestUndoDamage,g as sanitizePlayerDamage,a as serialByActor,h as unappliedDamageForDefense};

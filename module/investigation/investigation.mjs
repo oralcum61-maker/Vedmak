@@ -5,11 +5,12 @@
 // бросок навыка — у себя (окно с модификаторами и Удачей), итог — ведущему по сокету; ведущий сверяет его со СЛ
 // улики, бросает урон Сложности или урон Фокусу и пишет карточку в чат. Фокус персонаж восстанавливает сном сам.
 
-import { CLUE_TYPES, MYSTERY_DIFFICULTY, DEDUCTION_HINT } from "../config/investigation.mjs";
+import { CLUE_TYPES, MYSTERY_DIFFICULTY, DEDUCTION_HINT, MYSTERY_PRESETS } from "../config/investigation.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { asGM, resolveActor, userOwnsAny, doneKey, setWorldSetting } from "../core/sockets.mjs";
 import { registerPipeline } from "../core/pipeline.mjs";
-import { postCard, esc, refuse, worldSetting } from "../util.mjs";
+import { postCard, esc, refuse, worldSetting, renderTemplate } from "../util.mjs";
+import { bindDialog } from "../dice/dialog-ui.mjs";
 
 const SYS = "vedmak";
 
@@ -30,8 +31,33 @@ export function newMystery(difficulty = "average", extra = {}) {
   return {
     id: foundry.utils.randomID(), goal: "Новая тайна", difficulty, complexity: { value: c, max: c },
     clues: [], participants: [], deadline: "", notes: "", visible: false, solved: false, contractId: "",
+    // PLAN 4.357: заготовленные подсказки, ход дела, срок по времени мира
+    hints: [], log: [], deadlineAt: null, startedAt: game.time?.worldTime ?? 0,
     ...extra
   };
+}
+
+/** Новая тайна по заготовке (`MYSTERY_PRESETS`): цель, сложность и типовые улики. */
+export function presetMystery(key) {
+  const p = MYSTERY_PRESETS[key];
+  if (!p) return newMystery();
+  const m = newMystery(p.difficulty, { goal: p.goal });
+  m.clues = p.clues.map(c => ({ ...newClue(), ...c }));
+  return m;
+}
+
+/** Запись в ход дела (последние 200): кто, что, итог. */
+export function addLog(m, text, { who = "", kind = "" } = {}) {
+  m.log = [...(m.log ?? []), { t: game.time?.worldTime ?? 0, who, text, kind }].slice(-200);
+}
+
+/** Сколько осталось до срока: {left: секунд, label} или null (срок не задан). */
+export function deadlineLeft(m) {
+  if (!Number.isFinite(m?.deadlineAt)) return null;
+  const left = m.deadlineAt - (game.time?.worldTime ?? 0);
+  if (left <= 0) return { left, label: "срок вышел", over: true };
+  const d = Math.floor(left / 86400), h = Math.floor((left % 86400) / 3600);
+  return { left, label: `осталось ${d ? `${d} дн. ` : ""}${h} ч.`.replace(" 0 ч.", "").trim(), over: false };
 }
 
 /** Привязать тайну к заказу с Доски заказов (`contractId`). */
@@ -49,7 +75,9 @@ export async function linkMysteryContract(mysteryId, contractId) {
 
 /** Новая улика. */
 export function newClue() {
-  return { id: foundry.utils.randomID(), name: "Улика", type: "scene", dc: 14, obf: 0, revealed: false, found: false, damaged: false };
+  // description — что видят игроки, reveal — что открывает разгаданная улика (PLAN 4.357)
+  return { id: foundry.utils.randomID(), name: "Улика", type: "scene", dc: 14, obf: 0, revealed: false, found: false, damaged: false,
+    description: "", reveal: "" };
 }
 
 /** Фокус персонажа: {value, max}. У чудовищ Фокуса нет. */
@@ -114,18 +142,17 @@ export async function evidenceCheck(actor, mysteryId, clueId) {
   const type = CLUE_TYPES[clue.type] ?? CLUE_TYPES.scene;
   const skills = clueSkills(actor, clue.type);
   if (!skills.length) return ui.notifications.warn("Для этой улики у персонажа нет подходящего навыка.");
-  const content = `<div class="vedmak-roll-dialog investigation-check">
-    <p><b>${esc(clue.name)}</b> — ${esc(type.label)}. ${esc(type.example)}.</p>
-    <div class="form-group"><label>Навык</label><select name="skill">${skills.map(s => `<option value="${s.key}">${esc(s.label)}</option>`).join("")}</select></div>
-    ${type.time ? `<div class="form-group"><label>Лишнее время</label><select name="time">
-      <option value="0">Нет</option><option value="1">+1 отрезок (+1)</option><option value="2">+2 отрезка (+2)</option><option value="3">+3 отрезка (+3)</option>
-    </select></div><p class="hint">Каждый лишний отрезок, равный обычному времени проверки, — +1 к проверке и к урону улики (до +3).</p>` : ""}
-    ${clue.damaged ? `<p class="hint warn">Улика повреждена: −5 к проверке.</p>` : ""}
-    ${clue.type === "interrogation" ? `<p class="hint">Допрос можно провести и словесной дуэлью — победу в ней засчитает ведущий.</p>` : ""}
-    <p class="hint">Одну улику персонаж проверяет раз в игровой день.</p>
-  </div>`;
+  // Окно в языке окон проверок (PLAN 4.357): навык плитками с основой, лишнее время жетонами, итог — в подвале
+  const withBase = skills.map(s => ({ ...s, base: skillBase(actor, s.key) - (clue.damaged ? 5 : 0) }));
+  const content = await renderTemplate("systems/vedmak/templates/dialog/investigation-check.hbs", {
+    head: { title: clue.name, subtitle: `${type.label} · ${actor.name}`, note: type.example, img: actor.img, base: withBase[0].base },
+    description: clue.description || "", skills: withBase, time: type.time, damaged: clue.damaged, interrogation: clue.type === "interrogation",
+    times: [{ value: 0, label: "Нет" }, { value: 1, label: "+1 отрезок" }, { value: 2, label: "+2 отрезка" }, { value: 3, label: "+3 отрезка" }],
+    total: { base: withBase[0].base, hint: "Бросает ведущий" }
+  });
   const choice = await foundry.applications.api.DialogV2.wait({
-    window: { title: `Улика: ${clue.name}` }, classes: ["vedmak", "vedmak-dialog"], content,
+    window: { title: `Улика: ${clue.name}` }, classes: ["vedmak", "vedmak-dialog", "check-dialog"], position: { width: 520 }, content,
+    render: (event, dialog) => bindDialog(dialog),
     buttons: [{ action: "ok", label: "Проверить", default: true,
       callback: (e, b) => ({ skill: b.form.elements.skill.value, time: Number(b.form.elements.time?.value) || 0 }) },
       { action: "cancel", label: "Отмена" }],
@@ -133,6 +160,18 @@ export async function evidenceCheck(actor, mysteryId, clueId) {
   });
   if (!choice || choice === "cancel") return null;
   return asGM("invEvidence", { mysteryId, clueId, actorUuid: actor.uuid, skill: choice.skill, time: choice.time });
+}
+
+/** Основа проверки навыком (или определяющим навыком) — для окна; сам бросок у ведущего. */
+function skillBase(actor, key) {
+  if (key === "defining") {
+    const ds = actor.system.profession?.system.definingSkill;
+    return (actor.system.stats?.[ds?.stat]?.effective ?? 0) + (Number(ds?.value) || 0) + (actor.system.derived?.actionMod ?? 0);
+  }
+  const sk = actor.system.skills?.[key];
+  if (!sk) return 0;
+  if (Number.isFinite(sk.base)) return sk.base;
+  return (actor.system.stats?.[SKILLS[key]?.stat]?.effective ?? 0) + (sk.total ?? 0);
 }
 
 /** Бросок улики у ведущего: навык — только из подходящих улике, поправки — по её состоянию. */
@@ -200,13 +239,17 @@ export async function handleInvEvidence({ mysteryId, clueId, actorUuid, skill, t
       clue.revealed = true;
       lines.push(`<p><b>Улика разгадана.</b> Сложность −${dmg} (${roll.total}${clue.obf ? ` − Запутанность ${clue.obf}` : ""}): `
         + `<b>${m.complexity.value} / ${m.complexity.max}</b>.</p>`);
+      if (clue.reveal) lines.push(`<blockquote class="inv-reveal">${esc(clue.reveal)}</blockquote>`);
       if (!m.complexity.value) lines.push("<p><b>Улик достаточно — тайну можно раскрыть.</b></p>");
+      addLog(m, `«${clue.name}» разгадана${duel ? " словесной дуэлью" : ""}: Сложность −${dmg}.`, { who: actor.name, kind: "ok" });
     } else {
       const roll = await new Roll(type.focus).evaluate();
       rolls.push(roll);
       const left = await changeFocus(actor, -roll.total);
       const fMax = focusOf(actor)?.max ?? 0;
       lines.push(`<p><b>Улика не далась.</b> Фокус −${roll.total}: ${left} / ${fMax}.${left === 0 ? " Мысли путаются — до сна улики не проверить." : ""}</p>`);
+      addLog(m, `«${clue.name}» не далась (бросок ${total}): Фокус −${roll.total}.${fumble && type.fumble ? ` Критический провал: ${type.fumble}` : ""}`,
+        { who: actor.name, kind: "bad" });
       if (fumble && type.fumble) {
         lines.push(`<p class="bad-inline">Критический провал: ${esc(type.fumble)}</p>`);
         if (clue.type === "analysis" || clue.type === "body") clue.damaged = true;
@@ -265,9 +308,19 @@ export async function handleInvHint({ mysteryId, actorUuid }, userId) {
     const success = !!result.success;
     const roll = await new Roll(DEDUCTION_HINT.focus).evaluate();
     const left = await changeFocus(actor, -roll.total);
+    // Заготовленная ведущим подсказка (PLAN 4.357) открывается сама; нет заготовок — подсказку даёт ведущий
+    const list = mysteries();
+    const mm = list.find(x => x.id === mysteryId);
+    const hint = success ? (mm?.hints ?? []).find(h => !h.revealed && h.text) : null;
+    if (hint) hint.revealed = true;
+    if (mm) {
+      addLog(mm, success ? `Подсказка Дедукцией${hint ? `: ${hint.text}` : " — ведущий подсказывает"}.` : "Подсказка Дедукцией не далась.",
+        { who: actor.name, kind: success ? "ok" : "bad" });
+      await saveMysteries(list);
+    }
     await postCard(actor, `${m.goal}: подсказка`,
-      `<p>${success ? "<b>Ведущий даёт подсказку</b>, куда двигаться дальше." : "Подсказки нет — мысль ускользнула."} `
-      + `Фокус −${roll.total}: ${left} / ${f.max}.</p>`,
+      `<p>${success ? (hint ? "<b>Мысль сложилась:</b>" : "<b>Ведущий даёт подсказку</b>, куда двигаться дальше.") : "Подсказки нет — мысль ускользнула."} `
+      + `Фокус −${roll.total}: ${left} / ${f.max}.</p>${hint ? `<blockquote class="inv-reveal">${esc(hint.text)}</blockquote>` : ""}`,
       { subtitle: `${actor.name} · Дедукция`, icon: "fa-solid fa-lightbulb", rolls: [roll], messageMode: "public" });
   });
 }
@@ -299,6 +352,13 @@ export async function obstacle(mysteryId, { actor, skill, dc, kind }) {
     const left = await changeFocus(p, -(loss + extra));
     rows.push(`<li>${esc(p.name)}: −${loss + extra} → ${left} / ${focusOf(p).max}</li>`);
   }
+  await invQueued(async () => {
+    const list = mysteries();
+    const mm = list.find(x => x.id === mysteryId);
+    if (!mm) return;
+    addLog(mm, `Помеха «${kind}»: ${result.success ? "справились" : "выбила из колеи"}, Фокус участников −${loss}.`, { who: actor.name, kind: "bad" });
+    await saveMysteries(list);
+  });
   return postCard(null, `${m.goal}: помеха`,
     `<p><b>${esc(kind)}</b> — ${result.success ? "справились, но время ушло" : "помеха выбила из колеи"}.</p><ul>${rows.join("")}</ul>`,
     { icon: "fa-solid fa-road-barrier", rolls, messageMode: "public" });
@@ -349,3 +409,42 @@ export async function setFocus(actor, value) {
   await actor.update({ "system.focus.lost": Math.max(0, Math.min(f.max, f.max - (Number(value) || 0))) });
 }
 
+/* ------------------------------ Участие и раскрытие (PLAN 4.357) ------------------------------ */
+
+/** Игрок присоединяет своего персонажа к открытому делу (бросок и Фокус — через ведущего). */
+export async function joinMystery(actor, mysteryId) {
+  if (!actor) return ui.notifications.warn("Назначьте себе персонажа или выделите его токен.");
+  if (!focusOf(actor)) return ui.notifications.warn("Расследуют персонажи — у чудовищ нет Фокуса.");
+  return asGM("invJoin", { mysteryId, actorUuid: actor.uuid });
+}
+
+export async function handleInvJoin({ mysteryId, actorUuid }, userId) {
+  return invQueued(async () => {
+    const actor = resolveActor(actorUuid);
+    if (!actor || !focusOf(actor) || !userOwnsAny(userId, actor)) return;
+    const list = mysteries();
+    const m = list.find(x => x.id === mysteryId);
+    const isGM = !!game.users.get(userId)?.isGM;
+    if (!m || m.solved || (!isGM && !m.visible) || m.participants.includes(actor.uuid)) return;
+    m.participants = [...m.participants, actor.uuid];
+    addLog(m, "Присоединился к расследованию.", { who: actor.name });
+    await saveMysteries(list);
+  });
+}
+
+/** Ведущий раскрывает тайну: отметка, ход дела и карточка всем (заметки ведущего остаются у него). */
+export async function solveMystery(mysteryId) {
+  if (!game.user.isGM) return null;
+  let goal = "";
+  await invQueued(async () => {
+    const list = mysteries();
+    const m = list.find(x => x.id === mysteryId);
+    if (!m || m.solved) return;
+    m.solved = true;
+    goal = m.goal;
+    addLog(m, "Тайна раскрыта.", { kind: "ok" });
+    await saveMysteries(list);
+  });
+  if (!goal) return null;
+  return postCard(null, "Тайна раскрыта", `<p><b>${esc(goal)}</b></p>`, { icon: "fa-solid fa-magnifying-glass", messageMode: "public" });
+}
