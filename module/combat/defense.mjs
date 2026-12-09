@@ -3,7 +3,10 @@
 import { SKILLS } from "../config/skills.mjs";
 import { DEFENSE_TYPES, DEFENSE_SITUATIONS, SIZE_MODS, RANGE_BANDS, CRIT_LEVELS, critLevelFor, fumbleText, fumbleEffect } from "../config/combat.mjs";
 import { performCheck } from "../dice/check.mjs";
-import { treeDefenseParts, crippleOutcome } from "./tree-abilities.mjs";
+import { treeDefenseParts, crippleOutcome, ignoreBlowOffer, treeLevel } from "./tree-abilities.mjs";
+
+/** «Гелиотроп» Ведьмака против магии (PLAN 4.354): уровень или 0. */
+const heliotropeLevel = actor => treeLevel(actor, "Гелиотроп", ["witcher"]);
 
 /** Атакующий по данным атаки (для поправок против него). */
 const attackerOf = attack => attack ? (resolveActor(attack.attacker?.tokenUuid) ?? resolveActor(attack.attacker?.actorUuid)) : null;
@@ -128,6 +131,13 @@ function resolveDefense(actor, attack, defense) {
     if ((actor.system.sta?.value ?? 0) < cost) return { error: `Рассеивание стоит ${cost} Вын — у ${actor.name} столько нет.` };
     return { defense, items: [] };
   }
+  if (defense === "heliotrope") {
+    if (!attack.spell) return { error: "«Гелиотроп» — только против заклинания, инвокации или порчи." };
+    if (!heliotropeLevel(actor)) return { error: `У ${actor.name} нет способности «Гелиотроп».` };
+    const cost = dispelCost(attack);
+    if ((actor.system.sta?.value ?? 0) < cost) return { error: `Гелиотроп стоит ${cost} Вын — у ${actor.name} столько нет.` };
+    return { defense, items: [] };
+  }
   if (defense === "parry" && attack.isRanged) return { error: "Снаряд не парируют: стрелу, болт или метательное отбивает только ведьмак «Отбиванием стрел»." };
   // «Сокрушающая сила» чудовища (стр. 299): такой удар не парируют (у сильвана — не блокируют)
   if (defense === "parry" && attack.crushing?.noParry) return { error: `Удар «${attack.label ?? "чудовища"}» не парируют: сокрушающая сила.` };
@@ -225,7 +235,7 @@ export async function defend(message, target, defense, { skipDialog = false, mes
 
   // Проверка Выносливости за дополнительную защиту / Рассеивание до открытия окна и броска
   const preCost = defenseCostInfo(actor);
-  const preNeed = (defense === "dispel" ? dispelCost(attack) : 0) + (preCost.combatant ? preCost.cost : 0);
+  const preNeed = (defense === "dispel" || defense === "heliotrope" ? dispelCost(attack) : 0) + (preCost.combatant ? preCost.cost : 0);
   if (preNeed > 0 && (actor.system.sta?.max ?? 0) > 0 && (actor.system.sta?.value ?? 0) < preNeed) {
     return ui.notifications.warn(`${actor.name}: недостаточно Выносливости для защиты (нужно ${preNeed}, есть ${actor.system.sta?.value ?? 0}).`);
   }
@@ -267,6 +277,11 @@ function defenseSkillKey(type, item, actor = null) {
 /** Основа защиты — та же арифметика, что в rollDefense. */
 function defenseBase(actor, typeKey, item, attack = null) {
   const type = DEFENSE_TYPES[typeKey] ?? DEFENSE_TYPES.dodge;
+  if (type.skill === "heliotrope") {
+    let base = actor.system.stats.will.effective + heliotropeLevel(actor) + (actor.system.derived?.actionMod ?? 0);
+    for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
+    return base;
+  }
   if (type.skill === "deflect") {
     const lvl = deflectLevel(actor);
     const rwDeflect = deflectRuneword(actor);
@@ -334,7 +349,7 @@ export function bestDefense(actor, attack) {
   for (const [key, type] of Object.entries(DEFENSE_TYPES)) {
     if (spellDefenses ? !spellDefenses.includes(key) : type.magicOnly) continue;
     // Рассеивание стоит Вын — его выбирает ведущий сам
-    if (key === "brawlBlock" || key === "dispel") continue;
+    if (key === "brawlBlock" || key === "dispel" || key === "heliotrope") continue;
     const check = resolveDefense(actor, attack, key);
     if (check.error) continue;
     let item = null;
@@ -358,6 +373,7 @@ async function defenseDialog(actor, attack, cfg, items) {
   // В списке — только допустимые защиты (стр. 164); «Блокирование» без оружия и щита — это «Блок рукой»
   const allowed = Object.entries(DEFENSE_TYPES).filter(([k, t]) => {
     if (k === "dispel") { if (!attack.spell || !knowsDispel(actor)) return false; }
+    else if (k === "heliotrope") { if (!attack.spell || !heliotropeLevel(actor)) return false; }
     else if (spellDefenses ? !spellDefenses.includes(k) : t.magicOnly) return false;
     const check = resolveDefense(actor, attack, k);
     return !check.error && check.defense === k;
@@ -388,7 +404,8 @@ async function defenseDialog(actor, attack, cfg, items) {
   const types = allowed.map(([key, t]) => ({
     key, ...t, mod: typeMod(key, t), selected: key === cfg.defense,
     note: [typeMod(key, t) ? `${typeMod(key, t)}` : "",
-      t.skill === "deflect"
+      t.skill === "heliotrope" ? "Воля + Гелиотроп"
+      : t.skill === "deflect"
         ? (hasDeflectSkill ? "Лвк + навык" : (SKILLS[rwDeflect?.weapon?.system?.skill]?.label ?? "Оружие"))
         : SKILLS[defenseSkillKey(t, pickedItem(), actor)]?.label ?? ""].filter(Boolean).join(" · ")
   }));
@@ -453,7 +470,7 @@ function defenseCostInfo(actor) {
 async function rollDefense(message, attack, actor, defender, cfg, items, { skipDialog = false, auto = false } = {}) {
   // Контроль Выносливости ДО траты реакции и броска: при 0 Вын нельзя делать доп. защиту или Рассеивание
   const cost = defenseCostInfo(actor);
-  const dispelSta = cfg.defense === "dispel" ? dispelCost(attack) : 0;
+  const dispelSta = cfg.defense === "dispel" || cfg.defense === "heliotrope" ? dispelCost(attack) : 0;
   const totalDefSta = dispelSta + (cost.combatant ? cost.cost : 0);
   const curSta = Number(actor.system.sta?.value ?? 0);
   if (totalDefSta > 0 && (actor.system.sta?.max ?? 0) > 0 && curSta < totalDefSta) {
@@ -480,7 +497,12 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
   const parts = [];
   const rwDeflect = type.skill === "deflect" ? deflectRuneword(actor) : null;
   const deflectLvl = type.skill === "deflect" ? deflectLevel(actor) : 0;
-  if (type.skill === "deflect") {
+  if (type.skill === "heliotrope") {
+    // «Гелиотроп»: Воля + уровень против броска заклинателя; ничья — в пользу ведьмака
+    const will = actor.system.stats.will;
+    parts.push({ label: will.label, value: will.effective, always: true }, { label: "Гелиотроп", value: heliotropeLevel(actor), always: true });
+    if (actor.system.derived?.actionMod) parts.push({ label: "Ранения: ко всем действиям", value: actor.system.derived.actionMod });
+  } else if (type.skill === "deflect") {
     if (deflectLvl > 0) {
       // Навык профессии: Лвк + уровень «Отбивания стрел» (+ штрафы ран ко всем действиям и ран руки через ARM_DEFENSES)
       const dex = actor.system.stats.dex;
@@ -528,6 +550,8 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
   const attacker = resolveActor(attack.attacker?.tokenUuid) ?? resolveActor(attack.attacker?.actorUuid);
   // «Тактическое преимущество» защищающегося против этого атакующего (PLAN 4.353)
   parts.push(...treeDefenseParts(actor, attacker));
+  // «Двойной выстрел»: отбивать два снаряда — −6 вместо −3 (PLAN 4.354)
+  if (cfg.defense === "deflect" && attack.tree?.key === "doubleShot") parts.push({ label: "Двойной выстрел: два снаряда", value: -3 });
   if ((cfg.defense === "block" || cfg.defense === "parry") && actor.system.fx?.blockParry) {
     parts.push({ label: "Эликсир («Тиара»)", value: actor.system.fx.blockParry });
   }
@@ -571,6 +595,11 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
   // Рассеивание успешно, только если бросок больше броска заклинателя (стр. 102): ничья — в пользу магии
   const hit = cfg.defense === "dispel" ? margin >= 0 : margin > 0;
   const notes = [];
+  if (cfg.defense === "heliotrope") {
+    const cost = dispelCost(attack);
+    await actor.update({ "system.sta.value": Math.max(0, actor.system.sta.value - cost) });
+    notes.push(`Гелиотроп: −${cost} Вын (половина от ${attack.spell.cost ?? 0}).`);
+  }
   if (cfg.defense === "dispel") {
     const cost = dispelCost(attack);
     await actor.update({ "system.sta.value": Math.max(0, actor.system.sta.value - cost) });
@@ -622,6 +651,7 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
     }
     if (cfg.defense === "deflect") notes.push(`Снаряд отбит. Его можно направить в цель в пределах 10 м: она защищается против броска ${roll.total} или ошеломлена. Бомба взрывается там, куда отбита; если цель уклонилась — разброс.`);
     if (cfg.defense === "dispel") notes.push("Магия рассеяна: заклинание не действует на цель.");
+    if (cfg.defense === "heliotrope") notes.push("Гелиотроп: эффект магии отменён.");
     if (cfg.defense === "reposition") {
       const step = Math.floor(actor.system.stats.spd.effective / 2);
       notes.push(`Можно сместиться на ${step} м.`);
@@ -826,6 +856,8 @@ function buildOutcome(message, attack, defender, r) {
     schoolPerk: perk.offer,
     // «Калечащая рана» (PLAN 4.353): параметр цели −1 за каждые 3 сверх защиты
     treeCripple: crippleOutcome(attack, r.hit, r.margin),
+    // «Игнорировать удар» Воина: кнопка отмены крита (PLAN 4.354)
+    treeIgnore: r.damageOnBlock ? null : ignoreBlowOffer(defender, critLevel),
     hitStatusLabel: r.hit && attack.hitStatus ? [
       [attack.hitStatus, attack.hitStatus2].filter(Boolean)
         .map(id => CONFIG.statusEffects.find(s => s.id === id)?.name ?? id).join(" и "),

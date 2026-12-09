@@ -132,6 +132,15 @@ export async function damageFromDefense(message, { skipDialog = false, messageMo
       await postCard({ template: "systems/vedmak/templates/chat/damage.hbs", data: moreData, actor: attacker,
         flags: { damage: moreData }, rolls: more.rolls, messageMode: cfg.messageMode });
     }
+    // «Двойной выстрел» Воина (PLAN 4.354): второй снаряд — в случайную часть тела, без крита, своей карточкой
+    if (attack.tree?.key === "doubleShot") {
+      const more = await computeDamage({ attack, target, critLevel: null, aimed: false, ...cfg, location: "", adrenaline: 0, margin: 0 });
+      more.notes.unshift("Двойной выстрел: второй снаряд — в случайную часть тела.");
+      const moreData = { kind: "damage", defenseMessageId: message.id, attacker: attack.attacker, target: def.defender,
+        attackLabel: attack.label, img: attack.img, weaponId: attack.weapon?.id ?? null, ...more, applied: false };
+      await postCard({ template: "systems/vedmak/templates/chat/damage.hbs", data: moreData, actor: attacker,
+        flags: { damage: moreData }, rolls: more.rolls, messageMode: cfg.messageMode });
+    }
     createdCard = card;
     return card;
   } finally {

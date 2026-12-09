@@ -44,7 +44,9 @@ async function onAttack(message, attack) {
 /** Карточка защиты: попадание — урон без окна; магия без урона — эффекты; статус от приёма. */
 async function onDefense(message, def) {
   const attacker = actorOf(def.attack.attacker);
-  if (def.canDamage && setting("autoDamage") && isMine(attacker) && !isBatchApplyingAttack(def.attackMessageId)) {
+  // «Игнорировать удар» (PLAN 4.354): крит по Воину ждёт его решения — урон по кнопке, не сам
+  const waitsIgnore = !!(def.treeIgnore && def.critLevel && !def.treeIgnoreUsed);
+  if (def.canDamage && !waitsIgnore && setting("autoDamage") && isMine(attacker) && !isBatchApplyingAttack(def.attackMessageId)) {
     // Если за атакующего-игрока бросает ведущий (игрока нет в сети), карточка урона не должна стать «Ведущему»
     await damageFromDefense(message, { skipDialog: true, auto: true, messageMode: game.user.isGM ? proxyMessageMode(attacker, defaultMessageMode()) : undefined });
   }

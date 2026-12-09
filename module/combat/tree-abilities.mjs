@@ -108,6 +108,18 @@ export function treeAttackTypes(actor, w) {
       };
     }
   }
+  // «Двойной выстрел» Воина: из лука или метательным — Лвк + уровень вместо навыка; при попадании второй снаряд
+  // в случайную часть тела (allowedHits +1, вторая карточка урона — workflow.mjs)
+  const dbl = treeLevel(actor, "Двойной выстрел", ["warrior"]);
+  if (dbl && (w.isBow || w.isThrown)) {
+    out.treeDoubleShot = {
+      label: "Двойной выстрел", mod: 0, damage: 1,
+      ability: { stat: "dex", label: "Двойной выстрел", value: dbl },
+      tree: { key: "doubleShot" },
+      hint: "Способность Воина: Лвк + Двойной выстрел вместо навыка. При попадании — два снаряда: второй в случайную часть тела. Защита одна на оба; отбивание — с −6 вместо −3.",
+      hit: "Два снаряда: второй — в случайную часть тела."
+    };
+  }
   // «Вихрь» Ведьмака — пока он идёт: Реа + Вихрь по всем в досягаемости
   const whirl = treeLevel(actor, "Вихрь", ["witcher"]);
   if (whirl && melee && whirlEffect(actor)) {
@@ -278,7 +290,8 @@ const HANDLERS = {
   "criminal|Прямо в глаз": ab => openTreeAttack(ab, "treeEye"),
   "medic|Калечащая рана": ab => openTreeAttack(ab, "treeCripple_ref"),
   "medic|Кровавая рана": bloodyWound,
-  "medic|Практическая резня": practicalButchery
+  "medic|Практическая резня": practicalButchery,
+  "medic|Эффективная хирургия": effectiveSurgery
 };
 
 /** Обработчик броска способности древа или null (тогда — обычная проверка). */
@@ -553,6 +566,20 @@ registerGMHandler("treeApply", async ({ messageId }, userId) => {
       description: `Обычные и критические ранения исцеляются вдвое медленнее (${esc(source?.name ?? "медик")}, ${tree.total}). Снимают Эффективная хирургия и предметы, ускоряющие исцеление.`,
       flags: { [SYS]: { slowHealing: { mult: 2, total: tree.total } } }
     }]);
+    await rescaleWoundDays(target, 2);
+  } else if (tree.key === "surgery") {
+    // Снять «Практическую резню» и «Калечащие раны» с результатом ниже этой проверки; ускорить заживление
+    const hadSlow = target.effects.some(e => e.flags?.[SYS]?.slowHealing);
+    const del = target.effects.filter(e => e.flags?.[SYS]?.slowHealing || e.flags?.[SYS]?.fastHealing
+      || (e.flags?.[SYS]?.crippled && tree.total > (e.flags[SYS].crippled.total ?? 0))).map(e => e.id);
+    if (del.length) await target.deleteEmbeddedDocuments("ActiveEffect", del);
+    await target.createEmbeddedDocuments("ActiveEffect", [{
+      name: "Эффективная хирургия", img: "icons/skills/wounds/injury-stitched-flesh-red.webp",
+      description: `Раны зашиты искусно (${esc(source?.name ?? "медик")}, ${tree.total}): исцеляются вдвое быстрее.`,
+      flags: { [SYS]: { fastHealing: { mult: 2, total: tree.total } } }
+    }]);
+    // Хирургия вдвое ускоряет; если была резня — сначала снять её удвоение
+    await rescaleWoundDays(target, hadSlow ? 0.25 : 0.5);
   } else return;
   await message.update({ [`flags.${SYS}.treeUsed`]: true });
 });
@@ -616,4 +643,135 @@ export function bleedStopDc(actor, dc) {
 export async function clearBloodyWounds(actor) {
   const ids = actor.effects.filter(e => e.flags?.[SYS]?.bloodyWound).map(e => e.id);
   if (ids.length) await actor.deleteEmbeddedDocuments("ActiveEffect", ids);
+}
+
+/* ----------------------------------------------- Точный прицел, Игнорировать удар */
+
+/**
+ * «Точный прицел» Воина при крите дистанционной атакой (compute.mjs): проверка Лвк + уровень против Лвк ×3 цели;
+ * успех — уровень к броску места крита. Возвращает прибавку, броски и строку для карточки урона.
+ */
+export async function precisionAim(attack, attacker, target) {
+  const lvl = attack?.isRanged && !attack.spell ? treeLevel(attacker, "Точный прицел", ["warrior"]) : 0;
+  if (!lvl || !target) return null;
+  const dc = (target.system?.stats?.dex?.effective ?? 0) * 3;
+  const res = await performCheck({ actor: attacker, title: "Точный прицел", parts: abilityParts(attacker, "dex", "Точный прицел", lvl), dc, toChat: false });
+  return {
+    bonus: res.success ? lvl : 0, rolls: res.rolls ?? [],
+    note: `Точный прицел: ${res.total} против Лвк ×3 цели (${dc}) — ${res.success ? `+${lvl} к броску места крита` : "мимо"}.`
+  };
+}
+
+/** Партия — игровой день, как у «Упрямства». */
+const today = () => new Date().toLocaleDateString("sv");
+
+/** «Игнорировать удар» Воина: сколько раз за партию осталось (Тел раз). */
+export function ignoreBlowLeft(actor) {
+  if (!treeLevel(actor, "Игнорировать удар", ["warrior"])) return 0;
+  const limit = actor.system.stats?.body?.total ?? 0;
+  const f = actor.getFlag?.(SYS, "ignoreBlow");
+  return Math.max(0, limit - (f?.day === today() ? f.used ?? 0 : 0));
+}
+
+/** Предложение на карточке защиты: крит по Воину, у которого остались «Игнорировать удар» и 10 Вын. */
+export function ignoreBlowOffer(defenderRef, critLevel) {
+  if (!critLevel) return null;
+  const actor = resolveActor(defenderRef?.tokenUuid) ?? resolveActor(defenderRef?.actorUuid);
+  const left = ignoreBlowLeft(actor);
+  if (!left || (actor.system.sta?.value ?? 0) < 10) return null;
+  return { left };
+}
+
+/** Кнопка на карточке защиты: 10 Вын, Тел + уровень выше атаки — крит отменён. */
+registerChatAction("treeIgnoreBlow", async (message, button, event) => {
+  const def = message?.flags?.[SYS]?.defense;
+  if (!def?.treeIgnore || !def.critLevel) return ui.notifications.info("Крита по этой карточке нет.");
+  if (def.treeIgnoreUsed) return ui.notifications.info("«Игнорировать удар» по этой карточке уже брошен.");
+  const actor = resolveActor(def.defender.tokenUuid) ?? resolveActor(def.defender.actorUuid);
+  if (!actor?.isOwner) return ui.notifications.warn("Бросает владелец защищающегося или ведущий.");
+  const lvl = treeLevel(actor, "Игнорировать удар", ["warrior"]);
+  if (!ignoreBlowLeft(actor)) return ui.notifications.warn(`${actor.name}: «Игнорировать удар» на эту партию исчерпан.`);
+  const dc = def.attack.total;
+  const res = await treeRoll(actor, { title: "Игнорировать удар", subtitle: `Против атаки ${dc}`, parts: abilityParts(actor, "body", "Игнорировать удар", lvl), dc, skipDialog: !!event?.shiftKey,
+    intro: "10 Вын. Результат выше проверки атаки — критическое ранение отменено, как если бы атака не была критической." });
+  if (!res) return null;
+  if (!(await spendSta(actor, 10, "Игнорировать удар"))) return null;
+  const f = actor.getFlag(SYS, "ignoreBlow");
+  await actor.setFlag(SYS, "ignoreBlow", { day: today(), used: (f?.day === today() ? f.used ?? 0 : 0) + 1 });
+  const left = ignoreBlowLeft(actor);
+  const lines = [`Потрачено 10 Вын. Осталось на эту партию: ${left}.`];
+  if (res.success) lines.push("Критическое ранение отменено.");
+  await postTreeCard(actor, res, { lines });
+  return asGM("treeIgnoreBlow", { messageId: message.id, success: !!res.success, total: res.total });
+});
+
+/** Ведущий отмечает карточку защиты: попытка сделана, при успехе крит снят (урон считается без него). */
+registerGMHandler("treeIgnoreBlow", async ({ messageId, success, total }, userId) => {
+  const message = game.messages.get(messageId);
+  const def = message?.flags?.[SYS]?.defense;
+  const user = game.users.get(userId);
+  if (!def?.treeIgnore || def.treeIgnoreUsed || !user) return;
+  const actor = resolveActor(def.defender.tokenUuid) ?? resolveActor(def.defender.actorUuid);
+  if (!user.isGM && !actor?.testUserPermission(user, "OWNER")) return;
+  const ok = !!success && Number(total) > Number(def.attack.total);
+  const patch = { [`flags.${SYS}.defense.treeIgnoreUsed`]: true };
+  if (ok) Object.assign(patch, { [`flags.${SYS}.defense.critLevel`]: null, [`flags.${SYS}.defense.critLabel`]: "",
+    [`flags.${SYS}.defense.notes`]: [...(def.notes ?? []), `Игнорировать удар (${total}): критическое ранение отменено.`] });
+  await message.update(patch);
+  if (ok) {
+    const data = foundry.utils.deepClone(message.flags[SYS].defense);
+    const content = await renderTemplate("systems/vedmak/templates/chat/defense.hbs", data);
+    await message.update({ content });
+  }
+});
+
+/* --------------------------------------------- Эффективная хирургия (Медик) */
+
+/** Оставшиеся дни уже вылеченных ранений ×k (резня ×2, хирургия ×½). */
+async function rescaleWoundDays(actor, k) {
+  const updates = [];
+  for (const w of actor.itemTypes?.critWound ?? []) {
+    if (w.system.state !== "treated" || w.system.level === "deadly" || !w.system.healingDays) continue;
+    updates.push({ _id: w.id, "system.healingDays": Math.max(1, Math.ceil(w.system.healingDays * k)) });
+  }
+  if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
+}
+
+/** Скорость заживления: «Практическая резня» ×½, «Эффективная хирургия» ×2 (вместе — как обычно). */
+export function healRate(actor) {
+  const slow = actor?.effects?.some(e => e.active && e.flags?.[SYS]?.slowHealing);
+  const fast = actor?.effects?.some(e => e.active && e.flags?.[SYS]?.fastHealing);
+  return slow && !fast ? 0.5 : fast && !slow ? 2 : 1;
+}
+
+/** Дни заживления вылеченного ранения с учётом скорости: ×½ — вдвое дольше, ×2 — вдвое быстрее. */
+export const healDays = (actor, days) => {
+  const r = healRate(actor);
+  return r === 1 ? days : Math.max(1, Math.ceil(days / r));
+};
+
+async function effectiveSurgery({ actor, ab, opts }) {
+  const t = firstTarget(actor) ?? actorToken(actor);
+  const patient = t?.actor ?? actor;
+  const { CRIT_LEVELS } = await import("../config/combat.mjs");
+  const wounds = (patient.itemTypes?.critWound ?? []).filter(w => w.system.state !== "treated");
+  // СЛ лечения самого тяжёлого невылеченного ранения; без ранений — 15
+  const dc = wounds.length ? Math.max(...wounds.map(w => CRIT_LEVELS[w.system.level || "simple"]?.treatDC ?? 12)) : 15;
+  const parts = abilityParts(actor, "cra", ab.name, ab.value);
+  const res = await treeRoll(actor, { title: ab.name, subtitle: `Пациент: ${patient.name}`, parts, dc, skipDialog: opts.skipDialog,
+    intro: "Перед лечением: СЛ — как у Лечащего прикосновения для этого ранения (без ранений — 15). Успех — раны заживают вдвое быстрее; снимает «Практическую резню» и «Калечащую рану» с результатом ниже этой проверки." });
+  if (!res) return null;
+  const lines = [];
+  if (res.success) {
+    const crippled = patient.effects.filter(e => e.flags?.[SYS]?.crippled && res.total > (e.flags[SYS].crippled.total ?? 0));
+    const butch = patient.effects.filter(e => e.flags?.[SYS]?.slowHealing);
+    lines.push(`Раны «${patient.name}» заживают вдвое быстрее.`);
+    if (crippled.length) lines.push(`Снимается: ${crippled.map(e => e.name).join(", ")}.`);
+    if (butch.length) lines.push("«Практическая резня» снята.");
+  }
+  return postTreeCard(actor, res, {
+    lines,
+    buttons: res.success ? [{ action: "treeAct", mode: "apply", label: `Наложить на «${patient.name}»` }] : [],
+    tree: res.success ? { key: "surgery", actorUuid: actor.uuid, target: t?.document ? targetInfo(t) : { actorUuid: patient.uuid, tokenUuid: null, name: patient.name }, total: res.total } : null
+  });
 }

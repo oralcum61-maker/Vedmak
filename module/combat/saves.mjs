@@ -14,7 +14,7 @@ import { antivenomMatches, cleanPoisonMeta } from "../crafting/alchemy-triggers.
 import { stubbornOffer } from "../character/stubborn.mjs";
 import { ctOpt } from "../config/combat-techniques.mjs";
 import { hasTechnique } from "./combat-techniques.mjs";
-import { bleedStopDc, clearBloodyWounds } from "./tree-abilities.mjs";
+import { bleedStopDc, clearBloodyWounds, healDays } from "./tree-abilities.mjs";
 
 // markDead переехала в common.mjs (разрыв цикла с immortality.mjs); прежний адрес сохранён для сценариев и макросов
 export { markDead };
@@ -572,6 +572,8 @@ export async function treatCritWound(patient, woundItem, mode = "stabilize", { h
       const body = Math.max(3, Math.min(13, patient.system.stats?.body?.raw ?? 5));
       const idx = ["simple", "complex", "difficult"].indexOf(levelKey);
       healingDays = idx >= 0 ? HEALING_DAYS[body][idx] : 0;
+      // «Практическая резня» — вдвое дольше, «Эффективная хирургия» — вдвое быстрее (PLAN 4.354)
+      if (healingDays) healingDays = healDays(patient, healingDays);
     }
     if (patient.isOwner) {
       const patch = { "system.state": nextState };

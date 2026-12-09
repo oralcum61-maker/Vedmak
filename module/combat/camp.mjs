@@ -16,6 +16,7 @@ import { aggregateDiseaseFlags } from "../config/diseases-flags.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import { clearToxicPoison } from "../crafting/alchemy/potions.mjs";
 import { ensureRareCss } from "../apps/lazy-ui.mjs";
+import { healRate } from "./tree-abilities.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 
@@ -184,6 +185,12 @@ export async function applyRestForActor(actor, {
         perDay = Math.max(0, perDay + (estRest.hpPerDay ?? 0));
         if (estRest.note) notes.push(`Владение «${estate.name}»: ${estRest.note}`);
       }
+    }
+    // «Практическая резня» ×½, «Эффективная хирургия» ×2 (PLAN 4.354)
+    const rate = healRate(actor);
+    if (rate !== 1 && perDay) {
+      perDay = Math.floor(perDay * rate);
+      notes.push(rate < 1 ? "Практическая резня: раны заживают вдвое медленнее" : "Эффективная хирургия: раны заживают вдвое быстрее");
     }
     const sleepDay = hibernate && !(df.noNaturalHeal || df.noRest) ? 2 * (perDay || rec) : 0;
     const healed = hibernate ? sleepDay + perDay * (days - 1) : perDay * days;

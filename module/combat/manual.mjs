@@ -15,6 +15,7 @@ import { STATUS_EFFECTS } from "./statuses.mjs";
 import { registerCombatHook } from "./combat-hooks.mjs";
 import { ctOpt } from "../config/combat-techniques.mjs";
 import { AIM_MAX, aimBonus, clearAim } from "./aim.mjs";
+import { healRate } from "./tree-abilities.mjs";
 export { AIM_MAX, aimBonus, clearAim };
 
 export const DAMAGE_STATUSES = ["burning", "poisoned", "bleeding", "frozen", "disoriented", "blind", "prone", "suffocating", "nauseated", "intoxicated", "hallucinating", "frightened"];
@@ -523,6 +524,12 @@ export async function restDays(actor) {
     perDay = cfg.exertion ? Math.floor(sys.derived.rec / 2) : sys.derived.rec;
     if (cfg.touch) perDay += 3;
     if (disinfected) perDay += 2;
+  }
+  // «Практическая резня» ×½, «Эффективная хирургия» ×2 (PLAN 4.354)
+  const rate = healRate(actor);
+  if (rate !== 1 && perDay) {
+    perDay = Math.floor(perDay * rate);
+    lines.push(rate < 1 ? "Практическая резня: раны заживают вдвое медленнее." : "Эффективная хирургия: раны заживают вдвое быстрее.");
   }
   // Проспанный день — вдвое против обычного (без ухода «обычное» — Восстановление), остальные дни — как обычно
   const sleepDay = hibernate && !(df.noNaturalHeal || df.noRest) ? 2 * (perDay || sys.derived.rec) : 0;

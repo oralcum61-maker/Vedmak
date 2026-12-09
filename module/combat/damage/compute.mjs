@@ -17,6 +17,7 @@ import { glyphSum } from "../../crafting/glyphs.mjs";
 import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
 import { hasTechnique } from "../techniques/common.mjs";
 import { armorForLocation, applyCover } from "./armor.mjs";
+import { precisionAim } from "../tree-abilities.mjs";
 
 const LEGS = ["rightLeg", "leftLeg"];
 
@@ -481,7 +482,10 @@ export async function computeDamage({ attack, target, critLevel = null, aimed = 
       } else {
         // «Сбалансированное (+5)» у реликвий — свой бонус вместо +2
         const bonusLoc = parseInt((w.effects ?? []).find(x => x.key === "balanced")?.value, 10) || 2;
-        const extra = (balanced ? bonusLoc : 0) + critLocBonus;
+        let extra = (balanced ? bonusLoc : 0) + critLocBonus;
+        // «Точный прицел» Воина при крите дистанционной атакой (PLAN 4.354)
+        const pa = await precisionAim(attack, attackerActor, target);
+        if (pa) { extra += pa.bonus; rolls.push(...pa.rolls); notes.push(pa.note); }
         const r = await new Roll(extra ? `2d6+${extra}` : "2d6").evaluate();
         rolls.push(r); critRoll = r.total;
         wound = critWoundFor(effCritLevel, r.total, target.system.effectiveAnatomy);

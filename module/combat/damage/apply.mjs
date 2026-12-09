@@ -650,7 +650,9 @@ export function sanitizePlayerDamage(message, dmg, attacker) {
 /** Сколько попаданий даёт одна защита: разделяющийся боеприпас — до 1 + min(split, превышение). */
 function allowedHits(def) {
   const split = def.attack?.weapon?.ammo?.split ?? 0;
-  return 1 + (split && !def.fixedLocation ? Math.min(split, Math.max(0, def.margin ?? 0)) : 0);
+  // «Двойной выстрел» (PLAN 4.354): второй снаряд — ещё одно попадание
+  const doubleShot = def.attack?.tree?.key === "doubleShot" ? 1 : 0;
+  return 1 + doubleShot + (split && !def.fixedLocation ? Math.min(split, Math.max(0, def.margin ?? 0)) : 0);
 }
 
 /** Ленивый O(1)-индекс карточек урона по defenseMessageId (убирает O(M²) обход game.messages). */

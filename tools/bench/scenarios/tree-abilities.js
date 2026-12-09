@@ -172,3 +172,93 @@ await wit.a.toggleStatusEffect("poisoned", { active: true });
 card = await A.attack(wit.a, { kind: "weapon", itemId: wit.w.id }, { skipDialog: true, attackType: "fast", targets: [wT.info] });
 ok(/\+ 3$/.test(card.flags.vedmak.attack.damageFormula), `Ярость: отравленный ведьмак +3 к урону (${card.flags.vedmak.attack.damageFormula})`);
 pickTarget(null);
+
+// ---------------------------------------------------------------- PLAN 4.354: остаток основной книги
+stepName("Двойной выстрел и Точный прицел");
+const bows = (await game.packs.get("vedmak.weapons").getDocuments()).filter(w => w.system.isBow);
+const archer = await hero("Лучник", "warrior", { "Двойной выстрел": 6, "Точный прицел": 10, "Игнорировать удар": 6 }, { dex: 10, body: 8 });
+const bowSrc = bows[0].toObject(); delete bowSrc._id; bowSrc.system.equipped = true;
+const [bow] = await archer.a.createEmbeddedDocuments("Item", [bowSrc]);
+await archer.a.update({ "system.skills.archery.base": 2 });
+await placeToken(archer.a, 1000, 1800);
+const dsT = await target("мишень", 1300, { dex: 1, ref: 1 });
+await dsT.tok.update({ y: 1800 });
+src = AC.describeSource(archer.a, { kind: "weapon", itemId: bow.id });
+ok(!!src.types.treeDoubleShot, "у лука Воина — вид «Двойной выстрел»");
+card = await A.attack(archer.a, { kind: "weapon", itemId: bow.id }, { skipDialog: true, attackType: "treeDoubleShot", mod: 10, targets: [dsT.info] });
+ok(card.flags.vedmak.attack.roll.parts.some(p => p.label === "Двойной выстрел" && p.value === 6), "бросок — Лвк + Двойной выстрел");
+await D.defend(card, dsT.info, "dodge", { skipDialog: true });
+def = lastMine();
+const dmgBefore = game.messages.contents.filter(m => m.flags?.vedmak?.damage?.defenseMessageId === def.id).length;
+if (def.flags.vedmak.defense.hit) {
+  await G.damageFromDefense(def, { skipDialog: true });
+  const cards = game.messages.contents.filter(m => m.flags?.vedmak?.damage?.defenseMessageId === def.id);
+  ok(cards.length - dmgBefore === 2 && cards.some(m => /второй снаряд/.test((m.flags.vedmak.damage.notes ?? []).join(" "))),
+    `при попадании — две карточки урона, вторая — второй снаряд (${cards.length - dmgBefore})`);
+} else ok(false, "Двойной выстрел с +10 промахнулся — проверка урона не сделана");
+const fakeCrit = { ...card.flags.vedmak.attack, damageFormula: "1", damageMult: 1, damageMod: 0, isRanged: true };
+const critRes = await CM.computeDamage({ attack: fakeCrit, target: dsT.tok.actor, critLevel: "simple", location: "torso" });
+ok((critRes.notes ?? []).some(n => /Точный прицел/.test(n)), "крит из лука — проверка «Точного прицела» в карточке урона");
+
+stepName("Игнорировать удар");
+const brute = await target("громила", 1100, { dex: 10, ref: 10 });
+await brute.tok.update({ y: 1800 });
+await archer.a.update({ "system.sta.value": 40 });
+card = await A.attack(brute.tok.actor, { kind: "unarmed" }, { skipDialog: true, attackType: "punch", mod: 15, targets: [C.targetInfo(archer.a.getActiveTokens()[0])] });
+await D.defend(card, C.targetInfo(archer.a.getActiveTokens()[0]), "none", { skipDialog: true, dc: 5 });
+def = lastMine();
+const dd = def.flags.vedmak.defense;
+ok(!!dd.critLevel && dd.treeIgnore?.left === 8, `крит по Воину — предложение «Игнорировать удар» (осталось ${dd.treeIgnore?.left})`);
+const CA = await import("/systems/vedmak/module/core/chat-actions.mjs");
+await archer.a.update({ "system.stats.body.base": 30 });
+await CA.registeredChatAction("treeIgnoreBlow")(def, null, { shiftKey: true });
+const dd2 = game.messages.get(def.id).flags.vedmak.defense;
+ok(dd2.treeIgnoreUsed && T.ignoreBlowLeft(archer.a) < 31, "попытка записана, на партию осталось меньше");
+ok(dd2.critLevel === null, "Тел 30: результат выше атаки — крит отменён");
+
+stepName("Гелиотроп");
+const mage = (await hero("маг", "mage", {}, { will: 6 })).a;
+await mage.update({ "system.skills.spellCasting.base": 2 });
+const [bolt] = await mage.createEmbeddedDocuments("Item", [{ name: "Огненная стрела", type: "spell",
+  system: { kind: "spell", element: "fire", level: "novice", staCost: 4, range: "10 м", duration: "Мгновенное", defense: "dodge",
+    automation: { damage: "2d6", damageType: "fire" } } }]);
+await placeToken(mage, 1000, 2000);
+const witTok = wit.a.getActiveTokens()[0];
+const cast = await game.vedmak.castSpell(mage, bolt, { skipDialog: true, targets: [C.targetInfo(witTok)] });
+ok(!!cast?.flags?.vedmak?.attack?.spell, "заклинание по ведьмаку");
+if (cast?.flags?.vedmak?.attack?.spell) {
+  ok(/Гелиотроп/.test(cast.content), "на карточке заклинания — защита «Гелиотроп»");
+  await wit.a.update({ "system.sta.value": 30, "system.stats.will.base": 10 });
+  const hIdx = abilityIndex(wit.a, "Гелиотроп");
+  const hBr = foundry.utils.deepClone(wit.a.system.profession.system.branches);
+  hBr[hIdx[0]].abilities[hIdx[1]].value = 5;
+  await wit.a.system.profession.update({ "system.branches": hBr });
+  // Автоматика боя уже могла защитить цель без игрока — убрать её защиту, чтобы бросить Гелиотроп
+  await wait(300);
+  for (const m of game.messages.contents.filter(m => m.flags?.vedmak?.defense?.attackMessageId === cast.id)) await m.delete();
+  await D.defend(cast, C.targetInfo(witTok), "heliotrope", { skipDialog: true });
+  def = lastMine();
+  ok(def.flags.vedmak.defense?.defense === "heliotrope" && wit.a.system.sta.value === 30 - Math.max(1, Math.floor((cast.flags.vedmak.attack.spell.cost ?? 0) / 2)),
+    `защита Гелиотропом: Воля + уровень, половина Вын заклинания (Вын ${wit.a.system.sta.value})`);
+}
+
+stepName("Эффективная хирургия");
+const patient = cripT.tok.actor;
+ok(T.healRate(patient) === 0.5, "после «Практической резни» раны заживают вдвое медленнее");
+await med.a.update({ "system.stats.cra.base": 10 });
+const surgIdx = abilityIndex(med.a, "Эффективная хирургия");
+if (surgIdx) {
+  const pr = med.a.system.profession;
+  const br = foundry.utils.deepClone(pr.system.branches);
+  br[surgIdx[0]].abilities[surgIdx[1]].value = 10;
+  await pr.update({ "system.branches": br });
+  pickTarget(cripT.tok);
+  let surg = null;
+  for (let k = 0; k < 4 && !surg; k++) {
+    const m = await med.a.rollAbility(surgIdx[0], surgIdx[1], { skipDialog: true });
+    if (m?.flags?.vedmak?.tree?.key === "surgery") surg = m;
+  }
+  if (surg) await C.asGM("treeApply", { messageId: surg.id });
+  ok(T.healRate(patient) === 2 && !patient.effects.some(e => e.flags?.vedmak?.slowHealing), "хирургия: резня снята, раны заживают вдвое быстрее");
+} else ok(false, "у Медика нет «Эффективной хирургии»");
+pickTarget(null);
