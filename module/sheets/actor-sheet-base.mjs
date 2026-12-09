@@ -57,6 +57,10 @@ const INERT_ACTIONS = new Set(["rollSkill", "rollStat", "rollDefining", "rollAbi
  * содержимого), через 150 мс после последнего сдвига — снимается. Слушатель один на окно: элемент окна живёт между
  * перерисовками, а `scroll` не всплывает — ловим на погружении.
  */
+/** Firefox обновляет наведение и во время прокрутки — там класс окупается; Chromium (и приложение Foundry) — нет, а смена
+    класса пересчитывает стили всего содержимого вкладки: рывок 40–60 мс в начале прокрутки «Навыков» (PLAN 4.349). */
+const QUIET_TAB = globalThis.CSS?.supports?.("-moz-appearance", "none") ?? false;
+
 function bindScrollQuiet(root) {
   if (!root || root.dataset.vdScrollQuiet) return;
   root.dataset.vdScrollQuiet = "1";
@@ -64,15 +68,16 @@ function bindScrollQuiet(root) {
   root.addEventListener("scroll", event => {
     const el = event.target;
     if (!(el instanceof HTMLElement) || !el.classList.contains("tab")) return;
-    if (!el.classList.contains("vd-scrolling")) {
-      el.classList.add("vd-scrolling");
+    if (!timers.has(el)) {
+      if (QUIET_TAB) el.classList.add("vd-scrolling");
       // Анимации экрана паузы на это время замирают (PLAN 4.347): за окном их не видно, а видеокарта не размывает
       // заново фон под окном на каждом кадре прокрутки
       document.getElementById("pause")?.classList.add("vd-hold");
     }
     clearTimeout(timers.get(el));
     timers.set(el, setTimeout(() => {
-      el.classList.remove("vd-scrolling");
+      timers.delete(el);
+      if (QUIET_TAB) el.classList.remove("vd-scrolling");
       document.getElementById("pause")?.classList.remove("vd-hold");
     }, 150));
   }, { capture: true, passive: true });
