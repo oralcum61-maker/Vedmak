@@ -139,6 +139,20 @@ const MIGRATION_KEYS = [
   "vampireHomebrewV3", "itemDataFixes"
 ];
 
+/**
+ * Колесо над окнами системы не уходит к `window` (PLAN 4.346). Ядро (`MouseManager#onWheel`, не пассивный слушатель на
+ * window) на каждое событие колеса зовёт `document.elementFromPoint`, чтобы понять, не над холстом ли курсор; при
+ * «грязных» стилях (наведение, анимации) это синхронный пересчёт стилей и раскладки внутри события — прокрутка листа
+ * с настоящей мышью дёргается. Над окном холст и так не масштабируется (ядро проверяет `#board`), поведение то же.
+ * Слушатели колеса внутри окон (часы, карта отношений) срабатывают раньше, слушатели на window в фазе захвата — тоже.
+ */
+Hooks.on("renderApplicationV2", app => {
+  const el = app.element;
+  if (!el?.classList?.contains("vedmak") || el.dataset.vdWheel) return;
+  el.dataset.vdWheel = "1";
+  el.addEventListener("wheel", event => event.stopPropagation(), { passive: true });
+});
+
 Hooks.once("init", () => {
   // Пауза — медитация ведьмака (module/apps/pause.mjs)
   CONFIG.ui.pause = VedmakPause;
