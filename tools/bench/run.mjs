@@ -9,6 +9,8 @@
 //   node tools/bench/run.mjs путь/к/файлу.js — сценарий вне набора (сборщик заготовок _tools/pregens)
 //   node tools/bench/run.mjs --css-usage --start — заодно отметить, какие правила стилей сработали хоть раз (Edge;
 //     отчёт results/css-usage.md — неработающие стили, PLAN 4.340)
+//   --low — пониженный приоритет процессора (прогон, Foundry и браузер его наследуют; рисующие процессы Edge поднимает
+//     себе сам): долгие обходы меньше мешают работать — вместе с --parallel=1
 //   --start — поднять тестовый Foundry самому (иначе он должен уже работать на VD_PORT)
 //
 // Пути — переменные среды, по умолчанию — машина автора: VD_FOUNDRY (папка app Foundry), VD_DATA (данные тестового
@@ -20,7 +22,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, existsSync, cpSync, symlinkSync, statSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpdir } from "node:os";
+import { tmpdir, setPriority, constants as osConstants } from "node:os";
 import { syncSystem } from "./lib/sync.mjs";
 import { launchBrowser, browserFromArgs, BROWSER_LABEL } from "./lib/browser.mjs";
 import { joinWorld } from "./lib/login.mjs";
@@ -49,6 +51,10 @@ const start = args.includes("--start");
 const parArg = args.find(a => a.startsWith("--parallel="));
 const parallel = Math.max(1, Math.min(4, Number(parArg ? parArg.split("=")[1] : 1) || 1));
 const reuse = args.includes("--reuse") || parallel > 1;
+// Пониженный приоритет до запуска Foundry и браузеров: в Windows дочерние процессы наследуют класс «ниже обычного»
+if (args.includes("--low")) {
+  try { setPriority(process.pid, osConstants.priority.PRIORITY_BELOW_NORMAL); } catch { /* нет прав — прогон как обычно */ }
+}
 const cssUsage = args.includes("--css-usage") ? createCssUsage(join(dirname(fileURLToPath(import.meta.url)), "../..")) : null;
 const names = args.filter(a => !a.startsWith("--"));
 // Браузер прогона: Edge по умолчанию, --browser=firefox (или --firefox) — Firefox; результаты Firefox — в results/firefox

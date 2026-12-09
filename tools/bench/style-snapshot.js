@@ -21,6 +21,17 @@ const settle = async el => {
   await Promise.race([Promise.all(anims.map(a => a.finished.catch(() => {}))), wait(2000)]);
   await wait(60);
 };
+/** Дождаться, пока окно дорисуется: число элементов не меняется 0,45 с (ленивые части — доска «Связей» и т. п.). */
+const stable = async el => {
+  let last = -1, same = 0;
+  for (let t = 0; t < 5000 && same < 3; t += 150) {
+    const n = el?.querySelectorAll("*").length ?? 0;
+    same = n === last ? same + 1 : 0;
+    last = n;
+    await wait(150);
+  }
+  await settle(el);
+};
 /** Лист документа: каждая вкладка каждой группы по очереди. */
 const takeSheet = async (doc, label) => {
   const sheet = doc.sheet;
@@ -35,14 +46,14 @@ const takeSheet = async (doc, label) => {
   for (const tab of btnTabs) {
     sheet.element.querySelector(`${BTN}[data-tab="${tab}"]`)?.click();
     await wait(450);
-    await settle(sheet.element);
+    await stable(sheet.element);
     take(`${label}:${tab}`, sheet.element);
   }
-  if (!tabs.length && !btnTabs.length) { await settle(sheet.element); take(label, sheet.element); }
+  if (!tabs.length && !btnTabs.length) { await stable(sheet.element); take(label, sheet.element); }
   for (const { tab, group } of tabs) {
     try { sheet.changeTab(tab, group, { force: true }); } catch { continue; }
     await wait(350);
-    await settle(sheet.element);
+    await stable(sheet.element);
     take(`${label}:${tab}`, sheet.element);
   }
   await sheet.close();
@@ -84,6 +95,77 @@ for (const [pack, label, pick] of [
   const it = await fromPack(pack, pick);
   if (it) await takeSheet(it, `предмет:${label}`);
   else log(`предмет «${label}»: в ${pack} не нашёлся`);
+}
+
+// Окна бросков, «Офира», жизненный путь и карточки чата (PLAN 4.342) — кости с постоянным зерном, чтобы снимки совпадали
+{
+  let seed = 4242;
+  const origRnd = CONFIG.Dice.randomUniform;
+  CONFIG.Dice.randomUniform = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  window.__noAutoDialog = true;
+  const vdDialogs = () => [...foundry.applications.instances.values()].filter(x => x.rendered && x.element?.classList.contains("vedmak-dialog"));
+  const snapDialog = async (label, fn) => {
+    const before = new Set(vdDialogs());
+    const pending = Promise.resolve().then(fn).catch(() => null);
+    let app = null;
+    for (let t = 0; t < 8000 && !app; t += 100) { app = vdDialogs().find(x => !before.has(x)); if (!app) await wait(100); }
+    if (!app) return log(`${label}: окно не открылось`);
+    await wait(300);
+    await stable(app.element);
+    take(label, app.element);
+    await app.close();
+    await Promise.race([pending, wait(3000)]);
+  };
+  const cardOf = msg => ui.chat.element?.querySelector(`[data-message-id="${msg?.id}"]`);
+  try {
+    const foe = await Actor.create({ name: "Прогон: отпечаток, цель", type: "character", folder: folder.id });
+    const target = { actorUuid: foe.uuid, tokenUuid: null, name: foe.name };
+    await a.update({ "system.bonus.vigor": 5 });
+    const [spell] = await createInOrder(a, "Item", [{ name: "Прогон: копьё отпечатка", type: "spell",
+      system: { kind: "spell", element: "earth", level: "novice", staCost: 2, range: "10 м", duration: "Мгновенное", defense: "dodge",
+        automation: { damage: "2d6", damageType: "bludgeoning", statuses: [] } } }]);
+    const [ink] = await createInOrder(a, "Item", [{ name: "Прогон: тату отпечатка", type: "gear", system: { category: "tattoo",
+      effect: "Прогон.", tattoo: { tier: "veryEasy", dc: 12, achievement: "прогон", size: 0.5 } } }]);
+    await snapDialog("окно:проверка", () => a.rollSkill("courage"));
+    await snapDialog("окно:атака", () => game.vedmak.attack(a, { kind: "unarmed" }, { targets: [target] }));
+    await snapDialog("окно:сотворение", () => game.vedmak.castSpell(a, spell, { targets: [target] }));
+    await snapDialog("окно:вживление", () => game.vedmak.implant(a));
+    const T = await import("/systems/vedmak/module/crafting/tattoo.mjs");
+    await snapDialog("окно:татуировка", () => T.applyTattoo(a, ink));
+
+    // Жизненный путь в «Дневнике»: летопись и карточки правки
+    const LP = await import("/systems/vedmak/module/character/lifepath.mjs");
+    const rolls = {}, lpOpts = { witcher: false, age: 25, region: "north", race: "human" };
+    LP.rollLifepathRest(rolls, lpOpts);
+    await a.update({ "system.lifepath": LP.writeLifepath({ rolls, ...lpOpts }) });
+    const waitFor = async sel => { for (let t = 0; t < 6000 && !a.sheet.element?.querySelector(sel); t += 100) await wait(100); };
+    await a.sheet.render({ force: true });
+    await wait(900);
+    a.sheet.changeTab("bio", "primary", { force: true });
+    await waitFor(".lp-story"); await stable(a.sheet.element);
+    take("дневник:летопись", a.sheet.element?.querySelector(".lp-story"));
+    a.sheet.element?.querySelector('[data-action="lifepathEdit"]')?.click();
+    await waitFor(".lp-cards"); await stable(a.sheet.element);
+    take("дневник:правка", a.sheet.element?.querySelector(".lp-cards"));
+    await a.sheet.close();
+
+    // Карточки чата: проверка, атака, защита
+    window.__noAutoDialog = false;
+    const before = game.messages.contents.length;
+    await a.rollSkill("courage", { skipDialog: true, dc: 10 });
+    await wait(500);
+    take("чат:проверка", cardOf(game.messages.contents.slice(before).at(-1)));
+    const atk = await game.vedmak.attack(a, { kind: "unarmed" }, { skipDialog: true, targets: [target] });
+    await wait(500);
+    take("чат:атака", cardOf(atk));
+    const DEF = await import("/systems/vedmak/module/combat/defense.mjs");
+    const defMsg = await DEF.defend(atk, target, "dodge", { skipDialog: true });
+    await wait(500);
+    take("чат:защита", cardOf(defMsg));
+  } finally {
+    CONFIG.Dice.randomUniform = origRnd;
+    window.__noAutoDialog = false;
+  }
 }
 
 const settings = new foundry.applications.settings.SettingsConfig(); await settings.render({ force: true }); await wait(1000);
