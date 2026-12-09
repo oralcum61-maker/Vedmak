@@ -52,6 +52,24 @@ const VIEW_ACTIONS = new Set(["tab", "itemEdit", "effectEdit", "itemPost", "abil
 const INERT_ACTIONS = new Set(["rollSkill", "rollStat", "rollDefining", "rollAbility", "attack", "verbalAction",
   "stunSave", "deathSave", "toggleStatus", "itemToggleEquip", "effectToggle", "toggleMemorized", "editImage", "setAdrenaline"]);
 
+/**
+ * Тихая прокрутка (PLAN 4.344): во время прокрутки вкладки ей ставится класс `vd-scrolling` (стиль снимает наведение у
+ * содержимого), через 150 мс после последнего сдвига — снимается. Слушатель один на окно: элемент окна живёт между
+ * перерисовками, а `scroll` не всплывает — ловим на погружении.
+ */
+function bindScrollQuiet(root) {
+  if (!root || root.dataset.vdScrollQuiet) return;
+  root.dataset.vdScrollQuiet = "1";
+  const timers = new WeakMap();
+  root.addEventListener("scroll", event => {
+    const el = event.target;
+    if (!(el instanceof HTMLElement) || !el.classList.contains("tab")) return;
+    if (!el.classList.contains("vd-scrolling")) el.classList.add("vd-scrolling");
+    clearTimeout(timers.get(el));
+    timers.set(el, setTimeout(() => el.classList.remove("vd-scrolling"), 150));
+  }, { capture: true, passive: true });
+}
+
 export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   static DEFAULT_OPTIONS = {
@@ -608,6 +626,9 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     markLockedActions(this, { view: VIEW_ACTIONS, inert: INERT_ACTIONS });
     // Редкие кнопки предметов — в меню по правой кнопке (PLAN 4.258)
     bindItemMenu(this);
+    // Прокрутка вкладки (PLAN 4.344): пока крутят, у содержимого нет наведения — строки под курсором не пересчитывают
+    // стили и не перерисовываются каждый кадр (в Firefox это было главной ценой прокрутки вместе с тенями)
+    bindScrollQuiet(this.element);
     // Поиск навыка (PLAN 4.275): прячет строки не по запросу и пустые группы; запрос по названию параметра оставляет группу целиком
     if (hasPart("skills")) {
       for (const input of this.element.querySelectorAll("input.skill-find:not([data-sheet-search])")) input.value = this.skillFind;

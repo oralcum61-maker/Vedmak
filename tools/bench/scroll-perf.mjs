@@ -61,7 +61,16 @@ const ALL_EXPERIMENTS = [
   ["no-swing", ".gp-swing { animation: none !important; }"],
   ["no-dial", ".gp-dial { animation: none !important; }"],
   ["no-tremble", ".gp-sign { animation: none !important; }"],
-  ["no-pause", "#pause { display: none !important; }"]
+  ["no-pause", "#pause { display: none !important; }"],
+  // Раскладка и картинки (PLAN 4.344)
+  ["no-multicol", ".application.vedmak .gear-tab .gear-rack .gear-groups { columns: auto !important; }"],
+  ["no-img", ".application.vedmak [data-application-part] img { visibility: hidden !important; }"],
+  ["no-sign-shadow", ".application.vedmak .magic-tab :is(.medal, .sign-medal, .alt-form) { box-shadow: none !important; }"],
+  ["no-grain", ".application.vedmak * { --vd-grain: none !important; --vd-t-plate: none !important; }"],
+  ["no-hover", ".application.vedmak section.tab > * { pointer-events: none !important; }"],
+  ["wc-hover", ".application.vedmak section.tab > * { pointer-events: none !important; will-change: transform !important; }"],
+  ["no-layer", ".application.vedmak section.tab > * { will-change: auto !important; }"],
+  ["content-vis", ".application.vedmak [data-application-part] .vd-panel { content-visibility: auto; contain-intrinsic-size: auto 300px; }"]
 ];
 const EXP_PICK = arg("exp", "");
 const EXPERIMENTS = EXP_PICK ? ALL_EXPERIMENTS.filter(e => EXP_PICK.split(",").includes(e[0])) : ALL_EXPERIMENTS;

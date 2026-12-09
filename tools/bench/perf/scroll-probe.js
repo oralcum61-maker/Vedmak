@@ -109,7 +109,22 @@
   window.__perfRecordStart = async tab => {
     const el = await scroller(tab);
     if (!el) return false;
-    rec = { tab, deltas: [], on: true, last: performance.now() };
+    rec = { tab, deltas: [], on: true, last: performance.now(), loaf: [] };
+    // Долгие кадры с разбором (Chromium, Long Animation Frames): чей скрипт, сколько стилей и раскладки (PLAN 4.344)
+    try {
+      rec.obs = new PerformanceObserver(list => {
+        for (const e of list.getEntries()) {
+          if (e.duration < 40) continue;
+          rec.loaf.push({
+            dur: Math.round(e.duration), block: Math.round(e.blockingDuration ?? 0),
+            style: Math.round(e.styleAndLayoutStart ? e.startTime + e.duration - e.styleAndLayoutStart : 0),
+            render: Math.round(e.renderStart ? e.startTime + e.duration - e.renderStart : 0),
+            scripts: (e.scripts ?? []).map(s => ({ d: Math.round(s.duration), inv: s.invoker, fn: s.sourceFunctionName, url: (s.sourceURL ?? "").split("/").slice(-2).join("/"), pos: s.sourceCharPosition, fl: Math.round(s.forcedStyleAndLayoutDuration ?? 0) }))
+          });
+        }
+      });
+      rec.obs.observe({ type: "long-animation-frame", buffered: false });
+    } catch { /* не Chromium */ }
     const loop = () => {
       if (!rec?.on) return;
       const now = performance.now();
@@ -126,6 +141,8 @@
     const r = stats(rec.tab, rec.deltas);
     const total = rec.deltas.reduce((s, d) => s + d, 0);
     r.fps = total > 0 ? Math.round(rec.deltas.length / total * 10000) / 10 : 0;
+    rec.obs?.disconnect();
+    if (rec.loaf.length) r.loaf = rec.loaf.sort((a, b) => b.dur - a.dur).slice(0, 8);
     rec = null;
     return r;
   };

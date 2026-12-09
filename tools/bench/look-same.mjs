@@ -1,6 +1,8 @@
 // Облик не изменился (PLAN 4.330): снимок листа с подсказкой при старом размытии фона ядра (эталон) и при каждом
 // варианте замены сравниваются попиксельно в одном и том же браузере. Цель — 0 отличающихся точек.
 //   node tools/bench/look-same.mjs [--firefox]
+//   --layer — слой содержимого вкладок (PLAN 4.344): эталон без слоя, сравнение по вкладкам «Параметры», «Снаряжение»,
+//   «Магия», «Бой»
 import { readFileSync, writeFileSync } from "node:fs";
 import { launchBrowser } from "./lib/browser.mjs";
 import { joinWorld } from "./lib/login.mjs";
@@ -21,6 +23,8 @@ const VARIANTS = [
   ["will-change: transform + без слоя окна", `${WC} { will-change: transform; } .application.vedmak.vd-win-layer { will-change: auto !important; }`]
 ];
 const only = process.argv.find(a => a.startsWith("--only="))?.split("=")[1];
+const LAYER = process.argv.includes("--layer");
+const LAYER_REF = ".application.vedmak section.tab > * { will-change: auto !important; }";
 
 const b = await launchBrowser({ kind, port: kind === "edge" ? 9482 : 9492, width: 1600, height: 950, tag: `shot-${kind}` });
 try {
@@ -64,6 +68,17 @@ try {
     return { n, max, chroma: Math.round(s / 3600 * 10) / 10 };
   })()`, 60000);
 
+  if (LAYER) {
+    for (const tab of ["stats", "gear", "magic", "combat"]) {
+      await b.evalJs(`(async () => { window.__shotActor.sheet.changeTab(${JSON.stringify(tab)}, "primary"); await new Promise(r => setTimeout(r, 900)); return 1; })()`);
+      const a = await shoot(`слой-эталон-${tab}`, LAYER_REF);
+      const a2 = await shoot(`слой-эталон2-${tab}`, LAYER_REF);
+      const c = await shoot(`слой-${tab}`, "");
+      const st = await diff(a, a2); const r = await diff(c, a);
+      console.log(`${r.n === 0 ? "✓" : "✗"} ${tab}: со слоем против без слоя — отличий ${r.n} (наибольшее ${r.max}); эталон сам с собой — ${st.n}`);
+    }
+    throw "done";
+  }
   const ref = await shoot("эталон", REF);
   const ref2 = await shoot("эталон2", REF);
   const same = await diff(ref, ref2);
@@ -74,7 +89,7 @@ try {
     const r = await diff(f, ref);
     console.log(`${r.n === 0 ? "✓" : "✗"} ${name}: отличий ${r.n} (наибольшее ${r.max}); цветность краёв букв ${r.chroma}`);
   }
-} finally {
+} catch (e) { if (e !== "done") throw e; } finally {
   try { await b.evalJs(`(async () => { game.tooltip.deactivate(); await window.__shotActor?.sheet.close(); await window.__shotActor?.delete(); document.getElementById("shot-still")?.remove(); document.getElementById("shot-exp")?.remove(); canvas.app.ticker.start(); return 1; })()`, 30000); } catch { /* закрыт */ }
   await b.close();
 }

@@ -2418,3 +2418,11 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .application.vedmak .duel-resolve .duel-foot:has(> .hint-inline:empty) { display: none; }
 .application.vedmak .adren-strip .adren-step .adren-step-btn { color: #d6d0c2; font: 600 15px/1 var(--vd-font-body); }
 .application.vedmak .adren-strip .adren-step .adren-step-btn:hover:not(:disabled) { color: #fff; }
+
+/* Прокрутка вкладок листа (PLAN 4.344): пока вкладку крутят, у её содержимого нет наведения (класс ставит лист) —
+   строки под курсором не пересчитывают стили каждый кадр. В Firefox содержимое вкладок ещё и своим слоем: при прокрутке
+   оно сдвигается готовым, а не перерисовывается с тенями и фактурами («Связи» — без слоя: у доски свой полноэкранный режим). */
+.application.vedmak section.tab.vd-scrolling > * { pointer-events: none; }
+@supports (-moz-appearance: none) {
+  .application.vedmak section.tab:not(.ties-tab) > * { will-change: transform; }
+}
