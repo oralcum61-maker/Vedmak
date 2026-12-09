@@ -81,9 +81,11 @@ async function launchEdge({ port, width, height, tag, hideScrollbars, attach = n
   let id = 0;
   const pending = new Map();
   const errorFns = [];
+  const rawFns = new Set();
   ws.addEventListener("message", e => {
     const m = JSON.parse(e.data);
     if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+    for (const fn of rawFns) fn(m);
     if (m.method === "Runtime.exceptionThrown") {
       const d = m.params.exceptionDetails;
       const text = (d.exception?.description ?? d.text ?? "").slice(0, 600);
@@ -103,6 +105,8 @@ async function launchEdge({ port, width, height, tag, hideScrollbars, attach = n
   return {
     kind: attach ? "electron" : "edge", send,
     onError: fn => errorFns.push(fn),
+    /** Все сообщения протокола (трассировка и т. п.); возвращает отписку. */
+    onRaw: fn => { rawFns.add(fn); return () => rawFns.delete(fn); },
     async evalJs(expression, ms = 30 * 60000) {
       const r = await Promise.race([send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }),
         sleep(ms).then(() => ({ result: { exceptionDetails: { text: "TIMEOUT" } } }))]);

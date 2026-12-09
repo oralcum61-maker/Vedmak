@@ -64,9 +64,17 @@ function bindScrollQuiet(root) {
   root.addEventListener("scroll", event => {
     const el = event.target;
     if (!(el instanceof HTMLElement) || !el.classList.contains("tab")) return;
-    if (!el.classList.contains("vd-scrolling")) el.classList.add("vd-scrolling");
+    if (!el.classList.contains("vd-scrolling")) {
+      el.classList.add("vd-scrolling");
+      // Анимации экрана паузы на это время замирают (PLAN 4.347): за окном их не видно, а видеокарта не размывает
+      // заново фон под окном на каждом кадре прокрутки
+      document.getElementById("pause")?.classList.add("vd-hold");
+    }
     clearTimeout(timers.get(el));
-    timers.set(el, setTimeout(() => el.classList.remove("vd-scrolling"), 150));
+    timers.set(el, setTimeout(() => {
+      el.classList.remove("vd-scrolling");
+      document.getElementById("pause")?.classList.remove("vd-hold");
+    }, 150));
   }, { capture: true, passive: true });
 }
 

@@ -28,9 +28,11 @@ function dialSvg() {
     const x = c + Math.sin(a) * 140, y = c - Math.cos(a) * 140;
     return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" transform="rotate(${i * 30} ${x.toFixed(1)} ${y.toFixed(1)})">${n}</text>`;
   }).join("");
-  return `<svg class="gp-dial" viewBox="-6 -6 312 312" aria-hidden="true">
+  // Вращается обёртка-div, а не сам <svg>: анимацию SVG-элемента Chromium не отдаёт видеокарте — циферблат пересчитывал
+  // стили и раскладку на каждом кадре и отнимал время у прокрутки листов (PLAN 4.347)
+  return `<div class="gp-dial" aria-hidden="true"><svg viewBox="-6 -6 312 312">
     <circle cx="${c}" cy="${c}" r="129" class="rim"/><circle cx="${c}" cy="${c}" r="108" class="rim in"/>
-    <g class="ticks">${ticks.join("")}</g><g class="num">${numerals}</g></svg>`;
+    <g class="ticks">${ticks.join("")}</g><g class="num">${numerals}</g></svg></div>`;
 }
 
 export class VedmakPause extends foundry.applications.ui.GamePause {
