@@ -41,8 +41,13 @@ export class VedmakActor extends Actor {
     if (this.type === "character" && this.system.raceKey === "halfling" && key === "wilderness") {
       optional.push({ label: "Сельский труженик: успокоить / приручить животное", value: 2, checked: false });
     }
-    return this.#check({ title: def.label, subtitle: this.#stateNote(), parts, optional,
+    // Способности древа: ситуационные прибавки галочками и запас «Возбуждения» (PLAN 4.356)
+    const tree = await import("../combat/tree-abilities.mjs");
+    optional.push(...tree.treeSkillOptions(this, key));
+    const res = await this.#check({ title: def.label, subtitle: this.#stateNote(), parts, optional,
       stubborn: stubbornOffer(this, key), ...opts });
+    await tree.afterSkillRoll(this, res);
+    return res;
   }
 
   /**

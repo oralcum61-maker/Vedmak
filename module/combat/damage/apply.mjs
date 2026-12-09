@@ -13,7 +13,7 @@ import { glyphSum, weaponRunewords } from "../../crafting/glyphs.mjs";
 import { registerCombatHook, getCombatHook } from "../combat-hooks.mjs";
 import { hasTechnique, findTechnique } from "../techniques/common.mjs";
 import { wearArmor, absorbByShield, snapshotArmorSp, diffArmorSp, undoArmorWear } from "./armor.mjs";
-import { steelAfterDamage, breakWhirlOnHit, rageGain } from "../tree-abilities.mjs";
+import { steelAfterDamage, breakWhirlOnHit, rageGain, breakMesmerizeOnHit } from "../tree-abilities.mjs";
 
 const actorOfRef = ref => resolveActor(ref?.tokenUuid) ?? resolveActor(ref?.actorUuid);
 
@@ -170,6 +170,8 @@ export async function applyDamageToActor(actor, dmg) {
   lines.push(...await wearArmor(actor, wear));
   // Полученный удар прекращает «Вихрь» (PLAN 4.353)
   if (dmg.final > 0) { const w = await breakWhirlOnHit(actor); if (w) lines.push(w); }
+  // Атакованный перестаёт быть заворожённым («Заворожить публику», PLAN 4.356)
+  { const m = await breakMesmerizeOnHit(actor); if (m) lines.push(m); }
 
   // Попадание выводит из дезориентации (стр. 161)
   if (actor.statuses.has("disoriented") && !actor.statuses.has("unconscious") && !dmg.nonLethal) {

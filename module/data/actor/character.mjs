@@ -175,6 +175,8 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     extra.vigor += Math.min(treeVigor, treeVigorCap);
     // «Рождённый для битвы» Варвара (PLAN 4.355): +1 ПЗ и Вын за каждые 2 уровня
     for (const branch of prof?.branches ?? []) for (const ab of branch.abilities) {
+      // «Солдатская выдержка» Наёмника: +1 Вын за уровень (PLAN 4.356)
+      if (ab.name === "Солдатская выдержка" && prof.key === "mercenary-leo") extra.sta = (extra.sta ?? 0) + (ab.value || 0);
       if (ab.name === "Рождённый для битвы" && (prof.key === "barbarian" || !prof.key)) {
         extra.hp = (extra.hp ?? 0) + Math.floor((ab.value || 0) / 2);
         extra.sta = (extra.sta ?? 0) + Math.floor((ab.value || 0) / 2);

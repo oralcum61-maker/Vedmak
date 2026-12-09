@@ -382,6 +382,46 @@ const handlers = () => (HANDLERS ??= {
   "mercenary-leo|Избранное оружие": favoredWeapon,
   "secret-agent-leo|Coup De Grace": ab => openTreeAttack(ab, "treeCoup"),
   "secret-agent-leo|En Garde": enGarde,
+  // Небоевые (PLAN 4.356)
+  "bard|Уличное выступление": streetPerformance,
+  "bard|Повторное выступление": editDcCheck({ dc: 15, intro: "СЛ — решение ведущего. Успех — бард здесь уже популярен: доход «Уличного выступления» вдвое, +2 к Харизме с теми, кто пришёл на выступление.",
+    onWin: async a => { await selfSkillBonus(a, { name: "Популярен в городе", skills: ["charisma"], value: 2, label: "Популярен: с теми, кто пришёл на выступление", days: 1,
+      description: "Доход «Уличного выступления» вдвое, +2 к Харизме со зрителями." });
+      const e = a.effects.find(x => x.name === "Популярен в городе"); if (e) await e.setFlag(SYS, "popular", true);
+      return ["Популярен: доход «Уличного выступления» вдвое, +2 к Харизме со зрителями."]; } }),
+  "bard|Подколка": opposedCheck({ skill: "resistCoercion", key: "taunt", value: half, rounds: v => v,
+    intro: "Встречная против Сопротивления убеждению цели. Успех — цель раздразнена: −½ уровня к атаке и защите на уровень раундов или пока не нападёт.",
+    win: (t, v, r) => `«${t.actor.name}» раздразнён: −${v} к атаке и защите, ${r} р.` }),
+  "bard|Коварство": insidious,
+  "bard|Заворожить публику": mesmerize,
+  "bard|Сойти за своего": editDcCheck({ dc: 15, intro: "СЛ по поселению: деревня 25, посёлок 20, город 15, столица 10. Успех — свой среди местных: +2 к Харизме и Убеждению с ними.",
+    onWin: async (a, ab) => { await selfSkillBonus(a, { name: "Свой среди местных", skills: ["charisma", "persuasion"], value: 2, label: "Свой: с местными",
+      description: "Не чужак: +2 к Харизме и Убеждению с местными." }); return ["Свой среди местных: +2 к Харизме и Убеждению с ними (галочкой в окне броска)."]; } }),
+  "criminal|Присмотреться": editDcCheck({ dc: 20, intro: "Час по улицам. СЛ: деревня 16, посёлок 18, город 20, столица 22. Успех — +2 к Скрытности в этом районе на уровень дней.",
+    onWin: async (a, ab) => { await selfSkillBonus(a, { name: "Присмотрелся", skills: ["stealth"], value: 2, label: "Присмотрелся: в этом районе", days: ab.value,
+      description: "Маршруты патрулей, улицы и укрытия: +2 к Скрытности в этом районе." }); return [`+2 к Скрытности в этом районе на ${ab.value} дн.`]; } }),
+  "merchant|Хорошие связи": editDcCheck({ dc: 18, intro: "Час на вести о прибытии. СЛ: деревня 14, небольшой город 18, столица 22. Успех — репутация в поселении +½ превышения (мин. 1) на 1d6 недель.",
+    onWin: async (a, ab, res) => { const add = Math.max(1, half(res.margin)); const weeks = (await new Roll("1d6").evaluate()).total;
+      await a.createEmbeddedDocuments("ActiveEffect", [{ name: "Хорошие связи", img: "icons/skills/social/diplomacy-handshake-yellow.webp",
+        description: `Репутация в этом поселении +${add}.`, duration: { value: weeks * 7 * 86400, units: "seconds", expiry: null },
+        changes: [{ key: "system.reputation.value", type: "add", value: String(add), phase: "initial" }] }]);
+      return [`Репутация в этом поселении +${add} на ${weeks} нед.`]; } }),
+  "merchant|Трущобы": editDcCheck({ dc: 18, intro: "СЛ: деревня 14, небольшой город 18, столица 22. Успех — по беспризорнику за каждое очко сверх (макс. 10): +1 к Ориентированию в городе за каждого, по 1 кроне за совет.",
+    onWin: async (a, ab, res) => { const n = Math.min(10, res.margin); await selfSkillBonus(a, { name: "Информаторы", skills: ["streetwise"], value: n,
+      label: `Совет информаторов (${n} крон)`, days: 1, description: `${n} беспризорников: +${n} к Ориентированию в городе, 1 крона каждому за совет.` });
+      return [`${n} информаторов: +${n} к Ориентированию в городе (галочкой), по 1 кроне за совет.`]; } }),
+  "merchant|Нечестная сделка": counterCheck({ foeStat: "will", stat: "emp", intro: "Подкуп: против Воли ×3 цели (несуразная взятка — СЛ +5). Успех — взятка любым предметом от 5 крон, +3 к Убеждению.",
+    win: (a, t) => `Взятка принята: +3 к Убеждению «${t.actor.name}» (галочкой в окне броска).`,
+    onWin: (a, t) => selfSkillBonus(a, { name: "Взятка принята", skills: ["persuasion"], value: 3, label: `Взятка: с «${t.actor.name}»`, checked: true, days: 1,
+      description: `+3 к Убеждению «${t.actor.name}». Снимите эффект, когда разговор окончен.` }) }),
+  "medic|Палатка лекаря": editDcCheck({ dc: 15, intro: "Час на укрытие, СЛ — решение ведущего. Успех — +3 к Лечащему прикосновению и Первой помощи внутри, +2 к скорости исцеления на уровень дней.",
+    onWin: async (a, ab) => { await selfSkillBonus(a, { name: "Палатка лекаря", img: "icons/environment/settlement/tent.webp", skills: ["firstAid"], value: 3, label: "В палатке лекаря", days: ab.value,
+      description: "+3 к Лечащему прикосновению и Первой помощи внутри; +2 к скорости исцеления находящихся в палатке." });
+      return [`Палатка на ${ab.value} дн.: +3 к Первой помощи и Лечащему прикосновению внутри (галочкой), +2 к исцелению.`]; } }),
+  "hunter|Хозяин дикой природы": editDcCheck({ dc: 15, intro: "День на изучение. СЛ 15 (20 в очень суровых условиях). Успех — +½ уровня к Вниманию, Дедукции, Выживанию и Атлетике в этой местности.",
+    onWin: async (a, ab) => { const v = half(ab.value); await selfSkillBonus(a, { name: "Хозяин дикой природы", img: "icons/environment/wilderness/tree-oak.webp",
+      skills: ["awareness", "deduction", "wilderness", "athletics"], value: v, label: "Хозяин дикой природы: в этой местности",
+      description: `+${v} к Вниманию, Дедукции, Выживанию и Атлетике в этой местности.` }); return [`+${v} к Вниманию, Дедукции, Выживанию и Атлетике в этой местности.`]; } }),
   "warrior|Двуручник": ab => openTreeAttack(ab, "treeTwoHand"),
   "swordmaster|Двуручник": ab => openTreeAttack(ab, "treeTwoHand"),
   "criminal|Прямо в глаз": ab => openTreeAttack(ab, "treeEye"),
@@ -654,11 +694,11 @@ registerGMHandler("treeApply", async ({ messageId }, userId) => {
   const tree = message?.flags?.[SYS]?.tree;
   const user = game.users.get(userId);
   // «Боевой клич» — без СЛ: его следствие — в самом флаге карточки
-  if (!tree || !user || usedTree(message) || (!message.flags[SYS].check?.success && tree.key !== "warCry")) return;
+  if (!tree || !user || usedTree(message) || (!message.flags[SYS].check?.success && !["warCry", "mesmerize"].includes(tree.key))) return;
   const source = resolveActor(tree.actorUuid);
   if (!user.isGM && !source?.testUserPermission(user, "OWNER")) return;
   const target = resolveActor(tree.target?.tokenUuid) ?? resolveActor(tree.target?.actorUuid);
-  if (!target && tree.key !== "warCry") return;
+  if (!target && !["warCry", "mesmerize"].includes(tree.key)) return;
   if (tree.key === "bloody") {
     await target.createEmbeddedDocuments("ActiveEffect", [{
       name: tree.name || "Кровавая рана", img: "systems/vedmak/assets/fan/status/st-bleeding.webp",
@@ -673,6 +713,18 @@ registerGMHandler("treeApply", async ({ messageId }, userId) => {
       flags: { [SYS]: { slowHealing: { mult: 2, total: tree.total } } }
     }]);
     await rescaleWoundDays(target, 2);
+  } else if (tree.key === "taunt" || tree.key === "insidious") {
+    await applySocial(tree, target, source);
+  } else if (tree.key === "mesmerize") {
+    for (const c of tree.caught ?? []) {
+      const a = resolveActor(c.uuid);
+      if (!a || a.effects.some(e => e.flags?.[SYS]?.mesmerized)) continue;
+      await a.createEmbeddedDocuments("ActiveEffect", [{
+        name: "Заворожён", img: "icons/magic/control/hypnosis-mesmerism-swirl.webp",
+        description: `Стоит и смотрит выступление «${esc(source?.name ?? "")}» (${tree.total}), пока не выбросит больше Сопротивлением убеждению. Атака будит.`,
+        flags: { [SYS]: { mesmerized: { total: tree.total } } }
+      }]);
+    }
   } else if (tree.key === "rattled") {
     const fight = inCombat(target);
     await target.createEmbeddedDocuments("ActiveEffect", [{
@@ -900,7 +952,7 @@ async function effectiveSurgery({ actor, ab, opts }) {
 /* ======================================================= Дополнения (PLAN 4.355) */
 
 /** Проверка против параметра цели ×3 (или СЛ) с ценой в Вын; успех — строка и, если надо, эффект на цели. */
-const counterCheck = ({ sta = 0, stat = "ref", foeStat = "ref", intro, win, apply = "" }) => async ({ actor, ab, opts }) => {
+const counterCheck = ({ sta = 0, stat = "ref", foeStat = "ref", intro, win, apply = "", onWin = null }) => async ({ actor, ab, opts }) => {
   const t = firstTarget(actor);
   if (!t) return ui.notifications.warn(`${ab.name}: выберите цель.`);
   const dc = (t.actor.system.stats?.[foeStat]?.effective ?? 0) * 3;
@@ -910,6 +962,7 @@ const counterCheck = ({ sta = 0, stat = "ref", foeStat = "ref", intro, win, appl
   if (sta && !(await spendSta(actor, sta, ab.name))) return null;
   const lines = sta ? [`Потрачено ${sta} Вын.`] : [];
   if (res.success) lines.push(win(actor, t, res));
+  if (res.success && onWin) await onWin(actor, t, res);
   const can = res.success && apply;
   return postTreeCard(actor, res, {
     lines,
@@ -1211,3 +1264,202 @@ registerGMHandler("treeDefenseUse", async ({ messageId, key, success, total }, u
     await message.update({ content });
   }
 });
+
+/* ================================================ Ситуационные прибавки (PLAN 4.356) */
+
+const half = v => Math.floor(v / 2);
+const SOCIAL = ["charisma", "persuasion", "seduction", "deceit", "intimidation", "leadership", "perception", "etiquette"];
+
+/**
+ * Постоянные способности «+уровень к навыку в такой-то ситуации»: в окне броска навыка — галочкой (always — отмечена
+ * сама). [ключ профессии, способность, навыки, прибавка от уровня, когда, отмечена сама]
+ */
+const SKILL_PASSIVES = [
+  ["warrior", "Ищейка", ["wilderness"], v => v, "при выслеживании"],
+  ["priest", "Союзник природы", ["wilderness"], v => v, "с животными"],
+  ["druid", "Союзник природы", ["wilderness"], v => v, "с животными"],
+  ["poacher", "Поиск следов", ["wilderness"], v => v, "найти след или идти по нему"],
+  ["hunterAlz", "Поиск следов", ["wilderness"], v => v, "найти след или идти по нему"],
+  ["poacher", "Тень", ["stealth"], v => v, "спрятаться в дикой местности"],
+  ["hunterAlz", "Тень", ["stealth"], v => v, "спрятаться в дикой местности"],
+  ["barbarian", "Честь и Слава", ["resistCoercion"], half, "", true],
+  ["knight-errant", "Рыцарская добродетель", ["courage"], v => v, "", true],
+  ["knight-errant", "Изысканные манеры", ["etiquette", "seduction"], half, "", true],
+  ["knight-errant", "Уверенность в себе", ["leadership", "charisma"], half, "", true],
+  ["knight-errant", "Истинная вера", ["resistMagic", "resistCoercion"], half, "", true],
+  ["knight-errant", "Шевалье", ["riding"], half, "на своём коне"],
+  ["zerrikanPriest", "Божественная власть", SOCIAL, v => v, "там, где распространена её вера"],
+  ["aristocrat", "Непоколебимость", ["courage", "resistCoercion"], v => v, ""],
+  ["peasant", "Землекоп", ["physique", "endurance"], half, "физический труд"],
+  ["medic", "Диагноз", ["firstAid"], () => 2, "ранения, которым поставлен диагноз"],
+  ["fistfighter", "Пьяный вояка", ["brawling", "dodge"], half, "пьян"]
+];
+
+/**
+ * Необязательные слагаемые броска навыка от способностей древа (rollSkill): постоянные из таблицы и временные
+ * эффекты проверок (`flags.vedmak.skillBonus`: «Сойти за своего», «Присмотреться», «Трущобы», «Палатка лекаря»…).
+ */
+export function treeSkillOptions(actor, skill) {
+  const out = [];
+  if (actor?.type !== "character") return out;
+  const key = actor.system.profession?.system?.key ?? "";
+  for (const [prof, name, skills, val, when, always] of SKILL_PASSIVES) {
+    if (prof !== key || !skills.includes(skill)) continue;
+    const v = val(treeLevel(actor, name, [prof]));
+    if (v) out.push({ label: when ? `${name}: ${when}` : name, value: v, checked: !!always });
+  }
+  for (const e of actor.effects ?? []) {
+    const b = e.active && e.flags?.[SYS]?.skillBonus;
+    if (!b || !(b.skills ?? []).includes(skill)) continue;
+    out.push({ label: b.label || e.name, value: b.value, checked: !!b.checked });
+  }
+  // «Возбуждение» Куртизанки: очки запаса к Соблазнению (тратятся все, если отмечено)
+  if (skill === "seduction") {
+    const ar = arousal(actor);
+    if (ar?.points) out.push({ label: `Возбуждение: все ${ar.points} очк.`, value: ar.points, checked: false, arousal: true });
+  }
+  return out;
+}
+
+/** После броска навыка: потратить «Возбуждение», если его отметили. */
+export async function afterSkillRoll(actor, res) {
+  if (!res?.parts?.some(p => /^Возбуждение: все/.test(p.label))) return;
+  const ar = arousal(actor);
+  if (ar) await actor.setFlag(SYS, "arousal", { day: today(), points: 0 });
+}
+
+/** Запас «Возбуждения» Куртизанки: в начале партии — половина уровня. */
+export function arousal(actor) {
+  const lvl = treeLevel(actor, "Возбуждение", ["courtesan"]);
+  if (!lvl) return null;
+  const f = actor.getFlag(SYS, "arousal");
+  return { max: half(lvl), points: f?.day === today() ? f.points : half(lvl) };
+}
+
+/* ------------------------------------------------------- Небоевые проверки */
+
+/** Эффект-прибавка к навыкам (ситуационная, галочкой в окне броска) на себя. */
+async function selfSkillBonus(actor, { name, img, skills, value, label, checked = false, days = 0, description }) {
+  const old = actor.effects.filter(e => e.name === name && e.flags?.[SYS]?.skillBonus).map(e => e.id);
+  if (old.length) await actor.deleteEmbeddedDocuments("ActiveEffect", old);
+  await actor.createEmbeddedDocuments("ActiveEffect", [{
+    name, img: img ?? "icons/skills/social/diplomacy-handshake-yellow.webp", description,
+    ...(days ? { duration: { value: days * 86400, units: "seconds", expiry: null } } : {}),
+    flags: { [SYS]: { skillBonus: { skills, value, label, checked } } }
+  }]);
+}
+
+/** Проверка со СЛ, которую правят в окне (размер поселения, решение ведущего), успех — `onWin`. */
+const editDcCheck = ({ dc, intro, onWin, subtitle = "" }) => async ({ actor, ab, opts }) => {
+  const choice = await askCheck({ actor, title: ab.name, parts: abilityParts(actor, ab.stat || "int", ab.name, ab.value), dc, skipDialog: opts.skipDialog, intro, editDc: true });
+  if (!choice) return null;
+  const parts = abilityParts(actor, ab.stat || "int", ab.name, ab.value);
+  if (choice.mod) parts.push({ label: "Модификатор", value: choice.mod });
+  const realDc = choice.dc ?? dc;
+  const res = await performCheck({ actor, title: ab.name, subtitle: subtitle || `СЛ ${realDc}`, parts, dc: realDc, luck: choice.luck ?? 0, messageMode: choice.messageMode, toChat: false });
+  res.messageMode = choice.messageMode;
+  const lines = res.success ? (await onWin(actor, ab, res)) ?? [] : [];
+  return postTreeCard(actor, res, { lines });
+};
+
+/** «Уличное выступление» Барда: результат — заработок в кронах; популярность («Повторное выступление») — вдвое. */
+async function streetPerformance({ actor, ab, opts }) {
+  const res = await treeRoll(actor, { title: ab.name, subtitle: "Час в центре города", parts: abilityParts(actor, ab.stat || "emp", ab.name, ab.value), skipDialog: opts.skipDialog,
+    intro: "Результат — заработок в кронах (с популярностью «Повторного выступления» — вдвое). Меньше нуля — освистан: −2 к Харизме со всеми в этом городе до конца дня." });
+  if (!res) return null;
+  const pop = actor.effects.find(e => e.flags?.[SYS]?.popular);
+  const earned = Math.max(0, res.total) * (pop ? 2 : 1);
+  const lines = [];
+  if (res.total < 0) {
+    await selfSkillBonus(actor, { name: "Освистан", img: "icons/skills/social/intimidation-impressing.webp", skills: ["charisma"], value: -2,
+      label: "Освистан: с жителями этого города", checked: true, days: 1, description: "−2 к Харизме со всеми в этом городе до конца дня." });
+    lines.push("Освистан: −2 к Харизме со всеми в этом городе до конца дня.");
+  } else {
+    await actor.update({ "system.money.crowns": Number(actor.system.money?.crowns ?? 0) + earned });
+    lines.push(`Заработано ${earned} крон${pop ? " (популярен — вдвое)" : ""} — в кошельке.`);
+  }
+  return postTreeCard(actor, res, { lines });
+}
+
+/** Ведущий: «Подколка», «Коварство», «Заворожить публику» — эффекты на цели. */
+async function applySocial(tree, target, source) {
+  const fight = inCombat(target);
+  if (tree.key === "taunt") {
+    await target.createEmbeddedDocuments("ActiveEffect", [{
+      name: "Подколка", img: "icons/skills/social/intimidation-impressing.webp",
+      description: `Раздразнён «${esc(source?.name ?? "")}»: −${tree.value} к атаке и защите, пока не нападёт (до ${tree.rounds} р.).`,
+      ...(fight ? {} : { duration: roundsAsTime(tree.rounds) }),
+      flags: { [SYS]: { rollMods: { attack: -tree.value, defense: -tree.value }, ...(fight ? { timed: { rounds: tree.rounds, key: "taunt" } } : {}) } }
+    }]);
+  } else if (tree.key === "insidious") {
+    await target.createEmbeddedDocuments("ActiveEffect", [{
+      name: "Коварство", img: "icons/skills/social/theft-pickpocket-bribery-brown.webp",
+      description: `Ехидное замечание «${esc(source?.name ?? "")}»: −${tree.value} к Соблазнению, Убеждению, Лидерству, Запугиванию и Харизме.`,
+      duration: { value: 3600, units: "seconds", expiry: null },
+      changes: ["seduction", "persuasion", "leadership", "intimidation", "charisma"].map(k => ({ key: `system.skills.${k}.mod`, type: "add", value: String(-tree.value), phase: "initial" })),
+      flags: { [SYS]: { insidious: true } }
+    }]);
+  }
+}
+
+/** Встречная проверка против навыка цели («Подколка» — Сопротивление убеждению); успех — эффект на цели. */
+const opposedCheck = ({ skill, intro, key, value, rounds, win }) => async ({ actor, ab, opts }) => {
+  const t = firstTarget(actor);
+  if (!t) return ui.notifications.warn(`${ab.name}: выберите цель.`);
+  const res = await treeRoll(actor, { title: ab.name, subtitle: `Против: ${t.actor.name}`, parts: abilityParts(actor, ab.stat || "emp", ab.name, ab.value), skipDialog: opts.skipDialog, intro });
+  if (!res) return null;
+  const sk = t.actor.system.skills?.[skill];
+  const st = t.actor.system.stats?.[sk ? (await import("../config/skills.mjs")).SKILLS[skill].stat : "will"];
+  const opp = await performCheck({ actor: t.actor, title: "Встречная проверка", parts: [{ label: st?.label ?? "", value: st?.effective ?? 0, always: true }, { label: "Навык", value: sk?.total ?? 0, always: true }], toChat: false });
+  const success = res.total > opp.total;
+  const lines = [`${t.actor.name}: ${opp.total} — ${success ? "проиграл" : "устоял"}.`];
+  const v = value(ab.value), r = rounds ? rounds(ab.value) : 0;
+  if (success) lines.push(win(t, v, r));
+  return postTreeCard(actor, { ...res, success }, {
+    lines,
+    buttons: success ? [{ action: "treeAct", mode: "apply", label: `Наложить на «${t.actor.name}»` }] : [],
+    tree: success ? { key, actorUuid: actor.uuid, target: targetInfo(t), value: v, rounds: r, name: ab.name } : null
+  });
+};
+
+/** «Коварство»: против Эмп ×3 — −1 к социальным навыкам цели за каждое очко сверх. */
+async function insidious({ actor, ab, opts }) {
+  const t = firstTarget(actor);
+  if (!t) return ui.notifications.warn(`${ab.name}: выберите цель.`);
+  const dc = (t.actor.system.stats?.emp?.effective ?? 0) * 3;
+  const res = await treeRoll(actor, { title: ab.name, subtitle: `Против ${t.actor.name}: Эмп ×3`, parts: abilityParts(actor, ab.stat || "emp", ab.name, ab.value), dc, skipDialog: opts.skipDialog,
+    intro: "Успех — ехидное замечание: −1 к Соблазнению, Убеждению, Лидерству, Запугиванию и Харизме цели за каждое очко сверх." });
+  if (!res) return null;
+  const v = res.success ? res.total - dc : 0;
+  return postTreeCard(actor, res, {
+    lines: res.success ? [`${t.actor.name}: −${v} к социальным навыкам на час.`] : [],
+    buttons: res.success ? [{ action: "treeAct", mode: "apply", label: `Наложить на «${t.actor.name}»` }] : [],
+    tree: res.success ? { key: "insidious", actorUuid: actor.uuid, target: targetInfo(t), value: v } : null
+  });
+}
+
+/** «Заворожить публику»: каждый в 20 м с Сопротивлением убеждению ниже — заворожён, пока не перебросит или не будет атакован. */
+async function mesmerize({ actor, ab, opts }) {
+  const res = await treeRoll(actor, { title: ab.name, subtitle: "Полный раунд выступления", parts: abilityParts(actor, ab.stat || "emp", ab.name, ab.value), skipDialog: opts.skipDialog,
+    intro: "Все в 20 м: у кого Сопротивление убеждению ниже — только стоят и смотрят, пока не выбросят больше. Атакованный перестаёт быть заворожённым." });
+  if (!res) return null;
+  const caught = [];
+  for (const t of (canvas.tokens?.placeables ?? []).filter(t => t.actor && t.actor !== actor && !t.document.hidden && (tokenDistance(actorToken(actor), t) ?? Infinity) <= 20)) {
+    const a = t.actor;
+    const r = await performCheck({ actor: a, title: "Сопротивление убеждению", parts: [{ label: "Воля", value: a.system.stats?.will?.effective ?? 0, always: true },
+      { label: "Сопротивление убеждению", value: a.system.skills?.resistCoercion?.total ?? 0, always: true }], toChat: false });
+    if (r.total < res.total) caught.push({ uuid: t.document.uuid, name: a.name, total: r.total });
+  }
+  const lines = caught.length ? [`Заворожены: ${caught.map(c => `${esc(c.name)} (${c.total})`).join(", ")}.`] : ["Никого не заворожило."];
+  const msg = await postTreeCard(actor, res, { lines, tree: caught.length ? { key: "mesmerize", actorUuid: actor.uuid, caught, total: res.total } : null });
+  if (caught.length) await asGM("treeApply", { messageId: msg.id });
+  return msg;
+}
+
+/** Заворожённый, которого ударили, приходит в себя (apply.mjs). */
+export async function breakMesmerizeOnHit(actor) {
+  const ids = actor.effects.filter(e => e.flags?.[SYS]?.mesmerized).map(e => e.id);
+  if (!ids.length) return null;
+  await actor.deleteEmbeddedDocuments("ActiveEffect", ids);
+  return "Атакован — больше не заворожён.";
+}
