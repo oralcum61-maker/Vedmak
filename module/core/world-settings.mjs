@@ -529,6 +529,12 @@ export function registerSystemSettings({
     scope: "world", config: false, type: Object, default: { v: 1, items: [] },
     onChange: () => refreshApp("vedmak-handouts")
   });
+  game.settings.register(SYSTEM_ID, "loreVault", {
+    scope: "world", config: false, type: Object, default: { v: 1, entries: {} }
+  });
+  game.settings.register(SYSTEM_ID, "tomeCustomPresets", {
+    scope: "world", config: false, type: Object, default: { v: 1, presets: {} }
+  });
   game.settings.register(SYSTEM_ID, "combatAutoPlaylist", {
     scope: "world", config: false, type: Object, default: { enabled: false, combatPlaylistId: "", calmPlaylistId: "" },
     onChange: () => refreshApp("vedmak-soundboard")

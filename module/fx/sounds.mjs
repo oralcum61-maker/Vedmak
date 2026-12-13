@@ -102,6 +102,41 @@ function tone(c, out, { from, to = from, dur, gain, at = 0, lp = 0 }) {
   o.stop(t0 + dur + 0.05);
 }
 
+/** Короткий всплеск фильтрованного шума (для хруста сургуча, скрипа пера и сдвига камня). */
+function noiseBurst(c, out, { dur, gain, at = 0, type = "bandpass", freq = 1400, q = 1.4, lp = 0 } = {}) {
+  const len = Math.max(64, Math.ceil(c.sampleRate * dur));
+  const buf = c.createBuffer(1, len, c.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    const k = i / len;
+    const env = Math.sin(Math.min(1, k * 8) * Math.PI * 0.5) * Math.pow(1 - k, 1.8);
+    d[i] = (Math.random() * 2 - 1) * env;
+  }
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  let node = src;
+  if (type) {
+    const f = c.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    node.connect(f);
+    node = f;
+  }
+  if (lp) {
+    const f2 = c.createBiquadFilter();
+    f2.type = "lowpass";
+    f2.frequency.value = lp;
+    node.connect(f2);
+    node = f2;
+  }
+  const g = c.createGain();
+  g.gain.value = gain;
+  node.connect(g);
+  g.connect(out);
+  src.start(c.currentTime + at);
+}
+
 /** Удар сердца: два глухих толчка «тук-тук». */
 function heart(c, out, gain, at = 0) {
   tone(c, out, { from: 62, to: 38, dur: 0.16, gain, at, lp: 160 });
@@ -284,7 +319,30 @@ const RECIPES = {
   "tavern-mug":   pool(F.tavernMug, 0.66, 0.14),
   "equip-weapon": pool(F.equipWeapon, 0.62, 0.14),
   "equip-armor":  pool(F.equipArmor, 0.62, 0.12),
-  "map-march":    pool(F.mapMarch, 0.66, 0.12)
+  "map-march":    pool(F.mapMarch, 0.66, 0.12),
+
+  // Фолианты, свитки, каменные таблички и перо (PLAN 4.367 — тактильный Foley поверх студийного пергамента)
+  "tome-cover": [(c, o) => {
+    tone(c, o, { from: 96, to: 42, dur: 0.14, gain: 0.42, lp: 220 });
+    noiseBurst(c, o, { dur: 0.16, gain: 0.24, at: 0.02, type: "lowpass", freq: 520 });
+    sample(c, o, F.parchment, { gain: 0.34, rate: 0.84, at: 0.05, poolKey: "tome-cover" });
+  }, 0.18],
+  "tome-wax": [(c, o) => {
+    noiseBurst(c, o, { dur: 0.055, gain: 0.46, type: "bandpass", freq: 2450, q: 2.2 });
+    tone(c, o, { from: 420, to: 140, dur: 0.045, gain: 0.22, lp: 900 });
+    noiseBurst(c, o, { dur: 0.06, gain: 0.32, at: 0.045, type: "bandpass", freq: 1850, q: 1.8 });
+    sample(c, o, F.parchment, { gain: 0.44, rate: 1.06, at: 0.11, poolKey: "tome-wax" });
+  }, 0.14],
+  "tome-stone": [(c, o) => {
+    tone(c, o, { from: 82, to: 52, dur: 0.28, gain: 0.38, lp: 180 });
+    noiseBurst(c, o, { dur: 0.34, gain: 0.28, at: 0.01, type: "bandpass", freq: 420, q: 1.1, lp: 950 });
+    tone(c, o, { from: 260, to: 254, dur: 0.38, gain: 0.1, at: 0.08, lp: 700 });
+  }, 0.32],
+  "tome-quill": [(c, o) => {
+    noiseBurst(c, o, { dur: 0.085, gain: 0.24, type: "bandpass", freq: 3200, q: 2.6 });
+    noiseBurst(c, o, { dur: 0.11, gain: 0.22, at: 0.095, type: "bandpass", freq: 2700, q: 2.4 });
+    noiseBurst(c, o, { dur: 0.07, gain: 0.18, at: 0.21, type: "bandpass", freq: 3400, q: 2.8 });
+  }, 0.06]
 };
 
 /** Ключи всех доступных звуков (для совместимости и проверок). */

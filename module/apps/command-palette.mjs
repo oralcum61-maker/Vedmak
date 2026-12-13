@@ -45,7 +45,8 @@ const SLASH_HINTS = [
   { cmd: "/нип стражник",       desc: "Сгенерировать ⚡ прохожего НИП в чат ГМ" },
   { cmd: "/добыча 200",         desc: "Кинуть монеты на стол с дележом долей" },
   { cmd: "/пз -8",              desc: "Изменить ПЗ у всех выделенных токенов сцены" },
-  { cmd: "/засада лес",         desc: "Открыть сцену засады и столкновение по биому" }
+  { cmd: "/засада лес",         desc: "Открыть сцену засады и столкновение по биому" },
+  { cmd: "/фолиант Гримуар",    desc: "Создать ведьмачий фолиант, свиток или табличку" }
 ];
 
 function buildToolEntries() {
@@ -66,6 +67,7 @@ function buildToolEntries() {
     { id: "tool:clocks",       cat: "Стол",    icon: "fa-clock",            label: "Часы и таймер",         sub: "Часы прогресса и обратный отсчёт", run: () => v.clocks?.open?.() },
     { id: "tool:soundboard",   cat: "Стол",    icon: "fa-music",            label: "Аудиопульт и Soundboard", sub: "Звуки всем игрокам и автомузыка боя", run: () => v.soundboard?.open?.() },
     { id: "tool:handouts",     cat: "Стол",    icon: "fa-envelope-open-text", label: "Раздатки и Показ арта", sub: "Письма с шифром и Spotlight портретов", run: () => v.handouts?.open?.() },
+    { id: "tool:createTome",   cat: "Стол",    icon: "fa-book-open",          label: "Создать фолиант / табличку", sub: "Древние книги, свитки с сургучом, каменные плиты и дневники", run: () => v.tomes?.openCreate?.() },
     { id: "tool:calendar",     cat: "Мир",     icon: "fa-calendar-days",    label: "Календарь и погода",    sub: "Дата Континента, луны, праздники", run: () => v.calendar?.open?.() },
     { id: "tool:travel",       cat: "Мир",     icon: "fa-route",            label: "Походный журнал",       sub: "Переходы день за днём, пайки и засады", run: () => v.travel?.open?.() },
     { id: "tool:camp",         cat: "Мир",     icon: "fa-campground",       label: "Привал отряда",         sub: "Отдых, дозоры, еда и восстановление", run: () => v.partyCamp?.() },
@@ -263,6 +265,22 @@ function matchSlashCommands(raw) {
       sub: "Открыть сцену засады и Конструктор столкновений",
       run: () => game.vedmak?.continent?.openBiomeAmbushScene?.({ biomeKey: rest || undefined, pullParty: true, openBuilder: true })
         ?? game.vedmak?.encounter?.open?.()
+    });
+  }
+
+  // 10. /фолиант [название]
+  if (!head || "фолиант".startsWith(head) || "книга".startsWith(head) || "табличка".startsWith(head) || "свиток".startsWith(head) || "дневник".startsWith(head) || "tome".startsWith(head)) {
+    const preset = head.startsWith("таблич") ? "elvenStele"
+      : head.startsWith("свит") ? "ancientScroll"
+      : head.startsWith("дневник") ? "witcherDiary"
+      : "kaerMorhen";
+    out.push({
+      id: "slash:tome", cat: "Стол", icon: "fa-book-open",
+      label: rest ? `/фолиант «${rest}»` : "/фолиант — создать книгу, свиток или табличку",
+      sub: rest ? "Сразу создать и открыть конструктор фолианта" : "Открыть мастер выбора из 20 ведьмачьих пресетов",
+      run: () => rest
+        ? game.vedmak?.tomes?.create?.({ name: rest, preset, open: true })
+        : game.vedmak?.tomes?.openCreate?.()
     });
   }
 
@@ -494,15 +512,23 @@ function queryPlayerPalette(rawQuery = "") {
     }, a.name, 70);
   }
 
-  // 4. Журналы с правом Наблюдателя (OBSERVER+)
+  // 4. Журналы и Фолианты с правом Наблюдателя (OBSERVER+)
+  const TOME_CATS = {
+    tome:   { cat: "Фолиант",  icon: "fa-book" },
+    scroll: { cat: "Свиток",   icon: "fa-scroll" },
+    tablet: { cat: "Табличка", icon: "fa-monument" },
+    diary:  { cat: "Дневник",  icon: "fa-book-journal-whills" }
+  };
   for (const j of game.journal?.contents ?? []) {
     if (!j.testUserPermission?.(game.user, "OBSERVER")) continue;
+    const tc = j.flags?.[SYSTEM_ID]?.tome;
+    const meta = tc ? (TOME_CATS[tc.format] ?? TOME_CATS.tome) : { cat: "Журнал", icon: "fa-book-journal-whills" };
     push({
-      id: `pjrn:${j.id}`, cat: "Журнал", icon: "fa-book-journal-whills",
+      id: `pjrn:${j.id}`, cat: meta.cat, icon: meta.icon,
       label: j.name,
-      sub: `Страниц: ${j.pages?.size ?? 0}`,
+      sub: tc?.subtitle ? `${tc.subtitle} · стр.: ${j.pages?.size ?? 0}` : `Страниц: ${j.pages?.size ?? 0}`,
       run: () => j.sheet?.render({ force: true })
-    }, j.name, 60);
+    }, `${j.name} ${tc?.subtitle ?? ""} ${meta.cat}`, tc ? 66 : 60);
   }
 
   // 5. Видимые поселения на Карте Континента (без gmOnly/скрытых и с учётом тумана войны)
@@ -597,14 +623,22 @@ export function queryCommandPalette(rawQuery = "") {
     }, `${a.name} ${meta?.location ?? ""} ${meta?.faction ?? ""} ${meta?.role ?? ""}`, 70);
   }
 
-  // 4. Журналы
+  // 4. Журналы и Фолианты
+  const TOME_CATS = {
+    tome:   { cat: "Фолиант",  icon: "fa-book" },
+    scroll: { cat: "Свиток",   icon: "fa-scroll" },
+    tablet: { cat: "Табличка", icon: "fa-monument" },
+    diary:  { cat: "Дневник",  icon: "fa-book-journal-whills" }
+  };
   for (const j of game.journal?.contents ?? []) {
+    const tc = j.flags?.[SYSTEM_ID]?.tome;
+    const meta = tc ? (TOME_CATS[tc.format] ?? TOME_CATS.tome) : { cat: "Журнал", icon: "fa-book-journal-whills" };
     push({
-      id: `jrn:${j.id}`, cat: "Журнал", icon: "fa-book-journal-whills",
+      id: `jrn:${j.id}`, cat: meta.cat, icon: meta.icon,
       label: j.name,
-      sub: `Страниц: ${j.pages?.size ?? 0}`,
+      sub: tc?.subtitle ? `${tc.subtitle} · стр.: ${j.pages?.size ?? 0}` : `Страниц: ${j.pages?.size ?? 0}`,
       run: () => j.sheet?.render({ force: true })
-    }, j.name, 60);
+    }, `${j.name} ${tc?.subtitle ?? ""} ${meta.cat}`, tc ? 66 : 60);
   }
 
   // 5. Часы прогресса

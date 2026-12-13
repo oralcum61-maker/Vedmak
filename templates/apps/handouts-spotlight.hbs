@@ -4,7 +4,10 @@
       <div class="vd-tool-kicker">Письма, объявления, шифровки и показ артов</div>
       <h2>Раздатки и Показ портретов</h2>
     </div>
-    <button type="button" class="vd-tbtn sm accent" data-action="spotlightToken" data-tooltip="Показать игрокам портрет выделенного токена (с учётом скрытого псевдонима)"><i class="fa-solid fa-image"></i> Портрет токена</button>
+    <div class="vd-btn-row">
+      <button type="button" class="vd-tbtn sm primary" data-action="createTome" data-tooltip="Создать многостраничный фолиант, свиток с сургучом, каменную табличку или дневник"><i class="fa-solid fa-book-open"></i> + Фолиант / Табличка</button>
+      <button type="button" class="vd-tbtn sm accent" data-action="spotlightToken" data-tooltip="Показать игрокам портрет выделенного токена (с учётом скрытого псевдонима)"><i class="fa-solid fa-image"></i> Портрет токена</button>
+    </div>
   </header>
 
   <div class="vd-ho-form">
@@ -75,6 +78,36 @@
       </div>
       {{else}}
       <div class="vd-tool-empty vd-ho-archive-empty">Пока нет сохранённых раздаток — отправьте первую, и она появится здесь.</div>
+      {{/if}}
+    </section>
+
+    <section class="vd-tool-card">
+      <div class="vd-card-top">
+        <h3>Фолианты, свитки и таблички ({{tomes.length}})</h3>
+        <button type="button" class="vd-tbtn sm primary" data-action="createTome"><i class="fa-solid fa-plus"></i> Создать</button>
+      </div>
+      {{#if tomes.length}}
+      <div class="vd-ho-archive">
+        {{#each tomes}}
+        <div class="vd-ho-archive-row" data-id="{{id}}">
+          <div class="vd-ho-archive-ico"><i class="fa-solid {{icon}}"></i></div>
+          <div class="vd-ho-archive-meta">
+            <div class="vd-ho-archive-top">
+              <b>{{name}}</b>
+              <span class="vd-pill">{{formatLabel}}</span>
+              <span class="vd-pill">{{pagesCount}} стр.</span>
+            </div>
+            {{#if subtitle}}<small class="vd-ho-archive-preview">{{subtitle}}</small>{{/if}}
+          </div>
+          <div class="vd-ho-archive-acts">
+            <button type="button" class="vd-tbtn sm" data-action="openTome" data-id="{{id}}"><i class="fa-solid fa-book-open"></i> Открыть</button>
+            <button type="button" class="vd-tbtn sm primary" data-action="showTome" data-id="{{id}}" data-tooltip="Выложить фолиант на стол игрокам"><i class="fa-solid fa-paper-plane"></i> На стол</button>
+          </div>
+        </div>
+        {{/each}}
+      </div>
+      {{else}}
+      <div class="vd-tool-empty vd-ho-archive-empty">Пока нет фолиантов и табличек — создайте первый из 20 ведьмачьих пресетов.</div>
       {{/if}}
     </section>
 

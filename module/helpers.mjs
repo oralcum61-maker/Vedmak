@@ -167,7 +167,9 @@ export const TEMPLATE_PATHS = [
   "systems/vedmak/templates/item/details-weapon.hbs",
   "systems/vedmak/templates/item/effects.hbs",
   "systems/vedmak/templates/item/header.hbs",
-  "systems/vedmak/templates/apps/verbal-duel.hbs"
+  "systems/vedmak/templates/apps/verbal-duel.hbs",
+  "systems/vedmak/templates/journal/tome-page.hbs",
+  "systems/vedmak/templates/journal/tome-sheet.hbs"
 ];
 
 const TPL_IDB_PREFIX = "vedmak-tpl-cache-";

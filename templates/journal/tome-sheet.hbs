@@ -1,0 +1,798 @@
+{{!-- Ведьмачий фолиант, свиток, каменная табличка и полевой дневник (PLAN 4.367 — Heavy Lore Stage) --}}
+<div class="vd-tome-root fmt-{{cfg.format}} {{variantCls}} {{fontStyleCls}} {{inkColorCls}} {{textSizeCls}} {{textAlignCls}} {{lightingCls}} {{wearClasses}}{{#if closed}} is-closed{{/if}}{{#if runeGlow}} is-rune-glow{{/if}}{{#if lensOn}} is-lens-on{{/if}}{{#if playerPreview}} is-player-preview{{/if}}{{#if editMode}} has-drawer{{/if}}" style="--vd-bm-col: {{bookmarkHex}}">
+
+  {{!-- SVG-маски органического рваного края бумаги (deckled edges) --}}
+  <svg class="vd-tome-svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <clipPath id="vd-deckle-right" clipPathUnits="objectBoundingBox">
+        <path d="M 0,0.004 L 0.08,0 L 0.17,0.008 L 0.28,0.002 L 0.41,0.009 L 0.54,0.001 L 0.67,0.007 L 0.81,0.002 L 0.92,0.009 L 0.985,0.004
+                 L 0.996,0.05 L 0.982,0.11 L 0.998,0.18 L 0.986,0.25 L 0.999,0.34 L 0.983,0.42 L 0.996,0.50 L 0.984,0.59 L 0.998,0.68 L 0.985,0.77 L 0.997,0.86 L 0.984,0.93 L 0.995,0.993
+                 L 0.91,0.999 L 0.79,0.991 L 0.66,0.998 L 0.52,0.992 L 0.39,0.999 L 0.25,0.991 L 0.13,0.998 L 0,0.994 Z"/>
+      </clipPath>
+      <clipPath id="vd-deckle-left" clipPathUnits="objectBoundingBox">
+        <path d="M 0.015,0.004 L 0.11,0.009 L 0.23,0.002 L 0.37,0.008 L 0.52,0.001 L 0.68,0.008 L 0.84,0.002 L 1,0.004
+                 L 1,0.995 L 0.87,0.998 L 0.74,0.991 L 0.60,0.999 L 0.45,0.992 L 0.31,0.998 L 0.17,0.991 L 0.05,0.998 L 0.008,0.993
+                 L 0.018,0.92 L 0.003,0.84 L 0.017,0.75 L 0.002,0.66 L 0.016,0.57 L 0.004,0.48 L 0.018,0.39 L 0.003,0.30 L 0.015,0.21 L 0.002,0.12 L 0.014,0.05 Z"/>
+      </clipPath>
+    </defs>
+  </svg>
+
+  {{!-- Атмосферное освещение стола и тихие частицы --}}
+  <span class="vd-tome-ambient" aria-hidden="true"></span>
+  <div class="vd-tome-motes" aria-hidden="true">
+    <span></span><span></span><span></span><span></span><span></span><span></span>
+  </div>
+
+  {{!-- Тихий верхний заголовок и минималистичная кнопка закрытия --}}
+  <div class="vd-tome-kicker">
+    <span>{{displayTitle}}</span>
+    {{#if playerPreview}}<em class="vd-kicker-preview">глазами игрока</em>{{/if}}
+  </div>
+  <button type="button" class="vd-tome-x" data-action="closeSheet" aria-label="Закрыть" data-tooltip="Закрыть (Esc)">
+    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+  </button>
+
+  <div class="vd-tome-workspace">
+    {{!-- Главная безрамочная сцена артефакта --}}
+    <main class="vd-tome-stage">
+      {{#if lensOn}}<span class="vd-lens-glow" aria-hidden="true"></span>{{/if}}
+
+      {{!-- ============== 1. ФОЛИАНТ / ПОЛЕВОЙ ДНЕВНИК ============== --}}
+      {{#if isSpreadFormat}}
+        {{#if closed}}
+        <div class="vd-tome-cover-wrap">
+          <div class="vd-tome-cover {{variantCls}} {{materialCls}} clasp-{{claspKey}} {{coverImgStyleCls}}{{#if isDossierCover}} is-dossier{{/if}}{{#if isCoverFullBleed}} is-fullbleed{{/if}}{{#if coverLocked}} is-cover-locked{{/if}}" role="button" tabindex="0" data-action="{{#if coverLocked}}unlockCover{{else}}openCover{{/if}}" aria-label="{{#if coverLocked}}Вскрыть замок: {{displayTitle}}{{else}}Открыть {{displayTitle}}{{/if}}">
+            {{#if isCoverFullBleed}}<img src="{{cfg.coverImg}}" alt="" class="vd-tome-cover-bg">{{/if}}
+            <span class="vd-tome-cover-grain" aria-hidden="true"></span>
+            <span class="vd-tome-cover-light" aria-hidden="true"></span>
+            <span class="vd-tome-hinge" aria-hidden="true"></span>
+
+            {{#if isDossierCover}}
+              {{#unless isCoverFullBleed}}
+              <div class="vd-cover-paper-label">
+                {{#if cfg.coverTitle}}
+                <span class="vd-cover-label-txt">{{cfg.coverTitle}}</span>
+                {{/if}}
+              </div>
+              {{/unless}}
+              {{#if (and cfg.coverImg (not isCoverFullBleed))}}
+              <div class="vd-tome-cover-emblem is-dossier-art {{coverImgStyleCls}}">
+                <img src="{{cfg.coverImg}}" alt="" class="vd-tome-cover-img {{coverImgStyleCls}}">
+              </div>
+              {{/if}}
+            {{else}}
+              {{#if (and cfg.coverImg (not isCoverFullBleed))}}
+              <div class="vd-tome-cover-emblem {{coverImgStyleCls}}">
+                <img src="{{cfg.coverImg}}" alt="" class="vd-tome-cover-img {{coverImgStyleCls}}">
+              </div>
+              {{else unless isCoverFullBleed}}
+                {{#if coverCrestImg}}
+                <div class="vd-cover-inlay{{#if coverCrestIsMedallion}} is-medallion{{else}} is-shield{{/if}}" aria-hidden="true">
+                  <img src="{{coverCrestImg}}" alt="" class="vd-cover-inlay-img" decoding="async">
+                </div>
+                {{else if coverCrestIsCorner}}
+                <div class="vd-cover-stamp seal-col-{{cfg.sealColor}}" aria-hidden="true">
+                  {{{coverCrestHtml}}}
+                </div>
+                {{/if}}
+              {{/if}}
+              {{#if cfg.coverTitle}}
+              <div class="vd-cover-deboss{{#if coverCrestImg}} has-inlay{{/if}}">
+                <h1>{{cfg.coverTitle}}</h1>
+                {{#if cfg.subtitle}}<p>{{cfg.subtitle}}</p>{{/if}}
+              </div>
+              {{/if}}
+            {{/if}}
+
+            {{#if isTwineClasp}}
+            <img class="vd-twine-prop" src="systems/vedmak/assets/textures/tomes/prop-bone-twine.webp" alt="" aria-hidden="true" decoding="async">
+            {{else if hasClasp}}
+            <span class="vd-tome-clasp clasp-{{claspKey}}" aria-hidden="true">
+              <span class="vd-clasp-pin"></span>
+            </span>
+            {{/if}}
+            {{#if coverLocked}}
+            <div class="vd-cover-lock-plate" aria-hidden="true">
+              <i class="fa-solid fa-lock"></i>
+              <span>Заперто</span>
+            </div>
+            {{/if}}
+          </div>
+        </div>
+        {{else}}
+        <div class="vd-tome-book-shell">
+          <div class="vd-tome-spread {{variantCls}} {{materialCls}}">
+            {{#if hasBookmarkRibbon}}
+            <button type="button" class="vd-bookmark-ribbon{{#if bookmarkedPageId}} has-pin{{/if}}" data-action="{{#if bookmarkedPageId}}jumpBookmark{{else}}toggleBookmark{{/if}}" data-page-id="{{activeNotePageId}}" data-tooltip="{{#if bookmarkedPageId}}Шёлковая закладка: {{bookmarkedPageName}} (нажмите, чтобы перейти){{else}}Положить шёлковую закладку на текущую страницу{{/if}}" aria-label="Шёлковая закладка">
+              <span class="vd-bm-top"></span>
+              <span class="vd-bm-tail"></span>
+            </button>
+            {{/if}}
+            <div class="vd-tome-leaf left">
+              <div class="vd-tome-page left {{paperCls}}{{#if isDeckled}} is-deckled{{/if}}">
+                <span class="vd-tome-wear-overlay" aria-hidden="true"></span>
+                {{#if showFrontispiece}}
+                <div class="vd-frontispiece">
+                  <div class="vd-fp-inner">
+                    <span class="vd-fp-kicker">Ex Libris</span>
+                    {{#if coverCrestImg}}
+                    <img class="vd-fp-crest" src="{{coverCrestImg}}" alt="" decoding="async">
+                    {{/if}}
+                    <h2 class="vd-fp-title">{{displayTitle}}</h2>
+                    {{#if cfg.frontispiece.owner}}<p class="vd-fp-owner">{{cfg.frontispiece.owner}}</p>{{/if}}
+                    {{#if cfg.frontispiece.year}}<p class="vd-fp-year">{{cfg.frontispiece.year}}</p>{{/if}}
+                    {{#if cfg.frontispiece.quote}}<blockquote class="vd-fp-quote">«{{cfg.frontispiece.quote}}»</blockquote>{{/if}}
+                  </div>
+                </div>
+                {{else if leftPage}}
+                  {{> "systems/vedmak/templates/journal/tome-page.hbs" page=leftPage isGM=isGM side="left" lensOn=lensOn}}
+                {{else}}
+                  <div class="vd-tome-blank-sheet"></div>
+                {{/if}}
+              </div>
+              {{#if canPrev}}
+              <button type="button" class="vd-page-edge prev" data-action="prevSpread" aria-label="Предыдущий разворот" data-tooltip="Назад (←)"></button>
+              {{/if}}
+            </div>
+
+            <div class="vd-tome-gutter" aria-hidden="true"></div>
+
+            <div class="vd-tome-leaf right">
+              <div class="vd-tome-page right {{paperCls}}{{#if isDeckled}} is-deckled{{/if}}">
+                <span class="vd-tome-wear-overlay" aria-hidden="true"></span>
+                {{#if rightPage}}
+                  {{> "systems/vedmak/templates/journal/tome-page.hbs" page=rightPage isGM=isGM side="right" lensOn=lensOn}}
+                {{else}}
+                  <div class="vd-tome-blank-sheet"></div>
+                {{/if}}
+              </div>
+              {{#if canNext}}
+              <button type="button" class="vd-page-edge next" data-action="nextSpread" aria-label="Следующий разворот" data-tooltip="Вперёд (→)"></button>
+              {{/if}}
+            </div>
+          </div>
+        </div>
+        {{/if}}
+      {{/if}}
+
+      {{!-- ============== 2. СВИТОК / ПИСЬМО С СУРГУЧОМ ============== --}}
+      {{#if isScroll}}
+        {{#if sealedScroll}}
+        <div class="vd-scroll-sealed-wrap">
+          <div class="vd-scroll-envelope {{paperCls}}">
+            <span class="vd-tome-wear-overlay" aria-hidden="true"></span>
+            <div class="vd-scroll-flap" aria-hidden="true"></div>
+            <div class="vd-scroll-cord" aria-hidden="true"></div>
+            <div class="vd-scroll-sealed-head">
+              <h2>{{displayTitle}}</h2>
+              {{#if cfg.subtitle}}<p>{{cfg.subtitle}}</p>{{/if}}
+            </div>
+            <button type="button" class="vd-seal-btn seal-tint-{{cfg.sealColor}}" data-action="breakSeal" aria-label="Сломать печать" data-tooltip="Сломать сургучную печать ({{crestLabel}})">
+              <img class="vd-seal-img" src="systems/vedmak/assets/textures/tomes/prop-wax-seal.webp" alt="" decoding="async">
+              {{#if sealDieImg}}<img class="vd-seal-die" src="{{sealDieImg}}" alt="" aria-hidden="true" decoding="async">{{/if}}
+            </button>
+          </div>
+        </div>
+        {{else}}
+        <div class="vd-tome-scroll-canvas">
+          <article class="vd-scroll-sheet {{variantCls}} {{paperCls}}{{#if isDeckled}} is-deckled-scroll{{/if}}">
+            {{#if isScrollRoll}}<img class="vd-scroll-roller top" src="systems/vedmak/assets/textures/tomes/prop-scroll-rod.webp" alt="" aria-hidden="true" decoding="async">{{/if}}
+            {{#if isNoticePin}}<img class="vd-scroll-nail-img" src="systems/vedmak/assets/textures/tomes/prop-iron-nail.webp" alt="" aria-hidden="true" decoding="async">{{/if}}
+            <span class="vd-tome-wear-overlay" aria-hidden="true"></span>
+            <header class="vd-scroll-top">
+              {{#if cfg.coverImg}}
+              <div class="vd-scroll-art-thumb {{coverImgStyleCls}}">
+                <img src="{{cfg.coverImg}}" alt="">
+              </div>
+              {{else unless isNoticePin}}
+              <div class="vd-scroll-seal-badge seal-tint-{{cfg.sealColor}}">
+                <img class="vd-seal-broken-img" src="systems/vedmak/assets/textures/tomes/prop-wax-broken.webp" alt="" decoding="async">
+              </div>
+              {{/if}}
+              <div class="vd-scroll-meta">
+                <h1>{{displayTitle}}</h1>
+                {{#if cfg.subtitle}}<p class="sub">{{cfg.subtitle}}</p>{{/if}}
+                {{#if cfg.sealBrokenBy}}<span class="broken-by">Печать вскрыта: {{cfg.sealBrokenBy}}</span>{{/if}}
+              </div>
+            </header>
+            {{#each scrollPages as |sp|}}
+            <section class="vd-scroll-sec" data-scroll-page="{{sp.id}}">
+              {{> "systems/vedmak/templates/journal/tome-page.hbs" page=sp isGM=../isGM side="right" lensOn=../lensOn}}
+            </section>
+            {{else}}
+            <div class="vd-tome-blank-sheet"></div>
+            {{/each}}
+            {{#if isScrollRoll}}<img class="vd-scroll-roller bottom" src="systems/vedmak/assets/textures/tomes/prop-scroll-rod.webp" alt="" aria-hidden="true" decoding="async">{{/if}}
+          </article>
+        </div>
+        {{/if}}
+      {{/if}}
+
+      {{!-- ============== 3. КАМЕННАЯ / РУНИЧЕСКАЯ ТАБЛИЧКА ============== --}}
+      {{#if isTablet}}
+      <div class="vd-tome-scroll-canvas">
+        <article class="vd-tablet-slab {{variantCls}} {{materialCls}} {{paperCls}}">
+          <span class="vd-tome-wear-overlay" aria-hidden="true"></span>
+          <header class="vd-tablet-head">
+            {{#if cfg.coverImg}}
+            <div class="vd-tablet-art {{coverImgStyleCls}}"><img src="{{cfg.coverImg}}" alt=""></div>
+            {{else if coverCrestImg}}
+            <div class="vd-tablet-crest{{#if coverCrestIsMedallion}} is-medallion{{/if}}" aria-hidden="true">
+              <img src="{{coverCrestImg}}" alt="" decoding="async">
+            </div>
+            {{/if}}
+            <h1>{{displayTitle}}</h1>
+            {{#if cfg.subtitle}}<p class="sub">{{cfg.subtitle}}</p>{{/if}}
+          </header>
+          {{#if singlePage}}
+            {{> "systems/vedmak/templates/journal/tome-page.hbs" page=singlePage isGM=isGM side="right" lensOn=lensOn}}
+          {{else}}
+            <div class="vd-tome-blank-sheet"></div>
+          {{/if}}
+        </article>
+      </div>
+      {{/if}}
+
+    </main>
+
+    {{!-- Плавающее оглавление над нижней капсулой --}}
+    {{#if tocOpen}}
+    <aside class="vd-tome-toc-pop" aria-label="Оглавление">
+      <div class="vd-tome-toc-head">
+        <span>Страницы</span>
+        {{#if isGM}}<button type="button" class="vd-tp-mini" data-action="addPage" data-page-type="text" data-tooltip="Добавить страницу"><i class="fa-solid fa-plus"></i></button>{{/if}}
+      </div>
+      <div class="vd-tome-toc-list">
+        {{#each tocPages as |tp|}}
+        <button type="button" class="vd-tome-toc-item{{#if tp.active}} active{{/if}}" data-action="jumpPage" data-page-id="{{tp.id}}">
+          <span class="num">{{tp.number}}</span>
+          <span class="lbl">{{tp.name}}</span>
+          {{#if tp.torn}}<i class="fa-solid fa-scissors" data-tooltip="Вырвана"></i>{{/if}}
+          {{#if tp.gated}}<i class="fa-solid {{#if tp.unlockedForAll}}fa-lock-open{{else}}fa-lock{{/if}}" data-tooltip="Язык / шифр"></i>{{/if}}
+        </button>
+        {{else}}
+        <p class="vd-tome-empty-hint">Страниц пока нет.</p>
+        {{/each}}
+      </div>
+    </aside>
+    {{/if}}
+
+    {{!-- Нижняя плавающая капсула управления (в стиле Heavy Lore) --}}
+    <footer class="vd-tome-dock" aria-label="Навигация">
+      {{#if isSpreadFormat}}
+        {{#if closed}}
+          <button type="button" class="vd-dock-round" disabled aria-hidden="true"><i class="fa-solid fa-chevron-left"></i></button>
+          {{#if coverLocked}}
+          <button type="button" class="vd-dock-label is-clickable" data-action="unlockCover"><i class="fa-solid fa-lock"></i> Вскрыть замок</button>
+          <button type="button" class="vd-dock-round" data-action="unlockCover" data-tooltip="Вскрыть замок"><i class="fa-solid fa-key"></i></button>
+          {{else}}
+          <span class="vd-dock-label">Нажмите на обложку</span>
+          <button type="button" class="vd-dock-round" data-action="openCover" data-tooltip="Открыть"><i class="fa-solid fa-chevron-right"></i></button>
+          {{/if}}
+        {{else}}
+          <button type="button" class="vd-dock-round" data-action="{{#if canPrev}}prevSpread{{else}}closeCover{{/if}}" data-tooltip="{{#if canPrev}}Назад (←){{else}}Закрыть на обложку{{/if}}">
+            <i class="fa-solid fa-chevron-left"></i>
+          </button>
+          <span class="vd-dock-count">{{spreadRangeLabel}}</span>
+          <button type="button" class="vd-dock-round" data-action="nextSpread"{{#unless canNext}} data-sem-disabled="1" disabled{{/unless}} data-tooltip="Вперёд (→)">
+            <i class="fa-solid fa-chevron-right"></i>
+          </button>
+        {{/if}}
+      {{else if isScroll}}
+        {{#if sealedScroll}}
+          <span class="vd-dock-label">Нажмите на сургучную печать</span>
+        {{else}}
+          <span class="vd-dock-count">{{pagesCount}} стр.</span>
+        {{/if}}
+      {{else if isTablet}}
+        {{#if (gt tocPages.length 1)}}
+          {{#each tocPages as |tp|}}
+          <button type="button" class="vd-dock-pill{{#if tp.active}} active{{/if}}" data-action="jumpPage" data-page-id="{{tp.id}}">{{tp.number}}</button>
+          {{/each}}
+        {{/if}}
+        <button type="button" class="vd-dock-round{{#if runeGlow}} active{{/if}}" data-action="toggleRuneGlow" data-tooltip="Подсветить высеченные руны">
+          <i class="fa-solid fa-wand-sparkles"></i>
+        </button>
+      {{/if}}
+
+      {{#if showLensBtn}}
+      <button type="button" class="vd-dock-round{{#if lensOn}} active{{/if}}" data-action="toggleLens" data-tooltip="Поднести свечу / Ведьмачье чутьё (проявить скрытые строки)">
+        <i class="fa-solid fa-fire-flame-curved"></i>
+      </button>
+      {{/if}}
+
+      {{#if canPinBookmark}}
+      <button type="button" class="vd-dock-round{{#if isCurrentBookmarked}} active{{/if}}" data-action="toggleBookmark" data-page-id="{{activeNotePageId}}" data-tooltip="{{#if isCurrentBookmarked}}Снять закладку с этой страницы{{else}}Положить шёлковую закладку сюда{{/if}}">
+        <i class="fa-solid fa-bookmark"></i>
+      </button>
+      {{/if}}
+
+      {{#if (or (gt pagesCount 1) isGM)}}
+      <button type="button" class="vd-dock-round{{#if tocOpen}} active{{/if}}" data-action="toggleToc" data-tooltip="Оглавление">
+        <i class="fa-solid fa-bars"></i>
+      </button>
+      {{/if}}
+
+      {{#if canAddMarginNote}}
+      <button type="button" class="vd-dock-round" data-action="addMarginNote" data-page-id="{{activeNotePageId}}" data-tooltip="Оставить пометку на полях">
+        <i class="fa-solid fa-feather-pointed"></i>
+      </button>
+      {{/if}}
+
+      {{#if canPlayerAddPage}}
+      <button type="button" class="vd-dock-write" data-action="playerAddPage" data-tooltip="Вписать новую страницу в дневник">
+        <i class="fa-solid fa-plus"></i> Запись
+      </button>
+      {{/if}}
+
+      <button type="button" class="vd-dock-round{{#if muted}} active{{/if}}" data-action="toggleMute" data-tooltip="{{#if muted}}Включить звук{{else}}Выключить звук{{/if}}">
+        <i class="fa-solid {{#if muted}}fa-volume-xmark{{else}}fa-volume-high{{/if}}"></i>
+      </button>
+
+      {{#if realGM}}
+      <button type="button" class="vd-dock-round{{#if playerPreview}} active{{/if}}" data-action="togglePlayerPreview" data-tooltip="{{#if playerPreview}}Выйти из просмотра глазами игрока{{else}}Посмотреть глазами игрока (замки, шифры, вырванные листы){{/if}}">
+        <i class="fa-solid fa-eye"></i>
+      </button>
+      <button type="button" class="vd-dock-write{{#if editMode}} active{{/if}}" data-action="toggleEditMode" data-tooltip="Конструктор оформления, страниц и замков">
+        <i class="fa-solid fa-feather-pointed"></i> {{#if editMode}}Готово{{else}}Править{{/if}}
+      </button>
+      {{/if}}
+    </footer>
+
+    {{!-- ============== ПАНЕЛЬ КОНСТРУКТОРА ГМ ============== --}}
+    {{#if editMode}}
+    <aside class="vd-tome-drawer" aria-label="Редактор фолианта">
+      <div class="vd-tome-drawer-top">
+        <button type="button" class="vd-tome-btn xs" data-action="showToPlayers" data-tooltip="Положить фолиант на стол игрокам"><i class="fa-solid fa-eye"></i> На стол</button>
+        <button type="button" class="vd-tome-btn xs" data-action="giveAsItem" data-tooltip="Выдать физическим предметом в инвентарь"><i class="fa-solid fa-suitcase"></i> Предметом</button>
+        {{#if isScroll}}
+        <button type="button" class="vd-tome-btn xs" data-action="gmToggleSeal" data-tooltip="{{#if cfg.sealBroken}}Запечатать сургучом снова{{else}}Сломать печать{{/if}}"><i class="fa-solid fa-stamp"></i> {{#if cfg.sealBroken}}Запечатать{{else}}Вскрыть{{/if}}</button>
+        {{/if}}
+      </div>
+      <div class="vd-tome-drawer-tabs">
+        <button type="button" class="vd-td-tab{{#if editCtx.isStyle}} active{{/if}}" data-action="switchEditTab" data-tab="style"><i class="fa-solid fa-palette"></i> Оформление</button>
+        <button type="button" class="vd-td-tab{{#if editCtx.isPages}} active{{/if}}" data-action="switchEditTab" data-tab="pages"><i class="fa-solid fa-file-lines"></i> Страницы</button>
+      </div>
+
+      <div class="vd-tome-drawer-body">
+        {{#if editCtx.isStyle}}
+        <div class="vd-td-form" data-tome-style-form>
+          <div class="vd-td-live-note"><i class="fa-solid fa-bolt"></i> Живой предпросмотр: правки вида применяются сразу</div>
+
+          <div class="vd-td-row preset-row">
+            <label>Пресет / свой шаблон</label>
+            <div class="vd-td-inline">
+              <select name="tomePreset">
+                {{#each editCtx.presets}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+              </select>
+              <button type="button" class="vd-tome-btn xs" data-action="applyPreset" data-tooltip="Применить выбранный пресет">Ок</button>
+              <button type="button" class="vd-tp-mini" data-action="saveCustomPreset" data-tooltip="Сохранить текущий вид как свой шаблон"><i class="fa-solid fa-star"></i></button>
+              {{#if editCtx.hasSelectedCustomPreset}}
+              <button type="button" class="vd-tp-mini danger" data-action="deleteCustomPreset" data-tooltip="Удалить этот шаблон"><i class="fa-solid fa-trash"></i></button>
+              {{/if}}
+            </div>
+          </div>
+
+          <div class="vd-td-row">
+            <label>Формат артефакта</label>
+            <select name="format">
+              {{#each editCtx.formats}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+            </select>
+          </div>
+          <div class="vd-td-row">
+            <label>Вариация стиля</label>
+            <select name="variant">
+              {{#each editCtx.variants}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+            </select>
+          </div>
+          <div class="vd-td-row">
+            <label>Материал обложки / плиты</label>
+            <select name="material">
+              {{#each editCtx.materials}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+            </select>
+          </div>
+          <div class="vd-td-row">
+            <label>Бумага / поверхность</label>
+            <select name="paper">
+              {{#each editCtx.papers}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+            </select>
+          </div>
+
+          <div class="vd-td-grid2">
+            <div class="vd-td-row">
+              <label>Шрифт / почерк</label>
+              <select name="fontStyle">
+                {{#each editCtx.fontStyles}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+              </select>
+            </div>
+            <div class="vd-td-row">
+              <label>Цвет чернил</label>
+              <select name="inkColor">
+                {{#each editCtx.inkColors}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+              </select>
+            </div>
+          </div>
+
+          <div class="vd-td-grid2">
+            <div class="vd-td-row">
+              <label>Размер текста</label>
+              <select name="textSize">
+                {{#each editCtx.textSizes}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+              </select>
+            </div>
+            <div class="vd-td-row">
+              <label>Выравнивание</label>
+              <select name="textAlign">
+                {{#each editCtx.textAligns}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+              </select>
+            </div>
+          </div>
+
+          <div class="vd-td-row">
+            <label>Атмосферное освещение</label>
+            <select name="lighting">
+              {{#each editCtx.lightings}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+            </select>
+          </div>
+
+          <div class="vd-td-grid2">
+            <div class="vd-td-row">
+              <label>Застёжка</label>
+              <select name="clasp">
+                {{#each editCtx.clasps}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+              </select>
+            </div>
+            <div class="vd-td-row">
+              <label>Шёлковая закладка</label>
+              <select name="bookmarkColor">
+                {{#each editCtx.bookmarkColors}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+              </select>
+            </div>
+          </div>
+          <div class="vd-td-grid2">
+            <div class="vd-td-row">
+              <label>Штамп / герб</label>
+              <select name="sealCrest">
+                {{#each editCtx.crests}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+              </select>
+            </div>
+            <div class="vd-td-row">
+              <label>Цвет воска / штампа</label>
+              <select name="sealColor">
+                {{#each editCtx.sealColors}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+              </select>
+            </div>
+          </div>
+
+          <div class="vd-td-row">
+            <label>Заголовок на обложке (опционально)</label>
+            <input type="text" name="coverTitle" value="{{cfg.coverTitle}}" placeholder="Пусто — только штамп / чистый переплёт">
+          </div>
+          <div class="vd-td-row">
+            <label>Подзаголовок / автор / год</label>
+            <input type="text" name="subtitle" value="{{cfg.subtitle}}" placeholder="Оксенфурт, 1268">
+          </div>
+          <div class="vd-td-row">
+            <label>Изображение на обложке / шапке</label>
+            <div class="vd-td-inline">
+              <input type="text" name="coverImg" value="{{cfg.coverImg}}" placeholder="Пусто — медальон / герб">
+              <button type="button" class="vd-tome-btn xs" data-action="pickCoverImg" data-tooltip="Выбрать изображение"><i class="fa-solid fa-folder-open"></i></button>
+              {{#if cfg.coverImg}}<button type="button" class="vd-tp-mini danger" data-action="clearCoverImg" data-tooltip="Убрать картинку"><i class="fa-solid fa-xmark"></i></button>{{/if}}
+            </div>
+          </div>
+          <div class="vd-td-row">
+            <label>Как вписать арт обложки</label>
+            <select name="coverImgStyle">
+              {{#each editCtx.coverImgStyles}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+            </select>
+          </div>
+
+          <fieldset class="vd-td-wear">
+            <legend>Слои износа и рваные края</legend>
+            <div class="vd-td-checks">
+              {{#each editCtx.wearItems}}
+              <label><input type="checkbox" name="wear_{{key}}"{{#if checked}} checked{{/if}}> <span>{{label}}</span></label>
+              {{/each}}
+            </div>
+          </fieldset>
+
+          {{#if isSpreadFormat}}
+          <details class="vd-td-details"{{#if cfg.frontispiece.enabled}} open{{/if}}>
+            <summary><i class="fa-solid fa-stamp"></i> Титульный лист (Ex-Libris)</summary>
+            <div class="vd-td-details-body">
+              <label class="vd-td-chk-top"><input type="checkbox" name="fpEnabled"{{#if cfg.frontispiece.enabled}} checked{{/if}}> <span>Показать Ex-Libris на первом развороте</span></label>
+              <div class="vd-td-row"><label>Владелец / собрание</label><input type="text" name="fpOwner" value="{{cfg.frontispiece.owner}}" placeholder="Из библиотеки Оксенфуртской академии"></div>
+              <div class="vd-td-row"><label>Год / место</label><input type="text" name="fpYear" value="{{cfg.frontispiece.year}}" placeholder="1268 год, Редания"></div>
+              <div class="vd-td-row"><label>Эпиграф</label><input type="text" name="fpQuote" value="{{cfg.frontispiece.quote}}" placeholder="Знание острее серебряного меча…"></div>
+            </div>
+          </details>
+
+          <details class="vd-td-details"{{#if cfg.coverLock.enabled}} open{{/if}}>
+            <summary><i class="fa-solid fa-lock"></i> Физический замок на обложке</summary>
+            <div class="vd-td-details-body">
+              <label class="vd-td-chk-top"><input type="checkbox" name="coverLockEnabled"{{#if cfg.coverLock.enabled}} checked{{/if}}> <span>Запереть переплёт на замок</span></label>
+              <div class="vd-td-row">
+                <label>Способ открытия</label>
+                <select name="coverLockMode">
+                  {{#each editCtx.coverLockModes}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+                </select>
+              </div>
+              <div class="vd-td-grid2">
+                <div class="vd-td-row">
+                  <label>Навык</label>
+                  <select name="coverLockSkill">
+                    {{#each editCtx.skillsList}}<option value="{{key}}"{{#if (eq key ../cfg.coverLock.skill)}} selected{{/if}}>{{label}}</option>{{/each}}
+                  </select>
+                </div>
+                <div class="vd-td-row">
+                  <label>СЛ взлома</label>
+                  <input type="number" name="coverLockDc" value="{{cfg.coverLock.dc}}" min="5" max="35">
+                </div>
+              </div>
+              <div class="vd-td-row">
+                <label>Кодовое слово (хранится в Vault)</label>
+                <input type="text" name="coverLockPassphrase" value="{{editCtx.coverPassphrase}}" placeholder="Секретное слово (игрокам не видно)">
+              </div>
+              <div class="vd-td-row">
+                <label>Подсказка на замке</label>
+                <input type="text" name="coverLockHint" value="{{cfg.coverLock.hint}}" placeholder="На латунной накладке выбита загадка…">
+              </div>
+              {{#if cfg.coverLock.enabled}}
+              <button type="button" class="vd-tome-btn xs" data-action="gmToggleCoverLock">
+                <i class="fa-solid {{#if cfg.coverLock.unlockedForAll}}fa-lock{{else}}fa-lock-open{{/if}}"></i> {{#if cfg.coverLock.unlockedForAll}}Снова запереть{{else}}Открыть замок всем{{/if}}
+              </button>
+              {{/if}}
+            </div>
+          </details>
+          {{/if}}
+
+          <div class="vd-td-checks single">
+            <label><input type="checkbox" name="startClosed"{{#if cfg.startClosed}} checked{{/if}}> <span>Открывать закрытым (на обложке / печати)</span></label>
+            <label><input type="checkbox" name="allowPlayerNotes"{{#if cfg.allowPlayerNotes}} checked{{/if}}> <span>Разрешить пометки игроков на полях</span></label>
+            <label><input type="checkbox" name="allowPlayerWrite"{{#if cfg.allowPlayerWrite}} checked{{/if}}> <span>Игроки могут писать и добавлять страницы (дневник)</span></label>
+          </div>
+
+          <div class="vd-td-actions">
+            <button type="button" class="vd-tome-btn primary" data-action="saveStyle"><i class="fa-solid fa-floppy-disk"></i> Сохранить</button>
+            <button type="button" class="vd-tome-btn xs" data-action="exportJson" data-tooltip="Экспорт в JSON"><i class="fa-solid fa-file-export"></i></button>
+            <button type="button" class="vd-tome-btn xs" data-action="importJson" data-tooltip="Импорт из JSON"><i class="fa-solid fa-file-import"></i></button>
+            <button type="button" class="vd-tome-btn xs" data-action="openStandardSheet" data-tooltip="Стандартный лист Журнала Foundry">Журнал</button>
+          </div>
+        </div>
+        {{else}}
+        <div class="vd-td-pages-panel">
+          <div class="vd-td-pages-head">
+            <span>Страницы ({{pagesCount}})</span>
+            <div class="vd-td-pages-btns">
+              <button type="button" class="vd-tome-btn xs" data-action="addPage" data-page-type="text"><i class="fa-solid fa-plus"></i> Текст</button>
+              <button type="button" class="vd-tome-btn xs" data-action="addPage" data-page-type="image"><i class="fa-solid fa-image"></i> Арт</button>
+              <button type="button" class="vd-tome-btn xs" data-action="addBestiaryPage" data-tooltip="Собрать оформленную страницу из монстра"><i class="fa-solid fa-book-skull"></i></button>
+            </div>
+          </div>
+
+          <div class="vd-td-pages-list">
+            {{#each tocPages as |tp|}}
+            <div class="vd-td-pitem{{#if tp.active}} active{{/if}}">
+              <button type="button" class="vd-td-pbtn" data-action="selectEditPage" data-page-id="{{tp.id}}">
+                <span class="n">{{tp.number}}.</span> {{tp.name}}
+                {{#if tp.isBookmarked}}<i class="fa-solid fa-bookmark"></i>{{/if}}
+                {{#if tp.torn}}<i class="fa-solid fa-scissors"></i>{{/if}}
+                {{#if tp.gated}}<i class="fa-solid fa-lock"></i>{{/if}}
+              </button>
+              <span class="vd-td-ptools">
+                <button type="button" class="vd-tp-mini" data-action="movePageUp" data-page-id="{{tp.id}}"{{#unless tp.canMoveUp}} disabled{{/unless}}><i class="fa-solid fa-arrow-up"></i></button>
+                <button type="button" class="vd-tp-mini" data-action="movePageDown" data-page-id="{{tp.id}}"{{#unless tp.canMoveDown}} disabled{{/unless}}><i class="fa-solid fa-arrow-down"></i></button>
+                <button type="button" class="vd-tp-mini" data-action="editPageSheet" data-page-id="{{tp.id}}" data-tooltip="ProseMirror"><i class="fa-solid fa-pen"></i></button>
+                <button type="button" class="vd-tp-mini danger" data-action="deletePage" data-page-id="{{tp.id}}"><i class="fa-solid fa-trash"></i></button>
+              </span>
+            </div>
+            {{/each}}
+          </div>
+
+          {{#if editCtx.editPage}}
+          <div class="vd-td-form" data-tome-page-form data-page-id="{{editCtx.editPage.id}}">
+            <hr>
+            <div class="vd-td-row">
+              <label>Заголовок страницы</label>
+              <input type="text" name="pageTitle" value="{{editCtx.editPage.name}}">
+            </div>
+            {{#if editCtx.editPage.isText}}
+            <div class="vd-td-row">
+              <label>Открытый текст (HTML / инлайн-теги) <button type="button" class="vd-tp-mini" data-action="editPageSheet" data-page-id="{{editCtx.editPage.id}}" data-tooltip="Открыть полный редактор ProseMirror"><i class="fa-solid fa-up-right-from-square"></i></button></label>
+              <div class="vd-td-snippets" role="toolbar" aria-label="Быстрые вставки">
+                <button type="button" data-action="insertSnippet" data-snippet="epigraph" data-tooltip="Вставить эпиграф">Цитата</button>
+                <button type="button" data-action="insertSnippet" data-snippet="sign" data-tooltip="Подпись и дата">Подпись</button>
+                <button type="button" data-action="insertSnippet" data-snippet="rubric" data-tooltip="Строка алой киноварью">Киноварь</button>
+                <button type="button" data-action="insertSnippet" data-snippet="strike" data-tooltip="Перечёркнутая строка">Зачёрк.</button>
+                <button type="button" data-action="insertSnippet" data-snippet="check" data-tooltip="Кнопка броска навыка">Чек</button>
+                <button type="button" data-action="insertSnippet" data-snippet="secret" data-tooltip="Секрет только для ГМ">Секрет</button>
+                <button type="button" data-action="insertSnippet" data-snippet="hr" data-tooltip="Декоративный разделитель">—</button>
+              </div>
+              <textarea name="publicText" rows="5" placeholder="Видно всем сразу (если включён замок — краткая вводка)…">{{editCtx.editPage.publicText}}</textarea>
+            </div>
+            {{/if}}
+            <div class="vd-td-checks single">
+              <label><input type="checkbox" name="pageDropCap"{{#if editCtx.editPage.dropCap}} checked{{/if}}> <span>Декоративная буквица</span></label>
+              <label><input type="checkbox" name="pageTorn"{{#if editCtx.editPage.torn}} checked{{/if}}> <span>Страница вырвана (скрыта от игроков)</span></label>
+            </div>
+            {{#if editCtx.editPage.torn}}
+            <button type="button" class="vd-tome-btn xs" data-action="gmGiveTornScrap" data-page-id="{{editCtx.editPage.id}}">
+              <i class="fa-solid fa-scissors"></i> Выдать вырванным клочком в инвентарь
+            </button>
+            {{/if}}
+            <div class="vd-td-row">
+              <label>Авторская заметка на полях</label>
+              <input type="text" name="marginNote" value="{{editCtx.editPage.marginNote}}" placeholder="Пометка курсивом на полях">
+            </div>
+
+            <details class="vd-td-details">
+              <summary><i class="fa-solid fa-font"></i> Типографика и штамп страницы</summary>
+              <div class="vd-td-details-body">
+                <div class="vd-td-grid2">
+                  <div class="vd-td-row">
+                    <label>Шрифт листа</label>
+                    <select name="pageFontStyle">
+                      <option value="">— Как у книги —</option>
+                      {{#each editCtx.fontStyles}}<option value="{{key}}"{{#if (eq key ../editCtx.editPage.fontStyle)}} selected{{/if}}>{{label}}</option>{{/each}}
+                    </select>
+                  </div>
+                  <div class="vd-td-row">
+                    <label>Чернила листа</label>
+                    <select name="pageInkColor">
+                      <option value="">— Как у книги —</option>
+                      {{#each editCtx.inkColors}}<option value="{{key}}"{{#if (eq key ../editCtx.editPage.inkColor)}} selected{{/if}}>{{label}}</option>{{/each}}
+                    </select>
+                  </div>
+                </div>
+                <div class="vd-td-grid2">
+                  <div class="vd-td-row">
+                    <label>Размер</label>
+                    <select name="pageTextSize">
+                      <option value="">— Как у книги —</option>
+                      {{#each editCtx.textSizes}}<option value="{{key}}"{{#if (eq key ../editCtx.editPage.textSize)}} selected{{/if}}>{{label}}</option>{{/each}}
+                    </select>
+                  </div>
+                  <div class="vd-td-row">
+                    <label>Выравнивание</label>
+                    <select name="pageTextAlign">
+                      <option value="">— Как у книги —</option>
+                      {{#each editCtx.textAligns}}<option value="{{key}}"{{#if (eq key ../editCtx.editPage.textAlign)}} selected{{/if}}>{{label}}</option>{{/each}}
+                    </select>
+                  </div>
+                </div>
+                <div class="vd-td-grid2">
+                  <div class="vd-td-row">
+                    <label>Штамп поверх листа</label>
+                    <select name="stampKey">
+                      {{#each editCtx.stamps}}<option value="{{key}}"{{#if (eq key ../editCtx.editPage.stamp.key)}} selected{{/if}}>{{label}}</option>{{/each}}
+                    </select>
+                  </div>
+                  <div class="vd-td-row">
+                    <label>Цвет штампа</label>
+                    <select name="stampColor">
+                      {{#each editCtx.sealColors}}<option value="{{key}}"{{#if (eq key ../editCtx.editPage.stamp.color)}} selected{{/if}}>{{label}}</option>{{/each}}
+                    </select>
+                  </div>
+                </div>
+                <div class="vd-td-grid2">
+                  <div class="vd-td-row">
+                    <label>Свой текст штампа</label>
+                    <input type="text" name="stampText" value="{{editCtx.editPage.stamp.text}}" placeholder="Для «Своя надпись»">
+                  </div>
+                  <div class="vd-td-row">
+                    <label>Наклон (°)</label>
+                    <input type="number" name="stampAngle" value="{{editCtx.editPage.stamp.angle}}" min="-28" max="28">
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <fieldset class="vd-td-gate">
+              <legend>Иллюстрация на странице</legend>
+              <div class="vd-td-row">
+                <label>Картинка (портрет, карта, эскиз)</label>
+                <div class="vd-td-inline">
+                  <input type="text" name="pageImg" value="{{editCtx.editPage.img}}" placeholder="Путь к изображению…">
+                  <button type="button" class="vd-tome-btn xs" data-action="pickPageImg" data-tooltip="Выбрать файл"><i class="fa-solid fa-folder-open"></i></button>
+                  {{#if editCtx.editPage.img}}<button type="button" class="vd-tp-mini danger" data-action="clearPageImg" data-tooltip="Убрать картинку"><i class="fa-solid fa-xmark"></i></button>{{/if}}
+                </div>
+              </div>
+              <div class="vd-td-grid2">
+                <div class="vd-td-row">
+                  <label>Расположение</label>
+                  <select name="pageImgPos">
+                    {{#each editCtx.pageImgPositions}}<option value="{{key}}"{{#if (eq key ../editCtx.editPage.imgPos)}} selected{{/if}}>{{label}}</option>{{/each}}
+                  </select>
+                </div>
+                <div class="vd-td-row">
+                  <label>Адаптация к фону</label>
+                  <select name="pageImgStyle">
+                    {{#each editCtx.pageImgStyles}}<option value="{{key}}"{{#if (eq key ../editCtx.editPage.imgStyle)}} selected{{/if}}>{{label}}</option>{{/each}}
+                  </select>
+                </div>
+              </div>
+              <div class="vd-td-row">
+                <label>Подпись к рисунку</label>
+                <input type="text" name="pageImgCaption" value="{{editCtx.editPage.imgCaption}}" placeholder="Опционально — оставьте пустым для чистого рисунка">
+              </div>
+            </fieldset>
+
+            <fieldset class="vd-td-gate">
+              <legend>Языковой барьер / Шифр / Свеча (антиспойлер)</legend>
+              <label class="vd-td-chk-top"><input type="checkbox" name="gateEnabled"{{#if editCtx.editPage.gate.enabled}} checked{{/if}}> <span>Закрыть страницу языком, шифром или скрытыми чернилами</span></label>
+              <div class="vd-td-grid2">
+                <div class="vd-td-row">
+                  <label>Тип барьера</label>
+                  <select name="gateKind">
+                    {{#each editCtx.gateKinds}}<option value="{{key}}"{{#if (eq key ../editCtx.editPage.gate.kind)}} selected{{/if}}>{{label}}</option>{{/each}}
+                  </select>
+                </div>
+                <div class="vd-td-row">
+                  <label>Навык</label>
+                  <select name="gateSkill">
+                    {{#each editCtx.skillsList}}<option value="{{key}}"{{#if (eq key ../editCtx.editPage.gate.skill)}} selected{{/if}}>{{label}}</option>{{/each}}
+                  </select>
+                </div>
+              </div>
+              <div class="vd-td-grid2">
+                <div class="vd-td-row">
+                  <label>СЛ проверки</label>
+                  <input type="number" name="gateDc" value="{{editCtx.editPage.gate.dc}}" min="5" max="35">
+                </div>
+                <div class="vd-td-row">
+                  <label>Авточтение (ранг, язык)</label>
+                  <input type="number" name="gateAuto" value="{{editCtx.editPage.gate.autoSkillMin}}" min="0" max="15" data-tooltip="Только для типа «Иностранный язык»: 0 = всегда бросок">
+                </div>
+              </div>
+              <label class="vd-td-chk-top"><input type="checkbox" name="gateRevealLens"{{#if editCtx.editPage.gate.revealLens}} checked{{/if}}> <span>Проявлять скрытые чернила через линзу свечи / медальона</span></label>
+              <div class="vd-td-row">
+                <label>Подсказка до расшифровки</label>
+                <input type="text" name="gateHint" value="{{editCtx.editPage.gate.publicHint}}" placeholder="Высечено древней Старшей Речью…">
+              </div>
+              <div class="vd-td-row">
+                <label>След под свечой до проверки (не спойлер)</label>
+                <input type="text" name="gateLensHint" value="{{editCtx.editPage.gate.lensHint}}" placeholder="При нагреве проступают бледные символы…">
+              </div>
+              <div class="vd-td-row">
+                <label>Секретный / переведённый текст (хранится в Vault)</label>
+                <textarea name="secretHtml" rows="4" placeholder="Этот текст не попадает в страницу игрока до расшифровки…">{{editCtx.editPage.secretHtml}}</textarea>
+              </div>
+            </fieldset>
+
+            <fieldset class="vd-td-atts-ed">
+              <legend>Вложения страницы ({{editCtx.editPage.attachments.length}}/6)</legend>
+              <div class="vd-td-dropzone" data-tome-att-drop data-page-id="{{editCtx.editPage.id}}">
+                <i class="fa-solid fa-file-import"></i> Перетащите сюда рецепт, заклинание, предмет или чудовище
+              </div>
+              <button type="button" class="vd-tome-btn xs" data-action="gmAddClueAttachment" data-page-id="{{editCtx.editPage.id}}">
+                <i class="fa-solid fa-magnifying-glass"></i> + Улика Расследования
+              </button>
+              {{#each editCtx.editPage.attachments as |att|}}
+              <div class="vd-td-att-row">
+                <span class="lbl">{{att.label}}</span>
+                {{#if att.isBestiary}}
+                <button type="button" class="vd-tp-mini" data-action="gmToggleBestiaryTier" data-page-id="{{../editCtx.editPage.id}}" data-att-id="{{att.id}}" data-tooltip="Переключить уровень: народные / ведьмачьи">{{#if (eq att.bestiaryTier "witcher")}}Ведьм.{{else}}Нар.{{/if}}</button>
+                {{/if}}
+                {{#if att.isPhysicalItem}}
+                <button type="button" class="vd-tp-mini" data-action="gmToggleSingleClaim" data-page-id="{{../editCtx.editPage.id}}" data-att-id="{{att.id}}" data-tooltip="{{#if att.singleClaim}}Одноразовая находка на партию (нажмите для многоразовой){{else}}По разу на героя (нажмите для одноразовой){{/if}}">{{#if att.singleClaim}}1×{{else}}∞{{/if}}</button>
+                {{/if}}
+                {{#if att.claimedCount}}
+                <button type="button" class="vd-tp-mini" data-action="gmResetAttachment" data-page-id="{{../editCtx.editPage.id}}" data-att-id="{{att.id}}" data-tooltip="Сбросить «Забрано»"><i class="fa-solid fa-rotate-left"></i></button>
+                {{/if}}
+                <button type="button" class="vd-tp-mini danger" data-action="gmRemoveAttachment" data-page-id="{{../editCtx.editPage.id}}" data-att-id="{{att.id}}"><i class="fa-solid fa-xmark"></i></button>
+              </div>
+              {{/each}}
+            </fieldset>
+
+            <div class="vd-td-actions">
+              <button type="button" class="vd-tome-btn primary" data-action="savePageSettings"><i class="fa-solid fa-floppy-disk"></i> Сохранить страницу</button>
+            </div>
+          </div>
+          {{/if}}
+        </div>
+        {{/if}}
+      </div>
+    </aside>
+    {{/if}}
+  </div>
+</div>

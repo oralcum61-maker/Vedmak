@@ -43,7 +43,7 @@ const TextEditor = foundry.applications.ux.TextEditor.implementation;
 const OBJECT_ARRAYS = ["effects", "traits", "automation.statuses", "mods", "skillChoices", "branches", "components"];
 
 /** Без права правки: что работает (вкладки, просмотр эффекта, в чат) и что видно, но не нажимается. */
-const VIEW_ACTIONS = new Set(["tab", "effectEdit", "post"]);
+const VIEW_ACTIONS = new Set(["tab", "effectEdit", "post", "openLinkedTome"]);
 const INERT_ACTIONS = new Set(["effectToggle", "editImage"]);
 
 /** Новая пустая строка для массива. */
@@ -74,7 +74,8 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       effectEdit: VedmakItemSheet.#onEffectEdit,
       effectDelete: VedmakItemSheet.#onEffectDelete,
       effectToggle: VedmakItemSheet.#onEffectToggle,
-      post: VedmakItemSheet.#onPost
+      post: VedmakItemSheet.#onPost,
+      openLinkedTome: VedmakItemSheet.#onOpenLinkedTome
     }
   };
 
@@ -278,6 +279,20 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       context.byCost = Object.entries(system.automation.statusesByCost ?? {})
         .map(([cost, status]) => `${cost} Вын — ${CONFIG.statusEffects.find(e => e.id === status)?.name ?? status}`).join(", ");
     }
+    if (item.type === "gear") {
+      const tomeUuid = String(item.flags?.vedmak?.tomeUuid ?? "").trim();
+      const linkedDoc = tomeUuid ? await fromUuid(tomeUuid).catch(() => null) : null;
+      context.tomeUuid = tomeUuid;
+      context.linkedTomeName = linkedDoc?.name ?? "";
+      if (game.user?.isGM) {
+        const opts = { "": "— не привязано —" };
+        for (const j of (game.journal?.contents ?? [])) {
+          if (j.flags?.vedmak?.tome) opts[j.uuid] = j.name;
+        }
+        if (tomeUuid && !(tomeUuid in opts)) opts[tomeUuid] = linkedDoc?.name || tomeUuid;
+        context.tomeLinkOptions = opts;
+      }
+    }
     context.effects = item.effects.map(e => ({
       id: e.id, name: e.name, img: e.img, disabled: e.disabled, transfer: e.transfer,
       changes: describeChanges(e.system?.changes)
@@ -302,6 +317,20 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
         el.disabled = false;
         el.removeAttribute("disabled");
       }
+    }
+    // Перетаскивание Журнала на лист снаряжения привязывает фолиант/табличку (только ГМ)
+    if (game.user?.isGM && this.item.type === "gear" && !this.element.dataset.vdTomeDrop) {
+      this.element.dataset.vdTomeDrop = "1";
+      this.element.addEventListener("drop", async ev => {
+        let data = null;
+        try { data = JSON.parse(ev.dataTransfer?.getData("text/plain") || "null"); } catch {}
+        if (data?.type !== "JournalEntry" || !data?.uuid) return;
+        ev.preventDefault();
+        const j = await fromUuid(data.uuid).catch(() => null);
+        if (!j) return;
+        await this.item.setFlag("vedmak", "tomeUuid", j.uuid);
+        ui.notifications.info(`К «${this.item.name}» привязан фолиант «${j.name}».`);
+      });
     }
   }
 
@@ -428,5 +457,9 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
 
   static async #onPost() {
     await this.item.toChat();
+  }
+
+  static async #onOpenLinkedTome() {
+    return game.vedmak?.tomes?.openFromItem?.(this.item);
   }
 }

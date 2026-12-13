@@ -1,0 +1,177 @@
+{{!-- Чистая физическая страница без UI-шума (Heavy Lore aesthetic) --}}
+<div class="vd-tp-wrap side-{{side}} {{page.pageOverrideCls}}{{#if page.torn}} is-torn{{/if}}{{#if page.locked}} is-locked{{/if}}{{#if page.dropCap}} has-dropcap{{/if}}{{#if page.useRevealLens}} vd-tp-lens-surface{{/if}}" data-page-id="{{page.id}}">
+
+  {{#if page.hasStamp}}
+  <div class="vd-tp-stamp seal-col-{{page.stampColor}}" style="--vd-stamp-rot: {{page.stampAngle}}deg" aria-hidden="true">
+    <span>{{page.stampText}}</span>
+  </div>
+  {{/if}}
+
+  {{!-- Тихие кнопки ГМ или игрока-автора проявляются только при наведении на страницу --}}
+  {{#if isGM}}
+  <div class="vd-tp-gm-hover">
+    <button type="button" class="vd-tp-ghost" data-action="editPageSheet" data-page-id="{{page.id}}" data-tooltip="Редактор текста"><i class="fa-solid fa-pen"></i></button>
+    <button type="button" class="vd-tp-ghost{{#if page.torn}} on{{/if}}" data-action="gmToggleTorn" data-page-id="{{page.id}}" data-tooltip="{{#if page.torn}}Вклеить страницу обратно{{else}}Вырвать страницу{{/if}}"><i class="fa-solid fa-scissors"></i></button>
+    {{#if page.gate.enabled}}
+    <button type="button" class="vd-tp-ghost{{#if page.gate.unlockedForAll}} on{{/if}}" data-action="gmToggleGateUnlock" data-page-id="{{page.id}}" data-tooltip="{{#if page.gate.unlockedForAll}}Закрыть замок снова{{else}}Открыть перевод всем{{/if}}"><i class="fa-solid {{#if page.gate.unlockedForAll}}fa-lock-open{{else}}fa-lock{{/if}}"></i></button>
+    {{/if}}
+  </div>
+  {{else if page.canPlayerEditPage}}
+  <div class="vd-tp-gm-hover">
+    <button type="button" class="vd-tp-ghost" data-action="playerEditPage" data-page-id="{{page.id}}" data-tooltip="Править запись дневника"><i class="fa-solid fa-pen"></i></button>
+  </div>
+  {{/if}}
+
+  {{#if page.torn}}
+    <div class="vd-tp-torn-edge">
+      <p class="vd-tp-torn-note">Лист вырван из переплёта</p>
+      {{#if isGM}}
+      <div class="vd-tp-torn-acts">
+        <button type="button" class="vd-tp-ink-act" data-action="gmToggleTorn" data-page-id="{{page.id}}">Вклеить обратно</button>
+        <button type="button" class="vd-tp-ink-act" data-action="gmGiveTornScrap" data-page-id="{{page.id}}">Выдать клочком</button>
+      </div>
+      {{/if}}
+    </div>
+  {{/if}}
+
+  {{#if (or (not page.torn) isGM)}}
+    {{#if page.name}}
+    <h3 class="vd-tp-title">{{page.name}}</h3>
+    {{/if}}
+
+    {{#if page.isImage}}
+      <figure class="vd-tp-figure istyle-{{page.pageImgStyle}}">
+        {{#if page.imageSrc}}
+        <button type="button" class="vd-tp-img-btn" data-action="viewPageImg" data-img-src="{{page.imageSrc}}" data-img-caption="{{page.imageCaption}}" data-tooltip="Увеличить">
+          <img src="{{page.imageSrc}}" alt="{{page.name}}" loading="lazy" decoding="async">
+        </button>
+        {{/if}}
+        {{#if page.imageCaption}}<figcaption>{{page.imageCaption}}</figcaption>{{/if}}
+      </figure>
+    {{else}}
+      {{#if (and page.hasPageImgTop (not page.locked))}}
+      <figure class="vd-tp-figure pos-{{page.pageImgPos}} istyle-{{page.pageImgStyle}}">
+        <button type="button" class="vd-tp-img-btn" data-action="viewPageImg" data-img-src="{{page.pageImg}}" data-img-caption="{{page.pageImgCaption}}" data-tooltip="Увеличить">
+          <img src="{{page.pageImg}}" alt="{{page.pageImgCaption}}" loading="lazy" decoding="async">
+        </button>
+        {{#if page.pageImgCaption}}<figcaption>{{page.pageImgCaption}}</figcaption>{{/if}}
+      </figure>
+      {{/if}}
+
+      <div class="vd-tp-flow{{#if (and page.hasPageImgFloat (not page.locked))}} has-float{{/if}}">
+      {{#if (and page.hasPageImgFloat (not page.locked))}}
+      <figure class="vd-tp-figure pos-{{page.pageImgPos}} istyle-{{page.pageImgStyle}}">
+        <button type="button" class="vd-tp-img-btn" data-action="viewPageImg" data-img-src="{{page.pageImg}}" data-img-caption="{{page.pageImgCaption}}" data-tooltip="Увеличить">
+          <img src="{{page.pageImg}}" alt="{{page.pageImgCaption}}" loading="lazy" decoding="async">
+        </button>
+        {{#if page.pageImgCaption}}<figcaption>{{page.pageImgCaption}}</figcaption>{{/if}}
+      </figure>
+      {{/if}}
+
+      {{#if page.gate.enabled}}
+        {{#if isGM}}
+        <div class="vd-tp-gate-gm-line">
+          <span>{{page.gate.kindLabel}} · {{page.gate.skillLabel}} (СЛ {{page.gate.dc}}{{#if (and (eq page.gate.kind "language") page.gate.autoSkillMin)}}, авто {{page.gate.autoSkillMin}}+{{/if}})</span>
+          <button type="button" class="vd-tp-ink-act" data-action="gmToggleGateUnlock" data-page-id="{{page.id}}">
+            {{#if page.gate.unlockedForAll}}Закрыть снова{{else}}Открыть всем{{/if}}
+          </button>
+        </div>
+        {{/if}}
+
+        {{#if page.publicIntroHtml}}
+        <div class="vd-tp-body vd-tp-intro">{{{page.publicIntroHtml}}}</div>
+        {{/if}}
+
+        {{#if page.locked}}
+        <div class="vd-tp-scramble{{#if page.isRunicScript}} is-runes{{/if}}{{#if page.isCipherScript}} is-cipher{{/if}}">
+          {{#each page.scrambledLines}}<p>{{this}}</p>{{/each}}
+        </div>
+        {{#if (and page.useRevealLens page.lensHintText)}}
+        <div class="vd-tp-lens-hint{{#if lensOn}} is-active{{/if}}">{{page.lensHintText}}</div>
+        {{/if}}
+        <div class="vd-tp-gate-strip">
+          <span class="vd-tp-gate-hint">{{page.gate.hintText}}</span>
+          <div class="vd-tp-gate-btns">
+            <button type="button" class="vd-tp-ink-btn" data-action="decodePage" data-page-id="{{page.id}}">
+              Разобрать ({{page.gate.skillLabel}}, СЛ {{page.gate.dc}})
+            </button>
+            {{#if page.useRevealLens}}
+            <button type="button" class="vd-tp-ink-act" data-action="toggleLens">
+              {{#if lensOn}}Убрать свечу{{else}}Поднести свечу{{/if}}
+            </button>
+            {{/if}}
+          </div>
+        </div>
+        {{else if page.needsVaultFetch}}
+        <p class="vd-tp-fetching">Расшифровка…</p>
+        {{else}}
+        <div class="vd-tp-body vd-tp-decoded{{#if page.lensMasksDecoded}} is-lens-masked{{#if lensOn}} is-active{{/if}}{{/if}}">{{{page.enrichedHtml}}}</div>
+        {{#if page.useRevealLens}}
+        <div class="vd-tp-share-row">
+          {{#if page.lensMasksDecoded}}
+          <button type="button" class="vd-tp-ink-act" data-action="toggleLens">{{#if lensOn}}Убрать свечу{{else}}Поднести свечу к строкам{{/if}}</button>
+          <button type="button" class="vd-tp-ink-act" data-action="toggleLensBypass">Читать целиком</button>
+          {{/if}}
+        </div>
+        {{/if}}
+        {{#if page.canShareTranslation}}
+        <div class="vd-tp-share-row">
+          <button type="button" class="vd-tp-ink-act" data-action="shareTranslation" data-page-id="{{page.id}}">Поделиться переводом с отрядом</button>
+        </div>
+        {{/if}}
+        {{/if}}
+      {{else}}
+        <div class="vd-tp-body">{{{page.enrichedHtml}}}</div>
+      {{/if}}
+      </div>
+
+      {{#if (and page.hasPageImgBottom (not page.locked))}}
+      <figure class="vd-tp-figure pos-bottom istyle-{{page.pageImgStyle}}">
+        <button type="button" class="vd-tp-img-btn" data-action="viewPageImg" data-img-src="{{page.pageImg}}" data-img-caption="{{page.pageImgCaption}}" data-tooltip="Увеличить">
+          <img src="{{page.pageImg}}" alt="{{page.pageImgCaption}}" loading="lazy" decoding="async">
+        </button>
+        {{#if page.pageImgCaption}}<figcaption>{{page.pageImgCaption}}</figcaption>{{/if}}
+      </figure>
+      {{/if}}
+    {{/if}}
+
+    {{#if page.marginNote}}
+    <p class="vd-tp-gloss">{{page.marginNote}}</p>
+    {{/if}}
+
+    {{#if page.attachments.length}}
+    <section class="vd-tp-atts" aria-label="Вложения страницы">
+      {{#each page.attachments as |att|}}
+      <div class="vd-tp-slip kind-{{att.kind}}{{#if att.disabled}} is-done{{/if}}">
+        <div class="vd-tp-slip-txt">
+          <span class="vd-tp-slip-name">{{att.label}}</span>
+          {{#if att.sub}}<span class="vd-tp-slip-sub">{{att.sub}}</span>{{/if}}
+        </div>
+        <button type="button" class="vd-tp-ink-act" data-action="claimAttachment" data-page-id="{{../page.id}}" data-att-id="{{att.id}}" data-att-kind="{{att.kind}}"{{#if att.clueId}} data-has-link="1"{{/if}}{{#if att.disabled}} data-sem-disabled="1" disabled{{/if}}>
+          {{att.actionLabel}}
+        </button>
+        {{#if ../isGM}}
+        <button type="button" class="vd-tp-ghost sm" data-action="gmResetAttachment" data-page-id="{{../page.id}}" data-att-id="{{att.id}}" data-tooltip="Сбросить «Забрано»"><i class="fa-solid fa-rotate-left"></i></button>
+        {{/if}}
+      </div>
+      {{/each}}
+    </section>
+    {{/if}}
+
+    {{#if page.notes.length}}
+    <section class="vd-tp-notes" aria-label="Заметки на полях">
+      {{#each page.notes as |n|}}
+      <div class="vd-tp-note">
+        <span class="vd-tp-note-who">— {{n.authorLabel}}:</span>
+        <span class="vd-tp-note-txt">{{n.text}}</span>
+        {{#if n.canDelete}}
+        <button type="button" class="vd-tp-note-del" data-action="deleteMarginNote" data-page-id="{{../page.id}}" data-note-id="{{n.id}}" aria-label="Удалить пометку"><i class="fa-solid fa-xmark"></i></button>
+        {{/if}}
+      </div>
+      {{/each}}
+    </section>
+    {{/if}}
+  {{/if}}
+
+  <span class="vd-tp-folio" aria-hidden="true">{{page.number}}</span>
+</div>

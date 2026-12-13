@@ -1055,3 +1055,91 @@ export function registerCampaignToolsUiLazy() {
     header.append(btn);
   });
 }
+
+/* -------------------------------------------------------------------------- */
+/*  Ведьмачьи фолианты, свитки, каменные таблички и дневники (PLAN 4.367)     */
+/* -------------------------------------------------------------------------- */
+
+const loadTomes = () => Promise.all([ensureRareCss(), import("../campaign/tomes.mjs")]).then(([, m]) => {
+  m.registerTomes();
+  return m;
+});
+
+export const tomesLazyApi = {
+  create: opts => loadTomes().then(m => m.createWitcherTome(opts)),
+  openCreate: () => loadTomes().then(m => m.openCreateTomeDialog()),
+  list: () => loadTomes().then(m => m.listVisibleTomes()),
+  openFromItem: item => loadTomes().then(m => m.openTomeFromItem(item)),
+  show: (journal, opts) => loadTomes().then(m => m.showTomeToPlayers(journal, opts)),
+  giveAsItem: (journal, actor) => loadTomes().then(m => m.giveTomeAsItem(journal, actor)),
+  giveTornScrap: (journal, page, actor) => loadTomes().then(m => m.giveTornPageAsItem(journal, page, actor)),
+  restoreTornScrap: item => loadTomes().then(m => m.restoreTornPageFromItem(item)),
+  convertJournal: (journal, preset) => loadTomes().then(m => m.convertJournalToTome(journal, preset)),
+  createContractNotice: (contract, opts) => loadTomes().then(m => m.createContractNoticeTome(contract, opts)),
+  exportJson: journal => loadTomes().then(m => m.exportTomeToJson(journal)),
+  importJson: (raw, opts) => loadTomes().then(m => m.importTomeFromJson(raw, opts)),
+  savePreset: (label, cfg) => loadTomes().then(m => m.saveCustomTomePreset(label, cfg)),
+  deletePreset: key => loadTomes().then(m => m.deleteCustomTomePreset(key)),
+  presets: () => loadTomes().then(m => m.allTomePresets())
+};
+
+/** Лёгкая регистрация сокетов, кнопки «+ Фолиант» в Журнале и очистки loreVault при удалении записей. */
+export function registerTomesUiLazy() {
+  registerLazyGMHandler("vedmakTomeOp", () => import("../campaign/tomes.mjs").then(m => {
+    m.registerTomes();
+    return m;
+  }));
+
+  registerBroadcast("vedmakTomeShow", (data, senderId) => {
+    if (!game.users.get(senderId)?.isGM) return;
+    loadTomes().then(m => m.handleTomeShowBroadcast(data, senderId)).catch(() => {});
+  });
+
+  Hooks.on("renderJournalDirectory", (_app, html) => {
+    if (!game.user?.isGM) return;
+    const root = html instanceof HTMLElement ? html : html?.[0];
+    const header = root?.querySelector(".directory-header .header-actions") ?? root?.querySelector(".directory-header");
+    if (!header || header.querySelector(".vd-tome-create-btn")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "vd-tome-create-btn";
+    btn.innerHTML = '<i class="fa-solid fa-book-open"></i> + Фолиант';
+    btn.dataset.tooltip = "Создать ведьмачий фолиант, свиток с печатью, каменную табличку или полевой дневник";
+    btn.addEventListener("click", () => tomesLazyApi.openCreate());
+    header.append(btn);
+  });
+
+  // Контекстное меню Журналов (Foundry v14): в 1 клик оформить любой существующий JournalEntry как фолиант / свиток / табличку
+  Hooks.on("getJournalEntryContextOptions", (_app, options) => {
+    if (!Array.isArray(options)) return;
+    options.push({
+      name: "Открыть как ведьмачий фолиант",
+      icon: '<i class="fa-solid fa-book-open"></i>',
+      condition: li => {
+        if (!game.user?.isGM) return false;
+        const el = li instanceof HTMLElement ? li : li?.[0];
+        const id = el?.dataset?.entryId || el?.dataset?.documentId;
+        return Boolean(id && game.journal?.has(id));
+      },
+      callback: li => {
+        const el = li instanceof HTMLElement ? li : li?.[0];
+        const id = el?.dataset?.entryId || el?.dataset?.documentId;
+        const doc = id ? game.journal?.get(id) : null;
+        if (doc) tomesLazyApi.convertJournal(doc);
+      }
+    });
+  });
+
+  // Автоочистка зашифрованных страниц в loreVault при удалении Журнала или Страницы
+  Hooks.on("deleteJournalEntry", journal => {
+    if (!game.users.activeGM?.isSelf) return;
+    if (!journal?.flags?.[SYS]?.tome) return;
+    import("../campaign/tomes.mjs").then(m => m.pruneJournalVault(journal.id)).catch(() => {});
+  });
+  Hooks.on("deleteJournalEntryPage", page => {
+    if (!game.users.activeGM?.isSelf) return;
+    const vKey = page?.flags?.[SYS]?.tomePage?.gate?.vaultKey;
+    if (!vKey) return;
+    import("../campaign/tomes.mjs").then(m => m.deleteVaultEntry(vKey)).catch(() => {});
+  });
+}

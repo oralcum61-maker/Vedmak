@@ -409,7 +409,10 @@ export class HandoutsSpotlightApp extends HandlebarsApplicationMixin(Application
       spotlightCustom: HandoutsSpotlightApp.#onSpotlightCustom,
       replayHandout: HandoutsSpotlightApp.#onReplayHandout,
       loadHandout: HandoutsSpotlightApp.#onLoadHandout,
-      deleteHandout: HandoutsSpotlightApp.#onDeleteHandout
+      deleteHandout: HandoutsSpotlightApp.#onDeleteHandout,
+      createTome: HandoutsSpotlightApp.#onCreateTome,
+      openTome: HandoutsSpotlightApp.#onOpenTome,
+      showTome: HandoutsSpotlightApp.#onShowTome
     }
   };
 
@@ -472,12 +475,34 @@ export class HandoutsSpotlightApp extends HandlebarsApplicationMixin(Application
         preview: flat.length > 96 ? `${flat.slice(0, 93)}…` : flat
       };
     });
+    const TOME_META = {
+      tome:   { label: "Фолиант",  icon: "fa-book" },
+      scroll: { label: "Свиток",   icon: "fa-scroll" },
+      tablet: { label: "Табличка", icon: "fa-monument" },
+      diary:  { label: "Дневник",  icon: "fa-book-journal-whills" }
+    };
+    const tomes = (game.journal?.contents ?? [])
+      .filter(j => Boolean(j.flags?.[SYSTEM_ID]?.tome))
+      .sort((a, b) => compareRu(a.name, b.name))
+      .map(j => {
+        const tc = j.flags[SYSTEM_ID].tome;
+        const meta = TOME_META[tc.format] ?? TOME_META.tome;
+        return {
+          id: j.id,
+          name: j.name,
+          formatLabel: meta.label,
+          icon: meta.icon,
+          subtitle: String(tc.subtitle ?? ""),
+          pagesCount: j.pages?.size ?? 0
+        };
+      });
     return {
       styles: Object.entries(HANDOUT_STYLES).map(([key, v]) => ({ key, label: v.label, selected: key === this.#draft.style })),
       players,
       skills,
       draft: this.#draft,
-      archive
+      archive,
+      tomes
     };
   }
 
@@ -550,6 +575,26 @@ export class HandoutsSpotlightApp extends HandlebarsApplicationMixin(Application
     const title = String(root.querySelector('input[name="artTitle"]')?.value ?? "").trim();
     const subtitle = String(root.querySelector('input[name="artSub"]')?.value ?? "").trim();
     await showArtSpotlight({ img, title, subtitle });
+  }
+
+  static async #onCreateTome() {
+    const j = await game.vedmak?.tomes?.openCreate?.();
+    if (j && this.rendered) this.render();
+  }
+
+  static async #onOpenTome(_event, target) {
+    const id = target?.dataset?.id || target?.closest("[data-id]")?.dataset?.id;
+    const j = id ? game.journal?.get(id) : null;
+    if (!j) return ui.notifications.warn("Фолиант не найден.");
+    await j.sheet?.render({ force: true });
+  }
+
+  static async #onShowTome(_event, target) {
+    const id = target?.dataset?.id || target?.closest("[data-id]")?.dataset?.id;
+    const j = id ? game.journal?.get(id) : null;
+    if (!j) return ui.notifications.warn("Фолиант не найден.");
+    const selectedUsers = [...(this.element?.querySelectorAll('input[name="hoUser"]:checked') ?? [])].map(el => el.value);
+    await game.vedmak?.tomes?.show?.(j, { targetUsers: selectedUsers });
   }
 }
 

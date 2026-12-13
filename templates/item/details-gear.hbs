@@ -18,6 +18,21 @@
     </div>
     {{/if}}
     <label class="wide">Эффект <textarea name="system.effect" rows="3">{{system.effect}}</textarea></label>
+    {{#if (or tomeLinkOptions tomeUuid)}}
+    <div class="vd-grid g2" style="align-items:end;margin-top:6px">
+      {{#if tomeLinkOptions}}
+      <label data-tooltip="Привязанный фолиант, свиток или каменная табличка — также можно перетащить запись Журнала прямо на это окно">
+        Привязанный фолиант / табличка
+        <select name="flags.vedmak.tomeUuid">{{selectOptions tomeLinkOptions selected=tomeUuid}}</select>
+      </label>
+      {{else}}
+      <label>Привязанный фолиант<span>{{linkedTomeName}}</span></label>
+      {{/if}}
+      {{#if tomeUuid}}
+      <button type="button" data-action="openLinkedTome"><i class="fa-solid fa-book-open"></i> Читать</button>
+      {{/if}}
+    </div>
+    {{/if}}
   </fieldset>
   {{#if container}}
   {{!-- Контейнер (PLAN 4.313): сумка, рюкзак, сундук — в него кладут вещи персонажа --}}

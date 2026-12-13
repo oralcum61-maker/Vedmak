@@ -48,6 +48,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
       addStep: ContractBoardApp.#onAddStep,
       deleteStep: ContractBoardApp.#onDeleteStep,
       postNotice: ContractBoardApp.#onPostNotice,
+      toNoticeTome: ContractBoardApp.#onToNoticeTome,
       completeOrder: ContractBoardApp.#onCompleteOrder,
       toMystery: ContractBoardApp.#onToMystery,
       spawnMonsters: ContractBoardApp.#onSpawnMonsters,
@@ -707,6 +708,15 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     if (c) {
       playSound("parchment");
       await postContractNotice(c);
+    }
+  }
+
+  static async #onToNoticeTome() {
+    if (!game.user.isGM || !this.selectedContract) return;
+    const c = contracts().find(x => x.id === this.selectedContract);
+    if (c) {
+      playSound("parchment");
+      await game.vedmak?.tomes?.createContractNotice?.(c, { open: true });
     }
   }
 

@@ -52,7 +52,7 @@ const LIMITED_TEMPLATE = "systems/vedmak/templates/actor/limited.hbs";
  * вкладки, просмотр предмета и эффекта, карточка в чат, монеты из добычи в свой кошелёк.
  */
 const VIEW_ACTIONS = new Set(["tab", "itemEdit", "effectEdit", "itemPost", "abilityPost", "lootCoins",
-  "toggleTrainedOnly", "toggleCombatView", "showPortrait"]);
+  "toggleTrainedOnly", "toggleCombatView", "showPortrait", "readTome"]);
 
 /**
  * Действия на строках, которые сами что-то показывают (основа проверки, надето ли, включён ли эффект, какие
@@ -110,6 +110,7 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       containerPut: async function (_e, t) { const it = this.actor.items.get(t.closest("[data-item-id]")?.dataset.itemId); if (it) await chooseContainer(this.actor, it); },
       containerTakeOut: async function (_e, t) { const it = this.actor.items.get(t.closest("[data-item-id]")?.dataset.itemId); if (it) await takeOut(this.actor, it); },
       useBagConsumable: VedmakActorSheet.#onUseBagConsumable,
+      readTome: VedmakActorSheet.#onReadTome,
       openVerbalDuel: VedmakActorSheet.#onOpenVerbalDuel,
       itemPost: onItemPost,
       effectCreate: onEffectCreate,
@@ -890,6 +891,14 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     await postCard(this.actor, name,
       `<p>Использовано из сумки${left > 0 ? ` (осталось ${left})` : " (последнее)"}.</p>${effect ? `<p class="hint">${foundry.utils.escapeHTML(effect)}</p>` : ""}`,
       { icon: "fa-solid fa-utensils", cls: "item" });
+  }
+
+  /** Открыть привязанный к предмету снаряжения фолиант / свиток / табличку (PLAN 4.367). */
+  static async #onReadTome(_event, target) {
+    const id = target.closest("[data-item-id]")?.dataset.itemId;
+    const item = id ? this.actor.items.get(id) : null;
+    if (!item) return;
+    return game.vedmak?.tomes?.openFromItem?.(item);
   }
 
   _onClose(options) {

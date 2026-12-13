@@ -89,7 +89,7 @@ Foundry скачает последнюю версию и сам будет пр
   На баннере рас — медальон ведьмака по дизайну CD Projekt RED (фанатский контент).
 - Обложка системы (`assets/cover/`, `docs/brand/`) и иллюстрации гайда (`docs/guide/img/`) сгенерированы нейросетью
   по заказу автора; название на обложке наложено шрифтом системы.
-- Шрифты Forum и IBM Plex Sans в `fonts/` — SIL Open Font License 1.1.
+- Шрифты в `fonts/` (Forum, IBM Plex Sans, Cormorant Garamond, Marck Script, Caveat, Philosopher, Triodion) — SIL Open Font License 1.1 (см. `fonts/ИСТОЧНИКИ.txt`).
 - Фактуры в `assets/textures/` — из материалов ambientCG, CC0 1.0 (см. `assets/textures/ИСТОЧНИКИ.txt`).
 - Значки-медальоны в `assets/icons/` (состояния «Страх», «В полёте», «Бесплотен», значки эффектов худа, слон бестиария)
   собраны `tools/make-icons.mjs` из рисунков game-icons.net (Lorc, Delapouite), CC BY 3.0 — см. `assets/icons/ИСТОЧНИКИ.txt`.

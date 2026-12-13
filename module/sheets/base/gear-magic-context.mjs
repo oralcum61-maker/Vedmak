@@ -138,6 +138,7 @@ export function prepareGearContext(actor, context) {
     if (isContainer(item)) out.isBag = true;
     const chk = item.flags?.vedmak?.bankCheck;
     if (chk && !chk.cashed) out.canCashCheck = true;
+    if (item.flags?.vedmak?.tomeUuid) out.canReadTome = true;
     return out;
   };
   const known = new Set(Object.keys(CATS));
@@ -181,7 +182,12 @@ export function prepareGearContext(actor, context) {
             || /еда|провиз|паёк|фляг|вино|пиво|эль|мёд|напит|бинт|мазь|зель|отвар/i.test(`${i.name} ${i.system.effect ?? ""}`)
           );
           let useAction = "", useLabel = "", useIcon = "";
-          if (alchAct) {
+          if (!inStoredBag && i.type === "gear" && (i.flags?.vedmak?.tomeUuid || i.flags?.vedmak?.tomePageFrag)) {
+            const isFrag = Boolean(i.flags?.vedmak?.tomePageFrag);
+            useAction = "readTome";
+            useLabel = isFrag ? "Вклеить лист в фолиант" : "Читать фолиант / табличку";
+            useIcon = isFrag ? "fa-scissors" : "fa-book-open";
+          } else if (alchAct) {
             useAction = "useAlchemical";
             useLabel = ALCHEMY_ACTIONS[alchAct] || "Применить";
             useIcon = alchAct === "oil" ? "fa-droplet" : alchAct === "throw" ? "fa-bomb"

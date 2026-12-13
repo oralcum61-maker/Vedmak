@@ -1,0 +1,2 @@
+/* vedmak Radmin VPN bundle (code-split) — built from vedmak.mjs */
+import"./core-821308DA.mjs";import{a,b,c,d,e,f,g,h,i,j,k}from"./chunk-U6PO7PMI.mjs";export{a as HANDOUTS_ARCHIVE_SETTING,b as HANDOUT_STYLES,j as HandoutsSpotlightApp,e as deleteHandoutFromArchive,c as readHandoutsArchive,k as registerHandoutsHandlers,f as renderArtSpotlightOverlay,h as renderHandoutOverlay,d as saveHandoutToArchive,g as showArtSpotlight,i as showWitcherHandout};

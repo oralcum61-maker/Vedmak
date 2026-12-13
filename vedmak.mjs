@@ -21,6 +21,7 @@ import { SettlementSheet } from "./module/sheets/settlement-sheet.mjs";
 import { UnitSheet } from "./module/sheets/unit-sheet.mjs";
 import { BuildingSheet } from "./module/sheets/building-sheet.mjs";
 import { EstateSheet } from "./module/sheets/estate-sheet.mjs";
+import { TomeJournalSheet } from "./module/sheets/tome-sheet.mjs";
 import { registerResourceHooks } from "./module/settlement/resources.mjs";
 import { ResourceLibrary, RESOURCE_DRAG } from "./module/apps/resource-library.mjs";
 import { RESOURCE_CATEGORIES, getResourceLibrary } from "./module/config/resources-core.mjs";
@@ -100,7 +101,8 @@ import {
   partyBestiaryLazyApi, registerPartyBestiaryUiLazy,
   clocksLazyApi, soundboardLazyApi, handoutsLazyApi, registerGmLiveToolsLazy,
   campaignHubLazyApi, gmGeneratorsLazyApi, commandPaletteLazyApi, gmQuickLazyApi, verbalDuelLazyApi,
-  registerCampaignToolsUiLazy
+  registerCampaignToolsUiLazy,
+  tomesLazyApi, registerTomesUiLazy
 } from "./module/apps/lazy-ui.mjs";
 import {
   contractsLazyApi, wantedLazyApi, diseasesLazyApi, bankLazyApi, estateLazyApi,
@@ -243,6 +245,7 @@ Hooks.once("init", () => {
   registerCampaignToolsUiLazy();
   registerPartyBestiaryUiLazy();
   registerGmLiveToolsLazy();
+  registerTomesUiLazy();
   registerBuiltInFeatures({ combatTechniques });
   registerRareChatCssHook();
 
@@ -274,6 +277,9 @@ Hooks.once("init", () => {
   });
   DSC.registerSheet(ActiveEffect, SYSTEM_ID, VedmakEffectConfig, {
     makeDefault: true, label: "VEDMAK.SheetEffect"
+  });
+  DSC.registerSheet(JournalEntry, SYSTEM_ID, TomeJournalSheet, {
+    makeDefault: false, label: "VEDMAK.SheetTome"
   });
 
   registerHelpers();
@@ -384,6 +390,7 @@ Hooks.once("init", () => {
     clocks: clocksLazyApi,
     soundboard: soundboardLazyApi,
     handouts: handoutsLazyApi,
+    tomes: tomesLazyApi,
     campaignHub: campaignHubLazyApi,
     gmGenerators: gmGeneratorsLazyApi,
     palette: commandPaletteLazyApi,

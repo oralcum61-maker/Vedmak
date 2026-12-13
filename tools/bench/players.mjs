@@ -363,6 +363,126 @@ try {
   ok(tab === "Правитель: Свой", `на вкладке «Связи» своего листа игрок выделен на общей карте (${tab})`);
   await gm.ev(`game.settings.set("vedmak", "relationMaps", JSON.parse(${JSON.stringify(savedMap)})).then(() => 1)`);
 
+  // Ведьмачьи фолианты и свитки (PLAN 4.367): 2-клиентский антиспойлер, OBSERVER-кнопки, ломка сургуча, пометки и права
+  const savedVault = await gm.ev(`JSON.stringify(game.settings.get("vedmak", "loreVault") ?? { v: 1, entries: {} })`);
+  const tomeSetup = await gm.ev(`(async () => {
+    const TCFG = await import("/systems/vedmak/module/config/tomes.mjs");
+    const TMOD = await import("/systems/vedmak/module/campaign/tomes.mjs");
+    const scr = await game.vedmak.tomes.create({
+      name: "Правитель: Тайный свиток",
+      preset: "ancientScroll",
+      folderName: "",
+      open: false,
+      initialPageTitle: "Зашифрованный указ",
+      initialContent: "<p>Открытый заголовок указа.</p>"
+    });
+    const pg = scr.pages.contents[0];
+    const vKey = TMOD.vaultKeyFor(scr.id, pg.id);
+    await TMOD.writeVaultEntry(vKey, { html: "<p>СЕКРЕТНЫЙ_ПАРОЛЬ_2CLIENT</p>", attachments: [] });
+    await pg.setFlag("vedmak", TCFG.TOME_PAGE_FLAG, TCFG.normalizePageConfig({
+      ...TCFG.getPageConfig(pg),
+      gate: { enabled: true, kind: "language", skill: "langElder", dc: 18, autoSkillMin: 4, vaultKey: vKey, publicHint: "Старшая Речь", unlockedForAll: false, unlockedBy: [] }
+    }));
+    await scr.update({ ownership: { default: 0, ${P}: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER } });
+    return { journalId: scr.id, pageId: pg.id };
+  })()`);
+  await sleep(1000);
+  const plTome = await pl.ev(`(async () => {
+    const TMOD = await import("/systems/vedmak/module/campaign/tomes.mjs");
+    const j = game.journal.get(${JSON.stringify(tomeSetup.journalId)});
+    const pg = j?.pages?.get(${JSON.stringify(tomeSetup.pageId)});
+    if (!j || !pg) return { missing: true };
+    const leakedInDoc = JSON.stringify(j.toObject()).includes("СЕКРЕТНЫЙ_ПАРОЛЬ_2CLIENT");
+    await j.sheet.render({ force: true });
+    await new Promise(r => setTimeout(r, 900));
+    const sealBtn = j.sheet.element?.querySelector(".vd-seal-btn");
+    const sealBtnClickable = Boolean(sealBtn && !sealBtn.disabled);
+    const hasEditDrawerBtn = Boolean(j.sheet.element?.querySelector('[data-action="toggleEditMode"]'));
+    const brk = await TMOD.tomeOp({ op: "breakSeal", journalId: j.id });
+    await new Promise(r => setTimeout(r, 700));
+    await j.sheet.render();
+    await new Promise(r => setTimeout(r, 500));
+    const leakedInDom = (j.sheet.element?.textContent || "").includes("СЕКРЕТНЫЙ_ПАРОЛЬ_2CLIENT");
+    const directRead = await TMOD.tomeOp({ op: "readVault", journalId: j.id, pageId: pg.id, actorUuid: game.actors.get(${JSON.stringify(hero)})?.uuid ?? "" });
+    const tryReseal = await TMOD.tomeOp({ op: "setSeal", journalId: j.id, broken: false });
+    const tryGmUnlock = await TMOD.tomeOp({ op: "gmToggleGateUnlock", journalId: j.id, pageId: pg.id, openForAll: true });
+    const addNote = await TMOD.tomeOp({ op: "addMarginNote", journalId: j.id, pageId: pg.id, text: "Заметка игрока на полях" });
+    await j.sheet.close();
+    return {
+      leakedInDoc, sealBtnClickable, hasEditDrawerBtn,
+      brokeSeal: Boolean(brk?.ok), leakedInDom,
+      directReadBlocked: !directRead?.ok,
+      resealBlocked: !tryReseal?.ok,
+      gmUnlockBlocked: !tryGmUnlock?.ok,
+      noteAdded: Boolean(addNote?.ok)
+    };
+  })()`);
+  ok(!plTome.missing && !plTome.leakedInDoc && !plTome.leakedInDom && plTome.directReadBlocked,
+    `фолиант: секрет из loreVault не утёк игроку в документ/DOM и заблокирован в readVault (${JSON.stringify(plTome)})`);
+  ok(plTome.sealBtnClickable && !plTome.hasEditDrawerBtn && plTome.brokeSeal && plTome.noteAdded,
+    "фолиант: игрок-Наблюдатель может сломать печать и оставить пометку на полях, но не видит кнопки редактора ГМ");
+  ok(plTome.resealBlocked && plTome.gmUnlockBlocked,
+    "фолиант: ГМ-операции (повторная печать и принудительное открытие замка) отклонены игроку");
+  // Ведущий кладёт свиток на стол → окно открывается у игрока по сокету vedmakTomeShow
+  await gm.ev(`(async () => { const j = game.journal.get(${JSON.stringify(tomeSetup.journalId)}); await game.vedmak.tomes.show(j, { skipDialog: true }); return 1; })()`);
+  await sleep(1200);
+  const shownAtPlayer = await pl.ev(`(async () => { const j = game.journal.get(${JSON.stringify(tomeSetup.journalId)}); const r = !!j?.sheet?.rendered; if (r) await j.sheet.close(); return r; })()`);
+  ok(shownAtPlayer, "фолиант: «На стол» (vedmakTomeShow) автоматически открывает свиток у игрока");
+  await gm.ev(`(async () => { await game.journal.get(${JSON.stringify(tomeSetup.journalId)})?.delete(); return 1; })()`);
+
+  // 12b. Фолиант v2: замок обложки по паролю в loreVault, вклейка клочка игроком и режим дневника игроков (allowPlayerWrite)
+  const v2Setup = await gm.ev(`(async () => {
+    const TCFG = await import("/systems/vedmak/module/config/tomes.mjs");
+    const TMOD = await import("/systems/vedmak/module/campaign/tomes.mjs");
+    const book = await game.vedmak.tomes.create({
+      name: "Правитель: Запертый дневник",
+      preset: "witcherDiary",
+      folderName: "",
+      open: false,
+      initialPageTitle: "Запись 1",
+      initialContent: "<p>Начало пути.</p>"
+    });
+    const pg1 = book.pages.contents[0];
+    await pg1.setFlag("vedmak", TCFG.TOME_PAGE_FLAG, TCFG.normalizePageConfig({ ...TCFG.getPageConfig(pg1), torn: true }));
+    await book.setFlag("vedmak", TCFG.TOME_FLAG, TCFG.normalizeTomeConfig({
+      ...TCFG.getTomeConfig(book),
+      allowPlayerWrite: true,
+      coverLock: { enabled: true, mode: "passphrase", skill: "pickLock", dc: 18, hint: "Школа Волка", unlockedForAll: false, unlockedBy: [] }
+    }));
+    await TMOD.writeVaultEntry(TMOD.coverLockVaultKey(book.id), { html: "Каэр Морхен" });
+    await book.update({ ownership: { default: 0, ${P}: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER } });
+    const hActor = await Actor.create({ name: "Правитель: читатель", type: "character", ownership: { default: 0, ${P}: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER } });
+    const scrap = await TMOD.giveTornPageAsItem(book, pg1, hActor);
+    return { bookId: book.id, pageId: pg1.id, heroId: hActor.id, scrapId: scrap?.id ?? "" };
+  })()`);
+  await sleep(900);
+  const plV2 = await pl.ev(`(async () => {
+    const TMOD = await import("/systems/vedmak/module/campaign/tomes.mjs");
+    const TCFG = await import("/systems/vedmak/module/config/tomes.mjs");
+    const j = game.journal.get(${JSON.stringify(v2Setup.bookId)});
+    const hActor = game.actors.get(${JSON.stringify(v2Setup.heroId)});
+    const scrap = hActor?.items?.get(${JSON.stringify(v2Setup.scrapId)});
+    if (!j || !scrap) return { missing: true };
+    const passLeaked = JSON.stringify(j.toObject()).includes("Каэр Морхен");
+    const blockedWhileLocked = !(await TMOD.tomeOp({ op: "playerAddPage", journalId: j.id, title: "Рано", html: "<p>x</p>" }))?.ok;
+    const wrongPassRejected = !(await TMOD.tomeOp({ op: "unlockCover", journalId: j.id, passphrase: "не то" }))?.ok;
+    const rightPassOk = Boolean((await TMOD.tomeOp({ op: "unlockCover", journalId: j.id, passphrase: "каэр морхен" }))?.ok);
+    await new Promise(r => setTimeout(r, 400));
+    const restoreOk = Boolean(await TMOD.restoreTornPageFromItem(scrap));
+    await new Promise(r => setTimeout(r, 400));
+    const pageRestored = !TCFG.getPageConfig(j.pages.get(${JSON.stringify(v2Setup.pageId)})).torn;
+    const scrapConsumed = !hActor.items.get(${JSON.stringify(v2Setup.scrapId)});
+    const addPg = await TMOD.tomeOp({ op: "playerAddPage", journalId: j.id, title: "Запись игрока", html: "<p>Полевой отчёт.</p>" });
+    const editPg = addPg?.pageId ? await TMOD.tomeOp({ op: "playerWritePage", journalId: j.id, pageId: addPg.pageId, title: "Запись игрока (обновл.)", html: "<p>Дописано у костра.</p>" }) : null;
+    await j.sheet?.close?.();
+    return { passLeaked, blockedWhileLocked, wrongPassRejected, rightPassOk, restoreOk, pageRestored, scrapConsumed, playerAdded: Boolean(addPg?.ok), playerEdited: Boolean(editPg?.ok) };
+  })()`);
+  ok(!plV2.missing && !plV2.passLeaked && plV2.blockedWhileLocked && plV2.wrongPassRejected && plV2.rightPassOk,
+    `фолиант v2: пароль замка обложки скрыт в loreVault, операции заблокированы до вскрытия, верное слово открывает книгу (${JSON.stringify(plV2)})`);
+  ok(plV2.restoreOk && plV2.pageRestored && plV2.scrapConsumed && plV2.playerAdded && plV2.playerEdited,
+    "фолиант v2: игрок вклеил вырванный клочок (предмет потрачен) и дописал/исправил запись в дневнике отряда");
+  await gm.ev(`(async () => { await game.journal.get(${JSON.stringify(v2Setup.bookId)})?.delete(); await game.actors.get(${JSON.stringify(v2Setup.heroId)})?.delete(); await game.settings.set("vedmak", "loreVault", JSON.parse(${JSON.stringify(savedVault)})); return 1; })()`);
+
   const errs = await pl.ev("window.__errs ?? []");
   ok(!errs.length, `у игрока без ошибок${errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""}`);
 } catch (e) {
