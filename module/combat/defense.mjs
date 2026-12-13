@@ -595,22 +595,28 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
   // Рассеивание успешно, только если бросок больше броска заклинателя (стр. 102): ничья — в пользу магии
   const hit = cfg.defense === "dispel" ? margin >= 0 : margin > 0;
   const notes = [];
+  let defStaSpent = 0;
+  let wearItemId = null;
+  let wearLoss = 0;
   if (cfg.defense === "heliotrope") {
-    const cost = dispelCost(attack);
-    await actor.update({ "system.sta.value": Math.max(0, actor.system.sta.value - cost) });
-    notes.push(`Гелиотроп: −${cost} Вын (половина от ${attack.spell.cost ?? 0}).`);
+    const costVal = dispelCost(attack);
+    defStaSpent += costVal;
+    await actor.update({ "system.sta.value": Math.max(0, actor.system.sta.value - costVal) });
+    notes.push(`Гелиотроп: −${costVal} Вын (половина от ${attack.spell.cost ?? 0}).`);
   }
   if (cfg.defense === "dispel") {
-    const cost = dispelCost(attack);
-    await actor.update({ "system.sta.value": Math.max(0, actor.system.sta.value - cost) });
-    notes.push(`Рассеивание: −${cost} Вын (половина от ${attack.spell.cost ?? 0}).`);
-    if (cost > (actor.system.derived?.vigor ?? 0)) notes.push("Цена выше Энергии — перегрузка по правилам сотворения.");
+    const costVal = dispelCost(attack);
+    defStaSpent += costVal;
+    await actor.update({ "system.sta.value": Math.max(0, actor.system.sta.value - costVal) });
+    notes.push(`Рассеивание: −${costVal} Вын (половина от ${attack.spell.cost ?? 0}).`);
+    if (costVal > (actor.system.derived?.vigor ?? 0)) notes.push("Цена выше Энергии — перегрузка по правилам сотворения.");
   }
 
   // Вын за дополнительную защиту
   if (cost.combatant) {
     await cost.combatant.setFlag("vedmak", "defenses", { round: game.combat.round, count: cost.count + 1 });
     if (cost.cost) {
+      defStaSpent += cost.cost;
       await actor.update({ "system.sta.value": Math.max(0, actor.system.sta.value - cost.cost) });
       notes.push(`Дополнительная защита в раунде: −${cost.cost} Вын.`);
     }
@@ -626,7 +632,8 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
       // и запись посчитанного числа поднимала бы надёжность с каждым блоком
       const rwWear = weaponRunewords(attack.weapon).reduce((n, r) => n + (r.fx.extraWear || 0), 0);
       // «Сокрушающая сила»: двойной разрушающий урон щиту и оружию (стр. 299)
-      const wearLoss = (attack.crushing ? 2 : 1) + rwWear;
+      wearLoss = (attack.crushing ? 2 : 1) + rwWear;
+      wearItemId = item.item.id;
       const src = item.item._source.system.reliability;
       await item.item.update({ "system.reliability.value": Math.max(0, src.value - wearLoss) });
       const rel = item.item.system.reliability;
@@ -691,7 +698,15 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
     fumbleText: dispelFumble ? magicFumble(roll.fumbleValue).text : roll.fumble ? fumbleText(fumbleKind, roll.fumbleValue) : "",
     fumbleLabel: dispelFumble ? "Магический провал" : roll.fumble ? CONFIG.VEDMAK.FUMBLES[fumbleKind].label : "",
     fumble: roll.fumble && !dispelFumble ? { kind: fumbleKind, value: roll.fumbleValue, itemId: item?.item?.id ?? null } : null,
-    fumbleAuto: !!(roll.fumble && !dispelFumble && fumbleEffect(fumbleKind, roll.fumbleValue))
+    fumbleAuto: !!(roll.fumble && !dispelFumble && fumbleEffect(fumbleKind, roll.fumbleValue)),
+    undoMeta: {
+      staSpent: defStaSpent,
+      combatantId: cost.combatant?.id ?? null,
+      combatId: game.combat?.id ?? null,
+      wearItemId,
+      wearLoss,
+      luckSpent: Number(cfg.luck) || 0
+    }
   });
   const card = await postDefense(message, data, actor, { rolls: roll.rolls ?? [], messageMode: cfg.messageMode });
   // Ошеломление атакующего — после карточки: ведущий проверяет по ней, что парирование было и кто парировал

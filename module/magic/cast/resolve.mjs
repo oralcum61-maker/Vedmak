@@ -8,12 +8,13 @@ import {
 import { performCheck } from "../../dice/check.mjs";
 import { statusRollMods } from "../../combat/statuses.mjs";
 import { applyStatus } from "../../combat/damage/apply.mjs";
-import { currentTargets, actorToken, targetInfo } from "../../combat/common.mjs";
+import { currentTargets, actorToken, actorTokenDoc, targetInfo } from "../../combat/common.mjs";
+import { tokenCenter3D, tokenLevelId, levelBaseElevation } from "../../core/levels.mjs";
 import { asGM, resolveActor } from "../../core/sockets.mjs";
 import { postCard } from "../../core/cards.mjs";
 import {
   parseArea, parseZoneDuration, zonesAvailable, placeZone, autoZoneShape, createZone, zoneTokens,
-  removeZones, zonesOf, pointInZone, ZONE_COLORS
+  removeZones, zonesOf, pointInZone, resolveZoneLevelId, ZONE_COLORS
 } from "../../combat/zones.mjs";
 import { spellAuto, spellAutomation } from "../../config/spell-auto.mjs";
 import { buffDuration, buffData, applyBuff, buffLine, allyTarget } from "../buffs.mjs";
@@ -433,8 +434,10 @@ export async function castSpell(actor, item, opts = {}) {
   }
 
   // Облако двимеритовой бомбы: в нём магию творить нельзя (корник, бомбы)
-  const caster = actorToken(actor);
-  const cloud = caster && zonesOf(canvas.scene).find(r => r.flags.vedmak.zone.noMagic && pointInZone(r, caster.center));
+  const casterDoc = actorTokenDoc(actor, canvas?.scene) ?? actorToken(actor)?.document ?? null;
+  const casterPt = casterDoc ? tokenCenter3D(casterDoc) : null;
+  const casterLvl = casterDoc ? tokenLevelId(casterDoc) : null;
+  const cloud = casterPt && zonesOf(casterDoc?.parent ?? canvas.scene).find(r => r.flags.vedmak.zone.noMagic && pointInZone(r, casterPt, casterLvl));
   if (cloud) {
     ui.notifications.warn(`${actor.name} в облаке «${cloud.name}» — магию творить нельзя.`);
     return null;
@@ -534,18 +537,21 @@ export async function castSpell(actor, item, opts = {}) {
   let region = null;
   const zoneColor = ZONE_COLORS[s.element] ?? ZONE_COLORS.mixed;
   let placed = null;
+  // Если цель стоит на видимом нижнем/другом этаже (напр. каст с балкона), зона ложится на этаж цели
+  const targetZoneLevelId = resolveZoneLevelId(targets, canvas?.level?.id ?? null);
   if (area && zonesAvailable()) {
     if (opts.keepArea && targets.length) {
       const originTok = actorToken(actor);
       const tDoc = targets[0]?.tokenUuid ? fromUuidSync(targets[0].tokenUuid) : null;
       const tTok = tDoc?.object ?? (targets[0]?.actorUuid ? actorToken(resolveActor(targets[0].actorUuid)) : null);
       const autoSh = autoZoneShape(area, originTok, tTok);
-      if (autoSh) placed = { shape: autoSh };
+      if (autoSh) placed = { shape: autoSh, levelId: targetZoneLevelId };
     } else {
-      placed = await placeZone(area, { name: item.name, color: zoneColor });
+      placed = await placeZone(area, { name: item.name, color: zoneColor, levelId: targetZoneLevelId });
     }
   }
   if (placed?.cancelled) return null;
+  const resolvedZoneLevel = placed?.levelId ?? targetZoneLevelId;
   if (placed?.shape) {
     const duration = await parseZoneDuration(s.duration, { cost: cfg.cost, doubleRoll: !!actorRuneword(actor, "doubleDurationRoll") });
     // Долгая зона с уроном или статусами бьёт всех внутри в начале каждого хода заклинателя
@@ -556,14 +562,17 @@ export async function castSpell(actor, item, opts = {}) {
     const auraDef = zoneAuraFor(item.name);
     const aura = auraDef ? { ...auraDef, value: auraDef.valueFrom === "vigor" ? (d.vigor ?? 0) : cfg.cost, img: item.img } : null;
     region = await createZone(placed.shape, { name: item.name, color: zoneColor, actor, itemName: item.name, duration, maintainItemId: item.id,
+      levelId: resolvedZoneLevel,
       extra: { itemId: item.id, repeat, aura, createdRound: game.combat?.started ? game.combat.round : null } });
-    targets = zoneTokens(placed.shape, { region, exclude: actorToken(actor) }).map(targetInfo);
+    targets = zoneTokens(placed.shape, { region, exclude: actorToken(actor), levelId: resolvedZoneLevel }).map(targetInfo);
   }
 
-  // Зона уходит в карточку (config.zone): по ней эффект знает, куда бить конусом или где вспыхнуть кругу
+  // Зона уходит в карточку (config.zone): по ней эффект знает этаж, регион, куда бить конусом или где вспыхнуть кругу
   if (placed?.shape) {
     const z = placed.shape;
-    cfg = { ...cfg, zone: { type: z.type, x: z.x, y: z.y, radius: z.radius, rotation: z.rotation ?? 0, angle: z.angle ?? null } };
+    const zElev = levelBaseElevation(canvas?.scene, resolvedZoneLevel);
+    cfg = { ...cfg, zone: { type: z.type, x: z.x, y: z.y, radius: z.radius, rotation: z.rotation ?? 0, angle: z.angle ?? null,
+      level: resolvedZoneLevel ?? null, regionId: region?.id ?? null, elevation: zElev } };
   }
   const message = await performCast(actor, item, cfg, targets);
   // Заклинание не сработало — зона не нужна

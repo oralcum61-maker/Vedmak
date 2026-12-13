@@ -26,6 +26,7 @@ const SAFE_WORLD_SETTINGS = new Set([
   "bankLedger", "contracts", "factions", "customWantedRegions", "diplomatRumors", "mysteries",
   "calendar", "calendarWeather", "calendarFlow", "calendarHolidays", "calendarHiddenFestivals", "calendarReminders",
   "gmNotes", "gmScreenPins", "councilTowns", "region", "encounterPresets", "settlementTemplates",
+  "customScenePresets", "sceneWorkshopPresets",
   "schemaVersion", "migrationsDone", "textEditsSignature", "packFoldersDone"
 ]);
 

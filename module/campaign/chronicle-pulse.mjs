@@ -237,7 +237,8 @@ async function runChroniclePulse(worldTime, delta) {
   }
 
   /* ---- 4. Смена месяца Континента: Банк (#6) ---- */
-  if (monthChanged && ccEnabled("continentalBank")) {
+  const pulseState = game.settings.get("vedmak", "chroniclePulseState") ?? {};
+  if (monthChanged && ccEnabled("continentalBank") && pulseState.lastBankMonth !== monthKey) {
     const accounts = bankLedger().accounts;
     if (accounts.length) {
       const preview = await accrueMonthlyBankInterest({ apply: false });
@@ -271,6 +272,35 @@ async function runChroniclePulse(worldTime, delta) {
       }
     }
     if (remChanged) await saveCalendarReminders(rems);
+  }
+
+  /* ---- 5b. Истёкшие сроки расследований и авто-тик Часов прогресса (PLAN 4.363) ---- */
+  if (dayChanged) {
+    try {
+      const mList = game.settings.get("vedmak", "mysteries")?.list ?? [];
+      for (const m of mList) {
+        if (m.solved || !Number.isFinite(m.deadlineAt)) continue;
+        if (m.deadlineAt > prevTime && m.deadlineAt <= worldTime) {
+          blocks.push(`<div class="vd-pulse-item">
+            <div><b><i class="fa-solid fa-magnifying-glass"></i> Срок расследования истёк:</b> «${esc(m.goal)}»!</div>
+            <div class="vd-chat-acts">
+              <button type="button" class="vd-chat-btn" data-vedmak="pulseOpenMystery" data-mystery-id="${esc(m.id)}">Открыть дело</button>
+            </div>
+          </div>`);
+        }
+      }
+    } catch {}
+    try {
+      const clkStore = game.settings.get("vedmak", "progressClocks");
+      const autoClks = (clkStore?.clocks ?? []).filter(c => c.autoDayTick && c.filled < c.segments);
+      if (autoClks.length) {
+        const { tickClock } = await import("../apps/clocks-timers.mjs");
+        for (const c of autoClks) {
+          await tickClock(c.id, 1);
+          blocks.push(`<div class="vd-pulse-item"><div><b><i class="fa-solid fa-clock"></i> Часы прогресса «${esc(c.name)}»:</b> +1 сегмент за прошедший день (${Math.min(c.segments, c.filled + 1)}/${c.segments}).</div></div>`);
+        }
+      }
+    } catch {}
   }
 
   /* ---- 6. Готовые заказы крафта и ремонта во всех лавках мира (включая закрытые окна) ---- */
@@ -502,5 +532,9 @@ export const PULSE_CHAT_HANDLERS = {
   async pulseOpenContract(_msg, button) {
     const id = button.dataset.contractId;
     game.vedmak?.contracts?.open?.(id ? { contractId: id } : {});
+  },
+  async pulseOpenMystery(_msg, button) {
+    const id = button.dataset.mysteryId;
+    game.vedmak?.investigation?.open?.(id || null);
   }
 };

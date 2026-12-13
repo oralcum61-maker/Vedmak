@@ -6,6 +6,7 @@ import { RESIST_KEYS } from "../config/combat.mjs";
 import { STATUS_EFFECTS } from "./statuses.mjs";
 import { traitSummary } from "./monster-traits.mjs";
 import { actorToken, tokenDistance } from "./common.mjs";
+import { sameOrVisibleLevel, tokenLevelId } from "../core/levels.mjs";
 
 export const SUSCEPT_SHORT = {
   silver: "серебро", meteorite: "метеорит", fire: "огонь", dimeritium: "двимерит",
@@ -102,6 +103,7 @@ function pickPriorityTarget(actor) {
     if (hp <= 0 || a.statuses?.has("dead")) continue;
     const myDisp = myTok?.document?.disposition ?? myTok?.disposition;
     if (myTok && t.document.disposition === myDisp && myDisp !== 0) continue;
+    if (myTok && !sameOrVisibleLevel(myTok, t, scene)) continue;
 
     const hpPct = Math.round((hp / hpMax) * 100);
     const rawDist = myTok ? tokenDistance(myTok, t) : null;
@@ -110,6 +112,7 @@ function pickPriorityTarget(actor) {
     const vigor = a.system?.derived?.vigor ?? 0;
 
     let score = 10;
+    if (myTok && tokenLevelId(myTok) && tokenLevelId(t) && tokenLevelId(myTok) !== tokenLevelId(t)) score -= 6;
     const reasons = [];
     if (dist !== null) {
       score += Math.max(0, 16 - dist);

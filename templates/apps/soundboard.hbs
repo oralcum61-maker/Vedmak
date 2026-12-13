@@ -1,0 +1,52 @@
+<div class="vd-tool-shell vd-sb-shell">
+  <header class="vd-tool-head">
+    <div>
+      <div class="vd-tool-kicker">Живая атмосфера · Звуки транслируются всем игрокам</div>
+      <h2>Аудиопульт ведущего</h2>
+    </div>
+    <button type="button" class="vd-tbtn sm danger" data-action="stopAllPlaylists"><i class="fa-solid fa-volume-xmark"></i> Тишина (стоп музыка)</button>
+  </header>
+
+  <div class="vd-sb-scroll">
+    <section class="vd-tool-card">
+      <h3>Плейлисты настроения и автомузыка боя</h3>
+      {{#if playlists.length}}
+      <div class="vd-sb-pl-grid">
+        {{#each playlists}}
+        <button type="button" class="vd-tbtn sm{{#if playing}} primary{{/if}}" data-action="togglePlaylist" data-id="{{id}}">
+          <i class="fa-solid {{#if playing}}fa-stop{{else}}fa-play{{/if}}"></i> {{name}} <small>({{count}})</small>
+        </button>
+        {{/each}}
+      </div>
+      <div class="vd-sb-auto-row">
+        <label class="vd-chk"><input type="checkbox" name="autoEnabled" {{#if autoCfg.enabled}}checked{{/if}}><span>Автомузыка боя</span></label>
+        <select name="combatPl" aria-label="Плейлист для боя">
+          <option value="">— Боевой плейлист —</option>
+          {{#each playlists}}<option value="{{id}}" {{#if isCombat}}selected{{/if}}>{{name}}</option>{{/each}}
+        </select>
+        <select name="calmPl" aria-label="Спокойный плейлист">
+          <option value="">— После боя (тишина) —</option>
+          {{#each playlists}}<option value="{{id}}" {{#if isCalm}}selected{{/if}}>{{name}}</option>{{/each}}
+        </select>
+        <button type="button" class="vd-tbtn sm accent" data-action="saveAutoConfig">Сохранить</button>
+      </div>
+      {{else}}
+      <p class="muted">В мире пока нет плейлистов Foundry. Создайте плейлисты на вкладке «Плейлисты», и они появятся здесь.</p>
+      {{/if}}
+    </section>
+
+    {{#each groups}}
+    <section class="vd-tool-card">
+      <h3><i class="fa-solid {{icon}}"></i> {{label}}</h3>
+      <div class="vd-sb-pads">
+        {{#each pads}}
+        <button type="button" class="vd-sb-pad" data-action="playSfx" data-key="{{key}}" data-tooltip="Проиграть «{{label}}» всем игрокам ({{key}})">
+          <i class="fa-solid fa-volume-high"></i>
+          <span>{{label}}</span>
+        </button>
+        {{/each}}
+      </div>
+    </section>
+    {{/each}}
+  </div>
+</div>

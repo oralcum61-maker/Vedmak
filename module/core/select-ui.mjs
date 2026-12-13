@@ -27,8 +27,8 @@ export function upgradeSelect(el, { onlyVisible = false } = {}) {
   const width = el.getBoundingClientRect().width;
   if (onlyVisible && width <= 0 && !hiddenOverlay) return false;
   DONE.add(el);
-  if (width > 0 && !hiddenOverlay) {
-    // Естественная ширина обычного списка — по самому длинному пункту
+  if (width > 0 && !hiddenOverlay && !el.closest("multi-select")) {
+    // Естественная ширина обычного списка — по самому длинному пункту (внутри multi-select не фиксируем, чтобы не зажимать теги)
     const saved = el.style.cssText;
     el.style.setProperty("width", "auto", "important");
     el.style.setProperty("flex", "none", "important");

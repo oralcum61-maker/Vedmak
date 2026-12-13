@@ -14,7 +14,9 @@ import {
   hasTechnique, catAimReduction, viperDualBonus, catSetActive,
   hasTwoDifferentWeapons, isSpearOrLance, isSwordWeapon
 } from "../combat-techniques.mjs";
-import { resolveActor, armWoundParts } from "../common.mjs";
+import { resolveActor, armWoundParts, actorTokenDoc } from "../common.mjs";
+import { wallCover } from "../cover.mjs";
+import { tokenElevationDelta, sameOrVisibleLevel, hasSurfaceBetween, tokenLevelId } from "../../core/levels.mjs";
 import {
   drainOption, schoolWaiveLabel, usesArm, monsterExtraAction,
   weaponReachMeters, weaponReachLabel, targetMeleeReach, equippedOneHandedWeapons, offhandPenalty
@@ -217,6 +219,48 @@ export async function attackDialog(actor, src, targets, cfg, suggested) {
   }
   if (src.concealNote) {
     propChips.push(`<span class="chip" data-tooltip="Оружие легко спрятать"><span>${esc(src.concealNote)}</span></span>`);
+  }
+  // Превышение высоты / другой этаж / сплошное перекрытие между атакующим и целью (Foundry v14 Levels)
+  const targetDoc = (() => { try { return targets[0]?.tokenUuid ? fromUuidSync(targets[0].tokenUuid) : null; } catch { return null; } })();
+  const fromDoc = targetDoc?.parent ? actorTokenDoc(actor, targetDoc.parent) : null;
+  if (fromDoc && targetDoc && fromDoc.parent === targetDoc.parent) {
+    const scene = fromDoc.parent;
+    const dz = tokenElevationDelta(fromDoc, targetDoc);
+    if (dz !== null && Math.abs(dz) >= 1) {
+      const arrow = dz > 0 ? "↑" : "↓";
+      const sign = dz > 0 ? "+" : "−";
+      const absZ = Math.round(Math.abs(dz) * 10) / 10;
+      propChips.push(`<span class="chip" data-elev-chip data-tooltip="Разница высот между целью и атакующим"><span>Высота <b>${arrow} ${sign}${absZ} м</b></span></span>`);
+      if (dz <= -2) {
+        propHints.push(`<p class="hint">Позиция на возвышенности (+${absZ} м над целью).</p>`);
+      } else if (dz >= 2) {
+        propHints.push(`<p class="hint">Цель на возвышенности (+${absZ} м выше атакующего).</p>`);
+      }
+    }
+    const lvlA = tokenLevelId(fromDoc);
+    const lvlB = tokenLevelId(targetDoc);
+    if (lvlA && lvlB && lvlA !== lvlB) {
+      const lvlName = scene.levels?.get(lvlB)?.name ?? "другом этаже";
+      if (!sameOrVisibleLevel(fromDoc, targetDoc)) {
+        propHints.push(`<p class="hint warn">Цель на этаже «${esc(lvlName)}» — этажи не просматриваются друг с друга.</p>`);
+      } else if (hasSurfaceBetween(fromDoc, targetDoc, "sight")) {
+        propHints.push(`<p class="hint warn">Между этажами («${esc(lvlName)}») сплошное перекрытие — проверьте линию видимости.</p>`);
+      }
+    } else if (dz !== null && Math.abs(dz) >= 1 && hasSurfaceBetween(fromDoc, targetDoc, "sight")) {
+      propHints.push(`<p class="hint warn">Между высотами на пути сплошное перекрытие (навес/платформа) — проверьте линию видимости.</p>`);
+    }
+    // Предпросмотр укрытия и темноты на сцене прямо в диалоге атаки (PLAN 4.363)
+    const cov = wallCover(fromDoc.uuid, targetDoc.uuid);
+    if (cov) {
+      propChips.push(`<span class="chip" data-cover-chip data-tooltip="Цель прикрыта укрытием: при попадании ПБ укрытия вычитается из урона"><span>Укрытие <b>${esc(cov.label)} (${cov.sp} ПБ)</b></span></span>`);
+      propHints.push(`<p class="hint">На линии удара укрытие «${esc(cov.label)}» (${cov.sp} ПБ).</p>`);
+    }
+    const dark = Number(scene.environment?.darknessLevel ?? 0);
+    if (dark >= 0.6) {
+      const darkPct = Math.round(dark * 100);
+      propChips.push(`<span class="chip" data-dark-chip data-tooltip="Уровень темноты на сцене ${darkPct}%"><span>Тьма <b>${darkPct}%</b></span></span>`);
+      propHints.push(`<p class="hint">На сцене темно (${darkPct}%) — без факела, Кошки или ночного зрения учтите штраф темноты.</p>`);
+    }
   }
   if (!src.isRanged && dist !== null) {
     const gridLimit = canvas.grid?.distance ?? 2;

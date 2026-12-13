@@ -1,0 +1,101 @@
+<div class="vd-st-presets-tab">
+  {{!-- 1. Кисть света Ведьмака --}}
+  <section class="vd-st-box">
+    <h3><i class="fa-solid fa-fire-flame-curved"></i> Кисть света «Ведьмак» (11 готовых пресетов)</h3>
+    <p class="vd-st-hint">Нажмите пресет — окно свернётся, а ЛКМ по карте поставит готовый источник света с радиусами в метрах, анимацией и привязкой к текущему этажу. ПКМ / Esc — выход.</p>
+    <div class="vd-st-preset-grid">
+      {{#each lightPresets}}
+      <button type="button" class="vd-st-pcard" data-action="startLightBrush" data-preset="{{key}}">
+        <i class="{{icon}}" style="color:{{color}}"></i>
+        <span><b>{{label}}</b><small>{{hint}}</small></span>
+      </button>
+      {{/each}}
+    </div>
+  </section>
+
+  {{!-- 2. Палитра стен + Врезка дверей и окон --}}
+  <section class="vd-st-box">
+    <div class="vd-st-sec-head">
+      <h3><i class="fa-solid fa-dungeon"></i> Стены с ПБ укрытия (flags.vedmak.cover) и врезка проёмов</h3>
+      <div class="vd-st-cut-acts">
+        <button type="button" class="vd-st-btn" data-action="startCutOpening" data-kind="door" data-tooltip="Клик по стене разрежет её на 3 сегмента и вставит деревянную дверь"><i class="fa-solid fa-door-closed"></i> Врезать дверь</button>
+        <button type="button" class="vd-st-btn" data-action="startCutOpening" data-kind="secret" data-tooltip="Разрезать стену и вставить тайную дверь"><i class="fa-solid fa-user-secret"></i> Тайную</button>
+        <button type="button" class="vd-st-btn" data-action="startCutOpening" data-kind="window" data-tooltip="Разрезать стену и вставить окно PROXIMITY"><i class="fa-solid fa-border-all"></i> Окно</button>
+      </div>
+    </div>
+    <p class="vd-st-hint">Клик включает пресет для рисования новых стен (с ПБ, звуком и анимацией двери). Кнопка справа применяет пресет к уже выделенным стенам.</p>
+    <div class="vd-st-preset-grid">
+      {{#each wallPresets}}
+      <div class="vd-st-pcard-wrap {{#if active}}active{{/if}}">
+        <button type="button" class="vd-st-pcard {{#if active}}active{{/if}}" data-action="activateWallPreset" data-preset="{{key}}">
+          <i class="{{icon}}"></i>
+          <span><b>{{label}}</b><small>{{hint}}</small></span>
+        </button>
+        <button type="button" class="vd-st-ibtn" data-action="applyWallPresetSelected" data-preset="{{key}}" data-tooltip="Применить «{{label}}» к выделенным стенам на холсте"><i class="fa-solid fa-check-double"></i></button>
+      </div>
+      {{/each}}
+    </div>
+  </section>
+
+  {{!-- 3. Пресеты акустики --}}
+  <section class="vd-st-box">
+    <h3><i class="fa-solid fa-volume-high"></i> Акустика (AmbientSound с приглушением сквозь стены и полы)</h3>
+    <div class="vd-st-preset-grid five">
+      {{#each soundPresets}}
+      <button type="button" class="vd-st-pcard" data-action="placeSoundPreset" data-preset="{{key}}">
+        <i class="{{icon}}"></i>
+        <span><b>{{label}}</b><small>{{hint}}</small></span>
+      </button>
+      {{/each}}
+    </div>
+  </section>
+
+  {{!-- 4. Кисть декора (Stamp/Scatter) и Составные Мини-префабы --}}
+  <div class="vd-st-two-col">
+    <section class="vd-st-box">
+      <h3><i class="fa-solid fa-stamp"></i> Кисть декора (Stamp / Scatter тайлов)</h3>
+      <p class="vd-st-hint">Выберите 1 или несколько картинок (камни, кусты, бочки) — кисть ставит их кликом с разбросом масштаба, поворота и отражения.</p>
+      <div class="vd-st-file-row">
+        <input type="text" name="stampSrcs" class="vd-st-in" value="{{stampSrcsText}}" placeholder="Путь к картинке (через запятую — пул)…">
+        <button type="button" class="vd-st-ibtn" data-action="pickStampImg" data-tooltip="Добавить файл через FilePicker"><i class="fa-solid fa-folder-plus"></i></button>
+        <button type="button" class="vd-st-ibtn danger" data-action="clearStampImgs" data-tooltip="Очистить пул"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="vd-st-bulk-grid">
+        <label><small>Ширина (кл.)</small><input type="number" name="stampW" class="vd-st-in" value="1" min="0.25" max="12" step="0.25"></label>
+        <label><small>Высота (кл.)</small><input type="number" name="stampH" class="vd-st-in" value="1" min="0.25" max="12" step="0.25"></label>
+        <label><small>Разброс %</small><input type="number" name="stampJitter" class="vd-st-in" value="15" min="0" max="50" step="5"></label>
+      </div>
+      <div class="vd-st-checks">
+        <label class="vd-st-chk"><input type="checkbox" name="stampRandRot" checked><span>Случ. поворот</span></label>
+        <label class="vd-st-chk"><input type="checkbox" name="stampRandFlip"><span>Отражение X</span></label>
+        <label class="vd-st-chk"><input type="checkbox" name="stampSnap"><span>По сетке</span></label>
+        <label class="vd-st-chk"><input type="checkbox" name="stampLocked"><span>Запереть</span></label>
+      </div>
+      <div class="vd-st-box-foot">
+        <span></span>
+        <button type="button" class="vd-st-btn primary" data-action="startTileBrush"><i class="fa-solid fa-paintbrush"></i> Запустить кисть</button>
+      </div>
+    </section>
+
+    <section class="vd-st-box">
+      <h3><i class="fa-solid fa-cubes"></i> Составные мини-префабы (Тайл + Свет + Стена + Триггер)</h3>
+      <div class="vd-st-preset-grid two">
+        {{#each miniPrefabs}}
+        <div class="vd-st-pcard-wrap">
+          <button type="button" class="vd-st-pcard" data-action="startPrefabBrush" data-prefab-id="{{id}}">
+            <i class="{{icon}}"></i>
+            <span><b>{{name}}</b><small>{{hint}}</small></span>
+          </button>
+          {{#if custom}}
+          <button type="button" class="vd-st-ibtn danger" data-action="deleteWorkshopPrefab" data-prefab-id="{{id}}" data-tooltip="Удалить префаб"><i class="fa-solid fa-xmark"></i></button>
+          {{/if}}
+        </div>
+        {{/each}}
+      </div>
+      <div class="vd-st-file-row">
+        <input type="text" name="newPrefabName" class="vd-st-in" placeholder="Сохранить выделенное на холсте как префаб…">
+        <button type="button" class="vd-st-btn" data-action="capturePrefab"><i class="fa-solid fa-floppy-disk"></i> Сохранить</button>
+      </div>
+    </section>
+  </div>
+</div>

@@ -172,30 +172,31 @@ export function resolveHudActor(hud = null) {
 }
 
 /**
- * Найти последнюю в чате свежую непрореагированную карточку атаки, направленную на этого актора.
- * По умолчанию сканирует последние 12 сообщений чата (лёгкая проверка для баннера входящей атаки).
+ * Найти очередь свежих непрореагированных атак, направленных на этого актора (PLAN 4.363).
  */
-export function findIncomingAttack(actor, limit = 12) {
-  if (!actor || !actor.isOwner) return null;
+export function findIncomingAttacks(actor, limit = 24, maxCount = 3) {
+  if (!actor || !actor.isOwner) return [];
   const all = game.messages?.contents ?? [];
-  if (!all.length) return null;
+  if (!all.length) return [];
   const msgs = limit > 0 ? all.slice(-limit) : all;
   const actorTokUuid = actor.token?.uuid ?? actorToken(actor)?.document?.uuid ?? null;
   const matchesTarget = t => (actorTokUuid && t?.tokenUuid ? t.tokenUuid === actorTokUuid : t?.actorUuid === actor.uuid);
   const defendedIds = new Set();
+  const seenAtk = new Set();
+  const out = [];
 
   for (let i = msgs.length - 1; i >= 0; i--) {
     const m = msgs[i];
     const f = m?.flags?.vedmak;
     if (!f) continue;
-    if (f.defense?.kind === "defense" && matchesTarget(f.defense.defender) && f.defense.attackMessageId) {
+    if (f.defense?.kind === "defense" && !f.defense.reverted && matchesTarget(f.defense.defender) && f.defense.attackMessageId) {
       defendedIds.add(f.defense.attackMessageId);
       continue;
     }
     if (f.attack?.kind === "attack") {
-      if (m.visible === false) continue;
+      if (m.visible === false || f.attack.reverted) continue;
       const atkId = f.defensePrompt?.attackMessageId ?? m.id;
-      if (defendedIds.has(atkId)) continue;
+      if (defendedIds.has(atkId) || seenAtk.has(atkId)) continue;
       if (f.attack.spell && !f.attack.spell.works) continue;
       const hitTarget = (f.attack.targets ?? []).find(matchesTarget);
       if (!hitTarget) continue;
@@ -205,12 +206,13 @@ export function findIncomingAttack(actor, limit = 12) {
         const realMsg = game.messages.get(atkId);
         if (realMsg?.flags?.vedmak?.defended?.[dk] && game.messages.has(realMsg.flags.vedmak.defended[dk])) continue;
       }
+      seenAtk.add(atkId);
       const attackerName = f.attack.attacker?.name || "Противник";
       const attackLabel = f.attack.label || "Атака";
       const total = f.attack.hidden ? "?" : (f.attack.roll?.total ?? "");
       const aimLabel = f.attack.aimLabel || "";
       const subParts = [attackLabel, total !== "" ? `итог ${total}` : "", aimLabel ? `в ${aimLabel}` : ""].filter(Boolean);
-      return {
+      out.push({
         message: m,
         messageId: m.id,
         target: hitTarget,
@@ -222,10 +224,93 @@ export function findIncomingAttack(actor, limit = 12) {
         aimLabel,
         sub: subParts.join(" · "),
         tip: `Входящая атака от ${attackerName} (${subParts.join(" · ")}) — нажмите, чтобы выбрать защиту (Shift — лучшая защита сразу)`
-      };
+      });
+      if (out.length >= maxCount) break;
     }
   }
-  return null;
+  return out;
+}
+
+/** Последняя свежая непрореагированная атака, направленная на актора (с числом остальных в очереди). */
+export function findIncomingAttack(actor, limit = 24) {
+  const q = findIncomingAttacks(actor, limit, 3);
+  if (!q.length) return null;
+  const top = q[0];
+  if (q.length > 1) {
+    top.queueCount = q.length;
+    top.extraCount = q.length - 1;
+    top.sub = `${top.sub} · ещё ${q.length - 1}`;
+  }
+  return top;
+}
+
+const dismissedToastIds = new Set();
+let lastToastTopId = "";
+
+/**
+ * Всплывающее окно входящей атаки для игрока (PLAN 4.363): работает даже если Combat HUD свёрнут или закрыт!
+ * Показывает кнопки быстрой защиты (Уклон / Позиция / Блок / Парир.) без поиска карточки в чате.
+ */
+export function syncIncomingToast() {
+  if (!game?.ready || game.user?.isGM) {
+    document.getElementById("vd-incoming-toast")?.remove();
+    return;
+  }
+  const candidates = [];
+  const ctrl = canvas?.tokens?.controlled?.[0]?.actor;
+  if (ctrl?.isOwner) candidates.push(ctrl);
+  if (game.user.character?.isOwner && !candidates.includes(game.user.character)) candidates.push(game.user.character);
+  let queue = [];
+  let ownerActor = null;
+  for (const a of candidates) {
+    const q = findIncomingAttacks(a, 24, 3).filter(x => !dismissedToastIds.has(x.messageId));
+    if (q.length) { queue = q; ownerActor = a; break; }
+  }
+  const existing = document.getElementById("vd-incoming-toast");
+  if (!queue.length || !ownerActor) {
+    existing?.remove();
+    lastToastTopId = "";
+    return;
+  }
+  const top = queue[0];
+  if (top.messageId !== lastToastTopId) {
+    lastToastTopId = top.messageId;
+    import("../../fx/sounds.mjs").then(m => m.playSound?.("ui-turn")).catch(() => {});
+  }
+  const el = existing ?? Object.assign(document.createElement("aside"), { id: "vd-incoming-toast", className: "vd-incoming-toast" });
+  const parryKey = top.isRanged ? "deflect" : "parry";
+  const parryLbl = top.isRanged ? "Отбить" : "Парир.";
+  el.innerHTML = `
+    <div class="vd-it-head">
+      <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+      <div class="vd-it-txt">
+        <b>Атака на ${esc(ownerActor.name)}</b>
+        <small>${esc(top.attackerName)}: ${esc(top.sub)}${queue.length > 1 ? ` (+${queue.length - 1} в очереди)` : ""}</small>
+      </div>
+      <button type="button" class="vd-it-x" data-act="dismiss" title="Скрыть уведомление"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="vd-it-acts">
+      <button type="button" data-def="dodge">Уклон</button>
+      <button type="button" data-def="reposition">Позиция</button>
+      <button type="button" data-def="block">Блок</button>
+      <button type="button" data-def="${parryKey}">${parryLbl}</button>
+    </div>`;
+  el.onclick = async ev => {
+    const xBtn = ev.target.closest('[data-act="dismiss"]');
+    if (xBtn) {
+      dismissedToastIds.add(top.messageId);
+      syncIncomingToast();
+      return;
+    }
+    const defBtn = ev.target.closest("button[data-def]");
+    if (!defBtn) return;
+    const msg = game.messages.get(top.messageId);
+    if (!msg) return syncIncomingToast();
+    const { defend } = await import("../../combat/defense.mjs");
+    await defend(msg, top.target, defBtn.dataset.def, { skipDialog: ev.shiftKey });
+    syncIncomingToast();
+  };
+  if (!existing) document.body.append(el);
 }
 
 /** Легковесная подписка на сообщения чата с атаками/защитами для мгновенного обновления баннера в HUD. */
@@ -237,16 +322,20 @@ export function registerHudChatHooks(onRelevant) {
     const vf = msg?.flags?.vedmak;
     return !!(vf && (vf.attack || vf.defense || vf.defended));
   };
+  const notifyAll = () => {
+    onRelevant();
+    syncIncomingToast();
+  };
   Hooks.on("createChatMessage", msg => {
-    if (relevant(msg)) onRelevant();
+    if (relevant(msg)) notifyAll();
   });
   Hooks.on("updateChatMessage", (msg, changes) => {
     const cf = changes?.flags?.vedmak;
     const vf = msg?.flags?.vedmak;
-    if (cf?.defended || cf?.attack || vf?.defended || vf?.attack) onRelevant();
+    if (cf?.defended || cf?.attack || vf?.defended || vf?.attack) notifyAll();
   });
   Hooks.on("deleteChatMessage", msg => {
-    if (relevant(msg)) onRelevant();
+    if (relevant(msg)) notifyAll();
   });
 }
 

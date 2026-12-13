@@ -15,7 +15,8 @@ import { SKILLS } from "../config/skills.mjs";
 import { performCheck } from "../dice/check.mjs";
 import { statusRollMods, fearEffect } from "../combat/statuses.mjs";
 import { applyStatus } from "../combat/damage/apply.mjs";
-import { combatantFor, actorToken } from "../combat/common.mjs";
+import { combatantFor, actorToken, actorTokenDoc } from "../combat/common.mjs";
+import { spawnPlacementFor } from "../core/levels.mjs";
 import { resolveActor } from "../core/sockets.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
 import { buildSkillParts } from "../core/skill-parts.mjs";
@@ -734,7 +735,7 @@ export async function spawnGoetiaDemon(caster, {
     return { spawned: false, needsGMButton: false, token: null, actorDoc: null, reason: `Демон «${greater ? cfg.greaterName : cfg.name}» не найден в Бестиарии.` };
   }
 
-  const tok = caster ? actorToken(caster) : null;
+  const tok = caster ? (actorTokenDoc(caster, canvas.scene) ?? actorToken(caster)?.document ?? null) : null;
   const cx = tok ? tok.x : (canvas.scene.dimensions.sceneX + canvas.scene.dimensions.sceneWidth / 2);
   const cy = tok ? tok.y : (canvas.scene.dimensions.sceneY + canvas.scene.dimensions.sceneHeight / 2);
   const step = canvas.scene.grid?.size || 100;
@@ -742,6 +743,7 @@ export async function spawnGoetiaDemon(caster, {
   const td = await actorDoc.getTokenDocument({
     x: Math.round(cx + step * 1.5),
     y: Math.round(cy),
+    ...spawnPlacementFor(tok, canvas.scene),
     name: tokenName,
     disposition
   });
@@ -1022,10 +1024,11 @@ async function spawnUnrestMonsters(message, button) {
   const monsterName = button.dataset.monster || "Призрак";
   const count = Math.max(1, Math.min(10, Number(button.dataset.count) || 1));
   const caster = resolveActor(button.dataset.actor);
-  const tok = caster ? actorToken(caster) : null;
+  const tok = caster ? (actorTokenDoc(caster, canvas.scene) ?? actorToken(caster)?.document ?? null) : null;
   const cx = tok ? tok.x : (canvas.scene.dimensions.sceneX + canvas.scene.dimensions.sceneWidth / 2);
   const cy = tok ? tok.y : (canvas.scene.dimensions.sceneY + canvas.scene.dimensions.sceneHeight / 2);
   const step = canvas.scene.grid?.size || 100;
+  const placement = spawnPlacementFor(tok, canvas.scene);
 
   let actorDoc = game.actors.find(a => a.type === "monster" && normName(a.name) === normName(monsterName));
   if (!actorDoc) {
@@ -1048,6 +1051,7 @@ async function spawnUnrestMonsters(message, button) {
     const td = await actorDoc.getTokenDocument({
       x: Math.round(cx + Math.cos(angle) * step * 1.5),
       y: Math.round(cy + Math.sin(angle) * step * 1.5),
+      ...placement,
       disposition: CONST.TOKEN_DISPOSITIONS.HOSTILE
     });
     docs.push(td.toObject());

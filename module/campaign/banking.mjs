@@ -521,7 +521,7 @@ async function execAddCoOwner({ accountId, actorId, feeCurrency = "crowns", waiv
   return acc;
 }
 
-async function execTakeLoan({ accountId, currency = "crowns", principal = 1000, feePct, note = "" }, userId) {
+async function execTakeLoan({ accountId, currency = "crowns", principal = 1000, feePct, note = "", termDays = 90 }, userId) {
   const user = game.users.get(userId);
   if (!user) return null;
   if (!validCurrency(currency)) {
@@ -555,6 +555,8 @@ async function execTakeLoan({ accountId, currency = "crowns", principal = 1000, 
     ? Math.max(0, Math.min(50, Number(feePct)))
     : defaultPct;
   const totalDue = Math.round(p * (1 + pct / 100));
+  const issuedAt = game.time?.worldTime ?? 0;
+  const daysTerm = Math.max(7, Math.min(365, Math.round(Number(termDays) || 90)));
   const loan = {
     id: foundry.utils.randomID(),
     currency,
@@ -562,7 +564,8 @@ async function execTakeLoan({ accountId, currency = "crowns", principal = 1000, 
     feePct: pct,
     totalDue,
     paid: 0,
-    issuedAt: game.time?.worldTime ?? 0,
+    issuedAt,
+    dueAt: issuedAt + daysTerm * 86400,
     note: String(note ?? "").trim()
   };
   acc.loans ??= [];

@@ -111,3 +111,72 @@
 .vd-combat-tracker .combat-controls a.combat-control {
   font-family: var(--vd-font-body); border-radius: 2px;
 }
+
+
+/* ─── Боевой пульт ГМ в трекере: правка ПЗ/Вын, анти-спойлер и мини-статблок (PLAN 4.363) ─── */
+.vd-ct-bar.editable { cursor: var(--cursor-pointer, pointer); }
+.vd-ct-bar.editable:hover { border-color: #c9a352; }
+.vd-ct-masked { font-style: italic; color: #e2c98d !important; }
+.vd-ct-ico {
+  flex: none; width: 20px; height: 20px; margin: 0; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 10px; color: #d6cfc1; background: #26282e;
+  border: 1px solid #060708; border-radius: 3px; cursor: var(--cursor-pointer, pointer);
+  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .14);
+}
+.vd-ct-ico:hover { filter: brightness(1.16); color: #f8e5b2; }
+.vd-ct-ico.on { background: #4a2a1c; color: #f4d68c; border-color: #b88e3d; }
+.vd-ct-qpop {
+  display: flex; align-items: center; gap: 3px; margin-top: 3px; padding: 3px 4px;
+  border-radius: 2px; background: rgba(9, 10, 12, .92); border: 1px solid #594a2e;
+}
+.vd-ct-qpop-lbl { font: 600 9px/1 var(--vd-font-body); text-transform: uppercase; color: #c9a352; margin-right: 2px; }
+.vd-ct-qpop button {
+  flex: none; height: 18px; min-width: 22px; padding: 0 4px; margin: 0; font-size: 10px;
+  background: #25272d; color: #f0eadc; border: 1px solid #070809; border-radius: 2px; cursor: var(--cursor-pointer, pointer);
+}
+.vd-ct-qpop button:hover { background: #3b3e46; }
+.vd-ct-qpop input {
+  width: 38px; height: 18px; padding: 0 3px; text-align: center; font-size: 10.5px;
+  background: var(--vd-field); border: 1px solid var(--vd-field-edge); color: inherit;
+}
+.vd-ct-statblock {
+  margin-top: 4px; padding: 5px 6px; border-radius: 2px;
+  background: rgba(8, 9, 11, .72); border: 1px solid rgba(201, 163, 82, .28);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.vd-ct-sb-facts { font-size: 10.5px; color: #c8bfa9; line-height: 1.3; }
+.vd-ct-sb-atks { display: flex; flex-wrap: wrap; gap: 3px; }
+.vd-ct-sb-atk {
+  flex: none; height: 20px; padding: 0 6px; margin: 0; font-size: 10px;
+  background: #2b2421; color: #f2e8d4; border: 1px solid #5c3f28; border-radius: 2px; cursor: var(--cursor-pointer, pointer);
+}
+.vd-ct-sb-atk:hover { background: #462a20; border-color: #c9a352; }
+.vd-ct-sb-atk small { color: #d8b566; margin-left: 3px; }
+.vd-ct-sb-dim { font-size: 10px; color: #8c8578; }
+.vd-ct-sb-sts { display: flex; flex-wrap: wrap; gap: 3px; }
+.vd-ct-sb-st {
+  flex: none; height: 17px; padding: 0 5px; margin: 0; font-size: 9.5px;
+  background: #17181c; color: #aba393; border: 1px solid #303239; border-radius: 2px; cursor: var(--cursor-pointer, pointer);
+}
+.vd-ct-sb-st.on { background: #5a1c14; color: #ffe3d8; border-color: #c95a42; }
+
+.vm-qadj {
+  flex: none; height: 17px; min-width: 20px; padding: 0 3px; margin: 0 1px;
+  font: 600 9.5px/1 var(--vd-font-body); background: #26282e; color: #e8e1d1;
+  border: 1px solid #060708; border-radius: 2px; cursor: var(--cursor-pointer, pointer);
+}
+.vm-qadj:hover { background: #3e3a32; color: #f6e0a2; }
+
+.chat-message .vedmak-card.is-reverted { opacity: .72; }
+.chat-message .vedmak-card.is-reverted .card-value b { text-decoration: line-through; opacity: .7; }
+.chat-message .vedmak-card .vd-gm-card-ctl {
+  display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; padding-top: 5px;
+  border-top: 1px dashed rgba(201, 163, 82, .25);
+}
+.chat-message .vedmak-card .vd-gm-card-ctl button {
+  flex: none; height: 21px; padding: 0 7px; margin: 0; font-size: 10.5px;
+  background: rgba(20, 21, 25, .86); color: #d9cfb9;
+  border: 1px solid rgba(201, 163, 82, .35); border-radius: 2px; cursor: var(--cursor-pointer, pointer);
+}
+.chat-message .vedmak-card .vd-gm-card-ctl button:hover { color: #f8e5b2; border-color: #c9a352; background: rgba(58, 42, 22, .85); }

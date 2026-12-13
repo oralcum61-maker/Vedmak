@@ -5,22 +5,65 @@ import {
   resolveActor, doneKey, userOwnsAny, asGM, registerGMHandler, broadcast, registerBroadcast, initSocket, notifyUser
 } from "../core/sockets.mjs";
 import { postCard, postTemplateCard } from "../core/cards.mjs";
+import { tokenDistance3D } from "../core/levels.mjs";
 
 export { resolveActor, doneKey, userOwnsAny, asGM, registerGMHandler, broadcast, registerBroadcast, initSocket, notifyUser, postCard, postTemplateCard };
+
+/**
+ * Имя актёра с учётом анти-спойлерной маскировки (`flags.vedmak.hiddenName`, PLAN 4.363):
+ * если ведущий скрыл истинное имя твари/НИП, игроки видят только псевдоним, а ведущий — «Псевдоним (Имя)».
+ */
+export function displayActorName(actor, { forGM = Boolean(game.user?.isGM), token = null } = {}) {
+  const real = token?.name || actor?.name || "";
+  const alias = String(actor?.getFlag?.("vedmak", "hiddenName") || token?.getFlag?.("vedmak", "hiddenName") || "").trim();
+  if (!alias) return real;
+  return forGM ? `${alias} (${real})` : alias;
+}
+
+/** Переключить или задать скрытый псевдоним врага (только ведущий). Пустая строка снимает маскировку. */
+export async function toggleActorHiddenName(actor, alias = null) {
+  if (!game.user?.isGM || !actor) return "";
+  const current = String(actor.getFlag("vedmak", "hiddenName") ?? "").trim();
+  let next;
+  if (alias !== null) {
+    next = String(alias).trim();
+  } else if (current) {
+    next = "";
+  } else {
+    next = actor.system?.isHumanoid ? "Незнакомец" : "Неизвестная тварь";
+  }
+  if (next) await actor.setFlag("vedmak", "hiddenName", next);
+  else await actor.unsetFlag("vedmak", "hiddenName");
+  return next;
+}
 
 /** Сведения о цели для флагов сообщения. */
 export function targetInfo(token) {
   const doc = token.document ?? token;
+  const actor = doc.actor;
+  const masked = String(actor?.getFlag?.("vedmak", "hiddenName") || doc.getFlag?.("vedmak", "hiddenName") || "").trim();
   return {
     tokenUuid: doc.uuid,
-    actorUuid: doc.actor?.uuid ?? null,
-    name: doc.name,
-    img: doc.texture?.src ?? doc.actor?.img
+    actorUuid: actor?.uuid ?? null,
+    name: masked || doc.name,
+    img: doc.texture?.src ?? actor?.img
   };
 }
 
 export function currentTargets() {
   return [...game.user.targets].map(targetInfo);
+}
+
+/** Токен-документ актора на текущей сцене (на любом этаже, даже не открытом сейчас). */
+export function actorTokenDoc(actor, scene = canvas?.scene) {
+  if (actor?.token) return actor.token;
+  if (scene?.tokens) {
+    const exact = scene.tokens.find(t => t.actor === actor);
+    if (exact) return exact;
+    const byId = scene.tokens.find(t => t.actorId === actor?.id && t.actorLink);
+    if (byId) return byId;
+  }
+  return actor?.getActiveTokens?.(false, true)?.[0] ?? null;
 }
 
 /** Токен актора на текущей сцене (для расстояния и речи). */
@@ -29,14 +72,9 @@ export function actorToken(actor) {
   return actor?.getActiveTokens?.()[0] ?? null;
 }
 
-/** Расстояние между токенами в единицах сцены или null. */
+/** Расстояние между токенами в единицах сцены с учётом высоты (3D) или null. */
 export function tokenDistance(a, b) {
-  try {
-    if (!a || !b || !canvas?.ready) return null;
-    return canvas.grid.measurePath([a.center, b.center]).distance;
-  } catch {
-    return null;
-  }
+  return tokenDistance3D(a, b);
 }
 
 /** Защитник для кнопки без цели: выделенный токен или персонаж пользователя. */

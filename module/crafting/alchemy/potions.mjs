@@ -86,7 +86,7 @@ export async function drink(actor, item, { skipDialog = false, transmutate = tru
   if (u.clearToxicity) {
     const ids = alchemyEffects(actor).map(e => e.id);
     if (ids.length) await deleteEffectsSafe(actor, ids, { vedmakToxicityChecked: true, vedmakPhoenixSafe: true });
-    await actor.update({ "system.toxicity.value": 0 }, { vedmakToxicityChecked: true });
+    if (actor.system.toxicity) await actor.update({ "system.toxicity.value": 0 }, { vedmakToxicityChecked: true });
     if (actor.statuses.has("poisoned")) await actor.toggleStatusEffect("poisoned", { active: false });
     lines.push(`Отменено эликсиров и отваров: ${ids.length}.`);
   }

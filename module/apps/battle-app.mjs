@@ -11,6 +11,7 @@ import { animateRealm, animateNew, playSound } from "../fx/realm-fx.mjs";
 import { bindUnitMenu } from "../army/unit-menu.mjs";
 import { diceRandom as rand } from "../util.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
+import { docInLevel, tokenLevelId } from "../core/levels.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -27,7 +28,12 @@ const TERRAIN_WORDS = [
 /** Середина жетона: где он будет по концу пути (идущий жетон в документе ещё на старом месте); at — своя позиция. */
 export function tokenCenter(t, at = t.movement?.destination ?? t) {
   const size = t.parent?.grid?.size ?? 100;
-  return { x: at.x + (t.width * size) / 2, y: at.y + (t.height * size) / 2, elevation: at.elevation ?? t.elevation ?? 0 };
+  return {
+    x: at.x + (t.width * size) / 2,
+    y: at.y + (t.height * size) / 2,
+    elevation: at.elevation ?? t.elevation ?? 0,
+    level: at.level ?? tokenLevelId(t)
+  };
 }
 
 /** Базовый актёр жетона (у несвязанного жетона — актёр мира, а не его копия). */
@@ -36,6 +42,7 @@ export const baseActor = t => game.actors.get(t.actorId) ?? t.actor;
 /** Местность в точке сцены: первый регион с флагом vedmak.terrain или узнаваемым названием. */
 export function terrainAt(scene, point) {
   for (const r of scene?.regions ?? []) {
+    if (point.level && !docInLevel(r, point.level, scene)) continue;
     let inside = false;
     try { inside = r.testPoint({ x: point.x, y: point.y, elevation: point.elevation ?? 0 }); } catch { inside = false; }
     if (!inside) continue;
@@ -45,9 +52,10 @@ export function terrainAt(scene, point) {
   return null;
 }
 
-/** Жетоны отрядов (с бойцами) в радиусе от точки. */
+/** Жетоны отрядов (с бойцами) в радиусе от точки на том же этаже. */
 export function unitTokensNear(scene, point, radius) {
   return (scene?.tokens ?? []).filter(t => t.actor?.type === "unit" && t.actor.system.soldiers > 0
+    && (!point.level || !tokenLevelId(t) || tokenLevelId(t) === point.level)
     && Math.hypot(tokenCenter(t).x - point.x, tokenCenter(t).y - point.y) <= radius);
 }
 
@@ -131,9 +139,10 @@ export class BattleApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const first = attacker?.disposition ?? near[0]?.disposition ?? CONST.TOKEN_DISPOSITIONS.FRIENDLY;
     app.sides = [{ ids: [], defender: false }, { ids: [], defender: true }];
     app.roundNo = 1; app.log = []; app.lost = {}; app.session = foundry.utils.randomID();
-    app.field = { scene: scene.id, x: point.x, y: point.y, elevation: point.elevation ?? 0, radius, region: "", sideOf: { [first]: 0 } };
+    app.field = { scene: scene.id, x: point.x, y: point.y, elevation: point.elevation ?? 0, level: point.level ?? null, radius, region: "", sideOf: { [first]: 0 } };
     // Поселение рядом — бой у его стен: укрепления обороняющимся, обороняется сторона его отрядов
     const townToken = scene.tokens.find(t => baseActor(t)?.type === "settlement"
+      && (!point.level || !tokenLevelId(t) || tokenLevelId(t) === point.level)
       && Math.hypot(tokenCenter(t).x - point.x, tokenCenter(t).y - point.y) <= radius * 1.5);
     const town = townToken ? baseActor(townToken) : null;
     app.town = town?.uuid ?? "";

@@ -328,7 +328,7 @@ export async function createMysteryFromContract(hazard) {
   return m;
 }
 
-/** Выставить чудовищ ведьмачьего заказа на активную сцену через Конструктор столкновений. */
+/** Выставить чудовищ ведьмачьего заказа на активную сцену через Конструктор столкновений (на этаж партии/стартовый). */
 export async function spawnContractEncounter(hazard, { startCombat = false } = {}) {
   if (!game.user.isGM) return refuse("Выставлять чудовищ на сцену может только ведущий.");
   if (!hazard?.monsterUuid) {
@@ -338,11 +338,55 @@ export async function spawnContractEncounter(hazard, { startCombat = false } = {
   }
   const count = Math.max(1, Number(hazard.monsterCount) || 1);
   game.vedmakMap?.close?.();
+  const scene = game.scenes.active ?? canvas?.scene;
+  const partyTok = scene?.tokens?.find(t => !t.hidden && t.actor?.hasPlayerOwner);
+  const levelId = partyTok?._source?.level ?? partyTok?.level ?? scene?.initialLevel?.id ?? canvas?.level?.id ?? null;
   const { spawnEncounter } = await import("../apps/encounter-builder.mjs");
   return spawnEncounter([{ uuid: hazard.monsterUuid, count }], {
+    scene,
+    levelId,
     startCombat,
+    sameLevelOnly: true,
     hidden: !!hazard.gmOnly
   });
+}
+
+/** Перенести токены партии с активной сцены на целевую сцену и выбранный этаж (для Карты Континента). */
+export async function travelPartyToScene(targetScene, { levelId = null } = {}) {
+  if (!game.user.isGM || !targetScene) return false;
+  const srcScene = game.scenes.active ?? canvas?.scene;
+  const resolvedLevel = (levelId && targetScene.levels?.has(levelId))
+    ? levelId
+    : (targetScene.initialLevel?.id ?? targetScene.levels?.sorted?.[0]?.id ?? null);
+  const party = srcScene && srcScene.id !== targetScene.id
+    ? srcScene.tokens.filter(t => t.actor && !t.hidden && t.actor.hasPlayerOwner)
+    : [];
+  if (party.length) {
+    const entry = targetScene.regions.find(r => /^(вход|прибытие|нексус)/i.test(r.name)
+      && (!resolvedLevel || !r.levels?.size || r.levels.has(resolvedLevel)));
+    let region = entry;
+    if (!region) {
+      const d = targetScene.dimensions;
+      const sz = (d?.size || 100) * 3;
+      const rect = d?.sceneRect ?? { x: 0, y: 0, width: targetScene.width || 2000, height: targetScene.height || 2000 };
+      const lvl = resolvedLevel ? targetScene.levels?.get(resolvedLevel) : null;
+      region = new CONFIG.Region.documentClass({
+        name: "Вход",
+        levels: resolvedLevel ? [resolvedLevel] : [],
+        elevation: lvl ? { bottom: lvl._source.elevation.bottom, top: lvl._source.elevation.top } : { bottom: null, top: null },
+        shapes: [{ type: "rectangle", x: rect.x + (rect.width - sz) / 2, y: rect.y + (rect.height - sz) / 2, width: sz, height: sz }]
+      }, { parent: targetScene });
+    }
+    const opts = { placement: "random", snap: true, pan: false };
+    if (resolvedLevel) opts.level = resolvedLevel;
+    await region.teleportTokens(party, opts);
+  }
+  await targetScene.activate();
+  if (resolvedLevel) {
+    targetScene.pullUsers(game.users.filter(u => u.active && !u.isGM), { level: resolvedLevel });
+    await targetScene.view({ level: resolvedLevel });
+  }
+  return true;
 }
 
 /** Сводка поселения для плашек на карте Континента (единый источник правды с realm-map.mjs). */
@@ -646,9 +690,21 @@ export function registerContinentBridge() {
     return (game.vedmak?.encounters ?? game.vedmak?.encounter)?.open?.({ biome });
   });
 
+  registerChatAction("mapBiomeAmbush", async (message, button) => {
+    if (!game.user.isGM) return refuse("Сцены засад доступны только ведущему.");
+    const biomeKey = button?.dataset?.biome
+      || message?.flags?.["vedmak-map"]?.biome
+      || message?.flags?.vedmak?.biome
+      || "forest";
+    const realmName = button?.dataset?.realm || "";
+    const { openBiomeAmbushScene } = await import("./biome-scenes.mjs");
+    return openBiomeAmbushScene({ biomeKey, realmName, pullParty: true, openBuilder: true });
+  });
+
   registerChatAction("haggleContract", handleHaggleContract);
 
-  if (game.vedmak?.continent && !game.vedmak.continent.openMapHuntDialog) {
-    game.vedmak.continent.openMapHuntDialog = openMapHuntDialog;
+  if (game.vedmak?.continent) {
+    if (!game.vedmak.continent.openMapHuntDialog) game.vedmak.continent.openMapHuntDialog = openMapHuntDialog;
+    game.vedmak.continent.travelPartyToScene = travelPartyToScene;
   }
 }

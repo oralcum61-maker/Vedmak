@@ -20,7 +20,8 @@ import {
   onEscapeGrapple, onFlipToken, onVerbal, onStunSave, onDeathSave, onResetSaves, onToggleStatus,
   onNextTurn, onToggleCollapse, onMagicKind, onEndZone, onBuffClick, onUseMonsterAbility,
   onTargetEnemy, onAskMonsterLore, onHarvestMonster, onSpendReaction, onUseCtReaction,
-  onRollMishap, onSwapWeapon, onSocketSet, onDefendIncoming, onTogglePinHud, onFocusTurnActor
+  onRollMishap, onSwapWeapon, onSocketSet, onDefendIncoming, onTogglePinHud, onFocusTurnActor,
+  onDropTokenFall, onPlanMovement
 } from "./hud/actions.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -73,7 +74,10 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       socketSet: onSocketSet,
       defendIncoming: onDefendIncoming,
       togglePinHud: onTogglePinHud,
-      focusTurnActor: onFocusTurnActor
+      focusTurnActor: onFocusTurnActor,
+      dropTokenFall: onDropTokenFall,
+      planMovement: onPlanMovement,
+      openBestiaryHint: (_ev, target) => game.vedmak?.bestiary?.open?.({ key: target?.dataset?.key || "" })
     }
   };
 
@@ -140,7 +144,7 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static registerHooks() {
     const refresh = () => CombatHud.schedule();
-    for (const hook of ["ready", "createCombat"]) Hooks.on(hook, refresh);
+    for (const hook of ["ready", "createCombat", "canvasReady"]) Hooks.on(hook, refresh);
     Hooks.on("updateCombat", (combat, changes) => {
       if (game.user?.isGM && combat?.started && ("turn" in changes || "round" in changes)) {
         const hud = CombatHud.instance;
@@ -189,6 +193,11 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     Hooks.on("createRegion", onRegion);
     Hooks.on("deleteRegion", onRegion);
     Hooks.on("updateActor", (doc, changes) => CombatHud.refreshFor(doc, changes));
+    Hooks.on("updateToken", (doc, changes) => {
+      if (!changes || !("level" in changes || "elevation" in changes)) return;
+      const hud = CombatHud.#instance;
+      if (hud?.rendered && hud.actor && doc?.actor?.uuid === hud.actor.uuid) CombatHud.schedule();
+    });
     for (const hook of ["createItem", "updateItem", "deleteItem",
       "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) Hooks.on(hook, doc => CombatHud.refreshFor(doc));
     // Клавиши и щелчок мимо — на документе, один раз: список закрывается, гримуар слушает «/» и 1–5

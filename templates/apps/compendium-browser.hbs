@@ -39,6 +39,14 @@
           <span>{{label}}</span>
         </label>
       {{/each}}
+      <label class="cb-toggle cb-toggle-fav" data-tooltip="Показать только избранные записи">
+        <input type="checkbox" name="cbFavOnly" {{#if favOnly}}checked{{/if}}>
+        <span><i class="fa-solid fa-star" aria-hidden="true"></i> Избранное</span>
+      </label>
+      <label class="cb-toggle cb-toggle-world" data-tooltip="Добавить записи из текущего мира (хоумбрю и ручные)">
+        <input type="checkbox" name="cbIncludeWorld" {{#if includeWorld}}checked{{/if}}>
+        <span>+ Мир</span>
+      </label>
     </div>
 
     <div class="cb-sort-box">
@@ -66,12 +74,18 @@
           </div>
         </div>
         <div class="cb-row-actions">
+          <button type="button" class="cb-act cb-act-icon cb-act-fav {{#if isFav}}is-fav{{/if}}" data-action="toggleFav" data-uuid="{{uuid}}" aria-pressed="{{isFav}}" data-tooltip="В избранное" aria-label="Избранное {{name}}">
+            <i class="{{#if isFav}}fa-solid{{else}}fa-regular{{/if}} fa-star" aria-hidden="true"></i>
+          </button>
           <button type="button" class="cb-act cb-act-icon" data-action="openDoc" data-uuid="{{uuid}}" data-tooltip="Открыть лист" aria-label="Открыть {{name}}">
             <i class="fa-solid fa-eye" aria-hidden="true"></i>
           </button>
           {{#if ../isGM}}{{#if canGive}}
             <button type="button" class="cb-act" data-action="giveItem" data-uuid="{{uuid}}" data-tooltip="Выдать выбранному персонажу">
               Выдать
+            </button>
+            <button type="button" class="cb-act cb-act-icon" data-action="giveParty" data-uuid="{{uuid}}" data-tooltip="Выдать по 1 шт. всей партии" aria-label="Выдать всей партии">
+              <i class="fa-solid fa-users" aria-hidden="true"></i>
             </button>
           {{/if}}{{/if}}
           {{#if ../allowBuy}}{{#if canBuy}}
@@ -84,6 +98,11 @@
               На сцену
             </button>
           {{/if}}{{/if}}
+          {{#if canRoll}}
+            <button type="button" class="cb-act cb-act-spawn" data-action="rollTable" data-uuid="{{uuid}}" data-tooltip="Бросить таблицу в чат">
+              Бросить
+            </button>
+          {{/if}}
         </div>
       </div>
     {{/each}}

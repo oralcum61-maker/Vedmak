@@ -21,6 +21,12 @@
       <span class="hm-inc-cta">Защититься</span>
     </a>
     {{/if}}
+    {{#if targetBestiaryHint}}
+    <a class="hm-bestiary-hint" data-action="openBestiaryHint" data-key="{{targetBestiaryHint.key}}" data-tooltip="{{targetBestiaryHint.tip}}">
+      <i class="fa-solid fa-book-skull" aria-hidden="true"></i>
+      <span><b>{{targetBestiaryHint.name}}:</b> {{targetBestiaryHint.summary}}</span>
+    </a>
+    {{/if}}
     {{#if hasMeters}}
     {{!-- Ситуативное над медальоном (PLAN 4.316): прицел, перезарядка, щит, вампир, захват — отдельными клеймами,
           без общей полосы. Адреналин и Реакция — клеймами на подставке медальона. --}}
@@ -40,6 +46,9 @@
       {{/if}}
       {{#if grappledMeter}}
       <a class="hm-meter m-grapple" data-action="escapeGrapple" data-tooltip="{{grappledMeter.tip}}"><i>Захват</i><span class="hm-mv"><b>Вырваться</b></span></a>
+      {{/if}}
+      {{#if turnEconMeter}}
+      <span class="hm-meter m-econ" data-tooltip="{{turnEconMeter.tip}}"><i>Ход</i><span class="hm-mv"><b>{{turnEconMeter.label}}</b></span></span>
       {{/if}}
     </div>
     {{/if}}
@@ -184,6 +193,8 @@
         <a class="hm-btn" data-action="restTurn" data-tooltip="Ход отдыха: восстановить Выносливость"><span>Отдых<small>вын за ход</small></span><span class="k go">+{{rec}}</span></a>
         <a class="hm-btn" data-action="aimTurn" data-tooltip="Полный ход: +1 к следующей атаке по выбранной цели за ход, до +3. Любая атака сбрасывает"><span>Прицелиться<small>+1 за ход, до +3</small></span><span class="hm-pips">{{#each aimPips}}<i{{#if this}} class="on"{{/if}}></i>{{/each}}</span></a>
         <a class="hm-btn" data-action="manualDamage" data-tooltip="Нанести урон себе без атаки: падение, огонь, яд"><span>Урон без атаки<small>падение, огонь, яд</small></span></a>
+        <a class="hm-btn" data-action="planMovement" data-tooltip="Нативный планировщик маршрута Foundry v14: показывает путь в пределах Скорости с учётом сложной местности, стен и перекрытий"><span>Проложить путь<small>линейка хода v14</small></span></a>
+        {{#if canDropFall}}<a class="hm-btn" data-action="dropTokenFall" data-tooltip="Сбросить токен вниз с расчётом урона от падения (1d6/2м, Атлетика СЛ 15; Shift — без подтверждения)"><span>Падение вниз<small>{{fallSub}}</small></span></a>{{/if}}
         {{#if ctMishapEnabled}}<a class="hm-btn" data-action="rollMishap" data-tooltip="Хоумрул «Боевые приёмы» (стр. 7): не взрывающиеся 3d10 против навыка"><span>Несчастный случай<small>3d10 без взрыва</small></span></a>{{/if}}
         {{#if ctReactions.length}}
         <div class="hm-cap">Реакции (приёмы)</div>

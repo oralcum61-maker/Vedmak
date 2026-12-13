@@ -8,6 +8,7 @@ import { playSound, preloadSounds } from "./sounds.mjs";
 import { playJB2A, jb2aReady, playSpellFx, preloadCombatFx, playSteps } from "./jb2a.mjs";
 import { attackSteps, hitSteps, blockSteps } from "./weapon-fx.mjs";
 import { registerZoneLook } from "./zone-look.mjs";
+import { docInLevel, tokenLevelId } from "../core/levels.mjs";
 import * as S from "./scene.mjs";
 
 let _spellFxMod;
@@ -33,6 +34,34 @@ function tokenOf(ref) {
 
 const tokenOfActor = actor => (actor ? tokenOf({ tokenUuid: actor.token?.uuid, actorUuid: actor.uuid }) : null);
 
+/** Виден ли этаж события на текущем уровне просмотра клиента (чтобы взрывы/конусы с другого этажа не рисовались поверх крыши). */
+function levelVisibleOnCanvas(ref, zone = null) {
+  const scene = canvas?.scene;
+  if (!canvas?.ready || !scene || (scene.levels?.size ?? 0) <= 1) return true;
+  const curId = canvas.level?.id;
+  if (!curId) return true;
+  const canSee = lvlId => !lvlId || lvlId === curId || !!canvas.level?.visibility?.levels?.has?.(lvlId);
+  if (zone?.regionId) {
+    const reg = scene.regions?.get(zone.regionId);
+    if (reg) return docInLevel(reg, curId, scene);
+  }
+  if (zone?.level) return canSee(zone.level);
+  if (ref?.tokenUuid) {
+    try {
+      const td = fromUuidSync(ref.tokenUuid);
+      if (td?.parent?.id === scene.id) return canSee(tokenLevelId(td));
+    } catch { /* ignore */ }
+  }
+  if (ref?.actorUuid) {
+    try {
+      const a = fromUuidSync(ref.actorUuid);
+      const td = a?.token ?? scene.tokens?.find(t => t.actorId === a?.id) ?? null;
+      if (td?.parent?.id === scene.id) return canSee(tokenLevelId(td));
+    } catch { /* ignore */ }
+  }
+  return true;
+}
+
 /** Эффект: JB2A, если есть, иначе свой. */
 function show(kind, jb, own) {
   if (!sceneOn()) return;
@@ -48,9 +77,11 @@ function onAttack(f) {
   const a = f.attack;
   const attacker = tokenOf(a.attacker);
   const targets = (a.targets ?? []).map(tokenOf).filter(Boolean);
+  const audible = levelVisibleOnCanvas(a.attacker) || targets.length > 0;
+  const sfx = (id, opts) => { if (audible) playSound(id, opts); };
   const from = S.pointOf(attacker);
   if (a.roll?.fumble) {
-    playSound("fumble", { delay: 250 });
+    sfx("fumble", { delay: 250 });
     if (sceneOn() && from) { S.fizzle(from); S.floatText(from, a.fumbleLabel || "Провал", 0xe0937f); }
     return;
   }
@@ -63,26 +94,26 @@ function onAttack(f) {
   }
   const w = a.weapon ?? {};
   if (GRAPPLE_ATTACKS.has(a.attackType)) {
-    playSound("grapple");
+    sfx("grapple");
     return;
   }
   if (w.category === "natural") {
-    playSound(naturalSound(w.name));
+    sfx(naturalSound(w.name));
     return;
   }
   if (a.source?.kind === "ram") {
-    playSound("swing-heavy");
+    sfx("swing-heavy");
     return;
   }
   if (a.isRanged) {
     const bolt = a.skill === "crossbow";
     const thrown = a.skill === "athletics";
-    playSound(bolt ? "crossbow" : thrown ? "swing" : "bow");
+    sfx(bolt ? "crossbow" : thrown ? "swing" : "bow");
     if (!from || jb) return;
     for (const t of targets) show(bolt ? "bolt" : thrown ? "thrown" : "arrow", { at: attacker, to: t }, () => S.projectile(from, S.pointOf(t)));
     return;
   }
-  playSound(a.attackType === "strong" || a.attackType === "charge" ? "swing-heavy" : "swing");
+  sfx(a.attackType === "strong" || a.attackType === "charge" ? "swing-heavy" : "swing");
 }
 
 /** Звук естественной атаки чудовища по её названию: укус, когти, рёв, пламя, крылья или тяжёлый удар. */
@@ -115,26 +146,28 @@ function hitSoundOf(d) {
 function onDefense(d) {
   const at = tokenOf(d.defender);
   const attacker = tokenOf(d.attack?.attacker);
+  const audible = levelVisibleOnCanvas(d.defender) || levelVisibleOnCanvas(d.attack?.attacker);
+  const sfx = (id, opts) => { if (audible) playSound(id, opts); };
   const to = S.pointOf(at);
   const from = S.pointOf(attacker);
   const spell = d.attack?.spell;
-  if (d.roll?.fumble && !d.hit) playSound("fumble", { delay: 200 });
+  if (d.roll?.fumble && !d.hit) sfx("fumble", { delay: 200 });
   if (d.hit) {
     const crit = !!d.critLevel;
     const hitSound = hitSoundOf(d);
     if (d.defender?.actorUuid) lastHitAt.set(d.defender.actorUuid, performance.now());
     if (spell) {
       const color = ELEMENT_COLORS[spell.element] ?? ELEMENT_COLORS.mixed;
-      if (!d.attack.noDamage) playSound(hitSound, { volume: 0.85 });
+      if (!d.attack.noDamage) sfx(hitSound, { volume: 0.85 });
       show("arcaneBurst", { at, scaleToObject: 1.4 }, () => S.impact(to, { color, scale: crit ? 1.4 : 1 }));
     } else if (sceneOn() && jb2aReady() && playSteps(hitSteps(d), { from: attacker, to: at })) {
       // JB2A: удар по типу урона (кровь, укол, дробящий), у чудовищ — когти, укус, удар
-      playSound(hitSound);
+      sfx(hitSound);
     } else if (d.attack?.isRanged) {
-      playSound(hitSound);
+      sfx(hitSound);
       show("impact", { at, scaleToObject: 1.3 }, () => S.impact(to, { scale: crit ? 1.4 : 1 }));
     } else {
-      playSound(hitSound);
+      sfx(hitSound);
       const heavy = d.attack?.attackType === "strong" || d.attack?.attackType === "charge";
       // Чем ударили: кулак, когти, укус — свои анимации JB2A; клинок и прочее — след удара
       const w = d.attack?.weapon ?? {};
@@ -149,14 +182,14 @@ function onDefense(d) {
   }
   const kind = d.defense;
   if (kind === "block" || kind === "parry" || kind === "brawlBlock") {
-    playSound(kind === "parry" ? "parry" : "block");
+    sfx(kind === "parry" ? "parry" : "block");
     if (!(sceneOn() && jb2aReady() && playSteps(blockSteps(kind), { from: attacker, to: at }))) {
       show("sparks", { at, scaleToObject: 1 }, () => S.sparks(to, from));
     }
     if (sceneOn() && to) S.floatText(to, kind === "parry" ? "Парирование" : "Блок", 0xe8c97a);
     return;
   }
-  playSound("miss");
+  sfx("miss");
   if (sceneOn() && to) {
     S.whoosh(to, from);
     S.floatText(to, kind === "dodge" ? "Уклонение" : "Промах", 0xdcecff);
@@ -188,6 +221,9 @@ async function onCast(f) {
   const targets = (a.targets ?? []).map(tokenOf).filter(Boolean);
   const target = targets[0] ?? null;
   const zone = a.config?.zone ?? null;
+  const levelVisible = levelVisibleOnCanvas(a.attacker, zone);
+  const showHere = (kind, jb, own) => { if (levelVisible) show(kind, jb, own); };
+  const sfx = id => { if (levelVisible) playSound(id); };
   const s = canvas?.grid?.size ?? 100;
   // Направление конуса: зона, иначе первая цель, иначе взгляд токена
   const origin = zone ? { x: zone.x, y: zone.y } : from;
@@ -207,55 +243,55 @@ async function onCast(f) {
       : element === "fire" ? "igni" : element === "air" ? "aard" : "spell");
 
   // Своя анимация JB2A под это заклинание (spell-fx.mjs), если модули стоят; иначе — свои эффекты ниже
-  const recipe = sceneOn() ? (await loadSpellFx()).spellFxFor(a.label) : null;
+  const recipe = sceneOn() && levelVisible ? (await loadSpellFx()).spellFxFor(a.label) : null;
   if (recipe && playSpellFx(recipe, { caster, targets, zone, origin, dir, length })) {
     const resolved = spellKind === "hex" ? "hex"
       : spellKind === "ritual" ? "ritual"
         : (recipe.sound ?? castSound);
-    playSound(resolved);
+    sfx(resolved);
     return;
   }
 
   switch (sign) {
     case "aard":
-      playSound("aard");
-      show("aard", { at: caster ?? origin, to: toward }, () => S.aard(origin, dir, length, width));
+      sfx("aard");
+      showHere("aard", { at: caster ?? origin, to: toward }, () => S.aard(origin, dir, length, width));
       return;
     case "igni":
-      playSound("igni");
-      show("igni", { at: caster ?? origin, to: toward }, () => S.igni(origin, dir, length, width));
+      sfx("igni");
+      showHere("igni", { at: caster ?? origin, to: toward }, () => S.igni(origin, dir, length, width));
       return;
     case "quen":
-      playSound("quen");
-      show("quen", { at: caster, scaleToObject: 1.8 }, () => S.quen(from));
+      sfx("quen");
+      showHere("quen", { at: caster, scaleToObject: 1.8 }, () => S.quen(from));
       return;
     case "axii":
-      playSound("axii");
-      for (const t of targets.length ? targets : [caster]) show("axii", { at: t, scaleToObject: 1.5 }, () => S.axii(S.pointOf(t)));
+      sfx("axii");
+      for (const t of targets.length ? targets : [caster]) showHere("axii", { at: t, scaleToObject: 1.5 }, () => S.axii(S.pointOf(t)));
       return;
     case "yrden": {
-      playSound("yrden");
+      sfx("yrden");
       const center = zone && zone.type !== "cone" ? { x: zone.x, y: zone.y } : from;
-      show("yrden", { at: center, size: Math.max(2, length * 2) }, () => S.yrden(center, zone ? length : 1.3));
+      showHere("yrden", { at: center, size: Math.max(2, length * 2) }, () => S.yrden(center, zone ? length : 1.3));
       return;
     }
   }
-  playSound(castSound);
+  sfx(castSound);
   if (zone?.type === "cone") {
-    if (element === "fire") show("igni", { at: caster ?? origin, to: toward }, () => S.igni(origin, dir, length, width));
-    else show("aard", { at: caster ?? origin, to: toward }, () => S.aard(origin, dir, length, width));
+    if (element === "fire") showHere("igni", { at: caster ?? origin, to: toward }, () => S.igni(origin, dir, length, width));
+    else showHere("aard", { at: caster ?? origin, to: toward }, () => S.aard(origin, dir, length, width));
     return;
   }
   if (zone) {
-    show("explosion", { at: { x: zone.x, y: zone.y }, size: length * 2 }, () => S.explosion({ x: zone.x, y: zone.y }, length, color));
+    showHere("explosion", { at: { x: zone.x, y: zone.y }, size: length * 2 }, () => S.explosion({ x: zone.x, y: zone.y }, length, color));
     return;
   }
   if (!targets.length) {
-    show("arcaneBurst", { at: caster, scaleToObject: 1.6 }, () => S.arcane(from, null, color));
+    showHere("arcaneBurst", { at: caster, scaleToObject: 1.6 }, () => S.arcane(from, null, color));
     return;
   }
   for (const t of targets) {
-    show(element === "fire" ? "fire" : "arcane", { at: caster, to: t }, () => S.arcane(from, S.pointOf(t), color));
+    showHere(element === "fire" ? "fire" : "arcane", { at: caster, to: t }, () => S.arcane(from, S.pointOf(t), color));
   }
 }
 
@@ -285,6 +321,7 @@ function onAlchemy(al) {
       const s = canvas?.grid?.size ?? 100;
       const radius = z?.radius ? z.radius / s : 1;
       const color = ELEMENT_COLORS[fx.element] ?? 0xff8a3a;
+      if (!levelVisibleOnCanvas({ actorUuid: al.actorUuid }, z)) return;
       playSound("bomb", { delay: 150 });
       if (at && center && sceneOn()) S.projectile(at, center, { color: 0xc9bdf0 });
       setTimeout(() => show("explosion", { at: center, size: radius * 2 }, () => S.explosion(center, radius, color)), 260);

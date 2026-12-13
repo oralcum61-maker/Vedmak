@@ -1,0 +1,155 @@
+<div class="vd-tool-shell vd-cs-shell">
+  <header class="vd-tool-head">
+    <div>
+      <div class="vd-tool-kicker">Напряжённые сцены · Сохраняется на активной сцене</div>
+      <h2>Погоня и Скрытность</h2>
+    </div>
+    <nav class="vd-cs-tabs">
+      <button type="button" class="vd-tbtn{{#if isChase}} primary{{/if}}" data-action="setTab" data-tab="chase"><i class="fa-solid fa-person-running"></i> Погоня</button>
+      <button type="button" class="vd-tbtn{{#if isStealth}} primary{{/if}}" data-action="setTab" data-tab="stealth"><i class="fa-solid fa-eye-slash"></i> Скрытность и Тревога</button>
+    </nav>
+  </header>
+
+  <div class="vd-cs-scroll">
+    {{#if isChase}}
+      <div class="vd-tool-card">
+        <div class="vd-card-top">
+          <label class="vd-inline-fld"><span>Тип погони:</span>
+            <select name="chaseMode">{{#each chaseModes}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}</select>
+          </label>
+          <span class="vd-pill">Навык: {{skillLabel}}</span>
+          <span class="vd-pill gold">Раунд {{chase.round}}</span>
+          <span class="vd-pill">Отрыв: {{chase.gap}}/{{chase.maxGap}} (~{{gapMeters}} м)</span>
+        </div>
+
+        <div class="vd-cs-track">
+          {{#each trackCells}}
+          <div class="vd-cs-cell{{#if passed}} passed{{/if}}{{#if isPursuer}} pursuer{{/if}}{{#if isRunner}} runner{{/if}}">
+            <span class="n">{{idx}}</span>
+            {{#if isPursuer}}<i class="fa-solid fa-skull" data-tooltip="Преследователи"></i>{{/if}}
+            {{#if isRunner}}<i class="fa-solid fa-person-running" data-tooltip="Беглецы ({{meters}} м)"></i>{{/if}}
+          </div>
+          {{/each}}
+        </div>
+
+        <div class="vd-cs-bar-acts">
+          <button type="button" class="vd-tbtn sm" data-action="chaseGap" data-delta="-1">−1 шаг</button>
+          <button type="button" class="vd-tbtn primary" data-action="chaseRound"><i class="fa-solid fa-dice-d20"></i> Раунд погони</button>
+          <button type="button" class="vd-tbtn sm" data-action="chaseGap" data-delta="1">+1 шаг</button>
+          <button type="button" class="vd-tbtn sm" data-action="chaseReset"><i class="fa-solid fa-rotate-left"></i> Сброс</button>
+        </div>
+
+        {{#if chase.lastComplication}}
+        <div class="vd-cs-comp">
+          <b>Осложнение — {{chase.lastComplication.title}}:</b> {{chase.lastComplication.text}}
+        </div>
+        {{/if}}
+      </div>
+
+      <div class="vd-cs-sides">
+        <div class="vd-tool-card">
+          <div class="vd-card-top">
+            <h3>Беглецы ({{chase.runners.length}})</h3>
+            <div class="vd-btn-row">
+              <button type="button" class="vd-tbtn sm" data-action="addSideParty" data-side="runners">+ Отряд</button>
+              <button type="button" class="vd-tbtn sm" data-action="addSideTokens" data-side="runners">+ С карты</button>
+            </div>
+          </div>
+          <div class="vd-cs-roster">
+            {{#each chase.runners}}
+            <div class="vd-cs-actor">
+              <img src="{{img}}" alt="{{name}}"><span>{{name}}</span>
+              <button type="button" class="vd-tbtn sm" data-action="removeParticipant" data-side="runners" data-idx="{{@index}}"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            {{else}}<div class="muted">Нет беглецов — добавьте отряд или токены с карты.</div>{{/each}}
+          </div>
+        </div>
+
+        <div class="vd-tool-card">
+          <div class="vd-card-top">
+            <h3>Преследователи ({{chase.pursuers.length}})</h3>
+            <div class="vd-btn-row">
+              <button type="button" class="vd-tbtn sm" data-action="addSideParty" data-side="pursuers">+ Отряд</button>
+              <button type="button" class="vd-tbtn sm" data-action="addSideTokens" data-side="pursuers">+ С карты</button>
+            </div>
+          </div>
+          <div class="vd-cs-roster">
+            {{#each chase.pursuers}}
+            <div class="vd-cs-actor">
+              <img src="{{img}}" alt="{{name}}"><span>{{name}}</span>
+              <button type="button" class="vd-tbtn sm" data-action="removeParticipant" data-side="pursuers" data-idx="{{@index}}"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            {{else}}<div class="muted">Нет преследователей — выделите врагов на карте.</div>{{/each}}
+          </div>
+        </div>
+      </div>
+
+    {{else}}
+      <div class="vd-tool-card">
+        <div class="vd-card-top">
+          <h3>Шкала тревоги стражи</h3>
+          <span class="vd-pill tone-{{stage.tone}}">{{stage.label}} ({{stealth.alarm}} / {{stealth.maxAlarm}})</span>
+        </div>
+
+        <div class="vd-cs-alarm-bar">
+          {{#each alarmCells}}
+          <div class="vd-cs-pip{{#if lit}} lit{{/if}}{{#if hot}} hot{{/if}}">{{idx}}</div>
+          {{/each}}
+        </div>
+
+        <div class="vd-cs-bar-acts">
+          <button type="button" class="vd-tbtn sm" data-action="alarmStep" data-delta="-1">−1</button>
+          <button type="button" class="vd-tbtn sm" data-action="alarmStep" data-delta="1">+1 Тревога</button>
+          <button type="button" class="vd-tbtn danger" data-action="alarmTriggerNow"><i class="fa-solid fa-bell"></i> Поднять тревогу сейчас!</button>
+          <button type="button" class="vd-tbtn sm" data-action="stealthReset"><i class="fa-solid fa-rotate-left"></i> Сброс</button>
+        </div>
+
+        <div class="vd-cs-guard-row">
+          <label class="vd-inline-num"><span>СЛ Внимания стражи:</span>
+            <input type="number" name="guardDc" value="{{stealth.guardDc}}" min="5" max="30">
+          </label>
+          <div class="vd-btn-row">
+            {{#each guardPresets}}
+            <button type="button" class="vd-tbtn sm" data-action="setGuardPreset" data-dc="{{dc}}">{{label}} ({{dc}})</button>
+            {{/each}}
+          </div>
+        </div>
+
+        <div class="vd-cs-alarm-hooks">
+          <label class="vd-inline-fld"><span>Волна при тревоге:</span>
+            <select name="waveId">
+              <option value="">— не выпускать волну —</option>
+              {{#each waves}}<option value="{{id}}"{{#if selected}} selected{{/if}}>{{name}}</option>{{/each}}
+            </select>
+          </label>
+          {{#if wantedEnabled}}
+          <label class="vd-chk"><input type="checkbox" name="raiseWanted"{{#if stealth.raiseWanted}} checked{{/if}}> Поднять личный розыск (+1)</label>
+          {{/if}}
+          <label class="vd-chk"><input type="checkbox" name="autoTrigger"{{#if stealth.autoTrigger}} checked{{/if}}> Автосрабатывание на максимуме</label>
+        </div>
+      </div>
+
+      <div class="vd-tool-card">
+        <div class="vd-card-top">
+          <h3>Участники проникновения ({{stealth.infiltrators.length}})</h3>
+          <div class="vd-btn-row">
+            <button type="button" class="vd-tbtn sm" data-action="addInfiltratorsParty">+ Отряд</button>
+            <button type="button" class="vd-tbtn sm" data-action="addInfiltratorsTokens">+ С карты</button>
+            <button type="button" class="vd-tbtn primary sm" data-action="stealthCheckAll"><i class="fa-solid fa-eye-slash"></i> Проверить всех</button>
+          </div>
+        </div>
+        <div class="vd-cs-roster">
+          {{#each stealth.infiltrators}}
+          <div class="vd-cs-actor">
+            <img src="{{img}}" alt="{{name}}">
+            <span>{{name}}</span>
+            {{#if lastRoll}}<span class="vd-pill {{#if lastOk}}tone-ok{{else}}tone-danger{{/if}}">{{lastRoll}}</span>{{/if}}
+            <button type="button" class="vd-tbtn sm" data-action="stealthCheckOne" data-actor-id="{{id}}" data-tooltip="Проверить Скрытность"><i class="fa-solid fa-dice"></i></button>
+            <button type="button" class="vd-tbtn sm" data-action="removeInfiltrator" data-idx="{{@index}}"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          {{else}}<div class="muted">Добавьте отряд или выделите токены на карте для проверки Скрытности.</div>{{/each}}
+        </div>
+      </div>
+    {{/if}}
+  </div>
+</div>

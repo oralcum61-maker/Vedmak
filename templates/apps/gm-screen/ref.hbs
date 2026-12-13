@@ -11,7 +11,43 @@
       <div class="gs-roll-list">{{#each crit}}<button type="button" class="gs-roll" data-action="rollTable" data-uuid="{{uuid}}">{{name}}</button>{{/each}}</div></div>{{/if}}
     <div class="gs-block"><span class="rs-cap">Памятки по правилам</span>
       <div class="gs-rule-list">{{#each rules}}<button type="button" class="gs-rule" data-action="openRule" data-uuid="{{uuid}}">{{name}}</button>{{/each}}</div></div>
-    <div class="gs-block gs-notes"><span class="rs-cap">Заметки ведущего</span>
-      <textarea name="gmNotes" placeholder="Имена, долги, обещания, что случилось в прошлый раз…">{{notes}}</textarea></div>
+    <div class="gs-block gs-notes">
+      <div class="gs-notes-head">
+        <div class="gs-ntabs" role="tablist">
+          <button type="button" class="gs-ntab{{#if isNotesScene}} on{{/if}}" data-action="setNotesTab" data-tab="scene">Сцена</button>
+          <button type="button" class="gs-ntab{{#if isNotesPins}} on{{/if}}" data-action="setNotesTab" data-tab="pins">Закрепы ({{pins.length}})</button>
+          <button type="button" class="gs-ntab{{#if isNotesWorld}} on{{/if}}" data-action="setNotesTab" data-tab="world">Мир</button>
+        </div>
+        {{#if isNotesScene}}
+        <button type="button" class="gs-link" data-action="toggleSceneNotesPreview" data-tooltip="Переключить между правкой и кликабельными тегами ([[/check]], [[/wave]], @UUID)">{{#if sceneNotesPreview}}Править{{else}}Теги{{/if}}</button>
+        {{/if}}
+        {{#if isNotesPins}}
+        <button type="button" class="gs-link" data-action="pinQuick" data-tooltip="Закрепить выделенного актёра или текущую сцену">+ Закрепить</button>
+        {{/if}}
+      </div>
+      {{#if isNotesScene}}
+        <div class="gs-scene-cap">{{#if sceneName}}Сцена: <b>{{sceneName}}</b>{{else}}Нет активной сцены{{/if}}</div>
+        {{#if sceneNotesPreview}}
+        <div class="gs-scene-preview">{{#if sceneNotesHtml}}{{{sceneNotesHtml}}}{{else}}<span class="muted">Заметок для этой сцены пока нет. Нажмите «Править», чтобы добавить текст или теги [[/check]], [[/wave]], [[/sound]].</span>{{/if}}</div>
+        {{else}}
+        <textarea name="sceneNotes" placeholder="Секреты этой сцены, кликабельные теги [[/check Внимание 14]], [[/wave Засада]], [[/sound monster-roar]]…">{{sceneNotes}}</textarea>
+        {{/if}}
+      {{else if isNotesPins}}
+        <div class="gs-pins-list">
+          {{#each pins}}
+          <div class="gs-pin-row">
+            <img src="{{img}}" alt="" width="22" height="22">
+            <a data-action="openPin" data-uuid="{{uuid}}">{{name}}</a>
+            <small>{{typeLabel}}</small>
+            <button type="button" class="gs-pin-del" data-action="removePin" data-uuid="{{uuid}}" title="Открепить"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          {{else}}
+          <p class="gs-hint">Выделите токен или нажмите «+ Закрепить», чтобы добавить актёра/сцену в быстрый доступ.</p>
+          {{/each}}
+        </div>
+      {{else}}
+        <textarea name="gmNotes" placeholder="Имена, долги, обещания, что случилось в прошлый раз…">{{notes}}</textarea>
+      {{/if}}
+    </div>
   </div>
 </section>

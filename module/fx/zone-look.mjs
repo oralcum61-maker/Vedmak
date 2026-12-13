@@ -4,6 +4,7 @@
 // vedmak.zone): остальные области ведущего Foundry рисует как всегда.
 
 import { removeZones } from "../combat/zones.mjs";
+import { docLocatedInLevel } from "../core/levels.mjs";
 
 const TAU = Math.PI * 2;
 
@@ -221,7 +222,7 @@ function placeBadge(region, shape, color) {
   }
   const p = badgePoint(shape);
   b.position.set(p.x, p.y);
-  b.visible = region.visible;
+  b.visible = region.visible && docLocatedInLevel(doc, canvas.level?.id, doc.parent);
 }
 
 function decorate(region) {

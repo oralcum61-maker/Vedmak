@@ -10,6 +10,7 @@ import { STORAGE_KINDS } from "../data/actor/loot.mjs";
 import { rollD10 } from "../dice/check.mjs";
 import { factionShopModifiers } from "../campaign/contracts.mjs";
 import { wantedShopModifiers, handleContrabandSaleRisk, scanPartyContraband } from "../campaign/wanted.mjs";
+import { computeLivePriceModifiers } from "./live-prices.mjs";
 import { ccEnabled, isContrabandItem } from "../config/campaign-chronicles.mjs";
 import { postCard, esc, refuse, serialByKey } from "../util.mjs";
 
@@ -65,17 +66,18 @@ export function shopRefusalReason(storage, actor = null) {
   return "";
 }
 
-/** Эффективная наценка лавки (%) с учётом личной репутации персонажа, торга за визит и личной Дурной славы (Ур. 1: ×2). */
-export function effectiveMarkup(storage, actor = null) {
+/** Эффективная наценка лавки (%) с учётом личной репутации персонажа, живых цен, торга за визит и личной Дурной славы (Ур. 1: ×2). */
+export function effectiveMarkup(storage, actor = null, item = null) {
   const base = Number(storage?.system?.markup ?? 100);
   const { markupDelta } = factionShopModifiers(storage?.system?.factionId, actor);
+  const { markupDelta: liveDelta } = computeLivePriceModifiers(storage, item);
   const haggleDelta = Number(activeVisitHaggle(storage)?.markupDelta) || 0;
-  const raw = Math.max(25, base + markupDelta + haggleDelta);
+  const raw = Math.max(25, base + markupDelta + liveDelta + haggleDelta);
   const { markupMult } = wantedShopModifiers(storage, null, actor);
   return Math.round(raw * (markupMult || 1));
 }
 
-/** Эффективный процент выкупа лавки (%) с учётом личной репутации, торга и чёрного рынка (70% контрабанда / 100% Поборник Гавенкаров). */
+/** Эффективный процент выкупа лавки (%) с учётом личной репутации, живых цен, торга и чёрного рынка. */
 export function effectiveBuyback(storage, item = null, actor = null) {
   const wm = wantedShopModifiers(storage, null, actor);
   if (wm.enabled && wm.isFence && (!item || isContrabandItem(item))) {
@@ -84,8 +86,9 @@ export function effectiveBuyback(storage, item = null, actor = null) {
   }
   const base = Number(storage?.system?.buyback ?? 50);
   const { buybackDelta } = factionShopModifiers(storage?.system?.factionId, actor);
+  const { buybackDelta: liveBuyDelta } = computeLivePriceModifiers(storage, item);
   const haggleDelta = Number(activeVisitHaggle(storage)?.buybackDelta) || 0;
-  return Math.max(10, Math.min(90, base + buybackDelta + haggleDelta));
+  return Math.max(10, Math.min(90, base + buybackDelta + liveBuyDelta + haggleDelta));
 }
 
 /** Коэффициент сохранности оружия или брони (повреждённая вещь выкупается дешевле, минимум 25%). */
@@ -108,7 +111,7 @@ export function conditionFactor(item) {
 /** Цена одной вещи в лавке (покупка), кроны: цена по книге × эффективная наценка. */
 export function unitPrice(storage, item, actor = null) {
   const cost = typeof item.system?.cost === "number" ? item.system.cost : 0;
-  return cost * effectiveMarkup(storage, actor) / 100;
+  return cost * effectiveMarkup(storage, actor, item) / 100;
 }
 
 /** Цена покупки нескольких с необязательной поправкой торга (% от −20 до +10) — целыми кронами вверх. */

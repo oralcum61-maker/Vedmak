@@ -43,28 +43,85 @@
     <ol class="nx-levels" aria-label="Этажи">
       {{#each levels}}
       <li class="nx-level {{#if view}}view{{/if}} {{#if menu}}menu{{/if}}" data-level-id="{{id}}">
-        <a data-action="viewLevel" data-tooltip="{{#if view}}Вы смотрите этот этаж{{else}}Показать этаж{{/if}}{{#if @root.gm}}. Правая кнопка — настройки{{/if}}">{{name}}</a>
+        <a data-action="viewLevel" data-tooltip="{{name}}{{#if range}} ({{range}}){{/if}} — {{#if view}}вы смотрите этот этаж{{else}}показать этаж{{/if}}{{#if @root.gm}}. Правая кнопка — панель этажа{{/if}}">
+          <span class="nx-level-name">{{name}}</span>
+          <span class="nx-level-meta">
+            {{#if range}}<em class="nx-level-range">{{range}}</em>{{/if}}
+            {{#if isInitial}}<i class="fa-solid fa-star nx-lvl-ico" data-tooltip="Стартовый этаж"></i>{{/if}}
+            {{#if hasVis}}<i class="fa-solid fa-eye nx-lvl-ico" data-tooltip="Видно этажи сквозь"></i>{{/if}}
+            {{#if indoor}}<i class="fa-solid fa-house-chimney nx-lvl-ico" data-tooltip="Помещение (без погоды)"></i>{{/if}}
+            {{#if tokenCount}}<span class="nx-lvl-cnt" data-tooltip="Жетонов на этаже: {{tokenCount}}">{{tokenCount}}</span>{{/if}}
+          </span>
+        </a>
         {{#if users.length}}<ul class="nx-pips">{{#each users}}<li style="--pip: {{color}}" data-tooltip="{{name}}">{{letter}}</li>{{/each}}</ul>{{/if}}
       </li>
       {{/each}}
     </ol>
     {{#if levelMenu}}
-    {{!-- Панель этажа по правой кнопке (ведущему): высота, место среди этажей, настройки ядра --}}
+    {{!-- Панель этажа по правой кнопке (ведущему): имя, высота, видимость, порядок, клонирование --}}
     <div class="nx-lvlmenu" data-level-id="{{levelMenu.id}}">
-      <header><small>Этаж</small><b>{{levelMenu.name}}</b><a class="nx-x" data-action="closeLevelMenu" data-tooltip="Закрыть" aria-label="Закрыть">×</a></header>
+      <header>
+        <small>Этаж</small>
+        <input class="nx-lvl-name-in" type="text" name="name" value="{{levelMenu.name}}" aria-label="Название этажа">
+        <a class="nx-x" data-action="closeLevelMenu" data-tooltip="Закрыть" aria-label="Закрыть">×</a>
+      </header>
       <div class="nx-lvl-elev">
         <label><small>Низ</small><input type="number" name="bottom" value="{{levelMenu.bottom}}" step="{{levelMenu.step}}" placeholder="−∞"></label>
         <i></i>
         <label><small>Верх</small><input type="number" name="top" value="{{levelMenu.top}}" step="{{levelMenu.step}}" placeholder="+∞"></label>
       </div>
-      <p class="nx-lvl-hint">Высота{{#if levelMenu.units}} в {{levelMenu.units}}{{/if}}. Пустое поле — без границы.</p>
-      <div class="nx-lvl-move">
-        <button type="button" data-action="levelUp" {{#unless levelMenu.up}}disabled{{/unless}} data-tooltip="Поменять местами с этажом выше">▲ Выше</button>
-        <button type="button" data-action="levelDown" {{#unless levelMenu.down}}disabled{{/unless}} data-tooltip="Поменять местами с этажом ниже">▼ Ниже</button>
+      <div class="nx-lvl-steps">
+        <span class="nx-lvl-hint">Высота{{#if levelMenu.units}} ({{levelMenu.units}}){{/if}}:</span>
+        {{#each levelMenu.steps}}
+        <button type="button" class="nx-lvl-step" data-action="levelStep" data-step="{{this}}" data-tooltip="Задать высоту этажа +{{this}}">+{{this}}</button>
+        {{/each}}
       </div>
-      <a class="nx-lvl-config" data-action="levelConfig">Все настройки этажа…</a>
+      {{#if levelMenu.otherLevels.length}}
+      <div class="nx-lvl-vis">
+        <div class="nx-lvl-vis-h">
+          <small>Видеть сквозь</small>
+          <span class="nx-lvl-vis-pre">
+            {{#if levelMenu.hasBelow}}<button type="button" data-action="levelVisPreset" data-mode="below" data-tooltip="Видеть один этаж ниже">Ниже</button>{{/if}}
+            {{#if levelMenu.hasBelow}}<button type="button" data-action="levelVisPreset" data-mode="allBelow" data-tooltip="Видеть все этажи ниже">Все↓</button>{{/if}}
+            <button type="button" data-action="levelVisPreset" data-mode="none" data-tooltip="Показывать только этот этаж">Один</button>
+          </span>
+        </div>
+        <div class="nx-lvl-chips">
+          {{#each levelMenu.otherLevels}}
+          <button type="button" class="nx-lvl-chip {{#if checked}}on{{/if}}" data-action="levelToggleVis" data-vis-id="{{id}}">{{name}}</button>
+          {{/each}}
+        </div>
+      </div>
+      {{/if}}
+      <div class="nx-lvl-move">
+        <button type="button" data-action="levelUp" {{#unless levelMenu.up}}disabled{{/unless}} data-tooltip="Поменять местами с этажом выше (со сдвигом объектов)">▲ Выше</button>
+        <button type="button" data-action="levelDown" {{#unless levelMenu.down}}disabled{{/unless}} data-tooltip="Поменять местами с этажом ниже (со сдвигом объектов)">▼ Ниже</button>
+      </div>
+      <div class="nx-lvl-quick">
+        <button type="button" class="{{#if levelMenu.isInitial}}on{{/if}}" data-action="levelInitial" data-tooltip="Сделать стартовым этажом сцены"><i class="fa-solid fa-star"></i> Старт</button>
+        <button type="button" class="{{#if levelMenu.indoor}}on{{/if}}" data-action="levelIndoor" data-tooltip="Помещение: отключает погоду и молнии на этаже"><i class="fa-solid fa-house-chimney"></i> Крыша</button>
+      </div>
+      <div class="nx-lvl-ops">
+        <button type="button" data-action="levelPull" data-tooltip="Перевести всех игроков на этот этаж"><i class="fa-solid fa-users"></i> Позвать</button>
+        <button type="button" data-action="levelClone" data-tooltip="Клонировать этаж с выбранными слоями"><i class="fa-solid fa-clone"></i> Клон…</button>
+        <button type="button" data-action="levelPreload" data-tooltip="Предзагрузить этаж у всех игроков"><i class="fa-solid fa-download"></i></button>
+      </div>
+      <div class="nx-lvl-foot">
+        <a class="nx-lvl-config" data-action="levelConfig">Все настройки этажа…</a>
+        {{#if levelMenu.canDelete}}<a class="nx-lvl-del" data-action="levelDelete" data-tooltip="Удалить этаж (объектов: {{levelMenu.docTotal}})">Удалить</a>{{/if}}
+      </div>
     </div>
     {{/if}}
+    {{/if}}
+    {{#if showLevelTools}}
+    <div class="nx-lvl-tools">
+      <button type="button" class="nx-lvl-tbtn" data-action="addLevel" data-tooltip="Добавить новый этаж сцене с автовысотой"><i class="fa-solid fa-plus"></i> Этаж</button>
+      <button type="button" class="nx-lvl-tbtn" data-action="openStudio" data-tooltip="Мастерская сцен и этажей (Shift+L): сетка, атмосфера, пресеты, слои, калька, диагностика"><i class="fa-solid fa-layer-group"></i> Мастерская</button>
+    </div>
+    {{else if levels}}
+    <div class="nx-lvl-tools">
+      <button type="button" class="nx-lvl-tbtn" data-action="focusMyToken" data-tooltip="Вернуться к своему токену и его этажу"><i class="fa-solid fa-location-crosshairs"></i> К моему токену</button>
+    </div>
     {{/if}}
   </div>
 
@@ -115,6 +172,14 @@
           <ul>{{#each pop.tokens}}<li data-tooltip="{{name}}"><img src="{{img}}" alt="{{name}}" loading="lazy" decoding="async"></li>{{/each}}</ul>
           {{else}}<p class="nx-hint">Выделите жетоны на сцене — их можно будет перенести сюда.</p>{{/if}}
         </div>
+        {{#if pop.levels.length}}
+        <label class="nx-pop-lvl">
+          <span class="nx-cap">Этаж прибытия</span>
+          <select name="targetLevel">
+            {{#each pop.levels}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+          </select>
+        </label>
+        {{/if}}
         {{/unless}}
 
         <div class="nx-acts">

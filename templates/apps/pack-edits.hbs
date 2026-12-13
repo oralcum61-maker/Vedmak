@@ -8,6 +8,7 @@
     <div class="pe-row{{#if deleted}} deleted{{/if}}" data-uuid="{{uuid}}">
       <img src="{{img}}" alt="" loading="lazy" decoding="async">
       <span class="pe-name"><b>{{name}}</b><small>{{pack}}{{#if from}} · из копии «{{from}}»{{/if}}{{#if when}} · {{when}}{{/if}}{{#if by}} · {{by}}{{/if}}</small></span>
+      <button type="button" class="pe-x" data-action="inspect" data-tooltip="Показать отличия по полям (Diff)"><i class="fa-solid fa-code-compare" aria-hidden="true"></i></button>
       <button type="button" class="pe-x" data-action="forget" data-tooltip="Забыть: больше не возвращать после обновлений"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
     </div>
     {{else}}<p class="pe-hint">Правок пока нет. Откройте компендиум системы (снимите замок), правьте записи — копии появятся здесь.</p>{{/each}}
@@ -29,5 +30,9 @@
       {{else}}<p class="pe-hint">{{#if compared.source}}Копия совпадает с «{{compared.source}}» — переносить нечего.{{else}}В копии нет записей компендиумов системы.{{/if}}</p>{{/if}}
     {{/if}}
   </div>
-  <footer class="pe-foot"><button type="button" data-action="restore">Вернуть правки сейчас</button></footer>
+  <footer class="pe-foot" style="display:flex;gap:6px;flex-wrap:wrap">
+    <button type="button" data-action="restore">Вернуть правки сейчас</button>
+    <button type="button" data-action="exportJson" data-tooltip="Скопировать все правки в JSON для переноса в другой мир">Экспорт JSON</button>
+    <button type="button" data-action="importJson" data-tooltip="Импортировать правки из JSON">Импорт JSON</button>
+  </footer>
 </div>

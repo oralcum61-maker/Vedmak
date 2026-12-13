@@ -17,9 +17,12 @@ import { weaponMount } from "../../combat/prosthetics.mjs";
 import { aimBonus } from "../../combat/aim.mjs";
 import { activeVerbalGroups } from "../../combat/verbal.mjs";
 import { analyzeMonsterTactics } from "../../combat/tactics-analyze.mjs";
+import { bestiaryHudHintFor } from "../../campaign/party-bestiary.mjs";
 import { reactionTechniques, catSetActive, hasWeaponAndShield } from "../../combat/combat-techniques.mjs";
 import { vigorUsed, maintainedSpells } from "../../magic/cast.mjs";
 import { canFlip } from "../token-flip.mjs";
+import { findLowerLevelForToken, tokenHeightAboveFloor } from "../../core/levels.mjs";
+import { actorToken, actorTokenDoc } from "../../combat/common.mjs";
 import {
   STATUS_BY_ID, VERBAL_QUICK, HUD_DEFENSES, ALCH_VERB, ALCH_GROUPS, GOOD_STATUSES, TONE_ORDER,
   MAGIC_ORDER, MAGIC_GROUP_LABELS, LEVEL_ORDER, ELEMENT_ORDER,
@@ -206,14 +209,18 @@ function buildStonesAndBuffsContext(actor, system, combat) {
     });
   }
   const actorZones = [];
+  const multiLevels = (canvas?.scene?.levels?.size ?? 0) > 1;
   for (const r of canvas?.scene?.regions ?? []) {
     const z = r.flags?.vedmak?.zone;
     if (z?.actorUuid !== actor.uuid) continue;
     const left = z.until && combat ? Math.max(0, z.until - combat.round) : null;
-    actorZones.push({ r, z, left });
+    const lvlNames = multiLevels && r.levels?.size
+      ? [...r.levels].map(id => canvas.scene.levels.get(id)?.name).filter(Boolean).join(", ")
+      : "";
+    actorZones.push({ r, z, left, lvlNames });
     stoneList.push({
       kind: "arcane", img: "systems/vedmak/assets/icons/fx-zone.svg", key: `z:${r.id}`,
-      tip: `Зона «${esc(r.name)}»${left !== null ? ` · ${left} р.` : z.maintain ? " · поддерживается" : ""}`,
+      tip: `Зона «${esc(r.name)}»${lvlNames ? ` · ${esc(lvlNames)}` : ""}${left !== null ? ` · ${left} р.` : z.maintain ? " · поддерживается" : ""}`,
       close: { action: "endZone", attr: "data-region-id", id: r.id, tip: "Убрать зону со сцены" }
     });
   }
@@ -454,12 +461,28 @@ export function buildHudContext(hud, actor, context) {
   const { sources, sockets, more } = buildSocketsContext(actor, system, spells);
   const { stones, extraStones, extraAt, buffs } = buildStonesAndBuffsContext(actor, system, combat);
   const meters = buildHudMeters(actor, system, { combat, energy, used, sources, isCharacter });
-  const incomingAttack = findIncomingAttack(actor, 12);
+  const incomingAttack = findIncomingAttack(actor, 24);
   const weaponSwap = buildWeaponSwapList(actor);
-  // Над медальоном — только ситуативное (прицел, перезарядка, щит, вампир, захват); Адреналин и Реакция — клеймами на
-  // подставке медальона, ход и защиты раунда не показываются, Энергия — дугой (PLAN 4.316)
-  const hasMeters = !!(meters.aimMeter || meters.unloadedWeapons.length || meters.shieldMeter || meters.vampireMeter || meters.grappledMeter);
-  const hasTray = buffs.length > 0 || hasMeters || !!incomingAttack;
+  // Подсказка Бестиария отряда при выборе изученного чудовища целью
+  const targetedMonster = [...(game.user?.targets ?? [])].map(t => t.actor).find(a => a?.type === "monster" && !a.system?.isHumanoid) ?? null;
+  const targetBestiaryHint = targetedMonster ? bestiaryHudHintFor(targetedMonster) : null;
+  // Живая экономика хода (turnEcon из combat.mjs): показываем, сколько действий/ударов уже потрачено в этом ходу
+  const rawEcon = isCurrent && combat ? actor.getFlag?.(SYSTEM_ID, "turnEcon") : null;
+  const turnEconMeter = rawEcon && (rawEcon.action || rawEcon.extra || rawEcon.strikes > 0)
+    ? {
+        action: Boolean(rawEcon.action),
+        extra: Boolean(rawEcon.extra),
+        strikes: Number(rawEcon.strikes) || 0,
+        strikesMax: Number(rawEcon.strikesMax) || 0,
+        label: rawEcon.strikesMax > 1
+          ? `Удары ${rawEcon.strikes}/${rawEcon.strikesMax}${rawEcon.extra ? " +Доп" : ""}`
+          : `${rawEcon.action ? "Действие ✓" : ""}${rawEcon.extra ? " +Доп ✓" : ""}`.trim(),
+        tip: `Экономика текущего хода: действие ${rawEcon.action ? "потрачено" : "свободно"}, доп. действие ${rawEcon.extra ? "потрачено" : "свободно"}${rawEcon.strikesMax > 1 ? `, удары ${rawEcon.strikes}/${rawEcon.strikesMax}` : ""}`
+      }
+    : null;
+  // Над медальоном — только ситуативное (прицел, перезарядка, щит, вампир, захват, экономика хода, знания цели)
+  const hasMeters = !!(meters.aimMeter || meters.unloadedWeapons.length || meters.shieldMeter || meters.vampireMeter || meters.grappledMeter || turnEconMeter);
+  const hasTray = buffs.length > 0 || hasMeters || !!incomingAttack || !!targetBestiaryHint;
 
   // Алхимия: лёгкий подсчёт всегда; подробные карточки — только когда открыт попап алхимии
   const usableAlch = (actor.itemTypes.alchemical ?? [])
@@ -494,6 +517,17 @@ export function buildHudContext(hud, actor, context) {
   const act = buildActionsContext(actor, system, hud.pop);
   const forms = buildFormStates(actor, isCharacter);
   const volume = Number(setting("fxVolume", 0.7));
+  let canDropFall = false;
+  let fallSub = "";
+  if (hud.pop === "act" && (isGM || actor.isOwner)) {
+    const tokDoc = actor.token ?? actorTokenDoc(actor, canvas?.scene) ?? actorToken(actor)?.document ?? null;
+    if (tokDoc) {
+      const lower = findLowerLevelForToken(tokDoc);
+      const above = tokenHeightAboveFloor(tokDoc);
+      if (lower) { canDropFall = true; fallSub = `→ ${lower.name}`; }
+      else if (above >= 2) { canDropFall = true; fallSub = `с высоты ${above} м`; }
+    }
+  }
 
   return Object.assign(context, {
     actor, actorTip: esc(actor.name), hp, sta, energy, luck, tox, wound, arcs: ARCS, ticks: TICKS,
@@ -509,6 +543,8 @@ export function buildHudContext(hud, actor, context) {
     hasMeters,
     hasTray,
     incomingAttack,
+    targetBestiaryHint,
+    turnEconMeter,
     weaponSwap,
     isGM,
     isPinned,
@@ -534,6 +570,7 @@ export function buildHudContext(hud, actor, context) {
     aim: act.aim,
     aimPips: [1, 2, 3].map(n => n <= act.aim),
     canFlip: act.canFlipNow,
+    canDropFall, fallSub,
     trueForm: forms.trueForm,
     bearForm: forms.bearForm,
     snailSlime: forms.snailSlime,

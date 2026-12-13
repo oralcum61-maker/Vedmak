@@ -1,7 +1,7 @@
 // Чудовище / НИП бестиария (корник стр. 267–313).
 
 import { worldSetting } from "../../util.mjs";
-import { int, str, html, source } from "../fields.mjs";
+import { int, str, html, source, moneySchema } from "../fields.mjs";
 import { statsSchema, skillsSchema, resourcesSchema, prepareCommonDerived, resetModFields } from "./common.mjs";
 import { BOOK_METEORITE_CLASSES, BOOK_SILVER_CLASSES } from "../../config/combat.mjs";
 import { ctEnabled } from "../../config/combat-techniques.mjs";
@@ -58,6 +58,8 @@ export class MonsterData extends foundry.abstract.TypeDataModel {
       monsterClass: str("humanoid"),
       threat: new SchemaField({ complexity: str("simple"), difficulty: str("easy") }),
       bounty: int(0),
+      // Кошелёк НИП-гуманоида (PLAN 4.358): те же валюты, что у персонажа; у чудовищ поле есть, но на листе не показывается
+      money: moneySchema(),
       armor: int(0, { min: 0 }),
       vigor: int(0),
       bodyType: str("monster", { choices: ["humanoid", "monster"] }),
@@ -121,6 +123,12 @@ export class MonsterData extends foundry.abstract.TypeDataModel {
 
   /** Нет ног — попадание в ноги перебрасывается (духи). */
   get lacksLegs() { return this.noLegs || this.monsterClass === "specter"; }
+
+  /**
+   * Гуманоид — класс «Гуманоиды» или таблица частей тела «Гуманоид» (PLAN 4.358): у такого НИП снаряжение как у
+   * персонажа — кошелёк, нагрузка, обмен и боевые приёмы (хоумрул). У чудовищ — только атаки.
+   */
+  get isHumanoid() { return this.monsterClass === "humanoid" || this.bodyType === "humanoid"; }
 
   prepareBaseData() {
     resetModFields(this);

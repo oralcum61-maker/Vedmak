@@ -1,0 +1,78 @@
+<div class="vd-tool-shell vd-tr-shell">
+  <header class="vd-tool-head">
+    <div>
+      <div class="vd-tool-kicker">{{curDate}} · {{curWeather}} · Связка с картой Континента</div>
+      <h2>Походный журнал: {{st.startTitle}} → {{st.destTitle}}</h2>
+    </div>
+    <div class="vd-btn-row">
+      <button type="button" class="vd-tbtn sm" data-action="openBiomeCfg" data-tooltip="Настроить привязку боевых сцен мира к биомам"><i class="fa-solid fa-sliders"></i> Сцены биомов</button>
+      <button type="button" class="vd-tbtn sm" data-action="postLog" data-tooltip="Отправить сводку похода в чат"><i class="fa-solid fa-scroll"></i> В чат</button>
+    </div>
+  </header>
+
+  <section class="vd-tool-controls vd-tr-grid">
+    <label><span>Куда идём</span><input type="text" name="destTitle" value="{{st.destTitle}}"></label>
+    <label><span>Дистанция (км)</span><input type="number" name="totalKm" value="{{st.totalKm}}" min="5" step="10"></label>
+    <label><span>Темп отряда {{#if st.paceReason}}({{st.paceReason}}){{/if}}</span>
+      <select name="paceKey">{{#each paces}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}</select>
+    </label>
+    <label><span>Биом участка</span>
+      <select name="biomeKey">{{#each biomes}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}</select>
+    </label>
+  </section>
+
+  <div class="vd-tool-card vd-tr-progress-card">
+    <div class="vd-card-top">
+      <span>Пройдено <b>{{st.coveredKm}} / {{st.totalKm}} км</b> ({{pct}}%) · осталось ~<b>{{daysLeft}} дн.</b></span>
+      <span class="vd-pill {{#if rationsLow}}tone-danger{{else}}tone-ok{{/if}}">Пайков в сумках: на {{rations.daysAvailable}} дн. ({{rations.totalUnits}} ед.)</span>
+    </div>
+    <div class="vd-tr-bar"><div class="vd-tr-fill" style="width:{{pct}}%"></div></div>
+    <div class="vd-tr-flags">
+      <label class="vd-chk"><input type="checkbox" name="advanceTime"{{#if st.advanceTime}} checked{{/if}}> Крутить календарь (+1 день)</label>
+      <label class="vd-chk"><input type="checkbox" name="consumeRations"{{#if st.consumeRations}} checked{{/if}}> Списывать суточный паёк</label>
+      <label class="vd-chk"><input type="checkbox" name="rollWeatherEachDay"{{#if st.rollWeatherEachDay}} checked{{/if}}> Обновлять погоду</label>
+    </div>
+  </div>
+
+  {{#if st.warnings.length}}
+  <div class="vd-tr-alert warn">
+    <i class="fa-solid fa-triangle-exclamation"></i>
+    <div><b>Угрозы на маршруте:</b> {{#each st.warnings}}{{#if @index}} · {{/if}}{{this}}{{/each}}</div>
+  </div>
+  {{/if}}
+
+  {{#if wantedAlerts.length}}
+  <div class="vd-tr-alert danger">
+    <i class="fa-solid fa-fire"></i>
+    <div><b>Розыск на заставах:</b> {{#each wantedAlerts}}{{#if @index}} · {{/if}}{{text}}{{/each}}</div>
+  </div>
+  {{/if}}
+
+  <div class="vd-tr-actions">
+    <button type="button" class="vd-tbtn primary" data-action="stepDay"{{#if arrived}} disabled{{/if}}><i class="fa-solid fa-person-hiking"></i> Пройти 1 день</button>
+    <button type="button" class="vd-tbtn accent" data-action="finishRoute"{{#if arrived}} disabled{{/if}} data-tooltip="Идти день за днём до прибытия или до первой дорожной встречи"><i class="fa-solid fa-forward-fast"></i> До встречи / финиша</button>
+    <button type="button" class="vd-tbtn danger" data-action="openAmbush" data-tooltip="Открыть шаблонную боевую сцену этого биома, синхронизировать погоду/время и перенести отряд"><i class="fa-solid fa-khanda"></i> Сцена засады</button>
+    <button type="button" class="vd-tbtn" data-action="forageRoad"><i class="fa-solid fa-leaf"></i> Сбор трав</button>
+    <button type="button" class="vd-tbtn" data-action="huntRoad"><i class="fa-solid fa-paw"></i> Охота</button>
+    <button type="button" class="vd-tbtn" data-action="campNight"><i class="fa-solid fa-campground"></i> Привал</button>
+  </div>
+
+  <div class="vd-tp-scroll">
+    {{#if st.log.length}}
+      {{#each st.log}}
+      <div class="vd-tool-card vd-tr-day{{#if hasEncounter}} is-enc{{/if}}">
+        <div class="vd-card-top">
+          <b>День {{dayNum}} · {{dateLabel}}</b>
+          <span class="vd-pill">{{weather}}</span>
+          <span class="vd-pill">+{{stepKm}} км (ост. {{remainingKm}} км)</span>
+          {{#if hasEncounter}}<span class="vd-pill tone-danger">Встреча! (d10: {{encRoll}})</span>{{/if}}
+        </div>
+        <p>{{eventText}}</p>
+        <div class="muted">{{rationNote}}</div>
+      </div>
+      {{/each}}
+    {{else}}
+      <div class="vd-tool-empty">Нажмите «Пройти 1 день», чтобы начать пошаговый переход по маршруту с календарём, пайками и проверками встреч.</div>
+    {{/if}}
+  </div>
+</div>

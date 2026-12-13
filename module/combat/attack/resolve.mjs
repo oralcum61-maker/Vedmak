@@ -495,7 +495,17 @@ export async function rollAttack(actor, src, targets, cfg) {
     attackerUnseen: unveil && !inv.revealed,
     // «Сокрушающая сила» (стр. 299): защита и износ смотрят на этот признак в данных атаки
     crushing: actor.type === "monster" ? crushingAttack(actor, src) : null,
-    config: cfg
+    config: cfg,
+    // Метаданные для полного отката атаки ведущим (PLAN 4.363)
+    undoMeta: {
+      staSpent: totalStaCost,
+      ammoItemId: spent?.item?.id ?? null,
+      weaponItemId: src.item?.id ?? null,
+      setUnloaded: Boolean(src.kind === "weapon" && hasSlowReload(src.weapon)),
+      droppedInvis: Boolean(unveil),
+      luckSpent: Number(cfg.luck) || 0,
+      adrenSpent: declaredAdrenaline
+    }
   };
 
   if (unveil) notes.push(`${actor.name} атакует и становится видимым.`);

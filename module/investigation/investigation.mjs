@@ -30,8 +30,9 @@ export function newMystery(difficulty = "average", extra = {}) {
   const c = MYSTERY_DIFFICULTY[difficulty]?.complexity ?? 50;
   return {
     id: foundry.utils.randomID(), goal: "Новая тайна", difficulty, complexity: { value: c, max: c },
-    clues: [], participants: [], deadline: "", notes: "", visible: false, solved: false, contractId: "",
-    // PLAN 4.357: заготовленные подсказки, ход дела, срок по времени мира
+    clues: [], suspects: [], participants: [], deadline: "", notes: "", visible: false, solved: false, contractId: "",
+    monsterUuid: "", monsterName: "",
+    // PLAN 4.357 + 4.363: заготовленные подсказки, ход дела, срок по времени мира, подозреваемые
     hints: [], log: [], deadlineAt: null, startedAt: game.time?.worldTime ?? 0,
     ...extra
   };
@@ -74,10 +75,84 @@ export async function linkMysteryContract(mysteryId, contractId) {
 }
 
 /** Новая улика. */
-export function newClue() {
+export function newClue(extra = {}) {
   // description — что видят игроки, reveal — что открывает разгаданная улика (PLAN 4.357)
-  return { id: foundry.utils.randomID(), name: "Улика", type: "scene", dc: 14, obf: 0, revealed: false, found: false, damaged: false,
-    description: "", reveal: "" };
+  // keyClue (×1.5 урона Сложности), redHerring (ложный след), unlocksClueId (цепочка улик), suspectId (связь с подозреваемым) — PLAN 4.363
+  return {
+    id: foundry.utils.randomID(), name: "Улика", type: "scene", dc: 14, obf: 0,
+    revealed: false, found: false, damaged: false,
+    keyClue: false, redHerring: false, unlocksClueId: "", suspectId: "",
+    description: "", reveal: "",
+    ...extra
+  };
+}
+
+/** Новый подозреваемый / версия для доски расследования (PLAN 4.363). */
+export function newSuspect(extra = {}) {
+  return {
+    id: foundry.utils.randomID(),
+    name: "Подозреваемый",
+    actorUuid: "",
+    img: "icons/svg/mystery-man.svg",
+    motive: "",
+    alibi: "",
+    status: "suspect", // suspect | prime | cleared
+    visible: false,
+    ...extra
+  };
+}
+
+/** Является ли персонаж ведьмаком (для автобонуса «Ведьмачье чутьё +2» при осмотре следов/тел/места). */
+export function isWitcherInvestigator(actor) {
+  if (!actor || actor.type !== "character") return false;
+  if (actor.system?.professionKey === "witcher") return true;
+  const profName = String(actor.system?.profession?.name ?? "").toLowerCase();
+  const raceName = String(actor.system?.race?.name ?? "").toLowerCase();
+  return profName.includes("ведьмак") || raceName.includes("ведьмак");
+}
+
+const WITCHER_SENSE_CLUE_TYPES = new Set(["body", "scene", "evidence", "trace", "track", "analysis"]);
+
+/** Бонус ведьмачьего чутья (+2) для данной улики и персонажа. */
+export function witcherSenseBonus(actor, clue) {
+  if (!isWitcherInvestigator(actor) || !clue) return 0;
+  return WITCHER_SENSE_CLUE_TYPES.has(clue.type) ? 2 : 0;
+}
+
+/** Сбросить дневные попытки проверки улик для дела (только ведущий). */
+export async function resetDailyTries(mysteryId) {
+  if (!game.user?.isGM) return false;
+  return invQueued(async () => {
+    const list = mysteries();
+    const m = list.find(x => x.id === mysteryId);
+    if (!m) return false;
+    for (const c of m.clues ?? []) c.tries = {};
+    addLog(m, "Ведущий сбросил суточные попытки проверки улик.", { kind: "ok" });
+    await saveMysteries(list);
+    return true;
+  });
+}
+
+/** Разместить метку ведьмачьего чутья (Region) на активной сцене, привязанную к улике (PLAN 4.363). */
+export async function placeCluePin(mysteryId, clueId, { scene = canvas?.scene } = {}) {
+  if (!game.user?.isGM) return refuse("Размещать метки улик на сцене может только ведущий.");
+  if (!scene) return refuse("Нет активной сцены.");
+  const m = mysteries().find(x => x.id === mysteryId);
+  const clue = m?.clues?.find(c => c.id === clueId);
+  if (!m || !clue) return null;
+  const grid = Number(scene.grid?.size || canvas?.grid?.size) || 100;
+  const cx = Math.round(canvas?.ready && canvas.scene?.id === scene.id && Number.isFinite(canvas.stage?.pivot?.x)
+    ? canvas.stage.pivot.x : ((scene.width || 1000) / 2));
+  const cy = Math.round(canvas?.ready && canvas.scene?.id === scene.id && Number.isFinite(canvas.stage?.pivot?.y)
+    ? canvas.stage.pivot.y : ((scene.height || 1000) / 2));
+  const created = await scene.createEmbeddedDocuments("Region", [{
+    name: `Улика: ${clue.name}`,
+    color: "#c9a352",
+    shapes: [{ type: "ellipse", x: cx, y: cy, radiusX: Math.round(grid * 0.65), radiusY: Math.round(grid * 0.65) }],
+    flags: { vedmak: { cluePin: { mysteryId: m.id, clueId: clue.id, label: clue.name } } }
+  }]);
+  ui.notifications.info(`Метка ведьмачьего чутья «${clue.name}» добавлена на сцену «${scene.name}».`);
+  return created?.[0] ?? null;
 }
 
 /** Фокус персонажа: {value, max}. У чудовищ Фокуса нет. */
@@ -142,11 +217,14 @@ export async function evidenceCheck(actor, mysteryId, clueId) {
   const type = CLUE_TYPES[clue.type] ?? CLUE_TYPES.scene;
   const skills = clueSkills(actor, clue.type);
   if (!skills.length) return ui.notifications.warn("Для этой улики у персонажа нет подходящего навыка.");
-  // Окно в языке окон проверок (PLAN 4.357): навык плитками с основой, лишнее время жетонами, итог — в подвале
-  const withBase = skills.map(s => ({ ...s, base: skillBase(actor, s.key) - (clue.damaged ? 5 : 0) }));
+  // Окно в языке окон проверок (PLAN 4.357 + 4.363): навык плитками, ведьмачье чутьё +2, помощь спутника +2
+  const wSense = witcherSenseBonus(actor, clue);
+  const withBase = skills.map(s => ({ ...s, base: skillBase(actor, s.key) - (clue.damaged ? 5 : 0) + wSense }));
   const content = await renderTemplate("systems/vedmak/templates/dialog/investigation-check.hbs", {
     head: { title: clue.name, subtitle: `${type.label} · ${actor.name}`, note: type.example, img: actor.img, base: withBase[0].base },
-    description: clue.description || "", skills: withBase, time: type.time, damaged: clue.damaged, interrogation: clue.type === "interrogation",
+    description: clue.description || "", skills: withBase, time: type.time, damaged: clue.damaged,
+    witcherSense: wSense > 0, witcherSenseMod: wSense,
+    interrogation: clue.type === "interrogation",
     times: [{ value: 0, label: "Нет" }, { value: 1, label: "+1 отрезок" }, { value: 2, label: "+2 отрезка" }, { value: 3, label: "+3 отрезка" }],
     total: { base: withBase[0].base, hint: "Бросает ведущий" }
   });
@@ -154,12 +232,16 @@ export async function evidenceCheck(actor, mysteryId, clueId) {
     window: { title: `Улика: ${clue.name}` }, classes: ["vedmak", "vedmak-dialog", "check-dialog"], position: { width: 520 }, content,
     render: (event, dialog) => bindDialog(dialog),
     buttons: [{ action: "ok", label: "Проверить", default: true,
-      callback: (e, b) => ({ skill: b.form.elements.skill.value, time: Number(b.form.elements.time?.value) || 0 }) },
+      callback: (e, b) => ({
+        skill: b.form.elements.skill.value,
+        time: Number(b.form.elements.time?.value) || 0,
+        assisted: Boolean(b.form.elements.assisted?.checked)
+      }) },
       { action: "cancel", label: "Отмена" }],
     rejectClose: false
   });
   if (!choice || choice === "cancel") return null;
-  return asGM("invEvidence", { mysteryId, clueId, actorUuid: actor.uuid, skill: choice.skill, time: choice.time });
+  return asGM("invEvidence", { mysteryId, clueId, actorUuid: actor.uuid, skill: choice.skill, time: choice.time, assisted: choice.assisted });
 }
 
 /** Основа проверки навыком (или определяющим навыком) — для окна; сам бросок у ведущего. */
@@ -174,11 +256,14 @@ function skillBase(actor, key) {
   return (actor.system.stats?.[SKILLS[key]?.stat]?.effective ?? 0) + (sk.total ?? 0);
 }
 
-/** Бросок улики у ведущего: навык — только из подходящих улике, поправки — по её состоянию. */
-async function rollEvidence(actor, clue, type, skill, time) {
+/** Бросок улики у ведущего: навык — только из подходящих улике, поправки — по её состоянию, чутью и помощи. */
+async function rollEvidence(actor, clue, type, skill, time, { assisted = false } = {}) {
   if (!clueSkills(actor, clue.type).some(s => s.key === skill)) return null;
   const extraParts = [];
   if (time) extraParts.push({ label: "Лишнее время", value: time });
+  if (assisted) extraParts.push({ label: "Помощь спутника", value: 2 });
+  const wSense = witcherSenseBonus(actor, clue);
+  if (wSense) extraParts.push({ label: "Ведьмачье чутьё", value: wSense });
   if (clue.damaged) extraParts.push({ label: "Улика повреждена", value: -5 });
   const subtitle = `Улика: ${clue.name} · ${type.label}`;
   const result = skill === "defining"
@@ -195,7 +280,7 @@ export function invQueued(fn) {
   return next;
 }
 
-export async function handleInvEvidence({ mysteryId, clueId, actorUuid, skill, time, duel }, userId) {
+export async function handleInvEvidence({ mysteryId, clueId, actorUuid, skill, time, duel, assisted }, userId) {
   return invQueued(async () => {
     const actor = resolveActor(actorUuid);
     const isGM = !!game.users.get(userId)?.isGM;
@@ -214,7 +299,7 @@ export async function handleInvEvidence({ mysteryId, clueId, actorUuid, skill, t
     const t = type.time ? Math.max(0, Math.min(3, Math.floor(Number(time) || 0))) : 0;
     let total = 0, fumble = false;
     if (!duel) {
-      const r = await rollEvidence(actor, preClue, type, skill, t);
+      const r = await rollEvidence(actor, preClue, type, skill, t, { assisted: Boolean(assisted) });
       if (!r) return console.warn(`vedmak | проверка улики: навык «${skill}» не подходит улике «${preClue.name}»`);
       ({ total, fumble } = r);
     }
@@ -229,19 +314,36 @@ export async function handleInvEvidence({ mysteryId, clueId, actorUuid, skill, t
     if (!duel) clue.tries = { ...(clue.tries ?? {}), [doneKey(actor.uuid)]: gameDay() };
     if (duel) lines.push("<p>Допрос выигран словесной дуэлью.</p>");
     if (duel || Number(total) > clue.dc) {
-      // Урон Сложности = бросок улики + параметр (+ лишнее время) − Запутанность, не меньше 1 (стр. 148)
-      const statValue = actor.system.stats?.[type.stat]?.total ?? 0;
-      const roll = await new Roll(`${type.damage} + ${statValue}${t ? ` + ${t}` : ""}`).evaluate();
-      rolls.push(roll);
-      const dmg = Math.max(1, roll.total - (Number(clue.obf) || 0));
-      m.complexity.value = Math.max(0, m.complexity.value - dmg);
       clue.found = true;
       clue.revealed = true;
-      lines.push(`<p><b>Улика разгадана.</b> Сложность −${dmg} (${roll.total}${clue.obf ? ` − Запутанность ${clue.obf}` : ""}): `
-        + `<b>${m.complexity.value} / ${m.complexity.max}</b>.</p>`);
-      if (clue.reveal) lines.push(`<blockquote class="inv-reveal">${esc(clue.reveal)}</blockquote>`);
-      if (!m.complexity.value) lines.push("<p><b>Улик достаточно — тайну можно раскрыть.</b></p>");
-      addLog(m, `«${clue.name}» разгадана${duel ? " словесной дуэлью" : ""}: Сложность −${dmg}.`, { who: actor.name, kind: "ok" });
+      if (clue.redHerring) {
+        // Ложный след: улика отработана, но Сложность тайны не падает (PLAN 4.363)
+        lines.push(`<p><b>Ложный след!</b> Зацепка проверена, но ведёт в тупик (Сложность осталась <b>${m.complexity.value} / ${m.complexity.max}</b>).</p>`);
+        if (clue.reveal) lines.push(`<blockquote class="inv-reveal">${esc(clue.reveal)}</blockquote>`);
+        addLog(m, `«${clue.name}» оказалась ложным следом.`, { who: actor.name, kind: "bad" });
+      } else {
+        // Урон Сложности = бросок улики + параметр (+ лишнее время) − Запутанность (ключевая улика ×1.5, не меньше 1)
+        const statValue = actor.system.stats?.[type.stat]?.total ?? 0;
+        const roll = await new Roll(`${type.damage} + ${statValue}${t ? ` + ${t}` : ""}`).evaluate();
+        rolls.push(roll);
+        let dmg = Math.max(1, roll.total - (Number(clue.obf) || 0));
+        if (clue.keyClue) dmg = Math.max(1, Math.round(dmg * 1.5));
+        m.complexity.value = Math.max(0, m.complexity.value - dmg);
+        lines.push(`<p><b>${clue.keyClue ? "Ключевая улика разгадана (×1.5)!" : "Улика разгадана."}</b> Сложность −${dmg} (${roll.total}${clue.obf ? ` − Запутанность ${clue.obf}` : ""}): `
+          + `<b>${m.complexity.value} / ${m.complexity.max}</b>.</p>`);
+        if (clue.reveal) lines.push(`<blockquote class="inv-reveal">${esc(clue.reveal)}</blockquote>`);
+        if (!m.complexity.value) lines.push("<p><b>Улик достаточно — тайну можно раскрыть.</b></p>");
+        addLog(m, `«${clue.name}» разгадана${duel ? " словесной дуэлью" : ""}${clue.keyClue ? " (ключевая)" : ""}: Сложность −${dmg}.`, { who: actor.name, kind: "ok" });
+      }
+      // Цепочка улик (PLAN 4.363): разгадка автоматически открывает связанную улику игрокам!
+      if (clue.unlocksClueId) {
+        const nextClue = m.clues.find(c => c.id === clue.unlocksClueId);
+        if (nextClue && !nextClue.revealed) {
+          nextClue.revealed = true;
+          lines.push(`<p><b><i class="fa-solid fa-link"></i> Новая зацепка открыта:</b> «${esc(nextClue.name)}»!</p>`);
+          addLog(m, `Разгадка «${clue.name}» открыла новую улику: «${nextClue.name}».`, { kind: "ok" });
+        }
+      }
     } else {
       const roll = await new Roll(type.focus).evaluate();
       rolls.push(roll);

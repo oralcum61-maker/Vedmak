@@ -14,7 +14,6 @@ import { hpEnabled } from "../config/hunters-path-core.mjs";
 import { signed, normName } from "../util.mjs";
 import { postCard } from "../core/cards.mjs";
 import { applySignPick } from "./base/gear-magic-context.mjs";
-import { exchangeDialog } from "../character/money.mjs";
 import { dragonFormContext, bearFormState, MARDREM } from "../character/forms-state.mjs";
 import { activeHexesOf } from "../magic/cast.mjs";
 import { ensureRareCss } from "../apps/lazy-ui.mjs";
@@ -28,12 +27,7 @@ import {
   onLifepathSection, onLifepathRest, onLifepathRoll, onLifepathChoose,
   onLifepathNote, onLifepathClear, onOpenInvestigation, onOpenWizard
 } from "./character/lifepath-helpers.mjs";
-import {
-  prepareCraftContext, applyRecipeFilter, applyCraftFilter,
-  onCraftRecipe, onToggleMemorized, onUseAlchemical, onDrawBlood, onOpenHunting,
-  onForage, onMapForage, onAttachEnhancement, onHandCannon, onRepairItem,
-  onDisassembleItem, onEndAlchemyEffect, onApplyTattoo, onImplant
-} from "./character/craft-context.mjs";
+import { applyCraftSearch } from "./character/craft-context.mjs";
 import {
   prepareReputationPanelContext, onAdjustWantedHeat, onSetWantedHeat, onOpenActorWanted,
   onAdjustFactionStanding, onSetFactionStanding, onOpenActorFactions, onEditWantedRegions, onAddRepFaction
@@ -77,19 +71,6 @@ export class CharacterSheet extends VedmakActorSheet {
       addictionDay: onAddictionDay,
       addictionDose: onAddictionDose,
       openWizard: onOpenWizard,
-      craftRecipe: onCraftRecipe,
-      toggleMemorized: onToggleMemorized,
-      useAlchemical: onUseAlchemical,
-      drawBlood: onDrawBlood,
-      openHunting: onOpenHunting,
-      forage: onForage,
-      mapForage: onMapForage,
-      attachEnhancement: onAttachEnhancement,
-      repairItem: onRepairItem,
-      handCannon: onHandCannon,
-      disassembleItem: onDisassembleItem,
-      endAlchemyEffect: onEndAlchemyEffect,
-      moneyExchange: CharacterSheet.#onMoneyExchange,
       lifepathEdit: onLifepathEdit,
       lifepathReroll: onLifepathReroll,
       lifepathRerollAll: onLifepathRerollAll,
@@ -98,8 +79,6 @@ export class CharacterSheet extends VedmakActorSheet {
       lifepathNote: onLifepathNote,
       investigation: onOpenInvestigation,
       contractBoard: () => game.vedmak?.contracts?.open?.(),
-      applyTattoo: onApplyTattoo,
-      implant: onImplant,
       dragonTransform: async function () { return (await import("../character/dragon-form.mjs")).transformDragon(this.actor); },
       bearTransform: async function () { return (await import("../character/bear-form.mjs")).bearTransform(this.actor); },
       bearRevert: async function () { return (await import("../character/bear-form.mjs")).bearRevert(this.actor); },
@@ -189,30 +168,11 @@ export class CharacterSheet extends VedmakActorSheet {
   /** «Дневник»: жизненный путь в режиме правки (кости и списки у каждой строки). */
   lifepathEdit = false;
 
-  /** «Ремесло»: подвкладки, уже отрисованные в DOM (остальные подгружаются при первом переключении). */
-  #loadedCraftPanes = new Set(["alchemy"]);
-
-  /** «Ремесло» → «Компоненты»: отбор по субстанции (ключ или ""); живёт в окне, без перерисовки листа. */
-  craftFilter = "";
-  /** «Ремесло» → «Чертежи и формулы»: показывать только рецепты, для которых есть всё нужное. */
-  craftReadyOnly = false;
   /** «Параметры» → «Репутация и розыск»: выбранный регион и фракция (живёт в окне). */
   selectedWantedRegion = "";
   selectedFactionId = "";
   /** Живой DOM-поиск на вкладках Снаряжение / Магия / Ремесло (переживает перерисовку). */
   _tabSearch = { gear: "", magic: "", craft: "" };
-
-  changeTab(tab, group, options = {}) {
-    super.changeTab(tab, group, options);
-    if (group === "craft") {
-      if (!this.#loadedCraftPanes.has(tab)) {
-        this.#loadedCraftPanes.add(tab);
-        this.render({ parts: ["craft"] });
-      } else if ((this._tabSearch.craft ?? "").trim()) {
-        this.#applyTabSearch("craft");
-      }
-    }
-  }
 
   /* --------------------------- Подготовка контекста --------------------------- */
 
@@ -373,15 +333,6 @@ export class CharacterSheet extends VedmakActorSheet {
       await Promise.all([ensureRareCss(), prepareBioContext(actor, context, html => this.enrich(html))]);
       context.lifepath = await prepareLifepathContext(this);
     }
-    if (partId === "craft") {
-      context.craftTabs = this._prepareTabs("craft");
-      context.craft = prepareCraftContext(actor, {
-        activeCraft: this.tabGroups.craft ?? "alchemy",
-        loadedPanes: this.#loadedCraftPanes,
-        filter: this.craftFilter,
-        readyOnly: this.craftReadyOnly
-      });
-    }
     return context;
   }
 
@@ -391,38 +342,6 @@ export class CharacterSheet extends VedmakActorSheet {
     super._attachFrameListeners();
     if (this.element.dataset.vdCharDelegated) return;
     this.element.dataset.vdCharDelegated = "1";
-    // Отбор компонентов по субстанции и «только готовые» рецепты: делегированы на корень окна
-    this.element.addEventListener("click", event => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      const subBtn = target.closest("button.sub-filter");
-      if (subBtn) {
-        event.preventDefault();
-        const sub = subBtn.dataset.substance ?? "";
-        const onComponents = this.tabGroups.craft === "components";
-        if (!onComponents) {
-          this.craftFilter = sub;
-          const alreadyLoaded = this.#loadedCraftPanes.has("components");
-          this.changeTab("components", "craft");
-          if (alreadyLoaded) {
-            applyCraftFilter(this);
-            if ((this._tabSearch.craft ?? "").trim()) this.#applyTabSearch("craft");
-          }
-          return;
-        }
-        this.craftFilter = this.craftFilter === sub ? "" : sub;
-        applyCraftFilter(this);
-        if ((this._tabSearch.craft ?? "").trim()) this.#applyTabSearch("craft");
-        return;
-      }
-      const readyBtn = target.closest("button.recipe-ready-filter");
-      if (readyBtn) {
-        event.preventDefault();
-        this.craftReadyOnly = !this.craftReadyOnly;
-        applyRecipeFilter(this);
-        if ((this._tabSearch.craft ?? "").trim()) this.#applyTabSearch("craft");
-      }
-    });
     // Строки живого поиска на вкладках — не поля формы: Enter не отправляет форму
     this.element.addEventListener("keydown", event => {
       if (event.key === "Enter" && event.target instanceof Element && event.target.matches("input[data-sheet-search]")) {
@@ -613,104 +532,7 @@ export class CharacterSheet extends VedmakActorSheet {
     }
 
     if (key === "craft") {
-      const section = root.querySelector(".craft-tab");
-      if (!section) return;
-
-      // 1) Алхимия
-      const alchPane = section.querySelector(".alchemy-pane");
-      if (alchPane) {
-        let shownAlch = 0;
-        let hasAlch = false;
-        for (const grp of alchPane.querySelectorAll(".alch-group")) {
-          const grpLabel = normName(grp.querySelector(".group-head .bronze-tag")?.textContent ?? "");
-          const wholeGrp = !!q && grpLabel.includes(q);
-          let any = false;
-          for (const card of grp.querySelectorAll(".alch-card")) {
-            hasAlch = true;
-            const txt = normName(`${card.querySelector(".item-name")?.textContent ?? ""} ${card.querySelector(".alch-effect")?.textContent ?? ""}`);
-            const hit = !q || wholeGrp || txt.includes(q);
-            card.hidden = !hit;
-            if (hit) { any = true; shownAlch++; }
-          }
-          grp.hidden = !!q && !any;
-        }
-        const emptyAlch = alchPane.querySelector('[data-search-empty="craft-alchemy"]');
-        if (emptyAlch) emptyAlch.hidden = !q || !hasAlch || shownAlch > 0;
-      }
-
-      // 2) Чертежи и формулы (совместно с фильтром «Только готовые»)
-      const recPane = section.querySelector(".recipes-pane");
-      if (recPane) {
-        const only = !!this.craftReadyOnly;
-        let shownRec = 0;
-        let hasRec = false;
-        for (const grp of recPane.querySelectorAll(".recipe-group")) {
-          const grpLabel = normName(grp.querySelector(".group-head .bronze-tag")?.textContent ?? "");
-          const wholeGrp = !!q && grpLabel.includes(q);
-          let any = false;
-          for (const card of grp.querySelectorAll(".recipe-card")) {
-            hasRec = true;
-            const txt = normName(
-              `${card.querySelector(".item-name")?.textContent ?? ""} ${card.querySelector(".item-sub")?.textContent ?? ""} ${card.querySelector(".needs")?.textContent ?? ""}`
-            );
-            const hit = (!only || card.classList.contains("ready")) && (!q || wholeGrp || txt.includes(q));
-            card.hidden = !hit;
-            if (hit) { any = true; shownRec++; }
-          }
-          grp.hidden = (only || !!q) && !any;
-        }
-        const readyEmpty = recPane.querySelector(".recipes-filter-empty");
-        if (readyEmpty) readyEmpty.hidden = !only || !!q || shownRec > 0;
-        const searchEmpty = recPane.querySelector('[data-search-empty="craft-recipes"]');
-        if (searchEmpty) searchEmpty.hidden = !q || !hasRec || shownRec > 0;
-      }
-
-      // 3) Компоненты (совместно с фильтром по субстанции)
-      const compPane = section.querySelector(".components-pane");
-      if (compPane) {
-        const sub = this.craftFilter || "";
-        let shownComp = 0;
-        let hasComp = false;
-        for (const grp of compPane.querySelectorAll(".comp-group")) {
-          const grpLabel = normName(grp.querySelector(".group-head .bronze-tag")?.textContent ?? "");
-          const wholeGrp = !!q && grpLabel.includes(q);
-          let any = false;
-          for (const tile of grp.querySelectorAll(".gear-tile")) {
-            hasComp = true;
-            const subAlt = tile.querySelector(".sub-badge img")?.alt ?? "";
-            const txt = normName(`${tile.querySelector(".tile-name")?.textContent ?? ""} ${tile.querySelector(".tile-meta")?.textContent ?? ""} ${subAlt}`);
-            const hit = (!sub || tile.dataset.substance === sub) && (!q || wholeGrp || txt.includes(q));
-            tile.hidden = !hit;
-            if (hit) { any = true; shownComp++; }
-          }
-          grp.hidden = (!!sub || !!q) && !any;
-        }
-        const subEmpty = compPane.querySelector(".filter-empty");
-        if (subEmpty) subEmpty.hidden = !sub || !!q || shownComp > 0;
-        const searchEmpty = compPane.querySelector('[data-search-empty="craft-components"]');
-        if (searchEmpty) searchEmpty.hidden = !q || !hasComp || shownComp > 0;
-      }
-
-      // 4) Усиления
-      const enhPane = section.querySelector(".enh-pane");
-      if (enhPane) {
-        const grp = enhPane.querySelector(".enh-group");
-        if (grp) {
-          const cards = grp.querySelectorAll(".enh-card");
-          let shownEnh = 0;
-          for (const card of cards) {
-            const txt = normName(
-              `${card.querySelector(".item-name")?.textContent ?? ""} ${card.querySelector(".kind-chip")?.textContent ?? ""} ${card.querySelector(".alch-effect")?.textContent ?? ""}`
-            );
-            const hit = !q || txt.includes(q);
-            card.hidden = !hit;
-            if (hit) shownEnh++;
-          }
-          grp.hidden = !!q && cards.length > 0 && shownEnh === 0;
-          const emptyEnh = enhPane.querySelector('[data-search-empty="craft-enhancements"]');
-          if (emptyEnh) emptyEnh.hidden = !q || !cards.length || shownEnh > 0;
-        }
-      }
+      applyCraftSearch(this);
     }
   }
 
@@ -718,25 +540,6 @@ export class CharacterSheet extends VedmakActorSheet {
     super._onRender(context, options);
     const parts = Array.isArray(options?.parts) ? options.parts : null;
     const hasPart = id => !parts || parts.includes(id);
-    if (hasPart("craft")) {
-      if (this.craftFilter) applyCraftFilter(this);
-      if (this.craftReadyOnly) applyRecipeFilter(this);
-      // Раскрытые карточки «Ремесла» остаются раскрытыми после перерисовки (PLAN 4.323)
-      for (const id of this._craftOpen ?? []) {
-        this.element.querySelector(`.craft-tab :is(.alch-card, .recipe-card, .enh-card)[data-item-id="${id}"]`)?.classList.add("open");
-      }
-    }
-    // Щелчок по карточке «Ремесла» (не по кнопке, полю или ссылке) раскрывает её: полное описание и эффект целиком
-    if (this.element && !this.element.dataset.vdCraftOpen) {
-      this.element.dataset.vdCraftOpen = "1";
-      this.element.addEventListener("click", event => {
-        const card = event.target.closest(".craft-tab :is(.alch-card, .recipe-card, .enh-card)");
-        if (!card || event.target.closest("a, button, input, select, textarea, label, [data-action], .need, .target")) return;
-        const open = card.classList.toggle("open");
-        this._craftOpen ??= new Set();
-        if (open) this._craftOpen.add(card.dataset.itemId); else this._craftOpen.delete(card.dataset.itemId);
-      });
-    }
     // «Связи»: общая карта отношений (PLAN 4.307) — монтируется в пустой контейнер вкладки
     const rmapHost = hasPart("ties") ? this.element.querySelector(".ties-tab .vd-rmap-host") : null;
     if (rmapHost && !rmapHost.dataset.mounted) {
@@ -847,10 +650,6 @@ export class CharacterSheet extends VedmakActorSheet {
     const uuid = target.dataset.estateUuid;
     const est = uuid ? fromUuidSync(uuid) : null;
     est?.sheet?.render(true);
-  }
-
-  static async #onMoneyExchange() {
-    await exchangeDialog(this.actor);
   }
 
   static async #onRollDefining(event) {

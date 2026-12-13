@@ -12,6 +12,15 @@
               data-tooltip="{{#if combatView}}Вернуться к полному листу со всеми вкладками{{else}}Компактный одноэкранный боевой статблок ГМа{{/if}}">
         Боевой вид
       </button>
+      {{#if isGM}}
+      <button type="button" class="vm-cview-btn{{#if hiddenName}} active{{/if}}" data-action="toggleHiddenName"
+              data-tooltip="{{#if hiddenName}}Имя скрыто от игроков как «{{hiddenName}}» (клик — раскрыть, Shift+клик — сменить){{else}}Скрыть истинное имя от игроков (анти-спойлер; Shift+клик — псевдоним){{/if}}">
+        <i class="fa-solid {{#if hiddenName}}fa-eye-slash{{else}}fa-eye{{/if}}"></i>
+      </button>
+      <button type="button" class="vm-cview-btn" data-action="spotlightArt" data-tooltip="Показать портрет этого существа/НИП игрокам на экране">
+        <i class="fa-solid fa-image"></i>
+      </button>
+      {{/if}}
     </div>
     <div class="vm-selects">
       <select name="system.monsterClass" data-tooltip="Класс">{{selectOptions monsterClasses selected=system.monsterClass}}</select>
@@ -23,8 +32,10 @@
       <div class="vm-vital {{key}}{{#if state}} {{state}}{{/if}}">
         <div class="vm-vline">
           <span class="vd-cap">{{label}}</span>
+          {{#if ../editable}}<button type="button" class="vm-qadj" data-action="quickVital" data-key="{{key}}" data-delta="-5" data-tooltip="−5">−5</button><button type="button" class="vm-qadj" data-action="quickVital" data-key="{{key}}" data-delta="-1" data-tooltip="−1">−1</button>{{/if}}
           <input type="number" name="{{name}}" value="{{value}}" data-tooltip="{{hint}}" aria-label="{{label}}">
           <span class="vd-cap">/ {{max}}{{suffix}}</span>
+          {{#if ../editable}}<button type="button" class="vm-qadj" data-action="quickVital" data-key="{{key}}" data-delta="1" data-tooltip="+1">+1</button><button type="button" class="vm-qadj" data-action="quickVital" data-key="{{key}}" data-delta="5" data-tooltip="+5">+5</button>{{/if}}
         </div>
         <div class="vm-tube" data-tooltip="{{hint}}"><span class="f" style="width: {{pct}}%"></span>{{#if notch}}<b class="wound" style="left: {{notch}}%"></b>{{/if}}<i style="left: 25%"></i><i style="left: 50%"></i><i style="left: 75%"></i></div>
       </div>

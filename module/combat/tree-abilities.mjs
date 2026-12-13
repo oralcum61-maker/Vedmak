@@ -12,6 +12,7 @@ import { performCheck, askCheck } from "../dice/check.mjs";
 import { renderTemplate, esc, inCombat, roundsAsTime } from "../util.mjs";
 import { statusRollMods } from "./statuses.mjs";
 import { resolveActor, asGM, registerGMHandler, actorToken, tokenDistance, isReadyWeapon, targetInfo } from "./common.mjs";
+import { sameOrVisibleLevel, hasSurfaceBetween } from "../core/levels.mjs";
 import { registerChatAction } from "./chat-actions.mjs";
 
 const SYS = "vedmak";
@@ -334,6 +335,7 @@ function foesInReach(actor, weapon, meters = 0) {
     if (t === me || !t.actor || t.document.hidden) continue;
     if (t.actor.statuses?.has("dead")) continue;
     if (t.document.disposition === me.document.disposition && me.document.disposition !== 0) continue;
+    if (!sameOrVisibleLevel(me, t) || hasSurfaceBetween(me, t, "move")) continue;
     const d = tokenDistance(me, t);
     if (d !== null && d <= limit + 0.01) out.push(targetInfo(t));
   }
@@ -346,6 +348,7 @@ function foesWithin(actor, meters) {
   if (!me) return [];
   return (canvas.tokens?.placeables ?? []).filter(t => t !== me && t.actor && !t.document.hidden
     && !(t.document.disposition === me.document.disposition && me.document.disposition !== 0)
+    && sameOrVisibleLevel(me, t)
     && (tokenDistance(me, t) ?? Infinity) <= meters + 0.01);
 }
 
@@ -1444,7 +1447,10 @@ async function mesmerize({ actor, ab, opts }) {
     intro: "Все в 20 м: у кого Сопротивление убеждению ниже — только стоят и смотрят, пока не выбросят больше. Атакованный перестаёт быть заворожённым." });
   if (!res) return null;
   const caught = [];
-  for (const t of (canvas.tokens?.placeables ?? []).filter(t => t.actor && t.actor !== actor && !t.document.hidden && (tokenDistance(actorToken(actor), t) ?? Infinity) <= 20)) {
+  const myTok = actorToken(actor);
+  for (const t of (canvas.tokens?.placeables ?? []).filter(t => t.actor && t.actor !== actor && !t.document.hidden
+    && (!myTok || sameOrVisibleLevel(myTok, t))
+    && (tokenDistance(myTok, t) ?? Infinity) <= 20)) {
     const a = t.actor;
     const r = await performCheck({ actor: a, title: "Сопротивление убеждению", parts: [{ label: "Воля", value: a.system.stats?.will?.effective ?? 0, always: true },
       { label: "Сопротивление убеждению", value: a.system.skills?.resistCoercion?.total ?? 0, always: true }], toChat: false });

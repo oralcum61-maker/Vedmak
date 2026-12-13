@@ -437,9 +437,11 @@ export function registerArmyLazy() {
     const size = scene.grid.size ?? 100;
     const reach = size * 2;
     const at = movement?.destination ?? tokenDoc;
+    const myLvl = at.level ?? tokenDoc.level ?? null;
     const c = { x: at.x + (tokenDoc.width * size) / 2, y: at.y + (tokenDoc.height * size) / 2 };
     const townOf = t => game.actors.get(t.actorId) ?? t.actor;
     const near = scene.tokens.find(t => townOf(t)?.type === "settlement" && townOf(t).uuid !== unit.system.settlement
+      && (!myLvl || !t.level || t.level === myLvl)
       && Math.hypot(t.x + (t.width * size) / 2 - c.x, t.y + (t.height * size) / 2 - c.y) <= reach + (Math.max(t.width, t.height) * size) / 2);
     if (!near) { for (const k of [...declined]) if (k.startsWith(unit.uuid)) declined.delete(k); return; }
     const town = townOf(near);
@@ -497,13 +499,17 @@ export const investigationLazyApi = {
   saveMysteries: (...args) => loadInv().then(m => m.saveMysteries(...args)),
   newMystery: (...args) => loadInv().then(m => m.newMystery(...args)),
   newClue: (...args) => loadInv().then(m => m.newClue(...args)),
+  newSuspect: (...args) => loadInv().then(m => m.newSuspect(...args)),
+  resetDailyTries: (...args) => loadInv().then(m => m.resetDailyTries(...args)),
+  placeCluePin: (...args) => loadInv().then(m => m.placeCluePin(...args)),
   evidenceCheck: (...args) => loadInv().then(m => m.evidenceCheck(...args)),
   interrogationDuel: (...args) => loadInv().then(m => m.interrogationDuel(...args)),
   deductionHint: (...args) => loadInv().then(m => m.deductionHint(...args)),
   obstacle: (...args) => loadInv().then(m => m.obstacle(...args)),
   restFocus: (...args) => loadInv().then(m => m.restFocus(...args)),
   setFocus: (...args) => loadInv().then(m => m.setFocus(...args)),
-  open: () => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./investigation-app.mjs")]).then(([, m]) => m.InvestigationApp.open()))
+  open: (mysteryId = null) => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./investigation-app.mjs")]).then(([, m]) => m.InvestigationApp.open(mysteryId))),
+  openClue: (mRef, cRef) => Promise.all([ensureRareCss(), import("./investigation-app.mjs")]).then(([, m]) => m.openClueByRef(mRef, cRef))
 };
 
 /* -------------------------------------------------------------------------- */
@@ -530,6 +536,9 @@ export const continentLazyApi = {
   consumeTravelRations: (...args) => loadBridge().then(m => m.consumeTravelRations(...args)),
   detectPartyTravelPace: (...args) => (bridgeMod ? bridgeMod.detectPartyTravelPace(...args) : { paceKey: "ride", reason: "по умолчанию верхом" }),
   getSettlementMapSummary: (...args) => (bridgeMod ? bridgeMod.getSettlementMapSummary(...args) : null),
+  openBiomeAmbushScene: (...args) => import("../map/biome-scenes.mjs").then(m => m.openBiomeAmbushScene(...args)),
+  resolveBiomeScene: (...args) => import("../map/biome-scenes.mjs").then(m => m.resolveBiomeScene(...args)),
+  openBiomeSceneConfigDialog: () => import("../map/biome-scenes.mjs").then(m => m.openBiomeSceneConfigDialog()),
   registerContinentBridge: () => loadBridge().then(m => m.registerContinentBridge())
 };
 
@@ -537,6 +546,7 @@ export function registerContinentBridgeLazy() {
   registerLazyGMHandler("syncMapRegion", loadBridge);
   registerLazyGMHandler("finishContractHaggle", loadBridge);
   registerLazyChatAction("mapEncounterBuilder", loadBridge);
+  registerLazyChatAction("mapBiomeAmbush", loadBridge);
   registerLazyChatAction("haggleContract", loadBridge);
 
   Hooks.once("ready", () => {

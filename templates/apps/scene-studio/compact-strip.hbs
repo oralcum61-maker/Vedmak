@@ -1,0 +1,70 @@
+<div class="vd-st-compact-body">
+  <div class="vd-st-cmp-row">
+    <span class="vd-st-sublbl">Этажи:</span>
+    <div class="vd-st-cmp-pills">
+      {{#each levels}}
+      <button type="button" class="vd-st-cbtn {{#if isCurrent}}on{{/if}}" data-action="viewLevel" data-level-id="{{id}}" data-tooltip="{{name}} ({{range}})">
+        <i class="fa-solid {{#if isCurrent}}fa-eye{{else}}fa-layer-group{{/if}}"></i> {{name}}
+      </button>
+      {{/each}}
+    </div>
+    {{#if curLevel}}
+    <div class="vd-st-cmp-ctrl" data-level-id="{{curLevel.id}}">
+      <button type="button" class="vd-st-cbtn {{#if curLevel.lightsAnyOn}}on{{/if}}" data-action="floorControl" data-op="{{#if curLevel.lightsAnyOn}}lightsOff{{else}}lightsOn{{/if}}" data-tooltip="Потушить / зажечь свет этажа">
+        <i class="fa-solid fa-lightbulb"></i> <b>{{curLevel.ctrl.lightsOn}}/{{curLevel.ctrl.lightsTotal}}</b>
+      </button>
+      <button type="button" class="vd-st-cbtn {{#if curLevel.doorsAnyOpen}}on{{/if}}" data-action="floorControl" data-op="{{#if curLevel.doorsAnyOpen}}doorsClose{{else}}doorsOpen{{/if}}" data-tooltip="Открыть / закрыть двери этажа">
+        <i class="fa-solid {{#if curLevel.doorsAnyOpen}}fa-door-open{{else}}fa-door-closed{{/if}}"></i> <b>{{curLevel.ctrl.doorsOpen}}/{{curLevel.ctrl.doorsTotal}}</b>
+      </button>
+      <button type="button" class="vd-st-cbtn {{#if curLevel.soundsAnyOn}}on{{/if}}" data-action="floorControl" data-op="{{#if curLevel.soundsAnyOn}}soundsOff{{else}}soundsOn{{/if}}" data-tooltip="Выкл / вкл звуки этажа">
+        <i class="fa-solid fa-volume-high"></i> <b>{{curLevel.ctrl.soundsOn}}/{{curLevel.ctrl.soundsTotal}}</b>
+      </button>
+      <button type="button" class="vd-st-cbtn {{#unless curLevel.npcsAnyVisible}}on{{/unless}}" data-action="floorControl" data-op="{{#if curLevel.npcsAnyVisible}}hideNpcs{{else}}revealNpcs{{/if}}" data-tooltip="Скрыть / раскрыть НИП этажа">
+        <i class="fa-solid fa-ghost"></i> <b>{{curLevel.ctrl.npcHidden}}/{{curLevel.ctrl.npcTotal}}</b>
+      </button>
+      <button type="button" class="vd-st-ibtn" data-action="levelPull" data-tooltip="Позвать игроков на текущий этаж"><i class="fa-solid fa-users"></i></button>
+    </div>
+    {{/if}}
+  </div>
+
+  <div class="vd-st-cmp-row">
+    <span class="vd-st-sublbl">Сцена:</span>
+    <div class="vd-st-cmp-pills">
+      {{#each quickStates}}
+      <button type="button" class="vd-st-cbtn" data-action="applyBuiltInState" data-state-key="{{key}}" data-tooltip="Атмосфера: {{label}}">
+        <i class="{{icon}}" style="color:{{color}}"></i> {{label}}
+      </button>
+      {{/each}}
+      {{#each savedStates}}
+      <button type="button" class="vd-st-cbtn on" data-action="applySavedState" data-state-id="{{id}}" data-tooltip="Применить слепок «{{label}}»">
+        <i class="fa-solid fa-clapperboard"></i> {{label}}
+      </button>
+      {{/each}}
+    </div>
+  </div>
+
+  {{#if hasDirectorPills}}
+  <div class="vd-st-cmp-row">
+    {{#if bookmarks.length}}
+    <span class="vd-st-sublbl">Камеры:</span>
+    <div class="vd-st-cmp-pills">
+      {{#each bookmarks}}
+      <button type="button" class="vd-st-cbtn" data-action="goBookmark" data-bm-id="{{id}}" data-tooltip="Перейти к «{{name}}» (Shift+клик — притянуть игроков)">
+        <i class="fa-solid fa-video"></i> {{name}}
+      </button>
+      {{/each}}
+    </div>
+    {{/if}}
+    {{#if waves.length}}
+    <span class="vd-st-sublbl">Волны:</span>
+    <div class="vd-st-cmp-pills">
+      {{#each waves}}
+      <button type="button" class="vd-st-cbtn {{#if triggered}}on{{/if}}" data-action="triggerWave" data-wave-id="{{id}}" data-tooltip="Выпустить волну «{{name}}»">
+        <i class="fa-solid fa-skull-crossbones"></i> {{name}}
+      </button>
+      {{/each}}
+    </div>
+    {{/if}}
+  </div>
+  {{/if}}
+</div>

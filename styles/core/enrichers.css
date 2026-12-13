@@ -1,0 +1,79 @@
+/* Ведьмачьи инлайн-обогатители ([[/check]], [[/damage]], [[/status]], [[/scene]], [[/wave]], [[/award]], [[/pay]]) — PLAN 4.362 */
+
+a.vd-enrich {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  margin: 0 1px;
+  border-radius: 3px;
+  border: 1px solid rgba(216, 185, 124, .38);
+  background: linear-gradient(180deg, #2b2722, #1b1917);
+  color: #efe6d4 !important;
+  font-size: .88em;
+  font-weight: 600;
+  line-height: 1.35;
+  text-decoration: none !important;
+  vertical-align: baseline;
+  cursor: pointer;
+  transition: filter .12s ease, border-color .12s ease;
+}
+a.vd-enrich:hover,
+a.vd-enrich:focus-visible {
+  border-color: #d8b97c;
+  filter: brightness(1.14);
+  outline: none;
+}
+a.vd-enrich > i { font-size: .85em; color: #d8b97c; }
+a.vd-enrich.vd-enrich-damage { border-color: rgba(196, 82, 56, .58); background: linear-gradient(180deg, #3a1d17, #24120e); }
+a.vd-enrich.vd-enrich-damage > i { color: #e87a60; }
+a.vd-enrich.vd-enrich-status { border-color: rgba(168, 126, 206, .5); background: linear-gradient(180deg, #2a2134, #1b1521); }
+a.vd-enrich.vd-enrich-status > i { color: #c79cf0; }
+a.vd-enrich.vd-enrich-wave { border-color: rgba(196, 82, 56, .62); background: linear-gradient(180deg, #3b2019, #22120f); }
+a.vd-enrich.vd-enrich-wave > i { color: #f0896b; }
+a.vd-enrich.vd-enrich-scene { border-color: rgba(102, 168, 198, .52); background: linear-gradient(180deg, #1d2b34, #141d24); }
+a.vd-enrich.vd-enrich-scene > i { color: #82c8e6; }
+a.vd-enrich.vd-enrich-award,
+a.vd-enrich.vd-enrich-pay { border-color: rgba(212, 175, 92, .62); background: linear-gradient(180deg, #332a18, #201a0f); }
+a.vd-enrich.vd-enrich-award > i,
+a.vd-enrich.vd-enrich-pay > i { color: #e8c670; }
+
+a.vd-enrich .vd-enrich-sub {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 3px;
+  padding: 0 3px;
+  border-left: 1px solid rgba(216, 185, 124, .28);
+  color: #c7ab76;
+  font-size: .84em;
+}
+a.vd-enrich .vd-enrich-sub:hover { color: #fff2d6; }
+body:not(.game-master) a.vd-enrich[data-gm-only="1"],
+body:not(.game-master) a.vd-enrich .vd-gm-only { display: none; }
+
+/* Диалог справочника тегов */
+.vd-enr-help .vd-enr-list { display: flex; flex-direction: column; gap: 6px; max-height: 430px; overflow-y: auto; }
+.vd-enr-help .vd-enr-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 9px; border-radius: 4px;
+  background: rgba(18, 19, 23, .85); border: 1px solid rgba(216, 185, 124, .2);
+}
+.vd-enr-help .vd-enr-code {
+  display: inline-block; padding: 1px 6px; border-radius: 3px;
+  background: #0d0e11; color: #e8cb8e; font-size: 12px;
+}
+.vd-enr-help .vd-enr-desc { font-size: 11.5px; color: #bdb6a7; margin-top: 2px; }
+.vd-enr-help .vd-enr-copy {
+  flex: none; width: 28px; height: 28px; padding: 0; border-radius: 4px;
+  border: 1px solid rgba(216, 185, 124, .34); background: #26231f; color: #e5d7bd; cursor: pointer;
+}
+.vd-enr-help .vd-enr-copy:hover { border-color: #d8b97c; color: #fff; }
+
+/* Кнопка «Процедуры Тома Хаоса» в шапке верстака */
+.craft-tab .vd-bench-proc {
+  flex: none;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  gap: 5px;
+}

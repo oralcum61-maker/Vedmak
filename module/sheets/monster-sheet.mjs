@@ -10,7 +10,9 @@ import { professionContext, enrichProfessionContext, swapBranch } from "./profes
 import { setAbilityValue } from "../character/advancement.mjs";
 import { prepareCombatContext } from "./base/combat-context.mjs";
 import { applySignPick } from "./base/gear-magic-context.mjs";
-import { normName, cleanHtml } from "../util.mjs";
+import { applyCraftSearch } from "./character/craft-context.mjs";
+import { normName, cleanHtml, setting } from "../util.mjs";
+import { toggleActorHiddenName } from "../combat/common.mjs";
 import { abilityText, plainFromHtml } from "./ability-text.mjs";
 
 /** Списки объектов на форме (name="system.abilities.0.name") — собираются обратно в массивы. */
@@ -53,7 +55,10 @@ export class MonsterSheet extends VedmakActorSheet {
       rollDefining: MonsterSheet.#onRollDefining,
       rollAbility: MonsterSheet.#onRollAbility,
       swapBranch: MonsterSheet.#onSwapBranch,
-      toggleCombatView: MonsterSheet.#onToggleCombatView
+      toggleCombatView: MonsterSheet.#onToggleCombatView,
+      quickVital: MonsterSheet.#onQuickVital,
+      toggleHiddenName: MonsterSheet.#onToggleHiddenName,
+      spotlightArt: MonsterSheet.#onSpotlightArt
     }
   };
 
@@ -61,8 +66,15 @@ export class MonsterSheet extends VedmakActorSheet {
   editAbilities = false;
   /** Компактный одноэкранный «Боевой вид» ГМа (состояние окна). */
   combatView = false;
-  /** Живой DOM-поиск на вкладках Атаки/Снаряжение и Магия (переживает перерисовку). */
-  _tabSearch = { gear: "", magic: "" };
+
+  constructor(options = {}) {
+    super(options);
+    this.combatView = options.combatView !== undefined
+      ? Boolean(options.combatView)
+      : Boolean(setting("monsterDefaultCombatView", false));
+  }
+  /** Живой DOM-поиск на вкладках Атаки/Снаряжение, Ремесло и Магия (переживает перерисовку). */
+  _tabSearch = { gear: "", craft: "", magic: "" };
 
   static PARTS = {
     header:  { template: "systems/vedmak/templates/actor/monster-header.hbs" },
@@ -71,6 +83,7 @@ export class MonsterSheet extends VedmakActorSheet {
     combat:  { template: "systems/vedmak/templates/actor/tab-combat.hbs", scrollable: [""] },
     skills:  { template: "systems/vedmak/templates/actor/tab-skills.hbs", scrollable: [""] },
     gear:    { template: "systems/vedmak/templates/actor/tab-gear.hbs", scrollable: [""] },
+    craft:   { template: "systems/vedmak/templates/actor/tab-craft.hbs", scrollable: [""] },
     magic:   { template: "systems/vedmak/templates/actor/tab-magic.hbs", scrollable: [""] },
     lore:    { template: "systems/vedmak/templates/actor/monster-lore.hbs", scrollable: [""] },
     effects: { template: "systems/vedmak/templates/actor/tab-effects.hbs", scrollable: [""] }
@@ -83,6 +96,7 @@ export class MonsterSheet extends VedmakActorSheet {
         { id: "combat",  label: "Бой" },
         { id: "skills",  label: "Навыки" },
         { id: "gear",    label: "Атаки" },
+        { id: "craft",   label: "Ремесло" },
         { id: "magic",   label: "Магия" },
         { id: "lore",    label: "Знания" },
         { id: "effects", label: "Эффекты" }
@@ -97,18 +111,51 @@ export class MonsterSheet extends VedmakActorSheet {
       ],
       initial: "list"
     },
-    // Подвкладки «Боя»: обычный бой и словесная дуэль — как у персонажа
+    // Подвкладки «Боя»: обычный бой, боевые приёмы (хоумрул, только у гуманоида) и словесная дуэль — как у персонажа
     combat: {
       tabs: [
-        { id: "fight",  label: "Бой" },
-        { id: "social", label: "Социальный бой" }
+        { id: "fight",      label: "Бой" },
+        { id: "techniques", label: "Приёмы" },
+        { id: "social",     label: "Социальный бой" }
       ],
       initial: "fight"
+    },
+    // Подвкладки «Ремесла» (только у гуманоида, PLAN 4.358)
+    craft: {
+      tabs: [
+        { id: "alchemy",      label: "Алхимия" },
+        { id: "recipes",      label: "Чертежи и формулы" },
+        { id: "components",   label: "Компоненты" },
+        { id: "enhancements", label: "Усиления" }
+      ],
+      initial: "alchemy"
     }
   };
 
   /** У чудовищ по умолчанию видны только изученные навыки. */
   trainedOnly = true;
+
+  /** Если гуманоида перевели обратно в чудовище на вкладке «Ремесло» — вернуть на «Параметры». */
+  _configureRenderOptions(options) {
+    if (this.tabGroups.primary === "craft" && !this.actor.system.isHumanoid) this.tabGroups.primary = "stats";
+    super._configureRenderOptions(options);
+    if (!this.actor.system.isHumanoid && Array.isArray(options.parts)) {
+      options.parts = options.parts.filter(p => p !== "craft");
+    }
+  }
+
+  /** У гуманоида вкладка «Атаки» — «Снаряжение» и открыто «Ремесло»; у чудовищ «Ремесла» нет (PLAN 4.358). */
+  _prepareTabs(group) {
+    const tabs = super._prepareTabs(group);
+    if (group === "primary" && tabs) {
+      if (this.actor.system.isHumanoid) {
+        if (tabs.gear) tabs.gear.label = "Снаряжение";
+      } else {
+        delete tabs.craft;
+      }
+    }
+    return tabs;
+  }
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
@@ -141,6 +188,8 @@ export class MonsterSheet extends VedmakActorSheet {
     context.stats = context.stats.filter(s => s.key !== "luck");
     context.editAbilities = this.editAbilities;
     context.combatView = this.combatView;
+    context.hiddenName = String(this.actor.getFlag("vedmak", "hiddenName") ?? "");
+    context.isGM = Boolean(game.user?.isGM);
     return context;
   }
 
@@ -363,7 +412,9 @@ export class MonsterSheet extends VedmakActorSheet {
       if (cnt) { cnt.hidden = !q; if (q) cnt.textContent = `${shown} / ${total}`; }
       const empty = section.querySelector('[data-search-empty="magic"]');
       if (empty) empty.hidden = !q || shown > 0;
+      return;
     }
+    if (key === "craft") applyCraftSearch(this);
   }
 
   _onRender(context, options) {
@@ -377,7 +428,7 @@ export class MonsterSheet extends VedmakActorSheet {
       this._tabSearch[key] = input.value;
       this.#applyTabSearch(key);
     });
-    for (const key of ["gear", "magic"]) {
+    for (const key of ["gear", "craft", "magic"]) {
       if (!hasPart(key)) continue;
       const input = this.element?.querySelector(`input[data-sheet-search="${key}"]`);
       if (!input) continue;
@@ -462,6 +513,49 @@ export class MonsterSheet extends VedmakActorSheet {
   static async #onAskLoreCheck() {
     const { promptMonsterKnowledge } = await import("../combat/tactics.mjs");
     await promptMonsterKnowledge(this.actor);
+  }
+
+  static async #onQuickVital(_event, target) {
+    if (!this.isEditable) return;
+    const key = target.dataset.key;
+    const delta = Number(target.dataset.delta) || 0;
+    if (!key || !delta) return;
+    const cur = Number(this.actor.system?.[key]?.value ?? 0);
+    const max = Number(this.actor.system?.[key]?.max ?? 0);
+    const next = key === "sta" ? Math.max(0, Math.min(max || 999, cur + delta)) : Math.min(max || 999, cur + delta);
+    await this.actor.update({ [`system.${key}.value`]: next });
+  }
+
+  static async #onToggleHiddenName(event) {
+    if (!game.user?.isGM) return;
+    if (event.shiftKey) {
+      const cur = String(this.actor.getFlag("vedmak", "hiddenName") ?? (this.actor.system?.isHumanoid ? "Незнакомец" : "Неизвестная тварь"));
+      const alias = await foundry.applications.api.DialogV2.prompt({
+        window: { title: `Псевдоним: ${this.actor.name}`, icon: "fa-solid fa-eye-slash" },
+        classes: ["vedmak", "vedmak-dialog"],
+        content: `<div class="vedmak-roll-dialog"><div class="form-group"><label>Имя для игроков (пусто — раскрыть)</label><input type="text" name="alias" value="${foundry.utils.escapeHTML(cur)}" autofocus></div></div>`,
+        ok: { label: "Сохранить", callback: (_e, btn) => String(btn.form.elements.alias?.value ?? "").trim() },
+        rejectClose: false
+      });
+      if (alias === null || alias === undefined) return;
+      await toggleActorHiddenName(this.actor, alias);
+    } else {
+      await toggleActorHiddenName(this.actor);
+    }
+    this.render();
+  }
+
+  static async #onSpotlightArt() {
+    if (!game.user?.isGM) return;
+    const mod = await import("../apps/handouts-spotlight.mjs").catch(() => null);
+    if (mod?.showArtSpotlight) {
+      await mod.showArtSpotlight({
+        img: this.actor.img,
+        title: String(this.actor.getFlag("vedmak", "hiddenName") || this.actor.name),
+        subtitle: this.actor.getFlag("vedmak", "hiddenName") ? "" : (MONSTER_CLASSES[this.actor.system?.monsterClass] ?? ""),
+        actorUuid: this.actor.uuid
+      });
+    }
   }
 
   static async #onAbilityPost(event, target) {

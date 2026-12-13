@@ -1,0 +1,104 @@
+<div class="vd-tool-shell vd-nf-shell">
+  <header class="vd-tool-head">
+    <div class="vd-tool-ident">
+      <img class="vd-nf-portrait" src="{{bp.img}}" alt="{{bp.name}}">
+      <div>
+        <div class="vd-tool-kicker">Гуманоидный НИП · Инвентарь, кошелёк и приёмы</div>
+        <div class="vd-nf-name-row">
+          <input type="text" name="npcName" value="{{bp.name}}" placeholder="Имя НИП">
+          <button type="button" class="vd-tbtn" data-action="rerollName" data-tooltip="Новое лорное имя"><i class="fa-solid fa-dice"></i></button>
+          <button type="button" class="vd-tbtn accent" data-action="rerollAll" data-tooltip="Перебросить всего НИП"><i class="fa-solid fa-arrows-rotate"></i> Перебросить</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="vd-tool-controls vd-nf-grid5">
+    <label><span>Раса</span>
+      <select name="race">{{#each races}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}</select>
+    </label>
+    <label><span>Архетип / роль</span>
+      <select name="archetype">{{#each archetypes}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}</select>
+    </label>
+    <label><span>Уровень угрозы</span>
+      <select name="threat">{{#each threats}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}</select>
+    </label>
+    <label><span>Регион имени</span>
+      <select name="region">{{#each regions}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}</select>
+    </label>
+    <label><span>Пол</span>
+      <select name="gender">{{#each genders}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}</select>
+    </label>
+  </section>
+
+  <div class="vd-nf-scroll">
+    <div class="vd-tool-card">
+      <div class="vd-card-top">
+        <h3>Характеристики и ресурсы</h3>
+        <div class="vd-nf-res">
+          <span class="vd-pill">ПЗ ~{{bp.hpEst}}</span>
+          <span class="vd-pill">Вын ~{{bp.staEst}}</span>
+          {{#if bp.vigor}}<span class="vd-pill gold">Энергия {{bp.vigor}}</span>{{/if}}
+          <label class="vd-inline-num"><span>Кроны:</span><input type="number" name="npcCrowns" value="{{bp.crowns}}" min="0" step="5"></label>
+        </div>
+      </div>
+      <div class="vd-nf-stats">
+        {{#each statList}}
+        <div class="vd-nf-stat" data-tooltip="{{label}}">
+          <span class="k">{{abbr}}</span>
+          <b class="v">{{value}}</b>
+        </div>
+        {{/each}}
+      </div>
+      <div class="vd-nf-skills">
+        {{#each skillList}}
+        <span class="vd-chip">{{label}} <b>+{{value}}</b></span>
+        {{/each}}
+      </div>
+    </div>
+
+    <div class="vd-tool-card">
+      <div class="vd-card-top">
+        <h3>Личность, внешность и секрет</h3>
+        <button type="button" class="vd-tbtn sm" data-action="rerollFlavor"><i class="fa-solid fa-shuffle"></i> Новые черты</button>
+      </div>
+      <div class="vd-nf-flavor">
+        <label><span>Внешность</span><input type="text" name="npcAppearance" value="{{bp.appearance}}"></label>
+        <label><span>Характер</span><input type="text" name="npcTrait" value="{{bp.trait}}"></label>
+        <label><span>Мотивация</span><input type="text" name="npcMotivation" value="{{bp.motivation}}"></label>
+        <label><span>Секрет / зацепка</span><input type="text" name="npcSecret" value="{{bp.secret}}"></label>
+      </div>
+    </div>
+
+    <div class="vd-tool-card">
+      <div class="vd-card-top">
+        <h3>Подбираемое снаряжение из компендиумов</h3>
+        <div class="vd-nf-checks">
+          {{#if ctEnabled}}<label class="vd-chk"><input type="checkbox" name="includeTechniques"{{#if opts.includeTechniques}} checked{{/if}}> Приёмы ({{bp.techCount}})</label>{{/if}}
+          {{#if bp.spellCount}}<label class="vd-chk"><input type="checkbox" name="includeSpells"{{#if opts.includeSpells}} checked{{/if}}> Магия ({{bp.spellCount}})</label>{{/if}}
+        </div>
+      </div>
+      <div class="vd-nf-gear-preview">
+        <div><b>Оружие:</b> {{#each bp.weaponNames}}{{#if @index}}, {{/if}}{{this}}{{/each}}</div>
+        <div><b>Броня:</b> {{#each bp.armorNames}}{{#if @index}}, {{/if}}{{this}}{{/each}}</div>
+        <div><b>Снаряжение:</b> {{#each bp.gearNames}}{{#if @index}}, {{/if}}{{this}}{{/each}}</div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="vd-tool-foot">
+    <div class="vd-nf-foot-opts">
+      <label class="vd-inline-fld"><span>Папка:</span><input type="text" name="folderName" value="{{opts.folderName}}" placeholder="Без папки"></label>
+      {{#if relMaps.length}}
+      <label class="vd-inline-fld"><span>Карта связей:</span>
+        <select name="relMapId">{{#each relMaps}}<option value="{{id}}"{{#if selected}} selected{{/if}}>{{name}}</option>{{/each}}</select>
+      </label>
+      {{/if}}
+    </div>
+    <div class="vd-tool-acts">
+      <button type="button" class="vd-tbtn primary" data-action="createOnly"><i class="fa-solid fa-user-check"></i> Создать НИП</button>
+      <button type="button" class="vd-tbtn accent" data-action="createAndSpawn"{{#unless hasScene}} disabled{{/unless}} data-tooltip="Создать актёра и сразу выставить токен на текущий этаж сцены {{sceneName}}"><i class="fa-solid fa-location-crosshairs"></i> Создать и на сцену</button>
+      <button type="button" class="vd-tbtn" data-action="createAndRel" data-tooltip="Создать НИП и добавить узлом на выбранную Карту отношений"><i class="fa-solid fa-diagram-project"></i> + В Связи</button>
+    </div>
+  </footer>
+</div>

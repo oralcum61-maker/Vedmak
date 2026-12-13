@@ -31,6 +31,10 @@
         <h2 class="goal">{{mystery.goal}}</h2>
         {{/if}}
         <div class="inv-meta">
+          <div class="inv-view-toggle" role="tablist" aria-label="Вид расследования">
+            <button type="button" class="inv-vbtn{{#unless mystery.isBoardView}} on{{/unless}}" data-action="setViewMode" data-mode="list"><i class="fa-solid fa-list"></i> Список</button>
+            <button type="button" class="inv-vbtn{{#if mystery.isBoardView}} on{{/if}}" data-action="setViewMode" data-mode="board"><i class="fa-solid fa-diagram-project"></i> Доска нитей</button>
+          </div>
           {{#if gm}}
           <select class="inv-select" data-field="difficulty" aria-label="Сложность тайны">{{selectOptions difficulties selected=mystery.difficulty}}</select>
           <label class="inv-toggle" data-tooltip="Видна игрокам"><input type="checkbox" data-field="visible" {{checked mystery.visible}}><span>Игрокам</span></label>
@@ -63,6 +67,12 @@
         {{#if mystery.ready}}<div class="inv-ready"><span class="inv-stamp ok">Улик достаточно</span>
           {{#if gm}}<button type="button" class="go-btn" data-action="solve" data-tooltip="Отметить тайну раскрытой и сообщить всем">Раскрыть</button>
           {{else}}<span class="hint">Соберите выводы — ведущий отметит раскрытие.</span>{{/if}}</div>{{/if}}
+        {{#if mystery.solved}}
+        <div class="inv-ready">
+          {{#if mystery.hasMonster}}<button type="button" class="go-btn steel" data-action="openBestiary" data-tooltip="Открыть тварь в Бестиарии отряда"><i class="fa-solid fa-book-skull"></i> Бестиарий</button>{{/if}}
+          {{#if gm}}<button type="button" class="go-btn" data-action="awardMystery" data-tooltip="Выдать О.У. участникам расследования"><i class="fa-solid fa-star"></i> Выдать О.У.</button>{{/if}}
+        </div>
+        {{/if}}
       </div>
       <div class="inv-complexity" data-tooltip="Сложность: сколько ещё осталось разгадать">
         {{> "systems/vedmak/templates/actor/parts/medal.hbs" value=mystery.complexity.value cls="lg blood"}}
@@ -80,21 +90,74 @@
     </header>
     <div class="inv-progress" aria-hidden="true"><span class="fill" style="width: {{mystery.complexityPct}}%"></span></div>
 
+    {{#if mystery.isBoardView}}
+    <section class="inv-sec inv-board-sec">
+      <div class="group-head"><span class="bronze-tag">Доска расследования</span><span class="rule"></span>
+        <span class="dim" style="font-size:.72rem">Клик по улике — проверка</span>
+      </div>
+      <div class="inv-board-wrap">
+        <svg class="inv-board-svg" viewBox="0 0 {{mystery.board.width}} {{mystery.board.height}}" role="img" aria-label="Доска нитей расследования">
+          <defs>
+            <marker id="inv-arr-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#e8c56f"/>
+            </marker>
+          </defs>
+          {{#each mystery.board.threads}}
+          <line class="inv-thread t-{{kind}}" x1="{{x1}}" y1="{{y1}}" x2="{{x2}}" y2="{{y2}}" {{#if (eq kind "chain")}}marker-end="url(#inv-arr-gold)"{{/if}}/>
+          {{/each}}
+
+          {{!-- Центр: Цель расследования --}}
+          <g class="inv-bnode goal" transform="translate({{mystery.board.cx}}, {{mystery.board.cy}})">
+            <rect x="-108" y="-34" width="216" height="68" rx="6"/>
+            <text y="-6" class="bn-title">{{mystery.board.goalShort}}</text>
+            <text y="16" class="bn-sub">Сложность: {{mystery.complexity.value}} / {{mystery.complexity.max}}</text>
+          </g>
+
+          {{!-- Улики по дуге --}}
+          {{#each mystery.board.clueNodes}}
+          <g class="inv-bnode clue{{#if found}} found{{/if}}{{#if damaged}} damaged{{/if}}{{#if keyClue}} key{{/if}}{{#if redHerring}} herring{{/if}}{{#if hidden}} hidden{{/if}}{{#if canCheck}} clickable{{/if}}"
+             transform="translate({{x}}, {{y}})" {{#if canCheck}}data-action="check" data-clue-id="{{id}}"{{/if}}>
+            <title>{{fullName}} ({{typeLabel}})</title>
+            <rect x="-82" y="-24" width="164" height="48" rx="4"/>
+            <circle cx="0" cy="-22" r="4.5" class="bn-pin"/>
+            <text y="-3" class="bn-title">{{#if keyClue}}★ {{/if}}{{name}}</text>
+            <text y="14" class="bn-sub">{{#if redHerring}}Ложный след{{else if found}}Разгадана{{else}}{{typeLabel}}{{/if}}</text>
+          </g>
+          {{/each}}
+
+          {{!-- Подозреваемые внизу --}}
+          {{#each mystery.board.suspectNodes}}
+          <g class="inv-bnode suspect st-{{status}}{{#if hidden}} hidden{{/if}}" transform="translate({{x}}, {{y}})">
+            <title>{{fullName}} · {{statusLabel}}</title>
+            <rect x="-76" y="-22" width="152" height="44" rx="4"/>
+            <circle cx="0" cy="-20" r="4" class="bn-pin"/>
+            <text y="-2" class="bn-title">{{name}}</text>
+            <text y="13" class="bn-sub">{{statusLabel}}</text>
+          </g>
+          {{/each}}
+        </svg>
+      </div>
+    </section>
+    {{/if}}
+
     <section class="inv-sec">
       <div class="group-head"><span class="bronze-tag">Улики</span><span class="rule"></span>
         <span class="count">{{mystery.found}} из {{mystery.clues.length}}</span>
+        {{#if gm}}<a class="inv-icon" data-action="resetTries" data-tooltip="Сбросить суточные попытки проверки улик для всех героев" aria-label="Сбросить попытки"><i class="fa-solid fa-rotate-left"></i></a>{{/if}}
         {{#if gm}}<a class="inv-icon" data-action="addClue" data-tooltip="Добавить улику" aria-label="Добавить улику"><i class="fa-solid fa-plus"></i></a>{{/if}}
       </div>
       {{#each mystery.clues}}
-      <article class="clue{{#if found}} found{{/if}}{{#if damaged}} damaged{{/if}}{{#unless ../gm}} player{{/unless}}" data-clue-id="{{id}}">
+      <article class="clue{{#if found}} found{{/if}}{{#if damaged}} damaged{{/if}}{{#if keyClue}} is-key{{/if}}{{#if showHerring}} is-herring{{/if}}{{#unless ../gm}} player{{/unless}}" data-clue-id="{{id}}">
         <div class="clue-top">
           {{#if ../gm}}
           <input type="text" class="name" data-clue="{{id}}" data-field="name" value="{{name}}" aria-label="Название улики">
           {{else}}
-          <span class="name">{{name}}</span>
+          <span class="name">{{#if keyClue}}★ {{/if}}{{name}}</span>
           {{/if}}
+          {{#if keyClue}}<span class="inv-stamp inv-badge-key" data-tooltip="Ключевая улика: ×1.5 урона Сложности">Ключевая ×1.5</span>{{/if}}
+          {{#if showHerring}}<span class="inv-stamp inv-badge-herring" data-tooltip="Ложный след: не снижает Сложность">Ложный след</span>{{/if}}
           {{#if found}}<span class="inv-stamp ok">Разгадана</span>{{else if damaged}}<span class="inv-stamp bad">Повреждена · −5</span>{{/if}}
-          {{#unless ../gm}}{{#unless found}}{{#if canCheck}}<button type="button" class="go-btn" data-action="check">Проверить</button>{{else if checkedToday}}<span class="inv-stamp" data-tooltip="Одну улику персонаж проверяет раз в игровой день">Завтра</span>{{/if}}{{/unless}}{{/unless}}
+          {{#unless found}}{{#if canCheck}}<button type="button" class="go-btn" data-action="check" data-clue-id="{{id}}">Проверить</button>{{else if checkedToday}}<span class="inv-stamp" data-tooltip="Одну улику персонаж проверяет раз в игровой день">Завтра</span>{{/if}}{{/unless}}
         </div>
         {{#if ../gm}}
         <div class="clue-ctl">
@@ -102,11 +165,28 @@
           <label class="inv-num"><span class="cap">СЛ</span><input type="number" data-clue="{{id}}" data-field="dc" data-number value="{{dc}}" min="1"></label>
           <select class="inv-select" data-clue="{{id}}" data-field="obf" data-number aria-label="Запутанность">{{selectOptions ../obfuscations selected=obf}}</select>
           <span class="clue-flags">
+            <label class="inv-toggle icon" data-tooltip="Ключевая улика (×1.5 урона Сложности)"><input type="checkbox" data-clue="{{id}}" data-field="keyClue" {{checked keyClue}}><span><i class="fa-solid fa-star"></i></span></label>
+            <label class="inv-toggle icon" data-tooltip="Ложный след (скрыт от игроков до проверки, не снижает Сложность)"><input type="checkbox" data-clue="{{id}}" data-field="redHerring" {{checked redHerring}}><span><i class="fa-solid fa-masks-theater"></i></span></label>
+            <a class="inv-icon" data-action="placePin" data-clue-id="{{id}}" data-tooltip="Поставить метку ведьмачьего чутья на активной сцене"><i class="fa-solid fa-location-dot"></i></a>
             <label class="inv-toggle icon" data-tooltip="Видна игрокам"><input type="checkbox" data-clue="{{id}}" data-field="revealed" {{checked revealed}}><span><i class="fa-solid fa-eye"></i></span></label>
             {{#if interrogation}}<a class="inv-icon" data-action="duel" data-tooltip="Допрос выигран словесной дуэлью — засчитать" aria-label="Засчитать дуэль"><i class="fa-solid fa-comments"></i></a>{{/if}}
             <label class="inv-toggle icon ok" data-tooltip="Разгадана"><input type="checkbox" data-clue="{{id}}" data-field="found" {{checked found}}><span><i class="fa-solid fa-check"></i></span></label>
             <a class="inv-icon danger" data-action="deleteClue" data-tooltip="Удалить улику" aria-label="Удалить улику"><i class="fa-solid fa-xmark"></i></a>
           </span>
+        </div>
+        <div class="clue-chain-row">
+          <label><span>Открывает улику:</span>
+            <select class="inv-select" data-clue="{{id}}" data-field="unlocksClueId">
+              <option value="">— нет цепочки —</option>
+              {{#each unlockOptions}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+            </select>
+          </label>
+          <label><span>Подозреваемый:</span>
+            <select class="inv-select" data-clue="{{id}}" data-field="suspectId">
+              <option value="">— не связан —</option>
+              {{#each suspectOptions}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+            </select>
+          </label>
         </div>
         <p class="clue-hint">{{example}} <span class="dim">· {{skillsLabel}}</span></p>
         <div class="clue-texts">
@@ -146,6 +226,39 @@
       {{/each}}
       <p class="hint">Фокус = (Воля + Инт) / 2 × 3. Провал проверки улики и помехи отнимают Фокус; при 0 улики не проверить до сна.</p>
     </section>
+
+    {{#if (or gm mystery.suspects.length)}}
+    <section class="inv-sec inv-suspects">
+      <div class="group-head"><span class="bronze-tag">Подозреваемые и версии</span><span class="rule"></span>
+        {{#if gm}}<a class="inv-icon" data-action="addSuspect" data-tooltip="Добавить подозреваемого (если выделен токен — возьмёт его имя и портрет)" aria-label="Добавить подозреваемого"><i class="fa-solid fa-user-secret"></i></a>{{/if}}
+      </div>
+      {{#each mystery.suspects}}
+      <div class="inv-suspect st-{{status}}" data-suspect-id="{{id}}">
+        {{#if ../gm}}
+        <div class="inv-susp-row">
+          <input type="text" data-field="suspects.{{idx}}.name" value="{{name}}" placeholder="Имя подозреваемого или версия">
+          <select class="inv-select" data-field="suspects.{{idx}}.status">{{selectOptions ../suspectStatuses selected=status}}</select>
+          <label class="inv-toggle icon" data-tooltip="Виден игрокам"><input type="checkbox" data-field="suspects.{{idx}}.visible" {{checked visible}}><span><i class="fa-solid fa-eye"></i></span></label>
+          {{#if actorUuid}}<a class="inv-icon" data-action="openSuspectActor" data-uuid="{{actorUuid}}" data-tooltip="Открыть лист актёра"><i class="fa-solid fa-id-card"></i></a>{{/if}}
+          <a class="inv-icon danger" data-action="deleteSuspect" data-suspect-id="{{id}}" data-tooltip="Удалить подозреваемого"><i class="fa-solid fa-xmark"></i></a>
+        </div>
+        <div class="inv-susp-row">
+          <input type="text" data-field="suspects.{{idx}}.motive" value="{{motive}}" placeholder="Мотив…">
+          <input type="text" data-field="suspects.{{idx}}.alibi" value="{{alibi}}" placeholder="Алиби / заметка…">
+        </div>
+        {{else}}
+        <div class="inv-susp-pub">
+          <b>{{name}}</b> <span class="inv-tag">{{statusLabel}}</span>
+          {{#if motive}} · <span>Мотив: {{motive}}</span>{{/if}}
+          {{#if alibi}} · <span>Алиби: {{alibi}}</span>{{/if}}
+        </div>
+        {{/if}}
+      </div>
+      {{else}}
+      <p class="hint">Добавьте подозреваемых, чудовищ или версии — они появятся на «Доске нитей» и свяжутся с уликами.</p>
+      {{/each}}
+    </section>
+    {{/if}}
 
     {{#if (or gm mystery.hints.length)}}
     <section class="inv-sec inv-hints">

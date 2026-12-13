@@ -31,6 +31,12 @@
     </div>
     {{/if}}
 
+    <label class="plate">
+      <input type="checkbox" name="assisted" data-mod="2">
+      <span class="plate-text">Помощь спутника при осмотре / расспросах</span>
+      <b class="plate-value pos">+2</b>
+    </label>
+    {{#if witcherSense}}<p class="hint"><b>Ведьмачье чутьё (+{{witcherSenseMod}}):</b> уже учтено в основе для этого вида улики!</p>{{/if}}
     {{#if damaged}}<p class="hint warn">Улика повреждена: −5 к проверке.</p>{{/if}}
     {{#if interrogation}}<p class="hint">Допрос можно провести и словесной дуэлью — победу в ней засчитает ведущий.</p>{{/if}}
     <p class="hint">Бросает ведущий: СЛ улики знает только он. Одну улику персонаж проверяет раз в игровой день; провал отнимает Фокус.</p>

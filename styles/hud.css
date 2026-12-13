@@ -600,3 +600,47 @@ body.vd-no-anim .hm *, body.vd-no-anim .hm *::before, body.vd-no-anim .hm *::aft
   padding: 3px 6px; border-radius: 2px; background: rgba(0, 0, 0, .22);
 }
 .chat-message .vedmak-card.vd-post-combat .vd-pc-gear b { color: #f1ece0; }
+
+
+/* ─── Подсказка Бестиария отряда и счётчик экономии хода (PLAN 4.363) ─── */
+.hm-bestiary-hint {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  margin: 0 auto 4px; padding: 3px 10px; border-radius: 2px; cursor: var(--cursor-pointer, pointer);
+  font: 600 10.5px/1.25 var(--vd-font-body); color: #efe6d1 !important;
+  background: linear-gradient(90deg, rgba(160, 124, 52, .32), rgba(26, 22, 16, .9) 65%);
+  box-shadow: inset 0 1px 0 rgba(255, 236, 180, .14), 0 0 0 1px rgba(201, 163, 82, .55);
+}
+.hm-bestiary-hint:hover { filter: brightness(1.12); box-shadow: inset 0 1px 0 rgba(255, 240, 195, .24), 0 0 0 1px rgba(232, 197, 111, .85); }
+.hm-bestiary-hint i { color: #e8c56f; font-size: 11px; flex: none; }
+.hm-bestiary-hint b { color: #f8e5b2; font-weight: 600; flex: none; }
+.hm-bestiary-hint span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #dcd4c3; }
+.hm-meter.m-econ { color: var(--hm-silver); }
+.hm-meter.m-econ.spent { color: #e8a08a; }
+
+
+/* ─── Всплывающая плашка входящей атаки (видна даже при свёрнутом HUD, PLAN 4.363) ─── */
+.vd-incoming-toast {
+  position: fixed; right: 326px; bottom: 20px; z-index: 95; width: 310px;
+  padding: 8px 10px; border-radius: 3px; font-family: var(--vd-font-body);
+  background: linear-gradient(180deg, rgba(84, 26, 18, .96), rgba(22, 14, 13, .97));
+  border: 1px solid #c9a352;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .72), inset 0 1px 0 rgba(255, 224, 185, .18);
+  color: #f3ece0;
+}
+.vd-it-head { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+.vd-it-head > i { font-size: 16px; color: #f2be6b; flex: none; }
+.vd-it-txt { flex: 1 1 auto; min-width: 0; }
+.vd-it-txt b { display: block; font: 600 12.5px/1.2 var(--vd-font-head); color: #fff0d2; }
+.vd-it-txt small { display: block; font-size: 11px; color: #d6cab4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vd-it-x {
+  flex: none; width: 20px; height: 20px; padding: 0; margin: 0; background: transparent;
+  border: 0; color: #b8aa95; cursor: var(--cursor-pointer, pointer);
+}
+.vd-it-x:hover { color: #fff; }
+.vd-it-acts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.vd-it-acts button {
+  height: 24px; padding: 0 4px; margin: 0; font: 600 10.5px/1 var(--vd-font-body);
+  background: linear-gradient(180deg, #3c3a37, #222120); color: #f6eedb;
+  border: 1px solid #75623d; border-radius: 2px; cursor: var(--cursor-pointer, pointer);
+}
+.vd-it-acts button:hover { background: linear-gradient(180deg, #5d3e20, #342110); border-color: #e8c56f; }

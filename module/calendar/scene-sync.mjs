@@ -5,6 +5,7 @@
 import { SYSTEM_ID } from "../util.mjs";
 import { WEATHER } from "./config.mjs";
 import { darknessAt, currentWeather, sceneFollowsCalendar } from "./calendar.mjs";
+import { isIndoorLevel, setLevelIndoor, getLevelDarkness, setLevelDarkness } from "../core/levels.mjs";
 
 /** Тьма меняется документом, только если сдвинулась заметно — ход времени не пишет сцену каждые пять секунд. */
 const DARK_STEP = 0.015;
@@ -64,6 +65,7 @@ let flashTimer = null;
 function lightningOn() {
   const scene = canvas?.scene;
   return !!scene && scene.weather === "rainStorm" && sceneFollowsCalendar(scene) && WEATHER[currentWeather().key]?.lightning
+    && !isIndoorLevel(scene, canvas.level?.id)
     && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
@@ -105,10 +107,58 @@ function addSceneConfigField(app, element) {
   tab.prepend(group);
 }
 
+/** Поле «Помещение / подземелье» в окне настроек этажа LevelConfig (Foundry v14). */
+function addLevelConfigField(app, element) {
+  const root = element instanceof HTMLElement ? element : element?.[0];
+  const level = app.document;
+  const scene = level?.parent;
+  if (!root || !level || !scene || root.querySelector(".vedmak-level-indoor-flag")) return;
+  const anchor = root.querySelector('.tab[data-tab="basics"], .tab[data-tab="appearance"], .standard-form, form') ?? root;
+  const indoor = isIndoorLevel(scene, level.id);
+  const hasShelter = (scene.regions ?? []).some(r => r.getFlag?.(SYSTEM_ID, "weatherShelter") === level.id);
+  const hasDark = !!getLevelDarkness(scene, level.id);
+  const group = document.createElement("div");
+  group.className = "form-group vedmak-level-indoor-flag";
+  group.innerHTML = `<label>Помещение / подземелье (Ведьмак)</label>
+    <div class="form-fields">
+      <input type="checkbox" name="flags.${SYSTEM_ID}.indoor" ${indoor ? "checked" : ""}>
+      <button type="button" class="vd-lvl-shelter-btn" data-tooltip="Создать или убрать область suppressWeather на весь этаж, чтобы дождь и снег Foundry не пробивали крышу">
+        <i class="fa-solid ${hasShelter ? "fa-umbrella" : "fa-cloud-rain"}"></i> ${hasShelter ? "Укрытие: вкл." : "Укрытие от осадков"}
+      </button>
+      <button type="button" class="vd-lvl-dark-btn" data-tooltip="Зафиксировать темноту подвала/подземелья (85% OVERRIDE), чтобы дневной свет календаря не заливал этаж">
+        <i class="fa-solid fa-moon"></i> ${hasDark ? "Тьма подвала: вкл." : "Тьма подвала 85%"}
+      </button>
+    </div>
+    <p class="hint">Отключает молнии и штраф штормового ветра на этаже. При сохранении автоматически синхронизирует область suppressWeather.</p>`;
+  group.querySelector(".vd-lvl-shelter-btn")?.addEventListener("click", async ev => {
+    ev.preventDefault();
+    if (!game.user.isGM) return;
+    await setLevelIndoor(level, !hasShelter, { withRegion: true });
+    app.render({ force: false });
+  });
+  group.querySelector(".vd-lvl-dark-btn")?.addEventListener("click", async ev => {
+    ev.preventDefault();
+    if (!game.user.isGM) return;
+    await setLevelDarkness(level, hasDark ? null : { mode: 0, modifier: 0.85 });
+    app.render({ force: false });
+  });
+  const footer = anchor.querySelector(":scope > footer, :scope > .form-footer");
+  if (footer) footer.before(group);
+  else anchor.append(group);
+}
+
 /* ------------------------------ Регистрация ------------------------------ */
 
 export function registerSceneSync() {
   Hooks.on("vedmakCalendarChanged", () => { if (isLeadGM()) syncAll(); scheduleLightning(); });
+  // Если ведущий поставил/снял галочку flags.vedmak.indoor в LevelConfig — синхронизируем suppressWeather автоматически
+  Hooks.on("updateLevel", (level, changes, options) => {
+    if (options?.vedmakSyncingIndoor || !isLeadGM() || !level?.parent) return;
+    const ind = foundry.utils.getProperty(changes, `flags.${SYSTEM_ID}.indoor`);
+    if (typeof ind !== "boolean") return;
+    const hasShelter = (level.parent.regions ?? []).some(r => r.getFlag?.(SYSTEM_ID, "weatherShelter") === level.id);
+    if (ind !== hasShelter) setLevelIndoor(level, ind, { withRegion: true }).catch(() => {});
+  });
   Hooks.on("canvasReady", () => { if (isLeadGM()) syncScene(canvas.scene, { animate: 0 }); scheduleLightning(); });
   Hooks.on("canvasTearDown", () => { clearTimeout(flashTimer); flashTimer = null; });
   Hooks.on("updateScene", (scene, changed) => {
@@ -116,4 +166,8 @@ export function registerSceneSync() {
     if (scene === canvas?.scene && ("weather" in changed || changed.flags)) scheduleLightning();
   });
   Hooks.on("renderSceneConfig", addSceneConfigField);
+  Hooks.on("renderLevelConfig", addLevelConfigField);
+  Hooks.on("updateLevel", (level, changed) => {
+    if (level?.parent === canvas?.scene && level.id === canvas.level?.id && changed?.flags) scheduleLightning();
+  });
 }

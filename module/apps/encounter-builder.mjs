@@ -5,6 +5,7 @@ import { MONSTER_CLASSES, THREAT_COMPLEXITY, THREAT_DIFFICULTY, MATERIAL_WEAKNES
 import { BOOK_METEORITE_CLASSES, BOOK_SILVER_CLASSES } from "../config/combat.mjs";
 import { setWorldSetting } from "../core/sockets.mjs";
 import { compareRu, esc, normName, once, plural, refuse, worldSetting } from "../util.mjs";
+import { spawnPlacementFor } from "../core/levels.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 
@@ -61,6 +62,15 @@ function actorToCatalogEntry(actor, { fromWorld = !actor?.pack } = {}) {
 
 const COMPLEXITY_WEIGHT = { simple: 1.0, medium: 2.2, complex: 4.0 };
 const DIFFICULTY_MULT = { easy: 0.85, uncommon: 1.0, hard: 1.4 };
+
+/** Пресеты масштабирования врагов при выставлении на сцену (PLAN 4.363). */
+export const ENCOUNTER_SCALES = {
+  normal:  { label: "Обычный",   short: "",          hpMult: 1.0,  startHpPct: 1.0, armorDelta: 0, statDelta: 0, threatMult: 1.0 },
+  minion:  { label: "Массовка",  short: "Массовка",  hpMult: 0.5,  startHpPct: 1.0, armorDelta: -1, statDelta: -2, threatMult: 0.6 },
+  wounded: { label: "Раненый",   short: "Раненый",   hpMult: 1.0,  startHpPct: 0.6, armorDelta: 0, statDelta: -1, threatMult: 0.8 },
+  elite:   { label: "Матёрый",   short: "Матёрый",   hpMult: 1.3,  startHpPct: 1.0, armorDelta: 2, statDelta: 2, threatMult: 1.35 },
+  boss:    { label: "Вожак",     short: "Вожак",     hpMult: 1.75, startHpPct: 1.0, armorDelta: 3, statDelta: 3, threatMult: 1.85 }
+};
 
 /** Биомы Континента для фильтрации каталога (совместимы с vedmak-map и continent-bridge.mjs). */
 export const ENCOUNTER_BIOMES = {
@@ -177,9 +187,27 @@ export function livePartyActors() {
  */
 export function evaluateEncounter(entries = [], partyCount = null) {
   const list = Array.isArray(entries) ? entries : [];
+  const party = livePartyActors();
   const resolvedParty = Number.isFinite(Number(partyCount)) && Number(partyCount) > 0
     ? Math.floor(Number(partyCount))
-    : Math.max(1, livePartyActors().length || 4);
+    : Math.max(1, party.length || 4);
+
+  // Реальная боевая мощь партии (средние ПЗ, ПБ туловища и лучший боевой навык)
+  let partyAvgHp = 35;
+  let partyAvgSp = 8;
+  let partyAvgCombat = 12;
+  if (party.length) {
+    partyAvgHp = Math.round(party.reduce((s, a) => s + (Number(a.system?.hp?.max) || 35), 0) / party.length);
+    partyAvgSp = Math.round(party.reduce((s, a) => s + (Number(a.system?.derived?.armor?.torso?.sp) || 0), 0) / party.length);
+    partyAvgCombat = Math.round(party.reduce((s, a) => {
+      const sk = a.system?.skills ?? {};
+      const best = Math.max(sk.swordsmanship?.base ?? 0, sk.melee?.base ?? 0, sk.brawling?.base ?? 0, sk.archery?.base ?? 0, sk.crossbow?.base ?? 0, sk.spellcasting?.base ?? 0, 10);
+      return s + best;
+    }, 0) / party.length);
+  }
+  const powerFactor = Math.max(0.75, Math.min(1.65,
+    (partyAvgHp / 35) * 0.4 + ((partyAvgSp + 10) / 18) * 0.25 + (partyAvgCombat / 12) * 0.35
+  ));
 
   const counts = { simple: 0, medium: 0, complex: 0 };
   let totalEnemies = 0;
@@ -194,24 +222,27 @@ export function evaluateEncounter(entries = [], partyCount = null) {
     const threat = raw.threat ?? raw.system?.threat ?? {};
     const complexity = raw.complexity ?? threat.complexity ?? "simple";
     const difficulty = raw.difficulty ?? threat.difficulty ?? "easy";
+    const scaleKey = ENCOUNTER_SCALES[raw.scale] ? raw.scale : "normal";
+    const sc = ENCOUNTER_SCALES[scaleKey];
     const bounty = Math.max(0, Number(raw.bounty ?? raw.system?.bounty ?? 0) || 0);
-    const hp = Math.max(0, Number(raw.hp ?? raw.system?.hp?.max ?? raw.system?.hp?.value ?? 0) || 0);
+    const baseHp = Math.max(0, Number(raw.hp ?? raw.system?.hp?.max ?? raw.system?.hp?.value ?? 0) || 0);
+    const effHp = Math.max(1, Math.round(baseHp * sc.hpMult * sc.startHpPct));
 
     totalEnemies += count;
     totalBounty += bounty * count;
-    totalHp += hp * count;
+    totalHp += effHp * count;
     if (complexity in counts) counts[complexity] += count;
     else counts.simple += count;
 
     const baseW = COMPLEXITY_WEIGHT[complexity] ?? 1.0;
     const diffM = DIFFICULTY_MULT[difficulty] ?? 1.0;
-    score += count * baseW * diffM;
+    score += count * baseW * diffM * sc.threatMult;
   }
 
   // Перевес в действиях (когда врагов заметно больше героев) повышает опасность
   if (totalEnemies > resolvedParty * 1.5) score *= 1.15;
   score = Math.round(score * 100) / 100;
-  const ratio = Math.round((score / resolvedParty) * 100) / 100;
+  const ratio = Math.round((score / (resolvedParty * powerFactor)) * 100) / 100;
 
   let verdict = "Нет противников";
   let level = "empty";
@@ -227,6 +258,10 @@ export function evaluateEncounter(entries = [], partyCount = null) {
     totalBounty: Math.round(totalBounty),
     totalHp: Math.round(totalHp),
     partyCount: resolvedParty,
+    partyAvgHp,
+    partyAvgSp,
+    partyAvgCombat,
+    powerFactor: Math.round(powerFactor * 100) / 100,
     counts,
     score,
     ratio,
@@ -293,7 +328,11 @@ export async function spawnEncounter(entries, opts = {}) {
     return [];
   }
   const list = (Array.isArray(entries) ? entries : [])
-    .map(e => ({ uuid: e?.uuid, count: Math.max(0, Math.floor(Number(e?.count ?? 1) || 0)) }))
+    .map(e => ({
+      uuid: e?.uuid,
+      count: Math.max(0, Math.floor(Number(e?.count ?? 1) || 0)),
+      scale: ENCOUNTER_SCALES[e?.scale] ? e.scale : "normal"
+    }))
     .filter(e => e.uuid && e.count > 0);
   if (!list.length) {
     refuse("Добавьте хотя бы одно существо в состав столкновения.");
@@ -307,11 +346,32 @@ export async function spawnEncounter(entries, opts = {}) {
   }
 
   const folder = await ensureEncounterFolder(opts.folderName ?? "Столкновения");
+  const numberCopies = opts.numberCopies !== false;
   const actorsPlan = [];
+  const existingCounts = new Map();
+  if (numberCopies) {
+    for (const t of scene.tokens ?? []) {
+      const base = normName(String(t.name ?? "").replace(/\s*(?:#|№)\s*\d+\s*$/, "").replace(/\s*\([^)]+\)\s*$/, ""));
+      if (base) existingCounts.set(base, (existingCounts.get(base) ?? 0) + 1);
+    }
+  }
+  const plannedTotals = new Map();
+  const resolvedEntries = [];
   for (const entry of list) {
     const actor = await resolveOrImportActor(entry.uuid, folder);
     if (!actor) continue;
-    for (let i = 0; i < entry.count; i++) actorsPlan.push(actor);
+    const key = normName(actor.name);
+    plannedTotals.set(key, (plannedTotals.get(key) ?? 0) + entry.count);
+    resolvedEntries.push({ actor, count: entry.count, scale: entry.scale, key });
+  }
+  const runIndices = new Map();
+  for (const { actor, count, scale, key } of resolvedEntries) {
+    const totalSame = (existingCounts.get(key) ?? 0) + (plannedTotals.get(key) ?? 0);
+    for (let i = 0; i < count; i++) {
+      const idx = (existingCounts.get(key) ?? 0) + (runIndices.get(key) ?? 0) + 1;
+      runIndices.set(key, (runIndices.get(key) ?? 0) + 1);
+      actorsPlan.push({ actor, scale, num: numberCopies && totalSame > 1 ? idx : 0 });
+    }
   }
   if (!actorsPlan.length) {
     refuse("Не удалось загрузить выбранных существ.");
@@ -333,20 +393,53 @@ export async function spawnEncounter(entries, opts = {}) {
   const rows = Math.ceil(total / cols);
 
   // Шаг ячейки — с учётом самого крупного жетона в наборе
-  const maxSpan = Math.max(1, ...actorsPlan.map(a => Math.max(Number(a.prototypeToken?.width) || 1, Number(a.prototypeToken?.height) || 1)));
+  const maxSpan = Math.max(1, ...actorsPlan.map(p => Math.max(Number(p.actor.prototypeToken?.width) || 1, Number(p.actor.prototypeToken?.height) || 1)));
   const step = Math.ceil(maxSpan) * grid;
   const originX = snapCoord(pivot.x - ((cols - 1) * step) / 2, grid);
   const originY = snapCoord(pivot.y - ((rows - 1) * step) / 2, grid);
 
+  const placement = opts.levelId && scene.levels?.has(opts.levelId)
+    ? { level: opts.levelId, elevation: scene.levels.get(opts.levelId).elevation.base }
+    : spawnPlacementFor(null, scene);
   const tokenDataList = [];
   for (let i = 0; i < actorsPlan.length; i++) {
-    const actor = actorsPlan[i];
+    const { actor, scale, num } = actorsPlan[i];
+    const sc = ENCOUNTER_SCALES[scale] ?? ENCOUNTER_SCALES.normal;
     const col = i % cols;
     const row = Math.floor(i / cols);
     const x = Math.max(0, snapCoord(originX + col * step, grid));
     const y = Math.max(0, snapCoord(originY + row * step, grid));
-    const td = await actor.getTokenDocument({ x, y, hidden: !!opts.hidden });
-    tokenDataList.push(td.toObject());
+    const baseName = actor.prototypeToken?.name || actor.name;
+    const suffix = [sc.short ? `(${sc.short})` : "", num > 0 ? `#${num}` : ""].filter(Boolean).join(" ");
+    const tokName = suffix ? `${baseName} ${suffix}` : baseName;
+    const td = await actor.getTokenDocument({ x, y, name: tokName, hidden: !!opts.hidden, ...placement });
+    const raw = td.toObject();
+    if (scale !== "normal" && actor.type === "monster") {
+      raw.actorLink = false;
+      const baseMax = Math.max(1, Number(actor.system?.hp?.max ?? actor.system?.hp?.value ?? 20));
+      const curBonusHp = Number(actor.system?.bonus?.hp ?? 0);
+      const targetMax = Math.max(1, Math.round(baseMax * sc.hpMult));
+      const nextBonusHp = curBonusHp + (targetMax - baseMax);
+      const startHp = Math.max(1, Math.round(targetMax * sc.startHpPct));
+      const nextArmor = Math.max(0, Number(actor.system?.armor ?? 0) + sc.armorDelta);
+      const deltaSys = {
+        bonus: { hp: nextBonusHp },
+        hp: { value: startHp },
+        armor: nextArmor
+      };
+      if (sc.statDelta) {
+        deltaSys.stats = {
+          ref: { base: Math.max(1, Number(actor.system?.stats?.ref?.base ?? 5) + sc.statDelta) },
+          dex: { base: Math.max(1, Number(actor.system?.stats?.dex?.base ?? 5) + sc.statDelta) }
+        };
+      }
+      raw.delta = foundry.utils.mergeObject(raw.delta ?? {}, {
+        name: tokName,
+        system: deltaSys,
+        flags: { vedmak: { scalePreset: scale } }
+      });
+    }
+    tokenDataList.push(raw);
   }
 
   const created = await scene.createEmbeddedDocuments("Token", tokenDataList);
@@ -357,7 +450,10 @@ export async function spawnEncounter(entries, opts = {}) {
     if (combat && !combat.active) await combat.activate();
 
     const existingTokenIds = new Set(combat.combatants.map(c => c.tokenId));
-    const visibleHeroes = scene.tokens.filter(t => !t.hidden && t.actor?.type === "character" && t.actor.hasPlayerOwner);
+    const spawnLvl = placement.level ?? null;
+    const sameLvlOnly = !!opts.sameLevelOnly && !!spawnLvl && (scene.levels?.size ?? 0) > 1;
+    const visibleHeroes = scene.tokens.filter(t => !t.hidden && t.actor?.type === "character" && t.actor.hasPlayerOwner
+      && (!sameLvlOnly || (t._source?.level ?? t.level) === spawnLvl));
     const toAdd = [...created, ...visibleHeroes]
       .filter(t => t && !existingTokenIds.has(t.id))
       .map(t => ({ tokenId: t.id, sceneId: scene.id, actorId: t.actorId, hidden: !!t.hidden }));
@@ -618,7 +714,7 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     const prev = this.roster.get(uuid);
     const nextCount = (prev?.count ?? 0) + delta;
     if (nextCount <= 0) this.roster.delete(uuid);
-    else this.roster.set(uuid, { ...item, count: nextCount });
+    else this.roster.set(uuid, { ...item, count: nextCount, scale: prev?.scale ?? "normal" });
     if (syncDom) this.#syncRosterDom();
     return this.roster.get(uuid) ?? null;
   }
@@ -655,7 +751,13 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       complexities: Object.entries(THREAT_COMPLEXITY).map(([key, label]) => ({ key, label, selected: key === this.filters.complexity })),
       difficulties: Object.entries(THREAT_DIFFICULTY).map(([key, label]) => ({ key, label, selected: key === this.filters.difficulty })),
       biomes: Object.entries(ENCOUNTER_BIOMES).map(([key, b]) => ({ key, label: b.label, selected: key === this.filters.biome })),
-      roster: this.entries.map(r => ({ ...r, subtotalBounty: r.bounty * r.count })),
+      scales: Object.entries(ENCOUNTER_SCALES).map(([key, s]) => ({ key, label: s.label })),
+      roster: this.entries.map(r => ({
+        ...r,
+        scale: r.scale ?? "normal",
+        subtotalBounty: r.bounty * r.count,
+        scaleOptions: Object.entries(ENCOUNTER_SCALES).map(([key, s]) => ({ key, label: s.label, selected: key === (r.scale ?? "normal") }))
+      })),
       summary: evalRes,
       partyAuto,
       partyCount,
@@ -725,6 +827,16 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       if (delBtn) delBtn.disabled = noSel;
     });
 
+    root.querySelector(".eb-roster-list")?.addEventListener("change", ev => {
+      const sel = ev.target.closest('select[name="ebScale"]');
+      if (!sel) return;
+      const uuid = sel.dataset.uuid;
+      const entry = this.roster.get(uuid);
+      if (!entry) return;
+      entry.scale = ENCOUNTER_SCALES[sel.value] ? sel.value : "normal";
+      this.#syncSummaryDom();
+    });
+
     const hasFilter = !!(normName(this.filters.query) || this.filters.monsterClass || this.filters.complexity || this.filters.difficulty || this.filters.biome);
     if (hasFilter || !this._catRows.length) this.#filterCatalogDom();
     this.#syncSummaryDom();
@@ -788,6 +900,9 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
             </div>
           </div>
           <div class="eb-stepper">
+            <select name="ebScale" data-uuid="${esc(r.uuid)}" aria-label="Вариант силы">
+              ${Object.entries(ENCOUNTER_SCALES).map(([k, s]) => `<option value="${k}"${k === (r.scale ?? "normal") ? " selected" : ""}>${esc(s.label)}</option>`).join("")}
+            </select>
             <button type="button" class="eb-step-btn" data-action="decCreature" data-uuid="${esc(r.uuid)}" aria-label="Уменьшить"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
             <span class="eb-qty">${r.count}</span>
             <button type="button" class="eb-step-btn" data-action="incCreature" data-uuid="${esc(r.uuid)}" aria-label="Увеличить"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
@@ -851,7 +966,7 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       rejectClose: false
     });
     if (!nameRaw) return;
-    const items = this.entries.map(r => ({ uuid: r.uuid, name: r.name, count: r.count }));
+    const items = this.entries.map(r => ({ uuid: r.uuid, name: r.name, count: r.count, scale: r.scale ?? "normal" }));
     const list = readEncounterPresets();
     const existing = list.find(p => normName(p.name) === normName(nameRaw));
     let id;
@@ -891,6 +1006,7 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
         if (fb) added = await this.addByUuid(fb.uuid, count, { syncDom: false });
       }
       if (!added) missing++;
+      else if (it?.scale && ENCOUNTER_SCALES[it.scale]) added.scale = it.scale;
     }
     this.#syncRosterDom();
     if (missing) {
@@ -957,17 +1073,22 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   static async #onSpawnOnly() {
+    const hidden = !!this.element?.querySelector('input[name="spawnHidden"]')?.checked;
+    const numberCopies = this.element?.querySelector('input[name="numberCopies"]')?.checked !== false;
     await once(this, "spawn", async () => {
-      const created = await spawnEncounter(this.entries, { startCombat: false });
+      const created = await spawnEncounter(this.entries, { startCombat: false, hidden, numberCopies });
       if (created.length) {
-        ui.notifications.info(`На сцену выставлено ${created.length} ${plural(created.length, "жетон", "жетона", "жетонов")}.`);
+        ui.notifications.info(`На сцену выставлено ${created.length} ${plural(created.length, "жетон", "жетона", "жетонов")}${hidden ? " (скрыто)" : ""}.`);
       }
     });
   }
 
   static async #onSpawnCombat() {
+    const hidden = !!this.element?.querySelector('input[name="spawnHidden"]')?.checked;
+    const sameLevelOnly = this.element?.querySelector('input[name="sameLevelOnly"]')?.checked !== false;
+    const numberCopies = this.element?.querySelector('input[name="numberCopies"]')?.checked !== false;
     await once(this, "spawn", async () => {
-      const created = await spawnEncounter(this.entries, { startCombat: true });
+      const created = await spawnEncounter(this.entries, { startCombat: true, hidden, sameLevelOnly, numberCopies });
       if (created.length) {
         ui.notifications.info(`В бой добавлено ${created.length} ${plural(created.length, "противник", "противника", "противников")}, инициатива брошена.`);
       }

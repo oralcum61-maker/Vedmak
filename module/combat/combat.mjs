@@ -365,6 +365,8 @@ async function postCombatSummary(combat) {
 
   const seenMonsters = new Set();
   const monsters = [];
+  const lootables = [];
+  const slainMonsterActors = [];
   const seenHeroes = new Set();
   const heroActors = [];
   const damagedGear = [];
@@ -379,7 +381,24 @@ async function postCombatSummary(combat) {
       seenMonsters.add(mKey);
       const isDown = c.defeated || actor.statuses?.has("dead") || (actor.system.hp?.value ?? 1) <= 0;
       if (!isDown) continue;
+      slainMonsterActors.push(actor);
       const unharvested = (actor.system.loot ?? []).filter(l => !l.taken && l.name);
+      const carriedCount = !actor.getFlag("vedmak", "combatLooted")
+        ? actor.items.filter(i => ["weapon", "armor", "gear", "alchemical", "component", "enhancement", "recipe"].includes(i.type) && !(i.type === "weapon" && i.system?.category === "natural")).length
+        : 0;
+      const coinSum = actor.system?.isHumanoid && !actor.getFlag("vedmak", "combatLooted")
+        ? Object.values(actor.system.money ?? {}).reduce((s, v) => s + (Number(v) || 0), 0)
+        : 0;
+      const targetRef = c.token?.uuid ?? actor.token?.uuid ?? actor.uuid;
+      if (unharvested.length || carriedCount || coinSum > 0) {
+        lootables.push({
+          name: c.name || actor.name,
+          ref: targetRef,
+          lootCount: unharvested.length,
+          carriedCount,
+          coinSum
+        });
+      }
       if (!unharvested.length) continue;
       monsters.push({
         name: c.name || actor.name,
@@ -438,6 +457,13 @@ async function postCombatSummary(combat) {
     }).join("");
     sections.push(`<div class="vd-pc-sec"><div class="vd-pc-cap">Неразделанные чудовища</div><ul class="vd-pc-list">${rows}</ul></div>`);
   }
+  const humanoidLoot = lootables.filter(x => x.carriedCount > 0 || x.coinSum > 0);
+  if (humanoidLoot.length) {
+    const rows = humanoidLoot.map(h =>
+      `<li class="vd-pc-gear"><b>${esc(h.name)}:</b> ${[h.carriedCount ? `вещей ${h.carriedCount}` : "", h.coinSum ? `монет ${h.coinSum}` : ""].filter(Boolean).join(", ")}</li>`
+    ).join("");
+    sections.push(`<div class="vd-pc-sec"><div class="vd-pc-cap">Снаряжение поверженных НИП</div><ul class="vd-pc-list">${rows}</ul></div>`);
+  }
   if (damagedGear.length) {
     const rows = damagedGear.map(g =>
       `<li class="vd-pc-gear"><b>${esc(g.name)}:</b> ${esc(g.items.join("; "))}</li>`
@@ -445,7 +471,7 @@ async function postCombatSummary(combat) {
     sections.push(`<div class="vd-pc-sec"><div class="vd-pc-cap">Повреждённое снаряжение</div><ul class="vd-pc-list">${rows}</ul></div>`);
   }
   if (!sections.length) {
-    sections.push(`<p class="note dim">Неразделанных чудовищ нет; экипированное снаряжение отряда не повреждено.</p>`);
+    sections.push(`<p class="note dim">Несобранной добычи нет; экипированное снаряжение отряда не повреждено.</p>`);
   }
 
   const content = `<div class="vedmak-card turn vd-post-combat">`
@@ -457,8 +483,15 @@ async function postCombatSummary(combat) {
     + `</header>`
     + `<div class="card-body">${sections.join("")}</div>`
     + `<div class="card-buttons">`
+    + (lootables.length ? `<button type="button" data-vedmak="collectAllCombatLoot"><i class="fa-solid fa-sack-dollar" aria-hidden="true"></i> Собрать всю добычу в один мешок (${lootables.length})</button>` : "")
     + `<button type="button" class="primary" data-vedmak="postCombatAward"><i class="fa-solid fa-coins" aria-hidden="true"></i> Выдать ОУ за бой</button>`
     + `</div></div>`;
+
+  if (slainMonsterActors.length) {
+    import("../campaign/party-bestiary.mjs")
+      .then(m => m.recordBestiarySlain(slainMonsterActors))
+      .catch(err => console.warn("vedmak | partyBestiary slain", err));
+  }
 
   await ChatMessage.create({
     speaker: { alias: "Итог боя" },
@@ -469,6 +502,7 @@ async function postCombatSummary(combat) {
         postCombat: {
           round: combat.round,
           heroUuids: heroActors.map(a => a.uuid),
+          lootActorUuids: lootables.map(x => x.ref),
           monsterCount: monsters.length,
           damagedCount: damagedGear.length
         }
@@ -476,6 +510,14 @@ async function postCombatSummary(combat) {
     }
   });
 }
+
+/** Собрать всю добычу боя (чудовища + НИП-гуманоиды) в один общий мешок на сцене. */
+registerChatAction("collectAllCombatLoot", async message => {
+  if (!game.user.isGM) return ui.notifications.warn("Собирать добычу боя может только ведущий.");
+  const uuids = message?.flags?.vedmak?.postCombat?.lootActorUuids ?? [];
+  const { collectAllCombatLoot } = await import("./tactics.mjs");
+  return collectAllCombatLoot(uuids);
+});
 
 /** Диалог награды ОУ/монет из карточки «Итог боя» (использует grantPartyReward из Экрана ведущего). */
 registerChatAction("postCombatAward", async message => {

@@ -313,6 +313,109 @@ export function applyCraftFilter(sheet) {
   if (empty) empty.hidden = !f || !!match(pane);
 }
 
+/** Живой DOM-поиск на вкладке «Ремесло» (совместно с фильтрами «Только готовые» и субстанции). */
+export function applyCraftSearch(sheet) {
+  const section = sheet.element?.querySelector(".craft-tab");
+  if (!section) return;
+  const q = normName(sheet._tabSearch?.craft ?? "");
+
+  // 1) Алхимия
+  const alchPane = section.querySelector(".alchemy-pane");
+  if (alchPane) {
+    let shownAlch = 0;
+    let hasAlch = false;
+    for (const grp of alchPane.querySelectorAll(".alch-group")) {
+      const grpLabel = normName(grp.querySelector(".group-head .bronze-tag")?.textContent ?? "");
+      const wholeGrp = !!q && grpLabel.includes(q);
+      let any = false;
+      for (const card of grp.querySelectorAll(".alch-card")) {
+        hasAlch = true;
+        const txt = normName(`${card.querySelector(".item-name")?.textContent ?? ""} ${card.querySelector(".alch-effect")?.textContent ?? ""}`);
+        const hit = !q || wholeGrp || txt.includes(q);
+        card.hidden = !hit;
+        if (hit) { any = true; shownAlch++; }
+      }
+      grp.hidden = !!q && !any;
+    }
+    const emptyAlch = alchPane.querySelector('[data-search-empty="craft-alchemy"]');
+    if (emptyAlch) emptyAlch.hidden = !q || !hasAlch || shownAlch > 0;
+  }
+
+  // 2) Чертежи и формулы (совместно с фильтром «Только готовые»)
+  const recPane = section.querySelector(".recipes-pane");
+  if (recPane) {
+    const only = !!sheet.craftReadyOnly;
+    let shownRec = 0;
+    let hasRec = false;
+    for (const grp of recPane.querySelectorAll(".recipe-group")) {
+      const grpLabel = normName(grp.querySelector(".group-head .bronze-tag")?.textContent ?? "");
+      const wholeGrp = !!q && grpLabel.includes(q);
+      let any = false;
+      for (const card of grp.querySelectorAll(".recipe-card")) {
+        hasRec = true;
+        const txt = normName(
+          `${card.querySelector(".item-name")?.textContent ?? ""} ${card.querySelector(".item-sub")?.textContent ?? ""} ${card.querySelector(".needs")?.textContent ?? ""}`
+        );
+        const hit = (!only || card.classList.contains("ready")) && (!q || wholeGrp || txt.includes(q));
+        card.hidden = !hit;
+        if (hit) { any = true; shownRec++; }
+      }
+      grp.hidden = (only || !!q) && !any;
+    }
+    const readyEmpty = recPane.querySelector(".recipes-filter-empty");
+    if (readyEmpty) readyEmpty.hidden = !only || !!q || shownRec > 0;
+    const searchEmpty = recPane.querySelector('[data-search-empty="craft-recipes"]');
+    if (searchEmpty) searchEmpty.hidden = !q || !hasRec || shownRec > 0;
+  }
+
+  // 3) Компоненты (совместно с фильтром по субстанции)
+  const compPane = section.querySelector(".components-pane");
+  if (compPane) {
+    const sub = sheet.craftFilter || "";
+    let shownComp = 0;
+    let hasComp = false;
+    for (const grp of compPane.querySelectorAll(".comp-group")) {
+      const grpLabel = normName(grp.querySelector(".group-head .bronze-tag")?.textContent ?? "");
+      const wholeGrp = !!q && grpLabel.includes(q);
+      let any = false;
+      for (const tile of grp.querySelectorAll(".gear-tile")) {
+        hasComp = true;
+        const subAlt = tile.querySelector(".sub-badge img")?.alt ?? "";
+        const txt = normName(`${tile.querySelector(".tile-name")?.textContent ?? ""} ${tile.querySelector(".tile-meta")?.textContent ?? ""} ${subAlt}`);
+        const hit = (!sub || tile.dataset.substance === sub) && (!q || wholeGrp || txt.includes(q));
+        tile.hidden = !hit;
+        if (hit) { any = true; shownComp++; }
+      }
+      grp.hidden = (!!sub || !!q) && !any;
+    }
+    const subEmpty = compPane.querySelector(".filter-empty");
+    if (subEmpty) subEmpty.hidden = !sub || !!q || shownComp > 0;
+    const searchEmpty = compPane.querySelector('[data-search-empty="craft-components"]');
+    if (searchEmpty) searchEmpty.hidden = !q || !hasComp || shownComp > 0;
+  }
+
+  // 4) Усиления
+  const enhPane = section.querySelector(".enh-pane");
+  if (enhPane) {
+    const grp = enhPane.querySelector(".enh-group");
+    if (grp) {
+      const cards = grp.querySelectorAll(".enh-card");
+      let shownEnh = 0;
+      for (const card of cards) {
+        const txt = normName(
+          `${card.querySelector(".item-name")?.textContent ?? ""} ${card.querySelector(".kind-chip")?.textContent ?? ""} ${card.querySelector(".alch-effect")?.textContent ?? ""}`
+        );
+        const hit = !q || txt.includes(q);
+        card.hidden = !hit;
+        if (hit) shownEnh++;
+      }
+      grp.hidden = !!q && cards.length > 0 && shownEnh === 0;
+      const emptyEnh = enhPane.querySelector('[data-search-empty="craft-enhancements"]');
+      if (emptyEnh) emptyEnh.hidden = !q || !cards.length || shownEnh > 0;
+    }
+  }
+}
+
 /* ---------------------------- Действия ремесла ---------------------------- */
 
 export async function onCraftRecipe(event, target) {
@@ -388,4 +491,9 @@ export async function onApplyTattoo(_event, target) {
 export async function onImplant() {
   const { implantDialog } = await import("../../crafting/implant.mjs");
   return implantDialog(this.actor);
+}
+
+export async function onTomeProcedure() {
+  const { openTomeProcedureDialog } = await import("../../crafting/tome-procedures.mjs");
+  return openTomeProcedureDialog(this.actor);
 }

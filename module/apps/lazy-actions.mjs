@@ -131,6 +131,7 @@ export const tacticsLazyApi = {
   triggerMonsterAbility: (...args) => loadTactics().then(m => m.triggerMonsterAbility(...args)),
   promptMonsterKnowledge: (...args) => loadTactics().then(m => m.promptMonsterKnowledge(...args)),
   harvestMonsterLoot: (...args) => loadTactics().then(m => m.harvestMonsterLoot(...args)),
+  collectAllCombatLoot: (...args) => loadTactics().then(m => m.collectAllCombatLoot(...args)),
   resetAllMonsterLoot: (...args) => loadTactics().then(m => m.resetAllMonsterLoot(...args))
 };
 

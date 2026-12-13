@@ -5,11 +5,17 @@
 // переносит клиент ведущего). Новые, переименованные и удалённые сцены и папки доска подхватывает сама: она собирается
 // из game.scenes при каждой перерисовке, а перерисовку зовут хуки документов.
 
-import { SYSTEM_ID, compareRu, setting } from "../util.mjs";
+import { SYSTEM_ID, compareRu, setting, esc } from "../util.mjs";
 import { asGM, registerGMHandler } from "../core/sockets.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
+import {
+  SCENE_LAYERS, formatElevationRange, isIndoorLevel, setLevelIndoor, setLevelDarkness,
+  nextLevelElevation, shiftLevelObjects, cloneLevelWithLayers, countLayerDocsOnLevel,
+  tokenLevelId, levelBaseElevation, syncBoundRegionsElevation, cleanupLevelServiceRegions,
+  switchToDocument
+} from "../core/levels.mjs";
 
-const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 const LIMITED = CONST.DOCUMENT_OWNERSHIP_LEVELS.LIMITED;
 const NONE = CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE;
 /** Область прибытия на сцене: жетоны встают в неё (иначе — в середину сцены). */
@@ -30,43 +36,66 @@ function partyTokens(scene, user = null) {
     && (user ? !user.isGM && t.testUserPermission(user, "OWNER") : t.actor.hasPlayerOwner));
 }
 
-/** Область прибытия: своя «Вход…» на сцене или временная — квадрат 3×3 клетки в середине сцены. */
-function entryRegion(scene) {
-  const own = scene.regions.find(r => ENTRY_RE.test(r.name));
-  if (own) return own;
+/** Область прибытия: своя «Вход…» на целевом этаже сцены или временная — квадрат 3×3 клетки в середине сцены. */
+function entryRegion(scene, targetLevelId = null) {
+  const levelId = (targetLevelId && scene.levels?.get(targetLevelId) ? targetLevelId : null)
+    ?? scene.initialLevel?.id ?? scene.levels?.sorted?.[0]?.id ?? null;
+  const own = scene.regions.find(r => ENTRY_RE.test(r.name)
+    && (!levelId || !r.levels?.size || r.levels.has(levelId)));
+  if (own) return { region: own, levelId };
   const d = scene.dimensions;
   const size = d.size * 3;
   const x = d.sceneRect.x + (d.sceneRect.width - size) / 2;
   const y = d.sceneRect.y + (d.sceneRect.height - size) / 2;
-  const level = scene.initialLevel?.id;
-  return new CONFIG.Region.documentClass({ name: "Нексус", levels: level ? [level] : [],
-    shapes: [{ type: "rectangle", x, y, width: size, height: size }] }, { parent: scene });
+  const lvl = levelId ? scene.levels?.get(levelId) : null;
+  const elevation = lvl ? { bottom: lvl._source.elevation.bottom, top: lvl._source.elevation.top } : { bottom: null, top: null };
+  const region = new CONFIG.Region.documentClass({
+    name: "Нексус",
+    levels: levelId ? [levelId] : [],
+    elevation,
+    shapes: [{ type: "rectangle", x, y, width: size, height: size }]
+  }, { parent: scene });
+  return { region, levelId };
 }
 
 /**
  * Перенести жетоны на сцену (только клиент ведущего): телепортом Foundry — со всеми данными жетона.
- * @returns {Promise<number>} сколько перенесено
+ * Всегда явно указывает целевой `level`, чтобы многоуровневый регион «Вход» не падал с ошибкой v14.
+ * @returns {Promise<{moved: number, levelId: string|null}>}
  */
-async function carryTokens(scene, tokens) {
+async function carryTokens(scene, tokens, { levelId = null } = {}) {
   const moving = tokens.filter(t => t.parent !== scene);
-  if (!moving.length) return 0;
-  await entryRegion(scene).teleportTokens(moving, { placement: "random", snap: true, pan: false });
-  return moving.length;
+  const { region, levelId: resolvedLevel } = entryRegion(scene, levelId);
+  if (!moving.length) return { moved: 0, levelId: resolvedLevel };
+  const opts = { placement: "random", snap: true, pan: false };
+  if (resolvedLevel) opts.level = resolvedLevel;
+  await region.teleportTokens(moving, opts);
+  return { moved: moving.length, levelId: resolvedLevel };
 }
 
-/** Обработчик ведущего: игрок переходит со своими жетонами на открытую ему сцену. */
-async function travelForUser({ sceneId, tokenUuids }, userId) {
+/** Обработчик ведущего: игрок переходит со своими жетонами на открытую ему сцену и выбранный этаж. */
+async function travelForUser({ sceneId, tokenUuids, levelId = null }, userId) {
   const user = game.users.get(userId);
   const scene = game.scenes.get(sceneId);
   if (!user || !scene) return;
   if (!user.isGM && scene.getUserLevel(user) < LIMITED) {
     return console.warn(`vedmak | нексус: у ${user.name} нет доступа к сцене ${scene.name}`);
   }
+  let safeLevel = (levelId && scene.levels?.get(levelId)) ? levelId : null;
+  // Защита прав (P3): не-ведущий может выбрать только стартовый этаж, этаж со своим токеном (OBSERVER+) или любой при выкл. tokenVision
+  if (safeLevel && !user.isGM && scene.tokenVision) {
+    const isInitial = scene.initialLevel?.id === safeLevel;
+    const hasObservedTok = scene.tokens.some(t => tokenLevelId(t) === safeLevel && t.testUserPermission(user, "OBSERVER"));
+    if (!isInitial && !hasObservedTok) {
+      console.warn(`vedmak | нексус: отклонён переход ${user.name} на закрытый этаж ${safeLevel} сцены ${scene.name}`);
+      safeLevel = scene.initialLevel?.id ?? null;
+    }
+  }
   const tokens = (Array.isArray(tokenUuids) ? tokenUuids : []).map(u => fromUuidSync(u))
     .filter(t => t?.documentName === "Token" && t.testUserPermission(user, "OWNER")
       && (user.isGM || (!t.hidden && (t.parent?.getUserLevel(user) ?? 0) >= LIMITED)));
-  await carryTokens(scene, tokens);
-  if (!user.isSelf) scene.pullUsers([user]);
+  const { levelId: resolvedLevel } = await carryTokens(scene, tokens, { levelId: safeLevel });
+  if (!user.isSelf) scene.pullUsers([user], resolvedLevel ? { level: resolvedLevel } : {});
 }
 
 export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -91,8 +120,20 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
       levelUp: SceneNexus.#onLevelUp,
       levelDown: SceneNexus.#onLevelDown,
       levelConfig: SceneNexus.#onLevelConfig,
+      addLevel: SceneNexus.#onAddLevel,
+      openStudio: SceneNexus.#onOpenStudio,
+      levelStep: SceneNexus.#onLevelStep,
+      levelToggleVis: SceneNexus.#onLevelToggleVis,
+      levelVisPreset: SceneNexus.#onLevelVisPreset,
+      levelInitial: SceneNexus.#onLevelInitial,
+      levelIndoor: SceneNexus.#onLevelIndoor,
+      levelPull: SceneNexus.#onLevelPull,
+      levelClone: SceneNexus.#onLevelClone,
+      levelPreload: SceneNexus.#onLevelPreload,
+      levelDelete: SceneNexus.#onLevelDelete,
       toggleChronicles: SceneNexus.#onToggleChronicles,
-      openChronicle: SceneNexus.#onOpenChronicle
+      openChronicle: SceneNexus.#onOpenChronicle,
+      focusMyToken: SceneNexus.#onFocusMyToken
     }
   };
 
@@ -109,10 +150,13 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
     const on = setting("sceneNexus", true);
     document.body.classList.toggle("vd-nexus-on", on);
     document.body.classList.toggle("vd-nexus-open", on && setting("sceneNexusOpen", false));
-    if (!on) document.body.classList.remove("vd-nexus-chron-open");
+    if (!on) {
+      document.body.classList.remove("vd-nexus-chron-open", "vd-nexus-lvl-open");
+    }
     if (on) SceneNexus.schedule();
     else if (SceneNexus.#instance?.rendered) {
       SceneNexus.#instance.chroniclesOpen = false;
+      SceneNexus.#instance.levelMenu = null;
       SceneNexus.#instance.close({ animate: false });
     }
   }
@@ -131,18 +175,25 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
     SceneNexus.#hooksRegistered = true;
     const again = () => SceneNexus.schedule();
     const againIfOpen = () => { if (SceneNexus.#instance?.open) SceneNexus.schedule(); };
+    const againIfOpenOrLevels = () => {
+      if (SceneNexus.#instance?.open || (canvas?.scene?.levels?.size ?? 0) > 1) SceneNexus.schedule();
+    };
     for (const hook of ["createScene", "deleteScene", "canvasReady", "renderSceneNavigation", "userConnected"]) Hooks.on(hook, again);
     // updateScene приходит и при смене темноты/погоды календаря: перерисовываем только при смене значимых полей
-    const SCENE_KEYS = ["name", "navName", "thumb", "active", "folder", "sort", "ownership", "navigation"];
+    const SCENE_KEYS = ["name", "navName", "thumb", "active", "folder", "sort", "ownership", "navigation", "initialLevel", "tokenVision"];
     Hooks.on("updateScene", (scene, changes) => {
       if (SCENE_KEYS.some(k => k in changes)) again();
     });
-    for (const hook of ["createToken", "deleteToken"]) Hooks.on(hook, againIfOpen);
+    for (const hook of ["createToken", "deleteToken"]) Hooks.on(hook, againIfOpenOrLevels);
     for (const hook of ["createFolder", "updateFolder", "deleteFolder"]) Hooks.on(hook, f => { if (f.type === "Scene") againIfOpen(); });
     // Этажи сцены (Scene Levels ядра v14; модуль Levels переносит в них старые этажи): список под биркой
     for (const hook of ["createLevel", "updateLevel", "deleteLevel"]) Hooks.on(hook, again);
-    // Видимость жетона меняет, кого можно перевести и число жетонов на открытой доске
-    Hooks.on("updateToken", (doc, changes) => { if ("hidden" in changes) againIfOpen(); });
+    // Регионы укрытия от погоды влияют на значок «Помещение» и панель этажа
+    for (const hook of ["createRegion", "updateRegion", "deleteRegion"]) {
+      Hooks.on(hook, () => { if (SceneNexus.#instance?.levelMenu || (canvas?.scene?.levels?.size ?? 0) > 1) again(); });
+    }
+    // Видимость и этаж жетона меняют, кого можно перевести и счётчики жетонов на этажах
+    Hooks.on("updateToken", (doc, changes) => { if ("hidden" in changes || "level" in changes) againIfOpenOrLevels(); });
     // Выделение жетонов — кого переносить; перерисовка только при открытом окне места
     Hooks.on("controlToken", () => { if (SceneNexus.#instance?.pop) again(); });
     Hooks.on("updateUser", (user, changes) => { if ("viewedScene" in changes || "viewedLevel" in changes || "role" in changes) again(); });
@@ -211,29 +262,50 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* ------------------------------ Данные ------------------------------ */
 
-  /** Пользователи по сценам: кто где смотрит. */
-  #pips() {
+  /** Пользователи по сценам: кто где смотрит (пип ведущего игрокам не раскрывается). */
+  #pips(gm = game.user.isGM) {
     const out = {};
     for (const u of game.users) {
       if (!u.active || !u.viewedScene) continue;
+      if (!gm && u.isGM) continue;
       (out[u.viewedScene] ??= []).push({ name: u.name, letter: u.name[0], color: u.color.css });
     }
     return out;
   }
 
   /**
-   * Этажи сцены сверху вниз — как в навигации Foundry, которую заменяет нексус: доступные пользователю (ведущему — все),
-   * текущий отмечен, у каждого — кто из игроков на нём. Один этаж — списка нет.
+   * Этажи сцены сверху вниз — как в навигации Foundry, которую заменяет нексус: доступные пользователю (ведущему — все).
+   * На многоэтажной сцене игрок всегда видит хотя бы свой текущий этаж (без спойлера врагов и пипа ведущего).
    */
-  #levels(scene) {
-    const available = Array.from(scene.availableLevels ?? []);
-    if (available.length < 2) return null;
+  #levels(scene, gm) {
+    if (!scene?.levels || scene.levels.size < 2) return null;
+    const rawAvail = Array.from(scene.availableLevels ?? []);
+    const available = rawAvail.length ? rawAvail : (canvas.scene === scene && canvas.level ? [canvas.level] : []);
+    if (!available.length) return null;
     const current = canvas.scene === scene ? canvas.level?.id : null;
-    return available.toReversed().map(level => ({
-      id: level.id, name: level.name || "Этаж", view: level.id === current, menu: level.id === this.levelMenu,
-      users: game.users.filter(u => u.active && u.viewedScene === scene.id && u.viewedLevel === level.id)
-        .map(u => ({ name: u.name, letter: u.name[0], color: u.color.css }))
-    }));
+    const units = scene.grid?.units || "";
+    const initId = scene.initialLevel?.id ?? null;
+    return available.toReversed().map(level => {
+      // Игроку считаем только его/союзные видимые токены (без спойлера врагов в тумане!)
+      const tokenCount = scene.tokens.filter(t => {
+        if (tokenLevelId(t) !== level.id) return false;
+        if (gm) return true;
+        return !t.hidden && (t.testUserPermission(game.user, "OBSERVER") || t.actor?.hasPlayerOwner);
+      }).length;
+      return {
+        id: level.id,
+        name: level.name || "Этаж",
+        range: formatElevationRange(level, units),
+        view: level.id === current,
+        menu: level.id === this.levelMenu,
+        isInitial: level.id === initId,
+        hasVis: gm && (level.visibility?.levels?.size ?? 0) > 0,
+        indoor: isIndoorLevel(scene, level.id),
+        tokenCount,
+        users: game.users.filter(u => u.active && u.viewedScene === scene.id && u.viewedLevel === level.id && (gm || !u.isGM))
+          .map(u => ({ name: u.name, letter: u.name[0], color: u.color.css }))
+      };
+    });
   }
 
   #item(scene, pips, gm, prefixes = []) {
@@ -251,7 +323,7 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
   async _prepareContext() {
     const gm = game.user.isGM;
     const open = this.open;
-    const pips = this.#pips();
+    const pips = this.#pips(gm);
     // Закрытая сцена игроку не видна вовсе — даже активная, на которой стоит отряд
     const shown = game.scenes.filter(s => gm || s.visible);
     const groups = [];
@@ -290,8 +362,10 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
         : { id: here.id, name: "Неизвестное место", thumb: "", initial: "?" }) : null,
       live: live && live !== here && known(live) ? { id: live.id, name: label(live) } : null,
       users: here ? pips[here.id] ?? [] : [],
-      levels: here && known(here) ? this.#levels(here) : null,
+      levels: here && known(here) ? this.#levels(here, gm) : null,
       levelMenu: gm && here ? this.#levelMenuContext(here) : null,
+      showLevelTools: gm && !!here,
+      levelCount: here?.levels?.size ?? 0,
       groups, total: shown.length,
       pop: this.open && this.pop ? this.#popContext(game.scenes.get(this.pop), gm) : null,
       chroniclesOpen: this.chroniclesOpen,
@@ -391,17 +465,22 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
     const tokens = scene === source ? [] : (canvas.tokens?.controlled ?? []).map(t => t.document)
       .filter(t => t.parent === source && (gm || t.isOwner))
       .map(t => ({ uuid: t.uuid, name: t.name, img: t.texture.src }));
+    const avail = Array.from(gm ? (scene.levels?.sorted ?? []) : (scene.availableLevels ?? []));
+    const defaultLvl = scene.initialLevel?.id ?? avail[0]?.id ?? "";
+    const levels = avail.length >= 2
+      ? avail.toReversed().map(l => ({ id: l.id, name: l.name || "Этаж", selected: l.id === defaultLvl }))
+      : [];
     return {
       id: scene.id, name: gm ? scene.name : (scene.navName || scene.name), thumb: scene.thumb,
       folder: scene.folder?.name ?? "", active: scene.active, view: scene.isView, open: openToPlayers(scene),
-      source: source?.name ?? "", here: scene === source, tokens,
+      source: source?.name ?? "", here: scene === source, tokens, levels,
       entry: scene.regions.find(r => ENTRY_RE.test(r.name))?.name ?? ""
     };
   }
 
   /**
-   * Панель этажа: высота (низ и верх; пусто — без границы), место среди этажей и окно настроек ядра.
-   * «Выше» и «Ниже» — соседи по списку под биркой (он идёт сверху вниз).
+   * Панель этажа: имя, высота (низ/верх и быстрые шаги), сквозная видимость (`visibility.levels`),
+   * перестановка, стартовый этаж, помещение/погода, клонирование, предзагрузка и удаление.
    */
   #levelMenuContext(scene) {
     const level = this.levelMenu && scene.levels.get(this.levelMenu);
@@ -409,10 +488,22 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
     const sorted = scene.levels.sorted;
     const i = sorted.indexOf(level);
     const { bottom, top } = level._source.elevation;
+    const vis = level.visibility?.levels ?? new Set();
+    const otherLevels = sorted.toReversed()
+      .filter(l => l.id !== level.id)
+      .map(l => ({ id: l.id, name: l.name || "Этаж", checked: vis.has(l.id) }));
+    const docTotal = SCENE_LAYERS.reduce((sum, m) => sum + countLayerDocsOnLevel(scene, m.collection, level.id, { includeAllLevels: false }), 0);
     return {
       id: level.id, name: level.name || "Этаж", bottom: bottom ?? "", top: top ?? "",
       units: scene.grid.units || "", up: i < sorted.length - 1, down: i > 0,
-      step: scene.grid.distance || 1
+      step: scene.grid.distance || 1,
+      steps: [3, 5, 10],
+      isInitial: scene.initialLevel?.id === level.id,
+      indoor: isIndoorLevel(scene, level.id),
+      canDelete: sorted.length > 1,
+      hasBelow: i > 0,
+      otherLevels,
+      docTotal
     };
   }
 
@@ -437,6 +528,7 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
       ev.preventDefault();
       if (!game.user.isGM) return;
       this.levelMenu = this.levelMenu === li.dataset.levelId ? null : li.dataset.levelId;
+      document.body.classList.toggle("vd-nexus-lvl-open", !!this.levelMenu);
       if (this.levelMenu && this.chroniclesOpen) {
         this.chroniclesOpen = false;
         document.body.classList.remove("vd-nexus-chron-open");
@@ -444,10 +536,17 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
       this.render();
     }));
     const menu = el.querySelector(".nx-lvlmenu");
+    document.body.classList.toggle("vd-nexus-lvl-open", !!menu);
     if (menu) {
       const row = el.querySelector(`.nx-level[data-level-id="${menu.dataset.levelId}"]`);
       if (row) menu.style.top = `${row.offsetTop}px`;
-      menu.querySelectorAll("input[name]").forEach(input => input.addEventListener("change", () => this.#setElevation(menu)));
+      menu.querySelectorAll('input[name="bottom"], input[name="top"]').forEach(inp =>
+        inp.addEventListener("change", () => this.#setElevation(menu)));
+      const nameInput = menu.querySelector('input[name="name"]');
+      if (nameInput) {
+        nameInput.addEventListener("change", () => this.#setLevelName(menu, nameInput.value));
+        nameInput.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); nameInput.blur(); } });
+      }
     }
     const chronMenu = el.querySelector(".nx-chron-menu");
     if (chronMenu) {
@@ -458,7 +557,16 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
 
   #closeLevelMenu() {
     this.levelMenu = null;
+    document.body.classList.remove("vd-nexus-lvl-open");
     this.render();
+  }
+
+  /** Быстрое переименование этажа из шапки панели. */
+  async #setLevelName(menu, rawName) {
+    const level = canvas.scene?.levels.get(menu.dataset.levelId);
+    const next = String(rawName ?? "").trim();
+    if (!level || !game.user.isGM || !next || next === level.name) return;
+    await level.update({ name: next });
   }
 
   #closeChronicles() {
@@ -483,6 +591,7 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
       return this.render();
     }
     await level.update({ elevation: { bottom, top } });
+    await syncBoundRegionsElevation(canvas.scene, level.id, { bottom, top });
   }
 
   /**
@@ -506,9 +615,13 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
     updates.find(u => u._id === a.id).elevation = eb;
     updates.find(u => u._id === b.id).elevation = ea;
     await scene.updateEmbeddedDocuments("Level", updates);
-    const shift = { [a.id]: base(eb) - base(ea), [b.id]: base(ea) - base(eb) };
-    const tokens = scene.tokens.filter(t => shift[t.level]).map(t => ({ _id: t.id, elevation: (t._source?.elevation ?? t.elevation) + shift[t.level] }));
-    if (tokens.length) await scene.updateEmbeddedDocuments("Token", tokens, { animate: false });
+    // Сдвигаем по высоте ВСЕ объекты обоих этажей: токены, плитки, свет, звуки, рисунки и области
+    const deltaA = base(eb) - base(ea);
+    const deltaB = base(ea) - base(eb);
+    if (deltaA) await shiftLevelObjects(scene, a.id, deltaA);
+    if (deltaB) await shiftLevelObjects(scene, b.id, deltaB);
+    await syncBoundRegionsElevation(scene, a.id, eb);
+    await syncBoundRegionsElevation(scene, b.id, ea);
     return true;
   }
 
@@ -557,6 +670,7 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
     document.body.classList.toggle("vd-nexus-chron-open", this.chroniclesOpen);
     if (this.chroniclesOpen) {
       this.levelMenu = null;
+      document.body.classList.remove("vd-nexus-lvl-open");
       if (this.open) {
         this.open = false;
         this.pop = null;
@@ -623,9 +737,252 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Полное окно этажа Foundry: фон, передний план, туман, видимость. */
   static #onLevelConfig() {
     const level = canvas.scene?.levels.get(this.levelMenu);
-    this.levelMenu = null;
-    this.render();
+    this.#closeLevelMenu();
     level?.sheet.render(true);
+  }
+
+  /** Быстро добавить новый этаж выше или ниже (с авторасчётом высот и сквозной видимости). */
+  static async #onAddLevel() {
+    const scene = canvas.scene;
+    if (!scene || !game.user.isGM) return;
+    const above = nextLevelElevation(scene, 1);
+    const below = nextLevelElevation(scene, -1);
+    const units = scene.grid?.units || "м";
+    const curLvl = canvas.level ?? scene.levels.sorted.at(-1);
+    const topRefName = scene.levels.sorted.at(-1)?.name ?? curLvl?.name ?? "предыдущий";
+    const content = `<div class="vd-ld-head">
+      <span class="vd-ld-ico"><i class="fa-solid fa-plus"></i></span>
+      <div class="vd-ld-htext"><b>Новый этаж</b><small>Высоты и сквозная видимость рассчитываются автоматически</small></div>
+    </div>
+    <div class="vd-ld-body">
+      <div class="vd-ld-panel">
+        <label class="vd-ld-row"><span class="vd-ld-cap">Название</span><input type="text" name="name" value="Этаж ${scene.levels.size + 1}" required></label>
+        <label class="vd-ld-row"><span class="vd-ld-cap">Положение</span>
+          <select name="dir">
+            <option value="1" selected>Выше всех (${above.bottom}…${above.top} ${esc(units)})</option>
+            <option value="-1">Ниже всех (${below.bottom}…${below.top} ${esc(units)})</option>
+          </select>
+        </label>
+        <label class="vd-ld-row"><span class="vd-ld-cap">Высота (${esc(units)})</span><input type="number" name="height" value="${Math.max(1, above.top - above.bottom)}" min="1" step="1"></label>
+      </div>
+      <div class="vd-ld-panel vd-ld-checks">
+        <label class="vd-ld-check"><input type="checkbox" name="seeBelow" checked><span>Видеть этаж ниже («${esc(topRefName)}», только для «Выше всех»)</span></label>
+        <label class="vd-ld-check"><input type="checkbox" name="indoor"><span>Помещение / подземелье (без погоды)</span></label>
+        <label class="vd-ld-check"><input type="checkbox" name="dark"><span>Затемнить этаж (подвал 85%, защита от дневного света календаря)</span></label>
+      </div>
+    </div>`;
+    const res = await DialogV2.wait({
+      window: { title: "Добавить этаж сцены", icon: "fa-solid fa-layer-group" },
+      classes: ["vedmak", "vedmak-dialog", "vd-lvl-dlg"],
+      position: { width: 420 },
+      content,
+      buttons: [
+        { action: "ok", label: "Создать", default: true, callback: (_e, b) => {
+          const f = b.form.elements;
+          return {
+            name: f.name.value.trim() || `Этаж ${scene.levels.size + 1}`,
+            dir: Number(f.dir.value) || 1,
+            height: Math.max(1, Number(f.height.value) || 10),
+            seeBelow: !!f.seeBelow.checked,
+            indoor: !!f.indoor.checked,
+            dark: !!f.dark.checked
+          };
+        } },
+        { action: "cancel", label: "Отмена" }
+      ],
+      rejectClose: false
+    });
+    if (!res || res === "cancel") return;
+    const auto = nextLevelElevation(scene, res.dir);
+    const bottom = res.dir >= 0 ? auto.bottom : (auto.top - res.height);
+    const top = res.dir >= 0 ? (auto.bottom + res.height) : auto.top;
+    const topRef = scene.levels.sorted.at(-1);
+    const vis = res.seeBelow && res.dir >= 0 && topRef ? [topRef.id] : [];
+    const [created] = await scene.createEmbeddedDocuments("Level", [{
+      name: res.name,
+      elevation: { bottom, top },
+      sort: auto.sort,
+      visibility: { levels: vis }
+    }]);
+    if (created && (res.indoor || res.dark)) await setLevelIndoor(created, true, { withRegion: true });
+    if (created && res.dark) await setLevelDarkness(created, { mode: 0, modifier: 0.85 });
+    if (created) {
+      await scene.view({ level: created.id });
+      ui.notifications.info(`Создан этаж «${created.name}» (${bottom}…${top} ${units}).`);
+    }
+  }
+
+  /** Открыть «Студию этажей и слоёв». */
+  static #onOpenStudio() {
+    this.#closeLevelMenu();
+    game.vedmak?.sceneStudio?.open?.();
+  }
+
+  /** Быстро задать высоту этажа: верх = низ + шаг (3 / 5 / 10). */
+  static async #onLevelStep(event, target) {
+    const scene = canvas.scene;
+    const level = scene?.levels.get(this.levelMenu);
+    const step = Number(target?.dataset?.step);
+    if (!level || !game.user.isGM || !Number.isFinite(step) || step <= 0) return;
+    const b = Number.isFinite(level._source.elevation.bottom) ? level._source.elevation.bottom : levelBaseElevation(scene, level);
+    await level.update({ elevation: { bottom: b, top: b + step } });
+    await syncBoundRegionsElevation(scene, level.id, { bottom: b, top: b + step });
+  }
+
+  /** Игрок/GM: вернуться к своему токену (и его этажу) на текущей сцене. */
+  static async #onFocusMyToken() {
+    const scene = canvas?.scene;
+    if (!scene) return;
+    const owned = scene.tokens.filter(t => !t.hidden && t.testUserPermission(game.user, "OWNER"));
+    const main = owned.find(t => t.actor?.id === game.user.character?.id) ?? owned[0] ?? null;
+    if (!main) return ui.notifications.info("На этой сцене нет вашего токена.");
+    await switchToDocument(main, { activateLayer: false, control: true, pan: true });
+  }
+
+  /** Переключить видимость конкретного этажа сквозь выбранный (`visibility.levels`). */
+  static async #onLevelToggleVis(event, target) {
+    const level = canvas.scene?.levels.get(this.levelMenu);
+    const visId = target?.dataset?.visId;
+    if (!level || !visId || !game.user.isGM) return;
+    const next = new Set(level._source.visibility?.levels ?? []);
+    if (next.has(visId)) next.delete(visId);
+    else next.add(visId);
+    await level.update({ "visibility.levels": [...next] });
+  }
+
+  /** Пресеты сквозной видимости: «Ниже», «Все ниже», «Только этот». */
+  static async #onLevelVisPreset(event, target) {
+    const scene = canvas.scene;
+    const level = scene?.levels.get(this.levelMenu);
+    if (!level || !game.user.isGM) return;
+    const sorted = scene.levels.sorted;
+    const idx = sorted.indexOf(level);
+    const mode = target?.dataset?.mode;
+    let ids = [];
+    if (mode === "below" && idx > 0) ids = [sorted[idx - 1].id];
+    else if (mode === "allBelow" && idx > 0) ids = sorted.slice(0, idx).map(l => l.id);
+    await level.update({ "visibility.levels": ids });
+  }
+
+  /** Назначить этаж стартовым (`scene.initialLevel`). */
+  static async #onLevelInitial() {
+    const scene = canvas.scene;
+    const level = scene?.levels.get(this.levelMenu);
+    if (!level || !game.user.isGM) return;
+    await scene.update({ initialLevel: level.id });
+    ui.notifications.info(`«${level.name}» назначен стартовым этажом сцены.`);
+  }
+
+  /** Переключить режим «Помещение / укрытие от погоды» на этаже. */
+  static async #onLevelIndoor() {
+    const scene = canvas.scene;
+    const level = scene?.levels.get(this.levelMenu);
+    if (!level || !game.user.isGM) return;
+    const next = !isIndoorLevel(scene, level.id);
+    await setLevelIndoor(level, next, { withRegion: true });
+    ui.notifications.info(next
+      ? `Этаж «${level.name}» отмечен как помещение (укрытие от погоды добавлено).`
+      : `С этажа «${level.name}» снято укрытие от погоды.`);
+  }
+
+  /** Позвать всех игроков на этот этаж текущей сцены. */
+  static #onLevelPull() {
+    const scene = canvas.scene;
+    const level = scene?.levels.get(this.levelMenu);
+    if (!level || !game.user.isGM) return;
+    scene.pullUsers(game.users, { level: level.id });
+    ui.notifications.info(`Игроки переведены на этаж «${level.name}».`);
+  }
+
+  /** Предзагрузить текстуры этого этажа для всех игроков. */
+  static async #onLevelPreload() {
+    const scene = canvas.scene;
+    const level = scene?.levels.get(this.levelMenu);
+    if (!level || !game.user.isGM) return;
+    try {
+      await game.scenes.preload(scene.id, { level: level.id, broadcast: true });
+    } catch {
+      await game.scenes.preload(scene.id, true);
+    }
+    ui.notifications.info(`Предзагрузка этажа «${level.name}» запущена.`);
+  }
+
+  /** Клонировать этаж выше или ниже с выбранными слоями. */
+  static async #onLevelClone() {
+    const scene = canvas.scene;
+    const level = scene?.levels.get(this.levelMenu);
+    if (!level || !game.user.isGM) return;
+    const defaultCopy = new Set(["walls", "lighting", "tiles", "regions"]);
+    const checks = SCENE_LAYERS.map(m => {
+      const cnt = countLayerDocsOnLevel(scene, m.collection, level.id, { includeAllLevels: false });
+      return `<label class="vd-ld-check"><input type="checkbox" name="layer" value="${m.name}" ${defaultCopy.has(m.name) && cnt > 0 ? "checked" : ""}><span>${esc(m.label)} (${cnt})</span></label>`;
+    }).join("");
+    const res = await DialogV2.wait({
+      window: { title: `Клонировать этаж: ${level.name}`, icon: "fa-solid fa-clone" },
+      classes: ["vedmak", "vedmak-dialog", "vd-lvl-dlg"],
+      position: { width: 430 },
+      content: `<div class="vd-ld-head">
+        <span class="vd-ld-ico"><i class="fa-solid fa-clone"></i></span>
+        <div class="vd-ld-htext"><b>Клонирование этажа</b><small>Источник: ${esc(level.name)} · высоты объектов сдвинутся автоматически</small></div>
+      </div>
+      <div class="vd-ld-body">
+        <div class="vd-ld-panel">
+          <label class="vd-ld-row"><span class="vd-ld-cap">Название</span><input type="text" name="name" value="${esc(level.name)} (копия)" required></label>
+          <label class="vd-ld-row"><span class="vd-ld-cap">Положение</span>
+            <select name="dir"><option value="1" selected>Выше всех этажей</option><option value="-1">Ниже всех этажей</option></select>
+          </label>
+          <label class="vd-ld-check"><input type="checkbox" name="seeBelow" checked><span>Видеть исходный этаж снизу</span></label>
+        </div>
+        <div class="vd-ld-panel">
+          <div class="vd-ld-sec">Скопировать слои</div>
+          <div class="vd-ld-grid">${checks}</div>
+        </div>
+      </div>`,
+      buttons: [
+        { action: "ok", label: "Клонировать", default: true, callback: (_e, b) => {
+          const f = b.form;
+          return {
+            name: f.elements.name.value.trim(),
+            dir: Number(f.elements.dir.value) || 1,
+            seeBelow: !!f.elements.seeBelow.checked,
+            layers: [...f.querySelectorAll('input[name="layer"]:checked')].map(el => el.value)
+          };
+        } },
+        { action: "cancel", label: "Отмена" }
+      ],
+      rejectClose: false
+    });
+    if (!res || res === "cancel") return;
+    const created = await cloneLevelWithLayers(scene, level, res);
+    if (created) {
+      this.#closeLevelMenu();
+      await scene.view({ level: created.id });
+      ui.notifications.info(`Создана копия этажа «${created.name}».`);
+    }
+  }
+
+  /** Удалить этаж с подтверждением и предупреждением об объектах. */
+  static async #onLevelDelete() {
+    const scene = canvas.scene;
+    const level = scene?.levels.get(this.levelMenu);
+    if (!level || !game.user.isGM || scene.levels.size <= 1) return;
+    const docTotal = SCENE_LAYERS.reduce((sum, m) => sum + countLayerDocsOnLevel(scene, m.collection, level.id, { includeAllLevels: false }), 0);
+    const ok = await DialogV2.confirm({
+      window: { title: `Удалить этаж «${level.name}»?`, icon: "fa-solid fa-trash" },
+      classes: ["vedmak", "vedmak-dialog", "vd-lvl-dlg"],
+      position: { width: 390 },
+      content: `<div class="vd-ld-head">
+        <span class="vd-ld-ico danger"><i class="fa-solid fa-trash"></i></span>
+        <div class="vd-ld-htext"><b>Удаление этажа</b><small>${esc(level.name)}</small></div>
+      </div>
+      <div class="vd-ld-body"><div class="vd-ld-panel">
+        <p class="vd-ld-note">Удалить этаж <b>${esc(level.name)}</b>?${docTotal ? ` На нём находится объектов: <b>${docTotal}</b>.` : ""}</p>
+      </div></div>`
+    });
+    if (!ok) return;
+    this.#closeLevelMenu();
+    await cleanupLevelServiceRegions(scene, level.id);
+    await scene.deleteEmbeddedDocuments("Level", [level.id]);
   }
 
   static async #onView(event, target) {
@@ -647,24 +1004,31 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onTravel() {
     const scene = game.scenes.get(this.pop);
     if (!scene) return;
+    const pickedLevel = this.element?.querySelector('.nx-pop select[name="targetLevel"]')?.value || null;
     const uuids = this.#popContext(scene, game.user.isGM).tokens.map(t => t.uuid);
     this.pop = null;
     if (game.user.isGM) {
       const tokens = uuids.map(u => fromUuidSync(u)).filter(Boolean);
       const owners = game.users.filter(u => u.active && !u.isGM && tokens.some(t => t.testUserPermission(u, "OWNER")));
-      const moved = await carryTokens(scene, tokens);
-      if (owners.length) scene.pullUsers(owners);
-      await scene.view();
-      if (moved) ui.notifications.info(`На сцену «${scene.name}» перенесено жетонов: ${moved}.`);
+      const { moved, levelId } = await carryTokens(scene, tokens, { levelId: pickedLevel });
+      if (owners.length) scene.pullUsers(owners, levelId ? { level: levelId } : {});
+      await scene.view(levelId ? { level: levelId } : {});
+      if (moved) {
+        const lvlName = levelId && scene.levels?.size > 1 ? ` (${scene.levels.get(levelId)?.name ?? ""})` : "";
+        ui.notifications.info(`На сцену «${scene.name}»${lvlName} перенесено жетонов: ${moved}.`);
+      }
       return;
     }
     // Игрок переходит сам, без вопроса ведущему. Создавать жетоны на другой сцене Foundry разрешает только ведущему
     // и помощнику, поэтому сам перенос молча делает открытый клиент ведущего; игрок попадает на сцену сразу
     if (uuids.length) {
-      if (game.users.activeGM) await asGM("nexusTravel", { sceneId: scene.id, tokenUuids: uuids });
-      else ui.notifications.warn("Ведущего нет в игре — Foundry не даёт игрокам переносить жетоны между сценами. Вы перешли без жетона.");
+      if (game.users.activeGM) {
+        await asGM("nexusTravel", { sceneId: scene.id, tokenUuids: uuids, levelId: pickedLevel });
+        return; // Ведущий сам вызывает scene.pullUsers([user], { level }) — без двойной гонки scene.view()
+      }
+      ui.notifications.warn("Ведущего нет в игре — Foundry не даёт игрокам переносить жетоны между сценами. Вы перешли без жетона.");
     }
-    await scene.view();
+    await scene.view(pickedLevel ? { level: pickedLevel } : {});
   }
 
   /** Открыть или закрыть сцену игрокам: уровень «по умолчанию» — «ограниченный» или «нет». */

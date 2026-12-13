@@ -1,0 +1,93 @@
+<div class="vd-tool-shell vd-gg-shell">
+  <header class="vd-tool-head">
+    <div>
+      <div class="vd-tool-kicker">Подготовка за 30 секунд · Только ведущий</div>
+      <h2>Генераторы ведущего</h2>
+    </div>
+    <nav class="vd-btn-row">
+      <button type="button" class="vd-tbtn sm{{#if isLoot}} primary{{/if}}" data-action="setTab" data-tab="loot"><i class="fa-solid fa-treasure-chest"></i> Кузница кладов</button>
+      <button type="button" class="vd-tbtn sm{{#if isMonster}} primary{{/if}}" data-action="setTab" data-tab="monster"><i class="fa-solid fa-dragon"></i> Скейлер чудовищ</button>
+      <button type="button" class="vd-tbtn sm{{#if isContract}} primary{{/if}}" data-action="setTab" data-tab="contract"><i class="fa-solid fa-scroll"></i> Заказ «под ключ»</button>
+    </nav>
+  </header>
+
+  <div class="vd-gg-scroll">
+    {{#if isLoot}}
+    <section class="vd-tool-card">
+      <h3>Кузница кладов — сундук с реальными предметами компендиума</h3>
+      <div class="vd-ho-grid">
+        <label><span>Архетип тайника</span>
+          <select name="lootArch">{{#each archetypes}}<option value="{{key}}">{{label}}</option>{{/each}}</select>
+        </label>
+        <label><span>Достаток</span>
+          <select name="lootWealth">{{#each wealthTiers}}<option value="{{key}}" {{#if (eq key "modest")}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+        </label>
+        <label><span>Название сундука (опц.)</span>
+          <input type="text" name="lootName" placeholder="Тайник под корнями дуба">
+        </label>
+      </div>
+      <div class="vd-btn-row" style="margin-top:8px;justify-content:space-between">
+        <label class="vd-chk"><input type="checkbox" name="lootDrop" checked><span>Сразу выставить сундук токеном на активную сцену</span></label>
+        <button type="button" class="vd-tbtn primary" data-action="genLoot"><i class="fa-solid fa-coins"></i> Сгенерировать клад</button>
+      </div>
+    </section>
+    {{/if}}
+
+    {{#if isMonster}}
+    <section class="vd-tool-card">
+      <h3>Масштабировать существующее чудовище</h3>
+      <div class="vd-ho-grid">
+        <label><span>Основа (мир или Бестиарий)</span>
+          <select name="scSource">{{#each monsterOptions}}<option value="{{uuid}}">{{name}}</option>{{/each}}</select>
+        </label>
+        <label><span>Шаблон усиления</span>
+          <select name="scTpl">{{#each templates}}<option value="{{key}}">{{label}}</option>{{/each}}</select>
+        </label>
+        <label><span>Новое имя (опц.)</span>
+          <input type="text" name="scName" placeholder="Авто: Матёрый …">
+        </label>
+      </div>
+      <div class="vd-btn-row" style="margin-top:8px">
+        <button type="button" class="vd-tbtn primary" data-action="scaleMonster"><i class="fa-solid fa-clone"></i> Создать масштабированный вариант</button>
+      </div>
+    </section>
+
+    <section class="vd-tool-card">
+      <h3>Быстрое чудовище по уровню угрозы</h3>
+      <div class="vd-ho-grid">
+        <label><span>Название</span><input type="text" name="qmName" value="Болотная тварь"></label>
+        <label><span>Класс</span><select name="qmClass">{{#each classes}}<option value="{{key}}">{{label}}</option>{{/each}}</select></label>
+        <label><span>Основная атака</span><input type="text" name="qmAtk" value="Когти и укус"></label>
+      </div>
+      <div class="vd-ho-grid" style="margin-top:6px">
+        <label><span>Сложность</span><select name="qmComp">{{#each complexities}}<option value="{{key}}" {{#if (eq key "medium")}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+        <label><span>Опасность</span><select name="qmDiff">{{#each difficulties}}<option value="{{key}}" {{#if (eq key "uncommon")}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+        <div style="display:flex;align-items:flex-end"><button type="button" class="vd-tbtn primary" data-action="buildMonster"><i class="fa-solid fa-plus"></i> Создать чудовище</button></div>
+      </div>
+    </section>
+    {{/if}}
+
+    {{#if isContract}}
+    <section class="vd-tool-card">
+      <h3>Ведьмачий заказ «под ключ» (1 клик → Заказ + Расследование + НИП-заказчик + Карта)</h3>
+      <div class="vd-ho-grid">
+        <label><span>Чудовище (пусто — случайное)</span>
+          <select name="ctMonster">
+            <option value="">— Случайное чудовище Бестиария —</option>
+            {{#each monsterOptions}}<option value="{{uuid}}">{{name}}</option>{{/each}}
+          </select>
+        </label>
+        <label><span>Место / поселение</span><input type="text" name="ctLoc" value="Окрестности Велена"></label>
+        <label><span>Биом</span><select name="ctBiome">{{#each biomes}}<option value="{{key}}">{{label}}</option>{{/each}}</select></label>
+      </div>
+      <div class="vd-hub-row" style="margin-top:6px">
+        <label style="width:140px"><span>Награда, кр. (0 = авто)</span><input type="number" name="ctReward" value="0" min="0" step="10"></label>
+        <label style="flex:1"><span>Скрытый поворот (пусто — случайный твист)</span><input type="text" name="ctTwist" placeholder="Оставьте пустым для случайного ведьмачьего поворота…"></label>
+      </div>
+      <div class="vd-btn-row" style="margin-top:10px">
+        <button type="button" class="vd-tbtn primary" data-action="genContract"><i class="fa-solid fa-wand-magic-sparkles"></i> Собрать заказ под ключ</button>
+      </div>
+    </section>
+    {{/if}}
+  </div>
+</div>

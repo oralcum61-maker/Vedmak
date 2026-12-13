@@ -2,10 +2,12 @@
 // быстрые способности бестиария, проверка знаний игроками с автооткрытием сведений и разделка туши.
 
 import { MONSTER_CLASSES } from "../data/actor/monster.mjs";
+import { unlockBestiaryEntry } from "../campaign/party-bestiary.mjs";
 import { RESIST_KEYS } from "../config/combat.mjs";
 import { STATUS_EFFECTS } from "./statuses.mjs";
 import { applyStatus } from "./damage.mjs";
-import { actorToken, resolveActor, postCard, asGM, registerGMHandler } from "./common.mjs";
+import { actorToken, actorTokenDoc, resolveActor, postCard, asGM, registerGMHandler } from "./common.mjs";
+import { spawnPlacementFor } from "../core/levels.mjs";
 import { findRecentMessage, verifiedCheckTotal, actorVisibleOnScene } from "../core/sockets.mjs";
 import { registerChatAction } from "./chat-actions.mjs";
 import { currencyForName } from "../character/money.mjs";
@@ -106,6 +108,12 @@ function buildUnlockedLoreHtml(monster, kind) {
 async function writeUnlockedLoreGM(monsterUuid, kind) {
   const monster = resolveActor(monsterUuid);
   if (!monster || monster.type !== "monster") return;
+  // Записываем в общий мировой «Бестиарий отряда» (не теряется между сценами и копиями токенов — F6!)
+  await unlockBestiaryEntry(monster, kind, { encounteredDelta: 0 }).catch(() => {});
+  // При открытии ведьмачьих знаний снимаем анти-спойлерную маску с твари
+  if ((kind === "witcher" || kind === "both") && monster.getFlag("vedmak", "hiddenName")) {
+    await monster.unsetFlag("vedmak", "hiddenName").catch(() => {});
+  }
   const marker = `data-lore-unlocked="${kind}"`;
   const cur = String(monster.system.playerNotes ?? "");
   if (cur.includes(marker)) return;
@@ -253,7 +261,7 @@ export async function harvestMonsterLoot(monster, { targetActor = null, noteLine
       folder: folder.id,
       ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER }
     });
-    const mTok = actorToken(monster);
+    const mTok = actorTokenDoc(monster, canvas?.scene) ?? actorToken(monster)?.document ?? null;
     if (mTok && canvas?.scene) {
       await canvas.scene.createEmbeddedDocuments("Token", [{
         name: `Добыча: ${monster.name}`,
@@ -261,6 +269,7 @@ export async function harvestMonsterLoot(monster, { targetActor = null, noteLine
         actorLink: true,
         x: mTok.x,
         y: mTok.y,
+        ...spawnPlacementFor(mTok, canvas.scene),
         texture: { src: "icons/containers/bags/pack-leather-brown.webp" },
         disposition: CONST.TOKEN_DISPOSITIONS.NEUTRAL
       }]);
@@ -301,6 +310,185 @@ export async function resetAllMonsterLoot(monster) {
   for (const r of rows) r.taken = false;
   await monster.update({ "system.loot": rows });
   ui.notifications.info(`Добыча «${monster.name}» восстановлена.`);
+}
+
+const LOOTABLE_NPC_TYPES = new Set(["weapon", "armor", "gear", "alchemical", "component", "enhancement", "recipe"]);
+
+/**
+ * Единый сбор ВСЕЙ добычи после боя в один общий мешок на сцене (PLAN 4.363):
+ * объединяет трофеи чудовищ (`system.loot`) И снаряжение/монеты поверженных НИП-гуманоидов (`items` + `system.money`).
+ * @param {Combat|string[]} source — объект Combat или массив UUID акторов/токенов
+ */
+export async function collectAllCombatLoot(source, { scene = canvas?.scene } = {}) {
+  if (!game.user?.isGM) return refuse("Собирать добычу боя может только ведущий.");
+  const actors = [];
+  const seen = new Set();
+  const pushActor = (a, tok = null) => {
+    if (!a || a.type !== "monster") return;
+    const k = tok?.uuid || a.uuid;
+    if (seen.has(k)) return;
+    seen.add(k);
+    actors.push({ actor: a, token: tok ?? actorTokenDoc(a, scene) });
+  };
+
+  if (Array.isArray(source)) {
+    for (const u of source) {
+      const doc = (u && typeof u === "object" && u.documentName)
+        ? u
+        : (resolveActor(u) ?? await fromUuid(u).catch(() => null));
+      const a = doc?.documentName === "Token" ? doc.actor : doc;
+      const tok = doc?.documentName === "Token" ? doc : null;
+      pushActor(a, tok);
+    }
+  } else if (source?.combatants) {
+    for (const c of source.combatants) {
+      const a = c.actor;
+      if (!a || a.type !== "monster") continue;
+      const isDown = c.defeated || a.statuses?.has("dead") || (a.system.hp?.value ?? 1) <= 0;
+      if (isDown) pushActor(a, c.token ?? null);
+    }
+  }
+
+  if (!actors.length) {
+    ui.notifications.info("Нет поверженных противников с несобранной добычей.");
+    return null;
+  }
+
+  const harvestedItems = [];
+  const coinTotals = {};
+  const summaryLines = [];
+  const rolls = [];
+  const positions = [];
+
+  for (const { actor, token } of actors) {
+    if (token && Number.isFinite(token.x) && Number.isFinite(token.y)) positions.push({ x: token.x, y: token.y, tok: token });
+    let actorHadLoot = false;
+
+    // 1) Таблица трофеев system.loot (чудовища и НИП с прописанной добычей)
+    const rows = foundry.utils.deepClone(actor.system.toObject().loot ?? []);
+    const pendingIdx = rows.map((r, i) => (!r.taken && r.name ? i : -1)).filter(i => i >= 0);
+    if (pendingIdx.length) {
+      const parts = [];
+      for (const idx of pendingIdx) {
+        const row = rows[idx];
+        const curKey = !row.uuid ? currencyForName(row.name) : null;
+        const ev = await evalLootQuantity(row.quantity);
+        if (ev.rolled) rolls.push(ev.rolled);
+        row.taken = true;
+        if (ev.count <= 0) continue;
+        if (curKey) {
+          coinTotals[curKey] = (coinTotals[curKey] ?? 0) + ev.count;
+          parts.push(`${ev.count} ${row.name}`);
+          actorHadLoot = true;
+          continue;
+        }
+        let doc = row.uuid ? await fromUuid(row.uuid).catch(() => null) : null;
+        if (!doc) {
+          const pack = game.packs.get("vedmak.components");
+          if (pack) {
+            const hit = (await pack.getIndex()).find(e => normName(e.name) === normName(row.name));
+            if (hit) doc = await pack.getDocument(hit._id);
+          }
+        }
+        const itemData = doc ? doc.toObject() : {
+          name: row.name,
+          type: "component",
+          img: "icons/commodities/biological/organ-heart-red.webp",
+          system: { group: "hides", quantity: ev.count, weight: 0.5, cost: 20, description: `<p>Трофей: ${esc(actor.name)}.</p>` }
+        };
+        harvestedItems.push({ data: itemData, quantity: ev.count });
+        parts.push(`${row.name}${ev.count > 1 ? ` ×${ev.count}` : ""}`);
+        actorHadLoot = true;
+      }
+      await actor.update({ "system.loot": rows });
+      if (parts.length) summaryLines.push(`<b>${esc(actor.name)}</b> (трофеи): ${esc(parts.join(", "))}`);
+    }
+
+    // 2) Инвентарь и кошелёк поверженного НИП-гуманоида (и любых врагов с не-естественными вещами)
+    if (!actor.getFlag("vedmak", "combatLooted")) {
+      const carried = actor.items.filter(i =>
+        LOOTABLE_NPC_TYPES.has(i.type) && !(i.type === "weapon" && i.system?.category === "natural")
+      );
+      const npcCoins = {};
+      if (actor.system?.isHumanoid && actor.system?.money) {
+        for (const [k, v] of Object.entries(actor.system.money)) {
+          const amt = Math.max(0, Math.floor(Number(v) || 0));
+          if (amt > 0) {
+            npcCoins[k] = amt;
+            coinTotals[k] = (coinTotals[k] ?? 0) + amt;
+          }
+        }
+      }
+      if (carried.length || Object.keys(npcCoins).length) {
+        const gearNames = [];
+        for (const item of carried) {
+          const obj = item.toObject();
+          delete obj._id;
+          if (obj.system && "equipped" in obj.system) obj.system.equipped = false;
+          if (obj.system && "inside" in obj.system) obj.system.inside = "";
+          const qty = Math.max(1, Number(obj.system?.quantity) || 1);
+          harvestedItems.push({ data: obj, quantity: qty });
+          gearNames.push(`${item.name}${qty > 1 ? ` ×${qty}` : ""}`);
+        }
+        for (const [ck, cv] of Object.entries(npcCoins)) gearNames.push(`${cv} ${ck}`);
+        const upd = { "flags.vedmak.combatLooted": true };
+        for (const ck of Object.keys(npcCoins)) upd[`system.money.${ck}`] = 0;
+        await actor.update(upd);
+        if (carried.length) await actor.deleteEmbeddedDocuments("Item", carried.map(i => i.id));
+        summaryLines.push(`<b>${esc(actor.name)}</b> (снаряжение): ${esc(gearNames.join(", "))}`);
+        actorHadLoot = true;
+      }
+    }
+    void actorHadLoot;
+  }
+
+  if (!harvestedItems.length && !Object.keys(coinTotals).length) {
+    ui.notifications.info("Вся добыча поверженных врагов уже собрана.");
+    return null;
+  }
+
+  const folder = game.folders.find(f => f.type === "Actor" && f.name === "Добыча")
+    ?? await Folder.create({ name: "Добыча", type: "Actor", color: "#5c4a28" });
+  const bagName = `Добыча боя (${new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })})`;
+  const bag = await Actor.create({
+    name: bagName,
+    type: "loot",
+    img: "icons/containers/bags/pack-leather-brown.webp",
+    folder: folder.id,
+    ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER },
+    system: { kind: "bag", money: coinTotals }
+  });
+  if (harvestedItems.length) await giveItems(bag, harvestedItems);
+
+  const targetScene = scene ?? canvas?.scene;
+  if (targetScene) {
+    const avgX = positions.length ? Math.round(positions.reduce((s, p) => s + p.x, 0) / positions.length) : Math.round((targetScene.width || 1000) / 2);
+    const avgY = positions.length ? Math.round(positions.reduce((s, p) => s + p.y, 0) / positions.length) : Math.round((targetScene.height || 1000) / 2);
+    await targetScene.createEmbeddedDocuments("Token", [{
+      name: bagName,
+      actorId: bag.id,
+      actorLink: true,
+      x: avgX,
+      y: avgY,
+      ...spawnPlacementFor(positions[0]?.tok ?? null, targetScene),
+      texture: { src: "icons/containers/bags/pack-leather-brown.webp" },
+      disposition: CONST.TOKEN_DISPOSITIONS.NEUTRAL
+    }]);
+  }
+
+  playSound("harvest");
+  await postCard({
+    template: "systems/vedmak/templates/chat/alchemy.hbs",
+    data: {
+      title: bagName,
+      subtitle: `Общий мешок добычи · предметов: ${bag.items.size}${Object.keys(coinTotals).length ? ` · монеты: ${Object.entries(coinTotals).map(([k, v]) => `${v} ${k}`).join(", ")}` : ""}`,
+      lines: summaryLines,
+      buttons: [{ action: "openHarvestContainer", label: `Открыть «${bagName}»` }]
+    },
+    rolls,
+    flags: { harvest: { containerUuid: bag.uuid } }
+  });
+  return bag;
 }
 
 /* --------------------- Регистрация обработчиков чата и сокетов --------------------- */

@@ -451,7 +451,7 @@ function optionalSpellTargets(actor) {
   const addTarget = a => { if (a && !seen.has(a.uuid)) { seen.add(a.uuid); targets.push(a); } };
   addTarget(actor);
   for (const a of game.actors ?? []) addTarget(a);
-  for (const t of canvas?.tokens?.placeables ?? []) addTarget(t.actor);
+  for (const t of canvas?.scene?.tokens ?? []) addTarget(t.actor);
   for (const c of game.combat?.combatants ?? []) addTarget(c.actor);
   return targets;
 }

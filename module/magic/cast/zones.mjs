@@ -5,7 +5,7 @@ import { SPELL_DEFENSES, levelLabel } from "../../config/magic.mjs";
 import { actorToken, targetInfo } from "../../combat/common.mjs";
 import { resolveActor, asGM, registerGMHandler, userOwnsAny, verifiedCheckTotal } from "../../core/sockets.mjs";
 import { postCard } from "../../core/cards.mjs";
-import { zoneTokens, zonesOf, removeZones } from "../../combat/zones.mjs";
+import { zoneTokensInScene, zonesOf, removeZones } from "../../combat/zones.mjs";
 import { spellDefenseButtons } from "./common.mjs";
 
 registerGMHandler("updateZoneCastSnap", async ({ sceneId, regionId, castSnap, messageId }, userId) => {
@@ -173,9 +173,8 @@ export async function triggerZoneRepeat(actor, region, combat, { note = "" } = {
   if (combat?.started && Number(z.lastRepeatRound) === round) return null;
   const scene = region.parent ?? combat?.scene ?? canvas?.scene;
   const shape = region.shapes?.[0];
-  const onScene = canvas?.ready && canvas?.scene?.id === scene?.id;
-  const tokens = shape && onScene
-    ? zoneTokens(shape, { region, exclude: actorToken(actor), showHidden: !actor.hasPlayerOwner })
+  const tokens = shape && scene
+    ? zoneTokensInScene(scene, region, { excludeActorUuid: actor.uuid, showHidden: !actor.hasPlayerOwner })
     : [];
   if (combat?.started && (game.user?.isGM || region.isOwner)) {
     await region.setFlag("vedmak", "zone.lastRepeatRound", round).catch(() => {});

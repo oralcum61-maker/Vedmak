@@ -1,0 +1,66 @@
+<div class="vd-tp-wrap">
+  {{#if (eq mode "slot")}}
+    <p class="vd-tp-intro">Выберите оружие или броню персонажа <b>{{actor.name}}</b> для врезки нового слота усиления (СЛ {{dc}}, максимум {{maxSlots}} яч.).</p>
+    <div class="form-group">
+      <label>Целевой предмет</label>
+      <select name="targetItemId">
+        {{#each targetChoices}}
+        <option value="{{id}}"{{#if selected}} selected{{/if}}{{#if maxed}} disabled{{/if}}>
+          {{name}} ({{typeLabel}}) — {{cur}} → {{next}} яч.{{#if maxed}} [МАКС]{{/if}}
+        </option>
+        {{/each}}
+      </select>
+    </div>
+
+    <div class="vd-tp-reqs">
+      <div class="vd-tp-req-title">Требуемые материалы</div>
+      <ul>
+        {{#each compRows}}
+        <li class="{{#if ok}}ok{{else}}miss{{/if}}">{{name}}: <b>{{have}} / {{need}}</b></li>
+        {{/each}}
+        <li class="{{#if toolsOk}}ok{{else}}miss{{/if}}">Инструменты ремесленника: <b>{{#if toolsOk}}есть{{else}}нет{{/if}}</b></li>
+      </ul>
+    </div>
+
+    <div class="vd-tp-opts">
+      {{#if hasRecipe}}<label class="vd-chk"><input type="checkbox" name="blueprint" checked> Чертёж перед глазами (+2)</label>{{/if}}
+      <label class="vd-chk"><input type="checkbox" name="surcharge"{{#unless materialsOk}}{{#if canSurcharge}} checked{{/if}}{{/unless}}{{#unless canSurcharge}} disabled{{/unless}}> Доплатить в поселении ({{surcharge}} кр., в кошельке {{crowns}} кр.)</label>
+      {{#unless toolsOk}}<label class="vd-chk"><input type="checkbox" name="toolsOverride"> Мастерская / кузница доступна</label>{{/unless}}
+    </div>
+  {{else}}
+    <p class="vd-tp-intro">Исполнитель: <b>{{actor.name}}</b> (в кошельке {{crowns}} кр.). При успехе субъект проходит испытание Уст и получает постоянный ActiveEffect мутации; при провале — токсичность и осложнение.</p>
+    <div class="form-group">
+      <label>Субъект мутации</label>
+      <select name="subjectUuid">
+        {{#each subjects}}
+        <option value="{{uuid}}"{{#if selected}} selected{{/if}}>{{name}} (порог Уст &lt; {{stun}})</option>
+        {{/each}}
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Процедура мутации</label>
+      <select name="mutationId">
+        {{#each mutList}}
+        <option value="{{id}}"{{#if selected}} selected{{/if}}>{{label}} — {{skillLabel}} СЛ {{dc}} ({{costCrowns}} кр.)</option>
+        {{/each}}
+      </select>
+    </div>
+    <div class="vd-tp-mut-cards">
+      {{#each mutList}}
+      <div class="vd-tp-mut-item">
+        <b>{{label}}</b> <span class="muted">({{skillLabel}} СЛ {{dc}})</span>
+        <div>{{summary}}</div>
+        <div class="vd-tp-sub">Субстанции: {{subText}} · {{#if subOk}}<span class="ok">хватает</span>{{else}}<span class="miss">нужна доплата {{costCrowns}} кр.</span>{{/if}}</div>
+      </div>
+      {{/each}}
+    </div>
+    <div class="vd-tp-opts">
+      <label class="vd-chk"><input type="checkbox" name="surcharge"> Купить реагенты за кроны (доплата вместо субстанций из сумки)</label>
+    </div>
+  {{/if}}
+
+  <div class="vd-tp-common">
+    <label>Модификатор <input type="number" name="mod" value="0" step="1"></label>
+    {{#if luckMax}}<label>Удача (до {{luckMax}}) <input type="number" name="luck" value="0" min="0" max="{{luckMax}}"></label>{{/if}}
+  </div>
+</div>

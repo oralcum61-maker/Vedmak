@@ -4,7 +4,7 @@
 
 import { int, num, str, html, moneySchema } from "../fields.mjs";
 
-const { ArrayField, SchemaField, ObjectField } = foundry.data.fields;
+const { ArrayField, SchemaField, ObjectField, BooleanField } = foundry.data.fields;
 
 /**
  * Виды хранилищ: подпись и значок. Лавка продаёт и скупает с учётом наценки, репутации у фракции
@@ -93,6 +93,10 @@ export class LootData extends foundry.abstract.TypeDataModel {
       settlementSize: str("town", { choices: Object.keys(SETTLEMENT_SIZES) }),
       // Связанная фракция (модифицирует наценку и выкуп по репутации отряда)
       factionId: str(""),
+      // «Живые цены Континента» (PLAN 4.362): привязка к поселению (осада/голод/процветание) и региону/фронту карты
+      livePrices: new BooleanField({ initial: false }),
+      settlementId: str(""),
+      mapRealmId: str(""),
       // Заказы мастеру (починка или ковка по чертежу с таймером календаря vedmak)
       orders: new ArrayField(new SchemaField({
         id: str(""),

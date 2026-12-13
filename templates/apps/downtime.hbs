@@ -1,0 +1,96 @@
+<div class="vd-tool-shell vd-dt-shell">
+  <header class="vd-tool-head">
+    <div>
+      <div class="vd-tool-kicker">Между приключениями · Дата: {{curDateLabel}}</div>
+      <h2>Межсезонье и Наставники</h2>
+    </div>
+    <div class="vd-dt-quick">
+      <button type="button" class="vd-tbtn sm" data-action="setDays" data-days="3">3 дн.</button>
+      <button type="button" class="vd-tbtn sm" data-action="setDays" data-days="7">Неделя</button>
+      <button type="button" class="vd-tbtn sm" data-action="setDays" data-days="14">2 нед.</button>
+      <button type="button" class="vd-tbtn sm" data-action="setDays" data-days="30">Месяц</button>
+    </div>
+  </header>
+
+  <section class="vd-tool-controls vd-dt-top">
+    <label><span>Дней межсезонья</span>
+      <input type="number" name="days" value="{{days}}" min="1" max="90">
+    </label>
+    <label><span>Поселение</span>
+      <select name="settlementSize">
+        {{#each settlements}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+      </select>
+    </label>
+    <label class="vd-chk"><input type="checkbox" name="advanceTime"{{#if advanceTime}} checked{{/if}}> Перевести календарь</label>
+    {{#if bankEnabled}}
+    <label class="vd-chk"><input type="checkbox" name="tickBank"{{#if tickBank}} checked{{/if}}> Начислить % банка (при ≥ 28 дн.)</label>
+    {{/if}}
+  </section>
+
+  <div class="vd-dt-scroll">
+    {{#if heroes.length}}
+      {{#each heroes}}
+      <div class="vd-tool-card vd-dt-hero" data-hero-id="{{id}}">
+        <div class="vd-dt-hero-head">
+          <label class="vd-chk">
+            <input type="checkbox" data-f="enabled"{{#if plan.enabled}} checked{{/if}}>
+            <img class="vd-dt-ava" src="{{img}}" alt="{{name}}">
+            <b>{{name}}</b>
+          </label>
+          <span class="vd-pill">ПЗ {{hp}}</span>
+          <span class="vd-pill gold">{{crowns}} кр.</span>
+          <select data-f="activity" class="vd-dt-act-sel">
+            {{#each activities}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+        </div>
+
+        <div class="vd-dt-hero-opts">
+          {{#if isMentor}}
+            <label><span>Навык обучения</span>
+              <select data-f="skill">{{#each skills}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}} (тек. {{rank}})</option>{{/each}}</select>
+            </label>
+            <label><span>Уровень наставника</span>
+              <input type="number" data-f="mentorRank" value="{{plan.mentorRank}}" min="1" max="10">
+            </label>
+            <label><span>Плата (кр./день)</span>
+              <input type="number" data-f="feePerDay" value="{{plan.feePerDay}}" min="0" step="5">
+            </label>
+            <label class="vd-chk" data-tooltip="При достаточном числе дней сразу повышать навык на +1 вместо выдачи общих О.У.">
+              <input type="checkbox" data-f="autoRank"{{#if plan.autoRank}} checked{{/if}}> Авто +1 ранг{{#if progress}} (накопл. {{progress}} дн.){{/if}}
+            </label>
+          {{else if isWork}}
+            <label><span>Профильный навык</span>
+              <select data-f="skill">{{#each skills}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}} ({{rank}})</option>{{/each}}</select>
+            </label>
+          {{else if isAlchemy}}
+            {{#if formulas.length}}
+            <label><span>Формула для варки</span>
+              <select data-f="formulaId">{{#each formulas}}<option value="{{id}}"{{#if selected}} selected{{/if}}>{{name}}</option>{{/each}}</select>
+            </label>
+            {{else}}
+            <span class="muted">Нет записанных формул — будут приготовлены и проданы базовые травяные отвары.</span>
+            {{/if}}
+          {{else if isFree}}
+            <label class="vd-dt-note-lbl"><span>Заметка в летопись</span>
+              <input type="text" data-f="note" value="{{plan.note}}" placeholder="Чем занимался герой…">
+            </label>
+          {{else}}
+            <span class="muted">Автоматически восстановит ПЗ, Выносливость, заживит раны по дням или починит снаряжение отряда.</span>
+          {{/if}}
+        </div>
+      </div>
+      {{/each}}
+    {{else}}
+      <div class="vd-tool-empty">В мире нет персонажей партии (`character`). Создайте персонажей, чтобы распределить их занятия.</div>
+    {{/if}}
+  </div>
+
+  <footer class="vd-tool-foot">
+    <span class="muted">Все результаты, траты, лечение и рост навыков запишутся одной карточкой в чат.</span>
+    <div class="vd-tool-acts">
+      <button type="button" class="vd-tbtn primary" data-action="runDowntime"{{#unless heroes.length}} disabled{{/unless}}>
+        <i class="fa-solid fa-play"></i> Провести межсезонье ({{days}} дн.)
+      </button>
+    </div>
+  </footer>
+</div>

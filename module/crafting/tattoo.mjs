@@ -104,7 +104,7 @@ export async function applyTattoo(actor, item) {
   const content = await renderTemplate("systems/vedmak/templates/dialog/tattoo.hbs", {
     img: item.img, title: item.name.replace(/^Татуировка\s+/, ""), tier: (TATTOO_TIERS[t.tier] ?? "").toLowerCase(),
     size: t.size ? String(t.size).replace(".", ",") : "", achievement: t.achievement, baseDc, dc, tries: t.tries || 0,
-    gives: [effect.replace(/\.$/, ""), "Репутация +1"].filter(Boolean).join(" · "),
+    gives: [effect.replace(/\.$/, ""), ...(actor.system.reputation ? ["Репутация +1"] : [])].filter(Boolean).join(" · "),
     places: Object.entries(TATTOO_LOCATIONS).map(([key, l]) => ({
       key, label: l.label, used: used[key], max: l.max, full: used[key] >= l.max, selected: key === firstFree,
       pips: Array.from({ length: l.max }, (_, n) => n < used[key])
@@ -142,15 +142,20 @@ export async function applyTattoo(actor, item) {
     return postCard(actor, `Татуировка не удалась: ${item.name}`,
       `<p>Чернила потрачены, рисунок не закончен. Следующая попытка — СЛ ${dc + 1}.</p>${supplyHtml}`, { icon: "fa-solid fa-pen-nib" });
   }
+  const hasRep = !!actor.system.reputation;
   await item.update({
     "system.tattoo.applied": true,
     "system.tattoo.location": choice.location,
-    "flags.vedmak.tattooReputation": 1
+    ...(hasRep ? { "flags.vedmak.tattooReputation": 1 } : {})
   });
-  await actor.update({ "system.reputation.value": (actor.system.reputation?.value ?? 0) + 1 });
+  let repHtml = "";
+  if (hasRep) {
+    await actor.update({ "system.reputation.value": (actor.system.reputation.value ?? 0) + 1 });
+    repHtml = `<p>Репутация +1: ${actor.system.reputation.value}.</p>`;
+  }
   return postCard(actor, `Татуировка: ${item.name}`,
     `<p>Нанесена: <b>${esc(place)}</b>${artist !== actor ? ` (мастер — ${esc(artist.name)})` : ""}.</p>`
-    + `<p>${esc(item.system.effect)}</p><p>Репутация +1: ${actor.system.reputation.value}.</p>${supplyHtml}`,
+    + `<p>${esc(item.system.effect)}</p>${repHtml}${supplyHtml}`,
     { icon: "fa-solid fa-pen-nib" });
 }
 
@@ -205,8 +210,9 @@ function bindTattooDialog(el, used, clientActor = null) {
     const supplyNote = missing.length
       ? ` Не найдено в сумке: ${missing.join(" и ")} (бросок доступен, учтите вручную).`
       : ` Расход: «${ink.name}» ×1.`;
+    const successNote = clientActor?.system?.reputation ? "успех — Репутация +1." : "успех — татуировка нанесена.";
     root.querySelector("[data-tat-hint]").textContent = `${artist?.dataset.name ?? ""} — Искусство против СЛ ${dc} · ${where}. `
-      + `Провал — чернила потрачены, СЛ ещё +1; успех — Репутация +1.${supplyNote}`;
+      + `Провал — чернила потрачены, СЛ ещё +1; ${successNote}${supplyNote}`;
   };
   form.addEventListener("change", update);
   update();

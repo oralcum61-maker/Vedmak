@@ -475,6 +475,12 @@ async function applyCraftAbilities(actor, recipe, data, quantity, abilities, cfg
  * @param {Item} recipe — чертёж или формула (у персонажа)
  */
 export async function craft(actor, recipe, { skipDialog = false } = {}) {
+  // Процедурные чертежи «Слот зачарования / Дополнительный слот улучшения» (PLAN 4.362):
+  // открывают интерактивный мастер выбора целевого оружия/брони и реально добавляют +1 слот.
+  if (/(?:слот\s+зачарования|дополнительный\s+слот\s+улучшения)/i.test(`${recipe?.name ?? ""} ${recipe?.system?.result?.name ?? ""}`)) {
+    const { runSlotProcedure } = await import("./tome-procedures.mjs");
+    return runSlotProcedure(actor, recipe, { skipDialog });
+  }
   const r = recipe.system;
   const skillKey = r.skill === "alchemy" || r.isFormula ? "alchemy" : "crafting";
   const req = requirements(actor, recipe);

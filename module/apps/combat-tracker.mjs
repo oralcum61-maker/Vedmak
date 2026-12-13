@@ -1,14 +1,121 @@
 // Оформление трекера боя Foundry (#combat) в стиле «Гравюра»: кованые плашки участников,
 // микро-шкалы ПЗ/Вын (только для ведущего и владельцев/наблюдателей), метки ранения, щита, защит, реакций и адреналина.
 
-import { esc, worldSetting } from "../util.mjs";
+import { esc, setting, worldSetting } from "../util.mjs";
 import { ctEnabled, ctOpt } from "../config/combat-techniques.mjs";
 import { asGM, notifyUser, registerGMHandler } from "../core/sockets.mjs";
-import { isReadyWeapon, postCard, proxyMessageMode, defaultMessageMode } from "../combat/common.mjs";
+import { isReadyWeapon, postCard, proxyMessageMode, defaultMessageMode, displayActorName, toggleActorHiddenName } from "../combat/common.mjs";
 import { isWeaponUnloaded } from "../combat/attack.mjs";
+import { RESIST_KEYS } from "../config/combat.mjs";
+import { STATUS_EFFECTS } from "../combat/statuses.mjs";
 import { maintainedSpells } from "../magic/cast.mjs";
+import { tokenLevelId, switchToDocument, waitCanvasReady, documentCenterXY } from "../core/levels.mjs";
 
 let rerenderTimer = null;
+const expandedStatblocks = new Set();
+const QUICK_STATUSES = ["bleeding", "poisoned", "staggered", "prone", "burning", "stunned", "blinded"];
+
+/** Применить быструю правку ПЗ или Вын к актёру (только ГМ). */
+async function adjustVital(actor, field, delta) {
+  if (!game.user?.isGM || !actor || !delta) return;
+  const cur = Number(actor.system?.[field]?.value ?? 0);
+  const max = Number(actor.system?.[field]?.max ?? 0);
+  const next = field === "sta" ? Math.max(0, Math.min(max || 999, cur + delta)) : Math.min(max || 999, cur + delta);
+  await actor.update({ [`system.${field}.value`]: next });
+}
+
+/** Пакетная панель правки всех выделенных токенов сцены (ПЗ, Вын, статусы, скрытость). */
+export async function openBatchTokenDialog() {
+  if (!game.user?.isGM) return ui.notifications.warn("Пакетная правка токенов доступна только ведущему.");
+  const tokens = canvas?.tokens?.controlled ?? [];
+  if (!tokens.length) return ui.notifications.warn("Выделите один или несколько токенов на сцене.");
+  const statusOpts = STATUS_EFFECTS
+    .filter(s => s.id && s.name)
+    .map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`)
+    .join("");
+  const names = tokens.slice(0, 6).map(t => esc(t.name)).join(", ") + (tokens.length > 6 ? ` и ещё ${tokens.length - 6}` : "");
+  const res = await foundry.applications.api.DialogV2.wait({
+    window: { title: `Массовая правка токенов (${tokens.length})`, icon: "fa-solid fa-users-gear" },
+    classes: ["vedmak", "vedmak-dialog"],
+    position: { width: 440 },
+    content: `<div class="vedmak-roll-dialog">
+      <p class="hint" style="margin:0 0 8px"><b>Выделено (${tokens.length}):</b> ${names}</p>
+      <div class="form-group"><label>Изменить ПЗ (±число)</label><input type="number" name="hpDelta" value="0" step="1"></div>
+      <div class="form-group"><label>Изменить Вын (±число)</label><input type="number" name="staDelta" value="0" step="1"></div>
+      <div class="form-group"><label>Статус</label>
+        <select name="statusId"><option value="">— не менять —</option>${statusOpts}</select>
+      </div>
+      <div class="form-group"><label>Действие со статусом</label>
+        <select name="statusMode"><option value="add">Наложить</option><option value="remove">Снять</option></select>
+      </div>
+      <label class="plate"><input type="checkbox" name="toggleHidden"><span class="plate-text">Переключить скрытость токенов</span></label>
+    </div>`,
+    buttons: [
+      {
+        action: "apply", label: "Применить ко всем", default: true,
+        callback: (_e, btn) => {
+          const f = btn.form.elements;
+          return {
+            hpDelta: Math.trunc(Number(f.hpDelta?.value) || 0),
+            staDelta: Math.trunc(Number(f.staDelta?.value) || 0),
+            statusId: String(f.statusId?.value || ""),
+            statusMode: String(f.statusMode?.value || "add"),
+            toggleHidden: !!f.toggleHidden?.checked
+          };
+        }
+      },
+      { action: "cancel", label: "Отмена" }
+    ],
+    rejectClose: false
+  });
+  if (!res || res === "cancel") return null;
+  let updated = 0;
+  for (const t of tokens) {
+    const a = t.actor;
+    if (a) {
+      if (res.hpDelta) await adjustVital(a, "hp", res.hpDelta);
+      if (res.staDelta) await adjustVital(a, "sta", res.staDelta);
+      if (res.statusId) await a.toggleStatusEffect(res.statusId, { active: res.statusMode === "add" });
+    }
+    if (res.toggleHidden) await t.document.update({ hidden: !t.document.hidden });
+    updated++;
+  }
+  ui.notifications.info(`Применено к токенам: ${updated}.`);
+  return updated;
+}
+
+/** Построить HTML встроенного мини-статблока для строки трекера (только ГМ). */
+function buildInlineStatblockHtml(actor, combatantId) {
+  const sys = actor.system ?? {};
+  const weapons = (actor.itemTypes?.weapon ?? []).filter(w => isReadyWeapon(actor, w)).slice(0, 5);
+  const wHtml = weapons.length
+    ? weapons.map(w => `<button type="button" class="vd-ct-sb-atk" data-vd-action="quickAttack" data-combatant-id="${esc(combatantId)}" data-item-id="${esc(w.id)}" data-tooltip="Атаковать: ${esc(w.name)} (${esc(w.system?.damage || "—")})"><i class="fa-solid fa-swords"></i> ${esc(w.name)} <small>${esc(w.system?.damage || "")}</small></button>`).join("")
+    : `<span class="vd-ct-sb-dim">Нет готовых атак</span>`;
+  const facts = [];
+  if (actor.type === "monster") {
+    facts.push(`Броня ${Number(sys.armor ?? 0)}`);
+    if (sys.weakness === "silver") facts.push("Слабость: серебро");
+    else if (sys.weakness === "meteorite") facts.push("Слабость: метеорит");
+    const sus = (sys.susceptibilities ?? []).map(k => RESIST_KEYS[k] ?? k);
+    if (sus.length) facts.push(`Уязв.: ${sus.slice(0, 3).join(", ")}`);
+    const imm = (sys.immunities ?? []).map(k => RESIST_KEYS[k] ?? k);
+    if (imm.length) facts.push(`Иммун.: ${imm.slice(0, 3).join(", ")}`);
+  } else {
+    const torsoSp = sys.derived?.armor?.torso?.sp ?? 0;
+    facts.push(`Броня тул. ${torsoSp}`);
+    facts.push(`Уклон. ${sys.skills?.dodge?.base ?? 0}`);
+  }
+  const stHtml = QUICK_STATUSES.map(id => {
+    const def = STATUS_EFFECTS.find(s => s.id === id);
+    const on = actor.statuses?.has(id);
+    return `<button type="button" class="vd-ct-sb-st${on ? " on" : ""}" data-vd-action="toggleStatus" data-combatant-id="${esc(combatantId)}" data-status-id="${esc(id)}" data-tooltip="${esc(def?.name ?? id)}">${esc((def?.name ?? id).slice(0, 9))}</button>`;
+  }).join("");
+  return `<div class="vd-ct-statblock">
+    <div class="vd-ct-sb-facts">${esc(facts.join(" · "))}</div>
+    <div class="vd-ct-sb-atks">${wHtml}</div>
+    <div class="vd-ct-sb-sts">${stHtml}</div>
+  </div>`;
+}
 
 /** Обновить трекер боя, если изменился актор, участвующий в текущем бою. */
 function scheduleTrackerRefresh(actor) {
@@ -190,6 +297,63 @@ function enhanceCombatTracker(app, html) {
   const combat = app?.viewed ?? game.combat;
   if (!combat) return;
 
+  const combatScene = combat.scene;
+  const multiLevel = (combatScene?.levels?.size ?? 0) > 1;
+
+  // Кнопка «Следовать за этажом хода» и «Массово по выделенным» в шапке трекера боя
+  const headerControls = root.querySelector(".combat-tracker-header .header-actions, .encounter-controls");
+  headerControls?.querySelector(".vd-ct-follow")?.remove();
+  headerControls?.querySelector(".vd-ct-batch")?.remove();
+  if (headerControls && game.user.isGM) {
+    const batchBtn = document.createElement("button");
+    batchBtn.type = "button";
+    batchBtn.className = "inline-control icon fa-solid fa-users-gear vd-ct-batch";
+    batchBtn.dataset.tooltip = "Массовая правка выделенных токенов (±ПЗ, ±Вын, статусы, скрытость)";
+    batchBtn.addEventListener("click", ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      openBatchTokenDialog();
+    });
+    headerControls.prepend(batchBtn);
+  }
+  if (headerControls && multiLevel) {
+    const on = !!setting("combatFollowLevel", true);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `inline-control icon fa-solid fa-elevator vd-ct-follow${on ? " on" : ""}`;
+    btn.dataset.tooltip = on
+      ? "Следовать за этажом хода: включено (щелчок — выключить)"
+      : "Следовать за этажом хода: выключено (щелчок — включить)";
+    btn.addEventListener("click", ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      game.settings.set("vedmak", "combatFollowLevel", !setting("combatFollowLevel", true));
+    });
+    headerControls.prepend(btn);
+  }
+
+  // Перехват клика / «Перейти к токену» для бойца на другом этаже: переключаем этаж вместо предупреждения ядра
+  if (!root.dataset.vdLevelClick) {
+    root.dataset.vdLevelClick = "1";
+    root.addEventListener("click", ev => {
+      const ctrlBtn = ev.target.closest("button");
+      const isPanBtn = ctrlBtn?.dataset?.action === "panToCombatant";
+      const row = ev.target.closest("li.combatant[data-combatant-id]");
+      if (!row) return;
+      if (!isPanBtn && ev.target.closest("button, input, a")) return;
+      const curCombat = app?.viewed ?? game.combat;
+      const c = curCombat?.combatants?.get(row.dataset.combatantId);
+      const tok = c?.token;
+      if (!tok || !canvas?.ready || tok.parent?.id !== canvas.scene?.id) return;
+      const lvlId = tokenLevelId(tok);
+      if (lvlId && lvlId !== canvas.level?.id) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        switchToDocument(tok, { activateLayer: false, control: game.user.isGM || tok.isOwner, pan: true });
+      }
+    }, true);
+  }
+
   const showReactions = combat.started && ctEnabled() && !!ctOpt("reactions");
   const showAdrenaline = !!worldSetting("adrenaline", false);
   const turns = combat.turns ?? [];
@@ -204,6 +368,13 @@ function enhanceCombatTracker(app, html) {
     if (!actor || (actor.type !== "character" && actor.type !== "monster")) continue;
 
     const canSee = game.user.isGM || actor.testUserPermission(game.user, "OBSERVER");
+    // Анти-спойлерная маскировка имени (PLAN 4.363): игроки видят только псевдоним, ГМ — «Псевдоним (Имя)»
+    const maskedAlias = String(actor.getFlag("vedmak", "hiddenName") || combatant.token?.getFlag?.("vedmak", "hiddenName") || "").trim();
+    const nameEl = li.querySelector(".token-name .name, .token-name h4");
+    if (nameEl && maskedAlias) {
+      nameEl.textContent = displayActorName(actor, { forGM: game.user.isGM, token: combatant.token });
+      if (game.user.isGM) nameEl.classList.add("vd-ct-masked");
+    }
     const heldFlag = combatant.getFlag("vedmak", "heldFrom");
     const heldRound = combatant.getFlag("vedmak", "heldRound");
     const isHeld = combat.started && (heldRound === combat.round || heldFlag?.round === combat.round);
@@ -211,6 +382,18 @@ function enhanceCombatTracker(app, html) {
     // Пометки строкой текста через точку: без плашек и значков, цветом — только опасное (PLAN 4.305)
     const mark = (text, tip, cls = "") => `<span class="vd-ct-mark${cls ? ` ${cls}` : ""}" data-tooltip="${esc(tip)}">${text}</span>`;
     const marks = [];
+    // Этаж бойца на многоуровневой сцене (без спойлера игрокам скрытых/незримых врагов)
+    if (multiLevel && combatant.token) {
+      const tokLvlId = tokenLevelId(combatant.token);
+      const tokLvl = tokLvlId ? combatScene.levels.get(tokLvlId) : null;
+      const visibleToPlayer = !combatant.hidden && !combatant.token.hidden
+        && (canSee || !!combatant.token.object?.visible);
+      if (tokLvl && (game.user.isGM || visibleToPlayer)) {
+        const diff = canvas?.scene?.id === combatScene.id && canvas?.level?.id && canvas.level.id !== tokLvl.id;
+        const canJump = game.user.isGM || Array.from(combatScene.availableLevels ?? []).some(l => l.id === tokLvl.id);
+        marks.push(mark(esc(tokLvl.name), `Этаж бойца: ${tokLvl.name}${diff && canJump ? " (щелчок переключит этаж)" : ""}`, diff ? "on vd-ct-lvl" : "vd-ct-lvl"));
+      }
+    }
     const quick = combatant.getFlag("vedmak", "quickDraw");
     if (combat.started && quick?.round === combat.round) {
       marks.push(mark("Выхватил", `Быстрое выхватывание: +3 к инициативе на раунд (было ${quick.initiative}), атака −3 без прицеливания`, "on"));
@@ -279,6 +462,17 @@ function enhanceCombatTracker(app, html) {
       const unloaded = (actor.itemTypes?.weapon ?? []).filter(w => isReadyWeapon(actor, w) && isWeaponUnloaded(w));
       if (unloaded.length) marks.push(mark("Разряжен", `Разряжено (медленная перезарядка): ${unloaded.map(w => w.name).join(", ")}`));
 
+      // Экономия хода (PLAN 4.363): показываем потрачено ли основное / доп. действие и число ударов
+      const econ = actor.getFlag("vedmak", "turnEcon");
+      if (combat.started && econ && econ.combatId === combat.id && econ.round === combat.round) {
+        const eParts = [
+          econ.mainActionUsed ? "Осн ✗" : "Осн ✓",
+          econ.extraActionUsed ? "Доп ✗" : "Доп ✓",
+          econ.strikes > 0 ? `Уд ${econ.strikes}` : ""
+        ].filter(Boolean);
+        marks.push(mark(eParts.join(" "), "Экономия хода: основное действие, дополнительное действие, число ударов", econ.mainActionUsed && econ.extraActionUsed ? "off" : "on"));
+      }
+
       const canHold = combat.started && combat.combatant?.id === combatant.id && !combatant.isDefeated
         && !isHeld && hasLaterInRound && (game.user.isGM || combatant.isOwner);
       if (canHold) {
@@ -287,14 +481,20 @@ function enhanceCombatTracker(app, html) {
       if ((game.user.isGM || combatant.isOwner) && canQuickDraw(combat, combatant)) {
         buttons.push(`<button type="button" class="vd-ct-btn" data-vd-action="quickDraw" data-combatant-id="${esc(combatant.id)}" data-tooltip="Быстрое выхватывание (стр. 153): +3 к инициативе на этот раунд, атака −3 без прицеливания">Выхватить</button>`);
       }
+      if (game.user.isGM) {
+        const isExp = expandedStatblocks.has(combatant.id);
+        buttons.push(`<button type="button" class="vd-ct-ico${maskedAlias ? " on" : ""}" data-vd-action="toggleMaskName" data-combatant-id="${esc(combatant.id)}" data-tooltip="${maskedAlias ? `Имя скрыто («${esc(maskedAlias)}»). Клик — раскрыть, Shift+клик — сменить псевдоним` : "Скрыть имя от игроков (анти-спойлер; Shift+клик — свой псевдоним)"}"><i class="fa-solid ${maskedAlias ? "fa-eye-slash" : "fa-eye"}"></i></button>`);
+        buttons.push(`<button type="button" class="vd-ct-ico${isExp ? " on" : ""}" data-vd-action="toggleStatblock" data-combatant-id="${esc(combatant.id)}" data-tooltip="Быстрый статблок: атаки, броня, слабости и статусы"><i class="fa-solid fa-chevron-${isExp ? "up" : "down"}"></i></button>`);
+      }
 
+      const gmBarAttr = game.user.isGM ? ` data-vd-bar-edit="1" data-combatant-id="${esc(combatant.id)}"` : "";
       bars = `
       <div class="vd-ct-bars">
-        <span class="vd-ct-bar hp${hpVal < 0 ? " bad" : d.wounded ? " warn" : ""}" data-tooltip="ПЗ: ${hpVal} / ${hpMax}">
+        <span class="vd-ct-bar hp${hpVal < 0 ? " bad" : d.wounded ? " warn" : ""}${game.user.isGM ? " editable" : ""}"${gmBarAttr} data-field="hp" data-tooltip="ПЗ: ${hpVal} / ${hpMax}${game.user.isGM ? " (клик — быстро изменить)" : ""}">
           <span class="vd-ct-fill" style="width:${hpPct}%"></span>
           <span class="vd-ct-lbl">${esc(`${hpVal}/${hpMax}`)}</span>
         </span>
-        ${staMax > 0 ? `<span class="vd-ct-bar sta" data-tooltip="Вын: ${staVal} / ${staMax}">
+        ${staMax > 0 ? `<span class="vd-ct-bar sta${game.user.isGM ? " editable" : ""}"${gmBarAttr} data-field="sta" data-tooltip="Вын: ${staVal} / ${staMax}${game.user.isGM ? " (клик — быстро изменить)" : ""}">
           <span class="vd-ct-fill" style="width:${staPct}%"></span>
           <span class="vd-ct-lbl">${esc(`${staVal}/${staMax}`)}</span>
         </span>` : ""}
@@ -304,8 +504,12 @@ function enhanceCombatTracker(app, html) {
 
     const meta = document.createElement("div");
     meta.className = "vd-ct-meta";
+    const sbHtml = game.user.isGM && expandedStatblocks.has(combatant.id)
+      ? buildInlineStatblockHtml(actor, combatant.id)
+      : "";
     meta.innerHTML = `${bars}
       ${marks.length || buttons.length ? `<div class="vd-ct-row"><span class="vd-ct-marks">${marks.join("")}</span>${buttons.join("")}</div>` : ""}
+      ${sbHtml}
     `;
 
     const holdBtn = meta.querySelector('[data-vd-action="holdTurn"]');
@@ -322,6 +526,101 @@ function enhanceCombatTracker(app, html) {
       ev.stopPropagation();
       requestQuickDraw(combat, combatant).catch(err => console.error("vedmak | быстрое выхватывание", err));
     });
+
+    if (game.user.isGM) {
+      // Inline-правка ПЗ/Вын прямо по клику на полоску
+      for (const bar of meta.querySelectorAll('[data-vd-bar-edit="1"]')) {
+        bar.addEventListener("click", ev => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const field = bar.dataset.field;
+          const prevPop = meta.querySelector(".vd-ct-qpop");
+          const same = prevPop?.dataset.field === field;
+          prevPop?.remove();
+          if (same) return;
+          const pop = document.createElement("div");
+          pop.className = "vd-ct-qpop";
+          pop.dataset.field = field;
+          const lbl = field === "hp" ? "ПЗ" : "Вын";
+          pop.innerHTML = `
+            <span class="vd-ct-qpop-lbl">${lbl}</span>
+            <button type="button" data-d="-10">−10</button>
+            <button type="button" data-d="-5">−5</button>
+            <button type="button" data-d="-1">−1</button>
+            <input type="text" placeholder="±N" aria-label="Изменение ${lbl}">
+            <button type="button" data-d="1">+1</button>
+            <button type="button" data-d="5">+5</button>
+          `;
+          pop.addEventListener("click", e => {
+            e.stopPropagation();
+            const b = e.target.closest("button[data-d]");
+            if (!b) return;
+            adjustVital(actor, field, Number(b.dataset.d));
+          });
+          const inp = pop.querySelector("input");
+          inp?.addEventListener("keydown", e => {
+            e.stopPropagation();
+            if (e.key === "Enter") {
+              const v = parseInt(inp.value.trim(), 10);
+              if (Number.isFinite(v) && v !== 0) adjustVital(actor, field, v);
+              pop.remove();
+            } else if (e.key === "Escape") pop.remove();
+          });
+          meta.querySelector(".vd-ct-bars")?.after(pop);
+          inp?.focus();
+        });
+      }
+
+      // Анти-спойлерная маска имени
+      meta.querySelector('[data-vd-action="toggleMaskName"]')?.addEventListener("click", async ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (ev.shiftKey) {
+          const cur = String(actor.getFlag("vedmak", "hiddenName") ?? (actor.system?.isHumanoid ? "Незнакомец" : "Неизвестная тварь"));
+          const alias = await foundry.applications.api.DialogV2.prompt({
+            window: { title: `Псевдоним: ${actor.name}`, icon: "fa-solid fa-eye-slash" },
+            classes: ["vedmak", "vedmak-dialog"],
+            content: `<div class="vedmak-roll-dialog"><div class="form-group"><label>Как видят игроки (пусто — раскрыть)</label><input type="text" name="alias" value="${esc(cur)}" autofocus></div></div>`,
+            ok: { label: "Сохранить", callback: (_e, btn) => String(btn.form.elements.alias?.value ?? "").trim() },
+            rejectClose: false
+          });
+          if (alias === null || alias === undefined) return;
+          await toggleActorHiddenName(actor, alias);
+        } else {
+          await toggleActorHiddenName(actor);
+        }
+        ui.combat?.render();
+      });
+
+      // Сворачивание/разворачивание встроенного мини-статблока
+      meta.querySelector('[data-vd-action="toggleStatblock"]')?.addEventListener("click", ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (expandedStatblocks.has(combatant.id)) expandedStatblocks.delete(combatant.id);
+        else expandedStatblocks.add(combatant.id);
+        ui.combat?.render();
+      });
+
+      // Быстрые атаки и статусы из встроенного статблока
+      for (const atkBtn of meta.querySelectorAll('[data-vd-action="quickAttack"]')) {
+        atkBtn.addEventListener("click", ev => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const item = actor.items.get(atkBtn.dataset.itemId);
+          if (item) game.vedmak?.attack?.(actor, item);
+        });
+      }
+      for (const stBtn of meta.querySelectorAll('[data-vd-action="toggleStatus"]')) {
+        stBtn.addEventListener("click", async ev => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const stId = stBtn.dataset.statusId;
+          if (!stId) return;
+          await actor.toggleStatusEffect(stId, { active: !actor.statuses?.has(stId) });
+          ui.combat?.render();
+        });
+      }
+    }
 
     const host = li.querySelector(".token-name") ?? li;
     host.append(meta);
@@ -340,11 +639,13 @@ function trackerRelevantChanges(changes) {
   }
   const vf = changes.flags?.vedmak;
   if (vf && typeof vf === "object") {
-    for (const k of Object.keys(vf)) if (k === "ctRefSpent" || k.endsWith("ctRefSpent")) return true;
+    for (const k of Object.keys(vf)) {
+      if (k === "ctRefSpent" || k.endsWith("ctRefSpent") || k === "turnEcon" || k === "hiddenName" || k.endsWith("hiddenName")) return true;
+    }
   }
   for (const k of Object.keys(changes)) {
     if (k.startsWith("system.") && TRACKER_SYS_KEYS.has(k.split(".")[1])) return true;
-    if (k.startsWith("flags.vedmak.") && k.endsWith("ctRefSpent")) return true;
+    if (k.startsWith("flags.vedmak.") && (k.endsWith("ctRefSpent") || k.includes("turnEcon") || k.includes("hiddenName"))) return true;
   }
   return false;
 }
@@ -372,6 +673,35 @@ export function registerCombatTracker() {
   }, { lockKey: ({ combatId }) => combatId || null });
 
   Hooks.on("renderCombatTracker", enhanceCombatTracker);
+  Hooks.on("combatTurnChange", async (combat) => {
+    if (!combat?.started || !setting("combatFollowLevel", true)) return;
+    if (!canvas?.ready || !canvas.scene || combat.scene?.id !== canvas.scene.id) return;
+    if ((canvas.scene.levels?.size ?? 0) <= 1) return;
+    const c = combat.combatant;
+    const tok = c?.token;
+    if (!tok || (tok.hidden && !game.user.isGM)) return;
+    if (!game.user.isGM && setting("combatFollowLevelMode", "all") === "own" && !c.isOwner) return;
+    const lvlId = tokenLevelId(tok);
+    if (!lvlId || lvlId === canvas.level?.id) return;
+    if (!game.user.isGM) {
+      const avail = canvas.scene.availableLevels;
+      if (avail && ![...avail].some(l => l.id === lvlId)) return;
+    }
+    await canvas.scene.view({ level: lvlId });
+    if (setting("combatFollowPan", true)) {
+      await waitCanvasReady(4000, { sceneId: combat.scene.id, levelId: lvlId });
+      const pt = documentCenterXY(tok);
+      if (pt && canvas?.animatePan) canvas.animatePan({ x: pt.x, y: pt.y, duration: 280 });
+    }
+  });
+  Hooks.on("canvasReady", () => {
+    if (game.combat?.combatants?.size && (canvas.scene?.levels?.size ?? 0) > 1 && ui.combat?.rendered) ui.combat.render();
+  });
+  Hooks.on("updateToken", (doc, changes) => {
+    if ("level" in changes && game.combat?.combatants?.some(c => c.tokenId === doc.id) && ui.combat?.rendered) {
+      scheduleTrackerRefresh(doc.actor);
+    }
+  });
   Hooks.on("updateActor", (actor, changes) => {
     if (trackerRelevantChanges(changes)) scheduleTrackerRefresh(actor);
   });

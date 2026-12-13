@@ -1,0 +1,920 @@
+<div class="vd-st-root {{#if compactMode}}vd-st-compact{{/if}}">
+  {{#if scene}}
+  <header class="vd-st-head">
+    <span class="vd-st-emblem" aria-hidden="true"><i class="fa-solid fa-compass-drafting"></i></span>
+    <div class="vd-st-title">
+      <h2>{{scene.name}}</h2>
+      <div class="vd-st-sub">
+        <span>Мастерская</span><i></i><span>{{scene.levelCount}} эт.</span><i></i><span>{{scene.gridSize}} px</span><i></i><span>{{scene.gridDist}} {{scene.units}}/кл</span>
+      </div>
+    </div>
+    <div class="vd-st-head-acts">
+      <button type="button" class="vd-st-ibtn" data-action="undoAction" {{#unless undo.canUndo}}disabled{{/unless}} data-tooltip="{{#if undo.canUndo}}Отменить: {{undo.undoLabel}} ({{undo.undoCount}}){{else}}Нет действий для отмены{{/if}}">
+        <i class="fa-solid fa-rotate-left"></i>
+      </button>
+      <button type="button" class="vd-st-ibtn" data-action="redoAction" {{#unless undo.canRedo}}disabled{{/unless}} data-tooltip="{{#if undo.canRedo}}Повторить: {{undo.redoLabel}} ({{undo.redoCount}}){{else}}Нечего повторять{{/if}}">
+        <i class="fa-solid fa-rotate-right"></i>
+      </button>
+      <button type="button" class="vd-st-btn {{#if compactMode}}active{{/if}}" data-action="toggleCompact" data-tooltip="{{#if compactMode}}Развернуть полную Мастерскую{{else}}Свернуть в Компактный пульт режиссёра{{/if}}">
+        <i class="fa-solid {{#if compactMode}}fa-maximize{{else}}fa-minimize{{/if}}"></i> {{#if compactMode}}Полная{{else}}Пульт{{/if}}
+      </button>
+      <button type="button" class="vd-st-btn {{#if onion.losActive}}active{{/if}}" data-action="quickToggleLos3D" data-tooltip="Линейка 3D-прострела между выделенным токеном и целью (Alt+R)">
+        <i class="fa-solid fa-crosshairs"></i> 3D-луч
+      </button>
+      <button type="button" class="vd-st-btn {{#if onion.enabled}}active{{/if}}" data-action="quickToggleOnion" data-tooltip="Включить/выключить PIXI-кальку (Alt+O)">
+        <i class="fa-solid fa-clone"></i> Калька
+      </button>
+      {{#unless compactMode}}
+      <button type="button" class="vd-st-btn primary" data-action="addLevel" data-tooltip="Добавить новый этаж с автовысотой">
+        <i class="fa-solid fa-plus"></i> Этаж
+      </button>
+      {{/unless}}
+    </div>
+  </header>
+
+  {{#if compactMode}}
+  {{> "systems/vedmak/templates/apps/scene-studio/compact-strip.hbs"}}
+  {{else}}
+  <nav class="vd-st-tabs" role="tablist">
+    {{#each tabs}}
+    <button type="button" class="vd-st-tab {{#if active}}active{{/if}}" role="tab" aria-selected="{{#if active}}true{{else}}false{{/if}}" data-action="switchTab" data-tab="{{id}}">
+      <i class="{{icon}}" aria-hidden="true"></i>
+      <span>{{label}}</span>
+      {{#if badge}}<em class="vd-st-badge">{{badge}}</em>{{/if}}
+    </button>
+    {{/each}}
+  </nav>
+
+  <div class="vd-st-scroll">
+    {{!-- ═══════════════════ ВКЛАДКА 1: РАЗРЕЗ И СЛОИ ═══════════════════ --}}
+    {{#if (eq tab "stack")}}
+    {{#if cutaway}}
+    <section class="vd-st-cutaway" aria-label="Вертикальный разрез здания">
+      <div class="vd-st-cut-cap">
+        <span>Вертикальный разрез сцены</span>
+        <small>Щёлкните по этажу или стрелке перехода · карточки ниже можно перетаскивать</small>
+      </div>
+      <div class="vd-st-svg-well">
+        <svg class="vd-st-svg" viewBox="0 0 {{cutaway.width}} {{cutaway.height}}" role="img">
+          {{#each cutaway.floors}}
+          <g class="vd-svg-floor {{#if isCurrent}}current{{/if}}" data-action="viewLevel" data-level-id="{{id}}">
+            <rect x="{{../cutaway.padX}}" y="{{y}}" width="{{../cutaway.barW}}" height="{{h}}" rx="2" class="vd-svg-bar {{#if hasDark}}dark{{/if}}" />
+            {{#if hasSurface}}<line x1="{{../cutaway.padX}}" y1="{{bottomY}}" x2="{{../cutaway.barX2}}" y2="{{bottomY}}" class="vd-svg-surf" />{{/if}}
+            <text x="24" y="{{cy}}" class="vd-svg-name">{{name}}</text>
+            <text x="270" y="{{cy}}" class="vd-svg-meta">{{range}}{{#if indoor}} · Помещение{{/if}}{{#if hasDark}} · Тьма {{darkPct}}%{{/if}}{{#if tokCnt}} · Токенов: {{tokCnt}}{{/if}}{{#if userCount}} · Игроков: {{userCount}}{{/if}}</text>
+          </g>
+          {{/each}}
+          {{#each cutaway.links}}
+          <g class="vd-svg-link {{kind}}" data-action="jumpIssueDoc" data-doc-name="Region" data-doc-id="{{id}}">
+            <title>{{name}}</title>
+            <line x1="{{x}}" y1="{{y1}}" x2="{{x}}" y2="{{y2}}" />
+            <circle cx="{{x}}" cy="{{y1}}" r="4" />
+            <circle cx="{{x}}" cy="{{y2}}" r="4" />
+          </g>
+          {{/each}}
+        </svg>
+      </div>
+    </section>
+    {{/if}}
+
+    <div class="vd-st-stack">
+      {{#each levels}}
+      <article class="vd-st-card {{#if isCurrent}}current{{/if}} {{#if collapsed}}collapsed{{/if}}" data-level-id="{{id}}" draggable="true">
+        <div class="vd-st-card-top">
+          <span class="vd-st-drag" data-tooltip="Перетащите карточку, чтобы переставить этаж"><i class="fa-solid fa-grip-vertical"></i></span>
+          <button type="button" class="vd-st-thumb" data-action="pickLevelImage" data-tooltip="{{#if bgSrc}}Фон: {{bgSrc}} (клик — сменить, Shift+клик — передний план){{else}}Задать картинку фона этажа (Shift+клик — передний план){{/if}}">
+            {{#if bgSrc}}<img src="{{bgSrc}}" alt="" loading="lazy">{{else}}<i class="fa-regular fa-image"></i>{{/if}}
+          </button>
+          <button type="button" class="vd-st-eye {{#if isCurrent}}on{{/if}}" data-action="viewLevel" data-tooltip="{{#if isCurrent}}Текущий этаж просмотра{{else}}Переключиться на этаж{{/if}}">
+            <i class="fa-solid {{#if isCurrent}}fa-eye{{else}}fa-layer-group{{/if}}"></i>
+          </button>
+          <input type="text" class="vd-st-lvl-name" data-level-id="{{id}}" value="{{name}}" aria-label="Название этажа">
+          <div class="vd-st-elev">
+            <input type="number" class="vd-st-elev-in" data-level-id="{{id}}" data-field="bottom" value="{{bottom}}" placeholder="−∞" aria-label="Нижняя высота">
+            <span>…</span>
+            <input type="number" class="vd-st-elev-in" data-level-id="{{id}}" data-field="top" value="{{top}}" placeholder="+∞" aria-label="Верхняя высота">
+          </div>
+          <div class="vd-st-card-acts">
+            <button type="button" class="vd-st-ibtn {{#if isInitial}}on{{/if}}" data-action="levelInitial" data-tooltip="Стартовый этаж сцены"><i class="fa-solid fa-star"></i></button>
+            <button type="button" class="vd-st-ibtn {{#if indoor}}on{{/if}}" data-action="levelIndoor" data-tooltip="Помещение / укрытие от погоды"><i class="fa-solid fa-house-chimney"></i></button>
+            <button type="button" class="vd-st-ibtn {{#if darkActive}}on{{/if}}" data-action="levelDarkCycle" data-tooltip="{{#if darkActive}}Тьма этажа: {{darkPct}}% (клик — переключить){{else}}Задать локальную тьму этажа (adjustDarknessLevel){{/if}}"><i class="fa-solid fa-moon"></i></button>
+            <button type="button" class="vd-st-ibtn {{#if fogSrc}}on{{/if}}" data-action="pickLevelFogImage" data-tooltip="{{#if fogSrc}}Картинка тумана: {{fogSrc}} (клик — сменить, Shift+клик — убрать){{else}}Назначить картинку тумана войны этажа (level.fog.src){{/if}}"><i class="fa-solid fa-cloud"></i></button>
+            <button type="button" class="vd-st-ibtn" data-action="levelPreload" data-tooltip="Предзагрузить этот этаж всем игрокам заранее"><i class="fa-solid fa-download"></i></button>
+            <button type="button" class="vd-st-ibtn" data-action="levelPull" data-tooltip="Позвать всех игроков на этот этаж"><i class="fa-solid fa-users"></i></button>
+            <button type="button" class="vd-st-ibtn" data-action="levelResetFog" data-tooltip="Сбросить туман войны только этого этажа"><i class="fa-solid fa-smog"></i></button>
+            <button type="button" class="vd-st-ibtn" data-action="levelUp" {{#unless canUp}}disabled{{/unless}} data-tooltip="Поднять выше со сдвигом объектов"><i class="fa-solid fa-arrow-up"></i></button>
+            <button type="button" class="vd-st-ibtn" data-action="levelDown" {{#unless canDown}}disabled{{/unless}} data-tooltip="Опустить ниже со сдвигом объектов"><i class="fa-solid fa-arrow-down"></i></button>
+            <button type="button" class="vd-st-ibtn" data-action="levelClone" data-tooltip="Клонировать этаж с выбранными слоями"><i class="fa-solid fa-clone"></i></button>
+            <button type="button" class="vd-st-ibtn" data-action="levelConfig" data-tooltip="Все настройки этажа Foundry"><i class="fa-solid fa-gear"></i></button>
+            <button type="button" class="vd-st-ibtn" data-action="toggleCardCollapse" data-tooltip="{{#if collapsed}}Развернуть карточку{{else}}Свернуть детали этажа{{/if}}"><i class="fa-solid {{#if collapsed}}fa-chevron-down{{else}}fa-chevron-up{{/if}}"></i></button>
+            <button type="button" class="vd-st-ibtn danger" data-action="levelDelete" {{#unless canDelete}}disabled{{/unless}} data-tooltip="Удалить этаж"><i class="fa-solid fa-trash"></i></button>
+          </div>
+        </div>
+
+        {{#unless collapsed}}
+        <div class="vd-st-layers">
+          {{#each layerCounts}}
+          <button type="button" class="vd-st-lchip {{#if active}}active{{/if}} {{#unless count}}empty{{/unless}}" data-action="jumpLayer" data-level-id="{{../id}}" data-layer="{{name}}" data-tooltip="{{label}}: {{count}} на этаже «{{../name}}» (щелчок — перейти)">
+            <i class="{{icon}}" aria-hidden="true"></i>
+            <span>{{short}}</span>
+            <b>{{count}}</b>
+          </button>
+          {{/each}}
+        </div>
+
+        <div class="vd-st-ctrl-bar">
+          <span class="vd-st-sublbl">Пульт:</span>
+          <button type="button" class="vd-st-cbtn {{#if tilesAllLocked}}on{{/if}}" data-action="floorControl" data-op="{{#if tilesAllLocked}}unlockTiles{{else}}lockTiles{{/if}}" data-tooltip="Заблокировать / разблокировать все плитки и рисунки этажа">
+            <i class="fa-solid {{#if tilesAllLocked}}fa-lock{{else}}fa-lock-open{{/if}}"></i> Плитки <b>{{ctrl.tilesLocked}}/{{ctrl.tilesTotal}}</b>
+          </button>
+          <button type="button" class="vd-st-cbtn {{#if lightsAnyOn}}on{{/if}}" data-action="floorControl" data-op="{{#if lightsAnyOn}}lightsOff{{else}}lightsOn{{/if}}" data-tooltip="Потушить / зажечь весь свет на этаже">
+            <i class="fa-solid fa-lightbulb"></i> Свет <b>{{ctrl.lightsOn}}/{{ctrl.lightsTotal}}</b>
+          </button>
+          <button type="button" class="vd-st-cbtn {{#if soundsAnyOn}}on{{/if}}" data-action="floorControl" data-op="{{#if soundsAnyOn}}soundsOff{{else}}soundsOn{{/if}}" data-tooltip="Выключить / включить звуки этажа">
+            <i class="fa-solid fa-volume-high"></i> Звук <b>{{ctrl.soundsOn}}/{{ctrl.soundsTotal}}</b>
+          </button>
+          <button type="button" class="vd-st-cbtn {{#if doorsAnyOpen}}on{{/if}}" data-action="floorControl" data-op="{{#if doorsAnyOpen}}doorsClose{{else}}doorsOpen{{/if}}" data-tooltip="Открыть / закрыть все двери этажа">
+            <i class="fa-solid {{#if doorsAnyOpen}}fa-door-open{{else}}fa-door-closed{{/if}}"></i> Двери <b>{{ctrl.doorsOpen}}/{{ctrl.doorsTotal}}</b>
+          </button>
+          <button type="button" class="vd-st-cbtn" data-action="floorControl" data-op="{{#if doorsAnyLocked}}doorsUnlock{{else}}doorsLock{{/if}}" data-tooltip="{{#if doorsAnyLocked}}Отпереть все запертые двери этажа ({{ctrl.doorsLocked}}){{else}}Запереть на замок все двери этажа{{/if}}">
+            <i class="fa-solid {{#if doorsAnyLocked}}fa-unlock{{else}}fa-key{{/if}}"></i> {{#if doorsAnyLocked}}Отпереть ({{ctrl.doorsLocked}}){{else}}Запереть{{/if}}
+          </button>
+          <button type="button" class="vd-st-cbtn {{#unless npcsAnyVisible}}on{{/unless}}" data-action="floorControl" data-op="{{#if npcsAnyVisible}}hideNpcs{{else}}revealNpcs{{/if}}" data-tooltip="Скрыть / раскрыть всех НИП (не игроков) на этаже">
+            <i class="fa-solid fa-ghost"></i> НИП <b>{{ctrl.npcHidden}}/{{ctrl.npcTotal}}</b>
+          </button>
+        </div>
+
+        {{#if otherLevels.length}}
+        <div class="vd-st-vis-row">
+          <span class="vd-st-sublbl">Видеть сквозь:</span>
+          <div class="vd-st-vis-chips">
+            {{#each otherLevels}}
+            <button type="button" class="vd-st-vchip {{#if checked}}on{{/if}}" data-action="toggleVis" data-vis-id="{{id}}">{{name}}</button>
+            {{/each}}
+          </div>
+          <span class="vd-st-vis-pre">
+            {{#if hasBelow}}<button type="button" data-action="visPreset" data-mode="below">Ниже</button>{{/if}}
+            {{#if hasBelow}}<button type="button" data-action="visPreset" data-mode="allBelow">Все↓</button>{{/if}}
+            <button type="button" data-action="visPreset" data-mode="none">Один</button>
+          </span>
+        </div>
+        {{/if}}
+        {{/unless}}
+      </article>
+      {{/each}}
+    </div>
+
+    {{#if scene.multi}}
+    <section class="vd-st-box">
+      <h3>Пакетный перенос / копирование слоёв между этажами</h3>
+      <div class="vd-st-bulk-grid">
+        <label>
+          <small>Откуда</small>
+          <select name="bulkFrom">
+            {{#each levels}}<option value="{{id}}" {{#if isCurrent}}selected{{/if}}>{{name}}</option>{{/each}}
+          </select>
+        </label>
+        <label>
+          <small>Куда</small>
+          <select name="bulkTo">
+            {{#each levels}}<option value="{{id}}" {{#if isDefaultTarget}}selected{{/if}}>{{name}}</option>{{/each}}
+          </select>
+        </label>
+        <label>
+          <small>Режим</small>
+          <select name="bulkMode">
+            <option value="copy" selected>Скопировать (со сдвигом высоты)</option>
+            <option value="move">Перенести (со сдвигом высоты)</option>
+            <option value="add">Добавить на целевой этаж</option>
+          </select>
+        </label>
+      </div>
+      <div class="vd-st-checks">
+        {{#each layers}}
+        <label class="vd-st-chk"><input type="checkbox" name="bulkLayer" value="{{name}}"><span>{{label}}</span></label>
+        {{/each}}
+      </div>
+      <div class="vd-st-box-foot">
+        <span class="vd-st-hint">Обрабатываются объекты, явно привязанные к исходному этажу; высоты пересчитываются автоматически. Поддерживает Undo.</span>
+        <button type="button" class="vd-st-btn primary" data-action="runBulkTransfer"><i class="fa-solid fa-elevator"></i> Выполнить</button>
+      </div>
+    </section>
+    {{/if}}
+    {{/if}}
+
+    {{!-- ═══════════════════ ВКЛАДКА 2: БАТТЛМАПА И РЕЖИССУРА ═══════════════════ --}}
+    {{#if (eq tab "map")}}
+    {{> "systems/vedmak/templates/apps/scene-studio/tab-map.hbs"}}
+    {{/if}}
+
+    {{!-- ═══════════════════ ВКЛАДКА 3: КИСТЬ И ПРЕСЕТЫ ═══════════════════ --}}
+    {{#if (eq tab "presets")}}
+    {{> "systems/vedmak/templates/apps/scene-studio/tab-presets.hbs"}}
+    {{/if}}
+
+    {{!-- ═══════════════════ ВКЛАДКА 4: ЕДИНЫЙ ИНСПЕКТОР ═══════════════════ --}}
+    {{#if (eq tab "inspector")}}
+    <section class="vd-st-box">
+      <div class="vd-st-insp-filters">
+        <label><small>Этаж</small>
+          <select name="inspLevel">
+            <option value="current" {{#if (eq inspectorFilter.level "current")}}selected{{/if}}>Текущий ({{curLevelName}})</option>
+            <option value="all" {{#if (eq inspectorFilter.level "all")}}selected{{/if}}>Все этажи</option>
+            {{#each levels}}<option value="{{id}}" {{#if (eq ../inspectorFilter.level id)}}selected{{/if}}>{{name}}</option>{{/each}}
+          </select>
+        </label>
+        <label><small>Слой</small>
+          <select name="inspLayer">
+            <option value="all" {{#if (eq inspectorFilter.layer "all")}}selected{{/if}}>Все 8 слоёв</option>
+            {{#each layers}}<option value="{{name}}" {{#if (eq ../inspectorFilter.layer name)}}selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+        </label>
+        <label><small>Состояние</small>
+          <select name="inspState">
+            <option value="all" {{#if (eq inspectorFilter.state "all")}}selected{{/if}}>Все объекты</option>
+            <option value="hidden" {{#if (eq inspectorFilter.state "hidden")}}selected{{/if}}>Только скрытые</option>
+            <option value="locked" {{#if (eq inspectorFilter.state "locked")}}selected{{/if}}>Только заблокированные</option>
+            <option value="doors" {{#if (eq inspectorFilter.state "doors")}}selected{{/if}}>Только двери</option>
+            <option value="allLevels" {{#if (eq inspectorFilter.state "allLevels")}}selected{{/if}}>На всех этажах (levels: [])</option>
+          </select>
+        </label>
+        <label><small>Поиск</small>
+          <input type="search" name="inspQuery" class="vd-st-in" value="{{inspectorFilter.query}}" placeholder="Имя, тип или поведение…">
+        </label>
+      </div>
+
+      <div class="vd-st-insp-bar">
+        <span class="vd-st-insp-sel">Выбрано: {{inspectorSelectedCount}}</span>
+        <button type="button" class="vd-st-cbtn" data-action="inspSelectAll" data-mode="all">Все</button>
+        <button type="button" class="vd-st-cbtn" data-action="inspSelectAll" data-mode="none">Снять</button>
+        <button type="button" class="vd-st-cbtn" data-action="inspSyncFromCanvas" data-tooltip="Отметить в таблице объекты, выделенные сейчас на холсте"><i class="fa-solid fa-object-group"></i> С холста</button>
+        <button type="button" class="vd-st-cbtn" data-action="inspSelectOnCanvas" data-tooltip="Выделить отмеченные объекты текущего слоя на холсте"><i class="fa-solid fa-arrow-pointer"></i> На холсте</button>
+        <button type="button" class="vd-st-cbtn" data-action="inspBulkOp" data-op="hide"><i class="fa-solid fa-eye-slash"></i> Скрыть</button>
+        <button type="button" class="vd-st-cbtn" data-action="inspBulkOp" data-op="show"><i class="fa-solid fa-eye"></i> Показать</button>
+        <button type="button" class="vd-st-cbtn" data-action="inspBulkOp" data-op="lock"><i class="fa-solid fa-lock"></i> Запереть</button>
+        <button type="button" class="vd-st-cbtn" data-action="inspBulkOp" data-op="unlock"><i class="fa-solid fa-lock-open"></i> Отпереть</button>
+        <button type="button" class="vd-st-cbtn" data-action="inspBulkOp" data-op="elevUp">+1</button>
+        <button type="button" class="vd-st-cbtn" data-action="inspBulkOp" data-op="elevDown">−1</button>
+        <button type="button" class="vd-st-cbtn" data-action="inspBulkOp" data-op="elevFloor" data-tooltip="Выставить высоту ровно по полу этажа">На пол</button>
+        {{#if scene.multi}}
+        <span class="vd-st-insp-move">
+          <select name="inspTargetLevel" aria-label="Целевой этаж">
+            {{#each levels}}<option value="{{id}}">{{name}}</option>{{/each}}
+          </select>
+          <button type="button" class="vd-st-cbtn" data-action="inspBulkOp" data-op="moveLevel" data-tooltip="Перенести на этаж"><i class="fa-solid fa-elevator"></i> Перенести</button>
+          <button type="button" class="vd-st-cbtn" data-action="inspBulkOp" data-op="copyLevel" data-tooltip="Скопировать на этаж"><i class="fa-solid fa-copy"></i> Копия</button>
+          <button type="button" class="vd-st-cbtn" data-action="inspBulkOp" data-op="addLevel" data-tooltip="Добавить ещё и на целевой этаж">+Этаж</button>
+          <button type="button" class="vd-st-cbtn" data-action="inspBulkOp" data-op="allLevels" data-tooltip="Сделать видимым на всех этажах (levels: [])">На все</button>
+        </span>
+        {{/if}}
+        <button type="button" class="vd-st-cbtn danger" data-action="inspBulkOp" data-op="delete" data-tooltip="Удалить отмеченные"><i class="fa-solid fa-trash"></i></button>
+      </div>
+
+      {{#if inspector.rows.length}}
+      <div class="vd-st-insp-head">
+        <span></span>
+        <button type="button" data-action="inspSort" data-col="layer">Слой</button>
+        <button type="button" data-action="inspSort" data-col="name">Объект ({{inspector.total}})</button>
+        <button type="button" data-action="inspSort" data-col="level">Этаж</button>
+        <button type="button" data-action="inspSort" data-col="elev">Высота</button>
+        <span></span>
+      </div>
+      <div class="vd-st-insp-list">
+        {{#each inspector.rows}}
+        <div class="vd-st-insp-row">
+          <input type="checkbox" name="inspPick" value="{{key}}" {{#if checked}}checked{{/if}}>
+          <span class="vd-st-insp-tag"><i class="{{icon}}"></i> {{short}}</span>
+          <button type="button" class="vd-st-insp-name" data-action="inspJump" data-doc-name="{{docName}}" data-doc-id="{{id}}">{{label}}</button>
+          <span class="vd-st-insp-lvl">{{levelsLabel}}</span>
+          <span class="vd-st-insp-el">{{elev}}</span>
+          <span class="vd-st-insp-q">
+            <button type="button" class="vd-st-ibtn" data-action="inspOpenSheet" data-doc-name="{{docName}}" data-doc-id="{{id}}" data-tooltip="Открыть окно свойств"><i class="fa-solid fa-pen-to-square"></i></button>
+            {{#if hasHidden}}<button type="button" class="vd-st-ibtn {{#if hidden}}on{{/if}}" data-action="inspToggleProp" data-doc-name="{{docName}}" data-doc-id="{{id}}" data-prop="hidden" data-tooltip="Скрыть / показать"><i class="fa-solid {{#if hidden}}fa-eye-slash{{else}}fa-eye{{/if}}"></i></button>{{/if}}
+            {{#if hasLocked}}<button type="button" class="vd-st-ibtn {{#if locked}}on{{/if}}" data-action="inspToggleProp" data-doc-name="{{docName}}" data-doc-id="{{id}}" data-prop="locked" data-tooltip="Заблокировать / разблокировать"><i class="fa-solid {{#if locked}}fa-lock{{else}}fa-lock-open{{/if}}"></i></button>{{/if}}
+          </span>
+        </div>
+        {{/each}}
+      </div>
+      {{#if inspector.hasMore}}
+      <div class="vd-st-box-foot">
+        <span class="vd-st-hint">Показано {{inspector.shown}} из {{inspector.total}} объектов.</span>
+        <button type="button" class="vd-st-btn" data-action="inspShowMore"><i class="fa-solid fa-angles-down"></i> Показать ещё (+200)</button>
+      </div>
+      {{/if}}
+      {{else}}
+      <p class="vd-st-hint">По выбранному фильтру объектов не найдено.</p>
+      {{/if}}
+    </section>
+    {{/if}}
+
+    {{!-- ═══════════════════ ВКЛАДКА 5: КОНСТРУКТОРЫ 3.0 ═══════════════════ --}}
+    {{#if (eq tab "builders")}}
+    <div class="vd-st-builders">
+      <section class="vd-st-box">
+        <h3><i class="fa-solid fa-stairs"></i> Лестница / Люк / Переход (changeLevel)</h3>
+        <p class="vd-st-hint">Для вертикальных лестниц в одних и тех же координатах (x, y) между выбранными этажами.</p>
+        <div class="vd-st-form-row">
+          <label><small>Название</small><input type="text" name="stairName" value="Лестница" class="vd-st-in"></label>
+          <label><small>Размер (клетки)</small>
+            <select name="stairSize">
+              <option value="1">1×1 клетка</option>
+              <option value="2" selected>2×2 клетки</option>
+              <option value="3">3×3 клетки</option>
+            </select>
+          </label>
+        </div>
+        <div class="vd-st-checks">
+          {{#each stairLevels}}
+          <label class="vd-st-chk"><input type="checkbox" name="stairLevel" value="{{id}}" {{#if checked}}checked{{/if}}><span>{{name}}</span></label>
+          {{/each}}
+        </div>
+        <div class="vd-st-box-foot">
+          <label class="vd-st-chk"><input type="checkbox" name="stairAutoHole" checked><span>Сразу вырезать проём в перекрытиях</span></label>
+          <div class="vd-st-btn-pair">
+            <button type="button" class="vd-st-btn" data-action="drawStairs" {{#unless scene.multi}}disabled{{/unless}} data-tooltip="Нарисовать область лестницы прямо на карте"><i class="fa-solid fa-pen-ruler"></i> Нарисовать</button>
+            <button type="button" class="vd-st-btn primary" data-action="buildStairs" {{#unless scene.multi}}disabled{{/unless}}><i class="fa-solid fa-plus"></i> Создать переход</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="vd-st-box">
+        <h3><i class="fa-solid fa-arrows-left-right-to-line"></i> Парный телепорт / Смещённая лестница / Люк-ловушка (teleportToken)</h3>
+        <p class="vd-st-hint">Пара связанных областей в любых координатах с WebGL-переходами v14 — для винтовых лестниц, порталов и провалов.</p>
+        <div class="vd-st-bulk-grid">
+          <label><small>Название</small><input type="text" name="tpName" value="Потайной ход" class="vd-st-in"></label>
+          <label><small>Откуда (Точка А)</small>
+            <select name="tpFrom">
+              {{#each levels}}<option value="{{id}}" {{#if isCurrent}}selected{{/if}}>{{name}}</option>{{/each}}
+            </select>
+          </label>
+          <label><small>Куда (Точка Б)</small>
+            <select name="tpTo">
+              {{#each levels}}<option value="{{id}}" {{#if isDefaultTarget}}selected{{/if}}>{{name}}</option>{{/each}}
+            </select>
+          </label>
+        </div>
+        <div class="vd-st-bulk-grid">
+          <label><small>Размещение на выходе</small>
+            <select name="tpPlace">
+              <option value="center" selected>В центр выхода</option>
+              <option value="relative">С сохранением смещения</option>
+              <option value="random">Случайная клетка</option>
+            </select>
+          </label>
+          <label><small>Размер</small>
+            <select name="tpSize">
+              <option value="1">1×1 клетка</option>
+              <option value="2" selected>2×2 клетки</option>
+              <option value="3">3×3 клетки</option>
+            </select>
+          </label>
+          <label><small>Эффект перехода v14</small>
+            <select name="tpTransition">
+              <option value="">Мгновенно</option>
+              {{#each transitions}}<option value="{{key}}">{{label}}</option>{{/each}}
+            </select>
+          </label>
+        </div>
+        <div class="vd-st-checks">
+          <label class="vd-st-chk"><input type="checkbox" name="tpBidi" checked><span>Двусторонний переход (А ↔ Б)</span></label>
+          <label class="vd-st-chk"><input type="checkbox" name="tpChoice" checked><span>Спрашивать подтверждение (снимите для ловушки/провала)</span></label>
+        </div>
+        <div class="vd-st-box-foot">
+          <span class="vd-st-hint">«Нарисовать А→Б» сам переключит этаж между первым и вторым шагом.</span>
+          <div class="vd-st-btn-pair">
+            <button type="button" class="vd-st-btn" data-action="drawTeleport"><i class="fa-solid fa-pen-ruler"></i> Нарисовать А→Б</button>
+            <button type="button" class="vd-st-btn primary" data-action="buildTeleport"><i class="fa-solid fa-wand-sparkles"></i> Создать пару</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="vd-st-box">
+        <h3><i class="fa-solid fa-border-all"></i> Перекрытие пола / потолка (defineSurface) и кисть проёмов</h3>
+        <div class="vd-st-form-row">
+          <label><small>Этаж</small>
+            <select name="surfLevel">
+              {{#each levels}}<option value="{{id}}" {{#if isCurrent}}selected{{/if}}>{{name}}</option>{{/each}}
+            </select>
+          </label>
+          <label><small>Положение</small>
+            <select name="surfPlacement">
+              <option value="bottom" selected>Пол этажа (bottom)</option>
+              <option value="top">Потолок этажа (top)</option>
+              <option value="both">Пол и потолок (both)</option>
+            </select>
+          </label>
+        </div>
+        <div class="vd-st-checks">
+          <label class="vd-st-chk"><input type="checkbox" name="surfLight" checked><span>Свет</span></label>
+          <label class="vd-st-chk"><input type="checkbox" name="surfSight" checked><span>Зрение</span></label>
+          <label class="vd-st-chk"><input type="checkbox" name="surfSound" checked><span>Звук</span></label>
+          <label class="vd-st-chk"><input type="checkbox" name="surfMove" checked><span>Движение</span></label>
+          <label class="vd-st-chk"><input type="checkbox" name="surfOcclusion" checked><span>Окклюзия</span></label>
+          <label class="vd-st-chk"><input type="checkbox" name="surfExposure" checked><span>Видимость балкона (exposure)</span></label>
+          <label class="vd-st-chk"><input type="checkbox" name="surfCulling"><span>Отсечение (culling)</span></label>
+        </div>
+        <div class="vd-st-box-foot">
+          <label class="vd-st-chk"><input type="checkbox" name="surfAutoStairs" checked><span>Сразу вырезать проёмы под все лестницы</span></label>
+          <div class="vd-st-btn-pair">
+            <button type="button" class="vd-st-btn" data-action="drawSurface" data-tooltip="Нарисовать перекрытие только над частью этажа (балкон/навес)"><i class="fa-solid fa-pen-ruler"></i> Нарисовать</button>
+            <button type="button" class="vd-st-btn primary" data-action="buildSurface"><i class="fa-solid fa-layer-group"></i> На весь этаж</button>
+          </div>
+        </div>
+        {{#if surfaceRegions.length}}
+        <div class="vd-st-hole-row">
+          <label><small>Перекрытие для проёмов</small>
+            <select name="holeRegion">
+              {{#each surfaceRegions}}<option value="{{id}}">{{name}} ({{levelsLabel}})</option>{{/each}}
+            </select>
+          </label>
+          <button type="button" class="vd-st-btn" data-action="syncStairHoles" data-tooltip="Автоматически вырезать точные hole по геометрии всех лестниц"><i class="fa-solid fa-stairs"></i> По лестницам</button>
+          <button type="button" class="vd-st-btn" data-action="startHoleBrush" data-tooltip="Нарисовать проём (атриум, балкон, люк) прямо на карте"><i class="fa-solid fa-pen-ruler"></i> Кисть проёма</button>
+          <button type="button" class="vd-st-btn" data-action="cutHole"><i class="fa-solid fa-scissors"></i> Проём 2×2</button>
+        </div>
+        {{/if}}
+      </section>
+
+      <section class="vd-st-box">
+        <h3><i class="fa-solid fa-cloud-moon"></i> Тьма (adjustDarknessLevel) и укрытие от погоды по этажам</h3>
+        <div class="vd-st-dark-list">
+          {{#each levels}}
+          <div class="vd-st-dark-row">
+            <button type="button" class="vd-st-cbtn {{#if indoor}}on{{/if}}" data-action="levelIndoor" data-level-id="{{id}}" data-tooltip="Помещение (без дождя, молний и штрафа ветра)">
+              <i class="fa-solid {{#if indoor}}fa-umbrella{{else}}fa-cloud-rain{{/if}}"></i> {{name}}
+            </button>
+            <select class="vd-st-dark-mode" data-level-id="{{id}}" aria-label="Режим тьмы">
+              <option value="0" {{#if (eq darkMode 0)}}selected{{/if}}>Задать тьму</option>
+              <option value="2" {{#if (eq darkMode 2)}}selected{{/if}}>Затемнить</option>
+              <option value="1" {{#if (eq darkMode 1)}}selected{{/if}}>Осветлить</option>
+            </select>
+            <input type="range" class="vd-st-dark-range" data-level-id="{{id}}" min="0" max="100" step="5" value="{{#if darkActive}}{{darkPct}}{{else}}0{{/if}}">
+            <b class="vd-st-dark-val">{{#if darkActive}}{{darkPct}}%{{else}}Сцена{{/if}}</b>
+            {{#if darkActive}}<button type="button" class="vd-st-ibtn" data-action="levelDarkReset" data-level-id="{{id}}" data-tooltip="Вернуть общую темноту сцены"><i class="fa-solid fa-xmark"></i></button>{{/if}}
+          </div>
+          {{/each}}
+        </div>
+      </section>
+
+      <div class="vd-st-two-col">
+        <section class="vd-st-box">
+          <h3><i class="fa-solid fa-shoe-prints"></i> Сложная местность / Пропасть</h3>
+          <div class="vd-st-form-row">
+            <label><small>Название</small><input type="text" name="terrName" value="Топь / Завал" class="vd-st-in"></label>
+            <label><small>Этаж</small>
+              <select name="terrLevel">{{#each levels}}<option value="{{id}}" {{#if isCurrent}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+            </label>
+          </div>
+          <div class="vd-st-form-row">
+            <label><small>Цена шага</small>
+              <select name="terrMult">
+                <option value="1.5">×1.5</option>
+                <option value="2" selected>×2 (стандарт)</option>
+                <option value="3">×3 (глубокая топь)</option>
+              </select>
+            </label>
+            <label><small>Размер</small>
+              <select name="terrSize"><option value="2">2×2</option><option value="3" selected>3×3</option><option value="4">4×4</option></select>
+            </label>
+          </div>
+          <div class="vd-st-checks">
+            <label class="vd-st-chk"><input type="checkbox" name="terrImpassable"><span>Непроходимо пешком (пропасть / вода — только полёт/прыжок)</span></label>
+          </div>
+          <div class="vd-st-box-foot">
+            <button type="button" class="vd-st-btn" data-action="drawTerrain"><i class="fa-solid fa-pen-ruler"></i> Нарисовать</button>
+            <button type="button" class="vd-st-btn primary" data-action="buildTerrain"><i class="fa-solid fa-plus"></i> Создать</button>
+          </div>
+        </section>
+
+        <section class="vd-st-box">
+          <h3><i class="fa-solid fa-triangle-exclamation"></i> Триггер засады / входа</h3>
+          <div class="vd-st-form-row">
+            <label><small>Название</small><input type="text" name="ambName" value="Засада в зале" class="vd-st-in"></label>
+            <label><small>Этаж</small>
+              <select name="ambLevel">{{#each levels}}<option value="{{id}}" {{#if isCurrent}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+            </label>
+          </div>
+          <label><small>Текст над токеном при входе</small><input type="text" name="ambText" value="Из темноты доносится рычание…" class="vd-st-in"></label>
+          <div class="vd-st-checks">
+            <label class="vd-st-chk"><input type="checkbox" name="ambPause" checked><span>Пауза игры</span></label>
+            <label class="vd-st-chk"><input type="checkbox" name="ambOnce" checked><span>Однократно</span></label>
+          </div>
+          <div class="vd-st-box-foot">
+            <button type="button" class="vd-st-btn" data-action="drawAmbush"><i class="fa-solid fa-pen-ruler"></i> Нарисовать</button>
+            <button type="button" class="vd-st-btn primary" data-action="buildAmbush"><i class="fa-solid fa-plus"></i> Создать</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="vd-st-two-col">
+        <section class="vd-st-box">
+          <h3><i class="fa-solid fa-biohazard"></i> Опасная зона Ведьмака (Огонь / Яд / Двимерит)</h3>
+          <div class="vd-st-form-row">
+            <label><small>Тип зоны</small>
+              <select name="hazPreset">
+                {{#each hazardPresets}}<option value="{{key}}">{{label}}</option>{{/each}}
+              </select>
+            </label>
+            <label><small>Этаж</small>
+              <select name="hazLevel">{{#each levels}}<option value="{{id}}" {{#if isCurrent}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+            </label>
+          </div>
+          <p class="vd-st-hint">Зона двимерита реально блокирует сотворение магии внутри (интеграция с cast/resolve.mjs).</p>
+          <div class="vd-st-box-foot">
+            <button type="button" class="vd-st-btn" data-action="drawHazard"><i class="fa-solid fa-pen-ruler"></i> Нарисовать</button>
+            <button type="button" class="vd-st-btn primary" data-action="buildHazard"><i class="fa-solid fa-plus"></i> Создать зону</button>
+          </div>
+        </section>
+
+        <section class="vd-st-box">
+          <h3><i class="fa-solid fa-sliders"></i> Рычаг / Нажимная плита (toggleBehavior v14)</h3>
+          {{#if sceneBehaviors.length}}
+          <div class="vd-st-form-row">
+            <label><small>Название</small><input type="text" name="leverName" value="Нажимная плита" class="vd-st-in"></label>
+            <label><small>Действие</small>
+              <select name="leverAction">
+                <option value="disable" selected>Отключить механизм</option>
+                <option value="enable">Включить механизм</option>
+              </select>
+            </label>
+          </div>
+          <label><small>Управляемое поведение области</small>
+            <select name="leverTarget">
+              {{#each sceneBehaviors}}<option value="{{uuid}}">{{label}}</option>{{/each}}
+            </select>
+          </label>
+          <div class="vd-st-box-foot">
+            <button type="button" class="vd-st-btn" data-action="drawLever"><i class="fa-solid fa-pen-ruler"></i> Нарисовать</button>
+            <button type="button" class="vd-st-btn primary" data-action="buildLever"><i class="fa-solid fa-plus"></i> Создать рычаг</button>
+          </div>
+          {{else}}
+          <p class="vd-st-hint">Сначала создайте на сцене хотя бы одну область с поведением (ловушку, портал или опасную зону), чтобы привязать к ней рычаг.</p>
+          {{/if}}
+        </section>
+      </div>
+
+      <section class="vd-st-box">
+        <h3><i class="fa-solid fa-house-flag"></i> Оверлейная крыша-тайл с авто-окклюзией и отсечением света/погоды v14</h3>
+        <div class="vd-st-bulk-grid">
+          <label><small>Этаж</small>
+            <select name="roofLevel">{{#each levels}}<option value="{{id}}" {{#if isCurrent}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+          </label>
+          <label><small>Режим окклюзии</small>
+            <select name="roofMode">
+              <option value="FADE" selected>Плавное исчезновение (FADE)</option>
+              <option value="VISION">По зрению (VISION)</option>
+              <option value="SURFACE">По перекрытию (SURFACE)</option>
+            </select>
+          </label>
+          <label><small>Изображение крыши</small>
+            <div class="vd-st-file-row">
+              <input type="text" name="roofImg" class="vd-st-in" placeholder="Путь к PNG/WebP…">
+              <button type="button" class="vd-st-ibtn" data-action="pickRoofImage" data-tooltip="Выбрать файл"><i class="fa-solid fa-folder-open"></i></button>
+            </div>
+          </label>
+        </div>
+        <div class="vd-st-checks">
+          <label class="vd-st-chk"><input type="checkbox" name="roofRestrLight" checked><span>Отсекать свет под крышей</span></label>
+          <label class="vd-st-chk"><input type="checkbox" name="roofRestrWeather" checked><span>Отсекать дождь/снег под крышей</span></label>
+          <label class="vd-st-inline-rng"><small>Прозрачность при входе: <b class="vd-st-roof-a">15%</b></small><input type="range" name="roofAlpha" min="0" max="80" step="5" value="15"></label>
+        </div>
+        <div class="vd-st-box-foot">
+          <span class="vd-st-hint">Кладёт плитку крыши на верхнюю отметку этажа с нативной окклюзией v14.</span>
+          <div class="vd-st-btn-pair">
+            <button type="button" class="vd-st-btn" data-action="drawRoof"><i class="fa-solid fa-pen-ruler"></i> Нарисовать</button>
+            <button type="button" class="vd-st-btn primary" data-action="buildRoof"><i class="fa-solid fa-plus"></i> На весь этаж</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="vd-st-box">
+        <h3><i class="fa-solid fa-chess-rook"></i> Готовые и сохранённые шаблоны зданий</h3>
+        <div class="vd-st-checks">
+          <label class="vd-st-chk"><input type="checkbox" name="presetReplaceEmpty" checked><span>Заменить пустой стартовый этаж</span></label>
+          <label class="vd-st-chk"><input type="checkbox" name="presetWithSkeleton"><span>С каркасом (перекрытия + сквозная лестница + «Вход»)</span></label>
+        </div>
+        <div class="vd-st-presets">
+          {{#each presets}}
+          <button type="button" class="vd-st-btn" data-action="applyPreset" data-preset="{{key}}"><i class="fa-solid fa-wand-magic-sparkles"></i> {{label}}</button>
+          {{/each}}
+        </div>
+        {{#if customPresets.length}}
+        <div class="vd-st-custom-pre">
+          <small class="vd-st-sublbl">Свои шаблоны мира:</small>
+          <div class="vd-st-presets">
+            {{#each customPresets}}
+            <span class="vd-st-cpre-pill">
+              <button type="button" class="vd-st-btn" data-action="applyCustomPreset" data-preset-id="{{id}}"><i class="fa-solid fa-bookmark"></i> {{label}}</button>
+              <button type="button" class="vd-st-ibtn danger" data-action="deleteCustomPreset" data-preset-id="{{id}}" data-tooltip="Удалить шаблон"><i class="fa-solid fa-xmark"></i></button>
+            </span>
+            {{/each}}
+          </div>
+        </div>
+        {{/if}}
+        <div class="vd-st-hole-row">
+          <label><small>Сохранить структуру этажей этой сцены как шаблон</small>
+            <input type="text" name="customPresetName" class="vd-st-in" placeholder="Например: Трактир у тракта">
+          </label>
+          <button type="button" class="vd-st-btn" data-action="saveCustomPreset"><i class="fa-solid fa-floppy-disk"></i> Сохранить</button>
+        </div>
+      </section>
+    </div>
+    {{/if}}
+
+    {{!-- ═══════════════════ ВКЛАДКА 6: КАЛЬКА 2.0, ПОДГОНКА И 3D-ТАКТИКА ═══════════════════ --}}
+    {{#if (eq tab "onion")}}
+    <div class="vd-st-onion">
+      <section class="vd-st-box">
+        <div class="vd-st-onion-head">
+          <label class="vd-st-chk big">
+            <input type="checkbox" name="onionEnabled" {{#if onion.enabled}}checked{{/if}}>
+            <span>Включить PIXI-кальку 2.0 поверх холста (хоткей Alt+O, только ведущий)</span>
+          </label>
+          <div class="vd-st-btn-pair">
+            {{#each onionPresets}}
+            <button type="button" class="vd-st-cbtn" data-action="onionPreset" data-preset="{{key}}">{{label}}</button>
+            {{/each}}
+            <button type="button" class="vd-st-btn" data-action="onionReset"><i class="fa-solid fa-rotate-left"></i> Сброс</button>
+          </div>
+        </div>
+        <div class="vd-st-form-row">
+          <label>
+            <small>Призрачный этаж (бирюза — ниже, фиолет — выше)</small>
+            <select name="onionGhost">
+              {{#each ghostOptions}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+            </select>
+          </label>
+          <label>
+            <small>Прозрачность чертежа: <b class="vd-st-op-val">{{onionPct}}%</b></small>
+            <input type="range" name="onionOpacity" min="15" max="95" step="5" value="{{onionPct}}">
+          </label>
+        </div>
+        <div class="vd-st-checks">
+          <label class="vd-st-chk"><input type="checkbox" data-onion-layer="walls" {{#if onion.layers.walls}}checked{{/if}}><span>Стены и двери текущего этажа</span></label>
+          <label class="vd-st-chk"><input type="checkbox" data-onion-layer="lights" {{#if onion.layers.lights}}checked{{/if}}><span>Источники света (радиусы)</span></label>
+          <label class="vd-st-chk"><input type="checkbox" data-onion-layer="sounds" {{#if onion.layers.sounds}}checked{{/if}}><span>Источники звука</span></label>
+          <label class="vd-st-chk"><input type="checkbox" data-onion-layer="regions" {{#if onion.layers.regions}}checked{{/if}}><span>Области (лестницы, порталы, перекрытия)</span></label>
+          <label class="vd-st-chk"><input type="checkbox" data-onion-layer="tokens" {{#if onion.layers.tokens}}checked{{/if}}><span>Призраки токенов других этажей</span></label>
+          <label class="vd-st-chk"><input type="checkbox" data-onion-layer="labels" {{#if onion.layers.labels}}checked{{/if}}><span>Подписи лестниц, порталов и замков</span></label>
+          <label class="vd-st-chk"><input type="checkbox" data-onion-layer="hiddenTiles" {{#if onion.layers.hiddenTiles}}checked{{/if}}><span>Скрытые плитки</span></label>
+          <label class="vd-st-chk"><input type="checkbox" data-onion-layer="notes" {{#if onion.layers.notes}}checked{{/if}}><span>Заметки на карте</span></label>
+          <label class="vd-st-chk"><input type="checkbox" name="onionAltClone" {{#if onion.altClone}}checked{{/if}}><span><b>Alt+клик</b> по призрачной стене/свету — скопировать на текущий этаж</span></label>
+        </div>
+        <div class="vd-st-legend">
+          <span><i class="swatch ghost"></i> Призрак ниже</span>
+          <span><i class="swatch ghost-up"></i> Призрак выше</span>
+          <span><i class="swatch wall"></i> Стены</span>
+          <span><i class="swatch door"></i> Двери</span>
+          <span><i class="swatch light"></i> Свет</span>
+          <span><i class="swatch sound"></i> Звук</span>
+          <span><i class="swatch surface"></i> Перекрытия</span>
+          <span><i class="swatch portal"></i> Порталы</span>
+        </div>
+      </section>
+
+      <section class="vd-st-box">
+        <div class="vd-st-sec-head">
+          <h3><i class="fa-solid fa-crop-simple"></i> Подгонка фонов этажей («{{curLevelName}}»)</h3>
+          <div class="vd-st-btn-pair">
+            <button type="button" class="vd-st-btn primary" data-action="startDirectAlign" data-tooltip="Тяните фон прямо мышью и стрелками на холсте с живым превью"><i class="fa-solid fa-hand"></i> Тянуть на карте</button>
+            <button type="button" class="vd-st-btn" data-action="startPinAlign" data-tooltip="Укажите 2 ориентира на призраке и те же 2 на текущем этаже — система сама вычислит сдвиг, масштаб и угол"><i class="fa-solid fa-thumbtack"></i> По 2 точкам</button>
+          </div>
+        </div>
+        <div class="vd-st-onion-head">
+          <label class="vd-st-chk big">
+            <input type="checkbox" name="onionGhostBg" {{#if onion.ghostBg}}checked{{/if}}>
+            <span>Призрачный фон соседнего этажа</span>
+          </label>
+          <label class="vd-st-chk">
+            <input type="checkbox" name="onionDiffBlend" {{#if onionDiff}}checked{{/if}}>
+            <span>Режим разницы (DIFFERENCE)</span>
+          </label>
+          <label class="vd-st-inline-rng">
+            <small>Фон: <b class="vd-st-bgop-val">{{ghostBgPct}}%</b></small>
+            <input type="range" name="onionGhostBgOp" min="10" max="85" step="5" value="{{ghostBgPct}}">
+          </label>
+        </div>
+        <div class="vd-st-align-grid">
+          <div class="vd-st-dpad">
+            <span></span><button type="button" class="vd-st-btn" data-action="alignNudge" data-dir="up"><i class="fa-solid fa-arrow-up"></i></button><span></span>
+            <button type="button" class="vd-st-btn" data-action="alignNudge" data-dir="left"><i class="fa-solid fa-arrow-left"></i></button>
+            <button type="button" class="vd-st-btn" data-action="alignNudge" data-dir="reset" data-tooltip="Сбросить смещение и масштаб"><i class="fa-solid fa-rotate-left"></i></button>
+            <button type="button" class="vd-st-btn" data-action="alignNudge" data-dir="right"><i class="fa-solid fa-arrow-right"></i></button>
+            <span></span><button type="button" class="vd-st-btn" data-action="alignNudge" data-dir="down"><i class="fa-solid fa-arrow-down"></i></button><span></span>
+          </div>
+          <div class="vd-st-align-opts">
+            <div class="vd-st-form-row">
+              <label><small>Шаг сдвига (px)</small>
+                <select name="alignStep">
+                  {{#each alignSteps}}<option value="{{val}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+                </select>
+              </label>
+              <label><small>Вписывание (fit)</small>
+                <select name="texFit">
+                  <option value="fill" {{#if (eq curTex.fit "fill")}}selected{{/if}}>fill (растянуть)</option>
+                  <option value="contain" {{#if (eq curTex.fit "contain")}}selected{{/if}}>contain (вписать)</option>
+                  <option value="cover" {{#if (eq curTex.fit "cover")}}selected{{/if}}>cover (покрыть)</option>
+                  <option value="width" {{#if (eq curTex.fit "width")}}selected{{/if}}>width (по ширине)</option>
+                  <option value="height" {{#if (eq curTex.fit "height")}}selected{{/if}}>height (по высоте)</option>
+                </select>
+              </label>
+            </div>
+            <div class="vd-st-align-btns">
+              <button type="button" class="vd-st-cbtn" data-action="alignNudge" data-dir="scaleDown">−1%</button>
+              <button type="button" class="vd-st-cbtn" data-action="alignNudge" data-dir="scaleUp">+1%</button>
+              <button type="button" class="vd-st-cbtn" data-action="alignNudge" data-dir="rotLeft">−90°</button>
+              <button type="button" class="vd-st-cbtn" data-action="alignNudge" data-dir="rotRight">+90°</button>
+              <button type="button" class="vd-st-cbtn" data-action="alignNudge" data-dir="flipX">Отраз. X</button>
+              <button type="button" class="vd-st-cbtn" data-action="alignNudge" data-dir="flipY">Отраз. Y</button>
+              <label class="vd-st-chk"><input type="checkbox" name="alignShiftObj"><span>Двигать и объекты</span></label>
+            </div>
+            <div class="vd-st-exact-tex">
+              <label><small>X</small><input type="number" name="texOffX" class="vd-st-in" value="{{curTex.offsetX}}" step="1"></label>
+              <label><small>Y</small><input type="number" name="texOffY" class="vd-st-in" value="{{curTex.offsetY}}" step="1"></label>
+              <label><small>ScaleX</small><input type="number" name="texScaleX" class="vd-st-in" value="{{curTex.scaleX}}" step="0.01"></label>
+              <label><small>ScaleY</small><input type="number" name="texScaleY" class="vd-st-in" value="{{curTex.scaleY}}" step="0.01"></label>
+              <label><small>Угол°</small><input type="number" name="texRot" class="vd-st-in" value="{{curTex.rotation}}" step="1"></label>
+              <button type="button" class="vd-st-btn" data-action="applyExactTex">Задать</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="vd-st-box">
+        <h3><i class="fa-solid fa-crosshairs"></i> 3D-тактика: прострел, падение и вид глазами игрока</h3>
+        <div class="vd-st-tact-row">
+          <button type="button" class="vd-st-btn {{#if onion.losActive}}active{{else}}primary{{/if}}" data-action="quickToggleLos3D">
+            <i class="fa-solid fa-crosshairs"></i> {{#if onion.losActive}}Скрыть 3D-луч{{else}}Измерить 3D-прострел (Alt+R){{/if}}
+          </button>
+          <button type="button" class="vd-st-btn" data-action="dropControlled">
+            <i class="fa-solid fa-person-falling"></i> Сбросить выделенный токен вниз
+          </button>
+          <label class="vd-st-chk"><input type="checkbox" name="dropApplyDamage" checked><span>Урон падения (1d6/2м)</span></label>
+          <label class="vd-st-inline-num"><small>СЛ Атлетики</small><input type="number" name="dropDc" class="vd-st-in" value="15" min="5" max="30" step="1"></label>
+        </div>
+        {{#if lastLos}}
+        <p class="vd-st-los-read {{lastLos.status}}">
+          <b>{{lastLos.fromName}} → {{lastLos.toName}}:</b> 3D {{lastLos.distance3D}} {{scene.units}} (гориз. {{lastLos.horizontal}}, ΔZ {{lastLos.deltaZ}}) — {{lastLos.summary}}
+        </p>
+        {{/if}}
+        {{#if sceneTokens.length}}
+        <div class="vd-st-hole-row">
+          <label><small>Предпросмотр «Глазами игрока»</small>
+            <select name="previewToken">
+              {{#each sceneTokens}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+            </select>
+          </label>
+          <button type="button" class="vd-st-btn" data-action="previewAsToken"><i class="fa-solid fa-eye"></i> Глазами токена</button>
+          {{#if previewTokenId}}<button type="button" class="vd-st-btn" data-action="exitPreviewToken">Сброс</button>{{/if}}
+        </div>
+        {{/if}}
+      </section>
+    </div>
+    {{/if}}
+
+    {{!-- ═══════════════════ ВКЛАДКА 7: ДИАГНОСТИКА 3.0 ═══════════════════ --}}
+    {{#if (eq tab "audit")}}
+    <div class="vd-st-audit">
+      <div class="vd-st-audit-top">
+        <span>Активных категорий: <b>{{issueCount}}</b>{{#if safeFixableCount}} (автоисправлений: <b>{{safeFixableCount}}</b>){{/if}}{{#if ignoredCount}} · Скрыто: {{ignoredCount}}{{/if}}</span>
+        <div class="vd-st-btn-pair">
+          {{#if ignoredCount}}
+          <button type="button" class="vd-st-cbtn {{#if showIgnoredIssues}}on{{/if}}" data-action="toggleShowIgnored"><i class="fa-solid fa-eye"></i> {{#if showIgnoredIssues}}Скрыть игнор.{{else}}Показать игнор. ({{ignoredCount}}){{/if}}</button>
+          {{/if}}
+          {{#if safeFixableCount}}
+          <button type="button" class="vd-st-btn primary" data-action="fixAllSafe"><i class="fa-solid fa-wand-magic-sparkles"></i> Исправить всё безопасное</button>
+          {{/if}}
+        </div>
+      </div>
+
+      {{#if issues.length}}
+      {{#each issues}}
+      <article class="vd-st-issue {{severity}} {{#if ignored}}ignored{{/if}}">
+        <div class="vd-st-issue-head">
+          <span class="vd-st-sev">{{#if (eq severity "bad")}}Ошибка{{else}}{{#if (eq severity "warn")}}Внимание{{else}}Совет{{/if}}{{/if}}</span>
+          <h4>{{title}} <em>({{count}})</em></h4>
+          <button type="button" class="vd-st-ibtn {{#if ignored}}on{{/if}}" data-action="toggleIgnoreIssue" data-issue-id="{{id}}" data-tooltip="{{#if ignored}}Вернуть категорию в аудит{{else}}Игнорировать эту категорию на сцене{{/if}}"><i class="fa-solid {{#if ignored}}fa-eye{{else}}fa-eye-slash{{/if}}"></i></button>
+          {{#if fixable}}
+          <button type="button" class="vd-st-btn primary" data-action="fixIssue" data-issue-id="{{id}}"><i class="fa-solid fa-wrench"></i> Исправить</button>
+          {{/if}}
+        </div>
+        <p class="vd-st-hint">{{detail}}</p>
+        {{#if items.length}}
+        <div class="vd-st-issue-items">
+          {{#each items}}
+          {{#if docName}}
+          <span class="vd-st-jump-pill">
+            <button type="button" class="vd-st-jump" data-action="jumpIssueDoc" data-doc-name="{{docName}}" data-doc-id="{{id}}">{{name}}</button>
+            {{#if ../fixable}}<button type="button" class="vd-st-jump-fix" data-action="fixIssueItem" data-issue-id="{{../id}}" data-item-id="{{id}}" data-tooltip="Исправить только этот элемент"><i class="fa-solid fa-wrench"></i></button>{{/if}}
+          </span>
+          {{else}}
+          <span class="vd-st-jump static">{{name}}</span>
+          {{/if}}
+          {{/each}}
+        </div>
+        {{/if}}
+      </article>
+      {{/each}}
+      {{else}}
+      <div class="vd-st-clean">
+        <i class="fa-solid fa-circle-check"></i>
+        <h3>Проблем не найдено</h3>
+        <p>Все 15 проверок этажей и баттлмапы пройдены: «{{scene.name}}» готова к игре.</p>
+      </div>
+      {{/if}}
+    </div>
+    {{/if}}
+
+    {{!-- ═══════════════════ ВКЛАДКА 8: ИМПОРТ, СКЛЕЙКА И МИГРАЦИЯ ═══════════════════ --}}
+    {{#if (eq tab "import")}}
+    <div class="vd-st-import">
+      <section class="vd-st-box">
+        <h3><i class="fa-solid fa-file-import"></i> Сборка этажей из картинок, видео (.webm/.mp4) и .dd2vtt / .uvtt</h3>
+        <p class="vd-st-hint">Перетащите файлы сюда или выберите кнопкой (снизу вверх: Подвал → 1 эт. → 2 эт.). PNG автоматически жмутся в WebP, а ломаные стены Dungeondraft упрощаются (минус 30–60% лишних сегментов).</p>
+        <div class="vd-st-dropzone">
+          <div class="vd-st-form-row">
+            <label><small>Добавить файлы этажей (или перетащите сюда)</small><input type="file" name="importFiles" multiple accept=".dd2vtt,.uvtt,.json,image/*,video/webm,video/mp4" class="vd-st-in"></label>
+            <label><small>Шаг высоты этажа ({{scene.units}})</small><input type="number" name="impStep" value="4" min="1" step="1" class="vd-st-in"></label>
+          </div>
+          <div class="vd-st-checks">
+            <label class="vd-st-chk"><input type="checkbox" name="impSeeBelow" checked><span>Видеть этаж ниже</span></label>
+            <label class="vd-st-chk"><input type="checkbox" name="impIndoor" checked><span>Помещения</span></label>
+            <label class="vd-st-chk"><input type="checkbox" name="impWalls" checked><span>Стены и двери</span></label>
+            <label class="vd-st-chk"><input type="checkbox" name="impLights" checked><span>Свет</span></label>
+            <label class="vd-st-chk"><input type="checkbox" name="impSurfaces"><span>Перекрытия</span></label>
+            <label class="vd-st-chk"><input type="checkbox" name="impWebp" checked><span>Сжимать PNG → WebP</span></label>
+            <label class="vd-st-chk"><input type="checkbox" name="impFitScene"><span>Подогнать сцену под .dd2vtt</span></label>
+            <label class="vd-st-chk"><input type="checkbox" name="impReplaceEmpty" checked><span>Заменить пустой этаж</span></label>
+          </div>
+        </div>
+        {{#if importQueue.length}}
+        <div class="vd-st-imp-list">
+          {{#each importQueue}}
+          <div class="vd-st-imp-row">
+            <span class="vd-st-imp-num">{{num}}</span>
+            <input type="text" class="vd-st-in" data-imp-name="{{idx}}" value="{{name}}">
+            <span class="vd-st-imp-kind">{{kind}}</span>
+            <label class="vd-st-chk"><input type="checkbox" data-imp-indoor="{{idx}}" {{#if indoor}}checked{{/if}}><span>Помещение</span></label>
+            <button type="button" class="vd-st-ibtn" data-action="importMoveUp" data-idx="{{idx}}" {{#unless canUp}}disabled{{/unless}}><i class="fa-solid fa-arrow-up"></i></button>
+            <button type="button" class="vd-st-ibtn" data-action="importMoveDown" data-idx="{{idx}}" {{#unless canDown}}disabled{{/unless}}><i class="fa-solid fa-arrow-down"></i></button>
+            <button type="button" class="vd-st-ibtn danger" data-action="importRemove" data-idx="{{idx}}"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          {{/each}}
+        </div>
+        <div class="vd-st-box-foot">
+          <button type="button" class="vd-st-btn" data-action="importClear">Очистить список</button>
+          <button type="button" class="vd-st-btn primary" data-action="runImportFloors"><i class="fa-solid fa-layer-group"></i> Собрать этажи ({{importQueue.length}})</button>
+        </div>
+        {{/if}}
+      </section>
+
+      {{#if mergeableScenes.length}}
+      <section class="vd-st-box">
+        <h3><i class="fa-solid fa-object-ungroup"></i> Склеить отдельные сцены мира в этажи текущей сцены</h3>
+        <p class="vd-st-hint">Отметьте готовые сцены (напр., «Таверна — 2 этаж», «Таверна — Подвал»): их фоны, стены, свет, тайлы и области перенесутся в этажи «{{scene.name}}».</p>
+        <div class="vd-st-merge-list">
+          {{#each mergeableScenes}}
+          <label class="vd-st-chk"><input type="checkbox" name="mergeSceneId" value="{{id}}"><span>{{name}}</span></label>
+          {{/each}}
+        </div>
+        <div class="vd-st-box-foot">
+          <label class="vd-st-chk"><input type="checkbox" name="mergeSurfaces" checked><span>Создать перекрытия между склеенными этажами</span></label>
+          <button type="button" class="vd-st-btn primary" data-action="runMergeScenes"><i class="fa-solid fa-layer-group"></i> Склеить в этажи</button>
+        </div>
+      </section>
+      {{/if}}
+
+      <section class="vd-st-box">
+        <h3><i class="fa-solid fa-code-branch"></i> Мигратор карт со старого модуля Levels / Wall Height (v11–v13 → v14)</h3>
+        {{#if legacyScan.found}}
+        <p class="vd-st-hint">Обнаружены старые флаги высот: ярусов <b>{{legacyScan.bands.length}}</b>, объектов <b>{{legacyScan.docCount}}</b>{{#if legacyScan.drawingStairs}}, Drawing-лестниц <b>{{legacyScan.drawingStairs}}</b>{{/if}}{{#if legacyLayersText}} ({{legacyLayersText}}){{/if}}.</p>
+        <div class="vd-st-issue-items">
+          {{#each legacyScan.bands}}<span class="vd-st-jump static">{{name}}</span>{{/each}}
+        </div>
+        <div class="vd-st-box-foot">
+          <label class="vd-st-chk"><input type="checkbox" name="migCleanFlags" checked><span>Очистить старые флаги levels/wall-height после конвертации</span></label>
+          <button type="button" class="vd-st-btn primary" data-action="runMigrateLegacy"><i class="fa-solid fa-wand-magic-sparkles"></i> Конвертировать в v14</button>
+        </div>
+        {{else}}
+        <p class="vd-st-hint">На сцене «{{scene.name}}» не найдено старых флагов <code>flags.levels</code> или <code>flags.wall-height</code> — сцена уже чиста или собрана нативно в v14.</p>
+        {{/if}}
+      </section>
+
+      <section class="vd-st-box">
+        <h3><i class="fa-solid fa-file-export"></i> Перенос библиотеки пресетов и шаблонов между мирами (JSON)</h3>
+        <div class="vd-st-box-foot">
+          <span class="vd-st-hint">Сохраните свои мини-префабы и шаблоны зданий в JSON-файл или загрузите чужой набор.</span>
+          <div class="vd-st-btn-pair">
+            <input type="file" name="workshopJsonFile" accept=".json" hidden>
+            <button type="button" class="vd-st-btn" data-action="exportWorkshopJson"><i class="fa-solid fa-download"></i> Экспорт JSON</button>
+            <button type="button" class="vd-st-btn" data-action="importWorkshopJsonClick"><i class="fa-solid fa-upload"></i> Импорт JSON</button>
+          </div>
+        </div>
+      </section>
+    </div>
+    {{/if}}
+  </div>
+  {{/if}}
+  {{else}}
+  <div class="vd-st-clean"><p>На холсте нет открытой сцены.</p></div>
+  {{/if}}
+</div>

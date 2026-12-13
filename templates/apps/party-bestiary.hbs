@@ -1,0 +1,120 @@
+<div class="vd-tool-shell vd-pb-shell">
+  <header class="vd-tool-head">
+    <div>
+      <div class="vd-tool-kicker">Кодекс отряда · Знания сохраняются между сценами</div>
+      <h2>Бестиарий отряда ({{totalCount}})</h2>
+    </div>
+    {{#if gm}}
+    <div class="vd-btn-row">
+      <button type="button" class="vd-tbtn sm accent" data-action="addFromToken" data-tooltip="Открыть игрокам запись для выделенного токена чудовища"><i class="fa-solid fa-crosshairs"></i> С токена</button>
+      <button type="button" class="vd-tbtn sm primary" data-action="addFromPack"><i class="fa-solid fa-plus"></i> Из Бестиария</button>
+    </div>
+    {{/if}}
+  </header>
+
+  <div class="vd-pb-filters">
+    <input type="text" name="pbSearch" value="{{searchText}}" placeholder="Поиск чудовища, масла, ареала…">
+    <div class="vd-pb-cls-bar">
+      {{#each classes}}
+      <button type="button" class="vd-tbtn sm{{#if active}} primary{{/if}}" data-action="setClassFilter" data-cls="{{key}}">{{label}}</button>
+      {{/each}}
+    </div>
+  </div>
+
+  <div class="vd-pb-body">
+    <aside class="vd-pb-list">
+      {{#each entries}}
+      <a class="vd-pb-row{{#if selected}} active{{/if}}{{#if hidden}} hidden{{/if}}" data-action="selectEntry" data-key="{{key}}">
+        <img src="{{img}}" alt="{{name}}">
+        <div class="vd-pb-row-info">
+          <b>{{name}}</b>
+          <small>{{classLabel}}{{#if slain}} · повержено: {{slain}}{{/if}}</small>
+        </div>
+        <div class="vd-pb-badges">
+          {{#if commonUnlocked}}<i class="fa-solid fa-comments" data-tooltip="Народные поверья открыты"></i>{{/if}}
+          {{#if witcherUnlocked}}<i class="fa-solid fa-skull-crossbones" data-tooltip="Ведьмачьи знания и слабости открыты"></i>{{/if}}
+        </div>
+      </a>
+      {{else}}
+      <div class="vd-tool-empty">Записей пока нет. Проходите проверки «Монстрологии» в бою или расследованиях, чтобы заполнять Бестиарий!</div>
+      {{/each}}
+    </aside>
+
+    <section class="vd-pb-detail">
+      {{#if active}}
+        <div class="vd-pb-hero">
+          <img class="vd-pb-art" src="{{active.img}}" alt="{{active.name}}">
+          <div class="vd-pb-hero-meta">
+            <h3>{{active.name}}</h3>
+            <div class="vd-btn-row">
+              <span class="vd-pill gold">{{active.classLabel}}</span>
+              {{#if active.threatLabel}}<span class="vd-pill">{{active.threatLabel}}</span>{{/if}}
+              {{#if active.slain}}<span class="vd-pill tone-ok">Повержено: {{active.slain}}</span>{{/if}}
+            </div>
+            {{#if active.habitat}}<div class="muted"><b>Ареал:</b> {{active.habitat}}</div>{{/if}}
+            {{#if active.senses}}<div class="muted"><b>Чувства:</b> {{active.senses}}</div>{{/if}}
+          </div>
+          {{#if gm}}
+          <div class="vd-pb-gm-ctl">
+            <button type="button" class="vd-tbtn sm{{#if active.commonUnlocked}} accent{{/if}}" data-action="toggleUnlock" data-key="{{active.key}}" data-field="commonUnlocked" data-tooltip="Показать/скрыть народные поверья игрокам"><i class="fa-solid fa-comments"></i> Слухи</button>
+            <button type="button" class="vd-tbtn sm{{#if active.witcherUnlocked}} primary{{/if}}" data-action="toggleUnlock" data-key="{{active.key}}" data-field="witcherUnlocked" data-tooltip="Показать/скрыть ведьмачьи знания и подсказки HUD"><i class="fa-solid fa-skull-crossbones"></i> Знания</button>
+            <button type="button" class="vd-tbtn sm danger" data-action="deleteEntry" data-key="{{active.key}}" data-tooltip="Удалить запись"><i class="fa-solid fa-trash"></i></button>
+          </div>
+          {{/if}}
+        </div>
+
+        {{#if active.showWitcher}}
+        <div class="vd-tool-card vd-pb-tactics">
+          <h3>Подготовка к охоте и слабости</h3>
+          <div class="vd-pb-tac-grid">
+            {{#if active.weakMetal}}<div class="vd-pb-tac"><span>Металл</span><b>{{active.weakMetal}}</b></div>{{/if}}
+            {{#if active.oilHint}}<div class="vd-pb-tac"><span>Масло</span><b>{{active.oilHint}}</b></div>{{/if}}
+            {{#if active.signHint}}<div class="vd-pb-tac"><span>Знаки</span><b>{{active.signHint}}</b></div>{{/if}}
+            {{#if active.bombHint}}<div class="vd-pb-tac"><span>Бомбы</span><b>{{active.bombHint}}</b></div>{{/if}}
+          </div>
+          {{#if active.susceptibilities.length}}
+          <div class="vd-pb-line"><b>Уязвимости:</b> {{#each active.susceptibilities}}<span class="vd-pill tone-ok">{{this}}</span> {{/each}}</div>
+          {{/if}}
+          {{#if active.resistances.length}}
+          <div class="vd-pb-line"><b>Сопротивления:</b> {{#each active.resistances}}<span class="vd-pill tone-amber">{{this}}</span> {{/each}}</div>
+          {{/if}}
+          {{#if active.immunities.length}}
+          <div class="vd-pb-line"><b>Невосприимчивость:</b> {{#each active.immunities}}<span class="vd-pill tone-danger">{{this}}</span> {{/each}}</div>
+          {{/if}}
+          {{#if active.lootNames.length}}
+          <div class="vd-pb-line"><b>Добыча / трофеи:</b> {{#each active.lootNames}}{{#if @index}}, {{/if}}{{this}}{{/each}}</div>
+          {{/if}}
+        </div>
+        {{/if}}
+
+        {{#if active.showCommon}}
+        <div class="vd-tool-card">
+          <h3>Народные поверья {{#unless active.commonUnlocked}}<span class="muted">(скрыто от игроков)</span>{{/unless}}</h3>
+          <div class="vd-pb-lore">{{#if active.commonHtml}}{{{active.commonHtml}}}{{else}}<p class="muted">В народе об этой твари ходят лишь смутные слухи.</p>{{/if}}</div>
+        </div>
+        {{/if}}
+
+        {{#if active.showWitcher}}
+        <div class="vd-tool-card">
+          <h3>Ведьмачьи знания {{#unless active.witcherUnlocked}}<span class="muted">(скрыто от игроков)</span>{{/unless}}</h3>
+          <div class="vd-pb-lore">{{#if active.witcherHtml}}{{{active.witcherHtml}}}{{else}}<p class="muted">Особых заметок цеха об этой особи нет.</p>{{/if}}</div>
+        </div>
+        {{else}}
+        <div class="vd-tool-card">
+          <p class="muted"><i class="fa-solid fa-lock"></i> Слабости и ведьмачьи знания ещё не изучены — пройдите проверку «Монстрологии» (СЛ {{active.witcherDC}}).</p>
+        </div>
+        {{/if}}
+
+        <div class="vd-tool-card">
+          <div class="vd-card-top">
+            <h3>Полевые заметки отряда</h3>
+            <button type="button" class="vd-tbtn sm accent" data-action="saveNote" data-key="{{active.key}}"><i class="fa-solid fa-floppy-disk"></i> Сохранить</button>
+          </div>
+          <textarea name="partyNotes" rows="3" placeholder="Запишите наблюдения отряда: повадки, логово, чем удалось победить…">{{active.partyNotes}}</textarea>
+        </div>
+      {{else}}
+        <div class="vd-tool-empty">Выберите существо слева, чтобы открыть статью Бестиария отряда.</div>
+      {{/if}}
+    </section>
+  </div>
+</div>

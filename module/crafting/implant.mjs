@@ -64,7 +64,7 @@ function tierValue(key, tier) {
 
 /** Окно вживления: что, размер камня, какой маг (облик — PLAN 4.121). */
 export async function implantDialog(actor) {
-  if (actor?.type !== "character") return null;
+  if (actor?.type !== "character" && !(actor?.type === "monster" && actor.system?.isHumanoid)) return null;
   const count = implantsOf(actor).length;
   if (count >= IMPLANT_LIMIT) return refuse(`${actor.name}: уже вживлено ${count} — больше нельзя.`);
   // Маг — свой персонаж с Энергией (сам подопытный тоже), сильнейшие в Сотворении — первыми; магов нет — сам персонаж

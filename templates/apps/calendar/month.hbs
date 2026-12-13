@@ -14,17 +14,48 @@
     {{#each this}}
     {{#if empty}}<span class="cal-cell empty" role="gridcell"></span>
     {{else}}
-    <button type="button" role="gridcell" class="cal-cell{{#if today}} today{{/if}}{{#if past}} past{{/if}}{{#if fest.length}} fest{{/if}}"
-      {{#if ../../gm}}data-action="goDay"{{/if}} data-day="{{day}}" aria-label="{{day}}{{#if festTip}}, {{festTip}}{{/if}}{{#if moon}}, {{moon.label}}{{/if}}"
-      {{#if festTip}}data-tooltip="{{festTip}}{{#if moon}} · {{moon.label}}{{/if}}"{{else}}{{#if moon}}data-tooltip="{{moon.label}}"{{/if}}{{/if}}>
+    <button type="button" role="gridcell" class="cal-cell{{#if today}} today{{/if}}{{#if selected}} selected{{/if}}{{#if past}} past{{/if}}{{#if fest.length}} fest{{/if}}{{#if evCount}} has-ev{{/if}}"
+      data-action="selectDay" data-day="{{day}}" data-day-index="{{dayIndex}}" aria-label="{{day}}{{#if festTip}}, {{festTip}}{{/if}}{{#if moon}}, {{moon.label}}{{/if}}{{#if evCount}}, событий: {{evCount}}{{/if}}"
+      {{#if fullTip}}data-tooltip="{{fullTip}}"{{/if}}>
       <span class="cal-n">{{day}}</span>
       {{#if festName}}<span class="cal-cell-fest"><i class="{{fest.[0].glyph}}" aria-hidden="true"></i><span>{{festName}}{{#if festMore}} +{{festMore}}{{/if}}</span></span>{{/if}}
+      {{#if evCount}}<span class="cal-ev-dots" aria-hidden="true">{{#each evDots}}<i class="cal-ev-dot is-{{this}}"></i>{{/each}}{{#if evCount}}<small>{{evCount}}</small>{{/if}}</span>{{/if}}
       {{#if moon}}<span class="cal-cell-moon">{{{moon.svg}}}</span>{{/if}}
     </button>
     {{/if}}
     {{/each}}
     {{/each}}
   </div>
+
+  {{#if selectedDayInfo}}
+  <div class="cal-agenda">
+    <div class="cal-agenda-h">
+      <div class="cal-agenda-title">
+        <b>{{selectedDayInfo.dateLabel}}</b>
+        <span>{{selectedDayInfo.weekdayLabel}} · {{selectedDayInfo.moonLabel}}</span>
+      </div>
+      {{#if gm}}
+      <div class="cal-agenda-acts">
+        <button type="button" class="rs-btn" data-action="addDayReminder" data-day-index="{{selectedDayInfo.dayIndex}}" data-tooltip="Добавить таймер ГМа на этот день"><i class="fa-solid fa-bell"></i> Таймер</button>
+        {{#unless selectedDayInfo.isToday}}
+        <button type="button" class="rs-btn" data-action="goDay" data-day="{{selectedDayInfo.day}}" data-month="{{selectedDayInfo.month}}" data-year="{{selectedDayInfo.year}}" data-tooltip="Перевести время мира на эту дату"><i class="fa-solid fa-forward"></i> Перемотать</button>
+        {{/unless}}
+      </div>
+      {{/if}}
+    </div>
+    <ul class="cal-agenda-list">
+      {{#each selectedDayInfo.fest}}
+      <li class="is-fest"><i class="{{glyph}}" aria-hidden="true"></i> <span><b>{{name}}</b>{{#if text}} — {{text}}{{/if}}</span></li>
+      {{/each}}
+      {{#each selectedDayInfo.events}}
+      <li class="is-{{kind}}{{#if done}} is-done{{/if}}"><i class="{{icon}}" aria-hidden="true"></i> <span>{{label}}</span><small>{{timeLabel}}</small></li>
+      {{/each}}
+      {{#unless selectedDayInfo.fest.length}}{{#unless selectedDayInfo.events.length}}
+      <li class="cal-agenda-empty">На этот день событий нет.{{#if gm}} Нажмите «Таймер» или Shift+клик по дате для перемотки.{{/if}}</li>
+      {{/unless}}{{/unless}}
+    </ul>
+  </div>
+  {{/if}}
 
   {{#if gm}}
   <div class="cal-set">
@@ -36,7 +67,7 @@
       <input type="time" name="cal-time" value="{{d.timeLabel}}" aria-label="Время">
       <button type="button" data-action="setTime" class="cal-set-go">Поставить</button>
     </div>
-    <span class="cal-hint">или щёлкните день в сетке</span>
+    <span class="cal-hint">щёлкните день для повестки · Shift+клик — перемотка</span>
   </div>
   {{/if}}
 </section>

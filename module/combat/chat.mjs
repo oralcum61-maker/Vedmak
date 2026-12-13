@@ -1,11 +1,13 @@
 // Кнопки боевых карточек в чате.
 
-import { defend } from "./defense.mjs";
+import { defend, bestDefense } from "./defense.mjs";
 import { repeatAttack } from "./attack.mjs";
 import { damageFromDefense, requestApplyDamage, requestUndoDamage, explodeAmmo, hitStatusDone, damageQuotaUsed, defenseDamageApplied } from "./damage.mjs";
 import { unappliedDamageForDefense } from "./damage/apply.mjs";
 import { rollStunSave, deathSaveDialog, rollFearSave, clearStatusCheck, escapeGrapple, clearGrappleStatuses, rollTailBalanceSave } from "./saves.mjs";
-import { resolveActor, asGM, doneKey, sourceOfResult } from "./common.mjs";
+import { resolveActor, asGM, doneKey, sourceOfResult, proxyMessageMode, defaultMessageMode } from "./common.mjs";
+import { CRIT_LEVELS, critLevelFor } from "../config/combat.mjs";
+import { esc, renderTemplate } from "../util.mjs";
 import { requestSpellEffects, ritualFocus, extendOptionalSpell, declineOptionalSpell } from "../magic/effects.mjs";
 import { stubbornReroll } from "../character/stubborn.mjs";
 import { registeredChatAction } from "./chat-actions.mjs";
@@ -120,6 +122,197 @@ const ACTIONS = {
     if (!actor) return;
     const { touchDimeritium } = await import("../magic/dimeritium.mjs");
     return touchDimeritium(actor);
+  },
+
+  /** Автозащита за игрока/цель (ГМ, PLAN 4.363): когда игрок отошёл или нужно быстро отыграть толпу. */
+  async autoDefendTarget(message) {
+    if (!game.user.isGM) return ui.notifications.warn("Автозащита за цель доступна только ведущему.");
+    const atk = message.flags?.vedmak?.attack;
+    if (!atk || atk.reverted) return;
+    const defended = message.flags?.vedmak?.defended ?? {};
+    const targets = (atk.targets ?? []).filter(t => {
+      const dk = doneKey(t.tokenUuid ?? t.actorUuid);
+      return !(defended[dk] && game.messages.has(defended[dk]));
+    });
+    if (!targets.length) return ui.notifications.info("Все цели этой атаки уже защитились.");
+    const attacker = resolveActor(atk.attacker?.tokenUuid) ?? resolveActor(atk.attacker?.actorUuid);
+    const mode = proxyMessageMode(attacker, atk.config?.messageMode ?? defaultMessageMode());
+    let count = 0;
+    for (const target of targets) {
+      const actor = resolveActor(target.tokenUuid) ?? resolveActor(target.actorUuid);
+      if (!actor) continue;
+      await defend(message, target, bestDefense(actor, atk), { skipDialog: true, messageMode: mode, auto: true });
+      count++;
+    }
+    if (count) ui.notifications.info(`Выполнена автозащита для целей: ${count}.`);
+  },
+
+  /** Полный откат атаки ведущим (PLAN 4.363): возвращает Вын, боеприпас, разряженность, Удачу, Адреналин и невидимость. */
+  async undoAttack(message) {
+    if (!game.user.isGM) return ui.notifications.warn("Откатить атаку может только ведущий.");
+    const atk = message.flags?.vedmak?.attack;
+    if (!atk) return;
+    if (atk.reverted) return ui.notifications.info("Эта атака уже отменена.");
+    const meta = atk.undoMeta ?? {};
+    const actor = resolveActor(atk.attacker?.tokenUuid) ?? resolveActor(atk.attacker?.actorUuid);
+    const refundNotes = [];
+    if (actor) {
+      const upd = {};
+      if (meta.staSpent > 0 && (actor.system.sta?.max ?? 0) > 0) {
+        upd["system.sta.value"] = Math.min(actor.system.sta.max, (Number(actor.system.sta.value) || 0) + meta.staSpent);
+        refundNotes.push(`+${meta.staSpent} Вын`);
+      }
+      if (meta.luckSpent > 0 && actor.system.luck) {
+        upd["system.luck.value"] = Math.min(actor.system.luck.max ?? 99, (Number(actor.system.luck.value) || 0) + meta.luckSpent);
+        refundNotes.push(`+${meta.luckSpent} Удачи`);
+      }
+      if (meta.adrenSpent > 0 && actor.system.adrenaline) {
+        upd["system.adrenaline.value"] = (Number(actor.system.adrenaline.value) || 0) + meta.adrenSpent;
+        refundNotes.push(`+${meta.adrenSpent} Адреналина`);
+      }
+      if (Object.keys(upd).length) await actor.update(upd);
+      if (meta.ammoItemId) {
+        const ammo = actor.items.get(meta.ammoItemId);
+        if (ammo) {
+          await ammo.update({ "system.quantity": (Number(ammo.system.quantity) || 0) + 1 });
+          refundNotes.push(`+1 ${ammo.name}`);
+        }
+      }
+      if (meta.setUnloaded && meta.weaponItemId) {
+        const wep = actor.items.get(meta.weaponItemId);
+        if (wep?.getFlag("vedmak", "unloaded")) {
+          await wep.unsetFlag("vedmak", "unloaded");
+          refundNotes.push("заряжено");
+        }
+      }
+      if (meta.droppedInvis) {
+        await actor.toggleStatusEffect("invisible", { active: true });
+        refundNotes.push("невидимость");
+      }
+    }
+    const nextNotes = [...(atk.notes ?? []), `Откат ведущего${refundNotes.length ? ` (${refundNotes.join(", ")})` : ""}.`];
+    const nextAtk = { ...atk, reverted: true, notes: nextNotes };
+    const content = await renderTemplate("systems/vedmak/templates/chat/attack.hbs", { ...nextAtk, hasTargets: (nextAtk.targets?.length ?? 0) > 0 });
+    await message.update({ content, "flags.vedmak.attack": nextAtk });
+    ui.notifications.info(`Атака отменена${refundNotes.length ? `: возвращено ${refundNotes.join(", ")}` : ""}.`);
+  },
+
+  /** Полный откат защиты ведущим (PLAN 4.363): возвращает Вын, счётчик защит, износ щита/оружия, Удачу и открывает защиту на карточке атаки. */
+  async undoDefense(message) {
+    if (!game.user.isGM) return ui.notifications.warn("Откатить защиту может только ведущий.");
+    const def = message.flags?.vedmak?.defense;
+    if (!def) return;
+    if (def.reverted) return ui.notifications.info("Эта защита уже отменена.");
+    const meta = def.undoMeta ?? {};
+    const actor = resolveActor(def.defender?.tokenUuid) ?? resolveActor(def.defender?.actorUuid);
+    const refundNotes = [];
+    if (actor) {
+      const upd = {};
+      if (meta.staSpent > 0 && (actor.system.sta?.max ?? 0) > 0) {
+        upd["system.sta.value"] = Math.min(actor.system.sta.max, (Number(actor.system.sta.value) || 0) + meta.staSpent);
+        refundNotes.push(`+${meta.staSpent} Вын`);
+      }
+      if (meta.luckSpent > 0 && actor.system.luck) {
+        upd["system.luck.value"] = Math.min(actor.system.luck.max ?? 99, (Number(actor.system.luck.value) || 0) + meta.luckSpent);
+        refundNotes.push(`+${meta.luckSpent} Удачи`);
+      }
+      if (Object.keys(upd).length) await actor.update(upd);
+      if (meta.wearItemId && meta.wearLoss > 0) {
+        const it = actor.items.get(meta.wearItemId);
+        if (it) {
+          const srcRel = it._source?.system?.reliability;
+          if (srcRel) {
+            await it.update({ "system.reliability.value": Math.min(srcRel.max || 99, (Number(srcRel.value) || 0) + meta.wearLoss) });
+            refundNotes.push(`+${meta.wearLoss} над. ${it.name}`);
+          }
+        }
+      }
+    }
+    if (meta.combatantId) {
+      const combat = (meta.combatId ? game.combats?.get(meta.combatId) : null) ?? game.combat;
+      const c = combat?.combatants?.get(meta.combatantId);
+      const curDef = c?.getFlag("vedmak", "defenses");
+      if (c && curDef && curDef.count > 0) {
+        await c.setFlag("vedmak", "defenses", { round: curDef.round, count: Math.max(0, curDef.count - 1) });
+        refundNotes.push("счётчик защит −1");
+      }
+    }
+    // Разблокируем кнопки защиты на исходной карточке атаки
+    const atkMsg = def.attackMessageId ? game.messages.get(def.attackMessageId) : null;
+    if (atkMsg?.flags?.vedmak?.defended) {
+      const dk = doneKey(def.defender?.tokenUuid ?? def.defender?.actorUuid);
+      if (atkMsg.flags.vedmak.defended[dk]) {
+        await atkMsg.update({ [`flags.vedmak.defended.${dk}`]: _del });
+      }
+    }
+    const nextNotes = [...(def.notes ?? []), `Откат защиты ведущим${refundNotes.length ? ` (${refundNotes.join(", ")})` : ""}.`];
+    const nextDef = { ...def, reverted: true, canDamage: false, canApplyEffects: false, notes: nextNotes };
+    const content = await renderTemplate("systems/vedmak/templates/chat/defense.hbs", nextDef);
+    await message.update({ content, "flags.vedmak.defense": nextDef });
+    ui.notifications.info(`Защита отменена${refundNotes.length ? `: ${refundNotes.join(", ")}` : ""}.`);
+  },
+
+  /** Быстрая поправка итога броска ведущим (±N на карточках атаки, защиты и проверки, PLAN 4.363). */
+  async tweakRollTotal(message) {
+    if (!game.user.isGM) return ui.notifications.warn("Править итог броска может только ведущий.");
+    const f = message.flags?.vedmak ?? {};
+    const kind = f.attack ? "attack" : f.defense ? "defense" : f.check ? "check" : "";
+    if (!kind) return;
+    const delta = await foundry.applications.api.DialogV2.prompt({
+      window: { title: "Поправка итога броска (ГМ)", icon: "fa-solid fa-sliders" },
+      classes: ["vedmak", "vedmak-dialog"],
+      content: `<div class="vedmak-roll-dialog">
+        <div class="form-group"><label>Сдвиг итога (±число)</label><input type="number" name="delta" value="1" step="1" autofocus></div>
+        <div class="form-group"><label>Причина (необязательно)</label><input type="text" name="reason" placeholder="Например: укрытие, возвышенность, забытый бонус"></div>
+      </div>`,
+      ok: {
+        label: "Применить",
+        callback: (_e, btn) => ({
+          delta: Math.trunc(Number(btn.form.elements.delta?.value) || 0),
+          reason: String(btn.form.elements.reason?.value ?? "").trim()
+        })
+      },
+      rejectClose: false
+    });
+    if (!delta || !delta.delta) return;
+    const sign = delta.delta > 0 ? `+${delta.delta}` : `−${Math.abs(delta.delta)}`;
+    const noteTxt = `Поправка ГМ: ${sign}${delta.reason ? ` (${delta.reason})` : ""}.`;
+
+    if (kind === "attack") {
+      const next = foundry.utils.deepClone(f.attack);
+      next.roll = { ...next.roll, total: (Number(next.roll?.total) || 0) + delta.delta };
+      next.notes = [...(next.notes ?? []), noteTxt];
+      const content = await renderTemplate("systems/vedmak/templates/chat/attack.hbs", { ...next, hasTargets: (next.targets?.length ?? 0) > 0 });
+      await message.update({ content, "flags.vedmak.attack": next });
+    } else if (kind === "defense") {
+      const next = foundry.utils.deepClone(f.defense);
+      next.total = (Number(next.total) || 0) + delta.delta;
+      if (next.roll) next.roll = { ...next.roll, total: next.total };
+      if (next.dc !== null && next.dc !== undefined) next.dc = next.total;
+      const atkTotal = Number(next.attack?.total) || 0;
+      next.margin = atkTotal - next.total;
+      next.hit = next.defense === "dispel" ? next.margin >= 0 : next.margin > 0;
+      const critAllowed = !next.attack?.spell || next.attack.spell.canCrit;
+      const critLevel = next.hit && critAllowed && !next.auto && !next.attack?.noDamage ? critLevelFor(next.margin) : null;
+      next.critLevel = next.damageOnBlock ? null : critLevel;
+      next.critLabel = critLevel && !next.damageOnBlock ? CRIT_LEVELS[critLevel].label : "";
+      next.canDamage = (next.hit || next.damageOnBlock) && !next.attack?.noDamage;
+      next.notes = [...(next.notes ?? []), noteTxt];
+      const content = await renderTemplate("systems/vedmak/templates/chat/defense.hbs", next);
+      await message.update({ content, "flags.vedmak.defense": next });
+    } else if (kind === "check") {
+      const next = foundry.utils.deepClone(f.check);
+      next.total = (Number(next.total) || 0) + delta.delta;
+      if (next.dc !== null && next.dc !== undefined) {
+        next.margin = next.total - next.dc;
+        next.success = next.total > next.dc;
+      }
+      const nextParts = [...(next.parts ?? []), { label: delta.reason ? `Поправка ГМ (${delta.reason})` : "Поправка ГМ", value: delta.delta }];
+      next.parts = nextParts;
+      const content = await renderTemplate("systems/vedmak/templates/chat/check.hbs", next);
+      await message.update({ content, "flags.vedmak.check": next });
+    }
+    ui.notifications.info(`Итог броска изменён (${sign}).`);
   }
 };
 
@@ -218,6 +411,38 @@ function markDoneButtons(message, html) {
         if (direct && typeof direct !== "object") hit ||= direct;
       }
       if (hit) applied(b, typeof hit === "string" ? hit : b.textContent.trim());
+    }
+  }
+  if (flags?.attack?.reverted || flags?.defense?.reverted) {
+    html.querySelector(".vedmak-card")?.classList.add("is-reverted");
+  }
+  // Встроенные инструменты ведущего на боевых карточках (Автозащита, ±Итог, Откат атаки/защиты — PLAN 4.363)
+  if (game.user.isGM && (flags?.attack || flags?.defense || flags?.check)) {
+    const card = html.querySelector(".vedmak-card");
+    if (card && !card.querySelector(".vd-gm-card-ctl")) {
+      const bar = document.createElement("div");
+      bar.className = "vd-gm-card-ctl vd-gm-only";
+      const btns = [];
+      if (flags.attack && !flags.attack.reverted) {
+        const hasPending = (flags.attack.targets ?? []).some(t => {
+          const dk = doneKey(t.tokenUuid ?? t.actorUuid);
+          return !(flags.defended?.[dk] && game.messages.has(flags.defended[dk]));
+        });
+        if (hasPending) {
+          btns.push(`<button type="button" data-vedmak="autoDefendTarget" data-tooltip="Бросить лучшую защиту за все не защитившиеся цели"><i class="fa-solid fa-shield"></i> Автозащита</button>`);
+        }
+        btns.push(`<button type="button" data-vedmak="tweakRollTotal" data-tooltip="Подправить итог броска (±N)"><i class="fa-solid fa-sliders"></i> ±Итог</button>`);
+        btns.push(`<button type="button" data-vedmak="undoAttack" data-tooltip="Откатить атаку и вернуть потраченные ресурсы"><i class="fa-solid fa-rotate-left"></i> Откат</button>`);
+      } else if (flags.defense && !flags.defense.reverted) {
+        btns.push(`<button type="button" data-vedmak="tweakRollTotal" data-tooltip="Подправить итог защиты (±N)"><i class="fa-solid fa-sliders"></i> ±Итог</button>`);
+        btns.push(`<button type="button" data-vedmak="undoDefense" data-tooltip="Откатить защиту, вернуть Вын/износ и открыть защиту на атаке"><i class="fa-solid fa-rotate-left"></i> Откат</button>`);
+      } else if (flags.check) {
+        btns.push(`<button type="button" data-vedmak="tweakRollTotal" data-tooltip="Подправить итог проверки (±N)"><i class="fa-solid fa-sliders"></i> ±Итог</button>`);
+      }
+      if (btns.length) {
+        bar.innerHTML = btns.join("");
+        card.append(bar);
+      }
     }
   }
 }

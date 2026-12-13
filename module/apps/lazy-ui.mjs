@@ -2,6 +2,7 @@
 // регистрируют кнопки, хуки, ленивую загрузку vedmak-rare.min.css и меню настроек без жадной загрузки тяжёлых приложений при старте мира.
 
 import { registerGMHandler, registerLazyGMHandler, registerBroadcast, resolveActor } from "../core/sockets.mjs";
+import { registerLazyChatAction } from "../core/chat-actions.mjs";
 import { esc, partyActors, renderTemplate, setting } from "../util.mjs";
 import { ctEnabled } from "../config/combat-techniques.mjs";
 
@@ -279,6 +280,8 @@ export const gmScreenLazyApi = {
 
 export function registerGmScreenLazy() {
   game.settings.register(SYS, "gmNotes", { scope: "world", config: false, type: String, default: "" });
+  registerLazyChatAction("gmRevealTable", loadGmScreen);
+  registerLazyChatAction("gmCopyToSceneNotes", loadGmScreen);
   game.keybindings.register(SYS, "gmScreen", {
     name: "Экран ведущего",
     hint: "Открыть или закрыть экран ведущего: герои, тайные проверки, справочник, генераторы, заметки.",
@@ -465,9 +468,17 @@ export function registerMapBattleLazy() {
 
   const tokenCenter = (t, at = t.movement?.destination ?? t) => {
     const size = t.parent?.grid?.size ?? 100;
-    return { x: at.x + (t.width * size) / 2, y: at.y + (t.height * size) / 2, elevation: at.elevation ?? t.elevation ?? 0 };
+    return {
+      x: at.x + (t.width * size) / 2,
+      y: at.y + (t.height * size) / 2,
+      elevation: at.elevation ?? t.elevation ?? 0,
+      level: at.level ?? t.level ?? null
+    };
   };
   const inContact = (a, b, ca) => {
+    const la = ca.level ?? a.level ?? null;
+    const lb = b.level ?? null;
+    if (la && lb && la !== lb) return false;
     const size = a.parent?.grid?.size ?? 100;
     const cb = tokenCenter(b);
     return Math.hypot(ca.x - cb.x, ca.y - cb.y) <= ((a.width + b.width) * size) / 2 + size * 0.6;
@@ -712,5 +723,269 @@ export function registerSceneNexusLazy() {
     if (setting("sceneNexus", true)) {
       loadSceneNexus().catch(err => console.error("vedmak | SceneNexus", err));
     }
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Студия этажей и слоёв + PIXI «Калька» (apps/scene-studio.mjs, лениво)     */
+/* -------------------------------------------------------------------------- */
+
+let sceneStudioPromise = null;
+const loadSceneStudio = () => (sceneStudioPromise ??= Promise.all([
+  ensureRareCss(),
+  import("./scene-studio.mjs")
+]).then(([, m]) => m));
+
+export function openSceneStudioLazy(opts = {}) {
+  return lazyOpenHandle(() => loadSceneStudio().then(m => m.SceneStudioApp.open(opts)));
+}
+
+export function toggleSceneStudioLazy(opts = {}) {
+  const existing = foundry.applications.instances.get("vedmak-scene-studio");
+  if (existing?.rendered) {
+    existing.close();
+    return null;
+  }
+  return openSceneStudioLazy(opts);
+}
+
+export const sceneStudioLazyApi = {
+  open: opts => openSceneStudioLazy(opts),
+  toggle: opts => toggleSceneStudioLazy(opts),
+  openCompact: () => openSceneStudioLazy({ compact: true }),
+  undo: () => import("./scene-workshop-undo.mjs").then(m => m.undoSceneAction(canvas?.scene)),
+  redo: () => import("./scene-workshop-undo.mjs").then(m => m.redoSceneAction(canvas?.scene)),
+  stopCanvasMode: () => import("./scene-workshop-grid.mjs").then(m => m.stopActiveCanvasMode()),
+  get instance() { return foundry.applications.instances.get("vedmak-scene-studio") ?? null; },
+  onion: {
+    getState: () => import("./scene-onion.mjs").then(m => m.getOnionState()),
+    setState: patch => import("./scene-onion.mjs").then(m => m.setOnionState(patch)),
+    toggle: () => import("./scene-onion.mjs").then(m => m.toggleOnion()),
+    reset: () => import("./scene-onion.mjs").then(m => m.resetOnionState()),
+    redraw: () => import("./scene-onion.mjs").then(m => m.redrawOnion()),
+    destroy: () => import("./scene-onion.mjs").then(m => m.destroyOnion()),
+    nudge: (lvl, patch) => import("./scene-onion.mjs").then(m => m.nudgeLevelTexture(lvl, patch))
+  },
+  los: {
+    toggle: () => import("./scene-onion.mjs").then(m => m.toggleLos3D()),
+    draw: (a, b) => import("./scene-onion.mjs").then(m => m.drawLos3D(a, b)),
+    clear: () => import("./scene-onion.mjs").then(m => m.clearLos3D())
+  }
+};
+
+/* -------------------------------------------------------------------------- */
+/*  Инструменты кампании 4.362: Кузница НИП, Межсезонье, Погоня, Поход, Том   */
+/* -------------------------------------------------------------------------- */
+
+export const npcForgeLazyApi = {
+  open: opts => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./npc-forge.mjs")]).then(([, m]) => m.NpcForgeApp.open(opts))),
+  generate: opts => import("./npc-forge.mjs").then(m => m.generateNpcBlueprint(opts)),
+  create: (bp, opts) => import("./npc-forge.mjs").then(m => m.createForgedNpc(bp, opts))
+};
+
+export const downtimeLazyApi = {
+  open: opts => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./downtime-app.mjs")]).then(([, m]) => m.DowntimeApp.open(opts))),
+  execute: plan => import("./downtime-app.mjs").then(m => m.executeDowntime(plan))
+};
+
+export const chaseStealthLazyApi = {
+  open: opts => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./chase-stealth.mjs")]).then(([, m]) => m.ChaseStealthApp.open(opts))),
+  runChaseRound: st => import("./chase-stealth.mjs").then(m => m.runChaseRound(st)),
+  runStealthChecks: (st, id) => import("./chase-stealth.mjs").then(m => m.runStealthChecks(st, id)),
+  triggerAlarm: st => import("./chase-stealth.mjs").then(m => m.triggerStealthAlarm(st))
+};
+
+export const travelLazyApi = {
+  open: opts => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./travel-planner.mjs")]).then(([, m]) => m.TravelPlannerApp.open(opts))),
+  executeDay: st => import("./travel-planner.mjs").then(m => m.executeTravelDay(st)),
+  countRations: actors => import("./travel-planner.mjs").then(m => m.countPartyRationDays(actors)),
+  openAmbush: opts => import("../map/biome-scenes.mjs").then(m => m.openBiomeAmbushScene(opts)),
+  configBiomes: () => import("../map/biome-scenes.mjs").then(m => m.openBiomeSceneConfigDialog())
+};
+
+export const tomeProceduresLazyApi = {
+  open: (actor, opts) => Promise.all([ensureRareCss(), import("../crafting/tome-procedures.mjs")]).then(([, m]) => m.openTomeProcedureDialog(actor, opts)),
+  runSlot: (actor, recipe, opts) => Promise.all([ensureRareCss(), import("../crafting/tome-procedures.mjs")]).then(([, m]) => m.runSlotProcedure(actor, recipe, opts)),
+  runMutation: (actor, opts) => Promise.all([ensureRareCss(), import("../crafting/tome-procedures.mjs")]).then(([, m]) => m.runMutationProcedure(actor, opts))
+};
+
+export const partyBestiaryLazyApi = {
+  open: opts => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./party-bestiary-app.mjs")]).then(([, m]) => m.PartyBestiaryApp.open(opts))),
+  unlock: (monster, kind, opts) => import("../campaign/party-bestiary.mjs").then(m => m.unlockBestiaryEntry(monster, kind, opts)),
+  list: opts => import("../campaign/party-bestiary.mjs").then(m => m.listBestiaryEntries(opts)),
+  get: key => import("../campaign/party-bestiary.mjs").then(m => m.getBestiaryEntry(key)),
+  hintFor: monster => import("../campaign/party-bestiary.mjs").then(m => m.bestiaryHudHintFor(monster)),
+  recordSlain: monsters => import("../campaign/party-bestiary.mjs").then(m => m.recordBestiarySlain(monsters))
+};
+
+/** Регистрация Бестиария отряда: сокет + кнопка в Журнале (видна и игрокам, и ведущему). */
+export function registerPartyBestiaryUiLazy() {
+  registerLazyGMHandler("partyBestiaryOp", () => import("../campaign/party-bestiary.mjs").then(m => {
+    m.registerPartyBestiary();
+    return m;
+  }));
+  Hooks.on("renderJournalDirectory", (_app, html) => {
+    const root = html instanceof HTMLElement ? html : html?.[0];
+    const header = root?.querySelector(".directory-header .header-actions") ?? root?.querySelector(".directory-header");
+    if (!header || header.querySelector(".vd-bestiary-btn")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "vd-bestiary-btn";
+    btn.innerHTML = '<i class="fa-solid fa-book-skull"></i> Бестиарий';
+    btn.dataset.tooltip = "Бестиарий отряда: изученные чудовища, слабости, масла, знаки и заметки";
+    btn.addEventListener("click", () => partyBestiaryLazyApi.open());
+    header.append(btn);
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Живые инструменты ГМ 4.363: Часы/Таймер, Аудиопульт, Раздатки и Показ     */
+/* -------------------------------------------------------------------------- */
+
+export const clocksLazyApi = {
+  open: () => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./clocks-timers.mjs")]).then(([, m]) => m.ClocksTimersApp.open())),
+  create: opts => import("./clocks-timers.mjs").then(m => m.createClock(opts)),
+  tick: (id, delta) => import("./clocks-timers.mjs").then(m => m.tickClock(id, delta)),
+  delete: id => import("./clocks-timers.mjs").then(m => m.deleteClock(id)),
+  list: () => import("./clocks-timers.mjs").then(m => m.readClocksStore().clocks),
+  startTimer: (sec, label) => import("./clocks-timers.mjs").then(m => m.startCountdownTimer(sec, label)),
+  stopTimer: () => import("./clocks-timers.mjs").then(m => m.stopCountdownTimer())
+};
+
+export const soundboardLazyApi = {
+  open: () => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./soundboard.mjs")]).then(([, m]) => m.SoundboardApp.open())),
+  play: key => import("./soundboard.mjs").then(m => m.broadcastGmSound(key)),
+  playPlaylist: (ref, opts) => import("./soundboard.mjs").then(m => m.playMoodPlaylist(ref, opts))
+};
+
+export const handoutsLazyApi = {
+  open: () => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./handouts-spotlight.mjs")]).then(([, m]) => m.HandoutsSpotlightApp.open())),
+  show: opts => Promise.all([ensureRareCss(), import("./handouts-spotlight.mjs")]).then(([, m]) => m.showWitcherHandout(opts)),
+  spotlight: opts => Promise.all([ensureRareCss(), import("./handouts-spotlight.mjs")]).then(([, m]) => m.showArtSpotlight(opts))
+};
+
+export const campaignHubLazyApi = {
+  open: opts => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./campaign-hub.mjs")]).then(([, m]) => m.CampaignHubApp.open(opts))),
+  appendLog: (text, opts) => import("./campaign-hub.mjs").then(m => m.appendSessionLog(text, opts)),
+  buildDiscordRecap: opts => import("./campaign-hub.mjs").then(m => m.buildDiscordRecap(opts)),
+  listNpcs: opts => import("./campaign-hub.mjs").then(m => m.listNpcDirectory(opts))
+};
+
+export const gmGeneratorsLazyApi = {
+  open: opts => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./gm-generators.mjs")]).then(([, m]) => m.GmGeneratorsApp.open(opts))),
+  generateLoot: opts => import("./gm-generators.mjs").then(m => m.generateLootParcel(opts)),
+  scaleMonster: (uuid, opts) => import("./gm-generators.mjs").then(m => m.scaleMonsterActor(uuid, opts)),
+  buildMonster: opts => import("./gm-generators.mjs").then(m => m.buildQuickMonster(opts)),
+  generateContract: opts => import("./gm-generators.mjs").then(m => m.generateTurnkeyContract(opts))
+};
+
+/** Лёгкая регистрация сокетов вещания (звуки, таймер, раздатки, арт) + кнопка Spotlight в TokenHUD + автомузыка боя. */
+export function registerGmLiveToolsLazy() {
+  registerBroadcast("gmSound", data => {
+    if (data?.key) import("../fx/sounds.mjs").then(m => m.playSound(data.key)).catch(() => {});
+  });
+  registerBroadcast("gmTimer", data => {
+    Promise.all([ensureRareCss(), import("./clocks-timers.mjs")]).then(([, m]) => m.handleTimerBroadcast(data)).catch(() => {});
+  });
+  registerBroadcast("artSpotlight", data => {
+    Promise.all([ensureRareCss(), import("./handouts-spotlight.mjs")]).then(([, m]) => m.renderArtSpotlightOverlay(data)).catch(() => {});
+  });
+  registerBroadcast("witcherHandout", data => {
+    Promise.all([ensureRareCss(), import("./handouts-spotlight.mjs")]).then(([, m]) => m.renderHandoutOverlay(data)).catch(() => {});
+  });
+
+  Hooks.once("ready", () => {
+    // Показываем закреплённые часы сразу при входе (если они есть)
+    try {
+      const store = game.settings.get(SYS, "progressClocks");
+      if (store?.clocks?.some(c => c.pinned && (game.user.isGM || c.visibleToPlayers))) {
+        Promise.all([ensureRareCss(), import("./clocks-timers.mjs")]).then(([, m]) => m.renderClocksHud()).catch(() => {});
+      }
+      const ap = game.settings.get(SYS, "combatAutoPlaylist");
+      if (game.user.isGM && ap?.enabled) {
+        import("./soundboard.mjs").then(m => m.registerCombatAudioHooks()).catch(() => {});
+      }
+    } catch {}
+  });
+  // Также подхватываем включение автомузыки во время сессии без перезагрузки
+  Hooks.on("combatStart", () => {
+    if (!game.users.activeGM?.isSelf) return;
+    try {
+      if (game.settings.get(SYS, "combatAutoPlaylist")?.enabled) {
+        import("./soundboard.mjs").then(m => {
+          m.registerCombatAudioHooks();
+          const cfg = m.readAutoPlaylistConfig();
+          if (cfg.combatPlaylistId) m.playMoodPlaylist(cfg.combatPlaylistId);
+        }).catch(() => {});
+      }
+    } catch {}
+  });
+
+  // Кнопка «Показать портрет игрокам» в TokenHUD (только ГМ)
+  Hooks.on("renderTokenHUD", (hud, html) => {
+    if (!game.user?.isGM) return;
+    const root = html instanceof HTMLElement ? html : html?.[0];
+    const col = root?.querySelector(".col.right");
+    if (!col || col.querySelector(".vd-spotlight-hud")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "control-icon vd-spotlight-hud";
+    btn.dataset.tooltip = "Показать портрет этого существа/НИП игрокам";
+    btn.innerHTML = '<i class="fa-solid fa-image"></i>';
+    btn.addEventListener("click", ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const tok = hud?.object;
+      const actor = tok?.actor;
+      if (!actor) return;
+      const alias = String(actor.getFlag("vedmak", "hiddenName") || "").trim();
+      handoutsLazyApi.spotlight({
+        img: actor.img || tok.document?.texture?.src,
+        title: alias || tok.name,
+        subtitle: "",
+        actorUuid: actor.uuid
+      });
+    });
+    col.append(btn);
+  });
+
+  // Авто-летопись сессии: при включённой записи фиксирует итоги боёв и выдачи наград
+  Hooks.on("deleteCombat", combat => {
+    if (!game.users.activeGM?.isSelf || !combat?.started || !(combat.round >= 1)) return;
+    try {
+      if (!game.settings.get(SYS, "campaignHub")?.log?.recording) return;
+      const foes = [...combat.combatants].filter(c => c.actor?.type === "monster" && (c.defeated || (c.actor.system?.hp?.value ?? 1) <= 0)).map(c => c.name);
+      const text = `Завершён бой (${combat.round} р.)${foes.length ? ` — повержены: ${foes.slice(0, 6).join(", ")}` : ""}.`;
+      import("./campaign-hub.mjs").then(m => m.appendSessionLog(text, { category: "combat", isPublic: true })).catch(() => {});
+    } catch {}
+  });
+  Hooks.on("createChatMessage", msg => {
+    if (!game.users.activeGM?.isSelf) return;
+    const rw = msg?.flags?.[SYS]?.reward;
+    if (!rw) return;
+    try {
+      if (!game.settings.get(SYS, "campaignHub")?.log?.recording) return;
+      const bits = [rw.totalIp ? `О.У. (${rw.totalIp})` : "", rw.coins ? `монеты (${rw.coins} ${rw.currency || ""})` : ""].filter(Boolean);
+      if (bits.length) {
+        import("./campaign-hub.mjs").then(m => m.appendSessionLog(`Выдана награда отряду: ${bits.join(", ")}.`, { category: "reward", isPublic: true })).catch(() => {});
+      }
+    } catch {}
+  });
+}
+
+/** Кнопка «Кузница НИП» в каталоге актёров (только ведущему). */
+export function registerCampaignToolsUiLazy() {
+  Hooks.on("renderActorDirectory", (_app, html) => {
+    if (!game.user?.isGM) return;
+    const root = html instanceof HTMLElement ? html : html?.[0];
+    const header = root?.querySelector(".directory-header .header-actions") ?? root?.querySelector(".directory-header");
+    if (!header || header.querySelector(".vd-npc-forge-btn")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "vd-npc-forge-btn";
+    btn.innerHTML = '<i class="fa-solid fa-user-plus"></i> Кузница НИП';
+    btn.dataset.tooltip = "Генератор живых гуманоидных НИП с инвентарём, приёмами и Картой связей";
+    btn.addEventListener("click", () => npcForgeLazyApi.open());
+    header.append(btn);
   });
 }

@@ -66,7 +66,10 @@ export function registerHelpers() {
 // Подшаблоны редких окон: в бандле компилируются лениво при первом вызове `{{> …}}` (0 мс на старте),
 // а при откате без бандла догружаются вместе с TEMPLATE_PATHS.
 const LAZY_PARTIAL_PATHS = [
-  "systems/vedmak/templates/apps/tavern-hand.hbs"
+  "systems/vedmak/templates/apps/tavern-hand.hbs",
+  "systems/vedmak/templates/apps/scene-studio/compact-strip.hbs",
+  "systems/vedmak/templates/apps/scene-studio/tab-map.hbs",
+  "systems/vedmak/templates/apps/scene-studio/tab-presets.hbs"
 ];
 
 export const TEMPLATE_PATHS = [
@@ -99,6 +102,17 @@ export const TEMPLATE_PATHS = [
   "systems/vedmak/templates/chat/cast.hbs",
   "systems/vedmak/templates/item/parts/mods.hbs",
   "systems/vedmak/templates/dialog/craft.hbs",
+  "systems/vedmak/templates/dialog/tome-procedure.hbs",
+  "systems/vedmak/templates/apps/npc-forge.hbs",
+  "systems/vedmak/templates/apps/downtime.hbs",
+  "systems/vedmak/templates/apps/chase-stealth.hbs",
+  "systems/vedmak/templates/apps/travel-planner.hbs",
+  "systems/vedmak/templates/apps/party-bestiary.hbs",
+  "systems/vedmak/templates/apps/clocks-timers.hbs",
+  "systems/vedmak/templates/apps/soundboard.hbs",
+  "systems/vedmak/templates/apps/handouts-spotlight.hbs",
+  "systems/vedmak/templates/apps/campaign-hub.hbs",
+  "systems/vedmak/templates/apps/gm-generators.hbs",
   "systems/vedmak/templates/chat/craft.hbs",
   "systems/vedmak/templates/chat/alchemy.hbs",
   "systems/vedmak/templates/actor/parts/vitals-rail.hbs",

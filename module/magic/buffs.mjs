@@ -160,7 +160,7 @@ export function registerBuffHooks() {
     if (!maintain || caster?.documentName !== "Actor" || !game.users.activeGM?.isSelf) return;
     // Эффекты того же пакета удаления (сняли поддержание вместе с баффом) уже удаляются — второй раз их не трогаем
     const sameBatch = new Set(options?.ids ?? []);
-    const actors = new Set([caster, ...game.actors, ...(canvas?.tokens?.placeables ?? []).map(t => t.actor).filter(Boolean)]);
+    const actors = new Set([caster, ...game.actors, ...(canvas?.scene?.tokens ?? []).map(t => t.actor).filter(Boolean)]);
     for (const actor of actors) {
       if (actor === caster && options?.deleteAll) continue;
       const ids = actor.effects.filter(e => {

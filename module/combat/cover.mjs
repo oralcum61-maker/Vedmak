@@ -5,42 +5,94 @@
 // Выбор в окне урона можно поменять.
 
 import { COVER } from "../config/combat.mjs";
+import { docInLevel, hasSurfaceBetween, tokenCenter3D, tokenLevelId } from "../core/levels.mjs";
 
-/** Токен на холсте по uuid токена (карточки хранят tokenUuid). */
-function tokenObject(uuid) {
-  try { return uuid ? fromUuidSync(uuid)?.object ?? null : null; } catch { return null; }
+/** Токен-документ на сцене по uuid токена (работает и когда один из токенов на другом этаже). */
+function tokenDoc(uuid) {
+  try {
+    const doc = uuid ? fromUuidSync(uuid) : null;
+    return doc?.documentName === "Token" ? doc : null;
+  } catch { return null; }
+}
+
+/** Проверка направления односторонней стены (CONST.EDGE_DIRECTIONS: BOTH 0, LEFT 1, RIGHT 2). */
+function wallBlocksDirection(d, a) {
+  const dir = d.dir ?? 0;
+  if (!dir) return true;
+  const EDGE_DIR = CONST.EDGE_DIRECTIONS ?? CONST.WALL_DIRECTIONS ?? { LEFT: 1, RIGHT: 2 };
+  const side = foundry.utils.orient2dFast({ x: d.c[0], y: d.c[1] }, { x: d.c[2], y: d.c[3] }, a);
+  if (dir === EDGE_DIR.LEFT) return side > 0;
+  if (dir === EDGE_DIR.RIGHT) return side < 0;
+  return true;
 }
 
 /**
- * Укрытие цели от стены между двумя токенами: ближайшая к цели стена, преграждающая движение
- * (открытые двери — не укрытие). Стена в пределах клетки от атакующего и ближе к нему, чем к цели, — его укрытие. null — линия чистая или стена помечена «не укрытие».
- * @returns {{key: string, label: string, sp: number, flagged: boolean}|null}
+ * Укрытие цели от стены или перекрытия между двумя токенами (или от точки взрыва зоны `fromPoint` к цели):
+ * ближайшая к цели стена с учётом 3D-высоты луча Z в точке пересечения, либо горизонтальное перекрытие `defineSurface`.
+ * @returns {{key: string, label: string, sp: number, flagged: boolean, surface?: boolean}|null}
  */
-export function wallCover(fromUuid, toUuid) {
-  if (!canvas?.ready) return null;
-  const from = tokenObject(fromUuid);
-  const to = tokenObject(toUuid);
-  if (!from || !to || from.document.parent !== canvas.scene || to.document.parent !== canvas.scene) return null;
-  const a = from.center;
-  const b = to.center;
+export function wallCover(fromUuid, toUuid, { fromPoint = null, fromLevelId = null } = {}) {
+  const from = tokenDoc(fromUuid);
+  const to = tokenDoc(toUuid);
+  const scene = to?.parent ?? from?.parent;
+  if (!to || !scene || (from && from.parent !== scene)) return null;
+  const a = fromPoint ?? (from ? tokenCenter3D(from) : null);
+  const b = tokenCenter3D(to);
+  if (!a || !b) return null;
+
+  const fromLvl = fromLevelId ?? (from ? tokenLevelId(from) : null);
+  const toLvl = tokenLevelId(to);
+  const sameLevel = !fromLvl || !toLvl || fromLvl === toLvl;
+  const gridSize = Number(scene.grid?.size) || 100;
+  const gridDist = Number(scene.grid?.distance) || 2;
+  const horizPx = Math.hypot(a.x - b.x, a.y - b.y);
+  const eyeZFrom = (Number(a.elevation) || 0) + ((Number(from?.depth) || 1) * gridDist) / 2;
+  const eyeZTo = (Number(b.elevation) || 0) + ((Number(to.depth) || 1) * gridDist) / 2;
+  const levelsAtZ = z => {
+    const out = [];
+    for (const l of scene.levels ?? []) {
+      const lo = Number.isFinite(l.elevation?.bottom) ? l.elevation.bottom : -Infinity;
+      const hi = Number.isFinite(l.elevation?.top) ? l.elevation.top : Infinity;
+      if (z >= lo && z <= hi) out.push(l.id);
+    }
+    return out;
+  };
+
   let best = null;
   let bestDist = Infinity;
-  for (const wall of canvas.walls?.placeables ?? []) {
-    const d = wall.document;
+  for (const d of scene.walls ?? []) {
     if (!(d.move > 0)) continue;
     if (d.door > 0 && d.ds === CONST.WALL_DOOR_STATES.OPEN) continue;
+    if (!wallBlocksDirection(d, a)) continue;
     const hit = foundry.utils.lineSegmentIntersection(a, b, { x: d.c[0], y: d.c[1] }, { x: d.c[2], y: d.c[3] });
     if (!hit) continue;
     const dist = Math.hypot(hit.x - b.x, hit.y - b.y);
     const fromShooter = Math.hypot(hit.x - a.x, hit.y - a.y);
-    if (fromShooter <= canvas.grid.size && fromShooter < dist) continue;
+    if (!fromPoint && fromShooter <= gridSize && fromShooter < dist) continue;
+    if (sameLevel) {
+      if (fromLvl && !docInLevel(d, fromLvl)) continue;
+    } else if (horizPx > 1) {
+      const t = Math.max(0, Math.min(1, fromShooter / horizPx));
+      const zAtHit = eyeZFrom + (eyeZTo - eyeZFrom) * t;
+      const zLvls = levelsAtZ(zAtHit);
+      const ok = zLvls.length ? zLvls.some(lid => docInLevel(d, lid)) : (t < 0.5 ? docInLevel(d, fromLvl) : docInLevel(d, toLvl));
+      if (!ok) continue;
+    }
     if (dist < bestDist) { bestDist = dist; best = d; }
   }
-  if (!best) return null;
-  const flag = best.getFlag("vedmak", "cover");
-  if (flag === "none") return null;
-  const key = COVER[flag] ? flag : best.door > 0 ? "heavyDoor" : best.sight > 0 ? "stoneWall" : "woodWall";
-  return { key, label: COVER[key].label, sp: COVER[key].sp, flagged: !!COVER[flag] };
+  if (best) {
+    const flag = best.getFlag("vedmak", "cover");
+    // Если стена помечена «Не укрытие» (напр. стекло/перила), НЕ отменяем проверку глухого перекрытия между этажами!
+    if (flag !== "none") {
+      const key = COVER[flag] ? flag : best.door > 0 ? "heavyDoor" : best.sight > 0 ? "stoneWall" : "woodWall";
+      return { key, label: COVER[key].label, sp: COVER[key].sp, flagged: !!COVER[flag] };
+    }
+  }
+  // Горизонтальное перекрытие (пол/потолок `defineSurface`) при выстреле на другую высоту/этаж
+  if (from && hasSurfaceBetween(from, to, "move")) {
+    return { key: "stoneWall", label: "Перекрытие / пол", sp: COVER.stoneWall.sp, flagged: false, surface: true };
+  }
+  return null;
 }
 
 /** Поле «Укрытие» в настройке стены: материал для укрытия от дальних атак. */

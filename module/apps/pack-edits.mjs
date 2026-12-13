@@ -5,7 +5,7 @@
 // возвращается. Правки, сделанные до этой версии, можно забрать из копии компендиума («Дублировать компендиум» в мир
 // до обновления) — окно «Правки компендиумов» в настройках системы.
 
-import { refuse, compareRu } from "../util.mjs";
+import { refuse, compareRu, esc } from "../util.mjs";
 
 const SYS = "vedmak";
 /** Компендиум мира для копий — по виду записей. */
@@ -13,7 +13,9 @@ const STORES = {
   Item: { name: "vedmak-edits-items", label: "Правки компендиумов: предметы" },
   Actor: { name: "vedmak-edits-actors", label: "Правки компендиумов: актёры" },
   JournalEntry: { name: "vedmak-edits-journal", label: "Правки компендиумов: журналы" },
-  RollTable: { name: "vedmak-edits-tables", label: "Правки компендиумов: таблицы" }
+  RollTable: { name: "vedmak-edits-tables", label: "Правки компендиумов: таблицы" },
+  Macro: { name: "vedmak-edits-macros", label: "Правки компендиумов: макросы" },
+  Scene: { name: "vedmak-edits-scenes", label: "Правки компендиумов: сцены" }
 };
 const docClass = type => CONFIG[type].documentClass;
 const Compendiums = () => foundry.documents.collections?.CompendiumCollection ?? globalThis.CompendiumCollection;
@@ -181,17 +183,75 @@ export async function forgetEdit(uuid) {
   return true;
 }
 
+/** Сравнить поля сохранённой правки с текущей записью в системном компендиуме (PLAN 4.363). */
+export async function diffSavedEdit(copyUuid) {
+  const copy = await fromUuid(copyUuid);
+  const flag = copy ? flagOf(copy) : null;
+  if (!copy || !flag?.pack) return [];
+  const pack = game.packs.get(flag.pack);
+  const sysDoc = pack ? await pack.getDocument(copy.id).catch(() => null) : null;
+  const flatCopy = foundry.utils.flattenObject(restoreData(copy));
+  const flatSys = sysDoc ? foundry.utils.flattenObject(sysDoc.toObject()) : {};
+  const keys = new Set([...Object.keys(flatCopy), ...Object.keys(flatSys)]);
+  const diffs = [];
+  for (const k of [...keys].sort()) {
+    if (k.startsWith("_stats.") || k === "_id" || k === "sort" || k === "folder" || k.startsWith("ownership")) continue;
+    const a = flatSys[k];
+    const b = flatCopy[k];
+    if (JSON.stringify(a) === JSON.stringify(b)) continue;
+    diffs.push({
+      path: k,
+      sysVal: a === undefined ? "—" : (typeof a === "object" ? JSON.stringify(a) : String(a)).slice(0, 140),
+      editVal: b === undefined ? "—" : (typeof b === "object" ? JSON.stringify(b) : String(b)).slice(0, 140)
+    });
+  }
+  return diffs;
+}
+
+/** Экспортировать все сохранённые правки в JSON для переноса в другой мир. */
+export async function exportPackEditsJson() {
+  const list = await copies();
+  return JSON.stringify({
+    format: "vedmak-pack-edits-v1",
+    exportedAt: new Date().toISOString(),
+    edits: list.map(({ copy, type }) => ({ type, data: copy.toObject() }))
+  }, null, 2);
+}
+
+/** Импортировать правки из JSON в текущий мир и вернуть их в системные компендиумы. */
+export async function importPackEditsJson(rawJson) {
+  if (!game.user.isGM) return [];
+  const parsed = JSON.parse(rawJson);
+  const list = Array.isArray(parsed?.edits) ? parsed.edits : [];
+  const importedUuids = new Set();
+  for (const row of list) {
+    if (!row?.type || !STORES[row.type] || !row?.data?._id) continue;
+    const saved = await writeCopy(row.type, row.data);
+    if (saved) importedUuids.add(saved.uuid);
+  }
+  if (!importedUuids.size) return [];
+  return restoreEdits({ force: importedUuids });
+}
+
 /* ------------------------------ Окно ------------------------------ */
 
-const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 
 export class PackEditsApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "vedmak-pack-edits",
     classes: ["vedmak", "vedmak-dialog", "pack-edits"],
     window: { title: "Правки компендиумов", icon: "fa-solid fa-box-archive", resizable: true },
-    position: { width: 620, height: 640 },
-    actions: { forget: PackEditsApp.#onForget, compare: PackEditsApp.#onCompare, adopt: PackEditsApp.#onAdopt, restore: PackEditsApp.#onRestore }
+    position: { width: 660, height: 660 },
+    actions: {
+      forget: PackEditsApp.#onForget,
+      inspect: PackEditsApp.#onInspect,
+      compare: PackEditsApp.#onCompare,
+      adopt: PackEditsApp.#onAdopt,
+      restore: PackEditsApp.#onRestore,
+      exportJson: PackEditsApp.#onExportJson,
+      importJson: PackEditsApp.#onImportJson
+    }
   };
 
   static PARTS = { body: { template: "systems/vedmak/templates/apps/pack-edits.hbs", scrollable: [".pe-scroll"] } };
@@ -242,5 +302,46 @@ export class PackEditsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const done = await restoreEdits();
     ui.notifications.info(done.length ? `Возвращено правок: ${done.length}.` : "Все правки уже на месте.");
     this.render();
+  }
+
+  static async #onInspect(_ev, target) {
+    const uuid = target.closest("[data-uuid]")?.dataset.uuid;
+    if (!uuid) return;
+    const diffs = await diffSavedEdit(uuid);
+    const rows = diffs.length
+      ? diffs.slice(0, 40).map(d => `<tr><td><code>${esc(d.path)}</code></td><td>${esc(d.sysVal)}</td><td><b>${esc(d.editVal)}</b></td></tr>`).join("")
+      : `<tr><td colspan="3">Отличий от текущей записи в системе не найдено.</td></tr>`;
+    new DialogV2({
+      window: { title: "Сравнение полей правки", icon: "fa-solid fa-code-compare" },
+      classes: ["vedmak", "vedmak-dialog"],
+      position: { width: 620 },
+      content: `<div style="max-height:420px;overflow:auto"><table class="vd-diff-tbl" style="width:100%;font-size:12px"><thead><tr><th>Поле</th><th>В системе</th><th>Ваша правка</th></tr></thead><tbody>${rows}</tbody></table></div>`,
+      buttons: [{ action: "ok", label: "Закрыть", default: true }]
+    }).render({ force: true });
+  }
+
+  static async #onExportJson() {
+    const json = await exportPackEditsJson();
+    await navigator.clipboard?.writeText?.(json).catch(() => {});
+    ui.notifications.info("JSON правок компендиумов скопирован в буфер обмена.");
+  }
+
+  static async #onImportJson() {
+    const raw = await DialogV2.prompt({
+      window: { title: "Импорт правок компендиумов (JSON)", icon: "fa-solid fa-file-import" },
+      classes: ["vedmak", "vedmak-dialog"],
+      position: { width: 520 },
+      content: `<div class="vedmak-roll-dialog"><textarea name="json" rows="8" placeholder="Вставьте JSON из экспорта правок…"></textarea></div>`,
+      ok: { label: "Импортировать", callback: (_e, b) => String(b.form.elements.json?.value ?? "").trim() },
+      rejectClose: false
+    });
+    if (!raw) return;
+    try {
+      const done = await importPackEditsJson(raw);
+      ui.notifications.info(`Импортировано и применено правок: ${done.length}.`);
+      this.render();
+    } catch (err) {
+      ui.notifications.error(`Ошибка JSON: ${err.message}`);
+    }
   }
 }

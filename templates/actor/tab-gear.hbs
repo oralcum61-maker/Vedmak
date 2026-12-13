@@ -6,13 +6,13 @@
     </span>
     <span class="vd-search-count" data-search-count="gear" hidden></span>
   </div>
-  {{#if isCharacter}}
+  {{#if fullInventory}}
   <div class="vd-panel purse">
     <div class="coins">
       <div class="group-head">
         <span class="bronze-tag">Кошелёк</span>
         <span class="rule"></span>
-        {{#if purse.bankEnabled}}<a class="exchange" data-action="openBank" data-tooltip="Открыть счета в Континентальном банке">Банк</a>{{/if}}
+        {{#if (and purse.bankEnabled isCharacter)}}<a class="exchange" data-action="openBank" data-tooltip="Открыть счета в Континентальном банке">Банк</a>{{/if}}
         <a class="exchange" data-action="moneyExchange" data-tooltip="Обменять у менялы">Обмен</a>
       </div>
       <div class="coin-row">
@@ -85,7 +85,7 @@
             {{#if w.equipped}}<a data-action="itemToggleEquip" data-tooltip="Убрать"><i class="fa-solid fa-hand-fist"></i></a>{{/if}}
             {{#if @root.hasContainers}}<a data-action="containerPut" data-tooltip="Положить в сумку, рюкзак или сундук"><i class="fa-solid fa-suitcase"></i></a>{{/if}}
             <a data-action="itemToggleStored" class="{{#if w.stored}}active{{/if}}" data-tooltip="{{#if w.stored}}Не при себе (вес не считается) — взять с собой{{else}}Оставить не при себе: в повозке, на лошади, дома{{/if}}"><i class="fa-solid fa-box-archive"></i></a>
-            {{#if @root.isCharacter}}<a data-action="repairItem" data-tooltip="Починить (СЛ чертежа − 5)"><i class="fa-solid fa-screwdriver-wrench"></i></a>
+            {{#if @root.fullInventory}}<a data-action="repairItem" data-tooltip="Починить (СЛ чертежа − 5)"><i class="fa-solid fa-screwdriver-wrench"></i></a>
             <a data-action="disassembleItem" data-tooltip="Разобрать на компоненты"><i class="fa-solid fa-hammer"></i></a>{{/if}}
             <a data-action="itemEdit" data-tooltip="Править: название, урон, свойства, описание"><i class="fa-solid fa-pen-to-square"></i></a>
             <a data-action="itemPost" data-tooltip="В чат"><i class="fa-solid fa-comment"></i></a>
@@ -159,7 +159,7 @@
             <a data-action="itemToggleEquip" class="{{#if a.equipped}}active{{/if}}" data-tooltip="{{#if a.equipped}}Снять{{else}}Надеть{{/if}}"><i class="fa-solid fa-shirt"></i></a>
             {{#if @root.hasContainers}}<a data-action="containerPut" data-tooltip="Положить в сумку, рюкзак или сундук"><i class="fa-solid fa-suitcase"></i></a>{{/if}}
             <a data-action="itemToggleStored" class="{{#if a.stored}}active{{/if}}" data-tooltip="{{#if a.stored}}Не при себе (вес не считается) — взять с собой{{else}}Оставить не при себе: в повозке, на лошади, дома{{/if}}"><i class="fa-solid fa-box-archive"></i></a>
-            {{#if @root.isCharacter}}<a data-action="repairItem" data-tooltip="Починить (СЛ чертежа − 5)"><i class="fa-solid fa-screwdriver-wrench"></i></a>
+            {{#if @root.fullInventory}}<a data-action="repairItem" data-tooltip="Починить (СЛ чертежа − 5)"><i class="fa-solid fa-screwdriver-wrench"></i></a>
             <a data-action="disassembleItem" data-tooltip="Разобрать на компоненты"><i class="fa-solid fa-hammer"></i></a>{{/if}}
             <a data-action="itemEdit" data-tooltip="Править: название, урон, свойства, описание"><i class="fa-solid fa-pen-to-square"></i></a>
             <a data-action="itemPost" data-tooltip="В чат"><i class="fa-solid fa-comment"></i></a>
@@ -265,12 +265,12 @@
           {{#if item.canCashCheck}}<a data-action="cashBankCheck" data-tooltip="Обналичить банковский чек в кошелёк"><i class="fa-solid fa-money-check-dollar"></i></a>{{/if}}
           {{#if item.isLight}}<a data-action="toggleLight" class="vd-light-btn{{#if item.lit}} active{{/if}}" data-tooltip="{{#if item.lit}}Потушить (осталось: {{item.litLabel}}){{else}}Зажечь источник света на токене{{/if}}"><i class="fa-solid fa-fire-flame-curved"></i></a>{{/if}}
           {{#if (eq item.system.category "tattoo")}}
-          {{#if @root.isCharacter}}{{#unless item.system.tattoo.applied}}<a data-action="applyTattoo" data-tooltip="Нанести татуировку: место, Искусство против СЛ {{item.system.tattoo.dc}}"><i class="fa-solid fa-pen-nib"></i></a>{{/unless}}{{/if}}
+          {{#if @root.fullInventory}}{{#unless item.system.tattoo.applied}}<a data-action="applyTattoo" data-tooltip="Нанести татуировку: место, Искусство против СЛ {{item.system.tattoo.dc}}"><i class="fa-solid fa-pen-nib"></i></a>{{/unless}}{{/if}}
           {{else}}
           <a data-action="itemToggleEquip" class="{{#if item.system.equipped}}active{{/if}}" data-tooltip="{{#if item.system.equipped}}Убрать{{else}}Взять в руки или надеть{{/if}}"><i class="fa-solid fa-hand"></i></a>
           {{/if}}
-          {{#if (and @root.isCharacter item.handCannon)}}<a data-action="handCannon" data-tooltip="Подорвать бомбу в протезе: конус длиной в радиус бомбы, Атлетика; −10 Надёжности протеза"><i class="fa-solid fa-burst"></i></a>{{/if}}
-          {{#if (and @root.isCharacter item.prosRel)}}<a data-action="repairItem" data-tooltip="Починить протез: Ремесло + Изготовление СЛ 18, Надёжность до {{item.prosRel.max}}"><i class="fa-solid fa-screwdriver-wrench"></i></a>{{/if}}
+          {{#if (and @root.fullInventory item.handCannon)}}<a data-action="handCannon" data-tooltip="Подорвать бомбу в протезе: конус длиной в радиус бомбы, Атлетика; −10 Надёжности протеза"><i class="fa-solid fa-burst"></i></a>{{/if}}
+          {{#if (and @root.fullInventory item.prosRel)}}<a data-action="repairItem" data-tooltip="Починить протез: Ремесло + Изготовление СЛ 18, Надёжность до {{item.prosRel.max}}"><i class="fa-solid fa-screwdriver-wrench"></i></a>{{/if}}
           {{#unless item.isBag}}{{#if @root.hasContainers}}<a data-action="containerPut" data-tooltip="Положить в сумку, рюкзак или сундук"><i class="fa-solid fa-suitcase"></i></a>{{/if}}{{/unless}}
           <a data-action="itemToggleStored" class="{{#if item.system.stored}}active{{/if}}" data-tooltip="{{#if item.system.stored}}Не при себе (вес не считается) — взять с собой{{else}}Оставить не при себе: в повозке, на лошади, дома{{/if}}"><i class="fa-solid fa-box-archive"></i></a>
           <a data-action="itemEdit" data-tooltip="Править: название, урон, свойства, описание"><i class="fa-solid fa-pen-to-square"></i></a>

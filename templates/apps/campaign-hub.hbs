@@ -1,0 +1,206 @@
+<div class="vd-tool-shell vd-hub-shell">
+  <header class="vd-tool-head">
+    <div>
+      <div class="vd-tool-kicker">Центр управления кампанией · Только ведущий</div>
+      <h2>Штаб кампании</h2>
+    </div>
+    <nav class="vd-btn-row">
+      <button type="button" class="vd-tbtn sm{{#if isSession}} primary{{/if}}" data-action="setTab" data-tab="session"><i class="fa-solid fa-list-check"></i> План сессии</button>
+      <button type="button" class="vd-tbtn sm{{#if isLog}} primary{{/if}}" data-action="setTab" data-tab="log"><i class="fa-solid fa-scroll"></i> Летопись {{#if log.recording}}<span class="vd-rec-dot">●</span>{{/if}}</button>
+      <button type="button" class="vd-tbtn sm{{#if isNpcs}} primary{{/if}}" data-action="setTab" data-tab="npcs"><i class="fa-solid fa-users"></i> НИП ({{npcs.length}})</button>
+      <button type="button" class="vd-tbtn sm{{#if isFronts}} primary{{/if}}" data-action="setTab" data-tab="fronts"><i class="fa-solid fa-chess-king"></i> Арки и Фронты</button>
+    </nav>
+  </header>
+
+  <div class="vd-hub-scroll">
+    {{#if isSession}}
+    <section class="vd-tool-card">
+      <div class="vd-card-top">
+        <h3>Сессия и Сильное начало (Lazy DM)</h3>
+        <div class="vd-btn-row">
+          <button type="button" class="vd-tbtn sm accent" data-action="saveSessionMeta"><i class="fa-solid fa-floppy-disk"></i> Сохранить</button>
+          <button type="button" class="vd-tbtn sm" data-action="nextSession" data-tooltip="Начать следующую сессию и перенести незакрытые сцены/секреты">Следующая сессия →</button>
+        </div>
+      </div>
+      <div class="vd-hub-row">
+        <label style="width:90px"><span>Сессия №</span><input type="number" name="sesNum" value="{{session.number}}" min="1"></label>
+        <label style="flex:1"><span>Название главы</span><input type="text" name="sesTitle" value="{{session.title}}" placeholder="Тени над Понтаром…"></label>
+      </div>
+      <label class="vd-ho-field"><span>Сильное начало (первая сцена в действии)</span>
+        <textarea name="sesStart" rows="2" placeholder="С чего начинается игра: гонец врывается в таверну, дождь смывает следы…">{{session.strongStart}}</textarea>
+      </label>
+      <label class="vd-ho-field"><span>Ожидаемые награды и трофеи</span>
+        <textarea name="sesRewards" rows="2" placeholder="250 крон, рецепт эликсира, долг благодарности купца…">{{session.rewards}}</textarea>
+      </label>
+    </section>
+
+    <div class="vd-hub-cols">
+      <section class="vd-tool-card">
+        <h3>План сцен (Run-of-Show)</h3>
+        <div class="vd-hub-add-col">
+          <input type="text" name="beatTitle" placeholder="Название эпизода…">
+          <div class="vd-hub-row">
+            <select name="beatScene">
+              <option value="">— привязать сцену —</option>
+              {{#each scenesList}}<option value="{{id}}">{{name}}</option>{{/each}}
+            </select>
+            <input type="text" name="beatWave" placeholder="Волна (опц.)" style="width:130px">
+          </div>
+          <div class="vd-hub-row">
+            <input type="text" name="beatNotes" placeholder="Краткая пометка…" style="flex:1">
+            <button type="button" class="vd-tbtn sm primary" data-action="addSceneBeat"><i class="fa-solid fa-plus"></i> Добавить</button>
+          </div>
+        </div>
+        <div class="vd-hub-list">
+          {{#each session.scenes}}
+          <div class="vd-hub-item{{#if done}} done{{/if}}">
+            <input type="checkbox" data-action="toggleSceneBeat" data-id="{{id}}" {{#if done}}checked{{/if}}>
+            <div class="vd-hub-it-txt">
+              <b>{{title}}</b>
+              <small>{{#if sceneName}}Сцена: {{sceneName}}{{/if}}{{#if waveName}} · Волна: {{waveName}}{{/if}}{{#if notes}} · {{notes}}{{/if}}</small>
+            </div>
+            {{#if sceneId}}<button type="button" class="vd-tbtn sm accent" data-action="goSceneBeat" data-id="{{id}}" data-tooltip="Перейти на сцену и выпустить волну"><i class="fa-solid fa-play"></i></button>{{/if}}
+            <button type="button" class="vd-tbtn sm danger" data-action="deleteSceneBeat" data-id="{{id}}"><i class="fa-solid fa-trash"></i></button>
+          </div>
+          {{else}}<div class="muted">Добавьте 3–5 сцен-эпизодов на текущую сессию.</div>{{/each}}
+        </div>
+      </section>
+
+      <section class="vd-tool-card">
+        <h3>Секреты и зацепки (чек-лист)</h3>
+        <div class="vd-hub-row">
+          <input type="text" name="secText" placeholder="Тайна или зацепка, которую герои могут узнать где угодно…" style="flex:1">
+          <button type="button" class="vd-tbtn sm primary" data-action="addSecret"><i class="fa-solid fa-plus"></i></button>
+        </div>
+        <div class="vd-hub-list">
+          {{#each session.secrets}}
+          <div class="vd-hub-item{{#if done}} done{{/if}}">
+            <input type="checkbox" data-action="toggleSecret" data-id="{{id}}" {{#if done}}checked{{/if}}>
+            <div class="vd-hub-it-txt"><span>{{text}}</span></div>
+            <button type="button" class="vd-tbtn sm" data-action="sendSecretChat" data-id="{{id}}" data-tooltip="Отправить в чат игрокам"><i class="fa-solid fa-comment"></i></button>
+            <button type="button" class="vd-tbtn sm accent" data-action="sendSecretMystery" data-id="{{id}}" data-tooltip="Добавить уликой в активное расследование"><i class="fa-solid fa-magnifying-glass"></i></button>
+            <button type="button" class="vd-tbtn sm danger" data-action="deleteSecret" data-id="{{id}}"><i class="fa-solid fa-trash"></i></button>
+          </div>
+          {{else}}<div class="muted">Запишите 5–10 фактов и зацепок — отмечайте их по мере раскрытия!</div>{{/each}}
+        </div>
+      </section>
+    </div>
+    {{/if}}
+
+    {{#if isLog}}
+    <section class="vd-tool-card">
+      <div class="vd-card-top">
+        <h3>Авто-летопись сессии и экспорт в Discord</h3>
+        <div class="vd-btn-row">
+          <button type="button" class="vd-tbtn sm{{#if log.recording}} danger{{else}} primary{{/if}}" data-action="toggleRecording">
+            <i class="fa-solid {{#if log.recording}}fa-stop{{else}}fa-circle-dot{{/if}}"></i> {{#if log.recording}}Остановить запись{{else}}Начать запись сессии{{/if}}
+          </button>
+          <button type="button" class="vd-tbtn sm accent" data-action="copyDiscordPublic"><i class="fa-brands fa-discord"></i> Discord (игрокам)</button>
+          <button type="button" class="vd-tbtn sm" data-action="copyDiscordFull"><i class="fa-solid fa-copy"></i> Полный MD</button>
+          <button type="button" class="vd-tbtn sm" data-action="saveLogJournal"><i class="fa-solid fa-book"></i> В Журнал</button>
+          <button type="button" class="vd-tbtn sm danger" data-action="clearLog"><i class="fa-solid fa-trash"></i></button>
+        </div>
+      </div>
+      <div class="vd-hub-row" style="margin-top:6px">
+        <input type="text" name="logText" placeholder="Быстрая запись события сессии…" style="flex:1">
+        <label class="vd-chk"><input type="checkbox" name="logPublic" checked><span>Для игроков</span></label>
+        <button type="button" class="vd-tbtn sm primary" data-action="addLogEntry"><i class="fa-solid fa-plus"></i> Записать</button>
+      </div>
+      <div class="vd-hub-list" style="margin-top:8px">
+        {{#each log.entries}}
+        <div class="vd-hub-item">
+          <span class="vd-pill gold">{{gameDate}}</span>
+          <div class="vd-hub-it-txt"><span>{{text}}</span>{{#unless isPublic}} <small class="muted">(тайно ГМ)</small>{{/unless}}</div>
+          <button type="button" class="vd-tbtn sm danger" data-action="deleteLogEntry" data-id="{{id}}"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        {{else}}<div class="muted">Включите запись сессии — система сама запишет итоги боёв, награды, заказы и раскрытые тайны.</div>{{/each}}
+      </div>
+    </section>
+    {{/if}}
+
+    {{#if isNpcs}}
+    <section class="vd-tool-card">
+      <div class="vd-card-top">
+        <h3>Реестр живых НИП (CRM)</h3>
+        <button type="button" class="vd-tbtn sm primary" data-action="forgeNpc"><i class="fa-solid fa-user-plus"></i> Выковать НИП</button>
+      </div>
+      <div class="vd-hub-row" style="margin:6px 0">
+        <input type="text" name="npcQuery" value="{{npcQuery}}" placeholder="Поиск по имени, фракции, голосу, долгам…" style="flex:1">
+        <select name="npcLoc">
+          <option value="">Все локации</option>
+          {{#each locations}}<option value="{{this}}" {{#if (eq this ../npcLocFilter)}}selected{{/if}}>{{this}}</option>{{/each}}
+        </select>
+        <select name="npcStatus">
+          <option value="">Любой статус</option>
+          {{#each statuses}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+        </select>
+      </div>
+      <div class="vd-hub-npc-grid">
+        {{#each npcs}}
+        <article class="vd-hub-npc">
+          <img src="{{img}}" alt="{{name}}" data-action="openNpc" data-uuid="{{uuid}}">
+          <div class="vd-hub-npc-info">
+            <div class="vd-hub-npc-top">
+              <a data-action="openNpc" data-uuid="{{uuid}}"><b>{{name}}</b></a>
+              <span class="vd-pill tone-{{statusTone}}">{{statusLabel}}</span>
+              <span class="vd-pill">{{attitudeLabel}}</span>
+            </div>
+            <div class="muted">
+              {{#if location}}<i class="fa-solid fa-location-dot"></i> {{location}}{{/if}}
+              {{#if faction}} · <i class="fa-solid fa-shield"></i> {{faction}}{{/if}}
+            </div>
+            {{#if voice}}<div class="vd-hub-npc-line"><b>Манера:</b> {{voice}}</div>{{/if}}
+            {{#if debts}}<div class="vd-hub-npc-line"><b>Долги/услуги:</b> {{debts}}</div>{{/if}}
+          </div>
+          <div class="vd-btn-row">
+            <button type="button" class="vd-tbtn sm" data-action="spotlightNpc" data-uuid="{{uuid}}" data-tooltip="Показать портрет игрокам"><i class="fa-solid fa-image"></i></button>
+            <button type="button" class="vd-tbtn sm accent" data-action="editNpcMeta" data-uuid="{{uuid}}" data-tooltip="Редактировать досье НИП"><i class="fa-solid fa-pen"></i></button>
+          </div>
+        </article>
+        {{else}}<div class="muted">Подходящих НИП не найдено. Создайте их через «Кузницу НИП» или заполните досье у существующих актёров.</div>{{/each}}
+      </div>
+    </section>
+    {{/if}}
+
+    {{#if isFronts}}
+    <section class="vd-tool-card">
+      <h3>Новая сюжетная арка / Фронт</h3>
+      <div class="vd-hub-row">
+        <input type="text" name="frTitle" placeholder="Название арки (напр. «Культ Львиноголового Паука»)" style="flex:1.4">
+        <input type="text" name="frVillain" placeholder="Антагонист / сила" style="flex:1">
+        <select name="frClock" style="flex:1">
+          <option value="">— связать с Часами —</option>
+          {{#each clocks}}<option value="{{id}}">{{name}} ({{filled}}/{{segments}})</option>{{/each}}
+        </select>
+      </div>
+      <div class="vd-hub-row" style="margin-top:6px">
+        <input type="text" name="frGoal" placeholder="Мрачная цель (что случится в финале, если герои бездействуют)" style="flex:1">
+        <button type="button" class="vd-tbtn sm primary" data-action="addFront"><i class="fa-solid fa-plus"></i> Создать фронт</button>
+      </div>
+    </section>
+
+    {{#each fronts}}
+    <section class="vd-tool-card">
+      <div class="vd-card-top">
+        <div>
+          <h3>{{title}}</h3>
+          <div class="muted">{{#if villain}}<b>Сила:</b> {{villain}}{{/if}}{{#if goal}} · <b>Цель:</b> {{goal}}{{/if}}{{#if clockLabel}} · <span class="vd-pill gold">{{clockLabel}}</span>{{/if}}</div>
+        </div>
+        <div class="vd-btn-row">
+          <button type="button" class="vd-tbtn sm accent" data-action="addPortent" data-id="{{id}}"><i class="fa-solid fa-plus"></i> Предзнаменование</button>
+          <button type="button" class="vd-tbtn sm danger" data-action="deleteFront" data-id="{{id}}"><i class="fa-solid fa-trash"></i></button>
+        </div>
+      </div>
+      <div class="vd-hub-list" style="margin-top:6px">
+        {{#each portents}}
+        <div class="vd-hub-item{{#if done}} done{{/if}}">
+          <input type="checkbox" data-action="togglePortent" data-front-id="{{../id}}" data-portent-id="{{id}}" {{#if done}}checked{{/if}}>
+          <div class="vd-hub-it-txt"><span>{{text}}</span></div>
+        </div>
+        {{else}}<div class="muted">Добавьте 3–5 зловещих предзнаменований: отмечая их, вы продвигаете сюжет и связанные Часы.</div>{{/each}}
+      </div>
+    </section>
+    {{/each}}
+    {{/if}}
+  </div>
+</div>

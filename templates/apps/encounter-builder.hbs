@@ -95,6 +95,7 @@
           <span>Простые: <b class="eb-bd-simple">{{summary.counts.simple}}</b></span>
           <span>Средние: <b class="eb-bd-medium">{{summary.counts.medium}}</b></span>
           <span>Сложные: <b class="eb-bd-complex">{{summary.counts.complex}}</b></span>
+          <span title="Калибровка по средней силе живой партии (ср. ПЗ / ПБ / навык боя)">Сила отряда: <b>×{{summary.powerFactor}}</b></span>
         </div>
       </div>
 
@@ -133,6 +134,11 @@
                 </div>
               </div>
               <div class="eb-stepper">
+                <select name="ebScale" data-uuid="{{uuid}}" aria-label="Вариант силы">
+                  {{#each scaleOptions}}
+                    <option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+                  {{/each}}
+                </select>
                 <button type="button" class="eb-step-btn" data-action="decCreature" data-uuid="{{uuid}}" aria-label="Уменьшить"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
                 <span class="eb-qty">{{count}}</span>
                 <button type="button" class="eb-step-btn" data-action="incCreature" data-uuid="{{uuid}}" aria-label="Увеличить"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
@@ -145,6 +151,11 @@
         {{/if}}
       </div>
 
+      <div class="eb-spawn-opts">
+        <label class="eb-chk"><input type="checkbox" name="spawnHidden"><span>Выставить скрытыми (засада)</span></label>
+        <label class="eb-chk"><input type="checkbox" name="numberCopies" checked><span>Нумеровать копии (#1, #2…)</span></label>
+        <label class="eb-chk"><input type="checkbox" name="sameLevelOnly" checked><span>В бой героев только текущего этажа</span></label>
+      </div>
       <footer class="eb-actions">
         <button type="button" class="eb-btn eb-btn-primary" data-action="spawnCombat" {{#unless hasRoster}}disabled{{/unless}}>
           На сцену и в бой

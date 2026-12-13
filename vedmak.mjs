@@ -45,6 +45,7 @@ import { registerLazyChatAction } from "./module/core/chat-actions.mjs";
 import { runPipeline } from "./module/core/pipeline.mjs";
 import { injectMetalDefs, registerCursorHooks } from "./module/core/cursors.mjs";
 import { registerSelectUi } from "./module/core/select-ui.mjs";
+import { registerEnrichers, openEnricherCheatsheet } from "./module/core/enrichers.mjs";
 import { registerSystemSettings } from "./module/core/world-settings.mjs";
 import { registerBuiltInFeatures } from "./module/features/registry.mjs";
 import { registerStatusEffects } from "./module/combat/statuses.mjs";
@@ -76,6 +77,8 @@ import { registerWeatherEffects, registerSceneSync, syncAll as syncCalendarScene
 import { CalendarClock } from "./module/apps/calendar-clock.mjs";
 import { VedmakPause } from "./module/apps/pause.mjs";
 import { registerTokenFlip, flipToken } from "./module/apps/token-flip.mjs";
+import * as levelsApi from "./module/core/levels.mjs";
+import * as sceneLayersApi from "./module/apps/scene-layers.mjs";
 import { registerFxSettings, registerFx } from "./module/fx/fx.mjs";
 import { playSound, SOUNDS } from "./module/fx/sounds.mjs";
 import { smoothSet, smoothToggleClass } from "./module/fx/smooth.mjs";
@@ -91,7 +94,13 @@ import {
   registerMapBattleLazy,
   registerPackEditsLazy, packEditsLazyApi,
   worldCheckLazyApi, registerWorldCheckLazy,
-  sceneNexusLazyApi, registerSceneNexusLazy
+  sceneNexusLazyApi, registerSceneNexusLazy,
+  sceneStudioLazyApi,
+  npcForgeLazyApi, downtimeLazyApi, chaseStealthLazyApi, travelLazyApi, tomeProceduresLazyApi,
+  partyBestiaryLazyApi, registerPartyBestiaryUiLazy,
+  clocksLazyApi, soundboardLazyApi, handoutsLazyApi, registerGmLiveToolsLazy,
+  campaignHubLazyApi, gmGeneratorsLazyApi,
+  registerCampaignToolsUiLazy
 } from "./module/apps/lazy-ui.mjs";
 import {
   contractsLazyApi, wantedLazyApi, diseasesLazyApi, bankLazyApi, estateLazyApi,
@@ -229,6 +238,10 @@ Hooks.once("init", () => {
   });
   registerCursorHooks();
   registerSelectUi();
+  registerEnrichers();
+  registerCampaignToolsUiLazy();
+  registerPartyBestiaryUiLazy();
+  registerGmLiveToolsLazy();
   registerBuiltInFeatures({ combatTechniques });
   registerRareChatCssHook();
 
@@ -302,6 +315,7 @@ Hooks.once("init", () => {
   registerCombatTracker();
   registerSettingsUiLazy();
   registerSceneNexusLazy();
+  sceneLayersApi.registerSceneLayers();
   registerTokenFlip();
   registerFxSettings();
   registerFx();
@@ -355,6 +369,21 @@ Hooks.once("init", () => {
     profileSheet: (...args) => import("./module/apps/perf.mjs").then(m => m.profileSheet(...args)),
     hud: CombatHud,
     nexus: sceneNexusLazyApi,
+    levels: levelsApi,
+    sceneLayers: sceneLayersApi,
+    sceneStudio: sceneStudioLazyApi,
+    enrichers: { cheatsheet: openEnricherCheatsheet },
+    npcForge: npcForgeLazyApi,
+    downtime: downtimeLazyApi,
+    chaseStealth: chaseStealthLazyApi,
+    travel: travelLazyApi,
+    tomeProcedures: tomeProceduresLazyApi,
+    bestiary: partyBestiaryLazyApi,
+    clocks: clocksLazyApi,
+    soundboard: soundboardLazyApi,
+    handouts: handoutsLazyApi,
+    campaignHub: campaignHubLazyApi,
+    gmGenerators: gmGeneratorsLazyApi,
     setVisionSpeedups,
     settlement: settlementLazyApi,
     resources: ResourceLibrary,

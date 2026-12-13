@@ -3,12 +3,12 @@
 // Перерисовка — по хуку vedmakCalendarChanged; если ведущий печатает в поле, часть с полем не перерисовывается.
 
 import { refuse, esc } from "../util.mjs";
-import { WEATHER, FESTIVALS, FLOW_SPEEDS, MONTHS_OF, WEEKDAYS_SHORT, TWILIGHT_HOURS } from "../calendar/config.mjs";
+import { WEATHER, SEASON_WEATHER, FESTIVALS, FLOW_SPEEDS, MONTHS_OF, WEEKDAYS_SHORT, TWILIGHT_HOURS } from "../calendar/config.mjs";
 import { MONTHS } from "../config/settlement-core.mjs";
 import {
   dateOf, timeOf, monthGrid, sunTimes, daylight, moonOf, partOfDay, holidaysOn, holidaysOfYear, currentWeather, weatherInfo,
   setWeather, rollWeather, advance, advanceTo, setDate, flowState, setFlow, saveHoliday, deleteHoliday, toggleFestival,
-  announceDay, sceneFollowsCalendar, DAY,
+  announceDay, sceneFollowsCalendar, DAY, seasonOf,
   calendarReminders, addCalendarReminder, deleteCalendarReminder, formatRemainingTime
 } from "../calendar/calendar.mjs";
 import { syncAll } from "../calendar/scene-sync.mjs";
@@ -53,7 +53,10 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
       shift: CalendarApp.#onShift,
       page: CalendarApp.#onPage,
       today: CalendarApp.#onToday,
+      selectDay: CalendarApp.#onSelectDay,
       goDay: CalendarApp.#onGoDay,
+      addDayReminder: CalendarApp.#onAddDayReminder,
+      settlementWeek: CalendarApp.#onSettlementWeek,
       weather: CalendarApp.#onWeather,
       rollWeather: CalendarApp.#onRollWeather,
       autoWeather: CalendarApp.#onAutoWeather,
@@ -79,6 +82,8 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Листаемый месяц: {year, month}; null — текущий. */
   page = null;
+  /** Выбранный день (dayIndex) для ленты повестки дня; null — сегодня. */
+  selectedDay = null;
   /** Праздник в правке: объект или null. */
   editing = null;
   /** Свой сдвиг времени: сколько и чего (секунд в единице) — помнится между перерисовками. */
@@ -94,16 +99,31 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const t = game.time.worldTime, d = dateOf(t), sun = sunTimes(d.doy), moon = moonOf(d.dayIndex), light = daylight(t);
     const page = this.page ?? { year: d.year, month: d.month };
     const w = currentWeather(), wi = weatherInfo(w.key), flow = flowState();
-    // Сетка месяца: день, праздники, луна, сегодня
+    const eventsByDay = this.#collectDayEvents();
+    const selDi = Number.isInteger(this.selectedDay) ? this.selectedDay : d.dayIndex;
+    // Сетка месяца: день, праздники, луна, события мира, сегодня
     const weeks = monthGrid(page.year, page.month).map(week => week.map(day => {
       if (!day) return { empty: true };
       const di = Math.floor(timeOf({ year: page.year, month: page.month, day }) / DAY);
       const m = moonOf(di);
       const fest = holidaysOn(page.year, page.month, day);
-      return { day, today: di === d.dayIndex, past: di < d.dayIndex, fest, festName: fest[0]?.name ?? "", festMore: fest.length > 1 ? fest.length - 1 : 0,
+      const evs = eventsByDay.get(di) ?? [];
+      const evDots = [...new Set(evs.map(e => e.kind))].slice(0, 3);
+      const evTip = evs.length ? evs.slice(0, 4).map(e => `• ${e.label}`).join("\n") + (evs.length > 4 ? `\n+${evs.length - 4} ещё` : "") : "";
+      const tipParts = [fest.map(f => f.name).join(", "), m.full || m.new ? m.label : "", evTip].filter(Boolean);
+      return {
+        day, dayIndex: di, today: di === d.dayIndex, selected: di === selDi, past: di < d.dayIndex,
+        fest, festName: fest[0]?.name ?? "", festMore: fest.length > 1 ? fest.length - 1 : 0,
         festTip: fest.map(f => f.name).join(", "),
-        moon: m.full || m.new ? { label: m.label, svg: moonSvg(m.phase, 12) } : null };
+        evCount: evs.length, evDots, evTip, fullTip: tipParts.join(" · "),
+        moon: m.full || m.new ? { label: m.label, svg: moonSvg(m.phase, 12) } : null
+      };
     }));
+    const selDate = dateOf(selDi * DAY + 12 * 3600);
+    const selFest = holidaysOn(selDate.year, selDate.month, selDate.day);
+    const selEvents = eventsByDay.get(selDi) ?? [];
+    const selMoon = moonOf(selDi);
+    const hasSettlements = !!game.actors?.some(a => a.type === "settlement");
     const scene = canvas?.scene;
     return {
       gm: game.user.isGM, d, part: partOfDay(t), hh: pad2(d.hour), mm: pad2(d.minute),
@@ -117,13 +137,124 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
       months: MONTHS.map((label, i) => ({ value: i + 1, label, selected: i + 1 === d.month })),
       page, pageLabel: `${MONTHS[page.month - 1]} ${page.year}`, pageMonth: MONTHS[page.month - 1], weeks, weekdays: WEEKDAYS_SHORT,
       isCurrentPage: page.year === d.year && page.month === d.month,
+      selectedDayInfo: {
+        dayIndex: selDi,
+        year: selDate.year,
+        month: selDate.month,
+        day: selDate.day,
+        isToday: selDi === d.dayIndex,
+        dateLabel: selDate.dateLabel,
+        weekdayLabel: selDate.weekdayLabel,
+        moonLabel: selMoon.label,
+        fest: selFest,
+        events: selEvents
+      },
       weather: { ...wi, auto: w.auto },
       weathers: Object.entries(WEATHER).map(([key, v]) => ({ key, ...v, active: key === w.key })),
+      forecast5: this.#forecast5(d),
+      hasSettlements,
       holidays: this.#holidays(page.year, d),
       editing: this.editing ? { ...this.editing, months: MONTHS.map((label, i) => ({ value: i + 1, label, selected: i + 1 === Number(this.editing.month) })) } : null,
       scene: scene ? { name: scene.name, follows: sceneFollowsCalendar(scene) } : null,
       festivalCount: FESTIVALS.length
     };
+  }
+
+  /** Собрать события мира по дню (dayIndex): таймеры ГМа, дедлайны расследований/заказов, слухи, заказы лавок, постройки владений. */
+  #collectDayEvents() {
+    const map = new Map();
+    const isGM = !!game.user?.isGM;
+    const push = (worldTime, ev) => {
+      const wt = Number(worldTime);
+      if (!Number.isFinite(wt) || wt < 0) return;
+      const di = Math.floor(wt / DAY);
+      const arr = map.get(di) ?? [];
+      arr.push({ ...ev, timeLabel: dateOf(wt).timeLabel });
+      map.set(di, arr);
+    };
+
+    if (isGM) {
+      for (const r of calendarReminders()) {
+        push(r.dueAt, { kind: "rem", icon: "fa-solid fa-bell", label: r.text, done: !!r.triggered });
+      }
+      try {
+        for (const r of game.settings.get("vedmak", "diplomatRumors")?.list ?? []) {
+          if (!r.notified && r.deliverAt) {
+            push(r.deliverAt, { kind: "rumor", icon: "fa-solid fa-envelope", label: `Слух фракции: ${r.factionName || r.title || "донесение"}` });
+          }
+        }
+      } catch { /* ignore */ }
+    }
+
+    try {
+      for (const m of game.settings.get("vedmak", "mysteries")?.list ?? []) {
+        if (m.solved || !Number.isFinite(Number(m.deadlineAt))) continue;
+        if (!isGM && !m.visible) continue;
+        push(m.deadlineAt, { kind: "inv", icon: "fa-solid fa-magnifying-glass", label: `Дедлайн тайны: ${m.goal || "Расследование"}` });
+      }
+    } catch { /* ignore */ }
+
+    try {
+      for (const c of game.settings.get("vedmak", "contracts")?.list ?? []) {
+        if (c.status === "done" || c.status === "failed") continue;
+        const dDays = Math.floor(Number(c.deadlineDays) || 0);
+        if (dDays > 0 && Number.isFinite(Number(c.createdAt))) {
+          push(Number(c.createdAt) + dDays * DAY, { kind: "ctr", icon: "fa-solid fa-scroll", label: `Срок заказа: ${c.title || "Заказ"}` });
+        }
+      }
+    } catch { /* ignore */ }
+
+    for (const a of game.actors ?? []) {
+      if (a.type === "loot" && Array.isArray(a.system?.orders)) {
+        for (const o of a.system.orders) {
+          if (o.status === "pending" && Number(o.readyAt) > 0) {
+            push(o.readyAt, { kind: "order", icon: "fa-solid fa-hammer", label: `Заказ готов (${a.name}): ${o.itemName || o.name || "изделие"}` });
+          }
+        }
+      } else if (a.type === "estate" && (isGM || a.isOwner)) {
+        for (const add of a.system?.additions ?? []) {
+          if (add.status === "building" && Number(add.finishAt) > 0) {
+            push(add.finishAt, { kind: "estate", icon: "fa-solid fa-landmark", label: `${a.name}: постройка готова` });
+          }
+        }
+        for (const fort of a.system?.fortifications ?? []) {
+          if (fort.status === "building" && Number(fort.finishAt) > 0) {
+            push(fort.finishAt, { kind: "estate", icon: "fa-solid fa-chess-rook", label: `${a.name}: укрепление готово` });
+          }
+        }
+        if (Number(a.system?.harvest?.nextAt) > 0) {
+          push(a.system.harvest.nextAt, { kind: "estate", icon: "fa-solid fa-wheat-awn", label: `${a.name}: сбор урожая` });
+        }
+      }
+    }
+
+    return map;
+  }
+
+  /** Детерминированный прогноз погоды на 5 следующих дней по сезонным весам. */
+  #forecast5(d) {
+    const out = [];
+    for (let i = 1; i <= 5; i++) {
+      const di = d.dayIndex + i;
+      const fd = dateOf(di * DAY + 12 * 3600);
+      const table = SEASON_WEATHER[seasonOf(fd.month)] ?? SEASON_WEATHER.spring;
+      const entries = Object.entries(table);
+      const total = entries.reduce((s, [, w]) => s + w, 0);
+      const hash = (((di + 17) * 2654435761) >>> 0) % Math.max(1, total);
+      let acc = 0, pick = "clear";
+      for (const [k, w] of entries) { acc += w; if (hash < acc) { pick = k; break; } }
+      const wi = weatherInfo(pick);
+      out.push({
+        day: fd.day,
+        weekday: fd.weekdayShort,
+        dateLabel: fd.dateLabel,
+        key: pick,
+        label: wi.short || wi.label,
+        fullLabel: wi.label,
+        glyph: wi.glyph
+      });
+    }
+    return out;
   }
 
   /** Праздники года: когда, прошёл ли, сколько дней до ближайшего. */
@@ -255,20 +386,67 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["month", "side"] });
   }
 
-  static #onToday() { this.page = null; this.render({ parts: ["month", "side"] }); }
+  static #onToday() { this.page = null; this.selectedDay = null; this.render({ parts: ["month", "side"] }); }
 
-  /** Щелчок по дню: ведущему — перенести время на этот день, оставив час. */
+  /** Щелчок по дню в сетке: выбрать день для Повестки дня (Shift+клик у ГМ сразу переносит время). */
+  static async #onSelectDay(event, target) {
+    const di = Number(target.dataset.dayIndex);
+    if (!Number.isFinite(di)) return;
+    this.selectedDay = di;
+    if (event?.shiftKey && game.user.isGM) {
+      await CalendarApp.#onGoDay.call(this, event, target);
+      return;
+    }
+    this.render({ parts: ["month"] });
+  }
+
+  /** Ведущему — перенести время на выбранный день, оставив час. */
   static async #onGoDay(event, target) {
     if (!game.user.isGM) return;
     const d = dateOf(), p = this.page ?? { year: d.year, month: d.month };
+    const year = Number(target.dataset.year) || p.year;
+    const month = Number(target.dataset.month) || p.month;
     const day = Number(target.dataset.day);
     if (!day) return;
     const ok = await foundry.applications.api.DialogV2.confirm({
       window: { title: "Перейти на день" },
-      content: `<p>Перевести время мира на <b>${day} ${MONTHS_OF[p.month - 1]} ${p.year}</b>, ${d.timeLabel}?</p>`
+      content: `<p>Перевести время мира на <b>${day} ${MONTHS_OF[month - 1]} ${year}</b>, ${d.timeLabel}?</p>`
         + `<p class="hint">Эликсиры, масла и прочее, что идёт по времени мира, отсчитают этот срок.</p>`
     });
-    if (ok) await setDate({ year: p.year, month: p.month, day });
+    if (ok) {
+      this.selectedDay = null;
+      await setDate({ year, month, day });
+    }
+  }
+
+  /** Быстро создать таймер ГМа на конкретный выбранный день. */
+  static async #onAddDayReminder(event, target) {
+    if (!game.user.isGM) return;
+    const di = Number(target.dataset.dayIndex);
+    if (!Number.isFinite(di)) return;
+    const d = dateOf(di * DAY + 9 * 3600);
+    const text = await foundry.applications.api.DialogV2.prompt({
+      window: { title: `Таймер на ${d.dateLabel}` },
+      classes: ["vedmak", "vedmak-dialog"],
+      content: `<div class="form-group"><label>Что произойдёт ${esc(d.dateLabel)}?</label><input type="text" name="text" placeholder="Прибытие каравана, дедлайн, встреча…" autofocus></div>`,
+      ok: { label: "Добавить", callback: (_e, btn) => btn.form.elements.text?.value?.trim() || "" },
+      rejectClose: false
+    });
+    if (!text) return;
+    await addCalendarReminder({ text, dueAt: di * DAY + 9 * 3600 });
+    this.render({ parts: ["month", "side"] });
+  }
+
+  /** Промотать 1 неделю (+7 дней) и открыть Совет правителей для расчёта поселений. */
+  static async #onSettlementWeek() {
+    if (!game.user.isGM) return;
+    const ok = await foundry.applications.api.DialogV2.confirm({
+      window: { title: "Неделя поселений" },
+      content: `<p>Перевести время мира вперёд на <b>7 дней</b> и открыть Совет правителей?</p>`
+    });
+    if (!ok) return;
+    await advance(7 * DAY);
+    game.vedmak?.council?.open?.();
   }
 
   /* ------------------------------ Погода ------------------------------ */

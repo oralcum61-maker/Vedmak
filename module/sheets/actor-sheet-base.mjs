@@ -9,8 +9,15 @@ import { bindItemMenu, closeItemMenu } from "./item-menu.mjs";
 import { animateTab, animateVitals } from "../fx/sheet-motion.mjs";
 import { prepareEffectsContext } from "./base/effects-context.mjs";
 import { putInto, takeOut, chooseContainer } from "../character/containers.mjs";
+import { exchangeDialog } from "../character/money.mjs";
 import { prepareCombatContext } from "./base/combat-context.mjs";
 import { prepareGearContext, prepareMagicContext, applySignPick, applySignCost } from "./base/gear-magic-context.mjs";
+import {
+  prepareCraftContext, applyRecipeFilter, applyCraftFilter, applyCraftSearch,
+  onCraftRecipe, onToggleMemorized, onUseAlchemical, onDrawBlood, onOpenHunting,
+  onForage, onMapForage, onAttachEnhancement, onHandCannon, onRepairItem,
+  onDisassembleItem, onEndAlchemyEffect, onApplyTattoo, onImplant, onTomeProcedure
+} from "./character/craft-context.mjs";
 import {
   updateCritWoundState,
   onRollSkill, onRollStat,
@@ -152,6 +159,24 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       ctToggleArmorLimb: onCtToggleArmorLimb,
       ctToggleArmorVisor: onCtToggleArmorVisor,
       openBank: onOpenBank,
+      // Обмен у менялы — у персонажа и НИП-гуманоида (PLAN 4.358)
+      moneyExchange: async function () { await exchangeDialog(this.actor); },
+      // Ремесло, починка, разборка, татуировки, вживление — у персонажа и НИП-гуманоида (PLAN 4.358)
+      craftRecipe: onCraftRecipe,
+      toggleMemorized: onToggleMemorized,
+      useAlchemical: onUseAlchemical,
+      drawBlood: onDrawBlood,
+      openHunting: onOpenHunting,
+      forage: onForage,
+      mapForage: onMapForage,
+      attachEnhancement: onAttachEnhancement,
+      repairItem: onRepairItem,
+      handCannon: onHandCannon,
+      disassembleItem: onDisassembleItem,
+      endAlchemyEffect: onEndAlchemyEffect,
+      applyTattoo: onApplyTattoo,
+      implant: onImplant,
+      tomeProcedure: onTomeProcedure,
       cashBankCheck: onCashBankCheck,
       openMedicsLedger: onOpenMedicsLedger,
       diagnoseDisease: onDiagnoseDisease
@@ -430,9 +455,26 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     });
   }
 
+  /** «Ремесло»: подвкладки, уже отрисованные в DOM (остальные подгружаются при первом переключении). */
+  _loadedCraftPanes = new Set(["alchemy"]);
+  /** «Ремесло» → «Компоненты»: отбор по субстанции (ключ или ""); живёт в окне, без перерисовки листа. */
+  craftFilter = "";
+  /** «Ремесло» → «Чертежи и формулы»: показывать только рецепты, для которых есть всё нужное. */
+  craftReadyOnly = false;
+  /** «Ремесло»: раскрытые по щелчку карточки (переживают перерисовку, PLAN 4.323). */
+  _craftOpen = new Set();
+
   /** Открыли вкладку, которая менялась в скрытом виде, — дорисовать её. */
   changeTab(tab, group, options = {}) {
     super.changeTab(tab, group, options);
+    if (group === "craft") {
+      if (!this._loadedCraftPanes.has(tab)) {
+        this._loadedCraftPanes.add(tab);
+        this.render({ parts: ["craft"] });
+      } else if ((this._tabSearch?.craft ?? "").trim()) {
+        applyCraftSearch(this);
+      }
+    }
     if (group === "primary" && this.#staleParts.has(tab)) {
       this.#staleParts.delete(tab);
       // Вкладка рисуется впервые — проявить уже нарисованную, а не пустое место под неё
@@ -498,6 +540,9 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       isGM: game.user.isGM,
       config: CONFIG.VEDMAK,
       isCharacter: actor.type === "character",
+      // НИП-гуманоид (PLAN 4.358): снаряжение как у персонажа — кошелёк, нагрузка, обмен, боевые приёмы
+      isHumanoidNpc: actor.type === "monster" && !!system.isHumanoid,
+      fullInventory: actor.type === "character" || (actor.type === "monster" && !!system.isHumanoid),
       trainedOnly: this.trainedOnly,
       limited: this.#limited
     });
@@ -567,6 +612,15 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     if (this.#limited) return context;
     if (partId === "skills") this.#prepareSkillsContext(context);
     else if (partId === "gear") prepareGearContext(this.actor, context);
+    else if (partId === "craft" && this.constructor.PARTS?.craft && context.fullInventory) {
+      context.craftTabs = this._prepareTabs("craft");
+      context.craft = prepareCraftContext(this.actor, {
+        activeCraft: this.tabGroups.craft ?? "alchemy",
+        loadedPanes: this._loadedCraftPanes,
+        filter: this.craftFilter,
+        readyOnly: this.craftReadyOnly
+      });
+    }
     else if (partId === "magic") prepareMagicContext(this.actor, context);
     else if (partId === "combat") this.#prepareCombatContext(context);
     else if (partId === "effects") prepareEffectsContext(this.actor, context);
@@ -674,6 +728,14 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       animateVitals(this, this.element, this.actor.id);
     }
     if (hasPart("magic")) applySignPick(this);
+    if (hasPart("craft")) {
+      if (this.craftFilter) applyCraftFilter(this);
+      if (this.craftReadyOnly) applyRecipeFilter(this);
+      // Раскрытые карточки «Ремесла» остаются раскрытыми после перерисовки (PLAN 4.323)
+      for (const id of this._craftOpen ?? []) {
+        this.element.querySelector(`.craft-tab :is(.alch-card, .recipe-card, .enh-card)[data-item-id="${id}"]`)?.classList.add("open");
+      }
+    }
   }
 
   /** Перехват щелчков по кнопкам правки без права правки (view-only.mjs) и единые делегированные слушатели листа. */
@@ -749,6 +811,42 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         if (!detail) return;
         this.signCost[detail.dataset.itemId] = (Number(detail.dataset.cost) || 1) + Number(stepBtn.dataset.step);
         applySignCost(this, detail);
+        return;
+      }
+      // «Ремесло»: отбор по субстанции, «только готовые» рецепты и раскрытие карточки по щелчку
+      const subBtn = target.closest("button.sub-filter");
+      if (subBtn) {
+        event.preventDefault();
+        const sub = subBtn.dataset.substance ?? "";
+        const onComponents = this.tabGroups.craft === "components";
+        if (!onComponents) {
+          this.craftFilter = sub;
+          const alreadyLoaded = this._loadedCraftPanes.has("components");
+          this.changeTab("components", "craft");
+          if (alreadyLoaded) {
+            applyCraftFilter(this);
+            if ((this._tabSearch?.craft ?? "").trim()) applyCraftSearch(this);
+          }
+          return;
+        }
+        this.craftFilter = this.craftFilter === sub ? "" : sub;
+        applyCraftFilter(this);
+        if ((this._tabSearch?.craft ?? "").trim()) applyCraftSearch(this);
+        return;
+      }
+      const readyBtn = target.closest("button.recipe-ready-filter");
+      if (readyBtn) {
+        event.preventDefault();
+        this.craftReadyOnly = !this.craftReadyOnly;
+        applyRecipeFilter(this);
+        if ((this._tabSearch?.craft ?? "").trim()) applyCraftSearch(this);
+        return;
+      }
+      const card = target.closest(".craft-tab :is(.alch-card, .recipe-card, .enh-card)");
+      if (card && !target.closest("a, button, input, select, textarea, label, [data-action], .need, .target")) {
+        const open = card.classList.toggle("open");
+        this._craftOpen ??= new Set();
+        if (open) this._craftOpen.add(card.dataset.itemId); else this._craftOpen.delete(card.dataset.itemId);
       }
     });
   }

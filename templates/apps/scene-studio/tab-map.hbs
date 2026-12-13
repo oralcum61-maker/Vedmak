@@ -1,0 +1,150 @@
+<div class="vd-st-map-tab">
+  {{!-- 1. Быстрый старт баттлмапы и калибровка сетки --}}
+  <section class="vd-st-box">
+    <h3><i class="fa-solid fa-ruler-combined"></i> Баттлмапа: калибровка сетки и стандарт «Ведьмак: НРИ»</h3>
+    <div class="vd-st-quick-strip">
+      <button type="button" class="vd-st-btn primary" data-action="applyStandard" data-tooltip="2 м/кл, padding 0, обзор токенов, туман, область «Вход», подгон по картинке и миниатюра">
+        <i class="fa-solid fa-wand-magic-sparkles"></i> Стандарт боевой карты (2 м/кл)
+      </button>
+      {{#if detectedGrid}}
+      <button type="button" class="vd-st-btn active" data-action="applyAutoGrid" data-cols="{{detectedGrid.cols}}" data-rows="{{detectedGrid.rows}}" data-tooltip="Автоматически найдено в имени файла фона: {{detectedGrid.cols}}×{{detectedGrid.rows}} клеток">
+        <i class="fa-solid fa-wand-sparkles"></i> Из файла: {{detectedGrid.cols}}×{{detectedGrid.rows}} кл.
+      </button>
+      {{/if}}
+      <button type="button" class="vd-st-btn" data-action="startGridCalibrator" data-tooltip="Обведите 3×3 (или указанное число) нарисованных клеток прямо на холсте">
+        <i class="fa-solid fa-vector-square"></i> Обвести сетку на карте
+      </button>
+    </div>
+
+    <div class="vd-st-grid-calc">
+      <label><small>Столбцы (W)</small><input type="number" name="gridCols" class="vd-st-in" value="{{gridCols}}" min="4" max="200" step="1"></label>
+      <label><small>Строки (H)</small><input type="number" name="gridRows" class="vd-st-in" value="{{gridRows}}" min="4" max="200" step="1"></label>
+      <label><small>Калибр. блок (кл.)</small><input type="number" name="calCells" class="vd-st-in" value="3" min="1" max="12" step="1"></label>
+      <button type="button" class="vd-st-btn" data-action="applyGridCells"><i class="fa-solid fa-table-cells"></i> Применить W×H</button>
+    </div>
+
+    <div class="vd-st-map-meta">
+      <label>
+        <small>Туман войны (Foundry v14)</small>
+        <select name="sceneFogMode">
+          <option value="0" {{#if (eq fogMode 0)}}selected{{/if}}>Выключен</option>
+          <option value="1" {{#if (eq fogMode 1)}}selected{{/if}}>Личный (у каждого свой)</option>
+          <option value="2" {{#if (eq fogMode 2)}}selected{{/if}}>Общий для всей партии (SHARED)</option>
+        </select>
+      </label>
+      <button type="button" class="vd-st-btn" data-action="setFogMode"><i class="fa-solid fa-smog"></i> Задать туман</button>
+      <button type="button" class="vd-st-btn" data-action="syncFog" data-tooltip="Передать разведанный туман первого активного игрока остальным"><i class="fa-solid fa-share-nodes"></i> Обновить разведку</button>
+      <label>
+        <small>WebGL-переход сцены v14</small>
+        <select name="sceneTransType">
+          {{#each transitions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+        </select>
+      </label>
+      <button type="button" class="vd-st-btn" data-action="applySceneTransition"><i class="fa-solid fa-film"></i> Задать переход</button>
+    </div>
+    <p class="vd-st-hint">Текущая сцена: <b>{{scene.width}}×{{scene.height}} px</b> · клетка <b>{{scene.gridSize}} px</b> · <b>{{scene.gridDist}} {{scene.units}}/кл</b> · поля {{scene.paddingPct}}%.</p>
+  </section>
+
+  {{!-- 2. Атмосфера и Состояния сцены (Scene States) --}}
+  <section class="vd-st-box">
+    <div class="vd-st-sec-head">
+      <h3><i class="fa-solid fa-cloud-moon-rain"></i> Режиссёр атмосферы и Состояния сцены</h3>
+      <button type="button" class="vd-st-cbtn {{#if calendarSynced}}on{{/if}}" data-action="toggleCalendarSync" data-tooltip="Когда включено, время суток и погода автоматически синхронизируются с календарём «Ведьмака»">
+        <i class="fa-solid fa-calendar-days"></i> {{#if calendarSynced}}Календарь: ВКЛ{{else}}Календарь: ПАУЗА{{/if}}
+      </button>
+    </div>
+    <p class="vd-st-hint">Мгновенно меняет свет, палитру и погоду (автоматически ставит календарь на паузу, чтобы режиссура не сбросилась).</p>
+
+    <div class="vd-st-preset-grid four">
+      {{#each builtInStates}}
+      <button type="button" class="vd-st-pcard" data-action="applyBuiltInState" data-state-key="{{key}}">
+        <i class="{{icon}}" style="color:{{color}}"></i>
+        <span><b>{{label}}</b></span>
+      </button>
+      {{/each}}
+    </div>
+
+    <div class="vd-st-hole-row">
+      <label><small>Снять слепок текущей сцены (свет, погода, двери, тайлы, музыка)</small>
+        <input type="text" name="stateName" class="vd-st-in" placeholder="Например: До засады / Пожар в таверне / Ночная осада">
+      </label>
+      <label class="vd-st-chk"><input type="checkbox" name="stateIncludeObjs" checked><span>Включая свет/двери/тайлы</span></label>
+      <button type="button" class="vd-st-btn primary" data-action="captureState"><i class="fa-solid fa-camera"></i> Снять слепок</button>
+    </div>
+
+    {{#if savedStates.length}}
+    <div class="vd-st-list-well">
+      {{#each savedStates}}
+      <div class="vd-st-list-row">
+        <span class="vd-st-list-ico"><i class="fa-solid fa-clapperboard"></i></span>
+        <span class="vd-st-list-name">{{label}}</span>
+        <span class="vd-st-list-meta">{{#if objects}}Атмосфера + объекты{{else}}Только атмосфера{{/if}}</span>
+        <button type="button" class="vd-st-btn" data-action="applySavedState" data-state-id="{{id}}"><i class="fa-solid fa-play"></i> Применить</button>
+        <button type="button" class="vd-st-ibtn danger" data-action="deleteSavedState" data-state-id="{{id}}" data-tooltip="Удалить слепок"><i class="fa-solid fa-trash"></i></button>
+      </div>
+      {{/each}}
+    </div>
+    {{/if}}
+  </section>
+
+  {{!-- 3. Закладки камеры и Волны подкреплений --}}
+  <div class="vd-st-two-col">
+    <section class="vd-st-box">
+      <h3><i class="fa-solid fa-video"></i> Закладки камеры</h3>
+      <p class="vd-st-hint">Сохраняйте ключевые ракурсы и этажи, чтобы плавно наводить камеру всей партии в 1 клик.</p>
+      <div class="vd-st-file-row">
+        <input type="text" name="bmName" class="vd-st-in" placeholder="Название ракурса (Зал, Трон, Алтарь…)">
+        <button type="button" class="vd-st-btn primary" data-action="saveBookmark"><i class="fa-solid fa-bookmark"></i> Сохранить вид</button>
+      </div>
+      {{#if bookmarks.length}}
+      <div class="vd-st-list-well">
+        {{#each bookmarks}}
+        <div class="vd-st-list-row">
+          <button type="button" class="vd-st-insp-name" data-action="goBookmark" data-bm-id="{{id}}"><i class="fa-solid fa-crosshairs"></i> {{name}}</button>
+          <span class="vd-st-list-meta">{{levelName}}</span>
+          <button type="button" class="vd-st-ibtn on" data-action="pullBookmark" data-bm-id="{{id}}" data-tooltip="Притянуть камеры всех игроков на эту закладку"><i class="fa-solid fa-users"></i></button>
+          <button type="button" class="vd-st-ibtn" data-action="initialBookmark" data-bm-id="{{id}}" data-tooltip="Сделать стартовым видом сцены"><i class="fa-solid fa-star"></i></button>
+          <button type="button" class="vd-st-ibtn danger" data-action="deleteBookmark" data-bm-id="{{id}}" data-tooltip="Удалить закладку"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        {{/each}}
+      </div>
+      {{else}}
+      <p class="vd-st-hint">Закладок пока нет — наведите камеру на нужное место и нажмите «Сохранить вид».</p>
+      {{/if}}
+    </section>
+
+    <section class="vd-st-box">
+      <div class="vd-st-sec-head">
+        <h3><i class="fa-solid fa-skull-crossbones"></i> Волны подкреплений / Засады</h3>
+        <button type="button" class="vd-st-cbtn" data-action="openEncounterBuilder" data-tooltip="Открыть Конструктор столкновений"><i class="fa-solid fa-khanda"></i> Столкновения</button>
+      </div>
+      <p class="vd-st-hint">Выделите скрытых врагов на карте или привяжите готовый пресет столкновения — выпуск откроет их, добавит в бой и кинет инициативу.</p>
+      <div class="vd-st-file-row">
+        <input type="text" name="waveName" class="vd-st-in" placeholder="Название волны (Засада у ворот…)">
+        <button type="button" class="vd-st-btn primary" data-action="createWaveControlled" data-tooltip="Скрыть выделенных врагов на холсте и записать их в волну"><i class="fa-solid fa-user-secret"></i> Из выделенных</button>
+      </div>
+      {{#if encounterPresets.length}}
+      <div class="vd-st-file-row">
+        <select name="wavePresetId">
+          {{#each encounterPresets}}<option value="{{id}}">{{name}}</option>{{/each}}
+        </select>
+        <button type="button" class="vd-st-btn" data-action="createWavePreset" data-tooltip="Привязать пресет к текущей точке камеры и этажу"><i class="fa-solid fa-plus"></i> Из пресета</button>
+      </div>
+      {{/if}}
+      {{#if waves.length}}
+      <div class="vd-st-list-well">
+        {{#each waves}}
+        <div class="vd-st-list-row">
+          <span class="vd-st-list-name">{{name}}</span>
+          <span class="vd-st-list-meta">{{meta}}</span>
+          <button type="button" class="vd-st-btn {{#unless triggered}}primary{{/unless}}" data-action="triggerWave" data-wave-id="{{id}}"><i class="fa-solid fa-bolt"></i> {{#if triggered}}Ещё раз{{else}}Выпустить{{/if}}</button>
+          <button type="button" class="vd-st-ibtn danger" data-action="deleteWave" data-wave-id="{{id}}" data-tooltip="Удалить волну"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        {{/each}}
+      </div>
+      {{else}}
+      <p class="vd-st-hint">Волн пока нет — выделите врагов на холсте и нажмите «Из выделенных».</p>
+      {{/if}}
+    </section>
+  </div>
+</div>

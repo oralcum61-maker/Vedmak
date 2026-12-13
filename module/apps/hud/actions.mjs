@@ -6,7 +6,7 @@ import { MOUNTS } from "../../config/combat.mjs";
 import { SKILLS } from "../../config/skills.mjs";
 import { ctEnabled, ctOpt } from "../../config/combat-techniques.mjs";
 import { reloadWeapon, attackSources } from "../../combat/attack.mjs";
-import { actorToken, combatantFor, armWoundParts } from "../../combat/common.mjs";
+import { actorToken, actorTokenDoc, combatantFor, armWoundParts } from "../../combat/common.mjs";
 import { weaponMount } from "../../combat/prosthetics.mjs";
 import { statusRollMods } from "../../combat/statuses.mjs";
 import { escapeGrapple } from "../../combat/saves.mjs";
@@ -18,6 +18,7 @@ import { useAlchemical } from "../../crafting/alchemy.mjs";
 import { applyIgniSlime } from "../../character/snail-school.mjs";
 import { flipToken } from "../token-flip.mjs";
 import { bestHudBlockItem, findIncomingAttack, attackKey } from "./state.mjs";
+import { switchToDocument, dropTokenToLowerLevel, findLowerLevelForToken, tokenHeightAboveFloor } from "../../core/levels.mjs";
 
 /** Защита из попапа HUD: если есть активная атака по актору — вызывает defend(); иначе свободная защита с реальным навыком и счётчиком. */
 async function runHudDefense(actor, defKey, { skipDialog = false } = {}) {
@@ -312,7 +313,15 @@ export async function onUseMonsterAbility(event, target) {
 }
 
 export async function onTargetEnemy(event, target) {
-  const tok = canvas?.tokens?.get(target.dataset.tokenId);
+  const id = target.dataset.tokenId;
+  let tok = canvas?.tokens?.get(id);
+  if (!tok && id && canvas?.scene) {
+    const td = canvas.scene.tokens.get(id);
+    if (td) {
+      await switchToDocument(td, { activateLayer: false, control: false, pan: true });
+      tok = canvas?.tokens?.get(id);
+    }
+  }
   if (!tok) return;
   tok.setTarget(true, { releaseOthers: !event.shiftKey });
   await canvas.animatePan({ x: tok.center.x, y: tok.center.y, duration: 240 });
@@ -475,8 +484,51 @@ export async function onFocusTurnActor(event) {
   this.pinnedActorUuid = null;
   this.gmFollowTurn = true;
   if (event?.shiftKey) {
-    const tok = game.combat.combatant?.token?.object;
-    if (tok) await canvas.animatePan({ x: tok.center.x, y: tok.center.y, duration: 240 });
+    const tokDoc = game.combat.combatant?.token;
+    if (tokDoc) await switchToDocument(tokDoc, { activateLayer: false, control: false, pan: true });
   }
   this.render({ force: true });
+}
+
+/** Сбросить токен актёра на этаж ниже (или на пол с высоты) с расчётом урона от падения. */
+export async function onDropTokenFall(event) {
+  const actor = this.actor;
+  if (!actor) return;
+  const tokDoc = actor.token ?? actorTokenDoc(actor, canvas?.scene) ?? actorToken(actor)?.document ?? null;
+  if (!tokDoc) return ui.notifications.warn("На текущей сцене нет токена этого актёра.");
+  const lower = findLowerLevelForToken(tokDoc);
+  const above = tokenHeightAboveFloor(tokDoc);
+  if (!lower && above < 2) return ui.notifications.info("Ниже этажа нет, и токен стоит на полу.");
+  if (!event?.shiftKey) {
+    const destLabel = lower ? `на этаж «${esc(lower.name)}»` : "на пол текущего этажа";
+    const ok = await foundry.applications.api.DialogV2.confirm({
+      window: { title: `Падение: ${actor.name}` },
+      classes: ["vedmak", "vedmak-dialog", "vd-lvl-dlg"],
+      content: `<p>Сбросить <b>${esc(actor.name)}</b> ${destLabel} с расчётом урона от падения (1d6 за каждые 2 м, Атлетика СЛ 15)?</p>`
+    });
+    if (!ok) return;
+  }
+  this.setPop(null);
+  await dropTokenToLowerLevel(tokDoc, { applyDamage: true, dc: 15, followView: true });
+}
+
+/** Нативное интерактивное планирование хода Foundry v14 с учётом Скор, сложной местности и перекрытий. */
+export async function onPlanMovement() {
+  const actor = this.actor;
+  if (!actor) return;
+  const tok = actorToken(actor) ?? actorTokenDoc(actor, canvas?.scene)?.object ?? null;
+  if (!tok) return ui.notifications.warn("На текущем этаже нет токена этого актёра.");
+  const spd = Number(actor.system?.derived?.spd ?? actor.system?.stats?.spd?.total) || 6;
+  this.setPop(null);
+  if (typeof tok.planMovement !== "function") {
+    return ui.notifications.info("Планировщик маршрута доступен в Foundry VTT v14.");
+  }
+  try {
+    const plan = await tok.planMovement({ maxDistance: spd, preventDrop: false });
+    if (plan?.id && typeof tok.document?.startMovement === "function") {
+      await tok.document.startMovement(plan.id);
+    }
+  } catch (err) {
+    console.warn("vedmak | planMovement", err);
+  }
 }

@@ -21,6 +21,22 @@
         data-tooltip="{{#if weather.auto}}Погода меняется сама с каждым новым днём{{else}}Погода держится, пока её не сменят{{/if}}">Сама</button>
       <button type="button" data-action="announce" data-tooltip="Карточка дня в чат: погода, праздник, луна">В чат</button>
     </div>
+    {{#if forecast5.length}}
+    <div class="cal-forecast" aria-label="Прогноз погоды на 5 дней">
+      {{#each forecast5}}
+      <button type="button" class="cal-fc-day" data-action="weather" data-key="{{key}}" data-tooltip="{{dateLabel}}: {{fullLabel}} (клик — применить)">
+        <span class="cal-fc-d">{{weekday}} {{day}}</span>
+        <i class="{{glyph}}" aria-hidden="true"></i>
+        <span class="cal-fc-w">{{label}}</span>
+      </button>
+      {{/each}}
+    </div>
+    {{/if}}
+    {{#if hasSettlements}}
+    <button type="button" class="rs-btn cal-camp-btn" data-action="settlementWeek" data-tooltip="Перемотать 7 дней и открыть Совет правителей">
+      <i class="fa-solid fa-crown" aria-hidden="true"></i> Неделя поселений (+7 дн.)
+    </button>
+    {{/if}}
     {{#if scene}}
     <label class="cal-scene"><input type="checkbox" data-action="sceneToggle" {{#if scene.follows}}checked{{/if}}>
       <span>Сцена «{{scene.name}}» живёт по календарю — свет и погода</span></label>

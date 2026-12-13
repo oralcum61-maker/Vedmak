@@ -413,6 +413,45 @@ export function registerSystemSettings({
     hint: "Показывать сводку изменений казны, склада и строек перед прокруткой недели.",
     scope: "client", config: true, type: Boolean, default: true
   });
+  game.settings.register(SYSTEM_ID, "sceneLayerBadges", {
+    name: "Слои сцены: счётчики объектов",
+    hint: "Показывать ведущему количество объектов текущего этажа на кнопках слоёв слева.",
+    scope: "client", config: true, type: Boolean, default: true,
+    onChange: () => import("../apps/scene-layers.mjs").then(m => m.refreshLayerBadges())
+  });
+  game.settings.register(SYSTEM_ID, "paletteSyncLevel", {
+    name: "Палитра слоёв: следовать за этажом",
+    hint: "Автоматически переключать целевой этаж и высоту открытой палитры при смене этажа сцены (если палитра не закреплена кнопкой 📌).",
+    scope: "client", config: true, type: Boolean, default: true
+  });
+  game.settings.register(SYSTEM_ID, "combatFollowLevel", {
+    name: "Бой: следовать за этажом хода",
+    hint: "Автоматически переключать просматриваемый этаж сцены, когда ход переходит к бойцу на другом доступном этаже.",
+    scope: "client", config: true, type: Boolean, default: true,
+    onChange: () => ui.combat?.render()
+  });
+  game.settings.register(SYSTEM_ID, "combatFollowLevelMode", {
+    name: "Бой: режим следования за этажом",
+    hint: "«Все видимые ходы» удобно ведущему; «Только мои ходы» избавит игроков от скачков камеры при разделённой партии.",
+    scope: "client", config: true, type: String, default: "all",
+    choices: {
+      all: "Все видимые ходы",
+      own: "Только мои ходы"
+    }
+  });
+  game.settings.register(SYSTEM_ID, "combatFollowPan", {
+    name: "Бой: центрировать камеру при смене этажа",
+    hint: "Плавно наводить камеру на активного бойца после автопереключения этажа.",
+    scope: "client", config: true, type: Boolean, default: true
+  });
+  game.settings.register(SYSTEM_ID, "floorTransitionBanner", {
+    name: "Сцена: титр при смене этажа",
+    hint: "Показывать ненавязчивое название этажа на 1.5 с при переходе между этажами многоуровневой сцены.",
+    scope: "client", config: true, type: Boolean, default: true
+  });
+  game.settings.register(SYSTEM_ID, "onionPresetState", {
+    scope: "client", config: false, type: Object, default: {}
+  });
   game.settings.register(SYSTEM_ID, "settlementNeedsApproval", {
     name: "Поселения: одобрение от нужд",
     hint: "Снижать одобрение на 1 в конце месяца при нехватке еды или топлива.",
@@ -434,6 +473,61 @@ export function registerSystemSettings({
   });
   game.settings.register(SYSTEM_ID, "encounterPresets", {
     scope: "world", config: false, type: Object, default: { list: [] }
+  });
+  game.settings.register(SYSTEM_ID, "customScenePresets", {
+    scope: "world", config: false, type: Object, default: { list: [] },
+    onChange: () => refreshApp("vedmak-scene-studio")
+  });
+  game.settings.register(SYSTEM_ID, "sceneWorkshopPresets", {
+    scope: "world", config: false, type: Object, default: { lights: [], walls: [], sounds: [], prefabs: [] },
+    onChange: () => refreshApp("vedmak-scene-studio")
+  });
+  game.settings.register(SYSTEM_ID, "biomeSceneMap", {
+    scope: "world", config: false, type: Object, default: {}
+  });
+  game.settings.register(SYSTEM_ID, "partyBestiary", {
+    scope: "world", config: false, type: Object, default: { v: 1, entries: {} },
+    onChange: () => {
+      refreshApp("vedmak-party-bestiary");
+      CombatHud.refresh();
+    }
+  });
+  game.settings.register(SYSTEM_ID, "activeTravelJourney", {
+    scope: "world", config: false, type: Object, default: null,
+    onChange: () => refreshApp("vedmak-travel-planner")
+  });
+  game.settings.register(SYSTEM_ID, "chroniclePulseState", {
+    scope: "world", config: false, type: Object, default: {}
+  });
+  game.settings.register(SYSTEM_ID, "monsterDefaultCombatView", {
+    name: "Чудовища: открывать в Боевом виде",
+    hint: "Открывать листы чудовищ и НИП сразу в компактном одноэкранном Боевом виде ведущего.",
+    scope: "client", config: true, type: Boolean, default: false
+  });
+  game.settings.register(SYSTEM_ID, "progressClocks", {
+    scope: "world", config: false, type: Object, default: { v: 1, clocks: [] },
+    onChange: () => {
+      refreshApp("vedmak-clocks-timers");
+      import("../apps/clocks-timers.mjs").then(m => m.renderClocksHud()).catch(() => {});
+    }
+  });
+  game.settings.register(SYSTEM_ID, "combatAutoPlaylist", {
+    scope: "world", config: false, type: Object, default: { enabled: false, combatPlaylistId: "", calmPlaylistId: "" },
+    onChange: () => refreshApp("vedmak-soundboard")
+  });
+  game.settings.register(SYSTEM_ID, "gmScreenPins", {
+    scope: "world", config: false, type: Object, default: { list: [] },
+    onChange: () => refreshApp("vedmak-gm-screen")
+  });
+  game.settings.register(SYSTEM_ID, "gmGenFavorites", {
+    scope: "client", config: false, type: Array, default: []
+  });
+  game.settings.register(SYSTEM_ID, "browserFavorites", {
+    scope: "client", config: false, type: Array, default: []
+  });
+  game.settings.register(SYSTEM_ID, "campaignHub", {
+    scope: "world", config: false, type: Object, default: { v: 1 },
+    onChange: () => refreshApp("vedmak-campaign-hub")
   });
   // Свои регионы Дурной славы (PLAN 4.303): [{ key, label }] — дописываются к регионам Континента
   game.settings.register(SYSTEM_ID, "customWantedRegions", {

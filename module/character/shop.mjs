@@ -1202,6 +1202,7 @@ export async function openForPlace({ name, tier = "town", realmId = "", profile 
   const profLabel = SHOP_PROFILES[pickedProfile]?.label ?? "Лавка";
   const shopName = `${profLabel}: ${cleanName}`;
   const resolvedFactionId = factionId || resolveRealmFactionId(realmId);
+  const matchedSett = game.actors.find(a => a.type === "settlement" && normName(a.name) === normName(cleanName));
   const actor = await Actor.create({
     name: shopName,
     type: "loot",
@@ -1212,7 +1213,10 @@ export async function openForPlace({ name, tier = "town", realmId = "", profile 
       kind: "shop",
       shopProfile: pickedProfile,
       settlementSize: size,
-      factionId: resolvedFactionId
+      factionId: resolvedFactionId,
+      livePrices: Boolean(realmId || matchedSett),
+      settlementId: matchedSett?.id ?? "",
+      mapRealmId: realmId || ""
     },
     flags: { vedmak: { mapPlace: key, mapPlaceName: cleanName, mapRealmId: realmId || "" } }
   });

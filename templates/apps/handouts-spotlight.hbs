@@ -1,0 +1,62 @@
+<div class="vd-tool-shell vd-ho-shell">
+  <header class="vd-tool-head">
+    <div>
+      <div class="vd-tool-kicker">Письма, объявления, шифровки и показ артов</div>
+      <h2>Раздатки и Показ портретов</h2>
+    </div>
+    <button type="button" class="vd-tbtn sm accent" data-action="spotlightToken" data-tooltip="Показать игрокам портрет выделенного токена (с учётом скрытого псевдонима)"><i class="fa-solid fa-image"></i> Портрет токена</button>
+  </header>
+
+  <div class="vd-ho-form">
+    <section class="vd-tool-card">
+      <h3>Создать и показать раздатку игрокам</h3>
+      <div class="vd-ho-grid">
+        <label><span>Заголовок</span><input type="text" name="hoTitle" placeholder="Письмо от старосты Велена…"></label>
+        <label><span>Стиль оформления</span>
+          <select name="hoStyle">
+            {{#each styles}}<option value="{{key}}">{{label}}</option>{{/each}}
+          </select>
+        </label>
+        <label><span>Подпись / печать</span><input type="text" name="hoSeal" placeholder="Сургучная печать с вороном"></label>
+      </div>
+      <label class="vd-ho-field"><span>Основной текст (видят все получатели)</span>
+        <textarea name="hoBody" rows="5" placeholder="Господа ведьмаки! На мельнице за болотом пропали трое батраков…"></textarea>
+      </label>
+      <div class="vd-ho-secret-box">
+        <div class="vd-ho-sec-row">
+          <label><span>Скрытый блок — навык проверки</span>
+            <select name="hoSkill">
+              {{#each skills}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+            </select>
+          </label>
+          <label style="width:90px"><span>СЛ</span><input type="number" name="hoDc" value="14" min="5" max="30"></label>
+        </div>
+        <label class="vd-ho-field"><span>Тайный текст (откроется игроку только после успешного броска!)</span>
+          <textarea name="hoSecret" rows="2" placeholder="На обороте едва видны следы пепла и знак культа Львиноголового Паука…"></textarea>
+        </label>
+      </div>
+      {{#if players.length}}
+      <div class="vd-ho-users">
+        <span class="muted">Кому показать (если никого не отметить — всем игрокам):</span>
+        {{#each players}}<label class="vd-chk"><input type="checkbox" name="hoUser" value="{{id}}"><span>{{name}}</span></label>{{/each}}
+      </div>
+      {{/if}}
+      <div class="vd-btn-row" style="margin-top:8px;justify-content:space-between">
+        <label class="vd-chk"><input type="checkbox" name="hoSave" checked><span>Сохранить копию в папку Журнала «Раздатки»</span></label>
+        <button type="button" class="vd-tbtn primary" data-action="sendHandout"><i class="fa-solid fa-paper-plane"></i> Показать игрокам</button>
+      </div>
+    </section>
+
+    <section class="vd-tool-card">
+      <h3>Показать произвольный арт / иллюстрацию</h3>
+      <div class="vd-ho-grid">
+        <label><span>Путь / URL изображения</span><input type="text" name="artImg" placeholder="systems/vedmak/assets/…"></label>
+        <label><span>Заголовок</span><input type="text" name="artTitle" placeholder="Незнакомец в плаще"></label>
+        <label><span>Подпись</span><input type="text" name="artSub" placeholder="Окрестности Новиграда"></label>
+      </div>
+      <div class="vd-btn-row" style="margin-top:6px">
+        <button type="button" class="vd-tbtn sm primary" data-action="spotlightCustom"><i class="fa-solid fa-expand"></i> Показать всем игрокам</button>
+      </div>
+    </section>
+  </div>
+</div>

@@ -10,7 +10,7 @@ import { ctEnabled, ctOpt } from "../../config/combat-techniques.mjs";
 import { inTrueForm } from "../../character/forms-state.mjs";
 import { prostheticStrike, equippedProstheses } from "../prosthetics.mjs";
 import { hasTechnique, hasArmorEnhancement, isSwordWeapon } from "../combat-techniques.mjs";
-import { actorToken, tokenDistance, isReadyWeapon } from "../common.mjs";
+import { actorToken, actorTokenDoc, tokenDistance, isReadyWeapon } from "../common.mjs";
 import { treeAttackTypes, treeAdjustTypes, treeUnarmed } from "../tree-abilities.mjs";
 
 const SHIELD_STEPS = { light: 0, medium: 2, heavy: 4 };
@@ -59,10 +59,11 @@ export function weaponReachLabel(weapon) {
   return "";
 }
 
-/** Расстояние в метрах до первой цели на сцене или null. */
+/** Расстояние в метрах до первой цели на сцене (3D, работает между этажами) или null. */
 export function targetDistance(actor, targets) {
-  const target = targets?.[0]?.tokenUuid ? fromUuidSync(targets[0].tokenUuid)?.object : null;
-  return tokenDistance(actorToken(actor), target);
+  const targetDoc = (() => { try { return targets?.[0]?.tokenUuid ? fromUuidSync(targets[0].tokenUuid) : null; } catch { return null; } })();
+  const fromDoc = actorTokenDoc(actor, targetDoc?.parent ?? canvas?.scene);
+  return tokenDistance(fromDoc ?? actorToken(actor), targetDoc ?? targetDoc?.object);
 }
 
 /** Максимальная досягаемость ближнего боя у цели (среди готового оружия ближнего боя; 1 м без длинного оружия). */

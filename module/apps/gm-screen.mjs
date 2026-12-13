@@ -51,6 +51,7 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       launch: GmScreen.#onLaunch,
       openBrowser: GmScreen.#onOpenBrowser,
       openEncounter: GmScreen.#onOpenEncounter,
+      openSceneStudio: GmScreen.#onOpenSceneStudio,
       pickAll: GmScreen.#onPickAll,
       partyCamp: GmScreen.#onPartyCamp,
       grantReward: GmScreen.#onGrantReward,
@@ -62,7 +63,15 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       inspectWanted: GmScreen.#onInspectWanted,
       relOpen: GmScreen.#onRelOpen,
       relHidden: GmScreen.#onRelHidden,
-      relNew: GmScreen.#onRelNew
+      relNew: GmScreen.#onRelNew,
+      bulkPartyVital: GmScreen.#onBulkPartyVital,
+      secretGmRoll: GmScreen.#onSecretGmRoll,
+      setNotesTab: GmScreen.#onSetNotesTab,
+      toggleSceneNotesPreview: GmScreen.#onToggleSceneNotesPreview,
+      pinQuick: GmScreen.#onPinQuick,
+      openPin: GmScreen.#onOpenPin,
+      removePin: GmScreen.#onRemovePin,
+      toggleGenFav: GmScreen.#onToggleGenFav
     }
   };
 
@@ -80,7 +89,11 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
   check = { skill: "awareness", dc: "", mod: "", modLabel: "" };
   /** Выбранная в доке карта отношений (id); пусто — первая. */
   relMap = "";
+  /** Вкладка умных заметок ГМ: "world" | "scene" | "pins". По умолчанию "world" — сразу видны общие заметки кампании. */
+  notesTab = "world";
+  sceneNotesPreview = false;
   #notesTimer = null;
+  #sceneNotesTimer = null;
 
   static open() {
     if (!game.user.isGM) return refuse("Экран ведущего — только для ведущего.");
@@ -122,6 +135,17 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       // Освещение (стр. 58): дневной свет без поправки — его не показываем
       light: LIGHT_MODS.filter(m => m.value),
       notes: game.settings.get(SYS, "gmNotes") ?? "",
+      isNotesScene: this.notesTab === "scene",
+      isNotesPins: this.notesTab === "pins",
+      isNotesWorld: this.notesTab === "world",
+      sceneNotesPreview: this.sceneNotesPreview,
+      sceneName: canvas?.scene?.name ?? "",
+      sceneNotes: String(canvas?.scene?.getFlag?.(SYS, "sceneNotes") ?? ""),
+      pins: (game.settings.get(SYS, "gmScreenPins")?.list ?? []).map(p => ({
+        ...p,
+        img: p.img || "icons/svg/book.svg",
+        typeLabel: { Actor: "Актёр", Scene: "Сцена", JournalEntry: "Журнал", Item: "Предмет" }[p.type] ?? (p.type || "")
+      })),
       towns: game.actors.some(a => a.type === "settlement"),
       investigationEnabled: !!worldSetting("investigation", true),
       huntersPath,
@@ -199,8 +223,24 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
     if (partId === "ref") {
       context.crit = await GmScreen.#cached("crit", () => this.#tables("vedmak.tables"));
       context.rules = await GmScreen.#cached("rules", () => this.#rules());
+      if (this.notesTab === "scene" && this.sceneNotesPreview) {
+        const raw = String(canvas?.scene?.getFlag?.(SYS, "sceneNotes") ?? "").trim();
+        const TE = foundry.applications?.ux?.TextEditor?.implementation ?? TextEditor;
+        context.sceneNotesHtml = raw ? await TE.enrichHTML(raw.replace(/\n/g, "<br>"), { async: true }) : "";
+      }
     } else if (partId === "gen") {
-      context.generators = await GmScreen.#cached("gen", () => this.#generators());
+      const favs = new Set(game.settings.get(SYS, "gmGenFavorites") ?? []);
+      const baseGroups = await GmScreen.#cached("gen", () => this.#generators());
+      const favList = [];
+      context.generators = baseGroups.map(g => ({
+        ...g,
+        list: g.list.map(t => {
+          const fav = favs.has(t.uuid);
+          if (fav) favList.push({ ...t, fav: true });
+          return { ...t, fav };
+        })
+      }));
+      context.favoriteGenerators = favList;
     }
     return context;
   }
@@ -309,6 +349,19 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       clearTimeout(this.#notesTimer);
       this.#notesTimer = null;
       setWorldSetting("gmNotes", notes.value).catch(err => console.warn("vedmak | gmNotes", err));
+    });
+    const sceneNotesEl = root.querySelector("textarea[name=sceneNotes]");
+    on(sceneNotesEl, "input", () => {
+      clearTimeout(this.#sceneNotesTimer);
+      this.#sceneNotesTimer = setTimeout(() => {
+        this.#sceneNotesTimer = null;
+        canvas?.scene?.setFlag(SYS, "sceneNotes", sceneNotesEl.value).catch(() => {});
+      }, 600);
+    });
+    on(sceneNotesEl, "change", () => {
+      clearTimeout(this.#sceneNotesTimer);
+      this.#sceneNotesTimer = null;
+      canvas?.scene?.setFlag(SYS, "sceneNotes", sceneNotesEl.value).catch(() => {});
     });
     const skillSel = root.querySelector("select[name=skill]");
     if (skillSel && !skillSel.querySelector('optgroup[data-gs-stats]')) {
@@ -532,7 +585,18 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       siege: () => v.siege?.open?.(),
       investigation: () => v.investigation.open(),
       nexus: () => v.nexus?.open?.(),
-      calendar: () => v.calendar.open()
+      calendar: () => v.calendar.open(),
+      npcForge: () => v.npcForge?.open?.(),
+      downtime: () => v.downtime?.open?.(),
+      chaseStealth: () => v.chaseStealth?.open?.(),
+      travel: () => v.travel?.open?.(),
+      enrichers: () => v.enrichers?.cheatsheet?.(),
+      bestiary: () => v.bestiary?.open?.(),
+      clocks: () => v.clocks?.open?.(),
+      soundboard: () => v.soundboard?.open?.(),
+      handouts: () => v.handouts?.open?.(),
+      campaignHub: () => v.campaignHub?.open?.(),
+      gmGenerators: () => v.gmGenerators?.open?.()
     })[target.dataset.app]?.();
   }
 
@@ -541,6 +605,11 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
   static #onOpenEncounter() {
     if (!game.user.isGM) return refuse("Конструктор столкновений — только для ведущего.");
     return openEncounterBuilder();
+  }
+
+  static #onOpenSceneStudio() {
+    if (!game.user.isGM) return refuse("Мастерская сцен — только для ведущего.");
+    return game.vedmak?.sceneStudio?.open?.();
   }
 
   static #onPartyCamp() {
@@ -740,6 +809,156 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       }
     });
     dlg.render(true);
+  }
+
+  static async #onBulkPartyVital() {
+    if (!game.user.isGM) return refuse("Только для ведущего.");
+    const party = partyActors();
+    const picked = party.filter(a => this.picked.has(a.id));
+    const targets = picked.length ? picked : party;
+    if (!targets.length) return refuse("Нет героев в отряде.");
+    const stOpts = STATUS_EFFECTS.filter(s => s.id && s.name).map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
+    const res = await DialogV2.wait({
+      window: { title: `Массовая правка героев (${targets.length})`, icon: "fa-solid fa-heart-pulse" },
+      classes: ["vedmak", "vedmak-dialog"],
+      position: { width: 440 },
+      content: `<div class="vedmak-roll-dialog">
+        <p class="hint" style="margin:0 0 8px"><b>Кому:</b> ${targets.map(a => esc(a.name)).join(", ")}</p>
+        <div class="form-group"><label>ПЗ (±число)</label><input type="number" name="hp" value="0" step="1"></div>
+        <div class="form-group"><label>Вын (±число)</label><input type="number" name="sta" value="0" step="1"></div>
+        <div class="form-group"><label>Удача (±число)</label><input type="number" name="luck" value="0" step="1"></div>
+        <div class="form-group"><label>Состояние</label><select name="status"><option value="">— не менять —</option>${stOpts}</select></div>
+        <div class="form-group"><label>Действие со статусом</label><select name="stMode"><option value="add">Наложить</option><option value="remove">Снять</option></select></div>
+      </div>`,
+      buttons: [
+        {
+          action: "ok", label: "Применить", default: true,
+          callback: (_e, btn) => {
+            const f = btn.form.elements;
+            return {
+              hp: Math.trunc(Number(f.hp?.value) || 0),
+              sta: Math.trunc(Number(f.sta?.value) || 0),
+              luck: Math.trunc(Number(f.luck?.value) || 0),
+              status: String(f.status?.value || ""),
+              stMode: String(f.stMode?.value || "add")
+            };
+          }
+        },
+        { action: "cancel", label: "Отмена" }
+      ],
+      rejectClose: false
+    });
+    if (!res || res === "cancel") return;
+    for (const a of targets) {
+      const upd = {};
+      if (res.hp) upd["system.hp.value"] = Math.min(a.system.hp.max, a.system.hp.value + res.hp);
+      if (res.sta) upd["system.sta.value"] = Math.max(0, Math.min(a.system.sta.max, a.system.sta.value + res.sta));
+      if (res.luck && a.system.luck) upd["system.luck.value"] = Math.max(0, Math.min(a.system.luck.max ?? 99, a.system.luck.value + res.luck));
+      if (Object.keys(upd).length) await a.update(upd);
+      if (res.status) await a.toggleStatusEffect(res.status, { active: res.stMode === "add" });
+    }
+    this.render({ parts: ["party"] });
+    ui.notifications.info(`Обновлено героев: ${targets.length}.`);
+  }
+
+  static async #onSecretGmRoll() {
+    if (!game.user.isGM) return;
+    const picked = await DialogV2.wait({
+      window: { title: "Тайный бросок за ширмой", icon: "fa-solid fa-dice-d20" },
+      classes: ["vedmak", "vedmak-dialog"],
+      position: { width: 380 },
+      content: `<div class="vedmak-roll-dialog">
+        <div class="form-group"><label>Формула костей</label><input type="text" name="formula" value="1d10" autofocus></div>
+        <div class="form-group"><label>Подпись (только ГМ)</label><input type="text" name="label" placeholder="Например: Случайная встреча / Проверка удачи"></div>
+      </div>`,
+      buttons: [
+        { action: "d10", label: "1d10", callback: () => ({ formula: "1d10", label: "За ширмой (1d10)" }) },
+        { action: "d100", label: "1d100", callback: () => ({ formula: "1d100", label: "За ширмой (1d100)" }) },
+        {
+          action: "roll", label: "Бросить", default: true,
+          callback: (_e, btn) => ({
+            formula: String(btn.form.elements.formula?.value ?? "1d10").trim() || "1d10",
+            label: String(btn.form.elements.label?.value ?? "").trim() || "Тайный бросок ГМ"
+          })
+        }
+      ],
+      rejectClose: false
+    });
+    if (!picked || typeof picked !== "object") return;
+    const roll = await new Roll(picked.formula).evaluate();
+    await ChatMessage.create({
+      speaker: { alias: "Ширма ведущего" },
+      whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
+      rolls: [roll],
+      content: `<div class="vedmak-card turn"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-eye-slash"></i></span><div class="card-ident"><span class="card-name">${esc(picked.label)}</span><span class="card-sub">${esc(picked.formula)} · только ведущий</span></div><div class="card-value">${ringHtml()}<b>${roll.total}</b><span class="cap">итог</span></div></header></div>`
+    });
+  }
+
+  static #onSetNotesTab(_ev, target) {
+    const tab = target.dataset.tab;
+    if (!["scene", "pins", "world"].includes(tab) || this.notesTab === tab) return;
+    this.notesTab = tab;
+    this.render({ parts: ["ref"] });
+  }
+
+  static #onToggleSceneNotesPreview() {
+    this.sceneNotesPreview = !this.sceneNotesPreview;
+    this.render({ parts: ["ref"] });
+  }
+
+  static async #onPinQuick() {
+    if (!game.user.isGM) return;
+    const list = foundry.utils.deepClone(game.settings.get(SYS, "gmScreenPins")?.list ?? []);
+    const tok = canvas?.tokens?.controlled?.[0];
+    let doc = tok?.actor ?? null;
+    if (!doc) {
+      const options = [
+        ...(canvas?.scene ? [{ uuid: canvas.scene.uuid, name: `Сцена: ${canvas.scene.name}`, img: canvas.scene.thumb || "icons/environment/wilderness/terrain-forest-gray.webp", type: "Scene" }] : []),
+        ...game.actors.contents.slice(0, 40).map(a => ({ uuid: a.uuid, name: a.name, img: a.img, type: "Actor" })),
+        ...game.journal.contents.slice(0, 30).map(j => ({ uuid: j.uuid, name: `Журнал: ${j.name}`, img: "icons/svg/book.svg", type: "JournalEntry" }))
+      ];
+      if (!options.length) return ui.notifications.warn("Нет документов для закрепления.");
+      const pickedUuid = await DialogV2.prompt({
+        window: { title: "Закрепить на Экране ГМ", icon: "fa-solid fa-thumbtack" },
+        classes: ["vedmak", "vedmak-dialog"],
+        content: `<div class="form-group"><label>Документ</label><select name="uuid">${options.map(o => `<option value="${esc(o.uuid)}">${esc(o.name)}</option>`).join("")}</select></div>`,
+        ok: { label: "Закрепить", callback: (_e, btn) => btn.form.elements.uuid?.value },
+        rejectClose: false
+      });
+      if (!pickedUuid) return;
+      doc = await fromUuid(pickedUuid);
+    }
+    if (!doc) return;
+    if (!list.some(p => p.uuid === doc.uuid)) {
+      list.unshift({ uuid: doc.uuid, name: doc.name, img: doc.img || doc.thumb || "icons/svg/book.svg", type: doc.documentName });
+      await setWorldSetting("gmScreenPins", { list: list.slice(0, 30) });
+      ui.notifications.info(`Закреплено: «${doc.name}».`);
+    }
+    this.render({ parts: ["ref"] });
+  }
+
+  static async #onOpenPin(_ev, target) {
+    const doc = await fromUuid(target.dataset.uuid).catch(() => null);
+    if (!doc) return ui.notifications.warn("Закреплённый документ удалён.");
+    if (doc.documentName === "Scene") return doc.view();
+    doc.sheet?.render(true);
+  }
+
+  static async #onRemovePin(_ev, target) {
+    const uuid = target.dataset.uuid;
+    const list = (game.settings.get(SYS, "gmScreenPins")?.list ?? []).filter(p => p.uuid !== uuid);
+    await setWorldSetting("gmScreenPins", { list });
+    this.render({ parts: ["ref"] });
+  }
+
+  static async #onToggleGenFav(_ev, target) {
+    const uuid = target.dataset.uuid;
+    if (!uuid) return;
+    const favs = new Set(game.settings.get(SYS, "gmGenFavorites") ?? []);
+    if (favs.has(uuid)) favs.delete(uuid);
+    else favs.add(uuid);
+    await game.settings.set(SYS, "gmGenFavorites", [...favs]);
+    this.render({ parts: ["gen"] });
   }
 }
 
@@ -992,7 +1211,35 @@ export async function rollToGm(uuid) {
   const table = await fromUuid(uuid);
   if (!table) return refuse("Таблица не найдена.");
   const result = await drawDeep(table);
-  const content = await renderTemplate("systems/vedmak/templates/chat/gm-table.hbs", { ...result, lines: linesHtml(result.lines) });
-  await ChatMessage.create({ content, whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id), speaker: { alias: "Экран ведущего" } });
+  const lines = linesHtml(result.lines);
+  const content = await renderTemplate("systems/vedmak/templates/chat/gm-table.hbs", { ...result, lines });
+  await ChatMessage.create({
+    content,
+    whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
+    speaker: { alias: "Экран ведущего" },
+    flags: { [SYS]: { gmTable: { name: result.name, total: result.total, lines } } }
+  });
   return result;
 }
+
+registerChatAction("gmRevealTable", async message => {
+  if (!game.user?.isGM) return;
+  const t = message.flags?.[SYS]?.gmTable;
+  if (!t) return;
+  await ChatMessage.create({
+    speaker: { alias: "Ведущий" },
+    content: `<div class="vedmak-card gm-table"><header class="card-head"><div class="card-ident"><span class="card-name">${esc(t.name)}</span><span class="card-sub">показано ведущим</span></div></header><div class="card-body">${t.lines}</div></div>`
+  });
+});
+
+registerChatAction("gmCopyToSceneNotes", async message => {
+  if (!game.user?.isGM || !canvas?.scene) return ui.notifications.warn("Нет активной сцены.");
+  const t = message.flags?.[SYS]?.gmTable;
+  if (!t) return;
+  const plain = String(t.lines ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const prev = String(canvas.scene.getFlag(SYS, "sceneNotes") ?? "").trim();
+  const next = prev ? `${prev}\n• ${t.name}: ${plain}` : `• ${t.name}: ${plain}`;
+  await canvas.scene.setFlag(SYS, "sceneNotes", next);
+  ui.notifications.info(`Результат «${t.name}» добавлен в заметки сцены «${canvas.scene.name}».`);
+  foundry.applications.instances.get("vedmak-gm-screen")?.render({ parts: ["ref"] });
+});

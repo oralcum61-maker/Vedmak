@@ -2,7 +2,10 @@
 
   {{!-- Верстак: всё ремесло одной полосой символов — гнёзда мутагенов, печати памяти, инструменты, запас субстанций --}}
   <div class="vd-panel bench">
-    <div class="group-head"><span class="bronze-tag">Верстак</span><span class="rule"></span></div>
+    <div class="group-head">
+      <span class="bronze-tag">Верстак</span><span class="rule"></span>
+      {{#if @root.editable}}<button type="button" class="go-btn steel vd-bench-proc" data-action="tomeProcedure" data-tooltip="Процедуры Тома Хаоса: вырезать слот зачарования (+1) или провести ритуал мутации"><i class="fa-solid fa-dna" aria-hidden="true"></i> Процедуры Тома Хаоса</button>{{/if}}
+    </div>
     <div class="bench-row">
       <div class="bench-cell">
         <span class="cap">Мутагены · {{craft.mutagenCount}} из {{craft.mutagenLimit}}</span>

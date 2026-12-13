@@ -7,6 +7,7 @@ import {
   effectiveMarkup, effectiveBuyback, activeVisitHaggle, STACKABLE, crownsLabel, shopRefusalReason
 } from "../character/storage.mjs";
 import { wantedShopModifiers } from "../campaign/wanted.mjs";
+import { computeLivePriceModifiers, LIVE_PRICE_REALMS } from "../character/live-prices.mjs";
 import { ccEnabled, isContrabandItem } from "../config/campaign-chronicles.mjs";
 import {
   stockShop, openSellDialog, openBatchSellDialog, openRepairOrderDialog, openCraftOrderDialog, claimShopOrder, cancelShopOrder,
@@ -104,6 +105,13 @@ export class LootSheetImpl {
     // Данные умной лавки: профиль, поселение, личная фракция и Дурная слава покупателя, заказы мастеру
     const facMod = shop ? factionShopModifiers(system.factionId, buyer) : null;
     const wantedMod = shop ? wantedShopModifiers(actor, null, buyer) : null;
+    const liveMod = shop ? computeLivePriceModifiers(actor) : { enabled: false, markupDelta: 0, buybackDelta: 0, chips: [] };
+    const settlementOptions = shop
+      ? game.actors.filter(a => a.type === "settlement").sort((a, b) => compareRu(a.name, b.name)).map(s => ({ id: s.id, name: s.name, selected: s.id === (system.settlementId ?? "") }))
+      : [];
+    const liveRealmOptions = shop
+      ? Object.entries(LIVE_PRICE_REALMS).map(([key, label]) => ({ key, label, selected: key === (system.mapRealmId ?? "") }))
+      : [];
     const refusalReason = shop ? shopRefusalReason(actor, buyer) : "";
     const shopBlocked = Boolean(refusalReason) && !game.user.isGM;
     const buyerPrefix = buyer ? `${buyer.name} · ` : "";
@@ -138,6 +146,12 @@ export class LootSheetImpl {
         .map(([key, p]) => ({ key, label: p.label, selected: key === (system.shopProfile ?? "") })),
       settlementSizes: Object.entries(SETTLEMENT_SIZES).map(([key, p]) => ({ key, label: p.label, selected: key === (system.settlementSize ?? "town") })),
       factionOptions: factions().map(f => ({ id: f.id, name: f.name, selected: f.id === (system.factionId ?? "") })),
+      settlementOptions,
+      liveRealmOptions,
+      livePriceChips: liveMod.chips.map(c => ({
+        ...c,
+        pctLabel: c.pct > 0 ? `+${c.pct}%` : c.pct < 0 ? `${c.pct}%` : "0%"
+      })),
       effMarkup: shop ? effectiveMarkup(actor, buyer) : 100,
       effBuyback: shop ? effectiveBuyback(actor, null, buyer) : 50,
       visitHaggle: shop ? activeVisitHaggle(actor) : null,

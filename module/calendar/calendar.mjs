@@ -10,6 +10,7 @@ import {
   SEASON_WEATHER, SUN, TWILIGHT_HOURS, MOON, MOON_PHASES, FLOW_SPEEDS
 } from "./config.mjs";
 import { MONTHS, SEASONS } from "../config/settlement-core.mjs";
+import { isIndoorLevel, tokenLevelId } from "../core/levels.mjs";
 
 export const DAY = 86400;
 const HOUR = 3600;
@@ -273,11 +274,17 @@ export async function rollWeather({ announce = true } = {}) {
   return key;
 }
 
-/** Поправка к атаке дальним оружием от погоды на сцене атакующего (штормовой ветер −2). */
+/** Поправка к атаке дальним оружием от погоды на сцене атакующего (штормовой ветер −2; на крытом этаже не действует). */
 export function weatherAttackParts(actor, src) {
   if (!src?.isRanged) return [];
-  const scene = actor?.token?.parent ?? actor?.getActiveTokens?.()[0]?.document?.parent ?? canvas?.scene;
-  if (!scene || !sceneFollowsCalendar(scene)) return [];
+  const scene = actor?.token?.parent ?? canvas?.scene;
+  const tokDoc = actor?.token
+    ?? scene?.tokens?.find(t => t.actorId === actor?.id && !t.hidden)
+    ?? actor?.getActiveTokens?.()[0]?.document ?? null;
+  const sc = tokDoc?.parent ?? scene;
+  if (!sc || !sceneFollowsCalendar(sc)) return [];
+  const lvlId = tokDoc ? tokenLevelId(tokDoc) : canvas?.level?.id;
+  if (lvlId && isIndoorLevel(sc, lvlId)) return [];
   const w = weatherInfo(currentWeather().key);
   return w.ranged ? [{ label: `Погода: ${w.label.toLowerCase()}`, value: w.ranged }] : [];
 }

@@ -5,6 +5,7 @@
 import { plainText } from "../util.mjs";
 import { rollFormula, proxyMessageMode } from "./common.mjs";
 import { getCombatHook } from "./combat-hooks.mjs";
+import { levelBaseElevation, tokenElevation, tokenHeightAboveFloor, tokenLevelId, hasFloorUnderToken, findLowerLevelForToken } from "../core/levels.mjs";
 // Обратные вызовы manual.mjs и damage.mjs регистрируются через combat-hooks.mjs (без циклов импорта)
 
 const SYS = "vedmak";
@@ -178,8 +179,8 @@ export async function regenStartOfTurn(actor) {
   return [`Регенерация: +${heal} ПЗ (${hp.value + heal}/${hp.max}).`];
 }
 
-/** Высота токена — по данным документа: поле `elevation` в v14 анимируется и до конца перемещения отстаёт. */
-const elevationOf = t => Number(t?._source?.elevation ?? t?.elevation) || 0;
+/** Высота токена над полом своего этажа (учитывает elevation.base в v14). */
+const heightOf = t => tokenHeightAboveFloor(t);
 
 /** Найти токены актора для сбивания в полёте (работает и когда activeGM смотрит другую сцену). */
 function resolveFlightTokens(target, token = null) {
@@ -191,7 +192,7 @@ function resolveFlightTokens(target, token = null) {
   if (typeof target?.getDependentTokens === "function") {
     const dep = target.getDependentTokens({ concreteOnly: true });
     if (dep.length) {
-      const elevated = dep.filter(t => elevationOf(t) > 0);
+      const elevated = dep.filter(t => heightOf(t) > 0);
       return elevated.length ? elevated : dep;
     }
   }
@@ -229,8 +230,28 @@ export async function flightAfterDamage(target, dealt, { forced = false, reason 
     await target.toggleStatusEffect(FLYING, { active: false });
     if (!target.statuses.has("prone")) await target.toggleStatusEffect("prone", { active: true });
     const tokens = resolveFlightTokens(target, token);
-    const height = Math.max(0, ...tokens.map(elevationOf));
-    if (height > 0) await Promise.all(tokens.filter(t => elevationOf(t) > 0).map(t => t.update({ elevation: 0 })));
+    let height = 0;
+    const dropTasks = [];
+    for (const t of tokens) {
+      const fromElev = tokenElevation(t);
+      const curFloor = levelBaseElevation(t.parent, tokenLevelId(t));
+      // Если под сбитым летуном нет твёрдого перекрытия defineSurface (пролёт/атриум) — падает на этаж ниже!
+      const fallThrough = !hasFloorUnderToken(t);
+      const destLvl = fallThrough ? findLowerLevelForToken(t) : null;
+      const destFloor = destLvl ? levelBaseElevation(t.parent, destLvl) : curFloor;
+      const h = Math.max(0, Math.round((fromElev - destFloor) * 10) / 10);
+      height = Math.max(height, h);
+      if (destLvl && t.parent) {
+        dropTasks.push(
+          typeof t.parent.moveTokens === "function"
+            ? t.parent.moveTokens({ [t.id]: { destination: { level: destLvl.id, elevation: destFloor } } }, { animate: false, constrainOptions: { ignoreWalls: true } })
+            : t.update({ level: destLvl.id, elevation: destFloor }, { animate: false })
+        );
+      } else if (fromElev > curFloor) {
+        dropTasks.push(t.update({ elevation: curFloor }));
+      }
+    }
+    if (dropTasks.length) await Promise.all(dropTasks);
     const why = forced
       ? (reason || "критическое ранение крыла")
       : byDamage
@@ -298,10 +319,12 @@ export function registerMonsterTraitHooks() {
   });
 
   Hooks.on("updateToken", (token, changes) => {
-    if (!game.users.activeGM?.isSelf || !("elevation" in changes)) return;
+    if (!game.users.activeGM?.isSelf || !("elevation" in changes || "level" in changes)) return;
     const actor = token.actor;
     if (!actor || !monsterTraits(actor).flight) return;
-    const up = (Number(changes.elevation) || 0) > 0;
+    const base = levelBaseElevation(token.parent, changes.level ?? tokenLevelId(token));
+    const elev = "elevation" in changes ? (Number(changes.elevation) || 0) : tokenElevation(token);
+    const up = elev > base;
     if (up === actor.statuses.has(FLYING)) return;
     actor.toggleStatusEffect(FLYING, { active: up }).catch(err => console.error("vedmak | полёт", err));
   });

@@ -452,6 +452,9 @@ export class HuntingApp extends HandlebarsApplicationMixin(ApplicationV2) {
       .filter(a => a.type === "character" && a.isOwner)
       .sort((a, b) => compareRu(a.name, b.name))
       .map(a => ({ id: a.id, name: a.name, selected: a.id === actor?.id }));
+    if (actor && !actors.some(a => a.id === actor.id)) {
+      actors.unshift({ id: actor.id, name: actor.name, selected: true });
+    }
 
     const st = this.huntState;
     const isFish = st.mode === "fish";

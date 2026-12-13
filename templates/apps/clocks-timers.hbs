@@ -1,0 +1,67 @@
+<div class="vd-tool-shell vd-cl-shell">
+  <header class="vd-tool-head">
+    <div>
+      <div class="vd-tool-kicker">Темп и напряжение сессии</div>
+      <h2>Часы прогресса и Таймер</h2>
+    </div>
+  </header>
+
+  <section class="vd-tool-card">
+    <h3>Песочные часы — синхронный таймер для всех игроков</h3>
+    <div class="vd-cl-timer-row">
+      <input type="text" name="tmrLabel" value="Время на решение!" placeholder="Подпись таймера…">
+      <input type="number" name="tmrSec" value="45" min="5" max="3600" step="5" style="width:78px">
+      <button type="button" class="vd-tbtn sm primary" data-action="startCustomTimer"><i class="fa-solid fa-play"></i> Старт</button>
+      {{#if timerActive}}<button type="button" class="vd-tbtn sm danger" data-action="stopTimer"><i class="fa-solid fa-stop"></i> Стоп</button>{{/if}}
+    </div>
+    <div class="vd-btn-row" style="margin-top:6px">
+      {{#each timerPresets}}
+      <button type="button" class="vd-tbtn sm" data-action="startPresetTimer" data-sec="{{sec}}"><i class="fa-solid fa-hourglass-start"></i> {{label}}</button>
+      {{/each}}
+    </div>
+  </section>
+
+  <section class="vd-tool-card">
+    <h3>Новые часы прогресса</h3>
+    <div class="vd-cl-new-grid">
+      <input type="text" name="clkName" placeholder="Название (напр. «Подозрение стражи» или «Ритуал культистов»)">
+      <select name="clkSegs">
+        {{#each segmentsList}}<option value="{{this}}" {{#if (eq this 6)}}selected{{/if}}>{{this}} сегментов</option>{{/each}}
+      </select>
+      <select name="clkColor">
+        {{#each colors}}<option value="{{key}}">{{label}}</option>{{/each}}
+      </select>
+    </div>
+    <div class="vd-cl-new-row">
+      <input type="text" name="clkNote" placeholder="Что случится при заполнении (необязательно)">
+      <label class="vd-chk"><input type="checkbox" name="clkPublic" checked><span>Видно игрокам</span></label>
+      <label class="vd-chk"><input type="checkbox" name="clkAutoDay"><span>+1 каждый день</span></label>
+      <button type="button" class="vd-tbtn sm primary" data-action="createClock"><i class="fa-solid fa-plus"></i> Создать</button>
+    </div>
+  </section>
+
+  <section class="vd-cl-list">
+    {{#each clocks}}
+    <article class="vd-cl-card{{#if full}} full{{/if}}">
+      <div class="vd-cl-svg-wrap">{{{svg}}}</div>
+      <div class="vd-cl-info">
+        <b>{{name}} <span class="vd-pill">{{filled}} / {{segments}}</span></b>
+        {{#if onFillNote}}<small class="muted">{{onFillNote}}</small>{{/if}}
+        <div class="vd-btn-row" style="margin-top:4px">
+          <span class="vd-pill">{{#if visibleToPlayers}}Видно игрокам{{else}}Только ГМ{{/if}}</span>
+          {{#if autoDayTick}}<span class="vd-pill gold">Автотик +1/день</span>{{/if}}
+        </div>
+      </div>
+      <div class="vd-cl-acts">
+        <button type="button" class="vd-tbtn sm" data-action="tickDown" data-id="{{id}}" data-tooltip="Убрать сегмент">−1</button>
+        <button type="button" class="vd-tbtn sm primary" data-action="tickUp" data-id="{{id}}" data-tooltip="Заполнить сегмент">+1</button>
+        <button type="button" class="vd-tbtn sm{{#if visibleToPlayers}} accent{{/if}}" data-action="toggleVisible" data-id="{{id}}" data-tooltip="Видимость игрокам"><i class="fa-solid {{#if visibleToPlayers}}fa-eye{{else}}fa-eye-slash{{/if}}"></i></button>
+        <button type="button" class="vd-tbtn sm{{#if pinned}} accent{{/if}}" data-action="togglePin" data-id="{{id}}" data-tooltip="Показать на экране поверх карты"><i class="fa-solid fa-thumbtack"></i></button>
+        <button type="button" class="vd-tbtn sm danger" data-action="deleteClock" data-id="{{id}}" data-tooltip="Удалить"><i class="fa-solid fa-trash"></i></button>
+      </div>
+    </article>
+    {{else}}
+    <div class="vd-tool-empty">Часов пока нет. Создайте счётчик угрозы, преследования, ритуала или расследования!</div>
+    {{/each}}
+  </section>
+</div>

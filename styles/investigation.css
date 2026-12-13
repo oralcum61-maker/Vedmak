@@ -204,3 +204,52 @@
 .vedmak .bio-tab .focus-line .focus-val b { font-family: var(--vd-font-head); font-size: 1.05rem; }
 #sidebar .directory-header .vd-investigation { flex: 1 0 100%; }
 
+
+
+/* ─── Расследования Ведьмака 2.0: Доска нитей, подозреваемые, цепочки (PLAN 4.363) ─── */
+.vedmak .investigation .inv-view-toggle { display: inline-flex; gap: 3px; margin-right: 4px; }
+.vedmak .investigation .inv-vbtn {
+  height: 1.65rem; padding: 0 .55rem; font-size: .72rem; border-radius: 3px;
+  background: #141519; color: #b5ae9f; border: 1px solid #35373e; cursor: var(--cursor-pointer, pointer);
+}
+.vedmak .investigation .inv-vbtn.on { background: #3b2a17; color: #f6e2ab; border-color: #c9a352; }
+.vedmak .investigation .inv-board-wrap {
+  border-radius: 4px; overflow: hidden; border: 1px solid #59492f;
+  background: radial-gradient(circle at 50% 45%, rgba(44, 34, 24, .92), rgba(14, 12, 11, .97));
+  box-shadow: inset 0 0 36px rgba(0, 0, 0, .75);
+}
+.vedmak .investigation .inv-board-svg { display: block; width: 100%; height: auto; max-height: 360px; }
+.vedmak .investigation .inv-thread { fill: none; stroke-width: 2.2; opacity: .88; }
+.vedmak .investigation .inv-thread.t-red { stroke: #c94730; }
+.vedmak .investigation .inv-thread.t-gold { stroke: #e8c56f; stroke-width: 2.8; }
+.vedmak .investigation .inv-thread.t-chain { stroke: #e8c56f; stroke-dasharray: 6 4; }
+.vedmak .investigation .inv-thread.t-suspect { stroke: #9e3124; stroke-dasharray: 3 3; }
+.vedmak .investigation .inv-bnode rect { fill: #1b1a18; stroke: #6e6451; stroke-width: 1.6; }
+.vedmak .investigation .inv-bnode.goal rect { fill: #2d1814; stroke: #c9a352; stroke-width: 2.4; }
+.vedmak .investigation .inv-bnode.clue.found rect { fill: #192618; stroke: #7fa85c; }
+.vedmak .investigation .inv-bnode.clue.key rect { stroke: #e8c56f; stroke-width: 2.2; }
+.vedmak .investigation .inv-bnode.clue.herring rect { stroke: #d69640; stroke-dasharray: 5 3; }
+.vedmak .investigation .inv-bnode.clue.damaged rect { stroke: #c94730; }
+.vedmak .investigation .inv-bnode.hidden { opacity: .55; }
+.vedmak .investigation .inv-bnode.clickable { cursor: var(--cursor-pointer, pointer); }
+.vedmak .investigation .inv-bnode.clickable:hover rect { stroke: #f7dc92; filter: brightness(1.18); }
+.vedmak .investigation .inv-bnode.suspect.st-prime rect { fill: #2c1513; stroke: #d65540; }
+.vedmak .investigation .inv-bnode.suspect.st-cleared { opacity: .58; }
+.vedmak .investigation .inv-bnode .bn-pin { fill: #c94730; stroke: #111; stroke-width: 1.2; }
+.vedmak .investigation .inv-bnode text { text-anchor: middle; font-family: var(--vd-font-body); pointer-events: none; }
+.vedmak .investigation .inv-bnode .bn-title { font-size: 11.5px; font-weight: 600; fill: #f3ecdc; }
+.vedmak .investigation .inv-bnode .bn-sub { font-size: 9.5px; fill: #b8af9c; }
+.vedmak .investigation .clue-chain-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
+.vedmak .investigation .clue-chain-row label { display: flex; align-items: center; gap: 5px; font-size: .72rem; color: #b5ae9f; }
+.vedmak .investigation .clue-chain-row select { flex: 1 1 auto; }
+.vedmak .investigation .inv-badge-key { background: rgba(201, 163, 82, .22); color: #f6dc96; }
+.vedmak .investigation .inv-badge-herring { background: rgba(184, 108, 44, .25); color: #f0be82; }
+.vedmak .investigation .inv-suspect {
+  display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-radius: 3px;
+  background: var(--vd-well-bg); border: 1px solid #040405; box-shadow: var(--vd-well-shadow);
+}
+.vedmak .investigation .inv-suspect.st-prime { box-shadow: inset 0 0 0 1px rgba(201, 71, 48, .7), var(--vd-well-shadow); }
+.vedmak .investigation .inv-suspect.st-cleared { opacity: .66; }
+.vedmak .investigation .inv-susp-row { display: flex; gap: 6px; align-items: center; }
+.vedmak .investigation .inv-susp-row input { flex: 1 1 auto; height: 1.7rem; }
+.vedmak .investigation .inv-susp-pub { font-size: .82rem; color: #e8e1d1; }

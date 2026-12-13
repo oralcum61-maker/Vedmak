@@ -40,6 +40,30 @@ const SETTING_ACTORS = {
     name: "Расследования",
     img: "icons/skills/trades/academics-study-reading-book.webp",
     isSetting: true
+  },
+  relationMaps: {
+    id: "__setting:relationMaps",
+    name: "Карты отношений",
+    img: "icons/environment/people/group.webp",
+    isSetting: true
+  },
+  biomeSceneMap: {
+    id: "__setting:biomeSceneMap",
+    name: "Сцены засад по биомам",
+    img: "icons/environment/wilderness/terrain-forest-gray.webp",
+    isSetting: true
+  },
+  encounterPresets: {
+    id: "__setting:encounterPresets",
+    name: "Пресеты столкновений",
+    img: "icons/skills/melee/weapons-crossed-swords-yellow.webp",
+    isSetting: true
+  },
+  gmScreenPins: {
+    id: "__setting:gmScreenPins",
+    name: "Закрепы Экрана ГМ",
+    img: "icons/sundries/books/book-embossed-bound-brown.webp",
+    isSetting: true
   }
 };
 
@@ -170,6 +194,10 @@ export function scanWorld() {
       if (facId && !factionIds.has(facId)) {
         add(a, `лавка привязана к отсутствующей фракции «${facId}» — привязка снимется`, { "system.factionId": "" });
       }
+      const settId = String(s.settlementId ?? "").trim();
+      if (settId && !alive(settId, "settlement")) {
+        add(a, "лавка привязана к удалённому поселению — привязка снимется", { "system.settlementId": "" });
+      }
       const rawOrders = foundry.utils.deepClone(a._source?.system?.orders ?? s.orders ?? []);
       if (rawOrders.length) {
         const keptOrders = rawOrders.filter(o => {
@@ -179,6 +207,16 @@ export function scanWorld() {
         if (keptOrders.length !== rawOrders.length) {
           add(a, `зависших заказов с удалённым заказчиком: ${rawOrders.length - keptOrders.length} — уберутся`, { "system.orders": keptOrders });
         }
+      }
+    }
+    // Проверка битых контейнеров инвентаря (`system.inside` ссылается на удалённый контейнер)
+    if (a.type === "character" || a.type === "monster") {
+      const itemIds = new Set(a.items.map(i => i.id));
+      const orphans = a.items.filter(i => i.system?.inside && !itemIds.has(i.system.inside));
+      if (orphans.length) {
+        add(a, `вещей с битой ссылкой на удалённый контейнер: ${orphans.length} — выйдут в общий инвентарь`, {
+          _orphanItems: orphans.map(i => ({ _id: i.id, "system.inside": "" }))
+        });
       }
     }
   }
@@ -237,20 +275,105 @@ export function scanWorld() {
     });
   }
 
-  // Настройки мира: Расследования (`mysteries`)
+  // Настройки мира: Расследования (`mysteries`) — участники, битый contractId и удалённые актёры подозреваемых
+  const contractIds = new Set((Array.isArray(contractsRaw?.list) ? contractsRaw.list : []).map(c => c?.id).filter(Boolean));
   for (const m of mysteryList) {
     if (!m) continue;
     const parts = Array.isArray(m.participants) ? m.participants : [];
     const kept = parts.filter(u => alive(u));
-    if (kept.length === parts.length) continue;
+    const badContract = Boolean(m.contractId && !contractIds.has(m.contractId));
+    const badSuspects = (Array.isArray(m.suspects) ? m.suspects : []).filter(s => s?.actorUuid && !alive(s.actorUuid)).length;
+    if (kept.length === parts.length && !badContract && !badSuspects) continue;
     const mid = m.id;
-    addSetting("mysteries", `тайна «${m.goal || mid}»: удалённых участников ${parts.length - kept.length} — уберутся`, cur => {
+    const reasons = [
+      kept.length !== parts.length ? `удалённых участников ${parts.length - kept.length}` : "",
+      badContract ? "удалённый заказ" : "",
+      badSuspects ? `битых подозреваемых ${badSuspects}` : ""
+    ].filter(Boolean).join(", ");
+    addSetting("mysteries", `тайна «${m.goal || mid}»: ${reasons} — очистятся`, cur => {
       const list = Array.isArray(cur?.list) ? cur.list : [];
       const row = list.find(x => x?.id === mid);
       if (!row) return undefined;
       row.participants = (Array.isArray(row.participants) ? row.participants : []).filter(u => alive(u));
+      if (badContract) row.contractId = "";
+      if (badSuspects && Array.isArray(row.suspects)) {
+        for (const s of row.suspects) if (s?.actorUuid && !alive(s.actorUuid)) s.actorUuid = "";
+      }
       return { list };
     });
+  }
+
+  // Настройки мира: Карты отношений (`relationMaps`) — битые actorUuid на узлах
+  const relRaw = safeSetting("relationMaps", null);
+  const relMaps = Array.isArray(relRaw?.maps) ? relRaw.maps : [];
+  for (const rm of relMaps) {
+    const deadNodes = (rm?.nodes ?? []).filter(n => n?.actorUuid && !alive(n.actorUuid));
+    if (!deadNodes.length) continue;
+    const rmId = rm.id;
+    addSetting("relationMaps", `карта связей «${rm.name || rmId}»: удалённых актёров на узлах (${deadNodes.length}) — ссылки обнулятся`, cur => {
+      const maps = Array.isArray(cur?.maps) ? cur.maps : [];
+      const row = maps.find(x => x?.id === rmId);
+      if (!row) return undefined;
+      for (const n of row.nodes ?? []) if (n?.actorUuid && !alive(n.actorUuid)) n.actorUuid = "";
+      return { ...cur, maps };
+    });
+  }
+
+  // Настройки мира: Карта сцен засад по биомам (`biomeSceneMap`) — удалённые сцены
+  const biomeMap = safeSetting("biomeSceneMap", {});
+  const deadBiomes = Object.entries(biomeMap ?? {}).filter(([, sid]) => sid && !game.scenes?.get(sid));
+  if (deadBiomes.length) {
+    addSetting("biomeSceneMap", `привязок биомов к удалённым сценам: ${deadBiomes.length} — очистятся`, cur => {
+      const next = { ...(cur ?? {}) };
+      for (const [k, sid] of Object.entries(next)) if (sid && !game.scenes?.get(sid)) delete next[k];
+      return next;
+    });
+  }
+
+  // Настройки мира: Пресеты столкновений (`encounterPresets`) — удалённые мировые актёры
+  const encRaw = safeSetting("encounterPresets", { list: [] });
+  for (const pre of Array.isArray(encRaw?.list) ? encRaw.list : []) {
+    const items = Array.isArray(pre?.items) ? pre.items : [];
+    const deadCnt = items.filter(it => it?.uuid && !aliveMonsterRef(it.uuid)).length;
+    if (!deadCnt) continue;
+    const pid = pre.id;
+    addSetting("encounterPresets", `пресет «${pre.name || pid}»: отсутствующих существ ${deadCnt} — уберутся`, cur => {
+      const list = Array.isArray(cur?.list) ? cur.list : [];
+      const row = list.find(x => x?.id === pid);
+      if (!row) return undefined;
+      row.items = (row.items ?? []).filter(it => !it?.uuid || aliveMonsterRef(it.uuid));
+      return { list };
+    });
+  }
+
+  // Настройки мира: Закрепы Экрана ГМ (`gmScreenPins`) — удалённые документы
+  const pinsRaw = safeSetting("gmScreenPins", { list: [] });
+  const deadPins = (pinsRaw?.list ?? []).filter(p => {
+    if (!p?.uuid) return true;
+    try { return !fromUuidSync(p.uuid); } catch { return true; }
+  });
+  if (deadPins.length) {
+    addSetting("gmScreenPins", `удалённых закрепов на Экране ГМ: ${deadPins.length} — уберутся`, cur => ({
+      list: (cur?.list ?? []).filter(p => {
+        if (!p?.uuid) return false;
+        try { return Boolean(fromUuidSync(p.uuid)); } catch { return false; }
+      })
+    }));
+  }
+
+  // Сцены: волны подкреплений с удалёнными мировыми актёрами
+  for (const sc of game.scenes ?? []) {
+    const waves = sc.getFlag(SYS, "waves");
+    if (!Array.isArray(waves) || !waves.length) continue;
+    let deadWaveRefs = 0;
+    for (const w of waves) {
+      for (const it of w?.entries ?? w?.items ?? []) {
+        if (it?.uuid && !aliveMonsterRef(it.uuid)) deadWaveRefs++;
+      }
+    }
+    if (deadWaveRefs) {
+      add({ id: sc.id, name: `Сцена: ${sc.name}`, img: sc.thumb || "icons/environment/wilderness/terrain-forest-gray.webp" }, `волны подкреплений ссылаются на удалённых актёров (${deadWaveRefs}) — проверьте Мастерскую сцен`);
+    }
   }
 
   return found;
@@ -269,6 +392,11 @@ export async function repairWorld(found = scanWorld()) {
         await setWorldSetting(p.settingKey, next);
         n++;
       }
+      continue;
+    }
+    if (Array.isArray(p.fix._orphanItems)) {
+      await p.actor.updateEmbeddedDocuments("Item", p.fix._orphanItems);
+      n++;
       continue;
     }
     const update = { ...p.fix };

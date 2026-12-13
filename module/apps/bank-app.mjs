@@ -51,10 +51,18 @@ export class BankApp extends HandlebarsApplicationMixin(ApplicationV2) {
   // ВАЖНО (Foundry v14): не использовать имя `this.state`!
   bankState = { selectedId: "", filterActorId: "" };
 
-  static open({ actor = null } = {}) {
+  static open({ actor = null, placeName = "", realmId = "" } = {}) {
     if (!ccEnabled("continentalBank")) return refuse("Модуль «Континентальный банк» выключен в настройках мира.");
     const app = foundry.applications.instances.get("vedmak-bank") ?? new BankApp();
     app.bankState.filterActorId = actor?.id ?? "";
+    if (placeName || realmId) {
+      const hint = `${placeName} ${realmId}`.toLowerCase();
+      const prefBank = /туссент|боклер|toussaint|нильфгаард|nilfgaard|виковаро/.test(hint) ? "cianfanelli"
+        : /махакам|аэдирн|венгерберг|mahakam|aedirn/.test(hint) ? "giancardi"
+        : "vivaldi";
+      const match = bankLedger().accounts.find(a => a.bank === prefBank);
+      if (match) app.bankState.selectedId = match.id;
+    }
     app.render({ force: true });
     return app;
   }

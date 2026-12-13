@@ -10,6 +10,7 @@ import { bindDialog, commonFields } from "../../dice/dialog-ui.mjs";
 import { renderTemplate, defaultMessageMode, setting } from "../../util.mjs";
 import { markDone, allowRepeat, doneKey, proxyMessageMode } from "../common.mjs";
 import { wallCover } from "../cover.mjs";
+import { sameOrVisibleLevel, tokenDistance3D, hasSurfaceBetween } from "../../core/levels.mjs";
 import { getCombatHook } from "../combat-hooks.mjs";
 import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
 import { computeDamage, damageText } from "./compute.mjs";
@@ -60,10 +61,15 @@ export async function damageFromDefense(message, { skipDialog = false, messageMo
     nonLethalCritMode: attack.nonLethal && def.critLevel && ctOpt("nonLethalCrits") ? "knockout" : "",
     messageMode: messageMode ?? defaultMessageMode()
   };
-  // Стена сцены между атакующим и целью — укрытие цели (в окне урона его можно поменять). И в ближнем бою:
-  // удар через ограду, окно или пролом пробивает укрытие так же, как выстрел (стр. 155)
+  // Стена сцены между атакующим (или центром AoE-зоны) и целью — укрытие цели (в окне урона его можно поменять)
   {
-    const wc = wallCover(attack.attacker.tokenUuid, def.defender.tokenUuid);
+    const zOrigin = message.flags?.vedmak?.cast?.config?.zone ?? null;
+    const wc = zOrigin && Number.isFinite(zOrigin.x) && Number.isFinite(zOrigin.y)
+      ? wallCover(attack.attacker.tokenUuid, def.defender.tokenUuid, {
+          fromPoint: { x: zOrigin.x, y: zOrigin.y, elevation: Number(zOrigin.elevation) || 0 },
+          fromLevelId: zOrigin.level ?? null
+        })
+      : wallCover(attack.attacker.tokenUuid, def.defender.tokenUuid);
     if (wc) { cfg.cover = wc.key; cfg.coverAuto = true; }
   }
   if (!skipDialog) {
@@ -157,11 +163,18 @@ export async function explodeAmmo(message) {
   if (dmg.exploded) return ui.notifications.info("Взрыв этого боеприпаса уже применён.");
   const attacker = resolveActor(dmg.attacker?.tokenUuid) ?? resolveActor(dmg.attacker?.actorUuid);
   if (!game.user.isGM && !attacker?.isOwner) return ui.notifications.warn("Взрыв применяет стрелок или ведущий.");
-  const center = (() => { try { return fromUuidSync(dmg.target?.tokenUuid)?.object ?? null; } catch { return null; } })();
-  const victims = center && canvas?.ready
-    ? canvas.tokens.placeables.filter(t => t.actor && (game.user.isGM || !t.document.hidden)
-      && Math.hypot(t.center.x - center.center.x, t.center.y - center.center.y)
-      <= ex.radius * canvas.scene.grid.size / canvas.scene.grid.distance + Math.max(t.w, t.h) / 2).map(t => t.actor)
+  const centerDoc = (() => { try { return fromUuidSync(dmg.target?.tokenUuid) ?? null; } catch { return null; } })();
+  const centerScene = centerDoc?.parent ?? canvas?.scene ?? null;
+  const gridDist = Number(centerScene?.grid?.distance) || 1;
+  const victims = centerDoc?.documentName === "Token" && centerScene
+    ? [...centerScene.tokens].filter(td => {
+      if (!td.actor || (!game.user.isGM && td.hidden)) return false;
+      if (!sameOrVisibleLevel(centerDoc, td, centerScene)) return false;
+      if (hasSurfaceBetween(centerDoc, td, "move", centerScene)) return false;
+      const d = tokenDistance3D(centerDoc, td, centerScene);
+      const halfM = Math.max(Number(td.width) || 1, Number(td.height) || 1) * gridDist / 2;
+      return d !== null && d <= ex.radius + halfM;
+    }).map(td => td.actor)
     : [resolveActor(dmg.target?.actorUuid)].filter(Boolean);
   if (!victims.length) return ui.notifications.warn("В радиусе взрыва нет целей.");
   if (game.user.isGM || victims.every(v => v.isOwner)) {
@@ -221,20 +234,16 @@ registerGMHandler("ammoExplode", async ({ messageId, victimUuids }, userId) => {
   const allowedActors = new Set();
   if (centerDoc?.documentName === "Token" && centerDoc.parent) {
     const scene = centerDoc.parent;
-    const gridSize = Number(scene.grid?.size) || 100;
     const gridDist = Number(scene.grid?.distance) || 1;
-    const pxPerM = gridSize / gridDist;
-    const tokW = td => td.object?.w ?? ((Number(td.width) || 1) * gridSize);
-    const tokH = td => td.object?.h ?? ((Number(td.height) || 1) * gridSize);
-    const tokCenter = td => td.object?.center ?? { x: Number(td.x) + tokW(td) / 2, y: Number(td.y) + tokH(td) / 2 };
-    const cc = tokCenter(centerDoc);
     for (const td of scene.tokens ?? []) {
       const a = td.actor;
       if (!a || !["character", "monster"].includes(a.type)) continue;
       if (!user.isGM && td.hidden) continue;
-      const tc = tokCenter(td);
-      const maxDist = radius * pxPerM + Math.max(tokW(td), tokH(td)) / 2 + 1;
-      if (Math.hypot(tc.x - cc.x, tc.y - cc.y) <= maxDist) allowedActors.add(a);
+      if (!sameOrVisibleLevel(centerDoc, td, scene)) continue;
+      if (hasSurfaceBetween(centerDoc, td, "move", scene)) continue;
+      const d = tokenDistance3D(centerDoc, td, scene);
+      const halfM = Math.max(Number(td.width) || 1, Number(td.height) || 1) * gridDist / 2;
+      if (d !== null && d <= radius + halfM + 0.05) allowedActors.add(a);
     }
   } else if (target && ["character", "monster"].includes(target.type)) {
     allowedActors.add(target);

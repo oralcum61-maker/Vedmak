@@ -119,7 +119,8 @@ export function prepareCombatContext(actor, context) {
   context.activeHexes = activeHexesOf(actor);
   prepareEffectsContext(actor, context);
   context.showSocialCombat = worldSetting("verbalDuel", true);
-  context.showCombatTechniques = ctEnabled() && actor.type === "character";
+  // Боевые приёмы (хоумрул) — у персонажа и у НИП-гуманоида (PLAN 4.358); у чудовищ — только их атаки
+  context.showCombatTechniques = ctEnabled() && (actor.type === "character" || (actor.type === "monster" && !!system.isHumanoid));
   context.ctMishapEnabled = !!ctOpt("mishapRoll");
   if (context.showSocialCombat) context.verbal = verbalContext(actor);
   if (context.showCombatTechniques) {

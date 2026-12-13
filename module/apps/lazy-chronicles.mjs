@@ -697,7 +697,7 @@ export function registerChroniclesAndCommerceLazy() {
     "pulseApplyRumor", "pulseCancelRumor", "pulseBankInterest", "pulseOpenBank",
     "pulseEstateUpkeep", "pulseEstateHarvest", "pulseEstateEvent",
     "pulseDeleteReminder", "pulseOpenActor", "pulseClaimShopOrder",
-    "pulseAddictionRoll", "pulseOpenCouncil", "pulseSettlementWeek", "pulseOpenContract"
+    "pulseAddictionRoll", "pulseOpenCouncil", "pulseSettlementWeek", "pulseOpenContract", "pulseOpenMystery"
   ]) {
     registerChatAction(key, async (msg, btn) => (await loadPulse()).PULSE_CHAT_HANDLERS[key](msg, btn));
   }

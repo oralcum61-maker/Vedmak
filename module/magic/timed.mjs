@@ -192,7 +192,7 @@ async function roundsToTime(combat) {
     const seen = new Set();
     const actors = [
       ...game.actors,
-      ...(canvas?.tokens?.placeables ?? []).map(t => t.actor).filter(Boolean)
+      ...(canvas?.scene?.tokens ?? []).map(t => t.actor).filter(Boolean)
     ];
     for (const actor of actors) {
       if (!actor || seen.has(actor.uuid)) continue;
@@ -213,7 +213,7 @@ async function checkGlueHardening(worldTime) {
   const seen = new Set();
   const actors = [
     ...game.actors,
-    ...(canvas?.tokens?.placeables ?? []).map(t => t.actor).filter(Boolean)
+    ...(canvas?.scene?.tokens ?? []).map(t => t.actor).filter(Boolean)
   ];
   for (const actor of actors) {
     if (!actor || seen.has(actor.uuid) || inCombat(actor)) continue;
@@ -268,7 +268,7 @@ export function registerTimedHooks() {
         effect.delete().then(async () => {
           if (!opt) return;
           const casterUuid = opt.casterUuid || actor.uuid;
-          const targets = new Set([actor, ...game.actors, ...(canvas?.tokens?.placeables ?? []).map(t => t.actor).filter(Boolean)]);
+          const targets = new Set([actor, ...game.actors, ...(canvas?.scene?.tokens ?? []).map(t => t.actor).filter(Boolean)]);
           for (const t of targets) {
             const stale = t.effects.filter(e => {
               const link = e.flags?.vedmak?.spellBuff ?? e.flags?.vedmak?.spellLink;

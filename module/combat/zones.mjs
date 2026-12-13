@@ -11,6 +11,7 @@
 import { asGM, registerGMHandler, resolveActor, userOwnsAny } from "./common.mjs";
 import { zoneAuraFor } from "../config/magic.mjs";
 import { alchemyAuto } from "../config/alchemy-auto.mjs";
+import { docInLevel, tokenCenter3D, tokenElevation, tokenLevelId, sameOrVisibleLevel } from "../core/levels.mjs";
 
 const INSTANT_SECONDS = 15;
 
@@ -105,22 +106,42 @@ export function autoZoneShape(area, originToken, targetToken) {
   return { ...base, x: center.x, y: center.y };
 }
 
+/** Определить целевой этаж для новой зоны (если цель стоит на видимом другом этаже, например, с балкона вниз). */
+export function resolveZoneLevelId(targetRefs = [], fallbackLevelId = canvas?.level?.id ?? null) {
+  const scene = canvas?.scene;
+  if (!scene || (scene.levels?.size ?? 0) <= 1) return fallbackLevelId;
+  const curId = fallbackLevelId ?? canvas?.level?.id ?? scene.initialLevel?.id ?? null;
+  for (const ref of targetRefs ?? []) {
+    const td = ref?.document ?? (typeof ref?.tokenUuid === "string" ? fromUuidSync(ref.tokenUuid) : null) ?? ref;
+    if (!td || td.documentName !== "Token" || td.parent?.id !== scene.id) continue;
+    const tLvl = tokenLevelId(td);
+    if (!tLvl || tLvl === curId) continue;
+    const curLvl = curId ? scene.levels.get(curId) : null;
+    if (curLvl?.visibility?.levels?.has?.(tLvl) || game.user.isGM) return tLvl;
+  }
+  return curId;
+}
+
 /**
  * Поставить зону мышью. Окна на время сворачиваются, чтобы не закрывали сцену.
- * @returns {Promise<{shape: object}|{cancelled: true}|null>} null — зоны недоступны или сломались:
- *   тогда цели берутся как раньше, выбранные вручную
+ * @returns {Promise<{shape: object, levelId?: string}| {cancelled: true}|null>}
  */
-export async function placeZone(area, { name = "Зона", color } = {}) {
+export async function placeZone(area, { name = "Зона", color, levelId = null } = {}) {
   if (!zonesAvailable()) return null;
+  const scene = canvas?.scene;
+  const targetLvl = (levelId && scene?.levels?.get(levelId)) ? scene.levels.get(levelId) : canvas.level;
   const windows = [...(foundry.applications.instances?.values() ?? [])]
     .filter(a => a.rendered && a.hasFrame && !a.minimized && !a.window?.windowId);
   await Promise.all(windows.map(a => a.minimize()));
   const placed = [];
   try {
-    ui.notifications.info(`${name}: поставьте зону на сцене. Колесо мыши поворачивает, правый клик — отмена.`);
+    const lvlNote = targetLvl && targetLvl.id !== canvas.level?.id ? ` [этаж «${targetLvl.name}»]` : "";
+    ui.notifications.info(`${name}${lvlNote}: поставьте зону на сцене. Колесо мыши поворачивает, правый клик — отмена.`);
     await canvas.regions.placeRegions([{
       // Вид — свой (fx/zone-look.mjs): без штриховки клеток и пунктирной линейки Foundry
       name, color: color ?? game.user.color, displayMeasurements: false, highlightMode: "shapes",
+      levels: targetLvl?.id ? [targetLvl.id] : undefined,
+      elevation: targetLvl ? { bottom: targetLvl._source.elevation.bottom, top: targetLvl._source.elevation.top } : undefined,
       shapes: [shapeData(area)], "flags.core.MeasuredTemplate": true, "flags.vedmak.look": true
     }], {
       create: false,
@@ -133,15 +154,18 @@ export async function placeZone(area, { name = "Зона", color } = {}) {
   } finally {
     await Promise.all(windows.map(a => a.maximize()));
   }
-  return placed[0] ? { shape: placed[0] } : { cancelled: true };
+  return placed[0] ? { shape: placed[0], levelId: targetLvl?.id ?? null } : { cancelled: true };
 }
 
-/** Данные области для создания. */
-function regionData(shape, { name, color, zone }) {
+/** Данные области для создания (привязка к целевому этажу и его диапазону высот). */
+function regionData(shape, { name, color, zone, levelId = null }) {
+  const scene = canvas?.scene;
+  const lvl = (levelId && scene?.levels?.get(levelId)) ? scene.levels.get(levelId) : canvas.level;
   return {
     name, color: color ?? game.user.color,
     shapes: [shape],
-    levels: canvas.level?.id ? [canvas.level.id] : undefined,
+    levels: lvl?.id ? [lvl.id] : undefined,
+    elevation: lvl ? { bottom: lvl._source.elevation.bottom, top: lvl._source.elevation.top } : undefined,
     visibility: CONST.REGION_VISIBILITY?.ALWAYS ?? 2,
     highlightMode: "shapes",
     displayMeasurements: false,
@@ -154,10 +178,10 @@ function regionData(shape, { name, color, zone }) {
 /**
  * Создать область на сцене. Если игроку нельзя — через ведущего (тогда документа сразу нет).
  * @param {object} shape — из placeZone
- * @param {object} opts — name, color, actor, itemName, duration ({instant|rounds|maintain}|null), maintainItemId
+ * @param {object} opts — name, color, actor, itemName, duration ({instant|rounds|maintain}|null), maintainItemId, levelId
  * @returns {Promise<RegionDocument|null>}
  */
-export async function createZone(shape, { name, color, actor, itemName = "", duration = null, maintainItemId = null, extra = {} }) {
+export async function createZone(shape, { name, color, actor, itemName = "", duration = null, maintainItemId = null, extra = {}, levelId = null }) {
   const combat = game.combat?.started ? game.combat : null;
   const zone = {
     ...extra,
@@ -170,7 +194,7 @@ export async function createZone(shape, { name, color, actor, itemName = "", dur
     rounds: duration?.rounds ?? null,
     maintain: duration?.maintain ? maintainItemId : null
   };
-  const data = regionData(shape, { name, color, zone });
+  const data = regionData(shape, { name, color, zone, levelId });
   try {
     const [region] = await canvas.scene.createEmbeddedDocuments("Region", [data]);
     if (region && zone.instant && !combat) scheduleRemoval(region);
@@ -338,6 +362,14 @@ function cleanRegionData(raw, scene, userId) {
   if (!z || typeof z !== "object") return null;
   const visibilities = Object.values(CONST.REGION_VISIBILITY ?? {});
   const levels = (Array.isArray(raw.levels) ? raw.levels : []).filter(id => typeof id === "string" && scene.levels?.has?.(id));
+  const finalLevels = levels.length ? levels : (scene.levels?.size > 1 && scene.initialLevel?.id ? [scene.initialLevel.id] : []);
+  const rawElev = raw.elevation && typeof raw.elevation === "object" ? raw.elevation : null;
+  let elevation;
+  if (rawElev) {
+    const eb = rawElev.bottom === null || rawElev.bottom === undefined ? null : (finite(rawElev.bottom) ? rawElev.bottom : null);
+    const et = rawElev.top === null || rawElev.top === undefined ? null : (finite(rawElev.top) ? rawElev.top : null);
+    if ((eb ?? -Infinity) <= (et ?? Infinity)) elevation = { bottom: eb, top: et };
+  }
   // Цвет пользователя по сокету приходит числом (Color — наследник Number), а из окна — строкой «#rrggbb»
   const asCss = c => /^#[0-9a-f]{6}$/i.test(c) ? c
     : (Number.isInteger(c) && c >= 0 && c <= 0xffffff ? `#${c.toString(16).padStart(6, "0")}` : null);
@@ -346,7 +378,8 @@ function cleanRegionData(raw, scene, userId) {
     name: text(raw.name, 100) || "Зона",
     color,
     shapes,
-    ...(levels.length ? { levels } : {}),
+    ...(finalLevels.length ? { levels: finalLevels } : {}),
+    ...(elevation ? { elevation } : {}),
     visibility: visibilities.includes(raw.visibility) ? raw.visibility : (CONST.REGION_VISIBILITY?.ALWAYS ?? 2),
     highlightMode: raw.highlightMode === "shapes" ? "shapes" : "coverage",
     displayMeasurements: raw.displayMeasurements !== false,
@@ -434,8 +467,8 @@ function tester(shape, region) {
   if (typeof region?.testPoint === "function") {
     return p => {
       try {
-        const elevation = p.elevation ?? region.elevation?.bottom ?? 0;
-        const r = region.testPoint({ ...p, elevation }, elevation);
+        const elevation = Number.isFinite(p.elevation) ? p.elevation : 0;
+        const r = region.testPoint({ x: p.x, y: p.y, elevation });
         return typeof r === "boolean" ? r : inShape(shape, p);
       } catch {
         return inShape(shape, p);
@@ -446,32 +479,76 @@ function tester(shape, region) {
 }
 
 /** Кого зона может задеть: не заклинатель, не павший; скрытых ведущим токенов игрок не видит — и зона их не выдаёт. */
-function eligible(t, exclude, showHidden) {
+function eligible(t, exclude, showHidden, region = null, levelId = null) {
   if (!t.actor || t === exclude) return false;
   if (t.document.hidden && !showHidden) return false;
+  if (region) {
+    if (!docInLevel(region, tokenLevelId(t.document))) return false;
+  } else if (levelId && (canvas?.scene?.levels?.size ?? 0) > 1) {
+    if (tokenLevelId(t.document) !== levelId) return false;
+  }
   return !t.actor.statuses?.has(CONFIG.specialStatusEffects.DEFEATED);
 }
 
 /**
- * Токены в зоне (без заклинателя).
- * @param {object} [opts] — showHidden: брать ли скрытых; по умолчанию — только у ведущего. Повтор зоны игрока
- *   в начале хода считает ведущий, и там скрытых брать нельзя: карточка уйдёт в общий чат
+ * Токены в зоне (без заклинателя) на холсте.
+ * Учитывает принадлежность токена этажам области (`region.includedInLevel`) или явному `levelId` (при разбросе бомбы без локального region).
  * @returns {Token[]}
  */
-export function zoneTokens(shape, { region = null, exclude = null, showHidden = game.user.isGM } = {}) {
-  const pick = test => canvas.tokens.placeables.filter(t => eligible(t, exclude, showHidden) && tokenPoints(t).some(test));
-  const own = pick(p => inShape(shape, p));
-  if (!region) return own;
-  // Область Foundry точнее (поворот, уровни сцены), но если она не нашла никого, а геометрия нашла —
-  // вероятнее, что не сошлась высота или уровень, чем что зона пуста
+export function zoneTokens(shape, { region = null, exclude = null, showHidden = game.user.isGM, levelId = null } = {}) {
+  const effLvl = levelId ?? (region?.levels?.size === 1 ? [...region.levels][0] : canvas?.level?.id ?? null);
+  const pick = test => canvas.tokens.placeables.filter(t => eligible(t, exclude, showHidden, region, effLvl) && tokenPoints(t).some(test));
+  if (!region) return pick(p => inShape(shape, p));
   const byRegion = pick(tester(shape, region));
+  // На многоуровневой сцене 2D-фоллбек запрещён: если по высоте/этажу никого нет, значит цели действительно вне зоны
+  if (region.parent?.levels?.size > 1) return byRegion;
+  const own = pick(p => inShape(shape, p));
   return byRegion.length || !own.length ? byRegion : own;
 }
 
-/** Точка в зоне: по области Foundry, если она умеет, иначе своя геометрия (на одноуровневой сцене — запас к тесту v14). */
-export function pointInZone(region, p) {
+/** Точки документа токена (центр + 8 по краю) без зависимости от `token.object` (работает на любом этаже сцены). */
+export function tokenDocPoints(td, overrideAt = null) {
+  const scene = td.parent;
+  const gs = Number(scene?.grid?.size) || 100;
+  const w = (Number(td.width) || 1) * gs;
+  const h = (Number(td.height) || 1) * gs;
+  const x0 = Number(overrideAt?.x ?? td.object?.x ?? td._source?.x ?? td.x) || 0;
+  const y0 = Number(overrideAt?.y ?? td.object?.y ?? td._source?.y ?? td.y) || 0;
+  const elevation = Number(overrideAt?.elevation ?? tokenElevation(td)) || 0;
+  const pad = 0.1;
+  const xs = [x0 + w * pad, x0 + w / 2, x0 + w * (1 - pad)];
+  const ys = [y0 + h * pad, y0 + h / 2, y0 + h * (1 - pad)];
+  return xs.flatMap(x => ys.map(y => ({ x, y, elevation })));
+}
+
+/**
+ * Токены (TokenDocument) в живой области Region по всей сцене — работает независимо от того, какой этаж
+ * или сцену сейчас просматривает клиент ведущего! Всегда проверяет `region.includedInLevel(td.level)`.
+ * @returns {TokenDocument[]}
+ */
+export function zoneTokensInScene(scene, region, { excludeActorUuid = null, showHidden = false } = {}) {
+  const shape = region?.shapes?.[0];
+  if (!scene || !region || !shape) return [];
+  const defeatedId = CONFIG.specialStatusEffects?.DEFEATED ?? "dead";
+  const out = [];
+  for (const td of scene.tokens ?? []) {
+    const a = td.actor;
+    if (!a || !["character", "monster"].includes(a.type)) continue;
+    if (excludeActorUuid && a.uuid === excludeActorUuid) continue;
+    if (td.hidden && !showHidden) continue;
+    if (a.statuses?.has(defeatedId)) continue;
+    const lvlId = tokenLevelId(td);
+    if (!docInLevel(region, lvlId)) continue;
+    if (tokenDocPoints(td).some(p => pointInZone(region, p, lvlId))) out.push(td);
+  }
+  return out;
+}
+
+/** Точка в зоне с проверкой этажа (`levelId`) и высоты (на одноуровневой сцене — запас к тесту v14). */
+export function pointInZone(region, p, levelId = null) {
   const shape = region?.shapes?.[0];
   if (!shape) return false;
+  if (levelId && !docInLevel(region, levelId)) return false;
   if (tester(shape, region)(p)) return true;
   if (!(region.parent?.levels?.size > 1) && region.shapes.length === 1 && !shape.hole
     && (shape.type === "circle" || shape.type === "cone")) {

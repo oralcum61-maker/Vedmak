@@ -5,10 +5,11 @@
 // Ловим и `moveToken` (перетаскивание на холсте, до смены x/y документа), и `preUpdateToken`/`updateToken`
 // (телепорт, макрос, правка координат), а также создание/удаление токена и перемещение самой зоны.
 
-import { zonesOf, pointInZone } from "../combat/zones.mjs";
+import { zonesOf, pointInZone, tokenDocPoints } from "../combat/zones.mjs";
 import { resolveActor } from "../core/sockets.mjs";
 import { serialByKey } from "../util.mjs";
 import { postZoneRepeat } from "./cast.mjs";
+import { tokenLevelId } from "../core/levels.mjs";
 
 const SYS = "vedmak";
 const isActiveGM = () => game.users.activeGM?.isSelf;
@@ -33,12 +34,19 @@ const enterQueued = (key, fn) => serialByKey(enterQueues, key, fn);
 /** Предыдущие координаты токена из preUpdateToken — чтобы в updateToken отличить вход в зону от движения внутри. */
 const prevTokenPos = new Map();
 
-/** Точка центра токена с учётом его высоты (overrideAt — из moveToken или preUpdateToken). */
+/** Точка центра токена с учётом его высоты и этажа (overrideAt — из moveToken или preUpdateToken). */
 function tokenCenter(tokenDoc, overrideAt = null) {
   const at = overrideAt ?? { x: tokenDoc._source?.x ?? tokenDoc.x, y: tokenDoc._source?.y ?? tokenDoc.y };
   const p = tokenDoc.getCenterPoint(at);
   const elevation = Number(overrideAt?.elevation ?? tokenDoc._source?.elevation ?? tokenDoc.elevation) || 0;
-  return { ...p, elevation };
+  const level = overrideAt?.level ?? tokenLevelId(tokenDoc);
+  return { ...p, elevation, level };
+}
+
+/** Проверка «хотя бы краем в зоне» (9 точек, включая крупных существ 2×2+) с учётом этажа и высоты. */
+function tokenInZone(region, tokenDoc, overrideAt = null) {
+  const level = overrideAt?.level ?? tokenLevelId(tokenDoc);
+  return tokenDocPoints(tokenDoc, overrideAt).some(pt => pointInZone(region, pt, level));
 }
 
 /** Поставить или снять эффект ауры зоны на акторе токена. Учитывает все токены актора на сцене и очередь на пару (актор, зона). */
@@ -48,8 +56,10 @@ function setAura(tokenDoc, region, movedPoint = null) {
   if (!actor || !z?.aura) return Promise.resolve();
   return auraQueued(`${actor.uuid}|${region.id}`, async () => {
     const scene = region.parent;
-    const inside = !!scene?.regions?.has(region.id) && (scene?.tokens ?? []).some(t => t.actor === actor
-      && pointInZone(region, tokenCenter(t, t === tokenDoc ? movedPoint : null)));
+    const inside = !!scene?.regions?.has(region.id) && (scene?.tokens ?? []).some(t => {
+      if (t.actor !== actor) return false;
+      return tokenInZone(region, t, t === tokenDoc ? movedPoint : null);
+    });
     const existing = auraEffects(actor, region.id);
     // Штраф ауры (Ирден) заклинателя не трогает; облако лунной пыли проявляет и бросившего
     if (!inside || (actor.uuid === z.actorUuid && z.aura.stats?.length)) {
@@ -94,8 +104,8 @@ async function handleTokenPosition(tokenDoc, afterPos, beforePos = null) {
   const before = beforePos ? tokenCenter(tokenDoc, beforePos) : null;
   for (const region of zones) {
     const z = region.flags[SYS].zone;
-    const inside = pointInZone(region, now);
-    const wasInside = before ? pointInZone(region, before) : false;
+    const inside = pointInZone(region, now, now.level);
+    const wasInside = before ? pointInZone(region, before, before.level) : false;
     if (z.aura) await setAura(tokenDoc, region, afterPos);
     if (z.repeat && inside && !wasInside) await enterRepeatZone(region, tokenDoc);
   }
@@ -121,22 +131,24 @@ export function registerZoneEffectHooks() {
   });
   Hooks.on("preUpdateToken", (tokenDoc, changes) => {
     if (!isActiveGM()) return;
-    if (!("x" in changes || "y" in changes || "elevation" in changes)) return;
+    if (!("x" in changes || "y" in changes || "elevation" in changes || "level" in changes)) return;
     prevTokenPos.set(tokenDoc.uuid, {
       x: tokenDoc._source?.x ?? tokenDoc.x,
       y: tokenDoc._source?.y ?? tokenDoc.y,
-      elevation: Number(tokenDoc._source?.elevation ?? tokenDoc.elevation) || 0
+      elevation: Number(tokenDoc._source?.elevation ?? tokenDoc.elevation) || 0,
+      level: tokenLevelId(tokenDoc)
     });
   });
   Hooks.on("updateToken", (tokenDoc, changes) => {
     if (!isActiveGM()) return;
-    if (!("x" in changes || "y" in changes || "elevation" in changes)) return;
+    if (!("x" in changes || "y" in changes || "elevation" in changes || "level" in changes)) return;
     const before = prevTokenPos.get(tokenDoc.uuid) ?? null;
     prevTokenPos.delete(tokenDoc.uuid);
     const after = {
       x: tokenDoc._source?.x ?? tokenDoc.x,
       y: tokenDoc._source?.y ?? tokenDoc.y,
-      elevation: Number(tokenDoc._source?.elevation ?? tokenDoc.elevation) || 0
+      elevation: Number(tokenDoc._source?.elevation ?? tokenDoc.elevation) || 0,
+      level: tokenLevelId(tokenDoc)
     };
     handleTokenPosition(tokenDoc, after, before).catch(err => console.error("vedmak | зоны и обновление токена", err));
   });

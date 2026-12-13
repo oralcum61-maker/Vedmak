@@ -4,7 +4,8 @@ import { ALCHEMY_KINDS } from "../../config/crafting.mjs";
 import { resolveActor, asGM, registerGMHandler, userOwnsAny, findRecentMessage, notifyUser, actorVisibleOnScene } from "../../core/sockets.mjs";
 import { registerChatAction } from "../../core/chat-actions.mjs";
 import { tokenDistance, actorToken, defaultMessageMode, proxyMessageMode } from "../../combat/common.mjs";
-import { parseArea, parseZoneDuration, zonesAvailable, placeZone, createZone, moveZone, zoneTokens, pointInZone, ZONE_COLORS, removeZones } from "../../combat/zones.mjs";
+import { parseArea, parseZoneDuration, zonesAvailable, placeZone, createZone, moveZone, zoneTokens, zoneTokensInScene, pointInZone, resolveZoneLevelId, ZONE_COLORS, removeZones } from "../../combat/zones.mjs";
+import { sameOrVisibleLevel, tokenDistance3D, levelBaseElevation, tokenElevation } from "../../core/levels.mjs";
 import { zoneAuraFor } from "../../config/magic.mjs";
 import { manualDamage, executeManualDamageAsGM, DAMAGE_STATUSES, MAX_PLAYER_MANUAL_DAMAGE } from "../../combat/manual.mjs";
 import { applyStatus } from "../../combat/damage.mjs";
@@ -211,6 +212,7 @@ function areaTargets(radius) {
   if (targets.length !== 1 || !radius || !canvas?.ready) return targets.map(t => t.actor).filter(Boolean);
   const center = targets[0];
   return canvas.tokens.placeables.filter(t => t.actor && (game.user.isGM || !t.document.hidden)
+    && sameOrVisibleLevel(center, t)
     && tokenDistance(center, t) <= radius).map(t => t.actor);
 }
 
@@ -218,23 +220,25 @@ function areaTargets(radius) {
  * Зона склянки или ловушки на сцене: круг или конус ставится мышью.
  * @returns {Promise<{victims: Actor[]}|null|false>} false — отменили, null — зоны недоступны
  */
-async function zoneVictims(actor, name, u, effect, color = ZONE_COLORS.bomb, { excludeSelf = false } = {}) {
+async function zoneVictims(actor, name, u, effect, color = ZONE_COLORS.bomb, { excludeSelf = false, levelId = null } = {}) {
   const area = parseArea(u.area, { plainIsRadius: true });
   if (!area || !zonesAvailable()) return null;
-  const placed = await placeZone(area, { name, color });
+  const effLevelId = levelId ?? resolveZoneLevelId([...(game.user.targets ?? [])], canvas?.level?.id ?? null);
+  const placed = await placeZone(area, { name, color, levelId: effLevelId });
   if (placed?.cancelled) return false;
   if (!placed) return null;
   const shape = placed.shape;
+  const zoneLvlId = placed.levelId ?? effLevelId;
   // Облака без урона (двимерит, «Лунная пыль», «Сон дракона») висят столько раундов, сколько сказано в описании
   const lingering = !(u.damage || u.status);
   const duration = lingering ? (await parseZoneDuration(effect.match(/\d+\s*(?:раунд|ход)\S*/)?.[0] ?? "")) : { instant: true };
   // Облако с аурой («Лунная пыль» проявляет невидимое) — ставит и снимает ведущий (magic/zone-effects.mjs)
   const auraDef = zoneAuraFor(name);
   const extra = { ...(auraDef ? { aura: { ...auraDef, value: 0, img: "" } } : {}), ...(alchemyAuto(name)?.zone ?? {}) };
-  const region = await createZone(shape, { name, color, actor, itemName: name, duration, extra });
+  const region = await createZone(shape, { name, color, actor, itemName: name, duration, extra, levelId: zoneLvlId });
   // Конус из своей руки (ручная пушка) стрелка не задевает
   const exclude = excludeSelf ? actorToken(actor) : null;
-  return { victims: zoneTokens(shape, { region, exclude }).map(t => t.actor), shape, region };
+  return { victims: zoneTokens(shape, { region, exclude, levelId: zoneLvlId }).map(t => t.actor), shape, region, levelId: zoneLvlId };
 }
 
 /**
@@ -332,9 +336,12 @@ export async function throwItem(actor, item) {
   const aimCenter = zone?.shape
     ? { x: zone.shape.x, y: zone.shape.y }
     : (firstTarget?.center ? { x: firstTarget.center.x, y: firstTarget.center.y } : null);
+  const aimElev = zone?.levelId
+    ? levelBaseElevation(canvas?.scene, zone.levelId)
+    : (firstTarget ? tokenElevation(firstTarget) : (thrower ? tokenElevation(thrower) : 0));
   const distM = thrower?.center && aimCenter && pxPerM > 0
-    ? Math.hypot(aimCenter.x - thrower.center.x, aimCenter.y - thrower.center.y) / pxPerM
-    : (thrower && firstTarget ? tokenDistance(thrower, firstTarget) : null);
+    ? Math.hypot(Math.hypot(aimCenter.x - thrower.center.x, aimCenter.y - thrower.center.y) / pxPerM, Math.abs(aimElev - tokenElevation(thrower)))
+    : (thrower && firstTarget ? (tokenDistance3D(thrower, firstTarget) ?? tokenDistance(thrower, firstTarget)) : null);
   const rangePart = throwRangePart(distM, meters);
 
   const baseDc = 16;
@@ -371,7 +378,7 @@ export async function throwItem(actor, item) {
       zone.shape = newShape;
       const sh0 = zone.region?.shapes?.[0];
       const regionSynced = moved === "local" && sh0 && Math.abs(sh0.x - newShape.x) < 1 && Math.abs(sh0.y - newShape.y) < 1;
-      victims = zoneTokens(newShape, { region: regionSynced ? zone.region : null }).map(t => t.actor);
+      victims = zoneTokens(newShape, { region: regionSynced ? zone.region : null, levelId: zone.levelId }).map(t => t.actor);
     } else if (!zone && radius > 0 && pxPerM > 0 && aimCenter) {
       const scatteredShape = {
         type: "circle",
@@ -379,7 +386,8 @@ export async function throwItem(actor, item) {
         y: Math.round(aimCenter.y + offset.dy * pxPerM),
         radius: Math.max(radius * pxPerM, canvas.scene.grid.size * 0.45)
       };
-      victims = zoneTokens(scatteredShape).map(t => t.actor);
+      const scLvl = resolveZoneLevelId(firstTarget ? [firstTarget] : [], canvas?.level?.id ?? null);
+      victims = zoneTokens(scatteredShape, { levelId: scLvl }).map(t => t.actor);
     } else {
       victims = [];
     }
@@ -491,7 +499,7 @@ export async function throwItem(actor, item) {
       ...(bombAttack ? { bombAttack } : {}),
       ...(auto.glue ? { glue: { ...auto.glue, name: item.name, img: item.img }, glueVictims: victims.map(v => v.token?.uuid ?? v.uuid) } : {}),
       trap: { name: item.name, use: foundry.utils.deepClone(u), effect: s.effect, victims: victims.map(v => v.token?.uuid ?? v.uuid) },
-      fx: { kind: "bomb", zone: zone?.shape ? { x: zone.shape.x, y: zone.shape.y, radius: zone.shape.radius } : null,
+      fx: { kind: "bomb", zone: zone?.shape ? { x: zone.shape.x, y: zone.shape.y, radius: zone.shape.radius, level: zone.levelId ?? null, regionId: zone.region?.id ?? null } : null,
         element: u.damageType === "elemental" ? "fire" : "" } } });
   if (glueForeign.length && msg) {
     await asGM("glueVictims", { messageId: msg.id, uuids: glueForeign.map(v => v.token?.uuid ?? v.uuid) });
@@ -787,44 +795,23 @@ registerChatAction("gasIgnite", async (message, button) => {
 /** Самая сильная книжная бомба или ловушка — 7d6 («Картечь», «Кусач»): потолок на часть тела для карточек игроков. */
 const MAX_PLAYER_ALCHEMY_ZONE = 42;
 
-/** Расстояние между центрами двух токенов сцены в метрах (единицах сетки сцены). */
+/** Расстояние между центрами двух токенов сцены в метрах с учётом этажа и высоты (v14). */
 function tokenDistanceM(scene, a, b) {
-  const g = scene?.grid ?? {};
-  const size = Number(g.size) || 100;
-  const dist = Number(g.distance) || 2;
-  const c = t => {
-    const s = t._source ?? t;
-    return { x: s.x + (s.width ?? 1) * size / 2, y: s.y + (s.height ?? 1) * size / 2 };
-  };
-  const ca = c(a), cb = c(b);
-  return Math.hypot(ca.x - cb.x, ca.y - cb.y) / size * dist;
+  if (!sameOrVisibleLevel(a, b, scene)) return Infinity;
+  const d = tokenDistance3D(a, b, scene);
+  return d ?? Infinity;
 }
 
 const ALLOWED_DETONATE_WHERE = new Set(["all", "torso", "head", "rightArm", "leftArm", "rightLeg", "leftLeg", "random"]);
 
-/** Собрать актёров внутри живой области Region на стороне ведущего (в том числе если сцена не активна на холсте). */
+/** Собрать актёров внутри живой области Region на стороне ведущего (в том числе на другом этаже или неактивной сцене). */
 function regionActors(scene, region, { showHidden = false } = {}) {
   const shape = region?.shapes?.[0];
   if (!scene || !region || !shape) return [];
-  if (canvas?.ready && canvas.scene?.id === scene.id) {
-    return zoneTokens(shape, { region, showHidden })
-      .map(t => t.actor)
-      .filter(a => a && ["character", "monster"].includes(a.type));
-  }
   const defeatedId = CONFIG.specialStatusEffects?.DEFEATED ?? "dead";
-  const gridSize = Number(scene.grid?.size) || 100;
-  const out = [];
-  for (const td of scene.tokens ?? []) {
-    const a = td.actor;
-    if (!a || !["character", "monster"].includes(a.type)) continue;
-    if (td.hidden && !showHidden) continue;
-    if (a.statuses?.has(defeatedId)) continue;
-    const w = (Number(td.width) || 1) * gridSize;
-    const h = (Number(td.height) || 1) * gridSize;
-    const p = { x: Number(td.x) + w / 2, y: Number(td.y) + h / 2, elevation: Number(td._source?.elevation ?? td.elevation) || 0 };
-    if (pointInZone(region, p)) out.push(a);
-  }
-  return out;
+  return zoneTokensInScene(scene, region, { showHidden })
+    .map(td => td.actor)
+    .filter(a => a && ["character", "monster"].includes(a.type) && !a.statuses?.has(defeatedId));
 }
 
 // Ведущий: проверенный подрыв бомбы, ловушки или газового облака от игрока.

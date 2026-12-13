@@ -53,6 +53,29 @@
           Наполнить
         </button>
       </div>
+      <div class="st-live-cfg">
+        <label class="st-live-chk" data-tooltip="Учитывать осаду/кризис поселения, линию фронта на карте и специализацию региона">
+          <input type="checkbox" name="system.livePrices" {{checked system.livePrices}}>
+          <span>Живые цены Континента</span>
+        </label>
+        {{#if system.livePrices}}
+        <select name="system.settlementId" data-tooltip="Привязанное поселение (осада, голод, процветание)">
+          <option value="">— без поселения —</option>
+          {{#each settlementOptions}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+        </select>
+        <select name="system.mapRealmId" data-tooltip="Регион или держава карты Континента">
+          {{#each liveRealmOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+        </select>
+        {{/if}}
+      </div>
+      {{/if}}
+      {{#if livePriceChips.length}}
+      <div class="st-live-chips">
+        <span class="st-live-tag"><i class="fa-solid fa-scale-balanced"></i> Рынок:</span>
+        {{#each livePriceChips}}
+        <span class="st-live-chip tone-{{tone}}">{{label}} <b>{{pctLabel}}</b></span>
+        {{/each}}
+      </div>
       {{/if}}
       {{#if refusalReason}}<div class="st-fac-hint st-refusal-hint">{{refusalReason}}{{#if gm}} <em>(ведущий может обойти)</em>{{/if}}</div>{{/if}}
       {{#if wantedHint}}<div class="st-fac-hint st-wanted-hint">{{wantedHint}}</div>{{/if}}

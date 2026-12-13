@@ -6,8 +6,13 @@
     <nav class="gs-launch" aria-label="Основные окна ведущего">
       <button type="button" class="rs-btn" data-action="openBrowser" data-tooltip="Единый каталог компендиумов">Каталог</button>
       {{#if isGM}}<button type="button" class="rs-btn" data-action="openEncounter" data-tooltip="Конструктор столкновений">Столкновение</button>{{/if}}
+      {{#if isGM}}<button type="button" class="rs-btn" data-action="openSceneStudio" data-tooltip="Мастерская сцен и баттлмап (Shift+L): сетка, атмосфера, пресеты, слои, этажи">Сцена</button>{{/if}}
+      {{#if isGM}}<button type="button" class="rs-btn" data-action="launch" data-app="clocks" data-tooltip="Часы прогресса и синхронный таймер для игроков"><i class="fa-solid fa-clock"></i> Часы</button>{{/if}}
+      {{#if isGM}}<button type="button" class="rs-btn" data-action="launch" data-app="soundboard" data-tooltip="Аудиопульт ведущего, Soundboard и автомузыка боя"><i class="fa-solid fa-music"></i> Звук</button>{{/if}}
+      {{#if isGM}}<button type="button" class="rs-btn" data-action="launch" data-app="handouts" data-tooltip="Раздатки в стиле Ведьмака и показ портретов игрокам"><i class="fa-solid fa-envelope-open-text"></i> Раздатки</button>{{/if}}
+      {{#if isGM}}<button type="button" class="rs-btn" data-action="launch" data-app="campaignHub" data-tooltip="Штаб кампании: План сессии, Авто-летопись/Discord, Реестр НИП и Арки"><i class="fa-solid fa-chess-rook"></i> Штаб</button>{{/if}}
       {{#if towns}}<button type="button" class="rs-btn" data-action="launch" data-app="council" data-tooltip="Совет правителя">Совет</button>{{/if}}
-      {{#if investigationEnabled}}<button type="button" class="rs-btn" data-action="launch" data-app="investigation" data-tooltip="Расследования: тайны, улики и Фокус">Расследование</button>{{/if}}
+      {{#if investigationEnabled}}<button type="button" class="rs-btn" data-action="launch" data-app="investigation" data-tooltip="Расследования: тайны, улики, доска нитей и Фокус">Расследование</button>{{/if}}
       <button type="button" class="rs-btn" data-action="launch" data-app="calendar" data-tooltip="Календарь, фазы луны и погода Континента">Календарь</button>
       <button type="button" class="rs-x gs-check-btn" data-action="launch" data-app="check" aria-label="Проверить мир" data-tooltip="Проверить мир: связи королевства"><i class="fa-solid fa-stethoscope" aria-hidden="true"></i></button>
     </nav>
@@ -16,8 +21,17 @@
     <span class="gs-dock-lbl">Кампания и хроники</span>
     <div class="gs-dock-group gs-dock-world">
       <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="contracts" data-tooltip="Доска заказов и репутация фракций{{#if diplomatsEnabled}} (Книга дипломата активна){{/if}}">{{#if diplomatsEnabled}}Доска и фракции{{else}}Заказы{{/if}}</button>
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="bestiary" data-tooltip="Бестиарий отряда: изученные чудовища, слабости и заметки">Бестиарий</button>
       <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="tavern" data-tooltip="Таверна: игры в кости, гвинт, ножи, попойки и конструктор корчмы">Таверна</button>
       <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="battle" data-tooltip="Полевое сражение отрядов">Сражение</button>
+      {{#if isGM}}
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="gmGenerators" data-tooltip="Генераторы ГМ: Кузница кладов, Скейлер чудовищ, Заказ под ключ">Генераторы ГМ</button>
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="npcForge" data-tooltip="Кузница НИП: генератор живых гуманоидов с инвентарём и приёмами">Кузница НИП</button>
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="downtime" data-tooltip="Межсезонье и Наставники: обучение, заработок, лечение, починка, банк">Межсезонье</button>
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="chaseStealth" data-tooltip="Трекер погони и шкала скрытности / тревоги стражи">Погоня / Тревога</button>
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="travel" data-tooltip="Походный журнал Континента и быстрые сцены засад по биомам">Поход</button>
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="enrichers" data-tooltip="Справочник кликабельных инлайн-тегов ([[/check]], [[/damage]], [[/wave]]…)">Теги</button>
+      {{/if}}
     </div>
     {{!-- Карты отношений (PLAN 4.311): открыть выбранную, завести новую (можно сразу скрытой), скрыть или раскрыть игрокам --}}
     <span class="gs-dock-sep" aria-hidden="true"></span>

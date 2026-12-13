@@ -13,7 +13,7 @@ import {
 } from "../config/crafting.mjs";
 import { MONSTER_CLASSES, THREAT_COMPLEXITY, THREAT_DIFFICULTY } from "../data/actor/monster.mjs";
 import { crownsLabel, STACKABLE } from "../character/storage.mjs";
-import { compareRu, esc, normName, once, postCard, refuse, signed } from "../util.mjs";
+import { compareRu, esc, normName, once, partyActors, postCard, refuse, signed } from "../util.mjs";
 import { spawnEncounter } from "./encounter-builder.mjs";
 import { TECHNIQUE_TIERS, ctEnabled } from "../config/combat-techniques.mjs";
 import { isCompendiumDocAllowed } from "../core/homebrews.mjs";
@@ -192,7 +192,7 @@ export const BROWSER_TABS = [
     ]
   },
   {
-    id: "techniques", pack: "vedmak.techniques", docType: "Item", label: "Приёмы", icon: "fa-solid fa-swords",
+    id: "techniques", pack: "vedmak.techniques", docType: "Item", itemType: "technique", label: "Приёмы", icon: "fa-solid fa-swords",
     ctOnly: true, purchasable: false,
     fields: ["img", "type", "system.tier", "system.isReaction", "system.isMovement", "system.isSchool", "system.staCost", "system.training", "system.source.book", "flags.vedmak"],
     sorts: [
@@ -201,8 +201,48 @@ export const BROWSER_TABS = [
       { key: "metricAsc", label: "Ступень ↑" },
       { key: "metricDesc", label: "Ступень ↓" }
     ]
+  },
+  {
+    id: "tables", pack: "vedmak.tables", extraPacksGm: ["vedmak.generators", "vedmak.chargen"], docType: "RollTable", label: "Таблицы", icon: "fa-solid fa-dice-d20",
+    purchasable: false,
+    fields: ["img", "formula", "description"],
+    sorts: [
+      { key: "name", label: "Название (А–Я)" },
+      { key: "nameDesc", label: "Название (Я–А)" }
+    ]
+  },
+  {
+    id: "rules", pack: "vedmak.rules", docType: "JournalEntry", label: "Правила", icon: "fa-solid fa-book-bookmark",
+    purchasable: false,
+    fields: ["pages"],
+    sorts: [
+      { key: "name", label: "Название (А–Я)" },
+      { key: "nameDesc", label: "Название (Я–А)" }
+    ]
   }
 ];
+
+const TAB_WORLD_ITEM_TYPE = {
+  weapons: "weapon", armor: "armor", gear: "gear", alchemy: "alchemical",
+  magic: "spell", recipes: "recipe", components: "component", enhancements: "enhancement",
+  races: "race", professions: "profession", techniques: "technique"
+};
+
+function browserFavoritesSet() {
+  try {
+    const raw = game.settings.get("vedmak", "browserFavorites");
+    return new Set(Array.isArray(raw) ? raw.filter(Boolean) : []);
+  } catch { return new Set(); }
+}
+
+async function toggleBrowserFavorite(uuid) {
+  if (!uuid) return false;
+  const set = browserFavoritesSet();
+  const next = !set.has(uuid);
+  if (next) set.add(uuid); else set.delete(uuid);
+  await game.settings.set("vedmak", "browserFavorites", [...set]);
+  return next;
+}
 
 const TAB_BY_ID = Object.fromEntries(BROWSER_TABS.map(t => [t.id, t]));
 const TAB_ID_BY_PACK = Object.fromEntries(BROWSER_TABS.map(t => [t.pack, t.id]));
@@ -575,6 +615,31 @@ function normalizeEntry(tabId, raw) {
     return base;
   }
 
+  if (tabId === "tables") {
+    const formula = String(raw.formula ?? "").trim();
+    const packTag = raw._packTag || "";
+    base.img = raw.img || "icons/svg/d20-grey.svg";
+    base.canRoll = true;
+    base.attrs = { packTag };
+    base.chips = [
+      ...(packTag ? [{ text: packTag, cls: "cb-book" }] : []),
+      ...(formula ? [{ text: formula, cls: "cb-emph" }] : [])
+    ];
+    base.search = normName(`${raw.name} ${formula} ${packTag}`);
+    return base;
+  }
+
+  if (tabId === "rules") {
+    const pages = Array.isArray(raw.pages) ? raw.pages.length : (raw.pages?.size ?? 0);
+    base.img = raw.img || "icons/svg/book.svg";
+    base.chips = [
+      { text: "Памятка / правила", cls: "cb-book" },
+      ...(pages ? [{ text: `Стр.: ${pages}` }] : [])
+    ];
+    base.search = normName(`${raw.name} правила памятка`);
+    return base;
+  }
+
   return base;
 }
 
@@ -689,6 +754,30 @@ export async function buyCompendiumItem(uuid, explicitActor = null) {
   return { actor, item: created, price };
 }
 
+/** Выдать предмет сразу всем героям партии (только ведущий). */
+export async function giveCompendiumItemToParty(uuid) {
+  if (!game.user?.isGM) return refuse("Выдавать предметы партии может только ведущий.");
+  const itemDoc = await fromUuid(uuid);
+  if (!itemDoc || itemDoc.documentName !== "Item") return refuse("Предмет не найден.");
+  const heroes = partyActors();
+  if (!heroes.length) return refuse("В мире нет персонажей партии.");
+  const given = [];
+  for (const hero of heroes) {
+    await addItemToActor(hero, itemDoc);
+    given.push(hero.name);
+  }
+  ui.notifications.info(`«${itemDoc.name}» выдано партии (${given.length}): ${given.join(", ")}.`);
+  return { item: itemDoc, actors: heroes };
+}
+
+/** Бросить случайную таблицу прямо из браузера. */
+export async function rollCompendiumTable(uuid) {
+  if (!uuid) return null;
+  const doc = await fromUuid(uuid);
+  if (!doc || doc.documentName !== "RollTable") return refuse("Таблица не найдена.");
+  return doc.draw();
+}
+
 /** Выставить существо из бестиария на активную сцену (только ведущий). */
 export async function spawnCompendiumActor(uuid) {
   if (!game.user?.isGM) return refuse("Выставлять чудовищ на сцену может только ведущий.");
@@ -712,9 +801,12 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
     actions: {
       selectTab: CompendiumBrowser.#onSelectTab,
       openDoc: CompendiumBrowser.#onOpenDoc,
+      toggleFav: CompendiumBrowser.#onToggleFav,
       giveItem: CompendiumBrowser.#onGiveItem,
+      giveParty: CompendiumBrowser.#onGiveParty,
       buyItem: CompendiumBrowser.#onBuyItem,
       spawnActor: CompendiumBrowser.#onSpawnActor,
+      rollTable: CompendiumBrowser.#onRollTable,
       resetFilters: CompendiumBrowser.#onResetFilters
     }
   };
@@ -741,35 +833,94 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
     const def = TAB_BY_ID[tabId];
     if (!def) return [];
     if (def.gmOnly && !game.user?.isGM) return [];
-    if (!CompendiumBrowser.#cache.has(tabId)) {
+    const cacheId = (def.extraPacksGm?.length && game.user?.isGM) ? `${tabId}:gm` : tabId;
+    if (!CompendiumBrowser.#cache.has(cacheId)) {
       const promise = (async () => {
-        const pack = game.packs.get(def.pack);
-        if (!pack) return [];
+        const packIds = [def.pack, ...(game.user?.isGM && def.extraPacksGm ? def.extraPacksGm : [])];
+        const packs = packIds.map(id => game.packs.get(id)).filter(Boolean);
+        if (!packs.length) return [];
         const ver = String(game?.system?.version || "4.12.0");
-        const disk = await cbIdbGet(tabId);
-        const liveSize = pack.index?.size ?? 0;
+        const disk = await cbIdbGet(cacheId);
+        const liveSize = packs.reduce((s, p) => s + (p.index?.size ?? 0), 0);
         if (disk && disk.v === ver && Array.isArray(disk.entries) && disk.entries.length > 0
             && (liveSize === 0 || liveSize === disk.count)) {
           return disk.entries;
         }
-        const index = await pack.getIndex({ fields: def.fields });
-        const entries = [...index].map(raw => normalizeEntry(tabId, raw)).sort((a, b) => compareRu(a.name, b.name));
-        cbIdbPut(tabId, entries);
+        const entries = [];
+        for (const pack of packs) {
+          const index = await pack.getIndex({ fields: def.fields });
+          const packTag = packIds.length > 1 ? (pack.metadata?.label || pack.collection) : "";
+          for (const raw of index) {
+            entries.push(normalizeEntry(tabId, packTag ? { ...raw, _packTag: packTag } : raw));
+          }
+        }
+        entries.sort((a, b) => compareRu(a.name, b.name));
+        cbIdbPut(cacheId, entries);
         return entries;
       })().catch(err => {
-        CompendiumBrowser.#cache.delete(tabId);
+        CompendiumBrowser.#cache.delete(cacheId);
         throw err;
       });
-      CompendiumBrowser.#cache.set(tabId, promise);
+      CompendiumBrowser.#cache.set(cacheId, promise);
     }
-    const raw = await CompendiumBrowser.#cache.get(tabId);
+    const raw = await CompendiumBrowser.#cache.get(cacheId);
     const itemType = tabId === "weapons" ? "weapon" : tabId === "armor" ? "armor" : "";
     return raw.filter(e => isCompendiumDocAllowed(e, { filterReplaced: true, name: e.name, type: itemType }));
+  }
+
+  /** Собрать подходящие документы из самого мира (хоумбрю/ручные записи) для текущей вкладки. */
+  static loadWorldEntries(tabId) {
+    const def = TAB_BY_ID[tabId];
+    if (!def) return [];
+    const out = [];
+    const wrap = doc => {
+      const e = normalizeEntry(tabId, {
+        uuid: doc.uuid,
+        name: doc.name,
+        img: doc.img,
+        system: doc.system,
+        flags: doc.flags,
+        formula: doc.formula,
+        pages: doc.pages ? [...doc.pages] : undefined
+      });
+      e.isWorld = true;
+      e.chips = [{ text: "Мир", cls: "cb-world" }, ...e.chips];
+      e.search = normName(`${e.search} мир world`);
+      return e;
+    };
+    if (def.docType === "Item") {
+      const t = TAB_WORLD_ITEM_TYPE[tabId];
+      for (const doc of game.items ?? []) {
+        if (t && doc.type !== t) continue;
+        if (!game.user?.isGM && !doc.testUserPermission?.(game.user, "OBSERVER")) continue;
+        out.push(wrap(doc));
+      }
+    } else if (def.docType === "Actor" && tabId === "bestiary" && game.user?.isGM) {
+      for (const doc of game.actors ?? []) {
+        if (doc.type !== "monster") continue;
+        out.push(wrap(doc));
+      }
+    } else if (def.docType === "RollTable") {
+      for (const doc of game.tables ?? []) {
+        if (!game.user?.isGM && !doc.testUserPermission?.(game.user, "OBSERVER")) continue;
+        out.push(wrap(doc));
+      }
+    } else if (def.docType === "JournalEntry") {
+      for (const doc of game.journal ?? []) {
+        if (!game.user?.isGM && !doc.testUserPermission?.(game.user, "OBSERVER")) continue;
+        out.push(wrap(doc));
+      }
+    }
+    return out;
   }
 
   tab = "weapons";
   query = "";
   sort = "name";
+  /** Показывать только избранное. */
+  favOnly = false;
+  /** Примешивать документы мира к компендиуму. */
+  includeWorld = false;
   /** Значения фильтров по вкладкам: { weapons: { skill: "", hands: "", silver: false, relic: false }, ... } */
   filters = {};
   /** Явно выбранный получатель (опционально, иначе берётся выделенный токен / персонаж игрока). */
@@ -875,14 +1026,21 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
   async _prepareContext() {
     this.#ensureAllowedTab();
     const def = TAB_BY_ID[this.tab];
-    const entries = await CompendiumBrowser.loadTab(this.tab);
+    const packEntries = await CompendiumBrowser.loadTab(this.tab);
+    const worldEntries = this.includeWorld ? CompendiumBrowser.loadWorldEntries(this.tab) : [];
+    const entries = worldEntries.length
+      ? [...worldEntries, ...packEntries].sort((a, b) => compareRu(a.name, b.name))
+      : packEntries;
+    const favs = browserFavoritesSet();
     const isGM = !!game.user?.isGM;
     const allowBuy = canBuyFromBrowser();
     const viewEntries = entries.map(e => ({
       ...e,
+      isFav: favs.has(e.uuid),
       canGive: isGM && e.docType === "Item",
       canBuy: allowBuy && !!e.canBuy,
-      canSpawn: isGM && e.docType === "Actor"
+      canSpawn: isGM && e.docType === "Actor",
+      canRoll: e.docType === "RollTable"
     }));
     this._currentEntries = viewEntries;
 
@@ -892,6 +1050,9 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
     return {
       isGM,
       allowBuy,
+      favOnly: this.favOnly,
+      includeWorld: this.includeWorld,
+      favCount: favs.size,
       tabs: this.allowedTabs.map(t => ({
         id: t.id, label: t.label, icon: t.icon, active: t.id === this.tab
       })),
@@ -952,6 +1113,15 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
       });
     }
 
+    root.querySelector('input[name="cbFavOnly"]')?.addEventListener("change", ev => {
+      this.favOnly = !!ev.currentTarget.checked;
+      this.#applyClientFilter();
+    });
+    root.querySelector('input[name="cbIncludeWorld"]')?.addEventListener("change", ev => {
+      this.includeWorld = !!ev.currentTarget.checked;
+      this.render({ force: true });
+    });
+
     const sortSel = root.querySelector('select[name="cbSort"]');
     sortSel?.addEventListener("change", () => {
       this.sort = sortSel.value;
@@ -971,7 +1141,7 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
     // loadTab() уже отсортирован по имени (А–Я): на первой отрисовке не перетасовываем DOM впустую
     if (this.sort !== "name") this.#applyClientSort();
     const f = this.activeFilters;
-    const hasFilter = !!normName(this.query) || Object.values(f).some(v => v !== "" && v !== false && v !== undefined && v !== null);
+    const hasFilter = this.favOnly || !!normName(this.query) || Object.values(f).some(v => v !== "" && v !== false && v !== undefined && v !== null);
     if (hasFilter || !this._rowRefs.length) this.#applyClientFilter();
   }
 
@@ -986,10 +1156,11 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
       active.push([key, val === true ? "1" : String(val)]);
     }
     const activeLen = active.length;
+    const favOnly = this.favOnly;
     let shown = 0;
 
     for (const { el, entry } of this._rowRefs) {
-      let ok = !q || entry.search.includes(q);
+      let ok = (!favOnly || !!entry.isFav) && (!q || entry.search.includes(q));
       if (ok && activeLen) {
         const attrs = entry.attrs;
         for (let i = 0; i < activeLen; i++) {
@@ -1050,11 +1221,37 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
     (await fromUuid(uuid))?.sheet.render(true);
   }
 
+  static async #onToggleFav(event, target) {
+    const uuid = target.dataset.uuid ?? target.closest("[data-uuid]")?.dataset.uuid;
+    if (!uuid) return;
+    const isFav = await toggleBrowserFavorite(uuid);
+    const ref = this._rowRefs?.find(r => r.entry.uuid === uuid);
+    if (ref) ref.entry.isFav = isFav;
+    target.classList.toggle("is-fav", isFav);
+    target.setAttribute("aria-pressed", String(isFav));
+    const icon = target.querySelector("i");
+    if (icon) icon.className = isFav ? "fa-solid fa-star" : "fa-regular fa-star";
+    if (this.favOnly) this.#applyClientFilter();
+  }
+
   static async #onGiveItem(event, target) {
     if (!game.user?.isGM) return refuse("Выдавать предметы напрямую может только ведущий.");
     const uuid = target.dataset.uuid ?? target.closest("[data-uuid]")?.dataset.uuid;
     if (!uuid) return;
     await once(this, `give:${uuid}`, () => giveCompendiumItem(uuid, this.targetActor));
+  }
+
+  static async #onGiveParty(event, target) {
+    if (!game.user?.isGM) return refuse("Выдавать предметы партии может только ведущий.");
+    const uuid = target.dataset.uuid ?? target.closest("[data-uuid]")?.dataset.uuid;
+    if (!uuid) return;
+    await once(this, `giveParty:${uuid}`, () => giveCompendiumItemToParty(uuid));
+  }
+
+  static async #onRollTable(event, target) {
+    const uuid = target.dataset.uuid ?? target.closest("[data-uuid]")?.dataset.uuid;
+    if (!uuid) return;
+    await once(this, `roll:${uuid}`, () => rollCompendiumTable(uuid));
   }
 
   static async #onBuyItem(event, target) {
@@ -1073,11 +1270,14 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
 
   static #onResetFilters() {
     this.query = "";
+    this.favOnly = false;
     this.filters[this.tab] = {};
     const root = this.element;
     if (!root) return;
     const search = root.querySelector('input[name="cbSearch"]');
     if (search) search.value = "";
+    const favBox = root.querySelector('input[name="cbFavOnly"]');
+    if (favBox) favBox.checked = false;
     for (const sel of root.querySelectorAll("select[data-filter]")) sel.value = "";
     for (const box of root.querySelectorAll('input[type="checkbox"][data-filter]')) box.checked = false;
     this.#applyClientFilter();
