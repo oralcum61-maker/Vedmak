@@ -11,7 +11,7 @@
 import { asGM, registerGMHandler, resolveActor, userOwnsAny } from "./common.mjs";
 import { zoneAuraFor } from "../config/magic.mjs";
 import { alchemyAuto } from "../config/alchemy-auto.mjs";
-import { docInLevel, tokenCenter3D, tokenElevation, tokenLevelId, sameOrVisibleLevel } from "../core/levels.mjs";
+import { docInLevel, tokenElevation, tokenLevelId } from "../core/levels.mjs";
 
 const INSTANT_SECONDS = 15;
 
@@ -183,10 +183,12 @@ function regionData(shape, { name, color, zone, levelId = null }) {
  */
 export async function createZone(shape, { name, color, actor, itemName = "", duration = null, maintainItemId = null, extra = {}, levelId = null }) {
   const combat = game.combat?.started ? game.combat : null;
+  const instant = !!duration?.instant;
   const zone = {
     ...extra,
     actorUuid: actor?.uuid ?? null, itemName,
-    instant: !!duration?.instant,
+    instant,
+    instantAt: instant && !combat ? Date.now() : null,
     combatId: combat?.id ?? null,
     until: duration?.rounds && combat ? combat.round + duration.rounds : null,
     // Вне боя раунды не считаются — срок временем мира (раунд — 3 с), иначе зона висела бы, пока не снимут вручную
@@ -195,27 +197,31 @@ export async function createZone(shape, { name, color, actor, itemName = "", dur
     maintain: duration?.maintain ? maintainItemId : null
   };
   const data = regionData(shape, { name, color, zone, levelId });
-  try {
-    const [region] = await canvas.scene.createEmbeddedDocuments("Region", [data]);
-    if (region && zone.instant && !combat) scheduleRemoval(region);
-    return region ?? null;
-  } catch (err) {
-    // Игроку область создаёт ведущий; ждём её по метке — по ней цели считаются областью, а карточки (газ «Сна
-    // дракона», снятие зоны несработавшего заклинания) знают, какое облако их
-    console.warn("vedmak | зону создаёт ведущий", err);
-    const key = foundry.utils.randomID();
-    data.flags.vedmak.zone.key = key;
-    const created = waitForZone(key);
-    await asGM("createZone", { sceneId: canvas.scene.id, data });
-    return created;
+  if (game.user.isGM || canvas.scene?.canUserModify(game.user, "create")) {
+    try {
+      const [region] = await canvas.scene.createEmbeddedDocuments("Region", [data]);
+      if (region && zone.instant && !combat) scheduleRemoval(region);
+      return region ?? null;
+    } catch (err) {
+      console.warn("vedmak | зону создаёт ведущий", err);
+    }
   }
+  // Игроку область создаёт ведущий; ждём её по reqKey — не затирая смысловой zone.key (например, "yrden")
+  const reqKey = foundry.utils.randomID();
+  data.flags.vedmak.zone.reqKey = reqKey;
+  const created = waitForZone(reqKey);
+  await asGM("createZone", { sceneId: canvas.scene.id, data });
+  return created;
 }
 
-/** Область, созданную ведущим по просьбе игрока, — по метке zone.key; null, если не пришла за timeout мс. */
-function waitForZone(key, timeout = 4000) {
+/** Область, созданную ведущим по просьбе игрока, — по метке zone.reqKey (или zone.key); null, если не пришла за timeout мс. */
+function waitForZone(reqKey, timeout = 4000) {
   return new Promise(resolve => {
     const done = region => { Hooks.off("createRegion", hook); clearTimeout(timer); resolve(region); };
-    const hook = Hooks.on("createRegion", region => { if (region.flags?.vedmak?.zone?.key === key) done(region); });
+    const hook = Hooks.on("createRegion", region => {
+      const z = region.flags?.vedmak?.zone;
+      if (z?.reqKey === reqKey || z?.key === reqKey) done(region);
+    });
     const timer = setTimeout(() => done(null), timeout);
   });
 }
@@ -223,12 +229,21 @@ function waitForZone(key, timeout = 4000) {
 const scheduledTimers = new Map();
 function scheduleRemoval(region) {
   if (!region?.id) return;
+  const z = region.flags?.vedmak?.zone;
+  let instantAt = Number(z?.instantAt);
+  if (!Number.isFinite(instantAt) || instantAt <= 0) {
+    instantAt = Date.now();
+    if (game.user.isGM || region.canUserModify(game.user, "update")) {
+      region.setFlag("vedmak", "zone.instantAt", instantAt).catch(() => {});
+    }
+  }
+  const delay = Math.max(0, INSTANT_SECONDS * 1000 - (Date.now() - instantAt));
   const prev = scheduledTimers.get(region.id);
   if (prev) clearTimeout(prev);
   const t = setTimeout(() => {
     scheduledTimers.delete(region.id);
     removeZones([region]).catch(() => {});
-  }, INSTANT_SECONDS * 1000);
+  }, delay);
   scheduledTimers.set(region.id, t);
 }
 
@@ -342,6 +357,8 @@ function cleanShape(raw, maxPx = Infinity) {
  * Особые свойства зоны от игрока: аура («Ирден», «Лунная пыль» — magic/zone-effects.mjs) и запрет магии
  * (двимеритовая бомба). Берутся из справочников по названию; из запроса — только Вын ауры и картинка.
  */
+const RANGER_TRAP_KINDS = new Set(["entangle", "disarm", "blind", "trip", "bleed", "disorient"]);
+
 function trustedZoneExtras(z) {
   const out = {};
   const name = text(z.itemName);
@@ -349,7 +366,20 @@ function trustedZoneExtras(z) {
   if (aura && z.aura) {
     out.aura = { ...aura, value: finite(z.aura.value, { min: 0, max: 20 }) ? z.aura.value : 0, img: text(z.aura.img, 300) };
   }
+  if (/ирден|yrden/i.test(name) || z.key === "yrden") out.yrdenSlow = true;
   if (alchemyAuto(name)?.zone?.noMagic) out.noMagic = true;
+  if (typeof z.rangerTrap === "string" && z.rangerTrap && z.rangerTrap === z.actorUuid && z.rangerTrapData && typeof z.rangerTrapData === "object") {
+    const td = z.rangerTrapData;
+    if (RANGER_TRAP_KINDS.has(td.kind)) {
+      out.rangerTrap = z.rangerTrap;
+      out.rangerTrapData = {
+        kind: td.kind,
+        label: text(td.label, 80) || "Ловушка следопыта",
+        detectDc: finite(td.detectDc, { min: 1, max: 60 }) ? Math.round(td.detectDc) : 14,
+        triggered: false
+      };
+    }
+  }
   return out;
 }
 
@@ -390,6 +420,9 @@ function cleanRegionData(raw, scene, userId) {
         actorUuid: typeof z.actorUuid === "string" ? z.actorUuid : null,
         itemName: text(z.itemName),
         instant: !!z.instant,
+        instantAt: z.instant && !z.combatId
+          ? (finite(z.instantAt, { min: 1e12, max: 1e15 }) ? z.instantAt : Date.now())
+          : null,
         combatId: typeof z.combatId === "string" ? z.combatId : null,
         until: finite(z.until, { min: 0, max: 1e6 }) ? z.until : null,
         expiresAt: finite(z.expiresAt, { min: 0, max: 1e12 }) ? z.expiresAt : null,
@@ -398,8 +431,9 @@ function cleanRegionData(raw, scene, userId) {
         ...(typeof z.itemId === "string" ? { itemId: z.itemId } : {}),
         ...(typeof z.repeat === "boolean" ? { repeat: z.repeat } : {}),
         ...(typeof z.key === "string" ? { key: z.key.slice(0, 32) } : {}),
+        ...(typeof z.reqKey === "string" ? { reqKey: z.reqKey.slice(0, 32) } : {}),
         ...(finite(z.createdRound, { min: 0, max: 1e6 }) ? { createdRound: z.createdRound } : {}),
-        // Аура и запрет магии — из справочников по названию, а не из запроса: игрок не задаёт штрафы сам
+        // Аура, замедление Ирдена, запрет магии и ловушка следопыта — по белому списку
         ...trustedZoneExtras(z)
       } }
     }
@@ -450,16 +484,64 @@ function tokenPoints(token) {
   return xs.flatMap(x => ys.map(y => ({ x, y, elevation })));
 }
 
-/** Попадает ли точка в фигуру (своя геометрия: круг и конус; угол 0 — вправо, по часовой). */
+/** Попадает ли точка в фигуру (своя геометрия: круг, конус, прямоугольник, эллипс, многоугольник). */
 function inShape(shape, p) {
-  const dx = p.x - shape.x;
-  const dy = p.y - shape.y;
-  const dist = Math.hypot(dx, dy);
-  if (dist > shape.radius + 0.5) return false;
-  if (shape.type !== "cone" || dist < 0.5) return true;
-  const diff = Math.atan2(dy, dx) - toRad(shape.rotation ?? 0);
-  const norm = Math.atan2(Math.sin(diff), Math.cos(diff));
-  return Math.abs(norm) <= toRad(shape.angle ?? 53.13) / 2 + 1e-6;
+  if (!shape) return false;
+  switch (shape.type) {
+    case "circle":
+    case "cone": {
+      const dx = p.x - shape.x;
+      const dy = p.y - shape.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > shape.radius + 0.5) return false;
+      if (shape.type !== "cone" || dist < 0.5) return true;
+      const diff = Math.atan2(dy, dx) - toRad(shape.rotation ?? 0);
+      const norm = Math.atan2(Math.sin(diff), Math.cos(diff));
+      return Math.abs(norm) <= toRad(shape.angle ?? 53.13) / 2 + 1e-6;
+    }
+    case "rectangle": {
+      const w = Number(shape.width) || 0;
+      const h = Number(shape.height) || 0;
+      if (w <= 0 || h <= 0) return false;
+      const dx = p.x - shape.x;
+      const dy = p.y - shape.y;
+      const rot = -toRad(shape.rotation ?? 0);
+      const cos = Math.cos(rot), sin = Math.sin(rot);
+      const lx = dx * cos - dy * sin;
+      const ly = dx * sin + dy * cos;
+      const ax = Number(shape.anchorX) || 0;
+      const ay = Number(shape.anchorY) || 0;
+      return lx >= -ax * w - 0.5 && lx <= (1 - ax) * w + 0.5
+        && ly >= -ay * h - 0.5 && ly <= (1 - ay) * h + 0.5;
+    }
+    case "ellipse": {
+      const rx = Number(shape.radiusX) || 0;
+      const ry = Number(shape.radiusY) || 0;
+      if (rx <= 0 || ry <= 0) return false;
+      const dx = p.x - shape.x;
+      const dy = p.y - shape.y;
+      const rot = -toRad(shape.rotation ?? 0);
+      const cos = Math.cos(rot), sin = Math.sin(rot);
+      const lx = dx * cos - dy * sin;
+      const ly = dx * sin + dy * cos;
+      return (lx / (rx + 0.5)) ** 2 + (ly / (ry + 0.5)) ** 2 <= 1;
+    }
+    case "polygon": {
+      const pts = shape.points;
+      if (!Array.isArray(pts) || pts.length < 6) return false;
+      let inside = false;
+      for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+        const xi = pts[i], yi = pts[i + 1];
+        const xj = pts[j], yj = pts[j + 1];
+        const hit = ((yi > p.y) !== (yj > p.y))
+          && (p.x < ((xj - xi) * (p.y - yi)) / ((yj - yi) || 1e-12) + xi);
+        if (hit) inside = !inside;
+      }
+      return inside;
+    }
+    default:
+      return false;
+  }
 }
 
 /** Проверка точки самой областью Foundry, если умеет; иначе своя геометрия. */
@@ -551,7 +633,7 @@ export function pointInZone(region, p, levelId = null) {
   if (levelId && !docInLevel(region, levelId)) return false;
   if (tester(shape, region)(p)) return true;
   if (!(region.parent?.levels?.size > 1) && region.shapes.length === 1 && !shape.hole
-    && (shape.type === "circle" || shape.type === "cone")) {
+    && ["circle", "cone", "rectangle", "ellipse", "polygon"].includes(shape.type)) {
     return inShape(shape, p);
   }
   return false;
@@ -601,6 +683,18 @@ export async function expireCombatZones(combat) {
 
 /** Снятие зон по событиям: конец поддержания и конец боя (у активного ведущего). */
 export function registerZoneHooks() {
+  Hooks.on("canvasReady", () => {
+    if (!game.users.activeGM?.isSelf) return;
+    const now = Date.now();
+    const stale = [];
+    for (const r of zonesOf(canvas?.scene)) {
+      const z = r.flags?.vedmak?.zone;
+      if (!z?.instant || z.combatId || !z.instantAt) continue;
+      if (now - z.instantAt > INSTANT_SECONDS * 1000) stale.push(r);
+      else scheduleRemoval(r);
+    }
+    if (stale.length) removeZones(stale).catch(err => console.error("vedmak | очистка мгновенных зон", err));
+  });
   Hooks.on("deleteRegion", region => {
     const t = scheduledTimers.get(region?.id);
     if (t) { clearTimeout(t); scheduledTimers.delete(region.id); }

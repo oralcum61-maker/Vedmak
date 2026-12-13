@@ -28,7 +28,7 @@
 .vd-sg * { box-sizing: border-box; }
 .vd-sg .go-btn { cursor: var(--cursor-pointer, pointer); }
 
-/* ─── Кожаная шапка с гербом крепости ─── */
+/* ─── Шапка с гербом крепости (запечённая поверхность «Гравюры») ─── */
 .vd-sg-head {
   position: relative;
   flex: none;
@@ -39,21 +39,22 @@
   flex-wrap: wrap;
   padding: 11px 16px 12px;
   overflow: hidden;
-  background-color: #2a231e;
+  background-color: #16171b;
   background-image:
-    radial-gradient(70% 170% at 6% 50%, rgba(255, 232, 200, .14), transparent 60%),
-    linear-gradient(90deg, transparent 50%, rgba(0, 0, 0, .38)),
-    var(--vd-t-leather, none);
-  background-size: auto, auto, 200px;
-  background-blend-mode: normal, normal, overlay;
+    radial-gradient(80% 150% at 8% 45%, rgba(201, 163, 82, .13), transparent 62%),
+    linear-gradient(180deg, rgba(255, 245, 225, .05), rgba(0, 0, 0, .34)),
+    var(--vd-s-header, none);
+  background-size: 100% 100%, 100% 100%, 512px 512px;
+  background-blend-mode: normal;
+  border-bottom: 1px solid var(--vd-edge, #060708);
   box-shadow: inset 0 1px 0 rgba(255, 240, 215, .08);
 }
 .vd-sg-head::before {
   content: "";
   position: absolute;
-  inset: 5px 5px 8px;
-  border: 1px dashed rgba(214, 190, 150, .22);
-  border-radius: 4px;
+  inset: 5px 5px 7px;
+  border: 1px dashed rgba(201, 163, 82, .22);
+  border-radius: 2px;
   pointer-events: none;
 }
 .vd-sg-head::after {
@@ -62,8 +63,8 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: 3px;
-  background: linear-gradient(180deg, #070708, rgba(255, 240, 215, .09));
+  height: 2px;
+  background: linear-gradient(180deg, var(--vd-edge, #060708), rgba(255, 240, 215, .08));
   pointer-events: none;
 }
 .vd-sg-head > * { position: relative; z-index: 1; }
@@ -97,8 +98,8 @@
   position: relative;
   z-index: 1;
   font-size: 17px;
-  color: #e4c481;
-  filter: drop-shadow(0 1px 1px #000);
+  color: var(--vd-brass-lite, #f0d68f);
+  text-shadow: 0 1px 1px #000;
 }
 .vd-sg-title-wrap { min-width: 0; }
 .vd-sg-head h2 {
@@ -107,7 +108,7 @@
   border: 0;
   font: 400 22px/1.08 var(--vd-font-head);
   color: var(--vd-silver, #f1ece0);
-  text-shadow: 0 2px 0 rgba(0, 0, 0, .85);
+  text-shadow: var(--vd-engrave);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -121,14 +122,14 @@
   font: 600 10px/1.1 var(--vd-font-body);
   letter-spacing: .14em;
   text-transform: uppercase;
-  color: #c7b99f;
+  color: var(--vd-gold, #cfc8b8);
 }
-.vd-sg-sub b { color: #f0d68f; }
+.vd-sg-sub b { color: var(--vd-brass-lite, #f0d68f); }
 .vd-sg-sep {
   width: 4px;
   height: 4px;
   transform: rotate(45deg);
-  background: #8f7f62;
+  background: var(--vd-brass, #c9a352);
   flex: none;
 }
 .vd-sg-duel-tag {
@@ -161,16 +162,18 @@
   cursor: var(--cursor-pointer, pointer);
 }
 .vedmak-dialog.vd-siege-app .vd-sg-hacts .go-btn.is-on {
-  color: #f0d68f;
-  border-color: #8f7748;
-  box-shadow: inset 0 2px 0 #c9a352, var(--vd-lift-sm);
+  color: var(--vd-brass-lite, #f0d68f);
+  border-color: var(--vd-brass, #c9a352);
+  box-shadow: inset 0 2px 0 var(--vd-brass, #c9a352), var(--vd-lift-sm);
 }
 .vedmak-dialog.vd-siege-app .vd-sg-hacts .vd-sg-next-btn {
   padding: 0 18px;
+  background-color: var(--vd-blood, #b8432c);
   background-image: var(--vd-rivet, none), var(--vd-rivet, none), var(--vd-gloss, none), var(--vd-s-go, none);
   background-position: left 5px center, right 5px center, 0 0, 0 0;
   background-size: 5px 5px, 5px 5px, 100% 100%, 512px 512px;
   background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+  background-blend-mode: normal;
 }
 
 /* ─── Компактный 3-шаговый гравюрный степпер фаз ─── */
@@ -245,17 +248,18 @@
   background-color: #24252b;
   background-image: linear-gradient(180deg, rgba(255, 245, 225, .09), rgba(0, 0, 0, .28)), var(--vd-s-plate, none);
   background-size: 100% 100%, 512px 512px;
-  border-color: #060708;
-  box-shadow: inset 0 2px 0 #b8432c, var(--vd-lift-sm);
+  background-blend-mode: normal;
+  border-color: var(--vd-edge, #060708);
+  box-shadow: inset 0 2px 0 var(--vd-blood, #b8432c), var(--vd-lift-sm);
 }
 .vd-sg-ph.active .vd-sg-ph-num {
-  color: #f8e5af;
+  color: var(--vd-brass-lite, #f0d68f);
   background: radial-gradient(circle at 40% 30%, #4b3c20, #1a140a 80%);
-  border-color: #c9a352;
-  box-shadow: 0 0 0 1px #060708, 0 0 8px rgba(201, 163, 82, .25);
+  border-color: var(--vd-brass, #c9a352);
+  box-shadow: 0 0 0 1px var(--vd-edge, #060708), var(--vd-lift-sm);
 }
 .vd-sg-ph.active b { color: var(--vd-silver, #f1ece0); text-shadow: 0 1px 0 #000; }
-.vd-sg-ph.active small { color: #d4c4a2; }
+.vd-sg-ph.active small { color: var(--vd-gold, #cfc8b8); }
 
 /* ─── Кованая полоса обороны с мини-шкалами ПЗ ─── */
 .vd-sg-fortbar {
@@ -285,11 +289,11 @@
   font: 600 9.5px/1 var(--vd-font-body);
   letter-spacing: .16em;
   text-transform: uppercase;
-  color: #9e988c;
+  color: var(--vd-ash, #a8a296);
 }
 .vd-sg-fort-sr b {
   font: 400 18px/1 var(--vd-font-head);
-  color: #f0d68f;
+  color: var(--vd-brass-lite, #f0d68f);
   text-shadow: 0 1px 0 #000;
 }
 
@@ -364,13 +368,14 @@
   color: #ddd2fa;
   border-color: rgba(134, 118, 176, .55);
 }
-.vd-sg-mini {
-  width: auto !important;
-  height: 25px !important;
-  min-height: 0 !important;
-  margin: 0 !important;
-  padding: 0 10px !important;
-  font-size: 10px !important;
+.vedmak.vd-siege-app .vd-sg .go-btn.vd-sg-mini,
+.vedmak .vd-sg .vd-sg-mini {
+  width: auto;
+  height: 25px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 10px;
+  font-size: 10px;
   cursor: var(--cursor-pointer, pointer);
 }
 .vd-sg-traps-btn { margin-left: auto; }
@@ -401,14 +406,15 @@
     linear-gradient(90deg, rgba(184, 67, 44, .14), transparent 52%),
     var(--vd-s-plate, none);
   background-size: 100% 100%, 512px 512px;
-  border: 1px solid #060708;
-  box-shadow: inset 0 0 0 1px #b8432c, var(--vd-lift);
+  background-blend-mode: normal;
+  border: 1px solid var(--vd-edge, #060708);
+  box-shadow: inset 0 0 0 1px var(--vd-blood, #b8432c), var(--vd-lift);
 }
 .vd-sg-cmd.is-dead {
   background-image:
     linear-gradient(90deg, rgba(127, 154, 108, .12), transparent 52%),
     var(--vd-s-plate, none);
-  box-shadow: inset 0 0 0 1px #7f9a6c, var(--vd-lift);
+  box-shadow: inset 0 0 0 1px var(--vd-green, #7f9a6c), var(--vd-lift);
 }
 .vd-sg-cmd-left {
   display: flex;
@@ -478,8 +484,10 @@
     linear-gradient(180deg, rgba(255, 245, 225, .06), rgba(255, 245, 225, 0) 35%, rgba(0, 0, 0, .24)),
     var(--vd-s-plate, none);
   background-size: 100% 100%, 512px 512px;
+  background-blend-mode: normal;
   border: 1px solid var(--vd-edge, #060708);
   box-shadow: var(--vd-lift);
+  contain: layout style;
 }
 .vd-sg-sec-head {
   display: flex;
@@ -511,7 +519,7 @@
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: .08em;
-  color: #9e988c;
+  color: var(--vd-ash, #a8a296);
   margin-left: 4px;
 }
 .vd-sg-sec-rule {
@@ -528,7 +536,7 @@
   font-style: italic;
 }
 
-/* Стальные кнопки внутри карточек */
+/* Стальные кнопки внутри карточек (запечённые --vd-s-btn / --vd-s-go) */
 .vd-sg .vd-sg-btn {
   display: inline-flex;
   align-items: center;
@@ -542,37 +550,42 @@
   font: 600 10px/1 var(--vd-font-body);
   letter-spacing: .09em;
   text-transform: uppercase;
-  color: #e2ddd0;
+  color: var(--vd-text, #e2ddd0);
   background-color: #27292f;
-  background-image: linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28));
-  border: 1px solid #060708;
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28)), var(--vd-s-btn, none);
+  background-size: 100% 100%, 512px 512px;
+  background-blend-mode: normal;
+  border: 1px solid var(--vd-edge, #060708);
   border-radius: 2px;
   box-shadow: var(--vd-lift-sm);
   text-shadow: 0 1px 0 rgba(0, 0, 0, .85);
   cursor: var(--cursor-pointer, pointer);
   white-space: nowrap;
 }
-.vd-sg .vd-sg-btn:hover:not(:disabled) { background-color: #32353d; color: #fff; filter: none; }
+.vd-sg .vd-sg-btn:hover:not(:disabled) { background-color: #343740; color: var(--vd-silver, #f1ece0); filter: none; }
 .vd-sg .vd-sg-btn:active:not(:disabled) { box-shadow: var(--vd-sink-sm); }
 .vd-sg .vd-sg-btn:disabled { opacity: .45; cursor: var(--cursor-not-allowed, not-allowed); }
 .vd-sg .vd-sg-btn.is-atk {
   color: #ffe8df;
-  background-color: #6b2b20;
-  border-color: #1e0905;
+  background-color: var(--vd-blood, #b8432c);
+  background-image: linear-gradient(180deg, rgba(255, 215, 195, .22), rgba(0, 0, 0, .32)), var(--vd-s-go, none);
+  border-color: #2a0c06;
 }
-.vd-sg .vd-sg-btn.is-atk:hover:not(:disabled) { background-color: #843527; }
+.vd-sg .vd-sg-btn.is-atk:hover:not(:disabled) { background-color: #cb4f36; color: #fff; }
 .vd-sg .vd-sg-btn.is-def-act {
   color: #dfeef8;
   background-color: #263b4b;
+  background-image: linear-gradient(180deg, rgba(210, 232, 248, .14), rgba(0, 0, 0, .3)), var(--vd-s-btn, none);
   border-color: #09131a;
 }
-.vd-sg .vd-sg-btn.is-def-act:hover:not(:disabled) { background-color: #304b5f; }
+.vd-sg .vd-sg-btn.is-def-act:hover:not(:disabled) { background-color: #304b5f; color: #fff; }
 .vd-sg .vd-sg-btn.is-brass {
-  color: #f8e5af;
+  color: var(--vd-brass-lite, #f0d68f);
   background-color: #42351d;
+  background-image: linear-gradient(180deg, rgba(240, 214, 143, .16), rgba(0, 0, 0, .32)), var(--vd-s-btn, none);
   border-color: #161006;
 }
-.vd-sg .vd-sg-btn.is-brass:hover:not(:disabled) { background-color: #554425; }
+.vd-sg .vd-sg-btn.is-brass:hover:not(:disabled) { background-color: #554425; color: #fff4d2; }
 
 /* ─── Колонки Атакующих и Защитников ─── */
 .vd-sg-sides {
@@ -635,7 +648,7 @@
 .vd-sg-bar span {
   display: block;
   height: 100%;
-  background-color: #b8432c;
+  background-color: var(--vd-blood, #b8432c);
   background-image: var(--vd-gloss, none);
 }
 .vd-sg-bar.is-def span {
@@ -679,9 +692,9 @@
   margin-top: 7px;
   padding: 6px 8px;
   border-radius: 2px;
-  background: #0c0d10;
+  background: var(--vd-well, #0c0d0f);
   border: 1px solid #040405;
-  box-shadow: inset 0 0 0 1px #b8924a, var(--vd-sink-sm);
+  box-shadow: inset 0 0 0 1px var(--vd-brass, #c9a352), var(--vd-sink-sm);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -691,7 +704,7 @@
 }
 .vd-sg-eng.is-broken {
   opacity: .58;
-  box-shadow: inset 0 0 0 1px #55524b, var(--vd-sink-sm);
+  box-shadow: inset 0 0 0 1px var(--vd-steel, #6f6b62), var(--vd-sink-sm);
 }
 .vd-sg-eng-info {
   display: flex;
@@ -700,13 +713,13 @@
   flex-wrap: wrap;
   min-width: 0;
 }
-.vd-sg-eng-info i { color: #c9a352; font-size: 12px; }
+.vd-sg-eng-info i { color: var(--vd-brass, #c9a352); font-size: 12px; }
 .vd-sg-eng-info b {
   font: 400 14px/1.1 var(--vd-font-head);
-  color: #f0d68f;
+  color: var(--vd-brass-lite, #f0d68f);
 }
-.vd-sg-eng-info span { font-size: 11px; color: #a8a296; }
-.vd-sg-eng-info em { font-style: italic; font-size: 11px; color: #8f8a7e; }
+.vd-sg-eng-info span { font-size: 11px; color: var(--vd-ash, #a8a296); }
+.vd-sg-eng-info em { font-style: italic; font-size: 11px; color: var(--vd-ash, #a8a296); }
 .vd-sg-eng-acts {
   display: flex;
   align-items: center;
@@ -807,9 +820,9 @@
   font: 600 9px/1.1 var(--vd-font-body);
   letter-spacing: .14em;
   text-transform: uppercase;
-  color: #a8a296;
+  color: var(--vd-ash, #a8a296);
 }
-.vd-sg-role-cap i { color: #c9a352; font-size: 10px; }
+.vd-sg-role-cap i { color: var(--vd-brass, #c9a352); font-size: 10px; }
 .vd-sg-role-row {
   display: flex;
   flex-direction: column;
@@ -833,9 +846,6 @@
   padding: 7px 9px;
   border-radius: 2px;
   background-color: var(--vd-well, #0c0d0f);
-  background-image: var(--vd-grain, none);
-  background-size: 160px 160px;
-  background-blend-mode: overlay;
   border: 1px solid #040405;
   box-shadow: var(--vd-sink);
   max-height: 185px;
@@ -850,16 +860,28 @@
   border-radius: 2px;
   background: rgba(255, 245, 225, .025);
   border-bottom: 1px solid rgba(255, 240, 215, .04);
-  color: #d6d0c2;
+  color: var(--vd-text, #e2ddd0);
   line-height: 1.35;
 }
-.vd-sg .vd-sg-log li:first-child { color: #f3eee2; }
+.vd-sg .vd-sg-log li:first-child { color: var(--vd-silver, #f1ece0); }
 .vd-sg-empty {
   padding: 12px 10px;
   text-align: center;
   font-size: 11.5px;
   font-style: italic;
-  color: #857f74;
+  color: var(--vd-ash, #a8a296);
   border: 1px dashed rgba(168, 162, 150, .18);
   border-radius: 2px;
+}
+
+body.vd-lite .vd-siege-app .window-content,
+body.vd-lite .vd-sg-head,
+body.vd-lite .vd-sg-ph.active,
+body.vd-lite .vd-sg-fortbar,
+body.vd-lite .vd-sg-cmd,
+body.vd-lite .vd-sg .vd-sg-plate,
+body.vd-lite .vd-sg .vd-sg-btn { background-image: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .vd-sg-ph { transition: none; }
 }

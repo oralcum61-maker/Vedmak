@@ -13,6 +13,7 @@
         <span class="bronze-tag">Кошелёк</span>
         <span class="rule"></span>
         {{#if (and purse.bankEnabled isCharacter)}}<a class="exchange" data-action="openBank" data-tooltip="Открыть счета в Континентальном банке">Банк</a>{{/if}}
+        {{#if isCharacter}}<a class="exchange" data-action="openPlayerTrade" data-tooltip="Обменяться предметами и монетами с другим персонажем">Передать</a>{{/if}}
         <a class="exchange" data-action="moneyExchange" data-tooltip="Обменять у менялы">Обмен</a>
       </div>
       <div class="coin-row">
@@ -47,6 +48,47 @@
       {{#if system.derived.overload}}
       <div class="overload" data-tooltip="По −1 за каждые 5 кг сверх предела">Перегруз −{{system.derived.overload}} к Реа, Лвк и Скор</div>
       {{else}}<span class="dim">Поднять с места — до {{load.liftMax}} кг</span>{{/if}}
+    </div>
+  </div>
+  {{/if}}
+
+  {{#if (and isCharacter trophies.hasAny)}}
+  <div class="vd-panel vd-trophy-panel">
+    <div class="group-head">
+      <span class="bronze-tag">Трофей на седле / поясе</span>
+      <span class="rule"></span>
+      <span class="dim">{{trophies.count}} шт.</span>
+    </div>
+    {{#if trophies.active}}
+    <div class="vd-trophy-active{{#if trophies.active.expired}} is-expired{{/if}}" data-item-id="{{trophies.active.id}}">
+      <img class="vd-trophy-img" src="{{trophies.active.img}}" alt="" loading="lazy" decoding="async">
+      <div class="vd-trophy-info">
+        <div class="vd-trophy-top">
+          <b>{{trophies.active.name}}</b>
+          <span class="vd-trophy-kind">{{trophies.active.kindLabel}}</span>
+          <span class="vd-trophy-fresh is-{{trophies.active.freshness.status}}">{{trophies.active.freshness.label}}</span>
+        </div>
+        <div class="vd-trophy-bonus">{{#if trophies.active.expired}}Трофей испортился — пассивный бонус не действует{{else}}{{trophies.active.bonusLabel}}{{/if}}</div>
+      </div>
+      <div class="vd-trophy-acts">
+        {{#if trophies.active.canPreserve}}<a class="vd-trophy-btn" data-action="preserveTrophy" data-item-id="{{trophies.active.id}}" data-tooltip="Забальзамировать трофей (15 кр. или реагент), чтобы он не портился"><i class="fa-solid fa-flask-vial"></i> Бальзам.</a>{{/if}}
+        <a class="vd-trophy-btn" data-action="unequipTrophy" data-tooltip="Снять трофей с седла/пояса">Снять</a>
+      </div>
+    </div>
+    {{/if}}
+    <div class="vd-trophy-list">
+      {{#each trophies.candidates as |tr|}}
+      {{#unless tr.isActive}}
+      <div class="vd-trophy-row" data-item-id="{{tr.id}}">
+        <img src="{{tr.img}}" alt="" loading="lazy" decoding="async">
+        <span class="vd-trophy-rname">{{tr.name}}</span>
+        <span class="vd-trophy-rbonus dim">{{tr.bonusLabel}}</span>
+        <span class="vd-trophy-fresh is-{{tr.freshness.status}}">{{tr.freshness.label}}</span>
+        {{#if tr.canPreserve}}<a class="vd-trophy-btn" data-action="preserveTrophy" data-item-id="{{tr.id}}" data-tooltip="Забальзамировать"><i class="fa-solid fa-flask-vial"></i></a>{{/if}}
+        <a class="vd-trophy-btn is-go" data-action="equipTrophy" data-item-id="{{tr.id}}" data-tooltip="Закрепить на седле или поясе (активен 1 трофей)">На седло</a>
+      </div>
+      {{/unless}}
+      {{/each}}
     </div>
   </div>
   {{/if}}

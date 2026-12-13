@@ -535,6 +535,17 @@ export function registerSystemSettings({
   game.settings.register(SYSTEM_ID, "tomeCustomPresets", {
     scope: "world", config: false, type: Object, default: { v: 1, presets: {} }
   });
+  game.settings.register(SYSTEM_ID, "wantedPosters", {
+    scope: "world", config: false, type: Object, default: { list: [] },
+    onChange: () => refreshApp("vedmak-contracts")
+  });
+  game.settings.register(SYSTEM_ID, "partyTransport", {
+    scope: "world", config: false, type: Object, default: null,
+    onChange: () => {
+      refreshApp("vedmak-party-transport");
+      refreshApp("vedmak-travel-planner");
+    }
+  });
   game.settings.register(SYSTEM_ID, "combatAutoPlaylist", {
     scope: "world", config: false, type: Object, default: { enabled: false, combatPlaylistId: "", calmPlaylistId: "" },
     onChange: () => refreshApp("vedmak-soundboard")

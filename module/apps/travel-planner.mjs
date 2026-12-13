@@ -1,12 +1,13 @@
 // «Походный журнал» — связка карты Континента (vedmak-map) с календарём, провиантом,
 // розыском на границах, дорожными встречами, сценами засад по биому и ночным привалом (PLAN 4.362).
 
-import { SYSTEM_ID, esc, normName, partyActors, refuse, plural } from "../util.mjs";
+import { SYSTEM_ID, esc, partyActors, refuse, plural } from "../util.mjs";
 import { DAY, advance as advanceCalendar, dateOf, currentWeather, weatherInfo, rollWeather } from "../calendar/calendar.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import { postCard } from "../core/cards.mjs";
 import { setWorldSetting } from "../core/sockets.mjs";
 import { playSound } from "../fx/sounds.mjs";
+import { ensureRareCss } from "./lazy-ui.mjs";
 import {
   CONTINENT_BIOMES, wantedRegionForRealm, wantedRegionLabel, detectCurrentPartyBiome
 } from "../map/continent-geo.mjs";
@@ -14,6 +15,13 @@ import {
   detectPartyTravelPace, consumeTravelRations, openMapForageDialog, openMapHuntDialog, syncRegionFromRealm
 } from "../map/continent-bridge.mjs";
 import { AMBUSH_BIOMES, openBiomeAmbushScene, openBiomeSceneConfigDialog } from "../map/biome-scenes.mjs";
+import {
+  TRANSPORT_SETTING_KEY,
+  getPartyTransport,
+  computeTransportSummary,
+  countAllRations,
+  consumeTransportSupplies
+} from "../campaign/party-transport.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -26,7 +34,22 @@ export const JOURNEY_PACES = {
   ship:  { label: "Морской корабль (120 км/д)",kmDay: 120 }
 };
 
-const RATION_RE = /паек|паёк|провиз|сухпа|еда|хлеб|вялен|мясо|сыр|рацион|продовольств|сухар/i;
+/** Подобрать рекомендуемый темп с приоритетом активного транспорта отряда (с учётом упряжки/паруса и перегруза). */
+export function detectTravelPaceWithTransport() {
+  const tr = getPartyTransport();
+  const summary = tr ? computeTransportSummary(tr) : null;
+  if (summary) {
+    const note = summary.speedNotesText ? `, ${summary.speedNotesText}` : "";
+    return {
+      paceKey: "transport",
+      kmDay: summary.kmDay,
+      reason: `${summary.name} (${summary.kmDay} км/д${note})`,
+      transport: summary
+    };
+  }
+  const base = detectPartyTravelPace();
+  return { ...base, kmDay: JOURNEY_PACES[base.paceKey]?.kmDay ?? 24, transport: null };
+}
 
 function haversineKm(a, b) {
   const R = 6371.0088;
@@ -88,11 +111,18 @@ export function interpolateRoutePoint(coords, frac = 0) {
 }
 
 function effectiveDailyKm(state) {
-  const pace = JOURNEY_PACES[state?.paceKey] ?? JOURNEY_PACES.ride;
+  let baseKm;
+  if (state?.paceKey === "transport") {
+    const tSummary = computeTransportSummary(getPartyTransport());
+    baseKm = tSummary?.kmDay ?? JOURNEY_PACES.cart.kmDay;
+  } else {
+    const pace = JOURNEY_PACES[state?.paceKey] ?? JOURNEY_PACES.ride;
+    baseKm = pace.kmDay;
+  }
   const mult = Number.isFinite(Number(state?.speedMult)) && Number(state.speedMult) > 0
     ? Number(state.speedMult)
     : 1;
-  return Math.max(4, Math.round(pace.kmDay * mult * 10) / 10);
+  return Math.max(4, Math.round(baseKm * mult * 10) / 10);
 }
 
 async function persistTravelJourney(state) {
@@ -101,20 +131,9 @@ async function persistTravelJourney(state) {
   await setWorldSetting("activeTravelJourney", serializable).catch(() => {});
 }
 
-/** Подсчитать реальный запас съестных припасов у отряда (в человеко-днях). */
+/** Подсчитать реальный запас съестных припасов у отряда и в багажнике транспорта (в человеко-днях). */
 export function countPartyRationDays(actors = partyActors()) {
-  let totalUnits = 0;
-  for (const a of actors) {
-    for (const it of a.itemTypes?.gear ?? []) {
-      const q = Number(it.system?.quantity ?? 0);
-      if (q <= 0 || it.system?.stored) continue;
-      if (it.system?.category === "food" || RATION_RE.test(normName(it.name))) {
-        totalUnits += q;
-      }
-    }
-  }
-  const count = Math.max(1, actors.length);
-  return { totalUnits, partySize: actors.length, daysAvailable: Math.floor(totalUnits / count) };
+  return countAllRations({ actors });
 }
 
 /** Собрать предупреждения о личном розыске героев вдоль указанных держав маршрута. */
@@ -178,7 +197,11 @@ const ROAD_EVENTS = {
  */
 export async function executeTravelDay(state) {
   if (!game.user?.isGM) return refuse("Вести походный журнал может только ведущий.");
-  const pace = JOURNEY_PACES[state.paceKey] ?? JOURNEY_PACES.ride;
+  const activeTransport = getPartyTransport();
+  const trSummary = activeTransport ? computeTransportSummary(activeTransport) : null;
+  const paceLabel = state.paceKey === "transport" && trSummary
+    ? `${trSummary.name} (${trSummary.kmDay} км/д)`
+    : (JOURNEY_PACES[state.paceKey]?.label ?? JOURNEY_PACES.ride.label);
   const speedMult = Number.isFinite(Number(state.speedMult)) && Number(state.speedMult) > 0
     ? Number(state.speedMult)
     : 1;
@@ -211,7 +234,7 @@ export async function executeTravelDay(state) {
         trailLabel: `${state.startTitle || "Путь"} → ${state.destTitle || "Цель"} (день ${state.dayNum})`,
         fromName: state.dayNum === 1 ? (state.startTitle || "") : `День ${state.dayNum - 1}`,
         toName: arrived ? (state.destTitle || "") : `День ${state.dayNum} (${state.destTitle || "в пути"})`,
-        paceLabel: pace.label,
+        paceLabel,
         days: 1
       });
       if (mapRes?.point && Number.isFinite(Number(mapRes.point[0])) && Number.isFinite(Number(mapRes.point[1]))) {
@@ -235,12 +258,30 @@ export async function executeTravelDay(state) {
   const d = dateOf();
   const w = currentWeather();
 
-  // 3. Списание пайков
+  // 3. Списание пайков (герои + багажник транспорта отряда) и фуража
   let rationNote = "пайки не списывались";
   if (state.consumeRations !== false) {
     try {
-      await consumeTravelRations(1, { toChat: false, placeName: state.destTitle || "В пути" });
-      rationNote = "списан суточный паёк отряда";
+      if (trSummary) {
+        const sup = await consumeTransportSupplies({
+          days: 1,
+          includeFodder: Boolean(trSummary.needsFodder),
+          toChat: false,
+          placeName: state.destTitle || "В пути"
+        });
+        const bits = [];
+        if (sup.hungry.length) {
+          bits.push(`голод: ${sup.hungry.map(h => h.name).join(", ")}`);
+        } else {
+          bits.push(`списан паёк${sup.cargoUnitsSpent ? ` (из багажника ×${sup.cargoUnitsSpent})` : ""}`);
+        }
+        if (sup.fodderSpent > 0) bits.push(`фураж −${sup.fodderSpent} дн. (ост. ${sup.fodderLeft})`);
+        else if (sup.fodderMissing > 0) bits.push("нет фуража для упряжки!");
+        rationNote = bits.join(" · ");
+      } else {
+        await consumeTravelRations(1, { toChat: false, placeName: state.destTitle || "В пути" });
+        rationNote = "списан суточный паёк отряда";
+      }
     } catch { rationNote = "проверьте запас пайков"; }
   }
 
@@ -323,6 +364,7 @@ export class TravelPlannerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       forageRoad: TravelPlannerApp.#onForageRoad,
       huntRoad: TravelPlannerApp.#onHuntRoad,
       campNight: TravelPlannerApp.#onCampNight,
+      openTransport: TravelPlannerApp.#onOpenTransport,
       postLog: TravelPlannerApp.#onPostLog
     }
   };
@@ -330,6 +372,8 @@ export class TravelPlannerApp extends HandlebarsApplicationMixin(ApplicationV2) 
   static PARTS = {
     body: { template: "systems/vedmak/templates/apps/travel-planner.hbs", scrollable: [".vd-tp-scroll"] }
   };
+
+  #hookIds = [];
 
   constructor(routeData = {}) {
     super();
@@ -353,11 +397,14 @@ export class TravelPlannerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       this.journey = { ...saved, mapId: String(saved.mapId || ""), routeCoords, speedMult, totalSteps, onStepFraction: null };
       return;
     }
-    const autoPace = detectPartyTravelPace();
+    const autoPace = detectTravelPaceWithTransport();
     const totalKm = Math.max(10, Math.round(Number(routeData.totalKm) || 90));
     const rawDet = routeData.biomeKey || detectCurrentPartyBiome?.() || "forest";
     const detectedBiome = typeof rawDet === "string" ? rawDet : (rawDet?.biomeKey || "forest");
-    const paceKey = JOURNEY_PACES[routeData.paceKey] ? routeData.paceKey : (JOURNEY_PACES[autoPace.paceKey] ? autoPace.paceKey : "ride");
+    const explicitPaceValid = routeData.paceKey && (JOURNEY_PACES[routeData.paceKey] || (routeData.paceKey === "transport" && autoPace.transport));
+    const paceKey = explicitPaceValid
+      ? routeData.paceKey
+      : (autoPace.paceKey === "transport" || JOURNEY_PACES[autoPace.paceKey] ? autoPace.paceKey : "ride");
     const speedMult = Number.isFinite(Number(routeData.speedMult)) && Number(routeData.speedMult) > 0
       ? Math.round(Number(routeData.speedMult) * 100) / 100
       : 1;
@@ -400,6 +447,7 @@ export class TravelPlannerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       ui.notifications.warn("Походный журнал доступен только ведущему.");
       return null;
     }
+    ensureRareCss();
     const hasCustom = routeData && Object.keys(routeData).length > 0;
     const existing = foundry.applications.instances.get(this.DEFAULT_OPTIONS.id);
     if (existing) {
@@ -418,8 +466,31 @@ export class TravelPlannerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     return app;
   }
 
+  async _onFirstRender(context, options) {
+    await super._onFirstRender(context, options);
+    const onTransportSetting = setting => {
+      if (setting?.key === `${SYSTEM_ID}.${TRANSPORT_SETTING_KEY}` && this.rendered) this.render();
+    };
+    this.#hookIds.push(
+      ["updateSetting", Hooks.on("updateSetting", onTransportSetting)],
+      ["createSetting", Hooks.on("createSetting", onTransportSetting)],
+      ["deleteSetting", Hooks.on("deleteSetting", onTransportSetting)]
+    );
+  }
+
+  async _onClose(options) {
+    for (const [hook, id] of this.#hookIds) Hooks.off(hook, id);
+    this.#hookIds = [];
+    return super._onClose(options);
+  }
+
   async _prepareContext() {
     const st = this.journey;
+    const transport = getPartyTransport();
+    const transportSummary = transport ? computeTransportSummary(transport) : null;
+    if (st.paceKey === "transport" && !transportSummary) {
+      st.paceKey = "ride";
+    }
     const effKmDay = effectiveDailyKm(st);
     const speedMult = Number.isFinite(Number(st.speedMult)) && Number(st.speedMult) > 0 ? Number(st.speedMult) : 1;
     const daysLeft = st.remainingKm > 0 ? Math.ceil(st.remainingKm / effKmDay) : 0;
@@ -429,6 +500,17 @@ export class TravelPlannerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const wantedAlerts = scanRouteWantedAlerts(st.realmIds);
     const d = dateOf();
     const w = currentWeather();
+
+    const paces = [
+      ...(transportSummary
+        ? [{
+            key: "transport",
+            label: `Транспорт: ${transportSummary.name} (${transportSummary.kmDay} км/д${transportSummary.overloaded ? ", перегруз ×0.75" : ""})`,
+            selected: st.paceKey === "transport"
+          }]
+        : []),
+      ...Object.entries(JOURNEY_PACES).map(([k, v]) => ({ key: k, label: v.label, selected: k === st.paceKey }))
+    ];
 
     return {
       st,
@@ -442,15 +524,18 @@ export class TravelPlannerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       arrived: st.remainingKm <= 0,
       rations,
       rationsLow: daysLeft > 0 && rations.daysAvailable < daysLeft,
+      transport: transportSummary,
+      hasTransport: Boolean(transportSummary),
       wantedAlerts,
       curDate: d.label ?? `${d.day}.${d.month}.${d.year}`,
       curWeather: weatherInfo(w?.key).label,
-      paces: Object.entries(JOURNEY_PACES).map(([k, v]) => ({ key: k, label: v.label, selected: k === st.paceKey })),
+      paces,
       biomes: Object.entries(AMBUSH_BIOMES).map(([k, v]) => ({ key: k, label: v.label, selected: k === st.biomeKey }))
     };
   }
 
-  _onRender() {
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     const el = this.element;
     if (!el) return;
     el.querySelector('input[name="destTitle"]')?.addEventListener("change", ev => {
@@ -538,7 +623,12 @@ export class TravelPlannerApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
   static async #onCampNight() {
     const { openPartyCamp } = await import("../combat/camp.mjs");
-    await openPartyCamp({ mode: "night" });
+    await openPartyCamp({ mode: "night", biomeKey: this.journey.biomeKey });
+  }
+
+  static async #onOpenTransport() {
+    const { PartyTransportApp } = await import("./party-transport-app.mjs");
+    PartyTransportApp.open();
   }
 
   static async #onPostLog() {

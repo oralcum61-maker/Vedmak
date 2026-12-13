@@ -1,10 +1,16 @@
-/* ============================== Привал и лагерь отряда (PLAN 4.296, module/combat/camp.mjs) ============================== */
+/* ============================== Привал у костра 2.0 (PLAN 4.296 + PLAN 4.368, module/combat/camp.mjs) ==============================
+   ВНИМАНИЕ: <select> не стилизуется здесь (единый облик в styles/core/select.css; здесь только раскладка и --vd-sel-*).
+   Поля ввода используют только var(--vd-field*); цветных полосок border-left нет. */
+
 .application.vedmak-dialog.check-dialog.camp-dialog {
-  max-height: calc(100vh - 96px);
+  max-height: calc(100vh - 76px);
 }
 .vedmak-dialog.check-dialog.camp-dialog .window-content {
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   overflow: hidden;
+  padding: 0;
 }
 .vedmak-dialog.check-dialog.camp-dialog .dialog-form,
 .vedmak-dialog.check-dialog.camp-dialog .dialog-content,
@@ -15,45 +21,110 @@
   min-height: 0;
   overflow: hidden;
 }
-.vedmak-dialog.check-dialog.camp-dialog .dlg-head {
+
+/* Атмосферная шапка «Костёр на поляне» с тёмной виньеткой для AAA-контраста текста */
+.vedmak-dialog.check-dialog.camp-dialog .dlg-head.camp-hearth-head {
+  position: relative;
   flex: none;
   margin: 10px 12px 0;
-  padding: 9px 12px;
-  gap: .65rem;
+  padding: 12px 14px;
+  gap: .75rem;
+  border-radius: 3px;
+  background-color: #161412;
+  background-image:
+    linear-gradient(104deg, rgba(10, 11, 14, .92) 0%, rgba(18, 15, 12, .74) 52%, rgba(10, 11, 14, .88) 100%),
+    url("../assets/textures/scenes/camp-hearth.webp");
+  background-size: cover, cover;
+  background-position: center, center 58%;
+  background-blend-mode: normal, normal;
+  border: 1px solid var(--vd-edge, #060708);
+  box-shadow: var(--vd-lift-sm), inset 0 0 0 1px rgba(201, 163, 82, .26);
+}
+body.vd-lite .vedmak-dialog.check-dialog.camp-dialog .dlg-head.camp-hearth-head {
+  background-image: none;
+  background-color: #1a1816;
 }
 .vedmak-dialog.check-dialog.camp-dialog .dlg-ident { gap: 2px; }
-.vedmak-dialog.check-dialog.camp-dialog .dlg-title { font-size: 1.38rem; line-height: 1.18; }
-.vedmak-dialog.check-dialog.camp-dialog .dlg-sub { font-size: 11px; line-height: 1.3; }
-.vedmak-dialog.check-dialog.camp-dialog .dlg-base { min-width: 4.4rem; padding: .35rem .55rem .3rem; }
+.vedmak-dialog.check-dialog.camp-dialog .dlg-title {
+  font-size: 1.48rem; line-height: 1.15; color: #f6efe2; text-shadow: 0 1px 3px #000;
+}
+.vedmak-dialog.check-dialog.camp-dialog .dlg-sub {
+  font-size: 11.5px; line-height: 1.3; color: #dfd7c6; text-shadow: 0 1px 2px #000;
+}
+.vedmak-dialog.check-dialog.camp-dialog .dlg-base {
+  min-width: 4.8rem; padding: .35rem .6rem .3rem;
+  background: rgba(10, 11, 14, .86);
+  border: 1px solid rgba(201, 163, 82, .4);
+  border-radius: 2px;
+}
 .vedmak-dialog.check-dialog.camp-dialog .dlg-base b { font-size: 1.48rem; line-height: 1.05; white-space: nowrap; }
+
 .vedmak-dialog.check-dialog.camp-dialog .dlg-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  gap: 6px;
-  padding: 8px 12px 10px;
+  gap: 7px;
+  padding: 9px 12px 10px;
   scrollbar-width: thin;
   scrollbar-color: #50545d rgba(0, 0, 0, .35);
 }
-.vedmak-dialog.check-dialog.camp-dialog .form-footer {
+
+.vedmak-dialog.check-dialog.camp-dialog .form-footer.camp-footer {
   flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   padding: 8px 12px 10px;
   gap: 8px;
   border-top: 1px solid #060708;
   box-shadow: inset 0 1px 0 rgba(255, 240, 215, .06);
 }
-.vedmak-dialog.check-dialog.camp-dialog .camp-loc { color: #d6c5a0; font-size: 11px; margin-top: 1px; }
-.vedmak-dialog.check-dialog.camp-dialog .camp-loc i { color: var(--vd-brass, #c9a352); margin-right: 3px; }
+.vedmak-dialog.check-dialog.camp-dialog .camp-btn-go {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 32px; padding: 0 16px; border-radius: 2px; cursor: var(--cursor-pointer, pointer);
+  font: 600 11.5px/1 var(--vd-font-body); letter-spacing: .14em; text-transform: uppercase;
+  color: #fff3ea; text-shadow: 0 -1px 0 rgba(60, 10, 0, .6);
+  background-color: var(--vd-blood, #b8432c);
+  background-image: var(--vd-gloss), var(--vd-s-go, none);
+  background-size: 100% 100%, 512px 512px;
+  background-blend-mode: normal;
+  border: 1px solid #2a0c06;
+  box-shadow: inset 0 1px 0 rgba(255, 215, 195, .42), inset 0 -2px 0 rgba(0, 0, 0, .3), 0 4px 10px -4px rgba(0, 0, 0, .9);
+}
+.vedmak-dialog.check-dialog.camp-dialog .camp-btn-go:hover { filter: brightness(1.1); color: #fff; }
+.vedmak-dialog.check-dialog.camp-dialog .camp-btn-cancel {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 32px; padding: 0 14px; border-radius: 2px; cursor: var(--cursor-pointer, pointer);
+  font: 600 11.5px/1 var(--vd-font-body); color: var(--vd-text, #e2ddd0);
+  background-color: #25262b;
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .09), rgba(0, 0, 0, .28)), var(--vd-s-btn, none);
+  background-size: 100% 100%, 512px 512px;
+  background-blend-mode: normal;
+  border: 1px solid var(--vd-edge, #060708);
+  box-shadow: var(--vd-lift-sm);
+}
+.vedmak-dialog.check-dialog.camp-dialog .camp-btn-cancel:hover { filter: brightness(1.12); color: var(--vd-silver, #f1ece0); }
+body.vd-lite .vedmak-dialog.check-dialog.camp-dialog .camp-btn-go,
+body.vd-lite .vedmak-dialog.check-dialog.camp-dialog .camp-btn-cancel { background-image: none; }
+
+.vedmak-dialog.check-dialog.camp-dialog .camp-loc { color: #ebd7aa; font-size: 11px; margin-top: 1px; }
+.vedmak-dialog.check-dialog.camp-dialog .camp-loc i { color: var(--vd-brass, #c9a352); margin-right: 4px; }
+
+/* Режимы привала */
 .vedmak-dialog.check-dialog.camp-dialog .camp-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
 .vedmak-dialog.check-dialog.camp-dialog .camp-mode {
-  display: flex; align-items: flex-start; gap: 8px; padding: 5px 8px; border-radius: 2px;
+  display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: 2px;
   cursor: var(--cursor-pointer, pointer);
-  background: linear-gradient(180deg, rgba(255, 245, 225, .04), rgba(0, 0, 0, .2)), #17181b;
+  background-color: #17181b;
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .04), rgba(0, 0, 0, .2)), var(--vd-s-plate, none);
+  background-size: 100% 100%, 512px 512px;
+  background-blend-mode: normal;
   border: 1px solid #060708;
   box-shadow: inset 0 1px 0 rgba(255, 245, 225, .07), 0 0 0 1px #2a2b30;
 }
+body.vd-lite .vedmak-dialog.check-dialog.camp-dialog .camp-mode { background-image: none; }
 .vedmak-dialog.check-dialog.camp-dialog .camp-mode:has(input:checked) {
-  background: linear-gradient(180deg, rgba(255, 232, 185, .09), rgba(0, 0, 0, .18)), #231e18;
+  background-color: #231e18;
   border-color: #060708;
   box-shadow: inset 0 1px 0 rgba(255, 232, 185, .16), 0 0 0 1px var(--vd-brass, #c9a352);
 }
@@ -67,40 +138,98 @@
 .vedmak-dialog.check-dialog.camp-dialog .camp-mode-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .vedmak-dialog.check-dialog.camp-dialog .camp-mode-text b { font: 400 14px/1.15 var(--vd-font-head); color: #f1ece0; }
 .vedmak-dialog.check-dialog.camp-dialog .camp-mode-text small { font-size: 10.5px; line-height: 1.25; color: var(--vd-ash, #a8a296); }
+
+/* Разделы */
 .vedmak-dialog.check-dialog.camp-dialog .camp-sec {
-  display: flex; flex-direction: column; gap: 4px; padding-top: 6px;
+  display: flex; flex-direction: column; gap: 5px; padding-top: 7px;
   box-shadow: inset 0 1px 0 #060607, inset 0 2px 0 rgba(255, 240, 215, .05);
 }
-.vedmak-dialog.check-dialog.camp-dialog .camp-sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.vedmak-dialog.check-dialog.camp-dialog .camp-sec-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .vedmak-dialog.check-dialog.camp-dialog .camp-sec-h .cap {
   font: 600 10px/1 var(--vd-font-body); letter-spacing: .16em; text-transform: uppercase; color: var(--vd-ash, #a8a296);
 }
 .vedmak-dialog.check-dialog.camp-dialog .camp-sec-h small { font-size: 11px; color: #b5aea0; }
+
+.vedmak-dialog.check-dialog.camp-dialog .camp-mini-btn {
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; margin: 0;
+  border-radius: 2px; font: 600 10.5px/1 var(--vd-font-body); color: #e8ddca;
+  background-color: #25272d;
+  border: 1px solid rgba(201, 163, 82, .38);
+  cursor: var(--cursor-pointer, pointer);
+}
+.vedmak-dialog.check-dialog.camp-dialog .camp-mini-btn:hover { border-color: var(--vd-brass, #c9a352); color: #fff6de; }
+
+/* Блок укрытия транспорта */
+.vedmak-dialog.check-dialog.camp-dialog .camp-transport-card {
+  display: flex; flex-direction: column; gap: 5px; padding: 7px 9px; border-radius: 2px;
+  background-color: #191a1e;
+  border: 1px solid #060708;
+  box-shadow: var(--vd-lift-sm), inset 0 0 0 1px rgba(201, 163, 82, .25);
+}
+.vedmak-dialog.check-dialog.camp-dialog .camp-transport-toggle {
+  display: flex; align-items: center; gap: 8px; cursor: var(--cursor-pointer, pointer);
+}
+.vedmak-dialog.check-dialog.camp-dialog .camp-transport-toggle img {
+  width: 34px; height: 34px; flex: none; object-fit: contain; padding: 2px;
+  background: var(--vd-well, #0c0d0f); border: 1px solid rgba(201, 163, 82, .35); border-radius: 2px;
+}
+.vedmak-dialog.check-dialog.camp-dialog .camp-transport-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 auto; }
+.vedmak-dialog.check-dialog.camp-dialog .camp-transport-meta b { font: 400 14px/1.1 var(--vd-font-head); color: var(--vd-silver, #f1ece0); }
+.vedmak-dialog.check-dialog.camp-dialog .camp-transport-meta small { font: 400 11px/1 var(--vd-font-body); color: var(--vd-ash, #a8a296); }
+.vedmak-dialog.check-dialog.camp-dialog .camp-transport-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.vedmak-dialog.check-dialog.camp-dialog .camp-tag {
+  display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 2px;
+  font-size: 10px; font-weight: 600; background: #121418; border: 1px solid rgba(214, 205, 186, .22); color: #dcd4c3;
+}
+.vedmak-dialog.check-dialog.camp-dialog .camp-tag.gold { border-color: rgba(201, 163, 82, .55); color: #f0d68f; }
+.vedmak-dialog.check-dialog.camp-dialog .camp-tag.ok { background: rgba(34, 72, 46, .55); border-color: rgba(114, 182, 126, .48); color: #cdebd0; }
+.vedmak-dialog.check-dialog.camp-dialog .camp-shelter-note {
+  margin: 0; font-size: 11px; line-height: 1.35; color: #d8c8a2;
+}
+
+/* Карточки героев с выбором ночной роли */
 .vedmak-dialog.check-dialog.camp-dialog .camp-heroes {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px;
-  max-height: 144px; overflow-y: auto; padding-right: 2px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+  max-height: 215px; overflow-y: auto; padding-right: 2px;
   scrollbar-width: thin; scrollbar-color: #50545d rgba(0, 0, 0, .35);
 }
 .vedmak-dialog.check-dialog.camp-dialog .camp-hero {
-  display: flex; align-items: center; gap: 7px; padding: 4px 7px; border-radius: 2px;
-  cursor: var(--cursor-pointer, pointer);
+  display: flex; flex-direction: column; gap: 5px; padding: 6px 7px; border-radius: 2px;
   background: #121316; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .8), 0 0 0 1px #27282d;
 }
-.vedmak-dialog.check-dialog.camp-dialog .camp-hero input[type="checkbox"] { margin: 0; flex: none; }
-.vedmak-dialog.check-dialog.camp-dialog .camp-hero:has(input:checked) {
-  background: #1c1d21; box-shadow: inset 0 1px 0 rgba(255, 245, 225, .07), 0 0 0 1px #4c4d54;
+.vedmak-dialog.check-dialog.camp-dialog .camp-hero:has(input[name="heroUuid"]:checked) {
+  background: #1c1d21; box-shadow: inset 0 1px 0 rgba(255, 245, 225, .07), 0 0 0 1px #52535c;
 }
+.vedmak-dialog.check-dialog.camp-dialog .camp-hero.hurt:has(input[name="heroUuid"]:checked) {
+  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .07), 0 0 0 1px rgba(196, 108, 76, .55);
+}
+.vedmak-dialog.check-dialog.camp-dialog .camp-hero-top {
+  display: flex; align-items: center; gap: 7px; cursor: var(--cursor-pointer, pointer);
+}
+.vedmak-dialog.check-dialog.camp-dialog .camp-hero input[type="checkbox"] { margin: 0; flex: none; }
 .vedmak-dialog.check-dialog.camp-dialog .camp-hero img {
-  width: 26px; height: 26px; flex: none; border: 0; border-radius: 50%; object-fit: cover; object-position: top;
+  width: 28px; height: 28px; flex: none; border: 0; border-radius: 50%; object-fit: cover; object-position: top;
   box-shadow: 0 0 0 1px #7e786c;
 }
-.vedmak-dialog.check-dialog.camp-dialog .camp-hero-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.vedmak-dialog.check-dialog.camp-dialog .camp-hero-name b { font-size: 12px; line-height: 1.2; color: #f1ece0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vedmak-dialog.check-dialog.camp-dialog .camp-hero-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.vedmak-dialog.check-dialog.camp-dialog .camp-hero-name b { font-size: 12.5px; line-height: 1.2; color: #f1ece0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vedmak-dialog.check-dialog.camp-dialog .camp-hero-name small { font-size: 10px; line-height: 1.2; color: #9d968a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vedmak-dialog.check-dialog.camp-dialog .camp-hero-name em.bad { font-style: normal; color: #e0937f; font-weight: 600; }
+.vedmak-dialog.check-dialog.camp-dialog .camp-hero-role { display: flex; align-items: center; }
+.vedmak-dialog.check-dialog.camp-dialog .camp-hero-role select { width: 100%; --vd-sel-h: 24px; --vd-sel-fs: 11px; }
+
+/* Полоса сводки вахт */
+.vedmak-dialog.check-dialog.camp-dialog .camp-watch-strip {
+  display: flex; align-items: center; gap: 7px; padding: 5px 8px; border-radius: 2px;
+  background: var(--vd-well, #0c0d0f); border: 1px solid rgba(214, 205, 186, .16);
+  font-size: 11.5px; color: #d5cebe;
+}
+.vedmak-dialog.check-dialog.camp-dialog .camp-watch-strip i { color: var(--vd-brass, #c9a352); flex: none; }
+.vedmak-dialog.check-dialog.camp-dialog .camp-watch-strip .is-warn { color: var(--vd-blood-lite, #e0937f); font-weight: 600; }
+
 .vedmak-dialog.check-dialog.camp-dialog .camp-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
 .vedmak-dialog.check-dialog.camp-dialog .camp-care-grid { grid-template-columns: minmax(168px, .72fr) minmax(0, 1.28fr); }
-.vedmak-dialog.check-dialog.camp-dialog .camp-watch-grid { grid-template-columns: minmax(0, 1.18fr) minmax(0, .82fr); }
+.vedmak-dialog.check-dialog.camp-dialog .camp-watch-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); }
 .vedmak-dialog.check-dialog.camp-dialog .camp-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .vedmak-dialog.check-dialog.camp-dialog .camp-field .cap {
   font: 600 10px/1 var(--vd-font-body); letter-spacing: .14em; text-transform: uppercase; color: var(--vd-ash, #a8a296);
@@ -108,8 +237,35 @@
 .vedmak-dialog.check-dialog.camp-dialog .camp-field select { width: 100%; }
 .vedmak-dialog.check-dialog.camp-dialog .camp-checks,
 .vedmak-dialog.check-dialog.camp-dialog .camp-time-opts { display: flex; flex-direction: column; gap: 4px; }
+.vedmak-dialog.check-dialog.camp-dialog .camp-ration-sub { font-size: 10.5px; color: var(--vd-ash, #a8a296); padding-left: 2px; }
 .vedmak-dialog.check-dialog.camp-dialog .plate {
   min-height: 28px; padding: 4px 9px; gap: 8px; font-size: 12px; line-height: 1.25;
   cursor: var(--cursor-pointer, pointer);
 }
 .vedmak-dialog.check-dialog.camp-dialog .plate .plate-value { font-size: 13px; white-space: nowrap; }
+
+/* Дополнения к карточке привала в чате (ядро — в core/camp-tracker.css) */
+.chat-message .vedmak-card.camp-card .camp-card-shelter {
+  padding: 4px 7px; border-radius: 2px;
+  background: rgba(34, 28, 18, .55); box-shadow: inset 0 0 0 1px rgba(201, 163, 82, .35);
+  color: #ebd9b0;
+}
+.chat-message .vedmak-card.camp-card .camp-card-shelter i { color: var(--vd-brass, #c9a352); margin-right: 4px; }
+.chat-message .vedmak-card.camp-card .camp-card-ambush {
+  padding: 5px 7px; border-radius: 2px;
+  background: rgba(94, 24, 16, .55); box-shadow: inset 0 0 0 1px rgba(214, 78, 58, .55);
+  color: #fbd0c6;
+}
+.chat-message .vedmak-card.camp-card .camp-card-who-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+}
+.chat-message .vedmak-card.camp-card .camp-card-role {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1px 5px; border-radius: 2px;
+  font-size: 9.5px; font-weight: 600; background: #141519; border: 1px solid rgba(201, 163, 82, .3); color: #e2cfa2;
+}
+.chat-message .vedmak-card.camp-card .camp-card-role i { font-size: 8.5px; color: var(--vd-brass, #c9a352); }
+
+@media (prefers-reduced-motion: reduce) {
+  .vedmak-dialog.check-dialog.camp-dialog .camp-btn-go,
+  .vedmak-dialog.check-dialog.camp-dialog .camp-btn-cancel { transition: none; }
+}

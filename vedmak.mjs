@@ -102,7 +102,8 @@ import {
   clocksLazyApi, soundboardLazyApi, handoutsLazyApi, registerGmLiveToolsLazy,
   campaignHubLazyApi, gmGeneratorsLazyApi, commandPaletteLazyApi, gmQuickLazyApi, verbalDuelLazyApi,
   registerCampaignToolsUiLazy,
-  tomesLazyApi, registerTomesUiLazy
+  tomesLazyApi, registerTomesUiLazy,
+  partyJournalLazyApi, playerTradeLazyApi, partyTransportLazyApi, trophiesLazyApi, wantedPostersLazyApi
 } from "./module/apps/lazy-ui.mjs";
 import {
   contractsLazyApi, wantedLazyApi, diseasesLazyApi, bankLazyApi, estateLazyApi,
@@ -134,14 +135,21 @@ const loadSchoolPerks = () => (schoolPerksPromise ??= import("./module/combat/sc
 // Способности древа (PLAN 4.353): кнопки и обработчики ведущего — лениво, гашение кнопок — сразу
 const loadTreeAbilities = () => import("./module/combat/tree-abilities.mjs");
 function registerTreeAbilityHooksLazy() {
-  for (const a of ["treeUsed", "treeApply", "treeCripple", "treeIgnoreBlow", "treeDefenseUse"]) registerLazyGMHandler(a, loadTreeAbilities);
-  for (const a of ["treeAct", "treeWhirlStrike", "treeWhirlStop", "treeCripple", "treeSteel", "treeIgnoreBlow", "treeMoment", "treeCalc"]) registerLazyChatAction(a, loadTreeAbilities);
+  for (const a of ["treeUsed", "treeApply", "treeCripple", "treeIgnoreBlow", "treeDefenseUse", "treeOcelot", "treeFortitude", "treeClarity", "treeTrapTrigger"]) registerLazyGMHandler(a, loadTreeAbilities);
+  for (const a of ["treeAct", "treeWhirlStrike", "treeWhirlStop", "treeCripple", "treeSteel", "treeIgnoreBlow", "treeMoment", "treeCalc", "treeOcelot", "treeFortitude", "treeClarity", "treeTrapTrigger"]) registerLazyChatAction(a, loadTreeAbilities);
   Hooks.on("renderChatMessageHTML", (message, html) => {
     const f = message?.flags?.[SYSTEM_ID];
-    if (!f?.treeUsed && !f?.defense?.treeCrippleApplied) return;
-    for (const button of html.querySelectorAll('[data-vedmak="treeAct"], [data-vedmak="treeCripple"]')) {
-      button.disabled = true;
-      button.dataset.done = "1";
+    if (f?.treeUsed || f?.defense?.treeCrippleApplied) {
+      for (const button of html.querySelectorAll('[data-vedmak="treeAct"], [data-vedmak="treeCripple"]')) {
+        button.disabled = true;
+        button.dataset.done = "1";
+      }
+    }
+    if (f?.treeTrapUsed) {
+      for (const button of html.querySelectorAll('[data-vedmak="treeTrapTrigger"]')) {
+        button.disabled = true;
+        button.dataset.done = "1";
+      }
     }
   });
 }
@@ -391,6 +399,13 @@ Hooks.once("init", () => {
     soundboard: soundboardLazyApi,
     handouts: handoutsLazyApi,
     tomes: tomesLazyApi,
+    partyJournal: partyJournalLazyApi,
+    playerTrade: playerTradeLazyApi,
+    trade: playerTradeLazyApi,
+    transport: partyTransportLazyApi,
+    partyTransport: partyTransportLazyApi,
+    trophies: trophiesLazyApi,
+    wantedPosters: wantedPostersLazyApi,
     campaignHub: campaignHubLazyApi,
     gmGenerators: gmGeneratorsLazyApi,
     palette: commandPaletteLazyApi,

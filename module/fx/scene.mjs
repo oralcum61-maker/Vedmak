@@ -1,10 +1,16 @@
-// Свои эффекты на сцене (PLAN 4.66): рисуются PIXI поверх токенов, без модулей. Размеры — от клетки сцены.
+// Свои эффекты на сцене (PLAN 4.66 + 4.368): рисуются PIXI поверх токенов, без модулей. Размеры — от клетки сцены.
 // Каждый эффект живёт долю секунды и убирает себя сам; в фоновой вкладке (кадры стоят) — по таймеру.
+// Постоянные следы боя (кровь, гарь, иней) живут на нижнем слое marksLayer (под токенами) и убираются после боя.
+
+import { setting } from "../util.mjs";
 
 const TAU = Math.PI * 2;
 const ADD = () => PIXI.BLEND_MODES.ADD;
+const MAX_MARKS = 36;
 
 let layer = null;
+let marksLayer = null;
+const groundMarks = [];
 
 /** Слой эффектов над токенами (интерфейсная группа сцены). */
 function fxLayer() {
@@ -17,10 +23,44 @@ function fxLayer() {
   canvas.interface.sortableChildren = true;
   return layer;
 }
+
+/** Нижний слой следов боя: поверх пола и плиток, но строго под токенами. */
+function groundMarksLayer() {
+  if (!canvas?.ready) return null;
+  const host = canvas.primary ?? canvas.interface;
+  if (!host) return null;
+  if (marksLayer && !marksLayer.destroyed && marksLayer.parent) return marksLayer;
+  marksLayer = new PIXI.Container();
+  marksLayer.eventMode = "none";
+  marksLayer.elevation = canvas.level?.elevation?.base ?? 0;
+  marksLayer.sortLayer = 550;
+  marksLayer.zIndex = 10;
+  host.addChild(marksLayer);
+  host.sortableChildren = true;
+  if ("sortDirty" in host) host.sortDirty = true;
+  return marksLayer;
+}
+
+/** Убрать все следы боя с холста (конец боя или смена сцены). */
+export function clearGroundMarks() {
+  for (const m of groundMarks.splice(0)) {
+    if (m.cancelFade) m.cancelFade();
+    if (m.display && !m.display.destroyed) m.display.destroy({ children: true });
+  }
+  if (marksLayer && !marksLayer.destroyed) {
+    marksLayer.destroy({ children: true });
+  }
+  marksLayer = null;
+}
+
 const activeAnims = new Set();
 Hooks.on("canvasTearDown", () => {
   layer = null;
+  clearGroundMarks();
   for (const finish of [...activeAnims]) finish();
+});
+Hooks.on("deleteCombat", () => {
+  clearGroundMarks();
 });
 
 const gs = () => canvas?.grid?.size ?? 100;
@@ -34,7 +74,10 @@ const rand = (a, b) => a + Math.random() * (b - a);
  */
 function animate(display, duration, step) {
   const root = fxLayer();
-  if (!root) return Promise.resolve();
+  if (!root || !canvas.app?.ticker) {
+    if (!display.destroyed) display.destroy({ children: true });
+    return Promise.resolve();
+  }
   root.addChild(display);
   const start = performance.now();
   return new Promise(resolve => {
@@ -49,13 +92,14 @@ function animate(display, duration, step) {
       resolve();
     };
     const tick = () => {
-      if (display.destroyed) return finish();
+      if (display.destroyed || !canvas.app?.ticker) return finish();
       const p = Math.min(1, (performance.now() - start) / duration);
       try { step(p); } catch (err) { console.warn("vedmak | эффект", err); return finish(); }
       if (p >= 1) finish();
     };
     activeAnims.add(finish);
     const guard = setTimeout(finish, duration + 1500);
+    if (!canvas.app?.ticker) { finish(); return; }
     canvas.app.ticker.add(tick);
   });
 }
@@ -123,32 +167,154 @@ function particles(at, o) {
   });
 }
 
-/** Расходящееся кольцо. */
+/** Расходящееся кольцо: геометрия рисуется один раз, анимируются только scale и alpha. */
 function ring(at, { color, from = 0.1, to = 0.8, width = 0.06, duration = 450, alpha = 0.9 }) {
   const g = new PIXI.Graphics();
   g.blendMode = ADD();
   const s = gs();
+  const maxR = Math.max(1, to * s);
+  const startScale = Math.max(0.05, from / Math.max(0.01, to));
+  g.lineStyle(Math.max(1, width * s), color, 1);
+  g.drawCircle(0, 0, maxR);
+  g.position.set(at.x, at.y);
+  g.scale.set(startScale);
+  g.alpha = alpha;
   return animate(g, duration, p => {
     const e = easeOut(p);
-    g.clear();
-    g.lineStyle(Math.max(1, width * s * (1 - p)), color, alpha * (1 - p));
-    g.drawCircle(at.x, at.y, lerp(from, to, e) * s);
+    g.scale.set(lerp(startScale, 1, e));
+    g.alpha = alpha * (1 - p);
   });
 }
 
-/** Вспышка — мягкий круг, гаснет. */
+/** Вспышка — мягкий круг, гаснет: геометрия статична, анимируются только scale и alpha. */
 function flash(at, { color, radius = 0.6, duration = 220, alpha = 0.6 }) {
   const g = new PIXI.Graphics();
   g.blendMode = ADD();
   const s = gs();
+  for (let i = 3; i >= 1; i--) {
+    g.beginFill(color, 0.35 / i);
+    g.drawCircle(0, 0, radius * s * (0.5 + i * 0.3));
+    g.endFill();
+  }
+  g.position.set(at.x, at.y);
+  g.scale.set(0.8);
+  g.alpha = alpha;
   return animate(g, duration, p => {
-    g.clear();
-    for (let i = 3; i >= 1; i--) {
-      g.beginFill(color, alpha * (1 - p) * (0.35 / i));
-      g.drawCircle(at.x, at.y, radius * s * (0.5 + i * 0.3) * (0.8 + 0.4 * p));
+    g.scale.set(0.8 + 0.4 * p);
+    g.alpha = alpha * (1 - p);
+  });
+}
+
+/* ---------------------------------------------------------------- Следы боя (кровь, гарь, иней) */
+
+/** Плавно убрать вытесненный (LRU) след боя. */
+function fadeOutMark(entry) {
+  if (!entry || entry.fading) return;
+  entry.fading = true;
+  const g = entry.display;
+  const finish = () => {
+    const idx = groundMarks.indexOf(entry);
+    if (idx >= 0) groundMarks.splice(idx, 1);
+    canvas.app?.ticker?.remove(tick);
+    if (g && !g.destroyed) g.destroy({ children: true });
+  };
+  if (!g || g.destroyed || !canvas.app?.ticker || document.body?.classList?.contains("vd-no-anim")) {
+    finish();
+    return;
+  }
+  const startAlpha = g.alpha;
+  const start = performance.now();
+  const dur = 450;
+  const tick = () => {
+    if (g.destroyed || !canvas.app?.ticker) return finish();
+    const p = Math.min(1, (performance.now() - start) / dur);
+    g.alpha = startAlpha * (1 - p);
+    if (p >= 1) finish();
+  };
+  entry.cancelFade = () => canvas.app?.ticker?.remove(tick);
+  canvas.app.ticker.add(tick);
+}
+
+/**
+ * Сдержанный процедурный след боя на нижнем слое карты (кровь, гарь, иней).
+ * Пропускается при включённом `body.vd-lite` или отключённых анимациях сцены. Лимит — 36 следов с LRU-затуханием.
+ * @param {number} x
+ * @param {number} y
+ * @param {"blood"|"scorch"|"frost"} [kind]
+ * @param {{scale?: number, angle?: number}} [opts]
+ */
+export function addGroundMark(x, y, kind = "blood", opts = {}) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  if (!setting("fxScene", true) || document.body?.classList?.contains("vd-lite")) return null;
+  const root = groundMarksLayer();
+  if (!root) return null;
+  const s = gs();
+  const sc = Math.max(0.45, Math.min(2.2, Number(opts.scale) || 1));
+  const g = new PIXI.Graphics();
+  g.eventMode = "none";
+  g.position.set(x, y);
+  const baseAngle = Number.isFinite(opts.angle) ? opts.angle : rand(0, TAU);
+  if (kind === "scorch") {
+    const r = s * 0.44 * sc;
+    g.beginFill(0x110f0d, 0.36);
+    g.drawEllipse(0, 0, r * rand(0.95, 1.12), r * rand(0.82, 1.02));
+    g.endFill();
+    g.beginFill(0x231d19, 0.3);
+    g.drawCircle(rand(-r * 0.12, r * 0.12), rand(-r * 0.12, r * 0.12), r * 0.62);
+    g.endFill();
+    for (let i = 0; i < 6; i++) {
+      const a = baseAngle + i * (TAU / 6) + rand(-0.3, 0.3);
+      const len = r * rand(0.85, 1.25);
+      g.lineStyle(Math.max(1.5, s * 0.03 * sc), 0x2c2018, 0.32);
+      g.moveTo(Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45);
+      g.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+    }
+    g.rotation = rand(0, TAU);
+  } else if (kind === "frost") {
+    const r = s * 0.46 * sc;
+    g.beginFill(0x9bc4e6, 0.18);
+    g.drawCircle(0, 0, r);
+    g.endFill();
+    g.beginFill(0xd8eeff, 0.14);
+    g.drawCircle(0, 0, r * 0.6);
+    g.endFill();
+    g.lineStyle(Math.max(1.2, s * 0.02 * sc), 0xd4ebff, 0.36);
+    for (let i = 0; i < 6; i++) {
+      const a = i * (TAU / 6) + rand(-0.08, 0.08);
+      const cx = Math.cos(a), sy = Math.sin(a);
+      g.moveTo(0, 0);
+      g.lineTo(cx * r, sy * r);
+      const bx = cx * r * 0.58, by = sy * r * 0.58;
+      for (const side of [-0.55, 0.55]) {
+        g.moveTo(bx, by);
+        g.lineTo(bx + Math.cos(a + side) * r * 0.28, by + Math.sin(a + side) * r * 0.28);
+      }
+    }
+    g.rotation = rand(0, TAU);
+  } else {
+    // «blood»: тёмно-гранатовые пятна и несколько направленных капель
+    const r = s * 0.28 * sc;
+    const tones = [0x4c0d0a, 0x6b140f, 0x7e1b15];
+    g.beginFill(tones[0], 0.48);
+    g.drawEllipse(rand(-r * 0.2, r * 0.2), rand(-r * 0.2, r * 0.2), r * rand(0.75, 1.05), r * rand(0.55, 0.85));
+    g.endFill();
+    const drops = 4 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < drops; i++) {
+      const a = baseAngle + rand(-0.9, 0.9);
+      const d = r * rand(0.5, 1.9);
+      const dr = r * rand(0.14, 0.36);
+      g.beginFill(tones[i % tones.length], rand(0.38, 0.56));
+      g.drawEllipse(Math.cos(a) * d, Math.sin(a) * d, dr * 1.2, dr * 0.8);
       g.endFill();
     }
-  });
+  }
+  g.alpha = 0.85;
+  root.addChild(g);
+  const entry = { display: g, kind, fading: false, cancelFade: null };
+  groundMarks.push(entry);
+  const live = groundMarks.filter(m => !m.fading);
+  if (live.length > MAX_MARKS) fadeOutMark(live[0]);
+  return g;
 }
 
 /** Подпись над точкой («Промах», «Блок», «Крит!»). */
@@ -326,87 +492,100 @@ export function igni(from, dir, length = 4, width = 0.9) {
   });
 }
 
-/** Квен: золотой щит вокруг токена. */
+/** Квен: золотой щит вокруг токена (статичная геометрия, анимируются scale, rotation и alpha). */
 export function quen(at) {
   if (!at) return;
   const s = gs();
   const g = new PIXI.Graphics();
   g.blendMode = ADD();
-  const hex = (r, rot) => Array.from({ length: 7 }, (_, i) => {
-    const a = rot + i * TAU / 6;
-    return [at.x + Math.cos(a) * r, at.y + Math.sin(a) * r];
+  const r = s * 0.75;
+  g.beginFill(0xf0c24a, 0.12);
+  g.drawCircle(0, 0, r);
+  g.endFill();
+  const pts = Array.from({ length: 7 }, (_, i) => {
+    const a = i * TAU / 6;
+    return [Math.cos(a) * r, Math.sin(a) * r];
   });
+  for (const [w, a] of [[s * 0.08, 0.25], [s * 0.025, 0.9]]) {
+    g.lineStyle(w, 0xffd970, a);
+    g.moveTo(...pts[0]);
+    for (const pt of pts.slice(1)) g.lineTo(...pt);
+  }
+  g.position.set(at.x, at.y);
+  g.scale.set(0.05);
   animate(g, 1400, p => {
     const grow = easeOut(Math.min(1, p / 0.3));
     const fade = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
-    const r = s * 0.75 * grow * (1 + 0.04 * Math.sin(p * TAU * 3));
-    g.clear();
-    g.beginFill(0xf0c24a, 0.12 * fade);
-    g.drawCircle(at.x, at.y, r);
-    g.endFill();
-    for (const [w, a] of [[s * 0.08, 0.25], [s * 0.025, 0.9]]) {
-      g.lineStyle(w, 0xffd970, a * fade);
-      const pts = hex(r, p * 0.8);
-      g.moveTo(...pts[0]);
-      for (const pt of pts.slice(1)) g.lineTo(...pt);
-    }
+    g.scale.set(Math.max(0.05, grow * (1 + 0.04 * Math.sin(p * TAU * 3))));
+    g.rotation = p * 0.8;
+    g.alpha = fade;
   });
   particles(at, { count: 20, color: [0xffe29a, 0xffffff], speed: [0.3, 1], life: [500, 1000], size: [0.012, 0.025], radius: 0.7, stagger: 500 });
 }
 
-/** Аксий: фиолетовая спираль на цели. */
+/** Аксий: фиолетовая спираль на цели (статичная геометрия, анимируются rotation, scale и alpha). */
 export function axii(at) {
   if (!at) return;
   const s = gs();
   const g = new PIXI.Graphics();
   g.blendMode = ADD();
-  animate(g, 1100, p => {
-    g.clear();
-    const fade = p < 0.75 ? 1 : 1 - (p - 0.75) / 0.25;
-    for (let k = 0; k < 3; k++) {
-      const rot = p * TAU * 1.5 + k * TAU / 3;
-      g.lineStyle(s * 0.035, 0xc9a8ff, 0.8 * fade);
-      for (let i = 0; i <= 24; i++) {
-        const q = i / 24;
-        const r = s * lerp(0.75, 0.08, q) * (1 - 0.3 * p);
-        const a = rot + q * Math.PI * 1.4;
-        const x = at.x + Math.cos(a) * r;
-        const y = at.y + Math.sin(a) * r;
-        if (i === 0) g.moveTo(x, y);
-        else g.lineTo(x, y);
-      }
+  for (let k = 0; k < 3; k++) {
+    const baseRot = k * TAU / 3;
+    g.lineStyle(s * 0.035, 0xc9a8ff, 0.8);
+    for (let i = 0; i <= 24; i++) {
+      const q = i / 24;
+      const r = s * lerp(0.75, 0.08, q);
+      const a = baseRot + q * Math.PI * 1.4;
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      if (i === 0) g.moveTo(x, y);
+      else g.lineTo(x, y);
     }
+  }
+  g.position.set(at.x, at.y);
+  animate(g, 1100, p => {
+    const fade = p < 0.75 ? 1 : 1 - (p - 0.75) / 0.25;
+    g.rotation = p * TAU * 1.5;
+    g.scale.set(1 - 0.3 * p);
+    g.alpha = fade;
   });
   flash(at, { color: 0x9a6ae0, radius: 0.5, duration: 900, alpha: 0.35 });
 }
 
-/** Ирден: магический круг со звездой. */
+/** Ирден: магический круг со звездой (статичная геометрия, анимируются rotation и alpha). */
 export function yrden(at, radius = 1.2) {
   if (!at) return;
   const s = gs();
-  const g = new PIXI.Graphics();
-  g.blendMode = ADD();
   const R = Math.max(0.8, radius) * s;
-  animate(g, 1700, p => {
-    g.clear();
+  const box = new PIXI.Container();
+  box.position.set(at.x, at.y);
+  const star = box.addChild(new PIXI.Graphics());
+  star.blendMode = ADD();
+  star.lineStyle(s * 0.035, 0xb48cff, 0.85);
+  star.drawCircle(0, 0, R);
+  star.lineStyle(s * 0.02, 0xd6c2ff, 0.7);
+  star.drawCircle(0, 0, R * 0.86);
+  const pts = Array.from({ length: 7 }, (_, i) => i * TAU / 7);
+  for (let i = 0; i < 7; i++) {
+    const a = pts[i];
+    const b = pts[(i + 3) % 7];
+    star.moveTo(Math.cos(a) * R * 0.86, Math.sin(a) * R * 0.86);
+    star.lineTo(Math.cos(b) * R * 0.86, Math.sin(b) * R * 0.86);
+  }
+  const ticks = box.addChild(new PIXI.Graphics());
+  ticks.blendMode = ADD();
+  ticks.lineStyle(s * 0.02, 0xd6c2ff, 0.7);
+  for (let i = 0; i < 21; i++) {
+    const a = i * TAU / 21;
+    ticks.moveTo(Math.cos(a) * R * 0.9, Math.sin(a) * R * 0.9);
+    ticks.lineTo(Math.cos(a) * R * 0.97, Math.sin(a) * R * 0.97);
+  }
+  box.alpha = 0;
+  animate(box, 1700, p => {
     const fade = p < 0.15 ? p / 0.15 : p > 0.75 ? 1 - (p - 0.75) / 0.25 : 1;
-    const rot = p * 0.6;
-    g.lineStyle(s * 0.035, 0xb48cff, 0.85 * fade);
-    g.drawCircle(at.x, at.y, R);
-    g.lineStyle(s * 0.02, 0xd6c2ff, 0.7 * fade);
-    g.drawCircle(at.x, at.y, R * 0.86);
-    const pts = Array.from({ length: 7 }, (_, i) => rot + i * TAU / 7);
-    for (let i = 0; i < 7; i++) {
-      const a = pts[i];
-      const b = pts[(i + 3) % 7];
-      g.moveTo(at.x + Math.cos(a) * R * 0.86, at.y + Math.sin(a) * R * 0.86);
-      g.lineTo(at.x + Math.cos(b) * R * 0.86, at.y + Math.sin(b) * R * 0.86);
-    }
-    for (let i = 0; i < 21; i++) {
-      const a = -rot * 1.5 + i * TAU / 21;
-      g.moveTo(at.x + Math.cos(a) * R * 0.9, at.y + Math.sin(a) * R * 0.9);
-      g.lineTo(at.x + Math.cos(a) * R * 0.97, at.y + Math.sin(a) * R * 0.97);
-    }
+    box.alpha = fade;
+    star.rotation = p * 0.6;
+    ticks.rotation = -p * 0.9;
   });
 }
 

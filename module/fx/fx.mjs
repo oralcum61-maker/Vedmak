@@ -21,6 +21,24 @@ const ELEMENT_COLORS = { fire: 0xff7a2a, air: 0xdcecff, water: 0x6ab0ff, earth: 
 const POTION_COLORS = { red: 0xd8341a, green: 0x8fd27a, blue: 0x6ab0ff, violet: 0xb48cff };
 
 const sceneOn = () => setting("fxScene", true) && !!canvas?.ready;
+const pendingFxTimers = new Set();
+
+function scheduleFx(fn, delay) {
+  const id = setTimeout(() => {
+    pendingFxTimers.delete(id);
+    fn();
+  }, delay);
+  pendingFxTimers.add(id);
+  return id;
+}
+
+function clearPendingFx() {
+  for (const id of pendingFxTimers) clearTimeout(id);
+  pendingFxTimers.clear();
+}
+
+const COLD_RE = /аард|мороз|лёд|лед|холод|северный ветер|стуж|иней/i;
+const FIRE_RE = /игни|огн|плам|сон дракона|танцующая звезда|пожар|пепл/i;
 
 /** Токен на открытой сцене по {tokenUuid, actorUuid}; спрятанный — только ведущему. */
 function tokenOf(ref) {
@@ -178,6 +196,17 @@ function onDefense(d) {
         () => S.slash(to, from, { heavy: heavy || crit }));
     }
     if (crit && sceneOn() && to) S.floatText(to, d.critLabel || "Критическое!", 0xff9a7a);
+    // Следы боя на полу: гарь от огня, иней от холода/Аарда, кровь при крите
+    if (sceneOn() && to && levelVisibleOnCanvas(d.defender)) {
+      if (spell) {
+        const sLabel = `${d.attack?.label ?? ""} ${spell.element ?? ""}`;
+        if (spell.element === "fire" || FIRE_RE.test(sLabel)) S.addGroundMark(to.x, to.y, "scorch", { scale: crit ? 1.15 : 0.85 });
+        else if (COLD_RE.test(sLabel)) S.addGroundMark(to.x, to.y, "frost", { scale: crit ? 1.15 : 0.85 });
+      } else if (crit) {
+        const angle = from ? Math.atan2(to.y - from.y, to.x - from.x) : undefined;
+        S.addGroundMark(to.x, to.y, "blood", { scale: 1.05, angle });
+      }
+    }
     return;
   }
   const kind = d.defense;
@@ -242,6 +271,24 @@ async function onCast(f) {
     ?? (spellKind === "hex" ? "hex" : spellKind === "ritual" ? "ritual"
       : element === "fire" ? "igni" : element === "air" ? "aard" : "spell");
 
+  const markKind = sign === "igni" || element === "fire" || FIRE_RE.test(a.label ?? "")
+    ? "scorch"
+    : (sign === "aard" || COLD_RE.test(a.label ?? "") ? "frost" : null);
+  const placeCastMarks = () => {
+    if (!markKind || !sceneOn() || !levelVisible) return;
+    if (zone?.type === "cone" && origin) {
+      const dist = Math.min(length * 0.55, 2.5) * s;
+      S.addGroundMark(origin.x + Math.cos(dir) * dist, origin.y + Math.sin(dir) * dist, markKind, { scale: Math.min(1.5, 0.85 + length * 0.12), angle: dir });
+    } else if (zone && Number.isFinite(zone.x) && Number.isFinite(zone.y)) {
+      S.addGroundMark(zone.x, zone.y, markKind, { scale: Math.min(1.6, Math.max(0.8, length * 0.75)) });
+    } else if (targets.length) {
+      for (const t of targets.slice(0, 4)) {
+        const p = S.pointOf(t);
+        if (p) S.addGroundMark(p.x, p.y, markKind, { scale: 0.9 });
+      }
+    }
+  };
+
   // Своя анимация JB2A под это заклинание (spell-fx.mjs), если модули стоят; иначе — свои эффекты ниже
   const recipe = sceneOn() && levelVisible ? (await loadSpellFx()).spellFxFor(a.label) : null;
   if (recipe && playSpellFx(recipe, { caster, targets, zone, origin, dir, length })) {
@@ -249,6 +296,7 @@ async function onCast(f) {
       : spellKind === "ritual" ? "ritual"
         : (recipe.sound ?? castSound);
     sfx(resolved);
+    placeCastMarks();
     return;
   }
 
@@ -256,10 +304,12 @@ async function onCast(f) {
     case "aard":
       sfx("aard");
       showHere("aard", { at: caster ?? origin, to: toward }, () => S.aard(origin, dir, length, width));
+      placeCastMarks();
       return;
     case "igni":
       sfx("igni");
       showHere("igni", { at: caster ?? origin, to: toward }, () => S.igni(origin, dir, length, width));
+      placeCastMarks();
       return;
     case "quen":
       sfx("quen");
@@ -280,10 +330,12 @@ async function onCast(f) {
   if (zone?.type === "cone") {
     if (element === "fire") showHere("igni", { at: caster ?? origin, to: toward }, () => S.igni(origin, dir, length, width));
     else showHere("aard", { at: caster ?? origin, to: toward }, () => S.aard(origin, dir, length, width));
+    placeCastMarks();
     return;
   }
   if (zone) {
     showHere("explosion", { at: { x: zone.x, y: zone.y }, size: length * 2 }, () => S.explosion({ x: zone.x, y: zone.y }, length, color));
+    placeCastMarks();
     return;
   }
   if (!targets.length) {
@@ -293,6 +345,7 @@ async function onCast(f) {
   for (const t of targets) {
     showHere(element === "fire" ? "fire" : "arcane", { at: caster, to: t }, () => S.arcane(from, S.pointOf(t), color));
   }
+  placeCastMarks();
 }
 
 /* ---------------------------------------------------------------- Алхимия */
@@ -324,7 +377,15 @@ function onAlchemy(al) {
       if (!levelVisibleOnCanvas({ actorUuid: al.actorUuid }, z)) return;
       playSound("bomb", { delay: 150 });
       if (at && center && sceneOn()) S.projectile(at, center, { color: 0xc9bdf0 });
-      setTimeout(() => show("explosion", { at: center, size: radius * 2 }, () => S.explosion(center, radius, color)), 260);
+      const bombMark = fx.element === "fire" || FIRE_RE.test(al.name ?? "")
+        ? "scorch"
+        : (fx.element === "water" || COLD_RE.test(al.name ?? "") ? "frost" : null);
+      scheduleFx(() => {
+        show("explosion", { at: center, size: radius * 2 }, () => S.explosion(center, radius, color));
+        if (bombMark && center && sceneOn()) {
+          S.addGroundMark(center.x, center.y, bombMark, { scale: Math.min(1.8, Math.max(0.85, radius * 0.85)) });
+        }
+      }, 260);
     }
   }
 }
@@ -391,7 +452,11 @@ function onUpdateActor(actor, changes, options, userId) {
       const token = tokenOfActor(actor);
       if (token && sceneOn()) {
         const scale = Math.min(1.8, 0.7 + lost / maxHp);
-        show("blood", { at: token, scaleToObject: 1.2 }, () => S.blood(S.pointOf(token), null, { scale }));
+        const pt = S.pointOf(token);
+        show("blood", { at: token, scaleToObject: 1.2 }, () => S.blood(pt, null, { scale }));
+        if (pt && (lost >= maxHp * 0.25 || hp <= 0)) {
+          S.addGroundMark(pt.x, pt.y, "blood", { scale: Math.min(1.4, 0.75 + lost / maxHp) });
+        }
       }
       // Ручной урон / кровотечение / правка ПЗ (если не было звука попадания в бою за последние 800 мс)
       const recentHit = performance.now() - (lastHitAt.get(actor.uuid) ?? 0) < 800;
@@ -454,7 +519,11 @@ function onCreateEffect(effect, _options, userId) {
   const token = tokenOfActor(actor);
   if (!token && !actor.isOwner) return;
   playSound(isDead ? "death" : "fury");
-  if (token) show("death", { at: token, scaleToObject: 1.6 }, () => S.death(S.pointOf(token)));
+  if (token) {
+    const pt = S.pointOf(token);
+    show("death", { at: token, scaleToObject: 1.6 }, () => S.death(pt));
+    if (isDead && pt && sceneOn()) S.addGroundMark(pt.x, pt.y, "blood", { scale: 1.25 });
+  }
 }
 
 function onUpdateCombat(combat, changes) {
@@ -573,6 +642,7 @@ export function registerFx() {
     Hooks.on("deleteActor", actor => forget(actor.uuid));
     Hooks.on("deleteToken", token => { if (token.actor && !token.actorLink) forget(token.actor.uuid); });
     Hooks.on("canvasTearDown", () => {
+      clearPendingFx();
       for (const map of [lastHp, lastHitAt, lastDeath]) for (const k of map.keys()) if (k.startsWith("Scene.")) map.delete(k);
     });
     setTimeout(() => { fxReady = true; preloadSounds(); }, 2500);

@@ -16,6 +16,7 @@ import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
 import { getMountState } from "../mounted.mjs";
 import { computeDamage, damageText } from "./compute.mjs";
 import { defenseDamageApplied, defenseDamageComplete, damageQuotaUsed, unappliedDamageForDefense, applyingMessages, damageChainValid } from "./apply.mjs";
+import { fortitudeOffer } from "../tree-abilities.mjs";
 
 /** Защиты, по которым этот клиент прямо сейчас бросает урон: хранит Promise, чтобы batch/auto могли дождаться результата. */
 const rollingDamage = new Map();
@@ -126,6 +127,7 @@ export async function damageFromDefense(message, { skipDialog = false, messageMo
       defenderMounted,
       extraAdren,
       extraAdrenSta,
+      treeFortitude: fortitudeOffer(target, result),
       ...result,
       applied: false
     };
@@ -141,7 +143,8 @@ export async function damageFromDefense(message, { skipDialog = false, messageMo
       const more = await computeDamage({ attack, target, critLevel: null, aimed: false, ...cfg, location: "", adrenaline: 0, margin: 0 });
       more.notes.unshift(`${ammo.name}: добавочное попадание ${i} из ${extra}.`);
       const moreData = { kind: "damage", defenseMessageId: message.id, attacker: attack.attacker, target: def.defender,
-        attackLabel: attack.label, img: attack.img, weaponId: attack.weapon?.id ?? null, ...more, applied: false };
+        attackLabel: attack.label, img: attack.img, weaponId: attack.weapon?.id ?? null,
+        treeFortitude: fortitudeOffer(target, more), ...more, applied: false };
       await postCard({ template: "systems/vedmak/templates/chat/damage.hbs", data: moreData, actor: attacker,
         flags: { damage: moreData }, rolls: more.rolls, messageMode: cfg.messageMode });
     }
@@ -150,7 +153,8 @@ export async function damageFromDefense(message, { skipDialog = false, messageMo
       const more = await computeDamage({ attack, target, critLevel: null, aimed: false, ...cfg, location: "", adrenaline: 0, margin: 0 });
       more.notes.unshift("Двойной выстрел: второй снаряд — в случайную часть тела.");
       const moreData = { kind: "damage", defenseMessageId: message.id, attacker: attack.attacker, target: def.defender,
-        attackLabel: attack.label, img: attack.img, weaponId: attack.weapon?.id ?? null, ...more, applied: false };
+        attackLabel: attack.label, img: attack.img, weaponId: attack.weapon?.id ?? null,
+        treeFortitude: fortitudeOffer(target, more), ...more, applied: false };
       await postCard({ template: "systems/vedmak/templates/chat/damage.hbs", data: moreData, actor: attacker,
         flags: { damage: moreData }, rolls: more.rolls, messageMode: cfg.messageMode });
     }

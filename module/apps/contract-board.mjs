@@ -1,10 +1,13 @@
 // Окно «Доска заказов и фракции» (PLAN 4.289): журнал ведьмачьих контрактов и квестов кампании + трекер
 // репутации королевств и фракций. Доступно и ведущему, и игрокам (скрытые записи и заметки ведущего изолированы).
 
-import { compareRu, esc, normName, refuse, partyActors, renderTemplate } from "../util.mjs";
+import { compareRu, esc, normName, refuse, partyActors, renderTemplate, motionOn } from "../util.mjs";
 import { currencies } from "../config/money.mjs";
 import { asGM } from "../core/sockets.mjs";
 import { playSound } from "../fx/sounds.mjs";
+import {
+  wantedPosters, openWantedPosterDialog, deleteWantedPoster, toggleWantedPosterVisible
+} from "../campaign/wanted-posters.mjs";
 import {
   CONTRACT_STATUSES, STANDING_LEVELS, DEFAULT_FACTIONS,
   DIPLOMAT_STANDING_LEVELS, DIPLOMAT_SCALE_PRESETS, DIPLOMAT_RUMOR_SPEEDS,
@@ -36,6 +39,14 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     position: { width: 1040, height: 700 },
     actions: {
       switchTab: ContractBoardApp.#onSwitchTab,
+      setBoardView: ContractBoardApp.#onSetBoardView,
+      inspectPin: ContractBoardApp.#onInspectPin,
+      closePinDrawer: ContractBoardApp.#onClosePinDrawer,
+      tearOffContract: ContractBoardApp.#onTearOffContract,
+      openBoardPoster: ContractBoardApp.#onOpenBoardPoster,
+      newWantedPoster: ContractBoardApp.#onNewWantedPoster,
+      toggleBoardPosterVisible: ContractBoardApp.#onToggleBoardPosterVisible,
+      deleteBoardPoster: ContractBoardApp.#onDeleteBoardPoster,
       setFilter: ContractBoardApp.#onSetFilter,
       clearContextFilter: ContractBoardApp.#onClearContextFilter,
       pickContract: ContractBoardApp.#onPickContract,
@@ -79,18 +90,44 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
       wantedGhost: ContractBoardApp.#onWantedGhost,
       wantedBribe: ContractBoardApp.#onWantedBribe,
       wantedFixer: ContractBoardApp.#onWantedFixer,
-      wantedScapegoat: ContractBoardApp.#onWantedScapegoat
+      wantedScapegoat: ContractBoardApp.#onWantedScapegoat,
+      openWantedPoster: ContractBoardApp.#onOpenWantedPoster
     }
   };
 
   static PARTS = {
     body: {
       template: "systems/vedmak/templates/apps/contract-board.hbs",
-      scrollable: [".vd-cb-list", ".vd-cb-detail"]
+      scrollable: [".vd-cb-list", ".vd-cb-detail", ".vd-cb-board-scroll", ".vd-cb-drawer-scroll"]
     }
   };
 
+  static #readSavedBoardView() {
+    try {
+      return localStorage.getItem("vedmak.contractBoardView") === "diorama" ? "diorama" : "list";
+    } catch {
+      return "list";
+    }
+  }
+
+  static #saveBoardView(view) {
+    try { localStorage.setItem("vedmak.contractBoardView", view === "diorama" ? "diorama" : "list"); } catch {}
+  }
+
+  static #pinTilt(seed) {
+    let h = 2166136261;
+    const s = String(seed ?? "");
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    const norm = ((h >>> 0) % 441) / 100 - 2.2;
+    return `${norm.toFixed(2)}deg`;
+  }
+
   tab = "contracts";
+  boardView = ContractBoardApp.#readSavedBoardView();
+  dioramaSelected = "";
   filter = "all";
   realmFilter = "";
   placeFilter = "";
@@ -127,12 +164,17 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
         }
       }
       if (opts.tab) app.tab = normTab(opts.tab);
+      if (opts.view === "diorama" || opts.view === "list") app.boardView = opts.view;
       if (opts.region) app.wantedRegion = String(opts.region);
       if (opts.actor || opts.actorId || opts.actorUuid) {
         const a = resolveWantedActor(opts.actor ?? opts.actorUuid ?? opts.actorId);
         if (a) app.selectedActorId = a.id;
       }
-      if (opts.contractId) { app.tab = "contracts"; app.selectedContract = opts.contractId; }
+      if (opts.contractId) {
+        app.tab = "contracts";
+        app.selectedContract = opts.contractId;
+        if (app.boardView === "diorama") app.dioramaSelected = opts.contractId;
+      }
       if (opts.factionId) { app.tab = "factions"; app.selectedFaction = opts.factionId; }
     }
     app.render({ force: true });
@@ -167,8 +209,8 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     return cur;
   }
 
-  _onRender(context, options) {
-    super._onRender?.(context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     const sel = this.element?.querySelector("select[data-cb-actor]");
     if (sel && !sel.dataset.vdBound) {
       sel.dataset.vdBound = "1";
@@ -213,6 +255,9 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     if (!filtered.some(c => c.id === this.selectedContract)) {
       this.selectedContract = filtered[0]?.id ?? "";
     }
+    if (this.dioramaSelected && !filtered.some(c => c.id === this.dioramaSelected)) {
+      this.dioramaSelected = "";
+    }
 
     const allFactions = factions().filter(f => gm || f.visible);
     const facMap = new Map(allFactions.map(f => [f.id, f]));
@@ -244,9 +289,17 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
       const totalSteps = (c.steps ?? []).length;
       const skulls = Math.max(1, Math.min(5, Number(c.skulls) || 3));
       const dl = buildDeadline(c);
+      const isOfficialPin = Boolean(c.factionId || parseCrownsAmount(c.reward) >= 400 || skulls >= 4);
+      const isClosed = c.status === "done" || c.status === "failed";
+      const pinImg = isOfficialPin
+        ? (isClosed ? "systems/vedmak/assets/textures/tomes/prop-wax-broken.webp" : "systems/vedmak/assets/textures/tomes/prop-wax-seal.webp")
+        : "systems/vedmak/assets/textures/tomes/prop-iron-nail.webp";
+      const pinStamp = c.status === "active" ? "В работе" : (c.status === "done" ? "Выполнено" : (c.status === "failed" ? "Провалено" : ""));
+      const flatSummary = String(c.summary ?? "").replace(/\s+/g, " ").trim();
       return {
         ...c,
         selected: c.id === this.selectedContract,
+        dioramaOpen: c.id === this.dioramaSelected,
         statusLabel: st.label,
         statusIcon: st.icon,
         statusTone: st.tone,
@@ -256,9 +309,30 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
         stepsBadge: totalSteps ? `${doneSteps}/${totalSteps}` : "",
         factionName: facMap.get(c.factionId)?.name ?? "",
         rewardIp: Math.max(0, Math.floor(Number(c.rewardIp) || 0)),
+        pinTilt: ContractBoardApp.#pinTilt(c.id),
+        isOfficialPin,
+        pinImg,
+        pinStamp,
+        summaryExcerpt: flatSummary.length > 135 ? `${flatSummary.slice(0, 132)}…` : flatSummary,
         ...dl
       };
     });
+
+    const rawBoardPosters = wantedPosters().filter(p => gm || p.visible);
+    const matchesPosterContext = p => {
+      if (!hasContextFilter) return true;
+      const hay = normName(`${p.regionLabel ?? ""} ${p.region ?? ""} ${p.issuer ?? ""} ${p.name ?? ""}`);
+      if (placeNeedle && hay.includes(placeNeedle)) return true;
+      if (realmKey && (p.region === realmKey || (realmNeedle && hay.includes(realmNeedle)))) return true;
+      return false;
+    };
+    const boardPosters = (hasContextFilter ? rawBoardPosters.filter(matchesPosterContext) : rawBoardPosters).map(p => ({
+      ...p,
+      pinTilt: ContractBoardApp.#pinTilt(`wp:${p.id}`),
+      topCrime: p.crimes?.[0] || "Разыскивается по указу местных властей",
+      extraCrimesCount: Math.max(0, (p.crimes?.length ?? 0) - 1),
+      heatStars: Array.from({ length: Math.max(0, Math.min(5, Math.ceil(Number(p.heat) || 0))) })
+    }));
 
     const curRaw = filtered.find(c => c.id === this.selectedContract) ?? null;
     let curContract = null;
@@ -468,9 +542,17 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
       };
     }
 
+    const isDiorama = this.boardView === "diorama";
+    const drawerContract = (isDiorama && this.dioramaSelected && curContract && curContract.id === this.dioramaSelected)
+      ? curContract
+      : null;
+
     return {
       gm,
       tab: this.tab,
+      boardView: this.boardView,
+      isDiorama,
+      isListView: !isDiorama,
       isContracts: this.tab === "contracts",
       isFactions: this.tab === "factions",
       isWanted: wantedOn && this.tab === "wanted",
@@ -488,6 +570,9 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
       counts,
       contractList,
       curContract,
+      drawerContract,
+      boardPosters,
+      boardTotalPins: contractList.length + boardPosters.length,
       factionList,
       curFaction
     };
@@ -496,6 +581,132 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
   static #onSwitchTab(event, target) {
     this.tab = target.dataset.tab || "contracts";
     this.render();
+  }
+
+  static #onSetBoardView(_event, target) {
+    const view = target.dataset.view === "diorama" ? "diorama" : "list";
+    if (this.boardView === view) return;
+    this.boardView = view;
+    ContractBoardApp.#saveBoardView(view);
+    playSound("parchment");
+    this.render();
+  }
+
+  static #onInspectPin(_event, target) {
+    const id = target.closest("[data-id]")?.dataset.id ?? "";
+    if (!id) return;
+    this.selectedContract = id;
+    this.dioramaSelected = this.dioramaSelected === id ? "" : id;
+    this.tab = "contracts";
+    playSound("parchment");
+    this.render();
+  }
+
+  static #onClosePinDrawer() {
+    this.dioramaSelected = "";
+    this.render();
+  }
+
+  static async #onTearOffContract(_event, target) {
+    const id = target?.dataset?.id || this.selectedContract;
+    if (!id) return;
+    const list = contracts();
+    const c = list.find(x => x.id === id);
+    if (!c) return;
+    if (!game.user.isGM && !c.visible) return;
+
+    const cardEl = this.element?.querySelector(`[data-pin-card="${CSS.escape(id)}"]`);
+    playSound("tome-cover");
+    if (cardEl && motionOn()) {
+      cardEl.classList.add("is-tearing");
+      await new Promise(r => setTimeout(r, 240));
+    }
+
+    if (game.user.isGM) {
+      const noticePayload = { ...c, patron: c.patron || c.client };
+      if (typeof game.vedmak?.tomes?.createContractNotice === "function") {
+        await game.vedmak.tomes.createContractNotice(noticePayload, { open: true });
+      } else {
+        const { createContractNoticeTome } = await import("../campaign/tomes.mjs");
+        await createContractNoticeTome(noticePayload, { open: true });
+      }
+      if (c.status === "available") {
+        c.status = "active";
+        await saveContracts(list);
+        ui.notifications?.info?.(`Заказ «${c.title}» сорван с доски и переведён «В работу».`);
+      }
+      this.render();
+      return;
+    }
+
+    // Игрок: открыть существующую листовку-журнал (если выдана) или уведомить ведущего в чате
+    const expectedName = `Заказ: ${String(c.title || "").trim()}`;
+    const existingJournal = game.journal?.contents?.find(
+      j => j.name === expectedName && j.testUserPermission(game.user, "OBSERVER")
+    );
+    if (existingJournal) {
+      await existingJournal.sheet?.render({ force: true, vedmakStartClosed: false });
+      return;
+    }
+    const actor = this.#resolveSelectedActor();
+    const who = actor?.name || game.user.name;
+    await ChatMessage.create({
+      speaker: actor ? ChatMessage.getSpeaker({ actor }) : { alias: who },
+      content: `<div class="vedmak-card"><div class="card-body"><p><b>${esc(who)}</b> срывает с Доски объявлений заказ <b>«${esc(c.title)}»</b>${c.reward ? ` (${esc(c.reward)})` : ""}.</p></div></div>`
+    });
+    ui.notifications?.info?.(`Вы сорвали объявление «${c.title}» — ведущий уведомлён.`);
+  }
+
+  static async #onOpenBoardPoster(_event, target) {
+    const id = target.closest("[data-poster-id]")?.dataset.posterId ?? target.dataset.id ?? "";
+    const poster = wantedPosters().find(p => p.id === id);
+    if (!poster) return;
+    if (!game.user.isGM && !poster.visible) return;
+    await openWantedPosterDialog({ poster });
+  }
+
+  static async #onNewWantedPoster() {
+    if (!game.user.isGM) return refuse("Прибивать плакаты розыска может только ведущий.");
+    const actor = this.#resolveSelectedActor();
+    const regionKey = this.realmFilter || this.wantedRegion || detectCurrentWantedRegion();
+    await openWantedPosterDialog({ actor, regionKey });
+  }
+
+  static async #onToggleBoardPosterVisible(event, target) {
+    event?.stopPropagation?.();
+    if (!game.user.isGM) return;
+    const id = target.closest("[data-poster-id]")?.dataset.posterId ?? "";
+    if (!id) return;
+    await toggleWantedPosterVisible(id);
+    this.render();
+  }
+
+  static async #onDeleteBoardPoster(event, target) {
+    event?.stopPropagation?.();
+    if (!game.user.isGM) return;
+    const id = target.closest("[data-poster-id]")?.dataset.posterId ?? "";
+    const p = wantedPosters().find(x => x.id === id);
+    if (!p) return;
+    const ok = await DialogV2.confirm({
+      window: { title: "Снять плакат с Доски" },
+      content: `<p>Снять плакат «РАЗЫСКИВАЕТСЯ: ${esc(p.name)}» с Доски объявлений?</p>`
+    });
+    if (!ok) return;
+    await deleteWantedPoster(id);
+    playSound("parchment");
+    this.render();
+  }
+
+  static async #onOpenWantedPoster() {
+    const actor = this.#resolveSelectedActor();
+    const regionKey = this.wantedRegion || detectCurrentWantedRegion();
+    if (!game.user.isGM) {
+      const existing = wantedPosters().find(p => p.visible && actor && p.actorUuid === actor.uuid && p.region === regionKey)
+        ?? wantedPosters().find(p => p.visible && actor && p.actorUuid === actor.uuid);
+      if (existing) return openWantedPosterDialog({ poster: existing });
+      return refuse("На доске пока нет видимого плаката розыска для этого персонажа.");
+    }
+    await openWantedPosterDialog({ actor, regionKey });
   }
 
   static #onSetFilter(event, target) {
@@ -716,7 +927,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const c = contracts().find(x => x.id === this.selectedContract);
     if (c) {
       playSound("parchment");
-      await game.vedmak?.tomes?.createContractNotice?.(c, { open: true });
+      await game.vedmak?.tomes?.createContractNotice?.({ ...c, patron: c.patron || c.client }, { open: true });
     }
   }
 

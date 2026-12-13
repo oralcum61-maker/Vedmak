@@ -33,14 +33,38 @@ const enterQueues = new Map();
 const enterQueued = (key, fn) => serialByKey(enterQueues, key, fn);
 /** Предыдущие координаты токена из preUpdateToken — чтобы в updateToken отличить вход в зону от движения внутри. */
 const prevTokenPos = new Map();
+/** Защита от двойного прогона setAura/входа при срабатывании и moveToken, и updateToken за один перенос токена. */
+const recentMoveTick = new Map();
+/** Снимок токенов внутри опасных зон до перемещения области ведущим (preUpdateRegion → updateRegion). */
+const prevRegionInside = new Map();
 
-/** Точка центра токена с учётом его высоты и этажа (overrideAt — из moveToken или preUpdateToken). */
-function tokenCenter(tokenDoc, overrideAt = null) {
-  const at = overrideAt ?? { x: tokenDoc._source?.x ?? tokenDoc.x, y: tokenDoc._source?.y ?? tokenDoc.y };
-  const p = tokenDoc.getCenterPoint(at);
-  const elevation = Number(overrideAt?.elevation ?? tokenDoc._source?.elevation ?? tokenDoc.elevation) || 0;
-  const level = overrideAt?.level ?? tokenLevelId(tokenDoc);
-  return { ...p, elevation, level };
+/** Признак зоны Ирдена (по ключу, флагу или названию заклинания/области). */
+function isYrdenZone(region) {
+  const z = region?.flags?.[SYS]?.zone;
+  if (!z) return false;
+  if (z.key === "yrden" || z.yrdenSlow) return true;
+  return /ирден|yrden/i.test(`${z.itemName ?? ""} ${region.name ?? ""}`);
+}
+
+/** Чудовище (не гуманоид), на которое ложится замедление Ирдена. */
+function isYrdenMonster(actor) {
+  return !!actor && actor.type === "monster" && !actor.system?.isHumanoid;
+}
+
+/** Есть ли у зоны аура или замедление Ирдена. */
+function hasZoneAura(region) {
+  const z = region?.flags?.[SYS]?.zone;
+  return !!(z?.aura || isYrdenZone(region));
+}
+
+/** Нормализация позиции токена (координаты, высота, этаж). */
+function normPos(tokenDoc, pos = null) {
+  return {
+    x: Number(pos?.x ?? tokenDoc._source?.x ?? tokenDoc.x) || 0,
+    y: Number(pos?.y ?? tokenDoc._source?.y ?? tokenDoc.y) || 0,
+    elevation: Number(pos?.elevation ?? tokenDoc._source?.elevation ?? tokenDoc.elevation) || 0,
+    level: pos?.level ?? tokenLevelId(tokenDoc)
+  };
 }
 
 /** Проверка «хотя бы краем в зоне» (9 точек, включая крупных существ 2×2+) с учётом этажа и высоты. */
@@ -49,11 +73,37 @@ function tokenInZone(region, tokenDoc, overrideAt = null) {
   return tokenDocPoints(tokenDoc, overrideAt).some(pt => pointInZone(region, pt, level));
 }
 
-/** Поставить или снять эффект ауры зоны на акторе токена. Учитывает все токены актора на сцене и очередь на пару (актор, зона). */
+/** Вошёл ли токен в зону по ходу траектории (учитывая промежуточные точки passed.waypoints и проход насквозь). */
+function tokenEnteredAlongPath(region, tokenDoc, pathPoints, wasInside) {
+  let prevIn = wasInside;
+  const gs = Math.max(20, (Number(tokenDoc.parent?.grid?.size) || 100) * 0.4);
+  for (let s = 1; s < pathPoints.length; s++) {
+    const a = pathPoints[s - 1];
+    const b = pathPoints[s];
+    const dist = Math.hypot((b.x ?? 0) - (a.x ?? 0), (b.y ?? 0) - (a.y ?? 0));
+    const steps = Math.max(1, Math.min(40, Math.ceil(dist / gs)));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const pt = {
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+        elevation: a.elevation + (b.elevation - a.elevation) * t,
+        level: t < 0.5 ? a.level : b.level
+      };
+      const nowIn = tokenInZone(region, tokenDoc, pt);
+      if (nowIn && !prevIn) return true;
+      prevIn = nowIn;
+    }
+  }
+  return false;
+}
+
+/** Поставить или снять эффект ауры зоны (или замедления Ирдена) на акторе токена. */
 function setAura(tokenDoc, region, movedPoint = null) {
   const actor = tokenDoc.actor;
   const z = region.flags?.[SYS]?.zone;
-  if (!actor || !z?.aura) return Promise.resolve();
+  const yrden = isYrdenZone(region);
+  if (!actor || (!z?.aura && !yrden)) return Promise.resolve();
   return auraQueued(`${actor.uuid}|${region.id}`, async () => {
     const scene = region.parent;
     const inside = !!scene?.regions?.has(region.id) && (scene?.tokens ?? []).some(t => {
@@ -61,20 +111,100 @@ function setAura(tokenDoc, region, movedPoint = null) {
       return tokenInZone(region, t, t === tokenDoc ? movedPoint : null);
     });
     const existing = auraEffects(actor, region.id);
+    const monster = isYrdenMonster(actor);
+    const auraVal = Math.max(0, Number(z.aura?.value) || 0);
     // Штраф ауры (Ирден) заклинателя не трогает; облако лунной пыли проявляет и бросившего
-    if (!inside || (actor.uuid === z.actorUuid && z.aura.stats?.length)) {
+    const excludedCaster = actor.uuid === z.actorUuid && ((z.aura?.stats?.length ?? 0) > 0 || yrden);
+    // Отдельная зона Ирдена без явной z.aura — действует замедлением только на чудовищ
+    const applies = inside && !excludedCaster && (z.aura ? true : monster);
+    if (!applies) {
       if (existing.length) await dropAura(actor, region.id);
       return;
     }
     if (existing.length) return;
-    const value = Math.max(0, Number(z.aura.value) || 0);
-    const changes = value ? (z.aura.stats ?? []).map(k => ({ key: `system.stats.${k}.mod`, type: "add", value: String(-value), phase: "initial" })) : [];
-    await actor.createEmbeddedDocuments("ActiveEffect", [{
-      name: z.aura.label, img: z.aura.img || "icons/magic/symbols/runes-triangle-magenta.webp",
-      system: { changes }, description: value ? `${z.aura.text} Штраф −${value}.` : z.aura.text,
-      // reveals — проявлен: «Покров» и невидимость слабеют, бесплотные становятся материальными
-      flags: { [SYS]: { zoneAura: region.id, reveals: !!z.aura.reveals } }
-    }]);
+    if (z.aura && (auraVal > 0 || !yrden || !monster)) {
+      const changes = auraVal
+        ? (z.aura.stats ?? []).map(k => ({ key: `system.stats.${k}.mod`, type: "add", value: String(-auraVal), phase: "initial" }))
+        : [];
+      await actor.createEmbeddedDocuments("ActiveEffect", [{
+        name: z.aura.label,
+        img: z.aura.img || "icons/magic/symbols/runes-triangle-magenta.webp",
+        system: { changes },
+        description: auraVal ? `${z.aura.text} Штраф −${auraVal}.` : z.aura.text,
+        // reveals — проявлен: «Покров» и невидимость слабеют, бесплотные становятся материальными
+        flags: { [SYS]: { zoneAura: region.id, reveals: !!z.aura.reveals, ...(yrden && monster ? { yrdenSlow: true } : {}) } }
+      }]);
+      return;
+    }
+    // Замедление Ирдена по чудовищу (−2 Скор и −2 Реак, проявление бесплотных)
+    if (yrden && monster) {
+      await actor.createEmbeddedDocuments("ActiveEffect", [{
+        name: "Ирден: замедление",
+        img: z.aura?.img || "icons/magic/symbols/runes-triangle-magenta.webp",
+        system: {
+          changes: [
+            { key: "system.stats.spd.mod", type: "add", value: "-2", phase: "initial" },
+            { key: "system.stats.ref.mod", type: "add", value: "-2", phase: "initial" }
+          ]
+        },
+        description: "Магический круг Ирдена сковывает чудовище: −2 Скор и −2 Реак; бесплотные становятся материальными.",
+        flags: { [SYS]: { zoneAura: region.id, yrdenSlow: true, reveals: true } }
+      }]);
+    }
+  });
+}
+
+/** Вошёл в ловушку следопыта: отправить ведущему и хозяину ловушки карточку с кнопкой срабатывания. */
+function enterRangerTrap(region, tokenDoc) {
+  return enterQueued(`trap|${region.id}|${tokenDoc.id}`, async () => {
+    const scene = region.parent;
+    if (!scene?.regions?.has(region.id)) return;
+    const z = region.flags?.[SYS]?.zone;
+    const trap = z?.rangerTrapData;
+    if (!z?.rangerTrap || !trap || trap.triggered) return;
+    if (!tokenDoc.actor || tokenDoc.actor.uuid === z.actorUuid) return;
+    if (tokenDoc.actor.statuses?.has(CONFIG.specialStatusEffects.DEFEATED)) return;
+    if (z.trapAlerted?.[tokenDoc.id]) return;
+    await region.update({ [`flags.${SYS}.zone.trapAlerted.${tokenDoc.id}`]: true });
+    const setter = resolveActor(z.actorUuid);
+    const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
+    const recipients = new Set(game.users.filter(u => u.isGM).map(u => u.id));
+    if (setter) {
+      for (const u of game.users) {
+        if (setter.testUserPermission(u, CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER)) recipients.add(u.id);
+      }
+    }
+    const label = trap.label || "Ловушка следопыта";
+    const dc = Number(trap.detectDc) || 14;
+    const content = `<div class="vedmak-card">
+      <header class="card-header"><h3>${esc(label)}</h3><span class="subtitle">Срабатывание ловушки</span></header>
+      <div class="card-body">
+        <p><strong>${esc(tokenDoc.name)}</strong> заходит в зону ловушки (обнаружение СЛ ${dc}).</p>
+      </div>
+      <div class="card-buttons">
+        <button type="button" class="vedmak-btn" data-vedmak="treeTrapTrigger">Сработать по «${esc(tokenDoc.name)}»</button>
+      </div>
+    </div>`;
+    await ChatMessage.create({
+      speaker: setter ? ChatMessage.getSpeaker({ actor: setter }) : ChatMessage.getSpeaker(),
+      whisper: [...recipients],
+      content,
+      flags: {
+        [SYS]: {
+          treeTrapPrompt: {
+            sceneId: scene.id,
+            regionId: region.id,
+            actorUuid: z.actorUuid,
+            targetTokenUuid: tokenDoc.uuid,
+            targetActorUuid: tokenDoc.actor.uuid,
+            targetName: tokenDoc.name,
+            kind: trap.kind,
+            label,
+            detectDc: dc
+          }
+        }
+      }
+    });
   });
 }
 
@@ -95,19 +225,32 @@ function enterRepeatZone(region, tokenDoc) {
   });
 }
 
-/** Пересчитать ауры и вход в опасные зоны после перемещения токена из `beforePos` в `afterPos`. */
-async function handleTokenPosition(tokenDoc, afterPos, beforePos = null) {
+/** Пересчитать ауры и вход в опасные зоны/ловушки после перемещения токена по траектории pathPoints. */
+async function handleTokenPosition(tokenDoc, afterPos, beforePos = null, pathPoints = null) {
   const scene = tokenDoc.parent;
-  const zones = zonesOf(scene).filter(r => r.flags[SYS].zone.aura || r.flags[SYS].zone.repeat);
+  const zones = zonesOf(scene).filter(r => {
+    const z = r.flags[SYS].zone;
+    return hasZoneAura(r) || z.repeat || (z.rangerTrap && !z.rangerTrapData?.triggered);
+  });
   if (!zones.length) return;
-  const now = tokenCenter(tokenDoc, afterPos);
-  const before = beforePos ? tokenCenter(tokenDoc, beforePos) : null;
+  const after = normPos(tokenDoc, afterPos);
+  const before = beforePos ? normPos(tokenDoc, beforePos) : null;
+  const path = Array.isArray(pathPoints) && pathPoints.length >= 2
+    ? pathPoints
+    : (before ? [before, after] : [after]);
   for (const region of zones) {
     const z = region.flags[SYS].zone;
-    const inside = pointInZone(region, now, now.level);
-    const wasInside = before ? pointInZone(region, before, before.level) : false;
-    if (z.aura) await setAura(tokenDoc, region, afterPos);
-    if (z.repeat && inside && !wasInside) await enterRepeatZone(region, tokenDoc);
+    if (hasZoneAura(region)) await setAura(tokenDoc, region, after);
+    if (z.repeat || (z.rangerTrap && !z.rangerTrapData?.triggered)) {
+      const wasInside = before ? tokenInZone(region, tokenDoc, before) : false;
+      const entered = path.length >= 2
+        ? tokenEnteredAlongPath(region, tokenDoc, path, wasInside)
+        : (tokenInZone(region, tokenDoc, after) && !wasInside);
+      if (entered) {
+        if (z.repeat) await enterRepeatZone(region, tokenDoc);
+        if (z.rangerTrap && !z.rangerTrapData?.triggered) await enterRangerTrap(region, tokenDoc);
+      }
+    }
   }
 }
 
@@ -124,68 +267,111 @@ async function syncRegionAura(region) {
 export function registerZoneEffectHooks() {
   Hooks.on("moveToken", (tokenDoc, movement) => {
     if (!isActiveGM()) return;
-    // В момент хука документ ещё в прежней точке: где токен теперь — последняя пройденная точка движения
-    const at = movement?.passed?.waypoints?.at(-1) ?? movement?.destination ?? {};
-    const before = movement?.origin ?? null;
-    handleTokenPosition(tokenDoc, at, before).catch(err => console.error("vedmak | зоны и движение", err));
+    // В момент хука документ ещё в прежней точке: собираем полную траекторию через промежуточные точки passed.waypoints
+    const origin = movement?.origin ? normPos(tokenDoc, movement.origin) : null;
+    const rawWps = Array.isArray(movement?.passed?.waypoints) ? movement.passed.waypoints : [];
+    const wps = rawWps.map(w => normPos(tokenDoc, w));
+    const after = wps.at(-1) ?? (movement?.destination ? normPos(tokenDoc, movement.destination) : normPos(tokenDoc));
+    const path = [];
+    if (origin) path.push(origin);
+    for (const w of wps) path.push(w);
+    if (!path.length || path.at(-1).x !== after.x || path.at(-1).y !== after.y || path.at(-1).level !== after.level) {
+      path.push(after);
+    }
+    recentMoveTick.set(tokenDoc.uuid, { ...after, at: performance.now() });
+    handleTokenPosition(tokenDoc, after, origin, path).catch(err => console.error("vedmak | зоны и движение", err));
   });
   Hooks.on("preUpdateToken", (tokenDoc, changes) => {
     if (!isActiveGM()) return;
     if (!("x" in changes || "y" in changes || "elevation" in changes || "level" in changes)) return;
-    prevTokenPos.set(tokenDoc.uuid, {
-      x: tokenDoc._source?.x ?? tokenDoc.x,
-      y: tokenDoc._source?.y ?? tokenDoc.y,
-      elevation: Number(tokenDoc._source?.elevation ?? tokenDoc.elevation) || 0,
-      level: tokenLevelId(tokenDoc)
-    });
+    prevTokenPos.set(tokenDoc.uuid, normPos(tokenDoc));
   });
   Hooks.on("updateToken", (tokenDoc, changes) => {
     if (!isActiveGM()) return;
     if (!("x" in changes || "y" in changes || "elevation" in changes || "level" in changes)) return;
     const before = prevTokenPos.get(tokenDoc.uuid) ?? null;
     prevTokenPos.delete(tokenDoc.uuid);
-    const after = {
-      x: tokenDoc._source?.x ?? tokenDoc.x,
-      y: tokenDoc._source?.y ?? tokenDoc.y,
-      elevation: Number(tokenDoc._source?.elevation ?? tokenDoc.elevation) || 0,
-      level: tokenLevelId(tokenDoc)
-    };
+    const after = normPos(tokenDoc);
+    // Дедупликация с moveToken за один тик переноса, чтобы setAura и проверки входа не гонялись дважды
+    const rec = recentMoveTick.get(tokenDoc.uuid);
+    if (rec && performance.now() - rec.at < 250
+      && rec.x === after.x && rec.y === after.y && rec.elevation === after.elevation && rec.level === after.level) {
+      recentMoveTick.delete(tokenDoc.uuid);
+      return;
+    }
     handleTokenPosition(tokenDoc, after, before).catch(err => console.error("vedmak | зоны и обновление токена", err));
   });
   // Токен создан прямо внутри активной зоны с аурой
   Hooks.on("createToken", tokenDoc => {
     if (!isActiveGM()) return;
-    const zones = zonesOf(tokenDoc.parent).filter(r => r.flags[SYS].zone.aura);
+    const zones = zonesOf(tokenDoc.parent).filter(hasZoneAura);
     if (!zones.length) return;
     Promise.all(zones.map(r => setAura(tokenDoc, r))).catch(err => console.error("vedmak | аура нового токена", err));
   });
-  // Токен удалён: снять зависшую ауру со связанного актора, если других его токенов в зоне нет
+  // Токен удалён: чистим кэши позиций и снимаем зависшую ауру со связанного актора, если других его токенов в зоне нет
   Hooks.on("deleteToken", tokenDoc => {
     prevTokenPos.delete(tokenDoc.uuid);
+    recentMoveTick.delete(tokenDoc.uuid);
     if (!isActiveGM() || !tokenDoc.actor) return;
-    const zones = zonesOf(tokenDoc.parent).filter(r => r.flags[SYS].zone.aura);
+    const zones = zonesOf(tokenDoc.parent).filter(hasZoneAura);
     if (!zones.length) return;
     Promise.all(zones.map(r => setAura(tokenDoc, r))).catch(err => console.error("vedmak | снятие ауры токена", err));
   });
   // Новая зона с аурой: эффект всем, кто уже внутри
   Hooks.on("createRegion", region => {
-    if (!isActiveGM() || !region.flags?.[SYS]?.zone?.aura) return;
+    if (!isActiveGM() || !hasZoneAura(region)) return;
     syncRegionAura(region).catch(err => console.error("vedmak | аура зоны", err));
   });
-  // Зону сдвинули или изменили размер — пересчитать, кто теперь внутри
+  // Перед перемещением опасной зоны/ловушки запоминаем, кто уже был внутри, чтобы сработать только по новопопавшим
+  Hooks.on("preUpdateRegion", (region, changes) => {
+    if (!isActiveGM()) return;
+    const z = region.flags?.[SYS]?.zone;
+    if (!z || (!z.repeat && !(z.rangerTrap && !z.rangerTrapData?.triggered))) return;
+    if (!("shapes" in changes || "elevation" in changes || "levels" in changes)) return;
+    const inside = new Set();
+    for (const t of region.parent?.tokens ?? []) {
+      if (t.actor && tokenInZone(region, t)) inside.add(t.id);
+    }
+    prevRegionInside.set(region.uuid, inside);
+  });
+  // Зону сдвинули или изменили размер — пересчитать ауры и сработать по токенам, на которые надвинули опасную зону
   Hooks.on("updateRegion", (region, changes) => {
-    if (!isActiveGM() || !region.flags?.[SYS]?.zone?.aura) return;
+    if (!isActiveGM()) return;
+    const z = region.flags?.[SYS]?.zone;
+    if (!z) return;
     if (!("shapes" in changes || "elevation" in changes || "levels" in changes || "flags" in changes)) return;
-    syncRegionAura(region).catch(err => console.error("vedmak | обновление ауры зоны", err));
+    if (hasZoneAura(region)) {
+      syncRegionAura(region).catch(err => console.error("vedmak | обновление ауры зоны", err));
+    }
+    if ((z.repeat || (z.rangerTrap && !z.rangerTrapData?.triggered))
+      && ("shapes" in changes || "elevation" in changes || "levels" in changes)) {
+      const beforeIds = prevRegionInside.get(region.uuid) ?? new Set();
+      prevRegionInside.delete(region.uuid);
+      const run = async () => {
+        for (const t of region.parent?.tokens ?? []) {
+          if (!t.actor || beforeIds.has(t.id)) continue;
+          if (!tokenInZone(region, t)) continue;
+          if (z.repeat) await enterRepeatZone(region, t);
+          if (z.rangerTrap && !z.rangerTrapData?.triggered) await enterRangerTrap(region, t);
+        }
+      };
+      run().catch(err => console.error("vedmak | перемещение опасной зоны", err));
+    }
   });
   // Зона снята: её эффекты уходят со всех токенов сцены
   Hooks.on("deleteRegion", region => {
-    if (!isActiveGM() || !region.flags?.[SYS]?.zone?.aura) return;
+    prevRegionInside.delete(region.uuid);
+    if (!isActiveGM() || !hasZoneAura(region)) return;
     const run = async () => {
       // Связанный актор с несколькими токенами на сцене — один раз, иначе второй раз удалялся бы тот же эффект
       const actors = new Set((region.parent?.tokens ?? []).map(t => t.actor).filter(Boolean));
       for (const actor of actors) await dropAura(actor, region.id);
     };
     run().catch(err => console.error("vedmak | аура зоны", err));
+  });
+  Hooks.on("canvasTearDown", () => {
+    prevTokenPos.clear();
+    recentMoveTick.clear();
+    prevRegionInside.clear();
   });
 }

@@ -1,10 +1,10 @@
-// Игры в таверне («Игры в таверне», Elsewhere & Beyond; PLAN 4.100): список игр, участники с поправкой «±»
-// (допинг, приёмы, поддельные карты — по решению ведущего), броски идут сами, итог хода — карточкой в чат.
-// Кулачный бой — обычный бой системы, в окне подсказка и старт боя. Состояние игры живёт в окне.
-// Ставки: у каждого участника своя (в «Драконьем кладе» — 10 крон, они и есть куча); с первым ходом кроны
-// уходят в банк, исход игры отдаёт банк победителю, ничья или «Заново» до конца — возвращает ставки.
-// Общий стол (PLAN 4.199): окно — у того, кто открыл; владельцы участников видят его у себя и жмут кнопки сами
-// («Всем» — смотрят и остальные; apps/shared-view.mjs).
+// Игры в таверне 2.0 (PLAN 4.100, 4.199, 4.368):
+// - Покер на костях 2.0 (подсветка комбинаций, матч до 2 побед, повышение/уравнивание/пас, скрытое шулерство → драка)
+// - Гвинт 2.0 («Быстрый Гвинт» по навыкам + «Карточный стол» с 4 фракциями, рядами, шпионами, погодой и скрытыми руками)
+// - Кулачный бой 2.0 («Кулачный ринг» в окне с приёмами, нелетальными ПЗ и ставками толпы + классический бой на сцене)
+// - Филе из пяти пальцев 2.0 (движение лезвия между пальцами, пульс темпа, опция реального пореза)
+// - Метание ножей 2.0 (2–4 игрока, 3 броска, мишень SVG, Ва-банк ×2, тай-брейк)
+// - Конструктор заведений «Покидая Дорогу» + быстрый переход «Ночлег в корчме» (Привал)
 // Правила отдельных игр вынесены в module/apps/tavern/{common,poker,gwent,games}.mjs.
 
 import { resolveActor, asGM, userOwnsAny } from "../core/sockets.mjs";
@@ -17,18 +17,23 @@ import {
 } from "./tavern/common.mjs";
 import {
   pokerEval, comparePoker, buildPokerContext, rollPoker, togglePokerDie,
-  rerollPoker, standPoker, togglePokerCheat, applyPokerCheatFace, showPoker
+  rerollPoker, standPoker, raisePoker, callPoker, foldPoker,
+  togglePokerCheat, applyPokerCheatFace, exposePokerCheat, showPoker, nextPokerHand
 } from "./tavern/poker.mjs";
-import { buildGwentContext, playGwentRound } from "./tavern/gwent.mjs";
+import {
+  GWENT_FACTIONS, buildGwentContext, playGwentRound,
+  startGwentTable, playGwentCard, passGwentTurn, pickGwentChoice, cancelGwentChoice
+} from "./tavern/gwent.mjs";
 import {
   buildArmwrestleContext, playArmwrestleRound,
   buildDrinkingContext, playDrinkingRound, playDrinkingSuddenCheck,
   buildHoardContext, playHoardRound,
   spectatorLimit, buildFilletContext, playFilletTurn, speedUpFillet, stopFillet,
-  startBrawl
+  buildKnivesContext, playKnivesThrow, toggleKnivesDouble,
+  buildBrawlContext, startBrawlRing, pickBrawlStance, resolveBrawlRound, yieldBrawlRing, startBrawl
 } from "./tavern/games.mjs";
 
-export { TAVERN_GAMES, pokerEval, comparePoker };
+export { TAVERN_GAMES, GWENT_FACTIONS, pokerEval, comparePoker };
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -37,7 +42,7 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     id: "vedmak-tavern",
     classes: ["vedmak", "vedmak-dialog", "tavern-app"],
     window: { title: "Игры в таверне", icon: "fa-solid fa-beer-mug-empty", resizable: true },
-    position: { width: 900, height: 670 },
+    position: { width: 980, height: 760 },
     actions: {
       pickGame: TavernApp.#onPickGame,
       addSelected: TavernApp.#onAddSelected,
@@ -45,28 +50,48 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       removePlayer: TavernApp.#onRemovePlayer,
       reset: TavernApp.#onReset,
       turn: TavernApp.#onTurn,
+      pokerMatchToggle: TavernApp.#onPokerMatchToggle,
       pokerDie: TavernApp.#onPokerDie,
       pokerReroll: TavernApp.#onPokerReroll,
       pokerStand: TavernApp.#onPokerStand,
+      pokerRaise: TavernApp.#onPokerRaise,
+      pokerCall: TavernApp.#onPokerCall,
+      pokerFold: TavernApp.#onPokerFold,
       pokerCheat: TavernApp.#onPokerCheat,
       pokerCheatFace: TavernApp.#onPokerCheatFace,
+      pokerExposeCheat: TavernApp.#onPokerExposeCheat,
       pokerShow: TavernApp.#onPokerShow,
+      pokerNextHand: TavernApp.#onPokerNextHand,
+      pokerToBrawl: TavernApp.#onPokerToBrawl,
+      gwentMode: TavernApp.#onGwentMode,
+      gwentPlayCard: TavernApp.#onGwentPlayCard,
+      gwentPass: TavernApp.#onGwentPass,
+      gwentPickChoice: TavernApp.#onGwentPickChoice,
+      gwentCancelChoice: TavernApp.#onGwentCancelChoice,
       drinkingCheck: TavernApp.#onDrinkingCheck,
       filletSpeed: TavernApp.#onFilletSpeed,
       filletStop: TavernApp.#onFilletStop,
+      filletRealCut: TavernApp.#onFilletRealCut,
+      knivesDouble: TavernApp.#onKnivesDouble,
       addSpectators: TavernApp.#onAddSpectators,
       removeSpectator: TavernApp.#onRemoveSpectator,
+      brawlMode: TavernApp.#onBrawlMode,
+      brawlRingStart: TavernApp.#onBrawlRingStart,
+      brawlStance: TavernApp.#onBrawlStance,
+      brawlResolve: TavernApp.#onBrawlResolve,
+      brawlYield: TavernApp.#onBrawlYield,
       brawlStart: TavernApp.#onBrawlStart,
       brawlNotes: TavernApp.#onOpenRules,
       openRules: TavernApp.#onOpenRules,
       innRoll: TavernApp.#onInnRoll,
       innPost: TavernApp.#onInnPost,
       innSave: TavernApp.#onInnSave,
+      innCamp: TavernApp.#onInnCamp,
       showAll: TavernApp.#onShowAll
     }
   };
 
-  static PARTS = { body: { template: "systems/vedmak/templates/apps/tavern.hbs", scrollable: [".tv2-lines"] } };
+  static PARTS = { body: { template: "systems/vedmak/templates/apps/tavern.hbs", scrollable: [".tv2-lines", ".tv2-felt"] } };
 
   /** Окно одно на сессию: состояние игры (и банк со ставками) живёт в нём и переживает закрытие окна. */
   static #app = null;
@@ -92,8 +117,13 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
   showAll = false;
 
   game = "armwrestle";
+  pokerMatchMode = false;
+  gwentMode = "quick";
+  brawlMode = "ring";
+  filletRealCut = false;
+
   players = [];
-  /** Зрители «Филе»: ставят против того, кто играет с ножом (PLAN 4.148). */
+  /** Зрители «Филе» и болельщики «Кулачного ринга». */
   spectators = [];
   // Не `state`: в v14 это геттер ApplicationV2 (RENDER_STATES) — аудит R3 (V14-1)
   tavernState = {};
@@ -104,7 +134,7 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
   get cfg() { return TAVERN_GAMES[this.game]; }
   get active() { return this.players.filter(p => !p.out); }
   get locked() { return !!this.tavernState.started && !this.tavernState.done; }
-  get bank() { return BANK_GAMES.includes(this.game); }
+  get bank() { return BANK_GAMES.includes(this.game) || (this.game === "brawl" && this.brawlMode === "ring"); }
 
   #fresh(p) {
     return {
@@ -114,23 +144,31 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       img: p.img,
       mod: p.mod ?? 0,
       bet: p.bet ?? 0,
-      skill: p.skill ?? ""
+      skill: p.skill ?? "",
+      faction: p.faction ?? ""
     };
   }
 
   #stake(p) { return this.game === "hoard" ? HOARD_STAKE : Math.max(0, Math.round(Number(p.bet) || 0)); }
 
   async #resetGame() {
-    // Игра брошена до конца — ставки возвращаются ДО смены ID сессии, чтобы не разослать старое состояние под новой сессией
     if (this.tavernState.pot && !this.tavernState.settled) await this.#refund("Игра прервана — ставки вернулись.");
+    if (this.tavernState.crowdPot && !this.tavernState.crowdSettled) {
+      this.tavernState.crowdSettled = true;
+      for (const s of this.spectators) {
+        if (s.paid > 0) await this.#pay(s, s.paid);
+      }
+    }
     this.session = foundry.utils.randomID();
     this.tavernState = {};
     this.log = [];
-    this.players = this.players.slice(0, this.cfg.max || this.players.length).map(p => this.#fresh(p));
+    const maxSeat = this.game === "brawl" && this.brawlMode === "ring" ? 2 : (this.cfg.max || this.players.length);
+    this.players = this.players.slice(0, maxSeat).map(p => this.#fresh(p));
     for (const s of this.spectators) {
       s.minBet = 0;
+      s.paid = 0;
       const base = Math.max(1, Number(s.baseLimit) || 1);
-      if (s.bet > base) s.bet = base;
+      if (this.game === "fillet" && s.bet > base) s.bet = base;
     }
   }
 
@@ -142,6 +180,73 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       .sort((a, b) => Number(b.pc) - Number(a.pc) || a.name.localeCompare(b.name, "ru"));
   }
 
+  /** Проекция контекста для конкретного зрителя общего стола: скрываем чужие карты Гвинта, тайное шулерство и приём ринга. */
+  #projectViewerContext(rawCtx, viewerUserId) {
+    const user = game.users.get(viewerUserId);
+    const ownsSeat = uuid => !!user?.isGM || (!!uuid && !!resolveActor(uuid)?.testUserPermission?.(user, "OWNER"));
+    const out = { ...rawCtx, isGM: false, canSuddenCheck: false };
+
+    if (rawCtx.poker) {
+      const stripPokerSeat = s => {
+        if (!s) return s;
+        const own = ownsSeat(s.uuid);
+        const copy = { ...s, cheatNotice: null };
+        if (!own) {
+          copy.canReroll = false;
+          copy.canRaise = false;
+          copy.mustAnswerRaise = false;
+          copy.canCallRaise = false;
+          copy.canCheat = false;
+          copy.cheatOpen = false;
+          copy.canExposeCheat = false;
+          if (!rawCtx.done && !rawCtx.pokerScandal) copy.cheated = false;
+        }
+        return copy;
+      };
+      out.top = stripPokerSeat(rawCtx.top);
+      out.bottom = stripPokerSeat(rawCtx.bottom);
+    }
+
+    if (rawCtx.gwentTable) {
+      const stripGwentSeat = s => {
+        if (!s) return s;
+        const own = ownsSeat(s.uuid);
+        if (own) return { ...s };
+        return {
+          ...s,
+          canPlay: false,
+          canPass: false,
+          handHidden: true,
+          hand: Array.from({ length: s.handCount ?? 0 }, (_, idx) => ({ id: `back_${idx}`, hidden: true })),
+          pendingChoice: s.pendingChoice ? { hidden: true, label: "Соперник делает выбор…" } : null
+        };
+      };
+      out.top = stripGwentSeat(rawCtx.top);
+      out.bottom = stripGwentSeat(rawCtx.bottom);
+    }
+
+    if (rawCtx.brawlRing) {
+      const stripBrawlFighter = f => {
+        if (!f) return f;
+        const own = ownsSeat(f.uuid);
+        if (own || rawCtx.done) return { ...f };
+        return {
+          ...f,
+          canPickStance: false,
+          stances: [],
+          stance: "",
+          stanceLabel: f.stanceReady ? "выбран" : "",
+          stanceIcon: f.stanceReady ? "fa-solid fa-check" : "",
+          stanceHidden: true
+        };
+      };
+      out.brawlLeft = stripBrawlFighter(rawCtx.brawlLeft);
+      out.brawlRight = stripBrawlFighter(rawCtx.brawlRight);
+    }
+
+    return out;
+  }
+
   async _prepareContext() {
     if (this.viewer) {
       const ctx = viewerContext(this);
@@ -150,36 +255,55 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (!s || typeof s !== "object") return s;
         const own = canOwn(s.uuid);
         const out = { ...s, canEditSeat: own };
-        if (!own && Array.isArray(out.dice)) {
-          out.canReroll = false;
-          out.cheatOpen = false;
-          out.dice = out.dice.map(d => ({ ...d, cls: String(d.cls ?? "").includes("idle") ? d.cls : `${d.cls ?? ""} idle`.trim() }));
+        if (!own) {
+          if (Array.isArray(out.dice)) {
+            out.canReroll = false;
+            out.canRaise = false;
+            out.mustAnswerRaise = false;
+            out.canCallRaise = false;
+            out.canCheat = false;
+            out.cheatOpen = false;
+            out.canExposeCheat = false;
+            out.dice = out.dice.map(d => ({ ...d, cls: String(d.cls ?? "").includes("idle") ? d.cls : `${d.cls ?? ""} idle`.trim() }));
+          }
+          if (out.canPlay) out.canPlay = false;
+          if (out.canPass) out.canPass = false;
+          if (out.canPickStance) out.canPickStance = false;
+          if (out.canDouble) out.canDouble = false;
         }
         return out;
       };
-      for (const k of ["top", "bottom", "left", "right", "solo"]) {
+      for (const k of ["top", "bottom", "left", "right", "solo", "brawlLeft", "brawlRight"]) {
         if (ctx[k]) ctx[k] = markSeat(ctx[k]);
       }
-      for (const k of ["topRow", "bottomRow", "spectators", "fighters"]) {
+      for (const k of ["topRow", "bottomRow", "knivesTop", "knivesBottom", "spectators", "fighters"]) {
         if (Array.isArray(ctx[k])) ctx[k] = ctx[k].map(markSeat);
       }
       return ctx;
     }
+
     const cfg = this.cfg;
     const st = this.tavernState;
     const key = this.game;
-    const ready = this.players.length >= cfg.min && (!cfg.max || this.players.length <= cfg.max);
+    const brawlRing = key === "brawl" && (st.ringActive || this.brawlMode === "ring");
+    const gwentTable = key === "gwent" && (st.started ? st.gwentMode === "table" : this.gwentMode === "table");
+    const maxSeats = brawlRing ? 2 : (cfg.max || 0);
+    const ready = this.players.length >= cfg.min && (!maxSeats || this.players.length <= maxSeats);
     const started = !!st.started;
     const locked = this.locked;
-    const canAddMore = !locked && key !== "inn" && (!cfg.max || this.players.length < cfg.max);
+    const canAddMore = !locked && key !== "inn" && (!maxSeats || this.players.length < maxSeats);
     const seatedKeys = new Set(this.players.map(p => p.key || actorKey(p.uuid)));
     const specKeys = new Set(this.spectators.map(s => s.key || actorKey(s.uuid)));
     const allUsedKeys = new Set([...seatedKeys, ...specKeys]);
 
     const seat = p => ({
-      ...buildSeat(p, { game: key, started, bank: this.bank, locked, stake: this.#stake(p) }),
+      ...buildSeat(p, { game: key, started, bank: this.bank, locked, stake: this.#stake(p), brawlRing }),
       canEditSeat: true
     });
+
+    const showTurn = key !== "brawl" && key !== "inn"
+      && !(key === "poker" && (st.rolled || st.handDone))
+      && !(gwentTable && started);
 
     const ctx = {
       isGM: game.user.isGM,
@@ -188,43 +312,57 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
         size: k === "inn" ? "место" : g.max ? (g.min === g.max ? `${g.min}` : `${g.min}–${g.max}`) : "бой"
       })),
       game: { key, ...cfg }, brawl: key === "brawl", innMode: key === "inn", poker: key === "poker",
+      knives: key === "knives",
       ready, done: !!st.done, started, locked, canAddMore,
       actorChoices: canAddMore ? this.#actorChoices(seatedKeys) : [],
       empty: key !== "inn" && key !== "brawl" && !this.players.length,
       need: cfg.min === cfg.max ? `${cfg.min}` : `${cfg.min}–${cfg.max}`, count: this.players.length,
       pot: st.pot ?? (this.bank ? this.players.reduce((n, p) => n + this.#stake(p), 0) : 0),
       potSettled: !!st.settled,
-      phase: phaseInfo({ game: key, cfg, state: st, players: this.players, spectators: this.spectators, ready }),
-      turnLabel: turnLabel(key, st),
+      phase: phaseInfo({
+        game: key, cfg, state: st, players: this.players, spectators: this.spectators, ready,
+        brawlMode: brawlRing ? "ring" : "scene", gwentMode: gwentTable ? "table" : "quick"
+      }),
+      turnLabel: turnLabel(key, st, { gwentMode: gwentTable ? "table" : "quick" }),
       turnTip: !ready ? `Нужно участников: ${cfg.min === cfg.max ? cfg.min : `${cfg.min}–${cfg.max}`}` : "",
       log: this.log.slice(-30).reverse(),
       footNote: {
         hoard: `Каждый вносит в кучу ${HOARD_STAKE} крон · ход уходит и в чат`,
         fillet: "Предел ставки — Азартные игры (×2 после ×2)",
-        brawl: "Без банка: ставки — на словах",
-        inn: "Таблицы дополнения «Покидая Дорогу»: вывеска и заметка правятся прямо на карточке"
+        knives: "Яблочко 10 (20+) · кольцо 6 (16+) · край 3 (12+)",
+        brawl: brawlRing ? "Нелетальные ПЗ в окне · Вын списывается с листа · ставки толпы делятся между победителями" : "Классический бой на сцене в трекере инициативы",
+        gwent: gwentTable ? "Карточный стол 2.0: рука каждого скрыта от соперника в общем окне" : "Каждый ход уходит и в чат",
+        inn: "Таблицы «Покидая Дорогу»: можно сразу открыть ночлег в корчме"
       }[key] ?? "Каждый ход уходит и в чат",
-      showTurn: key !== "brawl" && key !== "inn" && !(key === "poker" && st.rolled),
-      showReveal: key === "poker" && !!st.rolled,
-      pokerBothActed: key === "poker" && this.active.length >= 2 && this.active.every(p => p.acted)
+      showTurn,
+      showReveal: key === "poker" && !!st.rolled && !st.handDone,
+      pokerBothActed: key === "poker" && !st.pendingRaise && this.active.length >= 2 && this.active.every(p => p.acted)
     };
     ctx.coins = coinStacks(ctx.pot);
     const players = this.players;
 
-    if (key === "poker") Object.assign(ctx, buildPokerContext({ players, state: st, seat }));
+    if (key === "poker") Object.assign(ctx, buildPokerContext({ players, state: st, seat, matchMode: this.pokerMatchMode }));
     else if (key === "armwrestle") Object.assign(ctx, buildArmwrestleContext({ players, state: st, seat }));
     else if (key === "drinking") Object.assign(ctx, buildDrinkingContext({ players, state: st, seat, started, isGM: game.user.isGM }));
     else if (key === "hoard") Object.assign(ctx, buildHoardContext({ players, state: st, seat }));
     else if (key === "fillet") {
       Object.assign(ctx, buildFilletContext({
         players, spectators: this.spectators, state: st, seat, started, locked,
-        spectatorChoices: !st.done ? this.#actorChoices(allUsedKeys) : []
+        spectatorChoices: !st.done ? this.#actorChoices(allUsedKeys) : [],
+        realCut: this.filletRealCut
       }));
       if (Array.isArray(ctx.spectators)) ctx.spectators = ctx.spectators.map(s => ({ ...s, canEditSeat: true }));
-    } else if (key === "gwent") Object.assign(ctx, buildGwentContext({ players, state: st, seat }));
-    else if (key === "brawl") {
-      ctx.fighters = players.map(seat);
-      ctx.canBrawl = players.length >= 2;
+    } else if (key === "knives") {
+      Object.assign(ctx, buildKnivesContext({ players, state: st, seat }));
+    } else if (key === "gwent") {
+      Object.assign(ctx, buildGwentContext({ players, state: st, seat, mode: this.gwentMode }));
+    } else if (key === "brawl") {
+      Object.assign(ctx, buildBrawlContext({
+        players, spectators: this.spectators, state: st, seat,
+        mode: this.brawlMode,
+        spectatorChoices: !st.ringActive && !st.done ? this.#actorChoices(allUsedKeys) : []
+      }));
+      if (Array.isArray(ctx.spectators)) ctx.spectators = ctx.spectators.map(s => ({ ...s, canEditSeat: true }));
     } else if (key === "inn") {
       ctx.innTypes = Object.entries(INN_TYPES).map(([k, v]) => ({ key: k, label: v.label, selected: k === this.innOpts.typeKey }));
       ctx.innSizes = Object.entries(INN_SIZES).map(([k, v]) => ({ key: k, label: v.label, selected: k === this.innOpts.sizeKey }));
@@ -234,13 +372,15 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     return ctx;
   }
 
-  _onRender(context, options) {
-    super._onRender(context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     if (this.viewer) return wireViewer(this);
     context.showAll = this.showAll;
     shareView("tavern", this, {
-      context: { ...context, isGM: false, canSuddenCheck: false }, showAll: this.showAll,
-      actors: [...this.players, ...this.spectators].map(p => resolveActor(p.uuid)).filter(Boolean)
+      context,
+      showAll: this.showAll,
+      actors: [...this.players, ...this.spectators].map(p => resolveActor(p.uuid)).filter(Boolean),
+      projectContext: (raw, uid) => this.#projectViewerContext(raw, uid)
     });
 
     for (const el of this.element.querySelectorAll("input[data-mod]")) {
@@ -269,6 +409,27 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render();
       });
     }
+    for (const el of this.element.querySelectorAll("input[data-brawl-bet]")) {
+      el.addEventListener("change", () => {
+        if (this.tavernState.ringActive || this.tavernState.done) return;
+        const s = this.spectators.find(x => x.uuid === el.dataset.brawlBet);
+        if (!s) return;
+        const X = resolveActor(s.uuid);
+        const walletMax = X?.system?.money ? Math.max(0, Number(X.system.money.crowns ?? 0)) : 10000;
+        const raw = Math.trunc(Number(el.value) || 0);
+        s.bet = Math.max(0, Math.min(walletMax, 10000, raw));
+        this.render();
+      });
+    }
+    for (const el of this.element.querySelectorAll("select[data-brawl-bet-side]")) {
+      el.addEventListener("change", () => {
+        if (this.tavernState.ringActive || this.tavernState.done) return;
+        const s = this.spectators.find(x => x.uuid === el.dataset.brawlBetSide);
+        if (!s) return;
+        s.side = el.value === "right" ? "right" : "left";
+        this.render();
+      });
+    }
     for (const el of this.element.querySelectorAll("input[data-bet]")) {
       el.addEventListener("change", () => {
         if (this.tavernState.started) return;
@@ -283,6 +444,23 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const p = this.players.find(x => x.uuid === el.dataset.gwentSkill);
         if (!p) return;
         p.skill = el.value;
+        this.render();
+      });
+    }
+    for (const el of this.element.querySelectorAll("select[data-gwent-faction]")) {
+      el.addEventListener("change", () => {
+        if (this.tavernState.started) return;
+        const p = this.players.find(x => x.uuid === el.dataset.gwentFaction);
+        if (!p || !GWENT_FACTIONS[el.value]) return;
+        p.faction = el.value;
+        this.render();
+      });
+    }
+    for (const el of this.element.querySelectorAll("select[data-knives-skill]")) {
+      el.addEventListener("change", () => {
+        const p = this.players.find(x => x.uuid === el.dataset.knivesSkill);
+        if (!p) return;
+        p.skill = ["", "smallBlades", "athletics"].includes(el.value) ? el.value : "";
         this.render();
       });
     }
@@ -332,7 +510,7 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /* ------------------------------ Участники ------------------------------ */
 
   #add(entries) {
-    const max = this.cfg.max || 0;
+    const max = this.game === "brawl" && this.brawlMode === "ring" ? 2 : (this.cfg.max || 0);
     const keys = new Set(this.players.map(p => p.key || actorKey(p.uuid)));
     let added = 0;
     for (const e of entries) {
@@ -343,7 +521,6 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (keys.has(k)) continue;
       keys.add(k);
       this.players.push(this.#fresh({ ...e, key: k }));
-      // Если этот же персонаж сидел зрителем в «Филе» — убрать из зрителей
       this.spectators = this.spectators.filter(s => (s.key || actorKey(s.uuid)) !== k);
       added++;
     }
@@ -352,6 +529,7 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async #addSpectatorEntries(entries) {
     if (this.tavernState.done) return ui.notifications.warn("Партия завершена — нажмите «Заново».");
+    if (this.game === "brawl" && this.tavernState.ringActive) return ui.notifications.warn("Бой уже идёт — ставки толпы закрыты.");
     const playerKeys = new Set(this.players.map(p => p.key || actorKey(p.uuid)));
     const specKeys = new Set(this.spectators.map(s => s.key || actorKey(s.uuid)));
     let added = 0;
@@ -361,17 +539,24 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const k = actorKey(e.uuid);
       if (playerKeys.has(k) || specKeys.has(k)) continue;
       specKeys.add(k);
-      // По правилам «Филе»: зритель делает проверку Азартных игр — её результат становится пределом ставки
-      const r = await skillCheck(X, "gambling", 0, "Филе: предел ставки зрителя");
-      const baseLimit = Math.max(1, r.total);
-      this.spectators.push({
-        uuid: e.uuid, key: k, name: e.name, img: e.img,
-        bet: 0, minBet: 0, baseLimit, limitRoll: r.total
-      });
-      this.log.push(`Зритель ${esc(e.name)}: Азартные игры <b>${r.total}</b> → предел ставки ${baseLimit} кр.`);
+      if (this.game === "fillet") {
+        const r = await skillCheck(X, "gambling", 0, "Филе: предел ставки зрителя");
+        const baseLimit = Math.max(1, r.total);
+        this.spectators.push({
+          uuid: e.uuid, key: k, name: e.name, img: e.img,
+          bet: 0, minBet: 0, baseLimit, limitRoll: r.total, side: "left", paid: 0
+        });
+        this.log.push(`Зритель ${esc(e.name)}: Азартные игры <b>${r.total}</b> → предел ставки ${baseLimit} кр.`);
+      } else {
+        this.spectators.push({
+          uuid: e.uuid, key: k, name: e.name, img: e.img,
+          bet: 10, minBet: 0, baseLimit: 10000, side: "left", paid: 0
+        });
+        this.log.push(`Болельщик ${esc(e.name)} подошёл к кругу сделать ставку.`);
+      }
       added++;
     }
-    if (!added) ui.notifications.info("Новых зрителей не добавлено (игрок за столом не может ставить против себя).");
+    if (!added) ui.notifications.info("Новых зрителей не добавлено (участник не может ставить как зритель).");
     this.render();
   }
 
@@ -380,7 +565,8 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (target.dataset.game === this.game) return;
       await this.#resetGame();
       this.game = target.dataset.game;
-      this.players = this.players.slice(0, this.cfg.max || this.players.length);
+      const maxSeat = this.game === "brawl" && this.brawlMode === "ring" ? 2 : (this.cfg.max || this.players.length);
+      this.players = this.players.slice(0, maxSeat);
       this.render();
     });
   }
@@ -403,7 +589,6 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
   }
 
-  /** Зрители «Филе» — выделенные токены (кроме самого игрока). */
   static async #onAddSpectators() {
     const tokens = (canvas?.tokens?.controlled ?? []).filter(t => isPlayableActor(t.actor));
     if (!tokens.length) return ui.notifications.info("Выделите токены зрителей на сцене или выберите их из списка.");
@@ -433,7 +618,6 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* -------------------------------- Банк и ресурсы -------------------------------- */
 
-  /** Изменить кроны участника (не опуская ниже 0); при игре от игрока — через сокет ведущего. */
   async #pay(p, delta) {
     if (!delta) return { ok: true, applied: 0, debt: 0 };
     const X = resolveActor(p.uuid);
@@ -456,7 +640,6 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     return { ok: false, applied: 0, debt: 0 };
   }
 
-  /** Снять Выносливость (при игре от игрока — через сокет ведущего). */
   async #drainSta(actor, uuid, amount) {
     const cur = Number(actor.system.sta?.value ?? 0);
     const sta = Math.max(0, cur - amount);
@@ -471,14 +654,43 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     return { ok: false, sta };
   }
 
-  /** Повесить статус таверны (опьянение, тошнота, отравление) с поддержкой сокета ведущего. */
+  async #restoreSta(actor, uuid, amount) {
+    const cur = Number(actor.system.sta?.value ?? 0);
+    const max = Number(actor.system.sta?.max ?? cur);
+    const sta = Math.min(max, cur + amount);
+    const delta = sta - cur;
+    if (delta <= 0) return { ok: true, sta };
+    if (actor.isOwner) {
+      await actor.update({ "system.sta.value": sta });
+      return { ok: true, sta };
+    }
+    if (game.users.activeGM) {
+      const res = await asGM("tavernUpdate", { op: "sta", uuid, delta });
+      return res?.ok ? { ok: true, sta } : { ok: false, sta };
+    }
+    return { ok: false, sta };
+  }
+
+  async #damageHp(actor, uuid, amount) {
+    const cur = Number(actor.system.hp?.value ?? 0);
+    const hp = Math.max(0, cur - amount);
+    if (actor.isOwner) {
+      await actor.update({ "system.hp.value": hp });
+      return { ok: true, hp };
+    }
+    if (game.users.activeGM) {
+      const res = await asGM("tavernUpdate", { op: "hp", uuid, delta: -amount });
+      return res?.ok ? { ok: true, hp } : { ok: false, hp };
+    }
+    return { ok: false, hp };
+  }
+
   async #status(actor, uuid, status) {
     if (!actor || !TAVERN_STATUSES.has(status) || actor.statuses?.has(status)) return;
     if (actor.isOwner) await actor.toggleStatusEffect(status, { active: true });
     else if (game.users.activeGM) await asGM("tavernUpdate", { op: "status", uuid, status });
   }
 
-  /** Первый ход: ставки уходят в банк. null — нет прав, кошелька или не хватает крон (при сбое всё откатывается). */
   async #collect() {
     const st = this.tavernState;
     if (!this.bank) return [];
@@ -530,7 +742,41 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     return lines;
   }
 
-  /** Раздать банк: победителю всё, при ничьей — вернуть ставки. Драконий клад — каждому его монеты. */
+  /** Списать ставки толпы перед началом Кулачного ринга (с откатом при сбое). */
+  async #collectCrowdBets() {
+    const st = this.tavernState;
+    const bettors = this.spectators.filter(s => (s.bet ?? 0) > 0);
+    st.crowdPot = 0;
+    if (!bettors.length) return [];
+    for (const s of bettors) {
+      const X = resolveActor(s.uuid);
+      if (!canRunTavernUpdate(game.user, game.user?.id, X) || !X?.system?.money || (X.system.money.crowns ?? 0) < s.bet) {
+        ui.notifications.warn(`У болельщика ${s.name} не хватает ${s.bet} кр. (или нет прав на списание).`);
+        return null;
+      }
+    }
+    const charged = [];
+    let failed = "";
+    for (const s of bettors) {
+      const res = await this.#pay(s, -s.bet);
+      const paid = res?.ok ? Math.abs(Number(res.applied) || 0) : 0;
+      if (paid > 0) charged.push({ s, paid });
+      if (!res?.ok || res.debt > 0 || paid < s.bet) { failed = s.name; break; }
+      s.paid = paid;
+      st.crowdPot += paid;
+    }
+    if (failed) {
+      for (const { s, paid } of charged) { await this.#pay(s, paid); s.paid = 0; }
+      st.crowdPot = 0;
+      ui.notifications.warn(`Не удалось списать ставку болельщика ${failed} — кроны возвращены.`);
+      return null;
+    }
+    const leftName = this.players[0]?.name ?? "Левый";
+    const rightName = this.players[1]?.name ?? "Правый";
+    const desc = bettors.map(s => `${esc(s.name)} ${s.paid} на ${esc(s.side === "right" ? rightName : leftName)}`).join(", ");
+    return [`Ставки толпы (${st.crowdPot} кр.): ${desc}.`];
+  }
+
   async #settle(winner) {
     const st = this.tavernState;
     if (!st.pot || st.settled) return [];
@@ -570,18 +816,18 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /* -------------------------------- Ходы -------------------------------- */
 
   async #post(lines, rolls = []) {
-    // Игра закончилась этим ходом — раздать банк
     if (this.tavernState.done && this.tavernState.pot && !this.tavernState.settled) {
       lines.push(...(await this.#settle(this.players.find(p => p.uuid === this.tavernState.winner) ?? null)));
     }
-    this.log.push(...lines);
-    const actor = resolveActor(this.players[0]?.uuid);
-    await postCard(actor, `Таверна: ${this.cfg.label}`, lines.map(l => `<p>${l}</p>`).join(""),
-      { icon: this.cfg.icon, rolls: rolls.length ? rolls : undefined });
+    if (lines.length) {
+      this.log.push(...lines);
+      const actor = resolveActor(this.players[0]?.uuid);
+      await postCard(actor, `Таверна: ${this.cfg.label}`, lines.map(l => `<p>${l}</p>`).join(""),
+        { icon: this.cfg.icon, rolls: rolls.length ? rolls : undefined });
+    }
     this.render();
   }
 
-  /** Строки ставок первого хода — в начало карточки хода. */
   #lead(lines) {
     if (this.opening?.length) lines.unshift(...this.opening);
     this.opening = null;
@@ -598,22 +844,28 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.players.length < need.min || (need.max && this.players.length > need.max)) {
       return ui.notifications.warn(`Нужно участников: ${need.min === need.max ? need.min : `${need.min}–${need.max}`}.`);
     }
-    // Проверяем, что все участники живы в мире, ДО списания ставок и старта
     const missing = this.players.filter(p => !isPlayableActor(resolveActor(p.uuid)));
     if (missing.length) {
       return ui.notifications.warn(`Не найден актёр: ${missing.map(p => p.name).join(", ")} — уберите и добавьте заново.`);
     }
     const pay = (p, delta) => this.#pay(p, delta);
     const drainSta = (actor, uuid, amount) => this.#drainSta(actor, uuid, amount);
+    const damageHp = (actor, uuid, amount) => this.#damageHp(actor, uuid, amount);
     const applyStatus = (actor, uuid, status) => this.#status(actor, uuid, status);
 
     const runners = {
       armwrestle: () => playArmwrestleRound({ players: this.players, state: this.tavernState, drainSta }),
       drinking: () => playDrinkingRound({ players: this.players, active: this.active, state: this.tavernState, applyStatus }),
       hoard: () => playHoardRound({ players: this.players, active: this.active, state: this.tavernState, applyStatus }),
-      fillet: () => playFilletTurn({ players: this.players, spectators: this.spectators, state: this.tavernState, pay }),
-      gwent: () => playGwentRound({ players: this.players, state: this.tavernState }),
-      poker: () => rollPoker({ players: this.players, state: this.tavernState })
+      fillet: () => playFilletTurn({
+        players: this.players, spectators: this.spectators, state: this.tavernState, pay,
+        realCut: this.filletRealCut, damageHp, applyStatus
+      }),
+      knives: () => playKnivesThrow({ players: this.players, state: this.tavernState }),
+      gwent: () => (this.gwentMode === "table"
+        ? startGwentTable({ players: this.players, state: this.tavernState })
+        : playGwentRound({ players: this.players, state: this.tavernState })),
+      poker: () => rollPoker({ players: this.players, state: this.tavernState, matchMode: this.pokerMatchMode })
     };
     const run = runners[this.game];
     if (!run) return;
@@ -622,12 +874,10 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       opening = await this.#collect();
       if (!opening) return;
       this.tavernState.started = true;
-      // В «Драконьем кладе» куча всегда равна реально собранному банку (исключает выдачу несписанных крон)
       if (this.game === "hoard") {
         this.tavernState.pile = this.tavernState.pot ?? 0;
         for (const p of this.players) p.coins = 0;
       }
-      // В «Филе» фиксируем нижнюю границу сделанных ставок зрителей (поднять можно, снять в процессе — нельзя)
       if (this.game === "fillet") {
         for (const s of this.spectators) s.minBet = s.bet ?? 0;
       }
@@ -668,6 +918,26 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     });
   }
 
+  static #onFilletRealCut() {
+    if (!game.user.isGM || this.locked) return;
+    this.filletRealCut = !this.filletRealCut;
+    this.render();
+  }
+
+  static #onKnivesDouble(event, target) {
+    if (toggleKnivesDouble(this.players, this.tavernState, target.dataset.uuid)) this.render();
+  }
+
+  /* ---------------------------- Покер 2.0 ---------------------------- */
+
+  static #onPokerMatchToggle(event, target) {
+    if (this.locked) return;
+    const next = target.dataset.mode ? target.dataset.mode === "match" : !this.pokerMatchMode;
+    if (next === this.pokerMatchMode) return;
+    this.pokerMatchMode = next;
+    this.render();
+  }
+
   static #onPokerDie(event, target) {
     if (togglePokerDie(this.players, this.tavernState, target.dataset.uuid, target.dataset.i)) this.render();
   }
@@ -686,19 +956,60 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     });
   }
 
+  static async #onPokerRaise(event, target) {
+    await this.#once(async () => {
+      const res = await raisePoker({
+        players: this.players, state: this.tavernState,
+        uuid: target.dataset.uuid, amount: target.dataset.amount,
+        pay: (p, delta) => this.#pay(p, delta)
+      });
+      if (res) await this.#post(res.lines);
+    });
+  }
+
+  static async #onPokerCall(event, target) {
+    await this.#once(async () => {
+      const res = await callPoker({
+        players: this.players, state: this.tavernState,
+        uuid: target.dataset.uuid,
+        pay: (p, delta) => this.#pay(p, delta)
+      });
+      if (res) await this.#post(res.lines);
+    });
+  }
+
+  static async #onPokerFold(event, target) {
+    await this.#once(async () => {
+      const res = foldPoker(this.players, this.tavernState, target.dataset.uuid);
+      if (res) await this.#post(res.lines);
+    });
+  }
+
   static #onPokerCheat(event, target) {
     if (togglePokerCheat(this.players, this.tavernState, target.dataset.uuid)) this.render();
   }
 
   static async #onPokerCheatFace(event, target) {
     await this.#once(async () => {
-      const res = applyPokerCheatFace(this.players, this.tavernState, target.dataset.uuid, target.dataset.die);
+      const res = await applyPokerCheatFace(this.players, this.tavernState, target.dataset.uuid, target.dataset.die);
+      if (!res) return;
+      if (res.gmNote && game.user.isGM) ui.notifications.info(res.gmNote);
+      await this.#post(res.lines, res.rolls);
+    });
+  }
+
+  static async #onPokerExposeCheat(event, target) {
+    await this.#once(async () => {
+      const res = exposePokerCheat(this.players, this.tavernState, target.dataset.cheater);
       if (res) await this.#post(res.lines);
     });
   }
 
   static async #onPokerShow() {
     const active = this.active;
+    if (this.tavernState.pendingRaise) {
+      return ui.notifications.warn("Сначала нужно уравнять повышение или спасовать.");
+    }
     if (!game.user.isGM && !(active.length >= 2 && active.every(p => p.acted))) {
       return ui.notifications.warn("Дождитесь, пока все активные игроки перебросят или оставят кости.");
     }
@@ -708,7 +1019,148 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     });
   }
 
-  /* -------------------------------- Кулачный бой, справка, корчма -------------------------------- */
+  static async #onPokerNextHand() {
+    await this.#once(async () => {
+      const res = await nextPokerHand({ players: this.players, state: this.tavernState });
+      if (res) await this.#post(res.lines, res.rolls);
+    });
+  }
+
+  static async #onPokerToBrawl() {
+    await this.#once(async () => {
+      const fighters = this.players.slice(0, 2).map(p => this.#fresh({ ...p, bet: 0 }));
+      await this.#resetGame();
+      this.game = "brawl";
+      this.brawlMode = "ring";
+      this.players = fighters;
+      this.log.push("<b>Разборка после скандала за покером!</b> Противники выходят в кулачный круг.");
+      this.render();
+    });
+  }
+
+  /* ---------------------------- Гвинт 2.0 ---------------------------- */
+
+  static #onGwentMode(event, target) {
+    if (this.locked) return ui.notifications.warn("Нельзя менять режим во время партии — нажмите «Заново».");
+    const mode = target.dataset.mode === "table" ? "table" : "quick";
+    if (mode === this.gwentMode) return;
+    this.gwentMode = mode;
+    this.render();
+  }
+
+  static async #onGwentPlayCard(event, target) {
+    await this.#once(async () => {
+      const res = playGwentCard({
+        players: this.players, state: this.tavernState,
+        uuid: target.dataset.uuid, cardId: target.dataset.cardId
+      });
+      if (!res) return;
+      if (res.quiet) this.render();
+      else await this.#post(res.lines);
+    });
+  }
+
+  static async #onGwentPickChoice(event, target) {
+    await this.#once(async () => {
+      const res = pickGwentChoice({
+        players: this.players, state: this.tavernState,
+        uuid: target.dataset.uuid, choiceId: target.dataset.choiceId
+      });
+      if (res) await this.#post(res.lines);
+    });
+  }
+
+  static async #onGwentCancelChoice(event, target) {
+    await this.#once(async () => {
+      const res = cancelGwentChoice({
+        players: this.players, state: this.tavernState,
+        uuid: target.dataset.uuid
+      });
+      if (!res) return;
+      if (res.quiet) this.render();
+      else await this.#post(res.lines);
+    });
+  }
+
+  static async #onGwentPass(event, target) {
+    await this.#once(async () => {
+      const res = passGwentTurn({
+        players: this.players, state: this.tavernState,
+        uuid: target.dataset.uuid
+      });
+      if (res) await this.#post(res.lines);
+    });
+  }
+
+  /* ---------------------------- Кулачный бой 2.0 ---------------------------- */
+
+  static #onBrawlMode(event, target) {
+    if (this.tavernState.ringActive && !this.tavernState.done) {
+      return ui.notifications.warn("Ринг уже идёт — завершите бой или нажмите «Заново».");
+    }
+    const mode = target.dataset.mode === "scene" ? "scene" : "ring";
+    if (mode === this.brawlMode) return;
+    this.brawlMode = mode;
+    if (mode === "ring") this.players = this.players.slice(0, 2);
+    this.render();
+  }
+
+  static async #onBrawlRingStart() {
+    if (this.tavernState.ringActive) return;
+    await this.#once(async () => {
+      if (this.players.length < 2) return ui.notifications.warn("Посадите 2 бойцов в круг.");
+      const missing = this.players.slice(0, 2).filter(p => !isPlayableActor(resolveActor(p.uuid)));
+      if (missing.length) return ui.notifications.warn(`Не найден актёр: ${missing.map(p => p.name).join(", ")}.`);
+      const fighterOpening = await this.#collect();
+      if (!fighterOpening) return;
+      const crowdOpening = await this.#collectCrowdBets();
+      if (!crowdOpening) {
+        if (this.tavernState.pot) await this.#refund("Ставки бойцов возвращены.", true);
+        this.tavernState = {};
+        return;
+      }
+      const res = startBrawlRing({ players: this.players, state: this.tavernState });
+      if (!res) return;
+      await this.#post([...fighterOpening, ...crowdOpening, ...res.lines]);
+    });
+  }
+
+  static #onBrawlStance(event, target) {
+    if (pickBrawlStance(this.players, this.tavernState, target.dataset.uuid, target.dataset.stance)) {
+      this.render();
+    }
+  }
+
+  static async #onBrawlResolve() {
+    await this.#once(async () => {
+      const [f0, f1] = this.players;
+      if (!f0?.stance || !f1?.stance) {
+        return ui.notifications.warn("Оба бойца должны выбрать приём перед обменом ударами.");
+      }
+      const res = await resolveBrawlRound({
+        players: this.players,
+        spectators: this.spectators,
+        state: this.tavernState,
+        drainSta: (actor, uuid, amount) => this.#drainSta(actor, uuid, amount),
+        restoreSta: (actor, uuid, amount) => this.#restoreSta(actor, uuid, amount),
+        pay: (p, delta) => this.#pay(p, delta)
+      });
+      if (res) await this.#post(res.lines, res.rolls);
+    });
+  }
+
+  static async #onBrawlYield(event, target) {
+    await this.#once(async () => {
+      const res = await yieldBrawlRing({
+        players: this.players,
+        spectators: this.spectators,
+        state: this.tavernState,
+        uuid: target.dataset.uuid,
+        pay: (p, delta) => this.#pay(p, delta)
+      });
+      if (res) await this.#post(res.lines);
+    });
+  }
 
   static async #onBrawlStart() {
     const line = await startBrawl(this.players);
@@ -717,7 +1169,8 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
   }
 
-  /** Памятка «Игры в таверне» — правила и жульничество (работает и у зрителей общего стола). */
+  /* -------------------------------- Справка и корчма -------------------------------- */
+
   static async #onOpenRules() {
     return openTavernRulesJournal();
   }
@@ -739,13 +1192,21 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!this.innData) return;
     await this.#once(() => saveEstablishmentJournal(this.innData));
   }
+
+  static async #onInnCamp() {
+    const campApi = game.vedmak?.camp;
+    if (typeof campApi?.open !== "function") {
+      return ui.notifications.warn("Модуль привала не найден.");
+    }
+    const innName = this.innData?.name ?? "";
+    const roomCost = this.innData?.defaultRoomCost ?? 10;
+    return campApi.open({ mode: "tavern", roomCost, innName });
+  }
 }
 
 function canRunTavernUpdate(user, userId, targetActor) {
   if (!user?.active || !targetActor) return false;
   if (user.isGM) return true;
-  // Не-ГМ может менять кроны/Вын/статусы таверны ТОЛЬКО у актёра, которым сам владеет
-  // (хост-окно ведущего выполняет все обновления локально как GM; подсунутый viewer не является доверенным хостом)
   return userOwnsAny(userId, targetActor);
 }
 
@@ -767,9 +1228,17 @@ export async function handleTavernUpdate(data, userId) {
   if (data.op === "sta") {
     const delta = Math.trunc(Number(data.delta) || 0);
     const maxDrain = user.isGM ? 10 : 5;
-    if (!Number.isFinite(delta) || delta >= 0 || delta < -maxDrain || !actor.system.sta) return null;
-    const next = Math.max(0, Number(actor.system.sta.value ?? 0) + delta);
+    if (!Number.isFinite(delta) || !delta || delta < -maxDrain || delta > 5 || !actor.system.sta) return null;
+    const maxSta = Number(actor.system.sta.max ?? 99);
+    const next = Math.max(0, Math.min(maxSta, Number(actor.system.sta.value ?? 0) + delta));
     await actor.update({ "system.sta.value": next });
+    return { ok: true };
+  }
+  if (data.op === "hp") {
+    const delta = Math.trunc(Number(data.delta) || 0);
+    if (!Number.isFinite(delta) || delta >= 0 || delta < -10 || !actor.system.hp) return null;
+    const next = Math.max(0, Number(actor.system.hp.value ?? 0) + delta);
+    await actor.update({ "system.hp.value": next });
     return { ok: true };
   }
   if (data.op === "status") {

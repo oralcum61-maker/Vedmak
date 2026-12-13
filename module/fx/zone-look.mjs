@@ -199,10 +199,18 @@ function placeBadge(region, shape, color) {
   if (region.isPreview || !doc.flags?.vedmak?.zone || !canRemove(region)) return dropBadge(doc.id);
   const root = badgeRoot();
   if (!root) return;
+  const k = canvas.dimensions?.uiScale ?? 1;
+  const units = canvas.scene?.grid?.units || "м";
+  const badgeSig = `${doc.color}|${k}|${units}`;
   let b = badges.get(doc.id);
+  if (b && !b.destroyed && b._sig !== badgeSig) {
+    dropBadge(doc.id);
+    b = null;
+  }
   if (!b || b.destroyed) {
-    const k = canvas.dimensions.uiScale ?? 1, r = 13 * k;
+    const r = 13 * k;
     b = new PIXI.Graphics();
+    b._sig = badgeSig;
     b.beginFill(0x111215, 0.92).lineStyle(2 * k, color, 0.95).drawCircle(0, 0, r).endFill();
     b.lineStyle(2.6 * k, 0xf1ece0, 1);
     b.moveTo(-r * 0.4, -r * 0.4).lineTo(r * 0.4, r * 0.4).moveTo(r * 0.4, -r * 0.4).lineTo(-r * 0.4, r * 0.4);
@@ -225,6 +233,19 @@ function placeBadge(region, shape, color) {
   b.visible = region.visible && docLocatedInLevel(doc, canvas.level?.id, doc.parent);
 }
 
+/** Синхронизировать видимость всех кнопок снятия зон (например, при смене активного этажа сцены). */
+function syncAllBadgeVisibility() {
+  const scene = canvas?.scene;
+  if (!scene) return;
+  for (const [id, b] of badges) {
+    if (!b || b.destroyed) { badges.delete(id); continue; }
+    const doc = scene.regions?.get(id);
+    const obj = doc?.object;
+    if (!doc || !obj) { dropBadge(id); continue; }
+    b.visible = obj.visible && docLocatedInLevel(doc, canvas.level?.id, doc.parent);
+  }
+}
+
 function decorate(region) {
   if (!isOurs(region) || region.destroyed) return;
   hideDefault(region);
@@ -238,8 +259,10 @@ function decorate(region) {
     }
     return;
   }
-  // refreshRegion приходит на каждый сдвиг/поворот мыши: пересоздаём графику только при смене вида, радиуса, угла раствора или цвета
-  const sig = `${shape.type}|${shape.radius}|${shape.angle ?? 0}|${region.document.color}`;
+  // refreshRegion приходит на каждый сдвиг/поворот мыши: пересоздаём графику только при смене вида, радиуса, угла, цвета, масштаба или единиц
+  const ui = canvas.dimensions?.uiScale ?? 1;
+  const units = canvas.scene?.grid?.units || "м";
+  const sig = `${shape.type}|${shape.radius}|${shape.angle ?? 0}|${region.document.color}|${ui}|${units}`;
   const old = region._vdLook;
   if (old && !old.destroyed && old._sig === sig && old.parent === region) {
     positionLook(old, region, shape);
@@ -254,7 +277,6 @@ function decorate(region) {
   look._sig = sig;
   look.eventMode = "none";
   const color = colorOf(region);
-  const units = canvas.scene?.grid?.units || "м";
   if (shape.type === "circle") drawCircle(look, shape, color, units);
   else drawCone(look, shape, color, units);
   placeBadge(region, shape, color);
@@ -281,9 +303,11 @@ function tickSpin() {
     return;
   }
   if (document.body.classList.contains("vd-no-anim")) return;
+  const dt = Math.min(4, canvas.app?.ticker?.deltaTime ?? 1);
+  const step = 0.003 * dt;
   for (const look of SPINNING) {
     if (look.destroyed || !look._spin || look._spin.destroyed) SPINNING.delete(look);
-    else look._spin.rotation += 0.003;
+    else look._spin.rotation += step;
   }
   if (!SPINNING.size) stopSpinTicker();
 }
@@ -318,7 +342,11 @@ export function registerZoneLook() {
     SPINNING.clear();
     stopSpinTicker();
   });
+  Hooks.on("updateScene", scene => {
+    if (scene?.id === canvas?.scene?.id) syncAllBadgeVisibility();
+  });
   Hooks.on("canvasReady", () => {
     if (SPINNING.size) startSpinTicker();
+    syncAllBadgeVisibility();
   });
 }

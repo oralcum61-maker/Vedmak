@@ -1067,7 +1067,7 @@ const loadTomes = () => Promise.all([ensureRareCss(), import("../campaign/tomes.
 
 export const tomesLazyApi = {
   create: opts => loadTomes().then(m => m.createWitcherTome(opts)),
-  openCreate: () => loadTomes().then(m => m.openCreateTomeDialog()),
+  openCreate: opts => loadTomes().then(m => m.openCreateTomeDialog(opts)),
   list: () => loadTomes().then(m => m.listVisibleTomes()),
   openFromItem: item => loadTomes().then(m => m.openTomeFromItem(item)),
   show: (journal, opts) => loadTomes().then(m => m.showTomeToPlayers(journal, opts)),
@@ -1080,15 +1080,69 @@ export const tomesLazyApi = {
   importJson: (raw, opts) => loadTomes().then(m => m.importTomeFromJson(raw, opts)),
   savePreset: (label, cfg) => loadTomes().then(m => m.saveCustomTomePreset(label, cfg)),
   deletePreset: key => loadTomes().then(m => m.deleteCustomTomePreset(key)),
-  presets: () => loadTomes().then(m => m.allTomePresets())
+  presets: () => loadTomes().then(m => m.allTomePresets()),
+  openLibrary: () => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./tome-library-app.mjs")]).then(([, m]) => m.openTomeLibrary())),
+  createFromTemplate: (templateId, opts) => Promise.all([ensureRareCss(), import("./tome-library-app.mjs")]).then(([, m]) => m.createTomeFromTemplate(templateId, opts)),
+  appendImagePage: (journal, opts) => loadTomes().then(m => m.appendImagePageToTome(journal, opts))
 };
 
-/** Лёгкая регистрация сокетов, кнопки «+ Фолиант» в Журнале и очистки loreVault при удалении записей. */
+export const partyJournalLazyApi = {
+  open: opts => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./party-journal.mjs")]).then(([, m]) => m.openPartyJournal(opts)))
+};
+
+export const playerTradeLazyApi = {
+  open: opts => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./player-trade.mjs")]).then(([, m]) => m.openPlayerTrade(opts)))
+};
+
+export const partyTransportLazyApi = {
+  open: () => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./party-transport-app.mjs")]).then(([, m]) => m.PartyTransportApp.open())),
+  get: () => import("../campaign/party-transport.mjs").then(m => m.getPartyTransport()),
+  summary: t => import("../campaign/party-transport.mjs").then(m => m.computeTransportSummary(t)),
+  create: (presetKey, overrides) => import("../campaign/party-transport.mjs").then(m => m.createPartyTransport(presetKey, overrides)),
+  switchPreset: presetKey => import("../campaign/party-transport.mjs").then(m => m.switchTransportPreset(presetKey)),
+  createCargo: () => import("../campaign/party-transport.mjs").then(m => m.createTransportCargoActor()),
+  countRations: actors => import("../campaign/party-transport.mjs").then(m => m.countAllRations(actors)),
+  consumeSupplies: opts => import("../campaign/party-transport.mjs").then(m => m.consumeTransportSupplies(opts)),
+  toggleUpgrade: (key, opts) => import("../campaign/party-transport.mjs").then(m => m.toggleTransportUpgrade(key, opts)),
+  adjustHp: delta => import("../campaign/party-transport.mjs").then(m => m.adjustTransportHp(delta)),
+  repairSkill: actor => import("../campaign/party-transport.mjs").then(m => m.repairTransportWithSkill(actor)),
+  repairCrowns: actor => import("../campaign/party-transport.mjs").then(m => m.repairTransportForCrowns(actor))
+};
+
+export const trophiesLazyApi = {
+  equipTrophy: (actor, itemId) => import("../campaign/trophies.mjs").then(m => m.equipTrophy(actor, itemId)),
+  unequipTrophy: actor => import("../campaign/trophies.mjs").then(m => m.unequipTrophy(actor)),
+  preserveTrophy: (actor, itemId, opts) => import("../campaign/trophies.mjs").then(m => m.preserveTrophy(actor, itemId, opts)),
+  activeTrophyFor: actor => import("../campaign/trophies.mjs").then(m => m.activeTrophyFor(actor)),
+  trophyFreshness: (item, nowSec) => import("../campaign/trophies.mjs").then(m => m.trophyFreshness(item, nowSec)),
+  buildTrophyContext: actor => import("../campaign/trophies.mjs").then(m => m.buildTrophyContext(actor))
+};
+
+export const wantedPostersLazyApi = {
+  openDialog: opts => Promise.all([ensureRareCss(), import("../campaign/wanted-posters.mjs")]).then(([, m]) => m.openWantedPosterDialog(opts)),
+  list: () => import("../campaign/wanted-posters.mjs").then(m => m.wantedPosters()),
+  buildFromActor: (actor, regionKey, overrides) => import("../campaign/wanted-posters.mjs").then(m => m.buildWantedPosterFromActor(actor, regionKey, overrides))
+};
+
+/** Лёгкая регистрация сокетов фолиантов/обмена, кнопок в Журнале и очистки loreVault при удалении записей. */
 export function registerTomesUiLazy() {
   registerLazyGMHandler("vedmakTomeOp", () => import("../campaign/tomes.mjs").then(m => {
     m.registerTomes();
     return m;
   }));
+
+  registerLazyGMHandler("playerTradeOp", () => import("./player-trade.mjs").then(m => {
+    m.registerPlayerTradeSockets();
+    return m;
+  }));
+
+  registerBroadcast("playerTradeSync", (data, senderId) => {
+    if (senderId && !game.users.get(senderId)?.isGM) return;
+    Promise.all([ensureRareCss(), import("./player-trade.mjs")]).then(([, m]) => {
+      m.registerPlayerTradeSockets();
+      m.handleTradeSync(data, senderId);
+    }).catch(() => {});
+  });
 
   registerBroadcast("vedmakTomeShow", (data, senderId) => {
     if (!game.users.get(senderId)?.isGM) return;
@@ -1096,17 +1150,37 @@ export function registerTomesUiLazy() {
   });
 
   Hooks.on("renderJournalDirectory", (_app, html) => {
-    if (!game.user?.isGM) return;
     const root = html instanceof HTMLElement ? html : html?.[0];
     const header = root?.querySelector(".directory-header .header-actions") ?? root?.querySelector(".directory-header");
-    if (!header || header.querySelector(".vd-tome-create-btn")) return;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "vd-tome-create-btn";
-    btn.innerHTML = '<i class="fa-solid fa-book-open"></i> + Фолиант';
-    btn.dataset.tooltip = "Создать ведьмачий фолиант, свиток с печатью, каменную табличку или полевой дневник";
-    btn.addEventListener("click", () => tomesLazyApi.openCreate());
-    header.append(btn);
+    if (!header) return;
+    if (!header.querySelector(".vd-pjournal-btn")) {
+      const pjBtn = document.createElement("button");
+      pjBtn.type = "button";
+      pjBtn.className = "vd-pjournal-btn";
+      pjBtn.innerHTML = '<i class="fa-solid fa-compass"></i> Журнал отряда';
+      pjBtn.dataset.tooltip = "Журнал ведьмака: задания, глоссарий НИП, найденные фолианты и летопись пути";
+      pjBtn.addEventListener("click", () => partyJournalLazyApi.open());
+      header.append(pjBtn);
+    }
+    if (!game.user?.isGM) return;
+    if (!header.querySelector(".vd-tome-create-btn")) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "vd-tome-create-btn";
+      btn.innerHTML = '<i class="fa-solid fa-book-open"></i> + Фолиант';
+      btn.dataset.tooltip = "Создать ведьмачий фолиант, свиток с печатью, каменную табличку или полевой дневник";
+      btn.addEventListener("click", () => tomesLazyApi.openCreate());
+      header.append(btn);
+    }
+    if (!header.querySelector(".vd-tome-lib-btn")) {
+      const libBtn = document.createElement("button");
+      libBtn.type = "button";
+      libBtn.className = "vd-tome-lib-btn";
+      libBtn.innerHTML = '<i class="fa-solid fa-book-bookmark"></i> Шаблоны';
+      libBtn.dataset.tooltip = "Библиотека 16 готовых ведьмачьих фолиантов, свитков, стел и дневников";
+      libBtn.addEventListener("click", () => tomesLazyApi.openLibrary());
+      header.append(libBtn);
+    }
   });
 
   // Контекстное меню Журналов (Foundry v14): в 1 клик оформить любой существующий JournalEntry как фолиант / свиток / табличку

@@ -1,0 +1,184 @@
+/* ============================== Транспорт отряда и полоса в Походном журнале (PLAN 4.368, Столп 3) ==============================
+   Стиль «Гравюра»: запечённые пластины, кованые шкалы, латунные печати улучшений.
+   ВНИМАНИЕ: <select> не стилизуется здесь (единый облик в styles/core/select.css).
+   Поля ввода используют только var(--vd-field*) / transparent; цветных полосок border-left нет. */
+
+.vd-pt-shell { gap: 10px; }
+.vd-pt-scroll {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px; padding-right: 3px;
+  scrollbar-width: thin; scrollbar-color: #50545d rgba(0, 0, 0, .35);
+}
+
+/* Шапка транспорта */
+.vd-pt-head { flex: none; align-items: center; gap: 12px; }
+.vd-pt-ident { display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; }
+.vd-pt-emblem {
+  width: 58px; height: 58px; flex: none; border-radius: 3px; overflow: hidden;
+  display: grid; place-items: center;
+  background: var(--vd-well, #0c0d0f); border: 1px solid rgba(201, 163, 82, .45);
+  box-shadow: var(--vd-sink-sm);
+}
+.vd-pt-emblem img { width: 100%; height: 100%; object-fit: contain; padding: 3px; }
+.vd-pt-title-col { display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-width: 0; }
+.vd-pt-name-inp {
+  width: 100%; max-width: 360px; height: 28px; padding: 0 8px;
+  font-family: var(--vd-font-head); font-size: 18px; color: var(--vd-silver, #f1ece0);
+  background: var(--vd-field); border: 1px solid var(--vd-field-edge); border-radius: var(--vd-field-r, 2px);
+  box-shadow: var(--vd-sink-sm);
+}
+.vd-pt-name-inp:focus { outline: none; border-color: var(--vd-field-focus); box-shadow: var(--vd-sink-sm), var(--vd-field-ring); }
+.vd-pt-pills { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.vd-pt-head-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px; flex: none; }
+
+/* Галерея выбора 6 архетипов */
+.vd-pt-presets {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+}
+.vd-pt-preset {
+  display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; border-radius: 3px;
+  text-align: left; color: var(--vd-text, #e2ddd0); cursor: var(--cursor-pointer, pointer);
+  background-color: var(--vd-plate, #1f2024);
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), rgba(0, 0, 0, .24)), var(--vd-s-plate, none);
+  background-size: 100% 100%, 512px 512px;
+  background-blend-mode: normal;
+  border: 1px solid var(--vd-edge, #060708);
+  box-shadow: var(--vd-lift-sm);
+  transition: border-color .15s ease, filter .15s ease;
+}
+body.vd-lite .vd-pt-preset { background-image: none; }
+.vd-pt-preset:hover { border-color: var(--vd-brass, #c9a352); filter: brightness(1.08); }
+.vd-pt-preset.is-cur {
+  border-color: var(--vd-brass, #c9a352);
+  box-shadow: var(--vd-lift-sm), inset 0 0 0 1px rgba(201, 163, 82, .55);
+}
+.vd-pt-preset img {
+  width: 44px; height: 44px; flex: none; object-fit: contain; padding: 3px;
+  background: var(--vd-well, #0c0d0f); border: 1px solid rgba(214, 205, 186, .2); border-radius: 3px;
+}
+.vd-pt-preset-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.vd-pt-preset-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.vd-pt-preset-head b { font-family: var(--vd-font-head); font-size: 14.5px; font-weight: 400; color: var(--vd-silver, #f1ece0); }
+.vd-pt-preset-stats { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: #cfc6b4; }
+.vd-pt-preset-stats b { color: var(--vd-brass-lite, #f0d68f); font-weight: 600; }
+.vd-pt-preset-body p { margin: 0; font-size: 11px; line-height: 1.35; color: var(--vd-ash, #a8a296); }
+
+/* 4 карточки состояния */
+.vd-pt-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.vd-pt-tile { display: flex; flex-direction: column; gap: 7px; }
+.vd-pt-tile h3 i { color: var(--vd-brass, #c9a352); margin-right: 4px; }
+
+/* Кованая шкала прочности / загрузки */
+.vd-pt-bar {
+  position: relative; height: 18px; border-radius: 2px; overflow: hidden;
+  background: var(--vd-well, #0c0d0f); border: 1px solid #040405;
+  box-shadow: var(--vd-sink-sm);
+}
+.vd-pt-fill {
+  position: absolute; inset: 0 auto 0 0; display: block;
+  background: linear-gradient(90deg, #4b693c, #7f9a6c);
+  transition: width .2s ease;
+}
+.vd-pt-bar.warn .vd-pt-fill,
+.vd-pt-mini-bar.warn .vd-pt-fill { background: linear-gradient(90deg, #8c6222, #c9973e); }
+.vd-pt-bar.bad .vd-pt-fill,
+.vd-pt-mini-bar.bad .vd-pt-fill { background: linear-gradient(90deg, #751f14, #b8432c); }
+.vd-pt-bar.load .vd-pt-fill { background: linear-gradient(90deg, #5e5034, #b69454); }
+.vd-pt-bar-lbl {
+  position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; height: 100%;
+  font: 600 10.5px/1 var(--vd-font-body); color: #f6f1e6; text-shadow: 0 1px 2px #000;
+}
+
+.vd-pt-row-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.vd-pt-cargo-ctl { display: flex; align-items: center; gap: 6px; }
+.vd-pt-cargo-ctl select { flex: 1 1 auto; min-width: 0; }
+.vd-pt-inline-nums { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.vd-pt-inline-nums input { width: 72px; }
+.vd-pt-supply-lines { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.vd-pt-sline { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.vd-pt-sline b { color: var(--vd-silver, #f1ece0); }
+.vd-pt-sline b.vd-pt-bad,
+.vd-pt-strip b.vd-pt-bad { color: var(--vd-blood-lite, #e0937f); }
+.vd-pt-shelter-desc { margin: 0; font-size: 12px; line-height: 1.4; color: #d6cfc0; }
+.vd-pt-crew-grid { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.vd-pt-crew-fld { display: flex; align-items: center; gap: 6px; flex: 1 1 160px; font-size: 11.5px; color: #bdb5a5; }
+.vd-pt-crew-fld input { flex: 1 1 auto; min-width: 100px; }
+
+/* Сетка улучшений 2×3 */
+.vd-pt-upgrades { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.vd-pt-upg {
+  display: flex; flex-direction: column; gap: 6px; padding: 8px 9px; border-radius: 3px;
+  background: var(--vd-well, #0c0d0f); border: 1px solid rgba(214, 205, 186, .16);
+  box-shadow: var(--vd-sink-sm);
+}
+.vd-pt-upg.is-on {
+  background-color: #211d16;
+  border-color: rgba(201, 163, 82, .65);
+  box-shadow: var(--vd-lift-sm), inset 0 0 0 1px rgba(201, 163, 82, .25);
+}
+.vd-pt-upg-top { display: flex; align-items: center; gap: 7px; }
+.vd-pt-upg-ico {
+  width: 28px; height: 28px; flex: none; border-radius: 2px; display: grid; place-items: center;
+  background: #17181c; border: 1px solid rgba(214, 205, 186, .2); color: var(--vd-ash, #a8a296); font-size: 12px;
+}
+.vd-pt-upg.is-on .vd-pt-upg-ico {
+  background: #2f2414; border-color: var(--vd-brass, #c9a352); color: var(--vd-brass-lite, #f0d68f);
+}
+.vd-pt-upg-head { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.vd-pt-upg-head b { font-size: 12px; line-height: 1.2; color: var(--vd-silver, #f1ece0); }
+.vd-pt-upg-cost { font-size: 10.5px; color: var(--vd-brass, #c9a352); }
+.vd-pt-upg-desc { margin: 0; flex: 1 1 auto; font-size: 11px; line-height: 1.35; color: var(--vd-ash, #a8a296); }
+.vd-pt-upg.is-on .vd-pt-upg-desc { color: #dad2c2; }
+.vd-pt-upg-acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+
+/* Заметки */
+.vd-pt-notes-read { margin: 0; font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; color: #ddd6c6; }
+.vd-pt-empty-player { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 32px 18px; }
+.vd-pt-empty-player i { font-size: 28px; color: var(--vd-brass, #c9a352); opacity: .75; }
+.vd-pt-empty-player p { margin: 0; }
+
+/* Компактная полоса «Транспорт отряда» внутри Походного журнала (TravelPlannerApp) */
+.vd-pt-strip {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 7px 10px; border-radius: 3px;
+  background-color: var(--vd-plate, #1f2024);
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), rgba(0, 0, 0, .24)), var(--vd-s-plate, none);
+  background-size: 100% 100%, 512px 512px;
+  background-blend-mode: normal;
+  border: 1px solid var(--vd-edge, #060708);
+  box-shadow: var(--vd-lift-sm), inset 0 0 0 1px rgba(201, 163, 82, .22);
+}
+body.vd-lite .vd-pt-strip { background-image: none; }
+.vd-pt-strip.is-empty {
+  box-shadow: var(--vd-sink-sm);
+  border-color: rgba(214, 205, 186, .18);
+}
+.vd-pt-strip-main { display: flex; align-items: center; gap: 9px; flex: 1 1 320px; min-width: 0; }
+.vd-pt-strip-ico {
+  width: 34px; height: 34px; flex: none; border-radius: 3px; object-fit: contain; padding: 2px;
+  background: var(--vd-well, #0c0d0f); border: 1px solid rgba(201, 163, 82, .38);
+}
+.vd-pt-strip-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 auto; }
+.vd-pt-strip-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: var(--vd-silver, #f1ece0); }
+.vd-pt-strip-title b { font-family: var(--vd-font-head); font-size: 14.5px; font-weight: 400; }
+.vd-pt-strip-bars { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11px; color: #cfc6b4; }
+.vd-pt-mini-bar {
+  position: relative; width: 92px; height: 11px; border-radius: 2px; overflow: hidden; flex: none;
+  background: var(--vd-well, #0c0d0f); border: 1px solid #040405;
+}
+.vd-pt-mini-bar .vd-pt-fill { height: 100%; }
+.vd-pt-mini-bar span {
+  position: relative; z-index: 1; display: grid; place-items: center; height: 100%;
+  font: 600 8.5px/1 var(--vd-font-body); color: #fff; text-shadow: 0 1px 1px #000;
+}
+
+@media (max-width: 720px) {
+  .vd-pt-presets,
+  .vd-pt-metrics,
+  .vd-pt-upgrades { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vd-pt-preset,
+  .vd-pt-fill { transition: none; }
+}

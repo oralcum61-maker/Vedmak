@@ -110,6 +110,12 @@ export class RelationMapView {
     this.autoView = false;
     this.drag = null;
     this.linkFrom = null;
+    this.raf = 0;
+    /** Пул SVG-элементов связей (`edgeId -> { g, hit, line, arrow, lab, shade, t, e, index, total }`) для обновления без перестройки DOM. */
+    this.edgeRefs = new Map();
+    /** Индекс смежности (`nodeId -> Set<edgeId>`, включая параллельные связи той же пары узлов). */
+    this.nodeEdges = new Map();
+    this.farEdges = new Set();
     this.build();
     MOUNTED.add(this);
     this.refresh();
@@ -118,6 +124,7 @@ export class RelationMapView {
   get alive() { return this.host.isConnected; }
 
   destroy() {
+    if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
     this.ro?.disconnect();
     MOUNTED.delete(this);
   }
@@ -430,6 +437,42 @@ export class RelationMapView {
     }
   }
 
+  /** Расчёт геометрии одной связи по её индексу в паре узлов. */
+  _calcEdgeGeo(e, index, total) {
+    const lo = e.a < e.b ? e.a : e.b, hi = e.a < e.b ? e.b : e.a;
+    const P = this.pos(this.shown.byId.get(lo)), Q = this.pos(this.shown.byId.get(hi));
+    const dx = Q.x - P.x, dy = Q.y - P.y, len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len;
+    const bend = this.localBend.has(e.id) ? this.localBend.get(e.id) : e.bend;
+    const bent = Number.isFinite(bend);
+    const off = bent ? bend : (index - (total - 1) / 2) * 46;
+    const C = { x: (P.x + Q.x) / 2 + nx * off * 2, y: (P.y + Q.y) / 2 + ny * off * 2 };
+    const A = this.pos(this.shown.byId.get(e.a)), B = this.pos(this.shown.byId.get(e.b));
+    const trim = (from, to, d) => {
+      const vx = to.x - from.x, vy = to.y - from.y, l = Math.hypot(vx, vy) || 1;
+      return { x: from.x + vx / l * d, y: from.y + vy / l * d };
+    };
+    const ctrl = off ? C : { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
+    const a1 = trim(A, ctrl, R + 6), b1 = trim(B, ctrl, R + 6);
+    const mid = { x: 0.25 * a1.x + 0.5 * ctrl.x + 0.25 * b1.x, y: 0.25 * a1.y + 0.5 * ctrl.y + 0.25 * b1.y };
+    return { e, a1, b1, ctrl, mid, bent, far: len < (R + 8) * 2, index, total, chord: { x: (P.x + Q.x) / 2, y: (P.y + Q.y) / 2, nx, ny } };
+  }
+
+  _arrowPath(tip, from) {
+    const vx = tip.x - from.x, vy = tip.y - from.y, l = Math.hypot(vx, vy) || 1;
+    const ux = vx / l, uy = vy / l, s = 11;
+    const bx = tip.x - ux * s, by = tip.y - uy * s;
+    return `M${tip.x} ${tip.y}L${bx - uy * s * 0.5} ${by + ux * s * 0.5}L${bx + uy * s * 0.5} ${by - ux * s * 0.5}Z`;
+  }
+
+  _pointOnEdge(g, t) {
+    const mt = 1 - t;
+    return {
+      x: mt * mt * g.a1.x + 2 * mt * t * g.ctrl.x + t * t * g.b1.x,
+      y: mt * mt * g.a1.y + 2 * mt * t * g.ctrl.y + t * t * g.b1.y
+    };
+  }
+
   /** Геометрия связей: несколько связей одной пары расходятся дугами. */
   edgeGeometry() {
     const groups = new Map();
@@ -442,25 +485,7 @@ export class RelationMapView {
     const out = [];
     for (const list of groups.values()) {
       list.sort((x, y) => (x.id < y.id ? -1 : 1));
-      list.forEach((e, i) => {
-        const lo = e.a < e.b ? e.a : e.b, hi = e.a < e.b ? e.b : e.a;
-        const P = this.pos(this.shown.byId.get(lo)), Q = this.pos(this.shown.byId.get(hi));
-        const dx = Q.x - P.x, dy = Q.y - P.y, len = Math.hypot(dx, dy) || 1;
-        const nx = -dy / len, ny = dx / len;
-        const bend = this.localBend.has(e.id) ? this.localBend.get(e.id) : e.bend;
-        const bent = Number.isFinite(bend);
-        const off = bent ? bend : (i - (list.length - 1) / 2) * 46;
-        const C = { x: (P.x + Q.x) / 2 + nx * off * 2, y: (P.y + Q.y) / 2 + ny * off * 2 };
-        const A = this.pos(this.shown.byId.get(e.a)), B = this.pos(this.shown.byId.get(e.b));
-        const trim = (from, to, d) => {
-          const vx = to.x - from.x, vy = to.y - from.y, l = Math.hypot(vx, vy) || 1;
-          return { x: from.x + vx / l * d, y: from.y + vy / l * d };
-        };
-        const ctrl = off ? C : { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
-        const a1 = trim(A, ctrl, R + 6), b1 = trim(B, ctrl, R + 6);
-        const mid = { x: 0.25 * a1.x + 0.5 * ctrl.x + 0.25 * b1.x, y: 0.25 * a1.y + 0.5 * ctrl.y + 0.25 * b1.y };
-        out.push({ e, a1, b1, ctrl, mid, bent, far: len < (R + 8) * 2, chord: { x: (P.x + Q.x) / 2, y: (P.y + Q.y) / 2, nx, ny } });
-      });
+      list.forEach((e, i) => out.push(this._calcEdgeGeo(e, i, list.length)));
     }
     return out;
   }
@@ -469,20 +494,26 @@ export class RelationMapView {
     this.gEdges.replaceChildren();
     this.gLabels.replaceChildren();
     this.labelPos = new Map();
+    this.edgeRefs = new Map();
+    this.nodeEdges = new Map();
+    this.farEdges = new Set();
     const act = this.activeSet();
+    const addAdj = (nid, eid) => {
+      let set = this.nodeEdges.get(nid);
+      if (!set) { set = new Set(); this.nodeEdges.set(nid, set); }
+      set.add(eid);
+    };
     // Препятствия для подписей: жетоны с именами, затем уже поставленные подписи
     const boxes = this.shown.nodes.map(n => {
       const p = this.pos(n), nw = Math.min(24, this.nodeName(n).length) * 8 + 8;
       return { x0: p.x - Math.max(R + 6, nw / 2), x1: p.x + Math.max(R + 6, nw / 2), y0: p.y - R - 6, y1: p.y + R + 24 };
     });
     const overlap = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
-    const at = (g, t) => ({
-      x: (1 - t) * (1 - t) * g.a1.x + 2 * (1 - t) * t * g.ctrl.x + t * t * g.b1.x,
-      y: (1 - t) * (1 - t) * g.a1.y + 2 * (1 - t) * t * g.ctrl.y + t * t * g.b1.y
-    });
     for (const geo of this.edgeGeometry()) {
       const { e, a1, b1, ctrl, far } = geo;
-      if (far) continue;
+      addAdj(e.a, e.id);
+      addAdj(e.b, e.id);
+      if (far) { this.farEdges.add(e.id); continue; }
       const t = edgeStyle(e);
       const cls = ["rm-edge"];
       if (e.hidden) cls.push("is-hidden");
@@ -490,41 +521,78 @@ export class RelationMapView {
       if (act && act.edges.has(e.id)) cls.push("is-hot");
       const g = svgEl("g", { class: cls.join(" "), "data-edge": e.id, style: `--rm-c:${t.color}` }, this.gEdges);
       const d = `M${a1.x} ${a1.y} Q${ctrl.x} ${ctrl.y} ${b1.x} ${b1.y}`;
-      svgEl("path", { class: "rm-hit", d }, g);
-      svgEl("path", { class: "rm-line", d, "stroke-dasharray": t.dash ?? null, "stroke-width": t.width }, g);
-      const arrow = (tip, from) => {
-        const vx = tip.x - from.x, vy = tip.y - from.y, l = Math.hypot(vx, vy) || 1;
-        const ux = vx / l, uy = vy / l, s = 11;
-        const bx = tip.x - ux * s, by = tip.y - uy * s;
-        svgEl("path", { class: "rm-arrow", d: `M${tip.x} ${tip.y}L${bx - uy * s * 0.5} ${by + ux * s * 0.5}L${bx + uy * s * 0.5} ${by - ux * s * 0.5}Z` }, g);
-      };
-      if (e.dir === "ab") arrow(b1, ctrl);
-      if (e.dir === "ba") arrow(a1, ctrl);
+      const hit = svgEl("path", { class: "rm-hit", d }, g);
+      const line = svgEl("path", { class: "rm-line", d, "stroke-dasharray": t.dash ?? null, "stroke-width": t.width }, g);
+      let arrow = null;
+      if (e.dir === "ab") arrow = svgEl("path", { class: "rm-arrow", d: this._arrowPath(b1, ctrl) }, g);
+      else if (e.dir === "ba") arrow = svgEl("path", { class: "rm-arrow", d: this._arrowPath(a1, ctrl) }, g);
 
       // Подпись: вид связи плашкой, заметка — строкой под ней
       const text = e.hidden ? `${t.label} · скрыто` : t.label;
       const w = Math.round(text.length * 7.1 + 16);
       const note = e.note ? short(e.note, 34) : "";
       const lw = Math.max(w, note.length * 6.2), lh = note ? 36 : 22;
-      let mid = geo.mid, best = Infinity;
+      let mid = geo.mid, best = Infinity, bestT = 0.5;
       // Изогнутую руками линию подпись держит на вершине дуги — за неё и тянут
       for (const tt of geo.bent ? [0.5] : [0.5, 0.4, 0.6, 0.32, 0.68, 0.25, 0.75]) {
-        const p = at(geo, tt);
+        const p = this._pointOnEdge(geo, tt);
         const b = { x0: p.x - lw / 2, x1: p.x + lw / 2, y0: p.y - 11, y1: p.y - 11 + lh };
         const cost = boxes.reduce((sum, o) => sum + overlap(b, o), 0) + Math.abs(tt - 0.5) * 40;
-        if (cost < best) { best = cost; mid = p; }
+        if (cost < best) { best = cost; mid = p; bestT = tt; }
         if (cost <= 0) break;
       }
       boxes.push({ x0: mid.x - lw / 2, x1: mid.x + lw / 2, y0: mid.y - 11, y1: mid.y - 11 + lh });
       this.labelPos.set(e.id, mid);
       const lab = svgEl("g", { class: cls.join(" ").replace("rm-edge", "rm-lab") + (this.readOnly ? "" : " is-bendable"), "data-edge": e.id, style: `--rm-c:${t.color}`, transform: `translate(${mid.x} ${mid.y})` }, this.gLabels);
-      shadeEl(lab, w + 1, 21, 3.5, LAB_SHADE, 0, 0);
+      const shade = shadeEl(lab, w + 1, 21, 3.5, LAB_SHADE, 0, 0);
       svgEl("rect", { x: -w / 2, y: -10, width: w, height: 20, rx: 3 }, lab);
       svgEl("text", { class: "rm-lab-t", y: 4 }, lab).textContent = text.toUpperCase();
       if (e.note) {
         svgEl("text", { class: "rm-note", y: 23 }, lab).textContent = note;
         if (note !== e.note) lab.dataset.tooltip = esc(e.note);
       }
+      this.edgeRefs.set(e.id, { g, hit, line, arrow, lab, shade, t: bestT, e, index: geo.index, total: geo.total });
+    }
+  }
+
+  /** Быстрое обновление затронутых связей на месте во время перетаскивания (без перестройки SVG и поиска коллизий). */
+  updateEdgesInPlace(edgeIds) {
+    if (!edgeIds) return;
+    for (const id of edgeIds) {
+      const ref = this.edgeRefs.get(id);
+      if (!ref) {
+        if (this.farEdges?.has(id)) {
+          const e = this.shown?.edges.find(x => x.id === id);
+          if (e && this.shown.byId.has(e.a) && this.shown.byId.has(e.b)) {
+            const A = this.pos(this.shown.byId.get(e.a)), B = this.pos(this.shown.byId.get(e.b));
+            if (Math.hypot(B.x - A.x, B.y - A.y) >= (R + 8) * 2) {
+              this.renderEdges();
+              return;
+            }
+          }
+        }
+        continue;
+      }
+      const { e, index, total } = ref;
+      if (!this.shown?.byId.has(e.a) || !this.shown.byId.has(e.b)) continue;
+      const geo = this._calcEdgeGeo(e, index, total);
+      if (geo.far) {
+        ref.g.style.display = "none";
+        ref.lab.style.display = "none";
+        continue;
+      }
+      if (ref.g.style.display) ref.g.style.display = "";
+      if (ref.lab.style.display) ref.lab.style.display = "";
+      const { a1, b1, ctrl } = geo;
+      const d = `M${a1.x} ${a1.y} Q${ctrl.x} ${ctrl.y} ${b1.x} ${b1.y}`;
+      ref.hit.setAttribute("d", d);
+      ref.line.setAttribute("d", d);
+      if (ref.arrow) {
+        ref.arrow.setAttribute("d", e.dir === "ab" ? this._arrowPath(b1, ctrl) : this._arrowPath(a1, ctrl));
+      }
+      const mid = this._pointOnEdge(geo, geo.bent ? 0.5 : (ref.t ?? 0.5));
+      ref.lab.setAttribute("transform", `translate(${mid.x} ${mid.y})`);
+      this.labelPos?.set(id, mid);
     }
   }
 
@@ -605,10 +673,19 @@ export class RelationMapView {
     this.setView({ cx: p.x, cy: p.y, k: this.view?.k ?? 1 });
   }
 
-  toWorld(clientX, clientY) {
-    const m = this.svg.getScreenCTM();
-    if (!m) return { x: 0, y: 0 };
-    const pt = new globalThis.DOMPoint(clientX, clientY).matrixTransform(m.inverse());
+  toWorld(a, b, invCtm = null) {
+    let clientX, clientY, inv;
+    if (typeof a === "object" && a !== null) {
+      clientX = a.clientX; clientY = a.clientY; inv = b ?? null;
+    } else {
+      clientX = a; clientY = b; inv = invCtm;
+    }
+    if (!inv) {
+      const m = this.svg.getScreenCTM();
+      if (!m) return { x: 0, y: 0 };
+      inv = m.inverse();
+    }
+    const pt = new globalThis.DOMPoint(clientX, clientY).matrixTransform(inv);
     return { x: pt.x, y: pt.y };
   }
 
@@ -742,6 +819,7 @@ export class RelationMapView {
     const multi = e.ctrlKey || e.metaKey;
     this.capture(e);
     const start = { x: e.clientX, y: e.clientY };
+    const invCtm = this.svg.getScreenCTM()?.inverse() ?? null;
     if (this.linkFrom && nodeEl) {
       // «Связать с…» из меню узла: следующий щелчок по узлу
       this.drag = { mode: "linkpick", id: nodeEl.dataset.id, start };
@@ -753,29 +831,47 @@ export class RelationMapView {
       return;
     }
     if (nodeEl && !this.readOnly && (handle || e.shiftKey)) {
-      this.drag = { mode: "link", from: nodeEl.dataset.id, start };
+      this.drag = { mode: "link", from: nodeEl.dataset.id, start, invCtm };
       return;
     }
     if (nodeEl) {
       const n = this.shown.byId.get(nodeEl.dataset.id);
-      const w = this.toWorld(e.clientX, e.clientY);
+      const w = this.toWorld(e, invCtm);
       // Узел из выделенной группы тянет за собой всю группу
       if (this.sel.size > 1 && this.sel.has(n.id) && !this.readOnly) {
-        const from = new Map([...this.sel].map(id => [id, { ...this.pos(this.shown.byId.get(id)) }]));
-        this.drag = { mode: "group", id: n.id, start, w0: w, from, moved: false };
+        const ids = [...this.sel];
+        const from = new Map(ids.map(id => [id, { ...this.pos(this.shown.byId.get(id)) }]));
+        const els = new Map(ids.map(id => [id, this.gNodes.querySelector(`[data-id="${id}"]`)]));
+        const edges = new Set();
+        for (const id of ids) {
+          const adj = this.nodeEdges.get(id);
+          if (adj) for (const eid of adj) edges.add(eid);
+        }
+        this.drag = { mode: "group", id: n.id, start, w0: w, from, els, edges, invCtm, moved: false };
         return;
       }
       const p = this.pos(n);
-      this.drag = { mode: "node", id: n.id, start, grab: { x: w.x - p.x, y: w.y - p.y }, moved: false, el: nodeEl };
+      this.drag = { mode: "node", id: n.id, start, grab: { x: w.x - p.x, y: w.y - p.y }, moved: false, el: nodeEl, invCtm };
       return;
     }
     if (edgeEl) {
       const onLabel = !!e.target.closest?.(".rm-lab");
-      this.drag = { mode: "edge", id: edgeEl.dataset.edge, start, bend: onLabel && !this.readOnly, moved: false };
+      const bend = onLabel && !this.readOnly;
+      let chord = null;
+      if (bend) {
+        const edge = this.shown.edges.find(x => x.id === edgeEl.dataset.edge);
+        if (edge && this.shown.byId.has(edge.a) && this.shown.byId.has(edge.b)) {
+          const lo = edge.a < edge.b ? edge.a : edge.b, hi = edge.a < edge.b ? edge.b : edge.a;
+          const P = this.pos(this.shown.byId.get(lo)), Q = this.pos(this.shown.byId.get(hi));
+          const dx = Q.x - P.x, dy = Q.y - P.y, len = Math.hypot(dx, dy) || 1;
+          chord = { x: (P.x + Q.x) / 2, y: (P.y + Q.y) / 2, nx: -dy / len, ny: dx / len };
+        }
+      }
+      this.drag = { mode: "edge", id: edgeEl.dataset.edge, start, bend, chord, invCtm, moved: false };
       return;
     }
     // Пустое место: рамка выделения; с Shift или Ctrl — добавить к выделенному; щелчок без протяжки — снять выделение
-    this.drag = { mode: "box", start, w0: this.toWorld(e.clientX, e.clientY), add: multi || e.shiftKey, moved: false };
+    this.drag = { mode: "box", start, w0: this.toWorld(e, invCtm), invCtm, add: multi || e.shiftKey, moved: false };
   }
 
   onMove(e) {
@@ -793,7 +889,7 @@ export class RelationMapView {
     if (d.mode === "box") {
       if (dist < 4 && !d.moved) return;
       d.moved = true;
-      const w = this.toWorld(e.clientX, e.clientY);
+      const w = this.toWorld(e, d.invCtm);
       d.w1 = w;
       this.boxEl.setAttribute("x", Math.min(d.w0.x, w.x));
       this.boxEl.setAttribute("y", Math.min(d.w0.y, w.y));
@@ -804,56 +900,74 @@ export class RelationMapView {
     }
     if (d.mode === "group") {
       if (dist < 4 && !d.moved) return;
-      if (!d.moved) { d.moved = true; this.closePop(); }
-      const w = this.toWorld(e.clientX, e.clientY);
+      if (!d.moved) {
+        d.moved = true;
+        this.closePop();
+        for (const el of d.els.values()) el?.classList.add("is-drag");
+      }
+      const w = this.toWorld(e, d.invCtm);
       const dx = Math.round(w.x - d.w0.x), dy = Math.round(w.y - d.w0.y);
       for (const [id, p] of d.from) {
         const np = { x: p.x + dx, y: p.y + dy };
         this.localPos.set(id, np);
-        const el = this.gNodes.querySelector(`[data-id="${id}"]`);
-        if (el) { el.classList.add("is-drag"); el.setAttribute("transform", `translate(${np.x} ${np.y})`); }
+        let el = d.els.get(id);
+        if (!el?.isConnected) {
+          el = this.gNodes.querySelector(`[data-id="${id}"]`);
+          if (el) { d.els.set(id, el); el.classList.add("is-drag"); }
+        }
+        el?.setAttribute("transform", `translate(${np.x} ${np.y})`);
       }
-      if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.renderEdges(); });
+      if (!this.raf && d.edges.size) {
+        const edgeIds = d.edges;
+        this.raf = requestAnimationFrame(() => { this.raf = 0; this.updateEdgesInPlace(edgeIds); });
+      }
       return;
     }
     if (d.mode === "node") {
       if (this.readOnly || (dist < 4 && !d.moved)) return;
       if (!d.moved) { d.moved = true; this.closePop(); d.el.classList.add("is-drag"); }
-      const w = this.toWorld(e.clientX, e.clientY);
+      const w = this.toWorld(e, d.invCtm);
       const p = { x: Math.round(w.x - d.grab.x), y: Math.round(w.y - d.grab.y) };
       this.localPos.set(d.id, p);
       // Карту могли перерисовать по чужой правке — узел тогда уже новый элемент
-      if (!d.el.isConnected) d.el = this.gNodes.querySelector(`[data-id="${d.id}"]`) ?? d.el;
-      d.el.classList.add("is-drag");
+      if (!d.el.isConnected) {
+        d.el = this.gNodes.querySelector(`[data-id="${d.id}"]`) ?? d.el;
+        d.el?.classList.add("is-drag");
+      }
       d.el.setAttribute("transform", `translate(${p.x} ${p.y})`);
-      if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.renderEdges(); });
+      if (!this.raf) {
+        const edgeIds = this.nodeEdges.get(d.id);
+        if (edgeIds?.size) this.raf = requestAnimationFrame(() => { this.raf = 0; this.updateEdgesInPlace(edgeIds); });
+      }
       return;
     }
     if (d.mode === "edge" && d.bend) {
       if (dist < 4 && !d.moved) return;
-      const geo = this.edgeGeometry().find(g => g.e.id === d.id);
-      if (!geo) return;
+      if (!d.chord) return;
       if (!d.moved) { d.moved = true; this.closePop(); this.svg.classList.add("is-bending"); }
       // Вершина дуги — под курсором: изгиб = расстояние от середины хорды по нормали
-      const w = this.toWorld(e.clientX, e.clientY);
-      const { x, y, nx, ny } = geo.chord;
+      const w = this.toWorld(e, d.invCtm);
+      const { x, y, nx, ny } = d.chord;
       const v = Math.round((w.x - x) * nx + (w.y - y) * ny);
       this.localBend.set(d.id, Math.abs(v) < 8 ? 0 : v);
-      if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.renderEdges(); });
+      if (!this.raf) {
+        const edgeId = d.id;
+        this.raf = requestAnimationFrame(() => { this.raf = 0; this.updateEdgesInPlace([edgeId]); });
+      }
       return;
     }
     if (d.mode === "link") {
       const from = this.pos(this.shown.byId.get(d.from));
-      const w = this.toWorld(e.clientX, e.clientY);
+      const w = this.toWorld(e, d.invCtm);
       this.temp.setAttribute("d", `M${from.x} ${from.y}L${w.x} ${w.y}`);
-      const over = this.nodeAt(e.clientX, e.clientY);
+      const over = this.nodeAt(e.clientX, e.clientY, d.invCtm);
       for (const el of this.gNodes.querySelectorAll(".is-target")) el.classList.remove("is-target");
       if (over && over !== d.from) this.gNodes.querySelector(`[data-id="${over}"]`)?.classList.add("is-target");
     }
   }
 
-  nodeAt(clientX, clientY) {
-    const w = this.toWorld(clientX, clientY);
+  nodeAt(clientX, clientY, invCtm = null) {
+    const w = this.toWorld(clientX, clientY, invCtm);
     let best = null, bd = Infinity;
     for (const n of this.shown.nodes) {
       const p = this.pos(n), dd = Math.hypot(p.x - w.x, p.y - w.y);
@@ -865,10 +979,18 @@ export class RelationMapView {
   async onUp(e, cancelled = false) {
     const d = this.drag;
     this.drag = null;
-    this.svg.classList.remove("is-panning");
+    if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
+    this.svg.classList.remove("is-panning", "is-bending");
     if (this.svg.hasPointerCapture?.(e.pointerId)) this.svg.releasePointerCapture(e.pointerId);
     this.boxEl.setAttribute("visibility", "hidden");
-    if (!d || cancelled) { this.temp.setAttribute("d", ""); return; }
+    if (!d || cancelled) {
+      this.temp.setAttribute("d", "");
+      if (d?.moved && (d.mode === "node" || d.mode === "group" || d.mode === "edge")) {
+        for (const el of this.gNodes.querySelectorAll(".is-drag")) el.classList.remove("is-drag");
+        this.renderEdges();
+      }
+      return;
+    }
     const click = Math.hypot(e.clientX - d.start.x, e.clientY - d.start.y) < 4;
     if (d.mode === "pan") return;
     if (d.mode === "box") {
@@ -899,13 +1021,14 @@ export class RelationMapView {
     if (d.mode === "link") {
       this.temp.setAttribute("d", "");
       for (const el of this.gNodes.querySelectorAll(".is-target")) el.classList.remove("is-target");
-      const to = this.nodeAt(e.clientX, e.clientY);
+      const to = this.nodeAt(e.clientX, e.clientY, d.invCtm);
       if (to && to !== d.from) this.openTypePicker(d.from, to);
       return;
     }
     if (d.mode === "group") {
       for (const el of this.gNodes.querySelectorAll(".is-drag")) el.classList.remove("is-drag");
       if (d.moved) {
+        this.renderEdges();
         const moves = [...d.from.keys()].map(id => ({ id, ...this.localPos.get(id) })).filter(m => Number.isFinite(m.x));
         const res = moves.length ? await this.op({ op: "moveNodes", moves }) : null;
         if (!res) { for (const id of d.from.keys()) this.localPos.delete(id); this.render(); }
@@ -919,6 +1042,7 @@ export class RelationMapView {
     if (d.mode === "node") {
       for (const el of this.gNodes.querySelectorAll(".is-drag")) el.classList.remove("is-drag");
       if (d.moved) {
+        this.renderEdges();
         const p = this.localPos.get(d.id);
         const res = p ? await this.op({ op: "moveNode", id: d.id, x: p.x, y: p.y }) : null;
         if (!res) { this.localPos.delete(d.id); this.render(); }
@@ -928,7 +1052,7 @@ export class RelationMapView {
       return;
     }
     if (d.mode === "edge" && d.moved) {
-      this.svg.classList.remove("is-bending");
+      this.renderEdges();
       const v = this.localBend.get(d.id);
       // Почти прямая — значит «выпрямить»: линия снова расходится с соседями сама
       const res = await this.op({ op: "bendEdge", id: d.id, bend: v === 0 ? null : v });
@@ -1614,8 +1738,8 @@ class RelationWindow extends ApplicationV2 {
     content.replaceChildren(result);
   }
 
-  _onRender(context, options) {
-    super._onRender(context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     const host = this.element.querySelector(".vd-rmap");
     this.view = mountRelationMap(host, { focusUuid: this.focusUuid, mapId: this.mapId, key: "window", inWindow: true });
   }

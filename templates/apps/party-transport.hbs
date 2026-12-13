@@ -1,0 +1,270 @@
+<div class="vd-tool-shell vd-pt-shell">
+  {{#if hasTransport}}
+  <header class="vd-tool-head vd-pt-head">
+    <div class="vd-pt-ident">
+      <div class="vd-pt-emblem">
+        <img src="{{summary.img}}" alt="{{summary.name}}" width="56" height="56" loading="lazy" decoding="async">
+      </div>
+      <div class="vd-pt-title-col">
+        <div class="vd-tool-kicker">
+          <i class="{{summary.icon}}" aria-hidden="true"></i>
+          {{summary.presetLabel}} · {{summary.terrainTag}}
+        </div>
+        {{#if isGM}}
+        <input class="vd-pt-name-inp" type="text" name="transportName" value="{{summary.name}}" maxlength="80" aria-label="Название транспорта">
+        {{else}}
+        <h2>{{summary.name}}</h2>
+        {{/if}}
+        <div class="vd-pt-pills">
+          <span class="vd-pill gold"><i class="fa-solid fa-route" aria-hidden="true"></i> {{summary.kmDay}} км/д</span>
+          <span class="vd-pill"><i class="fa-solid fa-tent" aria-hidden="true"></i> Укрытие +{{summary.shelterBonus}}</span>
+          <span class="vd-pill"><i class="fa-solid fa-shield" aria-hidden="true"></i> ПБ {{summary.sp}}</span>
+          {{#if summary.overloaded}}
+          <span class="vd-pill tone-danger"><i class="fa-solid fa-weight-hanging" aria-hidden="true"></i> Перегруз! ×0.75 скорости</span>
+          {{/if}}
+          {{#if summary.broken}}
+          <span class="vd-pill tone-danger"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Повреждён! Требуется ремонт</span>
+          {{/if}}
+          {{#if summary.speedNotesText}}
+          <span class="vd-pill tone-amber">{{summary.speedNotesText}}</span>
+          {{/if}}
+        </div>
+      </div>
+    </div>
+    <div class="vd-pt-head-acts">
+      {{#if summary.canOpenCargo}}
+      <button type="button" class="vd-tbtn accent" data-action="openCargo"><i class="fa-solid fa-box-open" aria-hidden="true"></i> Открыть багажник</button>
+      {{else if isGM}}
+      <button type="button" class="vd-tbtn accent" data-action="createCargo"><i class="fa-solid fa-plus" aria-hidden="true"></i> Создать багажник-актёр</button>
+      {{/if}}
+      <button type="button" class="vd-tbtn" data-action="openCamp"><i class="fa-solid fa-fire" aria-hidden="true"></i> Привал 2.0</button>
+      {{#if isGM}}
+      <button type="button" class="vd-tbtn sm" data-action="togglePresetPicker" data-tooltip="Сменить архетип транспорта"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Тип</button>
+      <button type="button" class="vd-tbtn sm danger" data-action="disbandTransport" data-tooltip="Распустить транспорт отряда"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+      {{/if}}
+    </div>
+  </header>
+  {{else}}
+  <header class="vd-tool-head vd-pt-head">
+    <div class="vd-pt-title-col">
+      <div class="vd-tool-kicker">Передвижной лагерь Континента</div>
+      <h2>Транспорт отряда</h2>
+    </div>
+    <div class="vd-pt-head-acts">
+      <button type="button" class="vd-tbtn" data-action="openCamp"><i class="fa-solid fa-fire" aria-hidden="true"></i> Привал 2.0</button>
+    </div>
+  </header>
+  {{/if}}
+
+  <div class="vd-pt-scroll">
+    {{#if showPresetPicker}}
+    <section class="vd-tool-card vd-pt-presets-box">
+      <div class="vd-card-top">
+        <h3>{{#if hasTransport}}Сменить архетип транспорта{{else}}Выберите транспорт отряда{{/if}}</h3>
+        {{#if hasTransport}}
+        <button type="button" class="vd-tbtn sm" data-action="togglePresetPicker">Свернуть</button>
+        {{/if}}
+      </div>
+      <div class="vd-pt-presets">
+        {{#each presets}}
+        <button type="button" class="vd-pt-preset{{#if current}} is-cur{{/if}}" data-action="selectPreset" data-preset="{{key}}">
+          <img src="{{img}}" alt="{{shortLabel}}" width="44" height="44" loading="lazy" decoding="async">
+          <div class="vd-pt-preset-body">
+            <div class="vd-pt-preset-head">
+              <b>{{label}}</b>
+              <span class="vd-pill">{{terrainTag}}</span>
+            </div>
+            <div class="vd-pt-preset-stats">
+              <span><b>{{kmDay}}</b> км/д</span>
+              <span><b>{{capacity}}</b> кг</span>
+              <span>Прочн. <b>{{hpMax}}</b> (ПБ {{sp}})</span>
+              <span>Укрытие <b>+{{shelter}}</b></span>
+            </div>
+            <p>{{desc}}</p>
+          </div>
+        </button>
+        {{/each}}
+      </div>
+    </section>
+    {{/if}}
+
+    {{#if hasTransport}}
+    <section class="vd-pt-metrics">
+      <div class="vd-tool-card vd-pt-tile">
+        <div class="vd-card-top">
+          <h3><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Прочность и корпус</h3>
+          <span class="vd-pill {{#if summary.broken}}tone-danger{{else if needsRepair}}tone-warn{{else}}tone-ok{{/if}}">{{summary.hp}} / {{summary.hpMax}} · ПБ {{summary.sp}}</span>
+        </div>
+        <div class="vd-pt-bar {{summary.hpTone}}">
+          <div class="vd-pt-fill" style="width:{{summary.hpPct}}%"></div>
+          <span class="vd-pt-bar-lbl">{{summary.hp}} / {{summary.hpMax}} ({{summary.hpPct}}%)</span>
+        </div>
+        {{#if isGM}}
+        <div class="vd-pt-row-acts">
+          <button type="button" class="vd-tbtn sm" data-action="adjustHp" data-delta="-5">−5</button>
+          <button type="button" class="vd-tbtn sm" data-action="adjustHp" data-delta="-1">−1</button>
+          <button type="button" class="vd-tbtn sm" data-action="adjustHp" data-delta="1">+1</button>
+          <button type="button" class="vd-tbtn sm" data-action="adjustHp" data-delta="5">+5</button>
+          <button type="button" class="vd-tbtn sm danger" data-action="applyDamage"><i class="fa-solid fa-burst" aria-hidden="true"></i> Урон</button>
+        </div>
+        {{#if needsRepair}}
+        <div class="vd-pt-row-acts">
+          <button type="button" class="vd-tbtn sm accent" data-action="repairSkill"><i class="fa-solid fa-hammer" aria-hidden="true"></i> Починить Ремеслом</button>
+          <button type="button" class="vd-tbtn sm" data-action="repairCrowns"><i class="fa-solid fa-coins" aria-hidden="true"></i> За кроны ({{repairCrownCost}} кр.)</button>
+        </div>
+        {{/if}}
+        {{else}}
+        <p class="muted">{{#if summary.broken}}Корпус разбит — передвижение замедлено вдвое до починки.{{else if needsRepair}}Есть повреждения корпуса (−{{missingHp}} прочн.).{{else}}Корпус и ходовая в полном порядке.{{/if}}</p>
+        {{/if}}
+      </div>
+
+      <div class="vd-tool-card vd-pt-tile">
+        <div class="vd-card-top">
+          <h3><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i> Багажник и нагрузка</h3>
+          <span class="vd-pill {{#if summary.overloaded}}tone-danger{{else}}tone-ok{{/if}}">{{summary.cargoWeight}} / {{summary.capacity}} кг</span>
+        </div>
+        <div class="vd-pt-bar {{#if summary.overloaded}}bad{{else}}load{{/if}}">
+          <div class="vd-pt-fill" style="width:{{summary.loadPct}}%"></div>
+          <span class="vd-pt-bar-lbl">{{summary.cargoWeight}} / {{summary.capacity}} кг{{#if summary.overloaded}} · ПЕРЕГРУЗ!{{/if}}</span>
+        </div>
+        {{#if isGM}}
+        <div class="vd-pt-cargo-ctl">
+          <select name="cargoActorUuid" aria-label="Привязанный актёр-багажник">
+            <option value="">— багажник не привязан —</option>
+            {{#each lootActors}}<option value="{{uuid}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+          {{#if summary.canOpenCargo}}
+          <button type="button" class="vd-tbtn sm accent" data-action="openCargo" data-tooltip="Открыть лист багажника"><i class="fa-solid fa-box-open" aria-hidden="true"></i></button>
+          {{else}}
+          <button type="button" class="vd-tbtn sm accent" data-action="createCargo" data-tooltip="Создать актёр-багажник (type: loot, kind: cart)"><i class="fa-solid fa-plus" aria-hidden="true"></i> Создать</button>
+          {{/if}}
+        </div>
+        <div class="vd-pt-inline-nums">
+          <label class="vd-inline-num"><span>Груз (кг)</span><input type="number" name="capacity" value="{{summary.capacity}}" min="20" step="20"></label>
+          <label class="vd-inline-num"><span>Баз. км/д</span><input type="number" name="kmDay" value="{{summary.baseKmDay}}" min="4" step="2"></label>
+        </div>
+        {{else}}
+        <div class="vd-pt-row-acts">
+          {{#if summary.canOpenCargo}}
+          <button type="button" class="vd-tbtn sm accent" data-action="openCargo"><i class="fa-solid fa-box-open" aria-hidden="true"></i> Открыть «{{summary.cargoActorName}}»</button>
+          {{else}}
+          <span class="muted">Багажник пока не привязан.</span>
+          {{/if}}
+        </div>
+        {{/if}}
+      </div>
+
+      <div class="vd-tool-card vd-pt-tile">
+        <div class="vd-card-top">
+          <h3><i class="fa-solid fa-bread-slice" aria-hidden="true"></i> Провиант и фураж</h3>
+          <span class="vd-pill {{#if rations.daysAvailable}}tone-ok{{else}}tone-danger{{/if}}">На {{rations.daysAvailable}} дн.</span>
+        </div>
+        <div class="vd-pt-supply-lines">
+          <div class="vd-pt-sline">
+            <span>Пайки отряда + багажника</span>
+            <b>{{rations.totalUnits}} ед.</b>
+          </div>
+          <div class="vd-pt-sline muted">
+            <span>У героев: {{rations.partyUnits}} · В багажнике: {{rations.cargoUnits}}</span>
+          </div>
+          {{#if summary.needsFodder}}
+          <div class="vd-pt-sline">
+            <span>Фураж ({{summary.horses}} тягл./вьючн.)</span>
+            <b class="{{#if summary.fodderLow}}vd-pt-bad{{/if}}">{{summary.fodderDays}} дн.{{#if summary.fodderCargo}} (+{{summary.fodderCargo}} в грузе){{/if}}</b>
+          </div>
+          {{/if}}
+        </div>
+        {{#if isGM}}
+        <div class="vd-pt-row-acts">
+          {{#if summary.needsFodder}}
+          <button type="button" class="vd-tbtn sm" data-action="adjustFodder" data-delta="-1">Фураж −1</button>
+          <button type="button" class="vd-tbtn sm" data-action="adjustFodder" data-delta="1">+1</button>
+          <button type="button" class="vd-tbtn sm" data-action="adjustFodder" data-delta="5">+5</button>
+          {{/if}}
+          <button type="button" class="vd-tbtn sm primary" data-action="consumeDay" data-tooltip="Списать 1 суточный паёк с каждого героя (с добором из багажника) и 1 день фуража"><i class="fa-solid fa-utensils" aria-hidden="true"></i> Списать 1 день</button>
+        </div>
+        {{/if}}
+      </div>
+
+      <div class="vd-tool-card vd-pt-tile">
+        <div class="vd-card-top">
+          <h3><i class="fa-solid fa-tent" aria-hidden="true"></i> Укрытие и экипаж</h3>
+          <span class="vd-pill gold">Укрытие +{{summary.shelterBonus}}</span>
+        </div>
+        <p class="vd-pt-shelter-desc">{{summary.shelterSummary}}</p>
+        {{#if isGM}}
+        <div class="vd-pt-crew-grid">
+          {{#if summary.needsFodder}}
+          <label class="vd-inline-num"><span>Коней / волов</span><input type="number" name="horses" value="{{summary.horses}}" min="0" max="30" step="1"></label>
+          {{/if}}
+          <label class="vd-pt-crew-fld"><span>Возничий / экипаж</span><input type="text" name="crew" value="{{summary.crew}}" placeholder="Кто правит или гребёт…" maxlength="120"></label>
+        </div>
+        {{else}}
+        <div class="vd-pt-supply-lines">
+          {{#if summary.needsFodder}}<div class="vd-pt-sline"><span>Упряжных / вьючных животных</span><b>{{summary.horses}}</b></div>{{/if}}
+          {{#if summary.crew}}<div class="vd-pt-sline"><span>Возничий / экипаж</span><b>{{summary.crew}}</b></div>{{/if}}
+        </div>
+        {{/if}}
+      </div>
+    </section>
+
+    <section class="vd-tool-card vd-pt-upgrades-card">
+      <div class="vd-card-top">
+        <h3><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i> Оснащение и улучшения</h3>
+        <span class="muted">Установлено: {{summary.installedUpgrades.length}} из {{summary.upgradeList.length}}</span>
+      </div>
+      <div class="vd-pt-upgrades">
+        {{#each summary.upgradeList}}
+        <div class="vd-pt-upg{{#if installed}} is-on{{/if}}">
+          <div class="vd-pt-upg-top">
+            <span class="vd-pt-upg-ico"><i class="{{icon}}" aria-hidden="true"></i></span>
+            <div class="vd-pt-upg-head">
+              <b>{{label}}</b>
+              <span class="vd-pt-upg-cost">{{cost}} кр.</span>
+            </div>
+            {{#if installed}}
+            <span class="vd-pill gold">Активно</span>
+            {{/if}}
+          </div>
+          <p class="vd-pt-upg-desc">{{effect}}</p>
+          {{#if ../isGM}}
+          <div class="vd-pt-upg-acts">
+            {{#if installed}}
+            <button type="button" class="vd-tbtn sm" data-action="toggleUpgrade" data-upgrade="{{key}}">Снять</button>
+            {{else}}
+            <button type="button" class="vd-tbtn sm accent" data-action="buyUpgrade" data-upgrade="{{key}}"><i class="fa-solid fa-coins" aria-hidden="true"></i> Купить ({{cost}} кр.)</button>
+            <button type="button" class="vd-tbtn sm" data-action="toggleUpgrade" data-upgrade="{{key}}">Установить</button>
+            {{/if}}
+          </div>
+          {{/if}}
+        </div>
+        {{/each}}
+      </div>
+    </section>
+
+    <section class="vd-tool-card vd-pt-notes-card">
+      <div class="vd-card-top">
+        <h3><i class="fa-solid fa-feather-pointed" aria-hidden="true"></i> Заметки и стоянка отряда</h3>
+        <span class="muted">Видны всем игрокам</span>
+      </div>
+      {{#if isGM}}
+      <textarea name="notes" rows="2" placeholder="Где оставлен фургон, приметы лошадей, имя судна, договор с паромщиком…">{{summary.notes}}</textarea>
+      {{else}}
+        {{#if summary.notes}}
+        <p class="vd-pt-notes-read">{{summary.notes}}</p>
+        {{else}}
+        <p class="muted">Заметок о транспорте пока нет.</p>
+        {{/if}}
+      {{/if}}
+    </section>
+    {{else}}
+      {{#unless isGM}}
+      <div class="vd-tool-empty vd-pt-empty-player">
+        <i class="fa-solid fa-caravan" aria-hidden="true"></i>
+        <p>У отряда пока нет оформленного транспорта.</p>
+        <p class="muted">Когда ведущий выберет табор, телегу, фургон, баржу или драккар, здесь появятся прочность, багажник, укрытие и улучшения.</p>
+      </div>
+      {{/unless}}
+    {{/if}}
+  </div>
+</div>

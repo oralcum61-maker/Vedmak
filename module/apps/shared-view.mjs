@@ -16,8 +16,9 @@ const sent = new Map();
 const lastAudience = new Map();
 /** Атрибуты, по которым ищется элемент у хозяина окна. */
 const KEYS = ["action", "id", "uuid", "side", "i", "node", "track", "game", "seat", "index", "level", "list", "kind", "path", "mode",
-  "delta", "die", "face", "bet", "mod", "spectatorBet", "gwentSkill", "player", "spectator", "tab",
-  "squadId", "heroId", "heroAct"];
+  "delta", "die", "face", "bet", "mod", "spectatorBet", "gwentSkill", "gwentFaction", "knivesSkill",
+  "brawlBet", "brawlBetSide", "cardId", "row", "stance", "faction", "amount", "choiceId", "cheater",
+  "player", "spectator", "tab", "squadId", "heroId", "heroAct"];
 
 /**
  * Зарегистрировать окно для общего стола.
@@ -33,11 +34,13 @@ const plain = context => JSON.parse(JSON.stringify(context, (k, v) => (typeof v 
 
 /**
  * Хозяин окна: разослать снимок.
+ * Поддерживает опциональную проекцию контекста на каждого зрителя (`projectContext(context, userId)` или `privateByUser`),
+ * чтобы скрытые данные (рука Гвинта, тайное шулерство, выбранный приём ринга) никогда не попадали в DOM чужого клиента.
  * @param {string} kind
  * @param {Application} app — окно хозяина
- * @param {{context: object, actors: Actor[], showAll: boolean, title?: string}} snap
+ * @param {{context: object, actors: Actor[], showAll: boolean, title?: string, projectContext?: Function, privateByUser?: object}} snap
  */
-export function shareView(kind, app, { context, actors, showAll = false, title = "" }) {
+export function shareView(kind, app, { context, actors, showAll = false, title = "", projectContext = null, privateByUser = null }) {
   if (!game.ready) return;
   hosts.set(kind, app);
   const participants = game.users.filter(u => u.active && !u.isSelf
@@ -53,7 +56,21 @@ export function shareView(kind, app, { context, actors, showAll = false, title =
     sent.delete(kind);
     return;
   }
-  const payload = { kind, session: app.session, title, host: game.user.name, audience, participants, context: plain(context) };
+  const hasPerUser = typeof projectContext === "function" || (privateByUser && typeof privateByUser === "object");
+  let payload;
+  if (hasPerUser) {
+    const byUser = {};
+    for (const uid of audience) {
+      let projected = typeof projectContext === "function" ? projectContext(context, uid) : context;
+      if (privateByUser && Object.prototype.hasOwnProperty.call(privateByUser, uid) && privateByUser[uid]) {
+        projected = { ...projected, ...privateByUser[uid] };
+      }
+      byUser[uid] = plain(projected);
+    }
+    payload = { kind, session: app.session, title, host: game.user.name, audience, participants, byUser };
+  } else {
+    payload = { kind, session: app.session, title, host: game.user.name, audience, participants, context: plain(context) };
+  }
   // Перерисовка без перемен (наведение, тот же ход) — снимок не рассылается повторно
   const key = JSON.stringify(payload);
   if (sent.get(kind) === key) return;
@@ -101,11 +118,22 @@ const ALLOWED_ACTIONS_BY_KIND = {
   battle: new Set(),
   siege: new Set(["heroRoleAct"]),
   tavern: new Set([
-    "turn", "pokerDie", "pokerReroll", "pokerStand", "pokerCheat", "pokerCheatFace", "pokerShow",
-    "filletSpeed", "filletStop"
+    "turn",
+    "pokerDie", "pokerReroll", "pokerStand", "pokerCheat", "pokerCheatFace", "pokerShow",
+    "pokerRaise", "pokerCall", "pokerFold", "pokerExposeCheat", "pokerNextHand",
+    "gwentPlayCard", "gwentPass", "gwentPickChoice", "gwentCancelChoice",
+    "brawlStance", "brawlResolve", "brawlYield",
+    "filletSpeed", "filletStop",
+    "knivesDouble"
   ])
 };
-const TAVERN_ACTOR_ACTIONS = new Set(["pokerDie", "pokerReroll", "pokerStand", "pokerCheat", "pokerCheatFace"]);
+const TAVERN_ACTOR_ACTIONS = new Set([
+  "pokerDie", "pokerReroll", "pokerStand", "pokerCheat", "pokerCheatFace",
+  "pokerRaise", "pokerCall", "pokerFold", "pokerExposeCheat",
+  "gwentPlayCard", "gwentPass", "gwentPickChoice", "gwentCancelChoice",
+  "brawlStance", "brawlYield",
+  "knivesDouble"
+]);
 const ALLOWED_CHANGE_NAMES_BY_KIND = {
   battle: new Set(),
   siege: new Set(),
@@ -114,7 +142,7 @@ const ALLOWED_CHANGE_NAMES_BY_KIND = {
 const ALLOWED_CHANGE_DATA_BY_KIND = {
   battle: new Set(),
   siege: new Set(),
-  tavern: new Set(["bet", "spectatorBet", "gwentSkill"])
+  tavern: new Set(["bet", "spectatorBet", "gwentSkill", "gwentFaction", "brawlBet", "brawlBetSide", "knivesSkill"])
 };
 const KEY_SET = new Set(KEYS);
 
@@ -186,13 +214,30 @@ function canRemoteClick({ kind, app, el, click, sender, userId }) {
     }
     if (action === "pokerShow") {
       if (app.game !== "poker") return false;
+      if (app.tavernState?.pendingRaise) return false;
       const players = Array.isArray(app.players) ? app.players : [];
       const active = players.filter(p => !p.out);
       const allActed = active.length >= 2 && active.every(p => p.acted);
       if (!allActed) return false;
       return players.some(p => userOwnsAny(userId, resolveActor(p.uuid)));
     }
+    if (action === "pokerNextHand") {
+      if (app.game !== "poker" || !app.tavernState?.handDone || app.tavernState?.done) return false;
+      const players = Array.isArray(app.players) ? app.players : [];
+      return players.some(p => userOwnsAny(userId, resolveActor(p.uuid)));
+    }
+    if (action === "brawlResolve") {
+      if (app.game !== "brawl" || !app.tavernState?.ringActive || app.tavernState?.done) return false;
+      const fighters = Array.isArray(app.players) ? app.players.slice(0, 2) : [];
+      if (fighters.length < 2 || !fighters.every(f => f.stance)) return false;
+      return fighters.some(f => userOwnsAny(userId, resolveActor(f.uuid)));
+    }
     if (action === "turn") {
+      if (app.game === "knives" && app.tavernState?.started) {
+        const curUuid = app.tavernState?.turnQueue?.[app.tavernState?.turnPos ?? 0];
+        const cur = curUuid ? resolveActor(curUuid) : null;
+        return !!cur && userOwnsAny(userId, cur);
+      }
       return Array.isArray(app.players) && app.players.some(p => userOwnsAny(userId, resolveActor(p.uuid)));
     }
     return false;
@@ -288,15 +333,19 @@ export function registerSharedViews() {
     for (const [k, v] of Object.entries(val)) out[k] = sanitizeLogValue(v, depth + 1);
     return out;
   };
-  registerBroadcast("sharedView", async ({ kind, session, title, audience, participants, context }, userId) => {
+  registerBroadcast("sharedView", async ({ kind, session, title, audience, participants, context, byUser }, userId) => {
     const sender = game.users.get(userId);
     if (!sender || !Array.isArray(audience) || !audience.includes(game.user.id) || dismissed.has(session)) return;
     if ((kind === "battle" || kind === "siege") && !sender.isGM) return;
     // Не-ГМ не может открывать sharedView у ведущего (защита от поддельного хоста таверны и GM-прокси)
     if (game.user.isGM && !sender.isGM) return;
+    const rawCtx = byUser && typeof byUser === "object"
+      ? (Object.prototype.hasOwnProperty.call(byUser, game.user.id) ? byUser[game.user.id] : null)
+      : context;
+    if (!rawCtx || typeof rawCtx !== "object") return;
     const app = await getOrCreateViewer(kind);
     if (!app || dismissed.has(session)) return;
-    const safeCtx = context && typeof context === "object" ? { ...context } : {};
+    const safeCtx = { ...rawCtx };
     if (Array.isArray(safeCtx.log)) safeCtx.log = safeCtx.log.map(item => sanitizeLogValue(item));
     const isParticipant = Array.isArray(participants) && participants.includes(game.user.id);
     const canAct = kind === "battle" ? (game.user.isGM && isParticipant) : isParticipant;

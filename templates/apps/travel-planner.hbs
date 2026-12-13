@@ -21,10 +21,49 @@
     </label>
   </section>
 
+  {{#if hasTransport}}
+  <section class="vd-pt-strip">
+    <div class="vd-pt-strip-main">
+      <img class="vd-pt-strip-ico" src="{{transport.img}}" alt="{{transport.name}}" width="34" height="34" loading="lazy" decoding="async">
+      <div class="vd-pt-strip-info">
+        <div class="vd-pt-strip-title">
+          <i class="{{transport.icon}}" aria-hidden="true"></i>
+          <b>{{transport.name}}</b>
+          <span class="vd-pill gold">{{transport.kmDay}} км/д</span>
+          <span class="vd-pill">Укрытие +{{transport.shelterBonus}}</span>
+          {{#if transport.overloaded}}<span class="vd-pill tone-danger"><i class="fa-solid fa-weight-hanging" aria-hidden="true"></i> Перегруз ×0.75</span>{{/if}}
+          {{#if transport.broken}}<span class="vd-pill tone-danger">Повреждён!</span>{{/if}}
+        </div>
+        <div class="vd-pt-strip-bars">
+          <span>Прочность</span>
+          <div class="vd-pt-mini-bar {{transport.hpTone}}">
+            <div class="vd-pt-fill" style="width:{{transport.hpPct}}%"></div>
+            <span>{{transport.hp}}/{{transport.hpMax}}</span>
+          </div>
+          <span>Груз: <b>{{transport.cargoWeight}} / {{transport.capacity}} кг</b></span>
+          {{#if transport.needsFodder}}
+          <span>Фураж: <b class="{{#if transport.fodderLow}}vd-pt-bad{{/if}}">{{transport.fodderDays}} дн.</b></span>
+          {{/if}}
+        </div>
+      </div>
+    </div>
+    <div class="vd-btn-row">
+      <button type="button" class="vd-tbtn sm accent" data-action="openTransport" data-tooltip="Открыть окно транспорта, багажника и улучшений">
+        <i class="{{transport.icon}}" aria-hidden="true"></i> Открыть транспорт
+      </button>
+    </div>
+  </section>
+  {{else}}
+  <section class="vd-pt-strip is-empty">
+    <span class="muted"><i class="fa-solid fa-caravan" aria-hidden="true"></i> Транспорт отряда не задан — темп подбирается по скакунам и повозкам героев.</span>
+    <button type="button" class="vd-tbtn sm" data-action="openTransport"><i class="fa-solid fa-plus" aria-hidden="true"></i> Выбрать транспорт</button>
+  </section>
+  {{/if}}
+
   <div class="vd-tool-card vd-tr-progress-card">
     <div class="vd-card-top">
       <span>Пройдено <b>{{st.coveredKm}} / {{st.totalKm}} км</b> ({{pct}}%) · осталось ~<b>{{daysLeft}} дн.</b>{{#if hasSpeedMult}} <span class="vd-pill" title="Учтён множитель сезона, погоды и рельефа с Карты Континента">×{{speedMult}} · {{effKmDay}} км/д</span>{{/if}}{{#if hasRouteCoords}} <span class="vd-pill tone-ok" title="Координаты маршрута сохранены — фишка, туман и след пути синхронизируются с картой даже после перезагрузки"><i class="fa-solid fa-map-pin"></i> Карта · шаг {{st.dayNum}}/{{totalSteps}}</span>{{/if}}</span>
-      <span class="vd-pill {{#if rationsLow}}tone-danger{{else}}tone-ok{{/if}}">Пайков в сумках: на {{rations.daysAvailable}} дн. ({{rations.totalUnits}} ед.)</span>
+      <span class="vd-pill {{#if rationsLow}}tone-danger{{else}}tone-ok{{/if}}">Пайков: на {{rations.daysAvailable}} дн. ({{rations.totalUnits}} ед.{{#if rations.cargoUnits}} · багажник {{rations.cargoUnits}}{{/if}})</span>
     </div>
     <div class="vd-tr-bar"><div class="vd-tr-fill" style="width:{{pct}}%"></div></div>
     <div class="vd-tr-flags">
@@ -54,7 +93,7 @@
     <button type="button" class="vd-tbtn danger" data-action="openAmbush" data-tooltip="Открыть шаблонную боевую сцену этого биома, синхронизировать погоду/время и перенести отряд"><i class="fa-solid fa-khanda"></i> Сцена засады</button>
     <button type="button" class="vd-tbtn" data-action="forageRoad"><i class="fa-solid fa-leaf"></i> Сбор трав</button>
     <button type="button" class="vd-tbtn" data-action="huntRoad"><i class="fa-solid fa-paw"></i> Охота</button>
-    <button type="button" class="vd-tbtn" data-action="campNight"><i class="fa-solid fa-campground"></i> Привал</button>
+    <button type="button" class="vd-tbtn" data-action="campNight" data-tooltip="Открыть Привал у костра 2.0 с учётом укрытия транспорта, ночных ролей и биома"><i class="fa-solid fa-fire"></i> Лагерь / Привал 2.0</button>
   </div>
 
   <div class="vd-tp-scroll">

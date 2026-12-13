@@ -12,6 +12,7 @@ import { postCard } from "../core/cards.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import { playSound } from "../fx/sounds.mjs";
 import { getSceneWaves, triggerSceneWave } from "./scene-workshop-director.mjs";
+import { hasFreeRun } from "../crafting/alchemy-triggers.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -136,6 +137,7 @@ export async function runChaseRound(st = readState()) {
   }
 
   ch.round = (Number(ch.round) || 0) + 1;
+  const footChase = ch.mode === "foot" || ch.mode === "rooftops";
   const rollSide = async list => {
     const out = [];
     for (const p of list) {
@@ -143,7 +145,7 @@ export async function runChaseRound(st = readState()) {
       if (!actor) continue;
       const parts = buildSkillParts(actor, cfg.skill);
       const res = await performCheck({ actor, title: `Погоня: ${cfg.label}`, parts, toChat: false });
-      out.push({ name: actor.name, total: res.total });
+      out.push({ name: actor.name, total: res.total, freeRun: footChase && hasFreeRun(actor) });
     }
     const best = out.length ? Math.max(...out.map(x => x.total)) : 10;
     return { rows: out, best };
@@ -174,9 +176,15 @@ export async function runChaseRound(st = readState()) {
     : ch.status === "escaped"
       ? `<p style="color:#8cd48c"><b>ОТОРВАЛИСЬ!</b> Беглецы скрылись из виду!</p>`
       : "";
+  const fmtRow = r => `${esc(r.name)} (${r.total})${r.freeRun ? " · <em>Волколак</em>" : ""}`;
+  const freeRunNames = [...runRes.rows, ...purRes.rows].filter(r => r.freeRun).map(r => r.name);
+  const freeRunHtml = freeRunNames.length
+    ? `<p><b>Отвар из волколака:</b> ${esc(freeRunNames.join(", "))} — долгий бег без траты Выносливости и усталости от спринта.</p>`
+    : "";
 
-  const chaseBody = `<p><b>Беглецы:</b> ${runRes.rows.map(r => `${esc(r.name)} (${r.total})`).join(", ") || "—"} · лучш. <b>${runRes.best}</b></p>`
-    + `<p><b>Преследователи:</b> ${purRes.rows.map(r => `${esc(r.name)} (${r.total})`).join(", ") || "—"} · лучш. <b>${purRes.best}</b></p>`
+  const chaseBody = `<p><b>Беглецы:</b> ${runRes.rows.map(fmtRow).join(", ") || "—"} · лучш. <b>${runRes.best}</b></p>`
+    + `<p><b>Преследователи:</b> ${purRes.rows.map(fmtRow).join(", ") || "—"} · лучш. <b>${purRes.best}</b></p>`
+    + freeRunHtml
     + `<p><b>Осложнение — ${esc(comp.title)}:</b> ${esc(comp.text)}</p>`
     + outcomeHtml;
   await postCard(null, `${cfg.label} — Раунд ${ch.round}`, chaseBody, {
@@ -379,12 +387,18 @@ export class ChaseStealthApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     const waves = canvas?.scene ? getSceneWaves(canvas.scene) : [];
     const stage = alarmStage(sl.alarm, sl.maxAlarm);
+    const footChase = ch.mode === "foot" || ch.mode === "rooftops";
+    const markFreeRun = list => list.map(p => ({ ...p, freeRun: footChase && hasFreeRun(resolveParticipantActor(p)) }));
+    const chaseView = { ...ch, runners: markFreeRun(ch.runners), pursuers: markFreeRun(ch.pursuers) };
+    const freeRunNames = [...chaseView.runners, ...chaseView.pursuers].filter(p => p.freeRun).map(p => p.name);
 
     return {
       tab: st.tab,
       isChase: st.tab === "chase",
       isStealth: st.tab === "stealth",
-      chase: ch,
+      chase: chaseView,
+      footChase,
+      freeRunNames,
       modeCfg,
       chaseModes: Object.entries(CHASE_MODES).map(([k, v]) => ({ key: k, label: v.label, selected: k === ch.mode })),
       skillLabel: SKILLS[modeCfg.skill]?.label ?? modeCfg.skill,
@@ -399,9 +413,34 @@ export class ChaseStealthApp extends HandlebarsApplicationMixin(ApplicationV2) {
     };
   }
 
-  _onRender() {
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     const el = this.element;
     if (!el) return;
+    if (context?.isChase && context.footChase && context.freeRunNames?.length) {
+      const topBar = el.querySelector(".vd-tool-card .vd-card-top");
+      if (topBar && !topBar.querySelector(".vd-cs-freerun-pill")) {
+        const pill = document.createElement("span");
+        pill.className = "vd-pill tone-ok vd-cs-freerun-pill";
+        pill.dataset.tooltip = `Отвар из волколака (${context.freeRunNames.join(", ")}): долгий бег без траты Выносливости и усталости от спринта`;
+        pill.textContent = "Волколак: без усталости";
+        topBar.append(pill);
+      }
+      for (const side of ["runners", "pursuers"]) {
+        const list = context.chase?.[side] ?? [];
+        for (let i = 0; i < list.length; i++) {
+          if (!list[i]?.freeRun) continue;
+          const rmBtn = el.querySelector(`button[data-action="removeParticipant"][data-side="${side}"][data-idx="${i}"]`);
+          const row = rmBtn?.closest(".vd-cs-actor");
+          if (!row || row.querySelector(".vd-cs-freerun-tag")) continue;
+          const tag = document.createElement("span");
+          tag.className = "vd-pill tone-ok vd-cs-freerun-tag";
+          tag.dataset.tooltip = "Отвар из волколака: спринт без траты Выносливости и усталости";
+          tag.textContent = "Волколак";
+          row.insertBefore(tag, rmBtn);
+        }
+      }
+    }
     el.querySelector('select[name="chaseMode"]')?.addEventListener("change", async ev => {
       const st = readState();
       st.chase.mode = ev.target.value;

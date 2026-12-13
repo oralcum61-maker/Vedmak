@@ -1,0 +1,282 @@
+<section class="vd-trd-shell">
+  <header class="vd-trd-head">
+    <div class="vd-trd-ident">
+      <span class="vd-trd-emblem" aria-hidden="true"><i class="fa-solid fa-handshake"></i></span>
+      <div>
+        <div class="vd-trd-kicker">Живой обмен · Синхронизация через ведущего</div>
+        <h2>Обмен между персонажами</h2>
+      </div>
+    </div>
+    <div class="vd-trd-head-acts">
+      <span class="vd-trd-status t-{{statusTone}}">{{statusLabel}}</span>
+      {{#if isOpen}}
+      <button type="button" class="vd-tbtn sm danger" data-action="cancelTrade"><i class="fa-solid fa-xmark"></i> Отменить</button>
+      {{else}}
+      <button type="button" class="vd-tbtn sm accent" data-action="startNewTrade" {{#unless hasTwoActors}}disabled{{/unless}}><i class="fa-solid fa-rotate"></i> Новый обмен</button>
+      {{/if}}
+    </div>
+  </header>
+
+  {{#unless hasGM}}
+  <div class="vd-trd-banner is-warn">
+    <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+    <span>Для проведения обмена между персонажами в игре должен находиться ведущий.</span>
+  </div>
+  {{/unless}}
+
+  {{#unless hasTwoActors}}
+  <div class="vd-trd-empty-page">
+    <i class="fa-solid fa-users-slash" aria-hidden="true"></i>
+    <p>Для обмена нужны как минимум два персонажа в мире.</p>
+  </div>
+  {{else}}
+  <div class="vd-trd-grid">
+    {{!-- Сторона А --}}
+    <section class="vd-trd-col{{#if sideA.ready}} is-ready{{/if}}{{#unless sideA.editable}} is-locked{{/unless}}">
+      <header class="vd-trd-col-head">
+        {{#if sideA.hasActor}}
+        <img class="vd-trd-ava" src="{{sideA.img}}" alt="{{sideA.name}}">
+        {{/if}}
+        <div class="vd-trd-col-pick">
+          <small>Сторона А</small>
+          {{#if canSwitchActors}}
+          <select class="vd-trd-actor-sel" data-trade-actor="a" aria-label="Первый участник обмена">
+            {{#each optionsA}}<option value="{{uuid}}" {{#if selected}}selected{{/if}} {{#if disabled}}disabled{{/if}}>{{name}}</option>{{/each}}
+          </select>
+          {{else}}
+          <b>{{sideA.name}}</b>
+          {{/if}}
+        </div>
+        <span class="vd-trd-rpill {{#if sideA.ready}}is-ok{{else}}is-wait{{/if}}">
+          <i class="fa-solid {{#if sideA.ready}}fa-check{{else}}fa-clock{{/if}}" aria-hidden="true"></i>
+          {{#if sideA.ready}}Готов{{else}}Ожидание{{/if}}
+        </span>
+      </header>
+
+      <div class="vd-trd-plate">
+        <div class="vd-trd-cap-row">
+          <span class="vd-trd-cap">Предложение к передаче</span>
+          <span class="vd-trd-sum">{{sideA.totalWeight}} кг · {{sideA.totalCrowns}} кр.</span>
+        </div>
+
+        <div class="vd-trd-basket vd-trd-basket-a">
+          {{#if sideA.hasOffers}}
+            {{#each sideA.offers}}
+            <div class="vd-trd-offer-row">
+              <img src="{{img}}" alt="" loading="lazy" decoding="async">
+              <div class="vd-trd-row-main">
+                <b>{{name}}</b>
+                {{#if weightLabel}}<small>{{weightLabel}}</small>{{/if}}
+              </div>
+              <div class="vd-trd-stepper">
+                {{#if ../sideA.editable}}
+                <button type="button" class="vd-trd-step" data-action="decOffer" data-side="a" data-item-id="{{itemId}}" {{#unless canDec}}disabled{{/unless}} data-tooltip="Уменьшить">−</button>
+                <span class="vd-trd-qty">×{{qty}}</span>
+                <button type="button" class="vd-trd-step" data-action="incOffer" data-side="a" data-item-id="{{itemId}}" {{#unless canInc}}disabled{{/unless}} data-tooltip="Добавить ещё">+</button>
+                <button type="button" class="vd-trd-step is-del" data-action="removeOffer" data-side="a" data-item-id="{{itemId}}" data-tooltip="Убрать из предложения"><i class="fa-solid fa-xmark"></i></button>
+                {{else}}
+                <span class="vd-trd-qty">×{{qty}}</span>
+                {{/if}}
+              </div>
+            </div>
+            {{/each}}
+          {{else}}
+            <div class="vd-trd-basket-empty">Предметы не выбраны</div>
+          {{/if}}
+        </div>
+
+        <div class="vd-trd-coins">
+          <div class="vd-trd-cap-row">
+            <span class="vd-trd-cap">Монеты</span>
+            <span class="vd-trd-sum">Кошелёк ≈ {{sideA.purseCrowns}} кр.</span>
+          </div>
+          <div class="vd-trd-coin-grid">
+            {{#each sideA.coins}}
+            <div class="vd-trd-coin">
+              <label>
+                <span>{{label}} <small>({{have}} {{abbr}})</small></span>
+                <div class="vd-trd-coin-inp">
+                  <input type="number" data-trade-coin="{{key}}" data-side="a" value="{{offered}}" min="0" max="{{have}}" step="1" {{#unless canEdit}}disabled{{/unless}}>
+                  {{#if canEdit}}
+                  <button type="button" class="vd-trd-max" data-action="maxCoin" data-side="a" data-currency="{{key}}" data-have="{{have}}" data-tooltip="Предложить все ({{have}})">Всё</button>
+                  {{/if}}
+                </div>
+              </label>
+            </div>
+            {{/each}}
+          </div>
+        </div>
+      </div>
+
+      <div class="vd-trd-plate vd-trd-inv-box">
+        <div class="vd-trd-cap-row">
+          <span class="vd-trd-cap">Инвентарь персонажа</span>
+          <input type="text" class="vd-trd-search" data-trade-search="a" value="{{sideA.searchValue}}" placeholder="Фильтр вещей…" autocomplete="off">
+        </div>
+        <div class="vd-trd-inv vd-trd-inv-a">
+          {{#each sideA.inventory}}
+          <div class="vd-trd-inv-row{{#if exhausted}} is-exhausted{{/if}}" data-search="{{search}}">
+            <img src="{{img}}" alt="" loading="lazy" decoding="async">
+            <div class="vd-trd-row-main">
+              <b>{{name}}</b>
+              <small>
+                ост. {{left}}{{#if offered}} (в обмене {{offered}}){{/if}}
+                {{#if weightLabel}} · {{weightLabel}}{{/if}}
+                {{#if bagName}} · <i class="fa-solid fa-sack"></i> {{bagName}}{{/if}}
+                {{#if equipped}} · надето{{/if}}
+              </small>
+            </div>
+            {{#if ../sideA.editable}}
+            <div class="vd-trd-inv-acts">
+              <button type="button" class="vd-trd-add" data-action="addOffer" data-side="a" data-item-id="{{itemId}}" {{#unless canAdd}}disabled{{/unless}} data-tooltip="Добавить в обмен">+</button>
+              {{#if canAddAll}}
+              <button type="button" class="vd-trd-add is-all" data-action="addAllOffer" data-side="a" data-item-id="{{itemId}}" data-max="{{qty}}" data-tooltip="Добавить все ({{qty}})">Всё</button>
+              {{/if}}
+            </div>
+            {{/if}}
+          </div>
+          {{else}}
+          <div class="vd-trd-basket-empty">Нет передаваемых вещей при себе.</div>
+          {{/each}}
+        </div>
+      </div>
+    </section>
+
+    {{!-- Сторона Б --}}
+    <section class="vd-trd-col{{#if sideB.ready}} is-ready{{/if}}{{#unless sideB.editable}} is-locked{{/unless}}">
+      <header class="vd-trd-col-head">
+        {{#if sideB.hasActor}}
+        <img class="vd-trd-ava" src="{{sideB.img}}" alt="{{sideB.name}}">
+        {{/if}}
+        <div class="vd-trd-col-pick">
+          <small>Сторона Б</small>
+          {{#if canSwitchActors}}
+          <select class="vd-trd-actor-sel" data-trade-actor="b" aria-label="Второй участник обмена">
+            {{#each optionsB}}<option value="{{uuid}}" {{#if selected}}selected{{/if}} {{#if disabled}}disabled{{/if}}>{{name}}</option>{{/each}}
+          </select>
+          {{else}}
+          <b>{{sideB.name}}</b>
+          {{/if}}
+        </div>
+        <span class="vd-trd-rpill {{#if sideB.ready}}is-ok{{else}}is-wait{{/if}}">
+          <i class="fa-solid {{#if sideB.ready}}fa-check{{else}}fa-clock{{/if}}" aria-hidden="true"></i>
+          {{#if sideB.ready}}Готов{{else}}Ожидание{{/if}}
+        </span>
+      </header>
+
+      <div class="vd-trd-plate">
+        <div class="vd-trd-cap-row">
+          <span class="vd-trd-cap">Предложение к передаче</span>
+          <span class="vd-trd-sum">{{sideB.totalWeight}} кг · {{sideB.totalCrowns}} кр.</span>
+        </div>
+
+        <div class="vd-trd-basket vd-trd-basket-b">
+          {{#if sideB.hasOffers}}
+            {{#each sideB.offers}}
+            <div class="vd-trd-offer-row">
+              <img src="{{img}}" alt="" loading="lazy" decoding="async">
+              <div class="vd-trd-row-main">
+                <b>{{name}}</b>
+                {{#if weightLabel}}<small>{{weightLabel}}</small>{{/if}}
+              </div>
+              <div class="vd-trd-stepper">
+                {{#if ../sideB.editable}}
+                <button type="button" class="vd-trd-step" data-action="decOffer" data-side="b" data-item-id="{{itemId}}" {{#unless canDec}}disabled{{/unless}} data-tooltip="Уменьшить">−</button>
+                <span class="vd-trd-qty">×{{qty}}</span>
+                <button type="button" class="vd-trd-step" data-action="incOffer" data-side="b" data-item-id="{{itemId}}" {{#unless canInc}}disabled{{/unless}} data-tooltip="Добавить ещё">+</button>
+                <button type="button" class="vd-trd-step is-del" data-action="removeOffer" data-side="b" data-item-id="{{itemId}}" data-tooltip="Убрать из предложения"><i class="fa-solid fa-xmark"></i></button>
+                {{else}}
+                <span class="vd-trd-qty">×{{qty}}</span>
+                {{/if}}
+              </div>
+            </div>
+            {{/each}}
+          {{else}}
+            <div class="vd-trd-basket-empty">Предметы не выбраны</div>
+          {{/if}}
+        </div>
+
+        <div class="vd-trd-coins">
+          <div class="vd-trd-cap-row">
+            <span class="vd-trd-cap">Монеты</span>
+            <span class="vd-trd-sum">Кошелёк ≈ {{sideB.purseCrowns}} кр.</span>
+          </div>
+          <div class="vd-trd-coin-grid">
+            {{#each sideB.coins}}
+            <div class="vd-trd-coin">
+              <label>
+                <span>{{label}} <small>({{have}} {{abbr}})</small></span>
+                <div class="vd-trd-coin-inp">
+                  <input type="number" data-trade-coin="{{key}}" data-side="b" value="{{offered}}" min="0" max="{{have}}" step="1" {{#unless canEdit}}disabled{{/unless}}>
+                  {{#if canEdit}}
+                  <button type="button" class="vd-trd-max" data-action="maxCoin" data-side="b" data-currency="{{key}}" data-have="{{have}}" data-tooltip="Предложить все ({{have}})">Всё</button>
+                  {{/if}}
+                </div>
+              </label>
+            </div>
+            {{/each}}
+          </div>
+        </div>
+      </div>
+
+      <div class="vd-trd-plate vd-trd-inv-box">
+        <div class="vd-trd-cap-row">
+          <span class="vd-trd-cap">Инвентарь персонажа</span>
+          <input type="text" class="vd-trd-search" data-trade-search="b" value="{{sideB.searchValue}}" placeholder="Фильтр вещей…" autocomplete="off">
+        </div>
+        <div class="vd-trd-inv vd-trd-inv-b">
+          {{#each sideB.inventory}}
+          <div class="vd-trd-inv-row{{#if exhausted}} is-exhausted{{/if}}" data-search="{{search}}">
+            <img src="{{img}}" alt="" loading="lazy" decoding="async">
+            <div class="vd-trd-row-main">
+              <b>{{name}}</b>
+              <small>
+                ост. {{left}}{{#if offered}} (в обмене {{offered}}){{/if}}
+                {{#if weightLabel}} · {{weightLabel}}{{/if}}
+                {{#if bagName}} · <i class="fa-solid fa-sack"></i> {{bagName}}{{/if}}
+                {{#if equipped}} · надето{{/if}}
+              </small>
+            </div>
+            {{#if ../sideB.editable}}
+            <div class="vd-trd-inv-acts">
+              <button type="button" class="vd-trd-add" data-action="addOffer" data-side="b" data-item-id="{{itemId}}" {{#unless canAdd}}disabled{{/unless}} data-tooltip="Добавить в обмен">+</button>
+              {{#if canAddAll}}
+              <button type="button" class="vd-trd-add is-all" data-action="addAllOffer" data-side="b" data-item-id="{{itemId}}" data-max="{{qty}}" data-tooltip="Добавить все ({{qty}})">Всё</button>
+              {{/if}}
+            </div>
+            {{/if}}
+          </div>
+          {{else}}
+          <div class="vd-trd-basket-empty">Нет передаваемых вещей при себе.</div>
+          {{/each}}
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <footer class="vd-trd-foot">
+    <button type="button" class="vd-tbtn {{#if sideA.ready}}accent{{else}}primary{{/if}}" data-action="toggleReady" data-side="a" {{#unless canReadyA}}disabled{{/unless}}>
+      <i class="fa-solid {{#if sideA.ready}}fa-rotate-left{{else}}fa-handshake{{/if}}"></i>
+      {{#if sideA.ready}}{{sideA.name}}: отменить готовность{{else}}Ударить по рукам ({{sideA.name}}){{/if}}
+    </button>
+
+    <div class="vd-trd-mid">
+      {{#if isCommitted}}
+        <span class="vd-trd-note is-ok"><i class="fa-solid fa-circle-check"></i> Сделка проведена! Вещи и монеты переданы.</span>
+      {{else if isCancelled}}
+        <span class="vd-trd-note is-bad"><i class="fa-solid fa-ban"></i> Обмен отменён.</span>
+      {{else}}
+        <span class="vd-trd-note">Любая правка вещей или монет снимает готовность обеих сторон.</span>
+        {{#if canForceCommit}}
+        <button type="button" class="vd-tbtn sm accent" data-action="forceCommit" data-tooltip="Провести обмен сразу (ведущий)"><i class="fa-solid fa-gavel"></i> Провести (ГМ)</button>
+        {{/if}}
+      {{/if}}
+    </div>
+
+    <button type="button" class="vd-tbtn {{#if sideB.ready}}accent{{else}}primary{{/if}}" data-action="toggleReady" data-side="b" {{#unless canReadyB}}disabled{{/unless}}>
+      <i class="fa-solid {{#if sideB.ready}}fa-rotate-left{{else}}fa-handshake{{/if}}"></i>
+      {{#if sideB.ready}}{{sideB.name}}: отменить готовность{{else}}Ударить по рукам ({{sideB.name}}){{/if}}
+    </button>
+  </footer>
+  {{/unless}}
+</section>

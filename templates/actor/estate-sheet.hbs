@@ -315,8 +315,7 @@
                   <span class="vd-est-wage">{{wage}} кр./мес.</span>
                   {{/if}}
                 </div>
-                <div class="vd-est-staff-npc">
-                  {{#if npc}}
+                <div class="vd-est-staff-npc">{{~#if npc~}}
                   <span class="vd-est-owner-chip" data-npc-uuid="{{npc.uuid}}">
                     {{#if npc.canOpen}}
                     <button type="button" class="vd-est-owner-open" data-action="openStaffNpc" data-tooltip="Открыть лист «{{npc.name}}»">
@@ -329,13 +328,10 @@
                     <button type="button" class="vd-est-owner-del" data-action="unlinkStaffNpc" data-tooltip="Отвязать непися" aria-label="Отвязать непися"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
                     {{/if}}
                   </span>
-                  {{else}}
-                  {{#if npcLost}}<span class="vd-est-staff-lost">непись удалён</span>{{/if}}
-                  {{#if @root.editable}}
-                  <button type="button" class="vd-est-staff-link" data-action="linkStaffNpc" data-tooltip="Привязать непися — выбрать из мира или перетащить его на эту строку">Непись</button>
-                  {{/if}}
-                  {{/if}}
-                </div>
+                  {{~else~}}
+                  {{~#if npcLost}}<span class="vd-est-staff-lost">непись удалён</span>{{/if~}}
+                  {{~#if @root.editable}}<button type="button" class="vd-est-staff-link" data-action="linkStaffNpc" data-tooltip="Привязать непися — выбрать из мира или перетащить его на эту строку">Непись</button>{{/if~}}
+                  {{~/if~}}</div>
                 <small>{{bonus}}</small>
               </div>
               {{#if ../editable}}<button type="button" class="vd-cb-step-del vd-est-del" data-action="deleteStaff" aria-label="Уволить"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>{{/if}}

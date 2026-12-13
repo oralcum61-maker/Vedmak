@@ -48,6 +48,7 @@
   </div>
 
   <div class="card-buttons">
+    {{#if treeClarity}}{{#if roll.fumble}}{{#unless treeClarityUsed}}<button type="button" data-vedmak="treeClarity" data-tooltip="Наёмник: Воля + уровень (СЛ 16) — уменьшает тяжесть провала на (итог − 16). Осталось: {{treeClarity.left}}">Боевая ясность</button>{{/unless}}{{/if}}{{/if}}
     {{#if tailBalanceSave}}<button type="button" data-vedmak="tailBalanceSave" data-token="{{attacker.tokenUuid}}" data-actor="{{attacker.actorUuid}}">Испытание Лвк (потеря хвоста)</button>{{/if}}
     <button type="button" class="quiet" data-vedmak="repeatAttack">Ещё атака</button>
   </div>

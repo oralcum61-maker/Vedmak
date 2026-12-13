@@ -148,14 +148,17 @@ export function listNpcDirectory({ query = "", location = "", status = "" } = {}
       location: String(meta.location ?? ""),
       voice: String(meta.voice ?? ""),
       faction: String(meta.faction ?? ""),
+      role: String(meta.role ?? ""),
       debts: String(meta.debts ?? ""),
       notes: String(meta.notes ?? ""),
+      publicToParty: Boolean(meta.publicToParty),
+      publicNotes: String(meta.publicNotes ?? ""),
       attitude: att,
       attitudeLabel: NPC_ATTITUDES[att] ?? "Нейтральный (0)",
       status: stKey,
       statusLabel: NPC_STATUSES[stKey].label,
       statusTone: NPC_STATUSES[stKey].tone,
-      search: normName(`${a.name} ${meta.location ?? ""} ${meta.faction ?? ""} ${meta.voice ?? ""} ${meta.debts ?? ""} ${meta.notes ?? ""}`)
+      search: normName(`${a.name} ${meta.role ?? ""} ${meta.location ?? ""} ${meta.faction ?? ""} ${meta.voice ?? ""} ${meta.debts ?? ""} ${meta.notes ?? ""} ${meta.publicNotes ?? ""}`)
     };
   }).filter(n => {
     if (q && !n.search.includes(q)) return false;
@@ -199,7 +202,9 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
       saveLogJournal: CampaignHubApp.#onSaveLogJournal,
       openNpc: CampaignHubApp.#onOpenNpc,
       editNpcMeta: CampaignHubApp.#onEditNpcMeta,
+      toggleNpcPublic: CampaignHubApp.#onToggleNpcPublic,
       spotlightNpc: CampaignHubApp.#onSpotlightNpc,
+      openPartyJournal: CampaignHubApp.#onOpenPartyJournal,
       forgeNpc: () => game.vedmak?.npcForge?.open?.(),
       addFront: CampaignHubApp.#onAddFront,
       addPortent: CampaignHubApp.#onAddPortent,
@@ -320,8 +325,8 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
   }
 
-  _onRender(context, options) {
-    super._onRender?.(context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     const root = this.element;
     if (!root) return;
     const qEl = root.querySelector('input[name="npcQuery"]');
@@ -644,6 +649,33 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     await game.vedmak?.handouts?.spotlight?.({ img: a.img, title: alias || a.name, subtitle: "" });
   }
 
+  static async #onOpenPartyJournal() {
+    if (typeof game.vedmak?.partyJournal?.open === "function") {
+      return game.vedmak.partyJournal.open();
+    }
+    const mod = await import("./party-journal.mjs").catch(() => null);
+    return mod?.openPartyJournal?.();
+  }
+
+  static async #onToggleNpcPublic(_ev, target) {
+    if (!game.user?.isGM) return;
+    const actor = await fromUuid(target.dataset.uuid);
+    if (!actor) return;
+    const cur = foundry.utils.deepClone(actor.getFlag(SYSTEM_ID, "npcMeta") ?? {});
+    const nextPublic = !cur.publicToParty;
+    await actor.setFlag(SYSTEM_ID, "npcMeta", {
+      ...cur,
+      publicToParty: nextPublic,
+      publicNotes: String(cur.publicNotes ?? "")
+    });
+    playSound("ui-click");
+    ui.notifications.info(nextPublic
+      ? `«${actor.name}» открыт отряду в «Журнале ведьмака».`
+      : `«${actor.name}» скрыт из «Журнала ведьмака».`);
+    this.render();
+    foundry.applications.instances.get("vedmak-party-journal")?.render();
+  }
+
   static async #onEditNpcMeta(_ev, target) {
     const actor = await fromUuid(target.dataset.uuid);
     if (!actor) return;
@@ -653,28 +685,35 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const res = await DialogV2.prompt({
       window: { title: `Досье НИП: ${actor.name}`, icon: "fa-solid fa-address-card" },
       classes: ["vedmak", "vedmak-dialog"],
-      position: { width: 480 },
+      position: { width: 500 },
       content: `<div class="vedmak-roll-dialog">
+        <div class="form-group"><label>Роль / род занятий</label><input type="text" name="role" value="${esc(cur.role ?? "")}" placeholder="Кузнец, солтыс, торговец редкостями…"></div>
         <div class="form-group"><label>Где находится (город / место)</label><input type="text" name="location" value="${esc(cur.location ?? "")}" placeholder="Новиград · корчма «Зимородок»"></div>
         <div class="form-group"><label>Фракция / круг</label><input type="text" name="faction" value="${esc(cur.faction ?? "")}" placeholder="Краснолюды / Нильфгаард / Вольные купцы"></div>
         <div class="form-group"><label>Голос и манера речи</label><input type="text" name="voice" value="${esc(cur.voice ?? "")}" placeholder="Хриплый, щурится, теребит перстень"></div>
         <div class="form-group"><label>Отношение к отряду</label><select name="attitude">${attOpts}</select></div>
         <div class="form-group"><label>Статус</label><select name="status">${stOpts}</select></div>
-        <div class="form-group"><label>Долги, услуги и обещания</label><input type="text" name="debts" value="${esc(cur.debts ?? "")}" placeholder="Должен отряду 100 крон за спасение"></div>
-        <div class="form-group"><label>Заметки ГМ</label><textarea name="notes" rows="2">${esc(cur.notes ?? "")}</textarea></div>
+        <div class="form-group"><label>Долги, услуги и обещания (только ГМ)</label><input type="text" name="debts" value="${esc(cur.debts ?? "")}" placeholder="Должен отряду 100 крон за спасение"></div>
+        <div class="form-group"><label>Заметки ГМ (скрыто от игроков)</label><textarea name="notes" rows="2">${esc(cur.notes ?? "")}</textarea></div>
+        <label class="vd-chk" style="margin:6px 0 4px"><input type="checkbox" name="publicToParty"${cur.publicToParty ? " checked" : ""}><span>Открыть отряду в «Журнале ведьмака»</span></label>
+        <div class="form-group"><label>Публичная справка (видно игрокам)</label><textarea name="publicNotes" rows="2" placeholder="Что известно отряду об этом персонаже (без спойлеров ГМ)…">${esc(cur.publicNotes ?? "")}</textarea></div>
       </div>`,
       ok: {
         label: "Сохранить",
         callback: (_e, btn) => {
           const f = btn.form.elements;
           return {
+            ...cur,
+            role: String(f.role?.value ?? "").trim(),
             location: String(f.location?.value ?? "").trim(),
             faction: String(f.faction?.value ?? "").trim(),
             voice: String(f.voice?.value ?? "").trim(),
             attitude: String(f.attitude?.value ?? "0"),
             status: String(f.status?.value ?? "alive"),
             debts: String(f.debts?.value ?? "").trim(),
-            notes: String(f.notes?.value ?? "").trim()
+            notes: String(f.notes?.value ?? "").trim(),
+            publicToParty: Boolean(f.publicToParty?.checked),
+            publicNotes: String(f.publicNotes?.value ?? "").trim()
           };
         }
       },
@@ -683,6 +722,7 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!res) return;
     await actor.setFlag(SYSTEM_ID, "npcMeta", res);
     this.render();
+    foundry.applications.instances.get("vedmak-party-journal")?.render();
   }
 
   static async #onAddFront() {

@@ -1,0 +1,171 @@
+<div class="vd-tool-shell vd-wp-shell{{#unless gm}} is-player{{/unless}}">
+  <header class="vd-tool-head vd-wp-head">
+    <div class="vd-tool-ident">
+      <div>
+        <div class="vd-tool-kicker">Доска объявлений · Листовка розыска</div>
+        <h2>{{#if gm}}Студия плаката «РАЗЫСКИВАЕТСЯ»{{else}}Объявление о розыске{{/if}}</h2>
+      </div>
+    </div>
+    <div class="vd-btn-row">
+      {{#if gm}}
+        {{#if isPinned}}<span class="vd-pill gold"><i class="fa-solid fa-thumbtack"></i> На Доске</span>{{/if}}
+        {{#unless poster.visible}}<span class="vd-pill tone-danger"><i class="fa-solid fa-eye-slash"></i> Скрыт</span>{{/unless}}
+      {{/if}}
+    </div>
+  </header>
+
+  <div class="vd-wp-body">
+    <section class="vd-wp-stage">
+      <article class="vd-wp-sheet{{#if poster.torn}} is-torn{{/if}}" data-wp-preview>
+        <img class="vd-wp-nail tl" src="systems/vedmak/assets/textures/tomes/prop-iron-nail.webp" alt="" aria-hidden="true">
+        <img class="vd-wp-nail tr" src="systems/vedmak/assets/textures/tomes/prop-iron-nail.webp" alt="" aria-hidden="true">
+
+        <div class="vd-wp-p-top">
+          <span class="vd-wp-p-region" data-wp-p-region>{{poster.regionLabel}}</span>
+          <h3 class="vd-wp-p-banner">РАЗЫСКИВАЕТСЯ</h3>
+          <div class="vd-wp-p-rule" aria-hidden="true"></div>
+        </div>
+
+        <div class="vd-wp-portrait-frame">
+          <span class="vd-wp-pin p1" aria-hidden="true"></span>
+          <span class="vd-wp-pin p2" aria-hidden="true"></span>
+          <span class="vd-wp-pin p3" aria-hidden="true"></span>
+          <span class="vd-wp-pin p4" aria-hidden="true"></span>
+          <img class="vd-wp-portrait" data-wp-p-img src="{{poster.img}}" alt="{{poster.name}}">
+        </div>
+
+        <div class="vd-wp-p-ident">
+          <div class="vd-wp-p-name" data-wp-p-name>{{poster.name}}</div>
+          <div class="vd-wp-p-alias" data-wp-p-alias{{#unless poster.alias}} hidden{{/unless}}>{{#if poster.alias}}«{{poster.alias}}»{{/if}}</div>
+        </div>
+
+        <div class="vd-wp-bounty-box">
+          <small>Награда за поимку или голову</small>
+          <strong data-wp-p-reward>{{poster.reward}}</strong>
+          <span class="vd-wp-heat-tag" data-wp-p-heat>{{#if (gt poster.heat 0)}}Слава {{poster.heat}}/5 · {{poster.heatLabel}}{{else}}Особый указ{{/if}}</span>
+        </div>
+
+        <div class="vd-wp-crimes-box">
+          <div class="vd-wp-crimes-cap">Вменяемые преступления</div>
+          <ul class="vd-wp-crimes-list" data-wp-p-crimes>
+            {{#each poster.crimes}}
+            <li>{{this}}</li>
+            {{else}}
+            <li>Обвиняется в преступлениях против королевского мира</li>
+            {{/each}}
+          </ul>
+        </div>
+
+        <p class="vd-wp-p-note" data-wp-p-note{{#unless poster.note}} hidden{{/unless}}>{{poster.note}}</p>
+
+        <footer class="vd-wp-p-foot">
+          <div class="vd-wp-issuer">
+            <small>Печать и подпись</small>
+            <b data-wp-p-issuer>{{poster.issuer}}</b>
+          </div>
+          <img class="vd-wp-seal" src="systems/vedmak/assets/textures/tomes/prop-wax-seal.webp" alt="" aria-hidden="true">
+        </footer>
+      </article>
+    </section>
+
+    {{#if gm}}
+    <section class="vd-wp-form" data-wp-form>
+      <div class="vd-tool-card vd-wp-card">
+        <div class="vd-card-top"><h3>Заполнить с актёра мира</h3></div>
+        <div class="vd-wp-field-row">
+          <select class="vd-wp-actor-sel" data-wp-actor-pick aria-label="Выбрать актёра">
+            <option value="">— Выбрать персонажа или НИП —</option>
+            {{#each actors}}
+            <option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+            {{/each}}
+          </select>
+        </div>
+      </div>
+
+      <div class="vd-tool-card vd-wp-card">
+        <div class="vd-card-top"><h3>Личность и портрет</h3></div>
+        <div class="vd-wp-grid2">
+          <label>
+            <span>Имя разыскиваемого</span>
+            <input type="text" name="name" value="{{poster.name}}" placeholder="Имя героя или разбойника">
+          </label>
+          <label>
+            <span>Прозвище / титул</span>
+            <input type="text" name="alias" value="{{poster.alias}}" placeholder="Мясник из Блавикена">
+          </label>
+        </div>
+        <label class="vd-wp-img-row">
+          <span>Портрет (путь к изображению)</span>
+          <div class="vd-wp-img-in">
+            <input type="text" name="img" value="{{poster.img}}" placeholder="icons/svg/mystery-man.svg">
+            <button type="button" class="vd-tbtn sm" data-action="pickPosterImg" data-tooltip="Выбрать изображение"><i class="fa-solid fa-folder-open"></i></button>
+          </div>
+        </label>
+      </div>
+
+      <div class="vd-tool-card vd-wp-card">
+        <div class="vd-card-top">
+          <h3>Регион, слава и награда</h3>
+          <button type="button" class="vd-tbtn sm" data-action="autoReward" data-tooltip="Подставить стандартную награду по уровню славы"><i class="fa-solid fa-coins"></i> По славе</button>
+        </div>
+        <div class="vd-wp-grid2">
+          <label>
+            <span>Регион розыска</span>
+            <select name="region" class="vd-wp-reg-sel">
+              {{#each regions}}
+              <option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+              {{/each}}
+            </select>
+          </label>
+          <label>
+            <span>Награда</span>
+            <input type="text" name="reward" value="{{poster.reward}}" placeholder="750 крон">
+          </label>
+        </div>
+        <div class="vd-wp-heat-row">
+          <span>Уровень славы ({{poster.heat}}/5)</span>
+          <div class="vd-wp-heat-pills">
+            {{#each heatPips}}
+            <button type="button" class="vd-wp-hpill{{#if active}} active{{/if}}" data-action="setHeat" data-level="{{level}}" data-tooltip="{{label}}">{{level}}</button>
+            {{/each}}
+          </div>
+        </div>
+        <label>
+          <span>Кем выдан плакат</span>
+          <input type="text" name="issuer" value="{{poster.issuer}}" placeholder="Стража Храма и Магистрат Новиграда">
+        </label>
+      </div>
+
+      <div class="vd-tool-card vd-wp-card">
+        <div class="vd-card-top"><h3>Обвинения и примечания</h3></div>
+        <label>
+          <span>Список преступлений (по одному в строке)</span>
+          <textarea name="crimes" rows="4" placeholder="Вооружённый разбой на тракте&#10;Сопротивление страже">{{poster.crimesText}}</textarea>
+        </label>
+        <label>
+          <span>Особые приметы / приписка</span>
+          <textarea name="note" rows="2" placeholder="Особо опасен. Доставить живым или мёртвым.">{{poster.note}}</textarea>
+        </label>
+        <div class="vd-wp-checks">
+          <label class="vd-chk"><input type="checkbox" name="visible" {{#if poster.visible}}checked{{/if}}><span>Виден игрокам на Доске</span></label>
+          <label class="vd-chk"><input type="checkbox" name="torn" {{#if poster.torn}}checked{{/if}}><span>Потрёпанный край</span></label>
+        </div>
+      </div>
+    </section>
+    {{/if}}
+  </div>
+
+  <footer class="vd-wp-foot">
+    {{#if gm}}
+      <button type="button" class="vd-tbtn primary" data-action="pinToBoard"><i class="fa-solid fa-thumbtack"></i> {{#if isPinned}}Обновить на Доске{{else}}Прибить на Доску{{/if}}</button>
+      <button type="button" class="vd-tbtn accent" data-action="openAsTome"><i class="fa-solid fa-scroll"></i> Листовка-свиток</button>
+      <button type="button" class="vd-tbtn" data-action="showToPlayers"><i class="fa-solid fa-eye"></i> Показать игрокам</button>
+      <button type="button" class="vd-tbtn" data-action="postToChat"><i class="fa-solid fa-comment-dots"></i> В чат</button>
+      {{#if isPinned}}
+      <button type="button" class="vd-tbtn danger vd-wp-push" data-action="removeFromBoard"><i class="fa-solid fa-trash"></i> Снять</button>
+      {{/if}}
+    {{else}}
+      <button type="button" class="vd-tbtn" data-action="postToChat"><i class="fa-solid fa-comment-dots"></i> Отправить копию в чат</button>
+    {{/if}}
+  </footer>
+</div>

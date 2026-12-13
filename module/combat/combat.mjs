@@ -11,7 +11,7 @@ import { FEAR_DEFAULT_DC } from "./saves.mjs";
 import { magicStartOfTurn, expirePendingOptionalSpells } from "../magic/effects.mjs";
 import { inTrueForm, inBearForm } from "../character/forms-state.mjs";
 import { expireAlchemy } from "../crafting/alchemy.mjs";
-import { succubusTurnTick, antivenomMatches } from "../crafting/alchemy-triggers.mjs";
+import { succubusTurnTick, antivenomMatches, underwaterBonuses, nearestBerserkTarget } from "../crafting/alchemy-triggers.mjs";
 import { expireZonesForTurn } from "./zones.mjs";
 import { repeatZonesForTurn } from "../magic/cast.mjs";
 import { regenStartOfTurn } from "./monster-traits.mjs";
@@ -730,7 +730,13 @@ export async function startOfTurn(actor, combat, context) {
       lines.push(n ? `Отравление: ${n} урона мимо брони.` : "Отравление: невосприимчив — урона нет.");
     }
   }
-  if (has("suffocating")) { loss += 3; lines.push("Удушье: 3 урона."); }
+  if (has("suffocating")) {
+    loss += 3;
+    const uw = underwaterBonuses(actor);
+    lines.push(uw.active
+      ? `Удушье: 3 урона (${uw.sources.join(", ")}: под водой задержка дыхания ×${uw.breathMult}).`
+      : "Удушье: 3 урона.");
+  }
   if (d.crit?.acid) {
     if (actor.effects.some(e => e.active && e.flags?.vedmak?.immuneAcid)) {
       lines.push("«Вьюнок»: иммунитет к кислоте — урона от «Раны в живот» нет.");
@@ -830,12 +836,21 @@ export async function startOfTurn(actor, combat, context) {
     }
   }
 
-  // Зелье берсерка: каждый ход Стойкость, провал — атакует ближайшего
+  // Зелье берсерка / ловушка «Бешенство»: каждый ход Стойкость, провал — атакует ближайшего
+  let berserkTarget = null;
   const berserk = actor.effects.find(e => e.active && e.flags?.vedmak?.berserk);
   if (berserk) {
     const dc = berserk.flags.vedmak.berserk.dc ?? 16;
-    lines.push(`${berserk.name}: Стойкость СЛ ${dc}, при провале в этот ход атакует ближайшего.`);
+    const frenzied = !!berserk.flags.vedmak.berserk.frenzied;
+    const near = nearestBerserkTarget(actor);
+    const stateLabel = frenzied ? "Исступление активно" : "Сдержано";
+    const nearNote = near ? ` Ближайшая цель: ${near.name} (${near.distance} м).` : "";
+    lines.push(`${berserk.name} (${stateLabel}): Стойкость СЛ ${dc}, при провале в этот ход атакует ближайшего.${nearNote}`);
     buttons.push({ action: "berserkSave", label: `Стойкость СЛ ${dc}`, reason: berserk.name });
+    if (frenzied && near) {
+      berserkTarget = { tokenUuid: near.tokenUuid, actorUuid: near.actorUuid, name: near.name, distance: near.distance };
+      buttons.push({ action: "berserkFocusTarget", label: `Цель: ${near.name} (${near.distance} м)`, reason: berserk.name });
+    }
   }
 
   // Хлороформ: без сознания, пока не пройдёт испытание Уст
@@ -894,7 +909,7 @@ export async function startOfTurn(actor, combat, context) {
   await postCard({
     template: "systems/vedmak/templates/chat/turn.hbs",
     data: { name: actor.name, img: actor.img, round: context.round, lines, buttons, tokenUuid, actorUuid: actor.uuid },
-    actor, flags: { turn: { actorUuid: actor.uuid, round: context.round } },
+    actor, flags: { turn: { actorUuid: actor.uuid, round: context.round, ...(berserkTarget ? { berserkTarget } : {}) } },
     // Карточку создаёт клиент ведущего: у актора игрока она не должна стать «Ведущему» из-за режима его чата
     messageMode: proxyMessageMode(actor, defaultMessageMode())
   });

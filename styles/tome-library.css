@@ -1,0 +1,171 @@
+/* ─── Библиотека 16 готовых ведьмачьих фолиантов (PLAN 4.368 — стиль «Гравюра») ─── */
+/* ВНИМАНИЕ: <select> здесь не стилизуется; поля ввода — только токены --vd-field*; без левых цветных полосок. */
+
+.vd-tlib-shell { gap: 10px; }
+
+.vd-tlib-emblem {
+  flex: none; width: 38px; height: 38px; border-radius: 50%;
+  display: grid; place-items: center; color: #e6c48a; font-size: 16px;
+  background: radial-gradient(circle at 48% 34%, #3c3e45, #121316 76%);
+  box-shadow: 0 0 0 1px #8f7f62, 0 0 0 2px #060708, inset 0 2px 5px rgba(0, 0, 0, .85);
+}
+
+.vd-tlib-bar {
+  flex: none;
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  padding: 7px 10px; border-radius: 3px;
+  background: rgba(12, 13, 16, .84);
+  border: 1px solid var(--vd-edge, #060708);
+  box-shadow: var(--vd-sink-sm);
+}
+
+.vd-tlib-cats {
+  display: flex; flex-wrap: wrap; gap: 4px;
+}
+
+.vd-tlib-cat {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 26px; padding: 0 9px; border-radius: 2px;
+  border: 1px solid #2b2d34; background: #14151a; color: #b5aea0;
+  font: 600 11px/1 var(--vd-font-body); letter-spacing: .02em;
+  cursor: var(--cursor-pointer, pointer);
+  transition: color .14s ease, border-color .14s ease, background-color .14s ease;
+}
+.vd-tlib-cat i { font-size: 10.5px; color: #8f887b; }
+.vd-tlib-cat small {
+  padding: 1px 4px; border-radius: 2px;
+  background: #090a0c; color: #9c9587; font-size: 9.5px;
+}
+.vd-tlib-cat:hover { color: #f1ece0; border-color: #5b564c; }
+.vd-tlib-cat.active {
+  color: #f4efe2;
+  background: #282a31 linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .24));
+  border-color: #8f7748;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .14), var(--vd-lift-sm);
+}
+.vd-tlib-cat.active i { color: #e2c179; }
+.vd-tlib-cat.active small { background: #181410; color: #edd296; }
+
+.vd-tlib-search-wrap {
+  position: relative; flex: 1 1 210px; max-width: 280px;
+  display: flex; align-items: center;
+}
+.vd-tlib-search-ico {
+  position: absolute; left: 9px; pointer-events: none;
+  color: #8d877c; font-size: 11px;
+}
+.vd-tlib-search {
+  width: 100%; height: 28px; padding: 0 28px 0 28px;
+  border-radius: var(--vd-field-r, 2px);
+  background: var(--vd-field);
+  border: 1px solid var(--vd-field-edge);
+  color: #ede6d6; font-size: 12px;
+  box-shadow: var(--vd-sink-sm);
+}
+.vd-tlib-search:focus {
+  outline: none;
+  border-color: var(--vd-field-focus);
+  box-shadow: var(--vd-sink-sm), var(--vd-field-ring);
+}
+.vd-tlib-clear {
+  position: absolute; right: 4px;
+  width: 20px; height: 20px; min-height: 0; padding: 0;
+  display: grid; place-items: center; border: 0; border-radius: 2px;
+  background: transparent; color: #9f988c;
+  cursor: var(--cursor-pointer, pointer);
+}
+.vd-tlib-clear:hover { color: #f3eee2; }
+
+.vd-tlib-grid {
+  flex: 1; min-height: 0; overflow-y: auto; padding-right: 3px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-content: start;
+}
+
+.vd-tlib-card {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 11px 12px; border-radius: 3px;
+  background-color: var(--vd-plate, #1f2024);
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), rgba(0, 0, 0, .24)), var(--vd-s-plate, none);
+  background-size: 100% 100%, 512px 512px;
+  background-blend-mode: normal;
+  border: 1px solid var(--vd-edge, #060708);
+  box-shadow: var(--vd-lift-sm);
+  transition: border-color .14s ease, transform .14s ease;
+}
+body.vd-lite .vd-tlib-card { background-image: none; }
+.vd-tlib-card:hover {
+  border-color: rgba(201, 163, 82, .46);
+  box-shadow: inset 0 0 0 1px rgba(201, 163, 82, .22), var(--vd-lift-sm);
+}
+
+.vd-tlib-card-head {
+  display: flex; align-items: flex-start; gap: 10px;
+}
+.vd-tlib-fmt-ico {
+  flex: none; width: 34px; height: 34px; border-radius: 3px;
+  display: grid; place-items: center; font-size: 14px;
+  background: #101115; border: 1px solid #30323a; color: #d8ba7c;
+  box-shadow: var(--vd-sink-sm);
+}
+.vd-tlib-card.fmt-scroll .vd-tlib-fmt-ico { color: #e2c689; border-color: rgba(201, 163, 82, .38); }
+.vd-tlib-card.fmt-tablet .vd-tlib-fmt-ico { color: #a7c5d8; border-color: rgba(112, 152, 182, .38); }
+.vd-tlib-card.fmt-diary  .vd-tlib-fmt-ico { color: #b7d2a3; border-color: rgba(128, 156, 102, .38); }
+.vd-tlib-card.fmt-tome   .vd-tlib-fmt-ico { color: #e6a493; border-color: rgba(184, 67, 44, .42); }
+
+.vd-tlib-card-title { flex: 1; min-width: 0; }
+.vd-tlib-card-title h3 {
+  margin: 0; padding: 0; border: 0;
+  font: 400 16px/1.18 var(--vd-font-head); color: #f2ecde;
+  text-shadow: 0 1px 0 #000;
+}
+.vd-tlib-card-sub {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 3px;
+  font: 600 10px/1.2 var(--vd-font-body); letter-spacing: .04em; color: #9c968a;
+}
+.vd-tlib-card-sub i {
+  width: 3px; height: 3px; border-radius: 50%; background: #6b665c; flex: none;
+}
+
+.vd-tlib-desc {
+  margin: 0; font-size: 12px; line-height: 1.44; color: #d2cab9;
+}
+
+.vd-tlib-badges {
+  display: flex; flex-wrap: wrap; gap: 4px;
+}
+.vd-tlib-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 6px; border-radius: 2px;
+  font: 600 10px/1.15 var(--vd-font-body); letter-spacing: .03em;
+  background: #121318; border: 1px solid #2f3138; color: #d6cfc0;
+  box-shadow: var(--vd-sink-sm);
+}
+.vd-tlib-badge.b-lock    { border-color: rgba(184, 67, 44, .5); color: #f2beb0; background: rgba(120, 32, 20, .24); }
+.vd-tlib-badge.b-lens    { border-color: rgba(214, 166, 72, .52); color: #f4dd9e; background: rgba(120, 86, 22, .24); }
+.vd-tlib-badge.b-torn    { border-color: rgba(196, 134, 72, .48); color: #eccaa6; background: rgba(110, 62, 22, .22); }
+.vd-tlib-badge.b-write   { border-color: rgba(114, 168, 102, .5); color: #cbe3ba; background: rgba(44, 78, 38, .26); }
+.vd-tlib-badge.b-vault   { border-color: rgba(146, 114, 196, .5); color: #dccbf6; background: rgba(68, 42, 110, .28); }
+.vd-tlib-badge.b-exlibris { border-color: rgba(192, 164, 102, .4); color: #e6d4a8; }
+.vd-tlib-badge.b-stamp   { border-color: rgba(184, 67, 44, .42); color: #ebb6a7; }
+
+.vd-tlib-card-foot {
+  margin-top: auto; padding-top: 7px;
+  border-top: 1px solid rgba(255, 240, 215, .06);
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.vd-tlib-card-foot .vd-tbtn { flex: 1 1 auto; justify-content: center; cursor: var(--cursor-pointer, pointer); }
+
+.vd-tlib-empty {
+  grid-column: 1 / -1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  min-height: 220px; text-align: center; color: var(--vd-ash, #a8a296);
+}
+.vd-tlib-empty i { font-size: 26px; color: #c9a352; opacity: .7; }
+.vd-tlib-empty p { margin: 0; font-size: 13px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .vd-tlib-cat, .vd-tlib-card { transition: none; }
+}

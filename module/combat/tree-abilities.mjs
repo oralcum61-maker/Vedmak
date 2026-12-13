@@ -13,7 +13,7 @@ import { renderTemplate, esc, inCombat, roundsAsTime } from "../util.mjs";
 import { statusRollMods } from "./statuses.mjs";
 import { buildSkillParts } from "../core/skill-parts.mjs";
 import { userOwnsAny, actorVisibleOnScene, findRecentMessage, verifiedCheckTotal } from "../core/sockets.mjs";
-import { resolveActor, asGM, registerGMHandler, actorToken, tokenDistance, isReadyWeapon, targetInfo } from "./common.mjs";
+import { resolveActor, asGM, registerGMHandler, actorToken, tokenDistance, isReadyWeapon, targetInfo, doneKey } from "./common.mjs";
 import { sameOrVisibleLevel, hasSurfaceBetween } from "../core/levels.mjs";
 import { registerChatAction } from "./chat-actions.mjs";
 
@@ -259,6 +259,27 @@ export function treeDefenseParts(actor, attacker, { defense = "" } = {}) {
   return parts;
 }
 
+/** Сколько слотов «Избранного оружия» у Наёмника: 1 + (+1 на 10 ур. «Профессионального трюка») + (+1 на 10 ур. «Боевой ясности»). */
+export function favoredWeaponLimit(actor) {
+  if (!treeLevel(actor, "Избранное оружие", ["mercenary-leo"])) return 0;
+  const trick = treeLevel(actor, "Профессиональный трюк", ["mercenary-leo"]);
+  const clarity = treeLevel(actor, "Боевая ясность", ["mercenary-leo"]);
+  return 1 + (trick >= 10 ? 1 : 0) + (clarity >= 10 ? 1 : 0);
+}
+
+/** Список ID избранного оружия Наёмника (нормализует строку и массив строк). */
+export function favoredWeaponIds(actor) {
+  const raw = actor?.getFlag?.(SYS, "favoredWeapon");
+  if (!raw) return [];
+  const arr = Array.isArray(raw) ? raw : [raw];
+  return [...new Set(arr.filter(id => typeof id === "string" && id))];
+}
+
+/** Является ли предмет избранным оружием Наёмника. */
+export function isFavoredWeapon(actor, itemId) {
+  return !!itemId && favoredWeaponIds(actor).includes(itemId);
+}
+
 /**
  * Прибавки к урону атаки: «Ярость» отравленного Ведьмака (ближний бой), «Ярость» Варвара (+2 к любому урону),
  * «Избранное оружие» Наёмника (+1 за каждые 2 уровня).
@@ -271,7 +292,7 @@ export function treeDamageBonuses(actor, { isRanged = false, itemId = null } = {
   }
   if (actor?.effects?.some(e => e.active && e.flags?.[SYS]?.barbRage)) out.push({ value: 2, note: "Ярость варвара: +2 к урону." });
   const fav = treeLevel(actor, "Избранное оружие", ["mercenary-leo"]);
-  if (fav >= 2 && itemId && actor.getFlag?.(SYS, "favoredWeapon") === itemId) {
+  if (fav >= 2 && itemId && isFavoredWeapon(actor, itemId)) {
     out.push({ value: Math.floor(fav / 2), note: `Избранное оружие: +${Math.floor(fav / 2)} к урону.` });
   }
   return out;
@@ -413,10 +434,14 @@ const handlers = () => (HANDLERS ??= {
   "barbarian|Шквал": extraAttackFor({ half: true, intro: "Совершив атаку: 5 Вын. Успех — ещё одна атака по цели с уменьшенным вдвое уроном." }),
   "barbarian|Улучшенный метаболизм": metabolism,
   "barbarian|Боевой клич": warCry,
+  "barbarian|Дикие инстинкты": wildInstinctsCheck,
   "fistfighter|Готовый к погрому": counterCheck({ foeStat: "will", stat: "will", intro: "Против Воли ×3 цели. Успех — цель нервничает: −2 к следующему действию против вас.",
     apply: "rattled", win: (a, t) => `«${t.actor.name}» нервничает: −2 к следующему действию против «${a.name}».` }),
+  "fistfighter|Жидкое мужество": liquidCourage,
   "poacher|Слабое место": weakSpot,
   "hunterAlz|Слабое место": weakSpot,
+  "poacher|Ловушка следопыта": rangerTrap,
+  "hunterAlz|Ловушка следопыта": rangerTrap,
   "hunter|Снайперская позиция": sniperNest,
   "hunter|Мёртвый глаз": ab => openTreeAttack(ab, "treeDeadEye", { ranged: true }),
   "mercenary-leo|Избранное оружие": favoredWeapon,
@@ -1272,14 +1297,52 @@ async function sniperNest({ actor, ab, opts }) {
   return postTreeCard(actor, res, { lines: [`+${bonus} к дальним атакам; скрыт, пока Внимание врага не превзойдёт ${res.total}.`] });
 }
 
-/** «Избранное оружие»: выбрать оружие; +1 к урону за каждые 2 уровня (и к Надёжности — правится вручную). */
+/** «Избранное оружие»: выбрать до limit оружий (1 + доп. слоты на 10 ур. Проф. трюка и Боевой ясности). */
 async function favoredWeapon({ actor, ab }) {
-  const w = await pickMeleeWeapon(actor, ab.name, { any: true });
-  if (!w) return null;
-  await actor.setFlag(SYS, "favoredWeapon", w.id);
+  const limit = Math.max(1, favoredWeaponLimit(actor));
+  const weapons = actor.itemTypes?.weapon ?? [];
+  if (!weapons.length) {
+    ui.notifications.warn(`${ab.name}: у «${actor.name}» нет оружия в снаряжении.`);
+    return null;
+  }
   const n = Math.floor(ab.value / 2);
-  ui.notifications.info(`${actor.name}: избранное оружие — «${w.name}» (+${n} к урону${n ? `, +${n} к Надёжности — поправьте у оружия` : ""}).`);
-  return w;
+  if (limit === 1) {
+    const w = await pickMeleeWeapon(actor, ab.name, { any: true });
+    if (!w) return null;
+    await actor.setFlag(SYS, "favoredWeapon", w.id);
+    ui.notifications.info(`${actor.name}: избранное оружие — «${w.name}» (+${n} к урону${n ? `, +${n} к Надёжности — поправьте у оружия` : ""}).`);
+    return w;
+  }
+  const cur = new Set(favoredWeaponIds(actor));
+  const rows = weapons.map(w => `<label class="plate"><input type="checkbox" name="favWep" value="${w.id}"${cur.has(w.id) ? " checked" : ""}><span class="plate-text">${esc(w.name)}</span></label>`).join("");
+  const picked = await foundry.applications.api.DialogV2.wait({
+    window: { title: `${ab.name} (до ${limit})` },
+    classes: ["vedmak", "vedmak-dialog", "check-dialog"],
+    position: { width: 420 },
+    content: `<div class="vedmak-roll-dialog"><div class="dlg-body"><p class="hint">Выберите до <b>${limit}</b> ед. избранного оружия.</p>${rows}</div></div>`,
+    render: (_ev, dlg) => {
+      const boxes = [...dlg.element.querySelectorAll('input[name="favWep"]')];
+      const sync = () => {
+        const checked = boxes.filter(b => b.checked);
+        for (const b of boxes) b.disabled = !b.checked && checked.length >= limit;
+      };
+      for (const b of boxes) b.addEventListener("change", sync);
+      sync();
+    },
+    buttons: [
+      {
+        action: "ok", label: "Сохранить", default: true,
+        callback: (_e, b) => [...b.form.querySelectorAll('input[name="favWep"]:checked')].map(el => el.value).slice(0, limit)
+      },
+      { action: "cancel", label: "Отмена" }
+    ],
+    rejectClose: false
+  });
+  if (!Array.isArray(picked) || !picked.length) return null;
+  await actor.setFlag(SYS, "favoredWeapon", picked.length === 1 ? picked[0] : picked);
+  const names = picked.map(id => actor.items.get(id)?.name).filter(Boolean);
+  ui.notifications.info(`${actor.name}: избранное оружие (${names.length}/${limit}) — ${names.map(x => `«${x}»`).join(", ")} (+${n} к урону).`);
+  return picked;
 }
 
 /** «En Garde»: против Лвк ×3 всех в радиусе ближнего боя — +½ числа отмеченных к атакам до начала следующего хода. */
@@ -1328,10 +1391,56 @@ export function treeUnarmed(actor, weapon) {
   return { ...weapon, punch: add(weapon.punch), kick: add(weapon.kick), nonLethal: false, treeSteelFists: true };
 }
 
-/* ------------------------------------- Кнопки на карточке защиты: момент и расчётный выстрел */
+/* ------------------------------------- Кнопки на карточке защиты: момент, расчётный выстрел, оцелот, ясность */
 
-/** Что предложить на карточке защиты (buildOutcome): после парирования — «Воспользоваться моментом» защищающемуся,
- *  после промаха дальнобойным — «Расчётный выстрел» стрелку. */
+/** «Боевая ясность» Наёмника: остаток дневного пула (Воля раз в партию). */
+export function combatClarityLeft(actor) {
+  if (!treeLevel(actor, "Боевая ясность", ["mercenary-leo"])) return 0;
+  const limit = Math.max(0, Number(actor.system?.stats?.will?.total) || 0);
+  const f = actor.getFlag?.(SYS, "combatClarity");
+  return Math.max(0, limit - (f?.day === today() ? (Number(f.used) || 0) : 0));
+}
+
+/** Предложение «Боевой ясности» на карточке проваленной атаки Избранным оружием. */
+export function attackClarityOffer(actor, weaponId, roll) {
+  if (!actor || !roll?.fumble || !isFavoredWeapon(actor, weaponId)) return null;
+  const left = combatClarityLeft(actor);
+  return left > 0 ? { left } : null;
+}
+
+/** «Сила духа» Варвара: сколько раз уже применена в текущем бою (или за день вне боя). */
+export function fortitudeUses(actor) {
+  const f = actor?.getFlag?.(SYS, "fortitude");
+  if (!f) return 0;
+  const combatId = game.combat?.started ? game.combat.id : null;
+  if (combatId) return f.combatId === combatId ? (Number(f.used) || 0) : 0;
+  return !f.combatId && f.day === today() ? (Number(f.used) || 0) : 0;
+}
+
+/** Предложение «Силы духа» на неприменённой карточке смертельного урона по Варвару. */
+export function fortitudeOffer(target, result) {
+  if (!target || !result || result.nonLethal || !(Number(result.final) > 0)) return null;
+  const lvl = treeLevel(target, "Сила духа", ["barbarian"]);
+  if (!lvl) return null;
+  const uses = fortitudeUses(target);
+  const dc = 10 + Math.floor(Number(result.final)) + 2 * uses;
+  const rage = rageOn(target);
+  const staFrac = rage ? 0.25 : 0.5;
+  const staCost = Math.floor((Number(target.system?.sta?.value) || 0) * staFrac);
+  return { dc, uses, staFrac, staCost, rage };
+}
+
+/** Защита велась Избранным оружием (или с Избранным оружием в руках при уклонении/смене позиции). */
+function defendedWithFavoredWeapon(defender, r) {
+  if (!defender) return false;
+  if (r.defenseItemId) return isFavoredWeapon(defender, r.defenseItemId);
+  if (r.defense === "dodge" || r.defense === "reposition") {
+    return (defender.itemTypes?.weapon ?? []).some(w => isFavoredWeapon(defender, w.id) && isReadyWeapon(defender, w));
+  }
+  return false;
+}
+
+/** Что предложить на карточке защиты (buildOutcome): момент, расчётный выстрел, Реакция оцелота и Боевая ясность. */
 export function defenseTreeOffers(attack, defenderRef, r) {
   const out = {};
   const defender = resolveActor(defenderRef?.tokenUuid) ?? resolveActor(defenderRef?.actorUuid);
@@ -1343,8 +1452,609 @@ export function defenseTreeOffers(attack, defenderRef, r) {
     const stat = r.defense === "dodge" ? "ref" : "dex";
     out.treeCalc = { dc: (defender?.system?.stats?.[stat]?.effective ?? 0) * 3, stat };
   }
+  // «Реакция оцелота» Мастера меча: после провала немагической защиты — повторное уклонение (без петли)
+  if (r.hit && !attack?.spell && !r.treeOcelotRebound && treeLevel(defender, "Реакция оцелота", ["swordmaster"])) {
+    out.treeOcelot = { dc: (attacker?.system?.stats?.ref?.effective ?? 0) * 3 };
+  }
+  // «Боевая ясность» Наёмника: при неудачной защите с Избранным оружием — снизить превышение атаки
+  if (r.hit && !r.auto && !r.reverted && defendedWithFavoredWeapon(defender, r)) {
+    const left = combatClarityLeft(defender);
+    if (left > 0) out.treeClarity = { left };
+  }
   return out;
 }
+
+/** Проверить карточку броска способности (общая защита GM-обработчиков от подделки). */
+async function verifyAndConsumeCheck(checkMessageId, actor, user, userId, { stat, abName, lvl, fallbackTotal }) {
+  const checkMsg = checkMessageId
+    ? (game.messages.get(checkMessageId) ?? await findRecentMessage(m => m.id === checkMessageId, { tries: 4, delayMs: 80 }))
+    : null;
+  let verifiedTotal = Number(fallbackTotal);
+  if (!user.isGM) {
+    if (!checkMsg || checkMsg.author?.id !== userId || checkMsg.flags?.[SYS]?.treeCheckConsumed) return null;
+    if (Date.now() - (checkMsg.timestamp ?? 0) > 120_000) return null;
+    if (checkMsg.speaker?.actor && checkMsg.speaker.actor !== actor.id) return null;
+    const real = verifyTreeCheckRoll(checkMsg);
+    if (real === null) return null;
+    const expectedBase = abilityParts(actor, stat, abName, lvl).reduce((s, p) => s + (Number(p.value) || 0), 0);
+    const luckCap = Math.max(0, Number(actor.system?.luck?.max ?? 10));
+    if (Number(checkMsg.flags?.[SYS]?.check?.base) > expectedBase + luckCap + 10) return null;
+    await checkMsg.setFlag(SYS, "treeCheckConsumed", true).catch(() => {});
+    verifiedTotal = real;
+  } else if (checkMsg && !checkMsg.flags?.[SYS]?.treeCheckConsumed) {
+    const real = verifyTreeCheckRoll(checkMsg);
+    await checkMsg.setFlag(SYS, "treeCheckConsumed", true).catch(() => {});
+    if (real !== null) verifiedTotal = real;
+  }
+  return Number.isFinite(verifiedTotal) ? verifiedTotal : null;
+}
+
+/** «Реакция оцелота» (Мастер меча): проваленная защита → Реа + уровень против Реа ×3 → новое уклонение. */
+registerChatAction("treeOcelot", async (message, button, event) => {
+  const def = message?.flags?.[SYS]?.defense;
+  if (!def?.treeOcelot || def.treeOcelotUsed || def.reverted) return ui.notifications.info("«Реакция оцелота» по этой карточке уже использована.");
+  const actor = resolveActor(def.defender?.tokenUuid) ?? resolveActor(def.defender?.actorUuid);
+  if (!actor?.isOwner) return ui.notifications.warn("Бросает владелец защищающегося или ведущий.");
+  const lvl = treeLevel(actor, "Реакция оцелота", ["swordmaster"]);
+  if (!lvl) return;
+  const dc = Number(def.treeOcelot.dc) || 0;
+  const res = await treeRoll(actor, {
+    title: "Реакция оцелота",
+    subtitle: `Против Реа ×3 нападавшего (${dc})`,
+    parts: abilityParts(actor, "ref", "Реакция оцелота", lvl),
+    dc,
+    skipDialog: !!event?.shiftKey,
+    intro: "После неудачной защиты. Успех — отменяет провал и даёт немедленную попытку уклониться заново."
+  });
+  if (!res) return null;
+  const checkCard = await postTreeCard(actor, res, {
+    lines: res.success ? ["Провал защиты отменён — немедленное повторное уклонение!"] : ["Перестроиться не удалось — попадание остаётся в силе."]
+  });
+  const ack = await asGM("treeOcelot", { messageId: message.id, checkMessageId: checkCard?.id ?? null, success: !!res.success, total: res.total });
+  if (ack?.ok && ack.rebound) {
+    const atkMsg = def.attackMessageId ? game.messages.get(def.attackMessageId) : null;
+    if (atkMsg) {
+      const { defend } = await import("./defense.mjs");
+      return defend(atkMsg, def.defender, "dodge", { treeOcelotRebound: true, skipDialog: !!event?.shiftKey });
+    }
+  }
+  return ack;
+});
+
+registerGMHandler("treeOcelot", async ({ messageId, checkMessageId, success, total }, userId) => {
+  const message = game.messages.get(messageId);
+  const def = message?.flags?.[SYS]?.defense;
+  const user = game.users.get(userId);
+  if (!def?.treeOcelot || def.treeOcelotUsed || def.reverted || !user) return { ok: false };
+  const actor = resolveActor(def.defender?.tokenUuid) ?? resolveActor(def.defender?.actorUuid);
+  if (!actor) return { ok: false };
+  if (!user.isGM && !actor.testUserPermission(user, "OWNER")) return { ok: false };
+  const lvl = treeLevel(actor, "Реакция оцелота", ["swordmaster"]);
+  if (!user.isGM && !lvl) return { ok: false };
+
+  const verifiedTotal = await verifyAndConsumeCheck(checkMessageId, actor, user, userId, {
+    stat: "ref", abName: "Реакция оцелота", lvl, fallbackTotal: total
+  });
+  if (verifiedTotal === null) return { ok: false };
+
+  const dc = Number(def.treeOcelot.dc) || 0;
+  const ok = (user.isGM ? !!success : true) && verifiedTotal > dc;
+  const patch = { [`flags.${SYS}.defense.treeOcelotUsed`]: true };
+  if (ok) {
+    Object.assign(patch, {
+      [`flags.${SYS}.defense.reverted`]: true,
+      [`flags.${SYS}.defense.canDamage`]: false,
+      [`flags.${SYS}.defense.canApplyEffects`]: false,
+      [`flags.${SYS}.defense.notes`]: [...(def.notes ?? []), `Реакция оцелота (${verifiedTotal} > ${dc}): провал отменён — повторное уклонение.`]
+    });
+    const atkMsg = def.attackMessageId ? game.messages.get(def.attackMessageId) : null;
+    const dk = doneKey(def.defender?.tokenUuid ?? def.defender?.actorUuid);
+    if (atkMsg && dk && atkMsg.flags?.[SYS]?.defended?.[dk] === message.id) {
+      await atkMsg.update({ [`flags.${SYS}.defended.${dk}`]: _del }).catch(() => {});
+    }
+  } else {
+    patch[`flags.${SYS}.defense.notes`] = [...(def.notes ?? []), `Реакция оцелота (${verifiedTotal} vs ${dc}): провал.`];
+  }
+  await message.update(patch);
+  const data = foundry.utils.deepClone(message.flags[SYS].defense);
+  const content = await renderTemplate("systems/vedmak/templates/chat/defense.hbs", data);
+  await message.update({ content });
+  return { ok: true, rebound: ok };
+}, { lockKey: ({ messageId }) => (messageId ? `ocelot:${messageId}` : null) });
+
+/** «Сила духа» (Варвар): выдержать смертельный урон и крит за счёт ½ (¼ в Ярости) текущей Вын. */
+registerChatAction("treeFortitude", async (message, button, event) => {
+  const dmg = message?.flags?.[SYS]?.damage;
+  if (!dmg || dmg.applied || dmg.reverted || !dmg.treeFortitude || dmg.treeFortitudeUsed) {
+    return ui.notifications.info("«Сила духа» по этой карточке недоступна или уже использована.");
+  }
+  const actor = resolveActor(dmg.target?.tokenUuid) ?? resolveActor(dmg.target?.actorUuid);
+  if (!actor?.isOwner) return ui.notifications.warn("Бросает владелец цели или ведущий.");
+  const lvl = treeLevel(actor, "Сила духа", ["barbarian"]);
+  if (!lvl) return;
+  const uses = fortitudeUses(actor);
+  const dc = 10 + Math.floor(Number(dmg.final) || 0) + 2 * uses;
+  const rage = rageOn(actor);
+  const res = await treeRoll(actor, {
+    title: "Сила духа",
+    subtitle: `Урон ${dmg.final} · СЛ ${dc}`,
+    parts: abilityParts(actor, "body", "Сила духа", lvl),
+    dc,
+    skipDialog: !!event?.shiftKey,
+    intro: `Успех — удар и критическое ранение полностью выдержаны за счёт ${rage ? "¼" : "½"} текущей Вын (каждое повторное применение: СЛ +2).`
+  });
+  if (!res) return null;
+  const checkCard = await postTreeCard(actor, res, {
+    lines: [res.success ? "Удар полностью выдержан: ПЗ и критическое ранение не получены!" : "Выдержать удар не удалось — урон применяется как обычно."]
+  });
+  return asGM("treeFortitude", { messageId: message.id, checkMessageId: checkCard?.id ?? null, success: !!res.success, total: res.total });
+});
+
+registerGMHandler("treeFortitude", async ({ messageId, checkMessageId, success, total }, userId) => {
+  const message = game.messages.get(messageId);
+  const dmg = message?.flags?.[SYS]?.damage;
+  const user = game.users.get(userId);
+  if (!dmg || dmg.applied || dmg.reverted || !dmg.treeFortitude || dmg.treeFortitudeUsed || !user) return { ok: false };
+  const actor = resolveActor(dmg.target?.tokenUuid) ?? resolveActor(dmg.target?.actorUuid);
+  if (!actor) return { ok: false };
+  if (!user.isGM && !actor.testUserPermission(user, "OWNER")) return { ok: false };
+  const lvl = treeLevel(actor, "Сила духа", ["barbarian"]);
+  if (!user.isGM && !lvl) return { ok: false };
+
+  const verifiedTotal = await verifyAndConsumeCheck(checkMessageId, actor, user, userId, {
+    stat: "body", abName: "Сила духа", lvl, fallbackTotal: total
+  });
+  if (verifiedTotal === null) return { ok: false };
+
+  const uses = fortitudeUses(actor);
+  const dc = 10 + Math.floor(Number(dmg.final) || 0) + 2 * uses;
+  const ok = (user.isGM ? !!success : true) && verifiedTotal > dc;
+  if (ok) {
+    const staBefore = Number(actor.system.sta?.value ?? 0);
+    const staFrac = rageOn(actor) ? 0.25 : 0.5;
+    const staCost = Math.floor(staBefore * staFrac);
+    const staAfter = Math.max(0, staBefore - staCost);
+    await actor.update({ "system.sta.value": staAfter }, { vedmakNoSirenHeal: true });
+    await actor.setFlag(SYS, "fortitude", {
+      day: today(),
+      combatId: game.combat?.started ? game.combat.id : null,
+      used: uses + 1
+    });
+    const report = {
+      lines: [
+        `Сила духа (${verifiedTotal} > СЛ ${dc}): удар полностью выдержан — ПЗ и критическое ранение не получены. Потрачено ${staCost} Вын (${staBefore} → ${staAfter}).`
+      ]
+    };
+    const undo = {
+      hp: actor.system.hp.value,
+      sta: staBefore,
+      shield: actor.system.shield?.value ?? 0,
+      removedShieldEffects: [],
+      adrenalineTemp: actor.type === "character" ? (actor.system.adrenaline?.tempHp ?? 0) : null,
+      deathPenalty: actor.system.deathSaves?.penalty ?? 0,
+      monsterArmor: actor.type === "monster" ? (actor.system.armor ?? 0) : null,
+      armorDeltas: [],
+      createdCritIds: [],
+      createdEffectIds: [],
+      wasDead: actor.statuses.has("dead"),
+      markedDead: false,
+      wasDisoriented: actor.statuses.has("disoriented"),
+      wasFallen: Boolean(actor.getFlag(SYS, "fallen")),
+      droppedInvisibility: false,
+      coatSpent: null,
+      attackerUuid: dmg.attacker?.tokenUuid ?? dmg.attacker?.actorUuid ?? null,
+      attackerAdrenaline: null,
+      critAdrenGained: 0,
+      rejuvStaGained: 0,
+      extraAdren: 0,
+      extraAdrenSta: 0
+    };
+    const nextData = { ...foundry.utils.deepClone(dmg), applied: true, reverted: false, treeFortitudeUsed: true, report };
+    const content = await renderTemplate("systems/vedmak/templates/chat/damage.hbs", nextData);
+    await message.update({
+      content,
+      [`flags.${SYS}.damage.applied`]: true,
+      [`flags.${SYS}.damage.reverted`]: false,
+      [`flags.${SYS}.damage.treeFortitudeUsed`]: true,
+      [`flags.${SYS}.damage.report`]: report,
+      [`flags.${SYS}.damage.undo`]: undo
+    });
+    return { ok: true, negated: true };
+  }
+  const notes = [...(dmg.notes ?? []), `Сила духа (${verifiedTotal} vs СЛ ${dc}): не удалось выдержать удар.`];
+  const nextData = { ...foundry.utils.deepClone(dmg), treeFortitudeUsed: true, notes };
+  const content = await renderTemplate("systems/vedmak/templates/chat/damage.hbs", nextData);
+  await message.update({
+    content,
+    [`flags.${SYS}.damage.treeFortitudeUsed`]: true,
+    [`flags.${SYS}.damage.notes`]: notes
+  });
+  return { ok: true, negated: false };
+}, { lockKey: ({ messageId }) => (messageId ? `fortitude:${messageId}` : null) });
+
+/** «Боевая ясность» (Наёмник): на карточке защиты (снизить превышение) или проваленной атаки (смягчить провал). */
+registerChatAction("treeClarity", async (message, button, event) => {
+  const def = message?.flags?.[SYS]?.defense;
+  const atk = !def ? message?.flags?.[SYS]?.attack : null;
+  const mode = def ? "defense" : (atk ? "attack" : null);
+  if (!mode) return;
+  const data = mode === "defense" ? def : atk;
+  if (!data.treeClarity || data.treeClarityUsed) return ui.notifications.info("«Боевая ясность» по этой карточке уже использована.");
+  const who = mode === "defense" ? def.defender : atk.attacker;
+  const actor = resolveActor(who?.tokenUuid) ?? resolveActor(who?.actorUuid);
+  if (!actor?.isOwner) return ui.notifications.warn("Бросает владелец персонажа или ведущий.");
+  const lvl = treeLevel(actor, "Боевая ясность", ["mercenary-leo"]);
+  if (!lvl || !combatClarityLeft(actor)) return ui.notifications.warn(`${actor.name}: запас «Боевой ясности» на эту партию исчерпан.`);
+
+  const res = await treeRoll(actor, {
+    title: "Боевая ясность",
+    subtitle: mode === "defense" ? "СЛ 16 · снизить превышение атаки" : "СЛ 16 · смягчить провал атаки",
+    parts: abilityParts(actor, "will", "Боевая ясность", lvl),
+    dc: 16,
+    skipDialog: !!event?.shiftKey,
+    intro: mode === "defense"
+      ? "Воля + уровень (СЛ 16): превышение атаки уменьшается на (итог − 16), что может ослабить крит или отвести попадание."
+      : "Воля + уровень (СЛ 16): тяжесть провала атаки уменьшается на (итог − 16)."
+  });
+  if (!res) return null;
+  const reduction = Math.max(0, res.total - 16);
+  const leftAfter = Math.max(0, combatClarityLeft(actor) - 1);
+  const lines = [
+    reduction > 0
+      ? (mode === "defense" ? `Превышение атаки снижено на ${reduction}.` : `Тяжесть провала снижена на ${reduction}.`)
+      : "Итог не превышает 16 — без снижения.",
+    `Осталось использований на эту партию: ${leftAfter}.`
+  ];
+  const checkCard = await postTreeCard(actor, res, { lines });
+  return asGM("treeClarity", { messageId: message.id, checkMessageId: checkCard?.id ?? null, mode, total: res.total });
+});
+
+registerGMHandler("treeClarity", async ({ messageId, checkMessageId, mode, total }, userId) => {
+  const message = game.messages.get(messageId);
+  const user = game.users.get(userId);
+  if (!message || !user || !["defense", "attack"].includes(mode)) return { ok: false };
+  const def = mode === "defense" ? message.flags?.[SYS]?.defense : null;
+  const atk = mode === "attack" ? message.flags?.[SYS]?.attack : null;
+  const srcData = def ?? atk;
+  if (!srcData?.treeClarity || srcData.treeClarityUsed) return { ok: false };
+  const who = mode === "defense" ? def.defender : atk.attacker;
+  const actor = resolveActor(who?.tokenUuid) ?? resolveActor(who?.actorUuid);
+  if (!actor) return { ok: false };
+  if (!user.isGM && !actor.testUserPermission(user, "OWNER")) return { ok: false };
+  const lvl = treeLevel(actor, "Боевая ясность", ["mercenary-leo"]);
+  if (!user.isGM && (!lvl || !combatClarityLeft(actor))) return { ok: false };
+
+  const verifiedTotal = await verifyAndConsumeCheck(checkMessageId, actor, user, userId, {
+    stat: "will", abName: "Боевая ясность", lvl, fallbackTotal: total
+  });
+  if (verifiedTotal === null) return { ok: false };
+
+  const f = actor.getFlag(SYS, "combatClarity");
+  await actor.setFlag(SYS, "combatClarity", { day: today(), used: (f?.day === today() ? (Number(f.used) || 0) : 0) + 1 });
+  const reduction = Math.max(0, Math.floor(verifiedTotal) - 16);
+
+  if (mode === "defense") {
+    const { CRIT_LEVELS, critLevelFor } = await import("../config/combat.mjs");
+    const newMargin = Number(def.margin) - reduction;
+    const newTotal = Number(def.total ?? 0) + reduction;
+    const newHit = def.defense === "dispel" ? newMargin >= 0 : newMargin > 0;
+    const critAllowed = !def.attack?.spell || def.attack?.spell?.canCrit;
+    const afterHit = newHit ? (def.attack?.weapon?.ammo?.afterHit ?? 0) : 0;
+    const newCritLevel = newHit && critAllowed && !def.auto && !def.attack?.noDamage && !def.damageOnBlock
+      ? critLevelFor(newMargin + afterHit) : null;
+    const newCritLabel = newCritLevel ? CRIT_LEVELS[newCritLevel].label : "";
+    const newCanDamage = (newHit || !!def.damageOnBlock) && !def.attack?.noDamage;
+    const newCanApplyEffects = newHit && !!def.attack?.spell && def.attack?.noDamage
+      && !!(def.attack.spell.statuses?.length || def.attack.spell.regen || def.attack.spell.hex || def.attack.spell.buff);
+    const note = reduction > 0
+      ? `Боевая ясность (${verifiedTotal}): превышение атаки снижено на ${reduction}${!newHit ? " — попадание отменено!" : newCritLevel !== def.critLevel ? ` (крит: ${newCritLabel || "снят"})` : ""}.`
+      : `Боевая ясность (${verifiedTotal}): итог не выше 16.`;
+    const patch = {
+      [`flags.${SYS}.defense.treeClarityUsed`]: true,
+      [`flags.${SYS}.defense.margin`]: newMargin,
+      [`flags.${SYS}.defense.total`]: newTotal,
+      [`flags.${SYS}.defense.hit`]: newHit,
+      [`flags.${SYS}.defense.critLevel`]: newCritLevel,
+      [`flags.${SYS}.defense.critLabel`]: newCritLabel,
+      [`flags.${SYS}.defense.canDamage`]: newCanDamage,
+      [`flags.${SYS}.defense.canApplyEffects`]: newCanApplyEffects,
+      [`flags.${SYS}.defense.hitStatusLabel`]: newHit ? (def.hitStatusLabel ?? "") : "",
+      [`flags.${SYS}.defense.showHitText`]: newHit && !!def.attack?.hitText,
+      [`flags.${SYS}.defense.stunSave`]: newHit && def.attack?.stunSaveMod !== null && def.attack?.stunSaveMod !== undefined && !!def.attack?.noDamage,
+      [`flags.${SYS}.defense.notes`]: [...(def.notes ?? []), note]
+    };
+    await message.update(patch);
+    const data = foundry.utils.deepClone(message.flags[SYS].defense);
+    const content = await renderTemplate("systems/vedmak/templates/chat/defense.hbs", data);
+    await message.update({ content });
+    return { ok: true, reduction, hit: newHit };
+  }
+
+  // mode === "attack": смягчение провала атаки Избранным оружием
+  const { fumbleText, fumbleEffect } = await import("../config/combat.mjs");
+  const oldVal = Number(atk.fumble?.value ?? atk.roll?.fumbleValue ?? 0);
+  const newVal = Math.max(0, oldVal - reduction);
+  const fKind = atk.fumble?.kind || (atk.isRanged ? "ranged" : "melee");
+  const nextFumbleText = newVal > 0 ? fumbleText(fKind, newVal) : "";
+  const nextFumbleAuto = !!(newVal > 0 && fumbleEffect(fKind, newVal));
+  const nextFumble = newVal > 0 ? { ...(atk.fumble ?? { kind: fKind }), value: newVal } : null;
+  const note = reduction > 0
+    ? (newVal === 0
+      ? `Боевая ясность (${verifiedTotal}): провал полностью погашен (${oldVal} → 0)!`
+      : `Боевая ясность (${verifiedTotal}): тяжесть провала снижена (${oldVal} → ${newVal}).`)
+    : `Боевая ясность (${verifiedTotal}): итог не выше 16.`;
+  const patch = {
+    [`flags.${SYS}.attack.treeClarityUsed`]: true,
+    [`flags.${SYS}.attack.fumbleText`]: nextFumbleText,
+    [`flags.${SYS}.attack.fumbleAuto`]: nextFumbleAuto,
+    [`flags.${SYS}.attack.fumble`]: nextFumble,
+    [`flags.${SYS}.attack.roll.fumbleValue`]: newVal,
+    [`flags.${SYS}.attack.notes`]: [...(atk.notes ?? []), note]
+  };
+  await message.update(patch);
+  const data = foundry.utils.deepClone(message.flags[SYS].attack);
+  const content = await renderTemplate("systems/vedmak/templates/chat/attack.hbs", { ...data, hasTargets: (data.targets?.length ?? 0) > 0 });
+  await message.update({ content });
+  return { ok: true, reduction, fumbleValue: newVal };
+}, { lockKey: ({ messageId }) => (messageId ? `clarity:${messageId}` : null) });
+
+/* ------------------------------------------- Дикие инстинкты, Жидкое мужество, Ловушка следопыта */
+
+/** «Дикие инстинкты» (Варвар, с листа): сопротивление немагическим воздействиям на разум и эмоции (в Ярости — 2 броска). */
+async function wildInstinctsCheck({ actor, ab, opts }) {
+  const baseParts = abilityParts(actor, ab.stat || "will", ab.name, ab.value);
+  const raging = rageOn(actor);
+  const choice = await askCheck({
+    actor,
+    title: ab.name,
+    parts: baseParts,
+    dc: 16,
+    skipDialog: opts.skipDialog,
+    editDc: true,
+    intro: `Сопротивление воздействию на разум или эмоции (Воля + ${ab.value}).${raging ? " Ярость активна: бросается дважды — берётся лучший итог." : " В Ярости бросается дважды (берётся лучший итог)."}`
+  });
+  if (!choice) return null;
+  const parts = [...baseParts];
+  if (choice.mod) parts.push({ label: "Модификатор", value: choice.mod });
+  const dc = choice.dc ?? 16;
+  const luck = choice.luck ?? 0;
+  let res;
+  const lines = [];
+  if (raging) {
+    const r1 = await performCheck({ actor, title: ab.name, subtitle: `СЛ ${dc} · Ярость`, parts, dc, luck, messageMode: choice.messageMode, toChat: false });
+    const parts2 = luck ? [...parts, { label: "Удача", value: luck }] : parts;
+    const r2 = await performCheck({ actor, title: ab.name, subtitle: `СЛ ${dc} · Ярость`, parts: parts2, dc, luck: 0, messageMode: choice.messageMode, toChat: false });
+    res = r2.total > r1.total ? r2 : r1;
+    res.rolls = [...(r1.rolls ?? []), ...(r2.rolls ?? [])];
+    lines.push(`Ярость: два броска (${r1.total} и ${r2.total}), взят лучший — ${res.total}.`);
+  } else {
+    res = await performCheck({ actor, title: ab.name, subtitle: `СЛ ${dc}`, parts, dc, luck, messageMode: choice.messageMode, toChat: false });
+  }
+  res.messageMode = choice.messageMode;
+  if (res.success) lines.push("Воздействие на разум или эмоции преодолено.");
+  return postTreeCard(actor, res, { lines });
+}
+
+/** «Жидкое мужество» (Кулачный боец): требует «Опьянение», СЛ 15 → +2 Реа, +2 Лвк и +уровень к Храбрости, пока пьян. */
+async function liquidCourage({ actor, ab, opts }) {
+  if (!actor.statuses?.has("intoxicated")) {
+    ui.notifications.warn(`${ab.name}: персонаж должен находиться в состоянии «Опьянение».`);
+    return null;
+  }
+  const res = await treeRoll(actor, {
+    title: ab.name,
+    subtitle: "СЛ 15 · в состоянии опьянения",
+    parts: abilityParts(actor, ab.stat || "will", ab.name, ab.value),
+    dc: 15,
+    skipDialog: opts.skipDialog,
+    intro: `Требуется «Опьянение». Успех (СЛ 15): нейтрализует штрафы опьянения (+2 Реа, +2 Лвк) и даёт +${ab.value} к Храбрости, пока длится опьянение.`
+  });
+  if (!res) return null;
+  const lines = [];
+  if (res.success) {
+    const old = actor.effects.filter(e => e.flags?.[SYS]?.treeLiquidCourage).map(e => e.id);
+    if (old.length) await actor.deleteEmbeddedDocuments("ActiveEffect", old);
+    await actor.createEmbeddedDocuments("ActiveEffect", [{
+      name: "Жидкое мужество",
+      img: "icons/consumables/drinks/alcohol-beer-mug-yellow.webp",
+      description: `Нейтрализует штрафы опьянения (+2 Реа, +2 Лвк) и даёт +${ab.value} к Храбрости, пока действует опьянение.`,
+      system: {
+        changes: [
+          { key: "system.stats.ref.mod", type: "add", value: "2", phase: "initial" },
+          { key: "system.stats.dex.mod", type: "add", value: "2", phase: "initial" },
+          { key: "system.skills.courage.mod", type: "add", value: String(ab.value), phase: "initial" }
+        ]
+      },
+      flags: { [SYS]: { treeLiquidCourage: true } }
+    }]);
+    lines.push(`+2 к Реа и Лвк (снимает штраф опьянения) и +${ab.value} к Храбрости, пока длится опьянение.`);
+  }
+  return postTreeCard(actor, res, { lines });
+}
+
+// Снятие «Жидкого мужества» при окончании состояния «Опьянение»
+if (!globalThis.__vedmakLiquidCourageHook) {
+  globalThis.__vedmakLiquidCourageHook = true;
+  Hooks.on("deleteActiveEffect", (effect, _options, userId) => {
+    if (userId !== game.user?.id) return;
+    const actor = effect.parent;
+    if (actor?.documentName !== "Actor") return;
+    if (!effect.statuses?.has("intoxicated") || actor.statuses?.has("intoxicated")) return;
+    const ids = actor.effects.filter(e => e.flags?.[SYS]?.treeLiquidCourage).map(e => e.id);
+    if (ids.length) actor.deleteEmbeddedDocuments("ActiveEffect", ids).catch(err => console.warn("vedmak | Жидкое мужество", err));
+  });
+}
+
+const RANGER_TRAPS = {
+  entangle:  { label: "Опутывающая ловушка",      dc: 14, status: "immobilized", desc: "Цель обездвижена до освобождения (Атлетика / Ловкость)." },
+  disarm:    { label: "Обезоруживающая ловушка",  dc: 18, disarm: true,          desc: "Выбивает оружие из рук цели." },
+  blind:     { label: "Ослепляющая ловушка",      dc: 16, status: "blind",       desc: "Цель ослеплена." },
+  trip:      { label: "Подсекающая ловушка",      dc: 14, status: "prone",       desc: "Цель сбита с ног." },
+  bleed:     { label: "Кровопускающая ловушка",   dc: 18, status: "bleeding",    desc: "У цели открывается кровотечение." },
+  disorient: { label: "Дезориентирующая ловушка", dc: 16, status: "disoriented", desc: "Цель дезориентирована." }
+};
+
+/** «Ловушка следопыта» (Браконьер / Охотник): выбор из 6 ловушек, Рем + уровень против СЛ, растяжка 2 м на сцене. */
+async function rangerTrap({ actor, ab, opts }) {
+  let kind = opts?.trapKind && RANGER_TRAPS[opts.trapKind] ? opts.trapKind : null;
+  if (!kind && !opts.skipDialog) {
+    const options = Object.entries(RANGER_TRAPS)
+      .map(([k, t]) => `<option value="${k}">${esc(t.label)} (СЛ ${t.dc}) — ${esc(t.desc)}</option>`)
+      .join("");
+    const picked = await foundry.applications.api.DialogV2.wait({
+      window: { title: ab.name },
+      classes: ["vedmak", "vedmak-dialog", "check-dialog"],
+      position: { width: 480 },
+      content: `<div class="vedmak-roll-dialog"><div class="dlg-body"><label class="dlg-row"><span class="cap">Вид ловушки</span><select name="kind">${options}</select></label><p class="hint">Устанавливает растяжку 2 м на сцене. Предыдущая ловушка этого следопыта снимается. СЛ обнаружения равна итогу проверки.</p></div></div>`,
+      buttons: [
+        { action: "ok", label: "Установить", default: true, callback: (_e, b) => b.form.elements.kind.value },
+        { action: "cancel", label: "Отмена" }
+      ],
+      rejectClose: false
+    });
+    if (!picked || picked === "cancel" || !RANGER_TRAPS[picked]) return null;
+    kind = picked;
+  }
+  kind ??= "entangle";
+  const trap = RANGER_TRAPS[kind];
+  const res = await treeRoll(actor, {
+    title: `${ab.name}: ${trap.label}`,
+    subtitle: `СЛ ${trap.dc}`,
+    parts: abilityParts(actor, ab.stat || "cra", ab.name, ab.value),
+    dc: trap.dc,
+    skipDialog: opts.skipDialog,
+    intro: `${trap.desc} Успех — на сцене ставится 2-метровая растяжка; СЛ обнаружения равна итогу проверки.`
+  });
+  if (!res) return null;
+  const lines = [];
+  let region = null;
+  if (res.success) {
+    const { zonesAvailable, placeZone, createZone, autoZoneShape, removeZones, zonesOf, ZONE_COLORS } = await import("./zones.mjs");
+    if (canvas?.scene) {
+      const prior = zonesOf(canvas.scene).filter(r => r.flags?.[SYS]?.zone?.rangerTrap === actor.uuid);
+      if (prior.length) await removeZones(prior);
+    }
+    if (zonesAvailable()) {
+      let shape = null;
+      let levelId = null;
+      if (opts.skipDialog) {
+        shape = autoZoneShape({ type: "circle", size: 2 }, actorToken(actor), null);
+      } else {
+        const placed = await placeZone({ type: "circle", size: 2 }, { name: trap.label, color: ZONE_COLORS.trap });
+        if (placed && !placed.cancelled && placed.shape) {
+          shape = placed.shape;
+          levelId = placed.levelId ?? null;
+        }
+      }
+      if (shape) {
+        region = await createZone(shape, {
+          name: trap.label,
+          color: ZONE_COLORS.trap,
+          actor,
+          itemName: ab.name,
+          duration: null,
+          levelId,
+          extra: {
+            rangerTrap: actor.uuid,
+            rangerTrapData: { kind, label: trap.label, detectDc: res.total, triggered: false }
+          }
+        });
+      }
+    }
+    lines.push(`${trap.label} установлена${region ? " на сцене (растяжка 2 м)" : ""}. СЛ обнаружения: ${res.total}. ${trap.desc}`);
+  }
+  return postTreeCard(actor, res, {
+    lines,
+    buttons: res.success ? [{ action: "treeTrapTrigger", label: "Сработать по цели" }] : [],
+    tree: res.success ? {
+      key: "rangerTrap",
+      actorUuid: actor.uuid,
+      sceneId: region?.parent?.id ?? canvas?.scene?.id ?? null,
+      regionId: region?.id ?? null,
+      kind,
+      label: trap.label,
+      detectDc: res.total
+    } : null
+  });
+}
+
+/** Срабатывание «Ловушки следопыта» с карточки установки или с карточки-подсказки входа в зону. */
+registerChatAction("treeTrapTrigger", async message => {
+  const prompt = message?.flags?.[SYS]?.treeTrapPrompt ?? null;
+  const tree = message?.flags?.[SYS]?.tree?.key === "rangerTrap" ? message.flags[SYS].tree : null;
+  const src = prompt ?? tree;
+  if (!src) return;
+  if (message.flags?.[SYS]?.treeTrapUsed) return ui.notifications.info("Ловушка уже сработала.");
+  const setter = resolveActor(src.actorUuid);
+  if (!game.user.isGM && !setter?.isOwner) return ui.notifications.warn("Ловушку активирует владелец следопыта или ведущий.");
+  let targetUuid = prompt?.targetTokenUuid ?? prompt?.targetActorUuid ?? null;
+  if (!targetUuid) {
+    const t = firstTarget(setter);
+    targetUuid = t?.document?.uuid ?? t?.actor?.uuid ?? null;
+  }
+  if (!targetUuid) return ui.notifications.warn("Выберите цель (токен), в которую сработала ловушка.");
+  return asGM("treeTrapTrigger", {
+    messageId: message.id,
+    sceneId: src.sceneId ?? canvas?.scene?.id ?? null,
+    regionId: src.regionId ?? null,
+    targetUuid
+  });
+});
+
+registerGMHandler("treeTrapTrigger", async ({ messageId, sceneId, regionId, targetUuid }, userId) => {
+  const message = game.messages.get(messageId)
+    ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 });
+  const user = game.users.get(userId);
+  if (!message || !user || message.flags?.[SYS]?.treeTrapUsed) return { ok: false };
+  const prompt = message.flags?.[SYS]?.treeTrapPrompt ?? null;
+  const tree = message.flags?.[SYS]?.tree?.key === "rangerTrap" ? message.flags[SYS].tree : null;
+  const src = prompt ?? tree;
+  if (!src) return { ok: false };
+  const setter = resolveActor(src.actorUuid);
+  if (!user.isGM && !userOwnsAny(userId, setter)) return { ok: false };
+  const trap = RANGER_TRAPS[src.kind];
+  if (!trap) return { ok: false };
+
+  const target = resolveActor(targetUuid);
+  if (!target) return { ok: false };
+  if (!user.isGM && !actorVisibleOnScene(target)) return { ok: false };
+
+  const scene = (sceneId ? game.scenes.get(sceneId) : null) ?? canvas?.scene ?? null;
+  const region = regionId && scene ? scene.regions?.get(regionId) : null;
+  if (region?.flags?.[SYS]?.zone?.rangerTrapData?.triggered) return { ok: false };
+
+  let outcomeLine = "";
+  if (trap.status) {
+    const { immuneStatuses } = await import("../crafting/alchemy-triggers.mjs");
+    if (immuneStatuses(target).has(trap.status)) {
+      outcomeLine = `${target.name} невосприимчив к эффекту ловушки.`;
+    } else {
+      if (!target.statuses?.has(trap.status)) await target.toggleStatusEffect(trap.status, { active: true });
+      const stName = CONFIG.statusEffects.find(s => s.id === trap.status)?.name ?? trap.status;
+      outcomeLine = `${target.name} получает состояние «${stName}» (${trap.desc})`;
+    }
+  } else if (trap.disarm) {
+    const wep = (target.itemTypes?.weapon ?? []).find(w => w.system?.equipped && w.system?.category !== "natural");
+    if (wep) {
+      await wep.update({ "system.equipped": false });
+      outcomeLine = `Из рук «${target.name}» выбито оружие «${wep.name}»!`;
+    } else {
+      outcomeLine = `У «${target.name}» нет оружия в руках.`;
+    }
+  }
+
+  await message.setFlag(SYS, "treeTrapUsed", true).catch(() => {});
+  if (region) {
+    await region.update({ [`flags.${SYS}.zone.rangerTrapData.triggered`]: true }).catch(() => {});
+    const { removeZones } = await import("./zones.mjs");
+    await removeZones([region]).catch(() => {});
+  }
+  await ChatMessage.create({
+    speaker: setter ? ChatMessage.getSpeaker({ actor: setter }) : ChatMessage.getSpeaker(),
+    content: `<div class="vedmak-card"><header class="card-head"><img src="icons/environment/traps/trap-jaw-steel.webp" alt="" loading="lazy" decoding="async"><div class="card-ident"><span class="card-name">${esc(trap.label)}</span><span class="card-sub">Сработала по «${esc(target.name)}»</span></div></header><div class="card-body"><p class="note">${esc(outcomeLine)}</p></div></div>`
+  });
+  return { ok: true, outcomeLine };
+}, { lockKey: ({ regionId, messageId }) => regionId || messageId || null });
 
 registerChatAction("treeMoment", async (message, button, event) => {
   const def = message?.flags?.[SYS]?.defense;

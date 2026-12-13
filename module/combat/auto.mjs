@@ -44,13 +44,14 @@ async function onAttack(message, attack) {
 /** Карточка защиты: попадание — урон без окна; магия без урона — эффекты; статус от приёма. */
 async function onDefense(message, def) {
   const attacker = actorOf(def.attack.attacker);
-  // «Игнорировать удар» (PLAN 4.354): крит по Воину ждёт его решения — урон по кнопке, не сам
+  // Способности защищающегося, меняющие исход до урона/эффектов («Игнорировать удар», «Реакция оцелота», «Боевая ясность»)
   const waitsIgnore = !!(def.treeIgnore && def.critLevel && !def.treeIgnoreUsed);
-  if (def.canDamage && !waitsIgnore && setting("autoDamage") && isMine(attacker) && !isBatchApplyingAttack(def.attackMessageId)) {
+  const waitsRebound = !!(def.treeOcelot && !def.treeOcelotUsed) || !!(def.treeClarity && !def.treeClarityUsed);
+  if (def.canDamage && !waitsIgnore && !waitsRebound && setting("autoDamage") && isMine(attacker) && !isBatchApplyingAttack(def.attackMessageId)) {
     // Если за атакующего-игрока бросает ведущий (игрока нет в сети), карточка урона не должна стать «Ведущему»
     await damageFromDefense(message, { skipDialog: true, auto: true, messageMode: game.user.isGM ? proxyMessageMode(attacker, defaultMessageMode()) : undefined });
   }
-  if (!setting("autoApply")) return;
+  if (!setting("autoApply") || waitsRebound) return;
   if (def.canApplyEffects && !def.effectsApplied && isMine(attacker)) await requestSpellEffects(message);
   // «Калечащая рана» (PLAN 4.353): параметр цели — эффектом, один раз на карточку
   if (def.treeCripple?.amount && !def.treeCrippleApplied && game.users.activeGM?.isSelf) {
@@ -88,6 +89,8 @@ async function onVerbalOutcome(message, v) {
 /** Карточка урона: ведущий применяет сразу — если по этой защите урон ещё не применён другой карточкой. */
 async function onDamage(message, dmg) {
   if (dmg.applied || !setting("autoApply") || !game.users.activeGM?.isSelf) return;
+  // «Сила духа» Варвара: карточка смертельного урона ждёт решения защищающегося до автоприменения
+  if (dmg.treeFortitude && !dmg.treeFortitudeUsed) return;
   // Вторая карточка по той же защите (урон бросили вручную, пока автоматика бросала свой, или переброс ведущего)
   // сама не применяется: второй урон — только кнопкой и с подтверждением
   if (damageQuotaUsed(message)) {

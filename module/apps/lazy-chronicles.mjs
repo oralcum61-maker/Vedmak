@@ -519,7 +519,8 @@ export const shopLazyApi = {
   haggleShopVisit: (...args) => loadShop().then(m => m.haggleShopVisit(...args)),
   openExpandedHaggleDialog: (...args) => loadShop().then(m => m.openExpandedHaggleDialog(...args)),
   resetShopHaggle: (...args) => loadShop().then(m => m.resetShopHaggle(...args)),
-  openForPlace: (...args) => loadShop().then(m => m.openForPlace(...args))
+  openForPlace: (...args) => loadShop().then(m => m.openForPlace(...args)),
+  previewPlaceMarket: opts => import("../character/live-prices.mjs").then(m => m.previewPlaceMarket(opts))
 };
 
 let campPromise = null;

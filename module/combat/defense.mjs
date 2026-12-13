@@ -3,10 +3,14 @@
 import { SKILLS } from "../config/skills.mjs";
 import { DEFENSE_TYPES, DEFENSE_SITUATIONS, SIZE_MODS, RANGE_BANDS, CRIT_LEVELS, critLevelFor, fumbleText, fumbleEffect } from "../config/combat.mjs";
 import { performCheck } from "../dice/check.mjs";
-import { treeDefenseParts, crippleOutcome, ignoreBlowOffer, treeLevel, defenseTreeOffers } from "./tree-abilities.mjs";
+import { treeDefenseParts, crippleOutcome, ignoreBlowOffer, treeLevel, defenseTreeOffers, rageOn } from "./tree-abilities.mjs";
+import { underwaterBonuses } from "../crafting/alchemy-triggers.mjs";
 
 /** «Гелиотроп» Ведьмака против магии (PLAN 4.354): уровень или 0. */
 const heliotropeLevel = actor => treeLevel(actor, "Гелиотроп", ["witcher"]);
+
+/** «Дикие инстинкты» Варвара против магии: уровень или 0. */
+const wildInstinctsLevel = actor => treeLevel(actor, "Дикие инстинкты", ["barbarian"]);
 
 /** Атакующий по данным атаки (для поправок против него). */
 const attackerOf = attack => attack ? (resolveActor(attack.attacker?.tokenUuid) ?? resolveActor(attack.attacker?.actorUuid)) : null;
@@ -32,11 +36,19 @@ import {
   reactionState, openReactionDialog
 } from "./combat-techniques.mjs";
 
-/** Обстоятельство защиты с учётом глифов защищающегося: «Вращение» снимает штраф «вне конуса зрения» (PLAN 4.179). */
+/** Обстоятельство защиты с учётом глифов и алхимии («Вращение», «Косатка» / «Отвар из жагницы»). */
 function situationFor(actor, key) {
   const sit = DEFENSE_SITUATIONS[key];
-  const glyph = key === "unseen" ? glyphFlag(actor, "noUnseen") : "";
-  return glyph ? { ...sit, mod: 0, label: `${sit.label} — ${glyph}: без штрафа` } : sit;
+  if (key === "unseen") {
+    const glyph = glyphFlag(actor, "noUnseen");
+    return glyph ? { ...sit, mod: 0, label: `${sit.label} — ${glyph}: без штрафа` } : sit;
+  }
+  if (key === "water") {
+    const uw = underwaterBonuses(actor);
+    if (uw.noWaterCombatPenalty) return { ...sit, mod: 0, label: `${sit.label} — ${uw.sources[0] || "Жагница"}: без штрафа` };
+    if (uw.clearSight && sit.mod < 0) return { ...sit, mod: Math.trunc(sit.mod / 2), label: `${sit.label} — ${uw.sources[0] || "Косатка"}: штраф ÷2` };
+  }
+  return sit;
 }
 
 /** Снимает ли школа ведьмака штраф парирования щитом («Мастер щита» Мантикоры, своя школа с этим waive). */
@@ -138,6 +150,11 @@ function resolveDefense(actor, attack, defense) {
     if ((actor.system.sta?.value ?? 0) < cost) return { error: `Гелиотроп стоит ${cost} Вын — у ${actor.name} столько нет.` };
     return { defense, items: [] };
   }
+  if (defense === "wildInstincts") {
+    if (!attack.spell) return { error: "«Дикие инстинкты» — только против заклинания, инвокации или порчи." };
+    if (!wildInstinctsLevel(actor)) return { error: `У ${actor.name} нет способности «Дикие инстинкты».` };
+    return { defense, items: [] };
+  }
   if (defense === "parry" && attack.isRanged) return { error: "Снаряд не парируют: стрелу, болт или метательное отбивает только ведьмак «Отбиванием стрел»." };
   // «Сокрушающая сила» чудовища (стр. 299): такой удар не парируют (у сильвана — не блокируют)
   if (defense === "parry" && attack.crushing?.noParry) return { error: `Удар «${attack.label ?? "чудовища"}» не парируют: сокрушающая сила.` };
@@ -198,7 +215,7 @@ function priorDefense(message, defender) {
  * @param {object} [opts] — {skipDialog, messageMode, auto}; messageMode — когда карточку создаёт клиент ведущего за НИП:
  *   режим чата ведущего для неё не годится
  */
-export async function defend(message, target, defense, { skipDialog = false, messageMode, auto = false } = {}) {
+export async function defend(message, target, defense, { skipDialog = false, messageMode, auto = false, treeOcelotRebound = false } = {}) {
   const attack = message?.flags?.vedmak?.attack;
   if (!attack) return null;
   const info = target?.tokenUuid || target?.actorUuid ? target : fallbackDefender();
@@ -235,7 +252,7 @@ export async function defend(message, target, defense, { skipDialog = false, mes
 
   // Проверка Выносливости за дополнительную защиту / Рассеивание до открытия окна и броска
   const preCost = defenseCostInfo(actor);
-  const preNeed = (defense === "dispel" || defense === "heliotrope" ? dispelCost(attack) : 0) + (preCost.combatant ? preCost.cost : 0);
+  const preNeed = (defense === "dispel" || defense === "heliotrope" ? dispelCost(attack) : 0) + (!treeOcelotRebound && preCost.combatant ? preCost.cost : 0);
   if (preNeed > 0 && (actor.system.sta?.max ?? 0) > 0 && (actor.system.sta?.value ?? 0) < preNeed) {
     return ui.notifications.warn(`${actor.name}: недостаточно Выносливости для защиты (нужно ${preNeed}, есть ${actor.system.sta?.value ?? 0}).`);
   }
@@ -260,7 +277,7 @@ export async function defend(message, target, defense, { skipDialog = false, mes
   if (rollingDefense.has(rollKey)) return null;
   rollingDefense.add(rollKey);
   try {
-    return await rollDefense(message, attack, actor, defender, cfg, items, { skipDialog, auto });
+    return await rollDefense(message, attack, actor, defender, cfg, items, { skipDialog, auto, treeOcelotRebound });
   } finally {
     rollingDefense.delete(rollKey);
   }
@@ -280,6 +297,12 @@ function defenseBase(actor, typeKey, item, attack = null) {
   if (type.skill === "heliotrope") {
     let base = actor.system.stats.will.effective + heliotropeLevel(actor) + (actor.system.derived?.actionMod ?? 0);
     for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
+    return base;
+  }
+  if (type.skill === "wildInstincts") {
+    let base = actor.system.stats.will.effective + wildInstinctsLevel(actor) + (actor.system.derived?.actionMod ?? 0);
+    for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
+    if (attack?.leyDefenseMod) base += Number(attack.leyDefenseMod) || 0;
     return base;
   }
   if (type.skill === "deflect") {
@@ -347,7 +370,9 @@ export function bestDefense(actor, attack) {
   }
   let best = { key: "dodge", value: -Infinity };
   for (const [key, type] of Object.entries(DEFENSE_TYPES)) {
-    if (spellDefenses ? !spellDefenses.includes(key) : type.magicOnly) continue;
+    if (key === "wildInstincts") {
+      if (!attack.spell || !wildInstinctsLevel(actor)) continue;
+    } else if (spellDefenses ? !spellDefenses.includes(key) : type.magicOnly) continue;
     // Рассеивание стоит Вын — его выбирает ведущий сам
     if (key === "brawlBlock" || key === "dispel" || key === "heliotrope") continue;
     const check = resolveDefense(actor, attack, key);
@@ -374,6 +399,7 @@ async function defenseDialog(actor, attack, cfg, items) {
   const allowed = Object.entries(DEFENSE_TYPES).filter(([k, t]) => {
     if (k === "dispel") { if (!attack.spell || !knowsDispel(actor)) return false; }
     else if (k === "heliotrope") { if (!attack.spell || !heliotropeLevel(actor)) return false; }
+    else if (k === "wildInstincts") { if (!attack.spell || !wildInstinctsLevel(actor)) return false; }
     else if (spellDefenses ? !spellDefenses.includes(k) : t.magicOnly) return false;
     const check = resolveDefense(actor, attack, k);
     return !check.error && check.defense === k;
@@ -405,6 +431,7 @@ async function defenseDialog(actor, attack, cfg, items) {
     key, ...t, mod: typeMod(key, t), selected: key === cfg.defense,
     note: [typeMod(key, t) ? `${typeMod(key, t)}` : "",
       t.skill === "heliotrope" ? "Воля + Гелиотроп"
+      : t.skill === "wildInstincts" ? (rageOn(actor) ? "Воля + Инстинкты (Ярость: 2×)" : "Воля + Инстинкты")
       : t.skill === "deflect"
         ? (hasDeflectSkill ? "Лвк + навык" : (SKILLS[rwDeflect?.weapon?.system?.skill]?.label ?? "Оружие"))
         : SKILLS[defenseSkillKey(t, pickedItem(), actor)]?.label ?? ""].filter(Boolean).join(" · ")
@@ -467,11 +494,11 @@ function defenseCostInfo(actor) {
   return { combatant, count, cost };
 }
 
-async function rollDefense(message, attack, actor, defender, cfg, items, { skipDialog = false, auto = false } = {}) {
+async function rollDefense(message, attack, actor, defender, cfg, items, { skipDialog = false, auto = false, treeOcelotRebound = false } = {}) {
   // Контроль Выносливости ДО траты реакции и броска: при 0 Вын нельзя делать доп. защиту или Рассеивание
   const cost = defenseCostInfo(actor);
   const dispelSta = cfg.defense === "dispel" || cfg.defense === "heliotrope" ? dispelCost(attack) : 0;
-  const totalDefSta = dispelSta + (cost.combatant ? cost.cost : 0);
+  const totalDefSta = dispelSta + (!treeOcelotRebound && cost.combatant ? cost.cost : 0);
   const curSta = Number(actor.system.sta?.value ?? 0);
   if (totalDefSta > 0 && (actor.system.sta?.max ?? 0) > 0 && curSta < totalDefSta) {
     ui.notifications.warn(`${actor.name}: недостаточно Выносливости для защиты (нужно ${totalDefSta}, есть ${curSta}).`);
@@ -501,6 +528,11 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
     // «Гелиотроп»: Воля + уровень против броска заклинателя; ничья — в пользу ведьмака
     const will = actor.system.stats.will;
     parts.push({ label: will.label, value: will.effective, always: true }, { label: "Гелиотроп", value: heliotropeLevel(actor), always: true });
+    if (actor.system.derived?.actionMod) parts.push({ label: "Ранения: ко всем действиям", value: actor.system.derived.actionMod });
+  } else if (type.skill === "wildInstincts") {
+    // «Дикие инстинкты» Варвара: Воля + уровень, 0 Вын; в Ярости — два броска, берётся лучший
+    const will = actor.system.stats.will;
+    parts.push({ label: will.label, value: will.effective, always: true }, { label: "Дикие инстинкты", value: wildInstinctsLevel(actor), always: true });
     if (actor.system.derived?.actionMod) parts.push({ label: "Ранения: ко всем действиям", value: actor.system.derived.actionMod });
   } else if (type.skill === "deflect") {
     if (deflectLvl > 0) {
@@ -589,12 +621,23 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
   if (cfg.mod) parts.push({ label: "Модификатор", value: cfg.mod });
 
   const label = item ? `${type.label}: ${item.item.name}` : type.label;
-  const roll = await performCheck({ actor, title: label, parts, luck: cfg.luck, toChat: false });
+  const notes = [];
+  if (treeOcelotRebound) notes.push("Реакция оцелота: повторное уклонение.");
+  let roll;
+  if (cfg.defense === "wildInstincts" && rageOn(actor)) {
+    const r1 = await performCheck({ actor, title: label, parts, luck: cfg.luck, toChat: false });
+    const parts2 = cfg.luck ? [...parts, { label: "Удача", value: cfg.luck }] : parts;
+    const r2 = await performCheck({ actor, title: label, parts: parts2, luck: 0, toChat: false });
+    roll = r2.total > r1.total ? r2 : r1;
+    roll.rolls = [...(r1.rolls ?? []), ...(r2.rolls ?? [])];
+    notes.push(`Дикие инстинкты (Ярость): два броска (${r1.total} и ${r2.total}), взят лучший — ${roll.total}.`);
+  } else {
+    roll = await performCheck({ actor, title: label, parts, luck: cfg.luck, toChat: false });
+  }
   const attackTotal = attack.roll.total;
   const margin = attackTotal - roll.total;
   // Рассеивание успешно, только если бросок больше броска заклинателя (стр. 102): ничья — в пользу магии
   const hit = cfg.defense === "dispel" ? margin >= 0 : margin > 0;
-  const notes = [];
   let defStaSpent = 0;
   let wearItemId = null;
   let wearLoss = 0;
@@ -612,8 +655,8 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
     if (costVal > (actor.system.derived?.vigor ?? 0)) notes.push("Цена выше Энергии — перегрузка по правилам сотворения.");
   }
 
-  // Вын за дополнительную защиту
-  if (cost.combatant) {
+  // Вын за дополнительную защиту (повторное уклонение «Реакции оцелота» не списывает повторно)
+  if (!treeOcelotRebound && cost.combatant) {
     await cost.combatant.setFlag("vedmak", "defenses", { round: game.combat.round, count: cost.count + 1 });
     if (cost.cost) {
       defStaSpent += cost.cost;
@@ -659,6 +702,7 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
     if (cfg.defense === "deflect") notes.push(`Снаряд отбит. Его можно направить в цель в пределах 10 м: она защищается против броска ${roll.total} или ошеломлена. Бомба взрывается там, куда отбита; если цель уклонилась — разброс.`);
     if (cfg.defense === "dispel") notes.push("Магия рассеяна: заклинание не действует на цель.");
     if (cfg.defense === "heliotrope") notes.push("Гелиотроп: эффект магии отменён.");
+    if (cfg.defense === "wildInstincts") notes.push("Дикие инстинкты: магическое воздействие отброшено.");
     if (cfg.defense === "reposition") {
       const step = Math.floor(actor.system.stats.spd.effective / 2);
       notes.push(`Можно сместиться на ${step} м.`);
@@ -695,6 +739,7 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
   const data = buildOutcome(message, attack, defender, {
     defense: cfg.defense, label, roll, total: roll.total, dc: null, hit, margin, notes,
     damageOnBlock, fixedLocation, defenseItemId: item?.item?.id ?? null, ctReactions,
+    treeOcelotRebound: !!treeOcelotRebound,
     fumbleText: dispelFumble ? magicFumble(roll.fumbleValue).text : roll.fumble ? fumbleText(fumbleKind, roll.fumbleValue) : "",
     fumbleLabel: dispelFumble ? "Магический провал" : roll.fumble ? CONFIG.VEDMAK.FUMBLES[fumbleKind].label : "",
     fumble: roll.fumble && !dispelFumble ? { kind: fumbleKind, value: roll.fumbleValue, itemId: item?.item?.id ?? null } : null,

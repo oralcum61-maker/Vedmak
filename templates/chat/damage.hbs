@@ -66,6 +66,7 @@
   {{else}}
   <div class="card-buttons">
     <button type="button" class="primary" data-vedmak="applyDamage">Применить</button>
+    {{#if treeFortitude}}{{#unless treeFortitudeUsed}}<button type="button" data-vedmak="treeFortitude" data-tooltip="Варвар: Тел + уровень (СЛ {{treeFortitude.dc}}) — игнорирует удар и крит за счёт {{#if treeFortitude.rage}}¼{{else}}½{{/if}} текущей Вын">Сила духа (СЛ {{treeFortitude.dc}})</button>{{/unless}}{{/if}}
     {{#if explode}}<button type="button" data-vedmak="ammoExplode" data-tooltip="{{explode.formula}} по всем частям тела всем в {{explode.radius}} м от цели">Взрыв {{explode.formula}}</button>{{/if}}
   </div>
   {{/if}}

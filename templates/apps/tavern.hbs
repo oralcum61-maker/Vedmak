@@ -1,5 +1,6 @@
-{{!-- Игры в таверне (PLAN 4.100; module/apps/tavern-app.mjs). Облик — «Стол» (PLAN 4.122):
-      слева полоса игр, в середине заголовок, подсказка фазы, стол с бортом и кнопки, справа ход игры. --}}
+{{!-- Игры в таверне 2.0 (PLAN 4.100, 4.122, 4.368; module/apps/tavern-app.mjs).
+      Слева полоса игр, в середине заголовок, подсказка фазы, тактильный стол из тёмного дуба и сукна,
+      внизу панель действий, справа ход игры. --}}
 {{#*inline "tvWho"}}
 <span class="tv2-ring"><img src="{{img}}" alt="" decoding="async"></span>
 <span class="tv2-whotext">
@@ -31,15 +32,40 @@
   {{#each dice}}{{#if ../canEditSeat}}<a class="{{cls}}" style="--rot: {{rot}}deg" data-action="pokerDie" data-uuid="{{../uuid}}" data-i="{{i}}" data-tooltip="{{#if ../canReroll}}Щёлкните, чтобы отметить кость к перебросу или шулерству{{else}}Кость {{v}}{{/if}}" aria-label="Кость {{v}}">{{#each cells}}<i class="{{#if this}}on{{/if}}"></i>{{/each}}</a>{{else}}<span class="{{cls}}" style="--rot: {{rot}}deg" data-tooltip="Кость {{v}}" aria-label="Кость {{v}}">{{#each cells}}<i class="{{#if this}}on{{/if}}"></i>{{/each}}</span>{{/if}}{{/each}}
 </div>
 <div class="tv2-rankline">
-  {{#if rank}}<span class="tv2-rank">{{rank}}</span>{{/if}}
+  {{#if rank}}<span class="tv2-rank{{#if hasCombo}} combo{{/if}}">{{rank}}</span>{{/if}}
   {{#if canReroll}}
   <button type="button" class="tv2-btn sm" data-action="pokerReroll" data-uuid="{{uuid}}" {{#unless selCount}}disabled data-tooltip="Сначала щёлкните по костям, которые хотите перебросить"{{/unless}}>Перебросить{{#if selCount}} ({{selCount}}){{/if}}</button>
   <button type="button" class="tv2-btn sm ghost" data-action="pokerStand" data-uuid="{{uuid}}" data-tooltip="Оставить текущие кости без переброса">Оставить</button>
-  {{#unless cheated}}<button type="button" class="tv2-btn sm cheat{{#if cheatOpen}} on{{/if}}" data-action="pokerCheat" data-uuid="{{uuid}}" {{#unless canCheat}}disabled data-tooltip="Шулерские кости: выберите ровно 1 кость, чтобы подкрутить её грань (заметить — Внимание СЛ 16)"{{else}}data-tooltip="Шулерские кости: поменять выбранную кость на нужное значение (СЛ 16 заметить)"{{/unless}}><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></button>{{/unless}}
+  {{#unless cheated}}<button type="button" class="tv2-btn sm cheat{{#if cheatOpen}} on{{/if}}" data-action="pokerCheat" data-uuid="{{uuid}}" {{#unless canCheat}}disabled data-tooltip="Шулерские кости: выберите ровно 1 кость, чтобы подкрутить её грань (Ловк. рук против Внимания / СЛ 16)"{{else}}data-tooltip="Шулерские кости: поменять выбранную кость на нужное значение (Ловк. рук против Внимания / СЛ 16)"{{/unless}}><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></button>{{/unless}}
+  {{else if folded}}<span class="tv2-pill out">пас</span>
   {{else if rerolled}}<span class="tv2-pill ok">перебросил</span>
   {{else if stood}}<span class="tv2-pill ok">оставил</span>{{/if}}
-  {{#if cheated}}<span class="tv2-pill cheat" data-tooltip="Использованы шулерские кости (заметить — Внимание СЛ 16)">шулер</span>{{/if}}
+  {{#if cheated}}<span class="tv2-pill cheat" data-tooltip="Использованы шулерские кости">шулер</span>{{/if}}
+  {{#if @root.isGM}}{{#if cheatNotice}}
+  <span class="tv2-pill {{#if cheatNotice.caught}}out{{else}}ok{{/if}}" data-tooltip="Скрытая проверка (видно только ведущему): Ловк. рук {{cheatNotice.sleight}} против Внимания {{cheatNotice.notice}}">
+    {{#if cheatNotice.caught}}ГМ: замечен ({{cheatNotice.sleight}}/{{cheatNotice.notice}}){{else}}ГМ: скрыто ({{cheatNotice.sleight}}/{{cheatNotice.notice}}){{/if}}
+  </span>
+  {{/if}}{{/if}}
 </div>
+{{#if canRaise}}
+<div class="tv2-raisebar">
+  <span class="cap">повысить:</span>
+  {{#each raiseSteps}}<button type="button" class="tv2-chipbtn" data-action="pokerRaise" data-uuid="{{../uuid}}" data-amount="{{amt}}" {{#if disabled}}disabled{{/if}} data-tooltip="Повысить ставку в банке на +{{amt}} крон">+{{amt}} кр.</button>{{/each}}
+</div>
+{{/if}}
+{{#if mustAnswerRaise}}
+<div class="tv2-callbar">
+  <span class="stat">{{raiseByName}} повышает на <b>+{{raiseAmount}} кр.</b></span>
+  <button type="button" class="tv2-btn sm" data-action="pokerCall" data-uuid="{{uuid}}" {{#unless canCallRaise}}disabled data-tooltip="Недостаточно крон в кошельке"{{/unless}}>Уравнять (+{{raiseAmount}})</button>
+  <button type="button" class="tv2-btn sm ghost" data-action="pokerFold" data-uuid="{{uuid}}" data-tooltip="Сбросить руку и уступить раздачу">Пас</button>
+</div>
+{{/if}}
+{{#if canExposeCheat}}
+<div class="tv2-exposebar">
+  <span class="stat"><i class="fa-solid fa-eye" aria-hidden="true"></i> Вы заметили подлог у {{exposeTargetName}}!</span>
+  <button type="button" class="tv2-btn sm danger" data-action="pokerExposeCheat" data-uuid="{{uuid}}" data-cheater="{{exposeTargetUuid}}">Поймать за руку!</button>
+</div>
+{{/if}}
 {{#if cheatOpen}}
 <div class="tv2-cheatbar">
   <span class="cap">задать грань:</span>
@@ -78,6 +104,176 @@
   </div>
 </div>
 {{/inline}}
+{{#*inline "tvGwentCard"}}
+<span class="tv2-gtcard{{#if hero}} hero{{/if}}{{#if isSpecial}} special{{/if}}{{#if decoyPickable}} pickable{{/if}}" data-tooltip="{{tip}}">
+  <span class="tv2-gtpow{{#if buffed}} up{{/if}}{{#if debuffed}} down{{/if}}">{{#if isSpecial}}<i class="{{abilityIcon}}" aria-hidden="true"></i>{{else}}{{power}}{{/if}}</span>
+  <span class="tv2-gtname">{{name}}</span>
+  <span class="tv2-gtmeta"><i class="{{rowIcon}}" aria-hidden="true"></i>{{#if abilityLabel}}<span>{{abilityLabel}}</span>{{else}}<span>{{rowShort}}</span>{{/if}}</span>
+</span>
+{{/inline}}
+{{#*inline "tvGwentTableSide"}}
+<div class="tv2-gtside{{#if isTurn}} is-turn{{/if}}{{#if passed}} is-passed{{/if}}">
+  <div class="tv2-gthead">
+    <div class="tv2-seatline">{{> tvWho}}
+      {{#if @root.started}}
+      <span class="tv2-pill faction" data-tooltip="{{factionPerk}}"><i class="{{factionIcon}}" aria-hidden="true"></i> {{factionShort}}</span>
+      {{else}}
+      <select class="tv2-pick sm" data-gwent-faction="{{uuid}}" aria-label="Фракция Гвинта" {{#unless canEditSeat}}disabled{{/unless}}>
+        {{#each factions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+      </select>
+      {{/if}}
+    </div>
+    <div class="tv2-gtstats">
+      {{> tvChips}}
+      {{#if @root.started}}
+      <span class="tv2-gtcnt" data-tooltip="Карт в колоде"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>{{deckCount}}</span>
+      <span class="tv2-gtcnt" data-tooltip="Карт в сбросе"><i class="fa-solid fa-skull" aria-hidden="true"></i>{{discardCount}}</span>
+      {{#if passed}}<span class="tv2-pill out">пас</span>{{else if isTurn}}<span class="tv2-pill ok">ход</span>{{/if}}
+      {{#if canPass}}<button type="button" class="tv2-btn sm ghost" data-action="gwentPass" data-uuid="{{uuid}}" data-tooltip="Завершить участие в текущем раунде">Пас</button>{{/if}}
+      {{/if}}
+      <span class="tv2-gscore inline">
+        <span class="gems" data-tooltip="Выигранные раунды">{{#each gems}}<i class="gem{{#if on}} on{{/if}}"></i>{{/each}}</span>
+        <b class="metal">{{totalPower}}</b>
+      </span>
+    </div>
+  </div>
+
+  {{#if @root.started}}
+  {{#if pendingChoice}}
+  <div class="tv2-gtchoice">
+    <span class="stat"><i class="fa-solid fa-hand-pointer" aria-hidden="true"></i> {{pendingChoice.label}}</span>
+    {{#unless pendingChoice.hidden}}
+    {{#if pendingChoice.revivable.length}}
+    <div class="tv2-gtdiscard">
+      {{#each pendingChoice.revivable}}
+      <button type="button" class="tv2-gtcardbtn" data-action="gwentPickChoice" data-uuid="{{../uuid}}" data-choice-id="{{id}}">{{> tvGwentCard}}</button>
+      {{/each}}
+    </div>
+    {{/if}}
+    <button type="button" class="tv2-btn sm ghost" data-action="gwentCancelChoice" data-uuid="{{uuid}}">Отмена / пропустить</button>
+    {{/unless}}
+  </div>
+  {{/if}}
+
+  <div class="tv2-gtrows">
+    {{#each rows}}
+    <div class="tv2-gtrow{{#if weather}} wx{{/if}}{{#if horn}} horned{{/if}}">
+      <span class="tv2-gtrow-h" data-tooltip="{{label}} ряд{{#if weather}} · под погодой (сила 1){{/if}}{{#if horn}} · Командирский рог (×2){{/if}}">
+        <i class="{{icon}}" aria-hidden="true"></i>
+        <b>{{total}}</b>
+        {{#if horn}}<i class="fa-solid fa-bullhorn tv2-gthorn" aria-hidden="true"></i>{{/if}}
+      </span>
+      <div class="tv2-gtrow-cards">
+        {{#each cards}}
+        {{#if decoyPickable}}
+        <button type="button" class="tv2-gtcardbtn" data-action="gwentPickChoice" data-uuid="{{../../uuid}}" data-choice-id="{{id}}">{{> tvGwentCard}}</button>
+        {{else}}
+        {{> tvGwentCard}}
+        {{/if}}
+        {{else}}<span class="tv2-gtrow-empty">{{label}}</span>{{/each}}
+      </div>
+      {{#if hornTarget}}
+      <button type="button" class="tv2-btn sm" data-action="gwentPickChoice" data-uuid="{{../uuid}}" data-choice-id="{{key}}">Рог ×2</button>
+      {{/if}}
+    </div>
+    {{/each}}
+  </div>
+
+  <div class="tv2-gthand">
+    <span class="cap">рука ({{handCount}})</span>
+    <div class="tv2-gthand-list">
+      {{#if handHidden}}
+      {{#each hand}}<span class="tv2-gtback" data-tooltip="Скрытая карта соперника" aria-label="Скрытая карта"><i></i></span>{{else}}<span class="stat">Нет карт</span>{{/each}}
+      {{else}}
+      {{#each hand}}
+      {{#if ../canPlay}}
+      <button type="button" class="tv2-gtcardbtn" data-action="gwentPlayCard" data-uuid="{{../uuid}}" data-card-id="{{id}}">{{> tvGwentCard}}</button>
+      {{else}}
+      {{> tvGwentCard}}
+      {{/if}}
+      {{else}}<span class="stat">Карт не осталось</span>{{/each}}
+      {{/if}}
+    </div>
+  </div>
+  {{else}}
+  <p class="tv2-gtperk"><i class="{{factionIcon}}" aria-hidden="true"></i> <b>{{factionLabel}}:</b> {{factionPerk}}.</p>
+  {{/if}}
+</div>
+{{/inline}}
+{{#*inline "tvBrawlCorner"}}
+<div class="tv2-bcorner{{#if out}} gone{{/if}}{{#if isWinner}} win{{/if}}">
+  <div class="tv2-bcorner-head">
+    <span class="tv2-ring big"><img src="{{img}}" alt="" decoding="async"></span>
+    <div class="tv2-whotext">
+      <span class="who">{{name}}</span>
+      {{#if skillHint}}<span class="stat skill">{{skillHint}}</span>{{/if}}
+      <div class="tv2-bbadges">
+        {{#if counterBonus}}<span class="tv2-pill ok">контратака +{{counterBonus}}</span>{{/if}}
+        {{#if stunPen}}<span class="tv2-pill out">ошеломлён −{{stunPen}}</span>{{/if}}
+        {{#if stanceReady}}<span class="tv2-pill cheat"><i class="{{stanceIcon}}" aria-hidden="true"></i> {{stanceLabel}}</span>{{/if}}
+      </div>
+    </div>
+  </div>
+  <div class="tv2-bbars">
+    <div class="tv2-sta hp" data-tooltip="Нелетальные ПЗ в кулачном круге (до нокаута)">
+      <div class="tube"><span class="f" style="width: {{ringHp.pct}}%"></span></div>
+      <span class="row"><span>Ринг ПЗ {{ringHp.value}}</span><span>/ {{ringHp.max}}</span></span>
+    </div>
+    {{#if sta}}
+    <div class="tv2-sta{{#if sta.low}} low{{/if}}" data-tooltip="Выносливость персонажа на листе">
+      <div class="tube"><span class="f" style="width: {{sta.pct}}%"></span><b style="left: {{sta.woundPct}}%"></b></div>
+      <span class="row"><span>Вын {{sta.value}}</span><span>/ {{sta.max}}</span></span>
+    </div>
+    {{/if}}
+  </div>
+  {{> tvChips}}
+  {{#if canPickStance}}
+  {{#if stances.length}}
+  <div class="tv2-stances">
+    {{#each stances}}
+    <button type="button" class="tv2-stancebtn{{#if active}} on{{/if}}{{#if (eq key "dirty")}} dirty{{/if}}" data-action="brawlStance" data-uuid="{{../uuid}}" data-stance="{{key}}" data-tooltip="{{tip}}">
+      <i class="{{icon}}" aria-hidden="true"></i><span>{{short}}</span>
+    </button>
+    {{/each}}
+    <button type="button" class="tv2-stancebtn yield" data-action="brawlYield" data-uuid="{{uuid}}" data-tooltip="Поднять руки и сдаться">
+      <i class="fa-solid fa-flag" aria-hidden="true"></i><span>Сдаться</span>
+    </button>
+  </div>
+  {{else if stanceHidden}}
+  <div class="tv2-stance-wait"><span class="stat">{{#if stanceReady}}Приём выбран (скрыт до обмена){{else}}Выбирает приём…{{/if}}</span></div>
+  {{/if}}
+  {{/if}}
+</div>
+{{/inline}}
+{{#*inline "tvKnifeSeat"}}
+<div class="tv2-kseat{{#if isCurrent}} active{{/if}}{{#if isWinner}} win{{/if}}" style="--k-col: {{color}}">
+  <div class="tv2-seatline">
+    <span class="tv2-kdot" aria-hidden="true"></span>
+    {{> tvWho}}
+    <b class="tv2-kpts metal">{{totalPts}}</b>
+  </div>
+  <div class="tv2-seatline wrap">
+    <div class="tv2-kslots">
+      {{#each slots}}<span class="tv2-kslot {{cls}}" {{#if tip}}data-tooltip="{{tip}}"{{/if}}>{{label}}</span>{{/each}}
+      {{#each extraThrows}}<span class="tv2-kslot extra {{cls}}" data-tooltip="{{tip}}">{{label}}</span>{{/each}}
+    </div>
+    {{#if canDouble}}
+    <button type="button" class="tv2-btn sm cheat{{#if doubleOn}} on{{/if}}" data-action="knivesDouble" data-uuid="{{uuid}}" data-tooltip="Ва-банк на 3-й бросок: 16+ удваивает очки броска (12 или 20), ниже 16 — промах и штраф −3!">
+      <i class="fa-solid fa-fire" aria-hidden="true"></i> Ва-банк ×2
+    </button>
+    {{/if}}
+  </div>
+  <div class="tv2-seatline wrap">
+    <select class="tv2-pick sm" data-knives-skill="{{uuid}}" aria-label="Навык метания" {{#unless canEditSeat}}disabled{{/unless}}>
+      <option value="" {{#unless skill}}selected{{/unless}}>Лучший ({{bestLabel}})</option>
+      <option value="smallBlades" {{#if (eq skill "smallBlades")}}selected{{/if}}>Клинки ({{sbBase}})</option>
+      <option value="athletics" {{#if (eq skill "athletics")}}selected{{/if}}>Атлетика ({{athBase}})</option>
+    </select>
+    {{> tvChips}}
+  </div>
+</div>
+{{/inline}}
+
 <section class="tv2{{#if viewer}} has-banner{{/if}}">
   {{#if viewer}}<div class="vd-view-banner"><i class="fa-solid fa-eye"></i> {{#if viewCanAct}}Общий стол: окно ведёт {{viewHost}}, ваши нажатия идут к нему{{else}}Смотрите вместе со всеми: игру ведёт {{viewHost}}{{/if}}</div>{{/if}}
   <nav class="tv2-rail" aria-label="Игры">
@@ -115,7 +311,7 @@
     <div class="tv2-phase {{phase.cls}}"><i class="{{phase.icon}}" aria-hidden="true"></i><span>{{phase.text}}</span></div>
     {{/if}}
 
-    <div class="tv2-rim"><div class="tv2-felt tv2-{{game.key}}">
+    <div class="tv2-rim"><div class="tv2-felt tv2-{{game.key}}{{#if gwentTable}} tv2-gwent-table{{/if}}{{#if brawlRing}} tv2-brawl-ring{{/if}}">
       {{#if empty}}
       <div class="tv2-empty">
         <div class="tv2-empty-seats" aria-hidden="true">
@@ -140,13 +336,43 @@
       </div>
 
       {{else if poker}}
+      <div class="tv2-modebar">
+        {{#unless viewer}}
+        <button type="button" class="tv2-modebtn{{#unless pokerMatchMode}} on{{/unless}}" data-action="pokerMatchToggle" data-mode="single" {{#if locked}}disabled{{/if}}>Одиночная рука</button>
+        <button type="button" class="tv2-modebtn{{#if pokerMatchMode}} on{{/if}}" data-action="pokerMatchToggle" data-mode="match" {{#if locked}}disabled{{/if}}>До 2 побед (Матч)</button>
+        {{else}}
+        <span class="tv2-pill ok">{{#if pokerMatchMode}}Матч до 2 побед · раздача {{pokerHandNo}}{{else}}Одиночная рука{{/if}}</span>
+        {{/unless}}
+        {{#if pokerMatchMode}}<span class="stat">Раздача {{pokerHandNo}}</span>{{/if}}
+      </div>
       {{#if top}}
-      {{#with top}}<div class="tv2-seat top{{#if out}} gone{{/if}}">{{> tvWho}}{{> tvChips}}</div>{{> tvDice}}{{/with}}
+      {{#with top}}
+      <div class="tv2-seat top{{#if out}} gone{{/if}}">
+        {{> tvWho}}
+        {{#if matchGems.length}}<span class="tv2-mgems" data-tooltip="Победы в матче">{{#each matchGems}}<i class="gem{{#if on}} on{{/if}}"></i>{{/each}}</span>{{/if}}
+        {{> tvChips}}
+      </div>
+      {{> tvDice}}
+      {{/with}}
       {{else}}
       <div class="tv2-seat-empty"><i class="fa-solid fa-user-plus" aria-hidden="true"></i><span>Свободное место — добавьте второго игрока</span></div>
       {{/if}}
       {{> tvPot}}
-      {{#with bottom}}{{> tvDice}}<div class="tv2-seat bottom{{#if out}} gone{{/if}}">{{> tvWho}}{{> tvChips}}</div>{{/with}}
+      {{#if pokerScandal}}
+      <div class="tv2-scandal">
+        <i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i>
+        <span><b>Скандал!</b> {{pokerScandal.cheaterName}} пойман на шулерских костях ({{pokerScandal.detail}}).</span>
+        {{#unless viewer}}<button type="button" class="tv2-btn sm danger" data-action="pokerToBrawl"><i class="fa-solid fa-hand-back-fist" aria-hidden="true"></i> Перейти в кулачный бой!</button>{{/unless}}
+      </div>
+      {{/if}}
+      {{#with bottom}}
+      {{> tvDice}}
+      <div class="tv2-seat bottom{{#if out}} gone{{/if}}">
+        {{> tvWho}}
+        {{#if matchGems.length}}<span class="tv2-mgems" data-tooltip="Победы в матче">{{#each matchGems}}<i class="gem{{#if on}} on{{/if}}"></i>{{/each}}</span>{{/if}}
+        {{> tvChips}}
+      </div>
+      {{/with}}
 
       {{else if (eq game.key "armwrestle")}}
       <div class="tv2-arm">
@@ -231,7 +457,16 @@
 
       {{else if (eq game.key "fillet")}}
       <div class="tv2-tempo">
-        <span class="cap">темп</span>
+        <div class="tv2-tempo-top">
+          <span class="cap">темп</span>
+          {{#if isGM}}
+          <button type="button" class="tv2-modebtn{{#if filletRealCut}} on danger{{/if}}" data-action="filletRealCut" {{#if locked}}disabled{{/if}} data-tooltip="Если включено, промах ножом нанесёт 1d6 урона ПЗ и наложит «Кровотечение»">
+            <i class="fa-solid fa-droplet" aria-hidden="true"></i> Реальный порез: {{#if filletRealCut}}да{{else}}нет{{/if}}
+          </button>
+          {{else if filletRealCut}}
+          <span class="tv2-pill out">реальный порез вкл.</span>
+          {{/if}}
+        </div>
         <div class="steps">{{#each steps}}<span class="step {{cls}}">{{dc}}<small>{{label}}</small></span>{{#unless @last}}<i class="sep"></i>{{/unless}}{{/each}}</div>
         <span class="stat">{{speedNote}}</span>
       </div>
@@ -258,7 +493,78 @@
         {{/unless}}
       </div>
 
+      {{else if knives}}
+      <div class="tv2-row tv2-krow">{{#each knivesTop}}{{> tvKnifeSeat}}{{/each}}</div>
+      <div class="tv2-knives-mid">
+        <svg class="tv2-target" viewBox="0 0 220 220" aria-label="Деревянная мишень для метания ножей">
+          <defs>
+            <radialGradient id="tv2-wood" cx="45%" cy="40%" r="60%">
+              <stop offset="0%" stop-color="#5c432c"/>
+              <stop offset="65%" stop-color="#3a2819"/>
+              <stop offset="100%" stop-color="#1e140c"/>
+            </radialGradient>
+          </defs>
+          <circle cx="110" cy="110" r="102" fill="url(#tv2-wood)" stroke="#090705" stroke-width="4"/>
+          <circle cx="110" cy="110" r="97" fill="none" stroke="rgba(232,208,168,.18)" stroke-width="1"/>
+          <circle cx="110" cy="110" r="76" fill="#2c231b" stroke="#b9ad99" stroke-width="1.5"/>
+          <circle cx="110" cy="110" r="47" fill="#4f2219" stroke="#e0bf7d" stroke-width="1.5"/>
+          <circle cx="110" cy="110" r="18" fill="#8f3220" stroke="#f0d68f" stroke-width="2"/>
+          <circle cx="110" cy="110" r="4" fill="#f0d68f"/>
+          <text x="110" y="45" text-anchor="middle" fill="#bfb6a4" font-size="9" opacity=".75">3</text>
+          <text x="110" y="75" text-anchor="middle" fill="#e9cf95" font-size="10" opacity=".85">6</text>
+          <text x="110" y="102" text-anchor="middle" fill="#fff3d6" font-size="9" font-weight="600">10</text>
+          {{#each knivesPins}}
+          <g class="tv2-kpin{{#if latest}} latest{{/if}}" transform="translate({{cx}} {{cy}})">
+            <circle cx="2" cy="3" r="6" fill="#000" opacity=".45"/>
+            <circle cx="0" cy="0" r="6.5" fill="{{color}}" stroke="#0b0907" stroke-width="1.4"/>
+            <text x="0" y="3.2" text-anchor="middle" fill="#120e0a" font-size="8.5" font-weight="700">{{initial}}</text>
+            <title>{{tip}}</title>
+          </g>
+          {{/each}}
+        </svg>
+        <div class="tv2-kinfo">
+          {{#if knivesLast}}
+          <div class="tv2-klast {{knivesLast.ring}}">
+            <span class="cap">{{knivesLast.name}} · {{knivesLast.skillLabel}} {{knivesLast.roll}}</span>
+            <b>{{knivesLast.ringLabel}} ({{#if knivesLast.busted}}−3{{else}}+{{knivesLast.pts}}{{/if}})</b>
+          </div>
+          {{else}}
+          <span class="stat">20+ яблочко (10) · 16+ кольцо (6) · 12+ край (3)</span>
+          {{/if}}
+          {{> tvPot}}
+        </div>
+      </div>
+      <div class="tv2-row tv2-krow">{{#each knivesBottom}}{{> tvKnifeSeat}}{{/each}}</div>
+
       {{else if (eq game.key "gwent")}}
+      <div class="tv2-modebar">
+        {{#unless viewer}}
+        <button type="button" class="tv2-modebtn{{#unless gwentTable}} on{{/unless}}" data-action="gwentMode" data-mode="quick" {{#if locked}}disabled{{/if}}>Быстрый Гвинт</button>
+        <button type="button" class="tv2-modebtn{{#if gwentTable}} on{{/if}}" data-action="gwentMode" data-mode="table" {{#if locked}}disabled{{/if}}>Карточный стол 2.0</button>
+        {{else}}
+        <span class="tv2-pill ok">{{#if gwentTable}}Карточный стол 2.0{{else}}Быстрый Гвинт{{/if}}</span>
+        {{/unless}}
+        {{#if gwentTable}}{{#if started}}
+        <div class="tv2-gtwx">
+          <span class="tv2-wxtag{{#if gwentWeather.melee}} on{{/if}}" data-tooltip="Мороз (Ближний ряд → 1)"><i class="fa-solid fa-snowflake" aria-hidden="true"></i></span>
+          <span class="tv2-wxtag{{#if gwentWeather.ranged}} on{{/if}}" data-tooltip="Мгла (Дальнобойный ряд → 1)"><i class="fa-solid fa-smog" aria-hidden="true"></i></span>
+          <span class="tv2-wxtag{{#if gwentWeather.siege}} on{{/if}}" data-tooltip="Ливень (Осадный ряд → 1)"><i class="fa-solid fa-cloud-showers-heavy" aria-hidden="true"></i></span>
+          <span class="cap">раунд {{gwentRound}} / 3</span>
+        </div>
+        {{/if}}{{/if}}
+      </div>
+      {{#if gwentTable}}
+      {{#if top}}
+      {{#with top}}{{> tvGwentTableSide}}{{/with}}
+      {{else}}
+      <div class="tv2-seat-empty"><i class="fa-solid fa-user-plus" aria-hidden="true"></i><span>Свободное место — добавьте соперника по гвинту</span></div>
+      {{/if}}
+      <div class="tv2-gtmid">
+        {{> tvPot}}
+        {{#each gwentRoundsLog}}<span class="tv2-rolltag">{{this}}</span>{{/each}}
+      </div>
+      {{#with bottom}}{{> tvGwentTableSide}}{{/with}}
+      {{else}}
       {{#if top}}
       {{#with top}}{{> tvGwent}}{{/with}}
       {{else}}
@@ -269,6 +575,7 @@
         {{> tvPot}}
       </div>
       {{#with bottom}}{{> tvGwent}}{{/with}}
+      {{/if}}
 
       {{else if innMode}}
       <div class="tv2-inn">
@@ -318,6 +625,81 @@
       </div>
 
       {{else if brawl}}
+      <div class="tv2-modebar">
+        {{#unless viewer}}
+        <button type="button" class="tv2-modebtn{{#if brawlRing}} on{{/if}}" data-action="brawlMode" data-mode="ring" {{#if brawlRingActive}}{{#unless done}}disabled{{/unless}}{{/if}}>Кулачный ринг (в окне)</button>
+        <button type="button" class="tv2-modebtn{{#unless brawlRing}} on{{/unless}}" data-action="brawlMode" data-mode="scene" {{#if brawlRingActive}}{{#unless done}}disabled{{/unless}}{{/if}}>Бой на сцене (трекер)</button>
+        {{else}}
+        <span class="tv2-pill ok">{{#if brawlRing}}Кулачный ринг{{else}}Бой на сцене{{/if}}</span>
+        {{/unless}}
+      </div>
+      {{#if brawlRing}}
+      <div class="tv2-ringwrap">
+        <div class="tv2-ringduel">
+          {{#if brawlLeft}}
+          {{#with brawlLeft}}{{> tvBrawlCorner}}{{/with}}
+          {{else}}
+          <div class="tv2-seat-empty"><i class="fa-solid fa-user-plus" aria-hidden="true"></i><span>Левый угол — добавьте бойца</span></div>
+          {{/if}}
+
+          <div class="tv2-ringmid">
+            <span class="cap">{{#if brawlRound}}раунд {{brawlRound}}{{else}}кулачный круг{{/if}}</span>
+            {{#if brawlExchange}}
+            <div class="tv2-clash">
+              <div class="tv2-clash-pair">
+                <span>{{brawlExchange.leftStance}}</span>
+                <i class="fa-solid fa-burst" aria-hidden="true"></i>
+                <span>{{brawlExchange.rightStance}}</span>
+              </div>
+              <p class="tv2-clash-txt">{{brawlExchange.headline}}</p>
+              {{#if brawlExchange.leftDmg}}<span class="tv2-pill out">← −{{brawlExchange.leftDmg}} ПЗ</span>{{/if}}
+              {{#if brawlExchange.rightDmg}}<span class="tv2-pill out">−{{brawlExchange.rightDmg}} ПЗ →</span>{{/if}}
+            </div>
+            {{else}}
+            <div class="tv2-clash idle">
+              <i class="fa-solid fa-hand-back-fist" aria-hidden="true"></i>
+              <span class="stat">Быстрый бьёт Сильный · Сильный ломает Блок · Финт уходит от Сильного</span>
+            </div>
+            {{/if}}
+            {{> tvPot}}
+          </div>
+
+          {{#if brawlRight}}
+          {{#with brawlRight}}{{> tvBrawlCorner}}{{/with}}
+          {{else}}
+          <div class="tv2-seat-empty"><i class="fa-solid fa-user-plus" aria-hidden="true"></i><span>Правый угол — добавьте соперника</span></div>
+          {{/if}}
+        </div>
+
+        <div class="tv2-spectators">
+          <span class="cap">ставки толпы{{#if brawlCrowdPot}} · банк {{brawlCrowdPot}} кр. (← {{brawlCrowdLeft}} / {{brawlCrowdRight}} →){{/if}}</span>
+          {{#each spectators}}
+          <div class="tv2-spectator">
+            {{> tvWho}}
+            <select class="tv2-pick sm" data-brawl-bet-side="{{uuid}}" aria-label="На кого ставка" {{#if locked}}disabled{{else}}{{#unless canEditSeat}}disabled{{/unless}}{{/if}}>
+              <option value="left" {{#if (eq side "left")}}selected{{/if}}>За {{#if @root.brawlLeft}}{{@root.brawlLeft.name}}{{else}}левый угол{{/if}}</option>
+              <option value="right" {{#if (eq side "right")}}selected{{/if}}>За {{#if @root.brawlRight}}{{@root.brawlRight.name}}{{else}}правый угол{{/if}}</option>
+            </select>
+            <label class="tv2-chip gold" data-tooltip="Ставка болельщика{{#if crowns}} · в кошельке {{crowns}} кр.{{/if}}"><i class="tv2-mc"></i><input type="number" data-brawl-bet="{{uuid}}" value="{{bet}}" min="0" {{#if locked}}disabled{{else}}{{#unless canEditSeat}}disabled{{/unless}}{{/if}} aria-label="Ставка болельщика"><small>кр.</small></label>
+            {{#if canRemove}}{{#unless @root.viewer}}<a class="tv2-x" data-action="removeSpectator" data-uuid="{{uuid}}" data-tooltip="Убрать болельщика" aria-label="Убрать"><i class="fa-solid fa-xmark"></i></a>{{/unless}}{{/if}}
+          </div>
+          {{else}}<span class="stat">Болельщики могут поставить на бойца до начала круга.</span>{{/each}}
+          {{#unless viewer}}
+          {{#unless brawlRingActive}}
+          <span class="tv2-spec-add">
+            {{#if spectatorChoices.length}}
+            <select class="tv2-pick sm" data-add-spectator aria-label="Добавить болельщика">
+              <option value="">+ Ставка толпы…</option>
+              {{#each spectatorChoices}}<option value="{{uuid}}">{{name}}</option>{{/each}}
+            </select>
+            {{/if}}
+            <button type="button" class="tv2-addbtn" data-action="addSpectators" data-tooltip="Добавить болельщиков из выделенных токенов">Токены</button>
+          </span>
+          {{/unless}}
+          {{/unless}}
+        </div>
+      </div>
+      {{else}}
       <div class="tv2-brawl">
         <div class="tv2-fighters">{{#each fighters}}<div class="tv2-fighter"><span class="tv2-ring big"><img src="{{img}}" alt="" loading="lazy" decoding="async"></span><span class="who">{{name}}</span>
           {{#if hp}}<div class="tv2-sta hp"><div class="tube"><span class="f" style="width: {{hp.pct}}%"></span></div><span class="row"><span>ПЗ {{hp.value}} / {{hp.max}}</span></span></div>{{/if}}
@@ -331,19 +713,32 @@
         </div>
       </div>
       {{/if}}
+      {{/if}}
     </div></div>
 
     <footer class="tv2-foot">
       <span class="note">{{#unless empty}}{{footNote}}{{/unless}}</span>
       {{#if innMode}}
       {{#unless viewer}}
+      <button type="button" class="tv2-btn" data-action="innCamp" data-tooltip="Открыть окно «Привал отряда» в режиме «Ночь в корчме»{{#if inn}} ({{inn.defaultRoomCost}} кр./ночь){{/if}}"><i class="fa-solid fa-bed" aria-hidden="true"></i> Ночлег в корчме</button>
       {{#if inn}}<button type="button" class="tv2-btn" data-action="innPost">В чат</button>
       {{#if isGM}}<button type="button" class="tv2-btn" data-action="innSave">В журнал</button>{{/if}}{{/if}}
       <button type="button" class="tv2-go" data-action="innRoll">Бросить заведение</button>
       {{/unless}}
       {{else if brawl}}
+      {{#unless viewer}}<button type="button" class="tv2-btn" data-action="reset">Заново</button>{{/unless}}
       <button type="button" class="tv2-btn" data-action="openRules">Памятка</button>
-      {{#unless viewer}}<button type="button" class="tv2-go" data-action="brawlStart" {{#unless canBrawl}}disabled data-tooltip="Нужно хотя бы 2 участника"{{else}}data-tooltip="Участники со стола — в трекер боя, инициатива сама"{{/unless}}>Начать бой</button>{{/unless}}
+      {{#if brawlRing}}
+        {{#if brawlRingActive}}
+          {{#unless done}}
+          <button type="button" class="{{#if brawlBothPicked}}tv2-go{{else}}tv2-btn{{/if}}" data-action="brawlResolve" {{#unless brawlBothPicked}}disabled data-tooltip="Оба бойца должны выбрать приём"{{/unless}}>Обмен ударами</button>
+          {{/unless}}
+        {{else}}
+          {{#unless viewer}}<button type="button" class="tv2-go" data-action="brawlRingStart" {{#unless brawlCanStartRing}}disabled data-tooltip="Нужно 2 бойца"{{/unless}}>Выйти в круг</button>{{/unless}}
+        {{/if}}
+      {{else}}
+        {{#unless viewer}}<button type="button" class="tv2-go" data-action="brawlStart" {{#unless canBrawl}}disabled data-tooltip="Нужно хотя бы 2 участника"{{else}}data-tooltip="Участники со стола — в трекер боя, инициатива сама"{{/unless}}>Начать бой</button>{{/unless}}
+      {{/if}}
       {{else}}
       {{#unless viewer}}<button type="button" class="tv2-btn" data-action="reset">Заново</button>{{/unless}}
       {{#if canSuddenCheck}}<button type="button" class="tv2-btn" data-action="drinkingCheck" data-tooltip="Внезапная проверка Стойкости СЛ 10 по правилам ведущего: провал — сразу тошнота и выбывание">Проверка СЛ 10</button>{{/if}}
@@ -351,7 +746,8 @@
       <button type="button" class="tv2-btn" data-action="filletSpeed" {{#unless canSpeed}}disabled{{else}}{{#if viewer}}{{#unless solo.canEditSeat}}disabled{{/unless}}{{/if}}{{/unless}} data-tooltip="{{speedTip}}">Ускорить</button>
       <button type="button" class="tv2-btn" data-action="filletStop" {{#unless canStop}}disabled{{else}}{{#if viewer}}{{#unless solo.canEditSeat}}disabled{{/unless}}{{/if}}{{/unless}} data-tooltip="{{stopTip}}">Закончить</button>
       {{/if}}
-      {{#if showReveal}}<button type="button" class="{{#if pokerBothActed}}tv2-go{{else}}tv2-btn{{/if}}" data-action="pokerShow" {{#if done}}disabled{{else}}{{#unless isGM}}{{#unless pokerBothActed}}disabled{{/unless}}{{/unless}}{{/if}} data-tooltip="{{#if pokerBothActed}}Вскрыть кости и определить победителя{{else}}{{#if isGM}}Ещё не все перебросили или оставили кости — всё равно вскрыться сейчас{{else}}Дождитесь, пока все активные игроки перебросят или оставят кости{{/if}}{{/if}}">Вскрыться</button>{{/if}}
+      {{#if pokerHandDone}}<button type="button" class="tv2-go" data-action="pokerNextHand">Следующая раздача</button>{{/if}}
+      {{#if showReveal}}<button type="button" class="{{#if pokerBothActed}}tv2-go{{else}}tv2-btn{{/if}}" data-action="pokerShow" {{#if done}}disabled{{else}}{{#if pokerPendingRaise}}disabled{{else}}{{#unless isGM}}{{#unless pokerBothActed}}disabled{{/unless}}{{/unless}}{{/if}}{{/if}} data-tooltip="{{#if pokerPendingRaise}}Сначала нужно уравнять ставку или спасовать{{else if pokerBothActed}}Вскрыть кости и определить победителя{{else}}{{#if isGM}}Ещё не все перебросили или оставили кости — всё равно вскрыться сейчас{{else}}Дождитесь, пока все активные игроки перебросят или оставят кости{{/if}}{{/if}}">Вскрыться</button>{{/if}}
       {{#if showTurn}}<button type="button" class="tv2-go" data-action="turn" {{#unless ready}}disabled{{else}}{{#if done}}disabled{{else}}{{#if viewer}}{{#if (eq game.key "fillet")}}{{#unless solo.canEditSeat}}disabled{{/unless}}{{/if}}{{/if}}{{/if}}{{/unless}} {{#if turnTip}}data-tooltip="{{turnTip}}"{{/if}}>{{turnLabel}}</button>{{/if}}
       {{/if}}
     </footer>

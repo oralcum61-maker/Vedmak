@@ -1,7 +1,6 @@
-/* ============================ Игры в таверне: «Стол» (PLAN 4.122) ============================
-   Холст «Игры в таверне: новый облик», вариант Б. Слева полоса игр значками, в середине стол с деревянным бортом и
-   кожаным сукном — у каждой игры своя раскладка (места игроков, кости, кружки, куча со змеёй, рука с ножом, карты
-   гвинта, записка с правилами драки), справа ход игры. Деньги — золотом, кости — костью с точками. */
+/* ============================ Игры в таверне 2.0: «Стол» (PLAN 4.122, 4.368) ============================
+   Слева полоса игр значками, в середине заголовок, подсказка фазы, стол из тёмного дуба и потёртого сукна
+   (assets/textures/scenes/tavern-table.webp) и кнопки, справа ход игры. Облик — «Гравюра». */
 .vedmak.tavern-app .window-content { padding: 0; container-type: inline-size; }
 .vedmak .tv2 { display: grid; grid-template-columns: 76px minmax(0, 1fr) 214px; grid-template-rows: minmax(0, 1fr); height: 100%; min-height: 0; color: #e2ddd0; font-size: 12px; container-type: inline-size; }
 .vedmak .tv2.has-banner { grid-template-rows: auto minmax(0, 1fr); }
@@ -14,17 +13,17 @@
 
 /* Полоса игр */
 .vedmak .tv2-rail {
-  display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 4px; padding: 10px 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 3px; padding: 8px 0;
   overflow-y: auto; scrollbar-width: thin;
   background-color: #131417; background-image: radial-gradient(120% 80% at 30% 0%, rgba(255, 240, 215, .05), transparent 60%), var(--vd-s-header);
   background-size: 100% 100%, 512px 512px; border-right: 1px solid #060708; box-shadow: inset -1px 0 0 rgba(255, 240, 215, .04);
 }
 .vedmak .tv2-game {
-  flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 60px; height: 56px;
-  color: #a8a296; border: 1px solid transparent; border-radius: 4px; cursor: var(--cursor-pointer, pointer); text-shadow: none;
+  flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; width: 60px; height: 52px;
+  color: #a8a296; border: 1px solid transparent; border-radius: 3px; cursor: var(--cursor-pointer, pointer); text-shadow: none;
 }
-.vedmak .tv2-game i { font-size: 18px; pointer-events: none; }
-.vedmak .tv2-game span { font-size: 10.5px; font-weight: 500; line-height: 1; pointer-events: none; }
+.vedmak .tv2-game i { font-size: 17px; pointer-events: none; }
+.vedmak .tv2-game span { font-size: 10px; font-weight: 500; line-height: 1; pointer-events: none; }
 .vedmak .tv2-game:hover { color: #f1ece0; background: #1b1c20; }
 .vedmak .tv2-game.on {
   color: #f3eee2; border-color: #060708; background-color: #3b3d43;
@@ -33,12 +32,12 @@
 }
 
 /* Середина: заголовок, стол, кнопки */
-.vedmak .tv2-center { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 12px; }
+.vedmak .tv2-center { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 10px; }
 .vedmak .tv2-head { flex: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; }
 .vedmak .tv2-title { flex: 1 1 200px; min-width: 0; }
-.vedmak .tv2-title h2 { margin: 0; padding: 0; border: 0; font-family: var(--vd-font-head); font-weight: 400; font-size: 25px; line-height: 1; color: #f1ece0; }
-.vedmak .tv2-title p { margin: 6px 0 0; font-size: 12px; line-height: 1.42; color: #a8a296; }
-.vedmak .tv2-add { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px; max-width: 310px; }
+.vedmak .tv2-title h2 { margin: 0; padding: 0; border: 0; font-family: var(--vd-font-head); font-weight: 400; font-size: 24px; line-height: 1; color: #f1ece0; }
+.vedmak .tv2-title p { margin: 5px 0 0; font-size: 11.5px; line-height: 1.38; color: #a8a296; }
+.vedmak .tv2-add { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px; max-width: 320px; }
 .vedmak .tv2-addbtn {
   display: inline-flex; align-items: center; gap: 5px; width: auto; height: 26px; margin: 0; padding: 0 9px; font-size: 11.5px; font-weight: 500;
   color: #d4cfc2; background: #1d1e22; border: 1px solid #060708; border-radius: 3px; box-shadow: inset 0 1px 0 rgba(255, 250, 240, .08); line-height: 1; cursor: var(--cursor-pointer, pointer);
@@ -48,10 +47,10 @@
 .vedmak .tv2-addbtn:hover:not(:disabled) { color: #fff; background: #2c2e33; }
 .vedmak .tv2-addbtn:disabled { opacity: .45; cursor: default; }
 .vedmak .tv2-pick { max-width: 132px; }
-.vedmak .tv2-pick.sm { max-width: 120px; }
+.vedmak .tv2-pick.sm { max-width: 124px; }
 .vedmak .tv2-phase {
-  flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 11px; border-radius: 4px; font-size: 11.5px; line-height: 1.35;
-  color: #e2ddd0; background: rgba(20, 18, 16, .72); border: 1px solid rgba(255, 230, 200, .1);
+  flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 11px; border-radius: 3px; font-size: 11.5px; line-height: 1.35;
+  color: #e2ddd0; background: rgba(20, 18, 16, .74); border: 1px solid rgba(255, 230, 200, .1);
 }
 .vedmak .tv2-phase i { flex: none; font-size: 12px; color: #cfc6b6; }
 .vedmak .tv2-phase.wait { border-color: rgba(214, 190, 140, .25); color: #d6cec0; }
@@ -64,18 +63,44 @@
 .vedmak .tv2-phase.win i { color: #f0d68f; }
 .vedmak .tv2-phase.draw { background: rgba(120, 48, 36, .22); border-color: rgba(210, 110, 90, .4); color: #f3d7cf; }
 .vedmak .tv2-phase.draw i { color: #e0937f; }
+
+/* Игровой стол: резной тёмный дуб + потёртое тавернское сукно (tavern-table.webp) */
 .vedmak .tv2-rim {
-  position: relative; flex: 1 1 0; min-height: 0; padding: 10px; border-radius: 18px;
-  background: linear-gradient(180deg, #3d2e22 0%, #2a1f17 45%, #1a130e 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 225, 190, .16), inset 0 -2px 0 rgba(0, 0, 0, .5), 0 0 0 1px #060708, 0 12px 26px rgba(0, 0, 0, .75);
+  position: relative; flex: 1 1 0; min-height: 0; padding: 9px; border-radius: 14px;
+  background: linear-gradient(180deg, #3e2e21 0%, #271c14 48%, #16100b 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 225, 190, .18), inset 0 -2px 0 rgba(0, 0, 0, .58), 0 0 0 1px #060708, 0 12px 26px rgba(0, 0, 0, .78);
 }
 .vedmak .tv2-felt {
   position: relative; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; align-items: center;
-  gap: 8px; padding: 14px 16px; overflow: auto; border-radius: 11px; background-color: #2c241d;
-  background-image: radial-gradient(70% 60% at 50% 50%, rgba(255, 214, 160, .13), transparent 72%), var(--vd-t-leather), var(--vd-t-stains);
-  background-blend-mode: normal, overlay, overlay; background-size: 100% 100%, 380px 380px, 460px 460px;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .65), inset 0 0 46px rgba(0, 0, 0, .7), inset 0 2px 6px rgba(0, 0, 0, .85); scrollbar-width: thin;
+  gap: 8px; padding: 12px 14px; overflow: auto; border-radius: 9px; background-color: #1f1b17;
+  background-image:
+    radial-gradient(78% 68% at 50% 48%, rgba(255, 224, 170, .09), rgba(10, 8, 6, .22) 64%, rgba(5, 4, 3, .64) 100%),
+    url("../assets/textures/scenes/tavern-table.webp");
+  background-blend-mode: normal; background-size: 100% 100%, cover; background-position: center, center;
+  box-shadow: inset 0 0 0 1px rgba(224, 191, 125, .14), inset 0 0 42px rgba(0, 0, 0, .72), inset 0 2px 6px rgba(0, 0, 0, .85);
+  scrollbar-width: thin;
 }
+body.vd-lite .vedmak .tv2-felt {
+  background-image: radial-gradient(76% 68% at 50% 50%, rgba(58, 52, 40, .55), rgba(18, 15, 12, .94));
+}
+
+/* Переключатель режима внутри стола (Покер / Гвинт / Кулачный бой) */
+.vedmak .tv2-modebar {
+  flex: none; width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px;
+}
+.vedmak .tv2-modebtn {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; margin: 0; padding: 0 10px; border-radius: 3px;
+  font-size: 10.5px; font-weight: 500; letter-spacing: .06em; color: #b8b1a3; background: rgba(12, 10, 8, .66);
+  border: 1px solid #060708; box-shadow: inset 0 1px 0 rgba(255, 240, 215, .07); cursor: var(--cursor-pointer, pointer);
+}
+.vedmak .tv2-modebtn:hover:not(:disabled) { color: #f6efe2; background: #26272c; }
+.vedmak .tv2-modebtn.on {
+  color: #f6efe2; background-color: #36383e; background-image: var(--vd-s-btn); background-size: 512px 512px;
+  box-shadow: inset 0 2px 0 #c9a352, inset 0 -1px 0 rgba(0, 0, 0, .45);
+}
+.vedmak .tv2-modebtn.on.danger { box-shadow: inset 0 2px 0 #b8432c, inset 0 -1px 0 rgba(0, 0, 0, .45); color: #ffe3da; }
+.vedmak .tv2-modebtn:disabled { opacity: .48; cursor: default; }
+
 .vedmak .tv2-empty {
   margin: auto; max-width: 380px; display: flex; flex-direction: column; align-items: center; gap: 10px;
   text-align: center; color: #d6cec0; text-shadow: 0 1px 2px #000;
@@ -94,21 +119,27 @@
 .vedmak .tv2-empty-lead { margin: 0; font-family: var(--vd-font-head); font-size: 18px; color: #f1ece0; }
 .vedmak .tv2-empty-sub { margin: 0; font-size: 12px; color: #b5aa98; }
 .vedmak .tv2-empty-actions { display: flex; gap: 8px; margin-top: 4px; }
-/* Посреди пустого стола места хватает — подпись «+ Выбрать актёра…» целиком */
 .vedmak .tv2-empty-actions .tv2-pick { max-width: none; }
+
 .vedmak .tv2-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .vedmak .tv2-foot .note { flex: 1 1 160px; min-width: 0; font-size: 11px; line-height: 1.35; color: #8c867b; }
 .vedmak .tv2 .tv2-btn, .vedmak .tv2 .tv2-go { flex: none; width: auto; margin: 0; white-space: nowrap; line-height: 1; cursor: var(--cursor-pointer, pointer); }
 .vedmak .tv2 .tv2-btn {
+  display: inline-flex; align-items: center; gap: 6px;
   height: 32px; padding: 0 14px; font-size: 10.5px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #f6f1e6;
   text-shadow: 0 1px 0 rgba(0, 0, 0, .95); border: 1px solid #060708; border-radius: 3px; background-color: #3b3d43;
   background-image: linear-gradient(180deg, rgba(255, 250, 240, .2), rgba(255, 250, 240, 0) 46%, rgba(0, 0, 0, .34)), var(--vd-s-btn);
   background-size: 100% 100%, 512px 512px; box-shadow: inset 0 1px 0 rgba(255, 250, 240, .3), inset 0 -1px 0 rgba(0, 0, 0, .45), 0 4px 8px -3px rgba(0, 0, 0, .95);
 }
 .vedmak .tv2 .tv2-btn.sm { height: 26px; padding: 0 10px; font-size: 10px; letter-spacing: .1em; }
+.vedmak .tv2 .tv2-btn.danger {
+  color: #fff2ec; border-color: #2a0c06; background-color: #8f301f;
+  background-image: linear-gradient(180deg, rgba(255, 215, 195, .24), rgba(0, 0, 0, .28)), var(--vd-s-go);
+}
 .vedmak .tv2 .tv2-btn:hover { filter: brightness(1.12); }
 .vedmak .tv2 .tv2-go {
-  height: 36px; padding: 0 24px; font-size: 11px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: #fff6ef;
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 36px; padding: 0 22px; font-size: 11px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: #fff6ef;
   text-shadow: 0 -1px 0 rgba(60, 10, 0, .7); border: 1px solid #2a0c06; border-radius: 3px; background-color: #b8432c;
   background-image: linear-gradient(180deg, rgba(255, 215, 195, .3), rgba(255, 215, 195, 0) 45%, rgba(0, 0, 0, .3)), var(--vd-s-go);
   background-size: 100% 100%, 512px 512px;
@@ -133,8 +164,8 @@
 .vedmak .tv2-seatline { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .vedmak .tv2-seatline.wrap { flex-wrap: wrap; gap: 5px 8px; }
 .vedmak .tv2-seat-empty {
-  display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 6px;
-  font-size: 11.5px; color: #b5aa98; background: rgba(0, 0, 0, .28); border: 1px dashed rgba(214, 190, 140, .3);
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 4px;
+  font-size: 11.5px; color: #b5aa98; background: rgba(0, 0, 0, .34); border: 1px dashed rgba(214, 190, 140, .3);
 }
 .vedmak .tv2-whotext .stat.skill { color: #d8c092; font-size: 10.5px; }
 .vedmak .tv2 .gone { opacity: .5; }
@@ -145,13 +176,13 @@
 .vedmak .tv2-ring img { width: 34px; height: 34px; border: 0; border-radius: 50%; object-fit: cover; background: #0b0c0e; }
 .vedmak .tv2-ring.big { width: 56px; height: 56px; }
 .vedmak .tv2-ring.big img { width: 48px; height: 48px; }
-.vedmak .tv2-whotext { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.vedmak .tv2 .who { font-family: var(--vd-font-head); font-size: 18px; line-height: 1; color: #f6efe2; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+.vedmak .tv2-whotext { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.vedmak .tv2 .who { font-family: var(--vd-font-head); font-size: 17px; line-height: 1.05; color: #f6efe2; text-shadow: 0 1px 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vedmak .tv2-chips { display: inline-flex; align-items: center; gap: 5px; }
 .vedmak .tv2-chip {
   display: inline-flex; align-items: center; gap: 4px; height: 24px; margin: 0; padding: 0 8px 0 6px; box-sizing: border-box; border-radius: 12px;
   font-family: var(--vd-font-head); font-size: 15px; color: #a8a296; white-space: nowrap;
-  background: rgba(12, 9, 7, .6); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .7), 0 1px 0 rgba(255, 230, 200, .08);
+  background: rgba(12, 9, 7, .68); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .7), 0 1px 0 rgba(255, 230, 200, .08);
 }
 .vedmak .tv2-chip.gold { color: #e0bf7d; }
 .vedmak .tv2-chip small { font-family: var(--vd-font-body); font-size: 10.5px; color: #a8a296; }
@@ -163,15 +194,16 @@
 .vedmak .tv2-mc { display: block; flex: none; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 40% 32%, #f6e3a6 0%, #cfa955 45%, #7a5a25 85%); box-shadow: 0 0 0 1px #2a1f0a; }
 .vedmak .tv2-x { display: inline-grid; place-items: center; width: 22px; height: 22px; color: #8c867b; cursor: var(--cursor-pointer, pointer); }
 .vedmak .tv2-x:hover { color: #e0604a; }
-.vedmak .tv2-pill { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 9px; font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+.vedmak .tv2-pill { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 7px; border-radius: 9px; font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
 .vedmak .tv2-pill.drunk { color: #e6defa; background: rgba(106, 90, 152, .55); box-shadow: 0 0 0 1px rgba(23, 18, 31, .8); }
-.vedmak .tv2-pill.out { color: #ffe1d8; background: rgba(143, 48, 31, .75); box-shadow: 0 0 0 1px rgba(42, 12, 6, .8); }
+.vedmak .tv2-pill.out { color: #ffe1d8; background: rgba(143, 48, 31, .78); box-shadow: 0 0 0 1px rgba(42, 12, 6, .8); }
 .vedmak .tv2-pill.poison { color: #e2f0d2; background: rgba(79, 107, 53, .7); box-shadow: 0 0 0 1px rgba(11, 20, 7, .8); }
-.vedmak .tv2-pill.ok { color: #e2f0d2; background: rgba(65, 92, 48, .55); box-shadow: 0 0 0 1px rgba(14, 24, 10, .75); }
-.vedmak .tv2-pill.cheat { color: #f6e3a6; background: rgba(122, 82, 24, .65); box-shadow: 0 0 0 1px rgba(42, 26, 6, .8); }
+.vedmak .tv2-pill.ok { color: #e2f0d2; background: rgba(65, 92, 48, .62); box-shadow: 0 0 0 1px rgba(14, 24, 10, .75); }
+.vedmak .tv2-pill.cheat { color: #f6e3a6; background: rgba(122, 82, 24, .72); box-shadow: 0 0 0 1px rgba(42, 26, 6, .8); }
+.vedmak .tv2-pill.faction { color: #e8dcc0; background: rgba(34, 30, 26, .82); box-shadow: inset 0 0 0 1px rgba(224, 191, 125, .36); }
 .vedmak .tv2-rolltag {
   display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 3px; font-size: 10.5px; font-weight: 500;
-  color: #e2ddd0; background: rgba(12, 9, 7, .55); box-shadow: inset 0 0 0 1px rgba(240, 225, 200, .14); white-space: nowrap;
+  color: #e2ddd0; background: rgba(12, 9, 7, .62); box-shadow: inset 0 0 0 1px rgba(240, 225, 200, .14); white-space: nowrap;
 }
 .vedmak .tv2-rolltag.ok { color: #d8ecc2; box-shadow: inset 0 0 0 1px rgba(120, 165, 85, .38); }
 .vedmak .tv2-rolltag.bad { color: #f3b9aa; box-shadow: inset 0 0 0 1px rgba(190, 82, 62, .45); }
@@ -184,30 +216,72 @@
 .vedmak .tv2-stacks .coin + .coin { margin-bottom: -6px; }
 .vedmak .tv2-potline { display: flex; align-items: baseline; gap: 7px; }
 .vedmak .tv2-potline .cap { color: #cfc6b6; }
-.vedmak .tv2-potline b { font-family: var(--vd-font-head); font-weight: 400; font-size: 24px; line-height: 1; color: #e0bf7d; text-shadow: 0 1px 3px #000; }
+.vedmak .tv2-potline b { font-family: var(--vd-font-head); font-weight: 400; font-size: 24px; line-height: 1; color: #e0bf7d; text-shadow: 0 1px 3px #000; white-space: nowrap; }
 .vedmak .tv2-potline small { font-size: 11px; color: #cfc6b6; }
 
-/* Покер: кости */
+/* Покер 2.0: резные кости, подсветка комбинации, анимация броска, торги и скандал */
+@keyframes tv2-die-roll {
+  0%   { opacity: .25; transform: translateY(-10px) scale(.82) rotate(calc(var(--rot, 0deg) - 22deg)); }
+  65%  { opacity: 1;   transform: translateY(2px) scale(1.04) rotate(calc(var(--rot, 0deg) + 5deg)); }
+  100% { opacity: 1;   transform: translateY(0) scale(1) rotate(var(--rot, 0deg)); }
+}
 .vedmak .tv2-dice { flex: none; display: flex; justify-content: center; gap: 11px; padding: 6px 0 2px; }
 .vedmak .tv2-die {
-  display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); width: 42px; height: 42px; padding: 7px; box-sizing: border-box;
-  border-radius: 8px; background: linear-gradient(160deg, #f6f1e6 0%, #e3dccb 60%, #c9bfa9 100%); transform: rotate(var(--rot, 0deg));
-  box-shadow: inset 0 -3px 0 rgba(60, 40, 20, .25), inset 0 1px 0 #fffaf0, 0 0 0 1px #3a2c1e, 0 6px 9px rgba(0, 0, 0, .7);
-  transition: transform .12s ease, box-shadow .12s ease; cursor: var(--cursor-pointer, pointer);
+  display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); width: 44px; height: 44px; padding: 7px; box-sizing: border-box;
+  border-radius: 7px;
+  background: linear-gradient(155deg, #fbf6ea 0%, #e5dcc9 55%, #c2b69c 100%);
+  transform: rotate(var(--rot, 0deg));
+  box-shadow: inset 0 -3px 0 rgba(58, 40, 20, .32), inset 0 1px 0 #fffdf6, inset 1px 0 0 rgba(255, 250, 235, .5), 0 0 0 1px #2e2216, 0 6px 10px rgba(0, 0, 0, .74);
+  transition: transform .14s ease, box-shadow .14s ease, opacity .14s ease; cursor: var(--cursor-pointer, pointer);
 }
-.vedmak .tv2-die i { display: block; width: 7px; height: 7px; margin: auto; border-radius: 50%; pointer-events: none; }
-.vedmak .tv2-die i.on { background: radial-gradient(circle at 40% 35%, #5a3a26, #1e120a); }
-.vedmak .tv2-die.sel { transform: translateY(-7px) rotate(var(--rot, 0deg)); box-shadow: inset 0 -3px 0 rgba(60, 40, 20, .25), inset 0 1px 0 #fffaf0, 0 0 0 2px #b8432c, 0 0 14px rgba(184, 67, 44, .65), 0 12px 14px rgba(0, 0, 0, .6); }
-.vedmak .tv2-die.new { box-shadow: inset 0 -3px 0 rgba(60, 40, 20, .25), inset 0 1px 0 #fffaf0, 0 0 0 2px #c9bdf0, 0 6px 9px rgba(0, 0, 0, .7); }
+.vedmak .tv2-die i { display: block; width: 7.5px; height: 7.5px; margin: auto; border-radius: 50%; pointer-events: none; }
+.vedmak .tv2-die i.on {
+  background: radial-gradient(circle at 38% 32%, #4a2e1d, #140b06 78%);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 250, 238, .4);
+}
+.vedmak .tv2-die.roll-anim { animation: tv2-die-roll 280ms cubic-bezier(.22, 1, .36, 1) both; }
+.vedmak .tv2-die.score {
+  box-shadow: inset 0 -3px 0 rgba(58, 40, 20, .3), inset 0 1px 0 #fffdf6, 0 0 0 2px #d4af5a, 0 0 14px rgba(212, 175, 90, .48), 0 6px 10px rgba(0, 0, 0, .74);
+}
+.vedmak .tv2-die.kicker { opacity: .62; filter: saturate(.72); }
+.vedmak .tv2-die.kicker:hover:not(.idle) { opacity: .94; filter: none; }
+.vedmak .tv2-die.sel {
+  opacity: 1; filter: none; transform: translateY(-8px) rotate(var(--rot, 0deg));
+  box-shadow: inset 0 -3px 0 rgba(58, 40, 20, .28), inset 0 1px 0 #fffdf6, 0 0 0 2px #b8432c, 0 0 16px rgba(184, 67, 44, .7), 0 12px 16px rgba(0, 0, 0, .65);
+}
+.vedmak .tv2-die.new:not(.sel) {
+  box-shadow: inset 0 -3px 0 rgba(58, 40, 20, .3), inset 0 1px 0 #fffdf6, 0 0 0 2px #c9bdf0, 0 6px 10px rgba(0, 0, 0, .74);
+}
 .vedmak .tv2-die.idle { cursor: default; }
-.vedmak .tv2-rankline { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 7px 8px; min-height: 26px; }
+.vedmak .tv2-rankline { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px; min-height: 26px; }
 .vedmak .tv2-rank { font-family: var(--vd-font-head); font-size: 19px; color: #f3ece0; text-shadow: 0 1px 3px #000; }
+.vedmak .tv2-rank.combo { color: #f0d68f; }
+.vedmak .tv2-mgems { display: inline-flex; gap: 6px; margin: 0 2px; }
+.vedmak .tv2-mgems .gem { display: inline-block; width: 10px; height: 10px; transform: rotate(45deg); background: #1a0d0a; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 230, 200, .24); }
+.vedmak .tv2-mgems .gem.on { background: linear-gradient(135deg, #f6e3a6 0%, #cfa955 50%, #7a5a25 100%); box-shadow: 0 0 0 1px #2a1f0a, 0 0 8px rgba(224, 191, 125, .75); }
 .vedmak .tv2 .tv2-btn.sm.ghost { background-color: #25272b; }
 .vedmak .tv2 .tv2-btn.sm.cheat { padding: 0 8px; color: #e9cf95; background-color: #2c241b; }
 .vedmak .tv2 .tv2-btn.sm.cheat.on { border-color: #e0bf7d; background-color: #463522; }
+.vedmak .tv2-raisebar, .vedmak .tv2-callbar, .vedmak .tv2-exposebar {
+  display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; padding: 4px 10px; border-radius: 3px;
+  background: rgba(12, 9, 7, .74); box-shadow: inset 0 0 0 1px rgba(224, 191, 125, .28);
+}
+.vedmak .tv2-callbar { box-shadow: inset 0 0 0 1px rgba(224, 191, 125, .52), 0 4px 12px rgba(0, 0, 0, .55); }
+.vedmak .tv2-exposebar { background: rgba(68, 22, 16, .78); box-shadow: inset 0 0 0 1px rgba(220, 96, 72, .55); }
+.vedmak .tv2-chipbtn {
+  height: 22px; margin: 0; padding: 0 8px; border-radius: 3px; font-family: var(--vd-font-head); font-size: 13px; color: #f0d68f;
+  background: #2a2218; border: 1px solid #060708; box-shadow: inset 0 1px 0 rgba(255, 240, 210, .14); cursor: var(--cursor-pointer, pointer);
+}
+.vedmak .tv2-chipbtn:hover:not(:disabled) { background: #3f3222; color: #fff5d8; }
+.vedmak .tv2-chipbtn:disabled { opacity: .4; cursor: default; }
+.vedmak .tv2-scandal {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 10px; padding: 8px 12px; border-radius: 3px;
+  background: rgba(74, 22, 16, .84); color: #ffe5dd; box-shadow: inset 0 0 0 1px rgba(220, 96, 72, .6), 0 6px 16px rgba(0, 0, 0, .65);
+}
+.vedmak .tv2-scandal i { color: #f0886d; }
 .vedmak .tv2-cheatbar {
-  display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 4px;
-  background: rgba(12, 9, 7, .75); box-shadow: inset 0 0 0 1px rgba(224, 191, 125, .32);
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 3px;
+  background: rgba(12, 9, 7, .78); box-shadow: inset 0 0 0 1px rgba(224, 191, 125, .32);
 }
 .vedmak .tv2-facebtn {
   display: inline-grid; place-items: center; width: 24px; height: 24px; margin: 0; padding: 0; font-family: var(--vd-font-head); font-size: 15px;
@@ -222,9 +296,9 @@
 .vedmak .tv2-side.empty { opacity: .8; }
 .vedmak .tv2-sta.low .tube { box-shadow: inset 0 1px 3px rgba(0, 0, 0, .95), 0 0 0 1px #c4513a; }
 .vedmak .tv2-sta.low .row span:first-child { color: #f0a08c; font-weight: 600; }
-.vedmak .tv2-sta { width: min(112px, 100%); display: flex; flex-direction: column; gap: 4px; }
+.vedmak .tv2-sta { width: min(124px, 100%); display: flex; flex-direction: column; gap: 3px; }
 .vedmak .tv2-sta .tube { position: relative; height: 8px; border-radius: 4px; background: #0a0b0c; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .95), 0 0 0 1px #050607; overflow: hidden; }
-.vedmak .tv2-sta .f { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(180deg, #d4e4c0, #6f8a52 55%, #34492a); }
+.vedmak .tv2-sta .f { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(180deg, #d4e4c0, #6f8a52 55%, #34492a); transition: width .24s ease; }
 .vedmak .tv2-sta.hp .f { background: linear-gradient(180deg, #f0a08c, #b8432c 55%, #6e2215); }
 .vedmak .tv2-sta .tube b { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #f0d68f; box-shadow: 0 0 4px rgba(240, 214, 143, .85); }
 .vedmak .tv2-sta .row { display: flex; justify-content: space-between; font-size: 10.5px; color: #a8a296; }
@@ -244,7 +318,7 @@
 .vedmak .tv2-ends .cap { max-width: 88px; overflow: hidden; text-overflow: ellipsis; }
 
 /* Выпивка и клад: ряды мест */
-.vedmak .tv2-row { flex: none; width: 100%; display: flex; justify-content: space-between; gap: 10px; }
+.vedmak .tv2-row { flex: none; width: 100%; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .vedmak .tv2-row:empty { display: none; }
 .vedmak .tv2-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
 .vedmak .tv2-mugs { display: flex; gap: 5px; min-height: 20px; font-size: 18px; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .7)); }
@@ -265,20 +339,25 @@
 .vedmak .tv2-heap .tv2-stacks { min-height: 70px; }
 .vedmak .tv2-snake { width: 250px; height: 70px; margin-top: -34px; }
 .vedmak .tv2-watch {
-  display: flex; flex-direction: column; align-items: center; gap: 4px; width: 96px; padding: 10px 6px; border-radius: 6px;
-  background: rgba(12, 9, 7, .45); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 230, 200, .06);
+  display: flex; flex-direction: column; align-items: center; gap: 4px; width: 96px; padding: 10px 6px; border-radius: 4px;
+  background: rgba(12, 9, 7, .55); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 230, 200, .06);
 }
 .vedmak .tv2-watch i { font-size: 20px; color: #e9cf95; }
 .vedmak .tv2-watch .cap { color: #cfc6b6; }
 .vedmak .tv2-watch b { font-size: 40px; line-height: 1; }
 
-/* Филе: темп, рука, удар */
-.vedmak .tv2-tempo { flex: none; display: flex; flex-direction: column; align-items: center; gap: 7px; }
+/* Филе 2.0: темп, анимированный нож на руке, реальный порез */
+@keyframes tvh-pulse {
+  0%, 100% { opacity: .9; stroke-width: 1.4; }
+  50%      { opacity: .28; stroke-width: 2.6; }
+}
+.vedmak .tv2-tempo { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+.vedmak .tv2-tempo-top { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .vedmak .tv2-tempo .cap { color: #cfc6b6; }
 .vedmak .tv2-tempo .steps { display: flex; align-items: center; gap: 8px; }
 .vedmak .tv2-tempo .step {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; width: 70px; height: 40px; border-radius: 4px;
-  font-family: var(--vd-font-head); font-size: 17px; line-height: 1; color: #a8a296; background: rgba(12, 9, 7, .45);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; width: 70px; height: 40px; border-radius: 3px;
+  font-family: var(--vd-font-head); font-size: 17px; line-height: 1; color: #a8a296; background: rgba(12, 9, 7, .55);
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 230, 200, .06);
 }
 .vedmak .tv2-tempo .step small { margin-top: 3px; font-family: var(--vd-font-body); font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; color: #8c867b; }
@@ -292,22 +371,61 @@
 .vedmak .tv2-tempo .step.next { background: none; box-shadow: inset 0 0 0 1px rgba(240, 225, 200, .22); }
 .vedmak .tv2-tempo .sep { flex: none; width: 6px; height: 6px; background: rgba(240, 225, 200, .3); transform: rotate(45deg); }
 .vedmak .tv2-hand { flex: 1 1 auto; min-height: 110px; width: 100%; display: flex; justify-content: center; }
-.vedmak .tv2-hand svg { height: 100%; max-height: 195px; width: auto; }
+.vedmak .tv2-hand svg { height: 100%; max-height: 190px; width: auto; }
+.vedmak .tvh-knife { transition: transform 220ms cubic-bezier(.22, 1, .36, 1); }
+.vedmak .tvh-svg.t-0 .tvh-target-ring { animation: tvh-pulse 1.9s ease-in-out infinite; }
+.vedmak .tvh-svg.t-1 .tvh-target-ring { animation: tvh-pulse 1.2s ease-in-out infinite; }
+.vedmak .tvh-svg.t-2 .tvh-target-ring { animation: tvh-pulse .75s ease-in-out infinite; stroke: #f0956d; }
+.vedmak .tvh-svg.t-3 .tvh-target-ring { animation: tvh-pulse .45s ease-in-out infinite; stroke: #ef5b43; }
 .vedmak .tv2-last { display: inline-flex; align-items: baseline; gap: 6px; padding-left: 10px; border-left: 1px solid rgba(240, 225, 200, .15); }
 .vedmak .tv2-last b { font-size: 32px; line-height: 1; }
 .vedmak .tv2-last.bad b { background-image: linear-gradient(180deg, #ffe1d8 0%, #e79a86 44%, #9a4a38 56%, #f3b9aa 100%); }
-/* «Филе»: зрители со ставками против игрока — строкой под игроком */
 .vedmak .tv2-spectators { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; padding-top: 7px; border-top: 1px solid rgba(240, 225, 200, .12); }
 .vedmak .tv2-spectators > .cap { flex-basis: 100%; }
-.vedmak .tv2-spectator { display: inline-flex; align-items: center; gap: 6px; }
+.vedmak .tv2-spectator { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .vedmak .tv2-spectator .tv2-chip input { width: 3.2em; }
 .vedmak .tv2-spec-add { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; }
 
-/* Гвинт: карта, сведения, счёт; раунды камнями */
+/* Метание ножей 2.0 */
+@keyframes tv2-pin-hit {
+  0%   { opacity: .2; filter: drop-shadow(0 0 10px #f0d68f); }
+  100% { opacity: 1;  filter: none; }
+}
+.vedmak .tv2-krow { justify-content: center; gap: 10px; }
+.vedmak .tv2-kseat {
+  flex: 1 1 200px; max-width: 280px; display: flex; flex-direction: column; gap: 6px; padding: 7px 9px; border-radius: 4px;
+  background: rgba(12, 10, 8, .62); box-shadow: inset 0 0 0 1px rgba(240, 225, 200, .14);
+}
+.vedmak .tv2-kseat.active { box-shadow: inset 0 0 0 1px rgba(224, 191, 125, .65), 0 0 14px rgba(207, 169, 85, .2); }
+.vedmak .tv2-kseat.win { box-shadow: inset 0 0 0 1px #e0bf7d, 0 0 16px rgba(224, 191, 125, .32); }
+.vedmak .tv2-kdot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--k-col, #e8c26d); box-shadow: 0 0 0 1px #060708; }
+.vedmak .tv2-kpts { margin-left: auto; font-size: 28px; line-height: 1; }
+.vedmak .tv2-kslots { display: inline-flex; gap: 4px; }
+.vedmak .tv2-kslot {
+  display: inline-grid; place-items: center; min-width: 24px; height: 22px; padding: 0 4px; border-radius: 3px;
+  font-family: var(--vd-font-head); font-size: 14px; color: #a8a296;
+  background: rgba(0, 0, 0, .48); box-shadow: inset 0 0 0 1px rgba(240, 225, 200, .14);
+}
+.vedmak .tv2-kslot.now { box-shadow: inset 0 0 0 1px rgba(224, 191, 125, .7); color: #f0d68f; }
+.vedmak .tv2-kslot.bullseye { color: #fff3cc; background: rgba(168, 126, 36, .62); box-shadow: inset 0 0 0 1px #f0d68f; }
+.vedmak .tv2-kslot.inner { color: #ffe1d8; background: rgba(143, 48, 31, .68); box-shadow: inset 0 0 0 1px #e07c64; }
+.vedmak .tv2-kslot.outer { color: #e2ddd0; background: rgba(54, 58, 66, .65); }
+.vedmak .tv2-kslot.miss { color: #8c867b; }
+.vedmak .tv2-kslot.bust { color: #ffb4a2; background: rgba(110, 24, 18, .85); box-shadow: inset 0 0 0 1px #d9523b; }
+.vedmak .tv2-knives-mid { flex: none; display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; }
+.vedmak .tv2-target { width: 176px; height: 176px; flex: none; filter: drop-shadow(0 8px 16px rgba(0, 0, 0, .75)); }
+.vedmak .tv2-kpin.latest { animation: tv2-pin-hit 450ms ease-out; }
+.vedmak .tv2-kinfo { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 240px; text-align: center; }
+.vedmak .tv2-klast { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 11px; border-radius: 3px; background: rgba(12, 9, 7, .68); box-shadow: inset 0 0 0 1px rgba(224, 191, 125, .28); }
+.vedmak .tv2-klast b { font-family: var(--vd-font-head); font-size: 16px; color: #f3ece0; }
+.vedmak .tv2-klast.bullseye b { color: #f0d68f; }
+.vedmak .tv2-klast.inner b { color: #f0a08c; }
+
+/* Гвинт: Быстрый + Карточный стол 2.0 */
 .vedmak .tv2-gseat { flex: none; width: 100%; display: flex; align-items: center; gap: 14px; }
 .vedmak .tv2-gcard {
   flex: none; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: space-between; width: 80px; height: 100px;
-  padding: 9px 4px 8px; box-sizing: border-box; border-radius: 5px; background: linear-gradient(180deg, #2e2721 0%, #16120e 100%);
+  padding: 9px 4px 8px; box-sizing: border-box; border-radius: 4px; background: linear-gradient(180deg, #2e2721 0%, #16120e 100%);
   box-shadow: 0 0 0 1px #060708, inset 0 0 0 3px #3a2e22, inset 0 0 0 4px rgba(224, 191, 125, .38), 0 8px 12px rgba(0, 0, 0, .65);
 }
 .vedmak .tv2-gcard.blank { justify-content: center; opacity: .55; }
@@ -322,11 +440,13 @@
 .vedmak .tv2-gcard .carry { font-size: 9px; line-height: 1; padding: 2px 4px; border-radius: 2px; color: #f6e3a6; background: rgba(122, 82, 24, .55); }
 .vedmak .tv2-ginfo { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .vedmak .tv2-ginfo select { width: auto; }
-.vedmak .tv2-gscore { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 60px; }
-.vedmak .tv2-gscore .gems { display: flex; gap: 9px; }
-.vedmak .tv2-gscore .gem { display: inline-block; width: 12px; height: 12px; transform: rotate(45deg); background: #1a0d0a; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 230, 200, .18); }
+.vedmak .tv2-gscore { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 58px; }
+.vedmak .tv2-gscore.inline { flex-direction: row; gap: 8px; min-width: 0; }
+.vedmak .tv2-gscore .gems { display: flex; gap: 8px; }
+.vedmak .tv2-gscore .gem { display: inline-block; width: 11px; height: 11px; transform: rotate(45deg); background: #1a0d0a; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 230, 200, .18); }
 .vedmak .tv2-gscore .gem.on { background: linear-gradient(135deg, #ffb4a2 0%, #c4513a 45%, #5e180d 100%); box-shadow: 0 0 0 1px #2a0c06, 0 0 8px rgba(184, 67, 44, .75); }
-.vedmak .tv2-gscore b { font-size: 34px; line-height: 1; }
+.vedmak .tv2-gscore b { font-size: 32px; line-height: 1; }
+.vedmak .tv2-gscore.inline b { font-size: 26px; }
 .vedmak .tv2-rounds { flex: none; display: flex; align-items: center; justify-content: center; gap: 14px; }
 .vedmak .tv2-rounds .r { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 52px; }
 .vedmak .tv2-rounds .dash { width: 22px; height: 1px; background: rgba(240, 225, 200, .2); }
@@ -342,9 +462,134 @@
 .vedmak .tv2-rounds .tv2-pot { margin-left: 12px; padding-left: 16px; border-left: 1px solid rgba(240, 225, 200, .15); }
 .vedmak .tv2-rounds .tv2-stacks { display: none; }
 
-/* Кулачный бой: бойцы и записка с правилами */
+/* Карточный стол Гвинт 2.0 */
+.vedmak .tv2-felt.tv2-gwent-table { justify-content: flex-start; gap: 4px; padding: 8px 10px; }
+.vedmak .tv2-gtwx { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; }
+.vedmak .tv2-wxtag {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 3px; font-size: 11px;
+  color: #6b675e; background: rgba(12, 10, 8, .58); box-shadow: inset 0 0 0 1px rgba(255, 240, 215, .1);
+}
+.vedmak .tv2-wxtag.on { color: #c4e2ff; background: rgba(42, 72, 102, .72); box-shadow: inset 0 0 0 1px rgba(132, 188, 240, .6); }
+.vedmak .tv2-gtside {
+  width: 100%; display: flex; flex-direction: column; gap: 5px; padding: 7px 9px; box-sizing: border-box; border-radius: 4px;
+  background: rgba(12, 10, 8, .58); box-shadow: inset 0 0 0 1px rgba(240, 225, 200, .12);
+}
+.vedmak .tv2-gtside.is-turn { box-shadow: inset 0 0 0 1px rgba(224, 191, 125, .6), 0 0 14px rgba(207, 169, 85, .14); }
+.vedmak .tv2-gtside.is-passed { opacity: .78; }
+.vedmak .tv2-gthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.vedmak .tv2-gtstats { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vedmak .tv2-gtcnt { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #b9b1a1; padding: 0 5px; }
+.vedmak .tv2-gtperk { margin: 2px 0 0; font-size: 11.5px; color: #cfc6b6; }
+.vedmak .tv2-gtmid { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.vedmak .tv2-gtmid .tv2-stacks { display: none; }
+.vedmak .tv2-gtchoice {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; padding: 6px 9px; border-radius: 3px;
+  background: rgba(58, 42, 18, .72); box-shadow: inset 0 0 0 1px rgba(224, 191, 125, .55);
+}
+.vedmak .tv2-gtdiscard { display: flex; flex-wrap: wrap; gap: 5px; width: 100%; }
+.vedmak .tv2-gtrows { display: flex; flex-direction: column; gap: 3px; }
+.vedmak .tv2-gtrow {
+  display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 2px 5px; border-radius: 3px;
+  background: rgba(18, 15, 12, .65); box-shadow: inset 0 0 0 1px rgba(240, 225, 200, .1);
+}
+.vedmak .tv2-gtrow.wx { background: rgba(24, 44, 62, .52); box-shadow: inset 0 0 0 1px rgba(120, 178, 225, .42); }
+.vedmak .tv2-gtrow.horned { box-shadow: inset 0 0 0 1px rgba(224, 191, 125, .55); }
+.vedmak .tv2-gtrow-h {
+  flex: none; width: 38px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  padding: 2px 0; border-radius: 3px; background: rgba(8, 7, 6, .66); box-shadow: inset 0 0 0 1px rgba(240, 225, 200, .12);
+}
+.vedmak .tv2-gtrow-h i { font-size: 10px; color: #b5aa98; }
+.vedmak .tv2-gtrow-h b { font-family: var(--vd-font-head); font-size: 16px; line-height: 1; color: #f3ece0; }
+.vedmak .tv2-gthorn { color: #e8c26d !important; font-size: 9px !important; }
+.vedmak .tv2-gtrow-cards { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.vedmak .tv2-gtrow-empty { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: rgba(185, 175, 158, .35); padding-left: 4px; }
+.vedmak .tv2-gthand { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; border-top: 1px solid rgba(240, 225, 200, .1); }
+.vedmak .tv2-gthand-list { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.vedmak .tv2-gtcardbtn {
+  display: inline-flex; padding: 0; margin: 0; border: 0; background: none; cursor: var(--cursor-pointer, pointer);
+  transition: transform .12s ease;
+}
+.vedmak .tv2-gtcardbtn:hover { transform: translateY(-3px); }
+.vedmak .tv2-gtcard {
+  position: relative; display: flex; flex-direction: column; justify-content: space-between; width: 78px; min-height: 52px; padding: 4px 5px;
+  box-sizing: border-box; border-radius: 3px; text-align: left;
+  background: linear-gradient(180deg, #2a241f 0%, #15120f 100%);
+  box-shadow: 0 0 0 1px #060708, inset 0 0 0 1px rgba(224, 191, 125, .28), 0 3px 6px rgba(0, 0, 0, .6);
+}
+.vedmak .tv2-gtcard.hero {
+  background: linear-gradient(180deg, #3c2f1b 0%, #1c150c 100%);
+  box-shadow: 0 0 0 1px #060708, inset 0 0 0 1.5px #e0bf7d, 0 0 10px rgba(224, 191, 125, .3);
+}
+.vedmak .tv2-gtcard.special {
+  background: linear-gradient(180deg, #252933 0%, #13151b 100%);
+  box-shadow: 0 0 0 1px #060708, inset 0 0 0 1px rgba(140, 170, 205, .36);
+}
+.vedmak .tv2-gtcard.pickable { box-shadow: 0 0 0 2px #e0bf7d, 0 0 12px rgba(224, 191, 125, .55); }
+.vedmak .tv2-gtpow {
+  position: absolute; top: -5px; left: -4px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  font-family: var(--vd-font-head); font-size: 12px; color: #f6efe2; background: #1e1f24;
+  box-shadow: 0 0 0 1px #060708, inset 0 0 0 1.5px rgba(224, 191, 125, .55);
+}
+.vedmak .tv2-gtcard.hero .tv2-gtpow { color: #1a1206; background: linear-gradient(180deg, #f6e3a6, #c9a352); }
+.vedmak .tv2-gtpow.up { color: #c8f0a4; background: #223519; box-shadow: 0 0 0 1px #060708, inset 0 0 0 1.5px #88b864; }
+.vedmak .tv2-gtpow.down { color: #ffb4a2; background: #471812; box-shadow: 0 0 0 1px #060708, inset 0 0 0 1.5px #d45b42; }
+.vedmak .tv2-gtname {
+  padding-left: 16px; font-size: 9.5px; font-weight: 500; line-height: 1.15; color: #f1ece0;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.vedmak .tv2-gtmeta { display: flex; align-items: center; gap: 3px; font-size: 9px; color: #b9ad99; margin-top: 3px; }
+.vedmak .tv2-gtmeta i { font-size: 8.5px; color: #d8be86; }
+.vedmak .tv2-gtback {
+  display: grid; place-items: center; width: 32px; height: 46px; border-radius: 3px;
+  background: linear-gradient(160deg, #2a2420 0%, #151210 100%);
+  box-shadow: 0 0 0 1px #060708, inset 0 0 0 2px #3c2f23, inset 0 0 0 3px rgba(201, 163, 82, .35), 0 3px 6px rgba(0, 0, 0, .6);
+}
+.vedmak .tv2-gtback i { display: block; width: 10px; height: 10px; transform: rotate(45deg); border: 1px solid rgba(224, 191, 125, .48); background: rgba(184, 67, 44, .35); }
+
+/* Кулачный бой 2.0: ринг в окне + классический бой на сцене */
+@keyframes tv2-impact {
+  0%   { transform: scale(.92); opacity: .45; }
+  100% { transform: scale(1);   opacity: 1; }
+}
+.vedmak .tv2-ringwrap { flex: 1 1 auto; width: 100%; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+.vedmak .tv2-ringduel { width: 100%; display: grid; grid-template-columns: minmax(160px, 1fr) minmax(150px, 210px) minmax(160px, 1fr); align-items: start; gap: 10px; }
+.vedmak .tv2-bcorner {
+  display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 9px; border-radius: 4px;
+  background: rgba(12, 10, 8, .64); box-shadow: inset 0 0 0 1px rgba(240, 225, 200, .14);
+}
+.vedmak .tv2-bcorner.win { box-shadow: inset 0 0 0 1px #e0bf7d, 0 0 16px rgba(224, 191, 125, .28); }
+.vedmak .tv2-bcorner-head { display: flex; align-items: center; gap: 8px; width: 100%; }
+.vedmak .tv2-bbadges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.vedmak .tv2-bbars { width: 100%; display: flex; flex-direction: column; gap: 5px; }
+.vedmak .tv2-bbars .tv2-sta { width: 100%; }
+.vedmak .tv2-stances { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-top: 2px; }
+.vedmak .tv2-stancebtn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 26px; margin: 0; padding: 0 6px;
+  font-size: 10.5px; font-weight: 500; color: #ddd6c7; background: #212227; border: 1px solid #060708; border-radius: 3px;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .08); cursor: var(--cursor-pointer, pointer);
+}
+.vedmak .tv2-stancebtn:hover { color: #fff; background: #30323a; }
+.vedmak .tv2-stancebtn.on {
+  color: #fff6ef; background-color: #b8432c; background-image: var(--vd-s-go); background-size: 512px 512px;
+  box-shadow: inset 0 1px 0 rgba(255, 215, 195, .45), 0 0 0 1px #2a0c06;
+}
+.vedmak .tv2-stancebtn.dirty { color: #f0d68f; }
+.vedmak .tv2-stancebtn.yield { color: #b5a998; background: #191a1e; }
+.vedmak .tv2-stance-wait { padding: 6px; text-align: center; }
+.vedmak .tv2-ringmid { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding-top: 4px; }
+.vedmak .tv2-clash {
+  width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 9px; box-sizing: border-box; border-radius: 4px;
+  background: rgba(14, 11, 9, .74); box-shadow: inset 0 0 0 1px rgba(224, 191, 125, .32), 0 6px 14px rgba(0, 0, 0, .6);
+  animation: tv2-impact 240ms ease-out;
+}
+.vedmak .tv2-clash.idle { animation: none; box-shadow: inset 0 0 0 1px rgba(240, 225, 200, .14); }
+.vedmak .tv2-clash.idle i { font-size: 24px; color: #d8be86; }
+.vedmak .tv2-clash-pair { display: flex; align-items: center; gap: 7px; font-family: var(--vd-font-head); font-size: 14px; color: #f0d68f; }
+.vedmak .tv2-clash-pair i { color: #d96448; font-size: 13px; }
+.vedmak .tv2-clash-txt { margin: 0; font-size: 11.5px; line-height: 1.35; color: #e8e1d2; }
+
 .vedmak .tv2-brawl { flex: 1 1 auto; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.vedmak .tv2-fighters { display: flex; justify-content: center; gap: 28px; }
+.vedmak .tv2-fighters { display: flex; justify-content: center; gap: 28px; flex-wrap: wrap; }
 .vedmak .tv2-fighter { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .vedmak .tv2-fighter .tv2-x { position: absolute; top: -4px; right: -14px; }
 .vedmak .tv2-paper {
@@ -356,14 +601,15 @@
 .vedmak .tv2-paper h3 { margin: 0 0 6px; padding: 0; border: 0; font-family: var(--vd-font-head); font-weight: 400; font-size: 23px; line-height: 1; text-align: center; color: #2a1f17; }
 .vedmak .tv2-paper p { margin: 0; padding: 6px 0; font-size: 12px; line-height: 1.4; color: #2a1f17; border-bottom: 1px solid rgba(60, 40, 20, .22); }
 .vedmak .tv2-paper p.cheat { border: 0; color: #6e2215; }
+
 /* Генератор заведений «Покидая Дорогу» */
 .vedmak .tv2-inn { flex: 1 1 auto; align-self: stretch; width: 100%; height: 100%; display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; padding: 2px 4px 6px; }
 .vedmak .tv2-innbar { flex: none; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid rgba(240, 225, 200, .14); }
 .vedmak .tv2-innbar label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: #cfc6b6; }
 .vedmak .tv2-innbar .tv2-innchk { flex-direction: row; align-items: center; gap: 6px; height: 26px; cursor: var(--cursor-pointer, pointer); }
-.vedmak .tv2-inncard { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 11px; border-radius: 5px; background: rgba(12, 9, 7, .52); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .65), 0 0 0 1px rgba(240, 225, 200, .14); }
+.vedmak .tv2-inncard { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 11px; border-radius: 4px; background: rgba(12, 9, 7, .64); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .65), 0 0 0 1px rgba(240, 225, 200, .14); }
 .vedmak .tv2-innhead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.vedmak .tv2-innname { flex: 1 1 220px; height: 28px; padding: 0 8px; font-family: var(--vd-font-head); font-size: 19px; color: #f3ece0; background: rgba(0, 0, 0, .35); border: 0; border-radius: 3px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .8), 0 0 0 1px rgba(224, 191, 125, .28); }
+.vedmak .tv2-innname { flex: 1 1 220px; height: 28px; padding: 0 8px; font-family: var(--vd-font-head); font-size: 19px; color: #f3ece0; background: var(--vd-field, #0a0b0c); border: 1px solid var(--vd-field-edge, #040405); border-radius: 2px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .8), 0 0 0 1px rgba(224, 191, 125, .28); }
 .vedmak .tv2-innfeat { margin: 0; font-size: 11.5px; color: #e8dcc0; line-height: 1.32; }
 .vedmak .tv2-inngrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
 .vedmak .tv2-innrow { display: flex; justify-content: space-between; gap: 8px; padding: 1.5px 0; font-size: 11.5px; color: #e2ddd0; border-bottom: 1px dashed rgba(240, 225, 200, .1); }
@@ -372,8 +618,23 @@
 .vedmak .tv2-innrow.off b { color: #a8a296; }
 .vedmak .tv2-innnotes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 4px; }
 .vedmak .tv2-innnotes p { margin: 3px 0 0; font-size: 11.5px; line-height: 1.35; color: #d6cec0; }
-.vedmak .tv2-innmemo { width: 100%; height: 26px; padding: 0 8px; font-size: 11.5px; color: #e2ddd0; background: rgba(0, 0, 0, .35); border: 0; border-radius: 3px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .8), 0 0 0 1px rgba(255, 230, 200, .12); }
+.vedmak .tv2-innmemo { width: 100%; height: 26px; padding: 0 8px; font-size: 11.5px; color: #e2ddd0; background: var(--vd-field, #0a0b0c); border: 1px solid var(--vd-field-edge, #040405); border-radius: 2px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .8), 0 0 0 1px rgba(255, 230, 200, .12); }
 #sidebar .directory-header .vd-tavern { flex: 1 0 100%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .vedmak .tv2-die.roll-anim,
+  .vedmak .tvh-svg .tvh-target-ring,
+  .vedmak .tv2-kpin.latest,
+  .vedmak .tv2-clash { animation: none !important; }
+  .vedmak .tv2-die,
+  .vedmak .tvh-knife,
+  .vedmak .tv2-gtcardbtn,
+  .vedmak .tv2-sta .f { transition: none !important; }
+}
+body.vd-lite .vedmak .tv2-die.roll-anim,
+body.vd-lite .vedmak .tvh-svg .tvh-target-ring,
+body.vd-lite .vedmak .tv2-kpin.latest,
+body.vd-lite .vedmak .tv2-clash { animation: none; }
 
 @container (max-width: 760px) {
   .vedmak .tv2 { grid-template-columns: 68px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(110px, 28%); }
@@ -385,6 +646,7 @@
   }
   .vedmak .tv2-add { max-width: none; justify-content: flex-start; }
   .vedmak .tv2-inngrid, .vedmak .tv2-innnotes { grid-template-columns: minmax(0, 1fr); }
+  .vedmak .tv2-ringduel { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Конструктор заведений (InnGeneratorApp) */
@@ -438,5 +700,3 @@
 .vd-inn-list li.is-no b { color: #8c867b; font-weight: 400; }
 .vd-inn-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 4px; }
 .vd-inn-empty { margin: 20px auto; text-align: center; }
-
-

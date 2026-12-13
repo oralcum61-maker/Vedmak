@@ -26,7 +26,8 @@ const SAFE_WORLD_SETTINGS = new Set([
   "bankLedger", "contracts", "factions", "customWantedRegions", "diplomatRumors", "mysteries",
   "calendar", "calendarWeather", "calendarFlow", "calendarHolidays", "calendarHiddenFestivals", "calendarReminders",
   "gmNotes", "gmScreenPins", "councilTowns", "region", "encounterPresets", "settlementTemplates",
-  "customScenePresets", "sceneWorkshopPresets", "handoutsArchive", "loreVault", "activeTravelJourney",
+  "customScenePresets", "sceneWorkshopPresets", "handoutsArchive", "loreVault", "tomeCustomPresets",
+  "wantedPosters", "partyTransport", "activeTravelJourney",
   "partyBestiary", "progressClocks", "campaignHub", "combatAutoPlaylist", "biomeSceneMap", "chroniclePulseState",
   "schemaVersion", "migrationsDone", "textEditsSignature", "packFoldersDone"
 ]);

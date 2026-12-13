@@ -14,7 +14,7 @@ import { peEnabled } from "../../config/performance-enhancing.mjs";
 import { aggregateDiseaseFlags } from "../../config/diseases-flags.mjs";
 import { rollDeathSave } from "../../combat/saves.mjs";
 import { abilityLevel } from "../craft.mjs";
-import { applyVision, healCritDialog } from "../alchemy-triggers.mjs";
+import { applyVision, healCritDialog, nearestBerserkTarget } from "../alchemy-triggers.mjs";
 import { inCombat, spendOne, esc } from "../../util.mjs";
 import {
   card, enduranceCheck, baseAlchemyName, activeCardActions, markAlchemyCardFlag,
@@ -366,13 +366,21 @@ export async function drink(actor, item, { skipDialog = false, transmutate = tru
   const onlySave = auto.save && !failStatuses.length && !changes.length && !effectiveToxicity;
   const buttons = [];
   // Зелье берсерка: Стойкость сразу после приёма; дальше — в начале каждого хода (combat.mjs и кнопка карточки)
+  let berserkTargetFlag = null;
   if (!toxicityBlocked && auto.berserk) {
     const check = await enduranceCheck(actor, auto.berserk.dc, `${item.name}: исступление`);
     const frenzied = check ? !check.success : true;
     triggers.berserk = { ...triggers.berserk, frenzied };
-    lines.push(check?.success
-      ? `Стойкость ${check.total} против СЛ ${auto.berserk.dc} пройдена: исступление пока сдержано. В начале каждого хода — новая проверка.`
-      : `Стойкость ${check?.total ?? "—"} против СЛ ${auto.berserk.dc} не пройдена — исступление: в свой ход атакует ближайшего. В начале каждого хода — Стойкость СЛ ${auto.berserk.dc}.`);
+    if (check?.success) {
+      lines.push(`Стойкость ${check.total} против СЛ ${auto.berserk.dc} пройдена: исступление пока сдержано. В начале каждого хода — новая проверка.`);
+    } else {
+      const near = nearestBerserkTarget(actor);
+      lines.push(`Стойкость ${check?.total ?? "—"} против СЛ ${auto.berserk.dc} не пройдена — исступление: в свой ход атакует ближайшего.${near ? ` Ближайшая цель: ${near.name} (${near.distance} м).` : ""} В начале каждого хода — Стойкость СЛ ${auto.berserk.dc}.`);
+      if (near) {
+        berserkTargetFlag = { tokenUuid: near.tokenUuid, actorUuid: near.actorUuid, name: near.name, distance: near.distance };
+        buttons.push({ action: "berserkFocusTarget", label: `Цель: ${near.name} (${near.distance} м)` });
+      }
+    }
     buttons.push({ action: "berserkSave", label: `Стойкость СЛ ${auto.berserk.dc}` });
   }
   if (!toxicityBlocked && auto.succubusTears) {
@@ -452,6 +460,7 @@ export async function drink(actor, item, { skipDialog = false, transmutate = tru
   return card(actor, item.name, lines, { subtitle: ALCHEMY_KINDS[s.kind], buttons, rolls,
     flags: {
       ...(auto.succubusTears ? { succubusHours: auto.succubusTears.hours } : {}),
+      ...(berserkTargetFlag ? { berserkTarget: berserkTargetFlag } : {}),
       fx: { kind: "drink", color: s.kind === "elixir" ? "violet" : s.kind === "decoction" ? "red" : "green" }
     } });
 }
@@ -620,7 +629,16 @@ registerChatAction("berserkSave", async (message, button) => {
   if (!check) return;
   if (!check.success) {
     await effect.setFlag("vedmak", "berserk.frenzied", true);
-    ui.notifications.info(`${actor.name} в исступлении: в этот ход атакует ближайшего.`);
+    const near = nearestBerserkTarget(actor);
+    const alertLines = [
+      `Исступление активно! В этот ход ${actor.name} атакует ближайшего.`,
+      near ? `Ближайшая цель: ${near.name} (${near.distance} м).` : "Поблизости на сцене нет видимых целей."
+    ];
+    await card(actor, `${effect.name}: исступление!`, alertLines, {
+      subtitle: `Стойкость ${check.total} против СЛ ${dc}`,
+      buttons: near ? [{ action: "berserkFocusTarget", label: `Цель: ${near.name} (${near.distance} м)` }] : [],
+      flags: near ? { berserkTarget: { tokenUuid: near.tokenUuid, actorUuid: near.actorUuid, name: near.name, distance: near.distance } } : {}
+    });
   } else if (effect.flags.vedmak.berserk.endOnSave) {
     // «Бешенство» ловушки длится, пока не пройдена проверка
     await effect.delete();
@@ -630,6 +648,32 @@ registerChatAction("berserkSave", async (message, button) => {
     await effect.setFlag("vedmak", "berserk.frenzied", false);
     ui.notifications.info(`${actor.name}: Стойкость пройдена — исступление утихло до следующего хода (в следующий ход снова Стойкость СЛ ${dc}).`);
   }
+});
+
+/** Быстро навести камеру и выделить целью ближайшего к берсерку бойца (с карточки зелья, спасброска или хода). */
+registerChatAction("berserkFocusTarget", async (message, button) => {
+  const saved = message?.flags?.vedmak?.alchemy?.berserkTarget
+    ?? message?.flags?.vedmak?.turn?.berserkTarget
+    ?? null;
+  let info = saved;
+  if (!info?.tokenUuid) {
+    const actor = resolveActor(button?.dataset.actor)
+      ?? resolveActor(button?.dataset.fallback)
+      ?? resolveActor(message?.flags?.vedmak?.alchemy?.actorUuid)
+      ?? resolveActor(message?.flags?.vedmak?.turn?.actorUuid);
+    const live = actor ? nearestBerserkTarget(actor) : null;
+    if (live) info = { tokenUuid: live.tokenUuid, actorUuid: live.actorUuid, name: live.name, distance: live.distance };
+  }
+  const tokDoc = info?.tokenUuid ? (() => { try { return fromUuidSync(info.tokenUuid); } catch { return null; } })() : null;
+  const tok = tokDoc?.object ?? null;
+  if (!tok || (tok.document?.hidden && !game.user?.isGM)) {
+    return ui.notifications.warn("Ближайшая цель не найдена на текущей сцене.");
+  }
+  tok.setTarget(true, { releaseOthers: true });
+  if (canvas?.ready && tok.center) {
+    canvas.animatePan({ x: tok.center.x, y: tok.center.y, duration: 350 }).catch(() => {});
+  }
+  ui.notifications.info(`Цель исступления: ${tok.name}${Number.isFinite(info?.distance) ? ` (${info.distance} м)` : ""}.`);
 });
 
 /** «Слёзы суккуба» на здоровом: помутнение похотью и ревностью на 1d10 часов. */

@@ -5,6 +5,7 @@ import { inCombat, roundsAsTime, esc } from "../util.mjs";
 import { normKey } from "../core/homebrews.mjs";
 import { startNow } from "../core/effect-lifecycle.mjs";
 import { deductActorHp } from "../magic/timed.mjs";
+import { sameOrVisibleLevel, tokenDistance3D } from "../core/levels.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 let applyingDamageMessages = null;
@@ -65,8 +66,7 @@ export function immuneStatuses(actor) {
   return out;
 }
 
-/**
- * «Отвар из элементаля» (Трансмутация): снижает шанс горения и замораживания на 50%.
+/** «Отвар из элементаля» (Трансмутация): снижает шанс горения и замораживания на 50%.
  * @returns {{ chance: number, reduced: boolean }}
  */
 export function applyElementalResistChance(actor, status, chance) {
@@ -75,6 +75,73 @@ export function applyElementalResistChance(actor, status, chance) {
     return { chance: Math.floor(base / 2), reduced: true };
   }
   return { chance: base, reduced: false };
+}
+
+/**
+ * Бонусы под водой от «Косатки» (дыхание ×1.5, ясное зрение) и «Отвара из жагницы» (Трансмутация: ×2 и без штрафов боя).
+ * @returns {{ active: boolean, breathMult: number, clearSight: boolean, noWaterCombatPenalty: boolean, sources: string[] }}
+ */
+export function underwaterBonuses(actor) {
+  const effs = flagged(actor, "underwater");
+  if (!effs.length) {
+    return { active: false, breathMult: 1, clearSight: false, noWaterCombatPenalty: false, sources: [] };
+  }
+  let breathMult = 1;
+  let clearSight = false;
+  let noWaterCombatPenalty = false;
+  const sources = [];
+  for (const e of effs) {
+    const u = e.flags.vedmak.underwater;
+    const bm = Number(u?.breathMult) || 1.5;
+    if (bm > breathMult) breathMult = bm;
+    if (u?.clearSight !== false) clearSight = true;
+    if (u?.noWaterCombatPenalty || bm >= 2 || /жагниц/i.test(e.name ?? "")) noWaterCombatPenalty = true;
+    sources.push(e.name);
+  }
+  return { active: true, breathMult, clearSight, noWaterCombatPenalty, sources };
+}
+
+/** «Отвар из волколака»: долгий бег не тратит Выносливость и не даёт усталости от погони. */
+export function hasFreeRun(actor) {
+  return flagged(actor, "freeRun").length > 0;
+}
+
+/**
+ * Ближайшая живая цель на текущей сцене для «Зелья берсерка» и ловушки «Бешенство» (с учётом 3D-высоты и этажей).
+ * Спрятанные токены не раскрываются игрокам (только ведущему).
+ * @returns {{ token: TokenDocument, actor: Actor, name: string, distance: number, tokenUuid: string, actorUuid: string } | null}
+ */
+export function nearestBerserkTarget(actor) {
+  const scene = canvas?.scene;
+  if (!actor || !scene?.tokens?.size) return null;
+  const selfDoc = (actor.token?.parent?.id === scene.id ? actor.token : null)
+    ?? scene.tokens.find(t => t.actor?.uuid === actor.uuid || (actor.id && t.actorId === actor.id && t.actor === actor))
+    ?? null;
+  if (!selfDoc) return null;
+  const defeatedId = CONFIG.specialStatusEffects?.DEFEATED ?? "dead";
+  let best = null;
+  for (const t of scene.tokens) {
+    if (t.id === selfDoc.id) continue;
+    const a = t.actor;
+    if (!a || a === actor || a.uuid === actor.uuid) continue;
+    if (!["character", "monster"].includes(a.type)) continue;
+    if (t.hidden && !game.user?.isGM) continue;
+    if (a.statuses?.has(defeatedId) || a.statuses?.has("dead")) continue;
+    if (!sameOrVisibleLevel(selfDoc, t)) continue;
+    const dist = tokenDistance3D(selfDoc, t);
+    if (!Number.isFinite(dist)) continue;
+    if (!best || dist < best.distance) {
+      best = {
+        token: t,
+        actor: a,
+        name: t.name || a.name,
+        distance: Math.round(dist * 10) / 10,
+        tokenUuid: t.uuid,
+        actorUuid: a.uuid
+      };
+    }
+  }
+  return best;
 }
 
 /* ---------------------------------- Зрение ---------------------------------- */

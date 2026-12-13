@@ -98,7 +98,11 @@ export class CharacterSheet extends VedmakActorSheet {
       openActorFactions: onOpenActorFactions,
       editWantedRegions: onEditWantedRegions,
       addRepFaction: onAddRepFaction,
-      openLinkedEstate: CharacterSheet.#onOpenLinkedEstate
+      openLinkedEstate: CharacterSheet.#onOpenLinkedEstate,
+      equipTrophy: CharacterSheet.#onEquipTrophy,
+      unequipTrophy: CharacterSheet.#onUnequipTrophy,
+      preserveTrophy: CharacterSheet.#onPreserveTrophy,
+      openPlayerTrade: CharacterSheet.#onOpenPlayerTrade
     }
   };
 
@@ -837,5 +841,28 @@ export class CharacterSheet extends VedmakActorSheet {
 
   static async #onRollReputation() {
     await this.actor.rollReputation();
+  }
+
+  static async #onEquipTrophy(_event, target) {
+    const id = target?.dataset?.itemId || target?.closest?.("[data-item-id]")?.dataset?.itemId;
+    if (!id) return;
+    const { equipTrophy } = await import("../campaign/trophies.mjs");
+    await equipTrophy(this.actor, id);
+  }
+
+  static async #onUnequipTrophy() {
+    const { unequipTrophy } = await import("../campaign/trophies.mjs");
+    await unequipTrophy(this.actor);
+  }
+
+  static async #onPreserveTrophy(_event, target) {
+    const id = target?.dataset?.itemId || target?.closest?.("[data-item-id]")?.dataset?.itemId;
+    if (!id) return;
+    const { preserveTrophy } = await import("../campaign/trophies.mjs");
+    await preserveTrophy(this.actor, id);
+  }
+
+  static #onOpenPlayerTrade() {
+    game.vedmak?.playerTrade?.open?.({ actorA: this.actor });
   }
 }

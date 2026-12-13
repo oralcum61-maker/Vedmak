@@ -10,10 +10,11 @@ import { STATUS_EFFECTS, statusRollMods } from "../../combat/statuses.mjs";
 import { isWeaponUnloaded } from "../../combat/attack.mjs";
 import { adrenalineState } from "../../combat/adrenaline-state.mjs";
 import { combatantFor, isReadyWeapon, resolveActor, actorToken, doneKey, armWoundParts } from "../../combat/common.mjs";
-import { aimBonus } from "../../combat/aim.mjs";
+import { aimBonus, aimMaxFor, hunterAimInfo } from "../../combat/aim.mjs";
 import { reactionState, hasTechnique, catSetActive, wolfSetActive, hasWeaponAndShield } from "../../combat/combat-techniques.mjs";
 import { equippedProstheses, prostheticStrike, weaponMount, fireProstheses, isFireAttack } from "../../combat/prosthetics.mjs";
-import { treeLevel, treeDefenseParts } from "../../combat/tree-abilities.mjs";
+import { treeLevel, treeDefenseParts, rageOn } from "../../combat/tree-abilities.mjs";
+import { underwaterBonuses, hasFreeRun, nearestBerserkTarget } from "../../crafting/alchemy-triggers.mjs";
 import { actorRuneword } from "../../crafting/glyphs.mjs";
 import { trueFormState, bearFormState, MARDREM } from "../../character/forms-state.mjs";
 import { isSnail, igniSlime } from "../../character/snail-school.mjs";
@@ -39,6 +40,9 @@ export const knowsDispel = actor => !!actor?.items?.some(i => i.type === "spell"
 
 /** Уровень способности «Гелиотроп» ведьмака (0 — нет). */
 export const heliotropeLevel = actor => treeLevel(actor, "Гелиотроп", ["witcher"]);
+
+/** Уровень способности «Дикие инстинкты» варвара (0 — нет). */
+export const wildInstinctsLevel = actor => treeLevel(actor, "Дикие инстинкты", ["barbarian"]);
 
 /** Уровень навыка профессии «Отбивание стрел» (ведьмак, ветвь «Убийца»). */
 export function deflectLevel(actor) {
@@ -156,6 +160,12 @@ export function computeHudDefenseBase(actor, defKey, { item = null, attack = nul
     for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
     return base;
   }
+  if (defKey === "wildInstincts") {
+    let base = (actor.system.stats?.will?.effective ?? 0) + wildInstinctsLevel(actor) + (actor.system.derived?.actionMod ?? 0);
+    for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
+    if (attack?.leyDefenseMod) base += Number(attack.leyDefenseMod) || 0;
+    return base;
+  }
   const atkActor = attack ? (resolveActor(attack.attacker?.tokenUuid) ?? resolveActor(attack.attacker?.actorUuid)) : null;
   if (defKey === "deflect") {
     const lvl = deflectLevel(actor);
@@ -235,6 +245,16 @@ export function buildIncomingDefenseOptions(actor, top) {
     }
     if (heliotropeLevel(actor) > 0) {
       buttons.push({ key: "heliotrope", label: "Гелиотроп", base: computeHudDefenseBase(actor, "heliotrope", { attack }), tip: `Гелиотроп (${dispelSta} Вын): Воля + способность против магии` });
+    }
+    if (wildInstinctsLevel(actor) > 0) {
+      buttons.push({
+        key: "wildInstincts",
+        label: "Инстинкты",
+        base: computeHudDefenseBase(actor, "wildInstincts", { attack }),
+        tip: rageOn(actor)
+          ? "Дикие инстинкты (0 Вын, Ярость: 2 броска — берётся лучший итог)"
+          : "Дикие инстинкты (0 Вын): Воля + способность против магии"
+      });
     }
     if (!buttons.length) {
       const fb = sDefs.includes("none") ? "none" : "auto";
@@ -785,27 +805,58 @@ export function patchHudVitals(hud, changes) {
 /** Срок действия эффекта: короткий бейдж (3 р. / 15 м / ∞) и полная подпись для тултипа. */
 export function effectTimer(effect, combat = null) {
   const f = effect.flags?.vedmak ?? {};
+  const enrich = base => {
+    if (f.underwater) {
+      const bm = Number(f.underwater.breathMult) || 1.5;
+      const noPen = !!(f.underwater.noWaterCombatPenalty || bm >= 2 || /жагниц/i.test(effect.name ?? ""));
+      const uwTag = `×${bm}`;
+      const uwDesc = `под водой: дыхание ×${bm}${noPen ? ", без штрафов боя" : ", ясное зрение (штраф воды ÷2)"}`;
+      return {
+        badge: base.badge ? `${uwTag}·${base.badge}` : uwTag,
+        long: base.long ? `${base.long} · ${uwDesc}` : uwDesc
+      };
+    }
+    if (f.freeRun) {
+      const frDesc = "долгий бег без траты Вын и усталости";
+      return {
+        badge: base.badge ? `Бег·${base.badge}` : "Бег",
+        long: base.long ? `${base.long} · ${frDesc}` : frDesc
+      };
+    }
+    if (f.berserk) {
+      const frenzied = !!f.berserk.frenzied;
+      const stateStr = frenzied ? "Исступление активно!" : "Сдержано";
+      const near = effect.parent?.documentName === "Actor" ? nearestBerserkTarget(effect.parent) : null;
+      const nearStr = near ? ` · ближайшая цель: ${near.name} (${near.distance} м)` : "";
+      const dc = f.berserk.dc ?? 16;
+      return {
+        badge: base.badge ? `${frenzied ? "!" : ""}${base.badge}` : (frenzied ? "Ярость!" : "Сдерж."),
+        long: `${base.long ? `${base.long} · ` : ""}${stateStr} (СЛ ${dc})${nearStr}`
+      };
+    }
+    return base;
+  };
   if (f.maintain || f.spellBuff?.maintain || f.spellLink?.maintain || f.trueForm?.frenzy) {
-    return { badge: "∞", long: f.trueForm?.frenzy ? "до возврата разума" : "поддерживается" };
+    return enrich({ badge: "∞", long: f.trueForm?.frenzy ? "до возврата разума" : "поддерживается" });
   }
   const rounds = f.timed?.rounds > 0 ? f.timed.rounds : (f.statusRounds > 0 ? f.statusRounds : 0);
-  if (rounds > 0) return { badge: `${rounds} р.`, long: `${rounds} р.` };
+  if (rounds > 0) return enrich({ badge: `${rounds} р.`, long: `${rounds} р.` });
   // Аура зоны на цели (Ирден): срок берём у самой области сцены, если она активна
   if (f.zoneAura) {
     const z = canvas?.scene?.regions?.get(f.zoneAura)?.flags?.vedmak?.zone;
-    if (z?.maintain) return { badge: "∞", long: "пока поддерживается" };
+    if (z?.maintain) return enrich({ badge: "∞", long: "пока поддерживается" });
     if (z?.until && combat) {
       const left = Math.max(0, z.until - combat.round);
-      if (left > 0) return { badge: `${left} р.`, long: `${left} р.` };
+      if (left > 0) return enrich({ badge: `${left} р.`, long: `${left} р.` });
     }
     if (z?.expiresAt > (game.time.worldTime ?? 0)) {
       const sec = z.expiresAt - game.time.worldTime;
       if (sec < 60) {
         const r = Math.max(1, Math.ceil(sec / (CONFIG.time.roundTime || 3)));
-        return { badge: `${r} р.`, long: `${r} р.` };
+        return enrich({ badge: `${r} р.`, long: `${r} р.` });
       }
       const mins = Math.ceil(sec / 60);
-      return { badge: `${mins} м`, long: `${mins} мин.` };
+      return enrich({ badge: `${mins} м`, long: `${mins} мин.` });
     }
   }
   const raw = Number.isFinite(effect.duration?.secondsRemaining)
@@ -814,16 +865,16 @@ export function effectTimer(effect, combat = null) {
   if (Number.isFinite(raw) && raw > 0) {
     if (raw < 60) {
       const r = Math.max(1, Math.ceil(raw / (CONFIG.time.roundTime || 3)));
-      return { badge: `${r} р.`, long: `${r} р.` };
+      return enrich({ badge: `${r} р.`, long: `${r} р.` });
     }
     const mins = Math.ceil(raw / 60);
-    if (mins < 60) return { badge: `${mins} м`, long: `${mins} мин.` };
+    if (mins < 60) return enrich({ badge: `${mins} м`, long: `${mins} мин.` });
     const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return { badge: `${hrs} ч`, long: mins % 60 ? `${hrs} ч ${mins % 60} мин.` : `${hrs} ч` };
+    if (hrs < 24) return enrich({ badge: `${hrs} ч`, long: mins % 60 ? `${hrs} ч ${mins % 60} мин.` : `${hrs} ч` });
     const days = Math.ceil(hrs / 24);
-    return { badge: `${days} д`, long: `${days} дн.` };
+    return enrich({ badge: `${days} д`, long: `${days} дн.` });
   }
-  return { badge: "", long: "" };
+  return enrich({ badge: "", long: "" });
 }
 
 /** Убрать HTML-теги из короткого описания эффекта для тултипа. */
@@ -833,6 +884,7 @@ export const plainText = html => String(html ?? "").replace(/<[^>]+>/g, " ").rep
 export function effectTone(effect, statusId) {
   const f = effect.flags?.vedmak ?? {};
   if (f.trueForm || f.bearForm || f.timed?.key === "shield" || f.maintain?.shield || /^Щит:/i.test(effect.name)) return "gold";
+  if (f.berserk?.frenzied) return "bad";
   if (f.alchemy || f.disinfected) return "alch";
   if (f.maintain || f.zoneAura || f.spellBuff || f.spellLink || f.snailSlime || String(f.timed?.key ?? "").startsWith("regen:")) return "arcane";
   if (statusId) return GOOD_STATUSES.includes(statusId) ? "good" : "bad";
@@ -892,9 +944,39 @@ export function buildHudMeters(actor, system, { combat, energy, used, sources, i
   } : null;
 
   const aimNow = aimBonus(actor, null);
+  const hunterAim = hunterAimInfo(actor);
+  const aimMax = aimMaxFor(actor);
   const aimMeter = aimNow > 0 ? {
     value: aimNow,
-    tip: `Прицеливание: +${aimNow} к следующей атаке (сбросится после атаки)`
+    max: aimMax,
+    hunterEye: hunterAim.standardAction,
+    tip: hunterAim.standardAction
+      ? `Прицеливание (Взгляд охотника): +${aimNow} из +${aimMax} к следующей атаке (обычное действие${hunterAim.staCost ? `, ${hunterAim.staCost} Вын` : ""}; сбросится после атаки)`
+      : `Прицеливание: +${aimNow} из +${aimMax} к следующей атаке (сбросится после атаки)`
+  } : null;
+
+  const uw = underwaterBonuses(actor);
+  const underwaterMeter = uw.active ? {
+    breathMult: uw.breathMult,
+    clearSight: uw.clearSight,
+    noWaterCombatPenalty: uw.noWaterCombatPenalty,
+    badge: `×${uw.breathMult}`,
+    tip: `${uw.sources.join(", ")}: под водой задержка дыхания ×${uw.breathMult}${uw.noWaterCombatPenalty ? ", без штрафов атаки и защиты" : ", ясное зрение (штраф воды ÷2)"}`
+  } : null;
+
+  const freeRunMeter = hasFreeRun(actor) ? {
+    active: true,
+    badge: "Бег",
+    tip: "Отвар из волколака: долгий бег не тратит Выносливость и не даёт усталости в погоне"
+  } : null;
+
+  const berserkEff = actor.effects?.find(e => e.active && e.flags?.vedmak?.berserk) ?? null;
+  const berserkNear = berserkEff ? nearestBerserkTarget(actor) : null;
+  const berserkMeter = berserkEff ? {
+    frenzied: !!berserkEff.flags.vedmak.berserk.frenzied,
+    dc: berserkEff.flags.vedmak.berserk.dc ?? 16,
+    target: berserkNear ? { name: berserkNear.name, distance: berserkNear.distance, tokenUuid: berserkNear.tokenUuid } : null,
+    tip: `${berserkEff.name}: ${berserkEff.flags.vedmak.berserk.frenzied ? "Исступление активно!" : "Сдержано"} (СЛ ${berserkEff.flags.vedmak.berserk.dc ?? 16})${berserkNear ? ` · ближайшая цель: ${berserkNear.name} (${berserkNear.distance} м)` : ""}`
   } : null;
 
   const unloadedWeapons = sources
@@ -954,11 +1036,13 @@ export function buildHudMeters(actor, system, { combat, energy, used, sources, i
   } : null;
 
   const hasMeters = !!(defenseMeter || vigorMeter || aimMeter || unloadedWeapons.length
-    || shieldMeter || vampireMeter || grappledMeter || adrenalineMeter || reactionMeter);
+    || shieldMeter || vampireMeter || grappledMeter || adrenalineMeter || reactionMeter
+    || underwaterMeter || freeRunMeter || berserkMeter);
 
   return {
     defenseMeter, vigorMeter, aimMeter, unloadedWeapons, shieldMeter,
-    vampireMeter, isGrappled, grappledMeter, adren, adrenalineMeter, reactionMeter, hasMeters
+    vampireMeter, isGrappled, grappledMeter, adren, adrenalineMeter, reactionMeter,
+    underwaterMeter, freeRunMeter, berserkMeter, hasMeters
   };
 }
 

@@ -1,2 +1,0 @@
-/* vedmak Radmin VPN bundle (code-split) — built from vedmak.mjs */
-import"./core-821308DA.mjs";import{a,b,c,d,e,f,g,h,i,j,k,l}from"./chunk-HZ52BWCC.mjs";import"./chunk-OJSXEIYQ.mjs";export{a as QUICK_NPC_ROLES,e as extractActorTableLoot,k as openQuickCheckPrompt,d as openQuickNpcPicker,g as openShareLootDialog,i as postLiveCheckPrompt,f as postTableLootCard,c as quickImprovNpc,j as recordPromptCheckResult,l as registerGmQuickActions,h as renderLivePromptCheckHtml,b as resolveQuickNpcRole};

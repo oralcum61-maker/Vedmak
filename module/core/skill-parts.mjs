@@ -5,6 +5,7 @@
 import { STATS } from "../config/stats.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { statusRollMods } from "../combat/statuses.mjs";
+import { trophySkillBonuses } from "../campaign/trophies.mjs";
 
 /**
  * Собрать массив частей проверки навыка (зеркалирует VedmakActor#rollSkill).
@@ -37,6 +38,7 @@ export function buildSkillParts(actor, skillKey, {
     parts.push({ label: "Ранения (множитель)", value: sk.base - sum });
   }
   if (includeStatuses) parts.push(...statusRollMods(actor, "skill", { skill: skillKey }));
+  if (actor?.type === "character") parts.push(...trophySkillBonuses(actor, skillKey));
   for (const p of extra) if (p?.value || p?.always) parts.push(p);
   return parts;
 }

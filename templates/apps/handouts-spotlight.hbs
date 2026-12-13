@@ -22,6 +22,13 @@
         </label>
         <label><span>Подпись / печать</span><input type="text" name="hoSeal" value="{{draft.seal}}" placeholder="Сургучная печать с вороном"></label>
       </div>
+      <div class="vd-ho-field">
+        <span>Иллюстрация / карта (опционально)</span>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input type="text" name="hoImg" value="{{draft.img}}" placeholder="worlds/…/map-snapshots/… или путь к картинке" style="flex:1 1 auto;min-width:0">
+          <button type="button" class="vd-tbtn sm" data-action="pickHandoutImg" data-tooltip="Выбрать изображение из файлов Foundry"><i class="fa-solid fa-folder-open"></i> Обзор</button>
+        </div>
+      </div>
       <label class="vd-ho-field"><span>Основной текст (видят все получатели)</span>
         <textarea name="hoBody" rows="5" placeholder="Господа ведьмаки! На мельнице за болотом пропали трое батраков…">{{draft.body}}</textarea>
       </label>
@@ -64,6 +71,7 @@
             <div class="vd-ho-archive-top">
               <b>{{title}}</b>
               <span class="vd-pill">{{styleLabel}}</span>
+              {{#if hasImg}}<span class="vd-pill" data-tooltip="Содержит иллюстрацию / карту"><i class="fa-solid fa-image"></i> Картинка</span>{{/if}}
               {{#if hasSecret}}<span class="vd-pill gold" data-tooltip="Скрытый блок: {{secretSkillLabel}}, СЛ {{secretDc}}"><i class="fa-solid fa-lock"></i> {{secretSkillLabel}} СЛ {{secretDc}}</span>{{/if}}
             </div>
             <small class="vd-ho-archive-preview">{{preview}}</small>

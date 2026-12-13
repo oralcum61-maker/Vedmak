@@ -22,6 +22,17 @@ import {
   weaponReachMeters, weaponReachLabel, targetMeleeReach, equippedOneHandedWeapons, offhandPenalty
 } from "./common.mjs";
 import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
+import { underwaterBonuses } from "../../crafting/alchemy-triggers.mjs";
+
+/** Ситуационный модификатор атаки с учётом «Косатки» / «Отвара из жагницы». */
+function attackSituationFor(actor, key) {
+  const s = ATTACK_SITUATIONS[key];
+  if (!s || key !== "water") return s;
+  const uw = underwaterBonuses(actor);
+  if (uw.noWaterCombatPenalty) return { ...s, mod: 0, label: `${s.label} — ${uw.sources[0] || "Жагница"}: без штрафа` };
+  if (uw.clearSight && s.mod < 0) return { ...s, mod: Math.trunc(s.mod / 2), label: `${s.label} — ${uw.sources[0] || "Косатка"}: штраф ÷2` };
+  return s;
+}
 
 /** Основа броска для вида атаки — та же арифметика, что в rollAttack. */
 function attackBase(actor, src, typeKey) {
@@ -90,13 +101,18 @@ export async function attackDialog(actor, src, targets, cfg, suggested) {
   // «Страх» уже добавлен в cfg.situations в attack() — здесь страхуемся на случай прямого вызова
   if (isFrightenedOf(actor, target)) autoSituations.add("frightened");
 
+  const hunterAim = !autoSituations.has("quickDraw") && ![...autoSituations].some(k => /^aim\d$/.test(k))
+    && Number(cfg.hunterAimBonus) > 3
+    ? Math.floor(Number(cfg.hunterAimBonus))
+    : 0;
+
   const types = Object.entries(src.types).map(([key, t]) => {
     const waived = !!schoolWaiveLabel(actor, key);
     const mod = waived ? 0 : t.mod ?? 0;
     const damage = previewDamage(actor, src, key);
     return {
       key, label: t.label, hint: t.hint ?? t.hit ?? "", mod,
-      base: attackBase(actor, src, key), dmult: damage.mult, damage: damage.formula,
+      base: attackBase(actor, src, key) + hunterAim, dmult: damage.mult, damage: damage.formula,
       note: typeNote(t, mod, damage), selected: key === cfg.attackType
     };
   });
@@ -197,10 +213,11 @@ export async function attackDialog(actor, src, targets, cfg, suggested) {
     },
     bands: Object.entries(RANGE_BANDS).map(([key, b]) => ({ key, ...b, selected: key === cfg.band })),
     suggested, beyond: suggested.band === "beyond",
-    situations: Object.entries(ATTACK_SITUATIONS).map(([key, s]) => ({ key, ...s, checked: autoSituations.has(key) })),
+    situations: Object.keys(ATTACK_SITUATIONS).map(key => ({ key, ...attackSituationFor(actor, key), checked: autoSituations.has(key) })),
     foldSituations: foldState("attackSituations", false),
     // Штраф ран руки — в строке «уже в основе»; основа каждого вида атаки считает его сама (пинку — нет)
     statusMods: [...statusRollMods(actor, "attack"), ...weatherAttackParts(actor, src),
+      ...(hunterAim > 3 ? [{ label: `Прицеливание (${hunterAim} р., Взгляд охотника)`, value: hunterAim }] : []),
       ...armWoundParts(actor).map(p => ({ ...p, label: `${p.label}: атаки рукой` })),
       ...(actor.statuses?.has("flying") && actor.system.derived?.crit?.flight ? [{ label: "Ранение крыла (в полёте)", value: actor.system.derived.crit.flight }] : [])],
     weights: Object.entries(WEIGHT_MODS).map(([key, w]) => ({ key, label: w.label, selected: key === cfg.weight })),
@@ -300,13 +317,19 @@ export async function attackDialog(actor, src, targets, cfg, suggested) {
     content,
     render: (event, dialog) => bindDialog(dialog, {
       mods: form => {
+        let delta = 0;
+        if (hunterAim > 3) {
+          const dropHunter = !!(form.elements["sit.quickDraw"]?.checked
+            || form.elements["sit.aim1"]?.checked || form.elements["sit.aim2"]?.checked || form.elements["sit.aim3"]?.checked);
+          if (dropHunter) delta -= hunterAim;
+        }
         const oh = form.elements.offhand;
-        if (!oh) return 0;
+        if (!oh) return delta;
         const isDual = form.elements.attackType?.value === "dual";
         oh.disabled = isDual;
         oh.closest("label")?.classList.toggle("dim", isDual);
-        if (isDual && oh.checked) return -(Number(oh.dataset.mod) || 0);
-        return 0;
+        if (isDual && oh.checked) delta -= (Number(oh.dataset.mod) || 0);
+        return delta;
       },
       // Разбег — после множителя сильной атаки, как и в броске урона (стр. 171)
       damageExtra: form => {
@@ -332,13 +355,16 @@ export async function attackDialog(actor, src, targets, cfg, suggested) {
         const f = button.form.elements;
         const ammoId = f.ammoId?.value ?? "";
         if (ammoId) src.ammoId = ammoId;
+        const situations = Object.keys(ATTACK_SITUATIONS).filter(k => f[`sit.${k}`]?.checked);
+        const keepHunterAim = hunterAim > 3 && !situations.includes("quickDraw") && !situations.some(k => /^aim\d$/.test(k));
         return {
           ...readCommon(f, actor.system.luck?.value ?? 0),
           attackType: f.attackType.value,
           aim: f.aim.value,
           band: f.band?.value ?? "",
           ammoId,
-          situations: Object.keys(ATTACK_SITUATIONS).filter(k => f[`sit.${k}`]?.checked),
+          situations,
+          hunterAimBonus: keepHunterAim ? hunterAim : 0,
           extraAction: !!f.extraAction?.checked,
           adrenaline: Math.max(0, Number(f.adrenaline?.value) || 0),
           drain: f.drain?.checked ? (f.drainMode?.value || "blood") : "",

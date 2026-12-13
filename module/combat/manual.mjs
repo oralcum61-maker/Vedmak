@@ -14,9 +14,10 @@ import { registerChatAction } from "../core/chat-actions.mjs";
 import { STATUS_EFFECTS } from "./statuses.mjs";
 import { registerCombatHook } from "./combat-hooks.mjs";
 import { ctOpt } from "../config/combat-techniques.mjs";
-import { AIM_MAX, aimBonus, clearAim } from "./aim.mjs";
+import { AIM_MAX, aimBonus, clearAim, aimMaxFor, hunterAimInfo } from "./aim.mjs";
 import { healRate } from "./tree-abilities.mjs";
-export { AIM_MAX, aimBonus, clearAim };
+import { hasFreeRun } from "../crafting/alchemy-triggers.mjs";
+export { AIM_MAX, aimBonus, clearAim, aimMaxFor, hunterAimInfo };
 
 export const DAMAGE_STATUSES = ["burning", "poisoned", "bleeding", "frozen", "disoriented", "blind", "prone", "suffocating", "nauseated", "intoxicated", "hallucinating", "frightened"];
 const LEGS = ["rightLeg", "leftLeg"];
@@ -454,21 +455,33 @@ export async function aimTurn(actor) {
   const targetUuid = target?.document.uuid ?? null;
   const prev = actor.getFlag("vedmak", "aim");
   const combat = game.combat?.started ? game.combat : null;
-  if (combat && prev?.combatId === combat.id && prev.round === combat.round) {
+  const hi = hunterAimInfo(actor);
+  const maxAim = hi.max;
+  if (!hi.standardAction && combat && prev?.combatId === combat.id && prev.round === combat.round) {
     ui.notifications.warn(`${actor.name} уже целится в этом раунде: прицеливание — полный ход.`);
     return null;
   }
-  const same = aimBonus(actor, targetUuid) > 0 && (prev.target ?? null) === targetUuid;
-  const rounds = Math.min(AIM_MAX, same ? prev.rounds + 1 : 1);
+  const same = aimBonus(actor, targetUuid) > 0 && (prev?.target ?? null) === targetUuid;
+  const rounds = Math.min(maxAim, same ? (prev.rounds || 0) + 1 : 1);
+  if (hi.staCost > 0) {
+    const curSta = Number(actor.system.sta?.value ?? 0);
+    if ((actor.system.sta?.max ?? 0) > 0 && curSta < hi.staCost) {
+      ui.notifications.warn(`Взгляд охотника: нужно ${hi.staCost} Вын, у «${actor.name}» ${curSta}.`);
+      return null;
+    }
+    await actor.update({ "system.sta.value": Math.max(0, curSta - hi.staCost) });
+  }
   await actor.setFlag("vedmak", "aim", { rounds, target: targetUuid, combatId: combat?.id ?? null, round: combat?.round ?? null });
   const who = target ? ` в ${esc(target.name)}` : "";
+  const sub = hi.standardAction ? "обычное действие · Взгляд охотника" : "полный ход";
+  const staNote = hi.staCost > 0 ? ` Потрачено ${hi.staCost} Вын.` : "";
   return ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }),
     content: `<div class="vedmak-card turn"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-crosshairs"></i></span>`
-      + `<div class="card-ident"><span class="card-name">Прицеливание</span><span class="card-sub">полный ход</span></div>`
+      + `<div class="card-ident"><span class="card-name">Прицеливание</span><span class="card-sub">${sub}</span></div>`
       + `<div class="card-value">${ringHtml()}<b>+${rounds}</b><span class="cap">к атаке</span></div></header>`
       + `<div class="card-body"><p class="note">${esc(actor.name)} целится${who}: +${rounds} к следующей атаке${target ? " по этой цели" : ""}`
-      + `${rounds >= AIM_MAX ? " (больше не набрать)" : ""}. Любая атака сбрасывает прицеливание.</p></div></div>`
+      + `${rounds >= maxAim ? " (больше не набрать)" : ` (макс. +${maxAim})`}.${staNote} Любая атака сбрасывает прицеливание.</p></div></div>`
   });
 }
 
@@ -477,6 +490,10 @@ export async function aimTurn(actor) {
  * при нагрузке ½; Лечащее прикосновение +3 ПЗ в день. Вылеченные ранения отсчитывают дни до снятия штрафов.
  */
 export async function restDays(actor) {
+  const freeRun = hasFreeRun(actor);
+  const exertionLabel = freeRun
+    ? "Нагрузка: работа, бой (долгий бег без усталости — Отвар из волколака)"
+    : "Нагрузка: бег, работа, бой";
   const content = `<div class="vedmak-roll-dialog rest">
     <header class="dlg-head">
       <div class="dlg-ident">
@@ -495,7 +512,7 @@ export async function restDays(actor) {
       <label class="plate"><input type="checkbox" name="touch">
         <span class="plate-text">Лечащее прикосновение</span><b class="plate-value">+3 ПЗ в день</b></label>
       <label class="plate"><input type="checkbox" name="exertion">
-        <span class="plate-text">Нагрузка: бег, работа, бой</span><b class="plate-value">½ Отдыха</b></label>
+        <span class="plate-text">${exertionLabel}</span><b class="plate-value">${freeRun ? "бег не в счёт · ½" : "½ Отдыха"}</b></label>
     </div></div>`;
   const cfg = await foundry.applications.api.DialogV2.wait({
     window: { title: `Отдых: ${actor.name}` },
@@ -555,6 +572,7 @@ export async function restDays(actor) {
     else lines.push(cfg.care ? `ПЗ ${hpBefore} → ${hp} (${perDay} в день × ${cfg.days}).` : "Без ухода ПЗ не восстановились.");
   }
   if (!df.noRest) lines.push(`Вын восстановлена: ${sys.sta.max}.`);
+  if (freeRun) lines.push("Отвар из волколака: долгий бег не тратит Выносливость и не снижает восстановление.");
 
   // Вылеченные ранения: дни до снятия штрафов (смертельные — навсегда)
   const done = [];

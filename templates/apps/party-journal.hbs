@@ -1,0 +1,492 @@
+<section class="vd-pj-shell">
+  <header class="vd-pj-head">
+    <div class="vd-pj-ident">
+      <span class="vd-pj-emblem" aria-hidden="true"><i class="fa-solid fa-book-journal-whills"></i></span>
+      <div class="vd-pj-titles">
+        <div class="vd-pj-kicker">Хроники и глоссарий отряда{{#if gm}} · Режим предпросмотра ГМ{{/if}}</div>
+        <h2>Журнал ведьмака</h2>
+      </div>
+    </div>
+    <nav class="vd-pj-tabs" role="tablist" aria-label="Разделы журнала">
+      <button type="button" class="vd-pj-tab{{#if isQuests}} is-active{{/if}}" data-action="setTab" data-tab="quests" role="tab" aria-selected="{{#if isQuests}}true{{else}}false{{/if}}">
+        <i class="fa-solid fa-compass" aria-hidden="true"></i>
+        <span>Задания</span>
+        <span class="vd-pj-cnt">{{counts.quests}}</span>
+      </button>
+      <button type="button" class="vd-pj-tab{{#if isCompleted}} is-active{{/if}}" data-action="setTab" data-tab="completed" role="tab" aria-selected="{{#if isCompleted}}true{{else}}false{{/if}}">
+        <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+        <span>Завершённые</span>
+        <span class="vd-pj-cnt">{{counts.completed}}</span>
+      </button>
+      <button type="button" class="vd-pj-tab{{#if isGlossary}} is-active{{/if}}" data-action="setTab" data-tab="glossary" role="tab" aria-selected="{{#if isGlossary}}true{{else}}false{{/if}}">
+        <i class="fa-solid fa-users" aria-hidden="true"></i>
+        <span>Персонажи и фракции</span>
+        <span class="vd-pj-cnt">{{counts.glossary}}</span>
+      </button>
+      <button type="button" class="vd-pj-tab{{#if isTomes}} is-active{{/if}}" data-action="setTab" data-tab="tomes" role="tab" aria-selected="{{#if isTomes}}true{{else}}false{{/if}}">
+        <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+        <span>Фолианты и улики</span>
+        <span class="vd-pj-cnt">{{counts.tomes}}</span>
+      </button>
+      <button type="button" class="vd-pj-tab{{#if isChronicle}} is-active{{/if}}" data-action="setTab" data-tab="chronicle" role="tab" aria-selected="{{#if isChronicle}}true{{else}}false{{/if}}">
+        <i class="fa-solid fa-feather-pointed" aria-hidden="true"></i>
+        <span>Летопись пути</span>
+        <span class="vd-pj-cnt">{{counts.chronicle}}</span>
+      </button>
+    </nav>
+  </header>
+
+  <div class="vd-pj-subbar">
+    <div class="vd-pj-search">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <input type="text" name="pjSearch" value="{{searchQuery}}" placeholder="Быстрый поиск по разделу…" autocomplete="off" spellcheck="false">
+      <button type="button" class="vd-pj-search-x" data-action="clearSearch" data-tooltip="Очистить поиск" {{#unless searchQuery}}hidden{{/unless}}><i class="fa-solid fa-xmark"></i></button>
+    </div>
+
+    {{#if isGlossary}}
+    <div class="vd-pj-seg">
+      <button type="button" class="vd-pj-seg-btn{{#if isGlossaryNpcs}} is-on{{/if}}" data-action="setGlossarySub" data-sub="npcs">
+        <i class="fa-solid fa-user-group"></i> Персонажи ({{counts.npcs}})
+      </button>
+      <button type="button" class="vd-pj-seg-btn{{#if isGlossaryFactions}} is-on{{/if}}" data-action="setGlossarySub" data-sub="factions">
+        <i class="fa-solid fa-shield-halved"></i> Фракции ({{counts.factions}})
+      </button>
+    </div>
+    {{#if isGlossaryNpcs}}{{#if gm}}
+    <button type="button" class="vd-pj-mini{{#if showHiddenNpcs}} is-on{{/if}}" data-action="toggleHiddenNpcs" data-tooltip="Показать скрытых НИП для быстрого открытия отряду">
+      <i class="fa-solid {{#if showHiddenNpcs}}fa-eye{{else}}fa-eye-slash{{/if}}"></i> {{#if showHiddenNpcs}}Скрытые видны{{else}}Показать скрытых (ГМ){{/if}}
+    </button>
+    {{/if}}{{/if}}
+    {{#if isGlossaryFactions}}{{#if curActor}}
+    <div class="vd-pj-actor-pick">
+      <span class="vd-pj-actor-lbl">Отношение к:</span>
+      {{#if hasMultipleActors}}
+      <select class="vd-pj-actor-sel" data-pj-actor aria-label="Персонаж">
+        {{#each actorOptions}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+      </select>
+      {{else}}
+      <b class="vd-pj-actor-name">{{curActor.name}}</b>
+      {{/if}}
+    </div>
+    {{/if}}{{/if}}
+    {{/if}}
+  </div>
+
+  <div class="vd-pj-body">
+    <aside class="vd-pj-list" aria-label="Список записей">
+      {{#if hasItems}}
+        {{#each groups}}
+        <div class="vd-pj-group" data-group="{{id}}">
+          <div class="vd-pj-group-head">
+            <span>{{label}}</span>
+            <span class="vd-pj-rule"></span>
+          </div>
+          {{#each items}}
+          <button type="button" class="vd-pj-item{{#if selected}} is-selected{{/if}}{{#if isHiddenToParty}} is-hidden-gm{{/if}}{{#if gmOnlyNote}} is-hidden-gm{{/if}}" data-action="selectItem" data-key="{{key}}">
+            {{#if img}}
+            <img class="vd-pj-thumb" src="{{img}}" alt="" loading="lazy" decoding="async">
+            {{else if crest}}
+            <span class="vd-pj-ico"><img src="{{crest}}" alt="" loading="lazy" decoding="async"></span>
+            {{else if formatIcon}}
+            <span class="vd-pj-ico"><i class="{{formatIcon}}" aria-hidden="true"></i></span>
+            {{else if statusIcon}}
+            <span class="vd-pj-ico t-{{statusTone}}"><i class="{{statusIcon}}" aria-hidden="true"></i></span>
+            {{else if categoryIcon}}
+            <span class="vd-pj-ico t-{{categoryTone}}"><i class="{{categoryIcon}}" aria-hidden="true"></i></span>
+            {{else}}
+            <span class="vd-pj-ico"><i class="fa-solid fa-scroll" aria-hidden="true"></i></span>
+            {{/if}}
+
+            <span class="vd-pj-item-txt">
+              <b>{{title}}</b>
+              <small>{{#if dateLabel}}{{dateLabel}} · {{/if}}{{subtitle}}</small>
+            </span>
+
+            {{#if stepsBadge}}
+            <span class="vd-pj-tag">{{stepsBadge}}</span>
+            {{else if standingSigned}}
+            <span class="vd-pj-tag t-{{standingTone}}">{{standingSigned}}</span>
+            {{else if isHiddenToParty}}
+            <span class="vd-pj-tag t-warn" title="Скрыто от игроков"><i class="fa-solid fa-eye-slash"></i></span>
+            {{else if gmOnlyNote}}
+            <span class="vd-pj-tag t-warn" title="Нет доступа у игроков"><i class="fa-solid fa-lock"></i></span>
+            {{else if formatLabel}}
+            <span class="vd-pj-tag">{{formatLabel}}</span>
+            {{/if}}
+          </button>
+          {{/each}}
+        </div>
+        {{/each}}
+        <div class="vd-pj-empty vd-pj-filter-empty" hidden>По запросу ничего не найдено.</div>
+      {{else}}
+        <div class="vd-pj-empty">
+          {{#if isQuests}}Нет открытых заказов и активных расследований.
+          {{else if isCompleted}}Завершённых дел и заказов пока нет.
+          {{else if isGlossaryNpcs}}В справочнике пока нет открытых персонажей.{{#if gm}} Откройте НИП в «Штабе кампании» или нажмите «Показать скрытых (ГМ)».{{/if}}
+          {{else if isGlossaryFactions}}Открытых фракций пока нет.
+          {{else if isTomes}}У отряда пока нет доступных фолиантов и открытых улик.
+          {{else if isChronicle}}Летопись пути ещё пуста — здесь появятся публичные записи похода и вехи карты Континента.
+          {{/if}}
+        </div>
+      {{/if}}
+    </aside>
+
+    <main class="vd-pj-detail">
+      {{#if curIsContract}}{{#with current}}
+      <article class="vd-pj-card">
+        <header class="vd-pj-dhead">
+          <div>
+            <div class="vd-pj-dkicker">{{kindLabel}}</div>
+            <h3>{{title}}</h3>
+            <div class="vd-pj-pills">
+              <span class="vd-pj-pill t-{{statusTone}}"><i class="{{statusIcon}}"></i> {{statusLabel}}</span>
+              <span class="vd-pj-pill vd-pj-skulls" title="Опасность: {{skulls}} из 5">{{#each skullList}}<i class="fa-solid fa-skull" aria-hidden="true"></i>{{/each}}</span>
+              {{#if location}}<span class="vd-pj-pill"><i class="fa-solid fa-location-dot"></i> {{location}}</span>{{/if}}
+              {{#if factionName}}<span class="vd-pj-pill">{{#if factionCrest}}<img class="vd-pj-mini-crest" src="{{factionCrest}}" alt="">{{else}}<i class="fa-solid fa-shield-halved"></i>{{/if}} {{factionName}}</span>{{/if}}
+              {{#if deadlineLabel}}<span class="vd-pj-pill{{#if isOverdue}} t-danger{{/if}}"><i class="fa-solid fa-hourglass-half"></i> {{deadlineLabel}}</span>{{/if}}
+            </div>
+          </div>
+          {{#if stampLabel}}<span class="vd-pj-stamp">{{stampLabel}}</span>{{/if}}
+        </header>
+
+        <div class="vd-pj-meta-grid">
+          <div class="vd-pj-mcell"><small>Заказчик</small><b>{{#if client}}{{client}}{{else}}Неизвестен{{/if}}</b></div>
+          <div class="vd-pj-mcell"><small>Награда{{#if haggled}} (после торга){{/if}}</small><b class="is-gold">{{reward}}{{#if rewardIp}} · +{{rewardIp}} ОУ{{/if}}</b></div>
+          {{#if totalSteps}}
+          <div class="vd-pj-mcell"><small>Ход выполнения</small><b>{{doneSteps}} из {{totalSteps}}</b></div>
+          {{/if}}
+        </div>
+
+        {{#if summary}}
+        <section class="vd-pj-plate">
+          <div class="vd-pj-cap">Сведения о заказе</div>
+          <p class="vd-pj-prose">{{summary}}</p>
+        </section>
+        {{/if}}
+
+        {{#if totalSteps}}
+        <section class="vd-pj-plate">
+          <div class="vd-pj-cap-row">
+            <span class="vd-pj-cap">Этапы</span>
+            <span class="vd-pj-muted">{{progressPct}}%</span>
+          </div>
+          <div class="vd-pj-bar"><span style="width:{{progressPct}}%"></span></div>
+          <ul class="vd-pj-steps">
+            {{#each steps}}
+            <li class="vd-pj-step{{#if done}} is-done{{/if}}">
+              <i class="fa-solid {{#if done}}fa-square-check{{else}}fa-square{{/if}}" aria-hidden="true"></i>
+              <span>{{text}}</span>
+            </li>
+            {{/each}}
+          </ul>
+        </section>
+        {{/if}}
+
+        {{#if linkedMystery}}
+        <section class="vd-pj-plate">
+          <div class="vd-pj-cap-row">
+            <span class="vd-pj-cap">Связанное расследование</span>
+            <span class="vd-pj-pill {{#if linkedMystery.solved}}t-ok{{else}}t-run{{/if}}">{{#if linkedMystery.solved}}Раскрыто{{else}}В работе{{/if}}</span>
+          </div>
+          <div class="vd-pj-link-row">
+            <span><b>{{linkedMystery.goal}}</b> · открыто улик: {{linkedMystery.revealedCount}} (разгадано {{linkedMystery.foundCount}})</span>
+            <button type="button" class="vd-tbtn sm accent" data-action="openMystery" data-mystery-id="{{linkedMystery.id}}"><i class="fa-solid fa-magnifying-glass"></i> Расследование</button>
+          </div>
+        </section>
+        {{/if}}
+
+        <footer class="vd-pj-acts">
+          <button type="button" class="vd-tbtn sm" data-action="openContractBoard" data-contract-id="{{id}}"><i class="fa-solid fa-scroll"></i> Доска заказов</button>
+          {{#if linkedMystery}}
+          <button type="button" class="vd-tbtn sm accent" data-action="openMystery" data-mystery-id="{{linkedMystery.id}}"><i class="fa-solid fa-magnifying-glass"></i> Открыть расследование</button>
+          {{/if}}
+          {{#if hasMapPoint}}
+          <button type="button" class="vd-tbtn sm" data-action="flyMap" data-lng="{{mapLng}}" data-lat="{{mapLat}}" data-map-id="{{mapId}}"><i class="fa-solid fa-map-location-dot"></i> Показать на карте</button>
+          {{/if}}
+        </footer>
+      </article>
+      {{/with}}
+
+      {{else if curIsMystery}}{{#with current}}
+      <article class="vd-pj-card">
+        <header class="vd-pj-dhead">
+          <div>
+            <div class="vd-pj-dkicker">{{kindLabel}} · {{difficultyLabel}}</div>
+            <h3>{{title}}</h3>
+            <div class="vd-pj-pills">
+              <span class="vd-pj-pill t-{{statusTone}}"><i class="{{statusIcon}}"></i> {{statusLabel}}</span>
+              <span class="vd-pj-pill"><i class="fa-solid fa-magnifying-glass"></i> Улики: {{foundCount}} / {{revealedCount}}</span>
+              {{#if deadlineLabel}}<span class="vd-pj-pill{{#if isOverdue}} t-danger{{/if}}"><i class="fa-solid fa-hourglass-half"></i> {{deadlineLabel}}</span>{{/if}}
+            </div>
+          </div>
+          {{#if solved}}<span class="vd-pj-stamp">Раскрыто</span>{{/if}}
+        </header>
+
+        <section class="vd-pj-plate">
+          <div class="vd-pj-cap-row">
+            <span class="vd-pj-cap">Прогресс расследования</span>
+            <span class="vd-pj-muted">Сложность: {{complexityValue}} / {{complexityMax}} ({{solvedPct}}%)</span>
+          </div>
+          <div class="vd-pj-bar"><span style="width:{{solvedPct}}%"></span></div>
+        </section>
+
+        <section class="vd-pj-plate">
+          <div class="vd-pj-cap">Открытые улики ({{revealedCount}})</div>
+          {{#if revealedClues.length}}
+          <div class="vd-pj-clue-list">
+            {{#each revealedClues}}
+            <div class="vd-pj-clue{{#if found}} is-found{{/if}}">
+              <div class="vd-pj-clue-top">
+                <b>{{name}}</b>
+                <span class="vd-pj-pill">{{typeLabel}}</span>
+                {{#if found}}
+                  {{#if redHerring}}<span class="vd-pj-pill t-warn">Ложный след</span>
+                  {{else}}<span class="vd-pj-pill t-ok">{{#if keyClue}}Ключевая · {{/if}}Разгадана</span>{{/if}}
+                {{else}}
+                  <span class="vd-pj-pill t-amber">Открыта</span>
+                {{/if}}
+                {{#if damaged}}<span class="vd-pj-pill t-danger">Повреждена</span>{{/if}}
+              </div>
+              {{#if description}}<p class="vd-pj-prose sm">{{description}}</p>{{/if}}
+              {{#if reveal}}<blockquote class="vd-pj-quote">{{reveal}}</blockquote>{{/if}}
+            </div>
+            {{/each}}
+          </div>
+          {{else}}
+          <p class="vd-pj-muted">Улики по этому делу ещё не обнаружены.</p>
+          {{/if}}
+        </section>
+
+        {{#if visibleSuspects.length}}
+        <section class="vd-pj-plate">
+          <div class="vd-pj-cap">Подозреваемые и версии</div>
+          <div class="vd-pj-susp-grid">
+            {{#each visibleSuspects}}
+            <div class="vd-pj-susp">
+              <img src="{{img}}" alt="" loading="lazy" decoding="async">
+              <div>
+                <div class="vd-pj-clue-top">
+                  <b>{{name}}</b>
+                  <span class="vd-pj-pill t-{{statusTone}}">{{statusLabel}}</span>
+                </div>
+                {{#if motive}}<div class="vd-pj-muted">Мотив: {{motive}}</div>{{/if}}
+                {{#if alibi}}<div class="vd-pj-muted">Алиби: {{alibi}}</div>{{/if}}
+              </div>
+            </div>
+            {{/each}}
+          </div>
+        </section>
+        {{/if}}
+
+        {{#if revealedHints.length}}
+        <section class="vd-pj-plate">
+          <div class="vd-pj-cap">Выводы и озарения</div>
+          <ul class="vd-pj-hints">
+            {{#each revealedHints}}<li>{{this}}</li>{{/each}}
+          </ul>
+        </section>
+        {{/if}}
+
+        <footer class="vd-pj-acts">
+          <button type="button" class="vd-tbtn sm primary" data-action="openMystery" data-mystery-id="{{id}}"><i class="fa-solid fa-magnifying-glass"></i> Открыть в Расследованиях</button>
+          {{#if linkedContract}}
+          <button type="button" class="vd-tbtn sm" data-action="openContractBoard" data-contract-id="{{linkedContract.id}}"><i class="fa-solid fa-scroll"></i> Заказ: {{linkedContract.title}}</button>
+          {{/if}}
+        </footer>
+      </article>
+      {{/with}}
+
+      {{else if curIsNpc}}{{#with current}}
+      <article class="vd-pj-card">
+        <header class="vd-pj-npc-hero">
+          <div class="vd-pj-portrait"><img src="{{img}}" alt="{{title}}"></div>
+          <div class="vd-pj-npc-meta">
+            <div class="vd-pj-dkicker">{{#if role}}{{role}}{{else}}Персонаж{{/if}}</div>
+            <h3>{{title}}</h3>
+            <div class="vd-pj-pills">
+              <span class="vd-pj-pill t-{{statusTone}}">{{statusLabel}}</span>
+              <span class="vd-pj-pill">{{attitudeLabel}}</span>
+              {{#if location}}<span class="vd-pj-pill"><i class="fa-solid fa-location-dot"></i> {{location}}</span>{{/if}}
+              {{#if faction}}<span class="vd-pj-pill"><i class="fa-solid fa-shield-halved"></i> {{faction}}</span>{{/if}}
+              {{#if isHiddenToParty}}<span class="vd-pj-pill t-warn"><i class="fa-solid fa-eye-slash"></i> Скрыт от отряда</span>{{/if}}
+            </div>
+          </div>
+        </header>
+
+        <section class="vd-pj-plate">
+          <div class="vd-pj-cap">Что известно отряду</div>
+          {{#if publicNotes}}
+          <p class="vd-pj-prose">{{publicNotes}}</p>
+          {{/if}}
+          {{#if playerNotesHtml}}
+          <div class="vd-pj-prose">{{{playerNotesHtml}}}</div>
+          {{/if}}
+          {{#unless publicNotes}}{{#unless playerNotesHtml}}
+          <p class="vd-pj-muted">Подробных сведений пока не записано.</p>
+          {{/unless}}{{/unless}}
+        </section>
+
+        <footer class="vd-pj-acts">
+          {{#if canOpenSheet}}
+          <button type="button" class="vd-tbtn sm" data-action="openActorSheet" data-uuid="{{uuid}}"><i class="fa-solid fa-address-card"></i> Открыть лист</button>
+          {{/if}}
+          {{#if ../gm}}
+          <button type="button" class="vd-tbtn sm {{#if publicToParty}}danger{{else}}primary{{/if}}" data-action="toggleNpcPublic" data-uuid="{{uuid}}">
+            <i class="fa-solid {{#if publicToParty}}fa-eye-slash{{else}}fa-eye{{/if}}"></i> {{#if publicToParty}}Скрыть от отряда{{else}}Открыть отряду{{/if}}
+          </button>
+          {{/if}}
+        </footer>
+      </article>
+      {{/with}}
+
+      {{else if curIsFaction}}{{#with current}}
+      <article class="vd-pj-card">
+        <header class="vd-pj-npc-hero">
+          <div class="vd-pj-crest-box">
+            {{#if crest}}<img src="{{crest}}" alt="{{title}}">{{else}}<i class="{{icon}}" aria-hidden="true"></i>{{/if}}
+          </div>
+          <div class="vd-pj-npc-meta">
+            <div class="vd-pj-dkicker">{{#if groupLabel}}{{groupLabel}}{{else}}Фракция Континента{{/if}}</div>
+            <h3>{{title}}</h3>
+            <div class="vd-pj-pills">
+              <span class="vd-pj-pill t-{{standingTone}}">{{standingLabel}} ({{standingSigned}})</span>
+              {{#if socialHint}}<span class="vd-pj-pill">{{socialHint}}</span>{{/if}}
+            </div>
+          </div>
+        </header>
+
+        {{#if notes}}
+        <section class="vd-pj-plate">
+          <div class="vd-pj-cap">Сведения о фракции</div>
+          <p class="vd-pj-prose">{{notes}}</p>
+        </section>
+        {{/if}}
+
+        {{#if allyPerk}}
+        <section class="vd-pj-plate">
+          <div class="vd-pj-cap">Открытые преимущества</div>
+          <p class="vd-pj-prose sm"><b>Союзник:</b> {{allyPerk}}</p>
+          {{#if championPerk}}<p class="vd-pj-prose sm"><b>Поборник:</b> {{championPerk}}</p>{{/if}}
+        </section>
+        {{/if}}
+
+        {{#if deeds.length}}
+        <section class="vd-pj-plate">
+          <div class="vd-pj-cap">Личные деяния {{#if ../curActor}}({{../curActor.name}}){{/if}}</div>
+          <ul class="vd-pj-deeds">
+            {{#each deeds}}
+            <li>
+              <span class="vd-pj-pill t-{{tone}}">{{deltaLabel}}</span>
+              <span class="vd-pj-deed-txt">{{text}}</span>
+              {{#if date}}<small class="vd-pj-muted">{{date}}</small>{{/if}}
+            </li>
+            {{/each}}
+          </ul>
+        </section>
+        {{/if}}
+
+        <footer class="vd-pj-acts">
+          <button type="button" class="vd-tbtn sm accent" data-action="openContractBoard" data-faction-id="{{id}}"><i class="fa-solid fa-shield-halved"></i> Открыть на Доске фракций</button>
+        </footer>
+      </article>
+      {{/with}}
+
+      {{else if curIsTome}}{{#with current}}
+      <article class="vd-pj-card">
+        <header class="vd-pj-npc-hero">
+          <div class="vd-pj-portrait"><img src="{{coverImg}}" alt="{{title}}"></div>
+          <div class="vd-pj-npc-meta">
+            <div class="vd-pj-dkicker">{{formatFull}}</div>
+            <h3>{{title}}</h3>
+            <div class="vd-pj-pills">
+              <span class="vd-pj-pill t-gold"><i class="{{formatIcon}}"></i> {{formatLabel}}</span>
+              <span class="vd-pj-pill t-{{sealTone}}"><i class="{{sealIcon}}"></i> {{sealStatus}}</span>
+              <span class="vd-pj-pill"><i class="fa-solid fa-file-lines"></i> {{pagesLabel}}</span>
+              {{#if gmOnlyNote}}<span class="vd-pj-pill t-warn"><i class="fa-solid fa-eye-slash"></i> Не открыт игрокам</span>{{/if}}
+            </div>
+          </div>
+        </header>
+
+        {{#if coverSubtitle}}
+        <section class="vd-pj-plate">
+          <div class="vd-pj-cap">Надпись на обложке</div>
+          <p class="vd-pj-prose">{{coverSubtitle}}</p>
+        </section>
+        {{/if}}
+
+        <footer class="vd-pj-acts">
+          <button type="button" class="vd-tbtn sm primary" data-action="openTome" data-uuid="{{uuid}}"><i class="fa-solid fa-book-open"></i> Открыть</button>
+        </footer>
+      </article>
+      {{/with}}
+
+      {{else if curIsClue}}{{#with current}}
+      <article class="vd-pj-card">
+        <header class="vd-pj-dhead">
+          <div>
+            <div class="vd-pj-dkicker">Улика по делу «{{mysteryGoal}}»</div>
+            <h3>{{title}}</h3>
+            <div class="vd-pj-pills">
+              <span class="vd-pj-pill">{{typeLabel}}</span>
+              <span class="vd-pj-pill t-{{statusTone}}">{{statusLabel}}</span>
+              {{#if keyClue}}<span class="vd-pj-pill t-gold">Ключевая улика</span>{{/if}}
+              {{#if damaged}}<span class="vd-pj-pill t-danger">Повреждена</span>{{/if}}
+            </div>
+          </div>
+        </header>
+
+        {{#if description}}
+        <section class="vd-pj-plate">
+          <div class="vd-pj-cap">Описание улики</div>
+          <p class="vd-pj-prose">{{description}}</p>
+        </section>
+        {{/if}}
+
+        {{#if reveal}}
+        <section class="vd-pj-plate">
+          <div class="vd-pj-cap">Что открыла улика</div>
+          <blockquote class="vd-pj-quote">{{reveal}}</blockquote>
+        </section>
+        {{/if}}
+
+        <footer class="vd-pj-acts">
+          <button type="button" class="vd-tbtn sm primary" data-action="openMystery" data-mystery-id="{{mysteryId}}"><i class="fa-solid fa-magnifying-glass"></i> Перейти к расследованию</button>
+        </footer>
+      </article>
+      {{/with}}
+
+      {{else if curIsChronicle}}{{#with current}}
+      <article class="vd-pj-card">
+        <header class="vd-pj-dhead">
+          <div>
+            <div class="vd-pj-dkicker">{{sourceLabel}} · {{dateLabel}}</div>
+            <h3>{{title}}</h3>
+            <div class="vd-pj-pills">
+              <span class="vd-pj-pill t-gold"><i class="fa-solid fa-calendar-day"></i> {{dateLabel}}</span>
+              <span class="vd-pj-pill t-{{categoryTone}}"><i class="{{categoryIcon}}"></i> {{categoryLabel}}</span>
+            </div>
+          </div>
+        </header>
+
+        <section class="vd-pj-plate">
+          <div class="vd-pj-cap">Запись летописи</div>
+          <p class="vd-pj-prose">{{text}}</p>
+        </section>
+
+        {{#if hasMapPoint}}
+        <footer class="vd-pj-acts">
+          <button type="button" class="vd-tbtn sm accent" data-action="flyMap" data-lng="{{mapLng}}" data-lat="{{mapLat}}" data-map-id="{{mapId}}"><i class="fa-solid fa-map-location-dot"></i> Показать на карте Континента</button>
+        </footer>
+        {{/if}}
+      </article>
+      {{/with}}
+
+      {{else}}
+      <div class="vd-pj-empty-detail">
+        <i class="fa-solid fa-book-journal-whills" aria-hidden="true"></i>
+        <p>Выберите запись в левой колонке, чтобы открыть подробности.</p>
+      </div>
+      {{/if}}
+    </main>
+  </div>
+</section>

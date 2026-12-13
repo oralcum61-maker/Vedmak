@@ -15,6 +15,7 @@ import { ccEnabled, isContrabandItem } from "../../config/campaign-chronicles.mj
 import { isContainer, containerOf, containerContents, containerFactor, isAway, SIZE_SHORT } from "../../config/containers.mjs";
 import { getMountState } from "../../combat/mounted.mjs";
 import { ALCHEMY_ACTIONS } from "../../config/crafting.mjs";
+import { buildTrophyContext } from "../../campaign/trophies.mjs";
 
 /* ----------------------- Вкладка «Снаряжение»: строки ----------------------- */
 
@@ -207,6 +208,7 @@ export function prepareGearContext(actor, context) {
       };
     });
   context.hasContainers = context.containers.length > 0;
+  context.trophies = actor.type === "character" ? buildTrophyContext(actor) : { active: null, candidates: [], hasAny: false, hasActive: false, count: 0 };
 
   context.load = {
     carried: d.carried, enc: d.enc, liftMax: d.liftMax, overload: d.overload,

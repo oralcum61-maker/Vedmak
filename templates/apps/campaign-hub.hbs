@@ -9,6 +9,7 @@
       <button type="button" class="vd-tbtn sm{{#if isLog}} primary{{/if}}" data-action="setTab" data-tab="log"><i class="fa-solid fa-scroll"></i> Летопись {{#if log.recording}}<span class="vd-rec-dot">●</span>{{/if}}</button>
       <button type="button" class="vd-tbtn sm{{#if isNpcs}} primary{{/if}}" data-action="setTab" data-tab="npcs"><i class="fa-solid fa-users"></i> НИП ({{npcs.length}})</button>
       <button type="button" class="vd-tbtn sm{{#if isFronts}} primary{{/if}}" data-action="setTab" data-tab="fronts"><i class="fa-solid fa-chess-king"></i> Арки и Фронты</button>
+      <button type="button" class="vd-tbtn sm accent" data-action="openPartyJournal" data-tooltip="Открыть «Журнал ведьмака» (предпросмотр того, что видит отряд)"><i class="fa-solid fa-book-journal-whills"></i> Журнал отряда</button>
     </nav>
   </header>
 
@@ -151,15 +152,19 @@
               <a data-action="openNpc" data-uuid="{{uuid}}"><b>{{name}}</b></a>
               <span class="vd-pill tone-{{statusTone}}">{{statusLabel}}</span>
               <span class="vd-pill">{{attitudeLabel}}</span>
+              {{#if publicToParty}}<span class="vd-pill tone-ok" data-tooltip="Видно отряду в Журнале ведьмака"><i class="fa-solid fa-eye"></i> Отряду</span>{{/if}}
             </div>
             <div class="muted">
+              {{#if role}}{{role}}{{#if location}} · {{/if}}{{/if}}
               {{#if location}}<i class="fa-solid fa-location-dot"></i> {{location}}{{/if}}
               {{#if faction}} · <i class="fa-solid fa-shield"></i> {{faction}}{{/if}}
             </div>
             {{#if voice}}<div class="vd-hub-npc-line"><b>Манера:</b> {{voice}}</div>{{/if}}
             {{#if debts}}<div class="vd-hub-npc-line"><b>Долги/услуги:</b> {{debts}}</div>{{/if}}
+            {{#if publicNotes}}<div class="vd-hub-npc-line"><b>Для отряда:</b> {{publicNotes}}</div>{{/if}}
           </div>
           <div class="vd-btn-row">
+            <button type="button" class="vd-tbtn sm{{#if publicToParty}} primary{{/if}}" data-action="toggleNpcPublic" data-uuid="{{uuid}}" data-tooltip="{{#if publicToParty}}Скрыть от отряда в Журнале ведьмака{{else}}Открыть отряду в Журнале ведьмака{{/if}}"><i class="fa-solid {{#if publicToParty}}fa-eye{{else}}fa-eye-slash{{/if}}"></i></button>
             <button type="button" class="vd-tbtn sm" data-action="spotlightNpc" data-uuid="{{uuid}}" data-tooltip="Показать портрет игрокам"><i class="fa-solid fa-image"></i></button>
             <button type="button" class="vd-tbtn sm accent" data-action="editNpcMeta" data-uuid="{{uuid}}" data-tooltip="Редактировать досье НИП"><i class="fa-solid fa-pen"></i></button>
           </div>

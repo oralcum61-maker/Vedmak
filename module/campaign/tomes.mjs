@@ -7,7 +7,7 @@ import { SYSTEM_ID, esc, cleanHtml, normName, refuse, compareRu } from "../util.
 import { SKILLS } from "../config/skills.mjs";
 import {
   TOME_FLAG, TOME_PAGE_FLAG, TOME_ITEM_FLAG, TOME_FRAG_FLAG, TOME_SHEET_CLASS, LORE_VAULT_SETTING, TOME_CUSTOM_PRESETS_SETTING,
-  TOME_FORMATS, TOME_PRESETS, TOME_GATE_KINDS,
+  TOME_FORMATS, TOME_PRESETS, TOME_GATE_KINDS, TOME_PAGE_IMG_POS, TOME_PAGE_IMG_STYLES,
   defaultTomeConfig, defaultPageConfig, getTomeConfig, getPageConfig, normalizeTomeConfig, normalizePageConfig, safeImgUrl
 } from "../config/tomes.mjs";
 import {
@@ -344,6 +344,10 @@ export async function createWitcherTome({
   folderName = "",
   initialPageTitle = "Страница I",
   initialContent = "<p>Запишите здесь текст древнего фолианта, свитка или таблички…</p>",
+  initialPageImg = "",
+  initialPageCaption = "",
+  initialPageImgPos = "top",
+  initialPageImgStyle = "framed",
   open = true
 } = {}) {
   if (!game.user?.isGM) return refuse("Создавать фолианты и таблички может только ведущий.");
@@ -357,6 +361,16 @@ export async function createWitcherTome({
       ?? await Folder.create({ name: folderName, type: "JournalEntry" });
   }
 
+  const firstPageCfg = defaultPageConfig();
+  const safeImg = safeImgUrl(initialPageImg);
+  if (safeImg) {
+    firstPageCfg.img = safeImg;
+    firstPageCfg.imgPos = TOME_PAGE_IMG_POS[initialPageImgPos] ? initialPageImgPos : "top";
+    firstPageCfg.imgStyle = TOME_PAGE_IMG_STYLES[initialPageImgStyle] ? initialPageImgStyle : "framed";
+    firstPageCfg.imgCaption = String(initialPageCaption ?? "").trim().slice(0, 160);
+    if (firstPageCfg.imgPos === "full") firstPageCfg.dropCap = false;
+  }
+
   const journal = await JournalEntry.create({
     name: String(name ?? "").trim() || "Новый фолиант",
     folder: folder?.id ?? null,
@@ -368,33 +382,87 @@ export async function createWitcherTome({
       name: String(initialPageTitle || "Страница I"),
       type: "text",
       text: { content: String(initialContent ?? ""), format: 1 },
-      flags: { [SYSTEM_ID]: { [TOME_PAGE_FLAG]: defaultPageConfig() } }
+      flags: { [SYSTEM_ID]: { [TOME_PAGE_FLAG]: firstPageCfg } }
     }]
   });
 
   if (open && journal) {
-    await journal.sheet.render({ force: true, vedmakEditMode: true });
+    await journal.sheet.render({
+      force: true,
+      vedmakEditMode: !safeImg,
+      ...(safeImg ? { vedmakStartClosed: false } : {})
+    });
   }
   return journal;
 }
 
+/** Добавить иллюстрированную страницу (напр. снимок карты) в существующий ведьмачий фолиант. */
+export async function appendImagePageToTome(journal, {
+  name = "Карта региона",
+  img = "",
+  caption = "",
+  content = "",
+  imgPos = "full",
+  imgStyle = "framed",
+  open = true
+} = {}) {
+  if (!game.user?.isGM) return refuse("Добавлять страницы в фолиант может только ведущий.");
+  let doc = journal;
+  if (typeof doc === "string") {
+    doc = game.journal?.get(doc) ?? await fromUuid(doc).catch(() => null);
+  }
+  if (!doc || doc.documentName !== "JournalEntry") {
+    return refuse("Целевой фолиант не найден.");
+  }
+  const safeImg = safeImgUrl(img);
+  if (!safeImg) return refuse("Укажите корректный путь к изображению.");
+
+  const pages = [...(doc.pages?.contents ?? [])];
+  const maxSort = pages.reduce((m, p) => Math.max(m, Number(p.sort) || 0), 0);
+  const pCfg = defaultPageConfig();
+  pCfg.dropCap = false;
+  pCfg.img = safeImg;
+  pCfg.imgPos = TOME_PAGE_IMG_POS[imgPos] ? imgPos : "full";
+  pCfg.imgStyle = TOME_PAGE_IMG_STYLES[imgStyle] ? imgStyle : "framed";
+  pCfg.imgCaption = String(caption ?? "").trim().slice(0, 160);
+
+  const cleanBody = cleanHtml(String(content ?? "").trim()) || "<p></p>";
+  const [created] = await doc.createEmbeddedDocuments("JournalEntryPage", [{
+    name: String(name ?? "").trim().slice(0, 120) || "Иллюстрация",
+    type: "text",
+    sort: maxSort + 100000,
+    text: { content: cleanBody, format: 1 },
+    flags: { [SYSTEM_ID]: { [TOME_PAGE_FLAG]: pCfg } }
+  }]);
+  if (open && created) {
+    await doc.sheet?.render({ force: true, pageId: created.id, vedmakStartClosed: false });
+  }
+  return created ?? null;
+}
+
 /** Диалог создания нового фолианта / свитка / таблички из 20 ведьмачьих пресетов. */
-export async function openCreateTomeDialog() {
+export async function openCreateTomeDialog({
+  name = "",
+  preset = "",
+  format = "",
+  subtitle = "",
+  folderName = "Фолианты и свитки"
+} = {}) {
   if (!game.user?.isGM) return refuse("Создавать фолианты может только ведущий.");
   const allPresets = allTomePresets();
   const customEntries = Object.entries(allPresets).filter(([, p]) => p.isCustom);
   const customGroup = customEntries.length
-    ? `<optgroup label="★ Сохранённые шаблоны ГМ">${customEntries.map(([k, p]) => `<option value="${esc(k)}">${esc(p.label)}</option>`).join("")}</optgroup>`
+    ? `<optgroup label="★ Сохранённые шаблоны ГМ">${customEntries.map(([k, p]) => `<option value="${esc(k)}"${k === preset ? " selected" : ""}>${esc(p.label)}</option>`).join("")}</optgroup>`
     : "";
   const presetOpts = customGroup + Object.entries(TOME_FORMATS).map(([fmtKey, fmt]) => {
     const opts = Object.entries(TOME_PRESETS)
       .filter(([, p]) => p.format === fmtKey)
-      .map(([k, p]) => `<option value="${esc(k)}">${esc(p.label)}</option>`)
+      .map(([k, p]) => `<option value="${esc(k)}"${k === preset ? " selected" : ""}>${esc(p.label)}</option>`)
       .join("");
     return opts ? `<optgroup label="${esc(fmt.label)}">${opts}</optgroup>` : "";
   }).join("");
   const formatOpts = Object.entries(TOME_FORMATS)
-    .map(([k, f]) => `<option value="${esc(k)}">${esc(f.label)}</option>`).join("");
+    .map(([k, f]) => `<option value="${esc(k)}"${k === format ? " selected" : ""}>${esc(f.label)}</option>`).join("");
 
   const result = await DialogV2.wait({
     window: { title: "Новый ведьмачий фолиант / табличка", icon: "fa-solid fa-book-open" },
@@ -404,7 +472,7 @@ export async function openCreateTomeDialog() {
       <div class="vd-dlg-form">
         <div class="form-group">
           <label>Название</label>
-          <input type="text" name="name" value="" placeholder="Например: Хроника Каэр Морхена" autofocus>
+          <input type="text" name="name" value="${esc(name)}" placeholder="Например: Хроника Каэр Морхена" autofocus>
         </div>
         <div class="form-group">
           <label>Готовый ведьмачий пресет</label>
@@ -416,11 +484,11 @@ export async function openCreateTomeDialog() {
         </div>
         <div class="form-group">
           <label>Подзаголовок / автор / год</label>
-          <input type="text" name="subtitle" value="" placeholder="Оксенфурт, 1268">
+          <input type="text" name="subtitle" value="${esc(subtitle)}" placeholder="Оксенфурт, 1268">
         </div>
         <div class="form-group">
           <label>Папка Журнала (опционально)</label>
-          <input type="text" name="folderName" value="Фолианты и свитки" placeholder="Оставьте пустым — в корень">
+          <input type="text" name="folderName" value="${esc(folderName)}" placeholder="Оставьте пустым — в корень">
         </div>
       </div>`,
     buttons: [

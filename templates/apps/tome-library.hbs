@@ -1,0 +1,78 @@
+<div class="vd-tool-shell vd-tlib-shell">
+  <header class="vd-tool-head vd-tlib-head">
+    <div class="vd-tool-ident">
+      <span class="vd-tlib-emblem" aria-hidden="true"><i class="fa-solid fa-book-bookmark"></i></span>
+      <div>
+        <div class="vd-tool-kicker">Готовые артефакты · loreVault · Линза · Замки</div>
+        <h2>Библиотека ведьмачьих фолиантов</h2>
+      </div>
+    </div>
+    <div class="vd-btn-row">
+      <span class="vd-pill gold">Показано: <b data-tlib-shown>{{visibleCount}}</b> / {{totalCount}}</span>
+      <button type="button" class="vd-tbtn accent" data-action="createBlank" data-tooltip="Открыть мастер создания нового пустого фолианта из 20 пресетов">
+        <i class="fa-solid fa-plus" aria-hidden="true"></i> Пустой фолиант
+      </button>
+    </div>
+  </header>
+
+  <div class="vd-tlib-bar">
+    <nav class="vd-tlib-cats" role="tablist" aria-label="Категории шаблонов">
+      {{#each categories}}
+      <button type="button" class="vd-tlib-cat{{#if active}} active{{/if}}" data-action="setCategory" data-category="{{key}}">
+        <i class="fa-solid {{icon}}" aria-hidden="true"></i>
+        <span>{{label}}</span>
+        <small>{{count}}</small>
+      </button>
+      {{/each}}
+    </nav>
+    <div class="vd-tlib-search-wrap">
+      <i class="fa-solid fa-magnifying-glass vd-tlib-search-ico" aria-hidden="true"></i>
+      <input type="text" class="vd-tlib-search" data-tlib-search value="{{search}}" placeholder="Поиск по названию, тегу или механике…" aria-label="Поиск шаблонов">
+      <button type="button" class="vd-tlib-clear" data-action="clearSearch" data-tooltip="Очистить поиск"{{#unless search}} hidden{{/unless}}>
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+  </div>
+
+  <section class="vd-tlib-grid">
+    {{#each items}}
+    <article class="vd-tlib-card fmt-{{format}}" data-tlib-card data-id="{{id}}" data-search-hay="{{searchHay}}"{{#if hiddenBySearch}} hidden{{/if}}>
+      <header class="vd-tlib-card-head">
+        <span class="vd-tlib-fmt-ico" title="{{formatLabel}}" aria-hidden="true"><i class="fa-solid {{formatIcon}}"></i></span>
+        <div class="vd-tlib-card-title">
+          <h3>{{title}}</h3>
+          <div class="vd-tlib-card-sub">
+            <span>{{formatLabel}}</span>
+            {{#if variantLabel}}<i></i><span>{{variantLabel}}</span>{{/if}}
+            <i></i><span>стр. {{pagesCount}}</span>
+          </div>
+        </div>
+      </header>
+
+      <p class="vd-tlib-desc">{{description}}</p>
+
+      {{#if badges.length}}
+      <div class="vd-tlib-badges">
+        {{#each badges}}
+        <span class="vd-tlib-badge b-{{kind}}"><i class="fa-solid {{icon}}" aria-hidden="true"></i> {{label}}</span>
+        {{/each}}
+      </div>
+      {{/if}}
+
+      <footer class="vd-tlib-card-foot">
+        <button type="button" class="vd-tbtn sm accent" data-action="createTome" data-id="{{id}}">
+          <i class="fa-solid fa-feather-pointed" aria-hidden="true"></i> Создать и открыть
+        </button>
+        <button type="button" class="vd-tbtn sm primary" data-action="createAndShow" data-id="{{id}}" data-tooltip="Создать артефакт, выдать игрокам право просмотра и сразу выложить на стол">
+          <i class="fa-solid fa-eye" aria-hidden="true"></i> Сразу на стол игрокам
+        </button>
+      </footer>
+    </article>
+    {{/each}}
+
+    <div class="vd-tlib-empty" data-tlib-empty{{#if (gt visibleCount 0)}} hidden{{/if}}>
+      <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+      <p>Подходящих шаблонов не найдено. Сбросьте фильтр или выберите другую категорию.</p>
+    </div>
+  </section>
+</div>

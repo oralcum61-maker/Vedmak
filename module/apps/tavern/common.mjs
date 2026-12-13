@@ -17,18 +17,20 @@ export const TAVERN_GAMES = {
     hint: "Каждый кладёт 10 кр. в кучу. Змея бросает Внимание (12 + d10); перебил Ловкостью рук — 5 кр. из кучи, нет — Уклонение против укуса (10 + d10), иначе яд." },
   fillet: { short: "Филе", label: "Филе из пяти пальцев", min: 1, max: 1, icon: "fa-solid fa-hand",
     hint: "Владение лёгкими клинками СЛ 12; после удачного удара можно ускориться (СЛ +3). После двух ускорений предел ставок удваивается, и после удара на новом темпе можно закончить." },
+  knives: { short: "Ножи", label: "Метание ножей", min: 2, max: 4, icon: "fa-solid fa-bullseye",
+    hint: "По 3 броска в деревянную мишень (Лёгкие клинки или Атлетика): яблочко 10, кольцо 6, край 3. На 3-м броске доступен риск «Ва-банк ×2»." },
   gwent: { short: "Гвинт", label: "Гвинт", min: 2, max: 2, icon: "fa-solid fa-layer-group",
-    hint: "До трёх раундов, побеждает выигравший два. В начале раунда d10 по таблице, поправка — к Азартным играм или Тактике. Колода даёт ±." },
+    hint: "Быстрый Гвинт (3 раунда по навыкам и таблице d10) либо Карточный стол 2.0 с колодами четырёх фракций, рядами, погодой, шпионами и героями." },
   brawl: { short: "Драка", label: "Кулачный бой", min: 0, max: 0, icon: "fa-solid fa-hand-back-fist",
-    hint: "Обычный бой системы: по пояс, без доспехов, кастетов и спрятанного оружия. Побеждает оставшийся в сознании или тот, кому сдались." },
+    hint: "Кулачный ринг прямо в таверне (приёмы, нелетальные ПЗ, Вын и ставки толпы) или классический бой на сцене в трекере инициативы." },
   inn: { short: "Корчма", label: "Заведение («Покидая Дорогу»)", min: 0, max: 0, icon: "fa-solid fa-signs-post",
-    hint: "Конструктор таверны, постоялого двора, клуба, ночлежки или борделя: комнаты, услуги по СЛ, вывеска, причуда и гость." }
+    hint: "Конструктор таверны, постоялого двора, клуба, ночлежки или борделя: комнаты, услуги по СЛ, вывеска, причуда, гость и быстрый переход к ночлегу." }
 };
 
-/** Игры с банком: филе ставят зрители (предел — проверка Азартных игр), кулачный бой — обычный бой. */
-export const BANK_GAMES = ["armwrestle", "poker", "drinking", "hoard", "gwent"];
+/** Игры с банком: филе ставят зрители (предел — проверка Азартных игр), кулачный ринг — свой банк + ставки толпы. */
+export const BANK_GAMES = ["armwrestle", "poker", "drinking", "hoard", "gwent", "knives"];
 export const HOARD_STAKE = 10;
-export const TAVERN_STATUSES = new Set(["intoxicated", "nauseated", "poisoned"]);
+export const TAVERN_STATUSES = new Set(["intoxicated", "nauseated", "poisoned", "bleeding"]);
 
 /** Доля в процентах для шкал. */
 export const pct = (v, max) => (max > 0 ? Math.max(0, Math.min(100, Math.round((Number(v) || 0) / max * 100))) : 0);
@@ -117,7 +119,12 @@ export async function openTavernRulesJournal() {
 }
 
 /** Подпись главной кнопки хода для выбранной игры. */
-export function turnLabel(game, state) {
+export function turnLabel(game, state, { gwentMode = "quick" } = {}) {
+  if (game === "gwent" && gwentMode === "table") return "Раздать карты";
+  if (game === "knives") {
+    if (!state.started) return "Начать метание";
+    return state.tiebreak ? "Бросок (тай-брейк)" : "Бросить нож";
+  }
   return {
     armwrestle: "Раунд", drinking: "Налить порцию", hoard: "Раунд со змеёй", fillet: "Удар ножом",
     gwent: `Раунд ${Math.min(3, (state.round ?? 0) + 1)}`, poker: "Бросить кости"
@@ -125,14 +132,32 @@ export function turnLabel(game, state) {
 }
 
 /** Справочная строка «что делать сейчас» для ясного понимания фазы игры. */
-export function phaseInfo({ game, cfg, state, players, spectators, ready }) {
+export function phaseInfo({ game, cfg, state, players, spectators, ready, brawlMode = "ring", gwentMode = "quick" }) {
   const count = players.length;
   if (game === "inn") return null;
   if (game === "brawl") {
-    if (count < 2) return { cls: "wait", icon: "fa-solid fa-user-plus", text: `Посадите хотя бы 2 бойцов (сейчас ${count}), затем нажмите «Начать бой».` };
-    return { cls: "ready", icon: "fa-solid fa-hand-back-fist", text: `Бойцов готово: ${count} — нажмите «Начать бой», чтобы перенести их в трекер инициативы.` };
+    if (brawlMode === "scene") {
+      if (count < 2) return { cls: "wait", icon: "fa-solid fa-user-plus", text: `Посадите хотя бы 2 бойцов (сейчас ${count}), затем нажмите «Начать бой».` };
+      return { cls: "ready", icon: "fa-solid fa-hand-back-fist", text: `Бойцов готово: ${count} — нажмите «Начать бой», чтобы перенести их в трекер инициативы.` };
+    }
+    if (state.done) {
+      const winner = players.find(p => p.uuid === state.winner);
+      if (winner) {
+        return { cls: "win", icon: "fa-solid fa-trophy", text: `Бой окончен: победа ${winner.name}${state.endReason ? ` (${state.endReason})` : ""}${state.pot ? ` · банк ${state.pot} кр.` : ""} · «Заново» для нового боя.` };
+      }
+      return { cls: "draw", icon: "fa-solid fa-scale-balanced", text: `Обоюдный нокаут — ничья · нажмите «Заново» для нового боя.` };
+    }
+    if (count < 2) return { cls: "wait", icon: "fa-solid fa-user-plus", text: `Для ринга нужно 2 бойца (сейчас ${count}). Посадите обоих и при желании добавьте ставки толпы.` };
+    if (!state.ringActive) return { cls: "ready", icon: "fa-solid fa-hand-back-fist", text: "Укажите ставки бойцов и толпы (по желанию), затем нажмите «Выйти в круг»." };
+    const [f0, f1] = players;
+    const waiting = [f0, f1].filter(f => f && !f.stance).map(f => f.name);
+    if (!waiting.length) return { cls: "ready", icon: "fa-solid fa-burst", text: "Оба бойца выбрали приём — нажмите «Обмен ударами»!" };
+    return { cls: "play", icon: "fa-solid fa-hand-fist", text: `Раунд ${(state.round ?? 0) + 1}: выберите приём втайне от соперника. Ждём: ${waiting.join(", ")}.` };
   }
   if (state.done) {
+    if (game === "poker" && state.scandal) {
+      return { cls: "draw", icon: "fa-solid fa-fire-flame-curved", text: `Скандал! ${state.scandal.cheaterName} пойман на шулерстве — банк уходит ${state.scandal.victimName}. Можно сразу перейти в кулачный бой!` };
+    }
     if (game === "hoard") {
       const best = Math.max(0, ...players.map(p => p.coins ?? 0));
       const champs = players.filter(p => (p.coins ?? 0) === best).map(p => p.name).join(", ");
@@ -158,10 +183,18 @@ export function phaseInfo({ game, cfg, state, players, spectators, ready }) {
     return { cls: "wait", icon: "fa-solid fa-user-plus", text: `Нужно участников: ${need} (сейчас ${count}). Добавьте их сверху или выберите из списка.` };
   }
   if (game === "poker") {
-    if (!state.rolled) return { cls: "ready", icon: "fa-solid fa-dice", text: "Укажите ставки (по желанию) и нажмите «Бросить кости»." };
+    if (state.handDone) {
+      const hw = players.find(p => p.uuid === state.handWinner);
+      return { cls: "ready", icon: "fa-solid fa-dice", text: `${hw ? `Раздача за ${hw.name}` : "Ничья в раздаче"} — нажмите «Следующая раздача» (матч до 2 побед).` };
+    }
+    if (!state.rolled) return { cls: "ready", icon: "fa-solid fa-dice", text: "Укажите ставки, при желании включите «Матч до 2 побед» и нажмите «Бросить кости»." };
+    if (state.pendingRaise) {
+      const opp = players.find(p => p.uuid === state.pendingRaise.toUuid);
+      return { cls: "ready", icon: "fa-solid fa-coins", text: `${state.pendingRaise.byName} повышает ставку на +${state.pendingRaise.amount} кр. — ждём ответ ${opp?.name ?? "соперника"} (Уравнять или Пас).` };
+    }
     const waiting = players.filter(p => !p.acted).map(p => p.name);
     if (!waiting.length) return { cls: "ready", icon: "fa-solid fa-eye", text: "Оба игрока готовы — нажмите «Вскрыться», чтобы определить победителя." };
-    return { cls: "play", icon: "fa-solid fa-hand-pointer", text: `Щёлкните по костям для переброса → «Перебросить» или «Оставить». Ждём: ${waiting.join(", ")}.` };
+    return { cls: "play", icon: "fa-solid fa-hand-pointer", text: `Можно повысить ставку, либо щёлкнуть по костям → «Перебросить» / «Оставить». Ждём: ${waiting.join(", ")}.` };
   }
   if (game === "fillet") {
     const speed = state.speed ?? 0;
@@ -174,6 +207,16 @@ export function phaseInfo({ game, cfg, state, players, spectators, ready }) {
     }
     if (!hitsAt) return { cls: "play", icon: "fa-solid fa-fire", text: `Темп ×${speed} (СЛ ${dc}) — предел ставок удвоен! Нанесите удар на новом темпе, чтобы открыть «Закончить».` };
     return { cls: "ready", icon: "fa-solid fa-trophy", text: `Удар на ×${speed} прошёл — можно «Закончить» и забрать ставки, либо ускориться ещё (СЛ ${dc + 3}).` };
+  }
+  if (game === "knives") {
+    if (!state.started) return { cls: "ready", icon: "fa-solid fa-bullseye", text: "Укажите ставки и навык (Клинки / Атлетика), затем нажмите «Начать метание»." };
+    const curUuid = state.turnQueue?.[state.turnPos ?? 0];
+    const cur = players.find(p => p.uuid === curUuid);
+    const num = (cur?.throws?.length ?? 0) + 1;
+    if (state.tiebreak) {
+      return { cls: "play", icon: "fa-solid fa-bullseye", text: `Тай-брейк за победу! Бросает ${cur?.name ?? "игрок"}.` };
+    }
+    return { cls: "play", icon: "fa-solid fa-bullseye", text: `Бросок ${Math.min(3, num)} из 3: у линии ${cur?.name ?? "игрок"}${num === 3 ? " (можно объявить «Ва-банк ×2»!)" : ""}.` };
   }
   if (game === "armwrestle") {
     if (!state.started) return { cls: "ready", icon: "fa-solid fa-hand-fist", text: "Укажите ставки и поправки «±» (приёмы/допинг), затем нажмите «Раунд»." };
@@ -189,6 +232,18 @@ export function phaseInfo({ game, cfg, state, players, spectators, ready }) {
     return { cls: "play", icon: "fa-solid fa-coins", text: `В куче осталось ${state.pile ?? 0} кр. Перебейте Внимание змеи Ловкостью рук, иначе — Уклонение от укуса.` };
   }
   if (game === "gwent") {
+    if (gwentMode === "table") {
+      if (!state.started) return { cls: "ready", icon: "fa-solid fa-layer-group", text: "Выберите фракции и ставки, затем нажмите «Раздать карты» (по 7 карт из колоды из 12)." };
+      if (state.pendingChoice) {
+        const picker = players.find(p => p.uuid === state.pendingChoice.playerUuid);
+        const what = state.pendingChoice.type === "decoy" ? "карту на поле для замены Чучелом"
+          : state.pendingChoice.type === "horn" ? "ряд для Командирского рога"
+          : "отряд из сброса для Медика";
+        return { cls: "ready", icon: "fa-solid fa-hand-pointer", text: `${picker?.name ?? "Игрок"} выбирает ${what}.` };
+      }
+      const turnPlayer = players.find(p => p.uuid === state.turnUuid);
+      return { cls: "play", icon: "fa-solid fa-layer-group", text: `Раунд ${state.round ?? 1} из 3 · ход ${turnPlayer?.name ?? "игрока"}: сыграйте карту из руки или нажмите «Пас».` };
+    }
     if (!state.started) return { cls: "ready", icon: "fa-solid fa-layer-group", text: "Выберите навык (или оставьте «лучший») и бонус колоды в «±», затем нажмите «Раунд 1»." };
     return { cls: "play", icon: "fa-solid fa-layer-group", text: `Раунд ${Math.min(3, (state.round ?? 0) + 1)} из 3: побеждает первый с двумя выигранными раундами.` };
   }
@@ -196,7 +251,7 @@ export function phaseInfo({ game, cfg, state, players, spectators, ready }) {
 }
 
 /** Базовый контекст места участника за столом (портрет, ставка, «±», ПЗ и Вын). */
-export function buildSeat(p, { game, started, bank, locked, stake }) {
+export function buildSeat(p, { game, started, bank, locked, stake, brawlRing = false }) {
   const X = resolveActor(p.uuid);
   const crowns = X?.system?.money ? (X.system.money.crowns ?? 0) : null;
   const staVal = X?.system?.sta?.value ?? 0;
@@ -208,6 +263,8 @@ export function buildSeat(p, { game, started, bank, locked, stake }) {
     else if (game === "drinking") skillHint = `Стойкость ${skillBase(X, "endurance")}`;
     else if (game === "hoard") skillHint = `Ловк. рук ${skillBase(X, "sleight")} · Укл. ${skillBase(X, "dodge")}`;
     else if (game === "fillet") skillHint = `Лёгк. клинки ${skillBase(X, "smallBlades")}`;
+    else if (game === "knives") skillHint = `Клинки ${skillBase(X, "smallBlades")} · Атл. ${skillBase(X, "athletics")}`;
+    else if (game === "brawl") skillHint = `Борьба ${skillBase(X, "brawling")} · Укл. ${skillBase(X, "dodge")}`;
   }
   const status = [
     p.out ? "выбыл" : "",
@@ -219,8 +276,8 @@ export function buildSeat(p, { game, started, bank, locked, stake }) {
     uuid: p.uuid, name: p.name, img: p.img, mod: p.mod ?? 0, bet: p.bet ?? 0, out: !!p.out,
     status, skillHint,
     crowns, hasWallet: crowns !== null,
-    stake, started, bank, hoard: game === "hoard",
-    showMod: game !== "poker" && game !== "brawl",
+    stake, started, bank: bank || brawlRing, hoard: game === "hoard",
+    showMod: game !== "poker" && !(game === "brawl" && !brawlRing),
     canRemove: !locked,
     hp: X ? { value: X.system.hp?.value ?? 0, max: X.system.hp?.max ?? 0, pct: pct(X.system.hp?.value, X.system.hp?.max) } : null,
     sta: X ? { value: staVal, max: staMax, pct: pct(staVal, staMax), wound, woundPct: pct(wound, staMax), low: staVal <= wound } : null

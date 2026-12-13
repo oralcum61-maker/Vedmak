@@ -39,10 +39,11 @@ function lookupGmHandoutSecret(handoutId) {
 }
 
 export const HANDOUT_STYLES = {
-  letter:   { label: "Письмо с сургучной печатью", icon: "fa-envelope-open-text", seal: "Печать дома" },
-  notice:   { label: "Объявление с доски",         icon: "fa-scroll",             seal: "Прибито гвоздём" },
-  bestiary: { label: "Вырванная страница бестиария", icon: "fa-book-skull",       seal: "Из архива Каэр Морхена" },
-  cipher:   { label: "Тайная / зашифрованная записка", icon: "fa-user-secret",    seal: "Скрытый смысл" }
+  letter:    { label: "Письмо с сургучной печатью",    icon: "fa-envelope-open-text", seal: "Печать дома" },
+  notice:    { label: "Объявление с доски",            icon: "fa-scroll",             seal: "Прибито гвоздём" },
+  bestiary:  { label: "Вырванная страница бестиария",  icon: "fa-book-skull",         seal: "Из архива Каэр Морхена" },
+  cipher:    { label: "Тайная / зашифрованная записка", icon: "fa-user-secret",       seal: "Скрытый смысл" },
+  parchment: { label: "Состаренная карта / пергамент", icon: "fa-map",                seal: "Картографическая запись" }
 };
 
 export function readHandoutsArchive() {
@@ -58,6 +59,7 @@ function handoutSignature(h) {
     String(h?.title ?? "").trim(),
     String(h?.style ?? "letter"),
     String(h?.seal ?? "").trim(),
+    safeImg(h?.img),
     String(h?.body ?? "").trim(),
     String(h?.secretBody ?? "").trim(),
     String(h?.secretSkill ?? "awareness"),
@@ -66,15 +68,17 @@ function handoutSignature(h) {
 }
 
 export async function saveHandoutToArchive(payload) {
-  if (!game.user?.isGM || !payload?.body) return null;
+  const img = safeImg(payload?.img);
+  if (!game.user?.isGM || (!payload?.body && !img)) return null;
   const store = readHandoutsArchive();
-  const sig = handoutSignature(payload);
+  const sig = handoutSignature({ ...payload, img });
   const prev = store.items.find(x => (payload.id && x.id === payload.id) || handoutSignature(x) === sig);
   const entry = {
     id: prev?.id || payload.id || foundry.utils.randomID(),
     title: payload.title,
     style: payload.style,
     seal: payload.seal,
+    img,
     body: payload.body,
     secretBody: payload.secretBody,
     secretSkill: payload.secretSkill,
@@ -166,6 +170,7 @@ export function renderHandoutOverlay(data) {
     ? String(data.secretBody ?? lookupGmHandoutSecret(data.id)?.secretBody ?? "").trim()
     : "";
   const hasSecret = Boolean(data.hasSecret || gmSecretBody);
+  const img = safeImg(data.img);
   const bodyHtml = cleanHtml(String(data.body ?? "").replace(/\n/g, "<br>"));
   const gmSecretHtml = gmSecretBody ? cleanHtml(gmSecretBody.replace(/\n/g, "<br>")) : "";
 
@@ -179,7 +184,8 @@ export function renderHandoutOverlay(data) {
         <span class="vd-ho-seal"><i class="fa-solid ${HANDOUT_STYLES[styleKey].icon}"></i> ${esc(data.seal || HANDOUT_STYLES[styleKey].seal)}</span>
         <h2>${esc(data.title || "Послание")}</h2>
       </header>
-      <div class="vd-ho-body">${bodyHtml}</div>
+      ${img ? `<figure class="vd-ho-img" style="margin:0 0 12px;text-align:center"><img src="${esc(img)}" alt="${esc(data.title || "")}" data-act="zoomImg" title="Нажмите, чтобы рассмотреть крупнее" style="max-width:100%;max-height:52vh;border-radius:3px;border:1px solid rgba(110,82,45,.55);box-shadow:0 4px 16px rgba(0,0,0,.45);cursor:zoom-in"></figure>` : ""}
+      ${bodyHtml ? `<div class="vd-ho-body">${bodyHtml}</div>` : ""}
       ${hasSecret ? `<div class="vd-ho-secret">
         ${game.user?.isGM
           ? `<div class="vd-ho-secret-open"><b>Скрытые сведения (видно ГМ / при успехе ${esc(skillLabel)} СЛ ${secretDc}):</b><div>${gmSecretHtml}</div></div>`
@@ -198,6 +204,11 @@ export function renderHandoutOverlay(data) {
   const onKey = ev => { if (ev.key === "Escape") close(); };
   wrap.addEventListener("click", async ev => {
     if (ev.target === wrap || ev.target.closest(".vd-spotlight-close")) return close();
+    if (img && ev.target.closest('[data-act="zoomImg"]')) {
+      const Popout = foundry.applications?.apps?.ImagePopout ?? globalThis.ImagePopout;
+      if (Popout) new Popout({ src: img, window: { title: data.title || "Иллюстрация" } }).render({ force: true });
+      return;
+    }
     const dec = ev.target.closest('[data-act="decode"]');
     if (!dec) return;
     const actor = canvas?.tokens?.controlled?.find(t => t.actor?.isOwner && t.actor.type === "character")?.actor
@@ -310,13 +321,14 @@ export async function showWitcherHandout(opts = {}) {
     title: String(opts.title ?? "Послание").trim() || "Послание",
     style: HANDOUT_STYLES[opts.style] ? opts.style : "letter",
     seal: String(opts.seal ?? "").trim(),
+    img: safeImg(opts.img),
     body: String(opts.body ?? "").trim(),
     secretBody: String(opts.secretBody ?? "").trim(),
     secretSkill: SKILLS[opts.secretSkill] ? opts.secretSkill : "awareness",
     secretDc: Math.max(5, Math.min(30, Number(opts.secretDc) || 14)),
     targetUsers: Array.isArray(opts.targetUsers) ? opts.targetUsers : []
   };
-  if (!payload.body) return refuse("Введите текст раздатки.");
+  if (!payload.body && !payload.img) return refuse("Введите текст или укажите изображение раздатки.");
 
   let handoutId = String(opts.id ?? "").trim() || foundry.utils.randomID();
   if (!opts.skipArchive) {
@@ -345,10 +357,16 @@ export async function showWitcherHandout(opts = {}) {
       ?? await Folder.create({ name: "Раздатки", type: "JournalEntry", color: "#5e4626" });
     const ownership = { default: payload.targetUsers.length ? CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE : CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER };
     for (const uid of payload.targetUsers) ownership[uid] = CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER;
+    const imgSection = payload.img
+      ? `<figure class="vd-ho-img"><img src="${esc(payload.img)}" alt="${esc(payload.title)}"></figure>`
+      : "";
+    const bodySection = payload.body
+      ? `<p>${esc(payload.body).replace(/\n/g, "<br>")}</p>`
+      : "";
     const secretSection = payload.secretBody
       ? `<section class="secret"><p><strong>Скрытые сведения (${esc(skillLabel)}, СЛ ${payload.secretDc}):</strong></p><p>${esc(payload.secretBody).replace(/\n/g, "<br>")}</p></section>`
       : "";
-    const content = `<p><em>${esc(payload.seal || styleMeta.seal)}</em></p><p>${esc(payload.body).replace(/\n/g, "<br>")}</p>${secretSection}`;
+    const content = `<p><em>${esc(payload.seal || styleMeta.seal)}</em></p>${imgSection}${bodySection}${secretSection}`;
     await JournalEntry.create({
       name: payload.title,
       folder: folder.id,
@@ -359,6 +377,7 @@ export async function showWitcherHandout(opts = {}) {
             id: handoutId,
             style: payload.style,
             seal: payload.seal,
+            img: payload.img,
             hasSecret: Boolean(payload.secretBody),
             secretSkill: payload.secretSkill,
             secretDc: payload.secretDc,
@@ -380,6 +399,7 @@ export async function showWitcherHandout(opts = {}) {
     title: payload.title,
     style: payload.style,
     seal: payload.seal,
+    img: payload.img,
     body: payload.body,
     hasSecret: Boolean(payload.secretBody),
     secretSkill: payload.secretSkill,
@@ -405,6 +425,7 @@ export class HandoutsSpotlightApp extends HandlebarsApplicationMixin(Application
     position: { width: 760, height: 680 },
     actions: {
       sendHandout: HandoutsSpotlightApp.#onSendHandout,
+      pickHandoutImg: HandoutsSpotlightApp.#onPickHandoutImg,
       spotlightToken: HandoutsSpotlightApp.#onSpotlightToken,
       spotlightCustom: HandoutsSpotlightApp.#onSpotlightCustom,
       replayHandout: HandoutsSpotlightApp.#onReplayHandout,
@@ -424,6 +445,7 @@ export class HandoutsSpotlightApp extends HandlebarsApplicationMixin(Application
     title: "",
     style: "letter",
     seal: "",
+    img: "",
     body: "",
     secretBody: "",
     secretSkill: "awareness",
@@ -447,6 +469,7 @@ export class HandoutsSpotlightApp extends HandlebarsApplicationMixin(Application
       title: String(root.querySelector('input[name="hoTitle"]')?.value ?? ""),
       style: String(root.querySelector('select[name="hoStyle"]')?.value ?? "letter"),
       seal: String(root.querySelector('input[name="hoSeal"]')?.value ?? ""),
+      img: safeImg(root.querySelector('input[name="hoImg"]')?.value ?? ""),
       body: String(root.querySelector('textarea[name="hoBody"]')?.value ?? ""),
       secretBody: String(root.querySelector('textarea[name="hoSecret"]')?.value ?? ""),
       secretSkill: String(root.querySelector('select[name="hoSkill"]')?.value ?? "awareness"),
@@ -469,6 +492,7 @@ export class HandoutsSpotlightApp extends HandlebarsApplicationMixin(Application
         style: it.style,
         styleLabel: st.label,
         icon: st.icon,
+        hasImg: Boolean(safeImg(it.img)),
         hasSecret: Boolean(String(it.secretBody ?? "").trim()),
         secretSkillLabel: SKILLS[it.secretSkill]?.label ?? "Внимание",
         secretDc: Number(it.secretDc) || 14,
@@ -529,6 +553,23 @@ export class HandoutsSpotlightApp extends HandlebarsApplicationMixin(Application
     });
   }
 
+  static async #onPickHandoutImg() {
+    this.#captureDraft();
+    const FP = foundry.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker;
+    if (!FP) return;
+    const fp = new FP({
+      type: "image",
+      current: this.#draft.img || "",
+      callback: path => {
+        const clean = safeImg(path);
+        this.#draft.img = clean;
+        const inp = this.element?.querySelector('input[name="hoImg"]');
+        if (inp) inp.value = clean;
+      }
+    });
+    fp.browse();
+  }
+
   static async #onLoadHandout(_event, target) {
     const id = target?.dataset?.id || target?.closest("[data-id]")?.dataset?.id;
     const entry = readHandoutsArchive().items.find(x => x.id === id);
@@ -538,6 +579,7 @@ export class HandoutsSpotlightApp extends HandlebarsApplicationMixin(Application
       title: String(entry.title ?? ""),
       style: HANDOUT_STYLES[entry.style] ? entry.style : "letter",
       seal: String(entry.seal ?? ""),
+      img: safeImg(entry.img),
       body: String(entry.body ?? ""),
       secretBody: String(entry.secretBody ?? ""),
       secretSkill: SKILLS[entry.secretSkill] ? entry.secretSkill : "awareness",

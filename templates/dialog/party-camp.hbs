@@ -1,9 +1,9 @@
 <div class="vedmak-roll-dialog camp-body">
-  <header class="dlg-head">
+  <header class="dlg-head camp-hearth-head">
     <div class="dlg-ident">
-      <span class="dlg-title">Привал и лагерь отряда</span>
+      <span class="dlg-title">Привал у костра</span>
       <span class="dlg-sub">{{dateLine}} · <i class="{{weatherGlyph}}" aria-hidden="true"></i> {{weatherLabel}}</span>
-      {{#if locationLabel}}<span class="dlg-sub camp-loc">{{locationLabel}}</span>{{/if}}
+      {{#if locationLabel}}<span class="dlg-sub camp-loc"><i class="fa-solid fa-compass" aria-hidden="true"></i>{{locationLabel}}</span>{{/if}}
     </div>
     <div class="dlg-base"><span class="cap">СРОК</span><b data-camp-badge>{{initialBadge}}</b></div>
   </header>
@@ -23,6 +23,33 @@
       <span class="hint grow">Каждый день: +Отд ПЗ при уходе и −1 дн. заживления вылеченных критов.</span>
     </div>
 
+    {{#if hasTransport}}
+    <section class="camp-sec camp-transport-box" data-camp-transport-box>
+      <div class="camp-sec-h">
+        <span class="cap">Укрытие транспорта отряда</span>
+        <button type="button" class="camp-mini-btn" data-action="openTransport" data-tooltip="Открыть окно транспорта и багажника">
+          <i class="{{transport.icon}}" aria-hidden="true"></i> Транспорт
+        </button>
+      </div>
+      <div class="camp-transport-card">
+        <label class="camp-transport-toggle">
+          <input type="checkbox" name="useTransport" checked>
+          <img src="{{transport.img}}" alt="{{transport.name}}" width="34" height="34" loading="lazy" decoding="async">
+          <span class="camp-transport-meta">
+            <b>{{transport.name}} <small>({{transport.presetShort}})</small></b>
+            <span class="camp-transport-tags">
+              <span class="camp-tag gold">Укрытие +{{transport.shelterBonus}}</span>
+              {{#if transport.sleepHpBonus}}<span class="camp-tag ok">+{{transport.sleepHpBonus}} ПЗ · защита от дождя/снега</span>{{/if}}
+              {{#if transport.hasAlchBench}}<span class="camp-tag">Алхим. стойка</span>{{/if}}
+              {{#if transport.hasToolRack}}<span class="camp-tag">Кузнечный ларь</span>{{/if}}
+            </span>
+          </span>
+        </label>
+        <p class="camp-shelter-note" data-camp-shelter-note>{{shelterNote}}</p>
+      </div>
+    </section>
+    {{/if}}
+
     {{#if estates.length}}
     <section class="camp-sec">
       <div class="camp-sec-h"><span class="cap">Отдых во владении</span></div>
@@ -35,19 +62,64 @@
     </section>
     {{/if}}
 
+    <section class="camp-sec" data-camp-tavern-box{{#unless isTavernInit}} hidden{{/unless}}>
+      <div class="camp-sec-h">
+        <span class="cap">Ночлег в корчме{{#if innName}} · {{innName}}{{/if}}</span>
+        <small>0 — бесплатно</small>
+      </div>
+      <div class="camp-grid2 camp-care-grid">
+        <label class="camp-field">
+          <span class="cap">Цена комнаты (кр./ночь)</span>
+          <input type="number" name="roomCost" value="{{initialRoomCost}}" min="0" step="1">
+        </label>
+        <label class="camp-field">
+          <span class="cap">Кто оплачивает</span>
+          <select name="roomPayer">
+            {{#each roomPayers}}<option value="{{uuid}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+        </label>
+      </div>
+    </section>
+
+    {{#if hasRawMeat}}
+    <section class="camp-sec" data-camp-meat-box>
+      <label class="plate">
+        <input type="checkbox" name="cookRawMeat" checked>
+        <span class="plate-text">Приготовить сырое мясо на костре (снимает «Запах крови»)</span>
+        <b class="plate-value">×{{rawMeatTotal}}</b>
+      </label>
+    </section>
+    {{/if}}
+
     <section class="camp-sec">
-      <div class="camp-sec-h"><span class="cap">Отряд на привале</span></div>
+      <div class="camp-sec-h">
+        <span class="cap">Отряд и ночные роли</span>
+        <button type="button" class="camp-mini-btn" data-action="autoAssignRoles" data-tooltip="Подобрать оптимальные вахты и роли по навыкам героев">
+          <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Распределить роли
+        </button>
+      </div>
       <div class="camp-heroes">
         {{#each heroes}}
-        <label class="camp-hero{{#if hurt}} hurt{{/if}}">
-          <input type="checkbox" name="heroUuid" value="{{uuid}}" {{#if checked}}checked{{/if}}>
-          <img src="{{img}}" alt="{{name}}" width="28" height="28" loading="lazy" decoding="async">
-          <span class="camp-hero-name">
-            <b>{{name}}</b>
-            <small>ПЗ {{hp}} · Вын {{sta}} · Отд {{rec}}{{#if tox}} · Токс {{tox}}%{{/if}}{{#if treated}} · крит {{treated}}{{/if}}{{#if rawCrits}} · <em class="bad">нелеч. {{rawCrits}}</em>{{/if}}</small>
-          </span>
-        </label>
+        <div class="camp-hero{{#if hurt}} hurt{{/if}}" data-hero-name="{{name}}">
+          <label class="camp-hero-top">
+            <input type="checkbox" name="heroUuid" value="{{uuid}}" {{#if checked}}checked{{/if}}>
+            <img src="{{img}}" alt="{{name}}" width="28" height="28" loading="lazy" decoding="async">
+            <span class="camp-hero-name">
+              <b>{{name}}</b>
+              <small>ПЗ {{hp}} · Вын {{sta}} · Отд {{rec}}{{#if tox}} · Токс {{tox}}%{{/if}}{{#if treated}} · крит {{treated}}{{/if}}{{#if rawCrits}} · <em class="bad">нелеч. {{rawCrits}}</em>{{/if}}</small>
+            </span>
+          </label>
+          <div class="camp-hero-role" data-camp-role-wrap>
+            <select name="role_{{id}}" data-hero-role="{{uuid}}" aria-label="Ночная роль — {{name}}">
+              {{#each roles}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+            </select>
+          </div>
+        </div>
         {{/each}}
+      </div>
+      <div class="camp-watch-strip" data-camp-watch-strip>
+        <i class="fa-solid fa-eye" aria-hidden="true"></i>
+        <span data-camp-watch-summary>Ночные вахты: проверяются автоматически по Вниманию</span>
       </div>
     </section>
 
@@ -79,21 +151,34 @@
       </div>
     </section>
 
-    <div class="camp-grid2 camp-watch-grid">
-      <label class="camp-field" data-camp-watch-box>
-        <span class="cap">Ночной дозор (Внимание)</span>
-        <select name="watchUuid">
-          {{#each guards}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-        </select>
-      </label>
-      {{#if isGM}}
-      <div class="camp-time-opts">
-        <label class="plate"><input type="checkbox" name="advanceTime" checked>
-          <span class="plate-text">Сдвинуть календарь и карту</span></label>
-        <label class="plate" data-camp-dawn-box><input type="checkbox" name="toDawn">
-          <span class="plate-text">Спать ровно до рассвета</span></label>
+    <section class="camp-sec camp-foot-opts">
+      <div class="camp-grid2 camp-watch-grid">
+        <div class="camp-time-opts" data-camp-rations-box>
+          <label class="plate">
+            <input type="checkbox" name="consumeRations" {{#if consumeRationsDefault}}checked{{/if}}>
+            <span class="plate-text">Списать пайки (1/героя{{#if transport.needsFodder}} + фураж{{/if}})</span>
+            <b class="plate-value">{{rations.totalUnits}} ед.</b>
+          </label>
+          <small class="camp-ration-sub">
+            В сумках: {{rations.partyUnits}}{{#if rations.hasCargo}} · в багажнике: {{rations.cargoUnits}}{{/if}} (хватит на {{rations.daysAvailable}} дн.)
+          </small>
+        </div>
+        {{#if isGM}}
+        <div class="camp-time-opts">
+          <label class="plate"><input type="checkbox" name="advanceTime" checked>
+            <span class="plate-text">Сдвинуть календарь и карту</span></label>
+          <label class="plate" data-camp-dawn-box><input type="checkbox" name="toDawn">
+            <span class="plate-text">Спать ровно до рассвета</span></label>
+        </div>
+        {{/if}}
       </div>
-      {{/if}}
-    </div>
+    </section>
   </div>
+
+  <footer class="form-footer camp-footer">
+    <button type="button" class="camp-btn-go" data-action="confirmCamp">
+      <i class="fa-solid fa-fire" aria-hidden="true"></i> Разбить лагерь
+    </button>
+    <button type="button" class="camp-btn-cancel" data-action="cancelCamp">Отмена</button>
+  </footer>
 </div>

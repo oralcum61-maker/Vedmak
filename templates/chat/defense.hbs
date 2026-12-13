@@ -41,6 +41,8 @@
     {{#if canApplyEffects}}<button type="button" class="primary" data-vedmak="applySpellEffects">Применить эффекты</button>{{/if}}
     {{#if hitStatusLabel}}<button type="button" data-vedmak="applyHitStatus">{{hitStatusLabel}}</button>{{/if}}
     {{#if treeIgnore}}{{#unless treeIgnoreUsed}}<button type="button" data-vedmak="treeIgnoreBlow" data-tooltip="Воин: 10 Вын, Тел + уровень выше атаки — крит отменён. Осталось на партию: {{treeIgnore.left}}">Игнорировать удар (10 Вын)</button>{{/unless}}{{/if}}
+    {{#if treeOcelot}}{{#unless treeOcelotUsed}}<button type="button" data-vedmak="treeOcelot" data-tooltip="Мастер меча: Реа + уровень против Реа ×3 нападавшего ({{treeOcelot.dc}}) — отменяет провал и даёт повторное уклонение">Реакция оцелота (СЛ {{treeOcelot.dc}})</button>{{/unless}}{{/if}}
+    {{#if treeClarity}}{{#unless treeClarityUsed}}<button type="button" data-vedmak="treeClarity" data-tooltip="Наёмник: Воля + уровень (СЛ 16) — снижает превышение атаки на (итог − 16). Осталось: {{treeClarity.left}}">Боевая ясность</button>{{/unless}}{{/if}}
     {{#if treeMoment}}{{#unless treeMomentUsed}}<button type="button" data-vedmak="treeMoment" data-tooltip="Кулачный боец: против Реа ×3 нападавшего ({{treeMoment.dc}}) — отбросить и сбить с ног">Воспользоваться моментом</button>{{/unless}}{{/if}}
     {{#if treeCalc}}{{#unless treeCalcUsed}}<button type="button" data-vedmak="treeCalc" data-tooltip="Ловчий: 3 Вын, против {{treeCalc.dc}} — снаряд попадает с половиной урона">Расчётный выстрел (3 Вын)</button>{{/unless}}{{/if}}
     {{#if treeCripple.amount}}{{#unless treeCrippleApplied}}<button type="button" data-vedmak="treeCripple">Калечащая рана: {{treeCripple.label}} −{{treeCripple.amount}}</button>{{/unless}}{{/if}}

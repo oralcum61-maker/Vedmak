@@ -31,7 +31,18 @@ import {
 } from "./common.mjs";
 import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
 import { attackDialog } from "./dialog.mjs";
-import { treeAttackParts, applyTreeArmorPiercing, treeDamageBonuses, consumeNextAttack } from "../tree-abilities.mjs";
+import { treeAttackParts, applyTreeArmorPiercing, treeDamageBonuses, consumeNextAttack, attackClarityOffer } from "../tree-abilities.mjs";
+import { underwaterBonuses } from "../../crafting/alchemy-triggers.mjs";
+
+/** Ситуационный модификатор атаки с учётом алхимии под водой («Косатка» / «Отвар из жагницы»). */
+function attackSituationFor(actor, key) {
+  const s = ATTACK_SITUATIONS[key];
+  if (!s || key !== "water") return s;
+  const uw = underwaterBonuses(actor);
+  if (uw.noWaterCombatPenalty) return { ...s, mod: 0, label: `${s.label} — ${uw.sources[0] || "Жагница"}: без штрафа` };
+  if (uw.clearSight && s.mod < 0) return { ...s, mod: Math.trunc(s.mod / 2), label: `${s.label} — ${uw.sources[0] || "Косатка"}: штраф ÷2` };
+  return s;
+}
 
 /** Режимы чата, в которых карточку атаки видит не каждый. */
 const HIDDEN_MODES = new Set(["gm", "blind", "self", "gmroll", "blindroll", "selfroll"]);
@@ -212,8 +223,15 @@ export async function rollAttack(actor, src, targets, cfg) {
     parts.push({ label: `Дистанция: ${RANGE_BANDS[cfg.band].label}`, value: RANGE_BANDS[cfg.band].mod });
   }
   for (const key of cfg.situations ?? []) {
-    const s = ATTACK_SITUATIONS[key];
-    if (s) parts.push({ label: s.label, value: s.mod });
+    const s = attackSituationFor(actor, key);
+    if (s) parts.push({ label: s.label, value: s.mod, always: key === "water" && !s.mod });
+  }
+  // «Взгляд охотника» (Браконьер / Охотник): прицеливание свыше 3 раундов отдельным слагаемым (не действует при Быстром выхватывании)
+  const hunterAim = !cfg.situations?.includes("quickDraw") && !cfg.situations?.some(k => /^aim\d$/.test(k))
+    ? Math.max(0, Math.floor(Number(cfg.hunterAimBonus) || 0))
+    : 0;
+  if (hunterAim > 3) {
+    parts.push({ label: `Прицеливание (${hunterAim} р., Взгляд охотника)`, value: hunterAim });
   }
   // Способности древа: «Тактическое преимущество» против цели, «Максимальная дистанция» против штрафа дистанции
   parts.push(...treeAttackParts(actor, target0, {
@@ -493,6 +511,7 @@ export async function rollAttack(actor, src, targets, cfg) {
     fumbleLabel: roll.fumble ? CONFIG.VEDMAK.FUMBLES[fumbleKind].label : "",
     fumble: roll.fumble ? { kind: fumbleKind, value: roll.fumbleValue, itemId: src.item?.id ?? null } : null,
     fumbleAuto: !!(roll.fumble && fumbleEffect(fumbleKind, roll.fumbleValue)),
+    treeClarity: attackClarityOffer(actor, src.item?.id ?? null, roll),
     targets,
     notes,
     attackerUnseen: unveil && !inv.revealed,
@@ -564,22 +583,28 @@ export async function attack(actor, source, opts = {}) {
     }
   }
   const targets = opts.targets ?? currentTargets();
-  // Набранное прицеливание по этой цели — отмеченным пунктом «Прицеливание N раунд(а)»
+  // Набранное прицеливание по этой цели — отмеченным пунктом «Прицеливание N раунд(а)» или «Взглядом охотника» (> 3)
   const aimed = aimBonus(actor, targets[0]?.tokenUuid ?? null);
   let situations = [...(opts.situations ?? [])];
   // Заявленное в трекере «Быстрое выхватывание» (стр. 153): −3 к атаке, бонусы прицеливания не действуют
   const combat = game.combat?.started ? game.combat : null;
   const cb = combatantFor(actor);
   if (cb && cb.getFlag("vedmak", "quickDraw")?.round === combat.round && !situations.includes("quickDraw")) situations.push("quickDraw");
-  if (situations.includes("quickDraw")) situations = situations.filter(k => !/^aim\d$/.test(k));
-  else if (aimed && !situations.some(k => /^aim\d$/.test(k))) situations.push(`aim${aimed}`);
+  let hunterAimBonus = 0;
+  if (situations.includes("quickDraw")) {
+    situations = situations.filter(k => !/^aim\d$/.test(k));
+  } else if (aimed > 3 && !situations.some(k => /^aim\d$/.test(k))) {
+    hunterAimBonus = aimed;
+  } else if (aimed > 0 && !situations.some(k => /^aim\d$/.test(k))) {
+    situations.push(`aim${aimed}`);
+  }
   // «Страх»: −3 к атакам против источника страха (или всех целей, если источник не указан) — работает и при skipDialog
   const firstTarget = resolveActor(targets[0]?.tokenUuid ?? targets[0]?.actorUuid);
   if (isFrightenedOf(actor, firstTarget) && !situations.includes("frightened")) situations.push("frightened");
   let cfg = {
     attackType: opts.attackType ?? src.defaultType, aim: opts.aim ?? "", band: opts.band,
     chargeMeters: opts.chargeMeters ?? 0, gallop: !!opts.gallop, weight: opts.weight ?? "light",
-    situations, extraAction: !!opts.extraAction, mod: opts.mod ?? 0,
+    situations, hunterAimBonus, extraAction: !!opts.extraAction, mod: opts.mod ?? 0,
     damageMod: opts.damageMod ?? 0, luck: opts.luck ?? 0,
     adrenaline: Math.max(0, Number(opts.adrenaline) || 0),
     ctTwoHandWolf: !!opts.ctTwoHandWolf,
@@ -632,6 +657,7 @@ export async function repeatAttack(message) {
   return rollAttack(actor, src, data.targets, {
     ...data.config,
     situations,
+    hunterAimBonus: 0,
     extraAction: false,
     luck: 0,
     adrenaline: 0,

@@ -20,7 +20,14 @@
     </nav>
     <div class="vd-cb-top-acts">
       {{#if isContracts}}
-        {{#if gm}}<button type="button" class="go-btn blood" data-action="addContract">+ Новый заказ</button>{{/if}}
+        {{#if gm}}
+          {{#if isDiorama}}
+          <button type="button" class="go-btn steel" data-action="newWantedPoster" data-tooltip="Создать и прибить плакат «РАЗЫСКИВАЕТСЯ» на Доску"><i class="fa-solid fa-fire"></i> + Плакат розыска</button>
+          <button type="button" class="go-btn blood" data-action="addContract">+ Прибить заказ</button>
+          {{else}}
+          <button type="button" class="go-btn blood" data-action="addContract">+ Новый заказ</button>
+          {{/if}}
+        {{/if}}
       {{else if isFactions}}
         {{#if gm}}
           {{#if dipOn}}<button type="button" class="go-btn steel" data-action="openFactionCatalog" data-tooltip="Добавить любую из 32 канонических фракций Континента">Каталог (32)</button>{{/if}}
@@ -28,6 +35,7 @@
           <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="resetFactions" data-tooltip="Вернуть фракции по умолчанию"><i class="fa-solid fa-rotate-left"></i></button>
         {{/if}}
       {{else if isWanted}}
+        <button type="button" class="go-btn steel" data-action="openWantedPoster" data-tooltip="Создать, прибить на Доску или открыть плакат «РАЗЫСКИВАЕТСЯ»"><i class="fa-solid fa-file-signature"></i> Плакат «Разыскивается»</button>
         {{#if gm}}
           <button type="button" class="go-btn blood" data-action="wantedAudit" data-tooltip="Провести аудит улик и контрабанды в начале сессии">Аудит</button>
           <button type="button" class="go-btn steel" data-action="wantedEnforcers" data-tooltip="Выслать силы преследования через Конструктор столкновений">Каратели</button>
@@ -47,8 +55,202 @@
       {{contextFilterLabel}} <i class="fa-solid fa-xmark" aria-hidden="true"></i>
     </button>
     {{/if}}
+    <div class="vd-cb-view-toggle" role="group" aria-label="Режим отображения">
+      <button type="button" class="vd-cb-vbtn{{#if isListView}} active{{/if}}" data-action="setBoardView" data-view="list" data-tooltip="Классический список и карточка заказа">
+        <i class="fa-solid fa-list" aria-hidden="true"></i> Список
+      </button>
+      <button type="button" class="vd-cb-vbtn{{#if isDiorama}} active{{/if}}" data-action="setBoardView" data-view="diorama" data-tooltip="Деревянная Доска объявлений с прибитыми листовками и плакатами розыска">
+        <i class="fa-solid fa-thumbtack" aria-hidden="true"></i> Доска объявлений
+      </button>
+    </div>
   </div>
 
+  {{#if isDiorama}}
+  <div class="vd-cb-diorama-wrap{{#if drawerContract}} has-drawer{{/if}}">
+    <div class="vd-cb-board">
+      <span class="vd-cb-rivet tl" aria-hidden="true"></span>
+      <span class="vd-cb-rivet tr" aria-hidden="true"></span>
+      <span class="vd-cb-rivet bl" aria-hidden="true"></span>
+      <span class="vd-cb-rivet br" aria-hidden="true"></span>
+
+      <div class="vd-cb-board-bar">
+        <div class="vd-cb-board-plaque">
+          <i class="fa-solid fa-scroll" aria-hidden="true"></i>
+          <span>{{#if hasContextFilter}}{{contextFilterLabel}}{{else}}Доска объявлений{{/if}}</span>
+          <small>заказов: {{contractList.length}} · розыск: {{boardPosters.length}}</small>
+        </div>
+        {{#if gm}}
+        <div class="vd-cb-board-acts">
+          <button type="button" class="vd-cb-mini" data-action="addContract">+ Прибить заказ</button>
+          <button type="button" class="vd-cb-mini" data-action="newWantedPoster">+ Плакат розыска</button>
+        </div>
+        {{/if}}
+      </div>
+
+      <div class="vd-cb-board-scroll">
+        {{#if (gt boardTotalPins 0)}}
+        <div class="vd-cb-pins">
+          {{#each boardPosters}}
+          <article class="vd-pin-card is-wanted{{#if torn}} is-torn{{/if}}{{#unless visible}} hidden-gm{{/unless}}" style="--pin-rot: {{pinTilt}}" data-poster-id="{{id}}">
+            <img class="vd-pin-fastener is-nail" src="systems/vedmak/assets/textures/tomes/prop-iron-nail.webp" alt="" aria-hidden="true">
+            {{#if ../gm}}
+            <div class="vd-pin-gm-tools">
+              <button type="button" class="vd-pin-gm-ico" data-action="toggleBoardPosterVisible" data-tooltip="{{#if visible}}Скрыть плакат от игроков{{else}}Показать плакат игрокам{{/if}}"><i class="fa-solid {{#if visible}}fa-eye{{else}}fa-eye-slash{{/if}}"></i></button>
+              <button type="button" class="vd-pin-gm-ico" data-action="deleteBoardPoster" data-tooltip="Снять плакат с Доски"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            {{/if}}
+            <button type="button" class="vd-pin-hit" data-action="openBoardPoster" data-id="{{id}}">
+              <div class="vd-pin-wanted-kicker">РАЗЫСКИВАЕТСЯ</div>
+              <div class="vd-pin-wanted-hero">
+                <img class="vd-pin-wanted-ava" src="{{img}}" alt="{{name}}" loading="lazy" decoding="async">
+                <div class="vd-pin-wanted-meta">
+                  <strong class="vd-pin-title">{{name}}</strong>
+                  {{#if alias}}<span class="vd-pin-alias">«{{alias}}»</span>{{/if}}
+                  <span class="vd-pin-region"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{regionLabel}}</span>
+                </div>
+              </div>
+              <div class="vd-pin-bounty is-blood">
+                <small>Награда</small>
+                <b>{{reward}}</b>
+              </div>
+              <p class="vd-pin-excerpt">{{topCrime}}{{#if (gt extraCrimesCount 0)}} <em>(+{{extraCrimesCount}})</em>{{/if}}</p>
+              <div class="vd-pin-foot">
+                <span>{{issuer}}</span>
+                {{#unless visible}}<span class="vd-pin-hidden-tag">Скрыт</span>{{/unless}}
+              </div>
+            </button>
+          </article>
+          {{/each}}
+
+          {{#each contractList}}
+          <article class="vd-pin-card is-contract{{#if isOfficialPin}} is-official{{/if}}{{#if dioramaOpen}} is-picked{{/if}}{{#unless visible}} hidden-gm{{/unless}}" style="--pin-rot: {{pinTilt}}" data-pin-card="{{id}}">
+            <img class="vd-pin-fastener {{#if isOfficialPin}}is-seal{{else}}is-nail{{/if}}" src="{{pinImg}}" alt="" aria-hidden="true">
+            <button type="button" class="vd-pin-hit" data-action="inspectPin" data-id="{{id}}">
+              <div class="vd-pin-head">
+                <span class="vd-pin-skulls" title="Опасность: {{skulls}} из 5" aria-label="Опасность: {{skulls}} из 5">{{#each skullList}}<i class="fa-solid fa-skull" aria-hidden="true"></i>{{/each}}</span>
+                {{#if pinStamp}}<span class="vd-pin-stamp t-{{statusTone}}">{{pinStamp}}</span>{{/if}}
+              </div>
+              <strong class="vd-pin-title">{{title}}</strong>
+              {{#if location}}<div class="vd-pin-loc"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{location}}</div>{{/if}}
+              {{#if summaryExcerpt}}<p class="vd-pin-excerpt">{{summaryExcerpt}}</p>{{/if}}
+              <div class="vd-pin-bounty">
+                <small>Награда</small>
+                <b>{{reward}}{{#if rewardIp}} · +{{rewardIp}} ОУ{{/if}}</b>
+              </div>
+              <div class="vd-pin-foot">
+                <span>{{#if client}}{{client}}{{else if factionName}}{{factionName}}{{else}}Объявление{{/if}}</span>
+                {{#if isOverdue}}<span class="vd-pin-overdue">Просрочен</span>{{else if stepsBadge}}<span>{{stepsBadge}}</span>{{/if}}
+                {{#unless visible}}<span class="vd-pin-hidden-tag">Скрыт</span>{{/unless}}
+              </div>
+            </button>
+          </article>
+          {{/each}}
+        </div>
+        {{else}}
+        <div class="vd-cb-board-empty">
+          <i class="fa-solid fa-thumbtack" aria-hidden="true"></i>
+          <p>Доска объявлений пуста.{{#if gm}} Прибейте новый ведьмачий заказ или плакат «РАЗЫСКИВАЕТСЯ».{{/if}}</p>
+        </div>
+        {{/if}}
+      </div>
+    </div>
+
+    {{#with drawerContract}}
+    <aside class="vd-cb-drawer">
+      <header class="vd-cb-drawer-head">
+        <div>
+          <span class="vd-cb-drawer-kicker">Объявление на доске</span>
+          <h3>{{title}}</h3>
+        </div>
+        <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="closePinDrawer" data-tooltip="Закрыть панель осмотра"><i class="fa-solid fa-xmark"></i></button>
+      </header>
+
+      <div class="vd-cb-drawer-scroll">
+        <div class="vd-cb-badges">
+          <span class="vd-cb-badge t-{{statusTone}}"><i class="{{statusIcon}}"></i> {{statusLabel}}</span>
+          <span class="vd-cb-badge vd-cb-skull-badge" title="Опасность: {{skulls}} из 5">{{#each skullList}}<i class="fa-solid fa-skull" aria-hidden="true"></i>{{/each}}</span>
+          {{#if location}}<span class="vd-cb-badge">{{location}}</span>{{/if}}
+          {{#if factionName}}<span class="vd-cb-badge">{{#if factionCrest}}<img class="vd-cb-mini-crest" src="{{factionCrest}}" alt="" loading="lazy" decoding="async">{{else}}<i class="fa-solid fa-shield-halved"></i>{{/if}} {{factionName}}</span>{{/if}}
+          {{#if deadlineLabel}}<span class="vd-cb-badge{{#if isOverdue}} t-bad{{/if}}">{{deadlineLabel}}</span>{{/if}}
+          {{#unless visible}}<span class="vd-cb-badge t-bad">Скрыт от игроков</span>{{/unless}}
+        </div>
+
+        <div class="vd-cb-meta">
+          <div class="vd-cb-mcell"><small>Заказчик</small><b>{{#if client}}{{client}}{{else}}Неизвестен{{/if}}</b></div>
+          <div class="vd-cb-mcell"><small>Награда{{#if haggled}} (торг){{/if}}</small><b class="gold">{{reward}}{{#if rewardIp}} · +{{rewardIp}} ОУ{{/if}}</b></div>
+        </div>
+
+        {{#if summary}}
+        <div class="vd-cb-parch">
+          <span class="vd-cb-seal" aria-hidden="true"><i class="fa-solid fa-dragon"></i></span>
+          <div class="vd-cb-parch-head">
+            <span class="vd-cb-parch-cap">Текст объявления</span>
+            {{#if stampLabel}}<span class="vd-cb-stamp">{{stampLabel}}</span>{{/if}}
+          </div>
+          <p class="vd-cb-parch-text">{{summary}}</p>
+        </div>
+        {{/if}}
+
+        {{#if ../gm}}{{#if gmNotes}}
+        <div class="vd-cb-box secret">
+          <div class="vd-cb-cap">Секреты ведущего</div>
+          <p class="vd-cb-text">{{gmNotes}}</p>
+        </div>
+        {{/if}}{{/if}}
+
+        <div class="vd-cb-box">
+          <div class="vd-cb-cap-row">
+            <span class="vd-cb-cap">Этапы заказа</span>
+            {{#if ../gm}}<button type="button" class="vd-cb-mini" data-action="addStep">+ Этап</button>{{/if}}
+          </div>
+          <ul class="vd-cb-steps">
+            {{#each steps}}
+            <li class="vd-cb-step{{#if done}} is-done{{/if}}" data-step-id="{{id}}">
+              {{#if ../../gm}}
+              <button type="button" class="vd-cb-step-btn" data-action="toggleStep"><i class="fa-solid {{#if done}}fa-square-check{{else}}fa-square{{/if}}"></i><span>{{text}}</span></button>
+              <button type="button" class="vd-cb-step-del" data-action="deleteStep" data-tooltip="Удалить этап"><i class="fa-solid fa-xmark"></i></button>
+              {{else}}
+              <span class="vd-cb-step-btn"><i class="fa-solid {{#if done}}fa-square-check{{else}}fa-square{{/if}}"></i><span>{{text}}</span></span>
+              {{/if}}
+            </li>
+            {{/each}}
+          </ul>
+        </div>
+
+        {{#if ../gm}}
+        <div class="vd-cb-status-bar">
+          {{#each statuses}}
+          <button type="button" class="vd-cb-flt{{#if active}} on{{/if}}" data-action="setStatus" data-status="{{key}}">{{label}}</button>
+          {{/each}}
+        </div>
+        {{/if}}
+      </div>
+
+      <footer class="vd-cb-drawer-foot">
+        <button type="button" class="go-btn blood vd-cb-tear-btn" data-action="tearOffContract" data-id="{{id}}" data-tooltip="Сорвать объявление с доски и открыть листовкой-свитком">
+          <i class="fa-solid fa-hand-fist" aria-hidden="true"></i> Сорвать с доски
+        </button>
+        <div class="vd-cb-drawer-subacts">
+          {{#if hasMapPoint}}<button type="button" class="go-btn steel" data-action="flyMap">На карте</button>{{/if}}
+          {{#if mysteryLinked}}
+          <button type="button" class="go-btn steel" data-action="toMystery">Открыть тайну</button>
+          {{else if ../gm}}
+          <button type="button" class="go-btn steel" data-action="toMystery">В Расследования</button>
+          {{/if}}
+          {{#if ../gm}}
+            <button type="button" class="go-btn steel" data-action="postNotice">В чат</button>
+            {{#if monsterUuid}}<button type="button" class="go-btn steel" data-action="spawnMonsters">На сцену</button>{{/if}}
+            {{#if canComplete}}<button type="button" class="go-btn steel" data-action="completeOrder">Сдать заказ</button>{{/if}}
+            <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="toggleVisible" data-tooltip="{{#if visible}}Скрыть от игроков{{else}}Показать игрокам{{/if}}"><i class="fa-solid {{#if visible}}fa-eye{{else}}fa-eye-slash{{/if}}"></i></button>
+            <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="editContract" data-tooltip="Править заказ"><i class="fa-solid fa-pen"></i></button>
+            <button type="button" class="go-btn steel vd-cb-ico-btn" data-action="deleteContract" data-tooltip="Удалить заказ"><i class="fa-solid fa-trash"></i></button>
+          {{/if}}
+        </div>
+      </footer>
+    </aside>
+    {{/with}}
+  </div>
+  {{else}}
   <div class="vd-cb-body">
     <aside class="vd-cb-list">
       {{#each contractList}}
@@ -167,6 +369,7 @@
     {{/with}}
     </div>
   </div>
+  {{/if}}
   {{/if}}
 
   {{#if isFactions}}
