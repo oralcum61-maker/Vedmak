@@ -33,6 +33,23 @@ import { castDialog } from "./dialog.mjs";
 import { dispelPlan } from "./dispel.mjs";
 import { maintainedZonesOf } from "./zones.mjs";
 
+/** Предварительно посчитать требуемую Вын для проверки до снятия поддержания и создания зоны. */
+function castStaRequired(actor, item, cfg) {
+  const s = item.system;
+  const d = actor.system.derived;
+  const vamp = s.isVampire;
+  const dfCast = aggregateDiseaseFlags(actor);
+  const rawCost = cfg.cost;
+  const payCost = dfCast.doubleMagicCost ? rawCost * 2 : rawCost;
+  const isSign = s.kind === "sign" || s.category === "sign";
+  const focusAllowed = !vamp && (!d.focusSignsOnly || isSign);
+  const focus = cfg.useFocus && focusAllowed ? d.focus : 0;
+  const paid = focus && payCost ? Math.max(1, payCost - focus) : payCost;
+  const wantBlood = vamp && cfg.payWith === "blood" && s.resource !== "sta";
+  const bloodPaid = wantBlood ? Math.min(actor.system.blood?.value ?? 0, paid) : 0;
+  return !vamp ? paid : s.resource === "sta" ? paid : (paid - bloodPaid) * 2;
+}
+
 /** Бросок, оплата, провал, эффекты на себя и карточка. */
 export async function performCast(actor, item, cfg, targets) {
   const s = item.system;
@@ -290,7 +307,9 @@ export async function performCast(actor, item, cfg, targets) {
   const glyphName = works ? spellGlyph(actor, s) : "";
   const glyphPick = glyphName ? (a.damage ? cfg.glyph : "dc") : "";
   if (glyphPick === "dc") {
-    roll.total += 3;
+    roll.base = (Number(roll.base) || 0) + 3;
+    if (roll.fumble) roll.total = Math.max(Math.min(roll.base, 0), roll.base - (roll.fumbleValue ?? 0));
+    else roll.total += 3;
     if (Array.isArray(roll.parts)) roll.parts.push({ label: glyphName, value: 3 });
     notes.push(`${glyphName}: СЛ заклинания +3 — защищаться против ${roll.total}.`);
   }
@@ -474,7 +493,8 @@ export async function castSpell(actor, item, opts = {}) {
     return null;
   }
 
-  // Пока поддерживается заклинание, нельзя творить другое — предупреждаем и предлагаем прекратить старое
+  // Пока поддерживается заклинание, нельзя творить другое — предупреждаем и предлагаем прекратить старое.
+  // Само снятие (endMaintained) откладываем до прохождения castDialog, placeZone и проверки Вын, чтобы отмена не сорвала поддержание.
   const otherMaintained = maintainedSpells(actor).filter(e => e.flags.vedmak.maintain.itemId !== item.id);
   if (otherMaintained.length) {
     const names = otherMaintained.map(e => e.name.replace(/^Поддержание:\s*/, "")).join(", ");
@@ -490,10 +510,6 @@ export async function castSpell(actor, item, opts = {}) {
     if (!drop) {
       ui.notifications.warn(`${actor.name} уже поддерживает «${names}» — сначала прекратите поддержание.`);
       return null;
-    }
-    const { endMaintained } = await import("../effects.mjs");
-    for (const e of otherMaintained) {
-      if (actor.effects.has(e.id)) await endMaintained(actor, e.id);
     }
   }
 
@@ -551,6 +567,17 @@ export async function castSpell(actor, item, opts = {}) {
     }
   }
   if (placed?.cancelled) return null;
+  const staNeeded = castStaRequired(actor, item, cfg);
+  if (staNeeded > 0 && actor.system.sta.value < staNeeded) {
+    ui.notifications.warn(`${actor.name}: не хватает Вын (${actor.system.sta.value} из ${staNeeded}).`);
+    return null;
+  }
+  if (otherMaintained.length) {
+    const { endMaintained } = await import("../effects.mjs");
+    for (const e of otherMaintained) {
+      if (actor.effects.has(e.id)) await endMaintained(actor, e.id);
+    }
+  }
   const resolvedZoneLevel = placed?.levelId ?? targetZoneLevelId;
   if (placed?.shape) {
     const duration = await parseZoneDuration(s.duration, { cost: cfg.cost, doubleRoll: !!actorRuneword(actor, "doubleDurationRoll") });

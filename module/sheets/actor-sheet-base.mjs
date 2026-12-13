@@ -9,6 +9,8 @@ import { bindItemMenu, closeItemMenu } from "./item-menu.mjs";
 import { animateTab, animateVitals } from "../fx/sheet-motion.mjs";
 import { prepareEffectsContext } from "./base/effects-context.mjs";
 import { putInto, takeOut, chooseContainer } from "../character/containers.mjs";
+import { isAway } from "../config/containers.mjs";
+import { postCard } from "../core/cards.mjs";
 import { exchangeDialog } from "../character/money.mjs";
 import { prepareCombatContext } from "./base/combat-context.mjs";
 import { prepareGearContext, prepareMagicContext, applySignPick, applySignCost } from "./base/gear-magic-context.mjs";
@@ -104,9 +106,11 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       itemDelete: onItemDelete,
       itemToggleEquip: onItemToggleEquip,
       itemToggleStored: onItemToggleStored,
-      // Контейнеры (PLAN 4.313): «Положить в…» и «Достать»
+      // Контейнеры (PLAN 4.313): «Положить в…», «Достать» и быстрое использование расходуемого из носимой сумки
       containerPut: async function (_e, t) { const it = this.actor.items.get(t.closest("[data-item-id]")?.dataset.itemId); if (it) await chooseContainer(this.actor, it); },
       containerTakeOut: async function (_e, t) { const it = this.actor.items.get(t.closest("[data-item-id]")?.dataset.itemId); if (it) await takeOut(this.actor, it); },
+      useBagConsumable: VedmakActorSheet.#onUseBagConsumable,
+      openVerbalDuel: VedmakActorSheet.#onOpenVerbalDuel,
       itemPost: onItemPost,
       effectCreate: onEffectCreate,
       effectEdit: onEffectEdit,
@@ -679,8 +683,8 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     }
   }
 
-  _onRender(context, options) {
-    super._onRender(context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     this.#typingHold = false;
     closeItemMenu();
     if (options.vedmakResetParts) {
@@ -720,6 +724,19 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       for (const el of this.element.querySelectorAll(`[data-application-part="${part}"] :is(input, select, textarea, prose-mirror, multi-checkbox, multi-select)`)) {
         el.disabled = true;
         el.setAttribute("disabled", "");
+      }
+    }
+    // Наблюдатель: после DocumentSheetV2._toggleDisabled(true) возвращаем безопасные поля поиска и кнопки просмотра
+    if (!this.isEditable) {
+      for (const el of this.element.querySelectorAll(
+        "input[data-sheet-search], input.skill-find, button[data-sign-pick], button.sub-filter, button.recipe-ready-filter, button[data-action]"
+      )) {
+        const part = el.closest("[data-application-part]")?.dataset.applicationPart;
+        if (part && this.#staleParts.has(part)) continue;
+        if (el.matches("button[data-action]") && !VIEW_ACTIONS.has(el.dataset.action)) continue;
+        if (el.dataset.semDisabled === "1" || el.classList.contains("vd-locked") || el.classList.contains("vd-inert")) continue;
+        el.disabled = false;
+        el.removeAttribute("disabled");
       }
     }
     this.#syncTabs();
@@ -849,6 +866,30 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         if (open) this._craftOpen.add(card.dataset.itemId); else this._craftOpen.delete(card.dataset.itemId);
       }
     });
+  }
+
+  /** Открыть общий трекер словесной дуэли с текущим актёром (PLAN 4.366). */
+  static #onOpenVerbalDuel() {
+    return game.vedmak?.verbalDuel?.open?.({ actor: this.actor });
+  }
+
+  /** Быстрое использование расходуемого снаряжения (еда, напитки, бинты) прямо из носимой сумки (персонаж и НИП-гуманоид). */
+  static async #onUseBagConsumable(_event, target) {
+    if (!this.actor.isOwner && !game.user?.isGM) return;
+    const id = target.closest("[data-item-id]")?.dataset.itemId;
+    const item = id ? this.actor.items.get(id) : null;
+    if (!item) return;
+    if (isAway(item, this.actor)) return ui.notifications.warn(`«${item.name}» лежит не при себе — сначала заберите контейнер.`);
+    const qty = Number(item.system?.quantity ?? 1);
+    if (qty <= 0) return ui.notifications.warn(`«${item.name}» закончилось.`);
+    const left = qty - 1;
+    const effect = String(item.system?.effect ?? "").trim();
+    const name = item.name;
+    if (left <= 0) await item.delete();
+    else await item.update({ "system.quantity": left });
+    await postCard(this.actor, name,
+      `<p>Использовано из сумки${left > 0 ? ` (осталось ${left})` : " (последнее)"}.</p>${effect ? `<p class="hint">${foundry.utils.escapeHTML(effect)}</p>` : ""}`,
+      { icon: "fa-solid fa-utensils", cls: "item" });
   }
 
   _onClose(options) {

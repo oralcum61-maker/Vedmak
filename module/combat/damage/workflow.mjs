@@ -13,6 +13,7 @@ import { wallCover } from "../cover.mjs";
 import { sameOrVisibleLevel, tokenDistance3D, hasSurfaceBetween } from "../../core/levels.mjs";
 import { getCombatHook } from "../combat-hooks.mjs";
 import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
+import { getMountState } from "../mounted.mjs";
 import { computeDamage, damageText } from "./compute.mjs";
 import { defenseDamageApplied, defenseDamageComplete, damageQuotaUsed, unappliedDamageForDefense, applyingMessages, damageChainValid } from "./apply.mjs";
 
@@ -63,7 +64,8 @@ export async function damageFromDefense(message, { skipDialog = false, messageMo
   };
   // Стена сцены между атакующим (или центром AoE-зоны) и целью — укрытие цели (в окне урона его можно поменять)
   {
-    const zOrigin = message.flags?.vedmak?.cast?.config?.zone ?? null;
+    const atkMsg = def.attackMessageId ? game.messages.get(def.attackMessageId) : null;
+    const zOrigin = def.attack?.zone ?? atkMsg?.flags?.vedmak?.attack?.config?.zone ?? atkMsg?.flags?.vedmak?.cast?.config?.zone ?? null;
     const wc = zOrigin && Number.isFinite(zOrigin.x) && Number.isFinite(zOrigin.y)
       ? wallCover(attack.attacker.tokenUuid, def.defender.tokenUuid, {
           fromPoint: { x: zOrigin.x, y: zOrigin.y, elevation: Number(zOrigin.elevation) || 0 },
@@ -110,6 +112,10 @@ export async function damageFromDefense(message, { skipDialog = false, messageMo
     // Взрывной боеприпас: кнопка взрыва по всем в радиусе от цели (ammoExplode)
     const ammo = attack.weapon?.ammo ?? null;
     if (ammo?.explode) result.explode = { ...ammo.explode, name: ammo.name };
+    const mountSt = getMountState(target);
+    const defenderMounted = mountSt?.active
+      ? { name: mountSt.name, hp: mountSt.hp, hpMax: mountSt.hpMax, armor: mountSt.armor }
+      : null;
     const data = {
       kind: "damage",
       defenseMessageId: message.id,
@@ -117,6 +123,7 @@ export async function damageFromDefense(message, { skipDialog = false, messageMo
       target: def.defender,
       attackLabel: attack.label, img: attack.img,
       weaponId: attack.weapon?.id ?? null,
+      defenderMounted,
       extraAdren,
       extraAdrenSta,
       ...result,
@@ -384,7 +391,7 @@ function collectAoePending(attackMsg) {
     const m = msgs[i];
     if (m.id === attackMsg.id) break;
     const def = m.flags?.vedmak?.defense;
-    if (def?.kind !== "defense" || def.attackMessageId !== attackMsg.id) continue;
+    if (def?.kind !== "defense" || def.reverted || def.attackMessageId !== attackMsg.id) continue;
     const key = doneKey(def.defender?.tokenUuid ?? def.defender?.actorUuid);
     if (key && !byTarget.has(key)) byTarget.set(key, m);
   }
@@ -393,7 +400,7 @@ function collectAoePending(attackMsg) {
   for (const [k, defId] of Object.entries(defendedMap)) {
     if (byTarget.has(k)) continue;
     const m = game.messages?.get(defId);
-    if (m?.flags?.vedmak?.defense?.kind === "defense") byTarget.set(k, m);
+    if (m?.flags?.vedmak?.defense?.kind === "defense" && !m.flags.vedmak.defense.reverted) byTarget.set(k, m);
   }
 
   const hits = [];
@@ -491,9 +498,49 @@ export async function applyAllHitsDamage(message) {
 registerChatAction("applyAllHitsDamage", message => applyAllHitsDamage(message));
 
 Hooks.on("renderChatMessageHTML", (message, html) => {
-  if (!game.user?.isGM) return;
   const root = html instanceof HTMLElement ? html : html?.[0];
   if (!root) return;
+
+  // 1. Кнопка разделения попадания верхом («1–4 Скакун / 5–10 Всадник») на карточках урона и попадания (защиты)
+  const injectMountSplit = (card, targetRef, mountInfo, rawDmg = 0) => {
+    if (!card || !targetRef) return;
+    card.querySelector(".vd-mount-split-btn")?.remove();
+    const defender = resolveActor(targetRef.tokenUuid) ?? resolveActor(targetRef.actorUuid);
+    if (!game.user?.isGM && !defender?.isOwner) return;
+    const liveMount = defender ? getMountState(defender) : null;
+    const activeMount = liveMount?.active ? liveMount : mountInfo;
+    if (!activeMount) return;
+    let buttons = card.querySelector(".card-buttons");
+    if (!buttons) {
+      buttons = document.createElement("div");
+      buttons.className = "card-buttons";
+      card.append(buttons);
+    }
+    buttons.classList.remove("vd-empty");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "vd-mount-split-btn";
+    btn.dataset.vedmak = "mountHitSplit";
+    btn.dataset.actor = targetRef.tokenUuid || targetRef.actorUuid || "";
+    btn.dataset.fallback = targetRef.actorUuid || "";
+    const dmgNum = Math.max(0, Number(rawDmg) || 0);
+    if (dmgNum > 0) btn.dataset.damage = String(dmgNum);
+    btn.dataset.tooltip = `Разделение попадания верхом (1d10): 1–4 — в скакуна «${activeMount.name || "Скакун"}» (ПЗ ${activeMount.hp ?? "?"}/${activeMount.hpMax ?? "?"}, ПБ ${activeMount.armor ?? 0}), 5–10 — во всадника`;
+    btn.innerHTML = `<i class="fa-solid fa-horse" aria-hidden="true"></i> 1–4 Скакун / 5–10 Всадник`;
+    buttons.append(btn);
+  };
+
+  const dmg = message?.flags?.vedmak?.damage;
+  if (dmg?.kind === "damage" && !dmg.reverted) {
+    injectMountSplit(root.querySelector(".vedmak-card.damage"), dmg.target, dmg.defenderMounted, dmg.rawDamage ?? dmg.final ?? 0);
+  }
+  const def = message?.flags?.vedmak?.defense;
+  if (def?.kind === "defense" && def.hit && def.canDamage && !def.reverted) {
+    injectMountSplit(root.querySelector(".vedmak-card.defense"), def.defender, null, 0);
+  }
+
+  // 2. Пакетный AoE-урон ведущего («Урон по всем попавшим»)
+  if (!game.user?.isGM) return;
   const atk = message?.flags?.vedmak?.attack;
   if (!atk || atk.kind !== "attack" || atk.noDamage || message.flags?.vedmak?.defensePrompt) return;
   if (!Array.isArray(atk.targets) || atk.targets.length < 2) return;

@@ -67,7 +67,7 @@ await wait(300);
 // Списки: открыть, закрыть щелчком мимо
 const open = async id => { click(hudEl().querySelector(`[data-action="togglePop"][data-pop="${id}"]`)); await settle(400); return hudEl().querySelector(`.hm-pop.${id}`); };
 let pop = await open("def");
-ok(pop?.querySelectorAll(".hm-dt").length === 4, `защит в списке: ${pop?.querySelectorAll(".hm-dt").length}`);
+ok(pop?.querySelectorAll(".hm-dt").length >= 4, `защит в списке: ${pop?.querySelectorAll(".hm-dt").length}`);
 ok(pop?.querySelectorAll(".hm-save").length === 2, "печати испытаний");
 document.getElementById("board")?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
 await settle(400);

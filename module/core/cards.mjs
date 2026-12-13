@@ -2,6 +2,7 @@
 // Устраняет конфликт двух несовместимых `postCard` (util.mjs vs combat/common.mjs).
 
 import { esc, renderTemplate, defaultMessageMode } from "../util.mjs";
+import { resolveActor } from "./sockets.mjs";
 
 function maskedSpeaker(actor, speaker) {
   if (speaker) return speaker;
@@ -11,24 +12,62 @@ function maskedSpeaker(actor, speaker) {
   return sp;
 }
 
-function maskTemplateData(actor, data) {
+function hiddenAliasOf(ref) {
+  if (!ref || typeof ref !== "object") return "";
+  const direct = String(ref.getFlag?.("vedmak", "hiddenName") || "").trim();
+  if (direct) return direct;
+  const tokDoc = ref.tokenUuid ? fromUuidSync(ref.tokenUuid) : null;
+  const tokAlias = String(tokDoc?.getFlag?.("vedmak", "hiddenName") || tokDoc?.actor?.getFlag?.("vedmak", "hiddenName") || "").trim();
+  if (tokAlias) return tokAlias;
+  const act = resolveActor(ref.actorUuid || ref.uuid || "");
+  return String(act?.getFlag?.("vedmak", "hiddenName") || "").trim();
+}
+
+function maskTemplateData(actor, data, { gmOnly = false } = {}) {
+  if (!data || typeof data !== "object") return data;
+  let out = null;
+  const ensureOut = () => (out ??= { ...data });
+  const replaceSub = (real, alias) => {
+    const sub = (out ?? data).subtitle;
+    if (real && alias && typeof sub === "string" && sub.includes(real)) {
+      ensureOut().subtitle = sub.split(real).join(alias);
+    }
+  };
+
   const alias = String(actor?.getFlag?.("vedmak", "hiddenName") || "").trim();
-  if (!alias || !data || typeof data !== "object") return data;
   const real = actor?.name || "";
-  if (!real) return data;
-  const out = { ...data };
-  if (out.name === real) out.name = alias;
-  if (out.actorName === real) out.actorName = alias;
-  if (out.attacker && typeof out.attacker === "object" && out.attacker.name === real) {
-    out.attacker = { ...out.attacker, name: alias };
+  if (alias && real) {
+    const o = ensureOut();
+    if (o.name === real) o.name = alias;
+    if (o.actorName === real) o.actorName = alias;
+    if (o.attacker && typeof o.attacker === "object" && o.attacker.name === real) {
+      o.attacker = { ...o.attacker, name: alias };
+    }
+    if (o.defender && typeof o.defender === "object" && o.defender.name === real) {
+      o.defender = { ...o.defender, name: alias };
+    }
+    replaceSub(real, alias);
   }
-  if (out.defender && typeof out.defender === "object" && out.defender.name === real) {
-    out.defender = { ...out.defender, name: alias };
+
+  if (!gmOnly) {
+    for (const key of ["attacker", "defender", "target"]) {
+      const ref = (out ?? data)[key];
+      if (!ref || typeof ref !== "object") continue;
+      const refAlias = hiddenAliasOf(ref);
+      if (!refAlias) continue;
+      const refReal = String(ref.name || "");
+      const o = ensureOut();
+      if (ref.name !== refAlias) {
+        o[key] = ref.documentName
+          ? { ...ref, id: ref.id, uuid: ref.uuid, img: ref.img, name: refAlias }
+          : { ...ref, name: refAlias };
+      }
+      if (key === "attacker" && refReal && o.attackerName === refReal) o.attackerName = refAlias;
+      if (key === "defender" && refReal && o.defenderName === refReal) o.defenderName = refAlias;
+      replaceSub(refReal, refAlias);
+    }
   }
-  if (typeof out.subtitle === "string" && out.subtitle.includes(real)) {
-    out.subtitle = out.subtitle.split(real).join(alias);
-  }
-  return out;
+  return out ?? data;
 }
 
 /**
@@ -65,18 +104,20 @@ export function postSimpleCard(actor, title, body, {
  * Шаблонная карточка боя/механики из .hbs-файла.
  */
 export async function postTemplateCard({ template, data, actor, flags, rolls, messageMode, speaker }) {
-  const renderData = maskTemplateData(actor, data);
+  const mode = defaultMessageMode(messageMode);
+  const gmOnly = mode === "gm" || (mode === "self" && Boolean(game.user?.isGM));
+  const renderData = maskTemplateData(actor, data, { gmOnly });
   const content = await renderTemplate(template, renderData);
   return ChatMessage.create({
     speaker: maskedSpeaker(actor, speaker),
     content,
     rolls,
     flags: { vedmak: flags ?? {} }
-  }, { messageMode: defaultMessageMode(messageMode) });
+  }, { messageMode: mode });
 }
 
 /**
- * Унифицированная `postCard`: понимает и объектный вызов `{ template, data, ... }`,
+ * Унифицированная `postCard`: понимает и объектный вызов `{ template, data, ... }`, `{ content, ... }`,
  * и позиционный `(actor, title, body, opts)` (а также `{ actor, card: { title, subtitle, img, lines }, ... }`).
  */
 export function postCard(first, title, body, opts) {
@@ -97,6 +138,16 @@ export function postCard(first, title, body, opts) {
         messageMode: first.messageMode,
         speaker: first.speaker
       });
+    }
+    if (typeof first.content === "string") {
+      const msgData = {
+        speaker: maskedSpeaker(first.actor ?? null, first.speaker),
+        content: first.content,
+        rolls: first.rolls,
+        flags: first.flags
+      };
+      if (first.whisper) msgData.whisper = first.whisper;
+      return ChatMessage.create(msgData, { messageMode: defaultMessageMode(first.messageMode) });
     }
   }
   return postSimpleCard(first, title, body, opts);

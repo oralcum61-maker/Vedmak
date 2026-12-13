@@ -8,9 +8,8 @@ import { SYSTEM_ID, esc, normName, refuse, renderTemplate, partyActors } from ".
 import { SKILLS } from "../config/skills.mjs";
 import { SUBSTANCES } from "../config/crafting.mjs";
 import { buildSkillParts } from "../core/skill-parts.mjs";
-import { performCheck, rollD10 } from "../dice/check.mjs";
+import { performCheck } from "../dice/check.mjs";
 import { bindDialog, commonFields, readCommon } from "../dice/dialog-ui.mjs";
-import { postCard } from "../core/cards.mjs";
 import { playSound } from "../fx/sounds.mjs";
 import { resolveActor } from "../core/sockets.mjs";
 import { itemsNamed, substanceItems, hasTool, effectiveComponents } from "./craft.mjs";
@@ -41,7 +40,7 @@ export const TOME_MUTATIONS = {
     skill: "alchemy",
     dc: 18,
     costCrowns: 180,
-    substances: { rubedo: 1, vermilion: 1 },
+    substances: { fulgur: 1, vermilion: 1 },
     summary: "+1 к Телосложению (+5 ПЗ макс.), лёгкая физическая метаморфоза (Эмп −1).",
     img: "systems/vedmak/assets/icons/status-frightened.svg",
     effectName: "Мутация: Прививка мутагена",
@@ -55,7 +54,7 @@ export const TOME_MUTATIONS = {
     skill: "alchemy",
     dc: 20,
     costCrowns: 220,
-    substances: { vitriol: 1, hydragenum: 1, quebirth: 1 },
+    substances: { vitriol: 1, hydragenum: 1, quebrith: 1 },
     summary: "+2 к Стойкости и +1 к Воле; кровь темнеет и медленнее поддаётся токсинам.",
     img: "systems/vedmak/assets/fan/status/st-poisoned.webp",
     effectName: "Мутация: Закалка против ядов",
@@ -101,7 +100,7 @@ export const TOME_MUTATIONS = {
     summary: "+2 к Энергии (Vigor) и +1 к Сотворению заклинаний, но тело слабеет (Тел −1).",
     img: "systems/vedmak/assets/icons/status-flying.svg",
     effectName: "Мутация: Сосуд Хаоса",
-    changes: [v14Change("system.vigor", 2), v14Change("system.skills.spellCasting.mod", 1), v14Change("system.stats.body.mod", -1)],
+    changes: [v14Change("system.fx.vigor", 2), v14Change("system.skills.spellCasting.mod", 1), v14Change("system.stats.body.mod", -1)],
     failToxicity: 40,
     failNote: "Выброс Хаоса: +40% токсичности и 2d6 стихийного урона."
   }
@@ -298,8 +297,8 @@ export async function runSlotProcedure(actor, recipe = null, { skipDialog = fals
     playSound("craft-forge");
   }
 
-  await postCard({
-    actor,
+  await ChatMessage.create({
+    speaker: ChatMessage.getSpeaker({ actor }),
     rolls: roll.rolls ?? (roll.roll ? [roll.roll] : []),
     content: `<div class="vedmak-card">
       <header class="card-head">
@@ -317,16 +316,18 @@ export async function runSlotProcedure(actor, recipe = null, { skipDialog = fals
       </div>
     </div>`,
     flags: {
-      craft: {
-        actorUuid: actor.uuid,
-        recipeName: recipe?.name || "Слот зачарования",
-        resultName: `Слот зачарования (${targetItem.name})`,
-        dc,
-        skill: "crafting",
-        formula: false,
-        blueprint: !!cfg.blueprint,
-        consumed: roll.success ? [] : consumed,
-        recycled: false
+      vedmak: {
+        craft: {
+          actorUuid: actor.uuid,
+          recipeName: recipe?.name || "Слот зачарования",
+          resultName: `Слот зачарования (${targetItem.name})`,
+          dc,
+          skill: "crafting",
+          formula: false,
+          blueprint: !!cfg.blueprint,
+          consumed: roll.success ? [] : consumed,
+          recycled: false
+        }
       }
     }
   });
@@ -448,8 +449,8 @@ export async function runMutationProcedure(actor, { mutationId = "mutagenGraft",
 
   // Испытание Устойчивости субъекта (d10 < Уст)
   const stunThreshold = Number(subject.system.derived?.stun ?? 5);
-  const stunDie = await rollD10();
-  const stunTotal = stunDie.total ?? Number(stunDie);
+  const stunDie = await new Roll("1d10").evaluate();
+  const stunTotal = stunDie.total;
   const stunPassed = stunTotal < stunThreshold;
 
   const fullSuccess = procRoll.success && stunPassed;
@@ -475,9 +476,9 @@ export async function runMutationProcedure(actor, { mutationId = "mutagenGraft",
     }
   }
 
-  await postCard({
-    actor,
-    rolls: [...(procRoll.rolls ?? (procRoll.roll ? [procRoll.roll] : [])), ...(stunDie?.dice ? [stunDie] : [])],
+  await ChatMessage.create({
+    speaker: ChatMessage.getSpeaker({ actor }),
+    rolls: [...(procRoll.rolls ?? (procRoll.roll ? [procRoll.roll] : [])), stunDie],
     content: `<div class="vedmak-card">
       <header class="card-head">
         <span class="card-glyph"><i class="fa-solid fa-dna"></i></span>
@@ -494,7 +495,17 @@ export async function runMutationProcedure(actor, { mutationId = "mutagenGraft",
           ? `<p><b>Мутация прижилась!</b> На <b>${esc(subject.name)}</b> наложен постоянный эффект «<b>${esc(mut.effectName)}</b>»: ${esc(mut.summary)}</p>`
           : `<p><b>Осложнение мутации:</b> ${esc(mut.failNote)}</p>`}
       </div>
-    </div>`
+    </div>`,
+    flags: {
+      vedmak: {
+        tomeMutation: {
+          actorUuid: actor.uuid,
+          subjectUuid: subject.uuid,
+          mutationId: mut.id,
+          success: fullSuccess
+        }
+      }
+    }
   });
 
   return { success: fullSuccess, procRoll, stunPassed, effect: effectCreated };

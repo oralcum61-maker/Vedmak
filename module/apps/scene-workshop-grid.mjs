@@ -124,6 +124,7 @@ export async function applyWitcherBattlemapStandard(scene, {
 /* -------------------------------------------------------------------------- */
 
 let activeCanvasMode = null;
+let canvasTearDownBound = false;
 
 /** Завершить любой активный интерактивный режим на холсте (калибратор, подгонка, кисть, рисование). */
 export function stopActiveCanvasMode() {
@@ -140,6 +141,10 @@ export function getActiveCanvasMode() {
 
 /** Зарегистрировать и показать компактную верхнюю плашку активного холстового режима. */
 export function beginCanvasMode(kind, { title, hint, controlsHtml = "", onCleanup = null, onMount = null }) {
+  if (!canvasTearDownBound) {
+    canvasTearDownBound = true;
+    Hooks.on("canvasTearDown", () => stopActiveCanvasMode());
+  }
   stopActiveCanvasMode();
   document.querySelector(".vd-canvas-bar")?.remove();
 
@@ -207,6 +212,7 @@ export function startInteractiveGridCalibrator(scene, { cellsX = 3, cellsY = 3, 
   let barRef = null;
 
   const drawOverlay = () => {
+    if (g.destroyed) return;
     g.clear();
     if (!startPt || !endPt) return;
     const x0 = Math.min(startPt.x, endPt.x);
@@ -230,7 +236,7 @@ export function startInteractiveGridCalibrator(scene, { cellsX = 3, cellsY = 3, 
 
   const view = canvas.app?.view;
   const onDown = ev => {
-    if (ev.button !== 0 || ev.target !== view) return;
+    if (g.destroyed || ev.button !== 0 || ev.target !== view) return;
     const pt = clientToCanvasPoint(ev);
     if (!pt) return;
     ev.stopPropagation();
@@ -241,14 +247,14 @@ export function startInteractiveGridCalibrator(scene, { cellsX = 3, cellsY = 3, 
     drawOverlay();
   };
   const onMove = ev => {
-    if (!dragging) return;
+    if (g.destroyed || !dragging) return;
     const pt = clientToCanvasPoint(ev);
     if (!pt) return;
     endPt = pt;
     drawOverlay();
   };
   const onUp = () => {
-    if (!dragging) return;
+    if (g.destroyed || !dragging) return;
     dragging = false;
     if (!startPt || !endPt) return;
     const x0 = Math.min(startPt.x, endPt.x);
@@ -349,7 +355,7 @@ export function startDirectDragAlign(scene, level, { shiftObjects = false, onApp
   const previewMesh = () => {
     const bg = canvas.primary?.background;
     const rect = canvas.dimensions?.sceneRect;
-    if (bg && rect) {
+    if (bg && !bg.destroyed && rect) {
       bg.position.set(rect.x + rect.width / 2 + curOffX, rect.y + rect.height / 2 + curOffY);
     }
     updateHint();
@@ -388,8 +394,10 @@ export function startDirectDragAlign(scene, level, { shiftObjects = false, onApp
     ev.preventDefault();
     ev.stopPropagation();
     const d = ev.deltaY < 0 ? 0.01 : -0.01;
-    curScaleX = Math.max(0.1, Math.min(4, Math.round((curScaleX + d) * 100) / 100));
-    curScaleY = Math.max(0.1, Math.min(4, Math.round((curScaleY + d) * 100) / 100));
+    const signX = curScaleX < 0 ? -1 : 1;
+    const signY = curScaleY < 0 ? -1 : 1;
+    curScaleX = signX * Math.max(0.1, Math.min(4, Math.round((Math.abs(curScaleX) + d) * 100) / 100));
+    curScaleY = signY * Math.max(0.1, Math.min(4, Math.round((Math.abs(curScaleY) + d) * 100) / 100));
     dirty = true;
     updateHint();
   };
@@ -490,6 +498,7 @@ export function startTwoPointPinAlign(scene, level, { onApplied = null } = {}) {
   ];
 
   const redraw = () => {
+    if (g.destroyed) return;
     g.clear();
     const k = Math.max(0.8, canvas.dimensions?.uiScale ?? 1);
     pts.forEach((p, idx) => {
@@ -510,7 +519,7 @@ export function startTwoPointPinAlign(scene, level, { onApplied = null } = {}) {
 
   const view = canvas.app?.view;
   const onDown = async ev => {
-    if (ev.button !== 0 || ev.target !== view) return;
+    if (g.destroyed || ev.button !== 0 || ev.target !== view) return;
     const pt = clientToCanvasPoint(ev);
     if (!pt) return;
     ev.stopPropagation();
@@ -545,8 +554,12 @@ export function startTwoPointPinAlign(scene, level, { onApplied = null } = {}) {
     const nextCy = refMidY + vx * sin + vy * cos;
     const nextOffX = Math.round(nextCx - (rect.x + rect.width / 2));
     const nextOffY = Math.round(nextCy - (rect.y + rect.height / 2));
-    const nextScaleX = Math.max(0.1, Math.min(4, Math.round(((Number(curTex.scaleX) || 1) * k) * 1000) / 1000));
-    const nextScaleY = Math.max(0.1, Math.min(4, Math.round(((Number(curTex.scaleY) || 1) * k) * 1000) / 1000));
+    const origSX = Number(curTex.scaleX) || 1;
+    const origSY = Number(curTex.scaleY) || 1;
+    const signX = origSX < 0 ? -1 : 1;
+    const signY = origSY < 0 ? -1 : 1;
+    const nextScaleX = signX * Math.max(0.1, Math.min(4, Math.round((Math.abs(origSX) * k) * 1000) / 1000));
+    const nextScaleY = signY * Math.max(0.1, Math.min(4, Math.round((Math.abs(origSY) * k) * 1000) / 1000));
     const dDeg = Math.round((dAng * 180) / Math.PI);
     const nextRot = ((Number(curTex.rotation) || 0) + (Math.abs(dDeg) <= 2 ? 0 : dDeg) + 360) % 360;
 

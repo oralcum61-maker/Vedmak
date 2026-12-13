@@ -1,62 +1,88 @@
-{{!-- Экран ведущего (apps/gm-screen.mjs, PLAN 4.250): шапка, основные действия и док «Кампания и хроники» --}}
+{{!-- Экран ведущего (apps/gm-screen.mjs, PLAN 4.365): компактная кожаная шапка + Командная палитра Ctrl+K + 4 режима стола --}}
 <header class="rs gs-head">
   <div class="gs-head-top">
     <span class="rs-sock sm"><i class="fa-solid fa-book-open-reader" aria-hidden="true"></i></span>
-    <div class="gs-head-t"><h2>Экран ведущего</h2><div class="rs-sub gs-sub"><span>героев {{heroes.length}}</span><i></i><span>Shift+G — открыть и закрыть</span></div></div>
-    <nav class="gs-launch" aria-label="Основные окна ведущего">
-      <button type="button" class="rs-btn" data-action="openBrowser" data-tooltip="Единый каталог компендиумов">Каталог</button>
-      {{#if isGM}}<button type="button" class="rs-btn" data-action="openEncounter" data-tooltip="Конструктор столкновений">Столкновение</button>{{/if}}
-      {{#if isGM}}<button type="button" class="rs-btn" data-action="openSceneStudio" data-tooltip="Мастерская сцен и баттлмап (Shift+L): сетка, атмосфера, пресеты, слои, этажи">Сцена</button>{{/if}}
-      {{#if isGM}}<button type="button" class="rs-btn" data-action="launch" data-app="clocks" data-tooltip="Часы прогресса и синхронный таймер для игроков"><i class="fa-solid fa-clock"></i> Часы</button>{{/if}}
-      {{#if isGM}}<button type="button" class="rs-btn" data-action="launch" data-app="soundboard" data-tooltip="Аудиопульт ведущего, Soundboard и автомузыка боя"><i class="fa-solid fa-music"></i> Звук</button>{{/if}}
-      {{#if isGM}}<button type="button" class="rs-btn" data-action="launch" data-app="handouts" data-tooltip="Раздатки в стиле Ведьмака и показ портретов игрокам"><i class="fa-solid fa-envelope-open-text"></i> Раздатки</button>{{/if}}
-      {{#if isGM}}<button type="button" class="rs-btn" data-action="launch" data-app="campaignHub" data-tooltip="Штаб кампании: План сессии, Авто-летопись/Discord, Реестр НИП и Арки"><i class="fa-solid fa-chess-rook"></i> Штаб</button>{{/if}}
-      {{#if towns}}<button type="button" class="rs-btn" data-action="launch" data-app="council" data-tooltip="Совет правителя">Совет</button>{{/if}}
-      {{#if investigationEnabled}}<button type="button" class="rs-btn" data-action="launch" data-app="investigation" data-tooltip="Расследования: тайны, улики, доска нитей и Фокус">Расследование</button>{{/if}}
-      <button type="button" class="rs-btn" data-action="launch" data-app="calendar" data-tooltip="Календарь, фазы луны и погода Континента">Календарь</button>
+    <div class="gs-head-t"><h2>Экран ведущего</h2><div class="rs-sub gs-sub"><span>героев {{heroes.length}}</span><i></i><span>Shift+G · Ctrl+K</span></div></div>
+    <nav class="gs-launch" aria-label="Основные окна и быстрые действия ведущего">
+      {{#if isGM}}
+      <button type="button" class="gs-cmd-trigger" data-action="openPalette" data-tooltip="Командная палитра ведущего (Ctrl+K): окна, сцены, актёры, карта и /команды">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>Команды…</span><kbd>Ctrl+K</kbd>
+      </button>
+      <button type="button" class="rs-btn" data-action="launch" data-app="quickNpc" data-tooltip="⚡ Прохожий на коленке: 1 клик — имя, голос, мотив, секрет и токен"><i class="fa-solid fa-bolt"></i> НИП</button>
+      <button type="button" class="rs-btn" data-action="launch" data-app="shareLoot" data-tooltip="Кинуть добычу на стол: монеты с дележом и предметы в чат"><i class="fa-solid fa-sack-dollar"></i> Добыча</button>
+      <button type="button" class="rs-btn" data-action="launch" data-app="campaignHub" data-tooltip="Штаб кампании: План сессии, Пуск эпизода, Летопись, Реестр НИП, Фронты"><i class="fa-solid fa-chess-rook"></i> Штаб</button>
+      <button type="button" class="rs-btn" data-action="launch" data-app="clocks" data-tooltip="Часы прогресса и синхронный таймер для игроков"><i class="fa-solid fa-clock"></i> Часы</button>
+      <button type="button" class="rs-btn" data-action="launch" data-app="soundboard" data-tooltip="Аудиопульт ведущего, Soundboard и автомузыка боя"><i class="fa-solid fa-music"></i> Звук</button>
+      <button type="button" class="rs-btn" data-action="launch" data-app="handouts" data-tooltip="Раздатки в стиле Ведьмака и показ портретов игрокам"><i class="fa-solid fa-envelope-open-text"></i> Раздатки</button>
+      {{/if}}
       <button type="button" class="rs-x gs-check-btn" data-action="launch" data-app="check" aria-label="Проверить мир" data-tooltip="Проверить мир: связи королевства"><i class="fa-solid fa-stethoscope" aria-hidden="true"></i></button>
     </nav>
   </div>
-  <nav class="gs-dock" aria-label="Кампания и хроники">
-    <span class="gs-dock-lbl">Кампания и хроники</span>
+  <nav class="gs-dock" aria-label="Режимы стола и инструменты кампании">
+    <div class="gs-mode-tabs" role="tablist" aria-label="Режим стола">
+      <button type="button" class="gs-mode-tab{{#if isModeCombat}} gs-on{{/if}}" data-action="setTableMode" data-mode="combat" role="tab" aria-selected="{{#if isModeCombat}}true{{else}}false{{/if}}"><i class="fa-solid fa-swords"></i> Бой</button>
+      <button type="button" class="gs-mode-tab{{#if isModeTravel}} gs-on{{/if}}" data-action="setTableMode" data-mode="travel" role="tab" aria-selected="{{#if isModeTravel}}true{{else}}false{{/if}}"><i class="fa-solid fa-compass"></i> Дорога</button>
+      <button type="button" class="gs-mode-tab{{#if isModeCity}} gs-on{{/if}}" data-action="setTableMode" data-mode="city" role="tab" aria-selected="{{#if isModeCity}}true{{else}}false{{/if}}"><i class="fa-solid fa-chess-rook"></i> Город</button>
+      <button type="button" class="gs-mode-tab{{#if isModePrep}} gs-on{{/if}}" data-action="setTableMode" data-mode="prep" role="tab" aria-selected="{{#if isModePrep}}true{{else}}false{{/if}}"><i class="fa-solid fa-hammer"></i> Подготовка</button>
+      <button type="button" class="gs-mode-tab{{#if isModeAll}} gs-on{{/if}}" data-action="setTableMode" data-mode="all" role="tab" aria-selected="{{#if isModeAll}}true{{else}}false{{/if}}" data-tooltip="Показать все кнопки сразу">Все</button>
+    </div>
+    <span class="gs-dock-sep" aria-hidden="true"></span>
+
     <div class="gs-dock-group gs-dock-world">
-      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="contracts" data-tooltip="Доска заказов и репутация фракций{{#if diplomatsEnabled}} (Книга дипломата активна){{/if}}">{{#if diplomatsEnabled}}Доска и фракции{{else}}Заказы{{/if}}</button>
-      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="bestiary" data-tooltip="Бестиарий отряда: изученные чудовища, слабости и заметки">Бестиарий</button>
-      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="tavern" data-tooltip="Таверна: игры в кости, гвинт, ножи, попойки и конструктор корчмы">Таверна</button>
-      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="battle" data-tooltip="Полевое сражение отрядов">Сражение</button>
-      {{#if isGM}}
-      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="gmGenerators" data-tooltip="Генераторы ГМ: Кузница кладов, Скейлер чудовищ, Заказ под ключ">Генераторы ГМ</button>
-      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="npcForge" data-tooltip="Кузница НИП: генератор живых гуманоидов с инвентарём и приёмами">Кузница НИП</button>
-      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="downtime" data-tooltip="Межсезонье и Наставники: обучение, заработок, лечение, починка, банк">Межсезонье</button>
-      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="chaseStealth" data-tooltip="Трекер погони и шкала скрытности / тревоги стражи">Погоня / Тревога</button>
-      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="travel" data-tooltip="Походный журнал Континента и быстрые сцены засад по биомам">Поход</button>
-      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="enrichers" data-tooltip="Справочник кликабельных инлайн-тегов ([[/check]], [[/damage]], [[/wave]]…)">Теги</button>
+      {{#if showCombatTools}}
+      {{#if isGM}}<button type="button" class="rs-btn gs-dock-btn" data-action="openEncounter" data-tooltip="Конструктор столкновений"><i class="fa-solid fa-skull"></i> Столкновение</button>{{/if}}
+      {{#if isGM}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="swarmAttack" data-tooltip="Атака сворой / пакетный залп выделенных врагов"><i class="fa-solid fa-users-rays"></i> Свора</button>{{/if}}
+      {{#if isGM}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="batchTokens" data-tooltip="Массовая правка ПЗ/Вын/статусов выделенных токенов"><i class="fa-solid fa-users-gear"></i> Токены</button>{{/if}}
+      {{#if isGM}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="chaseStealth" data-tooltip="Трекер погони и шкала скрытности / тревоги стражи"><i class="fa-solid fa-person-running"></i> Погоня / Тревога</button>{{/if}}
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="bestiary" data-tooltip="Бестиарий отряда: изученные чудовища, слабости и заметки"><i class="fa-solid fa-book-skull"></i> Бестиарий</button>
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="battle" data-tooltip="Полевое сражение отрядов"><i class="fa-solid fa-shield-halved"></i> Сражение</button>
+      {{#if siegeEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="siege" data-tooltip="Массовые сражения и осады владений"><i class="fa-solid fa-fort-awesome"></i> Осада</button>{{/if}}
+      {{/if}}
+
+      {{#if showTravelTools}}
+      {{#if hasContinentMap}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="continentMap" data-tooltip="Открыть интерактивную Карту Континента (M)"><i class="fa-solid fa-earth-europe"></i> Континент</button>{{/if}}
+      {{#if isGM}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="travel" data-tooltip="Походный журнал Континента и быстрые сцены засад по биомам"><i class="fa-solid fa-route"></i> Поход</button>{{/if}}
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="calendar" data-tooltip="Календарь, фазы луны и погода Континента"><i class="fa-solid fa-calendar-days"></i> Календарь</button>
+      <button type="button" class="rs-btn gs-dock-btn" data-action="partyCamp" data-tooltip="Привал отряда: отдых, дозоры и еда"><i class="fa-solid fa-campground"></i> Привал</button>
+      {{#if huntersPath}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="hunting" data-tooltip="Путь охотника: выслеживание, охота, рыбалка и разделка"><i class="fa-solid fa-paw"></i> Охота</button>{{/if}}
+      {{#if isGM}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="downtime" data-tooltip="Межсезонье и Наставники: обучение, заработок, лечение, починка, банк"><i class="fa-solid fa-hourglass-half"></i> Межсезонье</button>{{/if}}
+      {{/if}}
+
+      {{#if showCityTools}}
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="contracts" data-tooltip="Доска заказов и репутация фракций{{#if diplomatsEnabled}} (Книга дипломата активна){{/if}}"><i class="fa-solid fa-scroll"></i> {{#if diplomatsEnabled}}Доска и фракции{{else}}Заказы{{/if}}</button>
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="tavern" data-tooltip="Таверна: игры в кости, гвинт, ножи, попойки и конструктор корчмы"><i class="fa-solid fa-beer-mug-empty"></i> Таверна</button>
+      {{#if isGM}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="npcForge" data-tooltip="Кузница НИП: генератор живых гуманоидов с инвентарём и приёмами"><i class="fa-solid fa-user-plus"></i> Кузница НИП</button>{{/if}}
+      {{#if investigationEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="investigation" data-tooltip="Расследования: тайны, улики, доска нитей и Фокус"><i class="fa-solid fa-magnifying-glass"></i> Расследование</button>{{/if}}
+      {{#if towns}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="council" data-tooltip="Совет правителя"><i class="fa-solid fa-crown"></i> Совет</button>{{/if}}
+      {{#if wantedPill}}
+      <button type="button" class="rs-btn gs-dock-btn gs-heat-pill t-{{wantedPill.tone}}" data-action="launch" data-app="wanted" data-region="{{wantedPill.region}}" data-tooltip="{{wantedPill.tip}}"><i class="fa-solid fa-fire"></i> Розыск · {{wantedPill.count}}</button>
+      {{else if wantedEnabled}}
+      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="wanted" data-tooltip="Личная Дурная слава, розыск и чёрный рынок"><i class="fa-solid fa-fire"></i> Розыск</button>
+      {{/if}}
+      {{#if bankEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="bank" data-tooltip="Континентальный банк: счета, чеки, займы, инвестиции"><i class="fa-solid fa-landmark"></i> Банк</button>{{/if}}
+      {{#if medicsEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="diseases" data-tooltip="Журнал медика: 21 болезнь и проклятие, диагностика и лечение"><i class="fa-solid fa-kit-medical"></i> Медик</button>{{/if}}
+      {{#if estatesEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="estates" data-tooltip="Владения и недвижимость отряда"><i class="fa-solid fa-house-chimney"></i> Владения</button>{{/if}}
+      {{/if}}
+
+      {{#if showPrepTools}}
+      {{#if isGM}}<button type="button" class="rs-btn gs-dock-btn" data-action="openSceneStudio" data-tooltip="Мастерская сцен и баттлмап (Shift+L): сетка, атмосфера, пресеты, слои, этажи"><i class="fa-solid fa-layer-group"></i> Сцена</button>{{/if}}
+      <button type="button" class="rs-btn gs-dock-btn" data-action="openBrowser" data-tooltip="Единый каталог компендиумов"><i class="fa-solid fa-book-open"></i> Каталог</button>
+      {{#if isGM}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="gmGenerators" data-tooltip="Генераторы ГМ: Кузница кладов, Скейлер чудовищ, Заказ под ключ"><i class="fa-solid fa-wand-magic-sparkles"></i> Генераторы ГМ</button>{{/if}}
+      {{#if isGM}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="enrichers" data-tooltip="Справочник кликабельных инлайн-тегов ([[/check]], [[/damage]], [[/wave]]…)"><i class="fa-solid fa-code"></i> Теги</button>{{/if}}
+      {{#if isGM}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="endSession" data-tooltip="Мастер завершения сессии за 30 секунд"><i class="fa-solid fa-flag-checkered"></i> Завершить сессию</button>{{/if}}
       {{/if}}
     </div>
-    {{!-- Карты отношений (PLAN 4.311): открыть выбранную, завести новую (можно сразу скрытой), скрыть или раскрыть игрокам --}}
+
+    {{#if showCityTools}}
     <span class="gs-dock-sep" aria-hidden="true"></span>
     <div class="gs-dock-group gs-dock-rel">
-      <button type="button" class="rs-btn gs-dock-btn" data-action="relOpen" data-tooltip="Открыть выбранную карту отношений">Связи</button>
+      <button type="button" class="rs-btn gs-dock-btn" data-action="relOpen" data-tooltip="Открыть выбранную карту отношений"><i class="fa-solid fa-diagram-project"></i> Связи</button>
       <select name="relMap" class="gs-rel-sel" aria-label="Карта отношений" data-tooltip="Какую карту отношений открыть">
         {{#each relMaps}}<option value="{{id}}"{{#if selected}} selected{{/if}}>{{name}}{{#if hidden}} · скрыта{{/if}}</option>{{/each}}
       </select>
       {{#if relCur}}<button type="button" class="rs-btn gs-dock-btn{{#if relCur.hidden}} gs-secret{{/if}}" data-action="relHidden"
-        data-tooltip="{{#if relCur.hidden}}Сейчас игроки эту карту не видят — открыть её им{{else}}Убрать эту карту у игроков целиком: узлы, связи и сам выбор{{/if}}">{{#if relCur.hidden}}Раскрыть игрокам{{else}}Скрыть от игроков{{/if}}</button>{{/if}}
+        data-tooltip="{{#if relCur.hidden}}Сейчас игроки эту карту не видят — открыть её им{{else}}Убрать эту карту у игроков целиком: узлы, связи и сам выбор{{/if}}">{{#if relCur.hidden}}Раскрыть{{else}}Скрыть{{/if}}</button>{{/if}}
       <button type="button" class="rs-btn gs-dock-btn" data-action="relNew" data-tooltip="Новая карта отношений — можно сразу скрытой от игроков">+ Карта</button>
-    </div>
-    {{#if hasChroniclesDock}}
-    <span class="gs-dock-sep" aria-hidden="true"></span>
-    <div class="gs-dock-group gs-dock-modules">
-      {{#if wantedPill}}
-      <button type="button" class="rs-btn gs-dock-btn gs-heat-pill t-{{wantedPill.tone}}" data-action="launch" data-app="wanted" data-region="{{wantedPill.region}}" data-tooltip="{{wantedPill.tip}}">Розыск · {{wantedPill.count}}</button>
-      {{else if wantedEnabled}}
-      <button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="wanted" data-tooltip="Личная Дурная слава, розыск и чёрный рынок">Розыск</button>
-      {{/if}}
-      {{#if medicsEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="diseases" data-tooltip="Журнал медика: 21 болезнь и проклятие, диагностика и лечение">Медик</button>{{/if}}
-      {{#if bankEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="bank" data-tooltip="Континентальный банк: счета, чеки, займы, инвестиции">Банк</button>{{/if}}
-      {{#if estatesEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="estates" data-tooltip="Владения и недвижимость отряда">Владения</button>{{/if}}
-      {{#if siegeEnabled}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="siege" data-tooltip="Массовые сражения и осады владений">Осада</button>{{/if}}
-      {{#if huntersPath}}<button type="button" class="rs-btn gs-dock-btn" data-action="launch" data-app="hunting" data-tooltip="Путь охотника: выслеживание, охота, рыбалка и разделка">Охота</button>{{/if}}
     </div>
     {{/if}}
   </nav>

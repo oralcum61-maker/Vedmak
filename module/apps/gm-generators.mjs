@@ -256,8 +256,8 @@ export async function generateTurnkeyContract({
   let clientActor = null;
   try {
     const nf = await import("./npc-forge.mjs");
-    const bp = nf.generateNpcBlueprint({ archetype: "merchant", tier: "common" });
-    clientActor = await nf.createForgedNpc(bp, { dropToken: false });
+    const bp = nf.generateNpcBlueprint({ archetype: "merchant", threat: "civilian" });
+    clientActor = await nf.createForgedNpc(bp, { spawnOnScene: false, openSheet: false });
     await clientActor?.setFlag?.("vedmak", "npcMeta", {
       location,
       faction: "Местные жители",
@@ -272,20 +272,22 @@ export async function generateTurnkeyContract({
 
   // 2. Заказ на Доске заказов
   let contract = null;
+  let contractsApi = null;
   try {
-    const { contracts, newContract, saveContracts } = await import("../campaign/contracts.mjs");
-    contract = newContract({
+    contractsApi = await import("../campaign/contracts.mjs");
+    contract = contractsApi.newContract({
       title: `Заказ: ${beastName} (${location})`,
       client: clientName,
       location,
-      reward: finalReward,
+      reward: `${finalReward} крон`,
+      monsterUuid: monsterDoc?.uuid ?? "",
       status: "available",
-      description: `<p>В округе <b>${esc(location)}</b> объявилась тварь. Заказчик <b>${esc(clientName)}</b> обещает <b>${finalReward} кр.</b> за доказательство смерти чудовища.</p>`,
+      summary: `В округе ${location} объявилась тварь. Заказчик ${clientName} обещает ${finalReward} крон за доказательство смерти чудовища.`,
       gmNotes: `Истинная цель: ${beastName} (${beastClass}). Поворот: ${chosenTwist}`
     });
-    const list = contracts();
+    const list = contractsApi.contracts();
     list.unshift(contract);
-    await saveContracts(list);
+    await contractsApi.saveContracts(list);
   } catch (err) { console.warn("vedmak | turnkey contract", err); }
 
   // 3. Расследование с 3 уликами (цепочка + подозреваемый — Расследования 2.0)
@@ -344,6 +346,15 @@ export async function generateTurnkeyContract({
     const mList = inv.mysteries();
     mList.unshift(mystery);
     await inv.saveMysteries(mList);
+    if (contract && mystery?.id && contractsApi) {
+      const cList = contractsApi.contracts();
+      const saved = cList.find(c => c.id === contract.id);
+      if (saved) {
+        saved.mysteryId = mystery.id;
+        contract.mysteryId = mystery.id;
+        await contractsApi.saveContracts(cList, { skipHazardSync: true });
+      }
+    }
   } catch (err) { console.warn("vedmak | turnkey mystery", err); }
 
   // 4. Метка угрозы на vedmak-map (если модуль активен)

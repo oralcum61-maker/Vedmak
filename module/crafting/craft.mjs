@@ -145,8 +145,8 @@ export async function giveItems(actor, entries) {
     if (STACKABLE.includes(data.type)) {
       const isStored = !!data.system?.stored;
       const key = `${data.type}|${norm(data.name)}|${isStored ? 1 : 0}`;
-      const same = actor.items.find(i => i.type === data.type && norm(i.name) === norm(data.name)
-        && !i.system.applied && !!i.system.stored === isStored);
+      const same = !isStored && actor.items.find(i => i.type === data.type && norm(i.name) === norm(data.name)
+        && !i.system.applied && !i.system.inside && !i.system.stored);
       if (same) {
         updateQty.set(same.id, (updateQty.get(same.id) ?? (same.system.quantity ?? 1)) + quantity);
         continue;
@@ -158,6 +158,7 @@ export async function giveItems(actor, entries) {
       }
       data.system ??= {};
       data.system.quantity = quantity;
+      if ("inside" in data.system) data.system.inside = "";
       createMap.set(key, data);
       creates.push(data);
       continue;

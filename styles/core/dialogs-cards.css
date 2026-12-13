@@ -997,6 +997,8 @@ body:not(.vd-hud-open) #vedmak-combat-hud { bottom: calc(var(--hotbar-height, 52
 body.vd-hud #ui-middle { z-index: 31; }
 /* Развёрнутый худ встаёт на место панели макросов, свёрнутый (только медальон) — над ней */
 body.vd-hud-open #ui-bottom > #hotbar { display: none; }
+/* Плашка входящей атаки поднимается над раскрытым боевым HUD, чтобы не перекрывать медальон и панели */
+body.vd-hud-open .vd-incoming-toast { bottom: 226px; }
 
 
 /* ------------------------- Окно активного эффекта ------------------------- */

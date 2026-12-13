@@ -1,19 +1,28 @@
 // Оформление трекера боя Foundry (#combat) в стиле «Гравюра»: кованые плашки участников,
 // микро-шкалы ПЗ/Вын (только для ведущего и владельцев/наблюдателей), метки ранения, щита, защит, реакций и адреналина.
 
-import { esc, setting, worldSetting } from "../util.mjs";
+import { esc, setting, worldSetting, ringHtml } from "../util.mjs";
 import { ctEnabled, ctOpt } from "../config/combat-techniques.mjs";
-import { asGM, notifyUser, registerGMHandler } from "../core/sockets.mjs";
-import { isReadyWeapon, postCard, proxyMessageMode, defaultMessageMode, displayActorName, toggleActorHiddenName } from "../combat/common.mjs";
-import { isWeaponUnloaded } from "../combat/attack.mjs";
+import { asGM, broadcast, notifyUser, registerGMHandler, resolveActor } from "../core/sockets.mjs";
+import { registerChatAction } from "../core/chat-actions.mjs";
+import {
+  isReadyWeapon, postCard, proxyMessageMode, defaultMessageMode,
+  displayActorName, toggleActorHiddenName, actorTokenDoc, armWoundParts, fallbackDefender
+} from "../combat/common.mjs";
+import { isWeaponUnloaded, describeSource } from "../combat/attack.mjs";
+import { usesArm } from "../combat/attack/common.mjs";
 import { RESIST_KEYS } from "../config/combat.mjs";
-import { STATUS_EFFECTS } from "../combat/statuses.mjs";
+import { SKILLS } from "../config/skills.mjs";
+import { STATUS_EFFECTS, statusRollMods } from "../combat/statuses.mjs";
+import { performCheck } from "../dice/check.mjs";
+import { defend, bestDefense } from "../combat/defense.mjs";
+import { computeDamage } from "../combat/damage.mjs";
 import { maintainedSpells } from "../magic/cast.mjs";
 import { tokenLevelId, switchToDocument, waitCanvasReady, documentCenterXY } from "../core/levels.mjs";
 
 let rerenderTimer = null;
 const expandedStatblocks = new Set();
-const QUICK_STATUSES = ["bleeding", "poisoned", "staggered", "prone", "burning", "stunned", "blinded"];
+const QUICK_STATUSES = ["bleeding", "poisoned", "staggered", "prone", "burning", "disoriented", "blind"];
 
 /** Применить быструю правку ПЗ или Вын к актёру (только ГМ). */
 async function adjustVital(actor, field, delta) {
@@ -82,6 +91,528 @@ export async function openBatchTokenDialog() {
   }
   ui.notifications.info(`Применено к токенам: ${updated}.`);
   return updated;
+}
+
+/** Сгруппировать инициативу одинаковых врагов в бою (например, «Утопец (1)..(4)» ходят подряд). */
+export async function groupMookInitiatives(combat = game.combat) {
+  if (!game.user?.isGM) return ui.notifications.warn("Группировка инициативы доступна только ведущему.");
+  if (!combat?.combatants?.size) return ui.notifications.warn("Нет активного боя.");
+  const normBase = s => String(s ?? "").replace(/\s*(?:\(\d+\)|#\d+|\d+)$/, "").trim().toLowerCase();
+  const buckets = new Map();
+  for (const c of combat.combatants) {
+    if (c.isDefeated || c.actor?.type !== "monster" || c.actor?.hasPlayerOwner) continue;
+    if (!Number.isFinite(c.initiative)) continue;
+    const key = normBase(c.name || c.actor.name);
+    if (!key) continue;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(c);
+  }
+  const updates = [];
+  let groups = 0;
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    list.sort((a, b) => (b.initiative ?? 0) - (a.initiative ?? 0));
+    const leadInit = list[0].initiative;
+    groups++;
+    for (let i = 1; i < list.length; i++) {
+      const targetInit = Number((leadInit - i * 0.01).toFixed(2));
+      if (list[i].initiative !== targetInit) updates.push({ _id: list[i].id, initiative: targetInit });
+    }
+  }
+  if (!updates.length) return ui.notifications.info("Нет однотипных врагов с разрозненной инициативой.");
+  await combat.updateEmbeddedDocuments("Combatant", updates, { turnEvents: false });
+  ui.notifications.info(`Сгруппировано отрядов врагов: ${groups} (обновлено бойцов: ${updates.length}).`);
+  return groups;
+}
+
+/** Атака сворой (бонус за численность) или пакетный залп группы врагов одной карточкой. */
+export async function openSwarmAttackDialog() {
+  if (!game.user?.isGM) return ui.notifications.warn("Атака сворой доступна только ведущему.");
+  const controlled = (canvas?.tokens?.controlled ?? []).filter(t => t.actor && (t.actor.type === "monster" || t.actor.type === "character"));
+  let attackers = controlled.map(t => ({ actor: t.actor, token: t.document, name: t.name }));
+  if (attackers.length < 2 && game.combat?.combatants?.size) {
+    attackers = [...game.combat.combatants]
+      .filter(c => !c.isDefeated && c.actor?.type === "monster" && !c.actor.hasPlayerOwner)
+      .map(c => ({ actor: c.actor, token: c.token, name: c.name }));
+  }
+  if (attackers.length < 2) {
+    return ui.notifications.warn("Выделите на сцене минимум 2 токена атакующих (или начните бой с 2+ врагами).");
+  }
+
+  const targetedTok = [...(game.user.targets ?? [])][0] ?? null;
+  const candidateTargets = [];
+  const pushCand = (tokenDoc, actor, rawName) => {
+    if (!actor) return;
+    const tokenUuid = tokenDoc?.uuid ?? null;
+    if (candidateTargets.some(x => x.actorUuid === actor.uuid && (!tokenUuid || x.tokenUuid === tokenUuid))) return;
+    candidateTargets.push({
+      tokenUuid,
+      actorUuid: actor.uuid,
+      name: rawName || actor.name,
+      publicName: displayActorName(actor, { forGM: false, token: tokenDoc }),
+      img: tokenDoc?.texture?.src ?? actor.img ?? ""
+    });
+  };
+  if (targetedTok?.actor) pushCand(targetedTok.document, targetedTok.actor, targetedTok.name);
+  for (const c of game.combat?.combatants ?? []) {
+    if (c.isDefeated || !c.actor) continue;
+    pushCand(c.token, c.actor, c.name);
+  }
+  if (!candidateTargets.length) {
+    for (const t of canvas?.tokens?.placeables ?? []) {
+      if (!t.actor || attackers.some(a => a.token?.id === t.id)) continue;
+      pushCand(t.document, t.actor, t.name);
+    }
+  }
+  const tOpts = candidateTargets.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join("");
+  const gangBonus = Math.min(5, attackers.length - 1);
+
+  const cfg = await foundry.applications.api.DialogV2.wait({
+    window: { title: `Атака сворой / Залп (${attackers.length} врагов)`, icon: "fa-solid fa-users-rays" },
+    classes: ["vedmak", "vedmak-dialog"],
+    position: { width: 460 },
+    content: `<div class="vedmak-roll-dialog">
+      <p class="hint" style="margin:0 0 8px"><b>Атакующие (${attackers.length}):</b> ${attackers.slice(0, 6).map(a => esc(a.name)).join(", ")}${attackers.length > 6 ? ` и ещё ${attackers.length - 6}` : ""}</p>
+      <div class="form-group"><label>Цель</label>
+        <select name="targetIdx">${tOpts || `<option value="-1">— без цели —</option>`}</select>
+      </div>
+      <div class="form-group"><label>Режим</label>
+        <select name="mode">
+          <option value="gang">Натиск сворой (1 бросок лидера с бонусом +${gangBonus} за численность)</option>
+          <option value="volley">Пакетный залп (бросок каждого из ${attackers.length} врагов одной сводной карточкой)</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Доп. поправка к атаке (±)</label><input type="number" name="mod" value="0" step="1"></div>
+    </div>`,
+    buttons: [
+      {
+        action: "go", label: "Атаковать", default: true,
+        callback: (_e, btn) => {
+          const f = btn.form.elements;
+          return {
+            targetIdx: Number(f.targetIdx?.value ?? -1),
+            mode: String(f.mode?.value || "gang"),
+            mod: Math.trunc(Number(f.mod?.value) || 0)
+          };
+        }
+      },
+      { action: "cancel", label: "Отмена" }
+    ],
+    rejectClose: false
+  });
+  if (!cfg || cfg === "cancel") return null;
+
+  const pickedTarget = cfg.targetIdx >= 0 ? candidateTargets[cfg.targetIdx] : null;
+  const pickWeapon = a => (a.itemTypes?.weapon ?? []).find(w => isReadyWeapon(a, w) && !isWeaponUnloaded(w))
+    ?? (a.itemTypes?.weapon ?? []).find(w => isReadyWeapon(a, w))
+    ?? (a.itemTypes?.weapon ?? [])[0] ?? null;
+
+  if (cfg.mode === "gang") {
+    const leader = attackers[0];
+    const w = pickWeapon(leader.actor);
+    const source = w ? { kind: "weapon", itemId: w.id } : { kind: "unarmed" };
+    const targets = pickedTarget ? [{
+      tokenUuid: pickedTarget.tokenUuid,
+      actorUuid: pickedTarget.actorUuid,
+      name: pickedTarget.publicName || pickedTarget.name,
+      img: pickedTarget.img || resolveActor(pickedTarget.tokenUuid ?? pickedTarget.actorUuid)?.img || ""
+    }] : [];
+    return game.vedmak?.attack?.(leader.actor, source, {
+      skipDialog: true,
+      mod: gangBonus + cfg.mod,
+      targets,
+      extraNotes: [`Натиск сворой (${attackers.length} врагов): +${gangBonus} к атаке за превосходство числом`]
+    });
+  }
+
+  // Пакетный залп: взрывающийся 1d10 Ведьмака и реальная база навыка (ранения, криты, статусы, точность)
+  const rows = [];
+  const allRolls = [];
+  for (const att of attackers) {
+    const w = pickWeapon(att.actor);
+    const src = describeSource(att.actor, w ? { kind: "weapon", itemId: w.id } : { kind: "unarmed" });
+    const typeKey = src?.defaultType ?? "single";
+    const typeCfg = src?.types?.[typeKey] ?? {};
+    const skKey = typeCfg.skill ?? src?.skill ?? "melee";
+    const skill = att.actor.system?.skills?.[skKey];
+    const stKey = SKILLS[skKey]?.stat ?? "ref";
+    const stat = att.actor.system?.stats?.[stKey];
+    const parts = [];
+    if (stat && skill) {
+      parts.push({ label: stat.label, value: stat.effective ?? 0, always: true });
+      parts.push({ label: skill.label, value: skill.total ?? 0, always: true });
+      const sum = (stat.effective ?? 0) + (skill.total ?? 0) + (skill.penalty ?? 0);
+      if (skill.penalty) parts.push({ label: "Ранения и СД", value: skill.penalty });
+      if (Number.isFinite(skill.base) && skill.base !== Math.max(0, sum)) {
+        parts.push({ label: "Ранения (множитель)", value: skill.base - sum });
+      }
+    } else {
+      const fallbackBase = Number(skill?.base ?? ((stat?.effective ?? 5) + (skill?.total ?? 0)));
+      parts.push({ label: SKILLS[skKey]?.label ?? "Атака", value: fallbackBase, always: true });
+    }
+    const acc = Number(src?.accuracy ?? w?.system?.accuracy ?? 0);
+    if (acc && !typeCfg.skill) parts.push({ label: "Точность", value: acc });
+    if (att.actor.system?.fx?.accuracy && !typeCfg.skill) {
+      parts.push({ label: "Эликсир: точность", value: att.actor.system.fx.accuracy });
+    }
+    parts.push(...statusRollMods(att.actor, "attack"));
+    if (src && usesArm(src, typeKey)) parts.push(...armWoundParts(att.actor));
+    if (att.actor.statuses?.has("flying") && att.actor.system?.derived?.crit?.flight) {
+      parts.push({ label: "Ранение крыла (в полёте)", value: att.actor.system.derived.crit.flight });
+    }
+    if (cfg.mod) parts.push({ label: "Модификатор", value: cfg.mod });
+
+    const roll = await performCheck({ actor: att.actor, title: src?.label || w?.name || "Удар", parts, toChat: false });
+    if (roll.rolls?.length) allRolls.push(...roll.rolls);
+
+    const isUnarmed = !w;
+    let dmgFormula = isUnarmed
+      ? (src?.weapon?.punch || "1d6")
+      : (src?.weapon?.damage || w?.system?.damage || "1d6");
+    const dmgBonus = Number(att.actor.system?.derived?.damageBonus ?? 0);
+    if (!isUnarmed && dmgFormula && dmgBonus && !src?.weapon?.ram) {
+      dmgFormula = `${dmgFormula} ${dmgBonus > 0 ? "+" : "-"} ${Math.abs(dmgBonus)}`;
+    }
+    const publicName = displayActorName(att.actor, { forGM: false, token: att.token });
+    const tokUuid = att.token?.uuid ?? att.actor.token?.uuid ?? actorTokenDoc(att.actor)?.uuid ?? null;
+    rows.push({
+      name: publicName,
+      weapon: src?.label || w?.name || "Удар",
+      img: src?.img || w?.img || att.actor.img || "",
+      dmgFormula,
+      base: roll.base,
+      die: roll.natural,
+      dice: roll.dice,
+      fumbleDice: roll.fumbleDice,
+      total: roll.total,
+      crit: roll.crit,
+      fumble: roll.fumble,
+      critValue: roll.critValue,
+      fumbleValue: roll.fumbleValue,
+      skill: skKey,
+      attackType: typeKey,
+      isRanged: Boolean(src?.isRanged),
+      nonLethal: Boolean(src?.weapon?.nonLethal),
+      weaponData: src?.weapon ? foundry.utils.deepClone(src.weapon) : {
+        name: w?.name || "Удар",
+        damage: dmgFormula,
+        damageTypes: ["bludgeoning"],
+        effects: [],
+        silverDamage: "",
+        unarmed: isUnarmed
+      },
+      actorUuid: att.actor.uuid,
+      tokenUuid: tokUuid,
+      itemId: w?.id ?? "",
+      hasPlayerOwner: Boolean(att.actor.hasPlayerOwner)
+    });
+  }
+  rows.sort((a, b) => (Number(a.fumble) - Number(b.fumble)) || (b.total - a.total));
+  const bestRow = rows.find(r => !r.fumble) ?? rows[0];
+  const targetLabel = pickedTarget ? (pickedTarget.publicName || pickedTarget.name) : "";
+  const content = `<div class="vedmak-card vd-swarm-card">
+    <header class="card-head">
+      <span class="card-glyph"><i class="fa-solid fa-users-rays"></i></span>
+      <div class="card-ident">
+        <span class="card-name">Залп группы (${rows.length})</span>
+        <span class="card-sub">${targetLabel ? `Цель: ${esc(targetLabel)}` : "Без цели"}${cfg.mod ? ` · поправка ${cfg.mod > 0 ? `+${cfg.mod}` : cfg.mod}` : ""}</span>
+      </div>
+      <div class="card-value">${ringHtml(bestRow?.dice)}<b>${bestRow?.total ?? 0}</b><span class="cap">макс</span></div>
+    </header>
+    <div class="card-body">
+      <div class="vd-swarm-rows">
+        ${rows.map((r, idx) => {
+          const diceNote = r.fumble
+            ? `База ${r.base} − провал (${(r.fumbleDice ?? []).join("+") || r.fumbleValue}) = ${r.total}`
+            : `База ${r.base} + d10 (${(r.dice ?? [r.die]).join("+")}) = ${r.total}`;
+          const dmgCls = r.hasPlayerOwner ? "" : " vd-gm-only";
+          const acts = r.fumble
+            ? `<span class="vd-sw-fumble-tag" data-tooltip="Критический провал (1 на d10)">Провал</span>`
+            : `<span class="vd-swarm-acts">
+                <button type="button" class="vd-sw-btn" data-vedmak="swarmDefend" data-row="${idx}" data-effect-id="sw-def-${idx}" data-tooltip="Защититься от этой атаки (итог ${r.total}; Shift — автозащита)"><i class="fa-solid fa-shield-halved"></i> Защита</button>
+                <button type="button" class="vd-sw-btn vd-sw-dmg${dmgCls}" data-vedmak="swarmDamage" data-row="${idx}" data-effect-id="sw-dmg-${idx}" data-tooltip="Бросить урон (${esc(r.dmgFormula)}) по цели"><i class="fa-solid fa-bolt"></i> Урон</button>
+              </span>`;
+          return `<div class="vd-swarm-row${r.crit ? " crit" : r.fumble ? " fumble" : ""}">
+            <span class="vd-sw-who"><b>${esc(r.name)}</b> <small>${esc(r.weapon)} (${esc(r.dmgFormula)})</small></span>
+            <span class="vd-sw-right">
+              <span class="vd-sw-tot" data-tooltip="${esc(diceNote)}">${r.crit ? "★ " : r.fumble ? "✕ " : ""}<b>${r.total}</b></span>
+              ${acts}
+            </span>
+          </div>`;
+        }).join("")}
+      </div>
+    </div>
+  </div>`;
+  return ChatMessage.create({
+    speaker: { alias: "Залп группы" },
+    content,
+    rolls: allRolls,
+    flags: {
+      vedmak: {
+        swarmVolley: {
+          target: pickedTarget ? {
+            tokenUuid: pickedTarget.tokenUuid,
+            actorUuid: pickedTarget.actorUuid,
+            name: targetLabel,
+            img: pickedTarget.img || ""
+          } : null,
+          count: rows.length,
+          max: bestRow?.total ?? 0,
+          rows
+        }
+      }
+    }
+  });
+}
+
+/** Собрать структуру атаки (формат combat/defense.mjs & damage/compute.mjs) по строке залпа. */
+function buildSwarmRowAttack(row, volley, attackerActor = null) {
+  const actor = attackerActor ?? resolveActor(row.tokenUuid) ?? resolveActor(row.actorUuid);
+  const w = actor && row.itemId ? actor.items?.get(row.itemId) : null;
+  const liveSrc = actor ? describeSource(actor, w ? { kind: "weapon", itemId: w.id } : { kind: "unarmed" }) : null;
+  const weapon = liveSrc?.weapon
+    ? foundry.utils.deepClone(liveSrc.weapon)
+    : foundry.utils.deepClone(row.weaponData ?? {
+      name: row.weapon || "Удар",
+      damage: row.dmgFormula || "1d6",
+      damageTypes: ["bludgeoning"],
+      effects: [],
+      silverDamage: "",
+      unarmed: !row.itemId
+    });
+  return {
+    kind: "attack",
+    attacker: {
+      actorUuid: row.actorUuid ?? actor?.uuid ?? null,
+      tokenUuid: row.tokenUuid ?? actor?.token?.uuid ?? null,
+      name: row.name || actor?.name || "Противник"
+    },
+    source: { kind: row.itemId ? "weapon" : "unarmed", itemId: row.itemId || null },
+    label: row.weapon || liveSrc?.label || "Удар",
+    img: row.img || liveSrc?.img || actor?.img || "",
+    weapon,
+    skill: row.skill || liveSrc?.skill || "melee",
+    attackType: row.attackType || "single",
+    typeLabel: "Залп группы",
+    aim: "",
+    aimLabel: "",
+    band: "",
+    bandLabel: "",
+    isRanged: Boolean(row.isRanged ?? liveSrc?.isRanged),
+    damageFormula: row.dmgFormula || weapon.damage || "1d6",
+    damageMult: 1,
+    damageMod: 0,
+    chargeFormula: "",
+    nonLethal: Boolean(row.nonLethal ?? weapon.nonLethal),
+    noDamage: false,
+    ignoreArmor: false,
+    fixedLocation: "",
+    hitText: "",
+    hitStatus: "",
+    hitStatus2: "",
+    hitRemoveStatuses: [],
+    hitStatusRounds: 0,
+    roll: {
+      total: Number(row.total) || 0,
+      base: Number(row.base) || 0,
+      natural: Number(row.die) || 0,
+      dice: Array.isArray(row.dice) ? row.dice : [Number(row.die) || 0],
+      fumbleDice: Array.isArray(row.fumbleDice) ? row.fumbleDice : [],
+      crit: Boolean(row.crit),
+      fumble: Boolean(row.fumble),
+      critValue: Number(row.critValue) || 0,
+      fumbleValue: Number(row.fumbleValue) || 0
+    },
+    targets: volley?.target ? [volley.target] : [],
+    notes: ["Залп группы"],
+    config: { messageMode: defaultMessageMode() }
+  };
+}
+
+/** Кнопка «Защита» на строке карточки «Залп группы». */
+export async function handleSwarmDefend(message, button, event) {
+  const volley = message?.flags?.vedmak?.swarmVolley;
+  const rowIdx = Number(button?.dataset?.row);
+  const row = Number.isInteger(rowIdx) ? volley?.rows?.[rowIdx] : null;
+  if (!row) return ui.notifications.warn("Строка залпа не найдена.");
+  const target = (volley.target?.tokenUuid || volley.target?.actorUuid) ? volley.target : fallbackDefender();
+  const defenderActor = resolveActor(target?.tokenUuid) ?? resolveActor(target?.actorUuid);
+  if (!defenderActor) return ui.notifications.warn("Выделите токен защищающегося.");
+  const attack = buildSwarmRowAttack(row, volley);
+  const pseudoMsg = {
+    id: `${message.id}:sw:${rowIdx}`,
+    isOwner: true,
+    flags: { vedmak: { attack } },
+    update: async () => {}
+  };
+  const initDef = bestDefense(defenderActor, attack);
+  return defend(pseudoMsg, target, initDef, { skipDialog: Boolean(event?.shiftKey) });
+}
+
+/** Кнопка «Урон» на строке карточки «Залп группы» (бросок урона оружия по цели). */
+export async function handleSwarmDamage(message, button) {
+  const volley = message?.flags?.vedmak?.swarmVolley;
+  const rowIdx = Number(button?.dataset?.row);
+  const row = Number.isInteger(rowIdx) ? volley?.rows?.[rowIdx] : null;
+  if (!row) return ui.notifications.warn("Строка залпа не найдена.");
+  const attacker = resolveActor(row.tokenUuid) ?? resolveActor(row.actorUuid);
+  if (!game.user?.isGM && !attacker?.isOwner) {
+    return ui.notifications.warn("Бросить урон может атакующий или ведущий.");
+  }
+  const targetRef = (volley.target?.tokenUuid || volley.target?.actorUuid)
+    ? volley.target
+    : (() => {
+      const t = [...(game.user.targets ?? [])][0]
+        ?? canvas?.tokens?.controlled?.find(tok => tok.actor && tok.actor.uuid !== attacker?.uuid);
+      if (!t?.actor) return null;
+      return {
+        tokenUuid: t.document.uuid,
+        actorUuid: t.actor.uuid,
+        name: displayActorName(t.actor, { forGM: false, token: t.document }),
+        img: t.actor.img ?? ""
+      };
+    })();
+  const target = resolveActor(targetRef?.tokenUuid) ?? resolveActor(targetRef?.actorUuid);
+  if (!target) return ui.notifications.warn("Цель урона не найдена (нацельтесь на токен цели).");
+
+  const attack = buildSwarmRowAttack(row, volley, attacker);
+  const damageType = attack.weapon?.damageTypes?.[0] ?? "bludgeoning";
+  const result = await computeDamage({
+    attack, target, critLevel: null, aimed: false, damageType,
+    location: "", cover: "none", mod: 0, adrenaline: 0, margin: 0
+  });
+  const defenderRef = {
+    tokenUuid: targetRef?.tokenUuid ?? target.token?.uuid ?? null,
+    actorUuid: target.uuid,
+    name: displayActorName(target, { forGM: false, token: target.token }),
+    img: targetRef?.img ?? target.img ?? ""
+  };
+  const data = {
+    kind: "damage",
+    defenseMessageId: null,
+    swarmMessageId: message.id,
+    swarmRow: rowIdx,
+    attacker: attack.attacker,
+    target: defenderRef,
+    attackLabel: attack.label,
+    img: attack.img,
+    weaponId: attack.weapon?.id ?? null,
+    ...result,
+    applied: false
+  };
+  return postCard({
+    template: "systems/vedmak/templates/chat/damage.hbs",
+    data,
+    actor: attacker ?? null,
+    flags: { damage: data },
+    rolls: result.rolls ?? [],
+    messageMode: proxyMessageMode(attacker, defaultMessageMode())
+  });
+}
+
+let swarmChatActionsRegistered = false;
+
+/** Зарегистрировать интерактивные кнопки «Защита» и «Урон» для карточки «Залп группы». */
+export function registerSwarmChatActions() {
+  if (swarmChatActionsRegistered) return;
+  swarmChatActionsRegistered = true;
+  registerChatAction("swarmDefend", handleSwarmDefend);
+  registerChatAction("swarmDamage", handleSwarmDamage);
+}
+
+/** Короткий срок активного эффекта (для подсказки в трекере боя). */
+function shortEffectTimer(effect, combat) {
+  const f = effect.flags?.vedmak ?? {};
+  if (f.maintain || f.maintainOptional || f.spellBuff?.maintain || f.spellLink?.maintain) return "поддерж.";
+  const rounds = Number(f.timed?.rounds) > 0 ? Number(f.timed.rounds) : (Number(f.statusRounds) > 0 ? Number(f.statusRounds) : 0);
+  if (rounds > 0) return `${rounds} р.`;
+  if (f.zoneAura) {
+    const z = canvas?.scene?.regions?.get(f.zoneAura)?.flags?.vedmak?.zone;
+    if (z?.maintain) return "поддерж.";
+    if (z?.until && combat) {
+      const left = Math.max(0, z.until - combat.round);
+      if (left > 0) return `${left} р.`;
+    }
+  }
+  const raw = Number.isFinite(effect.duration?.secondsRemaining)
+    ? effect.duration.secondsRemaining
+    : (effect.isTemporary ? effect.updateDuration?.().remaining : null);
+  if (Number.isFinite(raw) && raw > 0) {
+    if (raw < 60) return `${Math.max(1, Math.ceil(raw / (CONFIG.time.roundTime || 3)))} р.`;
+    const mins = Math.ceil(raw / 60);
+    if (mins < 60) return `${mins} мин.`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return mins % 60 ? `${hrs} ч ${mins % 60} м` : `${hrs} ч`;
+    return `${Math.ceil(hrs / 24)} дн.`;
+  }
+  return "";
+}
+
+/** Собрать активные временные баффы, эликсиры, масла и яды на клинке актёра. */
+function collectCombatantBuffs(actor, combat) {
+  const list = [];
+  const seen = new Set();
+  const pushEff = e => {
+    if (!e || seen.has(e.id) || !e.active || e.disabled || e.duration?.expired) return;
+    seen.add(e.id);
+    const f = e.flags?.vedmak ?? {};
+    if (f.maintain) return;
+    const isTracked = Boolean(
+      f.alchemy || f.spellBuff || f.spellLink || f.magicalGiftEffect || f.maintainOptional
+      || f.zoneAura || f.trueForm || f.bearForm || f.snailSlime || f.disinfected || f.leshenPenalty
+      || f.timed?.rounds > 0 || f.timed?.key || f.statusRounds > 0 || e.isTemporary
+    );
+    if (!isTracked) return;
+    const label = String(e.name ?? "").replace(/^(?:Поддержание|Продление):\s*/, "").trim() || "Эффект";
+    list.push({ label, timer: shortEffectTimer(e, combat) });
+  };
+  for (const e of actor.effects ?? []) pushEff(e);
+  for (const e of actor.appliedEffects ?? []) pushEff(e);
+  const now = game.time?.worldTime ?? 0;
+  for (const w of actor.itemTypes?.weapon ?? []) {
+    const oil = w.system?.activeOil;
+    if (oil?.name) {
+      const mins = oil.until > now ? `${Math.max(1, Math.ceil((oil.until - now) / 60))} мин.` : "";
+      list.push({ label: `${oil.name} (${w.name})`, timer: mins });
+    }
+    const coat = w.flags?.vedmak?.coat;
+    if (coat?.name && (coat.once || !(coat.until > 0 && coat.until <= now))) {
+      const timer = coat.once
+        ? "до удара"
+        : (typeof coat.roundsLeft === "number" && coat.roundsLeft > 0
+          ? `${coat.roundsLeft} р.`
+          : (coat.until > now ? `${Math.max(1, Math.ceil((coat.until - now) / 60))} мин.` : ""));
+      list.push({ label: `${coat.name} (${w.name})`, timer });
+    }
+  }
+  return list;
+}
+
+/** Найти следующего живого бойца после текущего хода в очереди инициативы. */
+function findNextCombatant(combat) {
+  const turns = combat?.turns ?? [];
+  if (!combat?.started || turns.length < 2) return null;
+  const curIdx = combat.turn ?? 0;
+  for (let off = 1; off < turns.length; off++) {
+    const c = turns[(curIdx + off) % turns.length];
+    if (c && !c.isDefeated && c.id !== combat.combatant?.id) return c;
+  }
+  return null;
+}
+
+/** Отправить тихое уведомление игрокам-владельцам бойца (следующий ход или напоминание). */
+function notifyCombatantOwners(combatant, { nudge = false } = {}) {
+  const actor = combatant?.actor;
+  if (!actor || combatant.hidden || combatant.token?.hidden) return false;
+  const curOwners = new Set(
+    game.users.filter(u => !u.isGM && combatant !== game.combat?.combatant && game.combat?.combatant?.actor?.testUserPermission(u, "OWNER")).map(u => u.id)
+  );
+  const targets = game.users
+    .filter(u => u.active && !u.isGM && actor.testUserPermission(u, "OWNER") && (nudge || !curOwners.has(u.id)))
+    .map(u => u.id);
+  if (!targets.length) return false;
+  broadcast("combatNextUp", { userIds: targets, name: combatant.name, nudge });
+  return true;
 }
 
 /** Построить HTML встроенного мини-статблока для строки трекера (только ГМ). */
@@ -300,21 +831,67 @@ function enhanceCombatTracker(app, html) {
   const combatScene = combat.scene;
   const multiLevel = (combatScene?.levels?.size ?? 0) > 1;
 
-  // Кнопка «Следовать за этажом хода» и «Массово по выделенным» в шапке трекера боя
+  // Кнопки в шапке трекера боя: Следовать за этажом, Массовая правка, Сгруппировать инициативу, Атака сворой, Молния
   const headerControls = root.querySelector(".combat-tracker-header .header-actions, .encounter-controls");
-  headerControls?.querySelector(".vd-ct-follow")?.remove();
-  headerControls?.querySelector(".vd-ct-batch")?.remove();
+  for (const cls of [".vd-ct-follow", ".vd-ct-batch", ".vd-ct-fast", ".vd-ct-swarm", ".vd-ct-group-init"]) {
+    headerControls?.querySelector(cls)?.remove();
+  }
   if (headerControls && game.user.isGM) {
+    const fastOn = !!setting("combatFastMooks", false);
+    const fastBtn = document.createElement("button");
+    fastBtn.type = "button";
+    fastBtn.className = `inline-control icon fa-solid fa-bolt vd-ct-fast${fastOn ? " on" : ""}`;
+    fastBtn.dataset.tooltip = fastOn
+      ? "Режим «Молния» для рядовых: ВКЛ — атаки НИП из трекера и HUD сразу без диалога"
+      : "Режим «Молния» для рядовых: ВЫКЛ — кликните, чтобы бросать атаки врагов без диалога (или Shift+клик)";
+    fastBtn.addEventListener("click", ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      game.settings.set("vedmak", "combatFastMooks", !setting("combatFastMooks", false));
+    });
+
+    const swarmBtn = document.createElement("button");
+    swarmBtn.type = "button";
+    swarmBtn.className = "inline-control icon fa-solid fa-users-rays vd-ct-swarm";
+    swarmBtn.dataset.tooltip = "Атака сворой / пакетный залп группы врагов";
+    swarmBtn.addEventListener("click", ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      openSwarmAttackDialog();
+    });
+
+    const grpBtn = document.createElement("button");
+    grpBtn.type = "button";
+    grpBtn.className = "inline-control icon fa-solid fa-layer-group vd-ct-group-init";
+    grpBtn.dataset.tooltip = "Сгруппировать инициативу одинаковых врагов (ходят подряд)";
+    grpBtn.addEventListener("click", ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      groupMookInitiatives(combat);
+    });
+
     const batchBtn = document.createElement("button");
     batchBtn.type = "button";
     batchBtn.className = "inline-control icon fa-solid fa-users-gear vd-ct-batch";
     batchBtn.dataset.tooltip = "Массовая правка выделенных токенов (±ПЗ, ±Вын, статусы, скрытость)";
     batchBtn.addEventListener("click", ev => {
-      ev.preventDefault();
-      ev.stopPropagation();
+      ev.preventDefault(); ev.stopPropagation();
       openBatchTokenDialog();
     });
-    headerControls.prepend(batchBtn);
+    headerControls.prepend(fastBtn, swarmBtn, grpBtn, batchBtn);
+  }
+
+  // Компактная плашка «Ход и Следующий» вверху трекера (ускоряет раунды)
+  root.querySelector(".vd-ct-nextup")?.remove();
+  if (combat.started && combat.combatant) {
+    const curC = combat.combatant;
+    const nextC = findNextCombatant(combat);
+    const curVis = game.user.isGM || (!curC.hidden && !curC.token?.hidden);
+    const nextVis = nextC && (game.user.isGM || (!nextC.hidden && !nextC.token?.hidden));
+    const curLbl = curVis ? displayActorName(curC.actor, { forGM: game.user.isGM, token: curC.token }) : "Скрытый боец";
+    const nextLbl = nextVis ? displayActorName(nextC.actor, { forGM: game.user.isGM, token: nextC.token }) : (nextC ? "Скрытый боец" : "—");
+    const strip = document.createElement("div");
+    strip.className = "vd-ct-nextup";
+    strip.innerHTML = `<span class="vd-ct-nu-cur"><i class="fa-solid fa-play"></i> <b>${esc(curLbl)}</b></span><span class="vd-ct-nu-next">Далее: <b>${esc(nextLbl)}</b></span>`;
+    const listAnchor = root.querySelector("ol.combat-tracker, .directory-list");
+    if (listAnchor) listAnchor.before(strip);
   }
   if (headerControls && multiLevel) {
     const on = !!setting("combatFollowLevel", true);
@@ -462,15 +1039,42 @@ function enhanceCombatTracker(app, html) {
       const unloaded = (actor.itemTypes?.weapon ?? []).filter(w => isReadyWeapon(actor, w) && isWeaponUnloaded(w));
       if (unloaded.length) marks.push(mark("Разряжен", `Разряжено (медленная перезарядка): ${unloaded.map(w => w.name).join(", ")}`));
 
-      // Экономия хода (PLAN 4.363): показываем потрачено ли основное / доп. действие и число ударов
+      // Экономия хода (PLAN 4.363 / 4.366): читаем реальные ключи action и extra из combat.mjs
       const econ = actor.getFlag("vedmak", "turnEcon");
       if (combat.started && econ && econ.combatId === combat.id && econ.round === combat.round) {
+        const actionUsed = Boolean(econ.action);
+        const extraUsed = Boolean(econ.extra);
+        const strikesTxt = econ.strikes > 0
+          ? (econ.strikesMax > 1 ? `Уд ${econ.strikes}/${econ.strikesMax}` : `Уд ${econ.strikes}`)
+          : "";
         const eParts = [
-          econ.mainActionUsed ? "Осн ✗" : "Осн ✓",
-          econ.extraActionUsed ? "Доп ✗" : "Доп ✓",
-          econ.strikes > 0 ? `Уд ${econ.strikes}` : ""
+          actionUsed ? "Осн ✗" : "Осн ✓",
+          extraUsed ? "Доп ✗" : "Доп ✓",
+          strikesTxt
         ].filter(Boolean);
-        marks.push(mark(eParts.join(" "), "Экономия хода: основное действие, дополнительное действие, число ударов", econ.mainActionUsed && econ.extraActionUsed ? "off" : "on"));
+        const tipParts = [
+          `Основное действие: ${actionUsed ? "потрачено" : "доступно"}`,
+          `Доп. действие: ${extraUsed ? "потрачено" : "доступно"}`,
+          econ.strikes > 0 ? `Ударов: ${econ.strikes}${econ.strikesMax > 1 ? ` из ${econ.strikesMax}` : ""}${econ.strikeLabel ? ` (${econ.strikeLabel})` : ""}` : ""
+        ].filter(Boolean);
+        marks.push(mark(eParts.join(" "), `Экономия хода · ${tipParts.join(" · ")}`, actionUsed && extraUsed ? "off" : "on"));
+      }
+
+      // Токсичность (ручная + активные эликсиры и отвары)
+      const toxTotal = Math.max(0, Number(sys.toxicity?.total ?? sys.toxicity?.value ?? 0));
+      if (toxTotal > 0) {
+        const toxMax = Math.max(100, Number(sys.toxicity?.max ?? 100));
+        const toxOver = Boolean(sys.toxicity?.over) || toxTotal > toxMax;
+        const toxHigh = toxTotal >= Math.round(toxMax * 0.75);
+        const toxTip = `Токсичность: ${toxTotal}% / ${toxMax}%${toxOver ? " — порог превышен!" : ""}`;
+        marks.push(`<span class="vd-ct-pill vd-ct-tox${toxOver ? " bad" : toxHigh ? " warn" : ""}" data-tooltip="${esc(toxTip)}"><i class="fa-solid fa-flask"></i> ${toxTotal}%</span>`);
+      }
+
+      // Активные временные баффы, эликсиры, масла и яды на клинке
+      const activeBuffs = collectCombatantBuffs(actor, combat);
+      if (activeBuffs.length) {
+        const buffTip = activeBuffs.map(b => b.timer ? `${b.label} (${b.timer})` : b.label).join(" · ");
+        marks.push(`<span class="vd-ct-pill vd-ct-buffs" data-tooltip="Активные эффекты и масла: ${esc(buffTip)}"><i class="fa-solid fa-hourglass-half"></i> ${activeBuffs.length}</span>`);
       }
 
       const canHold = combat.started && combat.combatant?.id === combatant.id && !combatant.isDefeated
@@ -483,6 +1087,9 @@ function enhanceCombatTracker(app, html) {
       }
       if (game.user.isGM) {
         const isExp = expandedStatblocks.has(combatant.id);
+        if (combat.started && combat.combatant?.id === combatant.id && actor.hasPlayerOwner) {
+          buttons.push(`<button type="button" class="vd-ct-ico" data-vd-action="nudgePlayer" data-combatant-id="${esc(combatant.id)}" data-tooltip="Напомнить игроку, что сейчас его ход (звук + уведомление)"><i class="fa-solid fa-bell"></i></button>`);
+        }
         buttons.push(`<button type="button" class="vd-ct-ico${maskedAlias ? " on" : ""}" data-vd-action="toggleMaskName" data-combatant-id="${esc(combatant.id)}" data-tooltip="${maskedAlias ? `Имя скрыто («${esc(maskedAlias)}»). Клик — раскрыть, Shift+клик — сменить псевдоним` : "Скрыть имя от игроков (анти-спойлер; Shift+клик — свой псевдоним)"}"><i class="fa-solid ${maskedAlias ? "fa-eye-slash" : "fa-eye"}"></i></button>`);
         buttons.push(`<button type="button" class="vd-ct-ico${isExp ? " on" : ""}" data-vd-action="toggleStatblock" data-combatant-id="${esc(combatant.id)}" data-tooltip="Быстрый статблок: атаки, броня, слабости и статусы"><i class="fa-solid fa-chevron-${isExp ? "up" : "down"}"></i></button>`);
       }
@@ -601,13 +1208,22 @@ function enhanceCombatTracker(app, html) {
         ui.combat?.render();
       });
 
-      // Быстрые атаки и статусы из встроенного статблока
+      // Напоминание игроку о ходе (колокольчик)
+      meta.querySelector('[data-vd-action="nudgePlayer"]')?.addEventListener("click", ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const sent = notifyCombatantOwners(combatant, { nudge: true });
+        ui.notifications.info(sent ? `Напоминание отправлено: ${combatant.name}.` : `У «${combatant.name}» нет активного игрока онлайн.`);
+      });
+
+      // Быстрые атаки (Shift+клик или режим «Молния» — мгновенно без диалога!) и статусы из встроенного статблока
       for (const atkBtn of meta.querySelectorAll('[data-vd-action="quickAttack"]')) {
         atkBtn.addEventListener("click", ev => {
           ev.preventDefault();
           ev.stopPropagation();
           const item = actor.items.get(atkBtn.dataset.itemId);
-          if (item) game.vedmak?.attack?.(actor, item);
+          const skipDialog = Boolean(ev.shiftKey || (actor.type === "monster" && setting("combatFastMooks", false)));
+          if (item) game.vedmak?.attack?.(actor, item, { skipDialog });
         });
       }
       for (const stBtn of meta.querySelectorAll('[data-vd-action="toggleStatus"]')) {
@@ -627,7 +1243,7 @@ function enhanceCombatTracker(app, html) {
   }
 }
 
-const TRACKER_SYS_KEYS = new Set(["hp", "sta", "shield", "adrenaline", "stats", "bonus", "fx", "deathSaves"]);
+const TRACKER_SYS_KEYS = new Set(["hp", "sta", "shield", "adrenaline", "stats", "bonus", "fx", "deathSaves", "toxicity"]);
 
 /** Влияют ли изменения актёра на отображаемые в трекере поля (ПЗ, Вын, щит, адреналин, реакции, параметры). */
 function trackerRelevantChanges(changes) {
@@ -651,6 +1267,8 @@ function trackerRelevantChanges(changes) {
 }
 
 export function registerCombatTracker() {
+  registerSwarmChatActions();
+
   registerGMHandler("holdTurn", async ({ combatId, combatantId }, userId) => {
     const combat = game.combats?.get(combatId) ?? game.combat;
     const combatant = combat?.combatants?.get(combatantId);
@@ -674,6 +1292,11 @@ export function registerCombatTracker() {
 
   Hooks.on("renderCombatTracker", enhanceCombatTracker);
   Hooks.on("combatTurnChange", async (combat) => {
+    // Тихое предупреждение следующему игроку («Приготовьтесь: ваш ход следующий!»)
+    if (combat?.started && game.users.activeGM?.isSelf) {
+      const nextC = findNextCombatant(combat);
+      if (nextC?.actor?.hasPlayerOwner) notifyCombatantOwners(nextC, { nudge: false });
+    }
     if (!combat?.started || !setting("combatFollowLevel", true)) return;
     if (!canvas?.ready || !canvas.scene || combat.scene?.id !== canvas.scene.id) return;
     if ((canvas.scene.levels?.size ?? 0) <= 1) return;
@@ -713,7 +1336,10 @@ export function registerCombatTracker() {
         const vf = changes?.flags?.vedmak;
         const unloadedChanged = (vf && typeof vf === "object" && Object.keys(vf).some(k => k === "unloaded" || k.endsWith("unloaded")))
           || Object.keys(changes ?? {}).some(k => k.startsWith("flags.vedmak.") && k.endsWith("unloaded"));
-        if (h !== "updateItem" || !changes || unloadedChanged || foundry.utils.hasProperty(changes, "system.equipped")) {
+        const oilOrCoatChanged = (vf && typeof vf === "object" && Object.keys(vf).some(k => k === "coat" || k.endsWith("coat")))
+          || Object.keys(changes ?? {}).some(k => (k.startsWith("flags.vedmak.") && k.includes("coat")) || k === "system.oil" || k.startsWith("system.oil."))
+          || foundry.utils.hasProperty(changes, "system.oil");
+        if (h !== "updateItem" || !changes || unloadedChanged || oilOrCoatChanged || foundry.utils.hasProperty(changes, "system.equipped")) {
           scheduleTrackerRefresh(item.parent);
         }
       }
@@ -721,9 +1347,10 @@ export function registerCombatTracker() {
   }
   for (const h of ["createActiveEffect", "deleteActiveEffect", "updateActiveEffect"]) {
     Hooks.on(h, effect => {
-      if (effect?.parent?.documentName === "Actor" && effect.flags?.vedmak?.maintain) {
-        scheduleTrackerRefresh(effect.parent);
-      }
+      const actor = effect?.parent?.documentName === "Actor"
+        ? effect.parent
+        : (effect?.parent?.parent?.documentName === "Actor" ? effect.parent.parent : null);
+      if (actor) scheduleTrackerRefresh(actor);
     });
   }
 }

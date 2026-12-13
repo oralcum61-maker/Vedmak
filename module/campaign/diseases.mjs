@@ -3,7 +3,7 @@
 // мгновенная очистка при излечении, видимость на токене, листе героя и в GmScreen.
 
 import { SYSTEM_ID, esc, refuse, compareRu, partyActors } from "../util.mjs";
-import { asGM, resolveActor, userOwnsAny, notifyUser, doneKey, findRecentMessage, verifiedCheckTotal, actorVisibleOnScene } from "../core/sockets.mjs";
+import { asGM, resolveActor, userOwnsAny, notifyUser, doneKey, findRecentMessage, verifiedCheckTotal } from "../core/sockets.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import {
@@ -107,10 +107,13 @@ export async function infectActor(actor, diseaseKey, { rollSave = false, diagnos
   const def = diseaseDef(diseaseKey);
   if (!actor || !def) return null;
 
+  const hideUndiagnosed = !diagnosed && ccEnabled("medicsHideUndiagnosed");
   if (rollSave) {
     const res = await actor.rollSkill(def.resistSkill, {
       dc: def.resistDc,
-      subtitle: `Сопротивление заражению: ${def.name} (СЛ ${def.resistDc})`
+      subtitle: hideUndiagnosed
+        ? `Сопротивление неизвестному недугу (СЛ ${def.resistDc})`
+        : `Сопротивление заражению: ${def.name} (СЛ ${def.resistDc})`
     });
     if (!res) return null;
     if (res.success) {
@@ -127,9 +130,8 @@ export async function infectActor(actor, diseaseKey, { rollSave = false, diagnos
   }
 
   const now = game.time?.worldTime ?? 0;
-  const hideUndiagnosed = ccEnabled("medicsHideUndiagnosed");
   const effectData = {
-    name: (!diagnosed && hideUndiagnosed) ? "Неизвестный недуг" : def.name,
+    name: hideUndiagnosed ? "Неизвестный недуг" : def.name,
     img: def.img,
     system: { changes: foundry.utils.deepClone(def.changes ?? []) },
     statuses: [...(def.statuses ?? [])],
@@ -237,9 +239,13 @@ async function commitDiseaseTreatment({ actor, medic, ef, def, total, success, s
       const shock = await new Roll("1d6").evaluate();
       const hp = actor.system?.hp?.value ?? 0;
       await actor.update({ "system.hp.value": hp - shock.total }, { vedmakDiseaseTick: true });
-      extraLine = `Провал операции: пациент получил ${shock.total} (1d6) урона шоком!`;
+      extraLine = hideName
+        ? `Провал лечения: пациент получил ${shock.total} (1d6) урона шоком!`
+        : `Провал операции: пациент получил ${shock.total} (1d6) урона шоком!`;
     } else if (def.key === "diphtheria") {
-      extraLine = "Провал операции: открылось сильное внутреннее кровотечение!";
+      extraLine = hideName
+        ? "Провал лечения: состояние пациента резко ухудшилось (кровотечение)!"
+        : "Провал операции: открылось сильное внутреннее кровотечение!";
     }
   }
 
@@ -247,13 +253,19 @@ async function commitDiseaseTreatment({ actor, medic, ef, def, total, success, s
   if (def.key === "syphilis") {
     const merc = await new Roll("3d6").evaluate();
     await actor.update({ "system.hp.value": (actor.system?.hp?.value ?? 0) - merc.total }, { vedmakDiseaseTick: true });
-    extraLine = `${extraLine ? `${extraLine} ` : ""}Препараты ртути нанесли ${actor.name} ${merc.total} (3d6) урона ядом.`;
+    const mercText = hideName
+      ? `Побочный эффект лечения нанёс ${actor.name} ${merc.total} (3d6) урона.`
+      : `Препараты ртути нанесли ${actor.name} ${merc.total} (3d6) урона ядом.`;
+    extraLine = `${extraLine ? `${extraLine} ` : ""}${mercText}`;
   }
 
   if (cured) {
     await ef.delete();
     if (def.key === "smallpox") {
-      extraLine = `${extraLine ? `${extraLine} ` : ""}После оспы остаются рубцы (проверьте штраф −2 Эмп по усмотрению ведущего).`;
+      const scarText = hideName
+        ? "После болезни остались заметные рубцы (проверьте штраф −2 Эмп по усмотрению ведущего)."
+        : "После оспы остаются рубцы (проверьте штраф −2 Эмп по усмотрению ведущего).";
+      extraLine = `${extraLine ? `${extraLine} ` : ""}${scarText}`;
     }
   } else {
     await ef.update({
@@ -335,49 +347,75 @@ export async function applyDiseaseTick(actor, effectId, { mode = "auto" } = {}) 
   const def = diseaseDef(d?.key);
   if (!ef || !def) return null;
 
+  const hideName = !d?.diagnosed && ccEnabled("medicsHideUndiagnosed");
   const lines = [];
+  const playerLines = [];
   const update = {};
   const now = game.time?.worldTime ?? 0;
 
   if (def.key === "lycanavirus" || mode === "fullMoon") {
-    const res = await actor.rollSkill("resistCoercion", { dc: 18, skipDialog: true, subtitle: "Ликанавирус: Полнолуние (СЛ 18)" });
+    const res = await actor.rollSkill("resistCoercion", {
+      dc: 18,
+      skipDialog: true,
+      subtitle: hideName ? "Неизвестный недуг: проверка Воли (СЛ 18)" : "Ликанавирус: Полнолуние (СЛ 18)"
+    });
     const failed = !res?.success;
     lines.push(`Полнолуние! Проверка Воли: <b>${res?.total ?? "—"}</b> против СЛ 18 → <b>${failed ? "НЕИСТОВСТВО! Герой теряет контроль!" : "Герой сдержал зверя."}</b>`);
+    playerLines.push(`Проверка Воли: <b>${res?.total ?? "—"}</b> против СЛ 18 → <b>${failed ? "Приступ! Герой теряет контроль!" : "Герой совладал с приступом."}</b>`);
   } else if (def.key === "leprosy") {
     const r = await new Roll("1d4").evaluate();
     const curBonus = Number(actor.system?.bonus?.hp ?? 0);
     update["system.bonus.hp"] = curBonus - r.total;
     lines.push(`Проказа (месячный тик): максимальные ПЗ навсегда уменьшены на <b>−${r.total}</b> (1d4).`);
+    playerLines.push(`Обострение недуга: максимальные ПЗ уменьшены на <b>−${r.total}</b> (1d4).`);
   } else if (def.key === "syphilis") {
     update["system.stats.emp.base"] = Math.max(1, (actor.system?.stats?.emp?.base ?? 1) - 1);
     update["system.stats.cra.base"] = Math.max(1, (actor.system?.stats?.cra?.base ?? 1) - 1);
     lines.push("Сифилис (месячный тик): <b>−1 к Эмп</b> и <b>−1 к Рем</b> навсегда.");
+    playerLines.push("Обострение недуга: <b>−1 к Эмп</b> и <b>−1 к Рем</b>.");
   } else {
     if (def.tickDamage) {
       const r = await new Roll(def.tickDamage).evaluate();
       const hpBefore = actor.system?.hp?.value ?? 0;
       update["system.hp.value"] = hpBefore - r.total;
-      lines.push(`Урон ПЗ (${def.tickDamage}): <b>−${r.total} ПЗ</b> (${hpBefore} → ${hpBefore - r.total}).`);
+      const line = `Урон ПЗ (${def.tickDamage}): <b>−${r.total} ПЗ</b> (${hpBefore} → ${hpBefore - r.total}).`;
+      lines.push(line);
+      playerLines.push(line);
     }
     if (def.tickStaDamage) {
       const r = await new Roll(def.tickStaDamage).evaluate();
       const staBefore = actor.system?.sta?.value ?? 0;
       const staAfter = Math.max(0, staBefore - r.total);
       update["system.sta.value"] = staAfter;
-      lines.push(`Урон Вын (${def.tickStaDamage}): <b>−${r.total} Вын</b> (${staBefore} → ${staAfter})${staAfter === 0 && def.key === "blueDeath" ? " — <b>КОМА!</b>" : ""}.`);
+      const line = `Урон Вын (${def.tickStaDamage}): <b>−${r.total} Вын</b> (${staBefore} → ${staAfter})${staAfter === 0 && def.key === "blueDeath" ? " — <b>КОМА!</b>" : ""}.`;
+      lines.push(line);
+      playerLines.push(line);
     }
     if (!lines.length) {
-      lines.push(def.tickText);
+      lines.push(esc(def.tickText));
+      playerLines.push("Неизвестный недуг обострился — симптомы усиливаются.");
     }
   }
 
   if (Object.keys(update).length) await actor.update(update, { vedmakDiseaseTick: true });
   await ef.update({ "flags.vedmak.disease.lastTickAt": now });
 
-  await ChatMessage.create({
-    content: `<div class="vedmak-card"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-virus"></i></span><div class="card-ident"><span class="card-name">Тик болезни: ${esc(def.name)}</span><span class="card-sub">${esc(actor.name)}</span></div></header><div class="card-body">${lines.map(l => `<p>${l}</p>`).join("")}</div></div>`,
-    speaker: ChatMessage.getSpeaker({ actor })
-  });
+  if (hideName) {
+    await ChatMessage.create({
+      content: `<div class="vedmak-card"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-virus"></i></span><div class="card-ident"><span class="card-name">Тик болезни: ${esc(def.name)}</span><span class="card-sub">${esc(actor.name)} · скрыто от игроков</span></div></header><div class="card-body">${lines.map(l => `<p>${l}</p>`).join("")}</div></div>`,
+      whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
+      speaker: ChatMessage.getSpeaker({ actor })
+    });
+    await ChatMessage.create({
+      content: `<div class="vedmak-card"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-virus"></i></span><div class="card-ident"><span class="card-name">Неизвестный недуг</span><span class="card-sub">${esc(actor.name)}</span></div></header><div class="card-body">${playerLines.map(l => `<p>${l}</p>`).join("")}</div></div>`,
+      speaker: ChatMessage.getSpeaker({ actor })
+    });
+  } else {
+    await ChatMessage.create({
+      content: `<div class="vedmak-card"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-virus"></i></span><div class="card-ident"><span class="card-name">Тик болезни: ${esc(def.name)}</span><span class="card-sub">${esc(actor.name)}</span></div></header><div class="card-body">${lines.map(l => `<p>${l}</p>`).join("")}</div></div>`,
+      speaker: ChatMessage.getSpeaker({ actor })
+    });
+  }
   return { lines, update };
 }
 
@@ -698,9 +736,11 @@ async function findVerifiedDiseaseCheck({ userId, kind, actorUuid, effectId, non
   return { ...chk, total, success: total > Number(chk.dc ?? 0) };
 }
 
-/** Аудит R3 (SEC-12): пациент — свой или видимый на сцене (не любой актёр мира). */
+/** Аудит R3 (SEC-12): пациент — свой или союзный персонаж игрока (не враждебный токен сцены). */
 function patientReachable(userId, actor) {
-  return userOwnsAny(userId, actor) || actorVisibleOnScene(actor);
+  if (!actor) return false;
+  if (userOwnsAny(userId, actor)) return true;
+  return actor.type === "character" && Boolean(actor.hasPlayerOwner);
 }
 
 export async function handleDiseaseReveal({ actorUuid, medicUuid, effectId, nonce }, userId) {
@@ -794,6 +834,17 @@ export async function handleDiseaseTreatAction(_message, button) {
 }
 
 if (typeof Hooks !== "undefined") {
+  const guardDiseaseEffect = (ef, userId) => {
+    if (!ef?.flags?.vedmak?.disease) return true;
+    const uid = typeof userId === "string" ? userId : userId?.id;
+    const user = uid ? game.users?.get(uid) : game.user;
+    if (user?.isGM) return true;
+    ui.notifications?.warn?.("Нельзя самостоятельно изменить или снять болезнь — используйте лечение в «Журнале медика».");
+    return false;
+  };
+  Hooks.on("preDeleteActiveEffect", (ef, _options, userId) => guardDiseaseEffect(ef, userId));
+  Hooks.on("preUpdateActiveEffect", (ef, _changes, _options, userId) => guardDiseaseEffect(ef, userId));
+
   for (const h of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) {
     Hooks.on(h, ef => {
       if (!ef?.flags?.vedmak?.disease) return;

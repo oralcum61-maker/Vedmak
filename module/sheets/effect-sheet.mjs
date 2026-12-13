@@ -117,6 +117,7 @@ export class VedmakEffectConfig extends ActiveEffectConfig {
 
   /** Переключить строку между списком целей и своим путём данных. */
   static #onCustomKey(event, target) {
+    if (!this.isEditable) return;
     const row = target.closest("[data-index]");
     const custom = row.classList.toggle("custom");
     const select = row.querySelector(".key-field");
@@ -131,8 +132,14 @@ export class VedmakEffectConfig extends ActiveEffectConfig {
     }
   }
 
-  _onRender(context, options) {
-    super._onRender(context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
+    if (!this.isEditable) {
+      for (const el of this.element.querySelectorAll('button[data-action="tab"]')) {
+        el.disabled = false;
+        el.removeAttribute("disabled");
+      }
+    }
     if (options.parts && !options.parts.includes("changes")) return;
     for (const row of this.element.querySelectorAll("li[data-index]")) {
       if (row.dataset.vdBound) continue;

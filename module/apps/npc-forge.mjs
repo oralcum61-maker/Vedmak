@@ -297,7 +297,8 @@ export function generateNpcBlueprint({
   region = "north",
   gender = "any",
   archetype = "guard",
-  threat = "grunt"
+  threat = "grunt",
+  location = ""
 } = {}) {
   const rCfg = FORGE_RACES[race] ?? FORGE_RACES.human;
   const regCfg = FORGE_REGIONS[region] ?? FORGE_REGIONS.north;
@@ -361,7 +362,8 @@ export function generateNpcBlueprint({
     gearNames: [...aCfg.gear],
     techCount: tCfg.techCount,
     spellCount: aCfg.caster ? tCfg.spellCount : 0,
-    casterKind: aCfg.caster ?? ""
+    casterKind: aCfg.caster ?? "",
+    location: String(location ?? "").trim()
   };
 }
 
@@ -417,7 +419,7 @@ export async function createForgedNpc(bp, {
   // Статы и навыки в формате MonsterData
   const statsData = {};
   for (const [k, v] of Object.entries(bp.stats ?? {})) {
-    if (STATS[k]) statsData[k] = { value: Number(v) || 5 };
+    if (STATS[k]) statsData[k] = { base: Number(v) || 5 };
   }
   const skillsData = {};
   for (const [k, v] of Object.entries(bp.skills ?? {})) {
@@ -463,7 +465,7 @@ export async function createForgedNpc(bp, {
     flags: {
       [SYSTEM_ID]: {
         forgedNpc: { archetype: bp.archetype, race: bp.race, threat: bp.threat, region: bp.region },
-        ...(bp.location ? { npcMeta: { location: String(bp.location).trim(), role: bp.archetypeLabel || "", status: "alive", attitude: "neutral", notes: "" } } : {})
+        ...(bp.location ? { npcMeta: { location: String(bp.location).trim(), role: bp.archetypeLabel || "", status: "alive", attitude: "0", notes: "" } } : {})
       }
     }
   };
@@ -526,8 +528,8 @@ export async function createForgedNpc(bp, {
   }
   // Заполняем ПЗ/Вын по вычисленным максимумам
   if (actor) {
-    const hpMax = actor.system.derived?.hp ?? bp.hpEst;
-    const staMax = actor.system.derived?.sta ?? bp.staEst;
+    const hpMax = actor.system.hp?.max ?? bp.hpEst;
+    const staMax = actor.system.sta?.max ?? bp.staEst;
     await actor.update({
       "system.hp.value": hpMax,
       "system.sta.value": staMax

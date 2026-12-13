@@ -4,7 +4,7 @@
 import { STORAGE_KINDS, SHOP_PROFILES, SETTLEMENT_SIZES } from "../data/actor/loot.mjs";
 import {
   STORAGE_GROUPS, takeFromStorage, takeStorageMoney, putIntoStorage, priceFor, unitPrice, resolveShopBuyer,
-  effectiveMarkup, effectiveBuyback, activeVisitHaggle, STACKABLE, crownsLabel, shopRefusalReason
+  effectiveMarkup, effectiveBuyback, activeVisitHaggle, STACKABLE, crownsLabel, shopRefusalReason, qtyOf, chooseHero
 } from "../character/storage.mjs";
 import { wantedShopModifiers } from "../campaign/wanted.mjs";
 import { computeLivePriceModifiers, LIVE_PRICE_REALMS } from "../character/live-prices.mjs";
@@ -15,17 +15,30 @@ import {
 } from "../character/shop.mjs";
 import { voOpt } from "../config/verbal-overhaul.mjs";
 import { factions, factionShopModifiers } from "../campaign/contracts.mjs";
-import { currencies, formatRate } from "../config/money.mjs";
-import { compareRu, normName } from "../util.mjs";
+import { currencies, toCrowns, formatRate, moneySetting } from "../config/money.mjs";
+import { compareRu, normName, partyActors, postCard, esc } from "../util.mjs";
+import { asGM } from "../core/sockets.mjs";
 import { markLockedActions } from "./view-only.mjs";
 
 const TextEditor = foundry.applications.ux.TextEditor.implementation;
 
-/** Действия, доступные тому, кто хранилище только видит (Наблюдатель): купить, продать, заказать/забрать, посмотреть. */
+/** Действия, доступные тому, кто хранилище только видит (Наблюдатель): купить, забрать, продать, заказать, посмотреть. */
 const VIEW_ACTIONS = new Set([
-  "take", "takeMoney", "itemEdit", "itemPost",
+  "take", "takeAll", "takeMoney", "itemEdit", "itemPost",
   "sellItem", "sellBatch", "orderRepair", "orderCraft", "claimOrder", "haggleVisit", "expandedHaggle"
 ]);
+
+const SHOP_FILTER_CATS = [
+  { key: "all", label: "Все" },
+  { key: "weapon", label: "Оружие" },
+  { key: "armor", label: "Броня" },
+  { key: "alchemical", label: "Алхимия" },
+  { key: "gear", label: "Снаряжение" },
+  { key: "craft", label: "Ремесло" }
+];
+
+const CRAFT_TYPES = new Set(["component", "recipe", "enhancement"]);
+const itemFilterCat = type => (CRAFT_TYPES.has(type) ? "craft" : ["weapon", "armor", "alchemical", "gear"].includes(type) ? type : "other");
 
 const kg = n => `${formatRate(n)} кг`;
 
@@ -38,7 +51,10 @@ export class LootSheetImpl {
     form: { submitOnChange: true, closeOnSubmit: false },
     actions: {
       take: LootSheetImpl._onTake,
+      takeAll: LootSheetImpl._onTakeAll,
       takeMoney: LootSheetImpl._onTakeMoney,
+      splitCoins: LootSheetImpl._onSplitCoins,
+      postToTable: LootSheetImpl._onPostToTable,
       itemEdit: LootSheetImpl._onItemEdit,
       itemDelete: LootSheetImpl._onItemDelete,
       itemPost: LootSheetImpl._onItemPost,
@@ -87,12 +103,15 @@ export class LootSheetImpl {
         const qty = Number.isFinite(s.quantity) ? s.quantity : null;
         const weight = (Number(s.weight) || 0) * (qty ?? 1);
         const cost = typeof s.cost === "number" ? s.cost : 0;
+        const buyPrice = shop ? (cost ? priceFor(actor, item, 1, 0, buyer) : 0) : cost;
         return {
           id: item.id, img: item.img, name: item.name, qty, stack: STACKABLE.includes(item.type),
+          filterCat: itemFilterCat(item.type),
+          unitCostNum: buyPrice,
           contraband: ccEnabled("wantedHeat") && isContrabandItem(item),
           weight: weight ? kg(weight) : "",
           price: shop ? (cost ? crownsLabel(unitPrice(actor, item, buyer)) : "") : (cost ? crownsLabel(cost) : ""),
-          takeLabel: shop ? (cost ? `Купить · ${crownsLabel(priceFor(actor, item, 1, 0, buyer))}` : "Взять") : "Взять"
+          takeLabel: shop ? (cost ? `Купить · ${crownsLabel(buyPrice)}` : "Взять") : "Взять"
         };
       });
       return { type, label, items, count: items.length };
@@ -137,8 +156,21 @@ export class LootSheetImpl {
       };
     }) : [];
 
+    const buyerCrowns = buyer ? toCrowns(buyer.system?.money ?? {}) : null;
+    const buyerInfo = buyer ? {
+      name: buyer.name,
+      crowns: formatRate(buyerCrowns),
+      rawCrowns: Math.max(0, Number(buyerCrowns) || 0)
+    } : null;
+    const activeCat = this._lootCat || "all";
+    const shopFilterCats = shop ? SHOP_FILTER_CATS.map(c => ({ ...c, active: c.key === activeCat })) : [];
+
     Object.assign(context, {
       actor, system, systemFields: system.schema.fields, editable, limited, canTake, shop, gm: game.user.isGM,
+      buyerInfo,
+      shopFilterCats,
+      affordOnly: !!this._lootAfford,
+      hasAnyLoot: groups.length > 0 || hasMoney,
       kind: { ...kind, key: system.kind },
       kinds: Object.entries(STORAGE_KINDS).map(([key, k]) => ({ key, label: k.label, selected: key === system.kind })),
       shopProfiles: Object.entries(SHOP_PROFILES)
@@ -170,25 +202,44 @@ export class LootSheetImpl {
       // Деньги: владелец правит все валюты, остальные видят только непустые
       money: editable ? money : money.filter(m => m.value > 0),
       hasMoney, canTakeMoney: canTake && hasMoney && (!shop || game.user.isGM),
+      canSplitCoins: game.user.isGM && !shop && hasMoney,
       enrichedDescription: await TextEditor.enrichHTML(system.description ?? "", { secrets: actor.isOwner, relativeTo: actor })
     });
     return context;
   }
 
-  _onRender(context, options) {
+  async _onRender(context, options) {
     markLockedActions(this, { view: VIEW_ACTIONS, inert: new Set() });
     const root = this.element;
     if (!root) return;
     const input = root.querySelector("input[data-loot-search]");
-    if (!input) return;
-    // Поиск доступен даже Наблюдателю (игроку в лавке), несмотря на DocumentSheetV2._toggleDisabled
-    input.disabled = false;
-    input.removeAttribute("disabled");
-    const saved = this._lootSearch ?? "";
-    if (input.value !== saved) input.value = saved;
+    const catBtns = [...root.querySelectorAll("button[data-loot-cat]")];
+    const affordBtn = root.querySelector("button[data-loot-afford]");
+    // Поиск, фильтры и разрешённые действия игрока доступны даже Наблюдателю, несмотря на DocumentSheetV2._toggleDisabled
+    for (const ctl of [input, affordBtn, ...catBtns].filter(Boolean)) {
+      ctl.disabled = false;
+      ctl.removeAttribute("disabled");
+    }
+    if (!this.isEditable) {
+      for (const el of root.querySelectorAll("button[data-action]")) {
+        if (!VIEW_ACTIONS.has(el.dataset.action)) continue;
+        if (el.dataset.semDisabled === "1" || el.classList.contains("vd-locked") || el.classList.contains("vd-inert")) continue;
+        el.disabled = false;
+        el.removeAttribute("disabled");
+      }
+    }
+    if (input) {
+      const saved = this._lootSearch ?? "";
+      if (input.value !== saved) input.value = saved;
+    }
 
-    const applySearch = () => {
+    const applyFilters = () => {
       const q = normName(this._lootSearch ?? "");
+      const cat = this._lootCat || "all";
+      const afford = !!this._lootAfford;
+      const buyerCrowns = Number(root.querySelector("[data-buyer-crowns]")?.dataset.buyerCrowns ?? NaN);
+      const hasBudget = afford && Number.isFinite(buyerCrowns);
+      const activeFilter = !!q || cat !== "all" || hasBudget;
       let total = 0;
       let shown = 0;
       for (const grp of root.querySelectorAll(".st-group[data-st-group]")) {
@@ -198,29 +249,57 @@ export class LootSheetImpl {
         for (const row of grp.querySelectorAll(".st-row")) {
           total++;
           const nm = normName(row.querySelector(".st-item-name")?.textContent ?? "");
-          const hit = !q || whole || nm.includes(q);
+          const okText = !q || whole || nm.includes(q);
+          const okCat = cat === "all" || row.dataset.stCat === cat;
+          const unit = Number(row.dataset.unitPrice ?? 0) || 0;
+          const okPrice = !hasBudget || unit <= buyerCrowns + 1e-6;
+          const hit = okText && okCat && okPrice;
           row.hidden = !hit;
           if (hit) { any = true; shown++; }
         }
-        grp.hidden = !!q && !any;
+        grp.hidden = activeFilter && !any;
       }
       const cntEl = root.querySelector("[data-loot-search-count]");
       if (cntEl) {
-        cntEl.hidden = !q;
-        if (q) cntEl.textContent = `${shown} / ${total}`;
+        cntEl.hidden = !activeFilter;
+        if (activeFilter) cntEl.textContent = `${shown} / ${total}`;
       }
       const emptyEl = root.querySelector("[data-loot-search-empty]");
-      if (emptyEl) emptyEl.hidden = !q || shown > 0;
+      if (emptyEl) emptyEl.hidden = !activeFilter || shown > 0;
     };
 
-    if (!input.dataset.vdLootSearchBound) {
+    if (input && !input.dataset.vdLootSearchBound) {
       input.dataset.vdLootSearchBound = "1";
       input.addEventListener("input", () => {
         this._lootSearch = input.value;
-        applySearch();
+        applyFilters();
       });
     }
-    if (saved.trim()) applySearch();
+    for (const btn of catBtns) {
+      if (btn.dataset.vdLootCatBound) continue;
+      btn.dataset.vdLootCatBound = "1";
+      btn.addEventListener("click", () => {
+        this._lootCat = btn.dataset.lootCat || "all";
+        for (const b of catBtns) {
+          const on = (b.dataset.lootCat || "all") === this._lootCat;
+          b.classList.toggle("vd-st-chip-on", on);
+          b.setAttribute("aria-pressed", on ? "true" : "false");
+        }
+        applyFilters();
+      });
+    }
+    if (affordBtn && !affordBtn.dataset.vdLootAffordBound) {
+      affordBtn.dataset.vdLootAffordBound = "1";
+      affordBtn.addEventListener("click", () => {
+        this._lootAfford = !this._lootAfford;
+        affordBtn.classList.toggle("vd-st-chip-on", this._lootAfford);
+        affordBtn.setAttribute("aria-pressed", this._lootAfford ? "true" : "false");
+        applyFilters();
+      });
+    }
+    if ((this._lootSearch ?? "").trim() || (this._lootCat && this._lootCat !== "all") || this._lootAfford) {
+      applyFilters();
+    }
   }
 
 
@@ -260,6 +339,115 @@ export class LootSheetImpl {
 
   static async _onTakeMoney() {
     await takeStorageMoney(this.actor);
+  }
+
+  /** Забрать всё из хранилища (не лавки): все предметы + деньги, с предупреждением о перегрузе (PLAN 4.366). */
+  static async _onTakeAll() {
+    const storage = this.actor;
+    if (!storage || storage.system.kind === "shop") return;
+    const items = [...storage.items];
+    const hasMoney = Object.values(storage.system.money ?? {}).some(v => (Number(v) || 0) > 0);
+    if (!items.length && !hasMoney) return ui.notifications.info(`В «${storage.name}» пусто.`);
+    const hero = await chooseHero(storage);
+    if (!hero) return;
+    if (!hero.isOwner && !game.user.isGM) {
+      return ui.notifications.warn(`Забирать добычу в «${hero.name}» может владелец или ведущий.`);
+    }
+    const lootWeight = items.reduce((s, i) => s + (Number(i.system?.weight) || 0) * qtyOf(i), 0);
+    const carried = Number(hero.system?.derived?.carried ?? 0);
+    const enc = Number(hero.system?.derived?.enc ?? 0);
+    if (enc > 0 && lootWeight > 0 && carried + lootWeight > enc) {
+      const ok = await foundry.applications.api.DialogV2.confirm({
+        window: { title: "Перегруз" },
+        content: `<p>После взятия всех вещей из «${esc(storage.name)}» вес у <b>${esc(hero.name)}</b> составит <b>${kg(carried + lootWeight)}</b> при пределе <b>${kg(enc)}</b>.</p><p>Всё равно забрать всё?</p>`
+      });
+      if (!ok) return;
+    }
+    let taken = 0;
+    for (const item of items) {
+      if (!storage.items.has(item.id)) continue;
+      const res = await takeFromStorage(storage, item, { hero, qty: qtyOf(item), haggle: false });
+      if (res !== false && res !== null) taken++;
+    }
+    if (hasMoney) {
+      await asGM("storageMoney", { storageUuid: storage.uuid, heroUuid: hero.uuid });
+    }
+    if (taken || hasMoney) {
+      ui.notifications.info(`${hero.name} забрал добычу из «${storage.name}».`);
+    }
+  }
+
+  /** Разделить монеты хранилища поровну между героями отряда (ведущий, PLAN 4.366). */
+  static async _onSplitCoins() {
+    if (!game.user?.isGM) return ui.notifications.warn("Делить монеты поровну между отрядом может только ведущий.");
+    const storage = this.actor;
+    const party = partyActors().filter(a => a?.type === "character" && a.system?.money);
+    if (!party.length) return ui.notifications.warn("В мире не найдены герои отряда.");
+    const { list } = moneySetting();
+    const money = storage.system.money ?? {};
+    const shares = {};
+    const storagePatch = {};
+    const shareParts = [];
+    const remParts = [];
+    for (const c of currencies()) {
+      const val = Math.max(0, Math.floor(Number(money[c.key]) || 0));
+      if (!val) continue;
+      const each = Math.floor(val / party.length);
+      const rem = val % party.length;
+      if (each > 0) {
+        shares[c.key] = each;
+        storagePatch[`system.money.${c.key}`] = rem;
+        shareParts.push(`${each} ${list[c.key]?.abbr ?? c.abbr}`);
+        if (rem > 0) remParts.push(`${rem} ${list[c.key]?.abbr ?? c.abbr}`);
+      }
+    }
+    if (!shareParts.length) {
+      return ui.notifications.warn(`Монет слишком мало, чтобы поделить поровну на ${party.length} героев.`);
+    }
+    for (const hero of party) {
+      const patch = {};
+      for (const [k, each] of Object.entries(shares)) {
+        patch[`system.money.${k}`] = (Number(hero.system.money?.[k]) || 0) + each;
+      }
+      await hero.update(patch);
+    }
+    await storage.update(storagePatch);
+    await postCard(storage, `Делёж монет: ${storage.name}`,
+      `<p>Каждый из ${party.length} героев (${party.map(h => esc(h.name)).join(", ")}) получил по <b>${shareParts.join(", ")}</b>.</p>`
+      + (remParts.length ? `<p class="hint">Осталось в «${esc(storage.name)}»: ${remParts.join(", ")}.</p>` : ""),
+      { icon: "fa-solid fa-coins", cls: "item" });
+    ui.notifications.info(`Монеты разделены между ${party.length} героями: по ${shareParts.join(", ")}.`);
+  }
+
+  /** Выложить добычу сундука интерактивной карточкой «Добыча на столе» в чат (ведущий, PLAN 4.366). */
+  static async _onPostToTable() {
+    if (!game.user?.isGM) return ui.notifications.warn("Выкладывать добычу на стол может только ведущий.");
+    const storage = this.actor;
+    const items = [...storage.items].map(i => ({
+      name: i.name, img: i.img, qty: qtyOf(i), itemData: i.toObject()
+    }));
+    const nonZero = currencies()
+      .map(c => ({ key: c.key, val: Math.max(0, Math.floor(Number(storage.system.money?.[c.key]) || 0)) }))
+      .filter(x => x.val > 0);
+    let coins = 0;
+    let currency = "crowns";
+    if (nonZero.length === 1) {
+      coins = nonZero[0].val;
+      currency = nonZero[0].key;
+    } else if (nonZero.length > 1) {
+      coins = Math.floor(toCrowns(storage.system.money ?? {}));
+      currency = "crowns";
+    }
+    if (!coins && !items.length) return ui.notifications.info(`В «${storage.name}» нет монет и предметов.`);
+    if (!game.vedmak?.quick?.postLoot) return ui.notifications.warn("Инструмент «Добыча на столе» недоступен.");
+    const posted = await game.vedmak.quick.postLoot({ title: storage.name, coins, currency, items });
+    if (posted) {
+      const zeroMoney = {};
+      for (const c of currencies()) zeroMoney[`system.money.${c.key}`] = 0;
+      await storage.update(zeroMoney);
+      const itemIds = storage.items.map(i => i.id);
+      if (itemIds.length) await storage.deleteEmbeddedDocuments("Item", itemIds);
+    }
   }
 
   static async _onStockShop(event) {

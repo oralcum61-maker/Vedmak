@@ -204,7 +204,8 @@ body.vd-hud .nx-chron-menu { max-height: calc(100vh / var(--ui-scale, 1) - 230px
 #vedmak-nexus :is(.nx-lvl-move, .nx-lvl-quick, .nx-lvl-ops) button:active:not(:disabled) { box-shadow: var(--vd-sink-sm); }
 #vedmak-nexus :is(.nx-lvl-move, .nx-lvl-quick, .nx-lvl-ops) button:disabled { opacity: .38; cursor: default; filter: grayscale(.6); }
 #vedmak-nexus .nx-lvl-quick button.on { color: #fbf4e4; border-color: #3a2d15;
-  background-color: #4c3e26; background-image: linear-gradient(180deg, rgba(246, 224, 166, .2), rgba(0, 0, 0, .34)), var(--vd-s-btn, none);
+  background-color: #4c3e26; background-image: linear-gradient(180deg, rgba(246, 224, 166, .2), rgba(0, 0, 0, .34)), var(--vd-grain, none);
+  background-size: 100% 100%, 160px 160px; background-blend-mode: normal, overlay;
   box-shadow: inset 0 1px 0 rgba(246, 224, 166, .34), inset 0 0 0 1px rgba(201, 163, 82, .45), 0 3px 6px -2px rgba(0, 0, 0, .85); }
 #vedmak-nexus .nx-lvl-quick button.on i { color: #f0d68f; }
 .nx-lvl-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 5px; border-top: 1px solid #050607; box-shadow: inset 0 1px 0 rgba(255, 240, 215, .06); }

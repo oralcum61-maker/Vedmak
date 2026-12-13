@@ -7,7 +7,7 @@ import { statusRollMods } from "../../combat/statuses.mjs";
 import { performCheck, dialogCheck } from "../../dice/check.mjs";
 import { resolveActor } from "../../core/sockets.mjs";
 import { registerChatAction, registerLazyChatAction } from "../../core/chat-actions.mjs";
-import { timeIsUp, deleteEffectsSafe, hpBonusOf } from "../../core/effect-lifecycle.mjs";
+import { startNow, timeIsUp, deleteEffectsSafe, hpBonusOf } from "../../core/effect-lifecycle.mjs";
 import { applyStatus } from "../../combat/damage.mjs";
 import { alchemyAuto, anyoneCanDrink, rollCount } from "../../config/alchemy-auto.mjs";
 import { peEnabled } from "../../config/performance-enhancing.mjs";
@@ -118,7 +118,8 @@ export async function drink(actor, item, { skipDialog = false, transmutate = tru
             updates.push({
               _id: e.id,
               "flags.vedmak.timed.rounds": 0,
-              duration: { value: remRounds * roundSec + pauseMin * 60, units: "seconds", expiry: null }
+              start: startNow(),
+              duration: { value: remRounds * roundSec + pauseMin * 60, units: "seconds", expiry: null, expired: false }
             });
           }
           roundPaused++;

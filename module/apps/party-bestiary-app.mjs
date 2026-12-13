@@ -2,13 +2,60 @@
 // Игроки читают открытые «Слухи» и «Ведьмачьи знания» (слабости, масла, знаки, трофеи) и ведут общие заметки;
 // ведущий добавляет чудовищ с холста/из Бестиария и переключает уровни раскрытия в 1 клик.
 
-import { SYSTEM_ID, esc, compareRu, refuse } from "../util.mjs";
+import { SYSTEM_ID, esc, cleanHtml, compareRu, normName, refuse } from "../util.mjs";
 import { MONSTER_CLASSES } from "../data/actor/monster.mjs";
+import { isAway } from "../config/containers.mjs";
 import {
   listBestiaryEntries, getBestiaryEntry, unlockBestiaryEntry, partyBestiaryOp
 } from "../campaign/party-bestiary.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
+
+/** Найти персонажа текущего игрока (выделенный токен → закреплённый персонаж → первый свой). */
+function resolveBestiaryActor() {
+  const controlled = canvas?.tokens?.controlled?.find(t => t.actor?.type === "character" && t.actor.isOwner)?.actor;
+  if (controlled) return controlled;
+  if (game.user?.character?.type === "character" && game.user.character.isOwner) return game.user.character;
+  return game.actors?.find(a => a.type === "character" && a.isOwner) ?? null;
+}
+
+/** Проверить переносимые (`!isAway`) масла и бомбы персонажа против подсказок записи бестиария. */
+function matchOwnedAlchemy(actor, entry) {
+  if (!actor || !entry) return { ownedOil: null, ownedBombs: [] };
+  const carried = (actor.itemTypes.alchemical ?? []).filter(i =>
+    (Number(i.system?.quantity) || 0) > 0 && !i.system?.applied && !isAway(i, actor)
+  );
+  const oilHint = normName(entry.oilHint ?? "");
+  const clsNorm = normName(entry.classLabel ?? "");
+  const oilTokens = oilHint.split(/[\s,.;:/()]+/).filter(w => w.length >= 4 && w !== "масло" && w !== "против");
+  const oilItem = carried.find(i => {
+    if (i.system.kind !== "oil" && i.system.use?.action !== "oil") return false;
+    const nm = normName(i.name);
+    const tgt = normName(i.system.oilTarget ?? "");
+    if (oilHint && (nm.includes(oilHint) || oilHint.includes(nm))) return true;
+    if (clsNorm && tgt && (tgt.includes(clsNorm) || clsNorm.includes(tgt))) return true;
+    return oilTokens.some(tok => nm.includes(tok) || (tgt && tgt.includes(tok)));
+  });
+
+  const bombTokens = String(entry.bombHint ?? "")
+    .split(/[,;/•·]+/)
+    .map(s => normName(s))
+    .filter(s => s.length >= 3);
+  const ownedBombs = [];
+  if (bombTokens.length) {
+    for (const i of carried) {
+      if (i.system.kind !== "bomb" && i.system.use?.action !== "throw") continue;
+      const nm = normName(i.name);
+      if (bombTokens.some(tok => nm.includes(tok) || tok.includes(nm))) {
+        ownedBombs.push({ id: i.id, name: i.name, qty: Number(i.system.quantity) || 1 });
+      }
+    }
+  }
+  return {
+    ownedOil: oilItem ? { id: oilItem.id, name: oilItem.name, qty: Number(oilItem.system.quantity) || 1 } : null,
+    ownedBombs
+  };
+}
 
 export class PartyBestiaryApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -23,7 +70,9 @@ export class PartyBestiaryApp extends HandlebarsApplicationMixin(ApplicationV2) 
       addFromPack: PartyBestiaryApp.#onAddFromPack,
       toggleUnlock: PartyBestiaryApp.#onToggleUnlock,
       deleteEntry: PartyBestiaryApp.#onDeleteEntry,
-      saveNote: PartyBestiaryApp.#onSaveNote
+      saveNote: PartyBestiaryApp.#onSaveNote,
+      applyBestiaryOil: PartyBestiaryApp.#onApplyBestiaryOil,
+      rollMonsterLore: PartyBestiaryApp.#onRollMonsterLore
     }
   };
 
@@ -54,17 +103,15 @@ export class PartyBestiaryApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
   async _prepareContext() {
     const gm = Boolean(game.user?.isGM);
+    const canEdit = gm;
     const all = listBestiaryEntries({ includeHiddenForGM: true });
-    const q = this.searchText.trim().toLowerCase();
+    const playerActor = resolveBestiaryActor();
 
-    const filtered = all.filter(e => {
-      if (this.classFilter && e.monsterClass !== this.classFilter) return false;
-      if (q && !`${e.name} ${e.classLabel} ${e.habitat} ${e.oilHint}`.toLowerCase().includes(q)) return false;
-      return true;
-    });
+    // Фильтр по классу применяется к списку; текстовый поиск работает мгновенно по DOM без перерисовки (PLAN 4.366)
+    const byClass = this.classFilter ? all.filter(e => e.monsterClass === this.classFilter) : all;
 
-    if (!filtered.some(e => e.key === this.selectedKey)) {
-      this.selectedKey = filtered[0]?.key ?? all[0]?.key ?? "";
+    if (!byClass.some(e => e.key === this.selectedKey)) {
+      this.selectedKey = byClass[0]?.key ?? all[0]?.key ?? "";
     }
     const active = all.find(e => e.key === this.selectedKey) ?? null;
 
@@ -77,22 +124,77 @@ export class PartyBestiaryApp extends HandlebarsApplicationMixin(ApplicationV2) 
         .map(([k, label]) => ({ key: k, label: `${label} (${classCounts.get(k)})`, active: k === this.classFilter }))
     ];
 
+    const isCommonOpen = e => canEdit || Boolean(e.commonUnlocked || e.basicUnlocked);
+    const isWitcherOpen = e => canEdit || Boolean(e.witcherUnlocked);
+
+    const activeShowCommon = active ? isCommonOpen(active) : false;
+    const activeShowWitcher = active ? isWitcherOpen(active) : false;
+    const owned = active && activeShowWitcher ? matchOwnedAlchemy(playerActor, active) : { ownedOil: null, ownedBombs: [] };
+    const TextEditorImpl = foundry.applications?.ux?.TextEditor?.implementation ?? TextEditor;
+    const enrichLore = async raw => {
+      const cleaned = cleanHtml(String(raw ?? "").trim());
+      if (!cleaned) return "";
+      return typeof TextEditorImpl?.enrichHTML === "function"
+        ? TextEditorImpl.enrichHTML(cleaned, { secrets: canEdit })
+        : cleaned;
+    };
+    const activeCommonHtml = active && activeShowCommon ? await enrichLore(active.commonHtml) : "";
+    const activeWitcherHtml = active && activeShowWitcher ? await enrichLore(active.witcherHtml) : "";
+
     return {
       gm,
+      canEdit,
+      hasPlayerActor: Boolean(playerActor),
+      playerActorName: playerActor?.name ?? "",
       searchText: this.searchText,
       classes,
-      entries: filtered.map(e => ({
-        ...e,
-        selected: e.key === this.selectedKey,
-        hidden: !e.commonUnlocked && !e.witcherUnlocked
-      })),
+      entries: byClass.map(e => {
+        const commonOpen = isCommonOpen(e);
+        const witcherOpen = isWitcherOpen(e);
+        // Анти-спойлер: ареал и подсказка масла индексируются в поиске только при открытом уровне знаний
+        const search = normName([
+          e.name,
+          e.classLabel,
+          commonOpen ? (e.habitat ?? "") : "",
+          witcherOpen ? (e.oilHint ?? "") : "",
+          witcherOpen ? (e.bombHint ?? "") : ""
+        ].filter(Boolean).join(" "));
+        const rowOwned = witcherOpen && playerActor ? matchOwnedAlchemy(playerActor, e) : null;
+        return {
+          ...e,
+          search,
+          selected: e.key === this.selectedKey,
+          hidden: !e.commonUnlocked && !e.witcherUnlocked,
+          hasOwnedPrep: Boolean(rowOwned?.ownedOil || rowOwned?.ownedBombs?.length)
+        };
+      }),
       active: active ? {
         ...active,
-        showCommon: gm || active.commonUnlocked,
-        showWitcher: gm || active.witcherUnlocked
+        canEdit,
+        commonHtml: activeCommonHtml,
+        witcherHtml: activeWitcherHtml,
+        showCommon: activeShowCommon,
+        showWitcher: activeShowWitcher,
+        ownedOil: owned.ownedOil,
+        ownedBombs: owned.ownedBombs
       } : null,
       totalCount: all.length
     };
+  }
+
+  #applyDomSearch() {
+    const el = this.element;
+    if (!el) return;
+    const q = normName(this.searchText ?? "");
+    let shown = 0;
+    const rows = el.querySelectorAll(".vd-pb-row[data-search]");
+    for (const row of rows) {
+      const hit = !q || (row.dataset.search ?? "").includes(q);
+      row.hidden = !hit;
+      if (hit) shown++;
+    }
+    const emptyEl = el.querySelector("[data-pb-search-empty]");
+    if (emptyEl) emptyEl.hidden = !q || shown > 0 || rows.length === 0;
   }
 
   _onRender() {
@@ -100,19 +202,13 @@ export class PartyBestiaryApp extends HandlebarsApplicationMixin(ApplicationV2) 
     if (!el) return;
     const search = el.querySelector('input[name="pbSearch"]');
     if (search) {
-      let timer = null;
+      if (search.value !== this.searchText) search.value = this.searchText;
       search.addEventListener("input", () => {
         this.searchText = search.value;
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          const pos = search.selectionStart;
-          this.render().then(() => {
-            const fresh = this.element?.querySelector('input[name="pbSearch"]');
-            if (fresh) { fresh.focus(); fresh.setSelectionRange?.(pos, pos); }
-          });
-        }, 160);
+        this.#applyDomSearch();
       });
     }
+    if (this.searchText.trim()) this.#applyDomSearch();
   }
 
   static #onSelectEntry(_ev, target) {
@@ -206,5 +302,22 @@ export class PartyBestiaryApp extends HandlebarsApplicationMixin(ApplicationV2) 
     if (!key || !ta) return;
     await partyBestiaryOp({ op: "setNote", key, note: ta.value });
     ui.notifications.info("Заметки отряда в Бестиарии сохранены.");
+  }
+
+  /** Нанести имеющееся у персонажа масло в 1 клик прямо из карточки бестиария (PLAN 4.366). */
+  static async #onApplyBestiaryOil(_ev, target) {
+    const actor = resolveBestiaryActor();
+    if (!actor) return ui.notifications.warn("Выберите персонажа или выделите его токен на сцене.");
+    const item = actor.items.get(target.dataset.itemId);
+    if (!item || isAway(item, actor)) return ui.notifications.warn("Масло не найдено в переносимом инвентаре.");
+    const { useAlchemical } = await import("../crafting/alchemy.mjs");
+    await useAlchemical(actor, item);
+  }
+
+  /** Быстрая проверка «Монстрологии» (Чудовищеведения) на закрытой записи бестиария (PLAN 4.366). */
+  static async #onRollMonsterLore(event) {
+    const actor = resolveBestiaryActor();
+    if (!actor) return ui.notifications.warn("Выберите персонажа или выделите его токен на сцене.");
+    await actor.rollSkill("monsterLore", { skipDialog: event.shiftKey });
   }
 }

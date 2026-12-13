@@ -41,7 +41,7 @@ function close() {
 const onOutside = event => { if (!menu?.contains(event.target)) close(); };
 const onKey = event => { if (event.key === "Escape") { event.stopPropagation(); close(); } };
 
-const usable = a => !a.classList.contains("vd-locked") && !a.disabled && !a.closest("[hidden]");
+const usable = a => !a.classList.contains("vd-locked") && !a.classList.contains("vd-inert") && !a.disabled && !a.closest("[hidden]");
 
 /** Кнопки строки для меню: всё, кроме оставленных на строке и закрытых правами. */
 export const menuButtons = row => [...row.querySelectorAll(":scope .item-tools > a[data-action], :scope .tile-tools > a[data-action]")]

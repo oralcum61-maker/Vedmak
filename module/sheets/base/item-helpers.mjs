@@ -1,7 +1,7 @@
 // Помощники действий базового листа актёра: предметы, эффекты, критраны, бой, магия и банк.
 // Все обработчики объявлены через `function` / `async function`, чтобы ApplicationV2 вызывал их с `this` = лист.
 
-import { CRIT_LEVELS, CRIT_WOUNDS, HEALING_DAYS, LOCATIONS_HUMANOID, LOCATIONS_MONSTER, MOUNTS } from "../../config/combat.mjs";
+import { CRIT_LEVELS, CRIT_WOUNDS, HEALING_DAYS, LOCATIONS_HUMANOID, LOCATIONS_MONSTER } from "../../config/combat.mjs";
 import { reloadWeapon } from "../../combat/attack.mjs";
 import { treatCritWound, escapeGrapple } from "../../combat/saves.mjs";
 import { castSpell } from "../../magic/cast.mjs";
@@ -181,7 +181,16 @@ export async function onDiagnoseDisease(_event, target) {
 }
 
 export async function onToggleStatus(_event, target) {
-  await this.actor.toggleStatusEffect(target.dataset.status);
+  const statusId = target.dataset.status;
+  if (!statusId) return;
+  if (!game.user?.isGM) {
+    const providers = [...(this.actor.appliedEffects ?? this.actor.effects ?? [])]
+      .filter(e => !e.disabled && e.statuses?.has(statusId));
+    if (providers.length && providers.every(e => e.flags?.vedmak?.disease)) {
+      return ui.notifications.warn("Снимать болезни напрямую может только ведущий.");
+    }
+  }
+  await this.actor.toggleStatusEffect(statusId);
 }
 
 /** Добавить критическое ранение вручную. */
@@ -293,20 +302,11 @@ export async function onControlCheck() {
   await controlCheck(this.actor);
 }
 
-/** Таран: выбрать скакуна или транспорт, затем обычное окно атаки. */
+/** Таран: по умолчанию подставляет активного скакуна актёра, затем обычное окно атаки. */
 export async function onRam(event) {
   if (event?.detail > 1) return; // двойной щелчок — второй клик не создаёт дубль
-  const options = Object.entries(MOUNTS).map(([k, m]) => `<option value="${k}">${m.label} (${m.ram})</option>`).join("");
-  const key = await foundry.applications.api.DialogV2.wait({
-    window: { title: "Таран" },
-    classes: ["vedmak", "vedmak-dialog"],
-    content: `<div class="vedmak-roll-dialog"><div class="form-group"><label>Чем таранить</label><select name="mount">${options}</select></div></div>`,
-    buttons: [{ action: "ok", label: "Далее", default: true, callback: (_e, b) => b.form.elements.mount.value },
-      { action: "cancel", label: "Отмена" }],
-    rejectClose: false
-  });
-  if (!key || key === "cancel") return;
-  await this.actor.attack({ kind: "ram", key }, { chargeMeters: 10 });
+  const { ramAttack } = await import("../../combat/mounted.mjs");
+  await ramAttack(this.actor, { skipDialog: event?.shiftKey });
 }
 
 export async function onGrappleManeuver(event, target) {

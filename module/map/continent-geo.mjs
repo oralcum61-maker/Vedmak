@@ -24,7 +24,6 @@ export const REALM_TO_SOCIAL_REGION = {
   salm:          "nilfgaard",
   attre:         "nilfgaard",
   toussaint:     "nilfgaard",
-  angren:        "nilfgaard",
   rowan:         "nilfgaard",
   yurga:         "nilfgaard",
   // Королевства Севера и вольные земли
@@ -34,6 +33,7 @@ export const REALM_TO_SOCIAL_REGION = {
   kaedwen:       "north",
   aedirn:        "north",
   lyria:         "north",
+  angren:        "north",
   kovir:         "north",
   cintra:        "north",
   verden:        "north",
@@ -337,12 +337,19 @@ export function wantedRegionForRealm(realmOrId) {
   if (!realmOrId) return null;
   const id = String(typeof realmOrId === "string" ? realmOrId : (realmOrId.id ?? realmOrId.realmId ?? "")).trim().toLowerCase();
   if (id && REALM_TO_WANTED_REGION[id]) return REALM_TO_WANTED_REGION[id];
+  const ru = String(typeof realmOrId === "object" ? (realmOrId.ru ?? realmOrId.label ?? realmOrId.name ?? "") : realmOrId).trim().toLowerCase();
+  if (id || ru) {
+    const direct = WANTED_REGIONS.find(r =>
+      (id && r.key === id)
+      || (ru && (r.key === ru || String(r.label ?? "").trim().toLowerCase() === ru))
+    );
+    if (direct) return direct.key;
+  }
   const bloc = String(typeof realmOrId === "object" ? (realmOrId.bloc ?? "") : "").trim().toLowerCase();
   if (bloc === "nilfgaard") return "nilfgaard";
   if (bloc === "skellige") return "skellige";
   if (bloc === "ofir") return "ofir";
   if (bloc === "east") return "zerrikania";
-  const ru = String(typeof realmOrId === "object" ? (realmOrId.ru ?? "") : realmOrId).toLowerCase();
   if (/новиград/.test(ru)) return "novigrad";
   if (/редани/.test(ru)) return "redania";
   if (/темери|цидарис|керак|верден|бругге|содден/.test(ru)) return "temeria";

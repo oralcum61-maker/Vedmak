@@ -116,12 +116,28 @@ export async function bearAbilitySuccess(actor, name, level, { bigBear = false }
   const hours = Math.max(1, level);
   const duration = { value: hours, units: "hours", expiry: null };
   if (name === "Медвежьи чувства") {
+    const prevEffs = actor.effects.filter(e => e.flags?.[SYS]?.bearSenses);
+    const inheritedPrev = prevEffs.find(e => e.flags?.[SYS]?.visionPrev)?.flags?.[SYS]?.visionPrev ?? null;
+    const savedPrev = inheritedPrev ? foundry.utils.deepClone(inheritedPrev) : null;
+    for (const pe of prevEffs) {
+      if (pe.flags?.[SYS]?.visionPrev) await pe.unsetFlag(SYS, "visionPrev");
+    }
+    if (prevEffs.length) await actor.deleteEmbeddedDocuments("ActiveEffect", prevEffs.map(e => e.id));
     const [eff] = await actor.createEmbeddedDocuments("ActiveEffect", [{ name: "Медвежьи чувства", img: "icons/magic/perception/eye-ringed-glow-angry-small-red.webp",
       transfer: false, duration, description: "<p>Ночное зрение и выслеживание по запаху.</p>", flags: { [SYS]: { bearSenses: true } } }]);
     await applyVision(actor, eff, { visionMode: "darkvision", range: 30 });
+    if (savedPrev && eff) {
+      const freshPrev = Array.isArray(eff.flags?.[SYS]?.visionPrev) ? eff.flags[SYS].visionPrev : [];
+      const baseList = Array.isArray(savedPrev) ? savedPrev : [];
+      const known = new Set(baseList.map(x => x.uuid));
+      const merged = [...baseList, ...freshPrev.filter(x => !known.has(x.uuid))];
+      await eff.setFlag(SYS, "visionPrev", merged.length ? merged : savedPrev);
+    }
     return postCard(actor, "Медвежьи чувства", `<p>На <b>${hours} ч</b>: ночное зрение (30 м) и выслеживание по запаху.</p>`, { icon: "fa-solid fa-paw" });
   }
   if (name === "Спячка") {
+    const prevIds = actor.effects.filter(e => e.flags?.[SYS]?.bearHibernate).map(e => e.id);
+    if (prevIds.length) await actor.deleteEmbeddedDocuments("ActiveEffect", prevIds);
     await actor.createEmbeddedDocuments("ActiveEffect", [{ name: "Спячка", img: "icons/magic/time/day-night-sunset-sunrise.webp", transfer: false,
       duration: { value: 1, units: "days", expiry: null }, description: "<p>Следующий день отдыха: ПЗ вдвое, лечение критических ранений на 2 дня короче.</p>",
       flags: { [SYS]: { bearHibernate: true } } }]);
@@ -129,6 +145,8 @@ export async function bearAbilitySuccess(actor, name, level, { bigBear = false }
       { icon: "fa-solid fa-moon" });
   }
   if (name === "Медвежья шкура") {
+    const prevIds = actor.effects.filter(e => e.flags?.[SYS]?.bearHide).map(e => e.id);
+    if (prevIds.length) await actor.deleteEmbeddedDocuments("ActiveEffect", prevIds);
     const resist = [];
     if (level >= 10) resist.push("bludgeoning");
     if (bigBear) for (const r of formStats(actor).resist) if (!resist.includes(r)) resist.push(r);

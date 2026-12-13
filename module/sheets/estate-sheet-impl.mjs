@@ -13,6 +13,9 @@ import { BANK_HOUSES } from "../config/banking.mjs";
 const { DialogV2 } = foundry.applications.api;
 const TextEditor = foundry.applications.ux.TextEditor.implementation;
 
+/** Безопасные действия просмотра владения, доступные Наблюдателю после DocumentSheetV2._toggleDisabled. */
+const ESTATE_VIEW_ACTIONS = new Set(["switchTab", "pickCompartment", "openOwner", "openStaffNpc", "itemEdit"]);
+
 /** Плитки шапки, которые ведущий правит вручную (system.overrides). */
 const ESTATE_KPI_LABELS = {
   sr: { label: "РБ обороны" },
@@ -288,9 +291,18 @@ export class EstateSheetImpl {
     return data;
   }
 
-  _onRender() {
+  async _onRender(context, options) {
     const root = this.element;
-    if (!root || root.dataset.vdEstBound) return;
+    if (!root) return;
+    if (!this.isEditable) {
+      for (const el of root.querySelectorAll("button[data-action]")) {
+        if (!ESTATE_VIEW_ACTIONS.has(el.dataset.action)) continue;
+        if (el.dataset.semDisabled === "1" || el.classList.contains("is-locked")) continue;
+        el.disabled = false;
+        el.removeAttribute("disabled");
+      }
+    }
+    if (root.dataset.vdEstBound) return;
     root.dataset.vdEstBound = "1";
     root.addEventListener("change", async ev => {
       const el = ev.target;
@@ -853,10 +865,12 @@ export class EstateSheetImpl {
   }
 
   static async _onRollMirror() {
+    if (!this.isEditable) return;
     await rollCursedMirror(this.actor);
   }
 
   static _onStartSiege() {
+    if (!this.isEditable) return;
     game.vedmak?.siege?.open?.({ estateUuid: this.actor.uuid });
   }
 }

@@ -4,6 +4,7 @@ import { int, num, str, html, source } from "../fields.mjs";
 import { ARMOR_LOCATIONS } from "../../config/items.mjs";
 import { alchemyAuto } from "../../config/alchemy-auto.mjs";
 import { glyphFx } from "../../config/crafting.mjs";
+import { runewordFx } from "../../crafting/glyphs.mjs";
 import {
   ctEnabled, ctOptions, ctOpt, ctNorm, SWORD_WEIGHT_OVERRIDES, POLEARM_OVERRIDES, COMPLEX_POLEARMS,
   WITCHER_SWORD_OVERRIDES, TECHNIQUE_TIERS, weaponCarryClass, handfulLimit
@@ -39,6 +40,22 @@ function physical() {
 function addDamageDice(damage, count) {
   return String(damage).replace(/^(\d+)(d\d+)/, (m, n, die) => `${Number(n) + count}${die}`);
 }
+
+/** Базовые эффекты DLC-мечей ведьмачьих школ, заменяемые таблицей хоумрула (прочие эффекты на предмете сохраняются). */
+const WITCHER_SWORD_DLC_EFFECTS = {
+  "стальной меч школы медведя":     new Set(["armorPiercing", "meteorite", "ablating"]),
+  "серебряный меч школы медведя":   new Set(["ablating"]),
+  "стальной меч школы кота":        new Set(["armorPiercing", "meteorite", "bleeding"]),
+  "серебряный меч школы кота":      new Set(["bleeding"]),
+  "стальной меч школы грифона":     new Set(["armorPiercing", "meteorite", "focus"]),
+  "серебряный меч школы грифона":   new Set(["focus"]),
+  "стальной меч школы мантикоры":   new Set(["armorPiercing", "meteorite", "balanced"]),
+  "серебряный меч школы мантикоры": new Set(["balanced"]),
+  "стальной меч школы змеи":        new Set(["armorPiercing", "meteorite", "poison"]),
+  "серебряный меч школы змеи":      new Set(["poison"]),
+  "стальной меч школы волка":       new Set(["improvedAP", "meteorite"]),
+  "серебряный меч школы волка":     new Set(["armorPiercing"])
+};
 
 export class WeaponData extends foundry.abstract.TypeDataModel {
   static defineSchema() {
@@ -126,23 +143,41 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
       if (opts.witcherSetGear && nm in WITCHER_SWORD_OVERRIDES) {
         const sw = WITCHER_SWORD_OVERRIDES[nm];
         const runes = this.effects.filter(e => e.source);
+        const rwRel = runes.reduce((s, r) => s + (Number(runewordFx(r.source)?.reliability) || 0), 0);
+        const rwAcc = runes.reduce((s, r) => s + (Number(runewordFx(r.source)?.accuracy) || 0), 0);
+        const srcAcc = Number(this._source?.accuracy) || 0;
         const srcRel = this._source?.reliability ?? this.reliability;
         const srcMax = Math.max(0, Number(srcRel.max) || 0);
         const srcVal = Math.max(0, Number(srcRel.value) || 0);
-        this.accuracy = sw.accuracy;
+        const targetRelMax = Math.max(sw.reliability + rwRel, srcMax);
+        const pctOf = v => parseInt(String(v ?? "").replace(/[^\d]/g, ""), 10) || 0;
+        const dlcBaseKeys = WITCHER_SWORD_DLC_EFFECTS[nm] ?? new Set();
+        const swKeys = new Set(sw.effects.map(e => e.key));
+        const customEffects = this.effects.filter(e => !e.source && !dlcBaseKeys.has(e.key) && !swKeys.has(e.key));
+        const swEffects = sw.effects.map(e => {
+          const baseVal = e.value ?? "";
+          if (/%/.test(String(baseVal))) {
+            const srcMatch = this.effects.find(se => !se.source && se.key === e.key && /%/.test(String(se.value ?? "")));
+            if (srcMatch && pctOf(srcMatch.value) > pctOf(baseVal)) {
+              return { key: e.key, value: srcMatch.value, source: "", slots: 0 };
+            }
+          }
+          return { key: e.key, value: baseVal, source: "", slots: 0 };
+        });
+
+        this.accuracy = Math.max(sw.accuracy + rwAcc, srcAcc);
         this.damage = sw.damage;
-        if (sw.silverDamage !== undefined) this.silverDamage = sw.silverDamage;
-        this.reliability.max = sw.reliability;
+        if (sw.silverDamage !== undefined && !(sw.silverDamage === "0" && this._source?.silverDamage && this._source.silverDamage !== "0")) {
+          this.silverDamage = sw.silverDamage;
+        }
+        this.reliability.max = targetRelMax;
         // Аудит R3 (MECH-4): износ — долей исходной надёжности, сломанный (0) остаётся сломанным
-        this.reliability.value = srcMax > 0 ? Math.min(sw.reliability, Math.round(sw.reliability * srcVal / srcMax)) : sw.reliability;
+        this.reliability.value = srcMax > 0 ? Math.min(targetRelMax, Math.round(targetRelMax * srcVal / srcMax)) : targetRelMax;
         this.hands = sw.hands;
-        this.enhancementSlots = sw.enhancementSlots;
+        this.enhancementSlots = Math.max(sw.enhancementSlots, Number(this._source?.enhancementSlots) || 0);
         this.weight = sw.weight;
         if (sw.concealment) this.concealment = sw.concealment;
-        this.effects = [
-          ...sw.effects.map(e => ({ key: e.key, value: e.value ?? "", source: "", slots: 0 })),
-          ...runes
-        ];
+        this.effects = [...swEffects, ...customEffects, ...runes];
       }
     }
     for (const mod of this.crossbowMods) {

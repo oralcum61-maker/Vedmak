@@ -185,7 +185,7 @@ function priorDefense(message, defender) {
     const m = msgs[i];
     if (m.id === attackId) break;
     const def = m.flags.vedmak?.defense;
-    if (def?.attackMessageId === attackId && same(def.defender)) return true;
+    if (def?.attackMessageId === attackId && !def.reverted && same(def.defender)) return true;
   }
   return false;
 }
@@ -728,8 +728,19 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
  */
 async function bearSlamBlocked(defender, attack) {
   const berserk = resolveActor(attack.attacker?.tokenUuid) ?? resolveActor(attack.attacker?.actorUuid);
-  const strength = a => { const sk = a.system.skills.physique; const st = a.system.stats.body;
-    return [{ label: st.label, value: st.effective, always: true }, { label: sk.label, value: sk.total, always: true }]; };
+  const strength = a => {
+    const sk = a.system.skills.physique;
+    const st = a.system.stats.body;
+    const parts = [
+      { label: st.label, value: st.effective, always: true },
+      { label: sk.label, value: sk.total, always: true }
+    ];
+    const sum = st.effective + sk.total + (sk.penalty ?? 0);
+    if (sk.penalty) parts.push({ label: "Ранения и СД", value: sk.penalty });
+    if (Number.isFinite(sk.base) && sk.base !== Math.max(0, sum)) parts.push({ label: "Ранения (множитель)", value: sk.base - sum });
+    parts.push(...statusRollMods(a, "skill", { skill: "physique" }));
+    return parts;
+  };
   const mine = await performCheck({ actor: defender, title: "Сила против Силы", subtitle: "Блок «Удара сверху»", parts: strength(defender), toChat: false });
   const his = berserk ? await performCheck({ actor: berserk, title: "Сила против Силы", subtitle: "«Удар сверху»", parts: strength(berserk), toChat: false }) : null;
   if (!mine || !his) return ["«Удар сверху» заблокирован: урона нет; встречная Сила против Силы — у ведущего."];
@@ -845,10 +856,11 @@ function buildOutcome(message, attack, defender, r) {
     attack: {
       hidden: !!attack.hidden,
       attacker: attack.attacker, label: attack.label, img: attack.img, typeLabel: attack.typeLabel,
-      weapon: attack.weapon, attackType: attack.attackType, aim: attack.aim, isRanged: attack.isRanged,
+      weapon: attack.weapon, skill: attack.skill ?? "", attackType: attack.attackType, aim: attack.aim, isRanged: attack.isRanged,
       damageFormula: attack.damageFormula, damageMult: attack.damageMult, nonLethal: attack.nonLethal,
       ignoreArmor: !!attack.ignoreArmor,
       damageMod: attack.damageMod ?? 0, chargeFormula: attack.chargeFormula ?? "",
+      chargeDice: attack.chargeDice ?? 0, crushing: attack.crushing ?? null,
       noDamage: attack.noDamage, fixedLocation: attack.fixedLocation, hitText: attack.hitText,
       hitStatus: attack.hitStatus, hitStatus2: attack.hitStatus2 ?? "",
       hitRemoveStatuses: attack.hitRemoveStatuses ?? [],

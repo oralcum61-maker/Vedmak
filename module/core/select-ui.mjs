@@ -28,15 +28,19 @@ export function upgradeSelect(el, { onlyVisible = false } = {}) {
   if (onlyVisible && width <= 0 && !hiddenOverlay) return false;
   DONE.add(el);
   if (width > 0 && !hiddenOverlay && !el.closest("multi-select")) {
-    // Естественная ширина обычного списка — по самому длинному пункту (внутри multi-select не фиксируем, чтобы не зажимать теги)
+    // Естественная ширина обычного списка — по самому длинному пункту (внутри multi-select не фиксируем, чтобы не зажимать теги).
+    // При CSS zoom getBoundingClientRect() возвращает масштабированные px, а style.minWidth задаётся в локальных px (offsetWidth)
+    const rawZ = el.offsetWidth > 0 ? width / el.offsetWidth : 1;
+    const z = Math.abs(rawZ - 1) > 0.02 ? rawZ : 1;
+    const localW = width / z;
     const saved = el.style.cssText;
     el.style.setProperty("width", "auto", "important");
     el.style.setProperty("flex", "none", "important");
     el.style.setProperty("min-width", "0", "important");
     el.style.setProperty("max-width", "none", "important");
-    const natural = el.getBoundingClientRect().width;
+    const natural = el.getBoundingClientRect().width / z;
     el.style.cssText = saved;
-    if (Math.abs(natural - width) <= 1.5) el.style.minWidth = `min(${Math.ceil(width)}px, 100%)`;
+    if (Math.abs(natural - localW) <= 1.5) el.style.minWidth = `min(${Math.ceil(localW)}px, 100%)`;
   }
   el.classList.add("vd-bs");
   return true;

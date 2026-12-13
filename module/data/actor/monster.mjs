@@ -2,7 +2,10 @@
 
 import { worldSetting } from "../../util.mjs";
 import { int, str, html, source, moneySchema } from "../fields.mjs";
-import { statsSchema, skillsSchema, resourcesSchema, prepareCommonDerived, resetModFields } from "./common.mjs";
+import {
+  statsSchema, skillsSchema, resourcesSchema, prepareCommonDerived, resetModFields,
+  collectActorItemMods, applyActorMods
+} from "./common.mjs";
 import { BOOK_METEORITE_CLASSES, BOOK_SILVER_CLASSES } from "../../config/combat.mjs";
 import { ctEnabled } from "../../config/combat-techniques.mjs";
 
@@ -162,11 +165,26 @@ export class MonsterData extends foundry.abstract.TypeDataModel {
   }
 
   prepareDerivedData() {
-    if (ctEnabled()) {
+    const ctOn = ctEnabled();
+    const extra = { hp: 0, sta: 0, vigor: 0, stun: 0, rec: 0, run: 0, enc: 0, damage: 0, meleeDamage: 0 };
+    const caps = {}, floors = {};
+    let innateArmor = 0, meleeBodyMod = 0, evMod = 0;
+    let wSets = null;
+    if (this.isHumanoid) {
+      const collected = collectActorItemMods(this.parent, { ctOn });
+      wSets = collected.witcherSets;
+      evMod = collected.extraSchoolEv;
+      extra.vigor += collected.extraSchoolVigor;
+      ({ innateArmor, meleeBodyMod } = applyActorMods(this, collected.itemMods, { extra, caps, floors }));
+    } else if (ctOn) {
       const refSpent = Math.max(0, Number(this.parent?.flags?.vedmak?.ctRefSpent ?? 0));
       if (refSpent > 0) this.stats.ref.mod -= refSpent;
     }
-    prepareCommonDerived(this, { baseVigor: this.vigor, naturalArmor: this.armor, bodyType: this.bodyType });
+    prepareCommonDerived(this, {
+      baseVigor: this.vigor, naturalArmor: this.armor, innateArmor, bodyType: this.bodyType,
+      extra, caps, floors, evMod, meleeBodyMod, witcherSets: wSets
+    });
+    if (wSets) this.derived.witcherSets = [...wSets];
     this.luck = { value: 0, max: 0 };
   }
 }

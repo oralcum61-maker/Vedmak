@@ -63,7 +63,7 @@ function entryRegion(scene, targetLevelId = null) {
  * Всегда явно указывает целевой `level`, чтобы многоуровневый регион «Вход» не падал с ошибкой v14.
  * @returns {Promise<{moved: number, levelId: string|null}>}
  */
-async function carryTokens(scene, tokens, { levelId = null } = {}) {
+export async function carryTokens(scene, tokens, { levelId = null } = {}) {
   const moving = tokens.filter(t => t.parent !== scene);
   const { region, levelId: resolvedLevel } = entryRegion(scene, levelId);
   if (!moving.length) return { moved: 0, levelId: resolvedLevel };
@@ -71,6 +71,17 @@ async function carryTokens(scene, tokens, { levelId = null } = {}) {
   if (resolvedLevel) opts.level = resolvedLevel;
   await region.teleportTokens(moving, opts);
   return { moved: moving.length, levelId: resolvedLevel };
+}
+
+/** Перенести всех живых героев отряда с активной сцены на целевую сцену и активировать её (только ведущий). */
+export async function transferPartyToScene(scene, { levelId = null } = {}) {
+  if (!game.user?.isGM || !scene) return { moved: 0, levelId: null };
+  const srcScene = game.scenes.active ?? canvas?.scene;
+  const tokens = srcScene && srcScene.id !== scene.id ? partyTokens(srcScene) : [];
+  const res = tokens.length ? await carryTokens(scene, tokens, { levelId }) : { moved: 0, levelId };
+  if (scene.active) scene.pullUsers(game.users, res.levelId ? { level: res.levelId } : {});
+  else await scene.activate();
+  return res;
 }
 
 /** Обработчик ведущего: игрок переходит со своими жетонами на открытую ему сцену и выбранный этаж. */

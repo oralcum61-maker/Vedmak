@@ -32,7 +32,7 @@ export async function applyFumble(message) {
   const rolls = [];
   if (fx.status && !actor.statuses.has(fx.status)) {
     await actor.toggleStatusEffect(fx.status, { active: true });
-    lines.push(`${CONFIG.statusEffects[fx.status]?.name ?? fx.status}.`);
+    lines.push(`${CONFIG.statusEffects.find(e => e.id === fx.status)?.name ?? fx.status}.`);
   }
   if (fx.reliability) {
     const r = await new Roll(fx.reliability).evaluate();

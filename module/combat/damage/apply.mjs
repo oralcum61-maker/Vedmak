@@ -329,6 +329,7 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
     const wasDead = actor.statuses.has("dead");
     const wasDisoriented = actor.statuses.has("disoriented");
     const wasInvisible = actor.statuses.has("invisible");
+    const wasFallen = Boolean(actor.getFlag("vedmak", "fallen"));
     const attackerAdrenalineBefore = attacker?.type === "character" ? (attacker.system.adrenaline?.value ?? 0) : null;
 
     const rawReport = await serialByActor(actor, () => withDeferredFlight(actor, () => applyDamageToActor(actor, dmg)));
@@ -465,6 +466,7 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
       wasDead,
       markedDead,
       wasDisoriented,
+      wasFallen,
       droppedInvisibility,
       coatSpent: coatSpentUndo,
       attackerUuid: attacker?.token?.uuid ?? attacker?.uuid ?? null,
@@ -500,8 +502,9 @@ registerGMHandler("undoDamage", async ({ messageId }, userId) => {
     if (actor.type === "character" && Number.isFinite(u.adrenalineTemp)) patch["system.adrenaline.tempHp"] = u.adrenalineTemp;
     if ("deathSaves" in actor.system && Number.isFinite(u.deathPenalty)) patch["system.deathSaves.penalty"] = u.deathPenalty;
     if (actor.type === "monster" && Number.isFinite(u.monsterArmor)) patch["system.armor"] = u.monsterArmor;
-    // Аудит R3 (MECH-8): откат Вын не лечит отваром Сирены
-    await actor.update(patch, { vedmakNoSirenHeal: true });
+    if (u.wasFallen === false && actor.getFlag("vedmak", "fallen") !== undefined) patch["flags.vedmak.fallen"] = _del;
+    // Аудит R3 (MECH-8): откат Вын не лечит отваром Сирены; откат ПЗ не запускает Бессмертие
+    await actor.update(patch, { vedmakNoSirenHeal: true, vedmakUndoDamage: true });
 
     await undoArmorWear(actor, u.armorDeltas);
 
@@ -607,6 +610,19 @@ export async function requestUndoDamage(message) {
  * (кроме добавочных попаданий разделяющегося боеприпаса).
  */
 export function damageChainValid(message, dmg, attacker, target) {
+  if (dmg.swarmMessageId && Number.isInteger(dmg.swarmRow)) {
+    const swMsg = game.messages.get(dmg.swarmMessageId);
+    const sw = swMsg?.flags?.vedmak?.swarmVolley;
+    const row = sw?.rows?.[dmg.swarmRow];
+    if (!swMsg?.author?.isGM || !row || actorOfRef(row) !== attacker) return false;
+    if (sw.target && (sw.target.tokenUuid || sw.target.actorUuid) && actorOfRef(sw.target) !== target) return false;
+    for (const m of game.messages ?? []) {
+      if (m.id === message.id) continue;
+      const d = m.flags?.vedmak?.damage;
+      if (d?.swarmMessageId === dmg.swarmMessageId && d.swarmRow === dmg.swarmRow && d.applied && !d.reverted) return false;
+    }
+    return true;
+  }
   const defMsg = game.messages.get(dmg.defenseMessageId);
   const def = defMsg?.flags.vedmak?.defense;
   if (!def?.canDamage) return false;
@@ -648,6 +664,7 @@ export function sanitizePlayerDamage(message, dmg, attacker) {
   const validStatus = id => CONFIG.statusEffects.some(e => e.id === id);
   const effects = (Array.isArray(dmg.effects) ? dmg.effects : [])
     .filter(e => e && validStatus(e.status) && !FORBIDDEN_DAMAGE_STATUSES.has(e.status));
+  const ablate = Math.max(0, Math.min(12, Math.floor(Number(dmg.ablate) || 0)));
   const wear = Array.isArray(dmg.wear)
     ? dmg.wear.slice(0, 7).map(w => ({ ...w, amount: Math.max(0, Math.min(6, Math.floor(Number(w?.amount) || 0))) }))
     : dmg.wear;
@@ -656,7 +673,7 @@ export function sanitizePlayerDamage(message, dmg, attacker) {
   const coatMeta = dmg.coatMeta && coat && coat.name === dmg.coatMeta.name
     ? { ...dmg.coatMeta, dc: Math.min(Number(dmg.coatMeta.dc) || 15, Math.max(15, Number(coat.poisonDc) || 15)) }
     : null;
-  return { ...dmg, final, staLoss, effects, wear, coatMeta, coatSpent: !!(dmg.coatSpent && coat) };
+  return { ...dmg, final, staLoss, ablate, effects, wear, coatMeta, coatSpent: !!(dmg.coatSpent && coat) };
 }
 
 /** Сколько попаданий даёт одна защита: разделяющийся боеприпас — до 1 + min(split, превышение). */
@@ -808,7 +825,14 @@ function canSetStatus(userId, actor, status, active, card) {
     && !def.attack?.isRanged && !def.attack?.spell
     && defender.effects.some(e => e.active && e.flags?.vedmak?.shrike);
   if ((def.defense !== "parry" && !isShrikeBlock) || status !== "staggered" || !userOwnsAny(userId, defender)) return false;
-  const attack = game.messages.get(def.attackMessageId)?.flags.vedmak?.attack;
+  const atkId = String(def.attackMessageId ?? "");
+  if (atkId.includes(":sw:")) {
+    const [parentId, rowIdxRaw] = atkId.split(":sw:");
+    const sw = game.messages.get(parentId)?.flags.vedmak?.swarmVolley;
+    const row = sw?.rows?.[Number(rowIdxRaw)];
+    return Boolean(row && actorOfRef(row) === actor);
+  }
+  const attack = game.messages.get(atkId)?.flags.vedmak?.attack;
   return attack?.kind === "attack" && actorOfRef(attack.attacker) === actor;
 }
 

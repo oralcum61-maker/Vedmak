@@ -34,6 +34,58 @@ export const MOUNTAIN_RACES = ["dwarf", "gnome", "vran", "bobolak"];
 
 export const SECRET_AGENT = "secret-agent-leo";
 
+/** Готовые пресеты «Быстрый старт» на шаге 1 (60 очков — уровень «Середнячки», PLAN 4.366). */
+export const WIZARD_PRESETS = [
+  {
+    key: "wolfWitcher",
+    label: "Ведьмак Школы Волка",
+    hint: "Реа 9 · Лвк 9 · Тел 8 · Скор 7",
+    icon: "fa-paw",
+    raceKey: "witcher",
+    profKey: "witcher",
+    age: 80,
+    language: "langCommon",
+    kitSchool: "wolf",
+    stats: { int: 6, ref: 9, dex: 9, body: 8, spd: 7, emp: 5, cra: 5, will: 6, luck: 5 }
+  },
+  {
+    key: "bardDiplomat",
+    label: "Бард-дипломат",
+    hint: "Эмп 9 · Воля 8 · Удача 8 · Инт 7",
+    icon: "fa-feather-pointed",
+    raceKey: "human",
+    profKey: "bard",
+    origin: "north",
+    homeland: "redania",
+    age: 26,
+    stats: { int: 7, ref: 6, dex: 6, body: 5, spd: 6, emp: 9, cra: 5, will: 8, luck: 8 }
+  },
+  {
+    key: "mage",
+    label: "Маг",
+    hint: "Инт 9 · Воля 9 · Удача 7 · Рем 6",
+    icon: "fa-wand-sparkles",
+    raceKey: "human",
+    profKey: "mage",
+    origin: "north",
+    homeland: "temeria",
+    age: 32,
+    stats: { int: 9, ref: 6, dex: 6, body: 5, spd: 6, emp: 6, cra: 6, will: 9, luck: 7 }
+  },
+  {
+    key: "mercenary",
+    label: "Воин-наёмник",
+    hint: "Реа 9 · Тел 9 · Лвк 8 · Воля 7",
+    icon: "fa-shield-halved",
+    raceKey: "human",
+    profKey: "warrior",
+    origin: "north",
+    homeland: "kaedwen",
+    age: 28,
+    stats: { int: 5, ref: 9, dex: 8, body: 9, spd: 7, emp: 5, cra: 5, will: 7, luck: 5 }
+  }
+];
+
 /** Стартовая магия профессии словами: «5 заклинаний», «все базовые знаки». */
 export const QUOTA_WORDS = {
   spell: ["заклинание", "заклинания", "заклинаний"], invocation: ["инвокация", "инвокации", "инвокаций"],

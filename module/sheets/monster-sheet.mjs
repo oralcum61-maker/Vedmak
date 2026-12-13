@@ -12,7 +12,7 @@ import { prepareCombatContext } from "./base/combat-context.mjs";
 import { applySignPick } from "./base/gear-magic-context.mjs";
 import { applyCraftSearch } from "./character/craft-context.mjs";
 import { normName, cleanHtml, setting } from "../util.mjs";
-import { toggleActorHiddenName } from "../combat/common.mjs";
+import { toggleActorHiddenName, displayActorName, postCard } from "../combat/common.mjs";
 import { abilityText, plainFromHtml } from "./ability-text.mjs";
 
 /** Списки объектов на форме (name="system.abilities.0.name") — собираются обратно в массивы. */
@@ -312,6 +312,14 @@ export class MonsterSheet extends VedmakActorSheet {
         event.stopPropagation();
       }
     }, true);
+    this.element.addEventListener("input", event => {
+      const input = event.target;
+      if (!(input instanceof Element) || !input.matches("input[data-sheet-search]")) return;
+      const key = input.dataset.sheetSearch;
+      if (!key) return;
+      this._tabSearch[key] = input.value;
+      this.#applyTabSearch(key);
+    });
     this.element.addEventListener("keydown", event => {
       if (event.key === "Enter" && event.target instanceof Element && event.target.matches("input[data-sheet-search]")) {
         event.preventDefault();
@@ -362,6 +370,40 @@ export class MonsterSheet extends VedmakActorSheet {
         } else {
           rack.hidden = !!q && !wholeRack;
         }
+      }
+      for (const bagRack of section.querySelectorAll(".bag-rack")) {
+        const rackLabel = normName(bagRack.querySelector(":scope > .group-head .bronze-tag")?.textContent ?? "");
+        const wholeRack = !!q && rackLabel.includes(q);
+        let anyRack = false;
+        for (const bag of bagRack.querySelectorAll(".bag")) {
+          const bagTitle = normName(`${bag.querySelector(".bag-name")?.textContent ?? ""} ${bag.querySelector(".bag-meta")?.textContent ?? ""}`);
+          const wholeBag = wholeRack || (!!q && bagTitle.includes(q));
+          const bagItems = bag.querySelectorAll(".bag-item");
+          let anyBag = false;
+          for (const row of bagItems) {
+            total++;
+            const txt = normName(row.querySelector(".bag-item-name")?.textContent ?? "");
+            const hit = !q || wholeBag || txt.includes(q);
+            row.hidden = !hit;
+            if (hit) { anyBag = true; anyRack = true; shown++; }
+          }
+          const emptyNote = bag.querySelector(".bag-empty");
+          if (emptyNote) emptyNote.hidden = !!q;
+          const keepBag = !q || anyBag || wholeBag;
+          bag.hidden = !keepBag;
+          if (keepBag) {
+            anyRack = true;
+            if (q && anyBag) {
+              if (bag.tagName === "DETAILS") bag.open = true;
+              const det = bag.closest("details") ?? bag.querySelector("details");
+              if (det) det.open = true;
+              bag.setAttribute("open", "");
+            } else if (!q && bag.tagName !== "DETAILS") {
+              bag.removeAttribute("open");
+            }
+          }
+        }
+        bagRack.hidden = !!q && !anyRack;
       }
       const cnt = section.querySelector('[data-search-count="gear"]');
       if (cnt) { cnt.hidden = !q; if (q) cnt.textContent = `${shown} / ${total}`; }
@@ -417,17 +459,11 @@ export class MonsterSheet extends VedmakActorSheet {
     if (key === "craft") applyCraftSearch(this);
   }
 
-  _onRender(context, options) {
-    super._onRender(context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     this.element?.classList.toggle("vm-combat-mode", !!this.combatView);
     const parts = Array.isArray(options?.parts) ? options.parts : null;
     const hasPart = id => !parts || parts.includes(id);
-    this._listen("input[data-sheet-search]", "input", (_event, input) => {
-      const key = input.dataset.sheetSearch;
-      if (!key) return;
-      this._tabSearch[key] = input.value;
-      this.#applyTabSearch(key);
-    });
     for (const key of ["gear", "craft", "magic"]) {
       if (!hasPart(key)) continue;
       const input = this.element?.querySelector(`input[data-sheet-search="${key}"]`);
@@ -547,12 +583,16 @@ export class MonsterSheet extends VedmakActorSheet {
 
   static async #onSpotlightArt() {
     if (!game.user?.isGM) return;
-    const mod = await import("../apps/handouts-spotlight.mjs").catch(() => null);
+    const [, mod] = await Promise.all([
+      import("../apps/lazy-ui.mjs").then(u => u.ensureRareCss()).catch(() => {}),
+      import("../apps/handouts-spotlight.mjs").catch(() => null)
+    ]);
     if (mod?.showArtSpotlight) {
+      const alias = String(this.actor.getFlag("vedmak", "hiddenName") || "").trim();
       await mod.showArtSpotlight({
         img: this.actor.img,
-        title: String(this.actor.getFlag("vedmak", "hiddenName") || this.actor.name),
-        subtitle: this.actor.getFlag("vedmak", "hiddenName") ? "" : (MONSTER_CLASSES[this.actor.system?.monsterClass] ?? ""),
+        title: alias || this.actor.name,
+        subtitle: alias ? "" : (MONSTER_CLASSES[this.actor.system?.monsterClass] ?? ""),
         actorUuid: this.actor.uuid
       });
     }
@@ -562,14 +602,15 @@ export class MonsterSheet extends VedmakActorSheet {
     const a = this.actor.system.abilities[Number(target.closest("[data-index]").dataset.index)];
     if (!a) return;
     const kind = ABILITY_KINDS[a.kind] ?? ABILITY_KINDS.ability;
-    const content = `<div class="vedmak-card ability">
-      <header class="card-head">
-        <span class="card-glyph"><i class="fa-solid fa-paw"></i></span>
-        <div class="card-ident"><span class="card-name">${foundry.utils.escapeHTML(a.name)}</span>
-          <span class="card-sub">${foundry.utils.escapeHTML(this.actor.name)} · ${kind}</span></div>
-      </header>
-      <div class="card-body">${cleanHtml(a.description)}</div>
-    </div>`;
-    await ChatMessage.create({ content, speaker: ChatMessage.getSpeaker({ actor: this.actor }) });
+    const tok = this.token ?? this.actor.token ?? null;
+    const shownName = displayActorName(this.actor, { forGM: false, token: tok });
+    const speaker = ChatMessage.getSpeaker({ actor: this.actor, token: tok });
+    if (shownName) speaker.alias = shownName;
+    await postCard(this.actor, a.name, cleanHtml(a.description), {
+      subtitle: `${shownName} · ${kind}`,
+      icon: "fa-solid fa-paw",
+      cls: "ability",
+      speaker
+    });
   }
 }

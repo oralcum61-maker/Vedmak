@@ -20,6 +20,7 @@ export { AIM_MAX, aimBonus, clearAim };
 
 export const DAMAGE_STATUSES = ["burning", "poisoned", "bleeding", "frozen", "disoriented", "blind", "prone", "suffocating", "nauseated", "intoxicated", "hallucinating", "frightened"];
 const LEGS = ["rightLeg", "leftLeg"];
+const MONSTER_LOC_FALLBACK = { rightArm: "rightLimb", rightLeg: "rightLimb", leftArm: "leftLimb", leftLeg: "leftLimb" };
 const PHYS_TYPES = ["slashing", "piercing", "bludgeoning"];
 const MANUAL_UNDO_BTN = `<button type="button" class="vd-gm-only vd-undo-btn" data-vedmak="undoManualDamage" data-tooltip="Откатить ручной урон, износ брони и эффекты (ведущий)"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Откатить</button>`;
 
@@ -40,6 +41,11 @@ function injectManualUndoButton(html) {
 export async function manualDamage(actors, preset = {}) {
   actors = actors.filter(Boolean);
   if (!actors.length) return ui.notifications.warn("Выберите, кому нанести урон.");
+  const firstTable = locationsForActor(actors[0]);
+  const firstSig = Object.keys(firstTable).join(",");
+  const dialogLocations = actors.every(a => Object.keys(locationsForActor(a)).join(",") === firstSig)
+    ? firstTable
+    : LOCATIONS_HUMANOID;
   const content = await renderTemplate("systems/vedmak/templates/dialog/manual-damage.hbs", {
     preset: { formula: "2d6", reason: "", damageType: "bludgeoning", where: "torso", status: "", statusChance: 100,
       statusRounds: "", ignoreArmor: false, nonLethal: false, ...preset },
@@ -49,7 +55,7 @@ export async function manualDamage(actors, preset = {}) {
       subtitle: `Кому: ${actors.map(a => a.name).join(", ")}`
     },
     damageTypes: CONFIG.VEDMAK.DAMAGE_TYPES,
-    locations: LOCATIONS_HUMANOID,
+    locations: dialogLocations,
     statuses: STATUS_EFFECTS.filter(s => DAMAGE_STATUSES.includes(s.id)),
     ...commonFields()
   });
@@ -119,6 +125,10 @@ export async function computeManual(actor, { total, damageType, where, ignoreArm
   const d = sys.derived;
   const table = locationsForActor(actor);
   const noLegs = !!sys.lacksLegs;
+  if (where && where !== "all" && where !== "roll" && !table[where]) {
+    const mapped = MONSTER_LOC_FALLBACK[where];
+    if (mapped && table[mapped]) where = mapped;
+  }
   let keys;
   if (where === "all") {
     keys = Object.keys(table).filter(k => !(noLegs && LEGS.includes(k)));
@@ -427,14 +437,15 @@ export async function restTurn(actor) {
     ui.notifications.warn(`${actor.name}: болезнь не позволяет восстановить Выносливость отдыхом.`);
     return null;
   }
-  const value = Math.max(0, Math.min(sys.sta.max, sys.sta.value + Math.max(0, sys.derived.rec)));
+  const staBefore = sys.sta.value;
+  const value = Math.max(0, Math.min(sys.sta.max, staBefore + Math.max(0, sys.derived.rec)));
   await actor.update({ "system.sta.value": value });
   return ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }),
     content: `<div class="vedmak-card turn"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-lungs"></i></span>`
       + `<div class="card-ident"><span class="card-name">Отдых</span><span class="card-sub">полный ход</span></div>`
-      + `<div class="card-value">${ringHtml()}<b>+${value - sys.sta.value}</b><span class="cap">Вын</span></div></header>`
-      + `<div class="card-body"><p class="note">${esc(actor.name)} переводит дух: Вын ${sys.sta.value} → ${value}.</p></div></div>`
+      + `<div class="card-value">${ringHtml()}<b>+${value - staBefore}</b><span class="cap">Вын</span></div></header>`
+      + `<div class="card-body"><p class="note">${esc(actor.name)} переводит дух: Вын ${staBefore} → ${value}.</p></div></div>`
   });
 }
 
@@ -534,13 +545,14 @@ export async function restDays(actor) {
   // Проспанный день — вдвое против обычного (без ухода «обычное» — Восстановление), остальные дни — как обычно
   const sleepDay = hibernate && !(df.noNaturalHeal || df.noRest) ? 2 * (perDay || sys.derived.rec) : 0;
   const healed = hibernate ? sleepDay + perDay * (cfg.days - 1) : perDay * cfg.days;
-  const hp = Math.min(sys.hp.max, sys.hp.value + healed);
+  const hpBefore = sys.hp.value;
+  const hp = Math.min(sys.hp.max, hpBefore + healed);
   const patch = { "system.hp.value": hp };
   if (!df.noRest) patch["system.sta.value"] = sys.sta.max;
   await actor.update(patch);
   if (!(df.noNaturalHeal || df.noRest)) {
-    if (hibernate) lines.push(`ПЗ ${sys.hp.value} → ${hp} (спячка: ${sleepDay} за проспанный день${cfg.days > 1 ? `, далее ${perDay} в день` : ""}).`);
-    else lines.push(cfg.care ? `ПЗ ${sys.hp.value} → ${hp} (${perDay} в день × ${cfg.days}).` : "Без ухода ПЗ не восстановились.");
+    if (hibernate) lines.push(`ПЗ ${hpBefore} → ${hp} (спячка: ${sleepDay} за проспанный день${cfg.days > 1 ? `, далее ${perDay} в день` : ""}).`);
+    else lines.push(cfg.care ? `ПЗ ${hpBefore} → ${hp} (${perDay} в день × ${cfg.days}).` : "Без ухода ПЗ не восстановились.");
   }
   if (!df.noRest) lines.push(`Вын восстановлена: ${sys.sta.max}.`);
 

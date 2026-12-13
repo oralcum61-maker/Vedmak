@@ -9,7 +9,7 @@ import { spawnPlacementFor } from "../core/levels.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 
-function readEncounterPresets() {
+export function readEncounterPresets() {
   try {
     const raw = game.settings.get("vedmak", "encounterPresets");
     const list = Array.isArray(raw?.list) ? raw.list : (Array.isArray(raw) ? raw : []);
@@ -201,7 +201,7 @@ export function evaluateEncounter(entries = [], partyCount = null) {
     partyAvgSp = Math.round(party.reduce((s, a) => s + (Number(a.system?.derived?.armor?.torso?.sp) || 0), 0) / party.length);
     partyAvgCombat = Math.round(party.reduce((s, a) => {
       const sk = a.system?.skills ?? {};
-      const best = Math.max(sk.swordsmanship?.base ?? 0, sk.melee?.base ?? 0, sk.brawling?.base ?? 0, sk.archery?.base ?? 0, sk.crossbow?.base ?? 0, sk.spellcasting?.base ?? 0, 10);
+      const best = Math.max(sk.swordsmanship?.base ?? 0, sk.melee?.base ?? 0, sk.brawling?.base ?? 0, sk.archery?.base ?? 0, sk.crossbow?.base ?? 0, sk.spellCasting?.base ?? 0, 10);
       return s + best;
     }, 0) / party.length);
   }

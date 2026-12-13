@@ -199,7 +199,9 @@ export function actorTokenImg(actor) {
 }
 
 /** Имя, которое видно на жетоне (у незнакомца это может быть не настоящее имя актёра). */
-export function actorTokenName(actor) {
+export function actorTokenName(actor, { forGM = false } = {}) {
+  const hidden = String(actor?.getFlag?.("vedmak", "hiddenName") || actor?.token?.getFlag?.("vedmak", "hiddenName") || "").trim();
+  if (hidden && !forGM) return hidden;
   return String(actor?.token?.name || actor?.prototypeToken?.name || actor?.name || "—");
 }
 
@@ -557,7 +559,7 @@ export function registerRelations() {
     }, 400);
   };
   Hooks.on("updateActor", (actor, change) => {
-    if (!("name" in change) && !("img" in change) && !("prototypeToken" in change)) return;
+    if (!("name" in change) && !("img" in change) && !("prototypeToken" in change) && !change?.flags?.vedmak) return;
     touch(actor);
   });
 

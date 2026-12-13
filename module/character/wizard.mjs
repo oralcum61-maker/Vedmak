@@ -5,6 +5,7 @@
 // перенос итога на персонажа — в wizard-apply.mjs.
 
 import { variantsOf, EASY_SKILL_RACES, EASY_SKILL_PROFESSIONS } from "../config/profession-variants.mjs";
+import { STAT_POINT_BUY } from "../config/stats.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { HOMELANDS, ORIGIN_REGIONS, CREATION, creationSkillCost, nativeLanguage } from "../config/character.mjs";
 import {
@@ -15,7 +16,7 @@ import { SCHOOL_KITS, schoolKitFor } from "../config/school-gear.mjs";
 import { SHOP_PAGE } from "./wizard-shop.mjs";
 import { replaceWarning, GENERATED_BIO, applyCharacter, hasExistingProgress, existingProgressSummary } from "./wizard-apply.mjs";
 import {
-  STEPS, STAT_KEYS, MOUNTAIN_RACES, SECRET_AGENT, professionKit,
+  STEPS, STAT_KEYS, MOUNTAIN_RACES, SECRET_AGENT, WIZARD_PRESETS, professionKit,
   statParts, baseStats, professionSkillKeys, finalSkills,
   buildMagicGroups, chosenMagic, validateWizard, canRaiseField,
   shopTotals, computeStartGearWeight
@@ -175,6 +176,8 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       prev: CharacterWizard.#onPrev,
       pickRace: CharacterWizard.#onPickRace,
       pickProfession: CharacterWizard.#onPickProfession,
+      hydrateFromActor: CharacterWizard.#onHydrateFromActor,
+      applyPreset: CharacterWizard.#onApplyPreset,
       rollOrigin: CharacterWizard.#onRollOrigin,
       reroll: CharacterWizard.#onReroll,
       rerollAll: CharacterWizard.#onRerollAll,
@@ -368,7 +371,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       hero: buildHeroContext({ wiz: s, actor: this.actor, race, prof, lp, stepIndex })
     });
 
-    if (s.step === "race") Object.assign(context, prepareRaceContext({ wiz: s, data: this.data, raceQuery: this.#raceQuery }));
+    if (s.step === "race") Object.assign(context, prepareRaceContext({ wiz: s, actor: this.actor, data: this.data, raceQuery: this.#raceQuery }));
     if (s.step === "origin") Object.assign(context, prepareOriginContext({ wiz: s, raceKey: this.raceKey, nativeLanguageKey: this.nativeLanguageKey }));
     if (s.step === "lifepath") Object.assign(context, prepareLifepathContext({ wiz: s, race, lp }));
     if (s.step === "profession") {
@@ -801,6 +804,128 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     if (target.classList.contains("disabled")) return;
     this.#setProfession(target.dataset.uuid);
     this.#saveAndRender();
+  }
+
+  /** Загрузить в Мастер текущего персонажа для пересборки (respec, PLAN 4.366). */
+  static #onHydrateFromActor() {
+    const actor = this.actor;
+    if (!actor || !this.data) return;
+    const sys = actor.system;
+    const d = sys.details ?? {};
+    const s = this.#defaultWiz();
+    s.name = actor.name || s.name;
+    s.gender = d.gender ?? "";
+    s.age = Number.parseInt(d.age) || s.age;
+    s.lifepath = false;
+    s.preserveProgress = true;
+
+    const actorRace = sys.race;
+    if (actorRace) {
+      const rKey = actorRace.system?.key;
+      const rName = String(actorRace.name ?? "").toLowerCase();
+      const match = this.data.races.find(r => (rKey && r.system.key === rKey) || r.name.toLowerCase() === rName);
+      if (match) s.raceUuid = match.uuid;
+    }
+
+    const hlRaw = String(d.homeland ?? "").trim();
+    if (hlRaw) {
+      const hlHit = Object.entries(HOMELANDS).find(([k, h]) => k === hlRaw || h.label.toLowerCase() === hlRaw.toLowerCase());
+      if (hlHit) {
+        s.homeland = hlHit[0];
+        s.origin = hlHit[1].region;
+      }
+    }
+    const langRaw = String(d.languageNative ?? "").toLowerCase();
+    if (langRaw.includes("старш")) s.language = "langElder";
+    else if (langRaw.includes("краснолюд")) s.language = "langDwarven";
+    else if (langRaw.includes("всеобщ")) s.language = "langCommon";
+
+    const actorProf = sys.profession;
+    if (actorProf) {
+      const pKey = actorProf.system?.key;
+      const pName = String(actorProf.name ?? "").toLowerCase();
+      const match = this.data.professions.find(p => (pKey && p.system.key === pKey) || p.name.toLowerCase() === pName);
+      if (match) s.professionUuid = match.uuid;
+      const covFlag = actorProf.flags?.vedmak?.cover;
+      if (covFlag) {
+        const covKey = covFlag.key;
+        const covName = String(covFlag.name ?? "").toLowerCase();
+        const covMatch = this.data.professions.find(p => (covKey && p.system.key === covKey) || (covName && p.name.toLowerCase() === covName));
+        if (covMatch) s.coverUuid = covMatch.uuid;
+      }
+      const varFlag = actorProf.flags?.vedmak?.variant;
+      if (varFlag?.key) s.variant = String(varFlag.key);
+      s.defining = Math.max(1, Math.min(CREATION.skillCapCreation, Number(actorProf.system?.definingSkill?.value ?? 1) || 1));
+    }
+
+    if (d.school && SCHOOL_KITS[d.school]) s.kitSchool = d.school;
+
+    s.statMode = "points";
+    let statSum = 0;
+    for (const k of STAT_KEYS) {
+      const v = Math.max(1, Math.min(CREATION.statCap, Number(sys.stats?.[k]?.base ?? 5) || 5));
+      s.stats[k] = v;
+      statSum += v;
+    }
+    const lvl = Object.entries(STAT_POINT_BUY).find(([, cfg]) => cfg.points >= statSum)?.[0] ?? "legendary";
+    s.level = lvl;
+
+    this.wiz = s;
+    const native = this.nativeLanguageKey;
+    const fixedProf = new Set(this.profession?.system?.skills ?? []);
+    const actorProfMarked = Object.entries(sys.skills ?? {})
+      .filter(([k, sk]) => sk?.profession === true && k !== native && !fixedProf.has(k))
+      .map(([k]) => k);
+    const usedChosen = new Set();
+    (this.kit?.skillChoices ?? []).forEach((choice, idx) => {
+      const opts = new Set(choice.options ?? []);
+      const cap = Number(choice.count) || 0;
+      const picked = [];
+      for (const k of actorProfMarked) {
+        if (picked.length >= cap) break;
+        if (opts.has(k) && !usedChosen.has(k)) {
+          picked.push(k);
+          usedChosen.add(k);
+        }
+      }
+      if (picked.length) this.wiz.skillChoices[idx] = picked;
+    });
+    const profKeys = new Set(professionSkillKeys(this.profession, this.kit, this.wiz));
+    for (const [k, sk] of Object.entries(sys.skills ?? {})) {
+      const raw = Math.max(0, Number(sk?.value) || 0);
+      if (!raw || k === native) continue;
+      const val = Math.min(CREATION.skillCapCreation, raw);
+      if (profKeys.has(k)) this.wiz.profSkills[k] = val;
+      else this.wiz.pickup[k] = val;
+    }
+    this.#pruneChoices();
+    this.#saveAndRender();
+    ui.notifications.info(`Загружены данные персонажа «${actor.name}» для пересборки (О.У и прогресс сохранятся).`);
+  }
+
+  /** Быстрый старт: подставить готовый стартовый билд (раса + профессия + 60 очков параметров, PLAN 4.366). */
+  static #onApplyPreset(_event, target) {
+    const preset = WIZARD_PRESETS.find(p => p.key === target.dataset.preset);
+    if (!preset || !this.data) return;
+    const race = this.data.races.find(r => r.system.key === preset.raceKey);
+    const prof = this.data.professions.find(p => p.system.key === preset.profKey);
+    if (!race || !prof) return ui.notifications.warn("Не найдены раса или профессия пресета в компендиуме.");
+    const s = this.wiz;
+    s.raceUuid = race.uuid;
+    s.rolls = {};
+    s.notes = {};
+    s.origin = preset.origin ?? "";
+    s.homeland = preset.homeland ?? "";
+    s.language = preset.language ?? "";
+    if (preset.age) { s.age = preset.age; s.ageAuto = false; s.ageBefore = null; }
+    this.#setProfession(prof.uuid);
+    s.kitSchool = preset.kitSchool ?? "";
+    s.statMode = "points";
+    s.level = "average";
+    s.stats = Object.fromEntries(STAT_KEYS.map(k => [k, Number(preset.stats[k]) || 5]));
+    this.#pruneChoices();
+    this.#saveAndRender();
+    ui.notifications.info(`Применён быстрый старт: «${preset.label}».`);
   }
 
   /** Бросок родины (стр. 25): регион людей — чёт/нечет, затем d10 по королевствам. */

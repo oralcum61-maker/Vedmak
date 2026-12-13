@@ -12,7 +12,9 @@ import { chaosSummary } from "../../config/tome-of-chaos-core.mjs";
 import { currencies, toCrowns, coinWeightKg, coinWeightEnabled, formatRate, worldCurrency } from "../../config/money.mjs";
 import { compareRu, plainText, plural } from "../../util.mjs";
 import { ccEnabled, isContrabandItem } from "../../config/campaign-chronicles.mjs";
-import { isContainer, containerOf, containerContents, containerFactor, SIZE_SHORT } from "../../config/containers.mjs";
+import { isContainer, containerOf, containerContents, containerFactor, isAway, SIZE_SHORT } from "../../config/containers.mjs";
+import { getMountState } from "../../combat/mounted.mjs";
+import { ALCHEMY_ACTIONS } from "../../config/crafting.mjs";
 
 /* ----------------------- Вкладка «Снаряжение»: строки ----------------------- */
 
@@ -170,11 +172,32 @@ export function prepareGearContext(actor, context) {
         factorLabel: factor < 1 ? `вес ×${Math.round(factor * 100)}%` : "",
         sizeLabel: SIZE_SHORT[c.system.container?.maxSize] ?? "",
         cap: fmt(cap), capPct: cap ? Math.min(100, Math.round(raw / cap * 100)) : 0, over: cap > 0 && raw > cap,
-        items: items.sort((a, b) => compareRu(a.name, b.name)).map(i => ({
-          id: i.id, name: i.name, img: i.img, qty: i.system.quantity ?? 1,
-          many: (i.system.quantity ?? 1) > 1,
-          total: fmt((Number(i.system.weight) || 0) * (i.system.quantity ?? 1))
-        }))
+        items: items.sort((a, b) => compareRu(a.name, b.name)).map(i => {
+          const qty = i.system.quantity ?? 1;
+          const inStoredBag = Boolean(c.system.stored);
+          const alchAct = !inStoredBag && i.type === "alchemical" && !i.system.applied && qty > 0 ? (i.system.use?.action || "") : "";
+          const isFoodConsumable = !inStoredBag && i.type === "gear" && qty > 0 && (
+            i.system.category === "food"
+            || /еда|провиз|паёк|фляг|вино|пиво|эль|мёд|напит|бинт|мазь|зель|отвар/i.test(`${i.name} ${i.system.effect ?? ""}`)
+          );
+          let useAction = "", useLabel = "", useIcon = "";
+          if (alchAct) {
+            useAction = "useAlchemical";
+            useLabel = ALCHEMY_ACTIONS[alchAct] || "Применить";
+            useIcon = alchAct === "oil" ? "fa-droplet" : alchAct === "throw" ? "fa-bomb"
+              : alchAct === "trap" ? "fa-burst" : alchAct === "mutagen" ? "fa-dna" : "fa-flask";
+          } else if (isFoodConsumable) {
+            useAction = "useBagConsumable";
+            useLabel = "Использовать";
+            useIcon = i.system.category === "food" ? "fa-utensils" : "fa-hand-sparkles";
+          }
+          return {
+            id: i.id, name: i.name, img: i.img, qty,
+            many: qty > 1,
+            total: fmt((Number(i.system.weight) || 0) * qty),
+            canUse: !!useAction, useAction, useLabel, useIcon
+          };
+        })
       };
     });
   context.hasContainers = context.containers.length > 0;
@@ -405,5 +428,63 @@ export function applySignCost(sheet, detail) {
     const gives = notes[variable ? cost - 1 : 0] || "";
     what.textContent = over ? `сверх Энергии на ${over}` : gives || `в пределах Энергии (${vigor})`;
     what.classList.toggle("bad", !!over);
+  }
+}
+
+/* ---------------- Вкладка «Бой»: боеприпасы и скакун (PLAN 4.366) ---------------- */
+
+const isArrowItem = g => /стрел/i.test(g.name) && !/болт/i.test(g.name);
+const isBoltItem = g => /болт/i.test(g.name) && !/стрел/i.test(g.name);
+const isNeutralAmmo = g => !/стрел/i.test(g.name) && !/болт/i.test(g.name);
+
+/**
+ * Дополнить контекст вкладки «Бой» персонажа остатком переносимых (`!isAway`) боеприпасов у дальнобойного оружия
+ * и компактной плашкой активного скакуна (`flags.vedmak.mount`).
+ */
+export function enrichCombatAmmoAndMount(actor, context) {
+  if (!actor || !context) return;
+  const carriedAmmo = (actor.itemTypes.gear ?? []).filter(g =>
+    g.system.category === "ammo" && (g.system.quantity ?? 0) > 0 && !isAway(g, actor) && !/скорпио/i.test(g.name)
+  );
+  const arrows = carriedAmmo.filter(isArrowItem);
+  const bolts = carriedAmmo.filter(isBoltItem);
+  const neutral = carriedAmmo.filter(isNeutralAmmo);
+  const sumQty = list => list.reduce((n, g) => n + (Number(g.system.quantity) || 0), 0);
+  const fmtStacks = list => list.map(g => `${g.name} ×${g.system.quantity}`).join(", ");
+
+  for (const a of context.attacks ?? []) {
+    const item = a.itemId ? actor.items.get(a.itemId) : null;
+    const w = item?.system;
+    if (!w?.isRanged) continue;
+    if (w.isThrown) {
+      const count = Math.max(0, Number(w.quantity ?? 0));
+      a.hasAmmo = true;
+      a.ammoCount = count;
+      a.ammoLabel = "шт.";
+      a.ammoEmpty = count <= 0;
+      a.ammoTip = count > 0 ? `Метательных при себе: ${count} шт.` : "Запас метательного оружия иссяк";
+      continue;
+    }
+    if (w.isBow || w.isCrossbow) {
+      const pool = w.isBow ? [...arrows, ...neutral] : [...bolts, ...neutral];
+      const count = sumQty(pool);
+      a.hasAmmo = true;
+      a.ammoCount = count;
+      a.ammoLabel = w.isBow ? "стрел" : "болтов";
+      a.ammoEmpty = count <= 0;
+      a.ammoTip = count > 0
+        ? `Боеприпасы при себе (${count}): ${fmtStacks(pool)}`
+        : `Нет подходящих боеприпасов при себе (${w.isBow ? "стрелы" : "болты"})`;
+    }
+  }
+
+  const mount = getMountState(actor);
+  if (mount?.active) {
+    context.mountStatus = {
+      name: mount.name, hp: mount.hp, hpMax: mount.hpMax, armor: mount.armor, calm: mount.calm, panic: !mount.calm,
+      tip: `${mount.name}: ПЗ ${mount.hp}/${mount.hpMax}${mount.armor ? `, броня ${mount.armor}` : ""}, ${mount.calm ? "спокоен" : "в панике (−2 к проверкам)"} — нажмите для управления`
+    };
+  } else {
+    context.mountStatus = null;
   }
 }

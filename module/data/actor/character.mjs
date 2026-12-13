@@ -2,11 +2,13 @@
 
 import { worldSetting } from "../../util.mjs";
 import { int, str, html, moneySchema } from "../fields.mjs";
-import { statsSchema, skillsSchema, resourcesSchema, prepareCommonDerived, resetModFields } from "./common.mjs";
-import { glyphFx } from "../../config/crafting.mjs";
+import {
+  statsSchema, skillsSchema, resourcesSchema, prepareCommonDerived, resetModFields,
+  collectActorItemMods, applyActorMods
+} from "./common.mjs";
 import { SOCIAL_TABLE, SOCIAL_OVERRIDES, REGIONS, witcherSchools, abilityBonus, socialLabel } from "../../config/character.mjs";
 import { activeMagicalGift, hasGiftKey, LEY_LINES_CORE, GOETIA_DEMONS_CORE } from "../../config/tome-of-chaos-core.mjs";
-import { ctEnabled, activeWitcherSets } from "../../config/combat-techniques.mjs";
+import { ctEnabled } from "../../config/combat-techniques.mjs";
 
 const { SchemaField, BooleanField, ArrayField, ObjectField } = foundry.data.fields;
 
@@ -80,77 +82,20 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     // Школа корника или своя (настройка «Ведьмачьи школы»): Энергия, СД, поправки как у расы
     const school = schoolsMap[this.details.school] ?? {};
 
-    // Модификаторы расы, надетых реликвий, глифов, приёмов и подсчёт мутагенов/имплантов — за один проход по items
+    // Модификаторы расы, надетых реликвий, глифов, приёмов и подсчёт мутагенов/имплантов — общий сборщик из common.mjs
     const extra = { hp: 0, sta: 0, vigor: 0, stun: 0, rec: 0, run: 0, enc: 0, damage: 0, meleeDamage: 0 };
     const caps = {}, floors = {};
-    let innateArmor = 0, meleeBodyMod = 0;
-    let extraSchoolEv = 0, extraSchoolVigor = 0;
-    let mutagenCount = 0, implantCount = 0;
-    const itemMods = [];
-    for (const item of actor.items) {
-      const s = item.system;
-      const type = item.type;
-      if (type === "armor" && s.equipped) {
-        if (s.mods?.length) itemMods.push(...s.mods);
-        // Глифовы слова на надетой броне («Заблуждение», «Защита») — поправки как у самой брони (PLAN 4.179)
-        for (const e of s.enhancements ?? []) {
-          if (e.kind === "glyph") {
-            const gm = glyphFx(e.name)?.mods;
-            if (gm?.length) itemMods.push(...gm);
-          }
-        }
-      } else if (type === "weapon" && s.equipped) {
-        if (s.mods?.length) itemMods.push(...s.mods);
-      } else if (type === "alchemical" && s.isMutagen && s.applied) {
-        if (s.mods?.length) itemMods.push(...s.mods);
-        // Вживлённые руны и глифы — отдельно: гнёзд мутагенов они не занимают (автор, 07.10)
-        const imp = item.flags?.vedmak?.implant;
-        if (!imp) mutagenCount++;
-        else if (!imp.extra) implantCount++;
-      } else if (type === "gear") {
-        // Нанесённая татуировка «Офира и Зеррикании» и надетые протезы/модификации
-        if (s.mods?.length && (s.tattoo?.applied || (s.equipped && (s.category === "prosthetic" || s.category === "prostheticMod")))) {
-          itemMods.push(...s.mods);
-        }
-      } else if (type === "technique" && ctOn && s.learned) {
-        if (s.mods?.length) itemMods.push(...s.mods);
-        if (s.isSchool && s.schoolKey && s.schoolKey !== this.details.school) {
-          const sc = schoolsMap[s.schoolKey];
-          if (sc) {
-            if (sc.mods?.length) itemMods.push(...sc.mods);
-            if (sc.ev) extraSchoolEv += sc.ev;
-            if (sc.vigor) extraSchoolVigor += sc.vigor;
-          }
-        }
-      }
-    }
-    // Хоумрул «Боевые приёмы»: комплекты ведьмачьей брони (стр. 12) и трата Реа на реакции
-    const wSets = activeWitcherSets(actor);
-    if (wSets.has("viper")) itemMods.push({ target: "skills.stealth", value: 2 });
-    if (wSets.has("griffin")) {
-      itemMods.push({ target: "skills.spellCasting", value: 2 }, { target: "skills.resistMagic", value: 1 });
-    }
-    if (wSets.has("bear")) {
-      itemMods.push({ target: "skills.intimidation", value: 2 }, { target: "skills.endurance", value: 2 });
-    }
-    if (ctOn) {
-      // Временная трата Реа на реакции в активном бою (восстанавливается по окончании боя)
-      const refSpent = Math.max(0, Number(actor.flags?.vedmak?.ctRefSpent ?? 0));
-      if (refSpent > 0) itemMods.push({ target: "stats.ref", value: -refSpent });
-    }
+    const {
+      itemMods, witcherSets: wSets, extraSchoolEv, extraSchoolVigor, mutagenCount, implantCount
+    } = collectActorItemMods(actor, { ownSchool: this.details.school, schoolsMap, ctOn });
     this.derived ??= {};
     this.derived.mutagens = mutagenCount;
     this.derived.implants = implantCount;
-    for (const { target, value } of [...(race?.mods ?? []), ...(school.mods ?? []), ...itemMods]) {
-      const [group, key] = target.split(".");
-      if (group === "stats" && this.stats[key]) this.stats[key].mod += value;
-      else if (group === "skills" && this.skills[key]) this.skills[key].mod += value;
-      else if (group === "bonus" && key in extra) extra[key] += value;
-      else if (group === "cap") caps[key] = Math.min(caps[key] ?? Infinity, value);
-      else if (group === "floor") floors[key] = Math.max(floors[key] ?? -Infinity, value);
-      else if (target === "armor") innateArmor += value;
-      else if (target === "melee.body") meleeBodyMod += value;
-    }
+    const { innateArmor, meleeBodyMod } = applyActorMods(
+      this,
+      [...(race?.mods ?? []), ...(school.mods ?? []), ...itemMods],
+      { extra, caps, floors }
+    );
 
     // Древо профессии: Энергия и порог токсичности
     let toxicity = 0;

@@ -95,7 +95,7 @@ export function effectiveBuyback(storage, item = null, actor = null) {
 export function conditionFactor(item) {
   const s = item?.system;
   if (!s) return 1;
-  if (item.type === "weapon" && s.reliability?.max > 0) {
+  if ((item.type === "weapon" || s.isShield) && s.reliability?.max > 0) {
     return Math.max(0.25, Math.min(1, (s.reliability.value ?? s.reliability.max) / s.reliability.max));
   }
   if (item.type === "armor" && s.sp) {
@@ -144,20 +144,21 @@ export const crownsLabel = n => `${formatRate(n)} ${moneySetting().list.crowns.a
 export function planSpendWithConversion(actor, priceCrowns) {
   const price = Math.max(0, Math.ceil(Number(priceCrowns) || 0));
   const money = actor?.system?.money ?? {};
-  const crowns = Math.max(0, Math.floor(Number(money.crowns) || 0));
+  const rawCrowns = Number.isFinite(Number(money.crowns)) ? Math.floor(Number(money.crowns)) : 0;
+  const crowns = Math.max(0, rawCrowns);
   const totalAll = Math.floor(toCrowns(money) + 1e-6);
   if (price <= 0) {
-    return { ok: true, converted: false, price: 0, crowns, totalCrowns: totalAll, update: null, rollbackUpdate: null, exchanged: [], changeCrowns: 0, note: "" };
+    return { ok: true, converted: false, price: 0, crowns: rawCrowns, totalCrowns: totalAll, update: null, rollbackUpdate: null, exchanged: [], changeCrowns: 0, note: "" };
   }
-  if (crowns >= price) {
+  if (rawCrowns >= price) {
     return {
       ok: true,
       converted: false,
       price,
-      crowns,
+      crowns: rawCrowns,
       totalCrowns: totalAll,
-      update: { "system.money.crowns": crowns - price },
-      rollbackUpdate: { "system.money.crowns": crowns },
+      update: { "system.money.crowns": rawCrowns - price },
+      rollbackUpdate: { "system.money.crowns": rawCrowns },
       exchanged: [],
       changeCrowns: 0,
       note: ""
@@ -221,8 +222,9 @@ export function planSpendWithConversion(actor, priceCrowns) {
     return { ok: false, converted: false, price, crowns, totalCrowns, deficit, update: null, rollbackUpdate: null, exchanged: [], changeCrowns: 0, note: "" };
   }
   const changeCrowns = Math.max(0, gainedCrowns - deficit);
-  const update = { "system.money.crowns": changeCrowns };
-  const rollbackUpdate = { "system.money.crowns": crowns };
+  const debtCrowns = rawCrowns < 0 ? rawCrowns : 0;
+  const update = { "system.money.crowns": debtCrowns + changeCrowns };
+  const rollbackUpdate = { "system.money.crowns": rawCrowns };
   const exchanged = [];
   for (const c of others) {
     const count = used[c.key] ?? 0;
@@ -272,6 +274,34 @@ function computeItemHaggle(margin, mode = "buy") {
   return { pct: 0, note: "лавочник не прибавил к цене" };
 }
 
+/** Проверка, что бросок сообщения торга — честный 1d10 и основа не превышает реальный навык «Торговля» героя. */
+export function isValidHaggleRoll(msg, hero) {
+  const chk = msg?.flags?.vedmak?.check;
+  const rolls = msg?.rolls ?? [];
+  if (!chk || !rolls.length) return false;
+  const isPureD10 = roll => {
+    if (!roll || !Array.isArray(roll.dice) || roll.dice.length !== 1) return false;
+    if (Array.isArray(roll.terms) && roll.terms.length !== 1) return false;
+    const die = roll.dice[0];
+    if (!die || die.faces !== 10 || die.number !== 1) return false;
+    const formula = String(roll.formula ?? "").replace(/\s+/g, "").toLowerCase();
+    if (formula !== "1d10x10" && formula !== "1d10") return false;
+    const sum = (die.results ?? []).reduce((s, r) => s + (r?.active === false ? 0 : (Number(r?.result) || 0)), 0);
+    return sum === Number(roll.total);
+  };
+  const natural = Number(rolls[0]?.dice?.[0]?.results?.[0]?.result);
+  if (!isPureD10(rolls[0])) return false;
+  if (natural === 1 && !isPureD10(rolls[1])) return false;
+  const luck = Number(chk.luck) || 0;
+  const maxLuck = Math.max(0, Number(hero?.system?.luck?.max ?? hero?.system?.stats?.luck?.total ?? 10));
+  if (luck < 0 || luck > maxLuck) return false;
+  const businessBase = Number(hero?.system?.skills?.business?.base ?? 0);
+  const base = Number(chk.base);
+  const maxBase = businessBase + maxLuck + 10;
+  if (!Number.isFinite(base) || base > maxBase) return false;
+  return true;
+}
+
 async function verifyItemHagglePct({ userId, storage, hero, mode, nonce }) {
   if (!nonce || CONSUMED_ITEM_HAGGLES.has(nonce)) return { pct: 0, note: "" };
   const msg = await findRecentMessage(m => {
@@ -281,8 +311,8 @@ async function verifyItemHagglePct({ userId, storage, hero, mode, nonce }) {
     if (!sf || !chk) return false;
     return sf.nonce === nonce && sf.mode === mode && sf.storageUuid === storage.uuid && sf.heroUuid === hero.uuid;
   });
-  // Аудит R3 (SEC-13): итог торга — сверенный с настоящими кубами сообщения
-  const realTotal = msg ? verifiedCheckTotal(msg) : null;
+  // Аудит R3 (SEC-13): итог торга — сверенный с настоящими чистыми 1d10 кубами и реальным навыком героя
+  const realTotal = msg && isValidHaggleRoll(msg, hero) ? verifiedCheckTotal(msg) : null;
   if (!msg || realTotal === null || CONSUMED_ITEM_HAGGLES.has(nonce)) return { pct: 0, note: "" };
   CONSUMED_ITEM_HAGGLES.add(nonce);
   if (CONSUMED_ITEM_HAGGLES.size > 200) {
@@ -446,9 +476,9 @@ async function performTake({ storageUuid, itemId, qty, heroUuid, hagglePct = 0, 
   const price = shop ? priceFor(storage, item, n, safePct, hero) : 0;
   if (price > 0 && !planSpendWithConversion(hero, price).ok) return null;
 
-  // В инвентарь персонажа: одинаковое складывается
+  // В инвентарь персонажа: одинаковое складывается (не в сумки и не в «не при себе»)
   const same = STACKABLE.includes(item.type)
-    && hero.items.find(i => i.type === item.type && i.name === item.name && !i.system.applied);
+    && hero.items.find(i => i.type === item.type && i.name === item.name && !i.system.applied && !i.system.inside && !i.system.stored);
   if (same) await same.update({ "system.quantity": qtyOf(same) + n });
   else {
     const data = item.toObject();
@@ -456,6 +486,7 @@ async function performTake({ storageUuid, itemId, qty, heroUuid, hagglePct = 0, 
     if (hasQty(item)) data.system.quantity = n;
     if ("equipped" in data.system) data.system.equipped = false;
     if ("stored" in data.system) data.system.stored = false;
+    if ("inside" in data.system) data.system.inside = "";
     await hero.createEmbeddedDocuments("Item", [data]);
   }
   // Из хранилища

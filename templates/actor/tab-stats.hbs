@@ -3,8 +3,14 @@
   {{#if advanceMode}}
   <div class="advance-bar">
     <b>Развитие</b>
-    <span class="hint-inline">повышение параметра стоит новое значение × 10 О.У.</span>
+    <span class="hint-inline">повышение параметра стоит текущее значение × 10 О.У.</span>
     <span class="grow"></span>
+    {{#if lastIpSpend}}
+    <a class="rail-btn vd-ip-undo" data-action="undoIpSpend"
+       data-tooltip="Отменить: {{lastIpSpend.label}} (+{{lastIpSpend.cost}} О.У.; Shift — без подтверждения)">
+      <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Отменить последнюю трату
+    </a>
+    {{/if}}
     <span class="ip">осталось <b>{{system.improvementPoints.value}}</b> О.У.</span>
     <a class="rail-btn" data-action="toggleAdvance">Выйти</a>
   </div>
@@ -62,13 +68,30 @@
     {{> "systems/vedmak/templates/actor/parts/medal.hbs" value=luckStat.effective cls="md brassy"}}
     <span class="fate-value">
       <span class="t">Удача</span>
-      <span class="coins">{{#each luckDots}}<i class="vd-coin{{#unless on}} off{{/unless}}"></i>{{/each}}</span>
+      <span class="coins" role="group" aria-label="Удача {{system.luck.value}} из {{system.luck.max}}">
+        {{#each luckDots}}
+          {{#if (or @root.owner @root.isGM)}}
+          <button type="button" class="vd-coin{{#unless on}} off{{/unless}}" data-action="setLuck" data-value="{{value}}" data-tooltip="Удача: {{value}} из {{@root.system.luck.max}}" aria-label="Задать Удачу {{value}}"></button>
+          {{else}}
+          <i class="vd-coin{{#unless on}} off{{/unless}}"></i>
+          {{/if}}
+        {{/each}}
+      </span>
     </span>
     <span class="grow"></span>
-    <label class="base" data-tooltip="Вложенные очки">
-      <span class="cap">база</span>
-      <input type="number" name="system.stats.luck.base" value="{{luckStat.base}}" min="0">
-    </label>
+    {{#if advanceMode}}
+      {{#with luckStat.offer}}
+      <a class="improve{{#if error}} disabled{{/if}}" data-action="improveStat" data-stat="luck"
+         data-tooltip="{{#if error}}{{error}}{{else}}Повысить до {{to}} за {{cost}} О.У{{/if}}">
+        <i class="fa-solid fa-plus"></i>{{#unless error}} <small>{{cost}}</small>{{/unless}}
+      </a>
+      {{/with}}
+    {{else}}
+      <label class="base" data-tooltip="Вложенные очки">
+        <span class="cap">база</span>
+        <input type="number" name="system.stats.luck.base" value="{{luckStat.base}}" min="0">
+      </label>
+    {{/if}}
   </div>
 
   {{!-- Личная Дурная слава по регионам и личная репутация во фракциях --}}

@@ -19,7 +19,8 @@
         <h3>Сессия и Сильное начало (Lazy DM)</h3>
         <div class="vd-btn-row">
           <button type="button" class="vd-tbtn sm accent" data-action="saveSessionMeta"><i class="fa-solid fa-floppy-disk"></i> Сохранить</button>
-          <button type="button" class="vd-tbtn sm" data-action="nextSession" data-tooltip="Начать следующую сессию и перенести незакрытые сцены/секреты">Следующая сессия →</button>
+          <button type="button" class="vd-tbtn sm primary" data-action="endSessionWizard" data-tooltip="Мастер завершения сессии: ОУ, Фронты, Discord-сводка и перенос несыгранного в следующую сессию"><i class="fa-solid fa-flag-checkered"></i> Завершить сессию</button>
+          <button type="button" class="vd-tbtn sm" data-action="nextSession" data-tooltip="Быстро перейти к следующей сессии без мастера">Следующая →</button>
         </div>
       </div>
       <div class="vd-hub-row">
@@ -57,12 +58,18 @@
             <input type="checkbox" data-action="toggleSceneBeat" data-id="{{id}}" {{#if done}}checked{{/if}}>
             <div class="vd-hub-it-txt">
               <b>{{title}}</b>
-              <small>{{#if sceneName}}Сцена: {{sceneName}}{{/if}}{{#if waveName}} · Волна: {{waveName}}{{/if}}{{#if notes}} · {{notes}}{{/if}}</small>
+              {{#if badges.length}}
+              <div class="vd-beat-badges">
+                {{#each badges}}<span class="vd-beat-badge"><i class="fa-solid {{icon}}" aria-hidden="true"></i> {{text}}</span>{{/each}}
+              </div>
+              {{/if}}
+              {{#if notes}}<small>{{notes}}</small>{{/if}}
             </div>
-            {{#if sceneId}}<button type="button" class="vd-tbtn sm accent" data-action="goSceneBeat" data-id="{{id}}" data-tooltip="Перейти на сцену и выпустить волну"><i class="fa-solid fa-play"></i></button>{{/if}}
+            <button type="button" class="vd-tbtn sm" data-action="configSceneBeat" data-id="{{id}}" data-tooltip="Настроить пакет эпизода (сцена, музыка, свет, погода, враги, арт, часы)"><i class="fa-solid fa-sliders"></i></button>
+            {{#if canLaunch}}<button type="button" class="vd-tbtn sm primary" data-action="goSceneBeat" data-id="{{id}}" data-tooltip="Запустить эпизод в 1 клик (весь настроенный пакет)"><i class="fa-solid fa-play"></i></button>{{/if}}
             <button type="button" class="vd-tbtn sm danger" data-action="deleteSceneBeat" data-id="{{id}}"><i class="fa-solid fa-trash"></i></button>
           </div>
-          {{else}}<div class="muted">Добавьте 3–5 сцен-эпизодов на текущую сессию.</div>{{/each}}
+          {{else}}<div class="muted">Добавьте 3–5 сцен-эпизодов и настройте пакет запуска (⚙) для смены декораций в 1 клик.</div>{{/each}}
         </div>
       </section>
 

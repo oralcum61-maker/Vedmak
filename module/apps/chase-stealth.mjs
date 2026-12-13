@@ -175,24 +175,15 @@ export async function runChaseRound(st = readState()) {
       ? `<p style="color:#8cd48c"><b>ОТОРВАЛИСЬ!</b> Беглецы скрылись из виду!</p>`
       : "";
 
-  await postCard({
-    speaker: { alias: `Погоня · Раунд ${ch.round}` },
-    content: `<div class="vedmak-card">
-      <header class="card-head">
-        <span class="card-glyph"><i class="fa-solid ${cfg.icon}"></i></span>
-        <div class="card-ident">
-          <span class="card-name">${esc(cfg.label)} — Раунд ${ch.round}</span>
-          <span class="card-sub">Дистанция: ${ch.gap} / ${ch.maxGap} (~${ch.gap * cfg.stepM} м) · ${esc(deltaLbl)}</span>
-        </div>
-        <div class="card-value"><b>${ch.gap}</b><span class="cap">шаг</span></div>
-      </header>
-      <div class="card-body">
-        <p><b>Беглецы:</b> ${runRes.rows.map(r => `${esc(r.name)} (${r.total})`).join(", ") || "—"} · лучш. <b>${runRes.best}</b></p>
-        <p><b>Преследователи:</b> ${purRes.rows.map(r => `${esc(r.name)} (${r.total})`).join(", ") || "—"} · лучш. <b>${purRes.best}</b></p>
-        <p><b>Осложнение — ${esc(comp.title)}:</b> ${esc(comp.text)}</p>
-        ${outcomeHtml}
-      </div>
-    </div>`
+  const chaseBody = `<p><b>Беглецы:</b> ${runRes.rows.map(r => `${esc(r.name)} (${r.total})`).join(", ") || "—"} · лучш. <b>${runRes.best}</b></p>`
+    + `<p><b>Преследователи:</b> ${purRes.rows.map(r => `${esc(r.name)} (${r.total})`).join(", ") || "—"} · лучш. <b>${purRes.best}</b></p>`
+    + `<p><b>Осложнение — ${esc(comp.title)}:</b> ${esc(comp.text)}</p>`
+    + outcomeHtml;
+  await postCard(null, `${cfg.label} — Раунд ${ch.round}`, chaseBody, {
+    subtitle: `Дистанция: ${ch.gap} / ${ch.maxGap} (~${ch.gap * cfg.stepM} м) · ${deltaLbl}`,
+    icon: `fa-solid ${cfg.icon}`,
+    cls: "vd-chase-card",
+    speaker: { alias: `Погоня · Раунд ${ch.round}` }
   });
 
   return st;
@@ -236,21 +227,13 @@ export async function triggerStealthAlarm(st = readState()) {
   }
 
   playSound("ui-turn");
-  await postCard({
-    speaker: { alias: "ТРЕВОГА СТРАЖИ" },
-    content: `<div class="vedmak-card">
-      <header class="card-head">
-        <span class="card-glyph"><i class="fa-solid fa-bell"></i></span>
-        <div class="card-ident">
-          <span class="card-name">ТРЕВОГА! Проникновение раскрыто!</span>
-          <span class="card-sub">Шкала бдительности: ${sl.alarm} / ${sl.maxAlarm}</span>
-        </div>
-      </header>
-      <div class="card-body">
-        <p>Стража подняла тревогу — факелы зажигаются, ворота запирают, подкрепление бежит на шум!</p>
-        ${actionsDone.length ? `<p><b>Сработало автоматически:</b> ${esc(actionsDone.join(" · "))}.</p>` : ""}
-      </div>
-    </div>`
+  const alarmBody = `<p>Стража подняла тревогу — факелы зажигаются, ворота запирают, подкрепление бежит на шум!</p>`
+    + (actionsDone.length ? `<p><b>Сработало автоматически:</b> ${esc(actionsDone.join(" · "))}.</p>` : "");
+  await postCard(null, "ТРЕВОГА! Проникновение раскрыто!", alarmBody, {
+    subtitle: `Шкала бдительности: ${sl.alarm} / ${sl.maxAlarm}`,
+    icon: "fa-solid fa-bell",
+    cls: "vd-alarm-card",
+    speaker: { alias: "ТРЕВОГА СТРАЖИ" }
   });
 
   return { st, actionsDone };
@@ -295,18 +278,11 @@ export async function runStealthChecks(st = readState(), onlyActorId = "") {
   const rowsHtml = rows.map(r =>
     `<li><b>${esc(r.name)}:</b> ${r.total} vs СЛ ${dc} — ${r.ok ? "<b>Успех</b>" : "<b>Провал</b>"}${r.delta ? ` (${r.delta > 0 ? `+${r.delta}` : r.delta} к тревоге)` : ""}</li>`
   ).join("");
-  await postCard({
-    speaker: { alias: "Скрытность" },
-    content: `<div class="vedmak-card">
-      <header class="card-head">
-        <span class="card-glyph"><i class="fa-solid fa-eye-slash"></i></span>
-        <div class="card-ident">
-          <span class="card-name">Проверка скрытности (СЛ ${dc})</span>
-          <span class="card-sub">Тревога: ${sl.alarm}/${sl.maxAlarm} · ${esc(stage.label)}</span>
-        </div>
-      </header>
-      <div class="card-body"><ul class="vd-dt-report">${rowsHtml}</ul></div>
-    </div>`
+  await postCard(null, `Проверка скрытности (СЛ ${dc})`, `<ul class="vd-dt-report">${rowsHtml}</ul>`, {
+    subtitle: `Тревога: ${sl.alarm}/${sl.maxAlarm} · ${stage.label}`,
+    icon: "fa-solid fa-eye-slash",
+    cls: "vd-stealth-card",
+    speaker: { alias: "Скрытность" }
   });
 
   if (sl.alarm >= sl.maxAlarm && sl.autoTrigger && !sl.triggered) {

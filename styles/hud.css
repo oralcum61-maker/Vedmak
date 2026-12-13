@@ -85,6 +85,15 @@
 .hm-sock.empty::before { background: radial-gradient(circle at 50% 30%, #1a1b1e, #0b0c0e 72%); }
 .hm-sock.unloaded::before { box-shadow: inset 0 3px 7px rgba(0, 0, 0, .95), inset 0 0 0 2px #c9a352, 0 0 10px rgba(201, 163, 82, .45); }
 .hm-sock.unloaded img { opacity: .68; }
+.hm-sock .hm-ammo { position: absolute; right: -4px; top: -4px; z-index: 3; min-width: 19px; height: 17px; padding: 0 5px;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 9px;
+  font: 600 10.5px/1 var(--vd-font-head); font-style: normal; font-variant-numeric: tabular-nums;
+  color: #f6f1e5; background: linear-gradient(180deg, #2d2f35, #121316);
+  box-shadow: 0 0 0 1px #8e887c, 0 0 0 2px #060708, 0 2px 4px rgba(0, 0, 0, .75); }
+.hm-sock .hm-ammo.low { color: #f6de9c; background: linear-gradient(180deg, #4b3915, #211808);
+  box-shadow: 0 0 0 1px var(--hm-brass), 0 0 0 2px #060708, 0 2px 4px rgba(0, 0, 0, .75); }
+.hm-sock .hm-ammo.empty { color: #ffd4c9; background: linear-gradient(180deg, #682115, #2c0c07);
+  box-shadow: 0 0 0 1px #e0735a, 0 0 0 2px #060708, 0 0 7px rgba(184, 67, 44, .55); }
 .hm-sock .hm-sflash { position: absolute; inset: 0; z-index: 3; border-radius: 50%; pointer-events: none; opacity: 0; }
 .hm-dragging .hm-sock::before, .hm-sock.drop::before { box-shadow: inset 0 3px 7px rgba(0, 0, 0, .95), inset 0 0 0 2px var(--hm-brass), 0 0 12px rgba(201, 163, 82, .5); }
 .hm-more { flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;
@@ -200,6 +209,20 @@ a.hm-meter:hover { filter: brightness(1.16); }
 .hm-meter.m-beast.form b { color: var(--hm-silver); text-shadow: 0 0 6px rgba(255, 240, 215, .45); }
 .hm-meter.m-beast.form::before, .hm-meter.m-shield::before { background: rgba(241, 236, 224, .7); }
 .hm-meter.m-reload b, .hm-meter.m-grapple b { font: 600 10.5px/1.1 var(--vd-font-body); letter-spacing: .02em; }
+.hm-meter.m-crit::before { background: var(--hm-brass); }
+.hm-meter.m-crit.warn::before { background: var(--hm-blood); }
+.hm-meter.m-crit.warn b { color: var(--hm-blood-lite); }
+.hm-meter.m-resolve::before { background: var(--hm-violet); }
+.hm-meter.m-resolve.warn::before { background: var(--hm-brass); }
+.hm-meter.m-resolve.warn b { color: var(--hm-brass-lite); }
+.hm-meter.m-resolve.bad::before { background: var(--hm-blood); }
+.hm-meter.m-resolve.bad b { color: var(--hm-blood-lite); }
+.hm-meter.m-mount::before { background: var(--hm-sta); }
+.hm-meter.m-mount > i > i { font-size: 8px; margin-right: 2px; color: var(--hm-sta); }
+.hm-meter.m-mount.warn::before { background: var(--hm-brass); }
+.hm-meter.m-mount.warn > i > i, .hm-meter.m-mount.warn b { color: var(--hm-brass-lite); }
+.hm-meter.m-mount.bad::before { background: var(--hm-blood); }
+.hm-meter.m-mount.bad > i > i, .hm-meter.m-mount.bad b { color: var(--hm-blood-lite); }
 
 /* Клейма на концах подставки медальона: слева Адреналин, справа Реакция — кованый ободок, число металлом, подпись под ним.
    Есть кости адреналина — нутро клейма киноварью; можно выжить «Вторым дыханием» — клеймо пульсирует. Реакция наготове —
@@ -302,6 +325,7 @@ a.hm-meter:hover { filter: brightness(1.16); }
   font: 400 18px/1 var(--vd-font-head); font-variant-numeric: tabular-nums; color: #f6f1e5; text-shadow: 0 1px 0 #000; background: #0b0c0e;
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, .95), inset 0 0 0 1px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 240, 215, .08); }
 .hm-btn .k.go { color: #cfe6b0; }
+.hm-btn .k i { font-size: 11px; }
 .hm-pips { margin-left: auto; display: flex; gap: 3px; }
 .hm-pips i { width: 8px; height: 8px; transform: rotate(45deg); background: #0b0c0e; box-shadow: inset 0 1px 2px #000, 0 0 0 1px #3b3e45; }
 .hm-pips i.on { background: linear-gradient(135deg, #f3eee2, #9b958a); box-shadow: 0 0 0 1px #060708, 0 0 5px rgba(241, 236, 224, .4); }
@@ -618,9 +642,9 @@ body.vd-no-anim .hm *, body.vd-no-anim .hm *::before, body.vd-no-anim .hm *::aft
 .hm-meter.m-econ.spent { color: #e8a08a; }
 
 
-/* ─── Всплывающая плашка входящей атаки (видна даже при свёрнутом HUD, PLAN 4.363) ─── */
+/* ─── Всплывающая плашка входящей атаки (видна даже при свёрнутом HUD, PLAN 4.363 / 4.366) ─── */
 .vd-incoming-toast {
-  position: fixed; right: 326px; bottom: 20px; z-index: 95; width: 310px;
+  position: fixed; right: 326px; bottom: 20px; z-index: 95; width: 344px;
   padding: 8px 10px; border-radius: 3px; font-family: var(--vd-font-body);
   background: linear-gradient(180deg, rgba(84, 26, 18, .96), rgba(22, 14, 13, .97));
   border: 1px solid #c9a352;
@@ -630,17 +654,25 @@ body.vd-no-anim .hm *, body.vd-no-anim .hm *::before, body.vd-no-anim .hm *::aft
 .vd-it-head { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
 .vd-it-head > i { font-size: 16px; color: #f2be6b; flex: none; }
 .vd-it-txt { flex: 1 1 auto; min-width: 0; }
-.vd-it-txt b { display: block; font: 600 12.5px/1.2 var(--vd-font-head); color: #fff0d2; }
+.vd-it-txt b { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font: 600 12.5px/1.2 var(--vd-font-head); color: #fff0d2; }
 .vd-it-txt small { display: block; font-size: 11px; color: #d6cab4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vd-it-warn {
+  display: inline-flex; align-items: center; padding: 1px 5px; border-radius: 2px;
+  font: 700 9.5px/1.2 var(--vd-font-body); letter-spacing: .04em; white-space: nowrap;
+  color: #ffe0d6; background: rgba(184, 67, 44, .82); border: 1px solid #e8947d;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .6);
+}
 .vd-it-x {
   flex: none; width: 20px; height: 20px; padding: 0; margin: 0; background: transparent;
   border: 0; color: #b8aa95; cursor: var(--cursor-pointer, pointer);
 }
 .vd-it-x:hover { color: #fff; }
-.vd-it-acts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.vd-it-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 4px; }
 .vd-it-acts button {
-  height: 24px; padding: 0 4px; margin: 0; font: 600 10.5px/1 var(--vd-font-body);
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-height: 25px; padding: 2px 5px; margin: 0; font: 600 10.5px/1.1 var(--vd-font-body); white-space: nowrap;
   background: linear-gradient(180deg, #3c3a37, #222120); color: #f6eedb;
   border: 1px solid #75623d; border-radius: 2px; cursor: var(--cursor-pointer, pointer);
 }
+.vd-it-acts button b { font: 600 11px/1 var(--vd-font-head); font-variant-numeric: tabular-nums; color: #f0d68f; }
 .vd-it-acts button:hover { background: linear-gradient(180deg, #5d3e20, #342110); border-color: #e8c56f; }

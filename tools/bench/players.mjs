@@ -248,7 +248,7 @@ try {
     return {
       access: game.actors.find(a => a.name === "Правитель: Чужак")?.testUserPermission(game.user, "LIMITED") ?? false,
       names: [...w.querySelectorAll(".rm-node .rm-name")].map(t => t.textContent),
-      imgs: [...w.querySelectorAll(".rm-node image")].filter(i => i.getAttribute("href")).length,
+      imgs: [...w.querySelectorAll(".rm-node image:not(.rm-shade)")].filter(i => i.getAttribute("href")).length,
       labs: [...w.querySelectorAll(".rm-lab-t")].map(t => t.textContent),
       lockBtn: !w.querySelector('[data-rm="lock"]').hidden
     };

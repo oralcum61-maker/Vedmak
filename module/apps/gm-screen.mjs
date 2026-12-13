@@ -8,8 +8,9 @@ import { SKILLS, DIFFICULTIES, SITUATIONAL_MODS, LIGHT_MODS } from "../config/sk
 import { STATS } from "../config/stats.mjs";
 import { toCrowns, worldCurrency, currencies } from "../config/money.mjs";
 import { renderTemplate, once, refuse, compareRu, partyActors, esc, ringHtml, worldSetting } from "../util.mjs";
-import { setWorldSetting } from "../core/sockets.mjs";
+import { setWorldSetting, asGM } from "../core/sockets.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
+import { postLiveCheckPrompt } from "./gm-quick-actions.mjs";
 import { openCompendiumBrowser } from "./compendium-browser.mjs";
 import { EncounterBuilder, openEncounterBuilder } from "./encounter-builder.mjs";
 import { openPartyCamp } from "../combat/camp.mjs";
@@ -71,7 +72,9 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       pinQuick: GmScreen.#onPinQuick,
       openPin: GmScreen.#onOpenPin,
       removePin: GmScreen.#onRemovePin,
-      toggleGenFav: GmScreen.#onToggleGenFav
+      toggleGenFav: GmScreen.#onToggleGenFav,
+      setTableMode: GmScreen.#onSetTableMode,
+      openPalette: GmScreen.#onOpenPalette
     }
   };
 
@@ -89,6 +92,8 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
   check = { skill: "awareness", dc: "", mod: "", modLabel: "" };
   /** Выбранная в доке карта отношений (id); пусто — первая. */
   relMap = "";
+  /** Активный режим стола в доке шапки: "combat" | "travel" | "city" | "prep" | "all" (null = авто). */
+  tableMode = null;
   /** Вкладка умных заметок ГМ: "world" | "scene" | "pins". По умолчанию "world" — сразу видны общие заметки кампании. */
   notesTab = "world";
   sceneNotesPreview = false;
@@ -128,8 +133,21 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
     const diplomatsEnabled = ccEnabled("diplomatsLedger");
     const huntersPath = hpEnabled();
     const hasChroniclesDock = wantedEnabled || medicsEnabled || bankEnabled || estatesEnabled || siegeEnabled || huntersPath;
+    const activeMode = this.tableMode ?? (game.combat?.started ? "combat" : "city");
+    const showAll = activeMode === "all";
     return {
       heroes, empty: !heroes.length, skills, dc: this.check.dc,
+      tableMode: activeMode,
+      isModeCombat: activeMode === "combat",
+      isModeTravel: activeMode === "travel",
+      isModeCity: activeMode === "city",
+      isModePrep: activeMode === "prep",
+      isModeAll: showAll,
+      showCombatTools: showAll || activeMode === "combat",
+      showTravelTools: showAll || activeMode === "travel",
+      showCityTools: showAll || activeMode === "city",
+      showPrepTools: showAll || activeMode === "prep",
+      hasContinentMap: Boolean(game.vedmakMap?.open),
       difficulties: DIFFICULTIES.map(d => ({ ...d, short: d.label.replace(/\s*\(\d+\)$/, "").replace("Практически невозможно", "Почти невозм.") })),
       mods: SITUATIONAL_MODS,
       // Освещение (стр. 58): дневной свет без поправки — его не показываем
@@ -480,7 +498,7 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
     await once(this, "groupCheck", () => groupCheck(heroes, skill, dc, { mod, modLabel: this.check.modLabel }));
   }
 
-  /** Интерактивный запрос проверки в общий чат: игроки сами кликают и бросают навык или характеристику. */
+  /** Интерактивный запрос проверки в общий чат с живым обновлением результатов отряда. */
   static async #onPromptGroupCheck() {
     if (!game.user.isGM) return;
     const root = this.element;
@@ -490,45 +508,13 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
     const dc = dcRaw === "" ? null : Number(dcRaw);
     const mod = modRaw === "" ? 0 : (Number(modRaw) || 0);
     Object.assign(this.check, { skill: checkKey, dc: dcRaw, mod: modRaw });
-
-    const label = checkLabelFor(checkKey);
-    const effDc = dc !== null ? Math.max(1, dc + mod) : null;
-    const rollMod = dc === null && mod ? -mod : 0;
-    const modLabel = this.check.modLabel || "";
     const heroes = partyActors().filter(a => this.picked.has(a.id));
-    const whoLine = heroes.length ? heroes.map(a => esc(a.name)).join(", ") : "Весь отряд";
-    const subParts = [];
-    if (effDc !== null) {
-      subParts.push(mod ? `СЛ ${effDc} (база ${dc} ${mod > 0 ? `+${mod}` : mod}${modLabel ? ` · ${modLabel}` : ""})` : `СЛ ${effDc}`);
-    } else if (mod) {
-      subParts.push(`Поправка к сложности ${mod > 0 ? `+${mod}` : mod}${modLabel ? ` (${modLabel})` : ""}`);
-    } else {
-      subParts.push("Открытая проверка");
-    }
-
-    await ChatMessage.create({
-      speaker: { alias: "Экран ведущего" },
-      content: `<div class="vedmak-card turn gs-prompt-card">
-        <header class="card-head">
-          <span class="card-glyph"><i class="fa-solid fa-bullhorn"></i></span>
-          <div class="card-ident">
-            <span class="card-name">Запрос проверки: ${esc(label)}</span>
-            <span class="card-sub">${esc(subParts.join(" · "))}</span>
-          </div>
-          ${effDc !== null ? `<div class="card-value">${ringHtml()}<b>${effDc}</b><span class="cap">СЛ</span></div>` : ""}
-        </header>
-        <div class="card-body">
-          <p class="vd-prompt-who"><b>Кому:</b> ${whoLine}</p>
-          <div class="vd-chat-acts">
-            <button type="button" class="vd-chat-btn vd-prompt-roll" data-vedmak="gmPromptCheck"
-              data-check-key="${esc(checkKey)}" data-dc="${effDc ?? ""}" data-mod="${rollMod}"
-              data-mod-label="${esc(modLabel)}" data-label="${esc(label)}">
-              <i class="fa-solid fa-dice-d10" aria-hidden="true"></i> Бросить ${esc(label)}${effDc !== null ? ` (СЛ ${effDc})` : ""}
-            </button>
-          </div>
-        </div>
-      </div>`,
-      flags: { [SYS]: { gmPromptCheck: { checkKey, dc: effDc, mod: rollMod, label } } }
+    await postLiveCheckPrompt({
+      checkKey,
+      dc,
+      mod,
+      modLabel: this.check.modLabel || "",
+      heroes: heroes.length ? heroes : partyActors()
     });
   }
 
@@ -596,8 +582,26 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       soundboard: () => v.soundboard?.open?.(),
       handouts: () => v.handouts?.open?.(),
       campaignHub: () => v.campaignHub?.open?.(),
-      gmGenerators: () => v.gmGenerators?.open?.()
+      gmGenerators: () => v.gmGenerators?.open?.(),
+      quickNpc: () => v.quick?.improvNpc?.(),
+      shareLoot: () => v.quick?.shareLoot?.(),
+      quickCheck: () => v.quick?.promptCheck?.(),
+      continentMap: () => game.vedmakMap?.open?.(),
+      swarmAttack: () => v.combatTools?.swarmAttack?.(),
+      batchTokens: () => v.combatTools?.batchTokens?.(),
+      endSession: () => v.campaignHub?.openEndSession?.()
     })[target.dataset.app]?.();
+  }
+
+  static #onSetTableMode(_ev, target) {
+    const mode = target.dataset.mode;
+    if (!["combat", "travel", "city", "prep", "all"].includes(mode)) return;
+    this.tableMode = mode;
+    this.render({ parts: ["head"] });
+  }
+
+  static #onOpenPalette() {
+    game.vedmak?.palette?.open?.();
   }
 
   static #onOpenBrowser() { openCompendiumBrowser(); }
@@ -1129,10 +1133,19 @@ export async function handleGmPromptCheck(_message, button) {
 
   const extraParts = mod ? [{ label: modLabel, value: mod }] : [];
   const opts = { dc, extraParts, subtitle: "Запрос ведущего" };
-  if (checkKey.startsWith("stat:")) {
-    return actor.rollStat(checkKey.slice(5), opts);
+  const res = checkKey.startsWith("stat:")
+    ? await actor.rollStat(checkKey.slice(5), opts)
+    : await actor.rollSkill(checkKey, opts);
+  if (res && _message?.id) {
+    asGM("recordPromptCheck", {
+      messageId: _message.id,
+      actorId: actor.id,
+      actorName: actor.name,
+      total: res.total,
+      success: res.success ?? null
+    }).catch(() => {});
   }
-  return actor.rollSkill(checkKey, opts);
+  return res;
 }
 
 registerChatAction("gmPromptCheck", handleGmPromptCheck);

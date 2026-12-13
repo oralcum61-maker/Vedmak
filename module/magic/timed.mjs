@@ -55,7 +55,7 @@ export async function deductActorHp(actor, amount, { patch = {}, updateOptions =
     await actor.update(nextPatch, updateOptions);
   }
   const hpAfter = Number(actor?.system?.hp?.value ?? hpBefore);
-  const canDieStatus = actor?.type === "character" && !isImmortal;
+  const canDieStatus = actor?.type === "character" && !isImmortal && !(actor?.system?.fx?.steelWill > 0);
   const dying = canDieStatus && hpAfter < 0 && !actor?.statuses?.has("dead");
   if (dying && !actor.statuses.has("dying")) {
     await actor.toggleStatusEffect("dying", { active: true }).catch(() => {});
@@ -103,7 +103,8 @@ export function isMagicTimed(effect) {
   // Истинная форма высшего вампира (character/true-form.mjs), баффы заклинаний, необязательное продление заклинаний,
   // материализация призрака («Отвар из кающегося») и отдача «Отвара из лешего» живут по тем же срокам
   return key === "shield" || key === "trueForm" || key === "penitent" || !!f.leshenPenalty
-    || !!f.magicalGiftEffect || !!f.spellBuff || key.startsWith("gift:")
+    || !!f.magicalGiftEffect || !!f.spellBuff || !!f.bearSenses || !!f.bearHibernate || !!f.bearHide
+    || !!f.leyDrain || !!f.necroGateway || key.startsWith("gift:")
     || key.startsWith("buff:") || key.startsWith("regen:") || key.startsWith("optMaintain:") || f.statusRounds !== undefined;
 }
 

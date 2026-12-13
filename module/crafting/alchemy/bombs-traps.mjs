@@ -16,7 +16,7 @@ import { rollStunSave } from "../../combat/saves.mjs";
 import { inCombat, spendOne, esc } from "../../util.mjs";
 import { equippedProstheses, prostheticStats, wearProsthesis, wearLine } from "../../combat/prosthetics.mjs";
 import {
-  card, enduranceCheck, physiqueCheck, canTriggerAlchemyCard, activeCardActions, markAlchemyCardFlag,
+  card, enduranceCheck, physiqueCheck, baseAlchemyName, canTriggerAlchemyCard, activeCardActions, markAlchemyCardFlag,
   statusLabel, roundsText, spanText, TRIGGER_KEYS, alchemyEffect, scatterOffset
 } from "./common.mjs";
 export { scatterOffset };
@@ -64,12 +64,12 @@ async function preparationOnTarget(target, use, item, { self = true, rolls = [] 
   for (const st of new Set([...(use.removeStatuses ?? []), ...(auto.removeStatuses ?? [])])) {
     if (target.statuses.has(st)) {
       await target.toggleStatusEffect(st, { active: false });
-      lines.push(`Снято: ${CONFIG.statusEffects[st]?.name ?? st}.`);
+      lines.push(`Снято: ${statusLabel(st)}.`);
     }
   }
   if (use.status) {
     await applyStatus(target, use.status, use.statusRounds);
-    lines.push(`Эффект: ${CONFIG.statusEffects[use.status]?.name ?? use.status}.`);
+    lines.push(`Эффект: ${statusLabel(use.status)}.`);
   }
   for (const st of [auto.targetStatus ?? []].flat()) {
     await applyStatus(target, st);
@@ -546,18 +546,131 @@ async function applyGlueEffect(target, glue, name = "Алхимический к
   });
 }
 
-// Ведущий: клей игрока на чужих целях — только по карточке этого игрока и один раз
+const CONSUMED_GLUE_MSGS = new Set();
+const CONSUMED_TRAP_VICTIM_MSGS = new Set();
+const CONSUMED_DETONATE_MSGS = new Set();
+
+function markConsumed(set, key) {
+  set.add(key);
+  if (set.size > 500) set.delete(set.values().next().value);
+}
+
+/** Серверный справочник книжных бомб, ловушек и метательных составов (защита от подделки `f.trap.use` игроком). */
+const CANONICAL_DETONATE_SPECS = {
+  "кислотный раствор":  { action: "throw", damage: "2d6", damageType: "elemental",   area: "конус 2 м", status: "",              statusChance: 100, statusRounds: "" },
+  "ярость бредана":     { action: "throw", damage: "2d6", damageType: "elemental",   area: "2 м",       status: "",              statusChance: 100, statusRounds: "" },
+  "галлюциноген":       { action: "throw", damage: "",    damageType: "elemental",   area: "",          status: "hallucinating", statusChance: 100, statusRounds: "1d10" },
+  "слезы тальгара":     { action: "throw", damage: "",    damageType: "elemental",   area: "конус 2 м", status: "frozen",        statusChance: 100, statusRounds: "" },
+  "зерриканский огонь": { action: "throw", damage: "",    damageType: "elemental",   area: "конус 2 м", status: "burning",       statusChance: 100, statusRounds: "" },
+  "танцующая звезда":   { action: "throw", damage: "5d6", damageType: "elemental",   area: "4 м",       status: "burning",       statusChance: 100, statusRounds: "" },
+  "чертов гриб":        { action: "throw", damage: "",    damageType: "elemental",   area: "4 м",       status: "poisoned",      statusChance: 100, statusRounds: "" },
+  "картечь":            { action: "throw", damage: "7d6", damageType: "piercing",    area: "4 м",       status: "burning",       statusChance: 25,  statusRounds: "" },
+  "самум":              { action: "throw", damage: "",    damageType: "bludgeoning", area: "4 м",       status: "blind",         statusChance: 100, statusRounds: "6" },
+  "северный ветер":     { action: "throw", damage: "",    damageType: "elemental",   area: "4 м",       status: "frozen",        statusChance: 100, statusRounds: "8" },
+  "кусач":              { action: "trap",  damage: "7d6", damageType: "piercing",    area: "4 м",       status: "",              statusChance: 100, statusRounds: "" },
+  "когтезуб":           { action: "trap",  damage: "5d6", damageType: "slashing",    area: "4 м",       status: "bleeding",      statusChance: 60,  statusRounds: "" },
+  "пожарище":           { action: "trap",  damage: "5d6", damageType: "elemental",   area: "4 м",       status: "burning",       statusChance: 75,  statusRounds: "" },
+  "талгарская зима":    { action: "trap",  damage: "",    damageType: "elemental",   area: "4 м",       status: "frozen",        statusChance: 100, statusRounds: "8" },
+  "солнце зеррикании":  { action: "throw", damage: "",    damageType: "elemental",   area: "4 м",       status: "blind",         statusChance: 100, statusRounds: "5" }
+};
+
+/** Найти серверные параметры бомбы/ловушки по имени: `alchemyAuto` → книжный справочник → системный компендиум `vedmak.alchemy`. */
+async function resolveTrustedTrapUse(rawName) {
+  const raw = String(rawName ?? "").trim();
+  if (!raw) return null;
+  const stripped = raw.replace(/^ручная\s+пушка\s*:\s*/i, "").trim();
+  const key = baseAlchemyName(stripped);
+  const auto = alchemyAuto(stripped) ?? alchemyAuto(raw);
+  if (auto?.use && (auto.use.damage || auto.use.status)) return auto.use;
+  if (auto?.damage || auto?.status) {
+    return {
+      action: auto.action || "throw",
+      damage: auto.damage ?? "",
+      damageType: auto.damageType ?? "elemental",
+      area: auto.area ?? "",
+      status: auto.status ?? "",
+      statusChance: auto.statusChance ?? 100,
+      statusRounds: auto.statusRounds ?? ""
+    };
+  }
+  if (CANONICAL_DETONATE_SPECS[key]) return CANONICAL_DETONATE_SPECS[key];
+  const pack = game.packs?.get("vedmak.alchemy");
+  if (pack) {
+    const idx = await pack.getIndex({ fields: ["type"] });
+    const entry = idx.find(e => e.type === "alchemical" && baseAlchemyName(e.name) === key);
+    if (entry) {
+      const doc = await pack.getDocument(entry._id);
+      const u = doc?.system?.use;
+      if (u && (u.action === "throw" || u.action === "trap") && (u.damage || u.status)) return u;
+    }
+  }
+  return null;
+}
+
+/** Сверить радиус живой области Region с книжным радиусом бомбы/ловушки. */
+function regionWithinRadius(scene, region, areaText) {
+  const shape = region?.shapes?.[0];
+  if (!shape) return false;
+  const parsed = parseArea(areaText, { plainIsRadius: true });
+  const maxM = Math.min(10, Math.max(2, Number(parsed?.size) || 4));
+  const gridSize = Number(scene?.grid?.size) || 0;
+  const gridDist = Number(scene?.grid?.distance) || 0;
+  if (gridSize > 0 && gridDist > 0 && Number.isFinite(Number(shape.radius))) {
+    const radiusM = Number(shape.radius) / (gridSize / gridDist);
+    if (radiusM > maxM + 1.5) return false;
+  }
+  return true;
+}
+
+/** Найти токен-документ актёра на конкретной сцене. */
+function sceneTokenOf(scene, actor) {
+  if (!scene || !actor) return null;
+  if (actor.token?.parent === scene) return actor.token;
+  return scene.tokens?.find(td => td.actor === actor || (td.actorId === actor.id && td.actorLink))
+    ?? scene.tokens?.find(td => td.actorId === actor.id)
+    ?? null;
+}
+
+// Ведущий: клей игрока на чужих целях — только по карточке этого игрока (или ведущего), один раз, с проверкой владельца и дистанции
 registerGMHandler("glueVictims", async ({ messageId, uuids }, userId) => {
+  const user = game.users.get(userId);
   const message = game.messages.get(messageId);
   const f = message?.flags?.vedmak?.alchemy;
-  if (!f?.glue || message.author?.id !== userId || f.glueDone || !Array.isArray(uuids)) {
-    return console.warn(`vedmak | отклонён клей от ${game.users.get(userId)?.name ?? userId}`);
+  const owner = resolveActor(f?.actorUuid);
+  const trustedAuthor = !!(user?.isGM || message?.author?.isGM);
+  const ownerOk = trustedAuthor || (owner && ["character", "monster"].includes(owner.type) && userOwnsAny(userId, owner) && message?.author?.id === userId);
+  if (!f?.glue || !ownerOk || f.glueDone || CONSUMED_GLUE_MSGS.has(messageId) || !Array.isArray(uuids)) {
+    return console.warn(`vedmak | отклонён клей от ${user?.name ?? userId}`);
   }
-  // Аудит R3 (SEC-10): СЛ и срок затвердевания — из справочника, а не с карточки; цели — открытые токены сцены
-  const glue = { ...f.glue, ...(alchemyAuto(f.glue.name)?.glue ?? { hardenRounds: 2, breakDc: 16 }) };
-  await message.update({ "flags.vedmak.alchemy.glueDone": true });
-  const victims = uuids.slice(0, 12).map(u => resolveActor(u))
-    .filter(a => a && ["character", "monster"].includes(a.type) && (userOwnsAny(userId, a) || actorVisibleOnScene(a)));
+  const autoGlue = alchemyAuto(f.glue.name)?.glue ?? null;
+  if (!trustedAuthor && !autoGlue) {
+    return console.warn(`vedmak | отклонён клей без справочной записи от ${user?.name ?? userId}`);
+  }
+  // Аудит R3 (SEC-10): СЛ и срок затвердевания — из справочника, а не с карточки; цели — видимые токены в зоне/дистанции броска
+  const glue = { ...f.glue, ...(autoGlue ?? { hardenRounds: 2, breakDc: 16 }) };
+  markConsumed(CONSUMED_GLUE_MSGS, messageId);
+  await message.setFlag("vedmak", "alchemy.glueDone", true);
+
+  let victims = uuids.slice(0, 12).map(u => resolveActor(u))
+    .filter(a => a && ["character", "monster"].includes(a.type));
+  if (!trustedAuthor) {
+    const ownerScene = game.scenes.get(f.sceneId) ?? owner.token?.parent ?? game.combat?.scene ?? canvas?.scene;
+    const region = f.zoneId ? ownerScene?.regions?.get(f.zoneId) : null;
+    const rz = region?.flags?.vedmak?.zone;
+    const hasRegion = !!(region && rz && region.shapes?.[0] && rz.actorUuid === owner.uuid);
+    if (hasRegion) {
+      const allowed = new Set(regionActors(ownerScene, region, { showHidden: false }));
+      victims = victims.filter(a => allowed.has(a));
+    } else {
+      const ownerTok = sceneTokenOf(ownerScene, owner);
+      const maxRangeM = Math.min(40, Math.max(6, (Number(owner.system?.stats?.body?.total) || 5) * 2 + 2));
+      victims = ownerTok ? victims.filter(a => {
+        if (!userOwnsAny(userId, a) && !actorVisibleOnScene(a)) return false;
+        const td = sceneTokenOf(ownerScene, a);
+        return td && !td.hidden && tokenDistanceM(ownerScene, ownerTok, td) <= maxRangeM;
+      }) : [];
+    }
+  }
   for (const v of victims) await applyGlueEffect(v, glue, f.glue.name, f.glue.img);
 }, { lockKey: ({ messageId }) => messageId || null });
 
@@ -678,7 +791,10 @@ registerChatAction("trapTrigger", async (message, button) => {
     if (!victims.length) return ui.notifications.warn("Выберите цели в зоне (или одну — центр взрыва).");
     const auto = alchemyAuto(trap.name) ?? {};
     if (auto.trapSave || auto.mark) {
-      const res = await trapOnVictims(owner, trap, victims, auto, message);
+      const res = await trapOnVictims(owner, trap, victims, auto, message, {
+        zoneId: triggerZone?.region?.id ?? null,
+        sceneId: triggerZone?.region?.parent?.id ?? null
+      });
       if (res) {
         await markAlchemyCardFlag(message, "triggered");
         if (button) button.disabled = true;
@@ -710,14 +826,14 @@ registerChatAction("trapTrigger", async (message, button) => {
 });
 
 /** Ловушки без урона: «Бешенство» — Стойкость, провал — исступление; «Метка» — эффект на сутки. */
-async function trapOnVictims(owner, trap, victims, auto, message = null) {
+async function trapOnVictims(owner, trap, victims, auto, message = null, { zoneId = null, sceneId = null } = {}) {
   const lines = [];
   const rolls = [];
   const pseudo = { name: trap.name, img: "icons/magic/control/fear-fright-monster-grin-red-orange.webp", system: { kind: "trap" } };
   // Чужие цели (чудовища ведущего) проверяет ведущий — по карточке этой ловушки
   const foreign = victims.filter(v => !v.isOwner);
   if (foreign.length && message) {
-    await asGM("trapVictims", { messageId: message.id, uuids: foreign.map(v => v.token?.uuid ?? v.uuid) });
+    await asGM("trapVictims", { messageId: message.id, uuids: foreign.map(v => v.token?.uuid ?? v.uuid), zoneId, sceneId });
     lines.push(`Остальных (${foreign.map(v => v.name).join(", ")}) проверяет ведущий.`);
   }
   for (const v of victims) {
@@ -738,18 +854,43 @@ async function trapOnVictims(owner, trap, victims, auto, message = null) {
   return card(owner ?? victims[0], `Ловушка ${trap.name}`, [trap.effect, ...lines], { subtitle: "Сработала", rolls });
 }
 
-// Ведущий: ловушка игрока сработала на чужих целях. Один раз на карточку, только по карточке ловушки этого игрока
-registerGMHandler("trapVictims", async ({ messageId, uuids }, userId) => {
+// Ведущий: ловушка игрока сработала на чужих целях. Один раз на карточку, только по карточке ведущего или владельца с проверкой зоны/дистанции
+registerGMHandler("trapVictims", async ({ messageId, uuids, zoneId = null, sceneId = null }, userId) => {
+  const user = game.users.get(userId);
   const message = game.messages.get(messageId);
   const f = message?.flags?.vedmak?.alchemy;
   const auto = alchemyAuto(f?.trap?.name);
-  if (!f?.trap || !(auto?.trapSave || auto?.mark) || message.author?.id !== userId || f.trapDone || !Array.isArray(uuids)) {
-    return console.warn(`vedmak | отклонена ловушка от ${game.users.get(userId)?.name ?? userId}`);
+  const owner = resolveActor(f?.actorUuid);
+  const trustedAuthor = !!(user?.isGM || message?.author?.isGM);
+  const ownerOk = trustedAuthor || (owner && ["character", "monster"].includes(owner.type) && userOwnsAny(userId, owner) && message?.author?.id === userId);
+  if (!f?.trap || !(auto?.trapSave || auto?.mark) || !ownerOk || f.trapDone || CONSUMED_TRAP_VICTIM_MSGS.has(messageId) || !Array.isArray(uuids)) {
+    return console.warn(`vedmak | отклонена ловушка от ${user?.name ?? userId}`);
   }
-  await message.update({ "flags.vedmak.alchemy.trapDone": true });
-  // Аудит R3 (SEC-10): только открытые токены сцены, не любые акторы мира
-  const victims = uuids.slice(0, 12).map(u => resolveActor(u))
-    .filter(a => a && ["character", "monster"].includes(a.type) && (userOwnsAny(userId, a) || actorVisibleOnScene(a)));
+  markConsumed(CONSUMED_TRAP_VICTIM_MSGS, messageId);
+  await message.setFlag("vedmak", "alchemy.trapDone", true);
+  // Аудит R3 (SEC-10): только видимые токены в живой зоне ловушки или в её радиусе
+  let victims = uuids.slice(0, 12).map(u => resolveActor(u))
+    .filter(a => a && ["character", "monster"].includes(a.type));
+  if (!trustedAuthor) {
+    const ownerScene = game.scenes.get(f.sceneId) ?? game.scenes.get(sceneId) ?? owner.token?.parent ?? game.combat?.scene ?? canvas?.scene;
+    const candZoneId = f.zoneId || zoneId;
+    const region = candZoneId ? ownerScene?.regions?.get(candZoneId) : null;
+    const rz = region?.flags?.vedmak?.zone;
+    const hasRegion = !!(region && rz && region.shapes?.[0] && rz.actorUuid === owner.uuid
+      && (!f.trap.name || !rz.itemName || rz.itemName === f.trap.name)
+      && regionWithinRadius(ownerScene, region, "8 м"));
+    if (hasRegion) {
+      const allowed = new Set(regionActors(ownerScene, region, { showHidden: false }));
+      victims = victims.filter(a => allowed.has(a));
+    } else {
+      const ownerTok = sceneTokenOf(ownerScene, owner);
+      victims = ownerTok ? victims.filter(a => {
+        if (!userOwnsAny(userId, a) && !actorVisibleOnScene(a)) return false;
+        const td = sceneTokenOf(ownerScene, a);
+        return td && !td.hidden && tokenDistanceM(ownerScene, ownerTok, td) <= 10;
+      }) : [];
+    }
+  }
   if (victims.length) await trapOnVictims(null, f.trap, victims, auto);
 }, { lockKey: ({ messageId }) => messageId || null });
 
@@ -836,7 +977,8 @@ registerGMHandler("alchemyDetonate", async ({ messageId, kind, victimUuids, zone
     return { ok: false };
   }
   const flagKey = kind === "ignite" ? "ignited" : "triggered";
-  if (f[flagKey]) {
+  const detonateKey = `${messageId}:${kind}`;
+  if (f[flagKey] || CONSUMED_DETONATE_MSGS.has(detonateKey)) {
     notifyUser(userId, kind === "ignite" ? "Газ на этой карточке уже взорвался." : "Ловушка на этой карточке уже сработала.", "info");
     return { ok: false };
   }
@@ -858,6 +1000,8 @@ registerGMHandler("alchemyDetonate", async ({ messageId, kind, victimUuids, zone
 
   let victims = [];
   let igniteRegion = null;
+  const trustedCard = !!(user.isGM || message.author?.isGM);
+  let trustedTrapUse = null;
 
   if (kind === "ignite") {
     // «Сон дракона»: цели всегда вычисляются ведущим из живой области Region газового облака этой карточки
@@ -874,7 +1018,14 @@ registerGMHandler("alchemyDetonate", async ({ messageId, kind, victimUuids, zone
     igniteRegion = region;
     victims = dedupeActors(regionActors(scene, region, { showHidden: !!user.isGM }));
   } else {
-    const hasRecorded = Array.isArray(f.trap.victims) && f.trap.victims.length > 0;
+    // Для карточек игроков не доверяем клиентским `f.trap.use` и `f.trap.victims`: берём параметры строго с сервера
+    trustedTrapUse = trustedCard ? (f.trap.use ?? {}) : await resolveTrustedTrapUse(f.trap.name);
+    if (!trustedCard && !trustedTrapUse) {
+      console.warn(`vedmak | отклонён подрыв алхимии без справочной записи («${f.trap.name}») от ${user?.name ?? userId}`);
+      return { ok: false };
+    }
+
+    const hasRecorded = trustedCard && Array.isArray(f.trap.victims) && f.trap.victims.length > 0;
     const candZoneId = f.zoneId || (!hasRecorded ? zoneId : null);
     const ownerScene = game.scenes.get(f.sceneId)
       ?? game.scenes.get(!f.zoneId && !hasRecorded ? sceneId : null)
@@ -885,7 +1036,14 @@ registerGMHandler("alchemyDetonate", async ({ messageId, kind, victimUuids, zone
     const rz = region?.flags?.vedmak?.zone;
     const hasValidRegion = !!(region && rz && region.shapes?.[0]
       && rz.actorUuid === owner.uuid
-      && (!f.trap.name || !rz.itemName || rz.itemName === f.trap.name));
+      && (!f.trap.name || !rz.itemName || rz.itemName === f.trap.name)
+      && (trustedCard || regionWithinRadius(ownerScene, region, trustedTrapUse?.area)));
+
+    if (!trustedCard && !hasValidRegion) {
+      console.warn(`vedmak | отклонён подрыв алхимии без подтверждённой зоны от ${user?.name ?? userId}`);
+      notifyUser(userId, "Для срабатывания требуется активная зона на сцене или подтверждение ведущего.", "warn");
+      return { ok: false };
+    }
 
     const regionSet = hasValidRegion
       ? new Set(regionActors(ownerScene, region, { showHidden: !!user.isGM }))
@@ -910,26 +1068,11 @@ registerGMHandler("alchemyDetonate", async ({ messageId, kind, victimUuids, zone
 
     let allowedPool = null;
     if (regionSet) {
-      allowedPool = recordedSet
+      allowedPool = (trustedCard && recordedSet)
         ? new Set([...regionSet].filter(a => recordedSet.has(a)))
         : regionSet;
-    } else if (user.isGM || message.author?.isGM) {
+    } else if (trustedCard) {
       allowedPool = recordedSet ?? (sceneAllowed.size ? sceneAllowed : null);
-    } else if (recordedSet) {
-      allowedPool = new Set([...recordedSet].filter(a => sceneAllowed.has(a)));
-    } else {
-      // Аудит R3 (SEC-2): у игрока без живой зоны и без записанных целей — не вся сцена, а только токены
-      // в радиусе зоны ловушки вокруг её хозяина (радиус из карточки, не больше 10 м).
-      const ownerTok = ownerScene?.tokens?.find(td => td.actor === owner || td.actorId === owner.id);
-      if (!ownerTok) {
-        notifyUser(userId, "Хозяин ловушки не найден на сцене — укажите зону.", "warn");
-        return { ok: false };
-      }
-      const radiusM = Math.min(10, Math.max(1, Number(String(f.trap.use?.area ?? "").match(/\d+/)?.[0]) || 2));
-      allowedPool = new Set([...sceneAllowed].filter(a => {
-        const td = ownerScene.tokens.find(t => t.actor === a);
-        return td && tokenDistanceM(ownerScene, ownerTok, td) <= radiusM + 1;
-      }));
     }
 
     const clientVictims = (Array.isArray(victimUuids) ? victimUuids : [])
@@ -950,7 +1093,7 @@ registerGMHandler("alchemyDetonate", async ({ messageId, kind, victimUuids, zone
   const mode = proxyMessageMode(owner, defaultMessageMode());
   let cfg;
   if (kind === "ignite") {
-    const ig = user.isGM ? (f.ignite ?? {}) : alchemyAuto(f.trap?.name)?.ignite;
+    const ig = trustedCard ? (f.ignite ?? {}) : alchemyAuto(f.trap?.name)?.ignite;
     if (!ig) {
       console.warn(`vedmak | отклонён подрыв газа без справочной записи от ${user?.name ?? userId}`);
       return { ok: false };
@@ -969,7 +1112,7 @@ registerGMHandler("alchemyDetonate", async ({ messageId, kind, victimUuids, zone
       messageMode: mode
     };
   } else {
-    const u = f.trap.use ?? {};
+    const u = trustedTrapUse ?? {};
     if (!user.isGM && u.action && u.action !== "throw" && u.action !== "trap") {
       console.warn(`vedmak | отклонён подрыв алхимии с недопустимым действием (${u.action}) от ${user?.name ?? userId}`);
       return { ok: false };
@@ -1005,7 +1148,7 @@ registerGMHandler("alchemyDetonate", async ({ messageId, kind, victimUuids, zone
     const maxTotal = (await new Roll(cfg.formula).evaluate({ maximize: true })).total;
     // Аудит R3 (SEC-2): у игрока формула не больше самой сильной книжной бомбы/ловушки (7d6 на часть тела),
     // а при уроне «по всем частям» суммарный максимум (×6) тоже в общем лимите ручного урона.
-    const playerCard = !user.isGM && !message.author?.isGM;
+    const playerCard = !trustedCard;
     const zones = cfg.where === "all" ? 6 : 1;
     if (!Number.isFinite(maxTotal) || maxTotal < 0 || maxTotal > MAX_PLAYER_MANUAL_DAMAGE
       || (playerCard && (maxTotal > MAX_PLAYER_ALCHEMY_ZONE || maxTotal * zones > MAX_PLAYER_MANUAL_DAMAGE))) {
@@ -1017,6 +1160,7 @@ registerGMHandler("alchemyDetonate", async ({ messageId, kind, victimUuids, zone
   const dmgCard = await executeManualDamageAsGM(victims, cfg);
   if (!dmgCard) return { ok: false };
 
+  markConsumed(CONSUMED_DETONATE_MSGS, detonateKey);
   await message.setFlag("vedmak", `alchemy.${flagKey}`, true);
   if (kind === "ignite" && igniteRegion) {
     await removeZones([igniteRegion]);

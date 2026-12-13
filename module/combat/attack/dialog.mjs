@@ -18,7 +18,7 @@ import { resolveActor, armWoundParts, actorTokenDoc } from "../common.mjs";
 import { wallCover } from "../cover.mjs";
 import { tokenElevationDelta, sameOrVisibleLevel, hasSurfaceBetween, tokenLevelId } from "../../core/levels.mjs";
 import {
-  drainOption, schoolWaiveLabel, usesArm, monsterExtraAction,
+  drainOption, schoolWaiveLabel, usesArm, monsterExtraAction, listAvailableAmmo,
   weaponReachMeters, weaponReachLabel, targetMeleeReach, equippedOneHandedWeapons, offhandPenalty
 } from "./common.mjs";
 import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
@@ -165,6 +165,18 @@ export async function attackDialog(actor, src, targets, cfg, suggested) {
     ?? actorRuneword(actor, "adrenalineStaCost")?.fx.adrenalineStaCost
     ?? 10;
 
+  const usesAmmo = src.kind === "weapon" && Boolean(src.weapon?.isBow || src.weapon?.isCrossbow);
+  const rawAmmo = usesAmmo ? listAvailableAmmo(actor, src.weapon) : [];
+  const defaultAmmoId = (cfg.ammoId && rawAmmo.some(a => a.id === cfg.ammoId))
+    ? cfg.ammoId
+    : (rawAmmo[0]?.id ?? "");
+  const ammoOptions = rawAmmo.map(a => ({
+    ...a,
+    selected: a.id === defaultAmmoId,
+    label: `${a.name} — ${a.qty} шт.${a.traitsLabel ? ` (${a.traitsLabel})` : ""}`
+  }));
+  const ammoTrackOn = actor.type === "character" && Boolean(game.settings.get("vedmak", "ammo"));
+
   const skillLabel = src.types[current.key]?.ability ? src.types[current.key].ability.label
     : (src.ability && !src.types[current.key]?.skill)
     ? src.ability.label
@@ -172,6 +184,7 @@ export async function attackDialog(actor, src, targets, cfg, suggested) {
   const targetNames = targets.map(t => t.name).join(", ");
   let content = await renderTemplate("systems/vedmak/templates/dialog/attack.hbs", {
     src, targets, cfg, types, locations, ctOpts,
+    usesAmmo, ammoOptions, ammoTrackOn,
     extraActionMod: catExtraDiscount ? -2 : -3,
     extraActionCost: catExtraDiscount ? 2 : 3,
     head: {
@@ -317,11 +330,14 @@ export async function attackDialog(actor, src, targets, cfg, suggested) {
       action: "attack", label: "Атаковать", default: true,
       callback: (event, button) => {
         const f = button.form.elements;
+        const ammoId = f.ammoId?.value ?? "";
+        if (ammoId) src.ammoId = ammoId;
         return {
           ...readCommon(f, actor.system.luck?.value ?? 0),
           attackType: f.attackType.value,
           aim: f.aim.value,
           band: f.band?.value ?? "",
+          ammoId,
           situations: Object.keys(ATTACK_SITUATIONS).filter(k => f[`sit.${k}`]?.checked),
           extraAction: !!f.extraAction?.checked,
           adrenaline: Math.max(0, Number(f.adrenaline?.value) || 0),

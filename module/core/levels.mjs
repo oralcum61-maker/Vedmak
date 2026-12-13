@@ -745,17 +745,28 @@ export async function dropTokenToLowerLevel(tokenOrDoc, {
     if (!actor.statuses?.has("prone")) await actor.toggleStatusEffect("prone", { active: true });
     const route = destLvl && curLvl && destLvl.id !== curLvl.id
       ? ` («${curLvl.name}» → «${destLvl.name}»)` : "";
-    lines.push(`${d.name} падает с высоты ${height} м${route} и сбит с ног.`);
+    const { displayActorName } = await import("../combat/common.mjs");
+    const shownName = d.hidden
+      ? (d.name || actor.name)
+      : displayActorName(actor, { forGM: false, token: d });
+    lines.push(`${shownName} падает с высоты ${height} м${route} и сбит с ног.`);
     if (applyDamage) {
       const { fallDamage } = await import("../combat/monster-traits.mjs");
       lines.push(...await fallDamage(actor, height, dc));
     }
     if (lines.length) {
       const escHtml = s => foundry.utils.escapeHTML(String(s ?? ""));
-      await ChatMessage.create({
-        speaker: ChatMessage.getSpeaker({ token: d, actor }),
+      const speaker = ChatMessage.getSpeaker({ token: d, actor });
+      if (!d.hidden) {
+        const alias = String(actor.getFlag?.("vedmak", "hiddenName") || d.getFlag?.("vedmak", "hiddenName") || "").trim();
+        if (alias) speaker.alias = alias;
+      }
+      const msgData = {
+        speaker,
         content: `<div class="vedmak-card"><div class="card-head"><h3>Падение с высоты (${height} м)</h3></div><p>${lines.map(escHtml).join("</p><p>")}</p></div>`
-      });
+      };
+      if (d.hidden) msgData.whisper = ChatMessage.getWhisperRecipients("GM").map(u => u.id);
+      await ChatMessage.create(msgData);
     }
   }
   if (destLvl && destLvl.id !== curId) {

@@ -14,8 +14,9 @@ import { DAMAGE_TYPES } from "../config/items.mjs";
 import { LOCATIONS_HUMANOID } from "../config/combat.mjs";
 import { CURRENCY_KEYS, currencies } from "../config/money.mjs";
 import { STATUS_EFFECTS } from "../combat/statuses.mjs";
-import { SYSTEM_ID, esc, normName, partyActors, refuse, plural, ringHtml } from "../util.mjs";
+import { SYSTEM_ID, esc, normName, partyActors, refuse, plural, ringHtml, inCombat, roundsAsTime } from "../util.mjs";
 import { postCard } from "./cards.mjs";
+import { startNow } from "./effect-lifecycle.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 
@@ -167,7 +168,7 @@ function makeChip({ cmd, icon, label, title, payload, gmOnly = false, extraHtml 
   if (gmOnly) a.dataset.gmOnly = "1";
   a.setAttribute("role", "button");
   a.setAttribute("tabindex", "0");
-  a.dataset.tooltip = title;
+  a.dataset.tooltipText = title;
   a.innerHTML = `<i class="fa-solid ${icon}" aria-hidden="true"></i><span>${esc(label)}</span>${extraHtml}`;
   return a;
 }
@@ -478,12 +479,18 @@ async function handleStatusClick(payload) {
   for (const actor of owned) {
     const existing = actor.effects?.find(e => e.active && e.statuses?.has(cfg.id));
     if (existing) continue;
+    const rounds = Math.max(0, Math.floor(Number(payload.rounds) || 0));
+    const timedFields = rounds > 0
+      ? (inCombat(actor)
+          ? { flags: { [SYSTEM_ID]: { statusRounds: rounds } }, duration: { value: null, expiry: null, expired: false } }
+          : { flags: { [SYSTEM_ID]: { statusRounds: 0 } }, start: startNow(), duration: { ...roundsAsTime(rounds), expired: false } })
+      : {};
     const data = {
       name: cfg.name,
       img: cfg.img,
       statuses: [cfg.id],
       ...(cfg.system ? { system: foundry.utils.deepClone(cfg.system) } : {}),
-      ...(payload.rounds > 0 ? { duration: { rounds: payload.rounds } } : {})
+      ...timedFields
     };
     await actor.createEmbeddedDocuments("ActiveEffect", [data]);
     applied++;
@@ -572,21 +579,11 @@ async function handleAwardPayClick(payload) {
       await a.update({ [curKey]: cur + amount });
     }
   }
-  await postCard({
-    content: `<div class="vedmak-card">
-      <header class="card-head">
-        <span class="card-glyph"><i class="fa-solid ${isIp ? "fa-star" : "fa-coins"}"></i></span>
-        <div class="card-ident">
-          <span class="card-name">${isIp ? "Награда: Очки улучшения" : "Выплата монет"}</span>
-          <span class="card-sub">${esc(payload.note || `${targets.length} ${plural(targets.length, "герой", "героя", "героев")}`)}</span>
-        </div>
-      </header>
-      <div class="card-body">
-        <p>Каждому начислено <b>+${amount} ${esc(unitLabel)}</b>: ${targets.map(a => `<b>${esc(a.name)}</b>`).join(", ")}.</p>
-      </div>
-    </div>`,
-    speaker: { alias: "Награда" }
-  });
+  const title = isIp ? "Награда: Очки улучшения" : "Выплата монет";
+  const subtitle = payload.note || `${targets.length} ${plural(targets.length, "герой", "героя", "героев")}`;
+  const icon = `fa-solid ${isIp ? "fa-star" : "fa-coins"}`;
+  const body = `<p>Каждому начислено <b>+${amount} ${esc(unitLabel)}</b>: ${targets.map(a => `<b>${esc(a.name)}</b>`).join(", ")}.</p>`;
+  await postCard(null, title, body, { subtitle, icon, speaker: { alias: "Награда" } });
 }
 
 async function onEnricherClick(event) {
@@ -701,6 +698,10 @@ export async function openEnricherCheatsheet() {
 let listenersBound = false;
 
 export function registerEnrichers() {
+  const syncGmBody = () => document.body.classList.toggle("vd-gm", !!game.user?.isGM);
+  if (game.ready) syncGmBody();
+  Hooks.once("ready", syncGmBody);
+
   CONFIG.TextEditor.enrichers.push({
     id: `${SYSTEM_ID}.inlineCommands`,
     pattern: /\[\[\/(check|damage|status|scene|wave|award|pay|sound|music|show|clue)\s+([^\]]+)\]\]/gi,

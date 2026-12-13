@@ -10,6 +10,8 @@ import { coinWeightKg, coinWeightEnabled } from "../../config/money.mjs";
 import { prostheticPart } from "../../config/items.mjs";
 import { fireProstheses } from "../../combat/prosthetics.mjs";
 import { ctEnabled, ctOpt, ctNorm, activeWitcherSets } from "../../config/combat-techniques.mjs";
+import { glyphFx } from "../../config/crafting.mjs";
+import { witcherSchools } from "../../config/character.mjs";
 import { hpEnabled, hpNorm, HUNT_CONSTANTS } from "../../config/hunters-path-core.mjs";
 import { aggregateDiseaseFlags } from "../../config/diseases-flags.mjs";
 
@@ -241,6 +243,91 @@ export function resetModFields(system) {
   for (const k of Object.keys(system.fx ?? {})) {
     system.fx[k] = Number(src.fx?.[k]) || 0;
   }
+}
+
+/**
+ * Собрать модификаторы надетых предметов (броня, глифы, оружие, мутагены, татуировки, протезы, приёмы)
+ * и активных комплектов ведьмачьей брони (общий хелпер для CharacterData и гуманоидных MonsterData).
+ */
+export function collectActorItemMods(actor, { ownSchool = "", schoolsMap = null, ctOn = ctEnabled() } = {}) {
+  const itemMods = [];
+  let extraSchoolEv = 0;
+  let extraSchoolVigor = 0;
+  let mutagenCount = 0;
+  let implantCount = 0;
+  const schools = schoolsMap ?? witcherSchools();
+
+  for (const item of actor?.items ?? []) {
+    const s = item.system;
+    const type = item.type;
+    if (type === "armor" && s.equipped) {
+      if (s.mods?.length) itemMods.push(...s.mods);
+      // Глифовы слова на надетой броне («Заблуждение», «Защита») — поправки как у самой брони (PLAN 4.179)
+      for (const e of s.enhancements ?? []) {
+        if (e.kind === "glyph") {
+          const gm = glyphFx(e.name)?.mods;
+          if (gm?.length) itemMods.push(...gm);
+        }
+      }
+    } else if (type === "weapon" && s.equipped) {
+      if (s.mods?.length) itemMods.push(...s.mods);
+    } else if (type === "alchemical" && s.isMutagen && s.applied) {
+      if (s.mods?.length) itemMods.push(...s.mods);
+      // Вживлённые руны и глифы — отдельно: гнёзд мутагенов они не занимают (автор, 07.10)
+      const imp = item.flags?.vedmak?.implant;
+      if (!imp) mutagenCount++;
+      else if (!imp.extra) implantCount++;
+    } else if (type === "gear") {
+      // Нанесённая татуировка «Офира и Зеррикании» и надетые протезы/модификации
+      if (s.mods?.length && (s.tattoo?.applied || (s.equipped && (s.category === "prosthetic" || s.category === "prostheticMod")))) {
+        itemMods.push(...s.mods);
+      }
+    } else if (type === "technique" && ctOn && s.learned) {
+      if (s.mods?.length) itemMods.push(...s.mods);
+      if (s.isSchool && s.schoolKey && s.schoolKey !== ownSchool) {
+        const sc = schools[s.schoolKey];
+        if (sc) {
+          if (sc.mods?.length) itemMods.push(...sc.mods);
+          if (sc.ev) extraSchoolEv += sc.ev;
+          if (sc.vigor) extraSchoolVigor += sc.vigor;
+        }
+      }
+    }
+  }
+
+  // Хоумрул «Боевые приёмы»: комплекты ведьмачьей брони (стр. 12) и трата Реа на реакции
+  const witcherSets = activeWitcherSets(actor);
+  if (witcherSets.has("viper")) itemMods.push({ target: "skills.stealth", value: 2 });
+  if (witcherSets.has("griffin")) {
+    itemMods.push({ target: "skills.spellCasting", value: 2 }, { target: "skills.resistMagic", value: 1 });
+  }
+  if (witcherSets.has("bear")) {
+    itemMods.push({ target: "skills.intimidation", value: 2 }, { target: "skills.endurance", value: 2 });
+  }
+  if (ctOn) {
+    // Временная трата Реа на реакции в активном бою (восстанавливается по окончании боя)
+    const refSpent = Math.max(0, Number(actor?.flags?.vedmak?.ctRefSpent ?? 0));
+    if (refSpent > 0) itemMods.push({ target: "stats.ref", value: -refSpent });
+  }
+
+  return { itemMods, witcherSets, extraSchoolEv, extraSchoolVigor, mutagenCount, implantCount };
+}
+
+/** Применить модификаторы `{target, value}` к параметрам, навыкам и производным бонусам актёра. */
+export function applyActorMods(system, mods, { extra, caps, floors }) {
+  let innateArmor = 0;
+  let meleeBodyMod = 0;
+  for (const { target, value } of mods ?? []) {
+    const [group, key] = String(target ?? "").split(".");
+    if (group === "stats" && system.stats?.[key]) system.stats[key].mod += value;
+    else if (group === "skills" && system.skills?.[key]) system.skills[key].mod += value;
+    else if (group === "bonus" && key in extra) extra[key] += value;
+    else if (group === "cap") caps[key] = Math.min(caps[key] ?? Infinity, value);
+    else if (group === "floor") floors[key] = Math.max(floors[key] ?? -Infinity, value);
+    else if (target === "armor") innateArmor += value;
+    else if (target === "melee.body") meleeBodyMod += value;
+  }
+  return { innateArmor, meleeBodyMod };
 }
 
 export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, innateArmor = 0, bodyType = "humanoid",

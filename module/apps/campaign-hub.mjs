@@ -5,12 +5,15 @@
 //   3) Реестр живых НИП (NPC CRM: локация, манера/голос, отношение, долги, фракция, статус)
 //   4) Сюжетные арки и Фронты (зловещие предзнаменования, привязка к Часам, Заказам и Расследованиям)
 
-import { SYSTEM_ID, esc, normName, compareRu, refuse } from "../util.mjs";
+import { SYSTEM_ID, esc, normName, compareRu, refuse, partyActors } from "../util.mjs";
 import { setWorldSetting } from "../core/sockets.mjs";
-import { dateOf } from "../calendar/calendar.mjs";
+import { dateOf, setWeather } from "../calendar/calendar.mjs";
+import { WEATHER } from "../calendar/config.mjs";
 import { postCard } from "../core/cards.mjs";
-import { playSound } from "../fx/sounds.mjs";
+import { playSound, SOUNDS } from "../fx/sounds.mjs";
 import { readClocksStore, tickClock } from "./clocks-timers.mjs";
+import { broadcastGmSound, playMoodPlaylist } from "./soundboard.mjs";
+import { showArtSpotlight } from "./handouts-spotlight.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 
@@ -176,7 +179,9 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
       setTab: CampaignHubApp.#onSetTab,
       saveSessionMeta: CampaignHubApp.#onSaveSessionMeta,
       nextSession: CampaignHubApp.#onNextSession,
+      endSessionWizard: () => openEndSessionWizard(),
       addSceneBeat: CampaignHubApp.#onAddSceneBeat,
+      configSceneBeat: CampaignHubApp.#onConfigSceneBeat,
       toggleSceneBeat: CampaignHubApp.#onToggleSceneBeat,
       goSceneBeat: CampaignHubApp.#onGoSceneBeat,
       deleteSceneBeat: CampaignHubApp.#onDeleteSceneBeat,
@@ -211,6 +216,7 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
   npcQuery = "";
   npcLocFilter = "";
   npcStatusFilter = "";
+  #npcSearch = new Map();
 
   static open(opts = {}) {
     if (!game.user?.isGM) return refuse("Штаб кампании доступен только ведущему.");
@@ -231,7 +237,8 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const hub = readCampaignHub();
     const scenesList = (game.scenes?.contents ?? []).map(s => ({ id: s.id, name: s.name })).sort((a, b) => compareRu(a.name, b.name));
     const clocks = readClocksStore().clocks;
-    const npcs = listNpcDirectory({ query: this.npcQuery, location: this.npcLocFilter, status: this.npcStatusFilter });
+    const npcs = listNpcDirectory({ location: this.npcLocFilter, status: this.npcStatusFilter });
+    this.#npcSearch = new Map(npcs.map(n => [n.uuid, n.search]));
     const locations = [...new Set(listNpcDirectory().map(n => n.location).filter(Boolean))].sort(compareRu);
     return {
       tab: this.activeTab,
@@ -241,10 +248,27 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
       isFronts: this.activeTab === "fronts",
       session: {
         ...hub.session,
-        scenes: hub.session.scenes.map(b => ({
-          ...b,
-          sceneName: b.sceneId ? (game.scenes?.get(b.sceneId)?.name ?? "") : ""
-        }))
+        scenes: hub.session.scenes.map(b => {
+          const scName = b.sceneId ? (game.scenes?.get(b.sceneId)?.name ?? "") : "";
+          const plName = b.playlistId ? (game.playlists?.get(b.playlistId)?.name ?? "") : "";
+          const clk = b.clockId ? clocks.find(c => c.id === b.clockId) : null;
+          const badges = [];
+          if (scName) badges.push({ icon: "fa-map", text: `${scName}${b.transferParty ? " (отряд)" : ""}` });
+          if (plName) badges.push({ icon: "fa-music", text: plName });
+          if (b.soundKey) badges.push({ icon: "fa-volume-high", text: b.soundKey });
+          if (b.weatherKey && WEATHER?.[b.weatherKey]) badges.push({ icon: "fa-cloud-sun", text: WEATHER[b.weatherKey].label });
+          if (b.darkness !== undefined && b.darkness !== "") badges.push({ icon: "fa-moon", text: `Свет ${Math.round((1 - Number(b.darkness)) * 100)}%` });
+          if (b.waveName) badges.push({ icon: "fa-skull", text: `Волна: ${b.waveName}` });
+          if (b.encounterPreset) badges.push({ icon: "fa-swords", text: `Бой: ${b.encounterPreset}` });
+          if (b.handoutImg) badges.push({ icon: "fa-image", text: "Арт" });
+          if (clk) badges.push({ icon: "fa-clock", text: clk.name });
+          return {
+            ...b,
+            sceneName: scName,
+            badges,
+            canLaunch: Boolean(b.sceneId || b.playlistId || b.soundKey || b.weatherKey || (b.darkness !== undefined && b.darkness !== "") || b.waveName || b.encounterPreset || b.handoutImg || b.clockId)
+          };
+        })
       },
       scenesList,
       log: {
@@ -265,6 +289,37 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     };
   }
 
+  #filterNpcRows(root = this.element) {
+    if (!root) return;
+    const q = normName(this.npcQuery);
+    const grid = root.querySelector(".vd-hub-npc-grid");
+    if (!grid) return;
+    const rows = grid.querySelectorAll(".vd-hub-npc");
+    let visible = 0;
+    for (const row of rows) {
+      const uuid = row.querySelector("[data-uuid]")?.dataset.uuid ?? "";
+      const hay = (uuid && this.#npcSearch.get(uuid)) ?? normName(row.textContent);
+      const hide = Boolean(q && !hay.includes(q));
+      row.hidden = hide;
+      row.style.display = hide ? "none" : "";
+      if (!hide) visible++;
+    }
+    let emptyEl = grid.querySelector(".vd-hub-npc-filter-empty");
+    if (rows.length > 0 && visible === 0) {
+      if (!emptyEl) {
+        emptyEl = document.createElement("div");
+        emptyEl.className = "muted vd-hub-npc-filter-empty";
+        emptyEl.textContent = "По запросу ничего не найдено.";
+        grid.append(emptyEl);
+      }
+      emptyEl.hidden = false;
+      emptyEl.style.display = "";
+    } else if (emptyEl) {
+      emptyEl.hidden = true;
+      emptyEl.style.display = "none";
+    }
+  }
+
   _onRender(context, options) {
     super._onRender?.(context, options);
     const root = this.element;
@@ -272,8 +327,12 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const qEl = root.querySelector('input[name="npcQuery"]');
     if (qEl && !qEl.dataset.bound) {
       qEl.dataset.bound = "1";
-      qEl.addEventListener("input", () => { this.npcQuery = qEl.value; this.render(); });
+      qEl.addEventListener("input", () => {
+        this.npcQuery = qEl.value;
+        this.#filterNpcRows(root);
+      });
     }
+    if (this.activeTab === "npcs") this.#filterNpcRows(root);
     const locEl = root.querySelector('select[name="npcLoc"]');
     if (locEl && !locEl.dataset.bound) {
       locEl.dataset.bound = "1";
@@ -338,18 +397,105 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
   }
 
-  static async #onGoSceneBeat(_ev, target) {
+  static async #onConfigSceneBeat(_ev, target) {
     const hub = readCampaignHub();
     const b = hub.session.scenes.find(x => x.id === target.dataset.id);
     if (!b) return;
-    if (b.sceneId) {
-      const sc = game.scenes?.get(b.sceneId);
-      if (sc) await sc.view();
-    }
-    if (b.waveName && canvas?.scene) {
-      const m = await import("./scene-workshop-director.mjs").catch(() => null);
-      if (m?.spawnSceneWaveByName) await m.spawnSceneWaveByName(canvas.scene, b.waveName);
-    }
+    const scenes = (game.scenes?.contents ?? []).sort((a, c) => compareRu(a.name, c.name));
+    const playlists = (game.playlists?.contents ?? []).sort((a, c) => compareRu(a.name, c.name));
+    const clocks = readClocksStore().clocks;
+    const encPresets = (() => {
+      try {
+        const raw = game.settings.get(SYSTEM_ID, "encounterPresets");
+        return Array.isArray(raw?.list) ? raw.list : (Array.isArray(raw) ? raw : []);
+      } catch { return []; }
+    })();
+    const darkOpts = [
+      { v: "", lbl: "— не менять —" },
+      { v: "0", lbl: "Ясный день (0% тьмы)" },
+      { v: "0.45", lbl: "Сумерки (45% тьмы)" },
+      { v: "0.85", lbl: "Ночь (85% тьмы)" },
+      { v: "1", lbl: "Полная тьма (100%)" }
+    ];
+    const soundKeys = Object.keys(SOUNDS ?? {}).sort();
+    const curDark = b.darkness === undefined || b.darkness === null ? "" : String(b.darkness);
+
+    const cfg = await DialogV2.prompt({
+      window: { title: `Пакет эпизода: ${b.title}`, icon: "fa-solid fa-clapperboard" },
+      classes: ["vedmak", "vedmak-dialog"],
+      position: { width: 520 },
+      content: `<div class="vedmak-roll-dialog vd-beat-cfg">
+        <div class="form-group"><label>Название эпизода</label><input type="text" name="title" value="${esc(b.title)}"></div>
+        <div class="vd-tloot-grid2">
+          <div class="form-group"><label>Сцена Foundry</label>
+            <select name="sceneId"><option value="">— не менять —</option>${scenes.map(s => `<option value="${esc(s.id)}"${s.id === b.sceneId ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select>
+          </div>
+          <div class="form-group"><label>Плейлист настроения</label>
+            <select name="playlistId"><option value="">— не менять —</option>${playlists.map(p => `<option value="${esc(p.id)}"${p.id === b.playlistId ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
+          </div>
+        </div>
+        <label class="plate" style="margin:2px 0 6px"><input type="checkbox" name="transferParty"${b.transferParty !== false ? " checked" : ""}><span class="plate-text">Активировать сцену и перенести токены отряда (через Нексус)</span></label>
+        <div class="vd-tloot-grid2">
+          <div class="form-group"><label>Погода календаря</label>
+            <select name="weatherKey"><option value="">— не менять —</option>${Object.entries(WEATHER ?? {}).map(([k, w]) => `<option value="${esc(k)}"${k === b.weatherKey ? " selected" : ""}>${esc(w.label ?? k)}</option>`).join("")}</select>
+          </div>
+          <div class="form-group"><label>Освещение / тьма сцены</label>
+            <select name="darkness">${darkOpts.map(d => `<option value="${d.v}"${d.v === curDark ? " selected" : ""}>${esc(d.lbl)}</option>`).join("")}</select>
+          </div>
+        </div>
+        <div class="vd-tloot-grid2">
+          <div class="form-group"><label>Звуковая отбивка всем</label>
+            <select name="soundKey"><option value="">— без звука —</option>${soundKeys.map(k => `<option value="${esc(k)}"${k === b.soundKey ? " selected" : ""}>${esc(k)}</option>`).join("")}</select>
+          </div>
+          <div class="form-group"><label>Тикнуть Часы (+1)</label>
+            <select name="clockId"><option value="">— нет —</option>${clocks.map(c => `<option value="${esc(c.id)}"${c.id === b.clockId ? " selected" : ""}>${esc(c.name)} (${c.filled}/${c.segments})</option>`).join("")}</select>
+          </div>
+        </div>
+        <div class="vd-tloot-grid2">
+          <div class="form-group"><label>Волна Мастерской сцен (имя)</label><input type="text" name="waveName" value="${esc(b.waveName ?? "")}" placeholder="Напр. Засада 1"></div>
+          <div class="form-group"><label>Пресет столкновения (скрыто)</label>
+            <select name="encounterPreset"><option value="">— нет —</option>${encPresets.map(p => `<option value="${esc(p.name)}"${p.name === b.encounterPreset ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
+          </div>
+        </div>
+        <div class="vd-tloot-grid2">
+          <div class="form-group"><label>Арт / Spotlight (путь к картинке)</label><input type="text" name="handoutImg" value="${esc(b.handoutImg ?? "")}" placeholder="icons/… или путь к арту"></div>
+          <div class="form-group"><label>Подпись арта</label><input type="text" name="handoutTitle" value="${esc(b.handoutTitle ?? "")}" placeholder="Таверна «Золотой осётр»"></div>
+        </div>
+        <div class="form-group"><label>Заметка ведущего</label><input type="text" name="notes" value="${esc(b.notes ?? "")}"></div>
+      </div>`,
+      ok: {
+        label: "Сохранить пакет",
+        callback: (_e, btn) => {
+          const f = btn.form.elements;
+          return {
+            title: String(f.title?.value ?? "").trim() || b.title,
+            sceneId: String(f.sceneId?.value ?? ""),
+            transferParty: !!f.transferParty?.checked,
+            playlistId: String(f.playlistId?.value ?? ""),
+            weatherKey: String(f.weatherKey?.value ?? ""),
+            darkness: String(f.darkness?.value ?? ""),
+            soundKey: String(f.soundKey?.value ?? ""),
+            clockId: String(f.clockId?.value ?? ""),
+            waveName: String(f.waveName?.value ?? "").trim(),
+            encounterPreset: String(f.encounterPreset?.value ?? ""),
+            handoutImg: String(f.handoutImg?.value ?? "").trim(),
+            handoutTitle: String(f.handoutTitle?.value ?? "").trim(),
+            notes: String(f.notes?.value ?? "").trim()
+          };
+        }
+      },
+      rejectClose: false
+    });
+    if (!cfg) return;
+    Object.assign(b, cfg);
+    await saveCampaignHub(hub);
+    ui.notifications.info(`Пакет эпизода «${b.title}» сохранён.`);
+    this.render();
+  }
+
+  static async #onGoSceneBeat(_ev, target) {
+    await launchSessionBeatById(target.dataset.id);
+    this.render();
   }
 
   static async #onDeleteSceneBeat(_ev, target) {
@@ -594,4 +740,224 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     await saveCampaignHub(hub);
     this.render();
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Режиссёрский «Пуск эпизода» в 1 клик (Сцена + Музыка + Свет + Бой + Арт)  */
+/* -------------------------------------------------------------------------- */
+
+export async function launchSessionBeatById(beatId) {
+  if (!game.user?.isGM) return refuse("Запуск эпизода доступен только ведущему.");
+  const hub = readCampaignHub();
+  const b = hub.session.scenes.find(x => x.id === beatId);
+  if (!b) return null;
+  const doneSteps = [];
+
+  // 1. Сцена (с переносом отряда через Нексус или просто просмотр)
+  let targetScene = b.sceneId ? game.scenes?.get(b.sceneId) : canvas?.scene;
+  if (b.sceneId && targetScene) {
+    if (b.transferParty !== false && game.vedmak?.nexus?.transferPartyToScene) {
+      await game.vedmak.nexus.transferPartyToScene(targetScene).catch(() => targetScene.activate());
+    } else if (b.transferParty !== false) {
+      await targetScene.activate();
+    } else {
+      await targetScene.view();
+    }
+    doneSteps.push(`сцена «${targetScene.name}»`);
+  }
+
+  // 2. Тьма сцены
+  if (targetScene && b.darkness !== undefined && b.darkness !== "") {
+    const dVal = Math.max(0, Math.min(1, Number(b.darkness)));
+    if (Number.isFinite(dVal)) {
+      await targetScene.update({ "environment.darknessLevel": dVal }).catch(() => {});
+      doneSteps.push(`тьма ${Math.round(dVal * 100)}%`);
+    }
+  }
+
+  // 3. Погода календаря
+  if (b.weatherKey && WEATHER?.[b.weatherKey]) {
+    await setWeather(b.weatherKey).catch(() => {});
+    doneSteps.push(`погода «${WEATHER[b.weatherKey].label}»`);
+  }
+
+  // 4. Плейлист и звуковая отбивка
+  if (b.playlistId) {
+    const pl = await playMoodPlaylist(b.playlistId).catch(() => null);
+    if (pl) doneSteps.push(`музыка «${pl.name}»`);
+  }
+  if (b.soundKey && SOUNDS[b.soundKey]) {
+    broadcastGmSound(b.soundKey);
+    doneSteps.push(`звук «${b.soundKey}»`);
+  }
+
+  // 5. Волна Мастерской сцен
+  if (b.waveName && (targetScene ?? canvas?.scene)) {
+    const m = await import("./scene-workshop-director.mjs").catch(() => null);
+    if (m?.spawnSceneWaveByName) {
+      const cnt = await m.spawnSceneWaveByName(targetScene ?? canvas.scene, b.waveName);
+      if (cnt) doneSteps.push(`волна «${b.waveName}»`);
+    }
+  }
+
+  // 6. Пресет столкновения (скрыто, чтобы ГМ сам открыл врагов)
+  if (b.encounterPreset) {
+    const encMod = await import("./encounter-builder.mjs").catch(() => null);
+    const presets = encMod?.readEncounterPresets?.() ?? [];
+    const preset = presets.find(p => p.name === b.encounterPreset);
+    const entries = preset?.items ?? preset?.entries ?? [];
+    if (entries.length && encMod?.spawnEncounter) {
+      await encMod.spawnEncounter(entries, { hidden: true, startCombat: false }).catch(() => {});
+      doneSteps.push(`враги «${preset.name}» (скрыто)`);
+    }
+  }
+
+  // 7. Показ арта игрокам
+  if (b.handoutImg) {
+    await showArtSpotlight({ img: b.handoutImg, title: b.handoutTitle || b.title, subtitle: b.notes || "" }).catch(() => {});
+    doneSteps.push("арт");
+  }
+
+  // 8. Тик часов прогресса
+  if (b.clockId) {
+    await tickClock(b.clockId, 1).catch(() => {});
+    doneSteps.push("часы +1");
+  }
+
+  await appendSessionLog(`Запущен эпизод «${b.title}»${doneSteps.length ? ` (${doneSteps.join(", ")})` : ""}.`, { category: "scene", isPublic: true });
+  ui.notifications.info(`Эпизод «${b.title}» запущен${doneSteps.length ? `: ${doneSteps.join(" · ")}` : ""}.`);
+  return { beat: b, steps: doneSteps };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Мастер завершения сессии за 30 секунд («End-of-Session Wizard»)           */
+/* -------------------------------------------------------------------------- */
+
+export async function openEndSessionWizard() {
+  if (!game.user?.isGM) return refuse("Мастер завершения сессии доступен только ведущему.");
+  const hub = readCampaignHub();
+  const s = hub.session;
+  const party = partyActors();
+  const clocks = readClocksStore().clocks;
+  const doneBeats = (s.scenes ?? []).filter(x => x.done).length;
+  const leftBeats = (s.scenes ?? []).filter(x => !x.done).length;
+  const doneSecrets = (s.secrets ?? []).filter(x => x.done).length;
+  const leftSecrets = (s.secrets ?? []).filter(x => !x.done).length;
+  const combatCnt = (hub.log?.entries ?? []).filter(e => e.category === "combat").length;
+  const suggestedIp = Math.max(2, Math.min(8, 2 + Math.min(2, doneBeats) + Math.min(2, combatCnt) + (doneSecrets >= 2 ? 1 : 0)));
+  const recapPreview = buildDiscordRecap({ includeSecrets: false });
+
+  const clocksHtml = clocks.length
+    ? clocks.map(c => `<label class="vd-eos-chk"><input type="checkbox" name="tickClock" value="${esc(c.id)}"><span><b>${esc(c.name)}</b> (${c.filled}/${c.segments} → ${Math.min(c.segments, c.filled + 1)}/${c.segments})</span></label>`).join("")
+    : `<div class="muted">Активных часов прогресса нет.</div>`;
+
+  const heroesHtml = party.length
+    ? party.map(a => `<label class="vd-eos-chk"><input type="checkbox" name="ipHero" value="${esc(a.id)}" checked><span>${esc(a.name)}</span></label>`).join("")
+    : `<div class="muted">Герои отряда не найдены.</div>`;
+
+  const res = await DialogV2.wait({
+    window: { title: `Завершить сессию #${s.number}: ${s.title || "Итоги"}`, icon: "fa-solid fa-flag-checkered" },
+    classes: ["vedmak", "vedmak-dialog", "vd-eos-dlg"],
+    position: { width: 580 },
+    content: `<div class="vedmak-roll-dialog vd-eos-body">
+      <div class="vd-eos-sec">
+        <h4><i class="fa-solid fa-star"></i> 1. Очки Улучшения (ОУ) за сессию</h4>
+        <div class="vd-tloot-grid2">
+          <div class="form-group"><label>ОУ каждому (реком. ${suggestedIp})</label><input type="number" name="ip" value="${suggestedIp}" min="0" max="20" step="1"></div>
+          <div class="form-group"><label>Повод в чат</label><input type="text" name="ipReason" value="Итоги сессии #${s.number}${s.title ? `: ${esc(s.title)}` : ""}"></div>
+        </div>
+        <div class="vd-eos-chips">${heroesHtml}</div>
+      </div>
+
+      <div class="vd-eos-sec">
+        <h4><i class="fa-solid fa-clock"></i> 2. Продвинуть Часы / Фронты (+1)</h4>
+        <div class="vd-eos-list">${clocksHtml}</div>
+      </div>
+
+      <div class="vd-eos-sec">
+        <h4><i class="fa-brands fa-discord"></i> 3. Летопись и Discord-сводка</h4>
+        <textarea name="recap" rows="4" readonly>${esc(recapPreview)}</textarea>
+        <div class="vd-eos-row">
+          <label class="vd-eos-chk"><input type="checkbox" name="copyDiscord" checked><span>Скопировать в буфер для Discord</span></label>
+          <label class="vd-eos-chk"><input type="checkbox" name="saveJournal" checked><span>Сохранить в Журнал кампании</span></label>
+        </div>
+      </div>
+
+      <div class="vd-eos-sec">
+        <h4><i class="fa-solid fa-forward-step"></i> 4. Подготовка Сессии #${(Number(s.number) || 1) + 1}</h4>
+        <label class="vd-eos-chk"><input type="checkbox" name="rollover" checked><span>Перейти к Сессии #${(Number(s.number) || 1) + 1}, перенести несыгранные сцены (${leftBeats}) и нераскрытые тайны (${leftSecrets}) и очистить ленту текущей сессии</span></label>
+      </div>
+    </div>`,
+    buttons: [
+      {
+        action: "finish", label: "Завершить сессию", default: true,
+        callback: (_e, btn) => {
+          const form = btn.form;
+          const f = form.elements;
+          return {
+            ip: Math.max(0, Math.floor(Number(f.ip?.value) || 0)),
+            ipReason: String(f.ipReason?.value ?? "").trim(),
+            heroIds: [...form.querySelectorAll('input[name="ipHero"]:checked')].map(el => el.value),
+            clockIds: [...form.querySelectorAll('input[name="tickClock"]:checked')].map(el => el.value),
+            copyDiscord: !!f.copyDiscord?.checked,
+            saveJournal: !!f.saveJournal?.checked,
+            rollover: !!f.rollover?.checked
+          };
+        }
+      },
+      { action: "cancel", label: "Отмена" }
+    ],
+    rejectClose: false
+  });
+  if (!res || res === "cancel") return null;
+
+  const summary = [];
+  // 1. Выдача ОУ
+  if (res.ip > 0 && res.heroIds.length) {
+    const targets = party.filter(a => res.heroIds.includes(a.id));
+    if (targets.length && game.vedmak?.gmScreen?.grantPartyReward) {
+      await game.vedmak.gmScreen.grantPartyReward(targets, { ip: res.ip, reason: res.ipReason });
+      summary.push(`ОУ +${res.ip} (${targets.length} гер.)`);
+    }
+  }
+  // 2. Тик выбранных часов
+  for (const cid of res.clockIds) {
+    await tickClock(cid, 1).catch(() => {});
+  }
+  if (res.clockIds.length) summary.push(`часы: ${res.clockIds.length}`);
+  // 3. Discord-копия и Журнал
+  const md = buildDiscordRecap({ includeSecrets: false });
+  if (res.copyDiscord) {
+    await navigator.clipboard?.writeText?.(md).catch(() => {});
+    summary.push("Discord MD в буфере");
+  }
+  if (res.saveJournal) {
+    const fullMd = buildDiscordRecap({ includeSecrets: true });
+    const html = fullMd.split("\n").map(l => {
+      if (l.startsWith("# ")) return `<h1>${esc(l.slice(2))}</h1>`;
+      if (l.startsWith("## ")) return `<h2>${esc(l.slice(3))}</h2>`;
+      if (l.startsWith("- ")) return `<p>• ${esc(l.slice(2))}</p>`;
+      return l ? `<p>${esc(l)}</p>` : "";
+    }).join("");
+    await JournalEntry.create({
+      name: `Сессия #${s.number}: ${s.title || "Летопись"}`,
+      pages: [{ name: "Хроника сессии", type: "text", text: { content: html } }]
+    }).catch(() => {});
+    summary.push("сохранено в Журнал");
+  }
+  // 4. Перенос на следующую сессию
+  if (res.rollover) {
+    const fresh = readCampaignHub();
+    fresh.session.number = (Number(fresh.session.number) || 1) + 1;
+    fresh.session.title = `Сессия #${fresh.session.number}`;
+    fresh.session.scenes = (fresh.session.scenes ?? []).filter(x => !x.done);
+    fresh.session.secrets = (fresh.session.secrets ?? []).filter(x => !x.done);
+    fresh.log.recording = false;
+    fresh.log.entries = [];
+    await saveCampaignHub(fresh);
+    summary.push(`готова Сессия #${fresh.session.number}`);
+  }
+  foundry.applications.instances.get("vedmak-campaign-hub")?.render();
+  ui.notifications.info(`Сессия завершена: ${summary.join(" · ") || "готово"}.`);
+  return { summary };
 }

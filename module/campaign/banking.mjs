@@ -77,6 +77,16 @@ function canUseAccount(account, user) {
 }
 
 export const PLAYER_LOAN_HARD_CAP_CROWNS = 10000;
+export const PLAYER_MAX_ACCOUNTS_PER_ACTOR = 3;
+
+function isValidPlayerCoOwner(actor, user) {
+  if (!actor || !user) return false;
+  if (user.isGM) return true;
+  if (actor.testUserPermission?.(user, "OWNER")) return true;
+  return actor.type === "character"
+    && Boolean(actor.hasPlayerOwner)
+    && Boolean(actor.testUserPermission?.(user, "LIMITED"));
+}
 
 function accountUnpaidLoanCrowns(acc) {
   let total = 0;
@@ -89,23 +99,61 @@ function accountUnpaidLoanCrowns(acc) {
   return Math.round(total);
 }
 
-function accountOwnEquityCrowns(acc) {
+function accountBalanceCrowns(acc) {
   let totalBal = 0;
   for (const k of CURRENCY_KEYS) {
     totalBal += currencyToCrowns(acc?.balances?.[k] ?? 0, k);
   }
-  return Math.max(0, Math.round(totalBal - accountUnpaidLoanCrowns(acc)));
+  return totalBal;
 }
 
-/** Максимальный кредитный лимит (в кронах) для самостоятельного займа игрока (без ведущего). */
-export function maxPlayerLoanCrowns(acc) {
-  const ownEquity = accountOwnEquityCrowns(acc);
-  return Math.min(PLAYER_LOAN_HARD_CAP_CROWNS, Math.max(1000, ownEquity * 2));
+function relatedLoanAccounts(acc, ledger = null, user = null) {
+  const list = ledger?.accounts ?? bankLedger().accounts ?? [];
+  const ownerIds = new Set(acc?.owners ?? acc?.ownerIds ?? []);
+  const userOwnedIds = new Set();
+  if (user && !user.isGM) {
+    for (const a of game.actors ?? []) {
+      if (a.testUserPermission?.(user, "OWNER")) userOwnedIds.add(a.id);
+    }
+  }
+  const out = [];
+  const seen = new Set();
+  const add = a => {
+    if (!a || seen.has(a.id)) return;
+    seen.add(a.id);
+    out.push(a);
+  };
+  add(acc);
+  for (const other of list) {
+    const oids = other?.owners ?? other?.ownerIds ?? [];
+    if (oids.some(id => ownerIds.has(id) || userOwnedIds.has(id))) add(other);
+  }
+  return out;
 }
 
-/** Доступный игроку остаток кредитного лимита по счёту (в кронах). */
-export function availablePlayerLoanCrowns(acc) {
-  return Math.max(0, maxPlayerLoanCrowns(acc) - accountUnpaidLoanCrowns(acc));
+function aggregateLoanTotals(acc, ledger = null, user = null) {
+  const related = relatedLoanAccounts(acc, ledger, user);
+  let totalBal = 0;
+  let totalUnpaid = 0;
+  for (const a of related) {
+    totalBal += accountBalanceCrowns(a);
+    totalUnpaid += accountUnpaidLoanCrowns(a);
+  }
+  const ownEquity = Math.max(0, Math.round(totalBal - totalUnpaid));
+  const capCrowns = Math.min(PLAYER_LOAN_HARD_CAP_CROWNS, Math.max(1000, ownEquity * 2));
+  const unpaidCrowns = Math.round(totalUnpaid);
+  const availCrowns = Math.max(0, capCrowns - unpaidCrowns);
+  return { ownEquity, capCrowns, unpaidCrowns, availCrowns };
+}
+
+/** Максимальный совокупный кредитный лимит (в кронах) по всем счетам персонажа/игрока (без ведущего). */
+export function maxPlayerLoanCrowns(acc, { ledger = null, user = null } = {}) {
+  return aggregateLoanTotals(acc, ledger, user ?? game.user).capCrowns;
+}
+
+/** Доступный игроку остаток совокупного кредитного лимита по всем его счетам (в кронах). */
+export function availablePlayerLoanCrowns(acc, { ledger = null, user = null } = {}) {
+  return aggregateLoanTotals(acc, ledger, user ?? game.user).availCrowns;
 }
 
 function pushLog(account, text, actorName = "") {
@@ -125,7 +173,20 @@ async function execOpenAccount({ bank = "vivaldi", branch = "", ownerIds = [], c
     return null;
   }
   const house = BANK_HOUSES[bank] ?? BANK_HOUSES.vivaldi;
-  const owners = [...new Set((ownerIds ?? []).filter(id => Boolean(id) && game.actors.get(id)))];
+  const rawOwnerIds = [...new Set((ownerIds ?? []).filter(id => Boolean(id)))];
+  const owners = [];
+  for (const id of rawOwnerIds) {
+    const a = game.actors.get(id);
+    if (!user.isGM) {
+      if (!a || !isValidPlayerCoOwner(a, user)) {
+        notifyUser(userId, "В совладельцы счёта можно добавить только доступного персонажа игрока.", "warn");
+        return null;
+      }
+    } else if (!a) {
+      continue;
+    }
+    owners.push(id);
+  }
   const payer = payFromActorId ? game.actors.get(payFromActorId) : (owners[0] ? game.actors.get(owners[0]) : null);
   const allowWaive = Boolean(waiveFees) && user.isGM;
 
@@ -135,6 +196,12 @@ async function execOpenAccount({ bank = "vivaldi", branch = "", ownerIds = [], c
       return null;
     }
     if (!owners.includes(payer.id)) owners.unshift(payer.id);
+    const preLedger = bankLedger();
+    const ownedCount = preLedger.accounts.filter(a => (a.owners ?? a.ownerIds ?? []).includes(payer.id)).length;
+    if (ownedCount >= PLAYER_MAX_ACCOUNTS_PER_ACTOR) {
+      notifyUser(userId, `У «${payer.name}» уже открыто максимум счетов (${PLAYER_MAX_ACCOUNTS_PER_ACTOR}). Дополнительный счёт может открыть ведущий.`, "warn");
+      return null;
+    }
   }
 
   const extraOwners = Math.max(0, owners.length - 1);
@@ -498,7 +565,7 @@ async function execAddCoOwner({ accountId, actorId, feeCurrency = "crowns", waiv
   const ledger = bankLedger();
   const acc = ledger.accounts.find(a => a.id === accountId);
   const actor = game.actors.get(actorId);
-  if (!acc || !actor || !canUseAccount(acc, user)) {
+  if (!acc || !actor || !canUseAccount(acc, user) || (!user.isGM && !isValidPlayerCoOwner(actor, user))) {
     notifyUser(userId, "Нет доступа к счёту или персонаж не найден.", "warn");
     return null;
   }
@@ -536,14 +603,12 @@ async function execTakeLoan({ accountId, currency = "crowns", principal = 1000, 
     return null;
   }
   if (!user.isGM) {
-    const capCrowns = maxPlayerLoanCrowns(acc);
-    const unpaidCrowns = accountUnpaidLoanCrowns(acc);
+    const { capCrowns, unpaidCrowns, availCrowns } = aggregateLoanTotals(acc, ledger, user);
     const reqCrowns = Math.round(currencyToCrowns(p, currency));
-    const availCrowns = Math.max(0, capCrowns - unpaidCrowns);
     if (unpaidCrowns + reqCrowns > capCrowns) {
       notifyUser(
         userId,
-        `Превышен кредитный лимит счёта: доступно ещё ${availCrowns.toLocaleString("ru-RU")} кр. (лимит ${capCrowns.toLocaleString("ru-RU")} кр., текущий долг ${unpaidCrowns.toLocaleString("ru-RU")} кр.). Крупные займы оформляет ведущий.`,
+        `Превышен общий кредитный лимит по вашим счетам: доступно ещё ${availCrowns.toLocaleString("ru-RU")} кр. (лимит ${capCrowns.toLocaleString("ru-RU")} кр., текущий долг ${unpaidCrowns.toLocaleString("ru-RU")} кр.). Крупные займы оформляет ведущий.`,
         "warn"
       );
       return null;

@@ -248,11 +248,13 @@ try {
     await shop.sheet.close();
   }
 
-  // 8. Экран Ведущего — новые кнопки дока
+  // 8. Экран Ведущего — новые кнопки дока (переключаем режим стола на «Все», чтобы проверить все 5 кнопок)
   {
     const gs = game.vedmak.gmScreen.open();
     openedApps.push(gs);
-    await until(() => gs?.rendered && gs.element?.querySelector('[data-app="npcForge"]'));
+    await until(() => gs?.rendered && gs.element?.querySelector('[data-action="setTableMode"][data-mode="all"]'));
+    gs.element.querySelector('[data-action="setTableMode"][data-mode="all"]')?.click();
+    await until(() => gs.element?.querySelector('[data-app="enrichers"]'));
     for (const appKey of ["npcForge", "downtime", "chaseStealth", "travel", "enrichers"]) {
       ok(Boolean(gs.element?.querySelector(`[data-app="${appKey}"]`)), `gmScreen: кнопка «${appKey}» присутствует в доке`);
     }

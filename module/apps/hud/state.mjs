@@ -3,13 +3,18 @@
 
 import { SYSTEM_ID, setting, esc, plural } from "../../util.mjs";
 import { isAway } from "../../config/containers.mjs";
-import { STATUS_EFFECTS } from "../../combat/statuses.mjs";
+import { SKILLS } from "../../config/skills.mjs";
+import { witcherSchools } from "../../config/character.mjs";
+import { ctEnabled, ctOpt } from "../../config/combat-techniques.mjs";
+import { STATUS_EFFECTS, statusRollMods } from "../../combat/statuses.mjs";
 import { isWeaponUnloaded } from "../../combat/attack.mjs";
 import { adrenalineState } from "../../combat/adrenaline-state.mjs";
-import { combatantFor, isReadyWeapon, resolveActor, actorToken, doneKey } from "../../combat/common.mjs";
+import { combatantFor, isReadyWeapon, resolveActor, actorToken, doneKey, armWoundParts } from "../../combat/common.mjs";
 import { aimBonus } from "../../combat/aim.mjs";
-import { reactionState, hasTechnique } from "../../combat/combat-techniques.mjs";
-import { equippedProstheses, prostheticStrike, weaponMount } from "../../combat/prosthetics.mjs";
+import { reactionState, hasTechnique, catSetActive, wolfSetActive, hasWeaponAndShield } from "../../combat/combat-techniques.mjs";
+import { equippedProstheses, prostheticStrike, weaponMount, fireProstheses, isFireAttack } from "../../combat/prosthetics.mjs";
+import { treeLevel, treeDefenseParts } from "../../combat/tree-abilities.mjs";
+import { actorRuneword } from "../../crafting/glyphs.mjs";
 import { trueFormState, bearFormState, MARDREM } from "../../character/forms-state.mjs";
 import { isSnail, igniSlime } from "../../character/snail-school.mjs";
 import { hudMotion } from "../../fx/hud-motion.mjs";
@@ -28,6 +33,81 @@ export const HUD_DEFENSES = [
 ];
 
 const isBrokenDefenseItem = i => { const r = i.system.reliability; return r?.max > 0 && r.value <= 0; };
+
+/** Знает ли защищающийся заклинание «Рассеивание» (как в defense.mjs). */
+export const knowsDispel = actor => !!actor?.items?.some(i => i.type === "spell" && i.name === "Рассеивание");
+
+/** Уровень способности «Гелиотроп» ведьмака (0 — нет). */
+export const heliotropeLevel = actor => treeLevel(actor, "Гелиотроп", ["witcher"]);
+
+/** Уровень навыка профессии «Отбивание стрел» (ведьмак, ветвь «Убийца»). */
+export function deflectLevel(actor) {
+  const prof = actor?.itemTypes?.profession?.[0];
+  for (const b of prof?.system?.branches ?? []) {
+    for (const a of b.abilities ?? []) if (a.name === "Отбивание стрел") return Number(a.value) || 0;
+  }
+  return 0;
+}
+
+/** Готовое несломанное ближнее оружие с рунным словом «Отражение» (как в defense.mjs). */
+export function deflectRuneword(actor) {
+  const hit = actorRuneword(actor, "deflect");
+  if (!hit?.weapon || hit.weapon.system?.isRanged || !isReadyWeapon(actor, hit.weapon) || isBrokenDefenseItem(hit.weapon)) return null;
+  return hit;
+}
+
+/** Есть ли в руках готовое несломанное оружие ближнего боя. */
+export const hasMeleeInHand = actor => !!(actor?.itemTypes?.weapon ?? [])
+  .some(w => !w.system.isRanged && isReadyWeapon(actor, w) && !isBrokenDefenseItem(w));
+
+/** Может ли актор отбивать снаряды («Отбивание стрел» или «Отражение» + ближнее оружие в руке). */
+export const canDeflectArrows = actor => (deflectLevel(actor) > 0 || !!deflectRuneword(actor)) && hasMeleeInHand(actor);
+
+/** Снимает ли школа ведьмака штраф парирования щитом («Мастер щита» Мантикоры и свои школы). */
+export const shieldParryWaived = actor => actor?.type === "character"
+  && !!witcherSchools()[actor.system?.details?.school]?.waive?.includes("shieldParry");
+
+/** Бонус к парированию от свойства оружия «Парирующее» (как в defense.mjs). */
+export function parryingBonus(entry) {
+  const wep = entry?.item;
+  if (!wep || entry.shield || entry.prosthetic) return 0;
+  const eff = wep.system?.effect?.("parrying") ?? (wep.system?.effects ?? []).find(e => e.key === "parrying");
+  if (!eff) return 0;
+  const n = Number(eff.value);
+  if (Number.isFinite(n) && n !== 0) return Math.abs(n);
+  const parsed = parseInt(String(eff.value ?? "").replace(/[−–]/g, "-").replace(/[^\d-]/g, ""), 10);
+  return Number.isFinite(parsed) && parsed !== 0 ? Math.abs(parsed) : 1;
+}
+
+/** Счётчик защит в текущем раунде и цена доп. защиты в Выносливости (как defenseCostInfo в defense.mjs). */
+export function defensesThisRoundInfo(actor) {
+  const combatant = combatantFor(actor);
+  if (!combatant || !game.combat?.started) return { combatant: null, count: 0, cost: 0 };
+  const flag = combatant.getFlag(SYSTEM_ID, "defenses") ?? {};
+  const count = flag.round === game.combat.round ? (Number(flag.count) || 0) : 0;
+  const cost = count >= 1 && !actor?.statuses?.has("activeDodge") ? 1 : 0;
+  return { combatant, count, cost };
+}
+
+/** Лучший предмет для блока дистанционной атаки: экипированный несломанный щит или огнестойкий протез против огня. */
+export function bestHudRangedBlockItem(actor, attack = null) {
+  if (!actor) return null;
+  const candidates = [];
+  for (const s of actor.itemTypes?.armor ?? []) {
+    if (!s.system.isShield || !s.system.equipped || isBrokenDefenseItem(s)) continue;
+    const useSword = s.system.weightClass === "light" && hasTechnique(actor, "swordAndBuckler")
+      && (actor.system.skills?.swordsmanship?.base ?? 0) >= (actor.system.skills?.melee?.base ?? 0);
+    const skill = useSword ? "swordsmanship" : "melee";
+    candidates.push({ item: s, skill, shield: true, base: actor.system.skills?.[skill]?.base ?? 0 });
+  }
+  if (attack && isFireAttack(attack)) {
+    for (const p of fireProstheses(actor)) {
+      candidates.push({ item: p, skill: "brawling", shield: false, prosthetic: true, base: actor.system.skills?.brawling?.base ?? 0 });
+    }
+  }
+  candidates.sort((a, b) => b.base - a.base);
+  return candidates[0] ?? null;
+}
 
 /** Лучший предмет в руках для блока/парирования (щит, оружие ближнего боя или протез) и его навык. */
 export function bestHudBlockItem(actor) {
@@ -53,6 +133,185 @@ export function bestHudBlockItem(actor) {
   }
   candidates.sort((a, b) => b.base - a.base);
   return candidates[0] ?? null;
+}
+
+function rawSkillBase(actor, skillKey) {
+  const skill = actor?.system?.skills?.[skillKey];
+  const stat = actor?.system?.stats?.[SKILLS[skillKey]?.stat];
+  const sum = (stat?.effective ?? 0) + (skill?.total ?? 0) + (skill?.penalty ?? 0);
+  let base = sum;
+  if (skill && skill.base !== Math.max(0, sum)) base += skill.base - sum;
+  return base;
+}
+
+/**
+ * Точная эффективная база защиты (с учётом встроенных штрафов парирования/отбивания и бонусов) —
+ * единая формула для попапа «Защита» и контекстного тоста входящей атаки (совпадает с defense.mjs).
+ */
+export function computeHudDefenseBase(actor, defKey, { item = null, attack = null } = {}) {
+  if (!actor) return 0;
+  if (defKey === "willx3") return (actor.system.stats?.will?.effective ?? 0) * 3;
+  if (defKey === "heliotrope") {
+    let base = (actor.system.stats?.will?.effective ?? 0) + heliotropeLevel(actor) + (actor.system.derived?.actionMod ?? 0);
+    for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
+    return base;
+  }
+  const atkActor = attack ? (resolveActor(attack.attacker?.tokenUuid) ?? resolveActor(attack.attacker?.actorUuid)) : null;
+  if (defKey === "deflect") {
+    const lvl = deflectLevel(actor);
+    const rw = deflectRuneword(actor);
+    let base;
+    let mod = -3;
+    if (lvl > 0) {
+      base = (actor.system.stats?.dex?.effective ?? 0) + lvl + (actor.system.derived?.actionMod ?? 0);
+      if (rw) base += rw.fx.deflectBonus ?? 2;
+    } else if (rw) {
+      base = rawSkillBase(actor, rw.weapon.system.skill || "swordsmanship");
+      mod = rw.fx.deflectPenalty ?? -6;
+    } else {
+      base = (actor.system.stats?.dex?.effective ?? 0) + (actor.system.derived?.actionMod ?? 0);
+    }
+    for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
+    for (const m of treeDefenseParts(actor, atkActor, { defense: "deflect" })) base += m.value;
+    for (const m of armWoundParts(actor)) base += m.value;
+    if (attack?.leyDefenseMod) base += Number(attack.leyDefenseMod) || 0;
+    if (actor.statuses?.has("flying") && actor.system.derived?.crit?.flight) base += actor.system.derived.crit.flight;
+    if (ctEnabled() && atkActor?.type === "monster" && wolfSetActive(actor)) base += 2;
+    if (attack?.tree?.key === "doubleShot") base -= 3;
+    return base + mod;
+  }
+  let skillKey = "dodge";
+  if (defKey === "reposition") skillKey = "athletics";
+  else if (defKey === "dispel") skillKey = "spellCasting";
+  else if (defKey === "resistMagic") skillKey = "resistMagic";
+  else if (defKey === "brawlBlock") {
+    skillKey = (ctOpt("improvedGrappling") && actor.statuses?.has("grappled")
+      && (actor.system.skills?.physique?.base ?? 0) > (actor.system.skills?.brawling?.base ?? 0))
+      ? "physique" : "brawling";
+  } else if (defKey === "block" || defKey === "parry") {
+    skillKey = item?.skill ?? "melee";
+  }
+  let base = rawSkillBase(actor, skillKey);
+  if (defKey === "parry") {
+    base += parryingBonus(item) + (item?.shield && shieldParryWaived(actor) ? 0 : -3);
+  }
+  for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
+  for (const m of treeDefenseParts(actor, atkActor, { defense: defKey })) base += m.value;
+  if (["block", "parry", "brawlBlock"].includes(defKey)) {
+    for (const m of armWoundParts(actor)) base += m.value;
+  }
+  if (attack?.leyDefenseMod) base += Number(attack.leyDefenseMod) || 0;
+  if ((defKey === "block" || defKey === "parry") && actor.system.fx?.blockParry) base += actor.system.fx.blockParry;
+  if (actor.statuses?.has("flying") && actor.system.derived?.crit?.flight) base += actor.system.derived.crit.flight;
+  if (ctEnabled()) {
+    if ((defKey === "block" || defKey === "parry") && ctOpt("dualWieldOverhaul") && hasWeaponAndShield(actor)) base += 2;
+    if ((defKey === "dodge" || defKey === "reposition") && catSetActive(actor)) base += 1;
+    if (atkActor?.type === "monster" && wolfSetActive(actor)) base += 2;
+  }
+  return base;
+}
+
+/** Сформировать контекстный список кнопок быстрой защиты для входящей атаки `(actor, top)`. */
+export function buildIncomingDefenseOptions(actor, top) {
+  const attack = top?.attack ?? {};
+  const buttons = [];
+  if (top?.isSpell) {
+    const sDefs = attack.spell?.defenses ?? [];
+    const dispelSta = Math.max(1, Math.floor((attack.spell?.cost ?? 0) / 2));
+    if (sDefs.includes("dodge")) {
+      buttons.push({ key: "dodge", label: "Уклон", base: computeHudDefenseBase(actor, "dodge", { attack }), tip: "Уклонение от магии" });
+    }
+    if (sDefs.includes("reposition")) {
+      buttons.push({ key: "reposition", label: "Позиция", base: computeHudDefenseBase(actor, "reposition", { attack }), tip: "Изменение позиции (Атлетика)" });
+    }
+    if (sDefs.includes("resistMagic")) {
+      buttons.push({ key: "resistMagic", label: "Сопр. магии", base: computeHudDefenseBase(actor, "resistMagic", { attack }), tip: "Сопротивление магии" });
+    }
+    if (sDefs.includes("willx3")) {
+      buttons.push({ key: "willx3", label: "Воля ×3", base: computeHudDefenseBase(actor, "willx3", { attack }), tip: "Порог сопротивления: Воля ×3" });
+    }
+    if (knowsDispel(actor)) {
+      buttons.push({ key: "dispel", label: "Рассеивание", base: computeHudDefenseBase(actor, "dispel", { attack }), tip: `Рассеивание (${dispelSta} Вын): нужен итог строго выше броска заклинателя` });
+    }
+    if (heliotropeLevel(actor) > 0) {
+      buttons.push({ key: "heliotrope", label: "Гелиотроп", base: computeHudDefenseBase(actor, "heliotrope", { attack }), tip: `Гелиотроп (${dispelSta} Вын): Воля + способность против магии` });
+    }
+    if (!buttons.length) {
+      const fb = sDefs.includes("none") ? "none" : "auto";
+      buttons.push({ key: fb, label: fb === "none" ? "Без защиты" : "Принять", base: null, tip: "Разрешить эффект заклинания" });
+    }
+    return buttons;
+  }
+
+  if (top?.isRanged) {
+    buttons.push({ key: "dodge", label: "Уклон", base: computeHudDefenseBase(actor, "dodge", { attack }), tip: "Уклонение от выстрела" });
+    buttons.push({ key: "reposition", label: "Позиция", base: computeHudDefenseBase(actor, "reposition", { attack }), tip: "Изменение позиции (Атлетика)" });
+    const shieldItem = !attack.crushing?.noBlock ? bestHudRangedBlockItem(actor, attack) : null;
+    if (shieldItem) {
+      buttons.push({ key: "block", label: "Блок", base: computeHudDefenseBase(actor, "block", { item: shieldItem, attack }), tip: `Блок: ${shieldItem.item.name}` });
+    }
+    if (canDeflectArrows(actor)) {
+      buttons.push({ key: "deflect", label: "Отбить", base: computeHudDefenseBase(actor, "deflect", { attack }), tip: "Отбивание стрел оружием в руке" });
+    }
+    return buttons;
+  }
+
+  // Ближний бой
+  buttons.push({ key: "dodge", label: "Уклон", base: computeHudDefenseBase(actor, "dodge", { attack }), tip: "Уклонение" });
+  buttons.push({ key: "reposition", label: "Позиция", base: computeHudDefenseBase(actor, "reposition", { attack }), tip: "Изменение позиции (Атлетика)" });
+  const blockItem = bestHudBlockItem(actor);
+  if (blockItem && !attack.crushing?.noBlock) {
+    buttons.push({ key: "block", label: "Блок", base: computeHudDefenseBase(actor, "block", { item: blockItem, attack }), tip: `Блок: ${blockItem.item.name}` });
+  }
+  if (blockItem && !attack.crushing?.noParry) {
+    buttons.push({ key: "parry", label: "Парир.", base: computeHudDefenseBase(actor, "parry", { item: blockItem, attack }), tip: `Парирование: ${blockItem.item.name} (успех ошеломляет атакующего)` });
+  }
+  return buttons;
+}
+
+/** Активный яд на клинке (`flags.vedmak.coat`) с подписью остатка, либо null если истёк. */
+export function activeWeaponCoat(weapon) {
+  const coat = weapon?.flags?.[SYSTEM_ID]?.coat;
+  if (!coat?.name) return null;
+  const now = game.time?.worldTime ?? 0;
+  if (coat.once) return { ...coat, badge: "1 уд.", long: "до первого урона" };
+  if ((Number(coat.roundsLeft) || 0) > 0) {
+    const r = Number(coat.roundsLeft);
+    return { ...coat, badge: `${r} р.`, long: `${r} р.` };
+  }
+  if ((Number(coat.until) || 0) > 0) {
+    const leftSec = Number(coat.until) - now;
+    if (leftSec <= 0) return null;
+    if (leftSec < 60) {
+      const r = Math.max(1, Math.ceil(leftSec / (CONFIG.time?.roundTime || 3)));
+      return { ...coat, badge: `${r} р.`, long: `${r} р.` };
+    }
+    const mins = Math.ceil(leftSec / 60);
+    return { ...coat, badge: `${mins} м`, long: `${mins} мин.` };
+  }
+  return null;
+}
+
+/** Активное масло на оружии с форматированным остатком времени, либо null. */
+export function activeWeaponOilInfo(weapon) {
+  const oil = weapon?.system?.activeOil;
+  if (!oil?.name) return null;
+  const now = game.time?.worldTime ?? 0;
+  const leftSec = Math.max(0, (Number(oil.until) || 0) - now);
+  let badge = "";
+  let long = "";
+  if (leftSec > 0) {
+    if (leftSec < 60) {
+      const r = Math.max(1, Math.ceil(leftSec / (CONFIG.time?.roundTime || 3)));
+      badge = `${r} р.`;
+      long = `${r} р.`;
+    } else {
+      const mins = Math.ceil(leftSec / 60);
+      badge = `${mins} м`;
+      long = `${mins} мин.`;
+    }
+  }
+  return { name: oil.name, target: oil.target, until: oil.until, badge, long };
 }
 
 /** Глагол флакона: что сделает щелчок. */
@@ -215,6 +474,7 @@ export function findIncomingAttacks(actor, limit = 24, maxCount = 3) {
       out.push({
         message: m,
         messageId: m.id,
+        attack: f.attack,
         target: hitTarget,
         attackerName,
         attackLabel,
@@ -278,23 +538,24 @@ export function syncIncomingToast() {
     import("../../fx/sounds.mjs").then(m => m.playSound?.("ui-turn")).catch(() => {});
   }
   const el = existing ?? Object.assign(document.createElement("aside"), { id: "vd-incoming-toast", className: "vd-incoming-toast" });
-  const parryKey = top.isRanged ? "deflect" : "parry";
-  const parryLbl = top.isRanged ? "Отбить" : "Парир.";
+  const defCost = defensesThisRoundInfo(ownerActor);
+  const defButtons = buildIncomingDefenseOptions(ownerActor, top);
+  const staWarnHtml = defCost.cost > 0
+    ? `<span class="vd-it-warn" title="Повторная защита в этом раунде (${defCost.count + 1}-я): стоит ${defCost.cost} Выносливости">−${defCost.cost} Вын</span>`
+    : "";
+  const btnsHtml = defButtons.map(b =>
+    `<button type="button" data-def="${esc(b.key)}" title="${esc(b.tip)}">${esc(b.label)}${b.base !== null && b.base !== undefined ? ` <b>${b.base}</b>` : ""}</button>`
+  ).join("");
   el.innerHTML = `
     <div class="vd-it-head">
-      <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+      <i class="fa-solid ${top.isSpell ? "fa-wand-sparkles" : top.isRanged ? "fa-bullseye" : "fa-shield-halved"}" aria-hidden="true"></i>
       <div class="vd-it-txt">
-        <b>Атака на ${esc(ownerActor.name)}</b>
+        <b>Атака на ${esc(ownerActor.name)} ${staWarnHtml}</b>
         <small>${esc(top.attackerName)}: ${esc(top.sub)}${queue.length > 1 ? ` (+${queue.length - 1} в очереди)` : ""}</small>
       </div>
       <button type="button" class="vd-it-x" data-act="dismiss" title="Скрыть уведомление"><i class="fa-solid fa-xmark"></i></button>
     </div>
-    <div class="vd-it-acts">
-      <button type="button" data-def="dodge">Уклон</button>
-      <button type="button" data-def="reposition">Позиция</button>
-      <button type="button" data-def="block">Блок</button>
-      <button type="button" data-def="${parryKey}">${parryLbl}</button>
-    </div>`;
+    <div class="vd-it-acts">${btnsHtml}</div>`;
   el.onclick = async ev => {
     const xBtn = ev.target.closest('[data-act="dismiss"]');
     if (xBtn) {
@@ -351,11 +612,13 @@ export function buildWeaponSwapList(actor) {
     const broken = !!(rel?.max > 0 && rel.value <= 0);
     const unloaded = !isShield && isWeaponUnloaded(item);
     const oil = !isShield ? (sy.activeOil?.name ?? "") : "";
+    const coat = !isShield ? activeWeaponCoat(item) : null;
     const handsLabel = isShield ? "Щит" : hands >= 2 ? "2Р" : hands === 1 ? "1Р" : "0Р";
     const subBits = [
       handsLabel,
       isShield ? (rel?.max ? `над. ${rel.value}/${rel.max}` : "") : sy.damage,
       oil ? `масло: ${oil}` : "",
+      coat ? `яд: ${coat.name} (${coat.badge})` : "",
       unloaded ? "разряжен" : "",
       broken ? "сломано" : ""
     ].filter(Boolean);

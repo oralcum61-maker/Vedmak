@@ -5,7 +5,8 @@
 import { punchSteps } from "../../config/stats.mjs";
 import { witcherSchools } from "../../config/character.mjs";
 import { ATTACK_TYPES, UNARMED_ATTACKS, MOUNTS } from "../../config/combat.mjs";
-import { ammoProps, CONCEALMENT } from "../../config/items.mjs";
+import { ammoProps, CONCEALMENT, DAMAGE_TYPES, WEAPON_EFFECTS } from "../../config/items.mjs";
+import { isAway } from "../../config/containers.mjs";
 import { ctEnabled, ctOpt } from "../../config/combat-techniques.mjs";
 import { inTrueForm } from "../../character/forms-state.mjs";
 import { prostheticStrike, equippedProstheses } from "../prosthetics.mjs";
@@ -417,40 +418,111 @@ export function usesArm(src, typeKey) {
   return src.kind === "weapon" || src.kind === "shield";
 }
 
-/** Боеприпас для лука или арбалета: стрелы для лука, болты для арбалета, иначе нейтральные (без болтов скорпио). */
-function pickAmmo(actor, w) {
-  const all = actor.itemTypes.gear.filter(g => g.system.category === "ammo" && (g.system.quantity ?? 0) > 0
-    && !/скорпио/i.test(g.name));
+/** Короткая подпись особых свойств боеприпаса (для списка выбора в атаке и HUD). */
+function ammoTraitsLabel(name) {
+  const p = ammoProps(name);
+  if (!p) return "";
+  const tags = [];
+  if (p.damageTypes?.length) {
+    for (const dt of p.damageTypes) tags.push(DAMAGE_TYPES[dt]?.label ?? dt);
+  }
+  if (p.nonLethal) tags.push("несмерт.");
+  for (const e of p.effects ?? []) {
+    const lbl = WEAPON_EFFECTS[e.key]?.label ?? e.key;
+    tags.push(e.value ? `${lbl} ${e.value}` : lbl);
+  }
+  if (p.silver) tags.push(`Серебро +${p.silver}`);
+  if (p.explode) tags.push(`Взрыв ${p.explode.formula}${p.explode.radius ? ` (${p.explode.radius} м)` : ""}`);
+  if (p.split) tags.push(`Разделение ×${p.split}`);
+  if (p.afterHit) tags.push(`+${p.afterHit} к криту`);
+  if (!tags.length && p.note) tags.push(/выслежив/i.test(p.note) ? "Выслеживание" : p.note.slice(0, 42));
+  return tags.join(", ");
+}
+
+/**
+ * Подходящие носимые (не убранные в хранилище/повозку) стопки боеприпасов для оружия, в порядке приоритета:
+ * сначала экипированные, затем профильные (стрелы/болты) перед нейтральными, затем стандартные.
+ */
+function matchingAmmoItems(actor, weapon = null) {
+  if (!actor) return [];
+  const w = weapon?.system ?? weapon ?? null;
+  const isBow = Boolean(w?.isBow || w?.skill === "archery");
+  const isCrossbow = Boolean(w?.isCrossbow || w?.skill === "crossbow");
+  if (w && (w.isThrown || (!isBow && !isCrossbow && w.skill))) return [];
+
+  const all = (actor.itemTypes?.gear ?? []).filter(g =>
+    g.system.category === "ammo"
+    && (Number(g.system.quantity) || 0) > 0
+    && !isAway(g, actor)
+    && !/скорпио/i.test(g.name)
+  );
   const isArrow = g => /стрел/i.test(g.name) && !/болт/i.test(g.name);
   const isBolt = g => /болт/i.test(g.name) && !/стрел/i.test(g.name);
   const isNeutral = g => !/стрел/i.test(g.name) && !/болт/i.test(g.name);
-  const pickFrom = list => list.find(g => g.system.equipped) ?? list.find(g => /стандартн/i.test(g.name)) ?? list[0] ?? null;
-  if (w?.isBow) {
-    const arrows = all.filter(isArrow);
-    const neutral = all.filter(isNeutral);
-    return arrows.find(g => g.system.equipped)
-      ?? neutral.find(g => g.system.equipped)
-      ?? pickFrom(arrows)
-      ?? pickFrom(neutral);
+
+  let pool = all;
+  let isSpecific = () => false;
+  if (isBow) {
+    pool = all.filter(g => isArrow(g) || isNeutral(g));
+    isSpecific = isArrow;
+  } else if (isCrossbow) {
+    pool = all.filter(g => isBolt(g) || isNeutral(g));
+    isSpecific = isBolt;
   }
-  if (w?.isCrossbow) {
-    const bolts = all.filter(isBolt);
-    const neutral = all.filter(isNeutral);
-    return bolts.find(g => g.system.equipped)
-      ?? neutral.find(g => g.system.equipped)
-      ?? pickFrom(bolts)
-      ?? pickFrom(neutral);
+
+  return pool.slice().sort((a, b) => {
+    const eq = Number(!!b.system.equipped) - Number(!!a.system.equipped);
+    if (eq) return eq;
+    const sp = Number(isSpecific(b)) - Number(isSpecific(a));
+    if (sp) return sp;
+    const std = Number(/стандартн/i.test(b.name)) - Number(/стандартн/i.test(a.name));
+    if (std) return std;
+    return ((a.sort ?? 0) - (b.sort ?? 0)) || a.name.localeCompare(b.name, "ru");
+  });
+}
+
+/**
+ * Список всех носимых подходящих боеприпасов актёра для лука/арбалета (или всех носимых, если оружие не указано).
+ * @returns {Array<{id: string, name: string, qty: number, equipped: boolean, traitsLabel: string}>}
+ */
+export function listAvailableAmmo(actor, weapon = null) {
+  return matchingAmmoItems(actor, weapon).map(g => ({
+    id: g.id,
+    name: g.name,
+    qty: Number(g.system.quantity) || 0,
+    equipped: !!g.system.equipped,
+    traitsLabel: ammoTraitsLabel(g.name)
+  }));
+}
+
+/** Боеприпас для лука или арбалета: выбранный в окне (если при себе) или лучший подходящий носимый (без болтов скорпио). */
+function pickAmmo(actor, w, preferredId = "") {
+  const list = matchingAmmoItems(actor, w);
+  if (preferredId) {
+    const chosen = list.find(g => g.id === preferredId);
+    if (chosen) return chosen;
   }
-  return pickFrom(all);
+  return list[0] ?? null;
 }
 
 /**
  * Выстрел или бросок метательного тратит 1 шт. (персонажи, настройка «Бой: расход боеприпасов»).
+ * Если в окне атаки выбран конкретный боеприпас (`ammoId` или `src.ammoId`), расходуется именно он
+ * и его свойства передаются в `withAmmo`.
  * @returns {Promise<{note: string, item: Item|null}|null|false>} строка для карточки и боеприпас; false — нечем стрелять/бросать
  */
-export async function spendAmmo(actor, src) {
+export async function spendAmmo(actor, src, ammoId = "") {
   const w = src.item?.system;
-  if (!w || actor.type !== "character" || !game.settings.get("vedmak", "ammo")) return null;
+  if (!w) return null;
+  const chosenId = ammoId || src.ammoId || "";
+  const trackAmmo = actor.type === "character" && game.settings.get("vedmak", "ammo");
+  if (!trackAmmo) {
+    if ((w.isBow || w.isCrossbow) && chosenId) {
+      const ammo = pickAmmo(actor, w, chosenId);
+      if (ammo) return { note: `Боеприпас: ${ammo.name}.`, item: ammo };
+    }
+    return null;
+  }
   if (w.isThrown) {
     const qty = Number(w.quantity ?? 0);
     if (qty <= 0) {
@@ -459,13 +531,13 @@ export async function spendAmmo(actor, src) {
     }
     const left = qty - 1;
     await src.item.update({ "system.quantity": left });
-    return { note: `Метательное: ${src.item.name} (осталось ${left}).${left ? "" : " Последний!"}`, item: null };
+    return { note: `Метательное: ${src.item.name} (осталось ${left}).${left ? "" : " Последний!"}`, item: null, thrown: true };
   }
   if (!(w.isBow || w.isCrossbow)) return null;
-  const ammo = pickAmmo(actor, w);
+  const ammo = pickAmmo(actor, w, chosenId);
   if (!ammo) {
     const kind = w.isBow ? "стрел" : "болтов";
-    ui.notifications.warn(`${actor.name}: нет подходящих боеприпасов (${kind}) для «${src.item.name}». Добавьте их в снаряжение или выключите расход в настройках.`);
+    ui.notifications.warn(`${actor.name}: нет подходящих боеприпасов (${kind}) при себе для «${src.item.name}». Проверьте снаряжение и контейнеры или выключите расход в настройках.`);
     return false;
   }
   const left = ammo.system.quantity - 1;

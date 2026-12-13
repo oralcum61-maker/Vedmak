@@ -91,9 +91,9 @@ export class SettlementSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     implCls?.prototype._onFirstRender?.call(this, context, options);
   }
 
-  _onRender(context, options) {
-    super._onRender?.(context, options);
-    implCls?.prototype._onRender?.call(this, context, options);
+  async _onRender(context, options) {
+    await super._onRender?.(context, options);
+    await implCls?.prototype._onRender?.call(this, context, options);
   }
 
   async _onDrop(event) {

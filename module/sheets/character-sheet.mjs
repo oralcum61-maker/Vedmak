@@ -6,14 +6,14 @@ import { professionContext, enrichProfessionContext, swapBranch } from "./profes
 import {
   skillOffer, statOffer, definingOffer, abilityOffer, improveSkill, improveStat, improveDefining, improveAbility,
   powerOffer, improvePower,
-  setAbilityValue, grantImprovementPoints, learnSpellDialog
+  setAbilityValue, grantImprovementPoints, learnSpellDialog, getIpLog, undoLastIpSpend
 } from "../character/advancement.mjs";
 import { applyRaceExtras, removeRaceExtras } from "../character/race.mjs";
 import { racePowersContext, setPowerValue, powerStep } from "../character/race-powers.mjs";
 import { hpEnabled } from "../config/hunters-path-core.mjs";
 import { signed, normName } from "../util.mjs";
 import { postCard } from "../core/cards.mjs";
-import { applySignPick } from "./base/gear-magic-context.mjs";
+import { applySignPick, enrichCombatAmmoAndMount } from "./base/gear-magic-context.mjs";
 import { dragonFormContext, bearFormState, MARDREM } from "../character/forms-state.mjs";
 import { activeHexesOf } from "../magic/cast.mjs";
 import { ensureRareCss } from "../apps/lazy-ui.mjs";
@@ -62,8 +62,11 @@ export class CharacterSheet extends VedmakActorSheet {
       improveAbility: CharacterSheet.#onImproveAbility,
       improvePower: CharacterSheet.#onImprovePower,
       grantIp: CharacterSheet.#onGrantIp,
+      undoIpSpend: CharacterSheet.#onUndoIpSpend,
       editSocialStatus: onEditSocialStatus,
       restoreLuck: CharacterSheet.#onRestoreLuck,
+      setLuck: CharacterSheet.#onSetLuck,
+      mountStatus: CharacterSheet.#onMountStatus,
       rollReputation: CharacterSheet.#onRollReputation,
       addictionAdd: onAddictionAdd,
       addictionDelete: onAddictionDelete,
@@ -308,10 +311,17 @@ export class CharacterSheet extends VedmakActorSheet {
       context.statGroups = STAT_GROUPS.map(g => ({ ...g, stats: g.stats.map(statCard) }));
       context.luckStat = statCard("luck");
       context.repPanel = prepareReputationPanelContext(this);
+      const ipLog = getIpLog(actor);
+      context.ipLog = ipLog;
+      context.lastIpSpend = ipLog.length ? ipLog[ipLog.length - 1] : null;
       if (this.advanceMode) {
-        for (const s of context.stats) if (s.key !== "luck") s.offer = statOffer(actor, s.key);
+        for (const s of context.stats) s.offer = statOffer(actor, s.key);
         for (const g of context.statGroups) for (const s of g.stats) s.offer = statOffer(actor, s.key);
+        context.luckStat.offer = statOffer(actor, "luck");
       }
+    }
+    if (partId === "combat") {
+      enrichCombatAmmoAndMount(actor, context);
     }
     if (partId === "skills") {
       const vamp = racePowersContext(actor, this.advanceMode ? { powerOffer } : {});
@@ -342,7 +352,15 @@ export class CharacterSheet extends VedmakActorSheet {
     super._attachFrameListeners();
     if (this.element.dataset.vdCharDelegated) return;
     this.element.dataset.vdCharDelegated = "1";
-    // Строки живого поиска на вкладках — не поля формы: Enter не отправляет форму
+    // Строки живого поиска на вкладках — не поля формы: Enter не отправляет форму, ввод фильтрует сразу
+    this.element.addEventListener("input", event => {
+      const input = event.target;
+      if (!(input instanceof Element) || !input.matches("input[data-sheet-search]")) return;
+      const key = input.dataset.sheetSearch;
+      if (!key) return;
+      this._tabSearch[key] = input.value;
+      this.#applyTabSearch(key);
+    });
     this.element.addEventListener("keydown", event => {
       if (event.key === "Enter" && event.target instanceof Element && event.target.matches("input[data-sheet-search]")) {
         event.preventDefault();
@@ -462,6 +480,40 @@ export class CharacterSheet extends VedmakActorSheet {
           rack.hidden = !!q && !wholeRack;
         }
       }
+      for (const bagRack of section.querySelectorAll(".bag-rack")) {
+        const rackLabel = normName(bagRack.querySelector(":scope > .group-head .bronze-tag")?.textContent ?? "");
+        const wholeRack = !!q && rackLabel.includes(q);
+        let anyRack = false;
+        for (const bag of bagRack.querySelectorAll(".bag")) {
+          const bagTitle = normName(`${bag.querySelector(".bag-name")?.textContent ?? ""} ${bag.querySelector(".bag-meta")?.textContent ?? ""}`);
+          const wholeBag = wholeRack || (!!q && bagTitle.includes(q));
+          const bagItems = bag.querySelectorAll(".bag-item");
+          let anyBag = false;
+          for (const row of bagItems) {
+            total++;
+            const txt = normName(row.querySelector(".bag-item-name")?.textContent ?? "");
+            const hit = !q || wholeBag || txt.includes(q);
+            row.hidden = !hit;
+            if (hit) { anyBag = true; anyRack = true; shown++; }
+          }
+          const emptyNote = bag.querySelector(".bag-empty");
+          if (emptyNote) emptyNote.hidden = !!q;
+          const keepBag = !q || anyBag || wholeBag;
+          bag.hidden = !keepBag;
+          if (keepBag) {
+            anyRack = true;
+            if (q && anyBag) {
+              if (bag.tagName === "DETAILS") bag.open = true;
+              const det = bag.closest("details") ?? bag.querySelector("details");
+              if (det) det.open = true;
+              bag.setAttribute("open", "");
+            } else if (!q && bag.tagName !== "DETAILS") {
+              bag.removeAttribute("open");
+            }
+          }
+        }
+        bagRack.hidden = !!q && !anyRack;
+      }
       const cnt = section.querySelector('[data-search-count="gear"]');
       if (cnt) {
         cnt.hidden = !q;
@@ -536,8 +588,8 @@ export class CharacterSheet extends VedmakActorSheet {
     }
   }
 
-  _onRender(context, options) {
-    super._onRender(context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     const parts = Array.isArray(options?.parts) ? options.parts : null;
     const hasPart = id => !parts || parts.includes(id);
     // «Связи»: общая карта отношений (PLAN 4.307) — монтируется в пустой контейнер вкладки
@@ -549,12 +601,6 @@ export class CharacterSheet extends VedmakActorSheet {
         .then(([, m]) => { if (rmapHost.isConnected) m.mountRelationMap(rmapHost, { focusUuid, key: `sheet:${focusUuid}` }); })
         .catch(err => console.error("vedmak | карта отношений", err));
     }
-    this._listen("input[data-sheet-search]", "input", (_event, input) => {
-      const key = input.dataset.sheetSearch;
-      if (!key) return;
-      this._tabSearch[key] = input.value;
-      this.#applyTabSearch(key);
-    });
     for (const key of ["gear", "magic", "craft"]) {
       if (!hasPart(key)) continue;
       const input = this.element?.querySelector(`input[data-sheet-search="${key}"]`);
@@ -762,10 +808,31 @@ export class CharacterSheet extends VedmakActorSheet {
     if (game.user.isGM) await grantImprovementPoints(this.actor);
   }
 
+  static async #onUndoIpSpend(event) {
+    await undoLastIpSpend(this.actor, { skipConfirm: event.shiftKey });
+  }
+
   static async #onRestoreLuck() {
+    if (!this.actor.isOwner && !game.user?.isGM) return;
     const luck = this.actor.system.luck;
     await this.actor.update({ "system.luck.value": luck.max });
     ui.notifications.info(`${this.actor.name}: Удача восстановлена (${luck.max}).`);
+  }
+
+  /** Интерактивные жетоны Удачи: клик ставит значение i, повторный по верхнему закрашенному — снимает 1. */
+  static async #onSetLuck(_event, target) {
+    if (!this.actor.isOwner && !game.user?.isGM) return;
+    const n = Number(target.dataset.value) || 0;
+    const cur = Number(this.actor.system.luck?.value ?? 0);
+    const max = Math.max(0, Number(this.actor.system.luck?.max ?? 0));
+    const next = Math.max(0, Math.min(max, n === cur ? n - 1 : n));
+    await this.actor.update({ "system.luck.value": next });
+  }
+
+  /** Окно состояния скакуна прямо с вкладки «Бой». */
+  static async #onMountStatus() {
+    const { mountStatusDialog } = await import("../combat/mounted.mjs");
+    return mountStatusDialog(this.actor);
   }
 
   static async #onRollReputation() {

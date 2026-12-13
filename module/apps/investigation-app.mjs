@@ -15,7 +15,10 @@ import { normName, partyActors } from "../util.mjs";
 // Срок дела считается по времени мира: открытое окно перерисовывается, когда время идёт (PLAN 4.357)
 Hooks.on("updateWorldTime", () => {
   const app = foundry.applications.instances.get("vedmak-investigation");
-  if (app?.rendered) app.render();
+  if (!app?.rendered) return;
+  const active = document.activeElement;
+  if (active && app.element?.contains(active) && active.matches?.("input, textarea, select")) return;
+  app.render();
 });
 import { resolveActor } from "../core/sockets.mjs";
 import { compareRu, esc } from "../util.mjs";

@@ -302,8 +302,10 @@ try {
   ok(!!hunter.sheet.element?.querySelector("[data-action='openHunting']"), "На вкладке «Навыки» появилась кнопка «Охота»");
   await hunter.sheet.close({ animate: false });
 
-  // Экран ведущего: кнопка «Охота»
+  // Экран ведущего: кнопка «Охота» в режиме «Дорога» (или «Все»)
   const gmApp = game.vedmak.gmScreen.open();
+  await wait(260);
+  gmApp?.element?.querySelector("[data-action='setTableMode'][data-mode='travel']")?.click();
   await wait(240);
   ok(!!gmApp?.element?.querySelector("button[data-app='hunting']"), "На «Экране ведущего» появилась кнопка «Охота»");
   await gmApp?.close({ animate: false });

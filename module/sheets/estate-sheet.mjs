@@ -96,9 +96,9 @@ export class EstateSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     return Cls.prototype._onDropActor.call(this, event, actor);
   }
 
-  _onRender(context, options) {
-    super._onRender?.(context, options);
-    implCls?.prototype?._onRender?.call(this, context, options);
+  async _onRender(context, options) {
+    await super._onRender?.(context, options);
+    await implCls?.prototype?._onRender?.call(this, context, options);
   }
 
   _processFormData(event, form, formData) {

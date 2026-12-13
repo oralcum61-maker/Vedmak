@@ -22,7 +22,7 @@ import {
   hasTwoDifferentWeapons, isSpearOrLance, isSwordWeapon
 } from "../combat-techniques.mjs";
 import {
-  currentTargets, actorToken, resolveActor, postCard, defaultMessageMode, armWoundParts, isReadyWeapon
+  currentTargets, actorToken, resolveActor, postCard, defaultMessageMode, armWoundParts, isReadyWeapon, combatantFor
 } from "../common.mjs";
 import {
   describeSource, drainOption, schoolWaiveLabel, checkDisabledLimbAttack, suggestBand,
@@ -104,7 +104,7 @@ export async function rollAttack(actor, src, targets, cfg) {
     return null;
   }
 
-  const spent = await spendAmmo(actor, src);
+  const spent = await spendAmmo(actor, src, cfg.ammoId);
   if (spent === false) return null;
   const ammoNote = spent?.note ?? null;
   // Особый боеприпас меняет оружие этого выстрела (урон, эффекты), не сам предмет
@@ -465,15 +465,18 @@ export async function rollAttack(actor, src, targets, cfg) {
     })(),
     ...(() => {
       const primary = cfg.perk === "manticore" ? "prone" : (useMordhau ? "staggered" : (typeCfg.status ?? ""));
-      const hitStatus = primary || (hasEntangling ? "immobilized" : "");
+      let hitStatus = primary || (hasEntangling ? "immobilized" : "");
       const rawSecond = typeCfg.status2 ?? "";
-      const hitStatus2 = rawSecond || (hasEntangling && hitStatus !== "immobilized" ? "immobilized" : "");
+      let hitStatus2 = rawSecond || (hasEntangling && hitStatus !== "immobilized" ? "immobilized" : "");
+      if (nextBuff?.status) {
+        if (!hitStatus) hitStatus = nextBuff.status;
+        else if (!hitStatus2 && nextBuff.status !== hitStatus) hitStatus2 = nextBuff.status;
+      }
       return { hitStatus, hitStatus2 };
     })(),
     hitRemoveStatuses: [...(typeCfg.removeStatuses ?? [])],
     // Длительность состояния от попадания («Прямо в глаз» — ослеплён на уровень раундов) и признаки способности древа
     hitStatusRounds: Number(typeCfg.statusRounds) || 0,
-    ...(nextBuff?.status && !typeCfg.status ? { hitStatus: nextBuff.status } : {}),
     tree: typeCfg.tree ? { ...typeCfg.tree } : null,
     stunSaveMod: typeCfg.stunSave ?? null,
     ctKickAttack: isKickAtk,
@@ -499,9 +502,9 @@ export async function rollAttack(actor, src, targets, cfg) {
     // Метаданные для полного отката атаки ведущим (PLAN 4.363)
     undoMeta: {
       staSpent: totalStaCost,
-      ammoItemId: spent?.item?.id ?? null,
+      ammoItemId: spent?.item?.id ?? (spent?.thrown ? src.item?.id ?? null : null),
       weaponItemId: src.item?.id ?? null,
-      setUnloaded: Boolean(src.kind === "weapon" && hasSlowReload(src.weapon)),
+      setUnloaded: Boolean(src.kind === "weapon" && hasSlowReload(src.item)),
       droppedInvis: Boolean(unveil),
       luckSpent: Number(cfg.luck) || 0,
       adrenSpent: declaredAdrenaline
@@ -566,7 +569,7 @@ export async function attack(actor, source, opts = {}) {
   let situations = [...(opts.situations ?? [])];
   // Заявленное в трекере «Быстрое выхватывание» (стр. 153): −3 к атаке, бонусы прицеливания не действуют
   const combat = game.combat?.started ? game.combat : null;
-  const cb = combat?.getCombatantsByActor?.(actor)?.[0] ?? null;
+  const cb = combatantFor(actor);
   if (cb && cb.getFlag("vedmak", "quickDraw")?.round === combat.round && !situations.includes("quickDraw")) situations.push("quickDraw");
   if (situations.includes("quickDraw")) situations = situations.filter(k => !/^aim\d$/.test(k));
   else if (aimed && !situations.some(k => /^aim\d$/.test(k))) situations.push(`aim${aimed}`);
@@ -605,6 +608,7 @@ export async function attack(actor, source, opts = {}) {
   if (opts.perk) cfg.perk = opts.perk;
   if (opts.reactionLabel) cfg.reactionLabel = opts.reactionLabel;
   if (opts.extraNotes?.length) cfg.extraNotes = opts.extraNotes;
+  if (opts.treeHalf) cfg.treeHalf = true;
   if (firedUnloaded) cfg.firedUnloaded = true;
   return rollAttack(actor, src, targets, cfg);
 }

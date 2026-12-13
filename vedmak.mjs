@@ -71,7 +71,7 @@ import { extendOptionalSpell } from "./module/magic/effects.mjs";
 import "./module/magic/effects.mjs";
 import * as advancement from "./module/character/advancement.mjs";
 import { CombatHud } from "./module/apps/combat-hud.mjs";
-import { registerCombatTracker } from "./module/apps/combat-tracker.mjs";
+import { registerCombatTracker, openBatchTokenDialog, openSwarmAttackDialog, groupMookInitiatives } from "./module/apps/combat-tracker.mjs";
 import * as calendar from "./module/calendar/calendar.mjs";
 import { registerWeatherEffects, registerSceneSync, syncAll as syncCalendarScenes } from "./module/calendar/scene-sync.mjs";
 import { CalendarClock } from "./module/apps/calendar-clock.mjs";
@@ -99,7 +99,7 @@ import {
   npcForgeLazyApi, downtimeLazyApi, chaseStealthLazyApi, travelLazyApi, tomeProceduresLazyApi,
   partyBestiaryLazyApi, registerPartyBestiaryUiLazy,
   clocksLazyApi, soundboardLazyApi, handoutsLazyApi, registerGmLiveToolsLazy,
-  campaignHubLazyApi, gmGeneratorsLazyApi,
+  campaignHubLazyApi, gmGeneratorsLazyApi, commandPaletteLazyApi, gmQuickLazyApi, verbalDuelLazyApi,
   registerCampaignToolsUiLazy
 } from "./module/apps/lazy-ui.mjs";
 import {
@@ -160,7 +160,8 @@ function registerSchoolPerkHooksLazy() {
 const MIGRATION_KEYS = [
   "bestiaryVigor", "bestiaryRotation", "storagesFromMigratedLoot",
   "vampireThirdEdition", "vampireCritHealingOnce", "vampireCritHealingText",
-  "vampireHomebrewV3", "itemDataFixes"
+  "vampireHomebrewV3", "itemDataFixes", "vampireHomebrewV4",
+  "nativeLanguageCase", "containerPresets"
 ];
 
 /**
@@ -341,7 +342,8 @@ Hooks.once("init", () => {
     flipToken,
     performCheck, rollD10, attack, reloadWeapon, computeDamage, applyDamageToActor, undoDamage: requestUndoDamage, rollStunSave, rollDeathSave, clearStatusCheck, escapeGrapple, treatCritWound,
     adrenaline: adrenalineLazyApi,
-    verbal: verbalApi,
+    verbal: { ...verbalApi, open: verbalDuelLazyApi.open },
+    verbalDuel: verbalDuelLazyApi,
     combatTechniques,
     hunting: huntingLazyApi,
     openSettings: openSystemSettingsLazy,
@@ -384,6 +386,13 @@ Hooks.once("init", () => {
     handouts: handoutsLazyApi,
     campaignHub: campaignHubLazyApi,
     gmGenerators: gmGeneratorsLazyApi,
+    palette: commandPaletteLazyApi,
+    quick: gmQuickLazyApi,
+    combatTools: {
+      batchTokens: openBatchTokenDialog,
+      swarmAttack: openSwarmAttackDialog,
+      groupInitiatives: groupMookInitiatives
+    },
     setVisionSpeedups,
     settlement: settlementLazyApi,
     resources: ResourceLibrary,

@@ -76,9 +76,9 @@ export class UnitSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     return implCls ? implCls.prototype._patchFormData.call(this, data) : data;
   }
 
-  _onRender(context, options) {
-    super._onRender?.(context, options);
-    implCls?.prototype._onRender?.call(this, context, options);
+  async _onRender(context, options) {
+    await super._onRender?.(context, options);
+    await implCls?.prototype._onRender?.call(this, context, options);
   }
 
   async _onDropActor(event, actor) {

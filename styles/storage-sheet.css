@@ -179,3 +179,40 @@
 .vedmak.storage .st-live-chip.tone-warn { background: rgba(92, 64, 22, .55); border-color: rgba(218, 166, 78, .52); color: #f5dfb4; }
 .vedmak.storage .st-live-chip.tone-ok { background: rgba(34, 72, 46, .55); border-color: rgba(114, 182, 126, .48); color: #cdebd0; }
 .vedmak.storage .st-live-chip.tone-muted { color: #aba393; }
+
+/* Эргономика сундука и лавки (PLAN 4.366): баланс покупателя, быстрые действия, чипы категорий и «По карману» */
+.vedmak.storage .vd-st-balance {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 8px; border-radius: 3px; font-size: .76rem; color: #ead7a7;
+  background: rgba(176, 138, 74, .14); border: 1px solid rgba(201, 163, 82, .38);
+  font-variant-numeric: tabular-nums;
+}
+.vedmak.storage .vd-st-balance i { color: #d6b26a; font-size: .72rem; }
+.vedmak.storage .vd-st-balance b { color: #f7e7ba; font-weight: 600; }
+.vedmak.storage .vd-st-loot-acts {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+}
+.vedmak.storage .vd-st-loot-acts .go-btn {
+  display: inline-flex; align-items: center; gap: 5px; padding: 0 .72rem; letter-spacing: .1em;
+}
+.vedmak.storage .vd-st-filters {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+}
+.vedmak.storage .vd-st-cats { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.vedmak.storage .vd-st-chip {
+  flex: none; width: auto; height: 24px; margin: 0; padding: 0 9px; line-height: 1; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 4px;
+  font-family: var(--vd-font-body); font-size: .72rem; font-weight: 500; letter-spacing: .04em;
+  color: #bfb7a7; background: rgba(18, 19, 23, .8); border: 1px solid #040405; border-radius: 2px;
+  box-shadow: var(--vd-sink-sm); cursor: var(--cursor-pointer, pointer);
+}
+.vedmak.storage .vd-st-chip:hover { color: #f1ece0; border-color: rgba(201, 163, 82, .42); }
+.vedmak.storage .vd-st-chip.vd-st-chip-on {
+  color: #f6eedc; background-color: #363941;
+  box-shadow: inset 0 2px 0 #b8432c, inset 0 -1px 0 rgba(0, 0, 0, .5), 0 1px 3px rgba(0, 0, 0, .6);
+}
+.vedmak.storage .vd-st-afford i { font-size: .68rem; color: #d6b26a; }
+.vedmak.storage .vd-st-afford.vd-st-chip-on {
+  color: #f7e9c2; background-color: #393424;
+  box-shadow: inset 0 2px 0 #c9a352, inset 0 -1px 0 rgba(0, 0, 0, .5), 0 1px 3px rgba(0, 0, 0, .6);
+}

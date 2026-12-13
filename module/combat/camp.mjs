@@ -253,7 +253,7 @@ export async function applyRestForActor(actor, {
       await disinfected.delete();
       notes.push("Обработка снята");
     }
-    const voRec = await recoverResolveOnRest(actor, { mode: campMode, days });
+    const voRec = await recoverResolveOnRest(actor, { mode: estate?.type === "estate" ? "estate" : campMode, days });
     if (voRec?.reduced) {
       notes.push(`Усталость духа: −${voRec.before} → −${voRec.after}`);
     }

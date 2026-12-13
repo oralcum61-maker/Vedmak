@@ -119,11 +119,12 @@ export async function stampMiniPrefab(scene, prefab, x, y, { rotationDeg = 0 } =
     if (prefab.lights?.length) {
       const creates = prefab.lights.map(l => {
         const p = rotPt(Number(l.dx) || 0, Number(l.dy) || 0);
+        const dz = l.dz === "" || l.dz == null ? NaN : Number(l.dz);
         return {
           name: prefab.name,
           x: p.x,
           y: p.y,
-          elevation: baseElev + (Number(l.dz) || 1),
+          elevation: baseElev + (Number.isFinite(dz) ? dz : 1),
           levels: curLvl ? [curLvl.id] : [],
           config: foundry.utils.deepClone(l.config ?? {})
         };
@@ -189,6 +190,7 @@ export function startPrefabStampBrush(prefabId) {
   const view = canvas.app?.view;
 
   const drawCursor = () => {
+    if (g.destroyed) return;
     g.clear();
     if (!lastPt) return;
     g.lineStyle(2.2, 0xf0d68f, 0.92).beginFill(0xc9a352, 0.14).drawCircle(lastPt.x, lastPt.y, gs * 0.5).endFill();
@@ -199,19 +201,19 @@ export function startPrefabStampBrush(prefabId) {
   };
 
   const onMove = ev => {
-    if (ev.target !== view) return;
+    if (g.destroyed || ev.target !== view) return;
     lastPt = clientToCanvasPoint(ev);
     drawCursor();
   };
   const onWheel = ev => {
-    if (!ev.ctrlKey || ev.target !== view) return;
+    if (g.destroyed || !ev.ctrlKey || ev.target !== view) return;
     ev.preventDefault();
     ev.stopPropagation();
     rotDeg = (rotDeg + (ev.deltaY < 0 ? 15 : -15) + 360) % 360;
     drawCursor();
   };
   const onDown = async ev => {
-    if (ev.target !== view) return;
+    if (g.destroyed || ev.target !== view) return;
     if (ev.button === 2) { ev.preventDefault(); stopActiveCanvasMode(); return; }
     if (ev.button !== 0 || !lastPt) return;
     ev.stopPropagation();
@@ -289,7 +291,7 @@ export async function startTileStampBrush({
   const snapPt = pt => !snap ? pt : { x: Math.round(pt.x / gs) * gs + gs / 2, y: Math.round(pt.y / gs) * gs + gs / 2 };
 
   const onMove = ev => {
-    if (ev.target !== view || !ghostSp) return;
+    if (ev.target !== view || !ghostSp || ghostSp.destroyed) return;
     const pt = clientToCanvasPoint(ev);
     if (!pt) return;
     const p = snapPt(pt);
@@ -300,10 +302,10 @@ export async function startTileStampBrush({
     ev.preventDefault();
     ev.stopPropagation();
     rotDeg = (rotDeg + (ev.deltaY < 0 ? 15 : -15) + 360) % 360;
-    if (ghostSp) ghostSp.angle = rotDeg;
+    if (ghostSp && !ghostSp.destroyed) ghostSp.angle = rotDeg;
   };
   const onDown = async ev => {
-    if (ev.target !== view) return;
+    if (container.destroyed || ev.target !== view) return;
     if (ev.button === 2) { ev.preventDefault(); stopActiveCanvasMode(); return; }
     if (ev.button !== 0) return;
     const raw = clientToCanvasPoint(ev);

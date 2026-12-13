@@ -26,7 +26,8 @@ const SAFE_WORLD_SETTINGS = new Set([
   "bankLedger", "contracts", "factions", "customWantedRegions", "diplomatRumors", "mysteries",
   "calendar", "calendarWeather", "calendarFlow", "calendarHolidays", "calendarHiddenFestivals", "calendarReminders",
   "gmNotes", "gmScreenPins", "councilTowns", "region", "encounterPresets", "settlementTemplates",
-  "customScenePresets", "sceneWorkshopPresets",
+  "customScenePresets", "sceneWorkshopPresets", "handoutsArchive", "activeTravelJourney",
+  "partyBestiary", "progressClocks", "campaignHub", "combatAutoPlaylist", "biomeSceneMap", "chroniclePulseState",
   "schemaVersion", "migrationsDone", "textEditsSignature", "packFoldersDone"
 ]);
 
@@ -46,20 +47,36 @@ export function resolveActor(uuid) {
  * Аудит R3: сверить проверку d10 (итог, основа, слагаемые) с настоящими бросками сообщения.
  * Флаги карточки пишет клиент, броски — сервер Foundry. Вернёт пересчитанный итог или null, если не сходится.
  * @param {ChatMessage} msg
- * @param {object} [check] — {base, total, parts, luck}; по умолчанию flags.vedmak.check
+ * @param {object} [check] — {base, total, parts, luck, dc}; по умолчанию flags.vedmak.check
+ * @param {object} [opts] — {expectedBase, maxExtraMod, expectedDc}
  */
-export function verifiedCheckTotal(msg, check = msg?.flags?.vedmak?.check) {
+export function verifiedCheckTotal(msg, check = msg?.flags?.vedmak?.check, opts = {}) {
   const rolls = msg?.rolls ?? [];
   if (!rolls.length || !check) return null;
+  const isPureD10 = r => Boolean(
+    r?.terms?.length === 1 && r?.dice?.length === 1
+    && Number(r.dice[0]?.faces) === 10 && Number(r.dice[0]?.number) === 1
+  );
+  if (!isPureD10(rolls[0])) return null;
   const natural = Number(rolls[0]?.dice?.[0]?.results?.[0]?.result);
   const base = Number(check.base);
-  if (!Number.isFinite(natural) || !Number.isFinite(base)) return null;
+  if (!Number.isFinite(natural) || natural < 1 || natural > 10 || !Number.isFinite(base)) return null;
+  const o = opts && typeof opts === "object" ? opts : {};
+  if (Number.isFinite(o.expectedBase)) {
+    const maxExtra = Number.isFinite(Number(o.maxExtraMod)) ? Number(o.maxExtraMod) : 15;
+    if (base > o.expectedBase + maxExtra) return null;
+  }
+  if (Number.isFinite(o.expectedDc)) {
+    const dcNum = check.dc === null || check.dc === undefined || check.dc === "" ? NaN : Number(check.dc);
+    if (!Number.isFinite(dcNum) || dcNum < o.expectedDc) return null;
+  }
   if (Array.isArray(check.parts)) {
     const sum = check.parts.reduce((s, p) => s + (Number(p?.value) || 0), 0) + (Number(check.luck) || 0);
     if (sum !== base) return null;
   }
   let total;
   if (natural === 1) {
+    if (!isPureD10(rolls[1])) return null;
     const fumble = Number(rolls[1]?.total);
     if (!Number.isFinite(fumble)) return null;
     total = Math.max(Math.min(base, 0), base - fumble);

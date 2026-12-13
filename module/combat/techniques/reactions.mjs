@@ -182,7 +182,12 @@ export async function spendReaction(actor, { staCost = 0, resource = "auto", fro
     updates[`flags.${SYS}.ctRefSpent`] = st.refSpent + 1;
     lines.push(`${label}: доп. реакция за −1 Реа (инициатива −1; вернётся после боя).`);
     if (st.combatant && Number.isFinite(st.combatant.initiative)) {
-      await st.combatant.update({ initiative: st.combatant.initiative - 1 });
+      const combat = st.combatant.parent ?? game.combat;
+      if (combat?.updateEmbeddedDocuments) {
+        await combat.updateEmbeddedDocuments("Combatant", [{ _id: st.combatant.id, initiative: st.combatant.initiative - 1 }], { turnEvents: false, vedmakPreserveCurrent: true });
+      } else {
+        await st.combatant.update({ initiative: st.combatant.initiative - 1 }, { turnEvents: false, vedmakPreserveCurrent: true });
+      }
     }
   } else if (paid === "adrenaline") {
     if (!st.canPayAdrenaline) return { ok: false, error: "Нет костей адреналина для оплаты реакции." };

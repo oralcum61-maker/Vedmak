@@ -54,7 +54,7 @@ function withChange(effect, key, value) {
   return value ? [...rest, M(key, value)] : rest;
 }
 
-const statusName = id => CONFIG.statusEffects[id]?.name ?? id;
+const statusName = id => CONFIG.statusEffects.find(e => e.id === id)?.name ?? id;
 
 /* ---------------------------- Невосприимчивость ---------------------------- */
 

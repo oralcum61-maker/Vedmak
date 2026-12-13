@@ -444,6 +444,17 @@ export function registerSystemSettings({
     hint: "Плавно наводить камеру на активного бойца после автопереключения этажа.",
     scope: "client", config: true, type: Boolean, default: true
   });
+  game.settings.register(SYSTEM_ID, "combatNextUpAlert", {
+    name: "Бой: напоминание «Ваш ход следующий»",
+    hint: "Тихо уведомлять следующего игрока в очереди инициативы, чтобы он успел продумать ход заранее.",
+    scope: "client", config: true, type: Boolean, default: true
+  });
+  game.settings.register(SYSTEM_ID, "combatFastMooks", {
+    name: "Бой: режим «Молния» для рядовых НИП",
+    hint: "Ведущему: атаки рядовых врагов из трекера и HUD бросаются сразу без диалога настроек (также работает через Shift+клик).",
+    scope: "client", config: false, type: Boolean, default: false,
+    onChange: () => ui.combat?.render()
+  });
   game.settings.register(SYSTEM_ID, "floorTransitionBanner", {
     name: "Сцена: титр при смене этажа",
     hint: "Показывать ненавязчивое название этажа на 1.5 с при переходе между этажами многоуровневой сцены.",
@@ -508,8 +519,15 @@ export function registerSystemSettings({
     scope: "world", config: false, type: Object, default: { v: 1, clocks: [] },
     onChange: () => {
       refreshApp("vedmak-clocks-timers");
-      import("../apps/clocks-timers.mjs").then(m => m.renderClocksHud()).catch(() => {});
+      Promise.all([
+        import("../apps/lazy-ui.mjs").then(u => u.ensureRareCss()),
+        import("../apps/clocks-timers.mjs")
+      ]).then(([, m]) => m.renderClocksHud()).catch(() => {});
     }
+  });
+  game.settings.register(SYSTEM_ID, "handoutsArchive", {
+    scope: "world", config: false, type: Object, default: { v: 1, items: [] },
+    onChange: () => refreshApp("vedmak-handouts")
   });
   game.settings.register(SYSTEM_ID, "combatAutoPlaylist", {
     scope: "world", config: false, type: Object, default: { enabled: false, combatPlaylistId: "", calmPlaylistId: "" },

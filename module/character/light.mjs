@@ -4,6 +4,7 @@
 
 import { esc, normName, postCard } from "../util.mjs";
 import { asGM, registerGMHandler, resolveActor, userOwnsAny } from "../core/sockets.mjs";
+import { isAway } from "../config/containers.mjs";
 import { playSound } from "../fx/sounds.mjs";
 
 const LIGHT_NAME_RE = /факел|фонар|свеч|ламп|лучин/i;
@@ -81,7 +82,7 @@ export function activeLightSources(actor) {
   const out = [];
   for (const item of actor.items) {
     if (item.type !== "gear") continue;
-    if (item.system?.stored || (item.system?.quantity ?? 1) <= 0) continue;
+    if (isAway(item, actor) || !!item.system?.inside || (item.system?.quantity ?? 1) <= 0) continue;
     const lit = item.getFlag?.("vedmak", "lit") ?? item.flags?.vedmak?.lit;
     if (!lit) continue;
     const remainingSec = Number.isFinite(lit.until) ? Math.max(0, lit.until - now) : 0;
@@ -214,8 +215,8 @@ export async function toggleLightSource(actor, item) {
     ui.notifications?.info?.(`${actor.name}: «${item.name}» погашен.`);
     return res;
   }
-  if (item.system?.stored) {
-    ui.notifications?.warn?.(`${actor.name}: «${item.name}» убран в обоз — достаньте, чтобы зажечь.`);
+  if (isAway(item, actor) || !!item.system?.inside) {
+    ui.notifications?.warn?.(`${actor.name}: «${item.name}» убран в обоз или контейнер — достаньте, чтобы зажечь.`);
     return null;
   }
   if ((item.system?.quantity ?? 1) <= 0) {
@@ -357,7 +358,7 @@ export function registerLightHooks() {
     if (userId !== game.user?.id) return;
     const lit = item.getFlag?.("vedmak", "lit") ?? item.flags?.vedmak?.lit;
     if (!lit) return;
-    if (item.system?.stored || (item.system?.quantity ?? 1) <= 0) {
+    if (isAway(item, actor) || !!item.system?.inside || (item.system?.quantity ?? 1) <= 0) {
       extinguishLightSource(actor, item, { burnedOut: false, allScenes: !actor.token })
         .catch(err => console.error("vedmak | тушение света при обновлении предмета", err));
     }

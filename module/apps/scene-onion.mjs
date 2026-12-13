@@ -90,7 +90,8 @@ let ghostBgLayer = null;
 let vectorRoot = null;
 let ghostVectorsLayer = null;
 let activeVectorsLayer = null;
-let labelsLayer = null;
+let ghostLabelsLayer = null;
+let activeLabelsLayer = null;
 let cachedBgSprite = null;
 let cachedBgKey = "";
 
@@ -259,7 +260,8 @@ export function destroyOnion() {
   vectorRoot = null;
   ghostVectorsLayer = null;
   activeVectorsLayer = null;
-  labelsLayer = null;
+  ghostLabelsLayer = null;
+  activeLabelsLayer = null;
   if (container) {
     try {
       container.parent?.removeChild(container);
@@ -311,18 +313,19 @@ function bindHooks() {
   Hooks.on("controlToken", () => { if (losActive) scheduleRedraw({ los: true }); });
   for (const docName of ["Wall", "AmbientLight", "AmbientSound", "Region", "Tile", "Note", "Token", "Level"]) {
     for (const p of ["create", "update", "delete"]) {
-      Hooks.on(`${p}${docName}`, doc => {
+      Hooks.on(`${p}${docName}`, (doc, changes) => {
         if ((!STATE.enabled && !losActive) || doc?.parent?.id !== canvas?.scene?.id) return;
         if (docName === "Level") {
           return scheduleRedraw({ bg: true, ghost: true, active: true, los: true });
         }
+        const levelChanged = p === "update" && changes && ("levels" in changes || "level" in changes);
         const curId = canvas.level?.id;
         const ghostIds = resolveGhostLevelIds(canvas.scene, curId);
         const onGhost = ghostIds.some(gid => docLocatedInLevel(doc, gid));
         const onCur = curId ? docLocatedInLevel(doc, curId) : true;
         scheduleRedraw({
-          ghost: onGhost && (docName === "Wall" || docName === "Token"),
-          active: onCur,
+          ghost: levelChanged || (onGhost && (docName === "Wall" || docName === "Token")),
+          active: levelChanged || onCur,
           los: docName === "Token" || docName === "Wall" || docName === "Region"
         });
       });
@@ -756,8 +759,9 @@ function ensureContainers() {
   vectorRoot.name = "vedmak-onion-vectors";
   ghostVectorsLayer = new PIXI.Container();
   activeVectorsLayer = new PIXI.Container();
-  labelsLayer = new PIXI.Container();
-  vectorRoot.addChild(ghostVectorsLayer, activeVectorsLayer, labelsLayer);
+  ghostLabelsLayer = new PIXI.Container();
+  activeLabelsLayer = new PIXI.Container();
+  vectorRoot.addChild(ghostVectorsLayer, activeVectorsLayer, ghostLabelsLayer, activeLabelsLayer);
 
   container.addChild(ghostBgLayer, vectorRoot);
   canvas.interface.addChild(container);
@@ -796,20 +800,23 @@ export function redrawOnion({ bg = true, ghost = true, active = true } = {}) {
 
   if (bg) syncGhostBackground(scene, ghostIds);
 
-  let pillsBudget = 60;
-  const tryPill = (x, y, text, opts) => {
-    if (!STATE.layers.labels || pillsBudget <= 0) return;
-    pillsBudget--;
-    addCanvasPill(labelsLayer, x, y, text, opts);
+  let ghostPillsBudget = 30;
+  const tryGhostPill = (x, y, text, opts) => {
+    if (!STATE.layers.labels || ghostPillsBudget <= 0) return;
+    ghostPillsBudget--;
+    addCanvasPill(ghostLabelsLayer, x, y, text, opts);
   };
-
-  if (ghost || active) {
-    labelsLayer.removeChildren().forEach(ch => ch.destroy?.({ children: true }));
-  }
+  let activePillsBudget = 60;
+  const tryPill = (x, y, text, opts) => {
+    if (!STATE.layers.labels || activePillsBudget <= 0) return;
+    activePillsBudget--;
+    addCanvasPill(activeLabelsLayer, x, y, text, opts);
+  };
 
   // 1. Призрачные стены и токены соседних этажей (разный цвет для этажей выше и ниже!)
   if (ghost) {
     ghostVectorsLayer.removeChildren().forEach(ch => ch.destroy?.({ children: true }));
+    ghostLabelsLayer.removeChildren().forEach(ch => ch.destroy?.({ children: true }));
     const g = new PIXI.Graphics();
     ghostVectorsLayer.addChild(g);
 
@@ -851,33 +858,21 @@ export function redrawOnion({ bg = true, ghost = true, active = true } = {}) {
           : (dir === "above" ? 0xc688f2 : 0x5ec7d4);
         g.lineStyle(2.6 * scaleK, tint, 0.95).beginFill(tint, 0.16).drawCircle(cx, cy, r).endFill();
         drawDashedRect(g, sx + 4, sy + 4, Math.max(8, w - 8), Math.max(8, h - 8), 10 * scaleK, 7 * scaleK);
+        if (STATE.layers.labels) {
+          const lvlName = scene.levels.get(tlid)?.name ?? "";
+          const elev = tokenElevation(t);
+          tryGhostPill(sx + w / 2, sy - 6 * scaleK, `${t.name} · ${lvlName} (${elev} ${units})`, {
+            borderColor: tint, fontSize: 11, scaleK, alignY: -1
+          });
+        }
       }
-    }
-  }
-
-  // Перерисовываем подписи призрачных токенов в labelsLayer при любом обновлении
-  if ((ghost || active) && STATE.layers.tokens && STATE.layers.labels && ghostSet.size) {
-    for (const t of scene.tokens ?? []) {
-      const tlid = tokenLevelId(t);
-      if (!tlid || !ghostSet.has(tlid)) continue;
-      const w = (Number(t.width) || 1) * gridPx;
-      const sx = Number(t._source?.x ?? t.x) || 0;
-      const sy = Number(t._source?.y ?? t.y) || 0;
-      const dir = ghostDirOf(tlid);
-      const tint = (t.actor?.hasPlayerOwner || t.actor?.type === "character")
-        ? 0x67d9a8
-        : (dir === "above" ? 0xc688f2 : 0x5ec7d4);
-      const lvlName = scene.levels.get(tlid)?.name ?? "";
-      const elev = tokenElevation(t);
-      tryPill(sx + w / 2, sy - 6 * scaleK, `${t.name} · ${lvlName} (${elev} ${units})`, {
-        borderColor: tint, fontSize: 11, scaleK, alignY: -1
-      });
     }
   }
 
   // 2. Неактивные слои текущего этажа
   if (active) {
     activeVectorsLayer.removeChildren().forEach(ch => ch.destroy?.({ children: true }));
+    activeLabelsLayer.removeChildren().forEach(ch => ch.destroy?.({ children: true }));
     const g = new PIXI.Graphics();
     activeVectorsLayer.addChild(g);
 

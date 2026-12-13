@@ -11,7 +11,7 @@ import { esc, signed, partyActors, defaultMessageMode } from "../../util.mjs";
 import { asGM, registerGMHandler, resolveActor, userOwnsAny } from "../../core/sockets.mjs";
 import { postCard } from "../../core/cards.mjs";
 import { registerChatAction } from "../../core/chat-actions.mjs";
-import { markDone } from "../common.mjs";
+import { markDone, combatantFor } from "../common.mjs";
 import {
   DUEL_DEFENSES, activeVerbalAction, isAttack, isFriendly, isHostile, isTool,
   pairKey, SAFE_FLAG_PART, currentResolve, setDuelResolve
@@ -120,74 +120,100 @@ export async function consumeStudyBonus(actor, target) {
 /** Участвует ли актёр прямо сейчас в активном физическом бою. */
 export function isInPhysicalCombat(actor) {
   if (!voOpt("voPhysicalCombat")) return false;
-  const c = game.combats?.active;
-  if (!c?.started) return false;
-  return c.combatants.some(cb => cb.actor?.id === actor.id || cb.actor?.uuid === actor.uuid);
+  return Boolean(combatantFor(actor));
 }
 
-/** Доп. настройки диалога Переработки словесного боя (поддержка союзника, физ. бой, взятка, выбор навыка Намёка). */
-export async function askOverhaulOptions(actor, def, targets) {
+/** Собрать встроенную секцию (<fieldset>) настроек Переработки для единого окна броска (PLAN 4.366). */
+export function buildOverhaulFieldset(actor, def, targets = [], initial = {}) {
   const voOn = voEnabled();
-  if (!voOn) return { allySupport: false, inCombat: false, skillOverride: null, crowns: 0, tortureDmg: 0, extraAction: false };
   const autoCombat = isInPhysicalCombat(actor);
+  const defaults = {
+    allySupport: Boolean(initial.allySupport),
+    inCombat: initial.inCombat !== undefined ? Boolean(initial.inCombat) : autoCombat,
+    extraAction: Boolean(initial.extraAction),
+    skillOverride: initial.skillOverride ?? (Array.isArray(def?.altSkills) && def.altSkills.length > 1 ? def.altSkills[0] : null),
+    crowns: initial.crowns !== undefined ? Math.max(0, Number(initial.crowns) || 0) : (def?.needsCrowns ? 50 : 0),
+    tortureDmg: initial.tortureDmg !== undefined ? Math.max(0, Number(initial.tortureDmg) || 0) : (def?.isTorture ? 10 : 0)
+  };
+  if (!voOn) {
+    return { html: "", hasFields: false, defaults: { ...defaults, inCombat: false, extraAction: false, crowns: 0, tortureDmg: 0 }, allyDc: null };
+  }
   const canSupport = Boolean(def.canSupport);
   const showCombat = voOpt("voPhysicalCombat") && (isAttack(def) || isTool(def));
   const showAltSkills = Array.isArray(def.altSkills) && def.altSkills.length > 1;
   const showCrowns = Boolean(def.needsCrowns);
   const showTorture = Boolean(def.isTorture);
-  if (!canSupport && !showCombat && !showAltSkills && !showCrowns && !showTorture) {
-    return { allySupport: false, inCombat: autoCombat, skillOverride: null, crowns: 0, tortureDmg: 0, extraAction: false };
-  }
-
   const single = targets.length === 1 ? (resolveActor(targets[0].tokenUuid) ?? resolveActor(targets[0].actorUuid)) : null;
-  const allyDc = single ? Math.max(1, 22 - (single.system?.stats?.emp?.effective ?? 5)) : "22 − Эмп";
+  const allyDcNum = single ? Math.max(1, 22 - (single.system?.stats?.emp?.effective ?? 5)) : null;
+  const allyDc = allyDcNum ?? "22 − Эмп";
+
+  if (!canSupport && !showCombat && !showAltSkills && !showCrowns && !showTorture) {
+    return { html: "", hasFields: false, defaults, allyDc: allyDcNum };
+  }
 
   const rows = [];
   if (canSupport) {
     rows.push(`<div class="form-group"><label>Режим действия</label>
       <select name="voMode">
-        <option value="enemy">Против противника (обычная атака)</option>
-        <option value="ally">Поддержка союзника (СЛ ${allyDc} → восст. ½ урона Реш. + бафф)</option>
+        <option value="enemy"${defaults.allySupport ? "" : " selected"}>Против противника (обычная атака)</option>
+        <option value="ally"${defaults.allySupport ? " selected" : ""}>Поддержка союзника (СЛ ${allyDc} → восст. ½ урона Реш. + бафф)</option>
       </select></div>`);
   }
   if (showCombat) {
-    rows.push(`<label class="ct-check-row"><input type="checkbox" name="voInCombat" ${autoCombat ? "checked" : ""}>
+    rows.push(`<label class="ct-check-row"><input type="checkbox" name="voInCombat"${defaults.inCombat ? " checked" : ""}>
       <span><b>В физическом бою</b> — 1 раз/раунд; защита без ответного урона (${isFriendly(def) ? "Сопр. убеждению +3" : (def.secondaryLabel || "вторичный навык")}).</span></label>`);
-    rows.push(`<label class="ct-check-row"><input type="checkbox" name="voExtraAction">
+    rows.push(`<label class="ct-check-row"><input type="checkbox" name="voExtraAction"${defaults.extraAction ? " checked" : ""}>
       <span><b>Дополнительное действие в бою</b> — стоит 1 Вын (вместо 3) и −3 к проверке.</span></label>`);
   }
   if (showAltSkills) {
-    const opts = def.altSkills.map(k => `<option value="${k}">${esc(SKILLS[k]?.label ?? k)}</option>`).join("");
-    rows.push(`<div class="form-group"><label>Навык для «Намёка»</label><select name="voSkill">${opts}</select></div>`);
+    const opts = def.altSkills.map(k =>
+      `<option value="${k}"${defaults.skillOverride === k ? " selected" : ""}>${esc(SKILLS[k]?.label ?? k)}</option>`
+    ).join("");
+    rows.push(`<div class="form-group"><label>Навык для «${esc(def.label)}»</label><select name="voSkill">${opts}</select></div>`);
   }
   if (showCrowns) {
     rows.push(`<div class="form-group"><label>Сумма взятки (крон на цель; +1 за каждые 50 кр.)</label>
-      <input type="number" name="voCrowns" value="50" min="0" step="50"></div>`);
+      <input type="number" name="voCrowns" value="${defaults.crowns}" min="0" step="50"></div>`);
   }
   if (showTorture) {
     rows.push(`<div class="form-group"><label>Нанесённый физический урон жертве (жертва: −⌊урон/2⌋ к Смелости)</label>
-      <input type="number" name="voTortureDmg" value="10" min="0" step="1"></div>`);
+      <input type="number" name="voTortureDmg" value="${defaults.tortureDmg}" min="0" step="1"></div>`);
   }
 
+  return {
+    html: `<fieldset class="vd-vo-fieldset"><legend>Переработка словесного боя</legend>${rows.join("")}</fieldset>`,
+    hasFields: true,
+    defaults,
+    allyDc: allyDcNum
+  };
+}
+
+/** Прочитать значения встроенной секции Переработки из элементов формы диалога. */
+export function readOverhaulFieldset(elements, fallback = {}) {
+  const inCombat = elements?.voInCombat !== undefined ? Boolean(elements.voInCombat.checked) : Boolean(fallback.inCombat);
+  return {
+    allySupport: elements?.voMode !== undefined ? elements.voMode.value === "ally" : Boolean(fallback.allySupport),
+    inCombat,
+    extraAction: inCombat && (elements?.voExtraAction !== undefined ? Boolean(elements.voExtraAction.checked) : Boolean(fallback.extraAction)),
+    skillOverride: elements?.voSkill?.value || fallback.skillOverride || null,
+    crowns: elements?.voCrowns !== undefined ? Math.max(0, Number(elements.voCrowns.value) || 0) : (Number(fallback.crowns) || 0),
+    tortureDmg: elements?.voTortureDmg !== undefined ? Math.max(0, Number(elements.voTortureDmg.value) || 0) : (Number(fallback.tortureDmg) || 0)
+  };
+}
+
+/** Доп. настройки диалога Переработки словесного боя (отдельное окно для совместимости с макросами). */
+export async function askOverhaulOptions(actor, def, targets) {
+  const built = buildOverhaulFieldset(actor, def, targets);
+  if (!built.hasFields) return built.defaults;
   const res = await DialogV2.wait({
     window: { title: `${def.label} · параметры словесного боя`, icon: "fa-solid fa-comments" },
     classes: ["vedmak", "vedmak-dialog"],
     position: { width: 450 },
-    content: `<div class="vedmak-roll-dialog">${rows.join("")}</div>`,
+    content: `<div class="vedmak-roll-dialog">${built.html}</div>`,
     buttons: [
       {
         action: "ok", label: "Далее к броску", default: true,
-        callback: (_e, btn) => {
-          const f = btn.form?.elements;
-          return {
-            allySupport: f?.voMode?.value === "ally",
-            inCombat: Boolean(f?.voInCombat?.checked),
-            extraAction: Boolean(f?.voExtraAction?.checked),
-            skillOverride: f?.voSkill?.value || null,
-            crowns: Math.max(0, Number(f?.voCrowns?.value) || 0),
-            tortureDmg: Math.max(0, Number(f?.voTortureDmg?.value) || 0)
-          };
-        }
+        callback: (_e, btn) => readOverhaulFieldset(btn.form?.elements, built.defaults)
       },
       { action: "cancel", label: "Отмена" }
     ],
@@ -504,7 +530,9 @@ export async function applyVerbalModEffect(modEffect, toolEffect, attacker, defe
       await defender.setFlag("vedmak", `duelMods.vs.${aKey}.dressPenalty`, -2);
       report.push(`${defender.name}: −2 к Дружелюбным атакам против ${attacker.name} (Эффектный вид).`);
     } else if (toolEffect.key === "gracefulIntro" && toolEffect.hit) {
-      const allies = partyActors().filter(a => a.id !== attacker.id && a.id !== defender.id);
+      const allies = attacker.hasPlayerOwner
+        ? partyActors().filter(a => a.id !== attacker.id && a.id !== defender.id)
+        : [];
       const recipients = allies.length ? allies : [attacker];
       for (const r of recipients) {
         await r.setFlag("vedmak", `duelMods.vs.${dKey}.introMod`, 2);

@@ -303,18 +303,18 @@ export function scanWorld() {
     });
   }
 
-  // Настройки мира: Карты отношений (`relationMaps`) — битые actorUuid на узлах
+  // Настройки мира: Карты отношений (`relationMaps`) — битые uuid на узлах
   const relRaw = safeSetting("relationMaps", null);
   const relMaps = Array.isArray(relRaw?.maps) ? relRaw.maps : [];
   for (const rm of relMaps) {
-    const deadNodes = (rm?.nodes ?? []).filter(n => n?.actorUuid && !alive(n.actorUuid));
+    const deadNodes = (rm?.nodes ?? []).filter(n => n?.uuid && !alive(n.uuid));
     if (!deadNodes.length) continue;
     const rmId = rm.id;
     addSetting("relationMaps", `карта связей «${rm.name || rmId}»: удалённых актёров на узлах (${deadNodes.length}) — ссылки обнулятся`, cur => {
       const maps = Array.isArray(cur?.maps) ? cur.maps : [];
       const row = maps.find(x => x?.id === rmId);
       if (!row) return undefined;
-      for (const n of row.nodes ?? []) if (n?.actorUuid && !alive(n.actorUuid)) n.actorUuid = "";
+      for (const n of row.nodes ?? []) if (n?.uuid && !alive(n.uuid)) n.uuid = "";
       return { ...cur, maps };
     });
   }
@@ -361,18 +361,32 @@ export function scanWorld() {
     }));
   }
 
-  // Сцены: волны подкреплений с удалёнными мировыми актёрами
+  // Сцены: волны подкреплений с удалёнными токенами или пресетами столкновений
+  const encPresetIds = new Set(
+    (Array.isArray(encRaw?.list) ? encRaw.list : (Array.isArray(encRaw) ? encRaw : []))
+      .map(p => p?.id).filter(Boolean)
+  );
   for (const sc of game.scenes ?? []) {
     const waves = sc.getFlag(SYS, "waves");
     if (!Array.isArray(waves) || !waves.length) continue;
-    let deadWaveRefs = 0;
+    let missingTokens = 0;
+    let missingPresets = 0;
     for (const w of waves) {
-      for (const it of w?.entries ?? w?.items ?? []) {
-        if (it?.uuid && !aliveMonsterRef(it.uuid)) deadWaveRefs++;
+      if (!w) continue;
+      if (w.mode === "tokens") {
+        for (const tid of Array.isArray(w.tokenIds) ? w.tokenIds : []) {
+          if (tid && !sc.tokens?.has(tid)) missingTokens++;
+        }
+      } else if (w.mode === "preset") {
+        if (!w.presetId || !encPresetIds.has(w.presetId)) missingPresets++;
       }
     }
-    if (deadWaveRefs) {
-      add({ id: sc.id, name: `Сцена: ${sc.name}`, img: sc.thumb || "icons/environment/wilderness/terrain-forest-gray.webp" }, `волны подкреплений ссылаются на удалённых актёров (${deadWaveRefs}) — проверьте Мастерскую сцен`);
+    if (missingTokens || missingPresets) {
+      const reasons = [
+        missingTokens ? `удалённых токенов: ${missingTokens}` : "",
+        missingPresets ? `отсутствующих пресетов: ${missingPresets}` : ""
+      ].filter(Boolean).join(", ");
+      add({ id: sc.id, name: `Сцена: ${sc.name}`, img: sc.thumb || "icons/environment/wilderness/terrain-forest-gray.webp" }, `волны подкреплений ссылаются на несуществующие цели (${reasons}) — проверьте Мастерскую сцен`);
     }
   }
 

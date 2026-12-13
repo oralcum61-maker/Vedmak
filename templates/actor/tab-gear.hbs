@@ -219,6 +219,13 @@
           <img src="{{it.img}}" alt="" loading="lazy" decoding="async">
           <a class="bag-item-name" data-action="itemEdit">{{it.name}}{{#if it.many}} <b>×{{it.qty}}</b>{{/if}}</a>
           {{#if it.total}}<span class="bag-item-w">{{it.total}} кг</span>{{/if}}
+          {{#if it.canUse}}
+            {{#if (eq it.useAction "useAlchemical")}}
+            <a class="bag-use" data-action="useAlchemical" data-tooltip="{{it.useLabel}}"><i class="fa-solid {{it.useIcon}}"></i></a>
+            {{else}}
+            <a class="bag-use" data-action="useBagConsumable" data-tooltip="{{it.useLabel}}"><i class="fa-solid {{it.useIcon}}"></i></a>
+            {{/if}}
+          {{/if}}
           <a class="bag-out" data-action="containerTakeOut" data-tooltip="Достать"><i class="fa-solid fa-arrow-up-from-bracket"></i></a>
           {{!-- Для меню правой кнопкой (item-menu.mjs): сами кнопки спрятаны стилем --}}
           <div class="item-tools">

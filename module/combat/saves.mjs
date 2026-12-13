@@ -365,6 +365,20 @@ export async function clearStatusCheck(actor, statusId, { skipDialog = false } =
 const VALID_WOUND_STATES = new Set(["fresh", "stabilized", "treated"]);
 const HEAL_CHECK_TITLE_RE = /перв\w*\s+помощ|лечащ\w*\s+прикосновен|рук[аи]\s+целител|сотворен\w*\s+заклинан|магическ\w*\s+лечен/i;
 
+function isPureD10Roll(r) {
+  if (!r) return false;
+  const f = String(r.formula ?? "").replace(/\s+/g, "").toLowerCase();
+  if (f !== "1d10" && f !== "1d10x10") return false;
+  if ((r.terms?.length ?? 1) !== 1) return false;
+  const dice = r.dice ?? [];
+  if (dice.length !== 1) return false;
+  const die = dice[0];
+  if (die.faces !== 10 || die.number !== 1) return false;
+  const active = (die.results ?? []).filter(x => x.active !== false);
+  if (!active.length || active.some(x => !Number.isInteger(x.result) || x.result < 1 || x.result > 10)) return false;
+  return active.reduce((s, x) => s + x.result, 0) === Number(r.total);
+}
+
 registerGMHandler("updateCritWound", async ({ actorUuid, itemId, state, healingDays }, userId) => {
   const patient = resolveActor(actorUuid);
   const wound = patient?.items?.get(itemId);
@@ -395,28 +409,34 @@ registerGMHandler("updateCritWound", async ({ actorUuid, itemId, state, healingD
       if (f?.critTreatApplied) return false;
       const chk = f?.check;
       if (!chk?.success || !HEAL_CHECK_TITLE_RE.test(String(chk.title ?? ""))) return false;
-      const speakerActor = m.speaker?.actor ? game.actors.get(m.speaker.actor) : null;
-      if (speakerActor && !userOwnsAny(userId, speakerActor)) return false;
+      const speakerActor = (m.speaker?.scene && m.speaker?.token
+        ? game.scenes?.get(m.speaker.scene)?.tokens?.get(m.speaker.token)?.actor
+        : null) ?? (m.speaker?.actor ? game.actors.get(m.speaker.actor) : null);
+      if (!speakerActor || !userOwnsAny(userId, speakerActor)) return false;
       const ct = f?.critTreat;
-      if (ct) {
-        if (ct.patientUuid !== patient.uuid || ct.itemId !== wound.id) return false;
-        if ((state === "treated") !== (ct.mode === "treat")) return false;
+      if (!ct || ct.patientUuid !== patient.uuid || ct.itemId !== wound.id) return false;
+      if ((state === "treated") !== (ct.mode === "treat")) return false;
+      if (!Number.isFinite(chk.dc) || chk.dc < minDc) return false;
+      const mainRoll = m.rolls[0];
+      if (!isPureD10Roll(mainRoll)) return false;
+      const natural = Number(mainRoll.dice?.[0]?.results?.[0]?.result);
+      if (!Number.isFinite(natural) || !Number.isFinite(chk.base)) return false;
+      if (natural === 1 && !isPureD10Roll(m.rolls[1])) return false;
+      if (natural !== 1 && m.rolls.length !== 1) return false;
+      if (Array.isArray(chk.parts)) {
+        const sum = chk.parts.reduce((s, p) => s + (Number(p?.value) || 0), 0) + (Number(chk.luck) || 0);
+        if (sum !== chk.base) return false;
       }
-      if (Number.isFinite(chk.dc) && chk.dc < minDc) return false;
-      const d10 = m.rolls[0]?.total;
-      if (!Number.isFinite(d10) || !Number.isFinite(chk.base)) return false;
-      if (speakerActor) {
-        const hh = hasHealingHands(speakerActor)
-          ? (speakerActor.system.profession.system.definingSkill.value ?? 0) + (speakerActor.system.stats?.cra?.effective ?? 0)
-          : 0;
-        const maxBase = Math.max(hh, speakerActor.system.skills?.firstAid?.base ?? 0, speakerActor.system.skills?.spellCasting?.base ?? 0)
-          + (speakerActor.system.luck?.max ?? 10) + 15;
-        if (chk.base > maxBase) return false;
-      }
-      const realTotal = m.rolls.length > 1
-        ? Math.max(Math.min(chk.base, 0), chk.base - (m.rolls[1]?.total ?? 0))
-        : chk.base + d10;
-      if (Number.isFinite(chk.dc) && realTotal <= chk.dc) return false;
+      const hh = hasHealingHands(speakerActor)
+        ? (speakerActor.system.profession.system.definingSkill.value ?? 0) + (speakerActor.system.stats?.cra?.effective ?? 0)
+        : 0;
+      const maxBase = Math.max(hh, speakerActor.system.skills?.firstAid?.base ?? 0, speakerActor.system.skills?.spellCasting?.base ?? 0)
+        + (speakerActor.system.luck?.max ?? 10) + 15;
+      if (chk.base > maxBase) return false;
+      const realTotal = natural === 1
+        ? Math.max(Math.min(chk.base, 0), chk.base - Number(m.rolls[1].total))
+        : chk.base + Number(mainRoll.total);
+      if (!(realTotal > chk.dc)) return false;
       return true;
     });
     if (!proof) {

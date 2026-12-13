@@ -14,6 +14,9 @@
              data-tooltip="Решительность в текущей дуэли: вместо ПЗ" aria-label="Решительность">
       <span class="max">/ {{verbal.resolve.max}}{{#if verbal.resolve.penalty}} <em class="vo-pen-tag" data-tooltip="Стойкий штраф от поражений в словесных дуэлях (базовый максимум: {{verbal.resolve.baseMax}})">(−{{verbal.resolve.penalty}} усталость духа)</em>{{/if}}</span>
       <div class="duel-foot-btns">
+        <button type="button" class="turn-btn" data-action="openVerbalDuel" data-tooltip="Открыть общий трекер словесной дуэли (шкалы Решительности всех участников и лог)">
+          Трекер дуэли
+        </button>
         {{#if verbal.showIndulgence}}
         <button type="button" class="turn-btn" data-action="duelIndulgence" data-tooltip="Восстановить стойкий штраф Решительности через Потворства (ночлег, еда, удовольствия)">
           Потворства

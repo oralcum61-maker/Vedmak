@@ -175,8 +175,10 @@ export async function regenStartOfTurn(actor) {
   const hp = actor.system.hp;
   if (hp.value >= hp.max) return [];
   const heal = Math.min(regen.amount, hp.max - hp.value);
-  await actor.update({ "system.hp.value": hp.value + heal });
-  return [`Регенерация: +${heal} ПЗ (${hp.value + heal}/${hp.max}).`];
+  const nextHp = hp.value + heal;
+  const maxHp = hp.max;
+  await actor.update({ "system.hp.value": nextHp });
+  return [`Регенерация: +${heal} ПЗ (${nextHp}/${maxHp}).`];
 }
 
 /** Высота токена над полом своего этажа (учитывает elevation.base в v14). */

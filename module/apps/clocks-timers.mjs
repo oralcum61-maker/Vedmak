@@ -228,7 +228,8 @@ function renderTimerHud() {
   }
 }
 
-export function handleTimerBroadcast(data) {
+export function handleTimerBroadcast(data, senderId = null) {
+  if (senderId && !game.users.get(senderId)?.isGM) return;
   if (!data || data.action === "stop") {
     activeTimer = null;
     if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
@@ -236,11 +237,11 @@ export function handleTimerBroadcast(data) {
     return;
   }
   if (data.action === "start") {
-    const durationSec = Math.max(5, Math.min(3600, Number(data.seconds) || 30));
+    const durationSec = Math.max(1, Math.min(3600, Number(data.durationSec ?? data.seconds) || 60));
     activeTimer = {
       label: String(data.label || "Время на решение!").slice(0, 80),
       durationSec,
-      endAt: Number(data.endAt) || (Date.now() + durationSec * 1000),
+      endAt: Date.now() + durationSec * 1000,
       chimed: false
     };
     playSound("ui-turn");
@@ -253,10 +254,10 @@ export function handleTimerBroadcast(data) {
 export function startCountdownTimer(seconds = 30, label = "Время на решение!") {
   if (!game.user?.isGM) return refuse("Запускать таймер может только ведущий.");
   const sec = Math.max(5, Math.min(3600, Number(seconds) || 30));
-  const payload = { action: "start", seconds: sec, label: String(label || "Время на решение!"), endAt: Date.now() + sec * 1000 };
+  const payload = { action: "start", seconds: sec, durationSec: sec, label: String(label || "Время на решение!") };
   handleTimerBroadcast(payload);
   broadcast("gmTimer", payload);
-  return payload;
+  return { ...payload, endAt: activeTimer?.endAt ?? (Date.now() + sec * 1000) };
 }
 
 export function stopCountdownTimer() {
@@ -270,7 +271,7 @@ let clocksRegistered = false;
 export function registerClocksHooks() {
   if (clocksRegistered) return;
   clocksRegistered = true;
-  registerBroadcast("gmTimer", handleTimerBroadcast);
+  registerBroadcast("gmTimer", (data, senderId) => handleTimerBroadcast(data, senderId));
   Hooks.once("ready", () => renderClocksHud());
 }
 

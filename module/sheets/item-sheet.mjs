@@ -292,9 +292,17 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
   }
 
   /** Без права правки (наблюдатель, компендиум): строки и эффекты не добавить и не удалить — кнопки спрятаны. */
-  _onRender(context, options) {
-    super._onRender(context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     markLockedActions(this, { view: VIEW_ACTIONS, inert: INERT_ACTIONS });
+    if (!this.isEditable) {
+      for (const el of this.element.querySelectorAll("button[data-action]")) {
+        if (!VIEW_ACTIONS.has(el.dataset.action)) continue;
+        if (el.dataset.semDisabled === "1" || el.classList.contains("vd-locked") || el.classList.contains("vd-inert")) continue;
+        el.disabled = false;
+        el.removeAttribute("disabled");
+      }
+    }
   }
 
   /** Смена вкладки — новая проявляется (PLAN 4.67). */

@@ -32,11 +32,17 @@
 
   {{> "systems/vedmak/templates/actor/parts/vitals-rail.hbs"}}
 
-  {{!-- Удача жетонами — теми же, что в окнах бросков --}}
+  {{!-- Удача жетонами — интерактивные кнопки (клик ставит i, повтор по верхнему — −1) --}}
   <div class="rail-luck" data-tooltip="Удача: тратится на любой бросок">
     <span class="cap">УДАЧА</span>
-    <div class="dots" role="img" aria-label="Удача {{system.luck.value}} из {{system.luck.max}}">
-      {{#each luckDots}}<span class="dot{{#if on}} on{{/if}}"></span>{{/each}}
+    <div class="dots" role="group" aria-label="Удача {{system.luck.value}} из {{system.luck.max}}">
+      {{#each luckDots}}
+        {{#if (or @root.owner @root.isGM)}}
+        <button type="button" class="dot{{#if on}} on{{/if}}" data-action="setLuck" data-value="{{value}}" data-tooltip="Удача: {{value}} из {{@root.system.luck.max}}" aria-label="Задать Удачу {{value}}"></button>
+        {{else}}
+        <span class="dot{{#if on}} on{{/if}}"></span>
+        {{/if}}
+      {{/each}}
     </div>
     <input type="number" name="system.luck.value" value="{{system.luck.value}}" aria-label="Удача">
     <a data-action="restoreLuck" data-tooltip="Новая партия: восстановить Удачу"><i class="fa-solid fa-rotate"></i></a>

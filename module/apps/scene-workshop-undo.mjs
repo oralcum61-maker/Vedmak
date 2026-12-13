@@ -38,6 +38,7 @@ export function snapshotSceneState(scene, docNames = []) {
   const snap = { scene: null, docs: {} };
   for (const name of docNames) {
     if (name === "Scene") {
+      const calFlag = scene.getFlag?.("vedmak", "calendar");
       snap.scene = {
         width: scene.width,
         height: scene.height,
@@ -54,7 +55,7 @@ export function snapshotSceneState(scene, docNames = []) {
         playlist: scene._source?.playlist ?? null,
         playlistSound: scene._source?.playlistSound ?? null,
         transition: foundry.utils.deepClone(scene._source?.transition ?? {}),
-        "flags.vedmak.calendar": scene.getFlag?.("vedmak", "calendar")
+        "flags.vedmak.calendar": calFlag === undefined ? undefined : foundry.utils.deepClone(calFlag)
       };
       continue;
     }
@@ -143,7 +144,16 @@ async function applyDiff(scene, diff, reverse = true) {
     }
     if (toUpdate.length) {
       const opts = docName === "Token" ? { animate: false } : {};
-      await scene.updateEmbeddedDocuments(docName, foundry.utils.deepClone(toUpdate), opts);
+      const FR = foundry.data?.operators?.ForcedReplacement;
+      const cloned = foundry.utils.deepClone(toUpdate);
+      if (FR) {
+        for (const obj of cloned) {
+          obj.flags = typeof FR.create === "function" ? FR.create(obj.flags ?? {}) : new FR(obj.flags ?? {});
+        }
+      } else {
+        opts.recursive = false;
+      }
+      await scene.updateEmbeddedDocuments(docName, cloned, opts);
     }
     if (toDelete.length) {
       // Нельзя удалить последний этаж сцены
@@ -153,7 +163,14 @@ async function applyDiff(scene, diff, reverse = true) {
   }
   const scPatch = reverse ? diff.sceneBefore : diff.sceneAfter;
   if (scPatch) {
-    await scene.update(foundry.utils.deepClone(scPatch));
+    const cloned = foundry.utils.deepClone(scPatch);
+    if ("flags.vedmak.calendar" in scPatch && scPatch["flags.vedmak.calendar"] === undefined) {
+      const FD = foundry.data?.operators?.ForcedDeletion;
+      if (FD) cloned["flags.vedmak.calendar"] = typeof FD.create === "function" ? FD.create() : new FD();
+      else if (typeof globalThis._del !== "undefined") cloned["flags.vedmak.calendar"] = globalThis._del;
+      else delete cloned["flags.vedmak.calendar"];
+    }
+    await scene.update(cloned);
   }
 }
 

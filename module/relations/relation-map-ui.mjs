@@ -329,7 +329,7 @@ export class RelationMapView {
     bar.querySelector('[data-rm="add"]').hidden = this.readOnly || noMap;
     bar.querySelector('[data-rm="image"]').hidden = this.readOnly || noMap;
     bar.querySelector('[data-rm="place"]').hidden = !this.focusUuid || !!focusNode || this.readOnly || noMap
-      || this.full.nodes.some(n => n.uuid === this.focusUuid);
+      || this.map.nodes.some(n => n.uuid === this.focusUuid);
     const focusBtn = bar.querySelector('[data-rm="focus"]');
     focusBtn.hidden = !focusNode;
     if (!focusNode) this.focusOnly = false;
@@ -1464,7 +1464,7 @@ export class RelationMapView {
   /** «+ Актёр»: актёры, которых видно пользователю (ведущему — все), поиском по имени. */
   openAddMenu(btn) {
     this.popRefresh = null;
-    const onMap = new Set(this.full.nodes.map(n => n.uuid).filter(Boolean));
+    const onMap = new Set(this.map.nodes.map(n => n.uuid).filter(Boolean));
     const actors = game.actors.filter(a => this.gm || a.testUserPermission(game.user, "LIMITED"))
       .sort((x, y) => compareRu(x.name, y.name));
     const { box, s } = this.stageBox();

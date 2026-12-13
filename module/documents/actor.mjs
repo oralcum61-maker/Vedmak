@@ -15,6 +15,9 @@ import { socialModifier } from "../config/character.mjs";
 import { postCard } from "../util.mjs";
 import { stubbornOffer } from "../character/stubborn.mjs";
 
+/** Внутренний символ-токен для доверенных правок О.У. и `flags.vedmak.ipLog` из `advancement.mjs`. */
+export const ALLOW_IP_UPDATE = Symbol("vedmakAllowIp");
+
 export class VedmakActor extends Actor {
 
   /** Доступная Удача (у чудовищ нет). */
@@ -263,39 +266,97 @@ export class VedmakActor extends Actor {
 
   async _preUpdate(changed, options, user) {
     const isGM = Boolean(user ? user.isGM : game.user?.isGM);
-    if (this.type === "character" && !isGM && changed.system) {
-      // Ручную правку социального статуса задаёт только ведущий
-      if (changed.system.social && "override" in changed.system.social) {
-        delete changed.system.social.override;
-      }
-      // Личный розыск и репутацию фракций меняет только ведущий (напрямую или через сокет-обработчики)
-      for (const key of Object.keys(changed.system)) {
-        const clean = key.replace(/^[^a-zA-Z0-9_]+/, "");
-        if (clean === "wanted" || clean === "factionStandings") delete changed.system[key];
-      }
-      // Запрет самовольного увеличения О.У. не-ГМ (снижение через прокачку или флаг options.vedmakAllowIp разрешено)
-      if (!options?.vedmakAllowIp) {
-        const ipPatch = changed.system.improvementPoints;
-        if (ipPatch && typeof ipPatch === "object") {
-          const curVal = Number(this.system?.improvementPoints?.value ?? 0);
-          const curTot = Number(this.system?.improvementPoints?.total ?? 0);
-          if ("value" in ipPatch) {
-            const nextVal = Number(ipPatch.value);
-            if (!Number.isFinite(nextVal) || nextVal > curVal) delete ipPatch.value;
+    const allowIp = Boolean(options?.[ALLOW_IP_UPDATE]);
+    if (this.type === "character" && !isGM && changed && typeof changed === "object") {
+      const stripOp = k => String(k).replace(/^[^a-zA-Z0-9_]+/, "");
+      const unwrapObj = v => {
+        if (!v || typeof v !== "object") return null;
+        if (v.constructor?.name === "ForcedReplacement" && v.value && typeof v.value === "object") return v.value;
+        return v;
+      };
+      for (const topKey of Object.keys(changed)) {
+        const cleanTop = stripOp(topKey);
+        const topHasOp = cleanTop !== topKey || changed[topKey]?.constructor?.name === "ForcedReplacement";
+        if (cleanTop === "system") {
+          // Полная подмена `system` (==system / ForcedReplacement) не-ГМ запрещена: иначе стираются защищённые поля
+          if (topHasOp) {
+            delete changed[topKey];
+            continue;
           }
-          if ("total" in ipPatch) {
-            const nextTot = Number(ipPatch.total);
-            if (!Number.isFinite(nextTot) || nextTot > curTot) delete ipPatch.total;
+          const sys = unwrapObj(changed[topKey]);
+          if (!sys) continue;
+          for (const key of Object.keys(sys)) {
+            const clean = stripOp(key);
+            const hasOp = clean !== key || sys[key]?.constructor?.name === "ForcedReplacement";
+            // Ручную правку социального статуса задаёт только ведущий
+            if (clean === "social") {
+              if (hasOp) {
+                delete sys[key];
+              } else {
+                const soc = unwrapObj(sys[key]);
+                if (soc) {
+                  for (const sk of Object.keys(soc)) {
+                    if (stripOp(sk) === "override") delete soc[sk];
+                  }
+                }
+              }
+              continue;
+            }
+            // Личный розыск и репутацию фракций меняет только ведущий (напрямую или через сокет-обработчики)
+            if (clean === "wanted" || clean === "factionStandings") {
+              delete sys[key];
+              continue;
+            }
+            // Запрет самовольного увеличения О.У. не-ГМ (разрешено только через advancement.mjs с ALLOW_IP_UPDATE)
+            if (clean === "improvementPoints" && !allowIp) {
+              if (hasOp) {
+                delete sys[key];
+                continue;
+              }
+              const ipPatch = unwrapObj(sys[key]);
+              if (ipPatch) {
+                const curVal = Number(this.system?.improvementPoints?.value ?? 0);
+                const curTot = Number(this.system?.improvementPoints?.total ?? 0);
+                for (const k of Object.keys(ipPatch)) {
+                  const ck = stripOp(k);
+                  const kHasOp = ck !== k || ipPatch[k]?.constructor?.name === "ForcedReplacement";
+                  if (ck === "value") {
+                    const nextVal = Number(ipPatch[k]);
+                    if (kHasOp || !Number.isFinite(nextVal) || nextVal > curVal) delete ipPatch[k];
+                  } else if (ck === "total") {
+                    const nextTot = Number(ipPatch[k]);
+                    if (kHasOp || !Number.isFinite(nextTot) || nextTot > curTot) delete ipPatch[k];
+                  }
+                }
+                if (!Object.keys(ipPatch).length) delete sys[key];
+              } else {
+                delete sys[key];
+              }
+            }
           }
-          for (const k of Object.keys(ipPatch)) {
-            const clean = k.replace(/^[^a-zA-Z0-9_]+/, "");
-            if (clean !== k && (clean === "value" || clean === "total")) delete ipPatch[k];
+        } else if (cleanTop === "flags" && !allowIp) {
+          // Запрет подделки журнала отката О.У. (flags.vedmak.ipLog) не-ГМ в обход advancement.mjs (PLAN 4.366)
+          if (topHasOp) {
+            delete changed[topKey];
+            continue;
           }
-          if (!Object.keys(ipPatch).length) delete changed.system.improvementPoints;
-        }
-        for (const k of Object.keys(changed.system)) {
-          const clean = k.replace(/^[^a-zA-Z0-9_]+/, "");
-          if (clean !== k && clean === "improvementPoints") delete changed.system[k];
+          const f = unwrapObj(changed[topKey]);
+          if (!f) continue;
+          for (const k of Object.keys(f)) {
+            const clean = stripOp(k);
+            if (clean !== "vedmak") continue;
+            const vedHasOp = clean !== k || f[k]?.constructor?.name === "ForcedReplacement";
+            if (vedHasOp) {
+              delete f[k];
+              continue;
+            }
+            const ved = unwrapObj(f[k]);
+            if (ved) {
+              for (const fk of Object.keys(ved)) {
+                if (stripOp(fk) === "ipLog") delete ved[fk];
+              }
+            }
+          }
         }
       }
     }

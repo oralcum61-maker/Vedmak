@@ -4,7 +4,7 @@ import { CRAFTING, ALCHEMY_KINDS } from "../../config/crafting.mjs";
 import { MONSTER_CLASSES } from "../../data/actor/monster.mjs";
 import { buildSkillParts } from "../../core/skill-parts.mjs";
 import { performCheck, dialogCheck } from "../../dice/check.mjs";
-import { resolveActor, asGM, registerGMHandler, userOwnsAny, verifiedCheckTotal, actorVisibleOnScene } from "../../core/sockets.mjs";
+import { resolveActor, asGM, registerGMHandler, userOwnsAny, verifiedCheckTotal, actorVisibleOnScene, findRecentMessage } from "../../core/sockets.mjs";
 import { alchemyAuto, rollCount } from "../../config/alchemy-auto.mjs";
 import { peEnabled, peNorm, ANTIVENOMS } from "../../config/performance-enhancing.mjs";
 import { findItemData, giveItem } from "../craft.mjs";
@@ -181,6 +181,11 @@ registerGMHandler("alchemyAntivenom", async ({ actorUuid, itemId, targetUuid, ma
   if (!item || item.type !== "alchemical" || (item.system.quantity ?? 0) <= 0
     || !target || !["character", "monster"].includes(target.type)
     || !userOwnsAny(userId, actor)) return;
+  const user = game.users.get(userId);
+  if (!user?.isGM && target !== actor && !userOwnsAny(userId, target)
+    && !(actorVisibleOnScene(target) && (!target.token || target.token.parent?.active || target.token.parent === canvas?.scene))) {
+    return console.warn(`vedmak | отклонено противоядие на невидимую цель от ${user?.name ?? userId}`);
+  }
   const av = ANTIVENOMS[peNorm(item.name)];
   if (!av) return console.warn(`vedmak | отклонено неизвестное противоядие «${item.name}» от ${game.users.get(userId)?.name ?? userId}`);
   const m = Math.max(1, Math.min(40, Math.floor(Number(margin ?? (av.general ? rounds : minutes)) || 1)));
@@ -203,9 +208,23 @@ registerGMHandler("alchemyAntivenom", async ({ actorUuid, itemId, targetUuid, ma
  */
 /** Минимальная ПБ цели забора крови: СЛ = 10 + она. */
 function bloodMinSp(chosen) {
-  return chosen.type === "monster"
-    ? Math.max(0, Number(chosen.system.armor) || 0)
-    : Math.min(...["head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"].map(loc => Math.max(0, Number(chosen.system.spFor?.(loc)) || 0)));
+  const locs = Object.values(chosen?.system?.derived?.armor ?? {});
+  if (locs.length) {
+    return Math.min(...locs.map(l => Math.max(0, Number(l?.sp) || 0)));
+  }
+  return Math.max(0, Number(chosen?.system?.armor) || 0);
+}
+
+/** Проверка, что бросок сообщения — честный 1d10 (без приписанных констант или лишних костей). */
+function isPureD10Roll(roll) {
+  if (!roll || !Array.isArray(roll.dice) || roll.dice.length !== 1) return false;
+  if (Array.isArray(roll.terms) && roll.terms.length !== 1) return false;
+  const die = roll.dice[0];
+  if (!die || die.faces !== 10 || die.number !== 1) return false;
+  const formula = String(roll.formula ?? "").replace(/\s+/g, "").toLowerCase();
+  if (formula !== "1d10x10" && formula !== "1d10") return false;
+  const sum = (die.results ?? []).reduce((s, r) => s + (r?.active === false ? 0 : (Number(r?.result) || 0)), 0);
+  return sum === Number(roll.total);
 }
 
 export async function drawBlood(actor, target = null, { skipDialog = false, mod = 0 } = {}) {
@@ -253,6 +272,8 @@ export async function drawBlood(actor, target = null, { skipDialog = false, mod 
   return msg;
 }
 
+const CONSUMED_DRAW_BLOOD_MSGS = new Set();
+
 registerGMHandler("peDrawBloodDamage", async ({ messageId, actorUuid, targetUuid }, userId) => {
   if (!peEnabled()) return;
   const user = game.users.get(userId);
@@ -260,17 +281,33 @@ registerGMHandler("peDrawBloodDamage", async ({ messageId, actorUuid, targetUuid
   const target = resolveActor(targetUuid);
   if (!actor || !target || !["character", "monster"].includes(target.type) || !userOwnsAny(userId, actor)) return;
   if (!user?.isGM) {
-    const msg = messageId ? game.messages.get(messageId) : null;
+    if (!messageId || CONSUMED_DRAW_BLOOD_MSGS.has(messageId)) {
+      return console.warn(`vedmak | отклонён повторный забор крови от ${user?.name ?? userId}`);
+    }
+    const msg = game.messages.get(messageId)
+      ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 });
     const db = msg?.flags?.vedmak?.alchemy?.drawBlood;
     if (!msg || msg.author?.id !== userId || !db?.success || db.damageDone || db.targetUuid !== targetUuid || !hasSurgicalTools(actor)) {
       return console.warn(`vedmak | отклонён забор крови от ${user?.name ?? userId}`);
     }
-    // Аудит R3 (SEC-8): успех — по настоящему броску, СЛ не ниже книжной, цель видна на сцене
-    const total = verifiedCheckTotal(msg, db);
+    // Аудит R3 (SEC-8): успех — по настоящему чистому 1d10 броску, основа в пределах навыка, СЛ не ниже книжной, цель видна на активной сцене
+    const mainRoll = msg.rolls?.[0];
+    const natural = Number(mainRoll?.dice?.[0]?.results?.[0]?.result);
+    const pureDice = isPureD10Roll(mainRoll) && (natural !== 1 || isPureD10Roll(msg.rolls?.[1]));
+    const skillBase = Number(actor.system?.skills?.firstAid?.base ?? 0);
+    const maxLuck = Math.max(0, Number(actor.system?.luck?.max ?? actor.system?.stats?.luck?.total ?? 10));
+    const maxBase = skillBase + maxLuck + 10;
+    const total = pureDice ? verifiedCheckTotal(msg, db) : null;
     const minDc = 10 + bloodMinSp(target);
-    if (total === null || Number(db.dc) < 10 || Number(db.dc) < minDc || !(total > Number(db.dc))
-      || (target !== actor && !userOwnsAny(userId, target) && !actorVisibleOnScene(target))) {
+    const visibleOnActive = actorVisibleOnScene(target)
+      && (!target.token || target.token.parent?.active || target.token.parent === canvas?.scene);
+    if (total === null || Number(db.base) > maxBase || Number(db.dc) < 10 || Number(db.dc) < minDc || !(total > Number(db.dc))
+      || (target !== actor && !userOwnsAny(userId, target) && !visibleOnActive)) {
       return console.warn(`vedmak | отклонён забор крови без настоящего броска от ${user?.name ?? userId}`);
+    }
+    CONSUMED_DRAW_BLOOD_MSGS.add(messageId);
+    if (CONSUMED_DRAW_BLOOD_MSGS.size > 300) {
+      CONSUMED_DRAW_BLOOD_MSGS.delete(CONSUMED_DRAW_BLOOD_MSGS.values().next().value);
     }
     await msg.setFlag("vedmak", "alchemy.drawBlood.damageDone", true);
   }

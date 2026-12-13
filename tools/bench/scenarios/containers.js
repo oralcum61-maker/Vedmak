@@ -128,15 +128,21 @@ try {
     ok(CR.countNamed(hero, "Прогон: Вербена") === 4, "в ларе, который несут, — тоже считается");
     await sheet.render(true);
     sheet.changeTab?.("craft", "primary");
+    sheet.changeTab?.("components", "craft");
     await sheet.render();
-    await until(() => sheet.element.querySelector(".craft-tab"), 4000);
-    await wait(300);
-    ok(!sheet.element.querySelector(`.craft-tab [data-item-id="${comp.id}"]`), "компонент в ларе не показан на вкладке «Ремесло»");
+    await until(() => sheet.element.querySelector(`.craft-tab [data-item-id="${comp.id}"]`), 4000);
+    ok(!!sheet.element.querySelector(`.craft-tab [data-item-id="${comp.id}"]`), "компонент в носимом ларе показан на вкладке «Ремесло»");
     sheet.changeTab?.("gear", "primary");
     await sheet.render();
     await until(() => sheet.element.querySelector(`.bag [data-item-id="${comp.id}"]`), 4000);
     ok(!!sheet.element.querySelector(`.bag [data-item-id="${comp.id}"]`), "…он виден в панели ларя на «Снаряжении»");
     await bag.update({ "system.stored": true });
+    sheet.changeTab?.("craft", "primary");
+    sheet.changeTab?.("components", "craft");
+    await sheet.render();
+    await until(() => sheet.element.querySelector(".craft-tab"), 4000);
+    await wait(250);
+    ok(!sheet.element.querySelector(`.craft-tab [data-item-id="${comp.id}"]`), "ларь не при себе — компонент скрыт на вкладке «Ремесло»");
     ok(CR.countNamed(hero, "Прогон: Вербена") === 0 && !CR.buildCraftInventoryIndex(hero).byName.has("прогон: вербена"),
       "ларь не при себе — компонент в дело не идёт");
     await bag.update({ "system.stored": false });

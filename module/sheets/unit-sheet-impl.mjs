@@ -27,6 +27,7 @@ const TIER_ICONS = {
 const TextEditor = foundry.applications.ux.TextEditor.implementation;
 
 const TABS = { unit: "Отряд", training: "Обучение", notes: "Летопись" };
+const UNIT_VIEW_ACTIONS = new Set(["unitTab", "openActor"]);
 
 /** Эффект ступени обучения подписью: «+1 к силе», «+2 против конницы», «1d3 бойцов выживает в раунд». */
 export function unitEffectLabel(e) {
@@ -200,7 +201,14 @@ export class UnitSheetImpl {
   static _onTab(event, target) { this.tab = target.dataset.tab; this.render(); }
 
   /** Движение, как у листа персонажа (PLAN 4.212): вкладка проявляется, числа и шкалы — перетекают и вспыхивают. */
-  _onRender(context, options) {
+  async _onRender(context, options) {
+    if (!this.isEditable && this.element) {
+      for (const el of this.element.querySelectorAll("button[data-action]")) {
+        if (!UNIT_VIEW_ACTIONS.has(el.dataset.action) || el.dataset.semDisabled === "1") continue;
+        el.disabled = false;
+        el.removeAttribute("disabled");
+      }
+    }
     bindRealmKeys(this); restoreTabFocus(this);
     animateRealm(this, this.element, this.actor.uuid, this.tab);
     // Только что взятая ступень обучения и новая ступень снаряжения — вспыхивают (PLAN 4.240)
@@ -262,6 +270,7 @@ export class UnitSheetImpl {
   static _onTreeEdit() { this.treeEdit = !this.treeEdit; this.render(); }
 
   static async _onTreeAdd(event, target) {
+    if (!game.user.isGM) return;
     const sys = foundry.utils.deepClone(this.actor._source.system);
     treeAdd(sys, target.dataset.kind, target.dataset.path, {
       node: () => ({ name: "Новая ступень", description: "", rank: 0, weapons: 0, armor: 0, weeks: 1, cost: [], effects: [] }),
@@ -271,6 +280,7 @@ export class UnitSheetImpl {
   }
 
   static async _onTreeDel(event, target) {
+    if (!game.user.isGM) return;
     const sys = foundry.utils.deepClone(this.actor._source.system);
     treeDel(sys, target.dataset.path, target.dataset.index);
     await this.actor.update({ "system.branches": sys.branches, "system.upgrades": sys.upgrades, "system.research": sys.research });

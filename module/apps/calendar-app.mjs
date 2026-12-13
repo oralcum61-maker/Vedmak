@@ -165,8 +165,9 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const map = new Map();
     const isGM = !!game.user?.isGM;
     const push = (worldTime, ev) => {
+      if (worldTime == null || worldTime === "") return;
       const wt = Number(worldTime);
-      if (!Number.isFinite(wt) || wt < 0) return;
+      if (!Number.isFinite(wt)) return;
       const di = Math.floor(wt / DAY);
       const arr = map.get(di) ?? [];
       arr.push({ ...ev, timeLabel: dateOf(wt).timeLabel });
@@ -179,7 +180,7 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
       }
       try {
         for (const r of game.settings.get("vedmak", "diplomatRumors")?.list ?? []) {
-          if (!r.notified && r.deliverAt) {
+          if (!r.notified && r.deliverAt != null && r.deliverAt !== "" && Number.isFinite(Number(r.deliverAt))) {
             push(r.deliverAt, { kind: "rumor", icon: "fa-solid fa-envelope", label: `Слух фракции: ${r.factionName || r.title || "донесение"}` });
           }
         }
@@ -188,7 +189,7 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     try {
       for (const m of game.settings.get("vedmak", "mysteries")?.list ?? []) {
-        if (m.solved || !Number.isFinite(Number(m.deadlineAt))) continue;
+        if (m.solved || m.deadlineAt == null || m.deadlineAt === "" || !Number.isFinite(Number(m.deadlineAt))) continue;
         if (!isGM && !m.visible) continue;
         push(m.deadlineAt, { kind: "inv", icon: "fa-solid fa-magnifying-glass", label: `Дедлайн тайны: ${m.goal || "Расследование"}` });
       }
@@ -198,7 +199,7 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
       for (const c of game.settings.get("vedmak", "contracts")?.list ?? []) {
         if (c.status === "done" || c.status === "failed") continue;
         const dDays = Math.floor(Number(c.deadlineDays) || 0);
-        if (dDays > 0 && Number.isFinite(Number(c.createdAt))) {
+        if (dDays > 0 && c.createdAt != null && c.createdAt !== "" && Number.isFinite(Number(c.createdAt))) {
           push(Number(c.createdAt) + dDays * DAY, { kind: "ctr", icon: "fa-solid fa-scroll", label: `Срок заказа: ${c.title || "Заказ"}` });
         }
       }
@@ -207,23 +208,24 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const a of game.actors ?? []) {
       if (a.type === "loot" && Array.isArray(a.system?.orders)) {
         for (const o of a.system.orders) {
-          if (o.status === "pending" && Number(o.readyAt) > 0) {
+          if (o.status === "pending" && o.readyAt != null && o.readyAt !== "" && Number.isFinite(Number(o.readyAt))) {
             push(o.readyAt, { kind: "order", icon: "fa-solid fa-hammer", label: `Заказ готов (${a.name}): ${o.itemName || o.name || "изделие"}` });
           }
         }
       } else if (a.type === "estate" && (isGM || a.isOwner)) {
         for (const add of a.system?.additions ?? []) {
-          if (add.status === "building" && Number(add.finishAt) > 0) {
+          if (add.status === "building" && add.finishAt != null && add.finishAt !== "" && Number.isFinite(Number(add.finishAt))) {
             push(add.finishAt, { kind: "estate", icon: "fa-solid fa-landmark", label: `${a.name}: постройка готова` });
           }
         }
         for (const fort of a.system?.fortifications ?? []) {
-          if (fort.status === "building" && Number(fort.finishAt) > 0) {
+          if (fort.status === "building" && fort.finishAt != null && fort.finishAt !== "" && Number.isFinite(Number(fort.finishAt))) {
             push(fort.finishAt, { kind: "estate", icon: "fa-solid fa-chess-rook", label: `${a.name}: укрепление готово` });
           }
         }
-        if (Number(a.system?.harvest?.nextAt) > 0) {
-          push(a.system.harvest.nextAt, { kind: "estate", icon: "fa-solid fa-wheat-awn", label: `${a.name}: сбор урожая` });
+        const nextHarvest = a.system?.harvest?.nextAt;
+        if (nextHarvest != null && nextHarvest !== "" && Number.isFinite(Number(nextHarvest)) && (Number(nextHarvest) !== 0 || a.system?.isRural)) {
+          push(nextHarvest, { kind: "estate", icon: "fa-solid fa-wheat-awn", label: `${a.name}: сбор урожая` });
         }
       }
     }

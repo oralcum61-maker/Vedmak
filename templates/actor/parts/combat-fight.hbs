@@ -13,6 +13,7 @@
         <span class="atk-name">
           {{#if a.itemId}}<a data-action="itemEdit">{{a.label}}</a>{{else}}{{a.label}}{{/if}}
           {{#if a.oil}}<span class="tag oil">{{a.oil}}</span>{{/if}}
+          {{#if a.hasAmmo}}<span class="tag vd-ammo-tag{{#if a.ammoEmpty}} bad{{/if}}" data-tooltip="{{a.ammoTip}}">{{a.ammoCount}} {{a.ammoLabel}}</span>{{/if}}
           {{#if a.unloaded}}<span class="tag bad">Разряжен</span>{{/if}}
           {{#if a.attackSpeed}}<span class="tag">СА {{a.attackSpeed}}</span>{{/if}}
         </span>
@@ -153,6 +154,13 @@
         <button type="button" class="turn-btn quiet" data-action="controlCheck" data-tooltip="Реа + Верховая езда / Мореходство">
           Управление
         </button>
+        {{#if isCharacter}}
+        <button type="button" class="turn-btn{{#if mountStatus}} vd-mount-pill{{#if mountStatus.panic}} vd-mount-panic{{/if}}{{else}} quiet{{/if}}" data-action="mountStatus"
+                data-tooltip="{{#if mountStatus}}{{mountStatus.tip}}{{else}}Состояние скакуна: ПЗ, броня и проверка паники{{/if}}">
+          <i class="fa-solid fa-horse-head" aria-hidden="true"></i>
+          {{#if mountStatus}}{{mountStatus.name}} <b>{{mountStatus.hp}}/{{mountStatus.hpMax}}</b>{{#if mountStatus.armor}} · Бр {{mountStatus.armor}}{{/if}} · {{#if mountStatus.panic}}паника{{else}}спокоен{{/if}}{{else}}Скакун{{/if}}
+        </button>
+        {{/if}}
         <button type="button" class="turn-btn quiet" data-action="ram" data-tooltip="Таран скакуном или транспортом">
           Таран
         </button>

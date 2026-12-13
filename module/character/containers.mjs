@@ -22,6 +22,7 @@ export async function putInto(actor, item, container) {
   if (!item || !container || item.parent !== actor || container.parent !== actor) return null;
   if (item.id === container.id) return null;
   if (!isContainer(container)) return refuse(`«${container.name}» — не контейнер. Включите «Контейнер» в его свойствах.`);
+  if (container.system?.inside) return refuse("Нельзя класть вещи в контейнер, уже лежащий внутри другого контейнера.");
   if (isContainer(item) && containerContents(item, actor).items.length) {
     return refuse(`В «${item.name}» лежат вещи: контейнер с вещами в другой контейнер не кладут.`);
   }

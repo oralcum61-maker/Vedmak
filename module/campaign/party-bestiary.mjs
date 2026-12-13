@@ -3,7 +3,7 @@
 // Знания, открытые проверкой «Монстрологии» на одном unlinked-токене, навсегда сохраняются для всего вида
 // на всех сценах, отображаются в книге «Бестиарий отряда» у игроков и подсвечивают слабости в Combat HUD.
 
-import { SYSTEM_ID, esc, normName, compareRu, refuse } from "../util.mjs";
+import { SYSTEM_ID, esc, cleanHtml, normName, compareRu, refuse } from "../util.mjs";
 import { MONSTER_CLASSES, THREAT_COMPLEXITY, THREAT_DIFFICULTY } from "../data/actor/monster.mjs";
 import { RESIST_KEYS } from "../config/combat.mjs";
 import { asGM, registerGMHandler, setWorldSetting } from "../core/sockets.mjs";
@@ -105,8 +105,8 @@ export function extractMonsterCodexData(monster) {
     signHint: tac.signs || "",
     bombHint: tac.bombs || "",
     lootNames,
-    commonHtml: String(sys.commonKnowledge ?? "").trim(),
-    witcherHtml: String(sys.witcherKnowledge ?? "").trim(),
+    commonHtml: String(sys.commonKnowledge ?? "").trim() ? cleanHtml(String(sys.commonKnowledge).trim()) : "",
+    witcherHtml: String(sys.witcherKnowledge ?? "").trim() ? cleanHtml(String(sys.witcherKnowledge).trim()) : "",
     commonDC: Number(sys.knowledge?.commonDC) || 14,
     witcherDC: Number(sys.knowledge?.witcherDC) || 14
   };
@@ -194,6 +194,9 @@ export function listBestiaryEntries({ includeHiddenForGM = true } = {}) {
  */
 export function bestiaryHudHintFor(monster) {
   if (!monster || monster.type !== "monster" || monster.system?.isHumanoid) return null;
+  if (!game.user?.isGM && String(monster.getFlag?.("vedmak", "hiddenName") || monster.token?.getFlag?.("vedmak", "hiddenName") || "").trim()) {
+    return null;
+  }
   const entry = getBestiaryEntry(monster);
   if (!entry || !entry.witcherUnlocked) return null;
   const chips = [];
@@ -250,7 +253,7 @@ export async function handlePartyBestiaryOp(data, userId) {
 }
 
 export async function partyBestiaryOp(data) {
-  if (game.user?.isGM) return handlePartyBestiaryOp(data, game.user.id);
+  registerPartyBestiary();
   return asGM("partyBestiaryOp", data);
 }
 

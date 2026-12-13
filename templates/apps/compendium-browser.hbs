@@ -10,7 +10,7 @@
     </div>
     <div class="cb-search-box">
       <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-      <input type="search" name="cbSearch" value="{{query}}" placeholder="Поиск по названию…" autocomplete="off">
+      <input type="search" name="cbSearch" value="{{query}}" placeholder="Поиск по названию, эффекту, описанию…" autocomplete="off">
     </div>
   </header>
 
@@ -72,6 +72,12 @@
               <span class="cb-chip {{cls}}">{{text}}</span>
             {{/each}}
           </div>
+          {{#if preview}}
+          <details class="vd-br-preview">
+            <summary class="vd-br-summary">Описание</summary>
+            <div class="vd-br-preview-body">{{preview}}</div>
+          </details>
+          {{/if}}
         </div>
         <div class="cb-row-actions">
           <button type="button" class="cb-act cb-act-icon cb-act-fav {{#if isFav}}is-fav{{/if}}" data-action="toggleFav" data-uuid="{{uuid}}" aria-pressed="{{isFav}}" data-tooltip="В избранное" aria-label="Избранное {{name}}">

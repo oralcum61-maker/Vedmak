@@ -150,7 +150,9 @@ const ACTIONS = {
   /** Полный откат атаки ведущим (PLAN 4.363): возвращает Вын, боеприпас, разряженность, Удачу, Адреналин и невидимость. */
   async undoAttack(message) {
     if (!game.user.isGM) return ui.notifications.warn("Откатить атаку может только ведущий.");
-    const atk = message.flags?.vedmak?.attack;
+    const f = message.flags?.vedmak;
+    if (f?.defensePrompt || f?.cast) return;
+    const atk = f?.attack;
     if (!atk) return;
     if (atk.reverted) return ui.notifications.info("Эта атака уже отменена.");
     const meta = atk.undoMeta ?? {};
@@ -237,12 +239,17 @@ const ACTIONS = {
         refundNotes.push("счётчик защит −1");
       }
     }
-    // Разблокируем кнопки защиты на исходной карточке атаки
+    // Разблокируем кнопки защиты на исходной карточке атаки и на связанном приглашении скрытой атаки
+    const dk = doneKey(def.defender?.tokenUuid ?? def.defender?.actorUuid);
     const atkMsg = def.attackMessageId ? game.messages.get(def.attackMessageId) : null;
-    if (atkMsg?.flags?.vedmak?.defended) {
-      const dk = doneKey(def.defender?.tokenUuid ?? def.defender?.actorUuid);
-      if (atkMsg.flags.vedmak.defended[dk]) {
-        await atkMsg.update({ [`flags.vedmak.defended.${dk}`]: _del });
+    if (atkMsg?.flags?.vedmak?.defended?.[dk]) {
+      await atkMsg.update({ [`flags.vedmak.defended.${dk}`]: _del });
+    }
+    if (def.attackMessageId) {
+      for (const m of game.messages ?? []) {
+        if (m.flags?.vedmak?.defensePrompt?.attackMessageId === def.attackMessageId && m.flags?.vedmak?.defended?.[dk]) {
+          await m.update({ [`flags.vedmak.defended.${dk}`]: _del });
+        }
       }
     }
     const nextNotes = [...(def.notes ?? []), `Откат защиты ведущим${refundNotes.length ? ` (${refundNotes.join(", ")})` : ""}.`];
@@ -256,6 +263,7 @@ const ACTIONS = {
   async tweakRollTotal(message) {
     if (!game.user.isGM) return ui.notifications.warn("Править итог броска может только ведущий.");
     const f = message.flags?.vedmak ?? {};
+    if (f.defensePrompt || f.cast) return;
     const kind = f.attack ? "attack" : f.defense ? "defense" : f.check ? "check" : "";
     if (!kind) return;
     const delta = await foundry.applications.api.DialogV2.prompt({
@@ -284,6 +292,11 @@ const ACTIONS = {
       next.notes = [...(next.notes ?? []), noteTxt];
       const content = await renderTemplate("systems/vedmak/templates/chat/attack.hbs", { ...next, hasTargets: (next.targets?.length ?? 0) > 0 });
       await message.update({ content, "flags.vedmak.attack": next });
+      for (const m of game.messages ?? []) {
+        if (m.flags?.vedmak?.defensePrompt?.attackMessageId === message.id && m.flags?.vedmak?.attack) {
+          await m.update({ "flags.vedmak.attack.roll.total": next.roll.total });
+        }
+      }
     } else if (kind === "defense") {
       const next = foundry.utils.deepClone(f.defense);
       next.total = (Number(next.total) || 0) + delta.delta;
@@ -292,11 +305,25 @@ const ACTIONS = {
       const atkTotal = Number(next.attack?.total) || 0;
       next.margin = atkTotal - next.total;
       next.hit = next.defense === "dispel" ? next.margin >= 0 : next.margin > 0;
+      next.damageOnBlock = !next.hit && next.defense === "brawlBlock" && !next.attack?.noDamage && !next.attack?.weapon?.unarmed;
+      next.fixedLocation = next.damageOnBlock
+        ? (["rightArm", "leftArm"].includes(next.fixedLocation) ? next.fixedLocation : (Math.random() < 0.5 ? "rightArm" : "leftArm"))
+        : (next.attack?.fixedLocation || "");
       const critAllowed = !next.attack?.spell || next.attack.spell.canCrit;
-      const critLevel = next.hit && critAllowed && !next.auto && !next.attack?.noDamage ? critLevelFor(next.margin) : null;
+      const afterHit = next.hit ? (next.attack?.weapon?.ammo?.afterHit ?? 0) : 0;
+      const critLevel = next.hit && critAllowed && !next.auto && !next.attack?.noDamage ? critLevelFor(next.margin + afterHit) : null;
       next.critLevel = next.damageOnBlock ? null : critLevel;
       next.critLabel = critLevel && !next.damageOnBlock ? CRIT_LEVELS[critLevel].label : "";
       next.canDamage = (next.hit || next.damageOnBlock) && !next.attack?.noDamage;
+      const spell = next.attack?.spell ?? null;
+      next.canApplyEffects = Boolean(next.hit && spell && next.attack?.noDamage && (spell.statuses?.length || spell.regen || spell.hex || spell.buff));
+      next.hitStatusLabel = next.hit && next.attack?.hitStatus ? [
+        [next.attack.hitStatus, next.attack.hitStatus2].filter(Boolean)
+          .map(id => CONFIG.statusEffects.find(s => s.id === id)?.name ?? id).join(" и "),
+        next.attack.hitRemoveStatuses?.length ? "разрыв захвата" : ""
+      ].filter(Boolean).join(" · ") : "";
+      next.showHitText = Boolean(next.hit && next.attack?.hitText);
+      next.stunSave = Boolean(next.hit && next.attack?.stunSaveMod !== null && next.attack?.stunSaveMod !== undefined && next.attack?.noDamage);
       next.notes = [...(next.notes ?? []), noteTxt];
       const content = await renderTemplate("systems/vedmak/templates/chat/defense.hbs", next);
       await message.update({ content, "flags.vedmak.defense": next });
@@ -423,7 +450,7 @@ function markDoneButtons(message, html) {
       const bar = document.createElement("div");
       bar.className = "vd-gm-card-ctl vd-gm-only";
       const btns = [];
-      if (flags.attack && !flags.attack.reverted) {
+      if (flags.attack && !flags.attack.reverted && !flags.defensePrompt) {
         const hasPending = (flags.attack.targets ?? []).some(t => {
           const dk = doneKey(t.tokenUuid ?? t.actorUuid);
           return !(flags.defended?.[dk] && game.messages.has(flags.defended[dk]));
@@ -431,12 +458,14 @@ function markDoneButtons(message, html) {
         if (hasPending) {
           btns.push(`<button type="button" data-vedmak="autoDefendTarget" data-tooltip="Бросить лучшую защиту за все не защитившиеся цели"><i class="fa-solid fa-shield"></i> Автозащита</button>`);
         }
-        btns.push(`<button type="button" data-vedmak="tweakRollTotal" data-tooltip="Подправить итог броска (±N)"><i class="fa-solid fa-sliders"></i> ±Итог</button>`);
-        btns.push(`<button type="button" data-vedmak="undoAttack" data-tooltip="Откатить атаку и вернуть потраченные ресурсы"><i class="fa-solid fa-rotate-left"></i> Откат</button>`);
+        if (!flags.cast) {
+          btns.push(`<button type="button" data-vedmak="tweakRollTotal" data-tooltip="Подправить итог броска (±N)"><i class="fa-solid fa-sliders"></i> ±Итог</button>`);
+          btns.push(`<button type="button" data-vedmak="undoAttack" data-tooltip="Откатить атаку и вернуть потраченные ресурсы"><i class="fa-solid fa-rotate-left"></i> Откат</button>`);
+        }
       } else if (flags.defense && !flags.defense.reverted) {
         btns.push(`<button type="button" data-vedmak="tweakRollTotal" data-tooltip="Подправить итог защиты (±N)"><i class="fa-solid fa-sliders"></i> ±Итог</button>`);
         btns.push(`<button type="button" data-vedmak="undoDefense" data-tooltip="Откатить защиту, вернуть Вын/износ и открыть защиту на атаке"><i class="fa-solid fa-rotate-left"></i> Откат</button>`);
-      } else if (flags.check) {
+      } else if (flags.check && !flags.defensePrompt && !flags.cast) {
         btns.push(`<button type="button" data-vedmak="tweakRollTotal" data-tooltip="Подправить итог проверки (±N)"><i class="fa-solid fa-sliders"></i> ±Итог</button>`);
       }
       if (btns.length) {

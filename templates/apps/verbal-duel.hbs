@@ -1,0 +1,131 @@
+<div class="vd-vduel-shell">
+  <header class="vd-vduel-head">
+    <div class="vd-vduel-title">
+      <span class="vd-vduel-kicker">Социальный бой{{#if voOn}} · Переработка активна{{/if}}</span>
+      <h2>Трекер словесной дуэли</h2>
+    </div>
+    <div class="vd-vduel-bar">
+      <button type="button" class="vd-vduel-btn" data-action="addSelected" data-tooltip="Добавить выделенные токены со сцены">
+        <i class="fa-solid fa-crosshairs" aria-hidden="true"></i> + Выделенные
+      </button>
+      <button type="button" class="vd-vduel-btn" data-action="addParty" data-tooltip="Добавить героев отряда">
+        <i class="fa-solid fa-users" aria-hidden="true"></i> + Отряд
+      </button>
+      <button type="button" class="vd-vduel-btn" data-action="addFromChat" data-tooltip="Подтянуть участников из последних словесных карточек чата">
+        <i class="fa-solid fa-comments" aria-hidden="true"></i> + Из чата
+      </button>
+      <button type="button" class="vd-vduel-btn" data-action="addActor" data-tooltip="Выбрать актёра из списка">
+        <i class="fa-solid fa-user-plus" aria-hidden="true"></i> + Участник
+      </button>
+      {{#if gm}}
+      <button type="button" class="vd-vduel-btn vd-vduel-danger" data-action="resetAll"
+              data-tooltip="Сбросить состояние дуэли у всех участников трекера (Shift — также сбросить усталость и узы)">
+        <i class="fa-solid fa-flag-checkered" aria-hidden="true"></i> Завершить дуэль для всех
+      </button>
+      {{/if}}
+    </div>
+  </header>
+
+  <div class="vd-vduel-body">
+    <section class="vd-vduel-grid">
+      {{#each participants as |p|}}
+      <article class="vd-vduel-card{{#if p.resolve.broken}} vd-vduel-broken{{/if}}" data-actor-uuid="{{p.uuid}}">
+        <div class="vd-vduel-card-head">
+          <img class="vd-vduel-avatar" src="{{p.img}}" alt="{{p.name}}" loading="lazy" decoding="async">
+          <div class="vd-vduel-ident">
+            <a class="vd-vduel-name" data-action="openSheet" data-tooltip="Открыть лист">{{p.name}}</a>
+            <div class="vd-vduel-res-meta">
+              <span>Решительность</span>
+              <b>{{p.resolve.value}} / {{p.resolve.max}}</b>
+              {{#if p.resolve.penalty}}<span class="vd-vduel-tag vd-vduel-tag-warn" data-tooltip="Стойкая усталость Решительности (макс. база {{p.resolve.baseMax}})">−{{p.resolve.penalty}} макс.</span>{{/if}}
+              {{#if p.resolve.broken}}<span class="vd-vduel-tag vd-vduel-tag-bad">Сломлен</span>{{/if}}
+            </div>
+            <div class="vd-vduel-meter" role="meter" aria-label="Решительность {{p.name}}" aria-valuemin="0" aria-valuemax="{{p.resolve.max}}" aria-valuenow="{{p.resolve.value}}">
+              <span class="vd-vduel-fill" style="width: {{p.resolve.pct}}%"></span>
+            </div>
+          </div>
+          <div class="vd-vduel-card-ctl">
+            {{#if p.canAct}}
+            <button type="button" class="vd-vduel-step" data-action="adjustResolve" data-delta="-1" data-tooltip="Решительность −1">−</button>
+            <button type="button" class="vd-vduel-step" data-action="adjustResolve" data-delta="1" data-tooltip="Решительность +1">+</button>
+            <button type="button" class="vd-vduel-step" data-action="resetOne" data-tooltip="Сбросить дуэль участника (Shift — полный сброс)"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>
+            {{/if}}
+            {{#if p.canRemove}}
+            <button type="button" class="vd-vduel-step" data-action="removeParticipant" data-tooltip="Убрать из трекера"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            {{/if}}
+          </div>
+        </div>
+
+        {{#if p.pills.length}}
+        <div class="vd-vduel-pills">
+          {{#each p.pills}}
+          <span class="vd-vduel-tag vd-vduel-tone-{{tone}}" data-tooltip="{{tip}}">{{label}}</span>
+          {{/each}}
+        </div>
+        {{/if}}
+
+        {{#if p.pairMods.length}}
+        <div class="vd-vduel-sublist">
+          <span class="vd-vduel-subcap">Парные модификаторы</span>
+          {{#each p.pairMods}}
+          <div class="vd-vduel-subrow"><b>против {{targetName}}:</b> <span>{{text}}</span></div>
+          {{/each}}
+        </div>
+        {{/if}}
+
+        {{#if p.bonds.length}}
+        <div class="vd-vduel-sublist">
+          <span class="vd-vduel-subcap">Постоянные узы</span>
+          {{#each p.bonds}}
+          <div class="vd-vduel-subrow"><b>{{targetName}}:</b> <span>{{text}}</span></div>
+          {{/each}}
+        </div>
+        {{/if}}
+
+        {{#if p.canAct}}
+        <div class="vd-vduel-actions">
+          <div class="vd-vduel-act-row">
+            <span class="vd-vduel-act-cap">Атака</span>
+            {{#each p.attacks}}
+            <button type="button" class="vd-vduel-act{{#if hostile}} vd-vduel-act-hostile{{/if}}" data-action="quickVerbal" data-key="{{key}}" data-tooltip="Словесная атака (Shift — без окна)">{{label}}</button>
+            {{/each}}
+          </div>
+          {{#if p.defenses.length}}
+          <div class="vd-vduel-act-row">
+            <span class="vd-vduel-act-cap">Защита</span>
+            {{#each p.defenses}}
+            <button type="button" class="vd-vduel-act vd-vduel-act-def" data-action="quickVerbal" data-key="{{key}}" data-tooltip="Словесная защита (Shift — без окна)">{{label}}</button>
+            {{/each}}
+          </div>
+          {{/if}}
+        </div>
+        {{/if}}
+      </article>
+      {{else}}
+      <div class="vd-vduel-empty">Нет участников. Добавьте выделенные токены, героев отряда или выберите участников вручную.</div>
+      {{/each}}
+    </section>
+
+    <aside class="vd-vduel-log-panel">
+      <div class="group-head">
+        <span class="bronze-tag">Журнал обменов</span><span class="rule"></span>
+      </div>
+      <div class="vd-vduel-log">
+        {{#each log}}
+        <div class="vd-vduel-log-row">
+          <div class="vd-vduel-log-top">
+            <b>{{who}}</b>
+            {{#if time}}<span class="vd-vduel-time">{{time}}</span>{{/if}}
+          </div>
+          <div class="vd-vduel-log-bot">
+            <span>{{action}} ({{score}})</span>
+            <span class="vd-vduel-tag vd-vduel-tone-{{tone}}">{{result}}</span>
+          </div>
+        </div>
+        {{else}}
+        <p class="hint vd-vduel-log-empty">Недавних словесных обменов в чате пока нет.</p>
+        {{/each}}
+      </div>
+    </aside>
+  </div>
+</div>

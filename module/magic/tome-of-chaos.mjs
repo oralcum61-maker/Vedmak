@@ -15,13 +15,13 @@ import { SKILLS } from "../config/skills.mjs";
 import { performCheck } from "../dice/check.mjs";
 import { statusRollMods, fearEffect } from "../combat/statuses.mjs";
 import { applyStatus } from "../combat/damage/apply.mjs";
-import { combatantFor, actorToken, actorTokenDoc } from "../combat/common.mjs";
+import { actorToken, actorTokenDoc } from "../combat/common.mjs";
 import { spawnPlacementFor } from "../core/levels.mjs";
 import { resolveActor } from "../core/sockets.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
 import { buildSkillParts } from "../core/skill-parts.mjs";
 import { postCard, normName, esc, renderTemplate, inCombat, roundsAsTime } from "../util.mjs";
-import { deductActorHp } from "./timed.mjs";
+import { deductActorHp, startNow } from "./timed.mjs";
 import { vigorUsed, addVigorUsed, spendRitualIngredients } from "./cast/common.mjs";
 
 export {
@@ -175,7 +175,8 @@ export async function applyLeyLinePenalty(actor, element) {
       img: LEY_IMG,
       transfer: false,
       description: `Смешанная Лей-линия (жрец/друид): −${stacks * 2} к порогу Энергии на 6 часов.`,
-      duration: { value: 360, units: "minutes", expiry: null },
+      start: startNow(),
+      duration: { value: 360, units: "minutes", expiry: null, expired: false },
       flags: { [SYS]: { leyDrain: { stacks } } }
     };
     if (existing) await existing.update(data);
@@ -394,26 +395,34 @@ export async function useMagicalGift(actor, { mod = 0, forcedSuccess = null } = 
     ui.notifications.warn(`${actor.name}: Магический дар не выбран.`);
     return null;
   }
-  const vigor = actor.system.derived?.vigor ?? 0;
+  const vigor = Math.max(0, Number(actor.system.derived?.vigor ?? 0));
   if (vigor < gift.sta) {
     ui.notifications.warn(`${actor.name}: Энергия (${vigor}) ниже стоимости дара (${gift.sta} Вын) — возможно, мешает двимерит.`);
     return null;
   }
-  const sta = actor.system.sta?.value ?? 0;
+  const sta = Number(actor.system.sta?.value ?? 0);
   if (sta < gift.sta) {
     ui.notifications.warn(`${actor.name}: не хватает Вын (${sta} из ${gift.sta}).`);
     return null;
   }
 
-  // Списываем Выносливость и отмечаем Энергию за раунд
+  // Списываем Выносливость, проверяем перегрузку Энергии за раунд и отмечаем расход
+  const { used } = vigorUsed(actor);
+  const overload = Math.max(0, used + gift.sta - vigor);
   const staAfter = sta - gift.sta;
-  await actor.update({ "system.sta.value": staAfter }, { vedmakVoluntaryStaSpend: true });
-  const combatant = combatantFor(actor);
-  if (combatant) {
-    const flag = combatant.getFlag(SYS, "vigor") ?? {};
-    const used = flag.round === game.combat.round ? (flag.used ?? 0) : 0;
-    await combatant.setFlag(SYS, "vigor", { round: game.combat.round, used: used + gift.sta });
+  let overloadNote = "";
+  if (overload > 0) {
+    const hpRes = await deductActorHp(actor, overload * 5, {
+      patch: { "system.sta.value": staAfter },
+      updateOptions: { vedmakVoluntaryStaSpend: true }
+    });
+    const absNote = hpRes.absorbed > 0 ? ` (поглощено временными ПЗ: ${hpRes.absorbed})` : "";
+    overloadNote = `Перегрузка Энергии на ${overload} (в раунде уже потрачено ${used} из ${vigor}): −${overload * 5} ПЗ${absNote}.`;
+    ui.notifications.warn(`${actor.name}: ${overloadNote}`);
+  } else {
+    await actor.update({ "system.sta.value": staAfter }, { vedmakVoluntaryStaSpend: true });
   }
+  await addVigorUsed(actor, gift.sta);
   if (staAfter <= 0) await actor.toggleStatusEffect("disoriented", { active: true });
 
   let check = null;
@@ -448,11 +457,12 @@ export async function useMagicalGift(actor, { mod = 0, forcedSuccess = null } = 
 
   await postCard(actor, `Магический дар: ${gift.name}`,
     `<p class="dim">${esc(tierLabel)}</p>${outcome}`
+    + (overloadNote ? `<p><b>${esc(overloadNote)}</b></p>` : "")
     + `${mechHtml}<p>${esc(gift.effect)}</p>${mech.buttonsHtml}`
     + `<p class="dim"><b>Побочный эффект дара:</b> ${esc(gift.sideEffect)}</p>`,
     { icon: "fa-solid fa-sparkles", rolls: mech.rolls });
 
-  return { gift, success, check, staAfter, effect: mech.createdEffect, damageRoll: mech.damageRoll };
+  return { gift, success, check, staAfter, overload, effect: mech.createdEffect, damageRoll: mech.damageRoll };
 }
 
 /** Псевдоним для активации Магического дара. */
@@ -537,7 +547,8 @@ export async function rollUnrestSpirits(actor, level = "novice", { forcedRoll = 
         img: GATE_IMG,
         transfer: false,
         description: UNREST_SPIRITS_EFFECTS.gateway.text,
-        duration: { value: 1440, units: "minutes", expiry: null },
+        start: startNow(),
+        duration: { value: 1440, units: "minutes", expiry: null, expired: false },
         flags: { [SYS]: { necroGateway: true } }
       };
       if (existing) await existing.update(data);
@@ -933,7 +944,8 @@ export async function openGoetiaDialog(actor) {
       statusText: p.bound ? `связан (СЛ ${p.bindTotal || "—"})` : "сделка",
       giftText: p.giftText
     })),
-    gate
+    gate,
+    isGM: Boolean(game.user?.isGM)
   });
 
   let s1 = initialGen.first, s2 = initialGen.second;
@@ -985,6 +997,7 @@ export async function openGoetiaDialog(actor) {
         dlg.close();
       });
       root.querySelector("[data-quick-bind]")?.addEventListener("click", async () => {
+        if (!game.user?.isGM) return;
         const f = root.querySelector("form").elements;
         await bindDemonPact(actor, {
           demonKey: f.demonKey.value,
@@ -1177,7 +1190,7 @@ async function chaosGiftSaveAction(_message, button) {
         }
       }
     }
-    const stNames = statuses.map(s => CONFIG.statusEffects?.[s]?.name ?? s).join(", ");
+    const stNames = statuses.map(s => CONFIG.statusEffects.find(e => e.id === s)?.name ?? s).join(", ");
     ui.notifications.info(`${target.name}: провал проверки — наложено «${stNames}».`);
   }
 }
@@ -1194,7 +1207,7 @@ async function chaosGiftApplyStatusAction(_message, button) {
     return ui.notifications.warn("Пирокинез не может поразить самого заклинателя.");
   }
   await applyStatus(target, status, button.dataset.rounds || "");
-  const stLabel = CONFIG.statusEffects?.[status]?.name ?? status;
+  const stLabel = CONFIG.statusEffects.find(e => e.id === status)?.name ?? status;
   ui.notifications.info(`${button.dataset.label || "Магический дар"}: на «${target.name}» наложено «${stLabel}».`);
 }
 

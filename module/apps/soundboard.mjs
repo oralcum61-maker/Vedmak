@@ -92,10 +92,13 @@ export function broadcastGmSound(key, { local = true } = {}) {
 /** Включить плейлист по id или имени (остановив остальные). */
 export async function playMoodPlaylist(idOrName, { stopOthers = true } = {}) {
   if (!game.user?.isGM) return null;
+  const query = String(idOrName ?? "").trim();
+  if (!query) return null;
+  const low = query.toLowerCase();
   const pls = [...(game.playlists ?? [])];
-  const target = pls.find(p => p.id === idOrName)
-    ?? pls.find(p => p.name.toLowerCase() === String(idOrName ?? "").trim().toLowerCase())
-    ?? pls.find(p => p.name.toLowerCase().includes(String(idOrName ?? "").trim().toLowerCase()));
+  const target = pls.find(p => p.id === query)
+    ?? pls.find(p => p.name.toLowerCase() === low)
+    ?? pls.find(p => p.name.toLowerCase().includes(low));
   if (!target) return null;
   if (stopOthers) {
     for (const p of pls) {
@@ -108,7 +111,7 @@ export async function playMoodPlaylist(idOrName, { stopOthers = true } = {}) {
 
 let audioHooksBound = false;
 export function registerCombatAudioHooks() {
-  if (audioHooksBound) return;
+  if (audioHooksBound) return false;
   audioHooksBound = true;
   Hooks.on("combatStart", async () => {
     if (!game.users.activeGM?.isSelf) return;
@@ -126,6 +129,7 @@ export function registerCombatAudioHooks() {
       if (pl?.playing) await pl.stopAll().catch(() => {});
     }
   });
+  return true;
 }
 
 export class SoundboardApp extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -200,6 +204,7 @@ export class SoundboardApp extends HandlebarsApplicationMixin(ApplicationV2) {
       calmPlaylistId: String(root?.querySelector('select[name="calmPl"]')?.value ?? "")
     };
     await setWorldSetting(AUTO_PLAYLIST_SETTING, next);
+    registerCombatAudioHooks();
     ui.notifications.info("Настройки автомузыки боя сохранены.");
     this.render();
   }

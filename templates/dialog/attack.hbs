@@ -43,6 +43,21 @@
     </div>
     {{/if}}
 
+    {{#if usesAmmo}}
+    <div class="dlg-group">
+      <span class="dlg-label">БОЕПРИПАС</span>
+      {{#if ammoOptions.length}}
+      <select name="ammoId" aria-label="Боеприпас">
+        {{#each ammoOptions}}
+        <option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+        {{/each}}
+      </select>
+      {{else}}
+      <p class="hint{{#if ammoTrackOn}} warn{{/if}}">Нет подходящих боеприпасов при себе{{#if ammoTrackOn}} — проверьте снаряжение и контейнеры или отключите расход в настройках{{/if}}.</p>
+      {{/if}}
+    </div>
+    {{/if}}
+
     <details class="dlg-group fold" data-fold="attackSituations"{{#if foldSituations}} open{{/if}}>
       <summary class="dlg-label">ОБСТОЯТЕЛЬСТВА <span class="dim fold-note" data-fold-note></span></summary>
       <div class="opt-row">

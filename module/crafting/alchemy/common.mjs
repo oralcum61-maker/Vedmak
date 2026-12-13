@@ -54,7 +54,7 @@ export async function markAlchemyCardFlag(message, flag) {
 }
 
 export const isMutant = actor => actor.type === "character" && actor.system.raceKey === "witcher";
-export const statusLabel = id => CONFIG.statusEffects[id]?.name ?? id;
+export const statusLabel = id => CONFIG.statusEffects.find(e => e.id === id)?.name ?? id;
 
 /** «3 раунда», «5 раундов». */
 export const roundsText = n => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "раунд" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "раунда" : "раундов"}`;

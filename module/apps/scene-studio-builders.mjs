@@ -257,6 +257,7 @@ export function startCanvasShapeDraw({
   };
 
   const redraw = () => {
+    if (g.destroyed) return;
     g.clear();
     const sh = buildShape();
     if (!sh) return;
@@ -268,7 +269,7 @@ export function startCanvasShapeDraw({
 
   const view = canvas.app?.view;
   const onDown = ev => {
-    if (ev.target !== view) return;
+    if (g.destroyed || ev.target !== view) return;
     if (ev.button === 2) { ev.preventDefault(); stopActiveCanvasMode(); return; }
     if (ev.button !== 0) return;
     const pt = clientToCanvasPoint(ev);
@@ -280,14 +281,14 @@ export function startCanvasShapeDraw({
     redraw();
   };
   const onMove = ev => {
-    if (!dragging) return;
+    if (g.destroyed || !dragging) return;
     const pt = clientToCanvasPoint(ev);
     if (!pt) return;
     p1 = snap(pt, ev.shiftKey);
     redraw();
   };
   const onUp = async ev => {
-    if (!dragging) return;
+    if (g.destroyed || !dragging) return;
     dragging = false;
     const sh = buildShape();
     stopActiveCanvasMode();
@@ -468,10 +469,15 @@ export async function buildPairedTeleport(scene, {
 }
 
 /** 2-шаговое рисование парного телепорта на холсте: Вход А → автопереход на целевой этаж → Выход Б. */
-export function startTwoStepTeleportDraw(scene, opts = {}) {
+export async function startTwoStepTeleportDraw(scene, opts = {}) {
   const lvlA = scene?.levels?.get(opts.fromLevelId) ?? canvas?.level ?? scene?.initialLevel;
   const lvlB = scene?.levels?.get(opts.toLevelId) ?? lvlA;
   if (!scene || !lvlA || !lvlB || !game.user?.isGM) return false;
+
+  if (canvas?.scene?.id === scene.id && canvas.level?.id !== lvlA.id) {
+    await scene.view({ level: lvlA.id });
+    await waitCanvasReady(5000, { sceneId: scene.id, levelId: lvlA.id });
+  }
 
   return startCanvasShapeDraw({
     title: `Портал (шаг 1/2 — Вход на «${lvlA.name}»)`,
@@ -738,7 +744,7 @@ export async function buildRoofTile(scene, {
     restrictions: { light: !!restrictLight, weather: !!restrictWeather },
     occlusion: {
       modes: modes.length ? modes : [1],
-      alpha: Math.max(0, Math.min(1, Number(alpha) || 0.15))
+      alpha: Math.max(0, Math.min(1, (alpha !== "" && alpha != null && Number.isFinite(Number(alpha))) ? Number(alpha) : 0.15))
     }
   }]);
   if (created) await switchToDocument(created, { activateLayer: true, control: true, pan: true });

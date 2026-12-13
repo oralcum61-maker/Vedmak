@@ -274,7 +274,12 @@ export class BattleApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!scene) return;
     const sel = (canvas.tokens?.controlled ?? []).filter(t => t.actor?.type === "unit");
     const pts = sel.length ? sel.map(t => tokenCenter(t.document)) : [{ x: canvas.stage.pivot.x, y: canvas.stage.pivot.y }];
-    const point = { x: pts.reduce((n, p) => n + p.x, 0) / pts.length, y: pts.reduce((n, p) => n + p.y, 0) / pts.length };
+    const point = {
+      x: pts.reduce((n, p) => n + p.x, 0) / pts.length,
+      y: pts.reduce((n, p) => n + p.y, 0) / pts.length,
+      elevation: pts[0]?.elevation ?? 0,
+      level: pts[0]?.level ?? canvas?.level?.id ?? null
+    };
     BattleApp.fromScene(scene, point, { attacker: sel[0]?.document });
   }
   static #onFieldOff() { this.field = null; this.render(); }

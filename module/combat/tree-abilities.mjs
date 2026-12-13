@@ -11,11 +11,48 @@ import { STATS } from "../config/stats.mjs";
 import { performCheck, askCheck } from "../dice/check.mjs";
 import { renderTemplate, esc, inCombat, roundsAsTime } from "../util.mjs";
 import { statusRollMods } from "./statuses.mjs";
+import { buildSkillParts } from "../core/skill-parts.mjs";
+import { userOwnsAny, actorVisibleOnScene, findRecentMessage, verifiedCheckTotal } from "../core/sockets.mjs";
 import { resolveActor, asGM, registerGMHandler, actorToken, tokenDistance, isReadyWeapon, targetInfo } from "./common.mjs";
 import { sameOrVisibleLevel, hasSurfaceBetween } from "../core/levels.mjs";
 import { registerChatAction } from "./chat-actions.mjs";
 
 const SYS = "vedmak";
+
+function isPureD10Roll(r) {
+  if (!r) return false;
+  const f = String(r.formula ?? "").replace(/\s+/g, "").toLowerCase();
+  if (f !== "1d10" && f !== "1d10x10") return false;
+  if ((r.terms?.length ?? 1) !== 1) return false;
+  const dice = r.dice ?? [];
+  if (dice.length !== 1) return false;
+  const die = dice[0];
+  if (die.faces !== 10 || die.number !== 1) return false;
+  const active = (die.results ?? []).filter(x => x.active !== false);
+  if (!active.length || active.some(x => !Number.isInteger(x.result) || x.result < 1 || x.result > 10)) return false;
+  return active.reduce((s, x) => s + x.result, 0) === Number(r.total);
+}
+
+function verifyTreeCheckRoll(msg, check = msg?.flags?.[SYS]?.check) {
+  const rolls = msg?.rolls ?? [];
+  if (!isPureD10Roll(rolls[0])) return null;
+  const natural = Number(rolls[0]?.dice?.[0]?.results?.[0]?.result);
+  if (natural === 1 && !isPureD10Roll(rolls[1])) return null;
+  if (natural !== 1 && rolls.length !== 1) return null;
+  return verifiedCheckTotal(msg, check);
+}
+
+function treeAbilityLevelForKey(actor, key) {
+  if (key === "bloody") return Math.max(treeLevel(actor, "Кровавая рана", ["medic"]), treeLevel(actor, "Глубокий порез", ["swordmaster"]));
+  if (key === "butchery") return treeLevel(actor, "Практическая резня", ["medic"]);
+  if (key === "surgery") return treeLevel(actor, "Эффективная хирургия", ["medic"]);
+  if (key === "taunt") return treeLevel(actor, "Подколка", ["bard"]);
+  if (key === "insidious") return treeLevel(actor, "Коварство", ["bard"]);
+  if (key === "mesmerize") return treeLevel(actor, "Заворожить публику", ["bard"]);
+  if (key === "rattled") return treeLevel(actor, "Готовый к погрому", ["fistfighter"]);
+  if (key === "warCry") return treeLevel(actor, "Боевой клич", ["barbarian"]);
+  return 0;
+}
 
 /** Профессии по ключу и, для своих профессий без ключа, по названию. */
 const PROF_NAMES = {
@@ -693,42 +730,87 @@ registerGMHandler("treeUsed", async ({ messageId }, userId) => {
 
 /** Ведущий накладывает следствие проверки на цель: просит владелец того, кто бросал, один раз на карточку. */
 registerGMHandler("treeApply", async ({ messageId }, userId) => {
-  const message = game.messages.get(messageId);
+  const message = game.messages.get(messageId)
+    ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 });
   const tree = message?.flags?.[SYS]?.tree;
   const user = game.users.get(userId);
   // «Боевой клич» — без СЛ: его следствие — в самом флаге карточки
   if (!tree || !user || usedTree(message) || (!message.flags[SYS].check?.success && !["warCry", "mesmerize"].includes(tree.key))) return;
   const source = resolveActor(tree.actorUuid);
-  if (!user.isGM && !source?.testUserPermission(user, "OWNER")) return;
+  if (!source) return;
+  if (!user.isGM && !source.testUserPermission(user, "OWNER")) return;
+  if (!user.isGM && !(message.author?.isGM || message.author?.id === userId || userOwnsAny(message.author?.id, source))) return;
+  const abLvl = treeAbilityLevelForKey(source, tree.key);
+  if (!abLvl) return;
+
+  const chk = message.flags?.[SYS]?.check ?? null;
+  let realTotal = null;
+  if (message.rolls?.length) {
+    realTotal = verifyTreeCheckRoll(message, chk);
+    if (realTotal === null && !user.isGM) return;
+  } else if (!user.isGM) {
+    return;
+  }
+  if (!user.isGM) {
+    if (!chk || realTotal === null) return;
+    const maxStat = Math.max(...Object.values(source.system?.stats ?? {}).map(s => Number(s?.effective) || 0), 0);
+    const luckCap = Math.max(0, Number(source.system?.luck?.max ?? 10));
+    if (Number(chk.base) > maxStat + abLvl + luckCap + 15) return;
+    if (Number.isFinite(chk.dc) && !(realTotal > chk.dc)) return;
+  }
+
   const target = resolveActor(tree.target?.tokenUuid) ?? resolveActor(tree.target?.actorUuid);
-  if (!target && !["warCry", "mesmerize"].includes(tree.key)) return;
+  if (!["warCry", "mesmerize"].includes(tree.key)) {
+    if (!target) return;
+    if (!user.isGM && !actorVisibleOnScene(target)) return;
+  }
   if (tree.key === "bloody") {
+    const rawDc = !user.isGM && realTotal !== null ? realTotal : (realTotal ?? Number(tree.dc));
+    const dc = Math.max(15, Math.min(100, Math.floor(Number(rawDc) || 15)));
+    const maxRate = Math.min(30, Math.floor((dc - 15) / 2));
+    if (maxRate < 1) return;
+    const rate = !user.isGM && realTotal !== null
+      ? maxRate
+      : Math.max(1, Math.min(maxRate, Math.floor(Number(tree.rate) || 0)));
     await target.createEmbeddedDocuments("ActiveEffect", [{
       name: tree.name || "Кровавая рана", img: "systems/vedmak/assets/fan/status/st-bleeding.webp",
       statuses: ["bleeding"],
-      description: `Кровотечение ${tree.rate} за раунд. Остановить — Первая помощь СЛ ${tree.dc}.`,
-      flags: { [SYS]: { bloodyWound: { rate: tree.rate, dc: tree.dc, by: source?.name ?? "" } } }
+      description: `Кровотечение ${rate} за раунд. Остановить — Первая помощь СЛ ${dc}.`,
+      flags: { [SYS]: { bloodyWound: { rate, dc, by: source?.name ?? "" } } }
     }]);
   } else if (tree.key === "butchery") {
+    const total = Math.max(0, Math.min(100, Math.floor(Number(realTotal ?? tree.total) || 0)));
     await target.createEmbeddedDocuments("ActiveEffect", [{
       name: "Практическая резня", img: "icons/skills/wounds/injury-stitched-flesh-red.webp",
-      description: `Обычные и критические ранения исцеляются вдвое медленнее (${esc(source?.name ?? "медик")}, ${tree.total}). Снимают Эффективная хирургия и предметы, ускоряющие исцеление.`,
-      flags: { [SYS]: { slowHealing: { mult: 2, total: tree.total } } }
+      description: `Обычные и критические ранения исцеляются вдвое медленнее (${esc(source?.name ?? "медик")}, ${total}). Снимают Эффективная хирургия и предметы, ускоряющие исцеление.`,
+      flags: { [SYS]: { slowHealing: { mult: 2, total } } }
     }]);
     await rescaleWoundDays(target, 2);
-  } else if (tree.key === "taunt" || tree.key === "insidious") {
-    await applySocial(tree, target, source);
+  } else if (tree.key === "taunt") {
+    const value = Math.max(1, Math.min(Math.max(1, half(abLvl)), Math.floor(Number(tree.value) || 0)));
+    const rounds = Math.max(1, Math.min(Math.max(1, abLvl), Math.floor(Number(tree.rounds) || 0)));
+    await applySocial({ ...tree, value, rounds }, target, source);
+  } else if (tree.key === "insidious") {
+    const empDc = (target.system?.stats?.emp?.effective ?? 0) * 3;
+    if (!user.isGM && !(realTotal > empDc)) return;
+    const rawVal = !user.isGM && realTotal !== null ? (realTotal - empDc) : Math.floor(Number(tree.value) || 0);
+    const value = Math.max(1, Math.min(20, rawVal));
+    await applySocial({ ...tree, value }, target, source);
   } else if (tree.key === "mesmerize") {
+    const total = Math.max(0, Math.min(100, Math.floor(Number(realTotal ?? tree.total) || 0)));
     for (const c of tree.caught ?? []) {
       const a = resolveActor(c.uuid);
       if (!a || a.effects.some(e => e.flags?.[SYS]?.mesmerized)) continue;
+      if (!user.isGM && !actorVisibleOnScene(a)) continue;
       await a.createEmbeddedDocuments("ActiveEffect", [{
         name: "Заворожён", img: "icons/magic/control/hypnosis-mesmerism-swirl.webp",
-        description: `Стоит и смотрит выступление «${esc(source?.name ?? "")}» (${tree.total}), пока не выбросит больше Сопротивлением убеждению. Атака будит.`,
-        flags: { [SYS]: { mesmerized: { total: tree.total } } }
+        description: `Стоит и смотрит выступление «${esc(source?.name ?? "")}» (${total}), пока не выбросит больше Сопротивлением убеждению. Атака будит.`,
+        flags: { [SYS]: { mesmerized: { total } } }
       }]);
     }
   } else if (tree.key === "rattled") {
+    const willDc = (target.system?.stats?.will?.effective ?? 0) * 3;
+    if (!user.isGM && !(realTotal > willDc)) return;
     const fight = inCombat(target);
     await target.createEmbeddedDocuments("ActiveEffect", [{
       name: `${tree.name}: нервничает`, img: "icons/magic/control/fear-fright-white.webp",
@@ -738,27 +820,37 @@ registerGMHandler("treeApply", async ({ messageId }, userId) => {
     }]);
   } else if (tree.key === "warCry") {
     if (!game.combat) return;
+    const maxBy = Math.max(1, Math.min(40, realTotal ?? 40));
+    const updates = [];
     for (const h of tree.hits ?? []) {
       const tok = fromUuidSync(h.uuid);
       const cb = game.combat.combatants.find(c => c.tokenId === tok?.id);
-      if (cb && Number.isFinite(cb.initiative)) await cb.update({ initiative: cb.initiative - h.by });
+      if (!cb || !Number.isFinite(cb.initiative)) continue;
+      if (!user.isGM && !actorVisibleOnScene(cb.actor)) continue;
+      const by = Math.max(1, Math.min(maxBy, Math.floor(Number(h.by) || 0)));
+      const next = cb.initiative - by;
+      updates.push({ _id: cb.id, initiative: next });
+    }
+    if (updates.length) {
+      await game.combat.updateEmbeddedDocuments("Combatant", updates, { turnEvents: false, vedmakPreserveCurrent: true });
     }
   } else if (tree.key === "surgery") {
+    const total = Math.max(0, Math.min(100, Math.floor(Number(realTotal ?? tree.total) || 0)));
     // Снять «Практическую резню» и «Калечащие раны» с результатом ниже этой проверки; ускорить заживление
     const hadSlow = target.effects.some(e => e.flags?.[SYS]?.slowHealing);
     const del = target.effects.filter(e => e.flags?.[SYS]?.slowHealing || e.flags?.[SYS]?.fastHealing
-      || (e.flags?.[SYS]?.crippled && tree.total > (e.flags[SYS].crippled.total ?? 0))).map(e => e.id);
+      || (e.flags?.[SYS]?.crippled && total > (e.flags[SYS].crippled.total ?? 0))).map(e => e.id);
     if (del.length) await target.deleteEmbeddedDocuments("ActiveEffect", del);
     await target.createEmbeddedDocuments("ActiveEffect", [{
       name: "Эффективная хирургия", img: "icons/skills/wounds/injury-stitched-flesh-red.webp",
-      description: `Раны зашиты искусно (${esc(source?.name ?? "медик")}, ${tree.total}): исцеляются вдвое быстрее.`,
-      flags: { [SYS]: { fastHealing: { mult: 2, total: tree.total } } }
+      description: `Раны зашиты искусно (${esc(source?.name ?? "медик")}, ${total}): исцеляются вдвое быстрее.`,
+      flags: { [SYS]: { fastHealing: { mult: 2, total } } }
     }]);
     // Хирургия вдвое ускоряет; если была резня — сначала снять её удвоение
     await rescaleWoundDays(target, hadSlow ? 0.25 : 0.5);
   } else return;
   await message.update({ [`flags.${SYS}.treeUsed`]: true });
-});
+}, { lockKey: ({ messageId }) => messageId || null });
 
 /* ------------------------------------------------ Калечащая рана: попадание */
 
@@ -772,23 +864,34 @@ export function crippleOutcome(attack, hit, margin) {
 
 /** Наложить «Калечащую рану» по карточке защиты (ведущий; автоматика или кнопка атакующего). */
 registerGMHandler("treeCripple", async ({ messageId }, userId) => {
-  const message = game.messages.get(messageId);
+  const message = game.messages.get(messageId)
+    ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 });
   const def = message?.flags?.[SYS]?.defense;
   const c = def?.treeCripple;
   const user = game.users.get(userId);
   if (!c?.amount || def.treeCrippleApplied || !user) return;
-  const attacker = resolveActor(def.attack.attacker.tokenUuid) ?? resolveActor(def.attack.attacker.actorUuid);
+  if (def.attack?.tree?.key !== "cripple") return;
+  if (!c.stat || !STATS[c.stat]) return;
+  const rawAmt = Math.floor(Number(c.amount) || 0);
+  if (rawAmt < 1) return;
+  const amount = Math.min(10, rawAmt);
+  const attacker = resolveActor(def.attack?.attacker?.tokenUuid) ?? resolveActor(def.attack?.attacker?.actorUuid);
   if (!user.isGM && !attacker?.testUserPermission(user, "OWNER")) return;
-  const target = resolveActor(def.defender.tokenUuid) ?? resolveActor(def.defender.actorUuid);
+  const target = resolveActor(def.defender?.tokenUuid) ?? resolveActor(def.defender?.actorUuid);
   if (!target) return;
+  if (!(message.author?.isGM || userOwnsAny(message.author?.id, target))) return;
   await message.update({ [`flags.${SYS}.defense.treeCrippleApplied`]: true });
+  const data = foundry.utils.deepClone(message.flags[SYS].defense);
+  const content = await renderTemplate("systems/vedmak/templates/chat/defense.hbs", data);
+  await message.update({ content });
+  const total = Math.max(0, Math.min(200, Math.floor(Number(c.total) || 0)));
   await target.createEmbeddedDocuments("ActiveEffect", [{
-    name: `Калечащая рана: ${STATS[c.stat]?.label ?? c.stat} −${c.amount}`, img: "icons/skills/wounds/bone-broken-marrow-red.webp",
-    description: `Снять — Эффективная хирургия с результатом выше ${c.total}.`,
-    changes: [{ key: `system.stats.${c.stat}.mod`, type: "add", value: String(-c.amount), phase: "initial" }],
-    flags: { [SYS]: { crippled: { stat: c.stat, amount: c.amount, total: c.total } } }
+    name: `Калечащая рана: ${STATS[c.stat]?.label ?? c.stat} −${amount}`, img: "icons/skills/wounds/bone-broken-marrow-red.webp",
+    description: `Снять — Эффективная хирургия с результатом выше ${total}.`,
+    changes: [{ key: `system.stats.${c.stat}.mod`, type: "add", value: String(-amount), phase: "initial" }],
+    flags: { [SYS]: { crippled: { stat: c.stat, amount, total } } }
   }]);
-});
+}, { lockKey: ({ messageId }) => messageId || null });
 
 registerChatAction("treeCripple", async message => {
   const def = message?.flags?.[SYS]?.defense;
@@ -867,39 +970,75 @@ registerChatAction("treeIgnoreBlow", async (message, button, event) => {
   if (!actor?.isOwner) return ui.notifications.warn("Бросает владелец защищающегося или ведущий.");
   const lvl = treeLevel(actor, "Игнорировать удар", ["warrior"]);
   if (!ignoreBlowLeft(actor)) return ui.notifications.warn(`${actor.name}: «Игнорировать удар» на эту партию исчерпан.`);
+  const curSta = Number(actor.system.sta?.value ?? 0);
+  if ((actor.system.sta?.max ?? 0) > 0 && curSta < 10) {
+    return ui.notifications.warn(`Игнорировать удар: нужно 10 Вын, у «${actor.name}» ${curSta}.`);
+  }
   const dc = def.attack.total;
   const res = await treeRoll(actor, { title: "Игнорировать удар", subtitle: `Против атаки ${dc}`, parts: abilityParts(actor, "body", "Игнорировать удар", lvl), dc, skipDialog: !!event?.shiftKey,
     intro: "10 Вын. Результат выше проверки атаки — критическое ранение отменено, как если бы атака не была критической." });
   if (!res) return null;
-  if (!(await spendSta(actor, 10, "Игнорировать удар"))) return null;
-  const f = actor.getFlag(SYS, "ignoreBlow");
-  await actor.setFlag(SYS, "ignoreBlow", { day: today(), used: (f?.day === today() ? f.used ?? 0 : 0) + 1 });
-  const left = ignoreBlowLeft(actor);
+  const staNow = Number(actor.system.sta?.value ?? 0);
+  if ((actor.system.sta?.max ?? 0) > 0 && staNow < 10) {
+    return ui.notifications.warn(`Игнорировать удар: нужно 10 Вын, у «${actor.name}» ${staNow}.`);
+  }
+  const left = Math.max(0, ignoreBlowLeft(actor) - 1);
   const lines = [`Потрачено 10 Вын. Осталось на эту партию: ${left}.`];
   if (res.success) lines.push("Критическое ранение отменено.");
-  await postTreeCard(actor, res, { lines });
-  return asGM("treeIgnoreBlow", { messageId: message.id, success: !!res.success, total: res.total });
+  const checkCard = await postTreeCard(actor, res, { lines });
+  return asGM("treeIgnoreBlow", { messageId: message.id, checkMessageId: checkCard?.id ?? null, success: !!res.success, total: res.total });
 });
 
 /** Ведущий отмечает карточку защиты: попытка сделана, при успехе крит снят (урон считается без него). */
-registerGMHandler("treeIgnoreBlow", async ({ messageId, success, total }, userId) => {
+registerGMHandler("treeIgnoreBlow", async ({ messageId, checkMessageId, success, total }, userId) => {
   const message = game.messages.get(messageId);
   const def = message?.flags?.[SYS]?.defense;
   const user = game.users.get(userId);
   if (!def?.treeIgnore || def.treeIgnoreUsed || !user) return;
   const actor = resolveActor(def.defender.tokenUuid) ?? resolveActor(def.defender.actorUuid);
-  if (!user.isGM && !actor?.testUserPermission(user, "OWNER")) return;
-  const ok = !!success && Number(total) > Number(def.attack.total);
+  if (!actor) return;
+  if (!user.isGM && !actor.testUserPermission(user, "OWNER")) return;
+  const lvl = treeLevel(actor, "Игнорировать удар", ["warrior"]);
+  if (!user.isGM && (!lvl || !ignoreBlowLeft(actor))) return;
+  const curSta = Number(actor.system.sta?.value ?? 0);
+  if (!user.isGM && (actor.system.sta?.max ?? 0) > 0 && curSta < 10) return;
+
+  const checkMsg = checkMessageId
+    ? (game.messages.get(checkMessageId) ?? await findRecentMessage(m => m.id === checkMessageId, { tries: 4, delayMs: 80 }))
+    : null;
+  let verifiedTotal = Number(total);
+  if (!user.isGM) {
+    if (!checkMsg || checkMsg.author?.id !== userId || checkMsg.flags?.[SYS]?.treeCheckConsumed) return;
+    if (Date.now() - (checkMsg.timestamp ?? 0) > 120_000) return;
+    if (checkMsg.speaker?.actor && checkMsg.speaker.actor !== actor.id) return;
+    const real = verifyTreeCheckRoll(checkMsg);
+    if (real === null) return;
+    const expectedBase = abilityParts(actor, "body", "Игнорировать удар", lvl).reduce((s, p) => s + (Number(p.value) || 0), 0);
+    const luckCap = Math.max(0, Number(actor.system?.luck?.max ?? 10));
+    if (Number(checkMsg.flags?.[SYS]?.check?.base) > expectedBase + luckCap + 10) return;
+    await checkMsg.setFlag(SYS, "treeCheckConsumed", true).catch(() => {});
+    verifiedTotal = real;
+  } else if (checkMsg && !checkMsg.flags?.[SYS]?.treeCheckConsumed) {
+    const real = verifyTreeCheckRoll(checkMsg);
+    await checkMsg.setFlag(SYS, "treeCheckConsumed", true).catch(() => {});
+    if (real !== null) verifiedTotal = real;
+  }
+
+  if ((actor.system.sta?.max ?? 0) > 0 || curSta >= 10) {
+    await actor.update({ "system.sta.value": Math.max(0, curSta - 10) });
+  }
+  const f = actor.getFlag(SYS, "ignoreBlow");
+  await actor.setFlag(SYS, "ignoreBlow", { day: today(), used: (f?.day === today() ? f.used ?? 0 : 0) + 1 });
+
+  const ok = (user.isGM ? !!success : true) && Number.isFinite(verifiedTotal) && verifiedTotal > Number(def.attack.total);
   const patch = { [`flags.${SYS}.defense.treeIgnoreUsed`]: true };
   if (ok) Object.assign(patch, { [`flags.${SYS}.defense.critLevel`]: null, [`flags.${SYS}.defense.critLabel`]: "",
-    [`flags.${SYS}.defense.notes`]: [...(def.notes ?? []), `Игнорировать удар (${total}): критическое ранение отменено.`] });
+    [`flags.${SYS}.defense.notes`]: [...(def.notes ?? []), `Игнорировать удар (${verifiedTotal}): критическое ранение отменено.`] });
   await message.update(patch);
-  if (ok) {
-    const data = foundry.utils.deepClone(message.flags[SYS].defense);
-    const content = await renderTemplate("systems/vedmak/templates/chat/defense.hbs", data);
-    await message.update({ content });
-  }
-});
+  const data = foundry.utils.deepClone(message.flags[SYS].defense);
+  const content = await renderTemplate("systems/vedmak/templates/chat/defense.hbs", data);
+  await message.update({ content });
+}, { lockKey: ({ messageId }) => messageId || null });
 
 /* --------------------------------------------- Эффективная хирургия (Медик) */
 
@@ -1104,8 +1243,7 @@ async function warCry({ actor, ab, opts }) {
   const hits = [];
   for (const t of foes) {
     const a = t.actor;
-    const parts = [{ label: STATS.will.label, value: a.system.stats?.will?.effective ?? 0, always: true },
-      { label: "Храбрость", value: a.system.skills?.courage?.total ?? 0, always: true }];
+    const parts = buildSkillParts(a, "courage");
     const r = await performCheck({ actor: a, title: "Храбрость", parts, toChat: false });
     const m = res.total - r.total;
     if (m > 0) hits.push({ uuid: t.document.uuid, name: a.name, by: m, courage: r.total });
@@ -1220,8 +1358,8 @@ registerChatAction("treeMoment", async (message, button, event) => {
   if (!res) return null;
   const lines = [];
   if (res.success) lines.push(`${def.attack.attacker.name} отброшен на ${Math.max(1, Math.floor((await new Roll("1d6").evaluate()).total / 2))} м и сбит с ног.`);
-  await postTreeCard(actor, res, { lines });
-  return asGM("treeDefenseUse", { messageId: message.id, key: "treeMoment", success: !!res.success, total: res.total });
+  const checkCard = await postTreeCard(actor, res, { lines });
+  return asGM("treeDefenseUse", { messageId: message.id, checkMessageId: checkCard?.id ?? null, key: "treeMoment", success: !!res.success, total: res.total });
 });
 
 registerChatAction("treeCalc", async (message, button, event) => {
@@ -1229,26 +1367,68 @@ registerChatAction("treeCalc", async (message, button, event) => {
   if (!def?.treeCalc || def.treeCalcUsed) return ui.notifications.info("Уже использовано.");
   const actor = resolveActor(def.attack.attacker.tokenUuid) ?? resolveActor(def.attack.attacker.actorUuid);
   if (!actor?.isOwner) return ui.notifications.warn("Бросает стрелок или ведущий.");
+  const curSta = Number(actor.system.sta?.value ?? 0);
+  if ((actor.system.sta?.max ?? 0) > 0 && curSta < 3) {
+    return ui.notifications.warn(`Расчётный выстрел: нужно 3 Вын, у «${actor.name}» ${curSta}.`);
+  }
   const lvl = treeLevel(actor, "Расчётный выстрел", ["hunter"]);
   const res = await treeRoll(actor, { title: "Расчётный выстрел", subtitle: `Против ${STATS[def.treeCalc.stat].abbr} ×3 цели (${def.treeCalc.dc})`,
     parts: abilityParts(actor, "dex", "Расчётный выстрел", lvl), dc: def.treeCalc.dc, skipDialog: !!event?.shiftKey,
     intro: "После промаха: 3 Вын. Успех — снаряд всё же попадает, но с половиной урона." });
   if (!res) return null;
-  if (!(await spendSta(actor, 3, "Расчётный выстрел"))) return null;
-  await postTreeCard(actor, res, { lines: ["Потрачено 3 Вын.", ...(res.success ? ["Снаряд попал — половина урона (кнопка «Урон» на карточке защиты)."] : [])] });
-  return asGM("treeDefenseUse", { messageId: message.id, key: "treeCalc", success: !!res.success, total: res.total });
+  const staNow = Number(actor.system.sta?.value ?? 0);
+  if ((actor.system.sta?.max ?? 0) > 0 && staNow < 3) {
+    return ui.notifications.warn(`Расчётный выстрел: нужно 3 Вын, у «${actor.name}» ${staNow}.`);
+  }
+  const checkCard = await postTreeCard(actor, res, { lines: ["Потрачено 3 Вын.", ...(res.success ? ["Снаряд попал — половина урона (кнопка «Урон» на карточке защиты)."] : [])] });
+  return asGM("treeDefenseUse", { messageId: message.id, checkMessageId: checkCard?.id ?? null, key: "treeCalc", success: !!res.success, total: res.total });
 });
 
 /** Ведущий отмечает карточку защиты: «момент» — нападавший сбит с ног; «расчётный выстрел» — попадание с половиной урона. */
-registerGMHandler("treeDefenseUse", async ({ messageId, key, success, total }, userId) => {
+registerGMHandler("treeDefenseUse", async ({ messageId, checkMessageId, key, success, total }, userId) => {
   const message = game.messages.get(messageId);
   const def = message?.flags?.[SYS]?.defense;
   const user = game.users.get(userId);
   if (!def?.[key] || def[`${key}Used`] || !user || !["treeMoment", "treeCalc"].includes(key)) return;
   const who = key === "treeMoment" ? def.defender : def.attack.attacker;
   const actor = resolveActor(who.tokenUuid) ?? resolveActor(who.actorUuid);
-  if (!user.isGM && !actor?.testUserPermission(user, "OWNER")) return;
-  const ok = !!success && Number(total) > Number(def[key].dc);
+  if (!actor) return;
+  if (!user.isGM && !actor.testUserPermission(user, "OWNER")) return;
+  const lvl = key === "treeMoment"
+    ? treeLevel(actor, "Воспользоваться моментом", ["fistfighter"])
+    : treeLevel(actor, "Расчётный выстрел", ["hunter"]);
+  if (!user.isGM && !lvl) return;
+  const curSta = Number(actor.system.sta?.value ?? 0);
+  if (key === "treeCalc" && !user.isGM && (actor.system.sta?.max ?? 0) > 0 && curSta < 3) return;
+
+  const checkMsg = checkMessageId
+    ? (game.messages.get(checkMessageId) ?? await findRecentMessage(m => m.id === checkMessageId, { tries: 4, delayMs: 80 }))
+    : null;
+  let verifiedTotal = Number(total);
+  if (!user.isGM) {
+    if (!checkMsg || checkMsg.author?.id !== userId || checkMsg.flags?.[SYS]?.treeCheckConsumed) return;
+    if (Date.now() - (checkMsg.timestamp ?? 0) > 120_000) return;
+    if (checkMsg.speaker?.actor && checkMsg.speaker.actor !== actor.id) return;
+    const real = verifyTreeCheckRoll(checkMsg);
+    if (real === null) return;
+    const statKey = key === "treeMoment" ? "ref" : "dex";
+    const abName = key === "treeMoment" ? "Воспользоваться моментом" : "Расчётный выстрел";
+    const expectedBase = abilityParts(actor, statKey, abName, lvl).reduce((s, p) => s + (Number(p.value) || 0), 0);
+    const luckCap = Math.max(0, Number(actor.system?.luck?.max ?? 10));
+    if (Number(checkMsg.flags?.[SYS]?.check?.base) > expectedBase + luckCap + 10) return;
+    await checkMsg.setFlag(SYS, "treeCheckConsumed", true).catch(() => {});
+    verifiedTotal = real;
+  } else if (checkMsg && !checkMsg.flags?.[SYS]?.treeCheckConsumed) {
+    const real = verifyTreeCheckRoll(checkMsg);
+    await checkMsg.setFlag(SYS, "treeCheckConsumed", true).catch(() => {});
+    if (real !== null) verifiedTotal = real;
+  }
+
+  if (key === "treeCalc" && ((actor.system.sta?.max ?? 0) > 0 || curSta >= 3)) {
+    await actor.update({ "system.sta.value": Math.max(0, curSta - 3) });
+  }
+
+  const ok = (user.isGM ? !!success : true) && Number.isFinite(verifiedTotal) && verifiedTotal > Number(def[key].dc);
   const patch = { [`flags.${SYS}.defense.${key}Used`]: true };
   if (ok && key === "treeMoment") {
     const attacker = resolveActor(def.attack.attacker.tokenUuid) ?? resolveActor(def.attack.attacker.actorUuid);
@@ -1258,15 +1438,13 @@ registerGMHandler("treeDefenseUse", async ({ messageId, key, success, total }, u
     Object.assign(patch, {
       [`flags.${SYS}.defense.hit`]: true, [`flags.${SYS}.defense.canDamage`]: !def.attack.noDamage,
       [`flags.${SYS}.defense.attack.damageMult`]: (def.attack.damageMult ?? 1) * 0.5,
-      [`flags.${SYS}.defense.notes`]: [...(def.notes ?? []), `Расчётный выстрел (${total}): снаряд попал — половина урона.`]
+      [`flags.${SYS}.defense.notes`]: [...(def.notes ?? []), `Расчётный выстрел (${verifiedTotal}): снаряд попал — половина урона.`]
     });
   }
   await message.update(patch);
-  if (ok && key === "treeCalc") {
-    const content = await renderTemplate("systems/vedmak/templates/chat/defense.hbs", foundry.utils.deepClone(message.flags[SYS].defense));
-    await message.update({ content });
-  }
-});
+  const content = await renderTemplate("systems/vedmak/templates/chat/defense.hbs", foundry.utils.deepClone(message.flags[SYS].defense));
+  await message.update({ content });
+}, { lockKey: ({ messageId, key }) => (messageId && key ? `${messageId}:${key}` : null) });
 
 /* ================================================ Ситуационные прибавки (PLAN 4.356) */
 
@@ -1411,9 +1589,7 @@ const opposedCheck = ({ skill, intro, key, value, rounds, win }) => async ({ act
   if (!t) return ui.notifications.warn(`${ab.name}: выберите цель.`);
   const res = await treeRoll(actor, { title: ab.name, subtitle: `Против: ${t.actor.name}`, parts: abilityParts(actor, ab.stat || "emp", ab.name, ab.value), skipDialog: opts.skipDialog, intro });
   if (!res) return null;
-  const sk = t.actor.system.skills?.[skill];
-  const st = t.actor.system.stats?.[sk ? (await import("../config/skills.mjs")).SKILLS[skill].stat : "will"];
-  const opp = await performCheck({ actor: t.actor, title: "Встречная проверка", parts: [{ label: st?.label ?? "", value: st?.effective ?? 0, always: true }, { label: "Навык", value: sk?.total ?? 0, always: true }], toChat: false });
+  const opp = await performCheck({ actor: t.actor, title: "Встречная проверка", parts: buildSkillParts(t.actor, skill), toChat: false });
   const success = res.total > opp.total;
   const lines = [`${t.actor.name}: ${opp.total} — ${success ? "проиграл" : "устоял"}.`];
   const v = value(ab.value), r = rounds ? rounds(ab.value) : 0;
@@ -1452,8 +1628,7 @@ async function mesmerize({ actor, ab, opts }) {
     && (!myTok || sameOrVisibleLevel(myTok, t))
     && (tokenDistance(myTok, t) ?? Infinity) <= 20)) {
     const a = t.actor;
-    const r = await performCheck({ actor: a, title: "Сопротивление убеждению", parts: [{ label: "Воля", value: a.system.stats?.will?.effective ?? 0, always: true },
-      { label: "Сопротивление убеждению", value: a.system.skills?.resistCoercion?.total ?? 0, always: true }], toChat: false });
+    const r = await performCheck({ actor: a, title: "Сопротивление убеждению", parts: buildSkillParts(a, "resistCoercion"), toChat: false });
     if (r.total < res.total) caught.push({ uuid: t.document.uuid, name: a.name, total: r.total });
   }
   const lines = caught.length ? [`Заворожены: ${caught.map(c => `${esc(c.name)} (${c.total})`).join(", ")}.`] : ["Никого не заворожило."];

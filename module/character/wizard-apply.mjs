@@ -124,13 +124,12 @@ export async function applyCharacter(wizard, lp, { clearBio = false, preservePro
     "system.details.personality": styleText(1),
     "system.details.appearance": [styleText(0), styleText(2), styleText(3)].filter(Boolean).join("; "),
     "system.details.values": values.map(v => v.text).filter(Boolean).join("; "),
-    "system.details.school": fx.school || (s.schoolKit ? s.kitSchool : "") || (race?.system.key === "witcher" ? actor.system.details.school : ""),
+    "system.details.school": fx.school || (race?.system.key === "witcher" ? (s.kitSchool || actor.system.details.school || "") : (s.schoolKit ? s.kitSchool : "")),
     "system.social.feared": !!fx.feared,
     "system.social.region": "",
     "system.bonus.hp": fx.hpBonus,
     "system.bonus.sta": fx.staBonus,
-    "system.bonus.vigor": fx.vigorBonus,
-    "system.addictions": fx.addictions.map(name => ({ name, days: 0 }))
+    "system.bonus.vigor": fx.vigorBonus
   };
   if (!keepProgress) {
     update["system.money.crowns"] = (s.money?.total ?? 0) + fx.crowns - s.shop.reduce((sum, x) => sum + x.cost * x.qty, 0);
@@ -139,6 +138,7 @@ export async function applyCharacter(wizard, lp, { clearBio = false, preservePro
     update["system.improvementPoints.total"] = 0;
     update["system.toxicity.value"] = 0;
     update["system.adrenaline.value"] = 0;
+    update["system.addictions"] = fx.addictions.map(name => ({ name, days: 0 }));
   }
   update["system.lifepath"] = lifepath;
   if (clearBio) update["system.biography"] = "";
@@ -250,7 +250,7 @@ export async function applyCharacter(wizard, lp, { clearBio = false, preservePro
     "system.sta.value": actor.system.sta.max,
     "system.luck.value": actor.system.luck.max,
     // Высший вампир (homebrew v3): на старте 10 ОК (не больше максимума) и стартовая Шкала Зверя жизненного пути
-    ...(actor.system.blood?.enabled ? { "system.blood.value": Math.min(10, actor.system.blood.max), "system.beast.value": Math.min(10, fx.beast ?? 0) } : {})
+    ...(!keepProgress && actor.system.blood?.enabled ? { "system.blood.value": Math.min(10, actor.system.blood.max), "system.beast.value": Math.min(10, fx.beast ?? 0) } : {})
   });
 
   // «Внимание к деталям» гнома: три навыка Ремесла на выбор

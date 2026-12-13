@@ -318,8 +318,9 @@ export function handleImmortalDeadEffect(effect) {
   }
 }
 
-export function handleImmortalActorUpdate(actor, changes) {
+export function handleImmortalActorUpdate(actor, changes, options) {
   if (revivalsHydrated && changes?.flags?.[SYS]) syncRevivalActor(actor);
+  if (options?.vedmakUndoDamage) return;
   if (!gmHere() || foundry.utils.getProperty(changes, "system.hp.value") === undefined || !isImmortalPC(actor)) return;
   const hp = actor.system.hp.value;
   if (hp < immortalFloor(actor) && !actor.statuses.has("dead")) {

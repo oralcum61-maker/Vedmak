@@ -12,7 +12,7 @@ import { peEnabled } from "../../config/performance-enhancing.mjs";
 import { hpEnabled } from "../../config/hunters-path-core.mjs";
 import { ensureRareCss } from "../../apps/lazy-ui.mjs";
 import { compareRu, normName, plainText } from "../../util.mjs";
-import { containerOf } from "../../config/containers.mjs";
+import { containerOf, isAway } from "../../config/containers.mjs";
 
 const itemOf = (actor, target) => actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
 
@@ -49,8 +49,8 @@ export function prepareCraftContext(actor, { activeCraft, loadedPanes, filter, r
     components: loadedPanes.has("components"),
     enhancements: loadedPanes.has("enhancements")
   };
-  // Вещи в контейнере — только в панели контейнера на «Снаряжении», не здесь (PLAN 4.332)
-  const items = type => actor.itemTypes[type]?.filter(i => !containerOf(i, actor)).sort((a, b) => compareRu(a.name, b.name)) ?? [];
+  // Вещи в переносимых контейнерах доступны для алхимии и ремесла; скрываем только оставленные «не при себе» (PLAN 4.366)
+  const items = type => actor.itemTypes[type]?.filter(i => !isAway(i, actor)).sort((a, b) => compareRu(a.name, b.name)) ?? [];
   const subImg = key => `systems/vedmak/assets/substances/${key}.svg`;
   const LEVEL_ORDER = Object.keys(RECIPE_LEVELS);
   // Цвет главной кнопки по действию: выпить — фиолет (как полоса токсичности), масло — зелень, бросок — киноварь
@@ -88,7 +88,7 @@ export function prepareCraftContext(actor, { activeCraft, loadedPanes, filter, r
     kind, label,
     items: (alchByKind.get(kind) ?? []).map(i => ({
       id: i.id, name: i.name, img: i.img, quantity: i.system.quantity, toxicity: i.system.toxicity, duration: i.system.duration,
-      effect: i.system.effect, applied: i.system.applied, desc: craftDesc(i),
+      effect: i.system.effect, applied: i.system.applied, desc: craftDesc(i), bagName: containerOf(i, actor)?.name ?? "",
       transmutationNote: peOn && transmLvl > 0 && i.system.kind === "decoction" ? (alchemyAuto(i.name)?.transmutation?.note ?? "") : "",
       action: i.system.use.action, actionLabel: ALCHEMY_ACTIONS[i.system.use.action] && i.system.use.action ? ALCHEMY_ACTIONS[i.system.use.action] : "",
       goCls: GO[i.system.use.action] ?? "arcane"
@@ -150,6 +150,7 @@ export function prepareCraftContext(actor, { activeCraft, loadedPanes, filter, r
         }
         return {
           id: r.id, name: r.name.replace(/^(Чертёж|Формула): /, ""), img: r.img, dc: r.system.dc, time: r.system.time, desc: craftDesc(r),
+          bagName: containerOf(r, actor)?.name ?? "",
           levelLabel: RECIPE_LEVELS[r.system.level] ?? "", memorized: r.system.memorized, formula: r.system.isFormula,
           categoryLabel: RECIPE_CATEGORIES[r.system.category] ?? "",
           resultQty: (r.system.result?.quantity ?? 1) > 1 ? r.system.result.quantity : 0,
@@ -169,7 +170,7 @@ export function prepareCraftContext(actor, { activeCraft, loadedPanes, filter, r
     items: (compsByGroup.get(group) ?? []).map(c => {
       const sub = SUBSTANCES[c.system.substance];
       return {
-        id: c.id, name: c.name, img: c.img, quantity: c.system.quantity,
+        id: c.id, name: c.name, img: c.img, quantity: c.system.quantity, bagName: containerOf(c, actor)?.name ?? "",
         substance: sub ? { ...sub, key: c.system.substance, img: subImg(c.system.substance) } : null,
         canForage: !!(c.system.forage.dc || c.system.forage.quantity), where: c.system.forage.where, dc: c.system.forage.dc,
         forageQty: c.system.forage.quantity
@@ -219,7 +220,7 @@ export function prepareCraftContext(actor, { activeCraft, loadedPanes, filter, r
       title: `${title}${has ? "" : " — нет"}`
     };
   });
-  const otherTools = actor.itemTypes.gear.filter(g => g.system.tool && !["alchemist", "craftsman", "forge"].includes(g.system.tool))
+  const otherTools = actor.itemTypes.gear.filter(g => !isAway(g, actor) && g.system.tool && !["alchemist", "craftsman", "forge"].includes(g.system.tool))
     .map(g => TOOL_KINDS[g.system.tool] ?? g.name);
 
   // Усиления: предвычисляем 3 списка целей один раз вместо пересчёта на каждое усиление
@@ -243,6 +244,7 @@ export function prepareCraftContext(actor, { activeCraft, loadedPanes, filter, r
       : (kind === "glyph" || kind === "glyphword" || kind === "armor") ? armorTargets : weaponTargets;
     enhancements = enhRaw.map(e => ({
       id: e.id, name: e.name, img: e.img, quantity: e.system.quantity, effect: e.system.effect, desc: craftDesc(e),
+      bagName: containerOf(e, actor)?.name ?? "",
       kind: e.system.kind, kindLabel: ENHANCEMENT_KINDS[e.system.kind] ?? "",
       goLabel: e.system.kind === "armor" ? "Прикрепить" : e.system.kind === "crossbow" ? "Поставить" : "Нанести",
       magic: !["armor", "crossbow"].includes(e.system.kind), targets: targetsFor(e.system.kind)

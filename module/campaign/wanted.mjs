@@ -4,7 +4,7 @@
 // 4 интерактивных действия снижения славы и интеграция со скупщиками (fence: 70% / 100% Гавенкары).
 
 import { SYSTEM_ID, esc, refuse, partyActors, postCard as utilPostCard, renderTemplate } from "../util.mjs";
-import { asGM, resolveActor, userOwnsAny, notifyUser, findRecentMessage } from "../core/sockets.mjs";
+import { asGM, resolveActor, userOwnsAny, notifyUser, findRecentMessage, verifiedCheckTotal } from "../core/sockets.mjs";
 import { rollD10 } from "../dice/check.mjs";
 import { ccEnabled, actorContrabandItems, actorHasHiddenPocket } from "../config/campaign-chronicles.mjs";
 import { isHavekarChampion } from "./contracts.mjs";
@@ -603,6 +603,7 @@ export async function heatActionBribeWitness(regionKey = null, { actor = null, c
   if (!hero) return null;
   if (!hero.isOwner && !game.user.isGM) return refuse(`Нет прав на персонажа «${hero.name}».`);
   if (!game.user.isGM && !game.users.activeGM) return refuse("Для этого действия нужен ведущий в игре.");
+  if (!game.user.isGM && pay < 50) return refuse("Минимальная сумма подкупа свидетелей — 50 кр.");
   const have = hero.system.money?.crowns ?? 0;
   if (have < pay) return refuse(`У «${hero.name}» недостаточно крон (нужно ${pay}, есть ${have}).`);
 
@@ -622,7 +623,7 @@ export async function heatActionBribeWitness(regionKey = null, { actor = null, c
     await hero.update({ "system.money.crowns": curCrowns - pay });
     if (ok && evId) {
       const ev = regionWanted(key, hero).evidence.find(e => e.id === evId);
-      if (ev?.active) await toggleEvidence(key, evId, hero);
+      if (ev?.active && ev.kind === "witness") await toggleEvidence(key, evId, hero);
     }
   } else {
     const commit = await asGM("wantedHeatActionCommit", { kind: "bribe", region: key, heroUuid: hero.uuid, evId, pay, nonce });
@@ -667,6 +668,7 @@ export async function heatActionFixer(regionKey = null, { actor = null, crowns =
   if (!hero) return null;
   if (!hero.isOwner && !game.user.isGM) return refuse(`Нет прав на персонажа «${hero.name}».`);
   if (!game.user.isGM && !game.users.activeGM) return refuse("Для этого действия нужен ведущий в игре.");
+  if (!game.user.isGM && pay < 500) return refuse("Минимальная оплата связному — 500 кр.");
   const have = hero.system.money?.crowns ?? 0;
   if (have < pay) return refuse(`У «${hero.name}» недостаточно крон (нужно ${pay}, есть ${have}).`);
 
@@ -795,18 +797,19 @@ async function findVerifiedWantedCheck({ userId, kind, region, nonce, minDc }) {
   if (!nonce || CONSUMED_WANTED_CHECKS.has(nonce)) return null;
   const m = await findRecentMessage(msg => {
     if ((msg.author?.id ?? msg.user?.id) !== userId) return false;
+    if (!msg.rolls?.length) return false;
+    if (msg.getFlag(SYSTEM_ID, "wantedCheckUsed")) return false;
     const wf = msg.flags?.vedmak?.wantedCheck;
     const chk = msg.flags?.vedmak?.check;
     if (!wf || !chk) return false;
     if (wf.kind !== kind || wf.region !== region || wf.nonce !== nonce) return false;
     return Number(chk.dc ?? 0) >= minDc;
   });
-  if (!m || CONSUMED_WANTED_CHECKS.has(nonce)) return null;
-  CONSUMED_WANTED_CHECKS.add(nonce);
-  if (CONSUMED_WANTED_CHECKS.size > 200) {
-    CONSUMED_WANTED_CHECKS.delete(CONSUMED_WANTED_CHECKS.values().next().value);
-  }
-  return { check: m.flags.vedmak.check, wantedCheck: m.flags.vedmak.wantedCheck };
+  if (!m || CONSUMED_WANTED_CHECKS.has(nonce) || m.getFlag(SYSTEM_ID, "wantedCheckUsed")) return null;
+  const chk = m.flags.vedmak.check;
+  const realTotal = verifiedCheckTotal(m, chk, { expectedDc: minDc });
+  if (realTotal === null || !Number.isFinite(realTotal)) return null;
+  return { msg: m, check: chk, wantedCheck: m.flags.vedmak.wantedCheck, realTotal };
 }
 
 export async function handleWantedHeatActionCommit({ kind, region, heroUuid, evId = "", pay = 0, nonce }, userId) {
@@ -817,29 +820,45 @@ export async function handleWantedHeatActionCommit({ kind, region, heroUuid, evI
   const minDc = kind === "bribe" ? 16 : (kind === "fixer" ? 18 : (kind === "scapegoat" ? 20 : (kind === "magic" ? 16 : 99)));
   if (minDc === 99) return null;
   const verified = await findVerifiedWantedCheck({ userId, kind, region: key, nonce, minDc });
-  if (!verified?.check) {
+  if (!verified?.check || !verified.msg) {
     notifyUser(userId, "Не найдена подтверждённая проверка для действия розыска.", "warn");
     return null;
   }
-  const chk = verified.check;
-  const wf = verified.wantedCheck ?? {};
-  const ok = Boolean(chk.success);
+  const { msg, check: chk, wantedCheck: wf = {}, realTotal } = verified;
+  const effectiveDc = Math.max(minDc, Number(chk.dc) || minDc);
+  const ok = realTotal > effectiveDc;
+
+  const markCheckUsed = async () => {
+    CONSUMED_WANTED_CHECKS.add(nonce);
+    if (CONSUMED_WANTED_CHECKS.size > 200) {
+      CONSUMED_WANTED_CHECKS.delete(CONSUMED_WANTED_CHECKS.values().next().value);
+    }
+    await msg.setFlag(SYSTEM_ID, "wantedCheckUsed", true);
+  };
+
   if (kind === "bribe" || kind === "fixer") {
-    const cost = Math.max(0, Math.floor(Number(wf.pay ?? pay) || 0));
+    const minCost = user.isGM ? 0 : (kind === "bribe" ? 50 : 500);
+    const rawCost = Math.max(0, Math.floor(Number(wf.pay ?? pay) || 0));
+    if (!user.isGM && rawCost < minCost) {
+      notifyUser(userId, `Минимальная оплата для этого действия — ${minCost} кр.`, "warn");
+      return null;
+    }
+    const cost = Math.max(minCost, rawCost);
     const targetEvId = String(wf.evId ?? evId ?? "");
     const curCrowns = Number(hero.system?.money?.crowns ?? 0);
+    if (cost > 0 && curCrowns < cost) {
+      notifyUser(userId, `У «${hero.name}» недостаточно крон (нужно ${cost}, есть ${curCrowns}).`, "warn");
+      return null;
+    }
+    await markCheckUsed();
     if (cost > 0) {
-      if (curCrowns < cost) {
-        notifyUser(userId, `У «${hero.name}» недостаточно крон (нужно ${cost}, есть ${curCrowns}).`, "warn");
-        return null;
-      }
       await hero.update({ "system.money.crowns": curCrowns - cost });
     }
     try {
       if (kind === "bribe") {
         if (ok && targetEvId) {
           const ev = regionWanted(key, hero).evidence.find(e => e.id === targetEvId);
-          if (ev?.active) await toggleEvidence(key, targetEvId, hero);
+          if (ev?.active && ev.kind === "witness") await toggleEvidence(key, targetEvId, hero);
         }
       } else if (ok) {
         await adjustHeat(key, -1, `Связной подчистил дела (${hero.name}, ${cost} кр.)`, { actor: hero, silent: true });
@@ -851,14 +870,16 @@ export async function handleWantedHeatActionCommit({ kind, region, heroUuid, evI
     return { ok, committed: true, spent: cost };
   }
   if (kind === "scapegoat") {
+    await markCheckUsed();
     await adjustHeat(key, ok ? -1 : 1,
       ok ? `Подстава удалась («Жертвенный агнец», ${hero.name})` : `Провал подставы («Жертвенный агнец», ${hero.name}) → +1 славы`,
       { actor: hero, silent: true });
     return { ok, committed: true };
   }
   if (kind === "magic") {
+    await markCheckUsed();
     if (!ok) {
-      await adjustHeat(key, 1, `Магический остаток выдан проверкой (${hero.name}: ${Number(chk.total) || 0} ≤ 16)`, { actor: hero });
+      await adjustHeat(key, 1, `Магический остаток выдан проверкой (${hero.name}: ${realTotal} ≤ 16)`, { actor: hero });
     }
     return { ok, committed: true };
   }

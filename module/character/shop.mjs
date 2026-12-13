@@ -10,7 +10,7 @@ import { SHOP_PROFILES, SETTLEMENT_SIZES, defaultLootImg } from "../data/actor/l
 import {
   STACKABLE, qtyOf, hasQty, effectiveMarkup, buybackUnitPrice, buybackPriceFor, conditionFactor, crownsLabel,
   chooseHero, sellToShop, sellBatchToShop, planSpendWithConversion, spendWithConversion,
-  serialByStorage, activeVisitHaggle, currentWorldDay, shopRefusalReason
+  serialByStorage, activeVisitHaggle, currentWorldDay, shopRefusalReason, isValidHaggleRoll
 } from "./storage.mjs";
 import { rollD10 } from "../dice/check.mjs";
 import { giveItems } from "../crafting/craft.mjs";
@@ -45,12 +45,12 @@ export function parseCraftHours(timeText) {
   return 6;
 }
 
-/** Проверить, повреждён ли предмет (оружие или броня), и посчитать долю износа + стоимость починки. */
-export function repairQuote(storage, item) {
+/** Проверить, повреждён ли предмет (оружие, щит или броня), и посчитать долю износа + стоимость починки. */
+export function repairQuote(storage, item, hero = null) {
   const s = item?.system;
   if (!s) return null;
   let lost = 0, max = 0;
-  if (item.type === "weapon" && s.reliability?.max > 0) {
+  if ((item.type === "weapon" || s.isShield) && s.reliability?.max > 0) {
     max = s.reliability.max;
     lost = Math.max(0, max - (s.reliability.value ?? max));
   } else if (item.type === "armor" && s.sp) {
@@ -65,7 +65,7 @@ export function repairQuote(storage, item) {
   const ratio = lost / max;
   const baseCost = Math.max(20, Number(s.cost) || 50);
   const rawPrice = Math.min(baseCost * 0.5, Math.max(5, Math.round(baseCost * ratio * 0.45)));
-  const price = Math.max(5, Math.ceil(rawPrice * effectiveMarkup(storage) / 100));
+  const price = Math.max(5, Math.ceil(rawPrice * effectiveMarkup(storage, hero) / 100));
   const hours = Math.max(2, Math.min(12, Math.ceil(lost * 0.5) + 1));
   return { lost, max, price, hours };
 }
@@ -437,7 +437,7 @@ export async function openRepairOrderDialog(storage, hero = null) {
   }
   const damaged = hero.items
     .filter(i => ["weapon", "armor"].includes(i.type))
-    .map(i => ({ item: i, quote: repairQuote(storage, i), equipped: !!i.system?.equipped }))
+    .map(i => ({ item: i, quote: repairQuote(storage, i, hero), equipped: !!i.system?.equipped }))
     .filter(x => x.quote)
     .sort((a, b) => compareRu(a.item.name, b.item.name));
   if (!damaged.length) {
@@ -514,7 +514,7 @@ export async function placeBatchRepairOrder(storage, hero, itemUuids = null) {
   }
   const rawUuids = Array.isArray(itemUuids)
     ? itemUuids
-    : hero.items.filter(i => ["weapon", "armor"].includes(i.type) && repairQuote(storage, i)).map(i => i.uuid);
+    : hero.items.filter(i => ["weapon", "armor"].includes(i.type) && repairQuote(storage, i, hero)).map(i => i.uuid);
   const uuids = [...new Set(rawUuids.filter(Boolean))];
   if (!uuids.length) return null;
   const req = uuids.length === 1
@@ -537,7 +537,7 @@ export async function openCraftOrderDialog(storage, hero = null) {
 
   const heroRecipes = hero.items.filter(i => i.type === "recipe")
     .map(r => {
-      const fee = craftFee(storage, r);
+      const fee = craftFee(storage, r, hero);
       return { uuid: r.uuid, fee, label: `[Свой] ${r.name} · доплата ~${crownsLabel(fee)}` };
     });
   const pack = game.packs.get("vedmak.recipes");
@@ -547,7 +547,7 @@ export async function openCraftOrderDialog(storage, hero = null) {
     .filter(r => isCompendiumDocAllowed(r, { filterReplaced: true }) && (!prof || matchesProfile(prof, "recipes", r)))
     .sort((a, b) => compareRu(a.name, b.name))
     .map(r => {
-      const fee = craftFee(storage, r);
+      const fee = craftFee(storage, r, hero);
       return { uuid: r.uuid, fee, label: `${r.name} — ~${crownsLabel(fee)}, ${parseCraftHours(r.system.time)} ч.` };
     });
   const all = [...heroRecipes, ...packRecipes].map(r => ({ ...r, search: normName(r.label) }));
@@ -642,12 +642,12 @@ function canUseCraftRecipe(recipe, hero, user, storage) {
   return !!recipe.testUserPermission?.(user, "OWNER");
 }
 
-function craftFee(storage, recipe) {
+function craftFee(storage, recipe, hero = null) {
   const s = recipe?.system ?? {};
   const base = (Number(s.surcharge) || 0) > 0
     ? Number(s.surcharge)
     : Math.max(25, Math.round((Number(s.cost) || 100) * 0.55));
-  return Math.max(10, Math.ceil(base * effectiveMarkup(storage) / 100));
+  return Math.max(10, Math.ceil(base * effectiveMarkup(storage, hero) / 100));
 }
 
 async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", itemUuids = [], recipeUuid = "" }, userId) {
@@ -694,7 +694,7 @@ async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", 
   if (kind === "repair") {
     const item = await fromUuid(itemUuid);
     if (!item || item.parent !== hero) return null;
-    const quote = repairQuote(storage, item);
+    const quote = repairQuote(storage, item, hero);
     if (!quote || !planSpendWithConversion(hero, quote.price).ok) return null;
 
     const order = buildRepairOrder(item, quote);
@@ -734,7 +734,7 @@ async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", 
       const item = await fromUuid(u);
       if (!item || item.documentName !== "Item" || item.parent !== hero || seenIds.has(item.id)) continue;
       seenIds.add(item.id);
-      const quote = repairQuote(storage, item);
+      const quote = repairQuote(storage, item, hero);
       if (quote) entries.push({ item, quote });
     }
     if (!entries.length) return null;
@@ -778,7 +778,7 @@ async function performOrderCreate({ storageUuid, kind, heroUuid, itemUuid = "", 
       notifyUser(userId, "Этот чертёж или формула недоступны для заказа.", "warn");
       return null;
     }
-    const price = craftFee(storage, recipe);
+    const price = craftFee(storage, recipe, hero);
     if (!planSpendWithConversion(hero, price).ok) return null;
     const hours = parseCraftHours(recipe.system.time);
     const resultName = recipe.system.result?.name || recipe.name.replace(/^(?:Чертёж|Формула):\s*/i, "");
@@ -885,9 +885,10 @@ async function performOrderClaim({ storageUuid, orderId }, userId) {
     if (order.kind === "repair" && order.itemData?.name) {
       const data = foundry.utils.deepClone(order.itemData);
       delete data._id;
-      if (data.type === "weapon" && data.system?.reliability) {
+      if ((data.type === "weapon" || data.system?.isShield) && data.system?.reliability?.max > 0) {
         data.system.reliability.value = data.system.reliability.max;
-      } else if (data.type === "armor" && data.system?.sp) {
+      }
+      if (data.type === "armor" && data.system?.sp) {
         for (const loc of Object.values(data.system.sp)) {
           if (loc && (loc.max ?? 0) > 0) loc.value = loc.max;
         }
@@ -982,8 +983,8 @@ async function performShopVisitHaggle({ storageUuid, heroUuid, markupDelta, buyb
       if (!sf || !chk) return false;
       return sf.nonce === nonce && sf.storageUuid === storage.uuid && sf.heroUuid === hero.uuid;
     });
-    // Аудит R3 (SEC-13): итог торга — сверенный с настоящими кубами сообщения
-    const realTotal = msg ? verifiedCheckTotal(msg) : null;
+    // Аудит R3 (SEC-13): итог торга — сверенный с настоящими чистыми 1d10 кубами и реальным навыком героя
+    const realTotal = msg && isValidHaggleRoll(msg, hero) ? verifiedCheckTotal(msg) : null;
     if (!msg || realTotal === null || CONSUMED_HAGGLE_CHECKS.has(nonce)) {
       notifyUser(userId, "Не найдена свежая проверка торга в чате.", "warn");
       return null;
@@ -1192,7 +1193,7 @@ export async function openForPlace({ name, tier = "town", realmId = "", profile 
       ok: { label: "Открыть и наполнить", callback: (e, btn) => btn.form.elements.profile.value },
       rejectClose: false
     });
-    if (!pickedProfile) return null;
+    if (pickedProfile === null || pickedProfile === undefined) return null;
   }
 
   let folder = game.folders.find(f => f.type === "Actor" && f.name === "Лавки Континента");

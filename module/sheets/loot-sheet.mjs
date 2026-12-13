@@ -7,7 +7,7 @@ const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
 
 const VIEW_ACTIONS = new Set([
-  "take", "takeMoney", "itemEdit", "itemPost",
+  "take", "takeAll", "takeMoney", "itemEdit", "itemPost",
   "sellItem", "sellBatch", "orderRepair", "orderCraft", "claimOrder", "haggleVisit", "expandedHaggle"
 ]);
 
@@ -40,7 +40,10 @@ export class LootSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     form: { submitOnChange: true, closeOnSubmit: false },
     actions: {
       take: act("take"),
+      takeAll: act("takeAll"),
       takeMoney: act("takeMoney"),
+      splitCoins: act("splitCoins"),
+      postToTable: act("postToTable"),
       itemEdit: act("itemEdit"),
       itemDelete: act("itemDelete"),
       itemPost: act("itemPost"),
@@ -76,9 +79,9 @@ export class LootSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     return Cls.prototype._prepareContext.call(this, options, context);
   }
 
-  _onRender(context, options) {
-    super._onRender?.(context, options);
-    implCls?.prototype._onRender?.call(this, context, options);
+  async _onRender(context, options) {
+    await super._onRender?.(context, options);
+    await implCls?.prototype._onRender?.call(this, context, options);
   }
 
   _attachFrameListeners() {

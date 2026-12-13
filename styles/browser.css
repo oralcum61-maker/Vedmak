@@ -297,7 +297,7 @@
 .cb-row {
   display: grid;
   grid-template-columns: 38px minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: start;
   gap: 10px;
   padding: 6px 10px;
   border-radius: 4px;
@@ -391,6 +391,77 @@
   align-items: center;
   gap: 5px;
   flex: none;
+  padding-top: 4px;
+}
+
+/* Встроенный предпросмотр записи (<details> без эксклюзивного name — можно раскрывать несколько для сравнения) */
+details.vd-br-preview {
+  margin-top: 2px;
+  interpolate-size: allow-keywords;
+}
+details.vd-br-preview > .vd-br-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  list-style: none;
+  font-size: 11px;
+  line-height: 1.3;
+  color: #a89f90;
+  cursor: var(--cursor-pointer, pointer);
+  user-select: none;
+}
+details.vd-br-preview > .vd-br-summary::-webkit-details-marker {
+  display: none;
+}
+details.vd-br-preview > .vd-br-summary::before {
+  content: "▸";
+  display: inline-block;
+  font-size: 10px;
+  color: #8f7f62;
+  transform-origin: center;
+}
+details.vd-br-preview[open] > .vd-br-summary {
+  color: #e6c48a;
+}
+details.vd-br-preview[open] > .vd-br-summary::before {
+  transform: rotate(90deg);
+  color: #e6c48a;
+}
+details.vd-br-preview > .vd-br-summary:hover {
+  color: #f1ece0;
+}
+details.vd-br-preview > .vd-br-summary:focus-visible {
+  outline: 1px solid #c9a352;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+details.vd-br-preview::details-content {
+  overflow: clip;
+  contain: layout;
+}
+details.vd-br-preview:not([open])::details-content {
+  block-size: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  details.vd-br-preview::details-content {
+    transition-property: block-size, content-visibility, display;
+    transition-duration: 0.22s;
+    transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+  details.vd-br-preview > .vd-br-summary::before {
+    transition: transform 0.22s ease;
+  }
+}
+.vd-br-preview-body {
+  margin-top: 4px;
+  padding: 5px 8px;
+  border-radius: 3px;
+  background: rgba(8, 9, 11, .55);
+  box-shadow: inset 0 0 0 1px rgba(255, 245, 225, .07);
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: #cfc8b8;
 }
 
 .cb-act {

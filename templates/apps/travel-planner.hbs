@@ -23,7 +23,7 @@
 
   <div class="vd-tool-card vd-tr-progress-card">
     <div class="vd-card-top">
-      <span>Пройдено <b>{{st.coveredKm}} / {{st.totalKm}} км</b> ({{pct}}%) · осталось ~<b>{{daysLeft}} дн.</b></span>
+      <span>Пройдено <b>{{st.coveredKm}} / {{st.totalKm}} км</b> ({{pct}}%) · осталось ~<b>{{daysLeft}} дн.</b>{{#if hasSpeedMult}} <span class="vd-pill" title="Учтён множитель сезона, погоды и рельефа с Карты Континента">×{{speedMult}} · {{effKmDay}} км/д</span>{{/if}}{{#if hasRouteCoords}} <span class="vd-pill tone-ok" title="Координаты маршрута сохранены — фишка, туман и след пути синхронизируются с картой даже после перезагрузки"><i class="fa-solid fa-map-pin"></i> Карта · шаг {{st.dayNum}}/{{totalSteps}}</span>{{/if}}</span>
       <span class="vd-pill {{#if rationsLow}}tone-danger{{else}}tone-ok{{/if}}">Пайков в сумках: на {{rations.daysAvailable}} дн. ({{rations.totalUnits}} ед.)</span>
     </div>
     <div class="vd-tr-bar"><div class="vd-tr-fill" style="width:{{pct}}%"></div></div>

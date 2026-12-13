@@ -3,7 +3,7 @@
 <div class="rs rs-sheet rs-unit">
   <header class="rs-head">
     <svg class="rs-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 21V3M6 4h12l-3 4 3 4H6"></path></svg>
-    <span class="rs-sock"><img src="{{actor.img}}" alt="" data-edit="img" data-tooltip="Знамя отряда" decoding="async"></span>
+    <span class="rs-sock"><img src="{{actor.img}}" alt="" {{#if editable}}data-action="editImage" {{/if}}data-edit="img" data-tooltip="Знамя отряда" decoding="async"></span>
     <div style="flex: 1; min-width: 0;">
       <h1>{{#if editable}}<input class="rs-name" type="text" name="name" value="{{actor.name}}" aria-label="Название">{{else}}{{actor.name}}{{/if}}</h1>
       <div class="rs-sub">

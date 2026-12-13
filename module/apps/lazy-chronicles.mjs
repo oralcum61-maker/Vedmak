@@ -630,7 +630,9 @@ export function registerChroniclesAndCommerceLazy() {
   });
   Hooks.on("updateActor", (actor, changes, options) => {
     if (options?._vedmakConsumptionLoss > 0 && actor.isOwner) {
-      ui.notifications.warn(`${actor.name} (Чахотка): трата ${options._vedmakConsumptionLoss} Вын отняла столько же ПЗ!`);
+      const drainers = aggregateDiseaseFlags(actor).diseases.filter(d => d.def?.flags?.staDrainsHp);
+      const masked = !game.user?.isGM && ccEnabled("medicsHideUndiagnosed") && drainers.length > 0 && drainers.every(d => d.state?.diagnosed === false);
+      ui.notifications.warn(`${actor.name} (${masked ? "Неизвестный недуг" : "Чахотка"}): трата ${options._vedmakConsumptionLoss} Вын отняла столько же ПЗ!`);
     }
     if (actor.type === "character" && (changes?.system?.wanted !== undefined || changes?.system?.factionStandings !== undefined)) {
       foundry.applications.instances.get("vedmak-contracts")?.render();
@@ -671,6 +673,7 @@ export function registerChroniclesAndCommerceLazy() {
     try {
       if ((game.settings.get(SYS, "calendarReminders")?.list ?? []).some(r => !r.triggered)) return true;
       if ((game.settings.get(SYS, "contracts")?.list ?? []).some(c => c.status !== "done" && c.status !== "failed" && Number(c.deadlineDays) > 0)) return true;
+      if ((game.settings.get(SYS, "progressClocks")?.clocks ?? []).some(c => c.autoDayTick && c.filled < c.segments)) return true;
     } catch { /* настройки ещё не готовы */ }
     for (const a of game.actors ?? []) {
       if (a.type === "settlement") return true;

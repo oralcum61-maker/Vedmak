@@ -227,7 +227,7 @@
     {{#if isStorage}}
     <div class="vd-est-comps">
       {{#each compartments}}
-      <button type="button" class="vd-reg-pill vd-est-comp{{#if active}} active{{/if}}{{#unless unlocked}} is-locked{{/unless}}{{#if over}} has-heat t-bad{{/if}}" data-action="pickCompartment" data-compartment="{{key}}" {{#unless unlocked}}disabled{{/unless}}>
+      <button type="button" class="vd-reg-pill vd-est-comp{{#if active}} active{{/if}}{{#unless unlocked}} is-locked{{/unless}}{{#if over}} has-heat t-bad{{/if}}" data-action="pickCompartment" data-compartment="{{key}}" {{#unless unlocked}}disabled data-sem-disabled="1"{{/unless}}>
         <i class="{{icon}}" aria-hidden="true"></i>
         <span class="vd-est-comp-lbl">{{label}}</span>
         <span class="vd-est-comp-cnt">{{count}}</span>
@@ -245,7 +245,7 @@
           <small>Образование СЛ 16 · Сопр. магии СЛ 18 от зависимости</small>
         </div>
       </div>
-      <button type="button" class="go-btn blood" data-action="rollMirror">Заглянуть (СЛ 18)</button>
+      {{#if editable}}<button type="button" class="go-btn blood" data-action="rollMirror">Заглянуть (СЛ 18)</button>{{/if}}
     </div>
     {{/if}}
 
@@ -271,8 +271,8 @@
               </div>
             </div>
             <div class="vd-est-rctl">
-              {{#if cursedMirror}}<button type="button" class="vd-cb-mini vd-est-mini" data-action="rollMirror">СЛ 18</button>{{/if}}
               {{#if ../editable}}
+              {{#if cursedMirror}}<button type="button" class="vd-cb-mini vd-est-mini" data-action="rollMirror">СЛ 18</button>{{/if}}
               <button type="button" class="vd-cb-mini vd-est-mini" data-action="moveCompartment">Отсек…</button>
               <button type="button" class="vd-cb-step-del vd-est-del" data-action="itemDelete" aria-label="Удалить"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
               {{/if}}
@@ -381,12 +381,14 @@
           </select>
         </div>
         {{/if}}
+        {{#if editable}}
         <div class="vd-bank-acts vd-est-acts">
           <button type="button" class="go-btn blood" data-action="payUpkeep">Оплатить ({{d.monthlyUpkeep}} кр.)</button>
           <button type="button" class="go-btn steel" data-action="rollEvent">Событие (1d10 + {{d.sr}})</button>
           <button type="button" class="go-btn steel" data-action="buyAesthetic" data-tooltip="500 кр. → +1 ОИ (макс. 5 × Ранг)">+1 ОИ эстетика ({{system.renown.aestheticPurchased}}/{{d.aestheticCap}})</button>
           <button type="button" class="go-btn steel" data-action="hostFeast" data-tooltip="1 000 кр. → +2 ОИ">Пир (+2 ОИ)</button>
         </div>
+        {{/if}}
 
         {{#if system.isRural}}
         <div class="vd-est-harvest">
@@ -398,7 +400,7 @@
             <select name="system.harvest.mode" aria-label="Режим урожая">
               {{#each harvestModes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
             </select>
-            <button type="button" class="go-btn blood" data-action="rollHarvest">Собрать урожай</button>
+            {{#if editable}}<button type="button" class="go-btn blood" data-action="rollHarvest">Собрать урожай</button>{{/if}}
           </div>
           {{#if system.harvest.lastResult}}
           <div class="vd-est-harvest-last">{{system.harvest.lastResult}}</div>

@@ -145,9 +145,12 @@ export async function placeCluePin(mysteryId, clueId, { scene = canvas?.scene } 
     ? canvas.stage.pivot.x : ((scene.width || 1000) / 2));
   const cy = Math.round(canvas?.ready && canvas.scene?.id === scene.id && Number.isFinite(canvas.stage?.pivot?.y)
     ? canvas.stage.pivot.y : ((scene.height || 1000) / 2));
+  const lvl = (canvas?.scene?.id === scene.id ? canvas.level : null) ?? scene.initialLevel ?? null;
   const created = await scene.createEmbeddedDocuments("Region", [{
     name: `Улика: ${clue.name}`,
     color: "#c9a352",
+    levels: lvl ? [lvl.id] : [],
+    elevation: lvl ? { bottom: lvl._source.elevation.bottom, top: lvl._source.elevation.top } : { bottom: null, top: null },
     shapes: [{ type: "ellipse", x: cx, y: cy, radiusX: Math.round(grid * 0.65), radiusY: Math.round(grid * 0.65) }],
     flags: { vedmak: { cluePin: { mysteryId: m.id, clueId: clue.id, label: clue.name } } }
   }]);

@@ -127,21 +127,27 @@ export async function activateWallPreset(presetKey) {
   bindWallPresetHook();
   activeWallPreset = preset;
   const built = preset.build();
+  const normalized = {
+    move: built.move,
+    sight: built.sight,
+    light: built.light,
+    sound: built.sound,
+    door: built.door ?? 0,
+    ds: built.ds ?? 0,
+    dir: built.dir ?? 0,
+    threshold: built.threshold ?? { light: null, sight: null, sound: null, attenuation: false },
+    doorSound: built.doorSound ?? "",
+    animation: built.animation ?? null
+  };
   try {
     const cur = foundry.utils.deepClone(game.settings.get("core", "wallPalette") ?? {});
-    Object.assign(cur, {
-      move: built.move,
-      sight: built.sight,
-      light: built.light,
-      sound: built.sound,
-      door: built.door ?? 0,
-      ds: built.ds ?? 0,
-      dir: built.dir ?? 0,
-      ...(built.threshold ? { threshold: built.threshold } : {}),
-      ...(built.doorSound ? { doorSound: built.doorSound } : {}),
-      ...(canvas?.level?.id ? { levels: [canvas.level.id] } : {})
-    });
+    Object.assign(cur, normalized, canvas?.level?.id ? { levels: [canvas.level.id] } : {});
     await game.settings.set("core", "wallPalette", cur);
+    const pal = ui.placeablesPalette;
+    if (pal?.rendered && (pal.constructor?.SETTING_KEY === "wallPalette" || pal.document?.documentName === "Wall")) {
+      pal.document?.updateSource?.(cur);
+      pal.render?.({ force: false });
+    }
   } catch { /* ignore */ }
   try {
     await ui.controls?.activate?.({ control: "walls", tool: "wall" });
@@ -162,9 +168,18 @@ export async function applyWallPresetToControlled(presetKey) {
     return 0;
   }
   const built = preset.build();
+  const normalized = {
+    ...built,
+    door: built.door ?? 0,
+    ds: built.ds ?? 0,
+    dir: built.dir ?? 0,
+    threshold: built.threshold ?? { light: null, sight: null, sound: null, attenuation: false },
+    doorSound: built.doorSound ?? "",
+    animation: built.animation ?? null
+  };
   const upd = controlled.map(w => ({
     _id: w.id,
-    ...built,
+    ...normalized,
     [`flags.${SYSTEM_ID}.cover`]: preset.cover
   }));
   await runWithSceneUndo(scene, `Пресет стен «${preset.label}» (${upd.length})`, ["Wall"], async () => {
@@ -197,6 +212,7 @@ export function startLightBrush(presetKey, { onPlaced = null } = {}) {
   const colNum = parseInt(String(preset.color || preset.config?.color || "#ffaa44").replace("#", ""), 16) || 0xffaa44;
 
   const drawCursor = pt => {
+    if (g.destroyed) return;
     g.clear();
     if (!pt) return;
     const dimPx = (Number(preset.config?.dim) || 0) * pxPerUnit;
@@ -207,11 +223,11 @@ export function startLightBrush(presetKey, { onPlaced = null } = {}) {
   };
 
   const onMove = ev => {
-    if (ev.target !== view) return;
+    if (g.destroyed || ev.target !== view) return;
     drawCursor(clientToCanvasPoint(ev));
   };
   const onDown = async ev => {
-    if (ev.target !== view) return;
+    if (g.destroyed || ev.target !== view) return;
     if (ev.button === 2) {
       ev.preventDefault();
       stopActiveCanvasMode();
@@ -367,7 +383,7 @@ export function startCutOpeningTool(kind = "door") {
 
   const view = canvas.app?.view;
   const onMove = ev => {
-    if (ev.target !== view) return;
+    if (g.destroyed || ev.target !== view) return;
     const pt = clientToCanvasPoint(ev);
     g.clear();
     if (!pt) { hoverWall = null; return; }
@@ -388,14 +404,14 @@ export function startCutOpeningTool(kind = "door") {
   };
 
   const onDown = async ev => {
-    if (ev.target !== view) return;
+    if (g.destroyed || ev.target !== view) return;
     if (ev.button === 2) { ev.preventDefault(); stopActiveCanvasMode(); return; }
     if (ev.button !== 0 || !hoverWall || !hoverProj) return;
     ev.stopPropagation();
     const ok = await cutOpeningInWall(scene, hoverWall, hoverProj.x, hoverProj.y, { kind, openingPx: openW });
     if (ok) ui.notifications.info(`Врезано в стену: ${labels[kind] ?? kind}.`);
     hoverWall = null;
-    g.clear();
+    if (!g.destroyed) g.clear();
   };
 
   view?.addEventListener("pointermove", onMove, true);

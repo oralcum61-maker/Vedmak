@@ -3,6 +3,7 @@
 import { CURRENCY_KEYS, moneySetting, exchangeQuote, formatRate } from "../config/money.mjs";
 import { postCard, esc, serialByKey, refuse } from "../util.mjs";
 import { asGM, registerGMHandler } from "../core/sockets.mjs";
+import { displayActorName } from "../combat/common.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 
@@ -157,6 +158,6 @@ registerGMHandler("lootTaken", async ({ uuid, index, name, taken, heroUuid }, us
   await monster.update({ "system.loot": rows });
   await hero.update({ [`system.money.${currency}`]: (hero.system.money?.[currency] ?? 0) + n });
   return postCard(hero, "Добыча",
-    `<p>${esc(monster.name)}: <b>${n} ${list[currency].label.toLowerCase()}</b> (${esc(rows[index].quantity)}) → ${esc(hero.name)}.</p>`,
+    `<p>${esc(displayActorName(monster, { forGM: false, token: monster.token }))}: <b>${n} ${list[currency].label.toLowerCase()}</b> (${esc(rows[index].quantity)}) → ${esc(hero.name)}.</p>`,
     { icon: "fa-solid fa-coins", rolls: [roll] });
 }));

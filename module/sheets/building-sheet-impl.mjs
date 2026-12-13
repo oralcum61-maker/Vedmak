@@ -20,6 +20,7 @@ import { realmPrompt, afterNum } from "../apps/realm-dialog.mjs";
 const TextEditor = foundry.applications.ux.TextEditor.implementation;
 
 const TABS = { overview: "Обзор", tree: "Обустройство", notes: "Описание" };
+const BUILDING_VIEW_ACTIONS = new Set(["buildingTab", "openActor"]);
 
 /** Числовые поля ступени: ключ, подпись, подсказка. */
 const LEVEL_FIELDS = [
@@ -329,6 +330,7 @@ export class BuildingSheetImpl {
 
   /** Ведущий: добавить ветку, ступень, эффект или ресурс цены (data-kind, data-path — путь к массиву: «system.branches.0.nodes»). */
   static async _onTreeAdd(event, target) {
+    if (!game.user.isGM) return;
     const sys = foundry.utils.deepClone(this.actor._source.system);
     treeAdd(sys, target.dataset.kind, target.dataset.path, {
       node: () => ({ name: "Новая ступень", description: "", level: 1, weeks: 1, cost: [], effects: [] }),
@@ -339,6 +341,7 @@ export class BuildingSheetImpl {
 
   /** Ведущий: убрать ветку, ступень, эффект или ресурс цены (data-path — путь к массиву, data-index). */
   static async _onTreeDel(event, target) {
+    if (!game.user.isGM) return;
     const sys = foundry.utils.deepClone(this.actor._source.system);
     treeDel(sys, target.dataset.path, target.dataset.index);
     await this.actor.update({ "system.branches": sys.branches, "system.upgrades": sys.upgrades, "system.research": sys.research });
@@ -347,7 +350,14 @@ export class BuildingSheetImpl {
   static _onTab(event, target) { this.tab = target.dataset.tab; this.render(); }
 
   /** Движение, как у листа персонажа (PLAN 4.212): вкладка проявляется, числа и шкалы — перетекают и вспыхивают. */
-  _onRender(context, options) {
+  async _onRender(context, options) {
+    if (!this.isEditable && this.element) {
+      for (const el of this.element.querySelectorAll("button[data-action]")) {
+        if (!BUILDING_VIEW_ACTIONS.has(el.dataset.action) || el.dataset.semDisabled === "1") continue;
+        el.disabled = false;
+        el.removeAttribute("disabled");
+      }
+    }
     bindRealmKeys(this); restoreTabFocus(this);
     animateRealm(this, this.element, this.actor.uuid, this.tab);
     // Новый заказ, взятая ступень обустройства, достроенная ступень — въезжают (PLAN 4.240)
@@ -355,7 +365,10 @@ export class BuildingSheetImpl {
     animateNew(this, this.element, ".rs-node.bought[data-node]", el => el.dataset.node);
     animateNew(this, this.element, ".rs-step.done[data-level]", el => el.dataset.level);
   }
-  static async _onClearManager() { await this.actor.update({ "system.manager": "" }); }
+  static async _onClearManager() {
+    if (!this.isEditable) return;
+    await this.actor.update({ "system.manager": "" });
+  }
   static async _onCancelOrder(event, target) {
     const town = this.actor.system.settlementActor;
     if (town) await game.vedmak.settlement.cancelOrder(town, this.actor.id, target.closest("[data-order]").dataset.order);
@@ -369,6 +382,7 @@ export class BuildingSheetImpl {
 
   /* Строки цены, сырья, выработки и содержания внутри ступени; ступени целиком */
   static async _onBlAdd(event, target) {
+    if (!game.user.isGM) return;
     const levels = foundry.utils.deepClone(this.actor._source.system.levels ?? []);
     const lv = levels[Number(target.dataset.level)];
     if (!lv) return;
@@ -378,12 +392,14 @@ export class BuildingSheetImpl {
   }
 
   static async _onBlDelete(event, target) {
+    if (!game.user.isGM) return;
     const levels = foundry.utils.deepClone(this.actor._source.system.levels ?? []);
     levels[Number(target.dataset.level)]?.[target.dataset.list]?.splice(Number(target.dataset.index), 1);
     await this.actor.update({ "system.levels": levels });
   }
 
   static async _onBlLevelAdd() {
+    if (!game.user.isGM) return;
     const levels = foundry.utils.deepClone(this.actor._source.system.levels ?? []);
     // Новая ступень — копия последней: обычно улучшение меняет пару чисел
     levels.push(foundry.utils.deepClone(levels.at(-1) ?? {}));
@@ -392,6 +408,7 @@ export class BuildingSheetImpl {
   }
 
   static async _onBlLevelDelete(event, target) {
+    if (!game.user.isGM) return;
     const levels = foundry.utils.deepClone(this.actor._source.system.levels ?? []);
     if (levels.length <= 1) return;
     levels.splice(Number(target.dataset.level), 1);

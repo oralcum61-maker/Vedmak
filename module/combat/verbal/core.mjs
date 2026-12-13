@@ -5,6 +5,7 @@ import { SKILLS } from "../../config/skills.mjs";
 import { STATS } from "../../config/stats.mjs";
 import { performCheck } from "../../dice/check.mjs";
 import { rollDialog } from "../../dice/roll-dialog.mjs";
+import { bindDialog, commonFields, readCommon } from "../../dice/dialog-ui.mjs";
 import { statusRollMods } from "../statuses.mjs";
 import { renderTemplate, defaultMessageMode } from "../../util.mjs";
 import { asGM, registerGMHandler, resolveActor, userOwnsAny, doneKey, findRecentMessage, actorVisibleOnScene } from "../../core/sockets.mjs";
@@ -17,7 +18,7 @@ import {
   pairKey, SAFE_FLAG_PART, refOf, currentResolve, damageText, stackBonus, rollDuelDamage, targetStateParts
 } from "./common.mjs";
 import {
-  duelModParts, activeDuelPills, isInPhysicalCombat, askOverhaulOptions, defensesForAction,
+  duelModParts, activeDuelPills, isInPhysicalCombat, buildOverhaulFieldset, readOverhaulFieldset, defensesForAction,
   bestOverhaulDefense, checkVerbalImmunity, prepareOverhaulDefense, checkSecondaryDefense,
   buildToolOutcome, overhaulHitEffects, evaluateCounterOverhaul, overhaulCounterModEffect,
   applyAllySupportHeal, applyOneVsOneCap, applyVerbalModEffect, isImplyUsed, consumeStudyBonus
@@ -53,24 +54,112 @@ function duelParts(actor, def, opts = {}) {
   return parts;
 }
 
-/** Проверка действия: окно броска (кроме Shift) и бросок без карточки. */
-async function duelRoll(actor, def, { skipDialog = false, title = def.label, optional = [], dc = null,
-  target = null, isDefense = false, skillOverride = null, extraTargets = 0, extraParts = [] } = {}) {
-  const parts = [...duelParts(actor, def, { target, isDefense, skillOverride, extraTargets }), ...extraParts];
+function duelOptionalList(actor, def, { skillOverride = null, optional = [] } = {}) {
   const bardStageOpt = (game.settings?.get?.("vedmak", "propertyHoldings")
     && game.actors?.some(a => a.type === "estate" && a.system?.derived?.hasBardStage))
     ? [{ label: "Сцена и салон владения (+2 Эмп)", value: 2, checked: false }]
     : [];
-  const all = [...(actor.socialParts?.(skillOverride || def.skill) ?? []), ...bardStageOpt, ...optional];
-  let choice = { mod: 0, damageMod: 0, luck: 0, messageMode: defaultMessageMode(), optional: all.filter(o => o.checked) };
-  if (!skipDialog) {
+  return [...(actor.socialParts?.(skillOverride || def.skill) ?? []), ...bardStageOpt, ...optional];
+}
+
+function duelPartText(part) {
+  const value = Number(part.value) || 0;
+  return `${part.label} ${part.always && value >= 0 ? value : value > 0 ? `+${value}` : `−${Math.abs(value)}`}`;
+}
+
+/** Единое окно словесного действия с встроенным блоком Переработки (без двойного модального диалога, PLAN 4.366). */
+async function unifiedVerbalRollDialog(actor, def, { title = def.label, targets = [], single = null, extraTargets = 0, optional = [], voFieldset }) {
+  const skill0 = voFieldset.defaults.skillOverride || def.skill;
+  const parts0 = duelParts(actor, def, { target: single, isDefense: def.group === "defense", skillOverride: skill0, extraTargets });
+  const base0 = parts0.reduce((s, p) => s + (Number(p.value) || 0), 0);
+  const all = duelOptionalList(actor, def, { skillOverride: skill0, optional });
+  const luckMax = actor.luckAvailable ?? 0;
+  const dmg = damageText(actor, def);
+  const content = await renderTemplate("systems/vedmak/templates/dialog/roll.hbs", {
+    head: {
+      title: `${title} · словесная дуэль`,
+      base: base0,
+      subtitle: parts0.filter(p => p.value || p.always).map(duelPartText).join(" · "),
+      note: voFieldset.defaults.allySupport && voFieldset.allyDc ? `Поддержка: нужно больше ${voFieldset.allyDc}` : ""
+    },
+    optional: all.map((o, i) => ({ ...o, index: i })),
+    intro: voFieldset.html,
+    editDc: false,
+    dc: null,
+    total: { base: base0, damage: dmg, hint: "Shift — бросить сразу, без окна" },
+    ...commonFields({ luckMax, damage: dmg })
+  });
+
+  const res = await DialogV2.wait({
+    window: { title: `Проверка: ${title} · словесная дуэль` },
+    classes: ["vedmak", "vedmak-dialog", "check-dialog"],
+    position: { width: 470 },
+    content,
+    render: (_event, dialog) => {
+      const root = dialog.element;
+      const headBase = root.querySelector(".dlg-head .vd-medal b, .dlg-head [data-base] b");
+      const headSub = root.querySelector(".dlg-head .dlg-sub");
+      const headNote = root.querySelector(".dlg-note");
+      bindDialog(dialog, {
+        base: form => {
+          const sk = form.elements.voSkill?.value || def.skill;
+          const p = duelParts(actor, def, { target: single, isDefense: def.group === "defense", skillOverride: sk, extraTargets });
+          const b = p.reduce((s, x) => s + (Number(x.value) || 0), 0);
+          if (headBase) headBase.textContent = String(b);
+          if (headSub) headSub.textContent = p.filter(x => x.value || x.always).map(duelPartText).join(" · ");
+          return b;
+        },
+        mods: form => {
+          const inC = Boolean(form.elements.voInCombat?.checked);
+          const extraAct = inC && Boolean(form.elements.voExtraAction?.checked);
+          return extraAct ? -3 : 0;
+        },
+        extra: form => {
+          const inC = Boolean(form.elements.voInCombat?.checked);
+          const extraBox = form.elements.voExtraAction;
+          if (extraBox) {
+            extraBox.disabled = !inC;
+            if (!inC) extraBox.checked = false;
+          }
+          if (headNote) {
+            const isAlly = form.elements.voMode?.value === "ally";
+            headNote.textContent = isAlly
+              ? (voFieldset.allyDc ? `Поддержка: нужно больше ${voFieldset.allyDc}` : "Поддержка союзника: СЛ 22 − Эмп")
+              : "";
+          }
+        }
+      });
+    },
+    buttons: [{
+      action: "roll", label: "Бросить", default: true,
+      callback: (_event, button) => {
+        const els = button.form.elements;
+        return {
+          ...readCommon(els, luckMax),
+          optional: all.filter((o, i) => button.form.querySelector(`[name="optional.${i}"]`)?.checked),
+          voCfg: readOverhaulFieldset(els, voFieldset.defaults)
+        };
+      }
+    }, { action: "cancel", label: "Отмена" }],
+    rejectClose: false
+  });
+  return res && res !== "cancel" ? res : null;
+}
+
+/** Проверка действия: окно броска (кроме Shift) и бросок без карточки. */
+async function duelRoll(actor, def, { skipDialog = false, title = def.label, optional = [], dc = null,
+  target = null, isDefense = false, skillOverride = null, extraTargets = 0, extraParts = [], preChoice = null } = {}) {
+  const parts = [...duelParts(actor, def, { target, isDefense, skillOverride, extraTargets }), ...extraParts];
+  const all = duelOptionalList(actor, def, { skillOverride, optional });
+  let choice = preChoice ?? { mod: 0, damageMod: 0, luck: 0, messageMode: defaultMessageMode(), optional: all.filter(o => o.checked) };
+  if (!preChoice && !skipDialog) {
     choice = await rollDialog({
       title: `${title} · словесная дуэль`, parts, luckMax: actor.luckAvailable ?? 0, optional: all,
       dc, damage: damageText(actor, def)
     });
     if (!choice) return null;
   }
-  parts.push(...choice.optional);
+  parts.push(...(choice.optional ?? []));
   if (choice.mod) parts.push({ label: "Модификатор", value: choice.mod });
   const roll = await performCheck({ actor, title, parts, dc, luck: choice.luck, toChat: false });
   return { roll, choice };
@@ -135,7 +224,8 @@ export async function verbalAction(actor, key, opts = {}) {
   const targets = (attack || tool) ? (forced ?? currentTargets()) : [];
   const single = targets.length === 1 ? (resolveActor(targets[0].tokenUuid) ?? resolveActor(targets[0].actorUuid)) : null;
 
-  // Настройки Переработки: либо переданы программно (тесты/макросы), либо спрошены диалогом (если не Shift)
+  // Настройки Переработки: либо переданы программно (тесты/макросы), либо встроены в единое окно броска (PLAN 4.366)
+  const extraTargets = Math.max(0, targets.length - 1);
   let voCfg = {
     allySupport: Boolean(opts.allySupport),
     inCombat: opts.inCombat !== undefined ? Boolean(opts.inCombat) : isInPhysicalCombat(actor),
@@ -144,10 +234,19 @@ export async function verbalAction(actor, key, opts = {}) {
     crowns: Number(opts.crowns ?? 0) || 0,
     tortureDmg: Number(opts.tortureDmg ?? 0) || 0
   };
+  let preChoice = null;
   if (voOn && !skipDialog && opts.allySupport === undefined && opts.inCombat === undefined && (attack || tool)) {
-    const asked = await askOverhaulOptions(actor, def, targets);
-    if (!asked) return null;
-    voCfg = asked;
+    const voFieldset = buildOverhaulFieldset(actor, def, targets, voCfg);
+    if (voFieldset.hasFields) {
+      const merged = await unifiedVerbalRollDialog(actor, def, {
+        title: def.label, targets, single, extraTargets,
+        optional: attack ? targetStateParts(def, single) : [],
+        voFieldset
+      });
+      if (!merged) return null;
+      voCfg = merged.voCfg;
+      preChoice = merged;
+    }
   }
 
   // Подкуп: проверяем наличие крон до броска (списание — при успехе в applyVerbalModEffect)
@@ -180,10 +279,14 @@ export async function verbalAction(actor, key, opts = {}) {
   /* ---- Дружелюбная атака в режиме «Поддержка союзника» (СЛ 22 − Эмп) ---- */
   if (voOn && voCfg.allySupport && def.canSupport) {
     const fb = fallbackDefender();
-    const ally = single ?? (fb?.actorUuid ? resolveActor(fb.actorUuid) : null);
+    const ally = single ?? resolveActor(fb?.tokenUuid ?? fb?.actorUuid);
     if (!ally) return ui.notifications.warn("Выберите союзника целью (T), чтобы поддержать его Решительность.");
     const dc = Math.max(1, 22 - (ally.system?.stats?.emp?.effective ?? 5));
-    const res = await duelRoll(actor, def, { skipDialog, title: `${def.label} (Поддержка)`, dc, target: ally, extraParts });
+    const enemyStateLabels = new Set(targetStateParts(def, single).map(p => p.label));
+    const allyPreChoice = preChoice && enemyStateLabels.size
+      ? { ...preChoice, optional: (preChoice.optional ?? []).filter(p => !enemyStateLabels.has(p.label)) }
+      : preChoice;
+    const res = await duelRoll(actor, def, { skipDialog, title: `${def.label} (Поддержка)`, dc, target: ally, extraParts, preChoice: allyPreChoice });
     if (!res) return null;
     await chargeExtraSta();
     await consumeStudyBonus(actor, ally);
@@ -192,11 +295,12 @@ export async function verbalAction(actor, key, opts = {}) {
     const ok = roll.total > dc;
     let heal = null;
     const lines = [];
+    const allyTokUuid = targets[0]?.tokenUuid ?? (!single ? (fb?.tokenUuid ?? null) : null);
     if (ok) {
       const dmg = await rollDuelDamage(actor, def, ally, choice.damageMod);
       if (dmg?.roll) rolls.push(dmg.roll);
       const amount = Math.floor((dmg?.total ?? 0) / 2);
-      const allyRef = refOf(ally, targets[0]?.tokenUuid ?? null);
+      const allyRef = refOf(ally, allyTokUuid);
       heal = { ...allyRef, amount, formula: `⌊(${dmg?.formula ?? ""}) / 2⌋`, buffKey: ["appeal", "flirt", "tease"].includes(def.key) ? def.key : "" };
       lines.push(def.supportEffect || `Союзник восстанавливает ${amount} Решительности.`);
     } else {
@@ -206,7 +310,7 @@ export async function verbalAction(actor, key, opts = {}) {
       kind: "outcome", allySupport: true,
       attack: { label: `${def.label} (Поддержка)`, total: roll.total, key: def.key },
       damageMod: choice.damageMod ?? 0,
-      attacker: refOf(actor), defender: refOf(ally, targets[0]?.tokenUuid ?? null),
+      attacker: refOf(actor), defender: refOf(ally, allyTokUuid),
       label: `Поддержка союзника (СЛ ${dc})`, roll, total: dc, hit: ok,
       loss: null, heal, lines, applied: false, report: []
     };
@@ -217,10 +321,9 @@ export async function verbalAction(actor, key, opts = {}) {
   }
 
   /* ---- Стандартная атака или Приём с целями ---- */
-  const extraTargets = Math.max(0, targets.length - 1);
   const res = await duelRoll(actor, def, {
     skipDialog, target: single, isDefense: def.group === "defense",
-    skillOverride: voCfg.skillOverride, extraTargets, extraParts,
+    skillOverride: voCfg.skillOverride, extraTargets, extraParts, preChoice,
     optional: attack ? targetStateParts(def, single) : []
   });
   if (!res) return null;

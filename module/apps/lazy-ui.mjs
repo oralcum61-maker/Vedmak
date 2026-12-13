@@ -71,7 +71,7 @@ export function withRareCss(Cls, extraLoader = null) {
 
 /** Подгрузить редкие стили, если в чате отрендерилась карточка редкого модуля (неделя поселения, битва, охота, экран ведущего). */
 export function registerRareChatCssHook() {
-  const RARE_CARD_SEL = ".vedmak-card.settlement-week, .vedmak-card.settlement-event, .vedmak-card.battle-round, .vedmak-card.hp-card, .vedmak-card.gs-reward-card, .vedmak-card .gmc-rows, .vedmak-card .gmt-lines, .vedmak-card.vd-cn-card, .vedmak-card.lifepath-roll, .vedmak-card .lp-chat-row, .vedmak-card .vd-chat-acts";
+  const RARE_CARD_SEL = ".vedmak-card.settlement-week, .vedmak-card.settlement-event, .vedmak-card.battle-round, .vedmak-card.hp-card, .vedmak-card.gs-reward-card, .vedmak-card .gmc-rows, .vedmak-card .gmt-lines, .vedmak-card.vd-cn-card, .vedmak-card.lifepath-roll, .vedmak-card .lp-chat-row, .vedmak-card .vd-chat-acts, .vedmak-card.vd-swarm-card, .vedmak-card.vd-tloot-card, .vedmak-card.vd-clock-card, .vedmak-card .vd-pcheck-live";
   Hooks.on("renderChatMessageHTML", (_message, html) => {
     if (rareCssLoaded) return;
     const root = html instanceof HTMLElement ? html : html?.[0];
@@ -523,7 +523,7 @@ export function registerMapBattleLazy() {
       });
       if (!ok) { declined.add(key); return; }
       const b = tokenCenter(enemies[0]);
-      BattleApp.fromScene(scene, { x: (here.x + b.x) / 2, y: (here.y + b.y) / 2, elevation: here.elevation }, { attacker: tokenDoc });
+      BattleApp.fromScene(scene, { x: (here.x + b.x) / 2, y: (here.y + b.y) / 2, elevation: here.elevation, level: here.level }, { attacker: tokenDoc });
     } finally {
       asking.delete(key);
     }
@@ -710,6 +710,7 @@ export const sceneNexusLazyApi = {
   schedule: () => loadSceneNexus().then(m => m.SceneNexus.schedule()),
   short: (name, prefixes) => (nexusMod?.SceneNexus?.short ?? sceneNexusShort)(name, prefixes),
   swapLevels: (...args) => loadSceneNexus().then(m => m.SceneNexus.swapLevels(...args)),
+  transferPartyToScene: (scene, opts) => loadSceneNexus().then(m => m.transferPartyToScene(scene, opts)),
   open: () => loadSceneNexus().then(m => {
     m.SceneNexus.instance.open = true;
     m.SceneNexus.refresh();
@@ -866,9 +867,41 @@ export const handoutsLazyApi = {
 
 export const campaignHubLazyApi = {
   open: opts => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./campaign-hub.mjs")]).then(([, m]) => m.CampaignHubApp.open(opts))),
+  openEndSession: () => Promise.all([ensureRareCss(), import("./campaign-hub.mjs")]).then(([, m]) => m.openEndSessionWizard()),
+  launchBeat: id => Promise.all([ensureRareCss(), import("./campaign-hub.mjs")]).then(([, m]) => m.launchSessionBeatById(id)),
   appendLog: (text, opts) => import("./campaign-hub.mjs").then(m => m.appendSessionLog(text, opts)),
   buildDiscordRecap: opts => import("./campaign-hub.mjs").then(m => m.buildDiscordRecap(opts)),
   listNpcs: opts => import("./campaign-hub.mjs").then(m => m.listNpcDirectory(opts))
+};
+
+export const commandPaletteLazyApi = {
+  open: q => Promise.all([ensureRareCss(), import("./command-palette.mjs")]).then(([, m]) => m.openCommandPalette(q)),
+  close: () => import("./command-palette.mjs").then(m => m.closeCommandPalette()),
+  toggle: () => Promise.all([ensureRareCss(), import("./command-palette.mjs")]).then(([, m]) => m.toggleCommandPalette()),
+  query: q => import("./command-palette.mjs").then(m => m.queryCommandPalette(q))
+};
+
+export const verbalDuelLazyApi = {
+  open: opts => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./verbal-duel-app.mjs")]).then(([, m]) => m.openVerbalDuelTracker(opts))),
+  toggle: opts => Promise.all([ensureRareCss(), import("./verbal-duel-app.mjs")]).then(([, m]) => {
+    const existing = foundry.applications.instances.get("vedmak-verbal-duel");
+    return existing?.rendered ? existing.close() : m.openVerbalDuelTracker(opts);
+  }),
+  hasActor: actor => Boolean(actor && foundry.applications.instances.get("vedmak-verbal-duel")?.participantUuids?.has(actor.uuid)),
+  isActive: actor => {
+    const app = foundry.applications.instances.get("vedmak-verbal-duel");
+    return Boolean(app?.rendered && (!actor || app.participantUuids?.has(actor.uuid)));
+  }
+};
+
+const loadGmQuick = () => Promise.all([ensureRareCss(), import("./gm-quick-actions.mjs")]).then(([, m]) => m);
+
+export const gmQuickLazyApi = {
+  improvNpc: (role, opts) => loadGmQuick().then(m => m.quickImprovNpc(role, opts)),
+  shareLoot: opts => loadGmQuick().then(m => m.openShareLootDialog(opts)),
+  postLoot: opts => loadGmQuick().then(m => m.postTableLootCard(opts)),
+  promptCheck: opts => loadGmQuick().then(m => m.openQuickCheckPrompt(opts)),
+  postCheck: opts => loadGmQuick().then(m => m.postLiveCheckPrompt(opts))
 };
 
 export const gmGeneratorsLazyApi = {
@@ -879,18 +912,49 @@ export const gmGeneratorsLazyApi = {
   generateContract: opts => import("./gm-generators.mjs").then(m => m.generateTurnkeyContract(opts))
 };
 
-/** Лёгкая регистрация сокетов вещания (звуки, таймер, раздатки, арт) + кнопка Spotlight в TokenHUD + автомузыка боя. */
+/** Лёгкая регистрация сокетов вещания (звуки, таймер, раздатки, арт) + Ctrl+K палитра + быстрые действия ГМ + автомузыка боя. */
 export function registerGmLiveToolsLazy() {
-  registerBroadcast("gmSound", data => {
+  // Командная палитра (Ctrl+K) — для ведущего (окна, сцены, слэш-команды) и для игрока (оружие, магия, зелья, окна)
+  game.keybindings.register(SYS, "commandPalette", {
+    name: "Командная палитра (ГМ / игрок)",
+    hint: "Быстрый поиск и запуск: ведущему — окна, сцены, актёры, карта и слэш-команды; игроку — оружие, магия, зелья, навыки и доступные окна.",
+    editable: [{ key: "KeyK", modifiers: ["Control"] }],
+    restricted: false,
+    onDown: () => { commandPaletteLazyApi.toggle(); return true; }
+  });
+
+  // Ленивые кнопки чата и сокеты для «⚡ Прохожий», «Добыча на стол» и живых проверок
+  for (const act of ["quickNpcSpawn", "quickNpcSave", "quickNpcReroll", "claimTableLootShare", "claimTableLootItem", "distributeAllTableLoot"]) {
+    registerLazyChatAction(act, loadGmQuick);
+  }
+  registerLazyGMHandler("tableLootClaim", loadGmQuick);
+  registerLazyGMHandler("recordPromptCheck", loadGmQuick);
+  registerLazyGMHandler("decodeHandoutSecret", () => import("./handouts-spotlight.mjs"));
+
+  registerBroadcast("gmSound", (data, senderId) => {
+    if (!game.users.get(senderId)?.isGM) return;
     if (data?.key) import("../fx/sounds.mjs").then(m => m.playSound(data.key)).catch(() => {});
   });
-  registerBroadcast("gmTimer", data => {
-    Promise.all([ensureRareCss(), import("./clocks-timers.mjs")]).then(([, m]) => m.handleTimerBroadcast(data)).catch(() => {});
+  registerBroadcast("combatNextUp", (data, senderId) => {
+    if (!game.users.get(senderId)?.isGM) return;
+    if (!data?.userIds?.includes?.(game.user?.id)) return;
+    if (!setting("combatNextUpAlert", true)) return;
+    import("../fx/sounds.mjs").then(m => m.playSound("ui-success")).catch(() => {});
+    const who = data.name ? ` (${data.name})` : "";
+    ui.notifications?.info?.(data.nudge
+      ? `Ведущий напоминает: сейчас ваш ход${who}!`
+      : `Приготовьтесь: ваш ход следующий${who}!`);
   });
-  registerBroadcast("artSpotlight", data => {
+  registerBroadcast("gmTimer", (data, senderId) => {
+    if (!game.users.get(senderId)?.isGM) return;
+    Promise.all([ensureRareCss(), import("./clocks-timers.mjs")]).then(([, m]) => m.handleTimerBroadcast(data, senderId)).catch(() => {});
+  });
+  registerBroadcast("artSpotlight", (data, senderId) => {
+    if (!game.users.get(senderId)?.isGM) return;
     Promise.all([ensureRareCss(), import("./handouts-spotlight.mjs")]).then(([, m]) => m.renderArtSpotlightOverlay(data)).catch(() => {});
   });
-  registerBroadcast("witcherHandout", data => {
+  registerBroadcast("witcherHandout", (data, senderId) => {
+    if (!game.users.get(senderId)?.isGM) return;
     Promise.all([ensureRareCss(), import("./handouts-spotlight.mjs")]).then(([, m]) => m.renderHandoutOverlay(data)).catch(() => {});
   });
 
@@ -913,9 +977,11 @@ export function registerGmLiveToolsLazy() {
     try {
       if (game.settings.get(SYS, "combatAutoPlaylist")?.enabled) {
         import("./soundboard.mjs").then(m => {
-          m.registerCombatAudioHooks();
-          const cfg = m.readAutoPlaylistConfig();
-          if (cfg.combatPlaylistId) m.playMoodPlaylist(cfg.combatPlaylistId);
+          const newlyBound = m.registerCombatAudioHooks();
+          if (newlyBound) {
+            const cfg = m.readAutoPlaylistConfig();
+            if (cfg.combatPlaylistId) m.playMoodPlaylist(cfg.combatPlaylistId);
+          }
         }).catch(() => {});
       }
     } catch {}

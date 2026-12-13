@@ -1,28 +1,33 @@
 // Обработчики действий (data-action) боевого худа «Медальон на цепи».
 // Функции on* передаются в CombatHud.DEFAULT_OPTIONS.actions и вызываются ApplicationV2 с this = экземпляр CombatHud.
 
-import { SYSTEM_ID, esc } from "../../util.mjs";
-import { MOUNTS } from "../../config/combat.mjs";
+import { SYSTEM_ID, esc, setting } from "../../util.mjs";
+import { CRIT_LEVELS, CRIT_STATES } from "../../config/combat.mjs";
 import { SKILLS } from "../../config/skills.mjs";
 import { ctEnabled, ctOpt } from "../../config/combat-techniques.mjs";
 import { reloadWeapon, attackSources } from "../../combat/attack.mjs";
 import { actorToken, actorTokenDoc, combatantFor, armWoundParts } from "../../combat/common.mjs";
 import { weaponMount } from "../../combat/prosthetics.mjs";
 import { statusRollMods } from "../../combat/statuses.mjs";
-import { escapeGrapple } from "../../combat/saves.mjs";
+import { escapeGrapple, treatCritWound } from "../../combat/saves.mjs";
 import { removeZones } from "../../combat/zones.mjs";
 import { openReactionDialog, useTechniqueReaction, catSetActive, hasWeaponAndShield } from "../../combat/combat-techniques.mjs";
+import { dialogCheck, performCheck } from "../../dice/check.mjs";
 import { castSpell } from "../../magic/cast.mjs";
 import { endMaintained, extendOptionalSpell } from "../../magic/effects.mjs";
 import { useAlchemical } from "../../crafting/alchemy.mjs";
 import { applyIgniSlime } from "../../character/snail-school.mjs";
 import { flipToken } from "../token-flip.mjs";
-import { bestHudBlockItem, findIncomingAttack, attackKey } from "./state.mjs";
+import {
+  bestHudBlockItem, findIncomingAttack, attackKey,
+  heliotropeLevel, shieldParryWaived, parryingBonus
+} from "./state.mjs";
 import { switchToDocument, dropTokenToLowerLevel, findLowerLevelForToken, tokenHeightAboveFloor } from "../../core/levels.mjs";
 
 /** Защита из попапа HUD: если есть активная атака по актору — вызывает defend(); иначе свободная защита с реальным навыком и счётчиком. */
 async function runHudDefense(actor, defKey, { skipDialog = false } = {}) {
-  const defType = ["dodge", "reposition", "block", "brawlBlock"].includes(defKey) ? defKey : "dodge";
+  const valid = ["dodge", "reposition", "block", "brawlBlock", "parry", "dispel", "heliotrope"];
+  const defType = valid.includes(defKey) ? defKey : "dodge";
   const pending = findIncomingAttack(actor, 40);
   if (pending) {
     const { defend } = await import("../../combat/defense.mjs");
@@ -40,15 +45,56 @@ async function runHudDefense(actor, defKey, { skipDialog = false } = {}) {
     return null;
   }
 
+  const recordDefenseSpend = async () => {
+    if (!combatant) return;
+    await combatant.setFlag(SYSTEM_ID, "defenses", { round: game.combat.round, count: count + 1 });
+    if (staCost > 0) {
+      await actor.update({ "system.sta.value": Math.max(0, Number(actor.system.sta?.value ?? 0) - staCost) });
+    }
+  };
+
+  if (defType === "heliotrope") {
+    const lvl = heliotropeLevel(actor);
+    if (!lvl) {
+      ui.notifications.warn(`У ${actor.name} нет способности «Гелиотроп».`);
+      return null;
+    }
+    const will = actor.system.stats.will;
+    const parts = [
+      { label: will.label, value: will.effective, always: true },
+      { label: "Гелиотроп", value: lvl, always: true }
+    ];
+    if (actor.system.derived?.actionMod) parts.push({ label: "Ранения: ко всем действиям", value: actor.system.derived.actionMod });
+    parts.push(...statusRollMods(actor, "defense"));
+    const res = skipDialog
+      ? await performCheck({ actor, title: "Защита: Гелиотроп", subtitle: "Воля + Гелиотроп против магии", parts })
+      : await dialogCheck({ actor, title: "Защита: Гелиотроп", subtitle: "Воля + Гелиотроп против магии", parts });
+    if (!res) return null;
+    await recordDefenseSpend();
+    return res;
+  }
+
   let skillKey = "dodge";
   let subtitle = "Защита: Уклонение";
+  let item = null;
   if (defType === "reposition") {
     skillKey = "athletics";
     subtitle = "Защита: Изменение позиции";
   } else if (defType === "block") {
-    const item = bestHudBlockItem(actor);
+    item = bestHudBlockItem(actor);
     skillKey = item?.skill ?? "melee";
     subtitle = item ? `Защита: Блок (${item.item.name})` : `Защита: Блок (${SKILLS[skillKey]?.label ?? "Ближний бой"})`;
+  } else if (defType === "parry") {
+    item = bestHudBlockItem(actor);
+    if (!item) {
+      ui.notifications.warn("Без оружия или щита парировать нельзя.");
+      return null;
+    }
+    skillKey = item.skill ?? "melee";
+    subtitle = `Защита: Парирование (${item.item.name})`;
+  } else if (defType === "dispel") {
+    skillKey = "spellCasting";
+    subtitle = "Защита: Рассеивание";
   } else if (defType === "brawlBlock") {
     const usePhys = ctOpt("improvedGrappling") && actor.statuses?.has("grappled")
       && (actor.system.skills?.physique?.base ?? 0) > (actor.system.skills?.brawling?.base ?? 0);
@@ -59,15 +105,20 @@ async function runHudDefense(actor, defKey, { skipDialog = false } = {}) {
   // Добавляем модификаторы, действующие только на защиту (чтобы не дублировать те, что rollSkill уже добавит через statusRollMods("skill"))
   const skillStatusLabels = new Set(statusRollMods(actor, "skill", { skill: skillKey }).map(m => m.label));
   const extraParts = statusRollMods(actor, "defense").filter(m => !skillStatusLabels.has(m.label));
-  if (defType === "block" || defType === "brawlBlock") extraParts.push(...armWoundParts(actor));
-  if (defType === "block" && actor.system.fx?.blockParry) {
+  if (defType === "parry") {
+    if (!(item?.shield && shieldParryWaived(actor))) extraParts.push({ label: "Парирование", value: -3 });
+    const pBonus = parryingBonus(item);
+    if (pBonus) extraParts.push({ label: `${item.item.name}: Парирующее`, value: pBonus });
+  }
+  if (defType === "block" || defType === "parry" || defType === "brawlBlock") extraParts.push(...armWoundParts(actor));
+  if ((defType === "block" || defType === "parry") && actor.system.fx?.blockParry) {
     extraParts.push({ label: "Эликсир («Тиара»)", value: actor.system.fx.blockParry });
   }
   if (actor.statuses?.has("flying") && actor.system.derived?.crit?.flight) {
     extraParts.push({ label: "Ранение крыла (в полёте)", value: actor.system.derived.crit.flight });
   }
   if (ctEnabled()) {
-    if (defType === "block" && ctOpt("dualWieldOverhaul") && hasWeaponAndShield(actor)) {
+    if ((defType === "block" || defType === "parry") && ctOpt("dualWieldOverhaul") && hasWeaponAndShield(actor)) {
       extraParts.push({ label: "Щит и оружие (переработка парного боя)", value: 2 });
     }
     if ((defType === "dodge" || defType === "reposition") && catSetActive(actor)) {
@@ -77,17 +128,13 @@ async function runHudDefense(actor, defKey, { skipDialog = false } = {}) {
 
   const res = await actor.rollSkill(skillKey, { subtitle, extraParts, skipDialog });
   if (!res) return null;
-  if (combatant) {
-    await combatant.setFlag(SYSTEM_ID, "defenses", { round: game.combat.round, count: count + 1 });
-    if (staCost > 0) {
-      await actor.update({ "system.sta.value": Math.max(0, Number(actor.system.sta?.value ?? 0) - staCost) });
-    }
-  }
+  await recordDefenseSpend();
   return res;
 }
 
 export function onTogglePop(event, target) {
   const raw = target.dataset.pop;
+  if (raw === "palette") return onOpenPalette.call(this, event, target);
   const id = raw === "alchemy" ? "alc" : raw;
   if (this.collapsed && id) game.settings.set(SYSTEM_ID, "combatHudCollapsed", false);
   // Список оружия открывается у своего гнезда: левое — первая рука, правое — вторая (PLAN 4.318)
@@ -100,7 +147,8 @@ export function onTogglePop(event, target) {
 }
 
 export async function onAttack(event, target) {
-  await this.actor?.attack({ kind: target.dataset.kind, itemId: target.dataset.itemId || undefined }, { skipDialog: event.shiftKey });
+  const fastMook = Boolean(game.user?.isGM && this.actor?.type === "monster" && setting("combatFastMooks", false));
+  await this.actor?.attack({ kind: target.dataset.kind, itemId: target.dataset.itemId || undefined }, { skipDialog: event.shiftKey || fastMook });
 }
 
 export async function onReloadWeapon(event, target) {
@@ -122,13 +170,15 @@ export async function onSocket(event, target) {
     if (item) await castSpell(this.actor, item, { skipDialog: event.shiftKey });
     return;
   }
-  await this.actor.attack({ kind: target.dataset.kind, itemId: target.dataset.itemId || undefined }, { skipDialog: event.shiftKey });
+  const fastMook = Boolean(game.user?.isGM && this.actor?.type === "monster" && setting("combatFastMooks", false));
+  await this.actor.attack({ kind: target.dataset.kind, itemId: target.dataset.itemId || undefined }, { skipDialog: event.shiftKey || fastMook });
 }
 
 export async function onRollSkill(event, target) {
   if (!this.actor) return;
+  const fastMook = Boolean(game.user?.isGM && this.actor?.type === "monster" && setting("combatFastMooks", false));
   if (target.classList.contains("hm-dt")) {
-    return runHudDefense(this.actor, target.dataset.skill, { skipDialog: event.shiftKey });
+    return runHudDefense(this.actor, target.dataset.skill, { skipDialog: event.shiftKey || fastMook });
   }
   await this.actor.rollSkill(target.dataset.skill, { skipDialog: event.shiftKey });
 }
@@ -149,11 +199,16 @@ export async function onUseAlchemical(event, target) {
   await useAlchemical(this.actor, item);
 }
 
-/** Щелчок по значку в полосе активных эффектов: статус → «Состояния», поддержание/зона → снять, эффект → открыть. */
+/** Щелчок по значку в полосе активных эффектов: статус → «Состояния», поддержание/зона → снять, масло/яд → оружие, эффект → открыть. */
 export async function onBuffClick(event, target) {
   const actor = this.actor;
   if (!actor) return;
   const kind = target.dataset.buffKind;
+  if (kind === "critWound") return onTreatCritWounds.call(this, event, target);
+  if (kind === "weaponOil" || kind === "weaponCoat") {
+    actor.items.get(target.dataset.itemId)?.sheet?.render(true);
+    return;
+  }
   if (kind === "status") {
     if (this.pop !== "act") this.setPop("act");
     requestAnimationFrame(() => this.element?.querySelector(".hm-states")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
@@ -212,7 +267,8 @@ export async function onTrueForm(event, target) {
   return event.shiftKey ? extendForm(actor) : endForm(actor);
 }
 
-export async function onRestTurn() {
+export async function onRestTurn(event, target) {
+  if (target?.dataset?.restMode === "camp") return onPartyCamp.call(this, event, target);
   if (!this.actor) return;
   const { restTurn } = await import("../../combat/manual.mjs");
   await restTurn(this.actor);
@@ -232,27 +288,82 @@ export async function onManualDamage() {
   await manualDamage(actors);
 }
 
-export async function onControlCheck() {
+export async function onControlCheck(event, target) {
+  if (target?.dataset?.mountAction === "status") return onMountStatus.call(this, event, target);
   if (!this.actor) return;
   const { controlCheck } = await import("../../combat/mounted.mjs");
   await controlCheck(this.actor);
 }
 
-/** Таран: выбрать скакуна или транспорт, затем обычное окно атаки (как на листе). */
-export async function onRam() {
+/** Открыть окно состояния скакуна (ПЗ, ПБ, спокойствие/паника, разделение попадания 1–4 / 5–10). */
+export async function onMountStatus() {
   if (!this.actor) return;
-  const options = Object.entries(MOUNTS).map(([k, m]) => `<option value="${k}">${m.label} (${m.ram})</option>`).join("");
-  const key = await foundry.applications.api.DialogV2.wait({
-    window: { title: "Таран" }, classes: ["vedmak", "vedmak-dialog"],
-    content: `<div class="vedmak-roll-dialog"><div class="form-group"><label>Чем таранить</label><select name="mount">${options}</select></div></div>`,
+  this.setPop?.(null);
+  const { mountStatusDialog } = await import("../../combat/mounted.mjs");
+  await mountStatusDialog(this.actor);
+}
+
+/** Таран: по умолчанию подставляет активного скакуна актёра, затем обычное окно атаки. */
+export async function onRam(event) {
+  if (!this.actor) return;
+  const { ramAttack } = await import("../../combat/mounted.mjs");
+  await ramAttack(this.actor, { skipDialog: event?.shiftKey });
+}
+
+/** Стабилизировать или вылечить критическое ранение из индикатора в HUD. */
+export async function onTreatCritWounds(event) {
+  const actor = this.actor;
+  if (!actor) return;
+  const wounds = actor.itemTypes?.critWound ?? [];
+  if (!wounds.length) return ui.notifications?.info?.(`У ${actor.name} нет критических ранений.`);
+  const needsCare = wounds.filter(w => w.system.state !== "treated");
+  if (needsCare.length === 1) {
+    const w = needsCare[0];
+    return treatCritWound(actor, w, w.system.state === "fresh" ? "stabilize" : "treat", { skipDialog: event?.shiftKey });
+  }
+  const options = wounds.map(w => {
+    const st = CRIT_STATES[w.system.state] ?? w.system.state;
+    const lvl = CRIT_LEVELS[w.system.level]?.label ?? "";
+    return `<option value="${w.id}">${esc(w.name)} (${esc(lvl ? `${lvl}, ${st}` : st)})</option>`;
+  }).join("");
+  const pick = await foundry.applications.api.DialogV2.wait({
+    window: { title: `Критические ранения: ${actor.name}`, icon: "fa-solid fa-kit-medical" },
+    classes: ["vedmak", "vedmak-dialog"],
+    content: `<div class="vedmak-roll-dialog"><div class="form-group"><label>Ранение</label><select name="woundId">${options}</select></div></div>`,
     buttons: [
-      { action: "ok", label: "Далее", default: true, callback: (e, b) => b.form.elements.mount.value },
-      { action: "cancel", label: "Отмена" }
+      { action: "stabilize", label: "Стабилизировать", default: true, callback: (_e, b) => ({ mode: "stabilize", id: b.form.elements.woundId.value }) },
+      { action: "treat", label: "Лечить", callback: (_e, b) => ({ mode: "treat", id: b.form.elements.woundId.value }) },
+      { action: "open", label: "Открыть", callback: (_e, b) => ({ mode: "open", id: b.form.elements.woundId.value }) },
+      { action: "cancel", label: "Закрыть" }
     ],
     rejectClose: false
   });
-  if (!key || key === "cancel") return;
-  await this.actor.attack({ kind: "ram", key }, { chargeMeters: 10 });
+  if (!pick || pick === "cancel") return null;
+  const item = actor.items.get(pick.id);
+  if (!item) return null;
+  if (pick.mode === "open") return item.sheet?.render(true);
+  return treatCritWound(actor, item, pick.mode, { skipDialog: event?.shiftKey });
+}
+
+/** Открыть трекер словесной дуэли (или лист актёра, если трекер недоступен). */
+export async function onOpenVerbalDuel() {
+  if (typeof game.vedmak?.verbalDuel?.open === "function") {
+    return game.vedmak.verbalDuel.open({ actor: this.actor });
+  }
+  this.actor?.sheet?.render(true);
+  return null;
+}
+
+/** Открыть «Привал отряда» из быстрых действий HUD. */
+export async function onPartyCamp() {
+  this.setPop?.(null);
+  return game.vedmak?.partyCamp?.();
+}
+
+/** Открыть «Командную палитру (Ctrl+K)» из быстрых действий HUD. */
+export async function onOpenPalette() {
+  this.setPop?.(null);
+  return game.vedmak?.palette?.open?.();
 }
 
 export async function onGrappleManeuver(event, target) {
@@ -270,6 +381,7 @@ export async function onFlipToken() {
 }
 
 export async function onVerbal(event, target) {
+  if (target?.dataset?.verbal === "__tracker__") return onOpenVerbalDuel.call(this, event, target);
   if (!this.actor) return;
   const { verbalAction } = await import("../../combat/verbal.mjs");
   await verbalAction(this.actor, target.dataset.verbal, { skipDialog: event.shiftKey });

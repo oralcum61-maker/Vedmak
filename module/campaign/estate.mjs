@@ -418,7 +418,11 @@ export async function rollEstateEvent(estate) {
 
 /** Проверка проклятого «Зеркала желаний» (Сопр. магии СЛ 18 от зависимости). */
 export async function rollCursedMirror(estate, actor = null) {
-  const party = partyActors();
+  if (actor && !actor.isOwner && !game.user?.isGM) {
+    return refuse(`Нет прав на персонажа «${actor.name}» для проверки «Зеркала желаний».`);
+  }
+  const allParty = partyActors();
+  const party = game.user?.isGM ? allParty : allParty.filter(a => a.isOwner);
   let hero = actor ?? party[0] ?? null;
   if (!actor && party.length > 1) {
     const id = await DialogV2.prompt({
@@ -432,6 +436,9 @@ export async function rollCursedMirror(estate, actor = null) {
     hero = game.actors.get(id);
   }
   if (!hero) return refuse("Нет персонажа для проверки «Зеркала желаний».");
+  if (!hero.isOwner && !game.user?.isGM) {
+    return refuse(`Нет прав на персонажа «${hero.name}» для проверки «Зеркала желаний».`);
+  }
   const res = await hero.rollSkill("resistMagic", { dc: 18, subtitle: `Зеркало желаний (${estate?.name ?? "владение"}) — СЛ 18` });
   if (!res) return null;
   await utilPostCard(hero, "Зеркало желаний",

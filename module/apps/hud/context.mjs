@@ -4,21 +4,23 @@
 import { SYSTEM_ID, compareRu, setting, esc } from "../../util.mjs";
 import { isAway } from "../../config/containers.mjs";
 import { SKILLS } from "../../config/skills.mjs";
-import { GRAPPLE_MANEUVERS } from "../../config/combat.mjs";
+import { GRAPPLE_MANEUVERS, CRIT_LEVELS, CRIT_STATES } from "../../config/combat.mjs";
+import { MONSTER_CLASSES } from "../../data/actor/monster.mjs";
 import { levelLabel } from "../../config/magic.mjs";
 import { describeChanges } from "../../config/effects.mjs";
 import { voEnabled, VO_HUD_QUICK } from "../../config/verbal-overhaul-core.mjs";
-import { ctEnabled, ctOpt } from "../../config/combat-techniques.mjs";
+import { ctOpt } from "../../config/combat-techniques.mjs";
 import { STATUS_EFFECTS, STATUS_HINTS, statusRollMods } from "../../combat/statuses.mjs";
 import { attackSources, isWeaponUnloaded } from "../../combat/attack.mjs";
-import { usesArm } from "../../combat/attack/common.mjs";
+import { usesArm, listAvailableAmmo } from "../../combat/attack/common.mjs";
 import { armWoundParts } from "../../combat/common.mjs";
 import { weaponMount } from "../../combat/prosthetics.mjs";
 import { aimBonus } from "../../combat/aim.mjs";
-import { activeVerbalGroups } from "../../combat/verbal.mjs";
+import { activeVerbalGroups, currentResolve } from "../../combat/verbal.mjs";
+import { getMountState } from "../../combat/mounted.mjs";
 import { analyzeMonsterTactics } from "../../combat/tactics-analyze.mjs";
 import { bestiaryHudHintFor } from "../../campaign/party-bestiary.mjs";
-import { reactionTechniques, catSetActive, hasWeaponAndShield } from "../../combat/combat-techniques.mjs";
+import { reactionTechniques } from "../../combat/combat-techniques.mjs";
 import { vigorUsed, maintainedSpells } from "../../magic/cast.mjs";
 import { canFlip } from "../token-flip.mjs";
 import { findLowerLevelForToken, tokenHeightAboveFloor } from "../../core/levels.mjs";
@@ -29,6 +31,8 @@ import {
   R_GROOVE, ARCS, TICKS, STONE_ANGLES, polarPoint, frac, pct, attackKey,
   effectTimer, plainText, effectTone, rollModsText, fallbackIcon, buildBuffTip,
   buildHudMeters, buildFormStates, bestHudBlockItem,
+  knowsDispel, heliotropeLevel, shieldParryWaived, parryingBonus, computeHudDefenseBase,
+  activeWeaponCoat, activeWeaponOilInfo,
   findIncomingAttack, buildWeaponSwapList
 } from "./state.mjs";
 
@@ -90,31 +94,11 @@ function hudAttackBase(actor, src) {
   return base;
 }
 
-/** Точная база защиты для попапа «Защита» — совпадает с defenseBase в defense.mjs. */
-function hudDefenseBase(actor, defKey, skillKey) {
-  const skill = actor.system.skills?.[skillKey];
-  const stat = actor.system.stats?.[SKILLS[skillKey]?.stat];
-  const sum = (stat?.effective ?? 0) + (skill?.total ?? 0) + (skill?.penalty ?? 0);
-  let base = sum;
-  if (skill && skill.base !== Math.max(0, sum)) base += skill.base - sum;
-  for (const m of statusRollMods(actor, "defense")) base += Number(m.value) || 0;
-  if (defKey === "block" || defKey === "brawlBlock") {
-    for (const m of armWoundParts(actor)) base += m.value;
-  }
-  if (defKey === "block" && actor.system.fx?.blockParry) base += actor.system.fx.blockParry;
-  if (actor.statuses?.has("flying") && actor.system.derived?.crit?.flight) base += actor.system.derived.crit.flight;
-  if (ctEnabled()) {
-    if (defKey === "block" && ctOpt("dualWieldOverhaul") && hasWeaponAndShield(actor)) base += 2;
-    if ((defKey === "dodge" || defKey === "reposition") && catSetActive(actor)) base += 1;
-  }
-  return base;
-}
-
-/** Собрать 4 кнопки попапа «Защита» с реальным навыком экипированного оружия и учётом счётчика защит. */
+/** Собрать кнопки попапа «Защита» с реальным навыком экипированного оружия, Парированием, Рассеиванием и Гелиотропом. */
 function buildHudDefenses(actor, system, defenseMeter) {
   const blockItem = bestHudBlockItem(actor);
   const extraStaNote = defenseMeter?.warn && !actor.statuses?.has("activeDodge") ? " · доп. защита −1 Вын" : "";
-  return HUD_DEFENSES.map(def => {
+  const list = HUD_DEFENSES.map(def => {
     let skillKey = def.skill ?? def.key;
     let label = def.label;
     let sub = def.sub;
@@ -123,8 +107,8 @@ function buildHudDefenses(actor, system, defenseMeter) {
       skillKey = blockItem.skill;
       const skShort = (SKILLS[skillKey]?.label ?? skillKey).split("/")[0].trim();
       label = blockItem.shield ? "Блок щитом" : "Блок оружием";
-      sub = `${skShort} · парир. −3`;
-      hint = `${blockItem.item.name} (${skShort}): блок тратит 1 надёжности; парирование −3, атакующий ошеломлён`;
+      sub = `${skShort} · −1 надёжн.`;
+      hint = `${blockItem.item.name} (${skShort}): блок тратит 1 надёжности`;
     } else if (def.key === "brawlBlock" && ctOpt("improvedGrappling") && actor.statuses?.has("grappled")
       && (system.skills?.physique?.base ?? 0) > (system.skills?.brawling?.base ?? 0)) {
       skillKey = "physique";
@@ -136,18 +120,79 @@ function buildHudDefenses(actor, system, defenseMeter) {
       label,
       sub,
       hint: `${hint}${extraStaNote}`,
-      base: hudDefenseBase(actor, def.key, skillKey)
+      base: computeHudDefenseBase(actor, def.key, { item: def.key === "block" ? blockItem : null })
     };
   });
+
+  if (blockItem) {
+    const skShort = (SKILLS[blockItem.skill]?.label ?? blockItem.skill).split("/")[0].trim();
+    const waived = blockItem.shield && shieldParryWaived(actor);
+    const pBonus = parryingBonus(blockItem);
+    const modTxt = waived ? "без штрафа" : (pBonus ? `−3 +${pBonus}` : "−3");
+    list.push({
+      key: "parry",
+      skill: blockItem.skill,
+      label: "Парирование",
+      sub: `${skShort} · ${modTxt} · ошеломл.`,
+      hint: `${blockItem.item.name} (${skShort}): парирование (${modTxt}), оружие цело, атакующий ошеломлён${extraStaNote}`,
+      base: computeHudDefenseBase(actor, "parry", { item: blockItem })
+    });
+  }
+
+  if (knowsDispel(actor)) {
+    list.push({
+      key: "dispel",
+      skill: "spellCasting",
+      label: "Рассеивание",
+      sub: "Сотворение · ½ Вын закл.",
+      hint: `Рассеивание магии: Сотворение заклинаний (½ Вын заклинания, нужен результат строго выше)${extraStaNote}`,
+      base: computeHudDefenseBase(actor, "dispel")
+    });
+  }
+
+  const helioLvl = heliotropeLevel(actor);
+  if (helioLvl > 0) {
+    list.push({
+      key: "heliotrope",
+      skill: "heliotrope",
+      label: "Гелиотроп",
+      sub: `Воля + ${helioLvl} · ½ Вын`,
+      hint: `Гелиотроп (ведьмак): Воля + уровень (${helioLvl}) против магии, ½ Вын заклинания${extraStaNote}`,
+      base: computeHudDefenseBase(actor, "heliotrope")
+    });
+  }
+
+  return list;
 }
 
 /** Удары в руках, два гнезда цепи (оружие или заклинание) и остаток за кнопкой «+N». */
 function buildSocketsContext(actor, system, spells) {
   const sources = attackSources(actor);
   const attacks = sources.map(src => {
-    const oil = src.item?.system.activeOil?.name ?? "";
+    const oilInfo = src.kind === "weapon" ? activeWeaponOilInfo(src.item) : null;
+    const coatInfo = src.kind === "weapon" ? activeWeaponCoat(src.item) : null;
     const unloaded = src.kind === "weapon" && isWeaponUnloaded(src.item);
     const dmg = src.weapon.punch !== undefined ? `${src.weapon.punch} / ${src.weapon.kick}` : src.weapon.damage;
+    let ammo = null;
+    if (src.kind === "weapon" && (src.weapon?.isBow || src.weapon?.isCrossbow)) {
+      const ammoList = listAvailableAmmo(actor, src.weapon);
+      const qty = ammoList.reduce((n, a) => n + a.qty, 0);
+      const top = ammoList[0] ?? null;
+      ammo = {
+        qty,
+        low: qty > 0 && qty <= 3,
+        empty: qty === 0,
+        tip: top ? `${top.name}: ${top.qty} шт.${ammoList.length > 1 ? ` (всего ${qty})` : ""}` : "Нет боеприпасов при себе"
+      };
+    } else if (src.kind === "weapon" && src.weapon?.isThrown) {
+      const qty = Number(src.item?.system?.quantity ?? 0);
+      ammo = {
+        qty,
+        low: qty > 0 && qty <= 1,
+        empty: qty === 0,
+        tip: `Осталось: ${qty} шт.`
+      };
+    }
     return {
       key: attackKey(src),
       type: "attack",
@@ -159,12 +204,15 @@ function buildSocketsContext(actor, system, spells) {
       damage: dmg,
       verb: src.isRanged ? "выстрел" : "атака",
       unloaded,
+      ammo,
       tip: [
         src.label,
         unloaded ? "РАЗРЯЖЕН (щелчок — перезарядить)" : "",
         src.ability ? src.ability.label : SKILLS[src.skill]?.label,
         `урон ${dmg}`,
-        oil ? `масло: ${oil}` : "",
+        ammo ? `боеприпас: ${ammo.tip}` : "",
+        oilInfo ? `масло: ${oilInfo.name}${oilInfo.long ? ` (${oilInfo.long})` : ""}` : "",
+        coatInfo ? `яд: ${coatInfo.name} (${coatInfo.long})` : "",
         src.isRanged ? `дистанция ${src.weapon.range}` : ""
       ].filter(Boolean).map(esc).join(" · ")
     };
@@ -315,10 +363,42 @@ function buildStonesAndBuffsContext(actor, system, combat) {
     const badge = left !== null && left > 0 ? `${left} р.` : (z.maintain ? "∞" : "");
     const long = left !== null ? `${left} р.` : (z.maintain ? "поддерживается" : "");
     buffs.push({
-      key: `zone:${r.id}`, kind: "zone", tone: "arcane", effectId: "", status: "", regionId: r.id,
+      key: `zone:${r.id}`, kind: "zone", tone: "arcane", effectId: "", status: "", regionId: r.id, itemId: "",
       name: r.name, img: z.aura?.img || "systems/vedmak/assets/icons/fx-zone.svg", badge,
       tip: buildBuffTip(`Зона: ${r.name}`, { timer: long, lines: [z.aura?.text ?? ""], hint: "Щелчок — убрать зону со сцены" })
     });
+  }
+  // Активные масла и яды на носимом оружии
+  for (const w of actor.itemTypes?.weapon ?? []) {
+    if (isAway(w, actor)) continue;
+    const oilInfo = activeWeaponOilInfo(w);
+    if (oilInfo) {
+      const targetClass = oilInfo.target === "argentia" || w.flags?.[SYSTEM_ID]?.oilExtra?.grantSilver
+        ? "Серебряное покрытие"
+        : (MONSTER_CLASSES[oilInfo.target] ? `Против: ${MONSTER_CLASSES[oilInfo.target].toLowerCase()}` : "");
+      buffs.push({
+        key: `oil:${w.id}`, kind: "weaponOil", tone: "alch", effectId: "", status: "", regionId: "", itemId: w.id,
+        name: oilInfo.name, img: "systems/vedmak/assets/icons/fx-alchemy.svg", badge: oilInfo.badge,
+        tip: buildBuffTip(oilInfo.name, {
+          timer: oilInfo.long,
+          lines: [`Оружие: ${w.name}`, targetClass].filter(Boolean),
+          hint: "Щелчок — открыть оружие"
+        })
+      });
+    }
+    const coatInfo = activeWeaponCoat(w);
+    if (coatInfo) {
+      const stNames = (coatInfo.statuses ?? []).map(id => STATUS_BY_ID.get(id)?.name ?? id).filter(Boolean).join(", ");
+      buffs.push({
+        key: `coat:${w.id}`, kind: "weaponCoat", tone: "alch", effectId: "", status: "", regionId: "", itemId: w.id,
+        name: coatInfo.name, img: "icons/consumables/potions/bottle-round-corked-green.webp", badge: coatInfo.badge,
+        tip: buildBuffTip(coatInfo.name, {
+          timer: coatInfo.long,
+          lines: [`Яд на клинке: ${w.name}`, stNames ? `Эффект: ${stNames}` : ""].filter(Boolean),
+          hint: "Щелчок — открыть оружие"
+        })
+      });
+    }
   }
   buffs.sort((a, b) => (TONE_ORDER[a.tone] ?? 9) - (TONE_ORDER[b.tone] ?? 9));
   return { stones, extraStones, extraAt, buffs };
@@ -468,20 +548,72 @@ export function buildHudContext(hud, actor, context) {
   const targetBestiaryHint = targetedMonster ? bestiaryHudHintFor(targetedMonster) : null;
   // Живая экономика хода (turnEcon из combat.mjs): показываем, сколько действий/ударов уже потрачено в этом ходу
   const rawEcon = isCurrent && combat ? actor.getFlag?.(SYSTEM_ID, "turnEcon") : null;
-  const turnEconMeter = rawEcon && (rawEcon.action || rawEcon.extra || rawEcon.strikes > 0)
+  const freshEcon = rawEcon && rawEcon.combatId === combat.id && rawEcon.round === combat.round ? rawEcon : null;
+  const turnEconMeter = freshEcon && (freshEcon.action || freshEcon.extra || freshEcon.strikes > 0)
     ? {
-        action: Boolean(rawEcon.action),
-        extra: Boolean(rawEcon.extra),
-        strikes: Number(rawEcon.strikes) || 0,
-        strikesMax: Number(rawEcon.strikesMax) || 0,
-        label: rawEcon.strikesMax > 1
-          ? `Удары ${rawEcon.strikes}/${rawEcon.strikesMax}${rawEcon.extra ? " +Доп" : ""}`
-          : `${rawEcon.action ? "Действие ✓" : ""}${rawEcon.extra ? " +Доп ✓" : ""}`.trim(),
-        tip: `Экономика текущего хода: действие ${rawEcon.action ? "потрачено" : "свободно"}, доп. действие ${rawEcon.extra ? "потрачено" : "свободно"}${rawEcon.strikesMax > 1 ? `, удары ${rawEcon.strikes}/${rawEcon.strikesMax}` : ""}`
+        action: Boolean(freshEcon.action),
+        extra: Boolean(freshEcon.extra),
+        strikes: Number(freshEcon.strikes) || 0,
+        strikesMax: Number(freshEcon.strikesMax) || 0,
+        label: freshEcon.strikesMax > 1
+          ? `Удары ${freshEcon.strikes}/${freshEcon.strikesMax}${freshEcon.extra ? " +Доп" : ""}`
+          : `${freshEcon.action ? "Действие ✓" : ""}${freshEcon.extra ? " +Доп ✓" : ""}`.trim(),
+        tip: `Экономика текущего хода: действие ${freshEcon.action ? "потрачено" : "свободно"}, доп. действие ${freshEcon.extra ? "потрачено" : "свободно"}${freshEcon.strikesMax > 1 ? `, удары ${freshEcon.strikes}/${freshEcon.strikesMax}` : ""}`
       }
     : null;
-  // Над медальоном — только ситуативное (прицел, перезарядка, щит, вампир, захват, экономика хода, знания цели)
-  const hasMeters = !!(meters.aimMeter || meters.unloadedWeapons.length || meters.shieldMeter || meters.vampireMeter || meters.grappledMeter || turnEconMeter);
+  // Критические ранения, Решительность (словесная дуэль) и Скакун (PLAN 4.366)
+  const critWounds = actor.itemTypes?.critWound ?? [];
+  const critWoundsMeter = critWounds.length ? (() => {
+    const freshCount = critWounds.filter(w => w.system.state === "fresh").length;
+    const lines = critWounds.map(w => {
+      const stLbl = CRIT_STATES[w.system.state] ?? w.system.state;
+      const lvlLbl = CRIT_LEVELS[w.system.level]?.label ?? "";
+      const eff = w.system.current?.text ?? "";
+      return `• ${esc(w.name)} (${esc(lvlLbl ? `${lvlLbl}, ${stLbl}` : stLbl)})${eff ? ` — ${esc(eff)}` : ""}`;
+    });
+    return {
+      count: critWounds.length,
+      fresh: freshCount > 0,
+      tip: `<b>Критические ранения (${critWounds.length})</b><br>${lines.join("<br>")}<br><i>Нажмите, чтобы стабилизировать или лечить</i>`
+    };
+  })() : null;
+
+  const resolve = currentResolve(actor);
+  const duelStacks = actor.getFlag?.(SYSTEM_ID, "duelStacks");
+  const duelMods = actor.getFlag?.(SYSTEM_ID, "duelMods");
+  const inVerbalCombat = Boolean(
+    game.vedmak?.verbalDuel?.hasActor?.(actor)
+    || game.vedmak?.verbalDuel?.isActive?.(actor)
+    || (duelStacks && Object.keys(duelStacks).length > 0)
+    || (duelMods && Object.keys(duelMods).length > 0)
+  );
+  const verbalMeter = resolve.max > 0 && (inVerbalCombat || resolve.value < resolve.max || resolve.penalty > 0)
+    ? {
+        value: resolve.value,
+        max: resolve.max,
+        broken: resolve.value <= 0,
+        warn: resolve.value < resolve.max,
+        tip: `Решительность (социальный бой): ${resolve.value} из ${resolve.max}${resolve.penalty ? ` (штраф −${resolve.penalty})` : ""} — нажмите, чтобы открыть трекер словесной дуэли`
+      }
+    : null;
+
+  const mountSt = getMountState(actor);
+  const mountMeter = mountSt?.active
+    ? {
+        name: mountSt.name,
+        hp: mountSt.hp,
+        hpMax: mountSt.hpMax,
+        armor: mountSt.armor,
+        calm: mountSt.calm,
+        panic: !mountSt.calm,
+        down: mountSt.hp <= 0,
+        tip: `Скакун: ${esc(mountSt.name)} · ПЗ ${mountSt.hp}/${mountSt.hpMax} · ПБ ${mountSt.armor} · ${mountSt.calm ? "Спокоен" : "В панике!"} — нажмите, чтобы открыть окно скакуна`
+      }
+    : null;
+
+  // Над медальоном — только ситуативное (прицел, перезарядка, щит, вампир, захват, критраны, решительность, скакун, экономика хода, знания цели)
+  const hasMeters = !!(meters.aimMeter || meters.unloadedWeapons.length || meters.shieldMeter || meters.vampireMeter
+    || meters.grappledMeter || critWoundsMeter || verbalMeter || mountMeter || turnEconMeter);
   const hasTray = buffs.length > 0 || hasMeters || !!incomingAttack || !!targetBestiaryHint;
 
   // Алхимия: лёгкий подсчёт всегда; подробные карточки — только когда открыт попап алхимии
@@ -539,6 +671,9 @@ export function buildHudContext(hud, actor, context) {
     shieldMeter: meters.shieldMeter,
     vampireMeter: meters.vampireMeter,
     grappledMeter: meters.grappledMeter,
+    critWoundsMeter,
+    verbalMeter,
+    mountMeter,
     adrenalineMeter: meters.adrenalineMeter,
     hasMeters,
     hasTray,

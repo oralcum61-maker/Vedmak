@@ -44,7 +44,7 @@ function heroDefiningSkill(actor) {
   return best;
 }
 
-/** Починить все повреждённые оружия/броню у списка актёров; вернуть число отремонтированных предметов. */
+/** Починить все повреждённые оружия/броню/щиты у списка актёров; вернуть число отремонтированных предметов. */
 async function repairPartyGear(targets, budget) {
   let repaired = 0;
   const names = [];
@@ -53,16 +53,25 @@ async function repairPartyGear(targets, budget) {
     const updates = [];
     for (const item of a.items) {
       if (left <= 0) break;
-      const s = item.system;
-      if (item.type === "weapon" && s.reliability?.max > 0 && (s.reliability.value ?? s.reliability.max) < s.reliability.max) {
-        updates.push({ _id: item.id, "system.reliability.value": s.reliability.max });
-        repaired++; left--; names.push(`${item.name} (${a.name})`);
-      } else if (item.type === "armor" && s.sp) {
+      const src = item._source?.system ?? item.system;
+      const isShield = item.type === "armor" && Boolean(src?.isShield ?? item.system?.isShield);
+      if (item.type === "weapon" || isShield) {
+        const rel = src?.reliability ?? item.system?.reliability;
+        const maxRel = Number(rel?.max ?? 0);
+        const curRel = Number(rel?.value ?? maxRel);
+        if (maxRel > 0 && curRel < maxRel) {
+          updates.push({ _id: item.id, "system.reliability.value": maxRel });
+          repaired++; left--; names.push(`${item.name} (${a.name})`);
+        }
+      } else if (item.type === "armor" && (src?.sp || item.system?.sp)) {
+        const srcSp = src?.sp ?? item.system.sp;
         const patch = { _id: item.id };
         let dirty = false;
-        for (const [loc, val] of Object.entries(s.sp)) {
-          if ((val?.max ?? 0) > 0 && (val.value ?? val.max) < val.max) {
-            patch[`system.sp.${loc}.value`] = val.max;
+        for (const [loc, val] of Object.entries(srcSp)) {
+          const maxSp = Number(val?.max ?? 0);
+          const curSp = Number(val?.value ?? maxSp);
+          if (maxSp > 0 && curSp < maxSp) {
+            patch[`system.sp.${loc}.value`] = maxSp;
             dirty = true;
           }
         }
@@ -171,7 +180,7 @@ export async function executeDowntime(plan = {}) {
       reportRows.push({
         actor: actor.name,
         icon: "fa-graduation-cap",
-        text: `<b>Наставник (${effectiveDays} дн.${paid ? `, −${paid} кр.` : ""}):</b> Обучение ${check.total} vs СЛ 14 — ${detail}.${restRes?.hpHealed ? ` (+${restRes.hpHealed} ПЗ)` : ""}`
+        text: `<b>Наставник (${effectiveDays} дн.${paid ? `, −${paid} кр.` : ""}):</b> Обучение ${check.total} vs СЛ 14 — ${detail}.${restRes?.hpDelta > 0 ? ` (+${restRes.hpDelta} ПЗ)` : ""}`
       });
       continue;
     }
@@ -199,8 +208,8 @@ export async function executeDowntime(plan = {}) {
         days, care: true, touch: false, exertion: false, clearToxicity: true, clearExpired: true, campMode: "inn"
       });
       const notes = [];
-      if (rest?.hpHealed) notes.push(`+${rest.hpHealed} ПЗ`);
-      if (rest?.staHealed) notes.push(`+${rest.staHealed} Вын`);
+      if (rest?.hpDelta > 0) notes.push(`+${rest.hpDelta} ПЗ`);
+      if (rest?.staDelta > 0) notes.push(`+${rest.staDelta} Вын`);
       if (rest?.healedWounds?.length) notes.push(`зажили раны: ${rest.healedWounds.join(", ")}`);
       reportRows.push({
         actor: actor.name,
@@ -232,47 +241,53 @@ export async function executeDowntime(plan = {}) {
       let brewedText = "неудачная варка — время и реагенты потрачены впустую";
       if (maxBatches > 0 && chosen) {
         const { findItemData, giveItem, substanceItems } = await import("../crafting/craft.mjs");
-        const subsNeed = chosen.system.substanceList ?? [];
-        let crafted = 0;
-        let spentCrowns = 0;
-        const reagentCost = Math.max(15, Number(chosen.system.surcharge) || 25);
-        for (let b = 0; b < maxBatches; b++) {
-          const hasAllSubs = subsNeed.length > 0 && subsNeed.every(([sk, need]) =>
-            substanceItems(actor, sk).reduce((s, i) => s + (i.system.quantity ?? 1), 0) >= need
-          );
-          if (hasAllSubs) {
-            const updates = [], deletes = [];
-            for (const [sk, needRaw] of subsNeed) {
-              let left = needRaw;
-              for (const it of substanceItems(actor, sk)) {
-                if (left <= 0) break;
-                const have = it.system.quantity ?? 1;
-                const take = Math.min(have, left);
-                left -= take;
-                if (have - take <= 0) deletes.push(it.id);
-                else updates.push({ _id: it.id, "system.quantity": have - take });
+        const resultName = String(chosen.system.result?.name || chosen.name || "").trim();
+        const resultType = chosen.system.result?.type || "alchemical";
+        const itemData = resultName ? await findItemData(resultName, resultType).catch(() => null) : null;
+        if (!itemData || !itemData.name) {
+          brewedText = `не удалось определить предмет по формуле «${esc(chosen.name)}» — реагенты и кроны не списаны`;
+        } else {
+          const subsNeed = chosen.system.substanceList ?? [];
+          let crafted = 0;
+          let spentCrowns = 0;
+          const reagentCost = Math.max(15, Number(chosen.system.surcharge) || 25);
+          for (let b = 0; b < maxBatches; b++) {
+            const hasAllSubs = subsNeed.length > 0 && subsNeed.every(([sk, need]) =>
+              substanceItems(actor, sk).reduce((s, i) => s + (i.system.quantity ?? 1), 0) >= need
+            );
+            if (hasAllSubs) {
+              const updates = [], deletes = [];
+              for (const [sk, needRaw] of subsNeed) {
+                let left = needRaw;
+                for (const it of substanceItems(actor, sk)) {
+                  if (left <= 0) break;
+                  const have = it.system.quantity ?? 1;
+                  const take = Math.min(have, left);
+                  left -= take;
+                  if (have - take <= 0) deletes.push(it.id);
+                  else updates.push({ _id: it.id, "system.quantity": have - take });
+                }
               }
-            }
-            if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
-            if (deletes.length) await actor.deleteEmbeddedDocuments("Item", deletes);
-            crafted++;
-          } else {
-            const curMoney = Number(actor.system.money?.crowns ?? 0);
-            if (curMoney >= reagentCost) {
-              await actor.update({ "system.money.crowns": curMoney - reagentCost });
-              spentCrowns += reagentCost;
+              if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
+              if (deletes.length) await actor.deleteEmbeddedDocuments("Item", deletes);
               crafted++;
             } else {
-              break;
+              const curMoney = Number(actor.system.money?.crowns ?? 0);
+              if (curMoney >= reagentCost) {
+                await actor.update({ "system.money.crowns": curMoney - reagentCost });
+                spentCrowns += reagentCost;
+                crafted++;
+              } else {
+                break;
+              }
             }
           }
-        }
-        if (crafted > 0) {
-          const data = await findItemData(chosen.system.result?.name || chosen.name, chosen.system.result?.type || "alchemical");
-          await giveItem(actor, data, crafted);
-          brewedText = `сварено <b>${esc(data.name)} ×${crafted}</b>${spentCrowns ? ` (докуплены реагенты: −${spentCrowns} кр.)` : " (из своих субстанций)"}`;
-        } else {
-          brewedText = `не хватило ни субстанций, ни крон (${reagentCost} кр./порция) на «${esc(chosen.system.result?.name || chosen.name)}»`;
+          if (crafted > 0) {
+            await giveItem(actor, itemData, crafted);
+            brewedText = `сварено <b>${esc(itemData.name)} ×${crafted}</b>${spentCrowns ? ` (докуплены реагенты: −${spentCrowns} кр.)` : " (из своих субстанций)"}`;
+          } else {
+            brewedText = `не хватило ни субстанций, ни крон (${reagentCost} кр./порция) на «${esc(resultName)}»`;
+          }
         }
       } else if (maxBatches > 0) {
         const curCrowns = Number(actor.system.money?.crowns ?? 0);
@@ -349,21 +364,15 @@ export async function executeDowntime(plan = {}) {
   playSound("ui-coin");
 
   const listHtml = reportRows.map(r => `<li><i class="fa-solid ${r.icon}" aria-hidden="true"></i> <b>${esc(r.actor)}:</b> ${r.text}</li>`).join("");
-  await postCard({
-    speaker: { alias: "Летопись межсезонья" },
-    content: `<div class="vedmak-card vd-downtime-card">
-      <header class="card-head">
-        <span class="card-glyph"><i class="fa-solid fa-hourglass-half"></i></span>
-        <div class="card-ident">
-          <span class="card-name">Межсезонье: ${days} ${plural(days, "день", "дня", "дней")}</span>
-          <span class="card-sub">${esc(startDate.label ?? `${startDate.day}.${startDate.month}.${startDate.year}`)} → ${esc(endDate.label ?? `${endDate.day}.${endDate.month}.${endDate.year}`)} · ${esc(wageCfg.label)}</span>
-        </div>
-      </header>
-      <div class="card-body">
-        <ul class="vd-dt-report">${listHtml}</ul>
-        ${bankNote ? `<p class="hint" style="margin-top:6px"><i class="fa-solid fa-landmark"></i> ${esc(bankNote)}</p>` : ""}
-      </div>
-    </div>`
+  const dtTitle = `Межсезонье: ${days} ${plural(days, "день", "дня", "дней")}`;
+  const dtSub = `${startDate.label ?? `${startDate.day}.${startDate.month}.${startDate.year}`} → ${endDate.label ?? `${endDate.day}.${endDate.month}.${endDate.year}`} · ${wageCfg.label}`;
+  const dtBody = `<ul class="vd-dt-report">${listHtml}</ul>`
+    + (bankNote ? `<p class="hint" style="margin-top:6px"><i class="fa-solid fa-landmark"></i> ${esc(bankNote)}</p>` : "");
+  await postCard(null, dtTitle, dtBody, {
+    subtitle: dtSub,
+    icon: "fa-solid fa-hourglass-half",
+    cls: "vd-downtime-card",
+    speaker: { alias: "Летопись межсезонья" }
   });
 
   return { days, rows: reportRows, bankNote };
@@ -463,7 +472,7 @@ export class DowntimeApp extends HandlebarsApplicationMixin(ApplicationV2) {
         name: a.name,
         img: a.img,
         crowns: a.system.money?.crowns ?? 0,
-        hp: `${a.system.hp?.value ?? 0}/${a.system.derived?.hp ?? 0}`,
+        hp: `${a.system.hp?.value ?? 0}/${a.system.hp?.max ?? 0}`,
         plan: saved,
         progress,
         activities: Object.entries(DOWNTIME_ACTIVITIES).map(([k, v]) => ({ key: k, label: v.label, selected: k === saved.activity })),

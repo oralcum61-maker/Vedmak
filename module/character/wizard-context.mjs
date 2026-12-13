@@ -9,7 +9,7 @@ import { choiceSkillOptions, lifepathCards, LIFEPATH_KINDS } from "./lifepath.mj
 import { SHOP_CATS } from "./wizard-shop.mjs";
 import { compareRu, plainText, plural, cleanHtml } from "../util.mjs";
 import {
-  STEPS, STAT_KEYS, BRANCH_LABELS, ELEMENT_LABELS, QUOTA_WORDS, signedNum, coverAllowed,
+  STEPS, STAT_KEYS, BRANCH_LABELS, ELEMENT_LABELS, QUOTA_WORDS, WIZARD_PRESETS, signedNum, coverAllowed,
   professionKit, raceModLabel, statParts, baseStats, finalStats, professionSkillKeys,
   skillBonuses, finalSkills, shopTotals, chosenMagic, effectsSummary, derivedPreview
 } from "./wizard-steps.mjs";
@@ -44,11 +44,23 @@ export function buildHeroContext({ wiz: s, actor, race, prof, lp, stepIndex }) {
 }
 
 /** Шаг «Раса». */
-export function prepareRaceContext({ wiz: s, data, raceQuery }) {
+export function prepareRaceContext({ wiz: s, actor, data, raceQuery }) {
   // Чем раса ограничивает выбор профессии — строкой под карточкой
   const others = data.professions.filter(p => p.system.key !== "witcher");
+  const canHydrateActor = !!(
+    actor?.system?.race
+    || actor?.system?.profession
+    || STAT_KEYS.some(k => Number(actor?.system?.stats?.[k]?.base ?? 5) !== 5)
+    || Object.values(actor?.system?.skills ?? {}).some(sk => (Number(sk?.value) || 0) > 0)
+  );
+  const presets = WIZARD_PRESETS.filter(p =>
+    data.races.some(r => r.system.key === p.raceKey)
+    && data.professions.some(pr => pr.system.key === p.profKey)
+  );
   return {
     raceQuery,
+    canHydrateActor,
+    presets,
     races: data.races.map(r => {
       const key = r.system.key;
       const barred = others.filter(p => p.system.allowedRaces.length && !p.system.allowedRaces.includes(key)).map(p => p.name.toLowerCase());

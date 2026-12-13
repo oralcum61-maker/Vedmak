@@ -49,8 +49,8 @@ a.vd-enrich .vd-enrich-sub {
   font-size: .84em;
 }
 a.vd-enrich .vd-enrich-sub:hover { color: #fff2d6; }
-body:not(.game-master) a.vd-enrich[data-gm-only="1"],
-body:not(.game-master) a.vd-enrich .vd-gm-only { display: none; }
+body:not(.vd-gm) a.vd-enrich[data-gm-only="1"],
+body:not(.vd-gm) a.vd-enrich .vd-gm-only { display: none; }
 
 /* Диалог справочника тегов */
 .vd-enr-help .vd-enr-list { display: flex; flex-direction: column; gap: 6px; max-height: 430px; overflow-y: auto; }

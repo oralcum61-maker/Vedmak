@@ -27,6 +27,11 @@
         <span>{{kind.label}}</span>
         {{#if shop}}<span class="dim">· цены {{effMarkup}}% · выкуп {{effBuyback}}%</span>{{/if}}
         {{/if}}
+        {{#if (and shop buyerInfo)}}
+        <span class="vd-st-balance" data-tooltip="Кошелёк покупателя: {{buyerInfo.name}}">
+          <i class="fa-solid fa-coins" aria-hidden="true"></i> У вас: <b>{{buyerInfo.crowns}} кр.</b>
+        </span>
+        {{/if}}
       </div>
     </div>
   </header>
@@ -96,10 +101,10 @@
           Расш. торг
         </button>
         {{/if}}
-        <button type="button" class="go-btn steel" data-action="sellItem"{{#if shopBlocked}} disabled{{/if}} data-tooltip="Продать вещь или трофей из сумки персонажа в лавку (можно перетащить вещь сюда)">
+        <button type="button" class="go-btn steel" data-action="sellItem"{{#if shopBlocked}} disabled data-sem-disabled="1"{{/if}} data-tooltip="Продать вещь или трофей из сумки персонажа в лавку (можно перетащить вещь сюда)">
           Продать из сумки
         </button>
-        <button type="button" class="go-btn steel" data-action="sellBatch"{{#if shopBlocked}} disabled{{/if}} data-tooltip="Продать сразу несколько предметов или все трофеи/хлам за один проход">
+        <button type="button" class="go-btn steel" data-action="sellBatch"{{#if shopBlocked}} disabled data-sem-disabled="1"{{/if}} data-tooltip="Продать сразу несколько предметов или все трофеи/хлам за один проход">
           Продать партией
         </button>
         <button type="button" class="go-btn steel" data-action="orderRepair" data-tooltip="Починить один или все повреждённые предметы сразу с таймером календаря">
@@ -152,15 +157,48 @@
         {{/each}}
       </div>
       {{#if canTakeMoney}}<button type="button" class="go-btn steel" data-action="takeMoney" data-tooltip="Все деньги — в кошелёк персонажа">Забрать</button>{{/if}}
+      {{#if canSplitCoins}}<button type="button" class="go-btn steel" data-action="splitCoins" data-tooltip="Разделить монеты поровну между героями отряда">Разделить поровну</button>{{/if}}
     </div>
     {{/if}}
 
+    {{#unless shop}}
+      {{#if hasAnyLoot}}
+      <div class="vd-st-loot-acts">
+        {{#if canTake}}
+        <button type="button" class="go-btn steel" data-action="takeAll" data-tooltip="Забрать все предметы и деньги из хранилища в инвентарь героя (с проверкой перегруза)">
+          <i class="fa-solid fa-hand-holding" aria-hidden="true"></i> Забрать всё
+        </button>
+        {{/if}}
+        {{#if gm}}
+        <button type="button" class="go-btn steel" data-action="postToTable" data-tooltip="Выложить монеты и вещи интерактивной карточкой «Добыча на столе» в общий чат">
+          <i class="fa-solid fa-share-from-square" aria-hidden="true"></i> Выложить на стол
+        </button>
+        {{/if}}
+      </div>
+      {{/if}}
+    {{/unless}}
+
     {{#unless empty}}
-    <div class="st-search-bar">
+    <div class="st-search-bar"{{#if buyerInfo}} data-buyer-crowns="{{buyerInfo.rawCrowns}}"{{/if}}>
       <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
       <input type="search" class="st-search" data-loot-search placeholder="{{#if shop}}Поиск по ассортименту лавки…{{else}}Поиск по хранилищу…{{/if}}" aria-label="Поиск предметов" autocomplete="off">
       <span class="st-search-count" data-loot-search-count hidden></span>
     </div>
+    {{#if shop}}
+    <div class="vd-st-filters" role="toolbar" aria-label="Фильтры лавки">
+      <div class="vd-st-cats">
+        {{#each shopFilterCats}}
+        <button type="button" class="vd-st-chip{{#if active}} vd-st-chip-on{{/if}}" data-loot-cat="{{key}}" aria-pressed="{{#if active}}true{{else}}false{{/if}}">{{label}}</button>
+        {{/each}}
+      </div>
+      {{#if buyerInfo}}
+      <button type="button" class="vd-st-chip vd-st-afford{{#if affordOnly}} vd-st-chip-on{{/if}}" data-loot-afford aria-pressed="{{#if affordOnly}}true{{else}}false{{/if}}"
+              data-tooltip="Показать только товары не дороже вашего кошелька ({{buyerInfo.crowns}} кр.)">
+        <i class="fa-solid fa-coins" aria-hidden="true"></i> По карману
+      </button>
+      {{/if}}
+    </div>
+    {{/if}}
     {{/unless}}
 
     {{#each groups as |g|}}
@@ -168,7 +206,7 @@
       <div class="group-head"><span class="bronze-tag">{{g.label}}</span><span class="rule"></span><span class="st-count">{{g.count}}</span></div>
       <ol class="st-list">
         {{#each g.items as |it|}}
-        <li class="st-row draggable" data-item-id="{{it.id}}">
+        <li class="st-row draggable" data-item-id="{{it.id}}" data-st-cat="{{it.filterCat}}" data-unit-price="{{it.unitCostNum}}">
           <img src="{{it.img}}" alt="" loading="lazy" decoding="async">
           <a class="st-item-name" data-action="itemEdit" data-tooltip="Открыть">{{it.name}}</a>
           {{#if it.contraband}}<span class="vd-contra-tag" data-tooltip="Контрабанда: +1 к проверке Дурной славы при обыске">Контрабанда</span>{{/if}}
@@ -178,7 +216,7 @@
             {{#if it.price}}<span class="st-price">{{it.price}}</span>{{/if}}
           </span>
           <span class="st-ctl">
-            {{#if ../../canTake}}<button type="button" class="st-take" data-action="take"{{#if ../../shopBlocked}} disabled{{/if}}
+            {{#if ../../canTake}}<button type="button" class="st-take" data-action="take"{{#if ../../shopBlocked}} disabled data-sem-disabled="1"{{/if}}
               data-tooltip="{{#if ../../shop}}Купить (с опцией торга; Shift — одну без окна){{else}}В инвентарь персонажа (Shift — все сразу){{/if}}">{{it.takeLabel}}</button>{{/if}}
             <a data-action="itemPost" data-tooltip="Показать в чате"><i class="fa-solid fa-comment"></i></a>
             {{#if ../../editable}}<a data-action="itemDelete" data-tooltip="Удалить"><i class="fa-solid fa-trash"></i></a>{{/if}}

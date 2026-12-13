@@ -6,10 +6,11 @@ import { SKILLS } from "../../config/skills.mjs";
 import { resolveActor, registerGMHandler, userOwnsAny } from "../../core/sockets.mjs";
 import { postCard } from "../../core/cards.mjs";
 import { buildSkillParts } from "../../core/skill-parts.mjs";
-import { markDead } from "../common.mjs";
+import { markDead, proxyMessageMode } from "../common.mjs";
 import { getCombatHook } from "../combat-hooks.mjs";
 import { isImmortalPC, immortalDamageNote } from "../immortality.mjs";
 import { flightAfterDamage, withDeferredFlight } from "../monster-traits.mjs";
+import { steelAfterDamage } from "../tree-abilities.mjs";
 import { dialogCheck } from "../../dice/check.mjs";
 import { esc, refuse, ringHtml, defaultMessageMode } from "../../util.mjs";
 
@@ -176,10 +177,15 @@ registerGMHandler("applyMishapCrit", async ({ actorUuid, level, messageId }, use
     updates["system.hp.value"] = hpAfter;
     mishapLines.push(`Дополнительный урон мимо брони: −${dmgLeft} ПЗ (${hpBefore} → ${hpAfter}).`);
 
+    let deathSave = false;
+    let steelSave = null;
     if (dmgLeft > 0) {
       if (hpAfter < 0 && isImmortalPC(actor)) {
         mishapLines.push(...immortalDamageNote(actor, hpAfter).lines);
+      } else if (hpAfter < 0 && (steelSave = await steelAfterDamage(actor, hpAfter))) {
+        mishapLines.push(`Крепче стали: проверка СЛ ${steelSave.dc} — успех: сражается, как ниже порога ранения; провал: при смерти.`);
       } else if (hpAfter < 0) {
+        deathSave = true;
         if (wasDying) updates["system.deathSaves.penalty"] = (sys.deathSaves?.penalty ?? 0) + 1;
         mishapLines.push(wasDying ? "Ранен при смерти: порог испытания −1, новое испытание против смерти." : "При смерти! Испытание против смерти.");
       }
@@ -215,10 +221,12 @@ registerGMHandler("applyMishapCrit", async ({ actorUuid, level, messageId }, use
       if (isImmortalPC(actor) && (m.deathSave || m.death)) {
         mishapLines.push("Бессмертие: смертельное ранение не убивает высшего вампира.");
       } else {
-        if (m.deathSave) mishapLines.push("Травма сердца: немедленное испытание против смерти.");
+        if (m.deathSave) { deathSave = true; mishapLines.push("Травма сердца: немедленное испытание против смерти."); }
         if (m.death) {
           await markDead(actor);
           mishapLines.push("Смертельное ранение — мгновенная смерть.");
+          deathSave = false;
+          steelSave = null;
         }
       }
       if (cfg.states.fresh.text) mishapLines.push(cfg.states.fresh.text);
@@ -226,7 +234,7 @@ registerGMHandler("applyMishapCrit", async ({ actorUuid, level, messageId }, use
       mishapLines.push("У существа нет органов — применён повышенный бонусный урон.");
     }
 
-    return { cfg, r, mishapLines, forcedFlight, dealt: Math.max(0, hpBefore - (actor.system.hp?.value ?? hpAfter)) };
+    return { cfg, r, mishapLines, forcedFlight, deathSave, steelSave, dealt: Math.max(0, hpBefore - (actor.system.hp?.value ?? hpAfter)) };
   };
 
   const serial = getCombatHook("serialByActor");
@@ -238,16 +246,27 @@ registerGMHandler("applyMishapCrit", async ({ actorUuid, level, messageId }, use
     res.mishapLines.push(...await flightAfterDamage(actor, res.dealt));
   }
   if (msg) await msg.update({ [`flags.${SYS}.mishap.applied`]: true });
+  const btns = [];
+  const tokAttr = esc(actor.token?.uuid ?? actor.uuid);
+  const actAttr = esc(actor.uuid);
+  if (res.steelSave) {
+    btns.push(`<button type="button" class="primary" data-vedmak="treeSteel" data-actor="${tokAttr}" data-fallback="${actAttr}">Крепче стали (СЛ ${res.steelSave.dc})</button>`);
+  }
+  if (res.deathSave) {
+    btns.push(`<button type="button" class="primary" data-vedmak="deathSave" data-actor="${tokAttr}" data-fallback="${actAttr}">Испытание против смерти</button>`);
+  }
+  const bodyHtml = res.mishapLines.map(l => `<p>${esc(l)}</p>`).join("")
+    + (btns.length ? `<div class="card-buttons">${btns.join("")}</div>` : "");
   await postCard(
     actor,
     `Несчастный случай: ${res.cfg?.label ?? lvl.label}`,
-    res.mishapLines.map(l => `<p>${esc(l)}</p>`).join(""),
+    bodyHtml,
     {
       subtitle: `${actor.name} · 2d6 = ${res.r.total}`,
       icon: "fa-solid fa-skull",
       cls: "ct-card is-crit",
       rolls: [res.r],
-      messageMode: defaultMessageMode()
+      messageMode: proxyMessageMode(actor, defaultMessageMode())
     }
   );
 }, { lockKey: ({ messageId }) => messageId || null });

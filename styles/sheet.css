@@ -1965,6 +1965,7 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .application.vedmak .vd-search-empty { margin: .35rem 0; text-align: center; }
 .application.vedmak :is(
   .gear-rack, .gear-item, .gear-group, .gear-tile,
+  .bag-rack, .bag, .bag-item, .bag-empty,
   .spell-group, .spell-card, .sign-col, .signs, .sign-detail,
   .alch-group, .alch-card, .recipe-group, .recipe-card,
   .comp-group, .enh-group, .enh-card, .vd-search-empty, .vd-search-count
@@ -2431,3 +2432,223 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 @supports (-moz-appearance: none) {
   .application.vedmak section.tab:not(.ties-tab) > * { will-change: transform; }
 }
+
+/* ============ PLAN 4.366: Интерактивная Удача, сумки, боеприпасы/скакун, откат О.У, пресеты Мастера, Бестиарий, Трекер словесной дуэли ============ */
+
+/* 1. Кликабельные жетоны Удачи (колонка и вкладка «Параметры») */
+.application.vedmak .vd-rail .rail-luck button.dot {
+  padding: 0; margin: 0; min-width: 0; min-height: 0; line-height: 0; flex: none;
+  cursor: var(--cursor-pointer, pointer);
+  transition: transform .1s ease, filter .12s ease;
+}
+.application.vedmak .vd-rail .rail-luck button.dot:hover { filter: brightness(1.22); transform: scale(1.1); }
+.application.vedmak .vd-rail .rail-luck button.dot:focus-visible { outline: 1px solid #d6b26a; outline-offset: 2px; }
+.application.vedmak.character .stats-tab .fate-bar button.vd-coin {
+  padding: 0; margin: 0; min-width: 0; min-height: 0; border: 0; flex: none;
+  cursor: var(--cursor-pointer, pointer);
+  transition: transform .1s ease, filter .12s ease;
+}
+.application.vedmak.character .stats-tab .fate-bar button.vd-coin:hover { filter: brightness(1.2); transform: scale(1.08); }
+.application.vedmak.character .stats-tab .fate-bar button.vd-coin:focus-visible { outline: 1px solid #d6b26a; outline-offset: 2px; }
+
+/* 2. Быстрое применение расходника прямо в сумке */
+.vedmak .bag-item .bag-use {
+  width: 24px; height: 24px; display: grid; place-items: center; border-radius: 3px; font-size: .78rem;
+  color: #b7d4a5; cursor: var(--cursor-pointer, pointer);
+}
+.vedmak .bag-item .bag-use:hover { color: #e2f5d3; background: rgba(127, 154, 108, .18); }
+
+/* 3. Боеприпасы у дальнобойного оружия и плашка скакуна на вкладке «Бой» */
+.application.vedmak .atk-name .vd-ammo-tag {
+  font-variant-numeric: tabular-nums;
+  color: #e6d3a7; background: rgba(176, 138, 74, .16); box-shadow: inset 0 0 0 1px rgba(201, 163, 82, .34);
+}
+.application.vedmak .atk-name .vd-ammo-tag.bad {
+  color: #f5c6bc; background: rgba(138, 38, 28, .28); box-shadow: inset 0 0 0 1px rgba(208, 86, 62, .5);
+}
+.application.vedmak .turn-row .vd-mount-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  color: #e9e0cc; background-color: #2c2d33;
+  box-shadow: inset 0 0 0 1px rgba(201, 163, 82, .38), var(--vd-lift-sm);
+}
+.application.vedmak .turn-row .vd-mount-pill i { color: #d6b26a; font-size: .78rem; }
+.application.vedmak .turn-row .vd-mount-pill.vd-mount-panic {
+  color: #f7cbc1; background-color: #3f221e;
+  box-shadow: inset 0 0 0 1px rgba(208, 86, 62, .6), var(--vd-lift-sm);
+}
+.application.vedmak .turn-row .vd-mount-pill.vd-mount-panic i { color: #e88874; }
+
+/* 4. Кнопка «Отменить последнюю трату» в плашке развития */
+.application.vedmak .advance-bar .vd-ip-undo {
+  display: inline-flex; align-items: center; gap: 5px; padding: 0 .75rem;
+  font-size: .68rem; letter-spacing: .09em; white-space: nowrap;
+}
+
+/* 5. Мастер создания: пересборка текущего персонажа и «Быстрый старт» */
+.vedmak-wizard .vd-wiz-hydrate {
+  flex: none; align-self: flex-end; display: inline-flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 11px; margin: 0; border-radius: 3px; white-space: nowrap;
+  font: 600 11px/1 var(--vd-font-body); letter-spacing: .08em; text-transform: uppercase;
+  color: #f3dfb0; background: linear-gradient(180deg, #433726, #2b2217);
+  border: 1px solid #060708; box-shadow: inset 0 1px 0 rgba(255, 232, 185, .2), 0 2px 5px rgba(0, 0, 0, .55);
+  cursor: var(--cursor-pointer, pointer);
+}
+.vedmak-wizard .vd-wiz-hydrate:hover { color: #fff6dc; filter: brightness(1.12); }
+.vedmak-wizard .vd-wiz-quick { padding: .6rem .8rem .7rem; margin-bottom: .65rem; }
+.vedmak-wizard .vd-wiz-quick .group-head { margin-bottom: .5rem; }
+.vedmak-wizard .vd-wiz-presets {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 6px;
+}
+.vedmak-wizard .vd-wiz-preset {
+  display: flex; align-items: center; gap: 8px; padding: 7px 9px; margin: 0; text-align: left;
+  border: 1px solid #060708; border-radius: 3px; color: #ece6d8;
+  background: linear-gradient(180deg, rgba(255, 245, 225, .07), rgba(0, 0, 0, .28));
+  box-shadow: inset 0 0 0 1px rgba(201, 163, 82, .22), 0 1px 3px rgba(0, 0, 0, .5);
+  cursor: var(--cursor-pointer, pointer);
+}
+.vedmak-wizard .vd-wiz-preset:hover {
+  background: linear-gradient(180deg, rgba(214, 178, 106, .16), rgba(0, 0, 0, .25));
+  box-shadow: inset 0 0 0 1px rgba(214, 178, 106, .55), 0 2px 5px rgba(0, 0, 0, .6);
+}
+.vedmak-wizard .vd-wiz-preset i { flex: none; font-size: 14px; color: #d6b26a; }
+.vedmak-wizard .vd-wiz-preset-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vedmak-wizard .vd-wiz-preset-txt b { font: 500 12.5px/1.15 var(--vd-font-body); color: #f4efe3; }
+.vedmak-wizard .vd-wiz-preset-txt small { font-size: 10.5px; color: #afa798; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 6. Бестиарий отряда: мгновенный DOM-поиск, масла/бомбы в наличии и кнопка Чудовищеведения */
+.vd-party-bestiary :is(.vd-pb-row, .vd-pb-search-empty)[hidden] { display: none !important; }
+.vd-party-bestiary .vd-pb-owned-ic { color: #9fc485; }
+.vd-party-bestiary .vd-pb-tac-owned { box-shadow: inset 0 0 0 1px rgba(127, 184, 114, .48); }
+.vd-party-bestiary .vd-pb-owned-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 5px; }
+.vd-party-bestiary .vd-pb-oil-btn { gap: 4px; }
+.vd-party-bestiary .vd-pb-locked-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+
+/* 7. Встроенный блок Переработки словесного боя в едином окне броска */
+.vedmak-dialog .vd-vo-fieldset {
+  margin: 0 0 8px; padding: 7px 10px 8px; border-radius: 3px;
+  border: 1px solid rgba(201, 163, 82, .3); background: rgba(0, 0, 0, .24);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.vedmak-dialog .vd-vo-fieldset > legend {
+  padding: 0 6px; font: 600 10.5px/1 var(--vd-font-body); letter-spacing: .12em;
+  text-transform: uppercase; color: #d6b26a;
+}
+
+/* 8. Трекер словесной дуэли (VerbalDuelApp, .vd-vduel-*) */
+.vd-vduel-win .window-content {
+  padding: 0; overflow: hidden; display: flex; flex-direction: column;
+  background-color: var(--vd-bg, #17181b);
+  background-image: radial-gradient(130% 100% at 50% 0%, rgba(255, 240, 215, .04), transparent 55%, rgba(0, 0, 0, .35)), var(--vd-s-window, none);
+  color: var(--vd-text, #e2ddd0);
+}
+.vd-vduel-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.vd-vduel-head {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  padding: 11px 16px 10px;
+  background-color: #29221d;
+  background-image: linear-gradient(90deg, rgba(255, 232, 200, .09), transparent 55%, rgba(0, 0, 0, .34)), var(--vd-t-leather, none);
+  background-size: auto, 190px;
+  background-blend-mode: normal, overlay;
+  box-shadow: inset 0 -1px 0 #050506, 0 1px 0 rgba(255, 240, 215, .06);
+}
+body.vd-lite .vd-vduel-head { background-image: none; }
+.vd-vduel-kicker { font: 600 10px/1 var(--vd-font-body); letter-spacing: .14em; text-transform: uppercase; color: #c7b593; }
+.vd-vduel-title h2 { margin: 2px 0 0; padding: 0; border: 0; font: 400 22px/1.1 var(--vd-font-head); color: #f3eee2; text-shadow: var(--vd-engrave); }
+.vd-vduel-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.vd-vduel-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 27px; padding: 0 9px; margin: 0;
+  border: 1px solid #060708; border-radius: 3px; font: 500 11.5px/1 var(--vd-font-body); white-space: nowrap;
+  color: #e6dfd0; background: linear-gradient(180deg, #34363d, #222429);
+  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .12), 0 1px 3px rgba(0, 0, 0, .6);
+  cursor: var(--cursor-pointer, pointer);
+}
+.vd-vduel-btn:hover { color: #fff; background: linear-gradient(180deg, #41444c, #2a2d34); }
+.vd-vduel-btn.vd-vduel-danger { color: #f9d4cc; background: linear-gradient(180deg, #6b2b22, #461913); }
+.vd-vduel-btn.vd-vduel-danger:hover { background: linear-gradient(180deg, #83352a, #571f17); }
+.vd-vduel-body {
+  flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(240px, .9fr); gap: 10px;
+  padding: 10px 14px 12px; overflow: hidden;
+}
+.vd-vduel-grid {
+  min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+  gap: 9px; align-content: start; padding-right: 3px;
+}
+.vd-vduel-card {
+  display: flex; flex-direction: column; gap: 7px; padding: 9px 10px; border-radius: 4px;
+  background: var(--vd-well, #131417);
+  box-shadow: inset 0 1px 0 rgba(255, 245, 225, .06), 0 0 0 1px #2b2d33, 0 2px 6px rgba(0, 0, 0, .55);
+}
+.vd-vduel-card.vd-vduel-broken { box-shadow: inset 0 0 0 1px rgba(196, 68, 48, .68), 0 2px 6px rgba(0, 0, 0, .65); }
+.vd-vduel-card-head { display: flex; align-items: flex-start; gap: 8px; }
+.vd-vduel-avatar {
+  flex: none; width: 42px; height: 42px; object-fit: cover; object-position: center 20%;
+  border: 1px solid #050506; border-radius: 3px; background: #0c0d10;
+}
+.vd-vduel-ident { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.vd-vduel-name {
+  font: 400 16px/1.15 var(--vd-font-head); color: #f3eee2; text-shadow: var(--vd-engrave);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: var(--cursor-pointer, pointer);
+}
+.vd-vduel-name:hover { color: #f5dfa8; }
+.vd-vduel-res-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11.5px; color: #b7afa0;
+  font-variant-numeric: tabular-nums;
+}
+.vd-vduel-res-meta b { color: #f3eee2; font-weight: 600; }
+.vd-vduel-meter {
+  height: 7px; border-radius: 2px; overflow: hidden; background: #07080a;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .9), 0 0 0 1px #040405;
+}
+.vd-vduel-fill { display: block; height: 100%; background: linear-gradient(90deg, #7c5e2d, #d8b468); transition: width .18s ease; }
+.vd-vduel-broken .vd-vduel-fill { background: linear-gradient(90deg, #6e231c, #c44a38); }
+.vd-vduel-card-ctl { flex: none; display: flex; align-items: center; gap: 3px; }
+.vd-vduel-step {
+  width: 22px; height: 22px; padding: 0; margin: 0; display: grid; place-items: center;
+  border: 1px solid #060708; border-radius: 2px; font-size: 11px; color: #ccc5b6; background: #26282e;
+  cursor: var(--cursor-pointer, pointer);
+}
+.vd-vduel-step:hover { color: #fff; background: #363941; }
+.vd-vduel-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.vd-vduel-tag {
+  display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 2px;
+  font-size: 10.5px; line-height: 1.35; color: #d9d2c2; background: rgba(255, 245, 225, .06);
+  box-shadow: inset 0 0 0 1px rgba(255, 245, 225, .1);
+}
+.vd-vduel-tone-good, .vd-vduel-tone-ok { color: #cdebd0; background: rgba(45, 86, 52, .45); box-shadow: inset 0 0 0 1px rgba(114, 182, 126, .42); }
+.vd-vduel-tone-bad, .vd-vduel-tone-danger, .vd-vduel-tag-bad { color: #f6c8bf; background: rgba(116, 36, 26, .5); box-shadow: inset 0 0 0 1px rgba(208, 86, 62, .5); }
+.vd-vduel-tone-gold, .vd-vduel-tone-amber, .vd-vduel-tag-warn { color: #f3dfb0; background: rgba(124, 92, 34, .42); box-shadow: inset 0 0 0 1px rgba(214, 178, 106, .45); }
+.vd-vduel-tone-muted { color: #aba393; }
+.vd-vduel-sublist {
+  display: flex; flex-direction: column; gap: 2px; padding: 5px 7px; border-radius: 3px;
+  background: rgba(0, 0, 0, .28); font-size: 11.5px; line-height: 1.35;
+}
+.vd-vduel-subcap { font: 600 9.5px/1 var(--vd-font-body); letter-spacing: .12em; text-transform: uppercase; color: #a89d8a; margin-bottom: 2px; }
+.vd-vduel-subrow b { color: #e8dec8; font-weight: 600; }
+.vd-vduel-subrow span { color: #c7bfb0; }
+.vd-vduel-actions { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; border-top: 1px solid rgba(255, 245, 225, .07); }
+.vd-vduel-act-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.vd-vduel-act-cap { font: 600 9.5px/1 var(--vd-font-body); letter-spacing: .1em; text-transform: uppercase; color: #9c9486; min-width: 44px; }
+.vd-vduel-act {
+  height: 22px; padding: 0 7px; margin: 0; border: 1px solid #060708; border-radius: 2px;
+  font: 500 11px/1 var(--vd-font-body); color: #ebe5d7; background: #2d3038;
+  cursor: var(--cursor-pointer, pointer);
+}
+.vd-vduel-act:hover { background: #3c404a; color: #fff; }
+.vd-vduel-act-hostile { background: #3e2624; color: #f5cfc7; }
+.vd-vduel-act-hostile:hover { background: #54302c; }
+.vd-vduel-act-def { background: #263138; color: #d1e3ee; }
+.vd-vduel-act-def:hover { background: #33434d; }
+.vd-vduel-log-panel {
+  min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 4px;
+  background: rgba(11, 12, 15, .72); box-shadow: inset 0 0 0 1px rgba(255, 245, 225, .06);
+}
+.vd-vduel-log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+.vd-vduel-log-row {
+  display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border-radius: 3px;
+  background: rgba(255, 245, 225, .03); box-shadow: inset 0 0 0 1px rgba(255, 245, 225, .06);
+  font-size: 11.5px;
+}
+.vd-vduel-log-top, .vd-vduel-log-bot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.vd-vduel-log-top b { color: #ece5d6; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vd-vduel-time { flex: none; font-size: 10.5px; color: #8c8579; font-variant-numeric: tabular-nums; }
+.vd-vduel-empty, .vd-vduel-log-empty { margin: 8px 0; text-align: center; color: #9c9588; font-size: 12px; }

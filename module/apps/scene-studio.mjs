@@ -856,12 +856,15 @@ export class SceneStudioApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!el || !scene) return;
 
     // Отложенный рендер после потери фокуса из текстового поля
-    el.addEventListener("focusout", () => {
-      if (this.#deferredAfterBlur && !this.#isEditingText()) {
-        this.#deferredAfterBlur = false;
-        this.#scheduleRefresh({ force: true });
-      }
-    });
+    if (!el.dataset.vdFocusBound) {
+      el.dataset.vdFocusBound = "1";
+      el.addEventListener("focusout", () => {
+        if (this.#deferredAfterBlur && !this.#isEditingText()) {
+          this.#deferredAfterBlur = false;
+          this.#scheduleRefresh({ force: true });
+        }
+      });
+    }
 
     // 1. Инлайн-правка названия и высот этажа (с автосинхронизацией служебных регионов!)
     el.querySelectorAll(".vd-st-lvl-name[data-level-id]").forEach(inp => {
@@ -1120,6 +1123,8 @@ export class SceneStudioApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Перестановка этажей перетаскиванием с пересчётом высот, сдвигом объектов и Undo. */
   async #reorderLevelDrag(scene, draggedId, targetId) {
+    const origFirst = scene.levels.sorted[0];
+    const startBottom = Number.isFinite(origFirst?._source?.elevation?.bottom) ? origFirst._source.elevation.bottom : 0;
     const desc = [...scene.levels.sorted].toReversed();
     const fromIdx = desc.findIndex(l => l.id === draggedId);
     const toIdx = desc.findIndex(l => l.id === targetId);
@@ -1129,8 +1134,7 @@ export class SceneStudioApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const asc = desc.toReversed();
 
     await runWithSceneUndo(scene, "Перестановка этажей", ALL_EMBEDDED_DOCS, async () => {
-      const first = asc[0];
-      let cursor = Number.isFinite(first._source.elevation.bottom) ? first._source.elevation.bottom : 0;
+      let cursor = startBottom;
       const updates = [];
       const shifts = [];
       for (let i = 0; i < asc.length; i++) {
@@ -2133,10 +2137,10 @@ export class SceneStudioApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
   }
 
-  static #onDrawTeleport() {
+  static async #onDrawTeleport() {
     const scene = canvas?.scene;
     if (!scene) return;
-    startTwoStepTeleportDraw(scene, this.#readTeleportOpts());
+    await startTwoStepTeleportDraw(scene, this.#readTeleportOpts());
   }
 
   #readSurfaceOpts() {
@@ -2370,11 +2374,13 @@ export class SceneStudioApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   #readRoofOpts() {
     const el = this.element;
+    const rawAlpha = el.querySelector('input[name="roofAlpha"]')?.value;
+    const parsedAlpha = rawAlpha === "" || rawAlpha == null ? NaN : Number(rawAlpha);
     return {
       levelId: el.querySelector('select[name="roofLevel"]')?.value || canvas.level?.id,
       img: el.querySelector('input[name="roofImg"]')?.value || "",
       mode: el.querySelector('select[name="roofMode"]')?.value || "FADE",
-      alpha: (Number(el.querySelector('input[name="roofAlpha"]')?.value) || 15) / 100,
+      alpha: (Number.isFinite(parsedAlpha) ? parsedAlpha : 15) / 100,
       restrictLight: !!el.querySelector('input[name="roofRestrLight"]')?.checked,
       restrictWeather: !!el.querySelector('input[name="roofRestrWeather"]')?.checked
     };

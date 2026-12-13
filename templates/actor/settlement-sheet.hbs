@@ -4,7 +4,7 @@
 <div class="rs rs-sheet">
   <header class="rs-head">
     <svg class="rs-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V9h14v12M5 9V4h2.6v2h2.2V4h4.4v2h2.2V4H19v5M10 21v-4a2 2 0 0 1 4 0v4M3.5 21h17"></path></svg>
-    <span class="rs-sock"><img src="{{actor.img}}" alt="" data-edit="img" data-tooltip="Герб поселения" decoding="async"></span>
+    <span class="rs-sock"><img src="{{actor.img}}" alt="" {{#if editable}}data-action="editImage" {{/if}}data-edit="img" data-tooltip="Герб поселения" decoding="async"></span>
     <div style="flex: 1; min-width: 0;">
       <h1>{{#if editable}}<input class="rs-name" type="text" name="name" value="{{actor.name}}" aria-label="Название">{{else}}{{actor.name}}{{/if}}</h1>
       <div class="rs-sub">

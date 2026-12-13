@@ -11,16 +11,16 @@
     <section class="vd-tool-card">
       <h3>Создать и показать раздатку игрокам</h3>
       <div class="vd-ho-grid">
-        <label><span>Заголовок</span><input type="text" name="hoTitle" placeholder="Письмо от старосты Велена…"></label>
+        <label><span>Заголовок</span><input type="text" name="hoTitle" value="{{draft.title}}" placeholder="Письмо от старосты Велена…"></label>
         <label><span>Стиль оформления</span>
           <select name="hoStyle">
-            {{#each styles}}<option value="{{key}}">{{label}}</option>{{/each}}
+            {{#each styles}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
           </select>
         </label>
-        <label><span>Подпись / печать</span><input type="text" name="hoSeal" placeholder="Сургучная печать с вороном"></label>
+        <label><span>Подпись / печать</span><input type="text" name="hoSeal" value="{{draft.seal}}" placeholder="Сургучная печать с вороном"></label>
       </div>
       <label class="vd-ho-field"><span>Основной текст (видят все получатели)</span>
-        <textarea name="hoBody" rows="5" placeholder="Господа ведьмаки! На мельнице за болотом пропали трое батраков…"></textarea>
+        <textarea name="hoBody" rows="5" placeholder="Господа ведьмаки! На мельнице за болотом пропали трое батраков…">{{draft.body}}</textarea>
       </label>
       <div class="vd-ho-secret-box">
         <div class="vd-ho-sec-row">
@@ -29,10 +29,10 @@
               {{#each skills}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
             </select>
           </label>
-          <label style="width:90px"><span>СЛ</span><input type="number" name="hoDc" value="14" min="5" max="30"></label>
+          <label style="width:90px"><span>СЛ</span><input type="number" name="hoDc" value="{{draft.secretDc}}" min="5" max="30"></label>
         </div>
         <label class="vd-ho-field"><span>Тайный текст (откроется игроку только после успешного броска!)</span>
-          <textarea name="hoSecret" rows="2" placeholder="На обороте едва видны следы пепла и знак культа Львиноголового Паука…"></textarea>
+          <textarea name="hoSecret" rows="2" placeholder="На обороте едва видны следы пепла и знак культа Львиноголового Паука…">{{draft.secretBody}}</textarea>
         </label>
       </div>
       {{#if players.length}}
@@ -42,9 +42,40 @@
       </div>
       {{/if}}
       <div class="vd-btn-row" style="margin-top:8px;justify-content:space-between">
-        <label class="vd-chk"><input type="checkbox" name="hoSave" checked><span>Сохранить копию в папку Журнала «Раздатки»</span></label>
+        <label class="vd-chk"><input type="checkbox" name="hoSave" {{#if draft.saveJournal}}checked{{/if}}><span>Сохранить копию в папку Журнала «Раздатки»</span></label>
         <button type="button" class="vd-tbtn primary" data-action="sendHandout"><i class="fa-solid fa-paper-plane"></i> Показать игрокам</button>
       </div>
+    </section>
+
+    <section class="vd-tool-card">
+      <div class="vd-card-top">
+        <h3>Сохранённые раздатки ({{archive.length}})</h3>
+        <span class="muted">Архив последних 50 раздаток мира</span>
+      </div>
+      {{#if archive.length}}
+      <div class="vd-ho-archive">
+        {{#each archive}}
+        <div class="vd-ho-archive-row" data-id="{{id}}">
+          <div class="vd-ho-archive-ico"><i class="fa-solid {{icon}}"></i></div>
+          <div class="vd-ho-archive-meta">
+            <div class="vd-ho-archive-top">
+              <b>{{title}}</b>
+              <span class="vd-pill">{{styleLabel}}</span>
+              {{#if hasSecret}}<span class="vd-pill gold" data-tooltip="Скрытый блок: {{secretSkillLabel}}, СЛ {{secretDc}}"><i class="fa-solid fa-lock"></i> {{secretSkillLabel}} СЛ {{secretDc}}</span>{{/if}}
+            </div>
+            <small class="vd-ho-archive-preview">{{preview}}</small>
+          </div>
+          <div class="vd-ho-archive-acts">
+            <button type="button" class="vd-tbtn sm primary" data-action="replayHandout" data-id="{{id}}" data-tooltip="Показать раздатку игрокам снова со скрытой проверкой"><i class="fa-solid fa-paper-plane"></i> Показать снова</button>
+            <button type="button" class="vd-tbtn sm" data-action="loadHandout" data-id="{{id}}" data-tooltip="Загрузить раздатку обратно в поля формы"><i class="fa-solid fa-pen"></i> В форму</button>
+            <button type="button" class="vd-tbtn sm danger" data-action="deleteHandout" data-id="{{id}}" data-tooltip="Удалить из архива"><i class="fa-solid fa-trash"></i></button>
+          </div>
+        </div>
+        {{/each}}
+      </div>
+      {{else}}
+      <div class="vd-tool-empty vd-ho-archive-empty">Пока нет сохранённых раздаток — отправьте первую, и она появится здесь.</div>
+      {{/if}}
     </section>
 
     <section class="vd-tool-card">

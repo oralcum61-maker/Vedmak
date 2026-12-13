@@ -41,7 +41,32 @@
       <label class="line grow2"><span class="cap">Имя</span><input type="text" data-field="name" value="{{state.name}}" placeholder="Имя персонажа"></label>
       <label class="line"><span class="cap">Пол</span><input type="text" data-field="gender" value="{{state.gender}}" placeholder="мужской / женский"></label>
       <label class="line narrow"><span class="cap">Возраст</span><input type="number" data-field="age" value="{{state.age}}" min="0"></label>
+      {{#if canHydrateActor}}
+      <button type="button" class="vd-wiz-hydrate" data-action="hydrateFromActor"
+              data-tooltip="Загрузить расу, профессию, параметры и навыки текущего персонажа для пересборки (с сохранением прогресса)">
+        <i class="fa-solid fa-download" aria-hidden="true"></i> Загрузить текущего персонажа
+      </button>
+      {{/if}}
     </div>
+    {{#if presets.length}}
+    <div class="vd-panel vd-wiz-quick">
+      <div class="group-head">
+        <span class="bronze-tag">Быстрый старт</span><span class="rule"></span>
+        <span class="hint-inline">раса, профессия и 60 очков параметров в один клик</span>
+      </div>
+      <div class="vd-wiz-presets">
+        {{#each presets}}
+        <button type="button" class="vd-wiz-preset" data-action="applyPreset" data-preset="{{key}}" data-tooltip="{{hint}}">
+          <i class="fa-solid {{icon}}" aria-hidden="true"></i>
+          <span class="vd-wiz-preset-txt">
+            <b>{{label}}</b>
+            <small>{{hint}}</small>
+          </span>
+        </button>
+        {{/each}}
+      </div>
+    </div>
+    {{/if}}
     {{#if race}}
     <div class="vd-panel selected-banner">
       <div class="group-head"><span class="bronze-tag">{{race.name}} · особенности</span><span class="rule"></span></div>

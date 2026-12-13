@@ -8,6 +8,7 @@
 import { worldSetting, normName } from "../util.mjs";
 import { REGIONS } from "../config/character.mjs";
 import { townAlerts } from "../settlement/alerts.mjs";
+import { CONTENT_LEVEL } from "../config/settlement-core.mjs";
 import { socialRegionForRealm } from "../map/continent-geo.mjs";
 
 export const LIVE_PRICE_REALMS = {
@@ -99,7 +100,7 @@ export function computeLivePriceModifiers(storage, item = null) {
     } else {
       const appr = Number(sys.approval) || 0;
       const trade = Number(sum.trade) || 0;
-      if (appr >= 3 || trade >= 5) {
+      if (appr >= CONTENT_LEVEL || trade >= 5) {
         markupDelta -= 10;
         buybackDelta += 5;
         chips.push({ label: `Процветание (${sett.name})`, pct: -10, tone: "ok" });

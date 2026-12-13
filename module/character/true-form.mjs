@@ -8,7 +8,8 @@
 import { performCheck } from "../dice/check.mjs";
 import { postCard, inCombat, roundsAsTime } from "../util.mjs";
 import { itemsForLabel } from "./item-lookup.mjs";
-import { asGM, registerGMHandler, userOwnsAny, resolveActor } from "../core/sockets.mjs";
+import { asGM, registerGMHandler, userOwnsAny, resolveActor, actorVisibleOnScene } from "../core/sockets.mjs";
+import { displayActorName } from "../combat/common.mjs";
 import { statusRollMods } from "../combat/statuses.mjs";
 import { applyStatus } from "../combat/damage.mjs";
 import { registerCombatHook } from "../combat/combat-hooks.mjs";
@@ -277,19 +278,33 @@ registerGMHandler("trueFormFear", async ({ vampireUuid, targets }, userId) => {
   const power = will + intim + ownRoll.total + 3 + tier.fearBonus;
   const safeDc = Math.max(10, Math.round(power));
 
+  const user = game.users.get(userId);
+  const vampScene = vampire.token?.parent
+    ?? game.scenes?.find(s => (s.active || s === canvas?.scene) && s.tokens.some(td => td.actorId === vampire.id))
+    ?? canvas?.scene
+    ?? game.scenes?.find(s => s.active)
+    ?? null;
+  const onSameVisibleScene = t => {
+    if (!actorVisibleOnScene(t)) return false;
+    if (!vampScene) return true;
+    if (t.token) return t.token.parent === vampScene && !t.token.hidden;
+    return vampScene.tokens.some(td => td.actorId === t.id && !td.hidden);
+  };
+
   const seen = new Set();
   const results = [];
   for (const entry of (Array.isArray(targets) ? targets : []).slice(0, 30)) {
     const uuid = typeof entry === "string" ? entry : entry?.uuid;
     const t = resolveActor(uuid);
     if (!t || t === vampire || seen.has(t.uuid) || !["character", "monster"].includes(t.type)) continue;
+    if (!user?.isGM && !onSameVisibleScene(t)) continue;
     seen.add(t.uuid);
     const base = (t.system?.stats?.will?.effective ?? 0) + (t.system?.skills?.courage?.total ?? 0);
     const r = await new Roll("1d10").evaluate();
     const total = base + r.total;
     const scared = power > total;
     const immune = immuneStatuses(t).has("frightened");
-    results.push({ uuid: t.uuid, name: t.name, total, scared, immune });
+    results.push({ uuid: t.uuid, name: displayActorName(t, { forGM: Boolean(user?.isGM), token: t.token }), total, scared, immune });
     if (!scared || immune) continue;
     await applyStatus(t, "frightened", 2);
     // Источник страха и СЛ Храбрости — для −3 к атакам против него (attack.mjs) и проверки в начале хода (combat.mjs)

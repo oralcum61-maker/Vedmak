@@ -32,7 +32,7 @@
       <div class="type">
         <select name="system.changes.{{change.index}}.type">
           {{#each @root.changeTypes as |label key|}}
-          <option value="{{key}}" {{#if (eq key ../change.type)}}selected{{/if}}>{{label}}</option>
+          <option value="{{key}}" {{#if (eq key change.type)}}selected{{/if}}>{{label}}</option>
           {{/each}}
         </select>
       </div>

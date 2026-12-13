@@ -26,6 +26,7 @@ import { realmPrompt, realmConfirm, afterNum } from "../apps/realm-dialog.mjs";
 const TextEditor = foundry.applications.ux.TextEditor.implementation;
 
 const TABS = { economy: "Хозяйство", buildings: "Постройки", army: "Войско", chronicle: "Летопись", notes: "Описание" };
+const SETTLEMENT_VIEW_ACTIONS = new Set(["settlementTab", "openUnit", "openChronicle"]);
 const fmt = n => fmtNum(n, 2);
 const plain = html => String(html ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
@@ -319,7 +320,14 @@ export class SettlementSheetImpl {
     bindUnitMenu(this.element, ".rs-units .rs-urow[data-id]");
   }
 
-  _onRender(context, options) {
+  async _onRender(context, options) {
+    if (!this.isEditable && this.element) {
+      for (const el of this.element.querySelectorAll("button[data-action]")) {
+        if (!SETTLEMENT_VIEW_ACTIONS.has(el.dataset.action) || el.dataset.semDisabled === "1") continue;
+        el.disabled = false;
+        el.removeAttribute("disabled");
+      }
+    }
     bindRealmKeys(this); restoreTabFocus(this);
     // Движение, как у листа персонажа (PLAN 4.212): вкладка проявляется, числа и шкалы — перетекают и вспыхивают
     animateRealm(this, this.element, this.actor.uuid, this.tab);

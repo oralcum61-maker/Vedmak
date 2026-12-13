@@ -8,7 +8,7 @@ import { SYSTEM_ID, compareRu, esc, normName, plural, refuse, worldSetting, part
 import { REGIONS } from "../config/character.mjs";
 import { SUBSTANCES } from "../config/crafting.mjs";
 import { giveItems } from "../crafting/craft.mjs";
-import { resolveActor, asGM, registerGMHandler, userOwnsAny, findRecentMessage, setWorldSetting } from "../core/sockets.mjs";
+import { resolveActor, asGM, registerGMHandler, userOwnsAny, findRecentMessage, setWorldSetting, verifiedCheckTotal } from "../core/sockets.mjs";
 import { postCard } from "../core/cards.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
 import { townAlerts } from "../settlement/alerts.mjs";
@@ -532,54 +532,83 @@ export async function handleFinishContractHaggle({ messageId, newReward } = {}, 
   const user = userId ? game.users.get(userId) : game.user;
   if (!user?.active) return;
   const msg = game.messages.get(messageId);
-  const inVedmak = msg?.flags?.vedmak?.contract;
-  const inMap = msg?.flags?.["vedmak-map"]?.contract;
+  if (!msg) return;
+  if (!user.isGM && !msg.author?.isGM && msg.author?.id !== user.id) {
+    return console.warn(`vedmak | отклонён finishContractHaggle: недопустимый автор карточки (${user.name ?? userId})`);
+  }
+  const inVedmak = msg.flags?.vedmak?.contract;
+  const inMap = msg.flags?.["vedmak-map"]?.contract;
   const c = inVedmak ?? inMap;
   if (!c || inVedmak?.haggled || inMap?.haggled) return;
 
-  const baseCrowns = parseRewardCrowns(c.reward);
-  const origReward = String(c.reward ?? "").slice(0, 80);
+  // Авторитетная базовая награда из мировой настройки contracts (если заказ привязан), иначе из флага карточки
+  let authReward = c.reward;
+  if (c.contractId || c.hazardId) {
+    try {
+      const cList = game.settings.get(SYSTEM_ID, "contracts")?.list ?? [];
+      const authC = cList.find(x => (c.contractId && x.id === c.contractId) || (c.hazardId && x.hazardId === c.hazardId));
+      if (authC) {
+        if (authC.haggled) return;
+        if (authC.reward !== undefined && authC.reward !== "") authReward = authC.reward;
+      }
+    } catch { /* fallback to card flag */ }
+  }
+
+  const baseCrowns = parseRewardCrowns(authReward);
+  const origReward = String(authReward ?? "").slice(0, 80);
   let safeReward = origReward;
 
   if (!user.isGM) {
     if (!userOwnsAnyPC(user)) return;
     const cutoff = Date.now() - 120_000;
+    const buildVerifyOpts = (m, chk) => {
+      const opts = { expectedDc: 11 };
+      const speakerActor = m.speaker?.actor ? game.actors.get(m.speaker.actor) : null;
+      const skillKey = m.flags?.vedmak?.contractHaggle?.skill;
+      if (speakerActor && (skillKey === "business" || skillKey === "persuasion")) {
+        const rawBase = Number(speakerActor.system?.skills?.[skillKey]?.base);
+        if (Number.isFinite(rawBase)) {
+          opts.expectedBase = rawBase;
+          opts.maxExtraMod = 15 + Math.max(0, Number(speakerActor.system?.luck?.max) || 0);
+        }
+      }
+      return opts;
+    };
     const proof = await findRecentMessage(m => {
-      if (m.author?.id !== userId || (m.timestamp ?? 0) < cutoff) return false;
+      if ((m.author?.id ?? m.user?.id) !== user.id || (m.timestamp ?? 0) < cutoff) return false;
       if (!m.rolls?.length) return false;
       const f = m.flags?.vedmak;
       if (f?.haggleApplied) return false;
       const chk = f?.check;
       if (!chk || !HAGGLE_TITLE_RE.test(String(chk.title ?? ""))) return false;
-      if (f.contractHaggle && f.contractHaggle.messageId !== messageId) return false;
+      if (f.contractHaggle?.messageId !== messageId) return false;
+      const dcNum = Number(chk.dc);
+      if (!Number.isFinite(dcNum) || dcNum < 11 || dcNum > 20) return false;
       const speakerActor = m.speaker?.actor ? game.actors.get(m.speaker.actor) : null;
-      if (speakerActor && !userOwnsAny(userId, speakerActor)) return false;
-      return true;
+      if (speakerActor && !userOwnsAny(user.id, speakerActor)) return false;
+      return verifiedCheckTotal(m, chk, buildVerifyOpts(m, chk)) !== null;
     });
     if (!proof) {
       return console.warn(`vedmak | отклонён finishContractHaggle без свежего броска торга от ${user.name ?? userId}`);
     }
-    await proof.setFlag("vedmak", "haggleApplied", true);
 
     const chk = proof.flags?.vedmak?.check;
-    const d10 = proof.rolls?.[0]?.total;
-    const realTotal = (Number.isFinite(d10) && Number.isFinite(chk?.base))
-      ? (proof.rolls.length > 1 ? Math.max(Math.min(chk.base, 0), chk.base - (proof.rolls[1]?.total ?? 0)) : chk.base + d10)
-      : NaN;
-    const rollOk = !!chk?.success && Number.isFinite(realTotal) && (!Number.isFinite(chk?.dc) || realTotal > chk.dc);
+    const dc = Number(chk?.dc);
+    const realTotal = verifiedCheckTotal(proof, chk, buildVerifyOpts(proof, chk));
+    if (!Number.isFinite(dc) || dc < 11 || dc > 20 || !Number.isFinite(realTotal)) {
+      return console.warn(`vedmak | отклонён finishContractHaggle: бросок не прошёл серверную проверку (${user.name ?? userId})`);
+    }
+    await proof.setFlag("vedmak", "haggleApplied", true);
 
-    // При baseCrowns === 0 не-ГМ запрещено перезаписывать текстовую награду произвольной строкой
-    if (rollOk && baseCrowns > 0) {
-      const nextCrowns = parseRewardCrowns(newReward);
-      const minCrowns = Math.round(baseCrowns * 0.5);
-      const maxCrowns = Math.round(baseCrowns * 1.5);
-      if (nextCrowns >= minCrowns && nextCrowns <= maxCrowns && nextCrowns !== baseCrowns) {
-        const pct = Math.round(((nextCrowns - baseCrowns) / baseCrowns) * 100);
-        safeReward = `${nextCrowns} крон (${pct > 0 ? "+" : ""}${pct}%)`;
-      }
+    // Итог торга для игрока считается ИСКЛЮЧИТЕЛЬНО на сервере из realTotal - dc (клиентский newReward игнорируется)
+    if (realTotal > dc && baseCrowns > 0) {
+      const margin = Math.max(1, realTotal - dc);
+      const pctBonus = Math.min(50, Math.max(10, Math.floor((margin + 1) / 2) * 10));
+      const finalCrowns = Math.round(baseCrowns * (1 + pctBonus / 100));
+      safeReward = `${finalCrowns} крон (+${pctBonus}%)`;
     }
   } else {
-    safeReward = String(newReward ?? c.reward ?? "").slice(0, 80);
+    safeReward = String(newReward ?? authReward ?? "").slice(0, 80);
     if (baseCrowns > 0) {
       const nextCrowns = parseRewardCrowns(safeReward);
       if (nextCrowns > Math.round(baseCrowns * 1.5) || nextCrowns < Math.round(baseCrowns * 0.5)) {

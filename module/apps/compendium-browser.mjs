@@ -13,7 +13,7 @@ import {
 } from "../config/crafting.mjs";
 import { MONSTER_CLASSES, THREAT_COMPLEXITY, THREAT_DIFFICULTY } from "../data/actor/monster.mjs";
 import { crownsLabel, STACKABLE } from "../character/storage.mjs";
-import { compareRu, esc, normName, once, partyActors, postCard, refuse, signed } from "../util.mjs";
+import { compareRu, esc, normName, once, partyActors, plainText, postCard, refuse, signed } from "../util.mjs";
 import { spawnEncounter } from "./encounter-builder.mjs";
 import { TECHNIQUE_TIERS, ctEnabled } from "../config/combat-techniques.mjs";
 import { isCompendiumDocAllowed } from "../core/homebrews.mjs";
@@ -72,7 +72,7 @@ export const BROWSER_TABS = [
   {
     id: "weapons", pack: "vedmak.weapons", docType: "Item", label: "Оружие", icon: "fa-solid fa-khanda",
     purchasable: true, metricLabel: "Урон ↓",
-    fields: ["img", "type", "system.skill", "system.damage", "system.silverDamage", "system.accuracy", "system.hands", "system.relic", "system.cost", "system.weight", "system.source.book", "flags.vedmak"],
+    fields: ["img", "type", "system.skill", "system.damage", "system.silverDamage", "system.accuracy", "system.hands", "system.relic", "system.cost", "system.weight", "system.effect", "system.effects", "system.description", "system.source.book", "flags.vedmak"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" },
@@ -84,7 +84,7 @@ export const BROWSER_TABS = [
   {
     id: "armor", pack: "vedmak.armor", docType: "Item", label: "Броня", icon: "fa-solid fa-shield-halved",
     purchasable: true, metricLabel: "ПБ ↓",
-    fields: ["img", "type", "system.weightClass", "system.isShield", "system.sp", "system.reliability", "system.encumbrance", "system.cost", "system.relic", "system.source.book", "flags.vedmak"],
+    fields: ["img", "type", "system.weightClass", "system.isShield", "system.sp", "system.reliability", "system.encumbrance", "system.cost", "system.relic", "system.effect", "system.description", "system.source.book", "flags.vedmak"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" },
@@ -96,7 +96,7 @@ export const BROWSER_TABS = [
   {
     id: "gear", pack: "vedmak.gear", docType: "Item", label: "Снаряжение", icon: "fa-solid fa-bag-shopping",
     purchasable: true,
-    fields: ["img", "type", "system.category", "system.cost", "system.weight", "system.availability", "system.source.book", "flags.vedmak"],
+    fields: ["img", "type", "system.category", "system.cost", "system.weight", "system.availability", "system.effect", "system.description", "system.source.book", "flags.vedmak"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" },
@@ -107,7 +107,7 @@ export const BROWSER_TABS = [
   {
     id: "alchemy", pack: "vedmak.alchemy", docType: "Item", label: "Алхимия", icon: "fa-solid fa-flask",
     purchasable: true,
-    fields: ["img", "type", "system.kind", "system.toxicity", "system.duration", "system.cost", "system.oilTarget", "system.source.book", "flags.vedmak"],
+    fields: ["img", "type", "system.kind", "system.toxicity", "system.duration", "system.cost", "system.oilTarget", "system.effect", "system.description", "system.source.book", "flags.vedmak"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" },
@@ -119,7 +119,7 @@ export const BROWSER_TABS = [
   {
     id: "magic", pack: "vedmak.magic", docType: "Item", label: "Магия", icon: "fa-solid fa-wand-sparkles",
     purchasable: false,
-    fields: ["img", "type", "system.kind", "system.element", "system.level", "system.staCost", "system.variableCost", "system.resource", "system.dc", "system.source.book"],
+    fields: ["img", "type", "system.kind", "system.element", "system.level", "system.staCost", "system.variableCost", "system.resource", "system.dc", "system.effect", "system.description", "system.source.book"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" },
@@ -130,7 +130,7 @@ export const BROWSER_TABS = [
   {
     id: "recipes", pack: "vedmak.recipes", docType: "Item", label: "Рецепты", icon: "fa-solid fa-scroll",
     purchasable: true,
-    fields: ["img", "type", "system.kind", "system.level", "system.dc", "system.cost", "system.surcharge", "system.source.book", "flags.vedmak"],
+    fields: ["img", "type", "system.kind", "system.level", "system.dc", "system.cost", "system.surcharge", "system.effect", "system.description", "system.source.book", "flags.vedmak"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" },
@@ -142,7 +142,7 @@ export const BROWSER_TABS = [
   {
     id: "components", pack: "vedmak.components", docType: "Item", label: "Компоненты", icon: "fa-solid fa-leaf",
     purchasable: true,
-    fields: ["img", "type", "system.group", "system.substance", "system.cost", "system.weight", "system.source.book", "flags.vedmak"],
+    fields: ["img", "type", "system.group", "system.substance", "system.cost", "system.weight", "system.effect", "system.description", "system.source.book", "flags.vedmak"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" },
@@ -153,7 +153,7 @@ export const BROWSER_TABS = [
   {
     id: "enhancements", pack: "vedmak.enhancements", docType: "Item", label: "Усиления", icon: "fa-solid fa-gem",
     purchasable: true,
-    fields: ["img", "type", "system.kind", "system.sp", "system.cost", "system.element", "system.effect", "system.source.book", "flags.vedmak"],
+    fields: ["img", "type", "system.kind", "system.sp", "system.cost", "system.element", "system.effect", "system.description", "system.source.book", "flags.vedmak"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" },
@@ -164,7 +164,7 @@ export const BROWSER_TABS = [
   {
     id: "bestiary", pack: "vedmak.bestiary", docType: "Actor", label: "Бестиарий", icon: "fa-solid fa-dragon",
     gmOnly: true, purchasable: false,
-    fields: ["img", "type", "system.monsterClass", "system.threat", "system.hp", "system.bounty", "system.armor", "system.source.book"],
+    fields: ["img", "type", "system.monsterClass", "system.threat", "system.hp", "system.bounty", "system.armor", "system.commonKnowledge", "system.info.habitat", "system.description", "system.source.book"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" },
@@ -176,7 +176,7 @@ export const BROWSER_TABS = [
   {
     id: "races", pack: "vedmak.races", docType: "Item", label: "Расы", icon: "fa-solid fa-users",
     purchasable: false,
-    fields: ["img", "type", "system.canUseMagic", "system.traits", "system.source.book"],
+    fields: ["img", "type", "system.canUseMagic", "system.traits", "system.description", "system.source.book"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" }
@@ -185,7 +185,7 @@ export const BROWSER_TABS = [
   {
     id: "professions", pack: "vedmak.professions", docType: "Item", label: "Профессии", icon: "fa-solid fa-user-tie",
     purchasable: false,
-    fields: ["img", "type", "system.definingSkill", "system.vigor", "system.startingMoney", "system.source.book"],
+    fields: ["img", "type", "system.definingSkill", "system.vigor", "system.startingMoney", "system.description", "system.source.book"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" }
@@ -194,7 +194,7 @@ export const BROWSER_TABS = [
   {
     id: "techniques", pack: "vedmak.techniques", docType: "Item", itemType: "technique", label: "Приёмы", icon: "fa-solid fa-swords",
     ctOnly: true, purchasable: false,
-    fields: ["img", "type", "system.tier", "system.isReaction", "system.isMovement", "system.isSchool", "system.staCost", "system.training", "system.source.book", "flags.vedmak"],
+    fields: ["img", "type", "system.tier", "system.isReaction", "system.isMovement", "system.isSchool", "system.staCost", "system.training", "system.effect", "system.description", "system.source.book", "flags.vedmak"],
     sorts: [
       { key: "name", label: "Название (А–Я)" },
       { key: "nameDesc", label: "Название (Я–А)" },
@@ -253,6 +253,7 @@ const TAB_ID_BY_PACK = Object.fromEntries(BROWSER_TABS.map(t => [t.pack, t.id]))
 
 const CB_IDB_PREFIX = "vedmak-cb-cache-";
 const CB_IDB_STORE = "tabs";
+const CB_IDB_SCHEMA = 2;
 let cbIdbPromise = null;
 let cbHooksBound = false;
 
@@ -306,7 +307,7 @@ function cbIdbPut(tabId, entries) {
   openCbIdb().then(db => {
     if (!db) return;
     try {
-      const rec = { v: String(game?.system?.version || "4.12.0"), count: entries.length, ts: Date.now(), entries };
+      const rec = { v: String(game?.system?.version || "4.12.0"), schema: CB_IDB_SCHEMA, count: entries.length, ts: Date.now(), entries };
       db.transaction(CB_IDB_STORE, "readwrite").objectStore(CB_IDB_STORE).put(rec, cbCacheKey(tabId));
     } catch { /* ignore quota */ }
   }).catch(() => {});
@@ -351,8 +352,50 @@ function ensureCbInvalidationHooks() {
   });
 }
 
-/** Привести запись индекса к единому формату строки браузера. */
+/** Обрезать плоский текст до ~max символов по границе слова. */
+function truncateSnippet(text, max = 240) {
+  const s = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (!s || s.length <= max) return s;
+  const cut = s.slice(0, max);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > max * 0.65 ? cut.slice(0, lastSpace) : cut).replace(/[.,;:—–-]+$/, "")}…`;
+}
+
+/** Привести запись индекса к единому формату строки браузера с индексацией effect/description/oilTarget и предпросмотром. */
 function normalizeEntry(tabId, raw) {
+  const entry = normalizeEntryCore(tabId, raw);
+  const sys = raw.system ?? {};
+  const effectText = plainText(sys.effect ?? "").trim();
+  const descText = plainText(sys.description ?? raw.description ?? "").trim();
+  const oilTarget = plainText(sys.oilTarget ?? "").trim();
+  const weaponEffLabels = Array.isArray(sys.effects)
+    ? sys.effects.map(e => {
+        const lbl = CONFIG.VEDMAK?.WEAPON_EFFECTS?.[e.key]?.label ?? e.key ?? "";
+        return lbl ? `${lbl}${e.value ? ` ${e.value}` : ""}` : "";
+      }).filter(Boolean).join(", ")
+    : "";
+  const traitText = tabId === "races" && Array.isArray(sys.traits)
+    ? sys.traits.map(t => [t?.name, plainText(t?.effect ?? "")].filter(Boolean).join(": ")).filter(Boolean).join(" · ")
+    : "";
+  const bestiaryText = tabId === "bestiary"
+    ? [plainText(sys.info?.habitat ?? ""), plainText(sys.commonKnowledge ?? "")].filter(Boolean).join(" — ")
+    : "";
+  const previewParts = [];
+  if (oilTarget) previewParts.push(`Против: ${oilTarget}`);
+  if (weaponEffLabels) previewParts.push(`Свойства: ${weaponEffLabels}`);
+  if (effectText) previewParts.push(effectText);
+  if (traitText) previewParts.push(traitText);
+  if (bestiaryText) previewParts.push(bestiaryText);
+  if (descText && descText !== effectText) previewParts.push(descText);
+  entry.oilTarget = oilTarget;
+  entry.preview = truncateSnippet(previewParts.join(" · "), 240);
+  const extraSearch = `${oilTarget} ${weaponEffLabels} ${effectText} ${traitText} ${bestiaryText} ${truncateSnippet(descText, 360)}`.trim();
+  if (extraSearch) entry.search = normName(`${entry.search} ${extraSearch}`);
+  return entry;
+}
+
+/** Базовая нормализация по типу вкладки. */
+function normalizeEntryCore(tabId, raw) {
   const sys = raw.system ?? {};
   const book = String(sys.source?.book ?? "").trim();
   const base = {
@@ -446,12 +489,14 @@ function normalizeEntry(tabId, raw) {
     const kindLabel = ALCHEMY_KINDS[kind] ?? kind;
     const tox = Number(sys.toxicity ?? 0) || 0;
     const cost = Math.max(0, Number(sys.cost ?? 0) || 0);
+    const oilTarget = plainText(sys.oilTarget ?? "").trim();
     base.cost = cost;
     base.canBuy = cost > 0;
     base.metric = tox;
     base.attrs = { kind };
     base.chips = [
       { text: kindLabel },
+      ...(oilTarget ? [{ text: `Против: ${oilTarget}`, cls: "cb-tox" }] : []),
       ...(tox ? [{ text: `Токс. ${tox}`, cls: "cb-tox" }] : []),
       ...(sys.duration ? [{ text: sys.duration }] : []),
       ...(cost ? [{ text: crownsLabel(cost), cls: "cb-gold" }] : [])
@@ -842,7 +887,7 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
         const ver = String(game?.system?.version || "4.12.0");
         const disk = await cbIdbGet(cacheId);
         const liveSize = packs.reduce((s, p) => s + (p.index?.size ?? 0), 0);
-        if (disk && disk.v === ver && Array.isArray(disk.entries) && disk.entries.length > 0
+        if (disk && disk.v === ver && disk.schema === CB_IDB_SCHEMA && Array.isArray(disk.entries) && disk.entries.length > 0
             && (liveSize === 0 || liveSize === disk.count)) {
           return disk.entries;
         }
@@ -881,6 +926,7 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
         system: doc.system,
         flags: doc.flags,
         formula: doc.formula,
+        description: doc.description,
         pages: doc.pages ? [...doc.pages] : undefined
       });
       e.isWorld = true;

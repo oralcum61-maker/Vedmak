@@ -226,6 +226,19 @@ export async function triggerSceneWave(scene, waveId, {
   return affected.length;
 }
 
+/** Найти волну сцены по имени (без учёта регистра и ё/е) и выпустить её. */
+export async function spawnSceneWaveByName(scene, name, opts = {}) {
+  if (!scene || !game.user?.isGM) return null;
+  const norm = s => String(s ?? "").trim().toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ");
+  const target = norm(name);
+  if (!target) return null;
+  const list = getSceneWaves(scene);
+  const wave = list.find(w => norm(w?.name) === target)
+    ?? list.find(w => norm(w?.name).includes(target));
+  if (!wave) return null;
+  return triggerSceneWave(scene, wave.id, opts);
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Туман войны v14 (SHARED / INDIVIDUAL / syncFog) и предзагрузка этажа       */
 /* -------------------------------------------------------------------------- */

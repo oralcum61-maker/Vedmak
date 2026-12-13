@@ -6,7 +6,7 @@
    {{#if s}}data-action="socket" data-key="{{s.key}}" data-type="{{s.type}}" data-kind="{{s.kind}}" data-item-id="{{s.itemId}}"
    data-tooltip="{{s.tip}}"
    {{else}}data-tooltip="Пустое гнездо: перетащите сюда удар из «+» или заклинание из гримуара"{{/if}}>
-  {{#if s}}<img src="{{s.img}}" alt="" decoding="async"><b><span>{{s.base}}</span></b>{{/if}}<i class="hm-sflash"></i>
+  {{#if s}}<img src="{{s.img}}" alt="" decoding="async"><b><span>{{s.base}}</span></b>{{#if s.ammo}}<em class="hm-ammo{{#if s.ammo.empty}} empty{{else}}{{#if s.ammo.low}} low{{/if}}{{/if}}" data-tooltip="{{s.ammo.tip}}">{{s.ammo.qty}}</em>{{/if}}{{/if}}<i class="hm-sflash"></i>
 </a>
 {{/inline}}
 {{#if actor}}
@@ -47,6 +47,15 @@
       {{#if grappledMeter}}
       <a class="hm-meter m-grapple" data-action="escapeGrapple" data-tooltip="{{grappledMeter.tip}}"><i>Захват</i><span class="hm-mv"><b>Вырваться</b></span></a>
       {{/if}}
+      {{#if critWoundsMeter}}
+      <a class="hm-meter m-crit{{#if critWoundsMeter.fresh}} warn{{/if}}" data-action="buffClick" data-buff-kind="critWound" data-tooltip="{{critWoundsMeter.tip}}"><i>Критраны</i><span class="hm-mv"><b>{{critWoundsMeter.count}}</b></span></a>
+      {{/if}}
+      {{#if verbalMeter}}
+      <a class="hm-meter m-resolve{{#if verbalMeter.broken}} bad{{else}}{{#if verbalMeter.warn}} warn{{/if}}{{/if}}" data-action="verbal" data-verbal="__tracker__" data-tooltip="{{verbalMeter.tip}}"><i>Решительность</i><span class="hm-mv"><b>{{verbalMeter.value}}</b><s>/{{verbalMeter.max}}</s></span></a>
+      {{/if}}
+      {{#if mountMeter}}
+      <a class="hm-meter m-mount{{#if mountMeter.down}} bad{{else}}{{#if mountMeter.panic}} warn{{/if}}{{/if}}" data-action="controlCheck" data-mount-action="status" data-tooltip="{{mountMeter.tip}}"><i><i class="fa-solid {{#if mountMeter.calm}}fa-horse{{else}}fa-triangle-exclamation{{/if}}" aria-hidden="true"></i> Скакун</i><span class="hm-mv"><b>{{mountMeter.hp}}</b><s>/{{mountMeter.hpMax}}{{#if mountMeter.armor}} · ПБ {{mountMeter.armor}}{{/if}}</s></span></a>
+      {{/if}}
       {{#if turnEconMeter}}
       <span class="hm-meter m-econ" data-tooltip="{{turnEconMeter.tip}}"><i>Ход</i><span class="hm-mv"><b>{{turnEconMeter.label}}</b></span></span>
       {{/if}}
@@ -55,7 +64,7 @@
     {{#if buffs.length}}
     <div class="hm-buffs">
       {{#each buffs}}
-      <a class="hm-buff t-{{tone}}" data-action="buffClick" data-buff-kind="{{kind}}" data-key="{{key}}"{{#if effectId}} data-effect-id="{{effectId}}"{{/if}}{{#if status}} data-status="{{status}}"{{/if}}{{#if regionId}} data-region-id="{{regionId}}"{{/if}} data-name="{{name}}" data-tooltip="{{tip}}">
+      <a class="hm-buff t-{{tone}}" data-action="buffClick" data-buff-kind="{{kind}}" data-key="{{key}}"{{#if effectId}} data-effect-id="{{effectId}}"{{/if}}{{#if status}} data-status="{{status}}"{{/if}}{{#if regionId}} data-region-id="{{regionId}}"{{/if}}{{#if itemId}} data-item-id="{{itemId}}"{{/if}} data-name="{{name}}" data-tooltip="{{tip}}">
         <img src="{{img}}" alt="{{name}}" decoding="async">{{#if badge}}<span class="hm-btimer">{{badge}}</span>{{/if}}
       </a>
       {{/each}}
@@ -206,8 +215,9 @@
         {{#if canFlip}}<a class="hm-btn" data-action="flipToken" data-tooltip="Токен в полный рост и обратно (Shift+F)"><span>Перевернуть токен<small>Shift + F</small></span></a>{{/if}}
         {{#if adrenalineRule}}<a class="hm-btn hm-adren-btn{{#if adrenalineState.canSurvive}} bad{{/if}}{{#unless adrenalineState.canSpend}} off{{/unless}}" {{#if adrenalineState.canSpend}}data-action="spendAdrenaline"{{/if}} data-tooltip="Адреналин: {{adrenalineState.value}} из {{adrenalineState.max}} кост. (−10 Вын/кость; Shift — сразу 1 кость)"><span class="t">Адреналин<small>{{#if adrenalineState.canSurvive}}Второе дыхание{{else}}{{#if adrenalineState.tempHp}}+{{adrenalineState.tempHp}} врем. ПЗ{{else}}+1d6 врем. ПЗ / урон{{/if}}{{/if}}</small></span><span class="k{{#if adrenalineState.canSpend}} go{{/if}}">{{adrenalineState.value}}/{{adrenalineState.max}}</span></a>{{/if}}
         <div class="hm-cap">Верхом</div>
+        <a class="hm-btn" data-action="controlCheck" data-mount-action="status" data-tooltip="Состояние скакуна: ПЗ, ПБ, спокойствие/паника и разделение попадания (1–4 / 5–10)"><span>Скакун<small>{{#if mountMeter}}{{mountMeter.name}} · {{mountMeter.hp}}/{{mountMeter.hpMax}}{{else}}ПЗ, паника, 1–4{{/if}}</small></span>{{#if mountMeter}}<span class="k">{{mountMeter.hp}}</span>{{/if}}</a>
         <a class="hm-btn" data-action="controlCheck" data-tooltip="Проверка управления конём"><span>Управление</span></a>
-        <a class="hm-btn" data-action="ram" data-tooltip="Таран конём"><span>Таран<small>конём</small></span></a>
+        <a class="hm-btn" data-action="ram" data-tooltip="Таран скакуном или транспортом (Shift — сразу активным скакуном)"><span>Таран<small>конём</small></span></a>
       </div>
       <div class="hm-acol">
         <div class="hm-cap">Словесная дуэль</div>
@@ -221,6 +231,9 @@
         <input type="search" class="hm-skill" list="hm-skill-list" placeholder="Найти навык…" aria-label="Бросок навыка по имени" data-tooltip="Название навыка и Enter; Shift — без окна">
         <datalist id="hm-skill-list">{{#each skillOptions}}<option value="{{this}}"></option>{{/each}}</datalist>
         {{#each quickSkills}}<a class="hm-btn" data-action="rollSkill" data-skill="{{key}}"><span>{{label}}</span><span class="k">{{base}}</span></a>{{/each}}
+        <div class="hm-cap">Быстрые окна</div>
+        <a class="hm-btn" data-action="restTurn" data-rest-mode="camp" data-tooltip="Привал отряда: отдых, дозоры, еда, раны и восстановление"><span>Привал<small>отдых отряда</small></span><span class="k go"><i class="fa-solid fa-campground" aria-hidden="true"></i></span></a>
+        <a class="hm-btn" data-action="togglePop" data-pop="palette" data-tooltip="Командная палитра (Ctrl+K): поиск по окнам, оружию, заклинаниям, сценам и командам"><span>Палитра<small>Ctrl + K</small></span><span class="k"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></span></a>
       </div>
     </div>
     <div class="hm-states">
