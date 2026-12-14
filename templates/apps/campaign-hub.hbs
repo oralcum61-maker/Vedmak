@@ -13,6 +13,21 @@
     </nav>
   </header>
 
+  <div class="vd-chron-bar" role="toolbar" aria-label="Выбор Хроники (группы)">
+    <span class="vd-chron-lbl"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Хроника:</span>
+    <div class="vd-chron-pills">
+      {{#each chronicles}}
+      <button type="button" class="vd-chron-pill{{#if selected}} is-selected{{/if}}" data-action="setChronicle" data-chronicle="{{id}}" title="{{name}} · Сессия #{{sessionNum}}">
+        <span class="vd-chron-dot" style="background-color:{{color}}" aria-hidden="true"></span>
+        <span>{{name}}</span>
+        {{#unless isAll}}{{#if userCount}}<span class="vd-chron-cnt">{{userCount}}</span>{{/if}}{{/unless}}
+        {{#if hasRecording}}<span class="vd-rec-dot" title="Идёт запись летописи">●</span>{{/if}}
+      </button>
+      {{/each}}
+    </div>
+    <button type="button" class="vd-tbtn sm vd-chron-cfg" data-action="openAtmoDirector" data-tooltip="Добавить, переименовать или привязать игроков к Хроникам в Режиссёре атмосферы"><i class="fa-solid fa-sliders"></i> Хроники</button>
+  </div>
+
   <div class="vd-hub-scroll">
     {{#if isSession}}
     <section class="vd-tool-card">
@@ -129,8 +144,13 @@
     {{#if isNpcs}}
     <section class="vd-tool-card">
       <div class="vd-card-top">
-        <h3>Реестр живых НИП (CRM)</h3>
-        <button type="button" class="vd-tbtn sm primary" data-action="forgeNpc"><i class="fa-solid fa-user-plus"></i> Выковать НИП</button>
+        <h3>Реестр живых НИП (CRM){{#if isFilteredChronicle}} · {{activeChronicle.name}}{{/if}}</h3>
+        <div class="vd-btn-row">
+          {{#if isFilteredChronicle}}
+          <button type="button" class="vd-tbtn sm{{#if strictNpcChronicle}} primary{{/if}}" data-action="toggleStrictNpcChronicle" data-tooltip="Показывать только НИП этой Хроники или также общих НИП"><i class="fa-solid fa-filter"></i> {{#if strictNpcChronicle}}Только {{activeChronicle.name}}{{else}}С общими НИП{{/if}}</button>
+          {{/if}}
+          <button type="button" class="vd-tbtn sm primary" data-action="forgeNpc"><i class="fa-solid fa-user-plus"></i> Выковать НИП</button>
+        </div>
       </div>
       <div class="vd-hub-row" style="margin:6px 0">
         <input type="text" name="npcQuery" value="{{npcQuery}}" placeholder="Поиск по имени, фракции, голосу, долгам…" style="flex:1">
@@ -152,6 +172,7 @@
               <a data-action="openNpc" data-uuid="{{uuid}}"><b>{{name}}</b></a>
               <span class="vd-pill tone-{{statusTone}}">{{statusLabel}}</span>
               <span class="vd-pill">{{attitudeLabel}}</span>
+              {{#if chronicleName}}<span class="vd-pill vd-chron-badge"><span class="vd-chron-dot" style="background-color:{{chronicleColor}}"></span>{{chronicleName}}</span>{{/if}}
               {{#if publicToParty}}<span class="vd-pill tone-ok" data-tooltip="Видно отряду в Журнале ведьмака"><i class="fa-solid fa-eye"></i> Отряду</span>{{/if}}
             </div>
             <div class="muted">

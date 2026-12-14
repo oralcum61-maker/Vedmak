@@ -1,10 +1,17 @@
 <div class="vd-tool-shell vd-sb-shell">
   <header class="vd-tool-head">
     <div>
-      <div class="vd-tool-kicker">Живая атмосфера · Звуки транслируются всем игрокам</div>
+      <div class="vd-tool-kicker">Живая атмосфера · {{totalPads}} звуков · Трансляция всем игрокам</div>
       <h2>Аудиопульт ведущего</h2>
     </div>
-    <button type="button" class="vd-tbtn sm danger" data-action="stopAllPlaylists"><i class="fa-solid fa-volume-xmark"></i> Тишина (стоп музыка)</button>
+    <div class="vd-sb-head-acts">
+      <input type="text" name="sbSearch" class="vd-sb-search" value="{{searchQuery}}" placeholder="Поиск звука…" aria-label="Поиск звука">
+      <label class="vd-chk" data-tooltip="Прослушать звук локально только у ведущего перед показом игрокам">
+        <input type="checkbox" name="sbLocalOnly" {{#if localOnly}}checked{{/if}}>
+        <span>Только у меня</span>
+      </label>
+      <button type="button" class="vd-tbtn sm danger" data-action="stopAllPlaylists"><i class="fa-solid fa-volume-xmark"></i> Тишина (стоп музыка)</button>
+    </div>
   </header>
 
   <div class="vd-sb-scroll">
@@ -36,11 +43,11 @@
     </section>
 
     {{#each groups}}
-    <section class="vd-tool-card">
+    <section class="vd-tool-card vd-sb-group">
       <h3><i class="fa-solid {{icon}}"></i> {{label}}</h3>
       <div class="vd-sb-pads">
         {{#each pads}}
-        <button type="button" class="vd-sb-pad" data-action="playSfx" data-key="{{key}}" data-tooltip="Проиграть «{{label}}» всем игрокам ({{key}})">
+        <button type="button" class="vd-sb-pad" data-action="playSfx" data-key="{{key}}" data-tooltip="Проиграть «{{label}}» ({{key}})">
           <i class="fa-solid fa-volume-high"></i>
           <span>{{label}}</span>
         </button>

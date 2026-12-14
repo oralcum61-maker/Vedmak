@@ -21,7 +21,8 @@ import { TOME_FORMATS, getTomeConfig } from "../config/tomes.mjs";
 import { isTomeJournal, userHasCoverUnlocked } from "../campaign/tomes.mjs";
 import { displayActorName } from "../combat/common.mjs";
 import { playSound } from "../fx/sounds.mjs";
-import { readCampaignHub, NPC_STATUSES, NPC_ATTITUDES } from "./campaign-hub.mjs";
+import { readCampaignHub, normalizeHubChronicleId, NPC_STATUSES, NPC_ATTITUDES } from "./campaign-hub.mjs";
+import { listChronicles, chronicleMeta, resolveGroupForUser, readAtmosphereStore } from "./atmosphere-director.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -51,6 +52,7 @@ function bindJournalRefreshHooks() {
     `${SYSTEM_ID}.mysteries`,
     `${SYSTEM_ID}.factions`,
     `${SYSTEM_ID}.campaignHub`,
+    `${SYSTEM_ID}.atmosphereDirector`,
     "vedmak-map.chronicle",
     "vedmak-map.fog",
     "vedmak-map.tokens",
@@ -224,20 +226,32 @@ function readVisibleMapChronicle(gm = Boolean(game.user?.isGM)) {
   return out;
 }
 
-/** Прочитать публичные записи авто-летописи из Штаба кампании (`isPublic === true`). */
-function readPublicHubChronicle() {
+/** Прочитать публичные записи авто-летописи из Штаба кампании (`isPublic === true`) с учётом Хроник. */
+function readPublicHubChronicle(matchChronicle = null) {
   const hub = readCampaignHub();
-  const list = Array.isArray(hub?.log?.entries) ? hub.log.entries : [];
-  return list
-    .filter(e => e && e.isPublic === true && String(e.text ?? "").trim())
-    .map(e => {
+  const slices = [["all", hub.log?.entries]];
+  for (const [cid, sl] of Object.entries(hub.byChronicle ?? {})) {
+    slices.push([cid, sl?.log?.entries]);
+  }
+  const out = [];
+  for (const [rawCid, list] of slices) {
+    if (!Array.isArray(list) || !list.length) continue;
+    const entryCid = normalizeHubChronicleId(rawCid);
+    if (matchChronicle && !matchChronicle(entryCid)) continue;
+    const cMeta = chronicleMeta(entryCid);
+    for (const e of list) {
+      if (!e || e.isPublic !== true || !String(e.text ?? "").trim()) continue;
       const cat = CHRONICLE_CATS[e.category] ?? CHRONICLE_CATS.note;
       const text = String(e.text).trim();
       const title = text.length > 72 ? `${text.slice(0, 71)}…` : text;
-      return {
-        key: `chr:hub:${e.id || foundry.utils.randomID(6)}`,
+      const chName = cMeta.isAll ? "" : cMeta.name;
+      out.push({
+        key: `chr:hub:${entryCid}:${e.id || foundry.utils.randomID(6)}`,
         source: "hub",
-        sourceLabel: "Летопись похода",
+        sourceLabel: chName ? `Летопись · ${chName}` : "Летопись похода",
+        chronicleId: entryCid,
+        chronicleName: chName,
+        chronicleColor: cMeta.color,
         category: e.category || "note",
         categoryLabel: cat.label,
         categoryIcon: cat.icon,
@@ -251,9 +265,11 @@ function readPublicHubChronicle() {
         mapId: "",
         sortTs: Number(e.ts) || 0,
         worldTime: 0,
-        search: normName(`${text} ${e.gameDate ?? ""} ${cat.label}`)
-      };
-    });
+        search: normName(`${text} ${e.gameDate ?? ""} ${cat.label} ${chName}`)
+      });
+    }
+  }
+  return out;
 }
 
 export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -265,6 +281,8 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
     actions: {
       setTab: PartyJournalApp.#onSetTab,
       setGlossarySub: PartyJournalApp.#onSetGlossarySub,
+      setChronicle: PartyJournalApp.#onSetChronicle,
+      toggleStrictChronicle: PartyJournalApp.#onToggleStrictChronicle,
       toggleHiddenNpcs: PartyJournalApp.#onToggleHiddenNpcs,
       selectItem: PartyJournalApp.#onSelectItem,
       openContractBoard: PartyJournalApp.#onOpenContractBoard,
@@ -286,6 +304,8 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   activeTab = "quests";
   glossarySub = "npcs";
+  selectedChronicle = "";
+  strictChronicle = false;
   showHiddenNpcs = false;
   selectedKey = "";
   selectedActorId = "";
@@ -299,6 +319,10 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (opts && typeof opts === "object") {
       if (opts.tab && VALID_TABS.has(opts.tab)) app.activeTab = opts.tab;
       if (opts.subView === "npcs" || opts.subView === "factions") app.glossarySub = opts.subView;
+      if (typeof opts.chronicleId === "string" && opts.chronicleId) {
+        const cid = normalizeHubChronicleId(opts.chronicleId);
+        app.selectedChronicle = cid === "all" && game.user?.isGM ? "__all__" : cid;
+      }
       if (opts.id) app.selectedKey = String(opts.id);
       if (opts.actorId) app.selectedActorId = String(opts.actorId);
       if (typeof opts.query === "string") app.searchQuery = opts.query;
@@ -307,6 +331,70 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (app.element) app.bringToFront?.();
     playSound("parchment");
     return app;
+  }
+
+  #resolveChronicleView(gm) {
+    const store = readAtmosphereStore();
+    const allList = listChronicles(store);
+    const assigned = !gm ? resolveGroupForUser(game.user?.id, store) : null;
+    const myCid = !gm ? (assigned?.isAll ? "all" : assigned.id) : "";
+
+    let pills = [];
+    let filterCid = "__all__";
+    if (gm) {
+      pills = [
+        { id: "__all__", name: "Все", color: "#c9a352", isAll: true },
+        ...allList.map(c => ({ ...c, name: c.isAll ? "Общие" : c.name }))
+      ];
+      const validIds = new Set(pills.map(p => p.id));
+      filterCid = validIds.has(this.selectedChronicle) ? this.selectedChronicle : "__all__";
+      this.selectedChronicle = filterCid;
+    } else if (myCid && myCid !== "all") {
+      const mine = allList.find(c => c.id === myCid) ?? { id: myCid, name: assigned.name, color: assigned.color, isAll: false };
+      pills = [
+        { id: mine.id, name: mine.name, color: mine.color, isAll: false },
+        { id: "all", name: "Общие", color: "#c9a352", isAll: true }
+      ];
+      const validIds = new Set(pills.map(p => p.id));
+      filterCid = validIds.has(this.selectedChronicle) ? this.selectedChronicle : myCid;
+      this.selectedChronicle = filterCid;
+    } else {
+      filterCid = "all";
+      this.selectedChronicle = "all";
+    }
+
+    const canToggleStrict = filterCid !== "__all__" && filterCid !== "all";
+    const strictMode = canToggleStrict && Boolean(this.strictChronicle);
+    const activePill = pills.find(p => p.id === filterCid) ?? null;
+
+    return {
+      filterCid,
+      strictMode,
+      canToggleStrict,
+      showChronicleBar: pills.length > 1,
+      activeChronicleLabel: activePill?.name ?? (assigned?.isAll ? "Общая хроника" : assigned?.name ?? ""),
+      pills: pills.map(p => ({ ...p, selected: p.id === filterCid })),
+      matches: rawItemCid => {
+        const itemCid = normalizeHubChronicleId(rawItemCid || "all");
+        if (!gm) {
+          if (itemCid !== "all" && itemCid !== myCid) return false;
+        }
+        if (filterCid === "__all__") return true;
+        if (filterCid === "all") return itemCid === "all";
+        return strictMode ? itemCid === filterCid : (itemCid === "all" || itemCid === filterCid);
+      }
+    };
+  }
+
+  #chronicleBadge(rawCid) {
+    const cid = normalizeHubChronicleId(rawCid || "all");
+    if (cid === "all") return { chronicleId: "all", chronicleName: "", chronicleColor: "" };
+    const meta = chronicleMeta(cid);
+    return {
+      chronicleId: cid,
+      chronicleName: meta.isAll ? "" : meta.name,
+      chronicleColor: meta.color
+    };
   }
 
   /** Доступные персонажи для просмотра личной репутации фракций. */
@@ -368,10 +456,13 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const reward = String(c.reward || "По уговору").trim();
     const summary = String(c.summary || "").trim();
 
+    const chBadge = this.#chronicleBadge(c.chronicleId);
+
     return {
       key: `contract:${c.id}`,
       kind: "contract",
       kindLabel: "Заказ",
+      ...chBadge,
       id: c.id,
       title,
       subtitle: [location || client, reward].filter(Boolean).join(" · "),
@@ -460,11 +551,13 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     const foundCount = revealedClues.filter(c => c.found).length;
     const goal = String(m.goal || "Тайна").trim();
+    const chBadge = this.#chronicleBadge(m.chronicleId);
 
     return {
       key: `mystery:${m.id}`,
       kind: "mystery",
       kindLabel: "Расследование",
+      ...chBadge,
       id: m.id,
       title: goal,
       subtitle: `${diff.label} · улик ${foundCount}/${revealedClues.length}`,
@@ -489,7 +582,7 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /** Собрать антиспойлерный список НИП для вкладки «Персонажи и фракции». */
-  #buildNpcEntries(gm) {
+  #buildNpcEntries(gm, cView) {
     const user = game.user;
     const out = [];
     for (const a of game.actors?.contents ?? []) {
@@ -497,6 +590,7 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (a.type === "character" && a.hasPlayerOwner) continue;
       const meta = a.getFlag(SYSTEM_ID, "npcMeta");
       const hasMeta = Boolean(meta && typeof meta === "object");
+      if (cView && !cView.matches(meta?.chronicleId)) continue;
       const explicitlyHidden = Boolean(hasMeta && meta.publicToParty === false);
       const isPublicFlag = Boolean(meta?.publicToParty === true);
       const isObserverWithMeta = Boolean(hasMeta && !explicitlyHidden && user && !gm && a.testUserPermission(user, "OBSERVER"));
@@ -526,10 +620,12 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const statusLabel = gm ? NPC_STATUSES[stKey].label : "";
       const statusTone = gm ? NPC_STATUSES[stKey].tone : "";
       const attitudeLabel = gm ? (NPC_ATTITUDES[attKey] ?? "Нейтральный (0)") : "";
+      const chBadge = this.#chronicleBadge(m.chronicleId);
 
       out.push({
         key: `npc:${a.id}`,
         kind: "npc",
+        ...chBadge,
         id: a.id,
         uuid: a.uuid,
         title: name,
@@ -596,13 +692,16 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /** Собрать доступные игроку фолианты и сводку открытых улик по делам. */
-  #buildTomesAndClues(gm, visibleMysteries) {
+  #buildTomesAndClues(gm, visibleMysteries, cView) {
     const user = game.user;
     const tomeItems = [];
     for (const j of game.journal?.contents ?? []) {
       if (!isTomeJournal(j)) continue;
       if (!user || !j.testUserPermission(user, "OBSERVER")) continue;
       const cfg = getTomeConfig(j);
+      const tomeCid = j.getFlag(SYSTEM_ID, "chronicleId") || cfg.chronicleId || "all";
+      if (cView && !cView.matches(tomeCid)) continue;
+      const chBadge = this.#chronicleBadge(tomeCid);
       const fmt = TOME_FORMATS[cfg.format] ?? TOME_FORMATS.tome;
       const lockEnabled = Boolean(cfg.coverLock?.enabled);
       const coverUnlocked = !lockEnabled || userHasCoverUnlocked(user, cfg);
@@ -629,6 +728,7 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
       tomeItems.push({
         key: `tome:${j.id}`,
         kind: "tome",
+        ...chBadge,
         id: j.id,
         uuid: j.uuid,
         title: j.name,
@@ -682,14 +782,15 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
   async _prepareContext() {
     const gm = Boolean(game.user?.isGM);
     const nowTime = game.time?.worldTime ?? 0;
+    const cView = this.#resolveChronicleView(gm);
 
-    // Видимые контракты и видимые расследования (строгий антиспойлер)
-    const visibleContracts = contracts().filter(c => c && c.visible !== false);
+    // Видимые контракты и видимые расследования (строгий антиспойлер + фильтр Хроник)
+    const visibleContracts = contracts().filter(c => c && c.visible !== false && cView.matches(c.chronicleId));
     const visibleFactions = factions().filter(f => f && f.visible !== false);
     const facMap = new Map(visibleFactions.map(f => [f.id, f]));
     const contractById = new Map(visibleContracts.map(c => [c.id, c]));
 
-    const visibleMysteriesRaw = mysteries().filter(m => m && m.visible === true);
+    const visibleMysteriesRaw = mysteries().filter(m => m && m.visible === true && cView.matches(m.chronicleId));
     const mystById = new Map(visibleMysteriesRaw.map(m => [m.id, m]));
     const mystByContract = new Map();
     for (const m of visibleMysteriesRaw) {
@@ -707,7 +808,7 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const activeMysteries = allMysteryEntries.filter(m => !m.solved);
     const solvedMysteries = allMysteryEntries.filter(m => m.solved);
 
-    const npcEntries = this.#buildNpcEntries(gm);
+    const npcEntries = this.#buildNpcEntries(gm, cView);
     const charList = this.#availableCharacters();
     const curActor = this.#resolveFactionActor();
     const actorOptions = charList.map(a => ({
@@ -717,10 +818,10 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }));
     const factionEntries = this.#buildFactionEntries(curActor);
 
-    const { tomeItems, clueItems } = this.#buildTomesAndClues(gm, allMysteryEntries);
+    const { tomeItems, clueItems } = this.#buildTomesAndClues(gm, allMysteryEntries, cView);
 
     const chronicleEntries = [
-      ...readPublicHubChronicle(),
+      ...readPublicHubChronicle(cid => cView.matches(cid)),
       ...readVisibleMapChronicle(gm)
     ].sort((a, b) => (b.sortTs - a.sortTs) || (b.worldTime - a.worldTime));
 
@@ -774,6 +875,7 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
       isGlossaryNpcs: this.activeTab === "glossary" && this.glossarySub === "npcs",
       isGlossaryFactions: this.activeTab === "glossary" && this.glossarySub === "factions",
       showHiddenNpcs: this.showHiddenNpcs,
+      chronicleView: cView,
       searchQuery: this.searchQuery,
       counts: {
         quests: activeContracts.length + activeMysteries.length,
@@ -883,6 +985,20 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static #onToggleHiddenNpcs() {
     if (!game.user?.isGM) return;
     this.showHiddenNpcs = !this.showHiddenNpcs;
+    playSound("ui-click");
+    this.render();
+  }
+
+  static #onSetChronicle(_ev, target) {
+    const id = String(target.dataset.chronicle || "").trim();
+    if (!id) return;
+    this.selectedChronicle = id;
+    playSound("ui-click");
+    this.render();
+  }
+
+  static #onToggleStrictChronicle() {
+    this.strictChronicle = !this.strictChronicle;
     playSound("ui-click");
     this.render();
   }

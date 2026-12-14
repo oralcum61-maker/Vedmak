@@ -552,7 +552,11 @@ export function registerSystemSettings({
   });
   game.settings.register(SYSTEM_ID, "atmosphereDirector", {
     scope: "world", config: false, type: Object, default: {},
-    onChange: () => refreshApp("vedmak-atmosphere-director")
+    onChange: () => {
+      refreshApp("vedmak-atmosphere-director");
+      refreshApp("vedmak-campaign-hub");
+      refreshApp("vedmak-party-journal");
+    }
   });
   game.settings.register(SYSTEM_ID, "gmScreenPins", {
     scope: "world", config: false, type: Object, default: { list: [] },

@@ -109,13 +109,39 @@ try {
   openedApps.push(tome.sheet);
   await until(() => tome.sheet.element?.querySelector(".vd-tome-cover"), 4000);
   ok(Boolean(tome.sheet.element.querySelector(".vd-tome-cover")), "2.1 Фолиант открылся с обложкой");
+  ok(Boolean(tome.sheet.element.querySelector(".vd-tome-cover-book") && tome.sheet.element.querySelector(".vd-tome-cover-under") && tome.sheet.element.querySelector(".vd-tome-cover-innerface")),
+    "2.1b Обложка имеет объёмный 3D-блок (.vd-tome-cover-book), подложку и внутренний форзац");
   ok(Boolean(tome.sheet.element.querySelector(".vd-tome-cover-emblem.cimg-medallion img.vd-tome-cover-img")), "2.2 Иллюстрация на обложке в стиле «Медальон» отображается");
 
   // Открываем обложку → разворот из 2 страниц
   tome.sheet.element.querySelector('[data-action="openCover"]').click();
   await until(() => tome.sheet.element?.querySelector(".vd-tome-spread"), 4000);
-  ok(Boolean(tome.sheet.element.querySelector(".vd-tome-spread")), "2.3 Обложка открылась в 2-страничный разворот");
+  const spreadEl = tome.sheet.element.querySelector(".vd-tome-spread");
+  const spreadBg = spreadEl ? getComputedStyle(spreadEl).backgroundImage : "";
+  ok(Boolean(spreadEl), "2.3 Обложка открылась в 2-страничный разворот");
+  ok(Boolean(spreadBg && spreadBg.includes("leather.webp") && !spreadBg.includes("cover-kaer-morhen")),
+    "2.3b Подложка разворота использует бесшовную кожу (leather.webp), без растянутой фронтальной обложки");
   ok(Boolean(tome.sheet.element.querySelector(".vd-tp-figure.pos-floatRight.istyle-engraving img")), "2.4 Иллюстрация на странице в стиле «Гравюра» с обтеканием справа отображается");
+
+  // Масштабирование (+ / - / 100%)
+  const rigEl = tome.sheet.element.querySelector(".vd-tome-zoom-rig");
+  tome.sheet.element.querySelector('[data-action="zoomIn"]')?.click();
+  await until(() => rigEl?.style.getPropertyValue("--vd-zoom") === "1.2", 1500);
+  ok(rigEl?.style.getPropertyValue("--vd-zoom") === "1.2"
+    && tome.sheet.element.querySelector(".vd-dock-zoom-readout")?.textContent?.trim() === "120%"
+    && tome.sheet.element.querySelector(".vd-tome-stage")?.classList.contains("is-zoomed"),
+    "2.5 Кнопка «Приблизить» увеличивает масштаб фолианта до 120% (.is-zoomed)");
+  tome.sheet.element.querySelector('[data-action="zoomOut"]')?.click();
+  tome.sheet.element.querySelector('[data-action="zoomOut"]')?.click();
+  await until(() => rigEl?.style.getPropertyValue("--vd-zoom") === "0.8", 1500);
+  ok(rigEl?.style.getPropertyValue("--vd-zoom") === "0.8"
+    && tome.sheet.element.querySelector(".vd-dock-zoom-readout")?.textContent?.trim() === "80%",
+    "2.6 Кнопка «Отдалить» уменьшает масштаб фолианта до 80%");
+  tome.sheet.element.querySelector('[data-action="zoomReset"]')?.click();
+  await until(() => rigEl?.style.getPropertyValue("--vd-zoom") === "1", 1500);
+  ok(rigEl?.style.getPropertyValue("--vd-zoom") === "1"
+    && tome.sheet.element.querySelector(".vd-dock-zoom-readout")?.textContent?.trim() === "100%",
+    "2.7 Кнопка сброса масштаба возвращает 100%");
   await tome.sheet.close();
 
   // 3. Свиток на валиках + ломка сургучной печати + ручное повторное запечатывание ГМ

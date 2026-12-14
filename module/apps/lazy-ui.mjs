@@ -1297,4 +1297,26 @@ export function registerTomesUiLazy() {
     if (!vKey) return;
     import("../campaign/tomes.mjs").then(m => m.deleteVaultEntry(vKey)).catch(() => {});
   });
+
+  // Автовыдача права Наблюдателя игроку-владельцу персонажа при перетаскивании предмета-книги в инвентарь
+  Hooks.on("createItem", async item => {
+    if (!game.users.activeGM?.isSelf) return;
+    const actor = item?.parent;
+    if (!actor || actor.documentName !== "Actor") return;
+    const uuid = String(item.flags?.[SYS]?.tomeUuid ?? item.flags?.[SYS]?.tomePageFrag?.journalUuid ?? "").trim();
+    if (!uuid) return;
+    const journal = await fromUuid(uuid).catch(() => null);
+    if (!journal || journal.documentName !== "JournalEntry") return;
+    const owners = game.users.filter(u => !u.isGM && actor.testUserPermission(u, "OWNER"));
+    if (!owners.length) return;
+    const own = foundry.utils.deepClone(journal.ownership ?? {});
+    let changed = false;
+    for (const u of owners) {
+      if ((own[u.id] ?? 0) < CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER) {
+        own[u.id] = CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER;
+        changed = true;
+      }
+    }
+    if (changed) await journal.update({ ownership: own }).catch(() => {});
+  });
 }

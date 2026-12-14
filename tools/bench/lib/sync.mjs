@@ -20,7 +20,7 @@ export function syncSystem(dataPath, { packs = true } = {}) {
   // Как tools/sync-to-foundry.ps1: без .git, node_modules, исходников пакетов, сборки выпуска (dist), графа Graphify и служебных файлов открытой базы
   const xd = [".git", "node_modules", "packs-src", join(REPO, "dist"), join(REPO, ".claude"), join(REPO, "graphify-out"), join(REPO, "tools/bench/results")];
   if (!packs) xd.push(join(REPO, "packs"));
-  const r = spawnSync("robocopy", [REPO, target, "/MIR", "/XD", ...xd, "/XF", "LOCK", "LOG", "LOG.old", "/R:2", "/W:1", "/NFL", "/NDL", "/NJH", "/NJS", "/NP"], { encoding: "utf8" });
+  const r = spawnSync("robocopy", [REPO, target, "/MIR", "/XD", ...xd, "/XF", "LOCK", "LOG", "LOG.old", "/R:2", "/W:1", "/NFL", "/NDL", "/NJH", "/NJS", "/NP"], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
   // Коды robocopy 0–7 — успех, 8+ — ошибка
   if (r.status === null || r.status >= 8) throw new Error(`Копия системы в тестовый Foundry не обновлена (robocopy ${r.status}): ${(r.stdout || r.error?.message || "").trim().slice(0, 300)}`);
   return { target, copied: (r.status & 1) === 1, packs };

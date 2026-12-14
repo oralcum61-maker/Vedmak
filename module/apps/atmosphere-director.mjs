@@ -40,10 +40,17 @@ export const CHAPTER_STYLES = {
 };
 
 export const CHAPTER_SOUNDS = {
-  bell:        { key: "bell",        label: "Колокол",    icon: "fa-bell" },
-  ritual:      { key: "ritual",      label: "Ритуал",     icon: "fa-wand-sparkles" },
-  "map-march": { key: "map-march",   label: "Марш",       icon: "fa-compass" },
-  none:        { key: "none",        label: "Без звука",  icon: "fa-volume-xmark" }
+  bell:             { key: "bell",             label: "Колокол",     icon: "fa-bell" },
+  "bell-alarm":     { key: "bell-alarm",       label: "Набат",       icon: "fa-triangle-exclamation" },
+  "war-horn":       { key: "war-horn",         label: "Боевой рог",  icon: "fa-bullhorn" },
+  "war-drums":      { key: "war-drums",        label: "Барабаны",    icon: "fa-drum" },
+  ritual:           { key: "ritual",           label: "Ритуал",      icon: "fa-wand-sparkles" },
+  "sword-draw":     { key: "sword-draw",       label: "Клинок",      icon: "fa-sword" },
+  "crow-caw":       { key: "crow-caw",         label: "Ворон",       icon: "fa-crow" },
+  "thunder-strike": { key: "thunder-strike",   label: "Гром",        icon: "fa-cloud-bolt" },
+  "lute-chord":     { key: "lute-chord",       label: "Лютня",       icon: "fa-music" },
+  "map-march":      { key: "map-march",        label: "Марш",        icon: "fa-compass" },
+  none:             { key: "none",             label: "Без звука",   icon: "fa-volume-xmark" }
 };
 
 export const MEDALLION_THREATS = {
@@ -122,6 +129,19 @@ function sanitizeColor(hex, idx = 0) {
   return CHRONICLE_COLORS[idx % CHRONICLE_COLORS.length].hex;
 }
 
+function makeChapterDraftBlock(raw = null, chapterNum = 1) {
+  const r = raw && typeof raw === "object" ? raw : {};
+  return {
+    chapter: r.chapter !== undefined ? String(r.chapter).slice(0, 60) : `ГЛАВА ${toRoman(chapterNum)}`,
+    title: String(r.title ?? "").slice(0, 120),
+    subtitle: String(r.subtitle ?? "").slice(0, 140),
+    epigraph: String(r.epigraph ?? "").slice(0, 260),
+    style: CHAPTER_STYLES[r.style] ? r.style : "engraver",
+    sound: CHAPTER_SOUNDS[r.sound] ? r.sound : "bell",
+    duration: clampInt(r.duration, 4, 10, 6)
+  };
+}
+
 /** Состояние «Режиссёра атмосферы» по умолчанию. */
 export function defaultAtmosphereState() {
   return {
@@ -129,6 +149,7 @@ export function defaultAtmosphereState() {
     selectedGroupId: "all",
     allAmbient: makeAmbientBlock("campfireNight"),
     allChapterNum: 1,
+    allChapterDraft: makeChapterDraftBlock(null, 1),
     groups: [
       {
         id: "chron1",
@@ -138,6 +159,7 @@ export function defaultAtmosphereState() {
         sceneId: "",
         autoScene: false,
         chapterNum: 1,
+        chapterDraft: makeChapterDraftBlock(null, 1),
         ambient: makeAmbientBlock("noisyTavern")
       },
       {
@@ -148,6 +170,7 @@ export function defaultAtmosphereState() {
         sceneId: "",
         autoScene: false,
         chapterNum: 1,
+        chapterDraft: makeChapterDraftBlock(null, 1),
         ambient: makeAmbientBlock("ancientCrypt")
       }
     ],
@@ -171,6 +194,7 @@ function sanitizeStore(raw) {
     const userIds = Array.isArray(g.userIds)
       ? [...new Set(g.userIds.map(x => String(x ?? "").trim()).filter(Boolean))]
       : [];
+    const cNum = clampInt(g.chapterNum, 1, 999, 1);
     groups.push({
       id,
       name: String(g.name ?? "").trim().slice(0, 40) || `Хроника ${groups.length + 1}`,
@@ -178,7 +202,8 @@ function sanitizeStore(raw) {
       userIds,
       sceneId: String(g.sceneId ?? "").trim(),
       autoScene: Boolean(g.autoScene),
-      chapterNum: clampInt(g.chapterNum, 1, 999, 1),
+      chapterNum: cNum,
+      chapterDraft: makeChapterDraftBlock(g.chapterDraft, cNum),
       ambient: makeAmbientBlock("campfireNight", g.ambient)
     });
   }
@@ -201,11 +226,13 @@ function sanitizeStore(raw) {
       duration: clampInt(c.duration, 4, 10, 6)
     }));
 
+  const allCNum = clampInt(raw.allChapterNum, 1, 999, 1);
   return {
     v: 1,
     selectedGroupId,
     allAmbient: makeAmbientBlock("campfireNight", raw.allAmbient),
-    allChapterNum: clampInt(raw.allChapterNum, 1, 999, 1),
+    allChapterNum: allCNum,
+    allChapterDraft: makeChapterDraftBlock(raw.allChapterDraft, allCNum),
     groups,
     savedChapters
   };
@@ -328,6 +355,46 @@ export function targetUserIdsForGroup(groupId, store = readAtmosphereStore(), { 
       return r.isAll || !r.ambient?.playing;
     })
     .map(u => u.id);
+}
+
+/**
+ * Список всех Хроник кампании: общая группа `"all"` плюс каждая Хроника из `atmosphereDirector`.
+ * Используется в «Режиссёре атмосферы», «Штабе кампании» и «Журнале ведьмака».
+ */
+export function listChronicles(store = readAtmosphereStore()) {
+  const st = store && typeof store === "object" ? store : readAtmosphereStore();
+  const nonGmCount = [...(game.users ?? [])].filter(u => !u.isGM).length;
+  const groups = Array.isArray(st.groups) ? st.groups : [];
+  return [
+    {
+      id: "all",
+      isAll: true,
+      name: "Общее",
+      color: "#c9a352",
+      sceneId: "",
+      autoScene: false,
+      userIds: [],
+      userCount: nonGmCount
+    },
+    ...groups.map(g => ({
+      id: String(g.id),
+      isAll: false,
+      name: String(g.name || "Хроника"),
+      color: String(g.color || "#c9a352"),
+      sceneId: String(g.sceneId || ""),
+      autoScene: Boolean(g.autoScene),
+      userIds: Array.isArray(g.userIds) ? [...g.userIds] : [],
+      userCount: Array.isArray(g.userIds) ? g.userIds.length : 0
+    }))
+  ];
+}
+
+/** Метаданные конкретной Хроники (`"all"` при неизвестном или пустом идентификаторе). */
+export function chronicleMeta(chronicleId, store = readAtmosphereStore()) {
+  const list = listChronicles(store);
+  const id = String(chronicleId ?? "").trim();
+  if (!id || id === "all") return list[0];
+  return list.find(c => c.id === id) ?? list[0];
 }
 
 function ambientLabelOf(amb) {
@@ -780,6 +847,7 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
       fillCalendarDate:          AtmosphereDirectorApp.#onFillCalendarDate,
       selectChapterStyle:        AtmosphereDirectorApp.#onSelectChapterStyle,
       selectChapterSound:        AtmosphereDirectorApp.#onSelectChapterSound,
+      previewChapterSound:       AtmosphereDirectorApp.#onPreviewChapterSound,
       previewChapter:            AtmosphereDirectorApp.#onPreviewChapter,
       saveChapterTemplate:       AtmosphereDirectorApp.#onSaveChapterTemplate,
       showChapter:               AtmosphereDirectorApp.#onShowChapter,
@@ -803,16 +871,9 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
 
   #tab = "ambient";
   #rosterExpanded = true;
+  #lastRenderedGroupId = "";
   #draftAmb = null; // { groupId, preset, master, layers, dirty }
-  #chapterDraft = {
-    chapter: "ГЛАВА I",
-    title: "",
-    subtitle: "",
-    epigraph: "",
-    style: "engraver",
-    sound: "bell",
-    duration: 6
-  };
+  #chapterDrafts = new Map(); // groupId -> { chapter, title, subtitle, epigraph, style, sound, duration }
   #medDraft = {
     threat: "monster",
     intensity: "med",
@@ -820,6 +881,26 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
     whisper: false,
     recipients: null // null = авто-синхронизация с активной Хроникой; Set<string> = ручной выбор
   };
+
+  #getChapterDraft(store = null, gid = null) {
+    const st = store ?? readAtmosphereStore();
+    const targetId = gid ?? st.selectedGroupId ?? "all";
+    if (!this.#chapterDrafts.has(targetId)) {
+      const grp = targetId === "all" ? null : st.groups.find(g => g.id === targetId);
+      const saved = grp ? grp.chapterDraft : st.allChapterDraft;
+      const num = grp ? grp.chapterNum : st.allChapterNum;
+      this.#chapterDrafts.set(targetId, makeChapterDraftBlock(saved, num));
+    }
+    return this.#chapterDrafts.get(targetId);
+  }
+
+  #commitChapterDraftToStore(store, draft, gid = store.selectedGroupId) {
+    const grp = gid === "all" ? null : store.groups.find(g => g.id === gid);
+    const num = grp ? grp.chapterNum : store.allChapterNum;
+    const clean = makeChapterDraftBlock(draft, num);
+    if (grp) grp.chapterDraft = clean;
+    else store.allChapterDraft = clean;
+  }
 
   static async open(opts = {}) {
     if (!game.user?.isGM) return refuse("Режиссёр атмосферы доступен только ведущему.");
@@ -845,22 +926,18 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
       }
     }
     const stNow = readAtmosphereStore();
-    const curGrp = stNow.selectedGroupId === "all" ? null : stNow.groups.find(g => g.id === stNow.selectedGroupId);
-    const curNum = curGrp ? curGrp.chapterNum : stNow.allChapterNum;
-    if (/^ГЛАВА\s+[IVXLCDM]+$/i.test(this.#chapterDraft.chapter.trim())) {
-      this.#chapterDraft.chapter = `ГЛАВА ${toRoman(curNum)}`;
-    }
+    const draft = this.#getChapterDraft(stNow);
     if (opts.chapterPrefill && typeof opts.chapterPrefill === "object") {
       const p = opts.chapterPrefill;
       this.#tab = "chapter";
       if (p.kicker !== undefined || p.chapter !== undefined) {
-        this.#chapterDraft.chapter = String(p.kicker ?? p.chapter ?? "").trim();
+        draft.chapter = String(p.kicker ?? p.chapter ?? "").trim();
       }
-      if (p.title !== undefined) this.#chapterDraft.title = String(p.title ?? "").trim();
-      if (p.subtitle !== undefined) this.#chapterDraft.subtitle = String(p.subtitle ?? "").trim();
-      if (p.epigraph !== undefined) this.#chapterDraft.epigraph = String(p.epigraph ?? "").trim();
-      if (p.style && CHAPTER_STYLES[p.style]) this.#chapterDraft.style = p.style;
-      if (p.sound && CHAPTER_SOUNDS[p.sound]) this.#chapterDraft.sound = p.sound;
+      if (p.title !== undefined) draft.title = String(p.title ?? "").trim();
+      if (p.subtitle !== undefined) draft.subtitle = String(p.subtitle ?? "").trim();
+      if (p.epigraph !== undefined) draft.epigraph = String(p.epigraph ?? "").trim();
+      if (p.style && CHAPTER_STYLES[p.style]) draft.style = p.style;
+      if (p.sound && CHAPTER_SOUNDS[p.sound]) draft.sound = p.sound;
     }
   }
 
@@ -885,20 +962,22 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
     return this.#draftAmb;
   }
 
-  #captureVisibleFields() {
+  #captureVisibleFields(store = null) {
     const root = this.element;
     if (!root) return;
+    const st = store ?? readAtmosphereStore();
     if (this.#tab === "chapter") {
+      const draft = this.#getChapterDraft(st);
       const ch = root.querySelector('input[name="chKicker"]');
       const ti = root.querySelector('input[name="chTitle"]');
       const su = root.querySelector('input[name="chSubtitle"]');
       const ep = root.querySelector('textarea[name="chEpigraph"]');
       const du = root.querySelector('input[name="chDuration"]');
-      if (ch) this.#chapterDraft.chapter = String(ch.value ?? "");
-      if (ti) this.#chapterDraft.title = String(ti.value ?? "");
-      if (su) this.#chapterDraft.subtitle = String(su.value ?? "");
-      if (ep) this.#chapterDraft.epigraph = String(ep.value ?? "");
-      if (du) this.#chapterDraft.duration = clampInt(du.value, 4, 10, 6);
+      if (ch) draft.chapter = String(ch.value ?? "");
+      if (ti) draft.title = String(ti.value ?? "");
+      if (su) draft.subtitle = String(su.value ?? "");
+      if (ep) draft.epigraph = String(ep.value ?? "");
+      if (du) draft.duration = clampInt(du.value, 4, 10, 6);
     } else if (this.#tab === "medallion") {
       const tx = root.querySelector('textarea[name="medText"]');
       const wh = root.querySelector('input[name="medWhisper"]');
@@ -1028,17 +1107,18 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
         count: p.sounds?.size ?? 0
       }));
 
-    // Вкладка 2: Заставки глав
+    // Вкладка 2: Заставки глав (строго для текущей выбранной Хроники!)
     const chapterNum = activeGroup ? activeGroup.chapterNum : store.allChapterNum;
     const chapterRoman = toRoman(chapterNum);
-    if (!this.#chapterDraft.subtitle) this.#chapterDraft.subtitle = buildCalendarSubtitle();
+    const chDraft = this.#getChapterDraft(store, gid);
+    if (!chDraft.subtitle) chDraft.subtitle = buildCalendarSubtitle();
     const chapterStyles = Object.values(CHAPTER_STYLES).map(s => ({
       ...s,
-      active: this.#chapterDraft.style === s.key
+      active: chDraft.style === s.key
     }));
     const chapterSounds = Object.values(CHAPTER_SOUNDS).map(s => ({
       ...s,
-      active: this.#chapterDraft.sound === s.key
+      active: chDraft.sound === s.key
     }));
     const savedChapters = store.savedChapters.map(c => ({
       ...c,
@@ -1114,7 +1194,7 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
       // Chapter tab
       chapterNum,
       chapterRoman,
-      chapterDraft: { ...this.#chapterDraft },
+      chapterDraft: { ...chDraft },
       chapterStyles,
       chapterSounds,
       savedChapters,
@@ -1131,22 +1211,44 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
   async _onRender(context, options) {
     await super._onRender(context, options);
     const el = this.element;
-    if (!el || el.dataset.vdAtmoBound) return;
+    if (!el) return;
+
+    // Явно синхронизируем live .value у полей формы (предотвращает «залипание» текста между Хрониками при morphdom!)
+    const curGid = context?.activeGroupId ?? "all";
+    const groupSwitched = this.#lastRenderedGroupId !== curGid;
+    this.#lastRenderedGroupId = curGid;
+    const syncVal = (sel, val) => {
+      const f = el.querySelector(sel);
+      if (f && (groupSwitched || document.activeElement !== f) && f.value !== String(val ?? "")) f.value = String(val ?? "");
+    };
+    if (context?.activeGroup) syncVal('input[name="groupName"]', context.activeGroup.name);
+    if (context?.chapterDraft) {
+      syncVal('input[name="chKicker"]', context.chapterDraft.chapter);
+      syncVal('input[name="chTitle"]', context.chapterDraft.title);
+      syncVal('input[name="chSubtitle"]', context.chapterDraft.subtitle);
+      syncVal('textarea[name="chEpigraph"]', context.chapterDraft.epigraph);
+      syncVal('input[name="chDuration"]', context.chapterDraft.duration);
+    }
+    if (context?.medDraft) {
+      syncVal('textarea[name="medText"]', context.medDraft.text);
+    }
+
+    if (el.dataset.vdAtmoBound) return;
     el.dataset.vdAtmoBound = "1";
 
     // Живые ползунки эмбиента без перерисовки DOM (60 FPS) + превью на монитор ГМ + сохранение черновиков полей
     el.addEventListener("input", ev => {
       const inp = ev.target;
       if (inp instanceof HTMLTextAreaElement) {
-        if (inp.name === "chEpigraph") this.#chapterDraft.epigraph = String(inp.value ?? "");
+        if (inp.name === "chEpigraph") this.#getChapterDraft().epigraph = String(inp.value ?? "");
         else if (inp.name === "medText") this.#medDraft.text = String(inp.value ?? "");
         return;
       }
       if (!(inp instanceof HTMLInputElement)) return;
 
-      if (inp.name === "chKicker") { this.#chapterDraft.chapter = String(inp.value ?? ""); return; }
-      if (inp.name === "chTitle") { this.#chapterDraft.title = String(inp.value ?? ""); return; }
-      if (inp.name === "chSubtitle") { this.#chapterDraft.subtitle = String(inp.value ?? ""); return; }
+      if (inp.name === "chKicker") { this.#getChapterDraft().chapter = String(inp.value ?? ""); return; }
+      if (inp.name === "chTitle") { this.#getChapterDraft().title = String(inp.value ?? ""); return; }
+      if (inp.name === "chSubtitle") { this.#getChapterDraft().subtitle = String(inp.value ?? ""); return; }
 
       if (inp.name === "ambMaster") {
         const pct = clampInt(inp.value, 0, 100, 55);
@@ -1179,7 +1281,7 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
 
       if (inp.name === "chDuration") {
         const sec = clampInt(inp.value, 4, 10, 6);
-        this.#chapterDraft.duration = sec;
+        this.#getChapterDraft().duration = sec;
         const lbl = el.querySelector("[data-ch-dur-val]");
         if (lbl) lbl.textContent = `${sec} с`;
       }
@@ -1275,19 +1377,19 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
   /* ── Переключатель и состав Хроник ────────────────────────────────────── */
 
   static async #onSelectGroup(_ev, target) {
-    this.#captureVisibleFields();
+    const store = readAtmosphereStore();
+    const prevGid = store.selectedGroupId;
+    this.#captureVisibleFields(store);
+    const prevDraft = this.#getChapterDraft(store, prevGid);
+    this.#commitChapterDraftToStore(store, prevDraft, prevGid);
+
     const id = target?.dataset?.groupId || target?.closest("[data-group-id]")?.dataset?.groupId;
     if (!id) return;
-    const store = readAtmosphereStore();
     if (id !== "all" && !store.groups.some(g => g.id === id)) return;
     store.selectedGroupId = id;
     await saveAtmosphereStore(store);
     this.#draftAmb = null;
     this.#medDraft.recipients = null;
-    const num = id === "all" ? store.allChapterNum : (store.groups.find(g => g.id === id)?.chapterNum ?? 1);
-    if (/^ГЛАВА\s+[IVXLCDM]+$/i.test(this.#chapterDraft.chapter.trim())) {
-      this.#chapterDraft.chapter = `ГЛАВА ${toRoman(num)}`;
-    }
     if (gmMonitorGroupId) {
       gmMonitorGroupId = id;
       applyGmMonitorIfActive(store, id);
@@ -1296,13 +1398,15 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
   }
 
   static async #onAddGroup() {
-    this.#captureVisibleFields();
     const store = readAtmosphereStore();
+    const prevGid = store.selectedGroupId;
+    this.#captureVisibleFields(store);
+    this.#commitChapterDraftToStore(store, this.#getChapterDraft(store, prevGid), prevGid);
     if (store.groups.length >= MAX_CHRONICLE_GROUPS) {
       return ui.notifications.warn(`Максимум хроник — ${MAX_CHRONICLE_GROUPS}.`);
     }
     const idx = store.groups.length;
-    const presetCycle = ["campfireNight", "noisyTavern", "ancientCrypt", "velenSwamp", "rainyNovigrad", "skelligeStorm", "dawnRoad"];
+    const presetCycle = ["campfireNight", "noisyTavern", "ancientCrypt", "velenSwamp", "rainyNovigrad", "skelligeStorm", "dawnRoad", "kaerMorhen"];
     const pKey = presetCycle[idx % presetCycle.length];
     const newGroup = {
       id: `chron_${foundry.utils.randomID(6)}`,
@@ -1312,6 +1416,7 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
       sceneId: "",
       autoScene: false,
       chapterNum: 1,
+      chapterDraft: makeChapterDraftBlock(null, 1),
       ambient: makeAmbientBlock(pKey)
     };
     store.groups.push(newGroup);
@@ -1432,6 +1537,7 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
       syncUsersAmbientBroadcast(prevTargets, store);
     }
     this.#draftAmb = null;
+    this.#chapterDrafts.delete(grp.id);
     this.#medDraft.recipients = null;
     ui.notifications.info(`Хроника «${grp.name}» удалена.`);
     this.render();
@@ -1548,25 +1654,29 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
   /* ── Вкладка 2: Заставки глав и локаций ───────────────────────────────── */
 
   static async #onDecChapter() {
-    this.#captureVisibleFields();
     const store = readAtmosphereStore();
+    this.#captureVisibleFields(store);
     const grp = store.groups.find(g => g.id === store.selectedGroupId);
     const next = Math.max(1, (grp ? grp.chapterNum : store.allChapterNum) - 1);
     if (grp) grp.chapterNum = next;
     else store.allChapterNum = next;
-    this.#chapterDraft.chapter = `ГЛАВА ${toRoman(next)}`;
+    const d = this.#getChapterDraft(store);
+    d.chapter = `ГЛАВА ${toRoman(next)}`;
+    this.#commitChapterDraftToStore(store, d);
     await saveAtmosphereStore(store);
     this.render();
   }
 
   static async #onIncChapter() {
-    this.#captureVisibleFields();
     const store = readAtmosphereStore();
+    this.#captureVisibleFields(store);
     const grp = store.groups.find(g => g.id === store.selectedGroupId);
     const next = Math.min(999, (grp ? grp.chapterNum : store.allChapterNum) + 1);
     if (grp) grp.chapterNum = next;
     else store.allChapterNum = next;
-    this.#chapterDraft.chapter = `ГЛАВА ${toRoman(next)}`;
+    const d = this.#getChapterDraft(store);
+    d.chapter = `ГЛАВА ${toRoman(next)}`;
+    this.#commitChapterDraftToStore(store, d);
     await saveAtmosphereStore(store);
     this.render();
   }
@@ -1575,33 +1685,39 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
     this.#captureVisibleFields();
     const val = String(target?.dataset?.kicker ?? "").trim();
     if (!val) return;
-    this.#chapterDraft.chapter = val;
+    this.#getChapterDraft().chapter = val;
     this.render();
   }
 
   static #onFillCalendarDate() {
     this.#captureVisibleFields();
-    this.#chapterDraft.subtitle = buildCalendarSubtitle();
+    this.#getChapterDraft().subtitle = buildCalendarSubtitle();
     this.render();
   }
 
   static #onSelectChapterStyle(_ev, target) {
     this.#captureVisibleFields();
     const key = target?.dataset?.style;
-    if (CHAPTER_STYLES[key]) this.#chapterDraft.style = key;
+    if (CHAPTER_STYLES[key]) this.#getChapterDraft().style = key;
     this.render();
   }
 
   static #onSelectChapterSound(_ev, target) {
     this.#captureVisibleFields();
     const key = target?.dataset?.sound;
-    if (CHAPTER_SOUNDS[key]) this.#chapterDraft.sound = key;
+    if (CHAPTER_SOUNDS[key]) this.#getChapterDraft().sound = key;
     this.render();
+  }
+
+  static #onPreviewChapterSound() {
+    this.#captureVisibleFields();
+    const key = this.#getChapterDraft().sound;
+    if (key && key !== "none") playSound(key);
   }
 
   static #onPreviewChapter() {
     this.#captureVisibleFields();
-    const d = this.#chapterDraft;
+    const d = this.#getChapterDraft();
     if (!d.title.trim() && !d.chapter.trim()) {
       return ui.notifications.warn("Введите надзаголовок или название локации/главы.");
     }
@@ -1609,12 +1725,13 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
   }
 
   static async #onSaveChapterTemplate() {
-    this.#captureVisibleFields();
-    const d = this.#chapterDraft;
+    const store = readAtmosphereStore();
+    this.#captureVisibleFields(store);
+    const d = this.#getChapterDraft(store);
     if (!d.title.trim() && !d.chapter.trim()) {
       return ui.notifications.warn("Введите название заставки, чтобы сохранить шаблон.");
     }
-    const store = readAtmosphereStore();
+    this.#commitChapterDraftToStore(store, d);
     const entry = {
       id: foundry.utils.randomID(8),
       chapter: d.chapter.trim(),
@@ -1632,12 +1749,14 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
   }
 
   static async #onShowChapter() {
-    this.#captureVisibleFields();
-    const d = this.#chapterDraft;
+    const store = readAtmosphereStore();
+    this.#captureVisibleFields(store);
+    const d = this.#getChapterDraft(store);
     if (!d.title.trim() && !d.chapter.trim()) {
       return ui.notifications.warn("Введите заголовок или номер главы.");
     }
-    const store = readAtmosphereStore();
+    this.#commitChapterDraftToStore(store, d);
+    await saveAtmosphereStore(store);
     const gid = store.selectedGroupId;
     const grp = gid === "all" ? null : store.groups.find(g => g.id === gid);
     const scoped = Boolean(grp);
@@ -1663,9 +1782,10 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
 
   static #onLoadChapterTemplate(_ev, target) {
     const id = target?.dataset?.id || target?.closest("[data-id]")?.dataset?.id;
-    const entry = readAtmosphereStore().savedChapters.find(c => c.id === id);
+    const store = readAtmosphereStore();
+    const entry = store.savedChapters.find(c => c.id === id);
     if (!entry) return;
-    this.#chapterDraft = {
+    this.#chapterDrafts.set(store.selectedGroupId, {
       chapter: entry.chapter,
       title: entry.title,
       subtitle: entry.subtitle,
@@ -1673,7 +1793,7 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
       style: entry.style,
       sound: entry.sound,
       duration: entry.duration
-    };
+    });
     this.render();
   }
 

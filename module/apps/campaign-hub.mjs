@@ -14,6 +14,7 @@ import { playSound, SOUNDS } from "../fx/sounds.mjs";
 import { readClocksStore, tickClock } from "./clocks-timers.mjs";
 import { broadcastGmSound, playMoodPlaylist } from "./soundboard.mjs";
 import { showArtSpotlight } from "./handouts-spotlight.mjs";
+import { listChronicles, chronicleMeta } from "./atmosphere-director.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 
@@ -34,12 +35,11 @@ export const NPC_ATTITUDES = {
   "2":  "Преданный союзник (+2)"
 };
 
-function defaultHubData() {
+function defaultHubSlice(title = "Новая глава") {
   return {
-    v: 1,
     session: {
       number: 1,
-      title: "Новая глава",
+      title,
       strongStart: "",
       scenes: [],
       secrets: [],
@@ -54,16 +54,79 @@ function defaultHubData() {
   };
 }
 
+function sanitizeHubSlice(raw, fallbackTitle = "Новая глава") {
+  const def = defaultHubSlice(fallbackTitle);
+  const src = raw && typeof raw === "object" ? raw : {};
+  return {
+    session: {
+      ...def.session,
+      ...(src.session ?? {}),
+      number: Math.max(1, Math.floor(Number(src.session?.number) || 1)),
+      title: String(src.session?.title ?? def.session.title),
+      strongStart: String(src.session?.strongStart ?? ""),
+      rewards: String(src.session?.rewards ?? ""),
+      scenes: Array.isArray(src.session?.scenes) ? foundry.utils.deepClone(src.session.scenes) : [],
+      secrets: Array.isArray(src.session?.secrets) ? foundry.utils.deepClone(src.session.secrets) : []
+    },
+    log: {
+      ...def.log,
+      ...(src.log ?? {}),
+      recording: Boolean(src.log?.recording),
+      startedAt: Number(src.log?.startedAt) || 0,
+      entries: Array.isArray(src.log?.entries) ? foundry.utils.deepClone(src.log.entries) : []
+    },
+    fronts: Array.isArray(src.fronts) ? foundry.utils.deepClone(src.fronts) : []
+  };
+}
+
+function defaultHubData() {
+  return {
+    v: 1,
+    activeChronicleId: "all",
+    ...defaultHubSlice("Новая глава"),
+    byChronicle: {}
+  };
+}
+
+/** Привести идентификатор Хроники к существующей группе (`"all"` по умолчанию). */
+export function normalizeHubChronicleId(chronicleId = "all") {
+  const id = String(chronicleId ?? "all").trim();
+  if (!id || id === "all") return "all";
+  return chronicleMeta(id)?.id || "all";
+}
+
+/** Вернуть изолированный срез Штаба кампании (`{ session, log, fronts }`) для выбранной Хроники. */
+export function hubSlice(hub, chronicleId = hub?.activeChronicleId ?? "all") {
+  if (!hub || typeof hub !== "object") return defaultHubSlice();
+  const cid = normalizeHubChronicleId(chronicleId);
+  if (cid === "all") return hub;
+  if (!hub.byChronicle || typeof hub.byChronicle !== "object") hub.byChronicle = {};
+  if (!hub.byChronicle[cid]) {
+    const meta = chronicleMeta(cid);
+    hub.byChronicle[cid] = defaultHubSlice(meta?.name || "Новая глава");
+  }
+  return hub.byChronicle[cid];
+}
+
 export function readCampaignHub() {
   try {
     const raw = game.settings.get(SYSTEM_ID, HUB_SETTING);
     if (raw && typeof raw === "object") {
-      const def = defaultHubData();
+      const rootSlice = sanitizeHubSlice(raw, "Новая глава");
+      const byChronicle = {};
+      if (raw.byChronicle && typeof raw.byChronicle === "object") {
+        for (const [cid, val] of Object.entries(raw.byChronicle)) {
+          if (!cid || cid === "all" || !val || typeof val !== "object") continue;
+          byChronicle[cid] = sanitizeHubSlice(val, "Новая глава");
+        }
+      }
       return {
         v: 1,
-        session: { ...def.session, ...(raw.session ?? {}), scenes: Array.isArray(raw.session?.scenes) ? foundry.utils.deepClone(raw.session.scenes) : [], secrets: Array.isArray(raw.session?.secrets) ? foundry.utils.deepClone(raw.session.secrets) : [] },
-        log: { ...def.log, ...(raw.log ?? {}), entries: Array.isArray(raw.log?.entries) ? foundry.utils.deepClone(raw.log.entries) : [] },
-        fronts: Array.isArray(raw.fronts) ? foundry.utils.deepClone(raw.fronts) : []
+        activeChronicleId: String(raw.activeChronicleId || "all") || "all",
+        session: rootSlice.session,
+        log: rootSlice.log,
+        fronts: rootSlice.fronts,
+        byChronicle
       };
     }
   } catch {}
@@ -76,10 +139,12 @@ export async function saveCampaignHub(data) {
 }
 
 /** Добавить запись в авто-летопись сессии (если recording=true или force=true). */
-export async function appendSessionLog(text, { category = "note", isPublic = true, force = false } = {}) {
+export async function appendSessionLog(text, { category = "note", isPublic = true, force = false, chronicleId = null } = {}) {
   if (!game.user?.isGM) return null;
   const hub = readCampaignHub();
-  if (!hub.log.recording && !force) return null;
+  const cid = normalizeHubChronicleId(chronicleId ?? hub.activeChronicleId);
+  const slice = hubSlice(hub, cid);
+  if (!slice.log.recording && !force) return null;
   const clean = String(text ?? "").trim();
   if (!clean) return null;
   const d = dateOf();
@@ -89,21 +154,26 @@ export async function appendSessionLog(text, { category = "note", isPublic = tru
     gameDate: d?.label ?? `${d?.day ?? 1}.${d?.month ?? 1}.${d?.year ?? 1272}`,
     category,
     isPublic: Boolean(isPublic),
+    chronicleId: cid,
     text: clean.slice(0, 600)
   };
-  hub.log.entries.push(entry);
-  if (hub.log.entries.length > 250) hub.log.entries = hub.log.entries.slice(-250);
+  slice.log.entries.push(entry);
+  if (slice.log.entries.length > 250) slice.log.entries = slice.log.entries.slice(-250);
   await saveCampaignHub(hub);
   return entry;
 }
 
 /** Собрать готовую Markdown-сводку для Discord или Журнала кампании. */
-export function buildDiscordRecap({ includeSecrets = false } = {}) {
+export function buildDiscordRecap({ includeSecrets = false, chronicleId = null } = {}) {
   const hub = readCampaignHub();
-  const s = hub.session;
-  const entries = hub.log.entries.filter(e => includeSecrets || e.isPublic);
+  const cid = normalizeHubChronicleId(chronicleId ?? hub.activeChronicleId);
+  const slice = hubSlice(hub, cid);
+  const meta = chronicleMeta(cid);
+  const s = slice.session;
+  const entries = slice.log.entries.filter(e => includeSecrets || e.isPublic);
+  const prefix = meta.isAll ? "" : `${meta.name} · `;
   const lines = [
-    `# Сессия #${s.number}: ${s.title || "Хроника Континента"}`,
+    `# ${prefix}Сессия #${s.number}: ${s.title || "Хроника Континента"}`,
     ""
   ];
   if (entries.length) {
@@ -127,9 +197,10 @@ export function buildDiscordRecap({ includeSecrets = false } = {}) {
 }
 
 /** Список живых НИП мира с метаданными CRM (`flags.vedmak.npcMeta`). */
-export function listNpcDirectory({ query = "", location = "", status = "" } = {}) {
+export function listNpcDirectory({ query = "", location = "", status = "", chronicleId = "all", strictChronicle = false } = {}) {
   const q = normName(query);
   const locQ = normName(location);
+  const targetCid = normalizeHubChronicleId(chronicleId);
   const actors = (game.actors?.contents ?? []).filter(a => {
     if (a.getFlag(SYSTEM_ID, "npcMeta")) return true;
     if (a.type === "monster" && a.system?.isHumanoid) return true;
@@ -140,6 +211,9 @@ export function listNpcDirectory({ query = "", location = "", status = "" } = {}
     const meta = a.getFlag(SYSTEM_ID, "npcMeta") ?? {};
     const stKey = NPC_STATUSES[meta.status] ? meta.status : "alive";
     const att = String(meta.attitude ?? "0");
+    const rawCid = String(meta.chronicleId ?? "").trim();
+    const cInfo = rawCid && rawCid !== "all" ? chronicleMeta(rawCid) : null;
+    const resolvedCid = cInfo && !cInfo.isAll ? cInfo.id : "all";
     return {
       id: a.id,
       uuid: a.uuid,
@@ -153,14 +227,22 @@ export function listNpcDirectory({ query = "", location = "", status = "" } = {}
       notes: String(meta.notes ?? ""),
       publicToParty: Boolean(meta.publicToParty),
       publicNotes: String(meta.publicNotes ?? ""),
+      chronicleId: resolvedCid,
+      chronicleName: cInfo && !cInfo.isAll ? cInfo.name : "",
+      chronicleColor: cInfo && !cInfo.isAll ? cInfo.color : "",
       attitude: att,
       attitudeLabel: NPC_ATTITUDES[att] ?? "Нейтральный (0)",
       status: stKey,
       statusLabel: NPC_STATUSES[stKey].label,
       statusTone: NPC_STATUSES[stKey].tone,
-      search: normName(`${a.name} ${meta.role ?? ""} ${meta.location ?? ""} ${meta.faction ?? ""} ${meta.voice ?? ""} ${meta.debts ?? ""} ${meta.notes ?? ""} ${meta.publicNotes ?? ""}`)
+      search: normName(`${a.name} ${meta.role ?? ""} ${meta.location ?? ""} ${meta.faction ?? ""} ${meta.voice ?? ""} ${meta.debts ?? ""} ${meta.notes ?? ""} ${meta.publicNotes ?? ""} ${cInfo && !cInfo.isAll ? cInfo.name : ""}`)
     };
   }).filter(n => {
+    if (targetCid !== "all") {
+      if (strictChronicle ? n.chronicleId !== targetCid : (n.chronicleId !== "all" && n.chronicleId !== targetCid)) {
+        return false;
+      }
+    }
     if (q && !n.search.includes(q)) return false;
     if (locQ && !normName(n.location).includes(locQ)) return false;
     if (status && n.status !== status) return false;
@@ -180,9 +262,12 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     position: { width: 960, height: 700 },
     actions: {
       setTab: CampaignHubApp.#onSetTab,
+      setChronicle: CampaignHubApp.#onSetChronicle,
+      openAtmoDirector: CampaignHubApp.#onOpenAtmoDirector,
+      toggleStrictNpcChronicle: CampaignHubApp.#onToggleStrictNpcChronicle,
       saveSessionMeta: CampaignHubApp.#onSaveSessionMeta,
       nextSession: CampaignHubApp.#onNextSession,
-      endSessionWizard: () => openEndSessionWizard(),
+      endSessionWizard: CampaignHubApp.#onEndSessionWizard,
       addSceneBeat: CampaignHubApp.#onAddSceneBeat,
       configSceneBeat: CampaignHubApp.#onConfigSceneBeat,
       toggleSceneBeat: CampaignHubApp.#onToggleSceneBeat,
@@ -218,41 +303,86 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
   };
 
   activeTab = "session";
+  selectedChronicleId = "";
+  strictNpcChronicle = false;
   npcQuery = "";
   npcLocFilter = "";
   npcStatusFilter = "";
   #npcSearch = new Map();
+  #lastRenderedChronicle = "";
+
+  #currentChronicleId(hub = readCampaignHub()) {
+    const cid = normalizeHubChronicleId(this.selectedChronicleId || hub.activeChronicleId || "all");
+    this.selectedChronicleId = cid;
+    return cid;
+  }
+
+  #captureSessionInputs(slice) {
+    const root = this.element;
+    if (!root || !slice?.session || this.activeTab !== "session") return;
+    const numEl = root.querySelector('input[name="sesNum"]');
+    const titEl = root.querySelector('input[name="sesTitle"]');
+    const stEl = root.querySelector('textarea[name="sesStart"]');
+    const rwEl = root.querySelector('textarea[name="sesRewards"]');
+    if (numEl) slice.session.number = Math.max(1, Math.floor(Number(numEl.value) || 1));
+    if (titEl) slice.session.title = String(titEl.value ?? "").trim();
+    if (stEl) slice.session.strongStart = String(stEl.value ?? "");
+    if (rwEl) slice.session.rewards = String(rwEl.value ?? "");
+  }
 
   static open(opts = {}) {
     if (!game.user?.isGM) return refuse("Штаб кампании доступен только ведущему.");
     const existing = foundry.applications.instances.get(this.DEFAULT_OPTIONS.id);
     if (existing) {
       if (opts.tab) existing.activeTab = opts.tab;
+      if (opts.chronicleId) existing.selectedChronicleId = normalizeHubChronicleId(opts.chronicleId);
       Promise.resolve(existing.render({ force: true })).then(() => { if (existing.rendered) existing.bringToFront?.(); });
       return existing;
     }
     const app = new this();
     if (opts.tab) app.activeTab = opts.tab;
+    if (opts.chronicleId) app.selectedChronicleId = normalizeHubChronicleId(opts.chronicleId);
     app.render({ force: true });
     return app;
   }
 
   async _prepareContext() {
     const hub = readCampaignHub();
+    const cid = this.#currentChronicleId(hub);
+    const slice = hubSlice(hub, cid);
+    const chronicles = listChronicles().map(c => {
+      const cSlice = hubSlice(hub, c.id);
+      return {
+        ...c,
+        selected: c.id === cid,
+        hasRecording: Boolean(cSlice?.log?.recording),
+        sessionNum: Number(cSlice?.session?.number) || 1
+      };
+    });
+    const activeChronicle = chronicles.find(c => c.id === cid) ?? chronicles[0];
     const scenesList = (game.scenes?.contents ?? []).map(s => ({ id: s.id, name: s.name })).sort((a, b) => compareRu(a.name, b.name));
     const clocks = readClocksStore().clocks;
-    const npcs = listNpcDirectory({ location: this.npcLocFilter, status: this.npcStatusFilter });
+    const npcs = listNpcDirectory({
+      location: this.npcLocFilter,
+      status: this.npcStatusFilter,
+      chronicleId: cid,
+      strictChronicle: this.strictNpcChronicle
+    });
     this.#npcSearch = new Map(npcs.map(n => [n.uuid, n.search]));
-    const locations = [...new Set(listNpcDirectory().map(n => n.location).filter(Boolean))].sort(compareRu);
+    const locations = [...new Set(listNpcDirectory({ chronicleId: cid, strictChronicle: this.strictNpcChronicle }).map(n => n.location).filter(Boolean))].sort(compareRu);
     return {
       tab: this.activeTab,
       isSession: this.activeTab === "session",
       isLog: this.activeTab === "log",
       isNpcs: this.activeTab === "npcs",
       isFronts: this.activeTab === "fronts",
+      chronicles,
+      activeChronicle,
+      isFilteredChronicle: cid !== "all",
+      strictNpcChronicle: this.strictNpcChronicle,
       session: {
-        ...hub.session,
-        scenes: hub.session.scenes.map(b => {
+        ...slice.session,
+        scenes: slice.session.scenes.map(b => {
           const scName = b.sceneId ? (game.scenes?.get(b.sceneId)?.name ?? "") : "";
           const plName = b.playlistId ? (game.playlists?.get(b.playlistId)?.name ?? "") : "";
           const clk = b.clockId ? clocks.find(c => c.id === b.clockId) : null;
@@ -276,8 +406,8 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
       },
       scenesList,
       log: {
-        ...hub.log,
-        entries: [...hub.log.entries].reverse()
+        ...slice.log,
+        entries: [...slice.log.entries].reverse()
       },
       npcs,
       npcQuery: this.npcQuery,
@@ -285,7 +415,7 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
       npcStatusFilter: this.npcStatusFilter,
       locations,
       statuses: Object.entries(NPC_STATUSES).map(([key, v]) => ({ key, label: v.label, selected: key === this.npcStatusFilter })),
-      fronts: hub.fronts.map(f => {
+      fronts: slice.fronts.map(f => {
         const clk = f.linkedClockId ? clocks.find(c => c.id === f.linkedClockId) : null;
         return { ...f, clockLabel: clk ? `${clk.name} (${clk.filled}/${clk.segments})` : "" };
       }),
@@ -328,6 +458,31 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     await super._onRender(context, options);
     const root = this.element;
     if (!root) return;
+    // Принудительно синхронизируем поля формы сессии при переключении Хроники (dirty value DOM не должен протекать)
+    const curCid = context?.activeChronicle?.id ?? this.#currentChronicleId();
+    const switchedChronicle = this.#lastRenderedChronicle !== curCid;
+    this.#lastRenderedChronicle = curCid;
+    if (this.activeTab === "session" && context?.session) {
+      const sesMap = [
+        ['input[name="sesNum"]', String(context.session.number ?? 1)],
+        ['input[name="sesTitle"]', String(context.session.title ?? "")],
+        ['textarea[name="sesStart"]', String(context.session.strongStart ?? "")],
+        ['textarea[name="sesRewards"]', String(context.session.rewards ?? "")]
+      ];
+      for (const [sel, val] of sesMap) {
+        const el = root.querySelector(sel);
+        if (el && (switchedChronicle || !el.matches(":focus")) && el.value !== val) el.value = val;
+      }
+      if (switchedChronicle) {
+        for (const sel of ['input[name="beatTitle"]', 'input[name="beatWave"]', 'input[name="beatNotes"]', 'input[name="secText"]']) {
+          const el = root.querySelector(sel);
+          if (el) el.value = "";
+        }
+      }
+    } else if (switchedChronicle) {
+      const logIn = root.querySelector('input[name="logText"]');
+      if (logIn) logIn.value = "";
+    }
     const qEl = root.querySelector('input[name="npcQuery"]');
     if (qEl && !qEl.dataset.bound) {
       qEl.dataset.bound = "1";
@@ -357,25 +512,51 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
   }
 
-  static async #onSaveSessionMeta() {
-    const root = this.element;
+  static async #onSetChronicle(_ev, target) {
+    const nextCid = normalizeHubChronicleId(target.dataset.chronicle || "all");
     const hub = readCampaignHub();
-    hub.session.number = Math.max(1, Math.floor(Number(root.querySelector('input[name="sesNum"]')?.value) || 1));
-    hub.session.title = String(root.querySelector('input[name="sesTitle"]')?.value ?? "").trim();
-    hub.session.strongStart = String(root.querySelector('textarea[name="sesStart"]')?.value ?? "");
-    hub.session.rewards = String(root.querySelector('textarea[name="sesRewards"]')?.value ?? "");
+    const prevCid = this.#currentChronicleId(hub);
+    this.#captureSessionInputs(hubSlice(hub, prevCid));
+    this.selectedChronicleId = nextCid;
+    hub.activeChronicleId = nextCid;
     await saveCampaignHub(hub);
-    ui.notifications.info("План сессии сохранён.");
+    playSound("ui-click");
+    this.render();
+  }
+
+  static async #onOpenAtmoDirector() {
+    if (typeof game.vedmak?.atmosphere?.open === "function") return game.vedmak.atmosphere.open();
+    const mod = await import("./atmosphere-director.mjs").catch(() => null);
+    return mod?.AtmosphereDirectorApp?.open?.();
+  }
+
+  static #onToggleStrictNpcChronicle() {
+    this.strictNpcChronicle = !this.strictNpcChronicle;
+    this.render();
+  }
+
+  static #onEndSessionWizard() {
+    return openEndSessionWizard({ chronicleId: this.#currentChronicleId() });
+  }
+
+  static async #onSaveSessionMeta() {
+    const hub = readCampaignHub();
+    const cid = this.#currentChronicleId(hub);
+    this.#captureSessionInputs(hubSlice(hub, cid));
+    await saveCampaignHub(hub);
+    ui.notifications.info(`План сессии (${chronicleMeta(cid).name}) сохранён.`);
   }
 
   static async #onNextSession() {
     const hub = readCampaignHub();
-    hub.session.number = (Number(hub.session.number) || 1) + 1;
-    hub.session.title = `Сессия #${hub.session.number}`;
-    hub.session.scenes = hub.session.scenes.filter(s => !s.done);
-    hub.session.secrets = hub.session.secrets.filter(s => !s.done);
+    const cid = this.#currentChronicleId(hub);
+    const slice = hubSlice(hub, cid);
+    slice.session.number = (Number(slice.session.number) || 1) + 1;
+    slice.session.title = `Сессия #${slice.session.number}`;
+    slice.session.scenes = slice.session.scenes.filter(s => !s.done);
+    slice.session.secrets = slice.session.secrets.filter(s => !s.done);
     await saveCampaignHub(hub);
-    ui.notifications.info(`Подготовлен план для сессии #${hub.session.number} (незавершённые сцены и секреты перенесены).`);
+    ui.notifications.info(`Подготовлен план для сессии #${slice.session.number} (${chronicleMeta(cid).name}).`);
     this.render();
   }
 
@@ -387,14 +568,16 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const waveName = String(root.querySelector('input[name="beatWave"]')?.value ?? "").trim();
     const notes = String(root.querySelector('input[name="beatNotes"]')?.value ?? "").trim();
     const hub = readCampaignHub();
-    hub.session.scenes.push({ id: foundry.utils.randomID(), title, sceneId, waveName, notes, done: false });
+    const slice = hubSlice(hub, this.#currentChronicleId(hub));
+    slice.session.scenes.push({ id: foundry.utils.randomID(), title, sceneId, waveName, notes, done: false });
     await saveCampaignHub(hub);
     this.render();
   }
 
   static async #onToggleSceneBeat(_ev, target) {
     const hub = readCampaignHub();
-    const b = hub.session.scenes.find(x => x.id === target.dataset.id);
+    const slice = hubSlice(hub, this.#currentChronicleId(hub));
+    const b = slice.session.scenes.find(x => x.id === target.dataset.id);
     if (!b) return;
     b.done = !b.done;
     await saveCampaignHub(hub);
@@ -403,7 +586,8 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async #onConfigSceneBeat(_ev, target) {
     const hub = readCampaignHub();
-    const b = hub.session.scenes.find(x => x.id === target.dataset.id);
+    const slice = hubSlice(hub, this.#currentChronicleId(hub));
+    const b = slice.session.scenes.find(x => x.id === target.dataset.id);
     if (!b) return;
     const scenes = (game.scenes?.contents ?? []).sort((a, c) => compareRu(a.name, c.name));
     const playlists = (game.playlists?.contents ?? []).sort((a, c) => compareRu(a.name, c.name));
@@ -498,13 +682,14 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onGoSceneBeat(_ev, target) {
-    await launchSessionBeatById(target.dataset.id);
+    await launchSessionBeatById(target.dataset.id, { chronicleId: this.#currentChronicleId() });
     this.render();
   }
 
   static async #onDeleteSceneBeat(_ev, target) {
     const hub = readCampaignHub();
-    hub.session.scenes = hub.session.scenes.filter(x => x.id !== target.dataset.id);
+    const slice = hubSlice(hub, this.#currentChronicleId(hub));
+    slice.session.scenes = slice.session.scenes.filter(x => x.id !== target.dataset.id);
     await saveCampaignHub(hub);
     this.render();
   }
@@ -513,14 +698,16 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const text = String(this.element?.querySelector('input[name="secText"]')?.value ?? "").trim();
     if (!text) return;
     const hub = readCampaignHub();
-    hub.session.secrets.push({ id: foundry.utils.randomID(), text, done: false });
+    const slice = hubSlice(hub, this.#currentChronicleId(hub));
+    slice.session.secrets.push({ id: foundry.utils.randomID(), text, done: false });
     await saveCampaignHub(hub);
     this.render();
   }
 
   static async #onToggleSecret(_ev, target) {
     const hub = readCampaignHub();
-    const s = hub.session.secrets.find(x => x.id === target.dataset.id);
+    const slice = hubSlice(hub, this.#currentChronicleId(hub));
+    const s = slice.session.secrets.find(x => x.id === target.dataset.id);
     if (!s) return;
     s.done = !s.done;
     await saveCampaignHub(hub);
@@ -529,7 +716,8 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async #onSendSecretChat(_ev, target) {
     const hub = readCampaignHub();
-    const s = hub.session.secrets.find(x => x.id === target.dataset.id);
+    const slice = hubSlice(hub, this.#currentChronicleId(hub));
+    const s = slice.session.secrets.find(x => x.id === target.dataset.id);
     if (!s) return;
     s.done = true;
     await saveCampaignHub(hub);
@@ -542,7 +730,8 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async #onSendSecretMystery(_ev, target) {
     const hub = readCampaignHub();
-    const s = hub.session.secrets.find(x => x.id === target.dataset.id);
+    const slice = hubSlice(hub, this.#currentChronicleId(hub));
+    const s = slice.session.secrets.find(x => x.id === target.dataset.id);
     if (!s) return;
     const inv = await import("../investigation/investigation.mjs").catch(() => null);
     const list = inv?.mysteries?.() ?? [];
@@ -565,18 +754,23 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async #onDeleteSecret(_ev, target) {
     const hub = readCampaignHub();
-    hub.session.secrets = hub.session.secrets.filter(x => x.id !== target.dataset.id);
+    const slice = hubSlice(hub, this.#currentChronicleId(hub));
+    slice.session.secrets = slice.session.secrets.filter(x => x.id !== target.dataset.id);
     await saveCampaignHub(hub);
     this.render();
   }
 
   static async #onToggleRecording() {
     const hub = readCampaignHub();
-    hub.log.recording = !hub.log.recording;
-    if (hub.log.recording) hub.log.startedAt = Date.now();
+    const cid = this.#currentChronicleId(hub);
+    const slice = hubSlice(hub, cid);
+    slice.log.recording = !slice.log.recording;
+    if (slice.log.recording) slice.log.startedAt = Date.now();
     await saveCampaignHub(hub);
     playSound("ui-click");
-    ui.notifications.info(hub.log.recording ? "Запись авто-летописи сессии включена." : "Запись авто-летописи остановлена.");
+    ui.notifications.info(slice.log.recording
+      ? `Запись авто-летописи («${chronicleMeta(cid).name}») включена.`
+      : `Запись авто-летописи («${chronicleMeta(cid).name}») остановлена.`);
     this.render();
   }
 
@@ -585,41 +779,46 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const text = String(root.querySelector('input[name="logText"]')?.value ?? "").trim();
     const isPublic = Boolean(root.querySelector('input[name="logPublic"]')?.checked);
     if (!text) return;
-    await appendSessionLog(text, { category: "manual", isPublic, force: true });
+    await appendSessionLog(text, { category: "manual", isPublic, force: true, chronicleId: this.#currentChronicleId() });
     this.render();
   }
 
   static async #onDeleteLogEntry(_ev, target) {
     const hub = readCampaignHub();
-    hub.log.entries = hub.log.entries.filter(e => e.id !== target.dataset.id);
+    const slice = hubSlice(hub, this.#currentChronicleId(hub));
+    slice.log.entries = slice.log.entries.filter(e => e.id !== target.dataset.id);
     await saveCampaignHub(hub);
     this.render();
   }
 
   static async #onClearLog() {
-    const ok = await DialogV2.confirm({ window: { title: "Очистить летопись" }, content: "<p>Удалить все записи текущей сессии?</p>", rejectClose: false });
+    const ok = await DialogV2.confirm({ window: { title: "Очистить летопись" }, content: "<p>Удалить все записи текущей сессии этой Хроники?</p>", rejectClose: false });
     if (!ok) return;
     const hub = readCampaignHub();
-    hub.log.entries = [];
+    const slice = hubSlice(hub, this.#currentChronicleId(hub));
+    slice.log.entries = [];
     await saveCampaignHub(hub);
     this.render();
   }
 
   static async #onCopyDiscordPublic() {
-    const md = buildDiscordRecap({ includeSecrets: false });
+    const md = buildDiscordRecap({ includeSecrets: false, chronicleId: this.#currentChronicleId() });
     await navigator.clipboard?.writeText?.(md).catch(() => {});
     ui.notifications.info("Публичная Discord-сводка скопирована в буфер обмена.");
   }
 
   static async #onCopyDiscordFull() {
-    const md = buildDiscordRecap({ includeSecrets: true });
+    const md = buildDiscordRecap({ includeSecrets: true, chronicleId: this.#currentChronicleId() });
     await navigator.clipboard?.writeText?.(md).catch(() => {});
     ui.notifications.info("Полная сводка ведущего скопирована в буфер обмена.");
   }
 
   static async #onSaveLogJournal() {
     const hub = readCampaignHub();
-    const md = buildDiscordRecap({ includeSecrets: true });
+    const cid = this.#currentChronicleId(hub);
+    const slice = hubSlice(hub, cid);
+    const meta = chronicleMeta(cid);
+    const md = buildDiscordRecap({ includeSecrets: true, chronicleId: cid });
     const html = md.split("\n").map(l => {
       if (l.startsWith("# ")) return `<h1>${esc(l.slice(2))}</h1>`;
       if (l.startsWith("## ")) return `<h2>${esc(l.slice(3))}</h2>`;
@@ -628,8 +827,9 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }).join("");
     const folder = game.folders.find(f => f.type === "JournalEntry" && f.name === "Летопись кампании")
       ?? await Folder.create({ name: "Летопись кампании", type: "JournalEntry", color: "#4d3c23" });
+    const prefix = meta.isAll ? "" : `[${meta.name}] `;
     const j = await JournalEntry.create({
-      name: `Сессия #${hub.session.number}: ${hub.session.title || "Летопись"}`,
+      name: `${prefix}Сессия #${slice.session.number}: ${slice.session.title || "Летопись"}`,
       folder: folder.id,
       pages: [{ name: "Хроника", type: "text", text: { content: html, format: 1 } }]
     });
@@ -649,11 +849,13 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onOpenPartyJournal() {
+    const cid = this.#currentChronicleId();
+    const opts = cid === "all" ? {} : { chronicleId: cid };
     if (typeof game.vedmak?.partyJournal?.open === "function") {
-      return game.vedmak.partyJournal.open();
+      return game.vedmak.partyJournal.open(opts);
     }
     const mod = await import("./party-journal.mjs").catch(() => null);
-    return mod?.openPartyJournal?.();
+    return mod?.openPartyJournal?.(opts);
   }
 
   static async #onToggleNpcPublic(_ev, target) {
@@ -679,6 +881,8 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const actor = await fromUuid(target.dataset.uuid);
     if (!actor) return;
     const cur = actor.getFlag(SYSTEM_ID, "npcMeta") ?? {};
+    const curCid = String(cur.chronicleId || "all");
+    const chOpts = listChronicles().map(c => `<option value="${esc(c.id)}"${c.id === curCid ? " selected" : ""}>${c.isAll ? "Общее (для всех хроник)" : esc(c.name)}</option>`).join("");
     const stOpts = Object.entries(NPC_STATUSES).map(([k, v]) => `<option value="${k}"${k === (cur.status || "alive") ? " selected" : ""}>${esc(v.label)}</option>`).join("");
     const attOpts = Object.entries(NPC_ATTITUDES).map(([k, v]) => `<option value="${k}"${k === String(cur.attitude ?? "0") ? " selected" : ""}>${esc(v)}</option>`).join("");
     const res = await DialogV2.prompt({
@@ -689,6 +893,7 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
         <div class="form-group"><label>Роль / род занятий</label><input type="text" name="role" value="${esc(cur.role ?? "")}" placeholder="Кузнец, солтыс, торговец редкостями…"></div>
         <div class="form-group"><label>Где находится (город / место)</label><input type="text" name="location" value="${esc(cur.location ?? "")}" placeholder="Новиград · корчма «Зимородок»"></div>
         <div class="form-group"><label>Фракция / круг</label><input type="text" name="faction" value="${esc(cur.faction ?? "")}" placeholder="Краснолюды / Нильфгаард / Вольные купцы"></div>
+        <div class="form-group"><label>Хроника / группа игроков</label><select name="chronicleId">${chOpts}</select></div>
         <div class="form-group"><label>Голос и манера речи</label><input type="text" name="voice" value="${esc(cur.voice ?? "")}" placeholder="Хриплый, щурится, теребит перстень"></div>
         <div class="form-group"><label>Отношение к отряду</label><select name="attitude">${attOpts}</select></div>
         <div class="form-group"><label>Статус</label><select name="status">${stOpts}</select></div>
@@ -701,11 +906,13 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
         label: "Сохранить",
         callback: (_e, btn) => {
           const f = btn.form.elements;
+          const nextCid = String(f.chronicleId?.value ?? "all");
           return {
             ...cur,
             role: String(f.role?.value ?? "").trim(),
             location: String(f.location?.value ?? "").trim(),
             faction: String(f.faction?.value ?? "").trim(),
+            chronicleId: nextCid === "all" ? "" : nextCid,
             voice: String(f.voice?.value ?? "").trim(),
             attitude: String(f.attitude?.value ?? "0"),
             status: String(f.status?.value ?? "alive"),
@@ -732,7 +939,8 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const goal = String(root.querySelector('input[name="frGoal"]')?.value ?? "").trim();
     const linkedClockId = String(root.querySelector('select[name="frClock"]')?.value ?? "");
     const hub = readCampaignHub();
-    hub.fronts.push({
+    const slice = hubSlice(hub, this.#currentChronicleId(hub));
+    slice.fronts.push({
       id: foundry.utils.randomID(),
       title, villain, goal, linkedClockId,
       status: "active",
@@ -753,7 +961,8 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     });
     if (!text) return;
     const hub = readCampaignHub();
-    const fr = hub.fronts.find(x => x.id === fId);
+    const slice = hubSlice(hub, this.#currentChronicleId(hub));
+    const fr = slice.fronts.find(x => x.id === fId);
     if (!fr) return;
     fr.portents.push({ id: foundry.utils.randomID(), text, done: false });
     await saveCampaignHub(hub);
@@ -762,7 +971,8 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async #onTogglePortent(_ev, target) {
     const hub = readCampaignHub();
-    const fr = hub.fronts.find(x => x.id === target.dataset.frontId);
+    const slice = hubSlice(hub, this.#currentChronicleId(hub));
+    const fr = slice.fronts.find(x => x.id === target.dataset.frontId);
     const p = fr?.portents?.find(x => x.id === target.dataset.portentId);
     if (!p) return;
     p.done = !p.done;
@@ -775,7 +985,8 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async #onDeleteFront(_ev, target) {
     const hub = readCampaignHub();
-    hub.fronts = hub.fronts.filter(x => x.id !== target.dataset.id);
+    const slice = hubSlice(hub, this.#currentChronicleId(hub));
+    slice.fronts = slice.fronts.filter(x => x.id !== target.dataset.id);
     await saveCampaignHub(hub);
     this.render();
   }
@@ -785,10 +996,22 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
 /*  Режиссёрский «Пуск эпизода» в 1 клик (Сцена + Музыка + Свет + Бой + Арт)  */
 /* -------------------------------------------------------------------------- */
 
-export async function launchSessionBeatById(beatId) {
+export async function launchSessionBeatById(beatId, { chronicleId = null } = {}) {
   if (!game.user?.isGM) return refuse("Запуск эпизода доступен только ведущему.");
   const hub = readCampaignHub();
-  const b = hub.session.scenes.find(x => x.id === beatId);
+  let targetCid = normalizeHubChronicleId(chronicleId ?? hub.activeChronicleId);
+  let b = hubSlice(hub, targetCid).session.scenes.find(x => x.id === beatId);
+  if (!b) {
+    const candidates = [["all", hub], ...Object.entries(hub.byChronicle ?? {})];
+    for (const [cid, sl] of candidates) {
+      const hit = sl?.session?.scenes?.find(x => x.id === beatId);
+      if (hit) {
+        b = hit;
+        targetCid = cid;
+        break;
+      }
+    }
+  }
   if (!b) return null;
   const doneSteps = [];
 
@@ -863,7 +1086,7 @@ export async function launchSessionBeatById(beatId) {
     doneSteps.push("часы +1");
   }
 
-  await appendSessionLog(`Запущен эпизод «${b.title}»${doneSteps.length ? ` (${doneSteps.join(", ")})` : ""}.`, { category: "scene", isPublic: true });
+  await appendSessionLog(`Запущен эпизод «${b.title}»${doneSteps.length ? ` (${doneSteps.join(", ")})` : ""}.`, { category: "scene", isPublic: true, chronicleId: targetCid });
   ui.notifications.info(`Эпизод «${b.title}» запущен${doneSteps.length ? `: ${doneSteps.join(" · ")}` : ""}.`);
   return { beat: b, steps: doneSteps };
 }
@@ -872,30 +1095,38 @@ export async function launchSessionBeatById(beatId) {
 /*  Мастер завершения сессии за 30 секунд («End-of-Session Wizard»)           */
 /* -------------------------------------------------------------------------- */
 
-export async function openEndSessionWizard() {
+export async function openEndSessionWizard({ chronicleId = null } = {}) {
   if (!game.user?.isGM) return refuse("Мастер завершения сессии доступен только ведущему.");
   const hub = readCampaignHub();
-  const s = hub.session;
+  const cid = normalizeHubChronicleId(chronicleId ?? hub.activeChronicleId);
+  const meta = chronicleMeta(cid);
+  const slice = hubSlice(hub, cid);
+  const s = slice.session;
   const party = partyActors();
   const clocks = readClocksStore().clocks;
   const doneBeats = (s.scenes ?? []).filter(x => x.done).length;
   const leftBeats = (s.scenes ?? []).filter(x => !x.done).length;
   const doneSecrets = (s.secrets ?? []).filter(x => x.done).length;
   const leftSecrets = (s.secrets ?? []).filter(x => !x.done).length;
-  const combatCnt = (hub.log?.entries ?? []).filter(e => e.category === "combat").length;
+  const combatCnt = (slice.log?.entries ?? []).filter(e => e.category === "combat").length;
   const suggestedIp = Math.max(2, Math.min(8, 2 + Math.min(2, doneBeats) + Math.min(2, combatCnt) + (doneSecrets >= 2 ? 1 : 0)));
-  const recapPreview = buildDiscordRecap({ includeSecrets: false });
+  const recapPreview = buildDiscordRecap({ includeSecrets: false, chronicleId: cid });
 
   const clocksHtml = clocks.length
     ? clocks.map(c => `<label class="vd-eos-chk"><input type="checkbox" name="tickClock" value="${esc(c.id)}"><span><b>${esc(c.name)}</b> (${c.filled}/${c.segments} → ${Math.min(c.segments, c.filled + 1)}/${c.segments})</span></label>`).join("")
     : `<div class="muted">Активных часов прогресса нет.</div>`;
 
+  const groupUids = new Set(!meta.isAll ? (meta.userIds ?? []) : []);
+  const matchedAny = groupUids.size && party.some(a => [...groupUids].some(uid => (a.ownership?.[uid] ?? 0) >= CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER));
   const heroesHtml = party.length
-    ? party.map(a => `<label class="vd-eos-chk"><input type="checkbox" name="ipHero" value="${esc(a.id)}" checked><span>${esc(a.name)}</span></label>`).join("")
+    ? party.map(a => {
+      const checked = !matchedAny || [...groupUids].some(uid => (a.ownership?.[uid] ?? 0) >= CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER);
+      return `<label class="vd-eos-chk"><input type="checkbox" name="ipHero" value="${esc(a.id)}"${checked ? " checked" : ""}><span>${esc(a.name)}</span></label>`;
+    }).join("")
     : `<div class="muted">Герои отряда не найдены.</div>`;
 
   const res = await DialogV2.wait({
-    window: { title: `Завершить сессию #${s.number}: ${s.title || "Итоги"}`, icon: "fa-solid fa-flag-checkered" },
+    window: { title: `Завершить сессию #${s.number}${meta.isAll ? "" : ` (${meta.name})`}: ${s.title || "Итоги"}`, icon: "fa-solid fa-flag-checkered" },
     classes: ["vedmak", "vedmak-dialog", "vd-eos-dlg"],
     position: { width: 580 },
     content: `<div class="vedmak-roll-dialog vd-eos-body">
@@ -965,21 +1196,22 @@ export async function openEndSessionWizard() {
   }
   if (res.clockIds.length) summary.push(`часы: ${res.clockIds.length}`);
   // 3. Discord-копия и Журнал
-  const md = buildDiscordRecap({ includeSecrets: false });
+  const md = buildDiscordRecap({ includeSecrets: false, chronicleId: cid });
   if (res.copyDiscord) {
     await navigator.clipboard?.writeText?.(md).catch(() => {});
     summary.push("Discord MD в буфере");
   }
   if (res.saveJournal) {
-    const fullMd = buildDiscordRecap({ includeSecrets: true });
+    const fullMd = buildDiscordRecap({ includeSecrets: true, chronicleId: cid });
     const html = fullMd.split("\n").map(l => {
       if (l.startsWith("# ")) return `<h1>${esc(l.slice(2))}</h1>`;
       if (l.startsWith("## ")) return `<h2>${esc(l.slice(3))}</h2>`;
       if (l.startsWith("- ")) return `<p>• ${esc(l.slice(2))}</p>`;
       return l ? `<p>${esc(l)}</p>` : "";
     }).join("");
+    const prefix = meta.isAll ? "" : `[${meta.name}] `;
     await JournalEntry.create({
-      name: `Сессия #${s.number}: ${s.title || "Летопись"}`,
+      name: `${prefix}Сессия #${s.number}: ${s.title || "Летопись"}`,
       pages: [{ name: "Хроника сессии", type: "text", text: { content: html } }]
     }).catch(() => {});
     summary.push("сохранено в Журнал");
@@ -987,14 +1219,15 @@ export async function openEndSessionWizard() {
   // 4. Перенос на следующую сессию
   if (res.rollover) {
     const fresh = readCampaignHub();
-    fresh.session.number = (Number(fresh.session.number) || 1) + 1;
-    fresh.session.title = `Сессия #${fresh.session.number}`;
-    fresh.session.scenes = (fresh.session.scenes ?? []).filter(x => !x.done);
-    fresh.session.secrets = (fresh.session.secrets ?? []).filter(x => !x.done);
-    fresh.log.recording = false;
-    fresh.log.entries = [];
+    const fSlice = hubSlice(fresh, cid);
+    fSlice.session.number = (Number(fSlice.session.number) || 1) + 1;
+    fSlice.session.title = `Сессия #${fSlice.session.number}`;
+    fSlice.session.scenes = (fSlice.session.scenes ?? []).filter(x => !x.done);
+    fSlice.session.secrets = (fSlice.session.secrets ?? []).filter(x => !x.done);
+    fSlice.log.recording = false;
+    fSlice.log.entries = [];
     await saveCampaignHub(fresh);
-    summary.push(`готова Сессия #${fresh.session.number}`);
+    summary.push(`готова Сессия #${fSlice.session.number}`);
   }
   foundry.applications.instances.get("vedmak-campaign-hub")?.render();
   ui.notifications.info(`Сессия завершена: ${summary.join(" · ") || "готово"}.`);

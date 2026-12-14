@@ -139,7 +139,10 @@ export function prepareGearContext(actor, context) {
     if (isContainer(item)) out.isBag = true;
     const chk = item.flags?.vedmak?.bankCheck;
     if (chk && !chk.cashed) out.canCashCheck = true;
-    if (item.flags?.vedmak?.tomeUuid) out.canReadTome = true;
+    if (item.flags?.vedmak?.tomeUuid || item.flags?.vedmak?.tomePageFrag) {
+      out.canReadTome = true;
+      out.isTomeFrag = Boolean(item.flags?.vedmak?.tomePageFrag);
+    }
     return out;
   };
   const known = new Set(Object.keys(CATS));

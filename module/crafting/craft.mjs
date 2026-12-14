@@ -664,8 +664,8 @@ export async function findRecipeFor(actor, itemName) {
  *  • ведьмачьи отвары (category === "decoctions") требуют Алкагест вместо Крепкого алкоголя.
  */
 export function effectiveComponents(recipe) {
-  const r = recipe.system;
-  const list = r.components.map(c => ({ name: c.name, quantity: c.quantity, alts: [] }));
+  const r = recipe?.system ?? {};
+  const list = (Array.isArray(r.components) ? r.components : []).map(c => ({ name: c.name, quantity: c.quantity, alts: [] }));
   if (!peOpt("alcohestism") || !r.isFormula) return list;
   if (r.category === "elixirs") {
     const hasAlcohol = list.some(c => ["крепкий алкоголь", "алкагест", "белая чайка"].includes(normKey(c.name)))

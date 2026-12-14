@@ -17,29 +17,40 @@ export const SOUNDBOARD_GROUPS = [
     pads: [
       { key: "swing", label: "Взмах меча" },
       { key: "swing-heavy", label: "Тяжёлый удар" },
+      { key: "hit", label: "Попадание" },
+      { key: "hit-crit", label: "Критический удар" },
       { key: "parry", label: "Парирование" },
       { key: "block", label: "Блок щитом" },
+      { key: "armor-hit", label: "Удар по латам" },
+      { key: "miss", label: "Промах / свист" },
       { key: "bow", label: "Выстрел лука" },
       { key: "crossbow", label: "Арбалет" },
+      { key: "arrow-hit", label: "Удар стрелы" },
       { key: "reload", label: "Перезарядка" },
       { key: "grapple", label: "Захват / борьба" },
+      { key: "sword-draw", label: "Обнажить сталь" },
       { key: "blood", label: "Кровь / рана" },
       { key: "death", label: "Повержен" }
     ]
   },
   {
-    id: "monsters", label: "Чудовища и опасность", icon: "fa-skull",
+    id: "monsters", label: "Чудовища, звери и угроза", icon: "fa-skull",
     pads: [
       { key: "monster-roar", label: "Рёв чудовища" },
       { key: "monster-bite", label: "Укус" },
       { key: "monster-claw", label: "Когти" },
+      { key: "wolf-howl", label: "Волчий вой" },
+      { key: "crow-caw", label: "Карканье ворона" },
+      { key: "wings-flap", label: "Взмах крыльев" },
       { key: "fury", label: "Стук сердца" },
+      { key: "medallion-hum", label: "Дрожь медальона" },
+      { key: "trap-snap", label: "Щелчок капкана" },
       { key: "bomb", label: "Взрыв бомбы" },
       { key: "harvest", label: "Разделка туши" }
     ]
   },
   {
-    id: "magic", label: "Магия и Знаки", icon: "fa-wand-sparkles",
+    id: "magic", label: "Магия, Знаки и порталы", icon: "fa-wand-sparkles",
     pads: [
       { key: "aard", label: "Знак Аард" },
       { key: "igni", label: "Знак Игни" },
@@ -48,19 +59,40 @@ export const SOUNDBOARD_GROUPS = [
       { key: "yrden", label: "Знак Ирден" },
       { key: "spell", label: "Заклинание" },
       { key: "hex", label: "Порча / проклятие" },
-      { key: "ritual", label: "Ритуал" }
+      { key: "ritual", label: "Ритуал" },
+      { key: "portal", label: "Открытие портала" },
+      { key: "teleport", label: "Телепортация" },
+      { key: "thunder-strike", label: "Удар молнии / гром" },
+      { key: "glass-shatter", label: "Звон стекла / склянки" },
+      { key: "ghost-wail", label: "Вой призрака" }
     ]
   },
   {
-    id: "world", label: "Мир, таверна и ремесло", icon: "fa-fire",
+    id: "tavern", label: "Таверна, город и звон монет", icon: "fa-beer-mug-empty",
+    pads: [
+      { key: "tavern-mug", label: "Кружки в таверне" },
+      { key: "tavern-dice", label: "Кости в таверне" },
+      { key: "crowd-cheer", label: "Клич / тост толпы" },
+      { key: "lute-chord", label: "Аккорд лютни" },
+      { key: "ui-coin", label: "Звон монет" },
+      { key: "coins-pouch", label: "Кошель о стол" },
+      { key: "door-heavy", label: "Тяжёлая дверь" },
+      { key: "bell-alarm", label: "Набат / колокол" },
+      { key: "chains-rattle", label: "Лязг цепей" }
+    ]
+  },
+  {
+    id: "world", label: "Дорога, привал и ремесло", icon: "fa-fire",
     pads: [
       { key: "torch-on", label: "Зажечь факел" },
       { key: "torch-off", label: "Потушить огонь" },
       { key: "camp", label: "Костёр / привал" },
-      { key: "parchment", label: "Пергамент / письмо" },
-      { key: "tavern-mug", label: "Кружки в таверне" },
-      { key: "tavern-dice", label: "Кости в таверне" },
+      { key: "wind-gust", label: "Порыв ветра" },
+      { key: "water-splash", label: "Плеск воды" },
       { key: "map-march", label: "Марш по карте" },
+      { key: "horse-gallop", label: "Топот копыт" },
+      { key: "lockpick", label: "Отмычка / замок" },
+      { key: "chest-open", label: "Скрип сундука" },
       { key: "drink", label: "Выпить эликсир" },
       { key: "oil", label: "Нанести масло" },
       { key: "craft-forge", label: "Кузня / молот" },
@@ -68,6 +100,23 @@ export const SOUNDBOARD_GROUPS = [
       { key: "craft-rune", label: "Гравировка руны" },
       { key: "equip-weapon", label: "Достать клинок" },
       { key: "equip-armor", label: "Надеть броню" }
+    ]
+  },
+  {
+    id: "signals", label: "Фолианты, война и сигналы", icon: "fa-scroll",
+    pads: [
+      { key: "parchment", label: "Лист пергамента" },
+      { key: "tome-cover", label: "Переплёт фолианта" },
+      { key: "tome-wax", label: "Слом сургуча" },
+      { key: "tome-stone", label: "Каменная плита" },
+      { key: "tome-quill", label: "Скрип пера" },
+      { key: "war-horn", label: "Боевой рог" },
+      { key: "war-drums", label: "Боевые барабаны" },
+      { key: "ui-turn", label: "Смена хода" },
+      { key: "ui-success", label: "Успех" },
+      { key: "ui-crit", label: "Крит / триумф" },
+      { key: "ui-fail", label: "Провал" },
+      { key: "ui-fumble", label: "Критическая ошибка" }
     ]
   }
 ];
@@ -137,7 +186,7 @@ export class SoundboardApp extends HandlebarsApplicationMixin(ApplicationV2) {
     id: "vedmak-soundboard",
     classes: ["vedmak", "vd-tool-win", "vd-soundboard"],
     window: { title: "Аудиопульт ведущего", icon: "fa-solid fa-music", resizable: true },
-    position: { width: 780, height: 620 },
+    position: { width: 840, height: 680 },
     actions: {
       playSfx: SoundboardApp.#onPlaySfx,
       togglePlaylist: SoundboardApp.#onTogglePlaylist,
@@ -149,6 +198,9 @@ export class SoundboardApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static PARTS = {
     body: { template: "systems/vedmak/templates/apps/soundboard.hbs", scrollable: [".vd-sb-scroll"] }
   };
+
+  #searchQuery = "";
+  #localOnly = false;
 
   static open() {
     if (!game.user?.isGM) return refuse("Аудиопульт доступен только ведущему.");
@@ -173,12 +225,57 @@ export class SoundboardApp extends HandlebarsApplicationMixin(ApplicationV2) {
       ...g,
       pads: g.pads.filter(p => p.key in SOUNDS)
     }));
-    return { playlists, groups, autoCfg: cfg };
+    const totalPads = groups.reduce((s, g) => s + g.pads.length, 0);
+    return {
+      playlists,
+      groups,
+      autoCfg: cfg,
+      totalPads,
+      searchQuery: this.#searchQuery,
+      localOnly: this.#localOnly
+    };
+  }
+
+  async _onRender(context, options) {
+    await super._onRender(context, options);
+    const root = this.element;
+    if (!root) return;
+    const applyFilter = () => {
+      const q = this.#searchQuery.trim().toLowerCase();
+      for (const sec of root.querySelectorAll(".vd-sb-group")) {
+        let vis = 0;
+        for (const pad of sec.querySelectorAll(".vd-sb-pad")) {
+          const hay = `${pad.dataset.key || ""} ${pad.textContent || ""}`.toLowerCase();
+          const show = !q || hay.includes(q);
+          pad.hidden = !show;
+          if (show) vis++;
+        }
+        sec.hidden = q && vis === 0;
+      }
+    };
+    applyFilter();
+    if (root.dataset.vdSbBound) return;
+    root.dataset.vdSbBound = "1";
+    root.addEventListener("input", ev => {
+      const inp = ev.target;
+      if (inp instanceof HTMLInputElement && inp.name === "sbSearch") {
+        this.#searchQuery = String(inp.value ?? "");
+        applyFilter();
+      }
+    });
+    root.addEventListener("change", ev => {
+      const inp = ev.target;
+      if (inp instanceof HTMLInputElement && inp.name === "sbLocalOnly") {
+        this.#localOnly = Boolean(inp.checked);
+      }
+    });
   }
 
   static #onPlaySfx(_ev, target) {
     const key = target.dataset.key;
-    if (key) broadcastGmSound(key);
+    if (!key) return;
+    if (this.#localOnly) playSound(key);
+    else broadcastGmSound(key);
   }
 
   static async #onTogglePlaylist(_ev, target) {

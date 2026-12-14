@@ -90,7 +90,10 @@ export class TomeJournalSheet extends HandlebarsApplicationMixin(DocumentSheetV2
       savePageSettings: act("savePageSettings"),
       showToPlayers: act("showToPlayers"),
       giveAsItem: act("giveAsItem"),
-      openStandardSheet: act("openStandardSheet")
+      openStandardSheet: act("openStandardSheet"),
+      zoomIn: act("zoomIn"),
+      zoomOut: act("zoomOut"),
+      zoomReset: act("zoomReset")
     }
   };
 
@@ -112,7 +115,10 @@ export class TomeJournalSheet extends HandlebarsApplicationMixin(DocumentSheetV2
     runeGlow: false,
     lensOn: false,
     lensBypass: false,
-    playerPreview: false
+    playerPreview: false,
+    zoom: 1,
+    panX: 0,
+    panY: 0
   };
 
   async render(options = {}, _options = {}) {

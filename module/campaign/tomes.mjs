@@ -689,13 +689,13 @@ export async function openCreateTomeDialog({
 /*  Привязка книги к физическому предмету `gear` и показ «Положить на стол»   */
 /* -------------------------------------------------------------------------- */
 
-export async function giveTomeAsItem(journal, targetActor = null) {
+export async function giveTomeAsItem(journal, targetActor = undefined) {
   if (!game.user?.isGM || !journal) return refuse("Выдавать книгу предметом может только ведущий.");
   const cfg = getTomeConfig(journal);
   const fmt = TOME_FORMATS[cfg.format] ?? TOME_FORMATS.tome;
 
   let actor = targetActor;
-  if (!actor) {
+  if (actor === undefined) {
     const heroes = game.actors.filter(a => a.type === "character" && a.hasPlayerOwner);
     const opts = [
       `<option value="__world__">— В каталог предметов мира —</option>`,
@@ -752,22 +752,28 @@ export async function giveTomeAsItem(journal, targetActor = null) {
   if (actor) {
     const [it] = await actor.createEmbeddedDocuments("Item", [itemData]);
     created = it ?? null;
-    // Дать владельцам этого героя право Наблюдателя на фолиант
+    // Дать владельцам этого героя право Наблюдателя на фолиант и закрепить лист фолианта
     const owners = game.users.filter(u => !u.isGM && actor.testUserPermission(u, "OWNER"));
-    if (owners.length) {
-      const own = foundry.utils.deepClone(journal.ownership ?? {});
-      let changed = false;
-      for (const u of owners) {
-        if ((own[u.id] ?? 0) < CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER) {
-          own[u.id] = CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER;
-          changed = true;
-        }
+    const own = foundry.utils.deepClone(journal.ownership ?? {});
+    let changed = false;
+    for (const u of owners) {
+      if ((own[u.id] ?? 0) < CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER) {
+        own[u.id] = CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER;
+        changed = true;
       }
-      if (changed) await journal.update({ ownership: own });
     }
+    const upd = {};
+    if (changed) upd.ownership = own;
+    if (journal.getFlag?.("core", "sheetClass") !== TOME_SHEET_CLASS) {
+      upd["flags.core.sheetClass"] = TOME_SHEET_CLASS;
+    }
+    if (Object.keys(upd).length) await journal.update(upd);
     ui.notifications.info(`«${journal.name}» выдан персонажу ${actor.name}.`);
   } else {
     created = await Item.create(itemData);
+    if (journal.getFlag?.("core", "sheetClass") !== TOME_SHEET_CLASS) {
+      await journal.update({ "flags.core.sheetClass": TOME_SHEET_CLASS }).catch(() => {});
+    }
     ui.notifications.info(`Создан предмет мира «${journal.name}».`);
   }
   if (created) {
@@ -787,16 +793,24 @@ export async function openTomeFromItem(item) {
   const doc = await fromUuid(uuid).catch(() => null);
   if (!doc || doc.documentName !== "JournalEntry") return refuse("Связанный фолиант не найден.");
   if (!game.user?.isGM && !doc.testUserPermission(game.user, "OBSERVER")) {
-    return refuse("У вас пока нет доступа к содержимому этой книги.");
+    const claim = await tomeOp({ op: "claimFromItem", journalId: doc.id, itemUuid: item.uuid });
+    if (!claim?.ok) return refuse(claim?.error || "У вас пока нет доступа к содержимому этой книги.");
+    for (let t = 0; t < 10 && !doc.testUserPermission(game.user, "OBSERVER"); t++) {
+      await new Promise(r => setTimeout(r, 60));
+    }
+  }
+  if (doc.sheet?.constructor?.name !== "TomeJournalSheet" && isTomeJournal(doc)) {
+    const { TomeJournalSheet } = await import("../sheets/tome-sheet.mjs");
+    return new TomeJournalSheet({ document: doc }).render({ force: true });
   }
   return doc.sheet.render({ force: true });
 }
 
 /** Выдать вырванную страницу отдельным физическим клочком-предметом в инвентарь (квест «Собери страницы»). */
-export async function giveTornPageAsItem(journal, page, targetActor = null) {
+export async function giveTornPageAsItem(journal, page, targetActor = undefined) {
   if (!game.user?.isGM || !journal || !page) return refuse("Выдавать вырванную страницу может только ведущий.");
   let actor = targetActor;
-  if (!actor) {
+  if (actor === undefined) {
     const heroes = game.actors.filter(a => a.type === "character" && a.hasPlayerOwner);
     const opts = [
       `<option value="__world__">— В каталог предметов мира —</option>`,
@@ -875,9 +889,21 @@ export async function restoreTornPageFromItem(item) {
   if (!res?.ok) return refuse(res?.error || "Не удалось вклеить лист в фолиант.");
   playSound("tome-cover");
   ui.notifications.info(`Страница «${res.pageName || frag.pageName}» вклеена обратно в фолиант!`);
-  const doc = game.journal?.get(frag.journalId);
-  if (doc && (game.user?.isGM || doc.testUserPermission(game.user, "OBSERVER"))) {
-    await doc.sheet.render({ force: true, pageId: frag.pageId, vedmakStartClosed: false });
+  const doc = game.journal?.get(frag.journalId) ?? await fromUuid(frag.journalUuid || "").catch(() => null);
+  if (doc) {
+    if (!game.user?.isGM && !doc.testUserPermission(game.user, "OBSERVER")) {
+      for (let t = 0; t < 10 && !doc.testUserPermission(game.user, "OBSERVER"); t++) {
+        await new Promise(r => setTimeout(r, 60));
+      }
+    }
+    if (game.user?.isGM || doc.testUserPermission(game.user, "OBSERVER")) {
+      if (doc.sheet?.constructor?.name !== "TomeJournalSheet" && isTomeJournal(doc)) {
+        const { TomeJournalSheet } = await import("../sheets/tome-sheet.mjs");
+        await new TomeJournalSheet({ document: doc }).render({ force: true, pageId: frag.pageId, vedmakStartClosed: false });
+      } else {
+        await doc.sheet.render({ force: true, pageId: frag.pageId, vedmakStartClosed: false });
+      }
+    }
   }
   return true;
 }
@@ -1112,12 +1138,82 @@ function userHasPageDecoded(user, pageCfg, actor = null) {
   return false;
 }
 
+async function grantJournalObserverForUser(journal, userId) {
+  if (!journal || !userId) return;
+  const own = foundry.utils.deepClone(journal.ownership ?? {});
+  const upd = {};
+  if ((own[userId] ?? 0) < CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER) {
+    own[userId] = CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER;
+    upd.ownership = own;
+  }
+  if (journal.getFlag?.("core", "sheetClass") !== TOME_SHEET_CLASS && isTomeJournal(journal)) {
+    upd["flags.core.sheetClass"] = TOME_SHEET_CLASS;
+  }
+  if (Object.keys(upd).length) await journal.update(upd);
+}
+
+function userHoldsTomeItem(user, itemDoc, journal) {
+  if (!user || !itemDoc || itemDoc.documentName !== "Item" || !journal) return false;
+  const linkedUuid = String(itemDoc.getFlag?.(SYSTEM_ID, TOME_ITEM_FLAG) ?? "").trim();
+  const frag = itemDoc.getFlag?.(SYSTEM_ID, TOME_FRAG_FLAG);
+  const matchesJournal = linkedUuid === journal.uuid || frag?.journalId === journal.id;
+  if (!matchesJournal) return false;
+  if (itemDoc.testUserPermission(user, "OWNER") || itemDoc.parent?.testUserPermission(user, "OWNER")) return true;
+  if (itemDoc.parent?.type === "loot" && itemDoc.parent.testUserPermission(user, "OBSERVER")) return true;
+  return false;
+}
+
 async function handleTomeOp(payload = {}, userId) {
   const user = game.users.get(userId);
   if (!user) return { ok: false, error: "Пользователь не найден." };
   const op = String(payload.op ?? "");
   const { journal, page } = getJournalAndPage(payload.journalId, payload.pageId);
   if (!journal) return { ok: false, error: "Фолиант не найден." };
+
+  /* --- 0. Автовыдача доступа Наблюдателя, если у игрока на руках физический предмет-книга --- */
+  if (op === "claimFromItem") {
+    if (userCanSeeJournal(user, journal)) {
+      if (journal.getFlag?.("core", "sheetClass") !== TOME_SHEET_CLASS && isTomeJournal(journal)) {
+        await journal.update({ "flags.core.sheetClass": TOME_SHEET_CLASS }).catch(() => {});
+      }
+      return { ok: true, already: true };
+    }
+    const itemDoc = payload.itemUuid ? await fromUuid(String(payload.itemUuid)).catch(() => null) : null;
+    if (!userHoldsTomeItem(user, itemDoc, journal)) {
+      return { ok: false, error: "Предмет не привязан к этой книге или не принадлежит вам." };
+    }
+    await grantJournalObserverForUser(journal, user.id);
+    return { ok: true, granted: true };
+  }
+
+  /* --- 0b. Вклеить вырванную страницу с помощью предмета-клочка (и открыть фолиант) --- */
+  if (op === "restoreTornPage") {
+    if (!page) return { ok: false, error: "Страница не найдена в этом фолианте." };
+    const pCfgTorn = getPageConfig(page);
+    if (!user.isGM) {
+      const itemDoc = payload.itemUuid ? await fromUuid(String(payload.itemUuid)).catch(() => null) : null;
+      if (!itemDoc || itemDoc.documentName !== "Item") return { ok: false, error: "Нужен предмет вырванного листа." };
+      const ownerActor = itemDoc.parent;
+      if (!ownerActor || !userOwnsAny(userId, ownerActor)) return { ok: false, error: "Этот фрагмент вам не принадлежит." };
+      const frag = itemDoc.getFlag?.(SYSTEM_ID, TOME_FRAG_FLAG);
+      if (!frag || frag.journalId !== journal.id || frag.pageId !== page.id) {
+        return { ok: false, error: "Этот клочок не подходит к данному фолианту." };
+      }
+      await grantJournalObserverForUser(journal, user.id);
+      if (!pCfgTorn.torn) return { ok: true, already: true, pageName: page.name };
+      const qty = Number(itemDoc.system?.quantity) || 1;
+      if (qty > 1) await itemDoc.update({ "system.quantity": qty - 1 });
+      else await itemDoc.delete();
+      await postCard(ownerActor, `Страница вклеена: ${page.name}`,
+        `<p>Вырванный лист возвращён в фолиант «${esc(journal.name)}».</p>`,
+        { icon: "fa-solid fa-book-open", cls: "item" });
+    } else if (!pCfgTorn.torn) {
+      return { ok: true, already: true, pageName: page.name };
+    }
+    await page.setFlag(SYSTEM_ID, TOME_PAGE_FLAG, { ...pCfgTorn, torn: false });
+    return { ok: true, pageName: page.name };
+  }
+
   if (!userCanSeeJournal(user, journal)) return { ok: false, error: "Нет доступа к этому фолианту." };
 
   const cfg = getTomeConfig(journal);
@@ -1250,31 +1346,6 @@ async function handleTomeOp(payload = {}, userId) {
       flags: { [SYSTEM_ID]: { [TOME_PAGE_FLAG]: pCfg } }
     }]);
     return { ok: true, pageId: created?.id ?? "" };
-  }
-
-  /* --- 2f. Вклеить вырванную страницу обратно с помощью предмета-клочка из инвентаря --- */
-  if (op === "restoreTornPage") {
-    if (!page) return { ok: false, error: "Страница не найдена в этом фолианте." };
-    const pCfgTorn = getPageConfig(page);
-    if (!pCfgTorn.torn) return { ok: true, already: true, pageName: page.name };
-    if (!user.isGM) {
-      const itemDoc = payload.itemUuid ? await fromUuid(String(payload.itemUuid)).catch(() => null) : null;
-      if (!itemDoc || itemDoc.documentName !== "Item") return { ok: false, error: "Нужен предмет вырванного листа." };
-      const ownerActor = itemDoc.parent;
-      if (!ownerActor || !userOwnsAny(userId, ownerActor)) return { ok: false, error: "Этот фрагмент вам не принадлежит." };
-      const frag = itemDoc.getFlag?.(SYSTEM_ID, TOME_FRAG_FLAG);
-      if (!frag || frag.journalId !== journal.id || frag.pageId !== page.id) {
-        return { ok: false, error: "Этот клочок не подходит к данному фолианту." };
-      }
-      const qty = Number(itemDoc.system?.quantity) || 1;
-      if (qty > 1) await itemDoc.update({ "system.quantity": qty - 1 });
-      else await itemDoc.delete();
-      await postCard(ownerActor, `Страница вклеена: ${page.name}`,
-        `<p>Вырванный лист возвращён в фолиант «${esc(journal.name)}».</p>`,
-        { icon: "fa-solid fa-book-open", cls: "item" });
-    }
-    await page.setFlag(SYSTEM_ID, TOME_PAGE_FLAG, { ...pCfgTorn, torn: false });
-    return { ok: true, pageName: page.name };
   }
 
   if (!page) return { ok: false, error: "Страница не найдена." };

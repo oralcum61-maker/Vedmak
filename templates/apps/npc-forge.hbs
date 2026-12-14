@@ -1,9 +1,12 @@
 <div class="vd-tool-shell vd-nf-shell">
   <header class="vd-tool-head">
     <div class="vd-tool-ident">
-      <img class="vd-nf-portrait" src="{{bp.img}}" alt="{{bp.name}}">
-      <div>
-        <div class="vd-tool-kicker">Гуманоидный НИП · Инвентарь, кошелёк и приёмы</div>
+      <button type="button" class="vd-nf-portrait-btn" data-action="cyclePortrait" data-tooltip="Нажмите, чтобы сменить портрет архетипа">
+        <img class="vd-nf-portrait" src="{{bp.img}}" alt="{{bp.name}}">
+        <span class="vd-nf-portrait-ico" aria-hidden="true"><i class="fa-solid fa-rotate"></i></span>
+      </button>
+      <div class="vd-nf-ident-body">
+        <div class="vd-tool-kicker">Универсальная Кузница НИП · {{bp.raceLabel}} · {{bp.archetypeLabel}}</div>
         <div class="vd-nf-name-row">
           <input type="text" name="npcName" value="{{bp.name}}" placeholder="Имя НИП">
           <button type="button" class="vd-tbtn" data-action="rerollName" data-tooltip="Новое лорное имя"><i class="fa-solid fa-dice"></i></button>
@@ -17,9 +20,6 @@
     <label><span>Раса</span>
       <select name="race">{{#each races}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}</select>
     </label>
-    <label><span>Архетип / роль</span>
-      <select name="archetype">{{#each archetypes}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}</select>
-    </label>
     <label><span>Уровень угрозы</span>
       <select name="threat">{{#each threats}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}</select>
     </label>
@@ -29,6 +29,34 @@
     <label><span>Пол</span>
       <select name="gender">{{#each genders}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}</select>
     </label>
+    <label><span>Отношение</span>
+      <select name="disposition">{{#each dispositions}}<option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}</select>
+    </label>
+  </section>
+
+  {{!-- Кнопки архетипов по категориям (Бойцы, Маги, Придворные, Простолюдины) --}}
+  <section class="vd-tool-card vd-nf-arch-card">
+    <div class="vd-nf-arch-head">
+      <div class="vd-nf-arch-tabs" role="tablist" aria-label="Категории архетипов">
+        {{#each archGroups}}
+        <button type="button" class="vd-nf-grp-btn{{#if active}} is-on{{/if}}" data-action="selectArchGroup" data-group="{{key}}">
+          <i class="fa-solid {{icon}}"></i> {{label}}
+        </button>
+        {{/each}}
+      </div>
+      <label class="vd-chk vd-nf-auto-chk" data-tooltip="Автоматически подставлять рекомендуемый ранг угрозы при смене архетипа">
+        <input type="checkbox" name="autoThreat"{{#if opts.autoThreat}} checked{{/if}}>
+        <span>Авто-ранг</span>
+      </label>
+    </div>
+    <div class="vd-nf-arch-grid">
+      {{#each archetypes}}
+      <button type="button" class="vd-nf-arch-btn{{#if selected}} is-on{{/if}}" data-action="selectArchetype" data-archetype="{{key}}" data-tooltip="{{label}}">
+        <i class="fa-solid {{icon}}"></i>
+        <span>{{shortLabel}}</span>
+      </button>
+      {{/each}}
+    </div>
   </section>
 
   <div class="vd-nf-scroll">
@@ -46,7 +74,11 @@
         {{#each statList}}
         <div class="vd-nf-stat" data-tooltip="{{label}}">
           <span class="k">{{abbr}}</span>
-          <b class="v">{{value}}</b>
+          <div class="vd-nf-stat-val">
+            <button type="button" class="vd-nf-sstep" data-action="adjStat" data-stat="{{key}}" data-delta="-1" aria-label="Уменьшить {{label}}">−</button>
+            <b class="v">{{value}}</b>
+            <button type="button" class="vd-nf-sstep" data-action="adjStat" data-stat="{{key}}" data-delta="1" aria-label="Увеличить {{label}}">+</button>
+          </div>
         </div>
         {{/each}}
       </div>
@@ -59,7 +91,7 @@
 
     <div class="vd-tool-card">
       <div class="vd-card-top">
-        <h3>Личность, внешность и секрет</h3>
+        <h3>Личность, роль в мире и секрет</h3>
         <button type="button" class="vd-tbtn sm" data-action="rerollFlavor"><i class="fa-solid fa-shuffle"></i> Новые черты</button>
       </div>
       <div class="vd-nf-flavor">
@@ -67,6 +99,8 @@
         <label><span>Характер</span><input type="text" name="npcTrait" value="{{bp.trait}}"></label>
         <label><span>Мотивация</span><input type="text" name="npcMotivation" value="{{bp.motivation}}"></label>
         <label><span>Секрет / зацепка</span><input type="text" name="npcSecret" value="{{bp.secret}}"></label>
+        <label><span>Организация / фракция</span><input type="text" name="npcOrg" value="{{bp.organization}}"></label>
+        <label><span>Локация / место</span><input type="text" name="npcLocation" value="{{bp.location}}" placeholder="Напр. Новиград, порт"></label>
       </div>
     </div>
 
@@ -74,13 +108,14 @@
       <div class="vd-card-top">
         <h3>Подбираемое снаряжение из компендиумов</h3>
         <div class="vd-nf-checks">
+          <label class="vd-chk" data-tooltip="Не выдавать оружие и доспехи — только кошель и бытовые вещи"><input type="checkbox" name="peacefulMode"{{#if opts.peaceful}} checked{{/if}}> Мирный</label>
           {{#if ctEnabled}}<label class="vd-chk"><input type="checkbox" name="includeTechniques"{{#if opts.includeTechniques}} checked{{/if}}> Приёмы ({{bp.techCount}})</label>{{/if}}
           {{#if bp.spellCount}}<label class="vd-chk"><input type="checkbox" name="includeSpells"{{#if opts.includeSpells}} checked{{/if}}> Магия ({{bp.spellCount}})</label>{{/if}}
         </div>
       </div>
       <div class="vd-nf-gear-preview">
-        <div><b>Оружие:</b> {{#each bp.weaponNames}}{{#if @index}}, {{/if}}{{this}}{{/each}}</div>
-        <div><b>Броня:</b> {{#each bp.armorNames}}{{#if @index}}, {{/if}}{{this}}{{/each}}</div>
+        <div><b>Оружие:</b> {{#if bp.weaponNames.length}}{{#each bp.weaponNames}}{{#if @index}}, {{/if}}{{this}}{{/each}}{{else}}<span class="muted">без оружия (мирный)</span>{{/if}}</div>
+        <div><b>Броня:</b> {{#if bp.armorNames.length}}{{#each bp.armorNames}}{{#if @index}}, {{/if}}{{this}}{{/each}}{{else}}<span class="muted">повседневная одежда</span>{{/if}}</div>
         <div><b>Снаряжение:</b> {{#each bp.gearNames}}{{#if @index}}, {{/if}}{{this}}{{/each}}</div>
       </div>
     </div>
@@ -89,6 +124,11 @@
   <footer class="vd-tool-foot">
     <div class="vd-nf-foot-opts">
       <label class="vd-inline-fld"><span>Папка:</span><input type="text" name="folderName" value="{{opts.folderName}}" placeholder="Без папки"></label>
+      <div class="vd-nf-count-seg" role="group" aria-label="Количество НИП">
+        {{#each countChoices}}
+        <button type="button" class="vd-nf-cnt-btn{{#if active}} is-on{{/if}}" data-action="setCount" data-count="{{n}}">×{{n}}</button>
+        {{/each}}
+      </div>
       {{#if relMaps.length}}
       <label class="vd-inline-fld"><span>Карта связей:</span>
         <select name="relMapId">{{#each relMaps}}<option value="{{id}}"{{#if selected}} selected{{/if}}>{{name}}</option>{{/each}}</select>

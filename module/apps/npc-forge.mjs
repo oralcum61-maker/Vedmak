@@ -100,10 +100,26 @@ export const FORGE_THREATS = {
   }
 };
 
+export const FORGE_ARCHETYPE_GROUPS = [
+  { key: "all",    label: "Все роли",             icon: "fa-layer-group" },
+  { key: "combat", label: "Бойцы",                icon: "fa-swords" },
+  { key: "arcane", label: "Маги и вера",          icon: "fa-wand-sparkles" },
+  { key: "court",  label: "Придворные и интриги", icon: "fa-crown" },
+  { key: "folk",   label: "Простолюдины",         icon: "fa-wheat-awn" }
+];
+
 export const FORGE_ARCHETYPES = {
+  // ─── Бойцы ───
   guard: {
+    group: "combat", icon: "fa-shield-halved", shortLabel: "Стражник",
     label: "Стражник / Солдат",
+    defaultThreat: "grunt", defaultDisposition: 0,
     img: "systems/vedmak/assets/fan/people/art-prof-warrior.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-warrior.webp",
+      "systems/vedmak/assets/fan/people/art-gwent-roche.webp",
+      "systems/vedmak/assets/fan/people/art-prof-mercenary.webp"
+    ],
     primaryStats: ["ref", "body", "will"],
     mainSkills: ["swordsmanship", "staffSpear", "awareness", "dodge", "courage"],
     secSkills: ["brawling", "intimidation", "athletics", "crossbow", "physique"],
@@ -112,9 +128,70 @@ export const FORGE_ARCHETYPES = {
     gear: ["Факел", "Наручники", "Свисток"],
     org: "Гарнизон / патруль"
   },
+  mercenary: {
+    group: "combat", icon: "fa-sword", shortLabel: "Боец / Наёмник",
+    label: "Боец / Наёмник",
+    defaultThreat: "veteran", defaultDisposition: 0,
+    img: "systems/vedmak/assets/fan/people/art-prof-mercenary.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-mercenary.webp",
+      "systems/vedmak/assets/fan/people/art-prof-swordmaster.webp",
+      "systems/vedmak/assets/fan/people/art-prof-warrior.webp"
+    ],
+    primaryStats: ["ref", "body", "dex"],
+    mainSkills: ["swordsmanship", "melee", "dodge", "athletics", "courage"],
+    secSkills: ["riding", "awareness", "intimidation", "tactics", "physique"],
+    weapons: ["Длинный меч", "Полуторный меч", "Боевой топор", "Моргенштерн"],
+    armors: ["Латный доспех", "Бригандина", "Стальной шлем", "Стальной щит"],
+    gear: ["Точильный камень", "Фляга", "Спальник"],
+    org: "Вольная рота"
+  },
+  knight: {
+    group: "combat", icon: "fa-chess-knight", shortLabel: "Рыцарь",
+    label: "Рыцарь / Офицер",
+    defaultThreat: "elite", defaultDisposition: 0,
+    img: "systems/vedmak/assets/fan/people/art-prof-knight-errant.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-knight-errant.webp",
+      "systems/vedmak/assets/fan/people/art-gwent-cahir.webp",
+      "systems/vedmak/assets/fan/people/art-prof-swordmaster.webp"
+    ],
+    primaryStats: ["ref", "body", "emp"],
+    mainSkills: ["swordsmanship", "riding", "leadership", "tactics", "courage"],
+    secSkills: ["etiquette", "dodge", "melee", "endurance", "resistCoercion"],
+    weapons: ["Рыцарский меч", "Длинный меч", "Копьё", "Булава"],
+    armors: ["Латный доспех", "Стальной шлем", "Стальной щит"],
+    gear: ["Гербовая накидка", "Седельная сумка", "Точильный камень"],
+    org: "Рыцарский орден / штандарт"
+  },
+  brawler: {
+    group: "combat", icon: "fa-hand-fist", shortLabel: "Громила",
+    label: "Громила / Кулачный боец",
+    defaultThreat: "grunt", defaultDisposition: 0,
+    img: "systems/vedmak/assets/fan/people/art-prof-pugilist.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-pugilist.webp",
+      "systems/vedmak/assets/fan/people/art-prof-berserker.webp",
+      "systems/vedmak/assets/fan/people/art-prof-barbarian.webp"
+    ],
+    primaryStats: ["body", "ref", "will"],
+    mainSkills: ["brawling", "physique", "intimidation", "endurance", "dodge"],
+    secSkills: ["melee", "streetwise", "courage", "gambling", "athletics"],
+    weapons: ["Кастет", "Дубина", "Палица", "Кинжал"],
+    armors: ["Кожаная куртка", "Гамбезон"],
+    gear: ["Фляга крепкого", "Бинты", "Кости для игры"],
+    org: "Бойцовая яма / вышибала"
+  },
   bandit: {
+    group: "combat", icon: "fa-mask", shortLabel: "Разбойник",
     label: "Разбойник / Дезертир",
+    defaultThreat: "grunt", defaultDisposition: -1,
     img: "systems/vedmak/assets/fan/people/art-prof-criminal.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-criminal.webp",
+      "systems/vedmak/assets/fan/people/art-prof-poacher.webp",
+      "systems/vedmak/assets/fan/people/art-prof-barbarian.webp"
+    ],
     primaryStats: ["ref", "dex", "body"],
     mainSkills: ["smallBlades", "swordsmanship", "crossbow", "stealth", "dodge"],
     secSkills: ["intimidation", "streetwise", "awareness", "picklock", "brawling"],
@@ -123,31 +200,75 @@ export const FORGE_ARCHETYPES = {
     gear: ["Отмычки", "Верёвка", "Кремень и огниво"],
     org: "Шайка на тракте"
   },
-  merchant: {
-    label: "Купец / Контрабандист",
-    img: "systems/vedmak/assets/fan/people/art-prof-merchant.webp",
-    primaryStats: ["int", "emp", "luck"],
-    mainSkills: ["business", "persuasion", "perception", "streetwise", "awareness"],
-    secSkills: ["deceit", "etiquette", "education", "smallBlades", "dodge"],
-    weapons: ["Кинжал", "Стилет", "Дубинка"],
-    armors: ["Двойная стёганка", "Кожаная куртка"],
-    gear: ["Весы", "Сургуч", "Счётная книга"],
-    org: "Купеческая гильдия"
+  hunter: {
+    group: "combat", icon: "fa-crosshairs", shortLabel: "Ведьмоборец",
+    label: "Охотник за головами / Ведьмоборец",
+    defaultThreat: "veteran", defaultDisposition: 0,
+    img: "systems/vedmak/assets/fan/people/art-prof-witch-hunter.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-witch-hunter.webp",
+      "systems/vedmak/assets/fan/people/art-prof-hunter.webp",
+      "systems/vedmak/assets/fan/people/art-prof-trapper.webp"
+    ],
+    primaryStats: ["ref", "will", "body"],
+    mainSkills: ["swordsmanship", "crossbow", "wilderness", "intimidation", "resistMagic"],
+    secSkills: ["awareness", "dodge", "streetwise", "courage", "deduction"],
+    weapons: ["Длинный меч", "Тяжёлый арбалет", "Кинжал", "Цеп"],
+    armors: ["Бригандина", "Кольчуга", "Латный нагрудник", "Стальной шлем"],
+    gear: ["Двимеритовые кандалы", "Ордер", "Факел"],
+    org: "Охотники / гильдия наёмников"
   },
-  noble: {
-    label: "Вельможа / Дипломат",
-    img: "systems/vedmak/assets/fan/people/art-prof-noble.webp",
-    primaryStats: ["emp", "int", "will"],
-    mainSkills: ["etiquette", "charisma", "persuasion", "leadership", "perception"],
-    secSkills: ["swordsmanship", "riding", "education", "deceit", "seduction"],
-    weapons: ["Рапира", "Корд", "Кинжал"],
-    armors: ["Гамбезон", "Двойная стёганка"],
-    gear: ["Перстень с печаткой", "Кошель", "Парфюм"],
-    org: "Двор / знатный дом"
+  assassin: {
+    group: "combat", icon: "fa-bow-arrow", shortLabel: "Ассасин / Стрелок",
+    label: "Ассасин / Скоя'таэль",
+    defaultThreat: "veteran", defaultDisposition: -1,
+    img: "systems/vedmak/assets/fan/people/art-prof-ranger.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-ranger.webp",
+      "systems/vedmak/assets/fan/people/art-gwent-iorveth.webp",
+      "systems/vedmak/assets/fan/people/art-gwent-milva.webp"
+    ],
+    primaryStats: ["dex", "ref", "spd"],
+    mainSkills: ["archery", "smallBlades", "stealth", "athletics", "dodge"],
+    secSkills: ["wilderness", "awareness", "trapcraft", "sleight", "courage"],
+    weapons: ["Длинный лук", "Эльфский лук", "Кинжал", "Корд"],
+    armors: ["Кожаная куртка", "Стёганая броня"],
+    gear: ["Колчан стрел", "Кошка с верёвкой", "Пузырёк яда"],
+    org: "Отряд в лесах / гильдия теней"
   },
+  witcher: {
+    group: "combat", icon: "fa-khanda", shortLabel: "Ведьмак",
+    label: "Бродячий ведьмак",
+    defaultThreat: "elite", defaultDisposition: 0,
+    img: "systems/vedmak/assets/fan/people/art-prof-witcher.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-witcher.webp",
+      "systems/vedmak/assets/fan/people/art-gwent-eskel.webp",
+      "systems/vedmak/assets/fan/people/art-gwent-lambert.webp",
+      "systems/vedmak/assets/fan/people/art-gwent-coen.webp"
+    ],
+    primaryStats: ["ref", "dex", "body"],
+    mainSkills: ["swordsmanship", "dodge", "monsterLore", "alchemy", "wilderness"],
+    secSkills: ["awareness", "athletics", "courage", "spellCasting", "resistMagic"],
+    weapons: ["Ведьмачий серебряный меч", "Ведьмачий стальной меч", "Кинжал"],
+    armors: ["Ведьмачья куртка", "Кожаная куртка", "Бригандина"],
+    gear: ["Ласточка", "Точильный камень", "Бестиарий"],
+    caster: "mage",
+    org: "Ведьмачья школа / тракт"
+  },
+
+  // ─── Маги и вера ───
   mage: {
-    label: "Чародей / Ренегат",
+    group: "arcane", icon: "fa-wand-sparkles", shortLabel: "Маг",
+    label: "Маг / Чародей",
+    defaultThreat: "veteran", defaultDisposition: 0,
     img: "systems/vedmak/assets/fan/people/art-prof-mage.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-mage.webp",
+      "systems/vedmak/assets/fan/people/art-prof-fire-mage.webp",
+      "systems/vedmak/assets/fan/people/art-prof-water-mage.webp",
+      "systems/vedmak/assets/fan/people/art-gwent-istredd.webp"
+    ],
     primaryStats: ["will", "int", "emp"],
     mainSkills: ["spellCasting", "ritualCrafting", "hexWeaving", "resistMagic", "education"],
     secSkills: ["etiquette", "awareness", "staffSpear", "alchemy", "deduction"],
@@ -155,11 +276,18 @@ export const FORGE_ARCHETYPES = {
     armors: ["Двойная стёганка", "Кожаная куртка"],
     gear: ["Сумка компонентов", "Кристалл фокусировки"],
     caster: "mage",
-    org: "Братство / вольный маг"
+    org: "Братство / ложа / вольный маг"
   },
   priest: {
+    group: "arcane", icon: "fa-sun", shortLabel: "Жрец / Друид",
     label: "Жрец / Друид",
+    defaultThreat: "grunt", defaultDisposition: 0,
     img: "systems/vedmak/assets/fan/people/art-prof-priest.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-priest.webp",
+      "systems/vedmak/assets/fan/people/art-prof-druid.webp",
+      "systems/vedmak/assets/fan/people/art-prof-zerrikanterment-priest.webp"
+    ],
     primaryStats: ["will", "emp", "int"],
     mainSkills: ["spellCasting", "ritualCrafting", "charisma", "firstAid", "resistMagic"],
     secSkills: ["wilderness", "education", "persuasion", "staffSpear", "courage"],
@@ -169,53 +297,143 @@ export const FORGE_ARCHETYPES = {
     caster: "priest",
     org: "Храм / священный круг"
   },
-  hunter: {
-    label: "Охотник за головами / Ведьмоборец",
-    img: "systems/vedmak/assets/fan/people/art-prof-witch-hunter.webp",
-    primaryStats: ["ref", "will", "body"],
-    mainSkills: ["swordsmanship", "crossbow", "wilderness", "intimidation", "resistMagic"],
-    secSkills: ["awareness", "dodge", "streetwise", "courage", "deduction"],
-    weapons: ["Длинный меч", "Тяжёлый арбалет", "Кинжал", "Цеп"],
-    armors: ["Бригандина", "Кольчуга", "Латный нагрудник", "Стальной шлем"],
-    gear: ["Двимеритовые кандалы", "Ордер", "Факел"],
-    org: "Охотники / гильдия наёмников"
+  witch: {
+    group: "arcane", icon: "fa-leaf", shortLabel: "Знахарь / Ворожей",
+    label: "Знахарь / Ворожей",
+    defaultThreat: "civilian", defaultDisposition: 0,
+    img: "systems/vedmak/assets/fan/people/art-prof-herbalist.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-herbalist.webp",
+      "systems/vedmak/assets/fan/people/art-prof-witch.webp",
+      "systems/vedmak/assets/fan/people/art-prof-seer.webp"
+    ],
+    primaryStats: ["will", "int", "cra"],
+    mainSkills: ["hexWeaving", "ritualCrafting", "alchemy", "wilderness", "firstAid"],
+    secSkills: ["monsterLore", "perception", "resistMagic", "deceit", "persuasion"],
+    weapons: ["Посох", "Серп", "Кинжал"],
+    armors: ["Стёганая броня", "Кожаная куртка"],
+    gear: ["Травы", "Свечи", "Мешочек костей"],
+    caster: "priest",
+    org: "Околица / лесная хижина"
   },
-  mercenary: {
-    label: "Наёмник / Рыцарь",
-    img: "systems/vedmak/assets/fan/people/art-prof-knight-errant.webp",
-    primaryStats: ["ref", "body", "dex"],
-    mainSkills: ["swordsmanship", "melee", "dodge", "athletics", "courage"],
-    secSkills: ["riding", "awareness", "intimidation", "tactics", "physique"],
-    weapons: ["Длинный меч", "Полуторный меч", "Боевой топор", "Моргенштерн"],
-    armors: ["Латный доспех", "Бригандина", "Стальной шлем", "Стальной щит"],
-    gear: ["Точильный камень", "Фляга", "Спальник"],
-    org: "Вольная рота"
+  alchemist: {
+    group: "arcane", icon: "fa-flask-vial", shortLabel: "Алхимик",
+    label: "Алхимик / Отравитель",
+    defaultThreat: "grunt", defaultDisposition: 0,
+    img: "systems/vedmak/assets/fan/people/art-prof-alchemist.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-alchemist.webp",
+      "systems/vedmak/assets/fan/people/art-prof-alchemist-ofir.webp",
+      "systems/vedmak/assets/fan/people/art-prof-scholar.webp"
+    ],
+    primaryStats: ["cra", "int", "dex"],
+    mainSkills: ["alchemy", "education", "deduction", "crafting", "business"],
+    secSkills: ["firstAid", "monsterLore", "awareness", "smallBlades", "resistMagic"],
+    weapons: ["Кинжал", "Стилет", "Бомба"],
+    armors: ["Кожаная куртка", "Двойная стёганка"],
+    gear: ["Инструменты алхимика", "Фляги", "Сумка компонентов"],
+    org: "Лаборатория / Оксенфурт"
+  },
+
+  // ─── Придворные и интриги ───
+  noble: {
+    group: "court", icon: "fa-crown", shortLabel: "Придворный",
+    label: "Придворный / Вельможа",
+    defaultThreat: "civilian", defaultDisposition: 0,
+    img: "systems/vedmak/assets/fan/people/art-prof-noble.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-noble.webp",
+      "systems/vedmak/assets/fan/people/art-gwent-dijkstra.webp",
+      "systems/vedmak/assets/fan/people/art-gwent-artorius.webp"
+    ],
+    primaryStats: ["emp", "int", "will"],
+    mainSkills: ["etiquette", "charisma", "persuasion", "leadership", "perception"],
+    secSkills: ["swordsmanship", "riding", "education", "deceit", "seduction"],
+    weapons: ["Рапира", "Корд", "Кинжал"],
+    armors: ["Гамбезон", "Двойная стёганка"],
+    gear: ["Перстень с печаткой", "Кошель", "Парфюм"],
+    org: "Двор / знатный дом"
+  },
+  courtesan: {
+    group: "court", icon: "fa-gem", shortLabel: "Куртизанка",
+    label: "Куртизанка / Аристократка",
+    defaultThreat: "civilian", defaultDisposition: 1,
+    img: "systems/vedmak/assets/fan/people/art-prof-courtesan.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-courtesan.webp",
+      "systems/vedmak/assets/fan/people/art-prof-noble.webp"
+    ],
+    primaryStats: ["emp", "int", "dex"],
+    mainSkills: ["seduction", "charisma", "perception", "etiquette", "grooming"],
+    secSkills: ["deceit", "persuasion", "streetwise", "smallBlades", "sleight"],
+    weapons: ["Стилет", "Кинжал"],
+    armors: ["Двойная стёганка"],
+    gear: ["Парфюм", "Шёлковый плащ", "Кошель"],
+    org: "Приёмный зал / пассаж"
+  },
+  bard: {
+    group: "court", icon: "fa-music", shortLabel: "Бард",
+    label: "Бард / Сказитель",
+    defaultThreat: "civilian", defaultDisposition: 1,
+    img: "systems/vedmak/assets/fan/people/art-prof-bard.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-bard.webp",
+      "systems/vedmak/assets/fan/people/art-gwent-dandelion.webp"
+    ],
+    primaryStats: ["emp", "int", "dex"],
+    mainSkills: ["performance", "fineArts", "charisma", "persuasion", "seduction"],
+    secSkills: ["etiquette", "streetwise", "deceit", "dodge", "smallBlades"],
+    weapons: ["Кинжал", "Рапира"],
+    armors: ["Двойная стёганка"],
+    gear: ["Лютня", "Пергамент и чернила", "Вино"],
+    org: "Бродячая труппа / двор"
   },
   spy: {
-    label: "Шпион / Бард-осведомитель",
+    group: "court", icon: "fa-user-secret", shortLabel: "Шпион",
+    label: "Шпион / Осведомитель",
+    defaultThreat: "veteran", defaultDisposition: 0,
     img: "systems/vedmak/assets/fan/people/art-prof-secret-agent.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-secret-agent.webp",
+      "systems/vedmak/assets/fan/people/art-gwent-thaler.webp",
+      "systems/vedmak/assets/fan/people/art-prof-criminal.webp"
+    ],
     primaryStats: ["emp", "dex", "int"],
     mainSkills: ["deceit", "stealth", "perception", "streetwise", "disguise"],
-    secSkills: ["smallBlades", "picklock", "sleight", "charisma", "awareness"],
+    secSkills: ["smallBlades", "picklock", "sleight", "charisma", "forgery"],
     weapons: ["Стилет", "Кинжал", "Метательный нож"],
     armors: ["Кожаная куртка", "Двойная стёганка"],
     gear: ["Набор грима", "Отмычки", "Фальшивые грамоты"],
     org: "Тайная служба"
   },
-  craftsman: {
-    label: "Ремесленник / Кузнец",
-    img: "systems/vedmak/assets/fan/people/art-prof-craftsman.webp",
-    primaryStats: ["cra", "body", "int"],
-    mainSkills: ["crafting", "alchemy", "business", "physique", "melee"],
-    secSkills: ["education", "awareness", "persuasion", "endurance", "deduction"],
-    weapons: ["Боевой молот", "Топор", "Кинжал"],
-    armors: ["Кожаная куртка", "Гамбезон"],
-    gear: ["Инструменты ремесленника", "Точильный камень"],
-    org: "Цех мастеров"
+  merchant: {
+    group: "court", icon: "fa-coins", shortLabel: "Купец",
+    label: "Купец / Контрабандист",
+    defaultThreat: "civilian", defaultDisposition: 0,
+    img: "systems/vedmak/assets/fan/people/art-prof-merchant.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-merchant.webp",
+      "systems/vedmak/assets/fan/people/art-gwent-zoltan.webp",
+      "systems/vedmak/assets/fan/people/art-prof-noble.webp"
+    ],
+    primaryStats: ["int", "emp", "luck"],
+    mainSkills: ["business", "persuasion", "perception", "streetwise", "awareness"],
+    secSkills: ["deceit", "etiquette", "education", "smallBlades", "dodge"],
+    weapons: ["Кинжал", "Стилет", "Дубинка"],
+    armors: ["Двойная стёганка", "Кожаная куртка"],
+    gear: ["Весы", "Сургуч", "Счётная книга"],
+    org: "Купеческая гильдия"
   },
   medic: {
+    group: "court", icon: "fa-kit-medical", shortLabel: "Медик / Учёный",
     label: "Медик / Учёный",
+    defaultThreat: "civilian", defaultDisposition: 1,
     img: "systems/vedmak/assets/fan/people/art-prof-medic.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-medic.webp",
+      "systems/vedmak/assets/fan/people/art-gwent-shani.webp",
+      "systems/vedmak/assets/fan/people/art-prof-scholar.webp"
+    ],
     primaryStats: ["int", "cra", "emp"],
     mainSkills: ["firstAid", "alchemy", "education", "deduction", "perception"],
     secSkills: ["persuasion", "awareness", "smallBlades", "etiquette", "monsterLore"],
@@ -224,16 +442,79 @@ export const FORGE_ARCHETYPES = {
     gear: ["Хирургический набор", "Инструменты алхимика", "Бинты"],
     org: "Академия / лазарет"
   },
-  assassin: {
-    label: "Ассасин / Скоя'таэль",
-    img: "systems/vedmak/assets/fan/people/art-prof-ranger.webp",
-    primaryStats: ["dex", "ref", "spd"],
-    mainSkills: ["archery", "smallBlades", "stealth", "athletics", "dodge"],
-    secSkills: ["wilderness", "awareness", "trapcraft", "sleight", "courage"],
-    weapons: ["Длинный лук", "Эльфский лук", "Кинжал", "Корд"],
-    armors: ["Кожаная куртка", "Стёганая броня"],
-    gear: ["Колчан стрел", "Кошка с верёвкой", "Пузырёк яда"],
-    org: "Отряд в лесах / гильдия теней"
+
+  // ─── Простолюдины и быт ───
+  commoner: {
+    group: "folk", icon: "fa-wheat-awn", shortLabel: "Простолюдин",
+    label: "Простолюдин / Селянин",
+    defaultThreat: "civilian", defaultDisposition: 0,
+    img: "systems/vedmak/assets/fan/people/art-prof-peasant.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-peasant.webp",
+      "systems/vedmak/assets/fan/people/art-race-human.webp",
+      "systems/vedmak/assets/fan/people/art-race-halfling.webp"
+    ],
+    primaryStats: ["body", "emp", "luck"],
+    mainSkills: ["endurance", "wilderness", "crafting", "brawling", "courage"],
+    secSkills: ["awareness", "streetwise", "physique", "firstAid", "dodge"],
+    weapons: ["Дубина", "Копьё", "Кинжал"],
+    armors: ["Стёганая броня"],
+    gear: ["Кремень и огниво", "Верёвка", "Дорожный паёк"],
+    org: "Деревня / посад"
+  },
+  innkeeper: {
+    group: "folk", icon: "fa-beer-mug-empty", shortLabel: "Корчмарь",
+    label: "Корчмарь / Трактирщик",
+    defaultThreat: "civilian", defaultDisposition: 1,
+    img: "systems/vedmak/assets/fan/people/art-prof-merchant.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-merchant.webp",
+      "systems/vedmak/assets/fan/people/art-prof-peasant.webp",
+      "systems/vedmak/assets/fan/people/art-prof-pugilist.webp"
+    ],
+    primaryStats: ["emp", "int", "body"],
+    mainSkills: ["business", "perception", "persuasion", "streetwise", "brawling"],
+    secSkills: ["gambling", "awareness", "intimidation", "endurance", "crafting"],
+    weapons: ["Дубинка", "Кинжал", "Арбалет"],
+    armors: ["Кожаная куртка"],
+    gear: ["Ключи", "Счётная книга", "Эль"],
+    org: "Местная корчма"
+  },
+  craftsman: {
+    group: "folk", icon: "fa-hammer", shortLabel: "Ремесленник",
+    label: "Ремесленник / Кузнец",
+    defaultThreat: "civilian", defaultDisposition: 0,
+    img: "systems/vedmak/assets/fan/people/art-prof-craftsman.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-craftsman.webp",
+      "systems/vedmak/assets/fan/people/art-prof-rune-master.webp",
+      "systems/vedmak/assets/fan/people/art-race-dwarf.webp"
+    ],
+    primaryStats: ["cra", "body", "int"],
+    mainSkills: ["crafting", "alchemy", "business", "physique", "melee"],
+    secSkills: ["education", "awareness", "persuasion", "endurance", "deduction"],
+    weapons: ["Боевой молот", "Топор", "Кинжал"],
+    armors: ["Кожаная куртка", "Гамбезон"],
+    gear: ["Инструменты ремесленника", "Точильный камень"],
+    org: "Цех мастеров"
+  },
+  sailor: {
+    group: "folk", icon: "fa-anchor", shortLabel: "Моряк",
+    label: "Моряк / Корсар",
+    defaultThreat: "grunt", defaultDisposition: 0,
+    img: "systems/vedmak/assets/fan/people/art-prof-barbarian.webp",
+    portraits: [
+      "systems/vedmak/assets/fan/people/art-prof-barbarian.webp",
+      "systems/vedmak/assets/fan/people/art-prof-mercenary.webp",
+      "systems/vedmak/assets/fan/people/art-prof-peasant.webp"
+    ],
+    primaryStats: ["ref", "body", "dex"],
+    mainSkills: ["sailing", "athletics", "melee", "smallBlades", "endurance"],
+    secSkills: ["wilderness", "brawling", "gambling", "courage", "dodge"],
+    weapons: ["Корд", "Абордажная сабля", "Топор", "Кинжал"],
+    armors: ["Кожаная куртка", "Гамбезон"],
+    gear: ["Верёвка", "Фляга", "Кремень и огниво"],
+    org: "Порт / драккар / команда"
   }
 };
 
@@ -298,7 +579,10 @@ export function generateNpcBlueprint({
   gender = "any",
   archetype = "guard",
   threat = "grunt",
-  location = ""
+  disposition = null,
+  peaceful = false,
+  location = "",
+  portraitIdx = 0
 } = {}) {
   const rCfg = FORGE_RACES[race] ?? FORGE_RACES.human;
   const regCfg = FORGE_REGIONS[region] ?? FORGE_REGIONS.north;
@@ -309,6 +593,9 @@ export function generateNpcBlueprint({
   const firstName = pick(sex === "female" ? regCfg.female : regCfg.male);
   const surname = pick(regCfg.surnames);
   const name = `${firstName} ${surname}`;
+
+  const portraits = aCfg.portraits?.length ? aCfg.portraits : [aCfg.img];
+  const img = portraits[((Number(portraitIdx) || 0) % portraits.length + portraits.length) % portraits.length] || aCfg.img;
 
   // Характеристики
   const stats = {};
@@ -330,6 +617,9 @@ export function generateNpcBlueprint({
   const crowns = randInt(tCfg.crowns[0], tCfg.crowns[1]);
   const hpEst = Math.max(10, Math.floor((stats.body + stats.will) / 2) * 5);
   const staEst = hpEst;
+  const dispVal = disposition !== null && disposition !== undefined
+    ? Number(disposition)
+    : (aCfg.defaultDisposition ?? 0);
 
   return {
     name,
@@ -342,7 +632,9 @@ export function generateNpcBlueprint({
     archetypeLabel: aCfg.label,
     threat,
     threatLabel: tCfg.label,
-    img: aCfg.img,
+    disposition: Number.isFinite(dispVal) ? dispVal : 0,
+    peaceful: Boolean(peaceful),
+    img,
     stats,
     skills,
     hpEst,
@@ -357,10 +649,10 @@ export function generateNpcBlueprint({
     height: rCfg.height,
     weight: rCfg.weight,
     senses: rCfg.senses,
-    weaponNames: [...aCfg.weapons],
-    armorNames: [...aCfg.armors],
+    weaponNames: peaceful ? [] : [...aCfg.weapons],
+    armorNames: peaceful ? [] : [...aCfg.armors],
     gearNames: [...aCfg.gear],
-    techCount: tCfg.techCount,
+    techCount: peaceful ? 0 : tCfg.techCount,
     spellCount: aCfg.caster ? tCfg.spellCount : 0,
     casterKind: aCfg.caster ?? "",
     location: String(location ?? "").trim()
@@ -398,9 +690,11 @@ export async function createForgedNpc(bp, {
   includeTechniques = true,
   includeSpells = true,
   spawnOnScene = false,
+  spawnOffset = { dx: 0, dy: 0 },
   addToRelMap = false,
   relMapId = "",
-  openSheet = true
+  openSheet = true,
+  silent = false
 } = {}) {
   if (!game.user?.isGM) return refuse("Создавать НИП через Кузницу может только ведущий.");
   const tCfg = FORGE_THREATS[bp.threat] ?? FORGE_THREATS.grunt;
@@ -432,6 +726,13 @@ export async function createForgedNpc(bp, {
   const notesHtml = `<p><b>Мотивация:</b> ${esc(bp.motivation)}.</p>
     <p><b>Секрет:</b> ${esc(bp.secret)}.</p>`;
 
+  const dispMap = {
+    [-1]: CONST.TOKEN_DISPOSITIONS.HOSTILE,
+    0: CONST.TOKEN_DISPOSITIONS.NEUTRAL,
+    1: CONST.TOKEN_DISPOSITIONS.FRIENDLY
+  };
+  const disp = dispMap[Number(bp.disposition)] ?? (["bandit", "assassin"].includes(bp.archetype) ? CONST.TOKEN_DISPOSITIONS.HOSTILE : CONST.TOKEN_DISPOSITIONS.NEUTRAL);
+
   const actorData = {
     name: String(bp.name || "Безымянный путник").trim(),
     type: "monster",
@@ -440,7 +741,7 @@ export async function createForgedNpc(bp, {
     prototypeToken: {
       name: String(bp.name || "Путник").trim(),
       texture: { src: bp.img || aCfg.img },
-      disposition: ["bandit", "assassin"].includes(bp.archetype) ? CONST.TOKEN_DISPOSITIONS.HOSTILE : CONST.TOKEN_DISPOSITIONS.NEUTRAL,
+      disposition: disp,
       actorLink: true
     },
     system: {
@@ -465,32 +766,42 @@ export async function createForgedNpc(bp, {
     flags: {
       [SYSTEM_ID]: {
         forgedNpc: { archetype: bp.archetype, race: bp.race, threat: bp.threat, region: bp.region },
-        ...(bp.location ? { npcMeta: { location: String(bp.location).trim(), role: bp.archetypeLabel || "", status: "alive", attitude: "0", notes: "" } } : {})
+        ...(bp.location || bp.organization ? {
+          npcMeta: {
+            location: String(bp.location || bp.organization || "").trim(),
+            role: bp.archetypeLabel || "",
+            status: "alive",
+            attitude: String(bp.disposition ?? "0"),
+            notes: ""
+          }
+        } : {})
       }
     }
   };
 
-  // Подбор реального снаряжения из компендиумов
+  // Подбор реального снаряжения из компендиумов (если не выбран «Мирный облик»)
   const items = [];
-  const weapons = await pickPackItems("vedmak.weapons", bp.weaponNames ?? aCfg.weapons, tCfg.weaponTier >= 3 ? 2 : 1);
-  for (let i = 0; i < weapons.length; i++) {
-    delete weapons[i]._id;
-    weapons[i].system ??= {};
-    weapons[i].system.equipped = i === 0;
-    items.push(weapons[i]);
-  }
-  const armors = await pickPackItems("vedmak.armor", bp.armorNames ?? aCfg.armors, tCfg.armorBudget >= 14 ? 2 : 1);
-  for (const ar of armors) {
-    delete ar._id;
-    ar.system ??= {};
-    ar.system.equipped = true;
-    items.push(ar);
+  if (!bp.peaceful) {
+    const weapons = await pickPackItems("vedmak.weapons", bp.weaponNames ?? aCfg.weapons, tCfg.weaponTier >= 3 ? 2 : 1);
+    for (let i = 0; i < weapons.length; i++) {
+      delete weapons[i]._id;
+      weapons[i].system ??= {};
+      weapons[i].system.equipped = i === 0;
+      items.push(weapons[i]);
+    }
+    const armors = await pickPackItems("vedmak.armor", bp.armorNames ?? aCfg.armors, tCfg.armorBudget >= 14 ? 2 : 1);
+    for (const ar of armors) {
+      delete ar._id;
+      ar.system ??= {};
+      ar.system.equipped = true;
+      items.push(ar);
+    }
   }
   const gear = await pickPackItems("vedmak.gear", bp.gearNames ?? aCfg.gear, 2);
   for (const g of gear) { delete g._id; items.push(g); }
 
   // Боевые приёмы (если хоумрул включён и запрошено)
-  if (includeTechniques && ctEnabled() && (bp.techCount ?? 0) > 0) {
+  if (!bp.peaceful && includeTechniques && ctEnabled() && (bp.techCount ?? 0) > 0) {
     const techPack = game.packs.get("vedmak.techniques");
     if (techPack) {
       const docs = (await techPack.getDocuments()).filter(d => isCompendiumDocAllowed(d, { filterReplaced: true }));
@@ -540,9 +851,10 @@ export async function createForgedNpc(bp, {
   if (actor && spawnOnScene && canvas?.scene) {
     const scene = canvas.scene;
     const place = spawnPlacementFor(null, scene);
+    const grid = scene.grid?.size || 100;
     const center = {
-      x: Math.round((canvas.stage?.pivot?.x ?? scene.width / 2) / (scene.grid?.size || 100)) * (scene.grid?.size || 100),
-      y: Math.round((canvas.stage?.pivot?.y ?? scene.height / 2) / (scene.grid?.size || 100)) * (scene.grid?.size || 100)
+      x: Math.round((canvas.stage?.pivot?.x ?? scene.width / 2) / grid) * grid + (Number(spawnOffset?.dx) || 0) * grid,
+      y: Math.round((canvas.stage?.pivot?.y ?? scene.height / 2) / grid) * grid + (Number(spawnOffset?.dy) || 0) * grid
     };
     const tokData = await actor.getTokenDocument({ x: center.x, y: center.y, ...place });
     await scene.createEmbeddedDocuments("Token", [tokData.toObject()]);
@@ -562,7 +874,9 @@ export async function createForgedNpc(bp, {
   }
 
   if (actor && openSheet) actor.sheet?.render(true);
-  ui.notifications.info(`НИП «${actor?.name ?? bp.name}» создан${spawnOnScene && canvas?.scene ? " и выставлен на сцену" : ""}${addToRelMap ? " + добавлен на Карту отношений" : ""}.`);
+  if (!silent) {
+    ui.notifications.info(`НИП «${actor?.name ?? bp.name}» создан${spawnOnScene && canvas?.scene ? " и выставлен на сцену" : ""}${addToRelMap ? " + добавлен на Карту отношений" : ""}.`);
+  }
   return actor;
 }
 
@@ -574,9 +888,14 @@ export class NpcForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "vedmak-npc-forge",
     classes: ["vedmak", "vd-tool-win", "vd-npc-forge"],
-    window: { title: "Кузница НИП — генератор гуманоидов", icon: "fa-solid fa-user-plus", resizable: true },
-    position: { width: 780, height: 680 },
+    window: { title: "Кузница НИП — универсальный конструктор гуманоидов", icon: "fa-solid fa-user-plus", resizable: true },
+    position: { width: 850, height: 740 },
     actions: {
+      selectArchGroup: NpcForgeApp.#onSelectArchGroup,
+      selectArchetype: NpcForgeApp.#onSelectArchetype,
+      cyclePortrait: NpcForgeApp.#onCyclePortrait,
+      adjStat: NpcForgeApp.#onAdjStat,
+      setCount: NpcForgeApp.#onSetCount,
       rerollAll: NpcForgeApp.#onRerollAll,
       rerollName: NpcForgeApp.#onRerollName,
       rerollFlavor: NpcForgeApp.#onRerollFlavor,
@@ -592,12 +911,20 @@ export class NpcForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   constructor(options = {}) {
     super(options);
+    const archKey = FORGE_ARCHETYPES[options.archetype] ? options.archetype : "guard";
+    const aCfg = FORGE_ARCHETYPES[archKey];
     this.opts = {
+      archGroup: options.archGroup ?? "all",
       race: options.race ?? "human",
       region: options.region ?? "north",
       gender: options.gender ?? "any",
-      archetype: options.archetype ?? "guard",
-      threat: options.threat ?? "grunt",
+      archetype: archKey,
+      threat: options.threat ?? aCfg.defaultThreat ?? "grunt",
+      disposition: options.disposition ?? aCfg.defaultDisposition ?? 0,
+      peaceful: Boolean(options.peaceful ?? false),
+      autoThreat: Boolean(options.autoThreat ?? true),
+      portraitIdx: 0,
+      count: 1,
       folderName: "НИП (Кузница)",
       includeTechniques: ctEnabled(),
       includeSpells: true,
@@ -615,10 +942,24 @@ export class NpcForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     const existing = foundry.applications.instances.get(this.DEFAULT_OPTIONS.id);
     if (existing) {
+      let dirty = false;
       if (options?.location !== undefined) {
         existing.opts.location = String(options.location ?? "").trim();
         if (existing.bp) existing.bp.location = existing.opts.location;
       }
+      if (options?.archetype && FORGE_ARCHETYPES[options.archetype]) {
+        existing.opts.archetype = options.archetype;
+        dirty = true;
+      }
+      if (options?.race && FORGE_RACES[options.race]) {
+        existing.opts.race = options.race;
+        dirty = true;
+      }
+      if (options?.threat && FORGE_THREATS[options.threat]) {
+        existing.opts.threat = options.threat;
+        dirty = true;
+      }
+      if (dirty) existing.bp = generateNpcBlueprint(existing.opts);
       Promise.resolve(existing.render({ force: true }))
         .then(() => { if (existing.rendered) existing.bringToFront?.(); })
         .catch(() => {});
@@ -646,12 +987,23 @@ export class NpcForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (motTxt !== undefined) this.bp.motivation = motTxt;
     const secTxt = val('input[name="npcSecret"]');
     if (secTxt !== undefined) this.bp.secret = secTxt;
+    const locTxt = val('input[name="npcLocation"]');
+    if (locTxt !== undefined) {
+      this.bp.location = locTxt;
+      this.opts.location = locTxt;
+    }
+    const orgTxt = val('input[name="npcOrg"]');
+    if (orgTxt !== undefined) this.bp.organization = orgTxt;
     const fld = val('input[name="folderName"]');
     if (fld !== undefined) this.opts.folderName = fld.trim();
     const rm = val('select[name="relMapId"]');
     if (rm !== undefined) this.opts.relMapId = rm;
-    this.opts.includeTechniques = chk('input[name="includeTechniques"]');
-    this.opts.includeSpells = chk('input[name="includeSpells"]');
+    const incTech = el.querySelector('input[name="includeTechniques"]');
+    if (incTech) this.opts.includeTechniques = Boolean(incTech.checked);
+    const incSp = el.querySelector('input[name="includeSpells"]');
+    if (incSp) this.opts.includeSpells = Boolean(incSp.checked);
+    const autoT = el.querySelector('input[name="autoThreat"]');
+    if (autoT) this.opts.autoThreat = Boolean(autoT.checked);
   }
 
   async _prepareContext() {
@@ -667,9 +1019,27 @@ export class NpcForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       .map(([k, v]) => ({ key: k, label: SKILLS[k]?.label ?? k, value: v, stat: SKILLS[k]?.stat ?? "int" }))
       .sort((a, b) => b.value - a.value || compareRu(a.label, b.label));
 
+    const archGroup = FORGE_ARCHETYPE_GROUPS.some(g => g.key === this.opts.archGroup) ? this.opts.archGroup : "all";
+    const archGroups = FORGE_ARCHETYPE_GROUPS.map(g => ({
+      ...g,
+      active: g.key === archGroup
+    }));
+    const archetypes = Object.entries(FORGE_ARCHETYPES)
+      .filter(([, v]) => archGroup === "all" || v.group === archGroup)
+      .map(([k, v]) => ({
+        key: k,
+        label: v.label,
+        shortLabel: v.shortLabel || v.label,
+        icon: v.icon || "fa-user",
+        group: v.group,
+        selected: k === this.opts.archetype
+      }));
+
     return {
       bp: this.bp,
       opts: this.opts,
+      archGroups,
+      archetypes,
       races: Object.entries(FORGE_RACES).map(([k, v]) => ({ key: k, label: v.label, selected: k === this.opts.race })),
       regions: Object.entries(FORGE_REGIONS).map(([k, v]) => ({ key: k, label: v.label, selected: k === this.opts.region })),
       genders: [
@@ -677,8 +1047,13 @@ export class NpcForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
         { key: "male", label: "Мужчина", selected: this.opts.gender === "male" },
         { key: "female", label: "Женщина", selected: this.opts.gender === "female" }
       ],
-      archetypes: Object.entries(FORGE_ARCHETYPES).map(([k, v]) => ({ key: k, label: v.label, selected: k === this.opts.archetype })),
+      dispositions: [
+        { key: "0",  label: "Нейтральный",  selected: Number(this.opts.disposition) === 0 },
+        { key: "1",  label: "Дружелюбный",  selected: Number(this.opts.disposition) === 1 },
+        { key: "-1", label: "Враждебный",   selected: Number(this.opts.disposition) === -1 }
+      ],
       threats: Object.entries(FORGE_THREATS).map(([k, v]) => ({ key: k, label: v.label, selected: k === this.opts.threat })),
+      countChoices: [1, 2, 3, 4].map(n => ({ n, active: this.opts.count === n })),
       statList,
       skillList,
       ctEnabled: ctEnabled(),
@@ -692,15 +1067,78 @@ export class NpcForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     await super._onRender(context, options);
     const root = this.element;
     if (!root) return;
-    for (const selName of ["race", "region", "gender", "archetype", "threat"]) {
+    for (const selName of ["race", "region", "gender", "threat", "disposition"]) {
       const sel = root.querySelector(`select[name="${selName}"]`);
       if (sel) {
         sel.addEventListener("change", () => {
-          this.opts[selName] = sel.value;
+          this.#readFormIntoState();
+          this.opts[selName] = selName === "disposition" ? Number(sel.value) : sel.value;
           this.bp = generateNpcBlueprint(this.opts);
           this.render();
         });
       }
+    }
+    const peacefulChk = root.querySelector('input[name="peacefulMode"]');
+    if (peacefulChk) {
+      peacefulChk.addEventListener("change", () => {
+        this.#readFormIntoState();
+        this.opts.peaceful = Boolean(peacefulChk.checked);
+        this.bp = generateNpcBlueprint(this.opts);
+        this.render();
+      });
+    }
+  }
+
+  static #onSelectArchGroup(_ev, target) {
+    this.#readFormIntoState();
+    const g = target.dataset.group;
+    if (!g) return;
+    this.opts.archGroup = g;
+    this.render();
+  }
+
+  static #onSelectArchetype(_ev, target) {
+    this.#readFormIntoState();
+    const key = target.dataset.archetype;
+    const aCfg = FORGE_ARCHETYPES[key];
+    if (!aCfg) return;
+    this.opts.archetype = key;
+    this.opts.portraitIdx = 0;
+    if (this.opts.autoThreat && aCfg.defaultThreat) {
+      this.opts.threat = aCfg.defaultThreat;
+    }
+    this.opts.disposition = aCfg.defaultDisposition ?? 0;
+    this.bp = generateNpcBlueprint(this.opts);
+    this.render();
+  }
+
+  static #onCyclePortrait() {
+    this.#readFormIntoState();
+    this.opts.portraitIdx = (Number(this.opts.portraitIdx) || 0) + 1;
+    const aCfg = FORGE_ARCHETYPES[this.opts.archetype] ?? FORGE_ARCHETYPES.guard;
+    const portraits = aCfg.portraits?.length ? aCfg.portraits : [aCfg.img];
+    this.bp.img = portraits[this.opts.portraitIdx % portraits.length] || aCfg.img;
+    this.render();
+  }
+
+  static #onAdjStat(_ev, target) {
+    this.#readFormIntoState();
+    const stat = target.dataset.stat;
+    const delta = Number(target.dataset.delta);
+    if (!stat || !Number.isFinite(delta) || !(stat in (this.bp.stats ?? {}))) return;
+    this.bp.stats[stat] = Math.max(1, Math.min(15, (Number(this.bp.stats[stat]) || 5) + delta));
+    const hpEst = Math.max(10, Math.floor(((this.bp.stats.body ?? 5) + (this.bp.stats.will ?? 5)) / 2) * 5);
+    this.bp.hpEst = hpEst;
+    this.bp.staEst = hpEst;
+    this.render();
+  }
+
+  static #onSetCount(_ev, target) {
+    this.#readFormIntoState();
+    const n = Number(target.dataset.count);
+    if (Number.isFinite(n) && n >= 1 && n <= 4) {
+      this.opts.count = n;
+      this.render();
     }
   }
 
@@ -727,33 +1165,40 @@ export class NpcForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
   }
 
-  static async #onCreateOnly() {
+  async #createBatch({ spawnOnScene = false, addToRelMap = false } = {}) {
     this.#readFormIntoState();
-    await createForgedNpc(this.bp, {
-      folderName: this.opts.folderName,
-      includeTechniques: this.opts.includeTechniques,
-      includeSpells: this.opts.includeSpells
-    });
+    const total = Math.max(1, Math.min(4, Number(this.opts.count) || 1));
+    const offsets = [{ dx: 0, dy: 0 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: 1, dy: 1 }];
+    const created = [];
+    for (let i = 0; i < total; i++) {
+      const bp = i === 0 ? this.bp : generateNpcBlueprint({ ...this.opts, portraitIdx: this.opts.portraitIdx + i });
+      const actor = await createForgedNpc(bp, {
+        folderName: this.opts.folderName,
+        includeTechniques: this.opts.includeTechniques,
+        includeSpells: this.opts.includeSpells,
+        spawnOnScene,
+        spawnOffset: offsets[i] ?? { dx: i, dy: 0 },
+        addToRelMap,
+        relMapId: this.opts.relMapId,
+        openSheet: total === 1,
+        silent: total > 1
+      });
+      if (actor) created.push(actor);
+    }
+    if (total > 1 && created.length) {
+      ui.notifications.info(`Создано НИП (${created.length} шт.): ${created.map(a => a.name).join(", ")}.`);
+    }
+  }
+
+  static async #onCreateOnly() {
+    await this.#createBatch({});
   }
 
   static async #onCreateAndSpawn() {
-    this.#readFormIntoState();
-    await createForgedNpc(this.bp, {
-      folderName: this.opts.folderName,
-      includeTechniques: this.opts.includeTechniques,
-      includeSpells: this.opts.includeSpells,
-      spawnOnScene: true
-    });
+    await this.#createBatch({ spawnOnScene: true });
   }
 
   static async #onCreateAndRel() {
-    this.#readFormIntoState();
-    await createForgedNpc(this.bp, {
-      folderName: this.opts.folderName,
-      includeTechniques: this.opts.includeTechniques,
-      includeSpells: this.opts.includeSpells,
-      addToRelMap: true,
-      relMapId: this.opts.relMapId
-    });
+    await this.#createBatch({ addToRelMap: true });
   }
 }

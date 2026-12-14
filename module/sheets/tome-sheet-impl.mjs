@@ -35,8 +35,19 @@ const SAFE_READER_ACTIONS = new Set([
   "toggleToc", "toggleMute", "toggleRuneGlow", "toggleLens", "toggleLensBypass",
   "toggleBookmark", "jumpBookmark", "unlockCover", "breakSeal",
   "decodePage", "shareTranslation", "addMarginNote", "deleteMarginNote",
-  "playerAddPage", "playerEditPage", "claimAttachment", "viewPageImg"
+  "playerAddPage", "playerEditPage", "claimAttachment", "viewPageImg",
+  "zoomIn", "zoomOut", "zoomReset"
 ]);
+
+const TOME_MIN_ZOOM = 0.6;
+const TOME_MAX_ZOOM = 2.4;
+const TOME_ZOOM_STEP = 0.2;
+
+function clampTomeZoom(z) {
+  const n = Number(z);
+  if (!Number.isFinite(n)) return 1;
+  return Math.max(TOME_MIN_ZOOM, Math.min(TOME_MAX_ZOOM, Math.round(n * 100) / 100));
+}
 
 function orderedPages(journal) {
   return [...(journal?.pages?.contents ?? [])].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
@@ -280,7 +291,10 @@ export class TomeSheetImpl {
       savePageSettings: TomeSheetImpl.#onSavePageSettings,
       showToPlayers: TomeSheetImpl.#onShowToPlayers,
       giveAsItem: TomeSheetImpl.#onGiveAsItem,
-      openStandardSheet: TomeSheetImpl.#onOpenStandardSheet
+      openStandardSheet: TomeSheetImpl.#onOpenStandardSheet,
+      zoomIn: TomeSheetImpl.#onZoomIn,
+      zoomOut: TomeSheetImpl.#onZoomOut,
+      zoomReset: TomeSheetImpl.#onZoomReset
     }
   };
 
@@ -502,6 +516,23 @@ export class TomeSheetImpl {
     const isCurrentBookmarked = Boolean(activeNotePageId && cfg.bookmarkPageId === activeNotePageId);
     const coverLockSkillLabel = SKILLS[cfg.coverLock?.skill]?.label ?? cfg.coverLock?.skill ?? "Взлом замков";
 
+    const zoomScale = clampTomeZoom(this.tomeState.zoom ?? 1);
+    this.tomeState.zoom = zoomScale;
+    const isZoomed = zoomScale > 1.02;
+    const panX = isZoomed ? Math.round(Number(this.tomeState.panX) || 0) : 0;
+    const panY = isZoomed ? Math.round(Number(this.tomeState.panY) || 0) : 0;
+    this.tomeState.panX = panX;
+    this.tomeState.panY = panY;
+
+    const stageEnterCls = !this._hasEntered ? "is-entering-stage" : "";
+    const justOpenedSpreadAnim = Boolean(this._justOpenedSpread);
+    const justClosedAnim = Boolean(this._justClosedCover);
+    const justUnrolledAnim = Boolean(this._justUnrolledScroll);
+    this._hasEntered = true;
+    this._justOpenedSpread = false;
+    this._justClosedCover = false;
+    this._justUnrolledScroll = false;
+
     return Object.assign(context, {
       journal,
       isGM,
@@ -576,6 +607,17 @@ export class TomeSheetImpl {
       canPrev: this.tomeState.spreadIdx > 0,
       canNext: this.tomeState.spreadIdx < totalSpreads - 1,
       spreadRangeLabel,
+      zoomScale,
+      zoomPct: Math.round(zoomScale * 100),
+      panX,
+      panY,
+      isZoomed,
+      canZoomIn: zoomScale < TOME_MAX_ZOOM - 0.01,
+      canZoomOut: zoomScale > TOME_MIN_ZOOM + 0.01,
+      stageEnterCls,
+      justOpenedSpreadAnim,
+      justClosedAnim,
+      justUnrolledAnim,
       editCtx,
       needsAutoVaultPages: pageViews.filter(p => p.needsVaultFetch).map(p => p.id)
     });
@@ -611,19 +653,90 @@ export class TomeSheetImpl {
       });
     }
 
-    // 1c. Клик по пустому затемнённому фону вокруг книги закрывает просмотр (если не открыт редактор ГМ)
+    // 1c. Клик по пустому затемнённому фону вокруг книги закрывает просмотр (если не открыт редактор ГМ и не был драг панорамирования)
     if (!el.dataset.vdBackdropBound) {
       el.dataset.vdBackdropBound = "1";
       el.addEventListener("click", ev => {
         if (this.tomeState.editMode) return;
+        if (this._suppressBackdropClickUntil && Date.now() < this._suppressBackdropClickUntil) return;
         const t = ev.target;
-        if (t?.classList?.contains("vd-tome-stage") || t?.classList?.contains("vd-tome-cover-wrap") || t?.classList?.contains("vd-scroll-sealed-wrap") || t?.classList?.contains("vd-tome-scroll-canvas")) {
+        if (t?.classList?.contains("vd-tome-stage") || t?.classList?.contains("vd-tome-zoom-rig") || t?.classList?.contains("vd-tome-cover-wrap") || t?.classList?.contains("vd-scroll-sealed-wrap") || t?.classList?.contains("vd-tome-scroll-canvas")) {
           this.close();
         }
       });
     }
 
-    // 2. Клавиатурная навигация ← / → по разворотам (однократная привязка с очисткой в _onClose)
+    // 1d. Плавный зум колесом мыши и панорамирование перетаскиванием
+    const stageZoomEl = el.querySelector(".vd-tome-stage");
+    if (stageZoomEl && !stageZoomEl.dataset.vdZoomBound) {
+      stageZoomEl.dataset.vdZoomBound = "1";
+      const hasOverflowScroll = node => {
+        for (let cur = node; cur && cur !== stageZoomEl; cur = cur.parentElement) {
+          if (!(cur instanceof HTMLElement)) continue;
+          if (!cur.matches(".vd-tome-page, .vd-tome-scroll-canvas, .vd-tome-toc-list, .vd-tome-drawer-body")) continue;
+          if (cur.scrollHeight > cur.clientHeight + 3) return true;
+        }
+        return false;
+      };
+      stageZoomEl.addEventListener("wheel", ev => {
+        if (ev.target?.closest?.(".vd-tome-drawer, .vd-tome-toc-pop, .vd-tome-dock")) return;
+        const forceZoom = ev.ctrlKey || ev.metaKey;
+        if (!forceZoom && hasOverflowScroll(ev.target)) return;
+        if (!Number.isFinite(ev.deltaY) || ev.deltaY === 0) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const dir = ev.deltaY < 0 ? 1 : -1;
+        const step = forceZoom ? 0.12 : 0.14;
+        const cur = clampTomeZoom(this.tomeState.zoom ?? 1);
+        TomeSheetImpl.#applyZoom.call(this, cur + dir * step, {
+          anchorX: ev.clientX,
+          anchorY: ev.clientY
+        });
+      }, { passive: false });
+
+      stageZoomEl.addEventListener("pointerdown", ev => {
+        const z = clampTomeZoom(this.tomeState.zoom ?? 1);
+        const isMiddle = ev.button === 1;
+        const isLeft = ev.button === 0;
+        if (!isMiddle && !isLeft) return;
+        if (!isMiddle && z <= 1.02) return;
+        if (ev.target?.closest?.(".vd-tome-drawer, .vd-tome-toc-pop, .vd-tome-dock")) return;
+        if (isLeft && !ev.shiftKey) {
+          if (ev.target?.closest?.("button, a, input, textarea, select, [data-action], .vd-tp-body, .vd-tp-title, .vd-tp-notes")) return;
+        }
+        ev.preventDefault();
+        const startX = ev.clientX;
+        const startY = ev.clientY;
+        const basePanX = Number(this.tomeState.panX) || 0;
+        const basePanY = Number(this.tomeState.panY) || 0;
+        let moved = false;
+        stageZoomEl.classList.add("is-panning");
+        const onMove = mv => {
+          const dx = mv.clientX - startX;
+          const dy = mv.clientY - startY;
+          if (!moved && Math.hypot(dx, dy) > 4) moved = true;
+          if (!moved) return;
+          const clamped = TomeSheetImpl.#clampPan.call(this, z, basePanX + dx, basePanY + dy);
+          this.tomeState.panX = clamped.panX;
+          this.tomeState.panY = clamped.panY;
+          TomeSheetImpl.#syncZoomDom.call(this);
+        };
+        const stop = () => {
+          stageZoomEl.classList.remove("is-panning");
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", stop);
+          window.removeEventListener("pointercancel", stop);
+          this._tomePanStop = null;
+          if (moved) this._suppressBackdropClickUntil = Date.now() + 240;
+        };
+        this._tomePanStop = stop;
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", stop);
+        window.addEventListener("pointercancel", stop);
+      });
+    }
+
+    // 2. Клавиатурная навигация ← / → и зум + / − / 0 (однократная привязка с очисткой в _onClose)
     if (!this._tomeKeyHandler) {
       this._tomeKeyHandler = ev => {
         if (!this.rendered || !this.element?.isConnected) return;
@@ -633,6 +746,21 @@ export class TomeSheetImpl {
         if (ev.key === "Escape") {
           ev.preventDefault();
           this.close();
+          return;
+        }
+        if (ev.key === "+" || ev.key === "=") {
+          ev.preventDefault();
+          TomeSheetImpl.#onZoomIn.call(this);
+          return;
+        }
+        if (ev.key === "-" || ev.key === "_") {
+          ev.preventDefault();
+          TomeSheetImpl.#onZoomOut.call(this);
+          return;
+        }
+        if (ev.key === "0") {
+          ev.preventDefault();
+          TomeSheetImpl.#onZoomReset.call(this);
           return;
         }
         if (this.tomeState.closed) return;
@@ -793,6 +921,9 @@ export class TomeSheetImpl {
   }
 
   _onClose() {
+    this._hasEntered = false;
+    this._suppressBackdropClickUntil = 0;
+    this._tomePanStop?.();
     if (this._tomeKeyHandler) {
       window.removeEventListener("keydown", this._tomeKeyHandler);
       this._tomeKeyHandler = null;
@@ -808,12 +939,106 @@ export class TomeSheetImpl {
   }
 
   /* ------------------------------------------------------------------------ */
-  /*  Анимация и навигация                                                    */
+  /*  Масштабирование (зум + панорамирование) и 3D-анимации книги            */
   /* ------------------------------------------------------------------------ */
+
+  static #clampPan(zoom, rawX, rawY) {
+    const z = clampTomeZoom(zoom);
+    if (z <= 1.02) return { panX: 0, panY: 0 };
+    const stage = this.element?.querySelector(".vd-tome-stage");
+    const rect = stage?.getBoundingClientRect();
+    const w = rect?.width || 1100;
+    const h = rect?.height || 760;
+    const maxX = Math.max(140, Math.round(w * (z - 1) * 0.56 + 100));
+    const maxY = Math.max(120, Math.round(h * (z - 1) * 0.56 + 100));
+    return {
+      panX: Math.max(-maxX, Math.min(maxX, Math.round(Number(rawX) || 0))),
+      panY: Math.max(-maxY, Math.min(maxY, Math.round(Number(rawY) || 0)))
+    };
+  }
+
+  static #syncZoomDom() {
+    const el = this.element;
+    if (!el) return;
+    const z = clampTomeZoom(this.tomeState.zoom ?? 1);
+    const isZoomed = z > 1.02;
+    const { panX, panY } = TomeSheetImpl.#clampPan.call(this, z, this.tomeState.panX, this.tomeState.panY);
+    this.tomeState.zoom = z;
+    this.tomeState.panX = panX;
+    this.tomeState.panY = panY;
+
+    const stage = el.querySelector(".vd-tome-stage");
+    const rig = el.querySelector(".vd-tome-zoom-rig");
+    stage?.classList.toggle("is-zoomed", isZoomed);
+    if (rig) {
+      rig.style.setProperty("--vd-zoom", String(z));
+      rig.style.setProperty("--vd-pan-x", `${panX}px`);
+      rig.style.setProperty("--vd-pan-y", `${panY}px`);
+    }
+    const readout = el.querySelector('[data-action="zoomReset"]');
+    if (readout) readout.textContent = `${Math.round(z * 100)}%`;
+
+    const outBtn = el.querySelector('[data-action="zoomOut"]');
+    const inBtn = el.querySelector('[data-action="zoomIn"]');
+    if (outBtn) {
+      const dis = z <= TOME_MIN_ZOOM + 0.01;
+      outBtn.disabled = dis;
+      outBtn.dataset.semDisabled = dis ? "1" : "0";
+    }
+    if (inBtn) {
+      const dis = z >= TOME_MAX_ZOOM - 0.01;
+      inBtn.disabled = dis;
+      inBtn.dataset.semDisabled = dis ? "1" : "0";
+    }
+  }
+
+  static #applyZoom(nextZoom, { anchorX = null, anchorY = null } = {}) {
+    const prevZ = clampTomeZoom(this.tomeState.zoom ?? 1);
+    const z = clampTomeZoom(nextZoom);
+    if (Math.abs(z - prevZ) < 0.005) return;
+    let nextPanX = Number(this.tomeState.panX) || 0;
+    let nextPanY = Number(this.tomeState.panY) || 0;
+    if (z <= 1.02) {
+      nextPanX = 0;
+      nextPanY = 0;
+    } else if (Number.isFinite(anchorX) && Number.isFinite(anchorY)) {
+      const stage = this.element?.querySelector(".vd-tome-stage");
+      const r = stage?.getBoundingClientRect();
+      if (r && r.width > 0 && r.height > 0) {
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const ratio = z / prevZ;
+        nextPanX = (anchorX - cx) * (1 - ratio) + nextPanX * ratio;
+        nextPanY = (anchorY - cy) * (1 - ratio) + nextPanY * ratio;
+      }
+    }
+    const clamped = TomeSheetImpl.#clampPan.call(this, z, nextPanX, nextPanY);
+    this.tomeState.zoom = z;
+    this.tomeState.panX = clamped.panX;
+    this.tomeState.panY = clamped.panY;
+    TomeSheetImpl.#syncZoomDom.call(this);
+  }
+
+  static #onZoomIn() {
+    TomeSheetImpl.#applyZoom.call(this, (this.tomeState.zoom ?? 1) + TOME_ZOOM_STEP);
+  }
+
+  static #onZoomOut() {
+    TomeSheetImpl.#applyZoom.call(this, (this.tomeState.zoom ?? 1) - TOME_ZOOM_STEP);
+  }
+
+  static #onZoomReset() {
+    this.tomeState.zoom = 1;
+    this.tomeState.panX = 0;
+    this.tomeState.panY = 0;
+    TomeSheetImpl.#syncZoomDom.call(this);
+  }
 
   static async #animateFlip(direction) {
     const spread = this.element?.querySelector(".vd-tome-spread");
     if (!spread) return;
+    for (const old of spread.querySelectorAll(".vd-tome-flip-leaf")) old.remove();
+    if (this._flipTimer) { clearTimeout(this._flipTimer); this._flipTimer = null; }
     const leaf = document.createElement("div");
     leaf.className = `vd-tome-flip-leaf dir-${direction}`;
     spread.append(leaf);
@@ -831,32 +1056,60 @@ export class TomeSheetImpl {
     });
   }
 
+  static async #animateOpenCoverTransition() {
+    const book = this.element?.querySelector(".vd-tome-cover-book");
+    const cover = book?.querySelector(".vd-tome-cover") ?? this.element?.querySelector(".vd-tome-cover");
+    if (!cover) {
+      this._justOpenedSpread = true;
+      return;
+    }
+    if (this._flipTimer) { clearTimeout(this._flipTimer); this._flipTimer = null; }
+    cover.classList.add("is-opening");
+    book?.classList.add("is-opening");
+    const anims = typeof cover.getAnimations === "function" ? cover.getAnimations() : [];
+    if (anims.length) {
+      await new Promise(resolve => {
+        let done = false;
+        const finish = () => { if (done) return; done = true; resolve(); };
+        cover.addEventListener("animationend", finish, { once: true });
+        this._flipTimer = setTimeout(finish, 480);
+      });
+    }
+    this._justOpenedSpread = true;
+  }
+
+  static async #animateCloseCoverTransition() {
+    const spread = this.element?.querySelector(".vd-tome-spread");
+    if (!spread) return;
+    if (this._flipTimer) { clearTimeout(this._flipTimer); this._flipTimer = null; }
+    spread.classList.add("is-closing");
+    const anims = typeof spread.getAnimations === "function" ? spread.getAnimations() : [];
+    if (anims.length) {
+      await new Promise(resolve => {
+        let done = false;
+        const finish = () => { if (done) return; done = true; resolve(); };
+        spread.addEventListener("animationend", finish, { once: true });
+        this._flipTimer = setTimeout(finish, 340);
+      });
+    }
+    this._justClosedCover = true;
+  }
+
   static async #onOpenCover() {
     const cfg = getTomeConfig(this.document);
     const isEffectiveGM = Boolean(game.user?.isGM) && !this.tomeState.playerPreview;
     if (cfg.coverLock?.enabled && !isEffectiveGM && !userHasCoverUnlocked(game.user, cfg)) {
       return TomeSheetImpl.#onUnlockCover.call(this);
     }
-    const cover = this.element?.querySelector(".vd-tome-cover");
     playTomeSfx(this, "tome-cover");
-    if (cover) {
-      cover.classList.add("is-opening");
-      const anims = typeof cover.getAnimations === "function" ? cover.getAnimations() : [];
-      if (anims.length) {
-        await new Promise(resolve => {
-          let done = false;
-          const finish = () => { if (done) return; done = true; resolve(); };
-          cover.addEventListener("animationend", finish, { once: true });
-          this._flipTimer = setTimeout(finish, 460);
-        });
-      }
-    }
+    await TomeSheetImpl.#animateOpenCoverTransition.call(this);
     this.tomeState.closed = false;
     await this.render();
   }
 
   static async #onCloseCover() {
     playTomeSfx(this, "tome-cover");
+    await TomeSheetImpl.#animateCloseCoverTransition.call(this);
     this.tomeState.closed = true;
     this.tomeState.tocOpen = false;
     await this.render();
@@ -1021,6 +1274,7 @@ export class TomeSheetImpl {
     if (choice.action === "gm" && game.user?.isGM) {
       await tomeOp({ op: "gmToggleCoverLock", journalId: this.document.id, openForAll: true });
       playTomeSfx(this, "tome-cover");
+      await TomeSheetImpl.#animateOpenCoverTransition.call(this);
       this.tomeState.closed = false;
       return this.render();
     }
@@ -1031,6 +1285,7 @@ export class TomeSheetImpl {
       if (!ack?.ok) return ui.notifications.warn(ack?.error || "Замок не поддаётся.");
       playTomeSfx(this, "craft-rune");
       ui.notifications.info("Замок щёлкнул и раскрылся!");
+      await TomeSheetImpl.#animateOpenCoverTransition.call(this);
       this.tomeState.closed = false;
       return this.render();
     }
@@ -1049,6 +1304,7 @@ export class TomeSheetImpl {
     if (!ack?.ok) return ui.notifications.warn(ack?.error || "Не удалось подтвердить взлом.");
     playTomeSfx(this, "tome-cover");
     ui.notifications.info("Замок обложки вскрыт!");
+    await TomeSheetImpl.#animateOpenCoverTransition.call(this);
     this.tomeState.closed = false;
     await this.render();
   }
@@ -1079,6 +1335,7 @@ export class TomeSheetImpl {
       if (sealBtn) { sealBtn.disabled = false; sealBtn.classList.remove("is-cracking"); }
       return ui.notifications.warn(res?.error || "Не удалось сломать печать.");
     }
+    this._justUnrolledScroll = true;
     this.tomeState.closed = false;
     await this.render();
   }

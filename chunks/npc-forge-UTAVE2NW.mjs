@@ -1,2 +1,0 @@
-/* vedmak Radmin VPN bundle (code-split) — built from vedmak.mjs */
-import"./core-EE984C2C.mjs";import{a,b,c,d,e,f,g}from"./chunk-CL3VIV7O.mjs";export{d as FORGE_ARCHETYPES,a as FORGE_RACES,b as FORGE_REGIONS,c as FORGE_THREATS,g as NpcForgeApp,f as createForgedNpc,e as generateNpcBlueprint};

@@ -302,7 +302,7 @@
     <span class="cap gear-cat">{{group.label}}</span>
     <div class="gear-grid">
       {{#each group.items as |item|}}
-      <div class="gear-tile draggable{{#if item.system.equipped}} held{{/if}}{{#if item.system.stored}} away{{/if}}{{#if item.lit}} is-lit{{/if}}{{#if item.isBag}} is-bag{{/if}}" data-item-id="{{item.id}}"{{#if item.isBag}} data-container-id="{{item.id}}"{{/if}}>
+      <div class="gear-tile draggable{{#if item.system.equipped}} held{{/if}}{{#if item.system.stored}} away{{/if}}{{#if item.lit}} is-lit{{/if}}{{#if item.isBag}} is-bag{{/if}}{{#if item.canReadTome}} vd-tome-tile{{/if}}" data-item-id="{{item.id}}"{{#if item.isBag}} data-container-id="{{item.id}}"{{/if}}>
         <div class="item-frame">
           {{#if item.lit}}<span class="ribbon vd-lit-ribbon">горит{{#if item.litLabel}} · {{item.litLabel}}{{/if}}</span>{{else if item.system.equipped}}<span class="ribbon">{{#if (or (eq item.system.category "prosthetic") (eq item.system.category "prostheticMod"))}}надет{{else}}в руках{{/if}}</span>{{else if item.system.stored}}<span class="ribbon steel">не при себе</span>{{/if}}
           {{#if item.system.tattoo.applied}}<span class="ribbon">{{lookup @root.tattooPlaces item.system.tattoo.location}}</span>{{/if}}
@@ -314,7 +314,7 @@
         {{!-- Вес, цена, фокус — только то, что есть: прочерк на месте пустого веса был лишним шумом --}}
         <span class="tile-meta">{{#if item.total}}{{item.total}} кг{{/if}}{{#if item.system.cost}}{{#if item.total}} · {{/if}}{{item.system.cost}} кр.{{/if}}{{#if item.system.focus}}{{#if (or item.total item.system.cost)}} · {{/if}}фокус −{{item.system.focus}}{{/if}}{{#if item.prosRel}} · <span data-tooltip="Надёжность протеза">надёжн. {{item.prosRel.value}}/{{item.prosRel.max}}</span>{{/if}}{{#if item.mountedOn}} · на «{{item.mountedOn}}»{{/if}}{{#if item.mountedWeapon}} · {{item.mountedWeapon}}{{/if}}</span>
         <div class="tile-tools">
-          {{#if item.canReadTome}}<a data-action="readTome" data-tooltip="Открыть фолиант, свиток или табличку"><i class="fa-solid fa-book-open"></i></a>{{/if}}
+          {{#if item.canReadTome}}<a data-action="readTome" class="vd-read-tome-btn" data-tooltip="{{#if item.isTomeFrag}}Вклеить вырванный лист в фолиант{{else}}Открыть фолиант, свиток или табличку{{/if}}"><i class="fa-solid {{#if item.isTomeFrag}}fa-scissors{{else}}fa-book-open{{/if}}"></i></a>{{/if}}
           {{#if item.canCashCheck}}<a data-action="cashBankCheck" data-tooltip="Обналичить банковский чек в кошелёк"><i class="fa-solid fa-money-check-dollar"></i></a>{{/if}}
           {{#if item.isLight}}<a data-action="toggleLight" class="vd-light-btn{{#if item.lit}} active{{/if}}" data-tooltip="{{#if item.lit}}Потушить (осталось: {{item.litLabel}}){{else}}Зажечь источник света на токене{{/if}}"><i class="fa-solid fa-fire-flame-curved"></i></a>{{/if}}
           {{#if (eq item.system.category "tattoo")}}

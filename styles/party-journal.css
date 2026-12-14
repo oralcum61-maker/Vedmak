@@ -661,3 +661,51 @@ body.vd-lite .vd-pj-plate { background-image: none; }
   .vd-pj-tab,
   .vd-pj-item { transition: none; }
 }
+
+/* ─── Фильтр Хроник в Журнале ведьмака ─── */
+.vd-pj-chron {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.vd-pj-cpill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  margin: 0;
+  border-radius: 2px;
+  background-color: #212329;
+  border: 1px solid #060708;
+  box-shadow: var(--vd-lift-sm);
+  color: var(--vd-ash, #b6afa1);
+  font: 500 11px/1 var(--vd-font-body);
+  cursor: var(--cursor-pointer, pointer);
+  transition: filter .12s ease, background-color .12s ease, border-color .12s ease, color .12s ease;
+}
+.vd-pj-cpill:hover { filter: brightness(1.12); color: #fff; }
+.vd-pj-cpill.is-on {
+  background-color: #2c2519;
+  border-color: var(--vd-brass, #c9a352);
+  color: #fff6de;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 205, .2);
+}
+.vd-pj-cdot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .8);
+}
+.vd-pj-ctag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

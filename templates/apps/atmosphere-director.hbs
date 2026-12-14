@@ -285,7 +285,12 @@
         </div>
 
         <div class="vd-atmo-opt-blk">
-          <span class="vd-atmo-opt-lbl">Звук выхода</span>
+          <div class="vd-atmo-snd-head">
+            <span class="vd-atmo-opt-lbl">Звук выхода</span>
+            <button type="button" class="vd-atmo-snd-test" data-action="previewChapterSound" data-tooltip="Прослушать выбранный звук">
+              <i class="fa-solid fa-volume-high"></i> Тест
+            </button>
+          </div>
           <div class="vd-atmo-snd-row">
             {{#each chapterSounds}}
             <button type="button" class="vd-atmo-snd-btn{{#if active}} is-on{{/if}}" data-action="selectChapterSound" data-sound="{{key}}">

@@ -98,6 +98,26 @@ https://creativecommons.org/licenses/by/3.0/
     Author: Little Robot Sound Factory (www.littlerobotsoundfactory.com)
     Source: https://opengameart.org/content/fantasy-sound-effects-library
     License: CC-BY 3.0
+    Used for: portal, teleport, spell-fx.
+
+18. Additional OpenGameArt CC0 & CC-BY 3.0/4.0 Audio Packs (ambient/ & soundboard):
+    - Nature Sounds Pack (CC0): https://opengameart.org/content/nature-sounds-pack (rain, storm)
+    - Ambient Mountain, River, Wind, Forest (CC0): https://opengameart.org/content/ambient-mountain-river-wind-and-forest-and-waterfall (wind, river, snow)
+    - Swamp Environment Audio (CC0): https://opengameart.org/content/swamp-environment-audio (swamp)
+    - Loopable Dungeon Ambience & Dripping Water Loop (CC0): https://opengameart.org/content/loopable-dungeon-ambience, https://opengameart.org/content/dripping-water-loop (crypt)
+    - Beach Ocean Waves (CC0, jasinski): https://opengameart.org/content/beach-ocean-waves (sea)
+    - Creepy Forest (CC0): https://opengameart.org/content/creepy-forest-f (night)
+    - Free Crowd Cheering Sounds (CC-BY 4.0, Gregor Quendel): https://opengameart.org/content/free-crowd-cheering-sounds (crowd, tavern, crowd-cheer)
+    - Horde War Drums Loop (CC0, William Hector): https://opengameart.org/content/horde-war-drums-loop (battle, war-drums)
+    - 4 Atmospheric Ghostly Loops (CC0, independent.nu): https://opengameart.org/content/4-atmospheric-ghostly-loops (magic, medallion-hum)
+    - Black Smith Sounds (CC0): https://opengameart.org/content/black-smith-sounds (forge, craft-forge)
+    - Horror / Horn / Crow / Wings / Doors / Heartbeat / GhostMoans / CoinDrop / Water Splash / 100 CC0 Metal & Wood (CC0):
+      https://opengameart.org/content/scary-echoey-horn-esque-sound, https://opengameart.org/content/their-coming-generic-horn-sound,
+      https://opengameart.org/content/crow-caw, https://opengameart.org/content/crows-singing, https://opengameart.org/content/large-wings-flap,
+      https://opengameart.org/content/heartbeat-sounds, https://opengameart.org/content/door-open-door-close-set,
+      https://opengameart.org/content/ghost-monster-voice-moaning-growling, https://opengameart.org/content/coin-sounds-0,
+      https://opengameart.org/content/40-cc0-water-splash-slime-sfx, https://opengameart.org/content/100-cc0-metal-and-wood-sfx,
+      https://opengameart.org/content/medieval-the-bards-tale, https://opengameart.org/content/medieval-the-old-tower-inn (CC0/CC-BY 3.0 lute-chord)
     Modifications: Trimmed, faded, loudness-normalized, encoded to Ogg Vorbis.
     Used for: quen-1, axii-1, yrden-1, spell-2, monster-roar-3.
 

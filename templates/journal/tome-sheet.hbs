@@ -33,75 +33,82 @@
   </button>
 
   <div class="vd-tome-workspace">
-    {{!-- Главная безрамочная сцена артефакта --}}
-    <main class="vd-tome-stage">
+    {{!-- Главная безрамочная сцена артефакта (с плавным приближением/панорамированием) --}}
+    <main class="vd-tome-stage{{#if isZoomed}} is-zoomed{{/if}}">
       {{#if lensOn}}<span class="vd-lens-glow" aria-hidden="true"></span>{{/if}}
+      <div class="vd-tome-zoom-rig{{#if stageEnterCls}} {{stageEnterCls}}{{/if}}" style="--vd-zoom: {{zoomScale}}; --vd-pan-x: {{panX}}px; --vd-pan-y: {{panY}}px;">
 
       {{!-- ============== 1. ФОЛИАНТ / ПОЛЕВОЙ ДНЕВНИК ============== --}}
       {{#if isSpreadFormat}}
         {{#if closed}}
         <div class="vd-tome-cover-wrap">
-          <div class="vd-tome-cover {{variantCls}} {{materialCls}} clasp-{{claspKey}} {{coverImgStyleCls}}{{#if isDossierCover}} is-dossier{{/if}}{{#if isCoverFullBleed}} is-fullbleed{{/if}}{{#if coverLocked}} is-cover-locked{{/if}}" role="button" tabindex="0" data-action="{{#if coverLocked}}unlockCover{{else}}openCover{{/if}}" aria-label="{{#if coverLocked}}Вскрыть замок: {{displayTitle}}{{else}}Открыть {{displayTitle}}{{/if}}">
-            {{#if isCoverFullBleed}}<img src="{{cfg.coverImg}}" alt="" class="vd-tome-cover-bg">{{/if}}
-            <span class="vd-tome-cover-grain" aria-hidden="true"></span>
-            <span class="vd-tome-cover-light" aria-hidden="true"></span>
-            <span class="vd-tome-hinge" aria-hidden="true"></span>
-
-            {{#if isDossierCover}}
-              {{#unless isCoverFullBleed}}
-              <div class="vd-cover-paper-label">
-                {{#if cfg.coverTitle}}
-                <span class="vd-cover-label-txt">{{cfg.coverTitle}}</span>
-                {{/if}}
-              </div>
-              {{/unless}}
-              {{#if (and cfg.coverImg (not isCoverFullBleed))}}
-              <div class="vd-tome-cover-emblem is-dossier-art {{coverImgStyleCls}}">
-                <img src="{{cfg.coverImg}}" alt="" class="vd-tome-cover-img {{coverImgStyleCls}}">
-              </div>
-              {{/if}}
-            {{else}}
-              {{#if (and cfg.coverImg (not isCoverFullBleed))}}
-              <div class="vd-tome-cover-emblem {{coverImgStyleCls}}">
-                <img src="{{cfg.coverImg}}" alt="" class="vd-tome-cover-img {{coverImgStyleCls}}">
-              </div>
-              {{else unless isCoverFullBleed}}
-                {{#if coverCrestImg}}
-                <div class="vd-cover-inlay{{#if coverCrestIsMedallion}} is-medallion{{else}} is-shield{{/if}}" aria-hidden="true">
-                  <img src="{{coverCrestImg}}" alt="" class="vd-cover-inlay-img" decoding="async">
-                </div>
-                {{else if coverCrestIsCorner}}
-                <div class="vd-cover-stamp seal-col-{{cfg.sealColor}}" aria-hidden="true">
-                  {{{coverCrestHtml}}}
-                </div>
-                {{/if}}
-              {{/if}}
-              {{#if cfg.coverTitle}}
-              <div class="vd-cover-deboss{{#if coverCrestImg}} has-inlay{{/if}}">
-                <h1>{{cfg.coverTitle}}</h1>
-                {{#if cfg.subtitle}}<p>{{cfg.subtitle}}</p>{{/if}}
-              </div>
-              {{/if}}
-            {{/if}}
-
-            {{#if isTwineClasp}}
-            <img class="vd-twine-prop" src="systems/vedmak/assets/textures/tomes/prop-bone-twine.webp" alt="" aria-hidden="true" decoding="async">
-            {{else if hasClasp}}
-            <span class="vd-tome-clasp clasp-{{claspKey}}" aria-hidden="true">
-              <span class="vd-clasp-pin"></span>
-            </span>
-            {{/if}}
-            {{#if coverLocked}}
-            <div class="vd-cover-lock-plate" aria-hidden="true">
-              <i class="fa-solid fa-lock"></i>
-              <span>Заперто</span>
+          <div class="vd-tome-cover-book{{#if justClosedAnim}} is-settling-closed{{/if}}">
+            <div class="vd-tome-cover-under {{materialCls}} {{paperCls}}" aria-hidden="true">
+              <span class="vd-cover-under-page"></span>
             </div>
-            {{/if}}
+            <div class="vd-tome-cover {{variantCls}} {{materialCls}} clasp-{{claspKey}} {{coverImgStyleCls}}{{#if isDossierCover}} is-dossier{{/if}}{{#if isCoverFullBleed}} is-fullbleed{{/if}}{{#if coverLocked}} is-cover-locked{{/if}}" role="button" tabindex="0" data-action="{{#if coverLocked}}unlockCover{{else}}openCover{{/if}}" aria-label="{{#if coverLocked}}Вскрыть замок: {{displayTitle}}{{else}}Открыть {{displayTitle}}{{/if}}">
+              <span class="vd-tome-cover-innerface {{materialCls}}" aria-hidden="true"></span>
+              {{#if isCoverFullBleed}}<img src="{{cfg.coverImg}}" alt="" class="vd-tome-cover-bg">{{/if}}
+              <span class="vd-tome-cover-grain" aria-hidden="true"></span>
+              <span class="vd-tome-cover-light" aria-hidden="true"></span>
+              <span class="vd-tome-hinge" aria-hidden="true"></span>
+
+              {{#if isDossierCover}}
+                {{#unless isCoverFullBleed}}
+                <div class="vd-cover-paper-label">
+                  {{#if cfg.coverTitle}}
+                  <span class="vd-cover-label-txt">{{cfg.coverTitle}}</span>
+                  {{/if}}
+                </div>
+                {{/unless}}
+                {{#if (and cfg.coverImg (not isCoverFullBleed))}}
+                <div class="vd-tome-cover-emblem is-dossier-art {{coverImgStyleCls}}">
+                  <img src="{{cfg.coverImg}}" alt="" class="vd-tome-cover-img {{coverImgStyleCls}}">
+                </div>
+                {{/if}}
+              {{else}}
+                {{#if (and cfg.coverImg (not isCoverFullBleed))}}
+                <div class="vd-tome-cover-emblem {{coverImgStyleCls}}">
+                  <img src="{{cfg.coverImg}}" alt="" class="vd-tome-cover-img {{coverImgStyleCls}}">
+                </div>
+                {{else unless isCoverFullBleed}}
+                  {{#if coverCrestImg}}
+                  <div class="vd-cover-inlay{{#if coverCrestIsMedallion}} is-medallion{{else}} is-shield{{/if}}" aria-hidden="true">
+                    <img src="{{coverCrestImg}}" alt="" class="vd-cover-inlay-img" decoding="async">
+                  </div>
+                  {{else if coverCrestIsCorner}}
+                  <div class="vd-cover-stamp seal-col-{{cfg.sealColor}}" aria-hidden="true">
+                    {{{coverCrestHtml}}}
+                  </div>
+                  {{/if}}
+                {{/if}}
+                {{#if cfg.coverTitle}}
+                <div class="vd-cover-deboss{{#if coverCrestImg}} has-inlay{{/if}}">
+                  <h1>{{cfg.coverTitle}}</h1>
+                  {{#if cfg.subtitle}}<p>{{cfg.subtitle}}</p>{{/if}}
+                </div>
+                {{/if}}
+              {{/if}}
+
+              {{#if isTwineClasp}}
+              <img class="vd-twine-prop" src="systems/vedmak/assets/textures/tomes/prop-bone-twine.webp" alt="" aria-hidden="true" decoding="async">
+              {{else if hasClasp}}
+              <span class="vd-tome-clasp clasp-{{claspKey}}" aria-hidden="true">
+                <span class="vd-clasp-pin"></span>
+              </span>
+              {{/if}}
+              {{#if coverLocked}}
+              <div class="vd-cover-lock-plate" aria-hidden="true">
+                <i class="fa-solid fa-lock"></i>
+                <span>Заперто</span>
+              </div>
+              {{/if}}
+            </div>
           </div>
         </div>
         {{else}}
         <div class="vd-tome-book-shell">
-          <div class="vd-tome-spread {{variantCls}} {{materialCls}}">
+          <div class="vd-tome-spread {{variantCls}} {{materialCls}}{{#if justOpenedSpreadAnim}} is-entering-spread{{/if}}">
             {{#if hasBookmarkRibbon}}
             <button type="button" class="vd-bookmark-ribbon{{#if bookmarkedPageId}} has-pin{{/if}}" data-action="{{#if bookmarkedPageId}}jumpBookmark{{else}}toggleBookmark{{/if}}" data-page-id="{{activeNotePageId}}" data-tooltip="{{#if bookmarkedPageId}}Шёлковая закладка: {{bookmarkedPageName}} (нажмите, чтобы перейти){{else}}Положить шёлковую закладку на текущую страницу{{/if}}" aria-label="Шёлковая закладка">
               <span class="vd-bm-top"></span>
@@ -175,7 +182,7 @@
         </div>
         {{else}}
         <div class="vd-tome-scroll-canvas">
-          <article class="vd-scroll-sheet {{variantCls}} {{paperCls}}{{#if isDeckled}} is-deckled-scroll{{/if}}">
+          <article class="vd-scroll-sheet {{variantCls}} {{paperCls}}{{#if isDeckled}} is-deckled-scroll{{/if}}{{#if justUnrolledAnim}} is-unrolling{{/if}}">
             {{#if isScrollRoll}}<img class="vd-scroll-roller top" src="systems/vedmak/assets/textures/tomes/prop-scroll-rod.webp" alt="" aria-hidden="true" decoding="async">{{/if}}
             {{#if isNoticePin}}<img class="vd-scroll-nail-img" src="systems/vedmak/assets/textures/tomes/prop-iron-nail.webp" alt="" aria-hidden="true" decoding="async">{{/if}}
             <span class="vd-tome-wear-overlay" aria-hidden="true"></span>
@@ -233,6 +240,7 @@
       </div>
       {{/if}}
 
+      </div>
     </main>
 
     {{!-- Плавающее оглавление над нижней капсулой --}}
@@ -324,6 +332,15 @@
         <i class="fa-solid fa-plus"></i> Запись
       </button>
       {{/if}}
+
+      <span class="vd-dock-sep" aria-hidden="true"></span>
+      <button type="button" class="vd-dock-round" data-action="zoomOut" data-tooltip="Отдалить (− / колесо мыши)" aria-label="Отдалить"{{#unless canZoomOut}} data-sem-disabled="1" disabled{{/unless}}>
+        <i class="fa-solid fa-magnifying-glass-minus"></i>
+      </button>
+      <button type="button" class="vd-dock-zoom-readout" data-action="zoomReset" data-tooltip="Сбросить масштаб до 100% (0)" aria-label="Сбросить масштаб">{{zoomPct}}%</button>
+      <button type="button" class="vd-dock-round" data-action="zoomIn" data-tooltip="Приблизить (+ / колесо мыши)" aria-label="Приблизить"{{#unless canZoomIn}} data-sem-disabled="1" disabled{{/unless}}>
+        <i class="fa-solid fa-magnifying-glass-plus"></i>
+      </button>
 
       <button type="button" class="vd-dock-round{{#if muted}} active{{/if}}" data-action="toggleMute" data-tooltip="{{#if muted}}Включить звук{{else}}Выключить звук{{/if}}">
         <i class="fa-solid {{#if muted}}fa-volume-xmark{{else}}fa-volume-high{{/if}}"></i>

@@ -43,6 +43,22 @@
       <button type="button" class="vd-pj-search-x" data-action="clearSearch" data-tooltip="Очистить поиск" {{#unless searchQuery}}hidden{{/unless}}><i class="fa-solid fa-xmark"></i></button>
     </div>
 
+    {{#if chronicleView.showChronicleBar}}
+    <div class="vd-pj-chron" role="group" aria-label="Фильтр Хроники">
+      {{#each chronicleView.pills}}
+      <button type="button" class="vd-pj-cpill{{#if selected}} is-on{{/if}}" data-action="setChronicle" data-chronicle="{{id}}">
+        <span class="vd-pj-cdot" style="background-color:{{color}}" aria-hidden="true"></span>
+        <span>{{name}}</span>
+      </button>
+      {{/each}}
+      {{#if chronicleView.canToggleStrict}}
+      <button type="button" class="vd-pj-mini{{#if chronicleView.strictMode}} is-on{{/if}}" data-action="toggleStrictChronicle" data-tooltip="Показывать только записи этой Хроники (скрыть общие)">
+        <i class="fa-solid fa-filter"></i> {{#if chronicleView.strictMode}}Только эта{{else}}С общими{{/if}}
+      </button>
+      {{/if}}
+    </div>
+    {{/if}}
+
     {{#if isGlossary}}
     <div class="vd-pj-seg">
       <button type="button" class="vd-pj-seg-btn{{#if isGlossaryNpcs}} is-on{{/if}}" data-action="setGlossarySub" data-sub="npcs">
@@ -110,6 +126,8 @@
             <span class="vd-pj-tag t-warn" title="Скрыто от игроков"><i class="fa-solid fa-eye-slash"></i></span>
             {{else if gmOnlyNote}}
             <span class="vd-pj-tag t-warn" title="Нет доступа у игроков"><i class="fa-solid fa-lock"></i></span>
+            {{else if chronicleName}}
+            <span class="vd-pj-tag vd-pj-ctag" title="Хроника: {{chronicleName}}"><span class="vd-pj-cdot" style="background-color:{{chronicleColor}}"></span>{{chronicleName}}</span>
             {{else if formatLabel}}
             <span class="vd-pj-tag">{{formatLabel}}</span>
             {{/if}}
@@ -306,6 +324,7 @@
             <div class="vd-pj-pills">
               {{#if statusLabel}}<span class="vd-pj-pill t-{{statusTone}}">{{statusLabel}}</span>{{/if}}
               {{#if attitudeLabel}}<span class="vd-pj-pill">{{attitudeLabel}}</span>{{/if}}
+              {{#if chronicleName}}<span class="vd-pj-pill"><span class="vd-pj-cdot" style="background-color:{{chronicleColor}}"></span> {{chronicleName}}</span>{{/if}}
               {{#if location}}<span class="vd-pj-pill"><i class="fa-solid fa-location-dot"></i> {{location}}</span>{{/if}}
               {{#if faction}}<span class="vd-pj-pill"><i class="fa-solid fa-shield-halved"></i> {{faction}}</span>{{/if}}
               {{#if isHiddenToParty}}<span class="vd-pj-pill t-warn"><i class="fa-solid fa-eye-slash"></i> Скрыт от отряда</span>{{/if}}
@@ -464,6 +483,7 @@
             <div class="vd-pj-pills">
               <span class="vd-pj-pill t-gold"><i class="fa-solid fa-calendar-day"></i> {{dateLabel}}</span>
               <span class="vd-pj-pill t-{{categoryTone}}"><i class="{{categoryIcon}}"></i> {{categoryLabel}}</span>
+              {{#if chronicleName}}<span class="vd-pj-pill"><span class="vd-pj-cdot" style="background-color:{{chronicleColor}}"></span> {{chronicleName}}</span>{{/if}}
             </div>
           </div>
         </header>

@@ -893,8 +893,8 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
    вкладки (flex: 1, space-evenly), и сверху и снизу оставались пустые полосы (PLAN 4.214) */
 .application.vedmak.character .stats-tab .derived-lists { flex: none; align-content: start; }
 
-/* Меню предмета по правой кнопке (PLAN 4.258): на строке — только «снять / надеть» и огонь для факелов/фонарей, остальное — в меню */
-.application.vedmak :is(.gear-item .item-tools, .gear-tile .tile-tools) > a[data-action]:not([data-action="itemToggleEquip"], [data-action="toggleLight"]) { display: none; }
+/* Меню предмета по правой кнопке (PLAN 4.258): на строке — «снять / надеть», огонь и открытие фолианта, остальное — в меню */
+.application.vedmak :is(.gear-item .item-tools, .gear-tile .tile-tools) > a[data-action]:not([data-action="itemToggleEquip"], [data-action="toggleLight"], [data-action="readTome"]) { display: none; }
 /* Меню предмета по правой кнопке (PLAN 4.258, облик и движение — 4.322): стальная пластина «Гравюры», имя шрифтом
    имён над бороздой, пункты светлеют при наведении, «Удалить» — за чертой киноварью. Появляется от точки щелчка
    (масштаб и сдвиг), закрывается обратным движением; при reduced-motion — без движения. */
@@ -1386,6 +1386,31 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
   color: #ffe0a3; background: rgba(214, 114, 34, .34);
   box-shadow: inset 0 0 0 1px rgba(240, 168, 72, .75), 0 0 8px rgba(240, 148, 48, .45);
 }
+/* Фолианты, свитки, таблички и вырванные листы в снаряжении: кнопка «Читать» всегда заметна */
+.application.vedmak .gear-tile.vd-tome-tile .tile-tools,
+.application.vedmak .gear-tile:has(.vd-read-tome-btn) .tile-tools { opacity: .96; }
+.application.vedmak .gear-tile .tile-tools a.vd-read-tome-btn {
+  color: #f0d68f; background: rgba(64, 48, 22, .9);
+  box-shadow: 0 0 0 1px rgba(201, 163, 82, .65);
+}
+.application.vedmak .gear-tile .tile-tools a.vd-read-tome-btn:hover {
+  color: #fff8df; background: rgba(124, 92, 34, .95);
+  box-shadow: 0 0 0 1px #f0d68f, 0 0 8px rgba(201, 163, 82, .45);
+}
+.application.vedmak .vd-tome-item-box {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end;
+  margin-top: 8px; padding: 8px 10px; border-radius: 3px;
+  background: rgba(18, 16, 13, .65); border: 1px solid rgba(201, 163, 82, .35);
+}
+.application.vedmak .vd-tome-item-name {
+  display: block; margin-top: 3px; font-weight: 600; color: #f2dfb1;
+}
+.application.vedmak .vd-tome-item-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+  background: linear-gradient(180deg, #4b391a, #2c200d); border: 1px solid #c9a352;
+  color: #fff3cf; font-weight: 600; border-radius: 2px; cursor: var(--cursor-pointer, pointer);
+}
+.application.vedmak .vd-tome-item-btn:hover { filter: brightness(1.16); color: #fff; }
 
 /* Доска заказов (.vd-cb-ctx-flt) и Конструктор заведений (InnGeneratorApp) вынесены в vedmak-rare.min.css */
 

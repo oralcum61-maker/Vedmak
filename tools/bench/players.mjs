@@ -483,6 +483,93 @@ try {
     "фолиант v2: игрок вклеил вырванный клочок (предмет потрачен) и дописал/исправил запись в дневнике отряда");
   await gm.ev(`(async () => { await game.journal.get(${JSON.stringify(v2Setup.bookId)})?.delete(); await game.actors.get(${JSON.stringify(v2Setup.heroId)})?.delete(); await game.settings.set("vedmak", "loreVault", JSON.parse(${JSON.stringify(savedVault)})); return 1; })()`);
 
+  // 12c. Книга-предмет, выданная из Мира / сундука (без ручной выдачи прав на Журнал):
+  // кнопка «Читать» видна на плитке снаряжения, а нажатие в инвентаре и на листе предмета выдаёт OBSERVER и открывает TomeJournalSheet!
+  const itemBookSetup = await gm.ev(`(async () => {
+    const TMOD = await import("/systems/vedmak/module/campaign/tomes.mjs");
+    const book = await game.vedmak.tomes.create({
+      name: "Правитель: Полевой трактат",
+      preset: "kaerMorhen",
+      folderName: "",
+      open: false,
+      initialPageTitle: "Глава I",
+      initialContent: "<p>Тайное знание ведьмака в физическом переплёте.</p>"
+    });
+    await book.update({ ownership: { default: 0 } });
+    // Создаём мировой предмет без прав, и кладём копию в Лут-сундук (доступ Наблюдатель), откуда игрок сам может открыть
+    const worldItem = await TMOD.giveTomeAsItem(book, null);
+    const chest = await Actor.create({
+      name: "Правитель: Сундук с книгой",
+      type: "loot",
+      ownership: { default: 0, ${P}: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER }
+    });
+    const [chestItem] = await chest.createEmbeddedDocuments("Item", [worldItem.toObject()]);
+    const reader = await Actor.create({
+      name: "Правитель: Владелец книги",
+      type: "character",
+      ownership: { default: 0, ${P}: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER }
+    });
+    const [heroItem] = await reader.createEmbeddedDocuments("Item", [worldItem.toObject()]);
+    await worldItem?.delete();
+    return { bookId: book.id, chestId: chest.id, chestItemId: chestItem?.id ?? "", heroId: reader.id, heroItemId: heroItem?.id ?? "" };
+  })()`);
+  await sleep(700);
+  const plBook = await pl.ev(`(async () => {
+    const j = game.journal.get(${JSON.stringify(itemBookSetup.bookId)});
+    const reader = game.actors.get(${JSON.stringify(itemBookSetup.heroId)});
+    const heroItem = reader?.items?.get(${JSON.stringify(itemBookSetup.heroItemId)});
+    const chest = game.actors.get(${JSON.stringify(itemBookSetup.chestId)});
+    const chestItem = chest?.items?.get(${JSON.stringify(itemBookSetup.chestItemId)});
+    if (!j || !reader || !heroItem || !chestItem) return { missing: true };
+
+    // Проверяем видимость кнопки [data-action="readTome"] на вкладке «Снаряжение» листа героя
+    const aSheet = await reader.sheet.render({ force: true });
+    await new Promise(r => setTimeout(r, 250));
+    aSheet.element?.querySelector('[data-action="tab"][data-tab="gear"], a[data-tab="gear"]')?.click();
+    await new Promise(r => setTimeout(r, 250));
+    const readBtn = aSheet.element?.querySelector('[data-item-id="' + heroItem.id + '"] a[data-action="readTome"]');
+    const readBtnVisible = Boolean(readBtn && getComputedStyle(readBtn).display !== "none");
+
+    // Сбрасываем/проверяем открытие через openFromItem (с авто-выдачей прав даже при открытии из сундука или инвентаря)
+    await game.vedmak.tomes.openFromItem(chestItem);
+    await new Promise(r => setTimeout(r, 450));
+    const openedFromItem = Boolean(j.sheet?.rendered && j.sheet?.constructor?.name === "TomeJournalSheet");
+    const sheetDomText = j.sheet?.element?.textContent || "";
+    const hasTomeBacking = Boolean(j.sheet?.element?.querySelector(".vd-tome-root"));
+    await j.sheet?.close?.();
+    await aSheet.close?.();
+
+    // Проверяем кнопку «Открыть фолиант» на самом листе предмета (ItemSheet)
+    const iSheet = await heroItem.sheet.render({ force: true });
+    await new Promise(r => setTimeout(r, 250));
+    const itemBtn = iSheet.element?.querySelector('button[data-action="openLinkedTome"]');
+    const itemBtnOk = Boolean(itemBtn && !itemBtn.disabled);
+    if (itemBtnOk) {
+      itemBtn.click();
+      await new Promise(r => setTimeout(r, 450));
+    }
+    const openedFromItemSheet = Boolean(j.sheet?.rendered && j.sheet?.constructor?.name === "TomeJournalSheet");
+    await j.sheet?.close?.();
+    await iSheet.close?.();
+
+    return {
+      readBtnVisible,
+      openedFromItem,
+      hasTomeBacking,
+      hasContent: sheetDomText.includes("Тайное знание") || j.pages.contents.length > 0,
+      itemBtnOk,
+      openedFromItemSheet
+    };
+  })()`);
+  ok(!plBook.missing && plBook.readBtnVisible && plBook.openedFromItem && plBook.hasTomeBacking && plBook.itemBtnOk && plBook.openedFromItemSheet,
+    `фолиант-предмет: книга открывается игроком из инвентаря/сундука и листа предмета в TomeJournalSheet (${JSON.stringify(plBook)})`);
+  await gm.ev(`(async () => {
+    await game.journal.get(${JSON.stringify(itemBookSetup.bookId)})?.delete();
+    await game.actors.get(${JSON.stringify(itemBookSetup.chestId)})?.delete();
+    await game.actors.get(${JSON.stringify(itemBookSetup.heroId)})?.delete();
+    return 1;
+  })()`);
+
   const errs = await pl.ev("window.__errs ?? []");
   ok(!errs.length, `у игрока без ошибок${errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""}`);
 } catch (e) {

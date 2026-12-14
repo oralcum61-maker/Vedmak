@@ -281,10 +281,12 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
         .map(([cost, status]) => `${cost} Вын — ${CONFIG.statusEffects.find(e => e.id === status)?.name ?? status}`).join(", ");
     }
     if (item.type === "gear") {
-      const tomeUuid = String(item.flags?.vedmak?.tomeUuid ?? "").trim();
+      const frag = item.flags?.vedmak?.tomePageFrag;
+      const tomeUuid = String(item.flags?.vedmak?.tomeUuid ?? frag?.journalUuid ?? "").trim();
       const linkedDoc = tomeUuid ? await fromUuid(tomeUuid).catch(() => null) : null;
       context.tomeUuid = tomeUuid;
-      context.linkedTomeName = linkedDoc?.name ?? "";
+      context.isTomeFrag = Boolean(frag?.journalId && frag?.pageId);
+      context.linkedTomeName = linkedDoc?.name || frag?.pageName || item.name || "";
       if (game.user?.isGM) {
         const opts = { "": "— не привязано —" };
         for (const j of (game.journal?.contents ?? [])) {

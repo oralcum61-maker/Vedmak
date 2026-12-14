@@ -285,6 +285,50 @@
   position: relative;
   container-type: inline-size;
   transition: padding-right .2s ease;
+  touch-action: none;
+}
+
+.vd-tome-stage.is-zoomed {
+  cursor: grab;
+}
+
+.vd-tome-stage.is-panning,
+.vd-tome-stage.is-panning * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.vd-tome-zoom-rig {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate3d(var(--vd-pan-x, 0px), var(--vd-pan-y, 0px), 0) scale(var(--vd-zoom, 1));
+  transform-origin: center center;
+  transition: transform .14s cubic-bezier(.22, 1, .36, 1);
+  will-change: transform;
+}
+
+.vd-tome-stage.is-panning .vd-tome-zoom-rig {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vd-tome-zoom-rig.is-entering-stage {
+    animation: vdStageEnter .28s cubic-bezier(.22, 1, .36, 1) both;
+  }
+}
+
+@keyframes vdStageEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--vd-pan-x, 0px), calc(var(--vd-pan-y, 0px) + 14px), 0) scale(calc(var(--vd-zoom, 1) * .96));
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(var(--vd-pan-x, 0px), var(--vd-pan-y, 0px), 0) scale(var(--vd-zoom, 1));
+  }
 }
 
 .vd-tome-root.has-drawer .vd-tome-stage {
@@ -304,28 +348,29 @@
 
 /* ========================= Материалы обложек и плит (реальные игровые ассеты WebP) ========================= */
 
-.mat-leather-dark {
+/* Фронтальные портретные обложки остаются ТОЛЬКО на лицевой обложке (.vd-tome-cover), чтобы не искажаться на широком развороте */
+.vd-tome-cover.mat-leather-dark {
   background-color: #241a13;
   background-image: url("../assets/textures/tomes/cover-kaer-morhen.webp");
   background-size: 100% 100%;
   background-repeat: no-repeat;
 }
 
-.mat-wood-scratched {
+.vd-tome-cover.mat-wood-scratched {
   background-color: #36281d;
   background-image: url("../assets/textures/tomes/cover-worn.webp");
   background-size: 100% 100%;
   background-repeat: no-repeat;
 }
 
-.mat-leather-terra {
+.vd-tome-cover.mat-leather-terra {
   background-color: #7d3621;
   background-image: url("../assets/textures/tomes/cover-terracotta.webp");
   background-size: 100% 100%;
   background-repeat: no-repeat;
 }
 
-.mat-leather-ox {
+.vd-tome-cover.mat-leather-ox {
   background-color: #541d1e;
   background-image:
     linear-gradient(180deg, rgba(102, 26, 26, .52), rgba(46, 12, 14, .6)),
@@ -334,7 +379,7 @@
   background-blend-mode: multiply, normal;
 }
 
-.mat-leather-royal {
+.vd-tome-cover.mat-leather-royal {
   background-color: #1f2e42;
   background-image:
     linear-gradient(180deg, rgba(36, 58, 86, .58), rgba(18, 28, 46, .66)),
@@ -343,7 +388,7 @@
   background-blend-mode: multiply, normal;
 }
 
-.mat-leather-burn {
+.vd-tome-cover.mat-leather-burn {
   background-color: #17110e;
   background-image:
     radial-gradient(ellipse at 50% 45%, rgba(44, 24, 16, .35), rgba(8, 5, 4, .82)),
@@ -352,14 +397,14 @@
   background-blend-mode: multiply, normal;
 }
 
-.mat-velvet-elven {
+.vd-tome-cover.mat-velvet-elven {
   background-color: #1d3327;
   background-image: url("../assets/textures/tomes/cover-elven.webp");
   background-size: 100% 100%;
   background-repeat: no-repeat;
 }
 
-.mat-leather-moss {
+.vd-tome-cover.mat-leather-moss {
   background-color: #323925;
   background-image:
     linear-gradient(180deg, rgba(66, 76, 42, .45), rgba(34, 40, 22, .52)),
@@ -368,14 +413,14 @@
   background-blend-mode: multiply, normal;
 }
 
-.mat-leather-worn {
+.vd-tome-cover.mat-leather-worn {
   background-color: #463220;
   background-image: url("../assets/textures/tomes/cover-worn.webp");
   background-size: 100% 100%;
   background-repeat: no-repeat;
 }
 
-.mat-leather-salt {
+.vd-tome-cover.mat-leather-salt {
   background-color: #363d44;
   background-image:
     linear-gradient(180deg, rgba(62, 74, 86, .58), rgba(32, 38, 44, .66)),
@@ -384,9 +429,128 @@
   background-blend-mode: color, normal;
 }
 
-.mat-parchment { background-color: #cdb68a; }
-.mat-vellum-royal { background-color: #dfd0ad; }
-.mat-board-rough { background-color: #463222; }
+.vd-tome-cover.mat-parchment { background-color: #cdb68a; }
+.vd-tome-cover.mat-vellum-royal { background-color: #dfd0ad; }
+.vd-tome-cover.mat-board-rough { background-color: #463222; }
+
+/* Симметричные бесшовные переплётные корки разворота, обратной стороны обложки и подложки под ней */
+:is(.vd-tome-spread, .vd-tome-cover-under, .vd-tome-cover-innerface).mat-leather-dark {
+  background-color: #211711;
+  background-image:
+    radial-gradient(ellipse at 50% 45%, rgba(62, 42, 28, .22), rgba(10, 6, 4, .72)),
+    url("../assets/textures/scratches.webp"),
+    url("../assets/textures/leather.webp");
+  background-size: 100% 100%, 280px 280px, 240px 240px;
+  background-blend-mode: normal, soft-light, normal;
+}
+
+:is(.vd-tome-spread, .vd-tome-cover-under, .vd-tome-cover-innerface).mat-wood-scratched {
+  background-color: #2f2217;
+  background-image:
+    radial-gradient(ellipse at 50% 45%, rgba(84, 58, 34, .24), rgba(14, 9, 5, .74)),
+    url("../assets/textures/scratches.webp"),
+    url("../assets/textures/scenes/board-wood.webp");
+  background-size: 100% 100%, 280px 280px, 340px 340px;
+  background-blend-mode: normal, soft-light, normal;
+}
+
+:is(.vd-tome-spread, .vd-tome-cover-under, .vd-tome-cover-innerface).mat-leather-terra {
+  background-color: #6b2d1b;
+  background-image:
+    linear-gradient(180deg, rgba(132, 54, 30, .54), rgba(54, 20, 12, .72)),
+    url("../assets/textures/leather.webp");
+  background-size: 100% 100%, 240px 240px;
+  background-blend-mode: multiply, normal;
+}
+
+:is(.vd-tome-spread, .vd-tome-cover-under, .vd-tome-cover-innerface).mat-leather-ox {
+  background-color: #4a191a;
+  background-image:
+    linear-gradient(180deg, rgba(96, 22, 24, .58), rgba(34, 8, 10, .74)),
+    url("../assets/textures/leather.webp");
+  background-size: 100% 100%, 240px 240px;
+  background-blend-mode: multiply, normal;
+}
+
+:is(.vd-tome-spread, .vd-tome-cover-under, .vd-tome-cover-innerface).mat-leather-royal {
+  background-color: #1b2839;
+  background-image:
+    linear-gradient(180deg, rgba(32, 54, 84, .6), rgba(14, 22, 38, .76)),
+    url("../assets/textures/leather.webp");
+  background-size: 100% 100%, 240px 240px;
+  background-blend-mode: multiply, normal;
+}
+
+:is(.vd-tome-spread, .vd-tome-cover-under, .vd-tome-cover-innerface).mat-leather-burn {
+  background-color: #140f0c;
+  background-image:
+    radial-gradient(ellipse at 50% 45%, rgba(44, 26, 18, .38), rgba(6, 4, 3, .88)),
+    url("../assets/textures/scratches.webp"),
+    url("../assets/textures/leather.webp");
+  background-size: 100% 100%, 260px 260px, 240px 240px;
+  background-blend-mode: multiply, soft-light, normal;
+}
+
+:is(.vd-tome-spread, .vd-tome-cover-under, .vd-tome-cover-innerface).mat-velvet-elven {
+  background-color: #182c21;
+  background-image:
+    radial-gradient(ellipse at 50% 45%, rgba(42, 76, 54, .34), rgba(10, 22, 16, .76)),
+    url("../assets/textures/leather.webp");
+  background-size: 100% 100%, 200px 200px;
+  background-blend-mode: multiply, normal;
+}
+
+:is(.vd-tome-spread, .vd-tome-cover-under, .vd-tome-cover-innerface).mat-leather-moss {
+  background-color: #2b321f;
+  background-image:
+    linear-gradient(180deg, rgba(58, 68, 36, .52), rgba(24, 30, 16, .72)),
+    url("../assets/textures/leather.webp");
+  background-size: 100% 100%, 240px 240px;
+  background-blend-mode: multiply, normal;
+}
+
+:is(.vd-tome-spread, .vd-tome-cover-under, .vd-tome-cover-innerface).mat-leather-worn {
+  background-color: #3d2b1b;
+  background-image:
+    radial-gradient(ellipse at 50% 45%, rgba(92, 64, 36, .34), rgba(26, 17, 10, .72)),
+    url("../assets/textures/scratches.webp"),
+    url("../assets/textures/leather.webp");
+  background-size: 100% 100%, 260px 260px, 240px 240px;
+  background-blend-mode: multiply, soft-light, normal;
+}
+
+:is(.vd-tome-spread, .vd-tome-cover-under, .vd-tome-cover-innerface).mat-leather-salt {
+  background-color: #2f363c;
+  background-image:
+    linear-gradient(180deg, rgba(56, 68, 80, .62), rgba(24, 30, 36, .76)),
+    url("../assets/textures/leather.webp");
+  background-size: 100% 100%, 240px 240px;
+  background-blend-mode: color, normal;
+}
+
+:is(.vd-tome-spread, .vd-tome-cover-under, .vd-tome-cover-innerface).mat-parchment {
+  background-color: #bfa679;
+  background-image:
+    linear-gradient(180deg, rgba(78, 56, 30, .18), rgba(46, 30, 14, .34)),
+    url("../assets/textures/tomes/parchment-aged.webp");
+  background-size: 100% 100%, cover;
+}
+
+:is(.vd-tome-spread, .vd-tome-cover-under, .vd-tome-cover-innerface).mat-vellum-royal {
+  background-color: #cfbe97;
+  background-image:
+    linear-gradient(180deg, rgba(84, 62, 34, .14), rgba(50, 34, 16, .28)),
+    url("../assets/textures/tomes/parchment-aged.webp");
+  background-size: 100% 100%, cover;
+}
+
+:is(.vd-tome-spread, .vd-tome-cover-under, .vd-tome-cover-innerface).mat-board-rough {
+  background-color: #3c2a1b;
+  background-image:
+    linear-gradient(180deg, rgba(54, 36, 20, .34), rgba(20, 12, 6, .66)),
+    url("../assets/textures/scenes/board-wood.webp");
+  background-size: 100% 100%, 340px 340px;
+}
 
 .mat-slate-dark {
   background-color: #262b30;
@@ -595,17 +759,59 @@
   justify-content: center;
   width: 100%;
   height: 100%;
+  perspective: 1800px;
+  perspective-origin: 50% 48%;
+}
+
+.vd-tome-cover-book {
+  position: relative;
+  width: min(440px, 74vw);
+  height: min(630px, 77vh);
+  transform-style: preserve-3d;
+  transform: rotateX(8deg);
+  transition: transform .3s cubic-bezier(.22, 1, .36, 1);
+}
+
+.vd-tome-cover-under {
+  position: absolute;
+  inset: 0;
+  padding: 14px 16px 15px 6px;
+  border-radius: 2px 5px 5px 2px;
+  border: 1px solid rgba(10, 6, 4, .88);
+  box-shadow:
+    0 24px 52px rgba(0, 0, 0, .72),
+    inset 12px 0 20px rgba(0, 0, 0, .55);
+  pointer-events: none;
+  transform: translateZ(-2px);
+}
+
+.vd-cover-under-page {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 1px 3px 3px 1px;
+  background-color: #dfd0ad;
+  background-image:
+    linear-gradient(90deg, rgba(32, 18, 8, .54), rgba(32, 18, 8, .12) 12%, transparent 28%),
+    url("../assets/textures/tomes/paper-spread.webp");
+  background-size: 100% 100%, cover;
+  box-shadow:
+    2px 0 0 #bfa97e,
+    4px 1px 0 #9f8a62,
+    6px 2px 0 #826f4c,
+    7px 3px 10px rgba(0, 0, 0, .42);
 }
 
 .vd-tome-cover {
   position: relative;
-  width: min(440px, 74vw);
-  height: min(630px, 77vh);
+  width: 100%;
+  height: 100%;
   border-radius: 2px 5px 5px 2px;
   cursor: pointer;
   overflow: visible;
-  transform: perspective(1450px) rotateX(8.5deg);
-  transform-origin: center 58%;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  transform: rotateY(0deg);
   box-shadow:
     0 32px 64px rgba(0, 0, 0, .78),
     0 6px 14px rgba(0, 0, 0, .56),
@@ -613,30 +819,74 @@
     inset -2px -2px 6px rgba(0, 0, 0, .42),
     3px 4px 0 #c9b58d,
     5px 6px 0 #8d7958;
-  transition: transform .26s ease, box-shadow .26s ease;
+  transition: transform .28s cubic-bezier(.22, 1, .36, 1), box-shadow .28s ease;
+}
+
+.vd-tome-cover-innerface {
+  position: absolute;
+  inset: 0;
+  border-radius: 5px 2px 2px 5px;
+  pointer-events: none;
+  z-index: 8;
+  backface-visibility: hidden;
+  transform: rotateY(180deg) translateZ(1px);
+  border: 1px solid rgba(12, 8, 4, .88);
+  box-shadow: inset 0 0 26px rgba(0, 0, 0, .68);
+}
+
+.vd-tome-cover-innerface::after {
+  content: "";
+  position: absolute;
+  inset: 14px 12px 15px 16px;
+  border-radius: 1px;
+  background-color: #d6c39c;
+  background-image:
+    linear-gradient(270deg, rgba(32, 18, 8, .38), transparent 24%),
+    url("../assets/textures/tomes/paper-spread.webp");
+  background-size: 100% 100%, cover;
+  opacity: .92;
+  box-shadow: inset 0 0 12px rgba(42, 24, 10, .28);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .vd-tome-cover:hover {
-    transform: perspective(1450px) rotateX(var(--vd-tilt-x, 7deg)) rotateY(var(--vd-tilt-y, 0deg)) translateY(-3px);
+  .vd-tome-cover-book:hover:not(.is-opening) {
+    transform: rotateX(var(--vd-tilt-x, 6.5deg)) translateY(-3px);
+  }
+  .vd-tome-cover-book:hover:not(.is-opening) .vd-tome-cover:not(.is-opening) {
+    transform: rotateY(calc(-4deg + var(--vd-tilt-y, 0deg)));
     box-shadow:
-      0 38px 72px rgba(0, 0, 0, .82),
+      8px 36px 70px rgba(0, 0, 0, .82),
       0 8px 18px rgba(0, 0, 0, .58),
       inset 1px 1px 0 rgba(255, 242, 214, .22),
       inset -2px -2px 6px rgba(0, 0, 0, .42),
-      3px 4px 0 #d4c19a,
-      5px 6px 0 #95805c;
+      2px 4px 0 #d4c19a,
+      4px 6px 0 #95805c;
+  }
+  .vd-tome-cover-book.is-opening {
+    animation: vdTomeBookShift .43s cubic-bezier(.34, .06, .18, 1) forwards;
   }
   .vd-tome-cover.is-opening {
-    transform-origin: left center;
-    animation: vdTomeCoverOpen .42s cubic-bezier(.4, 0, .2, 1) forwards;
+    animation: vdTomeCoverOpen .43s cubic-bezier(.34, .06, .18, 1) forwards;
+  }
+  .vd-tome-cover-book.is-settling-closed {
+    animation: vdCoverCloseSettle .26s cubic-bezier(.22, 1, .36, 1) both;
   }
 }
 
+@keyframes vdTomeBookShift {
+  0%   { transform: rotateX(8deg) translateX(0) scale(1); }
+  100% { transform: rotateX(8deg) translateX(50%) scale(1.04); }
+}
+
 @keyframes vdTomeCoverOpen {
-  0%   { transform: perspective(1450px) rotateX(8.5deg) rotateY(0deg); opacity: 1; }
-  75%  { transform: perspective(1450px) rotateX(6deg) rotateY(-115deg); opacity: .7; }
-  100% { transform: perspective(1450px) rotateX(4deg) rotateY(-158deg); opacity: 0; }
+  0%   { transform: rotateY(-3deg); box-shadow: 0 32px 64px rgba(0, 0, 0, .78); }
+  45%  { transform: rotateY(-96deg); box-shadow: -14px 28px 54px rgba(0, 0, 0, .72); }
+  100% { transform: rotateY(-168deg); box-shadow: -22px 24px 48px rgba(0, 0, 0, .58); }
+}
+
+@keyframes vdCoverCloseSettle {
+  0%   { transform: rotateX(8deg) translateX(26%) scale(1.03); opacity: .78; }
+  100% { transform: rotateX(8deg) translateX(0) scale(1); opacity: 1; }
 }
 
 /* Тонкие царапины кожи/дерева и мягкий косой свет свечи — ПОВЕРХ тиснения и герба для физического единства */
@@ -991,24 +1241,62 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  perspective: 1800px;
+  perspective-origin: 50% 48%;
 }
 
 .vd-tome-spread {
   position: relative;
   width: 100%;
   height: 100%;
-  padding: 15px 17px 17px;
+  padding: 16px 22px 18px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 2px minmax(0, 1fr);
   border-radius: 3px;
-  transform: perspective(1500px) rotateX(8deg);
+  border: 1px solid rgba(10, 6, 4, .92);
+  transform: rotateX(8deg);
   transform-origin: center 56%;
   box-shadow:
     0 34px 70px rgba(0, 0, 0, .82),
     0 8px 18px rgba(0, 0, 0, .58),
     inset 0 1px 0 rgba(255, 236, 200, .14),
-    inset 0 -3px 10px rgba(0, 0, 0, .48);
+    inset 0 -3px 10px rgba(0, 0, 0, .54),
+    inset 0 0 0 4px rgba(12, 8, 5, .36),
+    inset 0 0 0 5px rgba(206, 174, 114, .12);
   transform-style: preserve-3d;
+}
+
+.vd-tome-spread::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 24px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, transparent, rgba(8, 5, 3, .58) 38%, rgba(4, 2, 1, .84) 50%, rgba(8, 5, 3, .58) 62%, transparent);
+  pointer-events: none;
+  z-index: 4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vd-tome-spread.is-entering-spread {
+    animation: vdSpreadEnter .24s cubic-bezier(.22, 1, .36, 1) both;
+  }
+  .vd-tome-spread.is-closing {
+    animation: vdSpreadClose .28s cubic-bezier(.4, 0, .2, 1) forwards;
+    pointer-events: none;
+  }
+}
+
+@keyframes vdSpreadEnter {
+  0%   { opacity: .82; transform: rotateX(8deg) scale(.975); }
+  100% { opacity: 1; transform: rotateX(8deg) scale(1); }
+}
+
+@keyframes vdSpreadClose {
+  0%   { opacity: 1; transform: rotateX(8deg) translateX(0) scale(1); }
+  100% { opacity: 0; transform: rotateX(8deg) translateX(-18%) scale(.88); }
 }
 
 .vd-tome-leaf {
@@ -1017,6 +1305,22 @@
   min-height: 0;
   height: 100%;
   display: flex;
+}
+
+.vd-tome-leaf.left {
+  box-shadow:
+    -2px 0 0 #c2ad83,
+    -4px 1px 0 #a38e66,
+    -6px 2px 0 #826f4c,
+    -8px 3px 10px rgba(0, 0, 0, .48);
+}
+
+.vd-tome-leaf.right {
+  box-shadow:
+    2px 0 0 #c2ad83,
+    4px 1px 0 #a38e66,
+    6px 2px 0 #826f4c,
+    8px 3px 10px rgba(0, 0, 0, .48);
 }
 
 .vd-tome-gutter {
@@ -1084,29 +1388,33 @@
 /* 3D перелистывающийся лист */
 .vd-tome-flip-leaf {
   position: absolute;
-  top: 15px;
-  bottom: 17px;
-  width: calc(50% - 18px);
+  top: 16px;
+  bottom: 18px;
+  width: calc(50% - 23px);
   pointer-events: none;
   z-index: 9;
-  background: linear-gradient(90deg, #cbb384, #dfd0ae 68%, #b39868);
-  box-shadow: 0 0 22px rgba(0, 0, 0, .52);
+  background-color: #dfd0ad;
+  background-image:
+    linear-gradient(90deg, rgba(64, 42, 18, .22), transparent 24%, transparent 76%, rgba(48, 30, 12, .28)),
+    url("../assets/textures/tomes/paper-spread.webp");
+  background-size: 100% 100%, cover;
+  box-shadow: 0 0 24px rgba(0, 0, 0, .54);
   backface-visibility: hidden;
 }
-.vd-tome-flip-leaf.dir-next { right: 17px; transform-origin: left center; }
-.vd-tome-flip-leaf.dir-prev { left: 17px; transform-origin: right center; }
+.vd-tome-flip-leaf.dir-next { right: 22px; transform-origin: left center; }
+.vd-tome-flip-leaf.dir-prev { left: 22px; transform-origin: right center; }
 
 @media (prefers-reduced-motion: no-preference) {
   .vd-tome-flip-leaf.dir-next { animation: vdFlipNext .38s cubic-bezier(.45, .05, .25, 1) forwards; }
   .vd-tome-flip-leaf.dir-prev { animation: vdFlipPrev .38s cubic-bezier(.45, .05, .25, 1) forwards; }
 }
 @keyframes vdFlipNext {
-  0%   { transform: rotateY(0deg); opacity: .94; }
+  0%   { transform: rotateY(0deg); opacity: .96; }
   50%  { transform: rotateY(-90deg); opacity: 1; }
   100% { transform: rotateY(-180deg); opacity: 0; }
 }
 @keyframes vdFlipPrev {
-  0%   { transform: rotateY(0deg); opacity: .94; }
+  0%   { transform: rotateY(0deg); opacity: .96; }
   50%  { transform: rotateY(90deg); opacity: 1; }
   100% { transform: rotateY(180deg); opacity: 0; }
 }
@@ -1289,6 +1597,18 @@
   padding: 36px 46px 42px;
   border-radius: 2px;
   box-shadow: 0 28px 56px rgba(0, 0, 0, .76), inset 0 22px 24px -18px rgba(48, 28, 12, .45), inset 0 -22px 24px -18px rgba(48, 28, 12, .45);
+  transform-origin: top center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vd-scroll-sheet.is-unrolling {
+    animation: vdScrollUnroll .34s cubic-bezier(.22, 1, .36, 1) both;
+  }
+}
+
+@keyframes vdScrollUnroll {
+  0%   { opacity: 0; transform: scaleY(.82) translateY(-14px); }
+  100% { opacity: 1; transform: scaleY(1) translateY(0); }
 }
 
 .vd-scroll-sheet.var-scroll-roll {
@@ -2248,6 +2568,46 @@
   user-select: none;
 }
 
+.vd-dock-sep {
+  display: inline-block;
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background: linear-gradient(180deg, transparent, rgba(212, 180, 114, .28) 50%, transparent);
+  flex-shrink: 0;
+}
+
+.vd-dock-zoom-readout {
+  appearance: none;
+  min-width: 46px;
+  height: 26px;
+  min-height: 0;
+  padding: 0 7px;
+  margin: 0;
+  border-radius: 2px;
+  background-color: var(--vd-well, #0c0d0f);
+  background-image: var(--vd-grain, none);
+  background-size: 160px 160px;
+  background-blend-mode: overlay;
+  border: 1px solid #040405;
+  box-shadow: var(--vd-sink-sm);
+  color: var(--vd-text, #e2ddd0);
+  font-family: var(--vd-font-head, "Vedmak Display", serif);
+  font-size: 11px;
+  letter-spacing: .06em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  transition: color .12s ease, border-color .12s ease;
+}
+
+.vd-dock-zoom-readout:hover {
+  color: var(--vd-brass-lite, #f0d68f);
+  border-color: rgba(212, 174, 102, .45);
+}
+
 .vd-dock-pill {
   appearance: none;
   height: 26px;
@@ -2604,8 +2964,8 @@
 /* Живая шёлковая лента закладки (bookmarkColor) */
 .vd-bookmark-ribbon {
   position: absolute;
-  top: -6px;
-  bottom: -36px;
+  top: 6px;
+  bottom: -30px;
   left: 50%;
   transform: translateX(-50%);
   width: 24px;
@@ -2622,12 +2982,12 @@
 .vd-bm-top {
   position: absolute;
   top: 0;
-  left: 4px;
-  width: 16px;
-  height: 28px;
-  background: linear-gradient(90deg, rgba(0, 0, 0, .34), rgba(255, 255, 255, .14) 48%, rgba(0, 0, 0, .38)), var(--vd-bm-col, #8b2420);
-  border-radius: 2px 2px 0 0;
-  box-shadow: 0 3px 6px rgba(0, 0, 0, .55);
+  left: 6px;
+  width: 12px;
+  height: 16px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, .38), rgba(255, 255, 255, .14) 48%, rgba(0, 0, 0, .42)), var(--vd-bm-col, #8b2420);
+  border-radius: 1px 1px 0 0;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .6);
 }
 .vd-bm-tail {
   position: absolute;
@@ -3160,6 +3520,7 @@ body.vd-lite .vd-tome-root { backdrop-filter: none; background: rgba(10, 8, 6, .
 body.vd-lite .vd-tome-ambient,
 body.vd-lite .vd-tome-motes { display: none; }
 body.vd-lite .vd-tome-cover,
+body.vd-lite .vd-tome-spread,
 body.vd-lite .vd-tome-page,
 body.vd-lite .vd-scroll-sheet,
 body.vd-lite .vd-tablet-slab { background-image: none; }

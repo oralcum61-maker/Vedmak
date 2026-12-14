@@ -97,62 +97,30 @@ function vault(c) {
   return conv;
 }
 
-/** Тон для стука сердца: частота from → to, огибающая, фильтр нижних частот. */
-function tone(c, out, { from, to = from, dur, gain, at = 0, lp = 0 }) {
-  const release = out._retain?.() ?? (() => {});
-  try {
-    const t0 = c.currentTime + at;
-    const o = c.createOscillator();
-    const g = c.createGain();
-    o.frequency.setValueAtTime(from, t0);
-    if (to !== from) o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(gain, t0 + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    let node = o;
-    let f = null;
-    if (lp) {
-      f = c.createBiquadFilter();
-      f.type = "lowpass";
-      f.frequency.value = lp;
-      node.connect(f);
-      node = f;
-    }
-    node.connect(g);
-    g.connect(out);
-    o.onended = () => {
-      try { o.disconnect(); } catch {}
-      try { f?.disconnect(); } catch {}
-      try { g.disconnect(); } catch {}
-      release();
-    };
-    o.start(t0);
-    o.stop(t0 + dur + 0.05);
-  } catch {
-    release();
-  }
-}
-
-/** Короткий всплеск фильтрованного шума (для хруста сургуча, скрипа пера и сдвига камня). */
-function noiseBurst(c, out, { dur, gain, at = 0, type = "bandpass", freq = 1400, q = 1.4, lp = 0 } = {}) {
+/** Короткий всплеск фильтрованного шума (для хруста сургуча поверх пергамента). */
+function noiseBurst(c, out, { dur, gain, at = 0, attack = 0.012, type = "bandpass", freq = 1400, toFreq = 0, q = 1.4, lp = 0 } = {}) {
   const release = out._retain?.() ?? (() => {});
   try {
     const len = Math.max(64, Math.ceil(c.sampleRate * dur));
     const buf = c.createBuffer(1, len, c.sampleRate);
     const d = buf.getChannelData(0);
+    const atkSamples = Math.max(4, Math.floor(c.sampleRate * Math.min(attack, dur * 0.4)));
     for (let i = 0; i < len; i++) {
       const k = i / len;
-      const env = Math.sin(Math.min(1, k * 8) * Math.PI * 0.5) * Math.pow(1 - k, 1.8);
-      d[i] = (Math.random() * 2 - 1) * env;
+      const atkEnv = i < atkSamples ? Math.sin((i / atkSamples) * Math.PI * 0.5) : 1;
+      const relEnv = Math.pow(1 - k, 1.65);
+      d[i] = (Math.random() * 2 - 1) * atkEnv * relEnv;
     }
     const src = c.createBufferSource();
     src.buffer = buf;
     let node = src;
     const filters = [];
+    const t0 = c.currentTime + at;
     if (type) {
       const f = c.createBiquadFilter();
       f.type = type;
-      f.frequency.value = freq;
+      f.frequency.setValueAtTime(Math.max(30, freq), t0);
+      if (toFreq && toFreq !== freq) f.frequency.exponentialRampToValueAtTime(Math.max(30, toFreq), t0 + dur);
       f.Q.value = q;
       node.connect(f);
       node = f;
@@ -176,16 +144,10 @@ function noiseBurst(c, out, { dur, gain, at = 0, type = "bandpass", freq = 1400,
       try { g.disconnect(); } catch {}
       release();
     };
-    src.start(c.currentTime + at);
+    src.start(t0);
   } catch {
     release();
   }
-}
-
-/** Удар сердца: два глухих толчка «тук-тук». */
-function heart(c, out, gain, at = 0) {
-  tone(c, out, { from: 62, to: 38, dur: 0.16, gain, at, lp: 160 });
-  tone(c, out, { from: 54, to: 34, dur: 0.18, gain: gain * 0.75, at: at + 0.19, lp: 140 });
 }
 
 /** Записи: загрузка и декодирование один раз на файл с кэшем браузера и повтором при сетевом сбое. */
@@ -299,7 +261,36 @@ const F = {
   tavernMug:   range("tavern-mug", 2),
   equipWeapon: range("equip-weapon", 2),
   equipArmor:  range("equip-armor", 2),
-  mapMarch:    range("map-march", 2)
+  mapMarch:    range("map-march", 2),
+  swordDraw:   range("sword-draw", 2),
+  armorHit:    range("armor-hit", 2),
+  arrowHit:    range("arrow-hit", 2),
+  warHorn:     range("war-horn", 2),
+  warDrums:    ["war-drums"],
+  wolfHowl:    ["wolf-howl"],
+  crowCaw:     range("crow-caw", 2),
+  wingsFlap:   ["wings-flap"],
+  fury:        range("fury", 2),
+  trapSnap:    range("trap-snap", 2),
+  portal:      range("portal", 2),
+  teleport:    ["teleport"],
+  thunderStrike: ["thunder-strike"],
+  glassShatter: range("glass-shatter", 2),
+  ghostWail:   range("ghost-wail", 2),
+  crowdCheer:  range("crowd-cheer", 2),
+  luteChord:   range("lute-chord", 2),
+  doorHeavy:   range("door-heavy", 2),
+  bellAlarm:   range("bell-alarm", 2),
+  chainsRattle: range("chains-rattle", 2),
+  horseGallop: ["horse-gallop"],
+  lockpick:    range("lockpick", 2),
+  chestOpen:   ["chest-open"],
+  waterSplash: range("water-splash", 2),
+  windGust:    ["wind-gust"],
+  coinsPouch:  range("coins-pouch", 2),
+  medallionHum:["medallion-hum"],
+  tomeCover:   range("tome-cover", 2),
+  tomeStone:   range("tome-stone", 2)
 };
 
 const pool = (files, gain, wet = 0.16, opts = {}) => [(c, o) => sample(c, o, files, { gain, ...opts }), wet];
@@ -330,14 +321,14 @@ const RECIPES = {
   "damage-lethal":     pool(F.lethal, 0.76, 0.20),
   "damage-aggravated": [(c, o) => { sample(c, o, F.aggravated, { gain: 0.78, poolKey: "agg-1" }); sample(c, o, F.bashing, { gain: 0.42, rate: 0.72, at: 0.04, poolKey: "agg-2" }); }, 0.24],
   heal:                pool(F.heal, 0.64, 0.16),
-  blood:               [(c, o) => { sample(c, o, F.blood, { gain: 0.66, rate: 0.86, poolKey: "blood" }); heart(c, o, 0.44, 0.14); }, 0.20],
+  blood:               [(c, o) => { sample(c, o, F.blood, { gain: 0.66, rate: 0.86, poolKey: "blood" }); sample(c, o, F.warDrums, { gain: 0.34, rate: 0.72, at: 0.14, poolKey: "blood-thud" }); }, 0.20],
   will:                pool(F.will, 0.64, 0.20),
-  fury:                [(c, o) => { heart(c, o, 0.56); heart(c, o, 0.56, 0.5); heart(c, o, 0.52, 1.0); }, 0.20],
+  fury:                pool(F.fury, 0.72, 0.22),
 
   // Бой: оружие, защита, стрельба, борьба, чудовища, смерть
   swing:          pool(F.swing, 0.72, 0.14),
   "swing-heavy":  pool(F.swingHeavy, 0.76, 0.18),
-  miss:           pool(F.miss, 0.62, 0.12),
+  miss:           pool(F.miss, 0.64, 0.12),
   block:          pool(F.block, 0.76, 0.22),
   parry:          pool(F.parry, 0.76, 0.24),
   bow:            pool(F.bow, 0.74, 0.14),
@@ -348,8 +339,18 @@ const RECIPES = {
   "monster-claw": pool(F.monsterClaw, 0.75, 0.16),
   "monster-roar": pool(F.monsterRoar, 0.78, 0.26),
   death:          pool(F.death, 0.78, 0.30),
+  "sword-draw":   pool(F.swordDraw, 0.68, 0.18),
+  "armor-hit":    pool(F.armorHit, 0.74, 0.22),
+  "arrow-hit":    pool(F.arrowHit, 0.70, 0.14),
+  "war-horn":     pool(F.warHorn, 0.72, 0.30),
+  "war-drums":    pool(F.warDrums, 0.70, 0.24),
+  "wolf-howl":    pool(F.wolfHowl, 0.70, 0.30),
+  "crow-caw":     pool(F.crowCaw, 0.68, 0.22),
+  "wings-flap":   pool(F.wingsFlap, 0.70, 0.20),
+  "medallion-hum":pool(F.medallionHum, 0.66, 0.24),
+  "trap-snap":    pool(F.trapSnap, 0.74, 0.18),
 
-  // Магия: знаки ведьмаков, заклинания, порчи, ритуалы
+  // Магия: знаки ведьмаков, заклинания, порчи, ритуалы, порталы
   aard:   pool(F.aard, 0.78, 0.26),
   igni:   pool(F.igni, 0.78, 0.22),
   quen:   pool(F.quen, 0.70, 0.24),
@@ -358,6 +359,11 @@ const RECIPES = {
   spell:  pool(F.spell, 0.70, 0.26),
   hex:    pool(F.hex, 0.70, 0.30),
   ritual: pool(F.ritual, 0.70, 0.32),
+  portal: pool(F.portal, 0.68, 0.28),
+  teleport: pool(F.teleport, 0.68, 0.26),
+  "thunder-strike": pool(F.thunderStrike, 0.76, 0.30),
+  "glass-shatter": pool(F.glassShatter, 0.70, 0.18),
+  "ghost-wail": pool(F.ghostWail, 0.68, 0.32),
 
   // Алхимия, ремесло, руны, разделка
   drink:         pool(F.drink, 0.66, 0.12),
@@ -368,39 +374,37 @@ const RECIPES = {
   "craft-rune":  pool(F.craftRune, 0.68, 0.26),
   harvest:       pool(F.harvest, 0.66, 0.12),
 
-  // Снаряжение, свет, привал, доска заказов, таверна и карта Континента
+  // Снаряжение, свет, привал, доска заказов, таверна, город и дорога
   "torch-on":     pool(F.torchOn, 0.68, 0.16),
   "torch-off":    pool(F.torchOff, 0.62, 0.14),
   parchment:      pool(F.parchment, 0.48, 0.10),
-  camp:           pool(F.camp, 0.64, 0.18),
+  camp:           pool(F.camp, 0.66, 0.16),
   "tavern-dice":  pool(F.tavernDice, 0.66, 0.14),
   "tavern-mug":   pool(F.tavernMug, 0.66, 0.14),
+  "crowd-cheer":  pool(F.crowdCheer, 0.64, 0.22),
+  "lute-chord":   pool(F.luteChord, 0.62, 0.20),
+  "door-heavy":   pool(F.doorHeavy, 0.68, 0.22),
+  "bell-alarm":   pool(F.bellAlarm, 0.68, 0.28),
+  "chains-rattle":pool(F.chainsRattle, 0.68, 0.20),
+  "horse-gallop": pool(F.horseGallop, 0.66, 0.14),
+  lockpick:       pool(F.lockpick, 0.66, 0.12),
+  "chest-open":   pool(F.chestOpen, 0.68, 0.16),
+  "water-splash": pool(F.waterSplash, 0.68, 0.18),
+  "wind-gust":    pool(F.windGust, 0.64, 0.24),
+  "coins-pouch":  pool(F.coinsPouch, 0.66, 0.14),
   "equip-weapon": pool(F.equipWeapon, 0.62, 0.14),
   "equip-armor":  pool(F.equipArmor, 0.62, 0.12),
   "map-march":    pool(F.mapMarch, 0.66, 0.12),
 
-  // Фолианты, свитки, каменные таблички и перо (PLAN 4.367 — тактильный Foley поверх студийного пергамента)
-  "tome-cover": [(c, o) => {
-    tone(c, o, { from: 96, to: 42, dur: 0.14, gain: 0.42, lp: 220 });
-    noiseBurst(c, o, { dur: 0.16, gain: 0.24, at: 0.02, type: "lowpass", freq: 520 });
-    sample(c, o, F.parchment, { gain: 0.34, rate: 0.84, at: 0.05, poolKey: "tome-cover" });
-  }, 0.18],
+  // Фолианты, свитки, каменные таблички и перо (PLAN 4.367)
+  "tome-cover": pool(F.tomeCover, 0.60, 0.14),
   "tome-wax": [(c, o) => {
     noiseBurst(c, o, { dur: 0.055, gain: 0.46, type: "bandpass", freq: 2450, q: 2.2 });
-    tone(c, o, { from: 420, to: 140, dur: 0.045, gain: 0.22, lp: 900 });
     noiseBurst(c, o, { dur: 0.06, gain: 0.32, at: 0.045, type: "bandpass", freq: 1850, q: 1.8 });
     sample(c, o, F.parchment, { gain: 0.44, rate: 1.06, at: 0.11, poolKey: "tome-wax" });
   }, 0.14],
-  "tome-stone": [(c, o) => {
-    tone(c, o, { from: 82, to: 52, dur: 0.28, gain: 0.38, lp: 180 });
-    noiseBurst(c, o, { dur: 0.34, gain: 0.28, at: 0.01, type: "bandpass", freq: 420, q: 1.1, lp: 950 });
-    tone(c, o, { from: 260, to: 254, dur: 0.38, gain: 0.1, at: 0.08, lp: 700 });
-  }, 0.32],
-  "tome-quill": [(c, o) => {
-    noiseBurst(c, o, { dur: 0.085, gain: 0.24, type: "bandpass", freq: 3200, q: 2.6 });
-    noiseBurst(c, o, { dur: 0.11, gain: 0.22, at: 0.095, type: "bandpass", freq: 2700, q: 2.4 });
-    noiseBurst(c, o, { dur: 0.07, gain: 0.18, at: 0.21, type: "bandpass", freq: 3400, q: 2.8 });
-  }, 0.06]
+  "tome-stone": pool(F.tomeStone, 0.66, 0.26),
+  "tome-quill": pool(F.parchment, 0.42, 0.08, { rate: 1.25 })
 };
 
 /** Ключи всех доступных звуков (для совместимости и проверок). */

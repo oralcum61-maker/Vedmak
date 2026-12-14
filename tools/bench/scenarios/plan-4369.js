@@ -12,6 +12,7 @@ const createdActors = [];
 const openedApps = [];
 const prevTransport = foundry.utils.deepClone(game.settings.get("vedmak", "partyTransport") ?? null);
 const prevAtmo = foundry.utils.deepClone(game.settings.get("vedmak", "atmosphereDirector") ?? {});
+const prevHub = foundry.utils.deepClone(game.settings.get("vedmak", "campaignHub") ?? {});
 
 try {
   await game.vedmak.ensureRareCss();
@@ -327,6 +328,112 @@ try {
   const medSlash = await game.vedmak.palette.query("/медальон");
   ok(medSlash.some(x => x.id === "slash:medallion" && x.icon === "fa-shield-cat"), "6.3 Слэш-команда /медальон имеет валидную solid-иконку fa-shield-cat");
 
+  /* ===================== 7. РЕАЛЬНОЕ АУДИО, КУЗНИЦА, ИЗОЛЯЦИЯ ЗАГОЛОВКОВ И ХРОНИКИ ===================== */
+  // 7.1 Реальные .ogg-записи (15 слоёв эмбиента, 14 пресетов, 6 групп саундборда)
+  const SB = await import("/systems/vedmak/module/apps/soundboard.mjs");
+  ok(AMB.AMBIENT_LAYERS.length === 15, `7.1 В движке эмбиента ровно 15 слоёв (got ${AMB.AMBIENT_LAYERS.length})`);
+  ok(Object.keys(AMB.AMBIENT_PRESETS).length === 14, `7.2 Пресетов атмосферы 14 (got ${Object.keys(AMB.AMBIENT_PRESETS).length})`);
+  const [rAmb, rSfx] = await Promise.all([
+    fetch("/systems/vedmak/assets/sounds/ambient/tavern.ogg"),
+    fetch("/systems/vedmak/assets/sounds/war-horn-1.ogg")
+  ]);
+  ok(rAmb.ok && rSfx.ok, `7.3 Реальные .ogg файлы доступны по HTTP (${rAmb.status}, ${rSfx.status})`);
+  const sbApp = SB.SoundboardApp.open();
+  openedApps.push(sbApp);
+  await until(() => sbApp?.element?.querySelectorAll(".vd-sb-group")?.length >= 6, 4000);
+  const sbPads = sbApp.element?.querySelectorAll(".vd-sb-pad")?.length ?? 0;
+  ok(sbPads >= 60, `7.4 Саундборд содержит 6 групп и ≥60 реальных звуков (${sbPads})`);
+  await sbApp.close();
+
+  // 7.2 Универсальная Кузница НИП (22 архетипа в 4+1 группах + мирный режим + кнопки)
+  const NF = await import("/systems/vedmak/module/apps/npc-forge.mjs");
+  ok(Object.keys(NF.FORGE_ARCHETYPES).length >= 22 && NF.FORGE_ARCHETYPE_GROUPS.length === 5,
+    `7.5 Кузница НИП содержит ≥22 архетипа и 5 фильтр-вкладок (${Object.keys(NF.FORGE_ARCHETYPES).length})`);
+  const nfApp = NF.NpcForgeApp.open();
+  openedApps.push(nfApp);
+  await until(() => nfApp?.element?.querySelector('[data-action="selectArchetype"][data-archetype="commoner"]'), 4000);
+  nfApp.element.querySelector('[data-action="selectArchetype"][data-archetype="commoner"]')?.click();
+  await until(() => nfApp.opts?.archetype === "commoner", 2000);
+  ok(nfApp.opts?.archetype === "commoner", "7.6 Быстрый выбор архетипа «Простолюдин» (commoner) работает");
+  await nfApp.close();
+
+  // 7.3 Изоляция заголовка главы между Хрониками в Режиссёре атмосферы
+  const atmoIso = await ATMO.openAtmosphereDirector();
+  openedApps.push(atmoIso);
+  await until(() => atmoIso?.element?.querySelector('[data-action="selectGroup"]'), 4000);
+  atmoIso.element.querySelector('[data-action="switchTab"][data-tab="chapter"]')?.click();
+  await until(() => atmoIso?.element?.querySelector('input[name="chTitle"]'), 3000);
+  const stLive = ATMO.readAtmosphereStore();
+  const gIds = (stLive.groups ?? []).map(g => g.id);
+  ok(gIds.length >= 2, `7.7 В атмосфере доступно ≥2 Хроник (${gIds.length})`);
+  if (gIds.length >= 2) {
+    const [g1, g2] = gIds;
+    atmoIso.element.querySelector(`[data-action="selectGroup"][data-group-id="${g1}"]`)?.click();
+    await until(() => ATMO.readAtmosphereStore().selectedGroupId === g1, 3000);
+    await wait(120);
+    const t1 = atmoIso.element.querySelector('input[name="chTitle"]');
+    t1.value = "Кровь Новиграда";
+    t1.dispatchEvent(new Event("input", { bubbles: true }));
+    atmoIso.element.querySelector(`[data-action="selectGroup"][data-group-id="${g2}"]`)?.click();
+    await until(() => ATMO.readAtmosphereStore().selectedGroupId === g2, 3000);
+    await wait(150);
+    const valG2Before = atmoIso.element.querySelector('input[name="chTitle"]')?.value ?? "";
+    ok(valG2Before !== "Кровь Новиграда", `7.8 Заголовок Хроники 1 не протекает в Хронику 2 (got "${valG2Before}")`);
+    const t2 = atmoIso.element.querySelector('input[name="chTitle"]');
+    t2.value = "Тайны Туссента";
+    t2.dispatchEvent(new Event("input", { bubbles: true }));
+    atmoIso.element.querySelector(`[data-action="selectGroup"][data-group-id="${g1}"]`)?.click();
+    await until(() => ATMO.readAtmosphereStore().selectedGroupId === g1, 3000);
+    await wait(150);
+    const valG1Back = atmoIso.element.querySelector('input[name="chTitle"]')?.value ?? "";
+    ok(valG1Back === "Кровь Новиграда", `7.9 При возврате на Хронику 1 её заголовок сохранён ("${valG1Back}")`);
+    const t1Clear = atmoIso.element.querySelector('input[name="chTitle"]');
+    t1Clear.value = "";
+    t1Clear.dispatchEvent(new Event("input", { bubbles: true }));
+    atmoIso.element.querySelector(`[data-action="selectGroup"][data-group-id="${g2}"]`)?.click();
+    await until(() => ATMO.readAtmosphereStore().selectedGroupId === g2, 3000);
+    await wait(150);
+    const valG2AfterClear = atmoIso.element.querySelector('input[name="chTitle"]')?.value ?? "";
+    ok(valG2AfterClear === "Тайны Туссента", `7.10 Стирание заголовка в Хронике 1 не стирает Хронику 2 ("${valG2AfterClear}")`);
+  }
+  await atmoIso.close();
+
+  // 7.4 Разделение на Хроники в Штабе кампании и Журнале ведьмака
+  const HUB = await import("/systems/vedmak/module/apps/campaign-hub.mjs");
+  const PJ = await import("/systems/vedmak/module/apps/party-journal.mjs");
+  const hubState = HUB.readCampaignHub();
+  const cIds = ATMO.listChronicles().filter(c => !c.isAll).map(c => c.id);
+  if (cIds.length >= 2) {
+    HUB.hubSlice(hubState, cIds[0]).session.title = "Ветка Альфа";
+    HUB.hubSlice(hubState, cIds[1]).session.title = "Ветка Бета";
+    await HUB.saveCampaignHub(hubState);
+    await HUB.appendSessionLog("Событие только для Хроники 1", { isPublic: true, force: true, chronicleId: cIds[0] });
+    await HUB.appendSessionLog("Событие только для Хроники 2", { isPublic: true, force: true, chronicleId: cIds[1] });
+    const hubCheck = HUB.readCampaignHub();
+    ok(HUB.hubSlice(hubCheck, cIds[0]).session.title === "Ветка Альфа"
+      && HUB.hubSlice(hubCheck, cIds[1]).session.title === "Ветка Бета",
+      "7.11 Штаб кампании хранит изолированные сессии и летописи по Хроникам");
+
+    const hubApp = HUB.CampaignHubApp.open({ tab: "session", chronicleId: cIds[0] });
+    openedApps.push(hubApp);
+    await until(() => hubApp?.element?.querySelector('[data-action="setChronicle"]'), 4000);
+    ok(hubApp.element.querySelector('input[name="sesTitle"]')?.value === "Ветка Альфа",
+      "7.12 Штаб кампании отображает заголовок выбранной Хроники");
+    hubApp.element.querySelector(`[data-action="setChronicle"][data-chronicle="${cIds[1]}"]`)?.click();
+    await wait(200);
+    ok(hubApp.element.querySelector('input[name="sesTitle"]')?.value === "Ветка Бета",
+      "7.13 Переключение Хроники в Штабе мгновенно обновляет форму сессии без утечек");
+    await hubApp.close();
+
+    const pjApp = await PJ.openPartyJournal({ tab: "chronicle", chronicleId: cIds[0] });
+    openedApps.push(pjApp);
+    await until(() => pjApp?.element?.querySelector('[data-action="setChronicle"]'), 4000);
+    const pjTextC1 = pjApp.element.textContent || "";
+    ok(pjTextC1.includes("Событие только для Хроники 1") && !pjTextC1.includes("Событие только для Хроники 2"),
+      "7.14 Журнал ведьмака при фильтре Хроники 1 показывает её летопись и скрывает Хронику 2");
+    await pjApp.close();
+  }
+
 } finally {
   for (const app of openedApps) {
     try { if (app?.rendered) await app.close({ animate: false }); } catch {}
@@ -339,6 +446,7 @@ try {
   } catch {}
   try { await game.settings.set("vedmak", "partyTransport", prevTransport); } catch {}
   try { await game.settings.set("vedmak", "atmosphereDirector", prevAtmo); } catch {}
+  try { await game.settings.set("vedmak", "campaignHub", prevHub); } catch {}
   for (const a of createdActors) {
     try { if (a?.id && game.actors.has(a.id)) await a.delete(); } catch {}
   }

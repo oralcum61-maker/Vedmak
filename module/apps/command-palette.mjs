@@ -158,9 +158,20 @@ function matchSlashCommands(raw) {
     const qS = normName(rest);
     const keys = Object.keys(SOUNDS ?? {}).filter(k => !qS || normName(k).includes(qS)).slice(0, 5);
     if (!keys.length && qS) {
-      const aliasMap = { рев: "monster-roar", рёв: "monster-roar", меч: "swing", кровь: "blood", бомба: "bomb", таверна: "tavern-mug", костер: "camp", костёр: "camp", факел: "torch-on", аард: "aard", игни: "igni", квен: "quen" };
+      const aliasMap = {
+        рев: "monster-roar", рёв: "monster-roar", волк: "wolf-howl", вой: "wolf-howl",
+        ворон: "crow-caw", крылья: "wings-flap", меч: "swing", клинок: "sword-draw",
+        кровь: "blood", бомба: "bomb", таверна: "tavern-mug", кружка: "tavern-mug",
+        толпа: "crowd-cheer", лютня: "lute-chord", костер: "camp", костёр: "camp",
+        факел: "torch-on", аард: "aard", игни: "igni", квен: "quen", ирден: "yrden", аксий: "axii",
+        портал: "portal", гром: "thunder-strike", молния: "thunder-strike", стекло: "glass-shatter",
+        призрак: "ghost-wail", рог: "war-horn", барабан: "war-drums", набат: "bell-alarm",
+        колокол: "bell-alarm", цепи: "chains-rattle", дверь: "door-heavy", замок: "lockpick",
+        сундук: "chest-open", вода: "water-splash", ветер: "wind-gust", копыта: "horse-gallop",
+        монеты: "coins-pouch", медальон: "medallion-hum", капкан: "trap-snap"
+      };
       for (const [ru, key] of Object.entries(aliasMap)) {
-        if (ru.includes(qS) && SOUNDS[key]) keys.push(key);
+        if (ru.includes(qS) && SOUNDS[key] && !keys.includes(key)) keys.push(key);
       }
     }
     for (const k of (keys.length ? keys : ["monster-roar", "swing", "tavern-mug"])) {
