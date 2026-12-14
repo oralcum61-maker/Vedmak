@@ -6,7 +6,7 @@ import { ctEnabled, ctOpt } from "../config/combat-techniques.mjs";
 import { asGM, broadcast, notifyUser, registerGMHandler, resolveActor } from "../core/sockets.mjs";
 import { registerChatAction } from "../core/chat-actions.mjs";
 import {
-  isReadyWeapon, postCard, proxyMessageMode, defaultMessageMode,
+  isReadyWeapon, postCard, proxyMessageMode, defaultMessageMode, markDone,
   displayActorName, toggleActorHiddenName, actorTokenDoc, armWoundParts, fallbackDefender
 } from "../combat/common.mjs";
 import { isWeaponUnloaded, describeSource } from "../combat/attack.mjs";
@@ -446,7 +446,9 @@ export async function handleSwarmDefend(message, button, event) {
     update: async () => {}
   };
   const initDef = bestDefense(defenderActor, attack);
-  return defend(pseudoMsg, target, initDef, { skipDialog: Boolean(event?.shiftKey) });
+  const card = await defend(pseudoMsg, target, initDef, { skipDialog: Boolean(event?.shiftKey) });
+  if (card) await markDone(message, card);
+  return card;
 }
 
 /** Кнопка «Урон» на строке карточки «Залп группы» (бросок урона оружия по цели). */
@@ -500,7 +502,7 @@ export async function handleSwarmDamage(message, button) {
     ...result,
     applied: false
   };
-  return postCard({
+  const card = await postCard({
     template: "systems/vedmak/templates/chat/damage.hbs",
     data,
     actor: attacker ?? null,
@@ -508,6 +510,8 @@ export async function handleSwarmDamage(message, button) {
     rolls: result.rolls ?? [],
     messageMode: proxyMessageMode(attacker, defaultMessageMode())
   });
+  if (card) await markDone(message, card);
+  return card;
 }
 
 let swarmChatActionsRegistered = false;
@@ -1222,8 +1226,14 @@ function enhanceCombatTracker(app, html) {
           ev.preventDefault();
           ev.stopPropagation();
           const item = actor.items.get(atkBtn.dataset.itemId);
+          if (!item) return;
           const skipDialog = Boolean(ev.shiftKey || (actor.type === "monster" && setting("combatFastMooks", false)));
-          if (item) game.vedmak?.attack?.(actor, item, { skipDialog });
+          if (item.type === "spell") {
+            game.vedmak?.castSpell?.(actor, item, { skipDialog });
+          } else {
+            const kind = item.type === "shield" ? "shield" : "weapon";
+            game.vedmak?.attack?.(actor, { kind, itemId: item.id }, { skipDialog });
+          }
         });
       }
       for (const stBtn of meta.querySelectorAll('[data-vd-action="toggleStatus"]')) {
@@ -1291,12 +1301,14 @@ export function registerCombatTracker() {
   }, { lockKey: ({ combatId }) => combatId || null });
 
   Hooks.on("renderCombatTracker", enhanceCombatTracker);
+  let followSeq = 0;
   Hooks.on("combatTurnChange", async (combat) => {
     // Тихое предупреждение следующему игроку («Приготовьтесь: ваш ход следующий!»)
     if (combat?.started && game.users.activeGM?.isSelf) {
       const nextC = findNextCombatant(combat);
       if (nextC?.actor?.hasPlayerOwner) notifyCombatantOwners(nextC, { nudge: false });
     }
+    const seq = ++followSeq;
     if (!combat?.started || !setting("combatFollowLevel", true)) return;
     if (!canvas?.ready || !canvas.scene || combat.scene?.id !== canvas.scene.id) return;
     if ((canvas.scene.levels?.size ?? 0) <= 1) return;
@@ -1311,8 +1323,10 @@ export function registerCombatTracker() {
       if (avail && ![...avail].some(l => l.id === lvlId)) return;
     }
     await canvas.scene.view({ level: lvlId });
+    if (seq !== followSeq) return;
     if (setting("combatFollowPan", true)) {
       await waitCanvasReady(4000, { sceneId: combat.scene.id, levelId: lvlId });
+      if (seq !== followSeq || !canvas?.ready || canvas.scene?.id !== combat.scene?.id) return;
       const pt = documentCenterXY(tok);
       if (pt && canvas?.animatePan) canvas.animatePan({ x: pt.x, y: pt.y, duration: 280 });
     }

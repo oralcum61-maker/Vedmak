@@ -37,7 +37,7 @@ function hideDefault(region) {
 /** Подпись размера — мелко, в цвет зоны, литым шрифтом системы. */
 function label(text, color) {
   const t = new PIXI.Text(text, {
-    fontFamily: "Vedmak Display, Forum, serif", fontSize: Math.round(22 * (canvas.dimensions.uiScale ?? 1)),
+    fontFamily: "Vedmak Display, Forum, serif", fontSize: Math.round(22 * (canvas?.dimensions?.uiScale ?? 1)),
     fill: 0xf1ece0, stroke: 0x050607, strokeThickness: 4, dropShadow: true, dropShadowColor: color, dropShadowBlur: 6, dropShadowDistance: 0
   });
   t.anchor.set(0.5);
@@ -45,10 +45,96 @@ function label(text, color) {
   return t;
 }
 
-function drawCircle(look, shape, color, units) {
+function drawCircle(look, shape, color, units, zoneKey = "") {
   const r = shape.radius;
-  const ui = canvas.dimensions.uiScale ?? 1;
+  const ui = canvas?.dimensions?.uiScale ?? 1;
   const g = look.addChild(new PIXI.Graphics());
+
+  if (zoneKey === "ritual") {
+    // Ритуальный рунный круг: двойное кольцо, семилучевая гептаграмма и семь горящих свечей по периметру
+    for (const [k, a] of [[1, 0.075], [0.84, 0.055], [0.52, 0.04]]) {
+      g.beginFill(color, a);
+      g.drawCircle(0, 0, r * k);
+      g.endFill();
+    }
+    g.lineStyle(3.2 * ui, color, 0.95);
+    g.drawCircle(0, 0, r);
+    g.lineStyle(1.4 * ui, color, 0.58);
+    g.drawCircle(0, 0, r * 0.94);
+    g.lineStyle(2 * ui, color, 0.8);
+    g.drawCircle(0, 0, r * 0.84);
+    g.lineStyle(1.2 * ui, color, 0.45);
+    g.drawCircle(0, 0, r * 0.42);
+
+    // Семилучевая гептаграмма (вершина i → i+3) и тонкий семиугольник внутри круга
+    const starR = r * 0.84;
+    const pts = Array.from({ length: 7 }, (_, i) => {
+      const a = -Math.PI / 2 + i * TAU / 7;
+      return { a, x: Math.cos(a) * starR, y: Math.sin(a) * starR };
+    });
+    g.lineStyle(2.2 * ui, color, 0.85);
+    for (let i = 0; i < 7; i++) {
+      const p1 = pts[i];
+      const p2 = pts[(i + 3) % 7];
+      g.moveTo(p1.x, p1.y);
+      g.lineTo(p2.x, p2.y);
+    }
+    g.lineStyle(1.1 * ui, color, 0.38);
+    for (let i = 0; i < 7; i++) {
+      const p1 = pts[i];
+      const p2 = pts[(i + 1) % 7];
+      g.moveTo(p1.x, p1.y);
+      g.lineTo(p2.x, p2.y);
+    }
+
+    // Рунные ромбы между внешним и внутренним кольцами
+    for (let i = 0; i < 14; i++) {
+      const a = -Math.PI / 2 + i * TAU / 14;
+      const cx = Math.cos(a) * r * 0.89;
+      const cy = Math.sin(a) * r * 0.89;
+      const ds = 4.2 * ui;
+      g.lineStyle(0);
+      g.beginFill(color, 0.85);
+      g.drawPolygon([cx, cy - ds, cx + ds * 0.6, cy, cx, cy + ds, cx - ds * 0.6, cy]);
+      g.endFill();
+    }
+
+    // Семь тёплых огоньков свечей по периметру ритуального круга
+    for (const pt of pts) {
+      const cx = Math.cos(pt.a) * r * 0.985;
+      const cy = Math.sin(pt.a) * r * 0.985;
+      g.lineStyle(0);
+      g.beginFill(0xff9f38, 0.24);
+      g.drawCircle(cx, cy, 10 * ui);
+      g.endFill();
+      g.beginFill(0xffd27a, 0.72);
+      g.drawCircle(cx, cy, 5.2 * ui);
+      g.endFill();
+      g.beginFill(0xfff8dc, 0.96);
+      g.drawCircle(cx, cy, 2.3 * ui);
+      g.endFill();
+    }
+
+    // Центральная звезда
+    const cs = 9 * ui;
+    g.lineStyle(0);
+    g.beginFill(color, 0.85);
+    g.drawPolygon([0, -cs, cs * 0.25, -cs * 0.25, cs, 0, cs * 0.25, cs * 0.25, 0, cs, -cs * 0.25, cs * 0.25, -cs, 0, -cs * 0.25, -cs * 0.25]);
+    g.endFill();
+
+    const ring = look.addChild(new PIXI.Graphics());
+    for (let i = 0; i < 56; i++) {
+      const a = i * TAU / 56, long = i % 4 === 0;
+      ring.lineStyle((long ? 1.8 : 1.1) * ui, color, long ? 0.78 : 0.42);
+      ring.moveTo(Math.cos(a) * r * 0.94, Math.sin(a) * r * 0.94);
+      ring.lineTo(Math.cos(a) * r * (long ? 0.84 : 0.88), Math.sin(a) * r * (long ? 0.84 : 0.88));
+    }
+    look._spin = ring;
+    const t = look.addChild(label(`⌀ ${formatUnits(shape.radius * 2, units)}`, color));
+    t.position.set(0, r + 18 * ui);
+    return;
+  }
+
   // Мягкая заливка — к краю гуще, как свечение изнутри (рисуем в (0, 0), позицию задаёт контейнер look)
   for (const [k, a] of [[1, 0.07], [0.82, 0.05], [0.6, 0.04]]) {
     g.beginFill(color, a);
@@ -88,7 +174,7 @@ function drawCircle(look, shape, color, units) {
 
 function drawCone(look, shape, color, units) {
   const r = shape.radius;
-  const ui = canvas.dimensions.uiScale ?? 1;
+  const ui = canvas?.dimensions?.uiScale ?? 1;
   const half = ((shape.angle ?? 53.13) * Math.PI / 180) / 2;
   const a0 = -half, a1 = half;
   const body = look.addChild(new PIXI.Container());
@@ -149,8 +235,12 @@ function positionLook(look, region, shape) {
 
 /** Пиксели → метры сцены, без лишних нулей. */
 function formatUnits(px, units) {
-  const v = (px / canvas.dimensions.size) * canvas.dimensions.distance;
-  return `${Math.round(v * 10) / 10} ${units}`;
+  const rawSize = Number(canvas?.dimensions?.size ?? canvas?.grid?.size);
+  const size = Number.isFinite(rawSize) && rawSize > 0 ? rawSize : 100;
+  const rawDist = Number(canvas?.dimensions?.distance ?? canvas?.grid?.distance);
+  const dist = Number.isFinite(rawDist) && rawDist > 0 ? rawDist : 2;
+  const v = (px / size) * dist;
+  return `${Number.isFinite(v) ? Math.round(v * 10) / 10 : 0} ${units}`;
 }
 
 /* ---------------------------------------------------------------- Кнопка «убрать» на зоне */
@@ -161,7 +251,7 @@ let badgeLayer = null;
 const badges = new Map();
 
 function badgeRoot() {
-  if (!canvas?.ready || !canvas.interface) return null;
+  if (!canvas?.ready || !canvas?.interface) return null;
   if (badgeLayer && !badgeLayer.destroyed && badgeLayer.parent) return badgeLayer;
   badgeLayer = new PIXI.Container();
   badgeLayer.eventMode = "static";
@@ -199,8 +289,8 @@ function placeBadge(region, shape, color) {
   if (region.isPreview || !doc.flags?.vedmak?.zone || !canRemove(region)) return dropBadge(doc.id);
   const root = badgeRoot();
   if (!root) return;
-  const k = canvas.dimensions?.uiScale ?? 1;
-  const units = canvas.scene?.grid?.units || "м";
+  const k = canvas?.dimensions?.uiScale ?? 1;
+  const units = canvas?.scene?.grid?.units || "м";
   const badgeSig = `${doc.color}|${k}|${units}`;
   let b = badges.get(doc.id);
   if (b && !b.destroyed && b._sig !== badgeSig) {
@@ -222,15 +312,19 @@ function placeBadge(region, shape, color) {
     b.on("pointerout", () => { b.alpha = 0.7; b.scale.set(1); });
     b.on("pointerdown", event => {
       event.stopPropagation();
-      const live = canvas.scene?.regions.get(doc.id);
-      if (live) removeZones([live]).then(() => ui.notifications.info(`Зона «${live.name}» убрана.`));
+      const live = canvas?.scene?.regions?.get(doc.id);
+      if (!live) return;
+      const name = live.name;
+      removeZones([live]).then(removed => {
+        if (removed > 0) ui.notifications.info(`Зона «${name}» убрана.`);
+      }).catch(err => console.warn("vedmak | удаление зоны", err));
     });
     root.addChild(b);
     badges.set(doc.id, b);
   }
   const p = badgePoint(shape);
   b.position.set(p.x, p.y);
-  b.visible = region.visible && docLocatedInLevel(doc, canvas.level?.id, doc.parent);
+  b.visible = region.visible && docLocatedInLevel(doc, canvas?.level?.id, doc.parent);
 }
 
 /** Синхронизировать видимость всех кнопок снятия зон (например, при смене активного этажа сцены). */
@@ -242,7 +336,7 @@ function syncAllBadgeVisibility() {
     const doc = scene.regions?.get(id);
     const obj = doc?.object;
     if (!doc || !obj) { dropBadge(id); continue; }
-    b.visible = obj.visible && docLocatedInLevel(doc, canvas.level?.id, doc.parent);
+    b.visible = obj.visible && docLocatedInLevel(doc, canvas?.level?.id, doc.parent);
   }
 }
 
@@ -250,7 +344,8 @@ function decorate(region) {
   if (!isOurs(region) || region.destroyed) return;
   hideDefault(region);
   const shape = region.document.shapes?.[0];
-  if (!shape || !["circle", "cone"].includes(shape.type) || !shape.radius) {
+  if (!shape || !["circle", "cone"].includes(shape.type) || !Number.isFinite(shape.radius) || shape.radius <= 0
+      || !Number.isFinite(shape.x) || !Number.isFinite(shape.y)) {
     if (region._vdLook) {
       SPINNING.delete(region._vdLook);
       region._vdLook.destroy({ children: true });
@@ -259,10 +354,11 @@ function decorate(region) {
     }
     return;
   }
-  // refreshRegion приходит на каждый сдвиг/поворот мыши: пересоздаём графику только при смене вида, радиуса, угла, цвета, масштаба или единиц
-  const ui = canvas.dimensions?.uiScale ?? 1;
-  const units = canvas.scene?.grid?.units || "м";
-  const sig = `${shape.type}|${shape.radius}|${shape.angle ?? 0}|${region.document.color}|${ui}|${units}`;
+  // refreshRegion приходит на каждый сдвиг/поворот мыши: пересоздаём графику только при смене вида, радиуса, угла, цвета, масштаба, единиц или ключа зоны
+  const ui = canvas?.dimensions?.uiScale ?? 1;
+  const units = canvas?.scene?.grid?.units || "м";
+  const zoneKey = region.document.flags?.vedmak?.zone?.key || "";
+  const sig = `${shape.type}|${shape.radius}|${shape.angle ?? 0}|${region.document.color}|${ui}|${units}|${zoneKey}`;
   const old = region._vdLook;
   if (old && !old.destroyed && old._sig === sig && old.parent === region) {
     positionLook(old, region, shape);
@@ -277,7 +373,7 @@ function decorate(region) {
   look._sig = sig;
   look.eventMode = "none";
   const color = colorOf(region);
-  if (shape.type === "circle") drawCircle(look, shape, color, units);
+  if (shape.type === "circle") drawCircle(look, shape, color, units, zoneKey);
   else drawCone(look, shape, color, units);
   placeBadge(region, shape, color);
   positionLook(look, region, shape);
@@ -303,7 +399,7 @@ function tickSpin() {
     return;
   }
   if (document.body.classList.contains("vd-no-anim")) return;
-  const dt = Math.min(4, canvas.app?.ticker?.deltaTime ?? 1);
+  const dt = Math.min(4, canvas?.app?.ticker?.deltaTime ?? 1);
   const step = 0.003 * dt;
   for (const look of SPINNING) {
     if (look.destroyed || !look._spin || look._spin.destroyed) SPINNING.delete(look);

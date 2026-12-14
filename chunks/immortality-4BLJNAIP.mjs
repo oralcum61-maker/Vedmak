@@ -1,0 +1,2 @@
+/* vedmak Radmin VPN bundle (code-split) — built from vedmak.mjs */
+import{e27_a as i,e27_b as j,e27_d as k,e27_e as l,e27_f as m}from"./core-EE984C2C.mjs";import{a,b,c,d,e,f,g,h}from"./chunk-UDMTUUFY.mjs";export{k as critRegenKind,a as critRegenStartOfTurn,e as handleImmortalActorUpdate,g as handleImmortalCombatEnd,f as handleImmortalCritCreated,d as handleImmortalDeadEffect,m as immortalDamageNote,l as immortalFloor,c as investBlood,j as isImmortalMonster,i as isImmortalPC,h as registerImmortality,b as revive};

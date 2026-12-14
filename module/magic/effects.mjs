@@ -31,14 +31,14 @@ export async function requestSpellEffects(message) {
 
 registerGMHandler("applySpellEffects", async ({ messageId }, userId) => {
   // Флаг effectsApplied ставится только в конце — не даём второму запросу наложить эффекты повторно
-  if (applyingMessages.has(messageId)) return;
+  if (!messageId || applyingMessages.has(messageId)) return;
   applyingMessages.add(messageId);
   try {
     await applySpellEffectsNow(messageId, userId);
   } finally {
     applyingMessages.delete(messageId);
   }
-});
+}, { lockKey: ({ messageId }) => (messageId ? String(messageId) : null) });
 
 async function applySpellEffectsNow(messageId, userId) {
   const message = game.messages.get(messageId)
@@ -140,7 +140,7 @@ function matchesOptionalSpell(effect, casterUuid, itemId, spellName = "") {
 }
 
 /** Есть ли у заклинателя активный (не удаляемый в этот ход) эффект maintainOptional для дочернего эффекта. */
-function hasActiveMaintainOptional(effect, actor, deletingIds) {
+function hasActiveMaintainOptional(effect, actor, deletingIds, pendingIds = null) {
   const f = effect.flags?.vedmak ?? {};
   const link = f.spellBuff ?? f.spellLink;
   const casterUuid = link?.casterUuid ?? f.casterUuid;
@@ -148,7 +148,9 @@ function hasActiveMaintainOptional(effect, actor, deletingIds) {
   if (!casterUuid || !itemId) return false;
   const caster = casterUuid === actor.uuid ? actor : resolveActor(casterUuid);
   if (!caster) return false;
-  return caster.effects.some(e => e.active && e.flags?.vedmak?.maintainOptional?.itemId === itemId
+  return caster.effects.some(e =>
+    (e.active || (!e.disabled && (pendingIds?.has(e.id) || e.flags?.vedmak?.timed?.pendingExpire || e.duration?.expired)))
+    && e.flags?.vedmak?.maintainOptional?.itemId === itemId
     && !(caster === actor && deletingIds.includes(e.id)));
 }
 
@@ -218,12 +220,27 @@ export async function magicStartOfTurn(actor) {
     const mData = effect.flags.vedmak.maintain;
     const cost = mData.cost ?? 0;
     const spellItem = actor.items.get(mData.itemId);
-    const breakWhy = maintainBreakReason(actor, { isVampire: !!spellItem?.system?.isVampire });
+    const isVamp = !!spellItem?.system?.isVampire;
+    const breakWhy = maintainBreakReason(actor, { isVampire: isVamp });
     if (!breakWhy && sta >= cost) {
       sta -= cost;
       maintainSpent += cost;
       lines.push(`${effect.name}: −${cost} Вын.`);
-      await addVigorUsed(actor, cost);
+      if (!isVamp && cost > 0) {
+        const vigor = Math.max(0, sys.derived?.vigor ?? 0);
+        const { used } = vigorUsed(actor);
+        const over = actor.type === "character" ? Math.max(0, (used + cost) - Math.max(vigor, used)) : 0;
+        await addVigorUsed(actor, cost);
+        if (over > 0) {
+          const hpRes = await deductActorHp(actor, over * 5, { updateOptions: { vedmakIncomingDamage: true } });
+          const absorbNote = hpRes.absorbed > 0 ? ` (поглощено временными ПЗ: ${hpRes.absorbed})` : "";
+          lines.push(`${effect.name}: перегрузка Энергии на ${over} — −${over * 5} ПЗ${absorbNote}.`);
+          const element = spellItem?.system?.kind === "invocation" ? "mixed" : (spellItem?.system?.element || "mixed");
+          const eff = ELEMENTAL_FUMBLE[element] ?? ELEMENTAL_FUMBLE.mixed;
+          lines.push(`Стихийный откат (${eff.label.toLowerCase()}): ${eff.text}`);
+          if (eff.status) await actor.toggleStatusEffect(eff.status, { active: true });
+        }
+      }
     } else {
       toDelete.push(effect.id);
       ended.add(mData.itemId);
@@ -260,7 +277,7 @@ export async function magicStartOfTurn(actor) {
     .sort((a, b) => (b.flags?.vedmak?.maintainOptional ? 1 : 0) - (a.flags?.vedmak?.maintainOptional ? 1 : 0));
   for (const effect of timeExpired) {
     const keepForExtend = (!!effect.flags?.vedmak?.maintainOptional
-      || hasActiveMaintainOptional(effect, actor, toDelete))
+      || hasActiveMaintainOptional(effect, actor, toDelete, pendingFromTime))
       && !effect.flags?.vedmak?.timed?.pendingExpire;
     if (keepForExtend) {
       pendingFromTime.add(effect.id);
@@ -606,7 +623,7 @@ export async function extendOptionalSpell(actor, effectId) {
   if (cost > 0) {
     const vigor = Math.max(0, actor.system.derived?.vigor ?? 0);
     const { used } = vigorUsed(actor);
-    overload = !isVamp && actor.type === "character" ? Math.max(0, used + cost - vigor) : 0;
+    overload = !isVamp && actor.type === "character" ? Math.max(0, (used + cost) - Math.max(vigor, used)) : 0;
     const staAfter = sta - cost;
     const hpRes = await deductActorHp(actor, overload * 5, {
       patch: { "system.sta.value": staAfter },

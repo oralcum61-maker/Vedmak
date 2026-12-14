@@ -120,16 +120,14 @@ export function prostheticFireDefense(actor) {
   };
 }
 
-const NON_FIRE_ELEMENTS = new Set(["water", "air", "earth"]);
-
 /** Является ли атака или заклинание огненными (для блока и сопротивления «Масштабируемого протеза»). */
 export function isFireAttack(attack = null, damageType = "") {
+  if (damageType === "fire") return true;
   const spell = attack?.spell ?? null;
   if (spell?.element === "fire") return true;
   if ((spell?.statuses ?? []).some(s => s.status === "burning")) return true;
-  if ((attack?.weapon?.effects ?? []).some(e => e.key === "burning")) return true;
+  if ((attack?.weapon?.effects ?? []).some(e => e.key === "burning" || /горен/i.test(e.source ?? ""))) return true;
   if (/огн|плам|игни|дракон|пожар|пепел|горен/i.test(attack?.label ?? "")) return true;
-  if (damageType === "elemental" && (!spell?.element || !NON_FIRE_ELEMENTS.has(spell.element))) return true;
   return false;
 }
 

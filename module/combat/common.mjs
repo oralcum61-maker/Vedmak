@@ -2,7 +2,7 @@
 
 import { weaponMount } from "./prosthetics.mjs";
 import {
-  resolveActor, doneKey, userOwnsAny, asGM, registerGMHandler, broadcast, registerBroadcast, initSocket, notifyUser
+  resolveActor, doneKey, userOwnsAny, asGM, registerGMHandler, broadcast, registerBroadcast, initSocket, notifyUser, findRecentMessage
 } from "../core/sockets.mjs";
 import { postCard, postTemplateCard } from "../core/cards.mjs";
 import { tokenDistance3D } from "../core/levels.mjs";
@@ -179,8 +179,16 @@ async function applyDoneMark(source, result) {
   const def = result.flags.vedmak?.defense;
   const dmg = result.flags.vedmak?.damage;
   const duel = result.flags.vedmak?.verbal;
-  if (def?.attackMessageId === source.id || (def && source.flags.vedmak?.defensePrompt?.attackMessageId === def.attackMessageId)) {
+  const swPrefix = `${source.id}:sw:`;
+  const swDefRow = typeof def?.attackMessageId === "string" && def.attackMessageId.startsWith(swPrefix)
+    ? Number(def.attackMessageId.slice(swPrefix.length))
+    : NaN;
+  if (Number.isInteger(swDefRow)) {
+    await source.update({ [`flags.vedmak.swarmDefended.${swDefRow}`]: result.id });
+  } else if (def?.attackMessageId === source.id || (def && source.flags.vedmak?.defensePrompt?.attackMessageId === def.attackMessageId)) {
     await source.update({ [`flags.vedmak.defended.${doneKey(def.defender.tokenUuid ?? def.defender.actorUuid)}`]: result.id });
+  } else if (dmg?.swarmMessageId === source.id && Number.isInteger(dmg.swarmRow)) {
+    await source.update({ [`flags.vedmak.swarmDamaged.${dmg.swarmRow}`]: result.id });
   } else if (dmg?.defenseMessageId === source.id) {
     await source.update({ "flags.vedmak.damaged": result.id });
   } else if (duel?.kind === "outcome" && duel.attackMessageId === source.id) {
@@ -189,17 +197,20 @@ async function applyDoneMark(source, result) {
   }
 }
 
-/** Карточка-источник результата (атака для защиты, защита для урона, атака дуэли для исхода) или null. */
+/** Карточка-источник результата (атака для защиты, защита для урона, залп для защиты/урона, атака дуэли для исхода) или null. */
 export function sourceOfResult(result) {
   const f = result?.flags?.vedmak;
-  const id = f?.defense?.attackMessageId ?? f?.damage?.defenseMessageId
+  const rawId = f?.defense?.attackMessageId ?? f?.damage?.defenseMessageId ?? f?.damage?.swarmMessageId
     ?? (f?.verbal?.kind === "outcome" ? f.verbal.attackMessageId : null);
+  const id = typeof rawId === "string" && rawId.includes(":sw:") ? rawId.split(":sw:")[0] : rawId;
   return id ? game.messages.get(id) ?? null : null;
 }
 
 registerGMHandler("markDone", async ({ messageId, resultId }, userId) => {
-  const source = game.messages.get(messageId);
-  const result = game.messages.get(resultId);
+  const source = game.messages.get(messageId)
+    ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 });
+  const result = game.messages.get(resultId)
+    ?? await findRecentMessage(m => m.id === resultId, { tries: 4, delayMs: 80 });
   if (!source || !result) return;
   // Отмечать можно только своей карточкой-итогом и только её источник (что именно — читаем из самой карточки)
   if (result.author?.id !== userId && !game.users.get(userId)?.isGM) return;

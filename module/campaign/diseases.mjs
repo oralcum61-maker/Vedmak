@@ -44,6 +44,18 @@ function medicSkillLabel(medic, skillKey) {
   return SKILLS[skillKey]?.label ?? skillKey;
 }
 
+function expectedMedicSkillTitles(medic, skillKey) {
+  if (skillKey === "healingHands") {
+    if (isDoctorHealingDefining(medic)) {
+      const name = String(medic?.system?.profession?.system?.definingSkill?.name ?? "").trim();
+      return name ? [name] : ["Целительные руки"];
+    }
+    return [SKILLS.firstAid?.label ?? "Первая помощь"];
+  }
+  const lbl = SKILLS[skillKey]?.label;
+  return lbl ? [lbl] : [String(skillKey ?? "")];
+}
+
 function catalogSkillLabel(skillKey) {
   if (skillKey === "healingHands") return "Целительные руки";
   return SKILLS[skillKey]?.label ?? skillKey;
@@ -193,7 +205,7 @@ export async function diagnoseDisease(actor, effectId, optsOrHealer = {}, healer
     const res = await rollMedicSkill(medic, sk, {
       dc: 14,
       subtitle: `Диагностика недуга (${actor.name}, СЛ 14)`,
-      flags: { diseaseCheck: { kind: "diagnose", actorUuid: actor.uuid, effectId: ef.id, nonce } }
+      flags: { diseaseCheck: { kind: "diagnose", skill: sk, medicUuid: medic?.uuid ?? "", actorUuid: actor.uuid, effectId: ef.id, nonce } }
     });
     if (!res) return null;
     if (!res.success) {
@@ -313,7 +325,7 @@ export async function treatDisease(actor, effectId, optsOrHealer = {}, healerAct
     mod: bonus,
     skipDialog,
     subtitle: `Лечение «${rollDiseaseName}» (${skillLabel} СЛ ${def.cureDc}${bonus ? ", +2 Хирургическая" : ""})`,
-    flags: { diseaseCheck: { kind: "treat", actorUuid: actor.uuid, effectId: ef.id, nonce } }
+    flags: { diseaseCheck: { kind: "treat", skill: def.cureSkill, medicUuid: medic?.uuid ?? "", actorUuid: actor.uuid, effectId: ef.id, nonce } }
   });
   if (!res) return null;
 
@@ -611,8 +623,8 @@ export class MedicsLedgerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (empty) empty.hidden = shown > 0;
   }
 
-  _onRender(context, options) {
-    super._onRender(context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     const root = this.element;
     const pEl = root.querySelector('select[name="medPatient"]');
     if (pEl && !pEl.dataset.bound) {
@@ -712,28 +724,52 @@ export class MedicsLedgerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 }
 
-async function findVerifiedDiseaseCheck({ userId, kind, actorUuid, effectId, nonce, minDc }) {
-  if (!nonce || CONSUMED_DISEASE_CHECKS.has(nonce)) return null;
+async function findVerifiedDiseaseCheck({ userId, medic, kind, actorUuid, effectId, nonce, minDc, allowedSkills = [] }) {
+  if (!nonce || !medic || CONSUMED_DISEASE_CHECKS.has(nonce)) return null;
+  const skills = Array.isArray(allowedSkills) && allowedSkills.length ? allowedSkills : [];
+  const matchSkillForCheck = (dcFlag, chk) => {
+    const title = String(chk?.title ?? "").trim();
+    if (!skills.length) return dcFlag?.skill || null;
+    if (dcFlag?.skill && !skills.includes(dcFlag.skill)) return null;
+    const candidates = dcFlag?.skill ? [dcFlag.skill] : skills;
+    for (const sk of candidates) {
+      if (expectedMedicSkillTitles(medic, sk).includes(title)) return sk;
+    }
+    return null;
+  };
   const m = await findRecentMessage(msg => {
     if ((msg.author?.id ?? msg.user?.id) !== userId) return false;
+    if (!msg.rolls?.length || msg.speaker?.actor !== medic.id) return false;
     const dcFlag = msg.flags?.vedmak?.diseaseCheck;
     const chk = msg.flags?.vedmak?.check;
     if (!dcFlag || !chk) return false;
     if (dcFlag.kind !== kind || dcFlag.nonce !== nonce) return false;
     if (dcFlag.actorUuid !== actorUuid || dcFlag.effectId !== effectId || dcFlag.used) return false;
+    if (skills.length && !matchSkillForCheck(dcFlag, chk)) return false;
     return Number(chk.dc ?? 0) >= minDc;
   });
   if (!m || CONSUMED_DISEASE_CHECKS.has(nonce)) return null;
   // Аудит R3 (SEC-12): итог и успех — по настоящим кубам сообщения, а не по флагам клиента
+  const dcFlag = m.flags.vedmak.diseaseCheck;
   const chk = m.flags.vedmak.check;
-  const total = game.users.get(userId)?.isGM ? Number(chk.total) : verifiedCheckTotal(m, chk);
+  const matchedSkill = matchSkillForCheck(dcFlag, chk);
+  if (skills.length && !matchedSkill) return null;
+  const verifyOpts = { expectedDc: minDc };
+  if (matchedSkill) {
+    const expectedBase = medicSkillBase(medic, matchedSkill);
+    if (Number.isFinite(Number(expectedBase))) {
+      verifyOpts.expectedBase = Number(expectedBase);
+      verifyOpts.maxExtraMod = 15 + Math.max(0, Number(medic?.system?.luck?.max) || 0);
+    }
+  }
+  const total = game.users.get(userId)?.isGM ? Number(chk.total) : verifiedCheckTotal(m, chk, verifyOpts);
   if (total === null || !Number.isFinite(total)) return null;
   CONSUMED_DISEASE_CHECKS.add(nonce);
   if (CONSUMED_DISEASE_CHECKS.size > 200) {
     CONSUMED_DISEASE_CHECKS.delete(CONSUMED_DISEASE_CHECKS.values().next().value);
   }
   await m.setFlag("vedmak", "diseaseCheck.used", true).catch(() => null);
-  return { ...chk, total, success: total > Number(chk.dc ?? 0) };
+  return { ...chk, total, success: total > Math.max(minDc, Number(chk.dc ?? 0)) };
 }
 
 /** Аудит R3 (SEC-12): пациент — свой или союзный персонаж игрока (не враждебный токен сцены). */
@@ -746,16 +782,25 @@ function patientReachable(userId, actor) {
 export async function handleDiseaseReveal({ actorUuid, medicUuid, effectId, nonce }, userId) {
   const user = game.users.get(userId);
   const actor = resolveActor(actorUuid);
-  const medic = resolveActor(medicUuid);
+  const medic = resolveActor(medicUuid) ?? actor;
   let ef = actor?.effects?.get(effectId);
   const def = diseaseDef(ef?.flags?.vedmak?.disease?.key);
   if (!user || !ef || !def) return { ok: false };
   if (!user.isGM) {
-    if (!userOwnsAny(userId, medic, actor) || !patientReachable(userId, actor)) {
+    if (!medic || !userOwnsAny(userId, medic) || !patientReachable(userId, actor)) {
       notifyUser(userId, "Недостаточно прав для раскрытия диагноза.", "warn");
       return { ok: false };
     }
-    const chk = await findVerifiedDiseaseCheck({ userId, kind: "diagnose", actorUuid: actor.uuid, effectId: ef.id, nonce, minDc: 14 });
+    const chk = await findVerifiedDiseaseCheck({
+      userId,
+      medic,
+      kind: "diagnose",
+      actorUuid: actor.uuid,
+      effectId: ef.id,
+      nonce,
+      minDc: 14,
+      allowedSkills: ["healingHands", "deduction"]
+    });
     if (!chk?.success) {
       notifyUser(userId, "Не найдена успешная проверка диагностики (СЛ 14).", "warn");
       return { ok: false };
@@ -778,12 +823,19 @@ export async function handleDiseaseTreatCommit({ actorUuid, medicUuid, effectId,
   let total = 0;
   let success = false;
   if (!user.isGM) {
-    if (!userOwnsAny(userId, medic, actor) || !patientReachable(userId, actor)) {
+    if (!medic || !userOwnsAny(userId, medic) || !patientReachable(userId, actor)) {
       notifyUser(userId, "Недостаточно прав для лечения этого персонажа.", "warn");
       return null;
     }
     const chk = await findVerifiedDiseaseCheck({
-      userId, kind: "treat", actorUuid: actor.uuid, effectId: ef.id, nonce, minDc: def.cureDc
+      userId,
+      medic,
+      kind: "treat",
+      actorUuid: actor.uuid,
+      effectId: ef.id,
+      nonce,
+      minDc: def.cureDc,
+      allowedSkills: [def.cureSkill]
     });
     if (!chk) {
       notifyUser(userId, "Не найдена проверка лечения в чате.", "warn");
@@ -793,7 +845,14 @@ export async function handleDiseaseTreatCommit({ actorUuid, medicUuid, effectId,
     success = Boolean(chk.success);
   } else {
     const chk = await findVerifiedDiseaseCheck({
-      userId, kind: "treat", actorUuid: actor.uuid, effectId: ef.id, nonce, minDc: def.cureDc
+      userId,
+      medic,
+      kind: "treat",
+      actorUuid: actor.uuid,
+      effectId: ef.id,
+      nonce,
+      minDc: def.cureDc,
+      allowedSkills: [def.cureSkill]
     });
     total = Number(chk?.total) || 0;
     success = Boolean(chk?.success);

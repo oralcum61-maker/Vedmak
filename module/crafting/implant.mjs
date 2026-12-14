@@ -9,7 +9,8 @@
 import { IMPLANT_RUNES, IMPLANT_GLYPHS, IMPLANT_TIERS, IMPLANT_LIMIT } from "../config/crafting.mjs";
 import { findItemData } from "./craft.mjs";
 import { RACES } from "../config/character.mjs";
-import { postCard, renderTemplate, esc, spendOne, refuse } from "../util.mjs";
+import { isAway } from "../config/containers.mjs";
+import { postCard, renderTemplate, esc, spendOne, refuse, once } from "../util.mjs";
 import { ensureRareCss } from "../apps/lazy-ui.mjs";
 
 const SYS = "vedmak";
@@ -65,51 +66,54 @@ function tierValue(key, tier) {
 /** Окно вживления: что, размер камня, какой маг (облик — PLAN 4.121). */
 export async function implantDialog(actor) {
   if (actor?.type !== "character" && !(actor?.type === "monster" && actor.system?.isHumanoid)) return null;
-  const count = implantsOf(actor).length;
-  if (count >= IMPLANT_LIMIT) return refuse(`${actor.name}: уже вживлено ${count} — больше нельзя.`);
-  // Маг — свой персонаж с Энергией (сам подопытный тоже), сильнейшие в Сотворении — первыми; магов нет — сам персонаж
-  const castBase = a => a.system.skills?.spellCasting?.base ?? 0;
-  const owned = [actor, ...game.actors.filter(a => a.type === "character" && a.isOwner && a !== actor)];
-  const withVigor = owned.filter(a => (a.system.derived?.vigor ?? 0) > 0).sort((a, b) => castBase(b) - castBase(a));
-  const mages = withVigor.length ? withVigor : [actor];
-  const runeDc = implantDc(actor, "rune"), glyphDc = implantDc(actor, "glyph");
-  const witcher = actor.system.raceKey === "witcher";
-  // Рунные камни в сумках подопытного и магов — отметка на камне и строка «в сумке»
-  const bagOf = label => [actor, ...mages.filter(m => m !== actor)].reduce((n, a) => n + a.items
-    .filter(i => i.type === "enhancement" && i.name === `Руна «${label}»`).reduce((q, i) => q + (i.system.quantity ?? 1), 0), 0);
-  const stats = actor.system.stats;
-  const race = RACES[actor.system.raceKey]?.label ?? "";
-  const content = await renderTemplate("systems/vedmak/templates/dialog/implant.hbs", {
-    subject: { name: actor.name, img: actor.img,
-      sub: [race.toLowerCase(), `Тел ${stats.body?.total ?? 0}`, `Воля ${stats.will?.total ?? 0}`].filter(Boolean).join(" · ") },
-    count, limit: IMPLANT_LIMIT, slots: Array.from({ length: IMPLANT_LIMIT }, (_, n) => ({ full: n < count })),
-    runeDc, glyphDc, witcher,
-    runes: Object.entries(IMPLANT_RUNES).map(([key, r], n) => ({
-      key, label: r.label, img: r.img, minor: r.minor, selected: n === 0, bag: bagOf(r.label),
-      bonus: r.bonus ?? `к шансу: ${(r.text?.small ?? "").replace(/\s*\+.*$/, "").toLowerCase()} у атак оружием`,
-      v: Object.fromEntries(Object.keys(IMPLANT_TIERS).map(t => [t, tierValue(key, t)]))
-    })),
-    glyphs: Object.entries(IMPLANT_GLYPHS).map(([key, g]) => ({ key, label: g.label, img: g.img, minor: g.minor, spell: g.spell })),
-    tiers: Object.entries(IMPLANT_TIERS).map(([key, t], n) => ({ key, label: t.label, dc: t.dc, selected: n === 0 })),
-    mages: mages.map((a, n) => ({ id: a.id, name: a.name, img: a.img, base: castBase(a), sta: a.system.sta?.value ?? 0, selected: n === 0 }))
+  return once(actor, "implantDialog", async () => {
+    const count = implantsOf(actor).length;
+    if (count >= IMPLANT_LIMIT) return refuse(`${actor.name}: уже вживлено ${count} — больше нельзя.`);
+    // Маг — свой персонаж с Энергией (сам подопытный тоже), сильнейшие в Сотворении — первыми; магов нет — сам персонаж
+    const castBase = a => a.system.skills?.spellCasting?.base ?? 0;
+    const owned = [actor, ...game.actors.filter(a => a.type === "character" && a.isOwner && a !== actor)];
+    const withVigor = owned.filter(a => (a.system.derived?.vigor ?? 0) > 0).sort((a, b) => castBase(b) - castBase(a));
+    const mages = withVigor.length ? withVigor : [actor];
+    const runeDc = implantDc(actor, "rune"), glyphDc = implantDc(actor, "glyph");
+    const witcher = actor.system.raceKey === "witcher";
+    // Рунные камни в сумках подопытного и магов — отметка на камне и строка «в сумке» (исключаем quantity <= 0 и isAway)
+    const bagOf = label => [actor, ...mages.filter(m => m !== actor)].reduce((n, a) => n + a.items
+      .filter(i => i.type === "enhancement" && i.name === `Руна «${label}»` && (Number(i.system?.quantity ?? 1) || 0) > 0 && !isAway(i, a))
+      .reduce((q, i) => q + (Number(i.system?.quantity ?? 1) || 0), 0), 0);
+    const stats = actor.system.stats;
+    const race = RACES[actor.system.raceKey]?.label ?? "";
+    const content = await renderTemplate("systems/vedmak/templates/dialog/implant.hbs", {
+      subject: { name: actor.name, img: actor.img,
+        sub: [race.toLowerCase(), `Тел ${stats.body?.total ?? 0}`, `Воля ${stats.will?.total ?? 0}`].filter(Boolean).join(" · ") },
+      count, limit: IMPLANT_LIMIT, slots: Array.from({ length: IMPLANT_LIMIT }, (_, n) => ({ full: n < count })),
+      runeDc, glyphDc, witcher,
+      runes: Object.entries(IMPLANT_RUNES).map(([key, r], n) => ({
+        key, label: r.label, img: r.img, minor: r.minor, selected: n === 0, bag: bagOf(r.label),
+        bonus: r.bonus ?? `к шансу: ${(r.text?.small ?? "").replace(/\s*\+.*$/, "").toLowerCase()} у атак оружием`,
+        v: Object.fromEntries(Object.keys(IMPLANT_TIERS).map(t => [t, tierValue(key, t)]))
+      })),
+      glyphs: Object.entries(IMPLANT_GLYPHS).map(([key, g]) => ({ key, label: g.label, img: g.img, minor: g.minor, spell: g.spell })),
+      tiers: Object.entries(IMPLANT_TIERS).map(([key, t], n) => ({ key, label: t.label, dc: t.dc, selected: n === 0 })),
+      mages: mages.map((a, n) => ({ id: a.id, name: a.name, img: a.img, base: castBase(a), sta: a.system.sta?.value ?? 0, selected: n === 0 }))
+    });
+    await ensureRareCss();
+    const choice = await foundry.applications.api.DialogV2.wait({
+      window: { title: `Вживление: ${actor.name}`, icon: "fa-solid fa-gem" },
+      classes: ["vedmak", "vedmak-dialog", "check-dialog", "cast-dialog", "implant-window"], position: { width: 660 }, content,
+      render: (event, dialog) => bindImplantDialog(dialog.element),
+      buttons: [{ action: "ok", label: "Вживить", default: true, class: "violet",
+        callback: (e, b) => {
+          const f = b.form;
+          const val = name => f.querySelector(`[name="${name}"]:checked`)?.value ?? "";
+          return { what: val("what"), tier: val("tier") || "small", mage: val("mage"), spend: !!f.elements.spend?.checked };
+        } },
+      { action: "cancel", label: "Отмена" }],
+      rejectClose: false
+    });
+    if (!choice || choice === "cancel") return null;
+    const [kind, key] = choice.what.split(".");
+    return implant(actor, { kind, key, tier: kind === "rune" ? choice.tier : "", mage: game.actors.get(choice.mage) ?? actor, spend: choice.spend });
   });
-  await ensureRareCss();
-  const choice = await foundry.applications.api.DialogV2.wait({
-    window: { title: `Вживление: ${actor.name}`, icon: "fa-solid fa-gem" },
-    classes: ["vedmak", "vedmak-dialog", "check-dialog", "cast-dialog", "implant-window"], position: { width: 660 }, content,
-    render: (event, dialog) => bindImplantDialog(dialog.element),
-    buttons: [{ action: "ok", label: "Вживить", default: true, class: "violet",
-      callback: (e, b) => {
-        const f = b.form;
-        const val = name => f.querySelector(`[name="${name}"]:checked`)?.value ?? "";
-        return { what: val("what"), tier: val("tier") || "small", mage: val("mage"), spend: !!f.elements.spend?.checked };
-      } },
-    { action: "cancel", label: "Отмена" }],
-    rejectClose: false
-  });
-  if (!choice || choice === "cancel") return null;
-  const [kind, key] = choice.what.split(".");
-  return implant(actor, { kind, key, tier: kind === "rune" ? choice.tier : "", mage: game.actors.get(choice.mage) ?? actor, spend: choice.spend });
 }
 
 /** Живое окно вживления: вкладка рун или глифов, СЛ и шанс, карточка выбранного, маг и камень из сумки. */
@@ -170,11 +174,16 @@ function bindImplantDialog(el) {
   update();
 }
 
-/** Рунный камень в сумке подопытного или мага (корник называет их «Руна «…»»). */
+/** Рунный камень в сумке подопытного или мага (корник называет их «Руна «…»»; только при себе и quantity > 0). */
 function findStone(actors, label) {
   const name = `Руна «${label}»`;
   for (const a of actors) {
-    const item = a.items.find(i => i.type === "enhancement" && i.name === name);
+    const item = a?.items?.find(i =>
+      i.type === "enhancement"
+      && i.name === name
+      && (Number(i.system?.quantity ?? 1) || 0) > 0
+      && !isAway(i, a)
+    );
     if (item) return item;
   }
   return null;
@@ -184,13 +193,19 @@ function findStone(actors, label) {
 export async function implant(actor, { kind, key, tier = "small", mage = actor, spend = true } = {}) {
   const def = kind === "glyph" ? IMPLANT_GLYPHS[key] : IMPLANT_RUNES[key];
   if (!def) return null;
-  const dc = implantDc(actor, kind, tier);
-  const name = kind === "glyph" ? `Вживлённый глиф ${def.label}` : `Вживлённая руна «${def.label}» (${IMPLANT_TIERS[tier].label.toLowerCase()} камень)`;
-  const result = await mage.rollSkill(IMPLANT_SKILL, { subtitle: `Вживление: ${name} → ${actor.name}`, dc });
-  if (!result) return null;
-  if (mage.isOwner) await mage.update({ "system.sta.value": 0 });
-  const stone = kind === "rune" && spend ? findStone([actor, mage], def.label) : null;
-  if (stone) await spendOne(stone);
+  return once(actor, "implantExec", async () => {
+    const preCount = implantsOf(actor).length;
+    if (preCount >= IMPLANT_LIMIT) return refuse(`${actor.name}: уже вживлено ${preCount} — больше нельзя.`);
+    const dc = implantDc(actor, kind, tier);
+    const name = kind === "glyph" ? `Вживлённый глиф ${def.label}` : `Вживлённая руна «${def.label}» (${IMPLANT_TIERS[tier].label.toLowerCase()} камень)`;
+    const result = await mage.rollSkill(IMPLANT_SKILL, { subtitle: `Вживление: ${name} → ${actor.name}`, dc });
+    if (!result) return null;
+    // Повторная проверка лимита вживлений ПОСЛЕ асинхронного броска
+    const curCount = implantsOf(actor).length;
+    if (curCount >= IMPLANT_LIMIT) return refuse(`${actor.name}: уже вживлено ${curCount} — больше нельзя.`);
+    if (mage.isOwner) await mage.update({ "system.sta.value": 0 });
+    const stone = kind === "rune" && spend ? findStone([actor, mage], def.label) : null;
+    if (stone) await spendOne(stone);
 
   const eff = implantEffect(kind, key, tier);
   const witcher = actor.system.raceKey === "witcher";
@@ -238,6 +253,7 @@ export async function implant(actor, { kind, key, tier = "small", mage = actor, 
   if (!result.success && extra) lines.push("<p><b>Провал:</b> вживлено, но со второй малой мутацией (какая — решает ведущий).</p>");
   if (stone) lines.push(`<p>Израсходован камень «${esc(stone.name)}» (${esc(stone.parent?.name)}).</p>`);
   lines.push(`<p>Вживил ${esc(mage.name)}: целый день работы, вся Вын потрачена.</p>`);
-  return postCard(actor, result.success ? "Вживление удалось" : "Вживление с осложнением", lines.join(""),
-    { subtitle: name, icon: "fa-solid fa-gem" });
+    return postCard(actor, result.success ? "Вживление удалось" : "Вживление с осложнением", lines.join(""),
+      { subtitle: name, icon: "fa-solid fa-gem" });
+  });
 }

@@ -173,14 +173,14 @@ const ACTIONS = {
         refundNotes.push(`+${meta.adrenSpent} Адреналина`);
       }
       if (Object.keys(upd).length) await actor.update(upd);
-      if (meta.ammoItemId) {
+      if (meta.ammoItemId && meta.ammoConsumed !== false) {
         const ammo = actor.items.get(meta.ammoItemId);
         if (ammo) {
           await ammo.update({ "system.quantity": (Number(ammo.system.quantity) || 0) + 1 });
           refundNotes.push(`+1 ${ammo.name}`);
         }
       }
-      if (meta.setUnloaded && meta.weaponItemId) {
+      if (meta.setUnloaded && meta.wasLoaded !== false && meta.weaponItemId) {
         const wep = actor.items.get(meta.weaponItemId);
         if (wep?.getFlag("vedmak", "unloaded")) {
           await wep.unsetFlag("vedmak", "unloaded");
@@ -385,6 +385,24 @@ function markDoneButtons(message, html) {
       const id = flags.defended[doneKey(row.dataset.targetToken || row.dataset.targetActor)];
       if (!id || !game.messages.has(id)) continue;
       for (const b of row.querySelectorAll('[data-vedmak="defend"], [data-vedmak="verbalDefend"]')) done(b, "Защита уже брошена");
+    }
+  }
+  if (flags?.swarmDefended) {
+    for (const b of html.querySelectorAll('[data-vedmak="swarmDefend"][data-row]')) {
+      const id = flags.swarmDefended[b.dataset.row];
+      if (!id || !game.messages.has(id)) continue;
+      if (game.messages.get(id)?.flags?.vedmak?.defense?.reverted) continue;
+      done(b, "Защита уже брошена");
+    }
+  }
+  if (flags?.swarmDamaged) {
+    for (const b of html.querySelectorAll('[data-vedmak="swarmDamage"][data-row]')) {
+      const id = flags.swarmDamaged[b.dataset.row];
+      if (!id || !game.messages.has(id)) continue;
+      const dmgFlag = game.messages.get(id)?.flags?.vedmak?.damage;
+      if (dmgFlag?.reverted) continue;
+      const dmgApplied = !!(dmgFlag?.applied && !dmgFlag?.reverted);
+      done(b, dmgApplied ? "Урон уже применён" : "Урон уже брошен");
     }
   }
   if (flags?.damaged && game.messages.has(flags.damaged)) {

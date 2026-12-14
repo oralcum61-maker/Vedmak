@@ -200,7 +200,7 @@ function bindTray(hud, root) {
     } else if (btn.dataset.effectId) {
       hud.actor.effects.get(btn.dataset.effectId)?.sheet?.render(true);
     } else if (kind === "zone" && btn.dataset.regionId) {
-      const region = canvas.scene?.regions.get(btn.dataset.regionId);
+      const region = canvas?.scene?.regions?.get(btn.dataset.regionId);
       if (region) await removeZones([region]);
     }
   });

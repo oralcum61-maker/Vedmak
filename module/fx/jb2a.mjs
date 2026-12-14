@@ -58,7 +58,7 @@ function pick(kind) {
  * @returns {boolean} проиграно ли
  */
 export function playJB2A(kind, o = {}) {
-  if (!jb2aReady()) return false;
+  if (!canvas?.ready || !jb2aReady()) return false;
   const file = pick(kind);
   if (!file || !o.at) return false;
   try {
@@ -90,7 +90,7 @@ const gridSize = () => canvas?.grid?.size ?? 100;
  * @returns {boolean} проиграно ли
  */
 export function playSpellFx(r, { caster, targets = [], zone = null, origin = null, dir = 0, length = 4 }) {
-  if (!jb2aReady() || !r || !exists(r.file)) return false;
+  if (!canvas?.ready || !jb2aReady() || !r || !exists(r.file)) return false;
   const s = gridSize();
   const seq = new Sequence({ moduleName: "vedmak", softFail: true });
   const fx = file => seq.effect().file(file).locally(true);
@@ -129,8 +129,9 @@ export function playSpellFx(r, { caster, targets = [], zone = null, origin = nul
           : r.atCaster || r.mode === "ground" ? centerOf(caster) : centerOf(targets[0] ?? caster);
         if (!center) return false;
         // Поперечник: по зоне (пиксели → клетки), иначе size рецепта — в метрах, а клетка сцены — dimensions.distance метров
+        const dist = Number(canvas?.dimensions?.distance);
         const size = zone?.radius && zone.type !== "cone" ? (zone.radius * 2) / s
-          : (r.size ?? 3) / (canvas.dimensions?.distance || 1);
+          : (r.size ?? 3) / (Number.isFinite(dist) && dist > 0 ? dist : 1);
         const e = fx(r.file).atLocation(center).size(size, { gridUnits: true });
         if (r.below || r.mode === "ground") e.belowTokens();
         if (r.impact && exists(r.impact)) fx(r.impact).atLocation(center).size(Math.max(1.5, size / 2), { gridUnits: true }).delay(400);
@@ -184,7 +185,7 @@ export function preloadCombatFx() {
  * @returns {boolean} проиграно ли хоть что-то
  */
 export function playSteps(steps, { from = null, to = null } = {}) {
-  if (!jb2aReady() || !steps?.length) return false;
+  if (!canvas?.ready || !jb2aReady() || !steps?.length) return false;
   const seq = new Sequence({ moduleName: "vedmak", softFail: true });
   let n = 0;
   try {

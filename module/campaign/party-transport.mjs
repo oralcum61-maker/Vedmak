@@ -7,6 +7,7 @@ import { resolveActor, setWorldSetting } from "../core/sockets.mjs";
 import { postCard } from "../core/cards.mjs";
 import { playSound } from "../fx/sounds.mjs";
 import { MOUNTS } from "../config/combat.mjs";
+import { isAway } from "../config/containers.mjs";
 import { STORAGE_KIND_IMGS } from "../data/actor/loot.mjs";
 
 export const TRANSPORT_SETTING_KEY = "partyTransport";
@@ -359,7 +360,7 @@ function countActorFood(actor, { includeStored = false } = {}) {
   if (!actor) return 0;
   let total = 0;
   for (const item of actor.itemTypes?.gear ?? []) {
-    if (!includeStored && item.system?.stored) continue;
+    if (!includeStored && isAway(item, actor)) continue;
     if (transportRationPriority(item) >= 0) {
       total += Math.max(0, Math.floor(Number(item.system?.quantity) || 0));
     }
@@ -561,10 +562,11 @@ export async function createTransportCargoActor(transport = getPartyTransport())
 }
 
 /** Списать нужное число единиц по предикату из одного актёра (batched update/delete). */
-async function deductItemsFromActor(actor, need, matcherFn, sortFn) {
+async function deductItemsFromActor(actor, need, matcherFn, sortFn, { includeStored = false } = {}) {
   if (!actor || need <= 0) return { spent: [], left: need };
   if (!game.user?.isGM && !actor.isOwner) return { spent: [], left: need };
   const candidates = (actor.itemTypes?.gear ?? [])
+    .filter(item => includeStored || !isAway(item, actor))
     .map(item => ({ item, score: matcherFn(item) }))
     .filter(e => e.score >= 0)
     .sort(sortFn);
@@ -629,12 +631,12 @@ export async function consumeTransportSupplies({
   const cargoSpentAll = [];
 
   for (const hero of heroes) {
-    const heroRes = await deductItemsFromActor(hero, nDays, transportRationPriority, rationSort);
+    const heroRes = await deductItemsFromActor(hero, nDays, transportRationPriority, rationSort, { includeStored: false });
     let missing = heroRes.left;
     const fromCargo = [];
 
     if (missing > 0 && canUseCargo) {
-      const cargoRes = await deductItemsFromActor(cargoActor, missing, transportRationPriority, rationSort);
+      const cargoRes = await deductItemsFromActor(cargoActor, missing, transportRationPriority, rationSort, { includeStored: true });
       missing = cargoRes.left;
       fromCargo.push(...cargoRes.spent);
       cargoSpentAll.push(...cargoRes.spent);
@@ -652,6 +654,7 @@ export async function consumeTransportSupplies({
 
   // Списание фуража для упряжных / вьючных животных
   let fodderSpent = 0;
+  let fodderDeferredToGm = 0;
   let fodderMissing = 0;
   let fodderLeft = summary?.fodderDays ?? 0;
 
@@ -662,16 +665,26 @@ export async function consumeTransportSupplies({
         cargoActor,
         needFodder,
         item => (isFodderItem(item) ? 0 : -1),
-        (a, b) => compareRu(a.item.name, b.item.name)
+        (a, b) => compareRu(a.item.name, b.item.name),
+        { includeStored: true }
       );
       fodderSpent += needFodder - fRes.left;
       needFodder = fRes.left;
+    } else if (!isGM && (summary?.fodderCargo ?? 0) > 0) {
+      const coverCargo = Math.min(summary.fodderCargo, needFodder);
+      fodderDeferredToGm += coverCargo;
+      needFodder -= coverCargo;
     }
-    if (needFodder > 0 && isGM && tr.fodderDays > 0) {
+    if (needFodder > 0 && tr.fodderDays > 0) {
       const takeReserve = Math.min(tr.fodderDays, needFodder);
-      fodderSpent += takeReserve;
-      needFodder -= takeReserve;
-      await savePartyTransport({ ...tr, fodderDays: Math.max(0, tr.fodderDays - takeReserve) });
+      if (isGM) {
+        fodderSpent += takeReserve;
+        needFodder -= takeReserve;
+        await savePartyTransport({ ...tr, fodderDays: Math.max(0, tr.fodderDays - takeReserve) });
+      } else {
+        fodderDeferredToGm += takeReserve;
+        needFodder -= takeReserve;
+      }
     }
     fodderMissing = needFodder;
     const nextSummary = computeTransportSummary(getPartyTransport());
@@ -697,6 +710,8 @@ export async function consumeTransportSupplies({
     if (includeFodder && summary?.needsFodder && tr.horses > 0) {
       if (fodderMissing > 0) {
         lines.push(`Фураж (${tr.name}): списано ${fodderSpent} дн., не хватило ${fodderMissing} дн. — животные голодают!`);
+      } else if (fodderDeferredToGm > 0) {
+        lines.push(`Фураж (${tr.name}): в запасе ${fodderLeft} дн. (списание резерва ${fodderDeferredToGm} дн. подтверждает ведущий).`);
       } else {
         lines.push(`Фураж (${tr.name}): списано ${fodderSpent} дн. (осталось на ${fodderLeft} дн.).`);
       }
@@ -720,6 +735,7 @@ export async function consumeTransportSupplies({
     cargoUnitsSpent,
     hungry,
     fodderSpent,
+    fodderDeferredToGm,
     fodderMissing,
     fodderLeft,
     ok: hungry.length === 0 && fodderMissing === 0

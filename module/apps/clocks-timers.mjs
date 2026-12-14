@@ -185,20 +185,29 @@ export function renderClocksHud() {
 
 let activeTimer = null;
 let timerInterval = null;
+let timerHideTimeout = null;
+
+function clearTimerHandles() {
+  if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+  if (timerHideTimeout) { clearTimeout(timerHideTimeout); timerHideTimeout = null; }
+}
 
 function renderTimerHud() {
   const existing = document.getElementById("vd-countdown-hud");
   if (!activeTimer) {
+    clearTimerHandles();
     existing?.remove();
     return;
   }
   const leftMs = Math.max(0, activeTimer.endAt - Date.now());
   const leftSec = Math.ceil(leftMs / 1000);
+  const done = leftSec <= 0;
+  // После истечения таймера DOM уже в финальном состоянии — не пересобираем его повторно
+  if (done && activeTimer.chimed && existing?.classList.contains("done")) return;
   const mm = String(Math.floor(leftSec / 60)).padStart(2, "0");
   const ss = String(leftSec % 60).padStart(2, "0");
   const pct = activeTimer.durationSec > 0 ? Math.max(0, Math.min(100, (leftMs / (activeTimer.durationSec * 1000)) * 100)) : 0;
   const urgent = leftSec <= 10 && leftSec > 0;
-  const done = leftSec <= 0;
   const el = existing ?? Object.assign(document.createElement("aside"), { id: "vd-countdown-hud", className: "vd-countdown-hud" });
   el.classList.toggle("urgent", urgent);
   el.classList.toggle("done", done);
@@ -216,12 +225,13 @@ function renderTimerHud() {
   if (!existing) document.body.append(el);
   if (done && !activeTimer.chimed) {
     activeTimer.chimed = true;
+    clearTimerHandles();
     playSound("monster-roar");
-    setTimeout(() => {
-      if (activeTimer?.chimed) {
+    const finishedTimer = activeTimer;
+    timerHideTimeout = setTimeout(() => {
+      timerHideTimeout = null;
+      if (activeTimer === finishedTimer) {
         activeTimer = null;
-        clearInterval(timerInterval);
-        timerInterval = null;
         renderTimerHud();
       }
     }, 4500);
@@ -229,14 +239,15 @@ function renderTimerHud() {
 }
 
 export function handleTimerBroadcast(data, senderId = null) {
-  if (senderId && !game.users.get(senderId)?.isGM) return;
+  if (!senderId || !game.users.get(senderId)?.isGM) return;
   if (!data || data.action === "stop") {
     activeTimer = null;
-    if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+    clearTimerHandles();
     renderTimerHud();
     return;
   }
   if (data.action === "start") {
+    clearTimerHandles();
     const durationSec = Math.max(1, Math.min(3600, Number(data.durationSec ?? data.seconds) || 60));
     activeTimer = {
       label: String(data.label || "Время на решение!").slice(0, 80),
@@ -245,7 +256,6 @@ export function handleTimerBroadcast(data, senderId = null) {
       chimed: false
     };
     playSound("ui-turn");
-    if (timerInterval) clearInterval(timerInterval);
     timerInterval = setInterval(renderTimerHud, 250);
     renderTimerHud();
   }
@@ -255,7 +265,7 @@ export function startCountdownTimer(seconds = 30, label = "Время на ре�
   if (!game.user?.isGM) return refuse("Запускать таймер может только ведущий.");
   const sec = Math.max(5, Math.min(3600, Number(seconds) || 30));
   const payload = { action: "start", seconds: sec, durationSec: sec, label: String(label || "Время на решение!") };
-  handleTimerBroadcast(payload);
+  handleTimerBroadcast(payload, game.user.id);
   broadcast("gmTimer", payload);
   return { ...payload, endAt: activeTimer?.endAt ?? (Date.now() + sec * 1000) };
 }
@@ -263,7 +273,7 @@ export function startCountdownTimer(seconds = 30, label = "Время на ре�
 export function stopCountdownTimer() {
   if (!game.user?.isGM) return;
   const payload = { action: "stop" };
-  handleTimerBroadcast(payload);
+  handleTimerBroadcast(payload, game.user.id);
   broadcast("gmTimer", payload);
 }
 

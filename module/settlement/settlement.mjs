@@ -527,7 +527,10 @@ async function runWeek(actor, { quiet = false } = {}) {
     : (actor.system.siege.units.length ? { "system.siege.units": [], "system.siege.weeks": 0 } : {});
   await clearBesieging(actor.system.siege.units.filter(u => !besiegers.some(b => b.uuid === u)), actor.uuid);
   const needsApproval = (() => { try { return game.settings.get("vedmak", "settlementNeedsApproval"); } catch { return false; } })();
-  const { next, report } = simulateWeek({ ...actor.system.state, siege: underSiege }, { rand, needsApproval });
+  const stateBefore = actor.system.state;
+  const stockBefore = stateBefore.stock ?? {};
+  const wealthBefore = stateBefore.wealth ?? 0;
+  const { next, report } = simulateWeek({ ...stateBefore, siege: underSiege }, { rand, needsApproval });
   report.events.unshift(...resolved);
   let decision = null;
   if (report.monthEnd) {
@@ -536,7 +539,10 @@ async function runWeek(actor, { quiet = false } = {}) {
     if (ev) report.events.push({ kind: "event", text: `Событие — «${ev.label}». ${ev.text} Решение — на листе поселения до следующего хода.`, danger: true });
   }
   // Отряды поселения: еда со склада, плата наёмникам, тренировка, боевой дух (PLAN 4.187)
+  const stockBeforeArmy = next.stock[FOOD] ?? 0;
   const army = await unitsWeek(actor, { stock: next.stock, wealth: next.wealth, drill: actor.system.summary.drill, rand });
+  const armyFoodUsed = Math.round((stockBeforeArmy - (army.stock[FOOD] ?? 0)) * 10) / 10;
+  if (armyFoodUsed > 0) report.consumed[FOOD] = Math.round(((report.consumed[FOOD] ?? 0) + armyFoodUsed) * 10) / 10;
   next.stock = army.stock; next.wealth = army.wealth;
   report.army = army.lines; report.armyFood = army.food ?? 0; report.armyFed = army.fed ?? 1;
   report.orders = await ordersWeek(actor, snap.given);
@@ -545,6 +551,13 @@ async function runWeek(actor, { quiet = false } = {}) {
   const caravans = await caravansWeek(actor, next.stock, { siege: underSiege });
   next.stock = caravans.stock; report.caravans = caravans.lines;
   snap.caravansSent = caravans.sentLog;
+  // Итоги отчёта приводим в соответствие с фактическими дельтами после содержания войска и отправки караванов
+  for (const k of new Set([...Object.keys(report.net), ...Object.keys(next.stock), ...Object.keys(stockBefore)])) {
+    if (k === WEALTH) continue;
+    const delta = Math.round(((next.stock[k] ?? 0) - (stockBefore[k] ?? 0)) * 10) / 10;
+    if (delta !== 0 || k in report.net) report.net[k] = delta;
+  }
+  report.wealthGain = Math.round((next.wealth - wealthBefore) * 1000) / 1000;
   // Летопись (PLAN 4.210): недели, что не помещаются на лист, — в журнал «Летопись: <поселение>»
   const fullLog = [...actor.system.log, report];
   if (fullLog.length > LOG_LIMIT) await archiveChronicle(actor, fullLog.slice(0, fullLog.length - LOG_LIMIT));
@@ -583,11 +596,20 @@ const pick = (sys, keys) => Object.fromEntries(keys.map(k => [k, foundry.utils.d
 /** Снимок поселения, его построек, отрядов и складов, куда идут караваны, — до хода недели. */
 function weekSnapshot(actor) {
   const sys = actor.system.toObject();
+  const units = settlementUnits(actor);
+  const siegeTargets = {};
+  for (const u of units) {
+    const targetUuid = u.system.besieging;
+    if (!targetUuid || targetUuid in siegeTargets) continue;
+    const t = fromUuidSync(targetUuid);
+    if (t?.type === "settlement") siegeTargets[targetUuid] = { weeks: t.system.siege?.weeks ?? 0 };
+  }
   return {
     when: `${actor.system.calendar.monthLabel}, ${actor.system.calendar.week}-я неделя`,
     settlement: pick(sys, WEEK_FIELDS),
     buildings: actor.system.buildingActors.map(b => ({ uuid: b.uuid, ...pick(b.system.toObject(), BUILDING_FIELDS) })),
-    units: settlementUnits(actor).map(u => ({ uuid: u.uuid, ...pick(u.system.toObject(), UNIT_FIELDS) })),
+    units: units.map(u => ({ uuid: u.uuid, ...pick(u.system.toObject(), UNIT_FIELDS) })),
+    siegeTargets,
     routes: [...new Set(actor.system.routes.map(r => r.to))].map(uuid => fromUuidSync(uuid)).filter(Boolean)
       .map(t => ({ uuid: t.uuid, stock: foundry.utils.deepClone(t.system.toObject().stock) })),
     given: [], messages: []
@@ -606,16 +628,85 @@ export async function undoWeek(actor) {
     hint: `${snap.given.length ? `Выданное по заказам (${snap.given.length}) заберётся у персонажей. ` : ""}Карточки недели в чате удалятся. Летопись, уже перенесённая в журнал, останется там.`
   });
   if (!ok) return;
+  // Сверка встречных ссылок осад: убирает односторонние «повисшие» осады на соседних поселениях и чужих отрядах
+  const curTownSiege = [...(actor.system.siege?.units ?? [])];
+  const snapSiegeRaw = foundry.utils.deepClone(snap.settlement?.siege ?? { units: [], weeks: 0 });
+  const restoredTownSiege = [];
+  const externalUnitFixes = [];
+  for (const uuid of snapSiegeRaw.units ?? []) {
+    const u = fromUuidSync(uuid);
+    if (u?.type !== "unit") continue;
+    // Если внешний отряд уже осаждает другое поселение, не перетягиваем его обратно
+    if (u.system.besieging && u.system.besieging !== actor.uuid) continue;
+    restoredTownSiege.push(uuid);
+    if (u.system.besieging !== actor.uuid) externalUnitFixes.push({ _id: u.id, "system.besieging": actor.uuid });
+  }
+  const restoredSet = new Set(restoredTownSiege);
+  for (const uuid of curTownSiege) {
+    if (restoredSet.has(uuid)) continue;
+    const u = fromUuidSync(uuid);
+    if (u?.type === "unit" && u.system.besieging === actor.uuid) {
+      externalUnitFixes.push({ _id: u.id, "system.besieging": "" });
+    }
+  }
+  const reconciledSiege = {
+    units: restoredTownSiege,
+    weeks: restoredTownSiege.length ? (snapSiegeRaw.weeks ?? 0) : 0
+  };
+  // Соседние поселения, которые осаждают или до недели осаждали отряды этого поселения
+  const neighborAdds = new Map();
+  const neighborRemoves = new Map();
+  const unitSnapNormalized = (snap.units ?? []).map(s => {
+    const nextUnit = { ...s };
+    const doc = fromUuidSync(s.uuid);
+    const curTarget = doc?.type === "unit" ? (doc.system.besieging || "") : "";
+    let wantTarget = s.besieging || "";
+    if (wantTarget) {
+      const t = fromUuidSync(wantTarget);
+      if (t?.type !== "settlement") wantTarget = "";
+    }
+    nextUnit.besieging = wantTarget;
+    if (curTarget && curTarget !== wantTarget) {
+      let set = neighborRemoves.get(curTarget);
+      if (!set) { set = new Set(); neighborRemoves.set(curTarget, set); }
+      set.add(s.uuid);
+    }
+    if (wantTarget && doc?.type === "unit") {
+      let set = neighborAdds.get(wantTarget);
+      if (!set) { set = new Set(); neighborAdds.set(wantTarget, set); }
+      set.add(s.uuid);
+    }
+    return nextUnit;
+  });
   // Объекты-словари (склад) — заменой целиком (оператор «==»): ресурсы, появившиеся за неделю, уходят; остальное — обычным
   // обновлением полей (recursive: false заменил бы весь system — пропадали постройки и караваны)
   const replace = new Set(["stock"]);
-  const update = Object.fromEntries(Object.entries(snap.settlement).map(([k, v]) => [replace.has(k) ? `system.==${k}` : `system.${k}`, v]));
+  const settlementPatch = { ...snap.settlement, siege: reconciledSiege };
+  const update = Object.fromEntries(Object.entries(settlementPatch).map(([k, v]) => [replace.has(k) ? `system.==${k}` : `system.${k}`, v]));
   await actor.update(update, { diff: false });
-  const docs = [...snap.buildings, ...snap.units].map(s => {
+  const docs = [...snap.buildings, ...unitSnapNormalized].map(s => {
     const doc = fromUuidSync(s.uuid);
     return doc ? { _id: doc.id, ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== "uuid").map(([k, v]) => [`system.${k}`, v])) } : null;
   }).filter(Boolean);
   if (docs.length) await Actor.implementation.updateDocuments(docs, { diff: false });
+  if (externalUnitFixes.length) await Actor.implementation.updateDocuments(externalUnitFixes);
+  for (const townUuid of new Set([...neighborRemoves.keys(), ...neighborAdds.keys()])) {
+    if (townUuid === actor.uuid) continue;
+    const neighbor = fromUuidSync(townUuid);
+    if (neighbor?.type !== "settlement") continue;
+    const rem = neighborRemoves.get(townUuid) ?? new Set();
+    const add = neighborAdds.get(townUuid) ?? new Set();
+    const cur = [...(neighbor.system.siege?.units ?? [])];
+    const nextUnits = [...new Set([...cur.filter(u => !rem.has(u)), ...add])];
+    const changed = nextUnits.length !== cur.length || nextUnits.some((u, i) => u !== cur[i]);
+    if (!changed) continue;
+    const patch = { "system.siege.units": nextUnits };
+    if (!nextUnits.length) patch["system.siege.weeks"] = 0;
+    else if (!(neighbor.system.siege?.weeks > 0) && snap.siegeTargets?.[townUuid]?.weeks > 0) {
+      patch["system.siege.weeks"] = snap.siegeTargets[townUuid].weeks;
+    }
+    await neighbor.update(patch);
+  }
   if (Array.isArray(snap.caravansSent)) {
     // Вычитаем ровно отправленные караванами дельты, не затирая чужую неделю на складе получателя
     const byTown = new Map();

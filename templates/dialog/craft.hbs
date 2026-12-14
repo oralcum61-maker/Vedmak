@@ -2,39 +2,98 @@
   {{> "systems/vedmak/templates/dialog/parts/head.hbs" head}}
 
   <div class="dlg-body">
+    <div class="vd-cw-bar">
+      <div class="vd-cw-batch">
+        <span class="dlg-label">ПАРТИЯ <span class="dim">· 1–10 за подход</span></span>
+        <div class="vd-cw-stepper">
+          <button type="button" class="step vd-cw-step" data-cw-batch-step="-1" aria-label="Меньше партия">−</button>
+          <input type="number" name="batch" value="{{batch}}" min="1" max="10" step="1" aria-label="Размер партии">
+          <button type="button" class="step vd-cw-step" data-cw-batch-step="1" aria-label="Больше партия">+</button>
+          <button type="button" class="vd-cw-max" data-cw-batch-max data-max-batch="{{plan.maxBatch}}"
+            data-tooltip="Поставить максимум полных партий из доступных материалов">Макс. ({{plan.maxBatch}})</button>
+        </div>
+      </div>
+      <div class="vd-cw-stats">
+        <div class="vd-cw-stat">
+          <span class="cap">Итог</span>
+          <b data-cw-yield>{{yieldLabel}}</b>
+        </div>
+        <div class="vd-cw-stat">
+          <span class="cap">Материалы</span>
+          <b data-cw-cost>{{plan.totalUnitCost}} кр.</b>
+        </div>
+        <div class="vd-cw-stat">
+          <span class="cap">Время</span>
+          <b data-cw-time>{{#if plan.scaledTime}}{{plan.scaledTime}}{{else}}—{{/if}}</b>
+        </div>
+      </div>
+    </div>
+
+    {{#if cargo.cargoActor}}
+    <label class="plate vd-cw-cargo" {{#unless cargo.canTake}}data-tooltip="Нужны права владельца багажника или ведущего"{{/unless}}>
+      <input type="checkbox" name="includeCargo" {{checked plan.includeCargo}} {{#unless cargo.canTake}}disabled{{/unless}}>
+      <span class="plate-text">
+        <span><i class="fa-solid fa-caravan" aria-hidden="true"></i> Брать материалы из багажника «{{cargo.name}}»</span>
+        {{#if plan.synergyBadge}}<small class="vd-cw-synergy"><i class="fa-solid fa-sparkles" aria-hidden="true"></i> {{plan.synergyBadge}}</small>{{/if}}
+      </span>
+      <b class="plate-value">{{#if cargo.canTake}}{{cargo.transportName}}{{else}}нет прав{{/if}}</b>
+    </label>
+    {{else if plan.synergyBadge}}
+    <div class="vd-cw-synergy-bar">
+      <i class="fa-solid {{#if r.isFormula}}fa-flask{{else}}fa-hammer{{/if}}" aria-hidden="true"></i>
+      <span>{{plan.synergyBadge}}</span>
+    </div>
+    {{/if}}
+
     <div class="craft-req">
       {{#if req.components.length}}
       <div class="dlg-group">
         <span class="dlg-label">КОМПОНЕНТЫ</span>
-        <ul class="req">
-          {{#each req.components}}<li class="{{#if ok}}ok{{else}}no{{/if}}">{{name}}: {{have}} / {{need}}</li>{{/each}}
+        <ul class="req" data-cw-components>
+          {{#each req.components}}<li class="{{#if ok}}ok{{else}}no{{/if}}">{{name}}: {{have}} / {{need}}{{#if fromCargoCount}} <span class="vd-cw-tag-cargo">фургон: {{fromCargoCount}}</span>{{/if}}</li>{{/each}}
         </ul>
-      </div>
-      {{/if}}
-      {{#if req.substances.length}}
-      <div class="dlg-group">
-        <span class="dlg-label">СУБСТАНЦИИ</span>
-        <ul class="req substances">
-          {{#each req.substances}}<li class="{{#if ok}}ok{{else}}no{{/if}}"><span class="sub-dot" style="background:{{color}}">{{symbol}}</span> {{label}}: {{have}} / {{need}}</li>{{/each}}
-        </ul>
-        <p class="hint">Тратятся любые ингредиенты с нужной субстанцией, дешёвые — первыми.</p>
       </div>
       {{/if}}
       <div class="dlg-group">
         <span class="dlg-label">ИНСТРУМЕНТЫ</span>
-        <ul class="req">
-          {{#each req.tools}}<li class="{{#if ok}}ok{{else}}no{{/if}}">{{label}}</li>{{/each}}
+        <ul class="req" data-cw-tools>
+          {{#each req.tools}}<li class="{{#if ok}}ok{{else}}no{{/if}}">{{label}}{{#if fromCargo}} <span class="vd-cw-tag-cargo">фургон</span>{{/if}}</li>{{/each}}
         </ul>
       </div>
     </div>
 
-    {{#unless req.toolsOk}}
-    <label class="plate">
+    {{#if req.substances.length}}
+    <div class="dlg-group vd-cw-subs">
+      <span class="dlg-label">СУБСТАНЦИИ <span class="dim">· авто берёт дешёвые первыми, можно выбрать вручную</span></span>
+      <ul class="req substances vd-cw-sub-list">
+        {{#each req.substances}}
+        <li class="vd-cw-sub-row {{#if ok}}ok{{else}}no{{/if}}" data-sub-row="{{key}}">
+          <div class="vd-cw-sub-head">
+            <span class="sub-dot" style="background:{{color}}">{{symbol}}</span>
+            <b class="vd-cw-sub-name">{{label}}</b>
+            <span class="vd-cw-sub-qty" data-sub-qty>{{have}} / {{need}}</span>
+            <span class="vd-cw-sub-cost" data-sub-cost>{{#if slotCost}}{{slotCost}} кр.{{/if}}</span>
+          </div>
+          <div class="vd-cw-sub-pick">
+            <select name="subPick.{{key}}" data-sub-pick="{{key}}" aria-label="Ингредиент для субстанции {{label}}">
+              <option value="auto">Авто (дешёвые: {{autoLabel}})</option>
+              {{#each options}}
+              <option value="{{key}}" {{#if (eq key ../pickedKey)}}selected{{/if}}>{{label}}</option>
+              {{/each}}
+            </select>
+          </div>
+          <span class="vd-cw-sub-chosen" data-sub-chosen>{{chosenSummary}}</span>
+        </li>
+        {{/each}}
+      </ul>
+    </div>
+    {{/if}}
+
+    <label class="plate" data-cw-tools-override {{#if req.toolsOk}}hidden{{/if}}>
       <input type="checkbox" name="toolsOverride">
       <span class="plate-text">Инструменты или кузница есть на месте</span>
       <b class="plate-value">разрешение ведущего</b>
     </label>
-    {{/unless}}
 
     <label class="plate">
       <input type="checkbox" name="blueprint" data-mod="{{bonus}}" checked>
@@ -62,13 +121,13 @@
     {{/if}}
 
     {{#if r.surcharge}}
-    <label class="plate" {{#unless canSurcharge}}data-tooltip="Не хватает крон"{{/unless}}>
+    <label class="plate" data-cw-surcharge-plate {{#unless canSurcharge}}data-tooltip="Не хватает крон"{{/unless}}>
       <input type="checkbox" name="surcharge" {{#unless canSurcharge}}disabled{{/unless}} {{#unless req.materialsOk}}{{#if canSurcharge}}checked{{/if}}{{/unless}}>
       <span class="plate-text">Купить все материалы в поселении (есть {{crowns}} крон)</span>
-      <b class="plate-value">{{r.surcharge}} крон</b>
+      <b class="plate-value" data-cw-surcharge-val>{{plan.scaledSurcharge}} крон</b>
     </label>
     {{/if}}
-    {{#unless req.materialsOk}}{{#unless r.surcharge}}<p class="hint warn">Материалов не хватает.</p>{{/unless}}{{/unless}}
+    <p class="hint warn" data-cw-warn {{#if req.materialsOk}}hidden{{else}}{{#if canSurcharge}}hidden{{/if}}{{/if}}>Материалов не хватает.</p>
 
     {{> "systems/vedmak/templates/dialog/parts/mods.hbs"}}
 

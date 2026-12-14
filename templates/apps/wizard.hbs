@@ -48,23 +48,59 @@
       </button>
       {{/if}}
     </div>
-    {{#if presets.length}}
+    {{#if hasAnyPresets}}
     <div class="vd-panel vd-wiz-quick">
-      <div class="group-head">
-        <span class="bronze-tag">Быстрый старт</span><span class="rule"></span>
-        <span class="hint-inline">раса, профессия и 60 очков параметров в один клик</span>
-      </div>
-      <div class="vd-wiz-presets">
-        {{#each presets}}
-        <button type="button" class="vd-wiz-preset" data-action="applyPreset" data-preset="{{key}}" data-tooltip="{{hint}}">
-          <i class="fa-solid {{icon}}" aria-hidden="true"></i>
-          <span class="vd-wiz-preset-txt">
-            <b>{{label}}</b>
-            <small>{{hint}}</small>
-          </span>
-        </button>
-        {{/each}}
-      </div>
+      <details class="vd-wiz-arch-fold" open>
+        <summary class="vd-wiz-arch-sum">
+          <span class="bronze-tag">Галерея архетипов</span>
+          <span class="rule"></span>
+          <span class="hint-inline">готовый персонаж в 1 клик · все шаги заполняются сразу</span>
+        </summary>
+        <div class="vd-wiz-arch-bar">
+          <div class="vd-wiz-arch-cats" role="tablist" aria-label="Категории архетипов">
+            <button type="button" class="vd-wiz-cat{{#if (eq archetypeCat "all")}} on{{/if}}" data-action="filterArchetypes" data-cat="all">Все <em>{{presetCounts.all}}</em></button>
+            <button type="button" class="vd-wiz-cat{{#if (eq archetypeCat "witcher")}} on{{/if}}" data-action="filterArchetypes" data-cat="witcher">Школы ведьмаков <em>{{presetCounts.witcher}}</em></button>
+            <button type="button" class="vd-wiz-cat{{#if (eq archetypeCat "core")}} on{{/if}}" data-action="filterArchetypes" data-cat="core">Профессии <em>{{presetCounts.core}}</em></button>
+          </div>
+          <label class="vd-wiz-arch-lp" data-tooltip="При выборе архетипа сразу тихо пробросить жизненный путь (для 5 базовых школ ведьмаков — с фиксацией выбранной школы)">
+            <input type="checkbox" data-action="toggleArchetypeLp" {{checked archetypeQuickLp}}>
+            <span>Тихий жизненный путь</span>
+          </label>
+        </div>
+        {{#if appliedPresetInfo}}
+        <div class="vd-wiz-arch-done">
+          <span class="vd-wiz-arch-done-txt"><i class="fa-solid fa-check" aria-hidden="true"></i> Архетип <b>{{appliedPresetInfo.title}}</b> заполнен: можно сразу перейти к итогу или поправить любой шаг вручную.</span>
+          <button type="button" class="vd-wiz-jump-summary" data-action="step" data-step="summary">К итогу <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+        </div>
+        {{/if}}
+        <div class="vd-wiz-presets vd-wiz-arch-grid">
+          {{#each presets}}
+          <button type="button" class="vd-wiz-preset vd-wiz-arch{{#if isApplied}} is-applied{{/if}}{{#if isWitcherCat}} is-witcher{{/if}}" data-action="applyPreset" data-preset="{{key}}" data-cat="{{cat}}" data-tooltip="{{tooltip}}">
+            <span class="vd-wiz-arch-top">
+              <span class="vd-wiz-arch-ic"><i class="fa-solid {{icon}}" aria-hidden="true"></i></span>
+              <span class="vd-wiz-preset-txt">
+                <b>{{title}}</b>
+                <small>{{sub}}</small>
+              </span>
+              {{#if isApplied}}<span class="vd-wiz-arch-mark" aria-hidden="true"><i class="fa-solid fa-check"></i></span>{{/if}}
+            </span>
+            <span class="vd-wiz-arch-metrics">
+              <span class="vd-wiz-arch-stats">
+                {{#each topStats}}<span class="vd-wiz-st"><em>{{abbr}}</em><b>{{value}}</b></span>{{/each}}
+              </span>
+              <span class="vd-wiz-arch-drv">
+                <span class="vd-wiz-drv">ПЗ <b>{{hp}}</b></span>
+                <span class="vd-wiz-drv">Вын <b>{{sta}}</b></span>
+                {{#if vigor}}<span class="vd-wiz-drv arcane">Эн <b>{{vigor}}</b></span>{{/if}}
+              </span>
+            </span>
+            <span class="vd-wiz-arch-tags">
+              {{#each tags}}<span class="vd-wiz-tag">{{this}}</span>{{/each}}
+            </span>
+          </button>
+          {{/each}}
+        </div>
+      </details>
     </div>
     {{/if}}
     {{#if race}}

@@ -66,12 +66,20 @@ export async function onItemDelete(_event, target) {
     window: { title: "Удалить предмет" },
     content: `<p>Удалить «${esc(item.name)}»?</p>`
   });
-  if (ok) await item.delete();
+  if (!ok) return;
+  if (item.system?.category === "tattoo" && item.system?.tattoo?.applied) {
+    const { removeTattoo } = await import("../../crafting/tattoo.mjs");
+    await removeTattoo(this.actor, item);
+    return;
+  }
+  await item.delete();
 }
 
 export async function onItemToggleEquip(_event, target) {
   const item = itemFromTarget(this.actor, target);
-  if (item) await item.update({ "system.equipped": !item.system.equipped });
+  if (!item) return;
+  const next = !item.system.equipped;
+  await item.update(next ? { "system.equipped": true, "system.stored": false, "system.inside": "" } : { "system.equipped": false });
 }
 
 /** Не при себе (повозка, лошадь, дом) — вес не считается; взятое из хранилища снова при себе. */
@@ -385,6 +393,12 @@ export async function onCastSpell(event, target) {
   // Из подробности знака — с Вын, выставленной ступенькой (окно сотворения откроется с ней же)
   const cost = item?.system.variableCost ? Number(target.closest(".sign-detail")?.dataset.cost) || undefined : undefined;
   if (item) await castSpell(this.actor, item, { skipDialog: event.shiftKey, cost });
+}
+
+export async function onOpenRitualMaster(_event, target) {
+  const item = itemFromTarget(this.actor, target);
+  const [, { openRitualMaster }] = await Promise.all([ensureRareCss(), import("../../magic/ritual-master.mjs")]);
+  return openRitualMaster(this.actor, item ?? null);
 }
 
 export async function onEndMaintained(_event, target) {

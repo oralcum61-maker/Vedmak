@@ -10,11 +10,17 @@ import { spPlus, RUNEWORD_FX, runewordFx, weaponRunewords, actorRuneword } from 
 export { RUNEWORD_FX, runewordFx, weaponRunewords, actorRuneword };
 import { ARMOR_LOCATIONS } from "../config/items.mjs";
 import { dialogCheck } from "../dice/check.mjs";
-import { postCard, spendOne, esc } from "../util.mjs";
+import { postCard, spendOne, esc, once, serialByKey } from "../util.mjs";
 import { hasTool, findItemData, giveItem } from "./craft.mjs";
 import { playSound } from "../fx/sounds.mjs";
 
 const { DialogV2 } = foundry.applications.api;
+const enhQueues = new Map();
+
+function hasLiveItem(actor, item) {
+  const live = actor?.items?.get(item?.id);
+  return live && (Number(live.system?.quantity ?? 1) || 0) > 0 ? live : null;
+}
 
 async function craftingCheck(actor, dc, title) {
   const extra = !hasTool(actor, "craftsman") ? [{ label: "Без инструментов ремесленника", value: -4 }] : [];
@@ -68,93 +74,115 @@ async function attachWeaponEnhancement(actor, item) {
   const check = await craftingCheck(actor, CRAFTING.attachDc, `Усиление оружия: ${item.name}`);
   if (!check?.success) return null;
 
-  const src = weapon.system.toObject();
-  const update = {};
-  const lines = [];
-  if (plan.effect) {
-    const effects = foundry.utils.deepClone(src.effects ?? []);
-    const same = effects.find(e => e.key === plan.effect.key);
-    const pct = v => parseInt(String(v).replace(/[^\d]/g, ""), 10) || 0;
-    if (same) {
-      if (/%/.test(String(plan.effect.value)) && /%/.test(String(same.value))) {
-        same.value = `${pct(same.value) + pct(plan.effect.value)}%`;
-      } else if (plan.effect.value) {
-        same.value = plan.effect.value;
-      }
-    } else {
-      effects.push({ ...plan.effect });
+  return serialByKey(enhQueues, actor.uuid, async () => {
+    const liveItem = hasLiveItem(actor, item);
+    const liveWeapon = actor.items.get(weapon.id);
+    if (!liveItem || !liveWeapon || liveWeapon.system.category === "natural") {
+      return ui.notifications.warn("Оружие или набор усиления больше недоступны.");
     }
-    update["system.effects"] = effects;
-    lines.push(`Эффект «${CONFIG.VEDMAK.WEAPON_EFFECTS?.[plan.effect.key]?.label ?? plan.effect.key}»: ${same ? same.value : plan.effect.value}.`);
-  }
-  if (plan.silver) { update["system.silverDamage"] = plan.silver; lines.push(`Серебро: ${plan.silver}.`); }
-  if (plan.reliability) {
-    update["system.reliability.max"] = (src.reliability?.max ?? 0) + plan.reliability;
-    update["system.reliability.value"] = (src.reliability?.value ?? 0) + plan.reliability;
-    lines.push(`Надёжность +${plan.reliability}.`);
-  }
-  if (plan.accuracy) { update["system.accuracy"] = (src.accuracy ?? 0) + plan.accuracy; lines.push(`Точность +${plan.accuracy}.`); }
-  await weapon.update(update);
-  await spendOne(item);
-  playSound("craft-forge");
-  return postCard(actor, `${item.name} → ${weapon.name}`, lines.map(l => `<p>${esc(l)}</p>`).join(""), { icon: "fa-solid fa-hammer" });
+    const src = liveWeapon.system.toObject();
+    const update = {};
+    const lines = [];
+    if (plan.effect) {
+      const effects = foundry.utils.deepClone(src.effects ?? []);
+      const same = effects.find(e => e.key === plan.effect.key);
+      const pct = v => parseInt(String(v).replace(/[^\d]/g, ""), 10) || 0;
+      if (same) {
+        if (/%/.test(String(plan.effect.value)) && /%/.test(String(same.value))) {
+          same.value = `${pct(same.value) + pct(plan.effect.value)}%`;
+        } else if (plan.effect.value) {
+          same.value = plan.effect.value;
+        }
+      } else {
+        effects.push({ ...plan.effect });
+      }
+      update["system.effects"] = effects;
+      lines.push(`Эффект «${CONFIG.VEDMAK.WEAPON_EFFECTS?.[plan.effect.key]?.label ?? plan.effect.key}»: ${same ? same.value : plan.effect.value}.`);
+    }
+    if (plan.silver) { update["system.silverDamage"] = plan.silver; lines.push(`Серебро: ${plan.silver}.`); }
+    if (plan.reliability) {
+      update["system.reliability.max"] = (src.reliability?.max ?? 0) + plan.reliability;
+      update["system.reliability.value"] = (src.reliability?.value ?? 0) + plan.reliability;
+      lines.push(`Надёжность +${plan.reliability}.`);
+    }
+    if (plan.accuracy) { update["system.accuracy"] = (src.accuracy ?? 0) + plan.accuracy; lines.push(`Точность +${plan.accuracy}.`); }
+    await liveWeapon.update(update);
+    await spendOne(liveItem);
+    playSound("craft-forge");
+    return postCard(actor, `${liveItem.name} → ${liveWeapon.name}`, lines.map(l => `<p>${esc(l)}</p>`).join(""), { icon: "fa-solid fa-hammer" });
+  });
 }
 
 /** Прикрепить усиление, руну или глиф из инвентаря. */
 export async function attachEnhancement(actor, item) {
-  const s = item.system;
-  if (s.kind === "rune") return attachRune(actor, item);
-  if (s.kind === "glyph") return attachGlyph(actor, item);
-  if (s.kind === "crossbow") return attachCrossbowMod(actor, item);
-  if (s.kind === "runeword" || s.kind === "glyphword") return attachEnchantment(actor, item);
-  if (s.kind === "weapon") return attachWeaponEnhancement(actor, item);
-  if (s.kind === "slot") return attachSlot(actor, item);
+  if (!actor || !item) return null;
+  return once(item, "attachEnhancement", async () => {
+    const s = item.system;
+    if (s.kind === "rune") return attachRune(actor, item);
+    if (s.kind === "glyph") return attachGlyph(actor, item);
+    if (s.kind === "crossbow") return attachCrossbowMod(actor, item);
+    if (s.kind === "runeword" || s.kind === "glyphword") return attachEnchantment(actor, item);
+    if (s.kind === "weapon") return attachWeaponEnhancement(actor, item);
+    if (s.kind === "slot") return attachSlot(actor, item);
 
-  const armors = actor.itemTypes.armor.filter(a => !a.system.isShield && a.system.covers.length);
-  const candidates = armors.map(a => ({
-    item: a, checked: a.system.equipped && a.system.freeSlots > 0,
-    label: `${a.name}${a.system.equipped ? "" : " (не надета)"} — ячеек свободно: ${a.system.freeSlots}`
-  }));
-  const chosen = await pickTargets(`${item.name}: на какую броню`, candidates, {
-    multiple: true, hint: `Один набор ставится на все выбранные части и снимается с них разом. Изготовление СЛ ${CRAFTING.attachDc}, полный ход, нужны инструменты ремесленника.`
+    const armors = actor.itemTypes.armor.filter(a => !a.system.isShield && a.system.covers.length);
+    const candidates = armors.map(a => ({
+      item: a, checked: a.system.equipped && a.system.freeSlots > 0,
+      label: `${a.name}${a.system.equipped ? "" : " (не надета)"} — ячеек свободно: ${a.system.freeSlots}`
+    }));
+    const chosen = await pickTargets(`${item.name}: на какую броню`, candidates, {
+      multiple: true, hint: `Один набор ставится на все выбранные части и снимается с них разом. Изготовление СЛ ${CRAFTING.attachDc}, полный ход, нужны инструменты ремесленника.`
+    });
+    if (!chosen) return null;
+    const noSlot = chosen.filter(c => c.item.system.freeSlots <= 0);
+    if (noSlot.length) return ui.notifications.warn(`Нет свободных ячеек: ${noSlot.map(c => c.item.name).join(", ")}.`);
+    const check = await craftingCheck(actor, CRAFTING.attachDc, `Усиление брони: ${item.name}`);
+    if (!check?.success) return null;
+
+    return serialByKey(enhQueues, actor.uuid, async () => {
+      const liveItem = hasLiveItem(actor, item);
+      if (!liveItem) return ui.notifications.warn("Набор усиления больше не найден в инвентаре.");
+      const liveArmors = chosen.map(c => actor.items.get(c.item.id)).filter(Boolean);
+      if (liveArmors.length !== chosen.length) {
+        return ui.notifications.warn("Одна из выбранных частей брони была удалена — усиление отменено.");
+      }
+      const noSlotNow = liveArmors.filter(a => a.system.freeSlots <= 0);
+      if (noSlotNow.length) {
+        return ui.notifications.warn(`Нет свободных ячеек: ${noSlotNow.map(a => a.name).join(", ")}.`);
+      }
+
+      // Один набор — одно наложение (стр. 90): все выбранные части помнят общий номер набора
+      // во флаге `armorKits`, чтобы снять набор целиком и вернуть ровно один. Вес набора — на первой части.
+      const kit = foundry.utils.randomID();
+      const updates = [];
+      for (const [i, armor] of liveArmors.entries()) {
+        const sp = foundry.utils.deepClone(armor.system.toObject().sp);
+        for (const loc of Object.keys(ARMOR_LOCATIONS)) {
+          if (sp[loc].max > 0) { sp[loc].max += s.sp; sp[loc].value += s.sp; }
+        }
+        const ctEnh = liveItem.flags?.vedmak?.ctEnhancement ?? "";
+        const enhancements = [...armor.system.toObject().enhancements,
+          {
+            name: liveItem.name, kind: "armor", sp: s.sp, resist: [...s.resistances],
+            effect: s.effect, element: "", kitId: kit,
+            ...(ctEnh ? { ctEnhancement: ctEnh } : {})
+          }];
+        const weight = i === 0 ? s.weight : 0;
+        const update = {
+          _id: armor.id,
+          "system.sp": sp, "system.enhancements": enhancements,
+          "flags.vedmak.armorKits": [...armorKits(armor), { id: kit, name: liveItem.name, weight, ...(ctEnh ? { ctEnhancement: ctEnh } : {}) }]
+        };
+        if (weight) update["system.weight"] = Math.round((armor.system.weight + weight) * 10) / 10;
+        updates.push(update);
+      }
+      if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
+      await spendOne(liveItem);
+      playSound("craft-forge");
+      return postCard(actor, "Усиление брони", `<p><b>${esc(liveItem.name)}</b> → ${liveArmors.map(a => esc(a.name)).join(", ")}: +${s.sp} ПБ${s.resistances.length ? `, сопротивления: ${s.resistances.map(r => resistLabel(r)).join(", ")}` : ""}.</p>`,
+        { icon: "fa-solid fa-shield-halved" });
+    });
   });
-  if (!chosen) return null;
-  const noSlot = chosen.filter(c => c.item.system.freeSlots <= 0);
-  if (noSlot.length) return ui.notifications.warn(`Нет свободных ячеек: ${noSlot.map(c => c.item.name).join(", ")}.`);
-  const check = await craftingCheck(actor, CRAFTING.attachDc, `Усиление брони: ${item.name}`);
-  if (!check?.success) return null;
-
-  // Один набор — одно наложение (стр. 90): все выбранные части помнят общий номер набора
-  // во флаге `armorKits`, чтобы снять набор целиком и вернуть ровно один. Вес набора — на первой части.
-  const kit = foundry.utils.randomID();
-  const updates = [];
-  for (const [i, c] of chosen.entries()) {
-    const armor = c.item;
-    const sp = foundry.utils.deepClone(armor.system.toObject().sp);
-    for (const loc of Object.keys(ARMOR_LOCATIONS)) {
-      if (sp[loc].max > 0) { sp[loc].max += s.sp; sp[loc].value += s.sp; }
-    }
-    const ctEnh = item.flags?.vedmak?.ctEnhancement ?? "";
-    const enhancements = [...armor.system.toObject().enhancements,
-      {
-        name: item.name, kind: "armor", sp: s.sp, resist: [...s.resistances],
-        effect: s.effect, element: "", kitId: kit,
-        ...(ctEnh ? { ctEnhancement: ctEnh } : {})
-      }];
-    const weight = i === 0 ? s.weight : 0;
-    const update = {
-      _id: armor.id,
-      "system.sp": sp, "system.enhancements": enhancements,
-      "flags.vedmak.armorKits": [...armorKits(armor), { id: kit, name: item.name, weight, ...(ctEnh ? { ctEnhancement: ctEnh } : {}) }]
-    };
-    if (weight) update["system.weight"] = Math.round((armor.system.weight + weight) * 10) / 10;
-    updates.push(update);
-  }
-  if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
-  await spendOne(item);
-  playSound("craft-forge");
-  return postCard(actor, "Усиление брони", `<p><b>${esc(item.name)}</b> → ${chosen.map(c => esc(c.item.name)).join(", ")}: +${s.sp} ПБ${s.resistances.length ? `, сопротивления: ${s.resistances.map(r => resistLabel(r)).join(", ")}` : ""}.</p>`,
-    { icon: "fa-solid fa-shield-halved" });
 }
 
 function resistLabel(key) {
@@ -172,41 +200,65 @@ function armorKits(armor) {
  * его вес уходит с той части, на которую был записан.
  */
 export async function detachEnhancement(actor, armor, index) {
-  const e = armor.system.enhancements[index];
+  const e = armor?.system?.enhancements?.[index];
   if (!e) return null;
   if (e.kind !== "armor") return ui.notifications.warn("Руны и глифы снять нельзя.");
-  const kitId = e.kitId || armorKits(armor).find(k => k.name === e.name)?.id;
-  // Части с тем же набором; у наложенных до этой правки номера нет — снимается только эта часть
-  const pieces = kitId
-    ? actor.itemTypes.armor.filter(a => armorKits(a).some(k => k.id === kitId))
-    : [armor];
-  const check = await craftingCheck(actor, CRAFTING.detachDc, `Снять усиление: ${e.name}`);
-  if (!check?.success) return null;
-  const updates = [];
-  for (const piece of pieces) {
-    const enhancements = piece.system.toObject().enhancements;
-    const at = piece === armor ? index
-      : (kitId ? enhancements.findIndex(x => x.kind === "armor" && x.kitId === kitId) : -1);
-    const resolvedAt = at >= 0 ? at : enhancements.findIndex(x => x.kind === "armor" && x.name === e.name);
-    if (resolvedAt < 0) continue;
-    const [removed] = enhancements.splice(resolvedAt, 1);
-    const sp = foundry.utils.deepClone(piece.system.toObject().sp);
-    for (const loc of Object.keys(ARMOR_LOCATIONS)) {
-      if (sp[loc].max > 0) { sp[loc].max = Math.max(0, sp[loc].max - removed.sp); sp[loc].value = Math.min(sp[loc].value, sp[loc].max); }
-    }
-    const update = { _id: piece.id, "system.sp": sp, "system.enhancements": enhancements };
-    if (kitId) {
-      const kits = armorKits(piece);
-      const own = kits.find(k => k.id === kitId);
-      if (own?.weight) update["system.weight"] = Math.max(0, Math.round((piece.system.weight - own.weight) * 10) / 10);
-      update["flags.vedmak.armorKits"] = kits.filter(k => k.id !== kitId);
-    }
-    updates.push(update);
-  }
-  if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
-  await giveItem(actor, await findItemData(e.name, "enhancement"), 1);
-  const from = pieces.map(p => `«${esc(p.name)}»`).join(", ");
-  return postCard(actor, "Усиление снято", `<p><b>${esc(e.name)}</b> снято с ${from} и возвращено в снаряжение.</p>`, { icon: "fa-solid fa-shield-halved" });
+  const kitId = e.kitId || armorKits(armor).find(k => k.name === e.name)?.id || "";
+  const sig = { name: e.name, sp: Number(e.sp) || 0, effect: String(e.effect ?? ""), kitId };
+  return once(armor, `detach:${kitId || `${index}:${e.name}`}`, async () => {
+    const check = await craftingCheck(actor, CRAFTING.detachDc, `Снять усиление: ${sig.name}`);
+    if (!check?.success) return null;
+    return serialByKey(enhQueues, actor.uuid, async () => {
+      const liveArmor = actor.items.get(armor.id);
+      const pieces = sig.kitId
+        ? actor.itemTypes.armor.filter(a => armorKits(a).some(k => k.id === sig.kitId))
+        : (liveArmor ? [liveArmor] : []);
+      const matchesSig = x => x?.kind === "armor" && (
+        sig.kitId
+          ? x.kitId === sig.kitId
+          : (x.name === sig.name && (Number(x.sp) || 0) === sig.sp && String(x.effect ?? "") === sig.effect)
+      );
+      const updates = [];
+      const touched = [];
+      for (const piece of pieces) {
+        const enhancements = piece.system.toObject().enhancements;
+        let resolvedAt = -1;
+        if (piece.id === armor.id && matchesSig(enhancements[index])) {
+          resolvedAt = index;
+        } else {
+          resolvedAt = enhancements.findIndex(matchesSig);
+        }
+        if (resolvedAt < 0 && sig.kitId) {
+          resolvedAt = enhancements.findIndex(x => x.kind === "armor" && x.name === sig.name);
+        }
+        if (resolvedAt < 0) continue;
+        const [removed] = enhancements.splice(resolvedAt, 1);
+        const deltaSp = Math.max(0, Number(removed.sp) || 0);
+        const sp = foundry.utils.deepClone(piece.system.toObject().sp);
+        for (const loc of Object.keys(ARMOR_LOCATIONS)) {
+          if (sp[loc].max > 0) {
+            const newMax = Math.max(0, sp[loc].max - deltaSp);
+            sp[loc].max = newMax;
+            sp[loc].value = Math.max(0, Math.min(newMax, (Number(sp[loc].value) || 0) - deltaSp));
+          }
+        }
+        const update = { _id: piece.id, "system.sp": sp, "system.enhancements": enhancements };
+        if (sig.kitId) {
+          const kits = armorKits(piece);
+          const own = kits.find(k => k.id === sig.kitId);
+          if (own?.weight) update["system.weight"] = Math.max(0, Math.round((piece.system.weight - own.weight) * 10) / 10);
+          update["flags.vedmak.armorKits"] = kits.filter(k => k.id !== sig.kitId);
+        }
+        updates.push(update);
+        touched.push(piece);
+      }
+      if (!updates.length) return ui.notifications.warn(`Усиление «${sig.name}» уже снято.`);
+      await actor.updateEmbeddedDocuments("Item", updates);
+      await giveItem(actor, await findItemData(sig.name, "enhancement"), 1);
+      const from = touched.map(p => `«${esc(p.name)}»`).join(", ");
+      return postCard(actor, "Усиление снято", `<p><b>${esc(sig.name)}</b> снято с ${from} и возвращено в снаряжение.</p>`, { icon: "fa-solid fa-shield-halved" });
+    });
+  });
 }
 
 /** Стоит ли на предмете рунное или глифово слово: зачарование других рун и глифов не пускает (PLAN 4.11). */
@@ -224,13 +276,20 @@ async function attachRune(actor, item) {
     { hint: "Руну нельзя снять; камень расходуется." });
   if (!chosen) return null;
   const weapon = chosen[0].item;
-  const we = item.system.weaponEffect;
-  const effects = weapon.system.toObject().effects;
-  effects.push({ key: we.key || "rune", value: we.key ? we.value : item.system.effect, source: item.name });
-  await weapon.update({ "system.effects": effects });
-  await spendOne(item);
-  playSound("craft-rune");
-  return postCard(actor, "Руна нанесена", `<p><b>${esc(item.name)}</b> → «${esc(weapon.name)}»: ${esc(item.system.effect)}</p>`, { icon: "fa-solid fa-gem" });
+  return serialByKey(enhQueues, actor.uuid, async () => {
+    const liveItem = hasLiveItem(actor, item);
+    const liveWeapon = actor.items.get(weapon.id);
+    if (!liveItem || !liveWeapon || liveWeapon.system.freeSlots <= 0 || isEnchanted(liveWeapon)) {
+      return ui.notifications.warn("Нет свободной ячейки усиления или оружие уже зачаровано.");
+    }
+    const we = liveItem.system.weaponEffect;
+    const effects = liveWeapon.system.toObject().effects;
+    effects.push({ key: we.key || "rune", value: we.key ? we.value : liveItem.system.effect, source: liveItem.name });
+    await liveWeapon.update({ "system.effects": effects });
+    await spendOne(liveItem);
+    playSound("craft-rune");
+    return postCard(actor, "Руна нанесена", `<p><b>${esc(liveItem.name)}</b> → «${esc(liveWeapon.name)}»: ${esc(liveItem.system.effect)}</p>`, { icon: "fa-solid fa-gem" });
+  });
 }
 
 async function attachGlyph(actor, item) {
@@ -241,16 +300,23 @@ async function attachGlyph(actor, item) {
     { hint: "Глиф нельзя снять; камень расходуется." });
   if (!chosen) return null;
   const armor = chosen[0].item;
-  // «Глиф укрепления» прибавляет ПБ брони сразу, как набор усиления (PLAN 4.179); прочие эффекты — из справочника
-  const sp = glyphFx(item.name)?.sp ?? 0;
-  const enhancements = [...armor.system.toObject().enhancements,
-    { name: item.name, kind: "glyph", sp, resist: [], effect: item.system.effect, element: item.system.element }];
-  const update = { "system.enhancements": enhancements };
-  if (sp) update["system.sp"] = spPlus(armor.system.toObject().sp, sp);
-  await armor.update(update);
-  await spendOne(item);
-  playSound("craft-rune");
-  return postCard(actor, "Глиф нанесён", `<p><b>${esc(item.name)}</b> → «${esc(armor.name)}»: ${esc(item.system.effect)}</p>`, { icon: "fa-solid fa-gem" });
+  return serialByKey(enhQueues, actor.uuid, async () => {
+    const liveItem = hasLiveItem(actor, item);
+    const liveArmor = actor.items.get(armor.id);
+    if (!liveItem || !liveArmor || liveArmor.system.freeSlots <= 0 || isEnchanted(liveArmor)) {
+      return ui.notifications.warn("Нет свободной ячейки усиления или броня уже зачарована.");
+    }
+    // «Глиф укрепления» прибавляет ПБ брони сразу, как набор усиления (PLAN 4.179); прочие эффекты — из справочника
+    const sp = glyphFx(liveItem.name)?.sp ?? 0;
+    const enhancements = [...liveArmor.system.toObject().enhancements,
+      { name: liveItem.name, kind: "glyph", sp, resist: [], effect: liveItem.system.effect, element: liveItem.system.element }];
+    const update = { "system.enhancements": enhancements };
+    if (sp) update["system.sp"] = spPlus(liveArmor.system.toObject().sp, sp);
+    await liveArmor.update(update);
+    await spendOne(liveItem);
+    playSound("craft-rune");
+    return postCard(actor, "Глиф нанесён", `<p><b>${esc(liveItem.name)}</b> → «${esc(liveArmor.name)}»: ${esc(liveItem.system.effect)}</p>`, { icon: "fa-solid fa-gem" });
+  });
 }
 
 /** Целы ли оружие или броня: полная надёжность, у брони — полная ПБ во всех частях. */
@@ -278,11 +344,19 @@ async function attachSlot(actor, item) {
   })), { hint: "В ячейку войдут только руны и глифы. Убрать ячейку нельзя." });
   if (!chosen) return null;
   const target = chosen[0].item;
-  const slots = (target.system.enhancementSlots ?? 0) + 1;
-  await target.update({ "system.enhancementSlots": slots });
-  await spendOne(item);
-  playSound("craft-rune");
-  return postCard(actor, "Слот зачарования", `<p>«${esc(target.name)}»: новая ячейка усиления — теперь их ${slots}.</p>`, { icon: "fa-solid fa-gem" });
+  return serialByKey(enhQueues, actor.uuid, async () => {
+    const liveItem = hasLiveItem(actor, item);
+    const liveTarget = actor.items.get(target.id);
+    if (!liveItem || !liveTarget || liveTarget.system.category === "natural"
+      || (liveTarget.system.enhancementSlots ?? 0) >= MAX_ENHANCEMENT_SLOTS || !isIntact(liveTarget)) {
+      return ui.notifications.warn(`Нельзя добавить ячейку: предмет повреждён или уже достиг предела (${MAX_ENHANCEMENT_SLOTS}).`);
+    }
+    const slots = (liveTarget.system.enhancementSlots ?? 0) + 1;
+    await liveTarget.update({ "system.enhancementSlots": slots });
+    await spendOne(liveItem);
+    playSound("craft-rune");
+    return postCard(actor, "Слот зачарования", `<p>«${esc(liveTarget.name)}»: новая ячейка усиления — теперь их ${slots}.</p>`, { icon: "fa-solid fa-gem" });
+  });
 }
 
 /** Поставить модификацию на арбалет: полный ход, без проверки (DLC «Фургончик Родольфа»). */
@@ -298,33 +372,45 @@ async function attachCrossbowMod(actor, item) {
     { hint: "Полный ход, без проверки. Снять — тоже полный ход." });
   if (!chosen) return null;
   const bow = chosen[0].item;
-  const mods = bow.system.toObject().crossbowMods;
-  if (mods.length >= crossbowModLimit(bow)) {
-    return ui.notifications.warn(`На «${bow.name}» больше модификаций не влезает.`);
-  }
-  if (mods.some(m => m.key === key)) {
-    return ui.notifications.warn("Модификация такого вида на этом арбалете уже стоит.");
-  }
-  mods.push({ name: item.name, key });
-  await bow.update({ "system.crossbowMods": mods });
-  await spendOne(item);
-  playSound("craft-forge");
-  return postCard(actor, "Модификация поставлена",
-    `<p><b>${esc(item.name)}</b> → «${esc(bow.name)}»: ${esc(item.system.effect)}</p>`,
-    { icon: "fa-solid fa-screwdriver-wrench" });
+  return serialByKey(enhQueues, actor.uuid, async () => {
+    const liveItem = hasLiveItem(actor, item);
+    const liveBow = actor.items.get(bow.id);
+    if (!liveItem || !liveBow) return ui.notifications.warn("Арбалет или модификация больше недоступны.");
+    const mods = liveBow.system.toObject().crossbowMods;
+    if (mods.length >= crossbowModLimit(liveBow)) {
+      return ui.notifications.warn(`На «${liveBow.name}» больше модификаций не влезает.`);
+    }
+    if (mods.some(m => m.key === key)) {
+      return ui.notifications.warn("Модификация такого вида на этом арбалете уже стоит.");
+    }
+    mods.push({ name: liveItem.name, key });
+    await liveBow.update({ "system.crossbowMods": mods });
+    await spendOne(liveItem);
+    playSound("craft-forge");
+    return postCard(actor, "Модификация поставлена",
+      `<p><b>${esc(liveItem.name)}</b> → «${esc(liveBow.name)}»: ${esc(liveItem.system.effect)}</p>`,
+      { icon: "fa-solid fa-screwdriver-wrench" });
+  });
 }
 
 /** Снять модификацию с арбалета и вернуть её в снаряжение. */
 export async function detachCrossbowMod(actor, weapon, index) {
-  const mods = weapon.system.toObject().crossbowMods;
-  const mod = mods[index];
-  if (!mod) return null;
-  mods.splice(index, 1);
-  await weapon.update({ "system.crossbowMods": mods });
-  await giveItem(actor, await findItemData(mod.name, "enhancement"), 1);
-  return postCard(actor, "Модификация снята",
-    `<p><b>${esc(mod.name)}</b> снята с «${esc(weapon.name)}» и возвращена в снаряжение.</p>`,
-    { icon: "fa-solid fa-screwdriver-wrench" });
+  const initialMod = weapon?.system?.crossbowMods?.[index];
+  if (!initialMod) return null;
+  return serialByKey(enhQueues, actor.uuid, async () => {
+    const liveWeapon = actor.items.get(weapon.id);
+    if (!liveWeapon) return null;
+    const mods = liveWeapon.system.toObject().crossbowMods;
+    let at = mods[index]?.key === initialMod.key && mods[index]?.name === initialMod.name ? index
+      : mods.findIndex(m => m.key === initialMod.key && m.name === initialMod.name);
+    if (at < 0) return null;
+    const [mod] = mods.splice(at, 1);
+    await liveWeapon.update({ "system.crossbowMods": mods });
+    await giveItem(actor, await findItemData(mod.name, "enhancement"), 1);
+    return postCard(actor, "Модификация снята",
+      `<p><b>${esc(mod.name)}</b> снята с «${esc(liveWeapon.name)}» и возвращена в снаряжение.</p>`,
+      { icon: "fa-solid fa-screwdriver-wrench" });
+  });
 }
 
 /** Вид модификации по названию — ключ из CROSSBOW_MODS. */
@@ -374,43 +460,50 @@ async function attachEnchantment(actor, item) {
   const check = await craftingCheck(actor, s.size === "large" ? 21 : 15, `Зачарование: ${item.name}`);
   if (!check?.success) return null;
 
-  const extraLines = [];
-  if (target.type === "weapon") {
-    const srcObj = target.system.toObject();
-    const effects = (srcObj.effects ?? []).filter(e => !e.source);
-    effects.push({ key: "rune", value: s.effect, source: item.name, slots });
-    const update = { "system.effects": effects };
-    if (rwFx?.reliability) {
-      update["system.reliability.max"] = (srcObj.reliability?.max ?? 0) + rwFx.reliability;
-      update["system.reliability.value"] = (srcObj.reliability?.value ?? 0) + rwFx.reliability;
-      extraLines.push(`Надёжность +${rwFx.reliability}.`);
+  return serialByKey(enhQueues, actor.uuid, async () => {
+    const liveItem = hasLiveItem(actor, item);
+    const liveTarget = actor.items.get(target.id);
+    if (!liveItem || !liveTarget || isEnchanted(liveTarget) || enchantableSlots(liveTarget, liveTarget.type === "weapon") < slots) {
+      return ui.notifications.warn(`Невозможно наложить зачарование: предмет уже зачарован или не хватает ячеек (${slots}).`);
     }
-    if (rwFx?.accuracy) {
-      update["system.accuracy"] = (srcObj.accuracy ?? 0) + rwFx.accuracy;
-      extraLines.push(`Точность +${rwFx.accuracy}.`);
+    const extraLines = [];
+    if (liveTarget.type === "weapon") {
+      const srcObj = liveTarget.system.toObject();
+      const effects = (srcObj.effects ?? []).filter(e => !e.source);
+      effects.push({ key: "rune", value: s.effect, source: liveItem.name, slots });
+      const update = { "system.effects": effects };
+      if (rwFx?.reliability) {
+        update["system.reliability.max"] = (srcObj.reliability?.max ?? 0) + rwFx.reliability;
+        update["system.reliability.value"] = (srcObj.reliability?.value ?? 0) + rwFx.reliability;
+        extraLines.push(`Надёжность +${rwFx.reliability}.`);
+      }
+      if (rwFx?.accuracy) {
+        update["system.accuracy"] = (srcObj.accuracy ?? 0) + rwFx.accuracy;
+        extraLines.push(`Точность +${rwFx.accuracy}.`);
+      }
+      await liveTarget.update(update);
+    } else {
+      const srcObj = liveTarget.system.toObject();
+      const all = srcObj.enhancements;
+      const kept = all.filter(e => e.kind === "armor");
+      // Сгоревшие глифы уносят свою ПБ («Глиф укрепления»), слово «Вес» приносит свою (PLAN 4.179)
+      const burnt = all.filter(e => e.kind !== "armor").reduce((n, e) => n + (e.sp || 0), 0);
+      const sp = weapon ? 0 : (glyphFx(liveItem.name)?.sp ?? 0);
+      kept.push({ name: liveItem.name, kind: "glyph", sp, resist: [], effect: s.effect,
+                  element: s.element, slots });
+      const update = { "system.enhancements": kept };
+      if (sp - burnt) update["system.sp"] = spPlus(srcObj.sp, sp - burnt);
+      if (rwFx?.reliability) {
+        update["system.reliability.max"] = (srcObj.reliability?.max ?? 0) + rwFx.reliability;
+        update["system.reliability.value"] = (srcObj.reliability?.value ?? 0) + rwFx.reliability;
+        extraLines.push(`Надёжность +${rwFx.reliability}.`);
+      }
+      await liveTarget.update(update);
     }
-    await target.update(update);
-  } else {
-    const srcObj = target.system.toObject();
-    const all = srcObj.enhancements;
-    const kept = all.filter(e => e.kind === "armor");
-    // Сгоревшие глифы уносят свою ПБ («Глиф укрепления»), слово «Вес» приносит свою (PLAN 4.179)
-    const burnt = all.filter(e => e.kind !== "armor").reduce((n, e) => n + (e.sp || 0), 0);
-    const sp = weapon ? 0 : (glyphFx(item.name)?.sp ?? 0);
-    kept.push({ name: item.name, kind: "glyph", sp, resist: [], effect: s.effect,
-                element: s.element, slots });
-    const update = { "system.enhancements": kept };
-    if (sp - burnt) update["system.sp"] = spPlus(srcObj.sp, sp - burnt);
-    if (rwFx?.reliability) {
-      update["system.reliability.max"] = (srcObj.reliability?.max ?? 0) + rwFx.reliability;
-      update["system.reliability.value"] = (srcObj.reliability?.value ?? 0) + rwFx.reliability;
-      extraLines.push(`Надёжность +${rwFx.reliability}.`);
-    }
-    await target.update(update);
-  }
-  await spendOne(item);
-  playSound("craft-rune");
-  const suffix = extraLines.length ? ` (${extraLines.join(" ")})` : "";
-  return postCard(actor, "Зачарование наложено",
-    `<p><b>${esc(item.name)}</b> → «${esc(target.name)}»: ${esc(s.effect)}${suffix}</p>`, { icon: "fa-solid fa-wand-sparkles" });
+    await spendOne(liveItem);
+    playSound("craft-rune");
+    const suffix = extraLines.length ? ` (${extraLines.join(" ")})` : "";
+    return postCard(actor, "Зачарование наложено",
+      `<p><b>${esc(liveItem.name)}</b> → «${esc(liveTarget.name)}»: ${esc(s.effect)}${suffix}</p>`, { icon: "fa-solid fa-wand-sparkles" });
+  });
 }

@@ -666,11 +666,12 @@ export async function startOfTurn(actor, combat, context) {
     try { lines.push(...(await fn() ?? [])); } catch (err) { console.error(`vedmak | начало хода: ${name}`, err); }
   };
   await step("боевые приёмы", () => combatTechniquesStartOfTurn(actor, combat, context.combatant));
+  // Магия идёт ДО алхимии, чтобы продлеваемые заклинания (maintainOptional) успели перейти в pendingExpire до expireAlchemy
+  await step("магия", () => magicStartOfTurn(actor));
   await step("алхимия", () => expireAlchemy(actor));
   await step("отвар из суккуба", () => succubusTurnTick(actor));
   if (inTrueForm(actor)) await step("Истинная форма", () => import("../character/true-form.mjs").then(m => m.trueFormStartOfTurn(actor)));
   if (inBearForm(actor)) await step("медвежья форма", () => import("../character/bear-form.mjs").then(m => m.bearFormStartOfTurn(actor)));
-  await step("магия", () => magicStartOfTurn(actor));
   if (actor.type === "monster") await step("регенерация", () => regenStartOfTurn(actor));
   await step("регенерация ранений", () => critRegenStartOfTurn(actor));
   await step("зоны", () => expireZonesForTurn(actor, combat));

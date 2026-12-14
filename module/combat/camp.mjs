@@ -832,11 +832,13 @@ export async function executePartyCamp({
       if (sup.fodderMissing > 0) parts.push(`Не хватило фуража на ${sup.fodderMissing} дн.!`);
     }
     if (sup.fodderSpent > 0) parts.push(`Фураж −${sup.fodderSpent} дн. (ост. ${sup.fodderLeft} дн.).`);
+    else if (sup.fodderDeferredToGm > 0) parts.push(`Фураж в запасе (${sup.fodderLeft} дн.; резерв ${sup.fodderDeferredToGm} дн. спишет ведущий).`);
     rationReport = {
       ok: sup.ok,
       text: parts.join(" "),
       hungryNames: sup.hungry.map(h => h.name),
       fodderSpent: sup.fodderSpent,
+      fodderDeferredToGm: sup.fodderDeferredToGm ?? 0,
       fodderMissing: sup.fodderMissing
     };
   }

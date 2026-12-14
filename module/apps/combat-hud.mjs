@@ -104,8 +104,12 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
   static refresh() {
     if (!game.ready) return;
     const hud = CombatHud.instance;
+    if (hud.pinnedActorUuid && !fromUuidSync(hud.pinnedActorUuid)) {
+      hud.pinnedActorUuid = null;
+    }
     const actor = setting("combatHud", true) ? CombatHud.actorFor() : null;
     if (!actor) {
+      hud.actor = null;
       // Элемент живёт не в body, а в нижней панели: убираем его сами, чтобы полоса не осталась висеть
       const el = document.getElementById(CombatHud.DEFAULT_OPTIONS.id);
       // Без анимации: закрытие с ней ждёт кадров, а в фоновой вкладке их нет — полоса оставалась висеть
@@ -193,6 +197,25 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     Hooks.on("createRegion", onRegion);
     Hooks.on("deleteRegion", onRegion);
     Hooks.on("updateActor", (doc, changes) => CombatHud.refreshFor(doc, changes));
+    Hooks.on("deleteActor", actor => {
+      const hud = CombatHud.#instance;
+      if (!hud || !actor) return;
+      const pinHit = Boolean(hud.pinnedActorUuid && (hud.pinnedActorUuid === actor.uuid || hud.pinnedActorUuid.endsWith(`.${actor.id}`)));
+      const curHit = Boolean(hud.actor && (hud.actor.uuid === actor.uuid || hud.actor.id === actor.id));
+      if (pinHit) hud.pinnedActorUuid = null;
+      if (curHit) { hud.actor = null; hud.pop = null; }
+      if (pinHit || curHit || hud.rendered) CombatHud.schedule();
+    });
+    Hooks.on("deleteToken", token => {
+      const hud = CombatHud.#instance;
+      if (!hud || !token) return;
+      const actorUuid = token.actor?.uuid ?? null;
+      const pinHit = Boolean(hud.pinnedActorUuid && (hud.pinnedActorUuid === token.uuid || (actorUuid && hud.pinnedActorUuid === actorUuid)));
+      const curHit = Boolean(hud.actor && (hud.actor.token?.uuid === token.uuid || (actorUuid && hud.actor.uuid === actorUuid)));
+      if (pinHit) hud.pinnedActorUuid = null;
+      if (curHit) { hud.actor = null; hud.pop = null; }
+      if (pinHit || curHit) CombatHud.schedule();
+    });
     Hooks.on("updateToken", (doc, changes) => {
       if (!changes || !("level" in changes || "elevation" in changes)) return;
       const hud = CombatHud.#instance;
@@ -253,6 +276,11 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Открыть или закрыть выпадающий список худа. */
   setPop(id) {
+    if (!this.actor) {
+      this.pop = null;
+      this.popIn = false;
+      return;
+    }
     this.pop = id;
     this.popIn = !!id;
     this.render();
@@ -281,9 +309,17 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     super._onClose?.(options);
   }
 
-  _onRender(context, options) {
-    super._onRender?.(context, options);
+  async _onRender(context, options) {
+    await super._onRender?.(context, options);
     const root = this.element;
+    if (!this.actor || !root) {
+      if (document.body.classList.contains("vd-hud") || document.body.classList.contains("vd-hud-open")) {
+        document.body.classList.remove("vd-hud", "vd-hud-open");
+      }
+      if (this.rendered) this.close({ animate: false }).finally(() => root?.remove());
+      else root?.remove();
+      return;
+    }
     // Класс на body вместо :has() в стилях: меняем только при реальном отличии
     if (!document.body.classList.contains("vd-hud")) document.body.classList.add("vd-hud");
     const wantOpen = !this.collapsed;
@@ -295,7 +331,7 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     });
     const justOpened = this.popIn ? this.pop : null;
     this.popIn = false;
-    if (this.actor) hudMotion(this, root, {
+    hudMotion(this, root, {
       id: this.actor.uuid,
       hp: context.hp?.value,
       hpPct: context.hp?.pct,

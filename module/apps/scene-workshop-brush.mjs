@@ -5,7 +5,7 @@
 
 import { SYSTEM_ID } from "../util.mjs";
 import { levelBaseElevation } from "../core/levels.mjs";
-import { beginCanvasMode, stopActiveCanvasMode, clientToCanvasPoint } from "./scene-workshop-grid.mjs";
+import { beginCanvasMode, stopActiveCanvasMode, getActiveCanvasMode, clientToCanvasPoint } from "./scene-workshop-grid.mjs";
 import { saveWorkshopPrefab, getWorkshopPresets } from "./scene-workshop-presets.mjs";
 import { runWithSceneUndo } from "./scene-workshop-undo.mjs";
 
@@ -229,16 +229,18 @@ export function startPrefabStampBrush(prefabId) {
   beginCanvasMode("prefabBrush", {
     title: `Префаб: ${prefab.name}`,
     hint: `${prefab.hint || ""} · ЛКМ — поставить · Ctrl+Колесо — поворот · ПКМ / Esc — выход`,
-    onCleanup: () => {
+    onCleanup: ({ switching = false } = {}) => {
       view?.removeEventListener("pointermove", onMove, true);
       view?.removeEventListener("pointerdown", onDown, true);
       view?.removeEventListener("wheel", onWheel, true);
-      try { g.parent?.removeChild(g); g.destroy(); } catch {}
-      studio?.maximize?.().catch(() => {});
+      try { if (!g.destroyed) { g.parent?.removeChild(g); g.destroy(); } } catch {}
+      if (!switching) studio?.maximize?.().catch(() => {});
     }
   });
   return true;
 }
+
+let tileBrushInitSeq = 0;
 
 /**
  * Интерактивная кисть расстановки (Stamp / Scatter) тайлов:
@@ -256,11 +258,16 @@ export async function startTileStampBrush({
     return false;
   }
 
+  const myInit = ++tileBrushInitSeq;
+  const sceneId = scene.id;
+  stopActiveCanvasMode({ switching: true });
   const gs = Number(scene.grid?.size) || 100;
   const baseW = Math.max(24, Math.round((Number(widthCells) || 1) * gs));
   const baseH = Math.max(24, Math.round((Number(heightCells) || 1) * gs));
   let curIdx = 0;
   let rotDeg = 0;
+  let aborted = false;
+  let loadSeq = 0;
 
   const container = new PIXI.Container();
   container.name = "vedmak-tile-stamp";
@@ -271,10 +278,11 @@ export async function startTileStampBrush({
 
   let ghostSp = null;
   const loadPreview = async () => {
+    const seq = ++loadSeq;
     try {
       const loader = foundry.canvas?.loadTexture ?? globalThis.loadTexture;
       const tex = await loader?.(list[curIdx % list.length]);
-      if (!tex || container.destroyed) return;
+      if (aborted || seq !== loadSeq || !tex || container.destroyed || !canvas?.ready || canvas.scene?.id !== sceneId) return;
       container.removeChildren().forEach(c => c.destroy?.());
       ghostSp = new PIXI.Sprite(tex);
       ghostSp.anchor.set(0.5, 0.5);
@@ -285,27 +293,38 @@ export async function startTileStampBrush({
       container.addChild(ghostSp);
     } catch { /* ignore */ }
   };
-  await loadPreview();
+
+  const onInitTearDown = () => { aborted = true; loadSeq++; };
+  const tearHookId = Hooks.on("canvasTearDown", onInitTearDown);
+  try {
+    await loadPreview();
+  } finally {
+    Hooks.off("canvasTearDown", tearHookId);
+  }
+  if (aborted || myInit !== tileBrushInitSeq || getActiveCanvasMode() !== null || container.destroyed || !canvas?.ready || canvas.scene?.id !== sceneId) {
+    try { if (!container.destroyed) { container.parent?.removeChild(container); container.destroy({ children: true }); } } catch {}
+    return false;
+  }
 
   const view = canvas.app?.view;
   const snapPt = pt => !snap ? pt : { x: Math.round(pt.x / gs) * gs + gs / 2, y: Math.round(pt.y / gs) * gs + gs / 2 };
 
   const onMove = ev => {
-    if (ev.target !== view || !ghostSp || ghostSp.destroyed) return;
+    if (aborted || ev.target !== view || !ghostSp || ghostSp.destroyed) return;
     const pt = clientToCanvasPoint(ev);
     if (!pt) return;
     const p = snapPt(pt);
     ghostSp.position.set(p.x, p.y);
   };
   const onWheel = ev => {
-    if (!ev.ctrlKey || ev.target !== view) return;
+    if (aborted || !ev.ctrlKey || ev.target !== view) return;
     ev.preventDefault();
     ev.stopPropagation();
     rotDeg = (rotDeg + (ev.deltaY < 0 ? 15 : -15) + 360) % 360;
     if (ghostSp && !ghostSp.destroyed) ghostSp.angle = rotDeg;
   };
   const onDown = async ev => {
-    if (container.destroyed || ev.target !== view) return;
+    if (aborted || container.destroyed || ev.target !== view) return;
     if (ev.button === 2) { ev.preventDefault(); stopActiveCanvasMode(); return; }
     if (ev.button !== 0) return;
     const raw = clientToCanvasPoint(ev);
@@ -337,6 +356,7 @@ export async function startTileStampBrush({
         levels: curLvl ? [curLvl.id] : []
       }]);
     });
+    if (aborted || container.destroyed || !canvas?.ready || canvas.scene?.id !== sceneId) return;
     if (list.length > 1) {
       curIdx = (curIdx + 1) % list.length;
       loadPreview();
@@ -352,12 +372,14 @@ export async function startTileStampBrush({
   beginCanvasMode("tileBrush", {
     title: `Кисть декора (${list.length} изобр.)`,
     hint: "ЛКМ — поставить · Ctrl+Колесо — поворот · ПКМ / Esc — выход",
-    onCleanup: () => {
+    onCleanup: ({ switching = false } = {}) => {
+      aborted = true;
+      loadSeq++;
       view?.removeEventListener("pointermove", onMove, true);
       view?.removeEventListener("pointerdown", onDown, true);
       view?.removeEventListener("wheel", onWheel, true);
-      try { container.parent?.removeChild(container); container.destroy({ children: true }); } catch {}
-      studio?.maximize?.().catch(() => {});
+      try { if (!container.destroyed) { container.parent?.removeChild(container); container.destroy({ children: true }); } } catch {}
+      if (!switching) studio?.maximize?.().catch(() => {});
     }
   });
   return true;

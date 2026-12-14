@@ -231,7 +231,7 @@ export async function onBuffClick(event, target) {
     return;
   }
   if (kind === "zone") {
-    const region = canvas.scene?.regions.get(target.dataset.regionId);
+    const region = canvas?.scene?.regions?.get(target.dataset.regionId);
     if (!region) return;
     if (event.shiftKey) return removeZones([region]);
     const ok = await foundry.applications.api.DialogV2.confirm({
@@ -376,7 +376,7 @@ export async function onEscapeGrapple(event) {
 }
 
 export async function onFlipToken() {
-  const token = this.actor?.token ?? canvas.tokens.controlled.find(t => t.actor?.id === this.actor?.id)?.document;
+  const token = this.actor?.token ?? canvas?.tokens?.controlled?.find(t => t.actor?.id === this.actor?.id)?.document;
   if (token) await flipToken(token);
 }
 
@@ -399,7 +399,7 @@ export async function onNextTurn() { await game.combat?.nextTurn(); }
 
 /** Снять свою зону (у игрока — через ведущего, если область не его). */
 export async function onEndZone(event, target) {
-  const region = canvas.scene?.regions.get(target.dataset.regionId);
+  const region = canvas?.scene?.regions?.get(target.dataset.regionId);
   if (region) await removeZones([region]);
 }
 
@@ -428,7 +428,7 @@ export async function onTargetEnemy(event, target) {
   const id = target.dataset.tokenId;
   let tok = canvas?.tokens?.get(id);
   if (!tok && id && canvas?.scene) {
-    const td = canvas.scene.tokens.get(id);
+    const td = canvas.scene.tokens?.get(id);
     if (td) {
       await switchToDocument(td, { activateLayer: false, control: false, pan: true });
       tok = canvas?.tokens?.get(id);
@@ -436,7 +436,7 @@ export async function onTargetEnemy(event, target) {
   }
   if (!tok) return;
   tok.setTarget(true, { releaseOthers: !event.shiftKey });
-  await canvas.animatePan({ x: tok.center.x, y: tok.center.y, duration: 240 });
+  await canvas?.animatePan?.({ x: tok.center.x, y: tok.center.y, duration: 240 });
   ui.notifications.info(`Цель взята в прицел: ${tok.name}.`);
 }
 

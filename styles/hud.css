@@ -676,3 +676,59 @@ body.vd-no-anim .hm *, body.vd-no-anim .hm *::before, body.vd-no-anim .hm *::aft
 }
 .vd-it-acts button b { font: 600 11px/1 var(--vd-font-head); font-variant-numeric: tabular-nums; color: #f0d68f; }
 .vd-it-acts button:hover { background: linear-gradient(180deg, #5d3e20, #342110); border-color: #e8c56f; }
+
+/* ─── Дрожь медальона и тайное предчувствие (Режиссёр атмосферы) ─── */
+.hm-omen-ring {
+  position: absolute; left: 42px; top: 27px; width: 156px; height: 156px; z-index: 5;
+  border-radius: 50%; pointer-events: none;
+  border: 2px solid var(--hm-omen-c, #e27a62);
+  box-shadow: 0 0 16px var(--hm-omen-g, rgba(226, 122, 98, .75)), inset 0 0 10px var(--hm-omen-g, rgba(226, 122, 98, .45));
+  animation: hm-omen-pulse .85s ease-in-out infinite;
+}
+.hm-omen-ring.hm-t-monster { --hm-omen-c: #e27a62; --hm-omen-g: rgba(212, 86, 56, .75); }
+.hm-omen-ring.hm-t-magic   { --hm-omen-c: #b5a6e6; --hm-omen-g: rgba(149, 124, 201, .78); }
+.hm-omen-ring.hm-t-curse   { --hm-omen-c: #8ec99a; --hm-omen-g: rgba(112, 180, 128, .72); }
+.hm-omen-ring.hm-t-danger  { --hm-omen-c: #f0d68f; --hm-omen-g: rgba(216, 174, 82, .78); }
+.hm-omen-ring.hm-i-high    { animation-duration: .52s; border-width: 2.5px; }
+.hm-omen-ring.hm-i-low     { animation-duration: 1.25s; opacity: .78; }
+@keyframes hm-omen-pulse { 0%, 100% { transform: scale(.97); opacity: .95; } 50% { transform: scale(1.05); opacity: .42; } }
+
+#vd-medallion-omen.vd-mo-banner {
+  position: fixed; left: 50%; bottom: 92px; z-index: 9400; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px;
+  min-width: min(320px, 88vw); max-width: min(500px, 92vw);
+  padding: 9px 12px; border-radius: 3px; font-family: var(--vd-font-body);
+  background-color: rgba(18, 19, 23, .96);
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .07), rgba(0, 0, 0, .34)), var(--vd-s-plate, none);
+  background-size: 100% 100%, 512px 512px; background-blend-mode: normal;
+  border: 1px solid #060708;
+  box-shadow: inset 0 0 0 1px var(--mo-ring, rgba(226, 122, 98, .55)), 0 10px 28px rgba(0, 0, 0, .82);
+  color: #f3ece0; opacity: 1; transition: opacity .3s ease, transform .3s ease;
+}
+body.vd-hud-open #vd-medallion-omen.vd-mo-banner { bottom: 232px; }
+#vd-medallion-omen.vd-mo-monster { --mo-ring: rgba(218, 92, 62, .62); --mo-tone: #f2a28d; }
+#vd-medallion-omen.vd-mo-magic   { --mo-ring: rgba(154, 132, 214, .65); --mo-tone: #d1c4f6; }
+#vd-medallion-omen.vd-mo-curse   { --mo-ring: rgba(124, 192, 140, .58); --mo-tone: #b8e8c3; }
+#vd-medallion-omen.vd-mo-danger  { --mo-ring: rgba(216, 174, 82, .65); --mo-tone: #f5df9f; }
+#vd-medallion-omen.vd-mo-leaving { opacity: 0; transform: translate(-50%, 6px); }
+.vd-mo-ico {
+  width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center;
+  background-color: #101114; border: 1px solid var(--mo-ring, rgba(226, 122, 98, .6));
+  color: var(--mo-tone, #f2a28d); font-size: 14px;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, .85), 0 0 10px var(--mo-ring, rgba(226, 122, 98, .4));
+}
+.vd-mo-body { flex: 1 1 auto; min-width: 0; }
+.vd-mo-tag { font: 700 9.5px/1.15 var(--vd-font-body); letter-spacing: .16em; text-transform: uppercase; color: var(--mo-tone, #f2a28d); margin-bottom: 2px; }
+.vd-mo-text { font: 400 12.5px/1.38 var(--vd-font-body); color: #efe9dc; }
+.vd-mo-close {
+  flex: none; width: 22px; height: 22px; padding: 0; margin: 0; border: 0; background: transparent;
+  color: #a8a091; cursor: var(--cursor-pointer, pointer);
+}
+.vd-mo-close:hover { color: #fff; }
+body.vd-lite #vd-medallion-omen.vd-mo-banner { background-image: none; transition: none; }
+body.vd-lite .hm-omen-ring, body.vd-no-anim .hm-omen-ring { animation: none; }
+body.vd-no-anim #vd-medallion-omen.vd-mo-banner { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hm-omen-ring { animation: none; }
+  #vd-medallion-omen.vd-mo-banner { transition: none; }
+}

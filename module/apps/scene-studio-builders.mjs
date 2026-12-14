@@ -304,12 +304,12 @@ export function startCanvasShapeDraw({
 
   beginCanvasMode("shapeDraw", {
     title, hint,
-    onCleanup: () => {
+    onCleanup: ({ switching = false } = {}) => {
       view?.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("pointermove", onMove, true);
       window.removeEventListener("pointerup", onUp, true);
-      try { g.parent?.removeChild(g); g.destroy(); } catch {}
-      studio?.maximize?.().catch(() => {});
+      try { if (!g.destroyed) { g.parent?.removeChild(g); g.destroy(); } } catch {}
+      if (!switching) studio?.maximize?.().catch(() => {});
     }
   });
   return true;

@@ -829,9 +829,13 @@ registerChatAction("verbalDamage", async message => {
   const uuid = info?.tokenUuid ?? info?.actorUuid;
   const actor = resolveActor(uuid);
   if (!actor) return ui.notifications.warn("Выберите цель или выделите токен того, кто проиграл обмен.");
-  const { value } = currentResolve(actor);
-  const next = Math.max(0, value - v.damage);
-  await asGM("applyResolve", { uuid, amount: v.damage, messageId: message.id });
-  ui.notifications.info(`${actor.name}: Решительность ${value} → ${next}${next <= 0 ? " — проигрывает дуэль" : ""}.`);
+  const k1 = doneKey(uuid);
+  const k2 = doneKey(actor.uuid);
+  if (!game.user.isGM && (v.resolveApplied?.[k1] || v.resolveApplied?.[k2])) {
+    return ui.notifications.info(`Потеря Решительности для «${actor.name}» по этой карточке уже применена.`);
+  }
+  const res = await asGM("applyResolve", { uuid, amount: v.damage, messageId: message.id });
+  if (!res) return null;
+  ui.notifications.info(`${res.name ?? actor.name}: Решительность ${res.from} → ${res.to}${res.to <= 0 ? " — проигрывает дуэль" : ""}.`);
   return null;
 });

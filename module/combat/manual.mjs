@@ -220,6 +220,7 @@ async function applyManualToActor(actor, uuid, data, card) {
   const effectIdsBefore = new Set(actor.effects.map(e => e.id));
   const wasDead = actor.statuses.has("dead");
   const wasDisoriented = actor.statuses.has("disoriented");
+  const wasFallen = Boolean(actor.getFlag("vedmak", "fallen"));
 
   const report = await serialByActor(actor, () => withDeferredFlight(actor, () => applyDamageToActor(actor, data)));
   const dealt = Math.max(0, hpBefore - actor.system.hp.value);
@@ -248,7 +249,8 @@ async function applyManualToActor(actor, uuid, data, card) {
       createdEffectIds: actor.effects.filter(e => !effectIdsBefore.has(e.id)).map(e => e.id),
       wasDead,
       markedDead: !wasDead && actor.statuses.has("dead"),
-      wasDisoriented
+      wasDisoriented,
+      wasFallen
     };
     const patch = { [`flags.vedmak.manualDamage.undo.${doneKey(uuid)}`]: undoEntry };
     const nextContent = injectManualUndoButton(card.content);
@@ -385,7 +387,8 @@ registerGMHandler("undoManualDamage", async ({ messageId }, userId) => {
       if (actor.type === "character" && Number.isFinite(u.adrenalineTemp)) patch["system.adrenaline.tempHp"] = u.adrenalineTemp;
       if ("deathSaves" in actor.system && Number.isFinite(u.deathPenalty)) patch["system.deathSaves.penalty"] = u.deathPenalty;
       if (actor.type === "monster" && Number.isFinite(u.monsterArmor)) patch["system.armor"] = u.monsterArmor;
-      await actor.update(patch, { vedmakNoSirenHeal: true }); // аудит R3 (MECH-8)
+      if (u.wasFallen === false && actor.getFlag("vedmak", "fallen") !== undefined) patch["flags.vedmak.fallen"] = _del;
+      await actor.update(patch, { vedmakNoSirenHeal: true, vedmakUndoDamage: true, vedmakNoHealGlyph: true }); // аудит R3 (MECH-8)
       await undoArmorWear(actor, u.armorDeltas);
 
       const shouldClearDead = u.markedDead ?? (!u.wasDead && actor.statuses.has("dead"));

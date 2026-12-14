@@ -960,6 +960,13 @@ async function performShopVisitHaggle({ storageUuid, heroUuid, markupDelta, buyb
   const hero = heroUuid ? await fromUuid(heroUuid) : null;
   if (!user || storage?.type !== "loot" || storage.system.kind !== "shop") return null;
   if (!user.isGM && (!storage.testUserPermission(user, "OBSERVER") || !hero?.testUserPermission(user, "OWNER"))) return null;
+  if (!user.isGM) {
+    const refusal = shopRefusalReason(storage, hero);
+    if (refusal) {
+      notifyUser(userId, refusal, "warn");
+      return null;
+    }
+  }
 
   const existing = activeVisitHaggle(storage);
   if (existing && !user.isGM) {
@@ -996,11 +1003,15 @@ async function performShopVisitHaggle({ storageUuid, heroUuid, markupDelta, buyb
     const chk = msg.flags.vedmak.check;
     const sf = msg.flags.vedmak.shopHaggle;
     const merchBase = Number(storage.system.merchantSkill ?? 12);
-    const verifiedDc = Math.max(Number(chk.dc ?? sf.merchTotal ?? merchBase) || 0, Math.max(0, merchBase - 10));
+    // Бросок лавочника выполняется на стороне ведущего (activeGM): клиент не может подделать заниженную СЛ.
+    const d = await rollD10();
+    const gmMerchTotal = d.fumble ? Math.max(0, merchBase - d.fumbleValue) : merchBase + d.rollValue;
+    const claimed = Number(chk.dc ?? sf.merchTotal);
+    const verifiedDc = Number.isFinite(claimed) ? Math.max(gmMerchTotal, Math.min(claimed, merchBase + 10)) : gmMerchTotal;
     const computed = computeVisitHaggle(realTotal - verifiedDc);
     safeM = Math.max(-20, Math.min(15, computed.markupDelta));
     safeB = Math.max(-10, Math.min(15, computed.buybackDelta));
-    safeNote = computed.note;
+    safeNote = `${computed.note}, лавочник: ${verifiedDc}`;
   }
 
   const payload = {
@@ -1037,20 +1048,31 @@ export async function haggleShopVisit(storage, { hero = null, skipDialog = false
   hero ??= await chooseHero(storage);
   if (!hero) return null;
   if (!hero.isOwner) return ui.notifications.warn(`Торговаться за «${hero.name}» может его владелец или ведущий.`);
+  if (!game.user.isGM) {
+    const refusal = shopRefusalReason(storage, hero);
+    if (refusal) return refuse(refusal);
+  }
 
   const merchBase = Number(storage.system.merchantSkill ?? 12);
-  const d = await rollD10();
-  const merchTotal = d.fumble ? Math.max(0, merchBase - d.fumbleValue) : merchBase + d.rollValue;
   const nonce = foundry.utils.randomID();
+  let merchTotal = null;
+  if (game.user.isGM) {
+    const d = await rollD10();
+    merchTotal = d.fumble ? Math.max(0, merchBase - d.fumbleValue) : merchBase + d.rollValue;
+  }
   const res = await hero.rollSkill("business", {
     dc: merchTotal,
     skipDialog,
-    subtitle: `Торг в лавке «${storage.name}» (лавочник: ${merchTotal})`,
-    flags: { shopHaggle: { storageUuid: storage.uuid, heroUuid: hero.uuid, merchTotal, nonce } }
+    subtitle: merchTotal !== null
+      ? `Торг в лавке «${storage.name}» (лавочник: ${merchTotal})`
+      : `Торг в лавке «${storage.name}» (лавочник: база ${merchBase} + 1d10)`,
+    flags: { shopHaggle: { storageUuid: storage.uuid, heroUuid: hero.uuid, merchBase, ...(merchTotal !== null ? { merchTotal } : {}), nonce } }
   });
   if (!res) return null;
 
-  const { markupDelta, buybackDelta, note } = computeVisitHaggle(res.total - merchTotal);
+  const { markupDelta, buybackDelta, note } = merchTotal !== null
+    ? computeVisitHaggle(res.total - merchTotal)
+    : { markupDelta: 0, buybackDelta: 0, note: "" };
   const saved = await asGM("shopVisitHaggle", {
     storageUuid: storage.uuid,
     heroUuid: hero.uuid,
@@ -1076,6 +1098,10 @@ export async function openExpandedHaggleDialog(storage, { hero = null, settlemen
   hero ??= await chooseHero(storage);
   if (!hero) return null;
   if (!hero.isOwner) return refuse(`Торговаться за «${hero.name}» может владелец или ведущий.`);
+  if (!game.user.isGM) {
+    const refusal = shopRefusalReason(storage, hero);
+    if (refusal) return refuse(refusal);
+  }
 
   const defaultKey = { village: "village", town: "smallTown", city: "majorCity" }[storage.system.settlementSize] ?? "smallTown";
   let pickedKey = settlement ?? defaultKey;

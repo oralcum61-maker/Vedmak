@@ -13,7 +13,8 @@ const STATE = (globalThis.__vedmakSocketState ??= {
   broadcasts: Object.create(null),
   locks: new Set(),
   queues: new Map(),
-  pending: new Map()
+  pending: new Map(),
+  initialized: false
 });
 const HANDLERS = STATE.handlers;
 const BROADCASTS = STATE.broadcasts;
@@ -23,13 +24,13 @@ const PENDING = STATE.pending;
 
 /** Белый список игровых настроек мира, которые Assistant GM может сохранять через activeGM. */
 const SAFE_WORLD_SETTINGS = new Set([
-  "bankLedger", "contracts", "factions", "customWantedRegions", "diplomatRumors", "mysteries",
-  "calendar", "calendarWeather", "calendarFlow", "calendarHolidays", "calendarHiddenFestivals", "calendarReminders",
+  "bankLedger", "contracts", "factions", "customWantedRegions", "diplomatRumors", "mysteries", "relationMaps",
+  "calendarWeather", "calendarFlow", "calendarHolidays", "calendarHiddenFestivals", "calendarReminders",
   "gmNotes", "gmScreenPins", "councilTowns", "region", "encounterPresets", "settlementTemplates",
   "customScenePresets", "sceneWorkshopPresets", "handoutsArchive", "loreVault", "tomeCustomPresets",
   "wantedPosters", "partyTransport", "activeTravelJourney",
-  "partyBestiary", "progressClocks", "campaignHub", "combatAutoPlaylist", "biomeSceneMap", "chroniclePulseState",
-  "schemaVersion", "migrationsDone", "textEditsSignature", "packFoldersDone"
+  "partyBestiary", "progressClocks", "campaignHub", "combatAutoPlaylist", "atmosphereDirector", "biomeSceneMap", "chroniclePulseState",
+  "migrationsDone", "textEditsSignature", "packFoldersDone"
 ]);
 
 /** Актор по UUID токена или актора. */
@@ -51,17 +52,54 @@ export function resolveActor(uuid) {
  * @param {object} [check] — {base, total, parts, luck, dc}; по умолчанию flags.vedmak.check
  * @param {object} [opts] — {expectedBase, maxExtraMod, expectedDc}
  */
+/**
+ * Проверить, что бросок — честный чистый 1d10 или взрывающийся на 10 (1d10x10) без лишних модификаторов
+ * (min10, x>=2, r, kh и т.п.), с валидными целыми гранями [1..10], честной цепочкой взрывов и пересчитанной суммой.
+ * @returns {{ natural: number, sum: number }|null}
+ */
+function verifyPureD10Roll(r) {
+  if (!r || r.evaluated === false) return null;
+  if (!Array.isArray(r.terms) || r.terms.length !== 1 || !Array.isArray(r.dice) || r.dice.length !== 1) return null;
+  const d = r.dice[0];
+  if (!d || r.terms[0] !== d || Number(d.faces) !== 10 || Number(d.number) !== 1) return null;
+  const mods = Array.isArray(d.modifiers)
+    ? d.modifiers.map(m => String(m ?? "").trim().toLowerCase()).filter(Boolean)
+    : [];
+  const isExploding = mods.length === 1 && mods[0] === "x10";
+  if (mods.length > 0 && !isExploding) return null;
+  const formula = String(r.formula ?? "").replace(/\s+/g, "").toLowerCase();
+  if (isExploding) {
+    if (formula !== "1d10x10") return null;
+  } else {
+    if (formula !== "1d10") return null;
+  }
+  const results = Array.isArray(d.results) ? d.results : [];
+  if (!results.length) return null;
+  if (!isExploding && results.length !== 1) return null;
+  let sum = 0;
+  for (let i = 0; i < results.length; i++) {
+    const x = results[i];
+    if (!x || typeof x !== "object" || x.active === false || x.discarded || x.rerolled) return null;
+    const val = x.result;
+    if (!Number.isInteger(val) || val < 1 || val > 10) return null;
+    // В 1d10x10 взрыв возможен только при выпадении 10 на предыдущем кубике
+    if (i < results.length - 1 && val !== 10) return null;
+    sum += val;
+  }
+  if (!Number.isFinite(Number(r.total)) || Number(r.total) !== sum) return null;
+  return { natural: results[0].result, sum };
+}
+
 export function verifiedCheckTotal(msg, check = msg?.flags?.vedmak?.check, opts = {}) {
   const rolls = msg?.rolls ?? [];
-  if (!rolls.length || !check) return null;
-  const isPureD10 = r => Boolean(
-    r?.terms?.length === 1 && r?.dice?.length === 1
-    && Number(r.dice[0]?.faces) === 10 && Number(r.dice[0]?.number) === 1
-  );
-  if (!isPureD10(rolls[0])) return null;
-  const natural = Number(rolls[0]?.dice?.[0]?.results?.[0]?.result);
+  if (!rolls.length || !check || typeof check !== "object") return null;
+  const main = verifyPureD10Roll(rolls[0]);
+  if (!main) return null;
+  const natural = main.natural;
   const base = Number(check.base);
-  if (!Number.isFinite(natural) || natural < 1 || natural > 10 || !Number.isFinite(base)) return null;
+  if (!Number.isFinite(base)) return null;
+  const luck = Number(check.luck ?? 0);
+  if (!Number.isFinite(luck) || luck < 0) return null;
   const o = opts && typeof opts === "object" ? opts : {};
   if (Number.isFinite(o.expectedBase)) {
     const maxExtra = Number.isFinite(Number(o.maxExtraMod)) ? Number(o.maxExtraMod) : 15;
@@ -72,16 +110,22 @@ export function verifiedCheckTotal(msg, check = msg?.flags?.vedmak?.check, opts 
     if (!Number.isFinite(dcNum) || dcNum < o.expectedDc) return null;
   }
   if (Array.isArray(check.parts)) {
-    const sum = check.parts.reduce((s, p) => s + (Number(p?.value) || 0), 0) + (Number(check.luck) || 0);
-    if (sum !== base) return null;
+    let partsSum = 0;
+    for (const p of check.parts) {
+      const v = Number(p?.value ?? 0);
+      if (!Number.isFinite(v)) return null;
+      partsSum += v;
+    }
+    if (partsSum + luck !== base) return null;
   }
   let total;
   if (natural === 1) {
-    if (!isPureD10(rolls[1])) return null;
-    const fumble = Number(rolls[1]?.total);
-    if (!Number.isFinite(fumble)) return null;
-    total = Math.max(Math.min(base, 0), base - fumble);
-  } else total = base + Number(rolls[0].total);
+    const fumbleRoll = verifyPureD10Roll(rolls[1]);
+    if (!fumbleRoll || fumbleRoll.sum < 1) return null;
+    total = Math.max(Math.min(base, 0), base - fumbleRoll.sum);
+  } else {
+    total = base + main.sum;
+  }
   if (!Number.isFinite(total) || Number(check.total) !== total) return null;
   return total;
 }
@@ -111,25 +155,45 @@ export function userOwnsAny(userId, ...actors) {
   return user.isGM || actors.some(a => a?.testUserPermission(user, "OWNER"));
 }
 
+/** Имеет ли указанный пользователь право менять мировые настройки. */
+function userCanModifyWorldSettings(user) {
+  if (!user) return false;
+  if (typeof user.can === "function") return !!user.can("SETTINGS_MODIFY");
+  return user.role === (CONST.USER_ROLES?.GAMEMASTER ?? 4);
+}
+
 /** Имеет ли текущий пользователь право менять мировые настройки (false у Assistant GM без SETTINGS_MODIFY). */
 export function canModifyWorldSettings() {
-  if (!game.user) return false;
-  if (typeof game.user.can === "function") return !!game.user.can("SETTINGS_MODIFY");
-  return game.user.role === (CONST.USER_ROLES?.GAMEMASTER ?? 4);
+  return userCanModifyWorldSettings(game.user);
 }
 
 /**
  * Безопасная запись мировой настройки: при наличии SETTINGS_MODIFY пишет напрямую,
- * а у Assistant GM пересылает на activeGM через сокет с подтверждением (без краша прав).
+ * а у Assistant GM пересылает на activeGM с правом SETTINGS_MODIFY через сокет с подтверждением.
+ * Возвращает сохранённое значение при успехе или `null` при отказе/ошибке (с явным предупреждением).
  */
 export async function setWorldSetting(key, value) {
   if (canModifyWorldSettings()) {
     return game.settings.set(SYS, key, value);
   }
   if (game.user?.isGM && SAFE_WORLD_SETTINGS.has(key)) {
-    return asGM("setWorldSetting", { key, value });
+    const activeGM = game.users?.activeGM ?? null;
+    if (activeGM && !activeGM.isSelf && userCanModifyWorldSettings(activeGM)) {
+      const saved = await asGM("setWorldSetting", { key, value });
+      if (saved === null && value !== null) {
+        console.warn(`vedmak | activeGM не смог сохранить мировую настройку «${key}»`);
+        ui.notifications?.warn?.(`Не удалось сохранить настройку мира «${key}» через главного ведущего.`);
+      }
+      return saved;
+    }
+    console.warn(`vedmak | нет активного ведущего с правом SETTINGS_MODIFY для настройки «${key}»`);
+    ui.notifications?.warn?.(`Для сохранения «${key}» нужен ведущий с правом «Изменять настройки» (SETTINGS_MODIFY) в сети.`);
+    return null;
   }
   console.warn(`vedmak | нет права SETTINGS_MODIFY для настройки «${key}»`);
+  if (game.user?.isGM) {
+    ui.notifications?.warn?.(`Нет права «Изменять настройки» (SETTINGS_MODIFY) для настройки «${key}».`);
+  }
   return null;
 }
 
@@ -251,8 +315,9 @@ async function runGMHandler(action, entry, data, userId) {
       return null;
     }
   }
+  const keyData = data && typeof data === "object" ? data : {};
   const exec = async () => {
-    const lKey = typeof opts?.lockKey === "function" ? opts.lockKey(data, userId) : null;
+    const lKey = typeof opts?.lockKey === "function" ? opts.lockKey(keyData, userId) : null;
     if (lKey) {
       const fullKey = `${opts.lockGroup ?? action}:${lKey}`;
       if (LOCKS.has(fullKey)) return null;
@@ -261,16 +326,19 @@ async function runGMHandler(action, entry, data, userId) {
     }
     return fn(data, userId);
   };
-  const sKey = typeof opts?.serialKey === "function" ? opts.serialKey(data, userId) : null;
+  const sKey = typeof opts?.serialKey === "function" ? opts.serialKey(keyData, userId) : null;
   if (sKey) return serialByKey(QUEUES, `${opts.queueGroup ?? action}:${sKey}`, exec);
   return exec();
 }
 
 registerGMHandler("setWorldSetting", async ({ key, value } = {}) => {
   if (typeof key !== "string" || !SAFE_WORLD_SETTINGS.has(key)) return null;
-  if (!canModifyWorldSettings()) return null;
+  if (!canModifyWorldSettings()) {
+    console.warn(`vedmak | activeGM не имеет права SETTINGS_MODIFY для настройки «${key}»`);
+    return null;
+  }
   return game.settings.set(SYS, key, value);
-}, { gmOnly: true, queueGroup: "worldSetting", serialKey: ({ key }) => key || null });
+}, { gmOnly: true, queueGroup: "worldSetting", serialKey: ({ key } = {}) => key || null });
 
 /** Разослать всем клиентам (обработчик — registerBroadcast; отправителю не приходит). */
 export function broadcast(action, data) {
@@ -291,21 +359,23 @@ export function notifyUser(userId, message, level = "warn") {
   broadcast("userNotify", { targetUserId: userId, level, message: String(message) });
 }
 
-registerBroadcast("userNotify", ({ targetUserId, level, message }, senderId) => {
-  if (!game.users.get(senderId)?.isGM) return;
+registerBroadcast("userNotify", ({ targetUserId, level, message } = {}, senderId) => {
+  if (!senderId || !game.users.get(senderId)?.isGM) return;
   if (targetUserId && targetUserId !== game.user?.id) return;
   const fn = level === "info" || level === "error" ? level : "warn";
   ui.notifications?.[fn]?.(message);
 });
 
 export function initSocket() {
+  if (STATE.initialized) return;
+  STATE.initialized = true;
   // Отправителя подставляет сервер Foundry вторым аргументом — подделать userId из консоли нельзя.
   game.socket.on(SOCKET, async (msg, userId) => {
     if (!msg || typeof msg !== "object") return;
     // Ответ ACK от activeGM клиенту-отправителю
     if (msg.ack) {
       if (msg.targetUserId && msg.targetUserId !== game.user?.id) return;
-      if (!game.users.get(userId)?.isGM) return;
+      if (!userId || !game.users.get(userId)?.isGM) return;
       const pending = PENDING.get(msg.ack);
       if (!pending) return;
       clearTimeout(pending.timer);

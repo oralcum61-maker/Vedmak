@@ -99,6 +99,17 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
   sceneNotesPreview = false;
   #notesTimer = null;
   #sceneNotesTimer = null;
+  #pendingSceneNotes = null;
+
+  #flushSceneNotes() {
+    clearTimeout(this.#sceneNotesTimer);
+    this.#sceneNotesTimer = null;
+    const pending = this.#pendingSceneNotes;
+    this.#pendingSceneNotes = null;
+    if (!pending?.sceneId) return;
+    const sc = game.scenes?.get(pending.sceneId);
+    if (sc) sc.setFlag(SYS, "sceneNotes", pending.value).catch(() => {});
+  }
 
   static open() {
     if (!game.user.isGM) return refuse("Экран ведущего — только для ведущего.");
@@ -341,8 +352,8 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
     return [...await pack.getIndex()].map(e => ({ uuid: e.uuid, name: e.name })).sort((a, b) => compareRu(a.name, b.name));
   }
 
-  _onRender(context, options) {
-    super._onRender?.(context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     const root = this.element;
     // Части перерисовываются по отдельности: слушатель вешается на элемент один раз
     const on = (el, type, fn) => {
@@ -369,17 +380,24 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       setWorldSetting("gmNotes", notes.value).catch(err => console.warn("vedmak | gmNotes", err));
     });
     const sceneNotesEl = root.querySelector("textarea[name=sceneNotes]");
+    if (sceneNotesEl) {
+      const currentSceneId = canvas?.scene?.id ?? "";
+      if (this.#pendingSceneNotes?.sceneId && this.#pendingSceneNotes.sceneId !== currentSceneId) {
+        this.#flushSceneNotes();
+      }
+      sceneNotesEl.dataset.sceneId = currentSceneId;
+    }
     on(sceneNotesEl, "input", () => {
+      const sid = sceneNotesEl.dataset.sceneId || canvas?.scene?.id || "";
+      if (!sid) return;
+      this.#pendingSceneNotes = { sceneId: sid, value: sceneNotesEl.value };
       clearTimeout(this.#sceneNotesTimer);
-      this.#sceneNotesTimer = setTimeout(() => {
-        this.#sceneNotesTimer = null;
-        canvas?.scene?.setFlag(SYS, "sceneNotes", sceneNotesEl.value).catch(() => {});
-      }, 600);
+      this.#sceneNotesTimer = setTimeout(() => this.#flushSceneNotes(), 600);
     });
     on(sceneNotesEl, "change", () => {
-      clearTimeout(this.#sceneNotesTimer);
-      this.#sceneNotesTimer = null;
-      canvas?.scene?.setFlag(SYS, "sceneNotes", sceneNotesEl.value).catch(() => {});
+      const sid = sceneNotesEl.dataset.sceneId || canvas?.scene?.id || "";
+      if (sid) this.#pendingSceneNotes = { sceneId: sid, value: sceneNotesEl.value };
+      this.#flushSceneNotes();
     });
     const skillSel = root.querySelector("select[name=skill]");
     if (skillSel && !skillSel.querySelector('optgroup[data-gs-stats]')) {
@@ -460,6 +478,7 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       const notes = this.element?.querySelector("textarea[name=gmNotes]");
       if (notes) setWorldSetting("gmNotes", notes.value).catch(err => console.warn("vedmak | gmNotes", err));
     }
+    this.#flushSceneNotes();
     return super.close(options);
   }
 
@@ -580,6 +599,7 @@ export class GmScreen extends HandlebarsApplicationMixin(ApplicationV2) {
       bestiary: () => v.bestiary?.open?.(),
       clocks: () => v.clocks?.open?.(),
       soundboard: () => v.soundboard?.open?.(),
+      atmosphere: () => v.atmosphere?.open?.(),
       handouts: () => v.handouts?.open?.(),
       campaignHub: () => v.campaignHub?.open?.(),
       gmGenerators: () => v.gmGenerators?.open?.(),

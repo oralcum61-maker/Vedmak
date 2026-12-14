@@ -357,7 +357,14 @@ export async function applyPokerCheatFace(players, state, uuid, rawFace) {
   p.cheatCheck = { sleight: sleightTotal, notice: noticeDc, caught, exposed: false };
 
   return {
-    lines: [`${esc(p.name)} незаметно подправляет кость → ${p.dice.join(" ")} — ${pokerEval(p.dice).detail}.`],
+    caught,
+    cheaterUuid: p.uuid,
+    lines: caught
+      ? [`${esc(p.name)} пытается подправить кость, но допускает оплошность → ${p.dice.join(" ")} — ${pokerEval(p.dice).detail}.`]
+      : [],
+    whisperLines: caught
+      ? []
+      : [`${esc(p.name)} незаметно подправляет кость → ${p.dice.join(" ")} — ${pokerEval(p.dice).detail}.`],
     gmNote: caught
       ? `Тайная проверка шулерства: Ловк. рук ${sleightTotal} против Внимания ${noticeDc} — ${p.name} замечен!`
       : `Тайная проверка шулерства: Ловк. рук ${sleightTotal} против Внимания ${noticeDc} — подлог прошёл незамеченным.`,

@@ -15,6 +15,10 @@ export const HANDOUTS_ARCHIVE_SETTING = "handoutsArchive";
 const HANDOUTS_ARCHIVE_MAX = 50;
 const GM_HANDOUT_SECRETS = new Map();
 const GM_HANDOUT_TARGETS = new Map();
+const GM_HANDOUT_ATTEMPTS = new Map();
+const CONSUMED_HANDOUT_NONCES = new Set();
+let closeActiveArtSpotlight = null;
+let closeActiveHandoutOverlay = null;
 
 function safeImg(src) {
   const s = String(src ?? "").trim();
@@ -24,17 +28,20 @@ function safeImg(src) {
 }
 
 function lookupGmHandoutSecret(handoutId) {
-  if (!handoutId) return null;
+  if (!game.user?.isGM || !handoutId) return null;
   if (GM_HANDOUT_SECRETS.has(handoutId)) return GM_HANDOUT_SECRETS.get(handoutId);
   const archived = readHandoutsArchive().items.find(x => x.id === handoutId);
   if (!archived) return null;
+  const targetUsers = GM_HANDOUT_TARGETS.has(handoutId)
+    ? (GM_HANDOUT_TARGETS.get(handoutId) ?? [])
+    : (Array.isArray(archived.targetUsers) ? [...archived.targetUsers] : []);
   return {
     id: archived.id,
     title: archived.title,
     secretBody: archived.secretBody,
     secretSkill: archived.secretSkill,
     secretDc: archived.secretDc,
-    targetUsers: GM_HANDOUT_TARGETS.get(handoutId) ?? []
+    targetUsers
   };
 }
 
@@ -47,6 +54,7 @@ export const HANDOUT_STYLES = {
 };
 
 export function readHandoutsArchive() {
+  if (!game.user?.isGM) return { v: 1, items: [] };
   try {
     const raw = game.settings.get(SYSTEM_ID, HANDOUTS_ARCHIVE_SETTING);
     if (raw && Array.isArray(raw.items)) return foundry.utils.deepClone(raw);
@@ -73,6 +81,9 @@ export async function saveHandoutToArchive(payload) {
   const store = readHandoutsArchive();
   const sig = handoutSignature({ ...payload, img });
   const prev = store.items.find(x => (payload.id && x.id === payload.id) || handoutSignature(x) === sig);
+  const targetUsers = Array.isArray(payload.targetUsers)
+    ? [...new Set(payload.targetUsers.map(String).filter(Boolean))]
+    : (Array.isArray(prev?.targetUsers) ? [...prev.targetUsers] : []);
   const entry = {
     id: prev?.id || payload.id || foundry.utils.randomID(),
     title: payload.title,
@@ -83,6 +94,7 @@ export async function saveHandoutToArchive(payload) {
     secretBody: payload.secretBody,
     secretSkill: payload.secretSkill,
     secretDc: payload.secretDc,
+    targetUsers,
     createdAt: Date.now()
   };
   const rest = store.items.filter(x => x.id !== entry.id && handoutSignature(x) !== sig);
@@ -110,6 +122,7 @@ export function renderArtSpotlightOverlay(data) {
   if (Array.isArray(data.targetUsers) && data.targetUsers.length && !game.user?.isGM && !data.targetUsers.includes(game.user?.id)) {
     return;
   }
+  closeActiveArtSpotlight?.();
   document.getElementById("vd-art-spotlight")?.remove();
   const wrap = document.createElement("div");
   wrap.id = "vd-art-spotlight";
@@ -123,11 +136,13 @@ export function renderArtSpotlightOverlay(data) {
         ${data.subtitle ? `<p>${esc(data.subtitle)}</p>` : ""}
       </div>` : ""}
     </div>`;
+  const onKey = ev => { if (ev.key === "Escape") close(); };
   const close = () => {
     wrap.remove();
     window.removeEventListener("keydown", onKey);
+    if (closeActiveArtSpotlight === close) closeActiveArtSpotlight = null;
   };
-  const onKey = ev => { if (ev.key === "Escape") close(); };
+  closeActiveArtSpotlight = close;
   wrap.addEventListener("click", ev => {
     if (ev.target === wrap || ev.target.closest(".vd-spotlight-close")) close();
   });
@@ -162,6 +177,7 @@ export function renderHandoutOverlay(data) {
   if (Array.isArray(data.targetUsers) && data.targetUsers.length && !game.user?.isGM && !data.targetUsers.includes(game.user?.id)) {
     return;
   }
+  closeActiveHandoutOverlay?.();
   document.getElementById("vd-handout-overlay")?.remove();
   const styleKey = HANDOUT_STYLES[data.style] ? data.style : "letter";
   const skillLabel = SKILLS[data.secretSkill]?.label ?? "Внимание";
@@ -197,11 +213,13 @@ export function renderHandoutOverlay(data) {
       </div>` : ""}
     </article>`;
 
+  const onKey = ev => { if (ev.key === "Escape") close(); };
   const close = () => {
     wrap.remove();
     window.removeEventListener("keydown", onKey);
+    if (closeActiveHandoutOverlay === close) closeActiveHandoutOverlay = null;
   };
-  const onKey = ev => { if (ev.key === "Escape") close(); };
+  closeActiveHandoutOverlay = close;
   wrap.addEventListener("click", async ev => {
     if (ev.target === wrap || ev.target.closest(".vd-spotlight-close")) return close();
     if (img && ev.target.closest('[data-act="zoomImg"]')) {
@@ -210,25 +228,26 @@ export function renderHandoutOverlay(data) {
       return;
     }
     const dec = ev.target.closest('[data-act="decode"]');
-    if (!dec) return;
+    if (!dec || dec.disabled) return;
     const actor = canvas?.tokens?.controlled?.find(t => t.actor?.isOwner && t.actor.type === "character")?.actor
       ?? game.user.character
       ?? game.actors.find(a => a.type === "character" && a.isOwner);
     if (!actor) return ui.notifications.warn("Выберите своего персонажа для проверки.");
     dec.disabled = true;
     const nonce = foundry.utils.randomID();
-    const res = await actor.rollSkill(data.secretSkill || "awareness", {
-      dc: secretDc,
-      subtitle: `Раздатка: ${data.title || "Записка"}`,
-      flags: { handoutDecode: { handoutId: data.id || "", nonce } }
-    });
-    if (!res) {
+    let res = null;
+    try {
+      res = await actor.rollSkill(data.secretSkill || "awareness", {
+        dc: secretDc,
+        subtitle: `Раздатка: ${data.title || "Записка"}`,
+        flags: { handoutDecode: { handoutId: data.id || "", nonce } }
+      });
+    } catch {
       dec.disabled = false;
       return;
     }
-    if (!res.success) {
+    if (!res) {
       dec.disabled = false;
-      ui.notifications.info("Скрытых деталей заметить не удалось.");
       return;
     }
     const ack = await asGM("decodeHandoutSecret", { handoutId: data.id || "", actorUuid: actor.uuid, nonce });
@@ -240,6 +259,10 @@ export function renderHandoutOverlay(data) {
         openEl.removeAttribute("hidden");
       }
       playSound("ui-success");
+    } else if (ack?.locked || !res.success) {
+      dec.disabled = true;
+      dec.textContent = "Попытка использована";
+      ui.notifications.info(ack?.error || "Скрытых деталей заметить не удалось.");
     } else {
       dec.disabled = false;
       ui.notifications.warn(ack?.error || "Скрытых деталей заметить не удалось.");
@@ -254,13 +277,14 @@ export function renderHandoutOverlay(data) {
 async function handleDecodeHandoutSecret({ handoutId, actorUuid, nonce = "" } = {}, userId) {
   const user = game.users.get(userId);
   if (!user || !handoutId) return { ok: false, error: "Раздатка не найдена." };
-  const entry = lookupGmHandoutSecret(String(handoutId));
+  const hid = String(handoutId);
+  const entry = lookupGmHandoutSecret(hid);
   const rawSecret = String(entry?.secretBody ?? "").trim();
   if (!entry || !rawSecret) return { ok: false, error: "Скрытые сведения не найдены." };
 
   const targets = Array.isArray(entry.targetUsers) && entry.targetUsers.length
     ? entry.targetUsers
-    : (GM_HANDOUT_TARGETS.get(String(handoutId)) ?? []);
+    : (GM_HANDOUT_TARGETS.get(hid) ?? []);
   if (!user.isGM && targets.length && !targets.includes(user.id)) {
     return { ok: false, error: "У вас нет доступа к этой раздатке." };
   }
@@ -273,44 +297,58 @@ async function handleDecodeHandoutSecret({ handoutId, actorUuid, nonce = "" } = 
     return { ok: false, error: "Нет прав на выбранного персонажа." };
   }
 
+  const attemptKey = `${hid}:${userId}:${actor.id}`;
+  const prevAttempt = GM_HANDOUT_ATTEMPTS.get(attemptKey);
+  if (prevAttempt) {
+    if (prevAttempt.ok) return { ok: true, secretHtml };
+    return { ok: false, locked: true, error: "Этот персонаж уже пытался осмотреть эту раздатку." };
+  }
+
+  const cleanNonce = String(nonce ?? "").trim();
+  if (!cleanNonce || cleanNonce.length > 64) {
+    return { ok: false, error: "Требуется подтверждённая проверка навыка." };
+  }
+  if (CONSUMED_HANDOUT_NONCES.has(cleanNonce)) {
+    return { ok: false, error: "Эта проверка уже была использована." };
+  }
+
   const secretSkill = SKILLS[entry.secretSkill] ? entry.secretSkill : "awareness";
   const secretDc = Math.max(5, Math.min(30, Number(entry.secretDc) || 14));
   const skillLabel = SKILLS[secretSkill]?.label ?? secretSkill;
 
-  if (nonce) {
-    const rawBase = actor.system?.skills?.[secretSkill]?.base;
-    const verifyOpts = { expectedDc: secretDc };
-    if (Number.isFinite(Number(rawBase))) {
-      verifyOpts.expectedBase = Number(rawBase);
-      verifyOpts.maxExtraMod = 15 + Math.max(0, Number(actor.system?.luck?.max) || 0);
-    }
-    const msg = await findRecentMessage(m => {
-      if ((m.author?.id ?? m.user?.id) !== userId) return false;
-      if (!m.rolls?.length || m.speaker?.actor !== actor.id) return false;
-      if (m.getFlag(SYSTEM_ID, "handoutDecodeUsed")) return false;
-      const hd = m.flags?.[SYSTEM_ID]?.handoutDecode;
-      const chk = m.flags?.[SYSTEM_ID]?.check;
-      if (!hd || !chk) return false;
-      if (hd.handoutId !== String(handoutId) || hd.nonce !== String(nonce)) return false;
-      if (chk.title !== skillLabel) return false;
-      return verifiedCheckTotal(m, chk, verifyOpts) !== null;
-    });
-    if (!msg) return { ok: false, error: "Не найдена подтверждённая проверка для расшифровки." };
-    const chk = msg.flags[SYSTEM_ID].check;
-    const realTotal = verifiedCheckTotal(msg, chk, verifyOpts);
-    if (realTotal === null || realTotal <= secretDc) {
-      return { ok: false, error: "Скрытых деталей заметить не удалось." };
-    }
-    await msg.setFlag(SYSTEM_ID, "handoutDecodeUsed", true).catch(() => null);
-    return { ok: true, secretHtml };
+  const rawBase = actor.system?.skills?.[secretSkill]?.base;
+  const verifyOpts = { expectedDc: secretDc };
+  if (Number.isFinite(Number(rawBase))) {
+    verifyOpts.expectedBase = Number(rawBase);
+    verifyOpts.maxExtraMod = 15 + Math.max(0, Number(actor.system?.luck?.max) || 0);
   }
-
-  const res = await actor.rollSkill(secretSkill, {
-    dc: secretDc,
-    skipDialog: true,
-    subtitle: `Раздатка: ${entry.title || "Записка"}`
+  const msg = await findRecentMessage(m => {
+    if ((m.author?.id ?? m.user?.id) !== userId) return false;
+    if (!m.rolls?.length || m.speaker?.actor !== actor.id) return false;
+    if (m.getFlag(SYSTEM_ID, "handoutDecodeUsed")) return false;
+    const hd = m.flags?.[SYSTEM_ID]?.handoutDecode;
+    const chk = m.flags?.[SYSTEM_ID]?.check;
+    if (!hd || !chk) return false;
+    if (hd.handoutId !== hid || hd.nonce !== cleanNonce) return false;
+    if (chk.title !== skillLabel) return false;
+    return verifiedCheckTotal(m, chk, verifyOpts) !== null;
   });
-  if (!res?.success) return { ok: false, error: "Скрытых деталей заметить не удалось." };
+  if (!msg) return { ok: false, error: "Не найдена подтверждённая проверка для расшифровки." };
+  const chk = msg.flags[SYSTEM_ID].check;
+  const realTotal = verifiedCheckTotal(msg, chk, verifyOpts);
+  const passed = realTotal !== null && realTotal > secretDc;
+  await msg.setFlag(SYSTEM_ID, "handoutDecodeUsed", true).catch(() => null);
+  CONSUMED_HANDOUT_NONCES.add(cleanNonce);
+  if (CONSUMED_HANDOUT_NONCES.size > 500) {
+    CONSUMED_HANDOUT_NONCES.delete(CONSUMED_HANDOUT_NONCES.values().next().value);
+  }
+  GM_HANDOUT_ATTEMPTS.set(attemptKey, { ok: passed, at: Date.now() });
+  if (GM_HANDOUT_ATTEMPTS.size > 500) {
+    GM_HANDOUT_ATTEMPTS.delete(GM_HANDOUT_ATTEMPTS.keys().next().value);
+  }
+  if (!passed) {
+    return { ok: false, locked: true, error: "Скрытых деталей заметить не удалось." };
+  }
   return { ok: true, secretHtml };
 }
 
@@ -334,6 +372,14 @@ export async function showWitcherHandout(opts = {}) {
   if (!opts.skipArchive) {
     const archived = await saveHandoutToArchive({ ...payload, id: handoutId });
     if (archived?.id) handoutId = archived.id;
+  }
+
+  GM_HANDOUT_TARGETS.set(handoutId, [...payload.targetUsers]);
+  if (GM_HANDOUT_TARGETS.size > 100) {
+    GM_HANDOUT_TARGETS.delete(GM_HANDOUT_TARGETS.keys().next().value);
+  }
+  for (const k of GM_HANDOUT_ATTEMPTS.keys()) {
+    if (k.startsWith(`${handoutId}:`)) GM_HANDOUT_ATTEMPTS.delete(k);
   }
 
   if (payload.secretBody) {
@@ -456,7 +502,10 @@ export class HandoutsSpotlightApp extends HandlebarsApplicationMixin(Application
   static open() {
     if (!game.user?.isGM) return refuse("Раздатки доступны только ведущему.");
     const existing = foundry.applications.instances.get(this.DEFAULT_OPTIONS.id);
-    if (existing) { existing.render({ force: true }); existing.bringToFront?.(); return existing; }
+    if (existing) {
+      Promise.resolve(existing.render({ force: true })).then(() => { if (existing.rendered) existing.bringToFront?.(); });
+      return existing;
+    }
     const app = new this();
     app.render({ force: true });
     return app;
@@ -479,6 +528,9 @@ export class HandoutsSpotlightApp extends HandlebarsApplicationMixin(Application
   }
 
   async _prepareContext() {
+    if (!game.user?.isGM) {
+      return { styles: [], players: [], skills: [], draft: this.#draft, archive: [], tomes: [] };
+    }
     const players = game.users.filter(u => !u.isGM).map(u => ({ id: u.id, name: u.name }));
     const skills = Object.entries(SKILLS)
       .map(([key, s]) => ({ key, label: s.label, selected: key === this.#draft.secretSkill }))

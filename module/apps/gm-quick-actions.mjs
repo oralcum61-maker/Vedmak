@@ -169,7 +169,7 @@ async function realizeQuickNpc(message, { spawnOnScene = false, openSheet = fals
     if (existing) {
       if (spawnOnScene && canvas?.scene) {
         const { spawnPlacementFor } = await import("../core/levels.mjs");
-        const place = spawnPlacementFor(canvas.scene);
+        const place = spawnPlacementFor(null, canvas.scene);
         const gs = canvas.scene.grid?.size || 100;
         const cx = Math.round((canvas.stage?.pivot?.x ?? canvas.scene.width / 2) / gs) * gs;
         const cy = Math.round((canvas.stage?.pivot?.y ?? canvas.scene.height / 2) / gs) * gs;
@@ -669,6 +669,11 @@ async function performTableLootClaim({ messageId, op, actorId, itemIdx }, userId
     if (it.itemData) {
       const obj = foundry.utils.deepClone(it.itemData);
       delete obj._id;
+      if (obj.system && typeof obj.system === "object") {
+        if ("equipped" in obj.system) obj.system.equipped = false;
+        if ("inside" in obj.system) obj.system.inside = "";
+        if ("stored" in obj.system) obj.system.stored = false;
+      }
       await actor.createEmbeddedDocuments("Item", [obj]);
     } else {
       await actor.createEmbeddedDocuments("Item", [{ name: it.name, type: "gear", img: it.img, system: { quantity: it.qty || 1 } }]);
@@ -884,10 +889,10 @@ export function registerGmQuickActions() {
   handlersRegistered = true;
 
   registerGMHandler("tableLootClaim", (payload, userId) => performTableLootClaim(payload, userId ?? game.user?.id), {
-    serialKey: ({ messageId }) => messageId || null
+    serialKey: ({ messageId } = {}) => messageId || null
   });
   registerGMHandler("recordPromptCheck", (payload, userId) => recordPromptCheckResult(payload, userId ?? game.user?.id), {
-    serialKey: ({ messageId }) => messageId || null
+    serialKey: ({ messageId } = {}) => messageId || null
   });
 
   registerChatAction("quickNpcSpawn", msg => realizeQuickNpc(msg, { spawnOnScene: true, openSheet: false }));

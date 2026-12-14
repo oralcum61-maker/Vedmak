@@ -40,14 +40,55 @@ function clearPendingFx() {
 const COLD_RE = /аард|мороз|лёд|лед|холод|северный ветер|стуж|иней/i;
 const FIRE_RE = /игни|огн|плам|сон дракона|танцующая звезда|пожар|пепл/i;
 
-/** Токен на открытой сцене по {tokenUuid, actorUuid}; спрятанный — только ведущему. */
+/** Виден ли указанный этаж на текущем уровне просмотра клиента. */
+function canSeeLevel(lvlId) {
+  const scene = canvas?.scene;
+  if (!canvas?.ready || !scene || (scene.levels?.size ?? 0) <= 1) return true;
+  const curId = canvas?.level?.id;
+  if (!curId || !lvlId || lvlId === curId) return true;
+  return !!canvas?.level?.visibility?.levels?.has?.(lvlId);
+}
+
+/** Виден ли конкретный токен на текущем активном этаже сцены (чтобы вспышки, кровь и цифры с других этажей не рисовались поверх). */
+function tokenVisibleOnLevel(token) {
+  const scene = canvas?.scene;
+  if (!token?.document || !canvas?.ready || !scene) return false;
+  if (token.document.parent?.id !== scene.id) return false;
+  if ((scene.levels?.size ?? 0) <= 1) return true;
+  const curId = canvas?.level?.id;
+  if (!curId) return true;
+  const lvlId = tokenLevelId(token.document);
+  if (lvlId) return canSeeLevel(lvlId);
+  if (typeof token.document.includedInLevel === "function") {
+    try { return !!token.document.includedInLevel(curId); } catch {}
+  }
+  return true;
+}
+
+/** Токен на открытой сцене и видимом этаже по {tokenUuid, actorUuid}; спрятанный — только ведущему. */
 function tokenOf(ref) {
-  if (!ref || !canvas?.ready) return null;
-  let token = ref.tokenUuid ? fromUuidSync(ref.tokenUuid)?.object ?? null : null;
-  if (!token && ref.actorUuid) token = fromUuidSync(ref.actorUuid)?.getActiveTokens?.(true)?.[0] ?? null;
-  if (!token || token.document?.parent?.id !== canvas.scene?.id) return null;
-  if (token.document.hidden && !game.user.isGM) return null;
-  return token;
+  if (!ref || !canvas?.ready || !canvas?.scene) return null;
+  const ok = t => {
+    if (!t || t.document?.parent?.id !== canvas?.scene?.id) return false;
+    if (t.document.hidden && !game.user?.isGM) return false;
+    return tokenVisibleOnLevel(t);
+  };
+  if (ref.tokenUuid) {
+    let td = null;
+    try { td = fromUuidSync(ref.tokenUuid); } catch { /* ignore */ }
+    const token = td?.object ?? null;
+    if (ok(token)) return token;
+    // Конкретный токен на этой сцене скрыт или на другом этаже — не подменяем другим токеном того же актёра
+    if (td?.parent?.id === canvas?.scene?.id) return null;
+  }
+  if (ref.actorUuid) {
+    let a = null;
+    try { a = fromUuidSync(ref.actorUuid); } catch { /* ignore */ }
+    const list = a?.getActiveTokens?.(true) ?? [];
+    const found = list.find(ok);
+    if (found) return found;
+  }
+  return null;
 }
 
 const tokenOfActor = actor => (actor ? tokenOf({ tokenUuid: actor.token?.uuid, actorUuid: actor.uuid }) : null);
@@ -56,25 +97,24 @@ const tokenOfActor = actor => (actor ? tokenOf({ tokenUuid: actor.token?.uuid, a
 function levelVisibleOnCanvas(ref, zone = null) {
   const scene = canvas?.scene;
   if (!canvas?.ready || !scene || (scene.levels?.size ?? 0) <= 1) return true;
-  const curId = canvas.level?.id;
+  const curId = canvas?.level?.id;
   if (!curId) return true;
-  const canSee = lvlId => !lvlId || lvlId === curId || !!canvas.level?.visibility?.levels?.has?.(lvlId);
   if (zone?.regionId) {
     const reg = scene.regions?.get(zone.regionId);
     if (reg) return docInLevel(reg, curId, scene);
   }
-  if (zone?.level) return canSee(zone.level);
+  if (zone?.level) return canSeeLevel(zone.level);
   if (ref?.tokenUuid) {
     try {
       const td = fromUuidSync(ref.tokenUuid);
-      if (td?.parent?.id === scene.id) return canSee(tokenLevelId(td));
+      if (td?.parent?.id === scene.id) return canSeeLevel(tokenLevelId(td));
     } catch { /* ignore */ }
   }
   if (ref?.actorUuid) {
     try {
       const a = fromUuidSync(ref.actorUuid);
-      const td = a?.token ?? scene.tokens?.find(t => t.actorId === a?.id) ?? null;
-      if (td?.parent?.id === scene.id) return canSee(tokenLevelId(td));
+      const tokens = a?.token ? [a.token] : (scene.tokens?.filter(t => t.actorId === a?.id) ?? []);
+      if (tokens.length) return tokens.some(td => td?.parent?.id === scene.id && canSeeLevel(tokenLevelId(td)));
     } catch { /* ignore */ }
   }
   return true;
@@ -177,13 +217,13 @@ function onDefense(d) {
     if (spell) {
       const color = ELEMENT_COLORS[spell.element] ?? ELEMENT_COLORS.mixed;
       if (!d.attack.noDamage) sfx(hitSound, { volume: 0.85 });
-      show("arcaneBurst", { at, scaleToObject: 1.4 }, () => S.impact(to, { color, scale: crit ? 1.4 : 1 }));
-    } else if (sceneOn() && jb2aReady() && playSteps(hitSteps(d), { from: attacker, to: at })) {
+      if (at) show("arcaneBurst", { at, scaleToObject: 1.4 }, () => S.impact(to, { color, scale: crit ? 1.4 : 1 }));
+    } else if (at && sceneOn() && jb2aReady() && playSteps(hitSteps(d), { from: attacker, to: at })) {
       // JB2A: удар по типу урона (кровь, укол, дробящий), у чудовищ — когти, укус, удар
       sfx(hitSound);
     } else if (d.attack?.isRanged) {
       sfx(hitSound);
-      show("impact", { at, scaleToObject: 1.3 }, () => S.impact(to, { scale: crit ? 1.4 : 1 }));
+      if (at) show("impact", { at, scaleToObject: 1.3 }, () => S.impact(to, { scale: crit ? 1.4 : 1 }));
     } else {
       sfx(hitSound);
       const heavy = d.attack?.attackType === "strong" || d.attack?.attackType === "charge";
@@ -192,8 +232,10 @@ function onDefense(d) {
       const name = String(w.name ?? "").toLowerCase();
       const kind = w.unarmed ? "unarmed" : w.category === "natural" ? (name.includes("укус") || name.includes("клык") ? "bite" : "claws")
         : heavy || crit ? "slashHeavy" : "slash";
-      show(kind, { at, rotateTowards: attacker ?? undefined, scaleToObject: kind === "slash" || kind === "slashHeavy" ? 1.6 : 1.2 },
-        () => S.slash(to, from, { heavy: heavy || crit }));
+      if (at) {
+        show(kind, { at, rotateTowards: attacker ?? undefined, scaleToObject: kind === "slash" || kind === "slashHeavy" ? 1.6 : 1.2 },
+          () => S.slash(to, from, { heavy: heavy || crit }));
+      }
     }
     if (crit && sceneOn() && to) S.floatText(to, d.critLabel || "Критическое!", 0xff9a7a);
     // Следы боя на полу: гарь от огня, иней от холода/Аарда, кровь при крите
@@ -212,7 +254,7 @@ function onDefense(d) {
   const kind = d.defense;
   if (kind === "block" || kind === "parry" || kind === "brawlBlock") {
     sfx(kind === "parry" ? "parry" : "block");
-    if (!(sceneOn() && jb2aReady() && playSteps(blockSteps(kind), { from: attacker, to: at }))) {
+    if (at && !(sceneOn() && jb2aReady() && playSteps(blockSteps(kind), { from: attacker, to: at }))) {
       show("sparks", { at, scaleToObject: 1 }, () => S.sparks(to, from));
     }
     if (sceneOn() && to) S.floatText(to, kind === "parry" ? "Парирование" : "Блок", 0xe8c97a);
@@ -243,7 +285,7 @@ async function onCast(f) {
   const caster = tokenOf(a.attacker);
   const from = S.pointOf(caster);
   if (!f.cast?.works) {
-    playSound("ui-fail");
+    if (levelVisibleOnCanvas(a.attacker)) playSound("ui-fail");
     if (sceneOn() && from) S.fizzle(from, 0x9a8ac0);
     return;
   }
@@ -257,8 +299,9 @@ async function onCast(f) {
   // Направление конуса: зона, иначе первая цель, иначе взгляд токена
   const origin = zone ? { x: zone.x, y: zone.y } : from;
   let dir = 0;
+  const targetPt = target ? S.pointOf(target) : null;
   if (zone?.type === "cone") dir = Math.toRadians(zone.rotation ?? 0);
-  else if (target && from) dir = Math.atan2(S.pointOf(target).y - from.y, S.pointOf(target).x - from.x);
+  else if (targetPt && from) dir = Math.atan2(targetPt.y - from.y, targetPt.x - from.x);
   else if (caster) dir = Math.toRadians((caster.document.rotation ?? 0) + 90);
   const length = zone ? (zone.radius ?? 4 * s) / s : 4;
   const width = zone?.type === "cone" ? Math.toRadians(zone.angle ?? 53) : 0.9;
@@ -291,7 +334,7 @@ async function onCast(f) {
 
   // Своя анимация JB2A под это заклинание (spell-fx.mjs), если модули стоят; иначе — свои эффекты ниже
   const recipe = sceneOn() && levelVisible ? (await loadSpellFx()).spellFxFor(a.label) : null;
-  if (recipe && playSpellFx(recipe, { caster, targets, zone, origin, dir, length })) {
+  if (sceneOn() && recipe && playSpellFx(recipe, { caster, targets, zone, origin, dir, length })) {
     const resolved = spellKind === "hex" ? "hex"
       : spellKind === "ritual" ? "ritual"
         : (recipe.sound ?? castSound);
@@ -327,6 +370,11 @@ async function onCast(f) {
     }
   }
   sfx(castSound);
+  if (spellKind === "ritual") {
+    const center = zone && zone.type !== "cone" ? { x: zone.x, y: zone.y } : from;
+    showHere("yrden", { at: center, size: Math.max(2, length * 2) }, () => S.yrden(center, zone ? length : 1.5));
+    return;
+  }
   if (zone?.type === "cone") {
     if (element === "fire") showHere("igni", { at: caster ?? origin, to: toward }, () => S.igni(origin, dir, length, width));
     else showHere("aard", { at: caster ?? origin, to: toward }, () => S.aard(origin, dir, length, width));
@@ -359,14 +407,14 @@ function onAlchemy(al) {
   switch (fx.kind) {
     case "drink":
     case "apply": {
-      playSound(fx.kind === "drink" ? "drink" : "oil");
+      if (levelVisibleOnCanvas({ actorUuid: al.actorUuid })) playSound(fx.kind === "drink" ? "drink" : "oil");
       const color = POTION_COLORS[fx.color] ?? (fx.kind === "apply" ? 0xe8c97a : 0x8fd27a);
-      show("drink", { at: token, scaleToObject: 1.4 }, () => S.drink(at, color));
+      if (token) show("drink", { at: token, scaleToObject: 1.4 }, () => S.drink(at, color));
       return;
     }
     case "oil":
-      playSound("oil");
-      show("glint", { at: token, scaleToObject: 1.2 }, () => S.glint(at));
+      if (levelVisibleOnCanvas({ actorUuid: al.actorUuid })) playSound("oil");
+      if (token) show("glint", { at: token, scaleToObject: 1.2 }, () => S.glint(at));
       return;
     case "bomb": {
       const z = fx.zone;
@@ -381,8 +429,9 @@ function onAlchemy(al) {
         ? "scorch"
         : (fx.element === "water" || COLD_RE.test(al.name ?? "") ? "frost" : null);
       scheduleFx(() => {
+        if (!sceneOn() || !levelVisibleOnCanvas({ actorUuid: al.actorUuid }, z)) return;
         show("explosion", { at: center, size: radius * 2 }, () => S.explosion(center, radius, color));
-        if (bombMark && center && sceneOn()) {
+        if (bombMark && center) {
           S.addGroundMark(center.x, center.y, bombMark, { scale: Math.min(1.8, Math.max(0.85, radius * 0.85)) });
         }
       }, 260);
@@ -401,7 +450,10 @@ function onChatMessage(message) {
   // Старые сообщения при загрузке чата сюда не попадают — только что созданные
   if (Date.now() - (message.timestamp ?? 0) > 15000) return;
   try {
-    if (f.cast) return onCast(f);
+    if (f.cast) {
+      Promise.resolve(onCast(f)).catch(err => console.warn("vedmak | эффект заклинания", err));
+      return;
+    }
     if (f.attack) return onAttack(f);
     if (f.defense) return onDefense(f.defense);
     if (f.alchemy) return onAlchemy(f.alchemy);

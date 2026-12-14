@@ -1,0 +1,450 @@
+<div class="vd-tool-shell vd-atmo-shell">
+  {{!-- Шапка: заголовок и пульт локального прослушивания ведущего --}}
+  <header class="vd-tool-head vd-atmo-head">
+    <div class="vd-atmo-head-l">
+      <div class="vd-tool-kicker">Звук сцен · Заставки · Дрожь медальона · Разделение по хроникам</div>
+      <h2>Режиссёр атмосферы</h2>
+    </div>
+    <div class="vd-atmo-gm-ctrls">
+      <button type="button" class="vd-tbtn sm{{#if gmMonitorOnSelected}} accent is-mon{{else}}{{#if gmMonitorActive}} accent{{/if}}{{/if}}"
+              data-action="toggleGmMonitor"
+              data-tooltip="Прослушать микс выбранной группы у себя ({{activeName}})">
+        <i class="fa-solid fa-headphones"></i>
+        <span>{{#if gmMonitorOnSelected}}Слушаю: {{activeName}}{{else}}Прослушать группу{{/if}}</span>
+      </button>
+      <button type="button" class="vd-tbtn sm" data-action="muteGmAudio" {{#unless gmMonitorActive}}disabled{{/unless}}
+              data-tooltip="Заглушить локальный эмбиент только у ведущего">
+        <i class="fa-solid fa-volume-xmark"></i> Тишина у ГМ
+      </button>
+      <button type="button" class="vd-tbtn sm danger" data-action="stopAllAmbient"
+              data-tooltip="Остановить эмбиент во всех хрониках и у всех игроков">
+        <i class="fa-solid fa-stop"></i> Стоп везде
+      </button>
+    </div>
+  </header>
+
+  {{!-- Постоянная панель выбора аудитории / Хроник (видна на всех 3 вкладках) --}}
+  <section class="vd-atmo-aud-bar" aria-label="Аудитория и хроники">
+    <div class="vd-atmo-pills">
+      {{#each groupTabs}}
+      <button type="button"
+              class="vd-atmo-pill{{#if selected}} is-selected{{/if}}{{#if playing}} is-playing{{/if}}{{#if isAll}} is-all{{/if}}"
+              data-action="selectGroup"
+              data-group-id="{{id}}"
+              style="--atmo-c: {{color}}"
+              data-tooltip="{{tooltip}}">
+        <span class="vd-atmo-dot{{#if playing}} is-live{{/if}}" aria-hidden="true"></span>
+        <span class="vd-atmo-pill-name">{{name}}</span>
+        <span class="vd-atmo-pill-cnt">({{count}})</span>
+        {{#if shortMood}}<span class="vd-atmo-pill-mood">{{shortMood}}</span>{{/if}}
+      </button>
+      {{/each}}
+      {{#if canAddGroup}}
+      <button type="button" class="vd-atmo-pill is-add" data-action="addGroup" data-tooltip="Добавить новую независимую Хронику (до 8)">
+        <i class="fa-solid fa-plus"></i> Хроника
+      </button>
+      {{/if}}
+    </div>
+
+    {{#if activeGroup}}
+    <div class="vd-atmo-roster{{#unless rosterExpanded}} is-collapsed{{/unless}}" style="--atmo-c: {{activeColor}}">
+      <div class="vd-atmo-roster-head">
+        <button type="button" class="vd-atmo-roster-tog" data-action="toggleRoster"
+                aria-expanded="{{#if rosterExpanded}}true{{else}}false{{/if}}">
+          <i class="fa-solid {{#if rosterExpanded}}fa-chevron-down{{else}}fa-chevron-right{{/if}}"></i>
+          <span>Состав группы «{{activeGroup.name}}»</span>
+          <small class="muted">({{activeTargetCount}} игр.)</small>
+        </button>
+
+        <div class="vd-atmo-roster-quick">
+          <input type="text" name="groupName" value="{{activeGroup.name}}" maxlength="40"
+                 class="vd-atmo-gname" placeholder="Название хроники" aria-label="Название хроники">
+          <div class="vd-atmo-swatches" role="group" aria-label="Цвет хроники">
+            {{#each colorSwatches}}
+            <button type="button" class="vd-atmo-swatch{{#if selected}} is-on{{/if}}"
+                    data-action="setGroupColor" data-color="{{hex}}"
+                    style="background-color: {{hex}}" title="{{label}}" aria-label="{{label}}"></button>
+            {{/each}}
+          </div>
+          <button type="button" class="vd-tbtn sm accent" data-action="grabScenePlayers"
+                  data-tooltip="Добавить в эту Хронику всех игроков, кто сейчас на текущей сцене или имеет на ней токен персонажа">
+            <i class="fa-solid fa-users"></i> Взять с текущей сцены
+          </button>
+          <button type="button" class="vd-tbtn sm danger" data-action="deleteGroup" data-tooltip="Удалить эту Хронику">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        </div>
+      </div>
+
+      {{#if rosterExpanded}}
+      <div class="vd-atmo-roster-body">
+        {{#if rosterPlayers.length}}
+        <div class="vd-atmo-pchips">
+          {{#each rosterPlayers}}
+          <button type="button"
+                  class="vd-atmo-pchip{{#if inGroup}} is-on{{else}}{{#if inByScene}} is-scene{{/if}}{{/if}}"
+                  data-action="toggleGroupMember"
+                  data-user-id="{{id}}"
+                  data-tooltip="Нажмите, чтобы {{#if inGroup}}убрать из{{else}}добавить в{{/if}} «{{../activeGroup.name}}»">
+            <span class="vd-atmo-online{{#if online}} is-up{{/if}}" aria-hidden="true"></span>
+            {{#if avatar}}
+            <img class="vd-atmo-ava" src="{{avatar}}" alt="">
+            {{else}}
+            <span class="vd-atmo-ava-ph"><i class="fa-solid fa-user"></i></span>
+            {{/if}}
+            <span class="vd-atmo-pchip-txt">
+              <b>{{name}}</b>
+              {{#if charName}}<small>{{charName}}</small>{{/if}}
+            </span>
+            {{#if otherGroupName}}<span class="vd-atmo-other-tag">{{otherGroupName}}</span>{{/if}}
+            {{#if inByScene}}<span class="vd-atmo-other-tag is-auto">сцена</span>{{/if}}
+          </button>
+          {{/each}}
+        </div>
+        {{else}}
+        <div class="vd-atmo-roster-empty muted">В мире пока нет учётных записей игроков (не-ведущих). Создайте их в настройках пользователей Foundry, чтобы распределять отряд по хроникам.</div>
+        {{/if}}
+
+        <div class="vd-atmo-scene-row">
+          <label class="vd-atmo-scene-fld">
+            <span>Привязка к сцене:</span>
+            <select name="groupSceneId" aria-label="Сцена для авто-хроники">
+              <option value="">— Без привязки к сцене —</option>
+              {{#each scenes}}
+              <option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>
+              {{/each}}
+            </select>
+          </label>
+          <label class="vd-chk" data-tooltip="Игроки, просматривающие выбранную сцену, автоматически попадут в эту Хронику (если не закреплены вручную за другой)">
+            <input type="checkbox" name="groupAutoScene" {{#if activeGroup.autoScene}}checked{{/if}}>
+            <span>Авто-переключение по сцене</span>
+          </label>
+        </div>
+      </div>
+      {{/if}}
+    </div>
+    {{/if}}
+  </section>
+
+  {{!-- Навигация по 3 режимам Режиссёра --}}
+  <nav class="vd-atmo-tabs" aria-label="Разделы Режиссёра атмосферы">
+    <button type="button" class="vd-atmo-tab{{#if isAmbientTab}} is-active{{/if}}" data-action="switchTab" data-tab="ambient">
+      <i class="fa-solid fa-sliders"></i>
+      <span>Микшер эмбиента</span>
+    </button>
+    <button type="button" class="vd-atmo-tab{{#if isChapterTab}} is-active{{/if}}" data-action="switchTab" data-tab="chapter">
+      <i class="fa-solid fa-film"></i>
+      <span>Заставки глав и локаций</span>
+    </button>
+    <button type="button" class="vd-atmo-tab{{#if isMedallionTab}} is-active{{/if}}" data-action="switchTab" data-tab="medallion">
+      <i class="fa-solid fa-bolt"></i>
+      <span>Медальон и предчувствия</span>
+    </button>
+  </nav>
+
+  <div class="vd-atmo-scroll">
+    {{!-- ==================== ВКЛАДКА 1: МИКШЕР ЭМБИЕНТА ==================== --}}
+    {{#if isAmbientTab}}
+    <section class="vd-tool-card">
+      <div class="vd-card-top">
+        <h3><i class="fa-solid fa-wand-magic-sparkles"></i> Ведьмачьи пресеты</h3>
+        <span class="vd-atmo-scope-badge" style="--atmo-c: {{activeColor}}">
+          <span class="vd-atmo-dot{{#if livePlaying}} is-live{{/if}}"></span>
+          <span>{{activeName}}</span>
+          {{#if livePlaying}}<b>· играет</b>{{else}}<small>· тишина</small>{{/if}}
+        </span>
+      </div>
+      <div class="vd-atmo-presets">
+        {{#each presets}}
+        <button type="button" class="vd-atmo-preset{{#if active}} is-on{{/if}}" data-action="selectPreset" data-preset="{{key}}">
+          <i class="fa-solid {{icon}}"></i>
+          <span>{{label}}</span>
+        </button>
+        {{/each}}
+      </div>
+    </section>
+
+    <section class="vd-tool-card">
+      <div class="vd-card-top">
+        <h3><i class="fa-solid fa-sliders"></i> Слои процедурного звука</h3>
+        <div class="vd-atmo-master">
+          <i class="fa-solid fa-volume-high"></i>
+          <span>Общая громкость</span>
+          <input type="range" name="ambMaster" min="0" max="100" step="1" value="{{masterPct}}" aria-label="Общая громкость эмбиента">
+          <b class="vd-atmo-num" data-master-pct>{{masterPct}}%</b>
+        </div>
+      </div>
+
+      <div class="vd-atmo-layers">
+        {{#each layers}}
+        <div class="vd-atmo-layer{{#if lit}} is-lit{{/if}}" data-tooltip="{{hint}}">
+          <div class="vd-atmo-layer-top">
+            <span class="vd-atmo-layer-lbl"><i class="fa-solid {{icon}}"></i> {{label}}</span>
+            <b class="vd-atmo-lv">{{pct}}%</b>
+          </div>
+          <input type="range" min="0" max="100" step="1" value="{{pct}}" data-layer="{{key}}" aria-label="{{label}}">
+        </div>
+        {{/each}}
+      </div>
+
+      <div class="vd-atmo-act-bar">
+        <div class="vd-atmo-act-hint muted">
+          {{#if draftDirty}}Ползунки изменены — нажмите кнопку справа, чтобы применить к аудитории.{{else}}У каждого игрока внизу слева появляется своя мини-громкость.{{/if}}
+        </div>
+        <div class="vd-btn-row">
+          <button type="button" class="vd-tbtn" data-action="stopGroupAmbient" {{#unless livePlaying}}disabled{{/unless}}>
+            <i class="fa-solid fa-stop"></i> Остановить для «{{activeName}}»
+          </button>
+          <button type="button" class="vd-tbtn primary" data-action="applyAmbient">
+            <i class="fa-solid {{#if livePlaying}}fa-rotate{{else}}fa-play{{/if}}"></i>
+            {{#if livePlaying}}Обновить для «{{activeName}}»{{else}}Включить для «{{activeName}}»{{/if}}
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-tool-card">
+      <div class="vd-card-top">
+        <h3><i class="fa-solid fa-music"></i> Плейлисты музыки Foundry</h3>
+        {{#if playlists.length}}
+        <button type="button" class="vd-tbtn sm" data-action="stopAllPlaylists"><i class="fa-solid fa-volume-xmark"></i> Стоп музыка</button>
+        {{/if}}
+      </div>
+      {{#if playlists.length}}
+      <div class="vd-atmo-pl-grid">
+        {{#each playlists}}
+        <button type="button" class="vd-tbtn sm{{#if playing}} primary{{/if}}" data-action="togglePlaylist" data-id="{{id}}">
+          <i class="fa-solid {{#if playing}}fa-stop{{else}}fa-play{{/if}}"></i>
+          <span>{{name}}</span>
+          <small>({{count}})</small>
+        </button>
+        {{/each}}
+      </div>
+      {{else}}
+      <div class="muted">Плейлистов в мире пока нет — процедурный эмбиент работает полностью сам, без внешних файлов.</div>
+      {{/if}}
+    </section>
+    {{/if}}
+
+    {{!-- ==================== ВКЛАДКА 2: ЗАСТАВКИ ГЛАВ И ЛОКАЦИЙ ==================== --}}
+    {{#if isChapterTab}}
+    <section class="vd-tool-card">
+      <div class="vd-card-top">
+        <h3><i class="fa-solid fa-film"></i> Конструктор заставки · {{activeName}}</h3>
+        <div class="vd-atmo-chap-counter">
+          <span class="muted">Счётчик глав ({{activeName}}):</span>
+          <button type="button" class="vd-tbtn sm" data-action="decChapter" title="Предыдущая глава">−</button>
+          <b class="vd-atmo-roman">ГЛАВА {{chapterRoman}}</b>
+          <button type="button" class="vd-tbtn sm" data-action="incChapter" title="Следующая глава">+</button>
+        </div>
+      </div>
+
+      <div class="vd-atmo-kicker-chips">
+        <button type="button" class="vd-atmo-kchip" data-action="setKickerPreset" data-kicker="ГЛАВА {{chapterRoman}}">ГЛАВА {{chapterRoman}}</button>
+        <button type="button" class="vd-atmo-kchip" data-action="setKickerPreset" data-kicker="ПРОЛОГ">ПРОЛОГ</button>
+        <button type="button" class="vd-atmo-kchip" data-action="setKickerPreset" data-kicker="ИНТЕРЛЮДИЯ">ИНТЕРЛЮДИЯ</button>
+        <button type="button" class="vd-atmo-kchip" data-action="setKickerPreset" data-kicker="ПРИБЫТИЕ">ПРИБЫТИЕ</button>
+        <button type="button" class="vd-atmo-kchip" data-action="setKickerPreset" data-kicker="ЭПИЛОГ">ЭПИЛОГ</button>
+      </div>
+
+      <div class="vd-atmo-ch-grid">
+        <label class="vd-atmo-fld">
+          <span>Надзаголовок (глава / событие)</span>
+          <input type="text" name="chKicker" value="{{chapterDraft.chapter}}" maxlength="60" placeholder="ГЛАВА I">
+        </label>
+        <label class="vd-atmo-fld">
+          <span>Главный заголовок / Локация</span>
+          <input type="text" name="chTitle" value="{{chapterDraft.title}}" maxlength="120" placeholder="НОВИГРАД · ВОЛЬНЫЙ ГОРОД">
+        </label>
+        <div class="vd-atmo-fld vd-atmo-fld-span2">
+          <span>Подзаголовок / Дата Континента</span>
+          <div class="vd-atmo-sub-row">
+            <input type="text" name="chSubtitle" value="{{chapterDraft.subtitle}}" maxlength="140" placeholder="21 июня 1272 · Мидаэте">
+            <button type="button" class="vd-tbtn sm accent" data-action="fillCalendarDate" data-tooltip="Подставить текущую дату и праздник из календаря мира">
+              <i class="fa-solid fa-rotate"></i> Из календаря
+            </button>
+          </div>
+        </div>
+        <label class="vd-atmo-fld vd-atmo-fld-span2">
+          <span>Эпиграф или цитата (курсивом под заголовком, опционально)</span>
+          <textarea name="chEpigraph" rows="2" maxlength="260" placeholder="«Зло есть зло, Стрегобор. Меньшее, большее, среднее — всё едино…»">{{chapterDraft.epigraph}}</textarea>
+        </label>
+      </div>
+
+      <div class="vd-atmo-ch-opts">
+        <div class="vd-atmo-opt-blk">
+          <span class="vd-atmo-opt-lbl">Оформление</span>
+          <div class="vd-atmo-style-row">
+            {{#each chapterStyles}}
+            <button type="button" class="vd-atmo-style-btn is-{{key}}{{#if active}} is-on{{/if}}"
+                    data-action="selectChapterStyle" data-style="{{key}}" data-tooltip="{{hint}}">
+              <span>{{label}}</span>
+            </button>
+            {{/each}}
+          </div>
+        </div>
+
+        <div class="vd-atmo-opt-blk">
+          <span class="vd-atmo-opt-lbl">Звук выхода</span>
+          <div class="vd-atmo-snd-row">
+            {{#each chapterSounds}}
+            <button type="button" class="vd-atmo-snd-btn{{#if active}} is-on{{/if}}" data-action="selectChapterSound" data-sound="{{key}}">
+              <i class="fa-solid {{icon}}"></i> {{label}}
+            </button>
+            {{/each}}
+          </div>
+        </div>
+
+        <div class="vd-atmo-opt-blk vd-atmo-dur-blk">
+          <span class="vd-atmo-opt-lbl">Длительность: <b data-ch-dur-val>{{chapterDraft.duration}} с</b></span>
+          <input type="range" name="chDuration" min="4" max="10" step="1" value="{{chapterDraft.duration}}" aria-label="Длительность заставки">
+        </div>
+      </div>
+
+      <div class="vd-atmo-act-bar">
+        <div class="vd-btn-row">
+          <button type="button" class="vd-tbtn" data-action="previewChapter">
+            <i class="fa-solid fa-eye"></i> Превью у себя
+          </button>
+          <button type="button" class="vd-tbtn accent" data-action="saveChapterTemplate">
+            <i class="fa-solid fa-floppy-disk"></i> Сохранить шаблон
+          </button>
+        </div>
+        <button type="button" class="vd-tbtn primary" data-action="showChapter">
+          <i class="fa-solid fa-clapperboard"></i> Показать «{{activeName}}»
+        </button>
+      </div>
+    </section>
+
+    <section class="vd-tool-card">
+      <div class="vd-card-top">
+        <h3><i class="fa-solid fa-book-bookmark"></i> Сохранённые шаблоны заставок ({{savedChapters.length}})</h3>
+        <span class="muted">Мгновенный запуск для выбранной хроники</span>
+      </div>
+      {{#if savedChapters.length}}
+      <div class="vd-atmo-saved-list">
+        {{#each savedChapters}}
+        <div class="vd-atmo-saved-row" data-id="{{id}}">
+          <div class="vd-atmo-saved-meta">
+            <div class="vd-atmo-saved-top">
+              {{#if chapter}}<span class="vd-pill gold">{{chapter}}</span>{{/if}}
+              <b>{{title}}</b>
+              <span class="vd-pill">{{styleLabel}}</span>
+              <span class="vd-pill">{{duration}} с</span>
+            </div>
+            {{#if subtitle}}<small class="muted">{{subtitle}}</small>{{/if}}
+          </div>
+          <div class="vd-btn-row">
+            <button type="button" class="vd-tbtn sm primary" data-action="showSavedChapter" data-id="{{id}}" data-tooltip="Сразу показать «{{../activeName}}»">
+              <i class="fa-solid fa-play"></i> Показать
+            </button>
+            <button type="button" class="vd-tbtn sm" data-action="loadChapterTemplate" data-id="{{id}}" data-tooltip="Загрузить в редактор">
+              <i class="fa-solid fa-pen"></i>
+            </button>
+            <button type="button" class="vd-tbtn sm danger" data-action="deleteChapterTemplate" data-id="{{id}}" data-tooltip="Удалить шаблон">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </div>
+        </div>
+        {{/each}}
+      </div>
+      {{else}}
+      <div class="vd-tool-empty">Сохраните заготовки локаций и глав (Новиград, Оксенфурт, Каэр Морхен) — и запускайте их в один клик.</div>
+      {{/if}}
+    </section>
+    {{/if}}
+
+    {{!-- ==================== ВКЛАДКА 3: МЕДАЛЬОН И ПРЕДЧУВСТВИЯ ==================== --}}
+    {{#if isMedallionTab}}
+    <section class="vd-tool-card">
+      <div class="vd-card-top">
+        <h3><i class="fa-solid fa-users"></i> Получатели сигнала (выбрано: {{medSelectedCount}})</h3>
+        <div class="vd-btn-row">
+          <button type="button" class="vd-tbtn sm accent" data-action="selectChronicleRecipients">
+            <i class="fa-solid fa-check-double"></i> Вся «{{activeName}}»
+          </button>
+          <button type="button" class="vd-tbtn sm" data-action="clearRecipients">
+            <i class="fa-solid fa-xmark"></i> Снять выбор
+          </button>
+        </div>
+      </div>
+
+      {{#if medPlayers.length}}
+      <div class="vd-atmo-pchips">
+        {{#each medPlayers}}
+        <button type="button" class="vd-atmo-pchip{{#if selected}} is-on{{/if}}" data-action="toggleMedRecipient" data-user-id="{{id}}">
+          <span class="vd-atmo-online{{#if online}} is-up{{/if}}" aria-hidden="true"></span>
+          {{#if avatar}}
+          <img class="vd-atmo-ava" src="{{avatar}}" alt="">
+          {{else}}
+          <span class="vd-atmo-ava-ph"><i class="fa-solid fa-user"></i></span>
+          {{/if}}
+          <span class="vd-atmo-pchip-txt">
+            <b>{{name}}</b>
+            {{#if charName}}<small>{{charName}}</small>{{/if}}
+          </span>
+          {{#if groupTag}}<span class="vd-atmo-other-tag">{{groupTag}}</span>{{/if}}
+        </button>
+        {{/each}}
+      </div>
+      {{else}}
+      <div class="vd-tool-empty">В мире нет игроков — вы можете проверить эффект через кнопку «Превью у себя».</div>
+      {{/if}}
+    </section>
+
+    <section class="vd-tool-card">
+      <div class="vd-card-top">
+        <h3><i class="fa-solid fa-bolt"></i> Характер угрозы и сила дрожи</h3>
+        <div class="vd-atmo-int-seg" role="group" aria-label="Сила дрожи медальона">
+          {{#each intensities}}
+          <button type="button" class="vd-atmo-int-btn{{#if active}} is-on{{/if}}" data-action="selectIntensity" data-intensity="{{key}}" data-tooltip="{{hint}}">
+            {{label}}
+          </button>
+          {{/each}}
+        </div>
+      </div>
+
+      <div class="vd-atmo-threats">
+        {{#each threats}}
+        <button type="button" class="vd-atmo-threat is-{{key}}{{#if active}} is-on{{/if}}" data-action="selectThreat" data-threat="{{key}}" data-tooltip="{{hint}}">
+          <i class="fa-solid {{icon}}"></i>
+          <span>{{label}}</span>
+        </button>
+        {{/each}}
+      </div>
+
+      <label class="vd-atmo-fld" style="margin-top:8px">
+        <span>Тайное предчувствие (видят только выбранные игроки!)</span>
+        <textarea name="medText" rows="2" maxlength="320" placeholder="Медальон дрожит. Рядом пахнет озоном и гарью…">{{medDraft.text}}</textarea>
+      </label>
+
+      <div class="vd-atmo-omens-wrap">
+        <span class="vd-atmo-opt-lbl">Быстрые ведьмачьи предчувствия</span>
+        <div class="vd-atmo-omens">
+          {{#each quickOmens}}
+          <button type="button" class="vd-atmo-omen-chip is-{{threat}}" data-action="pickQuickOmen" data-idx="{{idx}}">
+            <i class="fa-solid {{icon}}"></i>
+            <span>{{text}}</span>
+          </button>
+          {{/each}}
+        </div>
+      </div>
+
+      <div class="vd-atmo-act-bar">
+        <label class="vd-chk">
+          <input type="checkbox" name="medWhisper" {{#if medDraft.whisper}}checked{{/if}}>
+          <span>Продублировать шёпотом в чат</span>
+        </label>
+        <div class="vd-btn-row">
+          <button type="button" class="vd-tbtn" data-action="previewMedallion">
+            <i class="fa-solid fa-eye"></i> Превью у себя
+          </button>
+          <button type="button" class="vd-tbtn primary" data-action="sendMedallion">
+            <i class="fa-solid fa-bolt"></i> Послать дрожь медальона
+          </button>
+        </div>
+      </div>
+    </section>
+    {{/if}}
+  </div>
+</div>

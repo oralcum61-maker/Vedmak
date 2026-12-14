@@ -5,13 +5,14 @@ import { STATS, STAT_GROUPS } from "../config/stats.mjs";
 import { professionContext, enrichProfessionContext, swapBranch } from "./profession-context.mjs";
 import {
   skillOffer, statOffer, definingOffer, abilityOffer, improveSkill, improveStat, improveDefining, improveAbility,
-  powerOffer, improvePower,
+  improveProfessionPlan, powerOffer, improvePower,
   setAbilityValue, grantImprovementPoints, learnSpellDialog, getIpLog, undoLastIpSpend
 } from "../character/advancement.mjs";
 import { applyRaceExtras, removeRaceExtras } from "../character/race.mjs";
 import { racePowersContext, setPowerValue, powerStep } from "../character/race-powers.mjs";
 import { hpEnabled } from "../config/hunters-path-core.mjs";
-import { signed, normName } from "../util.mjs";
+import { signed, normName, once, refuse } from "../util.mjs";
+import { isContainer } from "../config/containers.mjs";
 import { postCard } from "../core/cards.mjs";
 import { applySignPick, enrichCombatAmmoAndMount } from "./base/gear-magic-context.mjs";
 import { dragonFormContext, bearFormState, MARDREM } from "../character/forms-state.mjs";
@@ -60,6 +61,10 @@ export class CharacterSheet extends VedmakActorSheet {
       improveStat: CharacterSheet.#onImproveStat,
       improveDefining: CharacterSheet.#onImproveDefining,
       improveAbility: CharacterSheet.#onImproveAbility,
+      selectProfNode: CharacterSheet.#onSelectProfNode,
+      profPlanStep: CharacterSheet.#onProfPlanStep,
+      profPlanClose: CharacterSheet.#onProfPlanClose,
+      commitProfPlan: CharacterSheet.#onCommitProfPlan,
       improvePower: CharacterSheet.#onImprovePower,
       grantIp: CharacterSheet.#onGrantIp,
       undoIpSpend: CharacterSheet.#onUndoIpSpend,
@@ -171,6 +176,9 @@ export class CharacterSheet extends VedmakActorSheet {
 
   /** Режим развития: кнопки «+» со стоимостью в О.У (состояние окна). */
   advanceMode = false;
+
+  /** Выбранный узел древа профессии для планировщика О.У ({ kind, branch, index, rank }). */
+  profPlan = null;
 
   /** «Дневник»: жизненный путь в режиме правки (кости и списки у каждой строки). */
   lifepathEdit = false;
@@ -336,7 +344,14 @@ export class CharacterSheet extends VedmakActorSheet {
       if (this.advanceMode) {
         for (const g of context.skillGroups) for (const s of g.skills) s.offer = skillOffer(actor, s.key);
       }
-      context.prof = await enrichProfessionContext(professionContext(actor, this.advanceMode ? { definingOffer, abilityOffer } : {}), actor);
+      context.prof = await enrichProfessionContext(
+        professionContext(actor, this.advanceMode ? { definingOffer, abilityOffer } : {}, {
+          planTarget: this.profPlan,
+          planRank: this.profPlan?.rank ?? null,
+          isCharacter: true
+        }),
+        actor
+      );
       context.dragon = dragonFormContext(actor);
       const bear = bearFormState(actor);
       context.bear = bear.available ? { ...bear, mushroom: MARDREM } : null;
@@ -640,6 +655,46 @@ export class CharacterSheet extends VedmakActorSheet {
       const { takeFromStorage } = await import("../character/storage.mjs");
       return takeFromStorage(item.parent, item, { hero: actor });
     }
+    const stackable = ["gear", "component", "alchemical", "enhancement"];
+    const canMergeStack = i => {
+      if (!i || !stackable.includes(i.type)) return false;
+      if (i.system?.applied || i.system?.inside || i.system?.stored || i.system?.tattoo?.applied) return false;
+      if (isContainer(i)) return false;
+      const fl = i.flags?.vedmak;
+      if (fl?.bankCheck || fl?.tattoo?.applied || fl?.mutagen?.applied || fl?.tomeUuid || fl?.tomePageFrag || fl?.trophy) return false;
+      return true;
+    };
+    // Из владения — перенос (без дюпа): удаляем из владения ДО добавления персонажу
+    if (fromElsewhere && item.parent?.type === "estate") {
+      const estate = item.parent;
+      if (!estate.isOwner && !game.user?.isGM) return refuse(`Забирать вещи из «${estate.name}» может владелец владения или ведущий.`);
+      return once(actor, `fromEstate:${item.uuid}`, async () => {
+        const live = estate.items.get(item.id);
+        if (!live) return null;
+        const origData = live.toObject();
+        const mergeable = canMergeStack(live);
+        const qty = Number.isFinite(live.system?.quantity) ? live.system.quantity : 1;
+        await live.delete();
+        try {
+          if (mergeable) {
+            const same = actor.items.find(i => i.type === live.type && i.name === live.name && canMergeStack(i));
+            if (same) return await same.update({ "system.quantity": (same.system.quantity ?? 1) + qty });
+          }
+          const data = foundry.utils.deepClone(origData);
+          delete data._id;
+          if ("equipped" in (data.system ?? {})) data.system.equipped = false;
+          if ("stored" in (data.system ?? {})) data.system.stored = false;
+          if ("inside" in (data.system ?? {})) data.system.inside = "";
+          if (data.flags?.vedmak && "compartment" in data.flags.vedmak) delete data.flags.vedmak.compartment;
+          return await actor.createEmbeddedDocuments("Item", [data]);
+        } catch (err) {
+          const restore = foundry.utils.deepClone(origData);
+          delete restore._id;
+          await estate.createEmbeddedDocuments("Item", [restore]).catch(() => {});
+          throw err;
+        }
+      });
+    }
     // Вампирская магия не изучается за О.У: её даёт роль высшего вампира
     if (fromElsewhere && item.type === "spell" && item.system.kind === "vampire") {
       const roles = actor.system.race?.system.activeRoles ?? [];
@@ -651,13 +706,19 @@ export class CharacterSheet extends VedmakActorSheet {
       return super._onDropItem(event, item);
     }
     if (fromElsewhere && item.type === "spell") {
-      const choice = await learnSpellDialog(actor, item);
+      let created = null;
+      const choice = await learnSpellDialog(actor, item, {
+        createSpell: async () => {
+          created = await super._onDropItem(event, item);
+          return created;
+        }
+      });
       if (!choice) return null;
-      return super._onDropItem(event, item);
+      if (choice === "add") return super._onDropItem(event, item);
+      return created;
     }
-    const stackable = ["gear", "component", "alchemical", "enhancement"];
-    if (fromElsewhere && stackable.includes(item.type)) {
-      const same = actor.items.find(i => i.type === item.type && i.name === item.name && !(i.system.applied));
+    if (fromElsewhere && canMergeStack(item)) {
+      const same = actor.items.find(i => i.type === item.type && i.name === item.name && canMergeStack(i));
       if (same) return same.update({ "system.quantity": (same.system.quantity ?? 1) + (item.system.quantity ?? 1) });
     }
     const unique = ["race", "profession"];
@@ -678,6 +739,7 @@ export class CharacterSheet extends VedmakActorSheet {
     // Естественное оружие расы и выбор навыков гнома — как в мастере создания
     if (item.type === "race" && fromElsewhere && result) await applyRaceExtras(actor, item);
     if (item.type === "profession" && fromElsewhere) {
+      this.profPlan = null;
       const listed = new Set(item.system.skills);
       const update = {};
       for (const key of Object.keys(actor.system.skills)) update[`system.skills.${key}.profession`] = listed.has(key);
@@ -713,39 +775,43 @@ export class CharacterSheet extends VedmakActorSheet {
   /** Открыть ступень древа, стадию или следующий уровень расового навыка за Очки Крови. */
   static async #onUnlockPower(_event, target) {
     const actor = this.actor;
-    const race = actor.system.race;
-    const p = race?.system.power(target.dataset.key);
-    const step = p && powerStep(race.system, p);
-    if (!step) return;
-    const blood = actor.system.blood.value;
-    // Пробуждение ступеней регенерации ранений можно оплачивать частями, за несколько ритуалов (homebrew v4)
-    const partial = p.kind === "stages";
-    const paid = partial ? Number(actor.getFlag("vedmak", "awakenPaid")?.[p.key]) || 0 : 0;
-    const left = Math.max(0, step.cost - paid);
-    const name = foundry.utils.escapeHTML(p.name);
-    if (blood >= left) {
-      await actor.update({ "system.blood.value": blood - left, ...(partial ? { [`flags.vedmak.awakenPaid.${p.key}`]: 0 } : {}) });
-      await setPowerValue(race, p.key, p.value + 1);
-      await postCard(actor, step.label, `<p><b>${name}</b>: ${p.value} → ${p.value + 1}.</p><p>Потрачено ${left} ОК${paid ? ` (ещё ${paid} внесено раньше)` : ""}.</p>`,
+    const key = String(target.dataset.key ?? "");
+    return once(actor, `unlockPower:${key}`, async () => {
+      const race = actor.system.race;
+      const p = race?.system.power(key);
+      const step = p && powerStep(race.system, p);
+      if (!step) return;
+      const blood = actor.system.blood.value;
+      // Пробуждение ступеней регенерации ранений можно оплачивать частями, за несколько ритуалов (homebrew v4)
+      const partial = p.kind === "stages";
+      const paid = partial ? Number(actor.getFlag("vedmak", "awakenPaid")?.[p.key]) || 0 : 0;
+      const left = Math.max(0, step.cost - paid);
+      const name = foundry.utils.escapeHTML(p.name);
+      if (blood >= left) {
+        await actor.update({ "system.blood.value": blood - left, ...(partial ? { [`flags.vedmak.awakenPaid.${p.key}`]: 0 } : {}) });
+        await setPowerValue(race, p.key, p.value + 1);
+        await postCard(actor, step.label, `<p><b>${name}</b>: ${p.value} → ${p.value + 1}.</p><p>Потрачено ${left} ОК${paid ? ` (ещё ${paid} внесено раньше)` : ""}.</p>`,
+          { icon: "fa-solid fa-droplet", cls: "advancement" });
+        return;
+      }
+      if (!partial || blood <= 0) return ui.notifications.warn(`Не хватает Очков Крови: нужно ${left}, есть ${blood}.`);
+      const ok = await foundry.applications.api.DialogV2.confirm({
+        window: { title: step.label },
+        content: `<p>На «${name}» нужно ещё ${left} ОК, есть ${blood}. Внести ${blood} ОК сейчас, остальное — в следующих ритуалах?</p>`
+      });
+      if (!ok) return;
+      const now = actor.system.blood.value;
+      if (now <= 0) return;
+      const put = Math.min(now, left);
+      await actor.update({ "system.blood.value": now - put, [`flags.vedmak.awakenPaid.${p.key}`]: paid + put });
+      await postCard(actor, step.label, `<p><b>${name}</b>: внесено ${put} ОК, всего ${paid + put} из ${step.cost}.</p>`,
         { icon: "fa-solid fa-droplet", cls: "advancement" });
-      return;
-    }
-    if (!partial || blood <= 0) return ui.notifications.warn(`Не хватает Очков Крови: нужно ${left}, есть ${blood}.`);
-    const ok = await foundry.applications.api.DialogV2.confirm({
-      window: { title: step.label },
-      content: `<p>На «${name}» нужно ещё ${left} ОК, есть ${blood}. Внести ${blood} ОК сейчас, остальное — в следующих ритуалах?</p>`
     });
-    if (!ok) return;
-    const now = actor.system.blood.value;
-    if (now <= 0) return;
-    const put = Math.min(now, left);
-    await actor.update({ "system.blood.value": now - put, [`flags.vedmak.awakenPaid.${p.key}`]: paid + put });
-    await postCard(actor, step.label, `<p><b>${name}</b>: внесено ${put} ОК, всего ${paid + put} из ${step.cost}.</p>`,
-      { icon: "fa-solid fa-droplet", cls: "advancement" });
   }
 
   /** Взять дополнительную ветвь вместо основной: ветви меняются местами вместе с вложенными очками. */
   static async #onSwapBranch(_event, target) {
+    this.profPlan = null;
     await swapBranch(this.actor, Number(target.dataset.alt), Number(target.dataset.branch));
   }
 
@@ -802,6 +868,72 @@ export class CharacterSheet extends VedmakActorSheet {
 
   static async #onImproveAbility(event, target) {
     await improveAbility(this.actor, Number(target.dataset.branch), Number(target.dataset.index), { skipConfirm: event.shiftKey });
+  }
+
+  /** Выбрать узел древа профессии для интерактивного планировщика О.У (повторный клик закрывает). */
+  static #onSelectProfNode(_event, target) {
+    const prof = this.actor.system.profession;
+    if (!prof) return;
+    const kind = target.dataset.kind || "ability";
+    if (kind === "defining") {
+      if (this.profPlan?.kind === "defining") {
+        this.profPlan = null;
+        this.render({ parts: ["skills"] });
+        return;
+      }
+      const cur = Math.max(0, Math.trunc(Number(prof.system.definingSkill?.value) || 0));
+      this.profPlan = { kind: "defining", branch: null, index: null, rank: Math.min(10, cur + 1) };
+    } else {
+      const branch = Number(target.dataset.branch);
+      const index = Number(target.dataset.index);
+      if (this.profPlan?.kind === "ability" && this.profPlan.branch === branch && this.profPlan.index === index) {
+        this.profPlan = null;
+        this.render({ parts: ["skills"] });
+        return;
+      }
+      const ab = prof.system.ability(branch, index);
+      if (!ab) return;
+      const cur = Math.max(0, Math.trunc(Number(ab.value) || 0));
+      this.profPlan = { kind: "ability", branch, index, rank: Math.min(10, cur + 1) };
+    }
+    this.render({ parts: ["skills"] });
+  }
+
+  /** Сдвинуть целевой ранг планировщика на ±1 или прыгнуть к порогу 5 / максимуму 10. */
+  static #onProfPlanStep(_event, target) {
+    if (!this.profPlan) return;
+    const prof = this.actor.system.profession;
+    if (!prof) return;
+    const cur = this.profPlan.kind === "defining"
+      ? Math.max(0, Math.trunc(Number(prof.system.definingSkill?.value) || 0))
+      : Math.max(0, Math.trunc(Number(prof.system.ability(this.profPlan.branch, this.profPlan.index)?.value) || 0));
+    const minRank = Math.min(10, cur + 1);
+    const raw = target.dataset.rank !== undefined
+      ? Number(target.dataset.rank)
+      : (Number(this.profPlan.rank) || minRank) + (Number(target.dataset.step) || 0);
+    const next = Math.max(minRank, Math.min(10, Math.trunc(raw)));
+    this.profPlan = { ...this.profPlan, rank: next };
+    this.render({ parts: ["skills"] });
+  }
+
+  static #onProfPlanClose() {
+    if (!this.profPlan) return;
+    this.profPlan = null;
+    this.render({ parts: ["skills"] });
+  }
+
+  /** Выполнить запланированную цепочку прокачки древа за О.У. */
+  static async #onCommitProfPlan(event) {
+    if (!this.profPlan) return;
+    const snap = { ...this.profPlan };
+    const skipConfirm = Boolean(event?.shiftKey);
+    await once(this, "commitProfPlan", async () => {
+      const res = await improveProfessionPlan(this.actor, snap, snap.rank, { skipConfirm });
+      if (res) {
+        this.profPlan = null;
+        this.render({ parts: ["skills"] });
+      }
+    });
   }
 
   static async #onImprovePower(event, target) {

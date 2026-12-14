@@ -173,6 +173,8 @@ export const TEMPLATE_PATHS = [
   "systems/vedmak/templates/apps/wanted-poster.hbs",
   "systems/vedmak/templates/apps/tome-library.hbs",
   "systems/vedmak/templates/apps/party-transport.hbs",
+  "systems/vedmak/templates/apps/ritual-master.hbs",
+  "systems/vedmak/templates/apps/atmosphere-director.hbs",
   "systems/vedmak/templates/journal/tome-page.hbs",
   "systems/vedmak/templates/journal/tome-sheet.hbs"
 ];

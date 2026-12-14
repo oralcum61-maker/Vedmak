@@ -25,12 +25,12 @@ export function prepareCombatContext(actor, context) {
   const system = actor.system;
   context.aimRounds = aimBonus(actor, null);
   context.attacks = attackSources(actor).map(src => {
-    const skill = system.skills[src.skill];
+    const skill = system.skills?.[src.skill];
     const rel = src.item?.system.reliability ?? src.reliability;
     const w = src.weapon ?? {};
     return {
       kind: src.kind, itemId: src.item?.id ?? "", label: src.label, img: src.img,
-      skillLabel: SKILLS[src.skill]?.label ?? "", base: skill.base + (src.accuracy || 0),
+      skillLabel: SKILLS[src.skill]?.label ?? "", base: (skill?.base ?? 0) + (src.accuracy || 0),
       damage: w.punch !== undefined ? `${w.punch} / ${w.kick}` : tidyDamage(w.damage),
       damageLabel: w.punch !== undefined ? "рука / нога" : "урон",
       damageLong: w.punch !== undefined || String(w.damage ?? "").length > 9,
@@ -59,7 +59,7 @@ export function prepareCombatContext(actor, context) {
     };
   });
   context.defenses = ["dodge", "athletics", "brawling", "melee"].map(key => ({
-    key, label: SKILLS[key].label, base: system.skills[key].base, about: DEFENSE_ABOUT[key] ?? ""
+    key, label: SKILLS[key].label, base: system.skills?.[key]?.base ?? 0, about: DEFENSE_ABOUT[key] ?? ""
   }));
   const deathPenalty = Number(system.deathSaves?.penalty) || 0;
   const stunBonus = Number(actor._source?.system?.bonus?.stun) || 0;

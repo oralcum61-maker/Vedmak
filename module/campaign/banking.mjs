@@ -2,7 +2,7 @@
 // Все мутации счетов мира выполняются на активном ведущем (asGM + registerGMHandler).
 
 import { SYSTEM_ID, esc, refuse, postCard as utilPostCard } from "../util.mjs";
-import { asGM, resolveActor, userOwnsAny, notifyUser, setWorldSetting } from "../core/sockets.mjs";
+import { asGM, resolveActor, userOwnsAny, notifyUser, setWorldSetting, canModifyWorldSettings } from "../core/sockets.mjs";
 import { CURRENCY_KEYS, currencies, moneySetting, formatRate } from "../config/money.mjs";
 import { ccEnabled, ccOpt } from "../config/campaign-chronicles.mjs";
 import {
@@ -40,12 +40,20 @@ export function bankLedger() {
   return { accounts: [], issuedChecks: {} };
 }
 
+function canPersistBankLedger() {
+  if (!game.user?.isGM) return false;
+  if (canModifyWorldSettings()) return true;
+  const activeGM = game.users?.activeGM;
+  return Boolean(activeGM && !activeGM.isSelf);
+}
+
 export async function saveBankLedger(ledger) {
-  if (!game.user.isGM) return;
-  await setWorldSetting("bankLedger", {
+  if (!canPersistBankLedger()) return false;
+  const res = await setWorldSetting("bankLedger", {
     accounts: ledger?.accounts ?? [],
     issuedChecks: ledger?.issuedChecks ?? {}
   });
+  return res !== null && res !== undefined;
 }
 
 function emptyBalances() {
@@ -211,6 +219,11 @@ async function execOpenAccount({ bank = "vivaldi", branch = "", ownerIds = [], c
   const deposit = Math.max(minBal, Math.floor(Number(initialDeposit) || 0));
   const totalNeeded = deposit + openFee + jointFee;
 
+  if (!canPersistBankLedger()) {
+    notifyUser(userId, "Нет прав на сохранение банковского реестра (SETTINGS_MODIFY).", "warn");
+    return null;
+  }
+
   const chargedPayer = Boolean(payer && !allowWaive);
   if (chargedPayer) {
     if (!userOwnsAny(userId, payer)) {
@@ -247,13 +260,21 @@ async function execOpenAccount({ bank = "vivaldi", branch = "", ownerIds = [], c
 
   const ledger = bankLedger();
   ledger.accounts.unshift(acc);
+  let saved = false;
   try {
-    await saveBankLedger(ledger);
+    saved = await saveBankLedger(ledger);
   } catch (err) {
     if (chargedPayer) {
       await payer.update({ [`system.money.${currency}`]: (Number(payer.system?.money?.[currency]) || 0) + totalNeeded }).catch(() => {});
     }
     throw err;
+  }
+  if (!saved) {
+    if (chargedPayer) {
+      await payer.update({ [`system.money.${currency}`]: (Number(payer.system?.money?.[currency]) || 0) + totalNeeded }).catch(() => {});
+    }
+    notifyUser(userId, "Не удалось сохранить банковский реестр — списанные средства возвращены.", "warn");
+    return null;
   }
   return acc;
 }
@@ -270,6 +291,11 @@ async function execDeposit({ accountId, currency = "crowns", amount = 0, actorId
   const n = Math.floor(Number(amount) || 0);
   if (!initAcc || n <= 0 || !canUseAccount(initAcc, user)) {
     notifyUser(userId, "Нет доступа к счёту или некорректная сумма.", "warn");
+    return null;
+  }
+
+  if (!canPersistBankLedger()) {
+    notifyUser(userId, "Нет прав на сохранение банковского реестра (SETTINGS_MODIFY).", "warn");
     return null;
   }
 
@@ -301,11 +327,17 @@ async function execDeposit({ accountId, currency = "crowns", amount = 0, actorId
   acc.depositedAfterTick ??= {};
   acc.depositedAfterTick[currency] = (Number(acc.depositedAfterTick[currency]) || 0) + n;
   pushLog(acc, `Внесено ${n} ${curAbbr(currency)}${actor ? ` из кошелька ${actor.name}` : ""}.`, actor?.name ?? "Ведущий");
+  let saved = false;
   try {
-    await saveBankLedger(ledger);
+    saved = await saveBankLedger(ledger);
   } catch (err) {
     if (actor) await actor.update({ [`system.money.${currency}`]: (Number(actor.system?.money?.[currency]) || 0) + n }).catch(() => {});
     throw err;
+  }
+  if (!saved) {
+    if (actor) await actor.update({ [`system.money.${currency}`]: (Number(actor.system?.money?.[currency]) || 0) + n }).catch(() => {});
+    notifyUser(userId, "Не удалось сохранить банковский реестр — списанные монеты возвращены.", "warn");
+    return null;
   }
   return acc;
 }
@@ -337,25 +369,27 @@ async function execWithdraw({ accountId, currency = "crowns", amount = 0, actorI
     return null;
   }
 
+  if (!canPersistBankLedger()) {
+    notifyUser(userId, "Нет прав на сохранение банковского реестра (SETTINGS_MODIFY).", "warn");
+    return null;
+  }
+
   const actor = actorId ? game.actors.get(actorId) : null;
   if (!user.isGM && (!actor || !userOwnsAny(userId, actor))) {
     notifyUser(userId, "Выберите своего персонажа для получения наличных.", "warn");
     return null;
   }
-  if (actor) {
-    if (!userOwnsAny(userId, actor)) {
-      notifyUser(userId, `Нет прав на кошелёк «${actor.name}».`, "warn");
-      return null;
-    }
-    await actor.update({ [`system.money.${currency}`]: (Number(actor.system?.money?.[currency]) || 0) + n });
+  if (actor && !userOwnsAny(userId, actor)) {
+    notifyUser(userId, `Нет прав на кошелёк «${actor.name}».`, "warn");
+    return null;
   }
 
+  // Сначала списываем со счёта и сохраняем банковский реестр, и только потом выдаём наличные (защита от дюпа при сбое записи)
   const ledger = bankLedger();
   const acc = ledger.accounts.find(a => a.id === accountId);
   const curBal = Number(acc?.balances?.[currency]) || 0;
   const mustKeep = acc ? checkMustKeep(acc) : Infinity;
   if (!acc || curBal - n < mustKeep) {
-    if (actor) await actor.update({ [`system.money.${currency}`]: Math.max(0, (Number(actor.system?.money?.[currency]) || 0) - n) }).catch(() => {});
     notifyUser(userId, `Нельзя снять ${n} ${curAbbr(currency)}: недостаточно средств на счёте.`, "warn");
     return null;
   }
@@ -363,11 +397,24 @@ async function execWithdraw({ accountId, currency = "crowns", amount = 0, actorI
   acc.balances[currency] = curBal - n;
   const demiplaneWait = currencyToCrowns(n, currency) >= BANK_FEES.demiplaneThresholdCrowns;
   pushLog(acc, `Снято ${n} ${curAbbr(currency)}${actor ? ` → ${actor.name}` : ""}${demiplaneWait ? " (доставка из Демиплана!)" : ""}.`, actor?.name ?? "Ведущий");
-  try {
-    await saveBankLedger(ledger);
-  } catch (err) {
-    if (actor) await actor.update({ [`system.money.${currency}`]: Math.max(0, (Number(actor.system?.money?.[currency]) || 0) - n) }).catch(() => {});
-    throw err;
+  const saved = await saveBankLedger(ledger);
+  if (!saved) {
+    notifyUser(userId, "Не удалось сохранить банковский реестр — снятие отменено.", "warn");
+    return null;
+  }
+
+  if (actor) {
+    try {
+      await actor.update({ [`system.money.${currency}`]: (Number(actor.system?.money?.[currency]) || 0) + n });
+    } catch (err) {
+      const rbLedger = bankLedger();
+      const rbAcc = rbLedger.accounts.find(a => a.id === accountId);
+      if (rbAcc) {
+        rbAcc.balances[currency] = (Number(rbAcc.balances[currency]) || 0) + n;
+        await saveBankLedger(rbLedger).catch(() => {});
+      }
+      throw err;
+    }
   }
 
   if (demiplaneWait) {
@@ -427,7 +474,10 @@ async function execWriteCheck({ accountId, currency = "crowns", amount = 0, acto
     cashed: false
   };
   pushLog(acc, `Выписан чек на ${n} ${abbr}${cleanPayable ? ` (${cleanPayable})` : ""}.`, actor.name);
-  await saveBankLedger(ledger);
+  if (!(await saveBankLedger(ledger))) {
+    notifyUser(userId, "Не удалось сохранить банковский реестр — чек не выписан.", "warn");
+    return null;
+  }
 
   const checkData = {
     name: `Чек банка: ${n} ${abbr}`,
@@ -524,7 +574,10 @@ async function execCashCheck({ actorUuid, itemId, toAccountId = "" }, userId) {
     targetAcc.depositedAfterTick[currency] = (Number(targetAcc.depositedAfterTick[currency]) || 0) + amount;
     pushLog(targetAcc, `Зачислен чек #${issued.accountNumber} на ${amount} ${abbr} (${actor.name}).`, actor.name);
   }
-  await saveBankLedger(ledger);
+  if (!(await saveBankLedger(ledger))) {
+    notifyUser(userId, "Не удалось сохранить банковский реестр — обналичивание отменено.", "warn");
+    return null;
+  }
 
   if (!targetAcc) {
     try {
@@ -584,7 +637,10 @@ async function execAddCoOwner({ accountId, actorId, feeCurrency = "crowns", waiv
   }
   acc.owners.push(actor.id);
   pushLog(acc, `Добавлен совладелец: ${actor.name} (Кровавая печать${fee ? `, комиссия ${fee} ${curAbbr(feeCurrency)}` : ""}).`, user.name);
-  await saveBankLedger(ledger);
+  if (!(await saveBankLedger(ledger))) {
+    notifyUser(userId, "Не удалось сохранить банковский реестр.", "warn");
+    return null;
+  }
   return acc;
 }
 
@@ -637,7 +693,10 @@ async function execTakeLoan({ accountId, currency = "crowns", principal = 1000, 
   acc.loans.push(loan);
   acc.balances[currency] = (Number(acc.balances[currency]) || 0) + p;
   pushLog(acc, `Оформлен займ: +${p} ${curAbbr(currency)} (к возврату ${totalDue} ${curAbbr(currency)}, +${pct}%).`, user.name);
-  await saveBankLedger(ledger);
+  if (!(await saveBankLedger(ledger))) {
+    notifyUser(userId, "Не удалось сохранить банковский реестр.", "warn");
+    return null;
+  }
   return loan;
 }
 
@@ -662,7 +721,10 @@ async function execRepayLoan({ accountId, loanId, amount = 0 }, userId) {
   acc.balances[loan.currency] = bal - pay;
   loan.paid = (loan.paid || 0) + pay;
   pushLog(acc, `Погашение займа: −${pay} ${curAbbr(loan.currency)} (остаток долга: ${loan.totalDue - loan.paid}).`, user.name);
-  await saveBankLedger(ledger);
+  if (!(await saveBankLedger(ledger))) {
+    notifyUser(userId, "Не удалось сохранить банковский реестр.", "warn");
+    return null;
+  }
   return loan;
 }
 
@@ -697,7 +759,10 @@ async function execAddInvestment({ accountId, name, currency = "crowns", amount 
   acc.investments ??= [];
   acc.investments.push(inv);
   pushLog(acc, `Инвестиция «${inv.name}»: −${n} ${curAbbr(currency)}.`, user.name);
-  await saveBankLedger(ledger);
+  if (!(await saveBankLedger(ledger))) {
+    notifyUser(userId, "Не удалось сохранить банковский реестр.", "warn");
+    return null;
+  }
   return inv;
 }
 
@@ -716,7 +781,10 @@ async function execInvestmentDividend({ accountId, invId, outcomeKey = "good" },
     inv.amount = Math.max(0, inv.amount + delta);
   }
   pushLog(acc, `Дивиденды «${inv.name}» (${out.label}): ${delta >= 0 ? `+${delta}` : delta} ${curAbbr(inv.currency)}.`, "Ведущий");
-  await saveBankLedger(ledger);
+  if (!(await saveBankLedger(ledger))) {
+    notifyUser(userId, "Не удалось сохранить банковский реестр.", "warn");
+    return null;
+  }
   return { inv, delta, outcome: out };
 }
 
@@ -737,7 +805,10 @@ async function execPayEstate({ accountId, crowns = 0, estateName = "", onBehalfO
   }
   acc.balances.crowns = bal - n;
   pushLog(acc, `Оплата содержания владения «${estateName}»: −${n} кр.`, actorUser.name);
-  await saveBankLedger(ledger);
+  if (!(await saveBankLedger(ledger))) {
+    notifyUser(actorUser.id, "Не удалось сохранить банковский реестр.", "warn");
+    return null;
+  }
   return { paid: n, remaining: acc.balances.crowns };
 }
 
@@ -810,7 +881,7 @@ async function computeMonthlyInterest({ apply = true } = {}) {
   }
 
   if (apply) {
-    await saveBankLedger(ledger);
+    if (!(await saveBankLedger(ledger))) return null;
     const nonEmpty = rows.filter(r => r.gains.length);
     if (nonEmpty.length) {
       const html = nonEmpty.map(r => `<li><b>${esc(r.number)}</b>: ${r.gains.map(g => `+${g.interest} ${esc(curAbbr(g.currency))} (${g.ratePct}%)`).join(", ")}</li>`).join("");
@@ -837,6 +908,10 @@ export async function accrueMonthlyBankInterest({ apply = true } = {}) {
 }
 
 export async function handleBankOp({ op, params }, userId) {
+  if (!ccEnabled("continentalBank")) {
+    notifyUser(userId, "Модуль «Континентальный банк» выключен в настройках мира.", "warn");
+    return null;
+  }
   const handlers = {
     open: execOpenAccount,
     deposit: execDeposit,

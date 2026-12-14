@@ -196,7 +196,7 @@ export async function autoResolve(actor) {
   for (const d of [...actor.system.decisions]) {
     const ev = SETTLEMENT_EVENTS[d.key];
     const res = await decide(actor, d.id, 0, { auto: true });
-    if (ev) out.push({ kind: "event", text: `Решение не принято — «${ev.label}»: ${ev.choices[res?.choice]?.label?.toLowerCase() ?? "ничего не сделали"}.` });
+    if (res && ev) out.push({ kind: "event", text: `Решение не принято — «${ev.label}»: ${ev.choices[res?.choice]?.label?.toLowerCase() ?? "ничего не сделали"}.` });
   }
   return out;
 }

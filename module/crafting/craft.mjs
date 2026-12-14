@@ -14,7 +14,7 @@ import { normKey } from "../core/homebrews.mjs";
 import { statusRollMods } from "../combat/statuses.mjs";
 import { performCheck, dialogCheck, askCheck, checkWithChoice } from "../dice/check.mjs";
 import { bindDialog, commonFields, readCommon } from "../dice/dialog-ui.mjs";
-import { renderTemplate, compareRu, esc } from "../util.mjs";
+import { renderTemplate, compareRu, esc, plural, once } from "../util.mjs";
 import { isAway } from "../config/containers.mjs";
 import { resolveActor, asGM, registerGMHandler, userOwnsAny } from "../core/sockets.mjs";
 import { postCard } from "../core/cards.mjs";
@@ -22,6 +22,8 @@ import { registerChatAction } from "../core/chat-actions.mjs";
 import { isProstheticItem, prostheticStats } from "../combat/prosthetics.mjs";
 import { playSound } from "../fx/sounds.mjs";
 import { peOpt } from "../config/performance-enhancing.mjs";
+import { getPartyTransport, resolveTransportCargoActor, computeTransportSummary } from "../campaign/party-transport.mjs";
+import { ensureRareCss } from "../apps/lazy-ui.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 
@@ -38,13 +40,416 @@ const norm = s => String(s ?? "").toLowerCase().replace(/ё/g, "е").replace(/[�
  * идут только руны и глифы (рунные и глифовы слова): набор накладок «Укреплённая кожа» — не то же самое,
  * что компонент «Укреплённая кожа», и ни один чертёж не требует набор усиления или модификацию арбалета.
  */
-function isMaterial(item) {
+function isMaterial(item, { ignoreAway = false } = {}) {
   if (!PHYSICAL_TYPES.includes(item.type)) return false;
-  // «Не при себе» — сама вещь или её контейнер (сундук дома): в дело не идёт (PLAN 4.332)
-  if (isAway(item, item.parent)) return false;
+  // «Не при себе» — сама вещь или её контейнер (сундук дома): в дело не идёт (PLAN 4.332);
+  // для багажника транспорта отряда флаг stored/away игнорируется.
+  if (!ignoreAway && isAway(item, item.parent)) return false;
+  if ((item.system?.quantity ?? 1) <= 0) return false;
   if (item.type === "alchemical" && item.system.applied) return false;
   if (item.type === "enhancement" && !["rune", "glyph"].includes(item.system.kind)) return false;
   return true;
+}
+
+const itemPoolKey = (actor, item) => `${actor?.uuid ?? item?.parent?.uuid ?? ""}|${item.id}`;
+const roundCrowns = n => Math.round((Number(n) || 0) * 10) / 10;
+
+/**
+ * Разрешить привязанный багажник транспорта отряда и его ремесленные улучшения.
+ * Списание из багажника разрешено только ведущему или владельцу актёра-багажника.
+ */
+export function resolveCraftCargo(actor) {
+  const tr = getPartyTransport();
+  if (!tr) {
+    return { cargoActor: null, canTake: false, name: "", transportName: "", hasAlchBench: false, hasToolRack: false };
+  }
+  const summary = computeTransportSummary(tr);
+  const resolved = summary?.cargoActor ?? resolveTransportCargoActor(tr);
+  const cargoActor = resolved && resolved.uuid !== actor?.uuid ? resolved : null;
+  const canTake = Boolean(cargoActor && (game.user?.isGM || cargoActor.isOwner));
+  return {
+    cargoActor,
+    canTake,
+    name: cargoActor?.name || tr.name || "",
+    transportName: tr.name || "",
+    hasAlchBench: Boolean(summary?.hasAlchBench),
+    hasToolRack: Boolean(summary?.hasToolRack)
+  };
+}
+
+/** Масштабировать строку времени изготовления на размер партии (без ASCII \b у кириллицы). */
+function scaleCraftTime(timeStr, batch = 1) {
+  const raw = String(timeStr ?? "").trim();
+  const nBatch = Math.max(1, Math.min(10, Math.round(Number(batch) || 1)));
+  if (!raw || nBatch <= 1) return raw;
+  const normalized = raw.replace(/½/g, "0.5").replace(/¼/g, "0.25").replace(/¾/g, "0.75").replace(/,/g, ".");
+  const m = normalized.match(/^(\d+(?:\.\d+)?)\s*(раунд\S*|ход\S*|минут\S*|мин\.?|час\S*|ч\.?|дн\S*|ден\S*|сут\S*)$/i);
+  if (!m) return `${raw} ×${nBatch}`;
+  const amount = Number(m[1]) * nBatch;
+  if (!Number.isFinite(amount) || amount <= 0) return `${raw} ×${nBatch}`;
+  const u = m[2].toLowerCase();
+  const fmt = v => (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10).replace(".", ","));
+  if (u.startsWith("раунд") || u.startsWith("ход")) {
+    const r = Math.round(amount);
+    return `${r} ${plural(r, "раунд", "раунда", "раундов")}`;
+  }
+  if (u.startsWith("мин")) {
+    if (amount >= 60 && Math.abs(amount % 60) < 1e-6) {
+      const h = Math.round(amount / 60);
+      return `${h} ${plural(h, "час", "часа", "часов")}`;
+    }
+    const mins = Math.round(amount);
+    return `${mins} ${plural(mins, "минута", "минуты", "минут")}`;
+  }
+  if (u.startsWith("ч")) {
+    if (Number.isInteger(amount)) return `${amount} ${plural(amount, "час", "часа", "часов")}`;
+    return `${fmt(amount)} часа`;
+  }
+  if (Number.isInteger(amount)) return `${amount} ${plural(amount, "день", "дня", "дней")}`;
+  return `${fmt(amount)} дн.`;
+}
+
+/**
+ * Спланировать расход материалов и инструментов для партии (1..10) с учётом багажника транспорта
+ * и ручного выбора ингредиентов под субстанции. Именованные компоненты резервируются ДО субстанций;
+ * автоподбор субстанций берёт самые дешёвые (`system.cost`) первыми.
+ */
+export function planCraftMaterials(actor, recipe, { batch = 1, includeCargo = false, slotPicks = null } = {}) {
+  const nBatch = Math.max(1, Math.min(10, Math.round(Number(batch) || 1)));
+  const r = recipe?.system ?? {};
+  const cargo = resolveCraftCargo(actor);
+  const useCargo = Boolean(includeCargo && cargo.cargoActor && cargo.canTake);
+  const sources = [
+    ...(actor ? [{ actor, fromCargo: false }] : []),
+    ...(useCargo ? [{ actor: cargo.cargoActor, fromCargo: true }] : [])
+  ];
+  const compList = recipe ? effectiveComponents(recipe) : [];
+  const subList = r.substanceList ?? [];
+
+  const collectNamed = names => {
+    const targetSet = new Set(names.map(norm));
+    const seen = new Set();
+    const out = [];
+    for (const src of sources) {
+      for (const item of src.actor.items ?? []) {
+        if (!isMaterial(item, { ignoreAway: src.fromCargo })) continue;
+        if (!targetSet.has(norm(item.name))) continue;
+        const key = itemPoolKey(src.actor, item);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({
+          actor: src.actor,
+          item,
+          key,
+          fromCargo: src.fromCargo,
+          unitCost: Math.max(0, Number(item.system?.cost) || 0)
+        });
+      }
+    }
+    const namedOrder = e => (e.item.type === "component" ? 0 : 1) + (e.item.system?.equipped ? 2 : 0);
+    return out.sort((a, b) =>
+      (namedOrder(a) - namedOrder(b))
+      || (Number(a.fromCargo) - Number(b.fromCargo))
+      || (a.unitCost - b.unitCost)
+      || compareRu(a.item.name, b.item.name)
+    );
+  };
+
+  const collectSubstance = subKey => {
+    const out = [];
+    for (const src of sources) {
+      for (const item of src.actor.items ?? []) {
+        if (item.type !== "component" || item.system?.substance !== subKey) continue;
+        if ((item.system?.quantity ?? 0) <= 0) continue;
+        if (!src.fromCargo && isAway(item, src.actor)) continue;
+        out.push({
+          actor: src.actor,
+          item,
+          key: itemPoolKey(src.actor, item),
+          fromCargo: src.fromCargo,
+          unitCost: Math.max(0, Number(item.system?.cost) || 0)
+        });
+      }
+    }
+    return out.sort((a, b) =>
+      (a.unitCost - b.unitCost)
+      || (Number(a.fromCargo) - Number(b.fromCargo))
+      || compareRu(a.item.name, b.item.name)
+    );
+  };
+
+  const namedPools = compList.map(c => collectNamed([c.name, ...(c.alts ?? [])]));
+  const subPools = subList.map(([key]) => collectSubstance(key));
+
+  // Вычислить точное число полных партий (0..10), учитывая пересечение именованных компонентов и субстанций
+  const canCraftCount = count => {
+    const simAvail = new Map();
+    const simLeft = e => (simAvail.has(e.key) ? simAvail.get(e.key) : (e.item.system?.quantity ?? 1));
+    const simTake = (e, want) => {
+      const left = simLeft(e);
+      const take = Math.min(left, want);
+      if (take > 0) simAvail.set(e.key, left - take);
+      return take;
+    };
+    for (let i = 0; i < compList.length; i++) {
+      let need = compList[i].quantity * count;
+      for (const e of namedPools[i]) {
+        if (need <= 0) break;
+        need -= simTake(e, need);
+      }
+      if (need > 0) return false;
+    }
+    for (let i = 0; i < subList.length; i++) {
+      let need = subList[i][1] * count;
+      for (const e of subPools[i]) {
+        if (need <= 0) break;
+        need -= simTake(e, need);
+      }
+      if (need > 0) return false;
+    }
+    return true;
+  };
+
+  let craftableBatches = 0;
+  if (compList.length || subList.length) {
+    for (let k = 1; k <= 10; k++) {
+      if (canCraftCount(k)) craftableBatches = k;
+      else break;
+    }
+  } else {
+    craftableBatches = 10;
+  }
+  const maxBatch = Math.max(1, Math.min(10, craftableBatches));
+
+  // Рабочее резервирование на запрошенную партию nBatch
+  const avail = new Map();
+  const leftOf = e => (avail.has(e.key) ? avail.get(e.key) : (e.item.system?.quantity ?? 1));
+  const plan = [];
+  const takeEntry = (e, want, extra = null) => {
+    const left = leftOf(e);
+    const take = Math.min(left, want);
+    if (take <= 0) return 0;
+    avail.set(e.key, left - take);
+    plan.push({
+      actor: e.actor,
+      item: e.item,
+      itemKey: e.key,
+      take,
+      fromCargo: e.fromCargo,
+      unitCost: e.unitCost,
+      extra
+    });
+    return take;
+  };
+
+  const components = compList.map((c, idx) => {
+    const needPerBatch = c.quantity;
+    const need = needPerBatch * nBatch;
+    const candidates = namedPools[idx];
+    const have = candidates.reduce((s, e) => s + leftOf(e), 0);
+    let rem = need;
+    let fromCargoCount = 0;
+    let slotCost = 0;
+    const picks = [];
+    for (const e of candidates) {
+      if (rem <= 0) break;
+      const took = takeEntry(e, rem, null);
+      if (took > 0) {
+        rem -= took;
+        if (e.fromCargo) fromCargoCount += took;
+        slotCost += took * e.unitCost;
+        picks.push({ name: e.item.name, qty: took, cost: e.unitCost, fromCargo: e.fromCargo, key: e.key });
+      }
+    }
+    const label = c.alts?.length ? `${c.name} (или ${c.alts.join(" / ")})` : c.name;
+    return {
+      name: label,
+      baseName: c.name,
+      need,
+      needPerBatch,
+      have,
+      ok: have >= need,
+      fromCargoCount,
+      slotCost: roundCrowns(slotCost),
+      picks
+    };
+  });
+
+  const substances = subList.map(([key, needPerBatch], idx) => {
+    const need = needPerBatch * nBatch;
+    const candidates = subPools[idx].filter(e => leftOf(e) > 0);
+    const have = candidates.reduce((s, e) => s + leftOf(e), 0);
+
+    // Автоподбор для подписи в списке «Авто (дешёвые: …)»
+    let autoRem = need;
+    const autoParts = [];
+    let autoCost = 0;
+    for (const e of candidates) {
+      if (autoRem <= 0) break;
+      const t = Math.min(leftOf(e), autoRem);
+      if (t <= 0) continue;
+      autoRem -= t;
+      autoCost += t * e.unitCost;
+      autoParts.push(`${e.fromCargo ? "[Фургон] " : ""}${e.item.name} ×${t}`);
+    }
+    const autoLabel = autoParts.length
+      ? `${autoParts.slice(0, 2).join(", ")}${autoParts.length > 2 ? "…" : ""} — ${roundCrowns(autoCost)} кр.`
+      : "нет подходящих";
+
+    const options = candidates.map(e => {
+      const qty = leftOf(e);
+      return {
+        key: e.key,
+        name: e.item.name,
+        qty,
+        cost: e.unitCost,
+        fromCargo: e.fromCargo,
+        label: `${e.fromCargo ? "[Фургон] " : ""}${e.item.name} ×${qty} — ${roundCrowns(e.unitCost)} кр.`
+      };
+    });
+
+    const requestedPick = slotPicks && typeof slotPicks === "object" ? String(slotPicks[key] ?? "auto") : "auto";
+    const pickedCandidate = requestedPick !== "auto" ? candidates.find(e => e.key === requestedPick) : null;
+    const pickedKey = pickedCandidate ? pickedCandidate.key : "auto";
+    const ordered = pickedCandidate
+      ? [pickedCandidate, ...candidates.filter(e => e.key !== pickedCandidate.key)]
+      : candidates;
+
+    let rem = need;
+    const chosen = [];
+    let slotCost = 0;
+    let fromCargoCount = 0;
+    for (const e of ordered) {
+      if (rem <= 0) break;
+      const took = takeEntry(e, rem, { substance: key });
+      if (took > 0) {
+        rem -= took;
+        slotCost += took * e.unitCost;
+        if (e.fromCargo) fromCargoCount += took;
+        chosen.push({ name: e.item.name, qty: took, cost: e.unitCost, fromCargo: e.fromCargo, key: e.key });
+      }
+    }
+
+    const chosenSummary = chosen.length
+      ? chosen.map(c => `${c.name} ×${c.qty}${c.fromCargo ? " (фургон)" : ""}`).join(", ")
+      : "не хватает";
+
+    return {
+      key,
+      label: SUBSTANCES[key].label,
+      color: SUBSTANCES[key].color,
+      symbol: SUBSTANCES[key].symbol,
+      need,
+      needPerBatch,
+      have,
+      ok: have >= need,
+      pickedKey,
+      options,
+      chosen,
+      chosenSummary,
+      autoLabel,
+      slotCost: roundCrowns(slotCost),
+      fromCargoCount,
+      hasCargoOption: candidates.some(e => e.fromCargo)
+    };
+  });
+
+  // Инструменты: личный инвентарь и (при includeCargo) багажник транспорта
+  const findTool = kind => {
+    if (actor && hasTool(actor, kind)) return { ok: true, fromCargo: false };
+    if (useCargo && cargo.cargoActor) {
+      const inCargo = cargo.cargoActor.items.some(i => i.type === "gear" && i.system?.tool === kind && (i.system?.quantity ?? 1) > 0);
+      if (inCargo) return { ok: true, fromCargo: true };
+    }
+    return { ok: false, fromCargo: false };
+  };
+  const toolKind = r.isFormula ? "alchemist" : "craftsman";
+  const mainTool = findTool(toolKind);
+  const tools = [{
+    label: r.isFormula ? "Инструменты алхимика" : "Инструменты ремесленника",
+    ok: mainTool.ok,
+    fromCargo: mainTool.fromCargo
+  }];
+  if (r.needsForge) {
+    const forgeTool = findTool("forge");
+    tools.push({
+      label: "Кузница (походная или в поселении)",
+      ok: forgeTool.ok,
+      fromCargo: forgeTool.fromCargo,
+      forge: true
+    });
+  }
+
+  const totalUnitCost = roundCrowns(plan.reduce((s, p) => s + p.take * p.unitCost, 0));
+  const synergyBadge = r.isFormula
+    ? (cargo.hasAlchBench ? "Походная алхимическая стойка (варка на привале без штрафа)" : "")
+    : (cargo.hasToolRack ? "Кузнечный ларь (походная оснастка в обозе)" : "");
+
+  return {
+    batch: nBatch,
+    includeCargo: useCargo,
+    cargo,
+    components,
+    substances,
+    tools,
+    plan,
+    materialsOk: components.every(c => c.ok) && substances.every(s => s.ok),
+    toolsOk: tools.every(t => t.ok),
+    craftableBatches,
+    maxBatch,
+    totalUnitCost,
+    scaledTime: scaleCraftTime(r.time, nBatch),
+    scaledSurcharge: (Number(r.surcharge) || 0) * nBatch,
+    usesCargo: plan.some(p => p.fromCargo) || tools.some(t => t.fromCargo),
+    synergyBadge
+  };
+}
+
+/**
+ * Списать материалы одним пакетом по каждому затронутому актёру (герой и/или багажник транспорта).
+ * Возвращает снимки израсходованного, полностью совместимые с переработкой (`recycle`).
+ */
+export async function spendMultiActorBatch(plan) {
+  if (!Array.isArray(plan) || !plan.length) return [];
+  const byActor = new Map();
+  for (const entry of plan) {
+    const owner = entry?.actor ?? entry?.item?.parent;
+    if (!owner || !entry?.item || !(entry.take > 0)) continue;
+    if (!game.user?.isGM && !owner.isOwner) continue;
+    let bucket = byActor.get(owner);
+    if (!bucket) byActor.set(owner, bucket = []);
+    bucket.push(entry);
+  }
+  const consumed = [];
+  for (const [owner, entries] of byActor) {
+    const remaining = new Map();
+    for (const { item, take, extra, fromCargo } of entries) {
+      const live = owner.items.get(item.id);
+      if (!live) continue;
+      const have = remaining.has(live.id) ? remaining.get(live.id) : (live.system.quantity ?? 1);
+      const n = Math.min(have, take);
+      if (n <= 0) continue;
+      remaining.set(live.id, have - n);
+      const data = live.toObject();
+      delete data._id;
+      if (data.system) {
+        if ("stored" in data.system) data.system.stored = false;
+        if ("equipped" in data.system) data.system.equipped = false;
+        if ("inside" in data.system) data.system.inside = "";
+      }
+      consumed.push({ data, quantity: n, ...(extra ?? {}), ...(fromCargo ? { fromCargo: true } : {}) });
+    }
+    const updates = [];
+    const deletes = [];
+    for (const [id, left] of remaining) {
+      if (!owner.items.has(id)) continue;
+      if (left <= 0) deletes.push(id);
+      else updates.push({ _id: id, "system.quantity": left });
+    }
+    if (updates.length) await owner.updateEmbeddedDocuments("Item", updates);
+    if (deletes.length) await owner.deleteEmbeddedDocuments("Item", deletes);
+  }
+  return consumed;
 }
 
 /** Материалы с этим названием: сперва компоненты, надетое и взятое в руки — последним. */
@@ -470,12 +875,40 @@ async function applyCraftAbilities(actor, recipe, data, quantity, abilities, cfg
 
 /* ----------------------------- Изготовление ----------------------------- */
 
+/** Склеить одноимённые снимки израсходованных материалов для карточки и переработки. */
+function mergeConsumedSnapshots(list, { splitCargo = true } = {}) {
+  const byKey = new Map();
+  const out = [];
+  for (const entry of list ?? []) {
+    if (!entry?.data || !(entry.quantity > 0)) continue;
+    const key = splitCargo
+      ? `${norm(entry.data.name)}|${entry.substance ?? ""}|${entry.fromCargo ? 1 : 0}`
+      : `${norm(entry.data.name)}|${entry.substance ?? ""}`;
+    const prev = byKey.get(key);
+    if (prev) prev.quantity += entry.quantity;
+    else {
+      const copy = { ...entry };
+      if (!splitCargo) copy.fromCargo = false;
+      byKey.set(key, copy);
+      out.push(copy);
+    }
+  }
+  return out;
+}
+
+function formatConsumedList(list) {
+  return mergeConsumedSnapshots(list)
+    .map(c => `${c.data.name} ×${c.quantity}${c.fromCargo ? " (фургон)" : ""}`)
+    .join(", ");
+}
+
 /**
- * Окно изготовления и проверка.
+ * Окно изготовления («Котёл / Верстак 2.0») и проверка.
  * @param {Actor} actor
  * @param {Item} recipe — чертёж или формула (у персонажа)
+ * @param {object} [opts] — `{ skipDialog, batch, includeCargo, slotPicks }`
  */
-export async function craft(actor, recipe, { skipDialog = false } = {}) {
+export async function craft(actor, recipe, { skipDialog = false, batch = 1, includeCargo = false, slotPicks = null } = {}) {
   // Процедурные чертежи «Слот зачарования / Дополнительный слот улучшения» (PLAN 4.362):
   // открывают интерактивный мастер выбора целевого оружия/брони и реально добавляют +1 слот.
   if (/(?:слот\s+зачарования|дополнительный\s+слот\s+улучшения)/i.test(`${recipe?.name ?? ""} ${recipe?.system?.result?.name ?? ""}`)) {
@@ -484,13 +917,18 @@ export async function craft(actor, recipe, { skipDialog = false } = {}) {
   }
   const r = recipe.system;
   const skillKey = r.skill === "alchemy" || r.isFormula ? "alchemy" : "crafting";
-  const req = requirements(actor, recipe);
   const crowns = actor.system.money?.crowns ?? 0;
+  const initBatch = Math.max(1, Math.min(10, Math.round(Number(batch) || 1)));
+  const initPlan = planCraftMaterials(actor, recipe, { batch: initBatch, includeCargo, slotPicks });
 
   const abilities = await craftAbilities(actor, recipe);
-  let cfg = { blueprint: true, surcharge: false, toolsOverride: false, mod: 0, luck: 0, abilities: {}, distillTarget: "duration",
-    messageMode: game.settings.get("core", "messageMode") };
+  let cfg = {
+    blueprint: true, surcharge: false, toolsOverride: false, mod: 0, luck: 0, abilities: {}, distillTarget: "duration",
+    batch: initBatch, includeCargo: initPlan.includeCargo, slotPicks: slotPicks ?? {},
+    messageMode: game.settings.get("core", "messageMode")
+  };
   if (!skipDialog) {
+    await ensureRareCss();
     const stat = actor.system.stats.cra;
     const skill = actor.system.skills[skillKey];
     // Способности — переключателями; «Дистилляция» меняет навык проверки, поэтому её разница идёт правкой (data-mod)
@@ -506,8 +944,13 @@ export async function craft(actor, recipe, { skipDialog = false } = {}) {
       text: `вместо Алхимии в проверке (${skill.total} → ${abilities.distill.level}); при успехе ×1,5 к выбранному` });
     // Чертёж перед глазами в основу не входит: он висит на плашке как правка (+2)
     const base = Math.max(0, stat.effective + skill.total + (skill.penalty || 0));
+    const yieldTotal = (Number(r.result.quantity) || 1) * initBatch;
     const content = await renderTemplate("systems/vedmak/templates/dialog/craft.hbs", {
-      recipe, r, req, skill: SKILLS[skillKey].label, crowns, canSurcharge: r.surcharge > 0 && crowns >= r.surcharge, abilities: abilityPlates,
+      recipe, r, req: initPlan, plan: initPlan, cargo: initPlan.cargo, batch: initBatch,
+      yieldLabel: `${r.result.name}${yieldTotal > 1 ? ` ×${yieldTotal}` : ""}`,
+      skill: SKILLS[skillKey].label, crowns,
+      canSurcharge: initPlan.scaledSurcharge > 0 && crowns >= initPlan.scaledSurcharge,
+      abilities: abilityPlates,
       bonus: CRAFTING.blueprintBonus,
       categoryLabel: RECIPE_CATEGORIES[r.category] ?? "", memorizedNote: r.memorized,
       head: {
@@ -520,18 +963,169 @@ export async function craft(actor, recipe, { skipDialog = false } = {}) {
     });
     cfg = await DialogV2.wait({
       window: { title: `Изготовление: ${r.result.name}`, icon: r.isFormula ? "fa-solid fa-flask" : "fa-solid fa-hammer" },
-      classes: ["vedmak", "vedmak-dialog", "check-dialog", "craft-window"], position: { width: 520 }, content,
-      render: (event, dialog) => bindDialog(dialog),
+      classes: ["vedmak", "vedmak-dialog", "check-dialog", "craft-window"], position: { width: 560 }, content,
+      render: (_event, dialog) => {
+        const root = dialog.element;
+        const form = root?.querySelector("form") ?? root;
+        const readPicks = () => {
+          const picks = {};
+          for (const sel of form.querySelectorAll("select[data-sub-pick]")) {
+            picks[sel.dataset.subPick] = sel.value || "auto";
+          }
+          return picks;
+        };
+        const syncWorkbench = ({ clampBatchInput = false } = {}) => {
+          const batchInput = form.elements.batch;
+          const curBatch = Math.max(1, Math.min(10, Math.round(Number(batchInput?.value) || 1)));
+          if (batchInput && String(curBatch) !== batchInput.value && (clampBatchInput || document.activeElement !== batchInput)) {
+            batchInput.value = String(curBatch);
+          }
+          const curCargo = Boolean(form.elements.includeCargo?.checked);
+          const curPicks = readPicks();
+          const live = planCraftMaterials(actor, recipe, { batch: curBatch, includeCargo: curCargo, slotPicks: curPicks });
+
+          // Компоненты
+          const compUl = root.querySelector("[data-cw-components]");
+          if (compUl) {
+            compUl.innerHTML = live.components.map(c =>
+              `<li class="${c.ok ? "ok" : "no"}">${esc(c.name)}: ${c.have} / ${c.need}`
+              + `${c.fromCargoCount ? ` <span class="vd-cw-tag-cargo">фургон: ${c.fromCargoCount}</span>` : ""}</li>`
+            ).join("");
+          }
+
+          // Инструменты
+          const toolUl = root.querySelector("[data-cw-tools]");
+          if (toolUl) {
+            toolUl.innerHTML = live.tools.map(t =>
+              `<li class="${t.ok ? "ok" : "no"}">${esc(t.label)}${t.fromCargo ? ' <span class="vd-cw-tag-cargo">фургон</span>' : ""}</li>`
+            ).join("");
+          }
+          const toolsOverridePlate = root.querySelector("[data-cw-tools-override]");
+          if (toolsOverridePlate) toolsOverridePlate.hidden = live.toolsOk;
+
+          // Субстанции и выпадающие списки ингредиентов
+          for (const sub of live.substances) {
+            const row = root.querySelector(`[data-sub-row="${sub.key}"]`);
+            if (!row) continue;
+            row.classList.toggle("ok", sub.ok);
+            row.classList.toggle("no", !sub.ok);
+            const qtyEl = row.querySelector("[data-sub-qty]");
+            if (qtyEl) qtyEl.textContent = `${sub.have} / ${sub.need}`;
+            const costEl = row.querySelector("[data-sub-cost]");
+            if (costEl) costEl.textContent = sub.slotCost > 0 ? `${sub.slotCost} кр.` : "";
+            const chosenEl = row.querySelector("[data-sub-chosen]");
+            if (chosenEl) chosenEl.textContent = sub.chosenSummary;
+            const sel = row.querySelector("select[data-sub-pick]");
+            if (sel) {
+              const prev = sub.pickedKey;
+              sel.innerHTML = `<option value="auto">Авто (дешёвые: ${esc(sub.autoLabel)})</option>`
+                + sub.options.map(o => `<option value="${esc(o.key)}">${esc(o.label)}</option>`).join("");
+              sel.value = prev;
+            }
+          }
+
+          // Партия, оценка стоимости и время
+          const maxBtn = root.querySelector("[data-cw-batch-max]");
+          if (maxBtn) {
+            maxBtn.dataset.maxBatch = String(live.maxBatch);
+            maxBtn.textContent = `Макс. (${live.maxBatch})`;
+          }
+          const costOut = root.querySelector("[data-cw-cost]");
+          if (costOut) costOut.textContent = `${live.totalUnitCost} кр.`;
+          const timeOut = root.querySelector("[data-cw-time]");
+          if (timeOut) timeOut.textContent = live.scaledTime || "—";
+          const yieldOut = root.querySelector("[data-cw-yield]");
+          if (yieldOut) {
+            const qtyTotal = (Number(r.result.quantity) || 1) * curBatch;
+            yieldOut.textContent = `${r.result.name}${qtyTotal > 1 ? ` ×${qtyTotal}` : ""}`;
+          }
+
+          // Доплата
+          const curCrowns = actor.system.money?.crowns ?? 0;
+          const surInput = form.elements.surcharge;
+          const surPlate = root.querySelector("[data-cw-surcharge-plate]");
+          const surCost = live.scaledSurcharge;
+          const canSur = surCost > 0 && curCrowns >= surCost;
+          if (surInput) {
+            surInput.disabled = !canSur;
+            if (!canSur) surInput.checked = false;
+          }
+          if (surPlate) {
+            const valEl = surPlate.querySelector("[data-cw-surcharge-val]");
+            if (valEl) valEl.textContent = `${surCost} крон`;
+            if (!canSur) surPlate.dataset.tooltip = `Не хватает крон (нужно ${surCost}, есть ${curCrowns})`;
+            else delete surPlate.dataset.tooltip;
+          }
+
+          // Предупреждение о нехватке материалов
+          const warnEl = root.querySelector("[data-cw-warn]");
+          if (warnEl) {
+            const surActive = Boolean(surInput?.checked);
+            warnEl.hidden = live.materialsOk || surActive;
+            if (!live.materialsOk && !surActive) {
+              warnEl.textContent = curBatch > 1
+                ? `На партию ×${curBatch} материалов не хватает (доступно полных партий: ${live.craftableBatches}).`
+                : "Материалов не хватает.";
+            }
+          }
+
+          // Кнопка отправки
+          const submitBtn = [...root.querySelectorAll(".form-footer button")].find(b => b.dataset.action === "craft");
+          if (submitBtn) {
+            submitBtn.textContent = curBatch > 1 ? `Изготовить (×${curBatch})` : "Изготовить";
+          }
+        };
+
+        form.addEventListener("click", ev => {
+          const stepBtn = ev.target.closest("[data-cw-batch-step]");
+          if (stepBtn && form.elements.batch) {
+            ev.preventDefault();
+            const cur = Number(form.elements.batch.value) || 1;
+            const next = Math.max(1, Math.min(10, cur + (Number(stepBtn.dataset.cwBatchStep) || 0)));
+            form.elements.batch.value = String(next);
+            syncWorkbench({ clampBatchInput: true });
+            return;
+          }
+          const maxBtn = ev.target.closest("[data-cw-batch-max]");
+          if (maxBtn && form.elements.batch) {
+            ev.preventDefault();
+            const next = Math.max(1, Math.min(10, Number(maxBtn.dataset.maxBatch) || 1));
+            form.elements.batch.value = String(next);
+            syncWorkbench({ clampBatchInput: true });
+          }
+        });
+        form.addEventListener("change", ev => {
+          if (ev.target.matches('input[name="includeCargo"], input[name="batch"], input[name="surcharge"], select[data-sub-pick]')) {
+            syncWorkbench({ clampBatchInput: ev.target.matches('input[name="batch"]') });
+          }
+        });
+        form.addEventListener("input", ev => {
+          if (ev.target.matches('input[name="batch"]')) syncWorkbench();
+        });
+
+        bindDialog(dialog);
+        syncWorkbench();
+      },
       buttons: [{
-        action: "craft", label: "Изготовить", default: true,
-        callback: (event, button) => {
+        action: "craft", label: initBatch > 1 ? `Изготовить (×${initBatch})` : "Изготовить", default: true,
+        callback: (_event, button) => {
           const f = button.form.elements;
+          const picks = {};
+          for (const sel of button.form.querySelectorAll("select[data-sub-pick]")) {
+            if (sel.value && sel.value !== "auto") picks[sel.dataset.subPick] = sel.value;
+          }
+          const common = readCommon(f, actor.system.luck?.value ?? 0);
           return {
-            ...readCommon(f, actor.system.luck?.value ?? 0),
-            blueprint: f.blueprint.checked, surcharge: !!f.surcharge?.checked, toolsOverride: !!f.toolsOverride?.checked,
+            ...common,
+            blueprint: f.blueprint.checked,
+            surcharge: !!f.surcharge?.checked,
+            toolsOverride: !!f.toolsOverride?.checked,
+            batch: Math.max(1, Math.min(10, Math.round(Number(f.batch?.value) || 1))),
+            includeCargo: !!f.includeCargo?.checked,
+            slotPicks: picks,
             abilities: Object.fromEntries(["journeyman", "double", "adaptation", "distill"].map(k => [k, !!f[`ab.${k}`]?.checked])),
             distillTarget: f.distillTarget?.value ?? "duration",
-            messageMode: game.settings.get("core", "messageMode")
+            messageMode: common.messageMode ?? game.settings.get("core", "messageMode")
           };
         }
       }, { action: "cancel", label: "Отмена" }],
@@ -540,52 +1134,20 @@ export async function craft(actor, recipe, { skipDialog = false } = {}) {
     if (!cfg || cfg === "cancel") return null;
   }
 
+  const runBatch = Math.max(1, Math.min(10, Math.round(Number(cfg.batch) || 1)));
   // Пересчитываем требования после закрытия окна: материалы или инструменты могли потратить в другом окне
-  const reqNow = requirements(actor, recipe);
-  if (!reqNow.toolsOk && !cfg.toolsOverride) {
-    return ui.notifications.warn(`Нет инструментов: ${reqNow.tools.filter(t => !t.ok).map(t => t.label).join(", ")}.`);
+  const planNow = planCraftMaterials(actor, recipe, {
+    batch: runBatch,
+    includeCargo: !!cfg.includeCargo,
+    slotPicks: cfg.slotPicks
+  });
+  if (!planNow.toolsOk && !cfg.toolsOverride) {
+    return ui.notifications.warn(`Нет инструментов: ${planNow.tools.filter(t => !t.ok).map(t => t.label).join(", ")}.`);
   }
-  if (!reqNow.materialsOk && !cfg.surcharge) {
-    return ui.notifications.warn("Не хватает материалов. Можно доплатить в поселении, если есть кроны.");
-  }
-
-  // Материалы: доплата или расход из инвентаря одним пакетом (расходуются и при провале)
-  let consumed = [];
-  if (cfg.surcharge) {
-    // Кошелёк перечитывается сейчас: пока окно было открыто, кроны могли потратить или получить,
-    // и запись прежнего числа затёрла бы эти изменения
-    const now = actor.system.money?.crowns ?? 0;
-    if (now < r.surcharge) return ui.notifications.warn(`Не хватает крон на доплату: нужно ${r.surcharge}, есть ${now}.`);
-    await actor.update({ "system.money.crowns": now - r.surcharge });
-  } else {
-    const plan = [];
-    const avail = new Map();
-    const takeFrom = (item, want, extra = null) => {
-      const left = avail.has(item.id) ? avail.get(item.id) : (item.system.quantity ?? 1);
-      const n = Math.min(left, want);
-      if (n <= 0) return 0;
-      avail.set(item.id, left - n);
-      plan.push({ item, take: n, extra });
-      return n;
-    };
-    for (const c of effectiveComponents(recipe)) {
-      let left = c.quantity;
-      for (const candidateName of [c.name, ...(c.alts ?? [])]) {
-        for (const item of itemsNamed(actor, candidateName)) {
-          if (left <= 0) break;
-          left -= takeFrom(item, left);
-        }
-        if (left <= 0) break;
-      }
-    }
-    for (const [key, need] of r.substanceList) {
-      let left = need;
-      for (const item of substanceItems(actor, key)) {
-        if (left <= 0) break;
-        left -= takeFrom(item, left, { substance: key });
-      }
-    }
-    consumed = await spendBatch(actor, plan);
+  if (!planNow.materialsOk && !cfg.surcharge) {
+    return ui.notifications.warn(runBatch > 1
+      ? `Не хватает материалов на партию ×${runBatch} (доступно полных партий: ${planNow.craftableBatches}).`
+      : "Не хватает материалов. Можно доплатить в поселении, если есть кроны.");
   }
 
   const stat = actor.system.stats.cra;
@@ -604,34 +1166,162 @@ export async function craft(actor, recipe, { skipDialog = false } = {}) {
         ...extra
       ]
     : buildSkillParts(actor, skillKey, { extra });
-  const roll = await performCheck({ actor, title: `Изготовление: ${r.result.name}`, parts, dc: r.dc, luck: cfg.luck, toChat: false });
 
-  let created = null;
-  let abilityLines = [], abilityRolls = [];
-  if (roll.success) {
-    const base = await resultData(r.result, { skipDialog });
-    const done = await applyCraftAbilities(actor, recipe, base, r.result.quantity, abilities, cfg);
-    abilityLines = done.lines;
-    abilityRolls = done.rolls;
-    await giveItem(actor, done.data, done.quantity);
-    created = `${done.data.name}${done.quantity > 1 ? ` ×${done.quantity}` : ""}`;
-    playSound(r.isFormula || skillKey === "alchemy" ? "craft-alch" : "craft-forge");
+  // Одиночное изготовление (batch === 1): прежняя карточка `templates/chat/craft.hbs` 1-в-1
+  if (runBatch === 1) {
+    let consumed = [];
+    if (cfg.surcharge) {
+      const now = actor.system.money?.crowns ?? 0;
+      if (now < r.surcharge) return ui.notifications.warn(`Не хватает крон на доплату: нужно ${r.surcharge}, есть ${now}.`);
+      await actor.update({ "system.money.crowns": now - r.surcharge });
+    } else {
+      consumed = await spendMultiActorBatch(planNow.plan);
+    }
+
+    const roll = await performCheck({ actor, title: `Изготовление: ${r.result.name}`, parts, dc: r.dc, luck: cfg.luck, toChat: false });
+
+    let created = null;
+    let abilityLines = [], abilityRolls = [];
+    if (roll.success) {
+      const base = await resultData(r.result, { skipDialog });
+      const done = await applyCraftAbilities(actor, recipe, base, r.result.quantity, abilities, cfg);
+      abilityLines = done.lines;
+      abilityRolls = done.rolls;
+      await giveItem(actor, done.data, done.quantity);
+      created = `${done.data.name}${done.quantity > 1 ? ` ×${done.quantity}` : ""}`;
+      playSound(r.isFormula || skillKey === "alchemy" ? "craft-alch" : "craft-forge");
+    }
+
+    const flags = {
+      craft: {
+        actorUuid: actor.uuid, recipeName: recipe.name, resultName: r.result.name, dc: r.dc, skill: skillKey,
+        formula: r.isFormula, batch: 1, blueprint: cfg.blueprint,
+        consumed: roll.success ? [] : mergeConsumedSnapshots(consumed, { splitCargo: false }),
+        recycled: false
+      }
+    };
+    return postCard({
+      template: "systems/vedmak/templates/chat/craft.hbs",
+      data: {
+        ...roll, recipeName: recipe.name, resultName: r.result.name, time: r.time, created, surcharge: cfg.surcharge ? r.surcharge : 0,
+        consumedList: formatConsumedList(consumed),
+        canRecycle: !roll.success && consumed.length > 0, actorUuid: actor.uuid, abilityLines
+      },
+      actor, flags, rolls: [...(roll.rolls ?? []), ...abilityRolls], messageMode: cfg.messageMode
+    });
   }
+
+  // Пакетное изготовление (batch 2..10): отдельные проверки по одной, Удача — только на первый бросок
+  if (cfg.surcharge) {
+    const now = actor.system.money?.crowns ?? 0;
+    const totalSur = r.surcharge * runBatch;
+    if (now < totalSur) return ui.notifications.warn(`Не хватает крон на доплату за партию ×${runBatch}: нужно ${totalSur}, есть ${now}.`);
+  }
+
+  let baseResult = null;
+  const createdEntries = [];
+  const allConsumed = [];
+  const failedConsumed = [];
+  const allRolls = [];
+  const rollSummaries = [];
+  const abilityLines = [];
+  let succeeded = 0;
+  let failed = 0;
+  let totalSurchargePaid = 0;
+  let headRoll = null;
+
+  for (let i = 0; i < runBatch; i++) {
+    let stepConsumed = [];
+    if (cfg.surcharge) {
+      const now = actor.system.money?.crowns ?? 0;
+      if (now < r.surcharge) {
+        ui.notifications.warn(`Кроны закончились на шаге ${i + 1} из ${runBatch}.`);
+        break;
+      }
+      await actor.update({ "system.money.crowns": now - r.surcharge });
+      totalSurchargePaid += r.surcharge;
+    } else {
+      const stepPlan = planCraftMaterials(actor, recipe, {
+        batch: 1,
+        includeCargo: !!cfg.includeCargo,
+        slotPicks: cfg.slotPicks
+      });
+      if (!stepPlan.materialsOk) {
+        ui.notifications.warn(`Материалы закончились на шаге ${i + 1} из ${runBatch}.`);
+        break;
+      }
+      stepConsumed = await spendMultiActorBatch(stepPlan.plan);
+      allConsumed.push(...stepConsumed);
+    }
+
+    const stepLuck = i === 0 ? (cfg.luck || 0) : 0;
+    const roll = await performCheck({ actor, title: `Изготовление: ${r.result.name} (${i + 1}/${runBatch})`, parts, dc: r.dc, luck: stepLuck, toChat: false });
+    if (!headRoll || (roll.success && !headRoll.success) || (roll.total > headRoll.total)) headRoll = roll;
+    allRolls.push(...(roll.rolls ?? []));
+    const tag = roll.fumble ? "провал!" : roll.crit ? "крит!" : roll.success ? "успех" : "провал";
+    rollSummaries.push(`#${i + 1}: ${roll.total} (${tag})`);
+
+    if (roll.success) {
+      succeeded++;
+      baseResult ??= await resultData(r.result, { skipDialog });
+      const done = await applyCraftAbilities(actor, recipe, foundry.utils.deepClone(baseResult), r.result.quantity, abilities, cfg);
+      createdEntries.push({ data: done.data, quantity: done.quantity });
+      allRolls.push(...(done.rolls ?? []));
+      if (done.lines.length) abilityLines.push(`#${i + 1}: ${done.lines.join(" ")}`);
+    } else {
+      failed++;
+      failedConsumed.push(...stepConsumed);
+    }
+  }
+
+  if (!headRoll) return null;
+  if (createdEntries.length) {
+    await giveItems(actor, createdEntries);
+    playSound(r.isFormula || skillKey === "alchemy" ? "craft-alch" : "craft-forge");
+  } else {
+    playSound("ui-fail");
+  }
+
+  // Суммируем готовые изделия по названию
+  const createdCounts = new Map();
+  for (const e of createdEntries) {
+    createdCounts.set(e.data.name, (createdCounts.get(e.data.name) ?? 0) + e.quantity);
+  }
+  const createdText = createdCounts.size
+    ? [...createdCounts].map(([nm, q]) => `${nm}${q > 1 ? ` ×${q}` : ""}`).join(", ")
+    : null;
+
+  const doneCount = succeeded + failed;
+  const mergedFailed = mergeConsumedSnapshots(failedConsumed, { splitCargo: false });
+  const summaryLines = [
+    `Партия ×${doneCount} — успехов: ${succeeded}, провалов: ${failed}${cfg.luck ? ` (Удача +${cfg.luck} на бросок #1)` : ""}.`,
+    `Броски: ${rollSummaries.join(" · ")}.`,
+    ...abilityLines
+  ];
 
   const flags = {
     craft: {
       actorUuid: actor.uuid, recipeName: recipe.name, resultName: r.result.name, dc: r.dc, skill: skillKey,
-      formula: r.isFormula, blueprint: cfg.blueprint, consumed: roll.success ? [] : consumed, recycled: false
+      formula: r.isFormula, batch: runBatch, failedCount: failed, blueprint: cfg.blueprint, consumed: mergedFailed, recycled: false
     }
   };
   return postCard({
     template: "systems/vedmak/templates/chat/craft.hbs",
     data: {
-      ...roll, recipeName: recipe.name, resultName: r.result.name, time: r.time, created, surcharge: cfg.surcharge ? r.surcharge : 0,
-      consumedList: consumed.map(c => `${c.data.name} ×${c.quantity}`).join(", "),
-      canRecycle: !roll.success && consumed.length > 0, actorUuid: actor.uuid, abilityLines
+      ...headRoll,
+      success: succeeded > 0,
+      margin: succeeded > 0 ? Math.max(0, headRoll.margin ?? 0) : 0,
+      recipeName: `${recipe.name} · партия ×${doneCount}`,
+      resultName: `${r.result.name} (${succeeded}/${doneCount})`,
+      time: scaleCraftTime(r.time, doneCount),
+      created: createdText,
+      surcharge: totalSurchargePaid,
+      consumedList: formatConsumedList(allConsumed),
+      canRecycle: failed > 0 && mergedFailed.length > 0,
+      actorUuid: actor.uuid,
+      abilityLines: summaryLines
     },
-    actor, flags, rolls: [...(roll.rolls ?? []), ...abilityRolls], messageMode: cfg.messageMode
+    actor, flags, rolls: allRolls, messageMode: cfg.messageMode
   });
 }
 
@@ -683,17 +1373,41 @@ async function recycle(c, actor) {
   if (!roll) return null;
   const returned = [];
   if (roll.success) {
+    // Сливаем разбитые стопки (сумка + фургон) в единые итоги ДО расчёта 50%, чтобы не возвращать >50%
+    const merged = mergeConsumedSnapshots(c.consumed ?? [], { splitCargo: false });
     if (c.formula) {
-      // Возвращается одна из потраченных субстанций в чистом виде
-      const sub = c.consumed.find(x => x.substance) ?? c.consumed[0];
-      if (sub) { await giveItem(actor, sub.data, 1); returned.push(`${sub.data.name} ×1`); }
+      const isBatch = c.failedCount !== undefined ? (Number(c.failedCount) || 0) > 1 : (Number(c.batch) || 1) > 1;
+      if (isBatch) {
+        const subs = merged.filter(x => x.substance);
+        const pool = subs.length ? subs : merged;
+        const totalSubs = pool.reduce((s, x) => s + Math.max(0, Math.floor(Number(x.quantity) || 0)), 0);
+        const targetReturn = Math.max(1, Math.floor(totalSubs / 2));
+        const alloc = pool.map(x => {
+          const q = Math.max(0, Math.floor(Number(x.quantity) || 0));
+          return { x, q, give: Math.floor(q / 2), rem: q % 2 };
+        });
+        let given = alloc.reduce((s, a) => s + a.give, 0);
+        for (const a of alloc) {
+          if (given >= targetReturn) break;
+          if (a.rem > 0 && a.give < a.q) { a.give += 1; given += 1; }
+        }
+        const batch = alloc.filter(a => a.give > 0).map(a => {
+          returned.push(`${a.x.data.name} ×${a.give}`);
+          return { data: a.x.data, quantity: a.give };
+        });
+        if (batch.length) await giveItems(actor, batch);
+      } else {
+        // Одиночная формула: возвращается одна из потраченных субстанций в чистом виде
+        const sub = merged.find(x => x.substance) ?? merged[0];
+        if (sub) { await giveItem(actor, sub.data, 1); returned.push(`${sub.data.name} ×1`); }
+      }
     } else {
-      const batch = c.consumed.map(x => {
+      const batch = merged.map(x => {
         const n = Math.ceil(x.quantity / 2);
         returned.push(`${x.data.name} ×${n}`);
         return { data: x.data, quantity: n };
       });
-      await giveItems(actor, batch);
+      if (batch.length) await giveItems(actor, batch);
     }
   }
   return postCard({
@@ -714,13 +1428,16 @@ export async function forage(actor, item) {
   if (!result) return null;
   if (!result.success && f.dc) return result;
   let amount = 0;
-  const q = String(f.quantity || "1").replace(/\s/g, "");
+  const q = String(f.quantity || "1").replace(/\s+/g, "").replace(/−/g, "-");
   if (/^\d+$/.test(q)) amount = Number(q);
-  else if (/^\d*d\d+(\/\d+)?$/.test(q)) {
-    const [dice, div] = q.split("/");
-    const r = await new Roll(dice).evaluate();
-    amount = Math.max(1, Math.floor(r.total / (Number(div) || 1)));
-    await r.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `${item.name}: найдено ${amount}` });
+  else if (/^[\d()dD+\-*/]+$/.test(q) && /d\d+/i.test(q)) {
+    try {
+      const r = await new Roll(q).evaluate();
+      amount = Math.max(1, Math.floor(Number(r.total) || 1));
+      await r.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `${item.name}: найдено ${amount}` });
+    } catch {
+      amount = 1;
+    }
   } else {
     amount = 1;
   }
@@ -766,15 +1483,23 @@ export async function repair(actor, item) {
   const consumed = await spendBatch(actor, plan);
   const roll = await checkWithChoice({ actor, title: `Починка: ${item.name}`, parts, dc, toChat: false }, choice);
   if (roll.success) {
-    if (item.type === "weapon" || item.system.isShield) {
+    if (item.type === "weapon") {
       // Восстанавливаем исходный максимум (_source.max): производная надёжность (witcherSetGear / моды арбалета)
       // считается как derivedMax - (src.max - src.value), поэтому _source.value = _source.max даёт ровно 100% derived max.
       const srcMax = Number(item._source?.system?.reliability?.max ?? item.system.reliability?.max ?? 0);
       await item.update({ "system.reliability.value": srcMax });
     } else {
-      const sp = foundry.utils.deepClone(item._source?.system?.sp ?? item.system.toObject().sp);
-      for (const loc of Object.values(sp)) loc.value = loc.max;
-      await item.update({ "system.sp": sp });
+      const patch = {};
+      const sp = foundry.utils.deepClone(item._source?.system?.sp ?? item.system.toObject().sp ?? {});
+      if (sp && Object.keys(sp).length) {
+        for (const loc of Object.values(sp)) if (loc && typeof loc === "object") loc.value = loc.max;
+        patch["system.sp"] = sp;
+      }
+      if (item.system.isShield) {
+        const srcMax = Number(item._source?.system?.reliability?.max ?? item.system.reliability?.max ?? 0);
+        patch["system.reliability.value"] = srcMax;
+      }
+      await item.update(patch);
     }
     playSound("craft-forge");
   }
@@ -818,23 +1543,47 @@ async function repairProsthesis(actor, item) {
 
 /** Разобрать оружие или броню: половина компонентов чертежа, минимум по 1 (стр. 140). */
 export async function disassemble(actor, item) {
-  const recipe = await findRecipeFor(actor, item.name);
-  if (!recipe) return ui.notifications.warn(`Нет чертежа для «${item.name}» — неизвестно, из чего он сделан.`);
-  const parts = recipe.system.components.map(c => ({ name: c.name, n: Math.max(1, Math.floor(c.quantity / 2)) }));
-  const ok = await DialogV2.confirm({
-    window: { title: `Разборка: ${item.name}` },
-    content: `<p>Разобрать «${foundry.utils.escapeHTML(item.name)}»? Получите: ${parts.map(p => `${foundry.utils.escapeHTML(p.name)} ×${p.n}`).join(", ")}.</p>`
-  });
-  if (!ok) return null;
-  const datas = await Promise.all(parts.map(p => findItemData(p.name, "component")));
-  await giveItems(actor, parts.map((p, i) => ({ data: datas[i], quantity: p.n })));
-  if ((item.system.quantity ?? 1) > 1) await item.update({ "system.quantity": item.system.quantity - 1 });
-  else await item.delete();
-  playSound("craft-forge");
-  return postCard({
-    template: "systems/vedmak/templates/chat/craft.hbs",
-    data: { disassembled: true, resultName: item.name, returned: parts.map(p => `${p.name} ×${p.n}`).join(", ") },
-    actor
+  if (!actor || !item || !actor.items.has(item.id)) return null;
+  return once(actor, `disassemble:${item.id}`, async () => {
+    const recipe = await findRecipeFor(actor, item.name);
+    if (!recipe) return ui.notifications.warn(`Нет чертежа для «${item.name}» — неизвестно, из чего он сделан.`);
+    const parts = (recipe.system.components ?? []).map(c => ({ name: c.name, n: Math.max(1, Math.floor(c.quantity / 2)) }));
+    if (!parts.length) return ui.notifications.warn(`В чертеже для «${item.name}» не указаны компоненты для разборки.`);
+    const ok = await DialogV2.confirm({
+      window: { title: `Разборка: ${item.name}` },
+      content: `<p>Разобрать «${foundry.utils.escapeHTML(item.name)}»? Получите: ${parts.map(p => `${foundry.utils.escapeHTML(p.name)} ×${p.n}`).join(", ")}.</p>`
+    });
+    if (!ok) return null;
+    const datas = await Promise.all(parts.map(p => findItemData(p.name, "component")));
+    const live = actor.items.get(item.id);
+    if (!live) return null;
+    const itemName = live.name;
+    const origData = live.toObject();
+    const curQty = Number.isFinite(live.system?.quantity) ? live.system.quantity : 1;
+    if (curQty <= 0) return null;
+    const deleted = curQty <= 1;
+    // Сначала уменьшаем/удаляем разбираемый предмет, затем выдаём компоненты (с откатом при сбое)
+    if (deleted) await live.delete();
+    else await live.update({ "system.quantity": curQty - 1 });
+    try {
+      await giveItems(actor, parts.map((p, i) => ({ data: datas[i], quantity: p.n })));
+    } catch (err) {
+      if (deleted) {
+        const restore = foundry.utils.deepClone(origData);
+        delete restore._id;
+        await actor.createEmbeddedDocuments("Item", [restore]).catch(() => {});
+      } else {
+        const cur = actor.items.get(live.id);
+        if (cur) await cur.update({ "system.quantity": (Number(cur.system?.quantity) || 0) + 1 }).catch(() => {});
+      }
+      throw err;
+    }
+    playSound("craft-forge");
+    return postCard({
+      template: "systems/vedmak/templates/chat/craft.hbs",
+      data: { disassembled: true, resultName: itemName, returned: parts.map(p => `${p.name} ×${p.n}`).join(", ") },
+      actor
+    });
   });
 }
 

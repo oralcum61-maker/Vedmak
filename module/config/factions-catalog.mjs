@@ -302,7 +302,7 @@ export const FACTIONS_CATALOG = [
     id: "schoolWolf",
     group: "witcherSchools",
     name: "Школа Волка",
-    icon: "fa-solid fa-wolf-pack-battalion",
+    icon: "fa-solid fa-shield-cat",
     color: "#803028",
     rivals: [],
     history: "Твердыня Каэр Морхен в Синих горах Каэдвена — дом прославленных мастеров фехтования и охотников на чудовищ.",

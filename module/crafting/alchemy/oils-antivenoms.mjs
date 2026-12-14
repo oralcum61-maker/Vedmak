@@ -106,13 +106,14 @@ export async function coatWeapon(actor, item, coat, { skipDialog = false, weapon
   if (!weapon) return null;
   const rounds = coat.rounds ? await rollCount(coat.rounds) : 0;
   const minutes = !rounds && coat.minutes ? await rollCount(coat.minutes) : 0;
+  const roundSec = CONFIG.time.roundTime || 3;
   const fighting = inCombat(actor);
   const until = rounds
-    ? (fighting ? 0 : (game.time.worldTime ?? 0) + rounds * (CONFIG.time.roundTime || 3))
+    ? (fighting ? 0 : (game.time.worldTime ?? 0) + rounds * roundSec)
     : minutes ? (game.time.worldTime ?? 0) + minutes * 60 : 0;
   const flag = {
     name: item.name, statuses: coat.statuses, types: coat.types ?? [], once: !!coat.once, until,
-    ...(rounds > 0 ? { roundsLeft: rounds } : {}),
+    ...(rounds > 0 ? { roundsLeft: rounds, roundBased: true } : {}),
     ...(coat.poisonDc ? { poisonDc: coat.poisonDc } : {}),
     ...(coat.skillMod ? { skillMod: coat.skillMod } : {}),
     ...(coat.bleedVuln ? { bleedVuln: true } : {})
@@ -124,6 +125,49 @@ export async function coatWeapon(actor, item, coat, { skipDialog = false, weapon
   const durLabel = rounds ? ` — ${roundsText(rounds)}` : minutes ? ` — ${minutes} мин` : " — до первого урона";
   return card(actor, item.name, [`Нанесено на «${weapon.name}»: ${coat.statuses.map(statusLabel).join(" и ")} при уроне${coat.types?.length ? " режущим или колющим" : ""}${durLabel}.`],
     { subtitle: ALCHEMY_KINDS[item.system.kind], flags: { fx: { kind: "oil" } } });
+}
+
+/** При входе в бой перевести раундовые яды на клинке из мирового времени (`until`) в пошаговый счётчик `roundsLeft`. */
+async function syncRoundCoatsForCombat(actors) {
+  const now = game.time?.worldTime ?? 0;
+  const roundSec = CONFIG.time.roundTime || 3;
+  const seen = new Set();
+  for (const actor of actors) {
+    if (!actor || seen.has(actor.uuid)) continue;
+    seen.add(actor.uuid);
+    const updates = [];
+    for (const w of actor.itemTypes?.weapon ?? []) {
+      const coat = w.flags?.vedmak?.coat;
+      if (!coat || coat.once || !(coat.until > 0)) continue;
+      if (!coat.roundBased && typeof coat.roundsLeft !== "number") continue;
+      const remSec = coat.until - now;
+      if (remSec <= 0) {
+        updates.push({ _id: w.id, "flags.vedmak.coat": _del });
+      } else {
+        const byTime = Math.max(1, Math.ceil(remSec / roundSec));
+        const remRounds = typeof coat.roundsLeft === "number" ? Math.min(coat.roundsLeft, byTime) : byTime;
+        updates.push({
+          _id: w.id,
+          "flags.vedmak.coat.roundsLeft": Math.max(1, remRounds),
+          "flags.vedmak.coat.until": 0
+        });
+      }
+    }
+    if (updates.length) await actor.updateEmbeddedDocuments("Item", updates).catch(() => {});
+  }
+}
+
+if (!globalThis.__vedmakCoatCombatHooks) {
+  globalThis.__vedmakCoatCombatHooks = true;
+  Hooks.on("combatStart", combat => {
+    if (!game.users.activeGM?.isSelf) return;
+    const actors = (combat?.combatants ?? []).map(c => c.actor).filter(Boolean);
+    syncRoundCoatsForCombat(actors).catch(err => console.warn("vedmak | перевод ядов на клинке в бой", err));
+  });
+  Hooks.on("createCombatant", combatant => {
+    if (!game.users.activeGM?.isSelf || !combatant?.combat?.started || !combatant?.actor) return;
+    syncRoundCoatsForCombat([combatant.actor]).catch(err => console.warn("vedmak | перевод ядов на клинке в бой", err));
+  });
 }
 
 /* ------------------------------- Противоядия ------------------------------- */

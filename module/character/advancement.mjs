@@ -6,7 +6,7 @@
 
 import { SKILLS } from "../config/skills.mjs";
 import { STATS } from "../config/stats.mjs";
-import { CREATION, MAGIC_ACCESS, MAGIC_LEARNING, HEX_DANGER_LEVEL, skillStepCost, statStepCost, witcherSchools } from "../config/character.mjs";
+import { CREATION, MAGIC_ACCESS, MAGIC_LEARNING, HEX_DANGER_LEVEL, skillStepCost, skillCost, statStepCost, abilityBonus, witcherSchools } from "../config/character.mjs";
 import { levelLabel } from "../config/magic.mjs";
 import { postCard, refuse, esc } from "../util.mjs";
 import { setPowerValue, powerGrowsByIp, powerIsHard } from "./race-powers.mjs";
@@ -14,6 +14,7 @@ import { ALLOW_IP_UPDATE } from "../documents/actor.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 const IP_LOG_LIMIT = 20;
+const IP_IN_FLIGHT = new Set();
 
 /** Журнал последних трат О.У (до 20 записей, PLAN 4.366). */
 export function getIpLog(actor) {
@@ -132,44 +133,51 @@ export function powerOffer(actor, key) {
 /** Подтвердить трату, списать О.У, применить изменение и написать в чат. */
 async function spend(actor, offerFn, apply, { skipConfirm = false, kind = "", actorPatch = null, logEntry = null } = {}) {
   if (!actor?.isOwner && !game.user?.isGM) return refuse("Развивать персонажа может его владелец или ведущий.");
-  const offer = typeof offerFn === "function" ? offerFn() : offerFn;
-  if (offer.error) return refuse(offer.error);
-  let ip = actor.system.improvementPoints.value;
-  if (ip < offer.cost) {
-    return refuse(`Не хватает О.У: нужно ${offer.cost}, есть ${ip}.`);
+  const lockKey = actor.uuid || actor.id;
+  if (lockKey && IP_IN_FLIGHT.has(lockKey)) return null;
+  if (lockKey) IP_IN_FLIGHT.add(lockKey);
+  try {
+    const offer = typeof offerFn === "function" ? offerFn() : offerFn;
+    if (offer.error) return refuse(offer.error);
+    let ip = actor.system.improvementPoints.value;
+    if (ip < offer.cost) {
+      return refuse(`Не хватает О.У: нужно ${offer.cost}, есть ${ip}.`);
+    }
+    if (!skipConfirm) {
+      const ok = await DialogV2.confirm({
+        window: { title: "Развитие" },
+        content: `<p><b>${esc(offer.label)}</b>: ${offer.from} → ${offer.to}</p><p>Стоимость: <b>${offer.cost} О.У</b> (осталось ${ip - offer.cost}).</p>`
+      });
+      if (!ok) return null;
+    }
+    // Повторно проверяем предложение и О.У после окна, чтобы параллельные окна не списали дважды или сверх предела
+    const fresh = typeof offerFn === "function" ? offerFn() : offer;
+    if (fresh.error) return refuse(fresh.error);
+    if (fresh.from !== offer.from || fresh.cost !== offer.cost) {
+      return refuse("Параметр или навык успел измениться — откройте повышение заново.");
+    }
+    ip = actor.system.improvementPoints.value;
+    if (ip < fresh.cost) return refuse(`Не хватает О.У: нужно ${fresh.cost}, есть ${ip}.`);
+    const left = ip - fresh.cost;
+    const entry = logEntry ? {
+      label: `${kind ? `${kind}: ` : ""}${fresh.label} (${fresh.from} → ${fresh.to})`,
+      cost: fresh.cost,
+      prevIp: ip,
+      ...logEntry(fresh)
+    } : null;
+    const logPatch = entry ? { "flags.vedmak.ipLog": appendIpLog(actor, entry) } : {};
+    if (actorPatch) {
+      await actor.update({ ...actorPatch(fresh), "system.improvementPoints.value": left, ...logPatch }, { [ALLOW_IP_UPDATE]: true });
+    } else {
+      await apply(fresh);
+      await actor.update({ "system.improvementPoints.value": left, ...logPatch }, { [ALLOW_IP_UPDATE]: true });
+    }
+    await postCard(actor, "Развитие", `<p>${kind ? `${kind}: ` : ""}<b>${esc(fresh.label)}</b> ${fresh.from} → ${fresh.to}</p>
+      <p class="hint">Потрачено ${fresh.cost} О.У, осталось ${left}.</p>`, { icon: "fa-solid fa-arrow-up-right-dots", cls: "advancement" });
+    return true;
+  } finally {
+    if (lockKey) IP_IN_FLIGHT.delete(lockKey);
   }
-  if (!skipConfirm) {
-    const ok = await DialogV2.confirm({
-      window: { title: "Развитие" },
-      content: `<p><b>${esc(offer.label)}</b>: ${offer.from} → ${offer.to}</p><p>Стоимость: <b>${offer.cost} О.У</b> (осталось ${ip - offer.cost}).</p>`
-    });
-    if (!ok) return null;
-  }
-  // Повторно проверяем предложение и О.У после окна, чтобы параллельные окна не списали дважды или сверх предела
-  const fresh = typeof offerFn === "function" ? offerFn() : offer;
-  if (fresh.error) return refuse(fresh.error);
-  if (fresh.from !== offer.from || fresh.cost !== offer.cost) {
-    return refuse("Параметр или навык успел измениться — откройте повышение заново.");
-  }
-  ip = actor.system.improvementPoints.value;
-  if (ip < fresh.cost) return refuse(`Не хватает О.У: нужно ${fresh.cost}, есть ${ip}.`);
-  const left = ip - fresh.cost;
-  const entry = logEntry ? {
-    label: `${kind ? `${kind}: ` : ""}${fresh.label} (${fresh.from} → ${fresh.to})`,
-    cost: fresh.cost,
-    prevIp: ip,
-    ...logEntry(fresh)
-  } : null;
-  const logPatch = entry ? { "flags.vedmak.ipLog": appendIpLog(actor, entry) } : {};
-  if (actorPatch) {
-    await actor.update({ ...actorPatch(fresh), "system.improvementPoints.value": left, ...logPatch }, { [ALLOW_IP_UPDATE]: true });
-  } else {
-    await apply(fresh);
-    await actor.update({ "system.improvementPoints.value": left, ...logPatch }, { [ALLOW_IP_UPDATE]: true });
-  }
-  await postCard(actor, "Развитие", `<p>${kind ? `${kind}: ` : ""}<b>${esc(fresh.label)}</b> ${fresh.from} → ${fresh.to}</p>
-    <p class="hint">Потрачено ${fresh.cost} О.У, осталось ${left}.</p>`, { icon: "fa-solid fa-arrow-up-right-dots", cls: "advancement" });
-  return true;
 }
 
 export function improveSkill(actor, key, opts) {
@@ -200,7 +208,14 @@ export function improveAbility(actor, branch, index, opts) {
   return spend(actor, () => abilityOffer(actor, branch, index),
     fresh => setAbilityValue(actor.system.profession, branch, index, fresh.to), {
       ...opts, kind: "Способность древа",
-      logEntry: fresh => ({ prevPath: "item.ability", prevVal: fresh.from, itemId: actor.system.profession?.id ?? "", branch, index })
+      logEntry: fresh => ({
+        prevPath: "item.ability",
+        prevVal: fresh.from,
+        itemId: actor.system.profession?.id ?? "",
+        branch,
+        branchName: actor.system.profession?.system?.branches?.[branch]?.name ?? "",
+        index
+      })
     });
 }
 
@@ -212,8 +227,248 @@ export function improvePower(actor, key, opts) {
     });
 }
 
+function formatAbilityMechanic(mechanic, value) {
+  if (!mechanic) return "";
+  const b = abilityBonus(mechanic, value);
+  if (b.vigor !== undefined) return `+${b.vigor} Энергии`;
+  if (b.toxicity !== undefined) return `+${b.toxicity}% порога токсичности`;
+  return "";
+}
+
+/**
+ * Спланировать развитие узла древа профессии до `desiredRank`, включая всю цепочку требований порога 5+
+ * (определяющий навык → ступень I → ступень II → цель).
+ * @param {Actor} actor
+ * @param {{kind:"defining"}|{kind:"ability", branch:number, index:number}} target
+ * @param {number|null} [desiredRank]
+ */
+export function planProfessionTarget(actor, target, desiredRank = null) {
+  const prof = actor?.system?.profession;
+  const ipHave = Math.max(0, Number(actor?.system?.improvementPoints?.value ?? 0));
+  if (!prof || !target) {
+    return {
+      valid: false, atMax: false, error: "У персонажа нет профессии или цели развития.",
+      target: target ?? null, targetLabel: "", currentRank: 0, desiredRank: 0,
+      steps: [], totalCost: 0, ipHave, ipAfter: ipHave, canAfford: false, missingIp: 0,
+      statAbbr: "", statValue: null, baseBefore: null, baseAfter: null,
+      formulaBefore: "", formulaAfter: "", mechanicBefore: "", mechanicAfter: ""
+    };
+  }
+  const ps = prof.system;
+  const ds = ps.definingSkill ?? {};
+  const branches = ps.branches ?? [];
+  const cap = CREATION.skillCap ?? 10;
+
+  let currentRank = 0;
+  let targetLabel = "";
+  let statKey = "";
+  let mechanic = "";
+  let bi = null;
+  let ai = null;
+
+  if (target.kind === "defining") {
+    currentRank = Math.max(0, Math.trunc(Number(ds.value) || 0));
+    targetLabel = ds.name || "Определяющий навык";
+    statKey = ds.stat || "";
+    mechanic = ds.mechanic || "";
+  } else if (target.kind === "ability") {
+    bi = Number(target.branch);
+    ai = Number(target.index);
+    const ab = Number.isInteger(bi) && Number.isInteger(ai) ? ps.ability(bi, ai) : null;
+    if (!ab) {
+      return {
+        valid: false, atMax: false, error: "Способность не найдена.",
+        target, targetLabel: "", currentRank: 0, desiredRank: 0,
+        steps: [], totalCost: 0, ipHave, ipAfter: ipHave, canAfford: false, missingIp: 0,
+        statAbbr: "", statValue: null, baseBefore: null, baseAfter: null,
+        formulaBefore: "", formulaAfter: "", mechanicBefore: "", mechanicAfter: ""
+      };
+    }
+    currentRank = Math.max(0, Math.trunc(Number(ab.value) || 0));
+    targetLabel = ab.name || "Способность";
+    statKey = ab.stat || "";
+    mechanic = ab.mechanic || "";
+  } else {
+    return {
+      valid: false, atMax: false, error: "Неизвестный тип цели развития.",
+      target, targetLabel: "", currentRank: 0, desiredRank: 0,
+      steps: [], totalCost: 0, ipHave, ipAfter: ipHave, canAfford: false, missingIp: 0,
+      statAbbr: "", statValue: null, baseBefore: null, baseAfter: null,
+      formulaBefore: "", formulaAfter: "", mechanicBefore: "", mechanicAfter: ""
+    };
+  }
+
+  const statAbbr = statKey ? (STATS[statKey]?.abbr ?? "") : "";
+  const statValue = statKey ? Number(actor.system?.stats?.[statKey]?.effective ?? 0) : null;
+  const baseBefore = statKey ? statValue + currentRank : null;
+  const formulaBefore = statKey ? `1d10 + ${statAbbr} ${statValue} + ${currentRank} = ${baseBefore}` : "Пассивная";
+  const mechanicBefore = formatAbilityMechanic(mechanic, currentRank);
+
+  if (currentRank >= cap) {
+    return {
+      valid: false, atMax: true, error: `Уже на максимуме (${cap}).`,
+      target: target.kind === "defining" ? { kind: "defining" } : { kind: "ability", branch: bi, index: ai },
+      targetLabel, currentRank, desiredRank: cap,
+      steps: [], totalCost: 0, ipHave, ipAfter: ipHave, canAfford: false, missingIp: 0,
+      statAbbr, statValue, baseBefore, baseAfter: baseBefore,
+      formulaBefore, formulaAfter: formulaBefore, mechanicBefore, mechanicAfter: mechanicBefore
+    };
+  }
+
+  const rawWanted = desiredRank === null || desiredRank === undefined || Number.isNaN(Number(desiredRank))
+    ? currentRank + 1
+    : Math.trunc(Number(desiredRank));
+  const clampedRank = Math.max(currentRank + 1, Math.min(cap, rawWanted));
+
+  const steps = [];
+  if (target.kind === "ability") {
+    const defCur = Math.max(0, Math.trunc(Number(ds.value) || 0));
+    if (defCur < 5) {
+      steps.push({
+        kind: "defining", branch: null, index: null,
+        name: ds.name || "Определяющий навык",
+        from: defCur, to: 5, cost: skillCost(defCur, 5), isPrereq: true
+      });
+    }
+    const brAbilities = branches[bi]?.abilities ?? [];
+    for (let k = 0; k < ai; k++) {
+      const prevAb = brAbilities[k];
+      if (!prevAb) continue;
+      const prevCur = Math.max(0, Math.trunc(Number(prevAb.value) || 0));
+      if (prevCur < 5) {
+        steps.push({
+          kind: "ability", branch: bi, index: k,
+          name: prevAb.name || `Ступень ${k + 1}`,
+          from: prevCur, to: 5, cost: skillCost(prevCur, 5), isPrereq: true
+        });
+      }
+    }
+  }
+  steps.push({
+    kind: target.kind,
+    branch: target.kind === "ability" ? bi : null,
+    index: target.kind === "ability" ? ai : null,
+    name: targetLabel,
+    from: currentRank,
+    to: clampedRank,
+    cost: skillCost(currentRank, clampedRank),
+    isPrereq: false
+  });
+
+  const totalCost = steps.reduce((sum, st) => sum + st.cost, 0);
+  const ipAfter = ipHave - totalCost;
+  const canAfford = ipHave >= totalCost;
+  const missingIp = Math.max(0, totalCost - ipHave);
+  const baseAfter = statKey ? statValue + clampedRank : null;
+  const formulaAfter = statKey ? `1d10 + ${statAbbr} ${statValue} + ${clampedRank} = ${baseAfter}` : "Пассивная";
+  const mechanicAfter = formatAbilityMechanic(mechanic, clampedRank);
+
+  return {
+    valid: true, atMax: false, error: "",
+    target: target.kind === "defining" ? { kind: "defining" } : { kind: "ability", branch: bi, index: ai },
+    targetLabel, currentRank, desiredRank: clampedRank,
+    steps, totalCost, ipHave, ipAfter, canAfford, missingIp,
+    statAbbr, statValue, baseBefore, baseAfter,
+    formulaBefore, formulaAfter, mechanicBefore, mechanicAfter
+  };
+}
+
+/**
+ * Атомарно выполнить запланированное развитие древа профессии (все требования + цель),
+ * списать О.У, записать единую откатываемую запись `item.profBatch` и отправить карточку в чат.
+ */
+export async function improveProfessionPlan(actor, target, desiredRank, { skipConfirm = false } = {}) {
+  if (!actor?.isOwner && !game.user?.isGM) return refuse("Развивать персонажа может его владелец или ведущий.");
+  const lockKey = actor.uuid || actor.id;
+  if (lockKey && IP_IN_FLIGHT.has(lockKey)) return null;
+  if (lockKey) IP_IN_FLIGHT.add(lockKey);
+  try {
+    const plan = planProfessionTarget(actor, target, desiredRank);
+    if (!plan.valid) return refuse(plan.error || "Невозможно выполнить план развития.");
+    if (!plan.canAfford) return refuse(`Не хватает О.У: нужно ${plan.totalCost}, есть ${plan.ipHave}.`);
+
+    if (!skipConfirm) {
+      const rows = plan.steps.map(st =>
+        `<li>${st.isPrereq ? '<span class="hint">[порог 5+]</span> ' : ""}<b>${esc(st.name)}</b>: ${st.from} → ${st.to} (${st.cost} О.У)</li>`
+      ).join("");
+      const ok = await DialogV2.confirm({
+        window: { title: "Развитие профессии" },
+        content: `<p>Прокачать <b>${esc(plan.targetLabel)}</b> до ранга <b>${plan.desiredRank}</b>?</p>
+          <ul>${rows}</ul>
+          <p>Итого: <b>${plan.totalCost} О.У</b> (останется ${plan.ipAfter}).</p>`
+      });
+      if (!ok) return null;
+    }
+
+    // Повторная проверка после диалога подтверждения (защита от двойного списания и устаревшего плана)
+    const fresh = planProfessionTarget(actor, target, desiredRank);
+    if (!fresh.valid) return refuse(fresh.error || "Состояние профессии изменилось — откройте план заново.");
+    if (fresh.totalCost !== plan.totalCost || fresh.currentRank !== plan.currentRank || fresh.desiredRank !== plan.desiredRank) {
+      return refuse("Древо профессии успело измениться — откройте план заново.");
+    }
+    if (!fresh.canAfford) return refuse(`Не хватает О.У: нужно ${fresh.totalCost}, есть ${fresh.ipHave}.`);
+
+    const prof = actor.system.profession;
+    if (!prof) return refuse("У персонажа нет профессии.");
+    const profObj = prof.system.toObject();
+    const prevDefining = Math.max(0, Math.trunc(Number(prof.system.definingSkill?.value) || 0));
+    const prevBranches = foundry.utils.deepClone(profObj.branches ?? []);
+    const prevAltBranches = foundry.utils.deepClone(profObj.altBranches ?? []);
+
+    let nextDefining = prevDefining;
+    const nextBranches = foundry.utils.deepClone(prevBranches);
+    let branchesChanged = false;
+    for (const st of fresh.steps) {
+      if (st.kind === "defining") {
+        nextDefining = st.to;
+      } else if (st.kind === "ability" && nextBranches[st.branch]?.abilities?.[st.index]) {
+        nextBranches[st.branch].abilities[st.index].value = st.to;
+        branchesChanged = true;
+      }
+    }
+
+    const profPatch = {};
+    if (nextDefining !== prevDefining) profPatch["system.definingSkill.value"] = nextDefining;
+    if (branchesChanged) profPatch["system.branches"] = nextBranches;
+
+    const entry = {
+      label: fresh.steps.length > 1
+        ? `Древо профессии: ${fresh.targetLabel} → ${fresh.desiredRank} (${fresh.steps.length} шагов)`
+        : `Древо профессии: ${fresh.targetLabel} (${fresh.currentRank} → ${fresh.desiredRank})`,
+      cost: fresh.totalCost,
+      prevIp: fresh.ipHave,
+      prevPath: "item.profBatch",
+      itemId: prof.id,
+      prevDefining,
+      prevBranches,
+      prevAltBranches
+    };
+
+    if (Object.keys(profPatch).length) await prof.update(profPatch);
+    await actor.update(
+      { "system.improvementPoints.value": fresh.ipAfter, "flags.vedmak.ipLog": appendIpLog(actor, entry) },
+      { [ALLOW_IP_UPDATE]: true }
+    );
+
+    const summaryRows = fresh.steps.map(st =>
+      `<li>${st.isPrereq ? "<em>порог:</em> " : ""}<b>${esc(st.name)}</b> ${st.from} → ${st.to} (${st.cost} О.У)</li>`
+    ).join("");
+    await postCard(
+      actor,
+      "Развитие профессии",
+      `<p><b>${esc(fresh.targetLabel)}</b> → ранг <b>${fresh.desiredRank}</b></p>
+       <ul>${summaryRows}</ul>
+       <p class="hint">Потрачено ${fresh.totalCost} О.У, осталось ${fresh.ipAfter}.</p>`,
+      { icon: "fa-solid fa-sitemap", cls: "advancement" }
+    );
+    return fresh;
+  } finally {
+    if (lockKey) IP_IN_FLIGHT.delete(lockKey);
+  }
+}
+
 const ALLOWED_IP_UNDO_SYS = /^system\.(skills\.[a-zA-Z0-9_]+\.value|stats\.[a-zA-Z0-9_]+\.base)$/;
-const ALLOWED_IP_UNDO_ITEM = new Set(["item.defining", "item.ability", "item.power", "item.spell"]);
+const ALLOWED_IP_UNDO_ITEM = new Set(["item.defining", "item.ability", "item.profBatch", "item.power", "item.spell"]);
 
 /**
  * Отменить последнюю трату О.У из журнала `flags.vedmak.ipLog`: вернуть предыдущее значение
@@ -221,74 +476,135 @@ const ALLOWED_IP_UNDO_ITEM = new Set(["item.defining", "item.ability", "item.pow
  */
 export async function undoLastIpSpend(actor, { skipConfirm = false } = {}) {
   if (!actor?.isOwner && !game.user?.isGM) return refuse("Отменять трату О.У может владелец персонажа или ведущий.");
-  const log = getIpLog(actor);
-  if (!log.length) return refuse("Нет записей трат О.У для отмены.");
-  const entry = log[log.length - 1];
-  const cost = Number(entry.cost);
-  if (!Number.isInteger(cost) || cost <= 0 || cost > 500) {
-    return refuse("Запись траты О.У повреждена и не может быть отменена.");
-  }
-  const isSysPath = typeof entry.prevPath === "string" && ALLOWED_IP_UNDO_SYS.test(entry.prevPath);
-  const isItemPath = typeof entry.prevPath === "string" && ALLOWED_IP_UNDO_ITEM.has(entry.prevPath);
-  if (!isSysPath && !isItemPath) {
-    return refuse("Недопустимый тип записи в журнале трат О.У.");
-  }
-  if (!skipConfirm) {
-    const ok = await DialogV2.confirm({
-      window: { title: "Отмена траты О.У" },
-      content: `<p>Отменить последнюю трату: <b>${esc(entry.label || "развитие")}</b>?</p><p>Будет возвращено <b>+${cost} О.У</b> и восстановлено прежнее значение.</p>`
-    });
-    if (!ok) return null;
-  }
-  const freshLog = getIpLog(actor);
-  if (!freshLog.length || freshLog[freshLog.length - 1]?.id !== entry.id) {
-    return refuse("Журнал трат уже изменился — повторите попытку.");
-  }
-  const nextLog = freshLog.slice(0, -1);
-  const curIp = Number(actor.system.improvementPoints?.value ?? 0);
-  const nextIp = curIp + cost;
+  const lockKey = actor.uuid || actor.id;
+  if (lockKey && IP_IN_FLIGHT.has(lockKey)) return null;
+  if (lockKey) IP_IN_FLIGHT.add(lockKey);
+  try {
+    const log = getIpLog(actor);
+    if (!log.length) return refuse("Нет записей трат О.У для отмены.");
+    const entry = log[log.length - 1];
+    const cost = Number(entry.cost);
+    if (!Number.isInteger(cost) || cost <= 0 || cost > 500) {
+      return refuse("Запись траты О.У повреждена и не может быть отменена.");
+    }
+    const isSysPath = typeof entry.prevPath === "string" && ALLOWED_IP_UNDO_SYS.test(entry.prevPath);
+    const isItemPath = typeof entry.prevPath === "string" && ALLOWED_IP_UNDO_ITEM.has(entry.prevPath);
+    if (!isSysPath && !isItemPath) {
+      return refuse("Недопустимый тип записи в журнале трат О.У.");
+    }
+    if (!skipConfirm) {
+      const ok = await DialogV2.confirm({
+        window: { title: "Отмена траты О.У" },
+        content: `<p>Отменить последнюю трату: <b>${esc(entry.label || "развитие")}</b>?</p><p>Будет возвращено <b>+${cost} О.У</b> и восстановлено прежнее значение.</p>`
+      });
+      if (!ok) return null;
+    }
+    const freshLog = getIpLog(actor);
+    if (!freshLog.length || freshLog[freshLog.length - 1]?.id !== entry.id) {
+      return refuse("Журнал трат уже изменился — повторите попытку.");
+    }
+    const nextLog = freshLog.slice(0, -1);
+    const curIp = Number(actor.system.improvementPoints?.value ?? 0);
+    const nextIp = curIp + cost;
 
-  if (isSysPath) {
-    const prevNum = Math.max(0, Math.min(20, Math.trunc(Number(entry.prevVal) || 0)));
-    await actor.update(
-      { [entry.prevPath]: prevNum, "system.improvementPoints.value": nextIp, "flags.vedmak.ipLog": nextLog },
-      { [ALLOW_IP_UPDATE]: true }
-    );
-  } else {
-    // Проверяем существование целевого документа ДО возврата О.У, а журнал снимаем атомарно ДО мутации предмета
-    let targetDoc = null;
-    if (entry.prevPath === "item.defining" || entry.prevPath === "item.ability") {
-      targetDoc = (entry.itemId && actor.items.get(entry.itemId)) || actor.system.profession;
-    } else if (entry.prevPath === "item.power") {
-      targetDoc = ((entry.itemId && actor.items.get(entry.itemId)) || actor.system.race);
-      if (!entry.powerKey) targetDoc = null;
-    } else if (entry.prevPath === "item.spell" && entry.spellName) {
-      targetDoc = [...actor.items].reverse().find(i =>
-        i.type === "spell" && i.name === entry.spellName && (!entry.spellKind || i.system?.kind === entry.spellKind)
-      ) ?? null;
+    if (isSysPath) {
+      const prevNum = Math.max(0, Math.min(20, Math.trunc(Number(entry.prevVal) || 0)));
+      await actor.update(
+        { [entry.prevPath]: prevNum, "system.improvementPoints.value": nextIp, "flags.vedmak.ipLog": nextLog },
+        { [ALLOW_IP_UPDATE]: true }
+      );
+    } else {
+      // Проверяем существование целевого документа ДО возврата О.У, а журнал снимаем атомарно ДО мутации предмета
+      let targetDoc = null;
+      if (entry.prevPath === "item.defining" || entry.prevPath === "item.ability" || entry.prevPath === "item.profBatch") {
+        targetDoc = (entry.itemId && actor.items.get(entry.itemId)) || actor.system.profession;
+        if (entry.prevPath === "item.profBatch" && !Array.isArray(entry.prevBranches)) targetDoc = null;
+      } else if (entry.prevPath === "item.power") {
+        targetDoc = ((entry.itemId && actor.items.get(entry.itemId)) || actor.system.race);
+        if (!entry.powerKey) targetDoc = null;
+      } else if (entry.prevPath === "item.spell" && entry.spellName) {
+        targetDoc = [...actor.items].reverse().find(i =>
+          i.type === "spell" && i.name === entry.spellName && (!entry.spellKind || i.system?.kind === entry.spellKind)
+        ) ?? null;
+      }
+      if (!targetDoc) {
+        return refuse("Связанный предмет не найден на персонаже — отмена траты О.У невозможна.");
+      }
+      await actor.update(
+        { "flags.vedmak.ipLog": nextLog, "system.improvementPoints.value": nextIp },
+        { [ALLOW_IP_UPDATE]: true }
+      );
+      if (entry.prevPath === "item.defining") {
+        await targetDoc.update({ "system.definingSkill.value": Math.max(0, Number(entry.prevVal) || 0) });
+      } else if (entry.prevPath === "item.ability") {
+        const profObj = targetDoc.system.toObject();
+        const bName = String(entry.branchName ?? "");
+        const prevVal = Math.max(0, Number(entry.prevVal) || 0);
+        if (!bName || profObj.branches?.[entry.branch]?.name === bName) {
+          await setAbilityValue(targetDoc, entry.branch, entry.index, prevVal);
+        } else {
+          const bi = (profObj.branches ?? []).findIndex(b => b?.name === bName);
+          if (bi >= 0 && profObj.branches[bi]?.abilities?.[entry.index]) {
+            profObj.branches[bi].abilities[entry.index].value = prevVal;
+            await targetDoc.update({ "system.branches": profObj.branches });
+          } else {
+            const ai = (profObj.altBranches ?? []).findIndex(b => b?.name === bName);
+            if (ai >= 0 && profObj.altBranches[ai]?.abilities?.[entry.index]) {
+              profObj.altBranches[ai].abilities[entry.index].value = prevVal;
+              await targetDoc.update({ "system.altBranches": profObj.altBranches });
+            } else {
+              await setAbilityValue(targetDoc, entry.branch, entry.index, prevVal);
+            }
+          }
+        }
+      } else if (entry.prevPath === "item.profBatch") {
+        const nextBranches = foundry.utils.deepClone(entry.prevBranches);
+        let nextAlt = null;
+        if (Array.isArray(entry.prevAltBranches)) {
+          nextAlt = foundry.utils.deepClone(entry.prevAltBranches);
+        } else {
+          // Совместимость со старыми записями ipLog без prevAltBranches: если после траты делали swapBranch,
+          // возвращаем вытесненную ветвь обратно в altBranches, чтобы не удалить её и не задвоить старую.
+          const curObj = targetDoc.system.toObject();
+          const curBranches = curObj.branches ?? [];
+          const curAlt = foundry.utils.deepClone(curObj.altBranches ?? []);
+          let swapped = false;
+          for (let bi = 0; bi < nextBranches.length; bi++) {
+            const wantName = nextBranches[bi]?.name;
+            const curB = curBranches[bi];
+            if (!wantName || !curB || curB.name === wantName) continue;
+            const ai = curAlt.findIndex(a => a?.name === wantName);
+            if (ai >= 0) {
+              curAlt[ai] = {
+                name: curB.name,
+                source: curB.source || targetDoc.system.source?.book || "",
+                extra: curB.extra ?? "",
+                abilities: curB.abilities
+              };
+              swapped = true;
+            }
+          }
+          if (swapped) nextAlt = curAlt;
+        }
+        await targetDoc.update({
+          "system.definingSkill.value": Math.max(0, Math.min(CREATION.skillCap, Math.trunc(Number(entry.prevDefining) || 0))),
+          "system.branches": nextBranches,
+          ...(nextAlt !== null ? { "system.altBranches": nextAlt } : {})
+        });
+      } else if (entry.prevPath === "item.power") {
+        await setPowerValue(targetDoc, entry.powerKey, Number(entry.prevVal) || 0);
+      } else if (entry.prevPath === "item.spell") {
+        await targetDoc.delete();
+      }
     }
-    if (!targetDoc) {
-      return refuse("Связанный предмет не найден на персонаже — отмена траты О.У невозможна.");
-    }
-    await actor.update(
-      { "flags.vedmak.ipLog": nextLog, "system.improvementPoints.value": nextIp },
-      { [ALLOW_IP_UPDATE]: true }
-    );
-    if (entry.prevPath === "item.defining") {
-      await targetDoc.update({ "system.definingSkill.value": Math.max(0, Number(entry.prevVal) || 0) });
-    } else if (entry.prevPath === "item.ability") {
-      await setAbilityValue(targetDoc, entry.branch, entry.index, entry.prevVal);
-    } else if (entry.prevPath === "item.power") {
-      await setPowerValue(targetDoc, entry.powerKey, Number(entry.prevVal) || 0);
-    } else if (entry.prevPath === "item.spell") {
-      await targetDoc.delete();
-    }
+    await postCard(actor, "Отмена траты О.У",
+      `<p>Отменено: <b>${esc(entry.label || "развитие")}</b>.</p><p class="hint">Возвращено +${cost} О.У, теперь ${nextIp}.</p>`,
+      { icon: "fa-solid fa-rotate-left", cls: "advancement" });
+    ui.notifications.info(`${actor.name}: отменено «${entry.label}», возвращено +${cost} О.У.`);
+    return entry;
+  } finally {
+    if (lockKey) IP_IN_FLIGHT.delete(lockKey);
   }
-  await postCard(actor, "Отмена траты О.У",
-    `<p>Отменено: <b>${esc(entry.label || "развитие")}</b>.</p><p class="hint">Возвращено +${cost} О.У, теперь ${nextIp}.</p>`,
-    { icon: "fa-solid fa-rotate-left", cls: "advancement" });
-  ui.notifications.info(`${actor.name}: отменено «${entry.label}», возвращено +${cost} О.У.`);
-  return entry;
 }
 
 /** Записать значение способности (массивы в данных обновляются целиком). */
@@ -365,52 +681,82 @@ export function learningCheck(actor, spell) {
 
 /**
  * Спросить, изучать ли перетащенное заклинание за О.У или просто добавить.
+ * Если передан `createSpell`, создаёт заклинание ДО списания О.У (и откатывает при сбое списания).
  * @returns {Promise<"learn"|"add"|null>}
  */
-export async function learnSpellDialog(actor, spell) {
+export async function learnSpellDialog(actor, spell, { createSpell = null } = {}) {
   if (!actor?.isOwner && !game.user?.isGM) return refuse("Изучать магию может владелец персонажа или ведущий.");
-  const level = learningLevel(spell);
-  const cfg = MAGIC_LEARNING[level] ?? MAGIC_LEARNING.novice;
-  const problem = learningCheck(actor, spell);
-  const ip = actor.system.improvementPoints.value;
-  const kindLabel = CONFIG.VEDMAK.MAGIC_KINDS[spell.system.kind];
-  const skill = SKILLS[CONFIG.VEDMAK.MAGIC_SKILL[spell.system.kind] ?? "spellCasting"].label;
-  const content = `<div class="vedmak-roll-dialog learn-spell">
-    <p><b>${esc(spell.name)}</b> — ${kindLabel}, ${levelLabel(spell.system.kind, spell.system.level)}${spell.system.kind === "hex" ? ` (опасность: ${esc(spell.system.danger || "—")})` : ""}</p>
-    <ul class="parts">
-      <li><span>Стоимость</span><b>${cfg.ip} О.У</b></li>
-      <li><span>Время изучения</span><b>${cfg.time}</b></li>
-      <li><span>Проверки: ${skill}</span><b>${cfg.checks} × СЛ ${cfg.dc}</b></li>
-      <li><span>Есть О.У</span><b>${ip}</b></li>
-    </ul>
-    <p class="hint">Нужен наставник или книга. За каждый провал проверки обучение затягивается на день.</p>
-    ${problem ? `<p class="warning">${esc(problem)}</p>` : ""}</div>`;
-  const buttons = [];
-  if (!problem && ip >= cfg.ip) buttons.push({ action: "learn", label: `Изучить (−${cfg.ip} О.У)`, default: true });
-  buttons.push({ action: "add", label: "Просто добавить", default: !!problem || ip < cfg.ip });
-  buttons.push({ action: "cancel", label: "Отмена" });
-  const choice = await DialogV2.wait({
-    window: { title: "Изучение магии" },
-    classes: ["vedmak", "vedmak-dialog"], position: { width: 420 }, content, buttons, rejectClose: false
-  });
-  if (choice !== "learn") return choice === "add" ? "add" : null;
-  const ipNow = actor.system.improvementPoints.value;
-  if (ipNow < cfg.ip) return refuse(`Не хватает О.У: нужно ${cfg.ip}, есть ${ipNow}.`);
-  const spellLog = appendIpLog(actor, {
-    label: `Магия: ${spell.name}`,
-    cost: cfg.ip,
-    prevPath: "item.spell",
-    prevVal: null,
-    prevIp: ipNow,
-    spellName: spell.name,
-    spellKind: spell.system.kind
-  });
-  await actor.update(
-    { "system.improvementPoints.value": ipNow - cfg.ip, "flags.vedmak.ipLog": spellLog },
-    { [ALLOW_IP_UPDATE]: true }
-  );
-  await postCard(actor, "Изучение магии", `<p><b>${esc(spell.name)}</b> (${kindLabel})</p>
-    <p>Потрачено ${cfg.ip} О.У. Время: ${cfg.time}; нужно ${cfg.checks} успешных проверок навыка «${skill}» со СЛ ${cfg.dc}.</p>`,
-    { icon: "fa-solid fa-book-open", cls: "advancement" });
-  return "learn";
+  const lockKey = actor.uuid || actor.id;
+  if (lockKey && IP_IN_FLIGHT.has(lockKey)) return null;
+  if (lockKey) IP_IN_FLIGHT.add(lockKey);
+  try {
+    const level = learningLevel(spell);
+    const cfg = MAGIC_LEARNING[level] ?? MAGIC_LEARNING.novice;
+    const problem = learningCheck(actor, spell);
+    const ip = actor.system.improvementPoints.value;
+    const kindLabel = CONFIG.VEDMAK.MAGIC_KINDS[spell.system.kind];
+    const skill = SKILLS[CONFIG.VEDMAK.MAGIC_SKILL[spell.system.kind] ?? "spellCasting"].label;
+    const content = `<div class="vedmak-roll-dialog learn-spell">
+      <p><b>${esc(spell.name)}</b> — ${kindLabel}, ${levelLabel(spell.system.kind, spell.system.level)}${spell.system.kind === "hex" ? ` (опасность: ${esc(spell.system.danger || "—")})` : ""}</p>
+      <ul class="parts">
+        <li><span>Стоимость</span><b>${cfg.ip} О.У</b></li>
+        <li><span>Время изучения</span><b>${cfg.time}</b></li>
+        <li><span>Проверки: ${skill}</span><b>${cfg.checks} × СЛ ${cfg.dc}</b></li>
+        <li><span>Есть О.У</span><b>${ip}</b></li>
+      </ul>
+      <p class="hint">Нужен наставник или книга. За каждый провал проверки обучение затягивается на день.</p>
+      ${problem ? `<p class="warning">${esc(problem)}</p>` : ""}</div>`;
+    const buttons = [];
+    if (!problem && ip >= cfg.ip) buttons.push({ action: "learn", label: `Изучить (−${cfg.ip} О.У)`, default: true });
+    buttons.push({ action: "add", label: "Просто добавить", default: !!problem || ip < cfg.ip });
+    buttons.push({ action: "cancel", label: "Отмена" });
+    const choice = await DialogV2.wait({
+      window: { title: "Изучение магии" },
+      classes: ["vedmak", "vedmak-dialog"], position: { width: 420 }, content, buttons, rejectClose: false
+    });
+    if (choice !== "learn") return choice === "add" ? "add" : null;
+    const freshProblem = learningCheck(actor, spell);
+    if (freshProblem) return refuse(freshProblem);
+    const ipNow = actor.system.improvementPoints.value;
+    if (ipNow < cfg.ip) return refuse(`Не хватает О.У: нужно ${cfg.ip}, есть ${ipNow}.`);
+
+    // Создаём предмет заклинания ДО списания О.У; если списание не удалось — удаляем созданное заклинание
+    let createdDocs = null;
+    if (typeof createSpell === "function") {
+      createdDocs = await createSpell();
+      if (!createdDocs || (Array.isArray(createdDocs) && !createdDocs.length)) {
+        return refuse("Не удалось добавить заклинание на лист персонажа — О.У не списаны.");
+      }
+    }
+
+    const spellLog = appendIpLog(actor, {
+      label: `Магия: ${spell.name}`,
+      cost: cfg.ip,
+      prevPath: "item.spell",
+      prevVal: null,
+      prevIp: ipNow,
+      spellName: spell.name,
+      spellKind: spell.system.kind
+    });
+    try {
+      await actor.update(
+        { "system.improvementPoints.value": ipNow - cfg.ip, "flags.vedmak.ipLog": spellLog },
+        { [ALLOW_IP_UPDATE]: true }
+      );
+    } catch (err) {
+      if (createdDocs) {
+        const ids = (Array.isArray(createdDocs) ? createdDocs : [createdDocs])
+          .map(d => d?.id)
+          .filter(id => id && actor.items.has(id));
+        if (ids.length) await actor.deleteEmbeddedDocuments("Item", ids).catch(() => {});
+      }
+      throw err;
+    }
+    await postCard(actor, "Изучение магии", `<p><b>${esc(spell.name)}</b> (${kindLabel})</p>
+      <p>Потрачено ${cfg.ip} О.У. Время: ${cfg.time}; нужно ${cfg.checks} успешных проверок навыка «${skill}» со СЛ ${cfg.dc}.</p>`,
+      { icon: "fa-solid fa-book-open", cls: "advancement" });
+    return "learn";
+  } finally {
+    if (lockKey) IP_IN_FLIGHT.delete(lockKey);
+  }
 }

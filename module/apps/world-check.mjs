@@ -89,6 +89,22 @@ function alive(ref, type) {
   return !types.length || types.includes(doc.type) ? doc : null;
 }
 
+/** Существует ли закреплённый документ (документ мира или запись компендиума). */
+function alivePinRef(uuid) {
+  const raw = String(uuid ?? "").trim();
+  if (!raw) return false;
+  if (raw.startsWith("Compendium.")) {
+    const parts = raw.split(".");
+    if (parts.length < 4) return false;
+    const pack = game.packs?.get(`${parts[1]}.${parts[2]}`);
+    if (!pack) return false;
+    const docId = parts.length >= 5 ? parts[4] : parts[3];
+    if (pack.index?.size > 0) return pack.index.has(docId);
+    return true;
+  }
+  try { return Boolean(fromUuidSync(raw)); } catch { return false; }
+}
+
 /** Существует ли ссылка на чудовище (актёр мира или запись компендиума). */
 function aliveMonsterRef(uuid) {
   if (!uuid) return true;
@@ -348,16 +364,10 @@ export function scanWorld() {
 
   // Настройки мира: Закрепы Экрана ГМ (`gmScreenPins`) — удалённые документы
   const pinsRaw = safeSetting("gmScreenPins", { list: [] });
-  const deadPins = (pinsRaw?.list ?? []).filter(p => {
-    if (!p?.uuid) return true;
-    try { return !fromUuidSync(p.uuid); } catch { return true; }
-  });
+  const deadPins = (pinsRaw?.list ?? []).filter(p => !alivePinRef(p?.uuid));
   if (deadPins.length) {
     addSetting("gmScreenPins", `удалённых закрепов на Экране ГМ: ${deadPins.length} — уберутся`, cur => ({
-      list: (cur?.list ?? []).filter(p => {
-        if (!p?.uuid) return false;
-        try { return Boolean(fromUuidSync(p.uuid)); } catch { return false; }
-      })
+      list: (cur?.list ?? []).filter(p => alivePinRef(p?.uuid))
     }));
   }
 

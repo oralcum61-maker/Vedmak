@@ -33,8 +33,27 @@ const SETTLEMENT_WAGE = {
 };
 
 function heroDefiningSkill(actor) {
-  const def = actor?.system?.profession?.system?.definingSkill;
-  if (def && SKILLS[def]) return def;
+  const profSys = actor?.system?.profession?.system;
+  const def = profSys?.definingSkill;
+  if (typeof def === "string" && SKILLS[def]) return def;
+  if (def && typeof def === "object") {
+    if (typeof def.key === "string" && SKILLS[def.key]) return def.key;
+    const defName = String(def.name ?? "").trim().toLowerCase();
+    if (defName) {
+      const matched = Object.entries(SKILLS).find(([, cfg]) => String(cfg?.label ?? "").trim().toLowerCase() === defName)?.[0];
+      if (matched) return matched;
+    }
+  }
+  const profSkills = Array.isArray(profSys?.skills) ? profSys.skills.filter(k => SKILLS[k]) : [];
+  if (profSkills.length) {
+    let bestProf = profSkills[0];
+    let bestProfVal = -1;
+    for (const k of profSkills) {
+      const cur = Number(actor?.system?.skills?.[k]?.value) || 0;
+      if (cur > bestProfVal) { bestProfVal = cur; bestProf = k; }
+    }
+    if (bestProfVal > 0) return bestProf;
+  }
   let best = "business";
   let bestVal = -1;
   for (const [k, v] of Object.entries(actor?.system?.skills ?? {})) {
@@ -398,6 +417,8 @@ export class DowntimeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     body: { template: "systems/vedmak/templates/apps/downtime.hbs", scrollable: [".vd-dt-scroll"] }
   };
 
+  #busy = false;
+
   constructor(options = {}) {
     super(options);
     this.days = Math.max(1, Number(options.days) || 7);
@@ -414,8 +435,9 @@ export class DowntimeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     const existing = foundry.applications.instances.get(this.DEFAULT_OPTIONS.id);
     if (existing) {
-      existing.render({ force: true });
-      existing.bringToFront?.();
+      Promise.resolve(existing.render({ force: true }))
+        .then(() => { if (existing.rendered) existing.bringToFront?.(); })
+        .catch(() => {});
       return existing;
     }
     const app = new this(options);
@@ -498,7 +520,8 @@ export class DowntimeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     };
   }
 
-  _onRender() {
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     const el = this.element;
     if (!el) return;
     for (const sel of el.querySelectorAll('[data-f="activity"]')) {
@@ -516,20 +539,26 @@ export class DowntimeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onRunDowntime() {
-    this.#readForm();
-    const entries = [];
-    for (const a of partyActors()) {
-      const p = this.heroPlans.get(a.id);
-      if (p && !p.enabled) continue;
-      entries.push({ actorId: a.id, ...(p ?? { activity: "heal" }) });
+    if (this.#busy) return;
+    this.#busy = true;
+    try {
+      this.#readForm();
+      const entries = [];
+      for (const a of partyActors()) {
+        const p = this.heroPlans.get(a.id);
+        if (p && !p.enabled) continue;
+        entries.push({ actorId: a.id, ...(p ?? { activity: "heal" }) });
+      }
+      const res = await executeDowntime({
+        days: this.days,
+        settlementSize: this.settlementSize,
+        advanceTime: this.advanceTime,
+        tickBank: this.tickBank,
+        entries
+      });
+      if (res) this.render();
+    } finally {
+      this.#busy = false;
     }
-    const res = await executeDowntime({
-      days: this.days,
-      settlementSize: this.settlementSize,
-      advanceTime: this.advanceTime,
-      tickBank: this.tickBank,
-      entries
-    });
-    if (res) this.render();
   }
 }

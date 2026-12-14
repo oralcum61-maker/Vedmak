@@ -35,7 +35,7 @@ import {
   onVerbalAction, onDuelReset, onDuelIndulgence,
   onCtSpendReaction, onCtTrainTechnique, onCtUseReaction, onCtRollMishap,
   onCtOpenCatalog, onCtToggleArmorLimb, onCtToggleArmorVisor,
-  onCastSpell, onEndMaintained, onRemoveHex,
+  onCastSpell, onOpenRitualMaster, onEndMaintained, onRemoveHex,
   onDimeritiumTouch, onDimeritiumEnd,
   onChaosLeyLine, onChaosLeyDisconnect, onChaosGift, onChaosGiftUse, onChaosGoetia
 } from "./base/item-helpers.mjs";
@@ -139,6 +139,7 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       grappleManeuver: onGrappleManeuver,
       escapeGrapple: onEscapeGrapple,
       castSpell: onCastSpell,
+      openRitualMaster: onOpenRitualMaster,
       endMaintained: onEndMaintained,
       removeHex: onRemoveHex,
       toggleLight: onToggleLight,
@@ -799,16 +800,35 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         return;
       }
       if (target.matches("input.item-field")) {
-        // Поля предметов прямо в списках (количество): пишем в предмет, а не в актора
+        // Поля предметов прямо в списках (количество и др.): пишем в предмет, а не в актора
         event.stopPropagation();
         const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
-        if (item) await item.update({ [target.dataset.field]: Number(target.value) || 0 });
+        if (item) {
+          const field = String(target.dataset.field ?? "");
+          let val = Number(target.value);
+          if (!Number.isFinite(val)) val = 0;
+          const minAttr = target.getAttribute("min");
+          const maxAttr = target.getAttribute("max");
+          const nonNegField = /(?:^|\.)(quantity|sp|max|reliability|weight|cost)(?:\.|$)/.test(field);
+          if (minAttr !== null && minAttr !== "" && Number.isFinite(Number(minAttr))) {
+            val = Math.max(Number(minAttr), val);
+          } else if (nonNegField) {
+            val = Math.max(0, val);
+          }
+          if (maxAttr !== null && maxAttr !== "" && Number.isFinite(Number(maxAttr))) {
+            val = Math.min(Number(maxAttr), val);
+          }
+          if (String(val) !== String(target.value)) target.value = String(val);
+          await item.update({ [field]: val });
+        }
         return;
       }
       if (target.matches("select.crit-state")) {
-        // Состояние критического ранения меняется прямо в списке
+        // Состояние критического ранения меняется прямо в списке — не даём форме листа сделать повторный submit
+        event.stopPropagation();
         const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
         if (item) await updateCritWoundState(this.actor, item, target.value);
+        return;
       }
     }, true);
     // «Магия»: выбор знака, его формы и Вын ступенькой — без перерисовки листа, выбор живёт в окне

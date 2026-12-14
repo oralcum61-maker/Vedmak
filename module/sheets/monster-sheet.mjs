@@ -557,8 +557,30 @@ export class MonsterSheet extends VedmakActorSheet {
     const delta = Number(target.dataset.delta) || 0;
     if (!key || !delta) return;
     const cur = Number(this.actor.system?.[key]?.value ?? 0);
-    const max = Number(this.actor.system?.[key]?.max ?? 0);
-    const next = key === "sta" ? Math.max(0, Math.min(max || 999, cur + delta)) : Math.min(max || 999, cur + delta);
+    const rawMax = this.actor.system?.[key]?.max;
+    const hasMax = rawMax !== null && rawMax !== undefined && Number.isFinite(Number(rawMax));
+    const max = hasMax ? Math.max(0, Number(rawMax)) : 999;
+
+    if (key === "hp") {
+      if (delta < 0) {
+        let loss = Math.abs(delta);
+        const patch = {};
+        const hpTemp = Math.max(0, Number(this.actor.system?.hp?.temp ?? 0));
+        if (hpTemp > 0) {
+          const take = Math.min(loss, hpTemp);
+          loss -= take;
+          patch["system.hp.temp"] = hpTemp - take;
+        }
+        if (loss > 0) patch["system.hp.value"] = cur - loss;
+        if (Object.keys(patch).length) await this.actor.update(patch);
+        return;
+      }
+      const next = Math.min(Math.max(max, cur), cur + delta);
+      await this.actor.update({ "system.hp.value": next });
+      return;
+    }
+
+    const next = key === "sta" ? Math.max(0, Math.min(max, cur + delta)) : Math.min(max, cur + delta);
     await this.actor.update({ [`system.${key}.value`]: next });
   }
 

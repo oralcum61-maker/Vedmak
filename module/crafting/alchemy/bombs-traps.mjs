@@ -1039,12 +1039,6 @@ registerGMHandler("alchemyDetonate", async ({ messageId, kind, victimUuids, zone
       && (!f.trap.name || !rz.itemName || rz.itemName === f.trap.name)
       && (trustedCard || regionWithinRadius(ownerScene, region, trustedTrapUse?.area)));
 
-    if (!trustedCard && !hasValidRegion) {
-      console.warn(`vedmak | отклонён подрыв алхимии без подтверждённой зоны от ${user?.name ?? userId}`);
-      notifyUser(userId, "Для срабатывания требуется активная зона на сцене или подтверждение ведущего.", "warn");
-      return { ok: false };
-    }
-
     const regionSet = hasValidRegion
       ? new Set(regionActors(ownerScene, region, { showHidden: !!user.isGM }))
       : null;
@@ -1067,21 +1061,99 @@ registerGMHandler("alchemyDetonate", async ({ messageId, kind, victimUuids, zone
     }
 
     let allowedPool = null;
+    const parsedArea = parseArea(trustedTrapUse?.area, { plainIsRadius: true });
+    const blastMaxM = Math.min(10, Math.max(2, Number(parsedArea?.size) || 4));
+    let enforceSpread = false;
+
     if (regionSet) {
       allowedPool = (trustedCard && recordedSet)
         ? new Set([...regionSet].filter(a => recordedSet.has(a)))
         : regionSet;
     } else if (trustedCard) {
       allowedPool = recordedSet ?? (sceneAllowed.size ? sceneAllowed : null);
+    } else {
+      // Резервный расчёт для собственной бомбы/ловушки игрока вне боя после автоудаления 15-сек. мгновенной зоны
+      // или на сцене без областей Region: проверяем координаты взрыва на карточке / дистанцию от владельца / видимость целей.
+      const fallbackPool = new Set();
+      const fxZone = f.fx?.zone;
+      const gridSize = Number(ownerScene?.grid?.size) || 0;
+      const gridDist = Number(ownerScene?.grid?.distance) || 0;
+      const pxPerM = gridSize > 0 && gridDist > 0 ? gridSize / gridDist : 0;
+
+      if (ownerScene && fxZone && Number.isFinite(Number(fxZone.x)) && Number.isFinite(Number(fxZone.y)) && pxPerM > 0) {
+        const zx = Number(fxZone.x);
+        const zy = Number(fxZone.y);
+        const limitPx = (blastMaxM + 2) * pxPerM;
+        for (const td of ownerScene.tokens ?? []) {
+          if (!td.actor || !["character", "monster"].includes(td.actor.type) || td.hidden) continue;
+          if (fxZone.level && td.level && td.level !== fxZone.level) continue;
+          const cx = td.x + ((td.width ?? 1) * gridSize) / 2;
+          const cy = td.y + ((td.height ?? 1) * gridSize) / 2;
+          if (Math.hypot(cx - zx, cy - zy) <= limitPx) fallbackPool.add(td.actor);
+        }
+        // Если цели из снимка карточки успели чуть сдвинуться — принимаем видимые на той же сцене в пределах +2 м
+        for (const u of (Array.isArray(f.trap.victims) ? f.trap.victims.slice(0, 50) : [])) {
+          const a = resolveActor(u);
+          if (!a || !sceneAllowed.has(a)) continue;
+          const td = sceneTokenOf(ownerScene, a);
+          if (!td || td.hidden) continue;
+          const cx = td.x + ((td.width ?? 1) * gridSize) / 2;
+          const cy = td.y + ((td.height ?? 1) * gridSize) / 2;
+          if (Math.hypot(cx - zx, cy - zy) <= (blastMaxM + 4) * pxPerM) fallbackPool.add(a);
+        }
+      } else if (ownerScene && (ownerScene.tokens?.size ?? 0) > 0) {
+        const ownerTok = sceneTokenOf(ownerScene, owner);
+        const maxThrowM = Math.max(20, (Number(owner.system?.stats?.body?.total) || 10) * 3 + 12);
+        for (const td of ownerScene.tokens ?? []) {
+          if (!td.actor || !["character", "monster"].includes(td.actor.type) || td.hidden) continue;
+          if (ownerTok && tokenDistanceM(ownerScene, ownerTok, td) > maxThrowM) continue;
+          fallbackPool.add(td.actor);
+        }
+        enforceSpread = true;
+      } else {
+        // «Театр разума» без токенов на сцене: разрешаем видимых участников боя или записанные/видимые цели
+        for (const a of sceneAllowed) fallbackPool.add(a);
+        for (const u of (Array.isArray(f.trap.victims) ? f.trap.victims.slice(0, 50) : [])) {
+          const a = resolveActor(u);
+          if (a && ["character", "monster"].includes(a.type) && (userOwnsAny(userId, a) || a.testUserPermission(user, "LIMITED") || actorVisibleOnScene(a))) {
+            fallbackPool.add(a);
+          }
+        }
+        for (const u of (Array.isArray(victimUuids) ? victimUuids.slice(0, 20) : [])) {
+          const a = resolveActor(u);
+          if (a && ["character", "monster"].includes(a.type) && (userOwnsAny(userId, a) || a.testUserPermission(user, "LIMITED") || actorVisibleOnScene(a))) {
+            fallbackPool.add(a);
+          }
+        }
+      }
+
+      if (!fallbackPool.size) {
+        console.warn(`vedmak | отклонён подрыв алхимии без доступных целей от ${user?.name ?? userId}`);
+        notifyUser(userId, "Не найдены видимые цели в зоне срабатывания.", "warn");
+        return { ok: false };
+      }
+      allowedPool = fallbackPool;
     }
 
     const clientVictims = (Array.isArray(victimUuids) ? victimUuids : [])
       .slice(0, 50)
       .map(u => resolveActor(u))
       .filter(a => a && ["character", "monster"].includes(a.type));
-    const filtered = clientVictims.length
+    let filtered = clientVictims.length
       ? clientVictims.filter(a => !allowedPool || allowedPool.has(a))
       : (allowedPool ? [...allowedPool] : []);
+    // При резервном подрыве на сцене без координат зоны ограничиваем разброс целей диаметром взрыва
+    if (enforceSpread && filtered.length > 1 && ownerScene) {
+      const anchorTok = sceneTokenOf(ownerScene, filtered[0]);
+      if (anchorTok) {
+        const maxSpread = blastMaxM * 2 + 2;
+        filtered = filtered.filter((a, idx) => {
+          if (idx === 0) return true;
+          const td = sceneTokenOf(ownerScene, a);
+          return td && tokenDistanceM(ownerScene, anchorTok, td) <= maxSpread;
+        });
+      }
+    }
     victims = dedupeActors(filtered);
   }
 

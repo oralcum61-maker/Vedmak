@@ -15,7 +15,7 @@ import {
   WANTED_REGIONS, REALM_TO_WANTED_REGION, wantedRegionForRealm, wantedRegionLabel
 } from "../map/continent-geo.mjs";
 import {
-  ensureRareCss, lazyOpenHandle, lazySettingsMenu, openContractBoardLazy
+  ensureRareCss, cachedLoader, lazyOpenHandle, lazySettingsMenu, openContractBoardLazy
 } from "./lazy-ui.mjs";
 
 const SYS = "vedmak";
@@ -73,8 +73,7 @@ function actorFactionRecordSync(actor, factionId) {
 }
 
 let contractsMod = null;
-let contractsPromise = null;
-const loadContracts = () => (contractsPromise ??= import("../campaign/contracts.mjs").then(m => {
+const loadContracts = cachedLoader(() => import("../campaign/contracts.mjs").then(m => {
   contractsMod = m;
   Object.assign(contractsLazyApi, m, { open: openContractBoardLazy });
   return m;
@@ -159,8 +158,7 @@ export const contractsLazyApi = {
 /* -------------------------------------------------------------------------- */
 
 let wantedMod = null;
-let wantedPromise = null;
-const loadWanted = () => (wantedPromise ??= import("../campaign/wanted.mjs").then(m => {
+const loadWanted = cachedLoader(() => import("../campaign/wanted.mjs").then(m => {
   wantedMod = m;
   Object.assign(wantedLazyApi, m, { open: openWantedLazy });
   return m;
@@ -350,8 +348,7 @@ export const wantedLazyApi = {
 /* -------------------------------------------------------------------------- */
 
 let diseasesMod = null;
-let diseasesPromise = null;
-const loadDiseases = () => (diseasesPromise ??= import("../campaign/diseases.mjs").then(m => {
+const loadDiseases = cachedLoader(() => import("../campaign/diseases.mjs").then(m => {
   diseasesMod = m;
   Object.assign(diseasesLazyApi, m, { open: openMedicsLedgerLazy });
   return m;
@@ -394,15 +391,13 @@ export const diseasesLazyApi = {
 /* -------------------------------------------------------------------------- */
 
 let bankingMod = null;
-let bankingPromise = null;
-const loadBanking = () => (bankingPromise ??= import("../campaign/banking.mjs").then(m => {
+const loadBanking = cachedLoader(() => import("../campaign/banking.mjs").then(m => {
   bankingMod = m;
   Object.assign(bankLazyApi, m, { BankApp: LazyBankApp, open: openBankLazy });
   return m;
 }));
 
-let bankAppPromise = null;
-const loadBankApp = () => (bankAppPromise ??= import("./bank-app.mjs"));
+const loadBankApp = cachedLoader(() => import("./bank-app.mjs"));
 
 export const LazyBankApp = lazySettingsMenu(() => loadBankApp().then(m => m.BankApp));
 
@@ -441,8 +436,7 @@ export const bankLazyApi = {
 /*  5. Владения (campaign/estate.mjs) и Осады (army/siege-rules.mjs)          */
 /* -------------------------------------------------------------------------- */
 
-let estatePromise = null;
-const loadEstate = () => (estatePromise ??= import("../campaign/estate.mjs"));
+const loadEstate = cachedLoader(() => import("../campaign/estate.mjs"));
 
 export const estateLazyApi = {
   bankLedger: () => bankLazyApi.bankLedger(),
@@ -454,9 +448,8 @@ export const estateLazyApi = {
   openEstateDirectory: (...args) => loadEstate().then(m => m.openEstateDirectory(...args))
 };
 
-let siegeRulesPromise = null;
 export const siegeRulesTarget = {};
-const loadSiegeRules = () => (siegeRulesPromise ??= import("../army/siege-rules.mjs").then(m => {
+const loadSiegeRules = cachedLoader(() => import("../army/siege-rules.mjs").then(m => {
   Object.assign(siegeRulesTarget, m);
   return m;
 }));
@@ -465,8 +458,7 @@ const loadSiegeRules = () => (siegeRulesPromise ??= import("../army/siege-rules.
 /*  6. Путь охотника (campaign/hunting.mjs)                                   */
 /* -------------------------------------------------------------------------- */
 
-let huntingPromise = null;
-const loadHunting = () => (huntingPromise ??= import("../campaign/hunting.mjs"));
+const loadHunting = cachedLoader(() => import("../campaign/hunting.mjs"));
 
 export function openHuntingLazy(actorOrOpts = null, opts = {}) {
   return lazyOpenHandle(() => Promise.all([ensureRareCss(), loadHunting()]).then(([, m]) => m.openHuntingDialog(actorOrOpts, opts)));
@@ -490,8 +482,7 @@ export const huntingLazyApi = {
 /* -------------------------------------------------------------------------- */
 
 let pulseMod = null;
-let pulsePromise = null;
-const loadPulse = () => (pulsePromise ??= import("../campaign/chronicle-pulse.mjs").then(m => (pulseMod = m)));
+const loadPulse = cachedLoader(() => import("../campaign/chronicle-pulse.mjs").then(m => (pulseMod = m)));
 
 export const chroniclePulseLazyApi = {
   process: (...args) => loadPulse().then(m => m.processChroniclePulse(...args))
@@ -501,11 +492,9 @@ export const chroniclePulseLazyApi = {
 /*  8. Лавки, хранилища (character/shop.mjs, storage.mjs) и Привал (camp.mjs) */
 /* -------------------------------------------------------------------------- */
 
-let storagePromise = null;
-const loadStorage = () => (storagePromise ??= import("../character/storage.mjs"));
+const loadStorage = cachedLoader(() => import("../character/storage.mjs"));
 
-let shopPromise = null;
-const loadShop = () => (shopPromise ??= import("../character/shop.mjs"));
+const loadShop = cachedLoader(() => import("../character/shop.mjs"));
 
 export const shopLazyApi = {
   stockShop: (...args) => loadShop().then(m => m.stockShop(...args)),
@@ -523,8 +512,7 @@ export const shopLazyApi = {
   previewPlaceMarket: opts => import("../character/live-prices.mjs").then(m => m.previewPlaceMarket(opts))
 };
 
-let campPromise = null;
-const loadCamp = () => (campPromise ??= import("../combat/camp.mjs"));
+const loadCamp = cachedLoader(() => import("../combat/camp.mjs"));
 
 export function openPartyCampLazy(opts = {}) {
   return Promise.all([ensureRareCss(), loadCamp()]).then(([, m]) => m.openPartyCamp(opts));
@@ -580,7 +568,7 @@ export function registerChroniclesAndCommerceLazy() {
 
   // Охота: сокет и кнопка чата
   registerGMHandler("huntMarkClaimed", async (data, userId) => (await loadHunting()).handleHuntMarkClaimed(data, userId), {
-    lockKey: ({ messageId }) => messageId ?? null
+    lockKey: ({ messageId } = {}) => messageId ?? null
   });
   registerChatAction("huntClaimLoot", async (message, button) => (await loadHunting()).handleHuntClaimLoot(message, button));
 
@@ -651,11 +639,11 @@ export function registerChroniclesAndCommerceLazy() {
   });
   registerGMHandler("diseaseReveal", async (data, userId) => (await loadDiseases()).handleDiseaseReveal(data, userId), {
     queueGroup: "actorDiseases",
-    serialKey: ({ actorUuid }) => actorUuid || null
+    serialKey: ({ actorUuid } = {}) => actorUuid || null
   });
   registerGMHandler("diseaseTreatCommit", async (data, userId) => (await loadDiseases()).handleDiseaseTreatCommit(data, userId), {
     queueGroup: "actorDiseases",
-    serialKey: ({ actorUuid }) => actorUuid || null
+    serialKey: ({ actorUuid } = {}) => actorUuid || null
   });
   registerChatAction("diseaseTick", async (m, b) => (await loadDiseases()).handleDiseaseTickAction(m, b));
   registerChatAction("diseaseTreat", async (m, b) => (await loadDiseases()).handleDiseaseTreatAction(m, b));
@@ -665,7 +653,7 @@ export function registerChroniclesAndCommerceLazy() {
     serialKey: () => "bankLedger"
   });
   registerGMHandler("estatePayUpkeep", async (data, userId) => (await loadEstate()).execPayMonthlyUpkeep(data, userId), {
-    serialKey: ({ estateUuid }) => estateUuid || "estateUpkeep"
+    serialKey: ({ estateUuid } = {}) => estateUuid || "estateUpkeep"
   });
 
   // Пульс Календаря: грузит chronicle-pulse.mjs при наличии любых активных триггеров мира
@@ -736,11 +724,11 @@ export function registerChroniclesAndCommerceLazy() {
 
   // Поселения: атомарный вывод Богатства и решение событий месяца через activeGM
   registerGMHandler("settlementMoveWealth", async (data, userId) => (await import("../settlement/settlement.mjs")).handleSettlementMoveWealth(data, userId), {
-    serialKey: ({ settlementUuid }) => settlementUuid || null
+    serialKey: ({ settlementUuid } = {}) => settlementUuid || null
   });
   registerGMHandler("settlementEventDecide", async (data, userId) => (await import("../settlement/events.mjs")).handleSettlementEventDecide(data, userId), {
-    lockKey: ({ settlementUuid, decisionId }) => (settlementUuid && decisionId ? `${settlementUuid}:${decisionId}` : null),
-    serialKey: ({ settlementUuid }) => settlementUuid || null
+    lockKey: ({ settlementUuid, decisionId } = {}) => (settlementUuid && decisionId ? `${settlementUuid}:${decisionId}` : null),
+    serialKey: ({ settlementUuid } = {}) => settlementUuid || null
   });
 
   const lastOrderSig = new WeakMap();

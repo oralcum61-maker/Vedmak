@@ -11,7 +11,26 @@ const idle = () => new Promise(resolve =>
 const PATH = "systems/vedmak/assets/sounds/";
 
 let ac = null;
-const context = () => game.audio?.interface?.context ?? (ac ??= new AudioContext());
+function closeFallbackAc() {
+  if (!ac) return;
+  const old = ac;
+  ac = null;
+  try {
+    if (old.state !== "closed") old.close().catch(() => {});
+  } catch {}
+}
+function context() {
+  const existing = game.audio?.interface?.context;
+  if (existing && existing.state !== "closed") {
+    if (ac && ac !== existing) closeFallbackAc();
+    return existing;
+  }
+  if (ac && ac.state !== "closed") return ac;
+  ac = null;
+  const Ctor = globalThis.AudioContext || globalThis.webkitAudioContext;
+  return Ctor ? (ac = new Ctor()) : null;
+}
+globalThis.addEventListener?.("beforeunload", closeFallbackAc, { once: true });
 const range = (stem, n) => Array.from({ length: n }, (_, i) => `${stem}-${i + 1}`);
 
 /** Антиповтор вариантов: пул из ≥2 записей никогда не играет один и тот же файл дважды подряд. */
@@ -80,61 +99,87 @@ function vault(c) {
 
 /** Тон для стука сердца: частота from → to, огибающая, фильтр нижних частот. */
 function tone(c, out, { from, to = from, dur, gain, at = 0, lp = 0 }) {
-  const t0 = c.currentTime + at;
-  const o = c.createOscillator();
-  const g = c.createGain();
-  o.frequency.setValueAtTime(from, t0);
-  if (to !== from) o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(gain, t0 + 0.008);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  let node = o;
-  if (lp) {
-    const f = c.createBiquadFilter();
-    f.type = "lowpass";
-    f.frequency.value = lp;
-    node.connect(f);
-    node = f;
+  const release = out._retain?.() ?? (() => {});
+  try {
+    const t0 = c.currentTime + at;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.frequency.setValueAtTime(from, t0);
+    if (to !== from) o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(gain, t0 + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    let node = o;
+    let f = null;
+    if (lp) {
+      f = c.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.value = lp;
+      node.connect(f);
+      node = f;
+    }
+    node.connect(g);
+    g.connect(out);
+    o.onended = () => {
+      try { o.disconnect(); } catch {}
+      try { f?.disconnect(); } catch {}
+      try { g.disconnect(); } catch {}
+      release();
+    };
+    o.start(t0);
+    o.stop(t0 + dur + 0.05);
+  } catch {
+    release();
   }
-  node.connect(g);
-  g.connect(out);
-  o.start(t0);
-  o.stop(t0 + dur + 0.05);
 }
 
 /** Короткий всплеск фильтрованного шума (для хруста сургуча, скрипа пера и сдвига камня). */
 function noiseBurst(c, out, { dur, gain, at = 0, type = "bandpass", freq = 1400, q = 1.4, lp = 0 } = {}) {
-  const len = Math.max(64, Math.ceil(c.sampleRate * dur));
-  const buf = c.createBuffer(1, len, c.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) {
-    const k = i / len;
-    const env = Math.sin(Math.min(1, k * 8) * Math.PI * 0.5) * Math.pow(1 - k, 1.8);
-    d[i] = (Math.random() * 2 - 1) * env;
+  const release = out._retain?.() ?? (() => {});
+  try {
+    const len = Math.max(64, Math.ceil(c.sampleRate * dur));
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const k = i / len;
+      const env = Math.sin(Math.min(1, k * 8) * Math.PI * 0.5) * Math.pow(1 - k, 1.8);
+      d[i] = (Math.random() * 2 - 1) * env;
+    }
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    let node = src;
+    const filters = [];
+    if (type) {
+      const f = c.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      node.connect(f);
+      node = f;
+      filters.push(f);
+    }
+    if (lp) {
+      const f2 = c.createBiquadFilter();
+      f2.type = "lowpass";
+      f2.frequency.value = lp;
+      node.connect(f2);
+      node = f2;
+      filters.push(f2);
+    }
+    const g = c.createGain();
+    g.gain.value = gain;
+    node.connect(g);
+    g.connect(out);
+    src.onended = () => {
+      try { src.disconnect(); } catch {}
+      for (const flt of filters) { try { flt.disconnect(); } catch {} }
+      try { g.disconnect(); } catch {}
+      release();
+    };
+    src.start(c.currentTime + at);
+  } catch {
+    release();
   }
-  const src = c.createBufferSource();
-  src.buffer = buf;
-  let node = src;
-  if (type) {
-    const f = c.createBiquadFilter();
-    f.type = type;
-    f.frequency.value = freq;
-    f.Q.value = q;
-    node.connect(f);
-    node = f;
-  }
-  if (lp) {
-    const f2 = c.createBiquadFilter();
-    f2.type = "lowpass";
-    f2.frequency.value = lp;
-    node.connect(f2);
-    node = f2;
-  }
-  const g = c.createGain();
-  g.gain.value = gain;
-  node.connect(g);
-  g.connect(out);
-  src.start(c.currentTime + at);
 }
 
 /** Удар сердца: два глухих толчка «тук-тук». */
@@ -175,17 +220,30 @@ function load(c, file) {
 
 /** Сыграть одну из записей files: громкость gain, задержка at (с), скорость rate, лёгкий разброс высоты. */
 function sample(c, out, files, { gain = 1, at = 0, rate = 1, exact = false, poolKey = files } = {}) {
+  const release = out._retain?.() ?? (() => {});
   load(c, pick(files, poolKey)).then(buf => {
-    if (!buf) return;
-    const s = c.createBufferSource();
-    const g = c.createGain();
-    s.buffer = buf;
-    s.playbackRate.value = exact ? rate : rate * (0.96 + Math.random() * 0.08);
-    g.gain.value = gain;
-    s.connect(g);
-    g.connect(out);
-    s.start(c.currentTime + at);
-  });
+    if (!buf || out._isCleaned?.() || c.state === "closed") {
+      release();
+      return;
+    }
+    try {
+      const s = c.createBufferSource();
+      const g = c.createGain();
+      s.buffer = buf;
+      s.playbackRate.value = exact ? rate : rate * (0.96 + Math.random() * 0.08);
+      g.gain.value = gain;
+      s.connect(g);
+      g.connect(out);
+      s.onended = () => {
+        try { s.disconnect(); } catch {}
+        try { g.disconnect(); } catch {}
+        release();
+      };
+      s.start(c.currentTime + at);
+    } catch {
+      release();
+    }
+  }, () => release());
 }
 
 const F = {
@@ -354,6 +412,50 @@ export function soundsOn(key) {
   return !key.startsWith("ui-") || setting("fxUi", true);
 }
 
+/** Отключать шину звука только после окончания всех источников (`ended` / ошибка) + хвост реверберации. */
+function attachSoundCleanup(out, dry, send, wet) {
+  let pending = 0;
+  let sealed = false;
+  let cleaned = false;
+  let tailTimer = null;
+  const tailMs = wet > 0 ? 1250 : 120;
+
+  const disconnectAll = () => {
+    if (cleaned) return;
+    cleaned = true;
+    if (tailTimer) { clearTimeout(tailTimer); tailTimer = null; }
+    clearTimeout(safetyTimer);
+    try { out.disconnect(); } catch {}
+    try { dry.disconnect(); } catch {}
+    try { send.disconnect(); } catch {}
+  };
+
+  const checkDone = () => {
+    if (cleaned || !sealed || pending > 0) return;
+    if (tailTimer) clearTimeout(tailTimer);
+    tailTimer = setTimeout(disconnectAll, tailMs);
+  };
+
+  const safetyTimer = setTimeout(disconnectAll, 60000);
+
+  out._retain = () => {
+    if (cleaned) return () => {};
+    pending++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      pending = Math.max(0, pending - 1);
+      checkDone();
+    };
+  };
+  out._seal = () => {
+    sealed = true;
+    checkDone();
+  };
+  out._isCleaned = () => cleaned;
+}
+
 function renderSound(c, dest, key, v = 1) {
   const [make, wet] = RECIPES[key];
   const out = c.createGain();
@@ -371,7 +473,12 @@ function renderSound(c, dest, key, v = 1) {
     rv.connect(dest);
     (rv._wired ??= new Set()).add(dest);
   }
-  make(c, out);
+  attachSoundCleanup(out, dry, send, wet);
+  try {
+    make(c, out);
+  } finally {
+    out._seal();
+  }
   return out;
 }
 
@@ -393,10 +500,10 @@ export function playSound(key, { volume = 1, delay = 0 } = {}) {
     Hooks.callAll("vedmakSound", key, v);
     try {
       const c = context();
-      if (c.state === "suspended") c.resume();
+      if (!c) return;
+      if (c.state === "suspended") c.resume().catch(() => {});
       const bus = masterBus(c);
-      const out = renderSound(c, bus, key, v);
-      setTimeout(() => { try { out.disconnect(); } catch {} }, 5000);
+      renderSound(c, bus, key, v);
     } catch { /* без звука — не беда */ }
   };
   if (delay > 0) setTimeout(go, delay);
@@ -414,6 +521,7 @@ export async function preloadSounds() {
     await game.audio?.unlock;
     await idle();
     const c = context();
+    if (!c) return;
     masterBus(c);
     vault(c);
     await load(c, "click");

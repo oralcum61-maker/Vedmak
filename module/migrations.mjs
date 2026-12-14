@@ -61,22 +61,19 @@ async function storagesFromMigratedLoot() {
  * СЛ второй редакции, прежние названия). Навыки и черты берутся из компендиума, уровни, роли и ОК — свои; когти — 4d6+3.
  */
 async function vampireThirdEdition() {
-  const pack = game.packs.get("vedmak.races");
-  const entry = (await pack?.getIndex({ fields: ["system.key"] }))?.find(e => e.system?.key === "highVampire");
-  const source = entry ? (await pack.getDocument(entry._id)).toObject() : null;
-  if (!source) return;
-  const byKey = new Map(source.system.powers.map(p => [p.key, p]));
+  // Данные расы высшего вампира обновляются миграциями vampireHomebrewV3/V4 без разрушения ступеней critHealing;
+  // здесь идемпотентно исправляем только старый урон когтей (5d6+3 → 4d6+3).
   let n = 0;
   for (const actor of game.actors) {
     const race = actor.items.find(i => i.type === "race" && i.system.key === "highVampire");
     if (!race) continue;
-    const powers = race.system.toObject().powers.map(p => (byKey.has(p.key) ? { ...byKey.get(p.key), value: p.value } : p));
-    await race.update({ "system.powers": powers, "system.traits": source.system.traits, "system.description": source.system.description });
     const claws = actor.items.filter(i => i.type === "weapon" && i.name === "Когти высшего вампира" && i.system.damage === "5d6+3");
-    if (claws.length) await actor.updateEmbeddedDocuments("Item", claws.map(i => ({ _id: i.id, "system.damage": "4d6+3" })));
-    n++;
+    if (claws.length) {
+      await actor.updateEmbeddedDocuments("Item", claws.map(i => ({ _id: i.id, "system.damage": "4d6+3" })));
+      n++;
+    }
   }
-  if (n) ui.notifications.info(`Ведьмак: высшие вампиры мира переведены на третью редакцию (${n}).`);
+  if (n) ui.notifications.info(`Ведьмак: когти высших вампиров переведены на третью редакцию (${n}).`);
 }
 
 /**
@@ -90,7 +87,8 @@ async function vampireCritHealingOnce() {
   const fix = race => {
     const powers = race.system.toObject().powers ?? [];
     const p = powers.find(x => x.key === "critHealing");
-    if (!p || p.kind === "once") return null;
+    // Уже в формате «одна покупка» или более новом ступенчатом формате v3/v4 — не трогаем
+    if (!p || p.kind === "once" || p.kind === "stages") return null;
     Object.assign(p, { kind: "once", max: 1, unlockCost: 30, levelCost: 0, stageCosts: [], value: p.value > 0 ? 1 : 0,
       description: CRIT_HEALING_TEXT });
     return { _id: race.id, "system.powers": powers };
@@ -110,7 +108,7 @@ async function vampireCritHealingText() {
   const fix = race => {
     const powers = race.system.toObject().powers ?? [];
     const p = powers.find(x => x.key === "critHealing");
-    if (!p || p.description === CRIT_HEALING_TEXT) return null;
+    if (!p || p.kind !== "once" || p.description === CRIT_HEALING_TEXT) return null;
     p.description = CRIT_HEALING_TEXT;
     return { _id: race.id, "system.powers": powers };
   };
@@ -141,29 +139,49 @@ async function vampireHomebrewV3() {
   for (const actor of game.actors) {
     const race = actor.items.find(i => i.type === "race" && i.system.key === "highVampire");
     if (!race) continue;
-    const old = race.system.toObject().powers;
-    const oldVal = new Map(old.map(p => [p.key, p.value]));
-    const form = oldVal.get("trueForm") ?? 0;
+    const oldSys = race.system.toObject();
+    const old = oldSys.powers ?? [];
+    const oldByKey = new Map(old.map(p => [p.key, p]));
+    const form = oldByKey.get("trueForm")?.value ?? 0;
     const powers = source.system.powers.map(p => {
-      const v = oldVal.get(p.key);
+      const prev = oldByKey.get(p.key);
+      const v = prev?.value;
       if (p.key !== "critHealing") return { ...p, value: v ?? p.value };
+      // Идемпотентность: если регенерация уже ступенчатая (v3/v4), сохраняем её текущий уровень
+      if (prev?.kind === "stages") return { ...p, value: v ?? p.value };
       // Была одна покупка на все ранения — ступени, доступные по Превращению (0, 3, 5, 7)
-      const open = (v ?? 0) > 0 ? p.stageNeeds.filter(need => form >= need).length : 0;
+      const open = (v ?? 0) > 0 ? (p.stageNeeds ?? []).filter(need => form >= need).length : 0;
       return { ...p, value: open };
     });
     // Свои навыки, которых нет в новой редакции, не теряем
     for (const p of old) if (!byKey.has(p.key)) powers.push(p);
-    await race.update({ "system.powers": powers, "system.traits": source.system.traits, "system.description": source.system.description,
-      "system.roles": source.system.roles, "system.mods": source.system.mods, "system.source": source.system.source });
+    const racePatch = {
+      "system.powers": powers,
+      "system.traits": source.system.traits,
+      "system.description": source.system.description,
+      "system.roles": source.system.roles,
+      "system.mods": source.system.mods,
+      "system.source": source.system.source
+    };
+    const raceChanged = JSON.stringify(oldSys.powers) !== JSON.stringify(powers)
+      || JSON.stringify(oldSys.traits) !== JSON.stringify(source.system.traits)
+      || oldSys.description !== source.system.description
+      || JSON.stringify(oldSys.roles) !== JSON.stringify(source.system.roles)
+      || JSON.stringify(oldSys.mods) !== JSON.stringify(source.system.mods)
+      || oldSys.source !== source.system.source;
+    if (raceChanged) await race.update(racePatch);
     const updates = [];
     for (const item of actor.items) {
       if (item.type !== "spell" || item.system.kind !== "vampire") continue;
       const fresh = spells.get(RENAMED[item.name] ?? item.name);
-      if (fresh) updates.push({ _id: item.id, name: fresh.name, img: fresh.img, system: fresh.system });
+      if (!fresh) continue;
+      if (item.name !== fresh.name || item.img !== fresh.img || JSON.stringify(item.system.toObject()) !== JSON.stringify(fresh.system)) {
+        updates.push({ _id: item.id, name: fresh.name, img: fresh.img, system: fresh.system });
+      }
     }
     if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
     await syncNaturalWeapons(actor);
-    n++;
+    if (raceChanged || updates.length) n++;
   }
   if (n) ui.notifications.info(`Ведьмак: высшие вампиры мира переведены на новую редакцию (${n}) — свои уровни навыков сохранены.`);
 }
@@ -188,20 +206,29 @@ async function vampireHomebrewV4() {
   for (const actor of game.actors) {
     const race = actor.items.find(i => i.type === "race" && i.system.key === "highVampire");
     if (!race) continue;
-    const old = race.system.toObject().powers;
+    const oldSys = race.system.toObject();
+    const old = oldSys.powers ?? [];
     const oldVal = new Map(old.map(p => [p.key, p.value]));
     const powers = source.system.powers.map(p => ({ ...p, value: oldVal.get(p.key) ?? p.value }));
     for (const p of old) if (!byKey.has(p.key)) powers.push(p);
-    await race.update({ "system.powers": powers, "system.traits": source.system.traits, "system.description": source.system.description,
-      "system.roles": source.system.roles });
+    const raceChanged = JSON.stringify(oldSys.powers) !== JSON.stringify(powers)
+      || JSON.stringify(oldSys.traits) !== JSON.stringify(source.system.traits)
+      || oldSys.description !== source.system.description
+      || JSON.stringify(oldSys.roles) !== JSON.stringify(source.system.roles);
+    if (raceChanged) {
+      await race.update({ "system.powers": powers, "system.traits": source.system.traits, "system.description": source.system.description,
+        "system.roles": source.system.roles });
+    }
     const updates = [];
     for (const item of actor.items) {
       if (item.type !== "spell" || item.system.kind !== "vampire") continue;
       const fresh = spells.get(vampKey(item.name));
-      if (fresh) updates.push({ _id: item.id, system: fresh.system });
+      if (fresh && JSON.stringify(item.system.toObject()) !== JSON.stringify(fresh.system)) {
+        updates.push({ _id: item.id, system: fresh.system });
+      }
     }
     if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
-    n++;
+    if (raceChanged || updates.length) n++;
   }
   if (n) ui.notifications.info(`Ведьмак: высшие вампиры мира переведены на хоумрул v4 (${n}) — уровни навыков сохранены.`);
 }
@@ -304,13 +331,21 @@ async function applyTextEditsToWorld() {
     : "";
   if (buildSig && game.settings.get(SYSTEM_ID, "textEditsSignature") === buildSig) return;
   const base = `systems/${SYSTEM_ID}/data/text-edits/`;
-  const index = await fetch(`${base}index.json`).then(r => (r.ok ? r.json() : null)).catch(() => null);
+  const route = p => (globalThis.foundry?.utils?.getRoute ? foundry.utils.getRoute(p) : p);
+  const index = await fetch(route(`${base}index.json`)).then(r => (r.ok ? r.json() : null)).catch(() => null);
   if (!index?.files?.length) return;
   const map = new Map();
+  let fetchFailed = false;
   for (const f of index.files) {
-    const data = await fetch(base + f).then(r => (r.ok ? r.json() : null)).catch(() => null);
-    for (const e of data?.edits ?? []) if (e.from && e.to) map.set(e.from.trim(), e.to);
+    const data = await fetch(route(base + f)).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    if (!data || !Array.isArray(data.edits)) {
+      fetchFailed = true;
+      console.warn(`vedmak | не удалось загрузить правки текстов «${f}» — повтор при следующей загрузке`);
+      continue;
+    }
+    for (const e of data.edits) if (e?.from && e?.to) map.set(e.from.trim(), e.to);
   }
+  if (fetchFailed) return;
   let hash = 2166136261;
   for (const [from, to] of map) {
     const s = `${from}\0${to}\n`;

@@ -13,7 +13,7 @@ import {
 } from "../config/tome-of-chaos-core.mjs";
 import { analyzeMonsterTactics, parseAbilityMeta, STATUS_MATCHERS } from "../combat/tactics-analyze.mjs";
 import { adrenalineEnabled, adrenalineMax, adrenalineState } from "../combat/adrenaline-state.mjs";
-import { ensureRareCss } from "./lazy-ui.mjs";
+import { ensureRareCss, cachedLoader } from "./lazy-ui.mjs";
 
 const SYS = "vedmak";
 
@@ -21,8 +21,7 @@ const SYS = "vedmak";
 /*  1. Усиления (crafting/enhancements.mjs) и Импланты (crafting/implant.mjs) */
 /* -------------------------------------------------------------------------- */
 
-let enhPromise = null;
-const loadEnhancements = () => (enhPromise ??= import("../crafting/enhancements.mjs"));
+const loadEnhancements = cachedLoader(() => import("../crafting/enhancements.mjs"));
 
 function isEnchantedSync(item) {
   if (item?.type === "weapon") return item.system.runes.some(e => (e.slots || 1) > 1);
@@ -37,8 +36,7 @@ export const enhancementsLazyApi = {
   detachCrossbowMod: (...args) => loadEnhancements().then(m => m.detachCrossbowMod(...args))
 };
 
-let implantPromise = null;
-const loadImplant = () => (implantPromise ??= import("../crafting/implant.mjs"));
+const loadImplant = cachedLoader(() => import("../crafting/implant.mjs"));
 
 export const implantDialogLazy = (...args) => loadImplant().then(m => m.implantDialog(...args));
 
@@ -65,8 +63,7 @@ export function registerImplantHooksLazy() {
 /*  2. Том Хаоса (magic/tome-of-chaos.mjs)                                    */
 /* -------------------------------------------------------------------------- */
 
-let chaosPromise = null;
-const loadChaos = () => (chaosPromise ??= import("../magic/tome-of-chaos.mjs").then(m => {
+const loadChaos = cachedLoader(() => import("../magic/tome-of-chaos.mjs").then(m => {
   m.registerChaosHandlers({ skipEffectHook: true });
   Object.assign(chaosLazyApi, {
     activeLeyLine: m.activeLeyLine,
@@ -119,8 +116,7 @@ export function registerChaosHandlersLazy() {
 /*  3. Тактика чудовищ и разделка (combat/tactics.mjs)                        */
 /* -------------------------------------------------------------------------- */
 
-let tacticsPromise = null;
-const loadTactics = () => (tacticsPromise ??= import("../combat/tactics.mjs").then(m => {
+const loadTactics = cachedLoader(() => import("../combat/tactics.mjs").then(m => {
   m.registerTacticsHandlers();
   return m;
 }));
@@ -149,8 +145,7 @@ export function registerTacticsHandlersLazy() {
 /*  4. Адреналин (combat/adrenaline.mjs) и Ручной урон/отдых (combat/manual)  */
 /* -------------------------------------------------------------------------- */
 
-let adrenalinePromise = null;
-const loadAdrenaline = () => (adrenalinePromise ??= import("../combat/adrenaline.mjs").then(m => {
+const loadAdrenaline = cachedLoader(() => import("../combat/adrenaline.mjs").then(m => {
   m.registerAdrenalineHandlers();
   return m;
 }));
@@ -170,8 +165,7 @@ export function registerAdrenalineHandlersLazy() {
   registerLazyChatAction("adrenalineSurge", loadAdrenaline);
 }
 
-let manualPromise = null;
-const loadManual = () => (manualPromise ??= import("../combat/manual.mjs"));
+const loadManual = cachedLoader(() => import("../combat/manual.mjs"));
 
 export const manualDamageLazy = (...args) => loadManual().then(m => m.manualDamage(...args));
 export const restTurnLazy = (...args) => loadManual().then(m => m.restTurn(...args));
@@ -179,12 +173,13 @@ export const restDaysLazy = (...args) => loadManual().then(m => m.restDays(...ar
 
 export function registerManualHandlersLazy() {
   registerLazyGMHandler("applyManualDamage", loadManual);
+  registerLazyGMHandler("undoManualDamage", loadManual);
+  registerLazyChatAction("undoManualDamage", loadManual);
   registerCombatHook("manualDamage", (...args) => loadManual().then(m => m.manualDamage(...args)));
   registerCombatHook("computeManual", (...args) => loadManual().then(m => m.computeManual(...args)));
 }
 
-let mountedPromise = null;
-const loadMounted = () => (mountedPromise ??= import("../combat/mounted.mjs"));
+const loadMounted = cachedLoader(() => import("../combat/mounted.mjs"));
 
 export const controlCheckLazy = (...args) => loadMounted().then(m => m.controlCheck(...args));
 

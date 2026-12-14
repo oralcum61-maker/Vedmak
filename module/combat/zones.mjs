@@ -74,14 +74,28 @@ export function zonesAvailable() {
     && typeof canvas.regions?.placeRegions === "function");
 }
 
+/** Размер клетки в пикселях (защита от 0/NaN). */
+const gridSizePx = (scene = canvas?.scene) => {
+  const s = Number(scene?.grid?.size);
+  return Number.isFinite(s) && s > 0 ? s : 100;
+};
+/** Длина клетки в единицах сцены (защита от grid.distance === 0 → Infinity/NaN в PIXI). */
+const gridDistUnits = (scene = canvas?.scene) => {
+  const d = Number(scene?.grid?.distance);
+  return Number.isFinite(d) && d > 0 ? d : 2;
+};
 /** Пикселей в метре сцены. */
-const pxPerUnit = () => canvas.scene.grid.size / canvas.scene.grid.distance;
+const pxPerUnit = (scene = canvas?.scene) => gridSizePx(scene) / gridDistUnits(scene);
 const toRad = deg => deg * Math.PI / 180;
 
 function shapeData(area) {
+  const px = pxPerUnit();
+  const gs = gridSizePx();
+  const size = Number(area?.size);
+  const safeSize = Number.isFinite(size) && size > 0 ? size : 1;
   // Круг меньше клетки (вживлённый Ирден — 50 см) занимает одну клетку: мельче на сетке его не поймать,
   // а 0,45 клетки не задевает соседей
-  const radius = area.type === "circle" ? Math.max(area.size * pxPerUnit(), canvas.scene.grid.size * 0.45) : area.size * pxPerUnit();
+  const radius = area.type === "circle" ? Math.max(safeSize * px, gs * 0.45) : safeSize * px;
   if (area.type === "cone") {
     return { type: "cone", x: 0, y: 0, rotation: 0, radius, angle: 53.13 }; // угол конуса v13-шаблонов (CONFIG.MeasuredTemplate устарел в v14)
   }
@@ -282,24 +296,33 @@ export async function moveZone(region, shape) {
   return "gm";
 }
 
-/** Удалить зоны: свои — сразу, чужие (для игрока) — просьбой к ведущему. */
+/** Удалить зоны: свои — сразу, чужие (для игрока) — просьбой к ведущему. Возвращает число реально удалённых зон. */
 export async function removeZones(regions) {
   // Уже удаляемые не трогаем: время мира, сдвинутое дважды подряд, иначе удаляло бы ту же зону второй раз
   const list = regions.filter(r => r?.parent?.regions?.has(r.id) && !removingZones.has(r.uuid));
-  if (!list.length) return;
+  if (!list.length) return 0;
   for (const r of list) removingZones.add(r.uuid);
+  let removed = 0;
   try {
     const byScene = new Map();
     for (const r of list) byScene.set(r.parent, [...(byScene.get(r.parent) ?? []), r]);
     for (const [scene, rs] of byScene) {
       const mine = rs.filter(r => game.user.isGM || r.canUserModify(game.user, "delete"));
       const others = rs.filter(r => !mine.includes(r));
-      if (mine.length) await safeDeleteRegions(scene, mine.map(r => r.id));
-      if (others.length) await asGM("deleteZones", { sceneId: scene.id, ids: others.map(r => r.id) });
+      if (mine.length) {
+        const before = mine.filter(r => scene.regions?.has(r.id)).length;
+        await safeDeleteRegions(scene, mine.map(r => r.id));
+        removed += Math.max(0, before - mine.filter(r => scene.regions?.has(r.id)).length);
+      }
+      if (others.length) {
+        const n = await asGM("deleteZones", { sceneId: scene.id, ids: others.map(r => r.id) });
+        if (Number.isFinite(Number(n)) && Number(n) > 0) removed += Number(n);
+      }
     }
   } finally {
     for (const r of list) removingZones.delete(r.uuid);
   }
+  return removed;
 }
 
 /* ------------------- Область, присланная игроком, — только из белого списка ------------------- */
@@ -311,8 +334,7 @@ const flag = v => (typeof v === "boolean" ? v : undefined);
 /** Аудит R3 (SEC-16): предел размера зоны от игрока — 50 м в пикселях сцены. */
 const MAX_ZONE_M = 50;
 function maxZonePx(scene) {
-  const g = scene?.grid ?? {};
-  return MAX_ZONE_M / (Number(g.distance) || 2) * (Number(g.size) || 100);
+  return MAX_ZONE_M / gridDistUnits(scene) * gridSizePx(scene);
 }
 
 /** Фигура области: только известные виды и только числовые поля (иначе null). maxPx — предел радиуса. */
@@ -465,11 +487,13 @@ registerGMHandler("moveZone", async ({ sceneId, regionId, shape }, userId) => {
 
 registerGMHandler("deleteZones", async ({ sceneId, ids }, userId) => {
   const scene = game.scenes.get(sceneId);
-  if (!scene || !Array.isArray(ids)) return;
+  if (!scene || !Array.isArray(ids)) return 0;
   // Игрок снимает только свои зоны
   const own = ids.map(id => scene.regions.get(id)).filter(r => r?.flags?.vedmak?.zone
     && userOwnsAny(userId, resolveActor(r.flags.vedmak.zone.actorUuid)));
-  if (own.length) await safeDeleteRegions(scene, own.map(r => r.id));
+  if (!own.length) return 0;
+  await safeDeleteRegions(scene, own.map(r => r.id));
+  return own.length;
 });
 
 /* --------------------------------- Цели --------------------------------- */

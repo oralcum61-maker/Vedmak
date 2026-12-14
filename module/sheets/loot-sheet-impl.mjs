@@ -4,7 +4,8 @@
 import { STORAGE_KINDS, SHOP_PROFILES, SETTLEMENT_SIZES } from "../data/actor/loot.mjs";
 import {
   STORAGE_GROUPS, takeFromStorage, takeStorageMoney, putIntoStorage, priceFor, unitPrice, resolveShopBuyer,
-  effectiveMarkup, effectiveBuyback, activeVisitHaggle, STACKABLE, crownsLabel, shopRefusalReason, qtyOf, chooseHero
+  effectiveMarkup, effectiveBuyback, activeVisitHaggle, STACKABLE, isStackMergeable, crownsLabel,
+  shopRefusalReason, qtyOf, hasQty, chooseHero, serialByStorage, planSpendWithConversion
 } from "../character/storage.mjs";
 import { wantedShopModifiers } from "../campaign/wanted.mjs";
 import { computeLivePriceModifiers, LIVE_PRICE_REALMS } from "../character/live-prices.mjs";
@@ -16,7 +17,7 @@ import {
 import { voOpt } from "../config/verbal-overhaul.mjs";
 import { factions, factionShopModifiers } from "../campaign/contracts.mjs";
 import { currencies, toCrowns, formatRate, moneySetting } from "../config/money.mjs";
-import { compareRu, normName, partyActors, postCard, esc } from "../util.mjs";
+import { compareRu, normName, partyActors, postCard, esc, once } from "../util.mjs";
 import { asGM } from "../core/sockets.mjs";
 import { markLockedActions } from "./view-only.mjs";
 
@@ -39,6 +40,135 @@ const SHOP_FILTER_CATS = [
 
 const CRAFT_TYPES = new Set(["component", "recipe", "enhancement"]);
 const itemFilterCat = type => (CRAFT_TYPES.has(type) ? "craft" : ["weapon", "armor", "alchemical", "gear"].includes(type) ? type : "other");
+
+const runSplitCoinsQueued = serialByStorage(async ({ storageUuid }) => {
+  const storage = await fromUuid(storageUuid);
+  if (!storage || storage.type !== "loot" || storage.system.kind === "shop") return;
+  const party = partyActors().filter(a => a?.type === "character" && a.system?.money);
+  if (!party.length) return ui.notifications.warn("В мире не найдены герои отряда.");
+  const { list } = moneySetting();
+  const money = storage.system.money ?? {};
+  const shares = {};
+  const storagePatch = {};
+  const storageRestore = {};
+  const shareParts = [];
+  const remParts = [];
+  for (const c of currencies()) {
+    const val = Math.max(0, Math.floor(Number(money[c.key]) || 0));
+    if (!val) continue;
+    const each = Math.floor(val / party.length);
+    const rem = val % party.length;
+    if (each > 0) {
+      shares[c.key] = each;
+      storagePatch[`system.money.${c.key}`] = rem;
+      storageRestore[`system.money.${c.key}`] = val;
+      shareParts.push(`${each} ${list[c.key]?.abbr ?? c.abbr}`);
+      if (rem > 0) remParts.push(`${rem} ${list[c.key]?.abbr ?? c.abbr}`);
+    }
+  }
+  if (!shareParts.length) {
+    return ui.notifications.warn(`Монет слишком мало, чтобы поделить поровну на ${party.length} героев.`);
+  }
+  // Сначала списываем монеты из хранилища, затем начисляем героям (с откатом при сбое)
+  await storage.update(storagePatch);
+  const credited = [];
+  try {
+    for (const hero of party) {
+      const patch = {};
+      for (const [k, each] of Object.entries(shares)) {
+        patch[`system.money.${k}`] = (Number(hero.system.money?.[k]) || 0) + each;
+      }
+      await hero.update(patch);
+      credited.push(hero);
+    }
+  } catch (err) {
+    for (const hero of credited) {
+      const rb = {};
+      for (const [k, each] of Object.entries(shares)) {
+        rb[`system.money.${k}`] = Math.max(0, (Number(hero.system.money?.[k]) || 0) - each);
+      }
+      await hero.update(rb).catch(() => {});
+    }
+    await storage.update(storageRestore).catch(() => {});
+    throw err;
+  }
+  await postCard(storage, `Делёж монет: ${storage.name}`,
+    `<p>Каждый из ${party.length} героев (${party.map(h => esc(h.name)).join(", ")}) получил по <b>${shareParts.join(", ")}</b>.</p>`
+    + (remParts.length ? `<p class="hint">Осталось в «${esc(storage.name)}»: ${remParts.join(", ")}.</p>` : ""),
+    { icon: "fa-solid fa-coins", cls: "item" });
+  ui.notifications.info(`Монеты разделены между ${party.length} героями: по ${shareParts.join(", ")}.`);
+});
+
+const runPostToTableQueued = serialByStorage(async ({ storageUuid }) => {
+  const storage = await fromUuid(storageUuid);
+  if (!storage || storage.type !== "loot") return;
+  const snapshots = [...storage.items].map(i => ({
+    id: i.id,
+    name: i.name,
+    img: i.img,
+    qty: qtyOf(i),
+    hasQty: hasQty(i),
+    itemData: i.toObject()
+  }));
+  const items = snapshots.map(({ name, img, qty, itemData }) => ({ name, img, qty, itemData }));
+  const nonZero = currencies()
+    .map(c => ({ key: c.key, val: Math.max(0, Math.floor(Number(storage.system.money?.[c.key]) || 0)) }))
+    .filter(x => x.val > 0);
+  let coins = 0;
+  let currency = "crowns";
+  let coinPlan = null;
+  const snapMoney = {};
+  for (const c of currencies()) {
+    snapMoney[c.key] = Math.max(0, Math.floor(Number(storage.system.money?.[c.key]) || 0));
+  }
+  if (nonZero.length === 1) {
+    coins = nonZero[0].val;
+    currency = nonZero[0].key;
+  } else if (nonZero.length > 1) {
+    coins = Math.floor(toCrowns(storage.system.money ?? {}));
+    currency = "crowns";
+    if (coins > 0) {
+      coinPlan = planSpendWithConversion(storage, coins);
+      if (!coinPlan.ok) coins = 0;
+    }
+  }
+  if (!coins && !items.length) return ui.notifications.info(`В «${storage.name}» нет монет и предметов.`);
+  if (!game.vedmak?.quick?.postLoot) return ui.notifications.warn("Инструмент «Добыча на столе» недоступен.");
+  const posted = await game.vedmak.quick.postLoot({ title: storage.name, coins, currency, items });
+  if (!posted) return;
+
+  // Списываем ТОЛЬКО фактически выложенные монеты, сохраняя дробный остаток и любые добавленные валюты
+  if (coins > 0) {
+    const moneyPatch = {};
+    if (nonZero.length === 1) {
+      const curVal = Math.max(0, Math.floor(Number(storage.system.money?.[currency]) || 0));
+      moneyPatch[`system.money.${currency}`] = Math.max(0, curVal - coins);
+    } else if (coinPlan?.update) {
+      for (const [path, targetVal] of Object.entries(coinPlan.update)) {
+        const key = path.slice("system.money.".length);
+        const delta = targetVal - (snapMoney[key] ?? 0);
+        const curVal = Math.max(0, Math.floor(Number(storage.system.money?.[key]) || 0));
+        moneyPatch[path] = Math.max(0, curVal + delta);
+      }
+    }
+    if (Object.keys(moneyPatch).length) await storage.update(moneyPatch);
+  }
+
+  // Удаляем/уменьшаем ТОЛЬКО точные ID и количества из снимка — не стираем добавленные за это время вещи
+  const toDelete = [];
+  const toUpdate = [];
+  for (const snap of snapshots) {
+    const cur = storage.items.get(snap.id);
+    if (!cur) continue;
+    if (!snap.hasQty || qtyOf(cur) <= snap.qty) {
+      toDelete.push(snap.id);
+    } else {
+      toUpdate.push({ _id: snap.id, "system.quantity": qtyOf(cur) - snap.qty });
+    }
+  }
+  if (toUpdate.length) await storage.updateEmbeddedDocuments("Item", toUpdate);
+  if (toDelete.length) await storage.deleteEmbeddedDocuments("Item", toDelete);
+});
 
 const kg = n => `${formatRate(n)} кг`;
 
@@ -319,8 +449,8 @@ export class LootSheetImpl {
       return putIntoStorage(actor, item, { asGift: game.user.isGM && event.shiftKey });
     }
     if (!actor.isOwner) return null;
-    if (STACKABLE.includes(item.type)) {
-      const same = actor.items.find(i => i.type === item.type && i.name === item.name);
+    if (isStackMergeable(item)) {
+      const same = actor.items.find(i => i.type === item.type && i.name === item.name && isStackMergeable(i));
       if (same) return same.update({ "system.quantity": (same.system.quantity ?? 1) + (item.system.quantity ?? 1) });
     }
     return superDropItem(event, item);
@@ -381,73 +511,14 @@ export class LootSheetImpl {
   static async _onSplitCoins() {
     if (!game.user?.isGM) return ui.notifications.warn("Делить монеты поровну между отрядом может только ведущий.");
     const storage = this.actor;
-    const party = partyActors().filter(a => a?.type === "character" && a.system?.money);
-    if (!party.length) return ui.notifications.warn("В мире не найдены герои отряда.");
-    const { list } = moneySetting();
-    const money = storage.system.money ?? {};
-    const shares = {};
-    const storagePatch = {};
-    const shareParts = [];
-    const remParts = [];
-    for (const c of currencies()) {
-      const val = Math.max(0, Math.floor(Number(money[c.key]) || 0));
-      if (!val) continue;
-      const each = Math.floor(val / party.length);
-      const rem = val % party.length;
-      if (each > 0) {
-        shares[c.key] = each;
-        storagePatch[`system.money.${c.key}`] = rem;
-        shareParts.push(`${each} ${list[c.key]?.abbr ?? c.abbr}`);
-        if (rem > 0) remParts.push(`${rem} ${list[c.key]?.abbr ?? c.abbr}`);
-      }
-    }
-    if (!shareParts.length) {
-      return ui.notifications.warn(`Монет слишком мало, чтобы поделить поровну на ${party.length} героев.`);
-    }
-    for (const hero of party) {
-      const patch = {};
-      for (const [k, each] of Object.entries(shares)) {
-        patch[`system.money.${k}`] = (Number(hero.system.money?.[k]) || 0) + each;
-      }
-      await hero.update(patch);
-    }
-    await storage.update(storagePatch);
-    await postCard(storage, `Делёж монет: ${storage.name}`,
-      `<p>Каждый из ${party.length} героев (${party.map(h => esc(h.name)).join(", ")}) получил по <b>${shareParts.join(", ")}</b>.</p>`
-      + (remParts.length ? `<p class="hint">Осталось в «${esc(storage.name)}»: ${remParts.join(", ")}.</p>` : ""),
-      { icon: "fa-solid fa-coins", cls: "item" });
-    ui.notifications.info(`Монеты разделены между ${party.length} героями: по ${shareParts.join(", ")}.`);
+    return once(storage, "splitCoins", () => runSplitCoinsQueued({ storageUuid: storage.uuid }, game.user.id));
   }
 
   /** Выложить добычу сундука интерактивной карточкой «Добыча на столе» в чат (ведущий, PLAN 4.366). */
   static async _onPostToTable() {
     if (!game.user?.isGM) return ui.notifications.warn("Выкладывать добычу на стол может только ведущий.");
     const storage = this.actor;
-    const items = [...storage.items].map(i => ({
-      name: i.name, img: i.img, qty: qtyOf(i), itemData: i.toObject()
-    }));
-    const nonZero = currencies()
-      .map(c => ({ key: c.key, val: Math.max(0, Math.floor(Number(storage.system.money?.[c.key]) || 0)) }))
-      .filter(x => x.val > 0);
-    let coins = 0;
-    let currency = "crowns";
-    if (nonZero.length === 1) {
-      coins = nonZero[0].val;
-      currency = nonZero[0].key;
-    } else if (nonZero.length > 1) {
-      coins = Math.floor(toCrowns(storage.system.money ?? {}));
-      currency = "crowns";
-    }
-    if (!coins && !items.length) return ui.notifications.info(`В «${storage.name}» нет монет и предметов.`);
-    if (!game.vedmak?.quick?.postLoot) return ui.notifications.warn("Инструмент «Добыча на столе» недоступен.");
-    const posted = await game.vedmak.quick.postLoot({ title: storage.name, coins, currency, items });
-    if (posted) {
-      const zeroMoney = {};
-      for (const c of currencies()) zeroMoney[`system.money.${c.key}`] = 0;
-      await storage.update(zeroMoney);
-      const itemIds = storage.items.map(i => i.id);
-      if (itemIds.length) await storage.deleteEmbeddedDocuments("Item", itemIds);
-    }
+    return once(storage, "postToTable", () => runPostToTableQueued({ storageUuid: storage.uuid }, game.user.id));
   }
 
   static async _onStockShop(event) {

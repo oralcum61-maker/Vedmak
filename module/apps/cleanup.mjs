@@ -40,8 +40,20 @@ function allActors() {
   return out;
 }
 
-/** Участвует ли актор в каком-нибудь бою (тогда сроки в раундах отсчитывает начало хода). */
-const inAnyCombat = actor => game.combats.some(c => c.combatants.some(cb => cb.actor?.uuid === actor.uuid || cb.actorId === actor.id));
+/** Участвует ли актор (или конкретный несвязанный токен) в каком-нибудь бою (тогда сроки в раундах отсчитывает начало хода). */
+function inAnyCombat(actor) {
+  if (!actor) return false;
+  const tokId = actor.isToken ? actor.token?.id : null;
+  const sceneId = actor.isToken ? actor.token?.parent?.id : null;
+  return game.combats.some(c => c.combatants.some(cb => {
+    if (tokId) {
+      if (cb.tokenId) return cb.tokenId === tokId && (!sceneId || !cb.sceneId || cb.sceneId === sceneId);
+      return cb.actor?.uuid === actor.uuid;
+    }
+    if (cb.token && !cb.token.actorLink) return false;
+    return cb.actor?.uuid === actor.uuid || cb.actorId === actor.id;
+  }));
+}
 
 /** Поддерживает ли заклинатель заклинание из связи эффекта. */
 function stillMaintained(link) {
@@ -141,8 +153,10 @@ export async function clearStuck(items) {
       continue;
     }
     if (!it.actor) continue;
-    if (!byActor.has(it.actor)) byActor.set(it.actor, []);
-    byActor.get(it.actor).push(it);
+    const key = it.actor.uuid ?? it.actor.token?.id ?? it.actor.id;
+    let bucket = byActor.get(key);
+    if (!bucket) { bucket = { actor: it.actor, list: [] }; byActor.set(key, bucket); }
+    bucket.list.push(it);
   }
   for (const [scene, regionIds] of byScene) {
     const live = [...new Set(regionIds)].filter(id => scene.regions?.has(id));
@@ -151,7 +165,7 @@ export async function clearStuck(items) {
       n += live.length;
     }
   }
-  for (const [actor, list] of byActor) {
+  for (const { actor, list } of byActor.values()) {
     // Поддержание со щитом обнуляет щит — через общую функцию; прочие эффекты — одной пачкой, с урезанием ПЗ бонусов
     const plain = [];
     for (const it of list) {

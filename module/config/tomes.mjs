@@ -476,7 +476,7 @@ export function defaultTomeConfig(presetKey = "kaerMorhen", customPresets = null
     coverLock: {
       enabled: Boolean(p.coverLock?.enabled),
       mode: TOME_COVER_LOCK_MODES[p.coverLock?.mode] ? p.coverLock.mode : "skill",
-      skill: String(p.coverLock?.skill || "pickLock"),
+      skill: String(p.coverLock?.skill || "picklock") === "pickLock" ? "picklock" : String(p.coverLock?.skill || "picklock"),
       dc: Number(p.coverLock?.dc) || 16,
       hint: String(p.coverLock?.hint ?? ""),
       unlockedForAll: false,
@@ -555,7 +555,7 @@ export function normalizeTomeConfig(raw) {
     coverLock: {
       enabled: Boolean(cl.enabled),
       mode: TOME_COVER_LOCK_MODES[cl.mode] ? cl.mode : "skill",
-      skill: String(cl.skill || "pickLock").slice(0, 40),
+      skill: (String(cl.skill || "picklock") === "pickLock" ? "picklock" : String(cl.skill || "picklock")).slice(0, 40),
       dc: Number.isFinite(clDc) ? Math.max(5, Math.min(35, Math.round(clDc))) : 16,
       hint: String(cl.hint ?? "").slice(0, 200),
       unlockedForAll: Boolean(cl.unlockedForAll),

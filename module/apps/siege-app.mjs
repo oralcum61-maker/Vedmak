@@ -50,6 +50,8 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   canAct = false;
   showAll = false;
   session = "";
+  #busy = false;
+  #heroBusy = new Set();
 
   constructor(options = {}) {
     super(options);
@@ -59,6 +61,9 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   #resetState(estate = null) {
+    if (this.rendered && !this.viewer && this.session) closeView("siege", this);
+    this.session = foundry.utils.randomID();
+    this.#heroBusy.clear();
     const def = buildDefenseFromEstate(estate);
     const assault = generateAssaultByRank(def.rank, { hasMoat: def.hasMoat });
     this.siegeState = {
@@ -97,6 +102,7 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const est = fromUuidSync(estateUuid);
       if (est?.type === "estate") app.#resetState(est);
     }
+    if (!app.session && !app.viewer) app.session = foundry.utils.randomID();
     app.render({ force: true });
     return app;
   }
@@ -169,8 +175,8 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   #broadcastContext = null;
 
-  _onRender(context, options) {
-    super._onRender(context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     if (this.viewer) return wireViewer(this);
     if (game.user.isGM && this.#broadcastContext) {
       shareView("siege", this, {
@@ -184,7 +190,12 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async _onClose(options) {
     if (this.viewer) viewerClosed(this, options);
-    else closeView("siege", this);
+    else {
+      closeView("siege", this);
+      this.session = "";
+    }
+    this.#heroBusy.clear();
+    this.#busy = false;
     return super._onClose(options);
   }
 
@@ -441,20 +452,28 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onTriggerTraps() {
-    if (!game.user.isGM) return;
-    const s = this.siegeState;
-    const armed = s.traps.filter(t => !t.triggered && t.damage);
-    const activeAtk = s.attackers.filter(a => !a.routed && a.hp > 0);
-    if (!armed.length || !activeAtk.length) return ui.notifications.info("Нет взведённых боевых ловушек или активных атакующих.");
-    for (const trap of armed) {
-      const targetSq = activeAtk[Math.floor(Math.random() * activeAtk.length)];
-      const r = await new Roll(trap.damage).evaluate();
-      const dmg = applySquadDamage(targetSq, r.total, { ignoreSp: true });
-      Object.assign(targetSq, dmg.squad);
-      trap.triggered = true;
-      this.#pushLog(`Ловушка «${trap.label}» (${trap.damage} = ${r.total}) сработала по «${targetSq.name}» → ПЗ ${dmg.nextHp}!`);
+    if (!game.user.isGM || this.#busy) return;
+    this.#busy = true;
+    try {
+      const s = this.siegeState;
+      const armed = s.traps.filter(t => !t.triggered && t.damage);
+      if (!armed.length || !s.attackers.some(a => !a.routed && a.hp > 0)) {
+        return ui.notifications.info("Нет взведённых боевых ловушек или активных атакующих.");
+      }
+      for (const trap of armed) {
+        const activeAtk = s.attackers.filter(a => !a.routed && a.hp > 0);
+        if (!activeAtk.length) break;
+        const targetSq = activeAtk[Math.floor(Math.random() * activeAtk.length)];
+        const r = await new Roll(trap.damage).evaluate();
+        const dmg = applySquadDamage(targetSq, r.total, { ignoreSp: true });
+        Object.assign(targetSq, dmg.squad);
+        trap.triggered = true;
+        this.#pushLog(`Ловушка «${trap.label}» (${trap.damage} = ${r.total}) сработала по «${targetSq.name}» → ПЗ ${dmg.nextHp}!`);
+      }
+      this.render();
+    } finally {
+      this.#busy = false;
     }
-    this.render();
   }
 
   static async #onCommanderDuel() {
@@ -500,110 +519,128 @@ export class SiegeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const actKey = target.dataset.heroAct;
     const hero = game.actors.get(heroId);
     const s = this.siegeState;
-    if (!hero || !actKey) return;
-    if (s.heroActed[hero.id]) return;
+    if (!hero || !actKey || !s) return;
+    if (s.heroActed[hero.id] || this.#heroBusy.has(hero.id)) return;
 
     if (actKey === "duel") {
       if (!game.user.isGM) return refuse("Дуэль с командиром запускает только ведущий.");
-      s.heroActed[hero.id] = true;
-      return SiegeApp.#onCommanderDuel.call(this);
+      this.#heroBusy.add(hero.id);
+      try {
+        s.heroActed[hero.id] = true;
+        return await SiegeApp.#onCommanderDuel.call(this);
+      } finally {
+        this.#heroBusy.delete(hero.id);
+      }
     }
 
     const allActs = Object.values(HEROIC_ROLES).flatMap(r => r.actions);
     const act = allActs.find(a => a.key === actKey);
     if (!act) return;
 
-    const res = await hero.rollSkill(act.skill, {
-      dc: act.dc || undefined,
-      skipDialog: isRemote,
-      subtitle: `Осада: ${act.label}`
-    });
-    if (!res) return;
-    s.heroActed[hero.id] = true;
+    const startRound = s.round;
+    this.#heroBusy.add(hero.id);
+    try {
+      const res = await hero.rollSkill(act.skill, {
+        dc: act.dc || undefined,
+        skipDialog: isRemote,
+        subtitle: `Осада: ${act.label}`
+      });
+      if (!res) return;
+      if (this.siegeState !== s || s.round !== startRound || s.heroActed[hero.id]) return;
+      s.heroActed[hero.id] = true;
 
-    if (actKey === "rally") {
-      const fled = s.defenders.find(x => x.routed && x.hp > 0);
-      if (res.success && fled) { fled.routed = false; this.#pushLog(`${hero.name} сплотил «${fled.name}»!`); }
-      else this.#pushLog(`${hero.name} пытался сплотить строй (${res.total}).`);
-    } else if (actKey === "formation") {
-      const ally = s.defenders.find(x => !x.routed && x.hp > 0);
-      if (res.success && ally) {
-        ally.tempAtkMod += 3; ally.tempDefMod += 3;
-        this.#pushLog(`${hero.name}: Тактическое построение — «${ally.name}» +3 Атаке и Защите!`);
-      } else this.#pushLog(`${hero.name}: Тактика (${res.total} vs СЛ 15) — без эффекта.`);
-    } else if (actKey === "cleave") {
-      const foe = s.attackers.find(x => !x.routed && x.hp > 0);
-      if (foe && res.success) {
-        const hits = res.total >= 20 ? 3 : (res.total >= 17 ? 2 : 1);
-        const dmg = applySquadDamage(foe, hits * 10, { ignoreSp: true });
-        Object.assign(foe, dmg.squad);
-        this.#pushLog(`${hero.name} прорубил путь сквозь «${foe.name}» (${hits} пробитий → −${dmg.netDamage} ПЗ, осталось ${dmg.nextHp})!`);
-      } else this.#pushLog(`${hero.name}: Прорубить путь (${res.total}) — враги сдержали натиск.`);
-    } else if (actKey === "repair") {
-      if (res.success) {
-        if (s.doorsHp < s.doorsMaxHp) { s.doorsHp = Math.min(s.doorsMaxHp, s.doorsHp + 10); this.#pushLog(`${hero.name} укрепил двери (+10 ПЗ → ${s.doorsHp}/${s.doorsMaxHp})!`); }
-        else if (s.wallHp < s.wallMaxHp) { s.wallHp = Math.min(s.wallMaxHp, s.wallHp + 10); this.#pushLog(`${hero.name} залатал стену (+10 ПЗ → ${s.wallHp}/${s.wallMaxHp})!`); }
-        else this.#pushLog(`${hero.name} проверил и укрепил баррикады.`);
-      } else this.#pushLog(`${hero.name}: Экстренный ремонт провален (${res.total} ≤ 16).`);
-    } else if (actKey === "artillery" || actKey === "barrage") {
-      const foe = s.attackers.find(x => !x.routed && x.hp > 0);
-      if (foe && res.success) {
-        const r = await new Roll("4d6").evaluate();
-        const dmg = applySquadDamage(foe, r.total, { isAoE: true });
-        Object.assign(foe, dmg.squad);
-        const sanctumNote = actKey === "barrage" && s.hasScryingSanctum ? " (+2 Энергии Святилища)" : "";
-        this.#pushLog(`${hero.name}: ${act.label}${sanctumNote} (${r.total} ×2 AoE) по «${foe.name}» → −${dmg.netDamage} ПЗ (${dmg.nextHp})!`);
-      } else this.#pushLog(`${hero.name}: ${act.label} промазал (${res.total}).`);
-    } else if (actKey === "wards") {
-      if (res.success) { s.wardsBonus = 5; this.#pushLog(`${hero.name} усилил обереги: +5 СЛ вражеских заклинаний и +5 ПБ оберегов до конца раунда!`); }
-      else this.#pushLog(`${hero.name}: Укрепление оберегов не удалось (${res.total} ≤ 16).`);
+      if (actKey === "rally") {
+        const fled = s.defenders.find(x => x.routed && x.hp > 0);
+        if (res.success && fled) { fled.routed = false; this.#pushLog(`${hero.name} сплотил «${fled.name}»!`); }
+        else this.#pushLog(`${hero.name} пытался сплотить строй (${res.total}).`);
+      } else if (actKey === "formation") {
+        const ally = s.defenders.find(x => !x.routed && x.hp > 0);
+        if (res.success && ally) {
+          ally.tempAtkMod += 3; ally.tempDefMod += 3;
+          this.#pushLog(`${hero.name}: Тактическое построение — «${ally.name}» +3 Атаке и Защите!`);
+        } else this.#pushLog(`${hero.name}: Тактика (${res.total} vs СЛ 15) — без эффекта.`);
+      } else if (actKey === "cleave") {
+        const foe = s.attackers.find(x => !x.routed && x.hp > 0);
+        if (foe && res.success) {
+          const hits = res.total >= 20 ? 3 : (res.total >= 17 ? 2 : 1);
+          const dmg = applySquadDamage(foe, hits * 10, { ignoreSp: true });
+          Object.assign(foe, dmg.squad);
+          this.#pushLog(`${hero.name} прорубил путь сквозь «${foe.name}» (${hits} пробитий → −${dmg.netDamage} ПЗ, осталось ${dmg.nextHp})!`);
+        } else this.#pushLog(`${hero.name}: Прорубить путь (${res.total}) — враги сдержали натиск.`);
+      } else if (actKey === "repair") {
+        if (res.success) {
+          if (s.doorsHp < s.doorsMaxHp) { s.doorsHp = Math.min(s.doorsMaxHp, s.doorsHp + 10); this.#pushLog(`${hero.name} укрепил двери (+10 ПЗ → ${s.doorsHp}/${s.doorsMaxHp})!`); }
+          else if (s.wallHp < s.wallMaxHp) { s.wallHp = Math.min(s.wallMaxHp, s.wallHp + 10); this.#pushLog(`${hero.name} залатал стену (+10 ПЗ → ${s.wallHp}/${s.wallMaxHp})!`); }
+          else this.#pushLog(`${hero.name} проверил и укрепил баррикады.`);
+        } else this.#pushLog(`${hero.name}: Экстренный ремонт провален (${res.total} ≤ 16).`);
+      } else if (actKey === "artillery" || actKey === "barrage") {
+        const foe = s.attackers.find(x => !x.routed && x.hp > 0);
+        if (foe && res.success) {
+          const r = await new Roll("4d6").evaluate();
+          const dmg = applySquadDamage(foe, r.total, { isAoE: true });
+          Object.assign(foe, dmg.squad);
+          const sanctumNote = actKey === "barrage" && s.hasScryingSanctum ? " (+2 Энергии Святилища)" : "";
+          this.#pushLog(`${hero.name}: ${act.label}${sanctumNote} (${r.total} ×2 AoE) по «${foe.name}» → −${dmg.netDamage} ПЗ (${dmg.nextHp})!`);
+        } else this.#pushLog(`${hero.name}: ${act.label} промазал (${res.total}).`);
+      } else if (actKey === "wards") {
+        if (res.success) { s.wardsBonus = 5; this.#pushLog(`${hero.name} усилил обереги: +5 СЛ вражеских заклинаний и +5 ПБ оберегов до конца раунда!`); }
+        else this.#pushLog(`${hero.name}: Укрепление оберегов не удалось (${res.total} ≤ 16).`);
+      }
+      this.render();
+    } finally {
+      this.#heroBusy.delete(hero.id);
     }
-    this.render();
   }
 
   /** Итоги осады: подсчёт потерь гарнизона (100 кр. × бойцов) и запись повреждений на связанный `estate`. */
   static async #onFinishSiege() {
     if (!game.user.isGM) return refuse("Завершать осаду может только ведущий.");
-    const s = this.siegeState;
-    const remGuards = s.defenders.reduce((sum, sq) => sum + Math.ceil(Math.max(0, sq.hp) / 10), 0);
-    const lostGuards = Math.max(0, (s.initialGuards || 0) - remGuards);
-    const replaceCost = lostGuards * 100;
+    if (this.#busy) return;
+    this.#busy = true;
+    try {
+      const s = this.siegeState;
+      const remGuards = s.defenders.reduce((sum, sq) => sum + Math.ceil(Math.max(0, sq.hp) / 10), 0);
+      const lostGuards = Math.max(0, (s.initialGuards || 0) - remGuards);
+      const replaceCost = lostGuards * 100;
 
-    const damagedNotes = [];
-    if (s.estateUuid) {
-      const est = await fromUuid(s.estateUuid);
-      if (est?.type === "estate") {
-        const forts = foundry.utils.deepClone(est.system.fortifications ?? []);
-        let changed = false;
-        for (const f of forts) {
-          if (f.id === s.wallFortId && s.wallHp < s.wallMaxHp) {
-            f.hp = s.wallHp;
-            f.status = "damaged";
-            damagedNotes.push(`Стена/частокол: ${s.wallHp}/${s.wallMaxHp} ПЗ`);
-            changed = true;
+      const damagedNotes = [];
+      if (s.estateUuid) {
+        const est = await fromUuid(s.estateUuid);
+        if (est?.type === "estate") {
+          const forts = foundry.utils.deepClone(est.system.fortifications ?? []);
+          let changed = false;
+          for (const f of forts) {
+            if (f.id === s.wallFortId && s.wallHp < s.wallMaxHp) {
+              f.hp = s.wallHp;
+              f.status = "damaged";
+              damagedNotes.push(`Стена/частокол: ${s.wallHp}/${s.wallMaxHp} ПЗ`);
+              changed = true;
+            }
+            if (f.id === s.doorsFortId && s.doorsHp < s.doorsMaxHp) {
+              f.hp = s.doorsHp;
+              f.status = "damaged";
+              damagedNotes.push(`Двери: ${s.doorsHp}/${s.doorsMaxHp} ПЗ`);
+              changed = true;
+            }
           }
-          if (f.id === s.doorsFortId && s.doorsHp < s.doorsMaxHp) {
-            f.hp = s.doorsHp;
-            f.status = "damaged";
-            damagedNotes.push(`Двери: ${s.doorsHp}/${s.doorsMaxHp} ПЗ`);
-            changed = true;
+          const traps = foundry.utils.deepClone(est.system.traps ?? []);
+          for (const t of traps) {
+            const st = s.traps.find(x => x.id === t.id);
+            if (st?.triggered) { t.armed = false; changed = true; }
           }
+          if (changed) await est.update({ "system.fortifications": forts, "system.traps": traps });
         }
-        const traps = foundry.utils.deepClone(est.system.traps ?? []);
-        for (const t of traps) {
-          const st = s.traps.find(x => x.id === t.id);
-          if (st?.triggered) { t.armed = false; changed = true; }
-        }
-        if (changed) await est.update({ "system.fortifications": forts, "system.traps": traps });
       }
-    }
 
-    await utilPostCard(null, `Итоги осады: ${s.estateName}`,
-      `<p>Осада завершена на <b>${s.round}-м раунде</b>.</p>`
-      + `<p>Потери гарнизона: <b>${lostGuards}</b> бойцов · стоимость восполнения: <b>${replaceCost.toLocaleString("ru-RU")} кр.</b> (100 кр./боец).</p>`
-      + (damagedNotes.length ? `<p><b>Состояние укреплений:</b> ${esc(damagedNotes.join("; "))}.</p>` : "")
-      + (s.hasInfirmary ? `<p class="hint">Хирургическая медика активна: ускоренная стабилизация раненых (−2 СЛ) и +3 ПЗ/день!</p>` : ""),
-      { icon: "fa-solid fa-chess-rook" });
-    this.close();
+      await utilPostCard(null, `Итоги осады: ${s.estateName}`,
+        `<p>Осада завершена на <b>${s.round}-м раунде</b>.</p>`
+        + `<p>Потери гарнизона: <b>${lostGuards}</b> бойцов · стоимость восполнения: <b>${replaceCost.toLocaleString("ru-RU")} кр.</b> (100 кр./боец).</p>`
+        + (damagedNotes.length ? `<p><b>Состояние укреплений:</b> ${esc(damagedNotes.join("; "))}.</p>` : "")
+        + (s.hasInfirmary ? `<p class="hint">Хирургическая медика активна: ускоренная стабилизация раненых (−2 СЛ) и +3 ПЗ/день!</p>` : ""),
+        { icon: "fa-solid fa-chess-rook" });
+      await this.close();
+    } finally {
+      this.#busy = false;
+    }
   }
 }

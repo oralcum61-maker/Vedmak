@@ -335,6 +335,7 @@ export async function rollAttack(actor, src, targets, cfg) {
   // Атака тратит прицеливание, даже если его не отметили
   await clearAim(actor);
   // «Медленно перезаряжающееся» (стр. 72): после выстрела оружие разряжено, нужно действие на перезарядку
+  const wasLoaded = Boolean(src.kind === "weapon" && hasSlowReload(src.item) && !isWeaponUnloaded(src.item) && !cfg.firedUnloaded);
   if (src.kind === "weapon" && hasSlowReload(src.item)) {
     if (cfg.firedUnloaded) notes.push("Оружие было разряжено (выстрел по решению ведущего/игрока).");
     await src.item.setFlag("vedmak", "unloaded", true);
@@ -521,9 +522,11 @@ export async function rollAttack(actor, src, targets, cfg) {
     // Метаданные для полного отката атаки ведущим (PLAN 4.363)
     undoMeta: {
       staSpent: totalStaCost,
-      ammoItemId: spent?.item?.id ?? (spent?.thrown ? src.item?.id ?? null : null),
+      ammoConsumed: Boolean(spent?.consumed),
+      ammoItemId: spent?.consumed ? (spent?.item?.id ?? (spent?.thrown ? src.item?.id ?? null : null)) : null,
       weaponItemId: src.item?.id ?? null,
-      setUnloaded: Boolean(src.kind === "weapon" && hasSlowReload(src.item)),
+      wasLoaded,
+      setUnloaded: wasLoaded,
       droppedInvis: Boolean(unveil),
       luckSpent: Number(cfg.luck) || 0,
       adrenSpent: declaredAdrenaline

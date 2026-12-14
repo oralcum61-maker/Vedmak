@@ -62,12 +62,19 @@ export function dateOf(t = game.time.worldTime) {
   };
 }
 
-/** Секунды мира по дате (год, месяц 1…12, число, часы, минуты). */
+/** Секунды мира по дате (год, месяц 1…12, число, часы, минуты). Нечисловые поля безопасно заменяются на дефолт. */
 export function timeOf({ year = START_YEAR, month = 1, day = 1, hour = 0, minute = 0 } = {}) {
-  const m = Math.min(12, Math.max(1, Math.round(month)));
-  const d = Math.min(DAYS_PER_MONTH[m - 1], Math.max(1, Math.round(day)));
-  const days = (year - START_YEAR) * YEAR_DAYS + monthStart(m) + (d - 1);
-  return days * DAY + Math.round(hour) * HOUR + Math.round(minute) * 60;
+  const num = (v, fallback) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const y = Math.round(num(year, START_YEAR));
+  const m = Math.min(12, Math.max(1, Math.round(num(month, 1))));
+  const d = Math.min(DAYS_PER_MONTH[m - 1], Math.max(1, Math.round(num(day, 1))));
+  const h = Math.min(23, Math.max(0, Math.round(num(hour, 0))));
+  const min = Math.min(59, Math.max(0, Math.round(num(minute, 0))));
+  const days = (y - START_YEAR) * YEAR_DAYS + monthStart(m) + (d - 1);
+  return days * DAY + h * HOUR + min * 60;
 }
 
 /** Сетка месяца для окна: недели по семь клеток (пустые — null). */
@@ -298,22 +305,41 @@ export function sceneFollowsCalendar(scene) {
 
 /** Сдвинуть время мира (ведущий). */
 export async function advance(seconds) {
-  if (!game.user.isGM || !seconds) return;
-  await game.time.advance(Math.round(seconds));
+  const s = Number(seconds);
+  if (!game.user.isGM || !Number.isFinite(s) || !s) return;
+  const delta = Math.round(s);
+  if (!delta) return;
+  await game.time.advance(delta);
 }
 
 /** Поставить дату и время (ведущий). */
-export async function setDate(parts) {
+export async function setDate(parts = {}) {
   if (!game.user.isGM) return;
+  const p = parts && typeof parts === "object" ? parts : {};
+  for (const k of ["year", "month", "day", "hour", "minute"]) {
+    if (p[k] !== undefined && !Number.isFinite(Number(p[k]))) {
+      ui.notifications?.warn?.("Некорректная дата или время.");
+      return;
+    }
+  }
   const cur = dateOf();
-  await game.time.set(timeOf({ year: cur.year, month: cur.month, day: cur.day, hour: cur.hour, minute: cur.minute, ...parts }));
+  const next = timeOf({ year: cur.year, month: cur.month, day: cur.day, hour: cur.hour, minute: cur.minute, ...p });
+  if (!Number.isFinite(next)) {
+    ui.notifications?.warn?.("Некорректная дата или время.");
+    return;
+  }
+  await game.time.set(next);
 }
 
 /** До ближайшего момента: рассвета, полудня, заката, полуночи (часы). */
 export async function advanceTo(target) {
-  const now = game.time.worldTime, d = dateOf(now);
+  const now = Number(game.time.worldTime);
+  if (!Number.isFinite(now)) return;
+  const d = dateOf(now);
   const hourOf = doy => { const s = sunTimes(doy); return { dawn: s.rise, noon: 12, dusk: s.set, midnight: 24 }[target]; };
-  let base = d.dayIndex * DAY, at = base + hourOf(d.doy) * HOUR;
+  const hNow = hourOf(d.doy);
+  if (!Number.isFinite(hNow)) return;
+  let base = d.dayIndex * DAY, at = base + hNow * HOUR;
   if (at <= now + 59) { base += DAY; at = base + hourOf((d.doy + 1) % YEAR_DAYS) * HOUR; }
   await advance(Math.round(at - now));
 }
@@ -321,6 +347,8 @@ export async function advanceTo(target) {
 /* ------------------------------ Ход времени ------------------------------ */
 
 const TICK_MS = 5000;
+const MAX_TICK_REAL_MS = 10000;
+const SLEEP_JUMP_MS = 60000;
 let ticker = null, tickerGen = 0;
 
 /** Ход времени: {on, speed} — speed — секунд мира за секунду (60 — минута в секунду). */
@@ -346,15 +374,19 @@ function restartTicker() {
   let expected = game.time.worldTime, last = Date.now();
   const tick = async () => {
     if (gen !== tickerGen) return;                          // таймер перезапущен — эта цепочка лишняя
-    const f = flowState(), now = Date.now(), real = now - last;
+    const f = flowState(), now = Date.now(), rawReal = now - last;
     last = now;
     try {
       if (!f.on || game.paused || game.combats?.active?.started) expected = game.time.worldTime;
+      else if (rawReal <= 0 || rawReal > SLEEP_JUMP_MS) expected = game.time.worldTime; // скачок после сна ОС / заморозки вкладки — пропускаем
       else if (game.time.worldTime !== expected) expected = game.time.worldTime;   // ходит другая вкладка или ведущий руками
       else {
-        const sec = Math.round(f.speed * real / 1000);
-        expected = game.time.worldTime + sec;
-        await game.time.advance(sec);
+        const real = Math.min(rawReal, MAX_TICK_REAL_MS);
+        const sec = Math.round((Number(f.speed) || 0) * real / 1000);
+        if (Number.isFinite(sec) && sec > 0) {
+          expected = game.time.worldTime + sec;
+          await game.time.advance(sec);
+        }
       }
     } catch (err) { console.error("vedmak | календарь", err); }
     if (gen === tickerGen && flowState().on) ticker = setTimeout(tick, TICK_MS + Math.random() * 600);

@@ -132,7 +132,7 @@ export async function applyDamageToActor(actor, dmg) {
         }
       }
     }
-    if (sta <= 0) {
+    if (dmg.final > 0 && (sys.sta?.max ?? 0) > 0 && sta <= 0) {
       await actor.toggleStatusEffect("unconscious", { active: true });
       await actor.toggleStatusEffect("disoriented", { active: true });
       lines.push("Без сознания.");
@@ -281,38 +281,38 @@ export async function applyDamageToActor(actor, dmg) {
 export const applyingMessages = new Set();
 
 registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
-  if (applyingMessages.has(messageId)) return;
-  const message = game.messages.get(messageId)
-    ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 });
-  let dmg = message?.flags.vedmak?.damage;
-  if (!dmg || dmg.applied) return;
-  const actor = actorOfRef(dmg.target);
-  if (!actor) return ui.notifications.warn("Цель урона не найдена.");
-  const attacker = actorOfRef(dmg.attacker);
-  // Запрос игрока: он атакующий или владелец цели (как у кнопки), а карточку урона создал владелец
-  // атакующего — иначе карточку с любым уроном по любой цели можно подделать из консоли
-  const byGM = !!game.users.get(userId)?.isGM;
-  if (!byGM
-    && (!userOwnsAny(userId, attacker, actor) || !userOwnsAny(message.author?.id, attacker) || !damageChainValid(message, dmg, attacker, actor))) {
-    return console.warn(`vedmak | отклонён запрос урона от ${game.users.get(userId)?.name ?? userId}`);
-  }
-  // Аудит R3 (SEC-7): карточку урона игрок собирает у себя — числа, крит и эффекты с неё сверяются с бросками
-  // карточки и с карточкой защиты; подделку не применяем, сомнительные поля (яд, износ) отбрасываем
-  if (!message.author?.isGM) {
-    const safe = sanitizePlayerDamage(message, dmg, attacker);
-    if (!safe) {
-      ui.notifications?.warn?.(`Карточка урона по «${dmg.target?.name ?? "цели"}» не сходится с бросками — урон не применён.`);
-      return console.warn(`vedmak | отклонена карточка урона ${messageId}: числа не сходятся с бросками или защитой`);
-    }
-    dmg = safe;
-  }
-  // Ведущий тоже не применяет вторую карточку урона по той же защите без явного подтверждения (force): иначе
-  // автоприменение второй карточки (урон, брошенный вручную, пока автоматика бросала свой) ударило бы дважды
-  if (byGM && !force && damageQuotaUsed(message)) {
-    return ui.notifications.warn(`Урон по «${dmg.target.name}» от этой атаки уже применён другой карточкой.`);
-  }
+  if (!messageId || applyingMessages.has(messageId)) return;
   applyingMessages.add(messageId);
   try {
+    const message = game.messages.get(messageId)
+      ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 });
+    let dmg = message?.flags.vedmak?.damage;
+    if (!dmg || dmg.applied) return;
+    const actor = actorOfRef(dmg.target);
+    if (!actor) return ui.notifications.warn("Цель урона не найдена.");
+    const attacker = actorOfRef(dmg.attacker);
+    // Запрос игрока: он атакующий или владелец цели (как у кнопки), а карточку урона создал владелец
+    // атакующего — иначе карточку с любым уроном по любой цели можно подделать из консоли
+    const byGM = !!game.users.get(userId)?.isGM;
+    if (!byGM
+      && (!userOwnsAny(userId, attacker, actor) || !userOwnsAny(message.author?.id, attacker) || !damageChainValid(message, dmg, attacker, actor))) {
+      return console.warn(`vedmak | отклонён запрос урона от ${game.users.get(userId)?.name ?? userId}`);
+    }
+    // Аудит R3 (SEC-7): карточку урона игрок собирает у себя — числа, крит и эффекты с неё сверяются с бросками
+    // карточки и с карточкой защиты; подделку не применяем, сомнительные поля (яд, износ) отбрасываем
+    if (!message.author?.isGM) {
+      const safe = sanitizePlayerDamage(message, dmg, attacker);
+      if (!safe) {
+        ui.notifications?.warn?.(`Карточка урона по «${dmg.target?.name ?? "цели"}» не сходится с бросками — урон не применён.`);
+        return console.warn(`vedmak | отклонена карточка урона ${messageId}: числа не сходятся с бросками или защитой`);
+      }
+      dmg = safe;
+    }
+    // Ведущий тоже не применяет вторую карточку урона по той же защите без явного подтверждения (force): иначе
+    // автоприменение второй карточки (урон, брошенный вручную, пока автоматика бросала свой) ударило бы дважды
+    if (byGM && !force && damageQuotaUsed(message)) {
+      return ui.notifications.warn(`Урон по «${dmg.target.name}» от этой атаки уже применён другой карточкой.`);
+    }
     // Снимок до удара — для отката ведущим кнопкой «Откатить» (PLAN 4.297)
     const hpBefore = actor.system.hp.value;
     const staBefore = actor.system.sta.value;
@@ -329,8 +329,28 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
     const wasDead = actor.statuses.has("dead");
     const wasDisoriented = actor.statuses.has("disoriented");
     const wasInvisible = actor.statuses.has("invisible");
+    const wasFlying = actor.statuses.has("flying");
     const wasFallen = Boolean(actor.getFlag("vedmak", "fallen"));
+    const targetTokBefore = dmg.target?.tokenUuid ? fromUuidSync(dmg.target.tokenUuid) : null;
+    const flightTokenBefore = wasFlying && targetTokBefore?.documentName === "Token"
+      ? {
+          uuid: targetTokBefore.uuid,
+          level: targetTokBefore._source?.level ?? targetTokBefore.level ?? null,
+          elevation: Number(targetTokBefore._source?.elevation ?? targetTokBefore.elevation) || 0
+        }
+      : null;
+    const otherAttacker = attacker && attacker !== actor ? attacker : null;
     const attackerAdrenalineBefore = attacker?.type === "character" ? (attacker.system.adrenaline?.value ?? 0) : null;
+    const attackerHpBefore = otherAttacker ? otherAttacker.system.hp.value : null;
+    const attackerAdrenTempBefore = otherAttacker?.type === "character" ? (otherAttacker.system.adrenaline?.tempHp ?? 0) : null;
+    const attackerDeathPenBefore = otherAttacker ? (otherAttacker.system.deathSaves?.penalty ?? 0) : null;
+    const attackerEffectIdsBefore = otherAttacker ? new Set(otherAttacker.effects.map(e => e.id)) : null;
+    const attackerPoisonMetaBefore = otherAttacker
+      ? otherAttacker.effects.filter(e => e.flags?.vedmak?.poisonMeta).map(e => e.toObject())
+      : [];
+    const attackerWasPoisoned = otherAttacker ? otherAttacker.statuses.has("poisoned") : false;
+    const attackerWasDisoriented = otherAttacker ? otherAttacker.statuses.has("disoriented") : false;
+    const attackerWasDead = otherAttacker ? otherAttacker.statuses.has("dead") : false;
 
     const rawReport = await serialByActor(actor, () => withDeferredFlight(actor, () => applyDamageToActor(actor, dmg)));
     const { forcedFlight, shieldAbsorbedAll, ...report } = rawReport;
@@ -452,6 +472,33 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
       .map(({ _id, ...rest }) => rest);
     const armorDeltas = diffArmorSp(actor, armorBefore);
     const markedDead = !wasDead && actor.statuses.has("dead");
+    const droppedFlying = wasFlying && !actor.statuses.has("flying");
+    const attackerCreatedEffectIds = otherAttacker && attackerEffectIdsBefore
+      ? otherAttacker.effects.filter(e => !attackerEffectIdsBefore.has(e.id)).map(e => e.id)
+      : [];
+    const attackerRemovedPoisonMeta = otherAttacker
+      ? attackerPoisonMetaBefore.filter(e => !otherAttacker.effects.has(e._id)).map(({ _id, ...rest }) => rest)
+      : [];
+    const attackerHpLost = otherAttacker && Number.isFinite(attackerHpBefore)
+      ? Math.max(0, attackerHpBefore - otherAttacker.system.hp.value) : 0;
+    const attackerTempLost = otherAttacker?.type === "character" && Number.isFinite(attackerAdrenTempBefore)
+      ? Math.max(0, attackerAdrenTempBefore - (otherAttacker.system.adrenaline?.tempHp ?? 0)) : 0;
+    const attackerDeathPenAdded = otherAttacker && Number.isFinite(attackerDeathPenBefore)
+      ? Math.max(0, (otherAttacker.system.deathSaves?.penalty ?? 0) - attackerDeathPenBefore) : 0;
+    const attackerRetaliate = otherAttacker && (attackerHpLost > 0 || attackerTempLost > 0 || attackerDeathPenAdded > 0
+      || (attackerWasDisoriented && !otherAttacker.statuses.has("disoriented"))
+      || (!attackerWasDead && otherAttacker.statuses.has("dead")))
+      ? {
+          hpBefore: attackerHpBefore,
+          hpLost: attackerHpLost,
+          tempHpLost: attackerTempLost,
+          deathPenAdded: attackerDeathPenAdded,
+          clearedDisoriented: attackerWasDisoriented && !otherAttacker.statuses.has("disoriented"),
+          markedDead: !attackerWasDead && otherAttacker.statuses.has("dead")
+        }
+      : null;
+    const attackerBlackBlood = Boolean(otherAttacker && !attackerWasPoisoned && otherAttacker.statuses.has("poisoned")
+      && otherAttacker.effects.some(e => !attackerEffectIdsBefore.has(e.id) && e.flags?.vedmak?.poisonMeta?.name === "Чёрная кровь"));
     const undo = {
       hp: hpBefore,
       sta: staBefore,
@@ -466,11 +513,19 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
       wasDead,
       markedDead,
       wasDisoriented,
+      wasFlying,
+      droppedFlying,
+      flightTokenBefore: droppedFlying ? flightTokenBefore : null,
       wasFallen,
       droppedInvisibility,
       coatSpent: coatSpentUndo,
       attackerUuid: attacker?.token?.uuid ?? attacker?.uuid ?? null,
       attackerAdrenaline: attackerAdrenalineBefore,
+      attackerRetaliate,
+      attackerCreatedEffectIds,
+      attackerRemovedPoisonMeta,
+      attackerWasPoisoned,
+      attackerBlackBlood,
       critAdrenGained,
       rejuvStaGained,
       extraAdren: Number(dmg.extraAdren) || 0,
@@ -484,7 +539,7 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
   } finally {
     applyingMessages.delete(messageId);
   }
-});
+}, { lockKey: ({ messageId }) => (messageId ? String(messageId) : null) });
 
 /** Откат применённого урона (только ведущий): возвращает ПЗ, Вын, щит, ПБ брони, крит-ранения и статусы. */
 registerGMHandler("undoDamage", async ({ messageId }, userId) => {
@@ -503,8 +558,9 @@ registerGMHandler("undoDamage", async ({ messageId }, userId) => {
     if ("deathSaves" in actor.system && Number.isFinite(u.deathPenalty)) patch["system.deathSaves.penalty"] = u.deathPenalty;
     if (actor.type === "monster" && Number.isFinite(u.monsterArmor)) patch["system.armor"] = u.monsterArmor;
     if (u.wasFallen === false && actor.getFlag("vedmak", "fallen") !== undefined) patch["flags.vedmak.fallen"] = _del;
-    // Аудит R3 (MECH-8): откат Вын не лечит отваром Сирены; откат ПЗ не запускает Бессмертие
-    await actor.update(patch, { vedmakNoSirenHeal: true, vedmakUndoDamage: true });
+    if (u.wasFortitude) patch["flags.vedmak.fortitude"] = u.fortitudeBefore ?? _del;
+    // Аудит R3 (MECH-8): откат Вын не лечит отваром Сирены; откат ПЗ не запускает Бессмертие и Глиф восстановления
+    await actor.update(patch, { vedmakNoSirenHeal: true, vedmakUndoDamage: true, vedmakNoHealGlyph: true });
 
     await undoArmorWear(actor, u.armorDeltas);
 
@@ -534,36 +590,90 @@ registerGMHandler("undoDamage", async ({ messageId }, userId) => {
     if (u.droppedInvisibility && !actor.statuses.has("invisible")) {
       await actor.toggleStatusEffect("invisible", { active: true });
     }
+    if (u.droppedFlying) {
+      if (u.flightTokenBefore?.uuid) {
+        const tok = fromUuidSync(u.flightTokenBefore.uuid);
+        if (tok?.documentName === "Token") {
+          const tokPatch = { elevation: Number(u.flightTokenBefore.elevation) || 0 };
+          if (u.flightTokenBefore.level) tokPatch.level = u.flightTokenBefore.level;
+          await tok.update(tokPatch, { animate: false }).catch(() => {});
+        }
+      }
+      if (!actor.statuses.has("flying")) {
+        await actor.toggleStatusEffect("flying", { active: true });
+      }
+    }
   });
 
   if (u.attackerUuid) {
     const atk = resolveActor(u.attackerUuid);
-    if (atk?.type === "character") {
-      const atkPatch = {};
-      const curAdr = Number(atk.system.adrenaline?.value ?? 0);
-      const maxAdr = atk.system.stats?.body?.total ?? 20;
-      if (u.critAdrenGained !== undefined || u.extraAdren) {
-        const deltaAdr = (Number(u.extraAdren) || 0) - (Number(u.critAdrenGained) || 0);
-        const nextAdr = Math.max(0, Math.min(maxAdr, curAdr + deltaAdr));
-        if (nextAdr !== curAdr) atkPatch["system.adrenaline.value"] = nextAdr;
-        const staDelta = (Number(u.extraAdrenSta) || 0) - (Number(u.rejuvStaGained) || 0);
-        if (staDelta !== 0) {
-          const curSta = Number(atk.system.sta?.value ?? 0);
-          const maxSta = Number(atk.system.sta?.max ?? curSta);
-          const nextSta = Math.max(0, Math.min(maxSta, curSta + staDelta));
-          if (nextSta !== curSta) atkPatch["system.sta.value"] = nextSta;
+    if (atk) {
+      await serialByActor(atk, async () => {
+        const atkPatch = {};
+        if (atk.type === "character") {
+          const curAdr = Number(atk.system.adrenaline?.value ?? 0);
+          const maxAdr = atk.system.stats?.body?.total ?? 20;
+          if (u.critAdrenGained !== undefined || u.extraAdren) {
+            const deltaAdr = (Number(u.extraAdren) || 0) - (Number(u.critAdrenGained) || 0);
+            const nextAdr = Math.max(0, Math.min(maxAdr, curAdr + deltaAdr));
+            if (nextAdr !== curAdr) atkPatch["system.adrenaline.value"] = nextAdr;
+            const staDelta = (Number(u.extraAdrenSta) || 0) - (Number(u.rejuvStaGained) || 0);
+            if (staDelta !== 0) {
+              const curSta = Number(atk.system.sta?.value ?? 0);
+              const maxSta = Number(atk.system.sta?.max ?? curSta);
+              const nextSta = Math.max(0, Math.min(maxSta, curSta + staDelta));
+              if (nextSta !== curSta) atkPatch["system.sta.value"] = nextSta;
+            }
+          } else {
+            if (Number.isFinite(u.attackerAdrenaline) && curAdr !== u.attackerAdrenaline) {
+              atkPatch["system.adrenaline.value"] = u.attackerAdrenaline;
+            }
+            if (u.rejuvStaGained > 0) {
+              const curSta = Number(atk.system.sta?.value ?? 0);
+              const nextSta = Math.max(0, curSta - Number(u.rejuvStaGained));
+              if (nextSta !== curSta) atkPatch["system.sta.value"] = nextSta;
+            }
+          }
         }
-      } else {
-        if (Number.isFinite(u.attackerAdrenaline) && curAdr !== u.attackerAdrenaline) {
-          atkPatch["system.adrenaline.value"] = u.attackerAdrenaline;
+        // Откат отдачи по атакующему: «Возмездие» (глиф), «Отвар из лешего», «Чёрная кровь», «Сорокопут»
+        const ret = u.attackerRetaliate;
+        if (ret && atk !== actor) {
+          if (ret.hpLost > 0) {
+            const curHp = Number(atk.system.hp?.value ?? 0);
+            const maxCap = Math.max(Number(ret.hpBefore ?? curHp), Number(atk.system.hp?.max ?? curHp));
+            atkPatch["system.hp.value"] = Math.min(maxCap, curHp + ret.hpLost);
+          }
+          if (atk.type === "character" && ret.tempHpLost > 0) {
+            atkPatch["system.adrenaline.tempHp"] = Number(atk.system.adrenaline?.tempHp ?? 0) + ret.tempHpLost;
+          }
+          if ("deathSaves" in atk.system && ret.deathPenAdded > 0) {
+            atkPatch["system.deathSaves.penalty"] = Math.max(0, (atk.system.deathSaves?.penalty ?? 0) - ret.deathPenAdded);
+          }
         }
-        if (u.rejuvStaGained > 0) {
-          const curSta = Number(atk.system.sta?.value ?? 0);
-          const nextSta = Math.max(0, curSta - Number(u.rejuvStaGained));
-          if (nextSta !== curSta) atkPatch["system.sta.value"] = nextSta;
+        if (Object.keys(atkPatch).length) {
+          await atk.update(atkPatch, { vedmakNoSirenHeal: true, vedmakUndoDamage: true, vedmakNoHealGlyph: true });
         }
-      }
-      if (Object.keys(atkPatch).length) await atk.update(atkPatch, { vedmakNoSirenHeal: true });
+        if (atk !== actor) {
+          const atkEffectsToDel = (u.attackerCreatedEffectIds ?? []).filter(id => atk.effects.has(id));
+          if (atkEffectsToDel.length) await atk.deleteEmbeddedDocuments("ActiveEffect", atkEffectsToDel);
+          if (u.attackerBlackBlood && !u.attackerWasPoisoned && atk.statuses.has("poisoned")) {
+            await atk.toggleStatusEffect("poisoned", { active: false });
+          }
+          if (u.attackerRemovedPoisonMeta?.length && !atk.effects.some(e => e.flags?.vedmak?.poisonMeta)) {
+            await atk.createEmbeddedDocuments("ActiveEffect", u.attackerRemovedPoisonMeta);
+          }
+          if (ret?.clearedDisoriented && !atk.statuses.has("disoriented")) {
+            await atk.toggleStatusEffect("disoriented", { active: true });
+          }
+          if (ret?.markedDead) {
+            if (atk.statuses.has("dead")) await atk.toggleStatusEffect("dead", { active: false });
+            await Promise.all(game.combats.map(c => {
+              const ids = c.combatants.filter(x => x.actor === atk && x.defeated).map(x => ({ _id: x.id, defeated: false }));
+              return ids.length ? c.updateEmbeddedDocuments("Combatant", ids) : null;
+            }));
+          }
+        }
+      });
     }
     if (u.coatSpent?.weaponId && u.coatSpent?.coat) {
       const weapon = atk?.items?.get(u.coatSpent.weaponId);
@@ -887,6 +997,7 @@ export async function requestApplyDamage(message) {
   const dmg = message.flags.vedmak?.damage;
   if (!dmg) return;
   if (dmg.applied) return ui.notifications.info("Урон уже применён.");
+  if (applyingMessages.has(message.id)) return;
   const target = actorOfRef(dmg.target);
   const attacker = actorOfRef(dmg.attacker);
   if (!game.user.isGM && !target?.isOwner && !attacker?.isOwner) {

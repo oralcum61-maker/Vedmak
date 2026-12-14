@@ -261,11 +261,11 @@ export function startLightBrush(presetKey, { onPlaced = null } = {}) {
   beginCanvasMode("lightBrush", {
     title: `Кисть света: ${preset.label}`,
     hint: `${preset.hint} · ЛКМ — поставить на текущий этаж · ПКМ / Esc — выйти`,
-    onCleanup: () => {
+    onCleanup: ({ switching = false } = {}) => {
       view?.removeEventListener("pointermove", onMove, true);
       view?.removeEventListener("pointerdown", onDown, true);
-      try { g.parent?.removeChild(g); g.destroy(); } catch {}
-      studio?.maximize?.().catch(() => {});
+      try { if (!g.destroyed) { g.parent?.removeChild(g); g.destroy(); } } catch {}
+      if (!switching) studio?.maximize?.().catch(() => {});
     }
   });
   return true;
@@ -422,11 +422,11 @@ export function startCutOpeningTool(kind = "door") {
   beginCanvasMode("cutOpening", {
     title: `Врезка в стену: ${labels[kind] ?? kind}`,
     hint: "Наведите на стену и нажмите ЛКМ, чтобы разрезать её и вставить проём · ПКМ / Esc — выход",
-    onCleanup: () => {
+    onCleanup: ({ switching = false } = {}) => {
       view?.removeEventListener("pointermove", onMove, true);
       view?.removeEventListener("pointerdown", onDown, true);
-      try { g.parent?.removeChild(g); g.destroy(); } catch {}
-      studio?.maximize?.().catch(() => {});
+      try { if (!g.destroyed) { g.parent?.removeChild(g); g.destroy(); } } catch {}
+      if (!switching) studio?.maximize?.().catch(() => {});
     }
   });
   return true;

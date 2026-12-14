@@ -126,7 +126,8 @@ export async function applyBuff(actor, buff) {
   const [created] = await actor.createEmbeddedDocuments("ActiveEffect", [effect]);
   if (created && buff.vision) await applyVision(actor, created, buff.vision);
   if (created && hpBonus > 0) hp += hpBonus;
-  if (hp !== actor.system.hp.value) await actor.update({ "system.hp.value": hp });
+  // Бонус временных ПЗ от баффа не является лечением — не триггерим «Глиф восстановления»
+  if (hp !== actor.system.hp.value) await actor.update({ "system.hp.value": hp }, { vedmakNoHealGlyph: true });
   return created;
 }
 

@@ -489,7 +489,7 @@ function defenseCostInfo(actor) {
   const combatant = combatantFor(actor);
   if (!combatant) return { combatant: null, count: 0, cost: 0 };
   const flag = combatant.getFlag("vedmak", "defenses") ?? {};
-  const count = flag.round === game.combat.round ? flag.count : 0;
+  const count = flag.round === game.combat?.round ? flag.count : 0;
   const cost = count >= 1 && !actor.statuses.has("activeDodge") ? 1 : 0;
   return { combatant, count, cost };
 }
@@ -657,7 +657,7 @@ async function rollDefense(message, attack, actor, defender, cfg, items, { skipD
 
   // Вын за дополнительную защиту (повторное уклонение «Реакции оцелота» не списывает повторно)
   if (!treeOcelotRebound && cost.combatant) {
-    await cost.combatant.setFlag("vedmak", "defenses", { round: game.combat.round, count: cost.count + 1 });
+    await cost.combatant.setFlag("vedmak", "defenses", { round: game.combat?.round, count: cost.count + 1 });
     if (cost.cost) {
       defStaSpent += cost.cost;
       await actor.update({ "system.sta.value": Math.max(0, actor.system.sta.value - cost.cost) });

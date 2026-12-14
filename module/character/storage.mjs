@@ -13,12 +13,23 @@ import { wantedShopModifiers, handleContrabandSaleRisk, scanPartyContraband } fr
 import { computeLivePriceModifiers } from "./live-prices.mjs";
 import { ccEnabled, isContrabandItem } from "../config/campaign-chronicles.mjs";
 import { postCard, esc, refuse, serialByKey } from "../util.mjs";
+import { isContainer } from "../config/containers.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 const CONSUMED_ITEM_HAGGLES = new Set();
 
 /** Такие вещи складываются с одноимёнными у персонажа (как при перетаскивании на лист персонажа). */
 export const STACKABLE = ["gear", "component", "alchemical", "enhancement"];
+
+/** Можно ли безопасно объединять предмет со стопкой одноимённых вещей (никогда не сливать уникальные чеки, тома, трофеи, контейнеры, тату/мутагены). */
+export function isStackMergeable(item) {
+  if (!item || !STACKABLE.includes(item.type)) return false;
+  if (isContainer(item)) return false;
+  if (item.system?.applied || item.system?.tattoo?.applied) return false;
+  const fl = item.flags?.vedmak;
+  if (fl?.bankCheck || fl?.tomeUuid || fl?.tomePageFrag || fl?.trophy || fl?.tattoo?.applied || fl?.mutagen?.applied) return false;
+  return true;
+}
 
 /** Группы списка хранилища — по типу вещи, в этом порядке. */
 export const STORAGE_GROUPS = [
@@ -321,21 +332,34 @@ async function verifyItemHagglePct({ userId, storage, hero, mode, nonce }) {
   const chk = msg.flags.vedmak.check;
   const sf = msg.flags.vedmak.shopItemHaggle;
   const merchBase = Number(storage?.system?.merchantSkill ?? 12);
-  const verifiedDc = Math.max(Number(chk.dc ?? sf.merchTotal ?? merchBase) || 0, Math.max(0, merchBase - 10));
-  return computeItemHaggle(realTotal - verifiedDc, mode);
+  // Бросок лавочника выполняется на стороне ведущего (activeGM): клиент не может подделать заниженную СЛ.
+  const d = await rollD10();
+  const gmMerchTotal = d.fumble ? Math.max(0, merchBase - d.fumbleValue) : merchBase + d.rollValue;
+  const claimed = Number(chk.dc ?? sf.merchTotal);
+  const verifiedDc = Number.isFinite(claimed) ? Math.max(gmMerchTotal, Math.min(claimed, merchBase + 10)) : gmMerchTotal;
+  const res = computeItemHaggle(realTotal - verifiedDc, mode);
+  return { ...res, note: `${res.note}, лавочник: ${verifiedDc}` };
 }
 
 /**
  * Провести встречный торг героя (`Торговля`) против лавочника (`merchantSkill + 1d10`).
  * @param {"buy"|"sell"} mode
- * @returns {Promise<{pct: number, note: string, nonce: string}|null>}
+ * @returns {Promise<{pct: number, note: string, nonce: string, pendingGmVerify?: boolean}|null>}
  */
 export async function runShopHaggle(storage, hero, itemName, mode = "buy") {
   const merchBase = Number(storage?.system?.merchantSkill ?? 12);
-  const d = await rollD10();
-  const merchTotal = d.fumble ? Math.max(0, merchBase - d.fumbleValue) : merchBase + d.rollValue;
   const label = mode === "buy" ? `Торг при покупке «${itemName}»` : `Торг при продаже «${itemName}»`;
   const nonce = foundry.utils.randomID();
+  if (!game.user?.isGM) {
+    const res = await hero.rollSkill("business", {
+      subtitle: `${label} (лавочник: база ${merchBase} + 1d10)`,
+      flags: { shopItemHaggle: { storageUuid: storage.uuid, heroUuid: hero.uuid, mode, merchBase, nonce } }
+    });
+    if (!res) return null;
+    return { pct: 0, note: "", nonce, pendingGmVerify: true };
+  }
+  const d = await rollD10();
+  const merchTotal = d.fumble ? Math.max(0, merchBase - d.fumbleValue) : merchBase + d.rollValue;
   const res = await hero.rollSkill("business", {
     dc: merchTotal,
     subtitle: `${label} (лавочник: ${merchTotal})`,
@@ -427,15 +451,17 @@ export async function takeFromStorage(storage, item, { hero = null, qty = null, 
   let hagglePct = 0;
   let haggleNote = "";
   let haggleNonce = "";
+  let pendingGmVerify = false;
   if (shop && wantHaggle && (item.system?.cost ?? 0) > 0) {
     const hr = await runShopHaggle(storage, hero, item.name, "buy");
     if (!hr) return null;
     hagglePct = hr.pct;
     haggleNote = hr.note;
     haggleNonce = hr.nonce;
+    pendingGmVerify = Boolean(hr.pendingGmVerify);
   }
 
-  const price = shop ? priceFor(storage, item, qty, hagglePct, hero) : 0;
+  const price = shop ? priceFor(storage, item, qty, pendingGmVerify ? -20 : hagglePct, hero) : 0;
   if (price > 0) {
     const plan = planSpendWithConversion(hero, price);
     if (!plan.ok) {
@@ -474,31 +500,77 @@ async function performTake({ storageUuid, itemId, qty, heroUuid, hagglePct = 0, 
     safeNote = verified.note;
   }
   const price = shop ? priceFor(storage, item, n, safePct, hero) : 0;
-  if (price > 0 && !planSpendWithConversion(hero, price).ok) return null;
-
-  // В инвентарь персонажа: одинаковое складывается (не в сумки и не в «не при себе»)
-  const same = STACKABLE.includes(item.type)
-    && hero.items.find(i => i.type === item.type && i.name === item.name && !i.system.applied && !i.system.inside && !i.system.stored);
-  if (same) await same.update({ "system.quantity": qtyOf(same) + n });
-  else {
-    const data = item.toObject();
-    delete data._id;
-    if (hasQty(item)) data.system.quantity = n;
-    if ("equipped" in data.system) data.system.equipped = false;
-    if ("stored" in data.system) data.system.stored = false;
-    if ("inside" in data.system) data.system.inside = "";
-    await hero.createEmbeddedDocuments("Item", [data]);
+  if (price > 0 && !planSpendWithConversion(hero, price).ok) {
+    notifyUser(userId, `«${item.name}»: не хватает монет (нужно ${crownsLabel(price)}).`, "warn");
+    return null;
   }
-  // Из хранилища
-  if (!hasQty(item) || n >= have) await item.delete();
+
+  const origData = item.toObject();
+  const itemName = item.name;
+  const itemType = item.type;
+  const mergeable = isStackMergeable(item);
+  const itemHasQty = hasQty(item);
+  const deleteSource = !itemHasQty || n >= have;
+
+  // Сначала списываем/удаляем у источника, затем выдаём получателю (с откатом при сбое)
+  if (deleteSource) await item.delete();
   else await item.update({ "system.quantity": have - n });
+
+  let createdHeroId = null;
+  let mergedHeroItem = null;
+  let mergedPrevQty = 0;
+  try {
+    // В инвентарь персонажа: одинаковое складывается (не в сумки, не «не при себе» и не уникальные чеки/тома/контейнеры)
+    const same = mergeable
+      && hero.items.find(i => i.type === itemType && i.name === itemName && !i.system.applied && !i.system.inside && !i.system.stored && isStackMergeable(i));
+    if (same) {
+      mergedHeroItem = same;
+      mergedPrevQty = qtyOf(same);
+      await same.update({ "system.quantity": mergedPrevQty + n });
+    } else {
+      const data = foundry.utils.deepClone(origData);
+      delete data._id;
+      if (itemHasQty) data.system.quantity = n;
+      if ("equipped" in data.system) data.system.equipped = false;
+      if ("stored" in data.system) data.system.stored = false;
+      if ("inside" in data.system) data.system.inside = "";
+      const created = await hero.createEmbeddedDocuments("Item", [data]);
+      createdHeroId = created?.[0]?.id ?? null;
+    }
+  } catch (err) {
+    if (deleteSource) {
+      const restore = foundry.utils.deepClone(origData);
+      delete restore._id;
+      await storage.createEmbeddedDocuments("Item", [restore]).catch(() => {});
+    } else {
+      const cur = storage.items.get(itemId);
+      if (cur) await cur.update({ "system.quantity": qtyOf(cur) + n }).catch(() => {});
+    }
+    throw err;
+  }
+
   let payRes = null;
   if (price) {
     payRes = await spendWithConversion(hero, price);
+    if (!payRes?.ok) {
+      // Откатить выдачу на случай гонки кошелька
+      if (createdHeroId && hero.items.has(createdHeroId)) await hero.deleteEmbeddedDocuments("Item", [createdHeroId]).catch(() => {});
+      if (mergedHeroItem && hero.items.has(mergedHeroItem.id)) await mergedHeroItem.update({ "system.quantity": mergedPrevQty }).catch(() => {});
+      if (deleteSource) {
+        const restore = foundry.utils.deepClone(origData);
+        delete restore._id;
+        await storage.createEmbeddedDocuments("Item", [restore]).catch(() => {});
+      } else {
+        const cur = storage.items.get(itemId);
+        if (cur) await cur.update({ "system.quantity": qtyOf(cur) + n }).catch(() => {});
+      }
+      notifyUser(userId, `«${itemName}»: недостаточно монет (нужно ${crownsLabel(price)}).`, "warn");
+      return null;
+    }
     await storage.update({ "system.money.crowns": (storage.system.money.crowns ?? 0) + price });
     if (payRes.converted && payRes.note) notifyUser(userId, `${hero.name}: ${payRes.note}.`, "info");
   }
-  const what = `<b>${esc(item.name)}</b>${n > 1 ? ` ×${n}` : ""}`;
+  const what = `<b>${esc(itemName)}</b>${n > 1 ? ` ×${n}` : ""}`;
   const noteParts = [
     safeNote ? esc(String(safeNote).slice(0, 80)) : "",
     payRes?.converted && payRes.note ? esc(payRes.note) : ""
@@ -574,15 +646,17 @@ export async function sellToShop(storage, item, { qty = null, haggle = null } = 
   let hagglePct = 0;
   let haggleNote = "";
   let haggleNonce = "";
+  let pendingGmVerify = false;
   if (wantHaggle) {
     const hr = await runShopHaggle(storage, hero, item.name, "sell");
     if (!hr) return null;
     hagglePct = hr.pct;
     haggleNote = hr.note;
     haggleNonce = hr.nonce;
+    pendingGmVerify = Boolean(hr.pendingGmVerify);
   }
 
-  const payout = buybackPriceFor(storage, item, n, hagglePct, hero);
+  const payout = buybackPriceFor(storage, item, n, pendingGmVerify ? -10 : hagglePct, hero);
   const shopCrowns = storage.system.money?.crowns ?? 0;
   if (shopCrowns < payout) {
     return ui.notifications.warn(`В кассе лавки «${storage.name}» только ${crownsLabel(shopCrowns)}, а за товар нужно ${crownsLabel(payout)}.`);
@@ -657,15 +731,21 @@ async function performSellBatch({ storageUuid, heroUuid, items = [], dealMode = 
 
   const storageCreates = [];
   const storageStackAdd = new Map();
+  const storageStackPrev = new Map();
   const heroUpdates = [];
   const heroDeletes = [];
+  const rollbackRecreate = [];
+  const rollbackUpdates = [];
   const pendingNewStacks = new Map();
 
   for (const v of valid) {
     const { item, have, n } = v;
-    if (STACKABLE.includes(item.type)) {
-      const existing = storage.items.find(i => i.type === item.type && i.name === item.name);
+    const orig = item.toObject();
+    const mergeable = isStackMergeable(item);
+    if (mergeable) {
+      const existing = storage.items.find(i => i.type === item.type && i.name === item.name && isStackMergeable(i));
       if (existing) {
+        if (!storageStackPrev.has(existing.id)) storageStackPrev.set(existing.id, qtyOf(existing));
         storageStackAdd.set(existing.id, (storageStackAdd.get(existing.id) ?? qtyOf(existing)) + n);
       } else {
         const key = `${item.type}\u0000${item.name}`;
@@ -673,33 +753,69 @@ async function performSellBatch({ storageUuid, heroUuid, items = [], dealMode = 
         if (prevNew) {
           prevNew.system.quantity = (prevNew.system.quantity ?? 1) + n;
         } else {
-          const data = item.toObject();
+          const data = foundry.utils.deepClone(orig);
           delete data._id;
           if (hasQty(item)) data.system.quantity = n;
           if ("equipped" in data.system) data.system.equipped = false;
           if ("stored" in data.system) data.system.stored = false;
+          if ("inside" in data.system) data.system.inside = "";
           pendingNewStacks.set(key, data);
           storageCreates.push(data);
         }
       }
     } else {
-      const data = item.toObject();
+      const data = foundry.utils.deepClone(orig);
       delete data._id;
       if (hasQty(item)) data.system.quantity = n;
       if ("equipped" in data.system) data.system.equipped = false;
       if ("stored" in data.system) data.system.stored = false;
+      if ("inside" in data.system) data.system.inside = "";
       storageCreates.push(data);
     }
 
-    if (!hasQty(item) || n >= have) heroDeletes.push(item.id);
-    else heroUpdates.push({ _id: item.id, "system.quantity": have - n });
+    if (!hasQty(item) || n >= have) {
+      heroDeletes.push(item.id);
+      const copy = foundry.utils.deepClone(orig);
+      delete copy._id;
+      rollbackRecreate.push(copy);
+    } else {
+      heroUpdates.push({ _id: item.id, "system.quantity": have - n });
+      rollbackUpdates.push({ _id: item.id, "system.quantity": have });
+    }
   }
 
+  // Сначала списываем/удаляем у героя, затем начисляем лавке (с полным пошаговым откатом при сбое)
+  let heroUpdated = false;
+  let heroDeleted = false;
+  let storageUpdated = false;
   const storageUpdates = [...storageStackAdd].map(([_id, quantity]) => ({ _id, "system.quantity": quantity }));
-  if (storageUpdates.length) await storage.updateEmbeddedDocuments("Item", storageUpdates);
-  if (storageCreates.length) await storage.createEmbeddedDocuments("Item", storageCreates);
-  if (heroUpdates.length) await hero.updateEmbeddedDocuments("Item", heroUpdates);
-  if (heroDeletes.length) await hero.deleteEmbeddedDocuments("Item", heroDeletes);
+  const storageRollbackUpdates = [...storageStackPrev].map(([_id, quantity]) => ({ _id, "system.quantity": quantity }));
+  try {
+    if (heroUpdates.length) {
+      await hero.updateEmbeddedDocuments("Item", heroUpdates);
+      heroUpdated = true;
+    }
+    if (heroDeletes.length) {
+      await hero.deleteEmbeddedDocuments("Item", heroDeletes);
+      heroDeleted = true;
+    }
+    if (storageUpdates.length) {
+      await storage.updateEmbeddedDocuments("Item", storageUpdates);
+      storageUpdated = true;
+    }
+    if (storageCreates.length) await storage.createEmbeddedDocuments("Item", storageCreates);
+  } catch (err) {
+    if (storageUpdated && storageRollbackUpdates.length) {
+      await storage.updateEmbeddedDocuments("Item", storageRollbackUpdates).catch(() => {});
+    }
+    if (heroUpdated && rollbackUpdates.length) {
+      await hero.updateEmbeddedDocuments("Item", rollbackUpdates).catch(() => {});
+    }
+    if (heroDeleted && rollbackRecreate.length) {
+      await hero.createEmbeddedDocuments("Item", rollbackRecreate).catch(() => {});
+    }
+    throw err;
+  }
 
   await storage.update({ "system.money.crowns": shopCrowns - totalPayout });
   await hero.update({ "system.money.crowns": (hero.system.money?.crowns ?? 0) + totalPayout });
@@ -755,9 +871,19 @@ async function performSell(request, userId) {
   }
   const payout = buybackPriceFor(storage, item, n, safePct, hero);
   const shopCrowns = storage.system.money?.crowns ?? 0;
-  if (payout <= 0 || shopCrowns < payout) return null;
+  if (payout <= 0 || shopCrowns < payout) {
+    if (shopCrowns < payout) {
+      notifyUser(userId, `В кассе лавки «${storage.name}» только ${crownsLabel(shopCrowns)}, а за товар нужно ${crownsLabel(payout)}.`, "warn");
+    }
+    return null;
+  }
 
   const itemName = item.name;
+  const itemType = item.type;
+  const itemId = item.id;
+  const itemHasQty = hasQty(item);
+  const mergeable = isStackMergeable(item);
+  const origData = item.toObject();
   const contra = ccEnabled("wantedHeat") && isContrabandItem(item);
   const isFence = storage.system.shopProfile === "fence";
   let safeDealMode = dealMode;
@@ -769,18 +895,34 @@ async function performSell(request, userId) {
     }
   }
 
-  const same = STACKABLE.includes(item.type) && storage.items.find(i => i.type === item.type && i.name === item.name);
-  if (same) await same.update({ "system.quantity": qtyOf(same) + n });
-  else {
-    const data = item.toObject();
-    delete data._id;
-    if (hasQty(item)) data.system.quantity = n;
-    if ("equipped" in data.system) data.system.equipped = false;
-    if ("stored" in data.system) data.system.stored = false;
-    await storage.createEmbeddedDocuments("Item", [data]);
-  }
-  if (!hasQty(item) || n >= have) await item.delete();
+  // Сначала списываем/удаляем у героя, затем добавляем в лавку (с откатом при сбое)
+  const deleteSource = !itemHasQty || n >= have;
+  if (deleteSource) await item.delete();
   else await item.update({ "system.quantity": have - n });
+
+  try {
+    const same = mergeable && storage.items.find(i => i.type === itemType && i.name === itemName && isStackMergeable(i));
+    if (same) await same.update({ "system.quantity": qtyOf(same) + n });
+    else {
+      const data = foundry.utils.deepClone(origData);
+      delete data._id;
+      if (itemHasQty) data.system.quantity = n;
+      if ("equipped" in data.system) data.system.equipped = false;
+      if ("stored" in data.system) data.system.stored = false;
+      if ("inside" in data.system) data.system.inside = "";
+      await storage.createEmbeddedDocuments("Item", [data]);
+    }
+  } catch (err) {
+    if (deleteSource) {
+      const restore = foundry.utils.deepClone(origData);
+      delete restore._id;
+      await hero.createEmbeddedDocuments("Item", [restore]).catch(() => {});
+    } else {
+      const cur = hero.items.get(itemId);
+      if (cur) await cur.update({ "system.quantity": qtyOf(cur) + n }).catch(() => {});
+    }
+    throw err;
+  }
 
   await storage.update({ "system.money.crowns": shopCrowns - payout });
   await hero.update({ "system.money.crowns": (hero.system.money?.crowns ?? 0) + payout });
@@ -859,27 +1001,41 @@ async function performPut({ storageUuid, itemUuid }, userId) {
   if (storage.system.kind === "shop" && !user.isGM) return null;
   if (item.system?.equipped || item.system?.applied || item.system?.tattoo?.applied) return null;
   const n = qtyOf(item);
-  const same = STACKABLE.includes(item.type) && storage.items.find(i => i.type === item.type && i.name === item.name);
-  if (same) await same.update({ "system.quantity": qtyOf(same) + n });
-  else {
-    const data = item.toObject();
-    delete data._id;
-    if ("equipped" in data.system) data.system.equipped = false;
-    if ("stored" in data.system) data.system.stored = false;
-    await storage.createEmbeddedDocuments("Item", [data]);
-  }
+  const itemName = item.name;
+  const itemType = item.type;
+  const mergeable = isStackMergeable(item);
+  const origData = item.toObject();
+
+  // Удаляем у источника ДО создания в целевом хранилище (с откатом при сбое) — исключает дюп между двумя хранилищами
   await item.delete();
+  try {
+    const same = mergeable && storage.items.find(i => i.type === itemType && i.name === itemName && isStackMergeable(i));
+    if (same) await same.update({ "system.quantity": qtyOf(same) + n });
+    else {
+      const data = foundry.utils.deepClone(origData);
+      delete data._id;
+      if ("equipped" in data.system) data.system.equipped = false;
+      if ("stored" in data.system) data.system.stored = false;
+      if ("inside" in data.system) data.system.inside = "";
+      await storage.createEmbeddedDocuments("Item", [data]);
+    }
+  } catch (err) {
+    const restore = foundry.utils.deepClone(origData);
+    delete restore._id;
+    await source.createEmbeddedDocuments("Item", [restore]).catch(() => {});
+    throw err;
+  }
   return postCard(source, "Положено в хранилище",
-    `<p>${esc(source.name)}: <b>${esc(item.name)}</b>${n > 1 ? ` ×${n}` : ""} — в «${esc(storage.name)}».</p>`,
+    `<p>${esc(source.name)}: <b>${esc(itemName)}</b>${n > 1 ? ` ×${n}` : ""} — в «${esc(storage.name)}».</p>`,
     { icon: `fa-solid ${STORAGE_KINDS[storage.system.kind]?.icon ?? "fa-box-archive"}` });
 }
 
 /**
- * Изменения хранилища и кошелька героя — по очереди с единым порядком блокировок `heroUuid → storageUuid`:
- * исключает и гонку совладельцев одной лавки, и межлавочную гонку кошелька одного героя без риска deadlock.
+ * Единая карта очередей по каноническому UUID актёра (героя или хранилища):
+ * при переносе между двумя актёрами/хранилищами блокируем ОБА в детерминированном отсортированном порядке UUID,
+ * что исключает и дюп между двумя loot-хранилищами, и риск взаимной блокировки (deadlock).
  */
-const heroQueues = new Map();
-const storageQueues = new Map();
+const actorQueues = new Map();
 
 function canonicalActorKey(uuid) {
   if (!uuid) return "";
@@ -906,10 +1062,12 @@ function resolveRequestHeroUuid(request) {
 
 export function serialByStorage(fn) {
   return (request, userId) => {
-    const storageKey = request?.storageUuid ?? "";
+    const storageKey = canonicalActorKey(request?.storageUuid ?? "");
     const heroKey = resolveRequestHeroUuid(request);
-    const runInStorage = () => serialByKey(storageQueues, storageKey, () => fn(request, userId));
-    return heroKey ? serialByKey(heroQueues, heroKey, runInStorage) : runInStorage();
+    const keys = [...new Set([storageKey, heroKey].filter(Boolean))].sort();
+    if (!keys.length) return fn(request, userId);
+    if (keys.length === 1) return serialByKey(actorQueues, keys[0], () => fn(request, userId));
+    return serialByKey(actorQueues, keys[0], () => serialByKey(actorQueues, keys[1], () => fn(request, userId)));
   };
 }
 export const takeQueued = serialByStorage(performTake);

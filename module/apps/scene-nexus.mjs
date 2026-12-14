@@ -64,23 +64,55 @@ function entryRegion(scene, targetLevelId = null) {
  * @returns {Promise<{moved: number, levelId: string|null}>}
  */
 export async function carryTokens(scene, tokens, { levelId = null } = {}) {
-  const moving = tokens.filter(t => t.parent !== scene);
   const { region, levelId: resolvedLevel } = entryRegion(scene, levelId);
-  if (!moving.length) return { moved: 0, levelId: resolvedLevel };
-  const opts = { placement: "random", snap: true, pan: false };
-  if (resolvedLevel) opts.level = resolvedLevel;
-  await region.teleportTokens(moving, opts);
-  return { moved: moving.length, levelId: resolvedLevel };
+  const crossScene = tokens.filter(t => t.parent !== scene);
+  const sameScene = resolvedLevel
+    ? tokens.filter(t => t.parent === scene && tokenLevelId(t) !== resolvedLevel)
+    : [];
+  let moved = 0;
+  if (crossScene.length) {
+    const opts = { placement: "random", snap: true, pan: false };
+    if (resolvedLevel) opts.level = resolvedLevel;
+    await region.teleportTokens(crossScene, opts);
+    moved += crossScene.length;
+  }
+  if (sameScene.length) {
+    const destBase = levelBaseElevation(scene, resolvedLevel);
+    if (typeof scene.moveTokens === "function") {
+      const moves = Object.fromEntries(sameScene.map(t => [t.id, { destination: { level: resolvedLevel, elevation: destBase } }]));
+      await scene.moveTokens(moves, { animate: false, constrainOptions: { ignoreWalls: true } });
+    } else {
+      await scene.updateEmbeddedDocuments("Token", sameScene.map(t => ({ _id: t.id, level: resolvedLevel, elevation: destBase })), { animate: false });
+    }
+    moved += sameScene.length;
+  }
+  return { moved, levelId: resolvedLevel };
 }
 
-/** Перенести всех живых героев отряда с активной сцены на целевую сцену и активировать её (только ведущий). */
+/** Перенести всех живых героев отряда с активной сцены на целевую сцену (или другой этаж текущей) и активировать её (только ведущий). */
 export async function transferPartyToScene(scene, { levelId = null } = {}) {
   if (!game.user?.isGM || !scene) return { moved: 0, levelId: null };
   const srcScene = game.scenes.active ?? canvas?.scene;
-  const tokens = srcScene && srcScene.id !== scene.id ? partyTokens(srcScene) : [];
-  const res = tokens.length ? await carryTokens(scene, tokens, { levelId }) : { moved: 0, levelId };
-  if (scene.active) scene.pullUsers(game.users, res.levelId ? { level: res.levelId } : {});
-  else await scene.activate();
+  const sameScene = !!srcScene && srcScene.id === scene.id;
+  const validLevel = (levelId && scene.levels?.get(levelId)) ? levelId : null;
+  const tokens = !srcScene ? []
+    : sameScene ? (validLevel ? partyTokens(srcScene).filter(t => tokenLevelId(t) !== validLevel) : [])
+    : partyTokens(srcScene);
+  const res = tokens.length
+    ? await carryTokens(scene, tokens, { levelId: validLevel })
+    : { moved: 0, levelId: validLevel ?? scene.initialLevel?.id ?? scene.levels?.sorted?.[0]?.id ?? null };
+  if (scene.active) {
+    scene.pullUsers(game.users, res.levelId ? { level: res.levelId } : {});
+    if (res.levelId && (canvas?.scene?.id !== scene.id || canvas?.level?.id !== res.levelId)) {
+      await scene.view({ level: res.levelId });
+    }
+  } else {
+    await scene.activate();
+    if (res.levelId) {
+      scene.pullUsers(game.users, { level: res.levelId });
+      await scene.view({ level: res.levelId });
+    }
+  }
   return res;
 }
 
@@ -520,8 +552,8 @@ export class SceneNexus extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* ------------------------------ Отрисовка ------------------------------ */
 
-  _onRender(context, options) {
-    super._onRender?.(context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     const el = this.element;
     const input = el.querySelector(".nx-search");
     if (input) {

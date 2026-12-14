@@ -248,12 +248,15 @@ export async function executeTravelDay(state) {
     try { await state.onStepFraction(nextFrac, state); } catch (err) { console.warn("vedmak | travel map step:", err); }
   }
 
-  // 2. Календарь + погода
+  // 2. Календарь + погода (при авто-погоде onNewDay календаря сам бросает погоду — не дублируем бросок)
+  const hadAutoWeather = Boolean(currentWeather()?.auto);
   if (state.advanceTime !== false) {
     await advanceCalendar(DAY);
-    if (state.rollWeatherEachDay) {
+    if (state.rollWeatherEachDay && !hadAutoWeather) {
       await rollWeather({ announce: false }).catch(() => {});
     }
+  } else if (state.rollWeatherEachDay) {
+    await rollWeather({ announce: false }).catch(() => {});
   }
   const d = dateOf();
   const w = currentWeather();
@@ -374,6 +377,7 @@ export class TravelPlannerApp extends HandlebarsApplicationMixin(ApplicationV2) 
   };
 
   #hookIds = [];
+  #busy = false;
 
   constructor(routeData = {}) {
     super();
@@ -456,8 +460,9 @@ export class TravelPlannerApp extends HandlebarsApplicationMixin(ApplicationV2) 
         existing.journey = fresh.journey;
         persistTravelJourney(existing.journey);
       }
-      existing.render({ force: true });
-      existing.bringToFront?.();
+      Promise.resolve(existing.render({ force: true }))
+        .then(() => { if (existing.rendered) existing.bringToFront?.(); })
+        .catch(() => {});
       return existing;
     }
     const app = new this(routeData);
@@ -569,34 +574,52 @@ export class TravelPlannerApp extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   static async #onStepDay() {
+    if (this.#busy) return;
     if (this.journey.remainingKm <= 0) {
       ui.notifications.info(`Отряд уже прибыл в «${this.journey.destTitle}»!`);
       return;
     }
-    await executeTravelDay(this.journey);
-    this.render();
+    this.#busy = true;
+    try {
+      await executeTravelDay(this.journey);
+      this.render();
+    } finally {
+      this.#busy = false;
+    }
   }
 
   static async #onFinishRoute() {
-    let guard = 0;
-    while (this.journey.remainingKm > 0 && guard < 30) {
-      guard++;
-      const ev = await executeTravelDay(this.journey);
-      if (ev?.hasEncounter) {
-        ui.notifications.warn(`День ${ev.dayNum}: дорожная встреча — переход приостановлен!`);
-        break;
+    if (this.#busy) return;
+    this.#busy = true;
+    try {
+      let guard = 0;
+      while (this.journey.remainingKm > 0 && guard < 30) {
+        guard++;
+        const ev = await executeTravelDay(this.journey);
+        if (ev?.hasEncounter) {
+          ui.notifications.warn(`День ${ev.dayNum}: дорожная встреча — переход приостановлен!`);
+          break;
+        }
       }
+      this.render();
+    } finally {
+      this.#busy = false;
     }
-    this.render();
   }
 
   static async #onOpenAmbush() {
-    await openBiomeAmbushScene({
-      biomeKey: this.journey.biomeKey,
-      realmName: this.journey.destTitle,
-      pullParty: true,
-      openBuilder: true
-    });
+    if (this.#busy) return;
+    this.#busy = true;
+    try {
+      await openBiomeAmbushScene({
+        biomeKey: this.journey.biomeKey,
+        realmName: this.journey.destTitle,
+        pullParty: true,
+        openBuilder: true
+      });
+    } finally {
+      this.#busy = false;
+    }
   }
 
   static async #onOpenBiomeCfg() {
@@ -632,20 +655,26 @@ export class TravelPlannerApp extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   static async #onPostLog() {
+    if (this.#busy) return;
     const st = this.journey;
     if (!st.log.length) return ui.notifications.info("Журнал перехода ещё пуст.");
-    const rows = [...st.log].reverse().map(e =>
-      `<li><b>День ${e.dayNum} (${esc(e.dateLabel)}, ${esc(e.weather)}):</b> +${e.stepKm} км · ${esc(e.eventText)}</li>`
-    ).join("");
-    await postCard(
-      null,
-      `Поход: ${st.startTitle} → ${st.destTitle}`,
-      `<ul class="vd-dt-report">${rows}</ul>`,
-      {
-        subtitle: `Пройдено ${Math.round(st.coveredKm)} / ${st.totalKm} км · ${st.dayNum} ${plural(st.dayNum, "день", "дня", "дней")}`,
-        icon: "fa-solid fa-route",
-        speaker: { alias: "Походный журнал" }
-      }
-    );
+    this.#busy = true;
+    try {
+      const rows = [...st.log].reverse().map(e =>
+        `<li><b>День ${e.dayNum} (${esc(e.dateLabel)}, ${esc(e.weather)}):</b> +${e.stepKm} км · ${esc(e.eventText)}</li>`
+      ).join("");
+      await postCard(
+        null,
+        `Поход: ${st.startTitle} → ${st.destTitle}`,
+        `<ul class="vd-dt-report">${rows}</ul>`,
+        {
+          subtitle: `Пройдено ${Math.round(st.coveredKm)} / ${st.totalKm} км · ${st.dayNum} ${plural(st.dayNum, "день", "дня", "дней")}`,
+          icon: "fa-solid fa-route",
+          speaker: { alias: "Походный журнал" }
+        }
+      );
+    } finally {
+      this.#busy = false;
+    }
   }
 }

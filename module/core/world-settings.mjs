@@ -550,6 +550,10 @@ export function registerSystemSettings({
     scope: "world", config: false, type: Object, default: { enabled: false, combatPlaylistId: "", calmPlaylistId: "" },
     onChange: () => refreshApp("vedmak-soundboard")
   });
+  game.settings.register(SYSTEM_ID, "atmosphereDirector", {
+    scope: "world", config: false, type: Object, default: {},
+    onChange: () => refreshApp("vedmak-atmosphere-director")
+  });
   game.settings.register(SYSTEM_ID, "gmScreenPins", {
     scope: "world", config: false, type: Object, default: { list: [] },
     onChange: () => refreshApp("vedmak-gm-screen")

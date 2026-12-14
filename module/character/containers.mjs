@@ -96,10 +96,11 @@ export function registerContainerHooks() {
     const preset = item.type === "gear" && containerUntouched(item.system?.container) ? containerPreset(item) : null;
     if (preset) item.updateSource({ "system.container.mode": "on", "system.container.capacity": preset.capacity, "system.container.maxSize": preset.maxSize });
   });
-  // Надеть или взять в руки вещь из сумки — она сама выходит из сумки (лист, худ, лист предмета — любой путь)
+  // Надеть или взять в руки вещь из сумки или «не при себе» — она сама выходит из сумки и становится «при себе» (лист, худ, лист предмета — любой путь)
   Hooks.on("preUpdateItem", (item, changes) => {
-    if (item.system?.inside && foundry.utils.getProperty(changes, "system.equipped") === true) {
-      foundry.utils.setProperty(changes, "system.inside", "");
+    if (foundry.utils.getProperty(changes, "system.equipped") === true) {
+      if (item.system?.inside) foundry.utils.setProperty(changes, "system.inside", "");
+      if (item.system?.stored) foundry.utils.setProperty(changes, "system.stored", false);
     }
   });
 }

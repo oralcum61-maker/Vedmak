@@ -3,11 +3,28 @@
 
 import { registerGMHandler, registerLazyGMHandler, registerBroadcast, resolveActor } from "../core/sockets.mjs";
 import { registerLazyChatAction } from "../core/chat-actions.mjs";
-import { esc, partyActors, renderTemplate, setting } from "../util.mjs";
+import { esc, partyActors, renderTemplate, serialByKey, setting } from "../util.mjs";
 import { ctEnabled } from "../config/combat-techniques.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 const SYS = "vedmak";
+
+/**
+ * Кешированный ленивый загрузчик промиса с автосбросом при ошибке сети/импорта,
+ * чтобы кратковременный обрыв связи не «ломал» кнопку до перезагрузки F5.
+ */
+export function cachedLoader(fn) {
+  let promise = null;
+  return () => {
+    if (!promise) {
+      promise = Promise.resolve().then(fn).catch(err => {
+        promise = null;
+        throw err;
+      });
+    }
+    return promise;
+  };
+}
 
 /* -------------------------------------------------------------------------- */
 /*  Ленивая загрузка vedmak-rare.min.css (0 FOUC, идемпотентный промис)        */
@@ -30,9 +47,8 @@ export function ensureRareCss() {
       return rareCssPromise;
     }
     rareCssPromise = new Promise(resolve => {
-      const done = () => { rareCssLoaded = true; resolve(); };
-      existing.addEventListener("load", done, { once: true });
-      existing.addEventListener("error", done, { once: true });
+      existing.addEventListener("load", () => { rareCssLoaded = true; resolve(); }, { once: true });
+      existing.addEventListener("error", () => { rareCssPromise = null; resolve(); }, { once: true });
     });
     return rareCssPromise;
   }
@@ -42,9 +58,8 @@ export function ensureRareCss() {
     const rel = "systems/vedmak/styles/vedmak-rare.min.css";
     link.href = globalThis.foundry?.utils?.getRoute ? foundry.utils.getRoute(rel) : rel;
     link.dataset.vedmakRare = "1";
-    const done = () => { rareCssLoaded = true; resolve(); };
-    link.onload = done;
-    link.onerror = done;
+    link.onload = () => { rareCssLoaded = true; resolve(); };
+    link.onerror = () => { link.remove(); rareCssPromise = null; resolve(); };
     document.head.append(link);
   });
   return rareCssPromise;
@@ -91,10 +106,16 @@ export function registerRareChatCssHook() {
 export function lazyOpenHandle(loader, { queuedMethods = [] } = {}) {
   const state = { app: null, tail: null };
   const queuedSet = new Set(["render", "close", ...queuedMethods]);
-  const ready = Promise.resolve().then(loader).then(app => {
-    state.app = app ?? null;
-    return app;
-  });
+  const ready = Promise.resolve().then(loader).then(
+    app => {
+      state.app = app ?? null;
+      return app;
+    },
+    err => {
+      console.error("vedmak | ошибка ленивого открытия окна", err);
+      throw err;
+    }
+  );
   state.tail = ready;
   return new Proxy({}, {
     get(_target, prop) {
@@ -109,7 +130,14 @@ export function lazyOpenHandle(loader, { queuedMethods = [] } = {}) {
       if (queuedSet.has(prop)) {
         return (...args) => {
           const next = state.tail.then(app => app?.[prop]?.(...args));
-          state.tail = next.then(() => state.app, () => state.app);
+          state.tail = next.then(
+            () => state.app,
+            err => {
+              console.error(`vedmak | ошибка отложенного вызова «${String(prop)}»`, err);
+              if (!state.app) throw err;
+              return state.app;
+            }
+          );
           return next;
         };
       }
@@ -117,7 +145,13 @@ export function lazyOpenHandle(loader, { queuedMethods = [] } = {}) {
     },
     set(_target, prop, value) {
       if (state.app) { state.app[prop] = value; return true; }
-      state.tail = state.tail.then(app => { if (app) app[prop] = value; return app; });
+      state.tail = state.tail.then(
+        app => { if (app) app[prop] = value; return app; },
+        err => {
+          console.error(`vedmak | ошибка отложенной записи «${String(prop)}»`, err);
+          throw err;
+        }
+      );
       return true;
     }
   });
@@ -135,16 +169,22 @@ export function lazyOpenHandle(loader, { queuedMethods = [] } = {}) {
  */
 export function lazySettingsMenu(loader, { restricted = false } = {}) {
   return class LazySettingsMenu extends ApplicationV2 {
+    constructor(options = {}) {
+      super(options);
+      this._lazyOptions = options;
+    }
+
     async render(...args) {
       if (restricted && !game.user?.can?.("SETTINGS_MODIFY")) {
         ui.notifications.warn("Эти настройки меняет только ведущий.");
         return this;
       }
       const [, AppClass] = await Promise.all([ensureRareCss(), loader()]);
-      const existing = AppClass.DEFAULT_OPTIONS?.id
-        ? foundry.applications.instances.get(AppClass.DEFAULT_OPTIONS.id)
+      const targetId = this._lazyOptions?.id ?? AppClass.DEFAULT_OPTIONS?.id;
+      const existing = targetId
+        ? foundry.applications.instances.get(targetId)
         : null;
-      const app = existing ?? new AppClass();
+      const app = existing ?? new AppClass(this._lazyOptions);
       return app.render(...args);
     }
   };
@@ -205,16 +245,10 @@ export function registerInvestigationUiLazy() {
 /*  Настройки системы (settings-ui.mjs)                                        */
 /* -------------------------------------------------------------------------- */
 
-let settingsUiPromise = null;
-function ensureSettingsUiLoaded() {
-  if (!settingsUiPromise) {
-    settingsUiPromise = import("./settings-ui.mjs").then(m => {
-      m.registerSettingsUi();
-      return m;
-    });
-  }
-  return settingsUiPromise;
-}
+const ensureSettingsUiLoaded = cachedLoader(() => import("./settings-ui.mjs").then(m => {
+  m.registerSettingsUi();
+  return m;
+}));
 
 /** Открыть окно настроек сразу на вкладке системы «Ведьмак: НРИ» (ленивая загрузка CSS и settings-ui.mjs). */
 export async function openSystemSettingsLazy() {
@@ -252,8 +286,7 @@ export function registerSettingsUiLazy() {
 /*  Экран ведущего (gm-screen.mjs)                                             */
 /* -------------------------------------------------------------------------- */
 
-let gmScreenModPromise = null;
-const loadGmScreen = () => (gmScreenModPromise ??= import("./gm-screen.mjs"));
+const loadGmScreen = cachedLoader(() => import("./gm-screen.mjs"));
 
 export function openGmScreenLazy() {
   if (!game.user.isGM) return null;
@@ -327,9 +360,8 @@ export function registerGmScreenLazy() {
 /*  Каталог компендиумов (compendium-browser.mjs)                              */
 /* -------------------------------------------------------------------------- */
 
-let browserModPromise = null;
 let browserClass = null;
-const loadCompendiumBrowser = () => (browserModPromise ??= import("./compendium-browser.mjs").then(m => {
+const loadCompendiumBrowser = cachedLoader(() => import("./compendium-browser.mjs").then(m => {
   browserClass = m.CompendiumBrowser;
   return m;
 }));
@@ -454,8 +486,8 @@ export function openBattleFromSceneLazy(scene, point, opts = {}) {
 
 /** Лёгкий слушатель столкновения отрядов на карте: грузит battle-app.mjs только когда отряд-жетон действительно сошёлся с врагом. */
 export function registerMapBattleLazy() {
-  const showText = ({ scene, token, text, danger }, senderId) => {
-    if (!game.users.get(senderId)?.isGM) return;
+  const showText = ({ scene, token, text, danger } = {}, senderId) => {
+    if (!senderId || !game.users.get(senderId)?.isGM) return;
     if (canvas?.scene?.id !== scene) return;
     const t = canvas.tokens?.get(token);
     if (!t) return;
@@ -543,9 +575,9 @@ const PACK_EDIT_STORES = {
 const PACK_MOVE_ONLY = new Set(["_id", "sort", "folder", "_stats"]);
 const packEditStorePending = new Map();
 const packEditPending = new Map();
+const packEditWriteQueues = new Map();
 
-let packEditsModPromise = null;
-const loadPackEdits = () => (packEditsModPromise ??= import("./pack-edits.mjs"));
+const loadPackEdits = cachedLoader(() => import("./pack-edits.mjs"));
 
 export const packEditsLazyApi = {
   restoreEdits: (...args) => loadPackEdits().then(m => m.restoreEdits(...args)),
@@ -582,13 +614,23 @@ export function registerPackEditsLazy() {
     return packEditStorePending.get(type);
   };
 
-  const writeCopy = async (type, data) => {
+  const writeCopy = (type, data) => serialByKey(packEditWriteQueues, `${type}:${data._id}`, async () => {
     const store = await storeFor(type);
     if (!store) return null;
+    const Cls = CONFIG[type].documentClass;
     const old = await store.getDocument(data._id);
+    const backup = old ? old.toObject() : null;
     if (old) await old.delete({ vedmakPackEdit: true });
-    return CONFIG[type].documentClass.create(data, { pack: store.collection, keepId: true, vedmakPackEdit: true });
-  };
+    try {
+      return await Cls.create(data, { pack: store.collection, keepId: true, vedmakPackEdit: true });
+    } catch (err) {
+      if (backup) {
+        await Cls.create(backup, { pack: store.collection, keepId: true, vedmakPackEdit: true })
+          .catch(rbErr => console.error("vedmak | откат копии правки компендиума", rbErr));
+      }
+      throw err;
+    }
+  });
 
   const touched = (doc, { deleted = false, options = {}, userId, change = null } = {}) => {
     if (options.vedmakPackEdit || userId !== game.user.id) return;
@@ -646,8 +688,7 @@ export function registerPackEditsLazy() {
 /* -------------------------------------------------------------------------- */
 
 let worldCheckMod = null;
-let worldCheckPromise = null;
-const loadWorldCheck = () => (worldCheckPromise ??= import("./world-check.mjs").then(m => {
+const loadWorldCheck = cachedLoader(() => import("./world-check.mjs").then(m => {
   worldCheckMod = m;
   return m;
 }));
@@ -684,8 +725,7 @@ export function registerWorldCheckLazy() {
 }
 
 let nexusMod = null;
-let nexusPromise = null;
-const loadSceneNexus = () => (nexusPromise ??= import("./scene-nexus.mjs").then(m => {
+const loadSceneNexus = cachedLoader(() => import("./scene-nexus.mjs").then(m => {
   nexusMod = m;
   m.SceneNexus.registerHooks();
   return m;
@@ -731,8 +771,7 @@ export function registerSceneNexusLazy() {
 /*  Студия этажей и слоёв + PIXI «Калька» (apps/scene-studio.mjs, лениво)     */
 /* -------------------------------------------------------------------------- */
 
-let sceneStudioPromise = null;
-const loadSceneStudio = () => (sceneStudioPromise ??= Promise.all([
+const loadSceneStudio = cachedLoader(() => Promise.all([
   ensureRareCss(),
   import("./scene-studio.mjs")
 ]).then(([, m]) => m));
@@ -849,7 +888,7 @@ export const clocksLazyApi = {
   tick: (id, delta) => import("./clocks-timers.mjs").then(m => m.tickClock(id, delta)),
   delete: id => import("./clocks-timers.mjs").then(m => m.deleteClock(id)),
   list: () => import("./clocks-timers.mjs").then(m => m.readClocksStore().clocks),
-  startTimer: (sec, label) => import("./clocks-timers.mjs").then(m => m.startCountdownTimer(sec, label)),
+  startTimer: (sec, label) => Promise.all([ensureRareCss(), import("./clocks-timers.mjs")]).then(([, m]) => m.startCountdownTimer(sec, label)),
   stopTimer: () => import("./clocks-timers.mjs").then(m => m.stopCountdownTimer())
 };
 
@@ -857,6 +896,18 @@ export const soundboardLazyApi = {
   open: () => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./soundboard.mjs")]).then(([, m]) => m.SoundboardApp.open())),
   play: key => import("./soundboard.mjs").then(m => m.broadcastGmSound(key)),
   playPlaylist: (ref, opts) => import("./soundboard.mjs").then(m => m.playMoodPlaylist(ref, opts))
+};
+
+export const ritualMasterLazyApi = {
+  open: (actor, ritual) => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("../magic/ritual-master.mjs")]).then(([, m]) => m.openRitualMaster(actor, ritual))),
+  parsePrep: text => import("../magic/ritual-master.mjs").then(m => m.parsePreparationSeconds(text))
+};
+
+export const atmosphereLazyApi = {
+  open: opts => lazyOpenHandle(() => Promise.all([ensureRareCss(), import("./atmosphere-director.mjs")]).then(([, m]) => m.openAtmosphereDirector(opts))),
+  quickShowLocationCard: opts => Promise.all([ensureRareCss(), import("./atmosphere-director.mjs")]).then(([, m]) => m.quickShowLocationCard(opts)),
+  syncClientAmbient: sceneId => Promise.all([ensureRareCss(), import("./atmosphere-director.mjs")]).then(([, m]) => m.syncClientAmbientFromSetting(sceneId)),
+  stopAmbient: () => import("../fx/ambient-engine.mjs").then(m => m.ambientEngine.stop())
 };
 
 export const handoutsLazyApi = {
@@ -927,16 +978,20 @@ export function registerGmLiveToolsLazy() {
   for (const act of ["quickNpcSpawn", "quickNpcSave", "quickNpcReroll", "claimTableLootShare", "claimTableLootItem", "distributeAllTableLoot"]) {
     registerLazyChatAction(act, loadGmQuick);
   }
+  registerLazyChatAction("mapArrivalTitleCard", () => Promise.all([ensureRareCss(), import("./atmosphere-director.mjs")]).then(([, m]) => {
+    m.registerAtmosphereChatActions();
+    return m;
+  }));
   registerLazyGMHandler("tableLootClaim", loadGmQuick);
   registerLazyGMHandler("recordPromptCheck", loadGmQuick);
   registerLazyGMHandler("decodeHandoutSecret", () => import("./handouts-spotlight.mjs"));
 
   registerBroadcast("gmSound", (data, senderId) => {
-    if (!game.users.get(senderId)?.isGM) return;
+    if (!senderId || !game.users.get(senderId)?.isGM) return;
     if (data?.key) import("../fx/sounds.mjs").then(m => m.playSound(data.key)).catch(() => {});
   });
   registerBroadcast("combatNextUp", (data, senderId) => {
-    if (!game.users.get(senderId)?.isGM) return;
+    if (!senderId || !game.users.get(senderId)?.isGM) return;
     if (!data?.userIds?.includes?.(game.user?.id)) return;
     if (!setting("combatNextUpAlert", true)) return;
     import("../fx/sounds.mjs").then(m => m.playSound("ui-success")).catch(() => {});
@@ -946,17 +1001,38 @@ export function registerGmLiveToolsLazy() {
       : `Приготовьтесь: ваш ход следующий${who}!`);
   });
   registerBroadcast("gmTimer", (data, senderId) => {
-    if (!game.users.get(senderId)?.isGM) return;
+    if (!senderId || !game.users.get(senderId)?.isGM) return;
     Promise.all([ensureRareCss(), import("./clocks-timers.mjs")]).then(([, m]) => m.handleTimerBroadcast(data, senderId)).catch(() => {});
   });
   registerBroadcast("artSpotlight", (data, senderId) => {
-    if (!game.users.get(senderId)?.isGM) return;
+    if (!senderId || !game.users.get(senderId)?.isGM) return;
     Promise.all([ensureRareCss(), import("./handouts-spotlight.mjs")]).then(([, m]) => m.renderArtSpotlightOverlay(data)).catch(() => {});
   });
   registerBroadcast("witcherHandout", (data, senderId) => {
-    if (!game.users.get(senderId)?.isGM) return;
+    if (!senderId || !game.users.get(senderId)?.isGM) return;
     Promise.all([ensureRareCss(), import("./handouts-spotlight.mjs")]).then(([, m]) => m.renderHandoutOverlay(data)).catch(() => {});
   });
+  registerBroadcast("gmAmbient", (data, senderId) => {
+    if (!senderId || !game.users.get(senderId)?.isGM) return;
+    Promise.all([ensureRareCss(), import("./atmosphere-director.mjs")]).then(([, m]) => m.handleAmbientBroadcast(data, senderId)).catch(() => {});
+  });
+  registerBroadcast("gmTitleCard", (data, senderId) => {
+    if (!senderId || !game.users.get(senderId)?.isGM) return;
+    Promise.all([ensureRareCss(), import("./atmosphere-director.mjs")]).then(([, m]) => m.handleTitleCardBroadcast(data, senderId)).catch(() => {});
+  });
+  registerBroadcast("gmMedallionTremor", (data, senderId) => {
+    if (!senderId || !game.users.get(senderId)?.isGM) return;
+    Promise.all([ensureRareCss(), import("./atmosphere-director.mjs")]).then(([, m]) => m.handleMedallionBroadcast(data, senderId)).catch(() => {});
+  });
+
+  const syncAmbientIfActive = (sceneId = null, forceSync = false) => {
+    try {
+      const st = game.settings.get(SYS, "atmosphereDirector");
+      const anyPlaying = Boolean(st?.allAmbient?.playing || (Array.isArray(st?.groups) && st.groups.some(g => g?.ambient?.playing)));
+      if (!anyPlaying && !forceSync) return;
+      Promise.all([ensureRareCss(), import("./atmosphere-director.mjs")]).then(([, m]) => m.syncClientAmbientFromSetting(sceneId)).catch(() => {});
+    } catch {}
+  };
 
   Hooks.once("ready", () => {
     // Показываем закреплённые часы сразу при входе (если они есть)
@@ -969,7 +1045,12 @@ export function registerGmLiveToolsLazy() {
       if (game.user.isGM && ap?.enabled) {
         import("./soundboard.mjs").then(m => m.registerCombatAudioHooks()).catch(() => {});
       }
+      syncAmbientIfActive(canvas?.scene?.id ?? null);
     } catch {}
+  });
+  Hooks.on("canvasReady", () => {
+    const pillPresent = Boolean(document.getElementById("vd-ambient-pill"));
+    syncAmbientIfActive(canvas?.scene?.id ?? null, pillPresent);
   });
   // Также подхватываем включение автомузыки во время сессии без перезагрузки
   Hooks.on("combatStart", () => {
@@ -1137,7 +1218,7 @@ export function registerTomesUiLazy() {
   }));
 
   registerBroadcast("playerTradeSync", (data, senderId) => {
-    if (senderId && !game.users.get(senderId)?.isGM) return;
+    if (!senderId || !game.users.get(senderId)?.isGM) return;
     Promise.all([ensureRareCss(), import("./player-trade.mjs")]).then(([, m]) => {
       m.registerPlayerTradeSockets();
       m.handleTradeSync(data, senderId);
@@ -1145,7 +1226,7 @@ export function registerTomesUiLazy() {
   });
 
   registerBroadcast("vedmakTomeShow", (data, senderId) => {
-    if (!game.users.get(senderId)?.isGM) return;
+    if (!senderId || !game.users.get(senderId)?.isGM) return;
     loadTomes().then(m => m.handleTomeShowBroadcast(data, senderId)).catch(() => {});
   });
 

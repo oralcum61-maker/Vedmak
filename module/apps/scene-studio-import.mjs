@@ -293,7 +293,7 @@ export async function importMultiFloorEntries(scene, entries, {
       bgPath = await uploadMapAsset(ent.file, ent.name || ent.file.name, { compressWebp });
     }
 
-    const vis = (seeBelow && i > 0 && prevId) ? [prevId] : [];
+    const vis = (seeBelow && prevId) ? [prevId] : [];
     const [lvl] = await scene.createEmbeddedDocuments("Level", [{
       name: String(ent.name || `Этаж ${i + 1}`).trim(),
       elevation: { bottom: cursor, top: cursor + span },
@@ -545,23 +545,43 @@ export async function migrateLegacyLevels(scene, { cleanFlags = true } = {}) {
   if (!scan.found) return { levelsCreated: 0, docsUpdated: 0, stairsCreated: 0 };
 
   const existing = [...scene.levels.sorted];
-  let sortCursor = (existing.at(-1)?.sort ?? 0) + CONST.SORT_INTEGER_DENSITY;
+  // Сужаем безразмерный стартовый этаж [-Infinity, Infinity] до границ базового яруса, чтобы он не поглотил 100% мигрируемых документов и токенов
+  const isUnbounded = l => !Number.isFinite(l._source?.elevation?.bottom) && !Number.isFinite(l._source?.elevation?.top);
+  let clampedStarter = false;
+  if (scan.bands.length && existing.length === 1 && isUnbounded(existing[0])) {
+    const starter = existing[0];
+    const baseBand = scan.bands.find(b => b.bottom <= 0 && b.top > 0) ?? scan.bands[0];
+    const baseIdx = scan.bands.indexOf(baseBand);
+    const patch = {
+      elevation: { bottom: baseBand.bottom, top: baseBand.top },
+      sort: (baseIdx + 1) * CONST.SORT_INTEGER_DENSITY
+    };
+    const rawName = String(starter.name ?? "").trim();
+    if (!rawName || /^(level|этаж)\s*1$/i.test(rawName)) patch.name = baseBand.name;
+    await starter.update(patch);
+    clampedStarter = true;
+  }
+
+  const currentLevels = [...scene.levels.sorted];
+  let sortCursor = (currentLevels.at(-1)?.sort ?? 0) + CONST.SORT_INTEGER_DENSITY;
   let levelsCreated = 0;
   let prevLevelId = null;
 
-  for (const band of scan.bands) {
-    const match = existing.find(l => l._source.elevation.bottom === band.bottom && l._source.elevation.top === band.top);
+  for (let i = 0; i < scan.bands.length; i++) {
+    const band = scan.bands[i];
+    const match = currentLevels.find(l => l._source.elevation.bottom === band.bottom && l._source.elevation.top === band.top);
     if (match) {
       prevLevelId = match.id;
       continue;
     }
+    const targetSort = clampedStarter ? (i + 1) * CONST.SORT_INTEGER_DENSITY : sortCursor;
     const [created] = await scene.createEmbeddedDocuments("Level", [{
       name: band.name,
       elevation: { bottom: band.bottom, top: band.top },
-      sort: sortCursor,
+      sort: targetSort,
       visibility: { levels: prevLevelId ? [prevLevelId] : [] }
     }]);
-    sortCursor += CONST.SORT_INTEGER_DENSITY;
+    sortCursor = Math.max(sortCursor, targetSort) + CONST.SORT_INTEGER_DENSITY;
     if (created) {
       levelsCreated++;
       prevLevelId = created.id;
@@ -569,10 +589,12 @@ export async function migrateLegacyLevels(scene, { cleanFlags = true } = {}) {
   }
 
   const allLevels = [...scene.levels.sorted];
+  const finiteLevels = allLevels.filter(l => Number.isFinite(l.elevation.bottom) || Number.isFinite(l.elevation.top));
+  const candidateLevels = finiteLevels.length ? finiteLevels : allLevels;
   const matchLevelsForRange = (b, t) => {
     const lo = b ?? -Infinity;
     const hi = t ?? Infinity;
-    const hits = allLevels.filter(l => l.elevation.top > lo && l.elevation.bottom < hi);
+    const hits = candidateLevels.filter(l => l.elevation.top > lo && l.elevation.bottom < hi);
     return hits.length ? hits.map(l => l.id) : [];
   };
 
@@ -634,8 +656,8 @@ export async function migrateLegacyLevels(scene, { cleanFlags = true } = {}) {
   const tokUpd = [];
   for (const t of scene.tokens ?? []) {
     const e = Number(t._source?.elevation ?? t.elevation) || 0;
-    const hit = allLevels.find(l => e >= l.elevation.bottom && e < l.elevation.top)
-      ?? allLevels.find(l => e >= l.elevation.bottom && e <= l.elevation.top);
+    const hit = candidateLevels.find(l => e >= l.elevation.bottom && e < l.elevation.top)
+      ?? candidateLevels.find(l => e >= l.elevation.bottom && e <= l.elevation.top);
     if (hit && tokenLevelId(t) !== hit.id) {
       tokUpd.push({ _id: t.id, level: hit.id });
     }

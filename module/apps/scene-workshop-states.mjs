@@ -42,7 +42,7 @@ export const WITCHER_SCENE_STATES = Object.freeze([
   {
     key: "fire", label: "Пожар / Осада", icon: "fa-solid fa-fire", color: "#d95b38",
     environment: { darknessLevel: 0.62, globalLight: { enabled: false }, base: { hue: 0.04, intensity: 0.55, luminosity: -0.05, saturation: 0.25, shadows: 0.25 }, dark: { hue: 0.03, intensity: 0.5, luminosity: -0.25, saturation: 0.2, shadows: 0.3 } },
-    weather: "autumnLeaves"
+    weather: "leaves"
   },
   {
     key: "conjunction", label: "Сопряжение Сфер", icon: "fa-solid fa-wand-sparkles", color: "#b787f0",

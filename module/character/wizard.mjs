@@ -9,7 +9,7 @@ import { STAT_POINT_BUY } from "../config/stats.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { HOMELANDS, ORIGIN_REGIONS, CREATION, creationSkillCost, nativeLanguage } from "../config/character.mjs";
 import {
-  buildLifepath, clearRoll, dependents, rollDie, setDecadeRisk,
+  buildLifepath, clearRoll, dependents, rollDie, setDecadeRisk, choiceSkillOptions,
   rollLifepathStep, rollLifepathSection, rollLifepathRest, postLifepathRolls, editLifepathNote, findEntry, VAMPIRE_RACE
 } from "./lifepath.mjs";
 import { SCHOOL_KITS, schoolKitFor } from "../config/school-gear.mjs";
@@ -17,7 +17,7 @@ import { SHOP_PAGE } from "./wizard-shop.mjs";
 import { replaceWarning, GENERATED_BIO, applyCharacter, hasExistingProgress, existingProgressSummary } from "./wizard-apply.mjs";
 import {
   STEPS, STAT_KEYS, MOUNTAIN_RACES, SECRET_AGENT, WIZARD_PRESETS, professionKit,
-  statParts, baseStats, professionSkillKeys, finalSkills,
+  statParts, baseStats, professionSkillKeys, finalSkills, allocateWizardSkills,
   buildMagicGroups, chosenMagic, validateWizard, canRaiseField,
   shopTotals, computeStartGearWeight
 } from "./wizard-steps.mjs";
@@ -178,6 +178,8 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       pickProfession: CharacterWizard.#onPickProfession,
       hydrateFromActor: CharacterWizard.#onHydrateFromActor,
       applyPreset: CharacterWizard.#onApplyPreset,
+      filterArchetypes: CharacterWizard.#onFilterArchetypes,
+      toggleArchetypeLp: CharacterWizard.#onToggleArchetypeLp,
       rollOrigin: CharacterWizard.#onRollOrigin,
       reroll: CharacterWizard.#onReroll,
       rerollAll: CharacterWizard.#onRerollAll,
@@ -371,7 +373,12 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       hero: buildHeroContext({ wiz: s, actor: this.actor, race, prof, lp, stepIndex })
     });
 
-    if (s.step === "race") Object.assign(context, prepareRaceContext({ wiz: s, actor: this.actor, data: this.data, raceQuery: this.#raceQuery }));
+    if (s.step === "race") {
+      Object.assign(context, prepareRaceContext({
+        wiz: s, actor: this.actor, data: this.data, raceQuery: this.#raceQuery,
+        archetypeCat: this.archetypeCat, archetypeQuickLp: this.archetypeQuickLp, appliedPreset: this.appliedPreset
+      }));
+    }
     if (s.step === "origin") Object.assign(context, prepareOriginContext({ wiz: s, raceKey: this.raceKey, nativeLanguageKey: this.nativeLanguageKey }));
     if (s.step === "lifepath") Object.assign(context, prepareLifepathContext({ wiz: s, race, lp }));
     if (s.step === "profession") {
@@ -417,6 +424,11 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /* ------------------------------ Ввод и клиентские фильтры ------------------------------ */
+
+  archetypeCat = "all";
+  archetypeQuickLp = false;
+  appliedPreset = "";
+  #presetBusy = false;
 
   #raceQuery = "";
   #profQuery = "";
@@ -490,8 +502,8 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     if (none) none.hidden = shown > 0;
   }
 
-  _onRender(context, options) {
-    super._onRender(context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     const s = this.wiz;
     if (!this.#beforeUnload) {
       this.#beforeUnload = () => { if (!this.#draftApplied && this.#hasDraft) this.#saveDraftLocal(); };
@@ -796,12 +808,14 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       s.ageAuto = false; s.ageBefore = null;
     }
     // Родной язык и родина сменились: выбор навыка, которого теперь нет в списке, не должен остаться и считаться
+    this.appliedPreset = "";
     this.#pruneChoices();
     this.#saveAndRender();
   }
 
   static #onPickProfession(event, target) {
     if (target.classList.contains("disabled")) return;
+    this.appliedPreset = "";
     this.#setProfession(target.dataset.uuid);
     this.#saveAndRender();
   }
@@ -827,7 +841,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       if (match) s.raceUuid = match.uuid;
     }
 
-    const hlRaw = String(d.homeland ?? "").trim();
+    const hlRaw = String(d.homelandKey || d.homeland || "").trim();
     if (hlRaw) {
       const hlHit = Object.entries(HOMELANDS).find(([k, h]) => k === hlRaw || h.label.toLowerCase() === hlRaw.toLowerCase());
       if (hlHit) {
@@ -898,34 +912,227 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       if (profKeys.has(k)) this.wiz.profSkills[k] = val;
       else this.wiz.pickup[k] = val;
     }
+
+    // Гидратация магии, стартового снаряжения и капитала существующего персонажа
+    this.#magicCache = null;
+    const actorSpells = actor.itemTypes.spell ?? [];
+    if (actorSpells.length) {
+      const wizMagicNames = new Set(
+        actorSpells.filter(sp => sp.getFlag("vedmak", "wizardMagic")).map(sp => String(sp.name ?? "").trim().toLowerCase())
+      );
+      const allSpellNames = new Set(actorSpells.map(sp => String(sp.name ?? "").trim().toLowerCase()));
+      const pickedMagic = [];
+      const pickedSet = new Set();
+      for (const g of this.#magicGroups()) {
+        if (g.auto || !(g.count > 0)) continue;
+        let got = 0;
+        for (const nameSet of [wizMagicNames, allSpellNames]) {
+          for (const item of g.items) {
+            if (got >= g.count) break;
+            if (pickedSet.has(item.uuid)) continue;
+            if (nameSet.has(String(item.name ?? "").trim().toLowerCase())) {
+              pickedMagic.push(item.uuid);
+              pickedSet.add(item.uuid);
+              got++;
+            }
+          }
+        }
+      }
+      this.wiz.magic = pickedMagic;
+    }
+
+    const gearOpts = this.kit?.gearChoice?.options ?? [];
+    const gearNeed = Math.min(this.kit?.gearChoice?.count ?? 0, gearOpts.length);
+    if (gearNeed > 0) {
+      const ownedNames = [...actor.items].map(i => String(i.name ?? "").trim().toLowerCase());
+      const pickedGear = [];
+      for (const opt of gearOpts) {
+        if (pickedGear.length >= gearNeed) break;
+        const baseOpt = String(opt).split(" ×")[0].trim().toLowerCase();
+        if (ownedNames.some(n => n === baseOpt || n.includes(baseOpt) || baseOpt.includes(n))) {
+          pickedGear.push(opt);
+        }
+      }
+      this.wiz.gear = pickedGear;
+    }
+
+    const curCrowns = Math.max(0, Math.floor(Number(sys.money?.crowns) || 0));
+    this.wiz.money = { dice: [], sum: 0, total: curCrowns, hydrated: true };
+
+    this.appliedPreset = "";
     this.#pruneChoices();
     this.#saveAndRender();
     ui.notifications.info(`Загружены данные персонажа «${actor.name}» для пересборки (О.У и прогресс сохранятся).`);
   }
 
-  /** Быстрый старт: подставить готовый стартовый билд (раса + профессия + 60 очков параметров, PLAN 4.366). */
-  static #onApplyPreset(_event, target) {
+  static #onFilterArchetypes(_event, target) {
+    const cat = target.dataset.cat;
+    if (!["all", "witcher", "core"].includes(cat) || this.archetypeCat === cat) return;
+    this.archetypeCat = cat;
+    this.render();
+  }
+
+  static #onToggleArchetypeLp(_event, target) {
+    this.archetypeQuickLp = target instanceof HTMLInputElement ? target.checked : !this.archetypeQuickLp;
+    this.render();
+  }
+
+  /** Быстрый старт 2.0: заполнить весь черновик персонажа по архетипу в 1 клик (раса, профессия, 60 параметров, 44 навыка, освоенные, магия, снаряжение, капитал и опционально тихий жизненный путь). */
+  static async #onApplyPreset(_event, target) {
+    if (this.#presetBusy) return;
     const preset = WIZARD_PRESETS.find(p => p.key === target.dataset.preset);
     if (!preset || !this.data) return;
     const race = this.data.races.find(r => r.system.key === preset.raceKey);
     const prof = this.data.professions.find(p => p.system.key === preset.profKey);
-    if (!race || !prof) return ui.notifications.warn("Не найдены раса или профессия пресета в компендиуме.");
-    const s = this.wiz;
-    s.raceUuid = race.uuid;
-    s.rolls = {};
-    s.notes = {};
-    s.origin = preset.origin ?? "";
-    s.homeland = preset.homeland ?? "";
-    s.language = preset.language ?? "";
-    if (preset.age) { s.age = preset.age; s.ageAuto = false; s.ageBefore = null; }
-    this.#setProfession(prof.uuid);
-    s.kitSchool = preset.kitSchool ?? "";
-    s.statMode = "points";
-    s.level = "average";
-    s.stats = Object.fromEntries(STAT_KEYS.map(k => [k, Number(preset.stats[k]) || 5]));
-    this.#pruneChoices();
-    this.#saveAndRender();
-    ui.notifications.info(`Применён быстрый старт: «${preset.label}».`);
+    if (!race || !prof) return ui.notifications.warn("Не найдены раса или профессия архетипа в компендиуме.");
+
+    this.#presetBusy = true;
+    try {
+      const s = this.wiz;
+      const prevProfUuid = s.professionUuid;
+      const prevSchoolKit = !!s.schoolKit;
+      const prevKitSchool = s.kitSchool;
+
+      // 1. Раса, происхождение, возраст и профессия
+      s.raceUuid = race.uuid;
+      s.rolls = {};
+      s.notes = {};
+      s.lifepathKind = "";
+      s.lifepathRegion = "";
+      s.origin = preset.raceKey === "witcher" ? "" : (preset.origin ?? "");
+      s.homeland = preset.raceKey === "witcher" ? "" : (preset.homeland ?? "");
+      s.language = preset.language ?? "";
+      if (preset.age) { s.age = preset.age; s.ageAuto = false; s.ageBefore = null; }
+
+      this.#setProfession(prof.uuid);
+      // При переключении между двумя архетипами одной профессии (напр. две школы ведьмаков) очищаем старые выборы
+      if (prevProfUuid === prof.uuid) {
+        s.coverUuid = "";
+        s.variant = "";
+        s.skillChoices = {};
+        s.profSkills = {};
+        s.defining = 1;
+        s.magic = [];
+        s.gear = [];
+      }
+      s.pickup = {};
+      s.shop = [];
+
+      // 2. Школа ведьмака и комплект школы
+      s.kitSchool = preset.kitSchool ?? "";
+      const wantSchoolKit = Boolean(preset.schoolKit && SCHOOL_KITS[preset.kitSchool]);
+      if (prevProfUuid !== prof.uuid || prevSchoolKit !== wantSchoolKit || (wantSchoolKit && prevKitSchool !== s.kitSchool)) {
+        s.money = null;
+      }
+      s.schoolKit = wantSchoolKit;
+
+      // 3. Параметры (60 очков, уровень «Середнячки»)
+      s.statMode = "points";
+      s.level = "average";
+      s.stats = Object.fromEntries(STAT_KEYS.map(k => [k, Number(preset.stats[k]) || 5]));
+
+      // 4. Тихий жизненный путь (если включён чекбокс и школа поддерживается корником)
+      if (this.archetypeQuickLp && (preset.raceKey !== "witcher" || preset.wSchoolRoll)) {
+        s.lifepath = true;
+        s.quietLifepath = true;
+        s.rolls = preset.wSchoolRoll ? { wSchool: preset.wSchoolRoll } : {};
+        rollLifepathRest(s.rolls, this.#lifepathOpts);
+        // Подбираем свободные выборы навыков пути (если выпали), чтобы не терять бонусы
+        const lpAfter = this.#lifepath();
+        const prioSet = [...(preset.skillPriority ?? []), ...(preset.pickupPriority ?? [])];
+        for (const ch of lpAfter.effects?.skillChoices ?? []) {
+          if (s.rolls[ch.path]) continue;
+          const opts = choiceSkillOptions(ch);
+          const pick = opts.find(o => prioSet.includes(o.value)) ?? opts[0];
+          if (pick) s.rolls[ch.path] = pick.value;
+        }
+      } else {
+        s.lifepath = false;
+        s.rolls = {};
+        s.notes = {};
+      }
+
+      // 5. Навыки профессии на выбор (например, 5 боевых Воина или языки Барда/Купца)
+      const native = this.nativeLanguageKey;
+      const fixedSkills = new Set(prof.system.skills ?? []);
+      const prefChoices = preset.preferredChoiceSkills ?? [];
+      const takenChoices = new Set();
+      s.skillChoices = {};
+      (this.kit?.skillChoices ?? []).forEach((choice, idx) => {
+        const validOpts = (choice.options ?? []).filter(k => k !== native && !fixedSkills.has(k) && SKILLS[k]);
+        const picked = [];
+        for (const k of [...prefChoices, ...validOpts]) {
+          if (picked.length >= choice.count) break;
+          if (!validOpts.includes(k) || takenChoices.has(k)) continue;
+          picked.push(k);
+          takenChoices.add(k);
+        }
+        s.skillChoices[idx] = picked;
+      });
+      this.#pruneChoices();
+
+      // 6–7. Автораспределение ровно 44 очков профессии и (Инт + Реа) освоенных навыков
+      const lpNow = this.#lifepath();
+      allocateWizardSkills({
+        wiz: s,
+        prof,
+        kit: this.kit,
+        race,
+        lp: lpNow,
+        nativeKey: native,
+        skillPriority: preset.skillPriority ?? [],
+        pickupPriority: preset.pickupPriority ?? [],
+        hardAtCreation: k => this.hardAtCreation(k)
+      });
+
+      // 8. Стартовое снаряжение, начальный капитал и стартовая магия
+      const kit = this.kit;
+      const gearOpts = kit?.gearChoice?.options ?? [];
+      const gearNeed = Math.min(kit?.gearChoice?.count ?? 0, gearOpts.length);
+      const pickedGear = [];
+      for (const name of [...(preset.preferredGear ?? []), ...gearOpts]) {
+        if (pickedGear.length >= gearNeed) break;
+        if (!gearOpts.includes(name) || pickedGear.includes(name)) continue;
+        pickedGear.push(name);
+      }
+      s.gear = pickedGear;
+
+      if (!s.money && kit) {
+        const roll = await new Roll(kit.moneyDice ?? "2d6").evaluate();
+        s.money = { dice: roll.dice[0].results.map(r => r.result), sum: roll.total, total: roll.total * kit.startingMoney };
+      }
+
+      this.#magicCache = null;
+      const magicGroups = this.#magicGroups();
+      const prefMagic = preset.preferredMagic ?? [];
+      const pickedMagic = [];
+      const pickedMagicSet = new Set();
+      for (const g of magicGroups) {
+        if (g.auto || !(g.count > 0)) continue;
+        let got = 0;
+        // Сначала предпочитаемые заклинания/инвокации/ритуалы архетипа
+        for (const name of prefMagic) {
+          if (got >= g.count) break;
+          const hit = g.items.find(i => i.name === name && !pickedMagicSet.has(i.uuid));
+          if (hit) { pickedMagic.push(hit.uuid); pickedMagicSet.add(hit.uuid); got++; }
+        }
+        // Добиваем оставшуюся квоту из доступных
+        for (const item of g.items) {
+          if (got >= g.count) break;
+          if (pickedMagicSet.has(item.uuid)) continue;
+          pickedMagic.push(item.uuid);
+          pickedMagicSet.add(item.uuid);
+          got++;
+        }
+      }
+      s.magic = pickedMagic;
+
+      this.appliedPreset = preset.key;
+      this.#saveAndRender();
+      ui.notifications.info(`Применён архетип «${preset.title || preset.label}»: все шаги заполнены — перейдите к «Итогу» или поправьте детали.`);
+    } finally {
+      this.#presetBusy = false;
+    }
   }
 
   /** Бросок родины (стр. 25): регион людей — чёт/нечет, затем d10 по королевствам. */
@@ -1175,6 +1382,8 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!ok) return;
     await this.#clearDraft();
     this.wiz = this.#defaultWiz();
+    this.appliedPreset = "";
+    this.archetypeCat = "all";
     this.#raceQuery = ""; this.#profQuery = ""; this.#profFilter = "";
     this.#skillQuery = ""; this.#skillStat = ""; this.#magicFilter = {};
     this.#shopUi = { query: "", cat: "", sub: "", afford: false, sort: "name", limit: SHOP_PAGE };

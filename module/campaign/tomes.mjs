@@ -25,7 +25,7 @@ const SESSION_DECODED_CACHE = new Map();
 
 export function cacheDecodedPage(journalId, pageId, payload) {
   if (!journalId || !pageId || !payload) return;
-  SESSION_DECODED_CACHE.set(`${journalId}:${pageId}`, payload);
+  SESSION_DECODED_CACHE.set(`${journalId}:${pageId}`, { ...payload, _cachedAt: Date.now() });
 }
 
 export function getCachedDecodedPage(journalId, pageId) {
@@ -44,6 +44,17 @@ export function clearCachedDecodedPage(journalId, pageId = null) {
   }
 }
 
+/** Сбросить клиентский кэш расшифрованной страницы (или всего фолианта) у всех игроков и перерисовать открытые листы. */
+export function broadcastTomeCacheInvalidate(journalId, pageId = null) {
+  if (!game.user?.isGM || !journalId) return;
+  clearCachedDecodedPage(journalId, pageId);
+  broadcast("vedmakTomeShow", {
+    op: "invalidateCache",
+    journalId: String(journalId),
+    pageId: pageId ? String(pageId) : null
+  });
+}
+
 export function isTomeJournal(doc) {
   if (!doc || doc.documentName !== "JournalEntry") return false;
   if (doc.getFlag?.("core", "sheetClass") === TOME_SHEET_CLASS) return true;
@@ -56,6 +67,107 @@ export function vaultKeyFor(journalId, pageId) {
 
 export function coverLockVaultKey(journalId) {
   return `${journalId}:__coverLock`;
+}
+
+function isCoverLockVaultKey(key) {
+  return String(key ?? "").endsWith(":__coverLock");
+}
+
+const SHA256_K = new globalThis.Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+]);
+
+/** Чистый JS SHA-256 (работает и по HTTP/LAN/Radmin VPN без crypto.subtle). */
+function sha256Hex(str) {
+  const bytes = new TextEncoder().encode(String(str ?? ""));
+  const bitLen = bytes.length * 8;
+  const paddedLen = (((bytes.length + 9) + 63) >> 6) << 6;
+  const buf = new Uint8Array(paddedLen);
+  buf.set(bytes);
+  buf[bytes.length] = 0x80;
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+  dv.setUint32(paddedLen - 4, bitLen >>> 0, false);
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = new globalThis.Uint32Array(64);
+  for (let off = 0; off < paddedLen; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = ((w[i - 15] >>> 7) | (w[i - 15] << 25)) ^ ((w[i - 15] >>> 18) | (w[i - 15] << 14)) ^ (w[i - 15] >>> 3);
+      const s1 = ((w[i - 2] >>> 17) | (w[i - 2] << 15)) ^ ((w[i - 2] >>> 19) | (w[i - 2] << 13)) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+  }
+  return [h0, h1, h2, h3, h4, h5, h6, h7].map(n => n.toString(16).padStart(8, "0")).join("");
+}
+
+function constTimeEqual(a, b) {
+  const s1 = String(a ?? ""), s2 = String(b ?? "");
+  if (s1.length !== s2.length) return false;
+  let diff = 0;
+  for (let i = 0; i < s1.length; i++) diff |= s1.charCodeAt(i) ^ s2.charCodeAt(i);
+  return diff === 0;
+}
+
+function hashCoverPassphrase(passphrase, salt = foundry.utils.randomID(16)) {
+  const normalized = normName(String(passphrase ?? "").trim());
+  const cleanSalt = String(salt || foundry.utils.randomID(16));
+  return {
+    coverPasswordHash: sha256Hex(`${cleanSalt}:${normalized}`),
+    coverPasswordSalt: cleanSalt
+  };
+}
+
+export function hasTomeCoverPassword(journalId) {
+  if (!game.user?.isGM || !journalId) return false;
+  const entry = readVaultEntry(coverLockVaultKey(journalId));
+  if (!entry) return false;
+  return Boolean(
+    (entry.coverPasswordHash && entry.coverPasswordSalt)
+    || String(entry.coverPassword ?? entry.html ?? "").trim()
+  );
+}
+
+export async function saveTomeCoverPassword(journalId, passphrase) {
+  if (!game.user?.isGM || !journalId) return null;
+  const raw = String(passphrase ?? "").trim();
+  if (!raw) return null;
+  return writeVaultEntry(coverLockVaultKey(journalId), { coverPassword: raw });
+}
+
+export function verifyTomeCoverPassword(journalId, attempt) {
+  if (!game.user?.isGM || !journalId) return { configured: false, ok: false };
+  const entry = readVaultEntry(coverLockVaultKey(journalId));
+  if (!entry) return { configured: false, ok: false };
+  const cleanAttempt = String(attempt ?? "").trim();
+  if (entry.coverPasswordHash && entry.coverPasswordSalt) {
+    const candidate = sha256Hex(`${entry.coverPasswordSalt}:${normName(cleanAttempt)}`);
+    return { configured: true, ok: constTimeEqual(candidate, entry.coverPasswordHash) };
+  }
+  const legacy = String(entry.coverPassword ?? entry.html ?? "").trim();
+  if (!legacy) return { configured: false, ok: false };
+  return { configured: true, ok: normName(cleanAttempt) === normName(legacy) };
 }
 
 export function userHasCoverUnlocked(user, cfg) {
@@ -142,23 +254,37 @@ export function exportTomeToJson(journal) {
       const pCfg = getPageConfig(p);
       const vKey = pCfg.gate.vaultKey || vaultKeyFor(journal.id, p.id);
       const vEntry = isGM && pCfg.gate.enabled ? readVaultEntry(vKey) : null;
+      const safePageCfg = isGM ? pCfg : {
+        ...pCfg,
+        sharedDecodedHtml: pCfg.gate.unlockedForAll ? pCfg.sharedDecodedHtml : "",
+        attachments: (pCfg.gate.enabled && !pCfg.gate.unlockedForAll) ? [] : pCfg.attachments
+      };
       return {
         name: p.name,
         type: p.type,
         src: p.src || "",
         image: p.image ? { caption: p.image.caption || "" } : undefined,
-        text: p.type === "text" ? String(p.text?.content ?? "") : "",
-        tomePage: pCfg,
+        text: p.type === "text" ? (isGM || !pCfg.torn ? String(p.text?.content ?? "") : "") : "",
+        tomePage: safePageCfg,
         vaultSecret: vEntry ? { html: vEntry.html || "", attachments: vEntry.attachments || [] } : null
       };
     });
-  const coverPass = isGM && cfg.coverLock.enabled ? (readVaultEntry(coverLockVaultKey(journal.id))?.html || "") : "";
+  let coverPassHash = undefined;
+  if (isGM && cfg.coverLock.enabled) {
+    const cEntry = readVaultEntry(coverLockVaultKey(journal.id));
+    if (cEntry?.coverPasswordHash && cEntry?.coverPasswordSalt) {
+      coverPassHash = { hash: cEntry.coverPasswordHash, salt: cEntry.coverPasswordSalt };
+    } else if (String(cEntry?.coverPassword ?? cEntry?.html ?? "").trim()) {
+      const h = hashCoverPassphrase(String(cEntry.coverPassword ?? cEntry.html));
+      coverPassHash = { hash: h.coverPasswordHash, salt: h.coverPasswordSalt };
+    }
+  }
   return JSON.stringify({
     vedmakTomeExport: 2,
     exportedAt: new Date().toISOString(),
     name: journal.name,
     tome: cfg,
-    coverPassphrase: coverPass || undefined,
+    coverPassHash,
     pages
   }, null, 2);
 }
@@ -216,8 +342,13 @@ export async function importTomeFromJson(jsonText, { folderName = "", open = tru
   if (!journal) return null;
 
   // Восстановить секреты Vault (если были экспортированы ведущим)
-  if (data.coverPassphrase) {
-    await writeVaultEntry(coverLockVaultKey(journal.id), { html: String(data.coverPassphrase).trim() });
+  if (data.coverPassHash?.hash && data.coverPassHash?.salt) {
+    await writeVaultEntry(coverLockVaultKey(journal.id), {
+      coverPasswordHash: String(data.coverPassHash.hash),
+      coverPasswordSalt: String(data.coverPassHash.salt)
+    });
+  } else if (data.coverPassphrase) {
+    await writeVaultEntry(coverLockVaultKey(journal.id), { coverPassword: String(data.coverPassphrase).trim() });
   }
   const createdPages = [...journal.pages.contents].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
   for (let i = 0; i < createdPages.length; i++) {
@@ -239,6 +370,7 @@ export async function importTomeFromJson(jsonText, { folderName = "", open = tru
 /* -------------------------------------------------------------------------- */
 
 export function readLoreVault() {
+  if (!game.user?.isGM) return { v: 1, entries: {} };
   try {
     const raw = game.settings.get(SYSTEM_ID, LORE_VAULT_SETTING);
     if (raw && typeof raw === "object" && raw.entries && typeof raw.entries === "object") {
@@ -249,23 +381,60 @@ export function readLoreVault() {
 }
 
 export function readVaultEntry(key) {
-  if (!key) return null;
+  if (!game.user?.isGM || !key) return null;
   const vault = readLoreVault();
   const entry = vault.entries[String(key)];
   return entry && typeof entry === "object" ? entry : null;
 }
 
-export async function writeVaultEntry(key, { html = "", attachments = null } = {}) {
+export async function writeVaultEntry(key, {
+  html = "",
+  attachments = null,
+  coverPassword = "",
+  passphrase = "",
+  coverPasswordHash = "",
+  coverPasswordSalt = ""
+} = {}) {
   if (!game.user?.isGM || !key) return null;
+  const k = String(key);
   const vault = readLoreVault();
-  const prev = vault.entries[String(key)] ?? {};
-  vault.entries[String(key)] = {
+  const prev = vault.entries[k] ?? {};
+  if (isCoverLockVaultKey(k)) {
+    const rawPlain = String(coverPassword || passphrase || html || "").trim();
+    if (coverPasswordHash && coverPasswordSalt) {
+      vault.entries[k] = {
+        coverPasswordHash: String(coverPasswordHash),
+        coverPasswordSalt: String(coverPasswordSalt),
+        updatedAt: Date.now()
+      };
+    } else if (rawPlain) {
+      const hashed = hashCoverPassphrase(rawPlain);
+      vault.entries[k] = {
+        coverPasswordHash: hashed.coverPasswordHash,
+        coverPasswordSalt: hashed.coverPasswordSalt,
+        updatedAt: Date.now()
+      };
+    } else if (prev.coverPasswordHash && prev.coverPasswordSalt) {
+      vault.entries[k] = {
+        coverPasswordHash: prev.coverPasswordHash,
+        coverPasswordSalt: prev.coverPasswordSalt,
+        updatedAt: Date.now()
+      };
+    } else {
+      return null;
+    }
+    delete vault.entries[k].coverPassword;
+    delete vault.entries[k].html;
+    await setWorldSetting(LORE_VAULT_SETTING, vault);
+    return vault.entries[k];
+  }
+  vault.entries[k] = {
     html: String(html ?? ""),
     attachments: Array.isArray(attachments) ? foundry.utils.deepClone(attachments) : (prev.attachments ?? []),
     updatedAt: Date.now()
   };
   await setWorldSetting(LORE_VAULT_SETTING, vault);
-  return vault.entries[String(key)];
+  return vault.entries[k];
 }
 
 export async function deleteVaultEntry(key) {
@@ -894,10 +1063,16 @@ export async function showTomeToPlayers(journal, { pageId = null, skipDialog = f
   return true;
 }
 
-/** Приёмник широковещания `vedmakTomeShow` (проверяет GM senderId и права OBSERVER). */
+/** Приёмник широковещания `vedmakTomeShow` (проверяет GM senderId и права OBSERVER; обрабатывает сброс кэша). */
 export async function handleTomeShowBroadcast(data, senderId) {
-  if (!game.users.get(senderId)?.isGM) return;
+  if (!senderId || !game.users.get(senderId)?.isGM) return;
   if (!data?.journalId) return;
+  if (data.op === "invalidateCache") {
+    clearCachedDecodedPage(String(data.journalId), data.pageId ? String(data.pageId) : null);
+    const j = game.journal?.get(String(data.journalId));
+    if (j?.sheet?.rendered) await j.sheet.render();
+    return;
+  }
   if (Array.isArray(data.targetUsers) && data.targetUsers.length && !game.user?.isGM && !data.targetUsers.includes(game.user?.id)) {
     return;
   }
@@ -975,9 +1150,9 @@ async function handleTomeOp(payload = {}, userId) {
     const mode = cfg.coverLock.mode || "skill";
     const passAttempt = String(payload.passphrase ?? "").trim();
     if (passAttempt && (mode === "passphrase" || mode === "both")) {
-      const stored = String(readVaultEntry(coverLockVaultKey(journal.id))?.html ?? "").trim();
-      if (!stored) return { ok: false, error: "Ведущий ещё не задал кодовое слово для замка." };
-      if (normName(passAttempt) !== normName(stored)) {
+      const check = verifyTomeCoverPassword(journal.id, passAttempt);
+      if (!check.configured) return { ok: false, error: "Ведущий ещё не задал кодовое слово для замка." };
+      if (!check.ok) {
         return { ok: false, error: "Кодовое слово не подошло — замок не поддаётся." };
       }
       const nextBy = [...new Set([...cfg.coverLock.unlockedBy, user.id])];
@@ -991,7 +1166,7 @@ async function handleTomeOp(payload = {}, userId) {
 
     const actor = resolveActor(payload.actorUuid) ?? resolvePlayerActor(user);
     if (!actor || !userOwnsAny(userId, actor)) return { ok: false, error: "Выберите своего персонажа." };
-    const skillKey = SKILLS[cfg.coverLock.skill] ? cfg.coverLock.skill : "pickLock";
+    const skillKey = SKILLS[cfg.coverLock.skill] ? cfg.coverLock.skill : "picklock";
     const dc = Math.max(5, Math.min(35, Number(cfg.coverLock.dc) || 16));
     const skillLabel = SKILLS[skillKey]?.label ?? skillKey;
     const nonce = String(payload.nonce ?? "").trim();
@@ -1039,6 +1214,7 @@ async function handleTomeOp(payload = {}, userId) {
         unlockedBy: openForAll ? cfg.coverLock.unlockedBy : []
       }
     });
+    if (!openForAll) broadcastTomeCacheInvalidate(journal.id, null);
     return { ok: true, unlockedForAll: openForAll };
   }
 
@@ -1104,6 +1280,11 @@ async function handleTomeOp(payload = {}, userId) {
   if (!page) return { ok: false, error: "Страница не найдена." };
   const pCfg = getPageConfig(page);
   const vKey = pCfg.gate.vaultKey || vaultKeyFor(journal.id, page.id);
+
+  // Вырванная страница недоступна игрокам ни для каких операций (кроме restoreTornPage выше)
+  if (pCfg.torn && !user.isGM) {
+    return { ok: false, error: "Эта страница вырвана из фолианта." };
+  }
 
   /* --- 2g. Игрок редактирует текст страницы в дневнике (allowPlayerWrite) --- */
   if (op === "playerWritePage") {
@@ -1190,6 +1371,9 @@ async function handleTomeOp(payload = {}, userId) {
   if (op === "shareTranslation") {
     if (!pCfg.gate.enabled) return { ok: true };
     const actor = payload.actorUuid ? resolveActor(payload.actorUuid) : null;
+    if (!user.isGM && actor && !userOwnsAny(userId, actor)) {
+      return { ok: false, error: "Нет прав на выбранного персонажа." };
+    }
     if (!user.isGM && !userHasPageDecoded(user, pCfg, actor)) {
       return { ok: false, error: "Сначала нужно разобрать эту страницу." };
     }
@@ -1212,16 +1396,24 @@ async function handleTomeOp(payload = {}, userId) {
     const entry = readVaultEntry(vKey);
     const html = cleanHtml(entry?.html || pCfg.sharedDecodedHtml || "");
     const nextAtts = Array.isArray(entry?.attachments) && entry.attachments.length ? entry.attachments : pCfg.attachments;
+    if (!openForAll && pCfg.gate.enabled) {
+      // При повторном закрытии возвращаем вложения в loreVault и очищаем открытые флаги страницы
+      const vaultAtts = Array.isArray(pCfg.attachments) && pCfg.attachments.length
+        ? foundry.utils.deepClone(pCfg.attachments)
+        : (Array.isArray(entry?.attachments) ? foundry.utils.deepClone(entry.attachments) : []);
+      await writeVaultEntry(vKey, { html, attachments: vaultAtts });
+    }
     await page.setFlag(SYSTEM_ID, TOME_PAGE_FLAG, {
       ...pCfg,
       sharedDecodedHtml: openForAll ? html : "",
-      attachments: openForAll ? nextAtts : pCfg.attachments,
+      attachments: openForAll ? nextAtts : (pCfg.gate.enabled ? [] : pCfg.attachments),
       gate: {
         ...pCfg.gate,
         unlockedForAll: openForAll,
         unlockedBy: openForAll ? pCfg.gate.unlockedBy : []
       }
     });
+    if (!openForAll) broadcastTomeCacheInvalidate(journal.id, page.id);
     return { ok: true, unlockedForAll: openForAll };
   }
 
@@ -1230,6 +1422,7 @@ async function handleTomeOp(payload = {}, userId) {
     if (!user.isGM) return { ok: false, error: "Только для ведущего." };
     const torn = payload.torn !== undefined ? Boolean(payload.torn) : !pCfg.torn;
     await page.setFlag(SYSTEM_ID, TOME_PAGE_FLAG, { ...pCfg, torn });
+    if (torn) broadcastTomeCacheInvalidate(journal.id, page.id);
     return { ok: true, torn };
   }
 

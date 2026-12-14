@@ -127,11 +127,11 @@ let activeCanvasMode = null;
 let canvasTearDownBound = false;
 
 /** Завершить любой активный интерактивный режим на холсте (калибратор, подгонка, кисть, рисование). */
-export function stopActiveCanvasMode() {
+export function stopActiveCanvasMode({ switching = false } = {}) {
   if (!activeCanvasMode) return;
   const fn = activeCanvasMode.cleanup;
   activeCanvasMode = null;
-  try { fn?.(); } catch { /* ignore */ }
+  try { fn?.({ switching }); } catch { /* ignore */ }
 }
 
 /** Имя активного режима на холсте (если есть). */
@@ -145,7 +145,7 @@ export function beginCanvasMode(kind, { title, hint, controlsHtml = "", onCleanu
     canvasTearDownBound = true;
     Hooks.on("canvasTearDown", () => stopActiveCanvasMode());
   }
-  stopActiveCanvasMode();
+  stopActiveCanvasMode({ switching: true });
   document.querySelector(".vd-canvas-bar")?.remove();
 
   const bar = document.createElement("div");
@@ -167,10 +167,10 @@ export function beginCanvasMode(kind, { title, hint, controlsHtml = "", onCleanu
   };
   window.addEventListener("keydown", onKey, true);
 
-  const cleanup = () => {
+  const cleanup = (opts = {}) => {
     window.removeEventListener("keydown", onKey, true);
     bar.remove();
-    onCleanup?.();
+    onCleanup?.(opts);
   };
   activeCanvasMode = { kind, bar, cleanup };
   bar.querySelector('[data-cb="exit"]')?.addEventListener("click", () => stopActiveCanvasMode());
@@ -313,12 +313,12 @@ export function startInteractiveGridCalibrator(scene, { cellsX = 3, cellsY = 3, 
         onApplied?.(c);
       });
     },
-    onCleanup: () => {
+    onCleanup: ({ switching = false } = {}) => {
       view?.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("pointermove", onMove, true);
       window.removeEventListener("pointerup", onUp, true);
-      try { g.parent?.removeChild(g); g.destroy(); } catch {}
-      studio?.maximize?.().catch(() => {});
+      try { if (!g.destroyed) { g.parent?.removeChild(g); g.destroy(); } } catch {}
+      if (!switching) studio?.maximize?.().catch(() => {});
     }
   });
   return true;
@@ -452,7 +452,7 @@ export function startDirectDragAlign(scene, level, { shiftObjects = false, onApp
         onApplied?.(target);
       });
     },
-    onCleanup: () => {
+    onCleanup: ({ switching = false } = {}) => {
       view?.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("pointermove", onMove, true);
       window.removeEventListener("pointerup", onUp, true);
@@ -462,11 +462,11 @@ export function startDirectDragAlign(scene, level, { shiftObjects = false, onApp
         // Возвращаем превью-меш на место, если закрыли без сохранения
         const bg = canvas.primary?.background;
         const rect = canvas.dimensions?.sceneRect;
-        if (bg && rect) {
+        if (bg && !bg.destroyed && rect) {
           bg.position.set(rect.x + rect.width / 2 + (Number(origTex.offsetX) || 0), rect.y + rect.height / 2 + (Number(origTex.offsetY) || 0));
         }
       }
-      studio?.maximize?.().catch(() => {});
+      if (!switching) studio?.maximize?.().catch(() => {});
     }
   });
   return true;
@@ -581,10 +581,10 @@ export function startTwoPointPinAlign(scene, level, { onApplied = null } = {}) {
     title: `Привязка по 2 точкам: ${level.name}`,
     hint: steps[0],
     onMount: bar => { barRef = bar; redraw(); },
-    onCleanup: () => {
+    onCleanup: ({ switching = false } = {}) => {
       view?.removeEventListener("pointerdown", onDown, true);
-      try { g.parent?.removeChild(g); g.destroy(); } catch {}
-      studio?.maximize?.().catch(() => {});
+      try { if (!g.destroyed) { g.parent?.removeChild(g); g.destroy(); } } catch {}
+      if (!switching) studio?.maximize?.().catch(() => {});
     }
   });
   return true;

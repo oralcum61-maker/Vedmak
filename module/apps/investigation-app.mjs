@@ -108,7 +108,7 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
         x, y,
         found: !!c.found,
         damaged: !!c.damaged,
-        keyClue: !!c.keyClue,
+        keyClue: !!c.keyClue && (gm || !!c.found),
         redHerring: !!c.redHerring && (gm || !!c.found),
         hidden: !c.revealed,
         typeLabel: c.typeLabel,
@@ -179,8 +179,12 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const clueSelectOpts = m.clues.map(x => ({ id: x.id, name: x.name }));
     const suspectSelectOpts = suspectsAll.map(s => ({ id: s.id, name: s.name }));
     const clues = m.clues.filter(c => gm || c.revealed).map(c => ({
-      description: "", reveal: "", keyClue: false, redHerring: false, unlocksClueId: "", suspectId: "",
-      ...c, typeLabel: CLUE_TYPES[c.type]?.label ?? c.type, example: CLUE_TYPES[c.type]?.example ?? "",
+      description: "", unlocksClueId: "", suspectId: "",
+      ...c,
+      keyClue: Boolean(c.keyClue && (gm || c.found)),
+      redHerring: Boolean(c.redHerring && (gm || c.found)),
+      reveal: (gm || c.found) ? (c.reveal ?? "") : "",
+      typeLabel: CLUE_TYPES[c.type]?.label ?? c.type, example: CLUE_TYPES[c.type]?.example ?? "",
       skillsLabel: (CLUE_TYPES[c.type]?.skills ?? []).map(k => (k === "defining" ? "Магические познания" : SKILLS[k]?.label ?? k)).join(", "),
       canCheck: !c.found && !m.solved && (gm || (!!actor && !checkedToday(c, actor.uuid))),
       checkedToday: !gm && !c.found && !!actor && checkedToday(c, actor.uuid),
@@ -233,8 +237,8 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
     return ctx;
   }
 
-  _onRender(context, options) {
-    super._onRender(context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     if (!game.user.isGM) return;
     // Правка ведущего — поле за полем: путь в тайне (data-field) или в улике (data-clue + data-field)
     for (const el of this.element.querySelectorAll("[data-field]")) {

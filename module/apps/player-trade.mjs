@@ -21,9 +21,13 @@ const STACKABLE_TYPES = new Set(["gear", "component", "alchemical", "enhancement
 const TRADE_STATE = (globalThis.__vedmakTradeState ??= {
   sessions: new Map(),
   clientSession: null,
+  clientSessions: new Map(),
+  openApps: new Map(),
   autoOpened: new Set(),
   registered: false
 });
+TRADE_STATE.clientSessions ??= new Map();
+TRADE_STATE.openApps ??= new Map();
 
 function emptyCoins() {
   const out = {};
@@ -61,8 +65,17 @@ function canStackMerge(item) {
   if (!STACKABLE_TYPES.has(item.type)) return false;
   if (isContainer(item)) return false;
   const fl = item.flags?.[SYSTEM_ID];
-  if (fl?.trophy || fl?.tomeUuid || fl?.tomePageFrag) return false;
+  if (fl?.trophy || fl?.tomeUuid || fl?.tomePageFrag || fl?.bankCheck || fl?.tattoo?.applied || fl?.mutagen?.applied) return false;
   return true;
+}
+
+function canUserTradeWith(user, actor) {
+  if (!user || !actor) return false;
+  if (user.isGM) return true;
+  if (actor.testUserPermission?.(user, "OWNER")) return true;
+  if (actor.testUserPermission?.(user, "LIMITED")) return true;
+  if (actor.type === "character" && actor.hasPlayerOwner) return true;
+  return false;
 }
 
 function sessionHasAnyOffer(session) {
@@ -84,7 +97,8 @@ function emitTradeSync(session, { isNew = false, notice = "", initiatorUserId = 
     isNew: Boolean(isNew),
     notice: String(notice ?? ""),
     initiatorUserId: String(initiatorUserId ?? ""),
-    sound: String(sound ?? "")
+    sound: String(sound ?? ""),
+    senderId: game.user?.id ?? ""
   };
   // Обновляем локальный клиент ведущего и рассылаем остальным клиентам
   handleTradeSync(payload, game.user?.id);
@@ -157,9 +171,10 @@ async function commitTradeSession(session, userId) {
     return valB;
   }
 
-  // Снимаем копии предметов ДО любых мутаций обоих актёров
+  // Снимаем копии предметов ДО любых мутаций обоих актёров (включая исходный объект для отката)
   const snapshotSide = list => list.map(entry => {
-    const data = entry.item.toObject();
+    const origData = entry.item.toObject();
+    const data = foundry.utils.deepClone(origData);
     delete data._id;
     if (entry.hasQty) data.system.quantity = entry.qty;
     if ("equipped" in data.system) data.system.equipped = false;
@@ -176,28 +191,123 @@ async function commitTradeSession(session, userId) {
       have: entry.have,
       hasQty: entry.hasQty,
       stackable: entry.stackable,
-      data
+      data,
+      origData
     };
   });
 
   const snapA = snapshotSide(valA.items);
   const snapB = snapshotSide(valB.items);
 
+  const hasNonZeroCoins = coins => CURRENCY_KEYS.some(k => (Number(coins?.[k]) || 0) > 0);
+
+  const verifyActorCoins = (actor, coins) => {
+    for (const k of CURRENCY_KEYS) {
+      const need = Math.floor(Number(coins?.[k]) || 0);
+      if (need <= 0) continue;
+      const have = Math.max(0, Math.floor(Number(actor.system?.money?.[k]) || 0));
+      if (have < need) {
+        return { ok: false, error: `У «${actor.name}» не хватает монет (${k}: есть ${have}, предложено ${need}).` };
+      }
+    }
+    return { ok: true };
+  };
+
+  const verifyActorItems = (actor, snaps) => {
+    for (const s of snaps) {
+      const item = actor.items.get(s.sourceId);
+      if (!item || !isTransferableItem(item, actor)) {
+        return { ok: false, error: `Предмет «${s.name}» у «${actor.name}» больше недоступен для передачи.` };
+      }
+      const have = qtyOf(item);
+      const maxQty = hasQty(item) ? have : 1;
+      if (s.qty > maxQty) {
+        return { ok: false, error: `У «${actor.name}» недостаточно «${s.name}» (есть ${maxQty}, предложено ${s.qty}).` };
+      }
+      s.have = have;
+    }
+    return { ok: true };
+  };
+
+  const adjustCoins = async (actor, coins, sign) => {
+    if (!hasNonZeroCoins(coins)) return false;
+    const upd = {};
+    for (const k of CURRENCY_KEYS) {
+      const delta = Math.floor(Number(coins?.[k]) || 0);
+      if (delta <= 0) continue;
+      const cur = Math.max(0, Math.floor(Number(actor.system?.money?.[k]) || 0));
+      const next = cur + sign * delta;
+      if (sign < 0 && next < 0) {
+        throw new Error(`У «${actor.name}» недостаточно монет (${k}).`);
+      }
+      upd[`system.money.${k}`] = Math.max(0, next);
+    }
+    if (!Object.keys(upd).length) return false;
+    await actor.update(upd);
+    return true;
+  };
+
   const deductSide = async (actor, snaps) => {
     const toDelete = [];
     const toUpdate = [];
+    const log = [];
     for (const s of snaps) {
-      if (!s.hasQty || s.qty >= s.have) toDelete.push(s.sourceId);
-      else toUpdate.push({ _id: s.sourceId, "system.quantity": s.have - s.qty });
+      if (!s.hasQty || s.qty >= s.have) {
+        toDelete.push(s.sourceId);
+        log.push({ kind: "deleted", snap: s });
+      } else {
+        toUpdate.push({ _id: s.sourceId, "system.quantity": s.have - s.qty });
+        log.push({ kind: "decremented", snap: s });
+      }
+    }
+    const applied = [];
+    try {
+      if (toUpdate.length) {
+        await actor.updateEmbeddedDocuments("Item", toUpdate);
+        for (const entry of log) if (entry.kind === "decremented") applied.push(entry);
+      }
+      if (toDelete.length) {
+        await actor.deleteEmbeddedDocuments("Item", toDelete);
+        for (const entry of log) if (entry.kind === "deleted") applied.push(entry);
+      }
+      return applied;
+    } catch (err) {
+      await restoreDeducted(actor, applied).catch(() => {});
+      throw err;
+    }
+  };
+
+  const restoreDeducted = async (actor, applied) => {
+    if (!applied?.length) return;
+    const toUpdate = [];
+    const toCreate = [];
+    for (const entry of applied) {
+      const s = entry.snap;
+      if (entry.kind === "decremented") {
+        const cur = actor.items.get(s.sourceId);
+        if (cur) {
+          toUpdate.push({ _id: s.sourceId, "system.quantity": qtyOf(cur) + s.qty });
+        } else {
+          const copy = foundry.utils.deepClone(s.origData);
+          delete copy._id;
+          if (s.hasQty) copy.system.quantity = s.qty;
+          toCreate.push(copy);
+        }
+      } else {
+        const copy = foundry.utils.deepClone(s.origData);
+        delete copy._id;
+        toCreate.push(copy);
+      }
     }
     if (toUpdate.length) await actor.updateEmbeddedDocuments("Item", toUpdate);
-    if (toDelete.length) await actor.deleteEmbeddedDocuments("Item", toDelete);
+    if (toCreate.length) await actor.createEmbeddedDocuments("Item", toCreate);
   };
 
   const grantSide = async (toActor, snaps) => {
     const toCreate = [];
     const toUpdate = [];
     const mergedAdds = new Map();
+    const addedQty = new Map();
     for (const s of snaps) {
       let merged = false;
       if (s.stackable) {
@@ -211,6 +321,7 @@ async function commitTradeSession(session, userId) {
         );
         if (same) {
           mergedAdds.set(same.id, (mergedAdds.get(same.id) ?? qtyOf(same)) + s.qty);
+          addedQty.set(same.id, (addedQty.get(same.id) ?? 0) + s.qty);
           merged = true;
         }
       }
@@ -219,29 +330,94 @@ async function commitTradeSession(session, userId) {
     for (const [_id, quantity] of mergedAdds.entries()) {
       toUpdate.push({ _id, "system.quantity": quantity });
     }
+    const granted = { createdIds: [], addedQty };
     if (toUpdate.length) await toActor.updateEmbeddedDocuments("Item", toUpdate);
-    if (toCreate.length) await toActor.createEmbeddedDocuments("Item", toCreate);
+    try {
+      if (toCreate.length) {
+        const created = await toActor.createEmbeddedDocuments("Item", toCreate);
+        granted.createdIds = (created ?? []).map(i => i.id).filter(Boolean);
+      }
+    } catch (err) {
+      if (toUpdate.length) await undoGranted(toActor, { createdIds: [], addedQty }).catch(() => {});
+      throw err;
+    }
+    return granted;
   };
 
-  // 1. Списываем отдаваемые предметы с обеих сторон, затем начисляем принимаемые
-  await deductSide(actorA, snapA);
-  await deductSide(actorB, snapB);
-  await grantSide(actorB, snapA);
-  await grantSide(actorA, snapB);
+  const undoGranted = async (toActor, granted) => {
+    if (!granted) return;
+    if (granted.createdIds?.length) {
+      const ids = granted.createdIds.filter(id => toActor.items.has(id));
+      if (ids.length) await toActor.deleteEmbeddedDocuments("Item", ids);
+    }
+    if (granted.addedQty?.size) {
+      const toUpdate = [];
+      for (const [id, delta] of granted.addedQty.entries()) {
+        const cur = toActor.items.get(id);
+        if (cur) toUpdate.push({ _id: id, "system.quantity": Math.max(0, qtyOf(cur) - delta) });
+      }
+      if (toUpdate.length) await toActor.updateEmbeddedDocuments("Item", toUpdate);
+    }
+  };
 
-  // 2. Переводим монеты по всем валютам (одним обновлением на актёра)
-  const updA = {};
-  const updB = {};
-  for (const k of CURRENCY_KEYS) {
-    const haveA = Math.max(0, Math.floor(Number(actorA.system?.money?.[k]) || 0));
-    const haveB = Math.max(0, Math.floor(Number(actorB.system?.money?.[k]) || 0));
-    const nextA = Math.max(0, haveA - valA.coins[k] + valB.coins[k]);
-    const nextB = Math.max(0, haveB - valB.coins[k] + valA.coins[k]);
-    if (nextA !== haveA) updA[`system.money.${k}`] = nextA;
-    if (nextB !== haveB) updB[`system.money.${k}`] = nextB;
+  // Транзакционный обмен: сначала списываем монеты и предметы с ОБЕИХ сторон (с перепроверкой перед каждым шагом),
+  // и только потом зачисляем; при любом сбое выполняем полный откат уже применённых шагов.
+  let coinsDeductedA = false;
+  let coinsDeductedB = false;
+  let itemsDeductedA = null;
+  let itemsDeductedB = null;
+  let itemsGrantedB = null;
+  let itemsGrantedA = null;
+  let coinsCreditedA = false;
+  let coinsCreditedB = false;
+
+  try {
+    // 1. Повторная проверка кошельков и списание монет с обеих сторон ДО любого начисления
+    const chkCoinsA = verifyActorCoins(actorA, valA.coins);
+    if (!chkCoinsA.ok) throw new Error(chkCoinsA.error);
+    const chkCoinsB = verifyActorCoins(actorB, valB.coins);
+    if (!chkCoinsB.ok) throw new Error(chkCoinsB.error);
+
+    coinsDeductedA = await adjustCoins(actorA, valA.coins, -1);
+
+    const chkCoinsB2 = verifyActorCoins(actorB, valB.coins);
+    if (!chkCoinsB2.ok) throw new Error(chkCoinsB2.error);
+    coinsDeductedB = await adjustCoins(actorB, valB.coins, -1);
+
+    // 2. Повторная проверка предметов и списание с обеих сторон ДО любого начисления
+    const chkItemsA = verifyActorItems(actorA, snapA);
+    if (!chkItemsA.ok) throw new Error(chkItemsA.error);
+    itemsDeductedA = await deductSide(actorA, snapA);
+
+    const chkItemsB = verifyActorItems(actorB, snapB);
+    if (!chkItemsB.ok) throw new Error(chkItemsB.error);
+    itemsDeductedB = await deductSide(actorB, snapB);
+
+    // 3. Начисление предметов и монет обеим сторонам
+    itemsGrantedB = await grantSide(actorB, snapA);
+    itemsGrantedA = await grantSide(actorA, snapB);
+    coinsCreditedA = await adjustCoins(actorA, valB.coins, +1);
+    coinsCreditedB = await adjustCoins(actorB, valA.coins, +1);
+  } catch (err) {
+    console.error("vedmak | сбой при проведении обмена, выполняется откат", err);
+    if (coinsCreditedB) await adjustCoins(actorB, valA.coins, -1).catch(() => {});
+    if (coinsCreditedA) await adjustCoins(actorA, valB.coins, -1).catch(() => {});
+    if (itemsGrantedA) await undoGranted(actorA, itemsGrantedA).catch(() => {});
+    if (itemsGrantedB) await undoGranted(actorB, itemsGrantedB).catch(() => {});
+    if (itemsDeductedB) await restoreDeducted(actorB, itemsDeductedB).catch(() => {});
+    if (itemsDeductedA) await restoreDeducted(actorA, itemsDeductedA).catch(() => {});
+    if (coinsDeductedB) await adjustCoins(actorB, valB.coins, +1).catch(() => {});
+    if (coinsDeductedA) await adjustCoins(actorA, valA.coins, +1).catch(() => {});
+
+    const errMsg = err?.message || "Не удалось провести обмен — изменения отменены.";
+    session.aReady = false;
+    session.bReady = false;
+    session.revision = (Number(session.revision) || 0) + 1;
+    session.updatedAt = Date.now();
+    emitTradeSync(session, { notice: errMsg });
+    notifyUser(userId, errMsg, "warn");
+    return { ok: false, error: errMsg, session: cloneSession(session) };
   }
-  if (Object.keys(updA).length) await actorA.update(updA);
-  if (Object.keys(updB).length) await actorB.update(updB);
 
   session.status = "committed";
   session.updatedAt = Date.now();
@@ -296,6 +472,9 @@ async function handleTradeOp(payload, userId) {
     if (!userOwnsAny(userId, actorA)) {
       return { ok: false, error: "Инициатор обмена должен владеть первым персонажем." };
     }
+    if (!canUserTradeWith(user, actorB)) {
+      return { ok: false, error: "Второй персонаж недоступен для обмена." };
+    }
     // Закрыть прежнюю открытую сессию между этой же парой, если была
     for (const [sid, ex] of TRADE_STATE.sessions.entries()) {
       const samePair = (ex.aUuid === actorA.uuid && ex.bUuid === actorB.uuid)
@@ -314,6 +493,7 @@ async function handleTradeOp(payload, userId) {
       bCoins: emptyCoins(),
       aReady: false,
       bReady: false,
+      revision: 1,
       status: "open",
       initiatorId: userId,
       updatedAt: Date.now()
@@ -361,6 +541,9 @@ async function handleTradeOp(payload, userId) {
     if (!userOwnsAny(userId, actorA, actorB) || !userOwnsAny(userId, newA)) {
       return { ok: false, error: "Нет прав сменить участников обмена." };
     }
+    if (!canUserTradeWith(user, newB)) {
+      return { ok: false, error: "Второй персонаж недоступен для обмена." };
+    }
     session.aUuid = newA.uuid;
     session.bUuid = newB.uuid;
     session.aOffers = [];
@@ -369,6 +552,7 @@ async function handleTradeOp(payload, userId) {
     session.bCoins = emptyCoins();
     session.aReady = false;
     session.bReady = false;
+    session.revision = (Number(session.revision) || 0) + 1;
     session.updatedAt = Date.now();
     emitTradeSync(session, {
       isNew: true,
@@ -404,6 +588,7 @@ async function handleTradeOp(payload, userId) {
     // ИНВАРИАНТ: любая правка предложения сбрасывает готовность ОБЕИХ сторон
     session.aReady = false;
     session.bReady = false;
+    session.revision = (Number(session.revision) || 0) + 1;
     session.updatedAt = Date.now();
     emitTradeSync(session, { initiatorUserId: userId });
     return { ok: true, session: cloneSession(session) };
@@ -424,6 +609,7 @@ async function handleTradeOp(payload, userId) {
     // ИНВАРИАНТ: любая правка монет сбрасывает готовность ОБЕИХ сторон
     session.aReady = false;
     session.bReady = false;
+    session.revision = (Number(session.revision) || 0) + 1;
     session.updatedAt = Date.now();
     emitTradeSync(session, { initiatorUserId: userId });
     return { ok: true, session: cloneSession(session) };
@@ -434,6 +620,19 @@ async function handleTradeOp(payload, userId) {
     const sideActor = side === "a" ? actorA : actorB;
     if (!sideActor || !userOwnsAny(userId, sideActor)) {
       return { ok: false, error: "Подтверждать готовность может только владелец персонажа или ведущий." };
+    }
+    if (payload.revision !== undefined && payload.revision !== null) {
+      const reqRev = Number(payload.revision);
+      const curRev = Number(session.revision) || 0;
+      if (!Number.isFinite(reqRev) || reqRev !== curRev) {
+        emitTradeSync(session, { initiatorUserId: userId });
+        return {
+          ok: false,
+          stale: true,
+          session: cloneSession(session),
+          error: "Предложение изменилось — проверьте состав обмена и подтвердите готовность заново."
+        };
+      }
     }
     const nextReady = payload.ready !== undefined ? Boolean(payload.ready) : !(side === "a" ? session.aReady : session.bReady);
     if (nextReady && !sessionHasAnyOffer(session)) {
@@ -460,23 +659,41 @@ async function handleTradeOp(payload, userId) {
 
 export function handleTradeSync(payload, senderId) {
   if (!payload?.session) return;
-  if (senderId && !game.users.get(senderId)?.isGM) return;
+  if (!senderId || !game.users.get(senderId)?.isGM) return;
   const s = payload.session;
   const actorA = resolveActor(s.aUuid);
   const actorB = resolveActor(s.bUuid);
   const uid = game.user?.id;
   if (!uid || !userOwnsAny(uid, actorA, actorB)) return;
 
-  TRADE_STATE.clientSession = cloneSession(s);
+  const cloned = cloneSession(s);
+  TRADE_STATE.clientSession = cloned;
+  if (cloned.status === "open") TRADE_STATE.clientSessions.set(cloned.id, cloned);
+  else TRADE_STATE.clientSessions.delete(cloned.id);
 
   if (payload.sound) playSound(payload.sound);
   if (payload.notice && payload.initiatorUserId !== uid) {
     ui.notifications?.info?.(payload.notice);
   }
 
-  const existing = foundry.applications.instances.get("vedmak-player-trade");
+  // Найти открытое окно именно для этой сессии (поддержка нескольких одновременных окон обмена у ГМ)
+  let existing = TRADE_STATE.openApps.get(cloned.id);
+  if (!existing?.rendered) {
+    existing = null;
+    for (const inst of foundry.applications.instances.values()) {
+      if (!(inst instanceof PlayerTradeApp) || !inst.rendered) continue;
+      if (inst.session?.id === cloned.id) {
+        existing = inst;
+        break;
+      }
+      if (!game.user?.isGM && (!inst.session || inst.session.status !== "open")) {
+        existing = inst;
+        break;
+      }
+    }
+  }
   if (existing?.rendered) {
-    existing.syncFromSession(TRADE_STATE.clientSession);
+    existing.syncFromSession(cloned);
     existing.render();
     return;
   }
@@ -487,8 +704,8 @@ export function handleTradeSync(payload, senderId) {
     if (isRecipient && !game.user?.isGM) {
       TRADE_STATE.autoOpened.add(s.id);
       if (TRADE_STATE.autoOpened.size > 60) TRADE_STATE.autoOpened.clear();
-      const app = new PlayerTradeApp();
-      app.syncFromSession(TRADE_STATE.clientSession);
+      const app = new PlayerTradeApp({ id: `vedmak-player-trade-${s.id}` });
+      app.syncFromSession(cloned);
       app.render({ force: true });
     }
   }
@@ -548,11 +765,24 @@ export class PlayerTradeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   searchB = "";
 
   syncFromSession(session) {
+    const prevId = this.session?.id;
+    if (prevId && prevId !== session?.id && TRADE_STATE.openApps.get(prevId) === this) {
+      TRADE_STATE.openApps.delete(prevId);
+    }
     this.session = cloneSession(session);
     if (this.session) {
       this.draftAUuid = this.session.aUuid;
       this.draftBUuid = this.session.bUuid;
+      TRADE_STATE.openApps.set(this.session.id, this);
     }
+  }
+
+  _onClose(options) {
+    const sid = this.session?.id;
+    if (sid && TRADE_STATE.openApps.get(sid) === this) {
+      TRADE_STATE.openApps.delete(sid);
+    }
+    return super._onClose?.(options);
   }
 
   static #candidateActors() {
@@ -575,15 +805,27 @@ export class PlayerTradeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async open(opts = {}) {
     registerPlayerTradeSockets();
-    const existing = foundry.applications.instances.get(this.DEFAULT_OPTIONS.id);
-    const app = existing ?? new this();
-
     const pool = this.#candidateActors();
+    const explicitSessionId = String(opts?.sessionId ?? "");
     const explicitA = opts?.aUuid || opts?.actorA?.uuid || "";
     const explicitB = opts?.bUuid || opts?.actorB?.uuid || "";
     const forceNew = Boolean(opts?.newSession || (explicitA && explicitB));
 
+    if (explicitSessionId) {
+      const bySid = TRADE_STATE.openApps.get(explicitSessionId);
+      const cached = TRADE_STATE.clientSessions.get(explicitSessionId)
+        ?? (TRADE_STATE.clientSession?.id === explicitSessionId ? TRADE_STATE.clientSession : null);
+      const app = bySid ?? new this({ id: `vedmak-player-trade-${explicitSessionId}` });
+      if (cached) app.syncFromSession(cached);
+      await app.render({ force: true });
+      if (app.element) app.bringToFront?.();
+      return app;
+    }
+
+    const activeApps = [...foundry.applications.instances.values()].filter(i => i instanceof PlayerTradeApp && i.rendered);
     if (!forceNew && TRADE_STATE.clientSession?.status === "open") {
+      const bySid = TRADE_STATE.openApps.get(TRADE_STATE.clientSession.id) ?? activeApps[0];
+      const app = bySid ?? new this({ id: `vedmak-player-trade-${TRADE_STATE.clientSession.id}` });
       app.syncFromSession(TRADE_STATE.clientSession);
       await app.render({ force: true });
       if (app.element) app.bringToFront?.();
@@ -595,14 +837,31 @@ export class PlayerTradeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       ?? pool.find(a => a.uuid !== defA?.uuid)
       ?? null;
 
-    app.draftAUuid = defA?.uuid ?? "";
-    app.draftBUuid = defB?.uuid ?? "";
-    app.session = null;
+    // У ведущего не перезаписываем уже открытое окно другой активной сделки — открываем параллельное
+    let existing = activeApps.find(i =>
+      i.session?.status === "open"
+      && defA && defB
+      && ((i.session.aUuid === defA.uuid && i.session.bUuid === defB.uuid)
+        || (i.session.aUuid === defB.uuid && i.session.bUuid === defA.uuid))
+    ) ?? activeApps.find(i => !i.session || i.session.status !== "open");
+    if (!existing && !game.user?.isGM) existing = activeApps[0] ?? null;
 
+    let createdSession = null;
     if (defA && defB && (game.user?.isGM || game.users?.activeGM)) {
       const res = await tradeOp({ op: "create", aUuid: defA.uuid, bUuid: defB.uuid });
-      if (res?.ok && res.session) app.syncFromSession(res.session);
+      if (res?.ok && res.session) createdSession = res.session;
     }
+
+    const app = existing ?? new this({
+      id: createdSession?.id
+        ? `vedmak-player-trade-${createdSession.id}`
+        : (activeApps.length ? `vedmak-player-trade-${foundry.utils.randomID(6)}` : this.DEFAULT_OPTIONS.id)
+    });
+
+    app.draftAUuid = defA?.uuid ?? "";
+    app.draftBUuid = defB?.uuid ?? "";
+    if (createdSession) app.syncFromSession(createdSession);
+    else app.session = null;
 
     await app.render({ force: true });
     if (app.element) app.bringToFront?.();
@@ -941,13 +1200,23 @@ export class PlayerTradeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!this.session || this.session.status !== "open") return;
     const side = target.dataset.side === "b" ? "b" : "a";
     const curReady = side === "a" ? this.session.aReady : this.session.bReady;
-    const res = await tradeOp({ op: "toggleReady", sessionId: this.session.id, side, ready: !curReady });
+    const res = await tradeOp({
+      op: "toggleReady",
+      sessionId: this.session.id,
+      side,
+      ready: !curReady,
+      revision: this.session.revision
+    });
     if (res?.ok && res.session) {
       this.syncFromSession(res.session);
       if (res.session.status !== "committed") playSound("ui-click");
       this.render();
-    } else if (res?.error) {
-      ui.notifications.warn(res.error);
+    } else {
+      if (res?.session) {
+        this.syncFromSession(res.session);
+        this.render();
+      }
+      if (res?.error) ui.notifications.warn(res.error);
     }
   }
 

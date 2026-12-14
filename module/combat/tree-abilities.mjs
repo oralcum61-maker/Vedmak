@@ -203,10 +203,10 @@ export function treeAttackTypes(actor, w) {
   const whirl = treeLevel(actor, "Вихрь", ["witcher"]);
   if (whirl && melee && whirlEffect(actor)) {
     out.treeWhirl = {
-      label: "Вихрь", mod: 0, damage: 1,
+      label: "Вихрь", mod: 0, damage: 1, staCost: 5,
       ability: { stat: "ref", label: "Вихрь", value: whirl },
       tree: { key: "whirl" },
-      hint: "Вихрь: по одной атаке против всех в досягаемости. Пока он идёт — только уклонение и 2 м за раунд."
+      hint: "Вихрь: 5 Вын за раунд, по одной атаке против всех в досягаемости. Пока он идёт — только уклонение и 2 м за раунд."
     };
   }
   return out;
@@ -350,13 +350,20 @@ async function postTreeCard(actor, res, { lines = [], buttons = [], tree = null 
   }, { messageMode: !chosen || chosen === "ic" ? "public" : chosen });
 }
 
-/** Потратить Выносливость; не хватает — предупреждение и false. */
-async function spendSta(actor, n, label) {
+/** Проверить достаточность Выносливости ДО открытия диалога/траты Удачи; не хватает — предупреждение и false. */
+function hasSta(actor, n, label) {
   const cur = Number(actor.system.sta?.value ?? 0);
   if ((actor.system.sta?.max ?? 0) > 0 && cur < n) {
     ui.notifications.warn(`${label}: нужно ${n} Вын, у «${actor.name}» ${cur}.`);
     return false;
   }
+  return true;
+}
+
+/** Потратить Выносливость; не хватает — предупреждение и false. */
+async function spendSta(actor, n, label) {
+  if (!hasSta(actor, n, label)) return false;
+  const cur = Number(actor.system.sta?.value ?? 0);
   await actor.update({ "system.sta.value": Math.max(0, cur - n) });
   return true;
 }
@@ -469,7 +476,7 @@ const handlers = () => (HANDLERS ??= {
     onWin: async (a, ab, res) => { const add = Math.max(1, half(res.margin)); const weeks = (await new Roll("1d6").evaluate()).total;
       await a.createEmbeddedDocuments("ActiveEffect", [{ name: "Хорошие связи", img: "icons/skills/social/diplomacy-handshake-yellow.webp",
         description: `Репутация в этом поселении +${add}.`, duration: { value: weeks * 7 * 86400, units: "seconds", expiry: null },
-        changes: [{ key: "system.reputation.value", type: "add", value: String(add), phase: "initial" }] }]);
+        system: { changes: [{ key: "system.reputation.value", type: "add", value: String(add), phase: "initial" }] } }]);
       return [`Репутация в этом поселении +${add} на ${weeks} нед.`]; } }),
   "merchant|Трущобы": editDcCheck({ dc: 18, intro: "СЛ: деревня 14, небольшой город 18, столица 22. Успех — по беспризорнику за каждое очко сверх (макс. 10): +1 к Ориентированию в городе за каждого, по 1 кроне за совет.",
     onWin: async (a, ab, res) => { const n = Math.min(10, res.margin); await selfSkillBonus(a, { name: "Информаторы", skills: ["streetwise"], value: n,
@@ -522,6 +529,7 @@ async function openTreeAttack({ actor, ab, opts }, typeKey, { reach = 0, ranged 
 const extraAttackFor = ({ half = false, intro }) => async ({ actor, ab, opts }) => {
   const t = firstTarget(actor);
   if (!t) return ui.notifications.warn(`${ab.name}: выберите цель — противника, по которому удар.`);
+  if (!hasSta(actor, 5, ab.name)) return null;
   const dc = (t.actor.system.stats?.ref?.effective ?? 0) * 3;
   const parts = abilityParts(actor, ab.stat || "ref", ab.name, ab.value);
   const res = await treeRoll(actor, { title: ab.name, subtitle: `Против ${t.actor.name}: Реа ×3`, parts, dc, skipDialog: opts.skipDialog, intro });
@@ -543,19 +551,27 @@ async function startWhirl({ actor, ab, opts }) {
   if (!w) return null;
   const targets = foesInReach(actor, w);
   if (!targets.length && !game.user.targets.size) return ui.notifications.warn("Вихрь: в досягаемости оружия нет противников.");
-  if (!(await spendSta(actor, 5, ab.name))) return null;
+  if (!hasSta(actor, 5, ab.name)) return null;
+  let created = null;
   if (!whirlEffect(actor)) {
-    await actor.createEmbeddedDocuments("ActiveEffect", [{
+    [created] = await actor.createEmbeddedDocuments("ActiveEffect", [{
       name: "Вихрь", img: "icons/skills/melee/strike-sword-steel-yellow.webp",
       description: "Каждый ход — по одной атаке против всех в досягаемости меча (5 Вын за раунд). Можно только поддерживать Вихрь, уклоняться и двигаться на 2 м за раунд. Любое другое действие или полученный удар прекращают его.",
       flags: { [SYS]: { whirl: { itemId: w.id } } }
     }]);
   }
   const { attack } = await import("./attack.mjs");
-  return attack(actor, { kind: "weapon", itemId: w.id }, {
-    targets: targets.length ? targets : undefined, attackType: "treeWhirl", skipDialog: !!opts.skipDialog,
-    extraNotes: ["Вихрь: потрачено 5 Вын за раунд."]
-  });
+  let card = null;
+  try {
+    card = await attack(actor, { kind: "weapon", itemId: w.id }, {
+      targets: targets.length ? targets : undefined, attackType: "treeWhirl", skipDialog: !!opts.skipDialog
+    });
+  } finally {
+    if ((!card || card.flags?.[SYS]?.attack?.attackType !== "treeWhirl") && created && actor.effects.has(created.id)) {
+      await created.delete().catch(() => {});
+    }
+  }
+  return card;
 }
 
 /** Удар Вихря в начале следующего хода: снова 5 Вын и атака по всем в досягаемости. */
@@ -564,11 +580,11 @@ async function whirlStrike(actor) {
   if (!eff) return ui.notifications.info("Вихрь уже закончился.");
   const w = actor.items.get(eff.flags[SYS].whirl.itemId);
   if (!w || !isReadyWeapon(actor, w)) { await eff.delete(); return ui.notifications.warn("Вихрь: оружия больше нет в руках — Вихрь закончился."); }
-  if (!(await spendSta(actor, 5, "Вихрь"))) { await eff.delete(); return null; }
+  if (!hasSta(actor, 5, "Вихрь")) { await eff.delete(); return null; }
   const targets = foesInReach(actor, w);
-  if (!targets.length) return ui.notifications.warn("Вихрь: в досягаемости нет противников (5 Вын потрачено).");
+  if (!targets.length && !game.user.targets.size) return ui.notifications.warn("Вихрь: в досягаемости нет противников.");
   const { attack } = await import("./attack.mjs");
-  return attack(actor, { kind: "weapon", itemId: w.id }, { targets, attackType: "treeWhirl", extraNotes: ["Вихрь: потрачено 5 Вын за раунд."] });
+  return attack(actor, { kind: "weapon", itemId: w.id }, { targets: targets.length ? targets : undefined, attackType: "treeWhirl" });
 }
 
 /** Начало хода: Вихрь идёт — кнопки удара и остановки. */
@@ -622,7 +638,7 @@ async function steelCheck({ actor, ab, opts }) {
     await actor.createEmbeddedDocuments("ActiveEffect", [{
       name: "Крепче стали", img: "icons/equipment/shield/heater-steel-worn.webp",
       description: "ПЗ ниже 0, но воин сражается, как ниже порога ранения. Новый урон — новая проверка.",
-      changes: [{ key: "system.fx.steelWill", type: "add", value: "1", phase: "initial" }],
+      system: { changes: [{ key: "system.fx.steelWill", type: "add", value: "1", phase: "initial" }] },
       flags: { [SYS]: { steelWill: true } }
     }]);
     if (actor.statuses.has("dying")) await actor.toggleStatusEffect("dying", { active: false });
@@ -913,7 +929,7 @@ registerGMHandler("treeCripple", async ({ messageId }, userId) => {
   await target.createEmbeddedDocuments("ActiveEffect", [{
     name: `Калечащая рана: ${STATS[c.stat]?.label ?? c.stat} −${amount}`, img: "icons/skills/wounds/bone-broken-marrow-red.webp",
     description: `Снять — Эффективная хирургия с результатом выше ${total}.`,
-    changes: [{ key: `system.stats.${c.stat}.mod`, type: "add", value: String(-amount), phase: "initial" }],
+    system: { changes: [{ key: `system.stats.${c.stat}.mod`, type: "add", value: String(-amount), phase: "initial" }] },
     flags: { [SYS]: { crippled: { stat: c.stat, amount, total } } }
   }]);
 }, { lockKey: ({ messageId }) => messageId || null });
@@ -1122,6 +1138,7 @@ async function effectiveSurgery({ actor, ab, opts }) {
 const counterCheck = ({ sta = 0, stat = "ref", foeStat = "ref", intro, win, apply = "", onWin = null }) => async ({ actor, ab, opts }) => {
   const t = firstTarget(actor);
   if (!t) return ui.notifications.warn(`${ab.name}: выберите цель.`);
+  if (sta && !hasSta(actor, sta, ab.name)) return null;
   const dc = (t.actor.system.stats?.[foeStat]?.effective ?? 0) * 3;
   const res = await treeRoll(actor, { title: ab.name, subtitle: `Против ${t.actor.name}: ${STATS[foeStat].abbr} ×3`,
     parts: abilityParts(actor, ab.stat || stat, ab.name, ab.value), dc, skipDialog: opts.skipDialog, intro });
@@ -1195,6 +1212,7 @@ async function enterRage({ actor }) {
 const nextAttackFor = ({ sta = 0, foeStat, mod = 0, melee = false, ranged = false, intro, buff }) => async ({ actor, ab, opts }) => {
   const t = firstTarget(actor);
   if (!t) return ui.notifications.warn(`${ab.name}: выберите цель.`);
+  if (sta && !hasSta(actor, sta, ab.name)) return null;
   const dc = (t.actor.system.stats?.[foeStat]?.effective ?? 0) * 3;
   const parts = abilityParts(actor, ab.stat || "int", ab.name, ab.value);
   if (mod) parts.push({ label: ab.name, value: mod });
@@ -1452,8 +1470,10 @@ export function defenseTreeOffers(attack, defenderRef, r) {
     const stat = r.defense === "dodge" ? "ref" : "dex";
     out.treeCalc = { dc: (defender?.system?.stats?.[stat]?.effective ?? 0) * 3, stat };
   }
-  // «Реакция оцелота» Мастера меча: после провала немагической защиты — повторное уклонение (без петли)
-  if (r.hit && !attack?.spell && !r.treeOcelotRebound && treeLevel(defender, "Реакция оцелота", ["swordmaster"])) {
+  // «Реакция оцелота» Мастера меча: после провала немагической активной защиты — повторное уклонение (без петли и не по засаде/беззащитным)
+  const isAmbush = Boolean(attack?.config?.situations?.includes?.("ambush"));
+  if (r.hit && !attack?.spell && !r.auto && r.defense !== "none" && !isAmbush && !defender?.statuses?.has("unconscious")
+    && !r.treeOcelotRebound && treeLevel(defender, "Реакция оцелота", ["swordmaster"])) {
     out.treeOcelot = { dc: (attacker?.system?.stats?.ref?.effective ?? 0) * 3 };
   }
   // «Боевая ясность» Наёмника: при неудачной защите с Избранным оружием — снизить превышение атаки
@@ -1512,7 +1532,20 @@ registerChatAction("treeOcelot", async (message, button, event) => {
   });
   const ack = await asGM("treeOcelot", { messageId: message.id, checkMessageId: checkCard?.id ?? null, success: !!res.success, total: res.total });
   if (ack?.ok && ack.rebound) {
-    const atkMsg = def.attackMessageId ? game.messages.get(def.attackMessageId) : null;
+    let atkMsg = def.attackMessageId ? game.messages.get(def.attackMessageId) : null;
+    if (!atkMsg?.flags?.[SYS]?.attack || (!game.user.isGM && !atkMsg.visible)) {
+      atkMsg = [...(game.messages ?? [])].reverse().find(
+        m => m.flags?.[SYS]?.defensePrompt?.attackMessageId === def.attackMessageId && m.flags?.[SYS]?.attack
+      ) ?? atkMsg;
+    }
+    if (!atkMsg?.flags?.[SYS]?.attack && def.attack) {
+      atkMsg = {
+        id: def.attackMessageId || message.id,
+        isOwner: true,
+        flags: { [SYS]: { attack: { ...def.attack, roll: { total: def.attack.total } } } },
+        update: async () => {}
+      };
+    }
     if (atkMsg) {
       const { defend } = await import("./defense.mjs");
       return defend(atkMsg, def.defender, "dodge", { treeOcelotRebound: true, skipDialog: !!event?.shiftKey });
@@ -1551,6 +1584,20 @@ registerGMHandler("treeOcelot", async ({ messageId, checkMessageId, success, tot
     const dk = doneKey(def.defender?.tokenUuid ?? def.defender?.actorUuid);
     if (atkMsg && dk && atkMsg.flags?.[SYS]?.defended?.[dk] === message.id) {
       await atkMsg.update({ [`flags.${SYS}.defended.${dk}`]: _del }).catch(() => {});
+    }
+    if (def.attackMessageId && dk) {
+      for (const m of game.messages ?? []) {
+        if (m.flags?.[SYS]?.defensePrompt?.attackMessageId === def.attackMessageId && m.flags?.[SYS]?.defended?.[dk] === message.id) {
+          await m.update({ [`flags.${SYS}.defended.${dk}`]: _del }).catch(() => {});
+        }
+      }
+    }
+    if (typeof def.attackMessageId === "string" && def.attackMessageId.includes(":sw:")) {
+      const [parentId, rowIdxRaw] = def.attackMessageId.split(":sw:");
+      const swMsg = game.messages.get(parentId);
+      if (swMsg?.flags?.[SYS]?.swarmDefended?.[rowIdxRaw] === message.id) {
+        await swMsg.update({ [`flags.${SYS}.swarmDefended.${rowIdxRaw}`]: _del }).catch(() => {});
+      }
     }
   } else {
     patch[`flags.${SYS}.defense.notes`] = [...(def.notes ?? []), `Реакция оцелота (${verifiedTotal} vs ${dc}): провал.`];
@@ -1614,52 +1661,69 @@ registerGMHandler("treeFortitude", async ({ messageId, checkMessageId, success, 
     const staFrac = rageOn(actor) ? 0.25 : 0.5;
     const staCost = Math.floor(staBefore * staFrac);
     const staAfter = Math.max(0, staBefore - staCost);
-    await actor.update({ "system.sta.value": staAfter }, { vedmakNoSirenHeal: true });
-    await actor.setFlag(SYS, "fortitude", {
-      day: today(),
-      combatId: game.combat?.started ? game.combat.id : null,
-      used: uses + 1
-    });
-    const report = {
-      lines: [
-        `Сила духа (${verifiedTotal} > СЛ ${dc}): удар полностью выдержан — ПЗ и критическое ранение не получены. Потрачено ${staCost} Вын (${staBefore} → ${staAfter}).`
-      ]
-    };
-    const undo = {
-      hp: actor.system.hp.value,
-      sta: staBefore,
-      shield: actor.system.shield?.value ?? 0,
-      removedShieldEffects: [],
-      adrenalineTemp: actor.type === "character" ? (actor.system.adrenaline?.tempHp ?? 0) : null,
-      deathPenalty: actor.system.deathSaves?.penalty ?? 0,
-      monsterArmor: actor.type === "monster" ? (actor.system.armor ?? 0) : null,
-      armorDeltas: [],
-      createdCritIds: [],
-      createdEffectIds: [],
-      wasDead: actor.statuses.has("dead"),
-      markedDead: false,
-      wasDisoriented: actor.statuses.has("disoriented"),
-      wasFallen: Boolean(actor.getFlag(SYS, "fallen")),
-      droppedInvisibility: false,
-      coatSpent: null,
-      attackerUuid: dmg.attacker?.tokenUuid ?? dmg.attacker?.actorUuid ?? null,
-      attackerAdrenaline: null,
-      critAdrenGained: 0,
-      rejuvStaGained: 0,
-      extraAdren: 0,
-      extraAdrenSta: 0
-    };
-    const nextData = { ...foundry.utils.deepClone(dmg), applied: true, reverted: false, treeFortitudeUsed: true, report };
-    const content = await renderTemplate("systems/vedmak/templates/chat/damage.hbs", nextData);
-    await message.update({
-      content,
-      [`flags.${SYS}.damage.applied`]: true,
-      [`flags.${SYS}.damage.reverted`]: false,
-      [`flags.${SYS}.damage.treeFortitudeUsed`]: true,
-      [`flags.${SYS}.damage.report`]: report,
-      [`flags.${SYS}.damage.undo`]: undo
-    });
-    return { ok: true, negated: true };
+    const fortitudeBefore = foundry.utils.deepClone(actor.getFlag(SYS, "fortitude") ?? null);
+    let staUpdated = false;
+    let flagUpdated = false;
+    try {
+      await actor.update({ "system.sta.value": staAfter }, { vedmakNoSirenHeal: true });
+      staUpdated = true;
+      await actor.setFlag(SYS, "fortitude", {
+        day: today(),
+        combatId: game.combat?.started ? game.combat.id : null,
+        used: uses + 1
+      });
+      flagUpdated = true;
+      const report = {
+        lines: [
+          `Сила духа (${verifiedTotal} > СЛ ${dc}): удар полностью выдержан — ПЗ и критическое ранение не получены. Потрачено ${staCost} Вын (${staBefore} → ${staAfter}).`
+        ]
+      };
+      const undo = {
+        hp: actor.system.hp.value,
+        sta: staBefore,
+        shield: actor.system.shield?.value ?? 0,
+        removedShieldEffects: [],
+        adrenalineTemp: actor.type === "character" ? (actor.system.adrenaline?.tempHp ?? 0) : null,
+        deathPenalty: actor.system.deathSaves?.penalty ?? 0,
+        monsterArmor: actor.type === "monster" ? (actor.system.armor ?? 0) : null,
+        armorDeltas: [],
+        createdCritIds: [],
+        createdEffectIds: [],
+        wasDead: actor.statuses.has("dead"),
+        markedDead: false,
+        wasDisoriented: actor.statuses.has("disoriented"),
+        wasFallen: Boolean(actor.getFlag(SYS, "fallen")),
+        wasFortitude: true,
+        fortitudeBefore,
+        droppedInvisibility: false,
+        coatSpent: null,
+        attackerUuid: dmg.attacker?.tokenUuid ?? dmg.attacker?.actorUuid ?? null,
+        attackerAdrenaline: null,
+        critAdrenGained: 0,
+        rejuvStaGained: 0,
+        extraAdren: Number(dmg.extraAdren) || 0,
+        extraAdrenSta: Number(dmg.extraAdrenSta) || 0
+      };
+      const nextData = { ...foundry.utils.deepClone(dmg), applied: true, reverted: false, treeFortitudeUsed: true, report };
+      const content = await renderTemplate("systems/vedmak/templates/chat/damage.hbs", nextData);
+      await message.update({
+        content,
+        [`flags.${SYS}.damage.applied`]: true,
+        [`flags.${SYS}.damage.reverted`]: false,
+        [`flags.${SYS}.damage.treeFortitudeUsed`]: true,
+        [`flags.${SYS}.damage.report`]: report,
+        [`flags.${SYS}.damage.undo`]: undo
+      });
+      return { ok: true, negated: true };
+    } catch (err) {
+      const rollback = {};
+      if (staUpdated) rollback["system.sta.value"] = staBefore;
+      if (flagUpdated) rollback[`flags.${SYS}.fortitude`] = fortitudeBefore ?? _del;
+      if (Object.keys(rollback).length) {
+        await actor.update(rollback, { vedmakNoSirenHeal: true, vedmakUndoDamage: true, vedmakNoHealGlyph: true }).catch(() => {});
+      }
+      throw err;
+    }
   }
   const notes = [...(dmg.notes ?? []), `Сила духа (${verifiedTotal} vs СЛ ${dc}): не удалось выдержать удар.`];
   const nextData = { ...foundry.utils.deepClone(dmg), treeFortitudeUsed: true, notes };
@@ -1734,34 +1798,56 @@ registerGMHandler("treeClarity", async ({ messageId, checkMessageId, mode, total
   const reduction = Math.max(0, Math.floor(verifiedTotal) - 16);
 
   if (mode === "defense") {
-    const { CRIT_LEVELS, critLevelFor } = await import("../config/combat.mjs");
+    const [{ CRIT_LEVELS, critLevelFor }, { schoolPerkOutcome }] = await Promise.all([
+      import("../config/combat.mjs"),
+      import("./school-perks.mjs")
+    ]);
     const newMargin = Number(def.margin) - reduction;
     const newTotal = Number(def.total ?? 0) + reduction;
     const newHit = def.defense === "dispel" ? newMargin >= 0 : newMargin > 0;
+    const newDamageOnBlock = !newHit && def.defense === "brawlBlock" && !def.attack?.noDamage && !def.attack?.weapon?.unarmed;
+    const newFixedLocation = newDamageOnBlock
+      ? (["rightArm", "leftArm"].includes(def.fixedLocation) ? def.fixedLocation : (Math.random() < 0.5 ? "rightArm" : "leftArm"))
+      : (def.attack?.fixedLocation || "");
     const critAllowed = !def.attack?.spell || def.attack?.spell?.canCrit;
     const afterHit = newHit ? (def.attack?.weapon?.ammo?.afterHit ?? 0) : 0;
-    const newCritLevel = newHit && critAllowed && !def.auto && !def.attack?.noDamage && !def.damageOnBlock
+    let newCritLevel = newHit && critAllowed && !def.auto && !def.attack?.noDamage && !newDamageOnBlock
       ? critLevelFor(newMargin + afterHit) : null;
+    const attackForPerk = def.attack?.source
+      ? def.attack
+      : { ...def.attack, source: def.attack?.weapon?.id ? { kind: "weapon", itemId: def.attack.weapon.id } : null };
+    const perk = schoolPerkOutcome({
+      attack: attackForPerk, defender: def.defender, hit: newHit, critLevel: newCritLevel, margin: newMargin,
+      defense: def.defense, defenseItemId: def.defenseItemId ?? null, damageOnBlock: newDamageOnBlock
+    });
+    newCritLevel = newDamageOnBlock ? null : perk.critLevel;
     const newCritLabel = newCritLevel ? CRIT_LEVELS[newCritLevel].label : "";
-    const newCanDamage = (newHit || !!def.damageOnBlock) && !def.attack?.noDamage;
+    const newCanDamage = (newHit || newDamageOnBlock) && !def.attack?.noDamage;
     const newCanApplyEffects = newHit && !!def.attack?.spell && def.attack?.noDamage
       && !!(def.attack.spell.statuses?.length || def.attack.spell.regen || def.attack.spell.hex || def.attack.spell.buff);
     const note = reduction > 0
-      ? `Боевая ясность (${verifiedTotal}): превышение атаки снижено на ${reduction}${!newHit ? " — попадание отменено!" : newCritLevel !== def.critLevel ? ` (крит: ${newCritLabel || "снят"})` : ""}.`
+      ? `Боевая ясность (${verifiedTotal}): превышение атаки снижено на ${reduction}${!newHit ? (newDamageOnBlock ? " — удар принят на руку!" : " — попадание отменено!") : newCritLevel !== def.critLevel ? ` (крит: ${newCritLabel || "снят"})` : ""}.`
       : `Боевая ясность (${verifiedTotal}): итог не выше 16.`;
+    const extraNotes = [...(def.notes ?? []), note];
+    if (newDamageOnBlock && !def.damageOnBlock) extraNotes.push("Удар принят на руку: урон по подставленной конечности, броня работает.");
     const patch = {
       [`flags.${SYS}.defense.treeClarityUsed`]: true,
       [`flags.${SYS}.defense.margin`]: newMargin,
       [`flags.${SYS}.defense.total`]: newTotal,
       [`flags.${SYS}.defense.hit`]: newHit,
+      [`flags.${SYS}.defense.damageOnBlock`]: newDamageOnBlock,
+      [`flags.${SYS}.defense.fixedLocation`]: newFixedLocation,
       [`flags.${SYS}.defense.critLevel`]: newCritLevel,
       [`flags.${SYS}.defense.critLabel`]: newCritLabel,
       [`flags.${SYS}.defense.canDamage`]: newCanDamage,
       [`flags.${SYS}.defense.canApplyEffects`]: newCanApplyEffects,
+      [`flags.${SYS}.defense.schoolPerk`]: perk.offer,
+      [`flags.${SYS}.defense.treeCripple`]: crippleOutcome(def.attack, newHit, newMargin),
+      [`flags.${SYS}.defense.treeIgnore`]: newDamageOnBlock ? null : (def.treeIgnoreUsed ? def.treeIgnore : ignoreBlowOffer(def.defender, newCritLevel)),
       [`flags.${SYS}.defense.hitStatusLabel`]: newHit ? (def.hitStatusLabel ?? "") : "",
       [`flags.${SYS}.defense.showHitText`]: newHit && !!def.attack?.hitText,
       [`flags.${SYS}.defense.stunSave`]: newHit && def.attack?.stunSaveMod !== null && def.attack?.stunSaveMod !== undefined && !!def.attack?.noDamage,
-      [`flags.${SYS}.defense.notes`]: [...(def.notes ?? []), note]
+      [`flags.${SYS}.defense.notes`]: extraNotes
     };
     await message.update(patch);
     const data = foundry.utils.deepClone(message.flags[SYS].defense);
@@ -1778,6 +1864,8 @@ registerGMHandler("treeClarity", async ({ messageId, checkMessageId, mode, total
   const nextFumbleText = newVal > 0 ? fumbleText(fKind, newVal) : "";
   const nextFumbleAuto = !!(newVal > 0 && fumbleEffect(fKind, newVal));
   const nextFumble = newVal > 0 ? { ...(atk.fumble ?? { kind: fKind }), value: newVal } : null;
+  const rollBase = Number(atk.roll?.base);
+  const nextTotal = Number.isFinite(rollBase) ? Math.max(Math.min(rollBase, 0), rollBase - newVal) : atk.roll?.total;
   const note = reduction > 0
     ? (newVal === 0
       ? `Боевая ясность (${verifiedTotal}): провал полностью погашен (${oldVal} → 0)!`
@@ -1786,12 +1874,23 @@ registerGMHandler("treeClarity", async ({ messageId, checkMessageId, mode, total
   const patch = {
     [`flags.${SYS}.attack.treeClarityUsed`]: true,
     [`flags.${SYS}.attack.fumbleText`]: nextFumbleText,
+    [`flags.${SYS}.attack.fumbleLabel`]: newVal > 0 ? (atk.fumbleLabel ?? "") : "",
     [`flags.${SYS}.attack.fumbleAuto`]: nextFumbleAuto,
     [`flags.${SYS}.attack.fumble`]: nextFumble,
+    [`flags.${SYS}.attack.roll.fumble`]: newVal > 0,
     [`flags.${SYS}.attack.roll.fumbleValue`]: newVal,
+    [`flags.${SYS}.attack.roll.fumbleDice`]: newVal > 0 ? (atk.roll?.fumbleDice ?? []) : [],
+    ...(Number.isFinite(nextTotal) ? { [`flags.${SYS}.attack.roll.total`]: nextTotal } : {}),
     [`flags.${SYS}.attack.notes`]: [...(atk.notes ?? []), note]
   };
   await message.update(patch);
+  if (Number.isFinite(nextTotal)) {
+    for (const m of game.messages ?? []) {
+      if (m.flags?.[SYS]?.defensePrompt?.attackMessageId === message.id && m.flags?.[SYS]?.attack) {
+        await m.update({ [`flags.${SYS}.attack.roll.total`]: nextTotal }).catch(() => {});
+      }
+    }
+  }
   const data = foundry.utils.deepClone(message.flags[SYS].attack);
   const content = await renderTemplate("systems/vedmak/templates/chat/attack.hbs", { ...data, hasTargets: (data.targets?.length ?? 0) > 0 });
   await message.update({ content });
@@ -2287,7 +2386,7 @@ async function applySocial(tree, target, source) {
       name: "Коварство", img: "icons/skills/social/theft-pickpocket-bribery-brown.webp",
       description: `Ехидное замечание «${esc(source?.name ?? "")}»: −${tree.value} к Соблазнению, Убеждению, Лидерству, Запугиванию и Харизме.`,
       duration: { value: 3600, units: "seconds", expiry: null },
-      changes: ["seduction", "persuasion", "leadership", "intimidation", "charisma"].map(k => ({ key: `system.skills.${k}.mod`, type: "add", value: String(-tree.value), phase: "initial" })),
+      system: { changes: ["seduction", "persuasion", "leadership", "intimidation", "charisma"].map(k => ({ key: `system.skills.${k}.mod`, type: "add", value: String(-tree.value), phase: "initial" })) },
       flags: { [SYS]: { insidious: true } }
     }]);
   }

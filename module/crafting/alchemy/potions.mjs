@@ -8,6 +8,7 @@ import { performCheck, dialogCheck } from "../../dice/check.mjs";
 import { resolveActor } from "../../core/sockets.mjs";
 import { registerChatAction, registerLazyChatAction } from "../../core/chat-actions.mjs";
 import { startNow, timeIsUp, deleteEffectsSafe, hpBonusOf } from "../../core/effect-lifecycle.mjs";
+import { hasLiveMaintainOptional } from "../../magic/timed.mjs";
 import { applyStatus } from "../../combat/damage.mjs";
 import { alchemyAuto, anyoneCanDrink, rollCount } from "../../config/alchemy-auto.mjs";
 import { peEnabled } from "../../config/performance-enhancing.mjs";
@@ -15,7 +16,7 @@ import { aggregateDiseaseFlags } from "../../config/diseases-flags.mjs";
 import { rollDeathSave } from "../../combat/saves.mjs";
 import { abilityLevel } from "../craft.mjs";
 import { applyVision, healCritDialog, nearestBerserkTarget } from "../alchemy-triggers.mjs";
-import { inCombat, spendOne, esc } from "../../util.mjs";
+import { inCombat, spendOne, esc, once } from "../../util.mjs";
 import {
   card, enduranceCheck, baseAlchemyName, activeCardActions, markAlchemyCardFlag,
   isMutant, statusLabel, roundsText, spanText, TRIGGER_KEYS, alchemyEffects, alchemyEffect, exclusive
@@ -249,8 +250,16 @@ export async function drink(actor, item, { skipDialog = false, transmutate = tru
     lines.push(`Свободно ${free} ед. веса: +${sp} ПБ всех частей тела.`);
   }
   if (!toxicityBlocked && auto.doubleEnc) {
-    fx("system.fx.enc", actor.system.derived.enc ?? 0);
-    lines.push(`Переносимый вес: ${(actor.system.derived.enc ?? 0) * 2}.`);
+    // При повторном приёме «Отвара из беса» исключаем уже действующий бонус того же отвара,
+    // чтобы грузоподъёмность обновлялась (2×), а не разгонялась 2× → 3× → 4×
+    const prevEncBonus = alchemyEffects(actor)
+      .filter(e => e.active && baseAlchemyName(e.flags?.vedmak?.alchemy?.itemName) === sameBase)
+      .reduce((sum, e) => sum + (e.system?.changes ?? [])
+        .filter(c => c.key === "system.fx.enc")
+        .reduce((s, c) => s + (Number(c.value) || 0), 0), 0);
+    const baseEnc = Math.max(0, (actor.system.derived.enc ?? 0) - prevEncBonus);
+    fx("system.fx.enc", baseEnc);
+    lines.push(`Переносимый вес: ${baseEnc * 2}.`);
   }
   // Временные ПЗ (u.heal): гарантируем бонус к максимуму ПЗ на эффекте, чтобы effect-lifecycle откатил их при истечении
   if (!toxicityBlocked && tempHealVal > 0) {
@@ -408,12 +417,15 @@ export async function drink(actor, item, { skipDialog = false, transmutate = tru
     lines.push("Передозировка токсичности: порог превышен — положительные эффекты состава не действуют!");
   }
   // Сверх максимума ПЗ эликсир даёт и сами ПЗ («Анаболические стероиды», «Укрепитель» и любой бафф system.fx.hp): максимум уже поднят эффектом
-  const hpGain = toxicityBlocked ? 0 : (hpNowVal || (!tempHealVal ? hpBonusOf(changes) : 0));
+  const fxHpBonus = toxicityBlocked ? 0 : hpBonusOf(changes);
+  const hpGain = toxicityBlocked ? 0 : (hpNowVal || (!tempHealVal ? fxHpBonus : 0));
   if (hpGain > 0) {
     const hp = actor.system.hp;
     const value = Math.min(hp.max, hp.value + hpGain);
     if (value > hp.value) {
-      await actor.update({ "system.hp.value": value });
+      // Временный бонус к макс. ПЗ (system.fx.hp) — не лечение: Глиф восстановления не должен добавлять постоянные ПЗ
+      const isTempHpGrant = !hpNowVal && fxHpBonus > 0;
+      await actor.update({ "system.hp.value": value }, isTempHpGrant ? { vedmakNoHealGlyph: true } : {});
       lines.push(`+${value - hp.value} ПЗ (${value} из ${hp.max}).`);
     }
   }
@@ -436,7 +448,7 @@ export async function drink(actor, item, { skipDialog = false, transmutate = tru
     const hp = actor.system.hp;
     const nextHp = Math.min(hp.max, hp.value + tempHealVal);
     if (nextHp > hp.value) {
-      await actor.update({ "system.hp.value": nextHp });
+      await actor.update({ "system.hp.value": nextHp }, { vedmakNoHealGlyph: true });
       lines.push(`+${nextHp - hp.value} временных ПЗ (${nextHp} из ${hp.max}; откатятся при истечении эффекта).`);
     }
   }
@@ -580,41 +592,61 @@ Hooks.on("updateActor", (actor, changes, options, userId) => {
 /* --------------------------------- Мутаген --------------------------------- */
 
 export async function applyMutagen(actor, item) {
+  if (!actor || !item) return null;
   const s = item.system;
-  if (s.applied) return ui.notifications.info(`«${item.name}» уже принят.`);
-  // Вживлённые руны и глифы гнёзд мутагенов не занимают
-  const applied = actor.items.filter(i => i.type === "alchemical" && i.system.isMutagen && i.system.applied && !i.flags?.vedmak?.implant).length;
-  if (applied >= CRAFTING.mutagenLimit) return ui.notifications.warn(`Уже принято ${applied} мутагена — больше нельзя.`);
-  const ok = await DialogV2.confirm({
-    window: { title: item.name },
-    content: `<p>${esc(s.effect)}</p><p>Час подготовки и проверка Алхимии со СЛ <b>${s.mutagen.dc}</b>. Эффект постоянный, удалить мутаген нельзя.</p>
-      ${isMutant(actor) ? "" : "<p class=\"warn\">Персонаж не мутант: мутаген отравит его (Стойкость или Первая помощь СЛ 18). Маг со способностью «Мутация» может мутировать подопытного.</p>"}`
+  if (s.applied || item.flags?.vedmak?.mutagen?.applied) return ui.notifications.info(`«${item.name}» уже принят.`);
+  return once(actor, `applyMutagen:${item.id}`, async () => {
+    // Вживлённые руны и глифы гнёзд мутагенов не занимают
+    const countApplied = () => actor.items.filter(i => i.type === "alchemical" && i.system.isMutagen && i.system.applied && !i.flags?.vedmak?.implant).length;
+    const applied = countApplied();
+    if (applied >= CRAFTING.mutagenLimit) return ui.notifications.warn(`Уже принято ${applied} мутагена — больше нельзя.`);
+    const ok = await DialogV2.confirm({
+      window: { title: item.name },
+      content: `<p>${esc(s.effect)}</p><p>Час подготовки и проверка Алхимии со СЛ <b>${s.mutagen.dc}</b>. Эффект постоянный, удалить мутаген нельзя.</p>
+        ${isMutant(actor) ? "" : "<p class=\"warn\">Персонаж не мутант: мутаген отравит его (Стойкость или Первая помощь СЛ 18). Маг со способностью «Мутация» может мутировать подопытного.</p>"}`
+    });
+    if (!ok) return null;
+    const check = await dialogCheck({ actor, title: `Мутаген: ${item.name}`, parts: buildSkillParts(actor, "alchemy"), dc: s.mutagen.dc });
+    if (!check) return null;
+
+    return exclusive(actor, async () => {
+      const liveItem = actor.items.get(item.id);
+      if (!liveItem || (Number(liveItem.system?.quantity ?? 1) || 0) <= 0) {
+        return ui.notifications.warn("Мутаген больше не найден в инвентаре.");
+      }
+      const liveSys = liveItem.system;
+      if (liveSys.applied || liveItem.flags?.vedmak?.mutagen?.applied) {
+        return ui.notifications.info(`«${liveItem.name}» уже принят.`);
+      }
+      if (!check.success) {
+        await spendOne(liveItem);
+        return card(actor, liveItem.name, ["Подготовка не удалась — мутаген испорчен."], { subtitle: ALCHEMY_KINDS.mutagen });
+      }
+      if (!isMutant(actor)) {
+        await applyStatus(actor, "poisoned");
+        await spendOne(liveItem);
+        return card(actor, liveItem.name, ["Простые люди и нелюди не могут использовать мутагены: персонаж отравлен (Стойкость или Первая помощь СЛ 18)."],
+          { subtitle: ALCHEMY_KINDS.mutagen, buttons: [{ action: "mutagenSave", label: "Стойкость СЛ 18" }] });
+      }
+      // Повторно проверяем лимит гнёзд мутагенов ПОСЛЕ асинхронных окон и броска
+      const appliedNow = countApplied();
+      if (appliedNow >= CRAFTING.mutagenLimit) {
+        return ui.notifications.warn(`Уже принято ${appliedNow} мутагена — больше нельзя.`);
+      }
+      if ((liveSys.quantity ?? 1) > 1) {
+        await liveItem.update({ "system.quantity": liveSys.quantity - 1 });
+        const data = liveItem.toObject();
+        delete data._id;
+        data.system.quantity = 1;
+        data.system.applied = true;
+        await actor.createEmbeddedDocuments("Item", [data]);
+      } else {
+        await liveItem.update({ "system.applied": true });
+      }
+      return card(actor, liveItem.name, [liveSys.effect, `Малая мутация: ${liveSys.mutagen.minor}.`],
+        { subtitle: "Мутаген принят", flags: { fx: { kind: "drink", color: liveSys.mutagen.color || "red" } } });
+    });
   });
-  if (!ok) return null;
-  const check = await dialogCheck({ actor, title: `Мутаген: ${item.name}`, parts: buildSkillParts(actor, "alchemy"), dc: s.mutagen.dc });
-  if (!check) return null;
-  if (!check.success) {
-    await spendOne(item);
-    return card(actor, item.name, ["Подготовка не удалась — мутаген испорчен."], { subtitle: ALCHEMY_KINDS.mutagen });
-  }
-  if (!isMutant(actor)) {
-    await applyStatus(actor, "poisoned");
-    await spendOne(item);
-    return card(actor, item.name, ["Простые люди и нелюди не могут использовать мутагены: персонаж отравлен (Стойкость или Первая помощь СЛ 18)."],
-      { subtitle: ALCHEMY_KINDS.mutagen, buttons: [{ action: "mutagenSave", label: "Стойкость СЛ 18" }] });
-  }
-  if ((s.quantity ?? 1) > 1) {
-    await item.update({ "system.quantity": s.quantity - 1 });
-    const data = item.toObject();
-    delete data._id;
-    data.system.quantity = 1;
-    data.system.applied = true;
-    await actor.createEmbeddedDocuments("Item", [data]);
-  } else {
-    await item.update({ "system.applied": true });
-  }
-  return card(actor, item.name, [s.effect, `Малая мутация: ${s.mutagen.minor}.`],
-    { subtitle: "Мутаген принят", flags: { fx: { kind: "drink", color: s.mutagen.color || "red" } } });
 }
 
 /** Кнопка «Стойкость» в карточке хода и алхимии под зельем берсерка / ловушкой «Бешенство». */
@@ -713,8 +745,14 @@ export function expireAlchemy(actor) {
   return exclusive(actor, async () => {
     const lines = [];
     // v14 помечает `duration.expired` уже после хуков системы (Combat#_onStartTurn идёт раньше обновления реестра),
-    // поэтому срок проверяем так же, как у магии, — по остатку на сейчас, иначе зелье жило бы лишний ход
-    const expired = actor.effects.filter(e => (e.flags?.vedmak?.alchemy || e.flags?.vedmak?.spellBuff || e.flags?.vedmak?.leshenPenalty) && timeIsUp(e));
+    // поэтому срок проверяем так же, как у магии, — по остатку на сейчас, иначе зелье жило бы лишний ход.
+    // Продлеваемые заклинания (`maintainOptional` и связанные с ними `spellBuff`) пропускаем: их продление/снятие ведёт magicStartOfTurn.
+    const expired = actor.effects.filter(e => {
+      const f = e.flags?.vedmak;
+      if (!f || !(f.alchemy || f.spellBuff || f.leshenPenalty)) return false;
+      if (f.maintainOptional || (f.spellBuff && hasLiveMaintainOptional(e))) return false;
+      return timeIsUp(e);
+    });
     if (expired.length) {
       lines.push(...expired.map(e => `${e.name}: действие закончилось.`));
       // ПЗ после баффа с бонусом урезаются здесь же и с ожиданием (иначе гонка с уроном за ход)

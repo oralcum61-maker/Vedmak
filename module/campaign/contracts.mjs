@@ -569,8 +569,8 @@ export async function rollNpcRecognition(factionId, actor) {
   const eff = effectiveStandingInfo(fac, actor);
   const raceStatus = actor.system?.derived?.social?.label || "стандартный расовый статус";
   const verdict = recognized
-    ? `<b>УЗНАЛ!</b> Молва опережает героя — действуют модификаторы «${esc(fac.name)}»: <b>${esc(eff.info.label)} (${eff.signed})</b> (${esc(eff.info.socialHint)}), перекрывая расовые предрассудки.`
-    : `<b>Не узнал.</b> НИП относится к «${esc(actor.name)}» как к незнакомцу — действует обычный региональный статус расы: <b>${esc(raceStatus)}</b>.`;
+    ? `УЗНАЛ! Молва опережает героя — действуют модификаторы «${fac.name}»: ${eff.info.label} (${eff.signed}) (${eff.info.socialHint}), перекрывая расовые предрассудки.`
+    : `Не узнал. НИП относится к «${actor.name}» как к незнакомцу — действует обычный региональный статус расы: ${raceStatus}.`;
   await postCard({
     template: "systems/vedmak/templates/chat/alchemy.hbs",
     data: {

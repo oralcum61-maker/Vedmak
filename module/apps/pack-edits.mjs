@@ -38,13 +38,23 @@ async function storeFor(type, create = true) {
   return storePending.get(type);
 }
 
-/** Записать копию (заменяя прежнюю). */
+/** Записать копию (заменяя прежнюю, с откатом при ошибке создания). */
 async function writeCopy(type, data) {
   const store = await storeFor(type);
   if (!store) return null;
+  const Cls = docClass(type);
   const old = await store.getDocument(data._id);
+  const backup = old ? old.toObject() : null;
   if (old) await old.delete({ vedmakPackEdit: true });
-  return docClass(type).create(data, { pack: store.collection, keepId: true, vedmakPackEdit: true });
+  try {
+    return await Cls.create(data, { pack: store.collection, keepId: true, vedmakPackEdit: true });
+  } catch (err) {
+    if (backup) {
+      await Cls.create(backup, { pack: store.collection, keepId: true, vedmakPackEdit: true })
+        .catch(rbErr => console.error("vedmak | откат копии правки компендиума", rbErr));
+    }
+    throw err;
+  }
 }
 
 /* ------------------------------ Возврат правок ------------------------------ */
@@ -79,30 +89,55 @@ export async function restoreEdits({ force = null } = {}) {
   const list = await copies();
   const restored = [];
   const relock = new Map();
-  for (const { copy, flag, type } of list) {
-    if (force && !force.has(copy.uuid)) continue;
-    const pack = game.packs.get(flag.pack);
-    if (!pack) continue;
-    const index = await pack.getIndex({ fields: ["_stats.modifiedTime", "folder"] });
-    const cur = index.get(copy.id);
-    const fresh = !cur || cur._stats?.modifiedTime !== flag.sysModified;
-    if (!force && !(flag.deleted ? !!cur : fresh)) continue;
-    if (pack.locked) { relock.set(pack.collection, pack); await pack.configure({ locked: false }); }
-    try {
-      if (cur) await (await pack.getDocument(copy.id))?.delete({ vedmakPackEdit: true });
-      if (!flag.deleted) {
-        const data = restoreData(copy);
-        // Папка — та, где запись сейчас; новой записи — своя, если такая папка в компендиуме есть
-        data.folder = cur ? cur.folder ?? null : pack.folders.has(data.folder) ? data.folder : null;
-        const made = await docClass(type).create(data, { pack: pack.collection, keepId: true, vedmakPackEdit: true });
-        await copy.update({ [`flags.${SYS}.packEdit.sysModified`]: made?._stats?.modifiedTime ?? null }, { vedmakPackEdit: true });
+  try {
+    for (const { copy, flag, type } of list) {
+      if (force && !force.has(copy.uuid)) continue;
+      const pack = game.packs.get(flag.pack);
+      if (!pack) continue;
+      const index = await pack.getIndex({ fields: ["_stats.modifiedTime", "folder"] });
+      const cur = index.get(copy.id);
+      const fresh = !cur || cur._stats?.modifiedTime !== flag.sysModified;
+      if (!force && !(flag.deleted ? !!cur : fresh)) continue;
+      if (pack.locked) {
+        await pack.configure({ locked: false });
+        relock.set(pack.collection, pack);
       }
-      restored.push(`${copy.name} — ${pack.title}`);
-    } catch (err) {
-      console.error(`vedmak | возврат правки «${copy.name}»`, err);
+      try {
+        const Cls = docClass(type);
+        if (flag.deleted) {
+          if (cur) await (await pack.getDocument(copy.id))?.delete({ vedmakPackEdit: true });
+        } else {
+          const data = restoreData(copy);
+          // Папка — та, где запись сейчас; новой записи — своя, если такая папка в компендиуме есть
+          data.folder = cur ? cur.folder ?? null : pack.folders.has(data.folder) ? data.folder : null;
+          // Предварительная проверка схемы TypeDataModel ДО удаления существующей записи компендиума
+          new Cls(foundry.utils.deepClone(data), { pack: pack.collection });
+          const existingDoc = cur ? await pack.getDocument(copy.id) : null;
+          const backup = existingDoc ? existingDoc.toObject() : null;
+          if (existingDoc) await existingDoc.delete({ vedmakPackEdit: true });
+          let made;
+          try {
+            made = await Cls.create(data, { pack: pack.collection, keepId: true, vedmakPackEdit: true });
+            if (!made) throw new Error(`Не удалось создать запись «${copy.name}» в компендиуме ${pack.collection}`);
+          } catch (createErr) {
+            if (backup) {
+              await Cls.create(backup, { pack: pack.collection, keepId: true, vedmakPackEdit: true })
+                .catch(rbErr => console.error(`vedmak | откат записи «${copy.name}» в компендиум`, rbErr));
+            }
+            throw createErr;
+          }
+          await copy.update({ [`flags.${SYS}.packEdit.sysModified`]: made._stats?.modifiedTime ?? null }, { vedmakPackEdit: true });
+        }
+        restored.push(`${copy.name} — ${pack.title}`);
+      } catch (err) {
+        console.error(`vedmak | возврат правки «${copy.name}»`, err);
+      }
+    }
+  } finally {
+    for (const pack of relock.values()) {
+      await pack.configure({ locked: true }).catch(err => console.error(`vedmak | не удалось запереть компендиум ${pack.collection}`, err));
     }
   }
-  for (const pack of relock.values()) await pack.configure({ locked: true });
   return restored;
 }
 

@@ -81,7 +81,8 @@ export async function performCast(actor, item, cfg, targets) {
   const paid = focus && payCost ? Math.max(1, payCost - focus) : payCost;
   const vigor = Math.max(0, d.vigor + (cfg.placeOfPower ? 5 : 0) - (cfg.dimeritium || 0));
   const { used } = vigorUsed(actor);
-  const overload = vamp ? 0 : Math.max(0, used + paid - vigor);
+  // Прирост перегрузки только за этот бросок: 0-стоимость не перегружает, уже оплаченная перегрузка не штрафуется повторно
+  const overload = vamp || !(paid > 0) ? 0 : Math.max(0, (used + paid) - Math.max(vigor, used));
   // Вампирская магия (homebrew v3): ОК, а если их не хватает — остаток Выносливостью, 2 Вын за 1 ОК; «за Вын» —
   // только Выносливостью. Цена «Теневого рывка» и других заклинаний с ценой в Вын — как написано.
   const wantBlood = vamp && cfg.payWith === "blood" && s.resource !== "sta";
@@ -102,9 +103,15 @@ export async function performCast(actor, item, cfg, targets) {
       notes.push(`Не хватило в сумке: ${ingRes.missing.map(x => `${x.name} (${x.spent}/${x.need})`).join(", ")}.`);
     }
   }
-  // Порог крови: сколько ОК за раунд вампир пропускает без вреда; сверх — 5 ПЗ сквозь броню за каждое и «Кровавый провал»
+  if (Array.isArray(cfg.ritualNotes) && cfg.ritualNotes.length) {
+    for (const line of cfg.ritualNotes) {
+      if (typeof line === "string" && line.trim()) notes.push(line.trim());
+    }
+  }
+  // Порог крови: сколько ОК за раунд вампир пропускает без вреда; сверх — 5 ПЗ сквозь броню за каждое новое очко и «Кровавый провал»
   const threshold = vamp && actor.type === "character" ? (actor.system.blood?.threshold ?? 0) : 0;
-  const bloodOver = threshold ? Math.max(0, bloodSpentThisRound(actor) + bloodPaid - threshold) : 0;
+  const bloodUsed = threshold ? bloodSpentThisRound(actor) : 0;
+  const bloodOver = threshold && bloodPaid > 0 ? Math.max(0, (bloodUsed + bloodPaid) - Math.max(threshold, bloodUsed)) : 0;
   const staAfter = actor.system.sta.value - staPaid;
   const update = { "system.sta.value": staAfter };
   if (payBlood) update["system.blood.value"] = actor.system.blood.value - bloodPaid;
@@ -151,6 +158,11 @@ export async function performCast(actor, item, cfg, targets) {
   if (ley?.element === "water" && s.element === "water") parts.push({ label: "Лей-линия Воды", value: 2 });
   if (necroGate) parts.push({ label: "Врата духов (некромантия)", value: 2 });
   parts.push(...statusRollMods(actor, "skill", { skill: skillKey }));
+  if (Array.isArray(cfg.extraParts)) {
+    for (const ep of cfg.extraParts) {
+      if (ep?.label && Number(ep.value)) parts.push({ label: String(ep.label), value: Number(ep.value) });
+    }
+  }
   if (cfg.mod) parts.push({ label: "Модификатор", value: cfg.mod });
 
   let dc = cfg.dc === "" || cfg.dc === null || cfg.dc === undefined ? null : Number(cfg.dc);

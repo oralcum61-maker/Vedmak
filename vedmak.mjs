@@ -100,10 +100,12 @@ import {
   npcForgeLazyApi, downtimeLazyApi, chaseStealthLazyApi, travelLazyApi, tomeProceduresLazyApi,
   partyBestiaryLazyApi, registerPartyBestiaryUiLazy,
   clocksLazyApi, soundboardLazyApi, handoutsLazyApi, registerGmLiveToolsLazy,
+  ritualMasterLazyApi, atmosphereLazyApi,
   campaignHubLazyApi, gmGeneratorsLazyApi, commandPaletteLazyApi, gmQuickLazyApi, verbalDuelLazyApi,
   registerCampaignToolsUiLazy,
   tomesLazyApi, registerTomesUiLazy,
-  partyJournalLazyApi, playerTradeLazyApi, partyTransportLazyApi, trophiesLazyApi, wantedPostersLazyApi
+  partyJournalLazyApi, playerTradeLazyApi, partyTransportLazyApi, trophiesLazyApi, wantedPostersLazyApi,
+  cachedLoader
 } from "./module/apps/lazy-ui.mjs";
 import {
   contractsLazyApi, wantedLazyApi, diseasesLazyApi, bankLazyApi, estateLazyApi,
@@ -125,12 +127,10 @@ import { registerContainerHooks, putInto, takeOut, chooseContainer } from "./mod
 import { isContainer, containerOf, containerContents, carriedItemWeight } from "./module/config/containers.mjs";
 import { registerLightHooks, toggleLightSource, isLightSource, activeLightSources } from "./module/character/light.mjs";
 
-let fumblesPromise = null;
-const loadFumbles = () => (fumblesPromise ??= import("./module/combat/fumbles.mjs"));
+const loadFumbles = cachedLoader(() => import("./module/combat/fumbles.mjs"));
 const applyFumbleLazy = (...args) => loadFumbles().then(m => m.applyFumble(...args));
 
-let schoolPerksPromise = null;
-const loadSchoolPerks = () => (schoolPerksPromise ??= import("./module/combat/school-perk-actions.mjs"));
+const loadSchoolPerks = cachedLoader(() => import("./module/combat/school-perk-actions.mjs"));
 
 // Способности древа (PLAN 4.353): кнопки и обработчики ведущего — лениво, гашение кнопок — сразу
 const loadTreeAbilities = () => import("./module/combat/tree-abilities.mjs");
@@ -233,6 +233,7 @@ Hooks.once("init", () => {
   registerSchoolPerkHooksLazy();
   registerTreeAbilityHooksLazy();
   registerLazyChatAction("applyFumble", loadFumbles);
+  registerLazyGMHandler("markFumbleApplied", loadFumbles);
   registerLazyChatAction("dimeritiumSpasm", () => import("./module/magic/dimeritium.mjs"));
   registerImmortalityLazy();
   registerTacticsHandlersLazy();
@@ -397,6 +398,9 @@ Hooks.once("init", () => {
     bestiary: partyBestiaryLazyApi,
     clocks: clocksLazyApi,
     soundboard: soundboardLazyApi,
+    atmosphere: atmosphereLazyApi,
+    rituals: ritualMasterLazyApi,
+    ritualMaster: ritualMasterLazyApi,
     handouts: handoutsLazyApi,
     tomes: tomesLazyApi,
     partyJournal: partyJournalLazyApi,

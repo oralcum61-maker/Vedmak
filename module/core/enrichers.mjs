@@ -447,7 +447,7 @@ async function handleCheckClick(payload, event, forcePartyPrompt = false) {
   if (!actor) return ui.notifications.warn("Выделите токен персонажа или назначьте своего персонажа, чтобы сделать проверку.");
   const opts = {
     dc: payload.dc ?? undefined,
-    extra: payload.mod || 0,
+    mod: payload.mod || 0,
     skipDialog: !!event.shiftKey
   };
   if (payload.kind === "skill") return actor.rollSkill(payload.key, opts);
@@ -629,7 +629,11 @@ async function onEnricherClick(event) {
       img = byActor.img;
       if (!title) title = String(byActor.getFlag("vedmak", "hiddenName") || byActor.name);
     }
-    const m = await import("../apps/handouts-spotlight.mjs");
+    const [{ ensureRareCss }, m] = await Promise.all([
+      import("../apps/lazy-ui.mjs"),
+      import("../apps/handouts-spotlight.mjs")
+    ]);
+    await ensureRareCss();
     return m.showArtSpotlight({ img, title, subtitle: payload.subtitle || "" });
   }
   if (cmd === "clue") {

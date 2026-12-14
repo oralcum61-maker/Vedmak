@@ -13,7 +13,7 @@ import {
 } from "../config/crafting.mjs";
 import { MONSTER_CLASSES, THREAT_COMPLEXITY, THREAT_DIFFICULTY } from "../data/actor/monster.mjs";
 import { crownsLabel, STACKABLE } from "../character/storage.mjs";
-import { compareRu, esc, normName, once, partyActors, plainText, postCard, refuse, signed } from "../util.mjs";
+import { compareRu, esc, normName, once, partyActors, plainText, postCard, refuse, serialByKey, signed } from "../util.mjs";
 import { spawnEncounter } from "./encounter-builder.mjs";
 import { TECHNIQUE_TIERS, ctEnabled } from "../config/combat-techniques.mjs";
 import { isCompendiumDocAllowed } from "../core/homebrews.mjs";
@@ -245,7 +245,9 @@ async function toggleBrowserFavorite(uuid) {
 }
 
 const TAB_BY_ID = Object.fromEntries(BROWSER_TABS.map(t => [t.id, t]));
-const TAB_ID_BY_PACK = Object.fromEntries(BROWSER_TABS.map(t => [t.pack, t.id]));
+const TAB_ID_BY_PACK = Object.fromEntries(
+  BROWSER_TABS.flatMap(t => [t.pack, ...(t.extraPacksGm ?? [])].map(p => [p, t.id]))
+);
 
 /* -------------------------------------------------------------------------- */
 /*  Постоянный кэш индексов компендиумов в IndexedDB (для Radmin VPN / F5)    */
@@ -253,9 +255,47 @@ const TAB_ID_BY_PACK = Object.fromEntries(BROWSER_TABS.map(t => [t.pack, t.id]))
 
 const CB_IDB_PREFIX = "vedmak-cb-cache-";
 const CB_IDB_STORE = "tabs";
-const CB_IDB_SCHEMA = 2;
+const CB_IDB_SCHEMA = 3;
 let cbIdbPromise = null;
 let cbHooksBound = false;
+
+function hashStr32(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+/** Отпечаток содержимого индексов паков (имена, id, иконки, типы и при наличии _stats.modifiedTime). */
+function computePacksFingerprint(packs) {
+  const baseParts = [];
+  const modParts = [];
+  let hasModTime = false;
+  for (const pack of packs) {
+    const baseRows = [];
+    const modRows = [];
+    for (const e of pack.index ?? []) {
+      const id = e._id ?? "";
+      baseRows.push(`${id}|${e.name ?? ""}|${e.img ?? ""}|${e.type ?? ""}`);
+      const mt = e._stats?.modifiedTime;
+      if (mt !== undefined && mt !== null && mt !== "") {
+        hasModTime = true;
+        modRows.push(`${id}|${mt}`);
+      }
+    }
+    baseRows.sort();
+    modRows.sort();
+    baseParts.push(`${pack.collection}:${baseRows.length}:${hashStr32(baseRows.join("\n"))}`);
+    modParts.push(`${pack.collection}:${modRows.length}:${hashStr32(modRows.join("\n"))}`);
+  }
+  return {
+    fp: baseParts.join(";"),
+    modFp: hasModTime ? modParts.join(";") : "",
+    hasModTime
+  };
+}
 
 function openCbIdb() {
   if (typeof globalThis.indexedDB?.open !== "function") return Promise.resolve(null);
@@ -303,11 +343,11 @@ async function cbIdbGet(tabId) {
   });
 }
 
-function cbIdbPut(tabId, entries) {
+function cbIdbPut(tabId, entries, { fp = "", modFp = "" } = {}) {
   openCbIdb().then(db => {
     if (!db) return;
     try {
-      const rec = { v: String(game?.system?.version || "4.12.0"), schema: CB_IDB_SCHEMA, count: entries.length, ts: Date.now(), entries };
+      const rec = { v: String(game?.system?.version || "4.12.0"), schema: CB_IDB_SCHEMA, count: entries.length, fp, modFp, ts: Date.now(), entries };
       db.transaction(CB_IDB_STORE, "readwrite").objectStore(CB_IDB_STORE).put(rec, cbCacheKey(tabId));
     } catch { /* ignore quota */ }
   }).catch(() => {});
@@ -318,8 +358,13 @@ function cbIdbDelete(tabId = null) {
     if (!db) return;
     try {
       const st = db.transaction(CB_IDB_STORE, "readwrite").objectStore(CB_IDB_STORE);
-      if (tabId) st.delete(cbCacheKey(tabId));
-      else st.clear();
+      if (tabId) {
+        const base = String(tabId).replace(/:gm$/, "");
+        st.delete(cbCacheKey(base));
+        st.delete(cbCacheKey(`${base}:gm`));
+      } else {
+        st.clear();
+      }
     } catch {}
   }).catch(() => {});
 }
@@ -331,9 +376,18 @@ function ensureCbInvalidationHooks() {
     const tabId = doc?.pack ? TAB_ID_BY_PACK[doc.pack] : null;
     if (tabId) CompendiumBrowser.clearCache(tabId);
   };
-  for (const ev of ["createItem", "updateItem", "deleteItem", "createActor", "updateActor", "deleteActor"]) {
+  for (const ev of [
+    "createItem", "updateItem", "deleteItem",
+    "createActor", "updateActor", "deleteActor",
+    "createRollTable", "updateRollTable", "deleteRollTable",
+    "createJournalEntry", "updateJournalEntry", "deleteJournalEntry"
+  ]) {
     Hooks.on(ev, onDocChange);
   }
+  Hooks.on("updateCompendium", pack => {
+    const tabId = pack?.collection ? TAB_ID_BY_PACK[pack.collection] : null;
+    if (tabId) CompendiumBrowser.clearCache(tabId);
+  });
   Hooks.on("vedmak.combatTechniquesChanged", () => {
     const app = foundry.applications.instances.get("vedmak-compendium-browser");
     if (app?.rendered) app.render({ force: true });
@@ -771,7 +825,9 @@ export async function giveCompendiumItem(uuid, explicitActor = null) {
   return { actor, item: created };
 }
 
-/** Купить предмет из компендиума со списанием крон из кошелька персонажа. */
+const buyQueues = new Map();
+
+/** Купить предмет из компендиума со списанием крон из кошелька персонажа (сериализовано по актёру). */
 export async function buyCompendiumItem(uuid, explicitActor = null) {
   if (!canBuyFromBrowser()) return refuse("Покупка напрямую из Каталога отключена — используйте лавки мира.");
   const itemDoc = await fromUuid(uuid);
@@ -783,20 +839,22 @@ export async function buyCompendiumItem(uuid, explicitActor = null) {
   if (!actor) return null;
   if (!actor.system?.money) return refuse(`У «${actor.name}» нет кошелька.`);
 
-  const crowns = Number(actor.system.money.crowns ?? 0) || 0;
-  if (crowns < price) {
-    return refuse(`«${itemDoc.name}»: нужно ${crownsLabel(price)}, а у «${actor.name}» ${crownsLabel(crowns)}`);
-  }
+  return serialByKey(buyQueues, actor.uuid, async () => {
+    const crowns = Number(actor.system.money.crowns ?? 0) || 0;
+    if (crowns < price) {
+      return refuse(`«${itemDoc.name}»: нужно ${crownsLabel(price)}, а у «${actor.name}» ${crownsLabel(crowns)}`);
+    }
 
-  if (typeof actor.spendCrowns === "function") await actor.spendCrowns(price);
-  else await actor.update({ "system.money.crowns": crowns - price });
+    if (typeof actor.spendCrowns === "function") await actor.spendCrowns(price);
+    else await actor.update({ "system.money.crowns": crowns - price });
 
-  const created = await addItemToActor(actor, itemDoc);
-  await postCard(actor, "Покупка",
-    `<p>${esc(actor.name)} покупает <b>${esc(itemDoc.name)}</b> за <b>${esc(crownsLabel(price))}</b>.</p>`,
-    { icon: "fa-solid fa-coins" });
-  ui.notifications.info(`${actor.name}: куплено «${itemDoc.name}» за ${crownsLabel(price)}`);
-  return { actor, item: created, price };
+    const created = await addItemToActor(actor, itemDoc);
+    await postCard(actor, "Покупка",
+      `<p>${esc(actor.name)} покупает <b>${esc(itemDoc.name)}</b> за <b>${esc(crownsLabel(price))}</b>.</p>`,
+      { icon: "fa-solid fa-coins" });
+    ui.notifications.info(`${actor.name}: куплено «${itemDoc.name}» за ${crownsLabel(price)}`);
+    return { actor, item: created, price };
+  });
 }
 
 /** Выдать предмет сразу всем героям партии (только ведущий). */
@@ -867,8 +925,13 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
   static #cache = new Map();
 
   static clearCache(tabId = null) {
-    if (tabId) CompendiumBrowser.#cache.delete(tabId);
-    else CompendiumBrowser.#cache.clear();
+    if (tabId) {
+      const base = String(tabId).replace(/:gm$/, "");
+      CompendiumBrowser.#cache.delete(base);
+      CompendiumBrowser.#cache.delete(`${base}:gm`);
+    } else {
+      CompendiumBrowser.#cache.clear();
+    }
     cbIdbDelete(tabId);
   }
 
@@ -887,20 +950,27 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
         const ver = String(game?.system?.version || "4.12.0");
         const disk = await cbIdbGet(cacheId);
         const liveSize = packs.reduce((s, p) => s + (p.index?.size ?? 0), 0);
+        const liveFp = liveSize > 0 ? computePacksFingerprint(packs) : null;
+        const fpMatches = !liveFp || (
+          liveSize === disk?.count
+          && Boolean(disk?.fp) && disk.fp === liveFp.fp
+          && (!liveFp.hasModTime || !disk?.modFp || disk.modFp === liveFp.modFp)
+        );
         if (disk && disk.v === ver && disk.schema === CB_IDB_SCHEMA && Array.isArray(disk.entries) && disk.entries.length > 0
-            && (liveSize === 0 || liveSize === disk.count)) {
+            && fpMatches) {
           return disk.entries;
         }
+        const fieldsWithStats = def.fields.includes("_stats.modifiedTime") ? def.fields : [...def.fields, "_stats.modifiedTime"];
         const entries = [];
         for (const pack of packs) {
-          const index = await pack.getIndex({ fields: def.fields });
+          const index = await pack.getIndex({ fields: fieldsWithStats });
           const packTag = packIds.length > 1 ? (pack.metadata?.label || pack.collection) : "";
           for (const raw of index) {
             entries.push(normalizeEntry(tabId, packTag ? { ...raw, _packTag: packTag } : raw));
           }
         }
         entries.sort((a, b) => compareRu(a.name, b.name));
-        cbIdbPut(cacheId, entries);
+        cbIdbPut(cacheId, entries, computePacksFingerprint(packs));
         return entries;
       })().catch(err => {
         CompendiumBrowser.#cache.delete(cacheId);
@@ -1117,8 +1187,8 @@ export class CompendiumBrowser extends HandlebarsApplicationMixin(ApplicationV2)
     super._onClose?.(options);
   }
 
-  _onRender(context, options) {
-    super._onRender?.(context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     const root = this.element;
     if (!root) return;
 

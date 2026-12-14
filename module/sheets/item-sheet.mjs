@@ -15,6 +15,7 @@ import { isProstheticItem, prostheticStats, prostheticWeaponCfg } from "../comba
 import { TECHNIQUE_TIERS } from "../config/combat-techniques.mjs";
 import { ccEnabled, isContrabandItem } from "../config/campaign-chronicles.mjs";
 import { isContainer, CONTAINER_NAME_RE, CONTAINER_SIZES } from "../config/containers.mjs";
+import { putInto, takeOut } from "../character/containers.mjs";
 import { ARMOR_RESIST_HINTS } from "../config/items.mjs";
 
 /**
@@ -144,7 +145,7 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       context.tierOptions = Object.fromEntries(Object.entries(TECHNIQUE_TIERS).map(([k, v]) => [k, `${v.label} (СЛ ${v.dc}, ${v.ip} О.У.)`]));
       context.schoolKeyOptions = {
         "": "— (общий приём)", wolf: "Школа Волка", cat: "Школа Кота", bear: "Школа Медведя",
-        griffin: "Школа Грифона", viper: "Школа Змеи", manticore: "Школа Мантикоры"
+        griffin: "Школа Грифона", viper: "Школа Змеи", manticore: "Школа Мантикоры", snail: "Школа Улитки"
       };
     }
     // Протезы у персонажа: модификация — на каком протезе стоит, протез — Надёжность покрытия
@@ -321,6 +322,9 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     // Перетаскивание Журнала на лист снаряжения привязывает фолиант/табличку (только ГМ)
     if (game.user?.isGM && this.item.type === "gear" && !this.element.dataset.vdTomeDrop) {
       this.element.dataset.vdTomeDrop = "1";
+      this.element.addEventListener("dragover", ev => {
+        ev.preventDefault();
+      });
       this.element.addEventListener("drop", async ev => {
         let data = null;
         try { data = JSON.parse(ev.dataTransfer?.getData("text/plain") || "null"); } catch {}
@@ -343,6 +347,24 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
   _attachFrameListeners() {
     super._attachFrameListeners();
     guardLockedActions(this, VIEW_ACTIONS);
+    if (!this.element.dataset.vdItemInsideGuard) {
+      this.element.dataset.vdItemInsideGuard = "1";
+      this.element.addEventListener("change", async event => {
+        const sel = event.target;
+        if (!(sel instanceof HTMLSelectElement) || sel.name !== "system.inside") return;
+        event.stopPropagation();
+        const owner = this.item.parent?.documentName === "Actor" ? this.item.parent : null;
+        if (!owner || !this.isEditable) {
+          this.render();
+          return;
+        }
+        const destId = sel.value || "";
+        const res = destId
+          ? await putInto(owner, this.item, owner.items.get(destId))
+          : await takeOut(owner, this.item);
+        if (!res) this.render();
+      }, true);
+    }
   }
 
   /** name="system.effects.0.key" → массив (и вложенные способности ветвей древа). */
@@ -379,6 +401,8 @@ export class VedmakItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     const lines = v => String(v ?? "").split("\n").map(s => s.trim()).filter(Boolean);
     if (typeof data.system?.gearChoice?.options === "string") data.system.gearChoice.options = lines(data.system.gearChoice.options);
     if (typeof data.system?.gearFixed === "string") data.system.gearFixed = lines(data.system.gearFixed);
+    // Поле `system.inside` меняется только через putInto() / takeOut() с проверкой вместимости и размеров
+    if (data.system && "inside" in data.system) delete data.system.inside;
     return data;
   }
 

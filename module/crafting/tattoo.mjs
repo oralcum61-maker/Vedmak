@@ -4,7 +4,8 @@
 // каждая рука и нога по 3. Книга не называет навык нанесения — берём Искусство.
 
 import { TATTOO_LOCATIONS, TATTOO_TIERS } from "../config/items.mjs";
-import { postCard, renderTemplate, esc, refuse, spendOne, serialByKey } from "../util.mjs";
+import { isAway } from "../config/containers.mjs";
+import { postCard, renderTemplate, esc, refuse, spendOne, serialByKey, once } from "../util.mjs";
 import { checkChance } from "./implant.mjs";
 import { ensureRareCss } from "../apps/lazy-ui.mjs";
 
@@ -15,6 +16,7 @@ function findTattooKit(...actors) {
   for (const a of actors) {
     const found = (a?.itemTypes?.gear ?? []).find(i =>
       (i.system.quantity ?? 1) > 0 && i.system.category !== "tattoo"
+      && !isAway(i, a)
       && /набор.*тату|тату.*набор|игл.*тату|тату.*игл/i.test(i.name));
     if (found) return found;
   }
@@ -27,6 +29,7 @@ function findTattooInk(...actors) {
     const found = (a?.items ?? []).find(i =>
       ["gear", "component", "alchemical"].includes(i.type)
       && (i.system.quantity ?? 1) > 0 && i.system.category !== "tattoo"
+      && !isAway(i, a)
       && /(чернил|тушь|пигмент)/i.test(i.name) && !/невидим/i.test(i.name));
     if (found) return found;
   }
@@ -85,78 +88,98 @@ export function tattooSlots(actor) {
 
 /** Нанести татуировку: место, кто наносит, проверка Искусства против СЛ (+1 за каждую неудачную попытку). */
 export async function applyTattoo(actor, item) {
-  const t = item.system.tattoo;
+  const t = item?.system?.tattoo;
   if (!t || item.system.category !== "tattoo") return null;
-  if (t.applied) return ui.notifications.info(`«${item.name}» уже нанесена: ${TATTOO_LOCATIONS[t.location]?.label ?? t.location}.`);
-  const used = tattooSlots(actor);
-  const free = Object.entries(TATTOO_LOCATIONS).filter(([k, l]) => used[k] < l.max);
-  if (!free.length) return refuse(`${actor.name}: места для татуировок не осталось.`);
-  // Наносит сам персонаж или другой, которым владеет пользователь («Вы также можете набить татуировку друзьям»)
-  // У ведущего «свои» — все персонажи: сам персонаж и пятеро лучших в Искусстве, чтобы окно не разрасталось
-  const artBase = a => a.system.skills?.[TATTOO_SKILL]?.base ?? 0;
-  const artists = [actor, ...game.actors.filter(a => a.type === "character" && a.isOwner && a !== actor)
-    .sort((a, b) => artBase(b) - artBase(a)).slice(0, 5)];
-  const baseDc = t.dc || 12;
-  const dc = baseDc + (t.tries || 0);
-  // Окно (PLAN 4.121): карточка с СЛ и шансом, фигура и места, мастер жетоном
-  const firstFree = free[0]?.[0];
-  const effect = String(item.system.effect ?? "").replace(/\s*Каждая татуировка — трофей.*$/s, "").trim();
-  const content = await renderTemplate("systems/vedmak/templates/dialog/tattoo.hbs", {
-    img: item.img, title: item.name.replace(/^Татуировка\s+/, ""), tier: (TATTOO_TIERS[t.tier] ?? "").toLowerCase(),
-    size: t.size ? String(t.size).replace(".", ",") : "", achievement: t.achievement, baseDc, dc, tries: t.tries || 0,
-    gives: [effect.replace(/\.$/, ""), ...(actor.system.reputation ? ["Репутация +1"] : [])].filter(Boolean).join(" · "),
-    places: Object.entries(TATTOO_LOCATIONS).map(([key, l]) => ({
-      key, label: l.label, used: used[key], max: l.max, full: used[key] >= l.max, selected: key === firstFree,
-      pips: Array.from({ length: l.max }, (_, n) => n < used[key])
-    })),
-    artists: artists.map((a, n) => ({ id: a.id, name: a.name, img: a.img, base: artBase(a), selected: n === 0 }))
-  });
-  await ensureRareCss();
-  const choice = await foundry.applications.api.DialogV2.wait({
-    window: { title: `Татуировка: ${actor.name}`, icon: "fa-solid fa-pen-nib" },
-    classes: ["vedmak", "vedmak-dialog", "check-dialog", "tattoo-window"], position: { width: 660 }, content,
-    render: (event, dialog) => bindTattooDialog(dialog.element, used, actor),
-    buttons: [{ action: "ok", label: "Нанести", default: true,
-      callback: (e, b) => ({
-        location: b.form.querySelector('[name="location"]:checked')?.value ?? firstFree,
-        artist: b.form.querySelector('[name="artist"]:checked')?.value ?? actor.id
-      }) },
-      { action: "cancel", label: "Отмена" }],
-    rejectClose: false
-  });
-  if (!choice || choice === "cancel") return null;
-  const artist = game.actors.get(choice.artist) ?? actor;
-  const kitItem = findTattooKit(artist, actor);
-  const inkItem = findTattooInk(artist, actor);
-  const result = await artist.rollSkill(TATTOO_SKILL, { subtitle: `Татуировка: ${item.name} → ${actor.name}`, dc });
-  if (!result) return null;
-  if (inkItem) await spendOne(inkItem);
-  const supplyNotes = [];
-  if (inkItem) supplyNotes.push(`Потрачены чернила: «${esc(inkItem.name)}» ×1.`);
-  else supplyNotes.push("В инвентаре не найдены чернила (при необходимости спишите вручную).");
-  if (!kitItem) supplyNotes.push("В инвентаре не найден набор для татуировки.");
-  const supplyHtml = `<p class="dim">${supplyNotes.join(" ")}</p>`;
-  const place = TATTOO_LOCATIONS[choice.location]?.label ?? choice.location;
-  if (!result.success) {
-    await item.update({ "system.tattoo.tries": (t.tries || 0) + 1 });
-    return postCard(actor, `Татуировка не удалась: ${item.name}`,
-      `<p>Чернила потрачены, рисунок не закончен. Следующая попытка — СЛ ${dc + 1}.</p>${supplyHtml}`, { icon: "fa-solid fa-pen-nib" });
+  if (t.applied || item.flags?.vedmak?.tattoo?.applied) {
+    return ui.notifications.info(`«${item.name}» уже нанесена: ${TATTOO_LOCATIONS[t.location]?.label ?? t.location}.`);
   }
-  const hasRep = !!actor.system.reputation;
-  await item.update({
-    "system.tattoo.applied": true,
-    "system.tattoo.location": choice.location,
-    ...(hasRep ? { "flags.vedmak.tattooReputation": 1 } : {})
+  return once(item, "applyTattoo", async () => {
+    const used = tattooSlots(actor);
+    const free = Object.entries(TATTOO_LOCATIONS).filter(([k, l]) => used[k] < l.max);
+    if (!free.length) return refuse(`${actor.name}: места для татуировок не осталось.`);
+    // Наносит сам персонаж или другой, которым владеет пользователь («Вы также можете набить татуировку друзьям»)
+    // У ведущего «свои» — все персонажи: сам персонаж и пятеро лучших в Искусстве, чтобы окно не разрасталось
+    const artBase = a => a.system.skills?.[TATTOO_SKILL]?.base ?? 0;
+    const artists = [actor, ...game.actors.filter(a => a.type === "character" && a.isOwner && a !== actor)
+      .sort((a, b) => artBase(b) - artBase(a)).slice(0, 5)];
+    const baseDc = t.dc || 12;
+    const dc = baseDc + (t.tries || 0);
+    // Окно (PLAN 4.121): карточка с СЛ и шансом, фигура и места, мастер жетоном
+    const firstFree = free[0]?.[0];
+    const effect = String(item.system.effect ?? "").replace(/\s*Каждая татуировка — трофей.*$/s, "").trim();
+    const content = await renderTemplate("systems/vedmak/templates/dialog/tattoo.hbs", {
+      img: item.img, title: item.name.replace(/^Татуировка\s+/, ""), tier: (TATTOO_TIERS[t.tier] ?? "").toLowerCase(),
+      size: t.size ? String(t.size).replace(".", ",") : "", achievement: t.achievement, baseDc, dc, tries: t.tries || 0,
+      gives: [effect.replace(/\.$/, ""), ...(actor.system.reputation ? ["Репутация +1"] : [])].filter(Boolean).join(" · "),
+      places: Object.entries(TATTOO_LOCATIONS).map(([key, l]) => ({
+        key, label: l.label, used: used[key], max: l.max, full: used[key] >= l.max, selected: key === firstFree,
+        pips: Array.from({ length: l.max }, (_, n) => n < used[key])
+      })),
+      artists: artists.map((a, n) => ({ id: a.id, name: a.name, img: a.img, base: artBase(a), selected: n === 0 }))
+    });
+    await ensureRareCss();
+    const choice = await foundry.applications.api.DialogV2.wait({
+      window: { title: `Татуировка: ${actor.name}`, icon: "fa-solid fa-pen-nib" },
+      classes: ["vedmak", "vedmak-dialog", "check-dialog", "tattoo-window"], position: { width: 660 }, content,
+      render: (event, dialog) => bindTattooDialog(dialog.element, used, actor),
+      buttons: [{ action: "ok", label: "Нанести", default: true,
+        callback: (e, b) => ({
+          location: b.form.querySelector('[name="location"]:checked')?.value ?? firstFree,
+          artist: b.form.querySelector('[name="artist"]:checked')?.value ?? actor.id
+        }) },
+        { action: "cancel", label: "Отмена" }],
+      rejectClose: false
+    });
+    if (!choice || choice === "cancel") return null;
+    const artist = game.actors.get(choice.artist) ?? actor;
+    const kitItem = findTattooKit(artist, actor);
+    const inkItem = findTattooInk(artist, actor);
+    const result = await artist.rollSkill(TATTOO_SKILL, { subtitle: `Татуировка: ${item.name} → ${actor.name}`, dc });
+    if (!result) return null;
+
+    return serialByKey(tattooQueues, actor.uuid, async () => {
+      const liveItem = actor.items?.get(item.id);
+      if (!liveItem) return refuse("Предмет татуировки больше не найден в инвентаре.");
+      const liveT = liveItem.system?.tattoo;
+      if (liveT?.applied || liveItem.flags?.vedmak?.tattoo?.applied) {
+        return refuse(`«${liveItem.name}» уже нанесена.`);
+      }
+      const freshUsed = tattooSlots(actor);
+      const locCfg = TATTOO_LOCATIONS[choice.location];
+      if (!locCfg || (freshUsed[choice.location] ?? 0) >= locCfg.max) {
+        return refuse(`${actor.name}: на участке «${locCfg?.label ?? choice.location}» не осталось свободных мест.`);
+      }
+
+      const liveInk = inkItem?.parent?.items?.get(inkItem.id) ?? null;
+      if (liveInk && (liveInk.system?.quantity ?? 1) > 0) await spendOne(liveInk);
+      const supplyNotes = [];
+      if (liveInk) supplyNotes.push(`Потрачены чернила: «${esc(liveInk.name)}» ×1.`);
+      else supplyNotes.push("В инвентаре не найдены чернила (при необходимости спишите вручную).");
+      if (!kitItem) supplyNotes.push("В инвентаре не найден набор для татуировки.");
+      const supplyHtml = `<p class="dim">${supplyNotes.join(" ")}</p>`;
+      const place = locCfg.label;
+      if (!result.success) {
+        await liveItem.update({ "system.tattoo.tries": (liveT?.tries || 0) + 1 });
+        return postCard(actor, `Татуировка не удалась: ${liveItem.name}`,
+          `<p>Чернила потрачены, рисунок не закончен. Следующая попытка — СЛ ${dc + 1}.</p>${supplyHtml}`, { icon: "fa-solid fa-pen-nib" });
+      }
+      const hasRep = !!actor.system.reputation;
+      await liveItem.update({
+        "system.tattoo.applied": true,
+        "system.tattoo.location": choice.location,
+        ...(hasRep ? { "flags.vedmak.tattooReputation": 1 } : {})
+      });
+      let repHtml = "";
+      if (hasRep) {
+        await actor.update({ "system.reputation.value": (actor.system.reputation.value ?? 0) + 1 });
+        repHtml = `<p>Репутация +1: ${actor.system.reputation.value}.</p>`;
+      }
+      return postCard(actor, `Татуировка: ${liveItem.name}`,
+        `<p>Нанесена: <b>${esc(place)}</b>${artist !== actor ? ` (мастер — ${esc(artist.name)})` : ""}.</p>`
+        + `<p>${esc(liveItem.system.effect)}</p>${repHtml}${supplyHtml}`,
+        { icon: "fa-solid fa-pen-nib" });
+    });
   });
-  let repHtml = "";
-  if (hasRep) {
-    await actor.update({ "system.reputation.value": (actor.system.reputation.value ?? 0) + 1 });
-    repHtml = `<p>Репутация +1: ${actor.system.reputation.value}.</p>`;
-  }
-  return postCard(actor, `Татуировка: ${item.name}`,
-    `<p>Нанесена: <b>${esc(place)}</b>${artist !== actor ? ` (мастер — ${esc(artist.name)})` : ""}.</p>`
-    + `<p>${esc(item.system.effect)}</p>${repHtml}${supplyHtml}`,
-    { icon: "fa-solid fa-pen-nib" });
 }
 
 const tattooQueues = new Map();

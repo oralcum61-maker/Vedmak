@@ -127,7 +127,7 @@ export async function castDialog(actor, item, cfg, targets) {
         const paid = focus && payCost ? Math.max(1, payCost - focus) : payCost;
         const vigor = Math.max(0, d.vigor + (f.placeOfPower?.checked ? 5 : 0) - (Number(f.dimeritium?.value) || 0));
         const spent = used + paid;
-        const over = Math.max(0, spent - vigor);
+        const over = paid > 0 ? Math.max(0, spent - Math.max(vigor, used)) : 0;
         const scale = Math.max(vigor, spent) || 1;
 
         const box = dialog.element.querySelector("[data-energy]");

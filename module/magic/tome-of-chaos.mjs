@@ -12,7 +12,7 @@ import {
 } from "../config/tome-of-chaos.mjs";
 import { ELEMENTAL_FUMBLE, levelLabel } from "../config/magic.mjs";
 import { SKILLS } from "../config/skills.mjs";
-import { performCheck } from "../dice/check.mjs";
+import { performCheck, rollD10 } from "../dice/check.mjs";
 import { statusRollMods, fearEffect } from "../combat/statuses.mjs";
 import { applyStatus } from "../combat/damage/apply.mjs";
 import { actorToken, actorTokenDoc } from "../combat/common.mjs";
@@ -406,9 +406,9 @@ export async function useMagicalGift(actor, { mod = 0, forcedSuccess = null } = 
     return null;
   }
 
-  // Списываем Выносливость, проверяем перегрузку Энергии за раунд и отмечаем расход
+  // Списываем Выносливость, проверяем прирост перегрузки Энергии за раунд и отмечаем расход
   const { used } = vigorUsed(actor);
-  const overload = Math.max(0, used + gift.sta - vigor);
+  const overload = gift.sta > 0 ? Math.max(0, (used + gift.sta) - Math.max(vigor, used)) : 0;
   const staAfter = sta - gift.sta;
   let overloadNote = "";
   if (overload > 0) {
@@ -791,7 +791,7 @@ export async function performGoetiaRitual(actor, {
     return null;
   }
   const { used } = vigorUsed(actor);
-  const overload = cost > 0 ? Math.max(0, used + cost - vigor) : 0;
+  const overload = cost > 0 ? Math.max(0, (used + cost) - Math.max(vigor, used)) : 0;
   const ritualNotes = [];
   if (cost > 0 || overload > 0) {
     const staAfter = Math.max(0, sta - cost);
@@ -984,7 +984,24 @@ export async function openGoetiaDialog(actor) {
         sylSel.value = g.third.syl;
         syncName();
       });
-      root.querySelector("[data-run-ritual]")?.addEventListener("click", async () => {
+      let busy = false;
+      const submitBtns = [
+        root.querySelector("[data-run-ritual]"),
+        root.querySelector("[data-quick-bind]"),
+        root.querySelector("[data-roll-unrest]")
+      ].filter(Boolean);
+      const runGuarded = fn => async () => {
+        if (busy) return;
+        busy = true;
+        for (const b of submitBtns) b.disabled = true;
+        try {
+          await fn();
+        } finally {
+          busy = false;
+          for (const b of submitBtns) b.disabled = false;
+        }
+      };
+      root.querySelector("[data-run-ritual]")?.addEventListener("click", runGuarded(async () => {
         const f = root.querySelector("form").elements;
         await performGoetiaRitual(actor, {
           ritualKey: f.ritualKey.value,
@@ -995,8 +1012,8 @@ export async function openGoetiaDialog(actor) {
           mod: Number(f.mod.value) || 0
         });
         dlg.close();
-      });
-      root.querySelector("[data-quick-bind]")?.addEventListener("click", async () => {
+      }));
+      root.querySelector("[data-quick-bind]")?.addEventListener("click", runGuarded(async () => {
         if (!game.user?.isGM) return;
         const f = root.querySelector("form").elements;
         await bindDemonPact(actor, {
@@ -1008,16 +1025,23 @@ export async function openGoetiaDialog(actor) {
         });
         ui.notifications.info("Связь с демоном добавлена на лист.");
         dlg.close();
-      });
-      root.querySelector("[data-roll-unrest]")?.addEventListener("click", async () => {
+      }));
+      root.querySelector("[data-roll-unrest]")?.addEventListener("click", runGuarded(async () => {
         const lvl = root.querySelector('[name="necroLevel"]')?.value ?? "novice";
         await rollUnrestSpirits(actor, lvl, { reason: "ручной бросок" });
         dlg.close();
-      });
+      }));
       for (const btn of root.querySelectorAll("[data-pact-release]")) {
         btn.addEventListener("click", async () => {
-          await releaseDemonPact(actor, btn.dataset.pactRelease);
-          btn.closest(".vd-tc-pact")?.remove();
+          if (btn.disabled) return;
+          btn.disabled = true;
+          try {
+            await releaseDemonPact(actor, btn.dataset.pactRelease);
+            btn.closest(".vd-tc-pact")?.remove();
+          } catch (err) {
+            btn.disabled = false;
+            throw err;
+          }
         });
       }
     },
@@ -1091,8 +1115,10 @@ async function goetiaBreakCheck(message, button) {
   const pact = effect?.flags?.[SYS]?.goetiaPact ?? null;
   const dc = Number(button.dataset.dc) || Number(pact?.bindTotal) || 20;
   const bonus = await resolveDemonResistMagic(pact, demon);
-  const r = await new Roll("1d10x10").evaluate();
-  const total = bonus + r.total;
+  const d10 = await rollD10();
+  const total = d10.fumble
+    ? Math.max(Math.min(bonus, 0), bonus - d10.fumbleValue)
+    : bonus + d10.rollValue;
   const broken = total > dc;
   let removed = false;
   if (broken && actor && effect) {
@@ -1101,12 +1127,15 @@ async function goetiaBreakCheck(message, button) {
   const removedNote = broken
     ? (removed ? ` Пакт «${esc(effect.name)}» снят с актора ${esc(actor.name)}.` : "")
     : "";
+  const rollNote = d10.fumble
+    ? `− ${d10.fumbleValue} (крит. провал 1)`
+    : `+ d10 ${d10.rollValue}${d10.crit ? " (крит!)" : ""}`;
   await ChatMessage.create({
     whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
     content: `<div class="vedmak-card"><div class="card-head"><b>Разрыв Связывания: ${esc(demon)}</b></div>`
-      + `<p>Сопротивление магии (${bonus} + d10 ${r.total} = <b>${total}</b>) против Связывания <b>${dc}</b>: `
+      + `<p>Сопротивление магии (${bonus} ${rollNote} = <b>${total}</b>) против Связывания <b>${dc}</b>: `
       + `${broken ? `<b>СВЯЗЬ РАЗОРВАНА!</b> Демон свободен и может нанести удар в удобный момент.${removedNote}` : "<b>Демон не смог разорвать связь.</b>"}</p></div>`,
-    rolls: [r]
+    rolls: d10.rolls
   });
 }
 

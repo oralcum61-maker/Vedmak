@@ -16,6 +16,7 @@ import {
 } from "../config/tomes.mjs";
 import {
   registerTomes, tomeOp, readVaultEntry, writeVaultEntry, deleteVaultEntry, vaultKeyFor, coverLockVaultKey,
+  hasTomeCoverPassword, saveTomeCoverPassword, broadcastTomeCacheInvalidate,
   userHasCoverUnlocked, actorCanAutoReadPage, resolvePlayerActor, showTomeToPlayers, giveTomeAsItem,
   giveTornPageAsItem, restoreTornPageFromItem, buildBestiaryPageDataFromActor,
   allTomePresets, readCustomTomePresets, saveCustomTomePreset, deleteCustomTomePreset,
@@ -65,6 +66,7 @@ async function buildPageView(sheet, journal, page, idx, cfg, { isGM, playerActor
     rawHtml = "";
   } else if (pCfg.torn && !isGM) {
     rawHtml = "";
+    visibleAttachments = [];
   } else if (!gate.enabled) {
     rawHtml = String(page.text?.content ?? "");
   } else if (isGM) {
@@ -75,16 +77,20 @@ async function buildPageView(sheet, journal, page, idx, cfg, { isGM, playerActor
     rawHtml = String(pCfg.sharedDecodedHtml || page.text?.content || "");
   } else {
     const cached = getCachedDecodedPage(journal.id, page.id);
-    if (cached && typeof cached.html === "string") {
+    const userAllowed = gate.unlockedBy.includes(game.user?.id) || actorCanAutoReadPage(playerActor, gate);
+    const cacheFresh = Boolean(cached && typeof cached._cachedAt === "number" && (Date.now() - cached._cachedAt) < 3000);
+    if (cached && typeof cached.html === "string" && (userAllowed || cacheFresh)) {
       rawHtml = cached.html;
       if (Array.isArray(cached.attachments)) visibleAttachments = cached.attachments;
       canShareTranslation = true;
-    } else if (gate.unlockedBy.includes(game.user?.id) || actorCanAutoReadPage(playerActor, gate)) {
+    } else if (userAllowed) {
+      if (cached) clearCachedDecodedPage(journal.id, page.id);
       unlockedViaAuto = actorCanAutoReadPage(playerActor, gate);
       needsVaultFetch = true;
       locked = false;
       visibleAttachments = [];
     } else {
+      if (cached) clearCachedDecodedPage(journal.id, page.id);
       locked = true;
       visibleAttachments = [];
     }
@@ -441,7 +447,8 @@ export class TomeSheetImpl {
         .map(([k, s]) => ({ key: k, label: s.label }))
         .sort((a, b) => compareRu(a.label, b.label));
       const allPresetsMap = allTomePresets();
-      const coverPassphrase = String(readVaultEntry(coverLockVaultKey(journal.id))?.html ?? "");
+      const hasCoverPassword = hasTomeCoverPassword(journal.id);
+      const coverPassphrase = "";
 
       editCtx = {
         tab: this.tomeState.editTab,
@@ -467,6 +474,7 @@ export class TomeSheetImpl {
         lightings: Object.entries(TOME_LIGHTING).map(([k, l]) => ({ key: k, label: l.label, selected: cfg.lighting === k })),
         stamps: Object.entries(TOME_STAMPS).map(([k, s]) => ({ key: k, label: s.label })),
         coverLockModes: Object.entries(TOME_COVER_LOCK_MODES).map(([k, m]) => ({ key: k, label: m.label, selected: cfg.coverLock.mode === k })),
+        hasCoverPassword,
         coverPassphrase,
         coverImgStyles: Object.entries(TOME_COVER_IMG_STYLES).map(([k, s]) => ({ key: k, label: s.label, selected: cfg.coverImgStyle === k })),
         pageImgPositions: Object.entries(TOME_PAGE_IMG_POS).map(([k, s]) => ({ key: k, label: s.label })),
@@ -702,18 +710,40 @@ export class TomeSheetImpl {
 
     if (game.user?.isGM) {
       const styleForm = el.querySelector("[data-tome-style-form]");
+      const passInput = styleForm?.querySelector('input[name="coverLockPassphrase"]');
+      if (passInput) {
+        const hasPass = Boolean(context?.editCtx?.hasCoverPassword);
+        passInput.placeholder = hasPass
+          ? "Пароль установлен (введите новый для смены)"
+          : "Секретное слово (игрокам не видно)";
+        const row = passInput.closest(".vd-td-row");
+        row?.querySelector(".vd-clear-cover-pass")?.remove();
+        if (hasPass && row) {
+          const clearBtn = document.createElement("button");
+          clearBtn.type = "button";
+          clearBtn.className = "vd-tome-btn xs vd-clear-cover-pass";
+          clearBtn.innerHTML = '<i class="fa-solid fa-eraser"></i> Сбросить пароль';
+          clearBtn.addEventListener("click", async () => {
+            await deleteVaultEntry(coverLockVaultKey(this.document.id));
+            passInput.value = "";
+            ui.notifications.info("Кодовое слово замка сброшено.");
+            await this.render();
+          });
+          row.append(clearBtn);
+        }
+      }
       if (styleForm && !styleForm.dataset.vdLiveBound) {
         styleForm.dataset.vdLiveBound = "1";
         styleForm.addEventListener("change", ev => {
           const target = ev.target;
           if (!target?.name || target.name === "tomePreset") return;
-          if (target.matches("select, input[type='checkbox']")) {
+          if (target.matches("select, input[type='checkbox']") || target.name === "coverLockPassphrase") {
             TomeSheetImpl.#onSaveStyle.call(this, null, null, { silent: true });
           }
         });
         styleForm.addEventListener("input", ev => {
           const target = ev.target;
-          if (!target?.name || target.name === "tomePreset") return;
+          if (!target?.name || target.name === "tomePreset" || target.name === "coverLockPassphrase") return;
           if (target.matches("input[type='text'], input[type='number'], input[type='password'], textarea")) {
             clearTimeout(this._liveStyleTimer);
             this._liveStyleTimer = setTimeout(() => {
@@ -943,7 +973,7 @@ export class TomeSheetImpl {
     const cfg = getTomeConfig(this.document);
     if (!cfg.coverLock?.enabled) return;
     const mode = cfg.coverLock.mode || "skill";
-    const skillKey = SKILLS[cfg.coverLock.skill] ? cfg.coverLock.skill : "pickLock";
+    const skillKey = SKILLS[cfg.coverLock.skill] ? cfg.coverLock.skill : "picklock";
     const skillLabel = SKILLS[skillKey]?.label ?? skillKey;
     const hintHtml = cfg.coverLock.hint ? `<p class="hint"><em>${esc(cfg.coverLock.hint)}</em></p>` : "";
     const passField = (mode === "passphrase" || mode === "both")
@@ -1767,7 +1797,8 @@ export class TomeSheetImpl {
     if (coverPassEl) {
       const passVal = String(coverPassEl.value ?? "").trim();
       if (lockEnabled && passVal) {
-        await writeVaultEntry(coverLockVaultKey(this.document.id), { html: passVal });
+        await saveTomeCoverPassword(this.document.id, passVal);
+        coverPassEl.value = "";
       } else if (!lockEnabled) {
         await deleteVaultEntry(coverLockVaultKey(this.document.id));
       }
@@ -1813,6 +1844,9 @@ export class TomeSheetImpl {
       wear
     });
     await this.document.setFlag(SYSTEM_ID, TOME_FLAG, next);
+    if (next.coverLock.enabled && !next.coverLock.unlockedForAll && (!cur.coverLock.enabled || cur.coverLock.unlockedForAll)) {
+      broadcastTomeCacheInvalidate(this.document.id, null);
+    }
     if (next.format === "tablet") this.tomeState.closed = false;
     if (!silent) ui.notifications.info("Оформление сохранено.");
     await this.render();
@@ -1991,6 +2025,9 @@ export class TomeSheetImpl {
     }
     await page.update(patch);
     clearCachedDecodedPage(this.document.id, pid);
+    if ((gateEnabled && !cur.gate.unlockedForAll) || nextCfg.torn) {
+      broadcastTomeCacheInvalidate(this.document.id, pid);
+    }
     ui.notifications.info(`Страница «${newTitle}» сохранена.`);
     await this.render();
   }

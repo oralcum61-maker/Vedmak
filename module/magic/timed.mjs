@@ -297,4 +297,46 @@ export function registerTimedHooks() {
     if (!game.users.activeGM?.isSelf) return;
     checkGlueHardening(worldTime).catch(err => console.warn("vedmak | затвердевание клея", err));
   });
+  if (!globalThis.__vedmakCoatCombatHooks) {
+    globalThis.__vedmakCoatCombatHooks = true;
+    const syncRoundCoats = async actors => {
+      const now = game.time?.worldTime ?? 0;
+      const roundSec = CONFIG.time.roundTime || 3;
+      const seen = new Set();
+      for (const actor of actors) {
+        if (!actor || seen.has(actor.uuid)) continue;
+        seen.add(actor.uuid);
+        const updates = [];
+        for (const w of actor.itemTypes?.weapon ?? []) {
+          const coat = w.flags?.vedmak?.coat;
+          if (!coat || coat.once || !(coat.until > 0)) continue;
+          if (!coat.roundBased && typeof coat.roundsLeft !== "number") continue;
+          const remSec = coat.until - now;
+          if (remSec <= 0) {
+            updates.push({ _id: w.id, "flags.vedmak.coat": _del });
+          } else {
+            const byTime = Math.max(1, Math.ceil(remSec / roundSec));
+            const remRounds = typeof coat.roundsLeft === "number" ? Math.min(coat.roundsLeft, byTime) : byTime;
+            updates.push({
+              _id: w.id,
+              "flags.vedmak.coat.roundsLeft": Math.max(1, remRounds),
+              "flags.vedmak.coat.until": 0
+            });
+          }
+        }
+        if (updates.length) await actor.updateEmbeddedDocuments("Item", updates).catch(() => {});
+      }
+    };
+    Hooks.on("combatStart", combat => {
+      if (!game.users.activeGM?.isSelf) return;
+      const actors = combat?.combatants?.map(c => c.actor).filter(Boolean) ?? [];
+      if (actors.length) syncRoundCoats(actors).catch(err => console.warn("vedmak | перевод ядов на клинке в раунды", err));
+    });
+    Hooks.on("createCombatant", combatant => {
+      if (!game.users.activeGM?.isSelf) return;
+      if (combatant?.combat?.started && combatant.actor) {
+        syncRoundCoats([combatant.actor]).catch(err => console.warn("vedmak | перевод ядов на клинке в раунды", err));
+      }
+    });
+  }
 }

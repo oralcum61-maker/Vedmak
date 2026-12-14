@@ -1,0 +1,366 @@
+<div class="vd-tool-shell vd-rm-shell">
+  {{#if hasRitual}}
+  <header class="vd-tool-head vd-rm-head">
+    <div class="vd-rm-ident">
+      <div class="vd-rm-emblem">
+        <img src="{{ritual.img}}" alt="{{ritual.name}}" width="52" height="52" loading="lazy" decoding="async">
+      </div>
+      <div class="vd-rm-title-col">
+        <div class="vd-tool-kicker">
+          <i class="fa-solid fa-circle-nodes" aria-hidden="true"></i>
+          {{actor.name}} · {{levelLabel}}{{#if elementLabel}} · {{elementLabel}}{{/if}}
+        </div>
+        <div class="vd-rm-picker-row">
+          <select name="ritualId" aria-label="Выбрать ритуал">
+            {{#each rituals}}
+            <option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}} ({{levelLabel}} · СЛ {{dc}} · {{staCost}} Вын)</option>
+            {{/each}}
+          </select>
+          <button type="button" class="vd-tbtn sm" data-action="openRitualSheet" data-tooltip="Открыть лист ритуала">
+            <i class="fa-solid fa-scroll" aria-hidden="true"></i> Лист
+          </button>
+        </div>
+        <div class="vd-rm-pills">
+          {{#if s.preparation}}<span class="vd-pill gold"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> {{s.preparation}}</span>{{/if}}
+          {{#if s.duration}}<span class="vd-pill"><i class="fa-solid fa-clock" aria-hidden="true"></i> {{s.duration}}</span>{{/if}}
+          {{#if s.range}}<span class="vd-pill"><i class="fa-solid fa-bullseye" aria-hidden="true"></i> {{s.range}}</span>{{/if}}
+          <span class="vd-pill"><i class="fa-solid fa-dice-d20" aria-hidden="true"></i> СЛ {{snap.effectiveDc}}</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="vd-rm-scroll">
+    {{#if maintained.length}}
+    <div class="vd-rm-banner tone-warn">
+      <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+      <span>Активно поддерживается: <b>{{#each maintained}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}</b> — при проведении ритуала потребуется прекратить поддержание.</span>
+    </div>
+    {{/if}}
+
+    <div class="vd-rm-grid">
+      {{!-- ===================== Левая колонка: Реагенты, Подготовка, Помощники ===================== --}}
+      <div class="vd-rm-col">
+        <section class="vd-tool-card vd-rm-card">
+          <div class="vd-card-top">
+            <h3><i class="fa-solid fa-mortar-pestle" aria-hidden="true"></i> Ингредиенты и припасы</h3>
+            {{#if snap.ingCheck.items.length}}
+              {{#if snap.ingCheck.allOk}}
+              <span class="vd-pill tone-ok"><i class="fa-solid fa-check" aria-hidden="true"></i> Всё в наличии</span>
+              {{else if snap.ingCheck.anyHave}}
+              <span class="vd-pill tone-amber"><i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i> Частично</span>
+              {{else}}
+              <span class="vd-pill tone-danger"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Нет в наличии</span>
+              {{/if}}
+            {{else}}
+              <span class="vd-pill">Не требуются</span>
+            {{/if}}
+          </div>
+
+          {{#if snap.cargo.cargoActor}}
+          <div class="vd-rm-cargo-row">
+            <label class="vd-rm-chk" {{#unless snap.cargo.canTake}}data-tooltip="Нужны права владельца багажника или ведущего"{{/unless}}>
+              <input type="checkbox" name="useCargo" {{checked snap.useCargo}} {{#unless snap.cargo.canTake}}disabled{{/unless}}>
+              <span>Использовать припасы из багажника «{{snap.cargo.name}}»</span>
+            </label>
+            <button type="button" class="vd-tbtn sm" data-action="openCargoSheet" data-tooltip="Открыть багажник транспорта">
+              <i class="fa-solid fa-box-open" aria-hidden="true"></i>
+            </button>
+          </div>
+          {{/if}}
+
+          {{#if snap.hasAltIng}}
+          <label class="vd-rm-chk vd-rm-alt-chk">
+            <input type="checkbox" name="useAltIngredients" {{checked snap.useAlt}}>
+            <span>Использовать замену ингредиентов ({{s.altIngredients}})</span>
+          </label>
+          {{/if}}
+
+          {{#if snap.ingCheck.items.length}}
+          <ul class="vd-rm-ing-list">
+            {{#each snap.ingCheck.items}}
+            <li class="vd-rm-ing-row is-{{status}}">
+              <span class="vd-rm-ing-name">{{name}}</span>
+              <span class="vd-rm-ing-src">{{sourceLabel}}</span>
+              <span class="vd-rm-ing-qty">{{have}} / {{need}}</span>
+              <span class="vd-pill {{#if (eq status "ok")}}tone-ok{{else if (eq status "partial")}}tone-amber{{else}}tone-danger{{/if}}">{{statusLabel}}</span>
+            </li>
+            {{/each}}
+          </ul>
+          <label class="vd-rm-chk">
+            <input type="checkbox" name="spendIngredients" {{checked spendIngredients}}>
+            <span>Списать ингредиенты при проведении (тратятся и при провале)</span>
+          </label>
+          {{else}}
+          <p class="vd-rm-hint">У этого ритуала нет разобранного списка реагентов.</p>
+          {{/if}}
+
+          {{#if s.ingredients}}
+          <p class="vd-rm-hint">По книге: {{s.ingredients}}{{#if s.altIngredients}} · Замена: {{s.altIngredients}}{{/if}}.</p>
+          {{/if}}
+        </section>
+
+        <section class="vd-tool-card vd-rm-card">
+          <div class="vd-card-top">
+            <h3><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Подготовка и Календарь</h3>
+            {{#if snap.prepFormatted}}
+            <span class="vd-pill gold">{{snap.prepFormatted}}</span>
+            {{else}}
+            <span class="vd-pill">{{#if s.preparation}}{{s.preparation}}{{else}}Не указано{{/if}}</span>
+            {{/if}}
+          </div>
+          {{#if snap.prepSeconds}}
+          <label class="vd-rm-chk {{#unless isGM}}is-disabled{{/unless}}">
+            <input type="checkbox" name="advanceCalendar" {{checked advanceCalendar}} {{#unless isGM}}disabled{{/unless}}>
+            <span>Перевести календарь мира на время подготовки (+{{snap.prepFormatted}})</span>
+          </label>
+          {{#unless isGM}}
+          <p class="vd-rm-hint">Переводить календарь мира может только ведущий — время подготовки запишется в карточку ритуала.</p>
+          {{/unless}}
+          {{else}}
+          <p class="vd-rm-hint">Длительность подготовки не распознана в секундах — календарь сдвигать не нужно.</p>
+          {{/if}}
+        </section>
+
+        <section class="vd-tool-card vd-rm-card">
+          <div class="vd-card-top">
+            <h3><i class="fa-solid fa-users" aria-hidden="true"></i> Помощники ритуала (до 4)</h3>
+            <span class="vd-pill gold">СЛ: {{snap.baseDc}} − {{snap.totalHelpers}} = <b>{{snap.effectiveDc}}</b></span>
+          </div>
+
+          <div class="vd-rm-dc-row">
+            <label class="vd-rm-num-field">
+              <span class="vd-rm-cap">Базовая СЛ{{#if s.dcText}} ({{s.dcText}}){{/if}}</span>
+              <input type="number" name="dc" value="{{snap.baseDc}}" min="0" max="60" step="1">
+            </label>
+            <div class="vd-rm-num-field">
+              <span class="vd-rm-cap">Всего помощников (СЛ −1 каждый)</span>
+              <div class="vd-rm-stepper">
+                <button type="button" class="vd-tbtn sm" data-action="stepHelpers" data-delta="-1" aria-label="Меньше помощников">−</button>
+                <span class="vd-rm-step-val">{{snap.totalHelpers}} / 4</span>
+                <button type="button" class="vd-tbtn sm" data-action="stepHelpers" data-delta="1" aria-label="Больше помощников">+</button>
+              </div>
+            </div>
+          </div>
+
+          {{#if snap.candidates.length}}
+          <div class="vd-rm-allies">
+            {{#each snap.candidates}}
+            <button type="button" class="vd-rm-ally{{#if picked}} is-on{{/if}}" data-action="toggleHelper" data-uuid="{{uuid}}">
+              <img src="{{img}}" alt="" width="24" height="24" loading="lazy" decoding="async">
+              <span class="vd-rm-ally-name">{{name}}</span>
+              {{#if onScene}}<i class="fa-solid fa-location-dot vd-rm-scene-ico" data-tooltip="На сцене" aria-hidden="true"></i>{{/if}}
+            </button>
+            {{/each}}
+          </div>
+          {{else}}
+          <p class="vd-rm-hint">Рядом нет видимых союзников — задайте число помощников вручную кнопками «− / +».</p>
+          {{/if}}
+        </section>
+      </div>
+
+      {{!-- ===================== Правая колонка: Энергия, Источники силы, Рунный круг ===================== --}}
+      <div class="vd-rm-col">
+        <section class="vd-tool-card vd-rm-card">
+          <div class="vd-card-top">
+            <h3><i class="fa-solid fa-bolt" aria-hidden="true"></i> Энергия и источники силы</h3>
+            <span class="vd-pill {{#if snap.overload}}tone-danger{{else if snap.lackSta}}tone-warn{{else}}tone-ok{{/if}}">
+              {{#if snap.overload}}Перегрузка +{{snap.overload}} (−{{snap.overcastHpLoss}} ПЗ){{else}}В пределах Энергии{{/if}}
+            </span>
+          </div>
+
+          <div class="vd-rm-energy-metrics">
+            <div class="vd-rm-metric">
+              <span class="vd-rm-cap">Энергия</span>
+              <b>{{snap.effVigor}}</b>
+              <small>база {{snap.baseVigor}}{{#if placeOfPower}} +5{{/if}}{{#if snap.dim}} −{{snap.dim}}{{/if}}</small>
+            </div>
+            <div class="vd-rm-metric{{#if snap.lackSta}} is-bad{{/if}}">
+              <span class="vd-rm-cap">Стоимость Вын</span>
+              <b>{{snap.paid}}</b>
+              <small>есть {{snap.staNow}}/{{snap.staMax}}{{#if snap.doubleMagicCost}} · ×2{{/if}}</small>
+            </div>
+            <div class="vd-rm-metric{{#if snap.overload}} is-bad{{/if}}">
+              <span class="vd-rm-cap">За этот ход</span>
+              <b>{{snap.spent}} / {{snap.effVigor}}</b>
+              <small>{{#if snap.used}}уже {{snap.used}} + {{snap.paid}}{{else}}чистый ход{{/if}}</small>
+            </div>
+          </div>
+
+          <div class="vd-rm-meter{{#if snap.overload}} is-over{{/if}}">
+            <span class="vd-rm-meter-fill" style="width:{{snap.fillPct}}%"></span>
+            {{#if snap.overPct}}<span class="vd-rm-meter-over" style="width:{{snap.overPct}}%"></span>{{/if}}
+          </div>
+
+          {{#if snap.overload}}
+          <div class="vd-rm-banner tone-danger">
+            <i class="fa-solid fa-skull-crossbones" aria-hidden="true"></i>
+            <span><b>Перегрузка на {{snap.overload}} ед.!</b> Заклинатель потеряет <b>−{{snap.overcastHpLoss}} ПЗ</b> (5 ПЗ за каждую единицу сверх Энергии).</span>
+          </div>
+          {{/if}}
+          {{#if snap.lackSta}}
+          <div class="vd-rm-banner tone-danger">
+            <i class="fa-solid fa-ban" aria-hidden="true"></i>
+            <span>Не хватает Выносливости: нужно <b>{{snap.paid}}</b>, доступно <b>{{snap.staNow}}</b>.</span>
+          </div>
+          {{/if}}
+
+          {{#if s.variableCost}}
+          <div class="vd-rm-cost-row">
+            <span class="vd-rm-cap">Вложить Выносливости (1–{{maxCost}})</span>
+            <div class="vd-rm-stepper">
+              <button type="button" class="vd-tbtn sm" data-action="stepCost" data-delta="-1" aria-label="Меньше Вын">−</button>
+              <input type="number" name="cost" value="{{snap.rawCost}}" min="1" max="{{maxCost}}" step="1">
+              <button type="button" class="vd-tbtn sm" data-action="stepCost" data-delta="1" aria-label="Больше Вын">+</button>
+            </div>
+          </div>
+          {{/if}}
+
+          <div class="vd-rm-toggles">
+            {{#if snap.focus}}
+            <label class="vd-rm-toggle{{#if useFocus}} is-on{{/if}}{{#if snap.focusBlocked}} is-disabled{{/if}}">
+              <input type="checkbox" name="useFocus" {{checked useFocus}} {{#if snap.focusBlocked}}disabled{{/if}}>
+              <span class="vd-rm-toggle-lbl">Фокус: {{snap.focusItem}}</span>
+              <b>{{#if snap.focusBlocked}}только Знаки{{else}}−{{snap.focus}} Вын{{/if}}</b>
+            </label>
+            {{/if}}
+            <label class="vd-rm-toggle{{#if placeOfPower}} is-on{{/if}}">
+              <input type="checkbox" name="placeOfPower" {{checked placeOfPower}}>
+              <span class="vd-rm-toggle-lbl">Место силы</span>
+              <b>+5 Эн., +2</b>
+            </label>
+            <label class="vd-rm-toggle{{#if waterLeyBonus}} is-on{{/if}}">
+              <input type="checkbox" name="waterLeyBonus" {{checked waterLeyBonus}}>
+              <span class="vd-rm-toggle-lbl">Водная жила / Лей-линия</span>
+              <b>+2</b>
+            </label>
+            <label class="vd-rm-toggle{{#if necroGateBonus}} is-on{{/if}}">
+              <input type="checkbox" name="necroGateBonus" {{checked necroGateBonus}}>
+              <span class="vd-rm-toggle-lbl">Врата некромантии</span>
+              <b>+2</b>
+            </label>
+          </div>
+
+          <div class="vd-rm-mods-row">
+            <div class="vd-rm-num-field">
+              <span class="vd-rm-cap">Двимерит (5 м)</span>
+              <div class="vd-rm-stepper">
+                <button type="button" class="vd-tbtn sm" data-action="stepDimeritium" data-delta="-1" aria-label="Меньше двимерита">−</button>
+                <input type="number" name="dimeritium" value="{{snap.dim}}" min="0" max="20" step="1">
+                <button type="button" class="vd-tbtn sm" data-action="stepDimeritium" data-delta="1" aria-label="Больше двимерита">+</button>
+              </div>
+            </div>
+            <div class="vd-rm-num-field">
+              <span class="vd-rm-cap">Модификатор</span>
+              <div class="vd-rm-stepper">
+                <button type="button" class="vd-tbtn sm" data-action="stepMod" data-delta="-1" aria-label="Меньше модификатор">−</button>
+                <input type="number" name="mod" value="{{snap.mod}}" min="-30" max="30" step="1">
+                <button type="button" class="vd-tbtn sm" data-action="stepMod" data-delta="1" aria-label="Больше модификатор">+</button>
+              </div>
+            </div>
+            <div class="vd-rm-num-field vd-rm-luck-box">
+              <span class="vd-rm-cap">Удача ({{snap.luck}} / {{snap.luckMax}})</span>
+              <div class="vd-rm-luck-coins">
+                {{#if luckDots.length}}
+                  {{#each luckDots}}
+                  <button type="button" class="vd-rm-coin{{#if on}} on{{/if}}" data-action="pickLuck" data-luck="{{value}}" aria-label="Удача +{{value}}"></button>
+                  {{/each}}
+                {{else}}
+                  <span class="vd-rm-hint">нет Удачи</span>
+                {{/if}}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="vd-tool-card vd-rm-card">
+          <div class="vd-card-top">
+            <h3><i class="fa-solid fa-compass-drafting" aria-hidden="true"></i> Рунный круг на сцене</h3>
+            <span class="vd-pill" data-rm-radius-label>{{circleRadius}} м (⌀ {{circleDiameter}} м)</span>
+          </div>
+
+          <label class="vd-rm-chk {{#unless snap.canDrawCircle}}is-disabled{{/unless}}">
+            <input type="checkbox" name="drawCircle" {{checked drawCircle}} {{#unless snap.canDrawCircle}}disabled{{/unless}}>
+            <span>Начертить рунный круг ритуала на сцене (гептаграмма и 7 свечей)</span>
+          </label>
+          {{#unless snap.canDrawCircle}}
+          <p class="vd-rm-hint">Зоны сцены выключены в настройках мира или сцена не открыта.</p>
+          {{/unless}}
+
+          {{#if drawCircle}}
+          <div class="vd-rm-circle-opts">
+            <div class="vd-rm-radius-row">
+              <span class="vd-rm-cap">Радиус (2–10 м)</span>
+              <input type="range" name="circleRadiusRange" value="{{circleRadius}}" min="2" max="10" step="1" aria-label="Радиус рунного круга">
+              <input type="number" name="circleRadiusNum" value="{{circleRadius}}" min="2" max="10" step="1" aria-label="Радиус в метрах">
+            </div>
+            <div class="vd-rm-mode-row">
+              <button type="button" class="vd-tbtn sm{{#if (eq circleMode "caster")}} accent{{/if}}" data-action="pickCircleMode" data-mode="caster" {{#unless snap.hasCasterToken}}data-tooltip="Токен заклинателя не найден на сцене — будет предложен выбор точки"{{/unless}}>
+                <i class="fa-solid fa-crosshairs" aria-hidden="true"></i> На токене заклинателя
+              </button>
+              <button type="button" class="vd-tbtn sm{{#if (eq circleMode "pick")}} accent{{/if}}" data-action="pickCircleMode" data-mode="pick">
+                <i class="fa-solid fa-hand-pointer" aria-hidden="true"></i> Выбрать точку на сцене
+              </button>
+            </div>
+            <div class="vd-rm-tints">
+              <span class="vd-rm-cap">Оттенок рун</span>
+              <div class="vd-rm-swatch-row">
+                {{#each tints}}
+                <button type="button" class="vd-rm-swatch{{#if active}} is-on{{/if}}" data-action="pickCircleColor" data-color="{{color}}" data-tooltip="{{label}}" aria-label="{{label}}">
+                  <span style="background:{{color}}"></span>
+                </button>
+                {{/each}}
+              </div>
+            </div>
+          </div>
+          {{/if}}
+        </section>
+
+        {{#if effectSummary}}
+        <details class="vd-tool-card vd-rm-card vd-rm-effect">
+          <summary><i class="fa-solid fa-book-open" aria-hidden="true"></i> Описание ритуала</summary>
+          <p>{{effectSummary}}</p>
+        </details>
+        {{/if}}
+      </div>
+    </div>
+  </div>
+
+  <footer class="vd-rm-foot">
+    <div class="vd-rm-formula">
+      <div class="vd-rm-formula-main">
+        <span class="vd-rm-cap">{{snap.skillLabel}}</span>
+        <b>d10 {{vedmakSigned snap.totalBonus}}</b>
+        <span class="vd-rm-vs">против СЛ <b>{{snap.effectiveDc}}</b></span>
+      </div>
+      <span class="vd-rm-formula-parts">{{formulaParts}}</span>
+    </div>
+    <div class="vd-rm-foot-acts">
+      <select name="messageMode" aria-label="Кому видна карточка">
+        {{#each modes}}
+        <option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+        {{/each}}
+      </select>
+      <button type="button" class="vd-tbtn vd-rm-go" data-action="executeRitual" {{#unless canExecute}}disabled{{/unless}}>
+        <i class="fa-solid fa-wand-sparkles" aria-hidden="true"></i> Провести ритуал
+      </button>
+    </div>
+  </footer>
+  {{else}}
+  <header class="vd-tool-head vd-rm-head">
+    <div class="vd-rm-title-col">
+      <div class="vd-tool-kicker">Магическое ремесло Континента</div>
+      <h2>Мастер сложных ритуалов</h2>
+    </div>
+  </header>
+  <div class="vd-rm-empty vd-tool-card">
+    <i class="fa-solid fa-circle-nodes" aria-hidden="true"></i>
+    {{#if hasActor}}
+    <p>У персонажа <b>{{actor.name}}</b> пока нет изученных ритуалов.</p>
+    <p class="vd-rm-hint">Перетащите нужный ритуал из компендиума «Магия» на лист персонажа, затем откройте Мастер ритуалов.</p>
+    {{else}}
+    <p>Заклинатель не выбран.</p>
+    {{/if}}
+  </div>
+  {{/if}}
+</div>

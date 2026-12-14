@@ -266,6 +266,10 @@ export function hasFloorUnderToken(tokenOrDoc, { type = "move" } = {}) {
  * мешок добычи, призыв демонов/духов): наследует этаж опорного токена или текущий `canvas.level`.
  */
 export function spawnPlacementFor(ref = null, scene = null) {
+  if (ref?.documentName === "Scene" && !scene) {
+    scene = ref;
+    ref = null;
+  }
   const rd = docOf(ref);
   const sc = scene ?? rd?.parent ?? canvas?.scene ?? null;
   if (rd && (!sc || rd.parent === sc)) {

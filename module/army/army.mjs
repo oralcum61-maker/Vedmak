@@ -187,13 +187,16 @@ export async function marchOut(unit, weeks) {
   const home = unit.system.settlementActor;
   weeks = Math.max(0, Math.floor(Number(weeks) || 0));
   const need = r1(unitFood(unitState(unit)) * weeks);
-  if (home && need) {
+  let taken = 0;
+  if (need > 0) {
+    if (!home) return refuse("У отряда нет родного поселения — припасы взять неоткуда. Укажите 0 недель, чтобы выступить с текущими припасами.");
     if (!home.isOwner) return refuse(`Брать припасы со склада «${home.name}» может владелец поселения.`);
     const have = home.system.stockMap[FOOD] ?? 0;
     if (have < need) return refuse(`На складе «${home.name}» еды ${have}, нужно ${need}.`);
     await home.update({ [`system.stock.${FOOD}`]: r1(have - need) });
+    taken = need;
   }
-  await unit.update({ "system.campaign": true, "system.drilling": false, "system.supplies": r1(unit.system.supplies + need) });
+  await unit.update({ "system.campaign": true, "system.drilling": false, "system.supplies": r1(unit.system.supplies + taken) });
 }
 
 /** Домой: остаток припасов — на склад родного поселения; осада, если была, снимается. */
@@ -374,8 +377,18 @@ export async function handleSiegeUpdate({ targetUuid, action, unitUuid, uuids = 
   const target = await fromUuid(targetUuid);
   if (target?.type !== "settlement") return null;
   const isGM = !!game.users.get(userId)?.isGM;
-  if (action === "clear" || action === "clearUnits") {
-    if (!isGM && !userOwnsAny(userId, target)) return null;
+  if (action === "clearUnits") {
+    if (!isGM) return null;
+    return applySiegeAction(target, { action, extraUuids: uuids });
+  }
+  if (action === "clear") {
+    if (!isGM) {
+      const cur = [...(target.system.siege?.units ?? [])];
+      if (!cur.length) return null;
+      const resolved = await Promise.all(cur.map(u => fromUuid(u)));
+      if (resolved.some(u => u?.type !== "unit" || !userOwnsAny(userId, u))) return null;
+      return applySiegeAction(target, { action, extraUuids: [] });
+    }
     return applySiegeAction(target, { action, extraUuids: uuids });
   }
   if (action !== "add" && action !== "remove") return null;

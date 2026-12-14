@@ -88,7 +88,11 @@ function resolveMapWarState({ realmId = "", placeName = "", lng = NaN, lat = NaN
     const mapApi = game.vedmakMap;
     if (typeof mapApi?.getWarState === "function") {
       const ws = mapApi.getWarState({ realmId: rawRealm, placeName: cleanPlace, lng, lat });
-      if (ws && typeof ws === "object") return ws;
+      // Если клиентские viewPrefs (bordersMode/showFrontline) подавили канонический фронт в getWarState,
+      // не принимаем ложный статус "peace" — продолжаем к авторитетным мировым настройкам карты ниже.
+      if (ws && typeof ws === "object" && (ws.active || !lowRealm || !CANON_FRONTLINE_REALMS.has(lowRealm))) {
+        return ws;
+      }
     }
 
     const mapMod = game.modules?.get("vedmak-map");
@@ -147,7 +151,8 @@ function resolveMapWarState({ realmId = "", placeName = "", lng = NaN, lat = NaN
       }
     }
 
-    // 3. Правки политических границ (`realmsOverrides`) и корректные ключи `viewPrefs` (`bordersMode`, `showFrontline`)
+    // 3. Правки политических границ (`realmsOverrides`) — только авторитетные мировые настройки карты
+    // (клиентские `viewPrefs` вроде `bordersMode`/`showFrontline` никогда не влияют на цены лавок).
     const overrides = unpackMapSlice(game.settings?.get?.("vedmak-map", "realmsOverrides"), {}) || {};
     const ov = overrides[lowRealm] ?? overrides[rawRealm] ?? null;
     if (ov && !ov.deleted && (game.user?.isGM || !ov.gmOnly)) {
@@ -162,10 +167,6 @@ function resolveMapWarState({ realmId = "", placeName = "", lng = NaN, lat = NaN
       }
     }
 
-    const prefs = game.settings?.get?.("vedmak-map", "viewPrefs");
-    if (prefs && (prefs.bordersMode === "off" || prefs.showFrontline === false)) {
-      return null;
-    }
     if (lowRealm && CANON_FRONTLINE_REALMS.has(lowRealm)) {
       return {
         active: true,
@@ -335,7 +336,7 @@ function evaluateMarketModifiers({
       markupDelta -= 10;
       chips.push({ label: "Дол Блатанна (травы)", pct: -10, tone: "ok" });
     }
-  } else if (socialReg === "nilfgaard" && !item) {
+  } else if (socialReg === "nilfgaard") {
     markupDelta -= 5;
     chips.push({ label: "Имперские тракты", pct: -5, tone: "ok" });
   }

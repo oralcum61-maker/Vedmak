@@ -251,11 +251,14 @@ export class BuildingSheetImpl {
       live: form => {
         const qty = Math.max(0, Math.floor(form.elements.qty.valueAsNumber || 0));
         const stock = town.system.stockMap;
-        return cost.map(c => {
-          const before = c.resource === "Богатство" ? town.system.wealth : stock[c.resource] ?? 0;
-          const after = before - c.qty * qty;
+        const calc = qty > 0
+          ? orderCost(item.type, item.system.cost, qty, item.name)
+          : { cost: cost.map(c => ({ ...c, qty: 0 })), weeks: 0 };
+        return calc.cost.map(c => {
+          const before = c.resource === WEALTH ? town.system.wealth : stock[c.resource] ?? 0;
+          const after = before - c.qty;
           return { label: c.resource, before: afterNum(before), after: afterNum(after), dir: "down", bad: after < 0 };
-        }).concat([{ label: "Готово через", before: 0, after: weeks * qty, unit: "нед.", dir: "up" }]);
+        }).concat([{ label: "Готово через", before: 0, after: calc.weeks, unit: "нед.", dir: "up" }]);
       } });
     if (!data) return null;
     return game.vedmak.settlement.placeOrder(town, this.actor.id, item, fromUuidSync(data.for), data.qty);

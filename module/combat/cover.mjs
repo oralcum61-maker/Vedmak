@@ -46,7 +46,7 @@ export function wallCover(fromUuid, toUuid, { fromPoint = null, fromLevelId = nu
   const gridSize = Number(scene.grid?.size) || 100;
   const gridDist = Number(scene.grid?.distance) || 2;
   const horizPx = Math.hypot(a.x - b.x, a.y - b.y);
-  const eyeZFrom = (Number(a.elevation) || 0) + ((Number(from?.depth) || 1) * gridDist) / 2;
+  const eyeZFrom = (Number(a.elevation) || 0) + ((Number(fromPoint ? 1 : from?.depth) || 1) * gridDist) / 2;
   const eyeZTo = (Number(b.elevation) || 0) + ((Number(to.depth) || 1) * gridDist) / 2;
   const levelsAtZ = z => {
     const out = [];
@@ -63,6 +63,8 @@ export function wallCover(fromUuid, toUuid, { fromPoint = null, fromLevelId = nu
   for (const d of scene.walls ?? []) {
     if (!(d.move > 0)) continue;
     if (d.door > 0 && d.ds === CONST.WALL_DOOR_STATES.OPEN) continue;
+    // Стена «Не укрытие» (стекло/перила) не должна заслонять настоящую стену позади неё
+    if (d.getFlag("vedmak", "cover") === "none") continue;
     if (!wallBlocksDirection(d, a)) continue;
     const hit = foundry.utils.lineSegmentIntersection(a, b, { x: d.c[0], y: d.c[1] }, { x: d.c[2], y: d.c[3] });
     if (!hit) continue;
@@ -82,14 +84,24 @@ export function wallCover(fromUuid, toUuid, { fromPoint = null, fromLevelId = nu
   }
   if (best) {
     const flag = best.getFlag("vedmak", "cover");
-    // Если стена помечена «Не укрытие» (напр. стекло/перила), НЕ отменяем проверку глухого перекрытия между этажами!
-    if (flag !== "none") {
-      const key = COVER[flag] ? flag : best.door > 0 ? "heavyDoor" : best.sight > 0 ? "stoneWall" : "woodWall";
-      return { key, label: COVER[key].label, sp: COVER[key].sp, flagged: !!COVER[flag] };
-    }
+    const key = COVER[flag] ? flag : best.door > 0 ? "heavyDoor" : best.sight > 0 ? "stoneWall" : "woodWall";
+    return { key, label: COVER[key].label, sp: COVER[key].sp, flagged: !!COVER[flag] };
   }
-  // Горизонтальное перекрытие (пол/потолок `defineSurface`) при выстреле на другую высоту/этаж
-  if (from && hasSurfaceBetween(from, to, "move")) {
+  // Горизонтальное перекрытие (пол/потолок `defineSurface`) при выстреле или AoE на другую высоту/этаж
+  const surfaceBlocked = fromPoint
+    ? (Math.abs(eyeZFrom - eyeZTo) >= 1e-4
+      && typeof scene.testSurfaceCollision === "function"
+      && (() => {
+        try {
+          return !!scene.testSurfaceCollision(
+            { x: a.x, y: a.y, elevation: eyeZFrom },
+            { x: b.x, y: b.y, elevation: eyeZTo },
+            { type: "move", mode: "any" }
+          );
+        } catch { return false; }
+      })())
+    : Boolean(from && hasSurfaceBetween(from, to, "move"));
+  if (surfaceBlocked) {
     return { key: "stoneWall", label: "Перекрытие / пол", sp: COVER.stoneWall.sp, flagged: false, surface: true };
   }
   return null;

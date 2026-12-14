@@ -44,7 +44,7 @@ export function buildHeroContext({ wiz: s, actor, race, prof, lp, stepIndex }) {
 }
 
 /** Шаг «Раса». */
-export function prepareRaceContext({ wiz: s, actor, data, raceQuery }) {
+export function prepareRaceContext({ wiz: s, actor, data, raceQuery, archetypeCat = "all", archetypeQuickLp = false, appliedPreset = "" }) {
   // Чем раса ограничивает выбор профессии — строкой под карточкой
   const others = data.professions.filter(p => p.system.key !== "witcher");
   const canHydrateActor = !!(
@@ -53,14 +53,68 @@ export function prepareRaceContext({ wiz: s, actor, data, raceQuery }) {
     || STAT_KEYS.some(k => Number(actor?.system?.stats?.[k]?.base ?? 5) !== 5)
     || Object.values(actor?.system?.skills ?? {}).some(sk => (Number(sk?.value) || 0) > 0)
   );
-  const presets = WIZARD_PRESETS.filter(p =>
-    data.races.some(r => r.system.key === p.raceKey)
-    && data.professions.some(pr => pr.system.key === p.profKey)
-  );
+  const schools = witcherSchools();
+  const raceByKey = new Map(data.races.map(r => [r.system.key, r]));
+  const profByKey = new Map(data.professions.map(pr => [pr.system.key, pr]));
+  const allPresets = WIZARD_PRESETS
+    .filter(p => raceByKey.has(p.raceKey) && profByKey.has(p.profKey))
+    .map(p => {
+      const r = raceByKey.get(p.raceKey);
+      const pr = profByKey.get(p.profKey);
+      const { race: rm, caps, floors } = statParts(r, { effects: null });
+      const final = Object.fromEntries(STAT_KEYS.map(k => {
+        let v = (Number(p.stats?.[k]) || 5) + (rm[k] ?? 0);
+        if (caps[k] !== undefined) v = Math.min(v, caps[k]);
+        if (floors[k] !== undefined) v = Math.max(v, floors[k]);
+        return [k, Math.max(0, v)];
+      }));
+      const bw = Math.floor((final.body + final.will) / 2);
+      const hp = bw * 5;
+      const sta = bw * 5;
+      const vigor = (Number(pr.system?.vigor) || 0) + (p.kitSchool ? (Number(schools[p.kitSchool]?.vigor) || 0) : 0);
+      const topStats = [...STAT_KEYS]
+        .sort((a, b) => (final[b] - final[a]) || ((p.stats?.[b] ?? 0) - (p.stats?.[a] ?? 0)))
+        .slice(0, 3)
+        .map(k => ({ abbr: STATS[k].abbr, value: final[k] }));
+      const schoolKitLabel = p.schoolKit && p.kitSchool && SCHOOL_KITS[p.kitSchool]
+        ? SCHOOL_KITS[p.kitSchool].label
+        : "";
+      const title = p.title || p.label;
+      return {
+        ...p,
+        title,
+        label: p.label || title,
+        hp,
+        sta,
+        vigor,
+        topStats,
+        schoolKitLabel,
+        raceName: r.name,
+        profName: pr.name,
+        isWitcherCat: p.cat === "witcher",
+        isApplied: appliedPreset === p.key,
+        tooltip: `${title} — ${p.sub || p.hint}. ПЗ ${hp} · Вын ${sta}${vigor ? ` · Энергия ${vigor}` : ""}${schoolKitLabel ? ` · ${schoolKitLabel}` : ""}`
+      };
+    });
+  const activeCat = ["all", "witcher", "core"].includes(archetypeCat) ? archetypeCat : "all";
+  const presets = activeCat === "all" ? allPresets : allPresets.filter(p => p.cat === activeCat);
+  const presetCounts = {
+    all: allPresets.length,
+    witcher: allPresets.filter(p => p.cat === "witcher").length,
+    core: allPresets.filter(p => p.cat === "core").length
+  };
+  const appliedPresetInfo = appliedPreset && s.raceUuid && s.professionUuid
+    ? allPresets.find(p => p.key === appliedPreset) ?? null
+    : null;
   return {
     raceQuery,
     canHydrateActor,
     presets,
+    hasAnyPresets: allPresets.length > 0,
+    presetCounts,
+    archetypeCat: activeCat,
+    archetypeQuickLp: !!archetypeQuickLp,
+    appliedPresetInfo,
     races: data.races.map(r => {
       const key = r.system.key;
       const barred = others.filter(p => p.system.allowedRaces.length && !p.system.allowedRaces.includes(key)).map(p => p.name.toLowerCase());

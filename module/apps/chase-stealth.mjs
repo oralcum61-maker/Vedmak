@@ -85,23 +85,39 @@ function defaultState() {
   };
 }
 
-let memoryState = null;
+const memoryStates = new Map();
+
+function currentSceneKey() {
+  return canvas?.scene?.id || "__none__";
+}
 
 function readState() {
   const scene = canvas?.scene;
   const saved = scene?.getFlag?.(SYSTEM_ID, "chaseStealth");
   if (saved && typeof saved === "object") {
-    return foundry.utils.mergeObject(defaultState(), foundry.utils.deepClone(saved), { inplace: false });
+    const merged = foundry.utils.mergeObject(defaultState(), foundry.utils.deepClone(saved), { inplace: false });
+    memoryStates.set(currentSceneKey(), foundry.utils.deepClone(merged));
+    return merged;
   }
-  return memoryState ? foundry.utils.deepClone(memoryState) : defaultState();
+  const cached = memoryStates.get(currentSceneKey());
+  return cached ? foundry.utils.deepClone(cached) : defaultState();
 }
 
 async function saveState(st) {
-  memoryState = foundry.utils.deepClone(st);
+  const cloned = foundry.utils.deepClone(st);
+  memoryStates.set(currentSceneKey(), cloned);
   const scene = canvas?.scene;
   if (scene && game.user?.isGM) {
-    await scene.setFlag(SYSTEM_ID, "chaseStealth", memoryState);
+    await scene.setFlag(SYSTEM_ID, "chaseStealth", cloned);
   }
+}
+
+/** Уникальный ключ участника: для несвязанного токена — его token UUID/id, для связанного актёра — actor.uuid. */
+function tokenParticipantKey(token) {
+  const td = token?.document ?? token;
+  if (!td) return "";
+  if (td.actorLink) return td.actor?.uuid ?? td.uuid ?? td.id ?? "";
+  return td.uuid ?? td.id ?? td.actor?.uuid ?? "";
 }
 
 function resolveParticipantActor(entry) {
@@ -112,7 +128,7 @@ function resolveParticipantActor(entry) {
       if (doc) return doc.actor ?? doc;
     } catch {}
   }
-  return game.actors.get(entry.id) ?? null;
+  return game.actors.get(entry.actorId ?? entry.id) ?? null;
 }
 
 function alarmStage(alarm, maxAlarm) {
@@ -250,7 +266,9 @@ export async function triggerStealthAlarm(st = readState()) {
 export async function runStealthChecks(st = readState(), onlyActorId = "") {
   if (!game.user?.isGM) return refuse("Проводить проверки скрытности может только ведущий.");
   const sl = st.stealth;
-  const list = onlyActorId ? sl.infiltrators.filter(p => p.id === onlyActorId) : sl.infiltrators;
+  const list = onlyActorId
+    ? sl.infiltrators.filter(p => p.id === onlyActorId || p.uuid === onlyActorId || (p.tokenId && p.tokenId === onlyActorId))
+    : sl.infiltrators;
   if (!list.length) {
     ui.notifications.warn("Добавьте участников проникновения.");
     return null;
@@ -333,6 +351,8 @@ export class ChaseStealthApp extends HandlebarsApplicationMixin(ApplicationV2) {
     body: { template: "systems/vedmak/templates/apps/chase-stealth.hbs", scrollable: [".vd-cs-scroll"] }
   };
 
+  #busy = false;
+
   static open(options = {}) {
     if (!game.user?.isGM) {
       ui.notifications.warn("Трекер погони и тревоги доступен только ведущему.");
@@ -345,14 +365,15 @@ export class ChaseStealthApp extends HandlebarsApplicationMixin(ApplicationV2) {
         st.tab = options.tab;
         saveState(st);
       }
-      existing.render({ force: true });
-      existing.bringToFront?.();
+      Promise.resolve(existing.render({ force: true }))
+        .then(() => { if (existing.rendered) existing.bringToFront?.(); })
+        .catch(() => {});
       return existing;
     }
     if (options.tab) {
       const st = readState();
       st.tab = options.tab;
-      memoryState = st;
+      memoryStates.set(currentSceneKey(), st);
     }
     const app = new this(options);
     app.render({ force: true });
@@ -475,135 +496,235 @@ export class ChaseStealthApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onAddSideTokens(_ev, target) {
+    if (this.#busy) return;
     const side = target.dataset.side === "pursuers" ? "pursuers" : "runners";
     const toks = canvas?.tokens?.controlled ?? [];
     if (!toks.length) return ui.notifications.warn("Выделите токены на карте.");
-    const st = readState();
-    const list = st.chase[side];
-    for (const t of toks) {
-      const a = t.actor;
-      if (!a || list.some(x => x.uuid === (t.document?.uuid ?? a.uuid))) continue;
-      list.push({ id: a.id, uuid: t.document?.uuid ?? a.uuid, name: t.name || a.name, img: a.img });
+    this.#busy = true;
+    try {
+      const st = readState();
+      const list = st.chase[side];
+      for (const t of toks) {
+        const a = t.actor;
+        if (!a) continue;
+        const key = tokenParticipantKey(t);
+        const docUuid = t.document?.uuid ?? a.uuid;
+        const linked = Boolean(t.document?.actorLink);
+        if (list.some(x => x.id === key || x.uuid === docUuid || (linked && (x.uuid === a.uuid || x.id === a.id)))) continue;
+        list.push({ id: key, tokenId: t.document?.id ?? t.id ?? "", actorId: a.id, uuid: docUuid, name: t.name || a.name, img: t.document?.texture?.src || a.img });
+      }
+      await saveState(st);
+      this.render();
+    } finally {
+      this.#busy = false;
     }
-    await saveState(st);
-    this.render();
   }
 
   static async #onAddSideParty(_ev, target) {
+    if (this.#busy) return;
     const side = target.dataset.side === "pursuers" ? "pursuers" : "runners";
-    const st = readState();
-    const list = st.chase[side];
-    for (const a of partyActors()) {
-      if (list.some(x => x.id === a.id)) continue;
-      list.push({ id: a.id, uuid: a.uuid, name: a.name, img: a.img });
+    this.#busy = true;
+    try {
+      const st = readState();
+      const list = st.chase[side];
+      for (const a of partyActors()) {
+        if (list.some(x => x.id === a.uuid || x.uuid === a.uuid || x.id === a.id)) continue;
+        list.push({ id: a.uuid, actorId: a.id, uuid: a.uuid, name: a.name, img: a.img });
+      }
+      await saveState(st);
+      this.render();
+    } finally {
+      this.#busy = false;
     }
-    await saveState(st);
-    this.render();
   }
 
   static async #onRemoveParticipant(_ev, target) {
-    const side = target.dataset.side === "pursuers" ? "pursuers" : "runners";
-    const idx = Number(target.dataset.idx);
-    const st = readState();
-    st.chase[side].splice(idx, 1);
-    await saveState(st);
-    this.render();
+    if (this.#busy) return;
+    this.#busy = true;
+    try {
+      const side = target.dataset.side === "pursuers" ? "pursuers" : "runners";
+      const idx = Number(target.dataset.idx);
+      const st = readState();
+      st.chase[side].splice(idx, 1);
+      await saveState(st);
+      this.render();
+    } finally {
+      this.#busy = false;
+    }
   }
 
   static async #onChaseRound() {
-    await runChaseRound(readState());
-    this.render();
+    if (this.#busy) return;
+    this.#busy = true;
+    try {
+      await runChaseRound(readState());
+      this.render();
+    } finally {
+      this.#busy = false;
+    }
   }
 
   static async #onChaseGap(_ev, target) {
-    const delta = Number(target.dataset.delta) || 0;
-    const st = readState();
-    st.chase.gap = Math.max(0, Math.min(st.chase.maxGap, st.chase.gap + delta));
-    st.chase.status = st.chase.gap <= 0 ? "caught" : (st.chase.gap >= st.chase.maxGap ? "escaped" : "active");
-    await saveState(st);
-    this.render();
+    if (this.#busy) return;
+    this.#busy = true;
+    try {
+      const delta = Number(target.dataset.delta) || 0;
+      const st = readState();
+      st.chase.gap = Math.max(0, Math.min(st.chase.maxGap, st.chase.gap + delta));
+      st.chase.status = st.chase.gap <= 0 ? "caught" : (st.chase.gap >= st.chase.maxGap ? "escaped" : "active");
+      await saveState(st);
+      this.render();
+    } finally {
+      this.#busy = false;
+    }
   }
 
   static async #onChaseReset() {
-    const st = readState();
-    st.chase.round = 0;
-    st.chase.gap = 3;
-    st.chase.status = "active";
-    st.chase.lastComplication = null;
-    await saveState(st);
-    this.render();
+    if (this.#busy) return;
+    this.#busy = true;
+    try {
+      const st = readState();
+      st.chase.round = 0;
+      st.chase.gap = 3;
+      st.chase.status = "active";
+      st.chase.lastComplication = null;
+      await saveState(st);
+      this.render();
+    } finally {
+      this.#busy = false;
+    }
   }
 
   static async #onAddInfiltratorsTokens() {
+    if (this.#busy) return;
     const toks = canvas?.tokens?.controlled ?? [];
     if (!toks.length) return ui.notifications.warn("Выделите токены на карте.");
-    const st = readState();
-    for (const t of toks) {
-      const a = t.actor;
-      if (!a || st.stealth.infiltrators.some(x => x.id === a.id)) continue;
-      st.stealth.infiltrators.push({ id: a.id, uuid: t.document?.uuid ?? a.uuid, name: t.name || a.name, img: a.img, lastRoll: null, lastOk: null });
+    this.#busy = true;
+    try {
+      const st = readState();
+      const list = st.stealth.infiltrators;
+      for (const t of toks) {
+        const a = t.actor;
+        if (!a) continue;
+        const key = tokenParticipantKey(t);
+        const docUuid = t.document?.uuid ?? a.uuid;
+        const linked = Boolean(t.document?.actorLink);
+        if (list.some(x => x.id === key || x.uuid === docUuid || (linked && (x.uuid === a.uuid || x.id === a.id)))) continue;
+        list.push({ id: key, tokenId: t.document?.id ?? t.id ?? "", actorId: a.id, uuid: docUuid, name: t.name || a.name, img: t.document?.texture?.src || a.img, lastRoll: null, lastOk: null });
+      }
+      await saveState(st);
+      this.render();
+    } finally {
+      this.#busy = false;
     }
-    await saveState(st);
-    this.render();
   }
 
   static async #onAddInfiltratorsParty() {
-    const st = readState();
-    for (const a of partyActors()) {
-      if (st.stealth.infiltrators.some(x => x.id === a.id)) continue;
-      st.stealth.infiltrators.push({ id: a.id, uuid: a.uuid, name: a.name, img: a.img, lastRoll: null, lastOk: null });
+    if (this.#busy) return;
+    this.#busy = true;
+    try {
+      const st = readState();
+      const list = st.stealth.infiltrators;
+      for (const a of partyActors()) {
+        if (list.some(x => x.id === a.uuid || x.uuid === a.uuid || x.id === a.id)) continue;
+        list.push({ id: a.uuid, actorId: a.id, uuid: a.uuid, name: a.name, img: a.img, lastRoll: null, lastOk: null });
+      }
+      await saveState(st);
+      this.render();
+    } finally {
+      this.#busy = false;
     }
-    await saveState(st);
-    this.render();
   }
 
   static async #onRemoveInfiltrator(_ev, target) {
-    const idx = Number(target.dataset.idx);
-    const st = readState();
-    st.stealth.infiltrators.splice(idx, 1);
-    await saveState(st);
-    this.render();
+    if (this.#busy) return;
+    this.#busy = true;
+    try {
+      const idx = Number(target.dataset.idx);
+      const st = readState();
+      st.stealth.infiltrators.splice(idx, 1);
+      await saveState(st);
+      this.render();
+    } finally {
+      this.#busy = false;
+    }
   }
 
   static async #onSetGuardPreset(_ev, target) {
-    const st = readState();
-    st.stealth.guardDc = Number(target.dataset.dc) || 14;
-    await saveState(st);
-    this.render();
+    if (this.#busy) return;
+    this.#busy = true;
+    try {
+      const st = readState();
+      st.stealth.guardDc = Number(target.dataset.dc) || 14;
+      await saveState(st);
+      this.render();
+    } finally {
+      this.#busy = false;
+    }
   }
 
   static async #onStealthCheckAll() {
-    await runStealthChecks(readState());
-    this.render();
+    if (this.#busy) return;
+    this.#busy = true;
+    try {
+      await runStealthChecks(readState());
+      this.render();
+    } finally {
+      this.#busy = false;
+    }
   }
 
   static async #onStealthCheckOne(_ev, target) {
-    await runStealthChecks(readState(), target.dataset.actorId || "");
-    this.render();
+    if (this.#busy) return;
+    this.#busy = true;
+    try {
+      await runStealthChecks(readState(), target.dataset.actorId || "");
+      this.render();
+    } finally {
+      this.#busy = false;
+    }
   }
 
   static async #onAlarmStep(_ev, target) {
-    const delta = Number(target.dataset.delta) || 0;
-    const st = readState();
-    st.stealth.alarm = Math.max(0, Math.min(st.stealth.maxAlarm, st.stealth.alarm + delta));
-    await saveState(st);
-    if (st.stealth.alarm >= st.stealth.maxAlarm && st.stealth.autoTrigger && !st.stealth.triggered) {
-      await triggerStealthAlarm(st);
+    if (this.#busy) return;
+    this.#busy = true;
+    try {
+      const delta = Number(target.dataset.delta) || 0;
+      const st = readState();
+      st.stealth.alarm = Math.max(0, Math.min(st.stealth.maxAlarm, st.stealth.alarm + delta));
+      await saveState(st);
+      if (st.stealth.alarm >= st.stealth.maxAlarm && st.stealth.autoTrigger && !st.stealth.triggered) {
+        await triggerStealthAlarm(st);
+      }
+      this.render();
+    } finally {
+      this.#busy = false;
     }
-    this.render();
   }
 
   static async #onAlarmTriggerNow() {
-    await triggerStealthAlarm(readState());
-    this.render();
+    if (this.#busy) return;
+    this.#busy = true;
+    try {
+      await triggerStealthAlarm(readState());
+      this.render();
+    } finally {
+      this.#busy = false;
+    }
   }
 
   static async #onStealthReset() {
-    const st = readState();
-    st.stealth.alarm = 0;
-    st.stealth.triggered = false;
-    for (const p of st.stealth.infiltrators) { p.lastRoll = null; p.lastOk = null; }
-    await saveState(st);
-    this.render();
+    if (this.#busy) return;
+    this.#busy = true;
+    try {
+      const st = readState();
+      st.stealth.alarm = 0;
+      st.stealth.triggered = false;
+      for (const p of st.stealth.infiltrators) { p.lastRoll = null; p.lastOk = null; }
+      await saveState(st);
+      this.render();
+    } finally {
+      this.#busy = false;
+    }
   }
 }

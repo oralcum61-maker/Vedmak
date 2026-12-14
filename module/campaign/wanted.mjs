@@ -5,6 +5,7 @@
 
 import { SYSTEM_ID, esc, refuse, partyActors, postCard as utilPostCard, renderTemplate } from "../util.mjs";
 import { asGM, resolveActor, userOwnsAny, notifyUser, findRecentMessage, verifiedCheckTotal } from "../core/sockets.mjs";
+import { SKILLS } from "../config/skills.mjs";
 import { rollD10 } from "../dice/check.mjs";
 import { ccEnabled, actorContrabandItems, actorHasHiddenPocket } from "../config/campaign-chronicles.mjs";
 import { isHavekarChampion } from "./contracts.mjs";
@@ -15,6 +16,12 @@ export { WANTED_REGIONS, REALM_TO_WANTED_REGION, wantedRegionForRealm };
 
 const { DialogV2 } = foundry.applications.api;
 const CONSUMED_WANTED_CHECKS = new Set();
+const WANTED_KIND_SKILLS = {
+  bribe: ["streetwise"],
+  fixer: ["streetwise"],
+  scapegoat: ["deceit", "performance"],
+  magic: ["spellCasting"]
+};
 
 export const HEAT_LEVELS = [
   {
@@ -612,7 +619,7 @@ export async function heatActionBribeWitness(regionKey = null, { actor = null, c
     dc: 16,
     skipDialog: !!skipDialog,
     subtitle: `Подкуп свидетелей (${pay} кр.)`,
-    flags: { wantedCheck: { kind: "bribe", region: key, nonce, evId, pay } }
+    flags: { wantedCheck: { kind: "bribe", region: key, skill: "streetwise", nonce, evId, pay } }
   });
   if (!res) return null;
 
@@ -677,7 +684,7 @@ export async function heatActionFixer(regionKey = null, { actor = null, crowns =
     dc: 18,
     skipDialog: !!skipDialog,
     subtitle: `Связной (${pay} кр.)`,
-    flags: { wantedCheck: { kind: "fixer", region: key, nonce, pay } }
+    flags: { wantedCheck: { kind: "fixer", region: key, skill: "streetwise", nonce, pay } }
   });
   if (!res) return null;
 
@@ -730,12 +737,13 @@ export async function heatActionScapegoat(regionKey = null, { actor = null, skil
   if (!hero) return null;
   if (!hero.isOwner && !game.user.isGM) return refuse(`Нет прав на персонажа «${hero.name}».`);
   if (!game.user.isGM && !game.users.activeGM) return refuse("Для этого действия нужен ведущий в игре.");
+  sk = sk === "performance" ? "performance" : "deceit";
   const nonce = foundry.utils.randomID();
   const res = await hero.rollSkill(sk, {
     dc: 20,
     skipDialog: !!skipDialog,
     subtitle: "Жертвенный агнец",
-    flags: { wantedCheck: { kind: "scapegoat", region: key, nonce } }
+    flags: { wantedCheck: { kind: "scapegoat", region: key, skill: sk, nonce } }
   });
   if (!res) return null;
   const ok = Boolean(res.success);
@@ -793,23 +801,45 @@ async function postContrabandStandardNotice({ regionKey, itemName, payout, heroN
   });
 }
 
-async function findVerifiedWantedCheck({ userId, kind, region, nonce, minDc }) {
-  if (!nonce || CONSUMED_WANTED_CHECKS.has(nonce)) return null;
+async function findVerifiedWantedCheck({ userId, hero, kind, region, nonce, minDc }) {
+  if (!nonce || !hero || CONSUMED_WANTED_CHECKS.has(nonce)) return null;
+  const allowedSkills = WANTED_KIND_SKILLS[kind];
+  if (!allowedSkills?.length) return null;
+  const matchSkillForCheck = (wf, chk) => {
+    const title = String(chk?.title ?? "").trim();
+    if (wf?.skill && !allowedSkills.includes(wf.skill)) return null;
+    const candidates = wf?.skill ? [wf.skill] : allowedSkills;
+    for (const sk of candidates) {
+      const label = SKILLS[sk]?.label;
+      if (label && title === label) return sk;
+    }
+    return null;
+  };
   const m = await findRecentMessage(msg => {
     if ((msg.author?.id ?? msg.user?.id) !== userId) return false;
-    if (!msg.rolls?.length) return false;
+    if (!msg.rolls?.length || msg.speaker?.actor !== hero.id) return false;
     if (msg.getFlag(SYSTEM_ID, "wantedCheckUsed")) return false;
     const wf = msg.flags?.vedmak?.wantedCheck;
     const chk = msg.flags?.vedmak?.check;
     if (!wf || !chk) return false;
     if (wf.kind !== kind || wf.region !== region || wf.nonce !== nonce) return false;
+    if (!matchSkillForCheck(wf, chk)) return false;
     return Number(chk.dc ?? 0) >= minDc;
   });
   if (!m || CONSUMED_WANTED_CHECKS.has(nonce) || m.getFlag(SYSTEM_ID, "wantedCheckUsed")) return null;
+  const wf = m.flags.vedmak.wantedCheck;
   const chk = m.flags.vedmak.check;
-  const realTotal = verifiedCheckTotal(m, chk, { expectedDc: minDc });
+  const matchedSkill = matchSkillForCheck(wf, chk);
+  if (!matchedSkill) return null;
+  const rawBase = hero.system?.skills?.[matchedSkill]?.base;
+  const verifyOpts = { expectedDc: minDc };
+  if (Number.isFinite(Number(rawBase))) {
+    verifyOpts.expectedBase = Number(rawBase);
+    verifyOpts.maxExtraMod = 15 + Math.max(0, Number(hero.system?.luck?.max) || 0);
+  }
+  const realTotal = verifiedCheckTotal(m, chk, verifyOpts);
   if (realTotal === null || !Number.isFinite(realTotal)) return null;
-  return { msg: m, check: chk, wantedCheck: m.flags.vedmak.wantedCheck, realTotal };
+  return { msg: m, check: chk, wantedCheck: wf, realTotal };
 }
 
 export async function handleWantedHeatActionCommit({ kind, region, heroUuid, evId = "", pay = 0, nonce }, userId) {
@@ -819,7 +849,7 @@ export async function handleWantedHeatActionCommit({ kind, region, heroUuid, evI
   if (!user || !hero || !userOwnsAny(userId, hero)) return null;
   const minDc = kind === "bribe" ? 16 : (kind === "fixer" ? 18 : (kind === "scapegoat" ? 20 : (kind === "magic" ? 16 : 99)));
   if (minDc === 99) return null;
-  const verified = await findVerifiedWantedCheck({ userId, kind, region: key, nonce, minDc });
+  const verified = await findVerifiedWantedCheck({ userId, hero, kind, region: key, nonce, minDc });
   if (!verified?.check || !verified.msg) {
     notifyUser(userId, "Не найдена подтверждённая проверка для действия розыска.", "warn");
     return null;

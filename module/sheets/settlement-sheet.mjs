@@ -86,13 +86,13 @@ export class SettlementSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     return Cls.prototype._prepareContext.call(this, options, context);
   }
 
-  _onFirstRender(context, options) {
-    super._onFirstRender?.(context, options);
-    implCls?.prototype._onFirstRender?.call(this, context, options);
+  async _onFirstRender(context, options) {
+    await super._onFirstRender(context, options);
+    await implCls?.prototype._onFirstRender?.call(this, context, options);
   }
 
   async _onRender(context, options) {
-    await super._onRender?.(context, options);
+    await super._onRender(context, options);
     await implCls?.prototype._onRender?.call(this, context, options);
   }
 

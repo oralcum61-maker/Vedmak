@@ -60,13 +60,7 @@ export function unitTokensNear(scene, point, radius) {
 }
 
 /** Всплывающий текст над жетоном — у всех клиентов (рассылка только от ведущего). */
-function floatText(scene, token, text, danger = true) {
-  if (!game.user.isGM) return;
-  broadcast("battleText", { scene: scene.id, token: token.id, text, danger });
-  showText({ scene: scene.id, token: token.id, text, danger });
-}
-function showText({ scene, token, text, danger } = {}, userId = null) {
-  if (userId && !game.users.get(userId)?.isGM) return;
+function renderFloatText({ scene, token, text, danger } = {}) {
   if (canvas?.scene?.id !== scene) return;
   const t = canvas.tokens?.get(token);
   if (!t) return;
@@ -75,7 +69,16 @@ function showText({ scene, token, text, danger } = {}, userId = null) {
   canvas.interface?.createScrollingText(t.center, safeText, { anchor: CONST.TEXT_ANCHOR_POINTS.TOP, fontSize: 30,
     fill: danger ? 0xe0856f : 0xd9d2c3, stroke: 0x101113, strokeThickness: 4, jitter: 0.25 });
 }
-registerBroadcast("battleText", showText);
+function floatText(scene, token, text, danger = true) {
+  if (!game.user.isGM) return;
+  broadcast("battleText", { scene: scene.id, token: token.id, text, danger });
+  renderFloatText({ scene: scene.id, token: token.id, text, danger });
+}
+function onBattleText(data, senderId) {
+  if (!senderId || !game.users.get(senderId)?.isGM) return;
+  renderFloatText(data);
+}
+registerBroadcast("battleText", onBattleText);
 
 export class BattleApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
@@ -123,6 +126,7 @@ export class BattleApp extends HandlebarsApplicationMixin(ApplicationV2) {
   terrain = "field";
   roundNo = 1;
   log = [];
+  #busy = false;
 
   /**
    * Битва на сцене (PLAN 4.207): {scene, x, y, radius, region, sideOf: {расположение жетона: сторона}}. В бою — отряды,
@@ -169,7 +173,12 @@ export class BattleApp extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const sd of this.sides) for (const id of [...sd.ids]) {
       if (here.has(id)) continue;
       sd.ids = sd.ids.filter(x => x !== id);
-      notes.push(`${game.actors.get(id)?.name ?? "?"} покинул поле`);
+      const actor = game.actors.get(id);
+      if (actor && (actor.system?.soldiers ?? 0) <= 0) {
+        notes.push(`${actor.name} уничтожен`);
+      } else {
+        notes.push(`${actor?.name ?? "?"} покинул поле`);
+      }
     }
     for (const t of near) {
       if (this.sides.some(sd => sd.ids.includes(t.actor.id))) continue;
@@ -213,13 +222,13 @@ export class BattleApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Участники битвы — отряды обеих сторон. */
   get #units() { return this.sides.flatMap(s => s.ids).map(id => game.actors.get(id)).filter(Boolean); }
 
-  _onFirstRender(context, options) {
-    super._onFirstRender?.(context, options);
+  async _onFirstRender(context, options) {
+    await super._onFirstRender(context, options);
     bindUnitMenu(this.element, ".bt-side li[data-id]");
   }
 
-  _onRender(context, options) {
-    super._onRender?.(context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     animateRealm(this, this.element, "battle");
     animateNew(this, this.element, ".bt-log > li", el => el.querySelector("b")?.textContent ?? "");
     if (this.viewer) return wireViewer(this);
@@ -310,46 +319,58 @@ export class BattleApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Новая битва: раунды с первого, бегство снято. */
   static async #onReset() {
-    const ids = this.sides.flatMap(s => s.ids);
-    await Actor.updateDocuments(ids.filter(id => game.actors.get(id)?.system.routed).map(id => ({ _id: id, "system.routed": false })));
-    this.roundNo = 1; this.log = []; this.lost = {};
-    this.session = foundry.utils.randomID();
-    this.render();
+    if (this.viewer || !game.user.isGM || this.#busy) return;
+    this.#busy = true;
+    try {
+      const ids = this.sides.flatMap(s => s.ids);
+      await Actor.updateDocuments(ids.filter(id => game.actors.get(id)?.system.routed).map(id => ({ _id: id, "system.routed": false })));
+      this.roundNo = 1; this.log = []; this.lost = {};
+      this.session = foundry.utils.randomID();
+      this.render();
+    } finally {
+      this.#busy = false;
+    }
   }
 
   static async #onRound() {
-    const fieldNotes = this.syncField();
-    const actors = this.sides.map(s => s.ids.map(id => game.actors.get(id)).filter(Boolean));
-    const town = this.town ? fromUuidSync(this.town) : null;
-    const fort = town?.system.summary.defense ?? 0;
-    const sides = actors.map((list, i) => ({ defender: this.sides[i].defender, fort, units: list.map(unitState) }));
-    if (!sides.every(s => s.units.some(u => u.soldiers && !u.routed))) return ui.notifications.warn("На обеих сторонах нужны стоящие отряды.");
-    const res = battleRound(sides, { round: this.roundNo, terrain: this.terrain, rand });
-    playSound("swing-heavy"); playSound("hit", { delay: 220 });
-    if (res.over) playSound("ui-success", { delay: 650 });
-    // На сцене (PLAN 4.207): потери и бегство — всплывающим текстом над жетонами
-    const scene = this.field ? game.scenes.get(this.field.scene) : null;
-    if (scene) for (const u of res.units) {
-      const tok = scene.tokens.find(t => t.actor?.id === u.id);
-      if (tok && (u.lost || u.newlyRouted)) floatText(scene, tok, u.newlyRouted ? `−${u.lost} · бегут!` : `−${u.lost}`);
+    if (this.viewer || !game.user.isGM || this.#busy) return;
+    this.#busy = true;
+    try {
+      const fieldNotes = this.syncField();
+      const actors = this.sides.map(s => s.ids.map(id => game.actors.get(id)).filter(Boolean));
+      const town = this.town ? fromUuidSync(this.town) : null;
+      const fort = town?.system.summary.defense ?? 0;
+      const sides = actors.map((list, i) => ({ defender: this.sides[i].defender, fort, units: list.map(unitState) }));
+      if (!sides.every(s => s.units.some(u => u.soldiers && !u.routed))) return ui.notifications.warn("На обеих сторонах нужны стоящие отряды.");
+      const res = battleRound(sides, { round: this.roundNo, terrain: this.terrain, rand });
+      playSound("swing-heavy"); playSound("hit", { delay: 220 });
+      if (res.over) playSound("ui-success", { delay: 650 });
+      // На сцене (PLAN 4.207): потери и бегство — всплывающим текстом над жетонами
+      const scene = this.field ? game.scenes.get(this.field.scene) : null;
+      if (scene) for (const u of res.units) {
+        const tok = scene.tokens.find(t => t.actor?.id === u.id);
+        if (tok && (u.lost || u.newlyRouted)) floatText(scene, tok, u.newlyRouted ? `−${u.lost} · бегут!` : `−${u.lost}`);
+      }
+      // Опыт (PLAN 4.198): каждому сражавшемуся — за раунд, победителям битвы — за победу
+      await Actor.updateDocuments(res.units.map(u => ({ _id: u.id, "system.soldiers": u.soldiers, "system.morale": u.morale, "system.routed": u.routed,
+        "system.xp": (game.actors.get(u.id)?.system.xp ?? 0) + (u.xp ?? 0) })));
+      for (const u of res.units) if (u.lost) this.lost[u.id] = (this.lost[u.id] ?? 0) + u.lost;
+      const healed = res.over ? await this.#heal() : [];
+      const name = i => actors[i].map(a => a.name).join(", ");
+      const entry = {
+        round: this.roundNo, terrain: TERRAIN[this.terrain].label,
+        sides: res.rolls.map((r, i) => ({ name: name(i), d10: r.d10, power: r.power, ground: r.ground, fort: r.fort, total: r.total, win: res.winner === i })),
+        healed, notes: fieldNotes,
+        units: res.units.filter(u => u.lost || u.newlyRouted).map(u => ({ name: u.name, lost: u.lost, soldiers: u.soldiers, morale: u.morale, routed: u.newlyRouted })),
+        tie: res.winner === null, over: res.over, victor: res.over && res.victor !== null ? name(res.victor) : ""
+      };
+      this.log.push(entry);
+      await postCard({ template: "systems/vedmak/templates/chat/battle-round.hbs", data: entry, speaker: ChatMessage.getSpeaker({ alias: "Битва" }) });
+      this.roundNo += 1;
+      this.render();
+    } finally {
+      this.#busy = false;
     }
-    // Опыт (PLAN 4.198): каждому сражавшемуся — за раунд, победителям битвы — за победу
-    await Actor.updateDocuments(res.units.map(u => ({ _id: u.id, "system.soldiers": u.soldiers, "system.morale": u.morale, "system.routed": u.routed,
-      "system.xp": (game.actors.get(u.id)?.system.xp ?? 0) + (u.xp ?? 0) })));
-    for (const u of res.units) if (u.lost) this.lost[u.id] = (this.lost[u.id] ?? 0) + u.lost;
-    const healed = res.over ? await this.#heal() : [];
-    const name = i => actors[i].map(a => a.name).join(", ");
-    const entry = {
-      round: this.roundNo, terrain: TERRAIN[this.terrain].label,
-      sides: res.rolls.map((r, i) => ({ name: name(i), d10: r.d10, power: r.power, ground: r.ground, fort: r.fort, total: r.total, win: res.winner === i })),
-      healed, notes: fieldNotes,
-      units: res.units.filter(u => u.lost || u.newlyRouted).map(u => ({ name: u.name, lost: u.lost, soldiers: u.soldiers, morale: u.morale, routed: u.newlyRouted })),
-      tie: res.winner === null, over: res.over, victor: res.over && res.victor !== null ? name(res.victor) : ""
-    };
-    this.log.push(entry);
-    await postCard({ template: "systems/vedmak/templates/chat/battle-round.hbs", data: entry, speaker: ChatMessage.getSpeaker({ alias: "Битва" }) });
-    this.roundNo += 1;
-    this.render();
   }
 
   static #onOpenSiege() {

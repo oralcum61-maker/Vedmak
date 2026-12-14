@@ -7,7 +7,7 @@
 // жетона, поэтому актёр без доступа игроку всё равно виден жетоном и именем) или просто картинка с подписью.
 // Прежняя единственная карта (настройка `relationMap`, 4.307) читается как первая карта, пока набор карт не записан.
 
-import { asGM, registerGMHandler } from "../core/sockets.mjs";
+import { asGM, registerGMHandler, setWorldSetting } from "../core/sockets.mjs";
 
 const SYS = "vedmak";
 export const REL_SETTING = "relationMaps";
@@ -243,10 +243,24 @@ async function applyOp(data, userId) {
       await save(store);
       return { ok: true, id };
     }
+    case "syncActors": {
+      if (!gm) return { ok: false, error: "Это может только ведущий." };
+      let changed = false;
+      for (const map of store.maps) {
+        for (const n of map.nodes) {
+          const a = n.uuid.startsWith("Actor.") ? game.actors.get(n.uuid.slice(6)) : null;
+          if (!a) continue;
+          const name = actorTokenName(a), img = actorTokenImg(a);
+          if (n.name !== name || n.img !== img) { n.name = name; n.img = img; changed = true; }
+        }
+      }
+      if (changed) await save(store);
+      return { ok: true, changed };
+    }
     case "setMap": {
+      if (!gm) return { ok: false, error: "Карту меняет ведущий." };
       const m = mapById(data.id);
       if (!m) return { ok: false, error: "Карта не найдена." };
-      if (!gm) return { ok: false, error: "Карту меняет ведущий." };
       if ("name" in data) m.name = String(data.name ?? "").trim().slice(0, MAX_MAP_NAME) || m.name;
       if ("hidden" in data) m.hidden = !!data.hidden;
       if ("locked" in data) m.locked = !!data.locked;
@@ -254,9 +268,9 @@ async function applyOp(data, userId) {
       return { ok: true, id: m.id };
     }
     case "deleteMap": {
+      if (!gm) return { ok: false, error: "Карту удаляет ведущий." };
       const m = mapById(data.id);
       if (!m) return { ok: false, error: "Карта не найдена." };
-      if (!gm) return { ok: false, error: "Карту удаляет ведущий." };
       if (store.maps.length <= 1) return { ok: false, error: "Последнюю карту не удалить — её можно очистить." };
       store.maps = store.maps.filter(x => x.id !== m.id);
       await save(store);
@@ -289,11 +303,12 @@ async function applyOp(data, userId) {
         return { ok: true, id };
       }
       const actor = baseActor(await fromUuid(String(data.uuid ?? "")));
-      if (!actor) return { ok: false, error: "Актёр не найден." };
-      if (!gm && !actor.testUserPermission(user, "LIMITED")) return { ok: false, error: "Этого актёра вам не видно." };
+      if (!actor || (!gm && !actor.testUserPermission(user, "LIMITED"))) {
+        return { ok: false, error: "Актёр не найден." };
+      }
       const existing = map.nodes.find(n => n.uuid === actor.uuid);
       if (existing) {
-        if (!seesNode(existing)) return { ok: false, error: "Актёр уже на карте." };
+        if (!seesNode(existing)) return { ok: false, error: "Актёр не найден." };
         return { ok: true, id: existing.id, existed: true };
       }
       const id = foundry.utils.randomID(10);
@@ -476,7 +491,7 @@ function customFields(data, into) {
 }
 
 async function save(store) {
-  await game.settings.set(SYS, REL_SETTING, normalizeStore(store));
+  await setWorldSetting(REL_SETTING, normalizeStore(store));
 }
 
 /**
@@ -538,24 +553,32 @@ export function registerRelations() {
     auth: "active", queueGroup: "relationMap", serialKey: () => "map"
   });
 
-  // Имя и жетон узла следуют за актёром: обновляет только activeGM, одной записью на все карты
+  // Имя и жетон узла следуют за актёром: обновляет только activeGM, сериализованно через очередь relationMap
   let pending = null;
+  let syncInFlight = false;
+  let syncDirty = false;
+  const flushSync = async () => {
+    if (syncInFlight) { syncDirty = true; return; }
+    syncInFlight = true;
+    try {
+      do {
+        syncDirty = false;
+        if (!game.users.activeGM?.isSelf) break;
+        await asGM("relationMapOp", { op: "syncActors" });
+      } while (syncDirty);
+    } catch (err) {
+      console.warn("vedmak | relation syncActors", err);
+    } finally {
+      syncInFlight = false;
+    }
+  };
   const touch = actor => {
     if (!game.users.activeGM?.isSelf || !actor || actor.isToken) return;
     if (!readStore().maps.some(m => m.nodes.some(n => n.uuid === actor.uuid))) return;
     clearTimeout(pending);
-    pending = setTimeout(async () => {
-      const fresh = readStore();
-      let changed = false;
-      for (const map of fresh.maps) {
-        for (const n of map.nodes) {
-          const a = n.uuid.startsWith("Actor.") ? game.actors.get(n.uuid.slice(6)) : null;
-          if (!a) continue;
-          const name = actorTokenName(a), img = actorTokenImg(a);
-          if (n.name !== name || n.img !== img) { n.name = name; n.img = img; changed = true; }
-        }
-      }
-      if (changed) await save(fresh);
+    pending = setTimeout(() => {
+      pending = null;
+      flushSync();
     }, 400);
   };
   Hooks.on("updateActor", (actor, change) => {

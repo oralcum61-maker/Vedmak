@@ -519,7 +519,7 @@ export async function spendAmmo(actor, src, ammoId = "") {
   if (!trackAmmo) {
     if ((w.isBow || w.isCrossbow) && chosenId) {
       const ammo = pickAmmo(actor, w, chosenId);
-      if (ammo) return { note: `Боеприпас: ${ammo.name}.`, item: ammo };
+      if (ammo) return { note: `Боеприпас: ${ammo.name}.`, item: ammo, consumed: false };
     }
     return null;
   }
@@ -531,7 +531,7 @@ export async function spendAmmo(actor, src, ammoId = "") {
     }
     const left = qty - 1;
     await src.item.update({ "system.quantity": left });
-    return { note: `Метательное: ${src.item.name} (осталось ${left}).${left ? "" : " Последний!"}`, item: null, thrown: true };
+    return { note: `Метательное: ${src.item.name} (осталось ${left}).${left ? "" : " Последний!"}`, item: null, thrown: true, consumed: true };
   }
   if (!(w.isBow || w.isCrossbow)) return null;
   const ammo = pickAmmo(actor, w, chosenId);
@@ -542,7 +542,7 @@ export async function spendAmmo(actor, src, ammoId = "") {
   }
   const left = ammo.system.quantity - 1;
   await ammo.update({ "system.quantity": left });
-  return { note: `Боеприпас: ${ammo.name} (осталось ${left}).${left ? "" : " Последний!"}`, item: ammo };
+  return { note: `Боеприпас: ${ammo.name} (осталось ${left}).${left ? "" : " Последний!"}`, item: ammo, consumed: true };
 }
 
 /** Оружие выстрела со свойствами боеприпаса (AMMO_PROPS): тип урона, эффекты, серебро, взрыв, разделение. */

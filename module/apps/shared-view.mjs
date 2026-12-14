@@ -57,20 +57,40 @@ export function shareView(kind, app, { context, actors, showAll = false, title =
     return;
   }
   const hasPerUser = typeof projectContext === "function" || (privateByUser && typeof privateByUser === "object");
-  let payload;
   if (hasPerUser) {
-    const byUser = {};
+    let perUserSent = sent.get(kind);
+    if (!(perUserSent instanceof Map)) {
+      perUserSent = new Map();
+      sent.set(kind, perUserSent);
+    }
+    for (const oldUid of [...perUserSent.keys()]) {
+      if (!audienceSet.has(oldUid)) perUserSent.delete(oldUid);
+    }
+    const participantSet = new Set(participants);
     for (const uid of audience) {
       let projected = typeof projectContext === "function" ? projectContext(context, uid) : context;
       if (privateByUser && Object.prototype.hasOwnProperty.call(privateByUser, uid) && privateByUser[uid]) {
         projected = { ...projected, ...privateByUser[uid] };
       }
-      byUser[uid] = plain(projected);
+      const isPart = participantSet.has(uid);
+      const userPayload = {
+        kind,
+        session: app.session,
+        title,
+        host: game.user.name,
+        targetUserId: uid,
+        audience: [uid],
+        participants: isPart ? [uid] : [],
+        context: plain(projected)
+      };
+      const uKey = JSON.stringify(userPayload);
+      if (perUserSent.get(uid) === uKey) continue;
+      perUserSent.set(uid, uKey);
+      broadcast("sharedView", userPayload);
     }
-    payload = { kind, session: app.session, title, host: game.user.name, audience, participants, byUser };
-  } else {
-    payload = { kind, session: app.session, title, host: game.user.name, audience, participants, context: plain(context) };
+    return;
   }
+  const payload = { kind, session: app.session, title, host: game.user.name, audience, participants, context: plain(context) };
   // Перерисовка без перемен (наведение, тот же ход) — снимок не рассылается повторно
   const key = JSON.stringify(payload);
   if (sent.get(kind) === key) return;
@@ -333,7 +353,8 @@ export function registerSharedViews() {
     for (const [k, v] of Object.entries(val)) out[k] = sanitizeLogValue(v, depth + 1);
     return out;
   };
-  registerBroadcast("sharedView", async ({ kind, session, title, audience, participants, context, byUser }, userId) => {
+  registerBroadcast("sharedView", async ({ kind, session, title, targetUserId, audience, participants, context, byUser } = {}, userId) => {
+    if (targetUserId && targetUserId !== game.user.id) return;
     const sender = game.users.get(userId);
     if (!sender || !Array.isArray(audience) || !audience.includes(game.user.id) || dismissed.has(session)) return;
     if ((kind === "battle" || kind === "siege") && !sender.isGM) return;
@@ -346,6 +367,7 @@ export function registerSharedViews() {
     const app = await getOrCreateViewer(kind);
     if (!app || dismissed.has(session)) return;
     const safeCtx = { ...rawCtx };
+    delete safeCtx.byUser;
     if (Array.isArray(safeCtx.log)) safeCtx.log = safeCtx.log.map(item => sanitizeLogValue(item));
     const isParticipant = Array.isArray(participants) && participants.includes(game.user.id);
     const canAct = kind === "battle" ? (game.user.isGM && isParticipant) : isParticipant;

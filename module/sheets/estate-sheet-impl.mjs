@@ -1,6 +1,7 @@
 // Лист актёра «Владение» (`estate`, модуль #4 — Система недвижимости и владений, ApplicationV2, «Гравюра»).
 
-import { esc, refuse, compareRu, partyActors } from "../util.mjs";
+import { esc, refuse, compareRu, partyActors, once } from "../util.mjs";
+import { isContainer, containerContents } from "../config/containers.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import {
   ESTATE_TIERS, ROMAN_RANK, ESTATE_ADDITIONS, ESTATE_FORTIFICATIONS, ESTATE_TRAPS,
@@ -45,6 +46,39 @@ function npcOptions(selected = "") {
   return `<option value="">— без непися —</option>`
     + (people.length ? `<optgroup label="Неписи">${people.map(opt).join("")}</optgroup>` : "")
     + (monsters.length ? `<optgroup label="Чудовища и существа">${monsters.map(opt).join("")}</optgroup>` : "");
+}
+
+/** Проверка доступности и лимитов отсека владения (`cache` ≤ 20 кг, `armory` ≤ 10 предметов, `safe` разблокирован). */
+function checkEstateCompartmentLimit(estate, item, comp) {
+  const d = estate.system?.derived ?? {};
+  if (comp === "cache") {
+    if (!d.hasHiddenCache) return "Скрытый тайник ещё не построен в этом владении.";
+    const qty = Number.isFinite(item?.system?.quantity) ? item.system.quantity : 1;
+    const itemW = (Number(item?.system?.weight) || 0) * qty;
+    let curW = 0;
+    for (const i of estate.items) {
+      if (item.parent === estate && i.id === item.id) continue;
+      if ((i.flags?.vedmak?.compartment || "general") !== "cache") continue;
+      const q = Number.isFinite(i.system?.quantity) ? i.system.quantity : 1;
+      curW += (Number(i.system?.weight) || 0) * q;
+    }
+    if (curW + itemW > 20 + 1e-6) {
+      return `Скрытый тайник переполнен: ${Math.round(curW * 10) / 10} + ${Math.round(itemW * 10) / 10} кг при пределе 20 кг.`;
+    }
+  } else if (comp === "safe") {
+    if (!d.hasDwarvenSafe) return "Краснолюдский сейф не установлен в этом владении.";
+  } else if (comp === "armory") {
+    if (!d.hasArmory) return "Оружейная ещё не построена в этом владении.";
+    let curCount = 0;
+    for (const i of estate.items) {
+      if (item.parent === estate && i.id === item.id) continue;
+      if ((i.flags?.vedmak?.compartment || "general") === "armory") curCount += 1;
+    }
+    if (curCount + 1 > 10) {
+      return `Оружейная заполнена (${curCount}/10 предметов).`;
+    }
+  }
+  return "";
 }
 
 export class EstateSheetImpl {
@@ -237,17 +271,60 @@ export class EstateSheetImpl {
     return context;
   }
 
-  /** При перетаскивании предмета на лист владения — помещаем в активный отсек (проверяя лимиты!). */
+  /** При перетаскивании предмета на лист владения — помещаем в активный отсек (проверяя лимиты и удаляя у источника без дюпа!). */
   async _onDropItem(event, item) {
-    if (!this.isEditable) return null;
+    if (!this.isEditable || !item) return null;
+    const estate = this.actor;
     const comp = this.estState.compartment || "general";
-    if (item.parent === this.actor) {
+    const limitErr = checkEstateCompartmentLimit(estate, item, comp);
+    if (limitErr) return refuse(limitErr);
+
+    if (item.parent === estate) {
       return item.setFlag("vedmak", "compartment", comp);
     }
+
+    const source = item.parent?.documentName === "Actor" ? item.parent : null;
+    if (source) {
+      if (!source.isOwner) return refuse(`Забирать вещи у «${source.name}» может владелец или ведущий.`);
+      if (item.system?.equipped) return refuse(`«${item.name}» надето или в руках — сначала снимите.`);
+      if (item.system?.applied || item.system?.tattoo?.applied || item.flags?.vedmak?.tattoo?.applied) {
+        return refuse(`«${item.name}» уже применено к персонажу — перенести во владение нельзя.`);
+      }
+      if (isContainer(item) && containerContents(item, source).items.length > 0) {
+        return refuse(`В «${item.name}» лежат вещи — сначала выложите содержимое.`);
+      }
+      return once(estate, `drop:${item.uuid}`, async () => {
+        const live = source.items.get(item.id);
+        if (!live) return null;
+        const freshErr = checkEstateCompartmentLimit(estate, live, comp);
+        if (freshErr) return refuse(freshErr);
+        const origData = live.toObject();
+        const data = foundry.utils.deepClone(origData);
+        delete data._id;
+        if ("equipped" in (data.system ?? {})) data.system.equipped = false;
+        if ("stored" in (data.system ?? {})) data.system.stored = false;
+        if ("inside" in (data.system ?? {})) data.system.inside = "";
+        data.flags = foundry.utils.mergeObject(data.flags ?? {}, { vedmak: { compartment: comp } });
+        // Удаляем у источника ДО создания во владении (с откатом при сбое) — без дюпа
+        await live.delete();
+        try {
+          return await estate.createEmbeddedDocuments("Item", [data]);
+        } catch (err) {
+          const restore = foundry.utils.deepClone(origData);
+          delete restore._id;
+          await source.createEmbeddedDocuments("Item", [restore]).catch(() => {});
+          throw err;
+        }
+      });
+    }
+
     const data = item.toObject();
     delete data._id;
+    if ("equipped" in (data.system ?? {})) data.system.equipped = false;
+    if ("stored" in (data.system ?? {})) data.system.stored = false;
+    if ("inside" in (data.system ?? {})) data.system.inside = "";
     data.flags = foundry.utils.mergeObject(data.flags ?? {}, { vedmak: { compartment: comp } });
-    return this.actor.createEmbeddedDocuments("Item", [data]);
+    return estate.createEmbeddedDocuments("Item", [data]);
   }
 
   /**
@@ -655,10 +732,11 @@ export class EstateSheetImpl {
   static async _onAddOwner() {
     if (!this.isEditable) return;
     const current = new Set((this.actor.system.owners ?? []).filter(Boolean));
-    const party = partyActors();
+    const canSee = a => game.user.isGM || a.testUserPermission(game.user, "LIMITED");
+    const party = partyActors().filter(canSee);
     const partyIds = new Set(party.map(a => a.id));
     const rest = (game.actors?.contents ?? [])
-      .filter(a => a.type === "character" && !partyIds.has(a.id))
+      .filter(a => a.type === "character" && !partyIds.has(a.id) && canSee(a))
       .sort((a, b) => compareRu(a.name, b.name));
     const candidates = [...party, ...rest].filter(a => !current.has(a.uuid));
     if (!candidates.length) {
@@ -851,7 +929,11 @@ export class EstateSheetImpl {
       ok: { label: "Переместить", callback: (e, btn) => btn.form.elements.comp.value },
       rejectClose: false
     });
-    if (dest) await item.setFlag("vedmak", "compartment", dest);
+    if (dest) {
+      const limitErr = checkEstateCompartmentLimit(this.actor, item, dest);
+      if (limitErr) return refuse(limitErr);
+      await item.setFlag("vedmak", "compartment", dest);
+    }
   }
 
   static _onItemEdit(event, target) {

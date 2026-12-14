@@ -92,9 +92,9 @@ export class RulerCouncil extends HandlebarsApplicationMixin(ApplicationV2) {
     return Cls.prototype._prepareContext.call(this, options);
   }
 
-  _onRender(context, options) {
-    super._onRender?.(context, options);
-    implCls?.prototype._onRender?.call(this, context, options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
+    await implCls?.prototype._onRender?.call(this, context, options);
   }
 }
 

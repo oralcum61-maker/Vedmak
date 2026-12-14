@@ -511,7 +511,7 @@ export async function createForgedNpc(bp, {
       const docs = (await magicPack.getDocuments()).filter(d =>
         isCompendiumDocAllowed(d, { filterReplaced: true })
         && wantKind.includes(d.system?.kind)
-        && ["novice", "journeyman"].includes(d.system?.tier || "novice")
+        && ["novice", "journeyman"].includes(d.system?.level || "novice")
       );
       const shuffled = [...docs].sort(() => Math.random() - 0.5).slice(0, bp.spellCount);
       for (const sp of shuffled) {
@@ -539,7 +539,7 @@ export async function createForgedNpc(bp, {
   // Выставить токен на текущий этаж активной сцены
   if (actor && spawnOnScene && canvas?.scene) {
     const scene = canvas.scene;
-    const place = spawnPlacementFor(scene);
+    const place = spawnPlacementFor(null, scene);
     const center = {
       x: Math.round((canvas.stage?.pivot?.x ?? scene.width / 2) / (scene.grid?.size || 100)) * (scene.grid?.size || 100),
       y: Math.round((canvas.stage?.pivot?.y ?? scene.height / 2) / (scene.grid?.size || 100)) * (scene.grid?.size || 100)
@@ -619,8 +619,9 @@ export class NpcForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
         existing.opts.location = String(options.location ?? "").trim();
         if (existing.bp) existing.bp.location = existing.opts.location;
       }
-      existing.render({ force: true });
-      existing.bringToFront?.();
+      Promise.resolve(existing.render({ force: true }))
+        .then(() => { if (existing.rendered) existing.bringToFront?.(); })
+        .catch(() => {});
       return existing;
     }
     const app = new this(options);
@@ -687,7 +688,8 @@ export class NpcForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     };
   }
 
-  _onRender(_ctx, _opts) {
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     const root = this.element;
     if (!root) return;
     for (const selName of ["race", "region", "gender", "archetype", "threat"]) {

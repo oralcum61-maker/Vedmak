@@ -51,7 +51,11 @@ function bindJournalRefreshHooks() {
     `${SYSTEM_ID}.mysteries`,
     `${SYSTEM_ID}.factions`,
     `${SYSTEM_ID}.campaignHub`,
-    "vedmak-map.chronicle"
+    "vedmak-map.chronicle",
+    "vedmak-map.fog",
+    "vedmak-map.tokens",
+    "vedmak-map.placesOverrides",
+    "vedmak-map.customPlaces"
   ]);
   const rerenderIfSafe = () => {
     const app = foundry.applications.instances.get("vedmak-party-journal");
@@ -89,8 +93,86 @@ function buildContractDeadline(c, nowTime) {
   return { deadlineDays: days, deadlineLabel: `Осталось ${leftDays} дн.`, isOverdue: false };
 }
 
-/** Прочитать видимые записи летописи из модуля vedmak-map (без спойлеров gmOnly). */
-function readVisibleMapChronicle() {
+function haversineKm(lng1, lat1, lng2, lat2) {
+  const R = 6371.0088;
+  const toRad = d => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+}
+
+function readMapSettingSlice(settingKey, mapId = "continent") {
+  try {
+    const raw = game.settings.get("vedmak-map", settingKey);
+    if (!raw || typeof raw !== "object") return null;
+    if (Array.isArray(raw)) return mapId === "continent" ? raw : null;
+    return raw[mapId] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Проверить, скрыта ли точка карты туманом войны для игроков (зеркало vedmak-map/module/fog.mjs). */
+function isMapPointFoggedForPlayer(lng, lat, mapId = "continent") {
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return false;
+  if (typeof game.vedmakMap?.isPointFoggedForPlayers === "function") {
+    try { return Boolean(game.vedmakMap.isPointFoggedForPlayers(lng, lat, mapId)); } catch {}
+  }
+  const st = readMapSettingSlice("fog", mapId);
+  if (!st?.enabled) return false;
+
+  let fogged = false;
+  if (st.preset === "all") {
+    fogged = true;
+  } else if (st.preset === "east_south" && mapId === "continent") {
+    if (lat < -13.55 || (lng > 5.35 && lat < 16.8)) fogged = true;
+  }
+
+  const circles = Array.isArray(st.circles) ? st.circles : [];
+  for (const c of circles) {
+    if (!c || !Number.isFinite(Number(c.lng)) || !Number.isFinite(Number(c.lat))) continue;
+    if (haversineKm(lng, lat, Number(c.lng), Number(c.lat)) <= Number(c.radiusKm || 120)) {
+      fogged = c.action === "hide";
+    }
+  }
+
+  if (fogged && st.autoParty !== false) {
+    const partyRadius = Number(st.partyRadiusKm || 140);
+    const toks = readMapSettingSlice("tokens", mapId);
+    if (Array.isArray(toks)) {
+      for (const t of toks) {
+        if (t?.party && !t.gmOnly && Number.isFinite(Number(t.lng)) && Number.isFinite(Number(t.lat))) {
+          if (haversineKm(lng, lat, Number(t.lng), Number(t.lat)) <= partyRadius) return false;
+        }
+      }
+    }
+  }
+  return fogged;
+}
+
+/** Проверить, скрыто ли место карты от игроков (gmOnly / hidden / deleted / под туманом). */
+function isMapPlaceHiddenForPlayer(placeId, mapId = "continent") {
+  if (!placeId) return false;
+  const pid = String(placeId);
+  const ovMap = readMapSettingSlice("placesOverrides", mapId);
+  const ov = ovMap && typeof ovMap === "object" ? ovMap[pid] : null;
+  if (ov && (ov.deleted || ov.gmOnly || ov.hidden === true || ov.visible === false)) return true;
+  const custom = readMapSettingSlice("customPlaces", mapId);
+  if (Array.isArray(custom)) {
+    const cp = custom.find(p => p && String(p.id) === pid);
+    if (cp) {
+      if (cp.deleted || cp.gmOnly || cp.hidden === true || cp.visible === false) return true;
+      const clng = Number(cp.lng);
+      const clat = Number(cp.lat);
+      if (Number.isFinite(clng) && Number.isFinite(clat) && isMapPointFoggedForPlayer(clng, clat, mapId)) return true;
+    }
+  }
+  return false;
+}
+
+/** Прочитать видимые записи летописи из модуля vedmak-map (без спойлеров gmOnly и тумана войны). */
+function readVisibleMapChronicle(gm = Boolean(game.user?.isGM)) {
   if (!game.vedmakMap && !game.modules?.get("vedmak-map")?.active) return [];
   const out = [];
   try {
@@ -100,20 +182,25 @@ function readVisibleMapChronicle() {
     for (const [mapId, list] of entriesByMap) {
       if (!Array.isArray(list)) continue;
       for (const e of list) {
-        if (!e || typeof e !== "object") continue;
+        if (!e || typeof e !== "object" || e.deleted) continue;
         // Строгий антиспойлер: никаких gmOnly / скрытых вех
         if (e.gmOnly || e.visible === false || e.hidden === true || e.visibility === "gm") continue;
+        const entryMapId = String(e.mapId || mapId || "continent");
         const lng = Number(e.lng);
         const lat = Number(e.lat);
         const hasCoords = e.lng !== undefined && e.lng !== null && e.lng !== ""
           && e.lat !== undefined && e.lat !== null && e.lat !== ""
           && Number.isFinite(lng) && Number.isFinite(lat);
+        if (!gm) {
+          if (hasCoords && isMapPointFoggedForPlayer(lng, lat, entryMapId)) continue;
+          if (e.placeId && isMapPlaceHiddenForPlayer(e.placeId, entryMapId)) continue;
+        }
         const title = String(e.title || e.label || "Событие на карте").trim();
         const text = String(e.text || e.description || e.notes || "").trim();
         const dateLabel = String(e.dateLabel || e.date || "").trim();
         const sortTs = Number(e.ts) || (Number(e.worldTime) ? Number(e.worldTime) * 1000 : 0);
         out.push({
-          key: `chr:map:${mapId}:${e.id || foundry.utils.randomID(6)}`,
+          key: `chr:map:${entryMapId}:${e.id || foundry.utils.randomID(6)}`,
           source: "map",
           sourceLabel: "Карта Континента",
           category: "map",
@@ -126,7 +213,7 @@ function readVisibleMapChronicle() {
           hasMapPoint: hasCoords && Boolean(game.vedmakMap),
           mapLng: hasCoords ? lng : null,
           mapLat: hasCoords ? lat : null,
-          mapId: String(e.mapId || mapId || "continent"),
+          mapId: entryMapId,
           sortTs,
           worldTime: Number(e.worldTime) || 0,
           search: normName(`${title} ${text} ${dateLabel} карта континента`)
@@ -249,7 +336,7 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /** Собрать антиспойлерную карточку заказа (без gmNotes и скрытых данных о монстре). */
-  #buildContractEntry(c, facMap, mystById, mystByContract, nowTime) {
+  #buildContractEntry(c, facMap, mystById, mystByContract, nowTime, gm = Boolean(game.user?.isGM)) {
     const st = CONTRACT_STATUSES[c.status] ?? CONTRACT_STATUSES.available;
     const steps = (Array.isArray(c.steps) ? c.steps : []).map(s => ({
       id: s.id,
@@ -269,10 +356,12 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
       revealedCount: (rawMyst.clues ?? []).filter(cl => cl.revealed).length,
       foundCount: (rawMyst.clues ?? []).filter(cl => cl.revealed && cl.found).length
     } : null;
-    const hasMapPoint = c.mapLng !== null && c.mapLng !== undefined && c.mapLng !== ""
+    const contractMapId = String(c.mapId || "continent");
+    const rawHasMapPoint = c.mapLng !== null && c.mapLng !== undefined && c.mapLng !== ""
       && c.mapLat !== null && c.mapLat !== undefined && c.mapLat !== ""
       && Number.isFinite(Number(c.mapLng)) && Number.isFinite(Number(c.mapLat))
       && Boolean(game.vedmakMap);
+    const hasMapPoint = rawHasMapPoint && (gm || !isMapPointFoggedForPlayer(Number(c.mapLng), Number(c.mapLat), contractMapId));
     const title = String(c.title || "Заказ").trim();
     const client = String(c.client || "").trim();
     const location = String(c.location || "").trim();
@@ -408,10 +497,11 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (a.type === "character" && a.hasPlayerOwner) continue;
       const meta = a.getFlag(SYSTEM_ID, "npcMeta");
       const hasMeta = Boolean(meta && typeof meta === "object");
+      const explicitlyHidden = Boolean(hasMeta && meta.publicToParty === false);
       const isPublicFlag = Boolean(meta?.publicToParty === true);
-      const isObserverWithMeta = Boolean(hasMeta && user && !gm && a.testUserPermission(user, "OBSERVER"));
-      const isPlayerObserver = Boolean(hasMeta && game.users?.some(u => !u.isGM && a.testUserPermission(u, "OBSERVER")));
-      const unlockedForParty = isPublicFlag || (gm ? isPlayerObserver : isObserverWithMeta);
+      const isObserverWithMeta = Boolean(hasMeta && !explicitlyHidden && user && !gm && a.testUserPermission(user, "OBSERVER"));
+      const isPlayerObserver = Boolean(hasMeta && !explicitlyHidden && game.users?.some(u => !u.isGM && a.testUserPermission(u, "OBSERVER")));
+      const unlockedForParty = !explicitlyHidden && (isPublicFlag || (gm ? isPlayerObserver : isObserverWithMeta));
 
       if (!unlockedForParty) {
         if (!(gm && this.showHiddenNpcs)) continue;
@@ -432,7 +522,10 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const playerNotesHtml = (a.type === "monster" && String(a.system?.playerNotes ?? "").trim())
         ? cleanHtml(a.system.playerNotes)
         : "";
-      const canOpenSheet = gm || Boolean(user && a.testUserPermission(user, "OBSERVER"));
+      const canOpenSheet = gm || Boolean(!explicitlyHidden && user && a.testUserPermission(user, "OBSERVER"));
+      const statusLabel = gm ? NPC_STATUSES[stKey].label : "";
+      const statusTone = gm ? NPC_STATUSES[stKey].tone : "";
+      const attitudeLabel = gm ? (NPC_ATTITUDES[attKey] ?? "Нейтральный (0)") : "";
 
       out.push({
         key: `npc:${a.id}`,
@@ -440,23 +533,23 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
         id: a.id,
         uuid: a.uuid,
         title: name,
-        subtitle: [role, location, faction].filter(Boolean).join(" · ") || NPC_STATUSES[stKey].label,
+        subtitle: [role, location, faction].filter(Boolean).join(" · ") || (gm ? statusLabel : "Персонаж"),
         img: a.img || "icons/svg/mystery-man.svg",
         role,
         location,
         faction,
-        status: stKey,
-        statusLabel: NPC_STATUSES[stKey].label,
-        statusTone: NPC_STATUSES[stKey].tone,
-        attitude: attKey,
-        attitudeLabel: NPC_ATTITUDES[attKey] ?? "Нейтральный (0)",
+        status: gm ? stKey : "",
+        statusLabel,
+        statusTone,
+        attitude: gm ? attKey : "",
+        attitudeLabel,
         publicNotes,
         playerNotesHtml,
         publicToParty: isPublicFlag,
         unlockedForParty,
         isHiddenToParty: !unlockedForParty,
         canOpenSheet,
-        search: normName(`${name} ${role} ${location} ${faction} ${publicNotes} ${NPC_STATUSES[stKey].label}`)
+        search: normName(`${name} ${role} ${location} ${faction} ${publicNotes} ${statusLabel}`)
       });
     }
     return out.sort((a, b) => Number(b.unlockedForParty) - Number(a.unlockedForParty) || compareRu(a.title, b.title));
@@ -605,10 +698,10 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     const activeContracts = visibleContracts
       .filter(c => c.status === "available" || c.status === "active")
-      .map(c => this.#buildContractEntry(c, facMap, mystById, mystByContract, nowTime));
+      .map(c => this.#buildContractEntry(c, facMap, mystById, mystByContract, nowTime, gm));
     const doneContracts = visibleContracts
       .filter(c => c.status === "done" || c.status === "failed")
-      .map(c => this.#buildContractEntry(c, facMap, mystById, mystByContract, nowTime));
+      .map(c => this.#buildContractEntry(c, facMap, mystById, mystByContract, nowTime, gm));
 
     const allMysteryEntries = visibleMysteriesRaw.map(m => this.#buildMysteryEntry(m, contractById));
     const activeMysteries = allMysteryEntries.filter(m => !m.solved);
@@ -628,7 +721,7 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     const chronicleEntries = [
       ...readPublicHubChronicle(),
-      ...readVisibleMapChronicle()
+      ...readVisibleMapChronicle(gm)
     ].sort((a, b) => (b.sortTs - a.sortTs) || (b.worldTime - a.worldTime));
 
     // Сборка групп левой колонки для текущей вкладки
@@ -759,6 +852,12 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render();
       });
     }
+
+    if (!context?.gm) {
+      for (const pill of root.querySelectorAll(".vd-pj-npc-meta .vd-pj-pill")) {
+        if (!pill.textContent?.trim()) pill.remove();
+      }
+    }
   }
 
   static #onSetTab(_ev, target) {
@@ -828,13 +927,19 @@ export class PartyJournalApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const lat = Number(target.dataset.lat);
     const mapId = target.dataset.mapId || "continent";
     if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+    if (!game.user?.isGM && isMapPointFoggedForPlayer(lng, lat, mapId)) {
+      return ui.notifications.info("Эта область ещё скрыта туманом войны.");
+    }
     await game.vedmakMap?.flyTo?.(lng, lat, 6.8, { mapId });
   }
 
   static async #onOpenActorSheet(_ev, target) {
     const doc = await fromUuid(target.dataset.uuid).catch(() => null);
     if (!doc) return;
-    if (!game.user?.isGM && !doc.testUserPermission(game.user, "OBSERVER")) return;
+    if (!game.user?.isGM) {
+      if (doc.getFlag?.(SYSTEM_ID, "npcMeta")?.publicToParty === false) return;
+      if (!doc.testUserPermission(game.user, "OBSERVER")) return;
+    }
     doc.sheet?.render(true);
   }
 

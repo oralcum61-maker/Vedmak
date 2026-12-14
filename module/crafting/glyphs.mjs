@@ -105,9 +105,13 @@ export function actorRuneword(actor, prop) {
  * работает для любого источника: зелья, отдых, регенерация, лечение, ручная правка ведущего.
  */
 export function healGlyphOnUpdate(actor, changes, options) {
-  if (options?.vedmakNoHealGlyph) return;
+  if (options?.vedmakNoHealGlyph || options?.vedmakUndoDamage || options?.vedmakTempHp) return;
+  // Игнорируем изменения временных ПЗ (адреналин / hp.temp): глиф восстановления усиливает только настоящее лечение ПЗ
+  const hasTempChange = foundry.utils.getProperty(changes, "system.hp.temp") !== undefined
+    || foundry.utils.getProperty(changes, "system.adrenaline.tempHp") !== undefined;
   const next = foundry.utils.getProperty(changes, "system.hp.value");
   if (typeof next !== "number") return;
+  if (hasTempChange && next <= (actor.system.hp?.value ?? 0)) return;
   const now = actor.system.hp?.value ?? 0, max = actor.system.hp?.max ?? 0;
   if (next <= now || next >= max) return;
   const { value } = glyphSum(actor, "heal");

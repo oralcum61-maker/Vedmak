@@ -140,7 +140,7 @@ try {
   {
     // Восстановим полное ПЗ (чтобы штраф ранения не резал Ремесло) и дадим мастерский бонус для детерминированного успеха
     await hero.update({ "system.hp.value": hero.system.derived?.hp ?? 45 });
-    const slotRes = await game.vedmak.tomeProcedures.runSlot(hero, null, { skipDialog: true, targetItemId: sword.id, mod: 25 });
+    const slotRes = await game.vedmak.tomeProcedures.runSlot(hero, null, { skipDialog: true, targetItemId: sword.id, mod: 50 });
     ok(Boolean(slotRes), "tomeProcedures: процедура слота зачарования завершилась");
     ok(slotRes.success && hero.items.get(sword.id)?.system.enhancementSlots === 1,
       `tomeProcedures: enhancementSlots увеличен (${hero.items.get(sword.id)?.system.enhancementSlots})`);

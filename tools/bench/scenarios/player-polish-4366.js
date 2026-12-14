@@ -57,21 +57,27 @@ try {
 
     // Проверка 3: Боеприпасы и !isAway
     const AC = await import("/systems/vedmak/module/combat/attack/common.mjs");
-    const [bow, chest, homeArrows, carriedArrows] = await hero.createEmbeddedDocuments("Item", [
+    const created3 = await hero.createEmbeddedDocuments("Item", [
       { name: "Длинный лук", type: "weapon", system: { category: "bow", skill: "archery", damage: "4d6", equipped: true } },
       { name: "Домашний сундук", type: "gear", system: { stored: true, container: { mode: "on", capacity: 50 } } },
       { name: "Серебряные стрелы", type: "gear", system: { category: "ammo", quantity: 10, weight: 0.1 } },
       { name: "Обычные стрелы", type: "gear", system: { category: "ammo", quantity: 12, weight: 0.1 } }
     ]);
+    const bow = created3.find(i => i.name === "Длинный лук");
+    const chest = created3.find(i => i.name === "Домашний сундук");
+    const homeArrows = created3.find(i => i.name === "Серебряные стрелы");
+    const carriedArrows = created3.find(i => i.name === "Обычные стрелы");
     await homeArrows.update({ "system.inside": chest.id });
     const avail = AC.listAvailableAmmo(hero, bow);
     ok(avail.length === 1 && avail[0].id === carriedArrows.id, `3.1 listAvailableAmmo исключает стрелы в оставленном сундуке (${avail.map(x => x.name).join(", ")})`);
 
     // Проверка 4: Поиск на вкладке «Снаряжение» внутри .bag-rack
-    const [pack, rope] = await hero.createEmbeddedDocuments("Item", [
+    const created4 = await hero.createEmbeddedDocuments("Item", [
       { name: "Походный рюкзак", type: "gear", system: { stored: false, container: { mode: "on", capacity: 25 } } },
       { name: "Шёлковая верёвка 4366", type: "gear", system: { quantity: 1, weight: 1, inside: "" } }
     ]);
+    const pack = created4.find(i => i.name === "Походный рюкзак");
+    const rope = created4.find(i => i.name === "Шёлковая верёвка 4366");
     await rope.update({ "system.inside": pack.id });
     await hero.sheet.render(true);
     openedApps.push(hero.sheet);

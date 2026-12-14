@@ -79,6 +79,19 @@ async function decode(urls, perIdle = 2) {
  * Лист актора — один раз невидимо (PLAN 4.176): прогревает шаблоны Handlebars, компиляцию стилей и шейдеров GPU.
  * Пропускает прогрев, если вкладка скрыта или настоящий лист уже открыт игроком.
  */
+/** Дождаться двух кадров отрисовки или страховочного таймаута (если вкладка ушла в фон и rAF остановлен). */
+const waitFramesOrTimeout = (ms = 500) => new Promise(resolve => {
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(fallback);
+    resolve();
+  };
+  const fallback = setTimeout(finish, ms);
+  requestAnimationFrame(() => requestAnimationFrame(finish));
+});
+
 async function prewarmActorType(type) {
   if (document.hidden || realSheetOpen()) return null;
   const owned = a => a?.type === type && a.testUserPermission(game.user, "OBSERVER");
@@ -89,10 +102,18 @@ async function prewarmActorType(type) {
   const sheet = new actor.sheet.constructor({ document: actor, id: `vd-prewarm-${type}-{id}`, classes: ["vd-prewarm"] });
   try {
     await sheet.render({ force: true });
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await waitFramesOrTimeout(500);
     await new Promise(resolve => setTimeout(resolve, 250));
   } catch { /* прогрев не обязателен */ } finally {
-    if (sheet.rendered) await sheet.close({ animate: false }).catch(() => {});
+    try {
+      if (sheet.rendered || sheet.element) await sheet.close({ animate: false });
+    } catch { /* прогрев не обязателен */ }
+    if (actor.apps) {
+      for (const [k, app] of Object.entries(actor.apps)) {
+        if (app === sheet) delete actor.apps[k];
+      }
+    }
+    sheet.element?.remove?.();
   }
   return actor.name;
 }

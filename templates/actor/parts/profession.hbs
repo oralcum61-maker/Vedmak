@@ -15,17 +15,35 @@
         {{#unless (or prof.vigor prof.magicAbilities)}}<span>без магии</span>{{/unless}}
       </span>
     </div>
+    {{#if prof.isCharacter}}
+    <div class="pf-ip-pill" data-tooltip="Доступные Очки Улучшения для развития древа">
+      <span>О.У.</span><b>{{prof.ipHave}}</b>
+    </div>
+    {{/if}}
     <div class="pf-count" data-tooltip="Изучено способностей древа">
       <b>{{prof.learned}}</b><span>из {{prof.total}}</span>
     </div>
   </header>
 
-  <section class="pf-def">
+  <section class="pf-def{{#if prof.defining.isSelected}} is-selected{{/if}}{{#if prof.defining.inPlanChain}} in-plan{{/if}}">
     <div class="pf-def-row">
       <div class="pf-def-who">
         <span class="pf-kicker">Определяющий навык</span>
-        <a class="pf-def-name" data-action="rollDefining" data-tooltip="Проверка (Shift — без окна)">{{prof.defining.name}}</a>
-        <span class="pf-stat">{{prof.defining.statLabel}}</span>
+        <a class="pf-def-name" data-action="rollDefining" data-tooltip="Проверка: {{prof.defining.formulaText}} (Shift — без окна)">{{prof.defining.name}}</a>
+        <div class="pf-meta-row">
+          <span class="pf-stat">{{prof.defining.statLabel}}</span>
+          {{#if prof.defining.gateOpen}}
+          <span class="pf-chip ok" data-tooltip="Порог 5+ выполнен — открыты ступени I всех трёх ветвей">Порог 5+</span>
+          {{else}}
+          <span class="pf-chip need" data-tooltip="Вложите 5 очков, чтобы открыть первые ступени древа">До древа {{prof.defining.value}}/5</span>
+          {{/if}}
+          {{#if prof.defining.hasAutomation}}
+          <span class="pf-chip auto" data-tooltip="Механика навыка автоматизирована системой"><i class="fa-solid fa-bolt" aria-hidden="true"></i> Авто</span>
+          {{/if}}
+          {{#if prof.defining.inPlanChain}}
+          <span class="pf-chip plan" data-tooltip="Входит в активный план развития (+{{prof.defining.planCost}} О.У.)">План → {{prof.defining.planTo}}</span>
+          {{/if}}
+        </div>
       </div>
       <div class="pf-nums">
         {{vedmakNotches prof.defining.value 10}}
@@ -36,9 +54,14 @@
         {{#if advanceMode}}{{#with prof.defining.offer}}
         <a class="improve{{#if error}} disabled{{/if}}" data-action="improveDefining" data-tooltip="{{#if error}}{{error}}{{else}}Повысить до {{to}}{{/if}}"><i class="fa-solid fa-plus"></i>{{#unless error}} <small>{{cost}}</small>{{/unless}}</a>
         {{/with}}{{/if}}
-        <a class="pf-num pf-roll" data-action="rollDefining" data-tooltip="Основа: параметр + навык. Бросок (Shift — без окна)">
+        <a class="pf-num pf-roll" data-action="rollDefining" data-tooltip="{{prof.defining.formulaText}} · Бросок (Shift — без окна)">
           <span>основа</span><b>{{prof.defining.base}}</b>
         </a>
+        {{#if prof.isCharacter}}
+        <button type="button" class="pf-plan-btn{{#if prof.defining.isSelected}} on{{/if}}" data-action="selectProfNode" data-kind="defining" data-tooltip="Открыть планировщик О.У для определяющего навыка">
+          <i class="fa-solid fa-compass" aria-hidden="true"></i><span>План</span>
+        </button>
+        {{/if}}
       </div>
     </div>
     {{#if prof.defining.effect}}<p class="pf-effect">{{prof.defining.effect}}</p>{{/if}}
@@ -58,6 +81,100 @@
     {{/if}}
   </section>
 
+  {{#if prof.planner}}
+  {{#with prof.planner as |pl|}}
+  <section class="pf-planner{{#if pl.atMax}} is-max{{/if}}" aria-label="Планировщик прокачки">
+    <header class="pf-pl-head">
+      <div class="pf-pl-title">
+        <span class="pf-kicker">Планировщик прокачки</span>
+        <div class="pf-pl-name-row">
+          <b>{{pl.targetLabel}}</b>
+          <span class="pf-pl-cur">ранг {{pl.currentRank}}{{#if pl.valid}} → <em>{{pl.desiredRank}}</em>{{/if}}</span>
+        </div>
+      </div>
+      {{#if pl.valid}}
+      <div class="pf-pl-controls">
+        <div class="pf-pl-stepper">
+          <button type="button" class="pf-pl-step" data-action="profPlanStep" data-step="-1" aria-label="Уменьшить целевой ранг"{{#unless pl.canStepDown}} disabled{{/unless}}>−</button>
+          <span class="pf-pl-target" data-tooltip="Целевой ранг">{{pl.desiredRank}}</span>
+          <button type="button" class="pf-pl-step" data-action="profPlanStep" data-step="1" aria-label="Увеличить целевой ранг"{{#unless pl.canStepUp}} disabled{{/unless}}>+</button>
+        </div>
+        {{#if pl.canJump5}}
+        <button type="button" class="pf-pl-quick{{#if pl.isJump5Active}} on{{/if}}" data-action="profPlanStep" data-rank="5" data-tooltip="До порога 5 — открывает следующую ступень">До 5 (порог)</button>
+        {{/if}}
+        {{#if pl.canJump10}}
+        <button type="button" class="pf-pl-quick{{#if pl.isJump10Active}} on{{/if}}" data-action="profPlanStep" data-rank="10" data-tooltip="До максимума 10">До 10 (макс)</button>
+        {{/if}}
+      </div>
+      {{/if}}
+      <button type="button" class="pf-pl-close" data-action="profPlanClose" aria-label="Закрыть планировщик" data-tooltip="Закрыть планировщик"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </header>
+
+    <div class="pf-pl-grid">
+      <div class="pf-pl-impact">
+        <div class="pf-pl-metric">
+          <span class="pf-kicker">Формула броска</span>
+          {{#if pl.formulaChanged}}
+          <div class="pf-pl-formula">
+            <span>{{pl.formulaBefore}}</span>
+            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            <b>основа {{pl.baseBefore}} → {{pl.baseAfter}}</b>
+          </div>
+          {{else}}
+          <div class="pf-pl-formula"><span>{{pl.formulaBefore}}</span></div>
+          {{/if}}
+        </div>
+        {{#if pl.hasMechanicChange}}
+        <div class="pf-pl-metric">
+          <span class="pf-kicker">Механика</span>
+          <div class="pf-pl-formula">
+            <span>{{pl.mechanicBefore}}</span>
+            {{#if pl.valid}}<i class="fa-solid fa-arrow-right" aria-hidden="true"></i><b>{{pl.mechanicAfter}}</b>{{/if}}
+          </div>
+        </div>
+        {{/if}}
+      </div>
+
+      {{#if pl.valid}}
+      <div class="pf-pl-chain">
+        <span class="pf-kicker">Цепочка затрат О.У.{{#if pl.hasPrereqs}} · включая пороги 5+{{/if}}</span>
+        <ol class="pf-pl-steps">
+          {{#each pl.steps}}
+          <li class="pf-pl-node{{#if isPrereq}} is-prereq{{else}} is-goal{{/if}}">
+            <span class="pf-pl-nm">{{name}}</span>
+            <span class="pf-pl-rng">{{from}}→{{to}}</span>
+            <b class="pf-pl-cost">{{cost}} О.У.</b>
+          </li>
+          {{/each}}
+        </ol>
+      </div>
+      {{/if}}
+    </div>
+
+    <footer class="pf-pl-foot">
+      {{#if pl.atMax}}
+      <span class="pf-pl-badge ok"><i class="fa-solid fa-check" aria-hidden="true"></i> Способность уже на максимуме (10)</span>
+      {{else}}
+      <div class="pf-pl-total">
+        <span class="pf-pl-sum-lbl">Итого:</span>
+        <b class="pf-pl-sum-val">{{pl.totalCost}} О.У.</b>
+        {{#if pl.canAfford}}
+        <span class="pf-pl-badge ok"><i class="fa-solid fa-check" aria-hidden="true"></i> Хватает О.У. (останется {{pl.ipAfter}})</span>
+        {{else}}
+        <span class="pf-pl-badge bad"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Не хватает {{pl.missingIp}} О.У.</span>
+        {{/if}}
+      </div>
+      {{#if @root.editable}}
+      <button type="button" class="pf-pl-commit" data-action="commitProfPlan" data-tooltip="Применить цепочку разом (Shift — без подтверждения; отменяется через откат О.У.)"{{#unless pl.canAfford}} disabled{{/unless}}>
+        Прокачать до ранга {{pl.desiredRank}} (−{{pl.totalCost}} О.У.)
+      </button>
+      {{/if}}
+      {{/if}}
+    </footer>
+  </section>
+  {{/with}}
+  {{/if}}
+
   {{#if prof.description}}
   <details class="pf-about">
     <summary><i class="fa-solid fa-book-open" aria-hidden="true"></i> Описание профессии и таблицы</summary>
@@ -74,18 +191,35 @@
       </header>
       <ol class="pf-steps">
         {{#each branch.abilities as |ab|}}
-        <li class="pf-step{{#if ab.value}} learned{{/if}}{{#unless ab.unlocked}} locked{{/unless}}{{#if ab.next}} next{{/if}}{{#if ab.gateOpen}} open{{/if}}" style="grid-column: {{branch.col}}; grid-row: {{ab.row}}">
+        <li class="pf-step{{#if ab.value}} learned{{/if}}{{#unless ab.unlocked}} locked{{/unless}}{{#if ab.next}} next{{/if}}{{#if ab.gateOpen}} open{{/if}}{{#if ab.inPlanChain}} in-plan{{/if}}{{#if ab.isSelected}} is-selected{{/if}}{{#if ab.planGate}} plan-gate{{/if}}" style="grid-column: {{branch.col}}; grid-row: {{ab.row}}">
           <div class="pf-step-head">
             <span class="pf-tier">{{ab.tier}}</span>
             <div class="pf-step-who">
               {{#if ab.stat}}
-              <a class="pf-step-name" data-action="rollAbility" data-branch="{{branch.index}}" data-index="{{ab.index}}" data-tooltip="Проверка (Shift — без окна)">{{ab.name}}</a>
-              <span class="pf-stat">{{ab.statAbbr}}</span>
+              <a class="pf-step-name" data-action="rollAbility" data-branch="{{branch.index}}" data-index="{{ab.index}}" data-tooltip="Проверка: {{ab.formulaText}} (Shift — без окна)">{{ab.name}}</a>
+              <div class="pf-meta-row">
+                <span class="pf-stat">{{ab.statAbbr}}</span>
+                {{#if ab.gate}}{{#if ab.gateOpen}}<span class="pf-chip ok">Порог 5+</span>{{/if}}{{/if}}
+                {{#if ab.next}}<span class="pf-chip open">Открыто</span>{{/if}}
+                {{#if ab.hasAutomation}}<span class="pf-chip auto" data-tooltip="Способность автоматизирована системой"><i class="fa-solid fa-bolt" aria-hidden="true"></i></span>{{/if}}
+                {{#if ab.inPlanChain}}<span class="pf-chip plan" data-tooltip="В плане развития (+{{ab.planCost}} О.У.)">→ {{ab.planTo}}</span>{{/if}}
+              </div>
               {{else}}
               <span class="pf-step-name">{{ab.name}}</span>
-              <span class="pf-stat">пассив{{#if ab.mechanicNote}} · {{ab.mechanicNote}}{{/if}}</span>
+              <div class="pf-meta-row">
+                <span class="pf-stat">пассив{{#if ab.mechanicNote}} · {{ab.mechanicNote}}{{/if}}</span>
+                {{#if ab.gate}}{{#if ab.gateOpen}}<span class="pf-chip ok">Порог 5+</span>{{/if}}{{/if}}
+                {{#if ab.next}}<span class="pf-chip open">Открыто</span>{{/if}}
+                {{#if ab.hasAutomation}}<span class="pf-chip auto" data-tooltip="Способность автоматизирована системой"><i class="fa-solid fa-bolt" aria-hidden="true"></i></span>{{/if}}
+                {{#if ab.inPlanChain}}<span class="pf-chip plan" data-tooltip="В плане развития (+{{ab.planCost}} О.У.)">→ {{ab.planTo}}</span>{{/if}}
+              </div>
               {{/if}}
             </div>
+            {{#if ../../prof.isCharacter}}
+            <button type="button" class="pf-plan-btn sm{{#if ab.isSelected}} on{{/if}}" data-action="selectProfNode" data-kind="ability" data-branch="{{branch.index}}" data-index="{{ab.index}}" data-tooltip="Спланировать прокачку «{{ab.name}}» и всех требований О.У.">
+              План
+            </button>
+            {{/if}}
           </div>
           <div class="pf-nums">
             <label class="pf-num" data-tooltip="Вложено в способность">
@@ -97,12 +231,15 @@
             <a class="improve{{#if error}} disabled{{/if}}" data-action="improveAbility" data-branch="{{branch.index}}" data-index="{{ab.index}}" data-tooltip="{{#if error}}{{error}}{{else}}Повысить до {{to}}{{/if}}"><i class="fa-solid fa-plus"></i>{{#unless error}} <small>{{cost}}</small>{{/unless}}</a>
             {{/with}}{{/if}}
             {{#if ab.stat}}
-            <a class="pf-num pf-roll" data-action="rollAbility" data-branch="{{branch.index}}" data-index="{{ab.index}}" data-tooltip="Основа: параметр + уровень. Бросок (Shift — без окна)">
+            <a class="pf-num pf-roll" data-action="rollAbility" data-branch="{{branch.index}}" data-index="{{ab.index}}" data-tooltip="{{ab.formulaText}} · Бросок (Shift — без окна)">
               <span>основа</span><b>{{ab.base}}</b>
             </a>
             {{/if}}
           </div>
-          <span class="pf-level" aria-hidden="true"><i style="width: {{ab.pct}}%"></i></span>
+          <span class="pf-level" aria-hidden="true">
+            {{#if ab.inPlanChain}}<i class="plan-fill" style="width: {{ab.planPct}}%"></i>{{/if}}
+            <i class="cur-fill" style="width: {{ab.pct}}%"></i>
+          </span>
           {{#if ab.next}}<span class="pf-note open"><i class="fa-solid fa-lock-open" aria-hidden="true"></i> Открыта — можно вкладывать</span>{{/if}}
           {{#unless ab.unlocked}}<span class="pf-note"><i class="fa-solid fa-lock" aria-hidden="true"></i> {{ab.lockNote}}</span>{{/unless}}
           {{#if ab.summaryHtml}}<p class="pf-lead">{{{ab.summaryHtml}}}</p>{{/if}}

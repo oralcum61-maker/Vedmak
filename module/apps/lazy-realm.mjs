@@ -12,7 +12,7 @@ import { priceLabel, buildingOf, canBuild, canResearch, lastWeek } from "../sett
 import { settlementUnits, canTrain } from "../army/army-sync.mjs";
 import * as CONTINENT_GEO from "../map/continent-geo.mjs";
 import {
-  ensureRareCss, lazyOpenHandle, lazySettingsMenu,
+  ensureRareCss, cachedLoader, lazyOpenHandle, lazySettingsMenu,
   openBattleLazy, openBattleFromSceneLazy
 } from "./lazy-ui.mjs";
 
@@ -22,35 +22,28 @@ const SYS = "vedmak";
 /*  Поселения: справочник построек, движок, события, шаблоны, карта и звуки   */
 /* -------------------------------------------------------------------------- */
 
-let resourcesModPromise = null;
-export function preloadResourcesConfig() {
-  return (resourcesModPromise ??= import("../config/resources.mjs"));
-}
+export const preloadResourcesConfig = cachedLoader(() => import("../config/resources.mjs"));
 
 let settlementCfgMod = null;
-let settlementCfgPromise = null;
+const _preloadSettlementConfig = cachedLoader(() => Promise.all([
+  import("../config/settlement.mjs"),
+  preloadResourcesConfig()
+]).then(([m]) => (settlementCfgMod = m)));
 export function preloadSettlementConfig() {
   if (settlementCfgMod) return Promise.resolve(settlementCfgMod);
-  return (settlementCfgPromise ??= Promise.all([
-    import("../config/settlement.mjs"),
-    preloadResourcesConfig()
-  ]).then(([m]) => (settlementCfgMod = m)));
+  return _preloadSettlementConfig();
 }
 
-let settlementModPromise = null;
-const loadSettlement = () => (settlementModPromise ??= Promise.all([
+const loadSettlement = cachedLoader(() => Promise.all([
   import("../settlement/settlement.mjs"),
   preloadResourcesConfig()
 ]).then(([m]) => m));
 
-let settlementEventsPromise = null;
-const loadSettlementEvents = () => (settlementEventsPromise ??= import("../settlement/events.mjs"));
+const loadSettlementEvents = cachedLoader(() => import("../settlement/events.mjs"));
 
-let settlementTemplatesPromise = null;
-const loadSettlementTemplates = () => (settlementTemplatesPromise ??= import("../settlement/templates.mjs"));
+const loadSettlementTemplates = cachedLoader(() => import("../settlement/templates.mjs"));
 
-let buildingsModPromise = null;
-const loadBuildings = () => (buildingsModPromise ??= import("../settlement/buildings.mjs"));
+const loadBuildings = cachedLoader(() => import("../settlement/buildings.mjs"));
 
 /** Синхронный список шаблонов поселений (без импорта templates.mjs). */
 export function settlementTemplatesList() {
@@ -309,8 +302,7 @@ export function registerSettlementLazy() {
 /* -------------------------------------------------------------------------- */
 
 let realmMapMod = null;
-let realmMapPromise = null;
-const loadRealmMap = () => (realmMapPromise ??= import("../fx/realm-map.mjs").then(m => (realmMapMod = m)));
+const loadRealmMap = cachedLoader(() => import("../fx/realm-map.mjs").then(m => (realmMapMod = m)));
 
 export function drawRealmMapLazy() {
   if (realmMapMod) return realmMapMod.drawRealmMap();
@@ -367,8 +359,7 @@ export function registerRealmMapLazy() {
 /*  Войско и осада (army/army.mjs)                                            */
 /* -------------------------------------------------------------------------- */
 
-let armyModPromise = null;
-const loadArmy = () => (armyModPromise ??= import("../army/army.mjs"));
+const loadArmy = cachedLoader(() => import("../army/army.mjs"));
 
 export const armyLazyApi = {
   settlementUnits,
@@ -394,9 +385,9 @@ export function registerArmyLazy() {
   registerGMHandler("armyRecruit", async (data, userId) => (await loadArmy()).handleArmyRecruit(data, userId));
   registerGMHandler("armyRemove", async (data, userId) => (await loadArmy()).handleArmyRemove(data, userId));
   registerGMHandler("siegeUpdate", async (data, userId) => (await loadArmy()).handleSiegeUpdate(data, userId));
-  registerBroadcast("armyRecruited", ({ uuid, userId }, senderId) => {
+  registerBroadcast("armyRecruited", ({ uuid, userId } = {}, senderId) => {
     // Аудит R3 (SEC-17): открывать лист по рассылке только от ГМ
-    if (userId !== game.user.id || !game.users.get(senderId)?.isGM) return;
+    if (userId !== game.user.id || !senderId || !game.users.get(senderId)?.isGM) return;
     const open = () => fromUuidSync(uuid)?.sheet.render(true);
     if (fromUuidSync(uuid)) open(); else setTimeout(open, 500);
   });
@@ -467,8 +458,7 @@ export function registerArmyLazy() {
 /*  Конструктор столкновений (apps/encounter-builder.mjs)                     */
 /* -------------------------------------------------------------------------- */
 
-let encounterModPromise = null;
-const loadEncounter = () => (encounterModPromise ??= import("./encounter-builder.mjs"));
+const loadEncounter = cachedLoader(() => import("./encounter-builder.mjs"));
 
 export function openEncounterBuilderLazy(opts = {}) {
   return lazyOpenHandle(() => Promise.all([ensureRareCss(), loadEncounter()]).then(([, m]) => m.openEncounterBuilder(opts)));
@@ -485,8 +475,7 @@ export const encounterLazyApi = {
 /*  Расследования (investigation/investigation.mjs)                           */
 /* -------------------------------------------------------------------------- */
 
-let invModPromise = null;
-const loadInv = () => (invModPromise ??= import("../investigation/investigation.mjs"));
+const loadInv = cachedLoader(() => import("../investigation/investigation.mjs"));
 
 export function registerInvestigationHandlersLazy() {
   registerGMHandler("invEvidence", async (data, userId) => (await loadInv()).handleInvEvidence(data, userId));
@@ -517,8 +506,7 @@ export const investigationLazyApi = {
 /* -------------------------------------------------------------------------- */
 
 let bridgeMod = null;
-let bridgeModPromise = null;
-const loadBridge = () => (bridgeModPromise ??= import("../map/continent-bridge.mjs").then(m => {
+const loadBridge = cachedLoader(() => import("../map/continent-bridge.mjs").then(m => {
   bridgeMod = m;
   m.registerContinentBridge();
   Object.assign(continentLazyApi, m, {

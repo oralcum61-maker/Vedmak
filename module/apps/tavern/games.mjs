@@ -646,7 +646,7 @@ function punchBodyBonus(actor) {
 }
 
 export function buildBrawlContext({ players, spectators, state, seat, mode = "ring", spectatorChoices = [] }) {
-  const activeMode = state.ringActive ? "ring" : mode;
+  const activeMode = (state.ringActive && !state.done) ? "ring" : mode;
   if (activeMode === "scene") {
     return {
       brawlMode: "scene",

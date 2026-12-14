@@ -416,6 +416,7 @@ export class BankApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onHeistGuide() {
+    if (!game.user?.isGM) return refuse("Шпаргалка по ограблению банка доступна только ведущему.");
     const html = DEMIPLANE_HEIST_GUIDE.map(s => `<div class="vd-cb-box"><b>${esc(s.title)}</b><p class="vd-cb-text">${esc(s.text)}</p></div>`).join("");
     await DialogV2.wait({
       window: { title: "Шпаргалка ГМа: Ограбление и Демиплан-хранилище", icon: "fa-solid fa-vault" },

@@ -228,8 +228,7 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const existing = foundry.applications.instances.get(this.DEFAULT_OPTIONS.id);
     if (existing) {
       if (opts.tab) existing.activeTab = opts.tab;
-      existing.render({ force: true });
-      existing.bringToFront?.();
+      Promise.resolve(existing.render({ force: true })).then(() => { if (existing.rendered) existing.bringToFront?.(); });
       return existing;
     }
     const app = new this();
@@ -854,7 +853,7 @@ export async function launchSessionBeatById(beatId) {
 
   // 7. Показ арта игрокам
   if (b.handoutImg) {
-    await showArtSpotlight({ img: b.handoutImg, title: b.handoutTitle || b.title, subtitle: b.notes || "" }).catch(() => {});
+    await showArtSpotlight({ img: b.handoutImg, title: b.handoutTitle || b.title, subtitle: b.subtitle || b.publicSubtitle || "" }).catch(() => {});
     doneSteps.push("арт");
   }
 

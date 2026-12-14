@@ -46,7 +46,8 @@ const SLASH_HINTS = [
   { cmd: "/добыча 200",         desc: "Кинуть монеты на стол с дележом долей" },
   { cmd: "/пз -8",              desc: "Изменить ПЗ у всех выделенных токенов сцены" },
   { cmd: "/засада лес",         desc: "Открыть сцену засады и столкновение по биому" },
-  { cmd: "/фолиант Гримуар",    desc: "Создать ведьмачий фолиант, свиток или табличку" }
+  { cmd: "/фолиант Гримуар",    desc: "Создать ведьмачий фолиант, свиток или табличку" },
+  { cmd: "/глава Велен",        desc: "Показать заставку главы / локации отряду" }
 ];
 
 function buildToolEntries() {
@@ -66,6 +67,8 @@ function buildToolEntries() {
     { id: "tool:sceneStudio",  cat: "Сцена",   icon: "fa-layer-group",      label: "Мастерская сцен",       sub: "Shift+L · этажи, слои, сетка, атмосфера", run: () => v.sceneStudio?.open?.() },
     { id: "tool:clocks",       cat: "Стол",    icon: "fa-clock",            label: "Часы и таймер",         sub: "Часы прогресса и обратный отсчёт", run: () => v.clocks?.open?.() },
     { id: "tool:soundboard",   cat: "Стол",    icon: "fa-music",            label: "Аудиопульт и Soundboard", sub: "Звуки всем игрокам и автомузыка боя", run: () => v.soundboard?.open?.() },
+    { id: "tool:atmosphere",   cat: "Стол",    icon: "fa-clapperboard",     label: "Режиссёр атмосферы",    sub: "Атмосфера, Хроники игроков, эмбиент-микшер, главы и дрожь медальона", run: () => v.atmosphere?.open?.() },
+    { id: "tool:ritualMaster", cat: "Магия",   icon: "fa-hat-wizard",       label: "Мастер сложных ритуалов", sub: "Реагенты из сумки и повозки, помощники, календарь и рунный круг", run: () => v.rituals?.open?.() },
     { id: "tool:handouts",     cat: "Стол",    icon: "fa-envelope-open-text", label: "Раздатки и Показ арта", sub: "Письма с шифром и Spotlight портретов", run: () => v.handouts?.open?.() },
     { id: "tool:createTome",   cat: "Стол",    icon: "fa-book-open",          label: "Создать фолиант / табличку", sub: "Древние книги, свитки с сургучом, каменные плиты и дневники", run: () => v.tomes?.openCreate?.() },
     { id: "tool:tomeLibrary",  cat: "Стол",    icon: "fa-book-bookmark",      label: "Библиотека фолиантов (16)", sub: "Готовые ведьмачьи заказы, стелы, шифровки, дневники с линзой", run: () => v.tomes?.openLibrary?.() },
@@ -251,14 +254,23 @@ function matchSlashCommands(raw) {
       run: async () => {
         const toks = canvas?.tokens?.controlled ?? [];
         if (!toks.length) return ui.notifications.warn("Выделите токены на сцене.");
+        const actors = [];
+        const seen = new Set();
         for (const t of toks) {
           const a = t.actor;
           if (!a) continue;
+          // Дедупликация связанных токенов одного мирового актора; несвязанные токены имеют разные uuid
+          const key = a.isToken ? (a.uuid || `token:${t.id}`) : a.id;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          actors.push(a);
+        }
+        for (const a of actors) {
           const cur = Number(a.system?.hp?.value ?? 0);
           const max = Number(a.system?.hp?.max ?? 999);
           await a.update({ "system.hp.value": Math.min(max, cur + delta) });
         }
-        ui.notifications.info(`ПЗ (${delta > 0 ? `+${delta}` : delta}) применено к токенам: ${toks.length}.`);
+        ui.notifications.info(`ПЗ (${delta > 0 ? `+${delta}` : delta}) применено к актёрам: ${actors.length}.`);
       }
     });
   }
@@ -288,6 +300,34 @@ function matchSlashCommands(raw) {
         ? game.vedmak?.tomes?.create?.({ name: rest, preset, open: true })
         : game.vedmak?.tomes?.openCreate?.()
     });
+  }
+
+  // 11. /глава [название] или /атмосфера или /медальон
+  if (!head || "глава".startsWith(head) || "атмосфера".startsWith(head) || "медальон".startsWith(head) || "chapter".startsWith(head)) {
+    if (head && "медальон".startsWith(head)) {
+      out.push({
+        id: "slash:medallion", cat: "Стол", icon: "fa-shield-cat",
+        label: "/медальон — открыть пульт дрожи медальона",
+        sub: "Отправить предчувствие выбранной Хронике или игроку",
+        run: () => game.vedmak?.atmosphere?.open?.({ tab: "medallion" })
+      });
+    } else if (head && "атмосфера".startsWith(head)) {
+      out.push({
+        id: "slash:atmosphere", cat: "Стол", icon: "fa-clapperboard",
+        label: "/атмосфера — открыть Режиссёр атмосферы",
+        sub: "Хроники игроков, эмбиент-микшер, главы и медальон",
+        run: () => game.vedmak?.atmosphere?.open?.()
+      });
+    } else {
+      out.push({
+        id: "slash:chapter", cat: "Стол", icon: "fa-clapperboard",
+        label: rest ? `/глава «${rest}»` : "/глава — заставка главы / локации",
+        sub: rest ? "Показать кинематографичную заставку локации отряду" : "Открыть Режиссёр атмосферы → Заставка главы",
+        run: () => rest
+          ? game.vedmak?.atmosphere?.quickShowLocationCard?.({ title: rest })
+          : game.vedmak?.atmosphere?.open?.({ tab: "chapter" })
+      });
+    }
   }
 
   if (!out.length) {
@@ -335,6 +375,7 @@ function buildPlayerWindowEntries(hero) {
     { id: "ptool:playerTrade",   cat: "Отряд",      icon: "fa-handshake",         label: "Обмен с игроком",         sub: "Передать вещи и монеты другому персонажу", run: () => v.playerTrade?.open?.({ actorA: hero }) },
     { id: "ptool:transport",     cat: "Отряд",      icon: "fa-caravan",           label: "Транспорт отряда",        sub: "Повозка, драккар, багажник, прочность и припасы", run: () => v.transport?.open?.() },
     { id: "ptool:camp",          cat: "Отряд",      icon: "fa-campground",        label: "Привал у костра 2.0",     sub: "Отдых, роли на ночь, дозоры и восстановление", run: () => v.partyCamp?.() },
+    { id: "ptool:ritualMaster",  cat: "Магия",      icon: "fa-hat-wizard",        label: "Мастер ритуалов",         sub: "Реагенты из сумки и повозки, помощники, Энергия и рунный круг", run: () => v.rituals?.open?.(hero) },
     { id: "ptool:bestiary",      cat: "Справочник", icon: "fa-book-skull",        label: "Бестиарий отряда",        sub: "Изученные чудовища, слабости и заметки", run: () => v.bestiary?.open?.() },
     { id: "ptool:browser",       cat: "Справочник", icon: "fa-book-open",         label: "Единый каталог",          sub: "Поиск по доступным компендиумам системы", run: () => v.browser?.open?.() },
     { id: "ptool:contracts",     cat: "Город",      icon: "fa-scroll",            label: "Доска заказов и фракции", sub: "Активные заказы и репутация персонажа", run: () => v.contracts?.open?.() },

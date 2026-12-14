@@ -3,6 +3,7 @@
 
 import { STATS } from "../config/stats.mjs";
 import { SKILLS } from "../config/skills.mjs";
+import { CURRENCY_KEYS } from "../config/money.mjs";
 import { HOMELANDS, nativeLanguageName } from "../config/character.mjs";
 import { writeLifepath } from "./lifepath.mjs";
 import { chooseDetailSkills, removeRaceExtras } from "./race.mjs";
@@ -10,6 +11,7 @@ import { itemsForLabel } from "./item-lookup.mjs";
 import { STACKABLE_TYPES } from "./wizard-shop.mjs";
 import { ctEnabled } from "../config/combat-techniques.mjs";
 import { loadSchoolTechniqueData } from "../combat/combat-techniques.mjs";
+import { ALLOW_IP_UPDATE } from "../documents/actor.mjs";
 
 const STAT_KEYS = Object.keys(STATS);
 
@@ -132,10 +134,12 @@ export async function applyCharacter(wizard, lp, { clearBio = false, preservePro
     "system.bonus.vigor": fx.vigorBonus
   };
   if (!keepProgress) {
+    for (const ck of CURRENCY_KEYS) update[`system.money.${ck}`] = 0;
     update["system.money.crowns"] = (s.money?.total ?? 0) + fx.crowns - s.shop.reduce((sum, x) => sum + x.cost * x.qty, 0);
     update["system.reputation.value"] = fx.reputation;
     update["system.improvementPoints.value"] = 0;
     update["system.improvementPoints.total"] = 0;
+    update["flags.vedmak.ipLog"] = _del;
     update["system.toxicity.value"] = 0;
     update["system.adrenaline.value"] = 0;
     update["system.addictions"] = fx.addictions.map(name => ({ name, days: 0 }));
@@ -149,7 +153,7 @@ export async function applyCharacter(wizard, lp, { clearBio = false, preservePro
     update[`system.skills.${k}.value`] = skills[k] ?? 0;
     update[`system.skills.${k}.profession`] = profKeys.includes(k);
   }
-  await actor.update(update);
+  await actor.update(update, !keepProgress ? { [ALLOW_IP_UPDATE]: true } : undefined);
 
   // Раса, профессия, магия, снаряжение
   const items = [];
@@ -186,23 +190,25 @@ export async function applyCharacter(wizard, lp, { clearBio = false, preservePro
     items.push(data);
   }
   // Снаряжение, которое у персонажа уже есть (то же название и тип), повторный мастер не задваивает.
-  // Исчисляемое (снаряжение, компоненты, алхимия, боеприпасы) докладывается до нужного числа: «болты ×20» при одном
-  // болте в колчане — ещё 19; оружие, броня и усиления (по одной штуке) пропускаются.
-  const key = i => `${i.type}\u0000${i.name}`;
-  const owned = new Map();
-  for (const i of actor.items) owned.set(key(i), [...(owned.get(key(i)) ?? []), i]);
+  // При preserveProgress стартовое снаряжение (расы, профессии, выбора и жизненного пути) не выдаётся повторно —
+  // иначе можно было бы продавать экипировку и дюпать её пересборкой с сохранением кошелька.
   const topUps = new Map();
-  const gearNames = [...(race?.system.grants ?? []), ...(kit?.gearFixed ?? []), ...s.gear, ...fx.items];
-  for (const name of gearNames) {
-    for (const data of await itemsForLabel(name)) {
-      const have = owned.get(key(data));
-      if (!have) { items.push(data); continue; }
-      if (!STACKABLE_TYPES.includes(data.type)) continue;
-      const want = Number(data.system.quantity) || 1;
-      const had = have.reduce((sum, i) => sum + (Number(i.system.quantity) || 0), 0);
-      // Новое число в первой из одноимённых стопок; повтор того же названия в списке не складывается, берётся большее
-      const total = Math.max(topUps.get(have[0].id) ?? 0, want - had + (Number(have[0].system.quantity) || 0));
-      if (want > had) topUps.set(have[0].id, total);
+  if (!keepProgress) {
+    const key = i => `${i.type}\u0000${i.name}`;
+    const owned = new Map();
+    for (const i of actor.items) owned.set(key(i), [...(owned.get(key(i)) ?? []), i]);
+    const gearNames = [...(race?.system.grants ?? []), ...(kit?.gearFixed ?? []), ...s.gear, ...fx.items];
+    for (const name of gearNames) {
+      for (const data of await itemsForLabel(name)) {
+        const have = owned.get(key(data));
+        if (!have) { items.push(data); continue; }
+        if (!STACKABLE_TYPES.includes(data.type)) continue;
+        const want = Number(data.system.quantity) || 1;
+        const had = have.reduce((sum, i) => sum + (Number(i.system.quantity) || 0), 0);
+        // Новое число в первой из одноимённых стопок; повтор того же названия в списке не складывается, берётся большее
+        const total = Math.max(topUps.get(have[0].id) ?? 0, want - had + (Number(have[0].system.quantity) || 0));
+        if (want > had) topUps.set(have[0].id, total);
+      }
     }
   }
   // Покупки в лавке мастера: исчисляемое — стопкой, оружие и броня — по штуке.

@@ -14,7 +14,7 @@ const groundMarks = [];
 
 /** Слой эффектов над токенами (интерфейсная группа сцены). */
 function fxLayer() {
-  if (!canvas?.ready || !canvas.interface) return null;
+  if (!canvas?.ready || !canvas?.interface) return null;
   if (layer && !layer.destroyed && layer.parent) return layer;
   layer = new PIXI.Container();
   layer.eventMode = "none";
@@ -27,12 +27,14 @@ function fxLayer() {
 /** Нижний слой следов боя: поверх пола и плиток, но строго под токенами. */
 function groundMarksLayer() {
   if (!canvas?.ready) return null;
-  const host = canvas.primary ?? canvas.interface;
+  const host = canvas?.primary ?? canvas?.interface;
   if (!host) return null;
   if (marksLayer && !marksLayer.destroyed && marksLayer.parent) return marksLayer;
   marksLayer = new PIXI.Container();
   marksLayer.eventMode = "none";
-  marksLayer.elevation = canvas.level?.elevation?.base ?? 0;
+  const bottom = canvas?.level?.elevation?.bottom;
+  const top = canvas?.level?.elevation?.top;
+  marksLayer.elevation = Number.isFinite(bottom) ? bottom : Math.min(Number.isFinite(top) ? top : 0, 0);
   marksLayer.sortLayer = 550;
   marksLayer.zIndex = 10;
   host.addChild(marksLayer);
@@ -74,7 +76,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
  */
 function animate(display, duration, step) {
   const root = fxLayer();
-  if (!root || !canvas.app?.ticker) {
+  if (!root || !canvas?.app?.ticker) {
     if (!display.destroyed) display.destroy({ children: true });
     return Promise.resolve();
   }
@@ -86,21 +88,22 @@ function animate(display, duration, step) {
       if (done) return;
       done = true;
       activeAnims.delete(finish);
-      canvas.app?.ticker?.remove(tick);
+      canvas?.app?.ticker?.remove(tick);
       clearTimeout(guard);
       if (!display.destroyed) display.destroy({ children: true });
       resolve();
     };
     const tick = () => {
-      if (display.destroyed || !canvas.app?.ticker) return finish();
+      if (display.destroyed || !canvas?.app?.ticker) return finish();
       const p = Math.min(1, (performance.now() - start) / duration);
       try { step(p); } catch (err) { console.warn("vedmak | эффект", err); return finish(); }
       if (p >= 1) finish();
     };
     activeAnims.add(finish);
     const guard = setTimeout(finish, duration + 1500);
-    if (!canvas.app?.ticker) { finish(); return; }
-    canvas.app.ticker.add(tick);
+    const ticker = canvas?.app?.ticker;
+    if (!ticker) { finish(); return; }
+    ticker.add(tick);
   });
 }
 
@@ -215,10 +218,10 @@ function fadeOutMark(entry) {
   const finish = () => {
     const idx = groundMarks.indexOf(entry);
     if (idx >= 0) groundMarks.splice(idx, 1);
-    canvas.app?.ticker?.remove(tick);
+    canvas?.app?.ticker?.remove(tick);
     if (g && !g.destroyed) g.destroy({ children: true });
   };
-  if (!g || g.destroyed || !canvas.app?.ticker || document.body?.classList?.contains("vd-no-anim")) {
+  if (!g || g.destroyed || !canvas?.app?.ticker || document.body?.classList?.contains("vd-no-anim")) {
     finish();
     return;
   }
@@ -226,13 +229,13 @@ function fadeOutMark(entry) {
   const start = performance.now();
   const dur = 450;
   const tick = () => {
-    if (g.destroyed || !canvas.app?.ticker) return finish();
+    if (g.destroyed || !canvas?.app?.ticker) return finish();
     const p = Math.min(1, (performance.now() - start) / dur);
     g.alpha = startAlpha * (1 - p);
     if (p >= 1) finish();
   };
-  entry.cancelFade = () => canvas.app?.ticker?.remove(tick);
-  canvas.app.ticker.add(tick);
+  entry.cancelFade = () => canvas?.app?.ticker?.remove(tick);
+  canvas?.app?.ticker?.add(tick);
 }
 
 /**
@@ -319,7 +322,7 @@ export function addGroundMark(x, y, kind = "blood", opts = {}) {
 
 /** Подпись над точкой («Промах», «Блок», «Крит!»). */
 export function floatText(at, text, color = 0xf1ece0) {
-  if (!at || !canvas.interface?.createScrollingText) return;
+  if (!at || !canvas?.ready || !canvas?.interface?.createScrollingText) return;
   canvas.interface.createScrollingText(at, text, {
     anchor: CONST.TEXT_ANCHOR_POINTS.TOP, direction: CONST.TEXT_ANCHOR_POINTS.TOP,
     fontSize: 30, fill: color, stroke: 0x050607, strokeThickness: 5, jitter: 0.25, duration: 1600

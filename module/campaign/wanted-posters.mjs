@@ -172,8 +172,14 @@ export function buildWantedPosterFromActor(actor, regionKey = null, overrides = 
         ? "Нарушение королевского мира, уклонение от стражи и дерзкое сопротивление властям"
         : "Подозрение в незаконных деяниях и сокрытии улик"];
     }
-    const prof = String(doc.system?.profession ?? "").trim();
-    const race = String(doc.system?.race ?? "").trim();
+    const extractLabel = v => {
+      if (!v) return "";
+      if (typeof v === "string") return v.trim();
+      if (typeof v === "object") return String(v.name ?? v.label ?? "").trim();
+      return String(v).trim();
+    };
+    const prof = extractLabel(doc.system?.profession);
+    const race = extractLabel(doc.system?.race);
     alias = String(doc.getFlag?.(SYSTEM_ID, "hiddenName") || "").trim()
       || [race, prof].filter(Boolean).join(" · ");
     const lvlInfo = heatLevelInfo(heat);

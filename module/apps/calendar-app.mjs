@@ -2,7 +2,7 @@
 // месяц сеткой с праздниками и луной; справа — погода и праздники года. Игрок видит всё, но менять ничего не может.
 // Перерисовка — по хуку vedmakCalendarChanged; если ведущий печатает в поле, часть с полем не перерисовывается.
 
-import { refuse, esc } from "../util.mjs";
+import { refuse, esc, setting } from "../util.mjs";
 import { WEATHER, SEASON_WEATHER, FESTIVALS, FLOW_SPEEDS, MONTHS_OF, WEEKDAYS_SHORT, TWILIGHT_HOURS } from "../calendar/config.mjs";
 import { MONTHS } from "../config/settlement-core.mjs";
 import {
@@ -282,8 +282,8 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* ------------------------------ Время ------------------------------ */
 
-  _onRender(context, options) {
-    super._onRender?.(context, options);
+  async _onRender(context, options) {
+    await super._onRender?.(context, options);
     const today = this.element.querySelector('[data-application-part="today"]');
     if (today && (!options.parts || options.parts.includes("today"))) {
       bindTimeWheel(today);
@@ -296,6 +296,12 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const side = this.element.querySelector('[data-application-part="side"]');
     if (side && (!options.parts || options.parts.includes("side"))) {
       this.#renderReminders(side);
+      const sceneLbl = side.querySelector(".cal-scene");
+      if (sceneLbl && !setting("calendarScenes", true)) {
+        sceneLbl.classList.add("is-disabled");
+        sceneLbl.setAttribute("aria-disabled", "true");
+        sceneLbl.dataset.tooltip = "Отключено в настройках мира («Календарь: время суток и погода на сценах»)";
+      }
     }
   }
 
@@ -367,11 +373,29 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onSetTime() {
     if (!game.user.isGM) return;
     const el = this.element;
-    const val = n => Number(el.querySelector(`[name="cal-${n}"]`)?.value);
-    const [hour, minute] = String(el.querySelector('[name="cal-time"]')?.value ?? "").split(":").map(Number);
-    const parts = { year: val("year"), month: val("month"), day: val("day") };
-    if (Number.isFinite(hour)) Object.assign(parts, { hour, minute: minute || 0 });
-    if (!(parts.year > 0)) return refuse("Укажите год.");
+    const readNum = n => {
+      const raw = el.querySelector(`[name="cal-${n}"]`)?.value;
+      if (raw === undefined || raw === null || String(raw).trim() === "") return NaN;
+      return Number(raw);
+    };
+    const year = readNum("year");
+    const month = readNum("month");
+    const day = readNum("day");
+    if (!Number.isFinite(year) || year <= 0) return refuse("Укажите корректный год.");
+    if (!Number.isFinite(month) || month < 1 || month > 12) return refuse("Укажите корректный месяц (1–12).");
+    if (!Number.isFinite(day) || day < 1 || day > 31) return refuse("Укажите корректное число месяца.");
+    const parts = { year: Math.round(year), month: Math.round(month), day: Math.round(day) };
+    const rawTime = String(el.querySelector('[name="cal-time"]')?.value ?? "").trim();
+    if (rawTime) {
+      const m = rawTime.match(/^(\d{1,2}):(\d{2})$/);
+      if (!m) return refuse("Укажите корректное время в формате ЧЧ:ММ.");
+      const hour = Number(m[1]), minute = Number(m[2]);
+      if (!Number.isFinite(hour) || !Number.isFinite(minute) || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+        return refuse("Укажите корректное время (00:00–23:59).");
+      }
+      parts.hour = hour;
+      parts.minute = minute;
+    }
     await setDate(parts);
     this.page = null;
   }
@@ -461,7 +485,13 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onSceneToggle() {
     const scene = canvas?.scene;
     if (!game.user.isGM || !scene) return;
-    await scene.setFlag("vedmak", "calendar", !sceneFollowsCalendar(scene));
+    if (!setting("calendarScenes", true)) {
+      ui.notifications.warn("Синхронизация сцен с календарём отключена в настройках мира («Календарь: время суток и погода на сценах»).");
+      this.render({ parts: ["side"] });
+      return;
+    }
+    const next = scene.getFlag?.("vedmak", "calendar") === false;
+    await scene.setFlag("vedmak", "calendar", next);
     if (sceneFollowsCalendar(scene)) syncAll({ animate: 1500 });
     this.render({ parts: ["side"] });
   }

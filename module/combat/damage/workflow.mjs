@@ -143,7 +143,7 @@ export async function damageFromDefense(message, { skipDialog = false, messageMo
       const more = await computeDamage({ attack, target, critLevel: null, aimed: false, ...cfg, location: "", adrenaline: 0, margin: 0 });
       more.notes.unshift(`${ammo.name}: добавочное попадание ${i} из ${extra}.`);
       const moreData = { kind: "damage", defenseMessageId: message.id, attacker: attack.attacker, target: def.defender,
-        attackLabel: attack.label, img: attack.img, weaponId: attack.weapon?.id ?? null,
+        attackLabel: attack.label, img: attack.img, weaponId: attack.weapon?.id ?? null, defenderMounted,
         treeFortitude: fortitudeOffer(target, more), ...more, applied: false };
       await postCard({ template: "systems/vedmak/templates/chat/damage.hbs", data: moreData, actor: attacker,
         flags: { damage: moreData }, rolls: more.rolls, messageMode: cfg.messageMode });
@@ -153,7 +153,7 @@ export async function damageFromDefense(message, { skipDialog = false, messageMo
       const more = await computeDamage({ attack, target, critLevel: null, aimed: false, ...cfg, location: "", adrenaline: 0, margin: 0 });
       more.notes.unshift("Двойной выстрел: второй снаряд — в случайную часть тела.");
       const moreData = { kind: "damage", defenseMessageId: message.id, attacker: attack.attacker, target: def.defender,
-        attackLabel: attack.label, img: attack.img, weaponId: attack.weapon?.id ?? null,
+        attackLabel: attack.label, img: attack.img, weaponId: attack.weapon?.id ?? null, defenderMounted,
         treeFortitude: fortitudeOffer(target, more), ...more, applied: false };
       await postCard({ template: "systems/vedmak/templates/chat/damage.hbs", data: moreData, actor: attacker,
         flags: { damage: moreData }, rolls: more.rolls, messageMode: cfg.messageMode });
@@ -466,23 +466,32 @@ export async function applyAllHitsDamage(message) {
           const fresh = game.messages.get(dmgMsg.id) ?? dmgMsg;
           if (fresh.flags?.vedmak?.damage?.applied || applyingMessages.has(fresh.id) || damageQuotaUsed(fresh)) continue;
           await asGM("applyDamage", { messageId: fresh.id });
-          targetApplied = true;
+          const after = game.messages.get(fresh.id) ?? fresh;
+          if (after.flags?.vedmak?.damage?.applied && !after.flags?.vedmak?.damage?.reverted) targetApplied = true;
         }
         if (targetApplied) applied++;
         continue;
       }
       const dmgCard = await damageFromDefense(defMsg, { skipDialog: true, auto: true, messageMode });
       if (!dmgCard) continue;
-      // Если включён autoApply, хук createChatMessage уже запустил applyDamage; иначе применяем явно все карточки защиты
+      // Если включён autoApply, хук createChatMessage уже запустил applyDamage (с синхронным lockKey / applyingMessages);
+      // отдаём микротаск и применяем только действительно не применённые и не занятые карточки
       if (setting("autoApply")) await Promise.resolve();
-      const cards = [dmgCard, ...unappliedDamageForDefense(defMsg.id, dmgCard.id)];
+      const seenIds = new Set();
+      const cards = [dmgCard, ...unappliedDamageForDefense(defMsg.id, dmgCard.id)].filter(c => {
+        if (!c?.id || seenIds.has(c.id)) return false;
+        seenIds.add(c.id);
+        return true;
+      });
       let targetApplied = false;
       for (const c of cards) {
         const fresh = game.messages.get(c.id) ?? c;
-        if (!fresh.flags?.vedmak?.damage?.applied && !applyingMessages.has(fresh.id) && !damageQuotaUsed(fresh)) {
+        const dFlag = fresh.flags?.vedmak?.damage;
+        if (!dFlag?.applied && !applyingMessages.has(fresh.id) && !damageQuotaUsed(fresh)) {
           await asGM("applyDamage", { messageId: fresh.id });
-          targetApplied = true;
-        } else if (fresh.flags?.vedmak?.damage?.applied && !fresh.flags?.vedmak?.damage?.reverted) {
+          const after = game.messages.get(fresh.id) ?? fresh;
+          if (after.flags?.vedmak?.damage?.applied && !after.flags?.vedmak?.damage?.reverted) targetApplied = true;
+        } else if (applyingMessages.has(fresh.id) || (dFlag?.applied && !dFlag?.reverted)) {
           targetApplied = true;
         }
       }

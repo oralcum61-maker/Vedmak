@@ -34,11 +34,15 @@ export const MOUNTAIN_RACES = ["dwarf", "gnome", "vran", "bobolak"];
 
 export const SECRET_AGENT = "secret-agent-leo";
 
-/** Готовые пресеты «Быстрый старт» на шаге 1 (60 очков — уровень «Середнячки», PLAN 4.366). */
+/** Галерея архетипов «Быстрый старт» на шаге 1: 7 школ ведьмаков + 9 базовых профессий (60 очков — уровень «Середнячки»). */
 export const WIZARD_PRESETS = [
+  /* ------------------------ Школы ведьмаков (7) ------------------------ */
   {
     key: "wolfWitcher",
+    cat: "witcher",
+    title: "Школа Волка",
     label: "Ведьмак Школы Волка",
+    sub: "Сбалансированный меч, Знаки и выучка Каэр Морхена",
     hint: "Реа 9 · Лвк 9 · Тел 8 · Скор 7",
     icon: "fa-paw",
     raceKey: "witcher",
@@ -46,45 +50,411 @@ export const WIZARD_PRESETS = [
     age: 80,
     language: "langCommon",
     kitSchool: "wolf",
-    stats: { int: 6, ref: 9, dex: 9, body: 8, spd: 7, emp: 5, cra: 5, will: 6, luck: 5 }
+    schoolKit: true,
+    wSchoolRoll: 1,
+    stats: { int: 6, ref: 9, dex: 9, body: 8, spd: 7, emp: 5, cra: 5, will: 6, luck: 5 },
+    skillPriority: ["swordsmanship", "dodge", "defining", "athletics", "awareness", "spellCasting", "alchemy", "wilderness", "deduction", "stealth", "riding"],
+    pickupPriority: ["monsterLore", "endurance", "courage", "physique", "brawling", "resistMagic", "intimidation"],
+    preferredGear: ["Двуслойный гамбезон", "Лошадь"],
+    tags: ["Мечи", "Знаки", "Снаряжение школы"]
   },
   {
-    key: "bardDiplomat",
-    label: "Бард-дипломат",
-    hint: "Эмп 9 · Воля 8 · Удача 8 · Инт 7",
-    icon: "fa-feather-pointed",
+    key: "catWitcher",
+    cat: "witcher",
+    title: "Школа Кота",
+    label: "Ведьмак Школы Кота",
+    sub: "Стремительный клинок, скрытность и акробатика",
+    hint: "Лвк 10 · Реа 9 · Скор 9 · Тел 6",
+    icon: "fa-cat",
+    raceKey: "witcher",
+    profKey: "witcher",
+    age: 68,
+    language: "langCommon",
+    kitSchool: "cat",
+    schoolKit: true,
+    wSchoolRoll: 5,
+    stats: { int: 6, ref: 9, dex: 10, body: 6, spd: 9, emp: 5, cra: 4, will: 6, luck: 5 },
+    skillPriority: ["swordsmanship", "stealth", "dodge", "athletics", "defining", "awareness", "deduction", "wilderness", "alchemy", "spellCasting", "riding"],
+    pickupPriority: ["crossbow", "smallBlades", "streetwise", "courage", "endurance", "deceit"],
+    preferredGear: ["Метательные ножи ×5", "Ручной арбалет"],
+    tags: ["Быстрый клинок", "Скрытность", "Снаряжение школы"]
+  },
+  {
+    key: "griffinWitcher",
+    cat: "witcher",
+    title: "Школа Грифона",
+    label: "Ведьмак Школы Грифона",
+    sub: "Усиленные Знаки (+2 Энергии) и знание чудовищ",
+    hint: "Воля 9 · Инт 8 · Реа 8 · Тел 7",
+    icon: "fa-feather",
+    raceKey: "witcher",
+    profKey: "witcher",
+    age: 86,
+    language: "langCommon",
+    kitSchool: "griffin",
+    schoolKit: true,
+    wSchoolRoll: 3,
+    stats: { int: 8, ref: 8, dex: 7, body: 7, spd: 6, emp: 5, cra: 5, will: 9, luck: 5 },
+    skillPriority: ["spellCasting", "defining", "swordsmanship", "dodge", "awareness", "deduction", "alchemy", "athletics", "wilderness", "riding", "stealth"],
+    pickupPriority: ["monsterLore", "resistMagic", "education", "etiquette", "courage", "endurance"],
+    preferredGear: ["Инструменты алхимика", "Двуслойный гамбезон"],
+    tags: ["Знаки +2 Эн.", "Монстрология", "Снаряжение школы"]
+  },
+  {
+    key: "bearWitcher",
+    cat: "witcher",
+    title: "Школа Медведя",
+    label: "Ведьмак Школы Медведя",
+    sub: "Тяжёлый доспех (СД −2), мощный удар и стойкость",
+    hint: "Тел 10 · Реа 9 · Воля 9 · Лвк 7",
+    icon: "fa-shield-halved",
+    raceKey: "witcher",
+    profKey: "witcher",
+    age: 92,
+    language: "langCommon",
+    kitSchool: "bear",
+    schoolKit: true,
+    wSchoolRoll: 9,
+    stats: { int: 5, ref: 9, dex: 7, body: 10, spd: 6, emp: 4, cra: 5, will: 9, luck: 5 },
+    skillPriority: ["swordsmanship", "dodge", "defining", "athletics", "wilderness", "awareness", "alchemy", "spellCasting", "deduction", "riding", "stealth"],
+    pickupPriority: ["physique", "endurance", "courage", "intimidation", "brawling", "crossbow", "monsterLore"],
+    preferredGear: ["Двуслойный гамбезон", "Ручной арбалет"],
+    tags: ["Тяжёлая броня", "Сильный удар", "Снаряжение школы"]
+  },
+  {
+    key: "viperWitcher",
+    cat: "witcher",
+    title: "Школа Змеи",
+    label: "Ведьмак Школы Змеи",
+    sub: "Парные клинки без штрафа, яды и ведьмачья алхимия",
+    hint: "Реа 9 · Лвк 9 · Инт 7 · Рем 7",
+    icon: "fa-staff-snake",
+    raceKey: "witcher",
+    profKey: "witcher",
+    age: 76,
+    language: "langCommon",
+    kitSchool: "viper",
+    schoolKit: true,
+    wSchoolRoll: 7,
+    stats: { int: 7, ref: 9, dex: 9, body: 7, spd: 7, emp: 4, cra: 7, will: 5, luck: 5 },
+    skillPriority: ["swordsmanship", "alchemy", "dodge", "stealth", "defining", "awareness", "deduction", "athletics", "wilderness", "spellCasting", "riding"],
+    pickupPriority: ["smallBlades", "monsterLore", "deceit", "endurance", "streetwise", "trapcraft"],
+    preferredGear: ["Инструменты алхимика", "Метательные ножи ×5"],
+    tags: ["Парные клинки", "Алхимия и яды", "Снаряжение школы"]
+  },
+  {
+    key: "manticoreWitcher",
+    cat: "witcher",
+    title: "Школа Мантикоры",
+    label: "Ведьмак Школы Мантикоры",
+    sub: "Щит школы, эликсиры, бомбы и закалённое тело",
+    hint: "Тел 9 · Реа 8 · Лвк 8 · Рем 7",
+    icon: "fa-flask",
+    raceKey: "witcher",
+    profKey: "witcher",
+    age: 82,
+    language: "langCommon",
+    kitSchool: "manticore",
+    schoolKit: true,
+    stats: { int: 6, ref: 8, dex: 8, body: 9, spd: 6, emp: 4, cra: 7, will: 7, luck: 5 },
+    skillPriority: ["alchemy", "swordsmanship", "dodge", "defining", "athletics", "awareness", "wilderness", "spellCasting", "deduction", "riding", "stealth"],
+    pickupPriority: ["endurance", "melee", "physique", "monsterLore", "courage", "firstAid"],
+    preferredGear: ["Инструменты алхимика", "Двуслойный гамбезон"],
+    tags: ["Щит и блок", "Эликсиры", "Снаряжение школы"]
+  },
+  {
+    key: "snailWitcher",
+    cat: "witcher",
+    title: "Школа Улитки",
+    label: "Ведьмак Школы Улитки",
+    sub: "Панцирная выдержка, терпение и скользкая защита",
+    hint: "Тел 10 · Воля 9 · Реа 8 · Рем 7",
+    icon: "fa-shield",
+    raceKey: "witcher",
+    profKey: "witcher",
+    age: 95,
+    language: "langCommon",
+    kitSchool: "snail",
+    schoolKit: false,
+    stats: { int: 6, ref: 8, dex: 6, body: 10, spd: 4, emp: 5, cra: 7, will: 9, luck: 5 },
+    skillPriority: ["dodge", "swordsmanship", "defining", "alchemy", "awareness", "wilderness", "spellCasting", "deduction", "athletics", "riding", "stealth"],
+    pickupPriority: ["endurance", "physique", "courage", "resistCoercion", "resistMagic", "melee", "crafting"],
+    preferredGear: ["Двуслойный гамбезон", "Инструменты алхимика"],
+    tags: ["Выдержка", "Стойкость", "Непробиваемый хват"]
+  },
+
+  /* ----------------------- Базовые профессии (9) ----------------------- */
+  {
+    key: "mercenary",
+    cat: "core",
+    title: "Воин: Северный наёмник",
+    label: "Воин-наёмник",
+    sub: "Закалённый боец Каэдвена со щитом и стальным клинком",
+    hint: "Реа 9 · Тел 9 · Лвк 8 · Воля 7",
+    icon: "fa-khanda",
     raceKey: "human",
-    profKey: "bard",
+    profKey: "warrior",
     origin: "north",
-    homeland: "redania",
-    age: 26,
-    stats: { int: 7, ref: 6, dex: 6, body: 5, spd: 6, emp: 9, cra: 5, will: 8, luck: 8 }
+    homeland: "kaedwen",
+    language: "langCommon",
+    age: 28,
+    stats: { int: 5, ref: 9, dex: 8, body: 9, spd: 7, emp: 5, cra: 5, will: 7, luck: 5 },
+    preferredChoiceSkills: ["swordsmanship", "athletics", "melee", "tactics", "crossbow"],
+    skillPriority: ["swordsmanship", "dodge", "physique", "defining", "courage", "athletics", "intimidation", "wilderness", "melee", "crossbow", "tactics"],
+    pickupPriority: ["endurance", "awareness", "brawling", "riding", "firstAid", "resistCoercion", "streetwise"],
+    preferredGear: ["Бригантина", "Усиленные штаны", "Кольчужный капюшон", "Корд", "Стальной баклер"],
+    tags: ["Мечи и щит", "Крепче стали", "Каэдвен"]
   },
   {
     key: "mage",
+    cat: "core",
+    title: "Чародей: Аретуза / Бан Ард",
     label: "Маг",
+    sub: "Властитель стихий (Энергия 5), ритуалов и придворной науки",
     hint: "Инт 9 · Воля 9 · Удача 7 · Рем 6",
     icon: "fa-wand-sparkles",
     raceKey: "human",
     profKey: "mage",
     origin: "north",
     homeland: "temeria",
+    language: "langCommon",
     age: 32,
-    stats: { int: 9, ref: 6, dex: 6, body: 5, spd: 6, emp: 6, cra: 6, will: 9, luck: 7 }
+    stats: { int: 9, ref: 6, dex: 6, body: 5, spd: 6, emp: 6, cra: 6, will: 9, luck: 7 },
+    skillPriority: ["spellCasting", "defining", "resistMagic", "education", "ritualCrafting", "hexWeaving", "perception", "etiquette", "staffSpear", "seduction", "grooming"],
+    pickupPriority: ["awareness", "dodge", "deduction", "persuasion", "alchemy", "courage", "resistCoercion"],
+    preferredGear: ["Посох", "Ингредиенты на 100 крон", "Дневник", "Письменные принадлежности", "Песочные часы (час)"],
+    preferredMagic: ["Рассеивание", "Телекинез", "Волна огня", "Магическое исцеление", "Зефир", "Ритуал очищения", "Теневая порча"],
+    tags: ["Энергия 5", "Заклинания", "Темерия"]
   },
   {
-    key: "mercenary",
-    label: "Воин-наёмник",
-    hint: "Реа 9 · Тел 9 · Лвк 8 · Воля 7",
-    icon: "fa-shield-halved",
+    key: "bardDiplomat",
+    cat: "core",
+    title: "Бард: Дипломат и интриган",
+    label: "Бард-дипломат",
+    sub: "Острый язык, придворный этикет и сеть столичных слухов",
+    hint: "Эмп 9 · Воля 8 · Удача 8 · Инт 7",
+    icon: "fa-feather-pointed",
     raceKey: "human",
-    profKey: "warrior",
+    profKey: "bard",
     origin: "north",
-    homeland: "kaedwen",
-    age: 28,
-    stats: { int: 5, ref: 9, dex: 8, body: 9, spd: 7, emp: 5, cra: 5, will: 7, luck: 5 }
+    homeland: "redania",
+    language: "langCommon",
+    age: 26,
+    stats: { int: 7, ref: 6, dex: 6, body: 5, spd: 6, emp: 9, cra: 5, will: 8, luck: 8 },
+    preferredChoiceSkills: ["langElder"],
+    skillPriority: ["persuasion", "charisma", "deceit", "defining", "perception", "etiquette", "performance", "streetwise", "seduction", "fineArts", "langElder"],
+    pickupPriority: ["awareness", "dodge", "resistCoercion", "smallBlades", "deduction", "gambling", "education"],
+    preferredGear: ["Музыкальный инструмент", "Кинжал", "Дневник с замком", "Духи/одеколон", "Поясная сумка"],
+    tags: ["Харизма", "Интриги", "Редания"]
+  },
+  {
+    key: "fieldMedic",
+    cat: "core",
+    title: "Медик: Полевой хирург",
+    label: "Медик: Полевой хирург",
+    sub: "Лечащее прикосновение, хирургия и перевязка на передовой",
+    hint: "Рем 9 · Инт 8 · Лвк 7 · Эмп 7",
+    icon: "fa-kit-medical",
+    raceKey: "human",
+    profKey: "medic",
+    origin: "north",
+    homeland: "temeria",
+    language: "langCommon",
+    age: 29,
+    stats: { int: 8, ref: 6, dex: 7, body: 6, spd: 6, emp: 7, cra: 9, will: 6, luck: 5 },
+    skillPriority: ["defining", "alchemy", "deduction", "smallBlades", "courage", "resistCoercion", "perception", "wilderness", "charisma", "etiquette", "business"],
+    pickupPriority: ["firstAid", "awareness", "dodge", "education", "endurance", "persuasion"],
+    preferredGear: ["Хирургические инструменты", "Кровосвёртывающий порошок ×10", "Обеззараживающая жидкость ×10", "Обезболивающие травы ×10", "Кинжал"],
+    tags: ["Хирургия", "Алхимия", "Темерия"]
+  },
+  {
+    key: "mahakamSmith",
+    cat: "core",
+    title: "Ремесленник: Махакамский кузнец",
+    label: "Махакамский кузнец",
+    sub: "Мастер ковки и починки брони с краснолюдской закалкой",
+    hint: "Рем 10 · Тел 9 · Инт 7 · Воля 7",
+    icon: "fa-hammer",
+    raceKey: "dwarf",
+    profKey: "craftsman",
+    origin: "elder",
+    homeland: "mahakam",
+    language: "langDwarven",
+    age: 48,
+    stats: { int: 7, ref: 6, dex: 6, body: 9, spd: 5, emp: 5, cra: 10, will: 7, luck: 5 },
+    skillPriority: ["crafting", "defining", "physique", "endurance", "business", "alchemy", "education", "athletics", "persuasion", "streetwise", "fineArts"],
+    pickupPriority: ["melee", "dodge", "awareness", "courage", "langCommon", "brawling"],
+    preferredGear: ["Походная кузница", "Инструменты ремесленника", "Булава", "Компоненты на 50 крон", "Небольшой сундук"],
+    tags: ["Кузница", "Броня 2", "Махакам"]
+  },
+  {
+    key: "shadowRogue",
+    cat: "core",
+    title: "Преступник: Новиградский теневик",
+    label: "Новиградский теневик",
+    sub: "Тихий шаг, отмычки, стилет и знание подворотен",
+    hint: "Лвк 10 · Реа 8 · Скор 8 · Инт 7",
+    icon: "fa-mask",
+    raceKey: "human",
+    profKey: "criminal",
+    origin: "north",
+    homeland: "redania",
+    language: "langCommon",
+    age: 24,
+    stats: { int: 7, ref: 8, dex: 10, body: 5, spd: 8, emp: 6, cra: 6, will: 5, luck: 5 },
+    skillPriority: ["stealth", "smallBlades", "picklock", "sleight", "defining", "awareness", "streetwise", "deceit", "athletics", "forgery", "intimidation"],
+    pickupPriority: ["dodge", "disguise", "crossbow", "perception", "gambling", "courage", "deduction"],
+    preferredGear: ["Стилет", "Воровские инструменты", "Наручные ножны", "Фонарь «бычий глаз»", "Потайной карман"],
+    tags: ["Скрытность", "Отмычки", "Редания"]
+  },
+  {
+    key: "novigradMerchant",
+    cat: "core",
+    title: "Купец: Гильдейский делец",
+    label: "Гильдейский делец",
+    sub: "Выгодные сделки, три языка, связи и повозка с товаром",
+    hint: "Инт 9 · Эмп 9 · Удача 8 · Воля 7",
+    icon: "fa-coins",
+    raceKey: "human",
+    profKey: "merchant",
+    origin: "north",
+    homeland: "redania",
+    language: "langCommon",
+    age: 34,
+    stats: { int: 9, ref: 5, dex: 5, body: 5, spd: 6, emp: 9, cra: 6, will: 7, luck: 8 },
+    preferredChoiceSkills: ["langElder", "langDwarven"],
+    skillPriority: ["business", "persuasion", "charisma", "defining", "perception", "streetwise", "education", "resistCoercion", "gambling", "smallBlades", "langElder", "langDwarven"],
+    pickupPriority: ["awareness", "deceit", "etiquette", "crossbow", "dodge", "deduction", "riding"],
+    preferredGear: ["Инструменты торговца", "Мул и повозка с товарами на 1000 крон", "Арбалет и арбалетные болты ×20", "Дневник", "Большая палатка"],
+    tags: ["Торговля", "Связи", "Редания"]
+  },
+  {
+    key: "melitelePriest",
+    cat: "core",
+    title: "Жрец: Служитель Мелитэле",
+    label: "Служитель Мелитэле",
+    sub: "Инвокации и ритуалы (Энергия 2), врачевание и опора духа",
+    hint: "Воля 9 · Эмп 8 · Рем 8 · Инт 7",
+    icon: "fa-sun",
+    raceKey: "human",
+    profKey: "priest",
+    origin: "north",
+    homeland: "temeria",
+    language: "langCommon",
+    age: 30,
+    stats: { int: 7, ref: 5, dex: 5, body: 6, spd: 5, emp: 8, cra: 8, will: 9, luck: 7 },
+    skillPriority: ["spellCasting", "ritualCrafting", "firstAid", "defining", "charisma", "courage", "perception", "hexWeaving", "leadership", "wilderness", "teaching"],
+    pickupPriority: ["awareness", "dodge", "resistMagic", "education", "persuasion", "alchemy", "staffSpear"],
+    preferredGear: ["Священный символ", "Посох", "Хирургические инструменты", "Обеззараживающая жидкость ×5", "Кровосвёртывающий порошок ×5"],
+    preferredMagic: ["Священный свет", "Воды очищения", "Ритуал жизни", "Ритуал очищения", "Теневая порча", "Проклятие трезвости"],
+    tags: ["Инвокации", "Ритуалы", "Темерия"]
+  },
+  {
+    key: "elvenScout",
+    cat: "core",
+    title: "Воин: Стрелок-скоя'таэль",
+    label: "Воин-скоя'таэль",
+    sub: "Меткий лук (+2 от эльфа), лесная засада и быстрый шаг",
+    hint: "Лвк 10 · Скор 9 · Реа 8 · Инт 6",
+    icon: "fa-bullseye",
+    raceKey: "elf",
+    profKey: "warrior",
+    origin: "elder",
+    homeland: "dolBlathanna",
+    language: "langElder",
+    age: 42,
+    stats: { int: 6, ref: 8, dex: 10, body: 6, spd: 9, emp: 5, cra: 5, will: 6, luck: 5 },
+    preferredChoiceSkills: ["archery", "athletics", "smallBlades", "swordsmanship", "tactics"],
+    skillPriority: ["archery", "dodge", "wilderness", "defining", "athletics", "courage", "swordsmanship", "smallBlades", "physique", "tactics", "intimidation"],
+    pickupPriority: ["stealth", "awareness", "langCommon", "endurance", "trapcraft", "firstAid", "riding"],
+    preferredGear: ["Арбалет и арбалетные болты ×20", "Корд", "Бригантина", "Наплечная сумка", "Метательные ножи ×5"],
+    tags: ["Лук +2", "Следопыт", "Доль Блатанна"]
   }
 ];
+
+/**
+ * Автораспределение 44 очков профессии и (Инт + Реа) освоенных очков по спискам приоритета архетипа.
+ * Строго соблюдает предел 6, стоимость сложных навыков ×2 и минимум 1 в каждом навыке профессии.
+ */
+export function allocateWizardSkills({ wiz, prof, kit, race, lp, nativeKey, skillPriority = [], pickupPriority = [], hardAtCreation }) {
+  if (!prof) return;
+  const cap = CREATION.skillCapCreation ?? 6;
+  const profBudget = CREATION.professionSkillPoints ?? 44;
+  const keys = professionSkillKeys(prof, kit, wiz);
+  const keySet = new Set(keys);
+  const stepCost = (k, v) => creationSkillCost(v + 1, hardAtCreation(k)) - creationSkillCost(v, hardAtCreation(k));
+
+  // 1. Навыки профессии + определяющий навык (минимум 1 в каждый, далее ярусами по приоритету до ровно 44)
+  wiz.profSkills = {};
+  wiz.defining = 1;
+  const profSpent = () => keys.reduce((sum, k) => sum + creationSkillCost(wiz.profSkills[k] ?? 0, hardAtCreation(k)), 0) + (wiz.defining || 0);
+  for (const k of keys) {
+    if (profSpent() + stepCost(k, 0) <= profBudget) wiz.profSkills[k] = 1;
+  }
+
+  const ordered = [];
+  const seen = new Set();
+  for (const k of [...skillPriority, "defining", ...keys]) {
+    if (seen.has(k)) continue;
+    if (k === "defining" || keySet.has(k)) { seen.add(k); ordered.push(k); }
+  }
+  const getVal = k => (k === "defining" ? (wiz.defining || 0) : (wiz.profSkills[k] ?? 0));
+  const getCost = k => (k === "defining" ? 1 : stepCost(k, getVal(k)));
+  const raiseTo = (slice, target) => {
+    for (const k of slice) {
+      while (getVal(k) < target && getVal(k) < cap) {
+        const c = getCost(k);
+        if (profSpent() + c > profBudget) break;
+        if (k === "defining") wiz.defining = getVal(k) + 1;
+        else wiz.profSkills[k] = getVal(k) + 1;
+      }
+    }
+  };
+  // Ярус 1: ключевые 4 навыка до 5 (открывает древо на старте), ярус 2: следующие 4 до 3, ярус 3: добивка до 6
+  raiseTo(ordered.slice(0, 4), Math.min(5, cap));
+  raiseTo(ordered.slice(4, 8), Math.min(3, cap));
+  for (let guard = 0; guard < 120; guard++) {
+    const left = profBudget - profSpent();
+    if (left <= 0) break;
+    const pick = ordered.find(k => getVal(k) < cap && getCost(k) <= left);
+    if (!pick) break;
+    if (pick === "defining") wiz.defining = getVal(pick) + 1;
+    else wiz.profSkills[pick] = getVal(pick) + 1;
+  }
+
+  // 2. Освоенные навыки (бюджет Инт + Реа)
+  wiz.pickup = {};
+  const final = finalStats(wiz, race, lp);
+  const pickupBudget = Math.max(0, (final.int || 0) + (final.ref || 0));
+  const pickupSpent = () => Object.entries(wiz.pickup).reduce((sum, [k, v]) => sum + creationSkillCost(v || 0, hardAtCreation(k)), 0);
+  const pickupOrder = [];
+  const pSeen = new Set();
+  const validPickup = k => Boolean(SKILLS[k]) && !keySet.has(k) && k !== nativeKey;
+  for (const k of pickupPriority) {
+    if (!pSeen.has(k) && validPickup(k)) { pSeen.add(k); pickupOrder.push(k); }
+  }
+  for (const k of Object.keys(SKILLS)) {
+    if (!pSeen.has(k) && validPickup(k) && !SKILLS[k].language) { pSeen.add(k); pickupOrder.push(k); }
+  }
+  const raisePickupTo = (slice, target) => {
+    for (const k of slice) {
+      while ((wiz.pickup[k] ?? 0) < target && (wiz.pickup[k] ?? 0) < cap) {
+        const c = stepCost(k, wiz.pickup[k] ?? 0);
+        if (pickupSpent() + c > pickupBudget) break;
+        wiz.pickup[k] = (wiz.pickup[k] ?? 0) + 1;
+      }
+    }
+  };
+  raisePickupTo(pickupOrder.slice(0, 3), pickupBudget >= 14 ? 4 : 3);
+  raisePickupTo(pickupOrder.slice(3, 6), 2);
+  for (let guard = 0; guard < 120; guard++) {
+    const left = pickupBudget - pickupSpent();
+    if (left <= 0) break;
+    const pick = pickupOrder.find(k => (wiz.pickup[k] ?? 0) < cap && stepCost(k, wiz.pickup[k] ?? 0) <= left);
+    if (!pick) break;
+    wiz.pickup[pick] = (wiz.pickup[pick] ?? 0) + 1;
+  }
+}
 
 /** Стартовая магия профессии словами: «5 заклинаний», «все базовые знаки». */
 export const QUOTA_WORDS = {
@@ -359,12 +729,14 @@ export function validateWizard({
     if (schoolKitPending) {
       out.gear = pathSchool ? "У школы из жизненного пути нет комплекта снаряжения — снимите «Снаряжение школы»."
         : "Снаряжение школы: выберите школу.";
-    } else if (s.money === null) out.gear = "Бросьте начальный капитал.";
-    else {
-      const totals = shopTotals(s, race, lp);
-      if (totals.left < 0) out.gear = `Покупки дороже капитала на ${-totals.left} крон.`;
-      else if (s.gear.length !== kit.gearChoice.count && kit.gearChoice.options.length) {
-        out.gear = `Снаряжение: выбрано ${s.gear.length} из ${kit.gearChoice.count}.`;
+    } else if (!s.preserveProgress) {
+      if (s.money === null) out.gear = "Бросьте начальный капитал.";
+      else {
+        const totals = shopTotals(s, race, lp);
+        if (totals.left < 0) out.gear = `Покупки дороже капитала на ${-totals.left} крон.`;
+        else if (s.gear.length !== kit.gearChoice.count && kit.gearChoice.options.length) {
+          out.gear = `Снаряжение: выбрано ${s.gear.length} из ${kit.gearChoice.count}.`;
+        }
       }
     }
   } else {

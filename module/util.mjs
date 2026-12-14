@@ -201,11 +201,19 @@ export function defaultMessageMode(mode = null) {
   return !chosen || chosen === "ic" ? "public" : chosen;
 }
 
+function maskedSpeaker(actor, speaker) {
+  if (speaker) return speaker;
+  const sp = ChatMessage.getSpeaker({ actor });
+  const alias = String(actor?.getFlag?.(SYSTEM_ID, "hiddenName") || "").trim();
+  if (alias) sp.alias = alias;
+  return sp;
+}
+
 export function postCard(first, title, body, opts) {
   if (first && typeof first === "object" && !first.documentName && typeof title === "undefined") {
     if (first.template) {
       return renderTemplate(first.template, first.data).then(content => ChatMessage.create({
-        speaker: first.speaker ?? ChatMessage.getSpeaker({ actor: first.actor }),
+        speaker: maskedSpeaker(first.actor ?? null, first.speaker),
         content,
         rolls: first.rolls,
         flags: { vedmak: first.flags ?? {} }
@@ -225,15 +233,19 @@ export function postCard(first, title, body, opts) {
 }
 
 export function postSimpleCard(actor, title, body, { subtitle = "", icon = "", img = "", cls = "", rolls, flags, messageMode, speaker } = {}) {
+  const alias = String(actor?.getFlag?.(SYSTEM_ID, "hiddenName") || "").trim();
+  const real = actor?.name || "";
+  const safeTitle = alias && real && String(title).includes(real) ? String(title).split(real).join(alias) : title;
+  const safeSub = alias && real && String(subtitle).includes(real) ? String(subtitle).split(real).join(alias) : subtitle;
   const glyph = img
     ? `<img class="card-img" src="${esc(img)}" alt="">`
     : (icon ? `<span class="card-glyph"><i class="${esc(icon)}"></i></span>` : "");
   const content = `<div class="vedmak-card ${cls}"><header class="card-head">`
     + glyph
-    + `<div class="card-ident"><span class="card-name">${esc(title)}</span>`
-    + `${subtitle ? `<span class="card-sub">${esc(subtitle)}</span>` : ""}</div></header>`
+    + `<div class="card-ident"><span class="card-name">${esc(safeTitle)}</span>`
+    + `${safeSub ? `<span class="card-sub">${esc(safeSub)}</span>` : ""}</div></header>`
     + `<div class="card-body">${body}</div></div>`;
-  return ChatMessage.create({ speaker: speaker ?? ChatMessage.getSpeaker({ actor }), content, rolls, flags }, { messageMode: defaultMessageMode(messageMode) });
+  return ChatMessage.create({ speaker: maskedSpeaker(actor, speaker), content, rolls, flags }, { messageMode: defaultMessageMode(messageMode) });
 }
 
 /**

@@ -128,39 +128,54 @@ export async function runWithSceneUndo(scene, label, docNames, fn) {
   return res;
 }
 
+const IN_FLIGHT = new Set();
+
+async function applyDocMutations(scene, docName, { toCreate = [], toUpdate = [] }) {
+  if (toCreate.length) {
+    await scene.createEmbeddedDocuments(docName, foundry.utils.deepClone(toCreate), { keepId: true });
+  }
+  if (toUpdate.length) {
+    const opts = docName === "Token" ? { animate: false } : {};
+    const FR = foundry.data?.operators?.ForcedReplacement;
+    const cloned = foundry.utils.deepClone(toUpdate);
+    if (FR) {
+      for (const obj of cloned) {
+        obj.flags = typeof FR.create === "function" ? FR.create(obj.flags ?? {}) : new FR(obj.flags ?? {});
+      }
+    } else {
+      opts.recursive = false;
+    }
+    await scene.updateEmbeddedDocuments(docName, cloned, opts);
+  }
+}
+
 async function applyDiff(scene, diff, reverse = true) {
-  // Порядок: сначала Level (чтобы embedded-документы ссылались на живые этажи), затем слои, затем Scene
-  const ordered = [...diff.ops].sort((a, b) => (a.docName === "Level" ? -1 : b.docName === "Level" ? 1 : 0));
-  for (const op of ordered) {
+  const levelOp = diff.ops.find(op => op.docName === "Level") ?? null;
+  const layerOps = diff.ops.filter(op => op.docName !== "Level");
+
+  // Фаза 1: сначала создаём и обновляем этажи (без удаления!), чтобы слои и initialLevel ссылались на живые этажи
+  let pendingLevelDeletes = [];
+  if (levelOp && scene.levels) {
+    const col = scene.levels;
+    const toCreate = (reverse ? levelOp.deleted : levelOp.created).filter(d => !col.has(d._id));
+    const toUpdate = (reverse ? levelOp.updatedBefore : levelOp.updatedAfter).filter(d => col.has(d._id));
+    pendingLevelDeletes = (reverse ? levelOp.created : levelOp.deleted).map(d => d._id);
+    await applyDocMutations(scene, "Level", { toCreate, toUpdate });
+  }
+
+  // Фаза 2: откатываем все 8 embedded-слоёв, затем обновляем саму сцену (включая initialLevel) ДО удаления этажей
+  for (const op of layerOps) {
     const { docName } = op;
-    const colName = docName === "Level" ? "levels" : LAYER_BY_DOC[docName]?.collection;
+    const colName = LAYER_BY_DOC[docName]?.collection;
     const col = colName ? scene[colName] : null;
     if (!col) continue;
     const toDelete = (reverse ? op.created : op.deleted).map(d => d._id).filter(id => col.has(id));
     const toCreate = (reverse ? op.deleted : op.created).filter(d => !col.has(d._id));
     const toUpdate = (reverse ? op.updatedBefore : op.updatedAfter).filter(d => col.has(d._id));
-    if (toCreate.length) {
-      await scene.createEmbeddedDocuments(docName, foundry.utils.deepClone(toCreate), { keepId: true });
-    }
-    if (toUpdate.length) {
-      const opts = docName === "Token" ? { animate: false } : {};
-      const FR = foundry.data?.operators?.ForcedReplacement;
-      const cloned = foundry.utils.deepClone(toUpdate);
-      if (FR) {
-        for (const obj of cloned) {
-          obj.flags = typeof FR.create === "function" ? FR.create(obj.flags ?? {}) : new FR(obj.flags ?? {});
-        }
-      } else {
-        opts.recursive = false;
-      }
-      await scene.updateEmbeddedDocuments(docName, cloned, opts);
-    }
-    if (toDelete.length) {
-      // Нельзя удалить последний этаж сцены
-      const safeDel = docName === "Level" ? toDelete.slice(0, Math.max(0, col.size - 1)) : toDelete;
-      if (safeDel.length) await scene.deleteEmbeddedDocuments(docName, safeDel);
-    }
+    await applyDocMutations(scene, docName, { toCreate, toUpdate });
+    if (toDelete.length) await scene.deleteEmbeddedDocuments(docName, toDelete);
   }
+
   const scPatch = reverse ? diff.sceneBefore : diff.sceneAfter;
   if (scPatch) {
     const cloned = foundry.utils.deepClone(scPatch);
@@ -172,16 +187,50 @@ async function applyDiff(scene, diff, reverse = true) {
     }
     await scene.update(cloned);
   }
+
+  // Фаза 3: безопасно удаляем этажи (сперва переключаем initialLevel и видимость других этажей с удаляемых)
+  if (pendingLevelDeletes.length && scene.levels) {
+    const col = scene.levels;
+    const liveDeletes = pendingLevelDeletes.filter(id => col.has(id));
+    const safeDel = liveDeletes.slice(0, Math.max(0, col.size - 1));
+    if (safeDel.length) {
+      const delSet = new Set(safeDel);
+      const fallback = [...col.sorted].find(l => !delSet.has(l.id)) ?? [...col].find(l => !delSet.has(l.id));
+      if (fallback && delSet.has(scene._source?.initialLevel ?? scene.initialLevel?.id)) {
+        await scene.update({ initialLevel: fallback.id });
+      }
+      // Убираем ссылки на удаляемые этажи из visibility.levels выживающих этажей и с токенов, если их не было в diff
+      const visFixes = [];
+      for (const lvl of col) {
+        if (delSet.has(lvl.id)) continue;
+        const vis = lvl._source?.visibility?.levels ?? [];
+        if (vis.some(id => delSet.has(id))) {
+          visFixes.push({ _id: lvl.id, "visibility.levels": vis.filter(id => !delSet.has(id)) });
+        }
+      }
+      if (visFixes.length) await scene.updateEmbeddedDocuments("Level", visFixes);
+      if (fallback && scene.tokens?.size) {
+        const tokFixes = [...scene.tokens]
+          .filter(t => delSet.has(t._source?.level ?? t.level))
+          .map(t => ({ _id: t.id, level: fallback.id }));
+        if (tokFixes.length) await scene.updateEmbeddedDocuments("Token", tokFixes, { animate: false });
+      }
+      await scene.deleteEmbeddedDocuments("Level", safeDel);
+    }
+  }
 }
 
 /** Отменить последнее пакетное действие Мастерской на этой сцене. */
 export async function undoSceneAction(scene) {
-  if (!scene || !game.user?.isGM) return null;
+  if (!scene || !game.user?.isGM || IN_FLIGHT.has(scene.id)) return null;
   const st = stackOf(scene.id);
-  const entry = st?.undo?.pop();
+  const entry = st?.undo?.at(-1);
   if (!entry) return null;
+  IN_FLIGHT.add(scene.id);
   try {
     await applyDiff(scene, entry.diff, true);
+    const idx = st.undo.lastIndexOf(entry);
+    if (idx >= 0) st.undo.splice(idx, 1);
     st.redo.push(entry);
     if (st.redo.length > MAX_STACK) st.redo.shift();
     ui.notifications.info(`Отменено: ${entry.label}`);
@@ -190,17 +239,22 @@ export async function undoSceneAction(scene) {
     console.error("vedmak | undoSceneAction", err);
     ui.notifications.warn("Не удалось полностью откатить действие (часть документов могла быть изменена вручную).");
     return null;
+  } finally {
+    IN_FLIGHT.delete(scene.id);
   }
 }
 
 /** Повторить отменённое действие Мастерской на этой сцене. */
 export async function redoSceneAction(scene) {
-  if (!scene || !game.user?.isGM) return null;
+  if (!scene || !game.user?.isGM || IN_FLIGHT.has(scene.id)) return null;
   const st = stackOf(scene.id);
-  const entry = st?.redo?.pop();
+  const entry = st?.redo?.at(-1);
   if (!entry) return null;
+  IN_FLIGHT.add(scene.id);
   try {
     await applyDiff(scene, entry.diff, false);
+    const idx = st.redo.lastIndexOf(entry);
+    if (idx >= 0) st.redo.splice(idx, 1);
     st.undo.push(entry);
     if (st.undo.length > MAX_STACK) st.undo.shift();
     ui.notifications.info(`Повторено: ${entry.label}`);
@@ -209,6 +263,8 @@ export async function redoSceneAction(scene) {
     console.error("vedmak | redoSceneAction", err);
     ui.notifications.warn("Не удалось повторить действие.");
     return null;
+  } finally {
+    IN_FLIGHT.delete(scene.id);
   }
 }
 

@@ -79,14 +79,15 @@ export function registerImmortalityLazy() {
     }
   });
 
-  Hooks.on("updateActor", (actor, changes) => {
+  Hooks.on("updateActor", (actor, changes, options) => {
     if (immortalityLoaded) return;
     if (changes?.flags?.[SYS]?.revival !== undefined) {
       loadImmortality().catch(err => console.error("vedmak | бессмертие", err));
       return;
     }
+    if (options?.vedmakUndoDamage) return;
     if (!gmHere() || foundry.utils.getProperty(changes, "system.hp.value") === undefined || !isImmortalPC(actor)) return;
-    loadImmortality().then(m => m.handleImmortalActorUpdate(actor, changes)).catch(err => console.error("vedmak | бессмертие", err));
+    loadImmortality().then(m => m.handleImmortalActorUpdate(actor, changes, options)).catch(err => console.error("vedmak | бессмертие", err));
   });
 
   Hooks.on("createItem", item => {

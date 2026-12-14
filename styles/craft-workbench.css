@@ -1,0 +1,269 @@
+/* ============================== Котёл и Верстак 2.0 (craft-workbench.css) ==============================
+   Стиль «Гравюра»: запечённая сталь, утопленные колодцы, латунные акценты.
+   <select> здесь не оформляется визуально (только раскладка и --vd-sel-*); цветных полосок border-left нет. */
+
+.vedmak-dialog.craft-window .vd-cw-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border-radius: 3px;
+  background-color: var(--vd-plate, #1f2024);
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), rgba(0, 0, 0, .24)), var(--vd-s-plate, none);
+  background-size: 100% 100%, 512px 512px;
+  background-blend-mode: normal;
+  border: 1px solid var(--vd-edge, #060708);
+  box-shadow: var(--vd-lift-sm);
+}
+body.vd-lite .vedmak-dialog.craft-window .vd-cw-bar { background-image: none; }
+
+.vedmak-dialog.craft-window .vd-cw-batch {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.vedmak-dialog.craft-window .vd-cw-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.vedmak-dialog.craft-window .vd-cw-stepper input[type="number"] {
+  width: 3rem;
+  height: 28px;
+  text-align: center;
+  font-family: var(--vd-font-head, serif);
+  font-size: 1.05rem;
+  color: var(--vd-silver, #f1ece0);
+  background: var(--vd-field);
+  border: 1px solid var(--vd-field-edge);
+  border-radius: var(--vd-field-r, 2px);
+  box-shadow: var(--vd-sink-sm);
+}
+
+.vedmak-dialog.craft-window .vd-cw-step {
+  width: 26px;
+  height: 28px;
+  cursor: var(--cursor-pointer, pointer);
+}
+
+.vedmak-dialog.craft-window .vd-cw-max {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 2px;
+  border: 1px solid rgba(201, 163, 82, .5);
+  background-color: #2b2418;
+  background-image: linear-gradient(180deg, rgba(255, 236, 190, .14), rgba(0, 0, 0, .28)), var(--vd-s-btn, none);
+  background-size: 100% 100%, 512px 512px;
+  background-blend-mode: normal;
+  color: var(--vd-brass-lite, #f0d68f);
+  font: 600 11px/1 var(--vd-font-body);
+  letter-spacing: .04em;
+  cursor: var(--cursor-pointer, pointer);
+  box-shadow: var(--vd-lift-sm);
+  white-space: nowrap;
+  transition: border-color .14s ease, filter .14s ease;
+}
+body.vd-lite .vedmak-dialog.craft-window .vd-cw-max { background-image: none; }
+.vedmak-dialog.craft-window .vd-cw-max:hover { border-color: var(--vd-brass-lite, #f0d68f); filter: brightness(1.1); }
+.vedmak-dialog.craft-window .vd-cw-max:active { box-shadow: var(--vd-sink-sm); }
+
+.vedmak-dialog.craft-window .vd-cw-stats {
+  display: flex;
+  flex: 1 1 220px;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+
+.vedmak-dialog.craft-window .vd-cw-stat {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 7px;
+  border-radius: 2px;
+  background: var(--vd-well, #0c0d0f);
+  border: 1px solid #040405;
+  box-shadow: var(--vd-sink-sm);
+}
+.vedmak-dialog.craft-window .vd-cw-stat b {
+  font-family: var(--vd-font-head, serif);
+  font-weight: 400;
+  font-size: 13.5px;
+  line-height: 1.15;
+  color: var(--vd-silver, #f1ece0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Багажник транспорта отряда и синергия улучшений */
+.vedmak-dialog.craft-window .dlg-body > * {
+  flex: 0 0 auto;
+}
+.vedmak-dialog.craft-window label.plate.vd-cw-cargo {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 42px;
+  padding: 8px 10px;
+  align-items: flex-start;
+  gap: 8px;
+}
+.vedmak-dialog.craft-window label.plate.vd-cw-cargo::before {
+  margin-top: 3px;
+}
+.vedmak-dialog.craft-window label.plate.vd-cw-cargo input[type="checkbox"] {
+  margin-top: 2px;
+  flex: 0 0 auto;
+}
+.vedmak-dialog.craft-window .vd-cw-cargo .plate-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  line-height: 1.32;
+}
+.vedmak-dialog.craft-window .vd-cw-cargo .plate-value {
+  align-self: center;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.vedmak-dialog.craft-window .vd-cw-cargo .plate-text i {
+  color: var(--vd-brass, #c9a352);
+  margin-right: 4px;
+}
+.vedmak-dialog.craft-window .vd-cw-synergy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--vd-brass-lite, #f0d68f);
+}
+.vedmak-dialog.craft-window .vd-cw-synergy-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px;
+  border-radius: 2px;
+  background: rgba(54, 43, 24, .45);
+  border: 1px solid rgba(201, 163, 82, .45);
+  font-size: 11.5px;
+  color: var(--vd-brass-lite, #f0d68f);
+}
+.vedmak-dialog.craft-window .vd-cw-synergy-bar i { color: var(--vd-brass, #c9a352); }
+
+.vedmak-dialog.craft-window .vd-cw-tag-cargo {
+  display: inline-block;
+  margin-left: 3px;
+  padding: 0 5px;
+  border-radius: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--vd-brass-lite, #f0d68f);
+  background: rgba(74, 58, 28, .48);
+  border: 1px solid rgba(201, 163, 82, .42);
+}
+
+/* Интерактивный выбор ингредиентов по субстанциям */
+.vedmak-dialog.craft-window .vd-cw-subs { gap: 5px; }
+.vedmak-dialog.craft-window ul.vd-cw-sub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vedmak-dialog.craft-window ul.vd-cw-sub-list li.vd-cw-sub-row::before { content: none; }
+
+.vedmak-dialog.craft-window .vd-cw-sub-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 3px;
+  background: var(--vd-well, #0c0d0f);
+  border: 1px solid #040405;
+  box-shadow: var(--vd-sink-sm);
+}
+.vedmak-dialog.craft-window .vd-cw-sub-row.ok {
+  box-shadow: var(--vd-sink-sm), inset 0 0 0 1px rgba(125, 138, 74, .38);
+}
+.vedmak-dialog.craft-window .vd-cw-sub-row.no {
+  color: var(--vd-text, #e2ddd0);
+  box-shadow: var(--vd-sink-sm), inset 0 0 0 1px rgba(192, 83, 63, .48);
+}
+
+.vedmak-dialog.craft-window .vd-cw-sub-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.vedmak-dialog.craft-window .vd-cw-sub-name {
+  font-family: var(--vd-font-head, serif);
+  font-weight: 400;
+  font-size: 13.5px;
+  color: var(--vd-silver, #f1ece0);
+}
+.vedmak-dialog.craft-window .vd-cw-sub-qty {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: #14161a;
+  border: 1px solid rgba(214, 205, 186, .18);
+  color: #cdebd0;
+}
+.vedmak-dialog.craft-window .vd-cw-sub-row.no .vd-cw-sub-qty {
+  background: rgba(102, 26, 20, .55);
+  border-color: rgba(214, 78, 58, .55);
+  color: #fbd0c6;
+}
+.vedmak-dialog.craft-window .vd-cw-sub-cost {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--vd-brass-lite, #f0d68f);
+  min-width: 44px;
+  text-align: right;
+}
+
+.vedmak-dialog.craft-window .vd-cw-sub-pick {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+.vedmak-dialog.craft-window .vd-cw-sub-pick select {
+  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+  --vd-sel-h: 28px;
+  --vd-sel-fs: 12px;
+}
+
+.vedmak-dialog.craft-window .vd-cw-sub-chosen {
+  font-size: 11px;
+  color: var(--vd-ash, #a8a296);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vedmak-dialog.craft-window .vd-cw-sub-row.no .vd-cw-sub-chosen {
+  color: var(--vd-blood-lite, #e0937f);
+}
+
+.vedmak-dialog.craft-window [hidden] { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .vedmak-dialog.craft-window .vd-cw-max { transition: none; }
+}

@@ -236,6 +236,9 @@
           <span class="spell-acts">
             <a class="mini" data-action="itemPost" data-tooltip="В чат"><i class="fa-solid fa-comment"></i></a>
             <a class="mini" data-action="itemDelete" data-tooltip="Удалить"><i class="fa-solid fa-trash"></i></a>
+            {{#if (eq g.kind "ritual")}}
+            <button type="button" class="go-btn steel vd-ritual-master-btn" data-action="openRitualMaster" data-tooltip="Открыть Мастер сложных ритуалов"><i class="fa-solid fa-circle-nodes" aria-hidden="true"></i> Мастер</button>
+            {{/if}}
             <button type="button" class="go-btn {{s.go}}" data-action="castSpell" data-tooltip="Shift — без окна">{{s.castLabel}}</button>
           </span>
         </div>

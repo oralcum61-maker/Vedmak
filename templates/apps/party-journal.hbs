@@ -304,8 +304,8 @@
             <div class="vd-pj-dkicker">{{#if role}}{{role}}{{else}}Персонаж{{/if}}</div>
             <h3>{{title}}</h3>
             <div class="vd-pj-pills">
-              <span class="vd-pj-pill t-{{statusTone}}">{{statusLabel}}</span>
-              <span class="vd-pj-pill">{{attitudeLabel}}</span>
+              {{#if statusLabel}}<span class="vd-pj-pill t-{{statusTone}}">{{statusLabel}}</span>{{/if}}
+              {{#if attitudeLabel}}<span class="vd-pj-pill">{{attitudeLabel}}</span>{{/if}}
               {{#if location}}<span class="vd-pj-pill"><i class="fa-solid fa-location-dot"></i> {{location}}</span>{{/if}}
               {{#if faction}}<span class="vd-pj-pill"><i class="fa-solid fa-shield-halved"></i> {{faction}}</span>{{/if}}
               {{#if isHiddenToParty}}<span class="vd-pj-pill t-warn"><i class="fa-solid fa-eye-slash"></i> Скрыт от отряда</span>{{/if}}

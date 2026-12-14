@@ -23,6 +23,21 @@ function hiddenAliasOf(ref) {
   return String(act?.getFlag?.("vedmak", "hiddenName") || "").trim();
 }
 
+function maskRefName(ref, alias) {
+  if (!ref || typeof ref !== "object" || ref.name === alias) return ref;
+  if (ref.documentName) {
+    return {
+      id: ref.id ?? "",
+      uuid: ref.uuid ?? "",
+      actorUuid: ref.actorUuid ?? (ref.documentName === "Actor" ? ref.uuid : (ref.actor?.uuid ?? "")),
+      tokenUuid: ref.tokenUuid ?? (ref.documentName === "Token" ? ref.uuid : (ref.token?.uuid ?? "")),
+      img: ref.img ?? ref.texture?.src ?? "",
+      name: alias
+    };
+  }
+  return { ...ref, name: alias };
+}
+
 function maskTemplateData(actor, data, { gmOnly = false } = {}) {
   if (!data || typeof data !== "object") return data;
   let out = null;
@@ -41,10 +56,10 @@ function maskTemplateData(actor, data, { gmOnly = false } = {}) {
     if (o.name === real) o.name = alias;
     if (o.actorName === real) o.actorName = alias;
     if (o.attacker && typeof o.attacker === "object" && o.attacker.name === real) {
-      o.attacker = { ...o.attacker, name: alias };
+      o.attacker = maskRefName(o.attacker, alias);
     }
     if (o.defender && typeof o.defender === "object" && o.defender.name === real) {
-      o.defender = { ...o.defender, name: alias };
+      o.defender = maskRefName(o.defender, alias);
     }
     replaceSub(real, alias);
   }
@@ -58,9 +73,7 @@ function maskTemplateData(actor, data, { gmOnly = false } = {}) {
       const refReal = String(ref.name || "");
       const o = ensureOut();
       if (ref.name !== refAlias) {
-        o[key] = ref.documentName
-          ? { ...ref, id: ref.id, uuid: ref.uuid, img: ref.img, name: refAlias }
-          : { ...ref, name: refAlias };
+        o[key] = maskRefName(ref, refAlias);
       }
       if (key === "attacker" && refReal && o.attackerName === refReal) o.attackerName = refAlias;
       if (key === "defender" && refReal && o.defenderName === refReal) o.defenderName = refAlias;

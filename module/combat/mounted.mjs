@@ -543,17 +543,27 @@ export async function rollMountPanic(actor, dc = 14, opts = {}) {
   return { roll, success, dc: resolvedDc, mount: updatedMount, loss, card };
 }
 
-const resolveMountBtnActor = button => resolveActor(button?.dataset?.actor)
-  ?? resolveActor(button?.dataset?.fallback)
-  ?? canvas?.tokens?.controlled?.[0]?.actor
-  ?? game.user?.character;
+const resolveMountBtnActor = (button, msg = null) => {
+  const dmgTarget = msg?.flags?.[SYS]?.damage?.target;
+  const defTarget = msg?.flags?.[SYS]?.defense?.defender;
+  return resolveActor(button?.dataset?.actor)
+    ?? resolveActor(button?.dataset?.fallback)
+    ?? resolveActor(dmgTarget?.tokenUuid)
+    ?? resolveActor(dmgTarget?.actorUuid)
+    ?? resolveActor(defTarget?.tokenUuid)
+    ?? resolveActor(defTarget?.actorUuid)
+    ?? canvas?.tokens?.controlled?.[0]?.actor
+    ?? game.user?.character;
+};
 
 /** Обработчик кнопки чата `data-vedmak="mountHitSplit"` (1–4 Скакун / 5–10 Всадник). */
-export async function handleMountHitSplit(_msg, button) {
-  const actor = resolveMountBtnActor(button);
+export async function handleMountHitSplit(msg, button) {
+  const actor = resolveMountBtnActor(button, msg);
   if (!actor) return ui.notifications?.warn?.("Персонаж не найден.");
+  const dmgFlag = msg?.flags?.[SYS]?.damage;
+  const damage = Number(button?.dataset?.damage) || Number(dmgFlag?.rawDamage ?? dmgFlag?.final ?? 0) || 0;
   return rollMountHitSplit(actor, {
-    damage: Number(button?.dataset?.damage) || 0,
+    damage,
     dc: Number(button?.dataset?.dc) || 14
   });
 }
@@ -562,14 +572,14 @@ let mountChatActionsRegistered = false;
 function registerMountChatActions() {
   if (mountChatActionsRegistered) return;
   mountChatActionsRegistered = true;
-  registerChatAction("mountStatus", async (_msg, button) => {
-    const actor = resolveMountBtnActor(button);
+  registerChatAction("mountStatus", async (msg, button) => {
+    const actor = resolveMountBtnActor(button, msg);
     if (!actor) return ui.notifications?.warn?.("Персонаж не найден.");
     return mountStatusDialog(actor);
   });
   registerChatAction("mountHitSplit", handleMountHitSplit);
-  registerChatAction("mountPanic", async (_msg, button) => {
-    const actor = resolveMountBtnActor(button);
+  registerChatAction("mountPanic", async (msg, button) => {
+    const actor = resolveMountBtnActor(button, msg);
     if (!actor) return ui.notifications?.warn?.("Персонаж не найден.");
     return rollMountPanic(actor, Number(button?.dataset?.dc) || 14);
   });

@@ -132,17 +132,31 @@ export async function scaleMonsterActor(sourceUuid, { template = "veteran", cust
   data.name = String(customName || `${prefix} ${src.name}`).trim();
   const baseMax = Math.max(10, Number(src.system?.hp?.max ?? src.system?.hp?.value ?? 30));
   const targetMax = Math.max(5, Math.round(baseMax * tpl.hpMult));
-  data.system.bonus = data.system.bonus ?? {};
-  data.system.bonus.hp = (Number(data.system.bonus.hp) || 0) + (targetMax - baseMax);
-  data.system.hp.value = targetMax;
-  data.system.armor = Math.max(0, (Number(data.system.armor) || 0) + tpl.armorDelta);
-  data.system.bounty = Math.max(0, Math.round((Number(data.system.bounty) || 0) * tpl.bountyMult));
+  const oldBody = Number(data.system.stats?.body?.base) || 5;
+  const oldWill = Number(data.system.stats?.will?.base) || 5;
+  const oldBw = Math.floor((oldBody + oldWill) / 2);
   for (const sk of ["ref", "dex", "body", "will"]) {
     if (data.system.stats?.[sk]) {
       data.system.stats[sk].base = Math.max(1, (Number(data.system.stats[sk].base) || 5) + tpl.statDelta);
     }
   }
+  const newBody = Number(data.system.stats?.body?.base) || oldBody;
+  const newWill = Number(data.system.stats?.will?.base) || oldWill;
+  const derivedHpDelta = (Math.floor((newBody + newWill) / 2) - oldBw) * 5;
+  data.system.bonus = data.system.bonus ?? {};
+  // Учитываем прибавку/убыль ПЗ от изменения Тел и Воли, чтобы не масштабировать ПЗ дважды
+  data.system.bonus.hp = (Number(data.system.bonus.hp) || 0) + (targetMax - baseMax) - derivedHpDelta;
+  data.system.hp.value = targetMax;
+  data.system.armor = Math.max(0, (Number(data.system.armor) || 0) + tpl.armorDelta);
+  data.system.bounty = Math.max(0, Math.round((Number(data.system.bounty) || 0) * tpl.bountyMult));
   const actor = await Actor.create(data);
+  if (actor) {
+    const hpMax = actor.system?.hp?.max ?? targetMax;
+    const staMax = actor.system?.sta?.max ?? actor.system?.sta?.value ?? 0;
+    if (actor.system?.hp?.value !== hpMax || actor.system?.sta?.value !== staMax) {
+      await actor.update({ "system.hp.value": hpMax, "system.sta.value": staMax });
+    }
+  }
   playSound("monster-roar");
   return actor;
 }
@@ -423,8 +437,9 @@ export class GmGeneratorsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const existing = foundry.applications.instances.get(this.DEFAULT_OPTIONS.id);
     if (existing) {
       if (opts.tab) existing.activeTab = opts.tab;
-      existing.render({ force: true });
-      existing.bringToFront?.();
+      Promise.resolve(existing.render({ force: true }))
+        .then(() => { if (existing.rendered) existing.bringToFront?.(); })
+        .catch(() => {});
       return existing;
     }
     const app = new this();
