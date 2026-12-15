@@ -40,16 +40,19 @@ export const CHAPTER_STYLES = {
 };
 
 export const CHAPTER_SOUNDS = {
-  bell:             { key: "bell",             label: "Колокол",     icon: "fa-bell" },
-  "bell-alarm":     { key: "bell-alarm",       label: "Набат",       icon: "fa-triangle-exclamation" },
+  arrival:          { key: "arrival",          label: "Прибытие",    icon: "fa-compass" },
+  bell:             { key: "bell",             label: "Гонг главы",  icon: "fa-bell" },
+  "chapter-omen":   { key: "chapter-omen",     label: "Предвестие",  icon: "fa-moon" },
+  "chapter-cello":  { key: "chapter-cello",    label: "Виолончель",  icon: "fa-music" },
+  "lute-chord":     { key: "lute-chord",       label: "Лютня",       icon: "fa-guitar" },
   "war-horn":       { key: "war-horn",         label: "Боевой рог",  icon: "fa-bullhorn" },
   "war-drums":      { key: "war-drums",        label: "Барабаны",    icon: "fa-drum" },
+  "bell-alarm":     { key: "bell-alarm",       label: "Набат",       icon: "fa-triangle-exclamation" },
   ritual:           { key: "ritual",           label: "Ритуал",      icon: "fa-wand-sparkles" },
   "sword-draw":     { key: "sword-draw",       label: "Клинок",      icon: "fa-sword" },
   "crow-caw":       { key: "crow-caw",         label: "Ворон",       icon: "fa-crow" },
   "thunder-strike": { key: "thunder-strike",   label: "Гром",        icon: "fa-cloud-bolt" },
-  "lute-chord":     { key: "lute-chord",       label: "Лютня",       icon: "fa-music" },
-  "map-march":      { key: "map-march",        label: "Марш",        icon: "fa-compass" },
+  "map-march":      { key: "map-march",        label: "Фанфара",     icon: "fa-flag" },
   none:             { key: "none",             label: "Без звука",   icon: "fa-volume-xmark" }
 };
 
@@ -449,9 +452,10 @@ let titleCardTimer = null;
 let titleCardKeyFn = null;
 
 function playChapterAudio(soundKey) {
-  if (soundKey === "bell") playSound("ui-turn");
-  else if (soundKey === "ritual") playSound("ritual");
-  else if (soundKey === "map-march") playSound("map-march");
+  const key = String(soundKey ?? "").trim();
+  if (!key || key === "none") return;
+  if (key === "bell") return playSound("chapter-bell");
+  if (CHAPTER_SOUNDS[key]) return playSound(key);
 }
 
 /** Отрисовать кинематографичную неблокирующую заставку главы / локации (#vd-title-card). */
@@ -774,7 +778,7 @@ export async function quickShowLocationCard({
   epigraph = "",
   groupId = "all",
   style = "dawn",
-  sound = "map-march",
+  sound = "arrival",
   duration = 6
 } = {}) {
   if (!game.user?.isGM) return refuse("Показать заставку локации может только ведущий.");
@@ -796,7 +800,7 @@ export async function quickShowLocationCard({
     subtitle: fullSub,
     epigraph: String(epigraph ?? "").trim(),
     style: CHAPTER_STYLES[style] ? style : "dawn",
-    sound: CHAPTER_SOUNDS[sound] ? sound : "map-march",
+    sound: CHAPTER_SOUNDS[sound] ? sound : "arrival",
     duration: clampInt(duration, 4, 10, 6),
     scoped,
     targetUsers
@@ -1712,7 +1716,7 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
   static #onPreviewChapterSound() {
     this.#captureVisibleFields();
     const key = this.#getChapterDraft().sound;
-    if (key && key !== "none") playSound(key);
+    playChapterAudio(key);
   }
 
   static #onPreviewChapter() {

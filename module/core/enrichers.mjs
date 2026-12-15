@@ -418,11 +418,12 @@ async function handleCheckClick(payload, event, forcePartyPrompt = false) {
     if (!subParts.length) subParts.push("Открытая проверка");
     return ChatMessage.create({
       speaker: { alias: "Запрос проверки" },
-      content: `<div class="vedmak-card turn gs-prompt-card">
+      content: `<div class="vedmak-card turn vd-prompt-card">
         <header class="card-head">
-          <span class="card-glyph"><i class="fa-solid fa-bullhorn"></i></span>
+          <span class="card-glyph" aria-hidden="true"><i class="fa-solid fa-bullhorn"></i></span>
           <div class="card-ident">
-            <span class="card-name">Запрос проверки: ${esc(label)}</span>
+            <span class="vd-pcheck-kicker">Запрос проверки</span>
+            <span class="card-name">${esc(label)}</span>
             <span class="card-sub">${esc(subParts.join(" · "))}</span>
           </div>
           ${dc !== null ? `<div class="card-value">${ringHtml()}<b>${dc}</b><span class="cap">СЛ</span></div>` : ""}
@@ -430,7 +431,7 @@ async function handleCheckClick(payload, event, forcePartyPrompt = false) {
         <div class="card-body">
           <p class="vd-prompt-who"><b>Кому:</b> ${whoLine}</p>
           <div class="vd-chat-acts">
-            <button type="button" class="vd-chat-btn vd-prompt-roll" data-vedmak="gmPromptCheck"
+            <button type="button" class="vd-chat-btn primary vd-prompt-roll" data-vedmak="gmPromptCheck"
               data-check-key="${esc(checkKey)}" data-dc="${dc ?? ""}" data-mod="${mod}"
               data-mod-label="" data-label="${esc(label)}">
               <i class="fa-solid fa-dice-d10" aria-hidden="true"></i> Бросить ${esc(label)}${dc !== null ? ` (СЛ ${dc})` : ""}

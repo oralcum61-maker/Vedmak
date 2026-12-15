@@ -178,7 +178,7 @@ try {
     const qMod = await import("/systems/vedmak/module/apps/gm-quick-actions.mjs");
     await qMod.recordPromptCheckResult({ messageId: chkMsg.id, actorId: hero1.id, actorName: hero1.name, total: 19, success: true });
     const freshChk = game.messages.get(chkMsg.id);
-    ok(freshChk.content.includes("✓") && freshChk.content.includes("19"), "4.6 Живой счётчик проверки обновил карточку чата после броска");
+    ok(freshChk.content.includes("vd-pcheck-chip ok") && freshChk.content.includes("19") && freshChk.content.includes("vd-pcheck-bar"), "4.6 Живой счётчик проверки обновил карточку чата после броска");
   }
 
   // 5. Экран ведущего: 4 режима стола + кнопка Ctrl+K

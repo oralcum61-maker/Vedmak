@@ -708,45 +708,80 @@ function checkLabelFor(key) {
 export function renderLivePromptCheckHtml(st) {
   const results = st.results ?? {};
   const heroes = st.heroes ?? [];
+  const hasDc = st.dc !== null && st.dc !== undefined;
   const passed = Object.values(results).filter(r => r.success === true).length;
+  const failed = Object.values(results).filter(r => r.success === false).length;
   const rolled = Object.keys(results).length;
-  const rosterHtml = heroes.length ? `<div class="vd-pcheck-live">
-    ${heroes.map(h => {
-      const r = results[h.id];
-      if (!r) return `<span class="vd-pcheck-chip wait">⏳ ${esc(h.name)}</span>`;
-      const cls = r.success === true ? "ok" : r.success === false ? "bad" : "neu";
-      const icon = r.success === true ? "✓" : r.success === false ? "✗" : "•";
-      return `<span class="vd-pcheck-chip ${cls}">${icon} ${esc(h.name)}: <b>${r.total}</b></span>`;
-    }).join("")}
-  </div>` : "";
   const extraRolled = Object.entries(results).filter(([id]) => !heroes.some(h => h.id === id));
-  const extraHtml = extraRolled.length ? `<div class="vd-pcheck-live">
-    ${extraRolled.map(([, r]) => {
-      const cls = r.success === true ? "ok" : r.success === false ? "bad" : "neu";
-      const icon = r.success === true ? "✓" : r.success === false ? "✗" : "•";
-      return `<span class="vd-pcheck-chip ${cls}">${icon} ${esc(r.name)}: <b>${r.total}</b></span>`;
-    }).join("")}
-  </div>` : "";
-  const summary = rolled && st.dc !== null && st.dc !== undefined
-    ? `<div class="vd-pcheck-sum">Прошли: <b>${passed}</b> из ${rolled}${heroes.length ? ` (всего ${heroes.length})` : ""}</div>`
+  const totalTargets = heroes.length + extraRolled.length;
+
+  const chipHtml = (name, r) => {
+    if (!r) {
+      return `<div class="vd-pcheck-chip wait" title="${esc(name)}">
+        <i class="fa-regular fa-hourglass-half" aria-hidden="true"></i>
+        <span class="nm">${esc(name)}</span>
+        <span class="res">—</span>
+      </div>`;
+    }
+    const cls = r.success === true ? "ok" : r.success === false ? "bad" : "neu";
+    const ico = r.success === true ? "fa-solid fa-check" : r.success === false ? "fa-solid fa-xmark" : "fa-solid fa-dice-d10";
+    return `<div class="vd-pcheck-chip ${cls}" title="${esc(name)}: ${r.total}">
+      <i class="${ico}" aria-hidden="true"></i>
+      <span class="nm">${esc(name)}</span>
+      <b class="res">${r.total}</b>
+    </div>`;
+  };
+
+  const rows = [
+    ...heroes.map(h => chipHtml(h.name, results[h.id])),
+    ...extraRolled.map(([, r]) => chipHtml(r.name, r))
+  ];
+  const rosterHtml = rows.length
+    ? `<div class="vd-pcheck-live${rows.length <= 3 ? " is-compact" : ""}">${rows.join("")}</div>`
     : "";
 
-  return `<div class="vedmak-card turn gs-prompt-card">
+  const divLabel = totalTargets
+    ? `Отряд · <b>${rolled}</b> / ${totalTargets}`
+    : (rolled ? `Бросков · <b>${rolled}</b>` : "Отряд");
+  const denom = Math.max(1, totalTargets || rolled);
+  const pctOk = Math.round((passed / denom) * 100);
+  const pctBad = Math.round((failed / denom) * 100);
+  const pctNeu = hasDc ? 0 : Math.round(((rolled - passed - failed) / denom) * 100);
+  const progressBar = (rows.length || rolled) ? `
+    <div class="vd-pcheck-div"><span>${divLabel}</span></div>
+    ${rolled ? `<div class="vd-pcheck-bar" aria-hidden="true">
+      ${pctOk ? `<span class="seg-ok" style="width:${pctOk}%"></span>` : ""}
+      ${pctBad ? `<span class="seg-bad" style="width:${pctBad}%"></span>` : ""}
+      ${pctNeu ? `<span class="seg-neu" style="width:${pctNeu}%"></span>` : ""}
+    </div>` : ""}` : "";
+
+  const summary = rolled && hasDc
+    ? `<div class="vd-pcheck-sum">
+        <span>Откликнулись: <b>${rolled}</b>${heroes.length ? ` из ${heroes.length}` : ""}</span>
+        <span class="vd-pcheck-badges">
+          <span class="tag ok"><i class="fa-solid fa-check" aria-hidden="true"></i> Успех: ${passed}</span>
+          ${failed ? `<span class="tag bad"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Провал: ${failed}</span>` : ""}
+        </span>
+      </div>`
+    : "";
+
+  return `<div class="vedmak-card turn vd-prompt-card">
     <header class="card-head">
-      <span class="card-glyph"><i class="fa-solid fa-bullhorn"></i></span>
+      <span class="card-glyph" aria-hidden="true"><i class="fa-solid fa-bullhorn"></i></span>
       <div class="card-ident">
-        <span class="card-name">Запрос проверки: ${esc(st.label)}</span>
+        <span class="vd-pcheck-kicker">Запрос проверки</span>
+        <span class="card-name">${esc(st.label)}</span>
         <span class="card-sub">${esc(st.sub)}</span>
       </div>
-      ${st.dc !== null && st.dc !== undefined ? `<div class="card-value">${ringHtml()}<b>${st.dc}</b><span class="cap">СЛ</span></div>` : ""}
+      ${hasDc ? `<div class="card-value">${ringHtml()}<b>${st.dc}</b><span class="cap">СЛ</span></div>` : ""}
     </header>
     <div class="card-body">
-      ${rosterHtml}${extraHtml}${summary}
+      ${progressBar}${rosterHtml}${summary}
       <div class="vd-chat-acts">
-        <button type="button" class="vd-chat-btn vd-prompt-roll" data-vedmak="gmPromptCheck"
+        <button type="button" class="vd-chat-btn primary vd-prompt-roll" data-vedmak="gmPromptCheck"
           data-check-key="${esc(st.checkKey)}" data-dc="${st.dc ?? ""}" data-mod="${st.mod ?? 0}"
           data-mod-label="${esc(st.modLabel ?? "")}" data-label="${esc(st.label)}">
-          <i class="fa-solid fa-dice-d10" aria-hidden="true"></i> Бросить ${esc(st.label)}${st.dc !== null && st.dc !== undefined ? ` (СЛ ${st.dc})` : ""}
+          <i class="fa-solid fa-dice-d10" aria-hidden="true"></i> Бросить ${esc(st.label)}${hasDc ? ` (СЛ ${st.dc})` : ""}
         </button>
       </div>
     </div>

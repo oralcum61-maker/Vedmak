@@ -254,7 +254,8 @@ export async function generateTurnkeyContract({
   if (!monsterDoc && !monsterName) {
     const pack = game.packs.get("vedmak.bestiary");
     if (pack) {
-      const idx = [...(await pack.getIndex({ fields: ["system.bounty", "system.monsterClass"] }))].filter(e => e.system?.monsterClass !== "humanoid");
+      const idx = [...(await pack.getIndex({ fields: ["system.bounty", "system.monsterClass"] }))]
+        .filter(e => !["humanoid", "beast"].includes(e.system?.monsterClass));
       if (idx.length) {
         const hit = pickOne(idx);
         monsterDoc = await pack.getDocument(hit._id).catch(() => null);
@@ -450,10 +451,21 @@ export class GmGeneratorsApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async _prepareContext() {
     const pack = game.packs.get("vedmak.bestiary");
-    const bestiary = pack
-      ? [...(await pack.getIndex())].map(e => ({ uuid: e.uuid, name: e.name })).sort((a, b) => compareRu(a.name, b.name))
+    const rawPack = pack
+      ? [...(await pack.getIndex({ fields: ["system.monsterClass"] }))]
+        .map(e => ({ uuid: e.uuid, name: e.name, monsterClass: e.system?.monsterClass ?? "" }))
+        .sort((a, b) => compareRu(a.name, b.name))
       : [];
-    const worldMonsters = game.actors.filter(a => a.type === "monster").map(a => ({ uuid: a.uuid, name: `[Мир] ${a.name}` })).sort((a, b) => compareRu(a.name, b.name));
+    const rawWorld = game.actors
+      .filter(a => a.type === "monster")
+      .map(a => ({ uuid: a.uuid, name: `[Мир] ${a.name}`, monsterClass: a.system?.monsterClass ?? "" }))
+      .sort((a, b) => compareRu(a.name, b.name));
+    const bestiary = rawPack.map(({ uuid, name }) => ({ uuid, name }));
+    const worldMonsters = rawWorld.map(({ uuid, name }) => ({ uuid, name }));
+    const contractMonsterOptions = [
+      ...rawWorld.filter(m => m.monsterClass !== "beast").map(({ uuid, name }) => ({ uuid, name })),
+      ...rawPack.filter(m => m.monsterClass !== "beast").map(({ uuid, name }) => ({ uuid, name }))
+    ];
     return {
       isLoot: this.activeTab === "loot",
       isMonster: this.activeTab === "monster",
@@ -462,6 +474,7 @@ export class GmGeneratorsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       wealthTiers: Object.entries(WEALTH_TIERS).map(([key, v]) => ({ key, label: v.label })),
       templates: Object.entries(MONSTER_TEMPLATES).map(([key, v]) => ({ key, label: v.label })),
       monsterOptions: [...worldMonsters, ...bestiary],
+      contractMonsterOptions,
       classes: Object.entries(MONSTER_CLASSES).map(([key, label]) => ({ key, label })),
       complexities: Object.entries(THREAT_COMPLEXITY).map(([key, label]) => ({ key, label })),
       difficulties: Object.entries(THREAT_DIFFICULTY).map(([key, label]) => ({ key, label })),

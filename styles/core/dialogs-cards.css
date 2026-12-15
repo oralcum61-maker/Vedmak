@@ -450,8 +450,126 @@
 .vd-chat-btn:disabled { opacity: .6; cursor: default; }
 .vd-pulse-item { padding: 6px 0; border-top: 1px solid rgba(255, 245, 225, .08); }
 .vd-pulse-item:first-child { border-top: 0; padding-top: 0; }
-.chat-message .vedmak-card .vd-prompt-who { margin: 0 0 6px; font-size: 12px; color: #cfc8b8; }
-.chat-message .vedmak-card .vd-prompt-roll { width: 100%; justify-content: center; gap: 6px; }
+.chat-message .vedmak-card .vd-prompt-who {
+  margin: 0; padding: 7px 9px; border-radius: 3px; font-size: 12px; line-height: 1.4; color: #cfc8b8;
+  background: #0c0d0f; border: 1px solid #040405;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .85), 0 1px 0 rgba(255, 240, 215, .07);
+}
+.chat-message .vedmak-card .vd-prompt-who b { color: #e8c97a; font-weight: 600; margin-right: 4px; }
+.chat-message .vedmak-card .vd-prompt-roll {
+  width: 100%; min-height: 34px; height: auto; padding: 6px 10px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: .72rem; line-height: 1.2; letter-spacing: .08em; text-align: center;
+}
+.chat-message .vedmak-card .vd-prompt-roll i { font-size: 13px; color: #ffdca8; }
+
+/* Карточка «Запрос проверки» (Экран ведущего и enricher [[/check]]) */
+.chat-message.vedmak-message .vedmak-card.vd-prompt-card .card-head {
+  padding: 11px 14px 9px; gap: 10px;
+}
+.chat-message.vedmak-message .vedmak-card.vd-prompt-card .card-glyph {
+  display: grid; place-items: center; flex: none; width: 42px; height: 42px;
+  border-radius: 3px; border: 1px solid #040405;
+  background: #0b0c0e radial-gradient(circle at 50% 35%, rgba(201, 163, 82, .16), transparent 68%);
+  box-shadow: inset 0 0 0 1px rgba(201, 163, 82, .24), inset 0 2px 8px rgba(0, 0, 0, .85), 0 1px 0 rgba(255, 240, 215, .08);
+  color: #e8c97a; font-size: 16px;
+}
+.chat-message.vedmak-message .vedmak-card.vd-prompt-card .card-ident {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+}
+.chat-message.vedmak-message .vedmak-card.vd-prompt-card .vd-pcheck-kicker {
+  font-size: 9.5px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase;
+  color: #c9a352; line-height: 1.1;
+}
+.chat-message.vedmak-message .vedmak-card.vd-prompt-card .card-name {
+  font-size: 1.24rem; line-height: 1.06; color: #f6f1e6;
+}
+.chat-message.vedmak-message .vedmak-card.vd-prompt-card .card-sub {
+  font-size: 11px; color: #bab4a8; letter-spacing: .02em;
+}
+.chat-message.vedmak-message .vedmak-card.vd-prompt-card .card-value {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 68px; height: 68px;
+}
+.chat-message.vedmak-message .vedmak-card.vd-prompt-card .card-value b {
+  font-size: 1.78rem; line-height: .92;
+}
+.chat-message.vedmak-message .vedmak-card.vd-prompt-card .card-value .cap {
+  position: relative; z-index: 2; width: auto; height: auto; overflow: visible; clip-path: none;
+  margin-top: 1px; font-size: 8.5px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase;
+  color: #c9a352; line-height: 1;
+}
+.chat-message.vedmak-message .vedmak-card.vd-prompt-card .vd-ring i {
+  height: 7px; transform-origin: 1px 33px;
+}
+.chat-message.vedmak-message .vedmak-card.vd-prompt-card .card-value::after {
+  inset: 9px;
+}
+
+.vd-pcheck-div {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 9.5px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: #a8a296;
+}
+.vd-pcheck-div::before, .vd-pcheck-div::after {
+  content: ""; flex: 1; height: 0; border-top: 1.5px dashed rgba(214, 206, 190, .24);
+}
+.vd-pcheck-div b { color: #f1ece0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.vd-pcheck-bar {
+  height: 3px; border-radius: 2px; overflow: hidden; display: flex; gap: 1px;
+  background: #08090b; border: 1px solid #040405;
+}
+.vd-pcheck-bar .seg-ok { height: 100%; background: linear-gradient(90deg, #5f7f4e, #94b87e); }
+.vd-pcheck-bar .seg-bad { height: 100%; background: linear-gradient(90deg, #8f301f, #cc5b43); }
+.vd-pcheck-bar .seg-neu { height: 100%; background: linear-gradient(90deg, #9a7a36, #e0bd72); }
+
+.vd-pcheck-live {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px;
+  padding: 6px; border-radius: 3px;
+  background-color: #0b0c0e; border: 1px solid #040405;
+  box-shadow: inset 0 2px 7px rgba(0, 0, 0, .88), 0 1px 0 rgba(255, 240, 215, .06);
+}
+.vd-pcheck-live.is-compact { grid-template-columns: minmax(0, 1fr); }
+.vd-pcheck-chip {
+  display: flex; align-items: center; gap: 5px; min-width: 0; padding: 4px 7px; border-radius: 2px;
+  font-size: 11px; line-height: 1.25;
+  background: rgba(26, 27, 32, .85); border: 1px solid #16171b;
+  color: #9e978b;
+}
+.vd-pcheck-chip i { flex: none; width: 12px; text-align: center; font-size: 10.5px; color: #757068; }
+.vd-pcheck-chip .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vd-pcheck-chip .res {
+  flex: none; font-variant-numeric: tabular-nums; font-size: 11.5px; color: #5b5750;
+}
+.vd-pcheck-chip.ok {
+  background: rgba(45, 66, 36, .34); border-color: rgba(127, 154, 108, .55);
+  box-shadow: inset 0 0 0 1px rgba(140, 179, 116, .28); color: #dbe9ce;
+}
+.vd-pcheck-chip.ok i { color: #9fc489; }
+.vd-pcheck-chip.ok .res { color: #cfe8be; }
+.vd-pcheck-chip.bad {
+  background: rgba(96, 30, 22, .32); border-color: rgba(184, 67, 44, .55);
+  box-shadow: inset 0 0 0 1px rgba(204, 91, 67, .28); color: #f1cec5;
+}
+.vd-pcheck-chip.bad i { color: #e2806b; }
+.vd-pcheck-chip.bad .res { color: #f6b6a7; }
+.vd-pcheck-chip.neu {
+  background: rgba(84, 66, 28, .28); border-color: rgba(201, 163, 82, .5);
+  box-shadow: inset 0 0 0 1px rgba(201, 163, 82, .25); color: #f1ece0;
+}
+.vd-pcheck-chip.neu i { color: #e8c97a; }
+.vd-pcheck-chip.neu .res { color: #f0d68f; }
+
+.vd-pcheck-sum {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  font-size: 11px; color: #bfb7a7;
+}
+.vd-pcheck-badges { display: inline-flex; align-items: center; gap: 6px; }
+.vd-pcheck-badges .tag {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 2px;
+  font-size: 10.5px; font-weight: 600; background: #141518; border: 1px solid #040405;
+}
+.vd-pcheck-badges .tag.ok { color: #b7d7a2; border-color: rgba(127, 154, 108, .4); }
+.vd-pcheck-badges .tag.bad { color: #f0b3a2; border-color: rgba(184, 67, 44, .4); }
 .chat-message .vedmak-card .vd-rw-chat { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .chat-message .vedmak-card .vd-rw-chat li {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 7px; border-radius: 2px;

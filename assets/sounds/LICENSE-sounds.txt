@@ -134,3 +134,10 @@ https://creativecommons.org/licenses/by/3.0/
     License: CC-BY 3.0
     Modifications: Trimmed, loudness-normalized, encoded to Ogg Vorbis.
     Used for: bow-1.
+
+20. Chapter & Location Discovery Audio (CC0 / CC-BY 3.0):
+    - HaelDB — Osare (Unrest Theme) (CC0): https://opengameart.org/content/osare-unrest-theme (arrival-2, chapter-omen)
+    - Iwan Gabovitch (qubodup) — Dark Ambience Loop (CC0): https://opengameart.org/content/dark-ambience-loop + rubberduck 100 CC0 SFX (gong_01/02, bell_03): chapter-bell-1..2
+    - VWolfdog — Soft Mysterious Harp Loop (CC-BY 3.0): https://opengameart.org/content/soft-mysterious-harp-loop (arrival-1, map-march-2)
+    - CaliDerium — A Lucid Dream (Cello Version) (CC-BY 3.0): https://opengameart.org/content/a-lucid-dream (chapter-cello)
+    - Alexandr Zhelanov — Castlecall (CC-BY 3.0): https://opengameart.org/content/castlecall (map-march-1)

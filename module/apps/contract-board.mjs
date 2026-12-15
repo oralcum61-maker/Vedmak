@@ -734,12 +734,17 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
   static async #openContractDialog(existing = null) {
     const facs = factions();
-    const pack = game.packs.get("vedmak.bestiary");
-    const packEntries = pack ? [...(await pack.getIndex())].map(e => ({ uuid: `Compendium.vedmak.bestiary.Actor.${e._id}`, name: e.name })) : [];
-    const worldMonsters = game.actors.filter(a => a.type === "monster").map(a => ({ uuid: a.uuid, name: `[Мир] ${a.name}` }));
-    const monsters = [...worldMonsters, ...packEntries.sort((a, b) => compareRu(a.name, b.name))];
-
     const c = existing ?? newContract();
+    const pack = game.packs.get("vedmak.bestiary");
+    const packEntries = pack
+      ? [...(await pack.getIndex({ fields: ["system.monsterClass"] }))]
+        .filter(e => e.system?.monsterClass !== "beast" || `Compendium.vedmak.bestiary.Actor.${e._id}` === c.monsterUuid)
+        .map(e => ({ uuid: `Compendium.vedmak.bestiary.Actor.${e._id}`, name: e.name }))
+      : [];
+    const worldMonsters = game.actors
+      .filter(a => a.type === "monster" && (a.system?.monsterClass !== "beast" || a.uuid === c.monsterUuid))
+      .map(a => ({ uuid: a.uuid, name: `[Мир] ${a.name}` }));
+    const monsters = [...worldMonsters, ...packEntries.sort((a, b) => compareRu(a.name, b.name))];
     const curList = currencies();
     const curSelected = c.rewardCurrency || "crowns";
     let content = await renderTemplate("systems/vedmak/templates/dialog/contracts/contract-edit.hbs", {

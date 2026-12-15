@@ -246,7 +246,14 @@ try {
     ok(Boolean(quickMon) && quickMon.type === "monster", "Wave 3 GmGenerators: быстрое чудовище создано");
 
     const turnkey = await game.vedmak.gmGenerators.generateContract({ location: "Новиград", tier: "medium", createNpc: true, createMystery: true });
-    ok(Boolean(turnkey?.contract) && Boolean(turnkey?.mystery), "Wave 3 GmGenerators: заказ под ключ создал контракт и расследование");
+    const turnkeyMon = turnkey?.contract?.monsterUuid ? await fromUuid(turnkey.contract.monsterUuid).catch(() => null) : null;
+    ok(Boolean(turnkey?.contract) && Boolean(turnkey?.mystery) && turnkeyMon?.system?.monsterClass !== "beast",
+      `Wave 3 GmGenerators: заказ под ключ создал контракт и расследование не на животное (${turnkeyMon?.name ?? "?"})`);
+    genApp.activeTab = "contract";
+    await genApp.render({ force: true });
+    await until(() => genApp.element?.querySelector('select[name="ctMonster"]'));
+    const beastOpt = [...(genApp.element?.querySelectorAll('select[name="ctMonster"] option') ?? [])].some(o => /^Корова$|^Курица$|^Кролик$/i.test(o.textContent?.trim() || ""));
+    ok(!beastOpt, "Wave 3 GmGenerators: в списке существ для заказа отсутствуют обычные животные (beast)");
     if (turnkey?.clientActor) createdActors.push(turnkey.clientActor);
     await genApp?.close?.();
   }

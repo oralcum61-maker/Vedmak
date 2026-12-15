@@ -19,6 +19,8 @@ try {
   ok(full, `С хоумрулом в мире 32 фракции книги и 2 базовые сверх неё — Новиград, Туссент (${list.length})`);
   const missing = contracts.FACTIONS_CATALOG.filter(c => !list.some(f => f.id === c.id)).map(c => c.name);
   ok(!missing.length, `Нет недостающих фракций книги (${missing.join(", ") || "—"})`);
+  const missingCrests = list.filter(f => !contracts.factionCrest(f)).map(f => f.id);
+  ok(!missingCrests.length, `Все 34 фракции имеют путь к гербу (${missingCrests.join(", ") || "ok"})`);
   const red = list.find(f => f.id === "redania");
   ok(red?.name === "Королевство Редания" && red.group === "kingdoms" && !!red.allyPerk && !!red.championPerk,
     `Старая запись Редании сохранила имя и получила группу и преимущества (${red?.name}, ${red?.group})`);

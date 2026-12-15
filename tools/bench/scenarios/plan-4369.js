@@ -333,11 +333,14 @@ try {
   const SB = await import("/systems/vedmak/module/apps/soundboard.mjs");
   ok(AMB.AMBIENT_LAYERS.length === 15, `7.1 В движке эмбиента ровно 15 слоёв (got ${AMB.AMBIENT_LAYERS.length})`);
   ok(Object.keys(AMB.AMBIENT_PRESETS).length === 14, `7.2 Пресетов атмосферы 14 (got ${Object.keys(AMB.AMBIENT_PRESETS).length})`);
-  const [rAmb, rSfx] = await Promise.all([
+  const [rAmb, rSfx, rArr, rBell] = await Promise.all([
     fetch("/systems/vedmak/assets/sounds/ambient/tavern.ogg"),
-    fetch("/systems/vedmak/assets/sounds/war-horn-1.ogg")
+    fetch("/systems/vedmak/assets/sounds/war-horn-1.ogg"),
+    fetch("/systems/vedmak/assets/sounds/arrival-1.ogg"),
+    fetch("/systems/vedmak/assets/sounds/chapter-bell-1.ogg")
   ]);
-  ok(rAmb.ok && rSfx.ok, `7.3 Реальные .ogg файлы доступны по HTTP (${rAmb.status}, ${rSfx.status})`);
+  ok(rAmb.ok && rSfx.ok && rArr.ok && rBell.ok && Boolean(ATMO.CHAPTER_SOUNDS.arrival && ATMO.CHAPTER_SOUNDS["chapter-omen"] && ATMO.CHAPTER_SOUNDS["chapter-cello"]),
+    `7.3 Реальные .ogg файлы и звуки заставок глав/локаций доступны (${rAmb.status}, ${rSfx.status}, ${rArr.status}, ${rBell.status})`);
   const sbApp = SB.SoundboardApp.open();
   openedApps.push(sbApp);
   await until(() => sbApp?.element?.querySelectorAll(".vd-sb-group")?.length >= 6, 4000);

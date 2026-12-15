@@ -70,7 +70,7 @@ export const DEFAULT_FACTIONS = [
 /** Путь к гербу фракции (подхватывает герб и для миров, сохранённых до добавления гербов). */
 export function factionCrest(fac) {
   if (!fac) return "";
-  return fac.crest || DEFAULT_FACTION_CRESTS[fac.id] || "";
+  return fac.crest || DEFAULT_FACTION_CRESTS[fac.id] || factionCatalogEntry(fac.id)?.crest || "";
 }
 
 const clampStanding = n => Math.max(-3, Math.min(3, Math.round(Number(n) || 0)));

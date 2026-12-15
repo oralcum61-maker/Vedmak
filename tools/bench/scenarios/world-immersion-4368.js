@@ -128,6 +128,10 @@ try {
   const pjHtml = pjApp.element?.innerHTML || "";
   ok(pjHtml.includes("Кейра Мец 4368"), "1.13 Журнал ведьмака показывает открытого отряду НИП");
   ok(!pjHtml.includes("СЕКРЕТ_ГМ_КЕЙРА_4368") && !pjHtml.includes("СЕКРЕТ_ГМ_ШПИОН_4368"), "1.14 Журнал ведьмака НЕ сливает секретные заметки ГМ");
+  const { FACTIONS_CATALOG } = await import("/systems/vedmak/module/config/factions-catalog.mjs");
+  const { factionCrest } = await import("/systems/vedmak/module/campaign/contracts.mjs");
+  const noCrestCatalog = FACTIONS_CATALOG.filter(f => !factionCrest(f)).map(f => f.id);
+  ok(!noCrestCatalog.length, `1.15 Все 32 фракции каталога имеют герб (${noCrestCatalog.join(", ") || "ok"})`);
   await pjApp.close();
 
   /* ===================== 2. ДИОРАМНАЯ ДОСКА, ПЛАКАТЫ, 16 ШАБЛОНОВ ===================== */

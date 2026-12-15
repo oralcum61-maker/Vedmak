@@ -290,7 +290,11 @@ const F = {
   coinsPouch:  range("coins-pouch", 2),
   medallionHum:["medallion-hum"],
   tomeCover:   range("tome-cover", 2),
-  tomeStone:   range("tome-stone", 2)
+  tomeStone:   range("tome-stone", 2),
+  chapterBell: range("chapter-bell", 2),
+  arrival:     range("arrival", 2),
+  chapterOmen: ["chapter-omen"],
+  chapterCello:["chapter-cello"]
 };
 
 const pool = (files, gain, wet = 0.16, opts = {}) => [(c, o) => sample(c, o, files, { gain, ...opts }), wet];
@@ -382,7 +386,7 @@ const RECIPES = {
   "tavern-dice":  pool(F.tavernDice, 0.66, 0.14),
   "tavern-mug":   pool(F.tavernMug, 0.66, 0.14),
   "crowd-cheer":  pool(F.crowdCheer, 0.64, 0.22),
-  "lute-chord":   pool(F.luteChord, 0.62, 0.20),
+  "lute-chord":   pool(F.luteChord, 0.68, 0.28, { exact: true }),
   "door-heavy":   pool(F.doorHeavy, 0.68, 0.22),
   "bell-alarm":   pool(F.bellAlarm, 0.68, 0.28),
   "chains-rattle":pool(F.chainsRattle, 0.68, 0.20),
@@ -394,7 +398,12 @@ const RECIPES = {
   "coins-pouch":  pool(F.coinsPouch, 0.66, 0.14),
   "equip-weapon": pool(F.equipWeapon, 0.62, 0.14),
   "equip-armor":  pool(F.equipArmor, 0.62, 0.12),
-  "map-march":    pool(F.mapMarch, 0.66, 0.12),
+  "map-march":    pool(F.mapMarch, 0.68, 0.26, { exact: true }),
+  // Кинематографичные отбивки заставок глав и прибытия в локации
+  "chapter-bell":  pool(F.chapterBell, 0.72, 0.34, { exact: true }),
+  arrival:         pool(F.arrival, 0.70, 0.32, { exact: true }),
+  "chapter-omen":  pool(F.chapterOmen, 0.72, 0.34, { exact: true }),
+  "chapter-cello": pool(F.chapterCello, 0.70, 0.32, { exact: true }),
 
   // Фолианты, свитки, каменные таблички и перо (PLAN 4.367)
   "tome-cover": pool(F.tomeCover, 0.60, 0.14),
