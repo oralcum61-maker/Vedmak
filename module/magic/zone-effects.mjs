@@ -7,7 +7,7 @@
 
 import { zonesOf, pointInZone, tokenDocPoints } from "../combat/zones.mjs";
 import { resolveActor } from "../core/sockets.mjs";
-import { serialByKey } from "../util.mjs";
+import { serialByKey, esc } from "../util.mjs";
 import { postZoneRepeat } from "./cast.mjs";
 import { tokenLevelId } from "../core/levels.mjs";
 
@@ -177,12 +177,18 @@ function enterRangerTrap(region, tokenDoc) {
     const label = trap.label || "Ловушка следопыта";
     const dc = Number(trap.detectDc) || 14;
     const content = `<div class="vedmak-card">
-      <header class="card-header"><h3>${esc(label)}</h3><span class="subtitle">Срабатывание ловушки</span></header>
+      <header class="card-head">
+        <span class="card-glyph"><i class="fa-solid fa-crosshairs"></i></span>
+        <div class="card-ident">
+          <span class="card-name">${esc(label)}</span>
+          <span class="card-sub">Срабатывание ловушки</span>
+        </div>
+      </header>
       <div class="card-body">
-        <p><strong>${esc(tokenDoc.name)}</strong> заходит в зону ловушки (обнаружение СЛ ${dc}).</p>
+        <p><b>${esc(tokenDoc.name)}</b> заходит в зону ловушки (обнаружение СЛ ${dc}).</p>
       </div>
       <div class="card-buttons">
-        <button type="button" class="vedmak-btn" data-vedmak="treeTrapTrigger">Сработать по «${esc(tokenDoc.name)}»</button>
+        <button type="button" class="primary" data-vedmak="treeTrapTrigger">Сработать по «${esc(tokenDoc.name)}»</button>
       </div>
     </div>`;
     await ChatMessage.create({

@@ -193,6 +193,7 @@ export async function swapBranch(actor, ai, bi) {
   if (!alt || !old) return;
   if (old.abilities.some(a => a.value > 0)) {
     const ok = await foundry.applications.api.DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: "Сменить ветвь" },
       content: `<p>В ветви «${foundry.utils.escapeHTML(old.name)}» уже вложены очки. Ветвь уйдёт в «Другие ветви» вместе с ними — её можно вернуть. Сменить на «${foundry.utils.escapeHTML(alt.name)}»?</p>`
     });

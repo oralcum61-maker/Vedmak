@@ -204,6 +204,7 @@ export async function openSellDialog(storage, hero = null) {
     return `<option value="${esc(i.id)}">${esc(i.name)}${tag}${q > 1 ? ` (×${q})` : ""} — ~${price}/шт.</option>`;
   }).join("");
   const itemId = await DialogV2.prompt({
+    classes: ["vedmak", "vedmak-dialog"],
     window: { title: `Продать в лавку «${storage.name}»`, icon: "fa-solid fa-coins" },
     content: `<div class="form-group"><label>Что продаёт ${esc(hero.name)}</label><select name="itemId">${opts}</select></div>`,
     ok: { label: "Далее…", callback: (e, btn) => btn.form.elements.itemId.value },
@@ -1040,6 +1041,7 @@ export async function haggleShopVisit(storage, { hero = null, skipDialog = false
       return existing;
     }
     const again = await DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: `Торг: ${storage.name}` },
       content: `<p>Сегодня уже торговались (${esc(existing.heroName)}: ${esc(existing.note)}). Провести торг заново?</p>`
     });

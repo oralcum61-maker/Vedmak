@@ -113,6 +113,7 @@ export class CombatTechniquesConfig extends HandlebarsApplicationMixin(Applicati
 
   static async #onRevertNow() {
     const ok = await foundry.applications.api.DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: "Откатить конвертацию актёров" },
       content: "<p>Склеить разбитые ведьмачьи доспехи обратно в цельные DLC-доспехи и убрать авто-выданные школьные приёмы у всех актёров мира?</p>"
     });

@@ -924,6 +924,7 @@ export class EstateSheetImpl {
       ...(d.hasArmory ? [`<option value="armory">Оружейная</option>`] : [])
     ].join("");
     const dest = await DialogV2.prompt({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: `Переместить «${item.name}»` },
       content: `<div class="form-group"><label>Отсек</label><select name="comp">${opts}</select></div>`,
       ok: { label: "Переместить", callback: (e, btn) => btn.form.elements.comp.value },

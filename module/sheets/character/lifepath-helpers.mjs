@@ -86,6 +86,7 @@ export async function onLifepathReroll(_event, target) {
 
 export async function onLifepathRerollAll() {
   const ok = await foundry.applications.api.DialogV2.confirm({
+    classes: ["vedmak", "vedmak-dialog"],
     window: { title: "Жизненный путь" },
     content: "<p>Перебросить весь жизненный путь? Он начнётся заново с первого броска; поведение ведьмака по десятилетиям сохранится.</p>"
   });
@@ -167,6 +168,7 @@ export async function onLifepathNote(_event, target) {
 
 export async function onLifepathClear() {
   const ok = await foundry.applications.api.DialogV2.confirm({
+    classes: ["vedmak", "vedmak-dialog"],
     window: { title: "Жизненный путь" }, content: "<p>Убрать жизненный путь с листа? Биография и то, что мастер уже выдал, останутся.</p>"
   });
   if (!ok) return;

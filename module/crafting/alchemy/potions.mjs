@@ -601,6 +601,7 @@ export async function applyMutagen(actor, item) {
     const applied = countApplied();
     if (applied >= CRAFTING.mutagenLimit) return ui.notifications.warn(`Уже принято ${applied} мутагена — больше нельзя.`);
     const ok = await DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: item.name },
       content: `<p>${esc(s.effect)}</p><p>Час подготовки и проверка Алхимии со СЛ <b>${s.mutagen.dc}</b>. Эффект постоянный, удалить мутаген нельзя.</p>
         ${isMutant(actor) ? "" : "<p class=\"warn\">Персонаж не мутант: мутаген отравит его (Стойкость или Первая помощь СЛ 18). Маг со способностью «Мутация» может мутировать подопытного.</p>"}`

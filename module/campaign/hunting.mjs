@@ -238,18 +238,20 @@ export async function rollHarvestPhase(actor, {
   const lines = [
     `<p><b>${esc(SKILLS[skillKey].label)}</b>: <b>${check.total}</b> против СЛ <b>${effectiveDc}</b> — ${check.success ? "<b>успех!</b>" : "провал — добыча испорчена при разделке."}</p>`
   ];
+  let huntButtons = "";
   if (check.success && lootTier) {
     const summary = loot.map(x => `<b>${esc(x.name)}</b> ×${x.quantity}`).join(", ");
     lines.push(`<p>Таблица добычи (1d10 = <b>${lootRollTotal}</b>): <b>${esc(lootTier.label)}</b>.</p>`);
     lines.push(`<p class="hp-chat-loot">${summary}</p>`);
     lines.push(`<p class="hp-chat-note">Пока персонаж носит «Сырое мясо» (1 кг/ед.), действует штраф «Запах крови»: <b>−2 к Скрытности</b>.</p>`);
-    lines.push(`<div class="card-actions"><button type="button" data-vedmak="huntClaimLoot" data-actor="${esc(actor.uuid)}"><i class="fa-solid fa-box-open"></i> Добавить добычу в инвентарь</button></div>`);
+    huntButtons = `<button type="button" data-vedmak="huntClaimLoot" data-actor="${esc(actor.uuid)}"><i class="fa-solid fa-box-open"></i> Добавить добычу в инвентарь</button>`;
   }
 
   const card = await postCard(actor, `${mode === "fish" ? "Рыбалка" : "Охота"} · Фаза 3: Разделка`, lines.join(""), {
     subtitle: lootTier ? lootTier.label : "Разделка добычи",
     icon: "fa-solid fa-drumstick-bite",
     cls: "hp-card",
+    buttons: huntButtons,
     rolls,
     flags: {
       [SYS]: {

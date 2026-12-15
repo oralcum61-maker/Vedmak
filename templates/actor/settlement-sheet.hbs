@@ -275,7 +275,7 @@
           <span class="rs-num"><b>{{soldiers}}</b><span>бойцы</span></span>
           <span class="rs-num"><b>{{morale}}</b><span>дух</span></span>
           <span class="rs-num"><b class="rs-metal">{{power}}</b><span>сила</span></span>
-          {{#if @root.editable}}<button type="button" class="rs-btn{{#if drilling}} on{{/if}}" aria-pressed="{{#if drilling}}true{{else}}false{{/if}}" data-action="unitDrill">{{#if drilling}}На плацу ✓{{else}}Тренировать{{/if}}</button>{{else}}<span></span>{{/if}}
+          {{#if @root.editable}}<button type="button" class="rs-btn{{#if drilling}} on{{/if}}" aria-pressed="{{#if drilling}}true{{else}}false{{/if}}" data-action="unitDrill">{{#if drilling}}На плацу <i class="fa-solid fa-check" aria-hidden="true"></i>{{else}}Тренировать{{/if}}</button>{{else}}<span></span>{{/if}}
         </div>
         {{/each}}
       </div>

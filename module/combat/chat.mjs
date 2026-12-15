@@ -11,6 +11,7 @@ import { esc, renderTemplate } from "../util.mjs";
 import { requestSpellEffects, ritualFocus, extendOptionalSpell, declineOptionalSpell } from "../magic/effects.mjs";
 import { stubbornReroll } from "../character/stubborn.mjs";
 import { registeredChatAction } from "./chat-actions.mjs";
+import { markButtonDone } from "../core/cards.mjs";
 
 // Реестр зарегистрированных действий живёт в chat-actions.mjs; отсюда он переэкспортирован для старых вызовов.
 export { registerChatAction } from "./chat-actions.mjs";
@@ -370,13 +371,7 @@ function markDoneButtons(message, html) {
     if (game.user.isGM) button.style.opacity = "0.5";
     else button.disabled = true;
   };
-  const applied = (button, caption) => {
-    button.dataset.tooltip = caption;
-    button.dataset.done = "1";
-    button.disabled = true;
-    button.classList.add("vd-applied");
-    button.textContent = `✓ ${caption}`;
-  };
+  const applied = (button, caption) => markButtonDone(button, caption, { applied: true, tooltip: caption });
   if (flags?.fumbleApplied) {
     for (const button of html.querySelectorAll("[data-vedmak='applyFumble']")) done(button, "Последствия уже применены");
   }
@@ -411,7 +406,7 @@ function markDoneButtons(message, html) {
     if (!dmgFlag?.reverted || dmgApplied) {
       for (const b of html.querySelectorAll('[data-vedmak="damage"]')) {
         done(b, dmgApplied ? "Урон уже применён" : "Урон уже брошен");
-        b.textContent = dmgApplied ? "✓ Урон применён" : "✓ Урон брошен";
+        b.innerHTML = `<i class="fa-solid fa-check" aria-hidden="true"></i> ${dmgApplied ? "Урон применён" : "Урон брошен"}`;
       }
     }
   }
@@ -428,7 +423,7 @@ function markDoneButtons(message, html) {
   } else if (flags?.damage && damageQuotaUsed(message)) {
     for (const b of html.querySelectorAll('[data-vedmak="applyDamage"]')) {
       done(b, "Урон по этой атаке уже применён другой карточкой");
-      b.textContent = "✓ Урон уже применён";
+      b.innerHTML = `<i class="fa-solid fa-check" aria-hidden="true"></i> Урон уже применён`;
     }
   }
   if (flags?.verbal?.kind === "outcome" && flags.verbal.applied) {

@@ -184,7 +184,7 @@
 .chat-message .vedmak-card.is-reverted { opacity: .72; }
 .chat-message .vedmak-card.is-reverted .card-value b { text-decoration: line-through; opacity: .7; }
 .chat-message .vedmak-card .vd-gm-card-ctl {
-  display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; padding-top: 5px;
+  display: flex; flex-wrap: wrap; gap: 4px; margin: 0 14px 12px; padding-top: 6px;
   border-top: 1px dashed rgba(201, 163, 82, .25);
 }
 .chat-message .vedmak-card .vd-gm-card-ctl button {

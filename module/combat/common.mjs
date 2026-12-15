@@ -231,6 +231,7 @@ export async function allowRepeat(what, question) {
   const ask = question ? foundry.utils.escapeHTML(question)
     : "Бросить ещё раз? Прежняя карточка останется в чате — лишнюю удалите сами.";
   return !!(await foundry.applications.api.DialogV2.confirm({
+    classes: ["vedmak", "vedmak-dialog"],
     window: { title: question ? "Повторное применение" : "Повторный бросок" },
     content: `<p>${foundry.utils.escapeHTML(what)}</p><p>${ask}</p>`,
     rejectClose: false

@@ -1,0 +1,2 @@
+/* vedmak Radmin VPN bundle (code-split) — built from vedmak.mjs */
+import"./core-C4B7633D.mjs";import{a,b,c,d,e,f,g,h,i,j,k,l,m,n,o}from"./chunk-CMLAFMOW.mjs";export{a as CLOCKS_SETTING,b as CLOCK_COLORS,o as ClocksTimersApp,f as createClock,h as deleteClock,k as handleTimerBroadcast,c as readClocksStore,n as registerClocksHooks,e as renderClockSvg,j as renderClocksHud,d as saveClocksStore,l as startCountdownTimer,m as stopCountdownTimer,g as tickClock,i as updateClockField};

@@ -6,6 +6,7 @@
 
 import { esc, refuse, partyActors, serialByKey } from "../util.mjs";
 import { doneKey } from "../core/sockets.mjs";
+import { markButtonDone } from "../core/cards.mjs";
 import {
   dayIndex, dateOf, moonOf,
   calendarReminders, saveCalendarReminders, deleteCalendarReminder
@@ -104,9 +105,7 @@ function computeNextDueAt(worldTime) {
 }
 
 async function markPulseDone(message, button, doneLabel, explicitKey = "") {
-  button.dataset.done = "1";
-  button.disabled = true;
-  if (doneLabel) button.textContent = `✓ ${doneLabel}`;
+  markButtonDone(button, doneLabel || "");
   const rawKey = explicitKey || button.dataset.pulseKey || button.dataset.vedmak || "";
   const key = doneKey(rawKey);
   if (message && key && game.user.isGM) {

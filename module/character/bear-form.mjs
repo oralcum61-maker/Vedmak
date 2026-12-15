@@ -105,6 +105,7 @@ export async function bearTransform(actor) {
 export async function askBigBear(actor) {
   if (!(abilityLevel(actor, "Большой медведь") > 0)) return false;
   return foundry.applications.api.DialogV2.confirm({
+    classes: ["vedmak", "vedmak-dialog"],
     window: { title: "Медвежья шкура" },
     content: "<p>С «Большим медведем» можно бросить против СЛ самоконтроля +5, чтобы получить и сопротивления медвежьей формы. Пытаться?</p>",
     yes: { label: "Да, СЛ +5" }, no: { label: "Нет, только ПБ" }, rejectClose: false

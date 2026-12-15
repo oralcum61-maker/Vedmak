@@ -134,7 +134,7 @@ export function openQuickNpcPicker() {
         <span>${esc(r.label)}</span>
       </button>`).join("");
     const dlg = new DialogV2({
-      window: { title: "⚡ Прохожий на коленке", icon: "fa-solid fa-bolt" },
+      window: { title: "Прохожий на коленке", icon: "fa-solid fa-bolt" },
       classes: ["vedmak", "vedmak-dialog", "vd-quick-dlg"],
       position: { width: 460 },
       content: `<div class="vd-qnpc-wrap">
@@ -228,7 +228,7 @@ function renderTableLootHtml(state) {
       <div class="vd-tloot-roster">
         ${heroes.map(h => {
           const got = !!claimed[h.id];
-          return `<span class="vd-tloot-chip${got ? " done" : ""}">${got ? "✓" : "○"} ${esc(h.name)}</span>`;
+          return `<span class="vd-tloot-chip${got ? " done" : ""}">${got ? '<i class="fa-solid fa-check" aria-hidden="true"></i>' : '<i class="fa-regular fa-circle" aria-hidden="true"></i>'} ${esc(h.name)}</span>`;
         }).join("")}
       </div>
       <div class="vd-chat-acts">
@@ -249,7 +249,7 @@ function renderTableLootHtml(state) {
           <img src="${esc(it.img || "icons/svg/item-bag.svg")}" alt="" width="22" height="22">
           <span class="vd-tloot-iname">${esc(it.name)}${it.qty > 1 ? ` ×${it.qty}` : ""}</span>
           ${it.claimedByName
-            ? `<span class="vd-tloot-who">✓ ${esc(it.claimedByName)}</span>`
+            ? `<span class="vd-tloot-who"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(it.claimedByName)}</span>`
             : `<button type="button" class="vd-chat-btn sm" data-vedmak="claimTableLootItem" data-item-idx="${idx}"><i class="fa-solid fa-hand"></i> Забрать</button>`}
         </div>`).join("")}
     </div>` : "";
@@ -480,7 +480,7 @@ export async function openShareLootDialog({ coins = 0, title = "", currency = ""
         <div class="vd-tloot-pick-row">
           <select name="pickLootActor" aria-label="Из сундука мира">${lootActorOpts}</select>
           <button type="button" class="vd-tbtn sm" data-import-loot-actor title="Импортировать все монеты и предметы из выбранного сундука мира">
-            <i class="fa-solid fa-box-open"></i> Из сундука мира
+            <i class="fa-solid fa-box-open"></i> Из сундука
           </button>
         </div>
       </div>
@@ -887,11 +887,11 @@ export async function openQuickCheckPrompt({ skill = "awareness", dc = 14 } = {}
   const res = await DialogV2.wait({
     window: { title: "Запросить проверку у партии", icon: "fa-solid fa-bullhorn" },
     classes: ["vedmak", "vedmak-dialog", "vd-quick-dlg"],
-    position: { width: 420 },
+    position: { width: 440 },
     content: `<div class="vedmak-roll-dialog">
       <div class="form-group"><label>Навык или характеристика</label><select name="checkKey"><optgroup label="Навыки">${skillOpts}</optgroup><optgroup label="Характеристики">${statOpts}</optgroup></select></div>
       <div class="vd-tloot-grid2">
-        <div class="form-group"><label>Сложность (СЛ, пусто — открытая)</label><input type="number" name="dc" value="${dc ?? ""}" min="1" step="1" autofocus></div>
+        <div class="form-group"><label>Сложность (СЛ, пусто — откр.)</label><input type="number" name="dc" value="${dc ?? ""}" min="1" step="1" autofocus></div>
         <div class="form-group"><label>Поправка к СЛ (±)</label><input type="number" name="mod" value="0" step="1"></div>
       </div>
     </div>`,

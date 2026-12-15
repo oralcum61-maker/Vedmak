@@ -85,6 +85,7 @@ export class SchoolConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     const i = Number(target.closest("[data-school]").dataset.school);
     const s = this.schools[i];
     const ok = await foundry.applications.api.DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: "Ведьмачьи школы" },
       content: `<p>Убрать «${foundry.utils.escapeHTML(s?.label ?? "")}»? У ведьмаков этой школы поле школы станет пустым после сохранения.</p>`
     });

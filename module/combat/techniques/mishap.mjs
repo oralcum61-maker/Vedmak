@@ -255,8 +255,7 @@ registerGMHandler("applyMishapCrit", async ({ actorUuid, level, messageId }, use
   if (res.deathSave) {
     btns.push(`<button type="button" class="primary" data-vedmak="deathSave" data-actor="${tokAttr}" data-fallback="${actAttr}">Испытание против смерти</button>`);
   }
-  const bodyHtml = res.mishapLines.map(l => `<p>${esc(l)}</p>`).join("")
-    + (btns.length ? `<div class="card-buttons">${btns.join("")}</div>` : "");
+  const bodyHtml = res.mishapLines.map(l => `<p>${esc(l)}</p>`).join("");
   await postCard(
     actor,
     `Несчастный случай: ${res.cfg?.label ?? lvl.label}`,
@@ -265,6 +264,7 @@ registerGMHandler("applyMishapCrit", async ({ actorUuid, level, messageId }, use
       subtitle: `${actor.name} · 2d6 = ${res.r.total}`,
       icon: "fa-solid fa-skull",
       cls: "ct-card is-crit",
+      buttons: btns.join(""),
       rolls: [res.r],
       messageMode: proxyMessageMode(actor, defaultMessageMode())
     }

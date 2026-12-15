@@ -426,6 +426,7 @@ export async function rollCursedMirror(estate, actor = null) {
   let hero = actor ?? party[0] ?? null;
   if (!actor && party.length > 1) {
     const id = await DialogV2.prompt({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: "Зеркало желаний (Сопр. магии СЛ 18)", icon: "fa-solid fa-eye" },
       content: `<p class="hint">Смотрящий в «Зеркало желаний» проходит <b>Сопротивление магии СЛ 18</b> или впадает в зависимость от видений.</p>
         <div class="form-group"><label>Кто заглянул в зеркало</label><select name="actorId">${party.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("")}</select></div>`,

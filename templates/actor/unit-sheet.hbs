@@ -36,7 +36,7 @@
     <div class="rs-stat" data-tooltip="Тренировка идёт каждую неделю поселения, пока отряд на плацу и есть плац или казарма">
       <span class="rs-medal"><b class="rs-metal rs-roman">{{training.roman}}</b></span>
       <div class="rs-stat-t"><b>Выучка</b><span class="rs-pips" aria-label="{{training.label}}">{{#each training.pips}}<i class="{{#if on}}on{{/if}}" data-tooltip="{{label}}"></i>{{/each}}</span><span>{{training.lower}} · {{training.progress}}</span>
-        {{#if editable}}<div class="rs-acts"><button type="button" class="rs-btn{{#if sys.drilling}} on{{/if}}" aria-pressed="{{#if sys.drilling}}true{{else}}false{{/if}}" data-action="drill">{{#if sys.drilling}}На плацу ✓{{else}}На плац{{/if}}</button></div>{{/if}}
+        {{#if editable}}<div class="rs-acts"><button type="button" class="rs-btn{{#if sys.drilling}} on{{/if}}" aria-pressed="{{#if sys.drilling}}true{{else}}false{{/if}}" data-action="drill">{{#if sys.drilling}}На плацу <i class="fa-solid fa-check" aria-hidden="true"></i>{{else}}На плац{{/if}}</button></div>{{/if}}
         {{#if sys.drilling}}{{#unless training.canDrill}}<span class="warn">нет плаца или казармы</span>{{/unless}}{{/if}}</div>
     </div>
     <div class="rs-stat" data-tooltip="Опыт: неделя на плацу +1, раунд битвы +2, победа +5. Звание открывает ступени обучения">

@@ -303,7 +303,12 @@ export async function fallDamage(actor, height, dc) {
 
 /** Сообщение в чат от имени актора (для сбивания не уроном). */
 function post(actor, lines) {
-  if (lines.length) return ChatMessage.create({ content: `<p>${lines.map(l => foundry.utils.escapeHTML(l)).join("</p><p>")}</p>`, speaker: ChatMessage.getSpeaker({ actor }) });
+  if (!lines.length) return;
+  const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
+  const content = `<div class="vedmak-card"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-feather"></i></span>`
+    + `<div class="card-ident"><span class="card-name">Полёт: падение</span><span class="card-sub">${esc(actor?.name ?? "")}</span></div></header>`
+    + `<div class="card-body"><p>${lines.map(esc).join("</p><p>")}</p></div></div>`;
+  return ChatMessage.create({ content, speaker: ChatMessage.getSpeaker({ actor }) });
 }
 
 /**

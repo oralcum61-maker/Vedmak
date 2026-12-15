@@ -3,6 +3,7 @@
 import { CRIT_LEVELS } from "../../config/combat.mjs";
 import { resolveActor, asGM, registerLazyGMHandler } from "../../core/sockets.mjs";
 import { registerChatAction } from "../../core/chat-actions.mjs";
+import { markButtonDone } from "../../core/cards.mjs";
 import { refuse } from "../../util.mjs";
 import { findTechnique } from "./common.mjs";
 import { useTechniqueReaction } from "./reactions.mjs";
@@ -69,8 +70,6 @@ export function registerCombatTechniqueHandlers() {
     const level = message.flags?.[SYS]?.mishap?.critLevel ?? button.dataset.level;
     if (!CRIT_LEVELS[level]) return;
     await asGM("applyMishapCrit", { actorUuid: actor.token?.uuid ?? actor.uuid, level, messageId: message.id });
-    button.dataset.done = "1";
-    button.disabled = true;
-    button.textContent = "✓ Крит нанесён";
+    markButtonDone(button, "Крит нанесён");
   });
 }

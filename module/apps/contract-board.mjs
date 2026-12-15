@@ -652,7 +652,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const who = actor?.name || game.user.name;
     await ChatMessage.create({
       speaker: actor ? ChatMessage.getSpeaker({ actor }) : { alias: who },
-      content: `<div class="vedmak-card"><div class="card-body"><p><b>${esc(who)}</b> срывает с Доски объявлений заказ <b>«${esc(c.title)}»</b>${c.reward ? ` (${esc(c.reward)})` : ""}.</p></div></div>`
+      content: `<div class="vedmak-card"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-scroll"></i></span><div class="card-ident"><span class="card-name">Заказ снят с доски</span><span class="card-sub">${esc(who)}</span></div></header><div class="card-body"><p><b>${esc(who)}</b> срывает с Доски объявлений заказ <b>«${esc(c.title)}»</b>${c.reward ? ` (${esc(c.reward)})` : ""}.</p></div></div>`
     });
     ui.notifications?.info?.(`Вы сорвали объявление «${c.title}» — ведущий уведомлён.`);
   }
@@ -688,6 +688,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const p = wantedPosters().find(x => x.id === id);
     if (!p) return;
     const ok = await DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: "Снять плакат с Доски" },
       content: `<p>Снять плакат «РАЗЫСКИВАЕТСЯ: ${esc(p.name)}» с Доски объявлений?</p>`
     });
@@ -847,7 +848,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const list = contracts();
     const c = list.find(x => x.id === this.selectedContract);
     if (!c) return;
-    const ok = await DialogV2.confirm({ window: { title: "Удалить заказ" }, content: `<p>Удалить заказ «${esc(c.title)}» с Доски?</p>` });
+    const ok = await DialogV2.confirm({ classes: ["vedmak", "vedmak-dialog"], window: { title: "Удалить заказ" }, content: `<p>Удалить заказ «${esc(c.title)}» с Доски?</p>` });
     if (!ok) return;
     await saveContracts(list.filter(x => x.id !== c.id));
     this.selectedContract = "";
@@ -892,6 +893,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
   static async #onAddStep() {
     if (!game.user.isGM || !this.selectedContract) return;
     const text = await DialogV2.prompt({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: "Новый этап заказа" },
       content: `<div class="form-group"><label>Описание этапа</label><input type="text" name="text" placeholder="Осмотреть руины на рассвете" autofocus></div>`,
       ok: { label: "Добавить", callback: (e, btn) => btn.form.elements.text.value.trim() },
@@ -1110,7 +1112,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const list = factions();
     const fac = list.find(f => f.id === this.selectedFaction);
     if (!fac) return;
-    const ok = await DialogV2.confirm({ window: { title: "Удалить фракцию" }, content: `<p>Удалить фракцию «${esc(fac.name)}»?</p>` });
+    const ok = await DialogV2.confirm({ classes: ["vedmak", "vedmak-dialog"], window: { title: "Удалить фракцию" }, content: `<p>Удалить фракцию «${esc(fac.name)}»?</p>` });
     if (!ok) return;
     await removeFaction(fac.id);
     this.selectedFaction = "";
@@ -1129,6 +1131,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const actualDelta = setVal !== null ? (setVal - curVal) : delta;
     if (!actualDelta) return;
     const reason = event.shiftKey ? "" : await DialogV2.prompt({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: `Отношение (${actor.name}): ${fac.name}` },
       content: `<div class="form-group"><label>Причина сдвига (${actualDelta > 0 ? `+${actualDelta}` : actualDelta})</label><input type="text" name="reason" placeholder="Помог гарнизону / отказал в помощи…" autofocus></div>`,
       ok: { label: "Записать", callback: (e, btn) => btn.form.elements.reason.value.trim() },
@@ -1142,6 +1145,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
   static async #onResetFactions() {
     if (!game.user.isGM) return;
     const ok = await DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: "Сбросить фракции" },
       content: ccEnabled("diplomatsLedger")
         ? "<p>Восстановить все 32 фракции «Книги дипломата» и 10 базовых фракций Континента с нейтральным отношением? Свои фракции ведущего пропадут.</p>"
@@ -1310,6 +1314,7 @@ export class ContractBoardApp extends HandlebarsApplicationMixin(ApplicationV2) 
     if (!delta) return;
     const region = this.wantedRegion || detectCurrentWantedRegion();
     const reason = event.shiftKey ? "" : await DialogV2.prompt({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: `Дурная слава (${actor.name}: ${delta > 0 ? `+${delta}` : delta})` },
       content: `<div class="form-group"><label>Причина</label><input type="text" name="reason" placeholder="Стычка со стражей / свидетель / сбыт контрабанды…" autofocus></div>`,
       ok: { label: "Записать", callback: (e, btn) => btn.form.elements.reason.value.trim() },

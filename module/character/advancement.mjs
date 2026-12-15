@@ -145,6 +145,7 @@ async function spend(actor, offerFn, apply, { skipConfirm = false, kind = "", ac
     }
     if (!skipConfirm) {
       const ok = await DialogV2.confirm({
+        classes: ["vedmak", "vedmak-dialog"],
         window: { title: "Развитие" },
         content: `<p><b>${esc(offer.label)}</b>: ${offer.from} → ${offer.to}</p><p>Стоимость: <b>${offer.cost} О.У</b> (осталось ${ip - offer.cost}).</p>`
       });
@@ -392,6 +393,7 @@ export async function improveProfessionPlan(actor, target, desiredRank, { skipCo
         `<li>${st.isPrereq ? '<span class="hint">[порог 5+]</span> ' : ""}<b>${esc(st.name)}</b>: ${st.from} → ${st.to} (${st.cost} О.У)</li>`
       ).join("");
       const ok = await DialogV2.confirm({
+        classes: ["vedmak", "vedmak-dialog"],
         window: { title: "Развитие профессии" },
         content: `<p>Прокачать <b>${esc(plan.targetLabel)}</b> до ранга <b>${plan.desiredRank}</b>?</p>
           <ul>${rows}</ul>
@@ -494,6 +496,7 @@ export async function undoLastIpSpend(actor, { skipConfirm = false } = {}) {
     }
     if (!skipConfirm) {
       const ok = await DialogV2.confirm({
+        classes: ["vedmak", "vedmak-dialog"],
         window: { title: "Отмена траты О.У" },
         content: `<p>Отменить последнюю трату: <b>${esc(entry.label || "развитие")}</b>?</p><p>Будет возвращено <b>+${cost} О.У</b> и восстановлено прежнее значение.</p>`
       });

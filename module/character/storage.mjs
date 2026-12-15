@@ -387,6 +387,7 @@ export async function chooseHero(storage) {
   }
   const options = pool.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join("");
   const id = await DialogV2.prompt({
+    classes: ["vedmak", "vedmak-dialog"],
     window: { title: "Кому" },
     content: `<div class="form-group"><label>Персонаж</label><select name="hero">${options}</select></div>`,
     ok: { label: "Выбрать", callback: (event, button) => button.form.elements.hero.value },
@@ -408,6 +409,7 @@ async function askTakeOptions(storage, item, shop, hero = null) {
     ? `<label class="vd-cb-chk" style="margin-top:6px"><input type="checkbox" name="haggle"> Поторговаться (Торговля против ${storage.system.merchantSkill ?? 12} + d10)</label>`
     : "";
   const res = await DialogV2.prompt({
+    classes: ["vedmak", "vedmak-dialog"],
     window: { title: shop ? "Купить в лавке" : "Взять" },
     content: `<p>${esc(item.name)}${askQty ? ` — есть ${have}` : ""}${each}.</p>${qtyHtml}${haggleHtml}`,
     ok: {
@@ -623,6 +625,7 @@ export async function sellToShop(storage, item, { qty = null, haggle = null } = 
         </select>
       </div>` : "";
     const picked = await DialogV2.prompt({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: `Продать в лавку «${storage.name}»` },
       content: `<p><b>${esc(item.name)}</b>${contra ? ` <span class="vd-contra-tag">Контрабанда</span>` : ""} — выкуп ~${crownsLabel(unitPay)} за шт. (${effectiveBuyback(storage, item, hero)}%${condLine}).</p>
         ${qtyHtml}${contraHtml}

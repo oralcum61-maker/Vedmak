@@ -488,6 +488,7 @@ export class LootSheetImpl {
     const enc = Number(hero.system?.derived?.enc ?? 0);
     if (enc > 0 && lootWeight > 0 && carried + lootWeight > enc) {
       const ok = await foundry.applications.api.DialogV2.confirm({
+        classes: ["vedmak", "vedmak-dialog"],
         window: { title: "Перегруз" },
         content: `<p>После взятия всех вещей из «${esc(storage.name)}» вес у <b>${esc(hero.name)}</b> составит <b>${kg(carried + lootWeight)}</b> при пределе <b>${kg(enc)}</b>.</p><p>Всё равно забрать всё?</p>`
       });
@@ -571,6 +572,7 @@ export class LootSheetImpl {
     const item = LootSheetImpl._itemFrom.call(this, target);
     if (!item) return;
     const ok = await foundry.applications.api.DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: "Удалить предмет" }, content: `<p>Удалить «${foundry.utils.escapeHTML(item.name)}»?</p>`
     });
     if (ok) await item.delete();

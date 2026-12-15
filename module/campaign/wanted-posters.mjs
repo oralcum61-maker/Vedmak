@@ -614,6 +614,7 @@ export class WantedPosterApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!game.user?.isGM) return;
     const p = this.draft;
     const ok = await DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: "Снять плакат с Доски" },
       content: `<p>Снять плакат «РАЗЫСКИВАЕТСЯ: ${esc(p.name)}» с Доски объявлений?</p>`
     });

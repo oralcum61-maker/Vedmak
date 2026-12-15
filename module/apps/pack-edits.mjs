@@ -308,7 +308,8 @@ export class PackEditsApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async #onForget(event, target) {
     const uuid = target.closest("[data-uuid]").dataset.uuid;
-    const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "Забыть правку" },
+    const ok = await foundry.applications.api.DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"], window: { title: "Забыть правку" },
       content: "<p>Правку больше не возвращать после обновлений? Сама запись в компендиуме сейчас не изменится.</p>", rejectClose: false });
     if (ok && await forgetEdit(uuid)) this.render();
   }

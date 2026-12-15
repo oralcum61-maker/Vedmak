@@ -224,6 +224,7 @@ export async function onBuffClick(event, target) {
     if (!effect) return;
     if (event.shiftKey) return endMaintained(actor, effect.id);
     const ok = await foundry.applications.api.DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: effect.name },
       content: `<p>Прекратить поддержание «${esc(effect.name.replace(/^Поддержание:\s*/, ""))}»?</p>`
     });
@@ -235,6 +236,7 @@ export async function onBuffClick(event, target) {
     if (!region) return;
     if (event.shiftKey) return removeZones([region]);
     const ok = await foundry.applications.api.DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: region.name },
       content: `<p>Убрать зону «${esc(region.name)}» со сцены?</p>`
     });

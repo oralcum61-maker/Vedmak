@@ -44,6 +44,7 @@ export async function applyFumble(message) {
     const freshFlags = (game.messages.get(message.id) ?? message).flags?.vedmak ?? {};
     if (freshFlags.fumbleApplied) {
       const again = await foundry.applications.api.DialogV2.confirm({
+        classes: ["vedmak", "vedmak-dialog"],
         window: { title: "Последствия провала" }, content: "<p>Последствия уже применены. Применить ещё раз?</p>"
       });
       if (!again) return null;

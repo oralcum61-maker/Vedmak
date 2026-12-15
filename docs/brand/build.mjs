@@ -16,11 +16,11 @@ const url = p => pathToFileURL(path.join(ROOT, p)).href;
  * Арт 2560×1429: всадник слева, доска с воронами справа, над долиной — небо под название.
  */
 const SHOTS = [
-  { out: "assets/cover/cover.webp", w: 2000, h: 1116, title: false },
-  { out: "assets/cover/setup.webp", w: 1440, h: 720, title: true, scale: 1, focusY: 0.5 },
-  { out: "assets/cover/thumb.webp", w: 550, h: 275, title: true, scale: 0.46, focusY: 0.5, compact: true },
-  { out: "docs/brand/banner.jpg", w: 1600, h: 560, title: true, scale: 0.92, focusY: 0.1 },
-  { out: "docs/brand/social.jpg", w: 1280, h: 640, title: true, scale: 0.95, focusY: 0.35 }
+  { out: "assets/cover/cover.webp", w: 2000, h: 1125, title: false },
+  { out: "assets/cover/setup.webp", w: 1440, h: 720, title: true, scale: 0.92, focusY: 0.46 },
+  { out: "assets/cover/thumb.webp", w: 550, h: 275, title: true, scale: 0.43, focusY: 0.46, compact: true },
+  { out: "docs/brand/banner.jpg", w: 1600, h: 580, title: true, scale: 0.88, focusY: 0.42 },
+  { out: "docs/brand/social.jpg", w: 1280, h: 640, title: true, scale: 0.86, focusY: 0.46 }
 ];
 
 const page = s => `<!doctype html><html><head><meta charset="utf-8"><style>
@@ -29,22 +29,24 @@ const page = s => `<!doctype html><html><head><meta charset="utf-8"><style>
 html, body { margin: 0; background: #131417; }
 .f { position: relative; width: ${s.w}px; height: ${s.h}px; overflow: hidden;
   background: url("${url("docs/brand/art.jpg")}") 50% ${Math.round((s.focusY ?? 0.5) * 100)}% / cover no-repeat; }
-/* Тень под названием: небо над долиной светлое — серебру нужна тёмная подложка */
+/* Тень под названием: небо мягко затемняется под гравировку */
 .f::before { content: ""; position: absolute; inset: 0;
-  background: radial-gradient(ellipse 34% 30% at 52% 27%, rgba(10,11,13,.62), rgba(10,11,13,0) 100%),
-    linear-gradient(180deg, rgba(10,11,13,.35), transparent 30%, transparent 70%, rgba(10,11,13,.45)); }
-.t { position: absolute; left: 52%; top: ${s.compact ? 24 : 27}%; transform: translate(-50%, -50%) scale(${s.scale ?? 1});
+  background: radial-gradient(ellipse 30% 28% at 39% 25%, rgba(9,10,13,.64), rgba(9,10,13,0) 100%),
+    linear-gradient(180deg, rgba(9,10,13,.38), transparent 28%, transparent 72%, rgba(9,10,13,.52)); }
+.t { position: absolute; left: 39%; top: ${s.compact ? 25 : 26}%; transform: translate(-50%, -50%) scale(${s.scale ?? 1});
   text-align: center; color: #f3eee2; white-space: nowrap; }
 .t h1 { margin: 0; font: 400 112px/0.9 "Vedmak Display", serif; letter-spacing: .1em; padding-left: .1em;
-  text-shadow: 0 2px 0 rgba(0,0,0,.6), 0 0 24px rgba(0,0,0,.85), 0 0 60px rgba(0,0,0,.6); }
-.t .nri { display: block; margin-top: 10px; font: 400 40px/1 "Vedmak Display", serif; letter-spacing: .5em; padding-left: .5em; color: #ddd6c6;
-  text-shadow: 0 0 18px rgba(0,0,0,.9); }
-.thread { position: relative; width: 360px; height: 1px; margin: 22px auto 14px;
-  background: linear-gradient(90deg, transparent, #f3eee2 30%, #f3eee2 70%, transparent); }
+  background: linear-gradient(180deg, #fffdf8 0%, #eae3d2 52%, #a8a091 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 2px 0 rgba(0,0,0,.85)) drop-shadow(0 0 22px rgba(0,0,0,.85)); }
+.t .nri { display: block; margin-top: 10px; font: 400 38px/1 "Vedmak Display", serif; letter-spacing: .52em; padding-left: .52em;
+  color: #dfd8c8; text-shadow: 0 2px 0 rgba(0,0,0,.8), 0 0 18px rgba(0,0,0,.92); }
+.thread { position: relative; width: 340px; height: 1px; margin: 20px auto 13px;
+  background: linear-gradient(90deg, transparent, rgba(243,238,226,.78) 30%, rgba(243,238,226,.78) 70%, transparent); }
 .thread i { position: absolute; left: 50%; top: -5px; width: 10px; height: 10px; margin-left: -5px; background: #b8432c; transform: rotate(45deg);
-  box-shadow: 0 0 10px rgba(184,67,44,.8); }
-.sub { font: 500 17px "Vedmak Sans", sans-serif; letter-spacing: .32em; text-transform: uppercase; color: #cfc8b8;
-  text-shadow: 0 0 12px rgba(0,0,0,.95); }
+  box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 0 10px rgba(184,67,44,.85); }
+.sub { font: 500 16px "Vedmak Sans", sans-serif; letter-spacing: .32em; text-transform: uppercase; color: #cbc3b2;
+  text-shadow: 0 1px 0 rgba(0,0,0,.9), 0 0 12px rgba(0,0,0,.95); }
 </style></head><body><div class="f">${s.title ? `<div class="t"><h1>Ведьмак</h1><span class="nri">НРИ</span>
   ${s.compact ? "" : `<div class="thread"><i></i></div><div class="sub">${s.sub ? `система для Foundry VTT · ${VERSION}` : "система для Foundry VTT"}</div>`}</div>` : ""}</div></body></html>`;
 

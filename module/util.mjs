@@ -224,7 +224,8 @@ export function postCard(first, title, body, opts) {
       const html = Array.isArray(c.lines) ? c.lines.map(l => `<p>${esc(l)}</p>`).join("") : String(c.body ?? "");
       return postSimpleCard(first.actor ?? null, c.title ?? "", html, {
         subtitle: c.subtitle ?? "", icon: c.icon ?? "", img: c.img ?? "",
-        cls: c.cls ?? first.cls ?? "", rolls: first.rolls, flags: first.flags,
+        cls: c.cls ?? first.cls ?? "", buttons: c.buttons ?? first.buttons ?? "",
+        rolls: first.rolls, flags: first.flags,
         messageMode: first.messageMode, speaker: first.speaker
       });
     }
@@ -232,7 +233,7 @@ export function postCard(first, title, body, opts) {
   return postSimpleCard(first, title, body, opts);
 }
 
-export function postSimpleCard(actor, title, body, { subtitle = "", icon = "", img = "", cls = "", rolls, flags, messageMode, speaker } = {}) {
+export function postSimpleCard(actor, title, body, { subtitle = "", icon = "", img = "", cls = "", buttons = "", rolls, flags, messageMode, speaker } = {}) {
   const alias = String(actor?.getFlag?.(SYSTEM_ID, "hiddenName") || "").trim();
   const real = actor?.name || "";
   const safeTitle = alias && real && String(title).includes(real) ? String(title).split(real).join(alias) : title;
@@ -240,11 +241,12 @@ export function postSimpleCard(actor, title, body, { subtitle = "", icon = "", i
   const glyph = img
     ? `<img class="card-img" src="${esc(img)}" alt="">`
     : (icon ? `<span class="card-glyph"><i class="${esc(icon)}"></i></span>` : "");
+  const btnBlock = buttons ? `<div class="card-buttons">${buttons}</div>` : "";
   const content = `<div class="vedmak-card ${cls}"><header class="card-head">`
     + glyph
     + `<div class="card-ident"><span class="card-name">${esc(safeTitle)}</span>`
     + `${safeSub ? `<span class="card-sub">${esc(safeSub)}</span>` : ""}</div></header>`
-    + `<div class="card-body">${body}</div></div>`;
+    + `<div class="card-body">${body}</div>${btnBlock}</div>`;
   return ChatMessage.create({ speaker: maskedSpeaker(actor, speaker), content, rolls, flags }, { messageMode: defaultMessageMode(messageMode) });
 }
 

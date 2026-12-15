@@ -226,7 +226,7 @@
 .sv-plaque::after { display: none; }
 .sv-plaque + .sv-plaque::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 2px; background: var(--rg-groove); }
 .sv-plaque .cap { font: 400 15px/1.1 var(--vd-font-head); letter-spacing: 0; text-transform: none; color: var(--sv-silver); text-shadow: 0 1px 0 rgba(0, 0, 0, .8); }
-.sv-plaque b.big { color: transparent; -webkit-background-clip: text; background-clip: text; background-image: var(--vd-metal); filter: drop-shadow(0 1px 0 #000); }
+.sv-plaque b.big { color: transparent; -webkit-background-clip: text; background-clip: text; background-image: var(--vd-metal); filter: drop-shadow(0 1px 0 #000); text-shadow: none; }
 /* ─── Плитки: шлифованный металл с бликом сверху ─── */
 .sv-res li, .bl-node { background-color: #25272c; background-image: var(--rg-brushed); background-size: auto, 220px; background-blend-mode: normal, overlay; }
 .sv-res li, .bl-node { box-shadow: var(--rg-lift); }
@@ -239,11 +239,11 @@
 .bl-node.working { box-shadow: inset 0 0 0 1px rgba(214, 190, 150, .45), var(--rg-lift); }
 /* ─── Кованые пластины: событие, производственная линия, дорожки снаряжения, стороны битвы, поселения совета ─── */
 .rc-town { background-color: #17181b; background-image: var(--rg-plate); background-size: auto, 220px; background-blend-mode: normal, overlay; box-shadow: var(--rg-forged); }
-.rc-title b { color: transparent; -webkit-background-clip: text; background-clip: text; background-image: var(--vd-metal); filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .85)); }
+.rc-title b { color: transparent; -webkit-background-clip: text; background-clip: text; background-image: var(--vd-metal); filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .85)); text-shadow: none; }
 .rc-stats { gap: 0; border-radius: 4px; background: rgba(0, 0, 0, .3); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .85); }
 .rc-stats > span { position: relative; background: none; box-shadow: none; }
 .rc-stats > span + span::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; background: var(--rg-groove); }
-.rc-stats b { color: transparent; -webkit-background-clip: text; background-clip: text; background-image: var(--vd-metal); }
+.rc-stats b { color: transparent; -webkit-background-clip: text; background-clip: text; background-image: var(--vd-metal); text-shadow: none; }
 /* ─── Карточки чата королевства: кожаная шапка со строчкой, название металлом, строки — утопленный список ─── */
 .chat-message .vedmak-card.settlement-week .card-head, .chat-message .vedmak-card.battle-round .card-head { position: relative; overflow: hidden; padding: 10px 12px; border-bottom: 0; background-color: #2a231e;
   background-image: radial-gradient(70% 170% at 8% 50%, rgba(255, 232, 200, .15), transparent 60%), linear-gradient(90deg, transparent 50%, rgba(0, 0, 0, .38)), var(--vd-t-leather, none);
@@ -258,7 +258,7 @@
 .vedmak-card .sw-lines { list-style: none; margin: 0 0 6px; padding: 0; border-radius: 4px; background: rgba(0, 0, 0, .3); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .85); }
 .vedmak-card .sw-lines li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 8px; padding: 5px 9px; }
 .vedmak-card .sw-lines li + li { border-top: 1px solid rgba(0, 0, 0, .55); box-shadow: inset 0 1px 0 rgba(255, 240, 215, .04); }
-.vedmak-card .sw-lines b { font: 400 18px/1 var(--vd-font-head); color: transparent; -webkit-background-clip: text; background-clip: text; background-image: var(--vd-metal); }
+.vedmak-card .sw-lines b { font: 400 18px/1 var(--vd-font-head); color: transparent; -webkit-background-clip: text; background-clip: text; background-image: var(--vd-metal); text-shadow: none; }
 .vedmak-card .sw-lines b.up { background-image: var(--vd-metal-green, var(--vd-metal)); }
 .vedmak-card .sw-lines em { grid-column: 1 / -1; font-style: normal; font-size: 10px; color: #8d887e; }
 .vedmak-card.settlement-event .se-choice button { min-height: 30px; padding: 0 14px; border: 0; border-radius: 2px; text-align: center;

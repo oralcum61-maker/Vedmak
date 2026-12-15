@@ -228,6 +228,7 @@ export class PartyTransportApp extends HandlebarsApplicationMixin(ApplicationV2)
     const tr = getPartyTransport();
     if (!tr) return;
     const ok = await DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: "Распустить транспорт отряда?", icon: "fa-solid fa-trash" },
       content: `<p>Убрать <b>${esc(tr.name)}</b> из активного транспорта отряда? Привязанный актёр-багажник останется в мире со всеми вещами.</p>`,
       yes: { label: "Распустить" },

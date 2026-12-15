@@ -188,9 +188,9 @@ export async function runChaseRound(st = readState()) {
 
   const deltaLbl = delta > 0 ? `+${delta} (отрыв растёт)` : delta < 0 ? `${delta} (догоняют!)` : "0 (дистанция прежняя)";
   const outcomeHtml = ch.status === "caught"
-    ? `<p style="color:#e67a63"><b>ДОГНАЛИ!</b> Дистанция сократилась до нуля — начинается схватка!</p>`
+    ? `<div class="outcome failure">Догнали! Схватка на нулевой дистанции</div>`
     : ch.status === "escaped"
-      ? `<p style="color:#8cd48c"><b>ОТОРВАЛИСЬ!</b> Беглецы скрылись из виду!</p>`
+      ? `<div class="outcome success">Оторвались! Беглецы скрылись</div>`
       : "";
   const fmtRow = r => `${esc(r.name)} (${r.total})${r.freeRun ? " · <em>Волколак</em>" : ""}`;
   const freeRunNames = [...runRes.rows, ...purRes.rows].filter(r => r.freeRun).map(r => r.name);

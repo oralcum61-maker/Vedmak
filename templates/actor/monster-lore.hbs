@@ -1,6 +1,6 @@
 <section class="tab lore-tab {{tab.cssClass}}" data-group="{{tab.group}}" data-tab="{{tab.id}}">
   <div class="vd-panel details">
-    <h3>Сведения</h3>
+    <div class="group-head"><span class="bronze-tag">Сведения</span><span class="rule"></span></div>
     <div class="details-grid">
       <label>Рост <input type="text" name="system.info.height" value="{{system.info.height}}"></label>
       <label>Вес <input type="text" name="system.info.weight" value="{{system.info.weight}}"></label>
@@ -17,8 +17,9 @@
 
   {{!-- Добыча (стр. 267): количество формулой, ссылка тянется на лист героя --}}
   <div class="vd-panel loot-panel">
-    <div class="panel-head">
-      <h3>Добыча</h3>
+    <div class="group-head panel-head">
+      <span class="bronze-tag">Добыча</span>
+      <span class="rule"></span>
       {{#if editable}}
       <div class="panel-tools">
         {{#if isGM}}<a data-action="harvestAllLoot" data-tooltip="Разделать тушу: рассчитать все формулы и сложить добычу в мешок">Разделать</a>
@@ -61,22 +62,30 @@
   </div>
 
   <div class="vd-panel editor-panel">
-    <h3>Описание</h3>
+    <div class="group-head"><span class="bronze-tag">Описание</span><span class="rule"></span></div>
     {{formInput systemFields.description value=system.description enriched=enrichedDescription toggled=true}}
   </div>
 
   <div class="vd-panel editor-panel">
-    <h3>Народные поверья{{#if owner}} <label class="inline">СЛ Образования <input type="number" name="system.knowledge.commonDC" value="{{system.knowledge.commonDC}}"></label> <a data-action="askLoreCheck" data-tooltip="Отправить в чат кнопки проверки знаний для игроков">В чат</a>{{/if}}</h3>
+    <div class="group-head">
+      <span class="bronze-tag">Народные поверья</span>
+      <span class="rule"></span>
+      {{#if owner}}<label class="inline">СЛ Образования <input type="number" name="system.knowledge.commonDC" value="{{system.knowledge.commonDC}}"></label> <a class="tag post" data-action="askLoreCheck" data-tooltip="Отправить в чат кнопки проверки знаний для игроков"><i class="fa-solid fa-comment" aria-hidden="true"></i> В чат</a>{{/if}}
+    </div>
     {{formInput systemFields.commonKnowledge value=system.commonKnowledge enriched=enrichedCommon toggled=true}}
   </div>
 
   <div class="vd-panel editor-panel">
-    <h3>Ведьмачьи знания{{#if owner}} <label class="inline">СЛ Монстрологии <input type="number" name="system.knowledge.witcherDC" value="{{system.knowledge.witcherDC}}"></label>{{/if}}</h3>
+    <div class="group-head">
+      <span class="bronze-tag">Ведьмачьи знания</span>
+      <span class="rule"></span>
+      {{#if owner}}<label class="inline">СЛ Монстрологии <input type="number" name="system.knowledge.witcherDC" value="{{system.knowledge.witcherDC}}"></label>{{/if}}
+    </div>
     {{formInput systemFields.witcherKnowledge value=system.witcherKnowledge enriched=enrichedWitcher toggled=true}}
   </div>
 
   <div class="vd-panel editor-panel">
-    <h3>Заметки для игроков</h3>
+    <div class="group-head"><span class="bronze-tag">Заметки для игроков</span><span class="rule"></span></div>
     {{#if owner}}<p class="hint">Их видят все, кому виден лист, — и на коротком листе («Ограниченный»).</p>{{/if}}
     {{formInput systemFields.playerNotes value=system.playerNotes enriched=enrichedPlayerNotes toggled=true}}
   </div>
@@ -84,7 +93,7 @@
   {{!-- Заметки ведущего и СЛ знаний — только владельцу (ведущему): наблюдатель-игрок их не видит --}}
   {{#if owner}}
   <div class="vd-panel editor-panel">
-    <h3>Заметки ведущего</h3>
+    <div class="group-head"><span class="bronze-tag">Заметки ведущего</span><span class="rule"></span></div>
     {{formInput systemFields.notes value=system.notes enriched=enrichedNotes toggled=true}}
   </div>
   {{/if}}

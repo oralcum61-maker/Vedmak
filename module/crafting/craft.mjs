@@ -1434,7 +1434,11 @@ export async function forage(actor, item) {
     try {
       const r = await new Roll(q).evaluate();
       amount = Math.max(1, Math.floor(Number(r.total) || 1));
-      await r.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `${item.name}: найдено ${amount}` });
+      await postCard(actor, `Собирательство: ${item.name}`, `<p>Найдено единиц ресурса: <b>${amount}</b> (${esc(q)}).</p>`, {
+        subtitle: f.where || "Добыча компонента",
+        icon: "fa-solid fa-seedling",
+        rolls: [r]
+      });
     } catch {
       amount = 1;
     }
@@ -1550,6 +1554,7 @@ export async function disassemble(actor, item) {
     const parts = (recipe.system.components ?? []).map(c => ({ name: c.name, n: Math.max(1, Math.floor(c.quantity / 2)) }));
     if (!parts.length) return ui.notifications.warn(`В чертеже для «${item.name}» не указаны компоненты для разборки.`);
     const ok = await DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: `Разборка: ${item.name}` },
       content: `<p>Разобрать «${foundry.utils.escapeHTML(item.name)}»? Получите: ${parts.map(p => `${foundry.utils.escapeHTML(p.name)} ×${p.n}`).join(", ")}.</p>`
     });

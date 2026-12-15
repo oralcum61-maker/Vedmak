@@ -63,6 +63,7 @@ export async function onItemDelete(_event, target) {
   const item = itemFromTarget(this.actor, target);
   if (!item) return;
   const ok = await foundry.applications.api.DialogV2.confirm({
+    classes: ["vedmak", "vedmak-dialog"],
     window: { title: "Удалить предмет" },
     content: `<p>Удалить «${esc(item.name)}»?</p>`
   });
@@ -156,6 +157,7 @@ export async function onEffectDelete(_event, target) {
   // Эффект предмета удаляется из самого предмета — навсегда, а не только с персонажа: спрашиваем
   if (effect.parent?.documentName === "Item") {
     const ok = await foundry.applications.api.DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: "Удалить эффект предмета" },
       content: `<p>Эффект «${esc(effect.name)}» принадлежит предмету «${esc(effect.parent.name)}» и будет удалён из предмета.
         Чтобы только отключить его, нажмите переключатель.</p>`,
@@ -412,6 +414,7 @@ export async function onRemoveHex(event, target) {
   if (!eff) return;
   const cleanName = eff.name.replace(/^Порча:\s*/i, "");
   const ok = event.shiftKey || await foundry.applications.api.DialogV2.confirm({
+    classes: ["vedmak", "vedmak-dialog"],
     window: { title: "Снять порчу" },
     content: `<p>Снять порчу «${esc(cleanName)}» с ${esc(this.actor.name)}?</p>`
   });

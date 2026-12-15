@@ -5,6 +5,7 @@
 
 import { SYSTEM_ID, esc, refuse, partyActors, postCard as utilPostCard, renderTemplate } from "../util.mjs";
 import { asGM, resolveActor, userOwnsAny, notifyUser, findRecentMessage, verifiedCheckTotal } from "../core/sockets.mjs";
+import { markButtonDone } from "../core/cards.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { rollD10 } from "../dice/check.mjs";
 import { ccEnabled, actorContrabandItems, actorHasHiddenPocket } from "../config/campaign-chronicles.mjs";
@@ -572,6 +573,7 @@ export async function heatActionGhost(regionKey = null, { actor = null } = {}) {
     if (party.length === 1) hero = party[0];
     else {
       const id = await DialogV2.prompt({
+        classes: ["vedmak", "vedmak-dialog"],
         window: { title: "«Призрак» — кто залёг на дно?", icon: "fa-solid fa-ghost" },
         content: `<div class="form-group"><label>Персонаж</label><select name="actorId">${party.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("")}</select></div>`,
         ok: { label: "Залечь на дно", callback: (e, btn) => btn.form.elements.actorId.value },
@@ -964,18 +966,14 @@ export async function handleWantedAdjustHeat(_message, button) {
   const delta = Number(button.dataset.delta) || 1;
   const reason = button.dataset.reason || "Проверка розыска";
   await adjustHeat(region, delta, reason, { actor });
-  button.dataset.done = "1";
-  button.disabled = true;
-  button.textContent = "✓ Применено";
+  markButtonDone(button, "Применено");
 }
 
 export async function handleWantedAdvanceDays(_message, button) {
   if (!game.user.isGM) return refuse("Двигать время мира может только ведущий.");
   const days = Math.max(1, Number(button.dataset.days) || 1);
   await game.time.advance(days * 86400);
-  button.dataset.done = "1";
-  button.disabled = true;
-  button.textContent = `✓ +${days} дн.`;
+  markButtonDone(button, `+${days} дн.`);
 }
 
 export async function handleWantedContrabandAudit(_message, button) {

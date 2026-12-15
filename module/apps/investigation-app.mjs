@@ -352,6 +352,7 @@ export class InvestigationApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const m = mysteries().find(x => x.id === this.selected);
     if (!m) return;
     const ok = await foundry.applications.api.DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: "Удалить тайну" }, content: `<p>Удалить «${esc(m.goal)}» со всеми уликами?</p>`, rejectClose: false
     });
     if (!ok) return;

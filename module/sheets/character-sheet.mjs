@@ -726,6 +726,7 @@ export class CharacterSheet extends VedmakActorSheet {
       const old = actor.itemTypes[item.type];
       if (old.length) {
         const ok = await foundry.applications.api.DialogV2.confirm({
+          classes: ["vedmak", "vedmak-dialog"],
           window: { title: item.type === "race" ? "Сменить расу" : "Сменить профессию" },
           content: `<p>Заменить «${foundry.utils.escapeHTML(old[0].name)}» на «${foundry.utils.escapeHTML(item.name)}»?${item.type === "profession" ? " Очки, вложенные в древо прежней профессии, пропадут." : ""}</p>`
         });
@@ -796,6 +797,7 @@ export class CharacterSheet extends VedmakActorSheet {
       }
       if (!partial || blood <= 0) return ui.notifications.warn(`Не хватает Очков Крови: нужно ${left}, есть ${blood}.`);
       const ok = await foundry.applications.api.DialogV2.confirm({
+        classes: ["vedmak", "vedmak-dialog"],
         window: { title: step.label },
         content: `<p>На «${name}» нужно ещё ${left} ОК, есть ${blood}. Внести ${blood} ОК сейчас, остальное — в следующих ритуалах?</p>`
       });

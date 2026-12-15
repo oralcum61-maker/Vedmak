@@ -673,7 +673,7 @@ export function registerSettingsUi() {
   Hooks.on("renderSettingsConfig", (app, html) => {
     const root = html instanceof HTMLElement ? html : html?.[0];
     if (!root) return;
-    root.classList.add("vd-settings");
+    root.classList.add("vedmak", "vd-settings");
 
     // Комфортный стартовый размер окна на первом открытии (дальше пользователь волен менять размер сам)
     if (!sizedOnce && typeof app?.setPosition === "function") {

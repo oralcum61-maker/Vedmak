@@ -7,7 +7,7 @@ import { renderTemplate } from "../util.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 const path = name => `systems/vedmak/templates/dialog/realm/${name}.hbs`;
-const classes = name => ["vd-realm", `vd-realm-${name}`];
+const classes = name => ["vedmak", "vedmak-dialog", "vd-realm", `vd-realm-${name}`];
 
 /**
  * Шапка окна по холсту окон (PLAN 4.232): кожа со строчкой, гнездо с картинкой или значком, название металлом, подпись

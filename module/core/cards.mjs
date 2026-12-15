@@ -83,15 +83,25 @@ function maskTemplateData(actor, data, { gmOnly = false } = {}) {
   return out ?? data;
 }
 
+/** Пометить кнопку чат-карточки выполненной (иконка FontAwesome вместо текстовой галочки). */
+export function markButtonDone(button, label, { applied = false, tooltip } = {}) {
+  if (!button) return;
+  if (tooltip !== undefined) button.dataset.tooltip = tooltip;
+  button.dataset.done = "1";
+  button.disabled = true;
+  if (applied) button.classList.add("vd-applied");
+  if (label) button.innerHTML = `<i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(label)}`;
+}
+
 /**
  * Простая HTML-карточка в общем стиле системы.
  * @param {Actor|null} actor
  * @param {string} title
  * @param {string} body — HTML
- * @param {object} [opts] — {subtitle, icon, img, cls, rolls, flags, messageMode, speaker}
+ * @param {object} [opts] — {subtitle, icon, img, cls, buttons, rolls, flags, messageMode, speaker}
  */
 export function postSimpleCard(actor, title, body, {
-  subtitle = "", icon = "", img = "", cls = "", rolls, flags, messageMode, speaker
+  subtitle = "", icon = "", img = "", cls = "", buttons = "", rolls, flags, messageMode, speaker
 } = {}) {
   const alias = String(actor?.getFlag?.("vedmak", "hiddenName") || "").trim();
   const real = actor?.name || "";
@@ -100,11 +110,12 @@ export function postSimpleCard(actor, title, body, {
   const glyph = img
     ? `<img class="card-img" src="${esc(img)}" alt="">`
     : (icon ? `<span class="card-glyph"><i class="${esc(icon)}"></i></span>` : "");
+  const btnBlock = buttons ? `<div class="card-buttons">${buttons}</div>` : "";
   const content = `<div class="vedmak-card ${cls}"><header class="card-head">`
     + glyph
     + `<div class="card-ident"><span class="card-name">${esc(safeTitle)}</span>`
     + `${safeSub ? `<span class="card-sub">${esc(safeSub)}</span>` : ""}</div></header>`
-    + `<div class="card-body">${body}</div></div>`;
+    + `<div class="card-body">${body}</div>${btnBlock}</div>`;
   return ChatMessage.create({
     speaker: maskedSpeaker(actor, speaker),
     content,
@@ -146,6 +157,7 @@ export function postCard(first, title, body, opts) {
         icon: c.icon ?? "",
         img: c.img ?? "",
         cls: c.cls ?? first.cls ?? "",
+        buttons: c.buttons ?? first.buttons ?? "",
         rolls: first.rolls,
         flags: first.flags,
         messageMode: first.messageMode,

@@ -280,7 +280,14 @@ export async function investBlood(actor, { gain: preset = null } = {}) {
 async function corpseBlood(actor) {
   const r = await new Roll("2d10").evaluate();
   await actor.update({ "system.hp.value": actor.system.hp.value + r.total });
-  await r.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `${actor.name}: кровь мертвеца — +${r.total} ПЗ` });
+  await ChatMessage.create({
+    speaker: ChatMessage.getSpeaker({ actor }),
+    rolls: [r],
+    content: `<div class="vedmak-card immortal-card"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-droplet"></i></span>`
+      + `<div class="card-ident"><span class="card-name">Кровь мертвеца</span><span class="card-sub">${esc(actor.name)}</span></div>`
+      + `<div class="card-value blood"><b>+${r.total}</b><span class="cap">ПЗ</span></div></header>`
+      + `<div class="card-body"><p class="note">${esc(actor.name)} выпивает кровь свежего мертвеца и восстанавливает <b>${r.total} ПЗ</b> (2d10).</p></div></div>`
+  });
 }
 
 /** Ждать: 2 дня за каждое ПЗ до 1 (с событием «Был убит» — день; ведущий может поправить срок). */
@@ -299,9 +306,9 @@ async function note(actor, title, lines, buttons = [], { owners = false } = {}) 
   const whisper = game.users.filter(u => u.isGM || (owners && actor.testUserPermission(u, "OWNER"))).map(u => u.id);
   return ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }), whisper,
-    content: `<div class="vedmak-card immortal-card"><header class="card-head"><div class="card-ident"><span class="card-name">${esc(title)}</span>`
-      + `<span class="card-sub">${esc(actor.name)}</span></div></header><div class="card-body">${lines.map(l => `<p class="note">${esc(l)}</p>`).join("")}`
-      + `${btn ? `<div class="card-buttons">${btn}</div>` : ""}</div></div>`,
+    content: `<div class="vedmak-card immortal-card"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-droplet"></i></span><div class="card-ident"><span class="card-name">${esc(title)}</span>`
+      + `<span class="card-sub">${esc(actor.name)}</span></div></header><div class="card-body">${lines.map(l => `<p class="note">${esc(l)}</p>`).join("")}</div>`
+      + `${btn ? `<div class="card-buttons">${btn}</div>` : ""}</div>`,
     flags: { vedmak: { immortal: true } }
   });
 }

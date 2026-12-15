@@ -399,6 +399,7 @@ export class BankApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!this.bankState.selectedId || !invId) return;
     const opts = Object.values(INVESTMENT_OUTCOMES).map(o => `<option value="${esc(o.key)}">${esc(o.label)}</option>`).join("");
     const outcomeKey = await DialogV2.prompt({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: "Исход месяца для предприятия", icon: "fa-solid fa-coins" },
       content: `<div class="form-group"><label>Результат месяца</label><select name="out">${opts}</select></div>`,
       ok: { label: "Начислить", callback: (e, btn) => btn.form.elements.out.value },

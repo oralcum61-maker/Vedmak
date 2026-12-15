@@ -704,6 +704,7 @@ export async function editLifepathNote(entry, notes) {
     callback: (event, button) => button.form.elements.text.value }];
   if (entry.note) buttons.push({ action: "reset", label: "Как в книге", icon: "fa-solid fa-book", callback: () => "" });
   const text = await foundry.applications.api.DialogV2.wait({
+    classes: ["vedmak", "vedmak-dialog"],
     window: { title: `Своё описание: ${label}` }, position: { width: 460 }, content, buttons, rejectClose: false
   });
   if (text === null || text === undefined) return false;

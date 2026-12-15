@@ -9,7 +9,7 @@ import {
 } from "../../config/verbal-overhaul.mjs";
 import { esc, signed, partyActors, defaultMessageMode } from "../../util.mjs";
 import { asGM, registerGMHandler, resolveActor, userOwnsAny } from "../../core/sockets.mjs";
-import { postCard } from "../../core/cards.mjs";
+import { postCard, markButtonDone } from "../../core/cards.mjs";
 import { registerChatAction } from "../../core/chat-actions.mjs";
 import { markDone, combatantFor } from "../common.mjs";
 import {
@@ -626,11 +626,7 @@ registerChatAction("verbalProvokeCourage", async (message, button) => {
   const verdict = fights
     ? `<b>Храбрость (${resC.total}${allyCourage ? `, вкл. +${allyCourage} Флирт` : ""}) ≥ ${SKILLS[altKey].label} (${resR.total})</b> — цель бросается в немедленный физический бой!`
     : `<b>${SKILLS[altKey].label} (${resR.total}) > Храбрость (${resC.total}${allyCourage ? `, вкл. +${allyCourage} Флирт` : ""})</b> — цель сдерживается, но получает дурную репутацию труса.`;
-  if (button) {
-    button.dataset.done = "1";
-    button.disabled = true;
-    button.textContent = "✓ Провокация проверена";
-  }
+  if (button) markButtonDone(button, "Провокация проверена");
   await asGM("verbalMarkProvokeChecked", { messageId: message.id });
   await ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }),

@@ -491,7 +491,8 @@ export class MonsterSheet extends VedmakActorSheet {
     if (item.type === "profession" && this.actor.isOwner && item.parent?.uuid !== this.actor.uuid) {
       const old = this.actor.itemTypes.profession;
       if (old.length) {
-        const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "Сменить профессию" },
+        const ok = await foundry.applications.api.DialogV2.confirm({
+          classes: ["vedmak", "vedmak-dialog"], window: { title: "Сменить профессию" },
           content: `<p>Заменить «${foundry.utils.escapeHTML(old[0].name)}» на «${foundry.utils.escapeHTML(item.name)}»? Очки, вложенные в древо прежней профессии, пропадут.</p>` });
         if (!ok) return null;
         await this.actor.deleteEmbeddedDocuments("Item", old.map(i => i.id));

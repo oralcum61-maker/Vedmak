@@ -435,6 +435,7 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const day = Number(target.dataset.day);
     if (!day) return;
     const ok = await foundry.applications.api.DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: "Перейти на день" },
       content: `<p>Перевести время мира на <b>${day} ${MONTHS_OF[month - 1]} ${year}</b>, ${d.timeLabel}?</p>`
         + `<p class="hint">Эликсиры, масла и прочее, что идёт по времени мира, отсчитают этот срок.</p>`
@@ -467,6 +468,7 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onSettlementWeek() {
     if (!game.user.isGM) return;
     const ok = await foundry.applications.api.DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: "Неделя поселений" },
       content: `<p>Перевести время мира вперёд на <b>7 дней</b> и открыть Совет правителей?</p>`
     });
@@ -529,7 +531,8 @@ export class CalendarApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!game.user.isGM) return;
     const year = (this.page ?? dateOf()).year;
     const h = holidaysOfYear(year).find(x => x.id === target.dataset.id);
-    const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "Удалить праздник" },
+    const ok = await foundry.applications.api.DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"], window: { title: "Удалить праздник" },
       content: `<p>Удалить праздник «${esc(h?.name ?? "")}»?</p>` });
     if (ok) await deleteHoliday(target.dataset.id);
   }

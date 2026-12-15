@@ -767,7 +767,7 @@ export async function dropTokenToLowerLevel(tokenOrDoc, {
       }
       const msgData = {
         speaker,
-        content: `<div class="vedmak-card"><div class="card-head"><h3>Падение с высоты (${height} м)</h3></div><p>${lines.map(escHtml).join("</p><p>")}</p></div>`
+        content: `<div class="vedmak-card"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-person-falling"></i></span><div class="card-ident"><span class="card-name">Падение с высоты (${height} м)</span><span class="card-sub">${escHtml(speaker.alias || actor.name)}</span></div></header><div class="card-body"><p>${lines.map(escHtml).join("</p><p>")}</p></div></div>`
       };
       if (d.hidden) msgData.whisper = ChatMessage.getWhisperRecipients("GM").map(u => u.id);
       await ChatMessage.create(msgData);

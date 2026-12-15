@@ -70,11 +70,11 @@ export async function touchDimeritium(actor) {
   if (prevStatus && prevStatus !== row.status && actor.statuses.has(prevStatus)) await actor.toggleStatusEffect(prevStatus, { active: false });
   if (row.status && !actor.statuses.has(row.status)) await actor.toggleStatusEffect(row.status, { active: true });
   const spasmBtn = row.spasms
-    ? `<div class="card-buttons"><button type="button" data-vedmak="dimeritiumSpasm" data-actor="${esc(actor.token?.uuid ?? actor.uuid)}" data-fallback="${esc(actor.uuid)}" data-dc="${row.spasms}">Проверка спазмов (Стойкость СЛ ${row.spasms})</button></div>`
+    ? `<button type="button" data-vedmak="dimeritiumSpasm" data-actor="${esc(actor.token?.uuid ?? actor.uuid)}" data-fallback="${esc(actor.uuid)}" data-dc="${row.spasms}">Проверка спазмов (Стойкость СЛ ${row.spasms})</button>`
     : "";
   return postCard(actor, existing ? "Двимерит: полчаса контакта" : "Касание двимерита",
-    `<p>Стойкость ${result.total}: ${row.text}</p><p>Энергия 0, пока длится касание; проверка — каждые полчаса.</p>${spasmBtn}`,
-    { icon: "fa-solid fa-link-slash", flags: { [SYS]: { dimeritiumSpasm: row.spasms ? { actorUuid: actor.uuid, dc: row.spasms } : null } } });
+    `<p>Стойкость ${result.total}: ${row.text}</p><p>Энергия 0, пока длится касание; проверка — каждые полчаса.</p>`,
+    { icon: "fa-solid fa-link-slash", buttons: spasmBtn, flags: { [SYS]: { dimeritiumSpasm: row.spasms ? { actorUuid: actor.uuid, dc: row.spasms } : null } } });
 }
 
 /** Контакт прерван: Энергия возвращается, состояние строки снимается. */
@@ -111,10 +111,10 @@ export async function dimeritiumTurn(actor, round) {
       out.lines.push(`Двимерит: спазмы — Стойкость СЛ ${row.spasms}, иначе ошеломление.`);
       const actorRef = actor.token?.uuid ?? actor.uuid;
       await postCard(actor, "Двимерит: спазмы",
-        `<p><b>${esc(actor.name)}</b> скручивают спазмы от контакта с двимеритом — проверка Стойкости СЛ <b>${row.spasms}</b>, иначе ошеломление.</p>`
-        + `<div class="card-buttons"><button type="button" data-vedmak="dimeritiumSpasm" data-actor="${esc(actorRef)}" data-fallback="${esc(actor.uuid)}" data-dc="${row.spasms}">Стойкость СЛ ${row.spasms} (спазмы)</button></div>`,
+        `<p><b>${esc(actor.name)}</b> скручивают спазмы от контакта с двимеритом — проверка Стойкости СЛ <b>${row.spasms}</b>, иначе ошеломление.</p>`,
         {
           icon: "fa-solid fa-link-slash",
+          buttons: `<button type="button" data-vedmak="dimeritiumSpasm" data-actor="${esc(actorRef)}" data-fallback="${esc(actor.uuid)}" data-dc="${row.spasms}">Стойкость СЛ ${row.spasms} (спазмы)</button>`,
           flags: { [SYS]: { dimeritiumSpasm: { actorUuid: actor.uuid, dc: row.spasms } } },
           messageMode: proxyMessageMode(actor, defaultMessageMode())
         });

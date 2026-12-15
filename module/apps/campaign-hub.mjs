@@ -792,7 +792,7 @@ export class CampaignHubApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onClearLog() {
-    const ok = await DialogV2.confirm({ window: { title: "Очистить летопись" }, content: "<p>Удалить все записи текущей сессии этой Хроники?</p>", rejectClose: false });
+    const ok = await DialogV2.confirm({ classes: ["vedmak", "vedmak-dialog"], window: { title: "Очистить летопись" }, content: "<p>Удалить все записи текущей сессии этой Хроники?</p>", rejectClose: false });
     if (!ok) return;
     const hub = readCampaignHub();
     const slice = hubSlice(hub, this.#currentChronicleId(hub));

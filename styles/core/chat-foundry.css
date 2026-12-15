@@ -49,6 +49,12 @@
   background: #0b0c0e radial-gradient(circle at 50% 42%, rgba(255,245,225,.09), transparent 66%);
   border: 1px solid #040405; border-radius: 2px; box-shadow: inset 0 2px 8px rgba(0,0,0,.85), 0 1px 0 rgba(255,240,215,.08);
 }
+.chat-message.vedmak-message .vedmak-card .card-glyph {
+  display: grid; place-items: center; flex: none; width: 40px; height: 40px;
+  border-radius: 3px; border: 1px solid #040405; font-size: 16px; color: #e8c97a;
+  background: #0b0c0e radial-gradient(circle at 50% 35%, rgba(201,163,82,.16), transparent 68%);
+  box-shadow: inset 0 0 0 1px rgba(201,163,82,.22), inset 0 2px 8px rgba(0,0,0,.85), 0 1px 0 rgba(255,240,215,.08);
+}
 .chat-message.vedmak-message .vedmak-card .card-name { font-family: var(--vd-font-head); font-size: 1.06rem; line-height: 1.08; color: #f1ece0; text-shadow: 0 1px 0 rgba(0,0,0,.9); }
 .chat-message.vedmak-message .vedmak-card .card-sub { font-size: .66rem; line-height: 1.35; color: #bab4a8; }
 
@@ -82,6 +88,22 @@
 }
 .chat-message.vedmak-message .vedmak-card.damage.is-applied .card-value b {
   background: none; color: #a8a296; text-decoration: line-through; text-decoration-color: rgba(184,67,44,.85);
+}
+.chat-message.vedmak-message .vedmak-card .card-value.is-pill {
+  width: auto; min-width: 64px; max-width: 124px; height: auto; min-height: 48px;
+  margin: 0; padding: 7px 12px; gap: 2px; border-radius: 999px;
+  background: linear-gradient(180deg, #4b4944 0%, #2a2b2f 48%, #151619 100%);
+  box-shadow: inset 0 1px 0 rgba(255,250,240,.28), inset 0 0 0 1px rgba(0,0,0,.65), 0 0 0 1px #050607, 0 4px 10px rgba(0,0,0,.8);
+}
+.chat-message.vedmak-message .vedmak-card .card-value.is-pill::before { inset: 2px; border-radius: 999px; }
+.chat-message.vedmak-message .vedmak-card .card-value.is-pill::after { inset: 4px; border-radius: 999px; }
+.chat-message.vedmak-message .vedmak-card .card-value.is-pill b {
+  font-family: var(--vd-font-head); font-size: 1.05rem; line-height: 1.1; text-align: center; color: #f3eee2;
+}
+.chat-message.vedmak-message .vedmak-card .card-value.is-pill .cap {
+  position: relative; z-index: 2; width: auto; height: auto; overflow: visible; clip-path: none;
+  font-family: var(--vd-font-body); font-size: .58rem; font-weight: 600; letter-spacing: .1em;
+  text-transform: uppercase; color: #c9a352; line-height: 1; text-align: center;
 }
 .chat-message.vedmak-message .vd-ring { position: absolute; inset: 0; pointer-events: none; }
 .chat-message.vedmak-message .vd-ring i {
@@ -128,8 +150,12 @@
 .chat-message.vedmak-message .vedmak-card.cast .fumble-note b { color: #e6defc; }
 .chat-message.vedmak-message .vedmak-card .applied-report { padding: 7px 10px; font-size: .72rem; color: #d6d0c2; }
 .chat-message.vedmak-message .vedmak-card .applied-report b { color: #f1ece0; }
-.chat-message.vedmak-message .vedmak-card .note { font-size: .72rem; line-height: 1.4; color: #d6d0c2; }
-.chat-message.vedmak-message .vedmak-card .note.dim { color: #a8a296; }
+.chat-message.vedmak-message .vedmak-card :is(.note, .card-note, .hint) { font-size: .72rem; line-height: 1.4; color: #d6d0c2; }
+.chat-message.vedmak-message .vedmak-card :is(.note.dim, .card-note.dim, .hint) { color: #a8a296; }
+.chat-message.vedmak-message .vedmak-card .bad-inline,
+.chat-message.vedmak-message .vedmak-card :is(.note.bad, b.bad) { font-size: .72rem; color: #e0937f; }
+.chat-message.vedmak-message .vedmak-card :is(.note.ok, b.ok) { color: #a7c492; }
+.chat-message.vedmak-message .vedmak-card :is(b.ok, b.bad) { font-size: inherit; }
 .chat-message.vedmak-message .vedmak-card .roll-parts summary { font-size: .66rem; color: #a8a296; }
 .chat-message.vedmak-message .vedmak-card ul.parts li span { color: #bab4a8; }
 .chat-message.vedmak-message .vedmak-card ul.parts li b { color: #e2ddd0; }
@@ -181,7 +207,7 @@
   width: 28px; height: 28px; padding: 2px; object-fit: cover; border: 1px solid #040405; border-radius: 2px;
   background: #0b0c0e; box-shadow: inset 0 2px 6px rgba(0,0,0,.85), 0 1px 0 rgba(255,240,215,.08);
 }
-.chat-message.vedmak-message .vedmak-card .defense-buttons { flex-wrap: wrap; gap: 4px; }
+.chat-message.vedmak-message .vedmak-card .defense-buttons { grid-template-columns: repeat(auto-fit, minmax(3.2rem, 1fr)); gap: 4px; }
 
 /* Светлая сталь: кнопки защиты и все неглавные */
 .chat-message.vedmak-message .vedmak-card :is(.defense-buttons button, .card-buttons button:not(.primary), button.quiet) {
@@ -196,6 +222,7 @@
   box-shadow: inset 0 1px 0 rgba(255,250,240,.3), inset 0 -1px 0 rgba(0,0,0,.45), 0 1px 0 rgba(255,240,215,.05), 0 4px 8px -3px rgba(0,0,0,.95);
   text-shadow: 0 1px 0 rgba(0,0,0,.95);
 }
+.chat-message.vedmak-message .vedmak-card .defense-buttons button { white-space: nowrap; font-size: .65rem; padding: 5px 5px; }
 .chat-message.vedmak-message .vedmak-card :is(.defense-buttons button, .card-buttons button:not(.primary), button.quiet) span { font-size: inherit; color: inherit; }
 .chat-message.vedmak-message .vedmak-card :is(.defense-buttons button, .card-buttons button:not(.primary), button.quiet):hover {
   background-color: #484a51; color: #fff; border-color: #060708;
@@ -205,6 +232,7 @@
 
 /* Главные кнопки — киноварная эмаль со шлифовкой и царапинами в стальной рамке, на двух заклёпках */
 .chat-message.vedmak-message .vedmak-card .card-buttons { gap: 10px; padding: 3px 17px 17px; background: none; flex-wrap: wrap; }
+.chat-message.vedmak-message .vedmak-card .card-buttons:has(+ .card-buttons) { padding-bottom: 6px; }
 .chat-message.vedmak-message .vedmak-card .card-section + .card-buttons { padding-top: 3px; background: none; }
 .chat-message.vedmak-message .vedmak-card .card-buttons button.primary {
   --vm-go: #b8432c; --vm-go-tex: var(--vd-s-go);

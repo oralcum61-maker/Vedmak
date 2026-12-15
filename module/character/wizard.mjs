@@ -1168,7 +1168,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Весь путь заново: первый бросок сразу, остальные — по шагу. Поведение ведьмака сохраняется. */
   static async #onRerollAll() {
-    const ok = await DialogV2.confirm({ window: { title: "Жизненный путь" }, content: "<p>Перебросить весь жизненный путь?</p>" });
+    const ok = await DialogV2.confirm({ classes: ["vedmak", "vedmak-dialog"], window: { title: "Жизненный путь" }, content: "<p>Перебросить весь жизненный путь?</p>" });
     if (!ok) return;
     const risks = Object.fromEntries(Object.entries(this.wiz.rolls).filter(([k]) => k.endsWith(".risk")));
     this.wiz.rolls = risks;
@@ -1376,6 +1376,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async #onResetDraft() {
     const ok = await DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: "Сбросить черновик" },
       content: "<p>Очистить сохранённый прогресс мастера и начать создание персонажа заново?</p>"
     });
@@ -1424,6 +1425,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     const hasData = actor.items.size > 0 || Object.values(actor.system.skills).some(sk => sk.value > 0);
     if (hasData || actor.system.lifepath) {
       const ok = await DialogV2.confirm({
+        classes: ["vedmak", "vedmak-dialog"],
         window: { title: "Создать персонажа" },
         content: replaceWarning(actor, { preserveProgress })
       });
@@ -1434,6 +1436,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     let clearBio = false;
     if (GENERATED_BIO.test((actor.system.biography ?? "").trim())) {
       clearBio = await DialogV2.confirm({
+        classes: ["vedmak", "vedmak-dialog"],
         window: { title: "Биография" },
         content: "<p>В биографии записан жизненный путь прежнего мастера создания. Теперь путь хранится в «Дневнике»"
           + " карточками, и в биографии он задвоится.</p><p>Очистить биографию? Если вы дописывали туда своё, нажмите"

@@ -27,7 +27,7 @@ export class VedmakEffectConfig extends ActiveEffectConfig {
   }
 
   static DEFAULT_OPTIONS = {
-    classes: ["vedmak", "sheet", "vedmak-effect"],
+    classes: ["vedmak", "sheet", "vedmak-effect", "vedmak-dialog"],
     position: { width: 620, height: 620 },
     actions: {
       customKey: VedmakEffectConfig.#onCustomKey

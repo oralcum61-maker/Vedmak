@@ -335,7 +335,7 @@ export async function openSwarmAttackDialog() {
           return `<div class="vd-swarm-row${r.crit ? " crit" : r.fumble ? " fumble" : ""}">
             <span class="vd-sw-who"><b>${esc(r.name)}</b> <small>${esc(r.weapon)} (${esc(r.dmgFormula)})</small></span>
             <span class="vd-sw-right">
-              <span class="vd-sw-tot" data-tooltip="${esc(diceNote)}">${r.crit ? "★ " : r.fumble ? "✕ " : ""}<b>${r.total}</b></span>
+              <span class="vd-sw-tot" data-tooltip="${esc(diceNote)}">${r.crit ? '<i class="fa-solid fa-star" aria-hidden="true"></i> ' : r.fumble ? '<i class="fa-solid fa-xmark" aria-hidden="true"></i> ' : ""}<b>${r.total}</b></span>
               ${acts}
             </span>
           </div>`;

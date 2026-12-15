@@ -1522,6 +1522,7 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
     const needsConfirm = grp.userIds.length > 0 || grp.ambient.playing;
     if (needsConfirm) {
       const ok = await DialogV2.confirm({
+        classes: ["vedmak", "vedmak-dialog"],
         window: { title: `Удалить «${grp.name}»?` },
         content: `<p>Удалить хронику <b>${esc(grp.name)}</b>? Её игроки вернутся в общую группу «Все игроки».</p>`,
         yes: { label: "Удалить", icon: "fa-solid fa-trash" },

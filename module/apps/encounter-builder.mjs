@@ -1025,6 +1025,7 @@ export class EncounterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     const target = list.find(p => p.id === id);
     if (!target) return;
     const ok = await DialogV2.confirm({
+      classes: ["vedmak", "vedmak-dialog"],
       window: { title: "Удалить пресет" },
       content: `<p>Удалить сохранённый пресет столкновения «${esc(target.name)}»?</p>`
     });

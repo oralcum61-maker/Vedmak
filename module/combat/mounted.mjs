@@ -448,16 +448,15 @@ export async function rollMountHitSplit(actor, opts = {}) {
   }
 
   const actorRef = actor.token?.uuid ?? actor.uuid;
-  const buttons = `<div class="card-buttons">`
-    + `<button type="button" data-vedmak="mountStatus" data-actor="${esc(actorRef)}" data-fallback="${esc(actor.uuid)}">Скакун</button>`
-    + (hitMount && opts.skipPanic ? `<button type="button" data-vedmak="mountPanic" data-actor="${esc(actorRef)}" data-fallback="${esc(actor.uuid)}" data-dc="${opts.dc ?? 14}">Паника (СЛ ${opts.dc ?? 14})</button>` : "")
-    + `</div>`;
+  const buttons = `<button type="button" data-vedmak="mountStatus" data-actor="${esc(actorRef)}" data-fallback="${esc(actor.uuid)}">Скакун</button>`
+    + (hitMount && opts.skipPanic ? `<button type="button" data-vedmak="mountPanic" data-actor="${esc(actorRef)}" data-fallback="${esc(actor.uuid)}" data-dc="${opts.dc ?? 14}">Паника (СЛ ${opts.dc ?? 14})</button>` : "");
 
   const card = await postCard(actor, `Верховой бой: попадание (${hitMount ? "Скакун" : "Всадник"})`,
-    `${lines.join("")}${buttons}`,
+    lines.join(""),
     {
       subtitle: `${actor.name} · ${updatedMount.name}`,
       icon: "fa-solid fa-horse",
+      buttons,
       rolls: roll ? [roll] : [],
       flags: { [SYS]: { mountHitSplit: { total, hitMount, incoming, dealt, mount: updatedMount } } },
       messageMode: opts.messageMode ?? defaultMessageMode()
@@ -527,15 +526,14 @@ export async function rollMountPanic(actor, dc = 14, opts = {}) {
   const actorRef = actor.token?.uuid ?? actor.uuid;
   const body = `${opts.reason ? `<p class="dim">${esc(opts.reason)}</p>` : ""}`
     + `${partsText ? `<p class="dim">${partsText}</p>` : ""}`
-    + outcomeHtml
-    + `<div class="card-buttons">`
-    + `<button type="button" data-vedmak="mountStatus" data-actor="${esc(actorRef)}" data-fallback="${esc(actor.uuid)}">Скакун (${updatedMount.hp}/${updatedMount.hpMax} ПЗ)</button>`
-    + (!success ? `<button type="button" data-vedmak="mountPanic" data-actor="${esc(actorRef)}" data-fallback="${esc(actor.uuid)}" data-dc="${resolvedDc}">Успокоить (СЛ ${resolvedDc})</button>` : "")
-    + `</div>`;
+    + outcomeHtml;
+  const panicBtns = `<button type="button" data-vedmak="mountStatus" data-actor="${esc(actorRef)}" data-fallback="${esc(actor.uuid)}">Скакун (${updatedMount.hp}/${updatedMount.hpMax} ПЗ)</button>`
+    + (!success ? `<button type="button" data-vedmak="mountPanic" data-actor="${esc(actorRef)}" data-fallback="${esc(actor.uuid)}" data-dc="${resolvedDc}">Успокоить (СЛ ${resolvedDc})</button>` : "");
 
   const card = await postCard(actor, `Паника скакуна: ${mount.name}`, body, {
     subtitle: `${actor.name} · СЛ ${resolvedDc}`,
     icon: "fa-solid fa-horse-head",
+    buttons: panicBtns,
     rolls,
     flags: { [SYS]: { mountPanic: { success, dc: resolvedDc, total: roll.total, loss, mount: updatedMount } } },
     messageMode: opts.messageMode ?? defaultMessageMode()

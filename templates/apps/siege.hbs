@@ -28,7 +28,7 @@
       </select>
       <button type="button" class="go-btn steel" data-action="loadEstate" data-tooltip="Загрузить РБ, стены, ров, гарнизон и ловушки выбранного владения">Загрузить</button>
       <button type="button" class="go-btn steel" data-action="generateAssault" data-tooltip="Сгенерировать штурм по рангу владения (I–V)">Штурм (Ранг {{s.rank}})</button>
-      <button type="button" class="go-btn steel{{#if showAll}} is-on{{/if}}" data-action="showAll">{{#if showAll}}Видят все ✓{{else}}Показать всем{{/if}}</button>
+      <button type="button" class="go-btn steel{{#if showAll}} is-on{{/if}}" data-action="showAll">{{#if showAll}}Видят все <i class="fa-solid fa-check" aria-hidden="true"></i>{{else}}Показать всем{{/if}}</button>
       <button type="button" class="go-btn blood vd-sg-next-btn" data-action="nextPhase">Следующая фаза →</button>
       <button type="button" class="go-btn steel" data-action="finishSiege" data-tooltip="Подсчитать потери гарнизона (100 кр./боец) и записать повреждения в актёр владения">Завершить</button>
     </div>

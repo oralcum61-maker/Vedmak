@@ -233,7 +233,7 @@
 /* Переключатель подвкладок: колодец, выбранная — выпуклая сталь с киноварной кромкой */
 .application.vedmak .skills-head { flex-wrap: wrap; row-gap: .45rem; }
 .application.vedmak nav.pane-switch {
-  display: inline-flex; flex-wrap: nowrap; flex: 0 0 auto; gap: 2px; padding: 3px; background: var(--vd-well-bg); border: 1px solid #040405; border-radius: 4px; box-shadow: var(--vd-well-shadow);
+  display: inline-flex; flex-wrap: wrap; flex: 0 1 auto; max-width: 100%; gap: 2px; padding: 3px; background: var(--vd-well-bg); border: 1px solid #040405; border-radius: 4px; box-shadow: var(--vd-well-shadow);
 }
 .application.vedmak nav.pane-switch > a {
   display: inline-flex; align-items: center; gap: .45rem; height: 34px; padding: 0 .85rem; font-family: var(--vd-font-head); font-size: .95rem; line-height: 1;
@@ -681,7 +681,10 @@
 }
 .vedmak-dialog.check-dialog .dlg-base:has(.vd-medal)::before, .vedmak-dialog.check-dialog .dlg-base:has(.vd-medal)::after { content: none; }
 .vedmak-dialog.check-dialog .dlg-base .vd-medal { --size: 56px; --rim: 8px; }
-.vedmak-dialog.check-dialog .dlg-base .vd-medal-face b { font-size: 22px; }
+.vedmak-dialog.check-dialog .dlg-base .vd-medal-face b {
+  font-size: 22px; background: none; -webkit-background-clip: border-box; background-clip: border-box;
+  color: var(--vd-silver, #f1ece0); filter: none; text-shadow: 0 1px 0 rgba(0, 0, 0, .95);
+}
 .vedmak-dialog.check-dialog .dlg-base:has(.vd-medal) .cap { font-size: .62rem; letter-spacing: .16em; color: #a8a296; }
 
 .vedmak-dialog.check-dialog .dlg-total { display: flex; align-items: center; gap: .9rem; padding: .85rem 1rem .5rem; }
@@ -1092,8 +1095,8 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
   background: var(--vd-well-bg, #0b0c0e); border: 1px solid #040405; border-radius: 3px; box-shadow: var(--vd-well-shadow);
 }
 .application.vedmak .skills-head :is(.skill-find, .vd-tab-search)::placeholder { color: #7a766e; }
-.application.vedmak .skills-head:has(.pane-switch a.active[data-tab="profession"]) .skill-find,
-.application.vedmak .skills-head:has(.pane-switch a.active[data-tab="race"]) .skill-find,
+.application.vedmak .skills-head:has(.pane-switch a.active[data-tab="profession"]) :is(.skill-find, .vd-search-wrap:has(.skill-find)),
+.application.vedmak .skills-head:has(.pane-switch a.active[data-tab="race"]) :is(.skill-find, .vd-search-wrap:has(.skill-find)),
 .application.vedmak .skills-head:has(.pane-switch a.active[data-tab="race"]) .trained-toggle { display: none; }
 .application.vedmak .skill-line:not(.trained) .vd-notches { visibility: hidden; }
 
@@ -2012,10 +2015,11 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .application.vedmak .vd-search-wrap > i {
   position: absolute; left: 9px; font-size: .72rem; color: #8c867b; pointer-events: none;
 }
-.application.vedmak .skills-head .vd-search-wrap input.vd-tab-search {
+.application.vedmak .skills-head .vd-search-wrap:has(.skill-find) { flex: 0 1 12.5rem; max-width: 14rem; }
+.application.vedmak .skills-head .vd-search-wrap input:is(.vd-tab-search, .skill-find) {
   width: 100%; max-width: none; padding: 0 .6rem 0 1.75rem;
 }
-.application.vedmak .skills-head .vd-search-wrap input.vd-tab-search:focus {
+.application.vedmak .skills-head .vd-search-wrap input:is(.vd-tab-search, .skill-find):focus {
   border-color: var(--vd-field-focus);
 }
 .application.vedmak .vd-search-count {
@@ -2728,7 +2732,7 @@ body.vd-lite .vd-vduel-head { background-image: none; }
 .vd-trophy-img { width: 42px; height: 42px; flex: none; border-radius: 3px; border: 1px solid var(--vd-edge); object-fit: cover; }
 .vd-trophy-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .vd-trophy-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.vd-trophy-top b { font: 600 13px/1.1 var(--vd-font-display); color: var(--vd-silver); }
+.vd-trophy-top b { font: 600 13px/1.1 var(--vd-font-head); color: var(--vd-silver); }
 .vd-trophy-kind { font: 600 9.5px/1 var(--vd-font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--vd-brass-lite); padding: 2px 5px; border-radius: 2px; background: rgba(201, 163, 82, .12); border: 1px solid rgba(201, 163, 82, .24); }
 .vd-trophy-bonus { font-size: 11.5px; color: var(--vd-text-dim); }
 .vd-trophy-active.is-expired .vd-trophy-bonus { color: var(--vd-blood-lite); }
@@ -2753,3 +2757,37 @@ body.vd-lite .vd-vduel-head { background-image: none; }
 }
 .vd-trophy-btn:hover { color: var(--vd-silver); border-color: rgba(201,163,82,.45); }
 .vd-trophy-btn.is-go { color: var(--vd-brass-lite); border-color: rgba(201,163,82,.35); }
+
+/* Лист эффекта: стальная оправа значка, подвал с кованой кнопкой «Сохранить» */
+.application.vedmak.vedmak-effect .vd-header .portrait {
+  padding: 4px; border-radius: 2px;
+  background: #0b0c0e radial-gradient(circle at 50% 42%, rgba(255, 245, 225, .09), transparent 65%);
+  border: 1px solid #040405;
+  box-shadow: 0 0 0 1px #575248, inset 0 2px 6px rgba(0, 0, 0, .85);
+}
+.application.vedmak.vedmak-effect .form-footer {
+  flex: none; display: flex; justify-content: flex-end; gap: 8px;
+  margin-top: auto; padding: 10px 16px 12px;
+  background-color: #131417;
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .05), rgba(0, 0, 0, .28)), var(--vd-s-header);
+  background-size: 100% 100%, 512px 512px;
+  border-top: 1px solid var(--vd-edge, #060708);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 215, .08);
+}
+.application.vedmak.vedmak-effect .form-footer button[type="submit"] {
+  flex: 0 0 auto; min-width: 140px; height: 32px; padding: 0 18px;
+  color: #fff3ea; text-shadow: 0 -1px 0 rgba(60, 10, 0, .6);
+  background-color: var(--vd-blood, #b8432c);
+  background-image: var(--vd-grain), var(--vd-gloss);
+  background-size: 160px 160px, 100% 100%; background-blend-mode: overlay, normal;
+  border: 1px solid #2a0c06; border-radius: 2px;
+  box-shadow: inset 0 1px 0 rgba(255, 215, 195, .42), inset 0 -2px 0 rgba(0, 0, 0, .3), 0 4px 10px -4px rgba(0, 0, 0, .85);
+}
+.application.vedmak.vedmak-effect .form-footer button[type="submit"]:hover { filter: brightness(1.1); }
+.application.vedmak .lore-tab .group-head .inline { display: inline-flex; align-items: center; gap: .35rem; font-size: 11.5px; color: var(--vd-text-dim); white-space: nowrap; }
+.application.vedmak .lore-tab .group-head .inline input { width: 3rem; height: 22px; }
+.application.vedmak .lore-tab .group-head a.tag.post {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 2px;
+  font-size: 11px; color: var(--vd-silver); background: #25262b; border: 1px solid var(--vd-edge);
+}
+.application.vedmak .lore-tab .group-head a.tag.post:hover { border-color: var(--vd-gold); color: #fff; }

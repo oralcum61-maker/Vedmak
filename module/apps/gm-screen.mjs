@@ -1040,7 +1040,9 @@ export async function grantPartyReward(heroes, { ip = 0, ipByActor = null, coins
       const gains = [r.ip ? `+${r.ip} ОУ` : "", r.coins ? `+${r.coins.toLocaleString("ru-RU")} ${esc(r.abbr)}` : ""].filter(Boolean).join(" · ");
       return `<li><b>${esc(r.name)}</b><span>${gains || "—"}</span></li>`;
     }).join("");
-    const badgeVal = totalIp ? (uniformIp !== null ? `+${uniformIp}` : `${totalIp}`) : totalCoins;
+    const badgeVal = totalIp
+      ? (uniformIp !== null ? `+${uniformIp}` : `${totalIp}`)
+      : totalCoins.toLocaleString("ru-RU");
     const badgeCap = totalIp ? (uniformIp !== null ? "ОУ" : "ОУ всего") : esc(cur.abbr);
     await ChatMessage.create({
       speaker: { alias: "Экран ведущего" },
@@ -1048,7 +1050,7 @@ export async function grantPartyReward(heroes, { ip = 0, ipByActor = null, coins
         + `<span class="card-glyph"><i class="fa-solid fa-coins"></i></span>`
         + `<div class="card-ident"><span class="card-name">Награда отряду</span>`
         + `<span class="card-sub">${esc(reason || parts.join(" · "))}</span></div>`
-        + `<div class="card-value">${ringHtml()}<b>${badgeVal}</b><span class="cap">${badgeCap}</span></div></header>`
+        + `<div class="card-value is-pill"><b>${badgeVal}</b><span class="cap">${badgeCap}</span></div></header>`
         + `<div class="card-body"><ul class="vd-rw-chat">${listHtml}</ul></div></div>`,
       flags: { [SYS]: { reward: { ip: uniformIp ?? ipDefault, totalIp, coins: totalCoins, currency: cur.key, split } } }
     });

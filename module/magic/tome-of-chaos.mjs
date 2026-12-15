@@ -1132,9 +1132,9 @@ async function goetiaBreakCheck(message, button) {
     : `+ d10 ${d10.rollValue}${d10.crit ? " (крит!)" : ""}`;
   await ChatMessage.create({
     whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
-    content: `<div class="vedmak-card"><div class="card-head"><b>Разрыв Связывания: ${esc(demon)}</b></div>`
-      + `<p>Сопротивление магии (${bonus} ${rollNote} = <b>${total}</b>) против Связывания <b>${dc}</b>: `
-      + `${broken ? `<b>СВЯЗЬ РАЗОРВАНА!</b> Демон свободен и может нанести удар в удобный момент.${removedNote}` : "<b>Демон не смог разорвать связь.</b>"}</p></div>`,
+    content: `<div class="vedmak-card"><header class="card-head"><span class="card-glyph"><i class="fa-solid fa-link-slash"></i></span><div class="card-ident"><span class="card-name">Разрыв Связывания: ${esc(demon)}</span><span class="card-sub">Гоэтия · сопротивление магии</span></div></header>`
+      + `<div class="card-body"><p>Сопротивление магии (${bonus} ${rollNote} = <b>${total}</b>) против Связывания <b>${dc}</b>: `
+      + `${broken ? `<b>СВЯЗЬ РАЗОРВАНА!</b> Демон свободен и может нанести удар в удобный момент.${removedNote}` : "<b>Демон не смог разорвать связь.</b>"}</p></div></div>`,
     rolls: d10.rolls
   });
 }

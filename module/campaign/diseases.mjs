@@ -4,6 +4,7 @@
 
 import { SYSTEM_ID, esc, refuse, compareRu, partyActors } from "../util.mjs";
 import { asGM, resolveActor, userOwnsAny, notifyUser, doneKey, findRecentMessage, verifiedCheckTotal } from "../core/sockets.mjs";
+import { markButtonDone } from "../core/cards.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import {
@@ -877,9 +878,7 @@ export async function handleDiseaseTickAction(message, button) {
   const actor = resolveActor(button.dataset.actor);
   if (!actor) return;
   await applyDiseaseTick(actor, button.dataset.effectId, { mode: button.dataset.mode || "auto" });
-  button.dataset.done = "1";
-  button.disabled = true;
-  button.textContent = "✓ Тик применён";
+  markButtonDone(button, "Тик применён");
   const key = doneKey(button.dataset.pulseKey || `diseaseTick_${button.dataset.effectId || ""}`);
   if (message && key) {
     await message.update({ [`flags.vedmak.pulseDone.${key}`]: "Тик применён" });

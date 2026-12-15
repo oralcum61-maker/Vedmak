@@ -152,7 +152,7 @@
 .pack-edits .pe-check em { font-style: normal; font-size: 10.5px; color: #cfe0b8; }
 .pack-edits .pe-check i { font-style: normal; font-size: 10.5px; color: #9d968a; }
 .pack-edits .pe-check.other { color: #9d968a; }
-.pack-edits .pe-foot { display: flex; justify-content: flex-end; padding: 10px 16px; box-shadow: inset 0 1px 0 #060607, inset 0 2px 0 rgba(255, 240, 215, .05); }
+.pack-edits .pe-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; padding: 10px 16px; background-color: #131417; background-image: var(--vd-s-header); box-shadow: inset 0 1px 0 #060607, inset 0 2px 0 rgba(255, 240, 215, .05); }
 
 /* Живые цены Континента в умной лавке (PLAN 4.362) */
 .vedmak.storage .st-live-cfg {
