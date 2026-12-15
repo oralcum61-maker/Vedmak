@@ -523,22 +523,22 @@
 .vd-pcheck-bar .seg-neu { height: 100%; background: linear-gradient(90deg, #9a7a36, #e0bd72); }
 
 .vd-pcheck-live {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px;
-  padding: 6px; border-radius: 3px;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px;
+  padding: 5px; border-radius: 3px;
   background-color: #0b0c0e; border: 1px solid #040405;
   box-shadow: inset 0 2px 7px rgba(0, 0, 0, .88), 0 1px 0 rgba(255, 240, 215, .06);
 }
-.vd-pcheck-live.is-compact { grid-template-columns: minmax(0, 1fr); }
 .vd-pcheck-chip {
-  display: flex; align-items: center; gap: 5px; min-width: 0; padding: 4px 7px; border-radius: 2px;
-  font-size: 11px; line-height: 1.25;
+  display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 24px; padding: 3px 8px; border-radius: 2px;
+  font-size: 11.5px; line-height: 1.25;
   background: rgba(26, 27, 32, .85); border: 1px solid #16171b;
   color: #9e978b;
 }
-.vd-pcheck-chip i { flex: none; width: 12px; text-align: center; font-size: 10.5px; color: #757068; }
+.vd-pcheck-chip i { flex: none; width: 13px; text-align: center; font-size: 11px; color: #757068; }
 .vd-pcheck-chip .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vd-pcheck-chip .res {
-  flex: none; font-variant-numeric: tabular-nums; font-size: 11.5px; color: #5b5750;
+.vd-pcheck-chip :is(b, .res) {
+  flex: none; margin-left: auto; white-space: nowrap; word-break: keep-all;
+  font-variant-numeric: tabular-nums; font-size: 11.5px; color: #5b5750;
 }
 .vd-pcheck-chip.ok {
   background: rgba(45, 66, 36, .34); border-color: rgba(127, 154, 108, .55);
@@ -570,6 +570,164 @@
 }
 .vd-pcheck-badges .tag.ok { color: #b7d7a2; border-color: rgba(127, 154, 108, .4); }
 .vd-pcheck-badges .tag.bad { color: #f0b3a2; border-color: rgba(184, 67, 44, .4); }
+
+/* Карточка «Дурная слава» (Wanted / Heat) */
+.chat-message.vedmak-message .vedmak-card.vd-wanted-card .card-head {
+  padding: 11px 14px 8px; gap: 10px;
+}
+.chat-message.vedmak-message .vedmak-card.vd-wanted-card .card-glyph {
+  display: grid; place-items: center; flex: none; width: 40px; height: 40px;
+  border-radius: 3px; border: 1px solid #040405; font-size: 16px;
+  background: #140c0b radial-gradient(circle at 50% 35%, rgba(214, 92, 62, .22), transparent 70%);
+  box-shadow: inset 0 0 0 1px rgba(214, 92, 62, .32), inset 0 2px 8px rgba(0, 0, 0, .85), 0 1px 0 rgba(255, 240, 215, .08);
+  color: #e98a70;
+}
+.chat-message.vedmak-message .vedmak-card.vd-wanted-card.is-clear .card-glyph {
+  background: #0d120c radial-gradient(circle at 50% 35%, rgba(127, 154, 108, .22), transparent 70%);
+  box-shadow: inset 0 0 0 1px rgba(127, 154, 108, .32), inset 0 2px 8px rgba(0, 0, 0, .85), 0 1px 0 rgba(255, 240, 215, .08);
+  color: #9fc489;
+}
+.chat-message.vedmak-message .vedmak-card.vd-wanted-card .card-name {
+  font-size: 1.2rem; line-height: 1.08; color: #f6f1e6;
+}
+.chat-message.vedmak-message .vedmak-card.vd-wanted-card .card-sub {
+  font-size: 11.5px; color: #d6c8aa;
+}
+.vd-wanted-kicker {
+  font-size: 9.5px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase;
+  color: #c9a352; line-height: 1.1; margin-top: -2px;
+}
+.vd-wanted-meter {
+  display: flex; flex-direction: column; gap: 7px; padding: 8px 10px; border-radius: 3px;
+  background: #0b0c0e; border: 1px solid #040405;
+  box-shadow: inset 0 2px 7px rgba(0, 0, 0, .88), 0 1px 0 rgba(255, 240, 215, .06);
+}
+.vd-wanted-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+}
+.vd-wanted-flow {
+  display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums;
+}
+.vd-wanted-flow .prev { font-size: 13px; color: #8c867b; }
+.vd-wanted-flow i { font-size: 11px; color: #6f6b62; }
+.vd-wanted-flow .next { font-family: var(--vd-font-head); font-weight: 400; font-size: 20px; line-height: 1; color: #f6f1e6; }
+.vd-wanted-delta {
+  padding: 1px 6px; border-radius: 2px; font-size: 11px; font-weight: 600;
+  border: 1px solid #040405;
+}
+.vd-wanted-delta.up { background: rgba(154, 48, 30, .42); color: #ffb9a8; border-color: rgba(204, 91, 67, .5); }
+.vd-wanted-delta.down { background: rgba(45, 76, 38, .42); color: #bfe0aa; border-color: rgba(127, 154, 108, .5); }
+.vd-wanted-lvl {
+  padding: 2px 7px; border-radius: 2px; font-size: 11px; font-weight: 600;
+  background: #17181c; border: 1px solid rgba(201, 163, 82, .35); color: #e8c97a;
+}
+.vd-wanted-card.is-high .vd-wanted-lvl {
+  background: rgba(96, 28, 20, .42); border-color: rgba(214, 92, 62, .52); color: #ffc2b3;
+}
+.vd-wanted-card.is-clear .vd-wanted-lvl {
+  background: rgba(42, 64, 34, .36); border-color: rgba(127, 154, 108, .48); color: #cfe8be;
+}
+.vd-wanted-segs {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px;
+}
+.vd-wanted-segs i {
+  display: block; height: 6px; border-radius: 1px; background: #181a1f; border: 1px solid #040405;
+}
+.vd-wanted-segs i.on {
+  background: linear-gradient(90deg, #a83c27, #dd6b4f);
+  box-shadow: 0 0 6px rgba(214, 92, 62, .35);
+}
+.vd-wanted-segs i.half {
+  background: linear-gradient(90deg, #b84b34 0 50%, #181a1f 50% 100%);
+}
+.vd-wanted-reason {
+  display: flex; align-items: flex-start; gap: 6px; font-size: 11.5px; line-height: 1.35;
+  color: #cfc6b2; font-style: italic; padding: 0 2px;
+}
+.vd-wanted-reason i { margin-top: 2px; font-size: 10.5px; color: #c9a352; flex: none; }
+.vd-wanted-info {
+  display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border-radius: 3px;
+  background: #0b0c0e; border: 1px solid #040405;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .85), 0 1px 0 rgba(255, 240, 215, .06);
+}
+.vd-wanted-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  font-size: 11.5px;
+}
+.vd-wanted-row .k { color: #a8a296; display: inline-flex; align-items: center; gap: 5px; }
+.vd-wanted-row .k i { color: #e2806b; font-size: 11px; }
+.vd-wanted-row b { color: #f6b6a7; font-weight: 600; }
+.vd-wanted-fx { margin: 0; font-size: 11.5px; line-height: 1.4; color: #d6d0c2; }
+.vd-wanted-clear {
+  display: flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 3px;
+  font-size: 11.5px; color: #cfe8be;
+  background: rgba(42, 64, 34, .28); border: 1px solid rgba(127, 154, 108, .42);
+}
+
+/* Карточка игр в таверне (vd-tavern-card) */
+.chat-message.vedmak-message .vedmak-card.vd-tavern-card .card-head {
+  padding: 11px 14px 8px; gap: 10px;
+}
+.chat-message.vedmak-message .vedmak-card.vd-tavern-card .card-glyph {
+  display: grid; place-items: center; flex: none; width: 40px; height: 40px;
+  border-radius: 3px; border: 1px solid #040405; font-size: 16px;
+  background: #14100a radial-gradient(circle at 50% 35%, rgba(201, 163, 82, .2), transparent 70%);
+  box-shadow: inset 0 0 0 1px rgba(201, 163, 82, .32), inset 0 2px 8px rgba(0, 0, 0, .85), 0 1px 0 rgba(255, 240, 215, .08);
+  color: #e8c97a;
+}
+.chat-message.vedmak-message .vedmak-card.vd-tavern-card.is-secret .card-glyph {
+  background: #140d15 radial-gradient(circle at 50% 35%, rgba(166, 134, 212, .22), transparent 70%);
+  box-shadow: inset 0 0 0 1px rgba(166, 134, 212, .32), inset 0 2px 8px rgba(0, 0, 0, .85), 0 1px 0 rgba(255, 240, 215, .08);
+  color: #cab6ec;
+}
+.chat-message.vedmak-message .vedmak-card.vd-tavern-card .card-name {
+  font-size: 1.18rem; line-height: 1.08; color: #f6f1e6;
+}
+.chat-message.vedmak-message .vedmak-card.vd-tavern-card .card-sub {
+  font-size: 11px; color: #c7bba4;
+}
+.vd-tav-meta {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+}
+.vd-tav-kicker {
+  font-size: 9.5px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase;
+  color: #c9a352; line-height: 1.1;
+}
+.vd-tavern-card.is-secret .vd-tav-kicker { color: #b7a3de; }
+.vd-tav-pills { display: inline-flex; align-items: center; gap: 5px; }
+.vd-tav-pill {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 2px;
+  font-size: 10.5px; font-weight: 600; color: #cfc8b8;
+  background: #141518; border: 1px solid #040405;
+}
+.vd-tav-pill.gold { color: #f0d68f; border-color: rgba(201, 163, 82, .38); }
+.vd-tav-lines {
+  display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 3px;
+  background: #0b0c0e; border: 1px solid #040405;
+  box-shadow: inset 0 2px 7px rgba(0, 0, 0, .88), 0 1px 0 rgba(255, 240, 215, .06);
+}
+.vd-tav-row {
+  display: flex; align-items: flex-start; gap: 7px; padding: 5px 8px; border-radius: 2px;
+  font-size: 12px; line-height: 1.38; color: #d6d0c2;
+  background: rgba(24, 25, 30, .75); border: 1px solid #16171b;
+}
+.vd-tav-row i { flex: none; width: 13px; margin-top: 2px; text-align: center; font-size: 11px; color: #a8987d; }
+.vd-tav-row b { color: #f6f1e6; }
+.vd-tav-row.is-win {
+  background: rgba(45, 66, 36, .32); border-color: rgba(127, 154, 108, .5);
+  box-shadow: inset 0 0 0 1px rgba(140, 179, 116, .22); color: #e2eed8;
+}
+.vd-tav-row.is-win i { color: #9fc489; }
+.vd-tav-row.is-loss {
+  background: rgba(96, 30, 22, .3); border-color: rgba(184, 67, 44, .5);
+  box-shadow: inset 0 0 0 1px rgba(204, 91, 67, .22); color: #f5d8d0;
+}
+.vd-tav-row.is-loss i { color: #e2806b; }
+.vd-tav-row.is-warn {
+  background: rgba(84, 66, 28, .26); border-color: rgba(201, 163, 82, .45);
+  box-shadow: inset 0 0 0 1px rgba(201, 163, 82, .18); color: #f1e6cc;
+}
+.vd-tav-row.is-warn i { color: #e8c97a; }
 .chat-message .vedmak-card .vd-rw-chat { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .chat-message .vedmak-card .vd-rw-chat li {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 7px; border-radius: 2px;

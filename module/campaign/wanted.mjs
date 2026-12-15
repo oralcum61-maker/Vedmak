@@ -295,12 +295,39 @@ export async function adjustHeat(regionKey, delta, reason = "", { actor = null, 
 
   if (!silent && next !== prev) {
     const info = heatLevelInfo(next);
-    const sign = effDelta > 0 ? `+${effDelta}` : `${effDelta}`;
-    await utilPostCard(a, `Дурная слава (${a.name}): ${regionLabel(key)}`,
-      `<p><b>${esc(a.name)}</b> · <b>${esc(regionLabel(key))}</b>: ${prev} → <b>${next}</b> (${sign}) · <b>Ур. ${info.level} — ${esc(info.label)}</b>.</p>`
-      + (reason ? `<p class="hint">${esc(reason)}</p>` : "")
-      + (info.level > 0 ? `<p><small>Силы преследования: <b>${esc(info.forces)}</b>. ${esc(info.effect)}</small></p>` : ""),
-      { icon: "fa-solid fa-fire" });
+    const actualDelta = Math.round((next - prev) * 10) / 10;
+    const sign = actualDelta > 0 ? `+${actualDelta}` : `${actualDelta}`;
+    const deltaCls = actualDelta > 0 ? "up" : "down";
+    const toneCls = next <= 0 ? "is-clear" : info.level >= 3 ? "is-high" : "is-warn";
+    const segsHtml = [1, 2, 3, 4, 5].map(n => {
+      const cls = next >= n ? "on" : (next >= n - 0.5 ? "half" : "");
+      return `<i class="${cls}" aria-hidden="true"></i>`;
+    }).join("");
+    const body = `<div class="vd-wanted-kicker">Дурная слава · Розыск в регионе</div>
+      <div class="vd-wanted-meter">
+        <div class="vd-wanted-top">
+          <div class="vd-wanted-flow">
+            <span class="prev">${prev}</span>
+            <i class="fa-solid fa-arrow-right-long" aria-hidden="true"></i>
+            <b class="next">${next}</b>
+            <span class="vd-wanted-delta ${deltaCls}">${sign}</span>
+          </div>
+          <span class="vd-wanted-lvl">Ур. ${info.level} · ${esc(info.label)}</span>
+        </div>
+        <div class="vd-wanted-segs" aria-label="Шкала Дурной славы ${next} из 5">${segsHtml}</div>
+      </div>`
+      + (reason ? `<div class="vd-wanted-reason"><i class="fa-solid fa-feather-pointed" aria-hidden="true"></i><span>${esc(reason)}</span></div>` : "")
+      + (info.level > 0
+        ? `<div class="vd-wanted-info">
+            <div class="vd-wanted-row"><span class="k"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Преследователи</span><b>${esc(info.forces)}</b></div>
+            <p class="vd-wanted-fx">${esc(info.effect)}</p>
+          </div>`
+        : `<div class="vd-wanted-clear"><i class="fa-solid fa-check" aria-hidden="true"></i> Преследование снято — регион чист</div>`);
+    await utilPostCard(a, `${regionLabel(key)}`, body, {
+      subtitle: a.name,
+      icon: "fa-solid fa-fire",
+      cls: `vd-wanted-card ${toneCls}`
+    });
   }
   return regionWanted(key, a);
 }

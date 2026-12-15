@@ -852,6 +852,36 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* -------------------------------- Ходы -------------------------------- */
 
+  static #classifyLine(raw) {
+    const plain = String(raw ?? "").replace(/<[^>]*>/g, "").toLowerCase();
+    if (/задел\s+руку|проигра|выбыва|сда[ёе]тся|рухнул|упал|свалил|перебрал|провал|уста[ёе]т|пойма|ошиб|сорвал/.test(plain)) {
+      return { tone: "loss", icon: "fa-solid fa-xmark" };
+    }
+    if (/побед|выигр|забирает\s+банк|чист|чемпион|получа[ею]т\s+\d|устоял|сорвал\s+куш|триумф/.test(plain)) {
+      return { tone: "win", icon: "fa-solid fa-trophy" };
+    }
+    if (/ускорен|сложност|сл\s*\d|штраф|ставк|банк|раунд|парти|повыше|ва-банк|шулер/.test(plain)) {
+      return { tone: "warn", icon: "fa-solid fa-bolt" };
+    }
+    return { tone: "info", icon: "fa-solid fa-beer-mug-empty" };
+  }
+
+  #formatChatBody(lines, { secret = false } = {}) {
+    const pot = Number(this.tavernState?.pot) || 0;
+    const round = Number(this.tavernState?.round) || 0;
+    const kicker = secret ? "Таверна · Тайный сговор" : "Корчма · Застольная игра";
+    const metaBadges = [
+      round > 0 && !secret ? `<span class="vd-tav-pill"><i class="fa-regular fa-flag" aria-hidden="true"></i> Раунд ${round}</span>` : "",
+      pot > 0 && !secret ? `<span class="vd-tav-pill gold"><i class="fa-solid fa-coins" aria-hidden="true"></i> Банк: ${pot} кр.</span>` : ""
+    ].filter(Boolean).join("");
+    const rows = lines.map(l => {
+      const { tone, icon } = TavernApp.#classifyLine(l);
+      return `<div class="vd-tav-row is-${tone}"><i class="${icon}" aria-hidden="true"></i><span>${l}</span></div>`;
+    }).join("");
+    return `<div class="vd-tav-meta"><span class="vd-tav-kicker">${kicker}</span>${metaBadges ? `<span class="vd-tav-pills">${metaBadges}</span>` : ""}</div>`
+      + `<div class="vd-tav-lines">${rows}</div>`;
+  }
+
   async #post(lines, rolls = []) {
     if (this.tavernState.done && this.tavernState.pot && !this.tavernState.settled) {
       lines.push(...(await this.#settle(this.players.find(p => p.uuid === this.tavernState.winner) ?? null)));
@@ -859,8 +889,8 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (lines.length) {
       this.log.push(...lines);
       const actor = resolveActor(this.players[0]?.uuid);
-      await postCard(actor, `Таверна: ${this.cfg.label}`, lines.map(l => `<p>${l}</p>`).join(""),
-        { icon: this.cfg.icon, rolls: rolls.length ? rolls : undefined });
+      await postCard(actor, this.cfg.label, this.#formatChatBody(lines),
+        { icon: this.cfg.icon, cls: "vd-tavern-card", subtitle: actor?.name ?? "", rolls: rolls.length ? rolls : undefined });
     }
     this.render();
   }
@@ -1051,7 +1081,7 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
           speaker: cheaterActor ? ChatMessage.getSpeaker({ actor: cheaterActor }) : ChatMessage.getSpeaker(),
           whisper,
           rolls: res.rolls?.length ? res.rolls : undefined,
-          content: `<div class="vedmak-card"><header class="card-head"><span class="card-glyph"><i class="${this.cfg.icon}"></i></span><div class="card-ident"><span class="card-name">Таверна: тайное шулерство</span></div></header><div class="card-body">${secretLines.map(l => `<p>${l}</p>`).join("")}</div></div>`
+          content: `<div class="vedmak-card vd-tavern-card is-secret"><header class="card-head"><span class="card-glyph" aria-hidden="true"><i class="${this.cfg.icon}"></i></span><div class="card-ident"><span class="card-name">Тайное шулерство</span><span class="card-sub">${esc(cheaterActor?.name ?? this.cfg.label)}</span></div></header><div class="card-body">${this.#formatChatBody(secretLines, { secret: true })}</div></div>`
         });
       }
       this.render();

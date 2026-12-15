@@ -718,7 +718,7 @@ export function renderLivePromptCheckHtml(st) {
   const chipHtml = (name, r) => {
     if (!r) {
       return `<div class="vd-pcheck-chip wait" title="${esc(name)}">
-        <i class="fa-regular fa-hourglass-half" aria-hidden="true"></i>
+        <i class="fa-regular fa-clock" aria-hidden="true"></i>
         <span class="nm">${esc(name)}</span>
         <span class="res">—</span>
       </div>`;
@@ -737,8 +737,9 @@ export function renderLivePromptCheckHtml(st) {
     ...extraRolled.map(([, r]) => chipHtml(r.name, r))
   ];
   const rosterHtml = rows.length
-    ? `<div class="vd-pcheck-live${rows.length <= 3 ? " is-compact" : ""}">${rows.join("")}</div>`
+    ? `<div class="vd-pcheck-live">${rows.join("")}</div>`
     : "";
+  const subText = st.sub || (hasDc ? `Сложность ${st.dc}` : "Открытая проверка");
 
   const divLabel = totalTargets
     ? `Отряд · <b>${rolled}</b> / ${totalTargets}`
@@ -771,7 +772,7 @@ export function renderLivePromptCheckHtml(st) {
       <div class="card-ident">
         <span class="vd-pcheck-kicker">Запрос проверки</span>
         <span class="card-name">${esc(st.label)}</span>
-        <span class="card-sub">${esc(st.sub)}</span>
+        <span class="card-sub">${esc(subText)}</span>
       </div>
       ${hasDc ? `<div class="card-value">${ringHtml()}<b>${st.dc}</b><span class="cap">СЛ</span></div>` : ""}
     </header>

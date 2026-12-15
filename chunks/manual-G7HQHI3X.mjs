@@ -1,0 +1,2 @@
+/* vedmak Radmin VPN bundle (code-split) — built from vedmak.mjs */
+import{e65_a as a,e65_b as b,e65_c as c,e65_d as d,e65_e as e}from"./core-A2CA29BD.mjs";import{a as f,b as g,c as h,d as i,e as j,f as k,g as l,h as m,i as n}from"./chunk-2HWOZI7Y.mjs";export{a as AIM_MAX,f as DAMAGE_STATUSES,i as MAX_PLAYER_MANUAL_DAMAGE,d as aimBonus,c as aimMaxFor,m as aimTurn,e as clearAim,h as computeManual,j as executeManualDamageAsGM,b as hunterAimInfo,g as manualDamage,k as requestUndoManualDamage,n as restDays,l as restTurn};

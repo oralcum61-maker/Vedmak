@@ -87,10 +87,21 @@ export function withRareCss(Cls, extraLoader = null) {
 /** Подгрузить редкие стили, если в чате отрендерилась карточка редкого модуля (неделя поселения, битва, охота, экран ведущего). */
 export function registerRareChatCssHook() {
   const RARE_CARD_SEL = ".vedmak-card.settlement-week, .vedmak-card.settlement-event, .vedmak-card.battle-round, .vedmak-card.hp-card, .vedmak-card.gs-reward-card, .vedmak-card .gmc-rows, .vedmak-card .gmt-lines, .vedmak-card.vd-cn-card, .vedmak-card.lifepath-roll, .vedmak-card .lp-chat-row, .vedmak-card .vd-chat-acts, .vedmak-card.vd-swarm-card, .vedmak-card.vd-tloot-card, .vedmak-card.vd-clock-card, .vedmak-card .vd-pcheck-live";
-  Hooks.on("renderChatMessageHTML", (_message, html) => {
-    if (rareCssLoaded) return;
+  Hooks.on("renderChatMessageHTML", (message, html) => {
     const root = html instanceof HTMLElement ? html : html?.[0];
-    if (root?.querySelector?.(RARE_CARD_SEL)) ensureRareCss();
+    if (!root) return;
+    if (!rareCssLoaded && root.querySelector?.(RARE_CARD_SEL)) ensureRareCss();
+    const promptState = message?.flags?.[SYS]?.gmPromptCheck;
+    const oldPromptCard = promptState ? root.querySelector?.(".vedmak-card.gs-prompt-card") : null;
+    if (oldPromptCard && (Array.isArray(promptState.heroes) || promptState.results)) {
+      import("./gm-quick-actions.mjs").then(({ renderLivePromptCheckHtml }) => {
+        if (!oldPromptCard.isConnected) return;
+        const tpl = document.createElement("template");
+        tpl.innerHTML = renderLivePromptCheckHtml(promptState);
+        const fresh = tpl.content.firstElementChild;
+        if (fresh) oldPromptCard.replaceWith(fresh);
+      }).catch(() => {});
+    }
   });
 }
 
