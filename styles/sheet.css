@@ -2009,9 +2009,21 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
   display: flex; align-items: center; gap: .55rem; margin-bottom: .5rem;
 }
 .application.vedmak .vd-search-wrap {
-  position: relative; display: inline-flex; align-items: center; flex: 1 1 12rem; max-width: 22rem;
+  position: relative; display: inline-flex; align-items: center; flex: 1 1 12rem; max-width: none;
 }
-.application.vedmak .craft-head .vd-search-wrap { flex: 1 1 9.5rem; max-width: 14.5rem; }
+.application.vedmak .craft-head { gap: .45rem; }
+.application.vedmak .craft-head .vd-search-wrap { flex: 1 1 8.5rem; max-width: 13.5rem; }
+.application.vedmak .vd-tab-catalog.go-btn {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: auto; height: 28px; margin: 0; padding: 0 11px; gap: 6px; white-space: nowrap;
+  font-family: var(--vd-font-body); font-size: 11px; font-weight: 600;
+  letter-spacing: .12em; text-transform: uppercase; line-height: 1;
+  color: var(--vd-text); background-color: #2a2c31;
+  background-image: linear-gradient(180deg, rgba(255, 245, 225, .1), rgba(0, 0, 0, .28));
+  border: 1px solid #060708; border-radius: 2px;
+  box-shadow: var(--vd-lift-sm); text-shadow: 0 1px 0 rgba(0, 0, 0, .8);
+}
+.application.vedmak .vd-tab-catalog.go-btn:hover { filter: brightness(1.12); }
 .application.vedmak .vd-search-wrap > i {
   position: absolute; left: 9px; font-size: .72rem; color: #8c867b; pointer-events: none;
 }

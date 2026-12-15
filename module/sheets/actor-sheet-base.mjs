@@ -34,7 +34,7 @@ import {
   onControlCheck, onRam, onGrappleManeuver, onEscapeGrapple,
   onVerbalAction, onDuelReset, onDuelIndulgence,
   onCtSpendReaction, onCtTrainTechnique, onCtUseReaction, onCtRollMishap,
-  onCtOpenCatalog, onCtToggleArmorLimb, onCtToggleArmorVisor,
+  onCtOpenCatalog, onOpenCatalog, onCtToggleArmorLimb, onCtToggleArmorVisor,
   onCastSpell, onOpenRitualMaster, onEndMaintained, onRemoveHex,
   onDimeritiumTouch, onDimeritiumEnd,
   onChaosLeyLine, onChaosLeyDisconnect, onChaosGift, onChaosGiftUse, onChaosGoetia
@@ -162,6 +162,7 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       ctUseReaction: onCtUseReaction,
       ctRollMishap: onCtRollMishap,
       ctOpenCatalog: onCtOpenCatalog,
+      openCatalog: onOpenCatalog,
       ctToggleArmorLimb: onCtToggleArmorLimb,
       ctToggleArmorVisor: onCtToggleArmorVisor,
       openBank: onOpenBank,

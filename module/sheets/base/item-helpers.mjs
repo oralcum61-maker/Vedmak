@@ -370,8 +370,27 @@ export async function onCtRollMishap(event) {
   await rollMishap(this.actor, { skipDialog: event.shiftKey });
 }
 
+export function openCatalogForActor(actor, tab = "gear") {
+  game.vedmak?.browser?.open?.({ tab, actor });
+}
+
 export function onCtOpenCatalog() {
-  game.vedmak?.browser?.open?.({ tab: "techniques", actor: this.actor });
+  openCatalogForActor(this.actor, "techniques");
+}
+
+const CRAFT_CATALOG_TABS = {
+  alchemy: "alchemy",
+  recipes: "recipes",
+  components: "components",
+  enhancements: "enhancements"
+};
+
+export function onOpenCatalog(_event, target) {
+  const raw = target?.dataset?.tab;
+  const tab = raw === "craft"
+    ? (CRAFT_CATALOG_TABS[this.tabGroups?.craft] ?? "alchemy")
+    : (raw || "gear");
+  openCatalogForActor(this.actor, tab);
 }
 
 export async function onCtToggleArmorLimb(_event, target) {
