@@ -50,11 +50,16 @@ export function maintainedZonesOf(actor, item) {
 /** Последняя карточка сотворения этого заклинания этим заклинателем. */
 function lastCastMessage(actor, itemId) {
   if (!actor) return null;
-  return game.messages.contents.findLast(m => {
+  const msgs = game.messages?.contents ?? [];
+  for (let i = msgs.length - 1, lim = Math.max(0, msgs.length - 400); i >= lim; i--) {
+    const m = msgs[i];
     const a = m.flags?.vedmak?.attack;
-    return a?.spell?.itemId === itemId && !m.flags.vedmak.cast?.repeat
-      && (a.attacker.actorUuid === actor.uuid || resolveActor(a.attacker.tokenUuid) === actor);
-  }) ?? null;
+    if (a?.spell?.itemId === itemId && !m.flags.vedmak.cast?.repeat
+      && (a.attacker.actorUuid === actor.uuid || resolveActor(a.attacker.tokenUuid) === actor)) {
+      return m;
+    }
+  }
+  return null;
 }
 
 /**

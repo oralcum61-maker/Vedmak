@@ -78,19 +78,40 @@ export async function openBatchTokenDialog() {
     rejectClose: false
   });
   if (!res || res === "cancel") return null;
-  let updated = 0;
+  const worldActorUpdates = [];
+  const synthTasks = [];
+  const statusTasks = [];
+  const tokenUpdates = [];
+  const actorsSeen = new Set();
   for (const t of tokens) {
     const a = t.actor;
-    if (a) {
-      if (res.hpDelta) await adjustVital(a, "hp", res.hpDelta);
-      if (res.staDelta) await adjustVital(a, "sta", res.staDelta);
-      if (res.statusId) await a.toggleStatusEffect(res.statusId, { active: res.statusMode === "add" });
+    if (a && !actorsSeen.has(a.uuid)) {
+      actorsSeen.add(a.uuid);
+      const patch = {};
+      if (res.hpDelta) {
+        const cur = Number(a.system?.hp?.value ?? 0);
+        const max = Number(a.system?.hp?.max ?? 0);
+        patch["system.hp.value"] = Math.min(max || 999, cur + res.hpDelta);
+      }
+      if (res.staDelta) {
+        const cur = Number(a.system?.sta?.value ?? 0);
+        const max = Number(a.system?.sta?.max ?? 0);
+        patch["system.sta.value"] = Math.max(0, Math.min(max || 999, cur + res.staDelta));
+      }
+      if (Object.keys(patch).length) {
+        if (!a.isToken) worldActorUpdates.push({ _id: a.id, ...patch });
+        else synthTasks.push(a.update(patch));
+      }
+      if (res.statusId) statusTasks.push(a.toggleStatusEffect(res.statusId, { active: res.statusMode === "add" }));
     }
-    if (res.toggleHidden) await t.document.update({ hidden: !t.document.hidden });
-    updated++;
+    if (res.toggleHidden) tokenUpdates.push({ _id: t.document.id, hidden: !t.document.hidden });
   }
-  ui.notifications.info(`Применено к токенам: ${updated}.`);
-  return updated;
+  const jobs = [...synthTasks, ...statusTasks];
+  if (worldActorUpdates.length) jobs.push(Actor.implementation.updateDocuments(worldActorUpdates));
+  if (tokenUpdates.length && canvas?.scene) jobs.push(canvas.scene.updateEmbeddedDocuments("Token", tokenUpdates));
+  await Promise.all(jobs);
+  ui.notifications.info(`Применено к токенам: ${tokens.length}.`);
+  return tokens.length;
 }
 
 /** Сгруппировать инициативу одинаковых врагов в бою (например, «Утопец (1)..(4)» ходят подряд). */

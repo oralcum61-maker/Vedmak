@@ -5,7 +5,10 @@
 import { resolveActor } from "../../core/sockets.mjs";
 import { esc } from "../../util.mjs";
 import { playSound } from "../../fx/sounds.mjs";
-import { skillCheck } from "./common.mjs";
+import {
+  skillCheck, normalizeCurrency, currencyInfo, currencyGenitive,
+  formatCoins, addToBag, bagTotalCount, formatBag
+} from "./common.mjs";
 
 const POKER_RANKS = ["ничего", "пара", "две пары", "сет", "малый стрит", "большой стрит", "фулл-хаус", "каре", "покер"];
 /** Точки грани d6 в сетке 3×3. */
@@ -58,12 +61,19 @@ export function comparePoker(a, b) {
 }
 
 /** Контекст покера 2.0 для шаблона стола. */
-export function buildPokerContext({ players, state, seat, matchMode = false }) {
+export function buildPokerContext({ players, state, seat, matchMode = false, tableCurrency = "crowns" }) {
   const pending = state.pendingRaise ?? null;
   const isMatch = !!(state.started ? state.matchMode : matchMode);
+  const raiseCur = normalizeCurrency(state.currency ?? tableCurrency);
+  const raiseInfo = currencyInfo(raiseCur);
+  const callCur = normalizeCurrency(pending?.currency ?? raiseCur);
+  const callInfo = currencyInfo(callCur);
   const pokerSeat = (p, opp) => {
     if (!p) return null;
     const base = seat(p);
+    const actorMoney = resolveActor(p.uuid)?.system?.money ?? null;
+    const raiseWallet = actorMoney ? Number(actorMoney[raiseCur] ?? 0) : 0;
+    const callWallet = actorMoney ? Number(actorMoney[callCur] ?? 0) : 0;
     const fresh = p.fresh ?? [];
     const ev = p.dice ? pokerEval(p.dice) : null;
     const scoreSet = new Set(ev?.scoringIndices ?? []);
@@ -71,9 +81,9 @@ export function buildPokerContext({ players, state, seat, matchMode = false }) {
     const canReroll = !!p.dice && !p.acted && !state.shown && !pending && !state.done;
     const selCount = p.sel?.length ?? 0;
     const raisesDone = p.raises ?? 0;
-    const canRaise = canReroll && base.hasWallet && (base.crowns ?? 0) >= RAISE_STEPS[0] && raisesDone < 2 && !!opp;
+    const canRaise = canReroll && !!actorMoney && raiseWallet >= RAISE_STEPS[0] && raisesDone < 2 && !!opp;
     const mustAnswerRaise = !!pending && pending.toUuid === p.uuid && !state.shown && !state.done;
-    const canCallRaise = mustAnswerRaise && base.hasWallet && (base.crowns ?? 0) >= pending.amount;
+    const canCallRaise = mustAnswerRaise && !!actorMoney && callWallet >= pending.amount;
     const oppCaught = !!(opp?.cheatCheck?.caught && !opp?.cheatCheck?.exposed && !state.shown && !state.done);
     const rollAnimAll = state.justRolled && !p.acted;
 
@@ -99,10 +109,14 @@ export function buildPokerContext({ players, state, seat, matchMode = false }) {
       selCount,
       canRaise,
       raiseSteps: canRaise
-        ? RAISE_STEPS.map(amt => ({ amt, disabled: (base.crowns ?? 0) < amt }))
+        ? RAISE_STEPS.map(amt => ({ amt, abbr: raiseInfo.abbr, disabled: raiseWallet < amt }))
         : [],
+      raiseCurrencyAbbr: raiseInfo.abbr,
+      raiseCurrencyLabel: currencyGenitive(raiseCur),
       mustAnswerRaise,
       canCallRaise,
+      callCurrencyAbbr: callInfo.abbr,
+      callCurrencyLabel: currencyGenitive(callCur),
       raiseAmount: pending?.amount ?? 0,
       raiseByName: pending?.byName ?? "",
       matchGems: isMatch ? [0, 1].map(n => ({ on: (p.matchWins ?? 0) > n })) : [],
@@ -220,32 +234,36 @@ export function standPoker(players, state, uuid) {
 }
 
 /** Повысить ставку между первым броском и перебросом. */
-export async function raisePoker({ players, state, uuid, amount, pay }) {
+export async function raisePoker({ players, state, uuid, amount, pay, currency = "crowns" }) {
   if (!state.rolled || state.shown || state.done || state.pendingRaise) return null;
   const p = players.find(x => x.uuid === uuid);
   const opp = players.find(x => x.uuid !== uuid);
   const amt = Math.trunc(Number(amount) || 0);
   if (!p || !opp || p.acted || (p.raises ?? 0) >= 2 || amt <= 0 || amt > 500) return null;
+  const raiseCur = normalizeCurrency(state.currency ?? currency);
+  const rInfo = currencyInfo(raiseCur);
   const X = resolveActor(p.uuid);
-  if (!X?.system?.money || (X.system.money.crowns ?? 0) < amt) {
-    ui.notifications.warn(`У ${p.name} не хватает крон для повышения на ${amt} кр.`);
+  if (!X?.system?.money || (X.system.money[raiseCur] ?? 0) < amt) {
+    ui.notifications.warn(`У ${p.name} не хватает ${currencyGenitive(raiseCur)} для повышения на ${amt} ${rInfo.abbr}`);
     return null;
   }
-  const res = await pay(p, -amt);
+  const res = await pay(p, -amt, raiseCur);
   const taken = res?.ok ? Math.abs(Number(res.applied) || 0) : 0;
   if (!res?.ok || res.debt > 0 || taken < amt) {
-    if (taken > 0) await pay(p, taken);
-    ui.notifications.warn(`Не удалось списать повышение ${amt} кр. у ${p.name}.`);
+    if (taken > 0) await pay(p, taken, raiseCur);
+    ui.notifications.warn(`Не удалось списать повышение ${amt} ${rInfo.abbr} у ${p.name}.`);
     return null;
   }
   playSound("ui-coin");
   state.justRolled = false;
+  p.paidBag = addToBag(p.paidBag, raiseCur, taken);
   p.paid = (p.paid ?? 0) + taken;
   p.raises = (p.raises ?? 0) + 1;
-  state.pot = (state.pot ?? 0) + taken;
-  state.pendingRaise = { by: p.uuid, byName: p.name, amount: taken, toUuid: opp.uuid };
+  state.potBag = addToBag(state.potBag, raiseCur, taken);
+  state.pot = bagTotalCount(state.potBag);
+  state.pendingRaise = { by: p.uuid, byName: p.name, amount: taken, currency: raiseCur, toUuid: opp.uuid };
   return {
-    lines: [`${esc(p.name)} повышает ставку на <b>+${taken} крон</b> (в банке ${state.pot} кр.). Ход за ${esc(opp.name)}: уравнять или пас.`]
+    lines: [`${esc(p.name)} повышает ставку на <b>+${formatCoins(taken, raiseCur)}</b> (в банке ${formatBag(state.potBag, { short: true })}). Ход за ${esc(opp.name)}: уравнять или пас.`]
   };
 }
 
@@ -256,25 +274,29 @@ export async function callPoker({ players, state, uuid, pay }) {
   const opp = players.find(x => x.uuid === uuid);
   if (!opp) return null;
   const amt = pending.amount;
+  const callCur = normalizeCurrency(pending.currency ?? state.currency);
+  const cInfo = currencyInfo(callCur);
   const X = resolveActor(opp.uuid);
-  if (!X?.system?.money || (X.system.money.crowns ?? 0) < amt) {
-    ui.notifications.warn(`У ${opp.name} не хватает ${amt} кр., чтобы уравнять — придётся нажать «Пас».`);
+  if (!X?.system?.money || (X.system.money[callCur] ?? 0) < amt) {
+    ui.notifications.warn(`У ${opp.name} не хватает ${amt} ${cInfo.abbr}, чтобы уравнять — придётся нажать «Пас».`);
     return null;
   }
-  const res = await pay(opp, -amt);
+  const res = await pay(opp, -amt, callCur);
   const taken = res?.ok ? Math.abs(Number(res.applied) || 0) : 0;
   if (!res?.ok || res.debt > 0 || taken < amt) {
-    if (taken > 0) await pay(opp, taken);
-    ui.notifications.warn(`Не удалось списать ${amt} кр. у ${opp.name}.`);
+    if (taken > 0) await pay(opp, taken, callCur);
+    ui.notifications.warn(`Не удалось списать ${amt} ${cInfo.abbr} у ${opp.name}.`);
     return null;
   }
   playSound("ui-coin");
   state.justRolled = false;
+  opp.paidBag = addToBag(opp.paidBag, callCur, taken);
   opp.paid = (opp.paid ?? 0) + taken;
-  state.pot = (state.pot ?? 0) + taken;
+  state.potBag = addToBag(state.potBag, callCur, taken);
+  state.pot = bagTotalCount(state.potBag);
   state.pendingRaise = null;
   return {
-    lines: [`${esc(opp.name)} уравнивает ставку (<b>+${taken} крон</b>, банк — <b>${state.pot} крон</b>).`]
+    lines: [`${esc(opp.name)} уравнивает ставку (<b>+${formatCoins(taken, callCur)}</b>, банк — <b>${formatBag(state.potBag)}</b>).`]
   };
 }
 

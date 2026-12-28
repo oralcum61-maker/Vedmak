@@ -16,8 +16,24 @@ export const compareRu = (a, b) => RU_COLLATOR.compare(a ?? "", b ?? "");
  * Герои игроков: персонажи, которыми владеет хоть один игрок, по имени. Нужна экрану ведущего, доске заказов,
  * фракциям и мосту к карте — поэтому здесь, а не в gm-screen.mjs (оттуда замыкался цикл импорта через лавку).
  */
-export const partyActors = () => game.actors.filter(a => a.type === "character" && a.hasPlayerOwner)
-  .sort((a, b) => compareRu(a.name, b.name));
+let partyActorsCache = null;
+const dropPartyCache = () => { partyActorsCache = null; };
+Hooks.on("createActor", a => { if (a?.type === "character") dropPartyCache(); });
+Hooks.on("deleteActor", a => { if (a?.type === "character") dropPartyCache(); });
+Hooks.on("updateActor", (a, ch) => {
+  if (a?.type === "character" && ("name" in ch || "ownership" in ch || "type" in ch)) dropPartyCache();
+});
+Hooks.on("updateUser", (_u, ch) => { if ("role" in ch || "character" in ch) dropPartyCache(); });
+
+export const partyActors = () => {
+  if (!game?.ready || !game?.actors) return [];
+  if (!partyActorsCache) {
+    partyActorsCache = game.actors
+      .filter(a => a.type === "character" && a.hasPlayerOwner)
+      .sort((a, b) => compareRu(a.name, b.name));
+  }
+  return [...partyActorsCache];
+};
 
 /**
  * Настройка мира системы с запоминанием до её изменения (PLAN 4.54). `game.settings.get` разбирает и глубоко копирует

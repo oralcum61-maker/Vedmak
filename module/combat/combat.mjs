@@ -25,6 +25,57 @@ function turnIndexOf(combat, snapshot) {
   return idx >= 0 ? idx : combat.turns.length - 1;
 }
 
+/**
+ * Трекинг уже запущенных в текущем раунде начал ходов (в памяти + sessionStorage без лишних записей Combatant.update на каждом ходу).
+ * Снижает сетевой трафик и перерисовки трекера боя вдвое на каждом переключении хода.
+ */
+const startedTurnsCache = new WeakMap();
+const turnStorageKey = combat => (game.world?.id && combat?.id ? `vedmak.turnStarted.${game.world.id}.${combat.id}` : "");
+
+function getStartedTurnsSet(combat, round) {
+  if (!combat) return new Set();
+  let rec = startedTurnsCache.get(combat);
+  if (!rec || rec.round !== round) {
+    let ids = [];
+    const sk = turnStorageKey(combat);
+    if (sk) {
+      try {
+        const parsed = JSON.parse(sessionStorage.getItem(sk) || "null");
+        if (parsed && parsed.round === round && Array.isArray(parsed.ids)) ids = parsed.ids;
+      } catch { /* хранилище недоступно */ }
+    }
+    rec = { round, ids: new Set(ids) };
+    startedTurnsCache.set(combat, rec);
+  }
+  return rec.ids;
+}
+
+function hasTurnStarted(combat, combatant, round) {
+  if (!combat || !combatant) return false;
+  if (combatant.getFlag("vedmak", "turnStarted") === round) return true;
+  return getStartedTurnsSet(combat, round).has(combatant.id);
+}
+
+function markTurnStarted(combat, combatant, round) {
+  if (!combat || !combatant) return;
+  const set = getStartedTurnsSet(combat, round);
+  if (set.has(combatant.id)) return;
+  set.add(combatant.id);
+  const sk = turnStorageKey(combat);
+  if (sk) {
+    try { sessionStorage.setItem(sk, JSON.stringify({ round, ids: [...set] })); } catch { /* ignore */ }
+  }
+}
+
+export function clearTurnStartedCache(combat) {
+  if (!combat) return;
+  startedTurnsCache.delete(combat);
+  const sk = turnStorageKey(combat);
+  if (sk) {
+    try { sessionStorage.removeItem(sk); } catch { /* ignore */ }
+  }
+}
+
 export class VedmakCombat extends Combat {
 
   /**
@@ -94,6 +145,7 @@ export class VedmakCombat extends Combat {
 
   /** Кто не бросил инициативу к началу боя, бросает её сейчас: иначе он стоит в конце очереди без числа. */
   async startCombat() {
+    clearTurnStartedCache(this);
     if (this.combatants.some(c => c.getFlag("vedmak", "turnStarted") !== undefined)) {
       await clearCombatRoundTimers(this, { clearTurnStarted: true, clearActorTimers: false });
     }
@@ -150,9 +202,9 @@ export class VedmakCombat extends Combat {
     const actor = combatant.actor;
     if (!actor || combatant.defeated || actor.statuses.has("dead")) return;
     // Один старт хода на раунд: v14 зовёт его снова при смене порядка инициативы и при проходе вперёд после
-    // отката хода — кровотечение и горение иначе списались бы дважды. Пропущенные ходы (context.skipped) идут как обычные
-    if (combatant.getFlag("vedmak", "turnStarted") === context.round) return;
-    await combatant.setFlag("vedmak", "turnStarted", context.round);
+    // отката хода — кровотечение и горение иначе списались бы дважды. Храним в памяти + sessionStorage без лишнего сокета Combatant.update
+    if (hasTurnStarted(this, combatant, context.round)) return;
+    markTurnStarted(this, combatant, context.round);
 
     try {
       await startOfTurn(actor, this, { ...context, combatant });
@@ -212,6 +264,7 @@ async function restoreHeldInitiatives(combat) {
 /** Очистить флаги раундовых таймеров боя (turnStarted, heldFrom, heldRound, turnEcon, nextStunRound у крит-ран, nextSpasm у двимерита). */
 async function clearCombatRoundTimers(combat, { clearTurnStarted = true, clearActorTimers = true } = {}) {
   if (!combat) return;
+  if (clearTurnStarted) clearTurnStartedCache(combat);
   if (clearTurnStarted && combat.combatants?.size) {
     const cbUpdates = combat.combatants
       .filter(c => c.getFlag("vedmak", "turnStarted") !== undefined
@@ -230,19 +283,26 @@ async function clearCombatRoundTimers(combat, { clearTurnStarted = true, clearAc
   }
   if (!clearActorTimers) return;
   const actors = new Set([...(combat.combatants ?? [])].map(c => c.actor).filter(Boolean));
-  await Promise.all([...actors].map(async actor => {
+  const worldTurnEconUpdates = [];
+  const tasks = [];
+  for (const actor of actors) {
     if (actor.getFlag("vedmak", "turnEcon") !== undefined) {
-      await actor.unsetFlag("vedmak", "turnEcon").catch(() => {});
+      if (!actor.isToken) worldTurnEconUpdates.push({ _id: actor.id, "flags.vedmak.turnEcon": _del });
+      else tasks.push(actor.unsetFlag("vedmak", "turnEcon").catch(() => {}));
     }
     const woundUpdates = (actor.itemTypes?.critWound ?? [])
       .filter(w => (w.system.nextStunRound ?? 0) > 0)
       .map(w => ({ _id: w.id, "system.nextStunRound": 0 }));
-    if (woundUpdates.length) await actor.updateEmbeddedDocuments("Item", woundUpdates).catch(() => {});
+    if (woundUpdates.length) tasks.push(actor.updateEmbeddedDocuments("Item", woundUpdates).catch(() => {}));
     const effUpdates = (actor.effects ?? [])
       .filter(e => (e.flags?.vedmak?.dimeritium?.nextSpasm ?? 0) > 0)
       .map(e => ({ _id: e.id, "flags.vedmak.dimeritium.nextSpasm": 0 }));
-    if (effUpdates.length) await actor.updateEmbeddedDocuments("ActiveEffect", effUpdates).catch(() => {});
-  }));
+    if (effUpdates.length) tasks.push(actor.updateEmbeddedDocuments("ActiveEffect", effUpdates).catch(() => {}));
+  }
+  if (worldTurnEconUpdates.length) {
+    tasks.push(Actor.implementation.updateDocuments(worldTurnEconUpdates).catch(() => {}));
+  }
+  if (tasks.length) await Promise.all(tasks);
 }
 
 /** Свежая структура экономики хода для актёра. */
@@ -257,14 +317,6 @@ function freshTurnEcon(combat, round = combat?.round ?? 1) {
     strikesMax: 0,
     strikeLabel: ""
   };
-}
-
-/** Сбросить экономику действий актёра на начало хода. */
-async function resetActorTurnEcon(actor, combat, round) {
-  if (!actor || !combat) return;
-  const cur = actor.getFlag("vedmak", "turnEcon");
-  if (!cur) return;
-  await actor.setFlag("vedmak", "turnEcon", freshTurnEcon(combat, round)).catch(() => {});
 }
 
 /** Авто-отметка экономики хода (Действие, Доп. действие, серия ударов) по карточкам чата. */
@@ -585,6 +637,7 @@ registerChatAction("postCombatAward", async message => {
 
 // Сброс раундовых флагов и отправка «Итога боя» при удалении боя на клиенте активного ведущего
 Hooks.on("deleteCombat", combat => {
+  clearTurnStartedCache(combat);
   if (!game.users.activeGM?.isSelf) return;
   clearCombatRoundTimers(combat, { clearTurnStarted: false, clearActorTimers: true })
     .catch(err => console.error("vedmak | сброс таймеров боя", err));
@@ -642,23 +695,35 @@ function armorResists(actor, key) {
 }
 
 export async function startOfTurn(actor, combat, context) {
-  await resetActorTurnEcon(actor, combat, context.round);
+  const needsEconReset = !!combat && actor.getFlag("vedmak", "turnEcon") !== undefined;
   const sys = actor.system;
   const d = sys.derived;
   const lines = [];
   const buttons = [];
   const has = id => actor.statuses.has(id);
 
-  // Эффекты «до начала следующего хода» (дробящие/стихийные усложнённые криты держат ошеломление до стабилизации)
+  // Эффекты «до начала следующего хода» (дробящие/стихийные усложнённые криты держат ошеломление до стабилизации):
+  // при снятии обоих статусов сразу удаляем пачкой в один запрос
+  const clearStatuses = [];
   if (has("staggered")) {
     if (d.crit?.ctStaggered) {
       lines.push("Ошеломление держится до стабилизации критического ранения (усложнённый крит).");
     } else {
-      await actor.toggleStatusEffect("staggered", { active: false });
+      clearStatuses.push("staggered");
       lines.push("Ошеломление прошло.");
     }
   }
-  if (has("activeDodge")) { await actor.toggleStatusEffect("activeDodge", { active: false }); }
+  if (has("activeDodge")) clearStatuses.push("activeDodge");
+  if (clearStatuses.length) {
+    const clearSet = new Set(clearStatuses);
+    const delIds = actor.effects
+      .filter(e => e.statuses?.size === 1 && [...e.statuses].some(s => clearSet.has(s)))
+      .map(e => e.id);
+    if (delIds.length) await actor.deleteEmbeddedDocuments("ActiveEffect", delIds).catch(() => {});
+    for (const st of clearStatuses) {
+      if (actor.statuses.has(st)) await actor.toggleStatusEffect(st, { active: false }).catch(() => {});
+    }
+  }
 
   // Эликсиры и масла, истёкшие по времени; магия: поддержание, регенерация, щиты, статусы с длительностью
   // Каждая подсистема — отдельно: ошибка одной не должна отменять урон за ход и карточку хода
@@ -773,28 +838,29 @@ export async function startOfTurn(actor, combat, context) {
 
   const hpBefore = actor.system.hp.value;
   const wasDying = hpBefore < 0;
+  const actorPatch = {};
+  if (needsEconReset) actorPatch["flags.vedmak.turnEcon"] = freshTurnEcon(combat, context.round);
   if (loss > 0) {
     let remaining = loss;
-    const patch = {};
     const tempHp = Number(actor.system.adrenaline?.tempHp ?? 0);
     if (tempHp > 0 && remaining > 0) {
       const absorbed = Math.min(remaining, tempHp);
       remaining -= absorbed;
       const leftTemp = tempHp - absorbed;
-      patch["system.adrenaline.tempHp"] = leftTemp;
+      actorPatch["system.adrenaline.tempHp"] = leftTemp;
       lines.push(`Временные ПЗ (адреналин) поглотили ${absorbed} (осталось ${leftTemp}).`);
     }
     const hp = hpBefore - remaining;
     if (remaining > 0) {
-      patch["system.hp.value"] = hp;
+      actorPatch["system.hp.value"] = hp;
       if (wasDying && hp < 0 && !isImmortalPC(actor)) {
-        patch["system.deathSaves.penalty"] = (actor.system.deathSaves?.penalty ?? 0) + 1;
+        actorPatch["system.deathSaves.penalty"] = (actor.system.deathSaves?.penalty ?? 0) + 1;
         lines.push("Урон за ход при смерти: порог испытания против смерти −1.");
       }
       lines.push(`ПЗ: ${hpBefore} → ${hp}.`);
     }
-    if (Object.keys(patch).length) await actor.update(patch);
   }
+  if (Object.keys(actorPatch).length) await actor.update(actorPatch);
 
   // Периодические испытания Уст от ранений
   for (const wound of actor.itemTypes.critWound ?? []) {

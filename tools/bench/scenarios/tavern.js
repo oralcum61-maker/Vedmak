@@ -281,4 +281,78 @@ stepName("гвинт и вёрстка общего стола");
   tv2.classList.remove("has-banner");
 }
 
+stepName("многовалютные ставки: валюта стола, разные валюты за одним столом, филе и толпа");
+{
+  await a1.update({ "system.money.crowns": 100, "system.money.florens": 50, "system.money.orens": 40, "system.money.ducats": 90, "system.money.bizants": 20 });
+  await a2.update({ "system.money.crowns": 100, "system.money.florens": 50, "system.money.orens": 40, "system.money.ducats": 90, "system.money.bizants": 20 });
+  await a3.update({ "system.money.crowns": 60, "system.money.ducats": 90, "system.money.bizants": 20 });
+
+  // 1. Покер полностью во флоренах (включая повышение ставки и банк)
+  await click('[data-action="pickGame"][data-game="poker"]');
+  await setVal("select[data-tavern-currency]", "florens");
+  ok(app.currency === "florens", "валюта стола переключена на флорены");
+  await setVal(`input[data-bet="${app.players[0].uuid}"]`, 10);
+  await setVal(`input[data-bet="${app.players[1].uuid}"]`, 10);
+  ok(/20 флоренов/.test(el().querySelector(".tv2-pot")?.textContent ?? ""), "банк отображает 20 флоренов");
+  await click('[data-action="turn"]');
+  ok(a1.system.money.florens === 40 && a2.system.money.florens === 40 && a1.system.money.crowns === 100,
+    `ставки списаны во флоренах, кроны не тронуты (${a1.system.money.florens}/${a2.system.money.florens} фл.)`);
+  await click(`[data-action="pokerRaise"][data-uuid="${app.players[0].uuid}"][data-amount="5"]`);
+  await click(`[data-action="pokerCall"][data-uuid="${app.players[1].uuid}"]`);
+  ok(a1.system.money.florens === 35 && a2.system.money.florens === 35, "повышение и уравнивание в покере списались во флоренах");
+  await click(`[data-action="pokerStand"][data-uuid="${app.players[0].uuid}"]`);
+  await click(`[data-action="pokerStand"][data-uuid="${app.players[1].uuid}"]`);
+  await click('[data-action="pokerShow"]');
+  ok(app.tavernState.done && (a1.system.money.florens + a2.system.money.florens === 100),
+    `банк покера во флоренах сошёлся (${a1.system.money.florens} + ${a2.system.money.florens} = 100 фл.)`);
+
+  // 2. Разные валюты за одним столом (орены + флорены) в борьбе на руках
+  await click('[data-action="pickGame"][data-game="armwrestle"]');
+  await setVal("select[data-tavern-currency]", "crowns");
+  await setVal(`input[data-bet="${app.players[0].uuid}"]`, 12);
+  await setVal(`select[data-bet-currency="${app.players[0].uuid}"]`, "orens");
+  await setVal(`input[data-bet="${app.players[1].uuid}"]`, 6);
+  await setVal(`select[data-bet-currency="${app.players[1].uuid}"]`, "florens");
+  const potText = el().querySelector(".tv2-pot")?.textContent ?? "";
+  ok(/12 ор\./.test(potText) && /6 фл\./.test(potText), `смешанный банк виден на столе («${potText.trim()}»)`);
+  const orensBefore = a1.system.money.orens + a2.system.money.orens;
+  const florensBefore = a1.system.money.florens + a2.system.money.florens;
+  await a1.update({ "system.sta.value": a1.system.sta.max });
+  await a2.update({ "system.sta.value": a2.system.sta.max });
+  for (let i = 0; i < 12 && !app.tavernState.done; i++) await click('[data-action="turn"]');
+  ok(app.tavernState.done && a1.system.money.orens + a2.system.money.orens === orensBefore && a1.system.money.florens + a2.system.money.florens === florensBefore,
+    "при разных валютах за одним столом обе суммы полностью сохранились");
+
+  // 3. Зритель в Филе ставит в дукатах (курс 1/3 -> предел монет масштабируется)
+  await click('[data-action="pickGame"][data-game="fillet"]');
+  await setVal("select[data-tavern-currency]", "crowns");
+  if (!app.spectators.length) {
+    await setVal("select[data-add-spectator]", a3.uuid);
+    await wait(250);
+  }
+  await setVal(`select[data-spectator-currency="${app.spectators[0].uuid}"]`, "ducats");
+  const ducatBet = Math.min(12, Math.floor((app.spectators[0].baseLimit || 4) * 3));
+  await setVal(`input[data-spectator-bet="${app.spectators[0].uuid}"]`, ducatBet);
+  ok(app.spectators[0].currency === "ducats" && app.spectators[0].bet === ducatBet,
+    `зритель в Филе поставил ${ducatBet} дук.`);
+  const a1DucBefore = a1.system.money.ducats;
+  const a3DucBefore = a3.system.money.ducats;
+  // Делаем ход +2 ускорения и Закончить, либо промах: сумма дукатов у обоих должна сойтись
+  await click('[data-action="turn"]');
+  if (!app.tavernState.done) {
+    await surely(() => click('[data-action="turn"]'));
+    await click('[data-action="filletSpeed"]');
+    await surely(() => click('[data-action="turn"]'));
+    await click('[data-action="filletSpeed"]');
+    await surely(() => click('[data-action="turn"]'));
+    await click('[data-action="filletStop"]');
+  }
+  ok(a1.system.money.ducats + a3.system.money.ducats === a1DucBefore + a3DucBefore,
+    `выплата Филе в дукатах сошлась (${a1.system.money.ducats} + ${a3.system.money.ducats})`);
+  for (const x of [a1, a3]) if (x.statuses.has("bleeding")) await x.toggleStatusEffect("bleeding", { active: false });
+
+  // Сброс валюты стола обратно на кроны перед закрытием
+  await setVal("select[data-tavern-currency]", "crowns");
+}
+
 await app.close();

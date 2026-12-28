@@ -105,8 +105,10 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
       toxicity += b.toxicity ?? 0;
     }
     // Энергия ветвей — общий пул: у жреца «Божественная сила» и «Единение с природой» складываются, но вместе дают не
-    // больше, чем одна на 10-м уровне (Энергия 12, «значение Энергии общее» — решение 10.10)
+    // больше, чем одна на 10-м уровне (Энергия 12, «значение Энергии общее» — решение 10.10) + пассивные бонусы ветвей в 1 проход
     let treeVigor = 0, treeVigorCap = 0;
+    const isBarbarian = prof?.key === "barbarian" || !prof?.key;
+    const isMercLeo = prof?.key === "mercenary-leo";
     for (const branch of prof?.branches ?? []) {
       for (const ab of branch.abilities) {
         const b = abilityBonus(ab.mechanic, ab.value);
@@ -115,19 +117,15 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
           treeVigorCap = Math.max(treeVigorCap, abilityBonus(ab.mechanic, 10).vigor);
         }
         toxicity += b.toxicity ?? 0;
+        if (isMercLeo && ab.name === "Солдатская выдержка") extra.sta = (extra.sta ?? 0) + (ab.value || 0);
+        if (isBarbarian && ab.name === "Рождённый для битвы") {
+          const half = Math.floor((ab.value || 0) / 2);
+          extra.hp = (extra.hp ?? 0) + half;
+          extra.sta = (extra.sta ?? 0) + half;
+        }
       }
     }
-    extra.vigor += Math.min(treeVigor, treeVigorCap);
-    // «Рождённый для битвы» Варвара (PLAN 4.355): +1 ПЗ и Вын за каждые 2 уровня
-    for (const branch of prof?.branches ?? []) for (const ab of branch.abilities) {
-      // «Солдатская выдержка» Наёмника: +1 Вын за уровень (PLAN 4.356)
-      if (ab.name === "Солдатская выдержка" && prof.key === "mercenary-leo") extra.sta = (extra.sta ?? 0) + (ab.value || 0);
-      if (ab.name === "Рождённый для битвы" && (prof.key === "barbarian" || !prof.key)) {
-        extra.hp = (extra.hp ?? 0) + Math.floor((ab.value || 0) / 2);
-        extra.sta = (extra.sta ?? 0) + Math.floor((ab.value || 0) / 2);
-      }
-    }
-    extra.vigor += (school.vigor ?? 0) + extraSchoolVigor;
+    extra.vigor += Math.min(treeVigor, treeVigorCap) + (school.vigor ?? 0) + extraSchoolVigor;
 
     // Один проход по активным эффектам актёра: Лей-линия, откат, Гоэтия (Рогатый), Истинная и Медвежья формы, шкура, двимерит, токсичность
     let leyLine = null, leyDrainStacks = 0, hornedFloor = 0;

@@ -58,11 +58,12 @@ async function onDefense(message, def) {
     await asGM("treeCripple", { messageId: message.id });
   }
   if (def.hit && def.attack.hitStatus && !hitStatusDone(message) && game.users.activeGM?.isSelf) {
-    for (const status of [def.attack.hitStatus, def.attack.hitStatus2].filter(Boolean)) {
-      await asGM("setStatus", { uuid: def.defender.tokenUuid ?? def.defender.actorUuid, status, active: true, messageId: message.id });
-    }
-    for (const status of def.attack.hitRemoveStatuses ?? []) {
-      await asGM("setStatus", { uuid: def.defender.tokenUuid ?? def.defender.actorUuid, status, active: false, messageId: message.id });
+    const statuses = [
+      ...[def.attack.hitStatus, def.attack.hitStatus2].filter(Boolean).map(status => ({ status, active: true })),
+      ...(def.attack.hitRemoveStatuses ?? []).map(status => ({ status, active: false }))
+    ];
+    if (statuses.length) {
+      await asGM("setStatus", { uuid: def.defender.tokenUuid ?? def.defender.actorUuid, statuses, messageId: message.id });
     }
   }
 }

@@ -329,6 +329,12 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
    */
   render(options = {}, _options = {}) {
     const force = typeof options === "boolean" ? options : !!options?.force;
+    const renderContext = options?.renderContext ?? _options?.renderContext;
+    // Смена хода в Foundry зовёт Combat#updateCombatantActors -> actor.render(false, { renderContext: "updateCombat" })
+    // у всех участников боя. Листы актёра не показывают очередь ходов (кроме длительности эффектов на вкладке effects).
+    if (this.rendered && !force && renderContext === "updateCombat" && this.tabGroups?.primary !== "effects") {
+      return Promise.resolve(this);
+    }
     const field = this.rendered && !force ? this.#typingField() : null;
     if (field && Date.now() - (this.actor?._vdRemoteAt ?? 0) < 2000) {
       if (!this.#typingHold) {

@@ -12,18 +12,18 @@
 {{#*inline "tvChips"}}
 <span class="tv2-chips">
   {{#if bank}}
-  {{#if hoard}}<span class="tv2-chip gold" data-tooltip="Каждый вносит в кучу {{stake}} крон{{#if hasWallet}} · в кошельке {{crowns}} кр.{{/if}}"><i class="tv2-mc"></i>{{stake}} <small>кр.</small></span>
-  {{else if started}}{{#if stake}}<span class="tv2-chip gold" data-tooltip="Ставка в банке"><i class="tv2-mc"></i>{{stake}} <small>кр.</small></span>{{/if}}
-  {{else}}<label class="tv2-chip gold" data-tooltip="Ставка в кронах: с первым ходом уходит в банк{{#if hasWallet}} · в кошельке {{crowns}} кр.{{/if}}"><i class="tv2-mc"></i><input type="number" data-bet="{{uuid}}" value="{{bet}}" min="0" aria-label="Ставка" {{#unless canEditSeat}}disabled{{/unless}}><small>кр.</small></label>{{/if}}
+  {{#if hoard}}<span class="tv2-chip gold" data-tooltip="Каждый вносит в кучу {{stake}} {{currencyAbbr}}{{#if hasWallet}} · в кошельке {{walletBalance}} {{currencyAbbr}}{{/if}}"><i class="tv2-mc"></i>{{stake}} <small>{{currencyAbbr}}</small></span>
+  {{else if started}}{{#if stake}}<span class="tv2-chip gold" data-tooltip="Ставка в банке ({{currencyLabel}})"><i class="tv2-mc"></i>{{stake}} <small>{{currencyAbbr}}</small></span>{{/if}}
+  {{else}}<span class="tv2-chip gold{{#if canEditSeat}} has-cur{{/if}}" data-tooltip="Ставка ({{currencyLabel}}): с первым ходом уходит в банк{{#if hasWallet}} · в кошельке {{walletBalance}} {{currencyAbbr}}{{/if}}"><i class="tv2-mc"></i><input type="number" data-bet="{{uuid}}" value="{{bet}}" min="0" aria-label="Ставка" {{#unless canEditSeat}}disabled{{/unless}}>{{#if canEditSeat}}<select class="tv2-cur-seat" data-bet-currency="{{uuid}}" aria-label="Валюта ставки" data-tooltip="Валюта ставки ({{currencyLabel}})">{{#each currencyOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{abbr}}</option>{{/each}}</select>{{else}}<small>{{currencyAbbr}}</small>{{/if}}</span>{{/if}}
   {{/if}}
   {{#if showMod}}{{#unless @root.viewer}}<label class="tv2-chip" data-tooltip="Поправка «±»: допинг, приём, поддельные карты, колода гвинта">±<input type="number" data-mod="{{uuid}}" value="{{mod}}" aria-label="Поправка"></label>{{else}}{{#if mod}}<span class="tv2-chip" data-tooltip="Поправка «±»">±{{mod}}</span>{{/if}}{{/unless}}{{/if}}
   {{#if canRemove}}{{#unless @root.viewer}}<a class="tv2-x" data-action="removePlayer" data-uuid="{{uuid}}" data-tooltip="Убрать из-за стола" aria-label="Убрать из-за стола"><i class="fa-solid fa-xmark"></i></a>{{/unless}}{{/if}}
 </span>
 {{/inline}}
 {{#*inline "tvPot"}}
-{{#if pot}}<div class="tv2-pot">
+{{#if pot}}<div class="tv2-pot" {{#if potCrownsTip}}data-tooltip="{{potCrownsTip}}"{{/if}}>
   <span class="tv2-stacks" aria-hidden="true">{{#each coins}}<span class="stack">{{#each coins}}<i class="coin"></i>{{/each}}</span>{{/each}}</span>
-  <span class="tv2-potline"><span class="cap">банк</span><b>{{pot}} крон</b>{{#if potSettled}}<small>роздан</small>{{/if}}</span>
+  <span class="tv2-potline"><span class="cap">банк</span><b>{{potLabel}}</b>{{#if potSettled}}<small>роздан</small>{{/if}}</span>
 </div>{{/if}}
 {{/inline}}
 {{#*inline "tvDice"}}
@@ -50,13 +50,13 @@
 {{#if canRaise}}
 <div class="tv2-raisebar">
   <span class="cap">повысить:</span>
-  {{#each raiseSteps}}<button type="button" class="tv2-chipbtn" data-action="pokerRaise" data-uuid="{{../uuid}}" data-amount="{{amt}}" {{#if disabled}}disabled{{/if}} data-tooltip="Повысить ставку в банке на +{{amt}} крон">+{{amt}} кр.</button>{{/each}}
+  {{#each raiseSteps}}<button type="button" class="tv2-chipbtn" data-action="pokerRaise" data-uuid="{{../uuid}}" data-amount="{{amt}}" {{#if disabled}}disabled{{/if}} data-tooltip="Повысить ставку в банке на +{{amt}} {{abbr}}">+{{amt}} {{abbr}}</button>{{/each}}
 </div>
 {{/if}}
 {{#if mustAnswerRaise}}
 <div class="tv2-callbar">
-  <span class="stat">{{raiseByName}} повышает на <b>+{{raiseAmount}} кр.</b></span>
-  <button type="button" class="tv2-btn sm" data-action="pokerCall" data-uuid="{{uuid}}" {{#unless canCallRaise}}disabled data-tooltip="Недостаточно крон в кошельке"{{/unless}}>Уравнять (+{{raiseAmount}})</button>
+  <span class="stat">{{raiseByName}} повышает на <b>+{{raiseAmount}} {{callCurrencyAbbr}}</b></span>
+  <button type="button" class="tv2-btn sm" data-action="pokerCall" data-uuid="{{uuid}}" {{#unless canCallRaise}}disabled data-tooltip="Недостаточно {{callCurrencyLabel}} в кошельке"{{/unless}}>Уравнять (+{{raiseAmount}})</button>
   <button type="button" class="tv2-btn sm ghost" data-action="pokerFold" data-uuid="{{uuid}}" data-tooltip="Сбросить руку и уступить раздачу">Пас</button>
 </div>
 {{/if}}
@@ -292,6 +292,9 @@
       <div class="tv2-add">
         {{#unless innMode}}
         {{#unless viewer}}
+        <select class="tv2-pick sm tv2-cur-table" data-tavern-currency aria-label="Валюта стола" data-tooltip="Валюта стола (задаёт валюту банка и новых ставок)" {{#if locked}}disabled{{/if}}>
+          {{#each tableCurrencies}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{text}}</option>{{/each}}
+        </select>
         {{#if actorChoices.length}}
         <select class="tv2-pick" data-add-actor aria-label="Добавить персонажа из мира" data-tooltip="Посадить любого персонажа или НИП из списка мира" {{#unless canAddMore}}disabled{{/unless}}>
           <option value="">+ Актёр…</option>
@@ -427,7 +430,7 @@
 
       {{else if (eq game.key "hoard")}}
       <div class="tv2-row">{{#each topRow}}<div class="tv2-card"><div class="tv2-seatline">{{> tvWho}}</div>
-        <div class="tv2-seatline wrap"><span class="tv2-loot" data-tooltip="Стащил из кучи"><i class="tv2-mc"></i>{{loot}} <small>кр.</small></span>
+        <div class="tv2-seatline wrap"><span class="tv2-loot" data-tooltip="Стащил из кучи"><i class="tv2-mc"></i>{{loot}} <small>{{lootCurAbbr}}</small></span>
           {{#if lastNote}}<span class="tv2-rolltag{{#if lastBad}} bad{{/if}}">{{lastNote}}</span>{{/if}}
           {{#if poisoned}}<span class="tv2-pill poison">яд</span>{{/if}}
           {{> tvChips}}
@@ -442,14 +445,14 @@
             <ellipse cx="207" cy="33" rx="17" ry="10" transform="rotate(-18 207 33)" fill="url(#tv2-snk)" stroke="#0b1407" stroke-width="1.5"/>
             <circle cx="213" cy="29" r="2.8" fill="#f0d68f"/><ellipse cx="213" cy="29" rx=".9" ry="2.2" fill="#0b0c0e"/>
             <path d="M222 34 L234 37 M230 36 L237 33 M230 36 L236 40" stroke="#c0533f" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
-          <span class="tv2-potline"><span class="cap">в куче</span><b>{{pile}} крон</b><small>из {{pileOf}}</small></span>
+          <span class="tv2-potline"><span class="cap">в куче</span><b>{{pileLabel}}</b><small>из {{pileOf}} {{hoardAbbr}}</small></span>
         </div>
         <div class="tv2-watch" data-tooltip="Внимание змеи в этом раунде: перебить Ловкостью рук">
           <i class="fa-solid fa-eye"></i><span class="cap">{{#if hoardRound}}раунд {{hoardRound}}{{else}}змея следит{{/if}}</span><b class="metal">{{#if hasSnake}}{{snake}}{{else}}—{{/if}}</b><span class="stat">Внимание</span>
         </div>
       </div>
       <div class="tv2-row">{{#each bottomRow}}<div class="tv2-card"><div class="tv2-seatline">{{> tvWho}}</div>
-        <div class="tv2-seatline wrap"><span class="tv2-loot" data-tooltip="Стащил из кучи"><i class="tv2-mc"></i>{{loot}} <small>кр.</small></span>
+        <div class="tv2-seatline wrap"><span class="tv2-loot" data-tooltip="Стащил из кучи"><i class="tv2-mc"></i>{{loot}} <small>{{lootCurAbbr}}</small></span>
           {{#if lastNote}}<span class="tv2-rolltag{{#if lastBad}} bad{{/if}}">{{lastNote}}</span>{{/if}}
           {{#if poisoned}}<span class="tv2-pill poison">яд</span>{{/if}}
           {{> tvChips}}
@@ -475,9 +478,9 @@
         {{#if last}}<span class="tv2-last{{#unless last.ok}} bad{{/unless}}" data-tooltip="Последний удар"><b class="metal">{{last.total}}</b><span class="stat">против СЛ {{last.dc}}{{#if hits}} · без промаха {{hits}}{{/if}}</span></span>{{/if}}
       </div>{{/with}}
       <div class="tv2-spectators">
-        <span class="cap">зрители ставят против{{#if spectatorSum}} · всего {{spectatorSum}} кр.{{/if}}</span>
+        <span class="cap">зрители ставят против{{#if spectatorSum}} · всего {{spectatorSumLabel}}{{/if}}</span>
         {{#each spectators}}<div class="tv2-spectator">{{> tvWho}}
-          <label class="tv2-chip gold" data-tooltip="Ставка против игрока; предел — Азартные игры ({{limit}} кр.){{#if minBet}} · мин. {{minBet}} кр.{{/if}}{{#if crowns}} · в кошельке {{crowns}} кр.{{/if}}"><i class="tv2-mc"></i><input type="number" data-spectator-bet="{{uuid}}" value="{{bet}}" min="{{minBet}}" max="{{limit}}" {{#if locked}}disabled{{else}}{{#unless canEditSeat}}disabled{{/unless}}{{/if}} aria-label="Ставка зрителя"><small>/ {{limit}} кр.</small></label>
+          <span class="tv2-chip gold{{#if canEditCurrency}}{{#if canEditSeat}} has-cur{{/if}}{{/if}}" data-tooltip="Ставка против игрока ({{currencyLabel}}); предел — Азартные игры ({{limit}} {{currencyAbbr}}){{#if minBet}} · мин. {{minBet}} {{currencyAbbr}}{{/if}}{{#if hasWallet}} · в кошельке {{walletBalance}} {{currencyAbbr}}{{/if}}"><i class="tv2-mc"></i><input type="number" data-spectator-bet="{{uuid}}" value="{{bet}}" min="{{minBet}}" max="{{limit}}" {{#if locked}}disabled{{else}}{{#unless canEditSeat}}disabled{{/unless}}{{/if}} aria-label="Ставка зрителя"><small>/ {{limit}}</small>{{#if canEditCurrency}}{{#if canEditSeat}}<select class="tv2-cur-seat" data-spectator-currency="{{uuid}}" aria-label="Валюта ставки зрителя">{{#each currencyOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{abbr}}</option>{{/each}}</select>{{else}}<small>{{currencyAbbr}}</small>{{/if}}{{else}}<small>{{currencyAbbr}}</small>{{/if}}</span>
           {{#if canRemove}}{{#unless @root.viewer}}<a class="tv2-x" data-action="removeSpectator" data-uuid="{{uuid}}" data-tooltip="Убрать зрителя" aria-label="Убрать зрителя"><i class="fa-solid fa-xmark"></i></a>{{/unless}}{{/if}}
         </div>{{else}}<span class="stat">Добавьте зрителей из списка или выделите их токены.</span>{{/each}}
         {{#unless viewer}}
@@ -672,7 +675,7 @@
         </div>
 
         <div class="tv2-spectators">
-          <span class="cap">ставки толпы{{#if brawlCrowdPot}} · банк {{brawlCrowdPot}} кр. (← {{brawlCrowdLeft}} / {{brawlCrowdRight}} →){{/if}}</span>
+          <span class="cap">ставки толпы{{#if brawlCrowdPot}} · банк {{brawlCrowdPotLabel}} (← {{brawlCrowdLeftLabel}} / {{brawlCrowdRightLabel}} →){{/if}}</span>
           {{#each spectators}}
           <div class="tv2-spectator">
             {{> tvWho}}
@@ -680,7 +683,7 @@
               <option value="left" {{#if (eq side "left")}}selected{{/if}}>За {{#if @root.brawlLeft}}{{@root.brawlLeft.name}}{{else}}левый угол{{/if}}</option>
               <option value="right" {{#if (eq side "right")}}selected{{/if}}>За {{#if @root.brawlRight}}{{@root.brawlRight.name}}{{else}}правый угол{{/if}}</option>
             </select>
-            <label class="tv2-chip gold" data-tooltip="Ставка болельщика{{#if crowns}} · в кошельке {{crowns}} кр.{{/if}}"><i class="tv2-mc"></i><input type="number" data-brawl-bet="{{uuid}}" value="{{bet}}" min="0" {{#if locked}}disabled{{else}}{{#unless canEditSeat}}disabled{{/unless}}{{/if}} aria-label="Ставка болельщика"><small>кр.</small></label>
+            <span class="tv2-chip gold{{#unless locked}}{{#if canEditSeat}} has-cur{{/if}}{{/unless}}" data-tooltip="Ставка болельщика ({{currencyLabel}}){{#if hasWallet}} · в кошельке {{walletBalance}} {{currencyAbbr}}{{/if}}"><i class="tv2-mc"></i><input type="number" data-brawl-bet="{{uuid}}" value="{{bet}}" min="0" {{#if locked}}disabled{{else}}{{#unless canEditSeat}}disabled{{/unless}}{{/if}} aria-label="Ставка болельщика">{{#unless locked}}{{#if canEditSeat}}<select class="tv2-cur-seat" data-brawl-currency="{{uuid}}" aria-label="Валюта ставки болельщика">{{#each currencyOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{abbr}}</option>{{/each}}</select>{{else}}<small>{{currencyAbbr}}</small>{{/if}}{{else}}<small>{{currencyAbbr}}</small>{{/unless}}</span>
             {{#if canRemove}}{{#unless @root.viewer}}<a class="tv2-x" data-action="removeSpectator" data-uuid="{{uuid}}" data-tooltip="Убрать болельщика" aria-label="Убрать"><i class="fa-solid fa-xmark"></i></a>{{/unless}}{{/if}}
           </div>
           {{else}}<span class="stat">Болельщики могут поставить на бойца до начала круга.</span>{{/each}}

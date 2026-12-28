@@ -39,20 +39,50 @@ async function retaliateGlyph(attacker, target, dealt) {
 }
 
 /**
+ * Пачкой наложить статусы (при наличии длительности в раундах сразу прикрепляет `flags.vedmak.statusRounds`
+ * до создания эффектов — один серверный запрос вместо `2 * N`).
+ * @param {Actor} actor
+ * @param {{ status: string, rounds?: number|string }[]} entries
+ */
+export async function applyStatusEffectsBatch(actor, entries) {
+  if (!actor || !entries?.length) return;
+  const own = (e, status) => e.statuses?.has(status) && e.statuses.size === 1 && !e.flags?.vedmak?.toxicPoison;
+  const toCreate = [];
+  const toUpdate = [];
+  const createdStatuses = new Set();
+
+  for (const raw of entries) {
+    const status = typeof raw === "string" ? raw : raw?.status;
+    if (!status) continue;
+    const rounds = typeof raw === "string" ? "" : raw?.rounds;
+    let n = 0;
+    if (rounds !== undefined && rounds !== null && rounds !== "") {
+      n = Number.isFinite(Number(rounds)) ? Number(rounds) : (await new Roll(String(rounds)).evaluate()).total;
+    }
+    const existingOwn = actor.effects.find(e => own(e, status));
+    if (existingOwn || createdStatuses.has(status)) {
+      if (existingOwn && n > 0 && existingOwn.flags?.vedmak?.statusRounds !== n) {
+        toUpdate.push({ _id: existingOwn.id, "flags.vedmak.statusRounds": n });
+      }
+      continue;
+    }
+    const data = await ActiveEffect.implementation.fromStatusEffect(status);
+    if (!data) continue;
+    const obj = data.toObject();
+    if (n > 0) foundry.utils.setProperty(obj, "flags.vedmak.statusRounds", n);
+    toCreate.push(obj);
+    createdStatuses.add(status);
+  }
+
+  if (toCreate.length) await actor.createEmbeddedDocuments("ActiveEffect", toCreate);
+  if (toUpdate.length) await actor.updateEmbeddedDocuments("ActiveEffect", toUpdate);
+}
+
+/**
  * Наложить статус; с длительностью в раундах (число или формула) — отсчёт в начале хода цели.
  */
 export async function applyStatus(actor, status, rounds = "") {
-  // Отравление от токсичности — свой эффект со статусом «отравлен» (alchemy.mjs). Ядро сочло бы статус уже
-  // наложенным и не создало бы второго: яд оружия слился бы с ним и снялся бы вместе с токсичностью
-  const own = e => e.statuses.has(status) && e.statuses.size === 1 && !e.flags?.vedmak?.toxicPoison;
-  if (actor.effects.some(e => e.statuses.has(status)) && !actor.effects.some(own)) {
-    const data = await ActiveEffect.implementation.fromStatusEffect(status);
-    await actor.createEmbeddedDocuments("ActiveEffect", [data.toObject()]);
-  } else await actor.toggleStatusEffect(status, { active: true });
-  if (!rounds) return;
-  const n = Number.isFinite(Number(rounds)) ? Number(rounds) : (await new Roll(String(rounds)).evaluate()).total;
-  const effect = actor.effects.find(own);
-  if (effect && n > 0) await effect.update({ "flags.vedmak.statusRounds": n });
+  return applyStatusEffectsBatch(actor, [{ status, rounds }]);
 }
 
 /**
@@ -133,8 +163,7 @@ export async function applyDamageToActor(actor, dmg) {
       }
     }
     if (dmg.final > 0 && (sys.sta?.max ?? 0) > 0 && sta <= 0) {
-      await actor.toggleStatusEffect("unconscious", { active: true });
-      await actor.toggleStatusEffect("disoriented", { active: true });
+      await applyStatusEffectsBatch(actor, [{ status: "unconscious" }, { status: "disoriented" }]);
       lines.push("Без сознания.");
     }
   } else {
@@ -180,17 +209,16 @@ export async function applyDamageToActor(actor, dmg) {
   }
 
   // Критическое ранение (несмертельный нокаут без CT — оглушение/потеря сознания вместо смертельных увечий)
+  const deferredStatuses = [];
   if (dmg.crit?.nonLethalKnockout) {
-    await actor.toggleStatusEffect("unconscious", { active: true });
-    await actor.toggleStatusEffect("disoriented", { active: true });
+    deferredStatuses.push({ status: "unconscious" }, { status: "disoriented" });
     lines.push("Нокаут (несмертельный крит): цель без сознания и дезориентирована.");
   } else if (dmg.crit?.wound) {
     const cfg = CRIT_WOUNDS[dmg.crit.wound];
     const m = cfg?.states?.fresh?.mods ?? {};
     // Подстраховка: несмертельный удар без режима «Травма» не должен убивать/наносить смертельные увечья
     if (dmg.nonLethal && !dmg.crit.lethalBonus && (cfg?.level === "deadly" || m.death || m.deathSave)) {
-      await actor.toggleStatusEffect("unconscious", { active: true });
-      await actor.toggleStatusEffect("disoriented", { active: true });
+      deferredStatuses.push({ status: "unconscious" }, { status: "disoriented" });
       lines.push("Несмертельный удар: вместо смертельного ранения цель отправлена в нокаут (без сознания).");
     } else if (cfg) {
       const system = { wound: dmg.crit.wound, location: dmg.crit.woundLocation, state: "fresh" };
@@ -209,18 +237,17 @@ export async function applyDamageToActor(actor, dmg) {
         if (createdWound) await createdWound.update({ "system.state": "stabilized" });
         lines.push("Отвар из голема: критическое ранение с кровотечением/ядом стабилизировано автоматически.");
       } else {
-        if (m.bleeding || dmg.crit.ctComplexCrit?.bleeding) await actor.toggleStatusEffect("bleeding", { active: true });
-        if (m.poisoned) await actor.toggleStatusEffect("poisoned", { active: true });
+        if (m.bleeding || dmg.crit.ctComplexCrit?.bleeding) deferredStatuses.push({ status: "bleeding" });
+        if (m.poisoned) deferredStatuses.push({ status: "poisoned" });
       }
-      if (dmg.crit.ctComplexCrit?.staggerUntilStabilized) await actor.toggleStatusEffect("staggered", { active: true });
-      if (m.suffocating) await actor.toggleStatusEffect("suffocating", { active: true });
+      if (dmg.crit.ctComplexCrit?.staggerUntilStabilized) deferredStatuses.push({ status: "staggered" });
+      if (m.suffocating) deferredStatuses.push({ status: "suffocating" });
       // Падение летящего после крита крыла выполняем снаружи, ПОСЛЕ освобождения serialByActor (иначе deadlock в fallDamage!)
       if (m.noFlight && actor.statuses.has("flying")) {
         forcedFlight = { reason: cfg.label };
       }
       if (dmg.nonLethal && (m.deathSave || m.death)) {
-        await actor.toggleStatusEffect("unconscious", { active: true });
-        await actor.toggleStatusEffect("disoriented", { active: true });
+        deferredStatuses.push({ status: "unconscious" }, { status: "disoriented" });
         lines.push("Несмертельный удар: вместо смертельного исхода цель отправлена в нокаут (без сознания).");
       } else if (isImmortalPC(actor) && (m.deathSave || m.death)) {
         lines.push("Бессмертие: смертельное ранение не убивает высшего вампира.");
@@ -237,10 +264,11 @@ export async function applyDamageToActor(actor, dmg) {
   for (const e of dmg.effects ?? []) {
     if (!e.success) continue;
     if (immune.has(e.status)) { lines.push(`${e.label}: невосприимчив.`); continue; }
-    await applyStatus(actor, e.status, e.rounds);
+    deferredStatuses.push({ status: e.status, rounds: e.rounds });
     if (e.status === "poisoned") appliedPoison = true;
     lines.push(`Эффект: ${e.label}${e.rounds ? ` (${e.rounds} раундов)` : ""}.`);
   }
+  if (deferredStatuses.length) await applyStatusEffectsBatch(actor, deferredStatuses);
   if (appliedPoison && dmg.coatMeta) {
     const oldMeta = actor.effects.filter(e => e.flags?.vedmak?.poisonMeta).map(e => e.id);
     if (oldMeta.length) await actor.deleteEmbeddedDocuments("ActiveEffect", oldMeta);
@@ -414,7 +442,8 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
           if (dmg.drain > 0 && drainAfterHit) report.lines.push(...await drainAfterHit(attacker, Math.min(dmg.drain, dealt), dmg.drainMode));
         } catch (err) { console.error("vedmak | Высасывание крови", err); }
       }
-      // Рунное слово «Омоложение»: убийство этим оружием восстанавливает Вын в размере Восстановления
+      // Рунное слово «Омоложение» + Адреналин за крит: объединяем в один запрос обновления атакующего
+      const attackerPatch = {};
       if (!dmg.spell && attacker && dealt > 0 && hpBefore > 0 && (actor.system.hp.value <= 0 || actor.statuses.has("dead"))) {
         const wItem = dmg.weaponId ? attacker.items?.get(dmg.weaponId) : null;
         const hasRejuv = !!dmg.rejuvenate || !!(wItem && weaponRunewords(wItem).some(r => r.fx.killRecoverSta));
@@ -425,12 +454,11 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
           const gain = Math.min(rec, Math.max(0, staMax - staCur));
           if (gain > 0) {
             rejuvStaGained = gain;
-            await attacker.update({ "system.sta.value": staCur + gain });
+            attackerPatch["system.sta.value"] = staCur + gain;
             report.lines.push(`Рунное слово «Омоложение»: ${attacker.name} восстанавливает +${gain} Вын (${staCur} → ${staCur + gain}).`);
           }
         }
       }
-      // Адреналин: каждый нанесённый крит — кость d6 («Лес Марибора» — две), не больше Тел атакующего
       if (dmg.crit && game.settings.get("vedmak", "adrenaline")) {
         if (attacker?.type === "character") {
           const max = attacker.system.stats.body.total;
@@ -438,10 +466,11 @@ registerGMHandler("applyDamage", async ({ messageId, force }, userId) => {
           const step = adrenalinePerCrit(attacker);
           const value = Math.min(max, before + step);
           critAdrenGained = value - before;
-          await attacker.update({ "system.adrenaline.value": value });
+          if (value !== before) attackerPatch["system.adrenaline.value"] = value;
           report.lines.push(`${attacker.name}: ${critAdrenGained > 0 ? `+${critAdrenGained} ` : ""}кость адреналина (${value}/${max})${step > 1 ? " · Лес Марибора ×2" : ""}.`);
         }
       }
+      if (Object.keys(attackerPatch).length) await attacker.update(attackerPatch);
     }
     // Второе дыхание (корник, стр. 175): при падении ПЗ < 0 (не мёртв) и наличии адреналина — кнопка мгновенного восстановления
     if (actor.type === "character" && game.settings.get("vedmak", "adrenaline")
@@ -956,33 +985,69 @@ function hitStatusOfCard(card, actor, status) {
     && (status === def.attack?.hitStatus || status === def.attack?.hitStatus2) && actorOfRef(def.defender) === actor);
 }
 
-registerGMHandler("setStatus", async ({ uuid, status, active, messageId }, userId) => {
+registerGMHandler("setStatus", async ({ uuid, status, active, statuses, messageId }, userId) => {
   const actor = resolveActor(uuid);
-  if (!actor || !CONFIG.statusEffects.some(s => s.id === status)) return;
+  if (!actor) return;
+  const reqList = Array.isArray(statuses) && statuses.length
+    ? statuses.map(s => ({ status: s?.status, active: !!s?.active })).filter(s => s.status && CONFIG.statusEffects.some(e => e.id === s.status))
+    : (status && CONFIG.statusEffects.some(s => s.id === status) ? [{ status, active: !!active }] : []);
+  if (!reqList.length) return;
   const resolvedCard = messageId
     ? (game.messages.get(messageId) ?? await findRecentMessage(m => m.id === messageId, { tries: 4, delayMs: 80 }))
     : null;
-  if (!canSetStatus(userId, actor, status, !!active, resolvedCard)) {
-    return console.warn(`vedmak | отклонена смена статуса от ${game.users.get(userId)?.name ?? userId}`);
-  }
-  // Статус от приёма — один раз на карточку защиты: автоматика и ручная кнопка не накладывают его дважды
-  // (отметка в самой карточке, её видят все клиенты; снять и наложить снова Мастер может с токена)
-  const card = active ? resolvedCard : null;
-  if (hitStatusOfCard(card, actor, status)) {
-    const key = `${messageId}.${status}`;
-    if (card.flags.vedmak.defense.hitStatusApplied?.[status] || applyingHitStatus.has(key)) return;
-    applyingHitStatus.add(key);
-    try {
-      const rounds = card.flags.vedmak.defense.attack?.hitStatusRounds;
-      if (rounds && status === card.flags.vedmak.defense.attack.hitStatus) await applyStatus(actor, status, rounds);
-      else await actor.toggleStatusEffect(status, { active: true });
-      await card.update({ [`flags.vedmak.defense.hitStatusApplied.${status}`]: true });
-    } finally {
-      applyingHitStatus.delete(key);
+  const allowed = [];
+  for (const req of reqList) {
+    if (!canSetStatus(userId, actor, req.status, req.active, resolvedCard)) {
+      console.warn(`vedmak | отклонена смена статуса от ${game.users.get(userId)?.name ?? userId}`);
+      continue;
     }
-    return;
+    allowed.push(req);
   }
-  await actor.toggleStatusEffect(status, { active: !!active });
+  if (!allowed.length) return;
+
+  const toAdd = [];
+  const toRemove = [];
+  const hitAppliedPatch = {};
+  const activeHitKeys = [];
+
+  for (const req of allowed) {
+    const card = req.active ? resolvedCard : null;
+    if (hitStatusOfCard(card, actor, req.status)) {
+      const key = `${messageId}.${req.status}`;
+      if (card.flags.vedmak.defense.hitStatusApplied?.[req.status] || applyingHitStatus.has(key)) continue;
+      applyingHitStatus.add(key);
+      activeHitKeys.push(key);
+      const rounds = card.flags.vedmak.defense.attack?.hitStatusRounds;
+      toAdd.push({
+        status: req.status,
+        rounds: rounds && req.status === card.flags.vedmak.defense.attack.hitStatus ? rounds : ""
+      });
+      hitAppliedPatch[`flags.vedmak.defense.hitStatusApplied.${req.status}`] = true;
+    } else if (req.active) {
+      toAdd.push({ status: req.status, rounds: "" });
+    } else {
+      toRemove.push(req.status);
+    }
+  }
+
+  try {
+    if (toAdd.length) await applyStatusEffectsBatch(actor, toAdd);
+    if (toRemove.length) {
+      const rmSet = new Set(toRemove);
+      const delIds = actor.effects
+        .filter(e => e.statuses?.size === 1 && [...e.statuses].some(s => rmSet.has(s)))
+        .map(e => e.id);
+      if (delIds.length) await actor.deleteEmbeddedDocuments("ActiveEffect", delIds).catch(() => {});
+      for (const st of toRemove) {
+        if (actor.statuses.has(st)) await actor.toggleStatusEffect(st, { active: false });
+      }
+    }
+    if (resolvedCard && Object.keys(hitAppliedPatch).length) {
+      await resolvedCard.update(hitAppliedPatch);
+    }
+  } finally {
+    for (const key of activeHitKeys) applyingHitStatus.delete(key);
+  }
 });
 
 /** Статусы от приёма по этой карточке защиты уже наложены (все). */

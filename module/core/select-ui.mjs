@@ -20,16 +20,14 @@ function eligibleBaseSelect(el) {
   return true;
 }
 
-/** Закрепить ширину «по содержимому» и включить base-select. */
+/** Закрепить ширину «по содержимому» и включить base-select (одиночный ленивый вызов на pointerover/focusin). */
 export function upgradeSelect(el, { onlyVisible = false } = {}) {
   if (!eligibleBaseSelect(el)) return false;
-  const hiddenOverlay = getComputedStyle(el).opacity === "0";
   const width = el.getBoundingClientRect().width;
+  const hiddenOverlay = getComputedStyle(el).opacity === "0";
   if (onlyVisible && width <= 0 && !hiddenOverlay) return false;
   DONE.add(el);
   if (width > 0 && !hiddenOverlay && !el.closest("multi-select")) {
-    // Естественная ширина обычного списка — по самому длинному пункту (внутри multi-select не фиксируем, чтобы не зажимать теги).
-    // При CSS zoom getBoundingClientRect() возвращает масштабированные px, а style.minWidth задаётся в локальных px (offsetWidth)
     const rawZ = el.offsetWidth > 0 ? width / el.offsetWidth : 1;
     const z = Math.abs(rawZ - 1) > 0.02 ? rawZ : 1;
     const localW = width / z;
@@ -46,10 +44,61 @@ export function upgradeSelect(el, { onlyVisible = false } = {}) {
   return true;
 }
 
-/** Пройтись по видимым <select> в контейнере и заранее включить base-select (без скачка ширины). */
+/**
+ * Пройтись по видимым <select> в контейнере батчами read -> write -> read -> write,
+ * чтобы вместо 2*N синхронных reflow на каждом окне происходило не более 2 reflow суммарно.
+ */
 export function upgradeSelectsIn(root) {
   if (!root?.querySelectorAll) return;
-  for (const el of root.querySelectorAll("select")) upgradeSelect(el, { onlyVisible: true });
+  if (!document.body?.classList?.contains("system-vedmak")) return;
+  if (root instanceof Element && root.closest?.("#vedmak-continent-curtain")) return;
+  const selects = root.querySelectorAll("select");
+  if (!selects.length) return;
+
+  const win = (root.ownerDocument ?? document).defaultView ?? window;
+  const toFinish = [];
+  const toMeasure = [];
+
+  // Фаза 1 (READ-ONLY): собираем геометрию видимых списков за один проход
+  for (const el of selects) {
+    if (!eligibleBaseSelect(el)) continue;
+    const width = el.getBoundingClientRect().width;
+    const hiddenOverlay = win.getComputedStyle(el).opacity === "0";
+    if (width <= 0 && !hiddenOverlay) continue;
+    toFinish.push(el);
+    if (width > 0 && !hiddenOverlay && !el.closest("multi-select")) {
+      const ow = el.offsetWidth;
+      const rawZ = ow > 0 ? width / ow : 1;
+      const z = Math.abs(rawZ - 1) > 0.02 ? rawZ : 1;
+      toMeasure.push({ el, z, localW: width / z, saved: el.style.cssText, natural: 0 });
+    }
+  }
+  if (!toFinish.length) return;
+
+  // Фаза 2 (WRITE-ONLY): временно снимаем ограничения ширины
+  for (const m of toMeasure) {
+    m.el.style.setProperty("width", "auto", "important");
+    m.el.style.setProperty("flex", "none", "important");
+    m.el.style.setProperty("min-width", "0", "important");
+    m.el.style.setProperty("max-width", "none", "important");
+  }
+
+  // Фаза 3 (READ-ONLY): один общий layout reflow для замера естественных ширин
+  for (const m of toMeasure) {
+    m.natural = m.el.getBoundingClientRect().width / m.z;
+  }
+
+  // Фаза 4 (WRITE-ONLY): возвращаем исходные стили, ставим minWidth и vd-bs
+  for (const m of toMeasure) {
+    m.el.style.cssText = m.saved;
+    if (Math.abs(m.natural - m.localW) <= 1.5) {
+      m.el.style.minWidth = `min(${Math.ceil(m.localW)}px, 100%)`;
+    }
+  }
+  for (const el of toFinish) {
+    DONE.add(el);
+    el.classList.add("vd-bs");
+  }
 }
 
 /* -------------------------------------------------------------------------- */

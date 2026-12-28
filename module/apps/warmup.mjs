@@ -147,7 +147,7 @@ async function preloadNavigationScenes(maxCount = 3) {
         loaded++;
       } catch { /* прелоад необязателен */ }
       // Мягкая пауза между сценами, чтобы не забивать канал Radmin VPN ведущего
-      await new Promise(r => setTimeout(r, 2600));
+      await new Promise(r => setTimeout(r, 4000));
     }
   } finally {
     scenePreloadActive = false;
@@ -157,7 +157,7 @@ async function preloadNavigationScenes(maxCount = 3) {
 
 /** Запустить прогрев после входа в мир: с рандомным джиттером (для Radmin VPN), сначала лист, затем иконки, затем сцены навигации. */
 export function startWarmup() {
-  const jitterMs = 1800 + Math.round(Math.random() * 4200);
+  const jitterMs = 3500 + Math.round(Math.random() * 5500);
   setTimeout(async () => {
     const t0 = performance.now();
     const warmed = [];
@@ -168,13 +168,13 @@ export function startWarmup() {
       if (mon) warmed.push(`чудовище «${mon}»`);
     }
     const n = await decode([...cssImages(), ...gameImages()]);
-    const scN = await preloadNavigationScenes(3);
+    const scN = await preloadNavigationScenes(2);
     console.debug(`${SYSTEM_ID} | прогрев: ${n} картинок, ${scN} сцен${warmed.length ? `, листы: ${warmed.join(", ")}` : ""} за ${Math.round(performance.now() - t0)} мс`);
   }, jitterMs);
 
-  // После перехода на новую сцену тихо подтягиваем следующую сцену навигации (с джиттером 5–12 с)
+  // После перехода на новую сцену тихо подтягиваем следующую сцену навигации (с джиттером 6–14 с)
   Hooks.on("canvasReady", () => {
-    const nextDelay = 5000 + Math.round(Math.random() * 7000);
-    setTimeout(() => { preloadNavigationScenes(2).catch(() => {}); }, nextDelay);
+    const nextDelay = 6000 + Math.round(Math.random() * 8000);
+    setTimeout(() => { preloadNavigationScenes(1).catch(() => {}); }, nextDelay);
   });
 }

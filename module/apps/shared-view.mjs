@@ -67,26 +67,31 @@ export function shareView(kind, app, { context, actors, showAll = false, title =
       if (!audienceSet.has(oldUid)) perUserSent.delete(oldUid);
     }
     const participantSet = new Set(participants);
+    const changedAudience = [];
+    const changedByUser = {};
     for (const uid of audience) {
       let projected = typeof projectContext === "function" ? projectContext(context, uid) : context;
       if (privateByUser && Object.prototype.hasOwnProperty.call(privateByUser, uid) && privateByUser[uid]) {
         projected = { ...projected, ...privateByUser[uid] };
       }
       const isPart = participantSet.has(uid);
-      const userPayload = {
+      const userCtx = plain(projected);
+      const uKey = JSON.stringify({ title, host: game.user.name, session: app.session, isPart, context: userCtx });
+      if (perUserSent.get(uid) === uKey) continue;
+      perUserSent.set(uid, uKey);
+      changedAudience.push(uid);
+      changedByUser[uid] = userCtx;
+    }
+    if (changedAudience.length) {
+      broadcast("sharedView", {
         kind,
         session: app.session,
         title,
         host: game.user.name,
-        targetUserId: uid,
-        audience: [uid],
-        participants: isPart ? [uid] : [],
-        context: plain(projected)
-      };
-      const uKey = JSON.stringify(userPayload);
-      if (perUserSent.get(uid) === uKey) continue;
-      perUserSent.set(uid, uKey);
-      broadcast("sharedView", userPayload);
+        audience: changedAudience,
+        participants,
+        byUser: changedByUser
+      });
     }
     return;
   }

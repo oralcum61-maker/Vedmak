@@ -354,14 +354,30 @@ export function registerGmScreenLazy() {
     btn.addEventListener("click", () => toggleGmScreenLazy());
     header.append(btn);
   });
-  let queued = false;
+  let gmPartyTimer = null;
   const again = () => {
     const app = foundry.applications.instances.get("vedmak-gm-screen");
-    if (!app?.rendered || queued) return;
-    queued = true;
-    requestAnimationFrame(() => { queued = false; app.render({ parts: ["party"] }); });
+    if (!app?.rendered) return;
+    clearTimeout(gmPartyTimer);
+    gmPartyTimer = setTimeout(() => {
+      gmPartyTimer = null;
+      if (app.rendered) app.render({ parts: ["party"] });
+    }, 120);
   };
-  for (const hook of ["updateActor", "createActor", "deleteActor"]) Hooks.on(hook, doc => { if (doc.type === "character") again(); });
+  const GS_IGNORED = new Set(["notes", "biography", "lifepath", "details"]);
+  const relevantActorChange = ch => {
+    if (!ch || typeof ch !== "object") return true;
+    const keys = Object.keys(ch);
+    if (keys.length && keys.every(k => {
+      if (k === "system") return Object.keys(ch.system ?? {}).every(sk => GS_IGNORED.has(sk));
+      if (k.startsWith("system.")) return GS_IGNORED.has(k.split(".")[1]);
+      if (k.startsWith("flags.vedmak.")) return k.includes("ipLog") || k.endsWith("packEdit");
+      return false;
+    })) return false;
+    return true;
+  };
+  Hooks.on("updateActor", (doc, changes) => { if (doc.type === "character" && relevantActorChange(changes)) again(); });
+  for (const hook of ["createActor", "deleteActor"]) Hooks.on(hook, doc => { if (doc.type === "character") again(); });
   for (const hook of ["createItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) {
     Hooks.on(hook, doc => { if (doc.parent?.type === "character") again(); });
   }

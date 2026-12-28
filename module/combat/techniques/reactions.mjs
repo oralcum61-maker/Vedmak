@@ -101,9 +101,14 @@ export function reactionState(actor) {
   };
 }
 
-/** Сбросить счётчик реакций и изменений позиции в начале хода участника боя. */
+/** Сбросить счётчик реакций и изменений позиции в начале хода участника боя (только если реально расходовались). */
 export async function resetTurnReaction(combatant) {
   if (!combatant || !game.combat?.started) return;
+  const cur = combatant.getFlag(SYS, "reactions");
+  if (!cur) return;
+  if (!(Number(cur.used) > 0 || Number(cur.repositions) > 0 || Number(cur.reposDist) > 0 || game.combat.round < Number(cur.round))) {
+    return;
+  }
   await combatant.setFlag(SYS, "reactions", {
     round: game.combat.round, used: 0, repositions: 0, reposDist: 0
   });

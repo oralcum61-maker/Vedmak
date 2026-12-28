@@ -9,12 +9,15 @@
 
 import { resolveActor, asGM, userOwnsAny } from "../core/sockets.mjs";
 import { displayActorName } from "../combat/common.mjs";
+import { CURRENCY_KEYS } from "../config/money.mjs";
 import { postCard, esc } from "../util.mjs";
 import { shareView, closeView, viewerContext, wireViewer, viewerClosed } from "./shared-view.mjs";
 import { INN_TYPES, INN_SIZES, generateEstablishment, postEstablishmentToChat, saveEstablishmentJournal } from "./inn-generator.mjs";
 import {
   TAVERN_GAMES, BANK_GAMES, HOARD_STAKE, TAVERN_STATUSES, coinStacks,
-  isPlayableActor, actorKey, skillCheck, openTavernRulesJournal, turnLabel, phaseInfo, buildSeat
+  isPlayableActor, actorKey, skillCheck, openTavernRulesJournal, turnLabel, phaseInfo, buildSeat,
+  normalizeCurrency, currencyInfo, currencyOptions, formatCoins,
+  addToBag, bagEntries, bagTotalCount, bagCrownsValue, formatBag, playersPotBag
 } from "./tavern/common.mjs";
 import {
   pokerEval, comparePoker, buildPokerContext, rollPoker, togglePokerDie,
@@ -118,6 +121,7 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
   showAll = false;
 
   game = "armwrestle";
+  currency = "crowns";
   pokerMatchMode = false;
   gwentMode = "quick";
   brawlMode = "ring";
@@ -145,6 +149,7 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       img: p.img,
       mod: p.mod ?? 0,
       bet: p.bet ?? 0,
+      currency: normalizeCurrency(p.currency ?? this.currency),
       skill: p.skill ?? "",
       faction: p.faction ?? ""
     };
@@ -157,7 +162,7 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.tavernState.crowdPot && !this.tavernState.crowdSettled) {
       this.tavernState.crowdSettled = true;
       for (const s of this.spectators) {
-        if (s.paid > 0) await this.#pay(s, s.paid);
+        if (s.paid > 0) await this.#pay(s, s.paid, s.paidCurrency ?? s.currency ?? this.currency);
       }
     }
     this.session = foundry.utils.randomID();
@@ -168,8 +173,9 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const s of this.spectators) {
       s.minBet = 0;
       s.paid = 0;
-      const base = Math.max(1, Number(s.baseLimit) || 1);
-      if (this.game === "fillet" && s.bet > base) s.bet = base;
+      s.currency = normalizeCurrency(s.currency ?? this.currency);
+      const limit = spectatorLimit(s, this.tavernState, s.currency);
+      if (this.game === "fillet" && s.bet > limit) s.bet = limit;
     }
   }
 
@@ -326,8 +332,12 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const specKeys = new Set(this.spectators.map(s => s.key || actorKey(s.uuid)));
     const allUsedKeys = new Set([...seatedKeys, ...specKeys]);
 
+    const tableCur = normalizeCurrency(st.currency ?? this.currency);
+    const potBag = st.potBag ?? (this.bank ? playersPotBag(this.players, { game: key, stakeFn: p => this.#stake(p), tableCurrency: tableCur }) : {});
+    const potCount = st.pot ?? bagTotalCount(potBag);
+
     const seat = p => ({
-      ...buildSeat(p, { game: key, started, bank: this.bank, locked, stake: this.#stake(p), brawlRing }),
+      ...buildSeat(p, { game: key, started, bank: this.bank, locked, stake: this.#stake(p), brawlRing, tableCurrency: tableCur }),
       canEditSeat: true
     });
 
@@ -345,20 +355,25 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       knives: key === "knives",
       ready, done: !!st.done, started, locked, canAddMore,
       actorChoices: canAddMore ? this.#actorChoices(seatedKeys) : [],
+      tableCurrency: tableCur,
+      tableCurrencies: currencyOptions(tableCur, { full: true }),
       empty: key !== "inn" && key !== "brawl" && !this.players.length,
       need: cfg.min === cfg.max ? `${cfg.min}` : `${cfg.min}–${cfg.max}`, count: this.players.length,
-      pot: st.pot ?? (this.bank ? this.players.reduce((n, p) => n + this.#stake(p), 0) : 0),
+      pot: potCount,
+      potLabel: potCount ? formatBag(potBag, { fallbackCurrency: tableCur }) : "",
+      potShort: potCount ? formatBag(potBag, { short: true, fallbackCurrency: tableCur }) : "",
+      potCrownsTip: bagEntries(potBag).length > 1 ? `Суммарно по курсу: ~${bagCrownsValue(potBag)} кр.` : "",
       potSettled: !!st.settled,
       phase: phaseInfo({
         game: key, cfg, state: st, players: this.players, spectators: this.spectators, ready,
-        brawlMode: brawlRing ? "ring" : "scene", gwentMode: gwentTable ? "table" : "quick"
+        brawlMode: brawlRing ? "ring" : "scene", gwentMode: gwentTable ? "table" : "quick", tableCurrency: tableCur
       }),
       turnLabel: turnLabel(key, st, { gwentMode: gwentTable ? "table" : "quick" }),
       turnTip: !ready ? `Нужно участников: ${cfg.min === cfg.max ? cfg.min : `${cfg.min}–${cfg.max}`}` : "",
       log: this.log.slice(-30).reverse(),
       footNote: {
-        hoard: `Каждый вносит в кучу ${HOARD_STAKE} крон · ход уходит и в чат`,
-        fillet: "Предел ставки — Азартные игры (×2 после ×2)",
+        hoard: `Каждый вносит в кучу ${formatCoins(HOARD_STAKE, tableCur)} · ход уходит и в чат`,
+        fillet: "Предел ставки — Азартные игры (по курсу к кроне; ×2 после ×2)",
         knives: "Яблочко 10 (20+) · кольцо 6 (16+) · край 3 (12+)",
         brawl: brawlRing ? "Нелетальные ПЗ в окне · Вын списывается с листа · ставки толпы делятся между победителями" : "Классический бой на сцене в трекере инициативы",
         gwent: gwentTable ? "Карточный стол 2.0: рука каждого скрыта от соперника в общем окне" : "Каждый ход уходит и в чат",
@@ -371,15 +386,15 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     ctx.coins = coinStacks(ctx.pot);
     const players = this.players;
 
-    if (key === "poker") Object.assign(ctx, buildPokerContext({ players, state: st, seat, matchMode: this.pokerMatchMode }));
+    if (key === "poker") Object.assign(ctx, buildPokerContext({ players, state: st, seat, matchMode: this.pokerMatchMode, tableCurrency: tableCur }));
     else if (key === "armwrestle") Object.assign(ctx, buildArmwrestleContext({ players, state: st, seat }));
     else if (key === "drinking") Object.assign(ctx, buildDrinkingContext({ players, state: st, seat, started, isGM: game.user.isGM }));
-    else if (key === "hoard") Object.assign(ctx, buildHoardContext({ players, state: st, seat }));
+    else if (key === "hoard") Object.assign(ctx, buildHoardContext({ players, state: st, seat, tableCurrency: tableCur }));
     else if (key === "fillet") {
       Object.assign(ctx, buildFilletContext({
         players, spectators: this.spectators, state: st, seat, started, locked,
         spectatorChoices: !st.done ? this.#actorChoices(allUsedKeys) : [],
-        realCut: this.filletRealCut
+        realCut: this.filletRealCut, tableCurrency: tableCur
       }));
       if (Array.isArray(ctx.spectators)) ctx.spectators = ctx.spectators.map(s => ({ ...s, canEditSeat: true }));
     } else if (key === "knives") {
@@ -390,7 +405,8 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       Object.assign(ctx, buildBrawlContext({
         players, spectators: this.spectators, state: st, seat,
         mode: this.brawlMode,
-        spectatorChoices: !st.ringActive && !st.done ? this.#actorChoices(allUsedKeys) : []
+        spectatorChoices: !st.ringActive && !st.done ? this.#actorChoices(allUsedKeys) : [],
+        tableCurrency: tableCur
       }));
       if (Array.isArray(ctx.spectators)) ctx.spectators = ctx.spectators.map(s => ({ ...s, canEditSeat: true }));
     } else if (key === "inn") {
@@ -421,21 +437,52 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render();
       });
     }
+    for (const el of this.element.querySelectorAll("select[data-tavern-currency]")) {
+      el.addEventListener("change", () => {
+        if (this.locked) return;
+        const nextCur = normalizeCurrency(el.value);
+        this.currency = nextCur;
+        if (!this.tavernState.started) {
+          for (const p of this.players) p.currency = nextCur;
+          for (const s of this.spectators) {
+            s.currency = nextCur;
+            const limit = spectatorLimit(s, this.tavernState, nextCur);
+            if (this.game === "fillet" && s.bet > limit) s.bet = limit;
+          }
+        }
+        this.render();
+      });
+    }
     for (const el of this.element.querySelectorAll("input[data-spectator-bet]")) {
       el.addEventListener("change", () => {
         const s = this.spectators.find(x => x.uuid === el.dataset.spectatorBet);
         if (!s || this.tavernState.done) return;
-        const limit = spectatorLimit(s, this.tavernState);
+        const sCur = normalizeCurrency(s.currency ?? this.currency);
+        const abbr = currencyInfo(sCur).abbr;
+        const limit = spectatorLimit(s, this.tavernState, sCur);
         const minBet = this.tavernState.started ? (s.minBet ?? 0) : 0;
         const X = resolveActor(s.uuid);
-        const walletMax = X?.system?.money ? Math.max(0, Number(X.system.money.crowns ?? 0)) : Infinity;
+        const walletMax = X?.system?.money ? Math.max(0, Number(X.system.money[sCur] ?? 0)) : Infinity;
         const raw = Math.trunc(Number(el.value) || 0);
         const cap = Math.min(limit, walletMax);
         const clamped = Math.max(minBet, Math.min(cap, raw));
-        if (raw < minBet) ui.notifications.info(`${s.name}: ставка уже сделана (${minBet} кр.) — снизить нельзя.`);
-        else if (raw > limit) ui.notifications.info(`${s.name}: предел ставки — ${limit} кр. (Азартные игры${(this.tavernState.speed ?? 0) >= 2 ? " ×2" : ""}).`);
-        else if (raw > walletMax) ui.notifications.info(`У ${s.name} в кошельке только ${walletMax} кр.`);
+        if (raw < minBet) ui.notifications.info(`${s.name}: ставка уже сделана (${minBet} ${abbr}) — снизить нельзя.`);
+        else if (raw > limit) ui.notifications.info(`${s.name}: предел ставки — ${limit} ${abbr} (Азартные игры${(this.tavernState.speed ?? 0) >= 2 ? " ×2" : ""}).`);
+        else if (raw > walletMax) ui.notifications.info(`У ${s.name} в кошельке только ${walletMax} ${abbr}.`);
         s.bet = clamped;
+        this.render();
+      });
+    }
+    for (const el of this.element.querySelectorAll("select[data-spectator-currency]")) {
+      el.addEventListener("change", () => {
+        const s = this.spectators.find(x => x.uuid === el.dataset.spectatorCurrency);
+        if (!s || this.tavernState.done || (this.tavernState.started && (s.minBet ?? 0) > 0)) return;
+        const nextCur = normalizeCurrency(el.value);
+        s.currency = nextCur;
+        const limit = spectatorLimit(s, this.tavernState, nextCur);
+        const X = resolveActor(s.uuid);
+        const walletMax = X?.system?.money ? Math.max(0, Number(X.system.money[nextCur] ?? 0)) : Infinity;
+        s.bet = Math.max(0, Math.min(limit, walletMax, s.bet ?? 0));
         this.render();
       });
     }
@@ -444,10 +491,24 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (this.tavernState.ringActive || this.tavernState.done) return;
         const s = this.spectators.find(x => x.uuid === el.dataset.brawlBet);
         if (!s) return;
+        const sCur = normalizeCurrency(s.currency ?? this.currency);
         const X = resolveActor(s.uuid);
-        const walletMax = X?.system?.money ? Math.max(0, Number(X.system.money.crowns ?? 0)) : 10000;
+        const walletMax = X?.system?.money ? Math.max(0, Number(X.system.money[sCur] ?? 0)) : 10000;
         const raw = Math.trunc(Number(el.value) || 0);
         s.bet = Math.max(0, Math.min(walletMax, 10000, raw));
+        this.render();
+      });
+    }
+    for (const el of this.element.querySelectorAll("select[data-brawl-currency]")) {
+      el.addEventListener("change", () => {
+        if (this.tavernState.ringActive || this.tavernState.done) return;
+        const s = this.spectators.find(x => x.uuid === el.dataset.brawlCurrency);
+        if (!s) return;
+        const nextCur = normalizeCurrency(el.value);
+        s.currency = nextCur;
+        const X = resolveActor(s.uuid);
+        const walletMax = X?.system?.money ? Math.max(0, Number(X.system.money[nextCur] ?? 0)) : 10000;
+        s.bet = Math.max(0, Math.min(walletMax, 10000, s.bet ?? 0));
         this.render();
       });
     }
@@ -466,6 +527,15 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const p = this.players.find(x => x.uuid === el.dataset.bet);
         if (!p) return;
         p.bet = Math.max(0, Math.min(10000, Math.trunc(Number(el.value) || 0)));
+        this.render();
+      });
+    }
+    for (const el of this.element.querySelectorAll("select[data-bet-currency]")) {
+      el.addEventListener("change", () => {
+        if (this.tavernState.started) return;
+        const p = this.players.find(x => x.uuid === el.dataset.betCurrency);
+        if (!p) return;
+        p.currency = normalizeCurrency(el.value);
         this.render();
       });
     }
@@ -574,13 +644,15 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const baseLimit = Math.max(1, r.total);
         this.spectators.push({
           uuid: e.uuid, key: k, name: e.name, img: e.img,
-          bet: 0, minBet: 0, baseLimit, limitRoll: r.total, side: "left", paid: 0
+          bet: 0, minBet: 0, baseLimit, limitRoll: r.total, side: "left", paid: 0,
+          currency: normalizeCurrency(this.currency)
         });
         this.log.push(`Зритель ${esc(e.name)}: Азартные игры <b>${r.total}</b> → предел ставки ${baseLimit} кр.`);
       } else {
         this.spectators.push({
           uuid: e.uuid, key: k, name: e.name, img: e.img,
-          bet: 10, minBet: 0, baseLimit: 10000, side: "left", paid: 0
+          bet: 10, minBet: 0, baseLimit: 10000, side: "left", paid: 0,
+          currency: normalizeCurrency(this.currency)
         });
         this.log.push(`Болельщик ${esc(e.name)} подошёл к кругу сделать ставку.`);
       }
@@ -654,11 +726,12 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* -------------------------------- Банк и ресурсы -------------------------------- */
 
-  async #pay(p, delta) {
+  async #pay(p, delta, currency = p?.currency ?? this.currency) {
     if (!delta) return { ok: true, applied: 0, debt: 0 };
     const X = resolveActor(p.uuid);
     if (!X?.system?.money) return { ok: false, applied: 0, debt: 0 };
-    const cur = Number(X.system.money.crowns ?? 0);
+    const curKey = normalizeCurrency(currency);
+    const cur = Number(X.system.money[curKey] ?? 0);
     let applied = delta;
     let debt = 0;
     if (delta < 0 && cur + delta < 0) {
@@ -666,14 +739,39 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       debt = -(cur + delta);
     }
     if (X.isOwner) {
-      await X.update({ "system.money.crowns": Math.max(0, cur + applied) });
+      await X.update({ [`system.money.${curKey}`]: Math.max(0, cur + applied) });
       return { ok: true, applied, debt };
     }
     if (game.users.activeGM) {
-      const res = await asGM("tavernUpdate", { op: "crowns", uuid: p.uuid, delta: applied });
+      const res = await asGM("tavernUpdate", { op: "money", currency: curKey, uuid: p.uuid, delta: applied });
       return res?.ok ? { ok: true, applied, debt } : { ok: false, applied: 0, debt: 0 };
     }
     return { ok: false, applied: 0, debt: 0 };
+  }
+
+  async #payBag(p, bag) {
+    const entries = bagEntries(bag);
+    if (!entries.length) return { ok: true, appliedBag: {} };
+    const X = resolveActor(p.uuid);
+    if (!X?.system?.money) return { ok: false, appliedBag: {} };
+    const updates = {};
+    const deltas = {};
+    const appliedBag = {};
+    for (const e of entries) {
+      const cur = Number(X.system.money[e.key] ?? 0);
+      updates[`system.money.${e.key}`] = Math.max(0, cur + e.amount);
+      deltas[e.key] = e.amount;
+      appliedBag[e.key] = e.amount;
+    }
+    if (X.isOwner) {
+      await X.update(updates);
+      return { ok: true, appliedBag };
+    }
+    if (game.users.activeGM) {
+      const res = await asGM("tavernUpdate", { op: "moneyBag", uuid: p.uuid, deltas });
+      return res?.ok ? { ok: true, appliedBag } : { ok: false, appliedBag: {} };
+    }
+    return { ok: false, appliedBag: {} };
   }
 
   async #drainSta(actor, uuid, amount) {
@@ -729,52 +827,72 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async #collect() {
     const st = this.tavernState;
+    const tableCur = normalizeCurrency(this.currency);
+    st.currency = tableCur;
     if (!this.bank) return [];
+    const seatCur = p => (this.game === "hoard" ? tableCur : normalizeCurrency(p.currency ?? tableCur));
     for (const p of this.players) {
       const stake = this.#stake(p);
       if (!stake) continue;
+      const curKey = seatCur(p);
+      const curInfo = currencyInfo(curKey);
       const X = resolveActor(p.uuid);
       if (!canRunTavernUpdate(game.user, game.user?.id, X)) {
         ui.notifications.warn(`Нет прав списать ставку у ${p.name} — партию со ставками должен вести ведущий или владелец всех участников.`);
         return null;
       }
       if (!X?.system?.money) {
-        ui.notifications.warn(`У ${p.name} нет кошелька для ставки (${stake} крон).`);
+        ui.notifications.warn(`У ${p.name} нет кошелька для ставки (${formatCoins(stake, curKey)}).`);
         return null;
       }
-      if ((X.system.money.crowns ?? 0) < stake) {
-        ui.notifications.warn(`У ${p.name} нет ${stake} крон на ставку (в кошельке ${X.system.money.crowns ?? 0}).`);
+      if ((X.system.money[curKey] ?? 0) < stake) {
+        ui.notifications.warn(`У ${p.name} нет ${formatCoins(stake, curKey)} на ставку (в кошельке ${X.system.money[curKey] ?? 0} ${curInfo.abbr}).`);
         return null;
       }
     }
     const charged = [];
+    st.potBag = {};
     st.pot = 0;
     let failedNote = "";
     for (const p of this.players) {
       const stake = this.#stake(p);
+      const curKey = seatCur(p);
       p.paid = 0;
+      p.paidCurrency = curKey;
+      p.paidBag = {};
       if (!stake) continue;
-      const res = await this.#pay(p, -stake);
+      const res = await this.#pay(p, -stake, curKey);
       const actuallyPaid = res?.ok ? Math.abs(Number(res.applied) || 0) : 0;
-      if (actuallyPaid > 0) charged.push({ player: p, amount: actuallyPaid });
+      if (actuallyPaid > 0) charged.push({ player: p, amount: actuallyPaid, currency: curKey });
       if (!res?.ok || res.debt > 0 || actuallyPaid < stake) {
-        failedNote = res?.debt > 0 ? `${p.name} (не хватило ${res.debt} кр.)` : p.name;
+        failedNote = res?.debt > 0 ? `${p.name} (не хватило ${res.debt} ${currencyInfo(curKey).abbr})` : p.name;
         break;
       }
       p.paid = actuallyPaid;
-      st.pot += actuallyPaid;
+      p.paidBag = addToBag({}, curKey, actuallyPaid);
+      st.potBag = addToBag(st.potBag, curKey, actuallyPaid);
+      st.pot = bagTotalCount(st.potBag);
     }
     if (failedNote) {
-      for (const { player, amount } of charged) {
-        await this.#pay(player, amount);
+      for (const { player, amount, currency } of charged) {
+        await this.#pay(player, amount, currency);
         player.paid = 0;
+        player.paidBag = {};
       }
+      st.potBag = {};
       st.pot = 0;
-      ui.notifications.warn(`Ставку не удалось списать у ${failedNote} — списанные кроны возвращены, раунд не начат.`);
+      ui.notifications.warn(`Ставку не удалось списать у ${failedNote} — списанные монеты возвращены, раунд не начат.`);
       return null;
     }
     const lines = [];
-    if (st.pot) lines.push(`Ставки в банке: <b>${st.pot} крон</b> (${this.players.filter(p => p.paid).map(p => `${esc(p.name)} ${p.paid}`).join(", ")}).`);
+    if (st.pot) {
+      const multi = bagEntries(st.potBag).length > 1;
+      const desc = this.players
+        .filter(p => p.paid)
+        .map(p => `${esc(p.name)} ${p.paid}${multi || p.paidCurrency !== tableCur ? ` ${currencyInfo(p.paidCurrency).abbr}` : ""}`)
+        .join(", ");
+      lines.push(`Ставки в банке: <b>${formatBag(st.potBag)}</b> (${desc}).`);
+    }
     return lines;
   }
 
@@ -783,34 +901,40 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const st = this.tavernState;
     const bettors = this.spectators.filter(s => (s.bet ?? 0) > 0);
     st.crowdPot = 0;
+    st.crowdBag = {};
     if (!bettors.length) return [];
     for (const s of bettors) {
+      const sCur = normalizeCurrency(s.currency ?? this.currency);
       const X = resolveActor(s.uuid);
-      if (!canRunTavernUpdate(game.user, game.user?.id, X) || !X?.system?.money || (X.system.money.crowns ?? 0) < s.bet) {
-        ui.notifications.warn(`У болельщика ${s.name} не хватает ${s.bet} кр. (или нет прав на списание).`);
+      if (!canRunTavernUpdate(game.user, game.user?.id, X) || !X?.system?.money || (X.system.money[sCur] ?? 0) < s.bet) {
+        ui.notifications.warn(`У болельщика ${s.name} не хватает ${s.bet} ${currencyInfo(sCur).abbr} (или нет прав на списание).`);
         return null;
       }
     }
     const charged = [];
     let failed = "";
     for (const s of bettors) {
-      const res = await this.#pay(s, -s.bet);
+      const sCur = normalizeCurrency(s.currency ?? this.currency);
+      const res = await this.#pay(s, -s.bet, sCur);
       const paid = res?.ok ? Math.abs(Number(res.applied) || 0) : 0;
-      if (paid > 0) charged.push({ s, paid });
+      if (paid > 0) charged.push({ s, paid, cur: sCur });
       if (!res?.ok || res.debt > 0 || paid < s.bet) { failed = s.name; break; }
       s.paid = paid;
-      st.crowdPot += paid;
+      s.paidCurrency = sCur;
+      st.crowdBag = addToBag(st.crowdBag, sCur, paid);
+      st.crowdPot = bagTotalCount(st.crowdBag);
     }
     if (failed) {
-      for (const { s, paid } of charged) { await this.#pay(s, paid); s.paid = 0; }
+      for (const { s, paid, cur } of charged) { await this.#pay(s, paid, cur); s.paid = 0; }
+      st.crowdBag = {};
       st.crowdPot = 0;
-      ui.notifications.warn(`Не удалось списать ставку болельщика ${failed} — кроны возвращены.`);
+      ui.notifications.warn(`Не удалось списать ставку болельщика ${failed} — монеты возвращены.`);
       return null;
     }
     const leftName = this.players[0]?.name ?? "Левый";
     const rightName = this.players[1]?.name ?? "Правый";
-    const desc = bettors.map(s => `${esc(s.name)} ${s.paid} на ${esc(s.side === "right" ? rightName : leftName)}`).join(", ");
-    return [`Ставки толпы (${st.crowdPot} кр.): ${desc}.`];
+    const desc = bettors.map(s => `${esc(s.name)} ${s.paid} ${currencyInfo(s.paidCurrency).abbr} на ${esc(s.side === "right" ? rightName : leftName)}`).join(", ");
+    return [`Ставки толпы (${formatBag(st.crowdBag, { short: true })}): ${desc}.`];
   }
 
   async #settle(winner) {
@@ -818,31 +942,37 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!st.pot || st.settled) return [];
     st.settled = true;
     const manual = [];
+    const tableCur = normalizeCurrency(st.currency ?? this.currency);
     if (this.game === "hoard") {
       const lines = [];
       for (const p of this.players) {
         if (!p.coins) continue;
-        const res = await this.#pay(p, p.coins);
-        if (!res.ok) manual.push(`${p.name} ${p.coins}`);
-        lines.push(`${esc(p.name)} уносит ${p.coins} крон.`);
+        const res = await this.#pay(p, p.coins, tableCur);
+        if (!res.ok) manual.push(`${p.name} ${p.coins} ${currencyInfo(tableCur).abbr}`);
+        lines.push(`${esc(p.name)} уносит ${formatCoins(p.coins, tableCur)}.`);
       }
-      if ((st.pile ?? 0) > 0) lines.push(`В куче осталось неразобранными ${st.pile} крон.`);
+      if ((st.pile ?? 0) > 0) lines.push(`В куче осталось неразобранными ${formatCoins(st.pile, tableCur)}.`);
       if (manual.length) lines.push(`Вручную: ${manual.map(esc).join(", ")}.`);
       return lines;
     }
     if (!winner) return this.#refund("Ничья — ставки вернулись.", true);
-    const res = await this.#pay(winner, st.pot);
+    const potBag = st.potBag ?? { [tableCur]: st.pot };
+    const res = await this.#payBag(winner, potBag);
     if (!res.ok) manual.push(winner.name);
-    return [`Банк — <b>${st.pot} крон</b> — забирает ${esc(winner.name)}.${manual.length ? " Выдать вручную." : ""}`];
+    return [`Банк — <b>${formatBag(potBag)}</b> — забирает ${esc(winner.name)}.${manual.length ? " Выдать вручную." : ""}`];
   }
 
   async #refund(note, quiet = false) {
     this.tavernState.settled = true;
     const manual = [];
+    const fallbackCur = normalizeCurrency(this.tavernState.currency ?? this.currency);
     for (const p of this.players) {
-      if (!p.paid) continue;
-      const res = await this.#pay(p, p.paid);
-      if (res.ok) p.paid = 0;
+      const bag = p.paidBag && bagTotalCount(p.paidBag) > 0
+        ? p.paidBag
+        : (p.paid ? { [normalizeCurrency(p.paidCurrency ?? fallbackCur)]: p.paid } : null);
+      if (!bag) continue;
+      const res = await this.#payBag(p, bag);
+      if (res.ok) { p.paid = 0; p.paidBag = {}; }
       else manual.push(p.name);
     }
     const lines = [note + (manual.length ? ` Вернуть вручную: ${manual.map(esc).join(", ")}.` : "")];
@@ -868,11 +998,14 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   #formatChatBody(lines, { secret = false } = {}) {
     const pot = Number(this.tavernState?.pot) || 0;
+    const potText = this.tavernState?.potBag && bagTotalCount(this.tavernState.potBag) > 0
+      ? formatBag(this.tavernState.potBag, { short: true })
+      : (pot > 0 ? formatCoins(pot, this.tavernState?.currency ?? this.currency, { short: true }) : "");
     const round = Number(this.tavernState?.round) || 0;
     const kicker = secret ? "Таверна · Тайный сговор" : "Корчма · Застольная игра";
     const metaBadges = [
       round > 0 && !secret ? `<span class="vd-tav-pill"><i class="fa-regular fa-flag" aria-hidden="true"></i> Раунд ${round}</span>` : "",
-      pot > 0 && !secret ? `<span class="vd-tav-pill gold"><i class="fa-solid fa-coins" aria-hidden="true"></i> Банк: ${pot} кр.</span>` : ""
+      potText && !secret ? `<span class="vd-tav-pill gold"><i class="fa-solid fa-coins" aria-hidden="true"></i> Банк: ${potText}</span>` : ""
     ].filter(Boolean).join("");
     const rows = lines.map(l => {
       const { tone, icon } = TavernApp.#classifyLine(l);
@@ -915,7 +1048,8 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (missing.length) {
       return ui.notifications.warn(`Не найден актёр: ${missing.map(p => p.name).join(", ")} — уберите и добавьте заново.`);
     }
-    const pay = (p, delta) => this.#pay(p, delta);
+    const pay = (p, delta, cur) => this.#pay(p, delta, cur);
+    const payBag = (p, bag) => this.#payBag(p, bag);
     const drainSta = (actor, uuid, amount) => this.#drainSta(actor, uuid, amount);
     const damageHp = (actor, uuid, amount) => this.#damageHp(actor, uuid, amount);
     const applyStatus = (actor, uuid, status) => this.#status(actor, uuid, status);
@@ -923,9 +1057,9 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const runners = {
       armwrestle: () => playArmwrestleRound({ players: this.players, state: this.tavernState, drainSta }),
       drinking: () => playDrinkingRound({ players: this.players, active: this.active, state: this.tavernState, applyStatus }),
-      hoard: () => playHoardRound({ players: this.players, active: this.active, state: this.tavernState, applyStatus }),
+      hoard: () => playHoardRound({ players: this.players, active: this.active, state: this.tavernState, applyStatus, currency: this.currency }),
       fillet: () => playFilletTurn({
-        players: this.players, spectators: this.spectators, state: this.tavernState, pay,
+        players: this.players, spectators: this.spectators, state: this.tavernState, pay, payBag,
         realCut: this.filletRealCut, damageHp, applyStatus
       }),
       knives: () => playKnivesThrow({ players: this.players, state: this.tavernState }),
@@ -972,7 +1106,8 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
     await this.#once(async () => {
       const lines = await stopFillet({
         players: this.players, spectators: this.spectators, state: this.tavernState,
-        pay: (p, delta) => this.#pay(p, delta)
+        pay: (p, delta, cur) => this.#pay(p, delta, cur),
+        payBag: (p, bag) => this.#payBag(p, bag)
       });
       await this.#post(lines);
     });
@@ -1028,7 +1163,8 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const res = await raisePoker({
         players: this.players, state: this.tavernState,
         uuid: target.dataset.uuid, amount: target.dataset.amount,
-        pay: (p, delta) => this.#pay(p, delta)
+        currency: this.currency,
+        pay: (p, delta, cur) => this.#pay(p, delta, cur)
       });
       if (res) await this.#post(res.lines);
     });
@@ -1039,7 +1175,7 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const res = await callPoker({
         players: this.players, state: this.tavernState,
         uuid: target.dataset.uuid,
-        pay: (p, delta) => this.#pay(p, delta)
+        pay: (p, delta, cur) => this.#pay(p, delta, cur)
       });
       if (res) await this.#post(res.lines);
     });
@@ -1223,7 +1359,7 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
           this.tavernState.crowdSettled = true;
           for (const s of this.spectators) {
             if (s.paid > 0) {
-              const r = await this.#pay(s, s.paid);
+              const r = await this.#pay(s, s.paid, s.paidCurrency ?? s.currency ?? this.currency);
               if (r.ok) s.paid = 0;
             }
           }
@@ -1253,7 +1389,8 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
         state: this.tavernState,
         drainSta: (actor, uuid, amount) => this.#drainSta(actor, uuid, amount),
         restoreSta: (actor, uuid, amount) => this.#restoreSta(actor, uuid, amount),
-        pay: (p, delta) => this.#pay(p, delta)
+        pay: (p, delta, cur) => this.#pay(p, delta, cur),
+        payBag: (p, bag) => this.#payBag(p, bag)
       });
       if (res) await this.#post(res.lines, res.rolls);
     });
@@ -1266,7 +1403,8 @@ export class TavernApp extends HandlebarsApplicationMixin(ApplicationV2) {
         spectators: this.spectators,
         state: this.tavernState,
         uuid: target.dataset.uuid,
-        pay: (p, delta) => this.#pay(p, delta)
+        pay: (p, delta, cur) => this.#pay(p, delta, cur),
+        payBag: (p, bag) => this.#payBag(p, bag)
       });
       if (res) await this.#post(res.lines);
     });
@@ -1327,12 +1465,27 @@ export async function handleTavernUpdate(data, userId) {
   const actor = resolveActor(data.uuid);
   if (!canRunTavernUpdate(user, userId, actor)) return null;
   if (!isPlayableActor(actor)) return null;
-  if (data.op === "crowns") {
+  if (data.op === "crowns" || data.op === "money") {
+    const curKey = normalizeCurrency(data.currency);
     const delta = Math.trunc(Number(data.delta) || 0);
     const maxDelta = user.isGM ? 10000 : 1000;
     if (!Number.isFinite(delta) || !delta || Math.abs(delta) > maxDelta || !actor.system.money) return null;
-    const next = Math.max(0, Number(actor.system.money.crowns ?? 0) + delta);
-    await actor.update({ "system.money.crowns": next });
+    const next = Math.max(0, Number(actor.system.money[curKey] ?? 0) + delta);
+    await actor.update({ [`system.money.${curKey}`]: next });
+    return { ok: true };
+  }
+  if (data.op === "moneyBag") {
+    if (!data.deltas || typeof data.deltas !== "object" || !actor.system.money) return null;
+    const maxDelta = user.isGM ? 10000 : 1000;
+    const updates = {};
+    for (const [k, raw] of Object.entries(data.deltas)) {
+      if (!CURRENCY_KEYS.includes(k)) continue;
+      const delta = Math.trunc(Number(raw) || 0);
+      if (!Number.isFinite(delta) || !delta || Math.abs(delta) > maxDelta) return null;
+      updates[`system.money.${k}`] = Math.max(0, Number(actor.system.money[k] ?? 0) + delta);
+    }
+    if (!Object.keys(updates).length) return null;
+    await actor.update(updates);
     return { ok: true };
   }
   if (data.op === "sta") {

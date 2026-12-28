@@ -26,6 +26,38 @@ import {
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
+const HUD_IGNORED_SYS_KEYS = new Set(["notes", "biography", "lifepath", "wanted", "factionStandings", "details"]);
+const HUD_RELEVANT_SYS_KEYS = new Set([
+  "hp", "sta", "luck", "toxicity", "adrenaline", "shield", "blood", "beast", "stats", "skills", "bonus", "fx", "deathSaves"
+]);
+
+function isHudActorChangeRelevant(changes) {
+  if (!changes || typeof changes !== "object") return true;
+  if ("name" in changes || "img" in changes || "ownership" in changes || "prototypeToken" in changes) return true;
+  const sys = changes.system;
+  if (sys && typeof sys === "object") {
+    for (const k of Object.keys(sys)) {
+      if (HUD_RELEVANT_SYS_KEYS.has(k) || !HUD_IGNORED_SYS_KEYS.has(k)) return true;
+    }
+  }
+  const vf = changes.flags?.vedmak;
+  if (vf && typeof vf === "object") {
+    for (const k of Object.keys(vf)) {
+      if (!k.startsWith("ipLog") && k !== "packEdit") return true;
+    }
+  }
+  for (const k of Object.keys(changes)) {
+    if (k.startsWith("system.")) {
+      const sub = k.split(".")[1];
+      if (HUD_RELEVANT_SYS_KEYS.has(sub) || !HUD_IGNORED_SYS_KEYS.has(sub)) return true;
+    } else if (k.startsWith("flags.vedmak.")) {
+      const sub = k.split(".")[2] ?? "";
+      if (sub !== "ipLog" && sub !== "packEdit") return true;
+    }
+  }
+  return false;
+}
+
 export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static DEFAULT_OPTIONS = {
@@ -132,6 +164,7 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!CombatHud.#instance?.rendered) return;
     if (!actor) return;
     if (CombatHud.#instance.actor && actor.uuid !== CombatHud.#instance.actor.uuid) return;
+    if (doc === actor && changes && !isHudActorChangeRelevant(changes)) return;
     // Удар, лечение, Выносливость, Удача — правка чисел и дуг на месте, без перерисовки всего худа
     if (doc === actor && changes && !CombatHud.#timer && patchHudVitals(CombatHud.#instance, changes)) return;
     CombatHud.schedule();

@@ -1,0 +1,2 @@
+/* vedmak Radmin VPN bundle (code-split) — built from vedmak.mjs */
+import"./core-3D4F2DC7.mjs";import{a,b,c,d,e,f}from"./chunk-7N4PDO4G.mjs";import"./chunk-6CQ67Y6D.mjs";import"./chunk-UNHU6NV5.mjs";import"./chunk-T7W5ZTVC.mjs";import"./chunk-6QQDEN7A.mjs";import"./chunk-TXUYIHCG.mjs";import"./chunk-ERMXRPCR.mjs";export{f as askNewSettlement,e as createFromTemplate,d as deleteTemplate,c as saveTemplate,b as templateOf,a as templates};

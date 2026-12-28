@@ -1173,8 +1173,8 @@ input.vd-fx-slider { flex: 1 1 auto; width: 120px; min-width: 80px; height: 16px
 .vedmak-dialog.check-dialog .opt.tall > span { min-height: 2.95rem; padding: .42rem .55rem; gap: .18rem; }
 .vedmak-dialog.check-dialog label.num.grow input { width: 100%; box-sizing: border-box; text-align: left; padding: 0 .6rem; }
 .vedmak-dialog.check-dialog .dlg-row.mods .dlg-group:only-child { flex: 1 1 0; }
-.vedmak-dialog.check-dialog .luck-row .dot:not(.zero) > span { border: 1px solid rgba(226, 221, 208, .22); background: #0c0d0f; }
-.vedmak-dialog.check-dialog .luck-row .dot:not(.zero):hover > span { border-color: rgba(232, 201, 122, .65); }
+.vedmak-dialog.check-dialog .luck-row .dot:not(.zero, .on) > span { border: 1px solid rgba(226, 221, 208, .22); background: #0c0d0f; }
+.vedmak-dialog.check-dialog .luck-row .dot:not(.zero, .on):hover > span { border-color: rgba(232, 201, 122, .65); }
 
 /* Список союзников в окне сотворения баффа (module/magic/cast.mjs) */
 .vedmak-dialog.cast-dialog .vd-ally-list { gap: .35rem; }

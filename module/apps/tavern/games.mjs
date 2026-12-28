@@ -6,7 +6,11 @@
 import { SKILLS } from "../../config/skills.mjs";
 import { resolveActor } from "../../core/sockets.mjs";
 import { esc } from "../../util.mjs";
-import { HOARD_STAKE, coinStacks, isPoisonImmune, skillBase, skillCheck, plainRoll, pct } from "./common.mjs";
+import {
+  HOARD_STAKE, coinStacks, isPoisonImmune, skillBase, skillCheck, plainRoll, pct,
+  normalizeCurrency, currencyInfo, currencyGenitive, currencyOptions,
+  formatCoins, addToBag, bagEntries, bagTotalCount, bagCrownsValue, formatBag
+} from "./common.mjs";
 import { playSound } from "../../fx/sounds.mjs";
 
 /* -------------------------------- Борьба на руках -------------------------------- */
@@ -145,10 +149,13 @@ export async function playDrinkingSuddenCheck({ players, active, state, applySta
 
 /* -------------------------------- Драконий клад -------------------------------- */
 
-export function buildHoardContext({ players, state, seat }) {
+export function buildHoardContext({ players, state, seat, tableCurrency = "crowns" }) {
+  const curKey = normalizeCurrency(state.currency ?? tableCurrency);
+  const cur = currencyInfo(curKey);
   const seats = players.map(p => ({
     ...seat(p),
     loot: p.coins ?? 0,
+    lootCurAbbr: cur.abbr,
     poisoned: !!p.poisoned,
     lastNote: p.lastNote ?? "",
     lastBad: !!p.lastBad
@@ -159,7 +166,9 @@ export function buildHoardContext({ players, state, seat }) {
     topRow: seats.slice(0, half),
     bottomRow: seats.slice(half),
     pile,
+    pileLabel: formatCoins(pile, curKey),
     pileOf: HOARD_STAKE * players.length,
+    hoardAbbr: cur.abbr,
     heap: coinStacks(pile, 7),
     hasSnake: state.snake !== undefined && state.snake !== null,
     snake: state.snake ?? null,
@@ -167,7 +176,9 @@ export function buildHoardContext({ players, state, seat }) {
   };
 }
 
-export async function playHoardRound({ players, active, state, applyStatus }) {
+export async function playHoardRound({ players, active, state, applyStatus, currency = "crowns" }) {
+  const curKey = normalizeCurrency(state.currency ?? currency);
+  const cur = currencyInfo(curKey);
   if (state.pile === undefined) {
     state.pile = HOARD_STAKE * players.length;
     for (const p of players) p.coins = 0;
@@ -208,8 +219,8 @@ export async function playHoardRound({ players, active, state, applyStatus }) {
       state.pile -= take;
       p.coins += take;
       stoleCoins = true;
-      p.lastNote = `+${take} кр. (${r.total})`;
-      lines.push(`${esc(p.name)}: Ловк. рук <b>${r.total}</b> — стащил ${take} кр.`);
+      p.lastNote = `+${take} ${cur.abbr} (${r.total})`;
+      lines.push(`${esc(p.name)}: Ловк. рук <b>${r.total}</b> — стащил ${take} ${cur.abbr}`);
     } else {
       p.lastNote = `куча пуста (${r.total})`;
       lines.push(`${esc(p.name)}: Ловк. рук <b>${r.total}</b> — перебил змею, но монет уже нет.`);
@@ -246,7 +257,7 @@ export async function playHoardRound({ players, active, state, applyStatus }) {
   if (state.pile <= 0) {
     state.done = true;
     const best = Math.max(...players.map(p => p.coins ?? 0));
-    lines.push(`<b>Куча пуста. Больше всех: ${players.filter(p => p.coins === best).map(p => esc(p.name)).join(", ")} (${best} кр.).</b>`);
+    lines.push(`<b>Куча пуста. Больше всех: ${players.filter(p => p.coins === best).map(p => esc(p.name)).join(", ")} (${best} ${cur.abbr}).</b>`);
   }
   return { lines, rolls };
 }
@@ -264,95 +275,130 @@ const FILLET_GAPS = [
 ];
 const FILLET_CYCLE = [3, 2, 1, 0, 1, 2, 3, 4, 5, 4];
 
-export function spectatorLimit(s, state) {
+export function spectatorLimit(s, state, currency = s.currency) {
   const X = resolveActor(s.uuid);
   const base = Math.max(1, Number(s.baseLimit) || Math.max(1, skillBase(X, "gambling")));
-  return (state.speed ?? 0) >= 2 ? base * 2 : base;
+  const crownLimit = (state.speed ?? 0) >= 2 ? base * 2 : base;
+  const cur = currencyInfo(currency);
+  return cur.rate === 1 ? crownLimit : Math.max(1, Math.floor(crownLimit / cur.rate + 1e-9));
 }
 
-export async function settleFillet({ players, spectators, state, pay, won }) {
+export async function settleFillet({ players, spectators, state, pay, payBag, won }) {
   if (state.settled) return [];
   state.settled = true;
   const [p] = players;
   const bets = spectators.filter(s => s.bet > 0);
   if (!p || !bets.length) return [];
-  const sum = bets.reduce((n, s) => n + s.bet, 0);
+
+  let targetBag = {};
+  for (const s of bets) targetBag = addToBag(targetBag, s.currency ?? state.currency, s.bet);
+  const targetLabel = formatBag(targetBag);
+  const targetTotal = bagTotalCount(targetBag);
+
   playSound("ui-coin");
   const manual = [];
   const debts = [];
-  let credited = 0;
+  let creditedBag = {};
 
   if (won) {
-    let collected = 0;
+    let collectedBag = {};
     const paidSpecs = [];
     for (const s of bets) {
-      const rSpec = await pay(s, -s.bet);
+      const sCur = normalizeCurrency(s.currency ?? state.currency);
+      const sAbbr = currencyInfo(sCur).abbr;
+      const rSpec = await pay(s, -s.bet, sCur);
       if (!rSpec?.ok) {
-        manual.push(`${s.name} (${s.bet} кр.)`);
+        manual.push(`${s.name} (${s.bet} ${sAbbr})`);
         continue;
       }
       const taken = Math.abs(Number(rSpec.applied) || 0);
       if (taken > 0) {
-        collected += taken;
-        paidSpecs.push({ spec: s, amount: taken });
+        collectedBag = addToBag(collectedBag, sCur, taken);
+        paidSpecs.push({ spec: s, amount: taken, cur: sCur });
       }
-      if (rSpec.debt > 0) debts.push(`${s.name} (долг ${rSpec.debt} кр.)`);
+      if (rSpec.debt > 0) debts.push(`${s.name} (долг ${rSpec.debt} ${sAbbr})`);
     }
-    if (collected > 0) {
-      const rPlayer = await pay(p, collected);
-      if (rPlayer?.ok) {
-        credited = Math.abs(Number(rPlayer.applied) || 0);
-      } else {
-        manual.push(`${p.name} (+${collected} кр.)`);
-        for (const { spec, amount } of paidSpecs) await pay(spec, amount);
+    if (bagTotalCount(collectedBag) > 0) {
+      const rPlayer = typeof payBag === "function"
+        ? await payBag(p, collectedBag)
+        : null;
+      let creditedOk = !!rPlayer?.ok;
+      if (creditedOk) {
+        creditedBag = rPlayer.appliedBag ?? collectedBag;
+      } else if (!payBag) {
+        let fallbackOk = true;
+        for (const e of bagEntries(collectedBag)) {
+          const rCur = await pay(p, e.amount, e.key);
+          if (rCur?.ok) creditedBag = addToBag(creditedBag, e.key, Math.abs(Number(rCur.applied) || 0));
+          else fallbackOk = false;
+        }
+        creditedOk = fallbackOk;
+      }
+      if (!creditedOk && bagTotalCount(creditedBag) === 0) {
+        manual.push(`${p.name} (+${formatBag(collectedBag, { short: true })})`);
+        for (const { spec, amount, cur } of paidSpecs) await pay(spec, amount, cur);
       }
     }
   } else {
-    const rPlayer = await pay(p, -sum);
-    let remaining = 0;
-    if (!rPlayer?.ok) {
-      manual.push(`${p.name} (${sum} кр.)`);
-    } else {
-      remaining = Math.abs(Number(rPlayer.applied) || 0);
-      if (rPlayer.debt > 0) debts.push(`${p.name} (долг ${rPlayer.debt} кр.)`);
-    }
-    let uncredited = 0;
-    for (const s of bets) {
-      const share = Math.min(s.bet, remaining);
-      if (share <= 0) continue;
-      const rSpec = await pay(s, share);
-      if (rSpec?.ok) {
-        const given = Math.abs(Number(rSpec.applied) || 0);
-        credited += given;
-        remaining -= given;
+    const remainingByCur = {};
+    for (const e of bagEntries(targetBag)) {
+      const rPlayer = await pay(p, -e.amount, e.key);
+      if (!rPlayer?.ok) {
+        manual.push(`${p.name} (${e.amount} ${e.abbr})`);
       } else {
-        manual.push(`${s.name} (+${share} кр.)`);
-        uncredited += share;
-        remaining -= share;
+        remainingByCur[e.key] = Math.abs(Number(rPlayer.applied) || 0);
+        if (rPlayer.debt > 0) debts.push(`${p.name} (долг ${rPlayer.debt} ${e.abbr})`);
       }
     }
-    const refund = uncredited + remaining;
-    if (refund > 0) await pay(p, refund);
+    const uncreditedByCur = {};
+    for (const s of bets) {
+      const sCur = normalizeCurrency(s.currency ?? state.currency);
+      const sAbbr = currencyInfo(sCur).abbr;
+      const share = Math.min(s.bet, remainingByCur[sCur] ?? 0);
+      if (share <= 0) continue;
+      const rSpec = await pay(s, share, sCur);
+      if (rSpec?.ok) {
+        const given = Math.abs(Number(rSpec.applied) || 0);
+        creditedBag = addToBag(creditedBag, sCur, given);
+        remainingByCur[sCur] -= given;
+      } else {
+        manual.push(`${s.name} (+${share} ${sAbbr})`);
+        uncreditedByCur[sCur] = (uncreditedByCur[sCur] ?? 0) + share;
+        remainingByCur[sCur] -= share;
+      }
+    }
+    const refundBag = {};
+    for (const k of new Set([...Object.keys(uncreditedByCur), ...Object.keys(remainingByCur)])) {
+      const back = (uncreditedByCur[k] ?? 0) + Math.max(0, remainingByCur[k] ?? 0);
+      if (back > 0) refundBag[k] = back;
+    }
+    if (bagTotalCount(refundBag) > 0) {
+      if (typeof payBag === "function") await payBag(p, refundBag);
+      else for (const e of bagEntries(refundBag)) await pay(p, e.amount, e.key);
+    }
   }
 
-  const list = bets.map(s => `${esc(s.name)} ${s.bet}`).join(", ");
+  const creditedTotal = bagTotalCount(creditedBag);
+  const creditedLabel = formatBag(creditedBag);
+  const allMatched = bagEntries(targetBag).every(e => (creditedBag[e.key] ?? 0) === e.amount);
+  const list = bets.map(s => `${esc(s.name)} ${s.bet} ${currencyInfo(s.currency ?? state.currency).abbr}`).join(", ");
   const out = [won
-    ? (credited === sum
-      ? `Ставки зрителей (${list}) — <b>${sum} крон</b> — забирает ${esc(p.name)}.`
-      : credited > 0
-        ? `Ставки зрителей (${list}): собрано и передано ${esc(p.name)} <b>${credited} из ${sum} крон</b>.`
-        : `Ставки зрителей (${list}) — <b>${sum} крон</b> — рассчитать вручную (списание не выполнено).`)
-    : (credited === sum
-      ? `${esc(p.name)} платит зрителям их ставки (${list}) — <b>${sum} крон</b>.`
-      : credited > 0
-        ? `${esc(p.name)} выплачивает зрителям (${list}) <b>${credited} из ${sum} крон</b>.`
-        : `${esc(p.name)} проиграл ставки зрителей (${list}) — <b>${sum} крон</b> — рассчитать вручную (списание не выполнено).`)];
+    ? (allMatched && creditedTotal === targetTotal
+      ? `Ставки зрителей (${list}) — <b>${targetLabel}</b> — забирает ${esc(p.name)}.`
+      : creditedTotal > 0
+        ? `Ставки зрителей (${list}): собрано и передано ${esc(p.name)} <b>${creditedLabel} из ${targetLabel}</b>.`
+        : `Ставки зрителей (${list}) — <b>${targetLabel}</b> — рассчитать вручную (списание не выполнено).`)
+    : (allMatched && creditedTotal === targetTotal
+      ? `${esc(p.name)} платит зрителям их ставки (${list}) — <b>${targetLabel}</b>.`
+      : creditedTotal > 0
+        ? `${esc(p.name)} выплачивает зрителям (${list}) <b>${creditedLabel} из ${targetLabel}</b>.`
+        : `${esc(p.name)} проиграл ставки зрителей (${list}) — <b>${targetLabel}</b> — рассчитать вручную (списание не выполнено).`)];
   if (debts.length) out.push(`Не хватило в кошельке — доплатить вручную: ${debts.map(esc).join(", ")}.`);
   if (manual.length) out.push(`Без автосписания (нет прав или кошелька) — вручную: ${manual.map(esc).join(", ")}.`);
   return out;
 }
 
-export function buildFilletContext({ players, spectators, state, seat, started, locked, spectatorChoices, realCut = false }) {
+export function buildFilletContext({ players, spectators, state, seat, started, locked, spectatorChoices, realCut = false, tableCurrency = "crowns" }) {
   const speed = state.speed ?? 0;
   const hitsAt = state.hitsAtSpeed ?? 0;
   const hits = state.hits ?? 0;
@@ -362,6 +408,12 @@ export function buildFilletContext({ players, spectators, state, seat, started, 
   const stabbedSet = new Set(state.stabbedGaps ?? []);
   const missed = !!(state.done && !state.won);
   const tensionCls = missed ? "missed" : speed >= 3 ? "t-3" : speed === 2 ? "t-2" : speed === 1 ? "t-1" : "t-0";
+
+  let spectatorBag = {};
+  for (const s of spectators) {
+    if ((s.bet || 0) > 0) spectatorBag = addToBag(spectatorBag, s.currency ?? tableCurrency, s.bet);
+  }
+  const specCount = bagTotalCount(spectatorBag);
 
   return {
     steps: Array.from({ length: last + 1 }, (_, i) => ({
@@ -382,16 +434,25 @@ export function buildFilletContext({ players, spectators, state, seat, started, 
     solo: players[0] ? { ...seat(players[0]), last: state.last ?? null, hits } : null,
     spectators: spectators.map(s => {
       const X = resolveActor(s.uuid);
-      const limit = spectatorLimit(s, state);
-      const crowns = X?.system?.money ? (X.system.money.crowns ?? 0) : null;
+      const sCur = normalizeCurrency(s.currency ?? tableCurrency);
+      const cur = currencyInfo(sCur);
+      const limit = spectatorLimit(s, state, sCur);
+      const walletBalance = X?.system?.money ? Number(X.system.money[sCur] ?? 0) : null;
       return {
-        ...s, limit, minBet: s.minBet ?? 0, crowns,
+        ...s, limit, minBet: s.minBet ?? 0,
+        currency: sCur,
+        currencyAbbr: cur.abbr,
+        currencyLabel: cur.label,
+        currencyOptions: currencyOptions(sCur),
+        canEditCurrency: !state.done && !(started && (s.minBet ?? 0) > 0),
+        walletBalance, hasWallet: walletBalance !== null,
         limitRoll: s.limitRoll ?? null,
         locked: !!state.done,
         canRemove: !locked
       };
     }),
-    spectatorSum: spectators.reduce((n, s) => n + (s.bet || 0), 0),
+    spectatorSum: specCount,
+    spectatorSumLabel: specCount ? formatBag(spectatorBag, { short: true, fallbackCurrency: tableCurrency }) : "",
     spectatorChoices,
     canSpeed: started && !state.done && hitsAt >= 1,
     speedTip: !started ? "Сначала нанесите первый удар ножом"
@@ -404,7 +465,7 @@ export function buildFilletContext({ players, spectators, state, seat, started, 
   };
 }
 
-export async function playFilletTurn({ players, spectators, state, pay, realCut = false, damageHp = null, applyStatus = null }) {
+export async function playFilletTurn({ players, spectators, state, pay, payBag, realCut = false, damageHp = null, applyStatus = null }) {
   const [p] = players;
   const X = resolveActor(p.uuid);
   const dc = 12 + 3 * (state.speed ?? 0);
@@ -435,7 +496,7 @@ export async function playFilletTurn({ players, spectators, state, pay, realCut 
       if (typeof applyStatus === "function") await applyStatus(X, p.uuid, "bleeding");
       lines.push(`<b>Реальный порез:</b> клинок рассёк кисть — ${hpNote} и статус «Кровотечение»!`);
     }
-    lines.push(...await settleFillet({ players, spectators, state, pay, won: false }));
+    lines.push(...await settleFillet({ players, spectators, state, pay, payBag, won: false }));
   }
   return { lines, rolls };
 }
@@ -447,13 +508,13 @@ export function speedUpFillet(state) {
   return [`Ускорение ×${state.speed}: СЛ <b>${dc}</b>${state.speed === 2 ? " — предел ставок зрителей удваивается; после удара на новом темпе можно закончить" : ""}.`];
 }
 
-export async function stopFillet({ players, spectators, state, pay }) {
+export async function stopFillet({ players, spectators, state, pay, payBag }) {
   state.done = true;
   state.won = true;
   const [p] = players;
   state.winner = p?.uuid ?? null;
   return [`${esc(p?.name ?? "Игрок")} закончил: ${state.hits ?? 0} ударов без промаха.`,
-    ...await settleFillet({ players, spectators, state, pay, won: true })];
+    ...await settleFillet({ players, spectators, state, pay, payBag, won: true })];
 }
 
 /* ---------------------------- Метание ножей 2.0 (knives) ---------------------------- */
@@ -645,7 +706,7 @@ function punchBodyBonus(actor) {
   return Math.max(0, Math.floor((body - 4) / 2));
 }
 
-export function buildBrawlContext({ players, spectators, state, seat, mode = "ring", spectatorChoices = [] }) {
+export function buildBrawlContext({ players, spectators, state, seat, mode = "ring", spectatorChoices = [], tableCurrency = "crowns" }) {
   const activeMode = (state.ringActive && !state.done) ? "ring" : mode;
   if (activeMode === "scene") {
     return {
@@ -685,8 +746,20 @@ export function buildBrawlContext({ players, spectators, state, seat, mode = "ri
     };
   };
 
-  const crowdLeft = spectators.filter(s => (s.side || "left") === "left").reduce((n, s) => n + (s.bet || 0), 0);
-  const crowdRight = spectators.filter(s => s.side === "right").reduce((n, s) => n + (s.bet || 0), 0);
+  let crowdLeftBag = {};
+  let crowdRightBag = {};
+  for (const s of spectators) {
+    if ((s.bet || 0) <= 0) continue;
+    const sCur = normalizeCurrency(s.currency ?? tableCurrency);
+    if ((s.side || "left") === "right") crowdRightBag = addToBag(crowdRightBag, sCur, s.bet);
+    else crowdLeftBag = addToBag(crowdLeftBag, sCur, s.bet);
+  }
+  const crowdCombinedBag = state.crowdBag ?? (() => {
+    let b = { ...crowdLeftBag };
+    for (const e of bagEntries(crowdRightBag)) b = addToBag(b, e.key, e.amount);
+    return b;
+  })();
+  const crowdPot = state.crowdPot ?? bagTotalCount(crowdCombinedBag);
 
   return {
     brawlMode: "ring",
@@ -698,16 +771,25 @@ export function buildBrawlContext({ players, spectators, state, seat, mode = "ri
     brawlExchange: state.lastExchange ?? null,
     brawlLeft: fighterView(f0, "left"),
     brawlRight: fighterView(f1, "right"),
-    brawlCrowdPot: state.crowdPot ?? (crowdLeft + crowdRight),
-    brawlCrowdLeft: crowdLeft,
-    brawlCrowdRight: crowdRight,
+    brawlCrowdPot: crowdPot,
+    brawlCrowdPotLabel: crowdPot ? formatBag(crowdCombinedBag, { short: true, fallbackCurrency: tableCurrency }) : "",
+    brawlCrowdLeft: bagTotalCount(crowdLeftBag),
+    brawlCrowdLeftLabel: formatBag(crowdLeftBag, { short: true, fallbackCurrency: tableCurrency }),
+    brawlCrowdRight: bagTotalCount(crowdRightBag),
+    brawlCrowdRightLabel: formatBag(crowdRightBag, { short: true, fallbackCurrency: tableCurrency }),
     spectators: spectators.map(s => {
       const X = resolveActor(s.uuid);
-      const crowns = X?.system?.money ? (X.system.money.crowns ?? 0) : null;
+      const sCur = normalizeCurrency(s.currency ?? tableCurrency);
+      const cur = currencyInfo(sCur);
+      const walletBalance = X?.system?.money ? Number(X.system.money[sCur] ?? 0) : null;
       return {
         ...s,
         side: s.side || "left",
-        crowns,
+        currency: sCur,
+        currencyAbbr: cur.abbr,
+        currencyLabel: cur.label,
+        currencyOptions: currencyOptions(sCur),
+        walletBalance, hasWallet: walletBalance !== null,
         locked: ringActive || done,
         canRemove: !ringActive && !done
       };
@@ -758,7 +840,7 @@ export function pickBrawlStance(players, state, uuid, stanceKey) {
 }
 
 /** Рассчитать выплаты ставок толпы после исхода кулачного боя. */
-export async function settleBrawlCrowd({ players, spectators, state, pay }) {
+export async function settleBrawlCrowd({ players, spectators, state, pay, payBag }) {
   if (state.crowdSettled) return [];
   state.crowdSettled = true;
   const activeBets = spectators.filter(s => (s.paid ?? 0) > 0);
@@ -771,33 +853,46 @@ export async function settleBrawlCrowd({ players, spectators, state, pay }) {
 
   // Ничья или все ставили в одну сторону — возвращаем ставки толпы
   if (!winSide || !winners.length || !losers.length) {
-    for (const s of activeBets) await pay(s, s.paid);
+    for (const s of activeBets) await pay(s, s.paid, s.paidCurrency ?? s.currency ?? state.currency);
     return ["Ставки толпы возвращены болельщикам."];
   }
 
-  const winSum = winners.reduce((n, s) => n + s.paid, 0);
-  const loseSum = losers.reduce((n, s) => n + s.paid, 0);
-  let distributed = 0;
-  const payouts = winners.map(s => {
-    const profit = Math.floor((loseSum * s.paid) / winSum);
-    distributed += profit;
-    return { s, profit };
+  let loseBag = {};
+  for (const s of losers) loseBag = addToBag(loseBag, s.paidCurrency ?? s.currency ?? state.currency, s.paid);
+
+  const weighted = winners.map(s => {
+    const sCur = normalizeCurrency(s.paidCurrency ?? s.currency ?? state.currency);
+    const val = bagCrownsValue({ [sCur]: s.paid });
+    return { s, cur: sCur, weight: val > 0 ? val : s.paid, profitBag: {} };
   });
-  // Остаток от целочисленного деления — крупнейшему победителю, чтобы ни одна крона не пропала
-  const rem = loseSum - distributed;
-  if (rem > 0 && payouts.length) {
-    payouts.sort((a, b) => b.s.paid - a.s.paid)[0].profit += rem;
+  const totalWeight = weighted.reduce((n, w) => n + w.weight, 0) || 1;
+  const topWinner = [...weighted].sort((a, b) => b.weight - a.weight || b.s.paid - a.s.paid)[0];
+
+  for (const e of bagEntries(loseBag)) {
+    let distributed = 0;
+    for (const w of weighted) {
+      const share = Math.floor((e.amount * w.weight) / totalWeight);
+      if (share > 0) {
+        w.profitBag = addToBag(w.profitBag, e.key, share);
+        distributed += share;
+      }
+    }
+    const rem = e.amount - distributed;
+    if (rem > 0 && topWinner) topWinner.profitBag = addToBag(topWinner.profitBag, e.key, rem);
   }
+
   const parts = [];
-  for (const { s, profit } of payouts) {
-    await pay(s, s.paid + profit);
-    parts.push(`${esc(s.name)} +${profit} кр.`);
+  for (const w of weighted) {
+    const payout = addToBag(w.profitBag, w.cur, w.s.paid);
+    if (typeof payBag === "function") await payBag(w.s, payout);
+    else for (const e of bagEntries(payout)) await pay(w.s, e.amount, e.key);
+    if (bagTotalCount(w.profitBag) > 0) parts.push(`${esc(w.s.name)} +${formatBag(w.profitBag, { short: true })}`);
   }
-  return [`Выплаты толпе (банк проигравших ${loseSum} кр.): ${parts.join(", ")}.`];
+  return [`Выплаты толпе (банк проигравших ${formatBag(loseBag, { short: true })}): ${parts.join(", ")}.`];
 }
 
 /** Отыграть раунд обмена ударами в Кулачном ринге 2.0. */
-export async function resolveBrawlRound({ players, spectators, state, drainSta, restoreSta, pay }) {
+export async function resolveBrawlRound({ players, spectators, state, drainSta, restoreSta, pay, payBag }) {
   if (!state.ringActive || state.done) return null;
   const [f0, f1] = players;
   if (!f0 || !f1 || !f0.stance || !f1.stance) return null;
@@ -847,7 +942,7 @@ export async function resolveBrawlRound({ players, spectators, state, drainSta, 
       };
       lines.push(`<b>Толпа ревёт!</b> ${esc(fouled.name)} пойман на грязном приёме (${chk.sleight} против СЛ ${chk.dc}) — <b>дисквалификация! Победа: ${esc(victor.name)}.</b>`);
     }
-    lines.push(...await settleBrawlCrowd({ players, spectators, state, pay }));
+    lines.push(...await settleBrawlCrowd({ players, spectators, state, pay, payBag }));
     return { lines, rolls };
   }
 
@@ -1033,14 +1128,14 @@ export async function resolveBrawlRound({ players, spectators, state, drainSta, 
       state.endReason = "нокаут";
       lines.push(`<b>Нокаут! ${esc(loser.name)} валится с ног — победа за ${esc(winner.name)}!</b>`);
     }
-    lines.push(...await settleBrawlCrowd({ players, spectators, state, pay }));
+    lines.push(...await settleBrawlCrowd({ players, spectators, state, pay, payBag }));
   }
 
   return { lines, rolls };
 }
 
 /** Сдача бойца в Кулачном ринге. */
-export async function yieldBrawlRing({ players, spectators, state, uuid, pay }) {
+export async function yieldBrawlRing({ players, spectators, state, uuid, pay, payBag }) {
   if (!state.ringActive || state.done) return null;
   const loser = players.slice(0, 2).find(p => p.uuid === uuid);
   const winner = players.slice(0, 2).find(p => p.uuid !== uuid);
@@ -1058,7 +1153,7 @@ export async function yieldBrawlRing({ players, spectators, state, uuid, pay }) 
   };
   playSound("ui-coin");
   const lines = [`<b>${esc(loser.name)} сдаётся!</b> Победа в круге присуждается <b>${esc(winner.name)}</b>.`];
-  lines.push(...await settleBrawlCrowd({ players, spectators, state, pay }));
+  lines.push(...await settleBrawlCrowd({ players, spectators, state, pay, payBag }));
   return { lines };
 }
 

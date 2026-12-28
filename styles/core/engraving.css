@@ -1532,20 +1532,20 @@ body.system-vedmak #tooltip, body.system-vedmak .locked-tooltip {
 .vedmak-dialog.check-dialog .mod-field .cap { color: #a8a296; }
 
 /* Удача — монетами */
-.vedmak-dialog.check-dialog .luck-row { gap: .4rem; height: 2.05rem; padding: 0; background: none; border: 0; }
+.vedmak-dialog.check-dialog .luck-row { flex-wrap: wrap; gap: .3rem .32rem; min-height: 2.05rem; height: auto; padding: 0; background: none; border: 0; box-shadow: none; }
 .vedmak-dialog.check-dialog .luck-row .dot > span {
-  width: 22px; height: 22px; background: #16140f; border: 1px solid #050607; box-shadow: inset 0 1px 3px rgba(0,0,0,.9), 0 1px 0 rgba(255,240,215,.06);
+  width: 20px; height: 20px; background: #16140f; border: 1px solid #050607; box-shadow: inset 0 1px 3px rgba(0,0,0,.9), 0 1px 0 rgba(255,240,215,.06);
 }
 .vedmak-dialog.check-dialog .luck-row .dot.on > span {
   background: radial-gradient(circle at 35% 30%, #fbe7b0, #c9a052 55%, #6e5121); border-color: #2a1d08;
   box-shadow: 0 0 0 1px #2a1d08, 0 2px 4px rgba(0,0,0,.7), 0 0 8px rgba(224,180,90,.35);
 }
 .vedmak-dialog.check-dialog .luck-row .dot.zero > span {
-  width: 22px; height: 22px; padding: 0; display: grid; place-items: center; font-size: .8rem; line-height: 1; color: #8c867b;
+  width: 20px; height: 20px; padding: 0; display: grid; place-items: center; font-size: .8rem; line-height: 1; color: #8c867b;
   background: transparent; border-color: transparent; box-shadow: none; border-radius: 2px;
 }
 .vedmak-dialog.check-dialog .luck-row .dot.zero:has(input:checked) > span { color: #f1ece0; background: #2a2c31; border-color: #060708; }
-.vedmak-dialog.check-dialog .luck-note { margin-left: .3rem; font-size: .7rem; color: #a8a296; }
+.vedmak-dialog.check-dialog .luck-note { margin-left: .15rem; font-size: .7rem; color: #a8a296; white-space: nowrap; }
 
 /* Вложенная Выносливость — деления */
 .vedmak-dialog.check-dialog .cost-row { gap: 4px; padding: 6px 7px 5px; background: #0c0d0f; border: 1px solid #040405; border-radius: 2px; box-shadow: var(--vd-sink-sm); }
@@ -1750,7 +1750,7 @@ body.system-vedmak #tooltip, body.system-vedmak .locked-tooltip {
   text-transform: uppercase; color: #bab4a8; background: transparent; border: 1px solid #2a2c31; box-shadow: none;
 }
 .vedmak-card .card-buttons button.quiet:hover { color: #e2ddd0; border-color: #3a3c42; }
-.vedmak-dialog.check-dialog .dlg-row.mods { align-items: flex-start; gap: 1.2rem; }
+.vedmak-dialog.check-dialog .dlg-row.mods { flex-wrap: wrap; align-items: flex-start; gap: .65rem 1rem; }
 .vedmak-card .card-buttons { flex-wrap: wrap; }
 .vedmak-card .card-buttons button { flex: 1 1 auto; white-space: normal; }
 .vedmak-card .card-buttons button.primary { letter-spacing: .14em; }

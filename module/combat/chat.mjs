@@ -247,7 +247,9 @@ const ACTIONS = {
       await atkMsg.update({ [`flags.vedmak.defended.${dk}`]: _del });
     }
     if (def.attackMessageId) {
-      for (const m of game.messages ?? []) {
+      const msgs = game.messages?.contents ?? [];
+      for (let i = msgs.length - 1, lim = Math.max(0, msgs.length - 300); i >= lim; i--) {
+        const m = msgs[i];
         if (m.flags?.vedmak?.defensePrompt?.attackMessageId === def.attackMessageId && m.flags?.vedmak?.defended?.[dk]) {
           await m.update({ [`flags.vedmak.defended.${dk}`]: _del });
         }
@@ -293,7 +295,9 @@ const ACTIONS = {
       next.notes = [...(next.notes ?? []), noteTxt];
       const content = await renderTemplate("systems/vedmak/templates/chat/attack.hbs", { ...next, hasTargets: (next.targets?.length ?? 0) > 0 });
       await message.update({ content, "flags.vedmak.attack": next });
-      for (const m of game.messages ?? []) {
+      const msgs = game.messages?.contents ?? [];
+      for (let i = msgs.length - 1, lim = Math.max(0, msgs.length - 300); i >= lim; i--) {
+        const m = msgs[i];
         if (m.flags?.vedmak?.defensePrompt?.attackMessageId === message.id && m.flags?.vedmak?.attack) {
           await m.update({ "flags.vedmak.attack.roll.total": next.roll.total });
         }

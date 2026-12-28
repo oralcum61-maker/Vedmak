@@ -768,8 +768,9 @@ registerChatAction("trapTrigger", async (message, button) => {
       } else {
         const dodged = new Set();
         if (f.bombAttack) {
-          for (const m of game.messages.contents) {
-            const def = m.flags?.vedmak?.defense;
+          const msgs = game.messages.contents;
+          for (let i = msgs.length - 1, lim = Math.max(0, msgs.length - 200); i >= lim; i--) {
+            const def = msgs[i].flags?.vedmak?.defense;
             if (def?.attackMessageId === message.id && !def.hit) {
               if (def.defender?.tokenUuid) dodged.add(def.defender.tokenUuid);
               if (def.defender?.actorUuid) dodged.add(def.defender.actorUuid);
