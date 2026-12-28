@@ -90,8 +90,11 @@ export function registerRareChatCssHook() {
   Hooks.on("renderChatMessageHTML", (message, html) => {
     const root = html instanceof HTMLElement ? html : html?.[0];
     if (!root) return;
-    if (!rareCssLoaded && root.querySelector?.(RARE_CARD_SEL)) ensureRareCss();
-    const promptState = message?.flags?.[SYS]?.gmPromptCheck;
+    const vf = message?.flags?.[SYS];
+    if (!rareCssLoaded && (vf || root.firstElementChild?.classList?.contains("vedmak-card"))) {
+      if (root.querySelector?.(RARE_CARD_SEL)) ensureRareCss();
+    }
+    const promptState = vf?.gmPromptCheck;
     const oldPromptCard = promptState ? root.querySelector?.(".vedmak-card.gs-prompt-card") : null;
     if (oldPromptCard && (Array.isArray(promptState.heroes) || promptState.results)) {
       import("./gm-quick-actions.mjs").then(({ renderLivePromptCheckHtml }) => {

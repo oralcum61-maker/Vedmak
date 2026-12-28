@@ -595,7 +595,7 @@ function queryPlayerPalette(rawQuery = "") {
 
   // 5. Видимые поселения на Карте Континента (без gmOnly/скрытых и с учётом тумана войны)
   if (typeof game.vedmakMap?.focusPlaceByName === "function" && typeof game.vedmakMap?.getPlaces === "function") {
-    const places = game.vedmakMap.getPlaces() ?? [];
+    const places = getCachedMapPlaces();
     for (const p of places) {
       if (!p?.ru || p.gmOnly || p.hidden || p.deleted) continue;
       push({
@@ -715,7 +715,7 @@ export function queryCommandPalette(rawQuery = "") {
 
   // 6. Поселения на карте Континента (если модуль vedmak-map активен)
   if (typeof game.vedmakMap?.focusPlaceByName === "function") {
-    const places = game.vedmakMap.getPlaces?.() ?? [];
+    const places = getCachedMapPlaces();
     for (const p of places) {
       if (!p?.ru) continue;
       push({
@@ -741,6 +741,16 @@ export function queryCommandPalette(rawQuery = "") {
 let dialogEl = null;
 let curItems = [];
 let activeIdx = 0;
+let cachedPlacesRef = null;
+let cachedPlacesTs = 0;
+
+function getCachedMapPlaces() {
+  const now = Date.now();
+  if (cachedPlacesRef && now - cachedPlacesTs < 15000) return cachedPlacesRef;
+  cachedPlacesRef = game.vedmakMap?.getPlaces?.() ?? [];
+  cachedPlacesTs = now;
+  return cachedPlacesRef;
+}
 
 function renderList(listEl) {
   if (!listEl) return;
@@ -901,6 +911,7 @@ function ensureDialog() {
 
 /** Открыть Командную палитру (ведущего или «Палитру игрока» — с необязательным предзаполнением строки). */
 export function openCommandPalette(initialQuery = "") {
+  cachedPlacesRef = null;
   const dlg = ensureDialog();
   syncDialogMode(dlg);
   const inp = dlg.querySelector(".vd-cp-input");

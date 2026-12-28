@@ -666,9 +666,18 @@ export class VedmakActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     }
   }
 
-  /** Обогатить HTML-поле для просмотра в редакторе. */
+  /** Обогатить HTML-поле для просмотра в редакторе (с кэшем по строке и правам, чтобы не перепарсивать @UUID на каждой перерисовке). */
+  #enrichCache = new Map();
   async enrich(html) {
-    return TextEditor.enrichHTML(html ?? "", { secrets: this.document.isOwner, relativeTo: this.document });
+    const raw = String(html ?? "");
+    if (!raw) return "";
+    const secrets = Boolean(this.document.isOwner);
+    const key = `${secrets ? 1 : 0}:${raw}`;
+    if (this.#enrichCache.has(key)) return this.#enrichCache.get(key);
+    const out = await TextEditor.enrichHTML(raw, { secrets, relativeTo: this.document });
+    if (this.#enrichCache.size >= 32) this.#enrichCache.clear();
+    this.#enrichCache.set(key, out);
+    return out;
   }
 
   /* ------------------------------ Отрисовка DOM ------------------------------ */

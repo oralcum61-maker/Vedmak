@@ -17,7 +17,7 @@ import { glyphSum } from "../../crafting/glyphs.mjs";
 import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
 import { hasTechnique } from "../techniques/common.mjs";
 import { armorForLocation, applyCover } from "./armor.mjs";
-import { precisionAim } from "../tree-abilities.mjs";
+import { precisionAim } from "../tree-abilities-core.mjs";
 
 const LEGS = ["rightLeg", "leftLeg"];
 

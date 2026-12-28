@@ -3,7 +3,7 @@
 import { STATS } from "../config/stats.mjs";
 import { abilityBonus } from "../config/character.mjs";
 import { planProfessionTarget } from "../character/advancement.mjs";
-import { treeAbilityHandler } from "../combat/tree-abilities.mjs";
+import { hasTreeAbilityHandler } from "../combat/tree-abilities-core.mjs";
 import { abilityText } from "./ability-text.mjs";
 
 /** Способности древа с пассивной/боевой автоматикой в системе (сверх прямых обработчиков броска). */
@@ -35,7 +35,7 @@ function hasAbilityAutomation(actor, profKey, ab) {
   if (!ab) return false;
   if (ab.mechanic) return true;
   if (profKey && AUTO_TREE_ABILITIES.has(`${profKey}|${ab.name}`)) return true;
-  return Boolean(treeAbilityHandler(actor, ab));
+  return hasTreeAbilityHandler(actor, ab);
 }
 
 function buildFormulaText(statKey, statVal, skillVal) {
@@ -175,12 +175,29 @@ export function professionContext(actor, offers = {}, { planTarget = null, planR
  * @param {object|null} prof — результат professionContext
  * @param {Actor} actor
  */
+const PROF_ENRICH_CACHE = new Map();
+async function cachedEnrichProf(TE, raw, opts, scopeId) {
+  if (!raw) return "";
+  const key = `${opts.secrets ? 1 : 0}:${scopeId}:${raw}`;
+  if (PROF_ENRICH_CACHE.has(key)) return PROF_ENRICH_CACHE.get(key);
+  const out = await TE.enrichHTML(raw, opts);
+  if (PROF_ENRICH_CACHE.size >= 64) PROF_ENRICH_CACHE.clear();
+  PROF_ENRICH_CACHE.set(key, out);
+  return out;
+}
+
 export async function enrichProfessionContext(prof, actor) {
   if (!prof) return prof;
   const TE = foundry.applications.ux.TextEditor.implementation;
-  const opts = { secrets: actor.isOwner, relativeTo: actor.system.profession ?? actor };
-  prof.description = prof.description ? await TE.enrichHTML(prof.description, opts) : "";
-  for (const alt of prof.altBranches ?? []) alt.extra = alt.extra ? await TE.enrichHTML(alt.extra, opts) : "";
+  const rel = actor.system.profession ?? actor;
+  const scopeId = rel?.uuid ?? "";
+  const opts = { secrets: actor.isOwner, relativeTo: rel };
+  const [desc, ...alts] = await Promise.all([
+    cachedEnrichProf(TE, prof.description, opts, scopeId),
+    ...(prof.altBranches ?? []).map(alt => cachedEnrichProf(TE, alt.extra, opts, scopeId))
+  ]);
+  prof.description = desc;
+  (prof.altBranches ?? []).forEach((alt, i) => { alt.extra = alts[i] ?? ""; });
   return prof;
 }
 

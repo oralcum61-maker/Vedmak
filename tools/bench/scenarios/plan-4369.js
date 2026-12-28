@@ -44,7 +44,7 @@ try {
   ok(Boolean(cargoActor), "1.1 Багажник транспорта отряда создан для теста верстака");
 
   // Добавляем инструменты, формулу и 2 кандидата на одну субстанцию (дорогой в сумке, дешёвый в фургоне)
-  const [alchTools, swallowFormula, expVitriol] = await crafter.createEmbeddedDocuments("Item", [
+  const createdCrafterItems = await crafter.createEmbeddedDocuments("Item", [
     { name: "Набор алхимика", type: "gear", system: { tool: "alchemist", quantity: 1, weight: 1, cost: 40 } },
     {
       name: "Формула: Тестовая Ласточка 4369",
@@ -62,6 +62,9 @@ try {
     { name: "Дорогой купорос 4369", type: "component", system: { quantity: 2, substance: "vitriol", cost: 35, weight: 0.1 } },
     { name: "Обычный ребис 4369", type: "component", system: { quantity: 3, substance: "rebis", cost: 12, weight: 0.1 } }
   ]);
+  const alchTools = createdCrafterItems.find(i => i.type === "gear");
+  const swallowFormula = createdCrafterItems.find(i => i.type === "recipe");
+  const expVitriol = createdCrafterItems.find(i => i.name === "Дорогой купорос 4369");
   const [cheapCargoVitriol] = await cargoActor.createEmbeddedDocuments("Item", [
     { name: "Дешёвый купорос с телеги 4369", type: "component", system: { quantity: 2, substance: "vitriol", cost: 5, weight: 0.1, stored: true } }
   ]);

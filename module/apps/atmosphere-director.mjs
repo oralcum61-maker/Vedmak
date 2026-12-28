@@ -727,10 +727,10 @@ function syncUsersAmbientBroadcast(userIds, store) {
     }
   }
   for (const { payload, users } of buckets.values()) {
-    broadcast("gmAmbient", { ...payload, targetUsers: users });
+    broadcast("gmAmbient", { ...payload, targetUsers: users }, { recipients: users });
   }
   if (stopUsers.length) {
-    broadcast("gmAmbient", { action: "stop", targetUsers: stopUsers });
+    broadcast("gmAmbient", { action: "stop", targetUsers: stopUsers }, { recipients: stopUsers });
   }
 }
 
@@ -807,7 +807,9 @@ export async function quickShowLocationCard({
   };
 
   renderTitleCardOverlay({ ...payload, preview: true });
-  broadcast("gmTitleCard", payload);
+  const gmIds = [...(game.users ?? [])].filter(u => u.isGM).map(u => u.id);
+  const titleRecips = scoped || targetUsers.length ? [...new Set([...targetUsers, ...gmIds])] : null;
+  broadcast("gmTitleCard", payload, titleRecips ? { recipients: titleRecips } : null);
   ui.notifications.info(`Заставка «${cleanTitle}» показана.`);
   return payload;
 }
@@ -1607,7 +1609,7 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
         label,
         groupName,
         targetUsers
-      });
+      }, { recipients: targetUsers });
       applyGmMonitorIfActive(store, gid, nextAmb);
       ui.notifications.info(`Эмбиент «${label}» включён для: ${grp ? grp.name : "Все игроки"}.`);
     } else {
@@ -1781,7 +1783,9 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
       targetUsers
     };
     renderTitleCardOverlay({ ...payload, preview: true });
-    broadcast("gmTitleCard", payload);
+    const gmIds = [...(game.users ?? [])].filter(u => u.isGM).map(u => u.id);
+    const titleRecips = scoped || targetUsers.length ? [...new Set([...targetUsers, ...gmIds])] : null;
+    broadcast("gmTitleCard", payload, titleRecips ? { recipients: titleRecips } : null);
     ui.notifications.info(`Заставка показана: ${grp ? grp.name : "Все игроки"}.`);
   }
 
@@ -1815,7 +1819,9 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
       targetUsers: targetUserIdsForGroup(gid, store, { mode: "all" })
     };
     renderTitleCardOverlay({ ...payload, preview: true });
-    broadcast("gmTitleCard", payload);
+    const gmIds = [...(game.users ?? [])].filter(u => u.isGM).map(u => u.id);
+    const titleRecips = payload.scoped || payload.targetUsers.length ? [...new Set([...payload.targetUsers, ...gmIds])] : null;
+    broadcast("gmTitleCard", payload, titleRecips ? { recipients: titleRecips } : null);
     ui.notifications.info(`Заставка «${entry.title || entry.chapter}» показана: ${grp ? grp.name : "Все игроки"}.`);
   }
 
@@ -1903,7 +1909,8 @@ export class AtmosphereDirectorApp extends HandlebarsApplicationMixin(Applicatio
     const text = String(this.#medDraft.text ?? "").trim() || "Медальон ощутимо задрожал на груди.";
 
     const payload = { threat: threatKey, intensity, text, targetUsers: targets };
-    broadcast("gmMedallionTremor", payload);
+    const gmIds = [...(game.users ?? [])].filter(u => u.isGM).map(u => u.id);
+    broadcast("gmMedallionTremor", payload, { recipients: [...targets, ...gmIds] });
 
     if (this.#medDraft.whisper) {
       const gmIds = ChatMessage.getWhisperRecipients("GM").map(u => u.id);

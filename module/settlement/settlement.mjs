@@ -707,8 +707,8 @@ export async function undoWeek(actor) {
     }
     await neighbor.update(patch);
   }
+  const updateOps = [];
   if (Array.isArray(snap.caravansSent)) {
-    // Вычитаем ровно отправленные караванами дельты, не затирая чужую неделю на складе получателя
     const byTown = new Map();
     for (const c of snap.caravansSent) {
       let map = byTown.get(c.uuid);
@@ -722,12 +722,25 @@ export async function undoWeek(actor) {
       for (const [res, qty] of resMap) {
         patch[`system.stock.${res}`] = Math.max(0, Math.round(((to.system.stockMap[res] ?? 0) - qty) * 10) / 10);
       }
-      await to.update(patch);
+      updateOps.push(to.update(patch));
     }
   } else {
-    for (const r of snap.routes ?? []) await fromUuidSync(r.uuid)?.update({ "system.==stock": r.stock }, { diff: false });
+    for (const r of snap.routes ?? []) {
+      const target = fromUuidSync(r.uuid);
+      if (target) updateOps.push(target.update({ "system.==stock": r.stock }, { diff: false }));
+    }
   }
-  for (const uuid of snap.given) await (await fromUuid(uuid))?.delete();
+  if (updateOps.length) await Promise.all(updateOps);
+  const worldDelIds = [];
+  const otherDeletes = [];
+  for (const uuid of snap.given) {
+    const doc = await fromUuid(uuid);
+    if (!doc) continue;
+    if (!doc.parent && doc.documentName === "Actor" && doc.id) worldDelIds.push(doc.id);
+    else otherDeletes.push(doc.delete());
+  }
+  if (worldDelIds.length) await Actor.implementation.deleteDocuments(worldDelIds);
+  if (otherDeletes.length) await Promise.all(otherDeletes);
   const msgs = snap.messages.filter(id => game.messages.has(id));
   if (msgs.length) await ChatMessage.implementation.deleteDocuments(msgs);
   await actor.unsetFlag("vedmak", "lastWeek");

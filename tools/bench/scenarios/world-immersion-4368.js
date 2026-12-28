@@ -77,10 +77,12 @@ try {
   // 1.1 Трофей на седле / поясе
   const TROPHY = await import("/systems/vedmak/module/campaign/trophies.mjs");
   const { buildSkillParts } = await import("/systems/vedmak/module/core/skill-parts.mjs");
-  const [trophyItem, swordItem] = await heroA.createEmbeddedDocuments("Item", [
+  const createdHeroAItems = await heroA.createEmbeddedDocuments("Item", [
     { name: "Голова королевского грифона", type: "gear", system: { quantity: 1, weight: 2, cost: 120 } },
     { name: "Стальной клинок 4368", type: "weapon", system: { damage: "2d6", skill: "swordsmanship", weight: 1.5, cost: 180 } }
   ]);
+  const trophyItem = createdHeroAItems.find(i => i.type === "gear");
+  const swordItem = createdHeroAItems.find(i => i.type === "weapon");
   ok(TROPHY.isTrophyItem(trophyItem), "1.1 Трофей грифона распознаётся isTrophyItem");
   await TROPHY.equipTrophy(heroA, trophyItem.id);
   const activeTrophy = TROPHY.activeTrophyFor(heroA);

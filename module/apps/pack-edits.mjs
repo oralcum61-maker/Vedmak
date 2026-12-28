@@ -198,15 +198,14 @@ export async function adoptFromCopy(worldPack, ids) {
   const { source, docs } = await diffCopy(worldPack);
   if (!source) return [];
   const type = worldPack.documentName;
-  const made = [];
-  for (const id of ids) {
+  const made = await Promise.all(ids.map(id => {
     const d = docs.get(id);
-    if (!d) continue;
+    if (!d) return null;
     const data = d.toObject();
     foundry.utils.setProperty(data, `flags.${SYS}.packEdit`, { pack: source.collection, sysModified: null, at: Date.now(),
       by: game.user.name, from: worldPack.title });
-    made.push(await writeCopy(type, data));
-  }
+    return writeCopy(type, data);
+  }));
   return restoreEdits({ force: new Set(made.filter(Boolean).map(c => c.uuid)) });
 }
 

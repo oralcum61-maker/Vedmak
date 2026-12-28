@@ -13,10 +13,10 @@ import { wallCover } from "../cover.mjs";
 import { sameOrVisibleLevel, tokenDistance3D, hasSurfaceBetween } from "../../core/levels.mjs";
 import { getCombatHook } from "../combat-hooks.mjs";
 import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
-import { getMountState } from "../mounted.mjs";
+import { getMountState } from "../mounted-state.mjs";
 import { computeDamage, damageText } from "./compute.mjs";
 import { defenseDamageApplied, defenseDamageComplete, damageQuotaUsed, unappliedDamageForDefense, applyingMessages, damageChainValid } from "./apply.mjs";
-import { fortitudeOffer } from "../tree-abilities.mjs";
+import { fortitudeOffer } from "../tree-abilities-core.mjs";
 
 /** Защиты, по которым этот клиент прямо сейчас бросает урон: хранит Promise, чтобы batch/auto могли дождаться результата. */
 const rollingDamage = new Map();
@@ -511,6 +511,8 @@ export async function applyAllHitsDamage(message) {
 registerChatAction("applyAllHitsDamage", message => applyAllHitsDamage(message));
 
 Hooks.on("renderChatMessageHTML", (message, html) => {
+  const vf = message?.flags?.vedmak;
+  if (!vf || (!vf.damage && !vf.defense && (!game.user?.isGM || !vf.attack))) return;
   const root = html instanceof HTMLElement ? html : html?.[0];
   if (!root) return;
 

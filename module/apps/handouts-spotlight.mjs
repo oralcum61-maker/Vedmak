@@ -158,7 +158,8 @@ export async function showArtSpotlight({ img, title = "", subtitle = "", actorUu
   if (!safe) return refuse("Укажите корректный путь к изображению.");
   const payload = { img: safe, title: String(title ?? ""), subtitle: String(subtitle ?? ""), actorUuid, targetUsers };
   renderArtSpotlightOverlay(payload);
-  broadcast("artSpotlight", payload);
+  const recipients = Array.isArray(targetUsers) && targetUsers.length ? targetUsers : null;
+  broadcast("artSpotlight", payload, recipients ? { recipients } : null);
   return payload;
 }
 
@@ -454,7 +455,8 @@ export async function showWitcherHandout(opts = {}) {
   };
 
   renderHandoutOverlay({ ...publicPayload, secretBody: payload.secretBody });
-  broadcast("witcherHandout", publicPayload);
+  const recipients = Array.isArray(payload.targetUsers) && payload.targetUsers.length ? payload.targetUsers : null;
+  broadcast("witcherHandout", publicPayload, recipients ? { recipients } : null);
   ui.notifications.info(`Раздатка «${payload.title}» показана игрокам.`);
   return { ...payload, id: handoutId, hasSecret: Boolean(payload.secretBody) };
 }

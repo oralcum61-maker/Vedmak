@@ -13,9 +13,9 @@ import { currencies, toCrowns, coinWeightKg, coinWeightEnabled, formatRate, worl
 import { compareRu, plainText, plural } from "../../util.mjs";
 import { ccEnabled, isContrabandItem } from "../../config/campaign-chronicles.mjs";
 import { isContainer, containerOf, containerContents, containerFactor, isAway, SIZE_SHORT } from "../../config/containers.mjs";
-import { getMountState } from "../../combat/mounted.mjs";
+import { getMountState } from "../../combat/mounted-state.mjs";
 import { ALCHEMY_ACTIONS } from "../../config/crafting.mjs";
-import { buildTrophyContext } from "../../campaign/trophies.mjs";
+import { buildTrophyContext } from "../../config/trophies-core.mjs";
 
 /* ----------------------- Вкладка «Снаряжение»: строки ----------------------- */
 

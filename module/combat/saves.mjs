@@ -14,7 +14,7 @@ import { antivenomMatches, cleanPoisonMeta } from "../crafting/alchemy-triggers.
 import { stubbornOffer } from "../character/stubborn.mjs";
 import { ctOpt } from "../config/combat-techniques.mjs";
 import { hasTechnique } from "./combat-techniques.mjs";
-import { bleedStopDc, clearBloodyWounds, healDays } from "./tree-abilities.mjs";
+import { bleedStopDc, clearBloodyWounds, healDays } from "./tree-abilities-core.mjs";
 
 // markDead переехала в common.mjs (разрыв цикла с immortality.mjs); прежний адрес сохранён для сценариев и макросов
 export { markDead };

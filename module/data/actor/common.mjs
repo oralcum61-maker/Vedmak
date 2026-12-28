@@ -2,7 +2,7 @@
 // Правила расчёта — корник стр. 47–48, 154–162.
 
 import { STATS, bodyTable } from "../../config/stats.mjs";
-import { carriedItemWeight, isAway } from "../../config/containers.mjs";
+import { isAway, containerOf, containerFactor, carriedItemWeight } from "../../config/containers.mjs";
 import { SKILLS } from "../../config/skills.mjs";
 import { LOCATIONS_HUMANOID, LOCATIONS_MONSTER, MAGIC_SKILLS, layerBonus } from "../../config/combat.mjs";
 import { int, track } from "../fields.mjs";
@@ -350,11 +350,22 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
   let hasEquippedProsthetic = false;
   let weaponFocus = 0, weaponFocusItem = "", weaponFocusSignsOnly = false;
   let gearFocus = 0, gearFocusItem = "";
+  const contCache = new Map();
+  const resolveContainer = item => {
+    const cid = item?.system?.inside;
+    if (!cid || cid === item.id) return null;
+    if (contCache.has(cid)) return contCache.get(cid);
+    const c = containerOf(item, actor);
+    contCache.set(cid, c);
+    return c;
+  };
   for (const item of actor?.items ?? []) {
     const s = item.system;
-    const stored = isAway(item, actor);
+    const c = s?.inside ? resolveContainer(item) : null;
+    const stored = Boolean(s?.stored || c?.system?.stored);
     if (!stored) {
-      weightTotal += carriedItemWeight(item, actor);
+      const w = Number(s?.weight);
+      if (Number.isFinite(w) && w > 0) weightTotal += w * (s.quantity ?? 1) * (c ? containerFactor(c) : 1);
       if (hpOn && !scentOfBlood && (Number(s?.quantity) || 0) > 0 && hpNorm(item.name) === "сырое мясо") {
         scentOfBlood = true;
       }
@@ -371,7 +382,7 @@ export function prepareCommonDerived(system, { baseVigor = 0, naturalArmor = 0, 
       }
       if (n > weaponFocus) { weaponFocus = n; weaponFocusItem = item.name; weaponFocusSignsOnly = signsOnly; }
     } else if (item.type === "gear") {
-      if (!wheelchair) {
+      if (!wheelchair && /коляск/i.test(item.name ?? "")) {
         const nm = String(item.name ?? "").toLowerCase().replace(/ё/g, "е").trim();
         if (nm === "качественная инвалидная коляска") wheelchair = { name: item.name, swimClimbMod: -1 };
         else if (nm === "обычная инвалидная коляска" || /инвалидная коляска/.test(nm)) wheelchair = { name: item.name, swimClimbMod: -3 };

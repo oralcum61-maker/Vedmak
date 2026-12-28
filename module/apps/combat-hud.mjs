@@ -217,9 +217,10 @@ export class CombatHud extends HandlebarsApplicationMixin(ApplicationV2) {
       if (hud?.rendered ? next === hud.actor : !next) return;
       CombatHud.schedule();
     });
-    registerHudChatHooks(() => {
-      if (CombatHud.#instance?.rendered) CombatHud.schedule(60);
-    });
+    registerHudChatHooks(
+      () => { if (CombatHud.#instance?.rendered) CombatHud.schedule(60); },
+      () => CombatHud.#instance?.actor ?? null
+    );
     const onRegion = region => {
       const hud = CombatHud.#instance;
       if (!hud?.rendered || !hud.actor) return;

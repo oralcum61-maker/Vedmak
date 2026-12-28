@@ -105,6 +105,12 @@ export class SettlementData extends foundry.abstract.TypeDataModel {
 
   prepareDerivedData() {
     this._buildingsCache = null;
+    if (!game.ready) {
+      this.calendar = {};
+      this.summary = {};
+      this.forecast = {};
+      return;
+    }
     this._buildingsCache = this.buildings;
     const state = this.state;
     this.calendar = calendar(state);

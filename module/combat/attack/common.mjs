@@ -12,7 +12,7 @@ import { inTrueForm } from "../../character/forms-state.mjs";
 import { prostheticStrike, equippedProstheses } from "../prosthetics.mjs";
 import { hasTechnique, hasArmorEnhancement, isSwordWeapon } from "../combat-techniques.mjs";
 import { actorToken, actorTokenDoc, tokenDistance, isReadyWeapon } from "../common.mjs";
-import { treeAttackTypes, treeAdjustTypes, treeUnarmed } from "../tree-abilities.mjs";
+import { treeAttackTypes, treeAdjustTypes, treeUnarmed } from "../tree-abilities-core.mjs";
 
 const SHIELD_STEPS = { light: 0, medium: 2, heavy: 4 };
 

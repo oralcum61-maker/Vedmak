@@ -562,8 +562,16 @@ function ordersDisplaySig(orders, now) {
 }
 
 export function registerChroniclesAndCommerceLazy() {
-  // Прогрев включённых модулей Хроник при старте и при переключении тумблеров в настройках
-  preloadEnabledChronicles();
+  // Прогрев включённых модулей Хроник откладываем до ready + idle, чтобы не тормозить первый вход по Radmin VPN
+  Hooks.once("ready", () => {
+    setTimeout(() => {
+      if (typeof globalThis.requestIdleCallback === "function") {
+        globalThis.requestIdleCallback(() => preloadEnabledChronicles(), { timeout: 5000 });
+      } else {
+        preloadEnabledChronicles();
+      }
+    }, 1200);
+  });
   Hooks.on("vedmak.campaignChroniclesChanged", preloadEnabledChronicles);
 
   // Охота: сокет и кнопка чата

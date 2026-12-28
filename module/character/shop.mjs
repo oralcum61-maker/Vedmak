@@ -542,14 +542,17 @@ export async function openCraftOrderDialog(storage, hero = null) {
       return { uuid: r.uuid, fee, label: `[Свой] ${r.name} · доплата ~${crownsLabel(fee)}` };
     });
   const pack = game.packs.get("vedmak.recipes");
-  const packDocs = pack ? await pack.getDocuments() : [];
+  const packIndex = pack ? await pack.getIndex({
+    fields: ["name", "type", "flags.vedmak", "system.kind", "system.category", "system.group", "system.surcharge", "system.cost", "system.time"]
+  }) : [];
   const prof = storage.system.shopProfile || "";
-  const packRecipes = packDocs
+  const packRecipes = packIndex
     .filter(r => isCompendiumDocAllowed(r, { filterReplaced: true }) && (!prof || matchesProfile(prof, "recipes", r)))
     .sort((a, b) => compareRu(a.name, b.name))
     .map(r => {
       const fee = craftFee(storage, r, hero);
-      return { uuid: r.uuid, fee, label: `${r.name} — ~${crownsLabel(fee)}, ${parseCraftHours(r.system.time)} ч.` };
+      const uuid = pack.getUuid(r._id);
+      return { uuid, fee, label: `${r.name} — ~${crownsLabel(fee)}, ${parseCraftHours(r.system?.time)} ч.` };
     });
   const all = [...heroRecipes, ...packRecipes].map(r => ({ ...r, search: normName(r.label) }));
   if (!all.length) return ui.notifications.info("Нет подходящих чертежей для заказа у этого мастера.");

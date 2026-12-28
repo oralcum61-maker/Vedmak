@@ -51,7 +51,7 @@ export function shareView(kind, app, { context, actors, showAll = false, title =
   const prev = lastAudience.get(kind) ?? new Set();
   const dropped = [...prev].filter(id => !audienceSet.has(id));
   lastAudience.set(kind, audienceSet);
-  if (dropped.length) broadcast("sharedViewClose", { kind, session: app.session, targets: dropped });
+  if (dropped.length) broadcast("sharedViewClose", { kind, session: app.session, targets: dropped }, { recipients: dropped });
   if (!audience.length) {
     sent.delete(kind);
     return;
@@ -67,8 +67,6 @@ export function shareView(kind, app, { context, actors, showAll = false, title =
       if (!audienceSet.has(oldUid)) perUserSent.delete(oldUid);
     }
     const participantSet = new Set(participants);
-    const changedAudience = [];
-    const changedByUser = {};
     for (const uid of audience) {
       let projected = typeof projectContext === "function" ? projectContext(context, uid) : context;
       if (privateByUser && Object.prototype.hasOwnProperty.call(privateByUser, uid) && privateByUser[uid]) {
@@ -79,19 +77,17 @@ export function shareView(kind, app, { context, actors, showAll = false, title =
       const uKey = JSON.stringify({ title, host: game.user.name, session: app.session, isPart, context: userCtx });
       if (perUserSent.get(uid) === uKey) continue;
       perUserSent.set(uid, uKey);
-      changedAudience.push(uid);
-      changedByUser[uid] = userCtx;
-    }
-    if (changedAudience.length) {
+      // Адресная рассылка персонального контекста конкретному игроку (0 лишнего трафика и 0 чужих секретов)
       broadcast("sharedView", {
         kind,
         session: app.session,
         title,
         host: game.user.name,
-        audience: changedAudience,
+        targetUserId: uid,
+        audience: [uid],
         participants,
-        byUser: changedByUser
-      });
+        context: userCtx
+      }, { recipients: [uid] });
     }
     return;
   }
@@ -100,7 +96,7 @@ export function shareView(kind, app, { context, actors, showAll = false, title =
   const key = JSON.stringify(payload);
   if (sent.get(kind) === key) return;
   sent.set(kind, key);
-  broadcast("sharedView", payload);
+  broadcast("sharedView", payload, { recipients: audience });
 }
 
 /** Хозяин окна закрыл его — у остальных окно тоже закрывается. */
@@ -316,15 +312,17 @@ export function wireViewer(app) {
     ev.preventDefault();
     ev.stopImmediatePropagation();
     if (!app.canAct || t.disabled || t.getAttribute("aria-disabled") === "true") return;
-    broadcast("sharedViewAction", { kind: app.viewKind, session: app.session, click: locate(t, el) });
+    const hostRecip = app.hostId ? { recipients: [app.hostId] } : null;
+    broadcast("sharedViewAction", { kind: app.viewKind, session: app.session, click: locate(t, el) }, hostRecip);
   }, true);
   body.addEventListener("change", ev => {
     const t = ev.target;
     if (!t.matches?.("input, select, textarea")) return;
     ev.stopImmediatePropagation();
     if (!app.canAct || t.disabled) return;
+    const hostRecip = app.hostId ? { recipients: [app.hostId] } : null;
     broadcast("sharedViewAction", { kind: app.viewKind, session: app.session, change: { ...locate(t, el),
-      value: t.type === "checkbox" ? t.checked : t.value } });
+      value: t.type === "checkbox" ? t.checked : t.value } }, hostRecip);
   }, true);
 }
 

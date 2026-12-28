@@ -11,7 +11,8 @@ import { statusRollMods, isFrightenedOf } from "../statuses.mjs";
 import { weatherAttackParts } from "../../calendar/calendar.mjs";
 import { inTrueForm } from "../../character/forms-state.mjs";
 import { weaponMount } from "../prosthetics.mjs";
-import { aimBonus, clearAim } from "../aim.mjs";
+import { aimBonus } from "../aim.mjs";
+import { computeNextTurnEcon } from "../combat.mjs";
 import { invisibleOpponentPart, monsterInvisibility, dropInvisibility, crushingAttack } from "../monster-traits.mjs";
 import { isSnail, GRAB_ATTACKS } from "../../character/snail-school.mjs";
 import { SCHOOL_PERKS } from "../../config/school-gear.mjs";
@@ -31,7 +32,7 @@ import {
 } from "./common.mjs";
 import { weaponRunewords, actorRuneword } from "../../crafting/glyphs.mjs";
 import { attackDialog } from "./dialog.mjs";
-import { treeAttackParts, applyTreeArmorPiercing, treeDamageBonuses, consumeNextAttack, attackClarityOffer } from "../tree-abilities.mjs";
+import { treeAttackParts, applyTreeArmorPiercing, treeDamageBonuses, consumeNextAttack, attackClarityOffer } from "../tree-abilities-core.mjs";
 import { underwaterBonuses } from "../../crafting/alchemy-triggers.mjs";
 
 /** Ситуационный модификатор атаки с учётом алхимии под водой («Косатка» / «Отвар из жагницы»). */
@@ -313,12 +314,35 @@ export async function rollAttack(actor, src, targets, cfg) {
   if (declaredAdrenaline > 0) {
     notes.push(`Адреналин: +${declaredAdrenaline}d6 к урону (−${adrenStaCost} Вын${rwAdren ? `, ${rwAdren.name}` : ""}).`);
   }
-  if (totalStaCost > 0 || declaredAdrenaline > 0) {
-    const resPatch = {};
-    if (totalStaCost > 0) resPatch["system.sta.value"] = Math.max(0, Number(actor.system.sta?.value ?? 0) - totalStaCost);
-    if (declaredAdrenaline > 0) resPatch["system.adrenaline.value"] = Math.max(0, (actor.system.adrenaline?.value ?? 0) - declaredAdrenaline);
-    await actor.update(resPatch);
+  // Объединяем расход Вын/Адреналина, сброс прицеливания и отметку экономики хода в один запрос actor.update
+  const actorPatch = {};
+  if (totalStaCost > 0) actorPatch["system.sta.value"] = Math.max(0, Number(actor.system.sta?.value ?? 0) - totalStaCost);
+  if (declaredAdrenaline > 0) actorPatch["system.adrenaline.value"] = Math.max(0, (actor.system.adrenaline?.value ?? 0) - declaredAdrenaline);
+  if (actor.getFlag("vedmak", "aim")) actorPatch["flags.vedmak.aim"] = _del;
+  const activeCombat = game.combat?.started ? game.combat : null;
+  if (activeCombat && actor.isOwner && combatantFor(actor)) {
+    const isFreePerk = Boolean(cfg.perk || cfg.reactionLabel);
+    const atkSpeed = actor.type === "monster" && cfg.attackType === "single" ? Number(src.weapon.attackSpeed) || 0 : 0;
+    let seriesMax = 0, seriesLabel = "";
+    if (!isFreePerk) {
+      if (atkSpeed > 1) { seriesMax = atkSpeed; seriesLabel = `СА ${atkSpeed}`; }
+      else if (["fast", "dual", "beatStrike"].includes(cfg.attackType)) {
+        seriesMax = 2;
+        seriesLabel = cfg.attackType === "dual" ? "Парное оружие" : "Быстрая атака";
+      } else if (src.kind === "unarmed" && (cfg.attackType === "punch" || cfg.attackType === "kick")) {
+        seriesMax = 2;
+        seriesLabel = "Быстрая атака";
+      }
+    }
+    const nextEcon = computeNextTurnEcon(actor, activeCombat, {
+      markAction: !isFreePerk && !cfg.extraAction,
+      markExtra: !isFreePerk && Boolean(cfg.extraAction),
+      seriesMax,
+      seriesLabel
+    });
+    if (nextEcon) actorPatch["flags.vedmak.turnEcon"] = nextEcon;
   }
+  if (Object.keys(actorPatch).length) await actor.update(actorPatch);
   if (cfg.mod) parts.push({ label: "Модификатор", value: cfg.mod });
 
   // Высасывание крови: заявка до укуса, d10 — срывается только на критическом провале (1); в Истинной форме — без проверки
@@ -332,8 +356,6 @@ export async function rollAttack(actor, src, targets, cfg) {
   }
 
   const roll = await performCheck({ actor, title: src.label, parts, luck: cfg.luck, toChat: false });
-  // Атака тратит прицеливание, даже если его не отметили
-  await clearAim(actor);
   // «Медленно перезаряжающееся» (стр. 72): после выстрела оружие разряжено, нужно действие на перезарядку
   const wasLoaded = Boolean(src.kind === "weapon" && hasSlowReload(src.item) && !isWeaponUnloaded(src.item) && !cfg.firedUnloaded);
   if (src.kind === "weapon" && hasSlowReload(src.item)) {

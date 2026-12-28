@@ -208,21 +208,34 @@ function renderTimerHud() {
   const ss = String(leftSec % 60).padStart(2, "0");
   const pct = activeTimer.durationSec > 0 ? Math.max(0, Math.min(100, (leftMs / (activeTimer.durationSec * 1000)) * 100)) : 0;
   const urgent = leftSec <= 10 && leftSec > 0;
-  const el = existing ?? Object.assign(document.createElement("aside"), { id: "vd-countdown-hud", className: "vd-countdown-hud" });
+  const timeText = done ? "00:00" : `${mm}:${ss}`;
+  const lblText = activeTimer.label || "Время пошло!";
+  let el = existing;
+  if (!el) {
+    el = Object.assign(document.createElement("aside"), { id: "vd-countdown-hud", className: "vd-countdown-hud" });
+    el.innerHTML = `
+      <div class="vd-cd-row">
+        <i class="fa-solid fa-hourglass-half"></i>
+        <span class="vd-cd-lbl"></span>
+        <b class="vd-cd-time"></b>
+        ${game.user?.isGM ? `<button type="button" class="vd-cd-x" data-act="stop" title="Остановить таймер"><i class="fa-solid fa-xmark"></i></button>` : ""}
+      </div>
+      <div class="vd-cd-bar"><span></span></div>`;
+    el.querySelector(".vd-cd-lbl").textContent = lblText;
+    if (game.user?.isGM) {
+      el.querySelector('[data-act="stop"]')?.addEventListener("click", () => stopCountdownTimer());
+    }
+    document.body.append(el);
+  } else {
+    const lblEl = el.querySelector(".vd-cd-lbl");
+    if (lblEl && lblEl.textContent !== lblText) lblEl.textContent = lblText;
+  }
   el.classList.toggle("urgent", urgent);
   el.classList.toggle("done", done);
-  el.innerHTML = `
-    <div class="vd-cd-row">
-      <i class="fa-solid fa-hourglass-half"></i>
-      <span class="vd-cd-lbl">${esc(activeTimer.label || "Время пошло!")}</span>
-      <b class="vd-cd-time">${done ? "00:00" : `${mm}:${ss}`}</b>
-      ${game.user?.isGM ? `<button type="button" class="vd-cd-x" data-act="stop" title="Остановить таймер"><i class="fa-solid fa-xmark"></i></button>` : ""}
-    </div>
-    <div class="vd-cd-bar"><span style="width:${pct.toFixed(1)}%"></span></div>`;
-  if (game.user?.isGM) {
-    el.querySelector('[data-act="stop"]')?.addEventListener("click", () => stopCountdownTimer());
-  }
-  if (!existing) document.body.append(el);
+  const timeEl = el.querySelector(".vd-cd-time");
+  if (timeEl && timeEl.textContent !== timeText) timeEl.textContent = timeText;
+  const barEl = el.querySelector(".vd-cd-bar > span");
+  if (barEl) barEl.style.width = `${pct.toFixed(1)}%`;
   if (done && !activeTimer.chimed) {
     activeTimer.chimed = true;
     clearTimerHandles();

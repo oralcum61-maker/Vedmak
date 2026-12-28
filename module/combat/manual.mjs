@@ -15,7 +15,7 @@ import { STATUS_EFFECTS } from "./statuses.mjs";
 import { registerCombatHook } from "./combat-hooks.mjs";
 import { ctOpt } from "../config/combat-techniques.mjs";
 import { AIM_MAX, aimBonus, clearAim, aimMaxFor, hunterAimInfo } from "./aim.mjs";
-import { healRate } from "./tree-abilities.mjs";
+import { healRate } from "./tree-abilities-core.mjs";
 import { hasFreeRun } from "../crafting/alchemy-triggers.mjs";
 export { AIM_MAX, aimBonus, clearAim, aimMaxFor, hunterAimInfo };
 

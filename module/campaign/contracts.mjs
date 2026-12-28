@@ -652,6 +652,23 @@ export async function postContractNotice(contract, { mapId = "", extraFlags = nu
   const fac = contract.factionId ? factions().find(f => f.id === contract.factionId) : null;
   const statusLabel = CONTRACT_STATUSES[contract.status]?.label ?? "";
 
+  const mergedFlags = {
+    contract: {
+      contractId: contract.id || "",
+      hazardId: contract.hazardId || "",
+      mapId: resolvedMapId,
+      name: contract.title,
+      client: contract.client || "Наниматель",
+      reward: contract.reward || "По уговору",
+      skulls,
+      haggled: !!contract.haggled
+    }
+  };
+  if (extraFlags && game.user.isGM) {
+    for (const [scope, data] of Object.entries(extraFlags)) {
+      mergedFlags[scope] = { ...(mergedFlags[scope] ?? {}), ...(data ?? {}) };
+    }
+  }
   const msg = await postCard({
     template: "systems/vedmak/templates/chat/contract.hbs",
     data: {
@@ -669,24 +686,8 @@ export async function postContractNotice(contract, { mapId = "", extraFlags = nu
       factionCrest: fac ? factionCrest(fac) : "",
       buttons: contract.haggled ? [] : [{ action: "haggleContract", label: "Торговаться за награду" }]
     },
-    flags: {
-      contract: {
-        contractId: contract.id || "",
-        hazardId: contract.hazardId || "",
-        mapId: resolvedMapId,
-        name: contract.title,
-        client: contract.client || "Наниматель",
-        reward: contract.reward || "По уговору",
-        skulls,
-        haggled: !!contract.haggled
-      }
-    }
+    flags: mergedFlags
   });
-  if (msg && extraFlags && game.user.isGM) {
-    for (const [scope, data] of Object.entries(extraFlags)) {
-      for (const [k, v] of Object.entries(data ?? {})) await msg.setFlag(scope, k, v);
-    }
-  }
   return msg;
 }
 

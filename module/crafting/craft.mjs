@@ -22,7 +22,7 @@ import { registerChatAction } from "../core/chat-actions.mjs";
 import { isProstheticItem, prostheticStats } from "../combat/prosthetics.mjs";
 import { playSound } from "../fx/sounds.mjs";
 import { peOpt } from "../config/performance-enhancing.mjs";
-import { getPartyTransport, resolveTransportCargoActor, computeTransportSummary } from "../campaign/party-transport.mjs";
+import { getPartyTransport, resolveTransportCargoActor, computeTransportSummary } from "../campaign/party-transport-core.mjs";
 import { ensureRareCss } from "../apps/lazy-ui.mjs";
 
 const { DialogV2 } = foundry.applications.api;
@@ -590,10 +590,11 @@ export async function giveItem(actor, data, quantity = 1) {
 export async function findItemData(name, type = null) {
   const n = norm(name);
   const match = e => norm(e.name) === n && (!type || e.type === type);
-  for (const pack of game.packs.filter(p => p.documentName === "Item")) {
-    const index = await pack.getIndex({ fields: ["type"] });
-    const entry = index.find(match);
-    if (entry) return (await pack.getDocument(entry._id)).toObject();
+  const itemPacks = game.packs.filter(p => p.documentName === "Item");
+  const indexes = await Promise.all(itemPacks.map(p => p.getIndex({ fields: ["type"] })));
+  for (let i = 0; i < itemPacks.length; i++) {
+    const entry = indexes[i].find(match);
+    if (entry) return (await itemPacks[i].getDocument(entry._id)).toObject();
   }
   const world = game.items.find(match);
   if (world) return world.toObject();

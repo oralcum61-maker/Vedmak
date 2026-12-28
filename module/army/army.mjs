@@ -221,9 +221,14 @@ export async function besiege(unit, target) {
   if (!unit.system.campaign) return refuse("Осадить можно только из похода.");
   if (target?.type !== "settlement" || target.uuid === unit.system.settlement) return null;
   if (unit.system.besieging) await liftSiege(unit);
-  const res = await asGM("siegeUpdate", { targetUuid: target.uuid, action: "add", unitUuid: unit.uuid });
-  if (!res?.ok) return null;
-  await unit.update({ "system.besieging": target.uuid });
+  const [, res] = await Promise.all([
+    unit.update({ "system.besieging": target.uuid }),
+    asGM("siegeUpdate", { targetUuid: target.uuid, action: "add", unitUuid: unit.uuid })
+  ]);
+  if (!res?.ok) {
+    await unit.update({ "system.besieging": "" }).catch(() => {});
+    return null;
+  }
   return res;
 }
 
@@ -348,7 +353,7 @@ export async function handleArmyRecruit({ settlementUuid, origin, count, kind, n
     await settlement.update(plan.update);
     const unit = await createUnit(settlement, data);
     // Лист — тому, кто набирал
-    if (unit && userId !== game.user.id) broadcast("armyRecruited", { uuid: unit.uuid, userId });
+    if (unit && userId !== game.user.id) broadcast("armyRecruited", { uuid: unit.uuid, userId }, { recipients: [userId] });
     return unit;
   });
 }

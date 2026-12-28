@@ -1079,12 +1079,13 @@ export async function showTomeToPlayers(journal, { pageId = null, skipDialog = f
     if (changed) await journal.update({ ownership: own });
   }
 
+  const showRecipients = Array.isArray(picked.targetUsers) && picked.targetUsers.length ? picked.targetUsers : null;
   broadcast("vedmakTomeShow", {
     journalId: journal.id,
     pageId: picked.fromCover ? null : pageId,
     startClosed: picked.fromCover,
     targetUsers: picked.targetUsers
-  });
+  }, showRecipients ? { recipients: showRecipients } : null);
   ui.notifications.info(`«${journal.name}» выложен на стол.`);
   return true;
 }

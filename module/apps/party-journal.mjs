@@ -59,15 +59,27 @@ function bindJournalRefreshHooks() {
     "vedmak-map.placesOverrides",
     "vedmak-map.customPlaces"
   ]);
+  let journalRefreshTimer = 0;
   const rerenderIfSafe = () => {
     const app = foundry.applications.instances.get("vedmak-party-journal");
     if (!app?.rendered) return;
-    const active = document.activeElement;
-    if (active && app.element?.contains(active) && active.matches?.("input, textarea, select")) return;
-    app.render();
+    clearTimeout(journalRefreshTimer);
+    journalRefreshTimer = setTimeout(() => {
+      journalRefreshTimer = 0;
+      const cur = foundry.applications.instances.get("vedmak-party-journal");
+      if (!cur?.rendered) return;
+      const active = document.activeElement;
+      if (active && cur.element?.contains(active) && active.matches?.("input, textarea, select")) return;
+      cur.render();
+    }, 150);
   };
   Hooks.on("updateSetting", setting => {
-    if (watchKeys.has(setting?.key)) rerenderIfSafe();
+    const k = setting?.key;
+    if (!watchKeys.has(k)) return;
+    const app = foundry.applications.instances.get("vedmak-party-journal");
+    if (!app?.rendered) return;
+    if (k?.startsWith("vedmak-map.") && app.activeTab && app.activeTab !== "chronicle" && app.activeTab !== "quests") return;
+    rerenderIfSafe();
   });
   Hooks.on("updateActor", (_actor, changes) => {
     if (changes?.flags?.[SYSTEM_ID]?.npcMeta || changes?.flags?.[SYSTEM_ID]?.hiddenName || changes?.system?.factionStandings) {

@@ -166,8 +166,8 @@ async function loadForageableComponents() {
   if (cachedForageables) return cachedForageables;
   const pack = game.packs.get("vedmak.components");
   if (!pack) return [];
-  const docs = await pack.getDocuments();
-  cachedForageables = docs
+  const idx = await pack.getIndex({ fields: ["type", "name", "system.substance", "system.forage"] });
+  cachedForageables = idx
     .filter(d => d.type === "component" && ((d.system?.forage?.dc ?? 0) > 0 || d.system?.forage?.quantity))
     .sort((a, b) => compareRu(a.name, b.name));
   return cachedForageables;
@@ -195,7 +195,7 @@ export async function openMapForageDialog({ lng = 0, lat = 0, realmId = "", real
   const itemOpts = `<option value="__random__">Обыскать окрестности (случайная находка биома — ${pool.length} вар.)</option>`
     + pool.map(d => {
       const sub = d.system.substance ? ` · ${SUBSTANCES[d.system.substance]?.label ?? d.system.substance}` : "";
-      return `<option value="${esc(d.id)}">${esc(d.name)} — СЛ ${d.system.forage.dc || 12}, ${esc(d.system.forage.quantity || "1")}${esc(sub)}</option>`;
+      return `<option value="${esc(d._id ?? d.id)}">${esc(d.name)} — СЛ ${d.system.forage.dc || 12}, ${esc(d.system.forage.quantity || "1")}${esc(sub)}</option>`;
     }).join("");
 
   const locTitle = [biome.label, realmName].filter(Boolean).join(" · ");
@@ -236,9 +236,12 @@ export async function openMapForageDialog({ lng = 0, lat = 0, realmId = "", real
 
   const who = resolveActor(picked.actorUuid);
   if (!who) return null;
-  const targetDoc = picked.itemId === "__random__"
+  const targetEntry = picked.itemId === "__random__"
     ? pool[Math.floor(Math.random() * pool.length)]
-    : pool.find(d => d.id === picked.itemId) ?? all.find(d => d.id === picked.itemId);
+    : pool.find(d => (d._id ?? d.id) === picked.itemId) ?? all.find(d => (d._id ?? d.id) === picked.itemId);
+  if (!targetEntry) return null;
+  const compPack = game.packs.get("vedmak.components");
+  const targetDoc = (targetEntry.toObject ? targetEntry : await compPack?.getDocument(targetEntry._id ?? targetEntry.id)) ?? null;
   if (!targetDoc) return null;
 
   const guide = hasForagerGuide(who);

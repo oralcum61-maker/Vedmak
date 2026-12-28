@@ -663,22 +663,24 @@ export function generateNpcBlueprint({
 async function pickPackItems(packId, preferredNames, maxCount, filterFn = null) {
   const pack = game.packs.get(packId);
   if (!pack || maxCount <= 0) return [];
-  const docs = await pack.getDocuments();
-  const allowed = docs.filter(d => isCompendiumDocAllowed(d, { filterReplaced: true }) && (!filterFn || filterFn(d)));
-  const picked = [];
+  const index = await pack.getIndex({ fields: ["name", "type", "flags.vedmak"] });
+  const allowed = index.filter(d => isCompendiumDocAllowed(d, { filterReplaced: true }) && (!filterFn || filterFn(d)));
+  const pickedEntries = [];
   const used = new Set();
 
   for (const pref of preferredNames) {
-    if (picked.length >= maxCount) break;
+    if (pickedEntries.length >= maxCount) break;
     const p = normName(pref);
-    const exact = allowed.find(d => !used.has(d.id) && normName(d.name) === p)
-      ?? allowed.find(d => !used.has(d.id) && normName(d.name).includes(p));
+    const exact = allowed.find(d => !used.has(d._id) && normName(d.name) === p)
+      ?? allowed.find(d => !used.has(d._id) && normName(d.name).includes(p));
     if (exact) {
-      used.add(exact.id);
-      picked.push(exact.toObject());
+      used.add(exact._id);
+      pickedEntries.push(exact);
     }
   }
-  return picked;
+  if (!pickedEntries.length) return [];
+  const docs = await Promise.all(pickedEntries.map(e => pack.getDocument(e._id)));
+  return docs.filter(Boolean).map(d => d.toObject());
 }
 
 /**
@@ -804,9 +806,12 @@ export async function createForgedNpc(bp, {
   if (!bp.peaceful && includeTechniques && ctEnabled() && (bp.techCount ?? 0) > 0) {
     const techPack = game.packs.get("vedmak.techniques");
     if (techPack) {
-      const docs = (await techPack.getDocuments()).filter(d => isCompendiumDocAllowed(d, { filterReplaced: true }));
-      const shuffled = [...docs].sort(() => Math.random() - 0.5).slice(0, bp.techCount);
-      for (const td of shuffled) {
+      const idx = (await techPack.getIndex({ fields: ["name", "type", "flags.vedmak"] }))
+        .filter(d => isCompendiumDocAllowed(d, { filterReplaced: true }));
+      const pickedIdx = [...idx].sort(() => Math.random() - 0.5).slice(0, bp.techCount);
+      const docs = await Promise.all(pickedIdx.map(e => techPack.getDocument(e._id)));
+      for (const td of docs) {
+        if (!td) continue;
         const obj = td.toObject();
         delete obj._id;
         items.push(obj);
@@ -819,13 +824,16 @@ export async function createForgedNpc(bp, {
     const magicPack = game.packs.get("vedmak.magic");
     if (magicPack) {
       const wantKind = bp.casterKind === "priest" ? ["invocation", "ritual"] : ["spell", "ritual"];
-      const docs = (await magicPack.getDocuments()).filter(d =>
-        isCompendiumDocAllowed(d, { filterReplaced: true })
-        && wantKind.includes(d.system?.kind)
-        && ["novice", "journeyman"].includes(d.system?.level || "novice")
-      );
-      const shuffled = [...docs].sort(() => Math.random() - 0.5).slice(0, bp.spellCount);
-      for (const sp of shuffled) {
+      const idx = (await magicPack.getIndex({ fields: ["name", "type", "flags.vedmak", "system.kind", "system.level"] }))
+        .filter(d =>
+          isCompendiumDocAllowed(d, { filterReplaced: true })
+          && wantKind.includes(d.system?.kind)
+          && ["novice", "journeyman"].includes(d.system?.level || "novice")
+        );
+      const pickedIdx = [...idx].sort(() => Math.random() - 0.5).slice(0, bp.spellCount);
+      const docs = await Promise.all(pickedIdx.map(e => magicPack.getDocument(e._id)));
+      for (const sp of docs) {
+        if (!sp) continue;
         const obj = sp.toObject();
         delete obj._id;
         items.push(obj);

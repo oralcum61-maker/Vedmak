@@ -17,7 +17,7 @@ import { armWoundParts } from "../../combat/common.mjs";
 import { weaponMount } from "../../combat/prosthetics.mjs";
 import { aimBonus } from "../../combat/aim.mjs";
 import { activeVerbalGroups, currentResolve } from "../../combat/verbal.mjs";
-import { getMountState } from "../../combat/mounted.mjs";
+import { getMountState } from "../../combat/mounted-state.mjs";
 import { analyzeMonsterTactics } from "../../combat/tactics-analyze.mjs";
 import { bestiaryHudHintFor } from "../../campaign/party-bestiary.mjs";
 import { reactionTechniques } from "../../combat/combat-techniques.mjs";
@@ -33,7 +33,7 @@ import {
   buildHudMeters, buildFormStates, bestHudBlockItem,
   knowsDispel, heliotropeLevel, shieldParryWaived, parryingBonus, computeHudDefenseBase,
   activeWeaponCoat, activeWeaponOilInfo,
-  findIncomingAttack, buildWeaponSwapList
+  findIncomingAttack, buildWeaponSwapList, hasQuickWeaponSwap
 } from "./state.mjs";
 
 /** Дуги медальона, насечка порога ранения, Энергия, монеты Удачи и токсичность. */
@@ -542,7 +542,9 @@ export function buildHudContext(hud, actor, context) {
   const { stones, extraStones, extraAt, buffs } = buildStonesAndBuffsContext(actor, system, combat);
   const meters = buildHudMeters(actor, system, { combat, energy, used, sources, isCharacter });
   const incomingAttack = findIncomingAttack(actor, 24);
-  const weaponSwap = buildWeaponSwapList(actor);
+  const weaponSwap = hud.pop === "weapons"
+    ? buildWeaponSwapList(actor)
+    : { equipped: [], sheathed: [], hasWeaponSwap: hasQuickWeaponSwap(actor), sheathedCount: 0 };
   // Подсказка Бестиария отряда при выборе изученного чудовища целью
   const targetedMonster = [...(game.user?.targets ?? [])].map(t => t.actor).find(a => a?.type === "monster" && !a.system?.isHumanoid) ?? null;
   const targetBestiaryHint = targetedMonster ? bestiaryHudHintFor(targetedMonster) : null;

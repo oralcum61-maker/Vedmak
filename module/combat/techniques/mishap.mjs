@@ -10,7 +10,7 @@ import { markDead, proxyMessageMode } from "../common.mjs";
 import { getCombatHook } from "../combat-hooks.mjs";
 import { isImmortalPC, immortalDamageNote } from "../immortality.mjs";
 import { flightAfterDamage, withDeferredFlight } from "../monster-traits.mjs";
-import { steelAfterDamage } from "../tree-abilities.mjs";
+import { steelAfterDamage } from "../tree-abilities-core.mjs";
 import { dialogCheck } from "../../dice/check.mjs";
 import { esc, refuse, ringHtml, defaultMessageMode } from "../../util.mjs";
 

@@ -100,9 +100,18 @@ function emitTradeSync(session, { isNew = false, notice = "", initiatorUserId = 
     sound: String(sound ?? ""),
     senderId: game.user?.id ?? ""
   };
-  // Обновляем локальный клиент ведущего и рассылаем остальным клиентам
+  // Обновляем локальный клиент ведущего и рассылаем адресно участникам сделки и ведущим
   handleTradeSync(payload, game.user?.id);
-  broadcast("playerTradeSync", payload);
+  const actorA = resolveActor(session?.aUuid);
+  const actorB = resolveActor(session?.bUuid);
+  const recipients = (game.users ?? [])
+    .filter(u => u.active && !u.isSelf && (
+      u.isGM
+      || actorA?.testUserPermission?.(u, "OWNER")
+      || actorB?.testUserPermission?.(u, "OWNER")
+    ))
+    .map(u => u.id);
+  broadcast("playerTradeSync", payload, { recipients });
 }
 
 /** Атомарная проверка и проведение обмена на activeGM (вызывается внутри последовательной очереди). */

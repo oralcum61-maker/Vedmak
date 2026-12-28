@@ -636,7 +636,7 @@ function notifyCombatantOwners(combatant, { nudge = false } = {}) {
     .filter(u => u.active && !u.isGM && actor.testUserPermission(u, "OWNER") && (nudge || !curOwners.has(u.id)))
     .map(u => u.id);
   if (!targets.length) return false;
-  broadcast("combatNextUp", { userIds: targets, name: combatant.name, nudge });
+  broadcast("combatNextUp", { userIds: targets, name: combatant.name, nudge }, { recipients: targets });
   return true;
 }
 
@@ -1380,12 +1380,28 @@ export function registerCombatTracker() {
       }
     });
   }
-  for (const h of ["createActiveEffect", "deleteActiveEffect", "updateActiveEffect"]) {
-    Hooks.on(h, effect => {
-      const actor = effect?.parent?.documentName === "Actor"
-        ? effect.parent
-        : (effect?.parent?.parent?.documentName === "Actor" ? effect.parent.parent : null);
-      if (actor) scheduleTrackerRefresh(actor);
-    });
-  }
+  Hooks.on("createActiveEffect", effect => {
+    const actor = effect?.parent?.documentName === "Actor"
+      ? effect.parent
+      : (effect?.parent?.parent?.documentName === "Actor" ? effect.parent.parent : null);
+    if (actor) scheduleTrackerRefresh(actor);
+  });
+  Hooks.on("deleteActiveEffect", effect => {
+    const actor = effect?.parent?.documentName === "Actor"
+      ? effect.parent
+      : (effect?.parent?.parent?.documentName === "Actor" ? effect.parent.parent : null);
+    if (actor) scheduleTrackerRefresh(actor);
+  });
+  Hooks.on("updateActiveEffect", (effect, changes) => {
+    if (!changes) return;
+    const relevant = "disabled" in changes || "statuses" in changes || "name" in changes
+      || "changes" in changes
+      || foundry.utils.hasProperty(changes, "flags.vedmak.timed")
+      || foundry.utils.hasProperty(changes, "flags.vedmak.maintain");
+    if (!relevant) return;
+    const actor = effect?.parent?.documentName === "Actor"
+      ? effect.parent
+      : (effect?.parent?.parent?.documentName === "Actor" ? effect.parent.parent : null);
+    if (actor) scheduleTrackerRefresh(actor);
+  });
 }

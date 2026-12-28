@@ -111,12 +111,14 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     const isMercLeo = prof?.key === "mercenary-leo";
     for (const branch of prof?.branches ?? []) {
       for (const ab of branch.abilities) {
-        const b = abilityBonus(ab.mechanic, ab.value);
-        if (b.vigor !== undefined) {
-          treeVigor += b.vigor;
-          treeVigorCap = Math.max(treeVigorCap, abilityBonus(ab.mechanic, 10).vigor);
+        if (ab.mechanic) {
+          const b = abilityBonus(ab.mechanic, ab.value);
+          if (b.vigor !== undefined) {
+            treeVigor += b.vigor;
+            treeVigorCap = Math.max(treeVigorCap, abilityBonus(ab.mechanic, 10).vigor);
+          }
+          toxicity += b.toxicity ?? 0;
         }
-        toxicity += b.toxicity ?? 0;
         if (isMercLeo && ab.name === "Солдатская выдержка") extra.sta = (extra.sta ?? 0) + (ab.value || 0);
         if (isBarbarian && ab.name === "Рождённый для битвы") {
           const half = Math.floor((ab.value || 0) / 2);

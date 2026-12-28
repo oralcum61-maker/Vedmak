@@ -18,7 +18,7 @@ import { aggregateDiseaseFlags } from "../config/diseases-flags.mjs";
 import { ccEnabled } from "../config/campaign-chronicles.mjs";
 import { clearToxicPoison } from "../crafting/alchemy/potions.mjs";
 import { ensureRareCss } from "../apps/lazy-ui.mjs";
-import { healRate } from "./tree-abilities.mjs";
+import { healRate } from "./tree-abilities-core.mjs";
 import {
   getPartyTransport,
   computeTransportSummary,

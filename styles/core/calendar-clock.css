@@ -30,6 +30,8 @@
 .cal-clock-ctl button:hover { background: rgba(255, 240, 215, .08); color: #f1ece0; }
 .cal-clock-ctl button.on { color: #f0d68f; }
 @keyframes cal-turn { to { transform: rotate(360deg); } }
+body.vd-lite .cal-clock-run, body.vd-no-anim .cal-clock-run { animation: none; }
+@media (prefers-reduced-motion: reduce) { .cal-clock-run { animation: none; } }
 
 /* ─── Небесный медальон и луна ─── */
 .cal-sky { display: block; width: 100%; height: 100%; }

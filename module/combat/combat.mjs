@@ -17,7 +17,7 @@ import { repeatZonesForTurn } from "../magic/cast.mjs";
 import { regenStartOfTurn } from "./monster-traits.mjs";
 import { critRegenStartOfTurnLazy as critRegenStartOfTurn, isImmortalPC, immortalFloor } from "./immortality-core.mjs";
 import { combatTechniquesStartOfTurn } from "./combat-techniques.mjs";
-import { treeStartOfTurn, bleedPerTurn, bleedStopDc } from "./tree-abilities.mjs";
+import { treeStartOfTurn, bleedPerTurn, bleedStopDc } from "./tree-abilities-core.mjs";
 
 /** Индекс бойца из снимка `current` в нынешнем порядке ходов (или последний, если его нет). */
 function turnIndexOf(combat, snapshot) {
@@ -262,7 +262,7 @@ async function restoreHeldInitiatives(combat) {
 }
 
 /** Очистить флаги раундовых таймеров боя (turnStarted, heldFrom, heldRound, turnEcon, nextStunRound у крит-ран, nextSpasm у двимерита). */
-async function clearCombatRoundTimers(combat, { clearTurnStarted = true, clearActorTimers = true } = {}) {
+async function clearCombatRoundTimers(combat, { clearTurnStarted = true, clearActorTimers = true, clearCombatEnd = false } = {}) {
   if (!combat) return;
   if (clearTurnStarted) clearTurnStartedCache(combat);
   if (clearTurnStarted && combat.combatants?.size) {
@@ -283,12 +283,19 @@ async function clearCombatRoundTimers(combat, { clearTurnStarted = true, clearAc
   }
   if (!clearActorTimers) return;
   const actors = new Set([...(combat.combatants ?? [])].map(c => c.actor).filter(Boolean));
-  const worldTurnEconUpdates = [];
+  const worldActorUpdates = [];
   const tasks = [];
   for (const actor of actors) {
-    if (actor.getFlag("vedmak", "turnEcon") !== undefined) {
-      if (!actor.isToken) worldTurnEconUpdates.push({ _id: actor.id, "flags.vedmak.turnEcon": _del });
-      else tasks.push(actor.unsetFlag("vedmak", "turnEcon").catch(() => {}));
+    const patch = {};
+    if (actor.getFlag("vedmak", "turnEcon") !== undefined) patch["flags.vedmak.turnEcon"] = _del;
+    if (clearCombatEnd) {
+      if (actor.getFlag("vedmak", "ctRefSpent") !== undefined) patch["flags.vedmak.ctRefSpent"] = _del;
+      if (actor.system?.adrenaline?.value) patch["system.adrenaline.value"] = 0;
+      if (actor.system?.adrenaline?.tempHp) patch["system.adrenaline.tempHp"] = 0;
+    }
+    if (Object.keys(patch).length) {
+      if (!actor.isToken) worldActorUpdates.push({ _id: actor.id, ...patch });
+      else tasks.push(actor.update(patch).catch(() => {}));
     }
     const woundUpdates = (actor.itemTypes?.critWound ?? [])
       .filter(w => (w.system.nextStunRound ?? 0) > 0)
@@ -299,8 +306,8 @@ async function clearCombatRoundTimers(combat, { clearTurnStarted = true, clearAc
       .map(e => ({ _id: e.id, "flags.vedmak.dimeritium.nextSpasm": 0 }));
     if (effUpdates.length) tasks.push(actor.updateEmbeddedDocuments("ActiveEffect", effUpdates).catch(() => {}));
   }
-  if (worldTurnEconUpdates.length) {
-    tasks.push(Actor.implementation.updateDocuments(worldTurnEconUpdates).catch(() => {}));
+  if (worldActorUpdates.length) {
+    tasks.push(Actor.implementation.updateDocuments(worldActorUpdates).catch(() => {}));
   }
   if (tasks.length) await Promise.all(tasks);
 }
@@ -317,6 +324,42 @@ function freshTurnEcon(combat, round = combat?.round ?? 1) {
     strikesMax: 0,
     strikeLabel: ""
   };
+}
+
+/** Проверить равенство двух состояний экономики хода (избегаем повторных записей в БД). */
+function sameTurnEcon(a, b) {
+  if (!a || !b) return false;
+  return a.combatId === b.combatId && a.round === b.round
+    && Boolean(a.move) === Boolean(b.move)
+    && Boolean(a.action) === Boolean(b.action)
+    && Boolean(a.extra) === Boolean(b.extra)
+    && (Number(a.strikes) || 0) === (Number(b.strikes) || 0)
+    && (Number(a.strikesMax) || 0) === (Number(b.strikesMax) || 0)
+    && String(a.strikeLabel ?? "") === String(b.strikeLabel ?? "");
+}
+
+/** Рассчитать следующее состояние экономики хода без записи в БД. */
+export function computeNextTurnEcon(actor, combat, { markAction = false, markExtra = false, seriesMax = 0, seriesLabel = "" } = {}) {
+  if (!actor || !combat?.started) return null;
+  const cur = actor.getFlag("vedmak", "turnEcon");
+  const sameRound = cur && cur.combatId === combat.id && cur.round === combat.round;
+  const next = sameRound ? { ...freshTurnEcon(combat), ...cur } : freshTurnEcon(combat);
+  if (markAction) next.action = true;
+  if (markExtra) next.extra = true;
+  if (seriesMax > 1) {
+    if (markExtra) {
+      next.strikes = 1;
+      next.strikesMax = seriesMax;
+      next.strikeLabel = seriesLabel;
+    } else if (next.strikesMax === seriesMax && next.strikes > 0 && next.strikes < next.strikesMax) {
+      next.strikes += 1;
+    } else {
+      next.strikes = 1;
+      next.strikesMax = seriesMax;
+      next.strikeLabel = seriesLabel;
+    }
+  }
+  return next;
 }
 
 /** Авто-отметка экономики хода (Действие, Доп. действие, серия ударов) по карточкам чата. */
@@ -376,23 +419,8 @@ async function recordTurnEconFromMessage(message) {
   if (!actor.isOwner) return;
 
   const cur = actor.getFlag("vedmak", "turnEcon");
-  const sameRound = cur && cur.combatId === combat.id && cur.round === combat.round;
-  const next = sameRound ? { ...freshTurnEcon(combat), ...cur } : freshTurnEcon(combat);
-  if (markAction) next.action = true;
-  if (markExtra) next.extra = true;
-  if (seriesMax > 1) {
-    if (markExtra) {
-      next.strikes = 1;
-      next.strikesMax = seriesMax;
-      next.strikeLabel = seriesLabel;
-    } else if (next.strikesMax === seriesMax && next.strikes > 0 && next.strikes < next.strikesMax) {
-      next.strikes += 1;
-    } else {
-      next.strikes = 1;
-      next.strikesMax = seriesMax;
-      next.strikeLabel = seriesLabel;
-    }
-  }
+  const next = computeNextTurnEcon(actor, combat, { markAction, markExtra, seriesMax, seriesLabel });
+  if (!next || sameTurnEcon(cur, next)) return;
   await actor.setFlag("vedmak", "turnEcon", next).catch(() => {});
 }
 
@@ -639,7 +667,7 @@ registerChatAction("postCombatAward", async message => {
 Hooks.on("deleteCombat", combat => {
   clearTurnStartedCache(combat);
   if (!game.users.activeGM?.isSelf) return;
-  clearCombatRoundTimers(combat, { clearTurnStarted: false, clearActorTimers: true })
+  clearCombatRoundTimers(combat, { clearTurnStarted: false, clearActorTimers: true, clearCombatEnd: true })
     .catch(err => console.error("vedmak | сброс таймеров боя", err));
   if (combat?.started && combat.round >= 1) {
     postCombatSummary(combat).catch(err => console.error("vedmak | послебоевой итог", err));

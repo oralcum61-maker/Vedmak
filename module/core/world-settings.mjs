@@ -25,7 +25,42 @@ export function registerSystemSettings({
   combatTechniques,
   settlementTemplates
 }) {
-  const refreshActors = () => game.actors.forEach(a => { a.prepareData(); if (a.sheet?.rendered) a.sheet.render(); });
+  let actorsRaf = 0;
+  let actorsPrepPending = false;
+  let charStatsRaf = 0;
+  let lootCharRaf = 0;
+  const scheduleActors = (prepare = true) => {
+    if (prepare) actorsPrepPending = true;
+    if (actorsRaf) return;
+    actorsRaf = requestAnimationFrame(() => {
+      actorsRaf = 0;
+      const doPrep = actorsPrepPending;
+      actorsPrepPending = false;
+      game.actors.forEach(a => {
+        if (doPrep) a.prepareData();
+        if (a.sheet?.rendered) a.sheet.render();
+      });
+    });
+  };
+  const scheduleCharStats = () => {
+    if (charStatsRaf) return;
+    charStatsRaf = requestAnimationFrame(() => {
+      charStatsRaf = 0;
+      game.actors.forEach(a => { if (a.type === "character" && a.sheet?.rendered) a.sheet.render({ parts: ["stats"] }); });
+    });
+  };
+  const scheduleLootAndChars = () => {
+    if (lootCharRaf) return;
+    lootCharRaf = requestAnimationFrame(() => {
+      lootCharRaf = 0;
+      game.actors.forEach(a => {
+        if (!a.sheet?.rendered) return;
+        if (a.type === "loot") a.sheet.render();
+        else if (a.type === "character") a.sheet.render({ parts: ["stats"] });
+      });
+    });
+  };
+  const refreshActors = () => scheduleActors(true);
   const refreshApp = id => foundry.applications.instances.get(id)?.render();
   const closeApp = id => foundry.applications.instances.get(id)?.close({ animate: false });
   const onChronicleToggle = () => {
@@ -578,7 +613,7 @@ export function registerSystemSettings({
     onChange: value => {
       applyCustomWantedRegions(value?.list);
       refreshApp("vedmak-contracts");
-      game.actors.forEach(a => { if (a.type === "character" && a.sheet?.rendered) a.sheet.render({ parts: ["stats"] }); });
+      scheduleCharStats();
     }
   });
   Hooks.once("setup", () => {
@@ -589,11 +624,7 @@ export function registerSystemSettings({
     onChange: () => {
       refreshApp("vedmak-contracts");
       refreshApp("vedmak-bank");
-      game.actors.forEach(a => {
-        if (!a.sheet?.rendered) return;
-        if (a.type === "loot") a.sheet.render();
-        else if (a.type === "character") a.sheet.render({ parts: ["stats"] });
-      });
+      scheduleLootAndChars();
     }
   });
 

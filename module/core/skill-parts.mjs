@@ -5,7 +5,7 @@
 import { STATS } from "../config/stats.mjs";
 import { SKILLS } from "../config/skills.mjs";
 import { statusRollMods } from "../combat/statuses.mjs";
-import { trophySkillBonuses } from "../campaign/trophies.mjs";
+import { trophySkillBonuses } from "../config/trophies-core.mjs";
 
 /**
  * Собрать массив частей проверки навыка (зеркалирует VedmakActor#rollSkill).

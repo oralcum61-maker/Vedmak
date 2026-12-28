@@ -747,7 +747,7 @@ export function registerSceneLayers() {
     crossPingTimer = setTimeout(() => el.remove(), 6500);
   }
 
-  Hooks.once("ready", () => {
+  const bindUserActivity = () => {
     game.socket?.on("userActivity", async (userId, data) => {
       try {
         if (!data?.ping || !data?.cursor || !canvas?.ready || !canvas.scene) return;
@@ -772,7 +772,9 @@ export function registerSceneLayers() {
         showCrossFloorPing({ user: sender, scene, level: targetLvl, x: data.cursor.x, y: data.cursor.y, pull: !!data.ping.pull });
       } catch { /* ignore */ }
     });
-  });
+  };
+  if (game.ready) bindUserActivity();
+  else Hooks.once("ready", bindUserActivity);
 
   // Сокет притягивания камеры от ведущего (Закладки камеры в Мастерской сцен)
   registerBroadcast("cameraPull", async (data, senderId) => {

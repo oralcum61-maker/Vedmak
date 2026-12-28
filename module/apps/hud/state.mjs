@@ -13,7 +13,7 @@ import { combatantFor, isReadyWeapon, resolveActor, actorToken, doneKey, armWoun
 import { aimBonus, aimMaxFor, hunterAimInfo } from "../../combat/aim.mjs";
 import { reactionState, hasTechnique, catSetActive, wolfSetActive, hasWeaponAndShield } from "../../combat/combat-techniques.mjs";
 import { equippedProstheses, prostheticStrike, weaponMount, fireProstheses, isFireAttack } from "../../combat/prosthetics.mjs";
-import { treeLevel, treeDefenseParts, rageOn } from "../../combat/tree-abilities.mjs";
+import { treeLevel, treeDefenseParts, rageOn } from "../../combat/tree-abilities-core.mjs";
 import { underwaterBonuses, hasFreeRun, nearestBerserkTarget } from "../../crafting/alchemy-triggers.mjs";
 import { actorRuneword } from "../../crafting/glyphs.mjs";
 import { trueFormState, bearFormState, MARDREM } from "../../character/forms-state.mjs";
@@ -596,28 +596,63 @@ export function syncIncomingToast() {
 
 /** Легковесная подписка на сообщения чата с атаками/защитами для мгновенного обновления баннера в HUD. */
 let hudChatHooksRegistered = false;
-export function registerHudChatHooks(onRelevant) {
+function msgInvolvesActor(vf, actor) {
+  if (!vf || !actor) return true;
+  const aUuid = actor.uuid;
+  const tUuid = actor.token?.uuid ?? null;
+  const baseUuid = actor.isToken ? actor.actor?.uuid : aUuid;
+  const matchRef = ref => {
+    if (!ref) return false;
+    if (ref.actorUuid && (ref.actorUuid === aUuid || ref.actorUuid === baseUuid)) return true;
+    if (ref.tokenUuid && (ref.tokenUuid === tUuid || ref.tokenUuid === aUuid)) return true;
+    return false;
+  };
+  if (vf.attack) {
+    if (matchRef(vf.attack.attacker)) return true;
+    if (Array.isArray(vf.attack.targets) && vf.attack.targets.some(matchRef)) return true;
+  }
+  if (vf.defense) {
+    if (matchRef(vf.defense.defender)) return true;
+    if (matchRef(vf.defense.attack?.attacker)) return true;
+  }
+  return Boolean(vf.defended);
+}
+
+export function registerHudChatHooks(onRelevant, getActor = null) {
   if (hudChatHooksRegistered || typeof onRelevant !== "function") return;
   hudChatHooksRegistered = true;
   const relevant = msg => {
     const vf = msg?.flags?.vedmak;
     return !!(vf && (vf.attack || vf.defense || vf.defended));
   };
-  const notifyAll = () => {
-    onRelevant();
+  const notifyFor = msg => {
+    const actor = getActor?.() ?? null;
+    if (!actor || msgInvolvesActor(msg?.flags?.vedmak, actor)) onRelevant();
     syncIncomingToast();
   };
   Hooks.on("createChatMessage", msg => {
-    if (relevant(msg)) notifyAll();
+    if (relevant(msg)) notifyFor(msg);
   });
   Hooks.on("updateChatMessage", (msg, changes) => {
     const cf = changes?.flags?.vedmak;
     const vf = msg?.flags?.vedmak;
-    if (cf?.defended || cf?.attack || vf?.defended || vf?.attack) notifyAll();
+    if (cf?.defended || cf?.attack || vf?.defended || vf?.attack) notifyFor(msg);
   });
   Hooks.on("deleteChatMessage", msg => {
-    if (relevant(msg)) notifyAll();
+    if (relevant(msg)) notifyFor(msg);
   });
+}
+
+/** Быстрая проверка без сортировки: есть ли хотя бы одно убранное оружие/щит для смены в HUD. */
+export function hasQuickWeaponSwap(actor) {
+  if (!actor || actor.type !== "character" || actor.system.derived?.bearForm) return false;
+  for (const w of actor.itemTypes?.weapon ?? []) {
+    if (!w.system?.equipped && !isAway(w, actor) && w.system.category !== "natural" && !weaponMount(actor, w)) return true;
+  }
+  for (const a of actor.itemTypes?.armor ?? []) {
+    if (!a.system?.equipped && a.system?.isShield && !isAway(a, actor)) return true;
+  }
+  return false;
 }
 
 /** Список носимого оружия и щитов персонажа для быстрой смены прямо из HUD. */

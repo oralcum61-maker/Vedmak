@@ -340,23 +340,34 @@ registerGMHandler("setWorldSetting", async ({ key, value } = {}) => {
   return game.settings.set(SYS, key, value);
 }, { gmOnly: true, queueGroup: "worldSetting", serialKey: ({ key } = {}) => key || null });
 
-/** Разослать всем клиентам (обработчик — registerBroadcast; отправителю не приходит). */
-export function broadcast(action, data) {
-  game.socket.emit(SOCKET, { action, data, all: true });
+/**
+ * Разослать всем или выбранным клиентам (`opts.recipients` — массив ID пользователей).
+ * Если `opts.recipients` передан и после исключения текущего клиента список пуст — пакет не отправляется вовсе.
+ */
+export function broadcast(action, data, opts = null) {
+  const payload = { action, data, all: true };
+  if (Array.isArray(opts?.recipients)) {
+    const selfId = game.user?.id;
+    const targets = [...new Set(opts.recipients)].filter(id => id && id !== selfId);
+    if (!targets.length) return;
+    game.socket.emit(SOCKET, payload, { recipients: targets });
+    return;
+  }
+  game.socket.emit(SOCKET, payload);
 }
 
 export function registerBroadcast(action, fn) {
   BROADCASTS[action] = fn;
 }
 
-/** Показать уведомление конкретному пользователю (локально или по рассылке, если вызвано на ГМ для игрока). */
+/** Показать уведомление конкретному пользователю (локально или адресно по сокету, если вызвано на ГМ для игрока). */
 export function notifyUser(userId, message, level = "warn") {
   if (!message) return;
   if (!userId || userId === game.user?.id) {
     ui.notifications?.[level]?.(message);
     return;
   }
-  broadcast("userNotify", { targetUserId: userId, level, message: String(message) });
+  broadcast("userNotify", { targetUserId: userId, level, message: String(message) }, { recipients: [userId] });
 }
 
 registerBroadcast("userNotify", ({ targetUserId, level, message } = {}, senderId) => {
@@ -390,8 +401,9 @@ export function initSocket() {
     }
     if (!game.users.activeGM?.isSelf) return;
     const entry = HANDLERS[action];
+    const replyOpts = userId && userId !== game.user?.id ? { recipients: [userId] } : undefined;
     if (!entry) {
-      if (reqId) game.socket.emit(SOCKET, { ack: reqId, targetUserId: userId, result: null });
+      if (reqId) game.socket.emit(SOCKET, { ack: reqId, targetUserId: userId, result: null }, replyOpts);
       return;
     }
     let result = null;
@@ -401,7 +413,7 @@ export function initSocket() {
       console.error(`vedmak | ошибка действия ${action}`, err);
     }
     if (reqId) {
-      game.socket.emit(SOCKET, { ack: reqId, targetUserId: userId, result: serializeAck(result) });
+      game.socket.emit(SOCKET, { ack: reqId, targetUserId: userId, result: serializeAck(result) }, replyOpts);
     }
   });
 }

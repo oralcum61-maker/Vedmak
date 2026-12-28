@@ -324,13 +324,14 @@ stepName("многовалютные ставки: валюта стола, ра
     "при разных валютах за одним столом обе суммы полностью сохранились");
 
   // 3. Зритель в Филе ставит в дукатах (курс 1/3 -> предел монет масштабируется)
-  await click('[data-action="pickGame"][data-game="fillet"]');
+  for (let t = 0; t < 8 && app.game !== "fillet"; t++) await click('[data-action="pickGame"][data-game="fillet"]');
   await setVal("select[data-tavern-currency]", "crowns");
   if (!app.spectators.length) {
     await setVal("select[data-add-spectator]", a3.uuid);
-    await wait(250);
   }
-  await setVal(`select[data-spectator-currency="${app.spectators[0].uuid}"]`, "ducats");
+  const specCurSel = `select[data-spectator-currency="${app.spectators[0].uuid}"]`;
+  for (let i = 0; i < 20 && !el()?.querySelector(specCurSel); i++) await wait(100);
+  await setVal(specCurSel, "ducats");
   const ducatBet = Math.min(12, Math.floor((app.spectators[0].baseLimit || 4) * 3));
   await setVal(`input[data-spectator-bet="${app.spectators[0].uuid}"]`, ducatBet);
   ok(app.spectators[0].currency === "ducats" && app.spectators[0].bet === ducatBet,

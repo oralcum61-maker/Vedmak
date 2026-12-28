@@ -79,7 +79,25 @@ import { CalendarClock } from "./module/apps/calendar-clock.mjs";
 import { VedmakPause } from "./module/apps/pause.mjs";
 import { registerTokenFlip, flipToken } from "./module/apps/token-flip.mjs";
 import * as levelsApi from "./module/core/levels.mjs";
-import * as sceneLayersApi from "./module/apps/scene-layers.mjs";
+let loadedSceneLayers = null;
+const loadSceneLayers = cachedLoader(() => import("./module/apps/scene-layers.mjs").then(m => (loadedSceneLayers = m)));
+const slSyncOrAsync = (fn, ...a) => (loadedSceneLayers ? fn(loadedSceneLayers, ...a) : loadSceneLayers().then(m => fn(m, ...a)));
+const sceneLayersLazyApi = {
+  isPalettePinned: () => slSyncOrAsync(m => m.isPalettePinned()),
+  setPalettePinned: (...a) => slSyncOrAsync((m, ...x) => m.setPalettePinned(...x), ...a),
+  cycleLevel: (...a) => slSyncOrAsync((m, ...x) => m.cycleLevel(...x), ...a),
+  moveControlledTokensLevel: (...a) => slSyncOrAsync((m, ...x) => m.moveControlledTokensLevel(...x), ...a),
+  moveSelectedToLevel: (...a) => slSyncOrAsync((m, ...x) => m.moveControlledTokensLevel(...x), ...a),
+  toggleLastLayer: (...a) => slSyncOrAsync((m, ...x) => m.toggleLastLayer(...x), ...a),
+  activateSceneLayer: (...a) => slSyncOrAsync((m, ...x) => m.activateSceneLayer(...x), ...a),
+  pasteInPlace: (...a) => slSyncOrAsync((m, ...x) => m.pasteInPlace(...x), ...a),
+  smartPastePlaceables: (...a) => slSyncOrAsync((m, ...x) => m.pasteInPlace(...x), ...a),
+  syncPaletteToLevel: (...a) => slSyncOrAsync((m, ...x) => m.syncPaletteToLevel(...x), ...a),
+  promptTargetLevelAndRun: (...a) => slSyncOrAsync((m, ...x) => m.promptTargetLevelAndRun(...x), ...a),
+  openLayerLevelOpsDialog: (...a) => slSyncOrAsync((m, ...x) => m.openLayerLevelOpsDialog(...x), ...a),
+  refreshLayerBadges: (...a) => slSyncOrAsync((m, ...x) => m.refreshLayerBadges(...x), ...a),
+  registerSceneLayers: () => slSyncOrAsync(m => m.registerSceneLayers())
+};
 import { registerFxSettings, registerFx } from "./module/fx/fx.mjs";
 import { playSound, SOUNDS } from "./module/fx/sounds.mjs";
 import { smoothSet, smoothToggleClass } from "./module/fx/smooth.mjs";
@@ -132,24 +150,26 @@ const applyFumbleLazy = (...args) => loadFumbles().then(m => m.applyFumble(...ar
 
 const loadSchoolPerks = cachedLoader(() => import("./module/combat/school-perk-actions.mjs"));
 
-// Способности древа (PLAN 4.353): кнопки и обработчики ведущего — лениво, гашение кнопок — сразу
+// Способности древа (PLAN 4.353) и свойства школ: кнопки и обработчики ведущего — лениво, общее гашение кнопок — одним хуком
 const loadTreeAbilities = () => import("./module/combat/tree-abilities.mjs");
 function registerTreeAbilityHooksLazy() {
   for (const a of ["treeUsed", "treeApply", "treeCripple", "treeIgnoreBlow", "treeDefenseUse", "treeOcelot", "treeFortitude", "treeClarity", "treeTrapTrigger"]) registerLazyGMHandler(a, loadTreeAbilities);
   for (const a of ["treeAct", "treeWhirlStrike", "treeWhirlStop", "treeCripple", "treeSteel", "treeIgnoreBlow", "treeMoment", "treeCalc", "treeOcelot", "treeFortitude", "treeClarity", "treeTrapTrigger"]) registerLazyChatAction(a, loadTreeAbilities);
   Hooks.on("renderChatMessageHTML", (message, html) => {
     const f = message?.flags?.[SYSTEM_ID];
-    if (f?.treeUsed || f?.defense?.treeCrippleApplied) {
-      for (const button of html.querySelectorAll('[data-vedmak="treeAct"], [data-vedmak="treeCripple"]')) {
-        button.disabled = true;
-        button.dataset.done = "1";
-      }
-    }
-    if (f?.treeTrapUsed) {
-      for (const button of html.querySelectorAll('[data-vedmak="treeTrapTrigger"]')) {
-        button.disabled = true;
-        button.dataset.done = "1";
-      }
+    if (!f) return;
+    const treeUsed = Boolean(f.treeUsed || f.defense?.treeCrippleApplied);
+    const trapUsed = Boolean(f.treeTrapUsed);
+    const perkUsed = Boolean(f.schoolPerkUsed);
+    if (!treeUsed && !trapUsed && !perkUsed) return;
+    const sels = [];
+    if (treeUsed) sels.push('[data-vedmak="treeAct"]', '[data-vedmak="treeCripple"]');
+    if (trapUsed) sels.push('[data-vedmak="treeTrapTrigger"]');
+    if (perkUsed) sels.push('[data-vedmak="schoolPerk"]');
+    for (const button of html.querySelectorAll(sels.join(", "))) {
+      button.disabled = true;
+      button.dataset.done = "1";
+      if (button.dataset.vedmak === "schoolPerk") button.dataset.tooltip = "Свойство школы уже использовано";
     }
   });
 }
@@ -157,14 +177,6 @@ function registerTreeAbilityHooksLazy() {
 function registerSchoolPerkHooksLazy() {
   registerLazyGMHandler("schoolPerkUsed", loadSchoolPerks);
   registerLazyChatAction("schoolPerk", loadSchoolPerks);
-  Hooks.on("renderChatMessageHTML", (message, html) => {
-    if (!message?.flags?.[SYSTEM_ID]?.schoolPerkUsed) return;
-    for (const button of html.querySelectorAll('[data-vedmak="schoolPerk"]')) {
-      button.disabled = true;
-      button.dataset.done = "1";
-      button.dataset.tooltip = "Свойство школы уже использовано";
-    }
-  });
 }
 
 const MIGRATION_KEYS = [
@@ -331,7 +343,7 @@ Hooks.once("init", () => {
   registerCombatTracker();
   registerSettingsUiLazy();
   registerSceneNexusLazy();
-  sceneLayersApi.registerSceneLayers();
+  Hooks.once("ready", () => { loadSceneLayers().then(m => m.registerSceneLayers()).catch(() => {}); });
   registerTokenFlip();
   registerFxSettings();
   registerFx();
@@ -387,7 +399,7 @@ Hooks.once("init", () => {
     hud: CombatHud,
     nexus: sceneNexusLazyApi,
     levels: levelsApi,
-    sceneLayers: sceneLayersApi,
+    sceneLayers: sceneLayersLazyApi,
     sceneStudio: sceneStudioLazyApi,
     enrichers: { cheatsheet: openEnricherCheatsheet },
     npcForge: npcForgeLazyApi,

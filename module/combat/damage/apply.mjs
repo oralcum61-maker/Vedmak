@@ -13,7 +13,7 @@ import { glyphSum, weaponRunewords } from "../../crafting/glyphs.mjs";
 import { registerCombatHook, getCombatHook } from "../combat-hooks.mjs";
 import { hasTechnique, findTechnique } from "../techniques/common.mjs";
 import { wearArmor, absorbByShield, snapshotArmorSp, diffArmorSp, undoArmorWear } from "./armor.mjs";
-import { steelAfterDamage, breakWhirlOnHit, rageGain, breakMesmerizeOnHit } from "../tree-abilities.mjs";
+import { steelAfterDamage, breakWhirlOnHit, rageGain, breakMesmerizeOnHit } from "../tree-abilities-core.mjs";
 
 const actorOfRef = ref => resolveActor(ref?.tokenUuid) ?? resolveActor(ref?.actorUuid);
 

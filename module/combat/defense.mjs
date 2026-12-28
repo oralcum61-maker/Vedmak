@@ -3,7 +3,7 @@
 import { SKILLS } from "../config/skills.mjs";
 import { DEFENSE_TYPES, DEFENSE_SITUATIONS, SIZE_MODS, RANGE_BANDS, CRIT_LEVELS, critLevelFor, fumbleText, fumbleEffect } from "../config/combat.mjs";
 import { performCheck } from "../dice/check.mjs";
-import { treeDefenseParts, crippleOutcome, ignoreBlowOffer, treeLevel, defenseTreeOffers, rageOn } from "./tree-abilities.mjs";
+import { treeDefenseParts, crippleOutcome, ignoreBlowOffer, treeLevel, defenseTreeOffers, rageOn } from "./tree-abilities-core.mjs";
 import { underwaterBonuses } from "../crafting/alchemy-triggers.mjs";
 
 /** «Гелиотроп» Ведьмака против магии (PLAN 4.354): уровень или 0. */
